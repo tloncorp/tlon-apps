@@ -21,21 +21,6 @@ export const featureMeta = {
     label: 'Enable Markdown mode for notebook posts',
     onlyTlon: true,
   },
-  perfListKeyboardInsetOff: {
-    default: false,
-    label: 'Perf: list ignores the keyboard (reopen the chat)',
-    onlyTlon: false,
-  },
-  perfComposerKeyboardStateOff: {
-    default: false,
-    label: 'Perf: composer skips its keyboard re-render',
-    onlyTlon: false,
-  },
-  perfScrollHandlerOff: {
-    default: false,
-    label: 'Perf: no JS list scroll handler (reopen the chat)',
-    onlyTlon: false,
-  },
 } satisfies Record<
   string,
   { default: boolean; label: string; onlyTlon: boolean }

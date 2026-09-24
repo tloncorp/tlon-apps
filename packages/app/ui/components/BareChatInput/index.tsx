@@ -50,7 +50,6 @@ import {
 
 import { useAttachmentContext } from '../../contexts/attachment';
 import { useConversationComposerHeight } from '../../contexts/scroll';
-import { useFeatureFlag } from '../../../lib/featureFlags';
 import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { getVideoPreviewData } from '../../utils/videoPreviewData';
 import { MentionController } from '../MentionPopup';
@@ -95,8 +94,7 @@ function normalizePreviewUrl(url: string) {
 }
 
 function useMaxInputHeight(maxInputHeightBasic: number) {
-  const [keyboardStateOff] = useFeatureFlag('perfComposerKeyboardStateOff');
-  const keyboardHeight = useKeyboardHeight(!keyboardStateOff);
+  const keyboardHeight = useKeyboardHeight();
   return keyboardHeight > 0
     ? maxInputHeightBasic - keyboardHeight
     : maxInputHeightBasic;

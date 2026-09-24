@@ -13,14 +13,12 @@ import {
   KeyboardChatScrollView,
   type KeyboardChatScrollViewProps,
 } from 'react-native-keyboard-controller';
-import Animated, {
+import {
   type SharedValue,
   useReducedMotion,
   useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { useFeatureFlag } from '../../../../lib/featureFlags';
 
 import {
   useConversationComposerHeight,
@@ -64,8 +62,7 @@ const conversationMaintainVisibleContentPosition = { minIndexForVisible: 0 };
 function useDockedConversationScrollView(
   listRef: React.RefObject<LegendListRef | null>,
   keyboardLiftBehavior: KeyboardChatScrollViewProps['keyboardLiftBehavior'],
-  keyboardOffset: number,
-  keyboardInsetOff: boolean
+  keyboardOffset: number
 ) {
   const onContentInsetChange = React.useCallback(
     (inset: { top: number; bottom: number; left: number; right: number }) => {
@@ -74,31 +71,18 @@ function useDockedConversationScrollView(
     [listRef]
   );
   return React.useCallback(
-    (props: React.ComponentProps<typeof KeyboardChatScrollView>) =>
-      keyboardInsetOff ? (
-        <Animated.ScrollView
-          {...props}
-          maintainVisibleContentPosition={
-            conversationMaintainVisibleContentPosition
-          }
-        />
-      ) : (
-        <KeyboardChatScrollView
-          {...props}
-          maintainVisibleContentPosition={
-            conversationMaintainVisibleContentPosition
-          }
-          keyboardLiftBehavior={keyboardLiftBehavior}
-          offset={keyboardOffset}
-          onContentInsetChange={onContentInsetChange}
-        />
-      ),
-    [
-      keyboardInsetOff,
-      keyboardLiftBehavior,
-      keyboardOffset,
-      onContentInsetChange,
-    ]
+    (props: React.ComponentProps<typeof KeyboardChatScrollView>) => (
+      <KeyboardChatScrollView
+        {...props}
+        maintainVisibleContentPosition={
+          conversationMaintainVisibleContentPosition
+        }
+        keyboardLiftBehavior={keyboardLiftBehavior}
+        offset={keyboardOffset}
+        onContentInsetChange={onContentInsetChange}
+      />
+    ),
+    [keyboardLiftBehavior, keyboardOffset, onContentInsetChange]
   );
 }
 
@@ -611,13 +595,10 @@ const ConversationPostListAttempt = React.forwardRef<
       !reduceMotion,
       !nativeFollowsEnd
     );
-    const [keyboardInsetOff] = useFeatureFlag('perfListKeyboardInsetOff');
-    const [scrollHandlerOff] = useFeatureFlag('perfScrollHandlerOff');
     const renderDockedConversationScrollView = useDockedConversationScrollView(
       listRef,
       composerSendActive ? 'never' : 'whenAtEnd',
-      insets.bottom,
-      keyboardInsetOff
+      insets.bottom
     );
     React.useLayoutEffect(
       () =>
@@ -987,7 +968,7 @@ const ConversationPostListAttempt = React.forwardRef<
         onLoad={scheduleInitialScroll}
         onLayout={handleLayout}
         onContentSizeChange={settleEmptyConversationAtEnd}
-        onScroll={scrollHandlerOff ? undefined : handleScroll}
+        onScroll={handleScroll}
         onScrollBeginDrag={markUserScrolled}
         onScrollEndDrag={finishUserNavigation}
         onMomentumScrollBegin={() => {
