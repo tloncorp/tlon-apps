@@ -6,7 +6,7 @@ import type * as db from '@tloncorp/api/types/models';
 
 // A workspace opens on one main chat and keeps its other channels in a side
 // panel. Which chat that is, and what is pinned to it, lives in the group's
-// workspace config. See docs/tlon-apps/workspace-config.md.
+// workspace config. See docs/apps/workspace-config.md.
 
 export const MAX_PROJECT_PINS = 8;
 

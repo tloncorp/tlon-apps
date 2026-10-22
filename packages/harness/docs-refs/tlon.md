@@ -846,7 +846,7 @@ next adapter event without blocking chat or creating a nack loop. If the whole
 ship stops, peers retain the last published claim until the ship returns.
 
 The same reconciliation publishes the `bot-info` claim that identifies the
-runtime to the app (`docs/bot-info.md`):
+runtime to the app (`docs/harness/bot-info.md`):
 `{"v":1,"harness":"harness","version":"<version>"}`, whatever the hand's
 readiness. The version is `version` in `desk/lib/harness-defaults.hoon`, which
 the ACP agent info also reports; `package.json` repeats it for the shared bot
