@@ -41,8 +41,8 @@ const logger = createDevLogger('SetNicknameScreen', false);
 
 /** Next rides this far above the keyboard. */
 const NEXT_GAP = 12;
-/** Profile's avatars start a little closer under the subtitle than a drawing. */
-const PROFILE_CONTENT_GAP = 24;
+/** Profile's avatars start a little closer under the subtitle than a list. */
+const PROFILE_CONTENT_GAP = 28;
 
 /**
  * Profile, step 1 of onboarding: pick an avatar glyph, then a name. The pick

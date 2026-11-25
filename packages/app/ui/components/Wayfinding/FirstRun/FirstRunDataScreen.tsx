@@ -3,6 +3,7 @@ import { Linking } from 'react-native';
 import { View, XStack, YStack } from 'tamagui';
 
 import {
+  LINE_ICON_TILE,
   LineIconTile,
   LineStepFrame,
   LineTextLink,
@@ -23,6 +24,7 @@ export function FirstRunDataScreen({ onBack }: { onBack: () => void }) {
     <LineStepFrame
       onBack={onBack}
       title={copy.title}
+      titleGap={8}
       contentGap={36}
       primary={{
         label: copy.primary,
@@ -41,28 +43,33 @@ export function FirstRunDataScreen({ onBack }: { onBack: () => void }) {
             accessibilityLabel={`${item.title}. ${item.text}`}
           >
             <LineIconTile>
-              <LineIcon name={item.icon} size={24} />
+              <LineIcon name={item.icon} />
             </LineIconTile>
             <YStack flex={1} gap={3}>
-              <Text size="$label/xl" trimmed={false} color="$primaryText">
+              <Text
+                fontSize={17}
+                lineHeight={23}
+                letterSpacing={-0.2}
+                color="$primaryText"
+              >
                 {item.title}
               </Text>
-              <Text size="$label/m" trimmed={false} color="$secondaryText">
+              <Text fontSize={15} lineHeight={21} color="$secondaryText">
                 {item.text}
               </Text>
             </YStack>
           </XStack>
         ))}
+        <View paddingLeft={LINE_ICON_TILE + 14}>
+          <LineTextLink
+            label={copy.faqLink}
+            onPress={() => {
+              Linking.openURL(copy.faqUrl).catch(() => {});
+            }}
+            testID="first-run-data-faqs"
+          />
+        </View>
       </YStack>
-      <View marginTop={10}>
-        <LineTextLink
-          label={copy.faqLink}
-          onPress={() => {
-            Linking.openURL(copy.faqUrl).catch(() => {});
-          }}
-          testID="first-run-data-faqs"
-        />
-      </View>
     </LineStepFrame>
   );
 }

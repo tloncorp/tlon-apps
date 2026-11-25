@@ -1,8 +1,6 @@
 import { Pressable, Text } from '@tloncorp/ui';
 import { View, XStack, YStack } from 'tamagui';
 
-import { LineOutline, LineRule } from './lineKit';
-
 export type LineChoice = {
   id: string;
   title: string;
@@ -17,10 +15,13 @@ export type LineChoice = {
 
 const RADIO = 22;
 const RADIO_DOT = 12;
+const RADIO_RING = 1.5;
 /** The box's corners, as on the rest of onboarding's larger shapes. */
 export const LINE_LIST_RADIUS = 16;
-/** Row heights by how many lines of text a row has. */
-const ROW_HEIGHT = [56, 72, 92];
+/** A one-line row's height, its divider included. */
+const ROW_HEIGHT = 56;
+/** A row with lines under its title pads its text this much above and below. */
+const ROW_PADDING = 14;
 
 /**
  * A box of choices, one picked, with a ring at the start of each row that
@@ -45,6 +46,9 @@ export function LineChoiceList({
       marginTop={marginTop}
       marginHorizontal="$2xl"
       borderRadius={LINE_LIST_RADIUS}
+      borderWidth={1}
+      borderColor="$border"
+      backgroundColor="$background"
       overflow="hidden"
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
@@ -54,11 +58,10 @@ export function LineChoiceList({
           key={choice.id}
           choice={choice}
           selected={choice.id === selectedId}
-          first={index === 0}
+          last={index === choices.length - 1}
           onPress={() => onSelect(choice.id)}
         />
       ))}
-      <LineOutline radius={LINE_LIST_RADIUS} />
     </YStack>
   );
 }
@@ -66,14 +69,15 @@ export function LineChoiceList({
 function LineChoiceRow({
   choice,
   selected,
-  first,
+  last,
   onPress,
 }: {
   choice: LineChoice;
   selected: boolean;
-  first: boolean;
+  last: boolean;
   onPress: () => void;
 }) {
+  const multiline = !!choice.meta;
   return (
     <Pressable
       onPress={onPress}
@@ -85,21 +89,23 @@ function LineChoiceRow({
       testID={choice.testID}
     >
       <XStack
-        minHeight={ROW_HEIGHT[(choice.meta ? 1 : 0) + (choice.detail ? 1 : 0)]}
-        paddingVertical="$m"
+        {...(multiline
+          ? { paddingVertical: ROW_PADDING, alignItems: 'flex-start' }
+          : { minHeight: ROW_HEIGHT, alignItems: 'center' })}
         paddingHorizontal={16}
-        alignItems="center"
         gap={14}
+        borderBottomWidth={last ? 0 : 1}
+        borderColor="$border"
       >
-        {first ? null : <LineRule />}
         <View
           width={RADIO}
           height={RADIO}
           flexShrink={0}
           alignItems="center"
           justifyContent="center"
-          alignSelf={choice.meta ? 'flex-start' : 'center'}
-          marginTop={choice.meta ? 1 : 0}
+          borderRadius={RADIO / 2}
+          borderWidth={RADIO_RING}
+          borderColor={selected ? '$primaryText' : '$border'}
         >
           {selected ? (
             <View
@@ -109,37 +115,39 @@ function LineChoiceRow({
               backgroundColor="$primaryText"
             />
           ) : null}
-          <LineOutline
-            radius={RADIO / 2}
-            color={selected ? '$primaryText' : '$tertiaryText'}
-          />
         </View>
-        <YStack flex={1}>
+        <YStack flex={1} gap={2}>
           <XStack alignItems="center" gap={8}>
             <Text
               flexShrink={1}
-              size="$label/xl"
-              trimmed={false}
+              fontSize={17}
+              lineHeight={23}
+              letterSpacing={-0.2}
               color="$primaryText"
             >
               {choice.title}
             </Text>
             {choice.badge ? (
-              <View paddingHorizontal={6} paddingVertical={1}>
-                <Text size="$label/s" trimmed={false} color="$secondaryText">
+              <View
+                paddingHorizontal={6}
+                paddingVertical={1}
+                borderWidth={1}
+                borderColor="$border"
+                borderRadius={6}
+              >
+                <Text fontSize={13} lineHeight={18} color="$secondaryText">
                   {choice.badge}
                 </Text>
-                <LineOutline radius={4} color="$tertiaryText" />
               </View>
             ) : null}
           </XStack>
           {choice.meta ? (
-            <Text size="$label/m" trimmed={false} color="$secondaryText">
+            <Text fontSize={15} lineHeight={20} color="$secondaryText">
               {choice.meta}
             </Text>
           ) : null}
           {choice.detail ? (
-            <Text size="$label/m" trimmed={false} color="$secondaryText">
+            <Text fontSize={15} lineHeight={20} color="$secondaryText">
               {choice.detail}
             </Text>
           ) : null}

@@ -1,19 +1,21 @@
 import { LoadingSpinner, Pressable, Text } from '@tloncorp/ui';
 import { useState } from 'react';
+import Svg from 'react-native-svg';
 import { View, XStack, YStack, useTheme } from 'tamagui';
 
-import { useIsDarkMode } from '../../../../hooks/useDarkMode';
-import { McpProviderLogo } from '../../McpProviderLogo';
 import { useOnboardingGlyph } from '../../Onboarding/line/AvatarGlyphPicker';
 import { LINE_LIST_RADIUS } from '../../Onboarding/line/LineChoiceList';
 import {
   ART_TOP_GAP,
-  ART_TO_BOX_GAP,
+  LineIconTile,
   LineStepFrame,
 } from '../../Onboarding/line/LineStepFrame';
-import { LineIcon } from '../../Onboarding/line/lineIcons';
-import { LineOutline, LineRule } from '../../Onboarding/line/lineKit';
-import { ConnectArt } from '../../Onboarding/line/onboardingArt';
+import { LineIcon, type LineIconName } from '../../Onboarding/line/lineIcons';
+import { GlyphMark } from '../../Onboarding/line/lineKit';
+import {
+  ConnectArt,
+  type ServiceDrawingIcon,
+} from '../../Onboarding/line/onboardingArt';
 import { FirstRunSheet } from './FirstRunSheet';
 import { FIRST_RUN_STEPS, firstRunCopy } from './firstRunCopy';
 import {
@@ -24,16 +26,16 @@ import {
 } from './firstRunServices';
 
 const copy = firstRunCopy.connect;
-/** A logo's slot in its row; the logo is drawn a little larger, past it. */
-const LOGO_SLOT = 32;
-const LOGO_SIZE = 38;
-/**
- * Catalog logos are drawn for a light ground: Google's carry their own white
- * disc, GitHub's is a bare black mark. In dark mode each sits on a light disc
- * filling its slot.
- */
-const LOGO_DISC = LOGO_SLOT;
-const BUTTON_HEIGHT = 32;
+/** The list of services starts this far under the drawing. */
+const ART_TO_BOX_GAP = 39;
+const BUTTON_HEIGHT = 34;
+/** Each service shows the same picture in its row as in the drawing. */
+const SERVICE_ICONS: Record<ServiceDrawingIcon, LineIconName> = {
+  calendar: 'calendar',
+  mail: 'mail',
+  branch: 'branch',
+  page: 'page',
+};
 
 /**
  * Connect your services. Connecting happens here: Connect opens a short
@@ -123,13 +125,14 @@ export function ConnectServicesScreen({
           marginHorizontal="$2xl"
           padding="$xl"
           borderRadius={LINE_LIST_RADIUS}
+          borderWidth={1}
+          borderColor="$border"
           accessibilityLiveRegion="polite"
           testID="first-run-connect-none"
         >
           <Text fontSize={16} lineHeight={24} color="$primaryText">
             {copy.none}
           </Text>
-          <LineOutline radius={LINE_LIST_RADIUS} />
         </View>
       ) : (
         <>
@@ -144,6 +147,9 @@ export function ConnectServicesScreen({
             marginTop={ART_TO_BOX_GAP}
             marginHorizontal="$2xl"
             borderRadius={LINE_LIST_RADIUS}
+            borderWidth={1}
+            borderColor="$border"
+            backgroundColor="$background"
             overflow="hidden"
           >
             {featured.map((service, index) => (
@@ -151,13 +157,12 @@ export function ConnectServicesScreen({
                 key={service.row.id}
                 service={service}
                 state={states[index]}
-                first={index === 0}
+                last={index === featured.length - 1}
                 disabled={signInInFlight}
                 onConnect={() => openSheet(service)}
                 onCheckAgain={() => onCheckAgain(service.row.id)}
               />
             ))}
-            <LineOutline radius={LINE_LIST_RADIUS} />
           </YStack>
           <Pressable
             onPress={onAllServices}
@@ -175,26 +180,11 @@ export function ConnectServicesScreen({
               marginHorizontal="$2xl"
               paddingHorizontal={16}
               alignItems="center"
-              gap="$m"
+              justifyContent="space-between"
             >
-              <Text
-                flex={1}
-                size="$label/xl"
-                trimmed={false}
-                color="$primaryText"
-              >
+              <Text fontSize={17} lineHeight={23} color="$primaryText">
                 {copy.allServices}
               </Text>
-              {allServicesCount === null ? null : (
-                <Text
-                  fontFamily="$mono"
-                  fontSize={13}
-                  lineHeight={20}
-                  color="$secondaryText"
-                >
-                  {allServicesCount}
-                </Text>
-              )}
               <AllServicesChevron />
             </XStack>
           </Pressable>
@@ -209,9 +199,8 @@ function AllServicesChevron() {
   return (
     <LineIcon
       name="chevronRight"
-      size={16}
+      size={20}
       color={theme.secondaryText?.val as string}
-      strokeWidth={1.5}
     />
   );
 }
@@ -219,20 +208,19 @@ function AllServicesChevron() {
 function ServiceRow({
   service,
   state,
-  first,
+  last,
   disabled,
   onConnect,
   onCheckAgain,
 }: {
   service: FeaturedService;
   state: FeaturedRowState;
-  first: boolean;
+  last: boolean;
   disabled: boolean;
   onConnect: () => void;
   onCheckAgain: () => void;
 }) {
   const { row, access } = service;
-  const isDark = useIsDarkMode();
   const line =
     state === 'connected'
       ? copy.connectedLine
@@ -257,45 +245,29 @@ function ServiceRow({
 
   return (
     <XStack
-      minHeight={64}
-      paddingVertical="$m"
-      paddingHorizontal={14}
+      paddingVertical={12}
+      paddingHorizontal={16}
       alignItems="center"
-      gap={12}
+      gap={14}
+      borderBottomWidth={last ? 0 : 1}
+      borderColor="$border"
       testID={`first-run-service-${row.id}`}
     >
-      {first ? null : <LineRule />}
-      <View
-        width={LOGO_SLOT}
-        height={LOGO_SLOT}
-        alignItems="center"
-        justifyContent="center"
-        overflow="visible"
-      >
-        {isDark ? (
-          <View
-            position="absolute"
-            width={LOGO_DISC}
-            height={LOGO_DISC}
-            borderRadius={LOGO_DISC / 2}
-            backgroundColor="$primaryText"
-          />
-        ) : null}
-        <McpProviderLogo
-          displayName={row.displayName}
-          logoUrl={row.logoUrl}
-          providerId={row.id}
-          size={LOGO_SIZE}
-          plain
-        />
-      </View>
-      <YStack flex={1}>
-        <Text size="$label/xl" trimmed={false} color="$primaryText">
+      <LineIconTile>
+        <LineIcon name={SERVICE_ICONS[access.drawingIcon]} />
+      </LineIconTile>
+      <YStack flex={1} gap={2}>
+        <Text
+          fontSize={17}
+          lineHeight={23}
+          letterSpacing={-0.2}
+          color="$primaryText"
+        >
           {row.displayName}
         </Text>
         <Text
-          size="$label/m"
-          trimmed={false}
+          fontSize={15}
+          lineHeight={20}
           color={lineNeedsAttention ? '$primaryText' : '$secondaryText'}
           accessibilityLiveRegion="polite"
         >
@@ -339,18 +311,14 @@ function ServiceRow({
             height={BUTTON_HEIGHT}
             paddingHorizontal={14}
             borderRadius={BUTTON_HEIGHT / 2}
+            borderWidth={1}
+            borderColor="$border"
             justifyContent="center"
             opacity={disabled ? 0.5 : 1}
           >
-            <Text
-              fontSize={14}
-              lineHeight={20}
-              color="$primaryText"
-              numberOfLines={1}
-            >
+            <Text fontSize={15} color="$primaryText" numberOfLines={1}>
               {button.label}
             </Text>
-            <LineOutline radius={BUTTON_HEIGHT / 2} />
           </View>
         </Pressable>
       ) : null}
@@ -376,14 +344,7 @@ function ServiceAccessSheet({
       open={open}
       onOpenChange={onOpenChange}
       title={sheet.title(row.displayName)}
-      icon={
-        <McpProviderLogo
-          displayName={row.displayName}
-          logoUrl={row.logoUrl}
-          providerId={row.id}
-          size={44}
-        />
-      }
+      icon={<ServicePairIcon icon={access.drawingIcon} />}
       intro={access.intro}
       rows={[
         {
@@ -399,11 +360,55 @@ function ServiceAccessSheet({
         },
       ]}
       footnote={sheet.footnote}
-      primaryLabel={sheet.continue(row.displayName)}
+      primaryLabel={sheet.continue(access.company)}
       onPrimary={onContinue}
       secondaryLabel={sheet.cancel}
       onSecondary={() => onOpenChange(false)}
       testID="first-run-access-sheet"
     />
+  );
+}
+
+const PAIR_TILE = 36;
+const PAIR_GLYPH = 22;
+
+/** The access sheet's header: your Sato's tile, an arrow, the service's. */
+function ServicePairIcon({ icon }: { icon: ServiceDrawingIcon }) {
+  const glyph = useOnboardingGlyph();
+  return (
+    <XStack
+      alignItems="center"
+      gap={12}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View
+        width={PAIR_TILE}
+        height={PAIR_TILE}
+        borderRadius={7}
+        borderWidth={1}
+        borderColor="$primaryText"
+        backgroundColor="$background"
+        alignItems="center"
+        justifyContent="center"
+      >
+        <Svg width={PAIR_GLYPH} height={PAIR_GLYPH}>
+          <GlyphMark
+            glyph={glyph}
+            x={0}
+            y={0}
+            size={PAIR_GLYPH}
+            variant="solid"
+            lineWidth={1.1}
+          />
+        </Svg>
+      </View>
+      <Text fontSize={17} color="$secondaryText">
+        ↔
+      </Text>
+      <LineIconTile size={PAIR_TILE + 2} radius={9}>
+        <LineIcon name={SERVICE_ICONS[icon]} size={20} />
+      </LineIconTile>
+    </XStack>
   );
 }

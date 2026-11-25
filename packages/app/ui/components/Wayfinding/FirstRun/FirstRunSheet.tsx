@@ -1,9 +1,9 @@
-import { Button, Text } from '@tloncorp/ui';
+import { Text } from '@tloncorp/ui';
 import type { ReactElement, ReactNode } from 'react';
 import { View, XStack, YStack } from 'tamagui';
 
 import { ActionSheet } from '../../ActionSheet';
-import { ListItem } from '../../ListItem';
+import { LineButton } from '../../Onboarding/line/LineStepFrame';
 
 export type FirstRunSheetRow = {
   key: string;
@@ -16,8 +16,7 @@ export type FirstRunSheetRow = {
 
 /**
  * The short sheets the first run asks before handing off to someone else's
- * sign-in: a header, a line of context, a grouped card of facts, then go on
- * or stay.
+ * sign-in: a header, a line of context, a list of facts, then go on or stay.
  */
 export function FirstRunSheet({
   open,
@@ -39,6 +38,7 @@ export function FirstRunSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** Shown above the title. */
   icon?: ReactElement;
   intro?: string;
   /** Options picked inside the sheet, above its facts. */
@@ -54,45 +54,44 @@ export function FirstRunSheet({
   testID?: string;
 }) {
   return (
-    <ActionSheet open={open} onOpenChange={onOpenChange} title={title} modal>
-      {/* The title lines up with the text under it, as on the canvas. */}
-      <ActionSheet.Header leadingIcon paddingLeft="$s">
-        {icon ?? null}
-        <ListItem.MainContent>
+    <ActionSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      modal
+      compact
+    >
+      <ActionSheet.Content testID={testID}>
+        <YStack paddingHorizontal={24} paddingTop={12}>
+          {icon ?? null}
           <Text
-            fontSize={20}
-            lineHeight={26}
-            letterSpacing={-0.3}
+            marginTop={icon ? 16 : 0}
+            fontSize={22}
+            lineHeight={28}
+            letterSpacing={-0.4}
             color="$primaryText"
             accessibilityRole="header"
           >
             {title}
           </Text>
-        </ListItem.MainContent>
-      </ActionSheet.Header>
-      <ActionSheet.Content testID={testID}>
-        <YStack paddingHorizontal="$xl" gap="$l">
           {intro ? (
             <Text
-              size="$label/xl"
-              trimmed={false}
+              marginTop={6}
+              fontSize={17}
+              lineHeight={24}
+              letterSpacing={-0.2}
               color="$secondaryText"
-              paddingHorizontal="$xs"
             >
               {intro}
             </Text>
           ) : null}
-          {choices ?? null}
-          <YStack
-            backgroundColor="$background"
-            borderRadius={22}
-            paddingHorizontal="$xl"
-          >
+          {choices ? <View marginTop={14}>{choices}</View> : null}
+          <YStack marginTop={14}>
             {rows.map((row, index) => (
               <XStack
                 key={row.key}
-                paddingVertical="$l"
-                gap="$l"
+                paddingVertical={12}
+                gap={12}
                 alignItems="flex-start"
                 borderBottomWidth={index < rows.length - 1 ? 1 : 0}
                 borderColor="$border"
@@ -107,19 +106,20 @@ export function FirstRunSheet({
                     it shrink pulls it back to the row, so the text wraps. */}
                 <YStack flex={1} flexShrink={1} gap={2}>
                   {row.label ? (
-                    <Text
-                      size="$label/m"
-                      trimmed={false}
-                      color="$secondaryText"
-                    >
+                    <Text fontSize={15} lineHeight={20} color="$secondaryText">
                       {row.label}
                     </Text>
                   ) : null}
-                  <Text size="$label/xl" trimmed={false} color="$primaryText">
+                  <Text
+                    fontSize={17}
+                    lineHeight={23}
+                    letterSpacing={-0.2}
+                    color="$primaryText"
+                  >
                     {row.title}
                   </Text>
                   {row.detail ? (
-                    <Text fontSize={14} lineHeight={20} color="$secondaryText">
+                    <Text fontSize={15} lineHeight={20} color="$secondaryText">
                       {row.detail}
                     </Text>
                   ) : null}
@@ -129,28 +129,24 @@ export function FirstRunSheet({
           </YStack>
           {footnote ? (
             <Text
-              fontSize={14}
-              lineHeight={20}
+              marginTop={10}
+              fontSize={13}
+              lineHeight={18}
               color="$secondaryText"
-              paddingHorizontal="$xs"
             >
               {footnote}
             </Text>
           ) : null}
-          <YStack gap="$l" marginTop="$xs">
-            <Button
-              preset="hero"
-              size="medium"
+          <YStack marginTop={18} gap={4}>
+            <LineButton
               label={primaryLabel}
               onPress={onPrimary}
               loading={primaryLoading}
               disabled={primaryDisabled || primaryLoading}
               testID="first-run-sheet-primary"
             />
-            <Button
-              preset="secondary"
-              backgroundColor="$transparent"
-              centered
+            <LineButton
+              tone="quiet"
               label={secondaryLabel}
               onPress={onSecondary}
               testID="first-run-sheet-secondary"

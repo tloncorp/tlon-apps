@@ -7,7 +7,6 @@ import {
   OnboardingButton,
   OnboardingInviteBlock,
   Pressable,
-  SizableText,
   TlonText,
   View,
   XStack,
@@ -84,10 +83,17 @@ export const WelcomeScreen = ({ navigation }: Props) => {
         paddingBottom={64}
       >
         <SatoMark />
-        <TlonText.Text size="$label/xl">It’s yours.</TlonText.Text>
+        <TlonText.Text
+          fontSize={20}
+          lineHeight={28}
+          letterSpacing={-0.3}
+          color="$primaryText"
+        >
+          It’s yours.
+        </TlonText.Text>
       </View>
       <View
-        paddingBottom={bottom + 6}
+        paddingBottom={Math.max(bottom, 14) - 4}
         justifyContent={'flex-end'}
         alignItems={'center'}
       >
@@ -132,16 +138,21 @@ export const WelcomeScreen = ({ navigation }: Props) => {
               }}
               onPress={() => setOpen(true)}
             >
-              <SizableText color="$primaryText">
+              <TlonText.Text
+                fontSize={17}
+                lineHeight={24}
+                letterSpacing={-0.2}
+                color="$primaryText"
+              >
                 Have an account? Log in
-              </SizableText>
+              </TlonText.Text>
             </Pressable>
           </XStack>
         </YStack>
       </View>
       <ActionSheet open={signupOpen} onOpenChange={setSignupOpen} compact>
         <ActionSheet.Content>
-          <ActionSheet.ContentBlock gap="$l">
+          <ActionSheet.ContentBlock gap={10} paddingHorizontal={24}>
             <OnboardingButton
               onPress={() => handlePressSignup('email')}
               label="Use email"
@@ -158,18 +169,24 @@ export const WelcomeScreen = ({ navigation }: Props) => {
               label="Use phone number"
               testID="signup-with-phone"
             />
-            <XStack justifyContent="center" paddingTop="$s">
-              <Pressable
-                onPress={handlePressInvite}
-                testID="signup-with-invite"
-              >
-                <SizableText color="$secondaryText">
+            <Pressable onPress={handlePressInvite} testID="signup-with-invite">
+              <XStack height={44} justifyContent="center" alignItems="center">
+                <TlonText.Text
+                  fontSize={17}
+                  lineHeight={24}
+                  letterSpacing={-0.2}
+                  color="$secondaryText"
+                >
                   I have an invite link
-                </SizableText>
-              </Pressable>
-            </XStack>
+                </TlonText.Text>
+              </XStack>
+            </Pressable>
             <XStack justifyContent="center" flexWrap="wrap">
-              <TlonText.Text size="$label/s" color="$tertiaryText">
+              <TlonText.Text
+                fontSize={13}
+                lineHeight={18}
+                color="$secondaryText"
+              >
                 By signing up you agree to the{' '}
               </TlonText.Text>
               <Pressable
@@ -179,14 +196,19 @@ export const WelcomeScreen = ({ navigation }: Props) => {
                 }}
               >
                 <TlonText.Text
-                  size="$label/s"
-                  color="$tertiaryText"
+                  fontSize={13}
+                  lineHeight={18}
+                  color="$secondaryText"
                   textDecorationLine="underline"
                 >
                   Terms of Service
                 </TlonText.Text>
               </Pressable>
-              <TlonText.Text size="$label/s" color="$tertiaryText">
+              <TlonText.Text
+                fontSize={13}
+                lineHeight={18}
+                color="$secondaryText"
+              >
                 .
               </TlonText.Text>
             </XStack>
