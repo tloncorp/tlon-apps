@@ -23,8 +23,8 @@ const ship = cookie.split('=')[0].slice('urbauth-'.length), client = new Client(
 assert.ok(['~lux', '~nec', '~bud', '~zod'].includes(ship) && ['~lux', '~nec', '~bud', '~zod'].includes(peer) && ship !== peer)
 const marker = `ask-${randomUUID().slice(0, 8)}`, slug = marker, group = `${peer}/${slug}`
 const room = `chat/${peer}/${slug}-room`
-const prompts = []
-let event = 0, policy, defaults, created = false
+const prompts = [], statuses = []
+let event = 0, policy, defaults, created = false, watching = false
 const server = createServer(async (req, res) => {
   prompts.push(await readText(req))
   res.setHeader('content-type', 'application/json')
@@ -123,6 +123,18 @@ try {
   await client.pokeAgent('groups', 'group-join', { flag: group, 'join-all': true })
   await until('the bot joined the channel', joined, 90000)
   const testStart = da(Date.now())
+  // The bot publishes no computing status for the peer, on its own ship or the
+  // channel host's, from here until the checks below that no turn started.
+  watching = true
+  const watcher = (async () => {
+    while (watching) {
+      for (const remote of [false, true]) {
+        const found = (await scry('presence/v1/init', remote))?.init?.[`/channel/${room}`]?.computing?.[ship]
+        if (found) statuses.push(found)
+      }
+      await sleep(250)
+    }
+  })()
 
   await post('unmentioned', false)
   await until('a post that does not mention the bot arrived', posted('unmentioned'))
@@ -170,6 +182,9 @@ try {
   assert.ok(!['unmentioned', 'mention', 'thread'].some(seen), 'a message from a ship without access reached the model')
   assert.equal(prompts.length, 0, 'the model was called')
   assert.ok(!(await answered()), 'the peer was answered in the channel')
+  watching = false
+  await watcher
+  assert.deepEqual(statuses, [], 'the bot published a computing status for the peer')
   console.log('PASS nothing the peer sends starts a model turn, and nothing is posted in the channel')
 
   await client.pokeAgent('channels', 'channel-action-2', { channel: { nest: room, action: { leave: null } } })
@@ -178,6 +193,7 @@ try {
   assert.deepEqual(requests(await status()), [request], 'leaving the channel closed its request')
   console.log('PASS leaving the channel leaves its request open')
 } finally {
+  watching = false
   try {
     // Giving the peer access closes its request, which would otherwise hold one of its
     // slots on this kept ship for 48 hours.

@@ -3962,7 +3962,7 @@
   .^(index:hh %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/hand-index/noun)
 ::
 ++  show-presence
-  |=  active=(map path (set @t))
+  |=  active=(map path work:presence)
   ^+  cor
   =^  effects  computing  (sync:presence our.bowl now.bowl computing active)
   (roll effects |=([effect=card engine=_cor] (emit:engine effect)))
@@ -3970,7 +3970,7 @@
 ++  sync-presence
   |=  hands=state:hh
   ^+  cor
-  =/  active=(map path (set @t))  ~
+  =/  active=(map path work:presence)  ~
   =.  active
     %+  roll  ~(tap by jobs)
     |=  [[id=@uv job=job:t] destinations=_active]
@@ -3989,7 +3989,8 @@
         /(scot %p our.bowl)/harness/(scot %da now.bowl)/head/[sid]/noun
       ==
     ?:  ?=(%| -.found)  destinations
-    (merge:presence destinations to.u.lane (names:presence view.p.found))
+    %^  merge:presence  destinations  to.u.lane
+    `[sid (names:presence view.p.found) (commentary:presence view.p.found)]
   (show-presence active)
 ::
 ++  maintain
