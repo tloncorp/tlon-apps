@@ -1072,6 +1072,41 @@
         'Owner changed; reload Tlon settings. Use the ownership endpoint to change administrators.'
       =.  cor  (configure p.parsed sibling-moon-owners)
       (emit (reply status))
+    ::
+    ::  One channel's own rule, set or removed, leaving every other part of
+    ::  the policy as saved.
+        %'harness/tlon/channel/configure'
+      =/  parsed
+        %-  mole
+        |.
+        =,  dejs:format
+        =/  params  (need params.inbound)
+        ?>  ?=(%o -.params)
+        ::  Only an explicit null removes the rule: a request that leaves the
+        ::  key out is refused, so a dropped field cannot remove access.
+        =/  rule=(unit channel-rule:t)
+          =/  value  (~(got by p.params) 'rule')
+          ?~  value  ~
+          =/  [response=@t everyone=?]  ((ot ~[response+so everyone+bo]) value)
+          ?>  ?=(?(%off %mentions %all) response)
+          `[response everyone]
+        :+  nest=(nest:tlon-spec (so (~(got by p.params) 'channel')))
+          revision=(so (~(got by p.params) 'expectedRevision'))
+        rule=rule
+      ?~  parsed
+        %-  emit
+        %+  fail
+          '-32602'
+        'Expected channel, expectedRevision and rule (response and everyone, or an explicit null to remove it)'
+      ?.  =(revision.u.parsed (revision:permissions policy epoch))
+        (emit (fail '-32602' 'Permissions changed; reload Tlon settings before saving.'))
+      =/  channels
+        ?~  rule.u.parsed  (~(del by channels.policy) nest.u.parsed)
+        (~(put by channels.policy) nest.u.parsed u.rule.u.parsed)
+      ?:  (gth ~(wyt by channels) 256)
+        (emit (fail '-32602' 'At most 256 channels can have their own rule'))
+      =.  cor  (configure policy(channels channels) sibling-moon-owners)
+      (emit (reply status))
     ==
   ++  lens-method
     ?+  method.inbound  work-method
@@ -2424,18 +2459,21 @@
     %+  murn  ~(val by jobs)
     |=(=job:t ?.(=(sid sid.job) ~ `input.job))
   =/  hands  ledger
+  ::  Named as +event-id names a message, without the unaddressed prefix.
   =/  events
     %-  ~(gas in *(set @t))
-    %+  weld  (turn waiting |=(=input:t event.input))
-    %+  murn  ~(tap in open:hand-index)
-    |=  id=@uv
-    =/  seen  (~(get by observations.hands) id)
-    ?~  seen  ~
-    ?.  ?&  =(binding binding.u.seen)
-            ?=(?(%queued %running) phase.u.seen)
-        ==
-      ~
-    `event.u.seen
+    %+  turn
+      %+  weld  (turn waiting |=(=input:t event.input))
+      %+  murn  ~(tap in open:hand-index)
+      |=  id=@uv
+      =/  seen  (~(get by observations.hands) id)
+      ?~  seen  ~
+      ?.  ?&  =(binding binding.u.seen)
+              ?=(?(%queued %running) phase.u.seen)
+          ==
+        ~
+      `event.u.seen
+    message-event:hd
   =/  render
     |=  [parent=(unit message:history-page) rows=(list row:history-page)]
     (render:public-context to parent rows events nickname:messenger)
@@ -2551,7 +2589,8 @@
   =?  lens  !=(owner.updated-policy owner.policy)  *lens-sync:t
   =/  sibling-change  !=(siblings sibling-moon-owners)
   =/  =owners:continuity
-    :-  |=(who=@p (owner:~(. ownership bowl) owner.before sibling-moon-owners who))
+    :+  our.bowl
+      |=(who=@p (owner:~(. ownership bowl) owner.before sibling-moon-owners who))
     |=(who=@p (owner:~(. ownership bowl) owner.updated-policy siblings who))
   ::  A per-place change reaches that speaker in that place alone, and only
   ::  when it changes what admission decides there.
@@ -2566,7 +2605,7 @@
     %-  silt
     %+  murn  ~(tap by lanes)
     |=  [sid=@t lane=lane:t]
-    ?.  ?|  (affected:continuity before updated-policy lane)
+    ?.  ?|  (affected:continuity owners before updated-policy lane)
             &(?=(%dm -.to.lane) (~(has in replaced) [who.to.lane ~]))
             ?&  sibling-change
                 ?=(%dm -.to.lane)
@@ -2582,7 +2621,7 @@
   =.  cuts  (cutoffs:continuity before updated-policy identities speakers cuts now.bowl)
   =.  place-cuts
     (place-cutoffs:continuity before updated-policy owners place-cuts now.bowl)
-  =.  channel-cuts  (channel-cutoffs:continuity before updated-policy channel-cuts now.bowl)
+  =.  channel-cuts  (channel-cutoffs:continuity owners before updated-policy channel-cuts now.bowl)
   =?  channel-after  !=(response.before response.updated-policy)  now.bowl
   =?  after  !=(enabled.before enabled.updated-policy)  now.bowl
   ::  The head's ledger only names bindings to disable and running work.
@@ -3134,6 +3173,7 @@
   ::  Disabling a binding that no longer exists is expected, not an error.
   ?:  =(%disable phase)  cor
   ?:  =(%open phase)  (resume id ?:(?=(%| -.result) `p.result ~))
+  ?:  =(%resolve phase)  (abandoned id result)
   ?:  ?=(%| -.result)  cor(error p.result)
   ?:  =(%bind phase)
     =/  job  (~(get by jobs) id)
@@ -3272,9 +3312,6 @@
   ^+  engine
   ?~  rows  engine
   =/  row  i.rows
-  ::  Leave the cursor before work we cannot retain. A later head fact or
-  ::  bounded catch-up wake can continue without dropping an accepted input.
-  ?:  (gte ~(wyt by jobs.engine) 64)  engine(catching-up &)
   =/  event  (supported:activity-read event.row)
   ?~  event  $(rows t.rows, engine engine(activity-through at.row))
   =/  actor  (actor:continuity u.event)
@@ -3290,16 +3327,27 @@
           (speaker-cut:engine u.actor u.place)
       ==
     $(rows t.rows, engine engine(activity-through at.row))
-  ?.  (activity-room:engine u.event)  engine(catching-up &)
+  ::  Leave the cursor before work we cannot retain. A later head fact or
+  ::  bounded catch-up wake can continue without dropping an accepted input.
+  =/  room  (activity-room:engine u.event)
+  ?:  =(%hold room)  engine(catching-up &)
+  ?:  =(%drop room)  $(rows t.rows, engine engine(activity-through at.row))
   =.  engine  (activity:engine(activity-through at.row) u.event)
   $(rows t.rows)
+::  A post heard only by the owner rule never waits for capacity: it is
+::  dropped, so unmentioned chatter cannot hold the cursor for every other
+::  conversation.
 ::
 ++  activity-room
   |=  event=incoming-event:v8:a
-  ^-  ?
-  =/  input  (normalize-owned:p our.bowl policy (sole-audience event) actor-owner)
-  ?~  input  &
-  =/  sid  (fall (~(get by identities) to.u.input) (identity:continuity to.u.input))
+  ^-  ?(%room %hold %drop)
+  =/  heard
+    %:  normalize-heard:p
+      our.bowl  now.bowl  policy  addressed:(introduce event)  actor-owner  alone-with
+    ==
+  ?~  heard  ?:((lth ~(wyt by jobs) 64) %room %hold)
+  =/  input  input.u.heard
+  =/  sid  (fall (~(get by identities) to.input) (identity:continuity to.input))
   =/  pending
     %-  lent
     %+  skim  ~(val by jobs)
@@ -3309,14 +3357,20 @@
   =/  route  (~(get by routes) sid)
   ::  Finish the first route before collecting more input for a new head;
   ::  otherwise creation recovery would enumerate jobs by hash, not arrival.
-  ?:  &((gth pending 0) !(route-ready sid))  |
+  ::  An owner-only post is dropped instead: holding it would stop Activity
+  ::  for every other conversation until the route is set up.
+  ?:  &((gth pending 0) !(route-ready sid))
+    ?:(owner-only.u.heard %drop %hold)
   =/  counts  (queued-counts:hd hands ?~(route '' binding.u.route) sid)
   ::  Cards emitted in this turn have not reached the head yet. Count local
   ::  admission jobs as reservations as well as the head's waiting work.
-  ?&  (lth (add (lent queue.hands) ~(wyt by jobs)) 128)
-      (lth (add session.counts pending) 8)
-      (lth (add binding.counts pending) 8)
-  ==
+  ?:  ?&  (lth ~(wyt by jobs) 64)
+          (lth (add (lent queue.hands) ~(wyt by jobs)) 128)
+          (lth (add session.counts pending) 8)
+          (lth (add binding.counts pending) 8)
+      ==
+    %room
+  ?:(owner-only.u.heard %drop %hold)
 ::
 ++  activity
   |=  event=incoming-event:v8:a
@@ -3358,29 +3412,18 @@
     (accept-invitation p.whom.event)
   (admit-message event)
 ::
-::  +sole-audience: a channel message counts as a mention when its speaker and
-::  our ship are the only members of its group, where nobody else can be meant.
-::  The group is read only for a speaker the channel would admit.
+::  +alone-with: whether .who and our ship are the only members of .group
 ::
-++  sole-audience
+++  alone-with
+  |=  [group=flag:gv who=@p]
+  ^-  ?
+  (alone-with:~(. io:membership bowl) group who)
+::  The owner's setup request, read from its receipt, and the event as
+::  admitted: a channel setup request counts as addressed to the bot.
+::
+++  introduce
   |=  event=incoming-event:v8:a
-  ^+  event
-  =/  alone
-    |=  [group=flag:gv who=@p =nest:dv]
-    ^-  ?
-    ?~  (destination-grants:p policy who [%channel nest ~] ~ (actor-owner who))  |
-    (alone-with:~(. io:membership bowl) group who)
-  ?+    -.event  event
-      %post
-    ?:  mention.event  event
-    event(mention (alone group.event p.id.key.event channel.event))
-      %reply
-    ?:  mention.event  event
-    event(mention (alone group.event p.id.key.event channel.event))
-  ==
-++  admit-message
-  |=  event=incoming-event:v8:a
-  ^+  cor
+  ^-  [introduction=(unit @t) addressed=incoming-event:v8:a]
   =/  introduction=(unit @t)
     ?.  ?=(?(%dm-post %post) -.event)  ~
     ?.  (actor-owner p.id.key.event)  ~
@@ -3390,9 +3433,18 @@
     ?.  =('Let\'s get set up.' text)  ~
     =/  found  (mole |.((onboarding-request:messenger event)))
     ?~(found ~ u.found)
-  =/  addressed  (sole-audience event)
-  =?  addressed  &(?=(^ introduction) ?=(%post -.addressed))  addressed(mention &)
-  =/  input  (normalize-owned:p our.bowl policy addressed actor-owner)
+  :-  introduction
+  ?.  &(?=(^ introduction) ?=(%post -.event))  event
+  event(mention &)
+::
+++  admit-message
+  |=  event=incoming-event:v8:a
+  ^+  cor
+  =/  [introduction=(unit @t) addressed=incoming-event:v8:a]  (introduce event)
+  =/  input=(unit input:t)
+    %+  bind
+      (normalize-heard:p our.bowl now.bowl policy addressed actor-owner alone-with)
+    |=([=input:t ?] input)
   ?~  input  cor
   =?  text.u.input  ?=(^ introduction)  u.introduction
   ::  A tap on a workspace card is the owner's own DM post carrying the app's
@@ -3611,7 +3663,7 @@
   |=  [who=@p =order:ask event=incoming-event:v8:a]
   ^+  cor
   ?.  (actor-owner who)  cor
-  =/  heard  (normalize-owned:p our.bowl policy event actor-owner)
+  =/  heard  (normalize-owned:p our.bowl now.bowl policy event actor-owner)
   ?~  heard  cor
   =/  to  to.u.heard
   ?:  (lte (posted-at:continuity event) (admission-cutoff who to))  cor
@@ -3990,6 +4042,10 @@
     =/  attempt  attempt:(get-control:hd hands id)
     ?:  =(%claim stage.delivery)
       ?.  =(%claimed status.u.publication)  engine
+      ?:  &(=(no-reply external.delivery) =(attempt attempt.delivery))
+        (abandon:engine id attempt kind.u.publication)
+      =?  deliveries.engine  =(no-reply external.delivery)
+        (~(put by deliveries.engine) id delivery(external ''))
       ::  The persisted adapter stage proves dispatch never happened. A
       ::  delayed original claim fact is fenced by +claimed's stage check.
       =/  result
@@ -4059,6 +4115,8 @@
     |=  [id=@uv delivery=delivery:t]
     =/  publication  (~(get by outbox.hands) id)
     ?~  publication  |
+    ::  Recovery, not each head fact, sends an abandonment again.
+    ?:  =(no-reply external.delivery)  =(%claimed status.u.publication)
     ?:  =(%pending status.u.publication)  =(%claim stage.delivery)
     ?=(?(%claimed %uncertain) status.u.publication)
   ::  Only runnable Tlon publications need ordering. Retained receipts and
@@ -4245,6 +4303,8 @@
   ^+  cor
   =/  delivery  (~(get by deliveries) id)
   ?.  &(?=(^ delivery) =(%claim stage.u.delivery))  cor
+  ::  A late claim result must not reopen a reply being abandoned.
+  ?:  =(no-reply external.u.delivery)  cor
   ?>  ?=(%o -.result)
   =/  acquired  (~(get by p.result) 'acquired')
   ?.  =(`[%b &] acquired)  cor(error 'Publication already claimed; reconcile it before retrying.')
@@ -4266,6 +4326,12 @@
       ==
     =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed ''])
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
+  ::  Nothing has been sent, so a reply the bot chose not to give, or a
+  ::  failure notice it need not give, is abandoned at this attempt. The
+  ::  entry lets recovery find it until the ledger has it.
+  ?:  (silent hands publication u.lane)
+    =.  deliveries  (~(put by deliveries) id [attempt %claim %uncertain no-reply])
+    (abandon id attempt kind.publication)
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   =/  external=@t  (rap 3 (scot %p our.bowl) '/' (scot %da last-sent) ~)
   ::  Persist the attempt and external identity before emitting Messenger work.
@@ -4291,4 +4357,81 @@
     last-sent
     blob
   ==
+::  The external value of a claimed delivery being abandoned unsent. An
+::  ordinary claim's is empty.
+::
+++  no-reply  'no-reply'
+::  A publication the bot may leave unsent, for a channel message heard
+::  without a mention, outside a schedule: a failure notice, or a reply that
+::  says nothing.
+::
+++  silent
+  |=  [hands=state:hh publication=publication:hh lane=lane:t]
+  ^-  ?
+  =/  observation  (~(get by observations.hands) input.publication)
+  ?&  ?=(%channel -.to.lane)
+      ?=(~ (scheduled sid.publication))
+      ?=(^ observation)
+      (unaddressed:hd event.u.observation)
+      ?|  =(%failure kind.publication)
+          &(=(%reply kind.publication) (says-nothing body.publication))
+      ==
+  ==
+::  Whether .body is empty, or only the NO_REPLY token in any letter case,
+::  repeated with whitespace between, inside ASCII punctuation at either
+::  edge. Punctuation alone is not the token.
+::
+++  says-nothing
+  |=  body=@t
+  ^-  ?
+  =/  text  (trim:command (trip body))
+  ?~  text  &
+  =/  punctuation
+    |=  c=@tD
+    ?|  &((gte c 0x21) (lte c 0x2f))
+        &((gte c 0x3a) (lte c 0x40))
+        &((gte c 0x5b) (lte c 0x60))
+        &((gte c 0x7b) (lte c 0x7e))
+    ==
+  =/  strip
+    |=  chars=tape
+    |-  ^-  tape
+    ?~  chars  ~
+    ?.  (punctuation i.chars)  chars
+    $(chars t.chars)
+  =/  words=tape  (trim:command (flop (strip (flop (strip text)))))
+  ?:  =(~ words)  |
+  |-  ^-  ?
+  ?.  =("no_reply" (cass (scag 8 words)))  |
+  =/  after  (slag 8 words)
+  ?~  after  &
+  ?.  (whitespace:command i.after)  |
+  $(words (trim:command after))
+::
+++  abandon
+  |=  [id=@uv attempt=@ud kind=?(%reply %failure %cancelled)]
+  ^+  cor
+  =/  reason=@t
+    ?:  =(%failure kind)  'The run failed on a message that did not mention the bot.'
+    'The bot chose not to reply.'
+  (hand %resolve id [%resolve 'tlon' id attempt %abandoned '' reason])
+::  The ledger's answer to +abandon. A refused request changes nothing in
+::  the ledger, so no head fact follows to retry it.
+::
+++  abandoned
+  |=  [id=@uv result=(each json @t)]
+  ^+  cor
+  =/  delivery  (~(get by deliveries) id)
+  ?:  ?=(%& -.result)
+    ?~  delivery  reconcile
+    ?>  ?=(%o -.p.result)
+    ::  The resolution advanced the attempt.
+    =/  attempt  (ni:dejs:format (~(got by p.p.result) 'attempt'))
+    ?.  =(attempt +(attempt.u.delivery))  cor
+    reconcile(deliveries (~(del by deliveries) id))
+  =/  publication  (~(get by outbox:ledger) id)
+  ?:  |(?=(~ publication) (terminal:hd status.u.publication))
+    reconcile(deliveries (~(del by deliveries) id))
+  =.  cor  recover
+  cor(error p.result)
 --

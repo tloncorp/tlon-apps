@@ -301,11 +301,12 @@
 ::
 ++  admit
   |=  who=@p
-  (post who & room-group)
-::  One post in chat/~lux/test from .who, in a room whose group is .group.
+  (post who & ~2026.9.10 room-group)
+::  One post in chat/~lux/test from .who, read at .now, in a room whose group
+::  is .group. It is stamped noon on ~2026.9.9.
 ::
 ++  post
-  |=  [who=@p mention=? group=group:v9:g]
+  |=  [who=@p mention=? now=@da group=group:v9:g]
   =/  m  (mare ,state-7:t)
   ^-  form:m
   =/  s  shared-room
@@ -316,7 +317,7 @@
   =/  event=incoming-event:v8:a
     [%post [[who posted] posted] [%chat ~lux %test] [~lux %test] ~[[%inline ~['hello']]] mention]
   =/  stream=stream:v10:a  (put:on-stream:v10:a *stream:v10:a posted [event | |])
-  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.9.10))
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m
     %-  set-scry-gate
@@ -354,7 +355,7 @@
   ;<  ~  bind:m  (ex-equal !>((lent (messages member))) !>(1))
   ;<  ~  bind:m  (ex-equal !>(jobs.outsider) !>(*(map @uv job:t)))
   (ex-equal !>((messages outsider)) !>(*(list notice:t)))
-++  test-unmentioned-post-is-admitted-only-when-its-speaker-and-the-bot-hold-the-only-seats
+++  test-unmentioned-post-is-admitted-only-when-recent-and-its-speaker-and-the-bot-hold-the-only-seats
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -362,10 +363,13 @@
     |=  ships=(list @p)
     =/  group  room-group
     group(seats (~(gas by *(map ship seat:v9:g)) (turn ships |=(=ship [ship *seat:v9:g]))))
-  ;<  pair=state-7:t  bind:m  (post ~nec | (seated ~[~zod ~nec]))
-  ;<  crowd=state-7:t  bind:m  (post ~nec | (seated ~[~zod ~nec ~bus]))
+  =/  soon  ~2026.9.9..12.05.00
+  ;<  pair=state-7:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec]))
+  ;<  crowd=state-7:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec ~bus]))
+  ;<  late=state-7:t  bind:m  (post ~nec | ~2026.9.10 (seated ~[~zod ~nec]))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.pair)) !>(1))
-  (ex-equal !>(jobs.crowd) !>(*(map @uv job:t)))
+  ;<  ~  bind:m  (ex-equal !>(jobs.crowd) !>(*(map @uv job:t)))
+  (ex-equal !>(jobs.late) !>(*(map @uv job:t)))
 ::  The room's session is saved with the owner's Defaults, %tlon and %code
 ::  among them. A guest speaking there is offered only its own grants.
 ::
