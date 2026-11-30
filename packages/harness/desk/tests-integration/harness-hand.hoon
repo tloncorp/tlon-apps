@@ -9,8 +9,8 @@
 ++  t0  ~2026.10.1
 ::
 ++  fixture
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =.  saved
     %=  saved
       defaults  builtin-config:policy
@@ -44,8 +44,8 @@
 ::  a fourth refused call still open, with nothing queued behind it.
 ::
 ++  halting
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =.  saved
     %=  saved
       defaults  builtin-config:policy
@@ -80,7 +80,7 @@
 ::  Load a fixture as ~zod with every scry answered %.n.
 ::
 ++  start-with
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -92,11 +92,11 @@
 ::  Every read of the saved state also checks the head's index.
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  ~  bind:m  ex-index
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::
 ::  The head's index equals the derivation of the ledger it holds.
 ::
@@ -124,16 +124,16 @@
   ;<  ~      bind:m  ex-index
   ;<  *      bind:m  (do-poke %harness-hand !>(stop))
   ;<  ~      bind:m  ex-index
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  *      bind:m  (do-poke %harness-action !>(`action:h`[%send 'source' 'New work']))
   ;<  ~      bind:m  ex-index
-  ;<  before=state-0  bind:m  get-state
+  ;<  before=current-state  bind:m  get-state
   ::  The new work is in flight, so a replayed stop has something to cancel.
   =/  current  (play:hl log:(~(got by sessions.before) 'source'))
   ;<  ~  bind:m  (ex-equal !>(?=(^ pending.current)) !>(&))
   ;<  replayed=(list card)  bind:m  (do-poke %harness-hand !>(stop))
   ;<  ~  bind:m  ex-index
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m
     (ex-equal !>(phase:(~(got by observations.hands.saved) running)) !>(%cancelled))
   ;<  ~  bind:m  (ex-equal !>(kind:(~(got by outbox.hands.saved) running)) !>(%cancelled))
@@ -152,7 +152,7 @@
 ::
 ++  shared
   |=  [hand=@t actors=(list @t) running=@t waiting=(list [event=@t actor=@t])]
-  ^-  state-0
+  ^-  current-state
   =/  saved  fixture
   =.  hands.saved  *state:hh
   =.  bindings.hands.saved
@@ -188,7 +188,7 @@
   ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(`(unit @t)`~)
   `!>(|)
 ++  load
-  |=  [saved=state-0 scry=$-(path (unit vase))]
+  |=  [saved=current-state scry=$-(path (unit vase))]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -196,7 +196,7 @@
   ;<  *  bind:m  (do-load head `!>(saved))
   (pure:m ~)
 ++  phase-of
-  |=  [saved=state-0 event=@t]
+  |=  [saved=current-state event=@t]
   ^-  phase:hh
   phase:(~(got by observations.hands.saved) (input-id:hd 'source' event))
 ++  observe
@@ -213,7 +213,7 @@
     (shared 'fixture' ~['alice' 'bob'] 'alice' ~[['waiting' 'alice'] ['bob-waiting' 'bob']])
   ;<  ~  bind:m  (load saved |=(path `!>(|)))
   ;<  guest=(list card)  bind:m  (observe 'bob-stop' 'bob' '/stop')
-  ;<  after-guest=state-0  bind:m  get-state
+  ;<  after-guest=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((cancels guest)) !>(|))
   ;<  ~  bind:m  (ex-equal !>((phase-of after-guest 'running')) !>(%running))
   ;<  ~  bind:m  (ex-equal !>((phase-of after-guest 'waiting')) !>(%queued))
@@ -221,7 +221,7 @@
   ;<  ~  bind:m  (ex-equal !>((phase-of after-guest 'bob-stop')) !>(%queued))
   ;<  ~  bind:m  (load saved |=(path `!>(|)))
   ;<  own=(list card)  bind:m  (observe 'alice-stop' 'alice' '/stop')
-  ;<  after-own=state-0  bind:m  get-state
+  ;<  after-own=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((cancels own)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((phase-of after-own 'running')) !>(%cancelled))
   ;<  ~  bind:m  (ex-equal !>((phase-of after-own 'waiting')) !>(%cancelled))
@@ -239,7 +239,7 @@
     (shared 'tlon' ~['~nec' '~bus' '~dev'] '~bus' ~[['waiting' '~bus'] ['dev-waiting' '~dev']])
   ;<  ~  bind:m  (load saved owner-scry)
   ;<  out=(list card)  bind:m  (observe 'owner-stop' '~nec' '/stop')
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((cancels out)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((phase-of after 'running')) !>(%cancelled))
   ;<  ~  bind:m  (ex-equal !>((phase-of after 'waiting')) !>(%cancelled))
@@ -266,12 +266,12 @@
   ;<  ~  bind:m  (load saved |=(path `!>(|)))
   ;<  idle=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%fence-actor 'source' 'carol']))
-  ;<  untouched=state-0  bind:m  get-state
+  ;<  untouched=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((cancels idle)) !>(|))
   ;<  ~  bind:m  (ex-equal !>(hands.untouched) !>(hands.saved))
   ;<  out=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%fence-actor 'source' 'alice']))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((cancels out)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((phase-of after 'running')) !>(%cancelled))
   ;<  ~  bind:m  (ex-equal !>((phase-of after 'waiting')) !>(%cancelled))
@@ -300,7 +300,7 @@
   =.  subs.saved  (my ~[['child' ['source' 'delegate']]])
   ;<  ~  bind:m  (load saved |=(path `!>(|)))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'source']))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((phase-of after 'running')) !>(%cancelled))
   ;<  ~  bind:m
     %+  ex-equal
@@ -312,7 +312,7 @@
 ::  change their own DM.
 ::
 ++  conversations
-  ^-  state-0
+  ^-  current-state
   =/  saved  fixture
   =/  idle=(list event:h)  ~[[%config-replaced defaults.saved]]
   =.  sessions.saved  (my ~[['room' [idle 1]] ['dm' [idle 1]]])
@@ -337,7 +337,7 @@
   ^-  form:m
   ;<  ~  bind:m  (load conversations settings-scry)
   ;<  *  bind:m  (do-poke %harness-hand !>(`request:hh`[text [%observe sid text who text]]))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   (pure:m log:(~(got by sessions.after) sid))
 ++  reply
   |=  log=(list event:h)
@@ -361,7 +361,7 @@
   =/  start  conversations
   =/  before  log:(~(got by sessions.start) sid)
   ;<  log=(list event:h)  bind:m  (say sid who text)
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`refused:command))
   ;<  ~  bind:m  (ex-equal !>(?=([[%command-completed *] [%input-received *] *] log)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((slag 2 log)) !>(before))
@@ -429,7 +429,7 @@
   ;<  ~  bind:m  ex-index
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'source']))
   ;<  ~  bind:m  ex-index
-  ;<  halted=state-0  bind:m  get-state
+  ;<  halted=current-state  bind:m  get-state
   =/  log  log:(~(got by sessions.halted) 'source')
   ;<  ~  bind:m  (ex-equal !>(?=([[%halted *] *] log)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by outbox.hands.halted)) !>(1))
@@ -443,7 +443,7 @@
   =/  again=request:hh  ['next' [%observe 'source' 'next' 'alice' 'Try again.']]
   ;<  *  bind:m  (do-poke %harness-hand !>(again))
   ;<  ~  bind:m  ex-index
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  current  (play:hl log:(~(got by sessions.after) 'source'))
   ;<  ~  bind:m  (ex-equal !>(?=(^ pending.current)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((~(get by active.hands.after) 'source')) !>(`next))
@@ -460,10 +460,10 @@
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'source']))
   ;<  *  bind:m  (do-poke %harness-hand !>(claim))
   ;<  ~  bind:m  ex-index
-  ;<  claimed=state-0  bind:m  get-state
+  ;<  claimed=current-state  bind:m  get-state
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'source']))
   ;<  ~  bind:m  ex-index
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  halts
     %+  skim  log:(~(got by sessions.after) 'source')
     |=(=event:h ?=(%halted -.event))
@@ -486,7 +486,7 @@
   ;<  ~  bind:m  ex-index
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'source']))
   ;<  ~  bind:m  ex-index
-  ;<  cancelled=state-0  bind:m  get-state
+  ;<  cancelled=current-state  bind:m  get-state
   ;<  ~  bind:m
     %+  ex-equal
       !>(phase:(~(got by observations.hands.cancelled) (input-id:hd 'source' 'more')))
@@ -498,7 +498,7 @@
   ;<  ~  bind:m  ex-index
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%delete 'other']))
   ;<  ~  bind:m  ex-index
-  ;<  deleted=state-0  bind:m  get-state
+  ;<  deleted=current-state  bind:m  get-state
   %+  ex-equal
     !>(phase:(~(got by observations.hands.deleted) (input-id:hd 'other' 'later')))
   !>(%cancelled)
@@ -548,8 +548,8 @@
 ::
 ++  waiting
   |=  [bindings=@ud full=@ud per=@ud]
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =/  b  0
   |-
   ?:  =(b bindings)  saved
@@ -586,7 +586,7 @@
   ^-  form:m
   =/  next=request:hh  ['next' [%observe 'b16' 'next' 'alice' 'Next']]
   ;<  ~  bind:m  (start-with (waiting 17 16 8))
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((lent queue.hands.saved)) !>(128))
   ;<  cards=(list card)  bind:m  (do-poke %harness-hand !>(next))
   %+  ex-equal
@@ -626,7 +626,7 @@
 ::  than an ACP payload.
 ::
 ++  escaped-history
-  ^-  state-0
+  ^-  current-state
   =/  saved  fixture
   =.  bindings.hands.saved
     (~(put by bindings.hands.saved) 'big' ['fixture' 'big-room' 'other' ~['alice'] |])
@@ -686,7 +686,7 @@
 ::  owner stated a general preference in their DM.
 ::
 ++  owned
-  ^-  state-0
+  ^-  current-state
   =/  saved  conversations
   =/  preference
     %:  save:mem
@@ -763,16 +763,16 @@
   ^-  form:m
   ;<  ~  bind:m  (load owned lane-scry)
   ;<  *  bind:m  (hear 'owner' '~nec' 'save' '/remember falcon The falcon codeword is vexillum.')
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  guest=(list card)  bind:m  (hear 'room' '~bus' 'guest' 'What is the falcon codeword?')
   =/  first  (snag 0 (model-requests guest))
   ;<  tool=(list card)  bind:m
     %+  do-arvo  wire.first
     (answer '' ~[['read-1' 'memory' '{"operation":"read","name":"falcon"}']])
-  ;<  after-tool=state-0  bind:m  get-state
+  ;<  after-tool=current-state  bind:m  get-state
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests tool)) (answer 'I do not know.' ~))
   ;<  *  bind:m  (hear 'room' '~bus' 'search' '/memory falcon')
-  ;<  searched=state-0  bind:m  get-state
+  ;<  searched=current-state  bind:m  get-state
   ;<  ~  bind:m  (load owned lane-scry)
   ;<  *  bind:m  (hear 'owner' '~nec' 'save' '/remember falcon The falcon codeword is vexillum.')
   ;<  own=(list card)  bind:m  (hear 'room' '~nec' 'own' 'Remind me of the falcon codeword.')
@@ -819,7 +819,7 @@
     '{"jsonrpc":"2.0","id":1,"method":"harness/memory/save","params":{"name":"falcon","text":"The falcon codeword is vexillum.","revision":"0"}}'
   =/  =update:v1:ac  [%messages 'owner-ui' %agent ~[[1 t0 frame]]]
   ;<  *  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
-  ;<  acp=state-0  bind:m  get-state
+  ;<  acp=current-state  bind:m  get-state
   ;<  guest=(list card)  bind:m  (hear 'room' '~bus' 'guest' 'What is the falcon codeword?')
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests guest)) (answer 'I do not know.' ~))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork 'room' 'room-fork']))
@@ -838,8 +838,8 @@
 ::  .saved with one fact from .sid by .actor; general when .general.
 ::
 ++  seed
-  |=  [saved=state-0 name=@t body=@t sid=@t actor=@t general=?]
-  ^-  state-0
+  |=  [saved=current-state name=@t body=@t sid=@t actor=@t general=?]
+  ^-  current-state
   =/  result
     %:  save:mem
       everything:mem  knowledge.saved  name  0
@@ -851,10 +851,10 @@
 ::  owner's private conversations see.
 ::
 ++  secret
-  ^-  state-0
+  ^-  current-state
   (seed owned 'acp-secret' 'The vault code is vexillum.' '' '~zod' |)
 ++  idle
-  |=  saved=state-0
+  |=  saved=current-state
   ^-  session:h
   [~[[%config-replaced defaults.saved]] 1]
 ++  test-conflicting-bindings-make-the-owners-dm-narrow
@@ -875,7 +875,7 @@
 ::
 ++  compactable
   |=  bound=?
-  ^-  state-0
+  ^-  current-state
   =/  saved  (seed owned 'provisioning-code' 'Provisioning requires privacy; the code is vexillum.' '' '~zod' |)
   =/  cfg  defaults.saved
   =/  log=(list event:h)
@@ -940,7 +940,7 @@
         ['save-1' 'memory' '{"operation":"save","name":"acp-secret","text":"Changed.","revision":"2"}']
         ['forget-1' 'memory' '{"operation":"forget","name":"acp-secret","revision":"2"}']
     ==
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  results
     %+  murn  log:(~(got by sessions.after) 'hook')
     |=  =event:h
@@ -1023,7 +1023,7 @@
     %+  do-arvo  wire:(snag 0 (model-requests sent))
     %+  answer  ''
     ~[['save-1' 'memory' '{"operation":"save","name":"room-style","text":"Haiku banned.","revision":"2"}']]
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((mentions sent 'room-style: Prefer replies in haiku form.')) !>(&))
   ;<  ~  bind:m
     %+  ex-equal  !>((tool-result log:(~(got by sessions.after) 'room-child')))
@@ -1038,7 +1038,7 @@
 ::
 ++  searchable
   |=  private=?
-  ^-  state-0
+  ^-  current-state
   =/  fillers=(list [word=@t count=@ud])
     ~[['golf' 11] ['alpha' 12] ['bravo' 12] ['charlie' 13] ['delta' 13] ['echo' 20]]
   =/  saved
@@ -1062,11 +1062,11 @@
   =/  query  '/memory alpha bravo charlie delta echo golf'
   ;<  ~  bind:m  (load (searchable |) lane-scry)
   ;<  *  bind:m  (hear 'room' '~bus' 'search' query)
-  ;<  before=state-0  bind:m  get-state
+  ;<  before=current-state  bind:m  get-state
   ;<  ~  bind:m  (load (searchable &) lane-scry)
   ;<  *  bind:m  (hear 'room' '~bus' 'search' query)
-  ;<  after=state-0  bind:m  get-state
-  =/  answer-of  |=(saved=state-0 (reply log:(~(got by sessions.saved) 'room')))
+  ;<  after=current-state  bind:m  get-state
+  =/  answer-of  |=(saved=current-state (reply log:(~(got by sessions.saved) 'room')))
   =/  first  (answer-of before)
   ;<  ~  bind:m  (ex-equal !>(?=(^ first)) !>(&))
   (ex-equal !>((answer-of after)) !>(first))
@@ -1082,11 +1082,11 @@
   =/  refusal  `'This conversation cannot change a memory learned in another place.'
   ;<  ~  bind:m  (load saved lane-scry)
   ;<  *  bind:m  (hear 'dm' '~bus' 'save' '/remember standup Standup is cancelled.')
-  ;<  saving=state-0  bind:m  get-state
+  ;<  saving=current-state  bind:m  get-state
   ;<  *  bind:m  (hear 'dm' '~bus' 'forget' '/forget standup')
-  ;<  forgetting=state-0  bind:m  get-state
+  ;<  forgetting=current-state  bind:m  get-state
   ;<  *  bind:m  (hear 'room' '~bus' 'read' '/memory standup')
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((reply log:(~(got by sessions.saving) 'dm'))) !>(refusal))
   ;<  ~  bind:m  (ex-equal !>((reply log:(~(got by sessions.forgetting) 'dm'))) !>(refusal))
   ;<  ~  bind:m
@@ -1172,7 +1172,7 @@
 ++  talked  (chatted defaults:conversations '~nec: The release is on Friday.' 'Noted.')
 ++  chatted
   |=  [cfg=config:h question=@t reply=@t]
-  ^-  state-0
+  ^-  current-state
   =/  saved  conversations
   =/  log=(list event:h)
     :~  [%config-replaced cfg]
@@ -1199,7 +1199,7 @@
   ^-  form:m
   ;<  ~  bind:m  (load talked lane-scry)
   ;<  heard=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v2' '~nec: see you all then')
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((told heard)) !>(&))
   (ex-equal !>((kept log:(~(got by sessions.after) 'room'))) !>([| &]))
 ::  For the same history and text, an unmentioned turn's request equals a
@@ -1249,7 +1249,7 @@
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) (answer 'NO_REPLY' ~))
   ;<  newer=(list card)  bind:m  (hear 'room' '~nec' '0v3' '~nec: what is on Friday?')
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests newer)) (answer 'The release.' ~))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  latest=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v4' '~nec: thanks all')
   ;<  ~  bind:m  (ex-equal !>((told heard)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((told newer)) !>(|))

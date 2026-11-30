@@ -6,7 +6,7 @@
 |%
 ++  load
   |=  saved=vase
-  ^-  state-0
+  ^-  current-state
   =/  state  (envelope saved)
   =/  sessions
     %-  ~(run by sessions.state)
@@ -128,12 +128,26 @@
   ?:  ?=(%config-replaced -.e)  e(config (migrate-config config.e))
   ?:  ?=(%llm-routed -.e)  e(config (migrate-config config.e))
   e
+::  The tag names the saved shape. A save under a tag this code does not
+::  know, or one that does not hold its tag's shape, is refused: the load
+::  crashes and the ship keeps the code that wrote it.
 ++  envelope
+  |=  saved=vase
+  ^-  current-state
+  %-  migrate-memory-prefixes
+  ?:  ?=([%1 *] q.saved)  !<(state-1 saved)
+  ?>  ?=([%0 *] q.saved)
+  (state-0-to-1 (envelope-0 saved))
+++  state-0-to-1
+  |=  old=state-0
+  ^-  state-1
+  [%1 +.old]
+++  envelope-0
   |=  saved=vase
   ^-  state-0
   =/  current  (mole |.(!<(state-0 saved)))
-  ?^  current  (migrate-memory-prefixes u.current)
-  (migrate-memory-prefixes (migrate-prompts (envelope-before-prompts saved)))
+  ?^  current  u.current
+  (migrate-prompts (envelope-before-prompts saved))
 ::  The single default instructions text becomes the AGENTS.md layer, which
 ::  the load then upgrades as it does the configuration, so it composes to the
 ::  same text.
@@ -178,8 +192,8 @@
 +$  state-before-maintenance
   $_  [%0 knowledge==>(*state:memory +) =>(*state-m0 +)]
 ++  migrate-memory-prefixes
-  |=  state=state-0
-  ^-  state-0
+  |=  state=current-state
+  ^-  current-state
   ?:  (~(has by index.knowledge.state) ':prefix-index')  state
   =.  index.knowledge.state
     %+  roll  ~(tap by records.knowledge.state)

@@ -7,7 +7,7 @@
 ::  Every scry is refused.
 ::
 ++  setup
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.10.1)))
@@ -18,17 +18,17 @@
   |=  =action:h
   (do-poke %harness-action !>(action))
 ++  saved
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ++  count
   |=  [cards=(list card) match=$-(card ?)]
   (lent (skim cards match))
 ::
 ++  fixture
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =/  config  builtin-config:policy
   =.  defaults.saved  config(tools ~[%web])
   =/  root=session:h  [~[[%config-replaced defaults.saved]] 1]
@@ -65,7 +65,7 @@
   =/  initial  fixture
   ;<  ~  bind:m  (setup initial)
   ;<  *  bind:m  (do-action [%fence 'source'])
-  ;<  saved=state-0  bind:m  saved
+  ;<  saved=current-state  bind:m  saved
   =/  child  (play:hl log:(~(got by sessions.saved) 'child'))
   ;<  ~  bind:m
     %+  ex-equal
@@ -98,7 +98,7 @@
   =/  initial  fixture
   ;<  ~  bind:m  (setup initial)
   ;<  caz=(list card)  bind:m  (do-action [%delete 'source'])
-  ;<  saved=state-0  bind:m  saved
+  ;<  saved=current-state  bind:m  saved
   =/  stopped
     (count caz |=(c=card ?=([%pass [%jsstop %source-job ~] *] c)))
   =/  watchdogs
@@ -141,7 +141,7 @@
   ;<  *  bind:m  (do-action [%fork 'source' 'copy'])
   ;<  *  bind:m  (do-action [%fork-at 'source' 'branch' 2])
   ;<  *  bind:m  (do-action [%delete 'source'])
-  ;<  saved=state-0  bind:m  saved
+  ;<  saved=current-state  bind:m  saved
   =/  expected=session:h  [[[%forked 'source' 2 ~ ~] log.source] 7]
   ;<  ~  bind:m  (ex-equal !>((~(got by sessions.saved) 'copy')) !>(expected))
   ;<  ~  bind:m  (ex-equal !>((~(got by sessions.saved) 'branch')) !>(expected))

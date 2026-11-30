@@ -12,7 +12,7 @@
 ::  Every scry is refused.
 ::
 ++  setup
-  |=  [now=@da saved=state-0]
+  |=  [now=@da saved=current-state]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
@@ -63,7 +63,7 @@
   =.  cfg  cfg(key 'PRIVATE_KEY')
   =/  log=(list event:h)
     ~[[%llm-requested 0 %turn] [%input-admitted [%user 'PRIVATE_PROMPT']] [%config-replaced cfg]]
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved  saved(local-mcp-seen 1, sessions (my ~[['private-session' [log 1]]]))
   (setup ~2026.9.25 saved)
 ++  private-reply
@@ -115,8 +115,8 @@
   |=  c=card
   ^-((unit http-card:renew) ?:(?=([%pass [%llm *] %arvo %i %request *] c) `c ~))
 ++  fallback-fixture
-  ^-  state-0
-  =/  s  *state-0
+  ^-  current-state
+  =/  s  *current-state
   =/  cfg  builtin-config:policy
   =.  cfg
     %=  cfg  url  'https://openrouter.ai/api/v1/chat/completions'  model  'primary'  zdr  &

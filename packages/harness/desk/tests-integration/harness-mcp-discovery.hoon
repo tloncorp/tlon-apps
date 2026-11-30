@@ -8,7 +8,7 @@
 ::  sandbox did.
 ::
 ++  setup
-  |=  [src=ship saved=state-0]
+  |=  [src=ship saved=current-state]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src src, now ~2026.9.25)))
@@ -17,10 +17,10 @@
   (pure:m ~)
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::
 ::  Each name is asked of a freshly loaded agent.
 ::
@@ -32,13 +32,13 @@
   |=  name=@t
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved  saved(local-mcp-seen 1, peers (my ~[[~nec [~[%skills] ~ 0 ~]]]))
   ;<  ~  bind:m  (setup ~nec saved)
   =/  args  (en:json:html (pairs:enjs:format ~[['name' %s name]]))
   ;<  response=(list card)  bind:m
     (do-poke %harness-rpc-0 !>(`peer-rpc:h`[%tools 0v1 args]))
-  ;<  stored=state-0  bind:m  get-state
+  ;<  stored=current-state  bind:m  get-state
   =/  replies
     %+  murn
       response
@@ -108,7 +108,7 @@
     =.  def  (put:w def 'description' [%s (rap 3 (reap 60.000 'x'))])
     %-  en:json:html
     (pairs:enjs:format ~[['id' %n '1'] ['result' (pairs:enjs:format ~[['tools' %a ~[def]]])]])
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved
     %=  saved  defaults  cfg  local-mcp-seen  1  mcp-servers  (my ~[['fixture' server]])  sessions
         (my ~[['fixture' [log 1]]])
@@ -127,7 +127,7 @@
     =/  response=client-response:iris
       [%finished [200 ~] `['application/json' (as-octs:mimes:html raw)]]
     (do-arvo /tool-2/fixture/1/call [%iris %http-response response])
-  ;<  retained=state-0  bind:m  get-state
+  ;<  retained=current-state  bind:m  get-state
   =/  view  (play:hl log:(~(got by sessions.retained) 'fixture'))
   =/  receipt  (rear items.view)
   ?>  ?=(%tool -.receipt)

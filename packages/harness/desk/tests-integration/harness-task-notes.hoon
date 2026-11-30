@@ -7,7 +7,7 @@
 ::  Load saved state as ~zod at now with every scry answered %.n.
 ::
 ++  setup
-  |=  [now=@da saved=state-0]
+  |=  [now=@da saved=current-state]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
@@ -20,10 +20,10 @@
   (do-poke %harness-action !>(`action:h`[%send session text]))
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::  Any iris request means a provider was asked to act.
 ::
 ++  provider-work
@@ -34,27 +34,27 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved  saved(welcome-seen 1, defaults builtin-config:policy)
   ;<  ~  bind:m  (setup ~2026.9.14 saved)
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' defaults.saved ~s30]))
-  ;<  before=state-0  bind:m  get-state
+  ;<  before=current-state  bind:m  get-state
   ;<  noted=(list card)  bind:m
     (do-send 'owner' '/work task-create {"id":"note","title":"Check the forecast"}')
-  ;<  recorded=state-0  bind:m  get-state
+  ;<  recorded=current-state  bind:m  get-state
   ;<  updated=(list card)  bind:m
     %+  do-send  'owner'
     '/work task-update {"id":"note","version":1,"status":"done","outcome":"Answered in the conversation."}'
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  *  bind:m
     (do-send 'owner' '/work task-update {"id":"note","version":1,"status":"open"}')
-  ;<  final=state-0  bind:m  get-state
+  ;<  final=current-state  bind:m  get-state
   ;<  *  bind:m
     %+  do-send  'owner'
     '/work task-update {"id":"note","version":2,"title":"Forecast answered","description":"A completed request"}'
-  ;<  changed=state-0  bind:m  get-state
+  ;<  changed=current-state  bind:m  get-state
   ;<  *  bind:m  (do-send 'owner' '/work task-delete {"id":"note","version":3}')
-  ;<  removed=state-0  bind:m  get-state
+  ;<  removed=current-state  bind:m  get-state
   =/  replies
     %+  murn
       log:(~(got by sessions.after) 'owner')
@@ -93,7 +93,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  now  ~2026.10.1
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved  saved(local-mcp-seen 1, defaults builtin-config:policy)
   =.  sessions.saved  (my ~[['owner' [~[[%config-replaced defaults.saved]] 0]]])
   =.  tasks.workspace.saved
@@ -101,7 +101,7 @@
     ~[['note' ['' 'Verify the answer' '' 7 %blocked ~ 'Evidence checked' ~ now]]]
   ;<  ~  bind:m  (setup now saved)
   ;<  finished=(list card)  bind:m  (do-send 'owner' '/work finish note')
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  task  (~(got by tasks.workspace.after) 'note')
   ;<  ~  bind:m  (ex-equal !>(status.task) !>(%done))
   ;<  ~  bind:m  (ex-equal !>(version.task) !>(8))

@@ -20,8 +20,8 @@
 ::  a nested record holds a value that is not its default, and every
 ::  collection has an entry whose fields are set.
 ++  populated
-  ^-  state-0
-  :*  %0
+  ^-  current-state
+  :*  %1
       (my ~[[%'AGENTS.md' 'Agents layer.'] [%'SOUL.md' 'Soul layer.']])
       knowledge
       (my ~[['openrouter' [0v1.model (my ~[['fixture-model' 128.000]])]]])
@@ -231,6 +231,10 @@
 ::
 ::  Historical shapes, each a projection of the populated head state.
 ::
+::  The last shape saved under %0 held the current fields.
+++  project-0
+  ^-  state-0
+  [%0 +:populated]
 ++  project-p0
   ^-  state-p0
   =/  p  populated
@@ -285,7 +289,7 @@
 ::  Every head load upgrades saved configurations in these places, and only
 ::  these. The fixture's prefix-index marker leaves the memory index as saved.
 ++  expected-current
-  ^-  state-0
+  ^-  current-state
   =/  e  populated
   =.  sessions.e
     (~(run by sessions.e) |=(s=session:h s(log (turn log.s upgrade-event))))
@@ -305,18 +309,18 @@
   e
 ::  The single default instructions text becomes the AGENTS.md layer.
 ++  expected-p0
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-current
   e(prompts (my ~[[%'AGENTS.md' system.defaults.e]]))
 ::  The capture scheduler's bookkeeping starts empty.
 ++  expected-before-maintenance
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-p0
   e(maintenance.knowledge maintenance:*state:memory)
 ::  Knowledge is built from the sessions: one cursor per session, and each
 ::  live note imported with the input that set it.
 ++  expected-m0
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-p0
   =/  db=state:memory  *state:memory
   =.  cursors.db  (~(run by sessions.e) |=(s=session:h log.s))
@@ -330,30 +334,32 @@
   ?>  ?=(%& -.imported)
   e(knowledge p.imported)
 ++  expected-c0
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-m0
   e(model-contexts ~)
 ++  expected-r0
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-c0
   e(runners *state:runner)
 ++  expected-le
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-r0
   e(js-timeouts ~)
 ::
 ++  test-populated-state-is-populated
   ;:  weld
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated) *state-0))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated) *current-state))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
-++  test-state-0-reload-keeps-every-field
+++  test-state-1-reload-keeps-every-field
   =/  loaded  (load:storage !>(populated))
   ;:  weld
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-0-upgrade-keeps-every-field
+  (expect-reload !>(project-0) expected-current)
 ::  The layers and the inherited text are both saved; the load derives the
 ::  text from the layers, so a save in which they differ comes back agreeing.
 ++  test-a-reload-derives-the-inherited-text-from-the-layers
@@ -448,7 +454,7 @@
   (expect-reload !>(project-le) expected-le)
 ::
 ++  expect-reload
-  |=  [saved=vase expected=state-0]
+  |=  [saved=vase expected=current-state]
   ^-  tang
   =/  once  (load:storage saved)
   %+  weld  (expect-same !>(expected) !>(once))

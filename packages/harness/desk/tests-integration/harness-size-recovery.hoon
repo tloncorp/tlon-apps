@@ -9,7 +9,7 @@
 /=  seed  /tests/harness-runner
 |%
 ++  setup
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.9.17)))
@@ -17,14 +17,14 @@
   (do-load head `!>(saved))
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ++  get-log
   =/  m  (mare ,(list event:h))
   ^-  form:m
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   (pure:m log:(~(got by sessions.saved) 'fixture'))
 ++  do-send
   |=  text=@t
@@ -89,8 +89,8 @@
   ==
 ++  fixture
   |=  cfg=config:h
-  ^-  state-0
-  =/  s  *state-0
+  ^-  current-state
+  =/  s  *current-state
   %=  s  defaults  cfg  local-mcp-seen  1  provider-keys  (my ~[['openrouter' 'fixture-key']])
     sessions  (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
   ==
@@ -98,7 +98,7 @@
 ::
 ++  history
   |=  [cfg=config:h question=@t reply=@t]
-  ^-  state-0
+  ^-  current-state
   =/  s  (fixture cfg)
   =/  log=(list event:h)
     :~  [%llm-completed 0 %stop [0 0] [%assistant reply ~]]
@@ -138,7 +138,7 @@
 ++  attach
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  waiting=state-0  bind:m  get-state
+  ;<  waiting=current-state  bind:m  get-state
   =.  acp-prompts.waiting  (my ~[['fixture' ['client' [%n '1'] 0]]])
   ;<  *  bind:m  (do-load head `!>(waiting))
   (pure:m ~)
@@ -326,7 +326,7 @@
 ::  one batch, so a fifth cut remains when the attempt bound is reached.
 ::
 ++  bounded
-  ^-  state-0
+  ^-  current-state
   =/  cfg=config:h  config
   =.  cfg  cfg(max-context 60.000)
   =/  question  (rap 3 (reap 1.000 'Forty-two bytes of the original question. '))
@@ -490,7 +490,7 @@
   ;<  *  bind:m  (setup long-history)
   ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
   ;<  compacting=(list card)  bind:m  (respond (snag 0 (requests sent)) too-large)
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  reloaded=(list card)  bind:m  (do-load head `!>(saved))
   ;<  retried=(list card)  bind:m
     (respond (snag 0 (requests compacting)) (answer 'Short checkpoint.'))
@@ -503,7 +503,7 @@
 ::  Connected runner fixtures, as in the runner integration tests.
 ::
 ++  runner-setup
-  |=  initial=state-0
+  |=  initial=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.10.1)))
@@ -511,7 +511,7 @@
   ;<  *  bind:m  (do-load head `!>(initial))
   (pure:m ~)
 ++  runner-state
-  ^-  state-0
+  ^-  current-state
   =/  cfg=config:h  config
   =.  cfg  cfg(url 'connected://laptop', model '', fallbacks ~)
   =/  s  (fixture cfg)

@@ -277,12 +277,17 @@ pointing at the new type then fails its test.
 When you add a migration step:
 
 1. Freeze the shape being replaced under its own name, beside the agent's
-   earlier shapes: `state-m0` and the head's others in
-   `sur/harness-store.hoon`, with `state-before-maintenance` in
-   `lib/harness-store.hoon`; the Tlon hand's `state-0` to `state-6` in
-   `lib/harness-tlon-migrate.hoon`. The current shapes are the head's
-   `state-0` in `sur/harness-store.hoon` and the Tlon hand's `state-7` in
-   `sur/harness-tlon.hoon`.
+   earlier shapes, and give the new shape the next version tag. The head's
+   shapes are `state-1` onward in `sur/harness-store.hoon`, where
+   `current-state` names the newest; the Tlon hand's are `state-0` to
+   `state-6` in `lib/harness-tlon-migrate.hoon` and the current `state-7` in
+   `sur/harness-tlon.hoon`. The head's shapes before `state-1` (`state-0`,
+   `state-p0`, `state-m0` and the others, with `state-before-maintenance` in
+   `lib/harness-store.hoon`) were all saved under `%0` and are told apart by
+   their fields; no new shape joins them. The head's load picks its first
+   step by the saved tag, so a new head step is one arm from `state-N` to
+   the next, and code outside the load names `current-state`, not a
+   numbered shape.
 2. Move the populated fixture to the new shape, with a distinct value in
    every new field. Add a projection of it onto the frozen shape as the new
    step's input, beside the others in `tests/harness-upgrade.hoon` or

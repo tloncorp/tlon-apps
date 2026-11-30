@@ -16,7 +16,7 @@
     (my ~[['~nec-mcp' ['Custom' 'https://example.com/mcp' ~ |]]])
   (expect-eq !>([1 registry]) !>((ensure:local registry 0 ~nec &)))
 ++  test-deleted-registration-stays-deleted-after-reload
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  local-mcp-seen.saved  1
   =/  loaded  (load:storage !>(saved))
   %+  expect-eq

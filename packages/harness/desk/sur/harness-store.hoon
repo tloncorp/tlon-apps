@@ -7,9 +7,15 @@
 /-  wc=harness-work-control
 /-  hosted=harness-hosted
 /-  runner=harness-runner, memory=harness-memory
+::
+::  Every saved shape has its own version tag. A change to the saved shape, or
+::  to a type it embeds, adds the next state-N under the next tag, moves
+::  +current-state to it and adds one step from the shape it replaces to
+::  lib/harness-store. A shape, once released, is never edited.
 |%
-+$  state-0
-  $:  %0
++$  current-state  state-1
++$  state-1
+  $:  %1
       prompts=prompts:h
       knowledge=state:memory
       model-contexts=model-contexts:h
@@ -63,6 +69,11 @@
       search-requests=search-requests:h
       js-timeouts=(map session-id:h @dr)
   ==
+::  The shapes below were all saved under %0, before shapes had their own
+::  tags, and are told apart by their fields. No shape joins them.
+::
+::  The last of them: state-1's fields.
++$  state-0  $_  [%0 +:*state-1]
 ::  Persisted envelope accepted only by prompt-layer migration.
 +$  state-p0
   $:  %0

@@ -74,10 +74,10 @@
       search-requests=search-requests:h
       knowledge=state:memory-types
   ==
-::  The hand index and browser frames are transient; +on-save keeps only state-0.
+::  The hand index and browser frames are transient; +on-save keeps only the current-state.
 ::
 +$  live-state
-  [state-0 hand-index=index:hh browser-images=(map session-id:h browser-screen)]
+  [current-state hand-index=index:hh browser-images=(map session-id:h browser-screen)]
 --
 %-  agent:dbug
 =|  live-state
@@ -200,7 +200,7 @@
   ::
   ++  on-load
     |=  old-vase=vase
-    =/  new=state-0  (load:storage old-vase)
+    =/  new=current-state  (load:storage old-vase)
     ::  Schedule upkeep reads hands' authority, and a hand on this desk may
     ::  not have reloaded yet: Gall reloads the desk's agents one by one.
     ::  When upkeep is due, wake one tick later, after every agent has loaded.
