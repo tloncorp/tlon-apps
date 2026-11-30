@@ -73,7 +73,7 @@
   (expect-eq !>(saved) !>((load:storage !>(saved))))
 ++  test-store-rejects-a-version-it-does-not-know
   =/  saved  *current-state
-  (expect-fail |.((load:storage !>([%2 +.saved]))))
+  (expect-fail |.((load:storage !>([+(-.saved) +.saved]))))
 ++  test-store-rejects-a-malformed-envelope
   (expect-fail |.((load:storage !>([%0 ~]))))
 ++  test-current-store-retains-work-confirmations-and-owner-grants

@@ -21,7 +21,8 @@
 ::  collection has an entry whose fields are set.
 ++  populated
   ^-  current-state
-  :*  %1
+  :*  %2
+      `'America/Los_Angeles'
       (my ~[[%'AGENTS.md' 'Agents layer.'] [%'SOUL.md' 'Soul layer.']])
       knowledge
       (my ~[['openrouter' [0v1.model (my ~[['fixture-model' 128.000]])]]])
@@ -231,13 +232,17 @@
 ::
 ::  Historical shapes, each a projection of the populated head state.
 ::
-::  The last shape saved under %0 held the current fields.
+::  Before the owner's timezone was saved.
+++  project-1
+  ^-  state-1
+  [%1 +>:populated]
+::  The last shape saved under %0 held state-1's fields.
 ++  project-0
   ^-  state-0
-  [%0 +:populated]
+  [%0 +:project-1]
 ++  project-p0
   ^-  state-p0
-  =/  p  populated
+  =/  p  project-1
   [%0 +>.p]
 ::  Before runs became optional, every schedule held a bare count.
 ++  project-s0
@@ -307,10 +312,14 @@
   =.  summary-models.e
     [(bind compaction.summary-models.e upgrade-config) (bind lcm.summary-models.e upgrade-config)]
   e
+++  expected-1
+  ^-  current-state
+  =/  e  expected-current
+  e(owner-timezone ~)
 ::  The single default instructions text becomes the AGENTS.md layer.
 ++  expected-p0
   ^-  current-state
-  =/  e  expected-current
+  =/  e  expected-1
   e(prompts (my ~[[%'AGENTS.md' system.defaults.e]]))
 ::  The capture scheduler's bookkeeping starts empty.
 ++  expected-before-maintenance
@@ -352,14 +361,16 @@
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
-++  test-state-1-reload-keeps-every-field
+++  test-current-state-reload-keeps-every-field
   =/  loaded  (load:storage !>(populated))
   ;:  weld
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-1-upgrade-keeps-every-field
+  (expect-reload !>(project-1) expected-1)
 ++  test-state-0-upgrade-keeps-every-field
-  (expect-reload !>(project-0) expected-current)
+  (expect-reload !>(project-0) expected-1)
 ::  The layers and the inherited text are both saved; the load derives the
 ::  text from the layers, so a save in which they differ comes back agreeing.
 ++  test-a-reload-derives-the-inherited-text-from-the-layers
