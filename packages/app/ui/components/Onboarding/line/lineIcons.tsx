@@ -17,8 +17,7 @@ export type LineIconName =
   | 'people'
   | 'calendar'
   | 'mail'
-  | 'branch'
-  | 'page'
+  | 'contact'
   | 'chevronRight';
 
 // Drawn on a 24-unit square, shown at 22 pt with 1.4 pt lines.
@@ -98,18 +97,11 @@ const SHAPES: Record<LineIconName, ReactElement> = {
       <Path d="M4 7l8 6 8-6" />
     </>
   ),
-  branch: (
+  contact: (
     <>
-      <Circle cx={7} cy={5.5} r={2.2} />
-      <Circle cx={7} cy={18.5} r={2.2} />
-      <Circle cx={17} cy={8} r={2.2} />
-      <Path d="M7 7.7v8.6M17 10.2c0 4.3-10 2.6-10 6.1" />
-    </>
-  ),
-  page: (
-    <>
-      <Rect x={5.5} y={3.5} width={13} height={17} rx={2} />
-      <Path d="M9 9h6M9 12.5h6M9 16h3.5" />
+      <Rect x={5} y={3.5} width={14} height={17} rx={2} />
+      <Circle cx={12} cy={10} r={2.6} />
+      <Path d="M8 17c.6-2.2 2.1-3.3 4-3.3s3.4 1.1 4 3.3" />
     </>
   ),
   chevronRight: <Path d="M9 5L16 12L9 19" />,

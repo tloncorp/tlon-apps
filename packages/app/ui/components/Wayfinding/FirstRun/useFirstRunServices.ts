@@ -1,8 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
+import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
+import * as store from '@tloncorp/shared/store';
 import { useToast } from '@tloncorp/ui';
-import { Image } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import { isWeb } from 'tamagui';
 
 import {
   TOAST_BOTTOM_OFFSET,
@@ -12,16 +15,19 @@ import {
   type McpConnectionEvent,
   useMcpConnections,
 } from '../../../../features/settings/useMcpConnections';
+import { useContactPermissions } from '../../../../hooks/useContactPermissions';
 import {
   buildProviderRows,
   mcpProvidersQuery,
 } from '../../../../lib/mcpProviders';
 import {
+  CONTACTS_SERVICE_ID,
   FIRST_RUN_FALLBACK_CATALOG,
   type ServiceAttempt,
   attemptAfterCheck,
   attemptAfterRefusedStart,
   catalogOffersFeatured,
+  contactsService,
   hasConnectedService,
   selectFeaturedServices,
   shouldAnnounceConnectionEvent,
@@ -137,8 +143,14 @@ export function useFirstRunServices() {
   // would refuse.
   const busy = connections.busyProviderId !== null;
   const { connect } = connections;
+  const contacts = useFirstRunContacts(setAttempt);
+  const { connect: connectContacts } = contacts;
   const startConnect = useCallback(
     (providerId: string) => {
+      if (providerId === CONTACTS_SERVICE_ID) {
+        void connectContacts();
+        return;
+      }
       if (connections.busyProviderId) return;
       setAttempt(providerId, 'connecting');
       void (async () => {
@@ -161,7 +173,14 @@ export function useFirstRunServices() {
         if (refused) setAttempt(providerId, refused.attempt);
       })();
     },
-    [connect, connections.busyProviderId, liveCatalog, queryClient, setAttempt]
+    [
+      connect,
+      connectContacts,
+      connections.busyProviderId,
+      liveCatalog,
+      queryClient,
+      setAttempt,
+    ]
   );
 
   const checkAgain = useCallback(
@@ -169,23 +188,19 @@ export function useFirstRunServices() {
     [verify]
   );
 
+  const { service: contactsRow } = contacts;
   const featured = useMemo(
-    () => selectFeaturedServices(catalog, rows),
-    [catalog, rows]
+    () => [
+      ...selectFeaturedServices(catalog, rows),
+      ...(contactsRow ? [contactsRow] : []),
+    ],
+    [catalog, contactsRow, rows]
   );
   useEffect(() => {
     featuredIdsRef.current = featured.map((service) =>
       service.row.id.toLowerCase()
     );
   }, [featured]);
-
-  // Fetch the logos now, so they're ready by the services screen.
-  const logoUrls = featured
-    .flatMap((service) => (service.row.logoUrl ? [service.row.logoUrl] : []))
-    .join(' ');
-  useEffect(() => {
-    if (logoUrls) void Image.prefetch(logoUrls.split(' ')).catch(() => false);
-  }, [logoUrls]);
 
   /** The full services list reports its own open and close. */
   const setAllServicesOpen = useCallback((open: boolean) => {
@@ -206,11 +221,62 @@ export function useFirstRunServices() {
     attempts,
     /** No hosting session to connect through, or a live catalog with nothing. */
     unavailable: connections.hostingSessionUnavailable || rows.length === 0,
-    anyConnected: hasConnectedService(rows),
+    anyConnected:
+      hasConnectedService(rows) || contactsRow?.row.status === 'connected',
     busy,
     startConnect,
     checkAgain,
     refresh,
     setAllServicesOpen,
   };
+}
+
+/**
+ * The phone's contacts, as a service: Connect brings up the system's prompt,
+ * then matches them as the app's other contact prompts do. The system asks
+ * once, so after a no, connecting goes through the app's settings.
+ */
+function useFirstRunContacts(
+  setAttempt: (providerId: string, attempt: ServiceAttempt | undefined) => void
+) {
+  const {
+    hasPermission,
+    permissionDenied,
+    checkPermissions,
+    openSettings,
+    requestPermissions,
+  } = useContactPermissions();
+  const service = useMemo(
+    () => (isWeb ? null : contactsService(hasPermission)),
+    [hasPermission]
+  );
+
+  useEffect(() => {
+    if (!permissionDenied) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void checkPermissions();
+    });
+    return () => subscription.remove();
+  }, [checkPermissions, permissionDenied]);
+
+  const connect = useCallback(async () => {
+    if (permissionDenied) {
+      void openSettings();
+      return;
+    }
+    const granted = (await requestPermissions()) === 'granted';
+    setAttempt(CONTACTS_SERVICE_ID, granted ? undefined : 'cancelled');
+    if (!granted) return;
+    try {
+      await store.syncSystemContacts();
+      const result = await store.syncContactDiscovery();
+      if (result.didDiscover) {
+        trackEvent(AnalyticsEvent.ContactDiscoveryCompleted);
+      }
+    } catch {
+      // Both report their own failures, and run again on the next sync.
+    }
+  }, [openSettings, permissionDenied, requestPermissions, setAttempt]);
+
+  return { service, connect };
 }

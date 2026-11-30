@@ -10,14 +10,18 @@ import {
   LineIconTile,
   LineStepFrame,
 } from '../../Onboarding/line/LineStepFrame';
-import { LineIcon, type LineIconName } from '../../Onboarding/line/lineIcons';
-import { GlyphMark } from '../../Onboarding/line/lineKit';
+import { LineIcon } from '../../Onboarding/line/lineIcons';
+import { GlyphMark, TEXT_ROUNDING } from '../../Onboarding/line/lineKit';
 import {
   ConnectArt,
   type ServiceDrawingIcon,
 } from '../../Onboarding/line/onboardingArt';
 import { FirstRunSheet } from './FirstRunSheet';
-import { FIRST_RUN_STEPS, firstRunCopy } from './firstRunCopy';
+import {
+  FIRST_RUN_STEPS,
+  type ServiceAccessCopy,
+  firstRunCopy,
+} from './firstRunCopy';
 import {
   type FeaturedRowState,
   type FeaturedService,
@@ -28,21 +32,14 @@ import {
 const copy = firstRunCopy.connect;
 /** The list of services starts this far under the drawing. */
 const ART_TO_BOX_GAP = 39;
-const BUTTON_HEIGHT = 34;
-/** Each service shows the same picture in its row as in the drawing. */
-const SERVICE_ICONS: Record<ServiceDrawingIcon, LineIconName> = {
-  calendar: 'calendar',
-  mail: 'mail',
-  branch: 'branch',
-  page: 'page',
-};
+const BUTTON_HEIGHT = 36;
 
 /**
  * Connect your services. Connecting happens here: Connect opens a short
  * access sheet, then the provider; afterwards a row shows only what the
- * account's grants confirm. The drawing gives each service a box and a line,
- * solid once it's connected. Continue always works: it says "without
- * connecting" until something is.
+ * account's grants confirm. Contacts go straight to the system's prompt. The
+ * drawing gives each service a box and a line, solid once it's connected.
+ * Continue always works: it says "without connecting" until something is.
  */
 export function ConnectServicesScreen({
   unavailable,
@@ -88,7 +85,11 @@ export function ConnectServicesScreen({
     featuredRowState(service.row, attempts[service.row.id])
   );
 
-  const openSheet = (service: FeaturedService) => {
+  const startConnect = (service: FeaturedService) => {
+    if (!service.access) {
+      onStartConnect(service.row.id);
+      return;
+    }
     setSheetService(service);
     setSheetOpen(true);
   };
@@ -107,9 +108,10 @@ export function ConnectServicesScreen({
       }}
       testID="first-run-connect"
       overlay={
-        sheetService ? (
+        sheetService?.access ? (
           <ServiceAccessSheet
-            service={sheetService}
+            displayName={sheetService.row.displayName}
+            access={sheetService.access}
             open={sheetOpen}
             onOpenChange={setSheetOpen}
             onContinue={() => {
@@ -139,7 +141,7 @@ export function ConnectServicesScreen({
           <ConnectArt
             glyph={glyph}
             services={featured.map((service, index) => ({
-              icon: service.access.drawingIcon,
+              icon: service.drawingIcon,
               connected: states[index] === 'connected',
             }))}
           />
@@ -159,7 +161,7 @@ export function ConnectServicesScreen({
                 state={states[index]}
                 last={index === featured.length - 1}
                 disabled={signInInFlight}
-                onConnect={() => openSheet(service)}
+                onConnect={() => startConnect(service)}
                 onCheckAgain={() => onCheckAgain(service.row.id)}
               />
             ))}
@@ -220,9 +222,9 @@ function ServiceRow({
   onConnect: () => void;
   onCheckAgain: () => void;
 }) {
-  const { row, access } = service;
+  const { row, access, summary } = service;
   const line =
-    state === 'connected'
+    state === 'connected' && access
       ? copy.connectedLine
       : state === 'connecting'
         ? copy.connectingLine
@@ -231,8 +233,8 @@ function ServiceRow({
           : state === 'failed'
             ? copy.failedLine
             : state === 'checking'
-              ? copy.checkingLine(access.company)
-              : access.summary;
+              ? copy.checkingLine(access?.company ?? row.displayName)
+              : summary;
   const lineNeedsAttention = state === 'cancelled' || state === 'failed';
   const button =
     state === 'idle'
@@ -245,7 +247,8 @@ function ServiceRow({
 
   return (
     <XStack
-      paddingVertical={12}
+      paddingTop={12}
+      paddingBottom={12 - TEXT_ROUNDING}
       paddingHorizontal={16}
       alignItems="center"
       gap={14}
@@ -254,9 +257,9 @@ function ServiceRow({
       testID={`first-run-service-${row.id}`}
     >
       <LineIconTile>
-        <LineIcon name={SERVICE_ICONS[access.drawingIcon]} />
+        <LineIcon name={service.drawingIcon} />
       </LineIconTile>
-      <YStack flex={1} gap={2}>
+      <YStack flex={1} gap={2 - TEXT_ROUNDING}>
         <Text
           fontSize={17}
           lineHeight={23}
@@ -327,23 +330,24 @@ function ServiceRow({
 }
 
 function ServiceAccessSheet({
-  service,
+  displayName,
+  access,
   open,
   onOpenChange,
   onContinue,
 }: {
-  service: FeaturedService;
+  displayName: string;
+  access: ServiceAccessCopy;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onContinue: () => void;
 }) {
   const sheet = firstRunCopy.accessSheet;
-  const { row, access } = service;
   return (
     <FirstRunSheet
       open={open}
       onOpenChange={onOpenChange}
-      title={sheet.title(row.displayName)}
+      title={sheet.title(displayName)}
       icon={<ServicePairIcon icon={access.drawingIcon} />}
       intro={access.intro}
       rows={[
@@ -407,7 +411,7 @@ function ServicePairIcon({ icon }: { icon: ServiceDrawingIcon }) {
         ↔
       </Text>
       <LineIconTile size={PAIR_TILE + 2} radius={9}>
-        <LineIcon name={SERVICE_ICONS[icon]} size={20} />
+        <LineIcon name={icon} size={20} />
       </LineIconTile>
     </XStack>
   );
