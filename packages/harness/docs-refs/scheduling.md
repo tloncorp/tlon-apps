@@ -93,17 +93,22 @@ kept in the run's configuration. A silent turn posts nothing: the head
 settles the run as completed with no outbox record, so no worker has anything
 to claim and the schedule is free for its next run. A listing gives that run
 `execution` `completed` and `delivery` `null`; its run report has status
-`completed` and no reply, and the owner inbox shows it as finished.
+`no_reply` with no reply and no error, and the owner inbox shows it as
+finished. That completed observation with no outbox record is what marks a
+run silent, so its report reads the same after its schedule is cleared, and
+the Tlon hand's Context Lens record for it is final.
 
 A turn is silent when its reply says nothing, by the rule the Tlon hand uses
 for a [channel message heard without a mention](tlon.md): empty or whitespace,
 or only the token `NO_REPLY` in any letter case, with ASCII punctuation at
 either end allowed. A reply with any other text, such as `Sure. NO_REPLY`, is
-posted as written. An answer with no text counts on every provider route,
-including the Chat Completions streaming route, which reports a stream that
-stops cleanly with no text and no tool call as a failed request. A stream cut
-off before any text, every other failure, a cancellation and a literal reminder
-are still posted. The Tlon hand's rule for a channel message heard without a
+posted as written. The answer must also have ended on its own. An answer with
+no text that stopped cleanly counts on every provider route, including the two
+that report it as a failed request: the Chat Completions streaming route, and
+the Anthropic route for an `end_turn` with no text and no tool call. An answer
+cut off at its output limit before any text is not silent, and neither is a
+refusal, which is a failed request on every route. Those, every other failure,
+a cancellation and a literal reminder are still posted. The Tlon hand's rule for a channel message heard without a
 mention is separate: there the hand abandons a claimed reply, and a failure
 notice too. Everywhere else the same answer is handled as before.
 
@@ -318,7 +323,8 @@ gates and advancement with and without a run count;
 parses. `desk/tests/harness.hoon` tests which turns are silent. The opt-in
 `desk/tests-integration/harness-schedule.hoon` exercises full-agent reload,
 single-timer replacement, durable schedule ownership, scheduling within a
-hand's ceiling and silent runs on the Responses and Chat Completions routes. Run
+hand's ceiling and silent runs on the Responses, Chat Completions and Anthropic
+routes. Run
 `tests-js/cron-conformance.mjs` with `SHIP_URL` and `SHIP_COOKIE` on a development
 ship to exercise a non-Tlon hand, native/ACP parity, model-created schedules,
 literal delivery, recursive-call denial and source revocation. It uses a local

@@ -712,6 +712,17 @@
     observations  (~(put by observations.db) u.id observation(phase %completed))
     active  (~(del by active.db) sid)
   ==
+::  +ended-silent: whether input .id was settled with nothing to publish.
+::  Every other completed input has an outbox record.
+::
+++  ended-silent
+  |=  [db=state:hh id=input-id:h]
+  ^-  ?
+  =/  observation  (~(get by observations.db) id)
+  ?&  ?=(^ observation)
+      =(%completed phase.u.observation)
+      !(~(has by outbox.db) id)
+  ==
 ::
 ::  With .who, only that actor's waiting inputs.
 ++  cancel-queued

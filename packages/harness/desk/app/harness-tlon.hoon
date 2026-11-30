@@ -4217,9 +4217,12 @@
       ==
     ?~  base  engine
     =/  payload  (payload:lens-codec u.base to.u.lane observation now.bowl)
+    ::  A silent run has no publication to wait for.
     =/  final=?
-      ?&  ?=(^ publication)
-          ?=(?(%delivered %failed %abandoned) status.u.publication)
+      ?|  (ended-silent:hd hands id)
+          ?&  ?=(^ publication)
+              ?=(?(%delivered %failed %abandoned) status.u.publication)
+          ==
       ==
     =/  record=lens-record:t
       [sid signature publication-hash payload final %failed 0 `now.bowl]

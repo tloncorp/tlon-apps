@@ -1882,7 +1882,7 @@
   ^-  (unit json)
   =/  current  (~(get by sessions) sid)
   ?~  current  ~
-  =/  report  (read:run-report (quiet-turn sid) u.current id)
+  =/  report  (read:run-report (ended-silent:hd hands id) u.current id)
   ?~  report  ~
   `(with-delivery:run-report u.report (~(get by outbox.hands) id))
 ::
@@ -4329,7 +4329,7 @@
   ?~  id  (hand-pump sid)
   =/  current  (~(get by sessions) sid)
   ?~  current  `state
-  =/  result  (outcome-for:hl (quiet-turn sid) (play:hl log.u.current))
+  =/  result  (outcome-for:hl (quiet-turn sid) log.u.current)
   ?~  result  `state
   ::  A silent turn is finished with nothing to publish.
   ?:  ?=(%silent -.u.result)

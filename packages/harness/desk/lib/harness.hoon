@@ -333,25 +333,39 @@
 ++  outcome
   |=  =view:h
   ^-  (unit outcome:h)
-  (outcome-for | view)
-::  +outcome-for: +outcome, for a turn that may stay quiet when .quiet. Such
-::  a turn is %silent when its answer says nothing: a silent reply, or an
-::  answer with no text that its provider route reports as +empty-answer.
-::  Every other error stays a failure.
-::
-++  outcome-for
-  |=  [quiet=? =view:h]
-  ^-  (unit outcome:h)
   ?:  |(?=(^ pending.view) !=(~ wait.view))  ~
   ?^  cancelled.view  `[%cancelled u.cancelled.view]
-  ?^  err.view
-    ?:  &(quiet =(empty-answer u.err.view))  `[%silent silence]
-    `[%failure u.err.view]
+  ?^  err.view  `[%failure u.err.view]
   =/  last=(unit item:h)  ?~(items.view ~ `(rear items.view))
   ?.  ?=([~ %assistant * ~] last)
     `[%failure 'Session ended without a response']
-  ?:  &(quiet (silent-reply body.u.last))  `[%silent silence]
   `[%reply body.u.last]
+::  +outcome-for: +outcome of .log, for a turn that may stay quiet when .quiet.
+::  Such a turn is %silent when its answer ended on its own and says nothing:
+::  a silent reply after a clean stop, or the failure +empty-answer. An
+::  answer cut off at its output limit, a refusal and every other error keep
+::  their outcome.
+::
+++  outcome-for
+  |=  [quiet=? log=(list event:h)]
+  ^-  (unit outcome:h)
+  =/  result  (outcome (play log))
+  ?.  &(quiet ?=(^ result))  result
+  ?+  -.u.result  result
+    %failure  ?.(=(empty-answer reason.u.result) result `[%silent silence])
+      %reply
+    ?.  &((silent-reply body.u.result) (stopped log))  result
+    `[%silent silence]
+  ==
+::  +stopped: whether the newest answer in .log ended with a clean stop. The
+::  view does not keep an answer's stop reason, so this reads the log.
+::
+++  stopped
+  |=  log=(list event:h)
+  ^-  ?
+  ?~  log  |
+  ?:  ?=(%llm-completed -.i.log)  =(%stop stop.i.log)
+  $(log t.log)
 ++  silence  'model chose not to reply'
 ::  +empty-answer: the failure of a response that stopped cleanly with no
 ::  text and no tool call. Other failures of a response are not it.

@@ -605,6 +605,55 @@
     'data: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":0}}}\0a\0a'
   ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
   (ex-equal !>((settled final)) !>(silent-run))
+::  No text at the output limit is not a choice to stay quiet: the run
+::  settles as it did before, with its blank reply in the outbox.
+::
+++  test-a-scheduled-run-cut-off-before-any-text-is-not-silent
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  stream=@t
+    'data: {"type":"response.incomplete","response":{"usage":{"input_tokens":30,"output_tokens":0}}}\0a\0a'
+  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  =/  j  (~(got by schedules.final) 0v1)
+  =/  publication  (~(got by outbox.hands.final) (need last.j))
+  (ex-equal !>([kind body]:publication) !>([%reply '']))
+::  A refusal carries no text, and still publishes its failure.
+::
+++  test-a-scheduled-run-that-is-refused-still-publishes-its-failure
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  stream=@t
+    'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"No."}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":2}}}\0a\0a'
+  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  =/  j  (~(got by schedules.final) 0v1)
+  =/  publication  (~(got by outbox.hands.final) (need last.j))
+  ;<  ~  bind:m  (ex-equal !>(phase:(settled final)) !>(%failed))
+  (ex-equal !>(kind.publication) !>(%failure))
+::  A silent run is read from the ledger, not from its schedule: a run that
+::  answered NO_REPLY and was settled silent still reports no reply, not its
+::  NO_REPLY, once the schedule is gone.
+::
+++  test-a-silent-run-reports-no-reply-after-its-schedule-is-gone
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  failed-fixture
+  =/  session  (~(got by sessions.s) 'schedule-0v1')
+  =/  answer=event:h  [%llm-completed 2 %stop [0 0] [%assistant 'NO_REPLY' ~]]
+  =.  sessions.s
+    (~(put by sessions.s) 'schedule-0v1' session(log [answer (slag 1 log.session)]))
+  =.  observations.hands.s
+    (~(jab by observations.hands.s) 0v9 |=(o=observation:hh o(phase %completed)))
+  =.  outbox.hands.s  ~
+  =.  schedules.s  ~
+  ;<  ~      bind:m  (setup s)
+  ;<  =cage  bind:m  (got-peek /x/run/schedule-0v1/0v9)
+  =/  report  (need !<((unit json) q.cage))
+  ?>  ?=(%o -.report)
+  ;<  ~  bind:m  (ex-equal !>((~(got by p.report) 'status')) !>(`json`[%s 'no_reply']))
+  (ex-equal !>((~(got by p.report) 'reply')) !>(`json`~))
 ++  chat-url  'https://openrouter.ai/api/v1/chat/completions'
 ++  test-a-scheduled-chat-stream-that-stops-with-no-text-is-not-published
   %-  eval-mare
@@ -613,6 +662,15 @@
   =/  stream=@t
     'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0a'
   ;<  [sent=@t final=state-0]  bind:m  (rerun `chat-url stream)
+  (ex-equal !>((settled final)) !>(silent-run))
+++  test-a-scheduled-anthropic-answer-that-ends-with-no-text-is-not-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  answer=@t
+    '{"type":"message","content":[],"stop_reason":"end_turn","usage":{"input_tokens":30,"output_tokens":0}}'
+  ;<  [sent=@t final=state-0]  bind:m
+    (rerun `'https://api.anthropic.com/v1/messages' answer)
   (ex-equal !>((settled final)) !>(silent-run))
 ++  test-a-scheduled-chat-stream-cut-off-with-no-text-still-publishes-its-failure
   %-  eval-mare

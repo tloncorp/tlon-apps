@@ -395,9 +395,16 @@
   |=  [url=@t body=@t]
   ^-  (each [stop=stop-reason:h u=usage:h it=item:h] @t)
   ?:  (anthropic-route url)
-    (parse-response (chat-response:anthropic (response:anthropic body)))
+    =/  parsed  (parse-response (chat-response:anthropic (response:anthropic body)))
+    ::  A clean stop with no text is the failure the chat stream reports.
+    ?:  &(?=(%& -.parsed) =(%stop stop.p.parsed) =([%assistant '' ~] it.p.parsed))
+      [%| empty-answer:hl]
+    parsed
   ?:  (responses-route url)  (parse-responses-sse body)
   (parse-chat-body body)
+::  +refused: the failure of an answer the model declined to give.
+::
+++  refused  'provider refused the response'
 ::
 ++  display-text
   |=  [url=@t body=@t]
@@ -574,6 +581,7 @@
       ?:  =('length' u.finish.collected)
         'provider response reached its output limit during a tool call'
       'incomplete tool call in provider stream'
+    ?:  refused.collected  [%| refused]
     ?:  &(=('' text.collected) ?=(~ calls))
       :-  %|
       ?:  =('stop' u.finish.collected)  empty-answer:hl
@@ -589,6 +597,7 @@
         calls=(map @ud tool-call:h)
         finish=(unit @t)
         usage=usage:h
+        refused=$~(| ?)
     ==
   ::
   ++  collect-event
@@ -605,6 +614,7 @@
     =/  delta  (get:w choice 'delta')
     ?.  ?=([~ %o *] delta)  collected
     =.  text.collected  (cat 3 text.collected (str:w u.delta 'content'))
+    =?  refused.collected  !=('' (str:w u.delta 'refusal'))  &
     =/  fragments  (get:w u.delta 'tool_calls')
     ?.  ?=([~ %a *] fragments)  collected
     %=  collected
@@ -680,6 +690,7 @@
     ==
   =/  message  (get:w choice 'message')
   ?.  ?=([~ %o *] message)  [%| 'no message in choice']
+  ?.  =('' (str:w u.message 'refusal'))  [%| refused]
   =/  content  (str:w u.message 'content')
   =/  calls=(list tool-call:h)
     =/  entries  (get:w u.message 'tool_calls')
@@ -734,6 +745,7 @@
     ?~  terminal.collected  [%| 'provider stream ended before completion']
     =/  stop  u.terminal.collected
     ?:  =(%error stop)  [%| 'provider response failed']
+    ?:  refused.collected  [%| refused]
     =?  stop  &(=(%stop stop) ?=(^ calls.collected))  %tool-calls
     [%& stop usage.collected [%assistant text.collected calls.collected]]
   ::
@@ -742,6 +754,7 @@
         calls=(list tool-call:h)
         terminal=(unit stop-reason:h)
         usage=usage:h
+        refused=$~(| ?)
     ==
   ::
   ++  collect-event
@@ -780,6 +793,9 @@
         %+  rap  3
         %+  turn  p.u.content
         |=(part=json (str:w part 'text'))
+      =?  refused.collected
+          (lien p.u.content |=(part=json =('refusal' (str:w part 'type'))))
+        &
       collected(text text)
     ?.  =('function_call' type)  collected
     =/  id  (get:w item 'call_id')

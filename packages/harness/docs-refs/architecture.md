@@ -42,8 +42,9 @@ Idle sessions and in-flight tools therefore do not pay for request encoding.
 
 `outcome` classifies a settled turn as a reply, failure or cancellation, and
 `outcome-for` adds silence for a turn that may stay quiet: one whose answer
-says nothing is `silent`, and nothing is published for it. The head passes
-that for a scheduled prompt's turn;
+ended on its own and says nothing is `silent`, and nothing is published for
+it. The view does not keep an answer's stop reason, so `outcome-for` takes the
+log. The head passes that for a scheduled prompt's turn;
 [scheduling.md](scheduling.md#timing-delivery-and-retention) gives the rule.
 Either gate returns no outcome while effects are outstanding. ACP, conversation hands,
 subagents and peer asks all use this gate; they choose delivery format and

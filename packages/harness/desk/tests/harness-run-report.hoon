@@ -96,10 +96,10 @@
       (expect-eq !>(`json`[%s 'abandoned']) !>((field (field found 'delivery') 'status')))
   ==
 ::
-::  A quiet session's run that said nothing completed, with no reply and no
-::  error, whichever way its provider reported no text.
+::  A run settled silent is final as no_reply, with no reply and no error,
+::  whichever way its provider reported no text.
 ::
-++  test-a-silent-run-reports-completed-with-no-reply-or-error
+++  test-a-silent-run-reports-no-reply-with-no-reply-text-or-error
   =/  said  fixture
   =.  log.said  [[%llm-completed 3 %stop [5 2] [%assistant 'NO_REPLY' ~]] log.said]
   =/  empty  fixture
@@ -107,9 +107,9 @@
   =/  quiet  (need (read:report & said 0v2))
   =/  stopped  (need (read:report & empty 0v2))
   ;:  weld
-      (expect-eq !>(`json`[%s 'completed']) !>((field quiet 'status')))
+      (expect-eq !>(`json`[%s 'no_reply']) !>((field quiet 'status')))
       (expect-eq !>(`json`~) !>((field quiet 'reply')))
-      (expect-eq !>(`json`[%s 'completed']) !>((field stopped 'status')))
+      (expect-eq !>(`json`[%s 'no_reply']) !>((field stopped 'status')))
       (expect-eq !>(`json`~) !>((field stopped 'error')))
       (expect-eq !>(`json`[%s 'NO_REPLY']) !>((field (need (read:report | said 0v2)) 'reply')))
       (expect-eq !>(`json`[%s 'error']) !>((field (need (read:report | empty 0v2)) 'status')))
