@@ -458,6 +458,26 @@
           !=('' replied)  !(unaddressed:hd replied)
           !=('' direct)  !(unaddressed:hd direct)
       ==
+::  A ship without access is never heard, so none of its messages is marked:
+::  only a per-place grant makes its unmentioned post one heard without a
+::  mention.
+::
+++  test-a-message-from-a-ship-without-access-is-not-marked-unaddressed
+  =/  policy  policy
+  =/  nest  [%chat ~nec %test]
+  =/  everyone  policy(channels (my ~[[nest [%all |]]]))
+  =/  granted  everyone(channel-grants (my ~[[nest (silt ~[~dev])]]))
+  =/  unmentioned  (heard granted ~2026.9.4 (said ~nec ~dev |))
+  =/  mentioned  (heard granted ~2026.9.4 (said ~nec ~dev &))
+  ?~  unmentioned  (expect !>(|))
+  ?~  mentioned  (expect !>(|))
+  %-  expect
+  !>  ?&  ?=(~ (heard everyone ~2026.9.4 (said ~nec ~dev |)))
+          ?=(~ (heard everyone ~2026.9.4 (said ~nec ~dev &)))
+          ?=(~ (heard policy ~2026.9.4 (dm ~dev)))
+          (unaddressed:hd event.input.u.unmentioned)
+          !(unaddressed:hd event.input.u.mentioned)
+      ==
 ::  A channel's session is the destination's, whoever speaks; its threads and
 ::  grant epochs still separate. It can never equal an earlier per-speaker id,
 ::  which named a speaker in the hash.
