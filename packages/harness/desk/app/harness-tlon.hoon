@@ -3211,17 +3211,23 @@
 ::
 ::  +sole-audience: a channel message counts as a mention when its speaker and
 ::  our ship are the only members of its group, where nobody else can be meant.
+::  The group is read only for a speaker the channel would admit.
 ::
 ++  sole-audience
   |=  event=incoming-event:v8:a
   ^+  event
+  =/  alone
+    |=  [group=flag:gv who=@p =nest:dv]
+    ^-  ?
+    ?~  (destination-grants:p policy who [%channel nest ~] ~ (actor-owner who))  |
+    (alone-with:~(. io:membership bowl) group who)
   ?+    -.event  event
       %post
     ?:  mention.event  event
-    event(mention (alone-with:~(. io:membership bowl) group.event p.id.key.event))
+    event(mention (alone group.event p.id.key.event channel.event))
       %reply
     ?:  mention.event  event
-    event(mention (alone-with:~(. io:membership bowl) group.event p.id.key.event))
+    event(mention (alone group.event p.id.key.event channel.event))
   ==
 ++  admit-message
   |=  event=incoming-event:v8:a

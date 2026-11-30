@@ -32,19 +32,14 @@
   %+  skim  ~(tap in ~(key by channels.group))
   |=  nest=nest:g
   &(!(~(has in active-channels.group) nest) (can-read our nest))
-::  +alone: whether .who and our ship are the only joined members of .group.
-::  An invited ship that has not joined holds a seat but is not yet a member.
+::  +alone: whether .who and our ship hold the only seats in .group. A seat's
+::  join time is not asked: Groups leaves it unset for the host and for
+::  members an admin added, and an invited ship has no seat until it joins.
 ::
 ++  alone
   |=  [our=@p who=@p group=group:v9:g]
   ^-  ?
-  ?:  =(our who)  |
-  =/  joined=(set @p)
-    %-  silt
-    %+  murn  ~(tap by seats.group)
-    |=  [who=@p =seat:v9:g]
-    ?:(=(0 joined.seat) ~ `who)
-  =(joined (silt ~[our who]))
+  &(!=(our who) =(~(key by seats.group) (silt ~[our who])))
 ++  io
   |_  bowl=bowl:gall
   +*  read-path  ~(. paths [our now]:bowl)
