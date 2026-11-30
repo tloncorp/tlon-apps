@@ -5587,6 +5587,17 @@
     %:  identify:hp
       view  kind  our.bowl
       ?.(moon:~(. ownership bowl) ~ `(sein:title our.bowl now.bowl our.bowl))
+      %:  status-due:hp
+        kind
+        (session-tlon sid)
+        ?=(^ (for-session:schedule-lib schedules sid))
+        ::  Only a Tlon turn pays for the scan of the session log.
+        ?&  =(%turn kind)
+            (session-tlon sid)
+            =/  session  (~(get by sessions) sid)
+            &(?=(^ session) ?=(^ (delegation:hl log.u.session)))
+        ==
+      ==
     ==
   =/  payload=json
     =/  capture  (~(get by compactions.maintenance.knowledge) sid)
