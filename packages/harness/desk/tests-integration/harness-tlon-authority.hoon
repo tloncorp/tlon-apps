@@ -301,6 +301,11 @@
 ::
 ++  admit
   |=  who=@p
+  (post who & room-group)
+::  One post in chat/~lux/test from .who, in a room whose group is .group.
+::
+++  post
+  |=  [who=@p mention=? group=group:v9:g]
   =/  m  (mare ,state-5:t)
   ^-  form:m
   =/  s  shared-room
@@ -309,7 +314,7 @@
   =.  activity-through.s  ~2026.9.9
   =/  posted  ~2026.9.9..12.00.00
   =/  event=incoming-event:v8:a
-    [%post [[who posted] posted] [%chat ~lux %test] [~lux %test] ~[[%inline ~['hello']]] &]
+    [%post [[who posted] posted] [%chat ~lux %test] [~lux %test] ~[[%inline ~['hello']]] mention]
   =/  stream=stream:v10:a  (put:on-stream:v10:a *stream:v10:a posted [event | |])
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.9.10))
   ;<  ~  bind:m  head-connected
@@ -320,7 +325,9 @@
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
     ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
-    ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
+    ?:  ?=([%gu @ %groups @ ?(~ [%$ ~] [%groups @ @ ~])] path)  `!>(&)
+    ?:  ?=([%gx @ %groups @ %v2 %groups @ @ %noun ~] path)  `!>(group)
+    ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] group]]))
     ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
     ::  Local %channels lacks the channel, so no message is read for its author.
     ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
@@ -347,6 +354,18 @@
   ;<  ~  bind:m  (ex-equal !>((lent (messages member))) !>(1))
   ;<  ~  bind:m  (ex-equal !>(jobs.outsider) !>(*(map @uv job:t)))
   (ex-equal !>((messages outsider)) !>(*(list notice:t)))
+++  test-unmentioned-post-is-admitted-only-when-its-speaker-and-the-bot-hold-the-only-seats
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  seated
+    |=  ships=(list @p)
+    =/  group  room-group
+    group(seats (~(gas by *(map ship seat:v9:g)) (turn ships |=(=ship [ship *seat:v9:g]))))
+  ;<  pair=state-5:t  bind:m  (post ~nec | (seated ~[~zod ~nec]))
+  ;<  crowd=state-5:t  bind:m  (post ~nec | (seated ~[~zod ~nec ~bus]))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.pair)) !>(1))
+  (ex-equal !>(jobs.crowd) !>(*(map @uv job:t)))
 ::  The room's session is saved with the owner's Defaults, %tlon and %code
 ::  among them. A guest speaking there is offered only its own grants.
 ::
