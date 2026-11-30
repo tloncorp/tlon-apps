@@ -14,6 +14,7 @@ import { useCallback, useMemo } from 'react';
 import { Platform } from 'react-native';
 
 import { getEnabledProjectMainChat } from '../hooks/useProjectWorkspace';
+import { isEnabled } from '../lib/featureFlags';
 import { openExternalBotSettings } from '../utils/botSettings';
 
 import {
@@ -114,24 +115,44 @@ function useResetToChannel() {
 
       if (usesRootStack) {
         const { backToGroupIndex, ...channelOptions } = options ?? {};
-        reset([
-          getTopLevelTabRoute('ChatList'),
-          ...(backToGroupIndex && channelOptions.groupId
-            ? [
-                {
-                  name: 'GroupChannels' as const,
-                  params: { groupId: channelOptions.groupId },
-                },
-              ]
-            : []),
-          {
-            name: screenName,
-            params: {
-              channelId,
-              ...channelOptions,
-            },
+        const { groupId } = channelOptions;
+        const channelRoute = {
+          name: screenName as typeof screenName,
+          params: {
+            channelId,
+            ...channelOptions,
           },
-        ]);
+        };
+        if (!backToGroupIndex || !groupId) {
+          reset([getTopLevelTabRoute('ChatList'), channelRoute]);
+          return;
+        }
+        const resetOverIndex = (mainChatId: string | undefined) =>
+          reset([
+            getTopLevelTabRoute('ChatList'),
+            ...(mainChatId
+              ? mainChatId === channelId
+                ? []
+                : [
+                    {
+                      name: 'Channel' as const,
+                      params: { channelId: mainChatId, groupId },
+                    },
+                  ]
+              : [{ name: 'GroupChannels' as const, params: { groupId } }]),
+            channelRoute,
+          ]);
+        if (!isEnabled('projectWorkspaces')) {
+          resetOverIndex(undefined);
+          return;
+        }
+        // A project's index is its main chat.
+        store
+          .fetchGroup(groupId)
+          .catch(() => null)
+          .then((group) =>
+            resetOverIndex(getEnabledProjectMainChat(group)?.id)
+          );
       } else {
         const tab = getTab(navigationRef.current, lastOpenTab);
         logger.log('resetToChannel', { tab, channelId, options });
