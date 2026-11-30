@@ -352,7 +352,7 @@
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
-++  test-state-1-reload-keeps-every-field
+++  test-current-state-reload-keeps-every-field
   =/  loaded  (load:storage !>(populated))
   ;:  weld
       (expect-reload !>(populated) expected-current)
