@@ -149,6 +149,12 @@ describe('config updates', () => {
     );
   });
 
+  test('keeps a pin for a channel this client has not heard of', () => {
+    expect(
+      withProjectPin({ ...config, pins: [notes.id] }, talk.id, new Set()).pins
+    ).toEqual([notes.id, talk.id]);
+  });
+
   test('pins for deleted channels do not use up the limit', () => {
     const pins = Array.from(
       { length: MAX_PROJECT_PINS },

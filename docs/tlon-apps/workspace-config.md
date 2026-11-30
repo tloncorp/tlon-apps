@@ -56,7 +56,7 @@ A group whose `layout` is `project` opens on its main chat instead of a channel 
 `readProjectLayout(blob)` reads these fields, and `packages/shared/src/logic/projectWorkspace.ts` resolves them against the group's channels:
 
 - A `mainChat` that is gone, isn't a chat, or the reader can't open falls back to the first chat in the group's order. A project with no chat to open is shown as an ordinary workspace.
-- Pins are shared. Admins set them; each reader sees the ones they can open, at most eight. A pin for a deleted channel is skipped, and dropped the next time one is added.
+- Pins are shared. Admins set them; each reader sees the ones they can open, at most eight. A pin for a deleted channel is skipped, and dropped only to make room once the list is full, since a client's channel list can lag the ship.
 - A bad value in one of these fields is ignored. It does not make the document `foreign`, since that would lock the instructions too.
 
 The group-create thread takes no blob, so `startProjectWorkspace` writes the layout right after the group exists, retrying a failed write. If it still fails, the workspace stays an ordinary one.
@@ -78,7 +78,7 @@ The group-create thread takes no blob, so `startProjectWorkspace` writes the lay
 
 Edits merge on the client. There is no compare-and-swap in %groups:
 
-1. Read the freshest blob the client holds. The local group row is kept current from the `/groups/ui` subscription.
+1. Read the blob from the client's ship. The local group row can briefly hold an older blob than the one last written, since a group fetched before the write can land after it.
 2. Change only the fields the caller owns.
 3. Write the whole blob back.
 

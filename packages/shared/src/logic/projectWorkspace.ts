@@ -104,18 +104,20 @@ export function withProjectLayout(
 }
 
 /**
- * Pin a channel to the end of the list. `existingChannelIds` drops pins for
- * channels that are gone, so they can't use up the limit.
+ * Pin a channel to the end of the list. Once the list is full, pins for
+ * channels missing from `existingChannelIds` make room. Not before: this
+ * client's channel list can lag the ship, and dropping a pin for a channel it
+ * hasn't heard of yet would undo someone's pin.
  */
 export function withProjectPin(
   config: WorkspaceConfig,
   channelId: string,
   existingChannelIds?: ReadonlySet<string>
 ): WorkspaceConfig {
-  const pins = storedPins(config).filter(
-    (id) =>
-      id !== channelId && (!existingChannelIds || existingChannelIds.has(id))
-  );
+  let pins = storedPins(config).filter((id) => id !== channelId);
+  if (pins.length >= MAX_PROJECT_PINS && existingChannelIds) {
+    pins = pins.filter((id) => existingChannelIds.has(id));
+  }
   if (pins.length >= MAX_PROJECT_PINS) {
     throw new ProjectPinLimitError();
   }
