@@ -2,7 +2,7 @@
 /+  *test, c=harness-tlon-continuity
 |%
 ++  test-detached-route-keeps-receipts-and-starts-a-fresh-conversation
-  =/  saved=state-5:t  *state-5:t
+  =/  saved=state-7:t  *state-7:t
   =.  saved
     %=  saved  epoch  7  lanes  (my ~[['s' dm] ['other' dm]])  routes
         (my ~[['s' ['binding' %ready]] ['other' ['other-binding' %ready]]])  identities
@@ -29,7 +29,7 @@
   ==
 ++  policy
   ^-  policy:t
-  [& `~lux (my ~[[~bud ~[%web]]]) %mentions ~ ~]
+  [& `~lux (my ~[[~bud ~[%web]]]) %mentions ~ ~ ~ ~]
 ::  The bot is ~zod, and each snapshot's own owner is its only owner.
 ++  owners
   |=  [before=policy:t after=policy:t]
