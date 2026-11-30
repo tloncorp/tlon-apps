@@ -1488,6 +1488,33 @@
     %+  ex-equal  !>((turn ~(val by jobs.s) |=(=job:t actor.input.job)))
     !>(`(list @p)`~[~nec])
   (ex-equal !>((kinds s 'permission-denied')) !>(1))
+::  The owner hosts .home-nest, which has no rule of its own, so the owner is
+::  heard there without a mention: admitted as a turn, with no request or
+::  card, and the open requests unchanged.
+::
+++  home-nest  `nest:dv`[%chat ~nec %home]
+++  test-an-unmentioned-owner-post-in-an-owner-hosted-channel-is-admitted-and-opens-no-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  events  (stream ~[[told (unmentioned ~nec home-nest told)]])
+  ;<  ~  bind:m  (boot asked later events)
+  ::  Admission reads the owner's post to tell a bot's message; it is none.
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  (lien path |=(part=@ta =(%older part)))  `!>(*paged-posts:v9:dv)
+    ((scries events) path)
+  ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  =vase  bind:m  get-save
+  =/  s  !<(state-7:t vase)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn ~(val by jobs.s) |=(=job:t [actor to]:input.job)))
+    !>(`(list [@p destination:t])`~[[~nec [%channel home-nest ~]]])
+  ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
+  ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((kinds s 'permission-denied')) !>(0))
+  (ex-equal !>((kinds s 'approval-request')) !>(0))
 ::  The owner's command in a DM thread is answered in that thread.
 ::
 ++  test-a-command-in-a-dm-thread-is-carried-out-and-answered-in-the-thread
@@ -1525,6 +1552,20 @@
     (admit s later ~[[told (said ~nec text.allow told)]])
   ;<  ~  bind:m  (ex-equal !>(approvals.w) !>(*approvals:t))
   ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>((silt ~[~dev])))
+  ;<  ~  bind:m  (ex-equal !>((lent (answered caz))) !>(1))
+  (ex-equal !>((turned caz)) !>(|))
+::  Only code and quotes keep a DM command from running: styled text, which
+::  a channel never reads as a command, is still one here.
+::
+++  test-a-bold-approval-command-in-the-owners-dm-is-carried-out
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  =incoming-event:v8:a
+    [%dm-post [[~nec told] told] [%ship ~nec] ~[[%inline ~[[%bold ~['/allow c0001']]]]] |]
+  ;<  [caz=(list card) s=state-7:t]  bind:m  (admit asked later ~[[told incoming-event]])
+  ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~dev])))
+  ;<  ~  bind:m  (ex-equal !>(~(key by by-id.approvals.s)) !>((silt ~['d0001' 'c0002'])))
   ;<  ~  bind:m  (ex-equal !>((lent (answered caz))) !>(1))
   (ex-equal !>((turned caz)) !>(|))
 ::  The owner's DM post of .content, which shows a command rather than
