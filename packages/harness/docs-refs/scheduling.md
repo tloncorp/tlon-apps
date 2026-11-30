@@ -105,7 +105,9 @@ either end allowed. A reply with any other text, such as `Sure. NO_REPLY`, is
 posted as written. The answer must also have ended on its own. An answer with
 no text that stopped cleanly counts on every provider route, including the two
 that report it as a failed request: the Chat Completions streaming route, and
-the Anthropic route for an `end_turn` with no text and no tool call. An answer
+the Anthropic route for an `end_turn` with no text and no tool call. That
+failed request settles the run silent at once; it does not move to a fallback
+model. An answer
 cut off at its output limit before any text is not silent, and neither is a
 refusal, which is a failed request on every route. Those, every other failure,
 a cancellation and a literal reminder are still posted. The Tlon hand's rule for a channel message heard without a

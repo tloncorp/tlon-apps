@@ -5702,9 +5702,11 @@
     ::  No failover after user-visible output, explicit cancellation, or a
     ::  semantic completion. Each attempt gets a fresh fenced request ID.
     ::  A request too large for one model is compacted, not moved to another.
+    ::  A quiet turn's empty answer is its answer, which settles silent.
     =/  fallback
       ?.  ?&  ?=(%llm-failed -.event)
               !(oversized:failure err.event)
+              !&(=(%turn kind) (quiet-turn sid) =(empty-answer:hl err.event))
               ?=(~ (route:runner-lib url.request-config))
               !?=(%cancel -.response)
               |(?=(~ streamed) =(0 sent.u.streamed))

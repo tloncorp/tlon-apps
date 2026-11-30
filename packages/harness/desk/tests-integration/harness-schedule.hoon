@@ -557,10 +557,21 @@
 ::
 ++  rerun
   |=  [url=(unit @t) stream=@t]
+  (rerun-with url ~ stream)
+::  +rerun, with .fallbacks as the conversation's fallback models when .url
+::  is given.
+::
+++  rerun-with
+  |=  [url=(unit @t) fallbacks=(list model-choice:h) stream=@t]
   =/  m  (mare ,[sent=@t final=state-0])
   ^-  form:m
   =/  s  failed-fixture
-  =/  cfg  defaults.s(url (fall url device-url:auth), model 'fixture-model', key 'fixture-key')
+  =.  provider-keys.s  (~(put by provider-keys.s) 'openrouter' 'fixture-key')
+  =/  cfg
+    %=  defaults.s
+      url  (fall url device-url:auth)  model  'fixture-model'  key  'fixture-key'
+      fallbacks  fallbacks
+    ==
   =/  session  (~(got by sessions.s) 'schedule-0v1')
   =?  sessions.s  ?=(^ url)
     %+  ~(put by sessions.s)  'schedule-0v1'
@@ -662,6 +673,18 @@
   =/  stream=@t
     'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0a'
   ;<  [sent=@t final=state-0]  bind:m  (rerun `chat-url stream)
+  (ex-equal !>((settled final)) !>(silent-run))
+::  A clean empty answer is the run's answer, not a provider fault: it
+::  settles silent without asking a fallback model.
+::
+++  test-a-scheduled-empty-answer-settles-silent-without-a-fallback-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  stream=@t
+    'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0a'
+  ;<  [sent=@t final=state-0]  bind:m
+    (rerun-with `chat-url ~[['openrouter' 'backup']] stream)
   (ex-equal !>((settled final)) !>(silent-run))
 ++  test-a-scheduled-anthropic-answer-that-ends-with-no-text-is-not-published
   %-  eval-mare
