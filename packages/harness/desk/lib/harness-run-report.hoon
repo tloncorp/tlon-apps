@@ -31,8 +31,10 @@
         ==
       $(events t.events, at (dec at), rows [row rows])
 ::
+::  .quiet says whether the session's turns may stay quiet.
+::
 ++  read
-  |=  [=session:h id=input-id:h]
+  |=  [quiet=? =session:h id=input-id:h]
   ^-  (unit json)
   ::  The next admission closes this run's event span. Later configuration
   ::  and replies cannot change an earlier run's context or tool results.
@@ -43,12 +45,15 @@
       ?.  ?=(%input-received -.i.events)  $(events t.events)
       ?.  =(id id.input.i.events)  $(end t.events, events t.events)
       =/  span  (scag (sub (lent end) (lent t.events)) end)
-      `(project input.i.events end span)
+      `(project quiet input.i.events end span)
 ::
 ++  project
-  |=  [input=admitted-input:h end=(list event:h) span=(list event:h)]
+  |=  [quiet=? input=admitted-input:h end=(list event:h) span=(list event:h)]
   ^-  json
   =/  view  (play:head end)
+  =/  outcome  (outcome-for:head quiet view)
+  ::  A silent turn completed, whichever way its provider reported no text.
+  =/  silent  ?=([~ %silent *] outcome)
   ::  Replay at the first dispatch, including context captured after admission.
   ::  Skill bodies read by tools appear as tool results, not invented sources.
   =/  context  (play:head (first-dispatch end (lent span)))
@@ -66,8 +71,10 @@
       ['provider' %s (provider-for-url:provider url.model-config)]
       ['createdAt' (stamp at.input)]
       ['updatedAt' ~]
-      ['status' %s (run-status view)]
-      ['error' ?~(err.view ~ [%s (public-message:failure u.err.view)])]
+      ['status' %s ?:(silent 'completed' (run-status view))]
+      :-  'error'
+      ?:  |(silent ?=(~ err.view))  ~
+      [%s (public-message:failure (need err.view))]
       :*  'truncated'  %b
           |((gth (lent items) 12) (gth (lent calls) 12) (gth ~(wyt by memory.context) 8))
       ==
@@ -112,7 +119,6 @@
           ['durationMs' ~]
       ==
       :-  'reply'
-      =/  outcome  (outcome:head view)
       ?.  ?=([~ %reply *] outcome)  ~
       [%s (clip:text body.u.outcome 2.048)]
   ==

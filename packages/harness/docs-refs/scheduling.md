@@ -84,6 +84,29 @@ elsewhere, the run uses the ship-wide `tlon` tool, which it has when the creatin
 conversation's grants include `tlon`. An owner DM has it; other conversations take
 their grants from Settings → Defaults when they are created.
 
+A run with nothing to deliver stays quiet. A scheduled prompt's turn may end
+`silent`: each request for it ends its instructions with a paragraph saying
+that when the brief says to stay silent, or the condition it checks is not met,
+the model answers exactly `NO_REPLY`. The head adds the paragraph at dispatch,
+so a schedule made before it existed gets it on its next run, and it is not
+kept in the run's configuration. A silent turn posts nothing: the head
+settles the run as completed with no outbox record, so no worker has anything
+to claim and the schedule is free for its next run. A listing gives that run
+`execution` `completed` and `delivery` `null`; its run report has status
+`completed` and no reply, and the owner inbox shows it as finished.
+
+A turn is silent when its reply says nothing, by the rule the Tlon hand uses
+for a [channel message heard without a mention](tlon.md): empty or whitespace,
+or only the token `NO_REPLY` in any letter case, with ASCII punctuation at
+either end allowed. A reply with any other text, such as `Sure. NO_REPLY`, is
+posted as written. An answer with no text counts on every provider route,
+including the Chat Completions streaming route, which reports a stream that
+stops cleanly with no text and no tool call as a failed request. A stream cut
+off before any text, every other failure, a cancellation and a literal reminder
+are still posted. The Tlon hand's rule for a channel message heard without a
+mention is separate: there the hand abandons a claimed reply, and a failure
+notice too. Everywhere else the same answer is handled as before.
+
 Results enter the hand's outbox. Check delivery separately from execution;
 uncertain sends are not retried automatically. See [hand receipts](hands.md#claims-and-receipts).
 
@@ -292,10 +315,10 @@ created again. A zone the table does not know is refused.
 `desk/tests/harness-schedule.hoon` tests shared validation, isolation, evidence
 gates and advancement with and without a run count;
 `desk/tests/harness-zones.hoon` pins the zone table and checks every offset
-parses. The opt-in
+parses. `desk/tests/harness.hoon` tests which turns are silent. The opt-in
 `desk/tests-integration/harness-schedule.hoon` exercises full-agent reload,
-single-timer replacement, durable schedule ownership and scheduling within a
-hand's ceiling. Run
+single-timer replacement, durable schedule ownership, scheduling within a
+hand's ceiling and silent runs on the Responses and Chat Completions routes. Run
 `tests-js/cron-conformance.mjs` with `SHIP_URL` and `SHIP_COOKIE` on a development
 ship to exercise a non-Tlon hand, native/ACP parity, model-created schedules,
 literal delivery, recursive-call denial and source revocation. It uses a local

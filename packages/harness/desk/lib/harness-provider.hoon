@@ -575,7 +575,9 @@
         'provider response reached its output limit during a tool call'
       'incomplete tool call in provider stream'
     ?:  &(=('' text.collected) ?=(~ calls))
-      [%| 'no completed output in response stream']
+      :-  %|
+      ?:  =('stop' u.finish.collected)  empty-answer:hl
+      'no completed output in response stream'
     =/  stop=stop-reason:h
       ?:  !=(~ calls)  %tool-calls
       ?:  =('length' u.finish.collected)  %length

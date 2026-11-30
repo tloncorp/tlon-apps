@@ -1,5 +1,5 @@
 /-  h=harness
-/+  *test, provider=harness-provider
+/+  *test, provider=harness-provider, hl=harness
 |%
 ::  Usage has its own events and can arrive after the final text choice.
 ::  A missing or malformed counter does not erase the counter already read.
@@ -46,6 +46,21 @@
       (expect-eq !>(['calculate' '{}']) !>((~(got by by-id) 'sum')))
       (expect-eq !>(`stop-reason:h`%tool-calls) !>(stop.p.result))
   ==
+::  Only a clean stop with no text is an empty answer. A stream cut off at
+::  its output limit before any text is another failure.
+::
+++  test-an-empty-chat-stream-is-an-empty-answer-only-on-a-clean-stop
+  =/  stopped
+    %-  parse-chat-sse:provider
+    'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a'
+  =/  cut
+    %-  parse-chat-sse:provider
+    'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\0a'
+  =/  empty=(each [stop=stop-reason:h u=usage:h it=item:h] @t)
+    [%| empty-answer:hl]
+  =/  other=(each [stop=stop-reason:h u=usage:h it=item:h] @t)
+    [%| 'no completed output in response stream']
+  (weld (expect-eq !>(empty) !>(stopped)) (expect-eq !>(other) !>(cut)))
 ::  A finished output item is not a finished Responses request.
 ::
 ++  test-responses-item-needs-a-terminal-event

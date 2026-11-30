@@ -333,13 +333,66 @@
 ++  outcome
   |=  =view:h
   ^-  (unit outcome:h)
+  (outcome-for | view)
+::  +outcome-for: +outcome, for a turn that may stay quiet when .quiet. Such
+::  a turn is %silent when its answer says nothing: a silent reply, or an
+::  answer with no text that its provider route reports as +empty-answer.
+::  Every other error stays a failure.
+::
+++  outcome-for
+  |=  [quiet=? =view:h]
+  ^-  (unit outcome:h)
   ?:  |(?=(^ pending.view) !=(~ wait.view))  ~
   ?^  cancelled.view  `[%cancelled u.cancelled.view]
-  ?^  err.view  `[%failure u.err.view]
+  ?^  err.view
+    ?:  &(quiet =(empty-answer u.err.view))  `[%silent silence]
+    `[%failure u.err.view]
   =/  last=(unit item:h)  ?~(items.view ~ `(rear items.view))
   ?.  ?=([~ %assistant * ~] last)
     `[%failure 'Session ended without a response']
+  ?:  &(quiet (silent-reply body.u.last))  `[%silent silence]
   `[%reply body.u.last]
+++  silence  'model chose not to reply'
+::  +empty-answer: the failure of a response that stopped cleanly with no
+::  text and no tool call. Other failures of a response are not it.
+::
+++  empty-answer  'empty answer in completed response stream'
+::  +silent-reply: whether .body says nothing. It does when it is empty or
+::  whitespace, or when, without ASCII punctuation at either edge, it is only
+::  the token NO_REPLY in any letter case, once or repeated with whitespace
+::  between. Punctuation alone, and a body with any other text, say something.
+::
+++  silent-reply
+  |=  body=@t
+  ^-  ?
+  =/  blank  |=(c=@tD |(=(32 c) =(9 c) =(10 c) =(13 c)))
+  =/  mark
+    |=  c=@tD
+    ?|  &((gte c 0x21) (lte c 0x2f))
+        &((gte c 0x3a) (lte c 0x40))
+        &((gte c 0x5b) (lte c 0x60))
+        &((gte c 0x7b) (lte c 0x7e))
+    ==
+  =/  drop
+    |=  [chars=tape test=$-(@tD ?)]
+    ^-  tape
+    ?~  chars  ~
+    ?.  (test i.chars)  chars
+    $(chars t.chars)
+  =/  edge
+    |=  [chars=tape test=$-(@tD ?)]
+    ^-  tape
+    (flop (drop (flop (drop chars test)) test))
+  =/  text=tape  (edge (trip body) blank)
+  ?:  =(~ text)  &
+  =/  words=tape  (edge (edge text mark) blank)
+  ?:  =(~ words)  |
+  |-  ^-  ?
+  ?.  =("no_reply" (cass (scag 8 words)))  |
+  =/  after=tape  (slag 8 words)
+  ?~  after  &
+  ?.  (blank i.after)  |
+  $(words (drop after blank))
 ::  The human transcript is independent of the provider's compacted context.
 ::  Event counts are stable message addresses within this session's history.
 ::

@@ -43,6 +43,14 @@
       (expect-eq !>(db) !>((detach-session:hd db 'session' ~2000.1.3)))
       (expect-eq !>(completed) !>((detach-session:hd completed 'unrelated' ~2000.1.2)))
   ==
+++  test-a-silent-finish-completes-with-no-outbox-record
+  =/  db  (finish-silent:hd (start:hd admitted 'session' id) 'session')
+  ;:  weld
+      (expect-eq !>(%completed) !>(phase:(~(got by observations.db) id)))
+      (expect-eq !>(~) !>(active.db))
+      (expect-eq !>(~) !>(outbox.db))
+      (expect !>(!(~(has in open:(reindex:hd db)) id)))
+  ==
 ++  test-deduplicates-source-events
   =/  res  (apply:hd admitted [%observe 'binding' 'message-1' 'alice' 'Hello'] ~2000.1.2)
   ?>  ?=(%& -.res)

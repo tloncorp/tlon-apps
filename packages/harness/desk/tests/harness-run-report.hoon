@@ -1,5 +1,5 @@
 /-  h=harness, hh=harness-hand
-/+  *test, report=harness-run-report, failure=harness-failure
+/+  *test, report=harness-run-report, failure=harness-failure, hl=harness
 |%
 ++  fixture
   ^-  session:h
@@ -34,16 +34,16 @@
   (~(got by p.value) key)
 ::
 ++  test-input-boundary-keeps-completed-run-stable
-  =/  found  (need (read:report fixture 0v1))
+  =/  found  (need (read:report | fixture 0v1))
   ;:  weld
       (expect-eq !>(`json`[%s 'completed']) !>((field found 'status')))
       (expect-eq !>(`json`[%s 'First answer']) !>((field found 'reply')))
-      (expect-eq !>(`json`[%s 'dispatching']) !>((field (need (read:report fixture 0v2)) 'status')))
-      (expect-eq !>(`(unit json)`~) !>((read:report fixture 0v99)))
+      (expect-eq !>(`json`[%s 'dispatching']) !>((field (need (read:report | fixture 0v2)) 'status')))
+      (expect-eq !>(`(unit json)`~) !>((read:report | fixture 0v99)))
   ==
 ::
 ++  test-context-uses-first-dispatch-and-excludes-transport-secrets
-  =/  found  (need (read:report fixture 0v1))
+  =/  found  (need (read:report | fixture 0v1))
   =/  context  (field found 'context')
   =/  sources  (field context 'sources')
   ?>  ?=(%a -.sources)
@@ -61,7 +61,7 @@
   ==
 ::
 ++  test-tool-detail-and-unknown-timing
-  =/  found  (need (read:report fixture 0v1))
+  =/  found  (need (read:report | fixture 0v1))
   =/  tools  (field found 'tools')
   =/  runs  (field tools 'runs')
   ?>  ?=([%a ^] runs)
@@ -76,7 +76,7 @@
   =/  session  fixture
   =/  raw  'http error 401: private-key private-header private-provider-body'
   =.  log.session  [[%llm-failed 3 raw] log.session]
-  =/  found  (need (read:report session 0v2))
+  =/  found  (need (read:report | session 0v2))
   (expect-eq !>(`json`[%s (public-message:failure raw)]) !>((field found 'error')))
 ::
 ::  The Tlon hand abandons a failure notice for a channel message that did
@@ -89,11 +89,30 @@
   =/  text  (public-message:failure raw)
   =/  =publication:hh
     [0v2 'room' 'tlon' 'chat/~lux/test' 'room' %failure text %abandoned 'harness-tlon' '' ~]
-  =/  found  (with-delivery:report (need (read:report session 0v2)) `publication)
+  =/  found  (with-delivery:report (need (read:report | session 0v2)) `publication)
   ;:  weld
       (expect-eq !>(`json`[%s 'error']) !>((field found 'status')))
       (expect-eq !>(`json`[%s text]) !>((field found 'error')))
       (expect-eq !>(`json`[%s 'abandoned']) !>((field (field found 'delivery') 'status')))
+  ==
+::
+::  A quiet session's run that said nothing completed, with no reply and no
+::  error, whichever way its provider reported no text.
+::
+++  test-a-silent-run-reports-completed-with-no-reply-or-error
+  =/  said  fixture
+  =.  log.said  [[%llm-completed 3 %stop [5 2] [%assistant 'NO_REPLY' ~]] log.said]
+  =/  empty  fixture
+  =.  log.empty  [[%llm-failed 3 empty-answer:hl] log.empty]
+  =/  quiet  (need (read:report & said 0v2))
+  =/  stopped  (need (read:report & empty 0v2))
+  ;:  weld
+      (expect-eq !>(`json`[%s 'completed']) !>((field quiet 'status')))
+      (expect-eq !>(`json`~) !>((field quiet 'reply')))
+      (expect-eq !>(`json`[%s 'completed']) !>((field stopped 'status')))
+      (expect-eq !>(`json`~) !>((field stopped 'error')))
+      (expect-eq !>(`json`[%s 'NO_REPLY']) !>((field (need (read:report | said 0v2)) 'reply')))
+      (expect-eq !>(`json`[%s 'error']) !>((field (need (read:report | empty 0v2)) 'status')))
   ==
 ::
 ++  test-recent-page-uses-immutable-cursor
@@ -121,7 +140,7 @@
         [%llm-completed 2 %tool-calls [0 0] [%assistant '' ~[['call' 'read' '{}']]]]
         [%tool-completed 'call' 'read' 'error: Second result']
     ==
-  =/  tools  (field (need (read:report session 0v1)) 'tools')
+  =/  tools  (field (need (read:report | session 0v1)) 'tools')
   =/  runs  (field tools 'runs')
   ?>  ?=([%a [* * ~]] runs)
   ;:  weld
@@ -143,7 +162,7 @@
         [%llm-completed 2 %tool-calls [0 0] [%assistant '' ~[['call' 'read' '{}']]]]
         [%tool-completed 'call' 'read' 'Second result']
     ==
-  =/  tools  (field (need (read:report session 0v1)) 'tools')
+  =/  tools  (field (need (read:report | session 0v1)) 'tools')
   =/  runs  (field tools 'runs')
   ?>  ?=([%a [* * ~]] runs)
   ;:  weld
@@ -163,7 +182,7 @@
         [%llm-requested 1 %turn]
         [%llm-completed 1 %tool-calls [0 0] [%assistant '' calls]]
     ==
-  =/  found  (need (read:report session 0v1))
+  =/  found  (need (read:report | session 0v1))
   =/  tools  (field found 'tools')
   =/  runs  (field tools 'runs')
   =/  called  (field tools 'called')

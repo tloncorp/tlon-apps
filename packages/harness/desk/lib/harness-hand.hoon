@@ -699,6 +699,19 @@
     active  (~(del by active.db) sid)
     outbox  (~(put by outbox.db) u.id publication)
   ==
+::  +finish-silent: settle the active input of .sid as completed with
+::  nothing to publish. It gets no outbox record.
+::
+++  finish-silent
+  |=  [db=state:hh sid=session-id:h]
+  ^-  state:hh
+  =/  id  (~(get by active.db) sid)
+  ?~  id  db
+  =/  observation  (need (~(get by observations.db) u.id))
+  %=  db
+    observations  (~(put by observations.db) u.id observation(phase %completed))
+    active  (~(del by active.db) sid)
+  ==
 ::
 ::  With .who, only that actor's waiting inputs.
 ++  cancel-queued
@@ -898,6 +911,14 @@
   ^-  indexed:hh
   =/  id  (~(get by active.db.ledger) sid)
   =/  db  (finish db.ledger sid kind body)
+  ?~  id  [db index.ledger]
+  [db (reckon index.ledger db u.id)]
+::
+++  finish-silent-indexed
+  |=  [ledger=indexed:hh sid=session-id:h]
+  ^-  indexed:hh
+  =/  id  (~(get by active.db.ledger) sid)
+  =/  db  (finish-silent db.ledger sid)
   ?~  id  [db index.ledger]
   [db (reckon index.ledger db u.id)]
 ::
