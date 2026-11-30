@@ -24,6 +24,7 @@
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
 /+  hook-tool=harness-tlon-hook-tool
 /+  command=harness-command
+/+  hl=harness
 /+  notes-migration=harness-tlon-notes-migration
 /+  membership=harness-tlon-membership
 /+  migration=harness-tlon-migrate
@@ -4217,9 +4218,12 @@
       ==
     ?~  base  engine
     =/  payload  (payload:lens-codec u.base to.u.lane observation now.bowl)
+    ::  A silent run has no publication to wait for.
     =/  final=?
-      ?&  ?=(^ publication)
-          ?=(?(%delivered %failed %abandoned) status.u.publication)
+      ?|  (ended-silent:hd hands id)
+          ?&  ?=(^ publication)
+              ?=(?(%delivered %failed %abandoned) status.u.publication)
+          ==
       ==
     =/  record=lens-record:t
       [sid signature publication-hash payload final %failed 0 `now.bowl]
@@ -4364,39 +4368,9 @@
       ?=(^ observation)
       (unaddressed:hd event.u.observation)
       ?|  =(%failure kind.publication)
-          &(=(%reply kind.publication) (says-nothing body.publication))
+          &(=(%reply kind.publication) (silent-reply:hl body.publication))
       ==
   ==
-::  Whether .body is empty, or only the NO_REPLY token in any letter case,
-::  repeated with whitespace between, inside ASCII punctuation at either
-::  edge. Punctuation alone is not the token.
-::
-++  says-nothing
-  |=  body=@t
-  ^-  ?
-  =/  text  (trim:command (trip body))
-  ?~  text  &
-  =/  punctuation
-    |=  c=@tD
-    ?|  &((gte c 0x21) (lte c 0x2f))
-        &((gte c 0x3a) (lte c 0x40))
-        &((gte c 0x5b) (lte c 0x60))
-        &((gte c 0x7b) (lte c 0x7e))
-    ==
-  =/  strip
-    |=  chars=tape
-    |-  ^-  tape
-    ?~  chars  ~
-    ?.  (punctuation i.chars)  chars
-    $(chars t.chars)
-  =/  words=tape  (trim:command (flop (strip (flop (strip text)))))
-  ?:  =(~ words)  |
-  |-  ^-  ?
-  ?.  =("no_reply" (cass (scag 8 words)))  |
-  =/  after  (slag 8 words)
-  ?~  after  &
-  ?.  (whitespace:command i.after)  |
-  $(words (trim:command after))
 ::
 ++  abandon
   |=  [id=@uv attempt=@ud kind=?(%reply %failure %cancelled)]

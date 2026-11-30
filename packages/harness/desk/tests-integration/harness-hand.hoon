@@ -1339,10 +1339,11 @@
   ;<  ~  bind:m  (ex-equal !>((told heard)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((model-requests queued)) !>(~))
   (ex-equal !>((told next)) !>(|))
-::  A scheduled run in the room never stays quiet, even for an input that
-::  carries the prefix.
+::  A scheduled run in the room never gets the line for an unmentioned
+::  message, even for an input that carries the prefix. Its own way to stay
+::  quiet is in its instructions.
 ::
-++  test-a-scheduled-run-is-not-told-it-may-stay-quiet
+++  test-a-scheduled-run-does-not-get-the-line-for-an-unmentioned-message
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m

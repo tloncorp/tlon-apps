@@ -958,6 +958,14 @@
   ?.  &(?=(^ bound) enabled.u.bound =(sid sid.u.bound))  ~
   ?.  (hand-source-live binding.u.obs sid hand.u.bound address.u.bound actor.u.obs)  ~
   `[binding.u.obs actor.u.obs]
+::  Whether the turns of .sid may stay quiet: those of a scheduled prompt,
+::  which can have nothing to deliver.
+::
+++  quiet-turn
+  |=  sid=session-id:h
+  ^-  ?
+  =/  job  (for-session:schedule-lib schedules sid)
+  &(?=(^ job) =(%prompt kind.u.job))
 ++  schedule-source-live
   |=  job=schedule:cr
   ^-  ?
@@ -1874,7 +1882,7 @@
   ^-  (unit json)
   =/  current  (~(get by sessions) sid)
   ?~  current  ~
-  =/  report  (read:run-report u.current id)
+  =/  report  (read:run-report (ended-silent:hd hands id) u.current id)
   ?~  report  ~
   `(with-delivery:run-report u.report (~(get by outbox.hands) id))
 ::
@@ -4321,8 +4329,15 @@
   ?~  id  (hand-pump sid)
   =/  current  (~(get by sessions) sid)
   ?~  current  `state
-  =/  result  (outcome:hl (play:hl log.u.current))
+  =/  result  (outcome-for:hl (quiet-turn sid) log.u.current)
   ?~  result  `state
+  ::  A silent turn is finished with nothing to publish.
+  ?:  ?=(%silent -.u.result)
+    =/  finished  (finish-silent-indexed:hd [hands hand-index] sid)
+    =:  hands  db.finished
+        hand-index  index.finished
+      ==
+    (hand-pump sid)
   ::  Public hands receive a safe failure description, not private diagnostics.
   =/  body=@t
     ?-  -.u.result
@@ -5599,6 +5614,12 @@
         ==
       ==
     ==
+  ::  A scheduled run is told how to stay quiet in its instructions. Its
+  ::  config was fixed when the schedule was made, so the head adds this at
+  ::  dispatch, as it does the ship's identity; every turn of the run's
+  ::  conversation carries it, so its prompt cache is unaffected.
+  =?  system.config.view  &(=(%turn kind) (quiet-turn sid))
+    (cat 3 system.config.view quiet:schedule-lib)
   =/  payload=json
     =/  capture  (~(get by compactions.maintenance.knowledge) sid)
     =/  evidence=(unit @t)
@@ -5692,9 +5713,11 @@
     ::  No failover after user-visible output, explicit cancellation, or a
     ::  semantic completion. Each attempt gets a fresh fenced request ID.
     ::  A request too large for one model is compacted, not moved to another.
+    ::  A quiet turn's empty answer is its answer, which settles silent.
     =/  fallback
       ?.  ?&  ?=(%llm-failed -.event)
               !(oversized:failure err.event)
+              !&(=(%turn kind) (quiet-turn sid) =(empty-answer:hl err.event))
               ?=(~ (route:runner-lib url.request-config))
               !?=(%cancel -.response)
               |(?=(~ streamed) =(0 sent.u.streamed))
@@ -6587,6 +6610,7 @@
   =/  body=@t
     ?-  -.u.result
       %reply  body.u.result
+      %silent  ''
       %failure  (cat 3 'error: subagent failed: ' reason.u.result)
       %cancelled  (cat 3 'error: subagent cancelled: ' reason.u.result)
     ==
@@ -6630,6 +6654,7 @@
   =/  result=(each @t @t)
     ?-  -.u.outcome
       %reply  [%& body.u.outcome]
+      %silent  [%& '']
       %failure
         ?:  (guarded:hl reason.u.outcome)  [%| 'Remote work stopped before finishing.']
         [%| (public-message:failure reason.u.outcome)]
