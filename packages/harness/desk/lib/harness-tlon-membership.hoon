@@ -34,7 +34,8 @@
   &(!(~(has in active-channels.group) nest) (can-read our nest))
 ::  +alone: whether .who and our ship hold the only seats in .group. A seat's
 ::  join time is not asked: Groups leaves it unset for the host and for
-::  members an admin added, and an invited ship has no seat until it joins.
+::  members an admin added. A ship invited when the group was made holds a
+::  seat before it accepts, and counts.
 ::
 ++  alone
   |=  [our=@p who=@p group=group:v9:g]
