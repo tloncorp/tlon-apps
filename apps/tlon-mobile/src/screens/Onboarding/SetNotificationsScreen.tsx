@@ -112,19 +112,19 @@ export const SetNotificationsScreen = ({ navigation }: Props) => {
     await continueOnboarding(notificationToken);
   }, [continueOnboarding, notifPerms.hasPermission, wantsNotifications]);
 
-  // Disable back button
+  // Profile is still there to go back to, until this step is answered.
   useEffect(
     () =>
       navigation.addListener('beforeRemove', (e) => {
-        e.preventDefault();
+        if (hasContinued.current) e.preventDefault();
       }),
     [navigation]
   );
 
-  // No back arrow: going back from here is blocked, as on Profile.
   return (
     <LineStepFrame
       step={2}
+      onBack={() => navigation.goBack()}
       title="Notifications"
       subtitle="Sato works best when you’re notified of messages. You can change this any time."
       primary={{

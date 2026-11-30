@@ -75,8 +75,8 @@ onFlowComplete:
     timeout: 100
 
 # set a nickname
-- assertVisible: Sampel Palnet
-- tapOn: Sampel Palnet
+- tapOn:
+    id: set-nickname-input
 - inputText: E2E Tester
 - assertVisible: Next
 - tapOn: Next

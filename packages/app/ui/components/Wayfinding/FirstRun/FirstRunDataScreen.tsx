@@ -9,6 +9,7 @@ import {
   LineTextLink,
 } from '../../Onboarding/line/LineStepFrame';
 import { LineIcon } from '../../Onboarding/line/lineIcons';
+import { TEXT_ROUNDING } from '../../Onboarding/line/lineKit';
 import { firstRunCopy } from './firstRunCopy';
 
 const copy = firstRunCopy.dataKept;
@@ -45,7 +46,7 @@ export function FirstRunDataScreen({ onBack }: { onBack: () => void }) {
             <LineIconTile>
               <LineIcon name={item.icon} />
             </LineIconTile>
-            <YStack flex={1} gap={3}>
+            <YStack flex={1} gap={3 - 2 * TEXT_ROUNDING}>
               <Text
                 fontSize={17}
                 lineHeight={23}

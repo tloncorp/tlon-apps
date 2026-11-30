@@ -23,6 +23,7 @@ export function OnboardingButton({
       {...props}
       preset="hero"
       size="medium"
+      labelSize="$label/xl"
       shadow={shadow}
       label={label}
       width="100%"

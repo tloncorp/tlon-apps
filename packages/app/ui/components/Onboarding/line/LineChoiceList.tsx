@@ -1,6 +1,8 @@
 import { Pressable, Text } from '@tloncorp/ui';
 import { View, XStack, YStack } from 'tamagui';
 
+import { TEXT_ROUNDING } from './lineKit';
+
 export type LineChoice = {
   id: string;
   title: string;
@@ -90,7 +92,11 @@ function LineChoiceRow({
     >
       <XStack
         {...(multiline
-          ? { paddingVertical: ROW_PADDING, alignItems: 'flex-start' }
+          ? {
+              paddingTop: ROW_PADDING,
+              paddingBottom: ROW_PADDING - TEXT_ROUNDING,
+              alignItems: 'flex-start',
+            }
           : { minHeight: ROW_HEIGHT, alignItems: 'center' })}
         paddingHorizontal={16}
         gap={14}
@@ -116,7 +122,7 @@ function LineChoiceRow({
             />
           ) : null}
         </View>
-        <YStack flex={1} gap={2}>
+        <YStack flex={1} gap={2 - TEXT_ROUNDING}>
           <XStack alignItems="center" gap={8}>
             <Text
               flexShrink={1}

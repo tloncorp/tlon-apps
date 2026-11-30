@@ -20,5 +20,11 @@ export {
   LineStepFrame,
   ONBOARDING_STEP_COUNT,
 } from './line/LineStepFrame';
-export { LINE, LINE_TILE_RADIUS, LineOutline } from './line/lineKit';
+export { LineSheet } from './line/LineSheet';
+export {
+  LINE,
+  LINE_TILE_RADIUS,
+  LineOutline,
+  TEXT_ROUNDING,
+} from './line/lineKit';
 export { type LineChoice, LineChoiceList } from './line/LineChoiceList';
