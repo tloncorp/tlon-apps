@@ -146,4 +146,22 @@
   ;<  =vase  bind:m  get-save
   =/  record  (~(got by records.lens:!<(state-7:t vase)) failed)
   (ex-equal !>(final.record) !>(&))
+::  A silent run has no publication to settle, so its record is final once
+::  the run completed; a running one is not.
+::
+++  test-a-silent-run-makes-its-lens-record-final
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  db  (observe *state:hh 'room' ~[t0 (add t0 ~s1)])
+  =/  silent  (id 'room' t0)
+  =/  running  (id 'room' (add t0 ~s1))
+  =.  observations.db
+    (~(jab by observations.db) running |=(o=observation:hh o(phase %running)))
+  ;<  ~  bind:m  (start db ~['room'])
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
+  ;<  =vase  bind:m  get-save
+  =/  records  records.lens:!<(state-7:t vase)
+  ;<  ~  bind:m  (ex-equal !>(final:(~(got by records) silent)) !>(&))
+  (ex-equal !>(final:(~(got by records) running)) !>(|))
 --

@@ -41,8 +41,11 @@
   ;:  weld
       (expect-eq !>(%waiting) !>((task-state:inbox (task %claimed ~2026.9.1))))
       (expect-eq !>(%running) !>((input-state:inbox %running ~)))
-      (expect-eq !>(%waiting) !>((input-state:inbox %completed ~)))
   ==
+::  A silent turn completes with no outbox record.
+::
+++  test-a-completed-input-with-nothing-to-publish-is-finished
+  (expect-eq !>(%finished) !>((input-state:inbox %completed ~)))
 ++  test-execution-and-delivery-stay-separate
   ;:  weld
       (expect-eq !>(%uncertain) !>((input-state:inbox %cancelled `%uncertain)))

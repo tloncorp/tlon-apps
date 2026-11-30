@@ -26,6 +26,69 @@
   =/  v=view:h  *view:h
   =/  expected=(unit outcome:h)  `[%failure 'provider failed']
   (expect-eq !>(expected) !>((outcome:hl v(err `'provider failed'))))
+++  test-a-reply-says-nothing-only-when-blank-or-the-no-reply-token
+  ;:  weld
+      (expect !>((silent-reply:hl '')))
+      (expect !>((silent-reply:hl ' \0a\09 ')))
+      (expect !>((silent-reply:hl 'NO_REPLY')))
+      (expect !>((silent-reply:hl '  no_reply\0a')))
+      (expect !>((silent-reply:hl '`NO_REPLY`.')))
+      (expect !>((silent-reply:hl '**No_Reply**')))
+      (expect !>((silent-reply:hl 'NO_REPLY\0aNO_REPLY')))
+      (expect !>(!(silent-reply:hl '...')))
+      (expect !>(!(silent-reply:hl 'Sure. NO_REPLY')))
+      (expect !>(!(silent-reply:hl 'NO_REPLY: today is not a payday')))
+      (expect !>(!(silent-reply:hl 'NO_REPLYING')))
+      (expect !>(!(silent-reply:hl '(empty - today is not a payday)')))
+  ==
+::  A turn's log, newest event first: answered with .body and stop reason
+::  .stop, or failed with .reason.
+::
+++  answered
+  |=  [stop=stop-reason:h body=@t]
+  ^-  (list event:h)
+  :~  [%llm-completed 0 stop [0 0] [%assistant body ~]]
+      [%llm-requested 0 %turn]
+      [%input-admitted [%user 'Is today a payday?']]
+  ==
+++  unanswered
+  |=  reason=@t
+  ^-  (list event:h)
+  :~  [%llm-failed 0 reason]
+      [%llm-requested 0 %turn]
+      [%input-admitted [%user 'Is today a payday?']]
+  ==
+++  test-a-quiet-turn-that-says-nothing-is-silent
+  =/  silent=(unit outcome:h)  `[%silent silence:hl]
+  ;:  weld
+      (expect-eq !>(silent) !>((outcome-for:hl & (answered %stop 'NO_REPLY'))))
+      (expect-eq !>(silent) !>((outcome-for:hl & (answered %stop ''))))
+      (expect-eq !>(silent) !>((outcome-for:hl & (unanswered empty-answer:hl))))
+  ==
+++  test-a-quiet-turn-with-something-to-say-or-a-real-failure-is-not-silent
+  =/  reply=(unit outcome:h)  `[%reply 'Payday is today.']
+  =/  failed=(unit outcome:h)  `[%failure 'provider stream ended before completion']
+  ;:  weld
+      (expect-eq !>(reply) !>((outcome-for:hl & (answered %stop 'Payday is today.'))))
+      %+  expect-eq  !>(failed)
+      !>((outcome-for:hl & (unanswered 'provider stream ended before completion')))
+  ==
+::  No text at an output limit, or after a provider error, is not a choice
+::  to stay quiet.
+::
+++  test-a-quiet-turn-cut-off-before-any-text-is-not-silent
+  =/  blank=(unit outcome:h)  `[%reply '']
+  ;:  weld
+      (expect-eq !>(blank) !>((outcome-for:hl & (answered %length ''))))
+      (expect-eq !>(blank) !>((outcome-for:hl & (answered %error ''))))
+  ==
+++  test-no-reply-on-a-turn-that-may-not-stay-quiet-is-not-silenced
+  =/  reply=(unit outcome:h)  `[%reply 'NO_REPLY']
+  =/  failed=(unit outcome:h)  `[%failure empty-answer:hl]
+  ;:  weld
+      (expect-eq !>(reply) !>((outcome-for:hl | (answered %stop 'NO_REPLY'))))
+      (expect-eq !>(failed) !>((outcome-for:hl | (unanswered empty-answer:hl))))
+  ==
 ++  history
   ^-  (list event:h)
   %-  flop

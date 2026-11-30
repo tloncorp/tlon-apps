@@ -327,6 +327,28 @@
       (expect !>(!(retryable:schedule value (ix db(outbox (my ~[[0v9 pub(status %claimed)]]))))))
       (expect !>(!(retryable:schedule value (ix db(outbox (my ~[[0v9 pub(status %uncertain)]]))))))
   ==
+++  test-a-silent-run-frees-its-schedule-and-is-not-a-failed-run
+  =/  j  job
+  =/  bound
+    %:  apply:hd
+      *state:hh
+      [%bind run-sid.j [hand.j destination.j run-sid.j ~[actor.j] &]]
+      ~2026.9.9
+    ==
+  ?>  ?=(%& -.bound)
+  =/  seen
+    (apply:hd db.p.bound [%observe run-sid.j 'event' actor.j prompt.j] ~2026.9.9)
+  ?>  ?=(%& -.seen)
+  =/  input  (input-id:hd run-sid.j 'event')
+  =/  running  (start:hd db.p.seen run-sid.j input)
+  =/  silent  (finish-silent:hd running run-sid.j)
+  =/  value  (job-value:schedule j(last `input))
+  ;:  weld
+      (expect !>((busy:schedule value (ix running))))
+      (expect !>(!(busy:schedule value (ix silent))))
+      (expect !>(!(retryable:schedule value (ix silent))))
+      (expect !>((clearable:schedule value(state %cancelled) (ix silent))))
+  ==
 ::  A recurring job's runs are optional. Without them it repeats until it
 ::  is cancelled; with them they limit it as before, with no upper bound.
 ::
