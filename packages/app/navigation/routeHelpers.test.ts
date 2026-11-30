@@ -8,6 +8,7 @@ import {
   getDesktopGroupInvitePreviewProps,
   getDesktopGroupInviteRoute,
   getDesktopPostRoute,
+  getProjectChannelStack,
   isActivityBackTarget,
 } from './routeHelpers';
 
@@ -364,5 +365,67 @@ describe('getDesktopGroupInvitePreviewProps', () => {
       previewGroupFromInviteNotification: false,
     });
     expect(getDesktopGroupInvitePreviewProps(undefined)).toBeNull();
+  });
+});
+
+describe('getProjectChannelStack', () => {
+  const groupId = '~zod/kitchen';
+  const mainChatId = 'chat/~zod/main';
+  const channel = (channelId: string, key?: string) => ({
+    key,
+    name: 'Channel',
+    params: { channelId, groupId },
+  });
+  const tabs = { key: 'tabs', name: 'MainTabs' };
+  const panel = { key: 'panel', name: 'ProjectPanel', params: { groupId } };
+  const target = 'notes/~zod/quotes';
+
+  test('puts the channel over the main chat in place of the panel', () => {
+    const routes = [tabs, channel(mainChatId, 'main'), panel];
+    expect(
+      getProjectChannelStack(routes, { groupId, mainChatId, channelId: target })
+    ).toEqual([
+      tabs,
+      channel(mainChatId, 'main'),
+      { name: 'Channel', params: { channelId: target, groupId } },
+    ]);
+  });
+
+  test('replaces a channel that was already over the main chat', () => {
+    const routes = [
+      tabs,
+      channel(mainChatId, 'main'),
+      channel('heap/~zod/ideas', 'ideas'),
+      panel,
+    ];
+    expect(
+      getProjectChannelStack(routes, { groupId, mainChatId, channelId: target })
+    ).toEqual([
+      tabs,
+      channel(mainChatId, 'main'),
+      { name: 'Channel', params: { channelId: target, groupId } },
+    ]);
+  });
+
+  test('returns to the main chat without another copy of it', () => {
+    const routes = [tabs, channel(mainChatId, 'main'), channel(target), panel];
+    expect(
+      getProjectChannelStack(routes, {
+        groupId,
+        mainChatId,
+        channelId: mainChatId,
+      })
+    ).toEqual([tabs, channel(mainChatId, 'main')]);
+  });
+
+  test('adds the main chat when the panel was opened without one', () => {
+    const routes = [tabs, channel('heap/~zod/ideas', 'ideas'), panel];
+    expect(
+      getProjectChannelStack(routes, { groupId, mainChatId, channelId: target })
+    ).toEqual([
+      tabs,
+      { name: 'Channel', params: { channelId: mainChatId, groupId } },
+      { name: 'Channel', params: { channelId: target, groupId } },
+    ]);
   });
 });

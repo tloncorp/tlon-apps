@@ -48,7 +48,7 @@ export function getConversationContentInsets({
   hasFloatingComposer,
   hasBottomSafeAreaClearance,
   hasTransparentHeader,
-  hasFloatingPinnedPostBanner,
+  floatingPinnedBannerCount,
 }: {
   platform: typeof Platform.OS;
   headerHeight: number;
@@ -57,7 +57,8 @@ export function getConversationContentInsets({
   hasFloatingComposer: boolean;
   hasBottomSafeAreaClearance: boolean;
   hasTransparentHeader: boolean;
-  hasFloatingPinnedPostBanner: boolean;
+  /** Pinned bars floating under the header: a pinned post, pinned channels. */
+  floatingPinnedBannerCount: number;
 }): ConversationContentInsets {
   const usesNativeFloatingChrome = platform !== 'web';
   const usesIOSScrollEdgeChrome = platform === 'ios';
@@ -65,7 +66,7 @@ export function getConversationContentInsets({
   return {
     top: usesIOSScrollEdgeChrome
       ? (hasTransparentHeader ? headerHeight : 0) +
-        (hasFloatingPinnedPostBanner ? floatingPinnedPostBannerClearance : 0)
+        floatingPinnedBannerCount * floatingPinnedPostBannerClearance
       : 0,
     bottom:
       usesNativeFloatingChrome && hasFloatingComposer

@@ -82,6 +82,7 @@ import { DraftInputView } from './DraftInputView';
 import { ConversationLayout } from './ConversationLayout';
 import { PinnedPostBanner } from './PinnedPostBanner';
 import { PostView } from './PostView';
+import { type ChannelProject, ProjectPinsBar } from './ProjectPinsBar';
 import { ReadOnlyNotice } from './ReadOnlyNotice';
 import {
   findAgentOnboardingOrientationCompletePostId,
@@ -332,6 +333,8 @@ interface ChannelProps {
   hasOlderPosts?: boolean;
   startDraft?: boolean;
   onPressScrollToBottom?: () => void;
+  /** Set when the channel is in a project workspace. */
+  project?: ChannelProject;
 }
 
 export function Channel({
@@ -377,6 +380,7 @@ export function Channel({
   hasOlderPosts,
   startDraft,
   onPressScrollToBottom,
+  project,
 }: ChannelProps) {
   const [inputShouldBlur, setInputShouldBlur] = useState(false);
   const [groupPreview, setGroupPreview] = useState<db.Group | null>(null);
@@ -875,17 +879,21 @@ export function Channel({
 
   const channelProviderValue = useMemo(() => ({ channel }), [channel]);
 
+  const isProjectMainChat = project?.isMainChat ?? false;
   const includeJoinRequestNotice = useMemo(() => {
     // we want to avoid duplicating the notice on both the channels list and inline here
 
-    // if group is multi-channel, skip
-    const validGroup = group && (group.channels?.length ?? 0) === 1;
+    // if group is multi-channel, skip, unless it's a project, which shows no
+    // channels list
+    const validGroup =
+      group && ((group.channels?.length ?? 0) === 1 || isProjectMainChat);
 
     // skip web since currently all groups show the channel sidebar
-    const validPlatform = Platform.OS !== 'web';
+    const validPlatform =
+      Platform.OS !== 'web' || (isProjectMainChat && isNarrow);
 
     return validGroup && validPlatform;
-  }, [group]);
+  }, [group, isNarrow, isProjectMainChat]);
 
   const pinnedPostId = logic.getPinnedPostId(channel);
   const dismissedPinnedPostBannerIds =
@@ -915,8 +923,15 @@ export function Channel({
   const shouldRenderPinnedPostBanner =
     shouldShowPinnedPostBanner && !!pinnedPost && !isPinnedPostBannerDismissed;
   const usesFloatingPinnedPostBanner = isChatChannel && supportsLiquidGlass();
-  const shouldReservePinnedPostBannerSpace =
-    usesFloatingPinnedPostBanner && shouldRenderPinnedPostBanner;
+  const shouldRenderProjectPins =
+    !!project?.isMainChat &&
+    project.pinnedChannels.length > 0 &&
+    draftInputPresentationMode !== 'fullscreen';
+  const floatingPinnedBannerCount = usesFloatingPinnedPostBanner
+    ? Number(shouldRenderProjectPins) + Number(shouldRenderPinnedPostBanner)
+    : 0;
+  const floatingPinnedBannersHeight =
+    floatingPinnedBannerCount * floatingPinnedPostBannerClearance;
   const usesBotBauble =
     isBotDm &&
     isNarrow &&
@@ -972,7 +987,7 @@ export function Channel({
   } = useConversationInsets({
     hasFloatingComposer: false,
     hasTransparentHeader: isChatChannel,
-    hasFloatingPinnedPostBanner: shouldReservePinnedPostBannerSpace,
+    floatingPinnedBannerCount,
   });
   // The bauble replaces the navigation header and floats over the list the
   // same way, so content clears it on every platform.
@@ -984,25 +999,17 @@ export function Channel({
       usesBotBauble
         ? {
             ...conversationContentInsets,
-            top:
-              botBaubleHeight +
-              (shouldReservePinnedPostBannerSpace
-                ? floatingPinnedPostBannerClearance
-                : 0),
+            top: botBaubleHeight + floatingPinnedBannersHeight,
           }
         : conversationContentInsets,
     [
       botBaubleHeight,
       conversationContentInsets,
-      shouldReservePinnedPostBannerSpace,
+      floatingPinnedBannersHeight,
       usesBotBauble,
     ]
   );
-  const sharedTopInset =
-    floatingHeaderHeight +
-    (shouldReservePinnedPostBannerSpace
-      ? floatingPinnedPostBannerClearance
-      : 0);
+  const sharedTopInset = floatingHeaderHeight + floatingPinnedBannersHeight;
   const shouldRenderJoinRequestNotice =
     !!includeJoinRequestNotice && hasRelevantJoinRequests(group);
   const postCollectionInsets = useMemo(
@@ -1076,8 +1083,11 @@ export function Channel({
                             goToProfile={handleGoToProfile}
                             goToSearch={goToSearch}
                             goToScheduledTasks={goToScheduledTasks}
+                            isProjectMainChat={isProjectMainChat}
+                            projectPanel={project?.panel}
                             onToggleContextLens={
-                              contextLensAvailable
+                              // The panel has the lens's icon, and a row for it.
+                              contextLensAvailable && !project?.panel
                                 ? isNarrow && goToContextLensRuns
                                   ? goToContextLensRuns
                                   : toggleContextLens
@@ -1107,11 +1117,19 @@ export function Channel({
                             }
                           />
                         ) : null}
+                        {project && shouldRenderProjectPins ? (
+                          <ProjectPinsBar
+                            project={project}
+                            floating={usesFloatingPinnedPostBanner}
+                            floatingHeaderHeight={floatingHeaderHeight}
+                          />
+                        ) : null}
                         {shouldRenderPinnedPostBanner && pinnedPost && (
                           <PinnedPostBanner
                             post={pinnedPost}
                             floating={usesFloatingPinnedPostBanner}
                             floatingHeaderHeight={floatingHeaderHeight}
+                            bannersAbove={shouldRenderProjectPins ? 1 : 0}
                             onPressPost={goToPost}
                             onDismiss={() => {
                               if (pinnedPostId) {

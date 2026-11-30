@@ -12,6 +12,13 @@ export const featureMeta = {
     description: 'Use Markdown mode for notebook posts.',
     onlyTlon: true,
   },
+  projectWorkspaces: {
+    default: false,
+    label: 'Project workspaces',
+    description:
+      'Make projects, and open them on a main chat with a side panel.',
+    onlyTlon: true,
+  },
 } satisfies Record<
   string,
   {

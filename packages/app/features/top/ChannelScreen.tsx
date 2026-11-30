@@ -21,6 +21,7 @@ import React, {
 } from 'react';
 
 import { useChannelNavigation } from '../../hooks/useChannelNavigation';
+import { useChannelProject } from '../../hooks/useChannelProject';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { usePushNotifTapTelemetry } from '../../hooks/usePushNotifTapTelemetry';
@@ -28,7 +29,7 @@ import type {
   ChannelScreenParamList,
   RootStackParamList,
 } from '../../navigation/types';
-import { useRootNavigation } from '../../navigation/utils';
+import { useRootNavigation, useUsesRootStack } from '../../navigation/utils';
 import {
   useOpenScheduledTasks,
   useScheduledTasksEntry,
@@ -362,7 +363,7 @@ export default function ChannelScreen(props: Props) {
     navigateToContextLensRuns,
     navigateToContextLensRun,
   } = useChannelNavigation({ channelId: currentChannelId });
-  const { navigation } = useRootNavigation();
+  const { navigation, navigateToChannel } = useRootNavigation();
   // The owner's own conversation with their bot gets a way into its tasks.
   const scheduledTasks = useScheduledTasksEntry({
     forShip: channel?.type === 'dm' ? channel.id : null,
@@ -648,13 +649,47 @@ export default function ChannelScreen(props: Props) {
     [channel]
   );
 
+  const usesRootStack = useUsesRootStack();
+  const handlePressProjectPanel = useCallback(() => {
+    if (groupId) {
+      navigationRef.current.navigate('ProjectPanel', {
+        groupId,
+        channelId: currentChannelId,
+      });
+    }
+  }, [currentChannelId, groupId]);
+  const handlePressProjectPin = useCallback(
+    (pinned: db.Channel) => {
+      if (usesRootStack) {
+        // Push rather than navigate: this screen is the same route, and
+        // navigating would change its channel instead of covering it.
+        navigationRef.current.push('Channel', {
+          channelId: pinned.id,
+          groupId: pinned.groupId ?? undefined,
+        });
+      } else {
+        navigateToChannel(pinned);
+      }
+    },
+    [navigateToChannel, usesRootStack]
+  );
+  const project = useChannelProject({
+    channel,
+    group,
+    // Wide web lists a workspace's channels in its sidebar.
+    onPressPanel: usesRootStack ? handlePressProjectPanel : undefined,
+    onPressPin: handlePressProjectPin,
+  });
+  const isProjectMainChat = project?.isMainChat ?? false;
+
   const handleChatDetailsPressed = useCallback(() => {
     const groupId = channel?.groupId ?? group?.id;
     if (!groupId) return;
 
     const isSingleChannelGroup = group?.channels?.length === 1;
-    // Single-channel groups show group details; multi-channel show channel details
-    if (isSingleChannelGroup) {
+    // Channels that stand for their group show group details; the rest of a
+    // multi-channel group show channel details
+    if (isSingleChannelGroup || isProjectMainChat) {
       navigationRef.current.navigate('ChatDetails', {
         chatType: 'group',
         chatId: groupId,
@@ -667,7 +702,7 @@ export default function ChannelScreen(props: Props) {
         groupId,
       });
     }
-  }, [channel, group, navigationRef]);
+  }, [channel, group, isProjectMainChat, navigationRef]);
 
   const handleGoToDm = useCallback(
     async (participants: string[]) => {
@@ -827,6 +862,7 @@ export default function ChannelScreen(props: Props) {
           negotiationMatch={negotiationStatus.matchedOrPending}
           startDraft={startDraft}
           onPressScrollToBottom={handleScrollToBottom}
+          project={project}
         />
       </AttachmentProvider>
       {!isWindowNarrow && (

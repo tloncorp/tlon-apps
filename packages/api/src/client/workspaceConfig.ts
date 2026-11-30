@@ -51,7 +51,25 @@ export interface WorkspaceConfig {
   instructions?: string;
   defaults?: Record<string, unknown>;
   kits?: WorkspaceKit[];
+  // Layout fields are left out of the schema and read by readProjectLayout: a
+  // bad value must not make the document, instructions included, unreadable.
+  /** how the app lays the workspace out; unknown or absent is the default */
+  layout?: unknown;
+  /** nest of a project's main chat */
+  mainChat?: unknown;
+  /** nests pinned to a project's main chat, in order */
+  pins?: unknown;
   [key: string]: unknown;
+}
+
+/** The `layout` of a workspace that opens on one main chat. */
+export const PROJECT_WORKSPACE_LAYOUT = 'project';
+
+export interface ProjectLayout {
+  /** nest of the chat the project opens on; null lets the app choose */
+  mainChat: string | null;
+  /** nests pinned to the main chat, in order, without repeats */
+  pins: string[];
 }
 
 /**
@@ -123,6 +141,32 @@ export function readWorkspaceConfig(
   return parsed.kind === 'config' ? parsed.config : null;
 }
 
+/**
+ * Read a group's project layout, or null when the workspace isn't a project.
+ * Values this client can't use are ignored rather than failing the document.
+ */
+export function readProjectLayout(
+  blob: string | null | undefined
+): ProjectLayout | null {
+  const config = readWorkspaceConfig(blob);
+  if (config?.layout !== PROJECT_WORKSPACE_LAYOUT) {
+    return null;
+  }
+  const { mainChat, pins } = config;
+  return {
+    mainChat: typeof mainChat === 'string' && mainChat ? mainChat : null,
+    pins: Array.isArray(pins)
+      ? [
+          ...new Set(
+            pins.filter(
+              (pin): pin is string => typeof pin === 'string' && pin !== ''
+            )
+          ),
+        ]
+      : [],
+  };
+}
+
 export class WorkspaceConfigWriteError extends Error {
   constructor(readonly blobKind: 'newer' | 'foreign') {
     super(
@@ -176,5 +220,8 @@ function compactWorkspaceConfig(config: WorkspaceConfig): WorkspaceConfig {
     delete next.defaults;
   }
   if (!config.kits || config.kits.length === 0) delete next.kits;
+  if (!next.layout) delete next.layout;
+  if (!next.mainChat) delete next.mainChat;
+  if (Array.isArray(next.pins) && next.pins.length === 0) delete next.pins;
   return next as WorkspaceConfig;
 }

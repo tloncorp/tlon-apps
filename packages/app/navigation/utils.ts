@@ -13,6 +13,7 @@ import { useGlobalSearch, useIsWindowNarrow } from '@tloncorp/ui';
 import { useCallback, useMemo } from 'react';
 import { Platform } from 'react-native';
 
+import { getEnabledProjectMainChat } from '../hooks/useProjectWorkspace';
 import { openExternalBotSettings } from '../utils/botSettings';
 
 import {
@@ -49,11 +50,13 @@ export { getTopLevelTabRoute } from './topLevelTabs';
 
 const logger = createDevLogger('nav-utils', false);
 
-export const mediaViewerScreenOptions: NativeStackNavigationOptions = {
+export const transparentOverlayScreenOptions: NativeStackNavigationOptions = {
   animation: 'none',
   presentation: 'transparentModal',
   contentStyle: { backgroundColor: 'transparent' },
 };
+
+export const mediaViewerScreenOptions = transparentOverlayScreenOptions;
 
 export const useNavigation = () => {
   return useReactNavigation<NavigationProp<CombinedParamList>>();
@@ -636,12 +639,22 @@ export async function getMainGroupRoute(
     usesRootStack ? null : db.lastVisitedChannelId(groupId).getValue(),
   ]);
 
+  const projectMainChat = getEnabledProjectMainChat(group);
+
   if (!usesRootStack) {
     return getDesktopGroupEntryRoute(
       groupId,
       group?.channels?.map((channel) => channel.id) ?? [],
-      lastVisitedChannelId
+      lastVisitedChannelId ?? projectMainChat?.id ?? null
     );
+  }
+
+  if (projectMainChat) {
+    return {
+      name: 'Channel',
+      params: { channelId: projectMainChat.id, groupId },
+      pop: true,
+    } as const;
   }
 
   if (group && group.channels && group.channels.length === 1) {

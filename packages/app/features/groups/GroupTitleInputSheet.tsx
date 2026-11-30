@@ -8,12 +8,20 @@ interface GroupTitleInputSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmitTitle: (title: string) => void;
+  title?: string;
+  subtitle?: string;
+  placeholder?: string;
+  submitLabel?: string;
 }
 
 export function GroupTitleInputSheet({
   open,
   onOpenChange,
   onSubmitTitle,
+  title: sheetTitle = 'Name your workspace',
+  subtitle = 'Choose a name for your workspace',
+  placeholder = 'Workspace name',
+  submitLabel = 'Next',
 }: GroupTitleInputSheetProps) {
   const bottom = useSheetBottomInset();
   const isWindowNarrow = useIsWindowNarrow();
@@ -37,15 +45,12 @@ export function GroupTitleInputSheet({
   );
 
   const header = (
-    <ActionSheet.SimpleHeader
-      title="Name your workspace"
-      subtitle="Choose a name for your workspace"
-    />
+    <ActionSheet.SimpleHeader title={sheetTitle} subtitle={subtitle} />
   );
 
   const input = (
     <TextInput
-      placeholder="Workspace name"
+      placeholder={placeholder}
       value={title}
       onChangeText={setTitle}
       autoFocus={!isWindowNarrow}
@@ -59,7 +64,7 @@ export function GroupTitleInputSheet({
       preset="primary"
       disabled={!title.trim()}
       onPress={handleNext}
-      label="Next"
+      label={submitLabel}
       centered
     />
   );

@@ -9,6 +9,7 @@ import { getTopLevelTabRoute } from '../navigation/topLevelTabs';
 import type { RootStackParamList } from '../navigation/types';
 import { GroupSettingsStackParamList } from '../navigation/types';
 import { useRootNavigation, useTypedReset } from '../navigation/utils';
+import { getEnabledProjectMainChat } from './useProjectWorkspace';
 import { useIsWindowNarrow } from '../ui';
 
 export const useHandleGoBack = (
@@ -233,9 +234,11 @@ export const useChatSettingsNavigation = () => {
         return;
       }
 
-      // Find first channel that isn't the one being left
-      const nextChannel = group.channels.find(
-        (ch) => ch.id !== leavingChannelId
+      // A project's main chat, or the first channel that isn't the one being
+      // left
+      const projectMainChat = getEnabledProjectMainChat(group);
+      const nextChannel = [projectMainChat, ...group.channels].find(
+        (ch) => ch && ch.id !== leavingChannelId
       );
 
       if (nextChannel) {

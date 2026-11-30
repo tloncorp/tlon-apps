@@ -86,6 +86,10 @@ export const getMobileLinkingConfig = (
             parse: parsePathParams('botShip', 'taskId', 'lensId'),
           },
           Post: postScreenConfig(mode),
+          ProjectPanel: {
+            path: 'group/:groupId/channel/:channelId/panel',
+            parse: parsePathParams('channelId', 'groupId'),
+          },
           MediaViewer: 'media-viewer/:mediaType',
           ChatDetails: {
             path: 'chat-details/:chatType/:chatId',

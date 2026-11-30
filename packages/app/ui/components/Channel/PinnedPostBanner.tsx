@@ -1,6 +1,6 @@
 import * as db from '@tloncorp/shared/db';
 import { Icon, Text } from '@tloncorp/ui';
-import { PropsWithChildren } from 'react';
+import { ComponentProps, PropsWithChildren } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { XStack } from 'tamagui';
 
@@ -8,6 +8,7 @@ import { useConversationScrollViewNativeID } from '../../contexts/scroll';
 import { GlassSurface } from '../GlassSurface';
 import { ScrollEdgeElementContainer } from '../ScrollEdgeElementContainer';
 import {
+  floatingPinnedPostBannerClearance,
   floatingPinnedPostBannerGap,
   floatingPinnedPostBannerHeight,
 } from '../conversationScrollChrome';
@@ -16,6 +17,8 @@ interface PinnedPostBannerProps {
   post: db.Post;
   floating: boolean;
   floatingHeaderHeight: number;
+  /** Other pinned bars between the header and this one. */
+  bannersAbove?: number;
   onPressPost: (post: db.Post) => void;
   onDismiss: () => void;
 }
@@ -24,6 +27,7 @@ export function PinnedPostBanner({
   post,
   floating,
   floatingHeaderHeight,
+  bannersAbove,
   onPressPost,
   onDismiss,
 }: PinnedPostBannerProps) {
@@ -31,9 +35,10 @@ export function PinnedPostBanner({
   const previewText = post.textContent?.trim() || 'Pinned post';
 
   return (
-    <PinnedPostBannerChrome
+    <PinnedBannerChrome
       floating={floating}
       floatingHeaderHeight={floatingHeaderHeight}
+      bannersAbove={bannersAbove}
     >
       <Pressable onPress={() => onPressPost(post)} style={styles.post}>
         <XStack alignItems="center" gap="$m" flex={1}>
@@ -63,21 +68,29 @@ export function PinnedPostBanner({
       >
         <Icon type="Close" customSize={[16, 14]} color="$tertiaryText" />
       </Pressable>
-    </PinnedPostBannerChrome>
+    </PinnedBannerChrome>
   );
 }
 
-function PinnedPostBannerChrome({
+/** The bar a pinned post and a project's pinned channels are drawn in. */
+export function PinnedBannerChrome({
   children,
   floating,
   floatingHeaderHeight,
-}: PropsWithChildren<{ floating: boolean; floatingHeaderHeight: number }>) {
+  bannersAbove = 0,
+  paddingHorizontal = '$l',
+}: PropsWithChildren<{
+  floating: boolean;
+  floatingHeaderHeight: number;
+  bannersAbove?: number;
+  paddingHorizontal?: ComponentProps<typeof XStack>['paddingHorizontal'];
+}>) {
   const scrollViewNativeID = useConversationScrollViewNativeID();
   const usesFloatingChrome = floating;
   const content = (
     <XStack
       height={floatingPinnedPostBannerHeight}
-      paddingHorizontal="$l"
+      paddingHorizontal={paddingHorizontal}
       backgroundColor={usesFloatingChrome ? 'transparent' : '$background'}
       borderBottomWidth={usesFloatingChrome ? 0 : 1}
       borderBottomColor="$border"
@@ -99,7 +112,10 @@ function PinnedPostBannerChrome({
       style={[
         styles.floating,
         {
-          top: floatingHeaderHeight + floatingPinnedPostBannerGap,
+          top:
+            floatingHeaderHeight +
+            floatingPinnedPostBannerGap +
+            bannersAbove * floatingPinnedPostBannerClearance,
         },
       ]}
     >

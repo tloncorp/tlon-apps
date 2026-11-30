@@ -69,12 +69,12 @@ export function useConversationInsets({
   hasFloatingComposer,
   hasBottomSafeAreaClearance = false,
   hasTransparentHeader,
-  hasFloatingPinnedPostBanner = false,
+  floatingPinnedBannerCount = 0,
 }: {
   hasFloatingComposer: boolean;
   hasBottomSafeAreaClearance?: boolean;
   hasTransparentHeader: boolean;
-  hasFloatingPinnedPostBanner?: boolean;
+  floatingPinnedBannerCount?: number;
 }) {
   const { bottom: bottomSafeArea, top: topSafeArea } = useSafeAreaInsets();
   // The list's insets and the floating header height use the settled
@@ -107,13 +107,13 @@ export function useConversationInsets({
         hasFloatingComposer,
         hasBottomSafeAreaClearance,
         hasTransparentHeader: usesTransparentHeader,
-        hasFloatingPinnedPostBanner,
+        floatingPinnedBannerCount,
       }),
     [
       bottomSafeArea,
       hasBottomSafeAreaClearance,
       hasFloatingComposer,
-      hasFloatingPinnedPostBanner,
+      floatingPinnedBannerCount,
       headerHeight,
       measuredComposerHeight,
       usesTransparentHeader,

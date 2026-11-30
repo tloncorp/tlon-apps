@@ -1,0 +1,150 @@
+import {
+  PROJECT_WORKSPACE_LAYOUT,
+  readProjectLayout,
+} from '@tloncorp/api/client/workspaceConfig';
+import type { WorkspaceConfig } from '@tloncorp/api/client/workspaceConfig';
+
+import type * as db from '@tloncorp/api/types/models';
+
+// A project is a workspace that opens on one main chat and keeps its other
+// channels in a side panel. Which groups are projects, and what is pinned to
+// the main chat, lives in the group's workspace config. See
+// docs/tlon-apps/workspace-config.md.
+
+export const MAX_PROJECT_PINS = 8;
+
+type ProjectGroup = Pick<db.Group, 'blob' | 'channels' | 'navSections'>;
+
+/** The group's channels in the order the workspace lists them. */
+export function getChannelsInNavOrder(group: ProjectGroup): db.Channel[] {
+  const channels = group.channels ?? [];
+  const byId = new Map(channels.map((channel) => [channel.id, channel]));
+  const ordered: db.Channel[] = [];
+  for (const section of group.navSections ?? []) {
+    const entries = [...(section.channels ?? [])].sort(
+      (a, b) => (a.channelIndex ?? 0) - (b.channelIndex ?? 0)
+    );
+    for (const { channelId } of entries) {
+      const channel = channelId ? byId.get(channelId) : undefined;
+      if (channel) {
+        ordered.push(channel);
+        byId.delete(channel.id);
+      }
+    }
+  }
+  return [...ordered, ...byId.values()];
+}
+
+/**
+ * The chat a project opens on: the one it names, or its first chat when that
+ * one is gone or the user can't read it. Null when the group isn't a project
+ * or has no chat to open.
+ */
+export function getProjectMainChat(
+  group: ProjectGroup | null | undefined
+): db.Channel | null {
+  const layout = group ? readProjectLayout(group.blob) : null;
+  if (!group || !layout) {
+    return null;
+  }
+  const chats = getChannelsInNavOrder(group).filter(
+    (channel) => channel.type === 'chat'
+  );
+  return (
+    chats.find((channel) => channel.id === layout.mainChat) ?? chats[0] ?? null
+  );
+}
+
+/** The channels pinned to a project's main chat that the user can open. */
+export function getProjectPinnedChannels(
+  group: ProjectGroup | null | undefined
+): db.Channel[] {
+  const layout = group ? readProjectLayout(group.blob) : null;
+  if (!group || !layout) {
+    return [];
+  }
+  const mainChatId = getProjectMainChat(group)?.id;
+  const byId = new Map(
+    (group.channels ?? []).map((channel) => [channel.id, channel])
+  );
+  return layout.pins
+    .filter((id) => id !== mainChatId)
+    .flatMap((id) => byId.get(id) ?? [])
+    .slice(0, MAX_PROJECT_PINS);
+}
+
+/** A project's channels, split the way its side panel lists them. */
+export function getProjectChannelSections(
+  group: ProjectGroup | null | undefined
+): { chats: db.Channel[]; library: db.Channel[] } {
+  const mainChat = getProjectMainChat(group);
+  if (!group || !mainChat) {
+    return { chats: [], library: [] };
+  }
+  const others = getChannelsInNavOrder(group).filter(
+    (channel) => channel.id !== mainChat.id
+  );
+  return {
+    chats: [mainChat, ...others.filter((channel) => channel.type === 'chat')],
+    library: others.filter((channel) => channel.type !== 'chat'),
+  };
+}
+
+function storedPins(config: WorkspaceConfig): string[] {
+  return Array.isArray(config.pins)
+    ? config.pins.filter((pin): pin is string => typeof pin === 'string')
+    : [];
+}
+
+export function withProjectLayout(
+  config: WorkspaceConfig,
+  mainChat: string
+): WorkspaceConfig {
+  return { ...config, layout: PROJECT_WORKSPACE_LAYOUT, mainChat };
+}
+
+/**
+ * Pin a channel to the end of the list. `existingChannelIds` drops pins for
+ * channels that are gone, so they can't use up the limit.
+ */
+export function withProjectPin(
+  config: WorkspaceConfig,
+  channelId: string,
+  existingChannelIds?: ReadonlySet<string>
+): WorkspaceConfig {
+  const pins = storedPins(config).filter(
+    (id) =>
+      id !== channelId && (!existingChannelIds || existingChannelIds.has(id))
+  );
+  if (pins.length >= MAX_PROJECT_PINS) {
+    throw new ProjectPinLimitError();
+  }
+  return { ...config, pins: [...pins, channelId] };
+}
+
+export function withoutProjectPin(
+  config: WorkspaceConfig,
+  channelId: string
+): WorkspaceConfig {
+  return {
+    ...config,
+    pins: storedPins(config).filter((id) => id !== channelId),
+  };
+}
+
+export function withProjectPinFirst(
+  config: WorkspaceConfig,
+  channelId: string
+): WorkspaceConfig {
+  const pins = storedPins(config);
+  return pins.includes(channelId)
+    ? { ...config, pins: [channelId, ...pins.filter((id) => id !== channelId)] }
+    : config;
+}
+
+export class ProjectPinLimitError extends Error {
+  constructor() {
+    super(`A project can pin up to ${MAX_PROJECT_PINS} channels.`);
+    this.name = 'ProjectPinLimitError';
+  }
+}

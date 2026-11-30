@@ -48,6 +48,11 @@ export type RootStackParamList = {
   GroupChannels: {
     groupId: string;
   };
+  ProjectPanel: {
+    groupId: string;
+    /** The channel the panel was opened from. */
+    channelId: string;
+  };
   ChannelSearch: {
     channelId: string;
     groupId: string;
@@ -419,6 +424,8 @@ export type GroupSettingsStackParamList = {
     groupId: string;
     fromChatDetails?: boolean;
     createdRoleId?: string;
+    /** Open the sheet for a new channel. */
+    createChannel?: boolean;
   };
   Privacy: {
     groupId: string;

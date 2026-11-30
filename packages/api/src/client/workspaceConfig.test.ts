@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
   WorkspaceConfigWriteError,
   parseWorkspaceConfigBlob,
+  readProjectLayout,
   readWorkspaceConfig,
   updateWorkspaceConfigBlob,
 } from './workspaceConfig';
@@ -154,5 +155,58 @@ describe('updateWorkspaceConfigBlob', () => {
     expect(() => updateWorkspaceConfigBlob(blob, (config) => config)).toThrow(
       new WorkspaceConfigWriteError(kind as 'newer' | 'foreign')
     );
+  });
+});
+
+describe('readProjectLayout', () => {
+  const blob = (fields: Record<string, unknown>) =>
+    JSON.stringify({ version: 2, ...fields });
+
+  test('reads a project', () => {
+    expect(
+      readProjectLayout(
+        blob({
+          layout: 'project',
+          mainChat: 'chat/~zod/main',
+          pins: ['notes/~zod/a', 'heap/~zod/b'],
+        })
+      )
+    ).toEqual({
+      mainChat: 'chat/~zod/main',
+      pins: ['notes/~zod/a', 'heap/~zod/b'],
+    });
+  });
+
+  test('is null without the project layout', () => {
+    expect(readProjectLayout(null)).toBeNull();
+    expect(readProjectLayout(blob({ instructions: 'Be brief.' }))).toBeNull();
+    expect(readProjectLayout(blob({ layout: 'board' }))).toBeNull();
+    expect(
+      readProjectLayout(JSON.stringify({ version: 3, layout: 'project' }))
+    ).toBeNull();
+  });
+
+  test('ignores values it cannot use and leaves the rest readable', () => {
+    const bad = blob({
+      layout: 'project',
+      mainChat: 7,
+      pins: ['a', 3, '', 'a'],
+      instructions: 'Be brief.',
+    });
+    expect(readProjectLayout(bad)).toEqual({ mainChat: null, pins: ['a'] });
+    expect(readWorkspaceConfig(bad)?.instructions).toBe('Be brief.');
+  });
+
+  test('an update elsewhere keeps the layout, and an empty pin list is dropped', () => {
+    const updated = updateWorkspaceConfigBlob(
+      blob({ layout: 'project', mainChat: 'chat/~zod/main', pins: [] }),
+      (config) => ({ ...config, instructions: 'Be brief.' })
+    );
+    expect(JSON.parse(updated!)).toEqual({
+      version: 2,
+      layout: 'project',
+      mainChat: 'chat/~zod/main',
+      instructions: 'Be brief.',
+    });
   });
 });

@@ -19,6 +19,7 @@ import { useCurrentUserId } from '../contexts/appDataContext';
 import { ChatOptionsContext } from '../contexts/chatOptions/context';
 import { useChatOptions } from '../contexts/chatOptions/useChatOptions';
 import { useChatVolumeOptions } from '../contexts/chatOptions/useChatVolumeOptions';
+import { useProjectPinActions } from '../../hooks/useProjectPinActions';
 import { useCopyChannelLink } from '../hooks/useCopyChannelLink';
 import { useIsNativeSheet } from '../hooks/useIsNativeSheet';
 import * as utils from '../utils';
@@ -724,6 +725,7 @@ export function ChannelOptionsSheetContent({
     markChannelRead,
   } = useChatOptions();
   const { data: hooksPreview } = store.useChannelHooksPreview(channel.id);
+  const projectPinActions = useProjectPinActions({ channel, group });
 
   const currentUserIsChannelHost = channel.currentUserIsHost ?? false;
   const channelActionCapabilities = utils.getChannelActionCapabilities(channel);
@@ -783,6 +785,11 @@ export function ChannelOptionsSheetContent({
             endIcon: 'Pin',
             action: wrappedAction.bind(null, togglePinned),
           },
+          ...projectPinActions.map(({ title, icon, action }) => ({
+            title,
+            endIcon: icon,
+            action: wrappedAction.bind(null, action),
+          })),
           canMarkRead && {
             title: 'Mark as read',
             action: wrappedAction.bind(null, () =>
@@ -860,6 +867,7 @@ export function ChannelOptionsSheetContent({
       channel.type,
       wrappedAction,
       togglePinned,
+      projectPinActions,
       canMarkRead,
       markChannelRead,
       onPressChannelMeta,
