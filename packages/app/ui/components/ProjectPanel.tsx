@@ -191,7 +191,7 @@ export function ProjectPanel({
   );
 
   return (
-    <YStack flex={1} paddingTop={insets.top}>
+    <YStack flex={1} paddingTop={insets.top + 8}>
       <XStack paddingLeft="$xl" paddingRight="$l" alignItems="center" gap="$m">
         <Pressable
           flex={1}
@@ -205,7 +205,7 @@ export function ProjectPanel({
           testID="ProjectPanelInfo"
         >
           <GroupAvatar model={group} size="$3xl" />
-          <YStack flex={1} minWidth={0}>
+          <YStack flex={1} minWidth={0} gap="$m">
             <Text size="$label/xl" color="$primaryText" numberOfLines={1}>
               {title}
             </Text>

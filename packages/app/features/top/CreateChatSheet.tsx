@@ -143,9 +143,9 @@ const CHAT_TYPE_CONFIG = {
   },
   project: {
     title: 'Name your project',
-    subtitle: 'It starts with you and Tlonbot. You can invite people later.',
+    subtitle: 'You can invite people later.',
     actionTitle: 'New project',
-    actionDescription: 'One main chat, with the rest in a side panel',
+    actionDescription: 'A main chat and a side panel',
   },
   joinGroup: {
     title: 'Join a workspace',
