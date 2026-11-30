@@ -112,7 +112,7 @@
   =/  =bowl:gall  *bowl:gall
   =.  our.bowl  `@p`0x1.0000.0000
   =.  now.bowl  ~2026.9.8
-  =/  =policy:t  [& `~nec ~ %mentions (silt ~[speaker]) ~]
+  =/  =policy:t  [& `~nec ~ %mentions (silt ~[speaker]) ~ ~ ~]
   =/  event=incoming-event:v8:a
     [%post [[speaker ~2026.9.8] ~2026.9.8] [%chat host %test] [host %test] ~[[%inline ~['hello']]] |]
   =/  gate  |=(who=@p (owner:~(. ownership bowl) owner.policy siblings who))

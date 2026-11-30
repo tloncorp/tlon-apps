@@ -11,7 +11,20 @@
       response=$~(%mentions response)
       allowed=(set @p)
       channels=(map nest:c channel-rule)
+      dm-grants=(set @p)
+      channel-grants=(map nest:c (set @p))
   ==
+::  $place: where a per-place grant applies; ~ is the ship's DM with the bot
+::
++$  place  (unit nest:c)
+::  $approval: an open request from a ship without access in a place
+::
+::    Nothing of the message that opened it is kept.
+::
++$  approval  [who=@p =place at=@da]
+::  $approvals: open requests by id, and the id open for a ship in a place
+::
++$  approvals  [by-id=(map @t approval) by-place=(map [@p place] @t)]
 +$  peer-trust  [policy=policy siblings=?]
 +$  destination
   $%  [%dm who=@p parent=(unit message-id:a)]
@@ -87,8 +100,9 @@
       edits=(map @uv task-edit)
       projected=$~(| ?)
   ==
-+$  state-5
-  $:  %5
++$  state-7
+  $:  %7
+      =approvals
       automation=automation
       browser-entries=(map @uv browser-entry)
       lens=lens-sync
@@ -100,6 +114,7 @@
       identities=(map destination @t)
       routes=(map @t route)
       cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
       channel-after=@da
       channel-cuts=(map nest:c @da)
       uploads=(map @uv upload)

@@ -32,11 +32,11 @@
 ++  seconds  |=([from=@ud to=@ud] (turn (gulf from to) |=(n=@ud (add t0 (mul n ~s1)))))
 ++  adapter-state
   |=  bindings=(list @t)
-  ^-  state-5:t
-  =/  s=state-5:t  *state-5:t
+  ^-  state-7:t
+  =/  s=state-7:t  *state-7:t
   %=  s
     owner-initialized  1
-    policy  [& `~nec ~ %mentions ~ ~]
+    policy  [& `~nec ~ %mentions ~ ~ ~ ~]
     lens  [& `~nec `@da`0 ~ '']
     routes  (malt (turn bindings |=(b=@t [(sid b) [b %ready]])))
     lanes  (malt (turn bindings |=(b=@t [(sid b) [[%channel [%chat ~zod (chan b)] ~] 0 ~]])))
@@ -75,7 +75,7 @@
   ^-  form:m
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  (pure:m ~(key by records.lens:!<(state-5:t vase)))
+  (pure:m ~(key by records.lens:!<(state-7:t vase)))
 ::  64 in 'old', one second apart, and the newest in 'new'.
 ::
 ++  two-bindings
@@ -144,6 +144,6 @@
   ;<  ~  bind:m  (start db ~['room'])
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  =/  record  (~(got by records.lens:!<(state-5:t vase)) failed)
+  =/  record  (~(got by records.lens:!<(state-7:t vase)) failed)
   (ex-equal !>(final.record) !>(&))
 --

@@ -20,7 +20,7 @@
   |=  [address=@t attempt=@ud rejected=?]
   =/  m  (mare ,[deliveries=(map @uv delivery:t) receipts=(list action:hh)])
   ^-  form:m
-  =/  saved=state-5:t  *state-5:t
+  =/  saved=state-7:t  *state-7:t
   =.  saved
     %=  saved  owner-initialized  1  enabled.policy  |  deliveries
         (my ~[[0v1 [7 %send %uncertain 'external']]])
@@ -48,7 +48,7 @@
     %^  do-agent  /publish/0v1/(scot %ud attempt)  gill
     [%poke-ack ?:(rejected `~ ~)]
   ;<  =vase  bind:m  get-save
-  (pure:m deliveries:!<(state-5:t vase) (receipts caz))
+  (pure:m deliveries:!<(state-7:t vase) (receipts caz))
 ::
 ++  test-channel-ack-waits-for-host-confirmation
   %-  eval-mare
@@ -104,15 +104,23 @@
 ::
 ++  claim-by
   |=  [our=@p who=@p policy=policy:t cuts=(map @p @da) siblings=@da asked=@da]
+  (claim-with our who policy cuts ~ siblings asked)
+::  +claim-by, with per-place cutoffs .place-cuts.
+::
+++  claim-with
+  |=  $:  our=@p  who=@p  policy=policy:t  cuts=(map @p @da)
+          place-cuts=(map [@p place:t] @da)  siblings=@da  asked=@da
+      ==
   =/  m  (mare ,[sent=? receipts=(list action:hh)])
   ^-  form:m
   =/  to=destination:t  [%channel [%chat ~lux %test] ~]
-  =/  saved=state-5:t  *state-5:t
+  =/  saved=state-7:t  *state-7:t
   =.  saved
     %=  saved
       owner-initialized  1
       policy  policy
       cuts  cuts
+      place-cuts  place-cuts
       sibling-owner-after  siblings
       lanes  (my ~[['room' [to 1 ~[%web]]]])
       routes  (my ~[['room' ['binding' %ready]]])
@@ -168,7 +176,7 @@
   group(channels (my ~[[[%chat ~lux %test] *channel:v9:g]]))
 ++  bus-trusted
   ^-  policy:t
-  [& `~nec (my ~[[~bus ~[%web]]]) %all ~ ~]
+  [& `~nec (my ~[[~bus ~[%web]]]) %all ~ ~ ~ ~]
 ++  failed
   ^-  (list action:hh)
   ~[[%receipt-at 'tlon' 0v1 'harness-tlon' 0 %failed '']]
@@ -206,12 +214,28 @@
   =/  parent=@p  ~sampel-palnet
   =/  our=@p  (add parent (bex 32))
   =/  sibling=@p  (add parent (bex 33))
-  =/  policy=policy:t  [& `~nec (my ~[[sibling ~[%web]]]) %all ~ ~]
+  =/  policy=policy:t  [& `~nec (my ~[[sibling ~[%web]]]) %all ~ ~ ~ ~]
   =/  ended  ~2026.9.30..01.00.00
   ;<  stale=[sent=? receipts=(list action:hh)]  bind:n
     (claim-by our sibling policy ~ ended ~2026.9.30)
   ;<  fresh=[sent=? receipts=(list action:hh)]  bind:n
     (claim-by our sibling policy ~ ended ~2026.9.30..02.00.00)
+  ;<  ~  bind:n  (ex-equal !>(stale) !>([| failed]))
+  (ex-equal !>(fresh) !>([& `(list action:hh)`~]))
+::  ~bus holds a grant for the room only. Its room cutoff, set after it
+::  asked, holds back the reply although its ship-wide cutoff is older.
+::
+++  test-reply-from-before-a-ships-place-cutoff-is-not-published
+  %-  eval-mare
+  =/  n  (mare ,~)
+  ^-  form:n
+  =/  policy=policy:t  [& `~nec ~ %all ~ ~ ~ (my ~[[[%chat ~lux %test] (silt ~[~bus])]])]
+  =/  cuts  (my ~[[~bus ~2026.9.29]])
+  =/  place-cuts  (my ~[[[~bus `[%chat ~lux %test]] ~2026.9.30..01.00.00]])
+  ;<  stale=[sent=? receipts=(list action:hh)]  bind:n
+    (claim-with ~zod ~bus policy cuts place-cuts *@da ~2026.9.30)
+  ;<  fresh=[sent=? receipts=(list action:hh)]  bind:n
+    (claim-with ~zod ~bus policy cuts place-cuts *@da ~2026.9.30..02.00.00)
   ;<  ~  bind:n  (ex-equal !>(stale) !>([| failed]))
   (ex-equal !>(fresh) !>([& `(list action:hh)`~]))
 ::
@@ -220,9 +244,9 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  to=destination:t  [%dm ~nec ~]
-  =/  saved=state-5:t  *state-5:t
+  =/  saved=state-7:t  *state-7:t
   =.  saved
-    %=  saved  owner-initialized  1  policy  [& `~nec ~ %mentions ~ ~]
+    %=  saved  owner-initialized  1  policy  [& `~nec ~ %mentions ~ ~ ~ ~]
         lanes  (my ~[['conversation' [to 0 ~]]])
         routes  (my ~[['conversation' ['binding' %ready]]])
         jobs  (my ~[[0v1 [[~nec 'event' to 'Hello'] 'conversation' %observe '']]])
@@ -241,7 +265,7 @@
   ;<  caz=(list card)  bind:m
     (do-agent wire [~zod %harness] [%fact %noun !>(`(each json @t)`[%& [%o ~]])])
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-5:t vase)
+  =/  s  !<(state-7:t vase)
   ;<  ~  bind:m  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
   ;<  ~  bind:m
     %+  ex-equal
@@ -263,7 +287,7 @@
 ++  thread  `destination:t`[%channel [%chat ~lux %test] `~2026.9.30]
 ++  room  `destination:t`[%channel [%chat ~lux %test] ~]
 +$  said  [to=destination:t event=@t kind=?(%reply %failure %cancelled) body=@t]
-+$  claimed  [sent=? acts=(list action:hh) saved=state-5:t]
++$  claimed  [sent=? acts=(list action:hh) saved=state-7:t]
 ++  quiet-now  ~2026.10.1..00.01.00
 ++  run-of
   |=  kind=?(%prompt %reminder)
@@ -343,11 +367,11 @@
   b(wex (~(put by wex.b) [/head ~zod %harness] [& /hand-events]))
 ++  quiet-saved
   |=  to=destination:t
-  ^-  state-5:t
-  =/  s  *state-5:t
+  ^-  state-7:t
+  =/  s  *state-7:t
   %=  s
     owner-initialized  1
-    policy  [& `~nec ~ %mentions ~ ~]
+    policy  [& `~nec ~ %mentions ~ ~ ~ ~]
     lanes  (my ~[['room' [to 1 ~]]])
     routes  (my ~[['room' ['binding' %ready]]])
     deliveries  (my ~[[0v1 [0 %claim %uncertain '']]])
@@ -361,10 +385,10 @@
   ^-  ?
   (lien caz |=(=card ?=([%pass [%publish *] %agent * %poke *] card)))
 ++  saved
-  =/  m  (mare ,state-5:t)
+  =/  m  (mare ,state-7:t)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-5:t vase))
+  (pure:m !<(state-7:t vase))
 ::  The head grants the claim on .said's reply and the adapter takes the
 ::  result. Produces the ledger after the claim.
 ::
@@ -382,7 +406,7 @@
     %-  jab-bowl
     |=(b=bowl b(wex (~(put by wex.b) [/hand/claim/0v1 ~zod %harness] [& /hands/tlon-claim-0v1])))
   ;<  caz=(list card)  bind:m  (hand-result /hand/claim/0v1 claim)
-  ;<  s=state-5:t  bind:m  saved
+  ;<  s=state-7:t  bind:m  saved
   (pure:m db [(published caz) (receipts caz) s])
 ++  abandoned-as
   |=  reason=@t
@@ -421,7 +445,7 @@
   ;<  ~  bind:m  (set-scry-gate (quiet-gate taken ~))
   ;<  ~  bind:m  connected
   ;<  sent=(list card)  bind:m  (hand-result /hand/claim/0v2 claim)
-  ;<  s=state-5:t  bind:m  saved
+  ;<  s=state-7:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((published sent)) !>(&))
   (ex-equal !>(~(key by deliveries.s)) !>((silt ~[0v2])))
 ::
@@ -578,7 +602,7 @@
   ;<  ~  bind:m  (ex-silent out)
   ;<  first=(list card)  bind:m  head-fact
   ;<  second=(list card)  bind:m  head-fact
-  ;<  s=state-5:t  bind:m  saved
+  ;<  s=state-7:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((receipts (weld first second))) !>(`(list action:hh)`~))
   ;<  ~  bind:m  (ex-equal !>((published (weld first second))) !>(|))
   ;<  ~  bind:m  (ex-equal !>(deliveries.s) !>(deliveries.saved.out))
@@ -599,7 +623,7 @@
 ::  The adapter reloads, and the head's watch is acknowledged again.
 ::
 ++  reload
-  |=  [s=state-5:t db=state:hh]
+  |=  [s=state-7:t db=state:hh]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (set-scry-gate (quiet-gate db ~))
@@ -642,7 +666,7 @@
   ;<  ~  bind:m  (ex-equal !>(?=(%| -.refused)) !>(&))
   ;<  ~  bind:m  (set-scry-gate (quiet-gate abandoned ~))
   ;<  caz=(list card)  bind:m  (hand-result /hand/resolve/0v1 refused)
-  ;<  s=state-5:t  bind:m  saved
+  ;<  s=state-7:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(error.s) !>(''))
   ;<  ~  bind:m  (ex-equal !>((published caz)) !>(|))
   (later-delivered caz abandoned)
@@ -656,7 +680,7 @@
   ;<  [db=state:hh *]  bind:m  (claim-said [room heard %reply 'NO_REPLY'] ~)
   =/  reason  'Wrong hand or stale recovery attempt'
   ;<  caz=(list card)  bind:m  (hand-result /hand/resolve/0v1 [%| reason])
-  ;<  s=state-5:t  bind:m  saved
+  ;<  s=state-7:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((receipts caz)) !>(`(list action:hh)`~[abandonment]))
   ;<  ~  bind:m  (ex-equal !>((published caz)) !>(|))
   ;<  ~  bind:m  (ex-equal !>(error.s) !>(reason))
@@ -664,7 +688,7 @@
   ;<  ~  bind:m  (set-scry-gate (quiet-gate abandoned ~))
   ;<  done=(list card)  bind:m  (hand-result /hand/resolve/0v1 result)
   ;<  ~  bind:m  (later-delivered done abandoned)
-  ;<  after=state-5:t  bind:m  saved
+  ;<  after=state-7:t  bind:m  saved
   (ex-equal !>(error.after) !>(reason))
 ++  test-a-late-claim-result-does-not-reopen-a-reply-being-abandoned
   %-  eval-mare
@@ -676,7 +700,7 @@
     %-  jab-bowl
     |=(b=bowl b(wex (~(put by wex.b) [/hand/claim/0v1 ~zod %harness] [& /hands/tlon-claim-0v1])))
   ;<  caz=(list card)  bind:m  (hand-result /hand/claim/0v1 again)
-  ;<  s=state-5:t  bind:m  saved
+  ;<  s=state-7:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((receipts caz)) !>(`(list action:hh)`~))
   ;<  ~  bind:m  (ex-equal !>((published caz)) !>(|))
   (ex-equal !>(deliveries.s) !>(deliveries.saved.out))

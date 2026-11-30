@@ -7,9 +7,9 @@
 |%
 ++  saved
   |=  [owner=(unit @p) lens=?]
-  ^-  state-5:t
-  =/  saved=state-5:t  *state-5:t
-  %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~]  watching  &
+  ^-  state-7:t
+  =/  saved=state-7:t  *state-7:t
+  %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~]  watching  &
     activity-through  ~2026.10.1
     lens  ?.(lens *lens-sync:t [& owner ~2026.10.1 ~ ''])
   ==
@@ -123,13 +123,13 @@
   =/  m  (mare ,(unit @da))
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m wake:!<(state-5:t vase))
+  (pure:m wake:!<(state-7:t vase))
 ::
 ++  errors
   =/  m  (mare ,[@t @t])
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  =/  state  !<(state-5:t vase)
+  =/  state  !<(state-7:t vase)
   (pure:m [error.state error.lens.state])
 ::
 ++  test-steward-gets-the-owner-and-lease-without-lens-sync
