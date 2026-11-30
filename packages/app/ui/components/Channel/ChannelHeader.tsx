@@ -491,7 +491,8 @@ export function ChannelHeader({
       testID: 'ProjectPanelButton',
       // Blank, so it is drawn as a dot.
       badge: projectPanel?.hasUnreads ? ' ' : undefined,
-      tint: projectPanel?.hasUnreads ? '$positiveActionText' : undefined,
+      tint: projectPanel?.hasUnreads ? '$primaryText' : undefined,
+      badgeTint: '$positiveActionText',
       visible: !!projectPanel,
     },
   ];

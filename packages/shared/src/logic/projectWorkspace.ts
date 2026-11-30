@@ -12,6 +12,7 @@ import type * as db from '@tloncorp/api/types/models';
 // docs/tlon-apps/workspace-config.md.
 
 export const MAX_PROJECT_PINS = 8;
+const MAX_NARROW_PROJECT_PINS = 3;
 
 type ProjectGroup = Pick<db.Group, 'blob' | 'channels' | 'navSections'>;
 
@@ -71,6 +72,30 @@ export function getProjectPinnedChannels(
     .filter((id) => id !== mainChatId)
     .flatMap((id) => byId.get(id) ?? [])
     .slice(0, MAX_PROJECT_PINS);
+}
+
+/**
+ * The pins the bar has room for. The rest are in the panel, and without one
+ * there is room for them all.
+ */
+export function getVisibleProjectPins(
+  pinnedChannels: db.Channel[],
+  hasPanel: boolean
+): db.Channel[] {
+  return hasPanel
+    ? pinnedChannels.slice(0, MAX_NARROW_PROJECT_PINS)
+    : pinnedChannels;
+}
+
+/** Whether any channel but the ones already showing their unreads has some. */
+export function projectHasUnreads(
+  group: Pick<db.Group, 'channels'> | null | undefined,
+  shownChannelIds: string[]
+): boolean {
+  return (group?.channels ?? []).some(
+    (channel) =>
+      !shownChannelIds.includes(channel.id) && (channel.unread?.count ?? 0) > 0
+  );
 }
 
 /** A project's channels, split the way its side panel lists them. */

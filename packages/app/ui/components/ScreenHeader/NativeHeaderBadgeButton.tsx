@@ -1,8 +1,8 @@
 import { Image, Pressable, Text, View } from 'react-native';
 
 /**
- * A badged header button for iOS before 26, where UIBarButtonItem has no
- * badge and the native header ignores the property. Hosted as a custom native
+ * A badged header button for what UIBarButtonItem can't draw: any badge before
+ * iOS 26, and a dot on every version. Hosted as a custom native
  * header item, so it renders outside the app's providers: plain React Native,
  * with colours already resolved by the caller, and no module-level styling.
  */
@@ -11,6 +11,8 @@ export function NativeHeaderBadgeButton({
   label,
   badge,
   tint,
+  badgeTint,
+  width = 44,
   onPress,
   disabled,
   testID,
@@ -19,6 +21,8 @@ export function NativeHeaderBadgeButton({
   label: string;
   badge: number | string;
   tint?: string;
+  badgeTint?: string;
+  width?: number;
   onPress?: () => void;
   disabled?: boolean;
   testID?: string;
@@ -34,7 +38,7 @@ export function NativeHeaderBadgeButton({
       testID={testID}
       hitSlop={4}
       style={{
-        width: 44,
+        width,
         height: 44,
         alignItems: 'center',
         justifyContent: 'center',
@@ -55,7 +59,7 @@ export function NativeHeaderBadgeButton({
           height: badgeText ? 16 : 10,
           paddingHorizontal: badgeText ? 4 : 0,
           borderRadius: 8,
-          backgroundColor: color,
+          backgroundColor: badgeTint ?? color,
           alignItems: 'center',
           justifyContent: 'center',
         }}

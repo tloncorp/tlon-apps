@@ -1,4 +1,5 @@
 import type * as db from '@tloncorp/shared/db';
+import * as logic from '@tloncorp/shared/logic';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
 import { Fragment } from 'react';
 import { View, XStack } from 'tamagui';
@@ -6,8 +7,6 @@ import { View, XStack } from 'tamagui';
 import { useChatOptions } from '../../contexts/chatOptions';
 import { getChannelTypeIcon, useChannelTitle } from '../../utils';
 import { PinnedBannerChrome } from './PinnedPostBanner';
-
-const MAX_NARROW_PINS = 3;
 
 /** What a channel needs to know about the project it is in. */
 export interface ChannelProject {
@@ -29,10 +28,7 @@ export function ProjectPinsBar({
   floatingHeaderHeight: number;
 }) {
   const { pinnedChannels, panel, onPressPin } = project;
-  // The rest are in the panel. Without one there is room for them all.
-  const visible = panel
-    ? pinnedChannels.slice(0, MAX_NARROW_PINS)
-    : pinnedChannels;
+  const visible = logic.getVisibleProjectPins(pinnedChannels, !!panel);
   const hiddenCount = pinnedChannels.length - visible.length;
 
   return (
@@ -57,7 +53,9 @@ export function ProjectPinsBar({
               paddingHorizontal="$l"
               justifyContent="center"
               accessibilityRole="button"
-              accessibilityLabel={`${hiddenCount} more pinned channels`}
+              accessibilityLabel={`${hiddenCount} more pinned ${
+                hiddenCount === 1 ? 'channel' : 'channels'
+              }`}
               testID="ProjectPinsMore"
             >
               <Text size="$label/m" color="$secondaryText">

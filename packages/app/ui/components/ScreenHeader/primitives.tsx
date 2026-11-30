@@ -200,7 +200,9 @@ export function ScreenHeaderItemElements({
             {action.badge != null && (
               <HeaderIconBadge
                 value={action.badge}
-                color={(action.tint as ColorTokens) ?? '$blue'}
+                color={
+                  ((action.badgeTint ?? action.tint) as ColorTokens) ?? '$blue'
+                }
                 testID={`${action.testID ?? action.id}-badge`}
               />
             )}

@@ -7,6 +7,8 @@ import {
   getProjectChannelSections,
   getProjectMainChat,
   getProjectPinnedChannels,
+  getVisibleProjectPins,
+  projectHasUnreads,
   withProjectLayout,
   withProjectPin,
   withProjectPinFirst,
@@ -97,6 +99,23 @@ describe('getProjectPinnedChannels', () => {
       })
     ).toEqual([]);
   });
+});
+
+test('an unread on a pin the bar has no room for still counts', () => {
+  const unread = (one: db.Channel) =>
+    ({ ...one, unread: { count: 2 } }) as db.Channel;
+  const fourth = channel('chat/~zod/fourth');
+  const pins = [talk, notes, photos, fourth];
+  const shown = getVisibleProjectPins(pins, true).map(({ id }) => id);
+
+  expect(shown).toEqual([talk.id, notes.id, photos.id]);
+  expect(getVisibleProjectPins(pins, false)).toEqual(pins);
+  expect(
+    projectHasUnreads({ channels: [main, unread(talk), fourth] }, shown)
+  ).toBe(false);
+  expect(
+    projectHasUnreads({ channels: [main, talk, unread(fourth)] }, shown)
+  ).toBe(true);
 });
 
 test('sections put the main chat first and everything else in order', () => {

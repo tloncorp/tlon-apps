@@ -27,21 +27,20 @@ export function useChannelProject({
     }
     const isMainChat = channelId === mainChatId;
     const pinnedChannels = logic.getProjectPinnedChannels(group);
-    // Pins carry their own dots, but only the main chat shows them.
-    const seen = new Set([
-      channelId,
-      ...(isMainChat ? pinnedChannels.map((pinned) => pinned.id) : []),
-    ]);
+    // Pins carry their own dots, but only those in the main chat's bar.
+    const visiblePins = isMainChat
+      ? logic.getVisibleProjectPins(pinnedChannels, !!onPressPanel)
+      : [];
     return {
       isMainChat,
       pinnedChannels,
       panel: onPressPanel
         ? {
             onPress: onPressPanel,
-            hasUnreads:
-              group?.channels?.some(
-                (other) => !seen.has(other.id) && (other.unread?.count ?? 0) > 0
-              ) ?? false,
+            hasUnreads: logic.projectHasUnreads(group, [
+              channelId,
+              ...visiblePins.map((pin) => pin.id),
+            ]),
           }
         : undefined,
       onPressPin,

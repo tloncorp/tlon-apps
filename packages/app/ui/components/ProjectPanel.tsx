@@ -52,7 +52,6 @@ export function ProjectPanelFrame({
   const duration = reduceMotion ? 0 : TRANSITION_MS;
   const theme = useTheme();
   const background = theme.background?.val;
-  const scrimColor = theme.overlayBackground?.val;
   // 0 is closed and 1 is open.
   const progress = useSharedValue(0);
 
@@ -102,11 +101,7 @@ export function ProjectPanelFrame({
     <View flex={1} testID="ProjectPanel">
       <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
         <RNPressable
-          style={[
-            StyleSheet.absoluteFill,
-            styles.scrim,
-            { backgroundColor: scrimColor },
-          ]}
+          style={[StyleSheet.absoluteFill, styles.scrim]}
           onPress={() => close()}
           accessibilityRole="button"
           accessibilityLabel="Close"
@@ -442,7 +437,9 @@ function PanelAvailableRow({
 }
 
 const styles = StyleSheet.create({
+  // Dims in every theme, as a native sheet does.
   scrim: {
+    backgroundColor: '#000000',
     opacity: 0.4,
   },
   panel: {

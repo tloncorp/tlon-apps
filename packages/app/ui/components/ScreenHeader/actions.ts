@@ -23,8 +23,10 @@ export interface ScreenHeaderIconAction extends BaseAction {
   tint?: string;
   /** React-rendered header highlight behind the icon. */
   backgroundTint?: string;
-  /** Count or marker drawn on the icon; omit for none. */
+  /** Count drawn on the icon, or blank for a dot; omit for none. */
   badge?: number | string;
+  /** Badge color; the tint by default. */
+  badgeTint?: string;
 }
 
 export interface ScreenHeaderTextAction extends BaseAction {
@@ -169,6 +171,7 @@ export function getScreenHeaderActionPresentation(
       tint: resolveColor(action.tint),
       backgroundTint: resolveColor(action.backgroundTint),
       badge: action.badge,
+      badgeTint: resolveColor(action.badgeTint),
       testID: action.testID,
     };
   });
