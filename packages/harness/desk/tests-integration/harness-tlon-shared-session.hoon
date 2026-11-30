@@ -342,6 +342,28 @@
   =.  channels.expected  (~(put by channels.expected) [%chat ~lux %other] [%all |])
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(expected))
   (ex-equal !>((~(get by routes.s) room-sid)) !>(`['binding-room' %ready]))
+::  Per-place grants are not part of the call: setting or removing a rule
+::  leaves them as saved.
+::
+++  test-the-one-channel-call-keeps-dm-grants-and-channel-grants
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  granted  ready
+  =.  dm-grants.policy.granted  (silt ~[~dev])
+  =.  channel-grants.policy.granted
+    (my ~[[[%chat ~lux %test] (silt ~[~dev])] [[%chat ~lux %other] (silt ~[~wes])]])
+  =/  revision  (revision:permissions policy.granted epoch.granted)
+  =/  rule  (pairs:enjs:format ~[['response' %s 'all'] ['everyone' %b |]])
+  ;<  [* ruled=state-7:t]  bind:m  (configure-channel granted 'chat/~lux/other' `rule revision)
+  ;<  [* cleared=state-7:t]  bind:m  (configure-channel granted 'chat/~lux/test' `~ revision)
+  %+  ex-equal
+    !>  :~  [dm-grants channel-grants]:policy.ruled
+            [dm-grants channel-grants]:policy.cleared
+        ==
+  !>  :~  [dm-grants channel-grants]:policy.granted
+          [dm-grants channel-grants]:policy.granted
+      ==
 ++  test-the-one-channel-call-removes-one-channels-rule-and-keeps-the-rest
   %-  eval-mare
   =/  m  (mare ,~)

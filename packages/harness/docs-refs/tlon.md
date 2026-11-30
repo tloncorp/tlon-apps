@@ -903,7 +903,10 @@ hand handles no message from its own ship.
   mentioned post is answered whatever its age. Other ships still need a
   mention there, and a channel another ship hosts is unchanged. Giving the
   channel its own rule, `mentions` included, turns this off for that channel;
-  `harness/tlon/channel/configure` sets or removes one channel's rule. The
+  `harness/tlon/channel/configure` sets or removes one channel's rule. A
+  per-place grant to another ship there is not a rule of the channel's own:
+  it lets that ship be answered when it mentions the bot, and leaves the
+  owner heard as before. The
   app's bot settings screen writes a `mentions` rule for each channel it adds,
   and turns a removed channel `off`, so it cannot return a channel to having no
   rule. A post heard only this way never waits for room: when its

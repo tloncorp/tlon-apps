@@ -209,4 +209,23 @@
       (expect !>(!(affected:c gate policy elsewhere lane)))
       (expect !>(!(~(has by (channel-cutoffs:c gate policy elsewhere ~ ~2026.9.2)) nest)))
   ==
+::  A per-place grant and a channel's own rule are separate changes: a grant
+::  for another ship in an owner-heard channel changes neither the channel
+::  nor its rule, and the channel gaining a rule changes nothing the grant
+::  holder's admission decides there.
+::
+++  test-channel-grants-and-the-owner-rule-change-separately
+  =/  nest  [%chat ~lux %test]
+  =/  lane=lane:t  [[%channel nest ~] 7 ~[%web]]
+  =/  policy  policy
+  =/  granted  policy(channel-grants (my ~[[nest (silt ~[~nec])]]))
+  =/  ruled  granted(channels (my ~[[nest [%mentions |]]]))
+  =/  gate  (owners policy policy)
+  ;:  weld
+      (expect !>(!(affected:c gate policy granted lane)))
+      (expect !>(!(~(has by (channel-cutoffs:c gate policy granted ~ ~2026.9.2)) nest)))
+      (expect !>((place-changed:c policy granted gate ~nec `nest)))
+      (expect !>((affected:c gate granted ruled lane)))
+      (expect !>(!(place-changed:c granted ruled gate ~nec `nest)))
+  ==
 --
