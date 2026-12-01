@@ -643,7 +643,8 @@ where granted, read messages by every author.
   opens another request.
 - When a request opens, the bot sends the owner, in the owner's DM with the
   bot, the approval card the OpenClaw plugin sends: who wrote and where, the
-  first 100 characters of the message when the bot can read it, and Allow,
+  first 100 characters of the message when the bot can read it, on one line
+  as a host's title is shown (see `/allow` below), and Allow,
   Reject and Block buttons. A tap sends the owner's DM post `/allow <id>
   <token>`, `/reject <id> <token>` or `/ban <id> <token>`, the approval
   commands below with the request's token, so a tap and the same text typed
