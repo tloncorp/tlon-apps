@@ -51,7 +51,7 @@
       (expect-eq !>(?:(=(url api) 'openai' 'openai-device')) !>((credential-for-url:auth url)))
   ==
 ++  test-reasoning-survives-storage-and-precedes-tool-exchange
-  =/  saved=state-0:s  *state-0:s
+  =/  saved=current-state:s  *current-state:s
   =.  sessions.saved  (my ~[['fixture' [log 2]]])
   =/  loaded  (load:storage !>(saved))
   =/  v  (play:hl log:(~(got by sessions.loaded) 'fixture'))

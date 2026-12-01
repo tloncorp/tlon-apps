@@ -7,13 +7,13 @@
 ++  t0  ~2026.10.1
 ::
 ++  fixture
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   saved(defaults builtin-config:policy, local-mcp-seen 1)
 ::  Loading opens the ACP subscription that the frames below arrive on.
 ::
 ++  setup
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -26,10 +26,10 @@
   (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::  JSON-RPC frames sent to the connection, among the other cards.
 ::
 ++  frames
@@ -66,7 +66,7 @@
     ==
   ;<  ~                     bind:m  (setup fixture)
   ;<  admitted=(list card)  bind:m  (do-update update)
-  ;<  saved=state-0         bind:m  get-state
+  ;<  saved=current-state         bind:m  get-state
   =/  replies  (frames admitted)
   ;<  ~                     bind:m  (ex-equal !>((lent replies)) !>(4))
   ;<  replayed=(list card)  bind:m  (do-update update)
@@ -109,7 +109,7 @@
     ==
   ;<  ~                      bind:m  (setup saved)
   ;<  cancelled=(list card)  bind:m  (do-update update)
-  ;<  after=state-0          bind:m  get-state
+  ;<  after=current-state          bind:m  get-state
   =/  replies  (frames cancelled)
   ;<  ~  bind:m  (ex-equal !>((lent replies)) !>(1))
   =/  view  (play:hl log:(~(got by sessions.after) 'alpha'))

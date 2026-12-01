@@ -214,6 +214,10 @@
 ++  onboarding-request
   |=  event=incoming-event:v8:a
   ^-  (unit @t)
+  (bind (onboarding-data event) head)
+++  onboarding-data
+  |=  event=incoming-event:v8:a
+  ^-  (unit [prompt=@t timezone=(unit @t)])
   ::  Activity does not carry blobs. Read only the exact native post, never a
   ::  conversation-wide search that could attach somebody else's setup data.
   ::  A channel post is read as a one-post page bounded just above its ID, as
@@ -221,7 +225,7 @@
   ::  missing, deleted or unreadable post has no receipt.
   ?+  -.event  ~
       %dm-post
-    (request:onboarding p.id.key.event (dm-blob event))
+    (parse:onboarding p.id.key.event (dm-blob event))
       %post
     ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
     ?.  .^(? %gu (channel:read-path %v4 channel.event))  ~
@@ -233,7 +237,7 @@
     =/  post  (get:on-posts:v9:dv posts.page time.key.event)
     ?.  ?=([~ %& *] post)  ~
     ?.  =(p.id.key.event (author-ship:authors author:+.+.+.u.post))  ~
-    (request:onboarding p.id.key.event blob:+.+.+.u.post)
+    (parse:onboarding p.id.key.event blob:+.+.+.u.post)
   ==
 ::
 ++  history

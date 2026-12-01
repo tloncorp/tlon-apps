@@ -7,13 +7,13 @@
 |%
 ++  t0  ~2026.10.1
 ++  saved
-  ^-  state-0
-  =/  s=state-0  *state-0
+  ^-  current-state
+  =/  s=current-state  *current-state
   s(runners issued:seed, local-mcp-seen 1)
 ::  Load from saved state. Every scry answers %.n, as the old sandbox did.
 ::
 ++  setup
-  |=  initial=state-0
+  |=  initial=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -31,10 +31,10 @@
   |=  =state
   (jab-state |=(* state))
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ++  request
   |=  body=@t
   ^-  inbound-request:eyre
@@ -108,7 +108,7 @@
   =/  job  i.submits
   ;<  *  bind:m  (do-poke %harness-runner-request !>(job))
   ;<  queued=state      bind:m  snapshot
-  ;<  queue-state=state-0  bind:m  get-state
+  ;<  queue-state=current-state  bind:m  get-state
   =/  envelope  (~(got by events:(~(got by registry.runners.queue-state) 'laptop')) 1)
   =/  event
     |=  [sequence=@ud type=@t]
@@ -127,7 +127,7 @@
   ::  Reply and replay, continuing after the repeated claim.
   =/  delta  (put:j (event 2 'delta') 'text' [%s 'Hello 🙂'])
   ;<  *                    bind:m  (do-http %fixture (request (en:json:html delta)))
-  ;<  streaming=state-0    bind:m  get-state
+  ;<  streaming=current-state    bind:m  get-state
   =/  complete
     %^  put:j
       (event 3 'complete')
@@ -137,7 +137,7 @@
     '{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Hello back"}}]}'
   ;<  done=(list card)      bind:m  (do-http %fixture (request (en:json:html complete)))
   ;<  repeated=(list card)  bind:m  (do-http %fixture (request (en:json:html complete)))
-  ;<  final=state-0         bind:m  get-state
+  ;<  final=current-state         bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((str:j envelope 'type')) !>('prompt'))
   ;<  ~  bind:m  (ex-equal !>((code claimed)) !>(200))
   ;<  ~  bind:m  (ex-equal !>((code again)) !>(200))
@@ -163,18 +163,18 @@
     '{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"fetch","type":"function","function":{"name":"http_fetch","arguments":"{\\"url\\":\\"https://example.test\\"}"}}]}}]}'
   ;<  ~                       bind:m  (restore after-claim)
   ;<  *                       bind:m  (do-http %fixture (request (en:json:html tool-complete)))
-  ;<  parked-state=state-0    bind:m  get-state
+  ;<  parked-state=current-state    bind:m  get-state
   ;<  *                       bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'channel']))
-  ;<  parked-stopped=state-0  bind:m  get-state
+  ;<  parked-stopped=current-state  bind:m  get-state
   ::  Cancel a queued job before any claim.
   ;<  ~                       bind:m  (restore queued)
   ;<  *                       bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'channel']))
-  ;<  stopped-state=state-0   bind:m  get-state
+  ;<  stopped-state=current-state   bind:m  get-state
   ::  Revoking the runner and reloading drops its jobs.
   =/  revoked  (owner:runner runners.queue-state 'revoke' args:seed t0)
   ?>  ?=(%& -.revoked)
   ;<  *                       bind:m  (do-load head `!>(queue-state(runners db.p.revoked)))
-  ;<  revoke-state=state-0    bind:m  get-state
+  ;<  revoke-state=current-state    bind:m  get-state
   ;<  ~  bind:m
     (ex-equal !>(parked:(~(got by jobs.runners.parked-state) attempt.job)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.runners.parked-stopped)) !>(0))
@@ -207,13 +207,13 @@
   =.  jobs.runners.initial
     (~(put by jobs.runners.initial) 'attempt' [job (sub t0 ~m31) | |])
   ;<  ~                 bind:m  (setup initial)
-  ;<  running=state-0   bind:m  get-state
+  ;<  running=current-state   bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(?=(^ wake.runners.running)) !>(&))
   ?>  ?=(^ wake.runners.running)
   =/  at  u.wake.runners.running
   ;<  ~                    bind:m  (jab-bowl |=(b=bowl b(now at)))
   ;<  expired=(list card)  bind:m  (do-arvo /runner-wake/(scot %da at) [%behn %wake ~])
-  ;<  final=state-0        bind:m  get-state
+  ;<  final=current-state        bind:m  get-state
   =/  notifications
     %+  skim  expired
     |=  =card
@@ -242,7 +242,7 @@
   ;<  ~                   bind:m  (setup initial)
   ;<  *                   bind:m  (do-http %first (connect '1'))
   ;<  second=(list card)  bind:m  (do-http %second (connect '2'))
-  ;<  final=state-0       bind:m  get-state
+  ;<  final=current-state       bind:m  get-state
   ;<  connected-at=state  bind:m  snapshot
   =/  connected  (~(got by registry.runners.final) 'laptop')
   =/  data
@@ -252,7 +252,7 @@
     |=  =card
     ?=(%give -.card)
   ;<  stale=(list card)   bind:m  (do-http %stale (connect '0'))
-  ;<  unchanged=state-0   bind:m  get-state
+  ;<  unchanged=current-state   bind:m  get-state
   ;<  ~                   bind:m  (restore connected-at)
   ;<  future=(list card)  bind:m  (do-http %future (connect '4'))
   ;<  ~  bind:m

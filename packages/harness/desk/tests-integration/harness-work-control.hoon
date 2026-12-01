@@ -9,7 +9,7 @@
 ::  Load saved state as ~zod with every scry answered %.n.
 ::
 ++  setup
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -18,7 +18,7 @@
   (pure:m ~)
 ::
 ++  do-new
-  |=  [session=@t saved=state-0]
+  |=  [session=@t saved=current-state]
   (do-poke %harness-action !>(`action:h`[%new session defaults.saved ~s30]))
 ::
 ++  do-send
@@ -30,10 +30,10 @@
   (do-poke %harness-hand !>(request))
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::  Any iris request means a provider was asked to act.
 ::
 ++  provider-work
@@ -55,7 +55,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved  saved(welcome-seen 1, defaults builtin-config:policy)
   =/  inputs=(list @t)
     :~  '/work'  '/work help'  '/work help {}'  '/work help tasks'  '/work projects'  '/work tasks'
@@ -70,11 +70,11 @@
 ::  One help input reads without a model, a request or a workspace change.
 ::
 ++  help-reply
-  |=  [saved=state-0 text=@t]
+  |=  [saved=current-state text=@t]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  out=(list card)  bind:m  (do-send 'help' text)
-  ;<  after=state-0    bind:m  get-state
+  ;<  after=current-state    bind:m  get-state
   =/  rows
     %+  murn  log:(~(got by sessions.after) 'help')
     |=  e=event:h
@@ -95,7 +95,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  welcome-seen.saved  1
   =.  defaults.saved  builtin-config:policy
   =.  projects.workspace.saved  (my ~[['fixture' ['Original' '' 1 ~ |]]])
@@ -104,16 +104,16 @@
   ;<  prepared=(list card)  bind:m
     %+  do-send  'work-fixture'
     '/work project-edit {"id":"fixture","version":1,"title":"Human managed"}'
-  ;<  before=state-0  bind:m  get-state
+  ;<  before=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(~(wyt by requests.work-controls.before)) !>(1))
   =/  requests  ~(tap by requests.work-controls.before)
   ?>  ?=(^ requests)
   =/  request  i.requests
   =/  confirm  (cat 3 '/work confirm ' (scot %uv p.request))
   ;<  confirmed=(list card)  bind:m  (do-send 'work-fixture' confirm)
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  *  bind:m  (do-send 'work-fixture' confirm)
-  ;<  final=state-0  bind:m  get-state
+  ;<  final=current-state  bind:m  get-state
   ;<  ~  bind:m
     (ex-equal !>(title:(~(got by projects.workspace.before) 'fixture')) !>('Original'))
   ;<  ~  bind:m  (ex-equal !>(status.q.request) !>(%pending))
@@ -134,12 +134,12 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved  saved(welcome-seen 1, defaults builtin-config:policy)
   ;<  ~  bind:m  (setup saved)
   ;<  *  bind:m  (do-new 'plain-name' saved)
   ;<  prepared=(list card)  bind:m  (do-send 'plain-name' '/work project-new Weekend plans')
-  ;<  before=state-0  bind:m  get-state
+  ;<  before=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(requests.work-controls.before) !>(~))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by projects.workspace.before)) !>(1))
   ;<  ~  bind:m
@@ -152,7 +152,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  welcome-seen.saved  1
   =.  defaults.saved  builtin-config:policy
   =.  sessions.saved  (my ~[['social' [~[[%config-replaced defaults.saved]] 0]]])
@@ -166,9 +166,9 @@
     [%messages (connection:admin ['model' 1 'tool']) %agent ~[[1 t0 frame]]]
   ::  Loading opens the ACP watch the frame arrives on.
   ;<  ~  bind:m  (setup saved)
-  ;<  before=state-0  bind:m  get-state
+  ;<  before=current-state  bind:m  get-state
   ;<  *  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(hands.after) !>(hands.before))
   ;<  ~  bind:m  (ex-equal !>(work-controls.after) !>(work-controls.before))
   ;<  ~  bind:m  (ex-equal !>(workspace.after) !>(workspace.before))
@@ -178,7 +178,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved  saved(welcome-seen 1, defaults builtin-config:policy)
   =.  sessions.saved
     %-  my
@@ -207,7 +207,7 @@
   ;<  *  bind:m
     %+  do-send  'owner'
     '/work task-reply {"id":"task","version":1,"artifact":"artifact","revision":1,"binding":"binding","actor":"alice"}'
-  ;<  before=state-0  bind:m  get-state
+  ;<  before=current-state  bind:m  get-state
   =/  rows  ~(tap by requests.work-controls.before)
   ;<  ~  bind:m  (ex-equal !>(?=(^ rows)) !>(&))
   ?>  ?=(^ rows)
@@ -216,7 +216,7 @@
   ;<  ~  bind:m  (ex-equal !>(outbox.hands.before) !>(~))
   ;<  *  bind:m  (do-send 'owner' '/work task-create {"id":"unrelated","title":"Other work"}')
   ;<  *  bind:m  (do-send 'owner' confirm)
-  ;<  queued=state-0  bind:m  get-state
+  ;<  queued=current-state  bind:m  get-state
   =/  effects  ~(tap by outbox.hands.queued)
   ;<  ~  bind:m  (ex-equal !>(?=(^ effects)) !>(&))
   ?>  ?=(^ effects)
@@ -229,15 +229,15 @@
       !>((~(got by sessions.queued) 'target'))
     !>((~(got by sessions.before) 'target'))
   ;<  *  bind:m  (do-load head `!>(queued))
-  ;<  restored=state-0  bind:m  get-state
+  ;<  restored=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(hands.restored) !>(hands.queued))
   ;<  ~  bind:m  (ex-equal !>(work-controls.restored) !>(work-controls.queued))
   ;<  *  bind:m  (do-send 'owner' confirm)
-  ;<  once=state-0  bind:m  get-state
+  ;<  once=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(hands.once) !>(hands.queued))
   ;<  *  bind:m
     (do-send 'owner' '/work task-create {"id":"more-work","title":"Independent work before delivery"}')
-  ;<  ready=state-0  bind:m  get-state
+  ;<  ready=current-state  bind:m  get-state
   ::  Both branches start from the ready state.
   |^
     ;<  ~  bind:m  (aside changed-task-is-withheld)
@@ -248,15 +248,15 @@
       %+  do-send  'owner'
       '/work task-update {"id":"task","version":1,"outcome":"Changed after approval"}'
     ;<  *  bind:m  (do-claim ['denied-claim' [%claim 'fixture' effect 'publisher']])
-    ;<  withheld=state-0  bind:m  get-state
+    ;<  withheld=current-state  bind:m  get-state
     (ex-equal !>(status:(~(got by outbox.hands.withheld) effect)) !>(%pending))
   ::
   ++  exclusive-claim
     ^-  form:m
     ;<  *  bind:m  (do-claim ['claim' [%claim 'fixture' effect 'publisher']])
-    ;<  claimed=state-0  bind:m  get-state
+    ;<  claimed=current-state  bind:m  get-state
     ;<  *  bind:m  (do-claim ['claim-again' [%claim 'fixture' effect 'publisher']])
-    ;<  final=state-0  bind:m  get-state
+    ;<  final=current-state  bind:m  get-state
     ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.claimed) effect)) !>(%claimed))
     ;<  ~  bind:m  (ex-equal !>(hands.final) !>(hands.claimed))
     ;<  ~  bind:m  (ex-equal !>(status:(~(got by requests.work-controls.final) id)) !>(%done))
@@ -269,7 +269,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  welcome-seen.saved  1
   =.  defaults.saved  builtin-config:policy
   =.  bindings.hands.saved
@@ -287,9 +287,9 @@
   ;<  *  bind:m  (do-new 'work-fixture' saved)
   ;<  *  bind:m  (do-send 'work-fixture' (access 'wild' 'alice'))
   ;<  *  bind:m  (do-send 'work-fixture' (access 'wild' '*'))
-  ;<  refused=state-0  bind:m  get-state
+  ;<  refused=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(requests.work-controls.refused) !>(~))
   ;<  *  bind:m  (do-send 'work-fixture' (access 'named' 'alice'))
-  ;<  named=state-0  bind:m  get-state
+  ;<  named=current-state  bind:m  get-state
   (ex-equal !>(~(wyt by requests.work-controls.named)) !>(1))
 --
