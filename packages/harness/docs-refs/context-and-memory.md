@@ -247,18 +247,20 @@ opt-outs apply to both capture paths.
   the owner can change this conversation's settings.` A turn the Tlon hand
   runs for anyone else, a DM's partner included, has the `memory` tool's
   search and read, but its save and forget get `error: Only the owner can
-  change shared memory.` The hand decides this as it decides the turn's
-  tools: the turn answers the speaker whose message started it, and only a
-  speaker without a tool ceiling, the owner, a sibling moon the owner check
-  counts, or the operator, may write. A subagent answers for its root
-  turn's speaker while the call that started it is outstanding; a subagent
-  retried after that call settled answers no turn and cannot write. A
-  message that arrives while another speaker's turn runs waits for its own
-  turn and changes neither. A scheduled run answers for its schedule's
-  actor, who on Tlon is the owner, since only the owner may schedule there,
-  so the owner's runs still write. Steward's run **Retry** and a
-  schedule's **Retry failed run** admit the run again for its original
-  speaker or the schedule's actor, and follow the same rule. In a
+  change shared memory.` The hand decides this as it decides who changes
+  the conversation's settings: the turn answers the speaker whose message
+  started it, and only a speaker without a tool ceiling, the owner, a
+  sibling moon the owner check counts, or the operator, may write. A
+  subagent answers for its root turn's speaker while the call that started
+  it is outstanding; a subagent retried after that call settled answers no
+  turn and cannot write. A message that arrives while another speaker's
+  turn runs waits for its own turn and changes neither. A scheduled run
+  answers for its schedule's actor, who on Tlon is the owner, since only
+  the owner may schedule there. Its tools keep the schedule's ceiling, but
+  while the schedule is live it writes by its actor's ownership, so the
+  owner's runs still write. Steward's run **Retry** and a schedule's
+  **Retry failed run** admit the run again for its original speaker or the
+  schedule's actor, and follow the same rule. In a
   conversation bound to the Tlon hand, a turn while the hand runs no
   speaker's message there cannot write either: a failed turn resumed with
   the native `retry` action, the owner's included (the owner sends the

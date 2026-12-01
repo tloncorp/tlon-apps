@@ -4283,23 +4283,29 @@
   |=  [sid=session-id:h source=input-source:h work=?]
   ^-  ?
   ?.  &(?=(%hand -.source) =('tlon' hand.source))  &
+  (tlon-configures sid actor.source work)
+::  Whether the Tlon hand lets .speaker change .sid, or with .work use /work.
+::
+++  tlon-configures
+  |=  [sid=session-id:h speaker=@t work=?]
+  ^-  ?
   ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
   =/  question=@ta  ?:(work %work %settings)
   =/  found
     %-  mole
     |.
     .^  ?  %gx
-      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/[question]/[sid]/[actor.source]/noun
+      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/[question]/[sid]/[speaker]/noun
     ==
   =(`& found)
 ::  Whether the turn running in .sid may save or forget shared memory. In a
 ::  conversation bound to the Tlon hand, only while the hand runs a
-::  speaker's input there and that speaker has no ceiling, as the owner
-::  has: a retried turn, or local or webhook input, has no speaker and may
-::  not. A subagent's turn answers for its root parent's, and only while
-::  each parent's call that started it is outstanding: a child retried after
-::  that call settled answers no running turn. A conversation without a
-::  Tlon binding keeps the place rule alone.
+::  speaker's input there and the hand lets that speaker change its
+::  settings, as it lets the owner: a retried turn, or local or webhook
+::  input, has no speaker and may not. A subagent's turn answers for its
+::  root parent's, and only while each parent's call that started it is
+::  outstanding: a child retried after that call settled answers no running
+::  turn. A conversation without a Tlon binding keeps the place rule alone.
 ::
 ++  memory-writable
   |=  sid=session-id:h
@@ -4321,8 +4327,7 @@
   ?:  settled  |
   =/  speaker  (hand-speaker sid)
   ?~  speaker  |
-  =/  authority  (execution-authority sid & speaker)
-  &(live.authority ?=(~ ceiling.authority))
+  (tlon-configures sid u.speaker |)
 ::  Whether .sid is the child of its parent's still-outstanding call.
 ::
 ++  delegation-current

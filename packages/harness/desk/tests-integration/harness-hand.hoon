@@ -1297,14 +1297,12 @@
   %^  ex-memory-writes-saved  (tool-results log:(~(got by sessions.after) 'local'))
     after
   'local-note'
-::  A run of the owner's schedule in their DM is admitted on the run's Tlon
-::  binding as the owner's input, so it saves and forgets.
+::  .saved with the owner's schedule in their DM, its run session and its
+::  run's Tlon binding.
 ::
-++  test-the-owners-scheduled-run-still-saves-and-forgets
-  %-  eval-mare
-  =/  m  (mare ,~)
-  ^-  form:m
-  =/  saved  (seed owned 'owner-note' 'Owner likes tea.' 'owner' '~nec' |)
+++  owner-schedule
+  |=  saved=state-0
+  ^-  [run=@t _saved]
   =/  source=binding:hh  ['tlon' 'dm/~nec' 'owner' ~['~nec'] &]
   =/  args
     %-  pairs:enjs:format
@@ -1316,7 +1314,28 @@
   =.  schedules.saved  (my ~[[0v1 job]])
   =.  sessions.saved  (~(put by sessions.saved) run (idle saved))
   =.  bindings.hands.saved  (~(put by bindings.hands.saved) run source(sid run))
-  ;<  ~  bind:m  (load saved ceiling-scry)
+  [run saved]
+::  The hand's authority as the real adapter gives it, where a scheduled run
+::  has its schedule's ceiling, the owner's included. Settings answer to the
+::  speaker's ownership, as in .settings-scry.
+::
+++  scheduled-scry
+  |=  run=@t
+  |=  =path
+  ^-  (unit vase)
+  =/  parts=(list @ta)  path
+  ?.  ?&  ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] parts)
+          =(run i.t.t.t.t.t.parts)
+      ==
+    (ceiling-scry path)
+  `!>(`hand-authority:adapter`[& `~[%tlon-read %tlon-write]])
+::  Load .saved and fire its schedule's run; the cards the run sent.
+::
+++  fire-run
+  |=  [saved=state-0 run=@t]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  (load saved (scheduled-scry run))
   ;<  loaded=state-0  bind:m  get-state
   =/  tick  (need schedule-wake.loaded)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now tick)))
@@ -1324,8 +1343,45 @@
   ;<  ready=state-0  bind:m  get-state
   =/  at  (need schedule-wake.ready)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
-  ;<  fired=(list card)  bind:m  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
+  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
+::  A run of the owner's schedule in their DM is admitted on the run's Tlon
+::  binding as the owner's input. It has its schedule's ceiling, but saves
+::  and forgets as the owner.
+::
+++  test-the-owners-scheduled-run-still-saves-and-forgets
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  [run=@t saved=state-0]
+    (owner-schedule (seed owned 'owner-note' 'Owner likes tea.' 'owner' '~nec' |))
+  ;<  fired=(list card)  bind:m  (fire-run saved run)
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests fired)) (write-answer saved 'owner-note'))
+  ;<  after=state-0  bind:m  get-state
+  %^  ex-memory-writes-saved  (tool-results log:(~(got by sessions.after) run))
+    after
+  'owner-note'
+::  The owner's run fails and its failure is delivered; the schedule's
+::  Retry failed run admits it again for the owner, so it saves and forgets.
+::
+++  test-a-retried-failed-run-of-the-owners-schedule-saves-and-forgets
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  [run=@t saved=state-0]
+    (owner-schedule (seed owned 'owner-note' 'Owner likes tea.' 'owner' '~nec' |))
+  ;<  fired=(list card)  bind:m  (fire-run saved run)
+  ;<  *  bind:m
+    (do-arvo wire:(snag 0 (model-requests fired)) [%iris %http-response %finished [401 ~] ~])
+  ;<  failed=state-0  bind:m  get-state
+  =/  last  (need last:(~(got by schedules.failed) 0v1))
+  =/  failure  (~(got by outbox.hands.failed) last)
+  =.  outbox.hands.failed  (~(put by outbox.hands.failed) last failure(status %delivered))
+  ;<  then=bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (load failed (scheduled-scry run))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now now.then)))
+  ;<  again=(list card)  bind:m
+    (do-poke %harness-cron !>(`request:c`['retry' [%retry 0v1 last]]))
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests again)) (write-answer saved 'owner-note'))
   ;<  after=state-0  bind:m  get-state
   %^  ex-memory-writes-saved  (tool-results log:(~(got by sessions.after) run))
     after

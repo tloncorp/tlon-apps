@@ -2397,11 +2397,16 @@
 ::  history or memory, or with .work its work. Settings are the owner's
 ::  alone, in a DM as in a channel, decided as tools are: only a speaker
 ::  without a ceiling may. A DM's partner keeps /work, which answers to
-::  their own Workspace permissions.
+::  their own Workspace permissions. A scheduled run's ceiling is its
+::  schedule's, the owner's included, so a live run answers for its
+::  actor's ownership instead.
 ::
 ++  speaker-configures
   |=  [sid=@t speaker=@p work=?]
   ^-  ?
+  =/  job  (scheduled sid)
+  ?^  job
+    &(live:(speaker-authority sid `speaker) (actor-owner speaker))
   =/  lane  (~(get by lanes) sid)
   ?~  lane  |
   ?:  &(work ?=(%dm -.to.u.lane))  &

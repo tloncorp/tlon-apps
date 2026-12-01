@@ -917,13 +917,16 @@ hand handles no message from its own ship.
   whether a speaker may, as it asks for authority. The operator's local
   prompts keep every command.
 - The same speakers' turns cannot save or forget with the `memory` tool;
-  search and read still work. The head decides it from the authority of the
-  speaker whose message started the turn: only a speaker without a ceiling
-  may write. A subagent answers for its root turn while the call that
-  started it is outstanding; one retried after that call settled cannot
-  write. The owner's scheduled run answers for the owner. Steward's run
-  **Retry** and a schedule's **Retry failed run** admit the run again for
-  its original speaker or the schedule's actor, so the same rule applies.
+  search and read still work. The head asks the adapter whether the speaker
+  whose message started the turn may change the conversation's settings:
+  only a speaker without a ceiling may write. A subagent answers for its
+  root turn while the call that started it is outstanding; one retried
+  after that call settled cannot write. A scheduled run keeps its
+  schedule's tool ceiling but answers by its actor's ownership while the
+  schedule is live, so the owner's run writes and no one else's does.
+  Steward's run **Retry** and a schedule's **Retry failed run** admit the
+  run again for its original speaker or the schedule's actor, so the same
+  rule applies.
   A turn in a Tlon conversation while the hand runs no speaker's message
   there cannot write: a failed turn resumed with the native `retry` action,
   whoever it answered, the owner included, and webhook, peer, local and
