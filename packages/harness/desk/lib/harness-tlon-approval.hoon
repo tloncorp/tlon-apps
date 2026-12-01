@@ -536,12 +536,15 @@
     (cat 3 prefix (crip ((x-co:co digits) (end [2 digits] (sham eny attempt)))))
   ?.  (~(has by by-id.approvals) id)  id
   $(attempt +(attempt))
-::  +preview: the first hundred characters of a message, as OpenClaw shows
+::  +preview: the first hundred characters of a message, as OpenClaw shows,
+::  on one line as +shown shows a host's text
+::
+::    The sender wrote it, and the card shows it beside the bot's words.
 ::
 ++  preview
   |=  text=@t
   ^-  @t
-  (crip (tufa (scag 100 (decoded text))))
+  (crip (tufa (scag 100 (shown text))))
 ::  +card: the notice text and the card for a request
 ::
 ::    .where is the channel's name and group, or ~ for a DM.
