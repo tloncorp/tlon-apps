@@ -3887,13 +3887,15 @@
     ?&  =(`who (sender:denial our.bowl u.heard))
         =(``u.place (event-place:p u.heard))
         (gth (posted-at:continuity u.heard) floor)
-        ?=(^ (normalize-owned:p our.bowl now.bowl policy u.heard actor-owner))
     ==
   ?~  found  ~
   =/  event  (need (supported:activity-read event.u.found))
-  =/  heard  (need (normalize-owned:p our.bowl now.bowl policy event actor-owner))
+  ::  The newest attempt is the one answered: one the bot cannot take, as one
+  ::  too long, leaves no older one to answer in its place.
+  =/  heard  (normalize-owned:p our.bowl now.bowl policy event actor-owner)
+  ?~  heard  ~
   ::  Activity outlives a deleted message.
-  =/  held  (written:~(. history-read bowl) to.heard (posted-at:continuity event))
+  =/  held  (written:~(. history-read bowl) to.u.heard (posted-at:continuity event))
   ?.  &(?=(^ held) live.u.held)  ~
   `event
 ::  +answered: whether a job here holds the input from source .event, or
