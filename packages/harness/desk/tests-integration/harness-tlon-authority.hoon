@@ -302,8 +302,9 @@
 ++  admit
   |=  who=@p
   (post who & ~2026.9.10 room-group)
-::  One post in chat/~lux/test from .who, read at .now, in a room whose group
-::  is .group. It is stamped noon on ~2026.9.9.
+::  One post in chat/~lux/test from .who, read at .now. The room is in a
+::  group that .who hosts, which is .group. The post is stamped noon on
+::  ~2026.9.9.
 ::
 ++  post
   |=  [who=@p mention=? now=@da group=group:v9:g]
@@ -315,7 +316,7 @@
   =.  activity-through.s  ~2026.9.9
   =/  posted  ~2026.9.9..12.00.00
   =/  event=incoming-event:v8:a
-    [%post [[who posted] posted] [%chat ~lux %test] [~lux %test] ~[[%inline ~['hello']]] mention]
+    [%post [[who posted] posted] [%chat ~lux %test] [who %den] ~[[%inline ~['hello']]] mention]
   =/  stream=stream:v10:a  (put:on-stream:v10:a *stream:v10:a posted [event | |])
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
   ;<  ~  bind:m  head-connected
@@ -326,8 +327,10 @@
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
     ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
-    ?:  ?=([%gu @ %groups @ ?(~ [%$ ~] [%groups @ @ ~])] path)  `!>(&)
-    ?:  ?=([%gx @ %groups @ %v2 %groups @ @ %noun ~] path)  `!>(group)
+    ?:  ?=([%gu @ %groups @ ?(~ [%$ ~])] path)  `!>(&)
+    ?:  =(path /gu/~zod/groups/(scot %da now)/groups/(scot %p who)/den)  `!>(&)
+    ?:  =(path /gx/~zod/groups/(scot %da now)/v2/groups/(scot %p who)/den/seats/ships/ships)
+      `!>(~(key by seats.group))
     ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] group]]))
     ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
     ::  Local %channels lacks the channel, so no message is read for its author.
@@ -367,7 +370,10 @@
   ;<  pair=state-7:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec]))
   ;<  crowd=state-7:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec ~bus]))
   ;<  late=state-7:t  bind:m  (post ~nec | ~2026.9.10 (seated ~[~zod ~nec]))
+  ::  ~bus is not the owner.
+  ;<  guest=state-7:t  bind:m  (post ~bus | soon (seated ~[~zod ~bus]))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.pair)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.guest)) !>(1))
   ;<  ~  bind:m  (ex-equal !>(jobs.crowd) !>(*(map @uv job:t)))
   (ex-equal !>(jobs.late) !>(*(map @uv job:t)))
 ::  The room's session is saved with the owner's Defaults, %tlon and %code

@@ -45,10 +45,10 @@
   ^-  path
   /(scot %p our)/groups/(scot %da now)/groups/(scot %p -.flag)/[+.flag]
 ::
-++  group
+++  group-seats
   |=  flag=[@p @tas]
   ^-  path
-  /(scot %p our)/groups/(scot %da now)/v2/groups/(scot %p -.flag)/[+.flag]/noun
+  /(scot %p our)/groups/(scot %da now)/v2/groups/(scot %p -.flag)/[+.flag]/seats/ships/ships
 ::
 ++  group-can-read
   |=  flag=[@p @tas]

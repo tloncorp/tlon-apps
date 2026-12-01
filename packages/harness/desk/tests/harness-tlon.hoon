@@ -368,23 +368,42 @@
       !>([actor.input to.input text.input owner-only]:u.plain)
       (expect !>(!owner-only.u.mentioned))
   ==
-::  ~nec, an allowed ship, speaks in a channel ~bud hosts. Alone with the bot
-::  in the group, its recent message is addressed; a ship without access is
-::  never asked about.
+::  ~nec, a trusted ship, speaks in the group ~nec/den, in a channel ~bud
+::  hosts. Alone with the bot in that group, its recent chat message or
+::  thread reply is addressed. The group is asked about by its own flag and
+::  for that speaker, and never for a ship without access.
 ::
-++  test-unmentioned-post-from-the-group-s-only-other-member-is-addressed-while-recent
+++  test-unmentioned-chat-from-the-group-s-only-other-member-is-addressed-while-recent
   =/  cfg  policy
+  =/  owns  |=(who=@p =(`who owner.cfg))
+  =/  post
+    |=  [kind=?(%chat %diary %heap) who=@p]
+    ^-  incoming-event:v8:a
+    [%post [[who ~2026.9.4] ~2026.9.4] [kind ~bud %test] [~nec %den] ~[[%inline ~['hello']]] |]
+  =/  reply=incoming-event:v8:a
+    :*  %reply  [[~nec ~2026.9.4] ~2026.9.4]  [[~bud ~2026.9.3] ~2026.9.3]
+        [%chat ~bud %test]  [~nec %den]  ~[[%inline ~['hello']]]  |
+    ==
+  =/  pair  |=([group=[@p @tas] who=@p] =([[~nec %den] ~nec] [group who]))
   =/  among
-    |=  [now=@da who=@p alone=$-([[@p @tas] @p] ?)]
-    (normalize-heard:p ~lux now cfg (said ~bud who |) |=(who=@p =(`who owner.cfg)) alone)
-  =/  alone  (among ~2026.9.4 ~nec |=(* &))
+    |=  [now=@da event=incoming-event:v8:a alone=$-([[@p @tas] @p] ?)]
+    (normalize-heard:p ~lux now cfg event owns alone)
+  =/  alone  (among ~2026.9.4 (post %chat ~nec) pair)
+  =/  thread  (among ~2026.9.4 reply pair)
   ?~  alone  (expect !>(|))
+  ?~  thread  (expect !>(|))
   ;:  weld
       (expect !>(!owner-only.u.alone))
       (expect !>(!(unaddressed:hd event.input.u.alone)))
-      (expect !>(?=(~ (among ~2026.9.4 ~nec |=(* |)))))
-      (expect !>(?=(~ (among ~2026.9.4..00.11.00 ~nec |=(* &)))))
-      (expect !>(?=(~ (among ~2026.9.4 ~dev |=(* !!)))))
+      (expect !>(!(unaddressed:hd event.input.u.thread)))
+      (expect !>(?=(~ (among ~2026.9.4 (post %chat ~nec) |=(* |)))))
+      (expect !>(?=(~ (among ~2026.9.4 (post %diary ~nec) pair))))
+      (expect !>(?=(~ (among ~2026.9.4 (post %heap ~nec) pair))))
+      (expect !>(?=(^ (among ~2026.9.4..00.09.00 (post %chat ~nec) pair))))
+      (expect !>(?=(~ (among ~2026.9.4..00.11.00 (post %chat ~nec) pair))))
+      (expect !>(?=(^ (among ~2026.9.3..23.51.00 (post %chat ~nec) pair))))
+      (expect !>(?=(~ (among ~2026.9.3..23.49.00 (post %chat ~nec) pair))))
+      (expect !>(?=(~ (among ~2026.9.4 (post %chat ~dev) |=(* !!)))))
   ==
 ++  test-owner-unmentioned-in-a-bot-hosted-channel-is-admitted
   (expect !>(?=(^ (heard policy ~2026.9.4 (said ~lux ~zod |)))))

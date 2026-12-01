@@ -39,16 +39,13 @@
       !>((missing:membership ~lux group(seats (my ~[[~lux `seat:v9:g`[~ `@da`0]]])) readable))
   ==
 ++  test-alone-only-when-the-speaker-and-our-ship-hold-the-only-seats
-  =/  group  fixture
-  =/  seat=seat:v9:g  [~ ~2026.9.9]
-  ::  Groups leaves the host's join time unset
-  =/  pair  group(seats (my ~[[~lux seat] [~zod `seat:v9:g`[(silt ~[%admin]) `@da`0]]]))
+  =/  pair=(set ship)  (silt ~[~lux ~zod])
   ;:  weld
       (expect !>((alone:membership ~lux ~zod pair)))
-      (expect !>(!(alone:membership ~lux ~zod pair(seats (~(put by seats.pair) ~nec seat)))))
+      (expect !>(!(alone:membership ~lux ~zod (~(put in pair) ~nec))))
       (expect !>(!(alone:membership ~lux ~nec pair)))
-      (expect !>(!(alone:membership ~lux ~zod fixture)))
-      (expect !>(!(alone:membership ~lux ~lux fixture)))
+      (expect !>(!(alone:membership ~lux ~zod (silt ~[~zod]))))
+      (expect !>(!(alone:membership ~lux ~lux (silt ~[~lux]))))
   ==
 ++  test-repeated-notification-skips-confirmed-subscriptions
   =/  group  fixture
