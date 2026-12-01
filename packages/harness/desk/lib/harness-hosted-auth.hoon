@@ -112,6 +112,7 @@
       ['soul' %b &]
       ['skills' %b &]
       ['timezone' %b &]
+      ['tokenUsage' %b &]
   ==
 ++  prune
   |=  [db=state now=@da]
