@@ -1554,8 +1554,10 @@ command from a trusted ship that is not the owner, and a command in a channel,
 the owner's included, handled as an ordinary message. It also covers the
 message an allow answers: only the newest of several, in a DM and in a
 channel, none when it was deleted or came before the request's cutoff, none
-after a settings grant or a reject, and no second answer on the catch-up
-that follows the DM's acceptance.
+after a settings grant or a reject, no second answer on the catch-up
+that follows the DM's acceptance, a turn that is addressed, so not one the
+bot may leave unanswered, and an allow that waits while the conversation's
+first route is set up.
 `tests-js/tlon-place-grants-conformance.mjs` checks per-place grants between
 two ships with a local stand-in provider: a peer granted one channel is answered
 there and ignored in another channel and in DMs, a DM grant accepts the pending

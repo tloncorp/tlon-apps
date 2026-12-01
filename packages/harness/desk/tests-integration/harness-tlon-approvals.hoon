@@ -6,7 +6,7 @@
     a=activity-ver, hh=harness-hand, dv=channels-ver, cv=chat-ver
 /+  *test-agent, policy-lib=harness-tlon-policy, hj=harness-json,
     story=harness-tlon-story, ht=harness-tools, ask=harness-tlon-approval,
-    continuity=harness-tlon-continuity
+    continuity=harness-tlon-continuity, hd=harness-hand
 /=  adapter  /app/harness-tlon
 |%
 ++  room-nest  `nest:dv`[%chat ~lux %test]
@@ -1389,6 +1389,26 @@
   %+  ex-equal  !>((admitted s))
   !>  ^-  (list [@p destination:t @t])
   ~[[~dev [%channel all-nest ~] (mention-text 'the question')]]
+::  An allow answers a mention or a reply to the bot, so its turn is
+::  addressed, even in a channel where an unmentioned post would be one the
+::  bot may leave unanswered.
+::
+++  test-an-allowed-waiting-message-is-answered-as-addressed
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  asked
+  =.  approvals.saved  (open:ask approvals.saved 'c0003' [~dev `all-nest start])
+  ;<  [caz=(list card) s=state-7:t]  bind:m
+    %:  admit-holding  saved  later
+        :~  [one-at (addressed ~dev all-nest 'the question' one-at)]
+            [told (said ~nec '/allow c0003' told)]
+        ==
+        (dm-page ~)  ~[[one-at &]]
+    ==
+  =/  events  (turn ~(val by jobs.s) |=(=job:t event.input.job))
+  ;<  ~  bind:m  (ex-equal !>((lent events)) !>(1))
+  (ex-equal !>((lien events unaddressed:hd)) !>(|))
 ++  test-allow-answers-only-the-newest-of-three-waiting-dm-messages
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1522,6 +1542,35 @@
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
   ;<  [caz=(list card) w=state-7:t]  bind:m
     (admit-holding s(jobs ~) later events (dm-page ~) ~[[one-at &]])
+  ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>((silt ~[~dev])))
+  %+  ex-equal  !>((admitted w))
+  !>  ^-  (list [@p destination:t @t])
+  ~[[~dev [%channel room-nest ~] (mention-text 'may I ask?')]]
+::  ~bus's message in .room-nest waits on that conversation's first route,
+::  which the head is still creating. The allow waits for the route as a
+::  message there would, then runs and the mention is answered.
+::
+++  test-an-allow-waits-for-the-first-route-where-it-hands-on-its-message
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  events  ~[(mentioned 'may I ask?' one-at) [told (said ~nec '/allow c0001' told)]]
+  =/  to  `destination:t`[%channel room-nest ~]
+  =/  sid  (identity:continuity to)
+  =/  saved  asked
+  =.  identities.saved  (my ~[[to sid]])
+  =.  lanes.saved  (my ~[[sid [to 1 ~[%web]]]])
+  =.  routes.saved  (my ~[[sid ['binding-new' %create]]])
+  =.  jobs.saved  (my ~[[`@uv`1 [[~bus '1' to 'hi'] sid %create '']]])
+  =.  activity-through.saved  one-at
+  ;<  [caz=(list card) s=state-7:t]  bind:m
+    (admit-holding saved later events (dm-page ~) ~[[one-at &]])
+  ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>(`(set @p)`~))
+  ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
+  ;<  [caz=(list card) w=state-7:t]  bind:m
+    %:  admit-holding  s(jobs ~, routes (my ~[[sid ['binding-new' %ready]]]))  later
+        events  (dm-page ~)  ~[[one-at &]]
+    ==
   ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>((silt ~[~dev])))
   %+  ex-equal  !>((admitted w))
   !>  ^-  (list [@p destination:t @t])
