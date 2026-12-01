@@ -8,6 +8,8 @@
           =('rate-limit' kind:(describe:failure 'http error 429: secret'))
           =('permission' kind:(describe:failure 'http error 403: secret'))
       ==
+++  test-an-empty-answer-is-described-as-a-response-failure
+  (expect-eq !>('response') !>(kind:(describe:failure empty-answer:hl)))
 ++  test-private-provider-error-is-not-published
   =/  body  (public-message:failure 'http error 401: credential=TOP_SECRET private prompt')
   %-  expect
