@@ -13,9 +13,10 @@
 ::  +current-state to it and adds one step from the shape it replaces to
 ::  lib/harness-store. A shape, once released, is never edited.
 |%
-+$  current-state  state-1
-+$  state-1
-  $:  %1
++$  current-state  state-2
++$  state-2
+  $:  %2
+      owner-timezone=(unit @t)
       prompts=prompts:h
       knowledge=state:memory
       model-contexts=model-contexts:h
@@ -69,6 +70,8 @@
       search-requests=search-requests:h
       js-timeouts=(map session-id:h @dr)
   ==
+::  The head's shape before it saved the owner's timezone.
++$  state-1  $_  [%1 +>:*state-2]
 ::  The shapes below were all saved under %0, before shapes had their own
 ::  tags, and are told apart by their fields. No shape joins them.
 ::
