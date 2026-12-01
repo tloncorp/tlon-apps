@@ -733,7 +733,8 @@
   (ex-equal !>(deliveries.s) !>(deliveries.saved.out))
 ::  Failure notices for the owner. On a mention in a channel, a failure only
 ::  the owner can fix is withheld from the channel and the owner, here ~nec,
-::  who asked, is told by DM, at most once per channel per fifteen minutes.
+::  who asked, is told by DM, at most once per lasting kind for the whole bot
+::  per six hours, or once per channel per fifteen minutes for another kind.
 ::
 ++  withheld-reason  'The failure notice was withheld from the channel.'
 ++  text-of
@@ -741,6 +742,7 @@
   ^-  @t
   message:(~(got by texts:failure) name)
 ++  other  `destination:t`[%channel [%chat ~lux %other] ~]
+++  third  `destination:t`[%channel [%chat ~lux %third] ~]
 ::  The owner's DM about a failure in .place: one literal inline, so neither
 ::  the asker nor the host becomes a mention.
 ::
@@ -832,8 +834,8 @@
   ;<  ~  bind:m  (posted i.kept)
   $(kept t.kept)
 ::  A thread shares its channel's window; another channel has its own. The
-::  window ends fifteen minutes after the notice. Inside it a failure is
-::  still withheld, whatever its kind.
+::  window ends fifteen minutes after the notice. Inside it a failure of
+::  another kind with a channel window is still withheld and nobody is told.
 ::
 ++  test-the-owner-is-told-once-per-channel-per-fifteen-minutes
   %-  eval-mare
@@ -848,7 +850,7 @@
     (claim-next saved.first soon 0v3 [thread '0v3' %failure provider-error])
   ;<  ~  bind:m  (ex-withheld threaded 0v3 ~)
   ;<  [* again=claimed]  bind:m
-    (claim-next saved.threaded soon 0v4 [room '0v4' %failure (text-of %credits)])
+    (claim-next saved.threaded soon 0v4 [room '0v4' %failure (text-of %unknown)])
   ;<  ~  bind:m  (ex-withheld again 0v4 ~)
   ;<  [* elsewhere=claimed]  bind:m
     (claim-next saved.again soon 0v5 [other '0v5' %failure provider-error])
@@ -874,6 +876,114 @@
     (ex-withheld first 0v1 ~[[~nec (told-in 'chat/~lux/test' provider-error) quiet-now]])
   ;<  [* again=claimed]  bind:m
     (claim-next saved.first (add quiet-now ~m1) 0v3 [room '0v3' %failure provider-error])
+  (ex-withheld again 0v3 ~)
+::  A lasting kind fails in every channel until the owner acts, so its window
+::  is the whole bot's: another channel inside six hours tells nobody. The
+::  window ends six hours after the notice.
+::
+++  test-the-owner-is-told-of-a-lasting-kind-once-per-six-hours
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  credits  (text-of %credits)
+  =/  soon  (add quiet-now ~m16)
+  =/  late  (add quiet-now (sub ~h6 ~s1))
+  =/  later  (add quiet-now ~h6)
+  ;<  [* first=claimed]  bind:m  (claim-said [room '0v1' %failure credits] ~)
+  ;<  ~  bind:m
+    (ex-withheld first 0v1 ~[[~nec (told-in 'chat/~lux/test' credits) quiet-now]])
+  ;<  [* elsewhere=claimed]  bind:m
+    (claim-next saved.first soon 0v3 [other '0v3' %failure credits])
+  ;<  ~  bind:m  (ex-withheld elsewhere 0v3 ~)
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.elsewhere late 0v4 [third '0v4' %failure credits])
+  ;<  ~  bind:m  (ex-withheld again 0v4 ~)
+  ;<  [* after=claimed]  bind:m
+    (claim-next saved.again later 0v5 [other '0v5' %failure credits])
+  ;<  ~  bind:m
+    (ex-withheld after 0v5 ~[[~nec (told-in 'chat/~lux/other' credits) later]])
+  %+  ex-equal  !>((owner-notes saved.after))
+  !>  :~  [later 'failure-notice' ~nec 'credits' (scot %uv 0v5)]
+          [quiet-now 'failure-notice' ~nec 'credits' (scot %uv 0v1)]
+      ==
+::  Each lasting kind has its own window.
+::
+++  test-another-lasting-kind-inside-a-window-tells-the-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  soon  (add quiet-now ~m1)
+  ;<  [* first=claimed]  bind:m  (claim-said [room '0v1' %failure (text-of %credits)] ~)
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.first soon 0v3 [other '0v3' %failure (text-of %authentication)])
+  ;<  ~  bind:m
+    %^  ex-withheld  again  0v3
+    ~[[~nec (told-in 'chat/~lux/other' (text-of %authentication)) soon]]
+  %+  ex-equal  !>((owner-notes saved.again))
+  !>  :~  [soon 'failure-notice' ~nec 'authentication' (scot %uv 0v3)]
+          [quiet-now 'failure-notice' ~nec 'credits' (scot %uv 0v1)]
+      ==
+::  A lasting kind's window holds no channel's window, so a channel-window
+::  kind keeps its own windows, per channel, while a lasting one is live.
+::
+++  test-a-lasting-window-leaves-the-channel-windows-alone
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  credits  (text-of %credits)
+  =/  one  (add quiet-now ~m1)
+  =/  two  (add quiet-now ~m2)
+  =/  soon  (add one (sub ~m15 ~s1))
+  =/  later  (add one ~m15)
+  ;<  [* first=claimed]  bind:m  (claim-said [room '0v1' %failure credits] ~)
+  ;<  [* here=claimed]  bind:m
+    (claim-next saved.first one 0v3 [room '0v3' %failure provider-error])
+  ;<  ~  bind:m
+    (ex-withheld here 0v3 ~[[~nec (told-in 'chat/~lux/test' provider-error) one]])
+  ;<  [* elsewhere=claimed]  bind:m
+    (claim-next saved.here two 0v4 [other '0v4' %failure provider-error])
+  ;<  ~  bind:m
+    (ex-withheld elsewhere 0v4 ~[[~nec (told-in 'chat/~lux/other' provider-error) two]])
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.elsewhere soon 0v5 [room '0v5' %failure provider-error])
+  ;<  ~  bind:m  (ex-withheld again 0v5 ~)
+  ;<  [* after=claimed]  bind:m
+    (claim-next saved.again later 0v6 [room '0v6' %failure provider-error])
+  ;<  ~  bind:m
+    (ex-withheld after 0v6 ~[[~nec (told-in 'chat/~lux/test' provider-error) later]])
+  %+  ex-equal  !>((owner-notes saved.after))
+  !>  :~  [later 'failure-notice' ~nec 'chat/~lux/test' (scot %uv 0v6)]
+          [two 'failure-notice' ~nec 'chat/~lux/other' (scot %uv 0v4)]
+          [one 'failure-notice' ~nec 'chat/~lux/test' (scot %uv 0v3)]
+          [quiet-now 'failure-notice' ~nec 'credits' (scot %uv 0v1)]
+      ==
+::  A channel's window holds no lasting kind's window.
+::
+++  test-a-channel-window-leaves-a-lasting-kind-alone
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  soon  (add quiet-now ~m1)
+  ;<  [* first=claimed]  bind:m  (claim-said [room '0v1' %failure provider-error] ~)
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.first soon 0v3 [room '0v3' %failure (text-of %credits)])
+  (ex-withheld again 0v3 ~[[~nec (told-in 'chat/~lux/test' (text-of %credits)) soon]])
+::  A lasting kind in a thread names the thread's channel and holds the
+::  whole bot's window.
+::
+++  test-a-lasting-kind-in-a-thread-holds-the-whole-bots-window
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  credits  (text-of %credits)
+  ;<  [* first=claimed]  bind:m  (claim-said [thread '0v1' %failure credits] ~)
+  ;<  ~  bind:m
+    (ex-withheld first 0v1 ~[[~nec (told-in 'chat/~lux/test' credits) quiet-now]])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((owner-notes saved.first))
+    !>(~[[quiet-now 'failure-notice' ~nec 'credits' (scot %uv 0v1)]])
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.first (add quiet-now ~m16) 0v3 [other '0v3' %failure credits])
   (ex-withheld again 0v3 ~)
 ::  The DM goes to the owner and names whoever asked.
 ::
@@ -959,19 +1069,20 @@
   !>([deliveries notices last-sent]:before)
 ::  Recovery sends the abandonment again with the saved reason and never
 ::  tells the owner again, even once the window and its entry are gone, the
-::  owner is removed or the conversation is retired.
+::  owner is removed or the conversation is retired. The failure is of a
+::  lasting kind, recovered past its six-hour window.
 ::
 ++  test-recovery-of-a-withheld-failure-keeps-its-reason-and-tells-nobody
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [db=state:hh out=claimed]  bind:m  (claim-said [room '0v1' %failure provider-error] ~)
+  ;<  [db=state:hh out=claimed]  bind:m  (claim-said [room '0v1' %failure (text-of %credits)] ~)
   =/  s  saved.out
   =/  recovered
     |=  s=state-7:t
     =/  n  (mare ,~)
     ^-  form:n
-    ;<  ~  bind:n  (jab-bowl |=(b=bowl b(now (add quiet-now ~h1))))
+    ;<  ~  bind:n  (jab-bowl |=(b=bowl b(now (add quiet-now ~h7))))
     ;<  caz=(list card)  bind:n  (reload s db)
     ;<  ~  bind:n
       (ex-equal !>((receipts caz)) !>(`(list action:hh)`~[(abandoned-as withheld-reason)]))

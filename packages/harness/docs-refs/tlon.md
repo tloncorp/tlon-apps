@@ -1005,10 +1005,17 @@ hand handles no message from its own ship.
   withheld from the channel.", and tells the owner by DM:
   `⚠️ A request from ~ship in chat/~host/name failed.` and the failure text,
   naming the asker by ship and the place by its channel, without titles or
-  nicknames. The owner is told at most once per channel per fifteen minutes,
-  counted from the activity entry `failure-notice`, and a thread shares its
-  channel's window; inside it, a further failure there is withheld and
-  nobody is told. The entry is written when the DM is sent, so a DM that
+  nicknames. An authentication, credits, permission or model failure lasts
+  until the owner acts, so the owner is told of it at most once per kind for
+  the whole bot per six hours: inside that window the same kind in any
+  channel or thread is withheld and nobody is told, while another of these
+  kinds is told on its own. For a request-format, compaction or unknown
+  failure the owner is told at most once per channel per fifteen minutes,
+  and a thread shares its channel's window; inside it, a further such
+  failure there is withheld and nobody is told. Neither rule's window holds
+  the other's. Each window counts from the activity entry `failure-notice`
+  and lasts only as long as the feed keeps that entry, so on a busy bot it
+  can end early. The entry is written when the DM is sent, so a DM that
   Messenger rejects still spends the window; the rejection is logged and
   becomes the hand's error. The asker sees the Thinking row clear and no
   answer. The owner inbox shows the run blocked with the text, the run
@@ -1184,9 +1191,12 @@ from a ship without access is `permission-denied`; an approval request that
 opens is `approval-request`, with the place as its `address` and the request
 id as its `event`, and one whose card Messenger rejected is
 `approval-card-rejected`. A failure notice sent to the owner instead of a
-channel is `failure-notice`, with the asker as its `actor`, the channel,
-without a thread, as its `address` and the publication id as its `event`;
-once the feed drops it, the channel's fifteen-minute window ends. The feed retains 128 diagnostic entries. Use session snapshots and the
+channel is `failure-notice`, with the asker as its `actor`, the publication
+id as its `event` and, as its `address`, the kind for an authentication,
+credits, permission or model failure (such as `credits`, which has no `/`
+and so is never a channel's address) or else the channel, without a thread;
+once the feed drops it, its window, six hours for a kind or fifteen minutes
+for a channel, ends. The feed retains 128 diagnostic entries. Use session snapshots and the
 [hand ledger](hands.md) for conversation history and delivery records.
 
 The head forwards the authenticated `harness/tlon` namespace through

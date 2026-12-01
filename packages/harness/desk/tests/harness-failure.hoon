@@ -210,4 +210,7 @@
     (expect-eq !>(`(unit @t)`~) !>((kind-of:failure 'The model provider failed.')))
     (expect-eq !>(`(unit @t)`~) !>((kind-of:failure '')))
   ==
+++  test-every-lasting-kind-is-one-only-the-owner-can-fix
+  %+  expect-eq  !>(lasting-kinds:failure)
+  !>((~(int in lasting-kinds:failure) owner-kinds:failure))
 --

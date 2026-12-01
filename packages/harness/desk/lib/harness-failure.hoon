@@ -139,6 +139,20 @@
 ++  owner-kinds
   ^-  (set @t)
   (silt ~['authentication' 'credits' 'permission' 'model' 'request' 'compaction' 'unknown'])
+::  +lasting-kinds: the owner kinds that last until the owner acts, so
+::  every channel fails alike until then
+::
+++  lasting-kinds
+  ^-  (set @t)
+  (silt ~['authentication' 'credits' 'permission' 'model'])
+::  +lasting-window: how long the owner hears of a lasting kind only once,
+::  for the whole bot
+::
+++  lasting-window  ~h6
+::  +channel-window: how long the owner hears of any other owner kind only
+::  once per channel
+::
+++  channel-window  ~m15
 ++  public-message
   |=  raw=@t
   message:(describe raw)

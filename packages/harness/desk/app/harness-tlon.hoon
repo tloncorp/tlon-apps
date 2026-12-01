@@ -4438,11 +4438,13 @@
       (~(has in owner-kinds:failure) u.class)
   ==
 ::  +tell-owner: DM the owner a failure notice withheld from a channel, at
-::  most once per channel per fifteen minutes
+::  most once per lasting kind for the whole bot per six hours, or once per
+::  channel per fifteen minutes for any other kind
 ::
-::    A thread shares its channel's window. The window counts from the feed's
-::    entry, which is written whether or not Messenger takes the DM, and ends
-::    early once the feed drops it.
+::    A lasting kind's window is keyed by the kind, which has no slash and
+::    so is never a channel's address. A thread shares its channel's window.
+::    The window counts from the feed's entry, which is written whether or
+::    not Messenger takes the DM, and ends early once the feed drops it.
 ::
 ++  tell-owner
   |=  [hands=state:hh publication=publication:hh to=destination:t]
@@ -4451,15 +4453,20 @@
   =/  owner  owner.policy
   ?~  owner  cor
   =/  address  (address:p to(parent ~))
+  =/  class  (need (kind-of:failure body.publication))
+  =/  [key=@t window=@dr]
+    ?:  (~(has in lasting-kinds:failure) class)
+      [class lasting-window:failure]
+    [address channel-window:failure]
   ?:  %+  lien  notices
       |=  =notice:t
       ?&  =('failure-notice' kind.notice)
-          =(address address.notice)
-          (gth (add at.notice ~m15) now.bowl)
+          =(key address.notice)
+          (gth (add at.notice window) now.bowl)
       ==
     cor
   =/  asker  (slav %p actor:(~(got by observations.hands) input.publication))
-  =.  cor  (note 'failure-notice' asker address (scot %uv input.publication))
+  =.  cor  (note 'failure-notice' asker key (scot %uv input.publication))
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   ::  One literal inline: parsed text would make the asker and the host
   ::  mentions, which Messenger shows by nickname.
