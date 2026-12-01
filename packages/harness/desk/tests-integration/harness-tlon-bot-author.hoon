@@ -117,6 +117,8 @@
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
     ::  harness-tlon-steward covers the Steward lease.
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
+    ::  No group is read on its own, so no speaker is alone with the bot.
+    ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
     ?:  =(%$ (rear path))  `!>(&)
     ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
     ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>(`(set @p)`~)
@@ -424,6 +426,8 @@
   ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([@p *] member))
+  ::  No group is read on its own, so no speaker is alone with the bot.
+  ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
   ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>((my ~[[[~nec %home] (group guest)]]))
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
