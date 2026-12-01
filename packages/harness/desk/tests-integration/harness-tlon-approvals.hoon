@@ -3027,4 +3027,24 @@
   =/  label  (rap 3 shown.i.titles ' in Lux group (chat/~lux/test)' ~)
   ;<  ~  bind:m  (ex-equal !>((says u.i.cards (cat 3 'Channel: ' label))) !>(&))
   $(titles t.titles)
+::  A channel title that shows nothing, here only a direction control, is
+::  no title: the card and the reply name the channel by its name.
+::
+++  test-a-channel-title-that-shows-nothing-is-no-title
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  blank  (rap 3 0xae.80e2 ' ' ~)
+  =/  at  ~2026.9.9..12.00.00
+  ;<  [caz=(list card) *]  bind:m
+    (admit-named fixture start ~[[at (mention ~dev room-nest at)]] blank 'Lux group')
+  =/  cards  (sent caz)
+  ?>  ?=([* ~] cards)
+  ;<  ~  bind:m
+    (ex-equal !>((says blob.i.cards 'Let the bot reply to ~dev in test?')) !>(&))
+  ;<  [caz=(list card) *]  bind:m
+    (admit-named asked later ~[[told (said ~nec '/allow c0001' told)]] blank 'Lux group')
+  %+  ex-equal  !>((reply-story caz))
+  !>  %-  text-to-story:story
+      'Approved ~dev for Lux group (chat/~lux/test). They will be able to interact in this channel.'
 --

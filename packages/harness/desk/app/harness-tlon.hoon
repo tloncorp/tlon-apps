@@ -4030,8 +4030,8 @@
     `[title.meta.u.channel title.meta.group]
   ?~  named  `[(squeezed:ask name.u.place) ~]
   :+  ~
-    ?:(=('' channel.i.named) (squeezed:ask name.u.place) (bounded:ask channel.i.named))
-  ?:(=('' group.i.named) ~ `(bounded:ask group.i.named))
+    (fall (shown-title:ask channel.i.named) (squeezed:ask name.u.place))
+  (shown-title:ask group.i.named)
 ::  +approval-preview: the text of the message that opened a request
 ::
 ::    A DM's first message comes as an invitation; its text is on the ship.

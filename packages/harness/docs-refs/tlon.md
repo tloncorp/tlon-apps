@@ -856,7 +856,8 @@ hand handles no message from its own ship.
   UTF-8 counts as one replacement character, and a title over 80 characters
   is cut to 77 and `...`, a name or nest to its first 38 and last 39 around
   `...`. A reply is built from its parts, not read as Markdown, so a title or
-  name is only ever text; the host and the ship keep their mentions. This
+  name is only ever text; the host and the ship keep their mentions. A title
+  that shows nothing but spaces this way counts as no title. This
   holds wherever a card, a reply or `/pending` names a channel, so channels
   alike but for their ends read apart; a button still sends the request's
   own id, and no byte of a title can stop the request from opening.
