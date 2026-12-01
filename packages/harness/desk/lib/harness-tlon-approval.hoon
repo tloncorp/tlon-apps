@@ -817,7 +817,7 @@
       =/  shown  (inlines-to-text:story label)
       :*  ['Group invite request from ' [%ship who.approval] ' for ' label]
           'Group invite'
-          (rap 3 'Let the bot join ' (fall title.named (flag-id:spec flag.named)) '?' ~)
+          (rap 3 'Let the bot join ' (fall title.named shown) '?' ~)
           ~[(cat 3 'Inviter: ' ship) (cat 3 'Group: ' shown)]
           'The bot will be able to read and respond in channels it joins.'
       ==

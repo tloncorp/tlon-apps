@@ -935,4 +935,54 @@
           '\0aUse /allow, /reject, or /ban with the ID.'
       ==
   ==
+::  A group whose host gave it a 1,100-character name and no title
+::
+++  long-club  `flag:g`[~lux (crip (reap 1.100 'a'))]
+::  The components of the card's A2UI update
+::
+++  components
+  |=  blob=@t
+  ^-  (list json)
+  =/  parsed  (need (de:json:html blob))
+  ?>  ?=([%a [%o *] ~] parsed)
+  =/  messages  (dig i.p.parsed ~['messages'])
+  ?>  ?=([%a * * ~] messages)
+  =/  parts  (dig i.t.p.messages ~['updateComponents' 'components'])
+  ?>  ?=(%a -.parts)
+  p.parts
+::  Untitled, the group is named in the card's heading by its cut name, so
+::  every Text stays within Messenger's 1,000 characters and the card keeps
+::  its three buttons.
+::
+++  test-an-untitled-invite-with-a-long-name-gets-a-card-within-messengers-limit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  events  (stream ~[[~2026.9.9..12.00.00 [%group-invite long-club ~dev]]])
+  ;<  ~  bind:m  (boot fixture start events ~)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?.  ?=([%gx @ %groups @ %v1 %foreigns %noun ~] path)  ((scries events ~) path)
+    =/  =invite:v8:g  *invite:v8:g
+    =.  invite  invite(flag long-club, from ~dev, valid &)
+    `!>(`foreigns:v8:g`(my ~[[long-club `foreign:v8:g`[~[invite] ~ `*preview:v8:g ~ ~]]]))
+  ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  =/  cards  (sent caz)
+  ?>  ?=([* ~] cards)
+  =/  parts  (components blob.i.cards)
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>  %+  levy  parts
+          |=  c=json
+          ?>  ?=(%o -.c)
+          =/  text  (~(get by p.c) 'text')
+          ?.  ?=([~ %s *] text)  &
+          (lte (lent (tuba (trip p.u.text))) 1.000)
+    !>(&)
+  =/  shown  (squeezed:ask (crip (weld "~lux/" (reap 1.100 'a'))))
+  ;<  ~  bind:m  (ex-equal !>((says blob.i.cards (rap 3 'Let the bot join ' shown '?' ~))) !>(&))
+  %+  ex-equal
+    !>((lent (skim parts |=(c=json =([%s 'Button'] (dig c ~['component']))))))
+  !>(3)
 --
