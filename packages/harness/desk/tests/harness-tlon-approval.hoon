@@ -1,5 +1,5 @@
 /-  t=harness-tlon, c=channels
-/+  *test, ask=harness-tlon-approval
+/+  *test, ask=harness-tlon-approval, story=harness-tlon-story
 |%
 ++  room  `nest:c`[%chat ~lux %test]
 ++  two
@@ -144,27 +144,31 @@
   ==
 ++  test-several-open-requests-are-listed-oldest-first
   %+  expect-eq
-    !>  %+  rap  3
+    !>  %-  text-to-story:story
+        %+  rap  3
         :~  'More than one approval is pending. Send the command again with an ID:'
             '\0ad1234 ~dev dm/~dev'
             '\0ac5678 ~dev chat/~lux/test'
         ==
   !>((choices:ask staggered))
 ++  test-the-replies-to-the-owner-are-openclaws
+  =/  room  (channel-label:ask [%chat ~lux %test] `['Room' ~])
+  =/  bare  (channel-label:ask [%chat ~lux %test] ~)
+  =/  reads  |=(text=@t (text-to-story:story text))
   ;:  weld
       %+  expect-eq
-        !>('Approved DM access for ~dev. They will be able to message the bot.')
+        !>((reads 'Approved DM access for ~dev. They will be able to message the bot.'))
       !>((confirmation:ask %allow ~dev ~))
       %+  expect-eq
-        !>('Approved ~dev for Room (chat/~lux/test). They will be able to interact in this channel.')
-      !>((confirmation:ask %allow ~dev `'Room (chat/~lux/test)'))
-      (expect-eq !>('Denied DM request from ~dev.') !>((confirmation:ask %reject ~dev ~)))
+        !>((reads 'Approved ~dev for Room (chat/~lux/test). They will be able to interact in this channel.'))
+      !>((confirmation:ask %allow ~dev `room))
+      (expect-eq !>((reads 'Denied DM request from ~dev.')) !>((confirmation:ask %reject ~dev ~)))
       %+  expect-eq
-        !>('Denied ~dev for chat/~lux/test.')
-      !>((confirmation:ask %reject ~dev `'chat/~lux/test'))
+        !>((reads 'Denied ~dev for chat/~lux/test.'))
+      !>((confirmation:ask %reject ~dev `bare))
       %+  expect-eq
-        !>('Blocked ~dev. They will no longer be able to contact the bot.')
-      !>((confirmation:ask %ban ~dev `'chat/~lux/test'))
+        !>((reads 'Blocked ~dev. They will no longer be able to contact the bot.'))
+      !>((confirmation:ask %ban ~dev `bare))
       (expect-eq !>('No pending approval found for ID: #d1234') !>((unknown:ask `'d1234')))
       (expect-eq !>('No pending approval found.') !>((unknown:ask ~)))
       %+  expect-eq
@@ -172,16 +176,74 @@
       !>((block-failed:ask ~dev))
   ==
 ++  test-a-channel-is-named-by-its-titles-and-nest-as-openclaw-names-it
-  =/  nest  'chat/~lux/test'
+  =/  label
+    |=  named=(unit [channel=@t group=(unit @t)])
+    (paragraphs:story ~[(channel-label:ask [%chat ~lux %test] named)])
+  =/  reads  |=(text=@t (text-to-story:story text))
   ;:  weld
-      (expect-eq !>(nest) !>((channel-label:ask nest 'test' ~)))
-      (expect-eq !>(nest) !>((channel-label:ask nest 'test' `['test' ~])))
-      (expect-eq !>('Room (chat/~lux/test)') !>((channel-label:ask nest 'test' `['Room' ~])))
+      (expect-eq !>((reads 'chat/~lux/test')) !>((label ~)))
+      (expect-eq !>((reads 'chat/~lux/test')) !>((label `['test' ~])))
+      (expect-eq !>((reads 'Room (chat/~lux/test)')) !>((label `['Room' ~])))
+      (expect-eq !>((reads 'Lux (chat/~lux/test)')) !>((label `['test' `'Lux'])))
+      (expect-eq !>((reads 'Room in Lux (chat/~lux/test)')) !>((label `['Room' `'Lux'])))
+      ::  A host's title, and a name that is not a term, are text.
       %+  expect-eq
-        !>('Lux (chat/~lux/test)')
-      !>((channel-label:ask nest 'test' `['test' `'Lux']))
+        !>(~[[%inline ~['[x](y) (chat/' [%ship ~lux] '/a*b*)']]])
+      !>((paragraphs:story ~[(channel-label:ask [%chat ~lux ^-(@tas ^-(@ 'a*b*'))] `['[x](y)' ~])]))
+  ==
+::  A host's text is one line of what a client shows, its line breaks and
+::  separators spaces and its direction controls gone.
+::
+++  test-a-hosts-text-is-shown-on-one-line
+  =/  sep  |=(code=@ (crip (tufa ~[^-(@c code)])))
+  ;:  weld
+      (expect-eq !>('a b c d e f') !>((bounded:ask (rap 3 'a\0ab\0dc' (sep 0x2028) 'd' (sep 0x85) 'e\7ff' ~))))
+      (expect-eq !>('a b') !>((bounded:ask (rap 3 'a' (sep 0x2029) 'b' ~))))
       %+  expect-eq
-        !>('Room in Lux (chat/~lux/test)')
-      !>((channel-label:ask nest 'test' `['Room' `'Lux']))
+        !>('RoomABC')
+      !>((bounded:ask (rap 3 'Room' (sep 0x202e) 'A' (sep 0x2066) 'B' (sep 0x200f) 'C' (sep 0x61c) ~)))
+      (expect-eq !>('x y') !>((squeezed:ask 'x\0ay')))
+      (expect-eq !>('é') !>((bounded:ask 'é')))
+  ==
+::  Characters, not bytes, are counted, as a client's decoder counts them,
+::  each byte of a malformed sequence a replacement character.
+::
+++  test-a-hosts-text-is-cut-on-what-a-client-shows
+  =/  fffd  (crip (tufa ~[^-(@c ^-(@ 0xfffd))]))
+  =/  marks  |=(n=@ud (rap 3 (reap n fffd)))
+  =/  e  (snag 0 (tuba "é"))
+  ;:  weld
+      (expect-eq !>((crip (reap 80 'a'))) !>((bounded:ask (crip (reap 80 'a')))))
+      (expect-eq !>((cat 3 (crip (reap 77 'a')) '...')) !>((bounded:ask (crip (reap 81 'a')))))
+      %+  expect-eq
+        !>((cat 3 (crip (tufa (reap 77 e))) '...'))
+      !>((bounded:ask (crip (tufa (reap 81 e)))))
+      (expect-eq !>((cat 3 (marks 77) '...')) !>((bounded:ask (rep 3 (reap 81 0x80)))))
+      (expect-eq !>((rap 3 (marks 38) '...' (marks 39) ~)) !>((squeezed:ask (rep 3 (reap 400 0x80)))))
+      ::  A truncated sequence, an overlong form and a surrogate
+      (expect-eq !>((rap 3 'a' (marks 2) 'b' ~)) !>((bounded:ask (rap 3 'a' 0x82e2 'b' ~))))
+      (expect-eq !>((marks 2)) !>((bounded:ask ^-(@ 0xafc0))))
+      (expect-eq !>((marks 3)) !>((bounded:ask ^-(@ 0x80.a0ed))))
+      %+  expect-eq
+        !>((rap 3 'a' (crip (tufa ~[^-(@c ^-(@ 0x1.f600))])) 'b' ~))
+      !>((bounded:ask (rap 3 'a' 0x8098.9ff0 'b' ~)))
+  ==
+::  Two untitled channels on one host, alike but for their ends, are named
+::  apart, by the start and the end of their nests.
+::
+++  test-long-nests-that-differ-at-the-end-get-different-labels
+  =/  stem  (reap 200 'a')
+  =/  label
+    |=  last=@t
+    =/  name  ^-(@tas ^-(@ (crip (snoc stem last))))
+    (paragraphs:story ~[(channel-label:ask [%chat ~lux name] ~)])
+  ;:  weld
+      (expect-eq !>(|) !>(=((label 'b') (label 'c'))))
+      %+  expect-eq
+        !>  :~  :-  %inline
+                :~  'chat/'  [%ship ~lux]
+                    (rap 3 '/' (crip (reap 28 'a')) '...' (crip (snoc (reap 38 'a') 'b')) ~)
+            ==  ==
+      !>((label 'b'))
   ==
 --

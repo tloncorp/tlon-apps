@@ -101,6 +101,27 @@
     |=  child=listing:d
     (cat 3 (listing-to-text child) '\0a')
   (rap 3 (inlines-to-text r.node) '\0a' (rap 3 children) ~)
+::  +paragraphs: a story of a paragraph of each of .parts, adjacent text
+::  joined as +text-to-story joins it, empty ones left out
+::
+::    For a reply built from its parts rather than read as Markdown, so
+::    another ship's text in it is only ever text.
+::
+++  paragraphs
+  |=  parts=(list (list inline:d))
+  ^-  story:d
+  %+  murn  parts
+  |=  part=(list inline:d)
+  ^-  (unit verse:d)
+  =/  inlines
+    %-  flop
+    %+  roll  part
+    |=  [=inline:d out=(list inline:d)]
+    ?:  =('' inline)  out
+    ?.  &(?=(@ inline) ?=([@ *] out))  [inline out]
+    [`@t`(cat 3 i.out inline) t.out]
+  ?~  inlines  ~
+  `[%inline inlines]
 ::  Fenced code is parsed before prose: blank lines and Markdown delimiters
 ::  inside it must remain literal. Everything else uses the small inline codec.
 ++  text-to-story
