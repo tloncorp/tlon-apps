@@ -36,6 +36,7 @@
 /+  browser=harness-browser-entry
 /+  workspace-plan=harness-tlon-workspace-plan, group-policy=harness-tlon-group-policy,
     conversation-tool=harness-tlon-conversation-tool, group-tool=harness-tlon-group-tool
+/+  project-rule=harness-tlon-project
 /+  automation-lib=harness-tlon-automation
 |%
 +$  card  card:agent:gall
@@ -2511,7 +2512,40 @@
           (lane-live sid (scheduled sid))
       ==
     ~
-  =/  to  to.u.lane
+  =/  reference  (turn-reference sid binding to.u.lane)
+  ?.  ?=(%channel -.to.u.lane)  reference
+  =/  rules  (project-rules nest.to.u.lane u.lane)
+  ?~  rules  reference
+  ?~  reference  rules
+  =/  both  (rap 3 u.rules '\0a\0a' u.reference ~)
+  ::  The head drops a reference over 8,192 bytes whole.
+  ?:((gth (met 3 both) 8.192) reference `both)
+::  +project-rules: the rules of the project .nest is in, for a conversation
+::  holding the tool they speak of
+::
+++  project-rules
+  |=  [=nest:dv =lane:t]
+  ^-  (unit @t)
+  ?.  (lien tools.lane |=(grant=tool-grant:h =(%tlon grant)))  ~
+  =/  groups  project-groups
+  ?~  groups  ~
+  =/  found  (find:project-rule our.bowl u.groups nest)
+  ?~(found ~ `(rules:project-rule u.found))
+::  +project-groups: every group with its blob, which Groups reads out from
+::  its third version of the path on. A read it does not serve would crash
+::  the event, so its desk is asked for that version's mark first.
+::
+++  project-groups
+  ^-  (unit groups:v11:gv)
+  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)  ~
+  =/  =desk  .^(desk %gd /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+  ?.  .^(? %cu /(scot %p our.bowl)/[desk]/(scot %da now.bowl)/mar/groups-3/hoon)  ~
+  `.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
+::  +turn-reference: the public material a turn is admitted with
+::
+++  turn-reference
+  |=  [sid=@t binding=@t to=destination:t]
+  ^-  (unit @t)
   ::  Inputs still waiting on this conversation, here or queued in the head
   ::  behind a running turn: their messages are not repeated as history.
   =/  waiting=(list input:t)

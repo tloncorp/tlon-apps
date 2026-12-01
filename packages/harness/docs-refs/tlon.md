@@ -542,6 +542,26 @@ each message has the history reader's 800-byte text limit. A snapshot over
 budget omits its oldest messages. Commands do not retrieve or interpret this
 material. DMs receive no automatic cross-message context.
 
+In a project workspace the reference begins with the project's rules. A project
+is a group whose blob, the app's workspace config, has `version` 2 and `layout`
+`project`. The rules name the group, its main chat, its other channels and the
+channels pinned to the main chat, and say when to use another channel and when to
+suggest one. They depend on the bot's role: an admin may make a channel once its
+owner says yes, and any other member only suggests one. The wording is the hand's
+own. Channel titles are quoted and called data, at most 40 bytes each, and channels
+with reader roles are never named, in a restricted channel either. A main chat the
+config names that is gone, restricted or not a chat falls back to the first open chat
+in the group's order; a project with no open chat has no rules.
+
+The rules are part of the reference, so they grant nothing. They are at most 1,500
+bytes: the head drops a reference over 8,192 bytes whole, and together with the
+recent messages they fit. They go to channel and thread conversations that hold the
+Tlon grant, and say that only the owner can have the bot post elsewhere or make a
+channel. A group the bot has not joined, a channel two groups list, a blob over 64 KB
+or one that cannot be read gives none. Neither does a Groups desk from before the
+blob, which is checked for the mark of the read that carries it; asking such a Groups
+for that read would crash the event.
+
 A ship that has a Contacts nickname is shown with it, as `~ship (Nickname)`:
 in the prefix that names a channel message's speaker, and as the author of each
 message in the reference. The nickname loses control characters, parentheses
