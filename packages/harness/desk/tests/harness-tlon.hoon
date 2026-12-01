@@ -1,5 +1,5 @@
 /-  t=harness-tlon, h=harness, a=activity-ver, ct=contacts, ad=harness-adapter,
-    dv=channels-ver, cv=chat-ver, cr=harness-cron, hh=harness-hand, d=story
+    dv=channels-ver, cv=chat-ver, cr=harness-cron, hh=harness-hand, d=story, pr=presence
 /+  *test, p=harness-tlon-policy, story=harness-tlon-story, ht=harness-tools, hd=harness-hand,
     profile=harness-tlon-profile, presence=harness-tlon-presence, clock=harness-tlon-clock,
     io=harness-tlon-io, publication=harness-tlon-publication, defaults=harness-defaults
@@ -200,17 +200,17 @@
   (expect-eq !>((context:presence a)) !>((context:presence b)))
 ++  test-presence-aggregation-keeps-tools-visible
   =/  to=destination:t  [%dm ~nec ~]
-  =/  active  (merge:presence ~ to (silt ~['web_search']))
+  =/  active  (merge:presence ~ to `['s' (silt ~['web_search']) `'Searching'])
   (expect-eq !>(active) !>((merge:presence active to ~)))
 ++  test-presence-renews-only-when-due
-  =/  active=(map path (set @t))  (my ~[[/dm/~nec ~]])
+  =/  active=(map path work:presence)  (my ~[[/dm/~nec ~]])
   =/  first  (sync:presence ~lux ~2026.9.5 ~ active)
   =/  early  (sync:presence ~lux (add ~2026.9.5 ~s2) +.first active)
   =/  due  (sync:presence ~lux (add ~2026.9.5 ~s10) +.early active)
   (expect !>(&(=(1 (lent -.first)) =(~ -.early) =(1 (lent -.due)))))
 ++  test-presence-clear-and-start-are-both-emitted
   =/  old=(map path presence-lease:t)  (my ~[[/dm/~nec [~2026.9.5 ~]]])
-  =/  active=(map path (set @t))  (my ~[[/dm/~zod (silt ~['web_search'])]])
+  =/  active=(map path work:presence)  (my ~[[/dm/~zod (my ~[['s' [(silt ~['web_search']) ~]]])]])
   =/  out  (sync:presence ~lux ~2026.9.5 old active)
   (expect !>(&(=(2 (lent -.out)) !(~(has by +.out) /dm/~nec) (~(has by +.out) /dm/~zod))))
 ++  test-presence-disable-clears-every-context
@@ -221,7 +221,7 @@
   (expect !>(&(=(2 (lent -.out)) =(~ +.out))))
 ++  test-presence-tool-name-change-refreshes-within-the-lease
   =/  old=(map path presence-lease:t)  (my ~[[/dm/~nec [~2026.9.5 (silt ~['web_search'])]]])
-  =/  active=(map path (set @t))  (my ~[[/dm/~nec (silt ~['http_fetch'])]])
+  =/  active=(map path work:presence)  (my ~[[/dm/~nec (my ~[['s' [(silt ~['http_fetch']) ~]]])]])
   (expect-eq !>(1) !>((lent -:(sync:presence ~lux (add ~2026.9.5 ~s2) old active))))
 ++  test-presence-projects-only-unfinished-known-tool-names
   =/  =view:h  *view:h
@@ -240,7 +240,7 @@
   =.  items.view  ~[[%assistant '' ~[['old' 'web_search' '{}']]]]
   (expect-eq !>(`(set @t)`~) !>((names:presence view)))
 ++  test-presence-display-uses-current-groups-payload
-  =/  shown  (display:presence (silt ~['web_search']))
+  =/  shown  (display:presence (silt ~['web_search']) ~)
   =/  blob  (need (de:json:html (need blob.shown)))
   =/  expected
     %-  pairs:enjs:format
@@ -252,7 +252,7 @@
     ==
   (expect-eq !>(expected) !>(blob))
 ++  test-presence-display-without-tools-is-thinking
-  =/  shown  (display:presence ~)
+  =/  shown  (display:presence ~ ~)
   =/  blob  (need (de:json:html (need blob.shown)))
   =/  expected
     %-  pairs:enjs:format
@@ -263,6 +263,176 @@
   ;:  weld
       (expect-eq !>(`(unit @t)``'Thinking...') !>(text.shown))
       (expect-eq !>(expected) !>(blob))
+  ==
+::  A view whose latest response called a tool after saying .said
+::
+++  calling
+  |=  said=@t
+  ^-  view:h
+  =/  =view:h  *view:h
+  =.  wait.view  (silt ~['pending'])
+  =.  items.view
+    :~  [%user 'Question.']
+        [%assistant said ~[['pending' 'http_fetch' 'private URL']]]
+    ==
+  view
+++  test-presence-commentary-is-the-current-turns-tool-calling-text
+  =/  =view:h  (calling 'Checking the calendar')
+  =/  later  view(items (snoc items.view [%tool 'pending' 'http_fetch' 'private result']))
+  =/  silent
+    %=  later
+      items  (snoc items.later [%assistant '' ~[['next' 'web_search' 'secret query']]])
+    ==
+  ;:  weld
+      (expect-eq !>(`(unit @t)``'Checking the calendar') !>((commentary:presence view)))
+      (expect-eq !>(`(unit @t)``'Checking the calendar') !>((commentary:presence later)))
+      (expect-eq !>(`(unit @t)`~) !>((commentary:presence silent)))
+  ==
+++  test-presence-commentary-skips-a-final-answer
+  =/  =view:h  (calling 'Checking the calendar')
+  =.  items.view
+    %+  weld  items.view
+    ^-  (list item:h)
+    :~  [%tool 'pending' 'http_fetch' 'private result']
+        [%reasoning 'url' 'model' 'private reasoning']
+        [%assistant 'Friday is free.' ~]
+    ==
+  (expect-eq !>(`(unit @t)``'Checking the calendar') !>((commentary:presence view)))
+++  test-presence-commentary-never-carries-into-the-next-turn
+  =/  =view:h  (calling 'Previous turn text')
+  =/  started  view(items (weld items.view `(list item:h)`~[[%tool 'pending' 'http_fetch' 'r'] [%user 'Next.']]))
+  =/  answered
+    %=  view
+      items
+    %+  weld  items.view
+    ^-  (list item:h)
+    :~  [%tool 'pending' 'http_fetch' 'r']
+        [%assistant 'Done.' ~]
+        [%user 'Next.']
+    ==
+    ==
+  ;:  weld
+      (expect-eq !>(`(unit @t)`~) !>((commentary:presence started)))
+      (expect-eq !>(`(unit @t)`~) !>((commentary:presence answered)))
+  ==
+++  test-presence-commentary-needs-a-user-boundary
+  =/  =view:h  (calling 'Checking the calendar')
+  =/  summarized  view(items (slag 1 items.view), summary `'Checking the calendar')
+  ;:  weld
+      (expect-eq !>(`(unit @t)`~) !>((commentary:presence summarized)))
+      (expect-eq !>(`(unit @t)`~) !>((commentary:presence view(items ~))))
+  ==
+++  test-presence-commentary-is-one-clean-line
+  =/  c1  (crip (tufa ~[`@c`0x85]))
+  ;:  weld
+      %+  expect-eq  !>(`(unit @t)``'Checking the calendar now')
+      !>((status:presence '  Checking\0a\09the\0d\0acal\07endar  now \0a'))
+      %+  expect-eq  !>(`(unit @t)``'Checking the calendar')
+      !>((status:presence '\c2\a0Checking\c2\a0\c2\a0the\e2\80\a8calendar\e2\80\a9'))
+      (expect-eq !>(`(unit @t)``'ab') !>((status:presence (rap 3 ~['a' c1 'b']))))
+      (expect-eq !>(`(unit @t)``'a\ef\bf\bdb') !>((status:presence 'a\ffb')))
+      (expect-eq !>(`(unit @t)`~) !>((status:presence ' \0a\09 ')))
+      (expect-eq !>(`(unit @t)`~) !>((status:presence '\07')))
+      (expect-eq !>(`(unit @t)`~) !>((status:presence '')))
+      (expect !>(?=(^ (status:presence (rap 3 (gulf 1 255))))))
+      (expect !>(?=(^ (status:presence (cat 3 'a' (lsh [3 1] 'b'))))))
+  ==
+++  test-presence-commentary-is-capped-at-eighty-code-points
+  =/  run
+    |=  n=@ud
+    (crip (tufa (reap n `@c`0xe9)))
+  =/  spaced  (rap 3 ~[(run 78) ' ' (run 10)])
+  ;:  weld
+      (expect-eq !>(`(unit @t)``(run 79)) !>((status:presence (run 79))))
+      (expect-eq !>(`(unit @t)``(run 80)) !>((status:presence (run 80))))
+      (expect-eq !>(`(unit @t)``(cat 3 (run 79) '…')) !>((status:presence (run 81))))
+      (expect-eq !>(`(unit @t)``(cat 3 (run 78) '…')) !>((status:presence spaced)))
+  ==
+::  The display text a single presence card sets
+::
+++  set-text
+  |=  cards=(list card:agent:gall)
+  ^-  (unit @t)
+  ?>  ?=([* ~] cards)
+  =/  =card:agent:gall  i.cards
+  ?>  ?=([%pass * %agent * %poke *] card)
+  =/  action  !<(action-1:pr q.cage.task.q.card)
+  ?>  ?=(%set -.action)
+  text.display.action
+++  test-presence-display-puts-commentary-in-the-text-only
+  =/  tools  (silt ~['web_search'])
+  =/  plain  (display:presence tools ~)
+  =/  shown  (display:presence tools `'Checking the calendar')
+  ;:  weld
+      (expect-eq !>(`(unit @t)``'Checking the calendar') !>(text.shown))
+      (expect-eq !>(blob.plain) !>(blob.shown))
+      (expect !>(!(find-sub:ht 'commentary' (need blob.shown))))
+      (expect !>(!(find-sub:ht 'Checking' (need blob.shown))))
+  ==
+++  test-presence-one-session-with-queued-jobs-shows-commentary
+  =/  to=destination:t  [%dm ~nec ~]
+  =/  active  (merge:presence ~ to ~)
+  =.  active  (merge:presence active to `['s' (silt ~['http_fetch']) `'Checking the calendar'])
+  =.  active  (merge:presence active to ~)
+  =/  out  (sync:presence ~lux ~2026.9.5 ~ active)
+  =/  lease  (~(got by +.out) /dm/~nec)
+  ;:  weld
+      (expect-eq !>(`(unit @t)``'Checking the calendar') !>((set-text -.out)))
+      (expect-eq !>((silt ~['http_fetch' 'commentary: Checking the calendar'])) !>(tools.lease))
+  ==
+++  test-presence-two-sessions-on-one-row-show-labels
+  =/  to=destination:t  [%dm ~nec ~]
+  =/  same  (silt ~['http_fetch'])
+  =/  twins  (merge:presence ~ to `['a' same `'Checking the calendar'])
+  =.  twins  (merge:presence twins to `['b' same ~])
+  =/  both  (merge:presence ~ to `['a' same `'Checking the calendar'])
+  =.  both  (merge:presence both to `['b' same `'Reading the news'])
+  =/  mixed  (merge:presence ~ to `['a' same `'Checking the calendar'])
+  =.  mixed  (merge:presence mixed to `['b' (silt ~['web_search']) ~])
+  =/  shown  |=(active=(map path work:presence) (set-text -:(sync:presence ~lux ~2026.9.5 ~ active)))
+  ;:  weld
+      (expect-eq !>(`(unit @t)``'Fetching a page') !>((shown twins)))
+      (expect-eq !>(`(unit @t)``'Fetching a page') !>((shown both)))
+      (expect-eq !>(`(unit @t)``'Using tools...') !>((shown mixed)))
+  ==
+++  test-presence-a-channel-and-its-thread-share-commentary-rules
+  =/  channel=destination:t  [%channel [%chat ~nec %test] ~]
+  =/  thread=destination:t  [%channel [%chat ~nec %test] `~2026.9.4]
+  =/  both  (merge:presence ~ channel `['a' ~ `'Checking the calendar'])
+  =.  both  (merge:presence both thread `['b' (silt ~['web_search']) ~])
+  =/  first  (sync:presence ~lux ~2026.9.5 ~ both)
+  =/  alone  (merge:presence ~ channel `['a' ~ `'Checking the calendar'])
+  =/  later  (sync:presence ~lux (add ~2026.9.5 ~s2) +.first alone)
+  ;:  weld
+      (expect-eq !>(1) !>(~(wyt by both)))
+      (expect-eq !>(`(unit @t)``'Searching the web') !>((set-text -.first)))
+      (expect-eq !>(`(unit @t)``'Checking the calendar') !>((set-text -.later)))
+  ==
+++  test-presence-commentary-change-republishes-within-the-lease
+  =/  to=destination:t  [%dm ~nec ~]
+  =/  tools  (silt ~['http_fetch'])
+  =/  first  (sync:presence ~lux ~2026.9.5 ~ (merge:presence ~ to `['s' tools `'Checking the calendar']))
+  =/  at  (add ~2026.9.5 ~s2)
+  =/  same  (sync:presence ~lux at +.first (merge:presence ~ to `['s' tools `'Checking the calendar']))
+  =/  changed  (sync:presence ~lux at +.first (merge:presence ~ to `['s' tools `'Reading the news']))
+  =/  removed  (sync:presence ~lux at +.first (merge:presence ~ to `['s' tools ~]))
+  ;:  weld
+      (expect-eq !>(`(unit @t)``'Checking the calendar') !>((set-text -.first)))
+      (expect-eq !>(~) !>(-.same))
+      (expect-eq !>(`(unit @t)``'Reading the news') !>((set-text -.changed)))
+      (expect-eq !>(`(unit @t)``'Fetching a page') !>((set-text -.removed)))
+      (expect-eq !>(tools) !>(tools:(~(got by +.removed) /dm/~nec)))
+  ==
+++  test-presence-a-lease-in-the-old-shape-republishes-once
+  =/  to=destination:t  [%dm ~nec ~]
+  =/  tools  (silt ~['http_fetch'])
+  =/  old=(map path presence-lease:t)  (my ~[[/dm/~nec [~2026.9.5 tools]]])
+  =/  active  (merge:presence ~ to `['s' tools `'Checking the calendar'])
+  =/  first  (sync:presence ~lux (add ~2026.9.5 ~s2) old active)
+  =/  again  (sync:presence ~lux (add ~2026.9.5 ~s4) +.first active)
+  ;:  weld
+      (expect-eq !>(`(unit @t)``'Checking the calendar') !>((set-text -.first)))
+      (expect-eq !>(~) !>(-.again))
   ==
 ++  test-liveness-patch-preserves-profile-and-recognizes-current-claim
   =/  con=contact:ct
