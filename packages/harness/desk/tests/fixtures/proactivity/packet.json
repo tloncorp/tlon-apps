@@ -1,0 +1,72 @@
+{
+  "clock": {
+    "utc": "2026-03-12T01:30:00Z",
+    "weekday": "Wednesday",
+    "zone": "America/Chicago",
+    "local": "2026-03-11T20:30:00"
+  },
+  "dm": {
+    "items": [
+      {
+        "from": "bot",
+        "sent": "2026-03-09T15:01:00Z",
+        "text": "Yes, I will put the comparison together.",
+        "id": "dm:~zod/~2026.3.9..15.01.00"
+      },
+      {
+        "from": "owner",
+        "sent": "2026-03-09T15:00:00Z",
+        "text": "Can you compare the two venue quotes before Friday's review?",
+        "id": "dm:~nec/~2026.3.9..15.00.00"
+      }
+    ],
+    "dropped": 0
+  },
+  "outstanding": {
+    "items": [],
+    "dropped": 0
+  },
+  "facts": {
+    "items": [
+      {
+        "text": "The weekly review is on Friday mornings.",
+        "id": "fact:meeting-day",
+        "saved": "2026-03-02T10:00:00Z"
+      }
+    ],
+    "dropped": 0
+  },
+  "tasks": {
+    "items": [
+      {
+        "status": "done",
+        "title": "Compare venue quotes",
+        "updated": "2026-03-11T23:40:00Z",
+        "id": "task:venue-compare/0v1a.2b3c4",
+        "origin": {
+          "sent": "2026-03-09T15:00:00Z",
+          "text": "Can you compare the two venue quotes before Friday's review?"
+        },
+        "outcome": "Harbor Hall is 18% cheaper; Lakeside includes catering."
+      }
+    ],
+    "dropped": 0
+  },
+  "waiting": {
+    "items": [
+      {
+        "author": "~bus",
+        "sent": "2026-03-11T22:00:00Z",
+        "text": "~nec could you confirm the headcount for Friday?",
+        "id": "post:chat/~lux/plans/~2026.03.11..22.00.00",
+        "kind": "mention"
+      }
+    ],
+    "dropped": 0
+  },
+  "gone": [],
+  "review": {
+    "holds": [],
+    "decisions": []
+  }
+}

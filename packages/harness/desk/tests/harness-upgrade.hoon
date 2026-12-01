@@ -278,7 +278,7 @@
       ~[[~2026.11.2 %selected 0v5a `['Draft is ready.' ~['task:t1/0v5b'] 'Due tomorrow.'] 'Ready.' 1]]
       ~[['task:t1/0v5b' 'Check Friday.' ~2026.11.6]]
       `[0v5c ~2026.11.2]
-      `[3 ~nec 0v5d (sy ~['task:t1/0v5b']) 0v5e ~2026.11.3]
+      `[3 'https://provider.example/v1' ~nec 0v5d (sy ~['task:t1/0v5b']) 0v5e ~2026.11.3]
       ::  Not yet due, so a reload of this state starts no review.
       ~2027.1.4
       4

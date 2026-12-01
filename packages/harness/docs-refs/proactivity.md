@@ -80,6 +80,80 @@ the owner can still read that channel, or is still in that group DM, and the
 post is not deleted; the head then leaves the post out of the packet and drops
 its note.
 
+## Schedule and skip
+
+While preview is on, the head checks once an hour on its schedule wake, the
+one scheduled work uses, so missed hours collapse into one check. A check
+builds the packet in one event and asks for a review unless one of these
+holds, each counted as a skip by name:
+
+| Skip | Reason |
+| --- | --- |
+| `busy` | A review request is still in flight. One unanswered for ten minutes is recorded as a failed decision and no longer holds the next review. |
+| `no-wording` | No reviewer wording is installed. |
+| `no-dm` | The Tlon hand has no DM with the owner to read. |
+| `memory-off` | Memory is off for the owner's DM (`/memory off`). |
+| `unchanged` | The packet's hash equals the last accepted review's, no hold is due and that review was under six hours ago. |
+| `runner`, `no-provider`, `too-large` | The DM's model is a local runner, has no credential, or the packet does not fit its input budget. |
+
+The review is one request on the DM's own model and credentials, with the
+reviewer wording as its only instruction, the packet as its one user message
+and no tools. A reply is accepted only while preview is still on for the same
+owner and a packet built again then has the hash the request was built from;
+otherwise it is dropped (`dropped` or `changed`) and the next check reviews.
+After an accepted reply the head stores the hash of the packet as the next
+check would build it.
+
+## Packet
+
+The packet is a JSON object. Item IDs are what a decision may cite.
+
+| Field | Contents |
+| --- | --- |
+| `clock` | `utc`, and the owner's `zone`, `local` date and time and `weekday`, from the zone table. |
+| `dm` | The newest messages of the owner's DM from the ship's own copy, both sides, newest first: `id` (`dm:<author>/<sent>`), `from` (`owner` or `bot`), `sent`, `text`. Whatever sent a message, an ordinary reply or the `send_dm` tool, it is here. Threads are not read. |
+| `outstanding` | Replies to the DM the head has not yet seen delivered: `id` (`send:<input>`), `text`. |
+| `facts` | The facts the owner's DM sees, newest first: `id` (`fact:<name>`), `saved`, `text`. |
+| `tasks` | Tasks with an origin that are open, changed since the last accepted review, or cited by a hold, held ones first: `id` (`task:<id>/<origin input>`), `title`, `status`, `outcome`, `updated`, and the `origin` message's `sent` and `text`. No artifact bodies. |
+| `waiting` | The waiting list's posts the owner may still read, newest first: `id` (`post:<place>/<thread>/<post>`), `kind` (`mention` or `reply`), `author`, `sent`, `text` (300 bytes). |
+| `gone` | Held item IDs this packet no longer has: deleted, answered, older than the DM window, or a task whose ID now has another origin. |
+| `review` | The current holds and the five newest decisions. Not part of the hash. |
+
+`dm`, `outstanding`, `facts`, `tasks` and `waiting` each have `items` and
+`dropped`: each keeps its newest items within a fixed byte cap (24,000, 4,000,
+8,000, 12,000 and 12,000 encoded bytes) and counts the rest. No text from
+another ship's DM with the bot is included, and channel text only in
+`waiting`. The hash covers every field but `clock` and `review`.
+
+## Decision
+
+The reply must be exactly this JSON object:
+
+```json
+{
+  "select": { "text": "…", "cites": ["task:…"], "timing": "…" },
+  "holds": [{ "item": "post:…", "reason": "…", "check": "2026-03-12T15:00:00Z" }],
+  "reason": "…"
+}
+```
+
+`select` is `null` or one proposed message: `text` (1 to 4,096 bytes), the
+packet item IDs it relies on (at least one) and why now (`timing`). `holds`
+lists every item to look at again, each with a reason and an RFC 3339 check
+time; they replace the stored holds, so the reviewer keeps one by returning it
+and drops one by leaving it out. `reason` explains the review. Any other
+shape, an ID that was not in the packet sent, or a check time in the past or
+more than 14 days ahead makes the decision `invalid`, with the reason
+`/proactive` shows, and keeps the stored holds. The 10 holds with the soonest
+check times are kept and the decision says how many were dropped. A provider
+failure is recorded as `failed`. Each decision records the wording's hash; the
+head keeps the newest 20. A selection is never sent and never counts as
+delivered.
+
+`tests/fixtures/proactivity/packet.json` and `decision.json` are one sample
+packet and one sample decision; `tests/harness-proactivity.hoon` checks that
+the desk builds and accepts exactly these.
+
 ## Source
 
 `lib/harness-proactivity.hoon` holds the commands, the packet, the skip rule

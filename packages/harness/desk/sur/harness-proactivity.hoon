@@ -22,6 +22,7 @@
 ::  +pending: the one review request in flight and what it was built from.
 +$  pending
   $:  req=@ud
+      url=@t
       owner=@p
       hash=@uvH
       ids=(set @t)

@@ -1,5 +1,9 @@
-/-  pv=harness-proactivity
+/-  pv=harness-proactivity, work=harness-workspace
 /+  *test, pa=harness-proactivity, ht=harness-tools
+::  One sample packet and one sample decision, shared with the reviewer's
+::  evaluations: the desk must keep producing and accepting exactly these.
+/*  sample-packet  %json  /tests/fixtures/proactivity/packet/json
+/*  sample-decision  %json  /tests/fixtures/proactivity/decision/json
 |%
 ++  t0  ~2026.3.11..19.30.00
 ++  found
@@ -130,5 +134,168 @@
       (expect-eq !>(50) !>((lent waiting.st)))
       (expect-eq !>((add ~2026.3.11 ~m60)) !>(at:(head waiting.st)))
       (expect-eq !>(|) !>((lien waiting.later |=(w=waiting:pv =(w old)))))
+  ==
+::
+::  The sample: Wednesday evening in Chicago, already Thursday in UTC. The
+::  owner asked on Monday for a venue comparison, which finished tonight,
+::  and a teammate asked them about the headcount in a shared channel.
+++  sample-now  ~2026.3.12..01.30.00
+++  sample-origin  `origin:pv`[0v1a.2b3c4 ~2026.3.9..15.00.00 'Can you compare the two venue quotes before Friday\'s review?']
+++  sample-task
+  ^-  task:work
+  :*  ''  'Compare venue quotes'  ''  4  %done  ~
+      'Harbor Hall is 18% cheaper; Lakeside includes catering.'  ~  ~2026.3.11..23.40.00
+  ==
+++  sample-waiting
+  ^-  waiting:pv
+  :*  ~nec  [%channel %chat ~lux %plans]
+      [[~bus ~2026.3.11..22.00.00] ~2026.3.11..22.00.00]  ~
+      ~2026.3.11..22.00.01  %mention
+  ==
+++  sample-state
+  ^-  state:pv
+  =|  st=state:pv
+  st(on &, owner `~nec, wording 'Review the packet.')
+++  sample-inputs
+  ^-  inputs:pa
+  :*  ~zod
+      sample-now
+      chicago
+      :~  ['~nec/~2026.3.9..15.00.00' ~nec ~2026.3.9..15.00.00 'Can you compare the two venue quotes before Friday\'s review?']
+          ['~zod/~2026.3.9..15.01.00' ~zod ~2026.3.9..15.01.00 'Yes, I will put the comparison together.']
+      ==
+      ~
+      ~[['meeting-day' 'The weekly review is on Friday mornings.' ~2026.3.2..10.00.00]]
+      ~[['venue-compare' sample-task sample-origin]]
+      ~[[sample-waiting '~nec could you confirm the headcount for Friday?']]
+  ==
+++  sample
+  ^-  built:pa
+  (packet:pa sample-state sample-inputs)
+::
+++  test-the-sample-packet-is-what-the-desk-builds
+  (expect-eq !>(sample-packet) !>(body:sample))
+++  test-the-sample-decision-is-accepted-against-the-sample-packet
+  =/  reply  (decide:pa (en:json:html sample-decision) ids:sample sample-now)
+  ?>  ?=(%& -.reply)
+  ;:  weld
+      (expect !>(?=(^ select.p.reply)))
+      (expect-eq !>(1) !>((lent holds.p.reply)))
+      (expect-eq !>(0) !>(dropped.p.reply))
+  ==
+::  The owner's Wednesday evening in Chicago, on daylight time since the
+::  Sunday before, is Thursday in UTC.
+++  test-the-clock-gives-the-owners-local-day
+  =/  clock  (clock:pa sample-now `'America/Chicago')
+  ?>  ?=(%o -.clock)
+  ;:  weld
+      (expect-eq !>(`json`s+'Wednesday') !>((~(got by p.clock) 'weekday')))
+      (expect-eq !>(`json`s+'2026-03-11T20:30:00') !>((~(got by p.clock) 'local')))
+  ==
+++  test-the-hash-leaves-out-the-clock-and-earlier-reviews
+  =/  later  sample-inputs
+  =.  now.later  (add sample-now ~h3)
+  =/  reviewed  sample-state
+  =.  decisions.reviewed  ~[[sample-now %quiet 0v1 ~ 'Nothing new.' 0]]
+  =/  changed  sample-inputs
+  =.  facts.changed  ~
+  ;:  weld
+      (expect-eq !>(hash:sample) !>(hash:(packet:pa sample-state later)))
+      (expect-eq !>(hash:sample) !>(hash:(packet:pa reviewed sample-inputs)))
+      (expect !>(!=(hash:sample hash:(packet:pa sample-state changed))))
+  ==
+++  test-an-unchanged-packet-is-skipped-for-six-hours-unless-a-hold-is-due
+  =/  st  sample-state
+  =.  reviewed.st  `[hash:sample sample-now]
+  =/  held  st
+  =.  holds.held  ~[['fact:meeting-day' 'Friday.' (add sample-now ~h1)]]
+  ;:  weld
+      (expect !>((unchanged:pa st hash:sample (add sample-now ~h2))))
+      (expect !>(!(unchanged:pa st hash:sample (add sample-now ~h6))))
+      (expect !>(!(unchanged:pa st 0v1 (add sample-now ~h2))))
+      (expect !>((unchanged:pa held hash:sample (add sample-now ~m30))))
+      (expect !>(!(unchanged:pa held hash:sample (add sample-now ~h2))))
+  ==
+::  What the bot already said in the DM, by any path, is in the packet.
+++  test-a-message-the-bot-sent-to-the-dm-is-in-the-packet
+  (expect !>((find-sub:ht '"from":"bot","sent":"2026-03-09T15:01:00Z"' (en:json:html body:sample))))
+++  test-a-section-over-its-cap-says-how-many-it-dropped
+  =/  big  sample-inputs
+  =.  facts.big
+    %+  turn  (gulf 1 40)
+    |=  n=@ud
+    [(crip "fact-{(a-co:co n)}") (fil 3 400 'x') (add ~2026.3.1 (mul n ~m1))]
+  =/  built  (packet:pa sample-state big)
+  ?>  ?=(%o -.body.built)
+  =/  facts  (~(got by p.body.built) 'facts')
+  ?>  ?=(%o -.facts)
+  =/  dropped  (~(got by p.facts) 'dropped')
+  ;:  weld
+      (expect !>(!=(`json`n+~.0 dropped)))
+      (expect !>((~(has in ids.built) 'fact:fact-40')))
+      (expect !>(!(~(has in ids.built) 'fact:fact-1')))
+  ==
+::  A finished task held on Wednesday for Friday is in Friday's packet,
+::  however long ago it changed.
+++  test-a-finished-task-held-for-a-later-day-is-in-the-packet
+  =/  st  sample-state
+  =/  id  (task-id:pa 'venue-compare' sample-origin)
+  =.  reviewed.st  `[hash:sample ~2026.3.13]
+  =/  quiet  (packet:pa st sample-inputs)
+  =.  holds.st  ~[[id 'Raise on Friday.' ~2026.3.13..14.00.00]]
+  =/  held  (packet:pa st sample-inputs)
+  ;:  weld
+      (expect !>(!(~(has in ids.quiet) id)))
+      (expect !>((~(has in ids.held) id)))
+  ==
+::  Deleted and created again under its ID, a held task is gone: the new
+::  task has no origin, or another one, and does not stand in for it.
+++  test-a-held-task-whose-id-was-used-again-is-gone
+  =/  st  sample-state
+  =/  id  (task-id:pa 'venue-compare' sample-origin)
+  =.  holds.st  ~[[id 'Raise on Friday.' ~2026.3.13..14.00.00]]
+  =/  again  sample-inputs
+  =.  tasks.again
+    ~[['venue-compare' sample-task [0v9 ~2026.3.12 'Something else']]]
+  =/  built  (packet:pa st again)
+  ?>  ?=(%o -.body.built)
+  ;:  weld
+      (expect !>(!(~(has in ids.built) id)))
+      (expect-eq !>(`json`a+~[s+id]) !>((~(got by p.body.built) 'gone')))
+  ==
+++  test-a-reply-of-another-shape-is-refused
+  =/  ids  ids:sample
+  =/  cite  (task-id:pa 'venue-compare' sample-origin)
+  =/  try
+    |=  body=@t
+    =/  reply  (decide:pa body ids sample-now)
+    ?=(%| -.reply)
+  ;:  weld
+      (expect !>((try 'Send it now.')))
+      (expect !>((try '{"select":null,"holds":[]}')))
+      (expect !>((try '{"select":null,"holds":[],"reason":"","extra":1}')))
+      (expect !>((try '{"select":{"text":"Hi","cites":["dm:invented"],"timing":""},"holds":[],"reason":""}')))
+      (expect !>((try '{"select":{"text":"","cites":["fact:meeting-day"],"timing":""},"holds":[],"reason":""}')))
+      (expect !>((try '{"select":null,"holds":[{"item":"fact:meeting-day","reason":"","check":"2026-03-01T00:00:00Z"}],"reason":""}')))
+      (expect !>((try '{"select":null,"holds":[{"item":"fact:meeting-day","reason":"","check":"2026-04-30T00:00:00Z"}],"reason":""}')))
+      (expect !>(!(try '{"select":null,"holds":[],"reason":"Nothing to raise."}')))
+  ==
+++  test-the-soonest-ten-holds-are-kept
+  =/  holds
+    %+  turn  (gulf 1 12)
+    |=  n=@ud
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['item' s+'fact:meeting-day']  ['reason' s+'']
+        ['check' s+(crip "2026-03-{(a-co:co (add 12 n))}T00:00:00Z")]
+    ==
+  =/  body
+    (rap 3 '{"select":null,"reason":"","holds":[' (rap 3 (join ',' holds)) ']}' ~)
+  =/  reply  (decide:pa body ids:sample sample-now)
+  ?>  ?=(%& -.reply)
+  ;:  weld
+      (expect-eq !>(10) !>((lent holds.p.reply)))
+      (expect-eq !>(2) !>(dropped.p.reply))
+      (expect-eq !>(~2026.3.13) !>(check:(head holds.p.reply)))
   ==
 --

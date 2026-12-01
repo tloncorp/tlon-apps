@@ -2,7 +2,7 @@
 ::  test-agent. ~nec owns the bot; 'owner' is their DM, 'room' a channel and
 ::  'guest' another ship's DM. No card is delivered.
 /-  h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
-    pv=harness-proactivity, work=harness-workspace, *harness-store
+    pv=harness-proactivity, work=harness-workspace, renew=harness-oauth, *harness-store
 /+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity
 /=  head  /app/harness
 |%
@@ -28,10 +28,19 @@
   saved
 ::  The Tlon hand: ~nec owns the bot, 'owner' is their DM, and every
 ::  speaker may speak and configure where they are.
-++  scry
+++  scry  (scry-with dm)
+++  dm
+  ^-  (list message:pv)
+  :~  ['~nec/~2026.3.9..15.00.00' ~nec ~2026.3.9..15.00.00 'Compare the two venue quotes, please.']
+      ['~zod/~2026.3.9..15.01.00' ~zod ~2026.3.9..15.01.00 'On it.']
+  ==
+++  scry-with
+  |=  messages=(list message:pv)
   |=  =path
   ^-  (unit vase)
   =/  parts=(list @ta)  path
+  ?:  ?=([%gx @ %harness-tlon @ %proactive-dm %noun ~] parts)
+    `!>(`(unit [sid=@t dm=(list message:pv)])``['owner' messages])
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] parts)  `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] parts)
     `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~] |])
@@ -47,10 +56,15 @@
   |=  saved=current-state
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
-  ;<  ~  bind:m  (set-scry-gate scry)
-  ;<  *  bind:m  (do-load head `!>(saved))
+  ;<  *  bind:m  (start saved scry)
   (pure:m ~)
+++  start
+  |=  [saved=current-state gate=$-(path (unit vase))]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+  ;<  ~  bind:m  (set-scry-gate gate)
+  (do-load head `!>(saved))
 ++  hear
   |=  [sid=@t who=@t event=@t text=@t]
   (do-poke %harness-hand !>(`request:hh`[event [%observe sid event who text]]))
@@ -152,4 +166,139 @@
   ;<  ~  bind:m  (ex-equal !>(messages.counts.proactivity.made) !>(1))
   ;<  ~  bind:m  (ex-equal !>(title:(~(got by tasks.workspace.remade) id)) !>('Something else'))
   (ex-equal !>((~(has by origins.proactivity.remade) id)) !>(|))
+::
+::  Preview on for ~nec, with wording, and its hourly check due now.
+++  previewing
+  ^-  current-state
+  =/  saved  owned
+  =.  owner-timezone.saved  `'America/Chicago'
+  =.  proactivity.saved
+    %=  proactivity.saved
+      on  &
+      owner  `~nec
+      wording  'Review the packet and reply with the decision JSON.'
+      due  t0
+    ==
+  saved
+++  requests
+  |=  cards=(list card)
+  ^-  (list [=wire body=@t])
+  %+  murn  cards
+  |=  c=card
+  ^-  (unit [=wire body=@t])
+  ?.  ?=([%pass [%llm *] %arvo %i %request *] c)  ~
+  =/  sent=http-card:renew  c
+  `[wire.sent q:(need body.request.sent)]
+++  answer
+  |=  text=@t
+  ^-  sign-arvo
+  =/  message  (pairs:enjs:format ~[['role' %s 'assistant'] ['content' %s text]])
+  =/  choice  (pairs:enjs:format ~[['message' message] ['finish_reason' %s 'stop']])
+  =/  body  (en:json:html (pairs:enjs:format ~[['choices' %a ~[choice]]]))
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+++  selection
+  ^-  @t
+  %-  en:json:html
+  %-  pairs:enjs:format
+  :~  :-  'select'
+      %-  pairs:enjs:format
+      :~  ['text' %s 'The venue comparison is ready.']
+          ['cites' %a ~[s+'dm:~nec/~2026.3.9..15.00.00']]
+          ['timing' %s 'The review is Friday.']
+      ==
+      ['holds' %a ~]
+      ['reason' %s 'A result the owner asked for.']
+  ==
+::  The due check sends one tool-free request built from the packet; its
+::  reply is kept as a decision, and nothing is published.
+++  test-a-review-records-its-decision-and-publishes-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start previewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  asked=current-state  bind:m  get-state
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.after
+  ?>  ?=([* ~] decided)
+  ;<  ~  bind:m  (ex-equal !>(wire.i.sent) !>(`wire`[%llm ~.~proactive ~.0 %memory ~]))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Compare the two venue quotes' body.i.sent)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht '"tools"' body.i.sent)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(?=(^ pending.proactivity.asked)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%selected))
+  ;<  ~  bind:m  (ex-equal !>(wording.i.decided) !>((sham wording:proactivity:previewing)))
+  ;<  ~  bind:m  (ex-equal !>(pending.proactivity.after) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(?=(^ reviewed.proactivity.after)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(outbox.hands.after) !>(outbox:hands:previewing))
+  (ex-equal !>(checks.counts.proactivity.after) !>(1))
+::  An hour later nothing has changed, so no model call is made.
+++  test-an-unchanged-packet-makes-no-model-call
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start previewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  answered=current-state  bind:m  get-state
+  =/  wake  (need schedule-wake.answered)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now wake)))
+  ;<  later=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(wake) !>((add t0 ~h1)))
+  ;<  ~  bind:m  (ex-equal !>((requests later)) !>(~))
+  (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%unchanged 1]])))
+::  The owner writes while the model is working: the reply is dropped and
+::  the next check reviews the new evidence.
+++  test-a-message-during-the-call-drops-the-reply
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start previewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  =/  newer  (snoc dm ['~nec/~2026.3.11..19.00.00' ~nec ~2026.3.11..19.00.00 'Never mind.'])
+  ;<  ~  bind:m  (set-scry-gate (scry-with newer))
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(reviewed.proactivity.after) !>(~))
+  (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%changed 1]])))
+::  A reply of another shape selects nothing; /proactive shows why.
+++  test-a-malformed-reply-is-recorded-as-invalid
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start previewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer 'Send them the comparison now.'))
+  ;<  after=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.after
+  ?>  ?=([* ~] decided)
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%invalid))
+  ;<  ~  bind:m  (ex-equal !>(select.i.decided) !>(~))
+  %+  ex-equal
+    !>((find-sub:ht 'not a JSON object' (report:pa proactivity.after t0 owner-timezone.after)))
+  !>(&)
+::  No review runs while memory is off for the DM, or without wording.
+++  test-no-review-runs-with-memory-off-or-without-wording
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  forgetful  previewing
+  =.  disabled.knowledge.forgetful  (sy ~['owner'])
+  =/  unworded  previewing
+  =.  wording.proactivity.unworded  ''
+  ;<  off=(list card)  bind:m  (start forgetful scry)
+  ;<  off-state=current-state  bind:m  get-state
+  ;<  bare=(list card)  bind:m  (start unworded scry)
+  ;<  bare-state=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((requests off)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((requests bare)) !>(~))
+  ;<  ~  bind:m
+    (ex-equal !>(skips.counts.proactivity.off-state) !>((my ~[[%memory-off 1]])))
+  (ex-equal !>(skips.counts.proactivity.bare-state) !>((my ~[[%no-wording 1]])))
 --

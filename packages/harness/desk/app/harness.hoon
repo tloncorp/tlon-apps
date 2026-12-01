@@ -129,16 +129,19 @@
         =^  scheduled  state
           ::  Reads and transport acknowledgements cannot invalidate schedules.
           ::  Keep live effect authorization separate from maintenance cadence.
-          ?.  %:  maintenance-needed:schedule-lib
-                schedules
-                schedule-wake
-                now.bowl
-                !=(before-scheduler schedule-inputs:hc)
+          ?.  ?|  %:  maintenance-needed:schedule-lib
+                    schedules
+                    schedule-wake
+                    now.bowl
+                    !=(before-scheduler schedule-inputs:hc)
+                  ==
+                  proactive-due:hc
               ==
             `state
           =^  started  state  poll-schedules:hc
+          =^  reviewing  state  proactive-check:hc
           =^  waking  state  wake-schedules:hc
-          [(weld started waking) state]
+          [:(weld started reviewing waking) state]
         =.  cards  (weld cards scheduled)
         =^  runner-cards  state  runner-maintain:hc
         =.  cards  (weld cards runner-cards)
@@ -215,7 +218,7 @@
     ::  not have reloaded yet: Gall reloads the desk's agents one by one.
     ::  When upkeep is due, wake one tick later, after every agent has loaded.
     =/  upkeep=(unit @da)
-      ?.  (maintenance-needed:schedule-lib schedules.new ~ now.bowl |)  ~
+      ?.  |((maintenance-needed:schedule-lib schedules.new ~ now.bowl |) on.proactivity.new)  ~
       `+(now.bowl)
     =.  -.state  new(corpus-wake ~, schedule-wake upkeep)
     ::  Work sent to a summary model before this load may carry facts the
@@ -2822,6 +2825,9 @@
     ?:  |((lte next.job now.bowl) (busy:schedule-lib (job-value:schedule-lib job) [hands hand-index]))
       (max next.job (add now.bowl ~s30))
     next.job
+  ::  The owner proactivity preview's hourly check shares this wake.
+  =?  times  on.proactivity
+    [(max due.proactivity (add now.bowl ~s30)) times]
   =/  deadline=(unit @da)
     ?~  times  ~
     =/  earliest  i.times
@@ -2866,6 +2872,167 @@
   =.  wake.knowledge  deadline
   ?~  deadline  [cards state]
   [(snoc cards [%pass /memory-work/(scot %da u.deadline) %arvo %b %wait u.deadline]) state]
+::  The owner proactivity preview. A review is one tool-free model call on
+::  a packet built in one event; it publishes nothing.
+::
+::  Its model request travels as a memory-kind request under this name,
+::  which no conversation has.
+++  proactive-sid  '~proactive'
+++  proactive-due
+  ^-  ?
+  ?&  on.proactivity
+      |((lte due.proactivity now.bowl) ?=(~ schedule-wake))
+  ==
+++  proactive-check
+  ^-  (quip card _state)
+  ?.  on.proactivity  `state
+  =.  proactivity
+    (follow:pa proactivity (fall (mole |.(owner:~(. peer-trust bowl))) ~))
+  ?.  on.proactivity  `state
+  ?:  (gth due.proactivity now.bowl)  `state
+  =.  due.proactivity  (add now.bowl every:pa)
+  =.  checks.counts.proactivity  +(checks.counts.proactivity)
+  =^  expired  state  proactive-expire
+  =^  cards  state  proactive-review
+  [(weld expired cards) state]
+++  proactive-review
+  ^-  (quip card _state)
+  ?.  =(~ pending.proactivity)  (proactive-skip %busy)
+  ?:  =('' wording.proactivity)  (proactive-skip %no-wording)
+  =^  read  state  proactive-read
+  ?~  read  (proactive-skip %no-dm)
+  ?.  (enabled:memory knowledge sid.u.read)  (proactive-skip %memory-off)
+  ?:  (unchanged:pa proactivity hash.built.u.read now.bowl)  (proactive-skip %unchanged)
+  (proactive-request sid.u.read built.u.read)
+::  A request the provider never answered stops holding the next review.
+++  proactive-expire
+  ^-  (quip card _state)
+  =/  pending  pending.proactivity
+  ?~  pending  `state
+  ?:  (gth (add at.u.pending ~m10) now.bowl)  `state
+  =.  pending.proactivity  ~
+  =.  proactivity
+    (record:pa proactivity [now.bowl %failed wording.u.pending ~ 'The review timed out.' 0] ~)
+  :_  state
+  :~  :*  %pass  `wire`[%llm proactive-sid (scot %ud req.u.pending) %memory ~]
+          %arvo  %i  %cancel-request  ~
+  ==  ==
+++  proactive-skip
+  |=  reason=@tas
+  ^-  (quip card _state)
+  `state(skips.counts.proactivity (bump:pa skips.counts.proactivity reason))
+::  The packet's evidence, read in this event: the owner's DM and its
+::  outstanding sends, the facts their DM sees, tasks with an origin, and
+::  the waiting posts the owner may still read. A post that cannot be read
+::  any more leaves the waiting list.
+++  proactive-read
+  ^-  [(unit [sid=session-id:h =built:pa]) _state]
+  ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  [~ state]
+  =/  hand  /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)
+  =/  dm
+    %+  fall
+      (mole |.(.^((unit [sid=@t dm=(list message:pv)]) %gx (weld hand /proactive-dm/noun))))
+    ~
+  ?~  dm  [~ state]
+  =/  read=(list [=waiting:pv body=@t])
+    %+  murn  (fresh:pa waiting.proactivity now.bowl)
+    |=  =waiting:pv
+    =/  path  (weld hand /proactive-post/(scot %uv (jam waiting))/noun)
+    =/  body  (fall (mole |.(.^((unit @t) %gx path))) ~)
+    ?~(body ~ `[waiting u.body])
+  =.  waiting.proactivity  (turn read head)
+  =/  reach  (memory-reach sid.u.dm)
+  =/  =inputs:pa
+    :*  our.bowl
+        now.bowl
+        owner-timezone
+        dm.u.dm
+        %+  murn  ~(tap by outbox.hands)
+        |=  [id=input-id:h =publication:hh]
+        ?.  ?&  =(sid.u.dm sid.publication)
+                ?=(?(%pending %claimed %uncertain) status.publication)
+            ==
+          ~
+        `[id body.publication]
+        %+  murn  ~(tap by records.knowledge)
+        |=  [name=@t =record:memory-types]
+        ?~  body.value.record  ~
+        ?.  (sees:memory reach source.value.record)  ~
+        `[name u.body.value.record at.source.value.record]
+        %+  murn  ~(tap by origins.proactivity)
+        |=  [id=@t =origin:pv]
+        =/  task  (~(get by tasks.workspace) id)
+        ?~(task ~ `[id u.task origin])
+        read
+    ==
+  [`[sid.u.dm (packet:pa proactivity inputs)] state]
+::  One review request, on the DM's own model and credentials. Only one is
+::  in flight; its packet's hash decides whether its reply is accepted.
+++  proactive-request
+  |=  [sid=session-id:h =built:pa]
+  ^-  (quip card _state)
+  =/  session  (~(get by sessions) sid)
+  ?~  session  (proactive-skip %no-dm)
+  =/  =config:h  config:(play:hl log.u.session)
+  =.  config  (resolve:model-context config provider-keys model-contexts)
+  ?^  (route:runner-lib url.config)  (proactive-skip %runner)
+  ?^  (missing:auth provider-keys config)  (proactive-skip %no-provider)
+  =/  =view:h  *view:h
+  =.  view
+    %=  view
+      config  config(system wording.proactivity, tools ~)
+      items  ~[[%user (en:json:html body.built)]]
+    ==
+  ?:  (gth (estimate:hp view %memory ~ ~) (input-budget:context max-context.config))
+    (proactive-skip %too-large)
+  =/  req  next.proactivity
+  =.  next.proactivity  +(req)
+  =.  pending.proactivity
+    :-  ~
+    :*  req  url.config  (need owner.proactivity)  hash.built  ids.built
+        (sham wording.proactivity)  now.bowl
+    ==
+  [~[(llm-card proactive-sid req %memory view 0v0 ~)] state]
+::  A reply is accepted only while preview is on for the same owner and the
+::  evidence is what the request was built from; otherwise the next check
+::  reviews again. The stored hash is the one the next check would build.
+++  proactive-response
+  |=  [req=@ud response=client-response:iris]
+  ^-  (quip card _state)
+  ?:  ?=(%progress -.response)  `state
+  =/  pending  pending.proactivity
+  ?.  &(?=(^ pending) =(req req.u.pending))  `state
+  =.  pending.proactivity  ~
+  =/  failed
+    |=  why=@t
+    ^-  (quip card _state)
+    `state(proactivity (record:pa proactivity [now.bowl %failed wording.u.pending ~ why 0] ~))
+  ?:  ?=(%cancel -.response)  (failed 'The review request was cancelled.')
+  =/  status  status-code.response-header.response
+  ?.  &((gte status 200) (lth status 300))  (failed 'The model provider refused the review.')
+  ?~  full-file.response  (failed 'The review returned an empty response.')
+  =/  body  q.data.u.full-file.response
+  ?:  (gth (met 3 body) 131.072)  (failed 'The review response exceeds its byte limit.')
+  =/  parsed  (mole |.((digest:hp url.u.pending body)))
+  ?.  ?=([~ %& *] parsed)  (failed 'The review response could not be decoded.')
+  =/  result  p.u.parsed
+  ?.  &(=(%stop stop.result) ?=([%assistant * ~] it.result))
+    (failed 'The review did not return a complete text answer.')
+  ?.  &(on.proactivity =(owner.proactivity `owner.u.pending))  (proactive-skip %dropped)
+  =^  read  state  proactive-read
+  ?.  &(?=(^ read) =(hash.built.u.read hash.u.pending))  (proactive-skip %changed)
+  =/  reply  (decide:pa body.it.result ids.u.pending now.bowl)
+  =/  =decision:pv
+    ?:  ?=(%| -.reply)  [now.bowl %invalid wording.u.pending ~ p.reply 0]
+    :*  now.bowl  ?~(select.p.reply %quiet %selected)  wording.u.pending
+        select.p.reply  reason.p.reply  dropped.p.reply
+    ==
+  =.  proactivity
+    (record:pa proactivity decision ?:(?=(%| -.reply) ~ `holds.p.reply))
+  =.  reviewed.proactivity  `[hash.built.u.read now.bowl]
+  =^  next  state  proactive-read
+  =?  reviewed.proactivity  ?=(^ next)  `[hash.built.u.next now.bowl]
+  `state
 ++  memory-view
   |=  [sid=session-id:h view=view:h]
   ^-  view:h
@@ -5968,6 +6135,7 @@
           response=client-response:iris
       ==
   ^-  (quip card _state)
+  ?:  &(=(%memory kind) =(proactive-sid sid))  (proactive-response req response)
   ?:  =(%memory kind)  (memory-response sid req response)
   =/  found  (~(get by sessions) sid)
   ?~  found  `state

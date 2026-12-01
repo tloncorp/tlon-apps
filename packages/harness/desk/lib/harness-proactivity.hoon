@@ -219,8 +219,8 @@
     ==
   =/  message
     |=  =key:pv
-    ?:  ?=(%channel -.place.waiting)  (scot %ud time.key)
-    (rap 3 (scot %p p.id.key) '/' (scot %ud q.id.key) ~)
+    ?:  ?=(%channel -.place.waiting)  (scot %da time.key)
+    (rap 3 (scot %p p.id.key) '/' (scot %da q.id.key) ~)
   %+  rap  3
   :~  'post:'  where
       ?~(parent.waiting '' (cat 3 '/' (message u.parent.waiting)))

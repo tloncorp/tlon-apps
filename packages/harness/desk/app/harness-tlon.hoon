@@ -124,6 +124,8 @@
       ``noun+!>(`?`?~(speaker | (speaker-configures:cor i.t.t.path u.speaker work)))
         [%x %admin @ ~]
       ``noun+!>((owner-lane:cor i.t.t.path))
+        [%x %proactive-dm ~]
+      ``noun+!>(`(unit [sid=@t dm=(list message:pv)])`proactive-dm:cor)
         [%x %proactive-post @ ~]
       =/  =waiting:pv  ;;(waiting:pv (cue (slav %uv i.t.t.path)))
       ``noun+!>(`(unit @t)`(proactive-post:cor waiting))
@@ -3653,6 +3655,16 @@
     =/  crew  (~(get by u.clubs) id.place)
     &(?=(^ crew) (~(has in team.u.crew) owner))
   ==
+::  The owner's DM for a review: its conversation and its newest messages,
+::  both sides, from the ship's own copy.
+++  proactive-dm
+  ^-  (unit [sid=@t dm=(list message:pv)])
+  ?~  owner.policy  ~
+  =/  to=destination:t  [%dm u.owner.policy ~]
+  =/  sid  (fall (~(get by identities) to) (identity:continuity to))
+  =/  read  (mole |.((history:messenger to)))
+  ?~  read  ~
+  `[sid u.read]
 ::  A noted post's current text, if the owner may still read it there and
 ::  it was not deleted.
 ++  proactive-post
