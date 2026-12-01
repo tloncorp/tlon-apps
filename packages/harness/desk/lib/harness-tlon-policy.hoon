@@ -170,7 +170,7 @@
 ++  normalize-owned
   |=  [our=@p now=@da policy=policy:t event=incoming-event:v8:a owner-test=$-(@p ?)]
   ^-  (unit input:t)
-  (bind (normalize-heard our now policy event owner-test) head)
+  (bind (normalize-heard our now policy event owner-test |=(* |)) head)
 ::  An owner is heard without a mention in a channel the bot or an owner
 ::  hosts while the channel has no rule of its own; adding one is the off
 ::  switch. A channel that inherits %all or %off needs no exception.
@@ -183,50 +183,76 @@
       |(=(our ship.nest) (owner-test ship.nest))
   ==
 ::  The admitted input, and whether only the owner rule admitted it.
+::  .alone-test says whether a speaker and our ship are a group's only
+::  members; it is asked only about a speaker the channel admits.
 ::
 ++  normalize-heard
-  |=  [our=@p now=@da policy=policy:t event=incoming-event:v8:a owner-test=$-(@p ?)]
+  |=  $:  our=@p
+          now=@da
+          policy=policy:t
+          event=incoming-event:v8:a
+          owner-test=$-(@p ?)
+          alone-test=$-([[@p @tas] @p] ?)
+      ==
   ^-  (unit [input=input:t owner-only=?])
-  =/  item=(unit [actor=@p key=message-key:a to=destination:t text=@t addressed=? plain=?])
+  =/  item
+    ^-  %-  unit
+        $:  actor=@p  key=message-key:a  to=destination:t  text=@t
+            addressed=?  plain=?  group=(unit [@p @tas])
+        ==
     ?+  -.event  ~
         %dm-post
       ?.  ?=(%ship -.whom.event)  ~
-      `[p.id.key.event key.event [%dm p.whom.event ~] (story-to-text:story content.event) & &]
+      `[p.id.key.event key.event [%dm p.whom.event ~] (story-to-text:story content.event) & & ~]
         %dm-reply
       ?.  ?=(%ship -.whom.event)  ~
       :-  ~
       :*  p.id.key.event  key.event  [%dm p.whom.event `id.parent.event]
-          (story-to-text:story content.event)  &  &
+          (story-to-text:story content.event)  &  &  ~
       ==
         %post
       :-  ~
       :*  p.id.key.event  key.event  [%channel channel.event ~]  (text:input our content.event)
-          mention.event  (plain:input our content.event)
+          mention.event  (plain:input our content.event)  `group.event
       ==
         %reply
       :-  ~
       :*  p.id.key.event  key.event  [%channel channel.event `time.parent.event]
           (text:input our content.event)  |(mention.event =(our p.id.parent.event))
-          (plain:input our content.event)
+          (plain:input our content.event)  `group.event
       ==
     ==
   ?~  item  ~
   ?:  =(actor.u.item our)  ~
   ?~  (destination-grants policy actor.u.item to.u.item ~ (owner-test actor.u.item))  ~
+  ::  The host's stamp bounds replay: posts from before an upgrade, from
+  ::  downtime, from before a rule was removed or from before a group emptied
+  ::  are not answered late, and a far-future stamp does not pass.
+  =/  recent=?
+    &((lte time.key.u.item (add now ~m10)) (lte now (add time.key.u.item ~m10)))
+  ::  Where the speaker and our ship are a group's only members nobody else
+  ::  can be meant, so a recent message in a chat channel there is addressed.
+  ::  A notebook or gallery is left out: its answer would be a new note or
+  ::  item. Only a channel turned %off stops this: a %mentions rule of the
+  ::  channel's own does not, since nobody else is there to mention.
+  =?  addressed.u.item
+      ?&  !addressed.u.item
+          ?=([%channel [%chat *] *] to.u.item)
+          ?=(^ group.u.item)
+          recent
+          (alone-test u.group.u.item actor.u.item)
+      ==
+    &
   =/  unaddressed=?
     ?&  ?=(%channel -.to.u.item)
         =(%mentions response:(channel-rule policy nest.to.u.item))
         !addressed.u.item
     ==
-  ::  The host's stamp bounds replay: posts from before an upgrade, from
-  ::  downtime or from before a rule was removed are not answered late, and
-  ::  a far-future stamp does not pass.
   =/  owner-heard=?
     ?&  ?=(%channel -.to.u.item)
         (owner-test actor.u.item)
         (owner-channel our policy nest.to.u.item owner-test)
-        (lte time.key.u.item (add now ~m10))
-        (lte now (add time.key.u.item ~m10))
+        recent
     ==
   ?:  &(unaddressed !owner-heard)  ~
   ::  A DM's partner must be its source author, not an asserted third party.
