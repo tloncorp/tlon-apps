@@ -31,11 +31,11 @@
   =/  saved  *state-0
   =/  config  builtin-config:policy
   =.  defaults.saved  config(tools ~[%web])
-  =/  root=session:h  [~[[%config-replaced defaults.saved]] 1]
+  =/  root=session:h  [~[[%config-replaced (pin:hl defaults.saved)]] 1]
   =/  child=session:h
     :_  1
     :~  [%input-received [0v1 [%subagent 'source' 'delegate'] ~ ~ ~2026.10.1 [%user 'Child work']]]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  sessions.saved
     (my ~[['source' root] ['child' child] ['independent' root]])
@@ -134,7 +134,7 @@
   =/  source=session:h
     :_  7
     :~  [%llm-completed 0 %stop [3 2] [%assistant 'Retain this answer' ~]]
-        [%config-replaced defaults.initial]
+        [%config-replaced (pin:hl defaults.initial)]
     ==
   =.  sessions.initial  (~(put by sessions.initial) 'source' source)
   ;<  ~  bind:m  (setup initial)

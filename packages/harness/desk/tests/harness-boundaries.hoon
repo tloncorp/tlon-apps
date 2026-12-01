@@ -4,9 +4,15 @@
     pc=harness-project-client, wc=harness-work-control, *harness-store
 /-  hosted=harness-hosted, renew=harness-oauth
 /-  c=harness-corpus
-/+  *test, storage=harness-store, policy=harness-defaults, hj=harness-json, hp=harness-provider,
+/+  hs=harness-session, *test, storage=harness-store, policy=harness-defaults, hj=harness-json, hp=harness-provider,
     ht=harness-tools, hl=harness
 |%
+::  A replayed view as a request sees it; the logs here record complete
+::  configurations, so no defaults are filled in.
+++  replay
+  |=  log=(list event:h)
+  ^-  view:h
+  (resolve-view:hs (play:hl log) *config:h)
 ::  A store that has already been through its one-time migrations.
 ++  current-store  (migrate-memory-prefixes:storage *state-0)
 ++  test-openai-endpoint-migration-preserves-auth-and-transcripts
@@ -18,7 +24,7 @@
   =.  summary-models.saved  [`cfg `cfg]
   =.  sessions.saved
     %-  my
-    ~[['fixture' [~[[%input-admitted [%user 'Keep me']] [%config-replaced cfg]] 3]]]
+    ~[['fixture' [~[[%input-admitted [%user 'Keep me']] [%config-replaced (pin:hl cfg)]] 3]]]
   =/  source=conversation:c  *conversation:c
   =.  source
     %=  source  sid  'fixture'  seen  log:(~(got by sessions.saved) 'fixture')  view
@@ -28,7 +34,7 @@
     corpus.saved(names (my ~[['fixture' 0v1c]]), next 0v33, scopes (my ~[[0v1c source]]))
   =.  provider-keys.saved  (my ~[['openai' 'fixture-api'] ['openai-device' 'fixture-subscription']])
   =/  out  (load:storage !>((layered saved)))
-  =/  v  (play:hl log:(~(got by sessions.out) 'fixture'))
+  =/  v  (replay log:(~(got by sessions.out) 'fixture'))
   ;:  weld
       (expect-eq !>('https://api.openai.com/v1/responses') !>(url.defaults.out))
       (expect-eq !>(defaults.out) !>(config.v))
@@ -36,7 +42,7 @@
       (expect-eq !>(provider-keys.saved) !>(provider-keys.out))
       (expect-eq !>(names.corpus.saved) !>(names.corpus.out))
       (expect-eq !>(0v33) !>(next.corpus.out))
-      (expect-eq !>(config.v) !>(config.view:(~(got by scopes.corpus.out) 0v1c)))
+      (expect-eq !>(own.v) !>(config.view:(~(got by scopes.corpus.out) 0v1c)))
       (expect-eq !>(~[[%user 'Keep me']]) !>(items.v))
       (expect-eq !>(out) !>((load:storage !>(out))))
   ==
@@ -61,7 +67,7 @@
   =.  provider-keys.saved  (my ~[['fixture' 'test-secret']])
   =.  search-config.saved  [%searxng 'https://search.example']
   =.  search-requests.saved  (my ~[[['fixture' 'pending-call'] %searxng]])
-  =.  sessions.saved  (my ~[['fixture' [~[[%config-replaced defaults.saved]] 37]]])
+  =.  sessions.saved  (my ~[['fixture' [~[[%config-replaced (pin:hl defaults.saved)]] 37]]])
   =.  saved  (layered saved)
   (expect-eq !>(saved) !>((load:storage !>(saved))))
 ++  test-current-store-retains-workspace-evidence
@@ -98,7 +104,7 @@
   =/  saved=state-0  current-store
   =/  cfg  builtin-config:policy
   =.  defaults.saved  cfg(tools ~[%author %skill-write [%mcp 'calendar']])
-  =.  sessions.saved  (my ~[['fixture' [~[[%config-replaced defaults.saved]] 0]]])
+  =.  sessions.saved  (my ~[['fixture' [~[[%config-replaced (pin:hl defaults.saved)]] 0]]])
   =.  skills.saved  (my ~[['existing' ['Keep me' 'Explicit owner instructions']]])
   =.  staged.saved  skills.saved
   =.  saved  (layered saved)
@@ -107,7 +113,7 @@
   =/  cfg=config:h  builtin-config:policy
   =.  key.cfg  'test-secret'
   =/  config  (config-json:hj cfg)
-  =/  view  (view-json:hj (play:hl ~[[%config-replaced cfg]]) ~s30)
+  =/  view  (view-json:hj (replay ~[[%config-replaced (pin:hl cfg)]]) ~s30)
   ?>  ?=([%o *] config)
   ?>  ?=([%o *] view)
   =/  matches

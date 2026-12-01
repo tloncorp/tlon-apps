@@ -1,0 +1,288 @@
+::  A session without model settings of its own uses the defaults' at each
+::  request; one with them keeps them. The full head runs against fixture
+::  Iris responses; emitted requests are inspected, never delivered.
+/-  h=harness, *harness-store, renew=harness-oauth, ac=acp
+/+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json
+/=  head  /app/harness
+|%
+++  t0  ~2026.9.17
+++  setup
+  |=  saved=state-0
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  *  bind:m  (do-load head `!>(saved))
+  (pure:m ~)
+++  get-state
+  =/  m  (mare ,state-0)
+  ^-  form:m
+  ;<  =vase  bind:m  get-save
+  (pure:m !<(state-0 vase))
+++  get-log
+  =/  m  (mare ,(list event:h))
+  ^-  form:m
+  ;<  saved=state-0  bind:m  get-state
+  (pure:m log:(~(got by sessions.saved) 'fixture'))
+::  The session as its next request sees it.
+++  get-head
+  |=  sid=@t
+  =/  m  (mare ,view:h)
+  ^-  form:m
+  ;<  =cage  bind:m  (got-peek /x/head/[sid])
+  (pure:m view:!<([revision=@ud =view:h next=(unit step:h)] q.cage))
+++  do-send
+  |=  text=@t
+  (do-poke %harness-action !>(`action:h`[%send 'fixture' text]))
+++  set-defaults
+  (do-poke %harness-action !>(`action:h`[%defaults changed]))
+++  do-rpc
+  |=  [id=@ud method=@t params=@t]
+  =/  frame
+    %+  rap  3
+    :~  '{"jsonrpc":"2.0","id":'  (scot %ud id)  ',"method":"'  method
+        '","params":'  params  '}'
+    ==
+  =/  =update:v1:ac  [%messages 'client' %agent ~[[id t0 frame]]]
+  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
+::  The result of the JSON-RPC reply among .cards.
+++  result
+  |=  cards=(list card)
+  ^-  json
+  =/  replies
+    %+  murn  cards
+    |=  =card
+    ^-  (unit json)
+    ?.  ?=([%pass [%acp %send ~] %agent * %poke %acp-action-1 *] card)  ~
+    =/  [pass=* wire=* agent=* target=* poke=* mark=* data=vase]  card
+    =/  action  !<(action:v1:ac data)
+    ?>  ?=(%send -.action)
+    =/  reply  (need (de:json:html payload.action))
+    ?~((get:j reply 'id') ~ `reply)
+  (need (get:j (snag 0 replies) 'result'))
+++  requests
+  |=  cards=(list card)
+  ^-  (list http-card:renew)
+  %+  murn
+    cards
+  |=  c=card
+  ^-((unit http-card:renew) ?:(?=([%pass [%llm *] %arvo %i %request *] c) `c ~))
+++  body
+  |=  c=http-card:renew
+  =/  octs  (need body.request.c)
+  (need (de:json:html q.octs))
+++  model-sent
+  |=  c=http-card:renew
+  (string:j (body c) 'model')
+++  failed
+  ^-  client-response:iris
+  [%finished [429 ~] `['application/json' (as-octs:mimes:html '{"error":"limited"}')]]
+::  OpenRouter, so that zero-data-retention shows in the request.
+++  base
+  ^-  config:h
+  =/  cfg  builtin-config:policy
+  %=  cfg
+    url  'https://openrouter.ai/api/v1/chat/completions'
+    model  'first'
+    zdr  |
+    fallbacks  ~[['openrouter' 'first-backup']]
+    system  'Default system.'
+    tools  ~
+  ==
+++  changed
+  ^-  config:h
+  =/  cfg  base
+  %=  cfg
+    model  'second'
+    zdr  &
+    fallbacks  ~[['openrouter' 'second-backup']]
+    max-context  99.000
+    system  'Changed default system.'
+  ==
+++  following
+  ^-  session-config:h
+  [~ 'Session system.' ~[%web]]
+++  pinned
+  ^-  session-config:h
+  =/  cfg  base
+  =/  own  (pin:hl cfg(model 'old', fallbacks ~[['openrouter' 'old-backup']]))
+  own(system 'Session system.', tools ~[%web])
+++  fixture
+  |=  own=session-config:h
+  ^-  state-0
+  =/  s  *state-0
+  %=  s
+    defaults  base
+    local-mcp-seen  1
+    welcome-seen  1
+    provider-keys  (my ~[['openrouter' 'fixture-key']])
+    sessions  (my ~[['fixture' [~[[%config-replaced own]] 0]]])
+  ==
+::  Sends a turn, fails it once, and gives the primary and fallback requests.
+++  turn-and-fallback
+  =/  m  (mare ,[http-card:renew http-card:renew])
+  ^-  form:m
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  primary  (snag 0 (requests sent))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
+  (pure:m [primary (snag 0 (requests retried))])
+++  zdr-routing
+  `(need (de:json:html '{"zdr":true,"data_collection":"deny"}'))
+::
+++  test-a-session-without-its-own-model-uses-a-changed-default-on-its-next-turn
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  before=(list event:h)  bind:m  get-log
+  ;<  *  bind:m  set-defaults
+  ;<  after=(list event:h)  bind:m  get-log
+  ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
+  ;<  ~  bind:m  (ex-equal !>(after) !>(before))
+  ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('second'))
+  ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('second-backup'))
+  (ex-equal !>((get:j (body primary) 'provider')) !>(zdr-routing))
+::
+++  test-an-unpinned-session-keeps-its-own-instructions-and-tools
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  *  bind:m  set-defaults
+  ;<  view=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(own.view) !>(following))
+  ;<  ~  bind:m  (ex-equal !>(model.config.view) !>('second'))
+  ;<  ~  bind:m  (ex-equal !>(max-context.config.view) !>(99.000))
+  ;<  ~  bind:m  (ex-equal !>(system.config.view) !>('Session system.'))
+  (ex-equal !>(tools.config.view) !>(`(list tool-grant:h)`~[%web]))
+::
+++  test-model-command-pins-and-a-later-default-change-does-not-move-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  *  bind:m  (do-send '/model chosen')
+  ;<  log=(list event:h)  bind:m  get-log
+  ;<  *  bind:m  set-defaults
+  ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
+  =/  recorded
+    %+  murn  log
+    |=(e=event:h ?.(?=(%config-replaced -.e) ~ `config.e))
+  ::  The settings in use when it was set come with the model.
+  =/  cfg  base
+  =/  own  (pin:hl cfg(model 'chosen', max-context fallback-context:policy))
+  ;<  ~  bind:m  (ex-equal !>((snag 0 recorded)) !>(own(system 'Session system.', tools ~[%web])))
+  ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('chosen'))
+  ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('first-backup'))
+  (ex-equal !>((get:j (body primary) 'provider')) !>(~))
+::
+++  test-model-default-follows-later-defaults-with-their-fallbacks-and-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  *  bind:m  (do-send '/model default')
+  ;<  *  bind:m  set-defaults
+  ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
+  ;<  view=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(own.view) !>(following))
+  ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('second'))
+  ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('second-backup'))
+  (ex-equal !>((get:j (body primary) 'provider')) !>(zdr-routing))
+::
+++  test-use-default-model-unpins-as-model-default-does
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  replied=(list card)  bind:m
+    (do-rpc 1 'harness/session/use-default-model' '{"sessionId":"fixture"}')
+  ;<  *  bind:m  set-defaults
+  ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
+  ;<  view=view:h  bind:m  (get-head 'fixture')
+  =/  reply  (result replied)
+  ;<  ~  bind:m  (ex-equal !>(own.view) !>(following))
+  ;<  ~  bind:m  (ex-equal !>((get:j reply 'model')) !>(`(unit json)`~))
+  ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('second'))
+  (ex-equal !>((model-sent backup)) !>('second-backup'))
+::  A client that reads the record, changes the tools and sends it back
+::  leaves the session following the defaults; model fields pin it.
+::
+++  test-configure-pins-only-with-model-fields
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  read=(list card)  bind:m  (do-rpc 1 'harness/session/config' '{"sessionId":"fixture"}')
+  =/  record  (result read)
+  ?>  ?=(%o -.record)
+  =/  changed-tools  (~(put by p.record) 'tools' [%a ~[[%s 'skills']]])
+  =/  params
+    |=  record=json
+    (en:json:html (pairs:enjs:format ~[['sessionId' %s 'fixture'] ['config' record]]))
+  ;<  *  bind:m  (do-rpc 2 'harness/session/configure' (params [%o changed-tools]))
+  ;<  rewritten=view:h  bind:m  (get-head 'fixture')
+  =/  with-model
+    %-  ~(gas by changed-tools)
+    :~  ['url' %s url:base]
+        ['model' %s 'configured']
+        ['headers' [%a ~]]
+        ['max-context' (numb:enjs:format 50.000)]
+    ==
+  ;<  *  bind:m  (do-rpc 3 'harness/session/configure' (params [%o with-model]))
+  ;<  configured=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>((get:j record 'model')) !>(`(unit json)`~))
+  =/  in-use  (pairs:enjs:format ~[['url' %s url:base] ['model' %s 'first']])
+  ;<  ~  bind:m  (ex-equal !>((get:j record 'model-in-use')) !>(`(unit json)`[~ in-use]))
+  =/  rewritten-own  following
+  ;<  ~  bind:m  (ex-equal !>(own.rewritten) !>(rewritten-own(tools ~[%skills])))
+  ;<  ~  bind:m  (ex-equal !>(?=(^ model.own.configured)) !>(&))
+  (ex-equal !>(model.config.configured) !>('configured'))
+::  The parent has asked for a subagent and waits for it.
+::
+++  parent-log
+  ^-  (list event:h)
+  =/  call=tool-call:h  ['call-1' 'run_subagent' '{"prompt":"Do it"}']
+  :~  [%tool-requested 'call-1' 'run_subagent']
+      [%llm-completed 0 %tool-calls [0 0] [%assistant '' ~[call]]]
+      [%llm-requested 0 %turn]
+      [%input-received [0v1 [%poke ~zod] `~zod ~ t0 [%user 'Delegate this.']]]
+      =/  own  following
+      [%config-replaced own(tools ~[%subagents %web])]
+  ==
+++  test-a-subagent-of-a-following-session-follows-too
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  ;<  ~  bind:m  (setup saved(sessions (my ~[['fixture' [parent-log 1]]])))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%spawn 'fixture' 'call-1' 'Do it' ~]))
+  ;<  after=state-0  bind:m  get-state
+  =/  child  (~(got by sessions.after) 'fixture--1--call-1')
+  =/  recorded
+    %+  murn  log.child
+    |=(e=event:h ?.(?=(%config-replaced -.e) ~ `config.e))
+  (ex-equal !>(model:(snag 0 recorded)) !>(`(unit model-settings:h)`~))
+::  A peer's session takes the model the owner chose for it, else the
+::  default's at each request.
+::
+++  test-peer-sessions-store-a-model-only-when-the-owner-chose-one
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  peers.saved
+    (my ~[[~nec [~[%workspace] ~ 0 ~]] [~bus [~[%workspace] `'small' 0 ~]]])
+  ;<  ~  bind:m  (setup saved)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(src ~nec)))
+  ;<  *  bind:m  (do-poke %harness-a2a-0 !>(`a2a:h`[%ask 0v1 %text 'Do the work.']))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(src ~bus)))
+  ;<  *  bind:m  (do-poke %harness-a2a-0 !>(`a2a:h`[%ask 0v2 %text 'Do the work.']))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(src ~zod)))
+  ;<  nec=view:h  bind:m  (get-head 'peer--~nec')
+  ;<  bus=view:h  bind:m  (get-head 'peer--~bus')
+  ;<  ~  bind:m  (ex-equal !>(model.own.nec) !>(`(unit model-settings:h)`~))
+  ;<  ~  bind:m  (ex-equal !>(model.config.nec) !>('first'))
+  ;<  ~  bind:m  (ex-equal !>(?=(^ model.own.bus)) !>(&))
+  (ex-equal !>(model.config.bus) !>('small'))
+--

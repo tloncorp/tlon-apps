@@ -2,7 +2,7 @@
 ::  no cards execute.
 /-  h=harness, wc=harness-work-control, adapter=harness-adapter, t=harness-tlon,
     *harness-store
-/+  *test-agent, policy=harness-defaults, control=harness-work-control,
+/+  hl=harness, *test-agent, policy=harness-defaults, control=harness-work-control,
     corpus=harness-corpus, view=harness-work-view, j=harness-workspace-json
 /=  head  /app/harness
 |%
@@ -63,7 +63,7 @@
     %-  my
     :~  :*  'social'
             :*  :~  [%command-completed 0v4 'work' text]  [%input-received input]
-                    [%config-replaced defaults.saved]
+                    [%config-replaced (pin:hl defaults.saved)]
                 ==
                 0
             ==
@@ -101,7 +101,7 @@
     %-  my
     :~  :*  'social'
             :*  :~  [%command-completed 0v4 'work' text]  [%input-received input]
-                    [%config-replaced defaults.saved]
+                    [%config-replaced (pin:hl defaults.saved)]
                 ==
                 0
             ==
@@ -126,7 +126,7 @@
     %=  saved  sessions
         %+  ~(put by sessions.saved)
           'social'
-        [~[[%input-received input] [%config-replaced defaults.saved]] 0]
+        [~[[%input-received input] [%config-replaced (pin:hl defaults.saved)]] 0]
     ==
   &
 --

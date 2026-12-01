@@ -6,7 +6,7 @@
     hosted=harness-hosted, work=harness-workspace, wc=harness-work-control,
     pc=harness-project-client, ws=harness-workspace-search, hn=harness-notes,
     t=harness-tlon, ac=acp
-/+  *test, ta=test-agent, storage=harness-store, mt=harness-tlon-migrate, policy=harness-defaults,
+/+  *test, hl=harness, ta=test-agent, storage=harness-store, mt=harness-tlon-migrate, policy=harness-defaults,
     mem=harness-memory, index=harness-memory-index, login=harness-oauth
 |%
 ::  Values the populated fixtures hold at their default on purpose, each with
@@ -16,11 +16,17 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape. Every top-level field and every field of
-::  a nested record holds a value that is not its default, and every
-::  collection has an entry whose fields are set.
+::  The head's current saved shape: the fixture below after the update that
+::  made model settings optional. No recorded configuration there equals the
+::  defaults, so each keeps its model settings.
 ++  populated
   ^-  state-0
+  (pin-saved populated-f0)
+::  The head's shape before that update. Every top-level field and every
+::  field of a nested record holds a value that is not its default, and every
+::  collection has an entry whose fields are set.
+++  populated-f0
+  ^-  state-f0
   :*  %0
       (my ~[[%'AGENTS.md' 'Agents layer.'] [%'SOUL.md' 'Soul layer.']])
       knowledge
@@ -233,7 +239,7 @@
 ::
 ++  project-p0
   ^-  state-p0
-  =/  p  populated
+  =/  p  populated-f0
   [%0 +>.p]
 ::  Before runs became optional, every schedule held a bare count.
 ++  project-s0
@@ -387,6 +393,8 @@
       (expect-eq !>((my ~[[%'AGENTS.md' long]])) !>(prompts.loaded))
       (expect-eq !>(long) !>(system.defaults.loaded))
   ==
+++  test-state-f0-upgrade-pins-each-configuration-and-keeps-every-field
+  (expect-reload !>(populated-f0) expected-current)
 ++  test-state-p0-upgrade-keeps-every-field
   (expect-reload !>(project-p0) expected-p0)
 ::  Every bot inherits the same default instructions after any upgrade: they
@@ -586,10 +594,20 @@
   ?:  =(openai-legacy url.cfg)  cfg(url 'https://api.openai.com/v1/responses')
   ?:  =(anthropic-legacy url.cfg)  cfg(url 'https://api.anthropic.com/v1/messages')
   cfg
+++  upgrade-session-config
+  |=  own=session-config:h
+  ^-  session-config:h
+  =?  system.own  =(legacy-memory-system system.own)  default-system:policy
+  ?~  model.own  own
+  ?:  =(openai-legacy url.u.model.own)
+    own(url.u.model 'https://api.openai.com/v1/responses')
+  ?:  =(anthropic-legacy url.u.model.own)
+    own(url.u.model 'https://api.anthropic.com/v1/messages')
+  own
 ++  upgrade-event
   |=  e=event:h
   ^-  event:h
-  ?:  ?=(%config-replaced -.e)  e(config (upgrade-config config.e))
+  ?:  ?=(%config-replaced -.e)  e(config (upgrade-session-config config.e))
   ?:  ?=(%llm-routed -.e)  e(config (upgrade-config config.e))
   e
 ++  upgrade-job
@@ -610,7 +628,52 @@
     reverse  (turn reverse.old upgrade-event)
     forward  (turn forward.old upgrade-event)
     incoming  (turn incoming.old upgrade-event)
-    view  view(config (upgrade-config config.view))
+    view  view(config (upgrade-session-config config.view))
+  ==
+::  The update to optional model settings, for a save whose recorded
+::  configurations all differ from its defaults: each keeps its own.
+++  pin-event
+  |=  e=event-f0
+  ^-  event:h
+  ?:  ?=(%config-replaced -.e)  e(config (pin:hl config.e))
+  e
+++  pin-job
+  |=  job=job-f0
+  ^-  job:memory
+  job(log (turn log.job pin-event), stop (turn stop.job pin-event))
+++  pin-pending
+  |=  pending=pending-f0
+  ^-  pending:memory
+  pending(job (pin-job job.pending))
+++  pin-saved
+  |=  old=state-f0
+  ^-  state-0
+  =/  k  knowledge.old
+  =/  dreaming  dreaming.maintenance.k
+  =/  knowledge=state:memory
+    %=  k
+      maintenance
+        :-  dreaming(buffered (~(run by buffered.dreaming) pin-job))
+        (~(run by compactions.maintenance.k) pin-pending)
+      cursors  (~(run by cursors.k) |=(log=(list event-f0) (turn log pin-event)))
+      jobs  (~(run by jobs.k) pin-job)
+      pending  (bind pending.k pin-pending)
+    ==
+  =/  conversation
+    |=  c=conversation-f0
+    ^-  conversation:cp
+    %=  c
+      seen  (turn seen.c pin-event)
+      reverse  (turn reverse.c pin-event)
+      forward  (turn forward.c pin-event)
+      incoming  (turn incoming.c pin-event)
+      view  view.c(config (pin:hl config.view.c))
+    ==
+  %=  old
+    sessions
+      (~(run by sessions.old) |=(s=session-f0 `session:h`s(log (turn log.s pin-event))))
+    knowledge  knowledge
+    corpus  corpus.old(scopes (~(run by scopes.corpus.old) conversation))
   ==
 ::  The record name the memory import gives a note.
 ++  import-name
@@ -641,7 +704,7 @@
   ^-  config:h
   (legacy-config 'session' 'connected://laptop' legacy-memory-system)
 ++  routed-events
-  ^-  (list event:h)
+  ^-  (list event-f0)
   :~  [%llm-routed 2 (legacy-config 'routed' openai-legacy 'Routed system.')]
       [%config-replaced runner-config]
   ==
@@ -651,7 +714,7 @@
       [%user '/remember deploy Ship on Fridays.']
   ==
 ++  alpha-log
-  ^-  (list event:h)
+  ^-  (list event-f0)
   :*  [%memory-set 'deploy' `'Ship on Fridays.']
       [%input-received alpha-input]
       [%llm-completed 2 %stop [10 5] [%assistant 'Done.' ~]]
@@ -659,7 +722,7 @@
   ==
 ++  memory-job
   |=  [sid=@t input=@uv at=@ud]
-  ^-  job:memory
+  ^-  job-f0
   :*  sid
       input
       ~[[%config-replaced (legacy-config (cat 3 sid '-log') openai-legacy 'Job log system.')]]
@@ -674,7 +737,7 @@
   ==
 ++  memory-pending
   |=  [sid=@t input=@uv id=@ud]
-  ^-  pending:memory
+  ^-  pending-f0
   :*  id
       (memory-job sid input id)
       (legacy-config (cat 3 sid '-pending') openai-legacy 'Pending system.')
@@ -684,7 +747,7 @@
   ==
 ++  memory-postings  ((on @ud @t) lte)
 ++  knowledge
-  ^-  state:memory
+  ^-  memory-f0
   :*  :-  [& `~2026.11.2 (my ~[['beta' (memory-job 'beta' 0v12 2)]]) `~2026.10.30 4]
       (my ~[['gamma' (memory-pending 'gamma' 0v13 3)]])
       %-  my
@@ -725,7 +788,10 @@
       %-  my
       :~  :-  'attempt-1'
           :_  [~2026.10.31 & &]
-          ['laptop' 'alpha' 2 %turn 'attempt-1' (sham (turn routed-events upgrade-event)) s+'Body']
+          :*  'laptop'  'alpha'  2  %turn  'attempt-1'
+              (sham (turn (turn routed-events pin-event) upgrade-event))
+              s+'Body'
+          ==
       ==
       `~2026.11.4
   ==
@@ -887,7 +953,7 @@
   [~[%skills] `(cat 3 name '-model') 1.000 (sy ~[name])]
 ++  corpus-postings  ((on cursor:cp @ud) cursor-lte:cp)
 ++  corpus
-  ^-  state:cp
+  ^-  corpus-f0
   :*  :*  %-  my
           :~  :-  0
               :+  (my ~[[1 [[0v1a 2 `0] 'alice']]])
@@ -913,7 +979,7 @@
   ^-  compaction-plan:h
   [5 4 300 0v5 100 40 'https://summary.example' 'summary-model' `0v4a]
 ++  conversation
-  ^-  conversation:cp
+  ^-  conversation-f0
   =/  plan  compaction-plan
   :*  'alpha'
       ~[[%config-replaced (legacy-config 'seen' openai-legacy 'Seen system.')]]

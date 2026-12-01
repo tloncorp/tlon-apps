@@ -1,29 +1,35 @@
 /-  h=harness
 /+  *test, hl=harness, hs=harness-session, hp=harness-provider, hj=harness-json
 |%
+::  A replayed view as a request sees it; the logs here record complete
+::  configurations, so no defaults are filled in.
+++  replay
+  |=  log=(list event:h)
+  ^-  view:h
+  (resolve-view:hs (play:hl log) *config:h)
 ++  test-outcome-waits-for-effects
-  =/  v=view:h  *view:h
+  =/  v=stored-view:h  *stored-view:h
   =/  pending  (outcome:hl v(pending `[0 %turn]))
   =/  tools  (outcome:hl v(wait (silt ~['call'])))
   (expect !>(&(=(~ pending) =(~ tools))))
 ++  test-outcome-requires-a-final-answer
-  =/  v=view:h  *view:h
+  =/  v=stored-view:h  *stored-view:h
   =/  expected=(unit outcome:h)  `[%failure 'Session ended without a response']
   (expect-eq !>(expected) !>((outcome:hl v)))
 ++  test-outcome-preserves-empty-reply
-  =/  v=view:h  *view:h
+  =/  v=stored-view:h  *stored-view:h
   =/  expected=(unit outcome:h)  `[%reply '']
   (expect-eq !>(expected) !>((outcome:hl v(items ~[[%assistant '' ~]]))))
 ++  test-outcome-does-not-call-tool-requests-replies
-  =/  v=view:h  *view:h
+  =/  v=stored-view:h  *stored-view:h
   =/  result  (outcome:hl v(items ~[[%assistant 'working' ~[['call' 'http_fetch' '{}']]]]))
   (expect !>(?=([~ %failure *] result)))
 ++  test-outcome-cancellation-survives-config-edit
-  =/  v  (play:hl [[%config-replaced *config:h] interrupted-tools])
+  =/  v  (play:hl [[%config-replaced *session-config:h] interrupted-tools])
   =/  expected=(unit outcome:h)  `[%cancelled 'cancelled by client']
   (expect-eq !>(expected) !>((outcome:hl v)))
 ++  test-outcome-error-is-terminal
-  =/  v=view:h  *view:h
+  =/  v=stored-view:h  *stored-view:h
   =/  expected=(unit outcome:h)  `[%failure 'provider failed']
   (expect-eq !>(expected) !>((outcome:hl v(err `'provider failed'))))
 ++  test-a-reply-says-nothing-only-when-blank-or-the-no-reply-token
@@ -93,7 +99,7 @@
   ^-  (list event:h)
   %-  flop
   ^-  (list event:h)
-  :~  [%config-replaced *config:h]
+  :~  [%config-replaced *session-config:h]
       [%input-admitted [%user 'one']]
       [%llm-completed 0 %stop [10 2] [%assistant 'first' ~]]
       [%input-admitted [%user 'two']]
@@ -104,12 +110,12 @@
       [%compaction-completed 3 'summary']
   ==
 ++  test-transcript-survives-compaction
-  =/  context  items:(play:hl history)
+  =/  context  items:(replay history)
   =/  transcript  (transcript-items:hl history)
   (expect !>(&(=(7 (lent transcript)) (lth (lent context) (lent transcript)))))
 ++  test-replay-order-and-usage
-  =/  view  (play:hl history)
-  =/  before  (play:hl (slag 1 history))
+  =/  view  (replay history)
+  =/  before  (replay (slag 1 history))
   =/  expected=(list item:h)
     :~  [%assistant 'first' ~]  [%user 'two']  [%assistant 'second' ~]  [%user 'three']
         [%assistant 'third' ~]  [%user 'four']
@@ -136,7 +142,7 @@
       (check-advance history)
       (check-advance interrupted-tools)
       %-  check-advance
-      [[%input-admitted [%user 'continue']] [%config-replaced *config:h] interrupted-tools]
+      [[%input-admitted [%user 'continue']] [%config-replaced *session-config:h] interrupted-tools]
       %-  check-advance
       :~  [%llm-failed 0 'failed']  [%llm-reasoning 0 'provider' 'model' 'opaque']
           [%llm-requested 0 %turn]
@@ -149,7 +155,7 @@
 ++  test-branch-keeps-prefix
   =/  result  (branch:hs 'parent' [history 4] 3)
   ?>  ?=(%& -.result)
-  =/  view  (play:hl log.p.result)
+  =/  view  (replay log.p.result)
   %-  expect
   !>  ?&  =(`[from='parent' at=3] origin.view)  =(2 (lent items.view))  =(~ pending.view)
           =(~ (next:hs view ~ ~))
@@ -208,7 +214,7 @@
   ^-  (list event:h)
   %-  flop
   ^-  (list event:h)
-  :~  [%config-replaced *config:h]
+  :~  [%config-replaced *session-config:h]
       [%input-admitted [%user 'start']]
       :*  %llm-completed  0  %tool-calls  [1 1]
           :*  %assistant  ''
@@ -223,36 +229,36 @@
       [%cancelled ~ (silt ~['pending']) 'cancelled by client']
   ==
 ++  test-cancel-closes-all-unfinished-calls
-  =/  v  (play:hl interrupted-tools)
+  =/  v  (replay interrupted-tools)
   =/  results  (skim items.v |=(it=item:h ?=(%tool -.it)))
   %-  expect
   !>  ?&  =(3 (lent results))  =(~ wait.v)  =(~ pending.v)  =(~ (open-calls:hl items.v))
           =(~ (next:hs v ~ interrupted-tools))  =(items.v (transcript-items:hl interrupted-tools))
       ==
 ++  test-cancel-preserves-completed-results
-  =/  v  (play:hl interrupted-tools)
+  =/  v  (replay interrupted-tools)
   =/  results  (skim items.v |=(it=item:h ?=(%tool -.it)))
   ?>  ?=(^ results)
   (expect-eq !>(`item:h`[%tool 'done' 'http_fetch' 'HTTP 200']) !>(i.results))
 ++  test-new-input-after-cancel-does-not-repeat-tools
   =/  cfg=config:h  *config:h
   =.  max-context.cfg  100.000
-  =/  log  [[%input-admitted [%user 'new request']] [%config-replaced cfg] interrupted-tools]
-  =/  v  (play:hl log)
+  =/  log  [[%input-admitted [%user 'new request']] [%config-replaced (pin:hl cfg)] interrupted-tools]
+  =/  v  (replay log)
   (expect-eq !>(`(unit step:h)`[~ %turn ~]) !>((next:hs v ~ log)))
 ++  test-config-does-not-retry-provider-failure
   =/  log=(list event:h)
-    :~  [%config-replaced *config:h]  [%llm-failed 0 'http error 401']
+    :~  [%config-replaced *session-config:h]  [%llm-failed 0 'http error 401']
         [%input-admitted [%user 'hello']]
     ==
-  =/  v  (play:hl log)
+  =/  v  (replay log)
   (expect !>(&(=(`'http error 401' err.v) =(~ (next:hs v ~ log)))))
 ++  test-recorded-continuation-clears-prior-failure
   =/  log=(list event:h)
-    ~[[%llm-requested 1 %turn] [%config-replaced *config:h] [%llm-failed 0 'http error 401']]
-  (expect-eq !>(`(unit @t)`~) !>(err:(play:hl log)))
+    ~[[%llm-requested 1 %turn] [%config-replaced *session-config:h] [%llm-failed 0 'http error 401']]
+  (expect-eq !>(`(unit @t)`~) !>(err:(replay log)))
 ++  test-config-does-not-resume-cancelled-work
-  =/  v  (play:hl [[%config-replaced *config:h] interrupted-tools])
+  =/  v  (replay [[%config-replaced *session-config:h] interrupted-tools])
   (expect-eq !>(`(unit step:h)`~) !>((next:hs v ~ ~)))
 ++  test-repeated-cancel-does-not-duplicate-receipts
   =/  log  [[%cancelled ~ ~ 'again'] interrupted-tools]
@@ -266,7 +272,7 @@
         ==
         [%input-received [0v7 [%acp 'client'] `~zod ~ ~2026.10.2 [%user 'next']]]
         [%cancelled ~ ~ 'repeated interruption']
-        [%config-replaced *config:h]
+        [%config-replaced *session-config:h]
     ==
   =.  log  (weld log interrupted-tools)
   =/  closed
@@ -299,10 +305,10 @@
     (~(got by p.row) 'id')
   (expect-eq !>((lent ids)) !>((lent ~(tap in (silt ids)))))
 ++  test-idle-head-does-not-evaluate-provider-budget
-  =/  v  (play:hl interrupted-tools)
+  =/  v  (replay interrupted-tools)
   (expect-eq !>(`(unit step:h)`~) !>((decide:hl v |=(~ !!))))
 ++  test-head-accepts-an-independent-budget-policy
-  =/  v  (play:hl (slag 1 history))
+  =/  v  (replay (slag 1 history))
   =.  max-context.config.v  100
   =/  small  (decide:hl v |=(~ 0))
   =/  large  (decide:hl v |=(~ 1.000))

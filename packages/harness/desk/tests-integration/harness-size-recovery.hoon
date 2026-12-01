@@ -2,7 +2,7 @@
 ::  tests do. A provider's size rejection compacts and re-issues the turn in
 ::  the same event; these tests assert the emitted requests and settlement.
 /-  h=harness, *harness-store, renew=harness-oauth, ac=acp, r=harness-runner
-/+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
+/+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
     failure=harness-failure, context=harness-context, pw=harness-provider-wire,
     lcm=harness-lcm
 /=  head  /app/harness
@@ -92,7 +92,7 @@
   ^-  state-0
   =/  s  *state-0
   %=  s  defaults  cfg  local-mcp-seen  1  provider-keys  (my ~[['openrouter' 'fixture-key']])
-    sessions  (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
+    sessions  (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])
   ==
 ::  One completed exchange, so the planner has a cut to summarize.
 ::
@@ -103,7 +103,7 @@
   =/  log=(list event:h)
     :~  [%llm-completed 0 %stop [0 0] [%assistant reply ~]]
         [%input-admitted [%user question]]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   s(sessions (my ~[['fixture' [log 1]]]))
 ++  long-history
@@ -180,7 +180,7 @@
   =/  history=(list event:h)
     :~  [%llm-completed 0 %stop [0 0] [%assistant 'Earlier answer.' ~]]
         [%input-admitted [%user 'Earlier question.']]
-        [%config-replaced config]
+        [%config-replaced (pin:hl config)]
     ==
   ;<  *  bind:m  (setup initial(sessions (my ~[['fixture' [history 1]]])))
   ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
@@ -343,7 +343,7 @@
         ==
         [%tool-completed id 'current_time' (rap 3 (reap 100 'Ten bytes.'))]
     ==
-  =/  opening=(list event:h)  ~[[%config-replaced cfg] [%input-admitted [%user question]]]
+  =/  opening=(list event:h)  ~[[%config-replaced (pin:hl cfg)] [%input-admitted [%user question]]]
   =/  pending=(list event:h)  ~[[%llm-requested 7 %turn] [%llm-routed 7 cfg]]
   =/  batches=(list event:h)  (zing (turn (gulf 1 6) batch))
   =/  chronological=(list event:h)  :(weld opening batches pending)
@@ -371,7 +371,7 @@
   ;<  fourth=http-card:renew  bind:m  (recover-once wire.third 'Checkpoint four.')
   ;<  last=(list card)  bind:m  (respond fourth too-large)
   ;<  log=(list event:h)  bind:m  get-log
-  =/  view  (play:hl log)
+  =/  view  (resolve-view:hs (play:hl log) *config:h)
   ::  Only the bound stops recovery: the planner still has a cut.
   =/  fifth
     %:  plan:context
@@ -697,7 +697,7 @@
         [%llm-routed 1 cfg]
         [%llm-requested 1 %turn]
         [%input-admitted [%user 'Fetch the page']]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   =/  initial  (fixture cfg)
   ;<  *  bind:m  (setup initial(sessions (my ~[['fixture' [log 2]]])))
@@ -883,7 +883,7 @@
   =/  items  items:(play:hl log)
   ;<  configured=(list card)  bind:m
     %+  do-poke  %harness-action
-    !>(`action:h`[%config 'fixture' cfg(max-context 1.000.000) ~s30])
+    !>(`action:h`[%config 'fixture' (pin:hl cfg(max-context 1.000.000)) ~s30])
   ;<  retried=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
   =/  again  (snag 0 (requests retried))
   ?>  ?=([[%halted *] *] halted)

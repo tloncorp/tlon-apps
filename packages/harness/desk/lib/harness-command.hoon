@@ -2,7 +2,7 @@
 ::  Only ingress calls this module. Tool output and model-generated text are
 ::  never interpreted as commands. No credentials, I/O or execution authority.
 /-  h=harness
-/+  hp=harness-provider, failure=harness-failure, context=harness-context, memory=harness-memory,
+/+  hl=harness, hp=harness-provider, failure=harness-failure, context=harness-context, memory=harness-memory,
     policy=harness-defaults
 |%
 +$  command  [name=@t arg=@t]
@@ -58,8 +58,8 @@
   :~  '/help — list commands\0a'
       '/status — model, tool grants and token usage\0a'
       '/model — show this conversation\'s model\0a'
-      '/model <id> — change model within the current provider\0a'
-      '/model default — use the default provider and model\0a'
+      '/model <id> — set this conversation\'s model within the current provider\0a'
+      '/model default — follow the default provider and model, including later changes\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
       '/memory [query|on|off] — inspect or control shared memory\0a'
@@ -132,7 +132,7 @@
   (rap 3 (provider-for-url:hp url.config) ' / ' model.config ~)
 ++  run
   |=  [parsed=command view=view:h defaults=config:h]
-  ^-  [config=(unit config:h) body=@t]
+  ^-  [config=(unit session-config:h) body=@t]
   ?+  name.parsed  [~ 'Unknown command. Send /help for the available commands.']
     %help  [~ ?:(=('' arg.parsed) help 'Usage: /help')]
       %stop
@@ -143,28 +143,27 @@
     ==
   ::
       %model
-    ?:  =('' arg.parsed)  [~ (cat 3 'Model: ' (model-label config.view))]
-    =/  =config:h  config.view
+    ?:  =('' arg.parsed)
+      :-  ~
+      %+  rap  3
+      :~  'Model: '  (model-label config.view)
+          ?~(model.own.view ' (the default)' ' (set for this conversation)')
+      ==
     ?:  =('default' arg.parsed)
-      =.  config
-        %=  config
-          url  url.defaults
-          model  model.defaults
-          key  ''
-          headers  headers.defaults
-          max-context  max-context.defaults
-        ==
-      [`config (cat 3 'Using default model: ' (model-label config))]
+      :-  `own.view(model ~)
+      (cat 3 'Using the default model, including later changes: ' (model-label defaults))
     ?:  |((gth (met 3 arg.parsed) 256) (lien (trip arg.parsed) whitespace))
       [~ 'Usage: /model <model-id> or /model default']
-    ::  Keep a known context size for the same model. A typed, uncatalogued
-    ::  model gets the same conservative fallback as the settings client.
-    =.  config
-      %=  config
+    ::  The model in use, endpoint and fallbacks included, becomes this
+    ::  conversation's own. Keep a known context size for the same model; a
+    ::  typed, uncatalogued model gets the settings client's fallback.
+    =/  settings  (model-of:hl config.view)
+    =.  settings
+      %=  settings
         model  arg.parsed
-        max-context  ?:(=(arg.parsed model.config) max-context.config fallback-context:policy)
+        max-context  ?:(=(arg.parsed model.settings) max-context.settings fallback-context:policy)
       ==
-    [`config (cat 3 'Model set to: ' (model-label config))]
+    [`own.view(model `settings) (cat 3 'Model set to: ' (model-label config.view(model arg.parsed)))]
   ==
 ++  advertised
   ^-  json

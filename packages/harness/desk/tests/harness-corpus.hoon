@@ -74,7 +74,7 @@
   =.  key.cfg  'secret-credential'
   =/  events=(list event:h)
     :~  [%llm-failed 1 'private-provider-secret']
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   =/  db  (drain (capture:corpus *state:c 'private' events))
   (expect-eq !>(0) !>(count.db))

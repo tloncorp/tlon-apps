@@ -67,6 +67,24 @@
       max-context=@ud     ::  provider window (catalog or fallback)
       tools=(list tool-grant)
   ==
+::  The model part of a config.
+::
++$  model-settings
+  $:  zdr=$~(| ?)
+      fallbacks=(list model-choice)
+      url=@t
+      model=@t
+      headers=(list [name=@t value=@t])
+      max-context=@ud
+  ==
+::  What a session stores. A session without model settings of its own uses
+::  the defaults' as they are at each request; one with them is pinned.
+::
++$  session-config
+  $:  model=(unit model-settings)
+      system=@t
+      tools=(list tool-grant)
+  ==
 ::  The default instructions, as the named files Tlon's System Prompts
 ::  screen edits. An empty layer is absent, so equal texts compare equal.
 ::
@@ -158,10 +176,12 @@
       at=@da
       =item
   ==
-::  the closed event vocabulary
+::  the closed event vocabulary, over the shape of a recorded configuration
 ::
-+$  event
-  $%  [%config-replaced =config]
++$  event  (event-of session-config)
+++  event-of
+  |$  [settings]
+  $%  [%config-replaced config=settings]
       [%input-admitted =item]
       [%input-received input=admitted-input]
       ::  Bounded source material captured at admission, never a human command.
@@ -192,10 +212,15 @@
 ::  a session: the log is the state, newest event first
 ::
 +$  session  [log=(list event) next-req=@ud]
-::  derived view, a fold over the log
+::  derived view, a fold over the log. The fold yields the recorded
+::  configuration; readers get it with the defaults filled in, alongside the
+::  session's own record.
 ::
-+$  view
-  $:  =config
++$  stored-view  (view-of session-config)
++$  view  [own=session-config (view-of config)]
+++  view-of
+  |$  [settings]
+  $:  config=settings
       route=(unit [req=@ud =config])
       summary=(unit @t)
       items=(list item)
@@ -225,7 +250,7 @@
 ::  pokes
 ::
 +$  action
-  $%  [%new sid=session-id =config js-timeout=@dr]
+  $%  [%new sid=session-id config=session-config js-timeout=@dr]
       [%send sid=session-id text=@t]
       [%fork from=session-id to=session-id]
       [%fork-at from=session-id to=session-id at=@ud]
@@ -236,7 +261,7 @@
       [%fence-actor sid=session-id actor=@t]
       [%delete sid=session-id]
       [%retry sid=session-id]
-      [%config sid=session-id =config js-timeout=@dr]
+      [%config sid=session-id config=session-config js-timeout=@dr]
       [%timer-set sid=session-id name=@ta in=@dr every=(unit @dr) prompt=@t]
       [%timer-cancel sid=session-id name=@ta]
       [%skill-add name=@t desc=@t body=@t]

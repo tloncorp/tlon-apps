@@ -44,7 +44,7 @@
 ++  history
   |=  turns=@ud
   ^-  (list event:h)
-  =/  log=(list event:h)  ~[[%config-replaced builtin-config:defaults]]
+  =/  log=(list event:h)  ~[[%config-replaced (pin:hl builtin-config:defaults)]]
   |-  ^-  (list event:h)
       ?:  =(0 turns)  log
       =/  id=@uv  `@uv`turns
@@ -95,7 +95,7 @@
     (advance:hl events view)
   =/  snapshot
     ~>  %bout.[1 'perf-unchanged-snapshot-8193-events']
-    (snapshot:hs [log 1] `8.193 (play:hl log))
+    (snapshot:hs [log 1] `8.193 (resolve-view:hs (play:hl log) *config:h))
   =/  full
     ~>  %bout.[1 'perf-first-history-page-8193-events']
     (history:hs [log 1] ~)

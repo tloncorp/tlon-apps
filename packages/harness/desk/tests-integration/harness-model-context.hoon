@@ -1,6 +1,6 @@
 ::  Catalog metadata updates capacity without admitting or retrying model work.
 /-  h=harness, *harness-store, renew=harness-oauth
-/+  *test-agent, policy=harness-defaults, hl=harness, auth=harness-auth, mc=harness-model-context
+/+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, auth=harness-auth, mc=harness-model-context
 /=  head  /app/harness
 |%
 ::  Load the fixture as ~zod; every scry answers %.n, as the old sandbox did.
@@ -28,13 +28,13 @@
     :~  [%llm-failed 0 'context budget exhausted']
         [%llm-requested 0 %turn]
         [%input-admitted [%user 'Keep the current request']]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   =/  waiting=(list event:h)
     :~  [%llm-routed 0 cfg]
         [%llm-requested 0 %turn]
         [%input-admitted [%user 'Wait for my response']]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   %=  saved
     defaults  cfg(model 'gpt-6-astra', max-context 272.000)
@@ -46,8 +46,8 @@
       %-  my
       :~  ['failed' [failed 1]]
           ['pending' [waiting 1]]
-          ['unknown' [~[[%config-replaced cfg(model 'unknown', max-context 123.456)]] 0]]
-          ['custom' [~[[%config-replaced cfg(url 'https://example.test/responses')]] 0]]
+          ['unknown' [~[[%config-replaced (pin:hl cfg(model 'unknown', max-context 123.456))]] 0]]
+          ['custom' [~[[%config-replaced (pin:hl cfg(url 'https://example.test/responses'))]] 0]]
       ==
   ==
 ++  requests
@@ -76,7 +76,7 @@
   ;<  saved=state-0  bind:m  get-state
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response catalog])
   ;<  repeated=state-0  bind:m  get-state
-  =/  failed  (play:hl log:(~(got by sessions.saved) 'failed'))
+  =/  failed  (resolve-view:hs (play:hl log:(~(got by sessions.saved) 'failed')) defaults.saved)
   =/  pending  (play:hl log:(~(got by sessions.saved) 'pending'))
   ?>  ?&  ?=(^ peer-base.saved)
           ?=(^ compaction.summary-models.saved)

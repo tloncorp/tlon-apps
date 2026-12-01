@@ -23,7 +23,7 @@
     local-mcp-seen  1
     provider-keys  (my ~[['openrouter' 'fixture-key']])
     sessions  %-  my
-              ~[['first' [~[[%config-replaced cfg]] 0]] ['second' [~[[%config-replaced cfg]] 0]]]
+              ~[['first' [~[[%config-replaced (pin:hl cfg)]] 0]] ['second' [~[[%config-replaced (pin:hl cfg)]] 0]]]
   ==
 ++  response
   |=  text=@t
@@ -216,7 +216,7 @@
   =/  initial  fixture
   =/  cfg  defaults.initial
   =/  log=(list event:h)
-    :~  [%config-replaced cfg]
+    :~  [%config-replaced (pin:hl cfg)]
         :-  %input-received
         :*  0v1  [%poke ~zod]  `~zod  ~  ~2026.10.7
             [%user 'Provisioning requires privacy. Keep this constraint for future projects.']

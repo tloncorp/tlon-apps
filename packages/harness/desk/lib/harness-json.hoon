@@ -69,13 +69,33 @@
       ['max-context' (numb:enjs:format max-context.config)]
       ['tools' %a (turn tools.config grant-json)]
   ==
+::  A session's configuration as a client reads and sends it back. Without
+::  model settings of its own, the model fields are left out, so sending the
+::  record back does not pin it; model-in-use names the model either way.
+::
+++  session-config-json
+  |=  [own=session-config:h in-use=config:h]
+  ^-  json
+  =/  base  (config-json in-use)
+  ?>  ?=(%o -.base)
+  =?  p.base  ?=(~ model.own)
+    %-  malt
+    %+  skip  ~(tap by p.base)
+    |=  [key=@t *]
+    ?=(?(%zdr %fallbacks %url %model %headers %max-context) key)
+  :-  %o
+  %+  ~(put by p.base)  'model-in-use'
+  %-  pairs:enjs:format
+  :~  ['url' %s url.in-use]
+      ['model' %s model.in-use]
+  ==
 ::  json for the ui: full session view (key withheld)
 ::
 ++  view-json
   |=  [view=view:h js-timeout=@dr]
   ^-  json
   ::  Configuration has one projection, including its credential redaction.
-  =/  base  (config-json config.view)
+  =/  base  (session-config-json own.view config.view)
   ?>  ?=(%o -.base)
   :-  %o
   %-  ~(gas by p.base)
@@ -178,7 +198,8 @@
       %config-replaced
     %-  pairs:enjs:format
     :~  ['type' %s 'config']
-        ['model' %s model.config.event]
+        ::  Null while the session uses the default model.
+        ['model' ?~(model.config.event ~ [%s model.u.model.config.event])]
     ==
       %cancelled
     %-  pairs:enjs:format
@@ -426,17 +447,20 @@
   =/  duration  (cu |=(seconds=@ud `@dr`(mul seconds ~s1)) ni)
   ::  decode [sid config js-timeout] with js-timeout optional (seconds;
   ::  absent -> ~s30). the timeout persists per-session outside config.
-  =/  session-config
+  =/  session-record
     |=  object=json
-    ^-  [session-id:h config:h @dr]
+    ^-  [session-id:h session-config:h @dr]
     ?>  ?=(%o -.object)
     =/  timeout  (~(get by p.object) 'js-timeout')
+    =/  [key=@t config=session-config:h]  (json-session-config object)
+    ::  These actions carry no credential; harness/credential/set does.
+    ?>  =('' key)
     :+  (so:dejs:format (~(got by p.object) 'sid'))
-      (json-config object)
+      config
     ?~(timeout ~s30 (mul (ni:dejs:format u.timeout) ~s1))
   %.  input
   %-  of
-  :~  new+session-config
+  :~  new+session-record
       send+(ot ~[sid+so text+so])
       fork+(ot ~[from+so to+so])
       fork-at+(ot ~[from+so to+so at+ni])
@@ -444,7 +468,7 @@
       cancel+(ot ~[sid+so])
       delete+(ot ~[sid+so])
       retry+(ot ~[sid+so])
-      config+session-config
+      config+session-record
       timer-set+(ot ~[sid+so name+(su sym) in+duration every+(mu duration) prompt+so])
       timer-cancel+(ot ~[sid+so name+(su sym)])
       skill-add+(ot ~[name+so desc+so body+so])
@@ -474,6 +498,27 @@
   :+  ?~(zdr | (bo u.zdr))
     ?~(fallbacks ~ (parse:routing u.fallbacks))
   (decode input)
+::  A session's configuration from a client, with any key it sends. The
+::  model fields are optional together: with any of them the session is
+::  pinned to them, without them it uses the defaults' and takes no key.
+::
+++  json-session-config
+  |=  input=json
+  ^-  [key=@t session-config:h]
+  =,  dejs:format
+  ?>  ?=(%o -.input)
+  =/  key=@t
+    =/  raw  (~(get by p.input) 'key')
+    ?~(raw '' (so u.raw))
+  =/  pinned
+    %+  lien  `(list @t)`~['zdr' 'fallbacks' 'url' 'model' 'headers' 'max-context']
+    |=(field=@t (~(has by p.input) field))
+  ?.  pinned
+    ?>  =('' key)
+    :-  key
+    ^-  session-config:h
+    [~ ((ot ~[system+so tools+(ar json-grant)]) input)]
+  [key (pin:hl (json-config [%o (~(put by p.input) 'key' [%s key])]))]
 ++  grant-json
   |=  grant=tool-grant:h
   ^-  json

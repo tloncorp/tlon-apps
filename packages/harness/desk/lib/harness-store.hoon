@@ -2,7 +2,8 @@
 /-  *harness-store, cron=harness-cron
 /-  h=harness, c=harness-corpus
 /-  runner=harness-runner, memory=harness-memory
-/+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index
+/+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index,
+    hl=harness
 |%
 ++  load
   |=  saved=vase
@@ -55,7 +56,7 @@
     reverse  (turn reverse.old migrate-event)
     forward  (turn forward.old migrate-event)
     incoming  (turn incoming.old migrate-event)
-    view  view(config (migrate-config config.view), route route)
+    view  view(config (migrate-session-config config.view), route route)
   ==
 ++  memory-migration-system
   ^-  @t
@@ -117,15 +118,24 @@
 ++  migrate-config
   |=  cfg=config:h
   =?  system.cfg  =(memory-migration-system system.cfg)  default-system:policy
-  ?:  =('https://api.openai.com/v1/chat/completions' url.cfg)
-    cfg(url 'https://api.openai.com/v1/responses')
-  ?:  =('https://api.anthropic.com/v1/chat/completions' url.cfg)
-    cfg(url 'https://api.anthropic.com/v1/messages')
-  cfg
+  cfg(url (migrate-url url.cfg))
+++  migrate-session-config
+  |=  own=session-config:h
+  =?  system.own  =(memory-migration-system system.own)  default-system:policy
+  ?~  model.own  own
+  own(url.u.model (migrate-url url.u.model.own))
+++  migrate-url
+  |=  url=@t
+  ^-  @t
+  ?:  =('https://api.openai.com/v1/chat/completions' url)
+    'https://api.openai.com/v1/responses'
+  ?:  =('https://api.anthropic.com/v1/chat/completions' url)
+    'https://api.anthropic.com/v1/messages'
+  url
 ++  migrate-event
   |=  e=event:h
   ^-  event:h
-  ?:  ?=(%config-replaced -.e)  e(config (migrate-config config.e))
+  ?:  ?=(%config-replaced -.e)  e(config (migrate-session-config config.e))
   ?:  ?=(%llm-routed -.e)  e(config (migrate-config config.e))
   e
 ++  envelope
@@ -133,13 +143,73 @@
   ^-  state-0
   =/  current  (mole |.(!<(state-0 saved)))
   ?^  current  (migrate-memory-prefixes u.current)
-  (migrate-memory-prefixes (migrate-prompts (envelope-before-prompts saved)))
+  (migrate-memory-prefixes (migrate-model-settings (envelope-before-model-settings saved)))
+++  envelope-before-model-settings
+  |=  saved=vase
+  ^-  state-f0
+  =/  current  (mole |.(!<(state-f0 saved)))
+  ?^  current  u.current
+  (migrate-prompts (envelope-before-prompts saved))
+::  Once, at the update that made a session's model settings its own: a
+::  recorded configuration whose model settings equal the defaults' then
+::  uses the defaults from now on, and any other keeps its own. No session
+::  changes its model. Both sides are compared as this load upgrades them.
+::
+++  migrate-model-settings
+  |=  old=state-f0
+  ^-  state-0
+  =/  default  (model-of:hl (migrate-config defaults.old))
+  =/  settle
+    |=  cfg=config:h
+    ^-  session-config:h
+    =.  cfg  (migrate-config cfg)
+    ?:  =(default (model-of:hl cfg))  [~ system.cfg tools.cfg]
+    (pin:hl cfg)
+  =/  event
+    |=  e=event-f0
+    ^-  event:h
+    ?:  ?=(%config-replaced -.e)  e(config (settle config.e))
+    e
+  =/  relog  |=(log=(list event-f0) (turn log event))
+  =/  rejob
+    |=  old=job-f0
+    ^-  job:memory
+    old(log (relog log.old), stop (relog stop.old))
+  =/  repend
+    |=  old=pending-f0
+    ^-  pending:memory
+    old(job (rejob job.old))
+  =/  k  knowledge.old
+  =/  knowledge=state:memory
+    %=  k
+      maintenance
+        :-  dreaming.maintenance.k(buffered (~(run by buffered.dreaming.maintenance.k) rejob))
+        (~(run by compactions.maintenance.k) repend)
+      cursors  (~(run by cursors.k) relog)
+      jobs  (~(run by jobs.k) rejob)
+      pending  (bind pending.k repend)
+    ==
+  =/  rescope
+    |=  old=conversation-f0
+    ^-  conversation:c
+    %=  old
+      seen  (relog seen.old)
+      reverse  (relog reverse.old)
+      forward  (relog forward.old)
+      incoming  (relog incoming.old)
+      view  view.old(config (settle config.view.old))
+    ==
+  %=  old
+    sessions  (~(run by sessions.old) |=(s=session-f0 `session:h`s(log (relog log.s))))
+    knowledge  knowledge
+    corpus  corpus.old(scopes (~(run by scopes.corpus.old) rescope))
+  ==
 ::  The single default instructions text becomes the AGENTS.md layer, which
 ::  the load then upgrades as it does the configuration, so it composes to the
 ::  same text.
 ++  migrate-prompts
   |=  old=state-p0
-  ^-  state-0
+  ^-  state-f0
   =/  system  system.defaults.old
   [%0 ?:(=('' system) ~ (my ~[[%'AGENTS.md' system]])) +.old]
 ++  envelope-before-prompts
@@ -171,12 +241,12 @@
   ?^  current  u.current
   =/  saved-memory  (mole |.(!<(state-before-maintenance saved)))
   ?^  saved-memory
-    [%0 [maintenance:*state:memory knowledge.u.saved-memory] +>.u.saved-memory]
+    [%0 [maintenance:*memory-f0 knowledge.u.saved-memory] +>.u.saved-memory]
   (migrate-memory (envelope-before-memory saved))
 ::  The capture scheduler adds bookkeeping without rewriting saved facts,
 ::  jobs, requests, usage or conversation state.
 +$  state-before-maintenance
-  $_  [%0 knowledge==>(*state:memory +) =>(*state-m0 +)]
+  $_  [%0 knowledge==>(*memory-f0 +) =>(*state-m0 +)]
 ++  migrate-memory-prefixes
   |=  state=state-0
   ^-  state-0
@@ -195,8 +265,7 @@
   =/  db=state:memory  *state:memory
   =.  db
     %+  roll  ~(tap by sessions.old)
-    |=  [[sid=@t session=session:h] db=state:memory]
-    =.  cursors.db  (~(put by cursors.db) sid log.session)
+    |=  [[sid=@t session=session-f0] db=state:memory]
     =/  events  log.session
     =/  at  (lent events)
     =|  seen=(set @t)
@@ -219,9 +288,19 @@
           ==
         ?>  ?=(%& -.result)
         $(events t.events, at (dec at), db p.result)
-  [%0 db +.old]
+  ::  Saving touches only these; the logs stay in the shape they were saved in.
+  =/  knowledge=memory-f0  *memory-f0
+  =.  knowledge
+    %=  knowledge
+      records  records.db
+      index  index.db
+      general  general.db
+      revision  revision.db
+      cursors  (~(run by sessions.old) |=(session=session-f0 log.session))
+    ==
+  [%0 knowledge +.old]
 ++  migrate-memory-source
-  |=  [sid=@t event=@ud log=(list event:h)]
+  |=  [sid=@t event=@ud log=(list event-f0)]
   ^-  source:memory
   ?.  ?=([[%input-received *] *] log)  [sid 0v0 event ~2000.1.1 'unknown']
   =/  input  input.i.log

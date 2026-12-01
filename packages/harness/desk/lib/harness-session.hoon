@@ -5,6 +5,13 @@
 /+  head=harness, provider=harness-provider, codec=harness-json,
     failure=harness-failure, context=harness-context, lcm=harness-lcm
 |%
+::  What the session's settings are now: its recorded configuration, with the
+::  model settings of .defaults when it has none of its own.
+::
+++  resolve-view
+  |=  [stored=stored-view:h defaults=config:h]
+  ^-  view:h
+  [config.stored stored(config (fill:head config.stored defaults))]
 ::  Keep provider byte accounting out of the semantic reducer. This gate is
 ::  evaluated only if replay says inference can run, preserving cheap polls.
 ::
@@ -69,15 +76,16 @@
   ?.  ?=([[%llm-routed *] *] dispatched)  ~
   =*  route  config.i.dispatched
   ?.  &(=(url.route url.config.view) =(model.route model.config.view))  ~
-  =/  sent  (play:head dispatched)
+  ::  The request used the routed settings, whatever the session recorded.
+  =/  sent  (resolve-view (play:head dispatched) route)
   =.  memory.sent  memory.view
   =.  tools.config.sent  tools.config.view
   `(estimate:provider sent %turn skills)
 ::
 ++  inspect
-  |=  [=session:h skills=(map @t skill:h)]
+  |=  [=session:h skills=(map @t skill:h) defaults=config:h]
   ^-  [revision=@ud =view:h next=(unit step:h)]
-  =/  =view:h  (play:head log.session)
+  =/  =view:h  (resolve-view (play:head log.session) defaults)
   [(lent log.session) view (next view skills log.session)]
 ::
 ++  branch

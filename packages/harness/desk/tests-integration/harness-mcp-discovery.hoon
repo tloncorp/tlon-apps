@@ -100,7 +100,7 @@
         [%llm-completed 0 %tool-calls [1 1] [%assistant '' ~[['call' tool args]]]]
         [%llm-requested 0 %turn]
         [%input-admitted [%user 'Find a tool.']]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   =/  raw  (en:json:html (source:fixture 45 ''))
   =?  raw  =('schema' name)

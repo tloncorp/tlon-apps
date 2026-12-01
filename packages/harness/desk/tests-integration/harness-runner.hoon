@@ -94,7 +94,7 @@
   =.  cfg  cfg(url 'connected://laptop', model '', tools ~[%web])
   =/  initial  saved
   =.  initial
-    initial(defaults cfg, sessions (my ~[['channel' [~[[%config-replaced cfg]] 0]]]))
+    initial(defaults cfg, sessions (my ~[['channel' [~[[%config-replaced (pin:hl cfg)]] 0]]]))
   ;<  ~                bind:m  (setup initial)
   ;<  sent=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%send 'channel' 'Hello']))
   =/  submits
@@ -199,7 +199,7 @@
     :~  [%llm-routed 0 config]
         [%llm-requested 0 %turn]
         [%input-admitted [%user 'Hello']]
-        [%config-replaced config]
+        [%config-replaced (pin:hl config)]
     ==
   =/  job=request:r  ['laptop' 'timeout' 0 %turn 'attempt' (sham events) ~]
   =/  initial  saved

@@ -1,7 +1,7 @@
 ::  Full head execution with fixture HTTP responses; emitted network cards
 ::  are inspected, never delivered to providers or the installed agent.
 /-  *harness-store, hosted=harness-hosted, ac=acp, renew=harness-oauth
-/+  *test-agent, auth=harness-auth, ha=harness-hosted-auth, defaults=harness-defaults,
+/+  hl=harness, *test-agent, auth=harness-auth, ha=harness-hosted-auth, defaults=harness-defaults,
     ht=harness-tools, j=harness-workspace-json, settings=harness-hosted-settings
 /=  head  /app/harness
 |%
@@ -222,7 +222,7 @@
   ;<  ~  bind:m  (setup ~2026.9.17 saved)
   =/  cfg  builtin-config:defaults
   =.  cfg  cfg(tools granted, url 'https://openrouter.ai/api/v1/chat/completions', key 'fixture-key')
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' cfg ~s30]))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' (pin:hl cfg) ~s30]))
   ;<  caz=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%send 'owner' 'What tools can you use?']))
   =/  requests  (llm-bodies caz)
@@ -259,7 +259,7 @@
   ^-  form:m
   ;<  ~  bind:m  (setup ~2026.9.17 *state-0)
   =/  cfg  builtin-config:defaults
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' cfg(tools ~) ~s30]))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' (pin:hl cfg(tools ~)) ~s30]))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%send 'owner' '/status']))
   ;<  after=state-0  bind:m  get-state
   =/  replies

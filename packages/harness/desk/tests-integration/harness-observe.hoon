@@ -1,5 +1,5 @@
 /-  h=harness, l=logs, *harness-store, renew=harness-oauth
-/+  *test-agent, policy=harness-defaults
+/+  hl=harness, *test-agent, policy=harness-defaults
 /=  head  /app/harness
 |%
 ++  reports
@@ -62,7 +62,7 @@
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(key 'PRIVATE_KEY')
   =/  log=(list event:h)
-    ~[[%llm-requested 0 %turn] [%input-admitted [%user 'PRIVATE_PROMPT']] [%config-replaced cfg]]
+    ~[[%llm-requested 0 %turn] [%input-admitted [%user 'PRIVATE_PROMPT']] [%config-replaced (pin:hl cfg)]]
   =/  saved=state-0  *state-0
   =.  saved  saved(local-mcp-seen 1, sessions (my ~[['private-session' [log 1]]]))
   (setup ~2026.9.25 saved)
@@ -123,7 +123,7 @@
       fallbacks  ~[['openrouter' 'backup']]  tools  ~
     ==
   %=  s  defaults  cfg  local-mcp-seen  1  provider-keys  (my ~[['openrouter' 'fixture-key']])
-    sessions  (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
+    sessions  (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])
   ==
 ++  fallback-failed
   ^-  client-response:iris

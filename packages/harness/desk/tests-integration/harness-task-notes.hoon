@@ -1,7 +1,7 @@
 ::  Shared notes are head-local bookkeeping, not an execution lifecycle.
 ::  The full head runs under test-agent; every scry answers %.n.
 /-  h=harness, *harness-store
-/+  *test-agent, policy=harness-defaults
+/+  hl=harness, *test-agent, policy=harness-defaults
 /=  head  /app/harness
 |%
 ::  Load saved state as ~zod at now with every scry answered %.n.
@@ -37,7 +37,7 @@
   =/  saved=state-0  *state-0
   =.  saved  saved(welcome-seen 1, defaults builtin-config:policy)
   ;<  ~  bind:m  (setup ~2026.9.14 saved)
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' defaults.saved ~s30]))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' (pin:hl defaults.saved) ~s30]))
   ;<  before=state-0  bind:m  get-state
   ;<  noted=(list card)  bind:m
     (do-send 'owner' '/work task-create {"id":"note","title":"Check the forecast"}')
@@ -95,7 +95,7 @@
   =/  now  ~2026.10.1
   =/  saved=state-0  *state-0
   =.  saved  saved(local-mcp-seen 1, defaults builtin-config:policy)
-  =.  sessions.saved  (my ~[['owner' [~[[%config-replaced defaults.saved]] 0]]])
+  =.  sessions.saved  (my ~[['owner' [~[[%config-replaced (pin:hl defaults.saved)]] 0]]])
   =.  tasks.workspace.saved
     %-  my
     ~[['note' ['' 'Verify the answer' '' 7 %blocked ~ 'Evidence checked' ~ now]]]

@@ -42,7 +42,7 @@
         ==
         [%llm-requested 1 %turn]
         [%input-admitted [%user 'Read the result']]
-        [%config-replaced config]
+        [%config-replaced (pin:hl config)]
     ==
   %*  .  saved
     defaults  config

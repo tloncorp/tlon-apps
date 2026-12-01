@@ -108,7 +108,7 @@
             :*  :~  [%llm-failed 0 'provider error: overloaded_error SYNTHETIC_SECRET']
                     [%llm-requested 0 %turn]
                     [%input-received admission]
-                    [%config-replaced cfg]
+                    [%config-replaced (pin:hl cfg)]
                 ==
                 1
             ==
@@ -117,7 +117,7 @@
   =.  serving.saved  (my ~[['peer--~nec' ~[[~nec 0v1]]]])
   ;<  ~  bind:m  (boot saved ~zod ~zod t0)
   ;<  caz=(list card)  bind:m
-    (do-poke %harness-action !>(`action:h`[%config 'peer--~nec' cfg ~s30]))
+    (do-poke %harness-action !>(`action:h`[%config 'peer--~nec' (pin:hl cfg) ~s30]))
   ::  The failure answers poked back to the peer, among the other cards.
   =/  replies
     %+  murn  caz
@@ -151,7 +151,7 @@
   =/  events=(list event:h)
     %-  flop
     ^-  (list event:h)
-    :~  [%config-replaced cfg]
+    :~  [%config-replaced (pin:hl cfg)]
         [%input-received admission]
         [%llm-requested 0 %turn]
         [%llm-completed 0 %tool-calls [10 2] [%assistant '' ~[['1' 'no_such_tool' '{}']]]]
@@ -385,7 +385,7 @@
             :*  :~  [%tool-requested-2 1 'call' name]
                     [%llm-completed 0 %tool-calls [1 1] [%assistant '' ~[call]]]
                     [%input-received [0v1 [%poke ~zod] `~zod ~ t0 [%user 'Pursue the goal']]]
-                    [%config-replaced cfg]
+                    [%config-replaced (pin:hl cfg)]
                 ==
                 1
             ==
@@ -547,7 +547,7 @@
     :~  [%tool-requested-2 1 'call' name]
         [%llm-completed 0 %tool-calls [1 1] [%assistant '' ~[call]]]
         [%input-received [0v1 [%peer src 0v1] `src `[%peer src 0v1] t0 [%user 'Do the work.']]]
-        [%config-replaced defaults.s(tools guest-grants)]
+        [%config-replaced (pin:hl defaults.s(tools guest-grants))]
     ==
   s
 ++  outstanding
@@ -876,11 +876,11 @@
   =/  input=admitted-input:h
     [0v1 [%peer src 0v1] `src `[%peer src 0v1] t0 [%user 'Do the work.']]
   =.  skills.s  (my ~[['fixture-skill' [skill-desc 'Follow the fixture.']]])
-  =.  sessions.s  (my ~[[sid [~[[%input-received input] [%config-replaced cfg]] 1]]])
+  =.  sessions.s  (my ~[[sid [~[[%input-received input] [%config-replaced (pin:hl cfg)]] 1]]])
   =.  serving.s  (my ~[[sid ~[[src 0v1]]]])
   ;<  ~  bind:m  (trust-boot s ~zod owner)
   ;<  caz=(list card)  bind:m
-    ?.  local  (do-poke %harness-action !>(`action:h`[%config sid cfg ~s30]))
+    ?.  local  (do-poke %harness-action !>(`action:h`[%config sid (pin:hl cfg) ~s30]))
     (do-poke %harness-action !>(`action:h`[%send sid 'Continue.']))
   =/  bodies  (llm-bodies caz)
   ;<  ~  bind:m  (ex-equal !>([src (lent bodies)]) !>([src 1]))

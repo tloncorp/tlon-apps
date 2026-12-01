@@ -73,11 +73,40 @@
 ::
 ++  left-out
   '[This message was left out because the request containing it was too large for the model. The original is kept in the conversation log.]'
+++  model-of
+  |=  =config:h
+  ^-  model-settings:h
+  :*  zdr.config  fallbacks.config  url.config  model.config
+      headers.config  max-context.config
+  ==
+::  A record pinned to the model settings of .config.
+::
+++  pin
+  |=  =config:h
+  ^-  session-config:h
+  [`(model-of config) system.config tools.config]
+::  .own as a full configuration: the defaults, with the session's own
+::  instructions and tools, and its own model settings when it has them.
+::
+++  fill
+  |=  [own=session-config:h defaults=config:h]
+  ^-  config:h
+  =/  chosen  (fall model.own (model-of defaults))
+  %=  defaults
+    zdr  zdr.chosen
+    fallbacks  fallbacks.chosen
+    url  url.chosen
+    model  model.chosen
+    headers  headers.chosen
+    max-context  max-context.chosen
+    system  system.own
+    tools  tools.own
+  ==
 ::  +play: fold the event log (newest first) into a view
 ::
 ++  play
   |=  log=(list event:h)
-  ^-  view:h
+  ^-  stored-view:h
   ::  Accumulate newest first, reversing once instead of copying every prefix.
   ::
   =/  reversed  (roll (flop log) fold)
@@ -86,11 +115,11 @@
 ::  order. The same reducer owns full replay and this event-local continuation.
 ::
 ++  advance
-  |=  [events=(list event:h) =view:h]
-  ^-  view:h
+  |=  [events=(list event:h) view=stored-view:h]
+  ^-  stored-view:h
   =/  reversed  view(items (flop items.view), positions (flop positions.view))
   =.  reversed
-    |-  ^-  view:h
+    |-  ^-  stored-view:h
         ?~  events  reversed
         $(events t.events, reversed (fold i.events reversed))
   reversed(items (flop items.reversed), positions (flop positions.reversed))
@@ -98,8 +127,8 @@
 ::  items and positions newest-first; +play exposes them chronologically.
 ::
 ++  fold
-  |=  [=event:h =view:h]
-  ^-  view:h
+  |=  [=event:h view=stored-view:h]
+  ^-  stored-view:h
   =.  revision.view  +(revision.view)
   ?-  -.event
     ::  Editing policy is not permission to restart a failed request.
@@ -172,8 +201,8 @@
   ==
 ::
 ++  fold-compaction
-  |=  [=event:h =view:h]
-  ^-  view:h
+  |=  [=event:h view=stored-view:h]
+  ^-  stored-view:h
   ?>  ?=  $?  %compaction-planned  %lcm-planned  %checkpoint-completed
               %compaction-failed  %compaction-completed
           ==
@@ -225,13 +254,13 @@
 ::  helpers use the fold's newest-first order, not +play's public order.
 ::
 ++  append-item
-  |=  [=view:h it=item:h]
-  ^-  view:h
+  |=  [view=stored-view:h it=item:h]
+  ^-  stored-view:h
   view(items [it items.view], positions [revision.view positions.view])
 ::
 ++  admit-item
-  |=  [=view:h it=item:h]
-  ^-  view:h
+  |=  [view=stored-view:h it=item:h]
+  ^-  stored-view:h
   =.  view  (leave-out view)
   %=  view
     items  [it items.view]
@@ -246,8 +275,8 @@
 ::  Items are newest-first here, and the note takes the first item's address.
 ::
 ++  leave-out
-  |=  =view:h
-  ^-  view:h
+  |=  view=stored-view:h
+  ^-  stored-view:h
   ?.  &(?=(^ err.view) (overflowed u.err.view))  view
   =/  count
     =/  items  items.view
@@ -273,8 +302,8 @@
 ::  the request and its immutable source span before replacing context.
 ::
 ++  complete-checkpoint
-  |=  [=view:h result=event:h]
-  ^-  view:h
+  |=  [view=stored-view:h result=event:h]
+  ^-  stored-view:h
   ?>  ?=(%checkpoint-completed -.result)
   ?.  =(pending.view `[req.result %compaction])  view
   ?~  compaction.view  view
@@ -331,7 +360,7 @@
 ::  a later config edit must not turn a cancelled turn into apparent success.
 ::
 ++  outcome
-  |=  =view:h
+  |=  view=stored-view:h
   ^-  (unit outcome:h)
   ?:  |(?=(^ pending.view) !=(~ wait.view))  ~
   ?^  cancelled.view  `[%cancelled u.cancelled.view]

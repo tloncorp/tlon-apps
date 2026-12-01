@@ -3,7 +3,7 @@
 ::  -test /=harness=/tests-integration/harness-hand-cost
 /-  h=harness, hh=harness-hand, t=harness-tlon, cr=harness-cron, dv=channels-ver,
     ad=harness-adapter, *harness-store
-/+  *test-agent, tst=test, policy=harness-defaults, hd=harness-hand,
+/+  hl=harness, *test-agent, tst=test, policy=harness-defaults, hd=harness-hand,
     sl=harness-schedule, tp=harness-tlon-policy, si=harness-session-index,
     corpus-lib=harness-corpus, mem=harness-memory
 /=  head  /app/harness
@@ -273,7 +273,7 @@
   =/  events=(list event:h)
     :~  [%llm-requested 0 %turn]
         [%input-admitted [%user 'Running']]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  sessions.saved  (malt (turn (gulf 0 (dec n)) |=(k=@ud [(sid k) [events 1]])))
   saved(hands db, schedules (my ~[[0v7 schedule]]), schedule-wake `(add now ~d1))
@@ -401,7 +401,7 @@
   |=  [db=state:hh n=@ud jobs=@ud]
   ^-  state-0
   =/  saved  (head-state n db)
-  =/  idle=(list event:h)  ~[[%config-replaced defaults.saved]]
+  =/  idle=(list event:h)  ~[[%config-replaced (pin:hl defaults.saved)]]
   =.  sessions.saved
     %-  ~(gas by sessions.saved)
     (turn (snoc (gulf 1 9) n) |=(k=@ud [(sid k) [idle 1]]))

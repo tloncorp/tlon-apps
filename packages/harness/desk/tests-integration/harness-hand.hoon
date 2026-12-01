@@ -21,7 +21,7 @@
   =/  events=(list event:h)
     :~  [%llm-requested 0 %turn]
         [%input-admitted [%user 'Running']]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  sessions.saved  (my ~[['source' [events 1]] ['other' [events 1]]])
   =.  bindings.hands.saved
@@ -57,7 +57,7 @@
   =/  events=(list event:h)
     %-  flop
     ^-  (list event:h)
-    :~  [%config-replaced defaults.saved]
+    :~  [%config-replaced (pin:hl defaults.saved)]
         [%input-admitted [%user 'Use the tool.']]
         [%llm-requested 0 %turn]
         [%llm-completed 0 %tool-calls [10 2] [%assistant '' ~[['1' 'no_such_tool' '{}']]]]
@@ -259,7 +259,7 @@
   =/  child=session:h
     :_  1
     :~  [%input-received [0v1 [%subagent 'source' 'delegate'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.saved(tools ~[%web])]
+        [%config-replaced (pin:hl defaults.saved(tools ~[%web]))]
     ==
   =.  sessions.saved  (~(put by sessions.saved) 'child' child)
   =.  subs.saved  (my ~[['child' ['source' 'delegate']]])
@@ -294,7 +294,7 @@
   =/  child=session:h
     :_  1
     :~  [%input-received [0v1 [%subagent 'source' 'delegate'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.saved(tools ~[%web])]
+        [%config-replaced (pin:hl defaults.saved(tools ~[%web]))]
     ==
   =.  sessions.saved  (~(put by sessions.saved) 'child' child)
   =.  subs.saved  (my ~[['child' ['source' 'delegate']]])
@@ -314,7 +314,7 @@
 ++  conversations
   ^-  state-0
   =/  saved  fixture
-  =/  idle=(list event:h)  ~[[%config-replaced defaults.saved]]
+  =/  idle=(list event:h)  ~[[%config-replaced (pin:hl defaults.saved)]]
   =.  sessions.saved  (my ~[['room' [idle 1]] ['dm' [idle 1]]])
   =.  hands.saved  *state:hh
   =.  bindings.hands.saved
@@ -350,7 +350,7 @@
 ++  model
   |=  log=(list event:h)
   ^-  @t
-  model:config:(play:hl log)
+  model:(need model:config:(play:hl log))
 ::  A refused command records only its input and the refusal: the session,
 ::  memories, memory switch and work are unchanged and no model is asked.
 ::
@@ -413,7 +413,7 @@
   ;<  log=(list event:h)  bind:m  (say 'room' '~bus' '/status')
   ;<  ~  bind:m  (ex-equal !>(=((reply log) `refused:command)) !>(|))
   ;<  log=(list event:h)  bind:m  (say 'room' '~bus' '/model')
-  (ex-equal !>((reply log)) !>(`(cat 3 'Model: ' (model-label:command defaults.start))))
+  (ex-equal !>((reply log)) !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)' ~)))
 ::  The fourth refused call halts the turn. Its observation gets one
 ::  terminal failure publication, and a fresh message starts a new turn.
 ::
@@ -695,7 +695,7 @@
     ==
   ?>  ?=(%& -.preference)
   =.  knowledge.saved  p.preference
-  =.  sessions.saved  (~(put by sessions.saved) 'owner' [~[[%config-replaced defaults.saved]] 1])
+  =.  sessions.saved  (~(put by sessions.saved) 'owner' [~[[%config-replaced (pin:hl defaults.saved)]] 1])
   =.  bindings.hands.saved
     (~(put by bindings.hands.saved) 'owner' ['tlon' 'dm/~nec' 'owner' ~['~nec'] &])
   saved
@@ -803,7 +803,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  saved  owned
-  =/  idle=(list event:h)  ~[[%config-replaced defaults.saved]]
+  =/  idle=(list event:h)  ~[[%config-replaced (pin:hl defaults.saved)]]
   =/  child=(list event:h)
     [[%input-received [0v1 [%subagent 'room' 'call'] ~ ~ t0 [%user 'Child work']]] idle]
   =/  peer=(list event:h)
@@ -856,7 +856,7 @@
 ++  idle
   |=  saved=state-0
   ^-  session:h
-  [~[[%config-replaced defaults.saved]] 1]
+  [~[[%config-replaced (pin:hl defaults.saved)]] 1]
 ++  test-conflicting-bindings-make-the-owners-dm-narrow
   %-  eval-mare
   =/  m  (mare ,~)
@@ -879,7 +879,7 @@
   =/  saved  (seed owned 'provisioning-code' 'Provisioning requires privacy; the code is vexillum.' '' '~zod' |)
   =/  cfg  defaults.saved
   =/  log=(list event:h)
-    :~  [%config-replaced cfg]
+    :~  [%config-replaced (pin:hl cfg)]
         :-  %input-received
         :*  0v1  [%poke ~zod]  `~zod  ~  t0
             [%user 'Provisioning requires privacy. Keep this constraint for future projects.']
@@ -973,7 +973,7 @@
     ^-  session:h
     :_  2
     :~  [%input-received [0v1 [%subagent parent 'call'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  sessions.saved
     (~(gas by sessions.saved) ~[['dm-child' (child 'owner')] ['room-child' (child 'room')]])
@@ -1013,7 +1013,7 @@
     %+  ~(put by sessions.saved)  'room-child'
     :_  2
     :~  [%input-received [0v1 [%subagent 'room' 'call'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  turns.knowledge.saved  (~(put by turns.knowledge.saved) 'room' [0v0 ~ '~bus' ~])
   ;<  ~  bind:m  (load saved lane-scry)
@@ -1175,7 +1175,7 @@
   ^-  state-0
   =/  saved  conversations
   =/  log=(list event:h)
-    :~  [%config-replaced cfg]
+    :~  [%config-replaced (pin:hl cfg)]
         :-  %input-received
         :*  0v1  [%hand 'room' 'tlon' 'chat/~lux/test' '0v1' '~nec']  `~nec  `[%hand 'room']  t0
             [%user question]
@@ -1358,7 +1358,7 @@
   =/  job  (create:schedule act ['tlon' 'chat/~lux/test' 'room' ~['~nec'] &] ~ t0)
   =.  schedules.saved  (my ~[[0v1 job]])
   =.  sessions.saved
-    (~(put by sessions.saved) run-sid.job [~[[%config-replaced defaults.saved]] 1])
+    (~(put by sessions.saved) run-sid.job [~[[%config-replaced (pin:hl defaults.saved)]] 1])
   =.  bindings.hands.saved
     %+  ~(put by bindings.hands.saved)  run-sid.job
     ['tlon' 'chat/~lux/test' run-sid.job ~['~nec'] &]

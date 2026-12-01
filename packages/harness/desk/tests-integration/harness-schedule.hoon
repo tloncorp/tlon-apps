@@ -24,8 +24,8 @@
   =.  defaults.s  cfg(tools ~)
   =.  sessions.s
     %-  my
-    :~  ['source' [~[[%config-replaced defaults.s]] 1]]
-        ['schedule-0v1' [~[[%config-replaced defaults.s]] 2]]
+    :~  ['source' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['schedule-0v1' [~[[%config-replaced (pin:hl defaults.s)]] 2]]
     ==
   =.  bindings.hands.s
     %-  my
@@ -170,7 +170,7 @@
     %+  ~(put by sessions.s)
       'source'
     :*  :~  [%llm-requested 0 %turn]  [%input-admitted [%user 'Running input']]
-            [%config-replaced defaults.s]
+            [%config-replaced (pin:hl defaults.s)]
         ==
         1
     ==
@@ -197,7 +197,7 @@
   ^-  form:m
   =/  s  fixture
   =/  cfg  defaults.s(tools ~[%workspace])
-  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced cfg]] 1])
+  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced (pin:hl cfg)]] 1])
   =/  act=action:c
     :*  %add  0v2  'source-binding'  'alice'  %prompt
         %-  pairs:enjs:format
@@ -237,7 +237,7 @@
     %+  ~(put by sessions.s)
       'source'
     :*  :~  [%input-received [0v9 [%acp 'fixture'] `~zod ~ ~2026.9.9 [%user 'fixture']]]
-            [%config-replaced defaults.s]
+            [%config-replaced (pin:hl defaults.s)]
         ==
         1
     ==
@@ -281,7 +281,7 @@
   ^-  form:m
   =/  s  fixture
   =/  cfg  defaults.s(tools ~[%web %workspace])
-  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced cfg]] 1])
+  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced (pin:hl cfg)]] 1])
   =/  j  job
   =.  tools.j  ~[%web]
   =.  schedules.s  (my ~[[0v1 j]])
@@ -290,7 +290,7 @@
   =.  sessions.next
     %+  ~(put by sessions.next)
       'source'
-    [~[[%config-replaced cfg(tools ~[%workspace])]] 1]
+    [~[[%config-replaced (pin:hl cfg(tools ~[%workspace]))]] 1]
   ;<  *                bind:m  (reload next)
   ;<  revoked=state-0  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.next) 0v1)) !>(%active))
@@ -492,7 +492,7 @@
         [%llm-completed 1 %tool-calls [0 0] [%assistant '' ~[['status' 'current_time' '{}']]]]
         [%llm-requested 1 %turn]
         [%input-received input]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   =.  sessions.s  (~(put by sessions.s) run-sid.j [log 3])
   =.  provider-keys.s  (my ~[['openai-device' 'current-subscription-token']])
@@ -567,15 +567,17 @@
   ^-  form:m
   =/  s  failed-fixture
   =.  provider-keys.s  (~(put by provider-keys.s) 'openrouter' 'fixture-key')
+  ::  A session records no key; the provider store holds it.
+  =.  provider-keys.s  (~(put by provider-keys.s) 'anthropic' 'fixture-key')
   =/  cfg
     %=  defaults.s
-      url  (fall url device-url:auth)  model  'fixture-model'  key  'fixture-key'
+      url  (fall url device-url:auth)  model  'fixture-model'
       fallbacks  fallbacks
     ==
   =/  session  (~(got by sessions.s) 'schedule-0v1')
   =?  sessions.s  ?=(^ url)
     %+  ~(put by sessions.s)  'schedule-0v1'
-    session(log (snoc (snip log.session) [%config-replaced cfg]))
+    session(log (snoc (snip log.session) [%config-replaced (pin:hl cfg)]))
   ;<  ~                    bind:m  (setup s)
   ;<  retried=(list card)  bind:m
     (do-poke %harness-cron !>(`request:c`['retry' [%retry 0v1 0v9]]))
@@ -741,7 +743,7 @@
   =/  log=(list event:h)
     :~  [%tool-requested-2 4 'control' name]
         [%llm-completed 3 %tool-calls [0 0] [%assistant '' ~[call]]]  [%llm-requested 3 %turn]
-        [%input-received input]  [%config-replaced cfg]
+        [%input-received input]  [%config-replaced (pin:hl cfg)]
     ==
   =.  sessions.s  (~(put by sessions.s) 'source' [log 4])
   =.  observations.hands.s
@@ -867,7 +869,7 @@
   =/  log=(list event:h)
     :~  [%tool-requested-2 4 'control' name]
         [%llm-completed 3 %tool-calls [0 0] [%assistant '' ~[call]]]  [%llm-requested 3 %turn]
-        [%input-received input]  [%config-replaced defaults.s]
+        [%input-received input]  [%config-replaced (pin:hl defaults.s)]
     ==
   =.  sessions.s  (~(put by sessions.s) 'source' [log 4])
   =.  bindings.hands.s
@@ -1157,7 +1159,7 @@
   |=  address=@t
   ^-  state-0
   =/  s  fixture
-  =.  sessions.s  (my ~[['source' [~[[%config-replaced builtin-config:defaults]] 1]]])
+  =.  sessions.s  (my ~[['source' [~[[%config-replaced (pin:hl builtin-config:defaults)]] 1]]])
   =.  bindings.hands.s  (my ~[['source-binding' ['tlon' address 'source' ~['*'] &]]])
   s
 ::  .speaker's first message in that conversation, already answered.
@@ -1277,10 +1279,10 @@
   =/  gone  bus(binding 'gone-binding', run-sid 'schedule-0v3')
   =.  sessions.s
     %-  my
-    :~  ['bus-source' [~[[%config-replaced defaults.s]] 1]]
-        ['nec-source' [~[[%config-replaced defaults.s]] 1]]
-        ['schedule-0v1' [~[[%config-replaced defaults.s]] 1]]
-        ['schedule-0v2' [~[[%config-replaced defaults.s]] 1]]
+    :~  ['bus-source' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['nec-source' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['schedule-0v1' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['schedule-0v2' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
     ==
   =.  bindings.hands.s
     %-  my
@@ -1337,7 +1339,7 @@
       ==
     (create:schedule act ['tlon' owner-dm 'source' ~['~nec'] &] held t0)
   =/  s  (tlon-fixture ~nec owner-dm 'calculate' '{}' (my ~[[0v1 work] [0v2 note]]))
-  =.  sessions.s  (~(put by sessions.s) 'schedule-0v2' [~[[%config-replaced defaults.s]] 1])
+  =.  sessions.s  (~(put by sessions.s) 'schedule-0v2' [~[[%config-replaced (pin:hl defaults.s)]] 1])
   =.  bindings.hands.s
     (~(put by bindings.hands.s) 'schedule-0v2' ['tlon' owner-dm 'schedule-0v2' ~['~nec'] &])
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -1367,7 +1369,7 @@
     |=  [s=state-0 sid=@t]
     ^-  state-0
     =/  found  (~(got by sessions.s) sid)
-    =.  log.found  (snoc (snip log.found) [%config-replaced defaults.s(tools granted)])
+    =.  log.found  (snoc (snip log.found) [%config-replaced (pin:hl defaults.s(tools granted))])
     s(sessions (~(put by sessions.s) sid found))
   ::  The parent's own outstanding hand call shows its grants.
   ;<  ~  bind:m
@@ -1383,7 +1385,7 @@
     :~  [%tool-requested-2 1 'call' 'workspace']
         [%llm-completed 0 %tool-calls [1 1] [%assistant '' ~[call]]]
         [%input-received [0v1 [%subagent 'source' 'control'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.s]
+        [%config-replaced (pin:hl defaults.s)]
     ==
   ;<  ~  bind:m  (tlon-setup (with-grants (with-grants s 'source') child) lanes)
   ;<  sub=cage  bind:m  (got-peek `path`~[%x %tool-call child '1' %call])
