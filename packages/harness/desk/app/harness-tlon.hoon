@@ -4034,7 +4034,7 @@
       ?.((~(has in ships) who) ~ ``nest)
     |=([a=place:t b=place:t] (aor (place-text:ask a) (place-text:ask b)))
   ?~  held  (answer-story to (unrevoked:ask who ~ %nowhere))
-  ?^  t.held  (answer-order to (revoke-choices:ask who held))
+  ?^  t.held  (answer-story to (revoke-choices:ask who held))
   (revoke-in who i.held to)
 ::  +revoke-in: take back .who's grant in .place
 ::

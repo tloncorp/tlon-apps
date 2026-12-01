@@ -367,14 +367,22 @@
 ::  holds a grant in each of .places, as a bare answer's among several
 ::  requests
 ::
+::    Each command is plain text: a mention could show the ship by its
+::    nickname, which the owner could not type back.
+::
 ++  revoke-choices
   |=  [who=@p places=(list place:t)]
-  ^-  @t
+  ^-  story:d
   =/  ship  (scot %p who)
-  %+  rap  3
-  :-  (cat 3 ship ' has access in more than one place. Send the command again with one:')
+  %-  paragraphs:story
+  :_  ~
+  :+  [%ship who]
+    ' has access in more than one place. Send the command again with one:'
+  %-  zing
   %+  turn  places
-  |=(=place:t (rap 3 '\0a/revoke ' ship ' ' (place-text place) ~))
+  |=  =place:t
+  ^-  (list inline:d)
+  ~[[%break ~] (rap 3 '/revoke ' ship ' ' (squeezed (place-text place)) ~)]
 ::  +still-answered: the reply to /revoke of .who in channel .where once its
 ::  grant is gone, when the channel's settings still answer it there
 ::

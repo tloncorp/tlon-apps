@@ -3428,4 +3428,46 @@
   =/  label  (rap 3 shown.i.titles ' in Lux group (chat/~lux/test)' ~)
   ;<  ~  bind:m  (ex-equal !>((says u.i.cards (cat 3 'Channel: ' label))) !>(&))
   $(titles t.titles)
+::  A host's channel title is shown as written in the /revoke replies that
+::  name the channel, and an ordinary title as before.
+::
+++  test-revoke-shows-a-channel-title-as-written
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  orders=(list [command=@t ordinary=@t])
+    :~  ['/revoke ~dev' (room-revoked ~dev)]
+        :-  '/revoke ~wes chat/~lux/test'
+        '~wes has no access to revoke in Room in Lux group (chat/~lux/test).'
+    ==
+  |-  ^-  form:m
+  ?~  orders  (pure:m ~)
+  =/  events  ~[[told (said ~nec command.i.orders told)]]
+  ;<  [caz=(list card) *]  bind:m  (admit-named revoking later events 'Room' 'Lux group')
+  =/  ordinary  (reply-story caz)
+  ;<  ~  bind:m  (ex-equal !>(ordinary) !>((text-to-story:story ordinary.i.orders)))
+  =/  titles  hostile
+  |-  ^-  form:m
+  ?~  titles  ^$(orders t.orders)
+  ;<  [caz=(list card) *]  bind:m  (admit-named revoking later events title.i.titles 'Lux group')
+  ;<  ~  bind:m
+    (ex-equal !>((as-written (reply-story caz) ordinary `shown.i.titles)) !>(&))
+  $(titles t.titles)
+::  The commands /revoke suggests are text to type back, not mentions.
+::
+++  test-revoke-suggests-commands-as-plain-text
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) *]  bind:m
+    (admit revoking later ~[[told (said ~nec '/revoke ~bus' told)]])
+  %+  ex-equal  !>((reply-story caz))
+  !>  ^-  story:v9:dv
+  :~  :-  %inline
+      :~  [%ship ~bus]
+          ' has access in more than one place. Send the command again with one:'
+          [%break ~]  '/revoke ~bus dm'
+          [%break ~]  '/revoke ~bus chat/~lux/busy'
+          [%break ~]  '/revoke ~bus chat/~lux/test'
+  ==  ==
 --
