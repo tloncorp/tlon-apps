@@ -845,8 +845,8 @@ hand handles no message from its own ship.
   across the head, as it admits a message only then, and otherwise waits
   before it and tries again. An `/allow` with nothing to hand on does not
   wait. If the ship wrote several times,
-  only the newest is answered; if the newest was deleted, or is itself an
-  approval command, which is the owner's alone, or the bot has left the
+  only the newest is answered; if the newest was deleted, is too long for
+  the bot to take, or is itself an approval command, which is the owner's alone, or the bot has left the
   channel, or the ship is blocked on Tlon since it wrote, nothing is. A grant made by a settings save, `/reject`
   and `/ban` answer nothing. The reply is `Approved DM access for ~ship. They will be able
   to message the bot.` or `Approved ~ship for <channel>. They will be able to
