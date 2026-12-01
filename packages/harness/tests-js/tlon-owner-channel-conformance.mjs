@@ -228,9 +228,9 @@ try {
   }
   console.log('PASS the burst left no bot post but answers to accepted lines and the sentinel')
 
-  // The owner's unmentioned remark is answered NO_REPLY: its run completes,
-  // its publication is abandoned and nothing is posted, and the next message
-  // is answered. The same answer to a mention is posted. Only the
+  // The owner's unmentioned remark is answered NO_REPLY: its run completes
+  // with no publication, its report says no_reply, nothing is posted, and the
+  // next message is answered. The same answer to a mention is posted. Only the
   // unmentioned turn's request tells the model it may stay quiet, and both
   // requests have the same system message.
   silent.add('quiet1'); silent.add('quiet2')
@@ -241,12 +241,12 @@ try {
   assert.ok(quiet.source.event.startsWith('unaddressed/'), `quiet1 event id: ${quiet.source.event}`)
   await until('quiet1: its run completed', async () => (await client.call('harness/hand', { status: { binding: quiet.source.binding } }))
     .observations.some((o) => o.inputId === quiet.id && o.phase === 'completed'))
-  await until('quiet1: its publication was abandoned', async () => (await client.call('harness/hand', { effect: { hand: 'tlon', effect: quiet.id } })).status === 'abandoned')
-  const abandoned = await client.call('harness/hand', { effect: { hand: 'tlon', effect: quiet.id } })
-  assert.equal(abandoned.text, 'NO_REPLY')
-  assert.equal(abandoned.resolutions.at(-1).reason, 'The bot chose not to reply.')
+  await assert.rejects(client.call('harness/hand', { effect: { hand: 'tlon', effect: quiet.id } }), /Unknown effect/)
+  const quietReport = await client.call('harness/session/runs', { sessionId: quiet.sid, lensId: quiet.id })
+  assert.equal(quietReport.status, 'no_reply')
+  assert.equal(quietReport.delivery, undefined)
   assert.deepEqual((await botPosts()).filter(([id]) => !quietBaseline.has(id)), [], 'a bot post appeared for quiet1')
-  console.log('PASS an unmentioned remark answered NO_REPLY is abandoned and nothing is posted')
+  console.log('PASS an unmentioned remark answered NO_REPLY has no publication and nothing is posted')
   await post(owner, [`${marker}-owner3 plain owner post`])
   await until('the next message after a quiet turn is answered', () => answered('owner3'))
   await post(owner, [{ ship }, ` ${marker}-quiet2`])
@@ -274,15 +274,18 @@ try {
     assert.ok(note.source.event.startsWith('unaddressed/'), `${step} event id: ${note.source.event}`)
     await until(`${step}: the status sentence shows while the turn's next request is held`, async () => (await computing())?.display.text === said.get(step))
     release()
-    await until(`${step}: its publication was abandoned`, async () => (await client.call('harness/hand', { effect: { hand: 'tlon', effect: note.id } })).status === 'abandoned')
+    const phase = end === 'quiet' ? 'completed' : 'failed'
+    await until(`${step}: its run ${phase} with no publication`, async () => (await client.call('harness/hand', { status: { binding: note.source.binding } }))
+      .observations.some((o) => o.inputId === note.id && o.phase === phase))
+    await assert.rejects(client.call('harness/hand', { effect: { hand: 'tlon', effect: note.id } }), /Unknown effect/)
     await until(`${step}: the status clears`, async () => !await computing())
     assert.deepEqual((await botPosts()).filter(([id]) => !noteBaseline.has(id)), [], `a bot post appeared for ${step}`)
   }
   for (const [, text] of await botPosts()) assert.ok(!text.includes('NOTE_SAID_'), `a status sentence was posted: ${text}`)
   console.log('PASS a status sentence on an unmentioned remark shows, clears and is not posted')
 
-  // A provider error on the owner's unmentioned remark is not posted: the
-  // failure notice is abandoned and the run report keeps the error. The same
+  // A provider error on the owner's unmentioned remark is not posted: the run
+  // fails with no publication and the run report keeps the error. The same
   // error on a mention is posted.
   const rejection = 'The model provider rejected the request format or options.'
   rejected.add('broken1'); rejected.add('broken2')
@@ -291,16 +294,15 @@ try {
   let broken
   await until('broken1 was admitted as heard without a mention', async () => (broken = await admitted('broken1')))
   assert.ok(broken.source.event.startsWith('unaddressed/'), `broken1 event id: ${broken.source.event}`)
-  await until('broken1: its failure notice was abandoned', async () => (await client.call('harness/hand', { effect: { hand: 'tlon', effect: broken.id } })).status === 'abandoned')
-  const notice = await client.call('harness/hand', { effect: { hand: 'tlon', effect: broken.id } })
-  assert.ok(notice.text.startsWith(rejection), `broken1 notice: ${notice.text}`)
-  assert.equal(notice.resolutions.at(-1).reason, 'The run failed on a message that did not mention the bot.')
+  await until('broken1: its run failed', async () => (await client.call('harness/hand', { status: { binding: broken.source.binding } }))
+    .observations.some((o) => o.inputId === broken.id && o.phase === 'failed'))
+  await assert.rejects(client.call('harness/hand', { effect: { hand: 'tlon', effect: broken.id } }), /Unknown effect/)
   assert.deepEqual((await botPosts()).filter(([id]) => !brokenBaseline.has(id)), [], 'a bot post appeared for broken1')
   const report = await client.call('harness/session/runs', { sessionId: broken.sid, lensId: broken.id })
   assert.equal(report.status, 'error')
   assert.ok(report.error.startsWith(rejection), `broken1 run error: ${report.error}`)
-  assert.equal(report.delivery.status, 'abandoned')
-  console.log('PASS a provider error on an unmentioned remark is abandoned, reported and not posted')
+  assert.equal(report.delivery, undefined)
+  console.log('PASS a provider error on an unmentioned remark has no publication, is reported and is not posted')
   await post(owner, [{ ship }, ` ${marker}-broken2`])
   await until('a provider error on a mention is posted', async () => (await botPosts())
     .some(([id, text]) => !brokenBaseline.has(id) && text.includes(rejection)))

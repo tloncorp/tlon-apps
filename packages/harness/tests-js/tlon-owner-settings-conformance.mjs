@@ -2,7 +2,8 @@
 // through the memory tool. The
 // peer (~lux) DMs the bot, first as its owner, then as a ship with only a DM
 // grant, while the bot's own ship owns it. Leaves marked test messages and
-// audit records; restores defaults, policy and the DM's configuration.
+// audit records; restores defaults, policy and the DM's configuration, and
+// clears the OpenAI key it connects.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -19,7 +20,7 @@ const peerCookie = `${row[5]}=${row[6]}`, peer = row[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length), marker = `owner-settings-${randomUUID()}`, client = new Client()
 const name = `o${randomUUID().slice(0, 8)}`, refused = /Only the owner can change this conversation/
 const dm = {}
-let event = 0, stamp = 0, originals
+let event = 0, stamp = 0, originals, openaiKey = false
 // Commands never reach the model; any other request is a failure. A message
 // asking the bot to remember is answered by a memory save, then a reply.
 const requests = [], saves = []
@@ -63,6 +64,7 @@ async function send(text) {
 }
 const memorySets = async () => (await scry(`harness/events/${dm.sid}`)).filter((e) => e.type === 'memory-set').length
 const model = async () => (await client.call('harness/session/config', { sessionId: dm.sid })).model
+const route = async () => (await client.call('harness/session/config', { sessionId: dm.sid })).url
 // The peer sends a command in its DM; the bot's reply, and how many memory edits it made.
 async function command(text, expected) {
   const ids = new Set((await messages()).map((p) => p.id)), sessions = new Set((await client.call('harness/tlon')).sessions)
@@ -89,6 +91,12 @@ try {
   assert.equal(await command(`/remember ${name} ${marker}-owner`, /Memory saved/), 1)
   assert.equal(await command('/model owner-model', /Model set to: .*owner-model/), 0)
   assert.equal(await model(), 'owner-model')
+  // A connected OpenAI key, so a refused switch below is the owner rule's.
+  openaiKey = true
+  await client.call('harness/credential/set', { provider: 'openai', key: 'fixture-not-a-real-key' })
+  assert.equal(await command('/model openai/owner-model', /Model set to: openai \/ owner-model/), 0)
+  assert.equal(await route(), 'https://api.openai.com/v1/responses')
+  await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url, model: 'owner-model', headers: [], tools: [] } })
   console.log('PASS the owner remembers and changes the model in its DM')
 
   // With only a DM grant, the same commands change nothing.
@@ -96,7 +104,9 @@ try {
   assert.equal(await command(`/remember ${name} ${marker}-guest`, refused), 0)
   assert.equal(await command(`/forget ${name}`, refused), 0)
   assert.equal(await command('/model guest-model', refused), 0)
+  assert.equal(await command('/model openai/guest-model', refused), 0)
   assert.equal(await model(), 'owner-model', 'a DM partner\'s /model leaves the model')
+  assert.equal(await route(), url, 'a DM partner\'s /model leaves the provider')
   await command(`/memory ${name}`, new RegExp(`${marker}-owner`))
   console.log('PASS a ship with only a DM grant cannot remember, forget or change the model in its DM')
   assert.equal(await command(`${marker}-ask Please remember that I like tea.`, new RegExp(`${marker}-done`)), 0)
@@ -109,6 +119,7 @@ try {
   console.log('PASS the owner still forgets in its DM')
   assert.deepEqual(requests, [], 'commands do not request inference')
 } finally {
+  if (openaiKey) await client.call('harness/credential/set', { provider: 'openai', key: '' })
   if (dm.originalConfig) await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '' } })
   if (originals) {
     await client.call('harness/tlon/configure', originals.policy)
