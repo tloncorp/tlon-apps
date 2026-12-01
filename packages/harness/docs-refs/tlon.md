@@ -938,8 +938,8 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
   reply lists them, its DM first and then its channels by nest, with what to
   type for each: `~ship has access in more than one place. Send the command
   again with one:`, then lines such as `/revoke ~ship dm` and `/revoke ~ship
-  chat/~host/name`, plain text without mentions, so a client that shows a
-  ship by its nickname still shows what to type. A ship with none gets `~ship has no access to revoke.`
+  chat/~host/name`, plain text without mentions and with the nest whole,
+  so a client that shows a ship by its nickname still shows what to type. A ship with none gets `~ship has no access to revoke.`
 - With a place, the ship's grant there is removed.
 - The grant is removed as a settings save that removes it would remove it,
   with the same cutoffs and cancellation: the ship's DM route is retired, or

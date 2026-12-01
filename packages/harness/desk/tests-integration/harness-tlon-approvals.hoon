@@ -3490,4 +3490,28 @@
   %+  ex-equal  !>((reply-story caz))
   !>  %-  text-to-story:story
       'Approved ~dev for Lux group (chat/~lux/test). They will be able to interact in this channel.'
+::  A channel's nest over eighty characters is suggested whole, and the
+::  command, sent back, takes the grant there back.
+::
+++  test-revoke-suggests-a-long-nest-whole
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  long  `nest:dv`[%chat ~lux ^-(@tas ^-(@ (crip (reap 100 'a'))))]
+  =/  saved  fixture
+  =.  channel-grants.policy.saved  (my ~[[long (silt ~[~bus])]])
+  ;<  [caz=(list card) *]  bind:m
+    (admit saved later ~[[told (said ~nec '/revoke ~bus' told)]])
+  =/  command  (rap 3 '/revoke ~bus chat/~lux/' (crip (reap 100 'a')) ~)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((reply-story caz))
+    !>  ^-  story:v9:dv
+    :~  :-  %inline
+        :~  [%ship ~bus]
+            ' has access in more than one place. Send the command again with one:'
+            [%break ~]  '/revoke ~bus dm'
+            [%break ~]  command
+    ==  ==
+  ;<  [* s=state-7:t]  bind:m  (admit saved later ~[[told (said ~nec command told)]])
+  (ex-equal !>((channel-ships s long)) !>(`(set @p)`~))
 --

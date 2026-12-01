@@ -368,7 +368,9 @@
 ::  requests
 ::
 ::    Each command is plain text: a mention could show the ship by its
-::    nickname, which the owner could not type back.
+::    nickname, which the owner could not type back. A nest named by a term
+::    is whole, as /revoke reads it back; another could not be typed back
+::    anyway, so it is cut to one line.
 ::
 ++  revoke-choices
   |=  [who=@p places=(list place:t)]
@@ -382,7 +384,9 @@
   %+  turn  places
   |=  =place:t
   ^-  (list inline:d)
-  ~[[%break ~] (rap 3 '/revoke ' ship ' ' (squeezed (place-text place)) ~)]
+  =/  text  (place-text place)
+  =?  text  ?&(?=(^ place) !((sane %tas) name.u.place))  (squeezed text)
+  ~[[%break ~] (rap 3 '/revoke ' ship ' ' text ~)]
 ::  +still-answered: the reply to /revoke of .who in channel .where once its
 ::  grant is gone, when the channel's settings still answer it there
 ::
