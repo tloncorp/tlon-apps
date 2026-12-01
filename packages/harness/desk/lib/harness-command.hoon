@@ -63,6 +63,7 @@
       '/model — show this conversation\'s model\0a'
       '/model <id> — change model within the current provider\0a'
       '/model <provider>/<id> — select a provider and model\0a'
+      '/model openrouter/<vendor>/<id> — select an OpenRouter model\0a'
       '/model default — use the default provider and model\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
@@ -169,8 +170,14 @@
     ?:  |(=('' model) (gth (met 3 model) 256) (lien chars whitespace))
       [~ 'Usage: /model <model-id>, /model <provider>/<model-id> or /model default']
     =/  switch  &(qualified !=(provider (provider-for-url:hp url.config)))
+    =/  on-openrouter  =('openrouter' (provider-for-url:hp url.config))
+    =/  hint
+      %^  cat  3
+        'If this is an OpenRouter model ID copied from settings, send /model openrouter/'
+      arg.parsed
     ?:  &(switch zdr.config !=('openrouter' provider))
-      [~ 'Zero data retention routing requires OpenRouter.']
+      =/  refusal  'Zero data retention routing requires OpenRouter.'
+      [~ ?.(on-openrouter refusal (rap 3 refusal ' ' hint ~))]
     =?  config  switch
       =/  device  (cat 3 provider '-device')
       =/  subscription
@@ -180,7 +187,8 @@
       =/  route  (provider-route:routing provider subscription)
       config(url url.route, headers headers.route, key '')
     ?:  &(switch !(has-credential (credential-for-config:auth config)))
-      [~ (cat 3 'Connect this provider before selecting its model: ' provider)]
+      =/  refusal  (cat 3 'Connect this provider before selecting its model: ' provider)
+      [~ ?.(on-openrouter refusal (rap 3 refusal '. ' hint ~))]
     =.  config
       %=  config
         model  model
@@ -198,7 +206,9 @@
         ^-  (list [name=@t description=@t hint=@t])
         :~  ['help' 'List conversation commands' '']
             ['status' 'Show model, tool grants and token usage' '']
-            ['model' 'Show or change model and provider' 'model-id | provider/model-id | default']
+            :*  'model'  'Show or change model and provider'
+                'model-id | provider/model-id | openrouter/vendor/model-id | default'
+            ==
             ['context' 'Inspect context budgets and checkpoint usage' '']
             ['compact' 'Summarize older exchanges using the current provider' '']
             ['memory' 'Inspect or control shared memory' '[query|on|off]']
