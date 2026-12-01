@@ -2,7 +2,7 @@
 ::  test-agent. ~nec owns the bot; 'owner' is their DM, 'room' a channel and
 ::  'guest' another ship's DM. No card is delivered.
 /-  h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
-    pv=harness-proactivity, *harness-store
+    pv=harness-proactivity, work=harness-workspace, *harness-store
 /+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity
 /=  head  /app/harness
 |%
@@ -119,4 +119,37 @@
   %+  ex-equal  !>(&)
   !>  %+  levy  caz
       |=(=card !?=([%give %fact * %harness-prompts-1 *] card))
+::  The owner's /work message creates a task, which keeps that message
+::  through a reload. Deleted and created again under its ID by the owner's
+::  settings, the new task has no origin.
+++  test-a-task-keeps-its-owner-message-until-it-is-deleted
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load owned)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'ask' '/work task-new Compare the two drafts')
+  ;<  made=current-state  bind:m  get-state
+  =/  tasks  ~(tap by tasks.workspace.made)
+  ?>  ?=([[@ *] ~] tasks)
+  =/  id=@t  p.i.tasks
+  ;<  ~  bind:m  (load made)
+  ;<  reloaded=current-state  bind:m  get-state
+  =/  version  version:(~(got by tasks.workspace.reloaded) id)
+  =/  owner-request
+    |=  [request=@t action=@t args=json]
+    (do-poke %harness-workspace !>(`request:work`[request action args]))
+  ;<  *  bind:m
+    %^  owner-request  'del'  'task-delete'
+    (pairs:enjs:format ~[['id' %s id] ['version' (numb:enjs:format version)]])
+  ;<  *  bind:m
+    %^  owner-request  'make'  'task-create'
+    (pairs:enjs:format ~[['id' %s id] ['title' %s 'Something else']])
+  ;<  remade=current-state  bind:m  get-state
+  =/  origin  (~(got by origins.proactivity.made) id)
+  ;<  ~  bind:m  (ex-equal !>(text.origin) !>('/work task-new Compare the two drafts'))
+  ;<  ~  bind:m  (ex-equal !>(origins.proactivity.reloaded) !>(origins.proactivity.made))
+  ;<  ~  bind:m  (ex-equal !>(tasks.counts.proactivity.made) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(messages.counts.proactivity.made) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(title:(~(got by tasks.workspace.remade) id)) !>('Something else'))
+  (ex-equal !>((~(has by origins.proactivity.remade) id)) !>(|))
 --

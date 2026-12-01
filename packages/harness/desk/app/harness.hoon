@@ -1508,7 +1508,36 @@
   ^-  [result=(each json @t) new=_state]
   =/  applied  (apply:workspace-lib workspace who change now.bowl)
   ?:  ?=(%| -.applied)  [[%| p.applied] state]
+  ::  A task's origin lives and dies with it: a new task under a reused ID
+  ::  has none until its creator records one.
+  =?  origins.proactivity  ?=(?(%task-create %task-delete) -.change)
+    (~(del by origins.proactivity) id.change)
   [[%& (result:workspace-json p.applied who change)] state(workspace p.applied)]
+::  A task created for the owner's own message in their private
+::  conversation remembers that message, whether or not preview is on.
+::
+++  note-origins
+  |=  [sid=session-id:h before=(map @t task:work)]
+  ^+  state
+  =/  created=(list @t)
+    %+  murn  ~(tap by tasks.workspace)
+    |=  [id=@t =task:work]
+    ?:((~(has by before) id) ~ `id)
+  ?~  created  state
+  =/  input  (work-origin sid)
+  ?~  input  state
+  ?.  (owner-private sid u.input)  state
+  =/  =origin:pv
+    :+  id.u.input  at.u.input
+    ?.(?=(%user -.item.u.input) '' (clip:text body.item.u.input 300))
+  =.  origins.proactivity
+    (~(gas by origins.proactivity) (turn `(list @t)`created |=(id=@t [id origin])))
+  ::  One message counts once, however many tasks it creates.
+  ?:  =(`id.u.input last-task.proactivity)  state
+  %=  state
+    last-task.proactivity  `id.u.input
+    tasks.counts.proactivity  +(tasks.counts.proactivity)
+  ==
 ::
 ++  workspace-acp
   |=  [connection=@t id=json params=(unit json)]
@@ -2202,12 +2231,16 @@
       ==
     handled
   ?:  (bookkeeping-action:workspace-json action)
-    %:  workspace-request
-      u.who
-      action
-      args
-      (cat 3 'w-' (crip (a-co:co (sham [sid u.input action args]))))
-    ==
+    =/  before  tasks.workspace
+    =/  handled
+      %:  workspace-request
+        u.who
+        action
+        args
+        (cat 3 'w-' (crip (a-co:co (sham [sid u.input action args]))))
+      ==
+    =.  state  new.handled
+    [result.handled (note-origins sid before)]
   ?.  (permitted:work-control action)  [[%| 'Unsupported work action.'] state]
   ::  Protected changes bind a preview to the current source and read set.
   ::  Checking the action here does not persist its hypothetical mutation.
@@ -2635,6 +2668,7 @@
   ^-  (quip card _state)
   =/  authority  (hand-tool-authority sid.request generation.request id.call.request)
   =/  who  (workspace-authority sid.request)
+  =/  before  tasks.workspace
   =/  handled=[result=(each json @t) new=_state]
     ?.  &(?=(^ authority) =(call.request call.u.authority) ?=(^ who))
       [[%| 'No current authorized workspace request'] state]
@@ -2674,6 +2708,7 @@
   ::  and its tool receipt in this same Gall event, so revocation cannot land
   ::  between reading private material and admitting it into the transcript.
   =.  state  new.handled
+  =.  state  (note-origins sid.request before)
   =^  cards  state  (finish-hand-tool sid.request generation.request id.call.request body)
   [(snoc cards [%give %kick ~[/tools/(scot %uv (sham request))] ~]) state]
 ::

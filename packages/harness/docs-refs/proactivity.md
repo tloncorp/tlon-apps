@@ -44,6 +44,17 @@ review runs, and `/proactive` says so. Each decision records the hash of the
 wording it was made with, so changed wording needs no desk release and shows
 in later decisions.
 
+## Task origin
+
+When a task is created for an owner message in their private conversation,
+through the chat's workspace tool or `/work task-new`, the head records that
+message's input ID, time and its first 300 bytes with the task, whether or not
+preview is on. Any creation or deletion under a task ID first removes the
+record kept for that ID, so a task created again under a reused ID has no
+origin unless its own creating message gives it one. Tasks created before
+this record existed, or from anywhere else, have no origin and stay out of
+the packet.
+
 ## Source
 
 `lib/harness-proactivity.hoon` holds the commands, the packet, the skip rule
