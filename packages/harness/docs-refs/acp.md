@@ -149,14 +149,15 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/mcp/configure`
 - `harness/session/config`
 - `harness/session/configure` — the model fields (`zdr`, `fallbacks`, `url`,
-  `model`, `headers`, `max-context`) are optional. With any of them the session
-  keeps its own model settings: the fields sent, and for the rest the settings
-  it uses now (its own, or the defaults'). Without `max-context`, a different
-  `model` gets the 800,000-token fallback, as `/model <id>` does. A `url`
-  other than the one in use inherits nothing: `url`, `model`, `headers` and
-  `max-context` are then required, and missing `zdr` and `fallbacks` mean off
-  and none, so one endpoint's headers never reach another. Without any model
-  field it uses the defaults', and a `key` is refused. `harness/session/config` leaves them out for a session that uses
+  `model`, `headers`, `max-context`) are optional. A call with `url`, `model`,
+  `headers` and `max-context` is complete and taken as written: a missing
+  `zdr` means off and missing `fallbacks` none. A call with only some of them
+  edits the model settings the session uses now (its own, or the defaults'):
+  the fields it leaves out are kept, it may not name another `url`, and
+  without `max-context` a different `model` gets the 800,000-token fallback,
+  as `/model <id>` does. Either way the session then keeps its own model
+  settings. Without any model field it uses the defaults', and a `key` is
+  refused. `harness/session/config` leaves them out for a session that uses
   the defaults, and names the model in use in `model-in-use: {url, model}`, so
   a record read and sent back keeps the session as it was.
 - `harness/workspace` — editable artifacts, projects, proposals, tasks and

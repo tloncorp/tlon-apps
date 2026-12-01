@@ -500,14 +500,14 @@
   :+  ?~(zdr | (bo u.zdr))
     ?~(fallbacks ~ (parse:routing u.fallbacks))
   (decode input)
-::  A session's configuration from a client, with any key it sends. Any
-::  model field pins the session: the fields left out come from .in-use, the
-::  model settings the session uses now, with the context size kept only for
-::  the same model, as /model does. A call to another endpoint inherits
-::  nothing, so headers meant for one host never reach another: url, model,
-::  headers and max-context are then required, as they are without .in-use.
-::  With no model field the session uses the defaults' model settings and
-::  takes no key.
+::  A session's configuration from a client, with any key it sends. A call
+::  with url, model, headers and max-context is complete and taken as
+::  written: no zdr is off, no fallbacks is none. A call with only some model
+::  fields edits .in-use, the model settings the session uses now: it keeps
+::  the fields it leaves out, may not name another endpoint, and keeps the
+::  context size only for the same model, as /model does. Without .in-use a
+::  call must be complete. With no model field the session uses the
+::  defaults' model settings and takes no key.
 ::
 ++  json-session-config
   |=  [input=json in-use=(unit model-settings:h)]
@@ -526,13 +526,14 @@
     ?>  =('' key)
     [key `session-config:h`[~ own]]
   =/  url  (given 'url')
+  =/  complete
+    (levy `(list @t)`~['url' 'model' 'headers' 'max-context'] |=(f=@t (~(has by p.input) f)))
   =/  base=model-settings:h
-    ?:  ?&  ?=(^ in-use)
+    ?:  complete  *model-settings:h
+    ?>  ?&  ?=(^ in-use)
             |(?=(~ url) =(url.u.in-use (so u.url)))
         ==
-      u.in-use
-    ?>  (levy `(list @t)`~['url' 'model' 'headers' 'max-context'] |=(f=@t (~(has by p.input) f)))
-    *model-settings:h
+    u.in-use
   =/  zdr  (given 'zdr')
   =/  fallbacks  (given 'fallbacks')
   =/  model  (given 'model')

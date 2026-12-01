@@ -279,6 +279,33 @@
   =/  expected=model-settings:h
     [| ~ 'https://other.example/v1/chat/completions' 'other-model' ~ 64.000]
   (ex-equal !>(model.own.configured) !>(`(unit model-settings:h)`[~ expected]))
+::  A complete call is taken as written, as before model fields could be
+::  left out: leaving out fallbacks and zdr clears them, even for the same
+::  endpoint.
+::
+++  test-a-complete-configure-call-that-leaves-out-fallbacks-clears-them
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  own  pinned
+  ?>  ?=(^ model.own)
+  =.  model.own  `u.model.own(zdr &)
+  ;<  ~  bind:m  (setup (fixture own))
+  =/  config
+    %-  pairs:enjs:format
+    :~  ['url' %s url:base]
+        ['model' %s 'old']
+        ['headers' [%a ~]]
+        ['max-context' (numb:enjs:format 64.000)]
+        ['system' %s 'Session system.']
+        ['tools' [%a ~[[%s 'web']]]]
+    ==
+  =/  params
+    (en:json:html (pairs:enjs:format ~[['sessionId' %s 'fixture'] ['config' config]]))
+  ;<  *  bind:m  (do-rpc 1 'harness/session/configure' params)
+  ;<  configured=view:h  bind:m  (get-head 'fixture')
+  =/  expected=model-settings:h  [| ~ url:base 'old' ~ 64.000]
+  (ex-equal !>(model.own.configured) !>(`(unit model-settings:h)`[~ expected]))
 ::  The parent has asked for a subagent and waits for it.
 ::
 ++  parent-log
