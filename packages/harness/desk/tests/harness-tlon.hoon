@@ -352,7 +352,7 @@
 ++  heard
   |=  [cfg=policy:t now=@da event=incoming-event:v8:a]
   ^-  (unit [input=input:t owner-only=?])
-  (normalize-heard:p ~lux now cfg event |=(who=@p =(`who owner.cfg)))
+  (normalize-heard:p ~lux now cfg event |=(who=@p =(`who owner.cfg)) |=(* |))
 ++  said
   |=  [host=@p who=@p mention=?]
   ^-  $>(%post incoming-event:v8:a)
@@ -367,6 +367,65 @@
         !>(`[@p destination:t @t ?]`[~zod [%channel [%chat ~zod %test] ~] 'hello' &])
       !>([actor.input to.input text.input owner-only]:u.plain)
       (expect !>(!owner-only.u.mentioned))
+  ==
+::  ~nec, a trusted ship, speaks in the group ~nec/den, in a channel ~bud
+::  hosts. Alone with the bot in that group, its recent chat message or
+::  thread reply is addressed, whatever rule the channel has short of %off.
+::  The group is asked about by its own flag and for that speaker, and never
+::  for a ship without access.
+::
+++  test-unmentioned-chat-from-the-group-s-only-other-member-is-addressed-while-recent
+  =/  cfg  policy
+  =/  owns  |=(who=@p =(`who owner.cfg))
+  =/  post
+    |=  [kind=?(%chat %diary %heap) who=@p]
+    ^-  incoming-event:v8:a
+    [%post [[who ~2026.9.4] ~2026.9.4] [kind ~bud %test] [~nec %den] ~[[%inline ~['hello']]] |]
+  =/  reply=incoming-event:v8:a
+    :*  %reply  [[~nec ~2026.9.4] ~2026.9.4]  [[~bud ~2026.9.3] ~2026.9.3]
+        [%chat ~bud %test]  [~nec %den]  ~[[%inline ~['hello']]]  |
+    ==
+  =/  pair  |=([group=[@p @tas] who=@p] =([[~nec %den] ~nec] [group who]))
+  =/  among
+    |=  [now=@da event=incoming-event:v8:a alone=$-([[@p @tas] @p] ?)]
+    (normalize-heard:p ~lux now cfg event owns alone)
+  =/  ruled
+    |=  response=?(%off %mentions %all)
+    =/  own  cfg(channels (my ~[[[%chat ~bud %test] [response |]]]))
+    (normalize-heard:p ~lux ~2026.9.4 own (post %chat ~nec) owns pair)
+  =/  alone  (among ~2026.9.4 (post %chat ~nec) pair)
+  =/  thread  (among ~2026.9.4 reply pair)
+  ?~  alone  (expect !>(|))
+  ?~  thread  (expect !>(|))
+  ;:  weld
+      (expect !>(!owner-only.u.alone))
+      (expect !>(!(unaddressed:hd event.input.u.alone)))
+      (expect !>(!(unaddressed:hd event.input.u.thread)))
+      (expect !>(?=(~ (among ~2026.9.4 (post %chat ~nec) |=(* |)))))
+      (expect !>(?=(~ (among ~2026.9.4 (post %diary ~nec) pair))))
+      (expect !>(?=(~ (ruled %off))))
+      (expect !>(?=([~ * %.n] (ruled %mentions))))
+      (expect !>(?=([~ * %.n] (ruled %all))))
+      (expect !>(?=(~ (among ~2026.9.4 (post %heap ~nec) pair))))
+      (expect !>(?=(^ (among ~2026.9.4..00.09.00 (post %chat ~nec) pair))))
+      (expect !>(?=(~ (among ~2026.9.4..00.11.00 (post %chat ~nec) pair))))
+      (expect !>(?=(^ (among ~2026.9.3..23.51.00 (post %chat ~nec) pair))))
+      (expect !>(?=(~ (among ~2026.9.3..23.49.00 (post %chat ~nec) pair))))
+      (expect !>(?=(~ (among ~2026.9.4 (post %chat ~dev) |=(* !!)))))
+  ==
+::  Alone with the bot in a channel the owner hosts, both rules hear the
+::  owner. The two-member rule decides: the post is addressed, so it waits
+::  for room and must be answered.
+::
+++  test-owner-alone-with-the-bot-is-addressed-not-heard-by-the-owner-rule
+  =/  cfg  policy
+  =/  owns  |=(who=@p =(`who owner.cfg))
+  =/  pair  |=([group=[@p @tas] who=@p] =([[~zod %test] ~zod] [group who]))
+  =/  alone  (normalize-heard:p ~lux ~2026.9.4 cfg (said ~zod ~zod |) owns pair)
+  ?~  alone  (expect !>(|))
+  ;:  weld
+      (expect !>(!owner-only.u.alone))
+      (expect !>(!(unaddressed:hd event.input.u.alone)))
   ==
 ++  test-owner-unmentioned-in-a-bot-hosted-channel-is-admitted
   (expect !>(?=(^ (heard policy ~2026.9.4 (said ~lux ~zod |)))))

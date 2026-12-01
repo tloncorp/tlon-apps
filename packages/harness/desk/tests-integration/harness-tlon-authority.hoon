@@ -33,6 +33,18 @@
 ::
 ++  read-as
   |=  [saved=state-7:t sid=@t job=(unit schedule:c) allowed=? admin=? speaker=(unit @p)]
+  %^  peek-with  saved  job
+  :-  allowed
+  ?:  admin  /x/admin/[sid]
+  ?~  speaker  /x/authority/[sid]
+  /x/authority/[sid]/(scot %p u.speaker)
+::  Whether .who may change .sid's settings.
+::
+++  read-settings
+  |=  [saved=state-7:t sid=@t job=(unit schedule:c) allowed=? who=@p]
+  (peek-with saved job allowed /x/settings/[sid]/(scot %p who))
+++  peek-with
+  |=  [saved=state-7:t job=(unit schedule:c) allowed=? peek=path]
   =/  m  (mare ,vase)
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.9.10))
@@ -54,10 +66,6 @@
     ~
   ;<  *  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
-  =/  peek
-    ?:  admin  /x/admin/[sid]
-    ?~  speaker  /x/authority/[sid]
-    /x/authority/[sid]/(scot %p u.speaker)
   ;<  =cage  bind:m  (got-peek peek)
   (pure:m q.cage)
 ::  Compare nouns only, as before: the peeked vase carries the agent's type.
@@ -296,11 +304,32 @@
     (read s 'run' `j(actor '~bus') & |)
   ;<  ~  bind:m  (equal !>(`hand-authority:ad`[| ~]) (read s 'run' `j(actor '~dev') & |))
   (equal !>(`hand-authority:ad`[| ~]) (read s 'run' `j(actor 'nobody') & |))
+::  A scheduled run's ceiling is its schedule's, the owner's included, so
+::  its settings and memory answer to its actor's ownership instead: the
+::  owner's live run may change them, a guest's run may not, and neither
+::  may once the schedule's authority is gone.
+::
+++  test-only-the-owners-live-scheduled-run-may-change-settings
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  shared-room
+  =/  j  job
+  ;<  ~  bind:m  (equal !>(&) (read-settings s 'run' `j & ~nec))
+  ;<  ~  bind:m  (equal !>(|) (read-settings s 'run' `j(actor '~bus') & ~bus))
+  (equal !>(|) (read-settings s 'run' `j | ~nec))
 ::  One mention in chat/~lux/test from .who, after the room's route is ready.
 ::  The room's one identity leads to its shared session.
 ::
 ++  admit
   |=  who=@p
+  (post who & ~2026.9.10 room-group)
+::  One post in chat/~lux/test from .who, read at .now. The room is in a
+::  group that .who hosts, which is .group. The post is stamped noon on
+::  ~2026.9.9.
+::
+++  post
+  |=  [who=@p mention=? now=@da group=group:v9:g]
   =/  m  (mare ,state-7:t)
   ^-  form:m
   =/  s  shared-room
@@ -309,9 +338,9 @@
   =.  activity-through.s  ~2026.9.9
   =/  posted  ~2026.9.9..12.00.00
   =/  event=incoming-event:v8:a
-    [%post [[who posted] posted] [%chat ~lux %test] [~lux %test] ~[[%inline ~['hello']]] &]
+    [%post [[who posted] posted] [%chat ~lux %test] [who %den] ~[[%inline ~['hello']]] mention]
   =/  stream=stream:v10:a  (put:on-stream:v10:a *stream:v10:a posted [event | |])
-  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.9.10))
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m
     %-  set-scry-gate
@@ -320,7 +349,11 @@
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
     ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
-    ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
+    ?:  ?=([%gu @ %groups @ ?(~ [%$ ~])] path)  `!>(&)
+    ?:  =(path /gu/~zod/groups/(scot %da now)/groups/(scot %p who)/den)  `!>(&)
+    ?:  =(path /gx/~zod/groups/(scot %da now)/v2/groups/(scot %p who)/den/seats/ships/ships)
+      `!>(~(key by seats.group))
+    ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] group]]))
     ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
     ::  Local %channels lacks the channel, so no message is read for its author.
     ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
@@ -347,6 +380,24 @@
   ;<  ~  bind:m  (ex-equal !>((lent (messages member))) !>(1))
   ;<  ~  bind:m  (ex-equal !>(jobs.outsider) !>(*(map @uv job:t)))
   (ex-equal !>((messages outsider)) !>(*(list notice:t)))
+++  test-unmentioned-post-is-admitted-only-when-recent-and-its-speaker-and-the-bot-hold-the-only-seats
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  seated
+    |=  ships=(list @p)
+    =/  group  room-group
+    group(seats (~(gas by *(map ship seat:v9:g)) (turn ships |=(=ship [ship *seat:v9:g]))))
+  =/  soon  ~2026.9.9..12.05.00
+  ;<  pair=state-7:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec]))
+  ;<  crowd=state-7:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec ~bus]))
+  ;<  late=state-7:t  bind:m  (post ~nec | ~2026.9.10 (seated ~[~zod ~nec]))
+  ::  ~bus is not the owner.
+  ;<  guest=state-7:t  bind:m  (post ~bus | soon (seated ~[~zod ~bus]))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.pair)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.guest)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(jobs.crowd) !>(*(map @uv job:t)))
+  (ex-equal !>(jobs.late) !>(*(map @uv job:t)))
 ::  The room's session is saved with the owner's Defaults, %tlon and %code
 ::  among them. A guest speaking there is offered only its own grants.
 ::

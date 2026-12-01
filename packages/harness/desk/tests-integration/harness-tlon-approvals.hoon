@@ -110,6 +110,8 @@
   ?:  &(?=([%gu @ %chat @ %dm @ ~] path) =((scot %p comet) i.t.t.t.t.t.path))  `!>(&)
   ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] &))
+  ::  No group is read on its own, so no speaker is alone with the bot.
+  ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
   ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
   ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
