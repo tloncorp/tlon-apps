@@ -11,7 +11,7 @@
 ++  tool-batch
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =/  config  builtin-config:defaults
   =.  tools.config  ~[%skills %skill-write %author %web %code]
   =/  calls=(list tool-call:h)
@@ -40,7 +40,7 @@
   ;<  result=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%retry 'batch']))
   ;<  =vase  bind:m  get-save
-  =/  after  !<(state-0 vase)
+  =/  after  !<(current-state vase)
   =/  session  (~(got by sessions.after) 'batch')
   =/  completed
     %+  murn  (flop log.session)

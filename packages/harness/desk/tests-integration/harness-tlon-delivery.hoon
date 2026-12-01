@@ -1,6 +1,8 @@
 ::  Full adapter acknowledgement handling; emitted Messenger cards never run.
-/-  h=harness, t=harness-tlon, hh=harness-hand, g=groups-ver, cr=harness-cron, steward-lens
-/+  *test-agent, tp=harness-tlon-policy, hd=harness-hand
+/-  h=harness, t=harness-tlon, hh=harness-hand, g=groups-ver, cr=harness-cron, steward-lens,
+    cv=chat-ver, dv=channels-ver
+/+  *test-agent, tp=harness-tlon-policy, hd=harness-hand,
+    failure=harness-failure, observe=harness-observe
 /=  adapter  /app/harness-tlon
 |%
 ::  Hand ledger receipts among the emitted cards, in order.
@@ -300,7 +302,8 @@
 ++  thread  `destination:t`[%channel [%chat ~lux %test] `~2026.9.30]
 ++  room  `destination:t`[%channel [%chat ~lux %test] ~]
 +$  said  [to=destination:t event=@t kind=?(%reply %failure %cancelled) body=@t]
-+$  claimed  [sent=? acts=(list action:hh) saved=state-8:t]
++$  claimed  [sent=? acts=(list action:hh) saved=state-8:t told=(list notified)]
++$  notified  [to=@p content=story:v9:dv id=@da]
 ++  quiet-now  ~2026.10.1..00.01.00
 ++  run-of
   |=  kind=?(%prompt %reminder)
@@ -397,6 +400,19 @@
   |=  caz=(list card)
   ^-  ?
   (lien caz |=(=card ?=([%pass [%publish *] %agent * %poke *] card)))
+::  The DMs sent other than as publications: to whom, their native content
+::  and their message id.
+::
+++  owner-dms
+  |=  caz=(list card)
+  ^-  (list notified)
+  %+  murn  caz
+  |=  c=card
+  ?:  ?=([%pass [%publish *] *] c)  ~
+  ?.  ?=([%pass * %agent [@ %chat] %poke %chat-dm-action-2 *] c)  ~
+  =/  act  !<(action:dm:v7:cv q.cage.task.q.c)
+  ?>  ?=(%add -.q.q.act)
+  `[p.act content.essay.q.q.act q.p.q.act]
 ++  saved
   =/  m  (mare ,state-8:t)
   ^-  form:m
@@ -407,20 +423,26 @@
 ::
 ++  claim-said
   |=  [=said scheduled=(unit schedule:cr)]
+  (claim-at (quiet-saved to.said) quiet-now (pending-ledger said ?=(^ scheduled)) 0v1 scheduled)
+::  The head grants the claim on publication .id in .db, and the adapter,
+::  loaded from .s at .now with only an empty entry for it, takes the result.
+::
+++  claim-at
+  |=  [s=state-8:t now=@da db=state:hh id=@uv scheduled=(unit schedule:cr)]
   =/  m  (mare ,[db=state:hh out=claimed])
   ^-  form:m
-  =/  [db=state:hh claim=(each json @t)]
-    (applied (pending-ledger said ?=(^ scheduled)) [%claim 'tlon' 0v1 'harness-tlon'])
-  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
-  ;<  ~  bind:m  (set-scry-gate (quiet-gate db scheduled))
-  ;<  *  bind:m  (do-load adapter `!>((quiet-saved to.said)))
+  =/  [taken=state:hh claim=(each json @t)]  (applied db [%claim 'tlon' id 'harness-tlon'])
+  =/  =wire  /hand/claim/(scot %uv id)
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate taken scheduled))
+  ;<  *  bind:m  (do-load adapter `!>(s(deliveries (my ~[[id [0 %claim %uncertain '']]]))))
   ;<  ~  bind:m  connected
   ;<  ~  bind:m
     %-  jab-bowl
-    |=(b=bowl b(wex (~(put by wex.b) [/hand/claim/0v1 ~zod %harness] [& /hands/tlon-claim-0v1])))
-  ;<  caz=(list card)  bind:m  (hand-result /hand/claim/0v1 claim)
-  ;<  s=state-8:t  bind:m  saved
-  (pure:m db [(published caz) (receipts caz) s])
+    |=(b=bowl b(wex (~(put by wex.b) [wire ~zod %harness] [& /hands/tlon-claim])))
+  ;<  caz=(list card)  bind:m  (hand-result wire claim)
+  ;<  after=state-8:t  bind:m  saved
+  (pure:m taken [(published caz) (receipts caz) after (owner-dms caz)])
 ++  abandoned-as
   |=  reason=@t
   `action:hh`[%resolve 'tlon' 0v1 1 %abandoned '' reason]
@@ -436,6 +458,7 @@
   ^-  form:m
   ;<  ~  bind:m  (ex-equal !>(sent.out) !>(|))
   ;<  ~  bind:m  (ex-equal !>(acts.out) !>(`(list action:hh)`~[(abandoned-as reason)]))
+  ;<  ~  bind:m  (ex-equal !>(told.out) !>(`(list notified)`~))
   %+  ex-equal  !>(deliveries.saved.out)
   !>(`(map @uv delivery:t)`(my ~[[0v1 [1 %claim %uncertain 'no-reply']]]))
 ++  ex-sent
@@ -443,7 +466,8 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (ex-equal !>(sent.out) !>(&))
-  (ex-equal !>(acts.out) !>(`(list action:hh)`~))
+  ;<  ~  bind:m  (ex-equal !>(acts.out) !>(`(list action:hh)`~))
+  (ex-equal !>(told.out) !>(`(list notified)`~))
 ::  A head fact claims the later reply, which is sent, and no entry for the
 ::  settled one remains. .caz answered the step that settled it.
 ::
@@ -555,8 +579,9 @@
   ;<  ~  bind:m
     (ex-equal !>((receipts caz)) !>(`(list action:hh)`~[(abandoned-as failed-reason)]))
   (ex-equal !>((published caz)) !>(|))
-::  A failure for a mention, a DM, a scheduled run and a Lens retry is
-::  posted; so is a cancellation, even for a message heard without a mention.
+::  A failure the asker can act on is posted for a mention; any failure is
+::  posted for a DM, a scheduled run and a Lens retry; so is a cancellation,
+::  even for a message heard without a mention.
 ::
 ++  test-addressed-dm-scheduled-and-retried-failures-and-cancellations-are-published
   %-  eval-mare
@@ -568,9 +593,11 @@
     ^-  form:n
     ;<  [* out=claimed]  bind:n  (claim-said said scheduled)
     (ex-sent out)
-  ;<  ~  bind:m  (sent [room '0v1' %failure provider-error] ~)
+  ;<  ~  bind:m  (sent [room '0v1' %failure (text-of %rate-limit)] ~)
   ;<  ~  bind:m  (sent [[%dm ~nec ~] heard %failure provider-error] ~)
+  ;<  ~  bind:m  (sent [[%dm ~nec ~] '0v1' %failure provider-error] ~)
   ;<  ~  bind:m  (sent [room heard %failure provider-error] `(run-of %prompt))
+  ;<  ~  bind:m  (sent [room 'cron/0v1/~2026.10.1' %failure provider-error] `(run-of %prompt))
   ;<  ~  bind:m  (sent [room 'lens-retry/0v1' %failure provider-error] ~)
   (sent [room heard %cancelled 'Work was cancelled.'] ~)
 ::  The owner can retry an abandoned failure from Context Lens: the retry is
@@ -750,4 +777,564 @@
   ;<  ~  bind:m  (ex-equal !>((receipts caz)) !>(`(list action:hh)`~))
   ;<  ~  bind:m  (ex-equal !>((published caz)) !>(|))
   (ex-equal !>(deliveries.s) !>(deliveries.saved.out))
+::  Failure notices for the owner. On a mention in a channel, a failure only
+::  the owner can fix is withheld from the channel and the owner, here ~nec,
+::  who asked, is told by DM, at most once per lasting kind for the whole bot
+::  per six hours, or once per channel per fifteen minutes for another kind.
+::
+++  withheld-reason  'The failure notice was withheld from the channel.'
+++  text-of
+  |=  name=@tas
+  ^-  @t
+  message:(~(got by texts:failure) name)
+++  other  `destination:t`[%channel [%chat ~lux %other] ~]
+++  third  `destination:t`[%channel [%chat ~lux %third] ~]
+::  The owner's DM about a failure in .place: one literal inline, so neither
+::  the asker nor the host becomes a mention.
+::
+++  told-in
+  |=  [place=@t body=@t]
+  ^-  story:v9:dv
+  ~[[%inline ~[(rap 3 '⚠️ A request from ~nec in ' place ' failed. ' body ~)]]]
+::  .out abandons publication .id with the reason for the owner's notice,
+::  having sent the owner .told.
+::
+++  ex-withheld
+  |=  [out=claimed id=@uv told=(list notified)]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (ex-equal !>(sent.out) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(acts.out)
+    !>(`(list action:hh)`~[[%resolve 'tlon' id 1 %abandoned '' withheld-reason]])
+  ;<  ~  bind:m  (ex-equal !>(told.out) !>(told))
+  %+  ex-equal  !>((~(get by deliveries.saved.out) id))
+  !>(`(unit delivery:t)``[1 %claim %uncertain 'owner-notice'])
+::  The adapter's feed entries for the owner's notices, without their
+::  sequence numbers.
+::
+++  owner-notes
+  |=  s=state-8:t
+  ^-  (list [at=@da kind=@t actor=@p address=@t event=@t])
+  %+  murn  notices.s
+  |=  =notice:t
+  ?.  =('failure-notice' kind.notice)  ~
+  `+.notice
+::  A ledger holding only .said's pending publication .id, by ~nec, in the
+::  room's conversation.
+::
+++  lone-ledger
+  |=  [id=@uv =said]
+  ^-  state:hh
+  =/  address  (address:tp to.said)
+  =/  db  *state:hh
+  %=  db
+    bindings  (my ~[['binding' ['tlon' address 'room' ~['*'] &]]])
+    observations  (my ~[[id ['binding' event.said '~nec' 'hello' ~2026.10.1 %failed]]])
+    outbox  (my ~[[id [id 'binding' 'tlon' address 'room' kind.said body.said %pending '' '' ~]]])
+  ==
+::  The adapter, as .s left it, claims .said's publication .id at .now, in
+::  the room's conversation, which now goes to .said's destination.
+::
+++  claim-next
+  |=  [s=state-8:t now=@da id=@uv =said]
+  (claim-at s(lanes (my ~[['room' [to.said 1 ~]]])) now (lone-ledger id said) id ~)
+++  test-a-failure-only-the-owner-can-fix-on-a-mention-is-withheld-and-the-owner-told
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* out=claimed]  bind:m  (claim-said [room '0v1' %failure provider-error] ~)
+  ;<  ~  bind:m
+    (ex-withheld out 0v1 ~[[~nec (told-in 'chat/~lux/test' provider-error) quiet-now]])
+  %+  ex-equal  !>((owner-notes saved.out))
+  !>(~[[quiet-now 'failure-notice' ~nec 'chat/~lux/test' (scot %uv 0v1)]])
+::  Each kind only the owner can fix is withheld; every other kind is posted.
+::
+++  test-only-failures-only-the-owner-can-fix-leave-the-channel
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  moved=(list @tas)
+    ~[%authentication %credits %permission %model %request %compaction %unknown]
+  =/  kept=(list @tas)
+    :~  %left-out  %loop-guard  %too-large  %rate-limit  %budget  %timeout
+        %unavailable  %renewal  %response
+    ==
+  =/  withheld
+    |=  name=@tas
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  [* out=claimed]  bind:n  (claim-said [room '0v1' %failure (text-of name)] ~)
+    (ex-withheld out 0v1 ~[[~nec (told-in 'chat/~lux/test' (text-of name)) quiet-now]])
+  =/  posted
+    |=  name=@tas
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  [* out=claimed]  bind:n  (claim-said [room '0v1' %failure (text-of name)] ~)
+    (ex-sent out)
+  |-
+  ?^  moved
+    ;<  ~  bind:m  (withheld i.moved)
+    $(moved t.moved)
+  ?~  kept  (pure:m ~)
+  ;<  ~  bind:m  (posted i.kept)
+  $(kept t.kept)
+::  A thread shares its channel's window; another channel has its own. The
+::  window ends fifteen minutes after the notice. Inside it a failure of
+::  another kind with a channel window is still withheld and nobody is told.
+::
+++  test-the-owner-is-told-once-per-channel-per-fifteen-minutes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  soon  (add quiet-now (sub ~m15 ~s1))
+  =/  later  (add quiet-now ~m15)
+  ;<  [* first=claimed]  bind:m  (claim-said [room '0v1' %failure provider-error] ~)
+  ;<  ~  bind:m
+    (ex-withheld first 0v1 ~[[~nec (told-in 'chat/~lux/test' provider-error) quiet-now]])
+  ;<  [* threaded=claimed]  bind:m
+    (claim-next saved.first soon 0v3 [thread '0v3' %failure provider-error])
+  ;<  ~  bind:m  (ex-withheld threaded 0v3 ~)
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.threaded soon 0v4 [room '0v4' %failure (text-of %unknown)])
+  ;<  ~  bind:m  (ex-withheld again 0v4 ~)
+  ;<  [* elsewhere=claimed]  bind:m
+    (claim-next saved.again soon 0v5 [other '0v5' %failure provider-error])
+  ;<  ~  bind:m
+    (ex-withheld elsewhere 0v5 ~[[~nec (told-in 'chat/~lux/other' provider-error) soon]])
+  ;<  [* after=claimed]  bind:m
+    (claim-next saved.elsewhere later 0v6 [room '0v6' %failure provider-error])
+  ;<  ~  bind:m
+    (ex-withheld after 0v6 ~[[~nec (told-in 'chat/~lux/test' provider-error) later]])
+  %+  ex-equal  !>((owner-notes saved.after))
+  !>  :~  [later 'failure-notice' ~nec 'chat/~lux/test' (scot %uv 0v6)]
+          [soon 'failure-notice' ~nec 'chat/~lux/other' (scot %uv 0v5)]
+          [quiet-now 'failure-notice' ~nec 'chat/~lux/test' (scot %uv 0v1)]
+      ==
+::  A notice from a thread names its channel and holds the channel's window.
+::
+++  test-a-failure-in-a-thread-tells-the-owner-of-its-channel-and-holds-its-window
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* first=claimed]  bind:m  (claim-said [thread '0v1' %failure provider-error] ~)
+  ;<  ~  bind:m
+    (ex-withheld first 0v1 ~[[~nec (told-in 'chat/~lux/test' provider-error) quiet-now]])
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.first (add quiet-now ~m1) 0v3 [room '0v3' %failure provider-error])
+  (ex-withheld again 0v3 ~)
+::  A lasting kind fails in every channel until the owner acts, so its window
+::  is the whole bot's: another channel inside six hours tells nobody. The
+::  window ends six hours after the notice.
+::
+++  test-the-owner-is-told-of-a-lasting-kind-once-per-six-hours
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  credits  (text-of %credits)
+  =/  soon  (add quiet-now ~m16)
+  =/  late  (add quiet-now (sub ~h6 ~s1))
+  =/  later  (add quiet-now ~h6)
+  ;<  [* first=claimed]  bind:m  (claim-said [room '0v1' %failure credits] ~)
+  ;<  ~  bind:m
+    (ex-withheld first 0v1 ~[[~nec (told-in 'chat/~lux/test' credits) quiet-now]])
+  ;<  [* elsewhere=claimed]  bind:m
+    (claim-next saved.first soon 0v3 [other '0v3' %failure credits])
+  ;<  ~  bind:m  (ex-withheld elsewhere 0v3 ~)
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.elsewhere late 0v4 [third '0v4' %failure credits])
+  ;<  ~  bind:m  (ex-withheld again 0v4 ~)
+  ;<  [* after=claimed]  bind:m
+    (claim-next saved.again later 0v5 [other '0v5' %failure credits])
+  ;<  ~  bind:m
+    (ex-withheld after 0v5 ~[[~nec (told-in 'chat/~lux/other' credits) later]])
+  %+  ex-equal  !>((owner-notes saved.after))
+  !>  :~  [later 'failure-notice' ~nec 'credits' (scot %uv 0v5)]
+          [quiet-now 'failure-notice' ~nec 'credits' (scot %uv 0v1)]
+      ==
+::  Each lasting kind has its own window.
+::
+++  test-another-lasting-kind-inside-a-window-tells-the-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  soon  (add quiet-now ~m1)
+  ;<  [* first=claimed]  bind:m  (claim-said [room '0v1' %failure (text-of %credits)] ~)
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.first soon 0v3 [other '0v3' %failure (text-of %authentication)])
+  ;<  ~  bind:m
+    %^  ex-withheld  again  0v3
+    ~[[~nec (told-in 'chat/~lux/other' (text-of %authentication)) soon]]
+  %+  ex-equal  !>((owner-notes saved.again))
+  !>  :~  [soon 'failure-notice' ~nec 'authentication' (scot %uv 0v3)]
+          [quiet-now 'failure-notice' ~nec 'credits' (scot %uv 0v1)]
+      ==
+::  A lasting kind's window holds no channel's window, so a channel-window
+::  kind keeps its own windows, per channel, while a lasting one is live.
+::
+++  test-a-lasting-window-leaves-the-channel-windows-alone
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  credits  (text-of %credits)
+  =/  one  (add quiet-now ~m1)
+  =/  two  (add quiet-now ~m2)
+  =/  soon  (add one (sub ~m15 ~s1))
+  =/  later  (add one ~m15)
+  ;<  [* first=claimed]  bind:m  (claim-said [room '0v1' %failure credits] ~)
+  ;<  [* here=claimed]  bind:m
+    (claim-next saved.first one 0v3 [room '0v3' %failure provider-error])
+  ;<  ~  bind:m
+    (ex-withheld here 0v3 ~[[~nec (told-in 'chat/~lux/test' provider-error) one]])
+  ;<  [* elsewhere=claimed]  bind:m
+    (claim-next saved.here two 0v4 [other '0v4' %failure provider-error])
+  ;<  ~  bind:m
+    (ex-withheld elsewhere 0v4 ~[[~nec (told-in 'chat/~lux/other' provider-error) two]])
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.elsewhere soon 0v5 [room '0v5' %failure provider-error])
+  ;<  ~  bind:m  (ex-withheld again 0v5 ~)
+  ;<  [* after=claimed]  bind:m
+    (claim-next saved.again later 0v6 [room '0v6' %failure provider-error])
+  ;<  ~  bind:m
+    (ex-withheld after 0v6 ~[[~nec (told-in 'chat/~lux/test' provider-error) later]])
+  %+  ex-equal  !>((owner-notes saved.after))
+  !>  :~  [later 'failure-notice' ~nec 'chat/~lux/test' (scot %uv 0v6)]
+          [two 'failure-notice' ~nec 'chat/~lux/other' (scot %uv 0v4)]
+          [one 'failure-notice' ~nec 'chat/~lux/test' (scot %uv 0v3)]
+          [quiet-now 'failure-notice' ~nec 'credits' (scot %uv 0v1)]
+      ==
+::  A channel's window holds no lasting kind's window.
+::
+++  test-a-channel-window-leaves-a-lasting-kind-alone
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  soon  (add quiet-now ~m1)
+  ;<  [* first=claimed]  bind:m  (claim-said [room '0v1' %failure provider-error] ~)
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.first soon 0v3 [room '0v3' %failure (text-of %credits)])
+  (ex-withheld again 0v3 ~[[~nec (told-in 'chat/~lux/test' (text-of %credits)) soon]])
+::  A lasting kind in a thread names the thread's channel and holds the
+::  whole bot's window.
+::
+++  test-a-lasting-kind-in-a-thread-holds-the-whole-bots-window
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  credits  (text-of %credits)
+  ;<  [* first=claimed]  bind:m  (claim-said [thread '0v1' %failure credits] ~)
+  ;<  ~  bind:m
+    (ex-withheld first 0v1 ~[[~nec (told-in 'chat/~lux/test' credits) quiet-now]])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((owner-notes saved.first))
+    !>(~[[quiet-now 'failure-notice' ~nec 'credits' (scot %uv 0v1)]])
+  ;<  [* again=claimed]  bind:m
+    (claim-next saved.first (add quiet-now ~m16) 0v3 [other '0v3' %failure credits])
+  (ex-withheld again 0v3 ~)
+::  The DM goes to the owner and names whoever asked.
+::
+++  test-the-owner-is-told-who-asked
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (quiet-saved room)
+  ;<  [* out=claimed]  bind:m
+    %:  claim-at
+      s(policy [& `~bus ~ %mentions (silt ~[~nec]) ~ ~ ~])
+      quiet-now
+      (pending-ledger [room '0v1' %failure provider-error] |)
+      0v1
+      ~
+    ==
+  (ex-withheld out 0v1 ~[[~bus (told-in 'chat/~lux/test' provider-error) quiet-now]])
+::  Without an owner, nobody else can be told, so the notice is posted.
+::
+++  test-with-no-owner-a-failure-on-a-mention-is-posted
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (quiet-saved room)
+  ;<  [* out=claimed]  bind:m
+    %:  claim-at
+      s(policy [& ~ ~ %mentions (silt ~[~nec]) ~ ~ ~])
+      quiet-now
+      (pending-ledger [room '0v1' %failure provider-error] |)
+      0v1
+      ~
+    ==
+  (ex-sent out)
+::  A body an older build wrote with a text that has since changed is posted.
+::
+++  test-a-failure-text-that-is-no-longer-current-is-posted
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* out=claimed]  bind:m
+    (claim-said [room '0v1' %failure 'The model provider rejected the request.'] ~)
+  (ex-sent out)
+::
+++  test-a-withheld-failure-is-abandoned-and-a-later-reply-is-delivered
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [db=state:hh out=claimed]  bind:m  (claim-said [room '0v1' %failure provider-error] ~)
+  =/  [abandoned=state:hh result=(each json @t)]  (applied db (abandoned-as withheld-reason))
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate abandoned ~))
+  ;<  caz=(list card)  bind:m  (hand-result /hand/resolve/0v1 result)
+  ;<  ~  bind:m  (ex-equal !>((owner-dms caz)) !>(`(list notified)`~))
+  (later-delivered caz abandoned)
+::  The claim's result was delayed past a reload; recovery takes the claim,
+::  and the owner is told once. The original result arriving after the
+::  window tells nobody and changes nothing.
+::
+++  test-recovery-of-a-lost-claim-result-tells-the-owner-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  [db=state:hh original=(each json @t)]
+    (applied (pending-ledger [room '0v1' %failure provider-error] |) [%claim 'tlon' 0v1 'harness-tlon'])
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
+  ;<  ~  bind:m  connected
+  ;<  caz=(list card)  bind:m  (reload (quiet-saved room) db)
+  ;<  ~  bind:m  (ex-equal !>((receipts caz)) !>(`(list action:hh)`~[(abandoned-as withheld-reason)]))
+  ;<  ~  bind:m  (ex-equal !>((published caz)) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((owner-dms caz))
+    !>(`(list notified)`~[[~nec (told-in 'chat/~lux/test' provider-error) quiet-now]])
+  ;<  before=state-8:t  bind:m  saved
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add quiet-now ~m16))))
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(put by wex.b) [/hand/claim/0v1 ~zod %harness] [& /hands/tlon-claim])))
+  ;<  late=(list card)  bind:m  (hand-result /hand/claim/0v1 original)
+  ;<  after=state-8:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>((owner-dms late)) !>(`(list notified)`~))
+  ;<  ~  bind:m  (ex-equal !>((receipts late)) !>(`(list action:hh)`~))
+  ;<  ~  bind:m  (ex-equal !>((published late)) !>(|))
+  %+  ex-equal  !>([deliveries notices last-sent]:after)
+  !>([deliveries notices last-sent]:before)
+::  Recovery sends the abandonment again with the saved reason and never
+::  tells the owner again, even once the window and its entry are gone, the
+::  owner is removed or the conversation is retired. The failure is of a
+::  lasting kind, recovered past its six-hour window.
+::
+++  test-recovery-of-a-withheld-failure-keeps-its-reason-and-tells-nobody
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [db=state:hh out=claimed]  bind:m  (claim-said [room '0v1' %failure (text-of %credits)] ~)
+  =/  s  saved.out
+  =/  recovered
+    |=  s=state-8:t
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  ~  bind:n  (jab-bowl |=(b=bowl b(now (add quiet-now ~h7))))
+    ;<  caz=(list card)  bind:n  (reload s db)
+    ;<  ~  bind:n
+      (ex-equal !>((receipts caz)) !>(`(list action:hh)`~[(abandoned-as withheld-reason)]))
+    ;<  ~  bind:n  (ex-equal !>((published caz)) !>(|))
+    (ex-equal !>((owner-dms caz)) !>(`(list notified)`~))
+  ;<  ~  bind:m  (recovered s)
+  ;<  ~  bind:m  (recovered s(notices ~))
+  ;<  ~  bind:m  (recovered s(policy [& ~ ~ %mentions (silt ~[~nec]) ~ ~ ~]))
+  (recovered s(lanes ~))
+::  Neither a refused abandonment, head facts nor the original claim result
+::  arriving again tells the owner again, after the window too.
+::
+++  test-a-withheld-failure-tells-the-owner-only-when-claimed
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [db=state:hh out=claimed]  bind:m  (claim-said [room '0v1' %failure provider-error] ~)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add quiet-now ~h1))))
+  ;<  refused=(list card)  bind:m  (hand-result /hand/resolve/0v1 [%| 'Wrong hand or stale recovery attempt'])
+  ;<  ~  bind:m
+    (ex-equal !>((receipts refused)) !>(`(list action:hh)`~[(abandoned-as withheld-reason)]))
+  ;<  first=(list card)  bind:m  head-fact
+  ;<  second=(list card)  bind:m  head-fact
+  ;<  ~  bind:m  (ex-equal !>((receipts (weld first second))) !>(`(list action:hh)`~))
+  =/  original
+    result:(applied (pending-ledger [room '0v1' %failure provider-error] |) [%claim 'tlon' 0v1 'harness-tlon'])
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(put by wex.b) [/hand/claim/0v1 ~zod %harness] [& /hands/tlon-claim])))
+  ;<  late=(list card)  bind:m  (hand-result /hand/claim/0v1 original)
+  ;<  ~  bind:m  (ex-equal !>((receipts late)) !>(`(list action:hh)`~))
+  =/  all  :(weld refused first second late)
+  ;<  ~  bind:m  (ex-equal !>((published all)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((owner-dms all)) !>(`(list notified)`~))
+  ;<  s=state-8:t  bind:m  saved
+  (ex-equal !>((~(get by deliveries.s) 0v1)) !>(`(unit delivery:t)``[1 %claim %uncertain 'owner-notice']))
+::  Messenger rejected the DM: it is reported, the window is spent, and the
+::  channel post stays withheld.
+::
+++  test-a-rejected-owner-notice-is-reported-and-spends-the-window
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* out=claimed]  bind:m  (claim-said [room '0v1' %failure provider-error] ~)
+  =/  trace=tang  ~[leaf+"rejected"]
+  ;<  caz=(list card)  bind:m
+    (do-agent /failure-notice/(scot %uv 0v1) [~zod %chat] [%poke-ack `trace])
+  ;<  =bowl  bind:m  get-bowl
+  ;<  s=state-8:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~[(crash:observe bowl %failure-notice trace)]))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(error.s)
+    !>('Messenger rejected a failure notice to the owner; inspect the ship log.')
+  ;<  ~  bind:m
+    (ex-equal !>((~(get by deliveries.s) 0v1)) !>(`(unit delivery:t)``[1 %claim %uncertain 'owner-notice']))
+  ;<  ~  bind:m  (ex-equal !>((lent (owner-notes s))) !>(1))
+  ;<  [* again=claimed]  bind:m
+    (claim-next s (add quiet-now ~m1) 0v3 [room '0v3' %failure provider-error])
+  (ex-withheld again 0v3 ~)
+::  Recovery can take two lost claim results in one event; each DM has its
+::  own message id.
+::
+++  test-two-owner-notices-in-one-event-have-distinct-ids
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  db  *state:hh
+  =.  db
+    %=  db
+        bindings
+      %-  my
+      :~  ['binding' ['tlon' 'chat/~lux/test' 'room' ~['*'] &]]
+          ['binding-2' ['tlon' 'chat/~lux/other' 'other' ~['*'] &]]
+      ==
+        observations
+      %-  my
+      :~  [0v1 ['binding' '0v1' '~nec' 'hello' ~2026.10.1 %failed]]
+          [0v2 ['binding-2' '0v2' '~nec' 'hello' ~2026.10.1 %failed]]
+      ==
+        outbox
+      %-  my
+      :~  [0v1 [0v1 'binding' 'tlon' 'chat/~lux/test' 'room' %failure provider-error %pending '' '' ~]]
+          [0v2 [0v2 'binding-2' 'tlon' 'chat/~lux/other' 'other' %failure provider-error %pending '' '' ~]]
+      ==
+    ==
+  =.  db  db:(applied db [%claim 'tlon' 0v1 'harness-tlon'])
+  =.  db  db:(applied db [%claim 'tlon' 0v2 'harness-tlon'])
+  =/  s  (quiet-saved room)
+  =.  s
+    %=  s
+      lanes  (my ~[['room' [room 1 ~]] ['other' [other 1 ~]]])
+      routes  (my ~[['room' ['binding' %ready]] ['other' ['binding-2' %ready]]])
+      deliveries  (my ~[[0v1 [0 %claim %uncertain '']] [0v2 [0 %claim %uncertain '']]])
+    ==
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
+  ;<  ~  bind:m  connected
+  ;<  caz=(list card)  bind:m  (reload s db)
+  =/  told  (owner-dms caz)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((silt (turn told |=(notified [to content]))))
+    !>  %-  silt
+        :~  [~nec (told-in 'chat/~lux/test' provider-error)]
+            [~nec (told-in 'chat/~lux/other' provider-error)]
+        ==
+  (ex-equal !>(~(wyt in (silt (turn told |=(notified id))))) !>(2))
+::  A failed delivery the owner retries supersedes the abandonment of its
+::  withheld notice: the stale entry is dropped, a fresh claim goes out, and
+::  its result is a new attempt, abandoned at that attempt (3: the
+::  resolution and the claim each advance it). Past the window, the owner is
+::  told again.
+::
+++  test-a-retried-owner-notice-is-claimed-and-handled-afresh
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  =said  [room '0v1' %failure provider-error]
+  ;<  [db=state:hh out=claimed]  bind:m
+    (claim-at (quiet-saved room) quiet-now (lone-ledger 0v1 said) 0v1 ~)
+  ;<  ~  bind:m
+    (ex-withheld out 0v1 ~[[~nec (told-in 'chat/~lux/test' provider-error) quiet-now]])
+  =/  failed  (applied db [%resolve 'tlon' 0v1 1 %failed '' 'Marked failed'])
+  =/  retried  (applied db.failed [%retry 'tlon' 0v1])
+  ;<  ~  bind:m  (ex-equal !>(-.result.retried) !>(&))
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate db.retried ~))
+  ;<  claims=(list card)  bind:m  head-fact
+  ;<  s=state-8:t  bind:m  saved
+  ;<  ~  bind:m
+    %+  ex-equal  !>((receipts claims))
+    !>(`(list action:hh)`~[[%claim 'tlon' 0v1 'harness-tlon']])
+  ;<  ~  bind:m
+    (ex-equal !>((~(get by deliveries.s) 0v1)) !>(`(unit delivery:t)``[0 %claim %uncertain '']))
+  =/  later  (add quiet-now ~m16)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now later)))
+  =/  [taken=state:hh claim=(each json @t)]  (applied db.retried [%claim 'tlon' 0v1 'harness-tlon'])
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate taken ~))
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(put by wex.b) [/hand/claim/0v1 ~zod %harness] [& /hands/tlon-claim])))
+  ;<  caz=(list card)  bind:m  (hand-result /hand/claim/0v1 claim)
+  ;<  after=state-8:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>((published caz)) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((receipts caz))
+    !>(`(list action:hh)`~[[%resolve 'tlon' 0v1 3 %abandoned '' withheld-reason]])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((owner-dms caz))
+    !>(`(list notified)`~[[~nec (told-in 'chat/~lux/test' provider-error) later]])
+  %+  ex-equal  !>((~(get by deliveries.after) 0v1))
+  !>(`(unit delivery:t)``[3 %claim %uncertain 'owner-notice'])
+::  The owner's DMs and the publications among .caz, in order, each with its
+::  message stamp.
+::
+++  stamped
+  |=  caz=(list card)
+  ^-  (list [publication=? sent=@da])
+  %+  murn  caz
+  |=  c=card
+  ?.  ?=([%pass * %agent [@ ?(%chat %channels)] %poke *] c)  ~
+  =/  publication  ?=([%publish *] p.c)
+  ?:  ?=(%chat-dm-action-2 p.cage.task.q.c)
+    =/  act  !<(action:dm:v7:cv q.cage.task.q.c)
+    ?>  ?=(%add -.q.q.act)
+    `[publication q.p.q.act]
+  ?.  ?=(%channel-action-2 p.cage.task.q.c)  ~
+  =/  act  ;;([%channel * %post %add e=essay:v10:dv] q.q.cage.task.q.c)
+  `[publication sent.e.act]
+::  Recovery tells the owner of one lost claim result and publishes another,
+::  for another channel, in one event: each has its own stamp, in order.
+::
+++  test-an-owner-notice-and-a-publication-in-one-event-have-ordered-stamps
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  db  *state:hh
+  =.  db
+    %=  db
+        bindings
+      %-  my
+      :~  ['binding' ['tlon' 'chat/~lux/test' 'room' ~['*'] &]]
+          ['binding-2' ['tlon' 'chat/~lux/other' 'other' ~['*'] &]]
+      ==
+        observations
+      %-  my
+      :~  [0v1 ['binding-2' '0v1' '~nec' 'hello' ~2026.10.1 %completed]]
+          [0v2 ['binding' '0v2' '~nec' 'hello' ~2026.10.1 %failed]]
+      ==
+        outbox
+      %-  my
+      :~  [0v1 [0v1 'binding-2' 'tlon' 'chat/~lux/other' 'other' %reply 'Answer' %pending '' '' ~]]
+          [0v2 [0v2 'binding' 'tlon' 'chat/~lux/test' 'room' %failure provider-error %pending '' '' ~]]
+      ==
+    ==
+  =.  db  db:(applied db [%claim 'tlon' 0v1 'harness-tlon'])
+  =.  db  db:(applied db [%claim 'tlon' 0v2 'harness-tlon'])
+  =/  s  (quiet-saved room)
+  =.  s
+    %=  s
+      lanes  (my ~[['room' [room 1 ~]] ['other' [other 1 ~]]])
+      routes  (my ~[['room' ['binding' %ready]] ['other' ['binding-2' %ready]]])
+      deliveries  (my ~[[0v1 [0 %claim %uncertain '']] [0v2 [0 %claim %uncertain '']]])
+    ==
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
+  ;<  ~  bind:m  connected
+  ;<  caz=(list card)  bind:m  (reload s db)
+  =/  order  (stamped caz)
+  ;<  ~  bind:m  (ex-equal !>((turn order head)) !>(`(list ?)`~[| &]))
+  =/  stamps  (turn order tail)
+  (ex-equal !>((lth (snag 0 stamps) (snag 1 stamps))) !>(&))
 --
