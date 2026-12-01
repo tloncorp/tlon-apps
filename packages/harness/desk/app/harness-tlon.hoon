@@ -3799,7 +3799,7 @@
   ::  Among several, a bare command could act on a request the owner did
   ::  not mean, so it lists them instead.
   ?:  &(?=(~ id.order) (gth ~(wyt by by-id.live) 1))
-    (answer-order to (choices:ask live))
+    (answer-story to (choices:ask live))
   =/  found  (pick:ask live [id token]:order)
   ?~  found  (answer-order to (unknown:ask id.order))
   =/  [id=@t =approval:t]  u.found
@@ -3816,14 +3816,14 @@
     =.  approvals  (close:ask approvals id)
     =.  cor  (note 'approval-allowed' who.approval address id)
     =.  cor  (answer-waiting who.approval place.approval floor)
-    (answer-order to (confirmation:ask %allow who.approval (place-label place.approval)))
+    (answer-story to (confirmation:ask %allow who.approval (place-label place.approval)))
   ::
       %reject
     =.  approvals  (close:ask approvals id)
     =.  cor  (note 'approval-rejected' who.approval address id)
     ::  Left pending, the invitation would keep the ship from asking again.
     =?  cor  ?=(~ place.approval)  (decline-invitation who.approval)
-    (answer-order to (confirmation:ask %reject who.approval (place-label place.approval)))
+    (answer-story to (confirmation:ask %reject who.approval (place-label place.approval)))
   ::
       %ban
     ?:  (blocked:messenger who.approval)  (banned who.approval id to)
@@ -3923,7 +3923,7 @@
   =.  cor  (note 'approval-banned' who address id)
   ::  A block refused earlier is no longer the hand's state once one took.
   =?  error  =(error block-refused)  ''
-  (answer-order to (confirmation:ask %ban who ~))
+  (answer-story to (confirmation:ask %ban who ~))
 ::
 ++  block-refused  'Messenger rejected a block; inspect the ship log.'
 ::
@@ -3949,17 +3949,24 @@
 ++  answer-order
   |=  [to=destination:t text=@t]
   ^+  cor
-  (answer-card to text ~)
-::  +answer-card: as +answer-order, with a card when .blob has one
+  (answer-story to (text-to-story:story text))
+::  +answer-story: as +answer-order, with a reply built from its parts, as
+::  one naming a place or a title another ship set is
+::
+++  answer-story
+  |=  [to=destination:t content=story:v9:dv]
+  ^+  cor
+  (answer-card to content ~)
+::  +answer-card: as +answer-story, with a card when .blob has one
 ::
 ++  answer-card
-  |=  [to=destination:t text=@t blob=(unit @t)]
+  |=  [to=destination:t content=story:v9:dv blob=(unit @t)]
   ^+  cor
   ::  The owner's first post in the DM the card opened makes %chat add a
   ::  join message as [our now] in this same event; a reply with that id
   ::  would be dropped from the bot's own copy of the DM.
   =.  last-sent  (next-message-stamp:p +(now.bowl) last-sent)
-  (emit (publish:messenger /approval-reply/(scot %da last-sent) to text last-sent blob))
+  (emit (publish-story:messenger /approval-reply/(scot %da last-sent) to content last-sent ~ blob))
 ::  +list-pending: answer /pending with the open requests, oldest first,
 ::  and a card for them when there are few enough
 ::
@@ -3971,9 +3978,9 @@
     %+  turn  (scag listed:ask (oldest:ask live))
     |=  [id=@t =approval:t]
     [id approval (place-label place.approval)]
-  =/  text  (pending-text:ask shown total)
-  ?:  |(=(0 total) (gth total carded:ask))  (answer-order to text)
-  (answer-card to text `(pending-card:ask shown))
+  =/  listing  (pending-text:ask shown total)
+  ?:  |(=(0 total) (gth total carded:ask))  (answer-story to listing)
+  (answer-card to listing `(pending-card:ask shown))
 ::  +unban: take .who off Tlon's native block list, answering once %chat
 ::  has the unblock
 ::
@@ -4015,7 +4022,7 @@
   ^+  cor
   ?^  (actor-grants who ~)
     =/  label  ?~(where ~ (place-label u.where))
-    (answer-order to (unrevoked:ask who label %everywhere))
+    (answer-story to (unrevoked:ask who label %everywhere))
   ?^  where  (revoke-in who u.where to)
   =/  held=(list place:t)
     %+  weld
@@ -4026,7 +4033,7 @@
       ^-  (unit place:t)
       ?.((~(has in ships) who) ~ ``nest)
     |=([a=place:t b=place:t] (aor (place-text:ask a) (place-text:ask b)))
-  ?~  held  (answer-order to (unrevoked:ask who ~ %nowhere))
+  ?~  held  (answer-story to (unrevoked:ask who ~ %nowhere))
   ?^  t.held  (answer-order to (revoke-choices:ask who held))
   (revoke-in who i.held to)
 ::  +revoke-in: take back .who's grant in .place
@@ -4035,7 +4042,7 @@
   |=  [who=@p =place:t to=destination:t]
   ^+  cor
   =/  label  (place-label place)
-  ?.  (placed:p policy who place)  (answer-order to (unrevoked:ask who label %ungranted))
+  ?.  (placed:p policy who place)  (answer-story to (unrevoked:ask who label %ungranted))
   =/  revoked=policy:t
     ?~  place  policy(dm-grants (~(del in dm-grants.policy) who))
     =/  ships  (~(del in (~(got by channel-grants.policy) u.place)) who)
@@ -4047,8 +4054,8 @@
   =.  cor  (configure revoked sibling-moon-owners)
   =.  cor  (note 'approval-revoked' who (address:p (place-to:p who place)) '')
   ::  A channel open to everyone still answers the ship.
-  ?:  (place-access who place)  (answer-order to (still-answered:ask who (need label)))
-  (answer-order to (confirmation:ask %revoke who label))
+  ?:  (place-access who place)  (answer-story to (still-answered:ask who (need label)))
+  (answer-story to (confirmation:ask %revoke who label))
 ::
 ++  unblock-refused  'Messenger rejected an unblock; inspect the ship log.'
 ::
@@ -4065,12 +4072,13 @@
 ::
 ++  place-label
   |=  =place:t
-  ^-  (unit @t)
+  ^-  (unit (list inline:v9:dv))
   ?~  place  ~
-  `(channel-label:ask (address:p [%channel u.place ~]) name.u.place (approval-channel place))
+  `(channel-label:ask u.place (approval-channel place))
 ::  +approval-channel: a channel's title and its group's, as the card and
-::  every reply and listing name them, titles cut by +bounded:ask and a name by
-::  +squeezed:ask; ~ for a DM
+::  every reply and listing name them; ~ for a DM
+::
+::    The host sets them, so each is cut to one bounded line.
 ::
 ++  approval-channel
   |=  =place:t
