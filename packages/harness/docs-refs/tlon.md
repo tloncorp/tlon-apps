@@ -858,7 +858,8 @@ hand handles no message from its own ship.
   UTF-8 counts as one replacement character, and a title over 80 characters
   is cut to 77 and `...`, a name or nest to its first 38 and last 39 around
   `...`. A reply is built from its parts, not read as Markdown, so a title or
-  name is only ever text; the host and the ship keep their mentions. This
+  name is only ever text; the host and the ship keep their mentions. A title
+  that shows nothing but spaces this way counts as no title. This
   holds wherever a card, a reply or `/pending` names a channel, so channels
   alike but for their ends read apart; a button still sends the request's
   own id, and no byte of a title can stop the request from opening.
@@ -890,7 +891,10 @@ Three more approval commands, as on OpenClaw, list the requests and the
 ships the bot blocks, and take a ship off that list. They are read and
 gated as the three above are: only the owner's, only in the owner's DM with
 the bot, not in a message that holds code or a quote, and dropped
-unanswered from any other ship, which opens no request and starts no turn.
+unanswered from any other ship, which starts no turn and, from a ship whose
+DM with the bot is open, opens no request. A ship's first DM reaches the
+bot as an invitation without its text, so a first message that is one of
+these commands opens a request as any first DM does.
 `/pending` and `/banned` take nothing after them; with more, the text is
 not one of these commands.
 
@@ -935,8 +939,8 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
   reply lists them, its DM first and then its channels by nest, with what to
   type for each: `~ship has access in more than one place. Send the command
   again with one:`, then lines such as `/revoke ~ship dm` and `/revoke ~ship
-  chat/~host/name`, plain text without mentions, so a client that shows a
-  ship by its nickname still shows what to type. A ship with none gets `~ship has no access to revoke.`
+  chat/~host/name`, plain text without mentions and with the nest whole,
+  so a client that shows a ship by its nickname still shows what to type. A ship with none gets `~ship has no access to revoke.`
 - With a place, the ship's grant there is removed.
 - The grant is removed as a settings save that removes it would remove it,
   with the same cutoffs and cancellation: the ship's DM route is retired, or

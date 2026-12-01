@@ -3476,4 +3476,48 @@
           [%break ~]  '/revoke ~bus chat/~lux/busy'
           [%break ~]  '/revoke ~bus chat/~lux/test'
   ==  ==
+::  A channel title that shows nothing, here only a direction control, is
+::  no title: the card and the reply name the channel by its name.
+::
+++  test-a-channel-title-that-shows-nothing-is-no-title
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  blank  (rap 3 0xae.80e2 ' ' ~)
+  =/  at  ~2026.9.9..12.00.00
+  ;<  [caz=(list card) *]  bind:m
+    (admit-named fixture start ~[[at (mention ~dev room-nest at)]] blank 'Lux group')
+  =/  cards  (sent caz)
+  ?>  ?=([* ~] cards)
+  ;<  ~  bind:m
+    (ex-equal !>((says blob.i.cards 'Let the bot reply to ~dev in test?')) !>(&))
+  ;<  [caz=(list card) *]  bind:m
+    (admit-named asked later ~[[told (said ~nec '/allow c0001' told)]] blank 'Lux group')
+  %+  ex-equal  !>((reply-story caz))
+  !>  %-  text-to-story:story
+      'Approved ~dev for Lux group (chat/~lux/test). They will be able to interact in this channel.'
+::  A channel's nest over eighty characters is suggested whole, and the
+::  command, sent back, takes the grant there back.
+::
+++  test-revoke-suggests-a-long-nest-whole
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  long  `nest:dv`[%chat ~lux ^-(@tas ^-(@ (crip (reap 100 'a'))))]
+  =/  saved  fixture
+  =.  channel-grants.policy.saved  (my ~[[long (silt ~[~bus])]])
+  ;<  [caz=(list card) *]  bind:m
+    (admit saved later ~[[told (said ~nec '/revoke ~bus' told)]])
+  =/  command  (rap 3 '/revoke ~bus chat/~lux/' (crip (reap 100 'a')) ~)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((reply-story caz))
+    !>  ^-  story:v9:dv
+    :~  :-  %inline
+        :~  [%ship ~bus]
+            ' has access in more than one place. Send the command again with one:'
+            [%break ~]  '/revoke ~bus dm'
+            [%break ~]  command
+    ==  ==
+  ;<  [* s=state-8:t]  bind:m  (admit saved later ~[[told (said ~nec command told)]])
+  (ex-equal !>((channel-ships s long)) !>(`(set @p)`~))
 --

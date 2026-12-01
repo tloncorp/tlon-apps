@@ -514,7 +514,9 @@
 ::  requests
 ::
 ::    Each command is plain text: a mention could show the ship by its
-::    nickname, which the owner could not type back.
+::    nickname, which the owner could not type back. A nest named by a term
+::    is whole, as /revoke reads it back; another could not be typed back
+::    anyway, so it is cut to one line.
 ::
 ++  revoke-choices
   |=  [who=@p places=(list place:t)]
@@ -528,7 +530,9 @@
   %+  turn  places
   |=  =place:t
   ^-  (list inline:d)
-  ~[[%break ~] (rap 3 '/revoke ' ship ' ' (squeezed (place-text place)) ~)]
+  =/  text  (place-text place)
+  =?  text  ?&(?=(^ place) !((sane %tas) name.u.place))  (squeezed text)
+  ~[[%break ~] (rap 3 '/revoke ' ship ' ' text ~)]
 ::  +still-answered: the reply to /revoke of .who in channel .where once its
 ::  grant is gone, when the channel's settings still answer it there
 ::
@@ -623,6 +627,15 @@
   =/  chars  (shown text)
   ?:  (lte (lent chars) 80)  (crip (tufa chars))
   (cat 3 (crip (tufa (scag 77 chars))) '...')
+::  +shown-title: a title another ship set, as +bounded shows it, or ~ when
+::  that shows nothing but spaces, as a title of direction controls would
+::
+++  shown-title
+  |=  text=@t
+  ^-  (unit @t)
+  =/  shown  (bounded text)
+  ?:  (levy (trip shown) |=(c=@t =(' ' c)))  ~
+  `shown
 ::  +squeezed: a name or an id another ship set, on one line of at most
 ::  eighty characters, its start and its end around an ellipsis when cut
 ::
