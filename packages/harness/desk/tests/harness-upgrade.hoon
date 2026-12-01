@@ -21,8 +21,9 @@
 ::  collection has an entry whose fields are set.
 ++  populated
   ^-  current-state
-  :*  %2
+  :*  %3
       [~2026.11.1 [1.200 340]]
+      `'America/Los_Angeles'
       (my ~[[%'AGENTS.md' 'Agents layer.'] [%'SOUL.md' 'Soul layer.']])
       knowledge
       (my ~[['openrouter' [0v1.model (my ~[['fixture-model' 128.000]])]]])
@@ -233,9 +234,13 @@
 ::  Historical shapes, each a projection of the populated head state.
 ::
 ::  Before the month's tokens were counted.
+++  project-2
+  ^-  state-2
+  [%2 +>:populated]
+::  Before the owner's timezone was saved.
 ++  project-1
   ^-  state-1
-  [%1 +>:populated]
+  [%1 +>:project-2]
 ::  The last shape saved under %0 held state-1's fields.
 ++  project-0
   ^-  state-0
@@ -313,10 +318,14 @@
     [(bind compaction.summary-models.e upgrade-config) (bind lcm.summary-models.e upgrade-config)]
   e
 ::  Usage counted before the ledger existed is unknown, so it starts empty.
-++  expected-1
+++  expected-2
   ^-  current-state
   =/  e  expected-current
   e(token-usage *month-usage:h)
+++  expected-1
+  ^-  current-state
+  =/  e  expected-2
+  e(owner-timezone ~)
 ::  The single default instructions text becomes the AGENTS.md layer.
 ++  expected-p0
   ^-  current-state
@@ -368,6 +377,8 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-1-upgrade-keeps-every-field
+  (expect-reload !>(project-1) expected-1)
 ++  test-state-0-upgrade-keeps-every-field
   (expect-reload !>(project-0) expected-1)
 ::  The layers and the inherited text are both saved; the load derives the
@@ -403,15 +414,16 @@
       (expect-eq !>((my ~[[%'AGENTS.md' long]])) !>(prompts.loaded))
       (expect-eq !>(long) !>(system.defaults.loaded))
   ==
-++  test-state-1-upgrade-starts-an-empty-ledger-and-keeps-every-field
-  (expect-reload !>(project-1) expected-1)
+++  test-state-2-upgrade-starts-an-empty-ledger-and-keeps-every-field
+  (expect-reload !>(project-2) expected-2)
 ++  test-state-p0-upgrade-keeps-every-field
   (expect-reload !>(project-p0) expected-p0)
 ::  Every bot inherits the same default instructions after any upgrade: they
 ::  compose from the layers to the text it saved, as the load upgrades it.
 ++  test-upgrade-keeps-the-composed-default-instructions
   =/  saved=(list [vase config:h])
-    :~  [!>(project-1) defaults:project-1]
+    :~  [!>(project-2) defaults:project-2]
+        [!>(project-1) defaults:project-1]
         [!>(project-0) defaults:project-0]
         [!>(project-p0) defaults:project-p0]
         [!>(project-s0) defaults:project-s0]

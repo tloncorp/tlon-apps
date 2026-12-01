@@ -135,16 +135,23 @@
   |=  saved=vase
   ^-  current-state
   %-  migrate-memory-prefixes
+  ?:  ?=([%3 *] q.saved)  !<(state-3 saved)
+  %-  state-2-to-3
   ?:  ?=([%2 *] q.saved)  !<(state-2 saved)
   %-  state-1-to-2
   ?:  ?=([%1 *] q.saved)  !<(state-1 saved)
   ?>  ?=([%0 *] q.saved)
   (state-0-to-1 (envelope-0 saved))
 ::  Usage counted before the ledger existed is unknown, so it starts empty.
+++  state-2-to-3
+  |=  old=state-2
+  ^-  state-3
+  [%3 *month-usage:h +.old]
+::  No timezone is saved until the owner or their app sets one.
 ++  state-1-to-2
   |=  old=state-1
   ^-  state-2
-  [%2 *month-usage:h +.old]
+  [%2 ~ +.old]
 ++  state-0-to-1
   |=  old=state-0
   ^-  state-1
