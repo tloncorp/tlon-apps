@@ -172,7 +172,16 @@ The same grant also covers:
 - `get_message` reads a full post or reply in UTF-8-safe chunks. Search examines
   full text, not just the displayed preview. `history_around` reads five nearby
   messages on either side; `resolve_citation` follows native group, channel and
-  Notes references without joining anything or executing a desk converter.
+  Notes references without joining anything or executing a desk converter. It
+  takes the path alone or the whole `[citation: …]` text a message shows, with
+  ids in plain or dot-grouped decimal, and a post or reply it reads names its
+  `channel`, canonical `citation` and, for a reply, `parent`. A reference it
+  cannot read gets an error that says what to do next: a path that is not one
+  supported reference, a whole channel (read it with `history`), an invalid or
+  out-of-range id, an unusable offset, a native agent
+  that is not running, a group, channel or notebook this ship has not joined,
+  a notebook it may no longer read, or a post, reply or note that is missing
+  or deleted.
   `edit_message` preserves channel post/reply identity, author and metadata;
   it edits the bot's own messages, bare-ship or bot-profile. Native Tlon
   does not support editing DM or group-DM messages. `delete_message`
@@ -1297,6 +1306,9 @@ approval commands above, with these differences.
   private DM transcript, and a speaker never gets another speaker's grants.
   Channel answers are still public to that channel's members: granting file,
   web, skills, peer, or MCP access can expose whatever those tools can read.
+  A tool result stays in the conversation too, so what an owner's `tlon` call
+  returned there, an error included, can be seen and quoted in a later turn
+  by another speaker.
 - A channel conversation's saved tools are the owner's Defaults, whoever spoke
   there first; each turn's speaker ceiling narrows them. A DM's are its
   partner's grants.

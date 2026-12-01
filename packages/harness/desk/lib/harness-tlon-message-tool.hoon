@@ -31,26 +31,41 @@
 ++  channel-post
   |=  [nest=[kind=@tas ship=@p name=@tas] id=@da]
   ^-  post:v10:dv
+  (need (find-post nest id))
+::
+::  +find-post: a joined channel's post, unless it is missing or deleted
+::
+++  find-post
+  |=  [nest=[kind=@tas ship=@p name=@tas] id=@da]
+  ^-  (unit post:v10:dv)
   =/  page=paged-posts:v10:dv
     .^  paged-posts:v10:dv  %gx
       %+  weld  (channel-posts:read-path %v5 nest)
       /older/(scot %ud +(id))/1/outline/channel-posts-5
     ==
   =/  value  (get:on-posts:v10:dv posts.page id)
-  ?>  ?=([~ %& *] value)
-  +.u.value
+  ?.  ?=([~ %& *] value)  ~
+  `+.u.value
 ::
 ++  channel-reply
   |=  [nest=[kind=@tas ship=@p name=@tas] parent=@da id=@da]
   ^-  reply:v10:dv
+  (need (find-reply nest parent id))
+::
+::  +find-reply: a reply, unless it is missing or deleted. The replies read
+::  crashes when the parent post is missing or deleted.
+::
+++  find-reply
+  |=  [nest=[kind=@tas ship=@p name=@tas] parent=@da id=@da]
+  ^-  (unit reply:v10:dv)
   =/  =replies:v10:dv
     .^  replies:v10:dv  %gx
       %+  weld  (channel-replies:read-path %v5 nest parent)
       /older/(scot %ud +(id))/1/channel-replies-5
     ==
   =/  value  (get:on-replies:v10:dv replies id)
-  ?>  ?=([~ %& *] value)
-  +.u.value
+  ?.  ?=([~ %& *] value)  ~
+  `+.u.value
 ::
 ++  get
   |=  args=json
@@ -84,11 +99,8 @@
   =/  total  (met 3 text.message)
   ?>  (lte offset total)
   ::  Offsets returned here always land on a UTF-8 boundary.
+  ?>  (boundary:spec text.message offset)
   =/  rest  (rsh [3 offset] text.message)
-  ?>  ?|  =('' rest)
-          (lth (end [3 1] rest) 128)
-          (gte (end [3 1] rest) 192)
-      ==
   =/  chunk  (clip-text:hp rest 2.000)
   =/  next-offset  (add offset (met 3 chunk))
   %-  pairs:enjs:format
