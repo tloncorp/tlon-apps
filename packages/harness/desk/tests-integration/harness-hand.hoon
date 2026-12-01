@@ -1767,7 +1767,7 @@
   ;<  ~  bind:m  (ex-equal !>((kind compacting)) !>(%compaction))
   ;<  ~  bind:m  (ex-equal !>((told compacting)) !>(|))
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests resumed)) (answer 'NO_REPLY' ~))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((kind resumed)) !>(%turn))
   ;<  ~  bind:m  (ex-equal !>((told resumed)) !>(&))
   (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
@@ -1861,19 +1861,19 @@
 ::  Returns the cards the answer produced and the state after.
 ::
 ++  answered
-  |=  [saved=state-0 sid=@t who=@t event=@t response=sign-arvo]
-  =/  m  (mare ,[caz=(list card) after=state-0])
+  |=  [saved=current-state sid=@t who=@t event=@t response=sign-arvo]
+  =/  m  (mare ,[caz=(list card) after=current-state])
   ^-  form:m
   ;<  ~  bind:m  (load saved lane-scry)
   ;<  heard=(list card)  bind:m  (hear sid who event '~nec: see you all then')
   ;<  caz=(list card)  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) response)
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   (pure:m caz after)
 ::  How .event in .sid settled in .saved: its phase, its outbox record, and
 ::  whether .sid still works on an input.
 ::
 ++  ended
-  |=  [saved=state-0 sid=@t event=@t]
+  |=  [saved=current-state sid=@t event=@t]
   ^-  [phase=phase:hh publication=(unit [?(%reply %failure %cancelled) @t]) busy=?]
   =/  id  (input-id:hd sid event)
   =/  publication  (~(get by outbox.hands.saved) id)
@@ -1914,7 +1914,7 @@
     |=  text=@t
     =/  n  (mare ,~)
     ^-  form:n
-    ;<  [* after=state-0]  bind:n
+    ;<  [* after=current-state]  bind:n
       (answered talked 'room' '~nec' 'unaddressed/0v2' (answer text ~))
     ;<  ~  bind:n  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
     ;<  report=(unit (map @t json))  bind:n  (report-of 'room' 'unaddressed/0v2')
@@ -1932,7 +1932,7 @@
     |=  [sid=@t who=@t event=@t text=@t]
     =/  n  (mare ,~)
     ^-  form:n
-    ;<  [* after=state-0]  bind:n  (answered talked sid who event (answer text ~))
+    ;<  [* after=current-state]  bind:n  (answered talked sid who event (answer text ~))
     (ex-equal !>((ended after sid event)) !>([%completed `[%reply text] |]))
   ;<  ~  bind:m  (sent 'room' '~nec' '0v2' 'NO_REPLY')
   ;<  ~  bind:m  (sent 'room' '~nec' '0v2' '')
@@ -1945,7 +1945,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* after=state-0]  bind:m
+  ;<  [* after=current-state]  bind:m
     (answered talked 'room' '~nec' 'unaddressed/0v2' overloaded)
   ;<  ~  bind:m
     (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>([%failed ~ |]))
@@ -1958,7 +1958,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* after=state-0]  bind:m  (answered talked 'room' '~nec' '0v2' overloaded)
+  ;<  [* after=current-state]  bind:m  (answered talked 'room' '~nec' '0v2' overloaded)
   =/  settled  (ended after 'room' '0v2')
   ;<  ~  bind:m  (ex-equal !>(phase.settled) !>(%failed))
   (ex-equal !>(?=([~ %failure *] publication.settled)) !>(&))
@@ -1984,7 +1984,7 @@
   =.  bindings.hands.saved
     %+  ~(put by bindings.hands.saved)  run-sid.job
     ['tlon' 'chat/~lux/test' run-sid.job ~['~nec'] &]
-  ;<  [* after=state-0]  bind:m
+  ;<  [* after=current-state]  bind:m
     (answered saved run-sid.job '~nec' 'unaddressed/0v2' overloaded)
   =/  settled  (ended after run-sid.job 'unaddressed/0v2')
   ;<  ~  bind:m  (ex-equal !>(phase.settled) !>(%failed))
@@ -2000,7 +2000,7 @@
   ;<  *  bind:m  (hear 'room' '~nec' 'unaddressed/0v2' '~nec: see you all then')
   ;<  *  bind:m  (hear 'room' '~nec' 'unaddressed/0v3' '~nec: bye')
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'room']))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m
     %+  ex-equal  !>((ended after 'room' 'unaddressed/0v2'))
     !>([%cancelled `[%cancelled 'Work was cancelled.'] |])
@@ -2020,9 +2020,9 @@
   ;<  queued=(list card)  bind:m  (hear 'room' '~nec' '0v3' '~nec: what is on Friday?')
   ;<  next=(list card)  bind:m
     (do-arvo wire:(snag 0 (model-requests heard)) (answer 'NO_REPLY' ~))
-  ;<  silent=state-0  bind:m  get-state
+  ;<  silent=current-state  bind:m  get-state
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests next)) (answer 'The release.' ~))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((model-requests queued)) !>(~))
   ;<  ~  bind:m  (ex-equal !>((ended silent 'room' 'unaddressed/0v2')) !>([%completed ~ &]))
   ;<  ~  bind:m
@@ -2048,7 +2048,7 @@
     =.  fallbacks.cfg  ~[['openrouter' 'backup']]
     =/  empty=sign-arvo
       [%iris %http-response %finished [200 ~] `[type (as-octs:mimes:html body)]]
-    ;<  [caz=(list card) after=state-0]  bind:n
+    ;<  [caz=(list card) after=current-state]  bind:n
       %:  answered
         (chatted cfg '~nec: The release is on Friday.' 'Noted.')
         'room'  '~nec'  'unaddressed/0v2'  empty
@@ -2075,7 +2075,7 @@
       'room'  '~nec'  'unaddressed/0v2'  overloaded
     ==
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests caz)) (answer 'NO_REPLY' ~))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
 ++  test-an-unmentioned-turn-ends-silent-after-a-tool-call
   %-  eval-mare
@@ -2086,7 +2086,7 @@
       (answer '' ~[['1' 'no_such_tool' '{}']])
     ==
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests caz)) (answer 'NO_REPLY' ~))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
 ::  A rate limit on an unmentioned turn still moves to the fallback model.
 ::
@@ -2115,7 +2115,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [* after=state-0]  bind:m
+  ;<  [* after=current-state]  bind:m
     (answered talked 'room' '~nec' 'unaddressed/0v2' cut-off)
   (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>([%completed `[%reply ''] |]))
 --
