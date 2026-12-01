@@ -196,6 +196,15 @@
   =/  chars  (shown text)
   ?:  (lte (lent chars) 80)  (crip (tufa chars))
   (cat 3 (crip (tufa (scag 77 chars))) '...')
+::  +shown-title: a title another ship set, as +bounded shows it, or ~ when
+::  that shows nothing but spaces, as a title of direction controls would
+::
+++  shown-title
+  |=  text=@t
+  ^-  (unit @t)
+  =/  shown  (bounded text)
+  ?:  (levy (trip shown) |=(c=@t =(' ' c)))  ~
+  `shown
 ::  +squeezed: a name or an id another ship set, on one line of at most
 ::  eighty characters, its start and its end around an ellipsis when cut
 ::
