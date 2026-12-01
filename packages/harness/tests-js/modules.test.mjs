@@ -228,7 +228,7 @@ test('unpermissioned Tlon senders have a local audit and a card to the owner, ne
   assert.doesNotMatch(deny, /%pass|publish|messenger|last-sent/)
   const ask = adapter.split('++  ask-owner\n')[1].split('\n++  ')[0]
   assert.equal(ask.match(/publish/g).length, 1, 'one post per request')
-  assert.match(ask, /publish:messenger\s+\/approval\/[^\n]*\n\s+\[%dm u\.owner ~\]/, 'the post goes to the owner')
+  assert.match(ask, /publish-story:messenger\s+\/approval\/[^\n]*\n\s+\[%dm u\.owner ~\]/, 'the post goes to the owner')
   assert.doesNotMatch(code('harness-tlon-denial'), /\+\+  message/)
 })
 test('native hook mutation subscribes before dispatch and waits beyond transport acknowledgement', async () => {

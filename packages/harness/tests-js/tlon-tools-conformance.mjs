@@ -43,6 +43,7 @@ const server = createServer(async (req, res) => {
       if (mode === 'cron-channel') return answer(res, `${marker}-channel-scheduled-ok`)
       if (!current.length) {
         if (!broadened) {
+          assert.ok(!body.messages.some((m) => m.role === 'system' && m.content.includes('Before you call tools, write one short sentence')), 'a scheduled run is not asked for a status line')
           const cfg = await client.call('harness/session/config', { sessionId: scheduledSid })
           await client.call('harness/session/configure', { sessionId: scheduledSid, config: { ...cfg, key: '', tools: [...cfg.tools, 'cron', 'subagents'] } })
           broadened = true
