@@ -310,11 +310,13 @@
   (ex-equal !>(subs.after) !>(~))
 ::  An idle shared channel session and an idle DM, both bound to the Tlon
 ::  hand. The hand lets only ~nec, the owner, change either; ~bus keeps
-::  /work in their own DM.
+::  /work in their own DM. An OpenAI key is connected, so a refused switch to
+::  OpenAI is the hand's refusal, not a missing credential.
 ::
 ++  conversations
   ^-  state-0
   =/  saved  fixture
+  =.  provider-keys.saved  (~(put by provider-keys.saved) 'openai' 'fixture-openai-key')
   =/  idle=(list event:h)  ~[[%config-replaced defaults.saved]]
   =.  sessions.saved  (my ~[['room' [idle 1]] ['dm' [idle 1]]])
   =.  hands.saved  *state:hh
@@ -378,7 +380,8 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (ex-refused 'room' '~bus' '/model other-model')
-  (ex-refused 'room' '~bus' '/model default')
+  ;<  ~  bind:m  (ex-refused 'room' '~bus' '/model default')
+  (ex-refused 'room' '~bus' '/model openai/other-model')
 ::
 ++  test-a-guest-cannot-compact-or-change-memory-in-a-shared-channel
   %-  eval-mare
@@ -397,14 +400,18 @@
   ^-  form:m
   ;<  log=(list event:h)  bind:m  (say 'room' '~nec' '/model other-model')
   ;<  ~  bind:m  (ex-equal !>((model log)) !>('other-model'))
-  (ex-equal !>(=((reply log) `refused:command)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(=((reply log) `refused:command)) !>(|))
+  ;<  log=(list event:h)  bind:m  (say 'room' '~nec' '/model openai/other-model')
+  ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`'Model set to: openai / other-model'))
+  (ex-equal !>(url:config:(play:hl log)) !>('https://api.openai.com/v1/responses'))
 ::
 ++  test-a-dm-partner-cannot-change-their-dms-model
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (ex-refused 'dm' '~bus' '/model other-model')
-  (ex-refused 'dm' '~bus' '/model default')
+  ;<  ~  bind:m  (ex-refused 'dm' '~bus' '/model default')
+  (ex-refused 'dm' '~bus' '/model openai/other-model')
 ::
 ++  test-a-dm-partner-cannot-compact-or-switch-memory-in-their-dm
   %-  eval-mare

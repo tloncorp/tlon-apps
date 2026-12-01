@@ -37,6 +37,7 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/status` | Show provider/model, the count of tool grants the turn can use, recorded token usage and a safe description of the last failure. |
 | `/model` | Show the conversation's provider and model. |
 | `/model <id>` | Change the model within the current provider. |
+| `/model <provider>/<id>` | Select a configured provider for this conversation. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
 | `/model default` | Copy the current default provider/model settings into this conversation. |
 | `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
 | `/compact` | Summarize older complete exchanges through the configured summary route; retain the recent turn and full transcript. |
@@ -51,8 +52,10 @@ Only `/compact` calls a model. Work management requires current owner or scoped
 workspace authority; the other commands require no tool grant. Model changes retain
 the conversation's instructions, history and tool permissions. A typed model
 name is not an access check; the provider may reject it on the next real prompt.
-Changing to an uncatalogued model uses the same 800,000-token context fallback as
-the settings client. `/model default` copies the default's context limit.
+Selecting another model or provider sets the same 800,000-token context fallback as
+the settings client, even when the model's own window is known. A later catalog
+response can replace this fallback when capacity is known for the selected model
+and authentication route. `/model default` copies the default's context limit.
 
 Snapshots expose selected shared memories as `memory: [{name, body}]`. Edits append
 `memory-set` events (`body: null` forgets) alongside the command reply.
