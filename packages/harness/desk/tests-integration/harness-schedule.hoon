@@ -563,7 +563,7 @@
 ::
 ++  rerun-with
   |=  [url=(unit @t) fallbacks=(list model-choice:h) stream=@t]
-  =/  m  (mare ,[sent=@t final=state-0])
+  =/  m  (mare ,[sent=@t final=current-state])
   ^-  form:m
   =/  s  failed-fixture
   =.  provider-keys.s  (~(put by provider-keys.s) 'openrouter' 'fixture-key')
@@ -583,13 +583,13 @@
   =/  answer=client-response:iris
     [%finished [200 ~] `['text/event-stream' (as-octs:mimes:html stream)]]
   ;<  *              bind:m  (do-arvo wire.http [%iris %http-response answer])
-  ;<  final=state-0  bind:m  get-state
+  ;<  final=current-state  bind:m  get-state
   (pure:m [q:(need body.request.http) final])
 ::  The run .final settled last: its phase, whether it has an outbox record,
 ::  and whether it still keeps its schedule busy.
 ::
 ++  settled
-  |=  final=state-0
+  |=  final=current-state
   ^-  [phase=phase:hh published=? busy=?]
   =/  j  (~(got by schedules.final) 0v1)
   =/  input  (need last.j)
@@ -604,7 +604,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"NO_REPLY"}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":2}}}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun ~ stream)
   ;<  ~  bind:m
     (ex-equal !>(?=(^ (find "If this run has nothing to deliver" (trip sent)))) !>(&))
   (ex-equal !>((settled final)) !>(silent-run))
@@ -614,7 +614,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":0}}}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun ~ stream)
   (ex-equal !>((settled final)) !>(silent-run))
 ::  No text at the output limit is not a choice to stay quiet: the run
 ::  settles as it did before, with its blank reply in the outbox.
@@ -625,7 +625,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"type":"response.incomplete","response":{"usage":{"input_tokens":30,"output_tokens":0}}}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun ~ stream)
   =/  j  (~(got by schedules.final) 0v1)
   =/  publication  (~(got by outbox.hands.final) (need last.j))
   (ex-equal !>([kind body]:publication) !>([%reply '']))
@@ -637,7 +637,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"No."}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":2}}}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun ~ stream)
   =/  j  (~(got by schedules.final) 0v1)
   =/  publication  (~(got by outbox.hands.final) (need last.j))
   ;<  ~  bind:m  (ex-equal !>(phase:(settled final)) !>(%failed))
@@ -672,7 +672,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun `chat-url stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun `chat-url stream)
   (ex-equal !>((settled final)) !>(silent-run))
 ::  A clean empty answer is the run's answer, not a provider fault: it
 ::  settles silent without asking a fallback model.
@@ -683,7 +683,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m
+  ;<  [sent=@t final=current-state]  bind:m
     (rerun-with `chat-url ~[['openrouter' 'backup']] stream)
   (ex-equal !>((settled final)) !>(silent-run))
 ++  test-a-scheduled-anthropic-answer-that-ends-with-no-text-is-not-published
@@ -692,7 +692,7 @@
   ^-  form:m
   =/  answer=@t
     '{"type":"message","content":[],"stop_reason":"end_turn","usage":{"input_tokens":30,"output_tokens":0}}'
-  ;<  [sent=@t final=state-0]  bind:m
+  ;<  [sent=@t final=current-state]  bind:m
     (rerun `'https://api.anthropic.com/v1/messages' answer)
   (ex-equal !>((settled final)) !>(silent-run))
 ++  test-a-scheduled-chat-stream-cut-off-with-no-text-still-publishes-its-failure
@@ -701,7 +701,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun `chat-url stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun `chat-url stream)
   =/  j  (~(got by schedules.final) 0v1)
   =/  publication  (~(got by outbox.hands.final) (need last.j))
   ;<  ~  bind:m  (ex-equal !>(phase:(settled final)) !>(%failed))

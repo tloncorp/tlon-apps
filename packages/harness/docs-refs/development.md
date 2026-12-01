@@ -279,15 +279,20 @@ When you add a migration step:
 1. Freeze the shape being replaced under its own name, beside the agent's
    earlier shapes, and give the new shape the next version tag. The head's
    shapes are `state-1` onward in `sur/harness-store.hoon`, where
-   `current-state` names the newest; the Tlon hand's are `state-0` to
-   `state-6` in `lib/harness-tlon-migrate.hoon` and the current `state-7` in
-   `sur/harness-tlon.hoon`. The head's shapes before `state-1` (`state-0`,
-   `state-p0`, `state-m0` and the others, with `state-before-maintenance` in
-   `lib/harness-store.hoon`) were all saved under `%0` and are told apart by
-   their fields; no new shape joins them. The head's load picks its first
-   step by the saved tag, so a new head step is one arm from `state-N` to
-   the next, and code outside the load names `current-state`, not a
-   numbered shape.
+   `current-state` names the newest and `any-state` is the union of the
+   tagged shapes; the Tlon hand's are `state-0` to `state-6` in
+   `lib/harness-tlon-migrate.hoon` and the current `state-7` in
+   `sur/harness-tlon.hoon`. Each of the head's tagged shapes is written out
+   in full and names the frozen types of `sur/harness-ver.hoon`, never the
+   live ones: when a type the saved shape embeds changes, add the next
+   version there, holding the types that changed, and have the new shape
+   name it. The head's shapes before `state-1` (`state-0`, `state-p0`,
+   `state-m0` and the others) were all saved under `%0` and are told apart
+   by their fields; no new shape joins them, and `+envelope-0` brings any of
+   them to `state-0`. The head's load then steps through a flat ladder, one
+   line per tag, so a new head step is one arm from `state-N` to the next,
+   one line in the ladder and one entry in `any-state`. Code outside the
+   load names `current-state`, not a numbered shape.
 2. Move the populated fixture to the new shape, with a distinct value in
    every new field. Add a projection of it onto the frozen shape as the new
    step's input, beside the others in `tests/harness-upgrade.hoon` or

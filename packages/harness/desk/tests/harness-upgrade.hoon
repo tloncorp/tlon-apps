@@ -241,7 +241,7 @@
 ++  project-1
   ^-  state-1
   [%1 +>:project-2]
-::  The last shape saved under %0 held state-1's fields.
+::  The last shape saved under %0, as develop saves it.
 ++  project-0
   ^-  state-0
   [%0 +:project-1]
