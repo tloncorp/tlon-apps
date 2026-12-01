@@ -110,9 +110,9 @@ failed request settles the run silent at once; it does not move to a fallback
 model. An answer
 cut off at its output limit before any text is not silent, and neither is a
 refusal, which is a failed request on every route. Those, every other failure,
-a cancellation and a literal reminder are still posted. The Tlon hand's rule for a channel message heard without a
-mention is separate: there the hand abandons a claimed reply, and a failure
-notice too. Everywhere else the same answer is handled as before.
+a cancellation and a literal reminder are still posted. A turn on a channel message heard without a
+mention settles silent the same way, and a failure on it is not posted
+either ([tlon.md](tlon.md)). Everywhere else the same answer is handled as before.
 
 Results enter the hand's outbox. Check delivery separately from execution;
 uncertain sends are not retried automatically. See [hand receipts](hands.md#claims-and-receipts).

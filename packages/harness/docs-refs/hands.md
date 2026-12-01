@@ -167,7 +167,10 @@ watch rather than polling publications.
 Publications carry `version`, `effectId`, `inputId`, `binding`, `hand`, `address`,
 `sessionId`, `capability`, `kind`, `text`, `status`, `worker`, `externalId`, and
 `attempt`, chronological `receipts`, and owner `resolutions`. One terminal publication is created per executed
-observation, with `effectId = inputId`. Kinds are `reply`, `failure`, or
+observation, with `effectId = inputId`, except that nothing is published when a
+scheduled prompt's turn settles silent, or when a Tlon turn on a channel message
+heard without a mention settles silent or fails. That observation still reaches a
+terminal phase; do not wait for its publication. Kinds are `reply`, `failure`, or
 `cancelled`. Failures expose a generic message, not internal diagnostics. A turn
 the loop guard halts, after four failing tool results in a row or 24 assistant
 turns since its input, is a `failure` whose message asks for a new message.
