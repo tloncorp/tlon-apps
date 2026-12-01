@@ -413,6 +413,20 @@
       (expect !>(?=(~ (among ~2026.9.3..23.49.00 (post %chat ~nec) pair))))
       (expect !>(?=(~ (among ~2026.9.4 (post %chat ~dev) |=(* !!)))))
   ==
+::  Alone with the bot in a channel the owner hosts, both rules hear the
+::  owner. The two-member rule decides: the post is addressed, so it waits
+::  for room and must be answered.
+::
+++  test-owner-alone-with-the-bot-is-addressed-not-heard-by-the-owner-rule
+  =/  cfg  policy
+  =/  owns  |=(who=@p =(`who owner.cfg))
+  =/  pair  |=([group=[@p @tas] who=@p] =([[~zod %test] ~zod] [group who]))
+  =/  alone  (normalize-heard:p ~lux ~2026.9.4 cfg (said ~zod ~zod |) owns pair)
+  ?~  alone  (expect !>(|))
+  ;:  weld
+      (expect !>(!owner-only.u.alone))
+      (expect !>(!(unaddressed:hd event.input.u.alone)))
+  ==
 ++  test-owner-unmentioned-in-a-bot-hosted-channel-is-admitted
   (expect !>(?=(^ (heard policy ~2026.9.4 (said ~lux ~zod |)))))
 ++  test-owner-unmentioned-in-a-channel-another-ship-hosts-is-dropped
