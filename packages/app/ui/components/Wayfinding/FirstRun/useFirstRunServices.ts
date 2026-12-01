@@ -246,9 +246,16 @@ function useFirstRunContacts(
     openSettings,
     requestPermissions,
   } = useContactPermissions();
+  // Discovery matches by the owner's phone number, so without one (an email
+  // signup) the row could never find anyone; leave it out.
+  const { data: self } = store.useContact({ id: api.getCurrentUserId() });
+  const hasPhone =
+    self?.attestations?.some(
+      ({ attestation }) => attestation?.type === 'phone' && !!attestation.value
+    ) ?? false;
   const service = useMemo(
-    () => (isWeb ? null : contactsService(hasPermission)),
-    [hasPermission]
+    () => (isWeb || !hasPhone ? null : contactsService(hasPermission)),
+    [hasPermission, hasPhone]
   );
 
   useEffect(() => {
