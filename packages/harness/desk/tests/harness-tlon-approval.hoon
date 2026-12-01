@@ -1,4 +1,4 @@
-/-  t=harness-tlon, c=channels
+/-  t=harness-tlon, c=channels, d=story, g=groups
 /+  *test, ask=harness-tlon-approval, story=harness-tlon-story
 |%
 ++  room  `nest:c`[%chat ~lux %test]
@@ -230,8 +230,17 @@
         !>((reads 'Denied group invite from ~dev to ~lux/club.'))
       !>((group-confirmation:ask %reject ~dev bare))
       %+  expect-eq
-        !>('Could not decline ~lux/club: invite decline failed. Request stays pending, try again.')
+        !>((reads 'Could not decline ~lux/club: invite decline failed. Request stays pending, try again.'))
       !>((decline-failed:ask [~lux %club]))
+      %+  expect-eq
+        !>((reads 'Could not join ~lux/club: invite accept failed. Request stays pending, try again.'))
+      !>((join-failed:ask [~lux %club]))
+      %+  expect-eq
+        !>((reads 'Blocked ~dev, but could not submit the decline for ~lux/club. Request stays pending, try again.'))
+      !>((ban-decline-failed:ask ~dev [~lux %club]))
+      %+  expect-eq
+        !>((reads 'Could not decline ~lux/club after its request expired: invite decline failed. The invite stays on the ship.'))
+      !>((expiry-decline-failed:ask [~lux %club]))
       %+  expect-eq
         !>((reads 'Pending requests (1):\0a\0a  #g1234 - Group invite from ~dev to Club (~lux/club)\0a\0aUse /allow, /reject, or /ban with the ID.'))
       !>((pending-text:ask ~[['g1234' [~dev [%group ~lux %club] ~2026.9.9] `club]] 1))
@@ -298,5 +307,58 @@
   ;:  weld
       (expect-eq !>('a\09b') !>((preview:ask 'a\09b')))
       (expect-eq !>((crip (tufa ~[^-(@c ^-(@ 0xfffd))]))) !>((preview:ask ^-(@ 0xff))))
+  ==
+::  Names a remote group's host could give it, which %groups does not check,
+::  to make a reply show a link, an image, a table, a mention, formatting,
+::  another line or reversed text, or run past eighty characters
+::
+++  hostile-names
+  ^-  (list @t)
+  :~  '[Tap](https://evil.example)'
+      'x\0a![a](https://evil.example/a.png)\0a'
+      'a ~zod b'
+      '**x**'
+      '| a | b |\0a|---|---|\0a| [x](https://evil.example) | c |'
+      (rap 3 'Room' 0xa8.80e2 'Next' ~)
+      (rap 3 'Room' 0xae.80e2 'ABC' ~)
+      (rep 3 (reap 400 0x80))
+  ==
+::  Whether .reply is one paragraph of text on one line, its only mention
+::  the group's host ~lux
+::
+++  plain
+  |=  reply=story:d
+  ^-  ?
+  ?.  ?=([[%inline *] ~] reply)  |
+  %+  levy  p.i.reply
+  |=  =inline:d
+  ?@  inline  (levy (trip inline) |=(c=@ (gte c 32)))
+  =([%ship ~lux] inline)
+::  The replies that name a group by its flag, a bare command's list
+::  included, show a host's name for it as text on one line.
+::
+++  test-the-replies-that-name-a-group-show-its-name-as-written
+  %-  zing
+  %+  turn  hostile-names
+  |=  raw=@t
+  =/  =flag:g  [~lux ^-(@tas ^-(@ raw))]
+  =/  pending  (open:ask *approvals:t 'g1' [~dev [%group flag] ~2026.9.9])
+  =.  pending  (open:ask pending 'd1' [~dev [%place ~] ~2026.9.9..00.00.01])
+  ;:  weld
+      (expect-eq !>(&) !>((plain (decline-failed:ask flag))))
+      (expect-eq !>(&) !>((plain (join-failed:ask flag))))
+      (expect-eq !>(&) !>((plain (expiry-decline-failed:ask flag))))
+      (expect-eq !>(&) !>((plain (group-confirmation:ask %allow ~lux (group-label:ask flag ~)))))
+      %+  expect-eq  !>(&)
+      !>  =/  reply  (ban-decline-failed:ask ~lux flag)
+          (plain reply)
+      %+  expect-eq  !>(&)
+      !>  =/  reply  (choices:ask pending)
+          ?&  ?=([[%inline *] ~] reply)
+              %+  levy  p.i.reply
+              |=  =inline:d
+              ?@  inline  (levy (trip inline) |=(c=@ (gte c 32)))
+              ?=(?(%ship %break) -.inline)
+          ==
   ==
 --

@@ -998,8 +998,12 @@ approval commands above, with these differences.
   <title>?`, `Inviter: ~ship` and `Group: <group>`, and `The bot will be able
   to read and respond in channels it joins.`, where the group is named
   `Title (~host/name)`, or by its flag when the invitation's preview has no
-  title, with a title over 80 characters cut as a channel's is. Nobody is
-  told the bot waits, and there is no preview.
+  title, with a title over 80 characters cut as a channel's is; untitled,
+  the title names it by that flag, cut in its middle. The host sets the
+  title and the flag's name, which `%groups` does not check, so the notice,
+  the card and every reply about the request show them as a channel's are
+  shown: on one line, as text, the host mentioned. Nobody is told the bot
+  waits, and there is no preview.
 - Each answer to it is carried out once `%groups` acknowledges the join or
   decline it needs, and until then the request takes no other: `/allow`,
   `/reject` or `/ban` sent meanwhile changes nothing and gets `Request #g1a2b

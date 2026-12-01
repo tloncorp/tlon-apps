@@ -51,8 +51,14 @@
 ++  invites
   |=  held=(list [=flag:g who=@p])
   ^-  foreigns:v8:g
+  (titled-invites 'Club' held)
+::  As +invites, with .club's preview titled .title
+::
+++  titled-invites
+  |=  [title=@t held=(list [=flag:g who=@p])]
+  ^-  foreigns:v8:g
   =/  =preview:v8:g  *preview:v8:g
-  =.  title.meta.preview  'Club'
+  =.  title.meta.preview  title
   =/  base=foreigns:v8:g  (my ~[[club `foreign:v8:g`[~ ~ `preview ~ ~]]])
   %+  roll  held
   |:  [[flag=*flag:g who=*@p] foreigns=base]
@@ -985,4 +991,122 @@
   %+  ex-equal
     !>((lent (skim parts |=(c=json =([%s 'Button'] (dig c ~['component']))))))
   !>(3)
+::  As +admit-held, with .club's preview titled .title
+::
+++  admit-titled
+  |=  $:  saved=state-8:t  now=@da  events=(list [@da incoming-event:v8:a])
+          held=(list [flag:g @p])  title=@t
+      ==
+  =/  m  (mare ,[(list card) state-8:t])
+  ^-  form:m
+  =/  events  (stream events)
+  ;<  ~  bind:m  (boot saved now events held)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %groups @ %v1 %foreigns %noun ~] path)
+      `!>((titled-invites title held))
+    ((scries events held) path)
+  ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  =vase  bind:m  get-save
+  (pure:m caz !<(state-8:t vase))
+::  The story of the one DM in .caz on a wire that starts with .tag
+::
+++  dm-story
+  |=  [caz=(list card) tag=@ta]
+  ^-  story:v9:dv
+  =/  stories
+    %+  murn  caz
+    |=  c=card
+    ?.  ?=([%pass [@ *] %agent [@ %chat] %poke %chat-dm-action-2 *] c)  ~
+    ?.  =(tag -.p.c)  ~
+    =/  act  !<(action:dm:v7:cv q.cage.task.q.c)
+    ?>  ?=(%add -.q.q.act)
+    `content.essay.q.q.act
+  ?>  ?=([* ~] stories)
+  i.stories
+::  The card blob in .caz
+::
+++  card-blob
+  |=  caz=(list card)
+  ^-  @t
+  =/  cards  (sent caz)
+  ?>  ?=([* ~] cards)
+  blob.i.cards
+::  Titles a host could set, as harness-tlon-approvals' +hostile, each with
+::  what a reply or a card shows of it
+::
+++  hostile
+  ^-  (list [title=@t shown=@t])
+  =/  fffd  0xbd.bfef
+  :~  ['[Tap](https://evil.example)' '[Tap](https://evil.example)']
+      ['Club\0a![x](https://example.com/x.png)\0a' 'Club ![x](https://example.com/x.png) ']
+      ['a ~zod b' 'a ~zod b']
+      ['**x**' '**x**']
+      :-  '| a | b |\0a|---|---|\0a| [x](https://evil.example) | c |'
+      '| a | b | |---|---| | [x](https://evil.example) | c |'
+      [(rap 3 'Room' 0xa8.80e2 'Next' ~) 'Room Next']
+      [(rap 3 'Room' 0xae.80e2 'ABC' ~) 'RoomABC']
+      [(rep 3 (reap 400 0x80)) (rap 3 (snoc `(list @)`(reap 77 fffd) '...'))]
+  ==
+::  Whether .reply shows a host's title as written: the verses and line
+::  breaks of .ordinary; plain text on one line but for mentions of ships
+::  other than ~zod; and .shown among its text
+::
+++  as-written
+  |=  [reply=story:v9:dv ordinary=story:v9:dv shown=@t]
+  ^-  ?
+  =/  inlines
+    |=  verses=story:v9:dv
+    ^-  (list inline:v9:dv)
+    %-  zing
+    %+  turn  verses
+    |=  =verse:v9:dv
+    ^-  (list inline:v9:dv)
+    ?.(?=(%inline -.verse) ~ p.verse)
+  =/  breaks
+    |=  verses=story:v9:dv
+    (lent (skim (inlines verses) |=(i=inline:v9:dv ?=([%break *] i))))
+  ?&  =((lent reply) (lent ordinary))
+      (levy reply |=(=verse:v9:dv ?=(%inline -.verse)))
+      =((breaks reply) (breaks ordinary))
+      %+  levy  (inlines reply)
+      |=  i=inline:v9:dv
+      ?@  i  (levy (trip i) |=(c=@ (gte c 32)))
+      &(?=(?(%ship %break) -.i) !=([%ship ~zod] i))
+      ?=(^ (find (trip shown) (trip (story-to-text:story reply))))
+  ==
+::  A host's group title is shown as written in the card's notice and its
+::  lines, and in the reply to an allow after the invite was withdrawn, and
+::  an ordinary title as before.
+::
+++  test-a-group-title-is-shown-as-written
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  invited  ~[[~2026.9.9..12.00.00 (invite ~dev)]]
+  =/  allowed  ~[[told (said ~nec '/allow g0001' told)]]
+  ;<  [caz=(list card) *]  bind:m  (admit-titled fixture start invited dev-invite 'Club')
+  =/  notice  (dm-story caz %approval)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(notice)
+    !>((text-to-story:story (cat 3 'Group invite request from ~dev for ' label)))
+  ;<  [caz=(list card) *]  bind:m  (admit-titled asked later allowed ~ 'Club')
+  =/  reply  (dm-story caz %approval-reply)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(reply)
+    !>  %-  text-to-story:story
+        (rap 3 'The group invite from ~dev to ' label ' is no longer on the ship; nothing to join.' ~)
+  =/  titles  hostile
+  |-  ^-  form:m
+  ?~  titles  (pure:m ~)
+  ;<  [caz=(list card) *]  bind:m  (admit-titled fixture start invited dev-invite title.i.titles)
+  ;<  ~  bind:m
+    (ex-equal !>((as-written (dm-story caz %approval) notice shown.i.titles)) !>(&))
+  =/  group  (rap 3 shown.i.titles ' (~lux/club)' ~)
+  ;<  ~  bind:m  (ex-equal !>((says (card-blob caz) (cat 3 'Group: ' group))) !>(&))
+  ;<  [caz=(list card) *]  bind:m  (admit-titled asked later allowed ~ title.i.titles)
+  ;<  ~  bind:m
+    (ex-equal !>((as-written (dm-story caz %approval-reply) reply shown.i.titles)) !>(&))
+  $(titles t.titles)
 --

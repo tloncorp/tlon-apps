@@ -4046,7 +4046,7 @@
   =.  cor  (emit (crash:observe bowl %approval-join u.p.sign))
   =.  error  'Groups rejected a group join; inspect the ship log.'
   =.  cor  (note 'approval-join-failed' who.approval (address:ask approval) id)
-  (answer-order to (join-failed:ask flag.topic.approval))
+  (answer-story to (join-failed:ask flag.topic.approval))
 ::
 ++  agent-approval-decline
   |=  [=wire =sign:agent:gall]
@@ -4067,7 +4067,7 @@
   =.  error  'Groups rejected a group invite decline; inspect the ship log.'
   =.  cor  (note 'approval-decline-failed' who.approval (address:ask approval) id)
   =*  flag  flag.topic.approval
-  %+  answer-order  to
+  %+  answer-story  to
   ?-  why
     %reject  (decline-failed:ask flag)
     %ban  (ban-decline-failed:ask who.approval flag)

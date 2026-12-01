@@ -276,11 +276,11 @@
 ::
 ++  decline-failed
   |=  =flag:g
-  ^-  @t
-  %+  rap  3
-  :~  'Could not decline '  (flag-id:spec flag)
-      ': invite decline failed. Request stays pending, try again.'
-  ==
+  ^-  story:d
+  %-  paragraphs:story
+  :_  ~
+  :-  'Could not decline '
+  (snoc (id-text '' p.flag q.flag) ': invite decline failed. Request stays pending, try again.')
 ::  +invite-gone: the reply to an allow of a group request whose invite is
 ::  no longer on the ship, as its inviter withdrew it
 ::
@@ -297,31 +297,33 @@
 ::
 ++  join-failed
   |=  =flag:g
-  ^-  @t
-  %+  rap  3
-  :~  'Could not join '  (flag-id:spec flag)
-      ': invite accept failed. Request stays pending, try again.'
-  ==
+  ^-  story:d
+  %-  paragraphs:story
+  :_  ~
+  :-  'Could not join '
+  (snoc (id-text '' p.flag q.flag) ': invite accept failed. Request stays pending, try again.')
 ::  +ban-decline-failed: OpenClaw's reply when .who is blocked but the
 ::  decline a ban of its group request needs is refused
 ::
 ++  ban-decline-failed
   |=  [who=@p =flag:g]
-  ^-  @t
-  %+  rap  3
-  :~  'Blocked '  (scot %p who)  ', but could not submit the decline for '
-      (flag-id:spec flag)  '. Request stays pending, try again.'
+  ^-  story:d
+  %-  paragraphs:story
+  :_  ~
+  :*  'Blocked '  [%ship who]  ', but could not submit the decline for '
+      (snoc (id-text '' p.flag q.flag) '. Request stays pending, try again.')
   ==
 ::  +expiry-decline-failed: the owner's notice that the decline an expired
 ::  group request needs was refused, so its invite stays on the ship
 ::
 ++  expiry-decline-failed
   |=  =flag:g
-  ^-  @t
-  %+  rap  3
-  :~  'Could not decline '  (flag-id:spec flag)
-      ' after its request expired: invite decline failed. The invite stays on the ship.'
-  ==
+  ^-  story:d
+  %-  paragraphs:story
+  :_  ~
+  :-  'Could not decline '
+  %+  snoc  (id-text '' p.flag q.flag)
+  ' after its request expired: invite decline failed. The invite stays on the ship.'
 ::  +in-flight: the reply to an answer to a request whose earlier answer
 ::  %groups has yet to acknowledge
 ::
