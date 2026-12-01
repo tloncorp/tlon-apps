@@ -242,9 +242,10 @@ opt-outs apply to both capture paths.
   descendants; `/memory on` removes this conversation's opt-out.
 - The `memory` tool supports search, read, save and forget. Changes require the
   current revision, so delayed updates cannot overwrite a correction.
-- Only the owner changes memory. In a Tlon conversation, a DM or a channel,
-  anyone else's `/remember`, `/forget` and `/memory on` or `off` get `Only
-  the owner can change this conversation's settings.` A turn the Tlon hand
+- Only the owner changes memory by command or tool. In a Tlon conversation,
+  a DM or a channel, anyone else's `/remember`, `/forget` and `/memory on`
+  or `off` get `Only the owner can change this conversation's settings.`
+  A turn the Tlon hand
   runs for anyone else, a DM's partner included, has the `memory` tool's
   search and read, but its save and forget get `error: Only the owner can
   change shared memory.` The hand decides this as it decides who changes
