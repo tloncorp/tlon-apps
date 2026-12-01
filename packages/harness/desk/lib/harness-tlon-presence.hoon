@@ -1,9 +1,15 @@
 ::  Ephemeral presentation, not a work queue. Many actors and threads share
 ::  one Tlon context, so aggregate first and clear only when all are settled.
-::  A short lease expires on crashes; renewal carries no prompts or tool args.
+::  A short lease expires on crashes. Raw tool fields (names outside the
+::  catalog, arguments, results, server IDs) and provider reasoning records
+::  never reach the row; the model's own sentence before a tool call does.
 /-  t=harness-tlon, pr=presence, h=harness
-/+  ht=harness-tools
+/+  ht=harness-tools, utf=harness-text
 |%
+::  +work: one row's contributors, by session ID. Queued adapter jobs keep
+::  a row up without one.
+::
++$  work  (map @t [tools=(set @t) commentary=(unit @t)])
 ++  names
   |=  view=view:h
   ^-  (set @t)
@@ -19,6 +25,63 @@
       ^-  (set @t)
       ?.  (~(has in wait.view) id.call)  tools
       (~(put in tools) ?~((tool-family:ht name.call) 'tools' name.call))
+::  +commentary: the text beside the current turn's latest tool calls. A
+::  final answer has no calls, and nothing before the latest user item
+::  counts, so a turn never starts with the last one's text.
+::
+++  commentary
+  |=  view=view:h
+  ^-  (unit @t)
+  =/  items  (flop items.view)
+  |-  ^-  (unit @t)
+  ?~  items  ~
+  ?:  ?=(%user -.i.items)  ~
+  ?.  ?=(%assistant -.i.items)  $(items t.items)
+  ?~  calls.i.items  $(items t.items)
+  ?.  (lien t.items |=(=item:h ?=(%user -.item)))  ~
+  (status body.i.items)
+::  +status: one line of at most 80 code points, or none for blank text
+::
+++  status
+  |=  body=@t
+  ^-  (unit @t)
+  ::  +tuba crashes on an ASCII control other than a newline, so those go
+  ::  first, ASCII whitespace becoming a space.
+  =/  printable=tape
+    %+  murn  (rip 3 (clean:utf body))
+    |=  byte=@
+    ^-  (unit @tD)
+    ?:  &((gte byte 9) (lte byte 13))  `' '
+    ?:((lth byte 32) ~ `byte)
+  =/  chars=(list @c)  (tuba printable)
+  =|  kept=(list @c)
+  =/  gap=?  |
+  |-
+  ?^  chars
+    =/  char=@  i.chars
+    ::  A no-break space and the Unicode line and paragraph separators
+    ::  count as spaces, so the row stays one line.
+    ?:  ?|  =(32 char)  =(0xa0 char)
+            =(0x2028 char)  =(0x2029 char)
+        ==
+      $(chars t.chars, gap !=(~ kept))
+    ?:  &((gte char 127) (lte char 159))  $(chars t.chars)
+    $(chars t.chars, gap |, kept [i.chars ?:(gap [`@c`32 kept] kept)])
+  ?~  kept  ~
+  =/  line  (flop kept)
+  ?:  (lte (lent line) 80)  `(crip (tufa line))
+  =/  cut  (flop (scag 79 line))
+  =?  cut  &(?=(^ cut) =(32 i.cut))  t.cut
+  `(cat 3 (crip (tufa (flop cut))) '…')
+::  +shown: what a row's lease remembers. Commentary rides in the tool set
+::  under a prefix no catalog tool name can have, so a change of text alone
+::  republishes without a new lease field.
+::
+++  shown
+  |=  [tools=(set @t) commentary=(unit @t)]
+  ^-  (set @t)
+  ?~  commentary  tools
+  (~(put in tools) (cat 3 'commentary: ' u.commentary))
 ++  label
   |=  name=@t
   ^-  @t
@@ -47,10 +110,11 @@
     %'call_mcp_tool'  'Using a connected service'
   ==
 ++  display
-  |=  tools=(set @t)
+  |=  [tools=(set @t) commentary=(unit @t)]
   ^-  display:pr
   =/  tool-names  ~(tap in tools)
   =/  text=@t
+    ?^  commentary  u.commentary
     ?~  tool-names  'Thinking...'
     ?~  t.tool-names  (label i.tool-names)
     'Using tools...'
@@ -77,13 +141,24 @@
     %dm  /dm/(scot %p who.to)
     %channel  /channel/[kind.nest.to]/(scot %p ship.nest.to)/[name.nest.to]
   ==
+::  +merge: a ready session's work joins its row; a queued job passes ~
+::
 ++  merge
-  |=  [active=(map path (set @t)) to=destination:t tools=(set @t)]
+  |=  $:  active=(map path work)
+          to=destination:t
+          from=(unit [sid=@t tools=(set @t) commentary=(unit @t)])
+      ==
   ^+  active
   =/  target  (context to)
-  (~(put by active) target (~(uni in tools) (~(gut by active) target ~)))
+  =/  row  (~(gut by active) target ~)
+  %+  ~(put by active)  target
+  ?~  from  row
+  (~(put by row) sid.u.from [tools commentary]:u.from)
+::  +sync: commentary shows only while one conversation works on the row;
+::  otherwise the row shows every contributor's tools.
+::
 ++  sync
-  |=  [our=@p now=@da leases=(map path presence-lease:t) active=(map path (set @t))]
+  |=  [our=@p now=@da leases=(map path presence-lease:t) active=(map path work)]
   ^-  (quip card:agent:gall (map path presence-lease:t))
   =/  cards=(list card:agent:gall)  ~
   =/  renewed=(map path presence-lease:t)  ~
@@ -98,19 +173,27 @@
     :_  renewed.result
     :_  cards.result
     [%pass /presence %agent [our %presence] %poke %presence-action-1 !>(action)]
-  ::  Retain fresh leases; renew changed tools or leases at least ten seconds old.
+  ::  Retain fresh leases; renew a changed row or a lease at least ten seconds old.
   =/  seed=[cards=(list card:agent:gall) renewed=(map path presence-lease:t)]  [cards renewed]
   %+  roll  ~(tap by active)
-  |=  [[target=path tools=(set @t)] result=_seed]
+  |=  [[target=path row=work] result=_seed]
+  =/  tools=(set @t)
+    %+  roll  ~(val by row)
+    |=  [[tools=(set @t) *] all=(set @t)]
+    (~(uni in all) tools)
+  =/  commentary=(unit @t)
+    =/  each  ~(val by row)
+    ?.  ?=([* ~] each)  ~
+    commentary.i.each
+  =/  key  (shown tools commentary)
   =/  previous  (~(get by leases) target)
   ?:  ?&  ?=(^ previous)
-          =(tools tools.u.previous)
+          =(key tools.u.previous)
           (lth now (add at.u.previous ~s10))
       ==
     [cards.result (~(put by renewed.result) target u.previous)]
-  =/  status  (display tools)
-  =/  action=action-1:pr  [%set ~ [target our %computing] `~s30 status]
-  :_  (~(put by renewed.result) target [now tools])
+  =/  action=action-1:pr  [%set ~ [target our %computing] `~s30 (display tools commentary)]
+  :_  (~(put by renewed.result) target [now key])
   :_  cards.result
   [%pass /presence %agent [our %presence] %poke %presence-action-1 !>(action)]
 --
