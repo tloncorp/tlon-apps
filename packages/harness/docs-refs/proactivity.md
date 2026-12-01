@@ -154,6 +154,22 @@ delivered.
 packet and one sample decision; `tests/harness-proactivity.hoon` checks that
 the desk builds and accepts exactly these.
 
+## Counts and events
+
+The head counts, and `/proactive` shows: owner messages in their private
+conversation, how many of them created a task (one message counts once,
+however many tasks it created), checks, skips by reason and decisions by
+outcome (`selected`, `quiet`, `invalid`, `failed`). A replayed message is one
+admission and counts once.
+
+Through the ship's log sink (`lib/harness-observe.hoon`) the head sends one
+content-free event per skip, `harness.proactive.skipped` with its `reason`,
+and one per decision, `harness.proactive.reviewed` with its `outcome`, the
+`wording` hash, `prompt_tokens` and `completion_tokens` as the provider
+reported them (0 when it did not) and `cited`, the kinds of item the
+selection and holds cite (`dm`, `send`, `fact`, `task`, `post`). Neither
+carries message text, a task ID or a session name.
+
 ## Source
 
 `lib/harness-proactivity.hoon` holds the commands, the packet, the skip rule

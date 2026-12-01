@@ -241,6 +241,8 @@ opt-outs apply to both capture paths.
   conversation sees.
 - `/remember project Keep the deployment read-only.` saves or corrects a fact.
 - `/forget project` removes a fact from recall and fences older capture jobs.
+  It also clears the decisions and holds of the
+  [owner proactivity preview](proactivity.md).
 - `/memory off` disables recall and capture for this conversation and its
   descendants; `/memory on` removes this conversation's opt-out.
 - The `memory` tool supports search, read, save and forget. Changes require the

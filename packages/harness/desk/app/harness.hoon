@@ -2911,16 +2911,43 @@
   ?~  pending  `state
   ?:  (gth (add at.u.pending ~m10) now.bowl)  `state
   =.  pending.proactivity  ~
-  =.  proactivity
-    (record:pa proactivity [now.bowl %failed wording.u.pending ~ 'The review timed out.' 0] ~)
+  =^  told  state
+    (proactive-decided [now.bowl %failed wording.u.pending ~ 'The review timed out.' 0] [0 0] ~)
   :_  state
-  :~  :*  %pass  `wire`[%llm proactive-sid (scot %ud req.u.pending) %memory ~]
-          %arvo  %i  %cancel-request  ~
-  ==  ==
+  :_  told
+  :*  %pass  `wire`[%llm proactive-sid (scot %ud req.u.pending) %memory ~]
+      %arvo  %i  %cancel-request  ~
+  ==
+::  Skips and reviews are counted, and told to the log sink without any
+::  message text, task ID or session name.
 ++  proactive-skip
   |=  reason=@tas
   ^-  (quip card _state)
-  `state(skips.counts.proactivity (bump:pa skips.counts.proactivity reason))
+  :-  ~[(tell:observe bowl proactive-sid %info 'harness.proactive.skipped' ~[['reason' %s reason]])]
+  state(skips.counts.proactivity (bump:pa skips.counts.proactivity reason))
+++  proactive-decided
+  |=  [=decision:pv =usage:h holds=(list hold:pv)]
+  ^-  (quip card _state)
+  =.  proactivity
+    (record:pa proactivity decision ?:(?=(?(%selected %quiet) outcome.decision) `holds ~))
+  =/  cited=(list @t)
+    =/  items=(list @t)
+      %+  weld  ?~(select.decision ~ cites.u.select.decision)
+      (turn holds |=(=hold:pv item.hold))
+    %~  tap  in
+    %-  silt
+    %+  turn  items
+    |=(item=@t (crip (scag (fall (find ":" (trip item)) 0) (trip item))))
+  :_  state
+  :~  %:  tell:observe  bowl  proactive-sid  %info  'harness.proactive.reviewed'
+          :~  ['outcome' %s outcome.decision]
+              ['wording' %s (scot %uv wording.decision)]
+              ['prompt_tokens' (numb:enjs:format prompt.usage)]
+              ['completion_tokens' (numb:enjs:format completion.usage)]
+              ['cited' %a (turn cited |=(kind=@t s+kind))]
+          ==
+      ==
+  ==
 ::  The packet's evidence, read in this event: the owner's DM and its
 ::  outstanding sends, the facts their DM sees, tasks with an origin, and
 ::  the waiting posts the owner may still read. A post that cannot be read
@@ -3006,7 +3033,7 @@
   =/  failed
     |=  why=@t
     ^-  (quip card _state)
-    `state(proactivity (record:pa proactivity [now.bowl %failed wording.u.pending ~ why 0] ~))
+    (proactive-decided [now.bowl %failed wording.u.pending ~ why 0] [0 0] ~)
   ?:  ?=(%cancel -.response)  (failed 'The review request was cancelled.')
   =/  status  status-code.response-header.response
   ?.  &((gte status 200) (lth status 300))  (failed 'The model provider refused the review.')
@@ -3027,12 +3054,12 @@
     :*  now.bowl  ?~(select.p.reply %quiet %selected)  wording.u.pending
         select.p.reply  reason.p.reply  dropped.p.reply
     ==
-  =.  proactivity
-    (record:pa proactivity decision ?:(?=(%| -.reply) ~ `holds.p.reply))
+  =^  told  state
+    (proactive-decided decision u.result ?:(?=(%| -.reply) ~ holds.p.reply))
   =.  reviewed.proactivity  `[hash.built.u.read now.bowl]
   =^  next  state  proactive-read
   =?  reviewed.proactivity  ?=(^ next)  `[hash.built.u.next now.bowl]
-  `state
+  [told state]
 ++  memory-view
   |=  [sid=session-id:h view=view:h]
   ^-  view:h

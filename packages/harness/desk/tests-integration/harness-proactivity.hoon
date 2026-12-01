@@ -1,7 +1,7 @@
 ::  The owner proactivity preview through the full head, driven by
 ::  test-agent. ~nec owns the bot; 'owner' is their DM, 'room' a channel and
 ::  'guest' another ship's DM. No card is delivered.
-/-  h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
+/-  l=logs, h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
     pv=harness-proactivity, work=harness-workspace, renew=harness-oauth, *harness-store
 /+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity
 /=  head  /app/harness
@@ -142,6 +142,8 @@
   ^-  form:m
   ;<  ~  bind:m  (load owned)
   ;<  *  bind:m  (hear 'owner' '~nec' 'ask' '/work task-new Compare the two drafts')
+  ::  A replay of the same message is one message that created one task.
+  ;<  *  bind:m  (hear 'owner' '~nec' 'ask' '/work task-new Compare the two drafts')
   ;<  made=current-state  bind:m  get-state
   =/  tasks  ~(tap by tasks.workspace.made)
   ?>  ?=([[@ *] ~] tasks)
@@ -219,10 +221,23 @@
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
   ;<  asked=current-state  bind:m  get-state
-  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  told=(list card)  bind:m  (do-arvo wire.i.sent (answer selection))
   ;<  after=current-state  bind:m  get-state
   =/  decided  decisions.proactivity.after
   ?>  ?=([* ~] decided)
+  =/  logged=(list a-log:l)
+    %+  murn  told
+    |=  c=card
+    ?:(?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] c) `!<(a-log:l +127.c) ~)
+  ?>  ?=([* ~] logged)
+  =/  entry  i.logged
+  ?>  ?=(%log -.entry)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn data.entry |=([key=@t *] key)))
+    !>(`(list @t)`~['src' 'session' 'outcome' 'wording' 'prompt_tokens' 'completion_tokens' 'cited'])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((find-sub:ht 'venue' (en:json:html (pairs:enjs:format data.entry))))
+    !>(|)
   ;<  ~  bind:m  (ex-equal !>(wire.i.sent) !>(`wire`[%llm ~.~proactive ~.0 %memory ~]))
   ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Compare the two venue quotes' body.i.sent)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((find-sub:ht '"tools"' body.i.sent)) !>(|))
