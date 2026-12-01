@@ -2,7 +2,7 @@
     info+'Start, host, and cultivate communities. Own your communications, organize your resources, and share documents. Tlon is a decentralized platform that offers a full, communal suite of tools for messaging, writing and sharing media with others.'
     color+0xde.dede
     image+'https://bootstrap.urbit.org/tlon.svg?v=1'
-    glob-http+['https://bootstrap.urbit.org/glob-0v3.a2l7l.8dnb9.tj2o8.l1e1h.k7ktg.glob' 0v3.a2l7l.8dnb9.tj2o8.l1e1h.k7ktg]
+    glob-http+['https://bootstrap.urbit.org/glob-0v6.d4uui.dc8lm.3k45t.k29qr.rg05s.glob' 0v6.d4uui.dc8lm.3k45t.k29qr.rg05s]
     base+'groups'
     version+[12 6 0]
     website+'https://tlon.io'
