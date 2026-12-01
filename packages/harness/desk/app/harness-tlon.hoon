@@ -3371,7 +3371,9 @@
   |=  event=incoming-event:v8:a
   ^-  ?(%room %hold %drop)
   =/  heard
-    (normalize-heard:p our.bowl now.bowl policy addressed:(introduce event) actor-owner)
+    %:  normalize-heard:p
+      our.bowl  now.bowl  policy  addressed:(introduce event)  actor-owner  alone-with
+    ==
   ?~  heard  ?:((lth ~(wyt by jobs) 64) %room %hold)
   ?.  (room to.input.u.heard)  ?:(owner-only.u.heard %drop %hold)
   ::  An allow hands on the message waiting on its request, which needs room
@@ -3477,6 +3479,12 @@
     (accept-invitation p.whom.event)
   (admit-message event)
 ::
+::  +alone-with: whether .who and our ship are the only members of .group
+::
+++  alone-with
+  |=  [group=flag:gv who=@p]
+  ^-  ?
+  (alone-with:~(. io:membership bowl) group who)
 ::  The owner's setup request, read from its receipt, and the event as
 ::  admitted: a channel setup request counts as addressed to the bot.
 ::
@@ -3507,7 +3515,10 @@
   |=  [event=incoming-event:v8:a floor=(unit @da)]
   ^+  cor
   =/  [introduction=(unit @t) addressed=incoming-event:v8:a]  (introduce event)
-  =/  input  (normalize-owned:p our.bowl now.bowl policy addressed actor-owner)
+  =/  input=(unit input:t)
+    %+  bind
+      (normalize-heard:p our.bowl now.bowl policy addressed actor-owner alone-with)
+    |=([=input:t ?] input)
   ?~  input  cor
   =?  text.u.input  ?=(^ introduction)  u.introduction
   ::  A tap on a workspace card is the owner's own DM post carrying the app's
