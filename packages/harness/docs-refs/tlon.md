@@ -469,7 +469,11 @@ owner's DM, except that the owner's general preferences are recalled
 everywhere. Use `/remember preference Keep replies short.` to save a fact,
 `/memory [query]` to inspect memories, and `/forget preference` to forget one.
 Use `/memory off` for a conversation that should neither recall nor capture
-shared facts. Model replies containing commands do not execute them.
+shared facts. Only the owner turns memory on or off, by command, and only
+the owner saves or forgets, by command or through the `memory` tool in the
+owner's own turn. Anyone else's turn may still search and read memory; see
+[who may change settings](#authority-and-conversation-scope). Model replies
+containing commands do not execute them.
 
 In mention-only channels, select the bot's native mention first, then type the
 plain slash command in the same paragraph—for example, **@Bot /memory**. The
@@ -892,7 +896,20 @@ hand handles no message from its own ship.
   channels that are not already joined. Role notifications do not grant chat
   participants any Harness permissions; disabled hands do not reconcile.
 - Channels require a mention by default. Replies to the bot's own posts count
-  as addressed; DMs do not require mentions. Turn the requirement off to answer
+  as addressed; DMs do not require mentions. Neither does a group whose only
+  members are the bot and the speaker: every message in a chat channel there
+  is addressed, until someone else joins. Only turning the channel `off`
+  stops this; a `mentions` rule of the channel's own does not, unlike the
+  owner rule below. Notebook and gallery channels keep the mention requirement. A
+  ship without access is not heard this way and, unlike a mention from it,
+  its post opens no approval request. A ship invited when the
+  group was made counts as a member before it accepts. The group's members
+  are read when the post is, and like the owner rule below this reaches only
+  a post stamped within ten minutes of the bot's clock: posts over ten
+  minutes old are not answered this way. Where this and the owner rule both
+  apply, in a group of only the owner and the bot, this one decides: the post
+  is addressed, so it is answered and waits for room like a mention. Turn the
+  requirement off to answer
   every message from allowed actors in channels the ship has joined.
 - The owner is heard without a mention, in the channel and in each of its
   threads, in a channel that the bot or the owner hosts while the channel has
@@ -914,7 +931,11 @@ hand handles no message from its own ship.
   conversation's first route is still being set up, it is dropped and Activity
   reading moves on.
 - A channel message heard without a mention, by the owner rule or in a
-  channel whose rule is `all`, may be left unanswered. Each request for its
+  channel whose rule is `all`, may be left unanswered. A chat message from
+  the group's only other member is not one of these: it is addressed, so the
+  model is not told it may stay quiet and a failure on it is handled as a
+  mention's is. Each
+  request for its
   turn tells the model so in a line of user context just before the message,
   where recalled memory goes, so whether a message mentions the bot does not
   change the system prompt. The line is not kept in the conversation, and a
@@ -942,9 +963,12 @@ hand handles no message from its own ship.
   retry it, in the run report, which keeps status `error` and its text with
   delivery `abandoned`, and in the owner inbox, where the run is blocked with
   the text. Failure notices for DMs are still posted, and so is a
-  cancellation notice. The cost: in a channel with only the owner and the
-  bot, a lasting authentication, billing or model misconfiguration makes
-  every unmentioned question fail with no post.
+  cancellation notice. The cost: where the owner rule alone hears the
+  owner, in a channel they or the bot host in a group with other members, a
+  lasting authentication, billing or model misconfiguration makes every
+  unmentioned question fail with no post. In a group of only the owner and
+  the bot a chat channel's messages are addressed, so a failure there
+  follows the next rule; in a notebook or gallery it stays unposted.
 - A failure on a mention, or on another message the bot answers in a
   channel, is posted there unless only the owner can fix it: an
   authentication, credits, permission, model, request-format, compaction or
@@ -977,14 +1001,31 @@ hand handles no message from its own ship.
 - A channel conversation's saved tools are the owner's Defaults, whoever spoke
   there first; each turn's speaker ceiling narrows them. A DM's are its
   partner's grants.
-- A channel conversation's settings, thread included, are the owner's. Another
-  speaker there may still use `/help`, `/status`, `/context`, `/model` and
-  `/memory` with no argument or a query, and `/stop` for their own work, but
-  `/model` with an argument, `/compact`, `/memory on` or `off`, `/remember`,
-  `/forget` and `/work` get a reply that only the owner can change the
-  conversation's settings; they reach no model and change nothing. The head
-  asks the adapter whether a speaker may, as it asks for authority. A DM's
-  partner keeps every command, as do the operator's local prompts.
+- A conversation's settings, thread included, are the owner's, in a DM as in
+  a channel. Another speaker, a DM's partner included, may still use `/help`,
+  `/status`, `/context`, `/model` and `/memory` with no argument or a query,
+  and `/stop` for their own work, but `/model` with an argument, `/compact`,
+  `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
+  owner can change this conversation's settings.`; they reach no model and
+  change nothing. In a channel `/work` gets the same reply; a DM's partner
+  keeps it, under their own Workspace permissions. The head asks the adapter
+  whether a speaker may, as it asks for authority. The operator's local
+  prompts keep every command.
+- The same speakers' turns cannot save or forget with the `memory` tool;
+  search and read still work. The head asks the adapter whether the speaker
+  whose message started the turn may change the conversation's settings:
+  only a speaker without a ceiling may write. A subagent answers for its
+  root turn while the call that started it is outstanding; one retried
+  after that call settled cannot write. A scheduled run keeps its
+  schedule's tool ceiling but answers by its actor's ownership while the
+  schedule is live, so the owner's run writes and no one else's does.
+  Steward's run **Retry** and a schedule's **Retry failed run** admit the
+  run again for its original speaker or the schedule's actor, so the same
+  rule applies.
+  A turn in a Tlon conversation while the hand runs no speaker's message
+  there cannot write: a failed turn resumed with the native `retry` action,
+  whoever it answered, the owner included, and webhook, peer, local and
+  timer input into the conversation.
 
 Authority is decided per speaker. For each turn the head asks the adapter about
 the actor of the conversation's running input, and for scheduled work about the
@@ -1634,3 +1675,15 @@ a mention is withheld from the channel and reported to the owner in one DM, and 
 second within the window sends none, and that `harness/tlon/channel/configure` with a
 `mentions` rule changes only that channel, after which the owner needs a mention
 and the guest is still answered. It restores defaults and policy; messages remain.
+
+`tests-js/tlon-owner-settings-conformance.mjs` checks on two ships that the
+peer, while it owns the bot, saves a memory and changes the model in its DM,
+and that once the bot's own ship owns it and the peer has only a DM grant, the
+peer's `/remember`, `/forget` and `/model` there get the owner-only reply and
+change nothing, and a `memory` tool save in the peer's turn is refused and
+stores nothing. `desk/tests-integration/harness-hand.hoon` covers each
+settings command and the `memory` tool's save and forget through the head, in
+a DM and in a channel, for the owner and for anyone else, for a subagent,
+for a guest who speaks during the owner's turn, for the owner's scheduled
+run, and for a retried turn, a retried subagent and a local prompt in a Tlon
+conversation.
