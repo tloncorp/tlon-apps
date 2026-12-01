@@ -275,14 +275,14 @@ it needs them. A card older than that is no longer known.
   the marker are not retried that way: if the chat rejects the answer but the
   marker lands, the card is created without its answer; if the answer lands
   but the marker does not, the next call posts the answer again.
-- Every other top-level DM message from the owner, commands excepted, is
-  admitted with a workspace rule as its hand context, the way a channel
+- Every model request of a turn for any other top-level DM message from the
+  owner carries a workspace rule as its hand context, the way a channel
   thread's public reference is: check `list_groups`, link a workspace that
   covers the topic, otherwise propose one, and no card for a topic already
-  proposed or declined, small talk or one-off questions. The head records it
+  proposed or declined, small talk or one-off questions. The head adds it
   beside the message, never as part of it, so the message's text, memory
-  recall and the DM itself are unchanged. Like any context event it stays in
-  the conversation's journal, about 550 bytes per message.
+  recall and the DM itself are unchanged, and it is not journaled in the
+  conversation. It is left out while a card tap waits for its turn or runs.
 - `tlon_workspace_link(group, line)` posts one line and the card of a group
   this ship is in, for a topic an existing workspace already covers.
 
@@ -508,13 +508,18 @@ turn escapes this: the owner's in the owner's DM, or the operator's own local
 prompt. An operator can deliberately install reusable instructions outside a
 social conversation.
 
-Ordinary message admission captures public reference material for the turn,
-separately from the current input. For a channel thread it is the native parent
-and up to eight recent replies. For a top-level channel conversation it is up
-to twenty recent top-level posts. The message being admitted is left out, and
-so is any other message still waiting to be admitted to the same conversation,
-queued behind a running turn included:
-each arrives as an input of its own. The snapshot records destination, message
+Each model request of a turn for an ordinary message carries public reference
+material, separately from the current input. The head reads it from the hand
+for that request and does not journal it in the conversation; it is a user
+message of its own just before recalled memory and the latest user message.
+For a channel thread it is the native parent and up to eight recent replies.
+For a top-level channel conversation it is up to twenty recent top-level
+posts. The message the turn answers is left out, and so is any other message
+still waiting for a turn in the same conversation, queued behind a running turn
+included: each arrives as an input of its own. A later turn has the window as
+it is then, not the windows of earlier turns. Checkpoint and memory requests,
+subagents, schedules and a head Retry get no reference; a Lens retry is a new
+input and gets one. The snapshot records destination, message
 IDs, ships, timestamps and clipped text. It never reads another actor's Harness
 log or notes, and it grants no execution authority. Its encoded budget is 6 KB;
 each message has the history reader's 800-byte text limit. A snapshot over

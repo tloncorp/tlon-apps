@@ -169,7 +169,8 @@ and a pending group of summary nodes too large for the LCM model. The turn halts
 with a `context budget:` reason, the reply suggests a larger-context model, and
 the message is kept.
 
-At the next admission (or at a Tlon context reference recorded just before it),
+At the next admission (or, in an older log, at a Tlon context reference recorded
+just before it),
 a marked failure makes the replayed context replace the unanswered turn, every
 item after the last assistant reply without tool calls, with one user note (with
 nothing unanswered, the mark is simply cleared):
@@ -314,6 +315,16 @@ rendered on a subsequent tool round. Memory is user-level reference material,
 counts toward request estimates, and is excluded from the checkpoint source.
 Compaction capture receives a separate bounded selection of related facts for
 revision-aware deduplication; these are references, not fresh evidence.
+
+A Tlon turn's reference (recent channel posts, a thread's parent and replies,
+a DM's contact line, the workspace rule in the owner's DM) is added to each
+request the same way and is not journaled in the conversation. The head reads
+it from the Tlon hand for each request of a turn whose running input came
+through that hand, and places it as a user message of its own just before
+recalled memory. It counts toward the request estimate as memory does: without
+reported usage it is encoded with the request; with matching reported usage
+the budget's margin covers a change in it. Checkpoint and memory requests carry
+none. A `context-received` event in an older log still replays as a user item.
 
 The lexical index uses native maps and ordered maps, removes superseded
 postings, and caps query terms, visited posting nodes and candidate scoring.

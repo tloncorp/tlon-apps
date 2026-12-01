@@ -6,7 +6,7 @@
 /-  t=harness-tlon, hh=harness-hand, a=activity-ver, dv=channels-ver, cv=chat-ver,
     g=groups-ver, h=harness, ad=harness-adapter
 /+  *test-agent, policy=harness-tlon-policy, continuity=harness-tlon-continuity,
-    codec=harness-acp, hd=harness-hand
+    codec=harness-acp, hd=harness-hand, workspace-plan=harness-tlon-workspace-plan
 /=  adapter  /app/harness-tlon
 |%
 +$  outcome  [cards=(list card) saved=state-7:t]
@@ -1220,6 +1220,31 @@
   ;<  reference=@t  bind:m
     (room-reference ~[(heard t1)] *state:hh ~[(post t0 guest) (post t1 ~nec)])
   (ex-equal !>([(shows reference t0) (shows reference t1)]) !>([& |]))
+::  The owner's DM reference while the head's ledger is .ledger and no job
+::  waits here, as when the head reads it for a later request of a turn.
+++  owner-reference
+  |=  ledger=state:hh
+  =/  m  (mare ,(unit @t))
+  ^-  form:m
+  ;<  *  bind:m  (load-with (with-lane fixture ~nec owner-dm) (gate-over ~ ledger))
+  ;<  =cage  bind:m  (got-peek /x/context/(identity:continuity owner-dm)/binding)
+  (pure:m !<((unit @t) q.cage))
+::  A card tap the head is running or has queued, its job here gone,
+::  still withholds the workspace rule; an ordinary message does not.
+++  test-a-card-tap-in-the-heads-ledger-withholds-the-workspace-rule
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  tap  'Create the "Lisbon Trip" workspace\0a[Workspace card: create]'
+  =/  observed
+    |=  [text=@t =phase:hh]
+    ^-  state:hh
+    =/  ledger  *state:hh
+    ledger(observations (my ~[[0v1 ['binding' 'event' '~nec' text now phase]]]))
+  ;<  running=(unit @t)  bind:m  (owner-reference (observed tap %running))
+  ;<  queued=(unit @t)  bind:m  (owner-reference (observed tap %queued))
+  ;<  plain=(unit @t)  bind:m  (owner-reference (observed 'Plan a trip.' %running))
+  (ex-equal !>([running queued plain]) !>([~ ~ `rule:workspace-plan]))
 ::  Two such posts queued in the head behind a running turn, the one starting
 ::  and the one after it, are left out of each other's reference.
 ++  test-unmentioned-owner-posts-queued-in-the-head-are-not-in-each-others-reference

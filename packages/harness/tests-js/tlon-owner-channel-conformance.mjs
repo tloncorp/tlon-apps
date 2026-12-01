@@ -29,7 +29,7 @@ let event = 0, holding = () => false, defaults, policy
 // release() opens it. A turn's public reference repeats earlier posts, heard or
 // not, so it is not part of the input.
 const words = (content) => typeof content === 'string' ? content : JSON.stringify(content ?? '')
-const reference = /^(Recent public channel activity|Public thread reference) captured at admission/
+const reference = /^(Recent public channel activity, oldest first\.|Public thread reference\.)/
 // An unmentioned turn's quiet line is user context before its input, in the
 // message recalled memory uses when there is one, so it is not part of the input.
 const instruction = 'The latest message in this channel does not mention you. If it is not meant for you and needs nothing from you, reply with exactly NO_REPLY and nothing else.'

@@ -1,4 +1,4 @@
-// Admission-time public reference, memory opt-out and shared-library ceiling.
+// Request-time public reference, memory opt-out and shared-library ceiling.
 // Uses uniquely marked native threads; restores Harness settings.
 import assert from 'node:assert/strict'
 import { text as readText } from 'node:stream/consumers'
@@ -18,7 +18,7 @@ const peerCookie = `${row[5]}=${row[6]}`, peer = row[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length), marker = `context-${randomUUID()}`
 const client = new Client(), contexts = [{ kind: 'dm' }, { kind: 'channel' }], failures = []
 const note = `c${randomUUID().slice(0, 8)}`, secret = `${marker}-private-note`, skillName = `${marker}-forbidden`
-const reminders = new Map(), reminderSpecs = new Map()
+const reminders = new Map(), reminderSpecs = new Map(), bodies = []
 let event = 0, stamp = 0, originals, requests = 0, completed = false, adapterStopped = false, waiting, profile
 const hold = Promise.withResolvers(), held = Promise.withResolvers()
 // A ship busy with one long event answers late: a read that times out is
@@ -81,20 +81,23 @@ async function command(ctx, text, expected) {
 const server = createServer(async (req, res) => {
   try {
     const raw = await readText(req)
-    const body = JSON.parse(raw); requests++
+    const body = JSON.parse(raw); requests++; bodies.push(body)
     res.writeHead(200, { 'content-type': 'application/json' })
     assert.ok(!raw.includes(secret), 'memory opt-out excludes shared facts from the request')
     // The held turn answers only once the messages behind it are queued.
     if (body.messages.findLast((m) => m.role === 'user').content.includes(`${marker}-hold`)) { held.resolve(); await hold.promise }
     if (raw.includes(`${marker}-top`)) return res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: `${marker}-top-done` } }] }))
     assert.ok(!raw.includes(`${marker}-outside`), 'unrelated public top-level messages are excluded')
-    const reference = body.messages.find((m) => m.role === 'user' && m.content.startsWith('Public thread reference captured at admission.'))
+    const reference = body.messages.find((m) => m.role === 'user' && m.content.startsWith('Public thread reference.'))
     assert.ok(reference, 'public native context is supplied without asking for a history tool')
     const snapshot = JSON.parse(reference.content.slice(reference.content.indexOf('\n') + 1))
     assert.ok(snapshot.destination.includes(nest))
     assert.ok(snapshot.messages.length >= 2 && snapshot.messages.length <= 9)
     assert.ok(snapshot.messages.some((m) => m.text.includes(`${marker}-channel-parent`)))
-    assert.ok(snapshot.messages.some((m) => m.text.includes(`${marker}-public-source`) && m.author === peer))
+    // Each request carries the thread's current window only; later turns'
+    // windows have moved past the source post.
+    if (body.messages.findLast((m) => m.role === 'user').content.includes(`${marker}-probe`))
+      assert.ok(snapshot.messages.some((m) => m.text.includes(`${marker}-public-source`) && m.author === peer))
     assert.ok(snapshot.messages.every((m) => m.message_id && m.sent && m.author))
     const names = body.tools.map((t) => t.function.name)
     for (const name of ['write_skill', 'propose_skill', 'commit_skill', 'delete_skill']) assert.ok(!names.includes(name), `${name} is absent from social discovery`)
@@ -154,8 +157,7 @@ try {
   assert.ok(!(await scry(`harness/events/${channel.sid}`)).some((e) => e.type === 'context-received'), 'commands do not capture public reference')
   await send(channel, `${marker}-probe`)
   await until('published result', async () => (await replies(channel)).some((p) => authorShip(p.author) === ship && JSON.stringify(p.content).includes(`${marker}-done`)))
-  const events = await scry(`harness/events/${channel.sid}`), reference = events.find((e) => e.type === 'context-received')
-  assert.ok(reference && events.some((e) => e.type === 'input' && e.id === reference.inputId), 'reference is durably linked to original input')
+  assert.ok(!(await scry(`harness/events/${channel.sid}`)).some((e) => e.type === 'context-received'), 'the reference is not journaled in the conversation')
   // The peer publishes a name, and this ship keeps a private one for it. A
   // page that already exists refuses %page, so %edit follows it.
   profile = await scry('contacts/v1/self', true)
@@ -165,18 +167,22 @@ try {
   await contact([{ page: { kip: peer, contact: {} } }, { edit: { kip: peer, contact: { nickname: { type: 'text', value: `${marker}-pet` } } } }])
   await until('private name saved', async () => (await scry(`contacts/v1/contact/${peer}`))?.nickname?.value === `${marker}-pet`)
   const top = { kind: 'channel' }
+  // The reference the model request for .text carried: its turn's only one.
   async function admitted(text) {
     return until(`reference of ${text}`, async () => {
-      for (const sid of (await client.call('harness/tlon')).sessions) {
-        const log = await scry(`harness/events/${sid}`), input = log.find((e) => e.type === 'input' && e.item?.body?.includes(text))
-        const found = input && log.find((e) => e.type === 'context-received' && e.inputId === input.id)
-        if (found) return { input: input.item.body, messages: JSON.parse(found.body.slice(found.body.indexOf('\n') + 1)).messages, body: found.body }
+      for (const body of bodies) {
+        const users = body.messages.filter((m) => m.role === 'user'), input = users.at(-1)?.content
+        if (!input?.includes(text)) continue
+        const found = users.filter((m) => m.content.startsWith('Recent public channel activity'))
+        assert.equal(found.length, 1, `the request for ${text} carries one window`)
+        const reference = found[0].content
+        return { input, messages: JSON.parse(reference.slice(reference.indexOf('\n') + 1)).messages, body: reference }
       }
     })
   }
   await send(top, `${marker}-top`)
   const recent = await admitted(`${marker}-top`), shown = `${peer} (${marker}-name)`
-  assert.ok(recent.body.startsWith('Recent public channel activity captured at admission'), 'a top-level turn gets recent channel activity')
+  assert.ok(recent.body.startsWith('Recent public channel activity, oldest first.'), 'a top-level turn gets recent channel activity')
   assert.ok(recent.messages.length <= 20 && recent.messages.some((m) => m.text.includes(`${marker}-outside`) && m.author === shown), 'recent top-level posts are attributed, with published display names')
   assert.ok(!recent.messages.some((m) => m.text.includes(`${marker}-top`)), 'the message being admitted is not repeated as history')
   assert.ok(recent.input.startsWith(`${shown}: `), 'a channel message names its speaker, with the published display name')
@@ -197,7 +203,7 @@ try {
   assert.deepEqual(await scry('harness/staged'), originals.staged)
   assert.deepEqual((await client.call('harness/session/snapshot', { sessionId: channel.sid })).memory, [])
   await command(dm, `/forget ${note}`, /forgotten|removed|unpinned/i)
-  console.log('PASS native public-thread attribution, memory opt-out, inert quoted commands, durable reference and shared-skill write denial')
+  console.log('PASS native public-thread attribution, memory opt-out, inert quoted commands, request-time reference and shared-skill write denial')
   if (process.env.SHIP_PIER) {
     async function restartAdapter(enabled) {
       adapterStopped = !enabled
