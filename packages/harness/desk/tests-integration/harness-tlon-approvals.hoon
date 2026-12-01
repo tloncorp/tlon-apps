@@ -2541,7 +2541,7 @@
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(at))
   =/  cards  (sent caz)
   ?>  ?=([* ~] cards)
-  (ex-equal !>((says blob.i.cards (cat 3 'Group: ' (crip "Lux\09group")))) !>(&))
+  (ex-equal !>((says blob.i.cards 'Group: Lux group')) !>(&))
 ::  An untitled channel is named by its nest, which a host may make long:
 ::  the card's row names it by its start and end, within Messenger's limit.
 ::
@@ -2859,4 +2859,141 @@
   ;<  [told=(list [@t @t]) w=state-7:t]  bind:m  (ack-after moved start `~[leaf+"no"])
   ;<  ~  bind:m  (ex-equal !>(told) !>(`(list [@t @t])`~))
   (ex-equal !>(approvals.w) !>(*approvals:t))
+::  The story of the owner's one DM reply in .caz
+::
+++  reply-story
+  |=  caz=(list card)
+  ^-  story:v9:dv
+  =/  stories
+    %+  murn  caz
+    |=  c=card
+    ?.  ?=([%pass [%approval-reply @ ~] %agent [@ %chat] %poke %chat-dm-action-2 *] c)  ~
+    =/  act  !<(action:dm:v7:cv q.cage.task.q.c)
+    ?>  ?=(%add -.q.q.act)
+    `content.essay.q.q.act
+  ?>  ?=([* ~] stories)
+  i.stories
+::  Titles and names a host could set to make the owner's client show a
+::  link, an image or a table, a mention, formatting, a line of its own or
+::  reversed text, or more than a label's eighty characters, each with what
+::  a reply or a card shows of it
+::
+++  hostile
+  ^-  (list [title=@t shown=@t])
+  =/  fffd  0xbd.bfef
+  :~  ['[Tap](https://evil.example)' '[Tap](https://evil.example)']
+      ['x\0a![a](https://evil.example/a.png)\0a' 'x ![a](https://evil.example/a.png) ']
+      ['a ~zod b' 'a ~zod b']
+      ['**x**' '**x**']
+      :-  '| a | b |\0a|---|---|\0a| [x](https://evil.example) | c |'
+      '| a | b | |---|---| | [x](https://evil.example) | c |'
+      [(rap 3 'Room' 0xa8.80e2 'Next' ~) 'Room Next']
+      [(rap 3 'Room' 0xae.80e2 'ABC' ~) 'RoomABC']
+      [(rep 3 (reap 400 0x80)) (rap 3 (snoc `(list @)`(reap 77 fffd) '...'))]
+  ==
+::  Whether .reply shows a host's value as written: the verses and line
+::  breaks of .ordinary, the reply for an ordinary value; plain text with no
+::  control character but for mentions of ships other than ~zod; and .shown,
+::  if given, among its text
+::
+++  as-written
+  |=  [reply=story:v9:dv ordinary=story:v9:dv shown=(unit @t)]
+  ^-  ?
+  =/  inlines
+    |=  verses=story:v9:dv
+    ^-  (list inline:v9:dv)
+    %-  zing
+    %+  turn  verses
+    |=  =verse:v9:dv
+    ^-  (list inline:v9:dv)
+    ?.(?=(%inline -.verse) ~ p.verse)
+  =/  breaks
+    |=  verses=story:v9:dv
+    (lent (skim (inlines verses) |=(i=inline:v9:dv ?=([%break *] i))))
+  ?&  =((lent reply) (lent ordinary))
+      (levy reply |=(=verse:v9:dv ?=(%inline -.verse)))
+      =((breaks reply) (breaks ordinary))
+      %+  levy  (inlines reply)
+      |=  i=inline:v9:dv
+      ?@  i  (levy (trip i) |=(c=@ (gte c 32)))
+      &(?=(?(%ship %break) -.i) !=([%ship ~zod] i))
+      ?~  shown  &
+      ?=(^ (find (trip u.shown) (trip (story-to-text:story reply))))
+  ==
+::  A host's channel title is shown in the reply to /allow and to /reject as
+::  written, and an ordinary title as before.
+::
+++  test-allow-and-reject-show-a-channel-title-as-written
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  orders=(list [command=@t ordinary=@t])
+    :~  :-  '/allow c0001'
+        'Approved ~dev for Room in Lux group (chat/~lux/test). They will be able to interact in this channel.'
+        ['/reject c0001' 'Denied ~dev for Room in Lux group (chat/~lux/test).']
+    ==
+  |-  ^-  form:m
+  ?~  orders  (pure:m ~)
+  =/  events  ~[[told (said ~nec command.i.orders told)]]
+  ;<  [caz=(list card) *]  bind:m  (admit-named asked later events 'Room' 'Lux group')
+  =/  ordinary  (reply-story caz)
+  ;<  ~  bind:m  (ex-equal !>(ordinary) !>((text-to-story:story ordinary.i.orders)))
+  =/  titles  hostile
+  |-  ^-  form:m
+  ?~  titles  ^$(orders t.orders)
+  ;<  [caz=(list card) *]  bind:m  (admit-named asked later events title.i.titles 'Lux group')
+  ;<  ~  bind:m
+    (ex-equal !>((as-written (reply-story caz) ordinary `shown.i.titles)) !>(&))
+  $(titles t.titles)
+::  The card for a mention names the channel by its host's title as written,
+::  on one line of at most eighty characters.
+::
+++  test-a-request-card-shows-a-channel-title-as-written
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  at  ~2026.9.9..12.00.00
+  =/  events  ~[[at (mention ~dev room-nest at)]]
+  =/  titles=(list [title=@t shown=@t])  [['Room' 'Room'] hostile]
+  |-  ^-  form:m
+  ?~  titles  (pure:m ~)
+  ;<  [caz=(list card) *]  bind:m  (admit-named fixture start events title.i.titles 'Lux group')
+  =/  cards  (sent caz)
+  ?>  ?=([* ~] cards)
+  ;<  ~  bind:m
+    (ex-equal !>((says blob.i.cards (cat 3 'Channel: ' shown.i.titles))) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((says blob.i.cards (rap 3 'Let the bot reply to ~dev in ' shown.i.titles '?' ~)))
+    !>(&)
+  $(titles t.titles)
+::  A bare command among several requests lists each with its place, a
+::  channel's name, which its host sets, as written.
+::
+++  test-choices-show-a-channel-name-as-written
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  events  ~[[told (said ~nec '/allow' told)]]
+  ;<  [caz=(list card) *]  bind:m  (admit asked later events)
+  =/  ordinary  (reply-story caz)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(ordinary)
+    !>  %-  text-to-story:story
+        %+  rap  3
+        :~  'More than one approval is pending. Send the command again with an ID:'
+            '\0ad0001 ~dev dm/~dev'
+            '\0ac0001 ~dev chat/~lux/test'
+            '\0ac0002 ~wes chat/~lux/test'
+        ==
+  =/  titles  hostile
+  |-  ^-  form:m
+  ?~  titles  (pure:m ~)
+  =/  saved  asked
+  =/  nest  `nest:dv`[%chat ~lux ^-(@tas ^-(@ title.i.titles))]
+  =.  approvals.saved
+    (open:ask (close:ask approvals.saved 'c0002') 'c0002' [~wes `nest (add start ~m2)])
+  ;<  [caz=(list card) *]  bind:m  (admit saved later events)
+  ;<  ~  bind:m  (ex-equal !>((as-written (reply-story caz) ordinary ~)) !>(&))
+  $(titles t.titles)
 --
