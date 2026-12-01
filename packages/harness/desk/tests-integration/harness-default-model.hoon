@@ -60,6 +60,21 @@
     =/  reply  (need (de:json:html payload.action))
     ?~((get:j reply 'id') ~ `reply)
   (need (get:j (snag 0 replies) 'result'))
+::  The error of the JSON-RPC reply among .cards.
+++  result-error
+  |=  cards=(list card)
+  ^-  json
+  =/  replies
+    %+  murn  cards
+    |=  =card
+    ^-  (unit json)
+    ?.  ?=([%pass [%acp %send ~] %agent * %poke %acp-action-1 *] card)  ~
+    =/  [pass=* wire=* agent=* target=* poke=* mark=* data=vase]  card
+    =/  action  !<(action:v1:ac data)
+    ?>  ?=(%send -.action)
+    =/  reply  (need (de:json:html payload.action))
+    ?~((get:j reply 'id') ~ `reply)
+  (need (get:j (snag 0 replies) 'error'))
 ++  requests
   |=  cards=(list card)
   ^-  (list http-card:renew)
@@ -234,6 +249,36 @@
   =/  cfg  base
   =/  pinned  (model-of:hl cfg(model 'configured', max-context fallback-context:policy))
   (ex-equal !>(own.configured) !>(own(model `pinned, tools ~[%skills])))
+::  Headers belong to the endpoint they were set for. Sending the record
+::  back with another url and no headers is refused; with headers, nothing
+::  else of the old endpoint comes along.
+::
+++  test-a-configure-call-that-changes-the-endpoint-does-not-carry-the-old-endpoints-headers
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  headers.defaults.saved  ~[['authorization' 'Bearer first-host']]
+  ;<  ~  bind:m  (setup saved)
+  ;<  read=(list card)  bind:m  (do-rpc 1 'harness/session/config' '{"sessionId":"fixture"}')
+  =/  record  (result read)
+  ?>  ?=(%o -.record)
+  =/  params
+    |=  record=json
+    (en:json:html (pairs:enjs:format ~[['sessionId' %s 'fixture'] ['config' record]]))
+  =/  moved  (~(put by p.record) 'url' [%s 'https://other.example/v1/chat/completions'])
+  =.  moved  (~(put by moved) 'model' [%s 'other-model'])
+  =.  moved  (~(put by moved) 'max-context' (numb:enjs:format 64.000))
+  ;<  refused=(list card)  bind:m  (do-rpc 2 'harness/session/configure' (params [%o moved]))
+  ;<  unchanged=view:h  bind:m  (get-head 'fixture')
+  =.  moved  (~(put by moved) 'headers' [%a ~])
+  ;<  *  bind:m  (do-rpc 3 'harness/session/configure' (params [%o moved]))
+  ;<  configured=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(?=(^ (get:j (result-error refused) 'code'))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(own.unchanged) !>(following))
+  =/  expected=model-settings:h
+    [| ~ 'https://other.example/v1/chat/completions' 'other-model' ~ 64.000]
+  (ex-equal !>(model.own.configured) !>(`(unit model-settings:h)`[~ expected]))
 ::  The parent has asked for a subagent and waits for it.
 ::
 ++  parent-log

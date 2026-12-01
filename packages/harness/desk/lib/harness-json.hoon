@@ -503,9 +503,11 @@
 ::  A session's configuration from a client, with any key it sends. Any
 ::  model field pins the session: the fields left out come from .in-use, the
 ::  model settings the session uses now, with the context size kept only for
-::  the same model, as /model does. Without .in-use, url, model, headers and
-::  max-context are required. With no model field the session uses the
-::  defaults' model settings and takes no key.
+::  the same model, as /model does. A call to another endpoint inherits
+::  nothing, so headers meant for one host never reach another: url, model,
+::  headers and max-context are then required, as they are without .in-use.
+::  With no model field the session uses the defaults' model settings and
+::  takes no key.
 ::
 ++  json-session-config
   |=  [input=json in-use=(unit model-settings:h)]
@@ -523,13 +525,16 @@
   ?.  pinned
     ?>  =('' key)
     [key `session-config:h`[~ own]]
+  =/  url  (given 'url')
   =/  base=model-settings:h
-    ?^  in-use  u.in-use
+    ?:  ?&  ?=(^ in-use)
+            |(?=(~ url) =(url.u.in-use (so u.url)))
+        ==
+      u.in-use
     ?>  (levy `(list @t)`~['url' 'model' 'headers' 'max-context'] |=(f=@t (~(has by p.input) f)))
     *model-settings:h
   =/  zdr  (given 'zdr')
   =/  fallbacks  (given 'fallbacks')
-  =/  url  (given 'url')
   =/  model  (given 'model')
   =/  headers  (given 'headers')
   =/  max-context  (given 'max-context')
