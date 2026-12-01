@@ -592,6 +592,39 @@
   ;<  ~  bind:m  (set-scry-gate (quiet-gate taken ~))
   ;<  sent=(list card)  bind:m  (hand-result /hand/claim/(scot %uv id) claim)
   (ex-equal !>((published sent)) !>(&))
+::  A failure on a message heard without a mention has no publication. The
+::  owner can still retry it from Context Lens, and the retry's reply is
+::  posted.
+::
+++  test-a-lens-retry-of-a-failure-with-no-publication-is-admitted-and-its-reply-delivered
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  failed  (pending-ledger [room heard %failure provider-error] |)
+  =.  outbox.failed  ~
+  =/  s  (quiet-saved room)
+  =.  deliveries.s  ~
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
+  ;<  *  bind:m  (reload s(lens [& `~nec `@da`0 ~ '']) failed)
+  ;<  ~  bind:m  connected
+  ;<  caz=(list card)  bind:m
+    %^  do-agent  /lens/events  [~zod %steward]
+    [%fact %steward-lens-update-1 !>(`update:v1:steward-lens`[%retry-requested '0v1' ~nec])]
+  =/  retry  `action:hh`[%observe 'binding' 'lens-retry/0v1' '~nec' 'hello']
+  ;<  ~  bind:m  (ex-equal !>((receipts caz)) !>(`(list action:hh)`~[retry]))
+  =/  id  (input-id:hd 'binding' 'lens-retry/0v1')
+  =/  answered
+    %^  finish:hd  (start:hd db:(applied failed retry) 'room' id)  'room'
+    [%reply 'Retried answer']
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate answered ~))
+  ;<  claims=(list card)  bind:m  head-fact
+  ;<  ~  bind:m
+    %+  ex-equal  !>((receipts claims))
+    !>(`(list action:hh)`~[[%claim 'tlon' id 'harness-tlon']])
+  =/  [taken=state:hh claim=(each json @t)]  (applied answered [%claim 'tlon' id 'harness-tlon'])
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate taken ~))
+  ;<  sent=(list card)  bind:m  (hand-result /hand/claim/(scot %uv id) claim)
+  (ex-equal !>((published sent)) !>(&))
 ::  Every head fact reconciles; only recovery sends an abandonment again.
 ::
 ++  test-head-facts-before-the-abandonment-result-send-it-once

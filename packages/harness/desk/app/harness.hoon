@@ -950,14 +950,25 @@
 ++  schedule-origin
   |=  sid=@t
   ^-  (unit [binding=@t actor=@t])
+  =/  current  (active-observation sid)
+  ?~  current  ~
+  =*  obs  obs.u.current
+  =*  bound  bound.u.current
+  ?.  &(enabled.bound =(sid sid.bound))  ~
+  ?.  (hand-source-live binding.obs sid hand.bound address.bound actor.obs)  ~
+  `[binding.obs actor.obs]
+::  The input .sid is working on, with the binding that admitted it.
+::
+++  active-observation
+  |=  sid=session-id:h
+  ^-  (unit [obs=observation:hh bound=binding:hh])
   =/  current  (~(get by active.hands) sid)
   ?~  current  ~
   =/  obs  (~(get by observations.hands) u.current)
   ?~  obs  ~
   =/  bound  (~(get by bindings.hands) binding.u.obs)
-  ?.  &(?=(^ bound) enabled.u.bound =(sid sid.u.bound))  ~
-  ?.  (hand-source-live binding.u.obs sid hand.u.bound address.u.bound actor.u.obs)  ~
-  `[binding.u.obs actor.u.obs]
+  ?~  bound  ~
+  `[u.obs u.bound]
 ::  Whether the turns of .sid may stay quiet: those of a scheduled prompt,
 ::  which can have nothing to deliver.
 ::
@@ -966,6 +977,18 @@
   ^-  ?
   =/  job  (for-session:schedule-lib schedules sid)
   &(?=(^ job) =(%prompt kind.u.job))
+::  Whether the turn of .sid answers a Tlon channel message heard without a
+::  mention, outside a schedule, which the bot may leave unanswered.
+::
+++  unmentioned-turn
+  |=  sid=session-id:h
+  ^-  ?
+  =/  current  (active-observation sid)
+  ?~  current  |
+  ?&  =('tlon' hand.bound.u.current)
+      ?=(~ (for-session:schedule-lib schedules sid))
+      (unaddressed:hd event.obs.u.current)
+  ==
 ++  schedule-source-live
   |=  job=schedule:cr
   ^-  ?
@@ -4329,11 +4352,16 @@
   ?~  id  (hand-pump sid)
   =/  current  (~(get by sessions) sid)
   ?~  current  `state
-  =/  result  (outcome-for:hl (quiet-turn sid) log.u.current)
+  =/  unmentioned  (unmentioned-turn sid)
+  =/  result  (outcome-for:hl |((quiet-turn sid) unmentioned) log.u.current)
   ?~  result  `state
-  ::  A silent turn is finished with nothing to publish.
-  ?:  ?=(%silent -.u.result)
-    =/  finished  (finish-silent-indexed:hd [hands hand-index] sid)
+  ::  A silent turn is finished with nothing to publish, and so is a failure
+  ::  on a message the bot may leave unanswered. A scheduled run's failure
+  ::  is published: retrying the schedule reads it.
+  ?:  |(?=(%silent -.u.result) &(unmentioned ?=(%failure -.u.result)))
+    =/  finished
+      %^  finish-silent-indexed:hd  [hands hand-index]  sid
+      ?:(?=(%silent -.u.result) %completed %failed)
     =:  hands  db.finished
         hand-index  index.finished
       ==
@@ -5706,7 +5734,7 @@
     =/  fallback
       ?.  ?&  ?=(%llm-failed -.event)
               !(oversized:failure err.event)
-              !&(=(%turn kind) (quiet-turn sid) =(empty-answer:hl err.event))
+              !&(=(%turn kind) |((quiet-turn sid) (unmentioned-turn sid)) =(empty-answer:hl err.event))
               ?=(~ (route:runner-lib url.request-config))
               !?=(%cancel -.response)
               |(?=(~ streamed) =(0 sent.u.streamed))
