@@ -3655,14 +3655,14 @@
     =/  crew  (~(get by u.clubs) id.place)
     &(?=(^ crew) (~(has in team.u.crew) owner))
   ==
-::  The owner's DM for a review: its conversation and its newest messages,
-::  both sides, from the ship's own copy.
+::  The owner's DM for a review: its conversation and its newest messages
+::  and thread replies, both sides, from the ship's own copy.
 ++  proactive-dm
   ^-  (unit [sid=@t dm=(list message:pv)])
   ?~  owner.policy  ~
   =/  to=destination:t  [%dm u.owner.policy ~]
   =/  sid  (fall (~(get by identities) to) (identity:continuity to))
-  =/  read  (mole |.((history:messenger to)))
+  =/  read  (mole |.((dm-review:messenger u.owner.policy)))
   ?~  read  ~
   `[sid u.read]
 ::  A noted post's current text, if the owner may still read it there and

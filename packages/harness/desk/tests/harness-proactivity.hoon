@@ -20,7 +20,7 @@
     owner  `~nec
     wording  'Review the packet.'
     decisions  ~[[t0 %quiet 0v1 ~ 'Nothing new.' 0]]
-    holds  ~[['task:cmp-1/0v2' 'Ready for Friday.' ~2026.3.13..15.00.00]]
+    holds  ~[['task:cmp-1/0v2' 'The comparison result' 'Ready for Friday.' ~2026.3.13..15.00.00]]
     reviewed  `[0v3 t0]
     due  (add t0 ~h1)
     waiting
@@ -152,17 +152,28 @@
       [[~bus ~2026.3.11..22.00.00] ~2026.3.11..22.00.00]  ~
       ~2026.3.11..22.00.01  %mention
   ==
+::  An earlier review held the owner's request, made weeks ago and long out
+::  of the DM's window, to be reminded on Friday.
+++  sample-held  'dm:~nec/~2026.02.20..09.00.00'
 ++  sample-state
   ^-  state:pv
   =|  st=state:pv
-  st(on &, owner `~nec, wording 'Review the packet.')
+  %=  st
+    on  &
+    owner  `~nec
+    wording  'Review the packet.'
+    holds
+      :~  :*  sample-held  'The owner asked to be reminded on Friday to book the caterer.'
+              'Remind on Friday morning.'  ~2026.3.13..14.00.00
+      ==  ==
+  ==
 ++  sample-inputs
   ^-  inputs:pa
   :*  ~zod
       sample-now
       chicago
-      :~  ['~nec/~2026.3.9..15.00.00' ~nec ~2026.3.9..15.00.00 'Can you compare the two venue quotes before Friday\'s review?']
-          ['~zod/~2026.3.9..15.01.00' ~zod ~2026.3.9..15.01.00 'Yes, I will put the comparison together.']
+      :~  ['~nec/~2026.03.09..15.00.00' ~nec ~2026.3.9..15.00.00 'Can you compare the two venue quotes before Friday\'s review?']
+          ['~zod/~2026.03.09..15.01.00' ~zod ~2026.3.9..15.01.00 'Yes, I will put the comparison together.']
       ==
       ~
       ~[['meeting-day' 'The weekly review is on Friday mornings.' ~2026.3.2..10.00.00]]
@@ -176,11 +187,11 @@
 ++  test-the-sample-packet-is-what-the-desk-builds
   (expect-eq !>(sample-packet) !>(body:sample))
 ++  test-the-sample-decision-is-accepted-against-the-sample-packet
-  =/  reply  (decide:pa (en:json:html sample-decision) ids:sample sample-now)
+  =/  reply  (decide:pa (en:json:html sample-decision) (citable:pa sample-state sample) sample-now)
   ?>  ?=(%& -.reply)
   ;:  weld
       (expect !>(?=(^ select.p.reply)))
-      (expect-eq !>(1) !>((lent holds.p.reply)))
+      (expect-eq !>(2) !>((lent holds.p.reply)))
       (expect-eq !>(0) !>(dropped.p.reply))
   ==
 ::  The owner's Wednesday evening in Chicago, on daylight time since the
@@ -208,7 +219,7 @@
   =/  st  sample-state
   =.  reviewed.st  `[hash:sample sample-now]
   =/  held  st
-  =.  holds.held  ~[['fact:meeting-day' 'Friday.' (add sample-now ~h1)]]
+  =.  holds.held  ~[['fact:meeting-day' 'The review day' 'Friday.' (add sample-now ~h1)]]
   ;:  weld
       (expect !>((unchanged:pa st hash:sample (add sample-now ~h2))))
       (expect !>(!(unchanged:pa st hash:sample (add sample-now ~h6))))
@@ -242,7 +253,7 @@
   =/  id  (task-id:pa 'venue-compare' sample-origin)
   =.  reviewed.st  `[hash:sample ~2026.3.13]
   =/  quiet  (packet:pa st sample-inputs)
-  =.  holds.st  ~[[id 'Raise on Friday.' ~2026.3.13..14.00.00]]
+  =.  holds.st  ~[[id 'The venue comparison' 'Raise on Friday.' ~2026.3.13..14.00.00]]
   =/  held  (packet:pa st sample-inputs)
   ;:  weld
       (expect !>(!(~(has in ids.quiet) id)))
@@ -253,7 +264,7 @@
 ++  test-a-held-task-whose-id-was-used-again-is-gone
   =/  st  sample-state
   =/  id  (task-id:pa 'venue-compare' sample-origin)
-  =.  holds.st  ~[[id 'Raise on Friday.' ~2026.3.13..14.00.00]]
+  =.  holds.st  ~[[id 'The venue comparison' 'Raise on Friday.' ~2026.3.13..14.00.00]]
   =/  again  sample-inputs
   =.  tasks.again
     ~[['venue-compare' sample-task [0v9 ~2026.3.12 'Something else']]]
@@ -276,8 +287,8 @@
       (expect !>((try '{"select":null,"holds":[],"reason":"","extra":1}')))
       (expect !>((try '{"select":{"text":"Hi","cites":["dm:invented"],"timing":""},"holds":[],"reason":""}')))
       (expect !>((try '{"select":{"text":"","cites":["fact:meeting-day"],"timing":""},"holds":[],"reason":""}')))
-      (expect !>((try '{"select":null,"holds":[{"item":"fact:meeting-day","reason":"","check":"2026-03-01T00:00:00Z"}],"reason":""}')))
-      (expect !>((try '{"select":null,"holds":[{"item":"fact:meeting-day","reason":"","check":"2026-04-30T00:00:00Z"}],"reason":""}')))
+      (expect !>((try '{"select":null,"holds":[{"item":"fact:meeting-day","what":"The review day","reason":"","check":"2026-03-01T00:00:00Z"}],"reason":""}')))
+      (expect !>((try '{"select":null,"holds":[{"item":"fact:meeting-day","what":"The review day","reason":"","check":"2026-04-30T00:00:00Z"}],"reason":""}')))
       (expect !>(!(try '{"select":null,"holds":[],"reason":"Nothing to raise."}')))
   ==
 ++  test-the-soonest-ten-holds-are-kept
@@ -286,7 +297,7 @@
     |=  n=@ud
     %-  en:json:html
     %-  pairs:enjs:format
-    :~  ['item' s+'fact:meeting-day']  ['reason' s+'']
+    :~  ['item' s+'fact:meeting-day']  ['what' s+'The review day']  ['reason' s+'']
         ['check' s+(crip "2026-03-{(a-co:co (add 12 n))}T00:00:00Z")]
     ==
   =/  body
@@ -297,5 +308,66 @@
       (expect-eq !>(10) !>((lent holds.p.reply)))
       (expect-eq !>(2) !>(dropped.p.reply))
       (expect-eq !>(~2026.3.13) !>(check:(head holds.p.reply)))
+  ==
+::  A held DM message that has left the packet is gone from it, yet its
+::  hold can be kept and a selection may cite it.
+++  test-a-held-dm-message-that-left-the-packet-can-be-kept-and-selected
+  =/  ids  (citable:pa sample-state sample)
+  =/  body
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  :-  'select'
+        %-  pairs:enjs:format
+        :~  ['text' s+'Reminder: book the caterer today.']
+            ['cites' a+~[s+sample-held]]
+            ['timing' s+'You asked for this on Friday morning.']
+        ==
+        :-  'holds'
+        :~  %a
+            %-  pairs:enjs:format
+            :~  ['item' s+sample-held]  ['what' s+'The caterer reminder']
+                ['reason' s+'Check it was booked.']  ['check' s+'2026-03-13T20:00:00Z']
+        ==  ==
+        ['reason' s+'The held reminder is due.']
+    ==
+  =/  reply  (decide:pa body ids sample-now)
+  ;:  weld
+      (expect !>(!(~(has in ids:sample) sample-held)))
+      (found sample-held (en:json:html (need (~(get by (got-o body:sample)) 'gone'))))
+      (expect !>(?=(%& -.reply)))
+  ==
+++  got-o
+  |=  =json
+  ^-  (map @t ^json)
+  ?>  ?=(%o -.json)
+  p.json
+++  test-a-hold-must-say-what-its-item-is
+  =/  reply
+    %^  decide:pa
+      '{"select":null,"holds":[{"item":"fact:meeting-day","reason":"","check":"2026-03-13T00:00:00Z"}],"reason":""}'
+    ids:sample
+  sample-now
+  =/  blank
+    %^  decide:pa
+      '{"select":null,"holds":[{"item":"fact:meeting-day","what":"","reason":"","check":"2026-03-13T00:00:00Z"}],"reason":""}'
+    ids:sample
+  sample-now
+  ;:  weld
+      (expect !>(?=(%| -.reply)))
+      (expect !>(?=(%| -.blank)))
+  ==
+::  A request the owner wrote as a reply in a thread of their DM is in
+::  the packet under an ID that follows its parent's.
+++  test-an-owner-request-in-a-dm-thread-is-in-the-packet
+  =/  got  sample-inputs
+  =.  dm.got
+    %+  snoc  dm.got
+    :*  '~zod/~2026.03.09..15.01.00/~nec/~2026.03.10..08.00.00'  ~nec
+        ~2026.3.10..08.00.00  'Also add the parking costs, please.'
+    ==
+  =/  built  (packet:pa sample-state got)
+  ;:  weld
+      (expect !>((~(has in ids.built) 'dm:~zod/~2026.03.09..15.01.00/~nec/~2026.03.10..08.00.00')))
+      (found 'Also add the parking costs' (en:json:html body.built))
   ==
 --

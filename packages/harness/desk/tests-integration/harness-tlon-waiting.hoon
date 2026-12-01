@@ -2,7 +2,7 @@
 ::  that may be waiting on the owner is, and reads it again only while the
 ::  owner may. Full adapter, synthetic scries; no card is executed.
 /-  t=harness-tlon, a=activity-ver, dv=channels-ver, g=groups-ver, h=harness,
-    hh=harness-hand, pv=harness-proactivity, d=story
+    hh=harness-hand, pv=harness-proactivity, d=story, chat=chat-ver
 /+  *test-agent
 /=  adapter  /app/harness-tlon
 |%
@@ -174,4 +174,53 @@
     (ex-equal !>(open) !>(`(unit @t)``'~nec could you check the venue list?'))
   ;<  ~  bind:m  (ex-equal !>(removed) !>(`(unit @t)`~))
   (ex-equal !>(gone) !>(`(unit @t)`~))
+::  The owner's DM as the review reads it: a request the owner wrote as a
+::  reply in a thread is there beside its parent, under its own ID.
+++  test-an-owner-request-in-a-dm-thread-is-read
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  parent-at  ~2026.9.30..10.00.00
+  =/  reply-at  ~2026.9.30..11.00.00
+  =/  answer=reply:v7:chat  *reply:v7:chat
+  =.  answer
+    %=  answer
+      id  [~nec reply-at]
+      parent-id  [~zod parent-at]
+      time  reply-at
+      content  ~[[%inline ~['Please also compare the parking costs.']]]
+      author  ~nec
+      sent  reply-at
+    ==
+  =/  post=writ:v7:chat  *writ:v7:chat
+  =.  post
+    %=  post
+      id  [~zod parent-at]
+      time  parent-at
+      content  ~[[%inline ~['The venue comparison is ready.']]]
+      author  ~zod
+      sent  parent-at
+      replies  (put:on:replies:v7:chat *replies:v7:chat reply-at [%& answer])
+    ==
+  =/  =paged-writs:v7:chat
+    [(put:on:writs:v7:chat *writs:v7:chat parent-at [%& post]) ~ ~ 0 0]
+  =/  base  (gate ~nec & & mention ~)
+  ;<  ~  bind:m  watched
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %newest %'50' %heavy %chat-paged-writs-4 ~] path)
+      `!>(paged-writs)
+    (base path)
+  ;<  *  bind:m  (do-load adapter `!>(fixture))
+  ;<  =cage  bind:m  (got-peek /x/proactive-dm)
+  =/  read  !<((unit [sid=@t dm=(list message:pv)]) q.cage)
+  ?>  ?=(^ read)
+  %+  ex-equal  !>((turn dm.u.read |=(=message:pv [id author text]:message)))
+  !>  ^-  (list [@t @p @t])
+  :~  ['~zod/~2026.09.30..10.00.00' ~zod 'The venue comparison is ready.']
+      :*  '~zod/~2026.09.30..10.00.00/~nec/~2026.09.30..11.00.00'  ~nec
+          'Please also compare the parking costs.'
+      ==
+  ==
 --

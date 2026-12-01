@@ -31,8 +31,8 @@
 ++  scry  (scry-with dm)
 ++  dm
   ^-  (list message:pv)
-  :~  ['~nec/~2026.3.9..15.00.00' ~nec ~2026.3.9..15.00.00 'Compare the two venue quotes, please.']
-      ['~zod/~2026.3.9..15.01.00' ~zod ~2026.3.9..15.01.00 'On it.']
+  :~  ['~nec/~2026.03.09..15.00.00' ~nec ~2026.3.9..15.00.00 'Compare the two venue quotes, please.']
+      ['~zod/~2026.03.09..15.01.00' ~zod ~2026.3.9..15.01.00 'On it.']
   ==
 ++  scry-with
   |=  messages=(list message:pv)
@@ -109,7 +109,7 @@
   ;<  on=current-state  bind:m  get-state
   =/  reviewed  on
   =.  decisions.proactivity.reviewed  ~[[t0 %quiet 0v1 ~ 'Nothing new.' 0]]
-  =.  holds.proactivity.reviewed  ~[['dm:~nec/1' 'Ask Friday.' ~2026.3.13]]
+  =.  holds.proactivity.reviewed  ~[['dm:~nec/1' 'A question for Friday' 'Ask Friday.' ~2026.3.13]]
   ;<  ~  bind:m  (load reviewed)
   ;<  *  bind:m  (hear 'owner' '~nec' 'off' '/proactive off')
   ;<  off=current-state  bind:m  get-state
@@ -205,7 +205,7 @@
   :~  :-  'select'
       %-  pairs:enjs:format
       :~  ['text' %s 'The venue comparison is ready.']
-          ['cites' %a ~[s+'dm:~nec/~2026.3.9..15.00.00']]
+          ['cites' %a ~[s+'dm:~nec/~2026.03.09..15.00.00']]
           ['timing' %s 'The review is Friday.']
       ==
       ['holds' %a ~]
@@ -274,7 +274,7 @@
   ;<  caz=(list card)  bind:m  (start previewing scry)
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
-  =/  newer  (snoc dm ['~nec/~2026.3.11..19.00.00' ~nec ~2026.3.11..19.00.00 'Never mind.'])
+  =/  newer  (snoc dm ['~nec/~2026.03.11..19.00.00' ~nec ~2026.3.11..19.00.00 'Never mind.'])
   ;<  ~  bind:m  (set-scry-gate (scry-with newer))
   ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
   ;<  after=current-state  bind:m  get-state

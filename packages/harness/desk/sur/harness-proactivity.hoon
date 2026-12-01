@@ -2,8 +2,10 @@
 ::  head keeps its decisions for the owner to read with /proactive; nothing
 ::  here is ever published.
 |%
-::  +hold: a packet item the reviewer wants to see again at .check.
-+$  hold  [item=@t reason=@t check=@da]
+::  +hold: an item the reviewer wants to see again at .check, with what it
+::  is in the reviewer's words, so it stands on its own once its item has
+::  left the packet.
++$  hold  [item=@t what=@t reason=@t check=@da]
 ::  +select: the one message a review proposes, the packet items it relies
 ::  on and why now.
 +$  select  [text=@t cites=(list @t) timing=@t]

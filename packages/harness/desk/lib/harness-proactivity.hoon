@@ -158,6 +158,10 @@
         '\0aDecisions: '  (tally decisions.counts.st)
         '\0aHolds: '  (scot %ud (lent holds.st))
     ==
+  %+  weld
+    %+  turn  holds.st
+    |=  =hold:pv
+    (rap 3 '\0a- check ' (stamp:automation check.hold) ': ' what.hold ' (' reason.hold ')' ~)
   ?:  =(~ decisions.st)  ~['\0aNo decisions yet.']
   :-  '\0aRecent decisions, newest first:'
   %+  turn  (scag 5 decisions.st)
@@ -235,7 +239,7 @@
   =/  since=@da  ?~(reviewed.st `@da`0 at.u.reviewed.st)
   =/  dm
     %-  section  :_  dm-cap
-    %+  turn  (flop dm.got)
+    %+  turn  (sort dm.got |=([a=message:pv b=message:pv] (gth sent.a sent.b)))
     |=  =message:pv
     =/  id  (cat 3 'dm:' id.message)
     :-  id
@@ -327,7 +331,7 @@
         %+  turn  holds.st
         |=  =hold:pv
         %-  pairs:enjs:format
-        :~  ['item' %s item.hold]  ['reason' %s reason.hold]
+        :~  ['item' %s item.hold]  ['what' %s what.hold]  ['reason' %s reason.hold]
             ['check' %s (stamp:automation check.hold)]
         ==
         :-  'decisions'
@@ -344,6 +348,12 @@
   :+  (pairs:enjs:format [['clock' (clock now.got zone.got)] (snoc evidence ['review' review])])
     (sham evidence)
   ids
+::  +citable: what a reply to .built may cite: its items, and the items of
+::  the holds its review section shows, whether or not they are still there.
+++  citable
+  |=  [st=state:pv =built]
+  ^-  (set @t)
+  (~(gas in ids.built) (turn holds.st |=(=hold:pv item.hold)))
 ::  +unchanged: whether a check may skip the model call.
 ++  unchanged
   |=  [st=state:pv hash=@uvH now=@da]
@@ -354,8 +364,8 @@
       (lth now (add at.u.reviewed.st quiet-for))
   ==
 ::  +decide: the reviewer's reply, held to its one shape: exactly select,
-::  holds and reason; IDs from the packet sent; check times ahead, within
-::  fourteen days. The soonest holds are kept.
+::  holds and reason; IDs from +citable; check times ahead, within fourteen
+::  days. The soonest holds are kept.
 ++  decide
   |=  [body=@t ids=(set @t) now=@da]
   ^-  (each reply @t)
@@ -398,10 +408,13 @@
     |=  value=json
     ^-  (each hold:pv @t)
     ?.  ?=([%o *] value)  [%| 'Each hold must be an object.']
-    ?.  =((silt `(list @t)`~['item' 'reason' 'check']) ~(key by p.value))
-      [%| 'Each hold must have exactly item, reason and check.']
+    ?.  =((silt `(list @t)`~['item' 'what' 'reason' 'check']) ~(key by p.value))
+      [%| 'Each hold must have exactly item, what, reason and check.']
     =/  item  (cited (~(got by p.value) 'item'))
     ?~  item  [%| 'A hold cites an item that was not in the packet.']
+    =/  what  (~(got by p.value) 'what')
+    ?.  &(?=([%s *] what) !=('' p.what) (lte (met 3 p.what) 1.000))
+      [%| 'A hold must say what its item is, in 1 to 1000 bytes.']
     =/  why  (~(got by p.value) 'reason')
     ?.  &(?=([%s *] why) (lte (met 3 p.why) 1.000))
       [%| 'A hold reason must be text of at most 1000 bytes.']
@@ -410,7 +423,7 @@
     =/  at  (mole |.(at:(parse:reminder p.check now)))
     ?~  at  [%| 'A hold check must be a future RFC 3339 time.']
     ?:  (gth u.at (add now horizon))  [%| 'A hold check must be within 14 days.']
-    [%& [u.item p.why u.at]]
+    [%& [u.item p.what p.why u.at]]
   =/  bad  (skim read |=(r=(each hold:pv @t) ?=(%| -.r)))
   ?^  bad  ?>(?=(%| -.i.bad) [%| p.i.bad])
   =/  all=(list hold:pv)

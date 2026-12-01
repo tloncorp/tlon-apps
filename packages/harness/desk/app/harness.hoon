@@ -3016,7 +3016,7 @@
   =.  next.proactivity  +(req)
   =.  pending.proactivity
     :-  ~
-    :*  req  url.config  (need owner.proactivity)  hash.built  ids.built
+    :*  req  url.config  (need owner.proactivity)  hash.built  (citable:pa proactivity built)
         (sham wording.proactivity)  now.bowl
     ==
   [~[(llm-card proactive-sid req %memory view 0v0 ~)] state]

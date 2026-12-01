@@ -11,13 +11,13 @@
         "from": "bot",
         "sent": "2026-03-09T15:01:00Z",
         "text": "Yes, I will put the comparison together.",
-        "id": "dm:~zod/~2026.3.9..15.01.00"
+        "id": "dm:~zod/~2026.03.09..15.01.00"
       },
       {
         "from": "owner",
         "sent": "2026-03-09T15:00:00Z",
         "text": "Can you compare the two venue quotes before Friday's review?",
-        "id": "dm:~nec/~2026.3.9..15.00.00"
+        "id": "dm:~nec/~2026.03.09..15.00.00"
       }
     ],
     "dropped": 0
@@ -64,9 +64,18 @@
     ],
     "dropped": 0
   },
-  "gone": [],
+  "gone": [
+    "dm:~nec/~2026.02.20..09.00.00"
+  ],
   "review": {
-    "holds": [],
+    "holds": [
+      {
+        "what": "The owner asked to be reminded on Friday to book the caterer.",
+        "item": "dm:~nec/~2026.02.20..09.00.00",
+        "check": "2026-03-13T14:00:00Z",
+        "reason": "Remind on Friday morning."
+      }
+    ],
     "decisions": []
   }
 }

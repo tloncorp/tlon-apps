@@ -584,7 +584,7 @@
   |%
   ++  pv
     |%
-    +$  hold  [item=@t reason=@t check=@da]
+    +$  hold  [item=@t what=@t reason=@t check=@da]
     +$  select  [text=@t cites=(list @t) timing=@t]
     +$  outcome  ?(%selected %quiet %invalid %failed)
     +$  decision

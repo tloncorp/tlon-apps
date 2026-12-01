@@ -16,7 +16,7 @@ the owner in a channel, gets a refusal and nothing changes.
 
 | Command | Effect |
 | --- | --- |
-| `/proactive` | Shows whether preview is on, the time zone, whether reviewer wording is installed (with its hash), the counts, the number of holds and the five newest decisions with their proposed text, timing and reason. It also says that the review sees channel posts only in channels and group DMs the bot has joined. |
+| `/proactive` | Shows whether preview is on, the time zone, whether reviewer wording is installed (with its hash), the counts, each hold with what it is, its reason and check time, and the five newest decisions with their proposed text, timing and reason. It also says that the review sees channel posts only in channels and group DMs the bot has joined. |
 | `/proactive on` | Turns preview on. The first check is an hour later. It needs the owner's time zone; without one the reply asks the owner to say where they are in the DM, which the bot saves with its `set_timezone` tool, and preview stays off. |
 | `/proactive off` | Turns preview off and clears the stored decisions, the holds, the last reviewed hash, a request in flight and the waiting list. |
 
@@ -110,14 +110,14 @@ The packet is a JSON object. Item IDs are what a decision may cite.
 
 | Field | Contents |
 | --- | --- |
-| `clock` | `utc`, and the owner's `zone`, `local` date and time and `weekday`, from the zone table. |
-| `dm` | The newest messages of the owner's DM from the ship's own copy, both sides, newest first: `id` (`dm:<author>/<sent>`), `from` (`owner` or `bot`), `sent`, `text`. Whatever sent a message, an ordinary reply or the `send_dm` tool, it is here. Threads are not read. |
+| `clock` | `utc`, and the owner's `zone`, `local` date and time and `weekday`, with daylight saving; UTC when no owner timezone is set. |
+| `dm` | The owner's DM from the ship's own copy, both sides, newest first: its newest 50 top-level messages and the newest five replies in each of their threads. Each has `id` (`dm:<author>/<sent>` for a message, `dm:<parent author>/<parent sent>/<author>/<sent>` for a thread reply), `from` (`owner` or `bot`), `sent` and `text`. Whatever sent a message, an ordinary reply or the `send_dm` tool, it is here. The section's byte cap trims the oldest. |
 | `outstanding` | Replies to the DM the head has not yet seen delivered: `id` (`send:<input>`), `text`. |
 | `facts` | The facts the owner's DM sees, newest first: `id` (`fact:<name>`), `saved`, `text`. |
 | `tasks` | Tasks with an origin that are open, changed since the last accepted review, or cited by a hold, held ones first: `id` (`task:<id>/<origin input>`), `title`, `status`, `outcome`, `updated`, and the `origin` message's `sent` and `text`. No artifact bodies. |
 | `waiting` | The waiting list's posts the owner may still read, newest first: `id` (`post:<place>/<thread>/<post>`), `kind` (`mention` or `reply`), `author`, `sent`, `text` (300 bytes). |
 | `gone` | Held item IDs this packet no longer has: deleted, answered, older than the DM window, or a task whose ID now has another origin. |
-| `review` | The current holds and the five newest decisions. Not part of the hash. |
+| `review` | The current holds, each with `item`, `what`, `reason` and `check`, and the five newest decisions. Not part of the hash. |
 
 `dm`, `outstanding`, `facts`, `tasks` and `waiting` each have `items` and
 `dropped`: each keeps its newest items within a fixed byte cap (24,000, 4,000,
@@ -132,17 +132,23 @@ The reply must be exactly this JSON object:
 ```json
 {
   "select": { "text": "…", "cites": ["task:…"], "timing": "…" },
-  "holds": [{ "item": "post:…", "reason": "…", "check": "2026-03-12T15:00:00Z" }],
+  "holds": [
+    { "item": "post:…", "what": "…", "reason": "…", "check": "2026-03-12T15:00:00Z" }
+  ],
   "reason": "…"
 }
 ```
 
 `select` is `null` or one proposed message: `text` (1 to 4,096 bytes), the
 packet item IDs it relies on (at least one) and why now (`timing`). `holds`
-lists every item to look at again, each with a reason and an RFC 3339 check
-time; they replace the stored holds, so the reviewer keeps one by returning it
-and drops one by leaving it out. `reason` explains the review. Any other
-shape, an ID that was not in the packet sent, or a check time in the past or
+lists every item to look at again, each with `what` it is in the reviewer's
+words (1 to 1,000 bytes), a reason and an RFC 3339 check time; they replace
+the stored holds, so the reviewer keeps one by returning it and drops one by
+leaving it out. A hold stands on its own: an ID is citable when it is in the
+packet sent or on a hold that packet's `review` shows, so a hold whose item
+has left the packet, such as an old DM message, can be kept and a selection
+may cite it. `reason` explains the review. Any other shape, an ID that is not
+citable, a hold without `what`, or a check time in the past or
 more than 14 days ahead makes the decision `invalid`, with the reason
 `/proactive` shows, and keeps the stored holds. The 10 holds with the soonest
 check times are kept and the decision says how many were dropped. A provider
