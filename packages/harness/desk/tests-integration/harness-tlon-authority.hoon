@@ -33,6 +33,18 @@
 ::
 ++  read-as
   |=  [saved=state-8:t sid=@t job=(unit schedule:c) allowed=? admin=? speaker=(unit @p)]
+  %^  peek-with  saved  job
+  :-  allowed
+  ?:  admin  /x/admin/[sid]
+  ?~  speaker  /x/authority/[sid]
+  /x/authority/[sid]/(scot %p u.speaker)
+::  Whether .who may change .sid's settings.
+::
+++  read-settings
+  |=  [saved=state-8:t sid=@t job=(unit schedule:c) allowed=? who=@p]
+  (peek-with saved job allowed /x/settings/[sid]/(scot %p who))
+++  peek-with
+  |=  [saved=state-8:t job=(unit schedule:c) allowed=? peek=path]
   =/  m  (mare ,vase)
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.9.10))
@@ -54,10 +66,6 @@
     ~
   ;<  *  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
-  =/  peek
-    ?:  admin  /x/admin/[sid]
-    ?~  speaker  /x/authority/[sid]
-    /x/authority/[sid]/(scot %p u.speaker)
   ;<  =cage  bind:m  (got-peek peek)
   (pure:m q.cage)
 ::  Compare nouns only, as before: the peeked vase carries the agent's type.
@@ -296,6 +304,20 @@
     (read s 'run' `j(actor '~bus') & |)
   ;<  ~  bind:m  (equal !>(`hand-authority:ad`[| ~]) (read s 'run' `j(actor '~dev') & |))
   (equal !>(`hand-authority:ad`[| ~]) (read s 'run' `j(actor 'nobody') & |))
+::  A scheduled run's ceiling is its schedule's, the owner's included, so
+::  its settings and memory answer to its actor's ownership instead: the
+::  owner's live run may change them, a guest's run may not, and neither
+::  may once the schedule's authority is gone.
+::
+++  test-only-the-owners-live-scheduled-run-may-change-settings
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  shared-room
+  =/  j  job
+  ;<  ~  bind:m  (equal !>(&) (read-settings s 'run' `j & ~nec))
+  ;<  ~  bind:m  (equal !>(|) (read-settings s 'run' `j(actor '~bus') & ~bus))
+  (equal !>(|) (read-settings s 'run' `j | ~nec))
 ::  One mention in chat/~lux/test from .who, after the room's route is ready.
 ::  The room's one identity leads to its shared session.
 ::
