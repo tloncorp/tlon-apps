@@ -437,6 +437,8 @@
         ``noun+!>(workspace)
           [%x %v1 %prompts ~]
         ``harness-prompts-1+!>(`prompts:h`prompts)
+          [%x %proactive-owner ~]
+        ``noun+!>(`(unit @p)`?.(on.proactivity ~ owner.proactivity))
           [%x %cron ~]
         ``json+!>((list-json:schedule-lib schedules [hands hand-index] ~))
           [%x %cron-session @ ~]

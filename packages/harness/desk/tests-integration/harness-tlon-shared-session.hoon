@@ -75,6 +75,7 @@
   ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(stream)
   ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(ledger)
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
+  ?:  ?=([%gx @ %harness @ %proactive-owner %noun ~] path)  `!>(`(unit @p)`~)
   ?:  ?=([%gx @ %harness @ %defaults %json ~] path)
     `!>((config-json:hj %*(. *config:h tools owner-defaults)))
   ~

@@ -356,6 +356,7 @@
       `!>(~(key by seats.group))
     ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] group]]))
     ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
+    ?:  ?=([%gx @ %harness @ %proactive-owner %noun ~] path)  `!>(`(unit @p)`~)
     ::  Local %channels lacks the channel, so no message is read for its author.
     ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
     ?:  =(%$ (rear path))  `!>(&)

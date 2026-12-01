@@ -55,6 +55,31 @@ origin unless its own creating message gives it one. Tasks created before
 this record existed, or from anywhere else, have no origin and stay out of
 the packet.
 
+## Waiting list
+
+Harness cannot read the owner's own notifications, so the Tlon hand notes, as
+Activity brings them, posts that may be waiting on the owner. Activity carries
+every post and reply in the channels and group DMs the bot's ship has joined.
+While preview is on, a post from another ship is noted when it names the
+owner's ship or replies to a post the owner wrote, in a channel the owner can
+read now or a group DM the owner is in. The note is only where the post is:
+its place, its thread, its ID, when it was noted and whether it is a mention
+or a reply. It holds no text. Role and everyone mentions, the bot's own
+mentions and places the bot has not joined are not noted.
+
+The hand sends each note to the head with the `%harness-action` poke
+`[%proactive-note note]`, and asks the head whether preview is on with the
+scry `/x/proactive-owner`. The head keeps a note only while preview is on for
+that owner, at most 50, newest first, for seven days. A note comes off when
+the owner next posts in the same thread, or in the same place for a
+top-level post, and `/proactive off` or a change of owner empties the list.
+
+When a packet is built, the head reads each noted post's current text through
+the hand's scry `/x/proactive-post/<jammed note>`. The hand answers only while
+the owner can still read that channel, or is still in that group DM, and the
+post is not deleted; the head then leaves the post out of the packet and drops
+its note.
+
 ## Source
 
 `lib/harness-proactivity.hoon` holds the commands, the packet, the skip rule

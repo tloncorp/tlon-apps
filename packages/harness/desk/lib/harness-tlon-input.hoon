@@ -47,6 +47,26 @@
     ?:  (levy (trip i.inlines) whitespace)  $(inlines t.inlines)
     (levy t.inlines |=(v=inline:d ?=(@ v)))
   &(=([%ship our] i.inlines) (levy t.inlines |=(v=inline:d ?=(@ v))))
+::  +names: whether .content names .who as a ship mention anywhere in its
+::  paragraphs or headers.
+++  names
+  |=  [who=@p content=story:d]
+  ^-  ?
+  %+  lien  content
+  |=  =verse:d
+  ?:  ?=(%inline -.verse)  (names-in who p.verse)
+  ?.  ?=(%header -.p.verse)  |
+  (names-in who q.p.verse)
+++  names-in
+  |=  [who=@p inlines=(list inline:d)]
+  ^-  ?
+  %+  lien  inlines
+  |=  =inline:d
+  ?@  inline  |
+  ?+  -.inline  |
+    %ship  =(who p.inline)
+    ?(%italics %bold %strike %blockquote)  (names-in who p.inline)
+  ==
 ::  +label: a ship as a turn shows it, with its display name when it has one
 ::
 ::    the name is not ours to trust, so the characters that could pass

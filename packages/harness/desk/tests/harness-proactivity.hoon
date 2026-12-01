@@ -81,4 +81,54 @@
   ==
 ++  test-the-report-shows-the-reach-of-the-review
   (found 'only in channels and group DMs this bot has joined' (report:pa running t0 chicago))
+::
+++  idle
+  ^-  state:pv
+  =/  st  running
+  st(waiting ~)
+++  noted-post
+  |=  [at=@da parent=(unit @da)]
+  ^-  waiting:pv
+  :*  ~nec  [%channel %chat ~lux %plans]  [[~bus at] at]
+      (bind parent |=(p=@da [[~nec p] p]))
+      at  ?~(parent %mention %reply)
+  ==
+++  test-a-post-is-noted-only-while-preview-is-on-for-that-owner
+  =/  post  (noted-post t0 ~)
+  =/  off  running
+  =.  on.off  |
+  ;:  weld
+      (expect-eq !>(post) !>(-:waiting:(noted:pa idle [%waiting post] t0)))
+      (expect-eq !>(~) !>(waiting:(noted:pa off(waiting ~) [%waiting post] t0)))
+      %+  expect-eq  !>(~)
+      !>(waiting:(noted:pa idle [%waiting post(owner ~bus)] t0))
+  ==
+++  test-the-owner-answering-removes-what-waits-there
+  =/  top  (noted-post ~2026.3.11..18.00.00 ~)
+  =/  in-thread  (noted-post ~2026.3.11..18.10.00 `~2026.3.11..17.00.00)
+  =/  st  idle
+  =.  waiting.st  ~[in-thread top]
+  =/  place  place.top
+  =/  thread-answer  (noted:pa st [%answered ~nec place `[[~nec ~2026.3.11..17.00.00] ~2026.3.11..17.00.00]] t0)
+  =/  top-answer  (noted:pa st [%answered ~nec place ~] t0)
+  =/  answered-top-thread
+    (noted:pa st [%answered ~nec place `key.top] t0)
+  ;:  weld
+      (expect-eq !>(~[top]) !>(waiting.thread-answer))
+      (expect-eq !>(~[in-thread]) !>(waiting.top-answer))
+      (expect-eq !>(~[in-thread]) !>(waiting.answered-top-thread))
+  ==
+++  test-the-waiting-list-keeps-fifty-posts-of-the-last-week
+  =/  st  idle
+  =.  st
+    %+  roll  (gulf 1 60)
+    |=  [n=@ud st=_st]
+    (noted:pa st [%waiting (noted-post (add ~2026.3.11 (mul n ~m1)) ~)] t0)
+  =/  old  (noted-post (sub t0 ~d8) ~)
+  =/  later  (noted:pa st(waiting [old waiting.st]) [%waiting (noted-post t0 ~)] t0)
+  ;:  weld
+      (expect-eq !>(50) !>((lent waiting.st)))
+      (expect-eq !>((add ~2026.3.11 ~m60)) !>(at:(head waiting.st)))
+      (expect-eq !>(|) !>((lien waiting.later |=(w=waiting:pv =(w old)))))
+  ==
 --
