@@ -135,7 +135,7 @@ CI splits `test-js` across runners. `TEST_SHARD=I/N just test-js` runs the Ith o
 parts of the full run, on fresh ships. With more than one part, the last takes the
 `node --test` files and the scripts restricted to `~lux` and `~nec`, and boots
 `~zod` only for the scripts that need all three ships (`tlon-shared-channel-conformance.mjs`,
-`tlon-owner-channel-conformance.mjs` and the two `tlon-approval-commands-*-conformance.mjs`);
+`tlon-owner-channel-conformance.mjs` and the four `tlon-approval-commands-*-conformance.mjs`);
 the others deal out the `~zod` scripts in turn. A shard takes no PATTERN.
 `just test-js --list` prints what a run would take, as `GROUP NAME` lines, without
 ships; with `TEST_SHARD`, what that shard would take.
@@ -250,7 +250,8 @@ For runtime performance characteristics and benchmark instructions, see
 ### Saved state across upgrades
 
 `tests/harness-upgrade.hoon` holds populated saved states: `populated` for
-`%harness`, `populated-7` for `%harness-tlon` and `acp-populated` for `%acp`,
+`%harness`, `populated-8` for `%harness-tlon` (with `populated-7`, its frozen
+`%7` predecessor) and `acp-populated` for `%acp`,
 with the unowned hand `unowned` for owner initialization. In a populated
 state every field holds a value that is not its default, and every collection
 has an entry whose fields are set. `test-populated-state-is-populated` checks
@@ -280,8 +281,8 @@ When you add a migration step:
    earlier shapes, and give the new shape the next version tag. The head's
    shapes are `state-1` onward in `sur/harness-store.hoon`, where
    `current-state` names the newest and `any-state` is the union of the
-   tagged shapes; the Tlon hand's are `state-0` to `state-6` in
-   `lib/harness-tlon-migrate.hoon` and the current `state-7` in
+   tagged shapes; the Tlon hand's are `state-0` to `state-7` in
+   `lib/harness-tlon-migrate.hoon` and the current `state-8` in
    `sur/harness-tlon.hoon`. Each of the head's tagged shapes is written out
    in full and names the frozen types of `sur/harness-ver.hoon`, never the
    live ones: when a type the saved shape embeds changes, add the next
