@@ -1224,8 +1224,9 @@ approval commands above, with these differences.
   where recalled memory goes, so whether a message mentions the bot does not
   change the system prompt. The line is not kept in the conversation, and a
   newer message's request does not carry it. A reply that says nothing is
-  not posted: the hand claims it and abandons it with the reason "The bot
-  chose not to reply." A reply says nothing when, without surrounding
+  not posted: the head settles the turn with nothing to publish, as it
+  settles a quiet scheduled run, and an empty answer that stopped cleanly is
+  not sent on to a fallback model. A reply says nothing when, without surrounding
   whitespace, it is empty, or when, also without ASCII punctuation (quotes,
   backticks, asterisks, periods and the rest) at either end, it is the token
   `NO_REPLY` in any letter case, once or repeated with whitespace between:
@@ -1239,22 +1240,27 @@ approval commands above, with these differences.
   run stays quiet by [its own rule](scheduling.md#timing-delivery-and-retention),
   settled in the head, wherever it posts. No reply is posted in
   the channel, though a sentence the model wrote beside a tool call may
-  already have shown as the bot's status there; the run is finished, and
-  Context Lens shows its delivery as abandoned, and the owner inbox shows
-  the model's answer as its body. The
-  message's event id starts with `unaddressed/`. A failure on such a message
-  is not posted either, whatever the error: the hand abandons the failure
-  notice with the reason "The run failed on a message that did not mention
-  the bot." The owner still sees the failure in Context Lens, which can
+  already have shown as the bot's status there; the run is finished with no
+  publication, its run report and Context Lens show status `no_reply`, and
+  the owner inbox shows it finished.
+  The message's event id starts with `unaddressed/`. A failure on such a
+  message is not posted either, whatever the error: the run fails with no
+  publication. The owner still sees the failure in Context Lens, which can
   retry it, in the run report, which keeps status `error` and its text with
-  delivery `abandoned`, and in the owner inbox, where the run is blocked with
-  the text. Failure notices for DMs are still posted, and so is a
-  cancellation notice. The cost: where the owner rule alone hears the
-  owner, in a channel they or the bot host in a group with other members, a
-  lasting authentication, billing or model misconfiguration makes every
-  unmentioned question fail with no post. In a group of only the owner and
-  the bot a chat channel's messages are addressed, so a failure there
-  follows the next rule; in a notebook or gallery it stays unposted.
+  no delivery, and in the owner inbox, where the run is blocked with no
+  text. Failure notices for DMs and scheduled runs are still
+  posted, and so is a cancellation notice. A blank answer cut off at its
+  output limit did not choose silence, so the head publishes it; the hand
+  then claims it and abandons it with the reason "The bot chose not to
+  reply." It abandons any other reply for such a message that says nothing,
+  and any failure notice for one, the same way, a failure notice with the
+  reason "The run failed on a message that did not mention the bot."
+  The cost: where the owner rule alone hears the owner, in a channel they or
+  the bot host in a group with other members, a lasting authentication,
+  billing or model misconfiguration makes every unmentioned question fail
+  with no post. In a group of only the owner and the bot a chat channel's
+  messages are addressed, so a failure there follows the next rule; in a
+  notebook or gallery it stays unposted.
 - A failure on a mention, or on another message the bot answers in a
   channel, is posted there unless only the owner can fix it: an
   authentication, credits, permission, model, request-format, compaction or
@@ -2025,10 +2031,10 @@ is answered there without a mention and the guest is not, that a quoted `/stop`
 does not stop a running turn and reaches the model as the owner's words, that a
 burst of unmentioned owner lines does not delay a DM from the guest and lines that
 found no room are never answered, that an unmentioned remark answered `NO_REPLY` is
-abandoned with no post while the same answer to a mention is posted, and only the
+finished with no publication and no post while the same answer to a mention is posted, and only the
 unmentioned turn is told it may stay quiet, outside the system message, which both
 turns share, that a provider error on an unmentioned
-remark is abandoned with no post and kept in the run report while the same error on
+remark fails with no publication and no post and is kept in the run report while the same error on
 a mention is withheld from the channel and reported to the owner in one DM, and a
 second within the window sends none, that a sentence beside a tool call on an unmentioned remark
 shows as the bot's status and clears with nothing posted, whether the turn then
