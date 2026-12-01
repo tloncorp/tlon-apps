@@ -556,8 +556,34 @@ Presence protocol.
 The adapter publishes “Thinking...” or named tool activity (for example,
 “Searching the web” or “Reading chat history”) in the DM/channel context.
 Only unfinished calls in the latest tool batch contribute. Names are restricted
-to the native catalog; unknown calls get a generic label. No prompts, arguments,
-MCP server/tool identifiers, results, or reasoning content are included.
+to the native catalog; unknown calls get a generic label.
+
+When the current turn's latest model response wrote text beside its tool
+calls, that text is the display text instead. Turns of an ordinary Tlon
+conversation, mentioned or not, ask for it in the identity block of the system
+prompt (`status-line` in `desk/lib/harness-provider.hoon`): one short sentence
+before calling tools. A schedule's run session, a delegated session, a
+checkpoint and a memory request are not asked. The text shows from the moment
+its response completes, through that response's tools and the next pending
+model call, until a newer tool-calling response replaces it (one without text
+falls back to the tool labels) or the turn ends. A final answer is never shown,
+and nothing before the turn's latest user message counts, so a turn never
+opens with the previous turn's text. The text is repaired as UTF-8, control
+characters are dropped, ASCII whitespace, no-break spaces and Unicode line and
+paragraph separators collapse to single spaces, and text longer than 80 code
+points is cut to 79 and ends in “…”. Messenger draws it as plain
+text. When more than one conversation works in the same DM or channel (a
+channel and its threads share one row), the row shows tool labels only. The
+text never becomes a `toolCalls` entry. A change of text republishes at once:
+the lease remembers what the row shows, the tool names and the text under a
+`commentary: ` prefix, so its saved type is unchanged.
+
+Raw tool fields (names outside the catalog, arguments, results, MCP server and
+tool identifiers) and provider reasoning records are never included. The
+sentence is the model's own words and can describe what a tool is about to do
+or what it found. In a channel everyone there sees it, before a reply and
+whether or not one is posted, including on a turn that ends quietly or fails;
+in a DM, the partner sees it. It is not posted to the chat.
 The status carries `thinking: true` for as long as the context has work;
 tool activity is carried by `toolCalls` and the display text, because
 Messenger hides a status whose `thinking` is false.
@@ -953,9 +979,11 @@ hand handles no message from its own ship.
   bot's post, channel setup, a DM, a reminder, a task reply and a
   Lens retry are always answered, whatever the text. A scheduled prompt's
   run stays quiet by [its own rule](scheduling.md#timing-delivery-and-retention),
-  settled in the head, wherever it posts. The owner sees nothing
-  in the channel; the run is finished with no publication, its run report and
-  Context Lens show status `no_reply`, and the owner inbox shows it finished.
+  settled in the head, wherever it posts. No reply is posted in
+  the channel, though a sentence the model wrote beside a tool call may
+  already have shown as the bot's status there; the run is finished with no
+  publication, its run report and Context Lens show status `no_reply`, and
+  the owner inbox shows it finished.
   The message's event id starts with `unaddressed/`. A failure on such a
   message is not posted either, whatever the error: the run fails with no
   publication. The owner still sees the failure in Context Lens, which can
@@ -1534,8 +1562,9 @@ answer; and giving the peer access closes the request, accepts its pending
 invitation, notes the acceptance and answers only what it sends afterward.
 `tests-js/tlon-approval-channel-conformance.mjs` checks the same in a fresh
 channel: a post that does not mention the bot opens nothing, a mention opens one
-request and one card, a thread reply within the limit opens nothing more, and
-leaving the channel leaves the request open. Both print each card's A2UI entry on a `CARD`
+request and one card, a thread reply within the limit opens nothing more, the
+bot publishes no computing status for the peer, and leaving the channel leaves
+the request open. Both print each card's A2UI entry on a `CARD`
 line, to check with the app's validator.
 `desk/tests-integration/harness-tlon-approvals.hoon` covers these rules on the
 agent, with those a two-ship script cannot reach within the denial limit: a
@@ -1611,6 +1640,9 @@ agent is revived in cleanup; fixture messages and receipts remain.
 (no channel needed) and a controlled local provider. It checks a real DM's
 provider failure, explicit adoption of changed defaults, thinking/tool presence
 on the peer, renewal during long inference, cancellation, and resumed delivery.
+It checks that the sentence beside a tool call is the row's text while the tool
+runs and while the next response is pending, that the next turn opens with
+“Thinking...”, and that only final answers are posted.
 It restores the test ship's
 defaults and social policy. Do not run it concurrently with another test changing
 those settings or with a desk compilation.
@@ -1650,7 +1682,11 @@ finished with no publication and no post while the same answer to a mention is p
 unmentioned turn is told it may stay quiet, outside the system message, which both
 turns share, that a provider error on an unmentioned
 remark fails with no publication and no post and is kept in the run report while the same error on
-a mention is posted, and that `harness/tlon/channel/configure` with a
+a mention is posted, that a sentence beside a tool call on an unmentioned remark
+shows as the bot's status and clears with nothing posted, whether the turn then
+answers `NO_REPLY` or fails, that both turns' system message asks for that
+sentence and the conversation's saved instructions do not, and that
+`harness/tlon/channel/configure` with a
 `mentions` rule changes only that channel, after which the owner needs a mention
 and the guest is still answered. It restores defaults and policy; messages remain.
 

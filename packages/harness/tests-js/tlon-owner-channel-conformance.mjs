@@ -3,7 +3,9 @@
 // channel it hosts while the channel has no rule of its own; a guest is not.
 // A local provider records each turn's input, instructions and quiet line, can hold turns,
 // answers NO_REPLY to the steps it is told to and rejects the requests for
-// others. Restores defaults and policy; test messages remain.
+// others. For a noted step it first writes a status sentence beside a tool
+// call, then holds the turn's next request until release() and ends it quietly
+// or with a rejection. Restores defaults and policy; test messages remain.
 import assert from 'node:assert/strict'
 import { text as readText } from 'node:stream/consumers'
 import { createServer } from 'node:http'
@@ -23,6 +25,7 @@ const client = new Client(), ship = `~${client.ship}`, marker = `heard-${randomU
 assert.equal(new Set([ship, owner.ship, guest.ship]).size, 3, 'The bot, owner and guest are three ships')
 assert.equal(nest.split('/')[1], owner.ship, 'The owner hosts TEST_NEST')
 const failures = [], inputs = [], references = [], systems = [], hinted = [], held = [], silent = new Set(), rejected = new Set()
+const noted = new Map(), said = new Map()
 let event = 0, holding = () => false, defaults, policy
 
 // Each turn answers every step its new input names. A held turn waits until
@@ -46,6 +49,22 @@ const server = createServer(async (req, res) => {
     references.push(added.filter((text) => reference.test(text)).join('\n'))
     systems.push(words(body.messages.find((m) => m.role === 'system')?.content))
     if (steps.some((step) => holding(step))) await new Promise((resolve) => held.push(resolve))
+    const after = body.messages.at(-1)?.role === 'tool' && body.messages.at(-1).tool_call_id?.match(new RegExp(`^${marker}-(\\w+)-call$`))?.[1]
+    if (noted.has(after)) {
+      await new Promise((resolve) => held.push(resolve))
+      if (noted.get(after) === 'reject') {
+        res.writeHead(400, { 'content-type': 'application/json' })
+        return res.end(JSON.stringify({ error: { message: 'fixture rejected the request' } }))
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'NO_REPLY' } }], usage: { prompt_tokens: 20, completion_tokens: 10 } }))
+    }
+    const note = steps.find((step) => noted.has(step))
+    if (note) {
+      const call = { id: `${marker}-${note}-call`, type: 'function', function: { name: 'current_time', arguments: '{}' } }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: said.get(note), tool_calls: [call] } }], usage: { prompt_tokens: 20, completion_tokens: 10 } }))
+    }
     // The quoted /stop carries no step; its answer is named for it.
     if (input.includes(`${owner.ship}: /stop`)) steps.push('quoted')
     if (steps.some((step) => rejected.has(step))) {
@@ -85,6 +104,7 @@ const dm = (who, text) => poke(who, 'chat', 'chat-dm-action-2', { ship, diff: { 
   content: [{ inline: [text] }], author: who.ship, sent: Date.now(), kind: '/chat', meta: null, blob: null,
 } } } } })
 const bot = { url: base, cookie }
+const computing = async () => (await scry(owner, 'presence/v1/init')).init?.[`/channel/${nest}`]?.computing?.[ship]
 const botPosts = async () => Object.entries((await scry(owner, `channels/v5/${nest}/posts/newest/64/post`)).posts)
   .filter(([, p]) => authorShip(p?.essay?.author) === ship).map(([id, p]) => [id, JSON.stringify(p.essay.content)])
 // The bot's own %channels copy holds the post, so its Activity row exists.
@@ -237,6 +257,32 @@ try {
   assert.equal(instructions('quiet1'), instructions('quiet2'), 'mention status does not change the system message')
   assert.ok(!instructions('quiet1').includes(instruction), 'the quiet line is not in the system message')
   console.log('PASS only the unmentioned turn is told it may stay quiet')
+  const status = 'Before you call tools, write one short sentence, under 80 characters, saying what you are about to do, then continue.'
+  assert.ok(instructions('quiet2').includes(status), 'a Tlon conversation turn asks for a status line')
+  console.log('PASS a Tlon conversation turn asks for a status line')
+  assert.ok(!(await client.call('harness/session/config', { sessionId: quiet.sid })).system.includes(status), 'the status line is not saved')
+
+  // On an unmentioned remark the sentence beside a tool call shows as the
+  // bot's status and clears; it is not posted, and neither is the quiet answer
+  // or the failure that ends the turn.
+  for (const [step, end] of [['note1', 'quiet'], ['note2', 'reject']]) {
+    noted.set(step, end); said.set(step, `Checking the clock NOTE_SAID_${step}_${Date.now()}`)
+    const noteBaseline = new Set((await botPosts()).map(([id]) => id))
+    await post(owner, [`${marker}-${step} a remark for someone else`])
+    let note
+    await until(`${step} was admitted as heard without a mention`, async () => (note = await admitted(step)))
+    assert.ok(note.source.event.startsWith('unaddressed/'), `${step} event id: ${note.source.event}`)
+    await until(`${step}: the status sentence shows while the turn's next request is held`, async () => (await computing())?.display.text === said.get(step))
+    release()
+    const phase = end === 'quiet' ? 'completed' : 'failed'
+    await until(`${step}: its run ${phase} with no publication`, async () => (await client.call('harness/hand', { status: { binding: note.source.binding } }))
+      .observations.some((o) => o.inputId === note.id && o.phase === phase))
+    await assert.rejects(client.call('harness/hand', { effect: { hand: 'tlon', effect: note.id } }), /Unknown effect/)
+    await until(`${step}: the status clears`, async () => !await computing())
+    assert.deepEqual((await botPosts()).filter(([id]) => !noteBaseline.has(id)), [], `a bot post appeared for ${step}`)
+  }
+  for (const [, text] of await botPosts()) assert.ok(!text.includes('NOTE_SAID_'), `a status sentence was posted: ${text}`)
+  console.log('PASS a status sentence on an unmentioned remark shows, clears and is not posted')
 
   // A provider error on the owner's unmentioned remark is not posted: the run
   // fails with no publication and the run report keeps the error. The same
