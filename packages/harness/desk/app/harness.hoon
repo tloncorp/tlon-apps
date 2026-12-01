@@ -5610,9 +5610,9 @@
       ?.(moon:~(. ownership bowl) ~ `(sein:title our.bowl now.bowl our.bowl))
     ==
   ::  A scheduled run is told how to stay quiet in its instructions. Its
-  ::  config was fixed when the schedule was made, so the head adds this at
-  ::  dispatch, as it does the ship's identity; every turn of the run's
-  ::  conversation carries it, so its prompt cache is unaffected.
+  ::  instructions were fixed when the schedule was made, so the head adds
+  ::  this at dispatch, as it does the ship's identity; every turn of the
+  ::  run's conversation carries it, so its prompt cache is unaffected.
   =?  system.config.view  &(=(%turn kind) (quiet-turn sid))
     (cat 3 system.config.view quiet:schedule-lib)
   =/  payload=json

@@ -1224,6 +1224,41 @@
   ;<  *  bind:m  (reload (first-message ran address speaker now.bowl))
   ;<  spoken=state-0  bind:m  get-state
   (ex-equal !>([state reason]:(~(got by schedules.spoken) 0v1)) !>([%active '']))
+::  A schedule's run conversation copies its source's record. From a source
+::  that uses the default model, its runs use the default in force when they
+::  start; from one with a model of its own, they keep that model.
+::
+++  run-model-after-a-default-change
+  |=  own=session-config:h
+  =/  m  (mare ,@t)
+  ^-  form:m
+  =/  args=json
+    %-  pairs:enjs:format
+    ~[['schedule' %s '0 * * * *'] ['timezone' %s 'UTC'] ['prompt' %s 'Hourly digest']]
+  =/  add=action:c  [%add 0v1 'source-binding' '~nec' %prompt args]
+  =/  s  (fresh-fixture room)
+  =.  sessions.s  (my ~[['source' [~[[%config-replaced own]] 1]]])
+  ;<  ~  bind:m  (tlon-setup s (my ~[['source' (tlon-lane ~nec room ~)]]))
+  ;<  added=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['fresh' add]))
+  ?>  ?=([~ %& *] (cron-result added))
+  =/  later  builtin-config:defaults
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults later(model 'later-default')]))
+  ;<  =cage  bind:m  (got-peek /x/head/schedule-0v1)
+  (pure:m model.config.view:!<([revision=@ud =view:h next=(unit step:h)] q.cage))
+++  test-a-schedule-from-a-following-conversation-runs-on-the-default-in-force
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  base  builtin-config:defaults
+  ;<  model=@t  bind:m  (run-model-after-a-default-change [~ system.base tools.base])
+  (ex-equal !>(model) !>('later-default'))
+++  test-a-schedule-from-a-conversation-with-its-own-model-keeps-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  base  builtin-config:defaults
+  ;<  model=@t  bind:m  (run-model-after-a-default-change (pin:hl base(model 'own-model')))
+  (ex-equal !>(model) !>('own-model'))
 ++  test-a-schedule-from-a-tlon-channel-with-no-input-runs-and-survives-its-first-message
   %-  eval-mare
   (survives-first-message room ~bus)
