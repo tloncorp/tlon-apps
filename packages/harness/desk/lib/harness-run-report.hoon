@@ -31,8 +31,10 @@
         ==
       $(events t.events, at (dec at), rows [row rows])
 ::
+::  .silent says whether the run was settled with nothing to publish.
+::
 ++  read
-  |=  [=session:h id=input-id:h]
+  |=  [silent=? =session:h id=input-id:h]
   ^-  (unit json)
   ::  The next admission closes this run's event span. Later configuration
   ::  and replies cannot change an earlier run's context or tool results.
@@ -43,10 +45,10 @@
       ?.  ?=(%input-received -.i.events)  $(events t.events)
       ?.  =(id id.input.i.events)  $(end t.events, events t.events)
       =/  span  (scag (sub (lent end) (lent t.events)) end)
-      `(project input.i.events end span)
+      `(project silent input.i.events end span)
 ::
 ++  project
-  |=  [input=admitted-input:h end=(list event:h) span=(list event:h)]
+  |=  [silent=? input=admitted-input:h end=(list event:h) span=(list event:h)]
   ^-  json
   =/  view  (play:head end)
   ::  Replay at the first dispatch, including context captured after admission.
@@ -66,8 +68,12 @@
       ['provider' %s (provider-for-url:provider url.model-config)]
       ['createdAt' (stamp at.input)]
       ['updatedAt' ~]
-      ['status' %s (run-status view)]
-      ['error' ?~(err.view ~ [%s (public-message:failure u.err.view)])]
+      ::  A silent run is final with no reply, whichever way its provider
+      ::  reported no text.
+      ['status' %s ?:(silent 'no_reply' (run-status view))]
+      :-  'error'
+      ?:  |(silent ?=(~ err.view))  ~
+      [%s (public-message:failure u.err.view)]
       :*  'truncated'  %b
           |((gth (lent items) 12) (gth (lent calls) 12) (gth ~(wyt by memory.context) 8))
       ==
@@ -113,7 +119,7 @@
       ==
       :-  'reply'
       =/  outcome  (outcome:head view)
-      ?.  ?=([~ %reply *] outcome)  ~
+      ?.  &(!silent ?=([~ %reply *] outcome))  ~
       [%s (clip:text body.u.outcome 2.048)]
   ==
 ::
