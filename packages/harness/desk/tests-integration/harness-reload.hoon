@@ -104,6 +104,13 @@
 ::  scope and the pending memory capture. The active schedule is checked a
 ::  tick later, once every agent on the desk has loaded.
 ++  test-reload-keeps-populated-state
+  (expect-populated-reload !>(populated:up))
+::  The update that made model settings optional rewrites the log a parked
+::  runner job was dispatched from; the job and its turn survive it.
+++  test-the-model-settings-update-keeps-a-runner-turn-in-flight
+  (expect-populated-reload !>(populated-f0:up))
+++  expect-populated-reload
+  |=  saved=vase
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -119,7 +126,7 @@
   =.  barrier.knowledge.e  +(barrier.knowledge.e)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
   ;<  ~  bind:m  live-only
-  ;<  *  bind:m  (do-load head `!>(populated:up))
-  ;<  saved=vase  bind:m  get-save
-  (ex-same:up saved !>(e))
+  ;<  *  bind:m  (do-load head `saved)
+  ;<  reloaded=vase  bind:m  get-save
+  (ex-same:up reloaded !>(e))
 --

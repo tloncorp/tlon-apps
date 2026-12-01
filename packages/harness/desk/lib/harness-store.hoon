@@ -35,6 +35,10 @@
   =?  prompts.state  &(?=(^ agents) =(memory-migration-system u.agents))
     (~(put by prompts.state) %'AGENTS.md' default-system:policy)
   =/  defaults  (migrate-config defaults.state)
+  =.  jobs.runners.state
+    %^  rehash  jobs.runners.state
+      (~(run by sessions.state) |=(=session:h log.session))
+    (~(run by sessions) |=(=session:h log.session))
   %=  state
     sessions  sessions
     defaults  defaults(system (compose-prompts:policy prompts.state))
@@ -43,6 +47,34 @@
                         (bind lcm.summary-models.state migrate-config)
                     ==
   ==
+::  A connected runner's request names the log it was dispatched from by its
+::  hash. When a load rewrites that log, the request names the rewritten one,
+::  so a turn in flight stays valid. Rewrites map each event to one event.
+::
+++  rehash
+  |=  $:  jobs=(map @t job:runner)
+          before=(map session-id:h (list *))
+          after=(map session-id:h (list event:h))
+      ==
+  ^-  (map @t job:runner)
+  %-  ~(run by jobs)
+  |=  =job:runner
+  =/  old  (~(get by before) sid.request.job)
+  =/  new  (~(get by after) sid.request.job)
+  ?.  &(?=(^ old) ?=(^ new))  job
+  =/  from  (dispatched req.request.job u.new)
+  ?.  =(checkpoint.request.job (sham (slag (sub (lent u.old) (lent from)) u.old)))
+    job
+  job(checkpoint.request (sham from))
+::  The log from a request's dispatch, as a connected runner names it.
+::
+++  dispatched
+  |=  [req=@ud log=(list event:h)]
+  ^-  (list event:h)
+  ?~  log  ~
+  ?:  ?=(%cancelled -.i.log)  ~
+  ?:  &(?=(%llm-routed -.i.log) =(req req.i.log))  log
+  $(log t.log)
 ++  migrate-memory-job
   |=  job=job:memory
   job(log (turn log.job migrate-event), stop (turn stop.job migrate-event))
@@ -199,8 +231,14 @@
       incoming  (relog incoming.old)
       view  view.old(config (settle config.view.old))
     ==
+  =/  sessions
+    (~(run by sessions.old) |=(s=session-f0 `session:h`s(log (relog log.s))))
+  =.  jobs.runners.old
+    %^  rehash  jobs.runners.old
+      (~(run by sessions.old) |=(s=session-f0 log.s))
+    (~(run by sessions) |=(=session:h log.session))
   %=  old
-    sessions  (~(run by sessions.old) |=(s=session-f0 `session:h`s(log (relog log.s))))
+    sessions  sessions
     knowledge  knowledge
     corpus  corpus.old(scopes (~(run by scopes.corpus.old) rescope))
   ==

@@ -304,6 +304,8 @@
     (~(run by compactions.maintenance.knowledge.e) upgrade-pending)
   =.  pending.knowledge.e  (bind pending.knowledge.e upgrade-pending)
   =.  scopes.corpus.e  (~(run by scopes.corpus.e) upgrade-conversation)
+  =.  jobs.runners.e
+    (~(run by jobs.runners.e) |=(=job:runner (dispatched-from job (turn routed upgrade-event))))
   =.  defaults.e  (upgrade-config defaults.e)
   =.  peer-base.e  (bind peer-base.e upgrade-config)
   =.  summary-models.e
@@ -645,6 +647,12 @@
   |=  pending=pending-f0
   ^-  pending:memory
   pending(job (pin-job job.pending))
+::  A runner's request in flight names the log it was dispatched from.
+++  routed  (turn routed-events pin-event)
+++  dispatched-from
+  |=  [=job:runner log=(list event:h)]
+  ^-  job:runner
+  job(checkpoint.request (sham log))
 ++  pin-saved
   |=  old=state-f0
   ^-  state-0
@@ -670,6 +678,7 @@
       view  view.c(config (pin:hl config.view.c))
     ==
   %=  old
+    jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))
     sessions
       (~(run by sessions.old) |=(s=session-f0 `session:h`s(log (turn log.s pin-event))))
     knowledge  knowledge
@@ -699,7 +708,8 @@
       ~[%skills [%mcp 'docs'] [%clay /notes]]
   ==
 ::  A session routed to a connected runner. The parked runner job's checkpoint
-::  names the upgraded log, as the reload sees it.
+::  names the log as it was saved; every load that rewrites the log must keep
+::  the job naming it, or the turn in flight is cancelled.
 ++  runner-config
   ^-  config:h
   (legacy-config 'session' 'connected://laptop' legacy-memory-system)
@@ -789,7 +799,7 @@
       :~  :-  'attempt-1'
           :_  [~2026.10.31 & &]
           :*  'laptop'  'alpha'  2  %turn  'attempt-1'
-              (sham (turn (turn routed-events pin-event) upgrade-event))
+              (sham routed-events)
               s+'Body'
           ==
       ==
