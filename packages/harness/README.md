@@ -171,6 +171,7 @@ See the [adapter setup](acp/README.md) and [integration guide](docs-refs/integra
 | [Tlon reference](docs-refs/tlon.md) | Social tools, Notes, hooks, publishing and media |
 | [Peers](docs-refs/peers.md) | Ship-to-ship requests, tool RPC and administrative authority |
 | [Context and memory](docs-refs/context-and-memory.md) | Summaries, pinned notes, corpus search and provenance |
+| [Owner proactivity preview](docs-refs/proactivity.md) | `/proactive`: a silent hourly review of the owner's DM that sends nothing |
 | [JavaScript execution](docs-refs/execution.md) | Opt-in executor, host APIs and resource limits |
 | [Development](docs-refs/development.md) | Build layout, test selection and safe live verification |
 | [Reliability](docs-refs/reliability.md) | Sustained local operation, fault recovery, evidence and coverage limits |

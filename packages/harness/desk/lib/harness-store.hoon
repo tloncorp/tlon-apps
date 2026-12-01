@@ -2,7 +2,7 @@
 ::  current one.
 /-  *harness-store, cron=harness-cron
 /-  h=harness, c=harness-corpus
-/-  runner=harness-runner, memory=harness-memory
+/-  runner=harness-runner, memory=harness-memory, pv=harness-proactivity
 /+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index
 |%
 ++  load
@@ -140,8 +140,15 @@
     ?:  ?=([%0 *] q.saved)  (envelope-0 saved)
     !<(any-state saved)
   =?  old  ?=(%0 -.old)  (state-0-to-1 old)
-  ?>  ?=(%1 -.old)
+  =?  old  ?=(%1 -.old)  (state-1-to-2 old)
+  ?>  ?=(%2 -.old)
   (migrate-memory-prefixes old)
+::  The owner proactivity preview starts off, with no wording, task origins
+::  or counts.
+++  state-1-to-2
+  |=  old=state-1
+  ^-  state-2
+  [%2 *state:pv +.old]
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
 ++  state-0-to-1

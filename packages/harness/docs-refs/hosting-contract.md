@@ -112,7 +112,9 @@ whichever surface wrote it, every subscriber receives one fact with the new
 map. Each fact replaces the subscriber's copy; after a kick it watches again
 and replaces its copy from the fresh map that watch gives. A change to the
 map's shape would come as a new mark on a new path version, leaving these as
-they are. Foreign ships cannot read, set or watch the layers.
+they are. Foreign ships cannot read, set or watch the layers. The owner
+proactivity reviewer's wording is set beside them with `[%proactive-wording
+body]` and is not part of this map; see [the preview](proactivity.md).
 
 `hosted-soul` exposes the `AGENTS.md` layer as a text body, not a
 separate filesystem copy. Send `{}` to read `{body, revision}`; send

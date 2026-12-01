@@ -14,6 +14,7 @@
 /-  hosted-types=harness-hosted
 /-  hn=harness-notes, native-notes=notes
 /-  memory-types=harness-memory
+/-  pv=harness-proactivity
 /+  hl=harness, hs=harness-session, hd=harness-hand,
     hp=harness-provider, auth=harness-auth,
     oauth=harness-oauth, search=harness-search, ht=harness-tools,
@@ -55,6 +56,7 @@
 /+  memory=harness-memory, memory-capture=harness-memory-capture, memory-json=harness-memory-json
 /+  memory-browser=harness-memory-browser
 /+  tz=harness-timezone
+/+  pa=harness-proactivity, text=harness-text
 |%
 +$  card  card:agent:gall
 +$  browser-screen
@@ -4295,6 +4297,8 @@
   ?>  ?=(%user -.item.input.event)
   =.  browser-images  (~(del by browser-images) sid)
   =.  references  (~(del by references) sid)
+  =?  messages.counts.proactivity  (owner-private sid input.event)
+    +(messages.counts.proactivity)
   =/  parsed-command  (parse:command body.item.input.event)
   ?:  ?&  ?=(^ parsed-command)
           (changing:command u.parsed-command)
@@ -4319,6 +4323,8 @@
     =/  result
       (command:memory-json reach knowledge source name.u.parsed-command arg.u.parsed-command)
     =.  knowledge  db.result
+    =?  proactivity  &(=('forget' name.u.parsed-command) ?=(^ edit.result))
+      (clear:pa proactivity)
     =/  edits=(list event:h)
       ?~  edit.result  ~
       ~[[%memory-set name.u.edit.result body.u.edit.result]]
@@ -4344,6 +4350,12 @@
       (record-all sid (need-session sid) ~[[%command-completed id.input.event 'work' body]])
     =^  driven  state  (drive-put sid session)
     [:(weld recorded cards.handled completed driven) state]
+  ?:  &(?=(^ parsed-command) =('proactive' name.u.parsed-command))
+    =^  body  state  (proactive-command sid input.event arg.u.parsed-command)
+    =^  recorded  session
+      (record-all sid session ~[event [%command-completed id.input.event 'proactive' body]])
+    =^  driven  state  (drive-put sid session)
+    [(weld recorded driven) state]
   ?:  =(`['compact' ''] parsed-command)
     =^  recorded  session  (record-all sid session ~[event])
     =/  compacted  (start-compaction sid session `id.input.event |)
@@ -4393,6 +4405,30 @@
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
+::  Whether an input is the owner's own, in their private conversation:
+::  their Tlon DM with this bot or one of its threads.
+::
+++  owner-private
+  |=  [sid=session-id:h input=admitted-input:h]
+  ^-  ?
+  =/  source  source.input
+  ?.  &(?=(%hand -.source) =('tlon' hand.source))  |
+  =/  owner=(unit @p)  (fall (mole |.(owner:~(. peer-trust bowl))) ~)
+  ?.  &(?=(^ owner) =(owner (slaw %p actor.source)))  |
+  ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
+  %+  fall
+    (mole |.(.^(? %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/admin/[sid]/noun)))
+  |
+::  /proactive answers only the owner in their private conversation.
+::
+++  proactive-command
+  |=  [sid=session-id:h input=admitted-input:h arg=@t]
+  ^-  [@t _state]
+  ?.  (owner-private sid input)  [refused:pa state]
+  =.  proactivity
+    (follow:pa proactivity (fall (mole |.(owner:~(. peer-trust bowl))) ~))
+  =/  result  (command:pa proactivity arg now.bowl owner-timezone)
+  [body.result state(proactivity st.result)]
 ::  Whether an input's speaker may change its conversation, or with .work
 ::  use /work in it. The Tlon hand decides for its speakers, since only it
 ::  knows who owns a conversation; local, peer and scheduled input may.
@@ -4546,6 +4582,8 @@
     %prompt-set  (action-prompt-set action)
     %timezone-set  (action-timezone-set action)
     %timezone-default  (action-timezone-default action)
+    %proactive-wording  (action-proactive-wording action)
+    %proactive-note  `state(proactivity (noted:pa proactivity note.action now.bowl))
     %mcp-config  (action-mcp-config action)
     %ask-peer  (action-ask-peer action)
     %peer-refresh  (action-peer-refresh action)
@@ -5048,6 +5086,13 @@
   ?>  (lte (met 3 body.action) prompt-limit:policy)
   ?>  (prompt-fits:policy prompts name.action body.action)
   `(set-prompt name.action body.action)
+::  The reviewer's wording is stored like a layer but never composed.
+++  action-proactive-wording
+  |=  action=action:h
+  ^-  (quip card _state)
+  ?>  ?=(%proactive-wording -.action)
+  ?>  (lte (met 3 body.action) prompt-limit:policy)
+  `state(wording.proactivity body.action)
 ::  The single-text surfaces (Settings, harness/defaults and hosted-soul) read
 ::  and write the AGENTS.md layer; new conversations copy the composition.
 ++  editable-defaults

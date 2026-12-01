@@ -5,7 +5,7 @@
     memory=harness-memory, runner=harness-runner, oauth=harness-oauth,
     hosted=harness-hosted, work=harness-workspace, wc=harness-work-control,
     pc=harness-project-client, ws=harness-workspace-search, hn=harness-notes,
-    t=harness-tlon, ac=acp
+    t=harness-tlon, ac=acp, pv=harness-proactivity
 /+  *test, ta=test-agent, storage=harness-store, mt=harness-tlon-migrate, policy=harness-defaults,
     mem=harness-memory, index=harness-memory-index, login=harness-oauth
 |%
@@ -21,7 +21,8 @@
 ::  collection has an entry whose fields are set.
 ++  populated
   ^-  current-state
-  :*  %1
+  :*  %2
+      proactivity
       [~2026.11.1 [1.200 340]]
       `'America/Los_Angeles'
       (my ~[[%'AGENTS.md' 'Agents layer.'] [%'SOUL.md' 'Soul layer.']])
@@ -267,14 +268,39 @@
           (my ~[[3 [3 ~2026.10.1 'To agent']]])
       ==
   ==
+::  An owner's preview, on, with a decision, a hold, a request in flight, a
+::  task origin and a waiting post.
+++  proactivity
+  ^-  state:pv
+  :*  &
+      `~nec
+      'Reviewer wording.'
+      ~[[~2026.11.2 %selected 0v5a `['Draft is ready.' ~['task:t1/0v5b'] 'Due tomorrow.'] 'Ready.' 1]]
+      ~[['task:t1/0v5b' 'Check Friday.' ~2026.11.6]]
+      `[0v5c ~2026.11.2]
+      `[3 ~nec 0v5d (sy ~['task:t1/0v5b']) 0v5e ~2026.11.3]
+      ::  Not yet due, so a reload of this state starts no review.
+      ~2027.1.4
+      4
+      (my ~[['t1' [0v5b ~2026.11.1 'Compare the two drafts.']]])
+      `0v5b
+      :~  :*  ~nec  [%club 0v5f]  [[~bus ~2026.11.1] ~2026.11.1]
+              `[[~nec ~2026.10.31] ~2026.10.31]  ~2026.11.1  %reply
+      ==  ==
+      [5 2 7 (my ~[[%unchanged 3]]) (my ~[[%selected 1]])]
+  ==
 ::
 ::  Historical shapes, each a projection of the populated head state.
 ::
+::  The last shape saved under %1: before the owner proactivity preview.
+++  project-1
+  ^-  state-1
+  [%1 +>:populated]
 ::  The last shape saved under %0: before the month's tokens were counted
 ::  and the owner's timezone was saved.
 ++  project-0
   ^-  state-0
-  [%0 +>+:populated]
+  [%0 +>+>:populated]
 ++  project-p0
   ^-  state-p0
   =/  p  project-0
@@ -347,11 +373,16 @@
   =.  summary-models.e
     [(bind compaction.summary-models.e upgrade-config) (bind lcm.summary-models.e upgrade-config)]
   e
+::  Preview starts off and empty.
+++  expected-1
+  ^-  current-state
+  =/  e  expected-current
+  e(proactivity *state:pv)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
 ++  expected-0
   ^-  current-state
-  =/  e  expected-current
+  =/  e  expected-1
   e(token-usage *month-usage:h, owner-timezone ~)
 ::  The single default instructions text becomes the AGENTS.md layer.
 ++  expected-p0
@@ -405,6 +436,8 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-1-upgrade-starts-preview-off-and-keeps-every-field
+  (expect-reload !>(project-1) expected-1)
 ++  test-state-0-upgrade-starts-an-empty-ledger-and-no-timezone-and-keeps-every-field
   (expect-reload !>(project-0) expected-0)
 ::  The layers and the inherited text are both saved; the load derives the

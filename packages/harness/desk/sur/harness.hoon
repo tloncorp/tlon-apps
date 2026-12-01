@@ -4,7 +4,7 @@
 ::    replayed into a view, from which a decider plans the next step.
 ::    provider codecs translate their wire formats into these nouns.
 ::
-/-  l=harness-lcm
+/-  l=harness-lcm, pv=harness-proactivity
 |%
 +$  session-id  @t
 +$  request-kind  ?(%turn %compaction %memory)
@@ -258,6 +258,13 @@
       [%prompt-set name=prompt-name body=@t]
       [%timezone-set zone=(unit @t)]
       [%timezone-default zone=@t]
+      ::  replace the owner proactivity reviewer's wording, which is never
+      ::  composed into a conversation; empty text removes it
+      ::
+      [%proactive-wording body=@t]
+      ::  internal: what the Tlon hand noticed for the proactivity preview
+      ::
+      [%proactive-note =note:pv]
       [%mcp-config servers=(list [id=mcp-server-id server=mcp-server])]
       ::  internal: session spawning, sent by the agent to itself
       ::
