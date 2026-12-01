@@ -370,8 +370,9 @@
   ==
 ::  ~nec, a trusted ship, speaks in the group ~nec/den, in a channel ~bud
 ::  hosts. Alone with the bot in that group, its recent chat message or
-::  thread reply is addressed. The group is asked about by its own flag and
-::  for that speaker, and never for a ship without access.
+::  thread reply is addressed, whatever rule the channel has short of %off.
+::  The group is asked about by its own flag and for that speaker, and never
+::  for a ship without access.
 ::
 ++  test-unmentioned-chat-from-the-group-s-only-other-member-is-addressed-while-recent
   =/  cfg  policy
@@ -388,6 +389,10 @@
   =/  among
     |=  [now=@da event=incoming-event:v8:a alone=$-([[@p @tas] @p] ?)]
     (normalize-heard:p ~lux now cfg event owns alone)
+  =/  ruled
+    |=  response=?(%off %mentions %all)
+    =/  own  cfg(channels (my ~[[[%chat ~bud %test] [response |]]]))
+    (normalize-heard:p ~lux ~2026.9.4 own (post %chat ~nec) owns pair)
   =/  alone  (among ~2026.9.4 (post %chat ~nec) pair)
   =/  thread  (among ~2026.9.4 reply pair)
   ?~  alone  (expect !>(|))
@@ -398,6 +403,9 @@
       (expect !>(!(unaddressed:hd event.input.u.thread)))
       (expect !>(?=(~ (among ~2026.9.4 (post %chat ~nec) |=(* |)))))
       (expect !>(?=(~ (among ~2026.9.4 (post %diary ~nec) pair))))
+      (expect !>(?=(~ (ruled %off))))
+      (expect !>(?=([~ * %.n] (ruled %mentions))))
+      (expect !>(?=([~ * %.n] (ruled %all))))
       (expect !>(?=(~ (among ~2026.9.4 (post %heap ~nec) pair))))
       (expect !>(?=(^ (among ~2026.9.4..00.09.00 (post %chat ~nec) pair))))
       (expect !>(?=(~ (among ~2026.9.4..00.11.00 (post %chat ~nec) pair))))

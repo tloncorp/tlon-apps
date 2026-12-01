@@ -894,8 +894,9 @@ hand handles no message from its own ship.
 - Channels require a mention by default. Replies to the bot's own posts count
   as addressed; DMs do not require mentions. Neither does a group whose only
   members are the bot and the speaker: every message in a chat channel there
-  is addressed, until someone else joins, whatever the channel's rule short
-  of `off`. Notebook and gallery channels keep the mention requirement. A
+  is addressed, until someone else joins. Only turning the channel `off`
+  stops this; a `mentions` rule of the channel's own does not, unlike the
+  owner rule below. Notebook and gallery channels keep the mention requirement. A
   ship without access is not heard this way and, unlike a mention from it,
   its post opens no approval request. A ship invited when the
   group was made counts as a member before it accepts. Like the owner rule

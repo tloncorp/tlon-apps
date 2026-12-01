@@ -233,7 +233,8 @@
   ::  Where the speaker and our ship are a group's only members nobody else
   ::  can be meant, so a recent message in a chat channel there is addressed.
   ::  A notebook or gallery is left out: its answer would be a new note or
-  ::  item.
+  ::  item. Only a channel turned %off stops this: a %mentions rule of the
+  ::  channel's own does not, since nobody else is there to mention.
   =?  addressed.u.item
       ?&  !addressed.u.item
           ?=([%channel [%chat *] *] to.u.item)
