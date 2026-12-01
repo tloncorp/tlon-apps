@@ -1050,7 +1050,20 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
   channels that are not already joined. Role notifications do not grant chat
   participants any Harness permissions; disabled hands do not reconcile.
 - Channels require a mention by default. Replies to the bot's own posts count
-  as addressed; DMs do not require mentions. Turn the requirement off to answer
+  as addressed; DMs do not require mentions. Neither does a group whose only
+  members are the bot and the speaker: every message in a chat channel there
+  is addressed, until someone else joins. Only turning the channel `off`
+  stops this; a `mentions` rule of the channel's own does not, unlike the
+  owner rule below. Notebook and gallery channels keep the mention requirement. A
+  ship without access is not heard this way and, unlike a mention from it,
+  its post opens no approval request. A ship invited when the
+  group was made counts as a member before it accepts. The group's members
+  are read when the post is, and like the owner rule below this reaches only
+  a post stamped within ten minutes of the bot's clock: posts over ten
+  minutes old are not answered this way. Where this and the owner rule both
+  apply, in a group of only the owner and the bot, this one decides: the post
+  is addressed, so it is answered and waits for room like a mention. Turn the
+  requirement off to answer
   every message from allowed actors in channels the ship has joined.
 - The owner is heard without a mention, in the channel and in each of its
   threads, in a channel that the bot or the owner hosts while the channel has
@@ -1072,7 +1085,10 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
   conversation's first route is still being set up, it is dropped and Activity
   reading moves on.
 - A channel message heard without a mention, by the owner rule or in a
-  channel whose rule is `all`, may be left unanswered. Each request for its
+  channel whose rule is `all`, may be left unanswered. A chat message from
+  the group's only other member is not one of these: it is addressed, so the
+  model is not told it may stay quiet and a failure on it is posted. Each
+  request for its
   turn tells the model so in a line of user context just before the message,
   where recalled memory goes, so whether a message mentions the bot does not
   change the system prompt. The line is not kept in the conversation, and a
@@ -1100,9 +1116,12 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
   retry it, in the run report, which keeps status `error` and its text with
   delivery `abandoned`, and in the owner inbox, where the run is blocked with
   the text. Failure notices for DMs and mentions are still posted, and so is
-  a cancellation notice. The cost: in a channel with only the owner and the
-  bot, a lasting authentication, billing or model misconfiguration makes
-  every unmentioned question fail with no post.
+  a cancellation notice. The cost: where the owner rule alone hears the
+  owner, in a channel they or the bot host in a group with other members, a
+  lasting authentication, billing or model misconfiguration makes every
+  unmentioned question fail with no post. In a group of only the owner and
+  the bot those failures are posted in a chat channel, and stay unposted in
+  a notebook or gallery.
 - The exact destination determines the stable conversation: a DM, a channel
   and each thread in either have one conversation each. Every admitted speaker
   in a channel shares its conversation, and each message there reaches the
