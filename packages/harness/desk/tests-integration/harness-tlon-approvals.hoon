@@ -2810,6 +2810,12 @@
   ;<  ~  bind:m  (ex-equal !>(told) !>(`(list [@t @t])`~))
   ;<  [told=(list [@t @t]) w=state-7:t]  bind:m  (ack-after reused start ~)
   ;<  ~  bind:m  (ex-equal !>(~(wyt by by-id.approvals.w)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(told) !>(`(list [@t @t])`~))
+  ::  A refused card does not close the request that took its id.
+  ;<  [told=(list [@t @t]) w=state-7:t]  bind:m  (ack-after reused start `~[leaf+"no"])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn ~(val by by-id.approvals.w) |=(=approval:t who.approval)))
+    !>(`(list @p)`~[~wes])
   (ex-equal !>(told) !>(`(list [@t @t])`~))
 ::  In one catch-up, ~dev's mention opens a request, the owner's bare
 ::  /reject closes it, and ~bus's mention opens another with the same id
