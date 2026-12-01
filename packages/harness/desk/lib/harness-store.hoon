@@ -140,24 +140,14 @@
     ?:  ?=([%0 *] q.saved)  (envelope-0 saved)
     !<(any-state saved)
   =?  old  ?=(%0 -.old)  (state-0-to-1 old)
-  =?  old  ?=(%1 -.old)  (state-1-to-2 old)
-  =?  old  ?=(%2 -.old)  (state-2-to-3 old)
-  ?>  ?=(%3 -.old)
+  ?>  ?=(%1 -.old)
   (migrate-memory-prefixes old)
-::  Usage counted before the ledger existed is unknown, so it starts empty.
-++  state-2-to-3
-  |=  old=state-2
-  ^-  state-3
-  [%3 *month-usage:h +.old]
-::  No timezone is saved until the owner or their app sets one.
-++  state-1-to-2
-  |=  old=state-1
-  ^-  state-2
-  [%2 ~ +.old]
+::  Usage counted before the ledger existed is unknown, so it starts empty,
+::  and no timezone is saved until the owner or their app sets one.
 ++  state-0-to-1
   |=  old=state-0
   ^-  state-1
-  [%1 +.old]
+  [%1 *month-usage:h ~ +.old]
 ::  Many shapes were saved under %0, told apart only by their fields. This
 ::  brings any of them to the last, state-0.
 ++  envelope-0
