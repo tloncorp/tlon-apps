@@ -826,6 +826,12 @@ function useCreateChat() {
             requestId: getRandomId(),
           });
           navigateToChannel(project.chatChannel);
+          if (!project.isProject) {
+            Alert.alert(
+              'Not a project yet',
+              'Your workspace is ready, but it could not be set up as a project. Opening it again will try again.'
+            );
+          }
           finishFurnishingInBackground({
             furnishing: project,
             ownerId,
