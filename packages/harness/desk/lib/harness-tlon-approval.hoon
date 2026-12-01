@@ -1,9 +1,10 @@
 ::  Requests from ships without access, and the card that tells the owner.
 ::  The card is the OpenClaw plugin's approval card; its buttons send
 ::  ordinary owner commands and approve nothing themselves.
-/-  t=harness-tlon, g=groups
+/-  t=harness-tlon, g=groups, c=channels, d=story
 /+  p=harness-tlon-policy, work-card=harness-tlon-work-card,
-    command=harness-command, cj=channel-json, spec=harness-tlon-tool
+    command=harness-command, cj=channel-json, spec=harness-tlon-tool,
+    story=harness-tlon-story
 |%
 ::  $named: what a card calls a request's place: nothing for a DM, a
 ::  channel's title and its group's, or the title of the group a ship
@@ -84,16 +85,25 @@
     %place  (address:p (place-to:p who.approval place.topic.approval))
     %group  (flag-id:spec flag.topic.approval)
   ==
+::  +address-inlines: +address as a reply shows it, cut by +squeezed
+::
+++  address-inlines
+  |=  =approval:t
+  ^-  (list inline:d)
+  ?-  -.topic.approval
+    %place  (place-inlines who.approval place.topic.approval)
+    %group  (id-text '' [p q]:flag.topic.approval)
+  ==
 ::  +group-label: a group as OpenClaw names it, by its title and its flag
 ::
 ++  group-label
   |=  [=flag:g title=(unit @t)]
-  ^-  @t
-  ::  The host names the group, as it does a channel.
-  =/  id  (squeezed (flag-id:spec flag))
+  ^-  (list inline:d)
+  ::  The host names the group and sets its title, as a channel's.
+  =/  id  (id-text '' p.flag q.flag)
   ?~  title  id
-  ?:  =(id u.title)  id
-  (rap 3 u.title ' (' id ')' ~)
+  ?:  =((squeezed (flag-id:spec flag)) u.title)  id
+  [u.title ' (' (snoc id ')')]
 ::  +button-token: what a card's buttons send after the id
 ::
 ::    Ids are unique only among open requests, but no two requests have the
@@ -226,40 +236,41 @@
 ::    revoke; its reply is worded as an allow's.
 ::
 ++  confirmation
-  |=  [action=?(%allow %reject %ban %revoke) who=@p where=(unit @t)]
-  ^-  @t
-  =/  ship  (scot %p who)
+  |=  [action=?(%allow %reject %ban %revoke) who=@p where=(unit (list inline:d))]
+  ^-  story:d
+  =/  ship=inline:d  [%ship who]
+  %-  paragraphs:story
+  :_  ~
+  ^-  (list inline:d)
   ?-  action
-    %ban  (rap 3 'Blocked ' ship '. They will no longer be able to contact the bot.' ~)
+    %ban  ~['Blocked ' ship '. They will no longer be able to contact the bot.']
   ::
       %allow
     ?~  where
-      (rap 3 'Approved DM access for ' ship '. They will be able to message the bot.' ~)
-    (rap 3 'Approved ' ship ' for ' u.where '. They will be able to interact in this channel.' ~)
+      ~['Approved DM access for ' ship '. They will be able to message the bot.']
+    ['Approved ' ship ' for ' (snoc u.where '. They will be able to interact in this channel.')]
   ::
       %reject
-    ?~  where  (rap 3 'Denied DM request from ' ship '.' ~)
-    (rap 3 'Denied ' ship ' for ' u.where '.' ~)
+    ?~  where  ~['Denied DM request from ' ship '.']
+    ['Denied ' ship ' for ' (snoc u.where '.')]
   ::
       %revoke
     ?~  where
-      (rap 3 'Revoked DM access for ' ship '. They will no longer be able to message the bot.' ~)
-    %+  rap  3
-    :~  'Revoked '  ship  ' for '  u.where
-        '. They will no longer be able to interact in this channel.'
-    ==
+      ~['Revoked DM access for ' ship '. They will no longer be able to message the bot.']
+    ['Revoked ' ship ' for ' (snoc u.where '. They will no longer be able to interact in this channel.')]
   ==
 ::  +group-confirmation: OpenClaw's reply once an allow or a reject of
 ::  .who's invite to .group, as +group-label names it, is carried out
 ::
 ++  group-confirmation
-  |=  [action=?(%allow %reject) who=@p group=@t]
-  ^-  @t
-  =/  ship  (scot %p who)
-  ?-  action
-    %allow  (rap 3 'Approved group invite from ' ship ' to ' group '. Joining group...' ~)
-    %reject  (rap 3 'Denied group invite from ' ship ' to ' group '.' ~)
-  ==
+  |=  [action=?(%allow %reject) who=@p group=(list inline:d)]
+  ^-  story:d
+  %-  paragraphs:story
+  :_  ~
+  :+  ?:(?=(%allow action) 'Approved group invite from ' 'Denied group invite from ')
+    [%ship who]
+  :-  ' to '
+  (snoc group ?:(?=(%allow action) '. Joining group...' '.'))
 ::  +decline-failed: OpenClaw's reply when the decline a reject of a group
 ::  request needs is refused
 ::
@@ -274,9 +285,13 @@
 ::  no longer on the ship, as its inviter withdrew it
 ::
 ++  invite-gone
-  |=  [who=@p group=@t]
-  ^-  @t
-  (rap 3 'The group invite from ' (scot %p who) ' to ' group ' is no longer on the ship; nothing to join.' ~)
+  |=  [who=@p group=(list inline:d)]
+  ^-  story:d
+  %-  paragraphs:story
+  :_  ~
+  :*  'The group invite from '  [%ship who]  ' to '
+      (snoc group ' is no longer on the ship; nothing to join.')
+  ==
 ::  +join-failed: OpenClaw's reply when the join an allow of a group
 ::  request needs is refused
 ::
@@ -319,15 +334,15 @@
 ::
 ++  choices
   |=  =approvals:t
-  ^-  @t
-  %+  rap  3
+  ^-  story:d
+  %-  paragraphs:story
+  :_  ~
   :-  'More than one approval is pending. Send the command again with an ID:'
+  %-  zing
   %+  turn  (oldest approvals)
   |=  [id=@t =approval:t]
-  %+  rap  3
-  :~  '\0a'  id  ' '  (scot %p who.approval)  ' '
-      (address approval)
-  ==
+  ^-  (list inline:d)
+  [[%break ~] (cat 3 id ' ') [%ship who.approval] ' ' (address-inlines approval)]
 ::  +oldest: the open requests, oldest first
 ::
 ++  oldest
@@ -346,27 +361,29 @@
 ::  open
 ::
 ++  pending-text
-  |=  [shown=(list [id=@t =approval:t where=(unit @t)]) total=@ud]
-  ^-  @t
-  ?:  =(0 total)  'No pending approval requests.'
+  |=  [shown=(list [id=@t =approval:t where=(unit (list inline:d))]) total=@ud]
+  ^-  story:d
+  ?:  =(0 total)  (paragraphs:story ~[~['No pending approval requests.']])
   =/  more  (sub total (lent shown))
-  %+  rap  3
-  ;:  weld
-    `(list @t)`~['Pending requests (' (crip (a-co:co total)) '):\0a']
-  ::
-    %+  turn  shown
-    |=  [id=@t =approval:t where=(unit @t)]
-    ^-  @t
-    =/  ship  (scot %p who.approval)
-    ?~  where  (rap 3 '\0a  #' id ' - DM from ' ship ~)
-    ?:  ?=(%group -.topic.approval)
-      (rap 3 '\0a  #' id ' - Group invite from ' ship ' to ' u.where ~)
-    (rap 3 '\0a  #' id ' - Mention in ' u.where ' by ' ship ~)
-  ::
+  =/  rows=(list (list inline:d))
+    %+  weld
+      %+  turn  shown
+      |=  [id=@t =approval:t where=(unit (list inline:d))]
+      ^-  (list inline:d)
+      =/  ship=inline:d  [%ship who.approval]
+      ?~  where  ~[(rap 3 '  #' id ' - DM from ' ~) ship]
+      ?:  ?=(%group -.topic.approval)
+        [(rap 3 '  #' id ' - Group invite from ' ~) ship ' to ' u.where]
+      [(rap 3 '  #' id ' - Mention in ' ~) (weld u.where `(list inline:d)`~[' by ' ship])]
     ?:  =(0 more)  ~
-    `(list @t)`~['\0a  and ' (crip (a-co:co more)) ' more.']
-  ::
-    `(list @t)`~['\0a\0aUse /allow, /reject, or /ban with the ID.']
+    `(list (list inline:d))`~[~[(rap 3 '  and ' (crip (a-co:co more)) ' more.' ~)]]
+  =/  lines=(list inline:d)
+    (zing (turn rows |=(row=(list inline:d) [[%break ~] row])))
+  %-  paragraphs:story
+  ^-  (list (list inline:d))
+  :~  ~[(rap 3 'Pending requests (' (crip (a-co:co total)) '):' ~)]
+      ?~(lines ~ t.lines)
+      ~['Use /allow, /reject, or /ban with the ID.']
   ==
 ::  +divider: a card's Divider component
 ::
@@ -392,7 +409,7 @@
 ::    card's components.
 ::
 ++  pending-card
-  |=  shown=(list [id=@t =approval:t where=(unit @t)])
+  |=  shown=(list [id=@t =approval:t where=(unit (list inline:d))])
   ^-  @t
   =*  words  text:work-card
   =/  count  (lent shown)
@@ -400,7 +417,7 @@
     |=  [id=@t label=@t variant=(unit @t) command=@t]
     ^-  json
     (snag 0 (labelled:work-card id label '' command variant))
-  =/  rows=(list [prefix=@t id=@t =approval:t where=(unit @t)])
+  =/  rows=(list [prefix=@t id=@t =approval:t where=(unit (list inline:d))])
     %+  turn  (gulf 1 count)
     |=  n=@ud
     [(cat 3 'item' (crip (a-co:co (dec n)))) (snag (dec n) shown)]
@@ -425,7 +442,7 @@
     ==
   =/  row-parts=(list json)
     %+  roll  (flop rows)
-    |=  [[prefix=@t id=@t =approval:t where=(unit @t)] parts=(list json)]
+    |=  [[prefix=@t id=@t =approval:t where=(unit (list inline:d))] parts=(list json)]
     ^-  (list json)
     =/  ship  (scot %p who.approval)
     =/  token  (scot %uv (button-token id approval))
@@ -439,8 +456,9 @@
           `'h4'
           %^  words  (part 'Context')
             ?~  where  (cat 3 'Sender: ' ship)
-            ?:  ?=(%group -.topic.approval)  (cat 3 'Group: ' u.where)
-            (cat 3 'Channel: ' u.where)
+            =/  label  (inlines-to-text:story u.where)
+            ?:  ?=(%group -.topic.approval)  (cat 3 'Group: ' label)
+            (cat 3 'Channel: ' label)
           `'caption'
           (column (part 'Actions') 'Row' (turn `(list @t)`~['Allow' 'Reject' 'Block'] part))
           (button (part 'Allow') 'allowLabel' `'primary' (rap 3 '/allow ' id ' ' token ~))
@@ -475,38 +493,50 @@
 ::  DM), or no grant anywhere
 ::
 ++  unrevoked
-  |=  [who=@p where=(unit @t) why=?(%everywhere %ungranted %nowhere)]
-  ^-  @t
-  =/  ship  (scot %p who)
+  |=  [who=@p where=(unit (list inline:d)) why=?(%everywhere %ungranted %nowhere)]
+  ^-  story:d
+  =/  ship=inline:d  [%ship who]
+  %-  paragraphs:story
+  :_  ~
+  ^-  (list inline:d)
   ?-  why
-    %everywhere  (cat 3 ship ' has access everywhere from settings; change it there.')
-    %nowhere  (cat 3 ship ' has no access to revoke.')
+    %everywhere  ~[ship ' has access everywhere from settings; change it there.']
+    %nowhere  ~[ship ' has no access to revoke.']
   ::
       %ungranted
-    ?~  where  (cat 3 ship ' has no DM access to revoke.')
-    (rap 3 ship ' has no access to revoke in ' u.where '.' ~)
+    ?~  where  ~[ship ' has no DM access to revoke.']
+    [ship ' has no access to revoke in ' (snoc u.where '.')]
   ==
 ::  +revoke-choices: the reply to /revoke of .who without a place while it
 ::  holds a grant in each of .places, as a bare answer's among several
 ::  requests
 ::
+::    Each command is plain text: a mention could show the ship by its
+::    nickname, which the owner could not type back.
+::
 ++  revoke-choices
   |=  [who=@p places=(list place:t)]
-  ^-  @t
+  ^-  story:d
   =/  ship  (scot %p who)
-  %+  rap  3
-  :-  (cat 3 ship ' has access in more than one place. Send the command again with one:')
+  %-  paragraphs:story
+  :_  ~
+  :+  [%ship who]
+    ' has access in more than one place. Send the command again with one:'
+  %-  zing
   %+  turn  places
-  |=(=place:t (rap 3 '\0a/revoke ' ship ' ' (place-text place) ~))
+  |=  =place:t
+  ^-  (list inline:d)
+  ~[[%break ~] (rap 3 '/revoke ' ship ' ' (squeezed (place-text place)) ~)]
 ::  +still-answered: the reply to /revoke of .who in channel .where once its
 ::  grant is gone, when the channel's settings still answer it there
 ::
 ++  still-answered
-  |=  [who=@p where=@t]
-  ^-  @t
-  %+  rap  3
-  :~  'Removed '  (scot %p who)  '\'s grant for '  where
-      ', but they still have access there from settings; change it there.'
+  |=  [who=@p where=(list inline:d)]
+  ^-  story:d
+  %-  paragraphs:story
+  :_  ~
+  :*  'Removed '  [%ship who]  '\'s grant for '
+      (snoc where ', but they still have access there from settings; change it there.')
   ==
 ::  +unbanned: OpenClaw's replies to /unban of .who: once %chat has the
 ::  unblock, when .who was not blocked, and when %chat refuses the unblock
@@ -546,21 +576,137 @@
   (cat 3 lead ' — I\'ve sent them the request.')
 ::  +channel-label: a channel as OpenClaw names it in a reply
 ::
-::    .named is the channel's title, or its .name when untitled, and its
-::    group's title, as the adapter's +approval-channel reads them. The nest
-::    is cut in its middle by +squeezed, for a host names the channel.
+::    .named is the channel's title, or its name when untitled, and its
+::    group's title, as the adapter's +approval-channel reads them.
 ::
 ++  channel-label
-  |=  [nest=@t name=@t named=(unit [channel=@t group=(unit @t)])]
-  ^-  @t
-  =/  shown  (squeezed nest)
-  ?~  named  shown
-  =/  titled  !=((squeezed name) channel.u.named)
+  |=  [=nest:c named=(unit [channel=@t group=(unit @t)])]
+  ^-  (list inline:d)
+  =/  id  (id-text (cat 3 kind.nest '/') ship.nest name.nest)
+  ?~  named  id
+  =/  titled  !=((squeezed name.nest) channel.u.named)
+  =/  shown=(list inline:d)  [' (' (snoc id ')')]
   ?~  group.u.named
-    ?.  titled  shown
-    (rap 3 channel.u.named ' (' shown ')' ~)
-  ?.  titled  (rap 3 u.group.u.named ' (' shown ')' ~)
-  (rap 3 channel.u.named ' in ' u.group.u.named ' (' shown ')' ~)
+    ?.  titled  id
+    [channel.u.named shown]
+  ?.  titled  [u.group.u.named shown]
+  [channel.u.named ' in ' u.group.u.named shown]
+::  +place-inlines: .who's place as a reply names it, a DM by its ship
+::
+++  place-inlines
+  |=  [who=@p =place:t]
+  ^-  (list inline:d)
+  ?~  place  ~['dm/' [%ship who]]
+  (id-text (cat 3 kind.u.place '/') ship.u.place name.u.place)
+::  +id-text: the id .prefix, then .host and .name, as a reply shows it,
+::  cut by +squeezed
+::
+::    The host is mentioned, as +text-to-story would mention it, while the
+::    cut keeps it whole.
+::
+++  id-text
+  |=  [prefix=@t host=@p name=@t]
+  ^-  (list inline:d)
+  =/  head  (rap 3 prefix (scot %p host) '/' ~)
+  =/  shown  (squeezed (cat 3 head name))
+  ?.  =(head (end [3 (met 3 head)] shown))  ~[shown]
+  ~[prefix [%ship host] (cat 3 '/' (rsh [3 (met 3 head)] shown))]
+::  +bounded: a title another ship set, on one line of at most eighty
+::  characters, the last three an ellipsis when cut, as OpenClaw bounds a
+::  group's title
+::
+++  bounded
+  |=  text=@t
+  ^-  @t
+  =/  chars  (shown text)
+  ?:  (lte (lent chars) 80)  (crip (tufa chars))
+  (cat 3 (crip (tufa (scag 77 chars))) '...')
+::  +squeezed: a name or an id another ship set, on one line of at most
+::  eighty characters, its start and its end around an ellipsis when cut
+::
+::    A host names its channels, often alike at the start: two that differ
+::    only at the end still read apart.
+::
+++  squeezed
+  |=  text=@t
+  ^-  @t
+  =/  chars  (shown text)
+  =/  count  (lent chars)
+  ?:  (lte count 80)  (crip (tufa chars))
+  (rap 3 (crip (tufa (scag 38 chars))) '...' (crip (tufa (slag (sub count 39) chars))) ~)
+::  +shown: the characters of .text as a client shows them, on one line
+::
+::    A line break, a line or paragraph separator, another control
+::    character or DEL is a space; a direction control, which could reverse
+::    the reply's own words around it, is dropped.
+::
+++  shown
+  |=  text=@t
+  ^-  (list @c)
+  %+  murn  (decoded text)
+  |=  char=@c
+  ^-  (unit @c)
+  =/  code=@  char
+  ?:  ?|  (lth code 32)
+          =(127 code)
+          =(0x85 code)
+          =(0x2028 code)
+          =(0x2029 code)
+      ==
+    `^-(@c ^-(@ 32))
+  ?:  ?|  &((gte code 0x202a) (lte code 0x202e))
+          &((gte code 0x2066) (lte code 0x2069))
+          =(0x200e code)
+          =(0x200f code)
+          =(0x61c code)
+      ==
+    ~
+  `char
+::  +decoded: the characters of .text, each byte of a malformed UTF-8
+::  sequence a replacement character
+::
+::    Another ship may send malformed text, which the standard decoder
+::    crashes on. Each well-formed sequence is one character, as a client's
+::    decoder reads it, and each stray byte one more, so a bound counted on
+::    these characters holds for what the client shows.
+::
+++  decoded
+  |=  text=@t
+  ^-  (list @c)
+  =/  len  (met 3 text)
+  =|  [at=@ud out=(list @c)]
+  |-  ^-  (list @c)
+  ?:  =(at len)  (flop out)
+  =/  lead  (cut 3 [at 1] text)
+  ?:  (lth lead 0x80)  $(at +(at), out [^-(@c lead) out])
+  ::  Each lead byte's count of continuation bytes, and the range its first
+  ::  one must fall in, as UTF-8 forbids overlong forms and surrogates
+  =/  more=@ud
+    ?:  (lth lead 0xc2)  0
+    ?:  (lth lead 0xe0)  1
+    ?:  (lth lead 0xf0)  2
+    ?:  (lte lead 0xf4)  3
+    0
+  =/  low  ?:(=(0xe0 lead) 0xa0 ?:(=(0xf0 lead) 0x90 0x80))
+  =/  high  ?:(=(0xed lead) 0x9f ?:(=(0xf4 lead) 0x8f 0xbf))
+  =/  valid=?
+    ?&  !=(0 more)
+        (lth (add at more) len)
+        =/  n=@ud  1
+        |-  ^-  ?
+        ?:  (gth n more)  &
+        =/  byte  (cut 3 [(add at n) 1] text)
+        ?&  (gte byte ?:(=(1 n) low 0x80))
+            (lte byte ?:(=(1 n) high 0xbf))
+            $(n +(n))
+        ==
+    ==
+  ?.  valid  $(at +(at), out [^-(@c ^-(@ 0xfffd)) out])
+  =/  code  (dis lead (dec (bex (sub 6 more))))
+  =/  n=@ud  1
+  |-  ^-  (list @c)
+  ?:  (gth n more)  ^$(at (add at +(more)), out [^-(@c code) out])
+  $(n +(n), code (add (lsh [0 6] code) (dis 0x3f (cut 3 [(add at n) 1] text))))
 ::  +lifetime: how long a request stays open unanswered, as OpenClaw's
 ::
 ++  lifetime  ~h48
@@ -637,70 +783,19 @@
 ++  preview
   |=  text=@t
   ^-  @t
-  =/  starts  (leads text)
-  ?:  (lte (lent starts) 100)  text
-  (end [3 (snag 100 starts)] text)
-::  +bounded: a channel's or a group's title cut to eighty characters, the
-::  last three an ellipsis, as OpenClaw bounds a group's title
-::
-::    A host sets the title, and it goes into cards and replies whose text
-::    Messenger limits.
-::
-++  bounded
-  |=  text=@t
-  ^-  @t
-  =/  starts  (leads text)
-  ?:  (lte (lent starts) 80)  text
-  (cat 3 (end [3 (snag 77 starts)] text) '...')
-::  +squeezed: a nest or an untitled channel's name in eighty characters,
-::  its start and its end around an ellipsis
-::
-::    A host names its channels, often alike at the start: two that differ
-::    only at the end still read apart.
-::
-++  squeezed
-  |=  text=@t
-  ^-  @t
-  =/  starts  (leads text)
-  =/  count  (lent starts)
-  ?:  (lte count 80)  text
-  %+  rap  3
-  :~  (end [3 (snag 38 starts)] text)
-      '...'
-      (rsh [3 (snag (sub count 39) starts)] text)
-  ==
-::  +leads: the offset of each character's first byte in .text
-::
-::    Counted on the bytes, as the UTF-8 decoder crashes on a tab, another
-::    control character or a malformed sequence, which another ship may
-::    send: every byte but a continuation byte begins a character, so a cut
-::    at one of these offsets falls on a character boundary. A character has
-::    at most three continuation bytes, so a fourth in a row begins another,
-::    and a run of them still counts toward a bound.
-::
-++  leads
-  |=  text=@t
-  ^-  (list @ud)
-  =/  len  (met 3 text)
-  =|  [at=@ud found=(list @ud)]
-  =/  run=@ud  3
-  |-  ^-  (list @ud)
-  ?:  =(at len)  (flop found)
-  ?:  &((lth run 3) =(2 (rsh [0 6] (cut 3 [at 1] text))))
-    $(at +(at), run +(run))
-  $(at +(at), run 0, found [at found])
+  (crip (tufa (scag 100 (decoded text))))
 ::  +card: the notice text and the card for a request
 ::
 ++  card
   |=  [id=@t =approval:t =named preview=(unit @t)]
-  ^-  [text=@t blob=@t]
+  ^-  [notice=story:d blob=@t]
   =/  ship  (scot %p who.approval)
   =/  token  (scot %uv (button-token id approval))
   =*  words  text:work-card
-  =/  [notice=@t eyebrow=@t title=@t lines=(list @t) note=@t]
+  =/  [notice=(list inline:d) eyebrow=@t title=@t lines=(list @t) note=@t]
     ?-    -.named
         %dm
-      :*  (cat 3 'DM request from ' ship)
+      :*  `(list inline:d)`~['DM request from ' [%ship who.approval]]
           'DM access'
           (rap 3 'Allow ' ship ' to DM the bot?' ~)
           ~[(cat 3 'Sender: ' ship)]
@@ -708,7 +803,7 @@
       ==
     ::
         %channel
-      :*  (cat 3 'Channel mention request from ' ship)
+      :*  `(list inline:d)`~['Channel mention request from ' [%ship who.approval]]
           'Channel access'
           (rap 3 'Let the bot reply to ' ship ' in ' channel.named '?' ~)
           %+  weld
@@ -719,10 +814,11 @@
     ::
         %group
       =/  label  (group-label [flag title]:named)
-      :*  (rap 3 'Group invite request from ' ship ' for ' label ~)
+      =/  shown  (inlines-to-text:story label)
+      :*  ['Group invite request from ' [%ship who.approval] ' for ' label]
           'Group invite'
           (rap 3 'Let the bot join ' (fall title.named (flag-id:spec flag.named)) '?' ~)
-          ~[(cat 3 'Inviter: ' ship) (cat 3 'Group: ' label)]
+          ~[(cat 3 'Inviter: ' ship) (cat 3 'Group: ' shown)]
           'The bot will be able to read and respond in channels it joins.'
       ==
     ==
@@ -761,7 +857,7 @@
       (button 'reject' 'Reject' ~ (rap 3 '/reject ' id ' ' token ~))
       (button 'ban' 'Block' `'borderless' (rap 3 '/ban ' id ' ' token ~))
     ==
-  [notice (surface:work-card (cat 3 'approval-' id) components |)]
+  [(paragraphs:story ~[notice]) (surface:work-card (cat 3 'approval-' id) components |)]
 ::
 ++  approvals-json
   |=  =approvals:t

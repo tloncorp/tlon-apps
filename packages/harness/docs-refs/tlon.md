@@ -850,17 +850,17 @@ hand handles no message from its own ship.
   and `/ban` answer nothing. The reply is `Approved DM access for ~ship. They will be able
   to message the bot.` or `Approved ~ship for <channel>. They will be able to
   interact in this channel.`, where the channel is named `Title in Group
-  (chat/~host/name)`, or with what of the titles it has. Wherever a card, a
-  reply or `/pending` names a channel, each title over 80 characters is cut
-  to 77 and `...`, as OpenClaw cuts a group's, since the host sets it and
-  Messenger limits a card's text. The nest and an untitled channel's name
-  shown there are cut to 80 characters in the middle instead, keeping their
-  first 38 and last 39 around `...`, so channels alike but for their ends
-  read apart; a button still sends the request's own id. The
-  cut counts characters on the bytes, so a tab or a malformed byte in a
-  title cannot stop the request from opening. A character has at most three
-  continuation bytes, so a longer run of them is counted one character per
-  four bytes and a title of nothing else is still cut.
+  (chat/~host/name)`, or with what of the titles it has. The host sets the
+  titles and the channel's name, so a reply and a card show each on one line:
+  line breaks, line and paragraph separators, other control characters and
+  DEL become spaces, direction controls are dropped, each byte of malformed
+  UTF-8 counts as one replacement character, and a title over 80 characters
+  is cut to 77 and `...`, a name or nest to its first 38 and last 39 around
+  `...`. A reply is built from its parts, not read as Markdown, so a title or
+  name is only ever text; the host and the ship keep their mentions. This
+  holds wherever a card, a reply or `/pending` names a channel, so channels
+  alike but for their ends read apart; a button still sends the request's
+  own id, and no byte of a title can stop the request from opening.
 - `/reject` closes the request and gives nothing, so the ship can ask again.
   For a DM request it also declines the ship's pending DM invitation, as
   expiry does, so its next message invites the bot again. The reply is
@@ -934,7 +934,8 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
   reply lists them, its DM first and then its channels by nest, with what to
   type for each: `~ship has access in more than one place. Send the command
   again with one:`, then lines such as `/revoke ~ship dm` and `/revoke ~ship
-  chat/~host/name`. A ship with none gets `~ship has no access to revoke.`
+  chat/~host/name`, plain text without mentions, so a client that shows a
+  ship by its nickname still shows what to type. A ship with none gets `~ship has no access to revoke.`
 - With a place, the ship's grant there is removed.
 - The grant is removed as a settings save that removes it would remove it,
   with the same cutoffs and cancellation: the ship's DM route is retired, or
@@ -1786,10 +1787,14 @@ channel, none when it was deleted or came before the request's cutoff, none
 after a settings grant or a reject, no second answer on the catch-up
 that follows the DM's acceptance, a turn that is addressed, so not one the
 bot may leave unanswered, and an allow that waits while the conversation's
-first route is set up. For the listings and unban it covers
+first route is set up. A shared set of hostile titles and names (a link, an
+image after a line break, a mention, formatting, a table, a line separator,
+a direction override and malformed UTF-8) is shown as text on one line in
+each reply and card that names a channel, and an ordinary title as before. For the listings and unban it covers
 `/pending` oldest first with ids and a card, with none open, without an
-overdue request on a reload's catch-up, and past its limits of four cards
-and 25 lines; `/banned` with ships and with none; `/unban` confirmed once
+overdue request on a reload's catch-up, past its limits of four cards
+and 25 lines, and with a host's hostile channel titles in its text and its
+card; `/banned` with ships and with none; `/unban` confirmed once
 `%chat` acknowledges it, its refusal, a second unban refused as not blocked,
 a ship not blocked, no ship and text that is not one; the three from ships
 that are not the owner; and the owner's `/pending` in a channel, an
