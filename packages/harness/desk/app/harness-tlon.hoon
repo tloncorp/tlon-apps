@@ -894,8 +894,7 @@
   ?~  found  ~
   =/  foreign  u.found
   ?~  preview.foreign  ~
-  =*  title  title.meta.u.preview.foreign
-  ?:(=('' title) ~ `(bounded:ask title))
+  (shown-title:ask title.meta.u.preview.foreign)
 ::
 ++  publications-connected
   ^-  ?

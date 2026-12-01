@@ -1109,4 +1109,19 @@
   ;<  ~  bind:m
     (ex-equal !>((as-written (dm-story caz %approval-reply) reply shown.i.titles)) !>(&))
   $(titles t.titles)
+::  A group title that shows nothing, here only a direction control, is no
+::  title: the notice and the card name the group by its flag.
+::
+++  test-a-group-title-that-shows-nothing-is-no-title
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  blank  (rap 3 0xae.80e2 ' ' ~)
+  =/  invited  ~[[~2026.9.9..12.00.00 (invite ~dev)]]
+  ;<  [caz=(list card) *]  bind:m  (admit-titled fixture start invited dev-invite blank)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((dm-story caz %approval))
+    !>((text-to-story:story 'Group invite request from ~dev for ~lux/club'))
+  ;<  ~  bind:m  (ex-equal !>((says (card-blob caz) 'Let the bot join ~lux/club?')) !>(&))
+  (ex-equal !>((says (card-blob caz) 'Group: ~lux/club')) !>(&))
 --

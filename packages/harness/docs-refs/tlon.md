@@ -1004,7 +1004,8 @@ approval commands above, with these differences.
   to read and respond in channels it joins.`, where the group is named
   `Title (~host/name)`, or by its flag when the invitation's preview has no
   title, with a title over 80 characters cut as a channel's is; untitled,
-  the title names it by that flag, cut in its middle. The host sets the
+  or with a title that shows nothing but spaces, the notice and the card
+  name it by that flag, cut in its middle. The host sets the
   title and the flag's name, which `%groups` does not check, so the notice,
   the card and every reply about the request show them as a channel's are
   shown: on one line, as text, the host mentioned. Nobody is told the bot
