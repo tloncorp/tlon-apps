@@ -161,7 +161,8 @@
     ==
   =/  stop  (str:w message 'stop_reason')
   ?>  !=('' stop)
-  ?>  |(!=('' text) !=(~ calls) =('max_tokens' stop))
+  ::  An end_turn with no text and no call is a complete, empty answer.
+  ?>  |(!=('' text) !=(~ calls) =('max_tokens' stop) =('end_turn' stop))
   =/  finish=@t
     ?:  =('tool_use' stop)  'tool_calls'
     ?:  =('max_tokens' stop)  'length'

@@ -105,7 +105,7 @@ test('client settlement consumes the core outcome instead of defining completion
   for (const name of ['settle-acp', 'settle-hands', 'settle-sub', 'settle-asks']) {
     const arm = agent.split(`++  ${name}\n`)[1]?.split('\n++  ')[0]
     assert.ok(arm, `Missing settlement boundary: ${name}`)
-    assert.match(arm, /outcome:hl/)
+    assert.match(arm, /outcome(?:-for)?:hl/)
     assert.doesNotMatch(arm, /rear items|pending\.v|wait\.v|\[\[%cancelled/)
   }
 })
