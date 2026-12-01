@@ -233,12 +233,10 @@
   ::  Where the speaker and our ship are a group's only members nobody else
   ::  can be meant, so a recent message in a chat channel there is addressed.
   ::  A notebook or gallery is left out: its answer would be a new note or
-  ::  item. As with the owner rule, giving the channel a rule of its own is
-  ::  the off switch.
+  ::  item.
   =?  addressed.u.item
       ?&  !addressed.u.item
           ?=([%channel [%chat *] *] to.u.item)
-          !(~(has by channels.policy) nest.to.u.item)
           ?=(^ group.u.item)
           recent
           (alone-test u.group.u.item actor.u.item)

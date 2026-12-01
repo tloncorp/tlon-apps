@@ -301,16 +301,16 @@
 ::
 ++  admit
   |=  who=@p
-  (post shared-room who & ~2026.9.10 room-group)
-::  One post in chat/~lux/test from .who, read at .now by an adapter saved
-::  as .s. The room is in a
+  (post who & ~2026.9.10 room-group)
+::  One post in chat/~lux/test from .who, read at .now. The room is in a
 ::  group that .who hosts, which is .group. The post is stamped noon on
 ::  ~2026.9.9.
 ::
 ++  post
-  |=  [s=state-7:t who=@p mention=? now=@da group=group:v9:g]
+  |=  [who=@p mention=? now=@da group=group:v9:g]
   =/  m  (mare ,state-7:t)
   ^-  form:m
+  =/  s  shared-room
   =/  to=destination:t  [%channel [%chat ~lux %test] ~]
   =.  identities.s  (my ~[[to 'source']])
   =.  activity-through.s  ~2026.9.9
@@ -367,21 +367,14 @@
     =/  group  room-group
     group(seats (~(gas by *(map ship seat:v9:g)) (turn ships |=(=ship [ship *seat:v9:g]))))
   =/  soon  ~2026.9.9..12.05.00
-  ::  The room has no rule of its own; shared-room gives it one, which also
-  ::  let every reader in, so ~bus is allowed by name.
-  =/  open  shared-room
-  =.  channels.policy.open  ~
-  =.  allowed.policy.open  (silt ~[~bus])
-  ;<  pair=state-7:t  bind:m  (post open ~nec | soon (seated ~[~zod ~nec]))
-  ;<  crowd=state-7:t  bind:m  (post open ~nec | soon (seated ~[~zod ~nec ~bus]))
-  ;<  late=state-7:t  bind:m  (post open ~nec | ~2026.9.10 (seated ~[~zod ~nec]))
-  ;<  ruled=state-7:t  bind:m  (post shared-room ~nec | soon (seated ~[~zod ~nec]))
+  ;<  pair=state-7:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec]))
+  ;<  crowd=state-7:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec ~bus]))
+  ;<  late=state-7:t  bind:m  (post ~nec | ~2026.9.10 (seated ~[~zod ~nec]))
   ::  ~bus is not the owner.
-  ;<  guest=state-7:t  bind:m  (post open ~bus | soon (seated ~[~zod ~bus]))
+  ;<  guest=state-7:t  bind:m  (post ~bus | soon (seated ~[~zod ~bus]))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.pair)) !>(1))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.guest)) !>(1))
   ;<  ~  bind:m  (ex-equal !>(jobs.crowd) !>(*(map @uv job:t)))
-  ;<  ~  bind:m  (ex-equal !>(jobs.ruled) !>(*(map @uv job:t)))
   (ex-equal !>(jobs.late) !>(*(map @uv job:t)))
 ::  The room's session is saved with the owner's Defaults, %tlon and %code
 ::  among them. A guest speaking there is offered only its own grants.
