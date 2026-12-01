@@ -26,11 +26,12 @@ export const FIRST_RUN_STEPS = {
  * What a featured service lets the Tlonbot do, in plain words. Each entry
  * describes one exact scope set from the live catalog; if the catalog's scopes
  * change, the service drops out of the featured rows (it stays under All
- * services) until this copy is checked again. Featured rows crop the
- * catalog logo to its middle square, so check a new service's logo fits.
+ * services) until this copy is checked again.
  */
 export type ServiceAccessCopy = {
   scopes: string;
+  /** What to call it here, where the catalog's own name reads differently. */
+  name?: string;
   /** The line under the service's name on the services screen. */
   summary: string;
   /** The first line of the access sheet. */
@@ -44,8 +45,8 @@ export type ServiceAccessCopy = {
   drawingIcon: ServiceDrawingIcon;
 };
 
-// In the order the services screen shows them, three at most. Send Gmail
-// isn't in the production catalog, so there Notion fills the third row.
+// In the order the services screen shows them, before the phone's contacts.
+// Send Gmail isn't in the production catalog, so its row waits for that.
 export const FIRST_RUN_FEATURED_SERVICES: [string, ServiceAccessCopy][] = [
   [
     'google-calendar',
@@ -65,6 +66,7 @@ export const FIRST_RUN_FEATURED_SERVICES: [string, ServiceAccessCopy][] = [
     'google-gmail',
     {
       scopes: 'openid email profile https://www.googleapis.com/auth/gmail.send',
+      name: 'Gmail',
       summary: 'Sends email once you OK it',
       intro:
         'Your Sato will be able to send email from your Gmail address when you ask.',
@@ -75,36 +77,14 @@ export const FIRST_RUN_FEATURED_SERVICES: [string, ServiceAccessCopy][] = [
       drawingIcon: 'mail',
     },
   ],
-  [
-    'github',
-    {
-      scopes: 'read:user user:email repo',
-      summary: 'Tracks repos and issues',
-      intro:
-        'Your Sato will be able to read your repositories and keep track of issues and pull requests for you.',
-      accessMode: 'read and write',
-      access:
-        'Read and change code, issues and pull requests in every repository you can reach, public and private.',
-      account: 'The GitHub account you choose next.',
-      company: 'GitHub',
-      drawingIcon: 'branch',
-    },
-  ],
-  [
-    'notion',
-    {
-      scopes: '',
-      summary: 'Finds and edits notes',
-      intro:
-        'Your Sato will be able to search your Notion pages and make changes for you.',
-      accessMode: 'read and write',
-      access: 'Read, create and edit pages in the Notion workspace you pick.',
-      account: 'The Notion workspace you choose next.',
-      company: 'Notion',
-      drawingIcon: 'page',
-    },
-  ],
 ];
+
+/** The phone's own contacts, which the system asks about in its own prompt. */
+export const FIRST_RUN_CONTACTS = {
+  name: 'Contacts',
+  summary: 'Finds friends who are already here',
+  drawingIcon: 'contact',
+} as const;
 
 export const firstRunCopy = {
   back: 'Back',
@@ -218,12 +198,9 @@ export const firstRunCopy = {
     apiKeyName: 'Your own API key',
     apiKeyMeta: 'For developers · you pay the provider',
     subscriptionsName: 'Your subscription',
+    /** Names two plans at most, to keep to a line; the sheet lists them all. */
     subscriptionsMeta: (plans: string[]) =>
-      `A ${
-        plans.length > 1
-          ? `${plans.slice(0, -1).join(', ')} or ${plans[plans.length - 1]}`
-          : plans[0]
-      } plan you pay for`,
+      `A ${plans.slice(0, 2).join(' or ')} plan you pay for`,
     primarySubscriptions: 'Sign in to your subscription',
     primaryIncluded: 'Use built-in',
     primarySubscription: (plan: string) => `Sign in to ${plan}`,

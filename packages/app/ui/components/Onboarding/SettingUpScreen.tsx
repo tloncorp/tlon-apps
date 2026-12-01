@@ -1,12 +1,13 @@
 import { NodeBootPhase } from '@tloncorp/shared/domain';
-import { LoadingSpinner, Text } from '@tloncorp/ui';
+import { Text } from '@tloncorp/ui';
 import type { ReactNode } from 'react';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { View, XStack, YStack } from 'tamagui';
 
 import { useOnboardingGlyph } from './line/AvatarGlyphPicker';
-import { ART_TO_CONTENT_GAP, LineStepFrame } from './line/LineStepFrame';
-import { LineOutline, useLineColors } from './line/lineKit';
+import { LineStepFrame } from './line/LineStepFrame';
+import { LineOutline, useLineColors, useLoop } from './line/lineKit';
 import { SetupArt } from './line/onboardingArt';
 
 export type SetupStepKey = 'computer' | 'network' | 'bot';
@@ -54,6 +55,12 @@ const SPOKEN_STATE: Record<StepState, string> = {
 
 const STEP_ROW = 24;
 const MARKER = 22;
+/** The drawing starts this far under the one-line subtitle. */
+const SETUP_ART_TOP_GAP = 53;
+/** And the steps this far under the drawing. */
+const ART_TO_STEPS_GAP = 50;
+const RING = 16;
+const RING_SPIN_MS = 900;
 
 /**
  * The Setting up screen at the end of signup, step 3 of onboarding. The first
@@ -83,6 +90,7 @@ export function SettingUpScreen({
       step={step}
       title="Setting up"
       subtitle={body}
+      contentGap={SETUP_ART_TOP_GAP}
       primary={{
         label: 'Continue',
         onPress: () => onContinue?.(),
@@ -92,7 +100,7 @@ export function SettingUpScreen({
     >
       <SetupArt glyph={glyph} />
       <YStack
-        marginTop={ART_TO_CONTENT_GAP + 8}
+        marginTop={ART_TO_STEPS_GAP}
         marginLeft={56}
         marginRight="$2xl"
         gap={14}
@@ -144,7 +152,7 @@ function SetupStepRow({ label, state }: { label: string; state: StepState }) {
             />
           </Svg>
         ) : state === 'current' ? (
-          <LoadingSpinner size="small" color="$primaryText" />
+          <StepRing />
         ) : (
           <View width={12} height={12}>
             <LineOutline radius={6} color="$tertiaryText" />
@@ -153,12 +161,33 @@ function SetupStepRow({ label, state }: { label: string; state: StepState }) {
       </View>
       <Text
         flex={1}
-        size="$label/xl"
-        trimmed={false}
+        fontSize={17}
+        lineHeight={24}
+        letterSpacing={-0.2}
         color={state === 'current' ? '$primaryText' : '$secondaryText'}
       >
         {label}
       </Text>
     </XStack>
+  );
+}
+
+/** The current step's marker: a light ring with an ink arc going round. */
+function StepRing() {
+  const t = useLoop(RING_SPIN_MS);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${t.value * 360}deg` }],
+  }));
+  return (
+    <Animated.View style={style}>
+      <View
+        width={RING}
+        height={RING}
+        borderRadius={RING / 2}
+        borderWidth={1.5}
+        borderColor="$border"
+        borderTopColor="$primaryText"
+      />
+    </Animated.View>
   );
 }

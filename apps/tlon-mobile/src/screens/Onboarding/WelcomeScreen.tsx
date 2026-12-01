@@ -4,10 +4,10 @@ import { useShip } from '@tloncorp/app/contexts/ship';
 import {
   ActionSheet,
   Button,
+  LineSheet,
   OnboardingButton,
   OnboardingInviteBlock,
   Pressable,
-  SizableText,
   TlonText,
   View,
   XStack,
@@ -84,10 +84,17 @@ export const WelcomeScreen = ({ navigation }: Props) => {
         paddingBottom={64}
       >
         <SatoMark />
-        <TlonText.Text size="$label/xl">It’s yours.</TlonText.Text>
+        <TlonText.Text
+          fontSize={20}
+          lineHeight={28}
+          letterSpacing={-0.3}
+          color="$primaryText"
+        >
+          It’s yours.
+        </TlonText.Text>
       </View>
       <View
-        paddingBottom={bottom + 6}
+        paddingBottom={Math.max(bottom, 14) - 4}
         justifyContent={'flex-end'}
         alignItems={'center'}
       >
@@ -132,121 +139,132 @@ export const WelcomeScreen = ({ navigation }: Props) => {
               }}
               onPress={() => setOpen(true)}
             >
-              <SizableText color="$primaryText">
+              <TlonText.Text
+                fontSize={17}
+                lineHeight={24}
+                letterSpacing={-0.2}
+                color="$primaryText"
+              >
                 Have an account? Log in
-              </SizableText>
+              </TlonText.Text>
             </Pressable>
           </XStack>
         </YStack>
       </View>
-      <ActionSheet open={signupOpen} onOpenChange={setSignupOpen} compact>
-        <ActionSheet.Content>
-          <ActionSheet.ContentBlock gap="$l">
-            <OnboardingButton
-              onPress={() => handlePressSignup('email')}
-              label="Use email"
-              testID="signup-with-email"
-            />
-            <Button
-              preset="hero"
-              size="medium"
-              fill="outline"
-              width="100%"
-              borderWidth={1}
-              borderColor="$border"
-              onPress={() => handlePressSignup('phone')}
-              label="Use phone number"
-              testID="signup-with-phone"
-            />
-            <XStack justifyContent="center" paddingTop="$s">
-              <Pressable
-                onPress={handlePressInvite}
-                testID="signup-with-invite"
+      <LineSheet
+        open={signupOpen}
+        onOpenChange={setSignupOpen}
+        title="Create an account"
+      >
+        <YStack gap={10} paddingHorizontal={24} paddingTop={24}>
+          <OnboardingButton
+            onPress={() => handlePressSignup('email')}
+            label="Use email"
+            testID="signup-with-email"
+          />
+          <Button
+            preset="hero"
+            size="medium"
+            labelSize="$label/xl"
+            fill="outline"
+            width="100%"
+            // The solid button's height, and its border outside that.
+            height={58}
+            borderWidth={1}
+            borderColor="$border"
+            onPress={() => handlePressSignup('phone')}
+            label="Use phone number"
+            testID="signup-with-phone"
+          />
+          <Pressable onPress={handlePressInvite} testID="signup-with-invite">
+            <XStack height={44} justifyContent="center" alignItems="center">
+              <TlonText.Text
+                fontSize={17}
+                lineHeight={24}
+                letterSpacing={-0.2}
+                color="$secondaryText"
               >
-                <SizableText color="$secondaryText">
-                  I have an invite link
-                </SizableText>
-              </Pressable>
-            </XStack>
-            <XStack justifyContent="center" flexWrap="wrap">
-              <TlonText.Text size="$label/s" color="$tertiaryText">
-                By signing up you agree to the{' '}
-              </TlonText.Text>
-              <Pressable
-                onPress={() => {
-                  setSignupOpen(false);
-                  navigation.navigate('EULA');
-                }}
-              >
-                <TlonText.Text
-                  size="$label/s"
-                  color="$tertiaryText"
-                  textDecorationLine="underline"
-                >
-                  Terms of Service
-                </TlonText.Text>
-              </Pressable>
-              <TlonText.Text size="$label/s" color="$tertiaryText">
-                .
+                I have an invite link
               </TlonText.Text>
             </XStack>
-          </ActionSheet.ContentBlock>
-        </ActionSheet.Content>
-      </ActionSheet>
-      <ActionSheet open={open} onOpenChange={setOpen}>
-        <ActionSheet.Content>
-          <ActionSheet.ActionGroup accent="neutral">
-            <ActionSheet.Action
-              action={{
-                title: 'Log in with phone number',
-                action: () => {
-                  trackEvent(AnalyticsEvent.OnboardingPathSelected, {
-                    path: 'login',
-                  });
-                  setOpen(false);
-                  navigation.navigate('TlonLogin', {
-                    initialLoginMethod: 'phone',
-                  });
-                },
-              }}
-            />
-            <ActionSheet.Action
-              testID="log-in-with-email"
-              action={{
-                title: 'Log in with email',
-                action: () => {
-                  trackEvent(AnalyticsEvent.OnboardingPathSelected, {
-                    path: 'login',
-                  });
-                  setOpen(false);
-                  navigation.navigate('TlonLogin', {
-                    initialLoginMethod: 'email',
-                  });
-                },
-              }}
-            />
-          </ActionSheet.ActionGroup>
-          <ActionSheet.ContentBlock alignItems="center">
+          </Pressable>
+          <XStack justifyContent="center" flexWrap="wrap">
+            <TlonText.Text fontSize={13} lineHeight={18} color="$secondaryText">
+              By signing up you agree to the{' '}
+            </TlonText.Text>
             <Pressable
               onPress={() => {
-                trackEvent(AnalyticsEvent.OnboardingPathSelected, {
-                  path: 'connect_ship',
-                });
-                setOpen(false);
-                navigation.navigate('ShipLogin');
+                setSignupOpen(false);
+                navigation.navigate('EULA');
               }}
             >
               <TlonText.Text
+                fontSize={13}
+                lineHeight={18}
                 color="$secondaryText"
                 textDecorationLine="underline"
-                textDecorationDistance={10}
               >
-                Or configure self hosted
+                Terms of Service
               </TlonText.Text>
             </Pressable>
-          </ActionSheet.ContentBlock>
-        </ActionSheet.Content>
-      </ActionSheet>
+            <TlonText.Text fontSize={13} lineHeight={18} color="$secondaryText">
+              .
+            </TlonText.Text>
+          </XStack>
+        </YStack>
+      </LineSheet>
+      <LineSheet open={open} onOpenChange={setOpen} title="Log in">
+        <ActionSheet.ActionGroup accent="neutral">
+          <ActionSheet.Action
+            action={{
+              title: 'Log in with phone number',
+              action: () => {
+                trackEvent(AnalyticsEvent.OnboardingPathSelected, {
+                  path: 'login',
+                });
+                setOpen(false);
+                navigation.navigate('TlonLogin', {
+                  initialLoginMethod: 'phone',
+                });
+              },
+            }}
+          />
+          <ActionSheet.Action
+            testID="log-in-with-email"
+            action={{
+              title: 'Log in with email',
+              action: () => {
+                trackEvent(AnalyticsEvent.OnboardingPathSelected, {
+                  path: 'login',
+                });
+                setOpen(false);
+                navigation.navigate('TlonLogin', {
+                  initialLoginMethod: 'email',
+                });
+              },
+            }}
+          />
+        </ActionSheet.ActionGroup>
+        <ActionSheet.ContentBlock alignItems="center">
+          <Pressable
+            onPress={() => {
+              trackEvent(AnalyticsEvent.OnboardingPathSelected, {
+                path: 'connect_ship',
+              });
+              setOpen(false);
+              navigation.navigate('ShipLogin');
+            }}
+          >
+            <TlonText.Text
+              color="$secondaryText"
+              textDecorationLine="underline"
+              textDecorationDistance={10}
+            >
+              Or configure self hosted
+            </TlonText.Text>
+          </Pressable>
+        </ActionSheet.ContentBlock>
+      </LineSheet>
     </View>
   );
 };

@@ -2,7 +2,6 @@ import { View } from 'tamagui';
 
 import { useOnboardingGlyph } from '../../Onboarding/line/AvatarGlyphPicker';
 import {
-  ART_TO_BULLETS_GAP,
   LineBulletList,
   LineStepFrame,
 } from '../../Onboarding/line/LineStepFrame';
@@ -18,7 +17,7 @@ export function FeaturePointList({ points }: { points: FeaturePoint[] }) {
   return (
     <LineBulletList
       items={points.map((point) => ({
-        icon: <LineIcon name={point.icon} size={24} />,
+        icon: <LineIcon name={point.icon} />,
         label: point.label,
       }))}
     />
@@ -26,7 +25,9 @@ export function FeaturePointList({ points }: { points: FeaturePoint[] }) {
 }
 
 /** The drawing sits this close under the subtitle. */
-const INTRO_ART_TOP_GAP = 33;
+const INTRO_ART_TOP_GAP = 30;
+/** And the bullets this far under the drawing. */
+const INTRO_ART_TO_BULLETS_GAP = 53;
 
 /**
  * Meet your Sato and Yours to keep, the first run's opening pair. Yours to
@@ -70,7 +71,7 @@ export function FirstRunIntroScreen({
       testID={slide === 1 ? 'first-run-meet' : 'first-run-private'}
     >
       {slide === 1 ? <MeetArt glyph={glyph} /> : <PrivateArt glyph={glyph} />}
-      <View marginTop={ART_TO_BULLETS_GAP}>
+      <View marginTop={INTRO_ART_TO_BULLETS_GAP}>
         <FeaturePointList points={copy.points} />
       </View>
     </LineStepFrame>

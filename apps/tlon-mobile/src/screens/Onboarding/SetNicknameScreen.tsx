@@ -9,6 +9,7 @@ import {
   LineButton,
   LineOutline,
   LineStepFrame,
+  TEXT_ROUNDING,
   Text,
   TextInput,
   View,
@@ -41,8 +42,8 @@ const logger = createDevLogger('SetNicknameScreen', false);
 
 /** Next rides this far above the keyboard. */
 const NEXT_GAP = 12;
-/** Profile's avatars start a little closer under the subtitle than a drawing. */
-const PROFILE_CONTENT_GAP = 24;
+/** Profile's avatars start a little closer under the subtitle than a list. */
+const PROFILE_CONTENT_GAP = 28 - 2 * TEXT_ROUNDING;
 
 /**
  * Profile, step 1 of onboarding: pick an avatar glyph, then a name. The pick
@@ -202,7 +203,7 @@ export const SetNicknameScreen = ({ navigation }: Props) => {
         <KeyboardStickyView
           offset={{
             closed: 0,
-            opened: Math.max(insets.bottom, 14) + 10 - NEXT_GAP,
+            opened: Math.max(insets.bottom, 14) + 12 - NEXT_GAP,
           }}
         >
           <View paddingHorizontal="$2xl">{nextButton}</View>
@@ -263,7 +264,6 @@ export const SetNicknameScreen = ({ navigation }: Props) => {
                 // re-seeds it when the async revival prefill lands.
                 value={isWeb ? value : undefined}
                 defaultValue={isWeb ? undefined : value}
-                placeholder="Sampel Palnet"
                 onBlur={onBlur}
                 onChangeText={onChange}
                 onSubmitEditing={() => onSubmit()}

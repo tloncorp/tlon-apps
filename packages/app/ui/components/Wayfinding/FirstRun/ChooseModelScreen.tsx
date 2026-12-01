@@ -5,7 +5,6 @@ import { View, XStack, useTheme } from 'tamagui';
 import { useOnboardingGlyph } from '../../Onboarding/line/AvatarGlyphPicker';
 import {
   ART_TOP_GAP,
-  ART_TO_BOX_GAP,
   LineStepFrame,
 } from '../../Onboarding/line/LineStepFrame';
 import { LineChoiceList } from '../../Onboarding/line/LineChoiceList';
@@ -22,6 +21,9 @@ import {
 } from './firstRunModelOptions';
 
 const copy = firstRunCopy.model;
+
+/** The list of ways to get a model starts this far under the drawing. */
+const MODEL_ART_TO_BOX_GAP = 55;
 
 /**
  * You choose the model: the included model, any subscription, or your own
@@ -72,7 +74,7 @@ export function ChooseModelScreen({
         }))}
       />
       <LineChoiceList
-        marginTop={ART_TO_BOX_GAP}
+        marginTop={MODEL_ART_TO_BOX_GAP}
         accessibilityLabel={copy.a11yGroup}
         choices={rows.map((row) => ({
           id: row.id,

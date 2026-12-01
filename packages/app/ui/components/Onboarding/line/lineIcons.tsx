@@ -15,9 +15,12 @@ export type LineIconName =
   | 'fileDown'
   | 'file'
   | 'people'
+  | 'calendar'
+  | 'mail'
+  | 'contact'
   | 'chevronRight';
 
-// Drawn on a 24-unit square, shown at 20 pt with 1.3 pt lines.
+// Drawn on a 24-unit square, shown at 22 pt with 1.4 pt lines.
 const SHAPES: Record<LineIconName, ReactElement> = {
   apps: (
     <>
@@ -82,14 +85,33 @@ const SHAPES: Record<LineIconName, ReactElement> = {
       <Path d="M18 14.3c2.1.7 3.5 2.8 3.5 5.7" />
     </>
   ),
+  calendar: (
+    <>
+      <Rect x={4} y={5.5} width={16} height={14.5} rx={2} />
+      <Path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
+    </>
+  ),
+  mail: (
+    <>
+      <Rect x={3.5} y={6} width={17} height={12.5} rx={2} />
+      <Path d="M4 7l8 6 8-6" />
+    </>
+  ),
+  contact: (
+    <>
+      <Rect x={5} y={3.5} width={14} height={17} rx={2} />
+      <Circle cx={12} cy={10} r={2.6} />
+      <Path d="M8 17c.6-2.2 2.1-3.3 4-3.3s3.4 1.1 4 3.3" />
+    </>
+  ),
   chevronRight: <Path d="M9 5L16 12L9 19" />,
 };
 
 export function LineIcon({
   name,
-  size = 20,
+  size = 22,
   color,
-  strokeWidth = 1.3,
+  strokeWidth = 1.4,
 }: {
   name: LineIconName;
   size?: number;

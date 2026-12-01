@@ -330,6 +330,7 @@ const ButtonText = styled(Text, {
       large: textSize('$label/2xl'),
       medium: textSize('$label/l'),
       small: textSize('$label/m'),
+      '$label/xl': textSize('$label/xl'),
     },
     intent: (
       val: ButtonIntent,
@@ -377,6 +378,8 @@ type ButtonBaseProps = Omit<
   glow?: boolean;
   // Additional props
   centered?: boolean;
+  /** Replaces the label size that comes with the button's size. */
+  labelSize?: '$label/xl';
   /** Maximum label lines; zero allows wrapping without truncation. */
   labelNumberOfLines?: number;
   /** Disable haptic feedback on press. */
@@ -409,6 +412,7 @@ const ButtonImpl = React.forwardRef<
 >(function ButtonImpl(
   {
     label,
+    labelSize,
     labelNumberOfLines = 1,
     icon,
     leadingIcon,
@@ -502,7 +506,7 @@ const ButtonImpl = React.forwardRef<
               <ButtonText
                 numberOfLines={labelNumberOfLines}
                 flexShrink={labelNumberOfLines === 0 ? 1 : undefined}
-                size={fill === 'text' ? 'medium' : size}
+                size={labelSize ?? (fill === 'text' ? 'medium' : size)}
                 centered={centered}
               >
                 {label}

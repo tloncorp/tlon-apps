@@ -144,7 +144,7 @@ export function PrivateArt({ glyph }: { glyph: AvatarGlyphId }) {
 const INNER_OUTLINE_RADIUS = LINE_TILE_RADIUS - 3;
 
 /** What a service's tile on Connect your services shows. */
-export type ServiceDrawingIcon = 'calendar' | 'mail' | 'branch' | 'page';
+export type ServiceDrawingIcon = 'calendar' | 'mail' | 'contact';
 
 const CONNECT_BOX = { x: 159, size: 40, step: 52 };
 const CONNECT_TILE = 64;
@@ -240,20 +240,12 @@ function ServiceIcon({ icon, y }: { icon: ServiceDrawingIcon; y: number }) {
           <ArtLine d={`M169 ${y + 13}L179 ${y + 21}L189 ${y + 13}`} />
         </>
       );
-    case 'branch':
+    case 'contact':
       return (
         <>
+          <ArtBox x={170} y={y + 9} width={18} height={22} radius={5} />
           <ArtLine
-            d={`${circle(174, y + 13, 2.2)}${circle(174, y + 27, 2.2)}${circle(184, y + 17, 2.2)}M174 ${y + 15.2}L174 ${y + 24.8}M184 ${y + 19.2}C184 ${y + 23} 174 ${y + 21} 174 ${y + 24}`}
-          />
-        </>
-      );
-    case 'page':
-      return (
-        <>
-          <ArtBox x={171} y={y + 10} width={16} height={20} radius={5} />
-          <ArtLine
-            d={`M175 ${y + 16}L183 ${y + 16}M175 ${y + 20}L183 ${y + 20}M175 ${y + 24}L180 ${y + 24}`}
+            d={`${circle(179, y + 17.5, 3)}M173.5 ${y + 27}A5.5 5.5 0 0 1 184.5 ${y + 27}`}
           />
         </>
       );
