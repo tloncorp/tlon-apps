@@ -5088,6 +5088,7 @@
       ?=(^ route)
       =(binding.publication binding.u.route)
       ?=(^ observation)
+      ?=(^ (slaw %p actor.u.observation))
       !(unaddressed:hd event.u.observation)
       !=('lens-retry/' (end [3 (met 3 'lens-retry/')] event.u.observation))
       ?=(^ owner.policy)
@@ -5122,12 +5123,13 @@
           (gth (add at.notice window) now.bowl)
       ==
     cor
-  =/  asker  (slav %p actor:(~(got by observations.hands) input.publication))
-  =.  cor  (note 'failure-notice' asker key (scot %uv input.publication))
+  =/  asker  (slaw %p actor:(~(got by observations.hands) input.publication))
+  ?~  asker  cor
+  =.  cor  (note 'failure-notice' u.asker key (scot %uv input.publication))
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   ::  One literal inline: parsed text would make the asker and the host
   ::  mentions, which Messenger shows by nickname.
-  =/  text  (rap 3 '⚠️ A request from ' (scot %p asker) ' in ' address ' failed. ' body.publication ~)
+  =/  text  (rap 3 '⚠️ A request from ' (scot %p u.asker) ' in ' address ' failed. ' body.publication ~)
   =/  content=story:v9:dv  ~[[%inline ~[text]]]
   %-  emit
   (publish-story:messenger /failure-notice/(scot %uv input.publication) [%dm u.owner ~] content last-sent ~ ~)
