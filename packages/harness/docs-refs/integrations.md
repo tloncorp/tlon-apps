@@ -172,13 +172,15 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
 - Inputs retain their source, timestamp, and reply route; branches retain their
   branch point.
 - Execution checks current permissions, not just discovered schemas.
-- New conversations copy global defaults; their later settings are independent.
+- A conversation uses the default model settings (endpoint, model, headers,
+  fallback models, zero-data-retention and context size), including later
+  changes to them, unless model settings were set in it. Its instructions and
+  tool permissions are its own, copied from the defaults when it starts.
 
-`harness/session/use-default-model` takes `{ "sessionId": "..." }` and explicitly
-adopts the current default endpoint, model, headers and context budget without
-changing that session's instructions or tool permissions. This is useful for
-clients managing existing conversations after changing defaults. It does not
-retry failed work; submit new input or explicitly retry. React derives context
+`harness/session/use-default-model` takes `{ "sessionId": "..." }` and removes
+the session's own model settings, so it uses the defaults from then on, without
+changing that session's instructions or tool permissions. It does not retry
+failed work; submit new input or explicitly retry. React derives context
 budgets from provider model metadata; the settings do not expose a manual budget
 control. Endpoints without published limits use the 800,000-token fallback.
 
