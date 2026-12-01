@@ -100,6 +100,9 @@
       (expect-eq !>((crip (reap 100 'a'))) !>((preview:ask long)))
       (expect-eq !>((crip (weld (reap 99 'a') "é"))) !>((preview:ask wide)))
       (expect-eq !>('short') !>((preview:ask 'short')))
+      ::  On one line, without a direction override
+      %+  expect-eq  !>('a bc')
+      !>((preview:ask (rap 3 'a\0ab' (crip (tufa ~[^-(@c ^-(@ 0x202e))])) 'c' ~)))
   ==
 ::  As OpenClaw reads them: the argument trimmed, as typed, and none when
 ::  absent; a token after one space, as a button sends, is the request's.
@@ -266,7 +269,7 @@
 ::
 ++  test-a-preview-is-cut-without-crashing
   ;:  weld
-      (expect-eq !>('a\09b') !>((preview:ask 'a\09b')))
+      (expect-eq !>('a b') !>((preview:ask 'a\09b')))
       (expect-eq !>((crip (tufa ~[^-(@c ^-(@ 0xfffd))]))) !>((preview:ask ^-(@ 0xff))))
   ==
 --
