@@ -3047,4 +3047,21 @@
   %+  ex-equal  !>((reply-story caz))
   !>  %-  text-to-story:story
       'Approved ~dev for Lux group (chat/~lux/test). They will be able to interact in this channel.'
+::  ~dev's newest mention is too long for the bot to take. It is still the
+::  newest attempt, so the allow answers neither it nor the older mention.
+::
+++  test-allow-answers-nothing-when-the-newest-mention-is-too-long
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) s=state-7:t]  bind:m
+    %:  admit-holding  asked  later
+        :~  (mentioned 'may I ask?' one-at)
+            (mentioned (crip (reap 70.000 'a')) two-at)
+            [told (said ~nec '/allow c0001' told)]
+        ==
+        (dm-page ~)  ~[[one-at &] [two-at &]]
+    ==
+  ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~dev])))
+  (ex-equal !>((admitted s)) !>(`(list [@p destination:t @t])`~))
 --
