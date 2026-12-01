@@ -1217,7 +1217,8 @@ approval commands above, with these differences.
 - A channel message heard without a mention, by the owner rule or in a
   channel whose rule is `all`, may be left unanswered. A chat message from
   the group's only other member is not one of these: it is addressed, so the
-  model is not told it may stay quiet and a failure on it is posted. Each
+  model is not told it may stay quiet and a failure on it is handled as a
+  mention's is. Each
   request for its
   turn tells the model so in a line of user context just before the message,
   where recalled memory goes, so whether a message mentions the bot does not
@@ -1247,7 +1248,7 @@ approval commands above, with these differences.
   publication. The owner still sees the failure in Context Lens, which can
   retry it, in the run report, which keeps status `error` and its text with
   no delivery, and in the owner inbox, where the run is blocked with no
-  text. Failure notices for DMs, mentions and scheduled runs are still
+  text. Failure notices for DMs and scheduled runs are still
   posted, and so is a cancellation notice. A blank answer cut off at its
   output limit did not choose silence, so the head publishes it; the hand
   then claims it and abandons it with the reason "The bot chose not to
@@ -1257,8 +1258,35 @@ approval commands above, with these differences.
   The cost: where the owner rule alone hears the owner, in a channel they or
   the bot host in a group with other members, a lasting authentication,
   billing or model misconfiguration makes every unmentioned question fail
-  with no post. In a group of only the owner and the bot those failures are
-  posted in a chat channel, and stay unposted in a notebook or gallery.
+  with no post. In a group of only the owner and the bot a chat channel's
+  messages are addressed, so a failure there follows the next rule; in a
+  notebook or gallery it stays unposted.
+- A failure on a mention, or on another message the bot answers in a
+  channel, is posted there unless only the owner can fix it: an
+  authentication, credits, permission, model, request-format, compaction or
+  unknown failure. When an owner is set, the hand withholds such a notice
+  from the channel, abandons it with the reason "The failure notice was
+  withheld from the channel.", and tells the owner by DM:
+  `⚠️ A request from ~ship in chat/~host/name failed.` and the failure text,
+  naming the asker by ship and the place by its channel, without titles or
+  nicknames. An authentication, credits, permission or model failure lasts
+  until the owner acts, so the owner is told of it at most once per kind for
+  the whole bot per six hours: inside that window the same kind in any
+  channel or thread is withheld and nobody is told, while another of these
+  kinds is told on its own. For a request-format, compaction or unknown
+  failure the owner is told at most once per channel per fifteen minutes,
+  and a thread shares its channel's window; inside it, a further such
+  failure there is withheld and nobody is told. Neither rule's window holds
+  the other's. Each window counts from the activity entry `failure-notice`
+  and lasts only as long as the feed keeps that entry, so on a busy bot it
+  can end early. The entry is written when the DM is sent, so a DM that
+  Messenger rejects still spends the window; the rejection is logged and
+  becomes the hand's error. The asker sees the Thinking row clear and no
+  answer. The owner inbox shows the run blocked with the text, the run
+  report keeps status `error` with delivery `abandoned`, and Context Lens
+  shows the record as final and can retry it. A scheduled run's
+  failure, a failed Lens retry, a failure whose text Harness no longer
+  writes and any failure while no owner is set are posted as before.
 - The exact destination determines the stable conversation: a DM, a channel
   and each thread in either have one conversation each. Every admitted speaker
   in a channel shares its conversation, and each message there reaches the
@@ -1429,7 +1457,13 @@ hand ledger refused is `refusal-notice` or `refusal` (see [Retention and capacit
 from a ship without access is `permission-denied`; an approval request that
 opens is `approval-request`, with the place as its `address` and the request
 id as its `event`, and one whose card Messenger rejected is
-`approval-card-rejected`. The feed retains 128 diagnostic entries. Use session snapshots and the
+`approval-card-rejected`. A failure notice sent to the owner instead of a
+channel is `failure-notice`, with the asker as its `actor`, the publication
+id as its `event` and, as its `address`, the kind for an authentication,
+credits, permission or model failure (such as `credits`, which has no `/`
+and so is never a channel's address) or else the channel, without a thread;
+once the feed drops it, its window, six hours for a kind or fifteen minutes
+for a channel, ends. The feed retains 128 diagnostic entries. Use session snapshots and the
 [hand ledger](hands.md) for conversation history and delivery records.
 
 The head forwards the authenticated `harness/tlon` namespace through
@@ -1473,7 +1507,10 @@ stops polling.
 Reload recovery distinguishes an unprocessed claim, an emitted send with unknown
 outcome, and a recorded receipt. It can finish a provably undispatched claim or
 replay a receipt, but never blindly repeat a Messenger send. Late claim and
-receipt responses are fenced by dispatch stage and attempt. Claimed or uncertain
+receipt responses are fenced by dispatch stage and attempt. A claim the hand
+abandons unsent records why in its dispatch entry before the abandonment is sent,
+in the same event as any DM to the owner, so recovery sends the abandonment again
+with the same reason and never a second DM. Claimed or uncertain
 ledger records block their destination even if this adapter has no cached entry.
 
 Tlon maintenance timers are reserved for presence-lease renewal, tool
@@ -1998,7 +2035,8 @@ finished with no publication and no post while the same answer to a mention is p
 unmentioned turn is told it may stay quiet, outside the system message, which both
 turns share, that a provider error on an unmentioned
 remark fails with no publication and no post and is kept in the run report while the same error on
-a mention is posted, that a sentence beside a tool call on an unmentioned remark
+a mention is withheld from the channel and reported to the owner in one DM, and a
+second within the window sends none, that a sentence beside a tool call on an unmentioned remark
 shows as the bot's status and clears with nothing posted, whether the turn then
 answers `NO_REPLY` or fails, that both turns' system message asks for that
 sentence and the conversation's saved instructions do not, and that
