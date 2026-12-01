@@ -469,7 +469,11 @@ owner's DM, except that the owner's general preferences are recalled
 everywhere. Use `/remember preference Keep replies short.` to save a fact,
 `/memory [query]` to inspect memories, and `/forget preference` to forget one.
 Use `/memory off` for a conversation that should neither recall nor capture
-shared facts. Model replies containing commands do not execute them.
+shared facts. Only the owner turns memory on or off, by command, and only
+the owner saves or forgets, by command or through the `memory` tool in the
+owner's own turn. Anyone else's turn may still search and read memory; see
+[who may change settings](#authority-and-conversation-scope). Model replies
+containing commands do not execute them.
 
 In mention-only channels, select the bot's native mention first, then type the
 plain slash command in the same paragraph—for example, **@Bot /memory**. The
@@ -1060,14 +1064,31 @@ not one of these commands.
 - A channel conversation's saved tools are the owner's Defaults, whoever spoke
   there first; each turn's speaker ceiling narrows them. A DM's are its
   partner's grants.
-- A channel conversation's settings, thread included, are the owner's. Another
-  speaker there may still use `/help`, `/status`, `/context`, `/model` and
-  `/memory` with no argument or a query, and `/stop` for their own work, but
-  `/model` with an argument, `/compact`, `/memory on` or `off`, `/remember`,
-  `/forget` and `/work` get a reply that only the owner can change the
-  conversation's settings; they reach no model and change nothing. The head
-  asks the adapter whether a speaker may, as it asks for authority. A DM's
-  partner keeps every command, as do the operator's local prompts.
+- A conversation's settings, thread included, are the owner's, in a DM as in
+  a channel. Another speaker, a DM's partner included, may still use `/help`,
+  `/status`, `/context`, `/model` and `/memory` with no argument or a query,
+  and `/stop` for their own work, but `/model` with an argument, `/compact`,
+  `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
+  owner can change this conversation's settings.`; they reach no model and
+  change nothing. In a channel `/work` gets the same reply; a DM's partner
+  keeps it, under their own Workspace permissions. The head asks the adapter
+  whether a speaker may, as it asks for authority. The operator's local
+  prompts keep every command.
+- The same speakers' turns cannot save or forget with the `memory` tool;
+  search and read still work. The head asks the adapter whether the speaker
+  whose message started the turn may change the conversation's settings:
+  only a speaker without a ceiling may write. A subagent answers for its
+  root turn while the call that started it is outstanding; one retried
+  after that call settled cannot write. A scheduled run keeps its
+  schedule's tool ceiling but answers by its actor's ownership while the
+  schedule is live, so the owner's run writes and no one else's does.
+  Steward's run **Retry** and a schedule's **Retry failed run** admit the
+  run again for its original speaker or the schedule's actor, so the same
+  rule applies.
+  A turn in a Tlon conversation while the hand runs no speaker's message
+  there cannot write: a failed turn resumed with the native `retry` action,
+  whoever it answered, the owner included, and webhook, peer, local and
+  timer input into the conversation.
 
 Authority is decided per speaker. For each turn the head asks the adapter about
 the actor of the conversation's running input, and for scheduled work about the
@@ -1741,3 +1762,15 @@ remark is abandoned with no post and kept in the run report while the same error
 a mention is posted, and that `harness/tlon/channel/configure` with a
 `mentions` rule changes only that channel, after which the owner needs a mention
 and the guest is still answered. It restores defaults and policy; messages remain.
+
+`tests-js/tlon-owner-settings-conformance.mjs` checks on two ships that the
+peer, while it owns the bot, saves a memory and changes the model in its DM,
+and that once the bot's own ship owns it and the peer has only a DM grant, the
+peer's `/remember`, `/forget` and `/model` there get the owner-only reply and
+change nothing, and a `memory` tool save in the peer's turn is refused and
+stores nothing. `desk/tests-integration/harness-hand.hoon` covers each
+settings command and the `memory` tool's save and forget through the head, in
+a DM and in a channel, for the owner and for anyone else, for a subagent,
+for a guest who speaks during the owner's turn, for the owner's scheduled
+run, and for a retried turn, a retried subagent and a local prompt in a Tlon
+conversation.
