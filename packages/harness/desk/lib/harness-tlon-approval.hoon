@@ -1,9 +1,9 @@
 ::  Requests from ships without access, and the card that tells the owner.
 ::  The card is the OpenClaw plugin's approval card; its buttons send
 ::  ordinary owner commands and approve nothing themselves.
-/-  t=harness-tlon
+/-  t=harness-tlon, c=channels, d=story
 /+  p=harness-tlon-policy, work-card=harness-tlon-work-card,
-    command=harness-command
+    command=harness-command, story=harness-tlon-story
 |%
 ::  $order: the owner's answer to a request, typed or sent by a card's button
 ::
@@ -101,38 +101,41 @@
 ::    .where names the request's channel, or is ~ for a DM.
 ::
 ++  confirmation
-  |=  [action=?(%allow %reject %ban) who=@p where=(unit @t)]
-  ^-  @t
-  =/  ship  (scot %p who)
+  |=  [action=?(%allow %reject %ban) who=@p where=(unit (list inline:d))]
+  ^-  story:d
+  =/  ship=inline:d  [%ship who]
+  %-  paragraphs:story
+  :_  ~
+  ^-  (list inline:d)
   ?-  action
-    %ban  (rap 3 'Blocked ' ship '. They will no longer be able to contact the bot.' ~)
+    %ban  ~['Blocked ' ship '. They will no longer be able to contact the bot.']
   ::
       %allow
     ?~  where
-      (rap 3 'Approved DM access for ' ship '. They will be able to message the bot.' ~)
-    (rap 3 'Approved ' ship ' for ' u.where '. They will be able to interact in this channel.' ~)
+      ~['Approved DM access for ' ship '. They will be able to message the bot.']
+    ['Approved ' ship ' for ' (snoc u.where '. They will be able to interact in this channel.')]
   ::
       %reject
-    ?~  where  (rap 3 'Denied DM request from ' ship '.' ~)
-    (rap 3 'Denied ' ship ' for ' u.where '.' ~)
+    ?~  where  ~['Denied DM request from ' ship '.']
+    ['Denied ' ship ' for ' (snoc u.where '.')]
   ==
 ::  +choices: the reply to an order without an id while several requests
 ::  are open, oldest first
 ::
 ++  choices
   |=  =approvals:t
-  ^-  @t
+  ^-  story:d
   =/  open
     %+  sort  ~(tap by by-id.approvals)
     |=([a=[@t =approval:t] b=[@t =approval:t]] (lth at.approval.a at.approval.b))
-  %+  rap  3
+  %-  paragraphs:story
+  :_  ~
   :-  'More than one approval is pending. Send the command again with an ID:'
+  %-  zing
   %+  turn  open
   |=  [id=@t =approval:t]
-  %+  rap  3
-  :~  '\0a'  id  ' '  (scot %p who.approval)  ' '
-      (address:p (place-to:p [who place]:approval))
-  ==
+  ^-  (list inline:d)
+  [[%break ~] (cat 3 id ' ') [%ship who.approval] ' ' (place-inlines [who place]:approval)]
 ::  +unknown: OpenClaw's reply to an order that names no open request
 ::
 ++  unknown
@@ -159,19 +162,137 @@
   (cat 3 lead ' — I\'ve sent them the request.')
 ::  +channel-label: a channel as OpenClaw names it in a reply
 ::
-::    .named is the channel's title, or its .name when untitled, and its
+::    .named is the channel's title, or its name when untitled, and its
 ::    group's title, as the adapter's +approval-channel reads them.
 ::
 ++  channel-label
-  |=  [nest=@t name=@t named=(unit [channel=@t group=(unit @t)])]
-  ^-  @t
-  ?~  named  nest
-  =/  titled  !=(name channel.u.named)
+  |=  [=nest:c named=(unit [channel=@t group=(unit @t)])]
+  ^-  (list inline:d)
+  =/  id  (id-text (cat 3 kind.nest '/') ship.nest name.nest)
+  ?~  named  id
+  =/  titled  !=((squeezed name.nest) channel.u.named)
+  =/  shown=(list inline:d)  [' (' (snoc id ')')]
   ?~  group.u.named
-    ?.  titled  nest
-    (rap 3 channel.u.named ' (' nest ')' ~)
-  ?.  titled  (rap 3 u.group.u.named ' (' nest ')' ~)
-  (rap 3 channel.u.named ' in ' u.group.u.named ' (' nest ')' ~)
+    ?.  titled  id
+    [channel.u.named shown]
+  ?.  titled  [u.group.u.named shown]
+  [channel.u.named ' in ' u.group.u.named shown]
+::  +place-inlines: .who's place as a reply names it, a DM by its ship
+::
+++  place-inlines
+  |=  [who=@p =place:t]
+  ^-  (list inline:d)
+  ?~  place  ~['dm/' [%ship who]]
+  (id-text (cat 3 kind.u.place '/') ship.u.place name.u.place)
+::  +id-text: the id .prefix, then .host and .name, as a reply shows it,
+::  cut by +squeezed
+::
+::    The host is mentioned, as +text-to-story would mention it, while the
+::    cut keeps it whole.
+::
+++  id-text
+  |=  [prefix=@t host=@p name=@t]
+  ^-  (list inline:d)
+  =/  head  (rap 3 prefix (scot %p host) '/' ~)
+  =/  shown  (squeezed (cat 3 head name))
+  ?.  =(head (end [3 (met 3 head)] shown))  ~[shown]
+  ~[prefix [%ship host] (cat 3 '/' (rsh [3 (met 3 head)] shown))]
+::  +bounded: a title another ship set, on one line of at most eighty
+::  characters, the last three an ellipsis when cut, as OpenClaw bounds a
+::  group's title
+::
+++  bounded
+  |=  text=@t
+  ^-  @t
+  =/  chars  (shown text)
+  ?:  (lte (lent chars) 80)  (crip (tufa chars))
+  (cat 3 (crip (tufa (scag 77 chars))) '...')
+::  +squeezed: a name or an id another ship set, on one line of at most
+::  eighty characters, its start and its end around an ellipsis when cut
+::
+::    A host names its channels, often alike at the start: two that differ
+::    only at the end still read apart.
+::
+++  squeezed
+  |=  text=@t
+  ^-  @t
+  =/  chars  (shown text)
+  =/  count  (lent chars)
+  ?:  (lte count 80)  (crip (tufa chars))
+  (rap 3 (crip (tufa (scag 38 chars))) '...' (crip (tufa (slag (sub count 39) chars))) ~)
+::  +shown: the characters of .text as a client shows them, on one line
+::
+::    A line break, a line or paragraph separator, another control
+::    character or DEL is a space; a direction control, which could reverse
+::    the reply's own words around it, is dropped.
+::
+++  shown
+  |=  text=@t
+  ^-  (list @c)
+  %+  murn  (decoded text)
+  |=  char=@c
+  ^-  (unit @c)
+  =/  code=@  char
+  ?:  ?|  (lth code 32)
+          =(127 code)
+          =(0x85 code)
+          =(0x2028 code)
+          =(0x2029 code)
+      ==
+    `^-(@c ^-(@ 32))
+  ?:  ?|  &((gte code 0x202a) (lte code 0x202e))
+          &((gte code 0x2066) (lte code 0x2069))
+          =(0x200e code)
+          =(0x200f code)
+          =(0x61c code)
+      ==
+    ~
+  `char
+::  +decoded: the characters of .text, each byte of a malformed UTF-8
+::  sequence a replacement character
+::
+::    Another ship may send malformed text, which the standard decoder
+::    crashes on. Each well-formed sequence is one character, as a client's
+::    decoder reads it, and each stray byte one more, so a bound counted on
+::    these characters holds for what the client shows.
+::
+++  decoded
+  |=  text=@t
+  ^-  (list @c)
+  =/  len  (met 3 text)
+  =|  [at=@ud out=(list @c)]
+  |-  ^-  (list @c)
+  ?:  =(at len)  (flop out)
+  =/  lead  (cut 3 [at 1] text)
+  ?:  (lth lead 0x80)  $(at +(at), out [^-(@c lead) out])
+  ::  Each lead byte's count of continuation bytes, and the range its first
+  ::  one must fall in, as UTF-8 forbids overlong forms and surrogates
+  =/  more=@ud
+    ?:  (lth lead 0xc2)  0
+    ?:  (lth lead 0xe0)  1
+    ?:  (lth lead 0xf0)  2
+    ?:  (lte lead 0xf4)  3
+    0
+  =/  low  ?:(=(0xe0 lead) 0xa0 ?:(=(0xf0 lead) 0x90 0x80))
+  =/  high  ?:(=(0xed lead) 0x9f ?:(=(0xf4 lead) 0x8f 0xbf))
+  =/  valid=?
+    ?&  !=(0 more)
+        (lth (add at more) len)
+        =/  n=@ud  1
+        |-  ^-  ?
+        ?:  (gth n more)  &
+        =/  byte  (cut 3 [(add at n) 1] text)
+        ?&  (gte byte ?:(=(1 n) low 0x80))
+            (lte byte ?:(=(1 n) high 0xbf))
+            $(n +(n))
+        ==
+    ==
+  ?.  valid  $(at +(at), out [^-(@c ^-(@ 0xfffd)) out])
+  =/  code  (dis lead (dec (bex (sub 6 more))))
+  =/  n=@ud  1
+  |-  ^-  (list @c)
+  ?:  (gth n more)  ^$(at (add at +(more)), out [^-(@c code) out])
+  $(n +(n), code (add (lsh [0 6] code) (dis 0x3f (cut 3 [(add at n) 1] text))))
 ::  +lifetime: how long a request stays open unanswered, as OpenClaw's
 ::
 ++  lifetime  ~h48

@@ -847,7 +847,14 @@ hand handles no message from its own ship.
   and `/ban` answer nothing. The reply is `Approved DM access for ~ship. They will be able
   to message the bot.` or `Approved ~ship for <channel>. They will be able to
   interact in this channel.`, where the channel is named `Title in Group
-  (chat/~host/name)`, or with what of the titles it has.
+  (chat/~host/name)`, or with what of the titles it has. The host sets the
+  titles and the channel's name, so a reply and a card show each on one line:
+  line breaks, line and paragraph separators, other control characters and
+  DEL become spaces, direction controls are dropped, each byte of malformed
+  UTF-8 counts as one replacement character, and a title over 80 characters
+  is cut to 77 and `...`, a name or nest to its first 38 and last 39 around
+  `...`. A reply is built from its parts, not read as Markdown, so a title or
+  name is only ever text; the host and the ship keep their mentions.
 - `/reject` closes the request and gives nothing, so the ship can ask again.
   For a DM request it also declines the ship's pending DM invitation, as
   expiry does, so its next message invites the bot again. The reply is
@@ -1586,7 +1593,10 @@ channel, none when it was deleted or came before the request's cutoff, none
 after a settings grant or a reject, no second answer on the catch-up
 that follows the DM's acceptance, a turn that is addressed, so not one the
 bot may leave unanswered, and an allow that waits while the conversation's
-first route is set up.
+first route is set up. A shared set of hostile titles and names (a link, an
+image after a line break, a mention, formatting, a table, a line separator,
+a direction override and malformed UTF-8) is shown as text on one line in
+each reply and card that names a channel, and an ordinary title as before.
 `tests-js/tlon-place-grants-conformance.mjs` checks per-place grants between
 two ships with a local stand-in provider: a peer granted one channel is answered
 there and ignored in another channel and in DMs, a DM grant accepts the pending

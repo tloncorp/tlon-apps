@@ -3775,7 +3775,7 @@
   ::  Among several, a bare command could act on a request the owner did
   ::  not mean, so it lists them instead.
   ?:  &(?=(~ id.order) (gth ~(wyt by by-id.live) 1))
-    (answer-order to (choices:ask live))
+    (answer-story to (choices:ask live))
   =/  found  (pick:ask live [id token]:order)
   ?~  found  (answer-order to (unknown:ask id.order))
   =/  [id=@t =approval:t]  u.found
@@ -3792,14 +3792,14 @@
     =.  approvals  (close:ask approvals id)
     =.  cor  (note 'approval-allowed' who.approval address id)
     =.  cor  (answer-waiting who.approval place.approval floor)
-    (answer-order to (confirmation:ask %allow who.approval (place-label place.approval)))
+    (answer-story to (confirmation:ask %allow who.approval (place-label place.approval)))
   ::
       %reject
     =.  approvals  (close:ask approvals id)
     =.  cor  (note 'approval-rejected' who.approval address id)
     ::  Left pending, the invitation would keep the ship from asking again.
     =?  cor  ?=(~ place.approval)  (decline-invitation who.approval)
-    (answer-order to (confirmation:ask %reject who.approval (place-label place.approval)))
+    (answer-story to (confirmation:ask %reject who.approval (place-label place.approval)))
   ::
       %ban
     ?:  (blocked:messenger who.approval)  (banned who.approval id to)
@@ -3899,7 +3899,7 @@
   =.  cor  (note 'approval-banned' who address id)
   ::  A block refused earlier is no longer the hand's state once one took.
   =?  error  =(error block-refused)  ''
-  (answer-order to (confirmation:ask %ban who ~))
+  (answer-story to (confirmation:ask %ban who ~))
 ::
 ++  block-refused  'Messenger rejected a block; inspect the ship log.'
 ::
@@ -3925,11 +3925,18 @@
 ++  answer-order
   |=  [to=destination:t text=@t]
   ^+  cor
+  (answer-story to (text-to-story:story text))
+::  +answer-story: as +answer-order, with a reply built from its parts, as
+::  one naming a place or a title another ship set is
+::
+++  answer-story
+  |=  [to=destination:t content=story:v9:dv]
+  ^+  cor
   ::  The owner's first post in the DM the card opened makes %chat add a
   ::  join message as [our now] in this same event; a reply with that id
   ::  would be dropped from the bot's own copy of the DM.
   =.  last-sent  (next-message-stamp:p +(now.bowl) last-sent)
-  (emit (publish:messenger /approval-reply/(scot %da last-sent) to text last-sent ~))
+  (emit (publish-story:messenger /approval-reply/(scot %da last-sent) to content last-sent ~ ~))
 ::
 ++  agent-approval-reply
   |=  [=wire =sign:agent:gall]
@@ -3944,11 +3951,13 @@
 ::
 ++  place-label
   |=  =place:t
-  ^-  (unit @t)
+  ^-  (unit (list inline:v9:dv))
   ?~  place  ~
-  `(channel-label:ask (address:p [%channel u.place ~]) name.u.place (approval-channel place))
+  `(channel-label:ask u.place (approval-channel place))
 ::  +approval-channel: a channel's title and its group's, as the card names
 ::  them; ~ for a DM
+::
+::    The host sets them, so each is cut to one bounded line.
 ::
 ++  approval-channel
   |=  =place:t
@@ -3961,10 +3970,10 @@
     =/  channel  (~(get by channels.group) u.place)
     ?~  channel  ~
     `[title.meta.u.channel title.meta.group]
-  ?~  named  `[name.u.place ~]
+  ?~  named  `[(squeezed:ask name.u.place) ~]
   :+  ~
-    ?:(=('' channel.i.named) name.u.place channel.i.named)
-  ?:(=('' group.i.named) ~ `group.i.named)
+    ?:(=('' channel.i.named) (squeezed:ask name.u.place) (bounded:ask channel.i.named))
+  ?:(=('' group.i.named) ~ `(bounded:ask group.i.named))
 ::  +approval-preview: the text of the message that opened a request
 ::
 ::    A DM's first message comes as an invitation; its text is on the ship.
