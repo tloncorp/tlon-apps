@@ -889,7 +889,10 @@ Three more approval commands, as on OpenClaw, list the requests and the
 ships the bot blocks, and take a ship off that list. They are read and
 gated as the three above are: only the owner's, only in the owner's DM with
 the bot, not in a message that holds code or a quote, and dropped
-unanswered from any other ship, which opens no request and starts no turn.
+unanswered from any other ship, which starts no turn and, from a ship whose
+DM with the bot is open, opens no request. A ship's first DM reaches the
+bot as an invitation without its text, so a first message that is one of
+these commands opens a request as any first DM does.
 `/pending` and `/banned` take nothing after them; with more, the text is
 not one of these commands.
 
