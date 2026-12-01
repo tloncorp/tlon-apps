@@ -43,6 +43,24 @@
       (expect-eq !>(db) !>((detach-session:hd db 'session' ~2000.1.3)))
       (expect-eq !>(completed) !>((detach-session:hd completed 'unrelated' ~2000.1.2)))
   ==
+++  test-a-silent-finish-completes-with-no-outbox-record
+  =/  db  (finish-silent:hd (start:hd admitted 'session' id) 'session')
+  ;:  weld
+      (expect-eq !>(%completed) !>(phase:(~(got by observations.db) id)))
+      (expect-eq !>(~) !>(active.db))
+      (expect-eq !>(~) !>(outbox.db))
+      (expect !>(!(~(has in open:(reindex:hd db)) id)))
+  ==
+::  Only a silent finish ends silent: a running input has not ended, and a
+::  reply has its outbox record.
+::
+++  test-only-a-silent-finish-ends-silent
+  =/  running  (start:hd admitted 'session' id)
+  ;:  weld
+      (expect !>((ended-silent:hd (finish-silent:hd running 'session') id)))
+      (expect !>(!(ended-silent:hd running id)))
+      (expect !>(!(ended-silent:hd (finish:hd running 'session' %reply 'Hello') id)))
+  ==
 ++  test-deduplicates-source-events
   =/  res  (apply:hd admitted [%observe 'binding' 'message-1' 'alice' 'Hello'] ~2000.1.2)
   ?>  ?=(%& -.res)

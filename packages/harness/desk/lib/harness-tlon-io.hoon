@@ -18,10 +18,45 @@
     .^((set @p) %gx /(scot %p our.bowl)/chat/(scot %da now.bowl)/dm/invited/ships)
   (skim ~(tap in invited) granted)
 ::
+::  +blocked: whether this ship blocks .who on Tlon
+::
+++  blocked
+  |=  who=@p
+  ^-  ?
+  ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)  |
+  %.  who
+  %~  has  in
+  .^((set @p) %gx /(scot %p our.bowl)/chat/(scot %da now.bowl)/blocked/ships)
+::
+::  +block: add .who to Tlon's native block list, as the app's Block does
+::
+::    %chat crashes on a ship it already blocks, so check +blocked first.
+::
+++  block
+  |=  [=wire who=@p]
+  ^-  card
+  [%pass wire %agent [our.bowl %chat] %poke %chat-block-ship !>(who)]
+::
 ++  accept-invitation
   |=  who=@p
   ^-  card
-  [%pass /invite/dm/(scot %p who) %agent [our.bowl %chat] %poke %chat-dm-rsvp !>([who &])]
+  (rsvp /invite/dm/(scot %p who) who &)
+::
+::  +decline-invitation: %chat deletes a pending invitation it is told to
+::  decline, but leaves an accepted DM it is told the same, so only a pending
+::  one may be declined
+::
+++  decline-invitation
+  |=  who=@p
+  ^-  card
+  (rsvp /invite/decline/(scot %p who) who |)
+::
+::  +rsvp: answer .who's DM invitation
+::
+++  rsvp
+  |=  [=wire who=@p ok=?]
+  ^-  card
+  [%pass wire %agent [our.bowl %chat] %poke %chat-dm-rsvp !>([who ok])]
 ::
 ++  publish
   |=  [wire=wire to=destination:t text=@t sent=@da blob=(unit @t)]
@@ -145,17 +180,24 @@
   ^-  (unit @t)
   ::  Activity does not carry blobs. Read only the exact native post, never a
   ::  conversation-wide search that could attach somebody else's setup data.
+  ::  A channel post is read as a one-post page bounded just above its ID, as
+  ::  +bot-author reads it, and used only at that ID and by its author: a
+  ::  missing, deleted or unreadable post has no receipt.
   ?+  -.event  ~
       %dm-post
     (request:onboarding p.id.key.event (dm-blob event))
       %post
-    =/  post=(may:v9:dv post:v9:dv)
-      .^  (may:v9:dv post:v9:dv)  %gx
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
+    ?.  .^(? %gu (channel:read-path %v4 channel.event))  ~
+    =/  page=paged-posts:v9:dv
+      .^  paged-posts:v9:dv  %gx
         %+  weld  (channel-posts:read-path %v4 channel.event)
-        /post/id/(scot %ud time.key.event)/channel-post-4
+        /older/(scot %ud +(time.key.event))/1/outline/channel-posts-4
       ==
-    ?:  ?=(%| -.post)  ~
-    (request:onboarding p.id.key.event blob:+.+.+.post)
+    =/  post  (get:on-posts:v9:dv posts.page time.key.event)
+    ?.  ?=([~ %& *] post)  ~
+    ?.  =(p.id.key.event (author-ship:authors author:+.+.+.u.post))  ~
+    (request:onboarding p.id.key.event blob:+.+.+.u.post)
   ==
 ::
 ++  history
