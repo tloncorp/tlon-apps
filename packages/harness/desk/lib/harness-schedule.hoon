@@ -14,6 +14,18 @@
   ::  Reloads and consumed timer wakes must re-arm active jobs. Settled jobs
   ::  alone need no timer or read-triggered sweep; effects still authorize live.
   (lien ~(val by jobs) |=(job=schedule:c =(%active state.job)))
+::  +quiet: how a scheduled prompt's run says it has nothing to deliver. The
+::  head ends the run's instructions with it at dispatch.
+::
+++  quiet
+  ^-  @t
+  %+  rap  3
+  :~  '\0a\0aStaying quiet\0a'
+      'If this run has nothing to deliver, because the brief says to stay '
+      'silent or the condition it checks is not met, reply with exactly '
+      'NO_REPLY and nothing else. Nothing is posted then. Do not send an '
+      'empty reply, and do not post a note saying there is nothing to report.'
+  ==
 ::
 ++  job-value
   |=  job=schedule:c
@@ -89,7 +101,7 @@
       %.  args
       %-  ot:dejs:format
       ~[at+so:dejs:format prompt+so:dejs:format]
-    ?>  &((gth (met 3 prompt.fields) 0) (lte (met 3 prompt.fields) 4.096))
+    ?>  &((gth (met 3 prompt.fields) 0) (lte (met 3 prompt.fields) max-prompt-bytes))
     =/  time  (parse:reminder at.fields now)
     %*  .  job
       timezone  timezone.time
@@ -107,7 +119,7 @@
         prompt+so:dejs:format
     ==
   =/  offset  (zone timezone.fields)
-  ?>  &((gth (met 3 prompt.fields) 0) (lte (met 3 prompt.fields) 4.096))
+  ?>  &((gth (met 3 prompt.fields) 0) (lte (met 3 prompt.fields) max-prompt-bytes))
   ::  runs is optional: a count limits the job, and without one it repeats
   ::  until it is cancelled.
   =/  runs  (bind (~(get by p.args) 'runs') count)
@@ -131,6 +143,7 @@
 ::  2^53. This keeps it there; it is not a limit on recurring work, which
 ::  without runs repeats until cancelled. Every minute, it lasts two years.
 ++  max-runs  1.000.000
+++  max-prompt-bytes  8.192
 ::
 ++  zone
   |=  timezone=@t

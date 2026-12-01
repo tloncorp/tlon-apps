@@ -19,15 +19,18 @@
     public-context=harness-tlon-context, work=harness-tlon-work,
     activity-read=harness-tlon-activity, admin=harness-admin
 /+  ownership=harness-ownership
-/+  operations=harness-tlon-operations, denial=harness-tlon-denial
+/+  operations=harness-tlon-operations, denial=harness-tlon-denial,
+    ask=harness-tlon-approval
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
 /+  hook-tool=harness-tlon-hook-tool
 /+  command=harness-command
+/+  hl=harness
 /+  notes-migration=harness-tlon-notes-migration
 /+  membership=harness-tlon-membership
 /+  migration=harness-tlon-migrate
 /+  permissions=harness-tlon-permissions
 /+  story=harness-tlon-story, input=harness-tlon-input
+/+  paths=harness-tlon-paths
 /+  observe=harness-observe
 /+  lens-codec=harness-tlon-lens
 /+  browser=harness-browser-entry
@@ -39,7 +42,7 @@
 +$  storage-source  $%([%credentials creds=credentials:s3] [%hosted token=@t config=json])
 --
 %-  agent:dbug
-=|  state-5:t
+=|  state-7:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -47,12 +50,16 @@
   +*  this  .
       def  ~(. (default-agent this %.n) bowl)
       cor  ~(. +> [bowl ~])
+      ::  An event first expires what is due, so a DM decline reaches %chat
+      ::  before anything the event sends there: a decline after an accept,
+      ::  or after a message that accepts implicitly, deletes the DM.
+      due  expire-approvals:cor
   ++  on-init
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
-    =.  state  state(policy [& ~ ~ %mentions ~ ~], watching |, activity-through now.bowl)
+    =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~], watching |, activity-through now.bowl)
     =.  state  initialize-owner:cor
-    =^  cards  state  abet:boot:refresh-peers:cor
+    =^  cards  state  abet:boot:refresh-peers:due
     [cards this]
   ++  on-save  !>(state)
   ++  on-load
@@ -71,17 +78,17 @@
     ?>  =(our.bowl src.bowl)
     ?:  =(%harness-hosted mark)
       =/  request  !<(request:hosted vase)
-      =/  result  (permission-request:cor action.request args.request)
+      =/  result  (permission-request:due action.request args.request)
       =/  response  -.result
       =/  engine  +.result
       =^  cards  state
         abet:(emit:engine [%give %fact ~[/hosted/[id.request]] %json !>(response)])
       [cards this]
     ?:  =(%harness-tool mark)
-      =^  cards  state  abet:(tool:cor !<(tool-request:ad vase))
+      =^  cards  state  abet:(tool:due !<(tool-request:ad vase))
       [cards this]
     ?>  =(%noun mark)
-    =^  cards  state  abet:(request:cor !<(request:ad vase))
+    =^  cards  state  abet:(request:due !<(request:ad vase))
     [cards this]
   ::
   ++  on-watch
@@ -110,15 +117,16 @@
       =/  speaker  (slaw %p i.t.t.t.path)
       :^  ~  ~  %noun
       !>(`hand-authority:ad`?~(speaker [| ~] (speaker-authority:cor i.t.t.path `u.speaker)))
-        [%x %settings @ @ ~]
+        [%x ?(%settings %work) @ @ ~]
       =/  speaker  (slaw %p i.t.t.t.path)
-      ``noun+!>(`?`?~(speaker | (speaker-configures:cor i.t.t.path u.speaker)))
+      =/  work  ?=(%work i.t.path)
+      ``noun+!>(`?`?~(speaker | (speaker-configures:cor i.t.t.path u.speaker work)))
         [%x %admin @ ~]
       ``noun+!>((owner-lane:cor i.t.t.path))
         [%x %browser-owner @ ~]
       ``noun+!>((browser-owner:cor i.t.t.path))
         [%x %context @ @ ~]
-      ``noun+!>((thread-context:cor i.t.t.path i.t.t.t.path))
+      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path))
     ==
   ::
   ++  on-agent
@@ -183,7 +191,7 @@
         =^  cards  state  abet:cor
         [cards this]
       ==
-    =^  cards  state  abet:(agent:cor wire sign)
+    =^  cards  state  abet:(agent:due wire sign)
     [cards this]
   ::
   ++  on-arvo
@@ -194,11 +202,11 @@
       [cards this]
     ?:  &(?=([%media @ @ ~] wire) ?=([%iris %http-response *] sign))
       =^  cards  state
-        abet:(receive-upload:cor (slav %uv i.t.wire) i.t.t.wire client-response.sign)
+        abet:(receive-upload:due (slav %uv i.t.wire) i.t.t.wire client-response.sign)
       [cards this]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
-    =^  cards  state  abet:maintain:cor
+    =^  cards  state  abet:maintain:due
     [cards this]
   ::
   ++  on-fail
@@ -209,7 +217,6 @@
     ==
   --
 ::  Effect-building core: each arm carries state and cards in reverse order.
-::  +abet schedules maintenance and returns the cards in dispatch order.
 ::
 |_  [=bowl:gall cards=(list card)]
 +*  messenger  ~(. io bowl)
@@ -226,6 +233,7 @@
   =.  policy  policy(owner explicit.seeded)
   ?~  owner.policy  state
   state(cuts (~(put by cuts) u.owner.policy now.bowl))
+::  +abet: schedule maintenance and return the cards in dispatch order
 ::
 ++  abet
   =/  engine  schedule:sync-liveness
@@ -598,7 +606,7 @@
 ::  route needs only the binding.
 ::
 ++  open-conversation
-  |=  [id=@uv to=destination:t]
+  |=  [id=(unit @uv) to=destination:t]
   ^+  cor
   =/  [sid=@t *]  (lane-for to)
   ?.  (~(has by lanes) sid)
@@ -606,7 +614,7 @@
   =/  route  (~(got by routes) sid)
   ?:  =(%ready phase.route)  (bind-route sid)
   ?:  ?|  (lien ~(val by jobs) |=(=job:t &(=(sid sid.job) =(%create stage.job))))
-          (lien (waiting sid) |=([other=@uv *] !=(id other)))
+          (lien (waiting sid) |=([other=@uv *] !=(id `other)))
       ==
     cor
   (start-route sid)
@@ -682,7 +690,7 @@
   ^+  cor
   ?^  open.edit
     =.  edits.automation  (~(put by edits.automation) id edit)
-    (open-conversation id u.open.edit)
+    (open-conversation `id u.open.edit)
   =/  wire  /steward/edit/(scot %uv id)
   =?  cor  (~(has by wex.bowl) wire our.bowl %harness)
     (emit [%pass wire %agent [our.bowl %harness] %leave ~])
@@ -805,7 +813,7 @@
   ::  Acceptance does not replay input from before the authority cutoff.
   =/  pending
     %-  mole
-    |.((granted-invitations:messenger |=(who=@p ?=(^ (actor-grants who ~)))))
+    |.((granted-invitations:messenger |=(who=@p ?=(^ (place-grants who ~)))))
   ?~  pending  cor(error 'Could not inspect pending DM requests.')
   %+  roll  u.pending
   |=  [who=@p engine=_cor]
@@ -814,8 +822,29 @@
 ++  accept-invitation
   |=  who=@p
   ^+  cor
+  =.  cor  (accepted who)
   =.  cor  (note 'dm-invite' who (scot %p who) '')
   (emit (accept-invitation:messenger who))
+::  +accepted: close .who's DM request, as the bot accepts its invitation;
+::  there is nothing left to approve
+::
+++  accepted
+  |=  who=@p
+  ^+  cor
+  =/  id  (find:ask approvals who ~)
+  ?~  id  cor
+  cor(approvals (close:ask approvals u.id))
+::  +decline-invitation: decline .who's DM invitation if it is still pending
+::
+::    %chat deletes it, so the ship's next message invites the bot again.
+::
+++  decline-invitation
+  |=  who=@p
+  ^+  cor
+  =/  pending
+    (mole |.((granted-invitations:messenger |=(invited=@p =(who invited)))))
+  ?.  ?=([~ ^] pending)  cor
+  (emit (decline-invitation:messenger who))
 ::
 ++  publications-connected
   ^-  ?
@@ -906,6 +935,7 @@
       |=  [sid=@t lane=lane:t]
       `json`[%s sid]
       ['events' %a (turn (flop notices) notice-json)]
+      ['requests' (approvals-json:ask approvals)]
   ==
 ::
 ++  notice-json
@@ -1032,7 +1062,7 @@
               !=(u.expected-revision [%s (revision:permissions policy epoch)])
           ==
         (emit (fail '-32602' 'Permissions changed; reload Tlon settings before saving.'))
-      =/  parsed  (mule |.((json-policy:p (need params.inbound))))
+      =/  parsed  (mule |.((json-policy:p policy (need params.inbound))))
       ?:  ?=(%| -.parsed)
         (emit (fail '-32602' 'Invalid owner, trusted ships or tools'))
       =/  expected  (acp-param-json:wire-codec params.inbound 'expectedOwner')
@@ -1043,6 +1073,41 @@
           '-32602'
         'Owner changed; reload Tlon settings. Use the ownership endpoint to change administrators.'
       =.  cor  (configure p.parsed sibling-moon-owners)
+      (emit (reply status))
+    ::
+    ::  One channel's own rule, set or removed, leaving every other part of
+    ::  the policy as saved.
+        %'harness/tlon/channel/configure'
+      =/  parsed
+        %-  mole
+        |.
+        =,  dejs:format
+        =/  params  (need params.inbound)
+        ?>  ?=(%o -.params)
+        ::  Only an explicit null removes the rule: a request that leaves the
+        ::  key out is refused, so a dropped field cannot remove access.
+        =/  rule=(unit channel-rule:t)
+          =/  value  (~(got by p.params) 'rule')
+          ?~  value  ~
+          =/  [response=@t everyone=?]  ((ot ~[response+so everyone+bo]) value)
+          ?>  ?=(?(%off %mentions %all) response)
+          `[response everyone]
+        :+  nest=(nest:tlon-spec (so (~(got by p.params) 'channel')))
+          revision=(so (~(got by p.params) 'expectedRevision'))
+        rule=rule
+      ?~  parsed
+        %-  emit
+        %+  fail
+          '-32602'
+        'Expected channel, expectedRevision and rule (response and everyone, or an explicit null to remove it)'
+      ?.  =(revision.u.parsed (revision:permissions policy epoch))
+        (emit (fail '-32602' 'Permissions changed; reload Tlon settings before saving.'))
+      =/  channels
+        ?~  rule.u.parsed  (~(del by channels.policy) nest.u.parsed)
+        (~(put by channels.policy) nest.u.parsed u.rule.u.parsed)
+      ?:  (gth ~(wyt by channels) 256)
+        (emit (fail '-32602' 'At most 256 channels can have their own rule'))
+      =.  cor  (configure policy(channels channels) sibling-moon-owners)
       (emit (reply status))
     ==
   ++  lens-method
@@ -1075,6 +1140,36 @@
     ==
   ++  work-method
     ?+  method.inbound  (emit (fail '-32601' 'Unknown Tlon method'))
+        %'harness/tlon/schedule-destination'
+      =/  parsed
+        %-  mole
+        |.
+        =,  dejs:format
+        ((ot ~[['owner' (se %p)] ['address' so] ['open' bo]]) (need params.inbound))
+      ?~  parsed  (emit (fail '-32602' 'Expected owner, address and open'))
+      =/  [owner=@p address=@t open=?]  u.parsed
+      ?.  =(`owner owner.policy)  (emit (fail '-32602' 'Tlon owner changed'))
+      =/  to  (conversation:automation-lib address)
+      ?~  to  (emit (fail '-32602' 'Expected a DM or channel address'))
+      ?:  &(?=(%dm -.u.to) !=(owner who.u.to))
+        (emit (fail '-32602' 'A scheduled DM must go to the owner'))
+      ?.  head-live  (emit (fail '-32603' 'Harness head disconnected'))
+      =/  reason  (unopenable u.to)
+      ?^  reason  (emit (reply (pairs:enjs:format ~[['refuse' %s u.reason]])))
+      =/  source  (conversation-binding u.to)
+      ?>  ?=(%& -.source)
+      =/  hands  ledger
+      =/  held  (~(get by bindings.hands) p.source)
+      ?:  &(?=(^ held) !enabled.u.held)
+        (emit (reply (pairs:enjs:format ~[['refuse' %s 'The conversation is disabled']])))
+      =/  ready
+        ?&  ?=(^ (ready-binding u.to))
+            ?=(^ held)
+            =('tlon' hand.u.held)
+            =((address:p u.to) address.u.held)
+        ==
+      =?  cor  &(open !ready)  (open-conversation ~ u.to)
+      (emit (reply (pairs:enjs:format ~[['binding' %s p.source] ['ready' %b ready]])))
         %'harness/tlon/work'
       =/  connected  head-live
       =/  found
@@ -1561,6 +1656,8 @@
   ?~  effect.u.built  (finish-tool id (clip:ht body.u.built 24.000))
   =/  receipt  (~(got by tool-receipts) id)
   =.  tool-receipts  (~(put by tool-receipts) id receipt(body body.u.built))
+  =?  cor  =(`[%s 'accept_dm'] action)
+    (accepted (ship:tlon-spec (required:tlon-spec u.parsed 'ship' 128)))
   (emit u.effect.u.built)
 ::
 ++  tool-conversation
@@ -2211,19 +2308,40 @@
   ^-  (unit (list tool-grant:h))
   (grants-owned:p policy actor owner-tools (actor-owner actor))
 ::
+::  +place-grants: ship-wide grants, or web access where a per-place grant
+::  applies
+::
+++  place-grants
+  |=  [actor=@p =place:t]
+  ^-  (unit (list tool-grant:h))
+  (place-grants:p policy actor place ~ (actor-owner actor))
+::  +place-access: whether the policy answers .who in .place
+::
+++  place-access
+  |=  [who=@p =place:t]
+  ^-  ?
+  ?=(^ (destination-grants:p policy who (place-to:p who place) ~ (actor-owner who)))
+::  +speaker-cut: an actor's admission cutoff in one place
+::
+++  speaker-cut
+  |=  [who=@p =place:t]
+  ^-  @da
+  %+  max  (fall (~(get by cuts) who) `@da`0)
+  (fall (~(get by place-cuts) [who place]) `@da`0)
+::
 ++  speaker-grants
   |=  [who=@p to=destination:t owner-tools=(list tool-grant:h)]
   ^-  (unit (list tool-grant:h))
   =/  owner  (actor-owner who)
   ::  Non-owner channel grants also require current native membership.
-  ?:  &(!owner ?=(%channel -.to))
-    =/  readable
-      %-  mole
-      |.
-      (can-read:~(. directory:permissions bowl) who nest.to)
-    ?.  =(`& readable)  ~
-    (destination-grants:p policy who to owner-tools owner)
+  ?:  &(!owner ?=(%channel -.to) !(native-read who nest.to))  ~
   (destination-grants:p policy who to owner-tools owner)
+::  +native-read: whether .who may read .nest by its group's permissions
+::
+++  native-read
+  |=  [who=@p =nest:dv]
+  ^-  ?
+  =(`& (mole |.((can-read:~(. directory:permissions bowl) who nest))))
 ::  Whether the conversation itself may still run, whoever speaks in it.
 ::
 ++  lane-live
@@ -2312,20 +2430,26 @@
   ::  %tlon and %code out of it too, so only the owner holds them.
   [& ?:(|(operator (actor-owner u.who)) ~ `(guest-tools:ht (with-tlon:ht u.grants)))]
 ::  Whether a speaker may change a conversation's settings: its model,
-::  history, memory or work. A DM's partner may. A shared channel is the
-::  owner's alone, decided as its tools are: only a speaker without a
-::  ceiling may.
+::  history or memory, or with .work its work. Settings are the owner's
+::  alone, in a DM as in a channel, decided as tools are: only a speaker
+::  without a ceiling may. A DM's partner keeps /work, which answers to
+::  their own Workspace permissions. A scheduled run's ceiling is its
+::  schedule's, the owner's included, so a live run answers for its
+::  actor's ownership instead.
 ::
 ++  speaker-configures
-  |=  [sid=@t speaker=@p]
+  |=  [sid=@t speaker=@p work=?]
   ^-  ?
+  =/  job  (scheduled sid)
+  ?^  job
+    &(live:(speaker-authority sid `speaker) (actor-owner speaker))
   =/  lane  (~(get by lanes) sid)
   ?~  lane  |
-  ?:  ?=(%dm -.to.u.lane)  &
+  ?:  &(work ?=(%dm -.to.u.lane))  &
   =/  authority  (speaker-authority sid `speaker)
   &(live.authority ?=(~ ceiling.authority))
 ::
-++  thread-context
+++  turn-context
   |=  [sid=@t binding=@t]
   ^-  (unit @t)
   =/  lane  (~(get by lanes) sid)
@@ -2336,29 +2460,59 @@
           (lane-live sid (scheduled sid))
       ==
     ~
-  ::  The owner's own DM carries the workspace rule, except beside a tap.
-  ?:  ?=(%dm -.to.u.lane)
-    ?.  &(?=(~ parent.to.u.lane) (actor-owner who.to.u.lane))  ~
-    ?:  %+  lien  ~(val by jobs)
-        |=(=job:t &(=(sid sid.job) (noted:workspace-plan text.input.job)))
-      ~
-    `rule:workspace-plan
-  ?~  parent.to.u.lane  ~
-  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
+  =/  to  to.u.lane
+  ::  Inputs still waiting on this conversation, here or queued in the head
+  ::  behind a running turn: their messages are not repeated as history.
+  =/  waiting=(list input:t)
+    %+  murn  ~(val by jobs)
+    |=(=job:t ?.(=(sid sid.job) ~ `input.job))
+  =/  hands  ledger
+  ::  Named as +event-id names a message, without the unaddressed prefix.
+  =/  events
+    %-  ~(gas in *(set @t))
+    %+  turn
+      %+  weld  (turn waiting |=(=input:t event.input))
+      %+  murn  ~(tap in open:hand-index)
+      |=  id=@uv
+      =/  seen  (~(get by observations.hands) id)
+      ?~  seen  ~
+      ?.  ?&  =(binding binding.u.seen)
+              ?=(?(%queued %running) phase.u.seen)
+          ==
+        ~
+      `event.u.seen
+    message-event:hd
+  =/  render
+    |=  [parent=(unit message:history-page) rows=(list row:history-page)]
+    (render:public-context to parent rows events nickname:messenger)
+  ?:  ?=(%dm -.to)
+    =/  contact  (render ~ ~)
+    ::  The owner's own DM carries the workspace rule, except beside a tap.
+    ?.  &(?=(~ parent.to) (actor-owner who.to))  contact
+    ?:  (lien waiting |=(=input:t (noted:workspace-plan text.input)))  contact
+    ?~  contact  `rule:workspace-plan
+    `(rap 3 rule:workspace-plan '\0a\0a' u.contact ~)
   ::  A removed channel or parent is an ordinary miss, not a failed scry that
   ::  can prevent the original human input from being admitted by the head.
+  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+    ~
+  ::  Room for the waiting messages, which the reference leaves out.
+  =/  count  (min 65 (add ?~(parent.to 20 8) ~(wyt in events)))
+  ?~  parent.to
+    ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
+      ~
+    =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
+    ?~  found  ~
+    (render ~ rows.u.found)
   =/  channels=v-channels:v9:dv
     .^(v-channels:v9:dv %gx /(scot %p our.bowl)/channels/(scot %da now.bowl)/v4/v-channels/noun)
-  =/  channel  (~(get by channels) nest.to.u.lane)
+  =/  channel  (~(get by channels) nest.to)
   ?~  channel  ~
-  =/  parent  (get:on-v-posts:v9:dv posts.u.channel u.parent.to.u.lane)
+  =/  parent  (get:on-v-posts:v9:dv posts.u.channel u.parent.to)
   ?.  ?=([~ %& *] parent)  ~
-  =/  found
-    %-  mole
-    |.
-    =/  snapshot  (load:~(. history-read bowl) to.u.lane ~ 8)
-    (render:public-context to.u.lane parent.snapshot rows.snapshot)
-  ?~(found ~ u.found)
+  =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
+  ?~  found  ~
+  (render parent.u.found rows.u.found)
 ::
 ++  route-ready
   |=  sid=@t
@@ -2405,7 +2559,7 @@
   ?~  speaker  |
   ::  The shared route outlives a sibling ownership change, so its cutoff
   ::  applies here as at admission.
-  =/  cutoff  (fall (~(get by cuts) u.speaker) `@da`0)
+  =/  cutoff  (speaker-cut u.speaker (place:p to.lane))
   =?  cutoff  (sibling:~(. ownership bowl) u.speaker)  (max cutoff sibling-owner-after)
   ?&  ?=(^ (speaker-grants u.speaker to.lane ~))
       (gth at.u.observation cutoff)
@@ -2442,11 +2596,25 @@
   ::  Changing owners never retargets retained private run contents.
   =?  lens  !=(owner.updated-policy owner.policy)  *lens-sync:t
   =/  sibling-change  !=(siblings sibling-moon-owners)
+  =/  =owners:continuity
+    :+  our.bowl
+      |=(who=@p (owner:~(. ownership bowl) owner.before sibling-moon-owners who))
+    |=(who=@p (owner:~(. ownership bowl) owner.updated-policy siblings who))
+  ::  A per-place change reaches that speaker in that place alone, and only
+  ::  when it changes what admission decides there.
+  =/  replaced=(set [@p place:t])
+    %-  silt
+    %+  skim
+      %~  tap  in
+      (~(uni in (place-keys:continuity before)) (place-keys:continuity updated-policy))
+    |=  [who=@p =place:t]
+    (place-changed:continuity before updated-policy owners who place)
   =/  affected=(set @t)
     %-  silt
     %+  murn  ~(tap by lanes)
     |=  [sid=@t lane=lane:t]
-    ?.  ?|  (affected:continuity before updated-policy lane)
+    ?.  ?|  (affected:continuity owners before updated-policy lane)
+            &(?=(%dm -.to.lane) (~(has in replaced) [who.to.lane ~]))
             ?&  sibling-change
                 ?=(%dm -.to.lane)
                 (sibling:~(. ownership bowl) who.to.lane)
@@ -2459,10 +2627,15 @@
   =/  speakers=(set @p)
     (silt (turn ~(val by jobs) |=(job=job:t actor.input.job)))
   =.  cuts  (cutoffs:continuity before updated-policy identities speakers cuts now.bowl)
-  =.  channel-cuts  (channel-cutoffs:continuity before updated-policy channel-cuts now.bowl)
+  =.  place-cuts
+    (place-cutoffs:continuity before updated-policy owners place-cuts now.bowl)
+  =.  channel-cuts  (channel-cutoffs:continuity owners before updated-policy channel-cuts now.bowl)
   =?  channel-after  !=(response.before response.updated-policy)  now.bowl
   =?  after  !=(enabled.before enabled.updated-policy)  now.bowl
-  =/  hands  ledger
+  ::  The head's ledger only names bindings to disable and running work.
+  =/  hands
+    ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)  *state:hh
+    ledger
   ::  Withdraw affected routes immediately. Their bindings stay disabled;
   ::  later authorized input gets a fresh binding. Keep conversation identity,
   ::  source configuration and delivery evidence.
@@ -2478,10 +2651,11 @@
       'the bot\'s settings for this conversation changed; send the change again'
     engine(lanes (~(del by lanes.engine) sid), routes (~(del by routes.engine) sid))
   =.  jobs
-    %-  my
-    %+  skip  ~(tap by jobs)
-    |=  [id=@uv job=job:t]
-    (~(has in affected) sid.job)
+    %-  ~(gas by *(map @uv job:t))
+    %+  murn  ~(tap by jobs)
+    |=  [id=@uv =job:t]
+    ?:  (~(has in affected) sid.job)  ~
+    `[id job]
   ::  A channel outlives one speaker's change, but that speaker's running
   ::  and queued work there does not: it was admitted under the old grants.
   =/  changed=(set @p)
@@ -2512,14 +2686,24 @@
     %+  roll  ~(tap by lanes)
     |=  [[sid=@t lane=lane:t] engine=_cor]
     ?.  ?=(%channel -.to.lane)  engine
-    %+  roll  ~(tap in changed)
+    =/  here=(set @p)
+      %-  ~(uni in changed)
+      %-  silt
+      %+  murn  ~(tap in replaced)
+      |=  [who=@p =place:t]
+      ?.(=(place `nest.to.lane) ~ `who)
+    %+  roll  ~(tap in here)
     |=  [who=@p engine=_engine]
     (head:engine /cancel [%fence-actor sid (scot %p who)])
   =.  jobs
-    %-  my
-    %+  skip  ~(tap by jobs)
-    |=  [id=@uv job=job:t]
-    (~(has in changed) actor.input.job)
+    %-  ~(gas by *(map @uv job:t))
+    %+  murn  ~(tap by jobs)
+    |=  [id=@uv =job:t]
+    ?:  ?|  (~(has in changed) actor.input.job)
+            (~(has in replaced) [actor.input.job (place:p to.input.job)])
+        ==
+      ~
+    `[id job]
   =.  cor
     %+  roll  ~(tap by uploads)
     |=  [[id=@uv pending=upload:t] engine=_cor]
@@ -2536,6 +2720,9 @@
     (revoke-browser-entry:engine id phase.entry)
   =.  cor  poll-browser-entries
   =?  sibling-owner-after  sibling-change  now.bowl
+  ::  A request is moot once its ship has access in its place.
+  =.  approvals
+    (keep:ask approvals |=(=approval:t !(place-access [who place]:approval)))
   ::  The head rereads live trust and advertises only each recipient's grant.
   =.  cor  (head /peer-access/refresh [%peer-refresh ~])
   =.  epoch  +(epoch)
@@ -2573,12 +2760,17 @@
     [%tlon-notes @ ~]  (agent-tlon-notes wire sign)
     [%profile @ @ ~]  (agent-profile wire sign)
     [%invite %dm @ ~]  (agent-invite-dm wire sign)
+    [%invite %decline @ ~]  (agent-decline wire sign)
     [%client @ ~]  (agent-client wire sign)
     [%activity ~]  (agent-activity wire sign)
     [%route @ @ @ ~]  (agent-route wire sign)
     [%create @ ~]  (agent-create wire sign)
     [%hand @ @ ~]  (agent-hand wire sign)
     [%refusal @ ~]  (agent-refusal wire sign)
+    [%approval @ @ ~]  (agent-approval wire sign)
+    [%approval-full @ ~]  (agent-approval-full wire sign)
+    [%approval-ban @ @ @ ~]  (agent-approval-ban wire sign)
+    [%approval-reply @ ~]  (agent-approval-reply wire sign)
     [%publish @ @ ~]  (agent-publish wire sign)
   ==
 ::
@@ -2633,12 +2825,27 @@
     %kick  watch-publications
       %fact
     ?.  =(%channel-response-4 p.cage.sign)  cor
-    =/  proofs
-      (channel:publication our.bowl !<(r-channels:v9:dv q.cage.sign))
+    =/  response  !<(r-channels:v9:dv q.cage.sign)
+    ?:  ?=(%leave -.r-channel.response)  (left nest.response)
+    =/  proofs  (channel:publication our.bowl response)
     %+  roll  proofs
     |=  [proof=publication-proof:t engine=_cor]
     (confirmed:engine proof)
   ==
+::
+::  +left: the bot left or lost a channel; its per-place grants there go
+::
+::    Groups leaves a deleted channel, and every channel of a group the bot
+::    leaves, is kicked from or sees deleted, through %channels, which
+::    reports each leave with this response. Open requests there stay until
+::    answered or expired: a host could otherwise free a ship's slots by
+::    removing and re-adding the channel, and send the owner a card each time.
+::
+++  left
+  |=  nest=nest:dv
+  ^+  cor
+  ?.  (~(has by channel-grants.policy) nest)  cor
+  (configure policy(channel-grants (~(del by channel-grants.policy) nest)) sibling-moon-owners)
 ::
 ++  agent-head
   |=  [=wire =sign:agent:gall]
@@ -2871,10 +3078,20 @@
   ?.  ?=(%poke-ack -.sign)  cor
   ?^  p.sign  cor(error 'Could not accept a DM invitation.')
   =/  who=@p  (slav %p i.t.t.wire)
-  ?~  (actor-grants who ~)  cor
-  %+  roll  (invitation-posts:messenger who (max after (fall (~(get by cuts) who) `@da`0)))
+  ?~  (place-grants who ~)  cor
+  %+  roll  (invitation-posts:messenger who (max after (speaker-cut who ~)))
   |=  [event=incoming-event:v8:a engine=_cor]
   (activity:engine event)
+::
+++  agent-decline
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%invite %decline @ ~] wire)
+  ?.  ?=(%poke-ack -.sign)  cor
+  ?~  p.sign  cor
+  %-  (slog 'harness-tlon: DM invitation decline rejected' u.p.sign)
+  =.  cor  (emit (crash:observe bowl %invitation-decline u.p.sign))
+  cor(error 'Messenger rejected a DM invitation decline; inspect the ship log.')
 ::
 ++  agent-client
   |=  [=wire =sign:agent:gall]
@@ -2964,6 +3181,7 @@
   ::  Disabling a binding that no longer exists is expected, not an error.
   ?:  =(%disable phase)  cor
   ?:  =(%open phase)  (resume id ?:(?=(%| -.result) `p.result ~))
+  ?:  =(%resolve phase)  (abandoned id result)
   ?:  ?=(%| -.result)  cor(error p.result)
   ?:  =(%bind phase)
     =/  job  (~(get by jobs) id)
@@ -2978,7 +3196,8 @@
     ::  Anything else, a path included, reaches the model with its speaker.
     =/  text
       ?^  (parse:command text.input.u.job)  text.input.u.job
-      (attribute:input actor.input.u.job to.input.u.job text.input.u.job)
+      =/  name  (nickname:messenger actor.input.u.job)
+      (attribute:input actor.input.u.job name to.input.u.job text.input.u.job)
     [%observe binding.route event.input.u.job (scot %p actor.input.u.job) text]
   ?:  =(%observe phase)  cor(jobs (~(del by jobs) id))
   ?:  =(%receipt phase)
@@ -3024,6 +3243,35 @@
   ?~  p.sign  cor
   %-  (slog 'harness-tlon: refusal notice rejected' u.p.sign)
   cor(error 'Messenger rejected a refusal notice; inspect the ship log.')
+::  +agent-approval: a rejected card closes its request, so no request
+::  stays open that the owner was never told of; the ship's next attempt
+::  opens it again
+::
+++  agent-approval
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%approval @ @ ~] wire)
+  ?.  ?=(%poke-ack -.sign)  cor
+  ?~  p.sign  cor
+  %-  (slog 'harness-tlon: approval card rejected' u.p.sign)
+  =.  cor  (emit (crash:observe bowl %approval-card u.p.sign))
+  =.  error  'Messenger rejected an approval card; inspect the ship log.'
+  =/  id  i.t.wire
+  =/  found  (~(get by by-id.approvals) id)
+  ?.  &(?=(^ found) =(i.t.t.wire (scot %da at.u.found)))  cor
+  =.  approvals  (close:ask approvals id)
+  =/  to  (place-to:p [who place]:u.found)
+  (note 'approval-card-rejected' who.u.found (address:p to) id)
+::
+++  agent-approval-full
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%approval-full @ ~] wire)
+  ?.  ?=(%poke-ack -.sign)  cor
+  ?~  p.sign  cor
+  %-  (slog 'harness-tlon: full approval queue notice rejected' u.p.sign)
+  =.  cor  (emit (crash:observe bowl %approval-full u.p.sign))
+  cor(error 'Messenger rejected a full approval queue notice; inspect the ship log.')
 ::
 ++  agent-publish
   |=  [=wire =sign:agent:gall]
@@ -3072,9 +3320,6 @@
   ^+  engine
   ?~  rows  engine
   =/  row  i.rows
-  ::  Leave the cursor before work we cannot retain. A later head fact or
-  ::  bounded catch-up wake can continue without dropping an accepted input.
-  ?:  (gte ~(wyt by jobs.engine) 64)  engine(catching-up &)
   =/  event  (supported:activity-read event.row)
   ?~  event  $(rows t.rows, engine engine(activity-through at.row))
   =/  actor  (actor:continuity u.event)
@@ -3083,18 +3328,32 @@
           (lte at.row sibling-owner-after.engine)
       ==
     $(rows t.rows, engine engine(activity-through at.row))
-  ?:  &(?=(^ actor) (lte at.row (fall (~(get by cuts.engine) u.actor) `@da`0)))
+  =/  place  (event-place:p u.event)
+  ?:  ?&  ?=(^ actor)
+          %+  lte  at.row
+          ?~  place  (fall (~(get by cuts.engine) u.actor) `@da`0)
+          (speaker-cut:engine u.actor u.place)
+      ==
     $(rows t.rows, engine engine(activity-through at.row))
-  ?.  (activity-room:engine u.event)  engine(catching-up &)
+  ::  Leave the cursor before work we cannot retain. A later head fact or
+  ::  bounded catch-up wake can continue without dropping an accepted input.
+  =/  room  (activity-room:engine u.event)
+  ?:  =(%hold room)  engine(catching-up &)
+  ?:  =(%drop room)  $(rows t.rows, engine engine(activity-through at.row))
   =.  engine  (activity:engine(activity-through at.row) u.event)
   $(rows t.rows)
+::  A post heard only by the owner rule never waits for capacity: it is
+::  dropped, so unmentioned chatter cannot hold the cursor for every other
+::  conversation.
 ::
 ++  activity-room
   |=  event=incoming-event:v8:a
-  ^-  ?
-  =/  input  (normalize-owned:p our.bowl policy event actor-owner)
-  ?~  input  &
-  =/  sid  (fall (~(get by identities) to.u.input) (identity:continuity to.u.input))
+  ^-  ?(%room %hold %drop)
+  =/  heard
+    (normalize-heard:p our.bowl now.bowl policy addressed:(introduce event) actor-owner)
+  ?~  heard  ?:((lth ~(wyt by jobs) 64) %room %hold)
+  =/  input  input.u.heard
+  =/  sid  (fall (~(get by identities) to.input) (identity:continuity to.input))
   =/  pending
     %-  lent
     %+  skim  ~(val by jobs)
@@ -3104,14 +3363,20 @@
   =/  route  (~(get by routes) sid)
   ::  Finish the first route before collecting more input for a new head;
   ::  otherwise creation recovery would enumerate jobs by hash, not arrival.
-  ?:  &((gth pending 0) !(route-ready sid))  |
+  ::  An owner-only post is dropped instead: holding it would stop Activity
+  ::  for every other conversation until the route is set up.
+  ?:  &((gth pending 0) !(route-ready sid))
+    ?:(owner-only.u.heard %drop %hold)
   =/  counts  (queued-counts:hd hands ?~(route '' binding.u.route) sid)
   ::  Cards emitted in this turn have not reached the head yet. Count local
   ::  admission jobs as reservations as well as the head's waiting work.
-  ?&  (lth (add (lent queue.hands) ~(wyt by jobs)) 128)
-      (lth (add session.counts pending) 8)
-      (lth (add binding.counts pending) 8)
-  ==
+  ?:  ?&  (lth ~(wyt by jobs) 64)
+          (lth (add (lent queue.hands) ~(wyt by jobs)) 128)
+          (lth (add session.counts pending) 8)
+          (lth (add binding.counts pending) 8)
+      ==
+    %room
+  ?:(owner-only.u.heard %drop %hold)
 ::
 ++  activity
   |=  event=incoming-event:v8:a
@@ -3121,6 +3386,9 @@
     =/  effects  (mole |.((reconcile:~(. io:membership bowl) u.changed)))
     ?~  effects  cor(error 'Could not inspect group channels after our role change.')
     (roll u.effects |=([effect=card engine=_cor] (emit:engine effect)))
+  ::  An approval command is the adapter's own; it never reaches the head.
+  =/  order  (approval-order event)
+  ?^  order  (carry-order who.u.order order.u.order event)
   =.  cor  (deny-unpermissioned event)
   =/  group-notice=(unit [actor=@p host=@p name=@ta])
     ?+  -.event  ~
@@ -3146,13 +3414,16 @@
     (emit [%pass /invite %agent [our.bowl %groups] %poke %group-join !>([group.event &])])
   ?:  ?=(%dm-invite -.event)
     ?.  ?=(%ship -.whom.event)  cor
-    ?~  (actor-grants p.whom.event ~)  cor
+    ?~  (place-grants p.whom.event ~)  cor
     (accept-invitation p.whom.event)
   (admit-message event)
 ::
-++  admit-message
+::  The owner's setup request, read from its receipt, and the event as
+::  admitted: a channel setup request counts as addressed to the bot.
+::
+++  introduce
   |=  event=incoming-event:v8:a
-  ^+  cor
+  ^-  [introduction=(unit @t) addressed=incoming-event:v8:a]
   =/  introduction=(unit @t)
     ?.  ?=(?(%dm-post %post) -.event)  ~
     ?.  (actor-owner p.id.key.event)  ~
@@ -3162,9 +3433,15 @@
     ?.  =('Let\'s get set up.' text)  ~
     =/  found  (mole |.((onboarding-request:messenger event)))
     ?~(found ~ u.found)
-  =/  addressed  event
-  =?  addressed  &(?=(^ introduction) ?=(%post -.event))  event(mention &)
-  =/  input  (normalize-owned:p our.bowl policy addressed actor-owner)
+  :-  introduction
+  ?.  &(?=(^ introduction) ?=(%post -.event))  event
+  event(mention &)
+::
+++  admit-message
+  |=  event=incoming-event:v8:a
+  ^+  cor
+  =/  [introduction=(unit @t) addressed=incoming-event:v8:a]  (introduce event)
+  =/  input  (normalize-owned:p our.bowl now.bowl policy addressed actor-owner)
   ?~  input  cor
   =?  text.u.input  ?=(^ introduction)  u.introduction
   ::  A tap on a workspace card is the owner's own DM post carrying the app's
@@ -3185,14 +3462,7 @@
       (review:workspace-plan u.posts our.bowl actor.u.input id.u.tapped)
     (cat 3 text.u.input (note:workspace-plan id.u.tapped create.u.tapped card))
   ::  All applicable authority cutoffs precede admission and identity updates.
-  =/  cutoff  (max after (fall (~(get by cuts) actor.u.input) `@da`0))
-  =?  cutoff  (sibling:~(. ownership bowl) actor.u.input)  (max cutoff sibling-owner-after)
-  =?  cutoff  ?=(%channel -.to.u.input)  (max cutoff channel-after)
-  =?  cutoff  ?=(%channel -.to.u.input)
-    %+  max
-      cutoff
-    (fall (~(get by channel-cuts) nest.to.u.input) `@da`0)
-  ?:  (lte (posted-at:continuity event) cutoff)  cor
+  ?:  (lte (posted-at:continuity event) (admission-cutoff actor.u.input to.u.input))  cor
   ::  A ready route does not recheck native read permission on its own.
   ?~  (speaker-grants actor.u.input to.u.input ~)  cor
   =/  [sid=@t generation=@ud]  (lane-for to.u.input)
@@ -3226,20 +3496,322 @@
   ?.  enabled.policy  cor
   =/  sender  (sender:denial our.bowl event)
   ?~  sender  cor
-  ?^  (actor-grants u.sender ~)  cor
-  ?:  ?=(^ (normalize-owned:p our.bowl policy event actor-owner))  cor
-  ::  Catch-up must not answer historical posts after a grant is revoked.
-  =/  cutoff  (max after (fall (~(get by cuts) u.sender) `@da`0))
-  ?.  ?=(%dm-invite -.event)
-    ?:  (lte (posted-at:continuity event) cutoff)  cor
-    (record-denial u.sender (scot %uv (sham event)))
-  (record-denial u.sender (scot %uv (sham event)))
+  ::  Every event with a sender has a place.
+  =/  place  (need (event-place:p event))
+  ?^  (place-grants u.sender place)  cor
+  ::  Access, not whether this message's text was admitted, decides: a ship
+  ::  an open channel answers is never denied there.
+  ?:  (place-access u.sender place)  cor
+  ::  Catch-up must not answer historical posts after a grant is revoked or
+  ::  the channel's policy changed.
+  =/  cutoff  (admission-cutoff u.sender (place-to:p u.sender place))
+  ?:  ?&  ?!(?=(%dm-invite -.event))
+          (lte (posted-at:continuity event) cutoff)
+      ==
+    cor
+  ::  The id keeps one attempt from being recorded twice. Every invitation
+  ::  from a ship is the same event, and one a limit declined is followed by
+  ::  a new one, a new attempt.
+  =/  id  (scot %uv (sham ?:(?=(%dm-invite -.event) [event now.bowl] event)))
+  ::  The denial limit also bounds how fast the owner is sent cards.
+  ?.  (allowed:denial now.bowl u.sender id notices)
+    ::  An invitation the limit drops is declined as one a cap drops, when
+    ::  it would otherwise open a request.
+    ?.  &(?=(%dm-invite -.event) (askable u.sender place))  cor
+    (dropped u.sender event)
+  =.  cor  (note 'permission-denied' u.sender (scot %p u.sender) id)
+  (ask-owner u.sender place event cutoff)
+::  +admission-cutoff: the latest authority change a speaker's message in .to
+::  must postdate
 ::
-++  record-denial
-  |=  [who=@p event=@t]
+++  admission-cutoff
+  |=  [who=@p to=destination:t]
+  ^-  @da
+  =/  cutoff  (max after (speaker-cut who (place:p to)))
+  =?  cutoff  (sibling:~(. ownership bowl) who)  (max cutoff sibling-owner-after)
+  ?.  ?=(%channel -.to)  cutoff
+  :(max cutoff channel-after (fall (~(get by channel-cuts) nest.to) `@da`0))
+::  +ask-owner: open a request for a ship in a place and send its card
+::
+::    A later message there joins the open request: nothing is sent again.
+::
+++  ask-owner
+  |=  [who=@p =place:t event=incoming-event:v8:a cutoff=@da]
   ^+  cor
-  ?.  (allowed:denial now.bowl who event notices)  cor
-  (note 'permission-denied' who (scot %p who) event)
+  =/  owner  owner.policy
+  ?~  owner  cor
+  ?.  (askable who place)  cor
+  ::  A ship at its own limit is ignored silently, without the owner's notice.
+  ?:  (gte (held:ask approvals who) ship-limit:ask)  (dropped who event)
+  =/  total  ~(wyt by by-id.approvals)
+  ?:  (gte total limit:ask)  (dropped:(approvals-full who place total) who event)
+  =/  id  (fresh-id:ask approvals place eny.bowl)
+  =.  approvals  (open:ask approvals id [who place now.bowl])
+  =.  cor  (note 'approval-request' who (address:p (place-to:p who place)) id)
+  =/  [text=@t blob=@t]
+    (card:ask id [who place now.bowl] (approval-channel place) (approval-preview who event cutoff))
+  =.  last-sent  (next-message-stamp:p now.bowl last-sent)
+  %-  emit
+  %:  publish:messenger
+    /approval/[id]/(scot %da now.bowl)
+    [%dm u.owner ~]
+    text
+    last-sent
+    `blob
+  ==
+::  +askable: whether .who's attempt in .place would open a request, were it
+::  not for the limits on how many are open
+::
+++  askable
+  |=  [who=@p =place:t]
+  ^-  ?
+  ?~  owner.policy  |
+  ::  A comet costs nothing to make, so its requests would be unbounded.
+  ?:  ?=(%pawn (clan:title who))  |
+  ?^  (find:ask approvals who place)  |
+  ::  A channel that answers nobody would not answer the ship once allowed.
+  ?:  &(?=(^ place) =(%off response:(channel-rule:p policy u.place)))  |
+  ::  Nor would a channel the ship cannot read.
+  ?:  &(?=(^ place) !(native-read who u.place))  |
+  ::  Activity outlives a declined invitation and a channel the bot left;
+  ::  there is nothing to approve there, and the card's preview must not read
+  ::  what is gone.
+  ?.  (available:~(. conversation-tool bowl) (place-to:p who place))  |
+  !(blocked:messenger who)
+::  +dropped: a limit kept .event from opening a request
+::
+::    %chat reports a pending invitation once, so an invitation left pending
+::    would keep the ship from ever opening a request by DM. Declined, the
+::    ship's next message invites the bot again and has another chance.
+::
+++  dropped
+  |=  [who=@p event=incoming-event:v8:a]
+  ^+  cor
+  ?.  ?=(%dm-invite -.event)  cor
+  (decline-invitation who)
+::  +approvals-full: tell the owner no more requests open, at most once per
+::  ten minutes
+::
+++  approvals-full
+  |=  [who=@p =place:t total=@ud]
+  ^+  cor
+  =/  owner  owner.policy
+  ?~  owner  cor
+  ?.  (full-allowed:ask now.bowl notices)  cor
+  =.  cor  (note 'approval-cap' who (address:p (place-to:p who place)) (crip (a-co:co total)))
+  =.  last-sent  (next-message-stamp:p now.bowl last-sent)
+  %-  emit
+  %:  publish:messenger
+    /approval-full/(scot %da now.bowl)
+    [%dm u.owner ~]
+    (full-text:ask total)
+    last-sent
+    ~
+  ==
+::  +expire-approvals: close every request open for its whole lifetime
+::
+::    %chat reports a pending invitation once and no later messages, so a DM
+::    request's invitation is declined; left pending, it would keep the ship
+::    from reaching the bot by DM. Each poke, timer and agent response the
+::    agent's arms pass on runs this first, so it does nothing until the
+::    earliest expiry is due, and nothing while the hand is disabled.
+::
+++  expire-approvals
+  ^+  cor
+  ?.  enabled.policy  cor
+  =/  next  (next-expiry:ask approvals)
+  ?~  next  cor
+  ?:  (gth u.next now.bowl)  cor
+  %+  roll  (expired:ask approvals now.bowl)
+  |=  [[id=@t =approval:t] engine=_cor]
+  =.  approvals.engine  (close:ask approvals.engine id)
+  =.  engine
+    (note:engine 'approval-expired' who.approval (address:p (place-to:p [who place]:approval)) id)
+  ?^  place.approval  engine
+  (decline-invitation:engine who.approval)
+::  +approval-order: an approval command in a DM, and its author
+::
+::    Only a DM: the network authenticates a DM's author, while a channel
+::    post's is whatever the channel's host reports, so in a channel the
+::    text is an ordinary message. Read whoever wrote it, so that one from a
+::    ship that is not the owner is dropped before it could open a request
+::    or start a turn.
+::
+++  approval-order
+  |=  event=incoming-event:v8:a
+  ^-  (unit [who=@p =order:ask])
+  =/  said=(unit [who=@p content=story:v9:dv])
+    ?+  -.event  ~
+      %dm-post  ?.(?=(%ship -.whom.event) ~ `[p.id.key.event content.event])
+      %dm-reply  ?.(?=(%ship -.whom.event) ~ `[p.id.key.event content.event])
+    ==
+  ?~  said  ~
+  ?:  =(our.bowl who.u.said)  ~
+  ::  A command shown as code or quoted is talked about, not given.
+  ?:  (quoted:story content.u.said)  ~
+  =/  order  (read-order:ask (story-to-text:story content.u.said))
+  ?~(order ~ `[who.u.said u.order])
+::  +carry-order: carry out the owner's approval command, answering in the
+::  DM it came from
+::
+::    Anyone else's is dropped unanswered.
+::
+++  carry-order
+  |=  [who=@p =order:ask event=incoming-event:v8:a]
+  ^+  cor
+  ?.  (actor-owner who)  cor
+  =/  heard  (normalize-owned:p our.bowl now.bowl policy event actor-owner)
+  ?~  heard  cor
+  =/  to  to.u.heard
+  ?:  (lte (posted-at:continuity event) (admission-cutoff who to))  cor
+  ::  A request past its lifetime is not looked up, though a reload's
+  ::  catch-up reaches here before anything expires it. Expiring it here
+  ::  instead could decline a DM after an accept this event already sent.
+  =/  live  (live:ask approvals now.bowl)
+  ::  Among several, a bare command could act on a request the owner did
+  ::  not mean, so it lists them instead.
+  ?:  &(?=(~ id.order) (gth ~(wyt by by-id.live) 1))
+    (answer-order to (choices:ask live))
+  =/  found  (pick:ask live [id token]:order)
+  ?~  found  (answer-order to (unknown:ask id.order))
+  =/  [id=@t =approval:t]  u.found
+  =/  address  (address:p (place-to:p [who place]:approval))
+  ?-    action.order
+      %allow
+    =/  granted=policy:t
+      ?~  place.approval
+        policy(dm-grants (~(put in dm-grants.policy) who.approval))
+      =/  ships  (fall (~(get by channel-grants.policy) u.place.approval) ~)
+      %=  policy
+        channel-grants
+          (~(put by channel-grants.policy) u.place.approval (~(put in ships) who.approval))
+      ==
+    ::  The settings save closes the request, sets cutoffs and, for a DM,
+    ::  accepts the ship's pending invitation.
+    =.  cor  (configure granted sibling-moon-owners)
+    =.  approvals  (close:ask approvals id)
+    =.  cor  (note 'approval-allowed' who.approval address id)
+    (answer-order to (confirmation:ask %allow who.approval (place-label place.approval)))
+  ::
+      %reject
+    =.  approvals  (close:ask approvals id)
+    =.  cor  (note 'approval-rejected' who.approval address id)
+    ::  Left pending, the invitation would keep the ship from asking again.
+    =?  cor  ?=(~ place.approval)  (decline-invitation who.approval)
+    (answer-order to (confirmation:ask %reject who.approval (place-label place.approval)))
+  ::
+      %ban
+    ?:  (blocked:messenger who.approval)  (banned who.approval id to)
+    ::  The ban is carried out once %chat has the block, so a refused block
+    ::  leaves the request open.
+    =/  =wire  /approval-ban/(scot %p who.approval)/[id]/(scot %uv (jam to))
+    (emit (block:messenger wire who.approval))
+  ==
+::  +banned: close a blocked ship's requests and take back its DM grant
+::
+++  banned
+  |=  [who=@p id=@t to=destination:t]
+  ^+  cor
+  =/  found  (~(get by by-id.approvals) id)
+  =/  address
+    ?~  found  (scot %p who)
+    (address:p (place-to:p [who place]:u.found))
+  =.  approvals  (keep:ask approvals |=(=approval:t !=(who who.approval)))
+  =?  cor  (~(has in dm-grants.policy) who)
+    (configure policy(dm-grants (~(del in dm-grants.policy) who)) sibling-moon-owners)
+  =.  cor  (decline-invitation who)
+  =.  cor  (note 'approval-banned' who address id)
+  ::  A block refused earlier is no longer the hand's state once one took.
+  =?  error  =(error block-refused)  ''
+  (answer-order to (confirmation:ask %ban who ~))
+::
+++  block-refused  'Messenger rejected a block; inspect the ship log.'
+::
+++  agent-approval-ban
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%approval-ban @ @ @ ~] wire)
+  ?.  ?=(%poke-ack -.sign)  cor
+  =/  who=@p  (slav %p i.t.wire)
+  =/  id  i.t.t.wire
+  =/  to  ;;(destination:t (cue (slav %uv i.t.t.t.wire)))
+  ?~  p.sign  (banned who id to)
+  ::  A second tap's block, sent before the first was acknowledged, is
+  ::  refused because the first took: the ban stands.
+  ?:  (blocked:messenger who)  (banned who id to)
+  %-  (slog 'harness-tlon: block rejected' u.p.sign)
+  =.  cor  (emit (crash:observe bowl %approval-ban u.p.sign))
+  =.  error  block-refused
+  =.  cor  (note 'approval-ban-failed' who (scot %p who) id)
+  (answer-order to (block-failed:ask who))
+::  +answer-order: the owner's reply to an approval command, outside a turn
+::
+++  answer-order
+  |=  [to=destination:t text=@t]
+  ^+  cor
+  ::  The owner's first post in the DM the card opened makes %chat add a
+  ::  join message as [our now] in this same event; a reply with that id
+  ::  would be dropped from the bot's own copy of the DM.
+  =.  last-sent  (next-message-stamp:p +(now.bowl) last-sent)
+  (emit (publish:messenger /approval-reply/(scot %da last-sent) to text last-sent ~))
+::
+++  agent-approval-reply
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%approval-reply @ ~] wire)
+  ?.  ?=(%poke-ack -.sign)  cor
+  ?~  p.sign  cor
+  %-  (slog 'harness-tlon: approval command reply rejected' u.p.sign)
+  =.  cor  (emit (crash:observe bowl %approval-reply u.p.sign))
+  cor(error 'Messenger rejected an approval command reply; inspect the ship log.')
+::  +place-label: a request's channel as a reply names it, or ~ for a DM
+::
+++  place-label
+  |=  =place:t
+  ^-  (unit @t)
+  ?~  place  ~
+  `(channel-label:ask (address:p [%channel u.place ~]) name.u.place (approval-channel place))
+::  +approval-channel: a channel's title and its group's, as the card names
+::  them; ~ for a DM
+::
+++  approval-channel
+  |=  =place:t
+  ^-  (unit [channel=@t group=(unit @t)])
+  ?~  place  ~
+  =/  named=(list [channel=@t group=@t])
+    ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)  ~
+    %+  murn  ~(tap by groups:~(. directory:permissions bowl))
+    |=  [* group=group:v9:gv]
+    =/  channel  (~(get by channels.group) u.place)
+    ?~  channel  ~
+    `[title.meta.u.channel title.meta.group]
+  ?~  named  `[name.u.place ~]
+  :+  ~
+    ?:(=('' channel.i.named) name.u.place channel.i.named)
+  ?:(=('' group.i.named) ~ `group.i.named)
+::  +approval-preview: the text of the message that opened a request
+::
+::    A DM's first message comes as an invitation; its text is on the ship.
+::
+++  approval-preview
+  |=  [who=@p event=incoming-event:v8:a cutoff=@da]
+  ^-  (unit @t)
+  =/  text=(unit @t)
+    ?+  -.event  ~
+      %dm-post  `(story-to-text:story content.event)
+      %dm-reply  `(story-to-text:story content.event)
+      %post  `(story-to-text:story content.event)
+      %reply  `(story-to-text:story content.event)
+        %dm-invite
+      =/  posts  (mole |.((invitation-posts:messenger who cutoff)))
+      ?~  posts  ~
+      ?~  u.posts  ~
+      =/  last  (rear u.posts)
+      ?.  ?=(%dm-post -.last)  ~
+      `(story-to-text:story content.last)
+    ==
+  ?:  |(?=(~ text) =('' u.text))  ~
+  `(preview:ask u.text)
 ::
 ++  saved-config
   |=  sid=@t
@@ -3292,7 +3864,9 @@
       :~  'at '
           (address:p to.u.lane)
           ', shared with everyone in that channel. Each message there begins'
-          ' with the ship that sent it and a colon'
+          ' with the ship that sent it, then its display name in Contacts in'
+          ' parentheses when it has one, and a colon. A display name is a'
+          ' label, not identity or permission'
       ==
     ==
   =.  system.config
@@ -3361,7 +3935,8 @@
     |=  [[id=@uv job=job:t] engine=_cor]
     ?.  &(=(sid sid.job) !=(%error stage.job))  engine
     (bind-job:engine id job)
-  ?~  (waiting sid)  cor
+  ::  An importer can open a route with neither an input nor a Steward edit.
+  ?:  &(?=(~ (waiting sid)) (lien ~(val by jobs) |=(=job:t =(sid sid.job))))  cor
   (bind-route sid)
 ::
 ++  bind-job
@@ -3464,6 +4039,10 @@
     =/  attempt  attempt:(get-control:hd hands id)
     ?:  =(%claim stage.delivery)
       ?.  =(%claimed status.u.publication)  engine
+      ?:  &(=(no-reply external.delivery) =(attempt attempt.delivery))
+        (abandon:engine id attempt kind.u.publication)
+      =?  deliveries.engine  =(no-reply external.delivery)
+        (~(put by deliveries.engine) id delivery(external ''))
       ::  The persisted adapter stage proves dispatch never happened. A
       ::  delayed original claim fact is fenced by +claimed's stage check.
       =/  result
@@ -3533,6 +4112,8 @@
     |=  [id=@uv delivery=delivery:t]
     =/  publication  (~(get by outbox.hands) id)
     ?~  publication  |
+    ::  Recovery, not each head fact, sends an abandonment again.
+    ?:  =(no-reply external.delivery)  =(%claimed status.u.publication)
     ?:  =(%pending status.u.publication)  =(%claim stage.delivery)
     ?=(?(%claimed %uncertain) status.u.publication)
   ::  Only runnable Tlon publications need ordering. Retained receipts and
@@ -3643,9 +4224,12 @@
       ==
     ?~  base  engine
     =/  payload  (payload:lens-codec u.base to.u.lane observation now.bowl)
+    ::  A silent run has no publication to wait for.
     =/  final=?
-      ?&  ?=(^ publication)
-          ?=(?(%delivered %failed %abandoned) status.u.publication)
+      ?|  (ended-silent:hd hands id)
+          ?&  ?=(^ publication)
+              ?=(?(%delivered %failed %abandoned) status.u.publication)
+          ==
       ==
     =/  record=lens-record:t
       [sid signature publication-hash payload final %failed 0 `now.bowl]
@@ -3719,6 +4303,8 @@
   ^+  cor
   =/  delivery  (~(get by deliveries) id)
   ?.  &(?=(^ delivery) =(%claim stage.u.delivery))  cor
+  ::  A late claim result must not reopen a reply being abandoned.
+  ?:  =(no-reply external.u.delivery)  cor
   ?>  ?=(%o -.result)
   =/  acquired  (~(get by p.result) 'acquired')
   ?.  =(`[%b &] acquired)  cor(error 'Publication already claimed; reconcile it before retrying.')
@@ -3740,6 +4326,12 @@
       ==
     =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed ''])
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
+  ::  Nothing has been sent, so a reply the bot chose not to give, or a
+  ::  failure notice it need not give, is abandoned at this attempt. The
+  ::  entry lets recovery find it until the ledger has it.
+  ?:  (silent hands publication u.lane)
+    =.  deliveries  (~(put by deliveries) id [attempt %claim %uncertain no-reply])
+    (abandon id attempt kind.publication)
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   =/  external=@t  (rap 3 (scot %p our.bowl) '/' (scot %da last-sent) ~)
   ::  Persist the attempt and external identity before emitting Messenger work.
@@ -3765,4 +4357,51 @@
     last-sent
     blob
   ==
+::  The external value of a claimed delivery being abandoned unsent. An
+::  ordinary claim's is empty.
+::
+++  no-reply  'no-reply'
+::  A publication the bot may leave unsent, for a channel message heard
+::  without a mention, outside a schedule: a failure notice, or a reply that
+::  says nothing.
+::
+++  silent
+  |=  [hands=state:hh publication=publication:hh lane=lane:t]
+  ^-  ?
+  =/  observation  (~(get by observations.hands) input.publication)
+  ?&  ?=(%channel -.to.lane)
+      ?=(~ (scheduled sid.publication))
+      ?=(^ observation)
+      (unaddressed:hd event.u.observation)
+      ?|  =(%failure kind.publication)
+          &(=(%reply kind.publication) (silent-reply:hl body.publication))
+      ==
+  ==
+::
+++  abandon
+  |=  [id=@uv attempt=@ud kind=?(%reply %failure %cancelled)]
+  ^+  cor
+  =/  reason=@t
+    ?:  =(%failure kind)  'The run failed on a message that did not mention the bot.'
+    'The bot chose not to reply.'
+  (hand %resolve id [%resolve 'tlon' id attempt %abandoned '' reason])
+::  The ledger's answer to +abandon. A refused request changes nothing in
+::  the ledger, so no head fact follows to retry it.
+::
+++  abandoned
+  |=  [id=@uv result=(each json @t)]
+  ^+  cor
+  =/  delivery  (~(get by deliveries) id)
+  ?:  ?=(%& -.result)
+    ?~  delivery  reconcile
+    ?>  ?=(%o -.p.result)
+    ::  The resolution advanced the attempt.
+    =/  attempt  (ni:dejs:format (~(got by p.p.result) 'attempt'))
+    ?.  =(attempt +(attempt.u.delivery))  cor
+    reconcile(deliveries (~(del by deliveries) id))
+  =/  publication  (~(get by outbox:ledger) id)
+  ?:  |(?=(~ publication) (terminal:hd status.u.publication))
+    reconcile(deliveries (~(del by deliveries) id))
+  =.  cor  recover
+  cor(error p.result)
 --

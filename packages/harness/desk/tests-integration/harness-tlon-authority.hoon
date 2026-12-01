@@ -6,10 +6,10 @@
 /=  adapter  /app/harness-tlon
 |%
 ++  fixture
-  ^-  state-5:t
-  =/  s=state-5:t  *state-5:t
+  ^-  state-7:t
+  =/  s=state-7:t  *state-7:t
   =.  owner-initialized.s  1
-  =.  policy.s  [& `~nec ~ %mentions ~ ~]
+  =.  policy.s  [& `~nec ~ %mentions ~ ~ ~ ~]
   =.  lanes.s  (my ~[['source' [[%dm ~nec ~] 1 ~[%web]]]])
   s(routes (my ~[['source' ['binding' %ready]]]))
 ++  job
@@ -27,12 +27,24 @@
 ::  Each read starts from a fresh bowl and a fresh load of .saved.
 ::
 ++  read
-  |=  [saved=state-5:t sid=@t job=(unit schedule:c) allowed=? admin=?]
+  |=  [saved=state-7:t sid=@t job=(unit schedule:c) allowed=? admin=?]
   (read-as saved sid job allowed admin ~)
 ::  With .speaker, ask for that speaker's authority rather than the lane's.
 ::
 ++  read-as
-  |=  [saved=state-5:t sid=@t job=(unit schedule:c) allowed=? admin=? speaker=(unit @p)]
+  |=  [saved=state-7:t sid=@t job=(unit schedule:c) allowed=? admin=? speaker=(unit @p)]
+  %^  peek-with  saved  job
+  :-  allowed
+  ?:  admin  /x/admin/[sid]
+  ?~  speaker  /x/authority/[sid]
+  /x/authority/[sid]/(scot %p u.speaker)
+::  Whether .who may change .sid's settings.
+::
+++  read-settings
+  |=  [saved=state-7:t sid=@t job=(unit schedule:c) allowed=? who=@p]
+  (peek-with saved job allowed /x/settings/[sid]/(scot %p who))
+++  peek-with
+  |=  [saved=state-7:t job=(unit schedule:c) allowed=? peek=path]
   =/  m  (mare ,vase)
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.9.10))
@@ -54,10 +66,6 @@
     ~
   ;<  *  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
-  =/  peek
-    ?:  admin  /x/admin/[sid]
-    ?~  speaker  /x/authority/[sid]
-    /x/authority/[sid]/(scot %p u.speaker)
   ;<  =cage  bind:m  (got-peek peek)
   (pure:m q.cage)
 ::  Compare nouns only, as before: the peeked vase carries the agent's type.
@@ -101,7 +109,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  s  fixture
-  =.  policy.s  [& ~ (my ~[[~nec ~[%web]]]) %mentions ~ ~]
+  =.  policy.s  [& ~ (my ~[[~nec ~[%web]]]) %mentions ~ ~ ~ ~]
   =/  ceiling  `hand-authority:ad`[& `~[%web %tlon-read %tlon-write]]
   ;<  ~  bind:m  (equal !>(ceiling) (read-as s 'source' ~ & | `~nec))
   ;<  ~  bind:m  (equal !>(ceiling) (read s 'source' ~ & |))
@@ -116,8 +124,8 @@
   =.  seats.group  (my ~[[~bus `seat:v9:g`[~ ~2026.9.9]]])
   group(channels (my ~[[[%chat ~lux %test] *channel:v9:g]]))
 ++  with-lanes
-  |=  [s=state-5:t actor=@p tools=(list tool-grant:h)]
-  ^-  state-5:t
+  |=  [s=state-7:t actor=@p tools=(list tool-grant:h)]
+  ^-  state-7:t
   =/  lanes=(list [@t lane:t])
     :~  ['dm' [[%dm actor ~] 1 tools]]
         ['room' [[%channel [%chat ~lux %test] ~] 1 tools]]
@@ -130,7 +138,7 @@
 ::  Each lane is read as its own actor, the speaker a turn would carry.
 ::
 ++  ex-ceilings
-  |=  [s=state-5:t actor=@p ceiling=(unit (list tool-grant:h))]
+  |=  [s=state-7:t actor=@p ceiling=(unit (list tool-grant:h))]
   =/  m  (mare ,~)
   ^-  form:m
   =/  expected  `hand-authority:ad`[& ceiling]
@@ -187,7 +195,7 @@
 ::  One channel lane saved with the owner's tools. Any member may speak there.
 ::
 ++  shared-room
-  ^-  state-5:t
+  ^-  state-7:t
   =/  s  fixture
   =.  channels.policy.s  (my ~[[[%chat ~lux %test] [%mentions &]]])
   =.  lanes.s
@@ -296,12 +304,26 @@
     (read s 'run' `j(actor '~bus') & |)
   ;<  ~  bind:m  (equal !>(`hand-authority:ad`[| ~]) (read s 'run' `j(actor '~dev') & |))
   (equal !>(`hand-authority:ad`[| ~]) (read s 'run' `j(actor 'nobody') & |))
+::  A scheduled run's ceiling is its schedule's, the owner's included, so
+::  its settings and memory answer to its actor's ownership instead: the
+::  owner's live run may change them, a guest's run may not, and neither
+::  may once the schedule's authority is gone.
+::
+++  test-only-the-owners-live-scheduled-run-may-change-settings
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  shared-room
+  =/  j  job
+  ;<  ~  bind:m  (equal !>(&) (read-settings s 'run' `j & ~nec))
+  ;<  ~  bind:m  (equal !>(|) (read-settings s 'run' `j(actor '~bus') & ~bus))
+  (equal !>(|) (read-settings s 'run' `j | ~nec))
 ::  One mention in chat/~lux/test from .who, after the room's route is ready.
 ::  The room's one identity leads to its shared session.
 ::
 ++  admit
   |=  who=@p
-  =/  m  (mare ,state-5:t)
+  =/  m  (mare ,state-7:t)
   ^-  form:m
   =/  s  shared-room
   =/  to=destination:t  [%channel [%chat ~lux %test] ~]
@@ -333,15 +355,15 @@
   ;<  ~  bind:m  head-connected
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-5:t vase))
+  (pure:m !<(state-7:t vase))
 ++  test-speaker-who-cannot-read-the-channel-is-not-admitted-to-a-ready-route
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  member=state-5:t  bind:m  (admit ~bus)
-  ;<  outsider=state-5:t  bind:m  (admit ~dev)
+  ;<  member=state-7:t  bind:m  (admit ~bus)
+  ;<  outsider=state-7:t  bind:m  (admit ~dev)
   =/  messages
-    |=  saved=state-5:t
+    |=  saved=state-7:t
     (skim notices.saved |=(n=notice:t =('message' kind.n)))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.member)) !>(1))
   ;<  ~  bind:m  (ex-equal !>((lent (messages member))) !>(1))
