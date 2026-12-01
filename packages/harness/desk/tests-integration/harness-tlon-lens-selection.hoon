@@ -32,8 +32,8 @@
 ++  seconds  |=([from=@ud to=@ud] (turn (gulf from to) |=(n=@ud (add t0 (mul n ~s1)))))
 ++  adapter-state
   |=  bindings=(list @t)
-  ^-  state-7:t
-  =/  s=state-7:t  *state-7:t
+  ^-  state-8:t
+  =/  s=state-8:t  *state-8:t
   %=  s
     owner-initialized  1
     policy  [& `~nec ~ %mentions ~ ~ ~ ~]
@@ -75,7 +75,7 @@
   ^-  form:m
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  (pure:m ~(key by records.lens:!<(state-7:t vase)))
+  (pure:m ~(key by records.lens:!<(state-8:t vase)))
 ::  64 in 'old', one second apart, and the newest in 'new'.
 ::
 ++  two-bindings
@@ -144,7 +144,7 @@
   ;<  ~  bind:m  (start db ~['room'])
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  =/  record  (~(got by records.lens:!<(state-7:t vase)) failed)
+  =/  record  (~(got by records.lens:!<(state-8:t vase)) failed)
   (ex-equal !>(final.record) !>(&))
 ::  A silent run has no publication to settle, so its record is final once
 ::  the run completed; a running one is not.
@@ -161,7 +161,7 @@
   ;<  ~  bind:m  (start db ~['room'])
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  =/  records  records.lens:!<(state-7:t vase)
+  =/  records  records.lens:!<(state-8:t vase)
   ;<  ~  bind:m  (ex-equal !>(final:(~(got by records) silent)) !>(&))
   (ex-equal !>(final:(~(got by records) running)) !>(|))
 --
