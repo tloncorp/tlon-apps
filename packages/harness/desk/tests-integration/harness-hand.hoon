@@ -1732,9 +1732,10 @@
   ;<  ~  bind:m  (ex-equal !>(model) !>('backup'))
   (ex-equal !>((told retried)) !>(&))
 ::  A size rejection compacts and resumes the same input: the compaction
-::  request is not told, the resumed turn is.
+::  request is not told, the resumed turn is, and its NO_REPLY finishes the
+::  input with nothing to publish.
 ::
-++  test-the-turn-resumed-after-size-recovery-is-told-and-its-compaction-is-not
+++  test-the-turn-resumed-after-size-recovery-is-told-and-ends-silent
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -1758,8 +1759,11 @@
   ;<  ~  bind:m  (ex-equal !>((told heard)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((kind compacting)) !>(%compaction))
   ;<  ~  bind:m  (ex-equal !>((told compacting)) !>(|))
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests resumed)) (answer 'NO_REPLY' ~))
+  ;<  after=state-0  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((kind resumed)) !>(%turn))
-  (ex-equal !>((told resumed)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((told resumed)) !>(&))
+  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
 ::  A mention, a DM and a Lens retry are always answered.
 ::
 ++  test-a-mention-a-dm-and-a-lens-retry-are-not-told-they-may-stay-quiet
@@ -1846,4 +1850,265 @@
   ;<  ~  bind:m  (load talked lane-scry)
   ;<  compacted=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v3' '/compact')
   (ex-equal !>((told compacted)) !>(|))
+::  .who's .event in .sid, after .saved loads, answered with .response.
+::  Returns the cards the answer produced and the state after.
+::
+++  answered
+  |=  [saved=state-0 sid=@t who=@t event=@t response=sign-arvo]
+  =/  m  (mare ,[caz=(list card) after=state-0])
+  ^-  form:m
+  ;<  ~  bind:m  (load saved lane-scry)
+  ;<  heard=(list card)  bind:m  (hear sid who event '~nec: see you all then')
+  ;<  caz=(list card)  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) response)
+  ;<  after=state-0  bind:m  get-state
+  (pure:m caz after)
+::  How .event in .sid settled in .saved: its phase, its outbox record, and
+::  whether .sid still works on an input.
+::
+++  ended
+  |=  [saved=state-0 sid=@t event=@t]
+  ^-  [phase=phase:hh publication=(unit [?(%reply %failure %cancelled) @t]) busy=?]
+  =/  id  (input-id:hd sid event)
+  =/  publication  (~(get by outbox.hands.saved) id)
+  :+  phase:(~(got by observations.hands.saved) id)
+    ?~(publication ~ `[kind body]:u.publication)
+  (~(has by active.hands.saved) sid)
+::  The run report of .event in .sid, if it has one.
+::
+++  report-of
+  |=  [sid=@t event=@t]
+  =/  m  (mare ,(unit (map @t json)))
+  ^-  form:m
+  ;<  =cage  bind:m  (got-peek /x/run/[sid]/(scot %uv (input-id:hd sid event)))
+  =/  report  !<((unit json) q.cage)
+  ?~  report  (pure:m ~)
+  ?>  ?=(%o -.u.report)
+  (pure:m `p.u.report)
+++  overloaded
+  ^-  sign-arvo
+  =/  body  '{"error":"overloaded"}'
+  [%iris %http-response %finished [503 ~] `['application/json' (as-octs:mimes:html body)]]
+::  A Chat Completions answer with no text cut off at the output limit.
+::
+++  cut-off
+  ^-  sign-arvo
+  =/  body
+    '{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}]}'
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+++  silent-turn  [%completed ~ |]
+::  An unmentioned message answered with nothing, NO_REPLY or a near miss of
+::  it is finished with nothing to publish, and its run reports no reply.
+::
+++  test-an-unmentioned-message-answered-with-nothing-is-not-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  quiet
+    |=  text=@t
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  [* after=state-0]  bind:n
+      (answered talked 'room' '~nec' 'unaddressed/0v2' (answer text ~))
+    ;<  ~  bind:n  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
+    ;<  report=(unit (map @t json))  bind:n  (report-of 'room' 'unaddressed/0v2')
+    (ex-equal !>((~(got by (need report)) 'status')) !>(`json`[%s 'no_reply']))
+  ;<  ~  bind:m  (quiet '')
+  ;<  ~  bind:m  (quiet 'NO_REPLY')
+  (quiet '**no_reply**')
+::  The same answers to a mention, a DM and a Lens retry are published.
+::
+++  test-nothing-or-no-reply-to-a-mention-a-dm-or-a-lens-retry-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  sent
+    |=  [sid=@t who=@t event=@t text=@t]
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  [* after=state-0]  bind:n  (answered talked sid who event (answer text ~))
+    (ex-equal !>((ended after sid event)) !>([%completed `[%reply text] |]))
+  ;<  ~  bind:m  (sent 'room' '~nec' '0v2' 'NO_REPLY')
+  ;<  ~  bind:m  (sent 'room' '~nec' '0v2' '')
+  ;<  ~  bind:m  (sent 'dm' '~bus' '0v2' 'NO_REPLY')
+  (sent 'room' '~nec' 'lens-retry/0v2' 'NO_REPLY')
+::  A failure on an unmentioned message is finished with nothing to publish;
+::  its run reports the error.
+::
+++  test-a-failure-on-an-unmentioned-message-is-not-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* after=state-0]  bind:m
+    (answered talked 'room' '~nec' 'unaddressed/0v2' overloaded)
+  ;<  ~  bind:m
+    (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>([%failed ~ |]))
+  ;<  report=(unit (map @t json))  bind:m  (report-of 'room' 'unaddressed/0v2')
+  ;<  ~  bind:m  (ex-equal !>((~(got by (need report)) 'status')) !>(`json`[%s 'error']))
+  (ex-equal !>(?=([~ %s *] (~(get by (need report)) 'error'))) !>(&))
+::  A failure on a mention is published.
+::
+++  test-a-failure-on-a-mention-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* after=state-0]  bind:m  (answered talked 'room' '~nec' '0v2' overloaded)
+  =/  settled  (ended after 'room' '0v2')
+  ;<  ~  bind:m  (ex-equal !>(phase.settled) !>(%failed))
+  (ex-equal !>(?=([~ %failure *] publication.settled)) !>(&))
+::  A scheduled run's failure is published for the schedule's retry, even for
+::  an input that carries the prefix.
+::
+++  test-a-scheduled-runs-failure-on-a-marked-input-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  talked
+  =/  act=action:c
+    :*  %add  0v1  'room'  '~nec'  %prompt
+        %-  pairs:enjs:format
+        :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check status']
+            ['runs' %s '2']
+        ==
+    ==
+  =/  job  (create:schedule act ['tlon' 'chat/~lux/test' 'room' ~['~nec'] &] ~ t0)
+  =.  schedules.saved  (my ~[[0v1 job]])
+  =.  sessions.saved
+    (~(put by sessions.saved) run-sid.job [~[[%config-replaced defaults.saved]] 1])
+  =.  bindings.hands.saved
+    %+  ~(put by bindings.hands.saved)  run-sid.job
+    ['tlon' 'chat/~lux/test' run-sid.job ~['~nec'] &]
+  ;<  [* after=state-0]  bind:m
+    (answered saved run-sid.job '~nec' 'unaddressed/0v2' overloaded)
+  =/  settled  (ended after run-sid.job 'unaddressed/0v2')
+  ;<  ~  bind:m  (ex-equal !>(phase.settled) !>(%failed))
+  (ex-equal !>(?=([~ %failure *] publication.settled)) !>(&))
+::  A cancellation of an unmentioned turn is published. The input queued
+::  behind it is cancelled before it ran, and has no run report.
+::
+++  test-a-cancelled-unmentioned-turn-is-published-and-a-cancelled-queued-input-has-no-report
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load talked lane-scry)
+  ;<  *  bind:m  (hear 'room' '~nec' 'unaddressed/0v2' '~nec: see you all then')
+  ;<  *  bind:m  (hear 'room' '~nec' 'unaddressed/0v3' '~nec: bye')
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'room']))
+  ;<  after=state-0  bind:m  get-state
+  ;<  ~  bind:m
+    %+  ex-equal  !>((ended after 'room' 'unaddressed/0v2'))
+    !>([%cancelled `[%cancelled 'Work was cancelled.'] |])
+  ;<  ~  bind:m
+    (ex-equal !>((ended after 'room' 'unaddressed/0v3')) !>([%cancelled ~ |]))
+  ;<  report=(unit (map @t json))  bind:m  (report-of 'room' 'unaddressed/0v3')
+  (ex-equal !>(report) !>(`(unit (map @t json))`~))
+::  A mention queued behind an unmentioned turn runs once that turn ends
+::  silent, and its answer is published.
+::
+++  test-a-mention-queued-behind-a-silent-turn-is-answered-after-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load talked lane-scry)
+  ;<  heard=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v2' '~nec: see you all then')
+  ;<  queued=(list card)  bind:m  (hear 'room' '~nec' '0v3' '~nec: what is on Friday?')
+  ;<  next=(list card)  bind:m
+    (do-arvo wire:(snag 0 (model-requests heard)) (answer 'NO_REPLY' ~))
+  ;<  silent=state-0  bind:m  get-state
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests next)) (answer 'The release.' ~))
+  ;<  after=state-0  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((model-requests queued)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((ended silent 'room' 'unaddressed/0v2')) !>([%completed ~ &]))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((~(get by active.hands.silent) 'room'))
+    !>(`(input-id:hd 'room' '0v3'))
+  ;<  ~  bind:m  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
+  (ex-equal !>((ended after 'room' '0v3')) !>([%completed `[%reply 'The release.'] |]))
+::  An unmentioned turn's clean empty answer, on the Chat Completions stream
+::  or the Anthropic route, is its answer: it settles silent without asking
+::  a fallback model.
+::
+++  test-an-unmentioned-empty-answer-settles-silent-without-a-fallback-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  quiet
+    |=  [url=@t type=@t body=@t]
+    =/  n  (mare ,~)
+    ^-  form:n
+    =/  cfg  defaults:conversations
+    =.  url.cfg  url
+    =.  key.cfg  'fixture-key'
+    =.  fallbacks.cfg  ~[['openrouter' 'backup']]
+    =/  empty=sign-arvo
+      [%iris %http-response %finished [200 ~] `[type (as-octs:mimes:html body)]]
+    ;<  [caz=(list card) after=state-0]  bind:n
+      %:  answered
+        (chatted cfg '~nec: The release is on Friday.' 'Noted.')
+        'room'  '~nec'  'unaddressed/0v2'  empty
+      ==
+    ;<  ~  bind:n  (ex-equal !>((model-requests caz)) !>(~))
+    (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
+  ;<  ~  bind:m
+    %^  quiet  'https://openrouter.ai/api/v1/chat/completions'  'text/event-stream'
+    'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0a'
+  %^  quiet  'https://api.anthropic.com/v1/messages'  'application/json'
+  '{"type":"message","content":[],"stop_reason":"end_turn","usage":{"input_tokens":30,"output_tokens":0}}'
+::  An unmentioned turn that continues after a fallback or a tool call ends
+::  silent on its final answer.
+::
+++  test-an-unmentioned-turn-ends-silent-after-a-fallback
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  defaults:conversations
+  =.  fallbacks.cfg  ~[['openrouter' 'backup']]
+  ;<  [caz=(list card) *]  bind:m
+    %:  answered
+      (chatted cfg '~nec: The release is on Friday.' 'Noted.')
+      'room'  '~nec'  'unaddressed/0v2'  overloaded
+    ==
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests caz)) (answer 'NO_REPLY' ~))
+  ;<  after=state-0  bind:m  get-state
+  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
+++  test-an-unmentioned-turn-ends-silent-after-a-tool-call
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) *]  bind:m
+    %:  answered  talked  'room'  '~nec'  'unaddressed/0v2'
+      (answer '' ~[['1' 'no_such_tool' '{}']])
+    ==
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests caz)) (answer 'NO_REPLY' ~))
+  ;<  after=state-0  bind:m  get-state
+  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
+::  A rate limit on an unmentioned turn still moves to the fallback model.
+::
+++  test-a-rate-limited-unmentioned-turn-still-fails-over
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  defaults:conversations
+  =.  fallbacks.cfg  ~[['openrouter' 'backup']]
+  =/  limited=sign-arvo
+    =/  body  '{"error":{"message":"Rate limit exceeded","code":429}}'
+    [%iris %http-response %finished [429 ~] `['application/json' (as-octs:mimes:html body)]]
+  ;<  [caz=(list card) *]  bind:m
+    %:  answered
+      (chatted cfg '~nec: The release is on Friday.' 'Noted.')
+      'room'  '~nec'  'unaddressed/0v2'  limited
+    ==
+  =/  model
+    %.  (need (de:json:html body:(snag 0 (model-requests caz))))
+    (ot:dejs:format ~[model+so:dejs:format])
+  (ex-equal !>(model) !>('backup'))
+::  A blank answer cut off at the output limit is not a choice to stay quiet:
+::  the head publishes it, and the Tlon hand leaves it unsent by its text.
+::
+++  test-an-unmentioned-blank-answer-cut-off-at-its-limit-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* after=state-0]  bind:m
+    (answered talked 'room' '~nec' 'unaddressed/0v2' cut-off)
+  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>([%completed `[%reply ''] |]))
 --

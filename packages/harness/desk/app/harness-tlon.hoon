@@ -4891,9 +4891,11 @@
       ==
     ?~  base  engine
     =/  payload  (payload:lens-codec u.base to.u.lane observation now.bowl)
-    ::  A silent run has no publication to wait for.
+    ::  A silent run, or a failure on a message the bot may leave
+    ::  unanswered, has no publication to wait for.
     =/  final=?
       ?|  (ended-silent:hd hands id)
+          &(=(%failed phase.observation) ?=(~ publication))
           ?&  ?=(^ publication)
               ?=(?(%delivered %failed %abandoned) status.u.publication)
           ==

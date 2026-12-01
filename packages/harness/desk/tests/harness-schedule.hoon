@@ -341,7 +341,7 @@
   ?>  ?=(%& -.seen)
   =/  input  (input-id:hd run-sid.j 'event')
   =/  running  (start:hd db.p.seen run-sid.j input)
-  =/  silent  (finish-silent:hd running run-sid.j)
+  =/  silent  (finish-silent:hd running run-sid.j %completed)
   =/  value  (job-value:schedule j(last `input))
   ;:  weld
       (expect !>((busy:schedule value (ix running))))

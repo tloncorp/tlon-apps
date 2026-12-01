@@ -164,4 +164,51 @@
   =/  records  records.lens:!<(state-8:t vase)
   ;<  ~  bind:m  (ex-equal !>(final:(~(got by records) silent)) !>(&))
   (ex-equal !>(final:(~(got by records) running)) !>(|))
+::  A failure with no publication, on a message the bot may leave
+::  unanswered, has nothing to settle either: its record is final, and a
+::  later change to its conversation makes no new version of it.
+::
+++  test-a-failure-with-no-publication-makes-its-lens-record-final
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  db  (observe *state:hh 'room' ~[t0])
+  =/  failed  (id 'room' t0)
+  =.  observations.db
+    (~(jab by observations.db) failed |=(o=observation:hh o(phase %failed)))
+  ;<  ~  bind:m  (start db ~['room'])
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
+  ;<  first=vase  bind:m  get-save
+  =/  record  (~(got by records.lens:!<(state-8:t first)) failed)
+  ;<  ~  bind:m  (ex-equal !>(final.record) !>(&))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  (lien path |=(a=@ta =(%head a)))
+      `!>(`[revision=@ud view=view:h next=(unit step:h)]`[1 *view:h ~])
+    ((scry db) path)
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
+  ;<  again=vase  bind:m  get-save
+  (ex-equal !>((~(got by records.lens:!<(state-8:t again)) failed)) !>(record))
+::  An input cancelled while it waited never ran, so the head has no run for
+::  it and the adapter keeps no record of it.
+::
+++  test-a-cancelled-input-with-no-run-has-no-lens-record
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  db  (observe *state:hh 'room' ~[t0])
+  =/  cancelled  (id 'room' t0)
+  =.  observations.db
+    (~(jab by observations.db) cancelled |=(o=observation:hh o(phase %cancelled)))
+  ;<  ~  bind:m  (start db ~['room'])
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  (lien path |=(a=@ta =(%run a)))  `!>(`(unit json)`~)
+    ((scry db) path)
+  ;<  kept=(set input-id:h)  bind:m  invalidate
+  (ex-equal !>((~(has in kept) cancelled)) !>(|))
 --
