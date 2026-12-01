@@ -206,7 +206,8 @@
   ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('second'))
   (ex-equal !>((model-sent backup)) !>('second-backup'))
 ::  A client that reads the record, changes the tools and sends it back
-::  leaves the session following the defaults; model fields pin it.
+::  leaves the session following the defaults. Sending it back with only a
+::  new model pins it to the settings in use with that model, as /model does.
 ::
 ++  test-configure-pins-only-with-model-fields
   %-  eval-mare
@@ -222,22 +223,17 @@
     (en:json:html (pairs:enjs:format ~[['sessionId' %s 'fixture'] ['config' record]]))
   ;<  *  bind:m  (do-rpc 2 'harness/session/configure' (params [%o changed-tools]))
   ;<  rewritten=view:h  bind:m  (get-head 'fixture')
-  =/  with-model
-    %-  ~(gas by changed-tools)
-    :~  ['url' %s url:base]
-        ['model' %s 'configured']
-        ['headers' [%a ~]]
-        ['max-context' (numb:enjs:format 50.000)]
-    ==
+  =/  with-model  (~(put by changed-tools) 'model' [%s 'configured'])
   ;<  *  bind:m  (do-rpc 3 'harness/session/configure' (params [%o with-model]))
   ;<  configured=view:h  bind:m  (get-head 'fixture')
   ;<  ~  bind:m  (ex-equal !>((get:j record 'model')) !>(`(unit json)`~))
   =/  in-use  (pairs:enjs:format ~[['url' %s url:base] ['model' %s 'first']])
   ;<  ~  bind:m  (ex-equal !>((get:j record 'model-in-use')) !>(`(unit json)`[~ in-use]))
-  =/  rewritten-own  following
-  ;<  ~  bind:m  (ex-equal !>(own.rewritten) !>(rewritten-own(tools ~[%skills])))
-  ;<  ~  bind:m  (ex-equal !>(?=(^ model.own.configured)) !>(&))
-  (ex-equal !>(model.config.configured) !>('configured'))
+  =/  own  following
+  ;<  ~  bind:m  (ex-equal !>(own.rewritten) !>(own(tools ~[%skills])))
+  =/  cfg  base
+  =/  pinned  (model-of:hl cfg(model 'configured', max-context fallback-context:policy))
+  (ex-equal !>(own.configured) !>(own(model `pinned, tools ~[%skills])))
 ::  The parent has asked for a subagent and waits for it.
 ::
 ++  parent-log

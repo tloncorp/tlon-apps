@@ -2,7 +2,8 @@
 ::  JSON marks, ACP and snapshots. These are views of nouns, not stored state.
 ::  Provider wire messages live separately in harness-provider.
 /-  h=harness
-/+  hl=harness, routing=harness-model-routing, text=harness-text
+/+  hl=harness, routing=harness-model-routing, text=harness-text,
+    policy=harness-defaults
 |%
 ++  transcript-json
   |=  log=(list event:h)
@@ -452,7 +453,8 @@
     ^-  [session-id:h session-config:h @dr]
     ?>  ?=(%o -.object)
     =/  timeout  (~(get by p.object) 'js-timeout')
-    =/  [key=@t config=session-config:h]  (json-session-config object)
+    ::  Without the session at hand, a model change names every model field.
+    =/  [key=@t config=session-config:h]  (json-session-config object ~)
     ::  These actions carry no credential; harness/credential/set does.
     ?>  =('' key)
     :+  (so:dejs:format (~(got by p.object) 'sid'))
@@ -498,27 +500,50 @@
   :+  ?~(zdr | (bo u.zdr))
     ?~(fallbacks ~ (parse:routing u.fallbacks))
   (decode input)
-::  A session's configuration from a client, with any key it sends. The
-::  model fields are optional together: with any of them the session is
-::  pinned to them, without them it uses the defaults' and takes no key.
+::  A session's configuration from a client, with any key it sends. Any
+::  model field pins the session: the fields left out come from .in-use, the
+::  model settings the session uses now, with the context size kept only for
+::  the same model, as /model does. Without .in-use, url, model, headers and
+::  max-context are required. With no model field the session uses the
+::  defaults' model settings and takes no key.
 ::
 ++  json-session-config
-  |=  input=json
+  |=  [input=json in-use=(unit model-settings:h)]
   ^-  [key=@t session-config:h]
   =,  dejs:format
   ?>  ?=(%o -.input)
+  =/  given  |=(field=@t (~(get by p.input) field))
   =/  key=@t
-    =/  raw  (~(get by p.input) 'key')
+    =/  raw  (given 'key')
     ?~(raw '' (so u.raw))
+  =/  own  ((ot ~[system+so tools+(ar json-grant)]) input)
   =/  pinned
     %+  lien  `(list @t)`~['zdr' 'fallbacks' 'url' 'model' 'headers' 'max-context']
     |=(field=@t (~(has by p.input) field))
   ?.  pinned
     ?>  =('' key)
-    :-  key
-    ^-  session-config:h
-    [~ ((ot ~[system+so tools+(ar json-grant)]) input)]
-  [key (pin:hl (json-config [%o (~(put by p.input) 'key' [%s key])]))]
+    [key `session-config:h`[~ own]]
+  =/  base=model-settings:h
+    ?^  in-use  u.in-use
+    ?>  (levy `(list @t)`~['url' 'model' 'headers' 'max-context'] |=(f=@t (~(has by p.input) f)))
+    *model-settings:h
+  =/  zdr  (given 'zdr')
+  =/  fallbacks  (given 'fallbacks')
+  =/  url  (given 'url')
+  =/  model  (given 'model')
+  =/  headers  (given 'headers')
+  =/  max-context  (given 'max-context')
+  =/  chosen=@t  ?~(model model.base (so u.model))
+  =/  settings=model-settings:h
+    :*  ?~(zdr zdr.base (bo u.zdr))
+        ?~(fallbacks fallbacks.base (parse:routing u.fallbacks))
+        ?~(url url.base (so u.url))
+        chosen
+        ?~(headers headers.base ((ar (ot ~[name+so value+so])) u.headers))
+        ?^  max-context  (ni u.max-context)
+        ?:(=(chosen model.base) max-context.base fallback-context:policy)
+    ==
+  [key `settings own]
 ++  grant-json
   |=  grant=tool-grant:h
   ^-  json

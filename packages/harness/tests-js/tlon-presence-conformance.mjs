@@ -91,18 +91,20 @@ try {
   const prior = await client.call('harness/session/config', { sessionId })
   assert.deepEqual(prior.tools, ['web'], 'owner conversations inherit configured defaults, not the full catalog')
   await client.call('harness/session/configure', { sessionId, config: { ...prior, key: '', tools: ['web'] } })
+  // A DM session from an earlier run has its own model; this one must follow the default.
+  await send('/model default')
+  await until('DM command makes the conversation follow the default', async () => {
+    const current = await client.call('harness/session/config', { sessionId })
+    return !('model' in current) && current['model-in-use'].model === 'first-model'
+  })
   await client.call('harness/defaults/configure', { config: { ...config, url: `${url}/second`, model: 'second-model',
     headers: [{ name: 'x-fixture', value: 'second' }], system: 'Do not replace the existing session instructions.', tools: [] } })
-  assert.equal((await client.call('harness/session/config', { sessionId })).model, 'first-model', 'defaults are not retroactive')
-  await send('/model default')
-  const changed = await until('DM command adopts current model defaults', async () => {
-    const current = await client.call('harness/session/config', { sessionId })
-    return current.model === 'second-model' && current
-  })
-  assert.equal(changed.model, 'second-model')
+  const changed = await client.call('harness/session/config', { sessionId })
+  assert.equal(changed['model-in-use'].model, 'second-model', 'a changed default reaches a conversation that follows it')
+  assert.equal('model' in changed, false)
   assert.equal(changed.system, prior.system)
   assert.deepEqual(changed.tools, ['web'])
-  console.log('PASS explicit model-default adoption preserves instructions and grants')
+  console.log('PASS a changed default reaches a following conversation and keeps its instructions and grants')
   await send('Presence fixture: new provider, then a slow tool')
   await until('existing DM uses new inference configuration', () => requests.length === 2)
   assert.equal(requests[1].url, '/second'); assert.equal(requests[1].body.model, 'second-model'); assert.equal(requests[1].header, 'second')

@@ -3943,7 +3943,8 @@
     (acp-fail rpc '-32602' 'Expected sessionId and config')
   ?.  (~(has by sessions) u.sid)
     (acp-fail rpc '-32602' 'Unknown session')
-  =/  decoded  (mule |.((json-session-config:hj u.raw)))
+  =/  in-use  (model-of:hl config:(replay log:(need-session u.sid)))
+  =/  decoded  (mule |.((json-session-config:hj u.raw `in-use)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid configuration')
   ::  Credentials belong to the shared provider store, never the transcript.

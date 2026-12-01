@@ -149,10 +149,11 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/mcp/configure`
 - `harness/session/config`
 - `harness/session/configure` — the model fields (`zdr`, `fallbacks`, `url`,
-  `model`, `headers`, `max-context`) are optional together. With any of them the
-  session keeps those model settings, and `url`, `model`, `headers` and
-  `max-context` are required; without them it uses the defaults', and a `key`
-  is refused. `harness/session/config` leaves them out for a session that uses
+  `model`, `headers`, `max-context`) are optional. With any of them the session
+  keeps its own model settings: the fields sent, and for the rest the settings
+  it uses now (its own, or the defaults'). Without `max-context`, a different
+  `model` gets the 800,000-token fallback, as `/model <id>` does. Without any
+  model field it uses the defaults', and a `key` is refused. `harness/session/config` leaves them out for a session that uses
   the defaults, and names the model in use in `model-in-use: {url, model}`, so
   a record read and sent back keeps the session as it was.
 - `harness/workspace` — editable artifacts, projects, proposals, tasks and
