@@ -14,6 +14,18 @@
   ::  Reloads and consumed timer wakes must re-arm active jobs. Settled jobs
   ::  alone need no timer or read-triggered sweep; effects still authorize live.
   (lien ~(val by jobs) |=(job=schedule:c =(%active state.job)))
+::  +quiet: how a scheduled prompt's run says it has nothing to deliver. The
+::  head ends the run's instructions with it at dispatch.
+::
+++  quiet
+  ^-  @t
+  %+  rap  3
+  :~  '\0a\0aStaying quiet\0a'
+      'If this run has nothing to deliver, because the brief says to stay '
+      'silent or the condition it checks is not met, reply with exactly '
+      'NO_REPLY and nothing else. Nothing is posted then. Do not send an '
+      'empty reply, and do not post a note saying there is nothing to report.'
+  ==
 ::
 ++  job-value
   |=  job=schedule:c
