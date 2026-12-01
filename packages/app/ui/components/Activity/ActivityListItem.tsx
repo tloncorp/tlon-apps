@@ -187,6 +187,7 @@ function ActivitySummaryHeader({
       </Text>
       {sentTime && (
         <Text size="$label/m" color="$tertiaryText">
+          {logic.makePrettyRelativeDate(new Date(sentTime))} ·{' '}
           {logic.makePrettyTime(new Date(sentTime))}
         </Text>
       )}
