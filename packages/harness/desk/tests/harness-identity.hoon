@@ -352,7 +352,8 @@
 ::
 ++  test-summaries-carry-no-reference
   =/  =view:h  history
-  =/  text  (trip window)
+  ::  the encoded body escapes the window's quotes, so look for its plain start
+  =/  text  "Recent public channel activity"
   ;:  weld
       %-  expect
       !>(?=(~ (find text (trip (en:json:html (payload-with-capture:hp view %compaction ~ ~ | `window))))))
@@ -361,5 +362,34 @@
       %+  expect-eq
         !>((payload-with-capture:hp view %compaction ~ ~ | `window))
       !>((payload:hp view %compaction ~))
+  ==
+::  A request on a connected runner's route carries no reference: its
+::  provider needs each request to begin with the one before it. The same
+::  view on an ordinary route does.
+::
+++  test-a-runner-route-carries-no-reference
+  =/  =view:h  history
+  =/  text  "Recent public channel activity"
+  =/  runner  view(url.config 'connected://laptop')
+  ;:  weld
+      (expect-eq !>((carried runner)) !>((encoded runner &)))
+      (expect !>(?=(~ (find text (trip (en:json:html (carried runner)))))))
+      (expect !>(?=(^ (find text (trip (en:json:html (carried view)))))))
+  ==
+::  A runner route's estimates agree with its dispatch: a reference supplied
+::  or not, the count is the same. On an ordinary route it counts.
+::
+++  test-a-runner-routes-estimates-leave-the-reference-out
+  =/  =view:h  history
+  =/  counts
+    |=  [=view:h reference=(unit @t)]
+    ^-  [@ud @ud @ud]
+    :+  (estimate:hp view %turn ~ reference)
+      (encoded-bytes:hp view %turn ~ reference)
+    (est-tokens:hp view ~ ~ reference)
+  =/  runner  view(url.config 'connected://laptop')
+  ;:  weld
+      (expect-eq !>((counts runner ~)) !>((counts runner `window)))
+      (expect !>(!=((counts view ~) (counts view `window))))
   ==
 --

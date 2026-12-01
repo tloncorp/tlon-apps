@@ -326,7 +326,9 @@ through that hand, and places it as a user message of its own just before
 recalled memory. It counts toward the request estimate as memory does: without
 reported usage it is encoded with the request; with matching reported usage
 the budget's margin covers a change in it. Checkpoint and memory requests carry
-none. A `context-received` event in an older log still replays as a user item.
+none, and neither does any request on a connected runner's route, since its
+provider needs each request to begin with the one before it. A
+`context-received` event in an older log still replays as a user item.
 
 The lexical index uses native maps and ordered maps, removes superseded
 postings, and caps query terms, visited posting nodes and candidate scoring.

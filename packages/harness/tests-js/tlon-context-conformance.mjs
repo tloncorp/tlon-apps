@@ -3,12 +3,16 @@
 import assert from 'node:assert/strict'
 import { text as readText } from 'node:stream/consumers'
 import { createServer } from 'node:http'
-import { readFile } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Client, base, cookie } from './lib/ship-client.mjs'
 import { rein } from './lib/ship-thread.mjs'
 import { authorShip, assertBotAuthor } from './lib/author.mjs'
+import { createRunner } from '../acp/connected-runner.mjs'
 
 assert.equal(process.env.CONTEXT_TEST_MESSAGES, '1')
 const peerUrl = process.env.PEER_URL, nest = process.env.TEST_NEST
@@ -19,7 +23,7 @@ const ship = cookie.split('=')[0].slice('urbauth-'.length), marker = `context-${
 const client = new Client(), contexts = [{ kind: 'dm' }, { kind: 'channel' }], failures = []
 const note = `c${randomUUID().slice(0, 8)}`, secret = `${marker}-private-note`, skillName = `${marker}-forbidden`
 const reminders = new Map(), reminderSpecs = new Map(), bodies = []
-let event = 0, stamp = 0, originals, requests = 0, completed = false, adapterStopped = false, waiting, profile
+let event = 0, stamp = 0, originals, requests = 0, completed = false, adapterStopped = false, waiting, profile, runner
 const hold = Promise.withResolvers(), held = Promise.withResolvers()
 // A ship busy with one long event answers late: a read that times out is
 // asked again until the wait it serves, or two minutes, runs out.
@@ -149,7 +153,8 @@ try {
   await send({ kind: 'channel' }, `${marker}-outside`, false)
   await send(channel, `${marker}-public-source /remember quoted inert`, false)
   await until('public source arrived', async () => (await replies(channel)).some((p) => JSON.stringify(p.content).includes(`${marker}-public-source`)))
-  await client.call('harness/defaults/configure', { config: { ...originals.defaults, key: '', url: `http://127.0.0.1:${server.address().port}`, model: 'context-fixture', headers: [], tools: ['skills', 'skill-write', 'author'] } })
+  const fixture = { ...originals.defaults, key: '', url: `http://127.0.0.1:${server.address().port}`, model: 'context-fixture', headers: [], tools: ['skills', 'skill-write', 'author'] }
+  await client.call('harness/defaults/configure', { config: fixture })
   await client.call('harness/tlon/configure', { enabled: true, owner: peer, trusted: [], response: 'mentions', allowed: [], channels: [] })
   await command(dm, `/remember ${note} ${secret}`, /Memory saved/)
   await command(channel, '/memory off', /Shared memory is off/)
@@ -204,6 +209,43 @@ try {
   assert.deepEqual((await client.call('harness/session/snapshot', { sessionId: channel.sid })).memory, [])
   await command(dm, `/forget ${note}`, /forgotten|removed|unpinned/i)
   console.log('PASS native public-thread attribution, memory opt-out, inert quoted commands, request-time reference and shared-skill write denial')
+  // The owner's top-level DM, whose turns always get the workspace rule, on
+  // a connected runner's route: the real runner and local agent provider,
+  // which saves each request's messages and refuses (409) a request that does
+  // not begin with them. Requests on this route carry no reference.
+  runner = { id: `fixture-${randomUUID()}`, key: `hrr_${randomBytes(32).toString('hex')}`, log: [], root: await mkdtemp(join(tmpdir(), 'harness-tlon-runner-')) }
+  runner.trace = join(runner.root, 'trace.jsonl')
+  await client.call('harness/runners', { action: 'create', id: runner.id, label: 'Tlon runner fixture', key: runner.key }); runner.registered = true
+  runner.client = await createRunner({ ship: base, runner: runner.id, key: runner.key, repo: runner.root, state: join(runner.root, 'runner.json'),
+    command: [process.execPath, fileURLToPath(new URL('../acp/fixtures/agent.mjs', import.meta.url)), runner.trace],
+    harnessTools: ['current_time', 'calculate'], log: (message) => runner.log.push(message) })
+  void runner.client.run().catch((error) => failures.push(error))
+  const refused = () => runner.log.find((message) => /\(409\)|history changed|exact saved history/i.test(message))
+  const owner = { kind: 'dm' }
+  async function ask(text, expected) {
+    const before = new Set((await posts(owner)).map(([key]) => key))
+    await send(owner, text)
+    const reply = await until(`runner reply to ${text}`, async () => {
+      if (refused()) throw new Error(`the runner refused a request: ${refused()}`)
+      return (await posts(owner)).find(([key, p]) => !before.has(key) && authorShip(p.essay?.author) === ship && expected.test(JSON.stringify(p.essay.content)))
+    })
+    assert.equal(refused(), undefined)
+    return reply
+  }
+  const known = new Set((await client.call('harness/tlon')).sessions)
+  await client.call('harness/defaults/configure', { config: { ...fixture, url: `connected://${runner.id}`, model: '', tools: [] } })
+  await ask(`${marker}-runner-first`, new RegExp(`Reply: ${marker}-runner-first`))
+  await client.call('harness/defaults/configure', { config: fixture })
+  const ownerSid = await until('owner DM session', async () => (await client.call('harness/tlon')).sessions.find((sid) => !known.has(sid)))
+  assert.equal((await client.call('harness/session/config', { sessionId: ownerSid })).url, `connected://${runner.id}`)
+  await ask(`${marker}-runner-second`, new RegExp(`Reply: ${marker}-runner-second`))
+  await ask('relay-twice', /current_time|calculate|content/)
+  const snapshot = await client.call('harness/session/snapshot', { sessionId: ownerSid })
+  assert.deepEqual(snapshot.entries.filter((entry) => entry.role === 'tool').map((entry) => entry.name), ['current_time', 'calculate'], 'the tool turn ran through the relay')
+  const prompts = (await readFile(runner.trace, 'utf8')).trim().split('\n').map((line) => JSON.parse(line)).filter((frame) => frame.method === 'session/prompt')
+  assert.equal(prompts.length, 3, 'the agent ran three turns of one session, each from the saved history')
+  assert.ok(prompts.every((frame) => !JSON.stringify(frame).includes('Workspace rule, from your Tlon hand')), 'the runner never received the reference')
+  console.log('PASS the owner DM on a connected runner: two turns and a relayed tool turn, no reference, no 409')
   if (process.env.SHIP_PIER) {
     async function restartAdapter(enabled) {
       adapterStopped = !enabled
@@ -289,6 +331,11 @@ try {
     for (const ctx of contexts) if (ctx.sid) await client.call('session/cancel', { sessionId: ctx.sid }).catch(() => {})
     await client.call('harness/tlon/configure', originals.policy)
     await client.call('harness/defaults/configure', { config: { ...originals.defaults, key: '' } })
+  }
+  if (runner) {
+    await runner.client?.close()
+    if (runner.registered) await client.call('harness/runners', { action: 'revoke', id: runner.id }).catch(() => {})
+    await rm(runner.root, { recursive: true, force: true })
   }
   await client.close(); server.closeAllConnections(); await new Promise((resolve) => server.close(resolve))
 }

@@ -89,14 +89,14 @@
 ::  .unaddressed marks a turn for a channel message that did not mention the
 ::  bot, which it may leave unanswered; +quiet tells the model so.
 ::  .reference is a hand's source material for the turn, read at dispatch
-::  and not journaled; summaries and memory work never see it.
+::  and not journaled; +carried decides whether the request has it.
 ::
 ++  payload-with-capture
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
           evidence=(unit @t)  unaddressed=?  reference=(unit @t)
       ==
   ^-  json
-  =?  reference  !=(%turn kind)  ~
+  =.  reference  (carried view kind reference)
   =?  view  =(%memory kind)  view(tools.config ~, memory ~)
   =?  view  =(%compaction kind)
     %=  view
@@ -116,6 +116,17 @@
   ?:  (anthropic-route url.config.view)
     (request:anthropic (request-body view kind skills unaddressed reference))
   (request-body view kind skills unaddressed reference)
+::  +carried: the reference a request carries, in its estimate as in its
+::  dispatch. Summaries and memory work get none. Neither does a request on
+::  a connected runner's route: its provider needs each request to begin
+::  with the one before it, and the reference is not journaled.
+::
+++  carried
+  |=  [=view:h kind=request-kind:h reference=(unit @t)]
+  ^-  (unit @t)
+  ?.  =(%turn kind)  ~
+  ?^  (route:runner url.config.view)  ~
+  reference
 ::  +identify: the operating ship heads each turn's instructions. The head
 ::  resolves it at dispatch, like credentials, so no snapshotted config,
 ::  owner edit or conversation text can replace it. Checkpoints keep their

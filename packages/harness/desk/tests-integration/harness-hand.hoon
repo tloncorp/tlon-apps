@@ -1,12 +1,13 @@
 ::  Hand admission through the full head, driven by test-agent; no card is
 ::  delivered and every scry answers %.n.
 /-  h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter, c=harness-cron,
-    ac=acp, renew=harness-oauth, *harness-store
+    ac=acp, renew=harness-oauth, r=harness-runner, *harness-store
 /+  *test-agent, policy=harness-defaults, hd=harness-hand, hl=harness,
     command=harness-command, schedule=harness-schedule, mem=harness-memory,
     work-help=harness-work-help, workspace-plan=harness-tlon-workspace-plan,
     model-context=harness-model-context, ctx=harness-context
 /=  head  /app/harness
+/=  runner-seed  /tests/harness-runner
 |%
 ++  t0  ~2026.10.1
 ::
@@ -752,6 +753,11 @@
 ++  answer
   |=  [text=@t calls=(list [id=@t name=@t args=@t])]
   ^-  sign-arvo
+  =/  body  (en:json:html (completion text calls))
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+++  completion
+  |=  [text=@t calls=(list [id=@t name=@t args=@t])]
+  ^-  json
   =/  message
     %-  pairs:enjs:format
     :~  ['role' %s 'assistant']
@@ -768,8 +774,7 @@
   =/  choice
     %-  pairs:enjs:format
     ~[['message' message] ['finish_reason' %s ?~(calls 'stop' 'tool_calls')]]
-  =/  body  (en:json:html (pairs:enjs:format ~[['choices' %a ~[choice]]]))
-  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+  (pairs:enjs:format ~[['choices' %a ~[choice]]])
 ++  mentions
   |=  [cards=(list card) text=@t]
   ^-  ?
@@ -2151,4 +2156,127 @@
   ;<  after=state-0  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>([(times first marker) (times second marker)]) !>([1 1]))
   (ex-equal !>((journaled log:(~(got by sessions.after) 'owner') marker)) !>(|))
+::  A connected runner's provider saves each request's messages as its
+::  history and refuses a request that does not begin with them. A
+::  request on a runner's route carries no reference, so a conversation's
+::  requests only grow.
+::
+::  .saved with every session on the runner ~laptop's route
+::
+++  on-runner
+  |=  saved=state-0
+  ^-  state-0
+  =/  cfg  defaults.saved
+  =.  cfg  cfg(url 'connected://laptop', model '', fallbacks ~)
+  =.  sessions.saved
+    %-  ~(run by sessions.saved)
+    |=(=session:h session(log [[%config-replaced cfg] log.session]))
+  saved(runners issued:runner-seed)
+::  The one request .cards submit to a runner
+::
+++  runner-job
+  |=  cards=(list card)
+  ^-  request:r
+  =/  submits
+    %+  murn  cards
+    |=  c=card
+    ?.  ?=([%pass * %agent * %poke %harness-runner-request *] c)  ~
+    =/  [pass=* wire=* agent=* who=* poke=* mark=* data=vase]  c
+    `!<(request:r data)
+  ?>  ?=([* ~] submits)
+  i.submits
+++  job-messages
+  |=  job=request:r
+  ^-  (list json)
+  ((ot:dejs:format ~[messages+(ar:dejs:format same)]) body.job)
+++  job-times
+  |=  [job=request:r text=@t]
+  ^-  @ud
+  (lent (fand (trip text) (trip (en:json:html body.job))))
+::  The runner takes .job and answers it with .text and .calls, posting
+::  its claim and completion as events .sequence and the one after.
+::
+++  run-job
+  |=  [job=request:r sequence=@ud text=@t calls=(list [id=@t name=@t args=@t])]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  post
+    |=  [sequence=@ud type=@t]
+    =/  event=(list [@t json])
+      :~  ['version' %n '1']
+          ['sequence' (numb:enjs:format sequence)]
+          ['type' %s type]
+          ['attemptId' %s attempt.job]
+          ['conversationId' %s sid.job]
+          ['turnId' %s (scot %ud req.job)]
+      ==
+    =?  event  =('complete' type)  [['response' (completion text calls)] event]
+    %+  do-poke  %handle-http-request
+    !>  :-  type
+    ^-  inbound-request:eyre
+    :*  |  |  [%ipv4 .127.0.0.1]
+        :*  %'POST'  '/harness/runners/laptop/events'
+            ~[['authorization' (cat 3 'Bearer ' key:runner-seed)] ['content-type' 'application/json']]
+            `(as-octs:mimes:html (en:json:html (pairs:enjs:format event)))
+        ==
+    ==
+  ;<  *  bind:m  (do-poke %harness-runner-request !>(job))
+  ;<  *  bind:m  (post sequence 'claim')
+  (post +(sequence) 'complete')
+::  Whether .later is all of .earlier and then .more messages
+::
+++  extends
+  |=  [earlier=(list json) later=(list json) more=@ud]
+  ^-  ?
+  ?&  =(earlier (scag (lent earlier) later))
+      =((add (lent earlier) more) (lent later))
+  ==
+::  A Tlon turn on a runner's route: no reference in any request, though the
+::  hand's window changes between them, and each request begins with the
+::  one before it and its answer: the tool continuation with the request
+::  that asked for the tool, the next turn with the finished one.
+::
+++  test-a-runner-routes-tlon-requests-carry-no-reference-and-only-grow
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load (on-runner conversations) (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'What time is it?')
+  =/  asked  (runner-job heard)
+  ;<  ~  bind:m  (set-scry-gate (context-scry `later))
+  ;<  called=(list card)  bind:m  (run-job asked 1 '' ~[['time-1' 'current_time' '{}']])
+  =/  continued  (runner-job called)
+  ;<  ~  bind:m  (set-scry-gate (context-scry `window))
+  ;<  *  bind:m  (run-job continued 3 'It is noon.' ~)
+  ;<  next=(list card)  bind:m  (hear 'room' '~bus' '0v3' 'Thanks.')
+  =/  thanked  (runner-job next)
+  ;<  after=state-0  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((model-requests :(weld heard called next))) !>(~))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>  :*  (job-times asked window)  (job-times continued later)
+              (job-times thanked window)
+              (extends (job-messages asked) (job-messages continued) 2)
+              (extends (job-messages continued) (job-messages thanked) 2)
+          ==
+    !>([0 0 0 & &])
+  (ex-equal !>((journaled log:(~(got by sessions.after) 'room') window)) !>(|))
+::  The route of each request decides: a conversation moved from an
+::  ordinary route to a runner's between turns carries the reference, then
+::  none.
+::
+++  test-a-conversation-moved-to-a-runner-route-drops-the-reference
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) (answer 'Hi.' ~))
+  ;<  saved=state-0  bind:m  get-state
+  ;<  ~  bind:m  (load (on-runner saved) (context-scry `window))
+  ;<  moved=(list card)  bind:m  (hear 'room' '~bus' '0v3' 'Again')
+  ;<  ~  bind:m  (ex-equal !>((times heard window)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((model-requests moved)) !>(~))
+  =/  job  (runner-job moved)
+  (ex-equal !>([(job-times job 'Again') (job-times job window)]) !>([1 0]))
 --

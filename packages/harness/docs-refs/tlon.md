@@ -282,7 +282,8 @@ it needs them. A card older than that is no longer known.
   proposed or declined, small talk or one-off questions. The head adds it
   beside the message, never as part of it, so the message's text, memory
   recall and the DM itself are unchanged, and it is not journaled in the
-  conversation. It is left out while a card tap waits for its turn or runs.
+  conversation. It is left out while a card tap waits for its turn or runs,
+  and on a connected runner's route, as every reference is.
 - `tlon_workspace_link(group, line)` posts one line and the card of a group
   this ship is in, for a topic an existing workspace already covers.
 
@@ -519,7 +520,9 @@ still waiting for a turn in the same conversation, queued behind a running turn
 included: each arrives as an input of its own. A later turn has the window as
 it is then, not the windows of earlier turns. Checkpoint and memory requests,
 subagents, schedules and a head Retry get no reference; a Lens retry is a new
-input and gets one. The snapshot records destination, message
+input and gets one. A conversation on a connected runner's route gets none,
+since the runner's provider needs each request to begin with the one before
+it. The snapshot records destination, message
 IDs, ships, timestamps and clipped text. It never reads another actor's Harness
 log or notes, and it grants no execution authority. Its encoded budget is 6 KB;
 each message has the history reader's 800-byte text limit. A snapshot over
