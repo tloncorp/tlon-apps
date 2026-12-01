@@ -2996,4 +2996,35 @@
   ;<  [caz=(list card) *]  bind:m  (admit saved later events)
   ;<  ~  bind:m  (ex-equal !>((as-written (reply-story caz) ordinary ~)) !>(&))
   $(titles t.titles)
+::  A host's channel title is shown as written in the /pending reply and on
+::  one line in its card, and an ordinary title as before.
+::
+++  test-pending-shows-a-channel-title-as-written
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  events  ~[[told (said ~nec '/pending' told)]]
+  ;<  [caz=(list card) *]  bind:m  (admit-named asked later events 'Room' 'Lux group')
+  =/  ordinary  (reply-story caz)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(ordinary)
+    !>  %-  text-to-story:story
+        %+  rap  3
+        :~  'Pending requests (3):\0a'
+            '\0a  #d0001 - DM from ~dev'
+            '\0a  #c0001 - Mention in '  room-label  ' by ~dev'
+            '\0a  #c0002 - Mention in '  room-label  ' by ~wes'
+            '\0a\0aUse /allow, /reject, or /ban with the ID.'
+        ==
+  =/  titles  hostile
+  |-  ^-  form:m
+  ?~  titles  (pure:m ~)
+  ;<  [caz=(list card) *]  bind:m  (admit-named asked later events title.i.titles 'Lux group')
+  ;<  ~  bind:m
+    (ex-equal !>((as-written (reply-story caz) ordinary `shown.i.titles)) !>(&))
+  =/  cards  (carded caz)
+  ?>  ?=([[~ @] ~] cards)
+  =/  label  (rap 3 shown.i.titles ' in Lux group (chat/~lux/test)' ~)
+  ;<  ~  bind:m  (ex-equal !>((says u.i.cards (cat 3 'Channel: ' label))) !>(&))
+  $(titles t.titles)
 --
