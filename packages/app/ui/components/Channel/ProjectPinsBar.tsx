@@ -2,19 +2,23 @@ import type * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
 import { Fragment } from 'react';
+import { StyleSheet } from 'react-native';
 import { View, XStack } from 'tamagui';
 
-import { useChatOptions } from '../../contexts/chatOptions';
+import { useProjectChannelMenu } from '../../../hooks/useProjectChannelMenu';
 import { getChannelTypeIcon, useChannelTitle } from '../../utils';
+import { HoldMenu } from '../HoldMenu';
 import { PinnedBannerChrome } from './PinnedPostBanner';
 
 /** What a channel needs to know about the project it is in. */
 export interface ChannelProject {
+  group: db.Group | null | undefined;
   isMainChat: boolean;
   pinnedChannels: db.Channel[];
   /** Absent where there is no side panel, as on desktop. */
   panel?: { onPress: () => void; hasUnreads: boolean };
   onPressPin: (channel: db.Channel) => void;
+  onPressAddChannel?: () => void;
 }
 
 /** The channels pinned to a project's main chat, each an equal share. */
@@ -27,7 +31,7 @@ export function ProjectPinsBar({
   floating: boolean;
   floatingHeaderHeight: number;
 }) {
-  const { pinnedChannels, panel, onPressPin } = project;
+  const { group, pinnedChannels, panel, onPressPin } = project;
   const visible = logic.getVisibleProjectPins(pinnedChannels, !!panel);
   const hiddenCount = pinnedChannels.length - visible.length;
 
@@ -41,7 +45,7 @@ export function ProjectPinsBar({
         {visible.map((channel, index) => (
           <Fragment key={channel.id}>
             {index > 0 ? <PinDivider /> : null}
-            <ProjectPin channel={channel} onPress={onPressPin} />
+            <ProjectPin channel={channel} group={group} onPress={onPressPin} />
           </Fragment>
         ))}
         {panel && hiddenCount > 0 ? (
@@ -75,34 +79,60 @@ function PinDivider() {
 
 function ProjectPin({
   channel,
+  group,
   onPress,
 }: {
   channel: db.Channel;
+  group: db.Group | null | undefined;
   onPress: (channel: db.Channel) => void;
 }) {
   const title = useChannelTitle(channel);
-  const chatOptions = useChatOptions();
+  const menuItems = useProjectChannelMenu({ channel, group, from: 'pin' });
   const hasUnreads = (channel.unread?.count ?? 0) > 0;
-  const notified = channel.unread?.notify ?? false;
+  const content = <ProjectPinContent channel={channel} />;
 
   return (
-    <Pressable
-      onPress={() => onPress(channel)}
-      onLongPress={() => chatOptions.open(channel.id, 'channel')}
-      flex={1}
-      minWidth={0}
-      height="100%"
+    <HoldMenu
+      items={menuItems}
+      align="center"
+      gap={8}
+      menuWidth={262}
+      liftedInset={{ horizontal: 2, vertical: 4 }}
+      liftedRadius={18}
+      style={styles.pin}
+      renderLifted={() => content}
+    >
+      {(openMenu) => (
+        <Pressable
+          onPress={() => onPress(channel)}
+          onLongPress={openMenu}
+          width="100%"
+          height="100%"
+          justifyContent="center"
+          pressStyle={{ opacity: 0.6 }}
+          accessibilityRole="button"
+          accessibilityLabel={
+            hasUnreads ? `${title ?? 'Channel'}, unread` : (title ?? 'Channel')
+          }
+          testID={`ProjectPin-${title}`}
+        >
+          {content}
+        </Pressable>
+      )}
+    </HoldMenu>
+  );
+}
+
+function ProjectPinContent({ channel }: { channel: db.Channel }) {
+  const title = useChannelTitle(channel);
+  const hasUnreads = (channel.unread?.count ?? 0) > 0;
+  const notified = channel.unread?.notify ?? false;
+  return (
+    <XStack
       paddingHorizontal="$s"
-      flexDirection="row"
       alignItems="center"
       justifyContent="center"
       gap="$s"
-      pressStyle={{ opacity: 0.6 }}
-      accessibilityRole="button"
-      accessibilityLabel={
-        hasUnreads ? `${title ?? 'Channel'}, unread` : (title ?? 'Channel')
-      }
-      testID={`ProjectPin-${title}`}
     >
       <View>
         <Icon
@@ -113,11 +143,13 @@ function ProjectPin({
         {hasUnreads ? (
           <View
             position="absolute"
-            top={-2}
-            right={-2}
-            width={7}
-            height={7}
-            borderRadius={4}
+            top={-3}
+            right={-3}
+            width={9}
+            height={9}
+            borderRadius={5}
+            borderWidth={1.5}
+            borderColor="$background"
             backgroundColor={notified ? '$positiveActionText' : '$tertiaryText'}
           />
         ) : null}
@@ -131,6 +163,14 @@ function ProjectPin({
       >
         {title}
       </Text>
-    </Pressable>
+    </XStack>
   );
 }
+
+const styles = StyleSheet.create({
+  pin: {
+    flex: 1,
+    minWidth: 0,
+    height: '100%',
+  },
+});

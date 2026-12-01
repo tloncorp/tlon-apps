@@ -59,7 +59,7 @@ A group whose `layout` is `project` opens on its main chat instead of a channel 
 - Pins are shared. Admins set them; each reader sees the ones they can open, at most eight. A pin for a deleted channel is skipped, and dropped only to make room once the list is full, since a client's channel list can lag the ship.
 - A bad value in one of these fields is ignored. It does not make the document `foreign`, since that would lock the instructions too.
 
-The group-create thread takes no blob, so `startProjectWorkspace` writes the layout right after the group exists, retrying a failed write. If it still fails, the workspace stays an ordinary one.
+The group-create thread takes no blob, so `startProjectWorkspace` writes the layout right after the group exists, retrying a failed write. If it still fails, the workspace is an ordinary one until it is next opened on that device, which tries again.
 
 ## Reading
 

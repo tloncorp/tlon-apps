@@ -1,5 +1,5 @@
 import type * as db from '@tloncorp/shared/db';
-import { Icon, type IconType, Pressable, Text, pluralize } from '@tloncorp/ui';
+import { Icon, type IconType, Pressable, Text } from '@tloncorp/ui';
 import { type ReactNode, useCallback, useEffect } from 'react';
 import {
   Pressable as RNPressable,
@@ -18,20 +18,26 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScrollView, View, XStack, YStack, useTheme } from 'tamagui';
 
-import { useChatOptions } from '../contexts/chatOptions';
+import { useIsDarkMode } from '../../hooks/useDarkMode';
+import { useProjectChannelMenu } from '../../hooks/useProjectChannelMenu';
 import {
   getChannelTypeIcon,
   getGroupMemberCount,
   useChannelTitle,
   useGroupTitle,
 } from '../utils';
+import { ContactAvatar } from './Avatar';
 import { Badge } from './Badge';
+import { useContactName } from './ContactNameV2';
 import { GroupAvatar } from './GroupAvatar';
+import { HoldMenu } from './HoldMenu';
 import { ListItem } from './ListItem';
 
 const PANEL_MAX_WIDTH = 336;
 const PANEL_WIDTH_RATIO = 0.84;
 const PANEL_RADIUS = 32;
+const PANEL_EDGE = 20;
+const ROW_EDGE = 10;
 const TRANSITION_MS = 240;
 
 /**
@@ -52,6 +58,7 @@ export function ProjectPanelFrame({
   const duration = reduceMotion ? 0 : TRANSITION_MS;
   const theme = useTheme();
   const background = theme.background?.val;
+  const isDark = useIsDarkMode();
   // 0 is closed and 1 is open.
   const progress = useSharedValue(0);
 
@@ -101,7 +108,10 @@ export function ProjectPanelFrame({
     <View flex={1} testID="ProjectPanel">
       <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
         <RNPressable
-          style={[StyleSheet.absoluteFill, styles.scrim]}
+          style={[
+            StyleSheet.absoluteFill,
+            isDark ? styles.scrimDark : styles.scrim,
+          ]}
           onPress={() => close()}
           accessibilityRole="button"
           accessibilityLabel="Close"
@@ -116,7 +126,7 @@ export function ProjectPanelFrame({
             panelStyle,
           ]}
         >
-          {children(close)}
+          <View style={styles.panelContent}>{children(close)}</View>
         </Animated.View>
       </GestureDetector>
     </View>
@@ -133,8 +143,9 @@ export interface ProjectPanelProps {
   currentChannelId: string;
   pinnedChannelIds: ReadonlySet<string>;
   canAddChannels: boolean;
-  /** Whether the bot's instructions are set; absent when they can't be edited. */
-  instructions?: 'On' | 'Off';
+  /** The bot in the workspace, if it can be told apart. */
+  botId?: string;
+  canEditInstructions: boolean;
   showContextLens: boolean;
   onPressClose: () => void;
   onPressInfo: () => void;
@@ -154,7 +165,8 @@ export function ProjectPanel({
   currentChannelId,
   pinnedChannelIds,
   canAddChannels,
-  instructions,
+  botId,
+  canEditInstructions,
   showContextLens,
   onPressClose,
   onPressInfo,
@@ -167,57 +179,78 @@ export function ProjectPanel({
   const insets = useSafeAreaInsets();
   const title = useGroupTitle(group);
   const memberCount = getGroupMemberCount(group);
-  const chatOptions = useChatOptions();
-  const handleLongPressChannel = useCallback(
-    (channel: db.Channel) => chatOptions.open(channel.id, 'channel'),
-    [chatOptions]
-  );
 
   const renderChannel = (channel: db.Channel) => (
     <PanelChannelRow
       key={channel.id}
       channel={channel}
+      group={group}
       isMainChat={channel.id === mainChatId}
       selected={channel.id === currentChannelId}
       pinned={pinnedChannelIds.has(channel.id)}
       onPress={onPressChannel}
-      onLongPress={handleLongPressChannel}
     />
   );
 
   return (
-    <YStack flex={1} paddingTop={insets.top + 8}>
-      <XStack paddingLeft="$xl" paddingRight="$l" alignItems="center" gap="$m">
+    <YStack flex={1} paddingTop={Math.max(insets.top - 4, 16)}>
+      <XStack
+        paddingHorizontal={PANEL_EDGE}
+        paddingBottom={6}
+        alignItems="center"
+        gap={10}
+      >
         <Pressable
           flex={1}
           minWidth={0}
           flexDirection="row"
           alignItems="center"
-          gap="$m"
-          paddingVertical="$m"
+          gap={10}
           onPress={onPressInfo}
           accessibilityRole="button"
           testID="ProjectPanelInfo"
         >
-          <GroupAvatar model={group} size="$3xl" />
-          <YStack flex={1} minWidth={0} gap="$m">
-            <Text size="$label/xl" color="$primaryText" numberOfLines={1}>
+          <GroupAvatar
+            model={group}
+            // Not a named small size, which draws faces loose at 24.
+            size="custom"
+            width={32}
+            height={32}
+            borderRadius="$xs"
+            membersLayout="compact"
+          />
+          <YStack flex={1} minWidth={0}>
+            <Text
+              size="$label/xl"
+              marginTop={0}
+              marginBottom={0}
+              lineHeight={22}
+              color="$primaryText"
+              numberOfLines={1}
+            >
               {title}
             </Text>
-            <Text size="$label/s" color="$tertiaryText" numberOfLines={1}>
-              {memberCount} {pluralize(memberCount, 'member')} · Info and
-              settings
+            <Text
+              size="$label/s"
+              marginTop={0}
+              marginBottom={0}
+              fontSize={13}
+              color="$tertiaryText"
+              numberOfLines={1}
+            >
+              {memberCount === 1 ? '1 person' : `${memberCount} people`} · Info
+              and settings
             </Text>
           </YStack>
         </Pressable>
         <Pressable
-          padding="$m"
+          hitSlop={12}
           onPress={onPressClose}
           accessibilityRole="button"
           accessibilityLabel="Close"
           testID="ProjectPanelClose"
         >
-          <Icon type="Close" customSize={[20, 20]} color="$secondaryText" />
+          <Icon type="Close" customSize={[20, 20]} color="$primaryText" />
         </Pressable>
       </XStack>
       <ScrollView
@@ -245,44 +278,115 @@ export function ProjectPanel({
           />
         ))}
       </ScrollView>
-      {instructions || showContextLens ? (
-        <YStack
-          borderTopWidth={1}
-          borderTopColor="$border"
-          paddingTop="$m"
-          paddingBottom={insets.bottom + 8}
-        >
-          {showContextLens ? (
-            <PanelRow
-              icon="RightSidebar"
-              title="Context lens"
-              onPress={onPressContextLens}
-              testID="ProjectPanelContextLens"
-            />
-          ) : null}
-          {instructions ? (
-            <PanelRow
-              icon="SmushStar"
-              title="Tlonbot instructions"
-              onPress={onPressInstructions}
-              testID="ProjectPanelInstructions"
-              end={
-                <XStack alignItems="center" gap="$s">
-                  <Text size="$label/m" color="$tertiaryText">
-                    {instructions}
-                  </Text>
-                  <Icon
-                    type="ChevronRight"
-                    customSize={[16, 16]}
-                    color="$tertiaryText"
-                  />
-                </XStack>
-              }
-            />
-          ) : null}
-        </YStack>
+      {canEditInstructions || showContextLens ? (
+        <BotRow
+          botId={botId}
+          subtitle={
+            canEditInstructions ? `Instructions for ${title}` : 'Context lens'
+          }
+          onPress={
+            canEditInstructions ? onPressInstructions : onPressContextLens
+          }
+          onPressContextLens={
+            canEditInstructions && showContextLens
+              ? onPressContextLens
+              : undefined
+          }
+        />
       ) : null}
     </YStack>
+  );
+}
+
+function BotRow({
+  botId,
+  subtitle,
+  onPress,
+  onPressContextLens,
+}: {
+  botId?: string;
+  subtitle: string;
+  onPress: () => void;
+  onPressContextLens?: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <YStack
+      borderTopWidth={1}
+      borderTopColor="$border"
+      paddingTop="$m"
+      paddingBottom={Math.max(insets.bottom - 4, 8)}
+    >
+      <XStack alignItems="center" marginHorizontal={ROW_EDGE}>
+        <Pressable
+          flex={1}
+          minWidth={0}
+          height={52}
+          paddingHorizontal={ROW_EDGE}
+          flexDirection="row"
+          alignItems="center"
+          gap="$l"
+          onPress={onPress}
+          accessibilityRole="button"
+          testID="ProjectPanelBot"
+        >
+          {botId ? (
+            <ContactAvatar contactId={botId} size="$2xl" />
+          ) : (
+            <Icon type="SmushStar" customSize={[24, 24]} color="$primaryText" />
+          )}
+          <YStack flex={1} minWidth={0}>
+            <Text
+              size="$label/l"
+              marginTop={0}
+              marginBottom={0}
+              lineHeight={21}
+              color="$primaryText"
+            >
+              {botId ? <BotName botId={botId} /> : 'Tlonbot'}
+            </Text>
+            <Text
+              size="$label/s"
+              marginTop={0}
+              marginBottom={0}
+              fontSize={13}
+              color="$tertiaryText"
+              numberOfLines={1}
+            >
+              {subtitle}
+            </Text>
+          </YStack>
+          {onPressContextLens ? null : <RowChevron />}
+        </Pressable>
+        {onPressContextLens ? (
+          <Pressable
+            padding={ROW_EDGE}
+            onPress={onPressContextLens}
+            accessibilityRole="button"
+            accessibilityLabel="Context lens"
+            testID="ProjectPanelContextLens"
+          >
+            <Icon
+              type="RightSidebar"
+              customSize={[20, 20]}
+              color="$secondaryText"
+            />
+          </Pressable>
+        ) : null}
+      </XStack>
+    </YStack>
+  );
+}
+
+function BotName({ botId }: { botId: string }) {
+  const name = useContactName(botId);
+  // Until its profile arrives a bot is a ship's name, which says less.
+  return <>{name === botId ? 'Tlonbot' : name}</>;
+}
+
+function RowChevron() {
+  return (
+    <Icon type="ChevronRight" customSize={[16, 16]} color="$tertiaryText" />
   );
 }
 
@@ -295,26 +399,30 @@ function PanelSection({
 }) {
   return (
     <XStack
-      paddingLeft="$xl"
-      paddingRight="$l"
-      paddingTop="$l"
+      paddingHorizontal={PANEL_EDGE}
+      paddingTop={14}
+      paddingBottom="$xs"
       alignItems="center"
       justifyContent="space-between"
-      minHeight={40}
     >
-      <Text size="$label/m" color="$tertiaryText">
+      <Text
+        size="$label/m"
+        marginTop={0}
+        marginBottom={0}
+        lineHeight={18}
+        color="$tertiaryText"
+      >
         {title}
       </Text>
       {onPressAdd ? (
         <Pressable
-          padding="$s"
-          hitSlop={8}
+          hitSlop={12}
           onPress={onPressAdd}
           accessibilityRole="button"
           accessibilityLabel={`Add to ${title}`}
           testID={`ProjectPanelAdd-${title}`}
         >
-          <Icon type="Add" customSize={[20, 20]} color="$secondaryText" />
+          <Icon type="Add" customSize={[18, 18]} color="$secondaryText" />
         </Pressable>
       ) : null}
     </XStack>
@@ -334,14 +442,13 @@ function PanelRow({
   title: string;
   selected?: boolean;
   end?: ReactNode;
-  onPress: () => void;
+  onPress?: () => void;
   onLongPress?: () => void;
   testID?: string;
 }) {
   return (
     <Pressable
-      marginHorizontal="$m"
-      paddingHorizontal="$m"
+      paddingHorizontal={ROW_EDGE}
       height={44}
       borderRadius="$l"
       flexDirection="row"
@@ -360,6 +467,7 @@ function PanelRow({
         flex={1}
         minWidth={0}
         size="$label/l"
+        lineHeight={21}
         color="$primaryText"
         numberOfLines={1}
       >
@@ -372,48 +480,63 @@ function PanelRow({
 
 function PanelChannelRow({
   channel,
+  group,
   isMainChat,
   selected,
   pinned,
   onPress,
-  onLongPress,
 }: {
   channel: db.Channel;
+  group: db.Group;
   isMainChat: boolean;
   selected: boolean;
   pinned: boolean;
   onPress: (channel: db.Channel) => void;
-  onLongPress: (channel: db.Channel) => void;
 }) {
+  const menuItems = useProjectChannelMenu({ channel, group, from: 'panel' });
   const channelTitle = useChannelTitle(channel) ?? '';
   const title = isMainChat ? 'Main chat' : channelTitle;
   const unreadCount = channel.unread?.count ?? 0;
+  const row = {
+    icon:
+      channel.type === 'chat' && channel.readerRoles?.length
+        ? ('Lock' as const)
+        : getChannelTypeIcon(channel.type),
+    title,
+    end: (
+      <XStack alignItems="center" gap="$l">
+        {pinned ? (
+          <Icon type="Pin" customSize={[16, 16]} color="$tertiaryText" />
+        ) : null}
+        {unreadCount > 0 ? (
+          <ListItem.Count
+            count={unreadCount}
+            notified={channel.unread?.notify ?? false}
+          />
+        ) : null}
+      </XStack>
+    ),
+  };
   return (
-    <PanelRow
-      icon={
-        channel.type === 'chat' && channel.readerRoles?.length
-          ? 'Lock'
-          : getChannelTypeIcon(channel.type)
-      }
-      title={title}
-      selected={selected}
-      onPress={() => onPress(channel)}
-      onLongPress={() => onLongPress(channel)}
-      testID={`ProjectPanelChannel-${title}`}
-      end={
-        <XStack alignItems="center" gap="$m">
-          {pinned ? (
-            <Icon type="Pin" customSize={[16, 16]} color="$tertiaryText" />
-          ) : null}
-          {unreadCount > 0 ? (
-            <ListItem.Count
-              count={unreadCount}
-              notified={channel.unread?.notify ?? false}
-            />
-          ) : null}
-        </XStack>
-      }
-    />
+    <HoldMenu
+      items={menuItems}
+      align="end"
+      gap={12}
+      menuWidth={250}
+      liftedRadius={12}
+      style={styles.row}
+      renderLifted={() => <PanelRow {...row} />}
+    >
+      {(openMenu) => (
+        <PanelRow
+          {...row}
+          selected={selected}
+          onPress={() => onPress(channel)}
+          onLongPress={openMenu}
+          testID={`ProjectPanelChannel-${title}`}
+        />
+      )}
+    </HoldMenu>
   );
 }
 
@@ -426,27 +549,41 @@ function PanelAvailableRow({
 }) {
   const title = useChannelTitle(channel) ?? '';
   return (
-    <PanelRow
-      icon={getChannelTypeIcon(channel.type)}
-      title={title}
-      onPress={() => onPress(channel)}
-      testID={`ProjectPanelAvailable-${title}`}
-      end={<Badge text="Join" />}
-    />
+    <View style={styles.row}>
+      <PanelRow
+        icon={getChannelTypeIcon(channel.type)}
+        title={title}
+        onPress={() => onPress(channel)}
+        testID={`ProjectPanelAvailable-${title}`}
+        end={<Badge text="Join" />}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // Dims in every theme, as a native sheet does.
   scrim: {
-    backgroundColor: '#000000',
-    opacity: 0.4,
+    backgroundColor: 'rgba(26, 24, 24, 0.12)',
+  },
+  // A dark screen hardly changes at the light one's strength, and a panel of
+  // the same color over it would have no edge.
+  scrimDark: {
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
   },
   panel: {
     position: 'absolute',
     top: 0,
     bottom: 0,
     right: 0,
+    borderTopLeftRadius: PANEL_RADIUS,
+    borderBottomLeftRadius: PANEL_RADIUS,
+    boxShadow: '-8px 0 32px rgba(0, 0, 0, 0.12)',
+  },
+  row: {
+    marginHorizontal: ROW_EDGE,
+  },
+  panelContent: {
+    flex: 1,
     borderTopLeftRadius: PANEL_RADIUS,
     borderBottomLeftRadius: PANEL_RADIUS,
     overflow: 'hidden',

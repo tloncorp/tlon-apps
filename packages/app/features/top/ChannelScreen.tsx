@@ -649,6 +649,7 @@ export default function ChannelScreen(props: Props) {
     [channel]
   );
 
+  const chatOptionsNavProps = useChatSettingsNavigation();
   const usesRootStack = useUsesRootStack();
   const handlePressProjectPanel = useCallback(() => {
     if (groupId) {
@@ -673,14 +674,40 @@ export default function ChannelScreen(props: Props) {
     },
     [navigateToChannel, usesRootStack]
   );
+  const { onPressManageChannels } = chatOptionsNavProps;
+  const handleAddProjectChannel = useCallback(() => {
+    if (!groupId) {
+      return;
+    }
+    if (!usesRootStack) {
+      onPressManageChannels(groupId);
+      return;
+    }
+    navigationRef.current.navigate('GroupSettings', {
+      state: {
+        routes: [
+          { name: 'ManageChannels', params: { groupId, createChannel: true } },
+        ],
+        index: 0,
+      },
+    });
+  }, [groupId, onPressManageChannels, usesRootStack]);
   const project = useChannelProject({
     channel,
     group,
+    onPressAddChannel: handleAddProjectChannel,
     // Wide web lists a workspace's channels in its sidebar.
     onPressPanel: usesRootStack ? handlePressProjectPanel : undefined,
     onPressPin: handlePressProjectPin,
   });
   const isProjectMainChat = project?.isMainChat ?? false;
+
+  // A project whose layout couldn't be written is tried again when opened.
+  useEffect(() => {
+    if (groupId) {
+      void store.finishProjectLayout(groupId);
+    }
+  }, [groupId]);
 
   const handleChatDetailsPressed = useCallback(() => {
     const groupId = channel?.groupId ?? group?.id;
@@ -746,8 +773,6 @@ export default function ChannelScreen(props: Props) {
   );
 
   const canUpload = useCanUpload();
-
-  const chatOptionsNavProps = useChatSettingsNavigation();
 
   const handleGoToUserProfile = useCallback(
     (userId: string) => {

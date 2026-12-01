@@ -105,6 +105,7 @@ export function buildNativeHeaderItem(
           badge={action.badge}
           tint={action.tint}
           badgeTint={badgeTint}
+          badgeRing={action.badgeRing}
           // As wide as the button it stands in for, so a dot coming and going
           // leaves the title where it is.
           width={supportsNativeHeaderBadge() ? 38 : undefined}

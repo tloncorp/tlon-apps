@@ -35,6 +35,7 @@ import { useSettledHeaderHeight } from './settledHeaderHeight';
 export {
   floatingChromeMetrics,
   floatingComposerEstimatedHeight,
+  floatingHeaderCaptionClearance,
   floatingPinnedPostBannerClearance,
   floatingPinnedPostBannerGap,
   floatingPinnedPostBannerHeight,
@@ -69,12 +70,12 @@ export function useConversationInsets({
   hasFloatingComposer,
   hasBottomSafeAreaClearance = false,
   hasTransparentHeader,
-  floatingPinnedBannerCount = 0,
+  floatingBannersHeight = 0,
 }: {
   hasFloatingComposer: boolean;
   hasBottomSafeAreaClearance?: boolean;
   hasTransparentHeader: boolean;
-  floatingPinnedBannerCount?: number;
+  floatingBannersHeight?: number;
 }) {
   const { bottom: bottomSafeArea, top: topSafeArea } = useSafeAreaInsets();
   // The list's insets and the floating header height use the settled
@@ -107,13 +108,13 @@ export function useConversationInsets({
         hasFloatingComposer,
         hasBottomSafeAreaClearance,
         hasTransparentHeader: usesTransparentHeader,
-        floatingPinnedBannerCount,
+        floatingBannersHeight,
       }),
     [
       bottomSafeArea,
       hasBottomSafeAreaClearance,
       hasFloatingComposer,
-      floatingPinnedBannerCount,
+      floatingBannersHeight,
       headerHeight,
       measuredComposerHeight,
       usesTransparentHeader,

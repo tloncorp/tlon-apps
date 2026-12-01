@@ -242,6 +242,12 @@ export type PendingAgentGroupCreation = {
   groupId: string;
   defaultChannelId: string;
 };
+/** Projects whose layout is still to be written, and the chat they open on. */
+export const pendingProjectLayouts = createStorageItem<Record<string, string>>({
+  key: 'pendingProjectLayouts',
+  defaultValue: {},
+});
+
 export const pendingAgentGroupCreation = createStorageItem<
   string | PendingAgentGroupCreation | null
 >({

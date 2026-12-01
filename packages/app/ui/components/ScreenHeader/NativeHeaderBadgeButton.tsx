@@ -12,6 +12,7 @@ export function NativeHeaderBadgeButton({
   badge,
   tint,
   badgeTint,
+  badgeRing,
   width = 44,
   onPress,
   disabled,
@@ -22,6 +23,8 @@ export function NativeHeaderBadgeButton({
   badge: number | string;
   tint?: string;
   badgeTint?: string;
+  /** Drawn around a dot, to part it from the icon. */
+  badgeRing?: string;
   width?: number;
   onPress?: () => void;
   disabled?: boolean;
@@ -51,18 +54,33 @@ export function NativeHeaderBadgeButton({
       />
       <View
         pointerEvents="none"
-        style={{
-          position: 'absolute',
-          top: 4,
-          right: 4,
-          minWidth: badgeText ? 16 : 10,
-          height: badgeText ? 16 : 10,
-          paddingHorizontal: badgeText ? 4 : 0,
-          borderRadius: 8,
-          backgroundColor: badgeTint ?? color,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
+        style={
+          badgeText
+            ? {
+                position: 'absolute',
+                top: 4,
+                right: 4,
+                minWidth: 16,
+                height: 16,
+                paddingHorizontal: 4,
+                borderRadius: 8,
+                backgroundColor: badgeTint ?? color,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }
+            : {
+                position: 'absolute',
+                // Centered 11 right of the icon and 10 above it.
+                left: width / 2 + 5,
+                top: 6,
+                width: 12,
+                height: 12,
+                borderRadius: 6,
+                borderWidth: 2,
+                borderColor: badgeRing ?? 'transparent',
+                backgroundColor: badgeTint ?? color,
+              }
+        }
       >
         {badgeText ? (
           <Text

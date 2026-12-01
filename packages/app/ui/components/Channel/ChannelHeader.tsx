@@ -493,6 +493,7 @@ export function ChannelHeader({
       badge: projectPanel?.hasUnreads ? ' ' : undefined,
       tint: projectPanel?.hasUnreads ? '$primaryText' : undefined,
       badgeTint: '$positiveActionText',
+      badgeRing: '$background',
       visible: !!projectPanel,
     },
   ];

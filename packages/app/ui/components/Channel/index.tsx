@@ -58,6 +58,7 @@ import { PostCollectionView } from '../PostCollectionView';
 import SystemNotices, { hasRelevantJoinRequests } from '../SystemNotices';
 import { AgentOnboardingBackTooltip } from '../Wayfinding/Notices';
 import {
+  floatingHeaderCaptionClearance,
   floatingPinnedPostBannerClearance,
   getPostCollectionTopInset,
   useConversationInsets,
@@ -82,6 +83,8 @@ import { DraftInputView } from './DraftInputView';
 import { ConversationLayout } from './ConversationLayout';
 import { PinnedPostBanner } from './PinnedPostBanner';
 import { PostView } from './PostView';
+import { ProjectCaption } from './ProjectCaption';
+import { ProjectEmptyChat } from './ProjectEmptyChat';
 import { type ChannelProject, ProjectPinsBar } from './ProjectPinsBar';
 import { ReadOnlyNotice } from './ReadOnlyNotice';
 import {
@@ -880,6 +883,20 @@ export function Channel({
   const channelProviderValue = useMemo(() => ({ channel }), [channel]);
 
   const isProjectMainChat = project?.isMainChat ?? false;
+  const groupTitle = utils.useGroupTitle(group);
+  const projectHasPanel = !!project?.panel;
+  const onPressAddProjectChannel = project?.onPressAddChannel;
+  const projectEmptyState = useMemo(
+    () =>
+      isProjectMainChat && group ? (
+        <ProjectEmptyChat
+          group={group}
+          hasPanel={projectHasPanel}
+          onPressAddChannel={onPressAddProjectChannel}
+        />
+      ) : undefined,
+    [group, isProjectMainChat, onPressAddProjectChannel, projectHasPanel]
+  );
   const includeJoinRequestNotice = useMemo(() => {
     // we want to avoid duplicating the notice on both the channels list and inline here
 
@@ -927,11 +944,18 @@ export function Channel({
     !!project?.isMainChat &&
     project.pinnedChannels.length > 0 &&
     draftInputPresentationMode !== 'fullscreen';
-  const floatingPinnedBannerCount = usesFloatingPinnedPostBanner
-    ? Number(shouldRenderProjectPins) + Number(shouldRenderPinnedPostBanner)
+  const projectCaption =
+    project?.panel &&
+    !project.isMainChat &&
+    draftInputPresentationMode !== 'fullscreen'
+      ? groupTitle
+      : null;
+  const captionHeight = projectCaption ? floatingHeaderCaptionClearance : 0;
+  const floatingBannersHeight = usesFloatingPinnedPostBanner
+    ? captionHeight +
+      (Number(shouldRenderProjectPins) + Number(shouldRenderPinnedPostBanner)) *
+        floatingPinnedPostBannerClearance
     : 0;
-  const floatingPinnedBannersHeight =
-    floatingPinnedBannerCount * floatingPinnedPostBannerClearance;
   const usesBotBauble =
     isBotDm &&
     isNarrow &&
@@ -987,7 +1011,7 @@ export function Channel({
   } = useConversationInsets({
     hasFloatingComposer: false,
     hasTransparentHeader: isChatChannel,
-    floatingPinnedBannerCount,
+    floatingBannersHeight,
   });
   // The bauble replaces the navigation header and floats over the list the
   // same way, so content clears it on every platform.
@@ -999,17 +1023,17 @@ export function Channel({
       usesBotBauble
         ? {
             ...conversationContentInsets,
-            top: botBaubleHeight + floatingPinnedBannersHeight,
+            top: botBaubleHeight + floatingBannersHeight,
           }
         : conversationContentInsets,
     [
       botBaubleHeight,
       conversationContentInsets,
-      floatingPinnedBannersHeight,
+      floatingBannersHeight,
       usesBotBauble,
     ]
   );
-  const sharedTopInset = floatingHeaderHeight + floatingPinnedBannersHeight;
+  const sharedTopInset = floatingHeaderHeight + floatingBannersHeight;
   const shouldRenderJoinRequestNotice =
     !!includeJoinRequestNotice && hasRelevantJoinRequests(group);
   const postCollectionInsets = useMemo(
@@ -1117,6 +1141,13 @@ export function Channel({
                             }
                           />
                         ) : null}
+                        {projectCaption ? (
+                          <ProjectCaption
+                            title={projectCaption}
+                            floating={usesFloatingPinnedPostBanner}
+                            floatingHeaderHeight={floatingHeaderHeight}
+                          />
+                        ) : null}
                         {project && shouldRenderProjectPins ? (
                           <ProjectPinsBar
                             project={project}
@@ -1128,7 +1159,9 @@ export function Channel({
                           <PinnedPostBanner
                             post={pinnedPost}
                             floating={usesFloatingPinnedPostBanner}
-                            floatingHeaderHeight={floatingHeaderHeight}
+                            floatingHeaderHeight={
+                              floatingHeaderHeight + captionHeight
+                            }
                             bannersAbove={shouldRenderProjectPins ? 1 : 0}
                             onPressPost={goToPost}
                             onDismiss={() => {
@@ -1222,6 +1255,7 @@ export function Channel({
                                         posts: posts ?? undefined,
                                         pendingThinkingLabel,
                                         suppressEmptyState,
+                                        emptyState: projectEmptyState,
                                         scrollToBottom: onPressScrollToBottom,
                                         selectedPostId,
                                         setEditingPost,

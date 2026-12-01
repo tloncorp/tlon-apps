@@ -7,7 +7,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import { useGroupContext } from '../../hooks/useGroupContext';
-import { useProjectMainChat } from '../../hooks/useProjectWorkspace';
+import {
+  useProjectBotId,
+  useProjectMainChat,
+} from '../../hooks/useProjectWorkspace';
 import { getProjectChannelStack } from '../../navigation/routeHelpers';
 import type { RootStackParamList } from '../../navigation/types';
 import { useRootNavigation, useTypedReset } from '../../navigation/utils';
@@ -17,10 +20,7 @@ import {
   ProjectPanel,
   ProjectPanelFrame,
 } from '../../ui/components/ProjectPanel';
-import {
-  WorkspaceInstructionsSheet,
-  hasWorkspaceInstructions,
-} from '../../ui/components/WorkspaceInstructionsSheet';
+import { WorkspaceInstructionsSheet } from '../../ui/components/WorkspaceInstructionsSheet';
 import { useShipConnectionStatus } from './useShipConnectionStatus';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProjectPanel'>;
@@ -78,6 +78,7 @@ function ProjectPanelContent({
     store.useDeskSupportsStewardBots() === true &&
     group?.hostUserId === currentUserId;
   const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const botId = useProjectBotId(group);
   const reset = useTypedReset();
 
   const { data: currentChannel } = store.useChannel({ id: channelId });
@@ -215,13 +216,8 @@ function ProjectPanelContent({
         canAddChannels={
           isAdmin && hostStatus.complete && hostStatus.status === 'yes'
         }
-        instructions={
-          supportsInstructions
-            ? hasWorkspaceInstructions(group)
-              ? 'On'
-              : 'Off'
-            : undefined
-        }
+        botId={botId}
+        canEditInstructions={supportsInstructions}
         showContextLens={contextLensAvailable}
         onPressClose={() => close()}
         onPressInfo={handlePressInfo}

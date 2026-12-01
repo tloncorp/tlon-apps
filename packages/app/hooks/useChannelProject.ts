@@ -11,12 +11,14 @@ export function useChannelProject({
   group,
   onPressPanel,
   onPressPin,
+  onPressAddChannel,
 }: {
   channel: db.Channel | null | undefined;
   group: db.Group | null | undefined;
   /** Absent where there is no side panel. */
   onPressPanel?: () => void;
   onPressPin: (channel: db.Channel) => void;
+  onPressAddChannel?: () => void;
 }): ChannelProject | undefined {
   const mainChatId = useProjectMainChat(group)?.id;
   const channelId = channel?.id;
@@ -32,6 +34,7 @@ export function useChannelProject({
       ? logic.getVisibleProjectPins(pinnedChannels, !!onPressPanel)
       : [];
     return {
+      group,
       isMainChat,
       pinnedChannels,
       panel: onPressPanel
@@ -44,12 +47,14 @@ export function useChannelProject({
           }
         : undefined,
       onPressPin,
+      onPressAddChannel,
     };
   }, [
     channel?.groupId,
     channelId,
     group,
     mainChatId,
+    onPressAddChannel,
     onPressPanel,
     onPressPin,
   ]);

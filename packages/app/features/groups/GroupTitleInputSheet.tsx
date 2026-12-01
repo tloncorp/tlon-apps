@@ -1,3 +1,4 @@
+import { Text } from '@tloncorp/ui';
 import { useCallback, useState } from 'react';
 import { View, YStack, getTokenValue } from 'tamagui';
 
@@ -12,6 +13,8 @@ interface GroupTitleInputSheetProps {
   subtitle?: string;
   placeholder?: string;
   submitLabel?: string;
+  /** Also on phones, where the keyboard otherwise waits for a tap. */
+  autoFocus?: boolean;
 }
 
 export function GroupTitleInputSheet({
@@ -22,6 +25,7 @@ export function GroupTitleInputSheet({
   subtitle = 'Choose a name for your workspace',
   placeholder = 'Workspace name',
   submitLabel = 'Next',
+  autoFocus = false,
 }: GroupTitleInputSheetProps) {
   const bottom = useSheetBottomInset();
   const isWindowNarrow = useIsWindowNarrow();
@@ -44,7 +48,24 @@ export function GroupTitleInputSheet({
     [onOpenChange]
   );
 
-  const header = (
+  // A phone sheet's header keeps its subtitle to one line, and this one can
+  // need two.
+  const header = isWindowNarrow ? (
+    <YStack>
+      <ActionSheet.SimpleHeader title={sheetTitle} />
+      <Text
+        size="$label/m"
+        color="$tertiaryText"
+        // The header row is taller than its title.
+        marginTop={-18}
+        marginBottom={0}
+        paddingHorizontal={40}
+        paddingBottom="$m"
+      >
+        {subtitle}
+      </Text>
+    </YStack>
+  ) : (
     <ActionSheet.SimpleHeader title={sheetTitle} subtitle={subtitle} />
   );
 
@@ -53,7 +74,7 @@ export function GroupTitleInputSheet({
       placeholder={placeholder}
       value={title}
       onChangeText={setTitle}
-      autoFocus={!isWindowNarrow}
+      autoFocus={autoFocus || !isWindowNarrow}
       onSubmitEditing={handleNext}
       returnKeyType="next"
     />

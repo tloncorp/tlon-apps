@@ -6,6 +6,7 @@ import * as schema from '../db/schema';
 import { getClient, setupDatabaseTestSuite } from '../test/helpers';
 import * as furnishing from './agentGroupOnboarding';
 import {
+  finishProjectLayout,
   pinChannelToProject,
   startProjectWorkspace,
   unpinChannelFromProject,
@@ -45,6 +46,15 @@ const storedConfig = async () =>
 
 beforeEach(() => {
   shipBlob = null;
+  let pending: Record<string, string> = {};
+  vi.spyOn(db.pendingProjectLayouts, 'getValue').mockImplementation(
+    async () => pending
+  );
+  vi.spyOn(db.pendingProjectLayouts, 'setValue').mockImplementation(
+    async (next) => {
+      pending = typeof next === 'function' ? next(pending) : next;
+    }
+  );
   vi.spyOn(api, 'updateGroupBlob').mockImplementation(async ({ blob }) => {
     shipBlob = blob;
     return undefined as never;
@@ -75,6 +85,10 @@ test('a new project is laid out around its chat', async () => {
     mainChat: chatId,
   });
   expect(api.updateGroupMeta).not.toHaveBeenCalled();
+  // It starts with the one chat.
+  expect(furnishing.startAgentGroupFurnishing).toHaveBeenCalledWith(
+    expect.objectContaining({ skipNotebook: true })
+  );
 });
 
 test('naming a resumed workspace keeps the layout just written', async () => {
@@ -101,6 +115,20 @@ test('a layout that cannot be written leaves a usable workspace', async () => {
   expect(started.isProject).toBe(false);
   expect(started.chatChannel.id).toBe(chatId);
   expect((await db.getGroup({ id: groupId }))?.blob ?? null).toBeNull();
+
+  // Opening it tries again, and then there is nothing left to try.
+  vi.mocked(api.updateGroupBlob).mockImplementation(async ({ blob }) => {
+    shipBlob = blob;
+    return undefined as never;
+  });
+  await finishProjectLayout(groupId);
+  expect(await storedConfig()).toMatchObject({
+    layout: 'project',
+    mainChat: chatId,
+  });
+  vi.mocked(api.updateGroupBlob).mockClear();
+  await finishProjectLayout(groupId);
+  expect(api.updateGroupBlob).not.toHaveBeenCalled();
 });
 
 test('pinning and unpinning keep the rest of the config', async () => {

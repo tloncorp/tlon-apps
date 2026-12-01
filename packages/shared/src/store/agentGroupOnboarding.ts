@@ -71,6 +71,11 @@ type FurnishParams = {
   /** Distinguishes explicit later creations while preserving remount retries. */
   requestId?: string;
   /**
+   * Leave out the Updates notebook. Confirming a recurring task makes one if
+   * it is still missing then.
+   */
+  skipNotebook?: boolean;
+  /**
    * Let onboarding name a group it adopted. Adoption otherwise keeps whatever
    * name the group arrived with, since the caller usually hands in a group the
    * user already owns — but onboarding's home group arrives under a generated
@@ -195,6 +200,7 @@ async function startAgentGroupFurnishingOnce(
     isFirstGroup: params.isFirstGroup ?? false,
     removeProvisionedPin: params.removeProvisionedPin ?? false,
     campaignEligible: params.campaignEligible ?? false,
+    skipNotebook: params.skipNotebook ?? false,
   });
 
   return {
@@ -363,6 +369,7 @@ async function finishAgentGroupFurnishing({
   isFirstGroup,
   removeProvisionedPin,
   campaignEligible,
+  skipNotebook,
 }: {
   group: db.Group;
   chatChannel: db.Channel;
@@ -371,6 +378,7 @@ async function finishAgentGroupFurnishing({
   isFirstGroup: boolean;
   removeProvisionedPin: boolean;
   campaignEligible: boolean;
+  skipNotebook: boolean;
 }): Promise<AgentGroupFurnishing> {
   return retryAgentGroupFurnishCore(
     () =>
@@ -382,6 +390,7 @@ async function finishAgentGroupFurnishing({
         isFirstGroup,
         removeProvisionedPin,
         campaignEligible,
+        skipNotebook,
       }),
     { groupId: initialGroup.id }
   );
@@ -395,6 +404,7 @@ async function finishAgentGroupFurnishingOnce({
   isFirstGroup,
   removeProvisionedPin,
   campaignEligible,
+  skipNotebook,
 }: {
   initialGroup: db.Group;
   chatChannel: db.Channel;
@@ -403,12 +413,16 @@ async function finishAgentGroupFurnishingOnce({
   isFirstGroup: boolean;
   removeProvisionedPin: boolean;
   campaignEligible: boolean;
+  skipNotebook: boolean;
 }): Promise<AgentGroupFurnishing> {
   if (removeProvisionedPin) await unpinProvisionedGroup(initialGroup.id);
   // Every explicit agent group can receive a typed recurring-task plan, not
   // only the hosted first group. Provisioning requires exactly one durable
-  // Notes destination, so finish it before the bot can offer confirmation.
-  const notebook = await ensureAgentGroupNotebook(initialGroup.id);
+  // Notes destination, so finish it before the bot can offer confirmation,
+  // except where it was left for the confirmation itself to make.
+  const notebook = skipNotebook
+    ? null
+    : await ensureAgentGroupNotebook(initialGroup.id);
   const group = notebook
     ? ((await db.getGroup({ id: initialGroup.id })) ?? {
         ...initialGroup,

@@ -47,7 +47,7 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
           currentChannelId={main.id}
           pinnedChannelIds={new Set([talk.id, reading.id])}
           canAddChannels={isAdmin}
-          instructions={isAdmin ? 'On' : undefined}
+          canEditInstructions={isAdmin}
           showContextLens={false}
           onPressClose={noop}
           onPressInfo={noop}
@@ -70,6 +70,7 @@ function PinsFixture({ count }: { count: number }) {
           floating={false}
           floatingHeaderHeight={0}
           project={{
+            group: fakeGroup,
             isMainChat: true,
             pinnedChannels: [talk, reading, organizers, photos].slice(0, count),
             panel: { onPress: noop, hasUnreads: false },

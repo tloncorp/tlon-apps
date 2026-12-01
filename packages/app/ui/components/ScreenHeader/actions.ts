@@ -27,6 +27,8 @@ export interface ScreenHeaderIconAction extends BaseAction {
   badge?: number | string;
   /** Badge color; the tint by default. */
   badgeTint?: string;
+  /** Drawn around a dot; what is behind the icon. */
+  badgeRing?: string;
 }
 
 export interface ScreenHeaderTextAction extends BaseAction {
@@ -172,6 +174,7 @@ export function getScreenHeaderActionPresentation(
       backgroundTint: resolveColor(action.backgroundTint),
       badge: action.badge,
       badgeTint: resolveColor(action.badgeTint),
+      badgeRing: resolveColor(action.badgeRing),
       testID: action.testID,
     };
   });

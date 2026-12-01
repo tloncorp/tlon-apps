@@ -785,8 +785,10 @@ export function ChannelOptionsSheetContent({
             endIcon: 'Pin',
             action: wrappedAction.bind(null, togglePinned),
           },
-          ...projectPinActions.map(({ title, icon, action }) => ({
-            title,
+          ...projectPinActions.map(({ id, title, icon, action }) => ({
+            // Beside the home list's own Pin, this needs saying in full.
+            title:
+              id === 'moveToFront' ? 'Move to front of main chat pins' : title,
             endIcon: icon,
             action: wrappedAction.bind(null, action),
           })),

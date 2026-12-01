@@ -9,6 +9,7 @@ import { useCurrentUserId } from './useCurrentUser';
 import { useProjectMainChat } from './useProjectWorkspace';
 
 interface ProjectPinAction {
+  id: 'pin' | 'unpin' | 'moveToFront';
   title: string;
   icon: IconType;
   action: () => void;
@@ -65,6 +66,7 @@ export function useProjectPinActions({
     if (pinIndex < 0) {
       return [
         {
+          id: 'pin',
           title: 'Pin to main chat',
           icon: 'Pin',
           action: () => run(store.pinChannelToProject(groupId, channelId)),
@@ -72,6 +74,7 @@ export function useProjectPinActions({
       ];
     }
     const unpin: ProjectPinAction = {
+      id: 'unpin',
       title: 'Unpin from main chat',
       icon: 'Pin',
       action: () => run(store.unpinChannelFromProject(groupId, channelId)),
@@ -79,12 +82,13 @@ export function useProjectPinActions({
     return pinIndex === 0
       ? [unpin]
       : [
-          unpin,
           {
-            title: 'Move to front of pins',
+            id: 'moveToFront',
+            title: 'Move to front',
             icon: 'ChevronLeft',
             action: () => run(store.moveProjectPinToFront(groupId, channelId)),
           },
+          unpin,
         ];
   }, [canPin, channelId, groupId, pinIndex, run]);
 }

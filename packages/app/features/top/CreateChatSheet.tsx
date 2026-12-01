@@ -143,9 +143,9 @@ const CHAT_TYPE_CONFIG = {
   },
   project: {
     title: 'Name your project',
-    subtitle: 'You can invite people later.',
+    subtitle: 'It starts with you and Tlonbot. You can invite people later.',
     actionTitle: 'New project',
-    actionDescription: 'A main chat and a side panel',
+    actionDescription: 'One main chat, the rest in a side panel',
   },
   joinGroup: {
     title: 'Join a workspace',
@@ -492,6 +492,7 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
       title={CHAT_TYPE_CONFIG.project.title}
       subtitle={CHAT_TYPE_CONFIG.project.subtitle}
       placeholder="Project name"
+      autoFocus
       submitLabel="Create"
     />
   );
@@ -825,15 +826,10 @@ function useCreateChat() {
             requestId: getRandomId(),
           });
           navigateToChannel(project.chatChannel);
-          if (!project.isProject) {
-            Alert.alert(
-              'Made as a workspace',
-              'Your workspace is ready, but it could not be set up as a project.'
-            );
-          }
           finishFurnishingInBackground({
             furnishing: project,
             ownerId,
+            skipNotebook: true,
             onError: setCreateChatError,
           });
         } else {
@@ -873,10 +869,12 @@ function useCreateChat() {
 function finishFurnishingInBackground({
   furnishing,
   ownerId,
+  skipNotebook,
   onError,
 }: {
   furnishing: store.AgentGroupFurnishingStart;
   ownerId: string;
+  skipNotebook?: boolean;
   onError: (message: string) => void;
 }) {
   const retryLater = (groupId: string) =>
@@ -884,6 +882,7 @@ function finishFurnishingInBackground({
       agentShipId: AGENT_SHIP_OVERRIDE || undefined,
       groupId,
       ownerId,
+      skipNotebook,
     });
   void furnishing.complete
     .then((completed) => {
@@ -910,10 +909,12 @@ async function retryLaterAgentGroupFurnishing({
   agentShipId,
   groupId,
   ownerId,
+  skipNotebook,
 }: {
   agentShipId?: string;
   groupId: string;
   ownerId: string;
+  skipNotebook?: boolean;
 }) {
   for (const delayMs of [30_000, 60_000]) {
     await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
@@ -922,6 +923,7 @@ async function retryLaterAgentGroupFurnishing({
       const repaired = await store.ensureAgentGroupFurnished({
         agentShipId,
         groupId,
+        skipNotebook,
       });
       await repaired.tail;
       return;
