@@ -240,9 +240,10 @@ try {
 
   // A provider error on the owner's unmentioned remark is not posted: the
   // failure notice is abandoned and the run report keeps the error. The same
-  // error on a mention is posted.
+  // error on a mention is not posted either: only the owner can fix it, so the
+  // owner is told by DM, once per channel per fifteen minutes.
   const rejection = 'The model provider rejected the request format or options.'
-  rejected.add('broken1'); rejected.add('broken2')
+  rejected.add('broken1'); rejected.add('broken2'); rejected.add('broken3')
   const brokenBaseline = new Set((await botPosts()).map(([id]) => id))
   await post(owner, [`${marker}-broken1 a remark for someone else`])
   let broken
@@ -258,9 +259,29 @@ try {
   assert.ok(report.error.startsWith(rejection), `broken1 run error: ${report.error}`)
   assert.equal(report.delivery.status, 'abandoned')
   console.log('PASS a provider error on an unmentioned remark is abandoned, reported and not posted')
-  await post(owner, [{ ship }, ` ${marker}-broken2`])
-  await until('a provider error on a mention is posted', async () => (await botPosts())
-    .some(([id, text]) => !brokenBaseline.has(id) && text.includes(rejection)))
+  const told = `⚠️ A request from ${owner.ship} in ${nest} failed. ${rejection} The owner can inspect the session details and check model compatibility.`
+  const plain = (content) => content.flatMap((verse) => verse.inline || []).map((item) => typeof item === 'string' ? item : item.ship ?? '').join('')
+  const notices = async () => !(await scry(bot, 'chat/dm')).includes(owner.ship) ? []
+    : Object.values((await scry(bot, `chat/v4/dm/${owner.ship}/writs/newest/64/light`))?.writs || {}).filter((writ) => authorShip(writ.essay?.author) === ship && plain(writ.essay.content).startsWith(`⚠️ A request from ${owner.ship} in ${nest} failed.`))
+  // The window lives in the bot's notice feed, which the runner's reset
+  // empties; DMs from an earlier run stay in chat history but hold no window.
+  const windows = (await client.call('harness/tlon')).events.filter((e) => e.kind === 'failure-notice' && e.address === nest)
+  assert.deepEqual(windows, [], `a failure-notice window may be live for ${nest}; reset Harness state first`)
+  const seen = new Set((await notices()).map((writ) => writ.seal.id))
+  for (const step of ['broken2', 'broken3']) {
+    await post(owner, [{ ship }, ` ${marker}-${step}`])
+    let failed
+    await until(`${step} was admitted`, async () => (failed = await admitted(step)))
+    await until(`${step}: its failure notice was withheld`, async () => (await client.call('harness/hand', { effect: { hand: 'tlon', effect: failed.id } })).status === 'abandoned')
+    const effect = await client.call('harness/hand', { effect: { hand: 'tlon', effect: failed.id } })
+    assert.equal(effect.resolutions.at(-1).reason, 'The failure notice was withheld from the channel.')
+    if (step === 'broken2') await until('the owner is told of a provider error on a mention by DM', async () => (await notices()).some((writ) => !seen.has(writ.seal.id)))
+  }
+  await sleep(3000)
+  const sent = (await notices()).filter((writ) => !seen.has(writ.seal.id))
+  assert.deepEqual(sent.map((writ) => writ.essay.content), [[{ inline: [told] }]], 'one literal DM to the owner, for the first failure')
+  assert.deepEqual((await botPosts()).filter(([id]) => !brokenBaseline.has(id)), [], 'a bot post appeared for a failed mention')
+  console.log('PASS a provider error on a mention is withheld from the channel and the owner is told once')
   // Later turns carry the failed lines in their input; answer them.
   rejected.clear()
 

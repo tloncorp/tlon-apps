@@ -941,10 +941,29 @@ hand handles no message from its own ship.
   the bot." The owner still sees the failure in Context Lens, which can
   retry it, in the run report, which keeps status `error` and its text with
   delivery `abandoned`, and in the owner inbox, where the run is blocked with
-  the text. Failure notices for DMs and mentions are still posted, and so is
-  a cancellation notice. The cost: in a channel with only the owner and the
+  the text. Failure notices for DMs are still posted, and so is a
+  cancellation notice. The cost: in a channel with only the owner and the
   bot, a lasting authentication, billing or model misconfiguration makes
   every unmentioned question fail with no post.
+- A failure on a mention, or on another message the bot answers in a
+  channel, is posted there unless only the owner can fix it: an
+  authentication, credits, permission, model, request-format, compaction or
+  unknown failure. When an owner is set, the hand withholds such a notice
+  from the channel, abandons it with the reason "The failure notice was
+  withheld from the channel.", and tells the owner by DM:
+  `⚠️ A request from ~ship in chat/~host/name failed.` and the failure text,
+  naming the asker by ship and the place by its channel, without titles or
+  nicknames. The owner is told at most once per channel per fifteen minutes,
+  counted from the activity entry `failure-notice`, and a thread shares its
+  channel's window; inside it, a further failure there is withheld and
+  nobody is told. The entry is written when the DM is sent, so a DM that
+  Messenger rejects still spends the window; the rejection is logged and
+  becomes the hand's error. The asker sees the Thinking row clear and no
+  answer. The owner inbox shows the run blocked with the text, the run
+  report keeps status `error` with delivery `abandoned`, and Context Lens
+  shows the record as final and can retry it. A scheduled run's
+  failure, a failed Lens retry, a failure whose text Harness no longer
+  writes and any failure while no owner is set are posted as before.
 - The exact destination determines the stable conversation: a DM, a channel
   and each thread in either have one conversation each. Every admitted speaker
   in a channel shares its conversation, and each message there reaches the
@@ -1095,7 +1114,10 @@ hand ledger refused is `refusal-notice` or `refusal` (see [Retention and capacit
 from a ship without access is `permission-denied`; an approval request that
 opens is `approval-request`, with the place as its `address` and the request
 id as its `event`, and one whose card Messenger rejected is
-`approval-card-rejected`. The feed retains 128 diagnostic entries. Use session snapshots and the
+`approval-card-rejected`. A failure notice sent to the owner instead of a
+channel is `failure-notice`, with the asker as its `actor`, the channel,
+without a thread, as its `address` and the publication id as its `event`;
+once the feed drops it, the channel's fifteen-minute window ends. The feed retains 128 diagnostic entries. Use session snapshots and the
 [hand ledger](hands.md) for conversation history and delivery records.
 
 The head forwards the authenticated `harness/tlon` namespace through
@@ -1139,7 +1161,10 @@ stops polling.
 Reload recovery distinguishes an unprocessed claim, an emitted send with unknown
 outcome, and a recorded receipt. It can finish a provably undispatched claim or
 replay a receipt, but never blindly repeat a Messenger send. Late claim and
-receipt responses are fenced by dispatch stage and attempt. Claimed or uncertain
+receipt responses are fenced by dispatch stage and attempt. A claim the hand
+abandons unsent records why in its dispatch entry before the abandonment is sent,
+in the same event as any DM to the owner, so recovery sends the abandonment again
+with the same reason and never a second DM. Claimed or uncertain
 ledger records block their destination even if this adapter has no cached entry.
 
 Tlon maintenance timers are reserved for presence-lease renewal, tool
@@ -1605,6 +1630,7 @@ abandoned with no post while the same answer to a mention is posted, and only th
 unmentioned turn is told it may stay quiet, outside the system message, which both
 turns share, that a provider error on an unmentioned
 remark is abandoned with no post and kept in the run report while the same error on
-a mention is posted, and that `harness/tlon/channel/configure` with a
+a mention is withheld from the channel and reported to the owner in one DM, and a
+second within the window sends none, and that `harness/tlon/channel/configure` with a
 `mentions` rule changes only that channel, after which the owner needs a mention
 and the guest is still answered. It restores defaults and policy; messages remain.

@@ -24,7 +24,7 @@
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
 /+  hook-tool=harness-tlon-hook-tool
 /+  command=harness-command
-/+  hl=harness
+/+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
 /+  membership=harness-tlon-membership
 /+  migration=harness-tlon-migrate
@@ -2762,6 +2762,7 @@
     [%refusal @ ~]  (agent-refusal wire sign)
     [%approval @ @ ~]  (agent-approval wire sign)
     [%approval-full @ ~]  (agent-approval-full wire sign)
+    [%failure-notice @ ~]  (agent-failure-notice wire sign)
     [%approval-ban @ @ @ ~]  (agent-approval-ban wire sign)
     [%approval-reply @ ~]  (agent-approval-reply wire sign)
     [%publish @ @ ~]  (agent-publish wire sign)
@@ -3265,6 +3266,16 @@
   %-  (slog 'harness-tlon: full approval queue notice rejected' u.p.sign)
   =.  cor  (emit (crash:observe bowl %approval-full u.p.sign))
   cor(error 'Messenger rejected a full approval queue notice; inspect the ship log.')
+::
+++  agent-failure-notice
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%failure-notice @ ~] wire)
+  ?.  ?=(%poke-ack -.sign)  cor
+  ?~  p.sign  cor
+  %-  (slog 'harness-tlon: owner failure notice rejected' u.p.sign)
+  =.  cor  (emit (crash:observe bowl %failure-notice u.p.sign))
+  cor(error 'Messenger rejected a failure notice to the owner; inspect the ship log.')
 ::
 ++  agent-publish
   |=  [=wire =sign:agent:gall]
@@ -4032,9 +4043,9 @@
     =/  attempt  attempt:(get-control:hd hands id)
     ?:  =(%claim stage.delivery)
       ?.  =(%claimed status.u.publication)  engine
-      ?:  &(=(no-reply external.delivery) =(attempt attempt.delivery))
-        (abandon:engine id attempt kind.u.publication)
-      =?  deliveries.engine  =(no-reply external.delivery)
+      ?:  &((unsent external.delivery) =(attempt attempt.delivery))
+        (abandon:engine id attempt external.delivery kind.u.publication)
+      =?  deliveries.engine  (unsent external.delivery)
         (~(put by deliveries.engine) id delivery(external ''))
       ::  The persisted adapter stage proves dispatch never happened. A
       ::  delayed original claim fact is fenced by +claimed's stage check.
@@ -4106,7 +4117,7 @@
     =/  publication  (~(get by outbox.hands) id)
     ?~  publication  |
     ::  Recovery, not each head fact, sends an abandonment again.
-    ?:  =(no-reply external.delivery)  =(%claimed status.u.publication)
+    ?:  (unsent external.delivery)  =(%claimed status.u.publication)
     ?:  =(%pending status.u.publication)  =(%claim stage.delivery)
     ?=(?(%claimed %uncertain) status.u.publication)
   ::  Only runnable Tlon publications need ordering. Retained receipts and
@@ -4297,7 +4308,7 @@
   =/  delivery  (~(get by deliveries) id)
   ?.  &(?=(^ delivery) =(%claim stage.u.delivery))  cor
   ::  A late claim result must not reopen a reply being abandoned.
-  ?:  =(no-reply external.u.delivery)  cor
+  ?:  (unsent external.u.delivery)  cor
   ?>  ?=(%o -.result)
   =/  acquired  (~(get by p.result) 'acquired')
   ?.  =(`[%b &] acquired)  cor(error 'Publication already claimed; reconcile it before retrying.')
@@ -4324,7 +4335,13 @@
   ::  entry lets recovery find it until the ledger has it.
   ?:  (silent hands publication u.lane)
     =.  deliveries  (~(put by deliveries) id [attempt %claim %uncertain no-reply])
-    (abandon id attempt kind.publication)
+    (abandon id attempt no-reply kind.publication)
+  ::  The entry, the owner's DM and the abandonment commit in one event, so
+  ::  recovery sends only the abandonment again.
+  ?:  (for-owner hands publication u.lane)
+    =.  deliveries  (~(put by deliveries) id [attempt %claim %uncertain owner-notice])
+    =.  cor  (tell-owner hands publication to.u.lane)
+    (abandon id attempt owner-notice kind.publication)
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   =/  external=@t  (rap 3 (scot %p our.bowl) '/' (scot %da last-sent) ~)
   ::  Persist the attempt and external identity before emitting Messenger work.
@@ -4350,10 +4367,16 @@
     last-sent
     blob
   ==
-::  The external value of a claimed delivery being abandoned unsent. An
-::  ordinary claim's is empty.
+::  The external values of a claimed delivery being abandoned unsent: a
+::  publication the bot may leave unsent, and a failure notice withheld from
+::  a channel for the owner. An ordinary claim's is empty.
 ::
 ++  no-reply  'no-reply'
+++  owner-notice  'owner-notice'
+++  unsent
+  |=  external=@t
+  ^-  ?
+  |(=(no-reply external) =(owner-notice external))
 ::  A publication the bot may leave unsent, for a channel message heard
 ::  without a mention, outside a schedule: a failure notice, or a reply that
 ::  says nothing.
@@ -4371,10 +4394,66 @@
       ==
   ==
 ::
+::  +for-owner: a failure notice that only the owner can act on, for channel
+::  input addressed to the bot
+::
+::    Addressed input is any not heard without a mention, such as a mention
+::    or a reply under the bot's post. A schedule's run session has no ordinary route, so a scheduled run is
+::    left out without reading the head.
+::
+++  for-owner
+  |=  [hands=state:hh publication=publication:hh lane=lane:t]
+  ^-  ?
+  =/  observation  (~(get by observations.hands) input.publication)
+  =/  route  (~(get by routes) sid.publication)
+  =/  class  (kind-of:failure body.publication)
+  ?&  ?=(%channel -.to.lane)
+      =(%failure kind.publication)
+      ?=(^ route)
+      =(binding.publication binding.u.route)
+      ?=(^ observation)
+      !(unaddressed:hd event.u.observation)
+      !=('lens-retry/' (end [3 (met 3 'lens-retry/')] event.u.observation))
+      ?=(^ owner.policy)
+      ?=(^ class)
+      (~(has in owner-kinds:failure) u.class)
+  ==
+::  +tell-owner: DM the owner a failure notice withheld from a channel, at
+::  most once per channel per fifteen minutes
+::
+::    A thread shares its channel's window. The window counts from the feed's
+::    entry, which is written whether or not Messenger takes the DM, and ends
+::    early once the feed drops it.
+::
+++  tell-owner
+  |=  [hands=state:hh publication=publication:hh to=destination:t]
+  ^+  cor
+  ?>  ?=(%channel -.to)
+  =/  owner  owner.policy
+  ?~  owner  cor
+  =/  address  (address:p to(parent ~))
+  ?:  %+  lien  notices
+      |=  =notice:t
+      ?&  =('failure-notice' kind.notice)
+          =(address address.notice)
+          (gth (add at.notice ~m15) now.bowl)
+      ==
+    cor
+  =/  asker  (slav %p actor:(~(got by observations.hands) input.publication))
+  =.  cor  (note 'failure-notice' asker address (scot %uv input.publication))
+  =.  last-sent  (next-message-stamp:p now.bowl last-sent)
+  ::  One literal inline: parsed text would make the asker and the host
+  ::  mentions, which Messenger shows by nickname.
+  =/  text  (rap 3 '⚠️ A request from ' (scot %p asker) ' in ' address ' failed. ' body.publication ~)
+  =/  content=story:v9:dv  ~[[%inline ~[text]]]
+  %-  emit
+  (publish-story:messenger /failure-notice/(scot %uv input.publication) [%dm u.owner ~] content last-sent ~ ~)
+::
 ++  abandon
-  |=  [id=@uv attempt=@ud kind=?(%reply %failure %cancelled)]
+  |=  [id=@uv attempt=@ud external=@t kind=?(%reply %failure %cancelled)]
   ^+  cor
   =/  reason=@t
+    ?:  =(owner-notice external)  'The failure notice was withheld from the channel.'
     ?:  =(%failure kind)  'The run failed on a message that did not mention the bot.'
     'The bot chose not to reply.'
   (hand %resolve id [%resolve 'tlon' id attempt %abandoned '' reason])
