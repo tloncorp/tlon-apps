@@ -105,9 +105,9 @@
 ::  tick later, once every agent on the desk has loaded.
 ++  test-reload-keeps-populated-state
   (expect-populated-reload !>(populated:up))
-::  The update that made model settings optional rewrites the log a parked
-::  runner job was dispatched from; the job and its turn survive it.
-++  test-the-model-settings-update-keeps-a-runner-turn-in-flight
+::  A save from before model settings became optional reloads as the
+::  current one does, its parked runner job included.
+++  test-the-model-settings-update-keeps-populated-state
   (expect-populated-reload !>(populated-f0:up))
 ++  expect-populated-reload
   |=  saved=vase

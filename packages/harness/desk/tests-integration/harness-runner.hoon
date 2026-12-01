@@ -189,6 +189,56 @@
     !>('cancel')
   (ex-equal !>(~(wyt by jobs.runners.revoke-state)) !>(0))
 ::
+::  A save from before model settings became optional, with a runner that
+::  has claimed a turn and not yet answered. The update rewrites the log the
+::  job was dispatched from; the job stays, and the answer that arrives
+::  afterwards completes the turn.
+::
+++  test-the-model-settings-update-keeps-a-claimed-runner-turn-and-its-completion
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  config  builtin-config:policy
+  =.  config  config(url 'connected://laptop', model '', tools ~)
+  =/  events=(list event-f0)
+    :~  [%llm-routed 0 config]
+        [%llm-requested 0 %turn]
+        [%input-admitted [%user 'Hello']]
+        [%config-replaced config]
+    ==
+  =/  job=request:r  ['laptop' 'upgrade' 0 %turn 'attempt' (sham events) ~]
+  =/  old=state-f0  *state-f0
+  =.  old  old(defaults builtin-config:policy, local-mcp-seen 1, runners issued:seed)
+  =.  sessions.old  (my ~[['upgrade' [events 1]]])
+  =/  laptop  (~(got by registry.runners.old) 'laptop')
+  =.  registry.runners.old  (~(put by registry.runners.old) 'laptop' laptop(sequence 1))
+  =.  jobs.runners.old  (my ~[['attempt' [job t0 & |]]])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  *  bind:m  (do-load head `!>(old))
+  ;<  loaded=state-0  bind:m  get-state
+  =/  complete
+    %-  pairs:enjs:format
+    :~  ['version' %n '1']
+        ['sequence' %n '2']
+        ['type' %s 'complete']
+        ['attemptId' %s 'attempt']
+        ['conversationId' %s 'upgrade']
+        ['turnId' %s '0']
+        :-  'response'
+        %-  need
+        %-  de:json:html
+        '{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Hello back"}}]}'
+    ==
+  ;<  done=(list card)  bind:m  (do-http %fixture (request (en:json:html complete)))
+  ;<  final=state-0  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by jobs.runners.loaded) 'attempt')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((code done)) !>(200))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((rear items:(play:hl log:(~(got by sessions.final) 'upgrade'))))
+    !>(`item:h`[%assistant 'Hello back' ~])
+  (ex-equal !>(~(wyt by jobs.runners.final)) !>(0))
 ++  test-expired-job-notifies-hands-once
   %-  eval-mare
   =/  m  (mare ,~)
