@@ -477,6 +477,11 @@ addressing prefix is removed before the shared command interpreter runs; it does
 not bypass sender or mention authorization. Plain-text ship spellings, other
 ships' mentions, formatted command text and multi-paragraph messages do not use
 this shortcut. DMs and replies to the bot's own channel posts do not need it.
+In a channel, text is a command only when the message is one paragraph of plain
+text, optionally after the bot's mention. Code, quotes, styled text and
+multi-paragraph messages reach the model as the speaker's words, with the
+speaker's prefix, wherever no mention is needed too. That prefix is the ship
+alone, without its nickname.
 
 Memories retain their source actor. A save from the owner's DM onto a channel
 fact makes it private, and the reply says so. They survive compaction and
@@ -986,6 +991,57 @@ not one of these commands.
 - Channels require a mention by default. Replies to the bot's own posts count
   as addressed; DMs do not require mentions. Turn the requirement off to answer
   every message from allowed actors in channels the ship has joined.
+- The owner is heard without a mention, in the channel and in each of its
+  threads, in a channel that the bot or the owner hosts while the channel has
+  no rule of its own. With sibling moon owners on, a sibling moon counts as the
+  owner, as speaker and as host. Only a post stamped within ten minutes of the
+  bot's clock, either way, is heard this way, so posts from before an upgrade,
+  from downtime or from before a rule was removed are not answered late; a
+  mentioned post is answered whatever its age. Other ships still need a
+  mention there, and a channel another ship hosts is unchanged. Giving the
+  channel its own rule, `mentions` included, turns this off for that channel;
+  `harness/tlon/channel/configure` sets or removes one channel's rule. A
+  per-place grant to another ship there is not a rule of the channel's own:
+  it lets that ship be answered when it mentions the bot, and leaves the
+  owner heard as before. The
+  app's bot settings screen writes a `mentions` rule for each channel it adds,
+  and turns a removed channel `off`, so it cannot return a channel to having no
+  rule. A post heard only this way never waits for room: when its
+  conversation, the admission queue or the hand ledger is full, or its
+  conversation's first route is still being set up, it is dropped and Activity
+  reading moves on.
+- A channel message heard without a mention, by the owner rule or in a
+  channel whose rule is `all`, may be left unanswered. Each request for its
+  turn tells the model so in a line of user context just before the message,
+  where recalled memory goes, so whether a message mentions the bot does not
+  change the system prompt. The line is not kept in the conversation, and a
+  newer message's request does not carry it. A reply that says nothing is
+  not posted: the hand claims it and abandons it with the reason "The bot
+  chose not to reply." A reply says nothing when, without surrounding
+  whitespace, it is empty, or when, also without ASCII punctuation (quotes,
+  backticks, asterisks, periods and the rest) at either end, it is the token
+  `NO_REPLY` in any letter case, once or repeated with whitespace between:
+  `NO_REPLY.`, `**no_reply**` and `NO_REPLY NO_REPLY` are silent.
+  Punctuation alone, and a reply with any other text, such as
+  `Sure. NO_REPLY`, are posted as written. The rule is narrower than
+  OpenClaw's, which also strips Unicode punctuation and finds the token
+  inside a JSON string or envelope. A mention, a reply under the
+  bot's post, channel setup, a DM, a reminder, a task reply and a
+  Lens retry are always answered, whatever the text. A scheduled prompt's
+  run stays quiet by [its own rule](scheduling.md#timing-delivery-and-retention),
+  settled in the head, wherever it posts. The owner sees nothing
+  in the channel; the run is finished, and Context Lens shows its delivery as
+  abandoned, and the owner inbox shows the model's answer as its body. The
+  message's event id starts with `unaddressed/`. A failure on such a message
+  is not posted either, whatever the error: the hand abandons the failure
+  notice with the reason "The run failed on a message that did not mention
+  the bot." The owner still sees the failure in Context Lens, which can
+  retry it, in the run report, which keeps status `error` and its text with
+  delivery `abandoned`, and in the owner inbox, where the run is blocked with
+  the text. Failure notices for DMs and mentions are still posted, and so is
+  a cancellation notice. The cost: in a channel with only the owner and the
+  bot, a lasting authentication, billing or model misconfiguration makes
+  every unmentioned question fail with no post.
 - The exact destination determines the stable conversation: a DM, a channel
   and each thread in either have one conversation each. Every admitted speaker
   in a channel shares its conversation, and each message there reaches the
@@ -1035,7 +1091,9 @@ have replies turned off.
 Permission changes retire only affected authorization routes. Adding an unrelated
 trusted actor leaves existing conversations, in-flight work, notes, saved model
 settings and schedules alone. Changing the mention requirement or a channel's
-rule affects that channel's routes, not DMs. Changing an actor's role or
+rule affects that channel's routes, not DMs. Where the owner is heard without a
+mention, giving the channel its own rule or removing it is such a change even
+when the rule matches the default. Changing an actor's role or
 effective grants retires that actor's DM route; in a channel it keeps the route
 and binding, and cancels only that actor's running and queued work there.
 Grant order alone is not a revocation. Disabling Tlon affects every route.
@@ -1105,6 +1163,7 @@ These owner-authenticated extensions work from any initialized ACP client:
 | --- | --- | --- |
 | `harness/tlon` | `{}` | Policy, connection status, queue counts, recent activity |
 | `harness/tlon/configure` | Policy below | Acknowledged adapter state |
+| `harness/tlon/channel/configure` | `channel` (`chat/~host/name`), `rule` (`{ "response", "everyone" }`, or `null` to remove the channel's own rule; a request without `rule` is refused) and `expectedRevision` (the `revision` from `harness/tlon`) | Acknowledged adapter state; only that channel's rule changed |
 | `harness/tlon/contacts` | `{}` | `ship`, `nickname`, `contact` directory entries |
 | `harness/tlon/profile` | `{}` | Public `nickname` and `avatar` from Contacts |
 | `harness/tlon/profile/set` | `{ "nickname": "Bot", "avatar": "https://…" }` | Profile read back after Contacts acknowledges the two-field edit |
@@ -1574,8 +1633,10 @@ command from a trusted ship that is not the owner, and a command in a channel,
 the owner's included, handled as an ordinary message. It also covers the
 message an allow answers: only the newest of several, in a DM and in a
 channel, none when it was deleted or came before the request's cutoff, none
-after a settings grant or a reject, and no second answer on the catch-up
-that follows the DM's acceptance. For the listings and unban it covers
+after a settings grant or a reject, no second answer on the catch-up
+that follows the DM's acceptance, a turn that is addressed, so not one the
+bot may leave unanswered, and an allow that waits while the conversation's
+first route is set up. For the listings and unban it covers
 `/pending` oldest first with ids and a card, with none open, without an
 overdue request on a reload's catch-up, and past its limits of four cards
 and 25 lines; `/banned` with ships and with none; `/unban` confirmed once
@@ -1657,3 +1718,17 @@ its own, that each turn's input names its speaker, that each turn is offered onl
 its speaker's tools in either order and a guest's forged call is refused, and that
 changing or revoking the guest's grants keeps the channel session and its history.
 It restores defaults and policy; messages remain.
+
+`tests-js/tlon-owner-channel-conformance.mjs` runs on the same three ships, with the
+guest an allowed ship and `TEST_NEST` hosted by the owner. It checks that the owner
+is answered there without a mention and the guest is not, that a quoted `/stop`
+does not stop a running turn and reaches the model as the owner's words, that a
+burst of unmentioned owner lines does not delay a DM from the guest and lines that
+found no room are never answered, that an unmentioned remark answered `NO_REPLY` is
+abandoned with no post while the same answer to a mention is posted, and only the
+unmentioned turn is told it may stay quiet, outside the system message, which both
+turns share, that a provider error on an unmentioned
+remark is abandoned with no post and kept in the run report while the same error on
+a mention is posted, and that `harness/tlon/channel/configure` with a
+`mentions` rule changes only that channel, after which the owner needs a mention
+and the guest is still answered. It restores defaults and policy; messages remain.
