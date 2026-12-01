@@ -12,6 +12,8 @@
 ::  Meaning of a settled turn, independent of the recipient's wire format.
 +$  outcome
   $%  [%reply body=@t]
+      ::  A turn that may stay quiet said nothing; nothing is published.
+      [%silent reason=@t]
       [%failure reason=@t]
       [%cancelled reason=@t]
   ==

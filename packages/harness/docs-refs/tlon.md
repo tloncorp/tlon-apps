@@ -929,8 +929,10 @@ hand handles no message from its own ship.
   `Sure. NO_REPLY`, are posted as written. The rule is narrower than
   OpenClaw's, which also strips Unicode punctuation and finds the token
   inside a JSON string or envelope. A mention, a reply under the
-  bot's post, channel setup, a DM, a schedule, a reminder, a task reply and a
-  Lens retry are always answered, whatever the text. The owner sees nothing
+  bot's post, channel setup, a DM, a reminder, a task reply and a
+  Lens retry are always answered, whatever the text. A scheduled prompt's
+  run stays quiet by [its own rule](scheduling.md#timing-delivery-and-retention),
+  settled in the head, wherever it posts. The owner sees nothing
   in the channel; the run is finished, and Context Lens shows its delivery as
   abandoned, and the owner inbox shows the model's answer as its body. The
   message's event id starts with `unaddressed/`. A failure on such a message

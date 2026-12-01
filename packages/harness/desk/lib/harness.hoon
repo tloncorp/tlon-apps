@@ -340,6 +340,73 @@
   ?.  ?=([~ %assistant * ~] last)
     `[%failure 'Session ended without a response']
   `[%reply body.u.last]
+::  +outcome-for: +outcome of .log, for a turn that may stay quiet when .quiet.
+::  Such a turn is %silent when its answer ended on its own and says nothing:
+::  a silent reply after a clean stop, or the failure +empty-answer. An
+::  answer cut off at its output limit, a refusal and every other error keep
+::  their outcome.
+::
+++  outcome-for
+  |=  [quiet=? log=(list event:h)]
+  ^-  (unit outcome:h)
+  =/  result  (outcome (play log))
+  ?.  &(quiet ?=(^ result))  result
+  ?+  -.u.result  result
+    %failure  ?.(=(empty-answer reason.u.result) result `[%silent silence])
+      %reply
+    ?.  &((silent-reply body.u.result) (stopped log))  result
+    `[%silent silence]
+  ==
+::  +stopped: whether the newest answer in .log ended with a clean stop. The
+::  view does not keep an answer's stop reason, so this reads the log.
+::
+++  stopped
+  |=  log=(list event:h)
+  ^-  ?
+  ?~  log  |
+  ?:  ?=(%llm-completed -.i.log)  =(%stop stop.i.log)
+  $(log t.log)
+++  silence  'model chose not to reply'
+::  +empty-answer: the failure of a response that stopped cleanly with no
+::  text and no tool call. Other failures of a response are not it.
+::
+++  empty-answer  'empty answer in completed response stream'
+::  +silent-reply: whether .body says nothing. It does when it is empty or
+::  whitespace, or when, without ASCII punctuation at either edge, it is only
+::  the token NO_REPLY in any letter case, once or repeated with whitespace
+::  between. Punctuation alone, and a body with any other text, say something.
+::
+++  silent-reply
+  |=  body=@t
+  ^-  ?
+  =/  blank  |=(c=@tD |(=(32 c) =(9 c) =(10 c) =(13 c)))
+  =/  mark
+    |=  c=@tD
+    ?|  &((gte c 0x21) (lte c 0x2f))
+        &((gte c 0x3a) (lte c 0x40))
+        &((gte c 0x5b) (lte c 0x60))
+        &((gte c 0x7b) (lte c 0x7e))
+    ==
+  =/  drop
+    |=  [chars=tape test=$-(@tD ?)]
+    ^-  tape
+    ?~  chars  ~
+    ?.  (test i.chars)  chars
+    $(chars t.chars)
+  =/  edge
+    |=  [chars=tape test=$-(@tD ?)]
+    ^-  tape
+    (flop (drop (flop (drop chars test)) test))
+  =/  text=tape  (edge (trip body) blank)
+  ?:  =(~ text)  &
+  =/  words=tape  (edge (edge text mark) blank)
+  ?:  =(~ words)  |
+  |-  ^-  ?
+  ?.  =("no_reply" (cass (scag 8 words)))  |
+  =/  after=tape  (slag 8 words)
+  ?~  after  &
+  ?.  (blank i.after)  |
+  $(words (drop after blank))
 ::  The human transcript is independent of the provider's compacted context.
 ::  Event counts are stable message addresses within this session's history.
 ::

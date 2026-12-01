@@ -63,8 +63,9 @@
   ?:  =(%running phase)  %running
   ?:  =(%queued phase)  %waiting
   ?:  =(%cancelled phase)  %finished
-  ::  Completed execution with no outbox record is not delivery evidence.
-  %waiting
+  ::  Completed execution with no outbox record is a silent turn: it had
+  ::  nothing to publish.
+  %finished
 ++  task-state
   |=  task=task:w
   ^-  category

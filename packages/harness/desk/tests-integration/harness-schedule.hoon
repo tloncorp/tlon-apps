@@ -551,6 +551,161 @@
   ;<  ~  bind:m  (ex-equal !>(status.publication) !>(%pending))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by outbox.hands.final)) !>(2))
   (ex-equal !>(outbox.hands.repeated) !>(outbox.hands.final))
+::  Retry the failed run of +failed-fixture, with its conversation moved to
+::  .url when one is given, and answer the request with .stream. Returns the
+::  request's body and the state the head saved.
+::
+++  rerun
+  |=  [url=(unit @t) stream=@t]
+  (rerun-with url ~ stream)
+::  +rerun, with .fallbacks as the conversation's fallback models when .url
+::  is given.
+::
+++  rerun-with
+  |=  [url=(unit @t) fallbacks=(list model-choice:h) stream=@t]
+  =/  m  (mare ,[sent=@t final=state-0])
+  ^-  form:m
+  =/  s  failed-fixture
+  =.  provider-keys.s  (~(put by provider-keys.s) 'openrouter' 'fixture-key')
+  =/  cfg
+    %=  defaults.s
+      url  (fall url device-url:auth)  model  'fixture-model'  key  'fixture-key'
+      fallbacks  fallbacks
+    ==
+  =/  session  (~(got by sessions.s) 'schedule-0v1')
+  =?  sessions.s  ?=(^ url)
+    %+  ~(put by sessions.s)  'schedule-0v1'
+    session(log (snoc (snip log.session) [%config-replaced cfg]))
+  ;<  ~                    bind:m  (setup s)
+  ;<  retried=(list card)  bind:m
+    (do-poke %harness-cron !>(`request:c`['retry' [%retry 0v1 0v9]]))
+  =/  http  (snag 0 (requests retried))
+  =/  answer=client-response:iris
+    [%finished [200 ~] `['text/event-stream' (as-octs:mimes:html stream)]]
+  ;<  *              bind:m  (do-arvo wire.http [%iris %http-response answer])
+  ;<  final=state-0  bind:m  get-state
+  (pure:m [q:(need body.request.http) final])
+::  The run .final settled last: its phase, whether it has an outbox record,
+::  and whether it still keeps its schedule busy.
+::
+++  settled
+  |=  final=state-0
+  ^-  [phase=phase:hh published=? busy=?]
+  =/  j  (~(got by schedules.final) 0v1)
+  =/  input  (need last.j)
+  :*  phase:(~(got by observations.hands.final) input)
+      (~(has by outbox.hands.final) input)
+      (busy:schedule (job-value:schedule j) [hands.final (reindex:hd hands.final)])
+  ==
+++  silent-run  [%completed | |]
+++  test-a-scheduled-run-is-told-it-may-stay-quiet-and-its-no-reply-is-not-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  stream=@t
+    'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"NO_REPLY"}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":2}}}\0a\0a'
+  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  ;<  ~  bind:m
+    (ex-equal !>(?=(^ (find "If this run has nothing to deliver" (trip sent)))) !>(&))
+  (ex-equal !>((settled final)) !>(silent-run))
+++  test-a-scheduled-run-that-answers-with-no-text-is-not-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  stream=@t
+    'data: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":0}}}\0a\0a'
+  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  (ex-equal !>((settled final)) !>(silent-run))
+::  No text at the output limit is not a choice to stay quiet: the run
+::  settles as it did before, with its blank reply in the outbox.
+::
+++  test-a-scheduled-run-cut-off-before-any-text-is-not-silent
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  stream=@t
+    'data: {"type":"response.incomplete","response":{"usage":{"input_tokens":30,"output_tokens":0}}}\0a\0a'
+  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  =/  j  (~(got by schedules.final) 0v1)
+  =/  publication  (~(got by outbox.hands.final) (need last.j))
+  (ex-equal !>([kind body]:publication) !>([%reply '']))
+::  A refusal carries no text, and still publishes its failure.
+::
+++  test-a-scheduled-run-that-is-refused-still-publishes-its-failure
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  stream=@t
+    'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"No."}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":2}}}\0a\0a'
+  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  =/  j  (~(got by schedules.final) 0v1)
+  =/  publication  (~(got by outbox.hands.final) (need last.j))
+  ;<  ~  bind:m  (ex-equal !>(phase:(settled final)) !>(%failed))
+  (ex-equal !>(kind.publication) !>(%failure))
+::  A silent run is read from the ledger, not from its schedule: a run that
+::  answered NO_REPLY and was settled silent still reports no reply, not its
+::  NO_REPLY, once the schedule is gone.
+::
+++  test-a-silent-run-reports-no-reply-after-its-schedule-is-gone
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  failed-fixture
+  =/  session  (~(got by sessions.s) 'schedule-0v1')
+  =/  answer=event:h  [%llm-completed 2 %stop [0 0] [%assistant 'NO_REPLY' ~]]
+  =.  sessions.s
+    (~(put by sessions.s) 'schedule-0v1' session(log [answer (slag 1 log.session)]))
+  =.  observations.hands.s
+    (~(jab by observations.hands.s) 0v9 |=(o=observation:hh o(phase %completed)))
+  =.  outbox.hands.s  ~
+  =.  schedules.s  ~
+  ;<  ~      bind:m  (setup s)
+  ;<  =cage  bind:m  (got-peek /x/run/schedule-0v1/0v9)
+  =/  report  (need !<((unit json) q.cage))
+  ?>  ?=(%o -.report)
+  ;<  ~  bind:m  (ex-equal !>((~(got by p.report) 'status')) !>(`json`[%s 'no_reply']))
+  (ex-equal !>((~(got by p.report) 'reply')) !>(`json`~))
+++  chat-url  'https://openrouter.ai/api/v1/chat/completions'
+++  test-a-scheduled-chat-stream-that-stops-with-no-text-is-not-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  stream=@t
+    'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0a'
+  ;<  [sent=@t final=state-0]  bind:m  (rerun `chat-url stream)
+  (ex-equal !>((settled final)) !>(silent-run))
+::  A clean empty answer is the run's answer, not a provider fault: it
+::  settles silent without asking a fallback model.
+::
+++  test-a-scheduled-empty-answer-settles-silent-without-a-fallback-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  stream=@t
+    'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0a'
+  ;<  [sent=@t final=state-0]  bind:m
+    (rerun-with `chat-url ~[['openrouter' 'backup']] stream)
+  (ex-equal !>((settled final)) !>(silent-run))
+++  test-a-scheduled-anthropic-answer-that-ends-with-no-text-is-not-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  answer=@t
+    '{"type":"message","content":[],"stop_reason":"end_turn","usage":{"input_tokens":30,"output_tokens":0}}'
+  ;<  [sent=@t final=state-0]  bind:m
+    (rerun `'https://api.anthropic.com/v1/messages' answer)
+  (ex-equal !>((settled final)) !>(silent-run))
+++  test-a-scheduled-chat-stream-cut-off-with-no-text-still-publishes-its-failure
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  stream=@t
+    'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\0a\0a'
+  ;<  [sent=@t final=state-0]  bind:m  (rerun `chat-url stream)
+  =/  j  (~(got by schedules.final) 0v1)
+  =/  publication  (~(got by outbox.hands.final) (need last.j))
+  ;<  ~  bind:m  (ex-equal !>(phase:(settled final)) !>(%failed))
+  (ex-equal !>([kind status]:publication) !>([%failure %pending]))
 ++  test-retry-refuses-uncertain-delivery-and-revoked-authority
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (retry-refused %.y)
