@@ -113,6 +113,8 @@
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] &))
   ::  The bot holds no group invites.
   ?:  ?=([%gx @ %groups @ %v1 %foreigns %noun ~] path)  `!>(*foreigns:v8:g)
+  ::  No group is read on its own, so no speaker is alone with the bot.
+  ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
   ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
   ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
