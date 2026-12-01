@@ -4,7 +4,7 @@
 ::  each speaker's authority is decided per turn.
 /-  t=harness-tlon, h=harness, a=activity-ver,
     cr=harness-cron, hh=harness-hand, c=channels
-/+  ht=harness-tools, hj=harness-json,
+/+  ht=harness-tools, hj=harness-json, hd=harness-hand,
     story=harness-tlon-story, input=harness-tlon-input
 |%
 ::
@@ -52,11 +52,53 @@
   ^-  channel-rule:t
   (fall (~(get by channels.policy) nest) [response.policy |])
 ::
+++  place
+  |=  to=destination:t
+  ^-  place:t
+  ?:(?=(%dm -.to) ~ `nest.to)
+::  +place-to: a ship's destination in a place
+::
+++  place-to
+  |=  [who=@p =place:t]
+  ^-  destination:t
+  ?~(place [%dm who ~] [%channel u.place ~])
+::  +event-place: the place of a message or DM invitation, if it has one
+::
+++  event-place
+  |=  event=incoming-event:v8:a
+  ^-  (unit place:t)
+  ?+  -.event  ~
+    %dm-post  `~
+    %dm-reply  `~
+    %dm-invite  `~
+    %post  ``channel.event
+    %reply  ``channel.event
+  ==
+::
+++  placed
+  |=  [policy=policy:t actor=@p =place:t]
+  ^-  ?
+  ?~  place  (~(has in dm-grants.policy) actor)
+  (~(has in (fall (~(get by channel-grants.policy) u.place) ~)) actor)
+::  +place-grants: ship-wide grants, or an allowed ship's for a granted place
+::
+::    A per-place grant never carries named tools.
+::
+++  place-grants
+  |=  $:  policy=policy:t  actor=@p  =place:t
+          owner-tools=(list tool-grant:h)  owner=?
+      ==
+  ^-  (unit (list tool-grant:h))
+  =/  grant  (grants-owned policy actor owner-tools owner)
+  ?^  grant  grant
+  ?.  enabled.policy  ~
+  ?:((placed policy actor place) `~[%web] ~)
+::
 ++  destination-grants
   |=  [policy=policy:t actor=@p to=destination:t owner-tools=(list tool-grant:h) owner=?]
   ^-  (unit (list tool-grant:h))
   ?.  enabled.policy  ~
-  =/  grant  (grants-owned policy actor owner-tools owner)
+  =/  grant  (place-grants policy actor (place to) owner-tools owner)
   ?:  ?=(%dm -.to)  grant
   =/  rule  (channel-rule policy nest.to)
   ?:  =(%off response.rule)  ~
@@ -121,43 +163,72 @@
   ==
 ::
 ++  normalize
-  |=  [our=@p policy=policy:t event=incoming-event:v8:a]
+  |=  [our=@p now=@da policy=policy:t event=incoming-event:v8:a]
   ^-  (unit input:t)
-  (normalize-owned our policy event |=(actor=@p =(`actor owner.policy)))
+  (normalize-owned our now policy event |=(actor=@p =(`actor owner.policy)))
 ::
 ++  normalize-owned
-  |=  [our=@p policy=policy:t event=incoming-event:v8:a owner-test=$-(@p ?)]
+  |=  [our=@p now=@da policy=policy:t event=incoming-event:v8:a owner-test=$-(@p ?)]
   ^-  (unit input:t)
-  =/  item=(unit [actor=@p key=message-key:a to=destination:t text=@t addressed=?])
+  (bind (normalize-heard our now policy event owner-test) head)
+::  An owner is heard without a mention in a channel the bot or an owner
+::  hosts while the channel has no rule of its own; adding one is the off
+::  switch. A channel that inherits %all or %off needs no exception.
+::
+++  owner-channel
+  |=  [our=@p policy=policy:t nest=nest:c owner-test=$-(@p ?)]
+  ^-  ?
+  ?&  =(%mentions response.policy)
+      !(~(has by channels.policy) nest)
+      |(=(our ship.nest) (owner-test ship.nest))
+  ==
+::  The admitted input, and whether only the owner rule admitted it.
+::
+++  normalize-heard
+  |=  [our=@p now=@da policy=policy:t event=incoming-event:v8:a owner-test=$-(@p ?)]
+  ^-  (unit [input=input:t owner-only=?])
+  =/  item=(unit [actor=@p key=message-key:a to=destination:t text=@t addressed=? plain=?])
     ?+  -.event  ~
         %dm-post
       ?.  ?=(%ship -.whom.event)  ~
-      `[p.id.key.event key.event [%dm p.whom.event ~] (story-to-text:story content.event) &]
+      `[p.id.key.event key.event [%dm p.whom.event ~] (story-to-text:story content.event) & &]
         %dm-reply
       ?.  ?=(%ship -.whom.event)  ~
       :-  ~
       :*  p.id.key.event  key.event  [%dm p.whom.event `id.parent.event]
-          (story-to-text:story content.event)  &
+          (story-to-text:story content.event)  &  &
       ==
         %post
       :-  ~
       :*  p.id.key.event  key.event  [%channel channel.event ~]  (text:input our content.event)
-          mention.event
+          mention.event  (plain:input our content.event)
       ==
         %reply
       :-  ~
       :*  p.id.key.event  key.event  [%channel channel.event `time.parent.event]
           (text:input our content.event)  |(mention.event =(our p.id.parent.event))
+          (plain:input our content.event)
       ==
     ==
   ?~  item  ~
   ?:  =(actor.u.item our)  ~
   ?~  (destination-grants policy actor.u.item to.u.item ~ (owner-test actor.u.item))  ~
-  ?:  ?&  ?=(%channel -.to.u.item)
-          =(%mentions response:(channel-rule policy nest.to.u.item))
-          !addressed.u.item
-      ==
-    ~
+  =/  unaddressed=?
+    ?&  ?=(%channel -.to.u.item)
+        =(%mentions response:(channel-rule policy nest.to.u.item))
+        !addressed.u.item
+    ==
+  ::  The host's stamp bounds replay: posts from before an upgrade, from
+  ::  downtime or from before a rule was removed are not answered late, and
+  ::  a far-future stamp does not pass.
+  =/  owner-heard=?
+    ?&  ?=(%channel -.to.u.item)
+        (owner-test actor.u.item)
+        (owner-channel our policy nest.to.u.item owner-test)
+        (lte time.key.u.item (add now ~m10))
+        (lte now (add time.key.u.item ~m10))
+    ==
+  ?:  &(unaddressed !owner-heard)  ~
   ::  A DM's partner must be its source author, not an asserted third party.
   ?:  &(?=(%dm -.to.u.item) !=(who.to.u.item actor.u.item))  ~
   ::  A channel message is observed with its speaker's prefix, which must
@@ -165,8 +236,23 @@
   =/  limit
     ?:(?=(%dm -.to.u.item) 65.536 (sub 65.536 attribution-limit:input))
   ?:  |(=('' text.u.item) (gth (met 3 text.u.item) limit))  ~
-  =/  id=@t  (scot %uv (sham [to.u.item key.u.item]))
-  `[actor.u.item id to.u.item text.u.item]
+  ::  Formatted channel text is never a command: it is stored attributed, so
+  ::  the head reads it as the speaker's words.
+  =/  text
+    ?:  plain.u.item  text.u.item
+    (attribute:input actor.u.item ~ to.u.item text.u.item)
+  ::  The adapter may leave a channel message heard without a mention
+  ::  unanswered; its event id is how the adapter and the head tell.
+  =/  id=@t  (event-id to.u.item key.u.item)
+  =?  id  &(?=(%channel -.to.u.item) !addressed.u.item)
+    (cat 3 unaddressed-prefix:hd id)
+  `[[actor.u.item id to.u.item text] unaddressed]
+::  +event-id: the hand's name for one native message at one destination
+::
+++  event-id
+  |=  [to=destination:t key=message-key:a]
+  ^-  @t
+  (scot %uv (sham [to key]))
 ::
 ++  policy-json
   |=  policy=policy:t
@@ -175,8 +261,17 @@
   :~  ['enabled' %b enabled.policy]
       ['owner' ?~(owner.policy ~ [%s (scot %p u.owner.policy)])]
       ['response' %s response.policy]
-      ['allowed' %a (turn ~(tap in allowed.policy) |=(who=@p [%s (scot %p who)]))]
+      ['allowed' (ships-json allowed.policy)]
       ['channels' (channels-json channels.policy)]
+      ['dmGrants' (ships-json dm-grants.policy)]
+      :-  'channelGrants'
+      :-  %a
+      %+  turn  ~(tap by channel-grants.policy)
+      |=  [nest=nest:c ships=(set @p)]
+      %-  pairs:enjs:format
+      :~  ['channel' %s (address [%channel nest ~])]
+          ['ships' (ships-json ships)]
+      ==
       :-  'trusted'
       :-  %a
       %+  turn  ~(tap by trusted.policy)
@@ -186,6 +281,11 @@
           ['tools' %a (turn tools grant-json:hj)]
       ==
   ==
+::
+++  ships-json
+  |=  ships=(set @p)
+  ^-  json
+  [%a (turn ~(tap in ships) |=(who=@p [%s (scot %p who)]))]
 ::
 ++  channels-json
   |=  channels=(map nest:c channel-rule:t)
@@ -212,15 +312,44 @@
     |=  [channel=@t mode=@t everyone=?]
     ^-  [p=nest:c q=channel-rule:t]
     ?>  ?=(?(%off %mentions %all) mode)
-    =/  path  (need (rush (cat 3 '/' channel) stap))
-    ?>  ?=([@ @ @ ~] path)
-    ?>  ?=(?(%chat %diary %heap) i.path)
-    [[i.path (slav %p i.t.path) i.t.t.path] [mode everyone]]
+    [(json-nest channel) [mode everyone]]
   ?>  =(~(wyt by channels) (lent rows))
   channels
 ::
-++  json-policy
+++  json-nest
+  |=  channel=@t
+  ^-  nest:c
+  =/  path  (need (rush (cat 3 '/' channel) stap))
+  ?>  ?=([@ @ @ ~] path)
+  ?>  ?=(?(%chat %diary %heap) i.path)
+  [i.path (slav %p i.t.path) i.t.t.path]
+::
+++  json-ships
   |=  encoded=json
+  ^-  (set @p)
+  =/  ships  ((ar:dejs:format (se:dejs:format %p)) encoded)
+  ?>  =(~(wyt in (silt ships)) (lent ships))
+  (silt ships)
+::  +json-channel-grants: per-channel ship sets; a channel with none is omitted
+::
+++  json-channel-grants
+  |=  encoded=json
+  ^-  (map nest:c (set @p))
+  =,  dejs:format
+  =/  rows=(list [channel=@t ships=(set @p)])
+    ((ar (ot ~[channel+so ships+json-ships])) encoded)
+  =/  grants=(map nest:c (set @p))
+    (malt (turn rows |=([channel=@t ships=(set @p)] [(json-nest channel) ships])))
+  ?>  =(~(wyt by grants) (lent rows))
+  %-  ~(gas by *(map nest:c (set @p)))
+  %+  murn  ~(tap by grants)
+  |=  [nest=nest:c ships=(set @p)]
+  ?:(=(~ ships) ~ `[nest ships])
+::
+::  +json-policy: a saved policy; omitted per-place grants keep their prior value
+::
+++  json-policy
+  |=  [prior=policy:t encoded=json]
   ^-  policy:t
   =,  dejs:format
   =/  fields
@@ -241,8 +370,10 @@
         ==
     ((ot fields) encoded)
   ?>  ?=(?(%off %mentions %all) response.parsed)
-  ?>  (lte (lent allowed.parsed) 64)
   ?>  =(~(wyt in (silt allowed.parsed)) (lent allowed.parsed))
+  ?>  ?=(%o -.encoded)
+  =/  dm-grants  (~(get by p.encoded) 'dmGrants')
+  =/  channel-grants  (~(get by p.encoded) 'channelGrants')
   =/  =policy:t
     :*  enabled.parsed
         owner.parsed
@@ -250,6 +381,8 @@
         response.parsed
         (silt allowed.parsed)
         channels.parsed
+        ?~(dm-grants dm-grants.prior (json-ships u.dm-grants))
+        ?~(channel-grants channel-grants.prior (json-channel-grants u.channel-grants))
     ==
   ?>  (lte ~(wyt by trusted.policy) 64)
   ?>  =(~(wyt by trusted.policy) (lent trusted.parsed))
