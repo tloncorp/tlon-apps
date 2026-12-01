@@ -1226,7 +1226,8 @@
   (ex-equal !>([state reason]:(~(got by schedules.spoken) 0v1)) !>([%active '']))
 ::  A schedule's run conversation copies its source's record. From a source
 ::  that uses the default model, its runs use the default in force when they
-::  start; from one with a model of its own, they keep that model.
+::  start; from one with a model of its own, they keep that model. Gives the
+::  model of the request its first run dispatches.
 ::
 ++  run-model-after-a-default-change
   |=  own=session-config:h
@@ -1238,13 +1239,26 @@
   =/  add=action:c  [%add 0v1 'source-binding' '~nec' %prompt args]
   =/  s  (fresh-fixture room)
   =.  sessions.s  (my ~[['source' [~[[%config-replaced own]] 1]]])
+  =.  provider-keys.s
+    (~(gas by provider-keys.s) ~[['openai-device' 'fixture-token'] ['openai-account' 'fixture-account']])
   ;<  ~  bind:m  (tlon-setup s (my ~[['source' (tlon-lane ~nec room ~)]]))
   ;<  added=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['fresh' add]))
   ?>  ?=([~ %& *] (cron-result added))
   =/  later  builtin-config:defaults
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults later(model 'later-default')]))
-  ;<  =cage  bind:m  (got-peek /x/head/schedule-0v1)
-  (pure:m model.config.view:!<([revision=@ud =view:h next=(unit step:h)] q.cage))
+  ::  Loading wakes a tick later for upkeep; the job's own wake follows.
+  =/  wakes=@ud  3
+  |-  ^-  form:m
+  ?:  =(0 wakes)  |=(state |+~[leaf+"the schedule dispatched no request"])
+  ;<  armed=state-0  bind:m  get-state
+  =/  at  (need schedule-wake.armed)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
+  ;<  woken=(list card)  bind:m  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
+  =/  sent  (requests woken)
+  ?~  sent  $(wakes (dec wakes))
+  =/  body  (need (de:json:html q:(need body.request.i.sent)))
+  ?>  ?=(%o -.body)
+  (pure:m (so:dejs:format (~(got by p.body) 'model')))
 ++  test-a-schedule-from-a-following-conversation-runs-on-the-default-in-force
   %-  eval-mare
   =/  m  (mare ,~)
