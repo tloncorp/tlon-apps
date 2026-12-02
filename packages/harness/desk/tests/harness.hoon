@@ -374,9 +374,9 @@
       !>(turn:(play:hl [[%input-admitted [%user 'More']] waiting]))
       (expect-eq !>('first') !>(model.config:(resolve-view:hs (play:hl waiting) defaults)))
   ==
-::  Only size recovery continues a failed turn. A compaction the owner starts
-::  after a failure, and a context reference after a size refusal the turn
-::  did not recover from, end it.
+::  A failed turn's settings end with a typed /compact after the failure, a
+::  compaction after a size refusal marked final, or a context reference
+::  after one; size recovery keeps them.
 ::
 ++  failed-turn
   |=  err=@t
@@ -388,10 +388,16 @@
       [%config-replaced *session-config:h]
   ==
 ++  test-only-size-recovery-continues-a-failed-turn
-  =/  planned=event:h  [%compaction-planned 1 *compaction-plan:h]
   =/  summary=event:h  [%llm-routed 1 (turn-config 'summary')]
-  =/  owner-compact=(list event:h)
-    [[%input-received [0v1 [%poke ~zod] `~zod ~ ~2026.1.1 [%user 'Next']]] summary planned (failed-turn 'http error 500: overloaded')]
+  =/  plan  *compaction-plan:h
+  =/  typed=event:h  [%compaction-planned 1 plan(command `0v9)]
+  =/  planned=event:h  [%compaction-planned 1 plan]
+  =/  next=event:h
+    [%input-received [0v1 [%poke ~zod] `~zod ~ ~2026.1.1 [%user 'Next']]]
+  =/  typed-compact=(list event:h)
+    [next summary typed (failed-turn 'http error 500: overloaded')]
+  =/  marked=(list event:h)
+    [next summary planned (failed-turn (overflow:hl 'http error 413: request too large'))]
   =/  overflowed=(list event:h)
     :*  [%input-received [0v2 [%poke ~zod] `~zod ~ ~2026.1.1 [%user 'See this']]]
         [%context-received 0v2 'Referenced message.']
@@ -400,7 +406,8 @@
   =/  recovering=(list event:h)
     [summary planned (failed-turn 'http error 413: request too large')]
   ;:  weld
-      (expect-eq !>(~) !>(turn:(play:hl owner-compact)))
+      (expect-eq !>(~) !>(turn:(play:hl typed-compact)))
+      (expect-eq !>(~) !>(turn:(play:hl marked)))
       (expect-eq !>(~) !>(turn:(play:hl overflowed)))
       (expect-eq !>(`(model-of:hl (turn-config 'first'))) !>(turn:(play:hl recovering)))
   ==
