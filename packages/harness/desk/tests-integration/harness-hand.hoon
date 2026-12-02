@@ -1981,16 +1981,36 @@
   ;<  ~  bind:m  (ex-equal !>((model-requests queued)) !>(~))
   ;<  ~  bind:m  (ex-equal !>((times next 'Second question')) !>(1))
   (ex-equal !>([(times next window) (times next later)]) !>([0 1]))
+::  The smallest window, in steps of 16, whose input budget is half the
+::  reference, 8,000 bytes, short of the request in .cards: it holds that
+::  request without the reference but not with it.
+::
+++  half-reference-short
+  |=  cards=(list card)
+  ^-  @ud
+  =/  target  (div (sub (met 3 body:(snag 0 (model-requests cards))) 4.000) 4)
+  =/  w=@ud  1.024
+  |-  ^-  @ud
+  ?:  (gte (input-budget:ctx w) target)  w
+  $(w (add w 16))
 ::  A fallback for the turn carries the reference, and the reference counts
 ::  toward whether the fallback fits: a window that holds the request
 ::  without it but not with it is skipped.
 ::
 ++  test-a-fallback-carries-the-reference-and-counts-it
-  %-  eval-mare
+  (eval-mare (ex-fallback-counts-the-reference |))
+::  So it does when the conversation's own credential is missing, and
+::  failover starts before any request is sent.
+::
+++  test-a-missing-credential-failover-counts-the-reference
+  (eval-mare (ex-fallback-counts-the-reference &))
+++  ex-fallback-counts-the-reference
+  |=  missing=?
   =/  m  (mare ,~)
   ^-  form:m
   =/  cfg  defaults:conversations
   =.  fallbacks.cfg  ~[['openrouter' 'backup']]
+  =?  url.cfg  missing  'https://api.anthropic.com/v1/messages'
   =/  saved  (chatted cfg '~nec: The release is on Friday.' 'Noted.')
   =/  reference  (rap 3 (weld ~[window] (reap 8.000 'x')))
   =/  fail-over
@@ -1999,17 +2019,11 @@
     ^-  form:n
     ;<  ~  bind:n  (load current-state (context-scry reference))
     ;<  heard=(list card)  bind:n  (hear 'room' '~bus' '0v2' 'Hello')
+    ?:  missing  (pure:n heard heard)
     ;<  retried=(list card)  bind:n  (do-arvo wire:(snag 0 (model-requests heard)) overloaded)
     (pure:n heard retried)
   ;<  [* roomy=(list card)]  bind:m  (fail-over saved `reference)
-  ::  A window whose input budget is half the reference short of the
-  ::  fallback's request.
-  =/  target  (div (sub (met 3 body:(snag 0 (model-requests roomy))) 4.000) 4)
-  =/  size
-    =/  w=@ud  1.024
-    |-  ^-  @ud
-    ?:  (gte (input-budget:ctx w) target)  w
-    $(w (add w 16))
+  =/  size  (half-reference-short roomy)
   =.  model-contexts.saved
     =/  credential  'openrouter'
     %-  my
@@ -2025,6 +2039,42 @@
   ;<  ~  bind:m  (ex-equal !>([(model roomy) (times roomy window)]) !>(['backup' 1]))
   ;<  ~  bind:m  (ex-equal !>((model-requests tight)) !>(~))
   (ex-equal !>((model plain)) !>('backup'))
+::  The reference counts toward whether a turn fits its own window: one that
+::  holds the turn without it but not with it compacts first. No turn has
+::  reported its usage, so the turn's size is its request's estimate.
+::
+++  test-a-reference-alone-can-make-a-turn-compact
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  defaults:conversations
+  =/  reference  (rap 3 (weld ~[window] (reap 8.000 'x')))
+  =/  heard
+    |=  [max=@ud reference=(unit @t)]
+    =/  n  (mare ,(list card))
+    ^-  form:n
+    =/  saved
+      %^  chatted  cfg(max-context max)
+        (rap 3 (reap 40 '~nec: Earlier question with project detail. '))
+      (rap 3 (reap 40 'Earlier answer with project detail. '))
+    =.  sessions.saved
+      %+  ~(jab by sessions.saved)  'room'
+      |=  =session:h
+      %=  session  log
+        %+  turn  log.session
+        |=  =event:h
+        ?.  ?=(%llm-completed -.event)  event
+        event(usage [0 0])
+      ==
+    ;<  ~  bind:n  (load saved (context-scry reference))
+    (hear 'room' '~bus' '0v2' 'Hello')
+  =/  kind  |=(cards=(list card) (rear wire:(snag 0 (model-requests cards))))
+  ;<  roomy=(list card)  bind:m  (heard max-context.cfg `reference)
+  =/  size  (half-reference-short roomy)
+  ;<  tight=(list card)  bind:m  (heard size `reference)
+  ;<  plain=(list card)  bind:m  (heard size ~)
+  ;<  ~  bind:m  (ex-equal !>([(kind roomy) (times roomy window)]) !>([%turn 1]))
+  (ex-equal !>([(kind tight) (kind plain)]) !>([%compaction %turn]))
 ::  Steps a turn takes after its first request, in .heard; each gives the
 ::  cards that hold the turn's next request.
 ::

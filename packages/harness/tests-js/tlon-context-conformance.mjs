@@ -75,6 +75,7 @@ async function contact(actions, remote = false) {
   const response = await fetch(`${remote ? peerUrl : base}/~/channel/${marker}-contacts`, { method: 'PUT', headers: { cookie: remote ? peerCookie : cookie, 'content-type': 'application/json' }, body: JSON.stringify(actions.map((json) => ({ id: ++event, action: 'poke', ship: (remote ? peer : ship).slice(1), app: 'contacts', mark: 'contact-action-1', json }))), signal: AbortSignal.timeout(15000) })
   assert.ok(response.ok)
 }
+const journaled = async (sid) => (await scry(`harness/events/${sid}`)).some((e) => e.type === 'context-received')
 async function command(ctx, text, expected) {
   const ids = new Set((await replies(ctx)).map((p) => p.id)), before = new Set((await client.call('harness/tlon')).sessions)
   await send(ctx, text)
@@ -90,10 +91,15 @@ const server = createServer(async (req, res) => {
     assert.ok(!raw.includes(secret), 'memory opt-out excludes shared facts from the request')
     // The held turn answers only once the messages behind it are queued.
     if (body.messages.findLast((m) => m.role === 'user').content.includes(`${marker}-hold`)) { held.resolve(); await hold.promise }
+    if (body.messages.findLast((m) => m.role === 'user').content.includes(`${marker}-owner-rule`)) {
+      assert.equal(body.messages.filter((m) => m.role === 'user' && m.content.includes('Workspace rule, from your Tlon hand')).length, 1, "the owner's DM request carries the workspace rule")
+      return res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: `${marker}-owner-rule-done` } }] }))
+    }
     if (raw.includes(`${marker}-top`)) return res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: `${marker}-top-done` } }] }))
     assert.ok(!raw.includes(`${marker}-outside`), 'unrelated public top-level messages are excluded')
-    const reference = body.messages.find((m) => m.role === 'user' && m.content.startsWith('Public thread reference.'))
-    assert.ok(reference, 'public native context is supplied without asking for a history tool')
+    const found = body.messages.filter((m) => m.role === 'user' && m.content.startsWith('Public thread reference.'))
+    assert.equal(found.length, 1, 'public native context is supplied once, without asking for a history tool')
+    const reference = found[0]
     const snapshot = JSON.parse(reference.content.slice(reference.content.indexOf('\n') + 1))
     assert.ok(snapshot.destination.includes(nest))
     assert.ok(snapshot.messages.length >= 2 && snapshot.messages.length <= 9)
@@ -162,7 +168,7 @@ try {
   assert.ok(!(await scry(`harness/events/${channel.sid}`)).some((e) => e.type === 'context-received'), 'commands do not capture public reference')
   await send(channel, `${marker}-probe`)
   await until('published result', async () => (await replies(channel)).some((p) => authorShip(p.author) === ship && JSON.stringify(p.content).includes(`${marker}-done`)))
-  assert.ok(!(await scry(`harness/events/${channel.sid}`)).some((e) => e.type === 'context-received'), 'the reference is not journaled in the conversation')
+  assert.ok(!(await journaled(channel.sid)), 'the reference is not journaled in the conversation')
   // The peer publishes a name, and this ship keeps a private one for it. A
   // page that already exists refuses %page, so %edit follows it.
   profile = await scry('contacts/v1/self', true)
@@ -185,6 +191,7 @@ try {
       }
     })
   }
+  const beforeTop = new Set((await client.call('harness/tlon')).sessions)
   await send(top, `${marker}-top`)
   const recent = await admitted(`${marker}-top`), shown = `${peer} (${marker}-name)`
   assert.ok(recent.body.startsWith('Recent public channel activity, oldest first.'), 'a top-level turn gets recent channel activity')
@@ -194,6 +201,8 @@ try {
   assert.ok(!recent.body.includes(`${marker}-pet`) && !recent.input.includes(`${marker}-pet`), 'a name this ship keeps privately for a contact stays out of a shared channel')
   // Two mentions that queue behind a running turn are inputs of their own.
   await until('top-level turn published', async () => (await posts(top)).some(([, p]) => JSON.stringify(p).includes(`${marker}-top-done`)))
+  const topSid = await until('top-level session', async () => (await client.call('harness/tlon')).sessions.find((sid) => !beforeTop.has(sid)))
+  assert.ok(!(await journaled(topSid)), 'the top-level reference is not journaled in the conversation')
   await send(top, `${marker}-hold`); await held.promise
   await send(top, `${marker}-first`); await send(top, `${marker}-second`)
   await until('queued messages arrived', async () => (await posts(top, false)).filter(([, p]) => [`${marker}-first`, `${marker}-second`].some((text) => JSON.stringify(p.essay?.content).includes(text))).length === 2)
@@ -233,10 +242,12 @@ try {
     return reply
   }
   const known = new Set((await client.call('harness/tlon')).sessions)
-  await client.call('harness/defaults/configure', { config: { ...fixture, url: `connected://${runner.id}`, model: '', tools: [] } })
-  await ask(`${marker}-runner-first`, new RegExp(`Reply: ${marker}-runner-first`))
-  await client.call('harness/defaults/configure', { config: fixture })
+  // Its first turn, on the fixture's route, carries the rule; the
+  // conversation then moves to the runner's route.
+  await ask(`${marker}-owner-rule`, new RegExp(`${marker}-owner-rule-done`))
   const ownerSid = await until('owner DM session', async () => (await client.call('harness/tlon')).sessions.find((sid) => !known.has(sid)))
+  await client.call('harness/session/configure', { sessionId: ownerSid, config: { ...fixture, url: `connected://${runner.id}`, model: '', tools: [] } })
+  await ask(`${marker}-runner-first`, new RegExp(`Reply: ${marker}-runner-first`))
   assert.equal((await client.call('harness/session/config', { sessionId: ownerSid })).url, `connected://${runner.id}`)
   await ask(`${marker}-runner-second`, new RegExp(`Reply: ${marker}-runner-second`))
   await ask('relay-twice', /current_time|calculate|content/)
@@ -245,6 +256,7 @@ try {
   const prompts = (await readFile(runner.trace, 'utf8')).trim().split('\n').map((line) => JSON.parse(line)).filter((frame) => frame.method === 'session/prompt')
   assert.equal(prompts.length, 3, 'the agent ran three turns of one session, each from the saved history')
   assert.ok(prompts.every((frame) => !JSON.stringify(frame).includes('Workspace rule, from your Tlon hand')), 'the runner never received the reference')
+  assert.ok(!(await journaled(ownerSid)), "the owner's DM reference is not journaled in the conversation")
   console.log('PASS the owner DM on a connected runner: two turns and a relayed tool turn, no reference, no 409')
   if (process.env.SHIP_PIER) {
     async function restartAdapter(enabled) {

@@ -233,7 +233,9 @@
 ::  +split-at-latest-user: a hand's reference, then recalled memory and
 ::  +quiet, go just before the latest user message. They change between
 ::  inputs, and history placed after them could not be reused from a
-::  provider's prompt cache.
+::  provider's prompt cache. The prefix a provider can reuse ends before
+::  the previous turn's latest user message, so that turn's items are sent
+::  uncached once more on the next turn, and reused from then on.
 ::
 ++  split-at-latest-user
   |=  items=(list item:h)

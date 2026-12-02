@@ -2557,18 +2557,8 @@
     ~
   ::  Room for the waiting messages, which the reference leaves out.
   =/  count  (min 65 (add ?~(parent.to 20 8) ~(wyt in events)))
-  ?~  parent.to
-    ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
-      ~
-    =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
-    ?~  found  ~
-    (render ~ rows.u.found)
-  =/  channels=v-channels:v9:dv
-    .^(v-channels:v9:dv %gx /(scot %p our.bowl)/channels/(scot %da now.bowl)/v4/v-channels/noun)
-  =/  channel  (~(get by channels) nest.to)
-  ?~  channel  ~
-  =/  parent  (get:on-v-posts:v9:dv posts.u.channel u.parent.to)
-  ?.  ?=([~ %& *] parent)  ~
+  ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
+    ~
   =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
   ?~  found  ~
   (render parent.u.found rows.u.found)

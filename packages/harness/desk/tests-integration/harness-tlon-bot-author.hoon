@@ -1271,4 +1271,44 @@
   %+  ex-equal
     !>([(shows reference t0) (shows reference t1) (shows reference t2)])
   !>([& | |])
+::  The thread's reference while local %channels holds .posts at the top
+::  level and one reply under .parent-at. Only the parent's one-post page
+::  and the replies page are answered: any other %channels read, the
+::  whole-ship v-channels among them, blocks the peek.
+++  thread-reference
+  |=  posts=(list post-row)
+  =/  m  (mare ,(unit @t))
+  ^-  form:m
+  =/  post-page
+    (weld base /posts/older/(scot %ud +(parent-at))/1/outline/channel-posts-4)
+  =/  reply-page
+    %+  weld  base
+    /posts/post/id/(scot %ud parent-at)/replies/newest/8/channel-replies-4
+  =/  scries
+    |=  =path
+    ^-  (unit vase)
+    ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
+    ?:  =(path [%gu base])  `!>(&)
+    ?:  =(path [%gx post-page])
+      `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ posts) ~ ~ 0 0])
+    ?:  =(path [%gx reply-page])
+      `!>(`replies:v9:dv`(gas:on-replies:v9:dv ~ ~[(reply message-at ~nec)]))
+    ((gate-over ~ *state:hh) path)
+  ;<  *  bind:m  (load-with (with-lane fixture ~nec thread) scries)
+  ;<  =cage  bind:m  (got-peek /x/context/(identity:continuity thread)/binding)
+  (pure:m !<((unit @t) q.cage))
+::  A thread's reference needs its parent, read as one post: a live parent
+::  gives the parent and its replies, a missing or deleted one gives none.
+++  test-a-thread-reference-reads-only-its-parent-post
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  live=(unit @t)  bind:m  (thread-reference ~[(post parent-at ~nec)])
+  ;<  missing=(unit @t)  bind:m
+    (thread-reference ~[(post ~2026.10.1..00.00.01 ~nec)])
+  ;<  deleted=(unit @t)  bind:m  (thread-reference ~[(tombstone parent-at)])
+  ?>  ?=(^ live)
+  ;<  ~  bind:m
+    (ex-equal !>([(shows u.live parent-at) (shows u.live message-at)]) !>([& &]))
+  (ex-equal !>([missing deleted]) !>([~ ~]))
 --
