@@ -196,13 +196,53 @@ then
     prune_images; } ||
     { echo "Failed to build the test image"; exit 1; }
 
+  cache_mount=
+  if pier_cache_enabled
+  then
+    cache_vol=$(base_cache_volume)
+    $runtime volume inspect "$cache_vol" > /dev/null 2>&1 ||
+      $runtime volume create --label fakeship-base-cache=1 "$cache_vol" > /dev/null ||
+      { echo "Failed to create base pier cache volume"; exit 1; }
+    cache_mount="-v $cache_vol:/base-piers:ro"
+    need_zod= need_lux= need_nec=
+    for group in zod lux nec
+    do
+      for file in $(tests "$group")
+      do
+        name=$(basename "$file" .mjs)
+        if { [ -z "$pattern" ] || [[ $name =~ $pattern ]]; } && in_shard "$group" "$file"
+        then
+          case $group in
+            zod) need_zod=1 need_lux=1 ;;
+            lux) need_lux=1 ;;
+            nec)
+              need_nec=1
+              case " $three_tests " in
+                *" $name "*) need_zod=1 need_lux=1 ;;
+              esac ;;
+          esac
+        fi
+      done
+    done
+    cache_pids=
+    for ship in ${need_zod:+zod} ${need_lux:+lux} ${need_nec:+nec}
+    do
+      ensure_base_pier "$ship" > "$logs/base-pier-$ship.log" 2>&1 &
+      cache_pids="$cache_pids $!"
+    done
+    for pid in $cache_pids
+    do
+      wait "$pid" || { echo "Failed to prepare cached base pier; see $logs/base-pier-*.log"; exit 1; }
+    done
+  fi
+
   if ! running "$container"
   then
     # --init adopts the ships, which outlive the script that starts them, and reaps
     # them when they stop; as process 1, sleep would not.
     # shellcheck disable=SC2086
     $runtime run -d --name "$container" --init $user_args \
-      -v "$repo:$repo:ro" -v "$out:$out" --entrypoint sleep "$test_image" infinity > /dev/null ||
+      -v "$repo:$repo:ro" -v "$out:$out" $cache_mount --entrypoint sleep "$test_image" infinity > /dev/null ||
       { echo "Failed to start container $container"; exit 1; }
   fi
   # Pass on the variables the tests read, so that a switch set here, such as
@@ -282,6 +322,10 @@ function boot
   echo "Booting ~$1..."
   if ! (
     pier=$piers/$1 http_port=$2
+    if [ -f "/base-piers/$1/.ready" ]
+    then
+      cp -r "/base-piers/$1" "$pier" && chmod -R u+w "$pier" && rm -f "$pier/.ready" || exit 1
+    fi
     start_ship "$1" "$2" && await_ship "$1" "$2" &&
       setup_ship "$root/mcp/desk-out" "$root/desk-out" "~$3"
   ) > "$logs/boot-$1.log" 2>&1
@@ -316,11 +360,10 @@ function deploy
   do
     (
       pier=$piers/$ship
-      update_desk mcp "$root/mcp/desk-out" && update_desk harness "$root/desk-out"
+      sync_desk mcp "$root/mcp/desk-out" && sync_desk harness "$root/desk-out"
     ) > "$logs/deploy-$ship.log" 2>&1 ||
       { echo "Failed to deploy to ~$ship; see $logs/deploy-$ship.log"; refusals "$logs/deploy-$ship.log"; exit 1; }
   done
-  sleep 5
 }
 
 # Wipe Harness's agent state, as on a fresh install, so the script sets up what it
