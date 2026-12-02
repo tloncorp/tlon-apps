@@ -84,8 +84,13 @@
   ==
 ::  The Tlon hand's current saved shape, populated as above. The hand is
 ::  disabled, so its reload starts no subscriptions.
+++  populated-9
+  ^-  state-9:t
+  =/  p  populated-8
+  [%9 (my ~[[[%dm ~bus ~] ~2026.10.2]]) +.p]
+::  The hand's last shape before per-conversation held cursors.
 ++  populated-8
-  ^-  state-8:t
+  ^-  state-8:mt
   =/  p  populated-6
   :*  %8
       :+  %-  my
@@ -252,8 +257,8 @@
   ==
 ::  A disabled hand that has not chosen its owner yet.
 ++  unowned
-  ^-  state-8:t
-  =/  s  *state-8:t
+  ^-  state-9:t
+  =/  s  *state-9:t
   s(enabled.policy |)
 ::  A saved %acp connection with a message queued in each direction.
 +$  acp-state  [%0 connections=(map connection-id:v1:ac connection:v1:ac)]
@@ -396,7 +401,8 @@
   ;:  weld
       (expect-eq !>(~) !>((unexplained (defaults !>(populated) *current-state))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:mt))))
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated-8) *state-8:t))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-8) *state-8:mt))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-9) *state-9:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
 ++  test-current-state-reload-keeps-every-field

@@ -30,52 +30,57 @@
 ::
 ::  Expected values, one per path: the input with the path's transformations.
 ::
+++  expected-9
+  ^-  state-9:t
+  populated-9:up
+::  Held conversation cursors start empty.
 ++  expected-8
-  ^-  state-8:t
-  populated-8:up
+  ^-  state-9:t
+  =/  e  expected-9
+  e(deferred ~)
 ::  Each request is for its place, and none waits on %groups.
 ++  expected-7
-  ^-  state-8:t
+  ^-  state-9:t
   =/  e  expected-8
   e(approvals approvals-from-7:up)
 ::  Approval requests start empty.
 ++  expected-6
-  ^-  state-8:t
+  ^-  state-9:t
   =/  e  expected-7
   e(approvals *approvals:t)
 ::  Per-place grants and their cutoffs start empty; the ship-wide lists and
 ::  channel rules are kept.
 ++  expected-5
-  ^-  state-8:t
+  ^-  state-9:t
   =/  e  expected-6
   e(place-cuts ~, dm-grants.policy ~, channel-grants.policy ~)
 ::  Steward names, edits and the schedule snapshot start empty.
 ++  expected-4
-  ^-  state-8:t
+  ^-  state-9:t
   =/  e  expected-5
   e(automation *automation:t)
 ::  No browser handoff is pending.
 ++  expected-3
-  ^-  state-8:t
+  ^-  state-9:t
   =/  e  expected-4
   e(browser-entries ~)
 ::  The channel's per-speaker conversation is dropped; the DM is kept.
 ++  expected-2
-  ^-  state-8:t
+  ^-  state-9:t
   expected-3
 ::  Lens sync starts unconfigured.
 ++  expected-1
-  ^-  state-8:t
+  ^-  state-9:t
   =/  e  expected-2
   e(lens *lens-sync:t)
 ::  Channel cuts and the allowed and channel policies start empty. The
 ::  fixture's %all response survives conversion through mentions=|.
 ++  expected-0
-  ^-  state-8:t
+  ^-  state-9:t
   =/  e  expected-1
   e(channel-cuts ~, allowed.policy ~, channels.policy ~)
 ++  expected-0-mentions
-  ^-  state-8:t
+  ^-  state-9:t
   =/  e  expected-0
   e(response.policy %mentions)
 ::
@@ -97,11 +102,13 @@
   (expect-reload !>(populated-6:up) expected-6)
 ++  test-tlon-state-7-upgrade-keeps-every-request-as-a-place-request
   (expect-reload !>(populated-7:up) expected-7)
-++  test-tlon-state-8-reload-keeps-every-field
+++  test-tlon-state-8-upgrade-keeps-every-field-with-no-held-conversations
   (expect-reload !>(populated-8:up) expected-8)
+++  test-tlon-state-9-reload-keeps-every-field
+  (expect-reload !>(populated-9:up) expected-9)
 ::  Only the upgrade to shared sessions drops conversations, so a saved %3,
-::  %4, %5, %6, %7 or %8 state leaves every route running.
-++  test-tlon-state-3-to-8-upgrades-drop-no-conversation
+::  %4, %5, %6, %7, %8 or %9 state leaves every route running.
+++  test-tlon-state-3-to-9-upgrades-drop-no-conversation
   ;:  weld
       (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-3:up))))
       (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-4:up))))
@@ -109,10 +116,11 @@
       (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-6:up))))
       (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-7:up))))
       (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-8:up))))
+      (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-9:up))))
   ==
 ::
 ++  expect-reload
-  |=  [saved=vase expected=state-8:t]
+  |=  [saved=vase expected=state-9:t]
   ^-  tang
   =/  once  (load:migrate saved)
   %+  weld  (expect-same:up !>(expected) !>(once))

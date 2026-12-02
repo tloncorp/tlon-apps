@@ -107,8 +107,9 @@
       edits=(map @uv task-edit)
       projected=$~(| ?)
   ==
-+$  state-8
-  $:  %8
++$  state-9
+  $:  %9
+      deferred=(map destination @da)
       =approvals
       automation=automation
       browser-entries=(map @uv browser-entry)
