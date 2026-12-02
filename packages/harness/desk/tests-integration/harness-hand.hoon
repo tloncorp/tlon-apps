@@ -1863,11 +1863,16 @@
   ;<  ~  bind:m  (load talked lane-scry)
   ;<  compacted=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v3' '/compact')
   (ex-equal !>((told compacted)) !>(|))
-::  A Tlon turn's reference, the posts around it, is read from the hand for
-::  each of the turn's requests and is not journaled.
+::  A Tlon turn's reference, the posts around it, is read from the hand when
+::  its input is admitted, held for each of the turn's requests and not
+::  journaled.
 ::
 ++  window  'Recent public channel activity, oldest first. window-marker'
 ++  later  'Recent public channel activity, oldest first. later-marker'
+::  The window after admission: a new post, and an earlier post edited
+::
+++  posted  (rap 3 window '\0a~dev: posted-marker' ~)
+++  edited  'Recent public channel activity, oldest first. edited-marker'
 ::  The hand's reference is .reference; other reads as +lane-scry answers.
 ::
 ++  context-scry
@@ -1884,6 +1889,32 @@
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] path)  `!>(|)
   ?:  ?=([%gx @ %harness-tlon @ %context *] path)  ~
   (lane-scry path)
+::  A read of the hand's reference blocks, which fails the test.
+::
+++  blocked
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([%gx @ %harness-tlon @ %context *] path)  ~
+  (lane-scry path)
+::  The head's references are unsaved and no scry shows them: they are the
+::  last part of its live-state, in the agent that dbug wraps.
+::
+++  references-axis  (peg (peg 30 62) 15)
+++  get-references
+  =/  m  (mare ,(map @t [id=@uv body=@t]))
+  ^-  form:m
+  ;<  =agent  bind:m  get-agent
+  (pure:m ;;((map @t [id=@uv body=@t]) .*(agent [0 references-axis])))
+++  put-reference
+  |=  [sid=@t id=@uv body=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  held=(map @t [id=@uv body=@t])  bind:m  get-references
+  =/  new  (~(put by held) sid [id body])
+  %-  jab-state
+  |=  s=[=agent =bowl =scry]
+  =/  edited  .*(agent.s [10 [references-axis [1 new]] [0 1]])
+  s(agent !<(agent [-:!>(*agent) edited]))
 ::  How many times the first model request among .cards holds .text
 ::
 ++  times
@@ -1962,9 +1993,6 @@
   =.  fallbacks.cfg  ~[['openrouter' 'backup']]
   =/  saved  (chatted cfg '~nec: The release is on Friday.' 'Noted.')
   =/  reference  (rap 3 (weld ~[window] (reap 8.000 'x')))
-  =/  overloaded=sign-arvo
-    =/  body  '{"error":"overloaded"}'
-    [%iris %http-response %finished [503 ~] `['application/json' (as-octs:mimes:html body)]]
   =/  fail-over
     |=  [=current-state reference=(unit @t)]
     =/  n  (mare ,[(list card) (list card)])
@@ -1997,15 +2025,35 @@
   ;<  ~  bind:m  (ex-equal !>([(model roomy) (times roomy window)]) !>(['backup' 1]))
   ;<  ~  bind:m  (ex-equal !>((model-requests tight)) !>(~))
   (ex-equal !>((model plain)) !>('backup'))
-::  A turn waiting on the hand's own tool keeps its input, so the request
-::  after the tool's result carries the window as it is then.
+::  Steps a turn takes after its first request, in .heard; each gives the
+::  cards that hold the turn's next request.
 ::
-++  test-a-turn-after-a-hand-tool-wait-carries-the-reference
-  %-  eval-mare
-  =/  m  (mare ,~)
++$  turn-step  $-((list card) (form-raw (list card)))
+++  tool-step
+  |=  heard=(list card)
+  %+  do-arvo  wire:(snag 0 (model-requests heard))
+  (answer '' ~[['time-1' 'current_time' '{}']])
+++  fallback-step
+  |=  heard=(list card)
+  (do-arvo wire:(snag 0 (model-requests heard)) overloaded)
+++  too-large
+  ^-  sign-arvo
+  =/  body
+    '{"error":{"message":"This request exceeds the model\'s maximum context length.","type":"invalid_request_error","code":"context_length_exceeded"}}'
+  [%iris %http-response %finished [400 ~] `['application/json' (as-octs:mimes:html body)]]
+++  checkpoint-step
+  |=  heard=(list card)
+  =/  m  (mare ,(list card))
   ^-  form:m
-  ;<  ~  bind:m  (load conversations (context-scry `window))
-  ;<  heard=(list card)  bind:m  (hear 'room' '~nec' '0v2' 'Which groups am I in?')
+  ;<  compacting=(list card)  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) too-large)
+  (do-arvo wire:(snag 0 (model-requests compacting)) (answer 'Short checkpoint.' ~))
+::  The model calls the hand's own tool, and the turn waits for its answer,
+::  as it waits for an owner's approval.
+::
+++  hand-tool-step
+  |=  heard=(list card)
+  =/  m  (mare ,(list card))
+  ^-  form:m
   ;<  called=(list card)  bind:m
     %+  do-arvo  wire:(snag 0 (model-requests heard))
     (answer '' ~[['tlon-1' 'tlon' '{"command":"groups"}']])
@@ -2015,11 +2063,71 @@
     ?.  ?=([%pass [%hand-tool *] %agent * %watch *] card)  ~
     `p.card
   ?>  ?=([^ ~] waits)
-  ;<  ~  bind:m  (set-scry-gate (context-scry `later))
-  ;<  resumed=(list card)  bind:m
-    (do-agent i.waits [~zod %harness-tlon] [%fact %noun !>('No groups.')])
   ;<  ~  bind:m  (ex-equal !>((model-requests called)) !>(~))
-  (ex-equal !>([(times resumed window) (times resumed later)]) !>([0 1]))
+  (do-agent i.waits [~zod %harness-tlon] [%fact %noun !>('No groups.')])
+::  The cards of the request after .step, in a turn admitted with +window
+::  whose hand answers through .after once the turn has started
+::
+++  across
+  |=  $:  saved=current-state  after=$-(path (unit vase))
+          step=turn-step
+      ==
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  (load saved (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~nec' '0v2' 'Which groups am I in?')
+  ;<  ~  bind:m  (ex-equal !>((times heard window)) !>(1))
+  ;<  ~  bind:m  (set-scry-gate after)
+  (step heard)
+::  A post made, or an earlier post edited, after the turn's input was
+::  admitted does not reach the turn's request after .step, and the hand is
+::  not read for it.
+::
+++  ex-admitted-window
+  |=  [saved=current-state step=turn-step]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  carries
+    |=  cards=(list card)
+    :+  (times cards window)
+      (times cards 'posted-marker')
+    (times cards 'edited-marker')
+  ;<  after-post=(list card)  bind:m  (across saved (context-scry `posted) step)
+  ;<  after-edit=(list card)  bind:m  (across saved (context-scry `edited) step)
+  ;<  unread=(list card)  bind:m  (across saved blocked step)
+  %+  ex-equal
+    !>((turn ~[after-post after-edit unread] carries))
+  !>(~[[1 0 0] [1 0 0] [1 0 0]])
+++  test-a-tool-continuation-carries-the-window-read-at-admission
+  %-  eval-mare
+  (ex-admitted-window conversations tool-step)
+++  test-a-turn-after-a-hand-tool-wait-carries-the-window-read-at-admission
+  %-  eval-mare
+  (ex-admitted-window conversations hand-tool-step)
+++  test-a-fallback-carries-the-window-read-at-admission
+  %-  eval-mare
+  =/  cfg  defaults:conversations
+  =.  fallbacks.cfg  ~[['openrouter' 'backup']]
+  (ex-admitted-window (chatted cfg '~nec: The release is on Friday.' 'Noted.') fallback-step)
+++  test-a-turn-resumed-after-a-checkpoint-carries-the-window-read-at-admission
+  %-  eval-mare
+  %+  ex-admitted-window
+    %^  chatted  defaults:conversations
+      (rap 3 (reap 40 '~nec: Earlier question with project detail. '))
+    (rap 3 (reap 40 'Earlier answer with project detail. '))
+  checkpoint-step
+::  A turn admitted while the hand had no reference has none for the rest of
+::  it, though the hand has one by the turn's next request.
+::
+++  test-a-turn-admitted-without-a-reference-keeps-none
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations (context-scry ~))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'What time is it?')
+  ;<  ~  bind:m  (set-scry-gate (context-scry `window))
+  ;<  continued=(list card)  bind:m  (tool-step heard)
+  (ex-equal !>([(times heard window) (times continued window)]) !>([0 0]))
 ::  A size rejection compacts inside the turn: the summary request carries no
 ::  reference, the resumed turn does.
 ::
@@ -2031,10 +2139,6 @@
     %^  chatted  defaults:conversations
       (rap 3 (reap 40 '~nec: Earlier question with project detail. '))
     (rap 3 (reap 40 'Earlier answer with project detail. '))
-  =/  too-large=sign-arvo
-    =/  body
-      '{"error":{"message":"This request exceeds the model\'s maximum context length.","type":"invalid_request_error","code":"context_length_exceeded"}}'
-    [%iris %http-response %finished [400 ~] `['application/json' (as-octs:mimes:html body)]]
   ;<  ~  bind:m  (load saved (context-scry `window))
   ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
   ;<  compacting=(list card)  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) too-large)
@@ -2045,27 +2149,27 @@
   %+  ex-equal
     !>([(times heard window) (times compacting window) (times resumed window)])
   !>([1 0 1])
-::  A turn in flight across a reload reads the hand again for its next
-::  request.
+::  A reload in the middle of a turn drops its reference: the turn's next
+::  request carries none, and the hand is not read for it.
 ::
-++  test-a-turn-across-a-reload-reads-the-reference-again
+++  test-a-turn-across-a-reload-carries-no-reference
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (load conversations (context-scry `window))
   ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'What time is it?')
-  ;<  saved=current-state  bind:m  get-state
-  ;<  ~  bind:m  (load saved (context-scry `later))
-  ;<  continued=(list card)  bind:m
-    %+  do-arvo  wire:(snag 0 (model-requests heard))
-    (answer '' ~[['time-1' 'current_time' '{}']])
-  (ex-equal !>([(times continued window) (times continued later)]) !>([0 1]))
+  ;<  =agent  bind:m  get-agent
+  ;<  ~  bind:m  (set-scry-gate blocked)
+  ;<  *  bind:m  (do-load agent ~)
+  ;<  reloaded=(map @t [id=@uv body=@t])  bind:m  get-references
+  ;<  continued=(list card)  bind:m  (tool-step heard)
+  ;<  ~  bind:m  (ex-equal !>(reloaded) !>(~))
+  (ex-equal !>([(times heard window) (times continued window)]) !>([1 0]))
 ::  A login renewal that timed out while the ship was down fails its held
-::  turn into fallback, which reads the hand. That waits until a tick after
-::  the load, when every agent of the desk has loaded; the fallback then
-::  carries the reference.
+::  turn into fallback as the head loads. The reload dropped the turn's
+::  reference, so the fallback carries none and the hand is not read.
 ::
-++  test-an-expired-renewal-at-load-falls-back-after-the-load
+++  test-an-expired-renewal-at-load-falls-back-without-a-reference
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -2083,27 +2187,60 @@
   ;<  ~  bind:m  (load saved (context-scry `window))
   ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
   ;<  held=current-state  bind:m  get-state
-  ::  During the load a read of the reference blocks, which fails the test.
-  =/  loading
-    |=  =path
-    ^-  (unit vase)
-    ?:  ?=([%gx @ %harness-tlon @ %context *] path)  ~
-    (lane-scry path)
+  ;<  =agent  bind:m  get-agent
   ;<  ~  bind:m  (wait ~m1)
-  ;<  ~  bind:m  (set-scry-gate loading)
-  ;<  loaded=(list card)  bind:m  (do-load head `!>(held))
-  =/  wakes
-    %+  murn  loaded
-    |=  =card
-    ?.  ?=([%pass [%openai-timeout @ ~] %arvo %b %wait *] card)  ~
-    `card
-  ?>  ?=([^ ~] wakes)
-  ;<  ~  bind:m  (set-scry-gate (context-scry `window))
-  ;<  ~  bind:m  (wait ~s1)
-  ;<  fallen=(list card)  bind:m  (do-arvo p.i.wakes [%behn %wake ~])
+  ;<  ~  bind:m  (set-scry-gate blocked)
+  ;<  loaded=(list card)  bind:m  (do-load agent `!>(held))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by waiting.openai-auth.held)) !>(1))
-  ;<  ~  bind:m  (ex-equal !>((model-requests loaded)) !>(~))
-  (ex-equal !>((times fallen window)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((lent (model-requests loaded))) !>(1))
+  (ex-equal !>((times loaded window)) !>(0))
+::  A turn's held reference is dropped when its input settles, when the
+::  turn is cancelled and when its conversation is deleted.
+::
+++  ex-dropped
+  |=  end=turn-step
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  ;<  running=(map @t [id=@uv body=@t])  bind:m  get-references
+  ;<  *  bind:m  (end heard)
+  ;<  ended=(map @t [id=@uv body=@t])  bind:m  get-references
+  %+  ex-equal
+    !>([(~(get by running) 'room') (~(has by ended) 'room')])
+  !>([`[(input-id:hd 'room' '0v2') window] |])
+++  test-a-reference-is-dropped-when-its-input-settles
+  %-  eval-mare
+  %-  ex-dropped
+  |=  heard=(list card)
+  (do-arvo wire:(snag 0 (model-requests heard)) (answer 'Hi.' ~))
+++  test-a-reference-is-dropped-when-its-turn-is-cancelled
+  %-  eval-mare
+  %-  ex-dropped
+  |=  (list card)
+  (do-poke %harness-action !>(`action:h`[%cancel 'room']))
+++  test-a-reference-is-dropped-when-its-conversation-is-deleted
+  %-  eval-mare
+  %-  ex-dropped
+  |=  (list card)
+  (do-poke %harness-action !>(`action:h`[%delete 'room']))
+::  A held reference is served only to the input it was read for.
+::
+++  test-a-reference-held-for-another-input-is-not-served
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  held-for
+    |=  id=@uv
+    =/  n  (mare ,(list card))
+    ^-  form:n
+    ;<  ~  bind:n  (load conversations (context-scry ~))
+    ;<  heard=(list card)  bind:n  (hear 'room' '~bus' '0v2' 'What time is it?')
+    ;<  ~  bind:n  (put-reference 'room' id window)
+    (tool-step heard)
+  ;<  own=(list card)  bind:m  (held-for (input-id:hd 'room' '0v2'))
+  ;<  other=(list card)  bind:m  (held-for (input-id:hd 'room' '0v1'))
+  (ex-equal !>([(times own window) (times other window)]) !>([1 0]))
 ::  A head Retry creates no hand input, so it gets no reference; a Lens
 ::  retry is a new hand input and does.
 ::

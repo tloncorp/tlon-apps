@@ -98,8 +98,8 @@ const server = createServer(async (req, res) => {
     assert.ok(snapshot.destination.includes(nest))
     assert.ok(snapshot.messages.length >= 2 && snapshot.messages.length <= 9)
     assert.ok(snapshot.messages.some((m) => m.text.includes(`${marker}-channel-parent`)))
-    // Each request carries the thread's current window only; later turns'
-    // windows have moved past the source post.
+    // Each request carries only the window read when its turn's message was
+    // admitted; later turns' windows have moved past the source post.
     if (body.messages.findLast((m) => m.role === 'user').content.includes(`${marker}-probe`))
       assert.ok(snapshot.messages.some((m) => m.text.includes(`${marker}-public-source`) && m.author === peer))
     assert.ok(snapshot.messages.every((m) => m.message_id && m.sent && m.author))

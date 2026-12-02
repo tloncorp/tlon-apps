@@ -321,8 +321,12 @@ revision-aware deduplication; these are references, not fresh evidence.
 A Tlon turn's reference (recent channel posts, a thread's parent and replies,
 a DM's contact line, the workspace rule in the owner's DM) is added to each
 request the same way and is not journaled in the conversation. The head reads
-it from the Tlon hand for each request of a turn whose running input came
-through that hand, and places it as a user message of its own just before
+it from the Tlon hand once, when it admits an input that came through that
+hand, and keeps it outside saved state for each request of that input's turn,
+so it contains nothing posted or edited in the channel afterwards. A desk
+reload in the middle of the turn drops it: the turn's later requests carry
+none, though a request already encoded and waiting on a login renewal is sent
+as it was. The head places it as a user message of its own just before
 recalled memory. It counts toward the request estimate as memory does: without
 reported usage it is encoded with the request; with matching reported usage
 the budget's margin covers a change in it. Checkpoint and memory requests carry

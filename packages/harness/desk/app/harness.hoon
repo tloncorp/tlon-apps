@@ -77,10 +77,15 @@
       knowledge=state:memory-types
       owner-timezone=(unit @t)
   ==
-::  The hand index and browser frames are transient; +on-save keeps only the current-state.
+::  The hand index, browser frames and running Tlon turns' references are
+::  transient; +on-save keeps only the current-state.
 ::
 +$  live-state
-  [current-state hand-index=index:hh browser-images=(map session-id:h browser-screen)]
+  $:  current-state
+      hand-index=index:hh
+      browser-images=(map session-id:h browser-screen)
+      references=(map session-id:h [id=input-id:h body=@t])
+  ==
 --
 %-  agent:dbug
 =|  live-state
@@ -211,25 +216,12 @@
       ?.  (maintenance-needed:schedule-lib schedules.new ~ now.bowl |)  ~
       `+(now.bowl)
     =.  -.state  new(corpus-wake ~, schedule-wake upkeep)
-    ::  A login renewal whose deadline passed before this load fails its
-    ::  waiting requests into fallback, which reads the Tlon hand, and that
-    ::  hand may not have reloaded yet. Move the deadline a tick later and
-    ::  wake the renewal's watchdog then, after every agent has loaded.
-    =/  overdue
-      |=  [provider=@t auth=_openai-auth]
-      ^-  (quip card _auth)
-      ?~  active.auth  [~ auth]
-      ?:  (lth now.bowl deadline.u.active.auth)  [~ auth]
-      =/  =wire  /[(cat 3 provider '-timeout')]/(scot %ud serial.u.active.auth)
-      :-  ~[[%pass wire %arvo %b %wait +(now.bowl)]]
-      auth(active `u.active.auth(deadline +(now.bowl)))
-    =^  openai-wake  openai-auth  (overdue 'openai' openai-auth)
-    =^  xai-wake  xai-auth  (overdue 'xai' xai-auth)
     ::  Work sent to a summary model before this load may carry facts the
     ::  current code would not give its conversation.
     =.  barrier.knowledge  +(barrier.knowledge)
     =.  hand-index  (reindex:hd hands)
     =.  browser-images  ~
+    =.  references  ~
     =.  wake.knowledge  ~
     =.  runners
       runners(wake ~, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
@@ -246,7 +238,6 @@
           [%pass /eyre/connect %arvo %e %connect [~ /harness-project] dap.bowl]
           acp-open-card:wire-codec
       ==
-    =.  base  :(weld base openai-wake xai-wake)
     =?  base  ?=(^ schedule-wake.new)
       %+  snoc
         base
@@ -1854,30 +1845,27 @@
   =/  session  (~(get by sessions) sid)
   ?~  session  ~
   (current-input:admin log.u.session)
-::  +turn-reference: the Tlon hand's reference for the hand input .sid is
-::  running, read for each of the turn's requests and not journaled. A
-::  head retry, a schedule's run, and input from anywhere else get none.
+::  +turn-reference: the reference +admit read for the Tlon hand input .sid
+::  is running, held for that input's turn and not journaled. A head retry,
+::  a schedule's run, and input from anywhere else get none, and a turn
+::  whose reference was lost to a reload continues without one.
 ::
 ++  turn-reference
   |=  sid=session-id:h
   ^-  (unit @t)
   =/  input  (work-origin sid)
   ?~  input  ~
+  =/  held  (~(get by references) sid)
+  ?~  held  ~
   =/  source  source.u.input
   ?.  ?&  ?=(%hand -.source)
           =('tlon' hand.source)
           =(`id.u.input (~(get by active.hands) sid))
+          =(id.u.input id.u.held)
           ?=(~ (for-session:schedule-lib schedules sid))
-          .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)
       ==
     ~
-  =/  reference
-    .^  (unit @t)  %gx
-      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/noun
-    ==
-  ?~  reference  ~
-  ?:  (gth (met 3 u.reference) 8.192)  ~
-  reference
+  `body.u.held
 ::
 ++  live-hand-input
   |=  [sid=session-id:h source=input-source:h]
@@ -4297,12 +4285,15 @@
   (admit sid u.current event)
 ::  Shared human ingress. Commands produce an ordinary terminal assistant
 ::  item and their own audit event. /compact alone admits a summary request.
+::  A Tlon input's reference is read here, once, so the reference its turn
+::  carries holds nothing posted or edited after its admission.
 ++  admit
   |=  [sid=session-id:h session=session:h event=event:h]
   ^-  (quip card _state)
   ?>  ?=(%input-received -.event)
   ?>  ?=(%user -.item.input.event)
   =.  browser-images  (~(del by browser-images) sid)
+  =.  references  (~(del by references) sid)
   =/  parsed-command  (parse:command body.item.input.event)
   ?:  ?&  ?=(^ parsed-command)
           (changing:command u.parsed-command)
@@ -4361,6 +4352,20 @@
     =^  driven  state  (drive-put sid session)
     [:(weld recorded started driven) state]
   =/  events=(list event:h)  ~[event]
+  ::  Held for the turn, not journaled. Slash commands never read external
+  ::  context or interpret quoted commands, and a schedule's run gets none.
+  =?  references  ?=(~ parsed-command)
+    =/  source  source.input.event
+    ?.  &(?=(%hand -.source) =('tlon' hand.source))  references
+    ?^  (for-session:schedule-lib schedules sid)  references
+    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  references
+    =/  reference
+      .^  (unit @t)  %gx
+        /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/noun
+      ==
+    ?~  reference  references
+    ?:  (gth (met 3 u.reference) 8.192)  references
+    (~(put by references) sid [id.input.event u.reference])
   =?  events  ?=(^ parsed-command)
     =/  view
       =.  sessions  (~(put by sessions) sid session(log [event log.session]))
@@ -4478,6 +4483,7 @@
   =/  unmentioned  (unmentioned-turn sid)
   =/  result  (outcome-for:hl |((quiet-turn sid) unmentioned) log.u.current)
   ?~  result  `state
+  =.  references  (~(del by references) sid)
   ::  A silent turn is finished with nothing to publish, and so is a failure
   ::  on a message the bot may leave unanswered. A scheduled run's failure
   ::  is published: retrying the schedule reads it.
@@ -5306,11 +5312,7 @@
     =.  sessions  (~(put by sessions) sid session)
     =/  view  (memory-view-as reach sid projection)
     =.  tools.config.view  (execution-tools sid tools.config.view)
-    ::  Read the hand only when a turn could be issued, not for each tool
-    ::  result or poll.
-    =/  reference=(unit @t)
-      ?.  ?=([~ %turn ~] (decide:hl view |=(~ 0)))  ~
-      (turn-reference sid)
+    =/  reference  (turn-reference sid)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
       (next:hs view (skills-visible sid skills) log.session reference)

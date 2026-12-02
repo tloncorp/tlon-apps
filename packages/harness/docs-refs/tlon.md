@@ -520,14 +520,18 @@ social conversation.
 
 Each model request of a turn for an ordinary message carries public reference
 material, separately from the current input. The head reads it from the hand
-for that request and does not journal it in the conversation; it is a user
-message of its own just before recalled memory and the latest user message.
+once, when it admits the message, and does not journal it in the conversation;
+it is a user message of its own just before recalled memory and the latest
+user message.
 For a channel thread it is the native parent and up to eight recent replies.
 For a top-level channel conversation it is up to twenty recent top-level
 posts. The message the turn answers is left out, and so is any other message
 still waiting for a turn in the same conversation, queued behind a running turn
-included: each arrives as an input of its own. A later turn has the window as
-it is then, not the windows of earlier turns. Checkpoint and memory requests,
+included: each arrives as an input of its own. The window a turn carries is
+the one read when its message was admitted, without posts made or edited after
+that; a desk reload in the middle of the turn drops it, and the turn's later
+requests carry none. A later turn has the window as it is when its message is
+admitted, not the windows of earlier turns. Checkpoint and memory requests,
 subagents, schedules and a head Retry get no reference; a Lens retry is a new
 input and gets one. A conversation on a connected runner's route gets none,
 since the runner's provider needs each request to begin with the one before

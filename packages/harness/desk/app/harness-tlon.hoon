@@ -2541,7 +2541,7 @@
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
-    ::  The head reads this for each request of a turn, by when the tap's
+    ::  The head reads this when it admits a turn's input, by when the tap's
     ::  job here may be gone and only the head's queued or running input
     ::  holds it.
     ?.  &(?=(~ parent.to) (actor-owner who.to))  contact
@@ -2552,7 +2552,7 @@
     ?~  contact  `rule:workspace-plan
     `(rap 3 rule:workspace-plan '\0a\0a' u.contact ~)
   ::  A removed channel or parent is an ordinary miss, not a failed scry that
-  ::  can fail the head's request.
+  ::  can prevent the original human input from being admitted by the head.
   ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
     ~
   ::  Room for the waiting messages, which the reference leaves out.

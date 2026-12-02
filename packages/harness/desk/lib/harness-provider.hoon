@@ -88,8 +88,9 @@
   (payload-with-capture view kind skills ~ | ~)
 ::  .unaddressed marks a turn for a channel message that did not mention the
 ::  bot, which it may leave unanswered; +quiet tells the model so.
-::  .reference is a hand's source material for the turn, read at dispatch
-::  and not journaled; +carried decides whether the request has it.
+::  .reference is a hand's source material for the turn, read when its
+::  input was admitted and not journaled; +carried decides whether the
+::  request has it.
 ::
 ++  payload-with-capture
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
