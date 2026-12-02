@@ -262,7 +262,7 @@
       ::  composed into a conversation; empty text removes it
       ::
       [%proactive-wording body=@t]
-      ::  internal: what the Tlon hand noticed for the proactivity preview
+      ::  internal: what the Tlon hand noticed for owner proactivity
       ::
       [%proactive-note =note:pv]
       [%mcp-config servers=(list [id=mcp-server-id server=mcp-server])]

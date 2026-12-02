@@ -579,7 +579,7 @@
     +$  stream-progress  [body=@t sent=@ud]
     --
   --
-::  The types state-2 adds: the owner proactivity preview.
+::  The types state-2 adds: owner proactivity.
 ++  v2
   |%
   ++  pv

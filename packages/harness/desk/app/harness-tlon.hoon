@@ -3592,11 +3592,11 @@
     (accept-invitation p.whom.event)
   (admit-message event)
 ::
-::  The owner proactivity preview notes posts that may be waiting on the
+::  Owner proactivity notes posts that may be waiting on the
 ::  owner: another ship names the owner or replies to the owner's post, in
 ::  a channel the owner can read or a group DM the owner is in. The owner's
 ::  own post answers what waits for them there. Nothing is noted while
-::  preview is off, and no text is kept.
+::  it is off, and no text is kept.
 ::
 ++  proactive-watch
   |=  event=incoming-event:v8:a
@@ -3629,7 +3629,7 @@
   ?.  (proactive-on owner)  cor
   ?.  (proactive-member owner place.post)  cor
   (head /proactive [%proactive-note %waiting owner place.post key.post parent.post now.bowl u.kind])
-::  Whether the head's preview is on for .owner.
+::  Whether the head's owner proactivity is on for .owner.
 ++  proactive-on
   |=  owner=@p
   ^-  ?

@@ -1,12 +1,11 @@
-::  Owner proactivity preview: a silent hourly review of the owner's DM. The
-::  head keeps its decisions for the owner to read with /proactive; nothing
-::  here is ever published.
+::  Owner proactivity: an hourly review of the owner's DM. The head keeps
+::  its decisions for the owner to read with /proactive.
 |%
 ::  +hold: an item the reviewer wants to see again at .check, with what it
 ::  is in the reviewer's words, so it stands on its own once its item has
 ::  left the packet.
 +$  hold  [item=@t what=@t reason=@t check=@da]
-::  +select: the one message a review proposes, the packet items it relies
+::  +select: the one message a review sends, the packet items it relies
 ::  on and why now.
 +$  select  [text=@t cites=(list @t) timing=@t]
 +$  outcome  ?(%selected %quiet %invalid %failed)

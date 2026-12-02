@@ -1522,7 +1522,7 @@
     (~(del by origins.proactivity) id.change)
   [[%& (result:workspace-json p.applied who change)] state(workspace p.applied)]
 ::  A task created for the owner's own message in their private
-::  conversation remembers that message, whether or not preview is on.
+::  conversation remembers that message, whether or not proactivity is on.
 ::
 ++  note-origins
   |=  [sid=session-id:h before=(map @t task:work)]
@@ -2828,7 +2828,7 @@
     ?:  |((lte next.job now.bowl) (busy:schedule-lib (job-value:schedule-lib job) [hands hand-index]))
       (max next.job (add now.bowl ~s30))
     next.job
-  ::  The owner proactivity preview's hourly check shares this wake.
+  ::  Owner proactivity's hourly check shares this wake.
   =?  times  proactive-live
     [(max due.proactivity (add now.bowl ~s30)) times]
   =/  deadline=(unit @da)
@@ -2875,13 +2875,13 @@
   =.  wake.knowledge  deadline
   ?~  deadline  [cards state]
   [(snoc cards [%pass /memory-work/(scot %da u.deadline) %arvo %b %wait u.deadline]) state]
-::  The owner proactivity preview. A review is one tool-free model call on
-::  a packet built in one event; it publishes nothing.
+::  Owner proactivity. A review is one tool-free model call on a packet
+::  built in one event; the one message it may select goes to the owner's DM.
 ::
 ::  Its model request travels as a memory-kind request under this name,
 ::  which no conversation has.
 ++  proactive-sid  '~proactive'
-::  Preview is on by default and does nothing until the reviewer's wording
+::  Proactivity is on by default and does nothing until the reviewer's wording
 ::  is installed, so a ship without it keeps no hourly wake.
 ++  proactive-live
   ^-  ?
@@ -2908,7 +2908,7 @@
   ?:  =(~ owner-timezone)  (proactive-skip %no-timezone)
   =^  read  state  proactive-read
   ?~  read  (proactive-skip %no-dm)
-  ?:  =(~ owner.proactivity)  (proactive-skip %no-dm)
+  ?~  (proactive-binding sid.u.read)  (proactive-skip %no-dm)
   ?.  (enabled:memory knowledge sid.u.read)  (proactive-skip %memory-off)
   ?:  (unchanged:pa proactivity hash.built.u.read now.bowl)  (proactive-skip %unchanged)
   (proactive-request sid.u.read built.u.read)
@@ -3028,7 +3028,7 @@
         (sham wording.proactivity)  now.bowl
     ==
   [~[(llm-card proactive-sid req %memory view 0v0 ~)] state]
-::  A reply is accepted only while preview is on for the same owner and the
+::  A reply is accepted only while proactivity is on for the same owner and the
 ::  evidence is what the request was built from; otherwise the next check
 ::  reviews again. The stored hash is the one the next check would build.
 ::  An invalid reply leaves the last review standing, so a task that
@@ -3059,18 +3059,53 @@
   =^  read  state  proactive-read
   ?.  &(?=(^ read) =(hash.built.u.read hash.u.pending))  (proactive-skip %changed)
   =/  reply  (decide:pa body.it.result ids.u.pending now.bowl)
+  ?:  ?=(%| -.reply)
+    (proactive-decided [now.bowl %invalid wording.u.pending ~ p.reply 0] u.result ~)
+  ::  The message is handed to the hand ledger before the decision is
+  ::  recorded, so one the ledger refuses is a failed review.
+  =/  sent=[result=(each json @t) cards=(list card) new=_state]
+    ?~  select.p.reply  [[%& ~] ~ state]
+    (proactive-send sid.u.read text.u.select.p.reply)
+  =.  state  new.sent
+  ?:  ?=(%| -.result.sent)
+    =/  why  (cat 3 'The message could not be sent: ' p.result.sent)
+    (proactive-decided [now.bowl %failed wording.u.pending ~ why 0] u.result ~)
   =/  =decision:pv
-    ?:  ?=(%| -.reply)  [now.bowl %invalid wording.u.pending ~ p.reply 0]
     :*  now.bowl  ?~(select.p.reply %quiet %selected)  wording.u.pending
         select.p.reply  reason.p.reply  dropped.p.reply
     ==
-  =^  told  state
-    (proactive-decided decision u.result ?:(?=(%| -.reply) ~ holds.p.reply))
-  ?:  ?=(%| -.reply)  [told state]
+  =^  told  state  (proactive-decided decision u.result holds.p.reply)
   =.  reviewed.proactivity  `[hash.built.u.read now.bowl]
   =^  next  state  proactive-read
   =?  reviewed.proactivity  ?=(^ next)  `[hash.built.u.next now.bowl]
-  [told state]
+  [(weld cards.sent told) state]
+::  The owner's DM binding: the enabled Tlon binding of that conversation
+::  which admits the owner.
+++  proactive-binding
+  |=  sid=session-id:h
+  ^-  (unit @t)
+  =/  owner  owner.proactivity
+  ?~  owner  ~
+  =/  found
+    %+  skim  (session-bindings:hd [hands hand-index] sid)
+    |=  [id=@t config=binding:hh]
+    ?&  =('tlon' hand.config)
+        enabled.config
+        (actor-allowed:hd actors.config (scot %p u.owner))
+    ==
+  ?~(found ~ `id.i.found)
+::  A selected message goes to the owner's DM as a literal notification,
+::  the way a reminder does: the hand ledger delivers it once, and no model
+::  turn runs.
+++  proactive-send
+  |=  [sid=session-id:h text=@t]
+  ^-  [result=(each json @t) cards=(list card) new=_state]
+  =/  binding  (proactive-binding sid)
+  ?~  binding  [[%| 'The DM with the owner is not connected.'] ~ state]
+  %-  hand-call
+  :*  %notify  u.binding  (cat 3 'proactive/' (scot %da now.bowl))
+      (scot %p (need owner.proactivity))  text
+  ==
 ++  memory-view
   |=  [sid=session-id:h view=view:h]
   ^-  view:h

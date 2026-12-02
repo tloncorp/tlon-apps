@@ -1,11 +1,10 @@
-# Owner proactivity preview
+# Owner proactivity
 
-The preview is a silent review of the owner's DM with the bot. Once an hour
-the head builds one packet of evidence, makes one model call with no tools,
-and records the decision: at most one message the bot would have sent, and
-the items it wants to look at again later. The owner reads the decisions with
-`/proactive`. Nothing is ever sent: no path of the preview creates a
-publication, and a selected message is never treated as delivered.
+Owner proactivity is an hourly review of the owner's DM with the bot. Once an
+hour the head builds one packet of evidence, makes one model call with no
+tools, and records the decision: at most one message, which it sends to the
+owner's DM, and the items it wants to look at again later. The owner reads the
+decisions with `/proactive`.
 
 ## Commands
 
@@ -16,11 +15,11 @@ the owner in a channel, gets a refusal and nothing changes.
 
 | Command | Effect |
 | --- | --- |
-| `/proactive` | Shows whether preview is on, the time zone, whether reviewer wording is installed (with its hash), the counts, each hold with what it is, its reason and check time, and the five newest decisions with their proposed text, timing and reason. It also says that the review sees channel posts only in channels and group DMs the bot has joined. |
-| `/proactive on` | Turns preview back on. The first check is an hour later. |
-| `/proactive off` | Turns preview off and clears the stored decisions, the holds, the last reviewed hash, a request in flight and the waiting list. |
+| `/proactive` | Shows whether proactive messages are on, the time zone, whether reviewer wording is installed (with its hash), the counts, each hold with what it is, its reason and check time, and the five newest decisions with their message, timing and reason. It also says that the review sees channel posts only in channels and group DMs the bot has joined. |
+| `/proactive on` | Turns proactive messages back on. The first check is an hour later. |
+| `/proactive off` | Turns them off and clears the stored decisions, the holds, the last reviewed hash, a request in flight and the waiting list. |
 
-Preview is on by default and does nothing until the reviewer wording is
+Proactivity is on by default and does nothing until the reviewer wording is
 installed: a ship without it keeps no hourly wake, runs no check and notes no
 posts. No review runs without the owner's time zone either; `/proactive` then
 asks the owner to say where they are in the DM, which the bot saves with its
@@ -31,10 +30,10 @@ ACP or hosting, with its daylight-saving rules.
 
 `/forget` of any fact clears the decisions, the holds and the last reviewed
 hash, so no decision built on the forgotten fact stays readable. A change of
-owner clears the old owner's preview: its decisions, holds, waiting list and
-request in flight. The new owner starts with preview on, as it is by default. The reviewer
-wording, the counts and the task origins stay, since they belong to the ship
-and its tasks.
+owner clears the old owner's decisions, holds, waiting list and request in
+flight. The new owner starts with proactivity on, as it is by default. The
+reviewer wording, the counts and the task origins stay, since they belong to
+the ship and its tasks.
 
 ## Reviewer wording
 
@@ -53,7 +52,7 @@ in later decisions.
 When a task is created for an owner message in their private conversation,
 through the chat's workspace tool or `/work task-new`, the head records that
 message's input ID, time and its first 300 bytes with the task, whether or not
-preview is on. Any creation or deletion under a task ID first removes the
+proactivity is on. Any creation or deletion under a task ID first removes the
 record kept for that ID, so a task created again under a reused ID has no
 origin unless its own creating message gives it one. Tasks created before
 this record existed, or from anywhere else, have no origin and stay out of
@@ -64,8 +63,8 @@ the packet.
 Harness cannot read the owner's own notifications, so the Tlon hand notes, as
 Activity brings them, posts that may be waiting on the owner. Activity carries
 every post and reply in the channels and group DMs the bot's ship has joined.
-While preview is on and the wording is installed, a post from another ship
-is noted when it names the
+While proactivity is on and the wording is installed, a post from another
+ship is noted when it names the
 owner's ship or replies to a post the owner wrote, in a channel the owner can
 read now or a group DM the owner is in. The note is only where the post is:
 its place, its thread, its ID, when it was noted and whether it is a mention
@@ -73,9 +72,9 @@ or a reply. It holds no text. Role and everyone mentions, the bot's own
 mentions and places the bot has not joined are not noted.
 
 The hand sends each note to the head with the `%harness-action` poke
-`[%proactive-note note]`, and asks the head whether preview is on and has its
-wording with the scry `/x/proactive-owner`. The head keeps a note only while preview is on for
-that owner, at most 50, newest first, for seven days. A note comes off when
+`[%proactive-note note]`, and asks the head whether proactivity is on and has
+its wording with the scry `/x/proactive-owner`. The head keeps a note only
+while it is on for that owner, at most 50, newest first, for seven days. A note comes off when
 the owner next posts in the same thread, or in the same place for a
 top-level post, and `/proactive off` or a change of owner empties the list.
 
@@ -87,8 +86,8 @@ its note.
 
 ## Schedule and skip
 
-While preview is on and the wording is installed, the head checks once an
-hour on its schedule wake, the
+While proactivity is on and the wording is installed, the head checks once
+an hour on its schedule wake, the
 one scheduled work uses, so missed hours collapse into one check. A check
 builds the packet in one event and asks for a review unless one of these
 holds, each counted as a skip by name:
@@ -97,14 +96,14 @@ holds, each counted as a skip by name:
 | --- | --- |
 | `busy` | A review request is still in flight. One unanswered for ten minutes is recorded as a failed decision and no longer holds the next review. |
 | `no-timezone` | The owner has no time zone saved. |
-| `no-dm` | The Tlon hand has no DM with the owner to read. |
+| `no-dm` | The Tlon hand has no DM with the owner to read, or that DM has no enabled binding to send through. |
 | `memory-off` | Memory is off for the owner's DM (`/memory off`). |
 | `unchanged` | The packet's hash equals the last accepted review's, no hold is due and that review was under six hours ago. |
 | `runner`, `no-provider`, `too-large` | The DM's model is a local runner, has no credential, or the packet does not fit its input budget. |
 
 The review is one request on the DM's own model and credentials, with the
 reviewer wording as its only instruction, the packet as its one user message
-and no tools. A reply is accepted only while preview is still on for the same
+and no tools. A reply is accepted only while proactivity is still on for the same
 owner and a packet built again then has the hash the request was built from;
 otherwise it is dropped (`dropped` or `changed`) and the next check reviews.
 After an accepted reply the head stores the hash of the packet as the next
@@ -145,7 +144,7 @@ The reply must be exactly this JSON object:
 }
 ```
 
-`select` is `null` or one proposed message: `text` (1 to 4,096 bytes), the
+`select` is `null` or one message to send: `text` (1 to 4,096 bytes), the
 packet item IDs it relies on (at least one) and why now (`timing`). `holds`
 lists every item to look at again, each with `what` it is in the reviewer's
 words (1 to 1,000 bytes), a reason and an RFC 3339 check time; they replace
@@ -160,8 +159,30 @@ more than 14 days ahead makes the decision `invalid`, with the reason
 accepted review, so the next check reviews again. The 10 holds with the soonest
 check times are kept and the decision says how many were dropped. A provider
 failure is recorded as `failed`. Each decision records the wording's hash; the
-head keeps the newest 20. A selection is never sent and never counts as
-delivered.
+head keeps the newest 20.
+
+## Sending
+
+A selected message is posted to the owner's DM as a literal notification, the
+path a [literal reminder](scheduling.md#tasks-and-literal-reminders) takes.
+The head admits it to the DM's binding in the hand ledger, and the Tlon hand
+delivers it once, with the ledger's receipts and retries. No model turn runs,
+and its text is never read as a command. It is not journaled in the DM's
+conversation: a later turn there sees it only by reading the DM's history.
+
+If the ledger refuses the message, because the binding was disabled or its
+queue is full, the decision is recorded as `failed` with the refusal, the
+stored holds stay and the next check that has a binding to send through
+reviews again.
+
+A review sends at most one message, so the owner gets at most one an hour, at
+any hour of the day. When to stay quiet is for the reviewer's wording, which
+sees the owner's local time in `clock`. The message is in the next packet's
+`outstanding` until it is delivered and in `dm` after that, so the check after
+a delivery reviews once more with it in view.
+
+`tests-js/proactivity-conformance.mjs` checks the delivery through native Tlon
+on two ships.
 
 `tests/fixtures/proactivity/packet.json` and `decision.json` are one sample
 packet and one sample decision; `tests/harness-proactivity.hoon` checks that
@@ -172,7 +193,8 @@ the desk builds and accepts exactly these.
 The head counts, and `/proactive` shows: owner messages in their private
 conversation, how many of them created a task (one message counts once,
 however many tasks it created), checks, skips by reason and decisions by
-outcome (`selected`, `quiet`, `invalid`, `failed`). A replayed message is one
+outcome (`selected`, `quiet`, `invalid`, `failed`). `selected` means the
+message was handed to the DM's binding. A replayed message is one
 admission and counts once.
 
 Through the ship's log sink (`lib/harness-observe.hoon`) the head sends one

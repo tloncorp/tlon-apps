@@ -1,7 +1,6 @@
-::  Owner proactivity preview: commands, the review packet, the skip rule
-::  and the reviewer's decision. Pure; the head reads the inputs in one
-::  event and keeps the state. A selection is for the owner to read and is
-::  never sent.
+::  Owner proactivity: commands, the review packet, the skip rule and the
+::  reviewer's decision. Pure; the head reads the inputs in one event,
+::  keeps the state and sends a selection to the owner's DM.
 /-  pv=harness-proactivity, work=harness-workspace
 /+  text=harness-text, tz=harness-timezone, reminder=harness-reminder,
     automation=harness-tlon-automation
@@ -41,7 +40,7 @@
 ++  usage
   ^-  @t
   'Usage: /proactive, /proactive on or /proactive off'
-::  +follow: a new owner starts with nothing of the last owner's preview,
+::  +follow: a new owner starts with nothing of the last owner's reviews,
 ::  on as it is by default. Wording, task origins and counts belong to the
 ::  ship.
 ++  follow
@@ -58,8 +57,8 @@
     last-task  last-task.st
     counts  counts.st
   ==
-::  +clear: what /proactive off and /forget remove. Turning preview off
-::  also empties the waiting list.
+::  +clear: what /proactive off and /forget remove. Turning proactivity
+::  off also empties the waiting list.
 ++  clear
   |=  st=state:pv
   ^-  state:pv
@@ -68,8 +67,9 @@
   |=  [counts=(map @tas @ud) name=@tas]
   ^-  (map @tas @ud)
   (~(put by counts) name +((~(gut by counts) name 0)))
-::  +noted: a note from the Tlon hand. A post is kept only while preview is
-::  on for that owner, and comes off when the owner answers where it is.
+::  +noted: a note from the Tlon hand. A post is kept only while
+::  proactivity is on for that owner, and comes off when the owner answers
+::  where it is.
 ++  noted
   |=  [st=state:pv =note:pv now=@da]
   ^-  state:pv
@@ -116,12 +116,12 @@
   ?:  =('on' arg)
     :-  st(on &, due ?:(on.st due.st (add now every)))
     %+  rap  3
-    :~  'Preview is on. Once an hour I review our DM and note what I would '
-        'have sent you; nothing is sent. Send /proactive to read it.'
+    :~  'Proactive messages are on. Once an hour I review our DM and may '
+        'send you one message here. Send /proactive to see what I decided.'
     ==
   ?:  =('off' arg)
     :-  (clear st(on |, pending ~, waiting ~))
-    'Preview is off. Its decisions, holds and waiting list are cleared.'
+    'Proactive messages are off. The decisions, holds and waiting list are cleared.'
   [st usage]
 ::
 ::  +report: what /proactive shows.
@@ -139,7 +139,7 @@
   %+  rap  3
   %+  weld
     ^-  (list @t)
-    :~  'Proactive preview: '  ?:(on.st 'on' 'off')
+    :~  'Proactive messages: '  ?:(on.st 'on' 'off')
         '\0aTime zone: '
         (fall zone 'not set, so no review runs. Tell me here where you are.')
         '\0aReviewer wording: '

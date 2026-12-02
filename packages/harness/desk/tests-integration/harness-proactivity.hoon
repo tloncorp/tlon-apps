@@ -1,6 +1,6 @@
-::  The owner proactivity preview through the full head, driven by
-::  test-agent. ~nec owns the bot; 'owner' is their DM, 'room' a channel and
-::  'guest' another ship's DM. No card is delivered.
+::  Owner proactivity through the full head, driven by test-agent. ~nec
+::  owns the bot; 'owner' is their DM, 'room' a channel and 'guest' another
+::  ship's DM. No card is delivered.
 /-  l=logs, h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
     pv=harness-proactivity, work=harness-workspace, renew=harness-oauth, *harness-store
 /+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity
@@ -95,9 +95,9 @@
   ;<  ~  bind:m  (ex-equal !>(proactivity.saved) !>(proactivity.after))
   ;<  ~  bind:m  (ex-equal !>((reply after 'guest')) !>(refused:pa))
   (ex-equal !>((reply after 'room')) !>(refused:pa))
-::  The owner turns preview on in their DM, then off; off leaves nothing
+::  The owner turns proactivity on in their DM, then off; off leaves nothing
 ::  of the earlier review readable.
-++  test-the-owner-turns-preview-on-and-off-in-their-dm
+++  test-the-owner-turns-proactivity-on-and-off-in-their-dm
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -169,8 +169,8 @@
   ;<  ~  bind:m  (ex-equal !>(title:(~(got by tasks.workspace.remade) id)) !>('Something else'))
   (ex-equal !>((~(has by origins.proactivity.remade) id)) !>(|))
 ::
-::  Preview on for ~nec, with wording, and its hourly check due now.
-++  previewing
+::  Proactivity on for ~nec, with wording, and its hourly check due now.
+++  reviewing
   ^-  current-state
   =/  saved  owned
   =.  owner-timezone.saved  `'America/Chicago'
@@ -211,13 +211,19 @@
       ['holds' %a ~]
       ['reason' %s 'A result the owner asked for.']
   ==
+++  quiet
+  ^-  @t
+  %-  en:json:html
+  %-  pairs:enjs:format
+  ~[['select' ~] ['holds' %a ~] ['reason' %s 'Nothing needs them now.']]
 ::  The due check sends one tool-free request built from the packet; its
-::  reply is kept as a decision, and nothing is published.
-++  test-a-review-records-its-decision-and-publishes-nothing
+::  reply is kept as a decision, and the message it selects is handed to
+::  the owner's DM binding as one pending reply.
+++  test-a-selected-message-is-posted-to-the-owners-dm
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  caz=(list card)  bind:m  (start previewing scry)
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
   ;<  asked=current-state  bind:m  get-state
@@ -243,17 +249,62 @@
   ;<  ~  bind:m  (ex-equal !>((find-sub:ht '"tools"' body.i.sent)) !>(|))
   ;<  ~  bind:m  (ex-equal !>(?=(^ pending.proactivity.asked)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%selected))
-  ;<  ~  bind:m  (ex-equal !>(wording.i.decided) !>((sham wording:proactivity:previewing)))
+  ;<  ~  bind:m  (ex-equal !>(wording.i.decided) !>((sham wording:proactivity:reviewing)))
   ;<  ~  bind:m  (ex-equal !>(pending.proactivity.after) !>(~))
   ;<  ~  bind:m  (ex-equal !>(?=(^ reviewed.proactivity.after)) !>(&))
-  ;<  ~  bind:m  (ex-equal !>(outbox.hands.after) !>(outbox:hands:previewing))
+  =/  posted  ~(val by outbox.hands.after)
+  ?>  ?=([* ~] posted)
+  ;<  ~  bind:m
+    %+  ex-equal  !>([binding hand address sid kind body status]:i.posted)
+    !>(['owner' 'tlon' 'dm/~nec' 'owner' %reply 'The venue comparison is ready.' %pending])
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>((lien told |=(c=card ?=([%give %fact [[%hand-events ~] ~] *] c))))
   (ex-equal !>(checks.counts.proactivity.after) !>(1))
+::  A review that selects nothing posts nothing.
+++  test-a-quiet-review-posts-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer quiet))
+  ;<  after=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.after
+  ?>  ?=([* ~] decided)
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%quiet))
+  (ex-equal !>(outbox.hands.after) !>(outbox:hands:reviewing))
+::  The owner's DM binding is disabled while the model is working: the
+::  message is not posted, the review is recorded as failed and the next
+::  check does not review, since there is nowhere to send.
+++  test-a-message-the-dm-cannot-take-is-a-failed-review
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-poke %harness-hand !>(`request:hh`['unbind' [%enable 'owner' |]]))
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  answered=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.answered
+  ?>  ?=([* ~] decided)
+  =/  wake  (need schedule-wake.answered)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now wake)))
+  ;<  later=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%failed))
+  ;<  ~  bind:m  (ex-equal !>(reviewed.proactivity.answered) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(outbox.hands.answered) !>(outbox:hands:reviewing))
+  ;<  ~  bind:m  (ex-equal !>((requests later)) !>(~))
+  (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%no-dm 1]])))
 ::  An hour later nothing has changed, so no model call is made.
 ++  test-an-unchanged-packet-makes-no-model-call
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  caz=(list card)  bind:m  (start previewing scry)
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
   ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
@@ -265,7 +316,7 @@
   ;<  ~  bind:m  (ex-equal !>(wake) !>((add t0 ~h1)))
   ;<  ~  bind:m  (ex-equal !>((requests later)) !>(~))
   (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%unchanged 1]])))
-::  Preview is on by default: a ship that never heard /proactive reviews
+::  Proactivity is on by default: a ship that never heard /proactive reviews
 ::  once the reviewer's wording is installed.
 ++  test-installing-the-wording-starts-the-reviews-without-a-command
   %-  eval-mare
@@ -287,7 +338,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  caz=(list card)  bind:m  (start previewing scry)
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
   =/  newer  (snoc dm ['~nec/~2026.03.11..19.00.00' ~nec ~2026.3.11..19.00.00 'Never mind.'])
@@ -302,7 +353,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  caz=(list card)  bind:m  (start previewing scry)
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
   ;<  *  bind:m  (do-arvo wire.i.sent (answer 'Send them the comparison now.'))
@@ -319,7 +370,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  caz=(list card)  bind:m  (start previewing scry)
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
   ;<  *  bind:m  (do-arvo wire.i.sent (answer 'Send them the comparison now.'))
@@ -335,11 +386,11 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  forgetful  previewing
+  =/  forgetful  reviewing
   =.  disabled.knowledge.forgetful  (sy ~['owner'])
-  =/  zoneless  previewing
+  =/  zoneless  reviewing
   =.  owner-timezone.zoneless  ~
-  =/  unworded  previewing
+  =/  unworded  reviewing
   =.  wording.proactivity.unworded  ''
   ;<  off=(list card)  bind:m  (start forgetful scry)
   ;<  off-state=current-state  bind:m  get-state

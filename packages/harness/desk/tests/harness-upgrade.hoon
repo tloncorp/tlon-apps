@@ -268,7 +268,7 @@
           (my ~[[3 [3 ~2026.10.1 'To agent']]])
       ==
   ==
-::  An owner's preview, off because on is the default, with a decision, a
+::  An owner's proactivity, off because on is the default, with a decision, a
 ::  hold, a request in flight, a task origin and a waiting post.
 ++  proactivity
   ^-  state:pv
@@ -292,7 +292,7 @@
 ::
 ::  Historical shapes, each a projection of the populated head state.
 ::
-::  The last shape saved under %1: before the owner proactivity preview.
+::  The last shape saved under %1: before owner proactivity.
 ++  project-1
   ^-  state-1
   [%1 +>:populated]
@@ -373,7 +373,7 @@
   =.  summary-models.e
     [(bind compaction.summary-models.e upgrade-config) (bind lcm.summary-models.e upgrade-config)]
   e
-::  Preview starts on, as it is by default, and empty.
+::  Proactivity starts on, as it is by default, and empty.
 ++  expected-1
   ^-  current-state
   =/  e  expected-current
@@ -436,7 +436,7 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
-++  test-state-1-upgrade-starts-an-empty-preview-and-keeps-every-field
+++  test-state-1-upgrade-starts-empty-proactivity-and-keeps-every-field
   (expect-reload !>(project-1) expected-1)
 ++  test-state-0-upgrade-starts-an-empty-ledger-and-no-timezone-and-keeps-every-field
   (expect-reload !>(project-0) expected-0)

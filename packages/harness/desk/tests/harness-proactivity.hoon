@@ -10,7 +10,7 @@
   |=  [needle=@t body=@t]
   ^-  tang
   (expect !>((find-sub:ht needle body)))
-::  A preview the owner turned on in Chicago, with one earlier decision, a
+::  Proactivity the owner turned on in Chicago, with one earlier decision, a
 ::  hold and a waiting post.
 ++  running
   ^-  state:pv
@@ -30,12 +30,12 @@
       ==  ==
   ==
 ::
-++  test-preview-is-on-by-default
+++  test-proactivity-is-on-by-default
   =/  st  *state:pv
   (expect !>(on.st))
 ++  chicago  `(unit @t)``'America/Chicago'
 ::  Turned on again after being off, the first check is an hour later.
-++  test-turning-preview-back-on-checks-an-hour-later
+++  test-turning-proactivity-back-on-checks-an-hour-later
   =/  off  *state:pv
   =/  result  (command:pa off(on |) 'on' t0 ~)
   ;:  weld
@@ -62,8 +62,8 @@
 ++  test-missing-wording-is-reported
   =/  bare  running
   (found 'not installed, so no review runs' (report:pa bare(wording '') t0 chicago))
-::  A preview made before the owner was known is the first owner's.
-++  test-a-new-owner-starts-with-nothing-of-the-last-owners-preview
+::  State made before the owner was known is the first owner's.
+++  test-a-new-owner-starts-with-nothing-of-the-last-owners-reviews
   =/  next  (follow:pa running `~bus)
   =/  unowned  running
   =.  owner.unowned  ~
@@ -91,7 +91,7 @@
       (bind parent |=(p=@da [[~nec p] p]))
       at  ?~(parent %mention %reply)
   ==
-++  test-a-post-is-noted-only-while-preview-is-on-for-that-owner
+++  test-a-post-is-noted-only-while-proactivity-is-on-for-that-owner
   =/  post  (noted-post t0 ~)
   =/  off  running
   =.  on.off  |

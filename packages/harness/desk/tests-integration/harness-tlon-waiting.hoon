@@ -1,4 +1,4 @@
-::  The Tlon hand notes, for the owner proactivity preview, where a post
+::  The Tlon hand notes, for owner proactivity, where a post
 ::  that may be waiting on the owner is, and reads it again only while the
 ::  owner may. Full adapter, synthetic scries; no card is executed.
 /-  t=harness-tlon, a=activity-ver, dv=channels-ver, g=groups-ver, h=harness,
@@ -39,7 +39,7 @@
   =/  joined  *group:v9:g
   =.  seats.joined  (my ~[[who `seat:v9:g`[~ ~2026.9.9]]])
   joined(channels (my ~[[nest *channel:v9:g]]))
-::  Groups where .who is seated, preview on or off, the owner able to read
+::  Groups where .who is seated, proactivity on or off, the owner able to read
 ::  the channel or not, and local %channels holding .posts.
 ++  gate
   |=  [who=@p on=? reader=? event=incoming-event:v8:a posts=(list post-row)]
@@ -154,7 +154,7 @@
   ;<  unread=(list note:pv)  bind:m  (notes ~nec & | mention)
   ;<  ~  bind:m  (ex-equal !>(outside) !>(`(list note:pv)`~))
   (ex-equal !>(unread) !>(`(list note:pv)`~))
-++  test-nothing-is-noted-while-preview-is-off
+++  test-nothing-is-noted-while-proactivity-is-off
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m

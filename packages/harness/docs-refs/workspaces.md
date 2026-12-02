@@ -163,7 +163,7 @@ the typed workspace state. Models use `workspace` with `{action, args}`, where
 Models cannot use approval, publication or membership actions, including through
 the administration tool. A task created for the owner's own message in their
 Tlon DM keeps that message as its origin, which the
-[proactivity preview](proactivity.md#task-origin) reads; the record goes with
+[owner proactivity](proactivity.md#task-origin) reads; the record goes with
 the task. Scheduled work can inherit Workspace for task
 bookkeeping; rehearsal runs do not receive it.
 
