@@ -1038,7 +1038,7 @@
   =/  source  (~(get by sessions) sid.job)
   ?~  source  |
   =/  cfg  config:(play:hl log.u.source)
-  =/  live  (execution-tools-as sid.job tools.cfg `actor.job)
+  =/  live  (granted-tools-as sid.job tools.cfg `actor.job |)
   ::  Saved grants must remain available, except %cron, which a scheduled
   ::  run cannot hold, and the retired %code, which a conversation's saved
   ::  config can still list. Newly available tools do not widen a schedule's
@@ -1902,7 +1902,8 @@
     ==
   ?:  ?=(%hand -.source)
     ?:  owner  `[& [u.scope actor.source] u.scope]
-    ?.  (tool-granted:ht 'workspace' (execution-tools sid tools.config:(play:hl log.u.session)))  ~
+    =/  granted  tools.config:(play:hl log.u.session)
+    ?.  (tool-granted:ht 'workspace' (granted-tools-as sid granted (session-speaker sid) |))  ~
     (workspace-authority sid)
   ?:  owner  `[& [u.scope (scot %p our.bowl)] u.scope]
   ~
@@ -6138,6 +6139,15 @@
 ++  execution-tools-as
   |=  [sid=session-id:h granted=(list tool-grant:h) speaker=(unit @t)]
   ^-  (list tool-grant:h)
+  (granted-tools-as sid granted speaker &)
+::  Without .trim, a Tlon conversation keeps the families
+::  +tlon-conversation-tools leaves out. Schedule liveness and /work's
+::  workspace grant read that list: a schedule keeps the tools it saved, and
+::  /work answers to the conversation's grant.
+::
+++  granted-tools-as
+  |=  [sid=session-id:h granted=(list tool-grant:h) speaker=(unit @t) trim=?]
+  ^-  (list tool-grant:h)
   =/  depth=@ud  0
   |-
   ^-  (list tool-grant:h)
@@ -6194,6 +6204,7 @@
     ==
   ::  Tlon authority requires a live hand binding.
   =.  granted  ?:(tlon (with-tlon:ht granted) (without-tlon:ht granted))
+  =?  granted  &(trim tlon)  (tlon-conversation-tools:ht granted)
   =/  authority=hand-authority:adapter  (execution-authority sid tlon speaker)
   ?.  live.authority  ~
   =?  granted  ?=(^ ceiling.authority)

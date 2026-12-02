@@ -35,7 +35,9 @@ wrong and has been corrected.
 `tlon` uploaded `/harness/lib/harness-tlon-tool/hoon`. `upload-authorized`
 (`desk/app/harness-tlon.hoon:819`) passes because its `clay-granted` check (`:837`) reads
 the owner's effective tools, which hold all of Clay. This is intended: an owner turn
-keeps every tool.
+keeps every tool. A turn in a Tlon conversation holds no Clay grant, so a `path` upload
+from it is refused, the owner's DM included. A schedule keeps the tools it saved when it
+was made, so a run of one that saved Clay can still upload from a `path`.
 
 ## Context and compaction
 

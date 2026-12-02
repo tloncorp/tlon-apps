@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { canonicalShip } from './people.mjs'
+import { nestOf } from './targets.mjs'
 
 // The head's largest run count.
 export const maxRuns = 1_000_000
@@ -164,13 +165,6 @@ export function stopOf(row, now) {
   return stopText(lastRun(pattern, row.timezone, now, row.remaining, first), now, false)
 }
 
-// A delivery target, by the rules of the OpenClaw Tlon plugin's targets.ts.
-function nestOf(text) {
-  const match = text.match(/^([^/]+)\/([^/]+)\/([^/]+)$/)
-  const kind = match?.[1].toLowerCase(), host = match && canonicalShip(match[2])
-  if (!host || !['chat', 'heap', 'diary', 'notes'].includes(kind)) return null
-  return { kind: kind === 'notes' ? 'notebook' : 'channel', nest: `${kind}/${host}/${match[3]}` }
-}
 export function targetOf(raw) {
   const text = String(raw ?? '').trim().replace(/^tlon:/i, '')
   const dm = text.match(/^dm[/:](.+)$/i)

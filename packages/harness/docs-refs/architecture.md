@@ -240,6 +240,14 @@ Saved grants limit
 channels, scheduled work and other ships. A subagent is capped by what its
 parent turn could use, so saved grants limit it only when they limit the parent.
 
+A turn in a conversation bound to the Tlon hand, the owner's DM included, is
+not offered `%clay`, `%author`, `%peers` or `%workspace`, whatever its grants
+and whoever speaks, and a call to one of their tools there is refused. A
+schedule made there saves the narrower list. Schedule liveness and `/work` read
+the conversation's grants before that trim, so a schedule keeps the tools it
+saved, these families included, and `/work` keeps the conversation's Workspace
+grant.
+
 Remote, scheduled, delegated, and rehearsal sessions have additional restrictions.
 Dispatch rechecks each function's grant, and internal self-pokes must match a
 recorded outstanding call. A visible schema alone does not authorize execution.
@@ -283,8 +291,9 @@ create schedules or local subagents. Executors retain tool receipts; hands
 deliver results. See [scheduling](scheduling.md).
 
 Experimental skill authoring can stage, rehearse, publish or discard instructions.
-It is enabled by bootstrap defaults. Rehearsals only retain inherited Clay
-and skill reads; dispatch enforces that ceiling independently of saved config.
+It is enabled by bootstrap defaults, except on a Tlon conversation's turns.
+Rehearsals only retain inherited Clay and skill reads; dispatch enforces that
+ceiling independently of saved config.
 They consume inference and create session evidence, but cannot use web, MCP,
 code execution, peers, child agents or skill mutations. Publication is a separate
 shared-library mutation: the current tool has no owner-approval or successful-test

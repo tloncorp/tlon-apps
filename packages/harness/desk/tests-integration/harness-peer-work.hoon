@@ -489,11 +489,14 @@
   ;<  ~  bind:m  (ex-equal !>((has i.replies "may still be running")) !>(&))
   ;<  ~  bind:m  (ex-equal !>((has i.replies "Do not resend or reassign")) !>(&))
   (ex-equal !>((has i.replies "Read the home task")) !>(&))
-::  Only the owner holds %tlon. The Tlon hand reports ~bus as a trusted ship
-::  and ~nec holds an explicit grant; both grants list %tlon, as grants saved
-::  before that rule do. ~lux owns the bot unless a test names another owner.
+::  Only the owner holds %tlon and the MCP server named owner. The Tlon hand
+::  reports ~bus as a trusted ship and ~nec holds an explicit grant; both
+::  grants list them, as grants saved before that rule do, beside another MCP
+::  server. ~lux owns the bot unless a test names another owner.
 ::
-++  guest-grants  `(list tool-grant:h)`~[%tlon %workspace %peers [%mcp 'kernel-browser']]
+++  guest-grants
+  ^-  (list tool-grant:h)
+  ~[%tlon %workspace %peers [%mcp 'kernel-browser'] [%mcp 'owner'] [%mcp 'other']]
 ++  guest-fixture
   ^-  current-state
   =/  s  (fixture ~nec)
@@ -568,10 +571,15 @@
   =/  granted  ?~(work ~ tools.u.work)
   ;<  ~  bind:m  (ex-equal !>([src (holds fresh %tlon)]) !>([src held]))
   ;<  ~  bind:m  (ex-equal !>([src (holds fresh %workspace)]) !>([src &]))
+  ::  The owner's grant is the owner's catalog, with no server registered here.
+  ;<  ~  bind:m
+    ?:  held  (pure:(mare ,~) ~)
+    %+  ex-equal  !>([src (holds fresh [%mcp 'owner']) (holds fresh [%mcp 'other'])])
+    !>([src | &])
   ;<  ~  bind:m  (ex-equal !>([src (holds granted %tlon)]) !>([src held]))
   ;<  ~  bind:m  (ex-equal !>([src (holds granted %workspace)]) !>([src &]))
   (ex-equal !>([src ?=(^ tlon)]) !>([src held]))
-++  test-peers-other-than-the-owner-are-not-offered-tlon-for-peer-work
+++  test-peers-other-than-the-owner-are-not-offered-tlon-or-the-owner-mcp-server-for-peer-work
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-peer-work ~bus ~lux |)
   (ex-peer-work ~nec ~lux |)
@@ -666,7 +674,11 @@
   =/  tools  tools.u.u.grant
   ;<  ~  bind:m
     ?:  held  (pure:m ~)
-    (ex-equal !>((holds tools [%mcp 'kernel-browser'])) !>(|))
+    %+  ex-equal
+      !>  :*  (holds tools [%mcp 'kernel-browser'])  (holds tools [%mcp 'owner'])
+              (holds tools [%mcp 'other'])
+          ==
+    !>([| | &])
   %+  ex-equal
     !>([who (holds tools %tlon)])
   !>([who held])

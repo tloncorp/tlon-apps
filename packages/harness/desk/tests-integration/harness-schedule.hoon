@@ -1230,12 +1230,13 @@
   (survives-first-message owner-dm ~nec)
 ::  A schedule made in the owner's DM before his first message there, as a
 ::  Steward create into a DM the hand has just opened is, saves the tools of
-::  a conversation nobody administers yet: neither %skill-write nor %author.
-::  One made after his message saves both. The narrower set stays within
-::  his live grants once he writes, so his message does not pause the job
-::  (the test above), and it runs without those two tools.
+::  a conversation nobody administers yet: no %skill-write. One made after
+::  his message saves it. The narrower set stays within his live grants once
+::  he writes, so his message does not pause the job (the test above), and it
+::  runs without that tool. Neither saves a family a Tlon conversation is not
+::  offered.
 ::
-++  test-a-schedule-made-before-the-owners-first-dm-message-saves-neither-skill-write-nor-author
+++  test-a-dm-schedule-saves-skill-write-only-after-the-owners-first-message-and-no-trimmed-family
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -1256,8 +1257,12 @@
   ;<  wide=(list tool-grant:h)  bind:m
     (saved (first-message (fresh-fixture owner-dm) owner-dm ~nec t0))
   =/  has  |=([tools=(list tool-grant:h) tool=tool-grant:h] ?=(^ (find ~[tool] tools)))
-  ;<  ~  bind:m  (ex-equal !>([(has narrow %skill-write) (has narrow %author)]) !>([| |]))
-  ;<  ~  bind:m  (ex-equal !>([(has wide %skill-write) (has wide %author)]) !>([& &]))
+  =/  trimmed
+    |=  tools=(list tool-grant:h)
+    %+  lien  tools
+    |=(g=tool-grant:h |(?=([%clay *] g) =(%author g) =(%peers g) =(%workspace g)))
+  ;<  ~  bind:m  (ex-equal !>([(has narrow %skill-write) (has wide %skill-write)]) !>([| &]))
+  ;<  ~  bind:m  (ex-equal !>([(trimmed narrow) (trimmed wide)]) !>([| |]))
   %+  ex-equal  !>((skip narrow |=(tool=tool-grant:h (has wide tool))))
   !>(`(list tool-grant:h)`~)
 ::  A Tlon job whose actor is not the owner must not run, and shows as paused
@@ -1318,16 +1323,22 @@
 ::  A conversation's saved config can still list the retired %code grant, so
 ::  a schedule made there after the upgrade saves it. The owner's DM schedule
 ::  and reminder carry it and their source conversation no longer does; both
-::  stay active and the schedule still runs.
+::  stay active and the schedule still runs. Their saved grants also hold the
+::  families a Tlon conversation is not offered; the run is still offered them.
 ::
-++  test-a-schedule-saved-with-retired-code-grant-does-not-pause
+++  test-an-owners-dm-schedule-saved-with-retired-code-and-trimmed-families-stays-active-and-runs-with-them
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ::  What the owner's DM turn held when its conversation listed %code.
+  ::  What the owner's DM turn held when its conversation listed %code, and
+  ::  the run configuration a schedule created from it saved.
   =/  held=(list tool-grant:h)
     :~  [%clay ~]  %web  %curl  %skills  %skill-write  %author  %subagents  %peers  %corpus
         %workspace  %code  %tlon  %tlon-read  %tlon-write  %admin  %cron
+    ==
+  =/  run=(list tool-grant:h)
+    :~  [%clay ~]  %web  %curl  %skills  %skill-write  %author  %peers  %corpus  %workspace
+        %tlon  %tlon-read  %tlon-write
     ==
   =/  work  (tlon-job ~nec owner-dm)
   =.  tools.work  held
@@ -1338,21 +1349,84 @@
       ==
     (create:schedule act ['tlon' owner-dm 'source' ~['~nec'] &] held t0)
   =/  s  (tlon-fixture ~nec owner-dm 'calculate' '{}' (my ~[[0v1 work] [0v2 note]]))
+  =.  s  (with-tools (routed s) 'schedule-0v1' run)
   =.  sessions.s  (~(put by sessions.s) 'schedule-0v2' [~[[%config-replaced defaults.s]] 1])
   =.  bindings.hands.s
     (~(put by bindings.hands.s) 'schedule-0v2' ['tlon' owner-dm 'schedule-0v2' ~['~nec'] &])
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
   ;<  ~  bind:m  (set-scry-gate (tlon-scry (my ~[['source' (tlon-lane ~nec owner-dm ~)]])))
   ;<  ~  bind:m  (wait ~d1)
-  ;<  *  bind:m  (reload s)
+  ;<  ran=(list card)  bind:m  (reload s)
   ;<  next=current-state  bind:m  get-state
   =/  kept  |=(id=@uv [state reason]:(~(got by schedules.next) id))
   ;<  ~  bind:m  (ex-equal !>((kept 0v1)) !>([%active '']))
   ;<  ~  bind:m  (ex-equal !>((kept 0v2)) !>([%active '']))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>  %+  lien  ~(val by observations.hands.next)
+          |=(o=observation:hh =('schedule-0v1' binding.o))
+    !>(&)
+  =/  offered  (catalog ran)
   %+  ex-equal
-    !>  %+  lien  ~(val by observations.hands.next)
-        |=(o=observation:hh =('schedule-0v1' binding.o))
-  !>(&)
+    !>((turn `(list @t)`~['read_desk_file' 'propose_skill' 'ask_peer' 'workspace'] (cury offers offered)))
+  !>(~[& & & &])
+::  A channel schedule whose saved grants hold the families a Tlon
+::  conversation is not offered stays active while its source grants them,
+::  and pauses once the source stops granting one.
+::
+++  test-a-channel-schedule-with-trimmed-families-pauses-only-when-its-source-revokes-one
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved=(list tool-grant:h)
+    :~  [%clay ~]  %web  %skills  %peers  %corpus  %workspace  %tlon  %tlon-read  %tlon-write
+    ==
+  =/  after
+    |=  granted=(list tool-grant:h)
+    =/  m  (mare ,[@tas @t])
+    ^-  form:m
+    =/  work  (tlon-job ~nec room)
+    =.  tools.work  saved
+    =/  s  (with-tools (tlon-fixture ~nec room 'calculate' '{}' (my ~[[0v1 work]])) 'source' granted)
+    ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+    ;<  ~  bind:m  (set-scry-gate (tlon-scry (my ~[['source' (tlon-lane ~nec room ~)]])))
+    ;<  ~  bind:m  (wait ~d1)
+    ;<  *  bind:m  (reload s)
+    ;<  next=current-state  bind:m  get-state
+    (pure:m [state reason]:(~(got by schedules.next) 0v1))
+  ;<  live=[@tas @t]  bind:m  (after saved)
+  ;<  revoked=[@tas @t]  bind:m  (after (skip saved |=(g=tool-grant:h =(%peers g))))
+  (ex-equal !>([live -.revoked]) !>([[%active ''] %paused]))
+::  .s with .sid's configuration replaced by its Defaults granting .tools.
+::
+++  with-tools
+  |=  [s=current-state sid=@t tools=(list tool-grant:h)]
+  ^-  current-state
+  =/  found  (~(got by sessions.s) sid)
+  =.  log.found  (snoc (snip log.found) [%config-replaced defaults.s(tools tools)])
+  s(sessions (~(put by sessions.s) sid found))
+::  .s with its Defaults on a provider it has a key for, so that a turn
+::  sends a request.
+::
+++  routed
+  |=  s=current-state
+  ^-  current-state
+  =.  provider-keys.s  (my ~[['openrouter' 'fixture-key']])
+  s(url.defaults 'https://openrouter.ai/api/v1/chat/completions')
+::  Tool names of the first provider request among .cards.
+::
+++  catalog
+  |=  cards=(list card)
+  ^-  (list @t)
+  =/  sent  (requests cards)
+  ?~  sent  ~
+  =,  dejs:format
+  %.  (need (de:json:html q:(need body.request.i.sent)))
+  (ot ~[tools+(ar (ot ~[function+(ot ~[name+so])]))])
+++  offers
+  |=  [names=(list @t) name=@t]
+  ^-  ?
+  ?=(^ (find ~[name] names))
 ::  A conversation, and a subagent started from it, stay inside the hand's
 ::  ceiling. The hand's ceiling for another actor does not carry %tlon
 ::  (harness-tlon-authority); here the head is given one, and the owner's
@@ -1360,55 +1434,39 @@
 ::
 ++  delegated-tools
   |=  [actor=@p address=@t ceiling=(unit (list tool-grant:h))]
-  =/  m  (mare ,[parent=(list tool-grant:h) child=(list tool-grant:h)])
+  =/  m  (mare ,[parent=(list tool-grant:h) child=(list @t)])
   ^-  form:m
-  =/  granted  `(list tool-grant:h)`~[%subagents %tlon %workspace]
+  =/  granted  `(list tool-grant:h)`~[%subagents %web %tlon %workspace]
   =/  lanes  (my ~[['source' (tlon-lane actor address ceiling)]])
-  =/  with-grants
-    |=  [s=current-state sid=@t]
-    ^-  current-state
-    =/  found  (~(got by sessions.s) sid)
-    =.  log.found  (snoc (snip log.found) [%config-replaced defaults.s(tools granted)])
-    s(sessions (~(put by sessions.s) sid found))
+  =/  parent-state
+    |=  name=@t
+    (with-tools (routed (tlon-fixture actor address name '{}' ~)) 'source' granted)
   ::  The parent's own outstanding hand call shows its grants.
-  ;<  ~  bind:m
-    (tlon-setup (with-grants (tlon-fixture actor address 'workspace' '{}' ~) 'source') lanes)
+  ;<  ~  bind:m  (tlon-setup (parent-state 'tlon_read_history') lanes)
   ;<  own=cage  bind:m  (got-peek /x/tool-call/source/4/control)
-  ::  A child of an outstanding run_subagent call, with its own hand call.
-  =/  s  (tlon-fixture actor address 'run_subagent' '{}' ~)
-  =/  child  (delegated-id:hl 'source' 'control' | `4)
-  =/  call=tool-call:h  ['call' 'workspace' '{}']
-  =.  sessions.s
-    %+  ~(put by sessions.s)  child
-    :_  1
-    :~  [%tool-requested-2 1 'call' 'workspace']
-        [%llm-completed 0 %tool-calls [1 1] [%assistant '' ~[call]]]
-        [%input-received [0v1 [%subagent 'source' 'control'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.s]
-    ==
-  ;<  ~  bind:m  (tlon-setup (with-grants (with-grants s 'source') child) lanes)
-  ;<  sub=cage  bind:m  (got-peek `path`~[%x %tool-call child '1' %call])
-  =/  tools-of
-    |=  =cage
-    ^-  (list tool-grant:h)
-    =/  authority  ;;((unit tool-authority:adapter) q.q.cage)
-    ?~(authority ~ tools.u.authority)
-  (pure:m [(tools-of own) (tools-of sub)])
+  =/  authority  ;;((unit tool-authority:adapter) q.q.own)
+  ::  A child of its outstanding run_subagent call asks the provider.
+  ;<  ~  bind:m  (tlon-setup (parent-state 'run_subagent') lanes)
+  ;<  spawned=(list card)  bind:m
+    (do-poke %harness-effect !>(`effect:h`[4 [%spawn 'source' 'control' 'Child work' ~]]))
+  (pure:m [?~(authority ~ tools.u.authority) (catalog spawned)])
 ++  ex-delegated
   |=  [held=? actor=@p address=@t ceiling=(unit (list tool-grant:h))]
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [parent=(list tool-grant:h) child=(list tool-grant:h)]  bind:m
+  ;<  [parent=(list tool-grant:h) child=(list @t)]  bind:m
     (delegated-tools actor address ceiling)
   =/  holds
-    |=  [tools=(list tool-grant:h) grant=tool-grant:h]
-    (lien tools |=(g=tool-grant:h =(g grant)))
+    |=  grant=tool-grant:h
+    (lien parent |=(g=tool-grant:h =(g grant)))
   %+  ex-equal
-    !>  :~  [(holds parent %tlon) (holds parent %workspace)]
-            [(holds child %tlon) (holds child %workspace)]
+    !>  :~  [(holds %tlon) (holds %workspace) (holds %web)]
+            :*  (offers child 'tlon')  (offers child 'workspace')
+                (offers child 'web_search')
+            ==
         ==
-  !>(~[[held &] [held &]])
-++  guest-ceiling  `(list tool-grant:h)`~[%subagents %workspace %tlon-read %tlon-write]
+  !>(~[[held | &] [held | &]])
+++  guest-ceiling  `(list tool-grant:h)`~[%subagents %web %workspace %tlon-read %tlon-write]
 ++  test-subagent-stays-within-its-parent-conversations-ceiling
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-delegated | ~bus bus-dm `guest-ceiling)
@@ -1588,8 +1646,9 @@
   %+  ex-equal
     !>([poke acp timer peer idle-hand hand])
   !>([& & | | | |])
-::  The owner's administrative DM turn holds all of these; a child is never
-::  given them, so its saved config must not claim them either.
+::  The owner's administrative DM turn holds the first five; a child is never
+::  given them, so its saved config must not claim them either. A Tlon
+::  conversation does not hold %workspace, so its child does not either.
 ++  test-child-config-saves-only-tools-a-child-can-hold
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1606,7 +1665,7 @@
   =/  holds  |=(grant=tool-grant:h (lien saved |=(g=tool-grant:h =(g grant))))
   %+  ex-equal
     !>  :~  (holds %subagents)  (holds %admin)  (holds %cron)  (holds %tlon-read)
-            (holds %tlon-write)  (holds %workspace)
+            (holds %tlon-write)  (holds %workspace)  (holds %web)
         ==
-  !>(~[| | | | | &])
+  !>(~[| | | | | | &])
 --

@@ -91,11 +91,22 @@
 ++  owner-only-tool
   |=  tool=tool-grant:h
   ^-  ?
-  |(=(%tlon tool) =(tool [%mcp 'kernel-browser']))
+  |(=(%tlon tool) =(tool [%mcp 'kernel-browser']) =(tool [%mcp 'owner']))
 ++  guest-tools
   |=  tools=(list tool-grant:h)
   ^-  (list tool-grant:h)
   (skip tools owner-only-tool)
+::  A Tlon conversation's turns are not offered these, whatever its grants:
+::  they do not use them, and their definitions enlarge every request. Its
+::  callers leave a schedule's saved tools as they are.
+++  tlon-conversation-tools
+  |=  tools=(list tool-grant:h)
+  ^-  (list tool-grant:h)
+  %+  skip  tools
+  |=  tool=tool-grant:h
+  ?|  =(%clay tool)  ?=([%clay *] tool)
+      =(%author tool)  =(%peers tool)  =(%workspace tool)
+  ==
 ::  Rehearsals may inspect inherited source material, never dispatch effects
 ::  or publish instructions. An allowlist keeps future families out by default.
 ++  rehearsal-tools
