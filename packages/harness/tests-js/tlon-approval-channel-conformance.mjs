@@ -1,8 +1,9 @@
 // A ship without access that mentions the bot in a channel opens one approval request,
 // and the bot's owner is sent one card about it, on two real ships: the bot (its own
 // owner) and a peer on no list, which hosts a fresh group with one channel. A post that
-// does not mention the bot opens nothing, a thread reply within the denial limit opens no
-// second request or card (the Hoon tests check joining past the limit), and leaving the
+// does not mention the bot opens nothing, the mention is told once in the channel that
+// the bot waits for its owner, a thread reply within the denial limit opens no second
+// request or card and is told nothing (the Hoon tests check joining past the limit), and leaving the
 // channel leaves it open. Nothing the peer sends starts a model turn. Runs apart from
 // tlon-denial-conformance: the denial limit lets a ship open one request per five minutes.
 // Restores policy and defaults and deletes the group. Prints the card's A2UI entry on a
@@ -23,8 +24,8 @@ const ship = cookie.split('=')[0].slice('urbauth-'.length), client = new Client(
 assert.ok(['~lux', '~nec', '~bud', '~zod'].includes(ship) && ['~lux', '~nec', '~bud', '~zod'].includes(peer) && ship !== peer)
 const marker = `ask-${randomUUID().slice(0, 8)}`, slug = marker, group = `${peer}/${slug}`
 const room = `chat/${peer}/${slug}-room`
-const prompts = []
-let event = 0, policy, defaults, created = false
+const prompts = [], statuses = []
+let event = 0, policy, defaults, created = false, watching = false
 const server = createServer(async (req, res) => {
   prompts.push(await readText(req))
   res.setHeader('content-type', 'application/json')
@@ -98,7 +99,11 @@ function components(card) {
   const update = entry(card).messages.find((message) => message.updateComponents).updateComponents
   return new Map(update.components.map((component) => [component.id, component]))
 }
-const answered = async () => (await posts()).some(([, value]) => authorShip(value?.essay?.author) === ship)
+// The bot's posts in the channel, and its replies in the threads the page holds.
+const botPosts = async () => (await posts()).filter(([, value]) => authorShip(value?.essay?.author) === ship).map(([, value]) => plain(value.essay.content))
+const botReplies = async () => (await posts()).flatMap(([, value]) => Object.values(value?.seal?.replies || {}))
+  .filter((value) => authorShip(value?.['reply-essay']?.author) === ship)
+const waiting = `${peer}: I need approval from my owner, ${ship}, before I can respond in this channel — I've sent them the request.`
 try {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   await client.start()
@@ -123,6 +128,18 @@ try {
   await client.pokeAgent('groups', 'group-join', { flag: group, 'join-all': true })
   await until('the bot joined the channel', joined, 90000)
   const testStart = da(Date.now())
+  // The bot publishes no computing status for the peer, on its own ship or the
+  // channel host's, from here until the checks below that no turn started.
+  watching = true
+  const watcher = (async () => {
+    while (watching) {
+      for (const remote of [false, true]) {
+        const found = (await scry('presence/v1/init', remote))?.init?.[`/channel/${room}`]?.computing?.[ship]
+        if (found) statuses.push(found)
+      }
+      await sleep(250)
+    }
+  })()
 
   await post('unmentioned', false)
   await until('a post that does not mention the bot arrived', posted('unmentioned'))
@@ -158,6 +175,9 @@ try {
   assert.deepEqual(buttons, [['Allow', `/allow ${request.id} ${token}`], ['Reject', `/reject ${request.id} ${token}`], ['Block', `/ban ${request.id} ${token}`]])
   console.log('PASS the card names the peer, the channel and its message, and its buttons carry the request id and token')
 
+  await until('the mention is told the bot waits for its owner', async () => (await botPosts()).length)
+  assert.deepEqual(await botPosts(), [waiting])
+
   const [parent] = await posted('mention')()
   await reply(parent, 'thread')
   await until('a thread reply mentioning the bot arrived', replied(parent, 'thread'))
@@ -165,12 +185,17 @@ try {
   assert.equal(denials(await status()).length, 1, 'a thread reply within the limit recorded another denial')
   assert.deepEqual(requests(await status()), [request], 'a thread reply opened another request')
   assert.equal((await cards(testStart)).length, 1, 'a thread reply sent another card')
-  console.log('PASS a thread reply within the denial limit opens no request and sends no card')
+  assert.deepEqual(await botPosts(), [waiting], 'the peer was told again in the channel')
+  assert.deepEqual(await botReplies(), [], 'the peer was told again in the thread')
+  console.log('PASS a thread reply within the denial limit opens no request, sends no card and is told nothing')
 
   assert.ok(!['unmentioned', 'mention', 'thread'].some(seen), 'a message from a ship without access reached the model')
   assert.equal(prompts.length, 0, 'the model was called')
-  assert.ok(!(await answered()), 'the peer was answered in the channel')
-  console.log('PASS nothing the peer sends starts a model turn, and nothing is posted in the channel')
+  assert.deepEqual(await botPosts(), [waiting], 'the peer was answered in the channel')
+  watching = false
+  await watcher
+  assert.deepEqual(statuses, [], 'the bot published a computing status for the peer')
+  console.log('PASS nothing the peer sends starts a model turn, and the bot posts only that it waits')
 
   await client.pokeAgent('channels', 'channel-action-2', { channel: { nest: room, action: { leave: null } } })
   await until('the bot left the channel', async () => !(await joined()))
@@ -178,6 +203,7 @@ try {
   assert.deepEqual(requests(await status()), [request], 'leaving the channel closed its request')
   console.log('PASS leaving the channel leaves its request open')
 } finally {
+  watching = false
   try {
     // Giving the peer access closes its request, which would otherwise hold one of its
     // slots on this kept ship for 48 hours.

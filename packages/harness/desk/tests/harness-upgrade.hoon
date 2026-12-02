@@ -20,8 +20,10 @@
 ::  a nested record holds a value that is not its default, and every
 ::  collection has an entry whose fields are set.
 ++  populated
-  ^-  state-0
-  :*  %0
+  ^-  current-state
+  :*  %1
+      [~2026.11.1 [1.200 340]]
+      `'America/Los_Angeles'
       (my ~[[%'AGENTS.md' 'Agents layer.'] [%'SOUL.md' 'Soul layer.']])
       knowledge
       (my ~[['openrouter' [0v1.model (my ~[['fixture-model' 128.000]])]]])
@@ -82,14 +84,51 @@
   ==
 ::  The Tlon hand's current saved shape, populated as above. The hand is
 ::  disabled, so its reload starts no subscriptions.
-++  populated-7
-  ^-  state-7:t
+++  populated-8
+  ^-  state-8:t
   =/  p  populated-6
-  :*  %7
-      :-  (my ~[['d1a2b' [~lus ~ ~2026.10.17]] ['c3c4d' [~lus `[%chat ~bus %general] ~2026.10.18]]])
-      (my ~[[[~lus ~] 'd1a2b'] [[~lus `[%chat ~bus %general]] 'c3c4d']])
+  :*  %8
+      :+  %-  my
+          :~  ['d1a2b' [~lus [%place ~] ~2026.10.17]]
+              ['c3c4d' [~lus [%place `[%chat ~bus %general]] ~2026.10.18]]
+              ['g5e6f' [~lus [%group ~bus %club] ~2026.10.19]]
+          ==
+        %-  my
+        :~  [[~lus %place ~] 'd1a2b']
+            [[~lus %place `[%chat ~bus %general]] 'c3c4d']
+            [[~lus %group ~bus %club] 'g5e6f']
+        ==
+      (silt ~['g5e6f'])
       +.p
   ==
+::  The hand's last shape whose requests were each for a place, with one
+::  open for a DM and one for a channel.
+++  populated-7
+  ^-  state-7:mt
+  =/  p  populated-6
+  :*  %7
+      :-  %-  my
+          :~  ['d1a2b' [~lus ~ ~2026.10.17]]
+              ['c3c4d' [~lus `[%chat ~bus %general] ~2026.10.18]]
+          ==
+      %-  my
+      :~  [[~lus ~] 'd1a2b']
+          [[~lus `[%chat ~bus %general]] 'c3c4d']
+      ==
+      +.p
+  ==
+::  .populated-7's requests as %8 holds them
+++  approvals-from-7
+  ^-  approvals:t
+  :+  %-  my
+      :~  ['d1a2b' [~lus [%place ~] ~2026.10.17]]
+          ['c3c4d' [~lus [%place `[%chat ~bus %general]] ~2026.10.18]]
+      ==
+    %-  my
+    :~  [[~lus %place ~] 'd1a2b']
+        [[~lus %place `[%chat ~bus %general]] 'c3c4d']
+    ==
+  ~
 ::  The hand's last shape without approval requests.
 ++  populated-6
   ^-  state-6:mt
@@ -213,8 +252,8 @@
   ==
 ::  A disabled hand that has not chosen its owner yet.
 ++  unowned
-  ^-  state-7:t
-  =/  s  *state-7:t
+  ^-  state-8:t
+  =/  s  *state-8:t
   s(enabled.policy |)
 ::  A saved %acp connection with a message queued in each direction.
 +$  acp-state  [%0 connections=(map connection-id:v1:ac connection:v1:ac)]
@@ -231,9 +270,14 @@
 ::
 ::  Historical shapes, each a projection of the populated head state.
 ::
+::  The last shape saved under %0: before the month's tokens were counted
+::  and the owner's timezone was saved.
+++  project-0
+  ^-  state-0
+  [%0 +>+:populated]
 ++  project-p0
   ^-  state-p0
-  =/  p  populated
+  =/  p  project-0
   [%0 +>.p]
 ::  Before runs became optional, every schedule held a bare count.
 ++  project-s0
@@ -285,7 +329,7 @@
 ::  Every head load upgrades saved configurations in these places, and only
 ::  these. The fixture's prefix-index marker leaves the memory index as saved.
 ++  expected-current
-  ^-  state-0
+  ^-  current-state
   =/  e  populated
   =.  sessions.e
     (~(run by sessions.e) |=(s=session:h s(log (turn log.s upgrade-event))))
@@ -303,20 +347,26 @@
   =.  summary-models.e
     [(bind compaction.summary-models.e upgrade-config) (bind lcm.summary-models.e upgrade-config)]
   e
+::  Usage counted before the ledger existed is unknown, so it starts empty,
+::  and no timezone is saved until the owner or their app sets one.
+++  expected-0
+  ^-  current-state
+  =/  e  expected-current
+  e(token-usage *month-usage:h, owner-timezone ~)
 ::  The single default instructions text becomes the AGENTS.md layer.
 ++  expected-p0
-  ^-  state-0
-  =/  e  expected-current
+  ^-  current-state
+  =/  e  expected-0
   e(prompts (my ~[[%'AGENTS.md' system.defaults.e]]))
 ::  The capture scheduler's bookkeeping starts empty.
 ++  expected-before-maintenance
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-p0
   e(maintenance.knowledge maintenance:*state:memory)
 ::  Knowledge is built from the sessions: one cursor per session, and each
 ::  live note imported with the input that set it.
 ++  expected-m0
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-p0
   =/  db=state:memory  *state:memory
   =.  cursors.db  (~(run by sessions.e) |=(s=session:h log.s))
@@ -330,30 +380,33 @@
   ?>  ?=(%& -.imported)
   e(knowledge p.imported)
 ++  expected-c0
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-m0
   e(model-contexts ~)
 ++  expected-r0
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-c0
   e(runners *state:runner)
 ++  expected-le
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-r0
   e(js-timeouts ~)
 ::
 ++  test-populated-state-is-populated
   ;:  weld
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated) *state-0))))
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:t))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated) *current-state))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:mt))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-8) *state-8:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
-++  test-state-0-reload-keeps-every-field
+++  test-current-state-reload-keeps-every-field
   =/  loaded  (load:storage !>(populated))
   ;:  weld
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-0-upgrade-starts-an-empty-ledger-and-no-timezone-and-keeps-every-field
+  (expect-reload !>(project-0) expected-0)
 ::  The layers and the inherited text are both saved; the load derives the
 ::  text from the layers, so a save in which they differ comes back agreeing.
 ++  test-a-reload-derives-the-inherited-text-from-the-layers
@@ -393,7 +446,8 @@
 ::  compose from the layers to the text it saved, as the load upgrades it.
 ++  test-upgrade-keeps-the-composed-default-instructions
   =/  saved=(list [vase config:h])
-    :~  [!>(project-p0) defaults:project-p0]
+    :~  [!>(project-0) defaults:project-0]
+        [!>(project-p0) defaults:project-p0]
         [!>(project-s0) defaults:project-s0]
         [!>(project-before-maintenance) defaults:project-s0]
         [!>(project-m0) defaults:project-m0]
@@ -448,7 +502,7 @@
   (expect-reload !>(project-le) expected-le)
 ::
 ++  expect-reload
-  |=  [saved=vase expected=state-0]
+  |=  [saved=vase expected=current-state]
   ^-  tang
   =/  once  (load:storage saved)
   %+  weld  (expect-same !>(expected) !>(once))

@@ -8,7 +8,7 @@
 ::  Produces the load's cards.
 ::
 ++  setup
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.9.17)))
@@ -16,10 +16,10 @@
   (do-load head `!>(saved))
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::  Branch points: the old tests fed different signs to the same agent core.
 ::
 ++  snapshot
@@ -44,8 +44,8 @@
   =/  octs  (need body.request.c)
   (need (de:json:html q.octs))
 ++  fixture
-  ^-  state-0
-  =/  s  *state-0
+  ^-  current-state
+  =/  s  *current-state
   =/  cfg  builtin-config:policy
   =.  cfg
     %=  cfg  url  'https://openrouter.ai/api/v1/chat/completions'  model  'primary'  zdr  &
@@ -77,7 +77,7 @@
         ==
     ==
   ;<  *  bind:m  (do-arvo wire.backup [%iris %http-response success])
-  ;<  finished=state-0  bind:m  get-state
+  ;<  finished=current-state  bind:m  get-state
   =/  view  (play:hl log:(~(got by sessions.finished) 'fixture'))
   ;<  repeated=(list card)  bind:m  (do-send 'Again')
   ;<  ~  bind:m  (ex-equal !>((string:j (body primary) 'model')) !>('primary'))
@@ -104,7 +104,7 @@
   ;<  retried=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
   =/  backup  (snag 0 (requests retried))
   ;<  done=(list card)  bind:m  (do-arvo wire.backup [%iris %http-response failed])
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
   ::  Cancel instead, straight after the send.
   ;<  ~  bind:m  (restore after-send)
@@ -124,7 +124,7 @@
   =/  primary  (snag 0 (requests sent))
   =/  chunk  (as-octs:mimes:html 'data: {"choices":[{"delta":{"content":"hello"}}]}\0a\0a')
   =/  progress=client-response:iris  [%progress [200 ~] p.chunk ~ `chunk]
-  ;<  waiting=state-0  bind:m  get-state
+  ;<  waiting=current-state  bind:m  get-state
   =.  acp-prompts.waiting  (my ~[['fixture' ['client' [%n '1'] 0]]])
   ;<  *  bind:m  (do-load head `!>(waiting))
   ;<  streamed=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response progress])
@@ -139,16 +139,16 @@
     ?>  ?=(%send -.action)
     (de:json:html payload.action)
   =/  update  (need (get:j (need (get:j (snag 0 frames) 'params')) 'update'))
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
   ?>  ?=(^ pending.view)
   ?>  =(5 sent:(~(got by streams.saved) ['fixture' req.u.pending.view]))
   ;<  done=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
-  ;<  finished=state-0  bind:m  get-state
+  ;<  finished=current-state  bind:m  get-state
   ::  Cancel instead, straight after the streamed chunk.
   ;<  ~  bind:m  (restore after-stream)
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'fixture']))
-  ;<  stopped=state-0  bind:m  get-state
+  ;<  stopped=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((requests done)) !>(~))
   ;<  ~  bind:m
     (ex-equal !>((string:j update 'sessionUpdate')) !>('harness_agent_stream_chunk'))
@@ -192,7 +192,7 @@
         ==
     ==
   ;<  *  bind:m  (do-arvo wire.catalog [%iris %http-response response])
-  ;<  cached=state-0  bind:m  get-state
+  ;<  cached=current-state  bind:m  get-state
   ;<  *  bind:m  (do-load head ~)
   ::  This prompt requires the larger fallback's advertised window.
   =/  prompt  (rap 3 (reap 380.000 'x'))
@@ -202,7 +202,7 @@
     ?:  missing  (pure:(mare ,(list card)) sent)
     (do-arvo wire.first [%iris %http-response failed])
   =/  backup  (snag 0 (requests routed))
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
   ?>  ?=(^ route.view)
   ;<  ~  bind:m  (ex-equal !>(url.request.catalog) !>('https://openrouter.ai/api/v1/models'))

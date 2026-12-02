@@ -4,12 +4,12 @@
 /-  h=harness, *harness-store, renew=harness-oauth, ac=acp, r=harness-runner
 /+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
     failure=harness-failure, context=harness-context, pw=harness-provider-wire,
-    lcm=harness-lcm
+    lcm=harness-lcm, hs=harness-session
 /=  head  /app/harness
 /=  seed  /tests/harness-runner
 |%
 ++  setup
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.9.17)))
@@ -17,14 +17,14 @@
   (do-load head `!>(saved))
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ++  get-log
   =/  m  (mare ,(list event:h))
   ^-  form:m
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   (pure:m log:(~(got by sessions.saved) 'fixture'))
 ++  do-send
   |=  text=@t
@@ -89,8 +89,8 @@
   ==
 ++  fixture
   |=  cfg=config:h
-  ^-  state-0
-  =/  s  *state-0
+  ^-  current-state
+  =/  s  *current-state
   %=  s  defaults  cfg  local-mcp-seen  1  provider-keys  (my ~[['openrouter' 'fixture-key']])
     sessions  (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
   ==
@@ -98,7 +98,7 @@
 ::
 ++  history
   |=  [cfg=config:h question=@t reply=@t]
-  ^-  state-0
+  ^-  current-state
   =/  s  (fixture cfg)
   =/  log=(list event:h)
     :~  [%llm-completed 0 %stop [0 0] [%assistant reply ~]]
@@ -138,7 +138,7 @@
 ++  attach
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  waiting=state-0  bind:m  get-state
+  ;<  waiting=current-state  bind:m  get-state
   =.  acp-prompts.waiting  (my ~[['fixture' ['client' [%n '1'] 0]]])
   ;<  *  bind:m  (do-load head `!>(waiting))
   (pure:m ~)
@@ -166,7 +166,7 @@
       'discard_skill'  'run_subagent'  'list_peer_access'  'check_peer'
       'list_peer_tools'  'call_peer_tool'  'ask_peer'  'workspace'
       'tlon'  'tlon_workspace_plan'  'tlon_workspace_create'  'tlon_workspace_link'
-      'harness_admin'
+      'harness_admin'  'set_timezone'
   ==
 ::  A conversation that never meets a size failure dispatches the same bytes
 ::  as before the size-recovery rule existed. The expected body was captured
@@ -326,7 +326,7 @@
 ::  one batch, so a fifth cut remains when the attempt bound is reached.
 ::
 ++  bounded
-  ^-  state-0
+  ^-  current-state
   =/  cfg=config:h  config
   =.  cfg  cfg(max-context 60.000)
   =/  question  (rap 3 (reap 1.000 'Forty-two bytes of the original question. '))
@@ -385,6 +385,32 @@
     %+  ex-equal  !>(reason.i.log)
     !>((overflow:hl 'Compaction attempt limit reached; change the model or reduce the request.'))
   (ex-equal !>(-.fifth) !>(%&))
+::  A hand's reference is not in the rejected request's log. Both sides of
+::  the comparison carry the current one, so a checkpoint that shrank the
+::  conversation by less than the reference's size still retries.
+::
+++  test-the-reference-is-on-both-sides-of-the-size-comparison
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup long-history)
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  rejected  (snag 0 (requests sent))
+  ;<  compacting=(list card)  bind:m  (respond rejected too-large)
+  ;<  retried=(list card)  bind:m
+    (respond (snag 0 (requests compacting)) (answer 'Short checkpoint.'))
+  ;<  log=(list event:h)  bind:m  get-log
+  ::  The log as the checkpoint left it, before the turn was sent again.
+  =/  compacted
+    |-  ^-  (list event:h)
+    ?~  log  ~
+    ?:  ?=(%checkpoint-completed -.i.log)  log
+    $(log t.log)
+  =/  view  (play:hl compacted)
+  =/  saved  (sub (size rejected) (size (snag 0 (requests retried))))
+  =/  reference  (rap 3 (reap (mul 2 saved) 'r'))
+  ;<  ~  bind:m  (ex-equal !>((next:hs view ~ compacted ~)) !>(`(unit step:h)`[~ %turn ~]))
+  (ex-equal !>((next:hs view ~ compacted `reference)) !>(`(unit step:h)`[~ %turn ~]))
 ::  A first exchange of 120 bytes leaves the summary no room: framed as a
 ::  checkpoint, any valid summary makes the request larger.
 ::
@@ -490,7 +516,7 @@
   ;<  *  bind:m  (setup long-history)
   ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
   ;<  compacting=(list card)  bind:m  (respond (snag 0 (requests sent)) too-large)
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  reloaded=(list card)  bind:m  (do-load head `!>(saved))
   ;<  retried=(list card)  bind:m
     (respond (snag 0 (requests compacting)) (answer 'Short checkpoint.'))
@@ -503,7 +529,7 @@
 ::  Connected runner fixtures, as in the runner integration tests.
 ::
 ++  runner-setup
-  |=  initial=state-0
+  |=  initial=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.10.1)))
@@ -511,7 +537,7 @@
   ;<  *  bind:m  (do-load head `!>(initial))
   (pure:m ~)
 ++  runner-state
-  ^-  state-0
+  ^-  current-state
   =/  cfg=config:h  config
   =.  cfg  cfg(url 'connected://laptop', model '', fallbacks ~)
   =/  s  (fixture cfg)

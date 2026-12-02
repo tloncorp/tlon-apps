@@ -9,7 +9,7 @@
 ::  ACP subscription that frames arrive on.
 ::
 ++  setup
-  |=  [now=@da saved=state-0]
+  |=  [now=@da saved=current-state]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
@@ -18,10 +18,10 @@
   (pure:m ~)
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::
 ++  do-hosted
   |=  [id=@t kind=@t args=json]
@@ -43,7 +43,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  provider-keys.saved  (my ~[['hosted-openrouter' 'fixture-key']])
   ;<  ~  bind:m  (setup ~2026.9.23 saved)
   =/  args
@@ -51,7 +51,7 @@
     (de:json:html '{"models":[{"provider":"openrouter","model":"selected","zdr":true}]}')
   ;<  *  bind:m  (do-hosted 'mobile' 'models' args)
   ;<  *  bind:m  (do-load head ~)
-  ;<  retained=state-0  bind:m  get-state
+  ;<  retained=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(model-defaults-set.retained) !>(&))
   ;<  ~  bind:m  (ex-equal !>(model.defaults.retained) !>('selected'))
   ;<  ~  bind:m  (ex-equal !>(zdr.defaults.retained) !>(&))
@@ -61,8 +61,8 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  ~  bind:m  (setup ~2026.9.21 *state-0)
-  ;<  initial=state-0  bind:m  get-state
+  ;<  ~  bind:m  (setup ~2026.9.21 *current-state)
+  ;<  initial=current-state  bind:m  get-state
   =/  args
     %-  need
     %-  de:json:html
@@ -70,14 +70,14 @@
   ?>  ?=(%o -.args)
   =.  p.args  (~(put by p.args) 'revision' [%s (revision:settings defaults.initial)])
   ;<  *  bind:m  (do-hosted 'settings' 'settings' args)
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  *  bind:m  (do-load head ~)
   =/  supplied
     %-  need
     %-  de:json:html
     '{"providerKeys":{"openrouter":"platform-key"},"primary":{"provider":"openrouter","model":"platform-model"},"fallbacks":[]}'
   ;<  *  bind:m  (do-hosted 'provision' 'provision' supplied)
-  ;<  retained=state-0  bind:m  get-state
+  ;<  retained=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(model-defaults-set.saved) !>(&))
   ;<  ~  bind:m  (ex-equal !>(model.defaults.retained) !>('owner-model'))
   (ex-equal !>((key:auth provider-keys.retained 'openrouter')) !>('owner-key'))
@@ -86,7 +86,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  api-key.saved  'private'
   =.  provider-keys.saved
     %-  my
@@ -96,11 +96,11 @@
   ;<  *  bind:m  (do-hosted 'login' 'start' args)
   ;<  *  bind:m  (do-hosted 'cleanup' 'clear-credentials' [%o ~])
   ;<  *  bind:m  (do-load head ~)
-  ;<  retained=state-0  bind:m  get-state
+  ;<  retained=current-state  bind:m  get-state
   ;<  *  bind:m
     %+  do-iris  /hosted-auth/pending-cleanup/1
     (reply '{"device_auth_id":"PRIVATE_DEVICE","user_code":"VISIBLE_CODE","interval":5}')
-  ;<  late-state=state-0  bind:m  get-state
+  ;<  late-state=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(provider-keys.retained) !>(~))
   ;<  ~  bind:m  (ex-equal !>(api-key.retained) !>(''))
   ;<  ~  bind:m  (ex-equal !>(flows.hosted.retained) !>(~))
@@ -117,25 +117,25 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  ~  bind:m  (setup ~2026.9.17 *state-0)
+  ;<  ~  bind:m  (setup ~2026.9.17 *current-state)
   =/  args  (pairs:enjs:format ~[['provider' %s 'openai'] ['requestId' %s 'integration-login']])
   =/  device
     (reply '{"device_auth_id":"PRIVATE_DEVICE","user_code":"VISIBLE_CODE","interval":5}')
   ;<  *  bind:m  (do-hosted 'start' 'start' args)
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  *  bind:m  (do-load head ~)
-  ;<  retained=state-0  bind:m  get-state
+  ;<  retained=current-state  bind:m  get-state
   ;<  *  bind:m  (do-iris /hosted-auth/integration-login/1 device)
-  ;<  polled=state-0  bind:m  get-state
+  ;<  polled=current-state  bind:m  get-state
   ;<  ~  bind:m  (wait ~s5)
   ;<  wake=(list card)  bind:m  (do-arvo /hosted-auth-poll/integration-login/1 [%behn %wake ~])
   ::  Only the wake runs late; what follows is back at the original time.
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now ~2026.9.17)))
-  ;<  polling=state-0  bind:m  get-state
+  ;<  polling=current-state  bind:m  get-state
   ;<  *  bind:m  (do-hosted 'disconnect' 'disconnect' args)
-  ;<  cleared=state-0  bind:m  get-state
+  ;<  cleared=current-state  bind:m  get-state
   ;<  *  bind:m  (do-iris /hosted-auth/integration-login/2 device)
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(hosted.retained) !>(hosted.saved))
   ;<  ~  bind:m
     (ex-equal !>(phase:(~(got by flows.hosted.polled) 'integration-login')) !>(%poll))
@@ -151,7 +151,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  ~  bind:m  (setup ~2026.9.17 *state-0)
+  ;<  ~  bind:m  (setup ~2026.9.17 *current-state)
   ;<  ~  bind:m  (set-src ~nec)
   ;<  ~  bind:m  (ex-fail (do-hosted 'foreign' 'status' [%o ~]))
   (ex-fail (do-watch /hosted/foreign))
@@ -160,7 +160,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  local-mcp-seen.saved  1
   =.  defaults.saved  builtin-config:defaults
   =.  model.defaults.saved  'owner-choice'
@@ -172,20 +172,20 @@
     %-  de:json:html
     '{"providerKeys":{"openrouter":"platform","brave":"search"},"fallbacks":[{"provider":"openrouter","model":"z-ai/glm-5.3-flash:nitro"}]}'
   ;<  *  bind:m  (do-hosted 'provision' 'provision' args)
-  ;<  next=state-0  bind:m  get-state
+  ;<  next=current-state  bind:m  get-state
   ;<  ~  bind:m
     (ex-equal !>(fallbacks.defaults.next) !>(~[['openrouter' 'z-ai/glm-5.3-flash:nitro']]))
   ::  An explicit empty chain survives subsequent platform provisioning.
   =.  fallbacks.defaults.next  ~
   ;<  *  bind:m  (do-load head `!>(next))
   ;<  *  bind:m  (do-hosted 'again' 'provision' args)
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ::  A saved owner choice also takes precedence before initial provisioning;
   ::  start again from the original saved state.
   ;<  *  bind:m  (do-load head `!>(saved))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults defaults.saved]))
   ;<  *  bind:m  (do-hosted 'owner-first' 'provision' args)
-  ;<  owner-first=state-0  bind:m  get-state
+  ;<  owner-first=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(fallbacks.defaults.owner-first) !>(~))
   ;<  ~  bind:m  (ex-equal !>(provider-keys.after) !>(provider-keys.next))
   ;<  ~  bind:m  (ex-equal !>(model.defaults.after) !>('owner-choice'))
@@ -216,7 +216,7 @@
   |=  granted=(list tool-grant:h)
   =/  m  (mare ,(list @t))
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  local-mcp-seen.saved  1
   =.  mcp-servers.saved  (my ~[['local' ['Local' 'urbit://~zod/mcp-proxy' ~ &]]])
   ;<  ~  bind:m  (setup ~2026.9.17 saved)
@@ -257,11 +257,11 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  ~  bind:m  (setup ~2026.9.17 *state-0)
+  ;<  ~  bind:m  (setup ~2026.9.17 *current-state)
   =/  cfg  builtin-config:defaults
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' cfg(tools ~) ~s30]))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%send 'owner' '/status']))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  replies
     %+  murn  log:(~(got by sessions.after) 'owner')
     |=  =event:h
@@ -289,7 +289,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  ~  bind:m  (setup ~2026.9.17 *state-0)
+  ;<  ~  bind:m  (setup ~2026.9.17 *current-state)
   ;<  *  bind:m
     %^  do-acp-frame  1  'xai-fixture'
     '{"jsonrpc":"2.0","id":1,"method":"harness/provider/login","params":{"action":"start","provider":"xai","requestId":"xai-integration"}}'
@@ -304,19 +304,19 @@
     (reply '{"access_token":"ACCESS","refresh_token":"REFRESH","expires_in":3600}')
   ;<  *  bind:m
     (do-iris /hosted-auth/xai-integration/3 (reply '{"data":[{"id":"grok-build"}]}'))
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  ~  bind:m  (wait ~h1)
   ;<  *  bind:m  (do-load head ~)
   ;<  *  bind:m
     %^  do-acp-frame  2  'xai-fixture'
     '{"jsonrpc":"2.0","id":2,"method":"harness/provider/models","params":{"provider":"xai","url":"https://cli-chat-proxy.grok.com/v1/models"}}'
-  ;<  pending=state-0  bind:m  get-state
+  ;<  pending=current-state  bind:m  get-state
   ;<  *  bind:m  (do-load head ~)
   ;<  renewed=(list card)  bind:m
     %+  do-iris  /xai-renew/1
     %-  reply
     '{"access_token":"ROTATED_ACCESS","refresh_token":"ROTATED_REFRESH","expires_in":3600}'
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  requests  (model-requests renewed)
   ;<  ~  bind:m  (ex-equal !>(?=(^ requests)) !>(&))
   ?>  ?=(^ requests)

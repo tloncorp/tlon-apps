@@ -44,6 +44,7 @@
 /+  hosted-content=harness-hosted-content
 /+  hosted-provision=harness-hosted-provision
 /+  hosted-cleanup=harness-hosted-cleanup
+/+  token-ledger=harness-token-usage
 /+  routing=harness-model-routing
 /+  model-context=harness-model-context
 /+  mcp=harness-mcp
@@ -53,6 +54,7 @@
 /+  run-report=harness-run-report
 /+  memory=harness-memory, memory-capture=harness-memory-capture, memory-json=harness-memory-json
 /+  memory-browser=harness-memory-browser
+/+  tz=harness-timezone
 |%
 +$  card  card:agent:gall
 +$  browser-screen
@@ -73,11 +75,17 @@
       staged=(map @t skill:h)
       search-requests=search-requests:h
       knowledge=state:memory-types
+      owner-timezone=(unit @t)
   ==
-::  The hand index and browser frames are transient; +on-save keeps only state-0.
+::  The hand index, browser frames and running Tlon turns' references are
+::  transient; +on-save keeps only the current-state.
 ::
 +$  live-state
-  [state-0 hand-index=index:hh browser-images=(map session-id:h browser-screen)]
+  $:  current-state
+      hand-index=index:hh
+      browser-images=(map session-id:h browser-screen)
+      references=(map session-id:h [id=input-id:h body=@t])
+  ==
 --
 %-  agent:dbug
 =|  live-state
@@ -200,7 +208,7 @@
   ::
   ++  on-load
     |=  old-vase=vase
-    =/  new=state-0  (load:storage old-vase)
+    =/  new=current-state  (load:storage old-vase)
     ::  Schedule upkeep reads hands' authority, and a hand on this desk may
     ::  not have reloaded yet: Gall reloads the desk's agents one by one.
     ::  When upkeep is due, wake one tick later, after every agent has loaded.
@@ -213,6 +221,7 @@
     =.  barrier.knowledge  +(barrier.knowledge)
     =.  hand-index  (reindex:hd hands)
     =.  browser-images  ~
+    =.  references  ~
     =.  wake.knowledge  ~
     =.  runners
       runners(wake ~, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
@@ -514,6 +523,8 @@
       ::
           [%x %defaults ~]
         ``json+!>((config-json:hj defaults))
+          [%x %timezone ~]
+        ``json+!>(timezone-json:hc)
           [%x %hosted %capabilities ~]
         ``json+!>(capabilities:hosted-auth)
       ::
@@ -950,14 +961,25 @@
 ++  schedule-origin
   |=  sid=@t
   ^-  (unit [binding=@t actor=@t])
+  =/  current  (active-observation sid)
+  ?~  current  ~
+  =*  obs  obs.u.current
+  =*  bound  bound.u.current
+  ?.  &(enabled.bound =(sid sid.bound))  ~
+  ?.  (hand-source-live binding.obs sid hand.bound address.bound actor.obs)  ~
+  `[binding.obs actor.obs]
+::  The input .sid is working on, with the binding that admitted it.
+::
+++  active-observation
+  |=  sid=session-id:h
+  ^-  (unit [obs=observation:hh bound=binding:hh])
   =/  current  (~(get by active.hands) sid)
   ?~  current  ~
   =/  obs  (~(get by observations.hands) u.current)
   ?~  obs  ~
   =/  bound  (~(get by bindings.hands) binding.u.obs)
-  ?.  &(?=(^ bound) enabled.u.bound =(sid sid.u.bound))  ~
-  ?.  (hand-source-live binding.u.obs sid hand.u.bound address.u.bound actor.u.obs)  ~
-  `[binding.u.obs actor.u.obs]
+  ?~  bound  ~
+  `[u.obs u.bound]
 ::  Whether the turns of .sid may stay quiet: those of a scheduled prompt,
 ::  which can have nothing to deliver.
 ::
@@ -966,6 +988,18 @@
   ^-  ?
   =/  job  (for-session:schedule-lib schedules sid)
   &(?=(^ job) =(%prompt kind.u.job))
+::  Whether the turn of .sid answers a Tlon channel message heard without a
+::  mention, outside a schedule, which the bot may leave unanswered.
+::
+++  unmentioned-turn
+  |=  sid=session-id:h
+  ^-  ?
+  =/  current  (active-observation sid)
+  ?~  current  |
+  ?&  =('tlon' hand.bound.u.current)
+      ?=(~ (for-session:schedule-lib schedules sid))
+      (unaddressed:hd event.obs.u.current)
+  ==
 ++  schedule-source-live
   |=  job=schedule:cr
   ^-  ?
@@ -1121,7 +1155,7 @@
   =/  parsed  (mule |.((create:schedule-lib action u.source grants now.bowl)))
   ?.  ?=(%& -.parsed)
     :*  :*  %|
-            'Require an authorized actor and prompt 1..8192 bytes with either a future RFC3339 at timestamp (explicit offset or Z) or a five-field schedule with timezone UTC or a fixed +HH:MM/-HH:MM offset and, optionally, runs as a whole number from 1 to 1000000. Literal reminders require at and text of 1..4096 bytes, and a destination only if it names this conversation.'
+            'Require an authorized actor and prompt 1..8192 bytes with either a future RFC3339 at timestamp (explicit offset or Z) or a five-field schedule with an IANA timezone, UTC, or a fixed +HH:MM/-HH:MM offset and, optionally, runs as a whole number from 1 to 1000000. Literal reminders require at and text of 1..4096 bytes, and a destination only if it names this conversation.'
         ==
         ~  state
     ==
@@ -1275,6 +1309,14 @@
       :*  [%| 'cron_add requires a recurring schedule; use schedule_once for an exact at timestamp']
           ~  state
       ==
+    =/  default-zone  (session-timezone sid.request owner-timezone)
+    =/  fill-zone
+      |=  obj=json
+      ^-  json
+      ?.  &(?=(%o -.obj) (~(has by p.obj) 'schedule') ?=(^ default-zone))  obj
+      =/  existing  (~(get by p.obj) 'timezone')
+      ?:  &(?=(^ existing) !=(~ u.existing) !=([%s ''] u.existing))  obj
+      [%o (~(put by p.obj) 'timezone' [%s u.default-zone])]
     ?:  =('cron_list' name.call.request)
       [[%& (list-json:schedule-lib visible [hands hand-index] ~)] ~ state]
     ?:  %+  lien  `(list @t)`~['cron_remove' 'cron_update' 'cron_delete' 'cron_retry']
@@ -1296,7 +1338,7 @@
           %.  u.parsed
           %-  ot:dejs:format
           ~[revision+so:dejs:format args+|=(value=json value)]
-        [%edit p.id (slav %uv revision.fields) args.fields]
+        [%edit p.id (slav %uv revision.fields) (fill-zone args.fields)]
       ?.  ?=(%& -.change)
         :*  [%| 'Invalid schedule change; read cron_list for its current revision and lastInput']  ~
             state
@@ -1314,7 +1356,7 @@
         binding.u.origin
         actor.u.origin
         ?:(=('reminder_add' name.call.request) %reminder %prompt)
-        u.parsed
+        ?:(=('cron_add' name.call.request) (fill-zone u.parsed) u.parsed)
     ==
   =/  body=@t
     ?:  ?=(%& -.result.handled)  (en:json:html p.result.handled)
@@ -1342,13 +1384,7 @@
   =/  parent  (delegation:hl log.u.session)
   ?^  parent
     ?:  rehearsal.u.parent  ~
-    =/  parent-session  (~(get by sessions) parent.u.parent)
-    ?~  parent-session  ~
-    =/  generation  (request-generation:hl u.parent-session call-id.u.parent)
-    ?.  ?&  =(sid (delegated-id:hl parent.u.parent call-id.u.parent | generation))
-            (request-current:hl u.parent-session generation call-id.u.parent)
-        ==
-      ~
+    ?.  (delegation-current sid u.parent)  ~
     $(sid parent.u.parent, depth +(depth))
   =/  access  (~(get by names.corpus) sid)
   ?~  access  ~
@@ -1809,6 +1845,27 @@
   =/  session  (~(get by sessions) sid)
   ?~  session  ~
   (current-input:admin log.u.session)
+::  +turn-reference: the reference +admit read for the Tlon hand input .sid
+::  is running, held for that input's turn and not journaled. A head retry,
+::  a schedule's run, and input from anywhere else get none, and a turn
+::  whose reference was lost to a reload continues without one.
+::
+++  turn-reference
+  |=  sid=session-id:h
+  ^-  (unit @t)
+  =/  input  (work-origin sid)
+  ?~  input  ~
+  =/  held  (~(get by references) sid)
+  ?~  held  ~
+  =/  source  source.u.input
+  ?.  ?&  ?=(%hand -.source)
+          =('tlon' hand.source)
+          =(`id.u.input (~(get by active.hands) sid))
+          =(id.u.input id.u.held)
+          ?=(~ (for-session:schedule-lib schedules sid))
+      ==
+    ~
+  `body.u.held
 ::
 ++  live-hand-input
   |=  [sid=session-id:h source=input-source:h]
@@ -2871,9 +2928,9 @@
   =/  missing  (missing:auth provider-keys config)
   ?^  missing  (memory-finished & 'Memory capture provider is unavailable.' [0 0])
   =/  request  (request:memory-capture reach knowledge plan)
-  ?:  (gth (estimate:hp request %memory ~) (input-budget:context max-context.config))
+  ?:  (gth (estimate:hp request %memory ~ ~) (input-budget:context max-context.config))
     (memory-finished | 'Memory evidence exceeds the summary model input budget.' [0 0])
-  [~[(llm-card sid.job id %memory request (sham plan))] state]
+  [~[(llm-card sid.job id %memory request (sham plan) ~)] state]
 ++  memory-finished
   |=  [retry=? status=@t usage=usage:h]
   ^-  (quip card _state)
@@ -2881,6 +2938,7 @@
   =/  pending  (need pending.knowledge)
   =/  wake  wake.knowledge
   =.  knowledge  (finish:memory-capture knowledge retry status usage)
+  =.  token-usage  (count:token-ledger token-usage now.bowl usage)
   :_  state
   :-  :*  %pass  `wire`[%llm sid.job.pending (scot %ud id.pending) %memory ~]
           %arvo  %i  %cancel-request  ~
@@ -3057,11 +3115,19 @@
         [~[(reply (error:hosted-auth 400 composed-too-long))] state]
       =.  state  (set-prompt %'AGENTS.md' system.config.p.attempted)
       [~[(reply response.p.attempted)] state]
+    ?:  =('token-usage' action.request)
+      [~[(reply (envelope:hosted-auth 200 (report:token-ledger token-usage now.bowl)))] state]
     ?:  =('skills' action.request)
       =/  attempted  (mule |.((apply-skills:hosted-content skills args.request)))
       ?:  ?=(%| -.attempted)
         [~[(reply (error:hosted-auth 400 'Invalid skill settings.'))] state]
       =.  skills  skills.p.attempted
+      [~[(reply response.p.attempted)] state]
+    ?:  =('timezone' action.request)
+      =/  attempted  (mule |.((apply-timezone:hosted-content owner-timezone args.request now.bowl)))
+      ?:  ?=(%| -.attempted)
+        [~[(reply (error:hosted-auth 400 'Invalid timezone settings.'))] state]
+      =.  owner-timezone  zone.p.attempted
       [~[(reply response.p.attempted)] state]
     ?:  =('models' action.request)
       ::  Model lists use the same validation and revision check as settings.
@@ -3123,18 +3189,22 @@
     =/  attempted
       %-  mule
       |.
-      %:  apply:hosted-provision
-        defaults
-        provider-keys
-        mcp-servers
-        args.request
-        !model-defaults-set
-      ==
+      =/  out
+        %:  apply:hosted-provision
+          defaults
+          provider-keys
+          mcp-servers
+          args.request
+          !model-defaults-set
+        ==
+      =/  zone  (timezone:hosted-provision owner-timezone args.request)
+      [config.out keys.out zone]
     ?:  ?=(%| -.attempted)
       [~[(reply (error:hosted-auth 400 'Invalid provisioning settings.'))] state]
-    =.  defaults  config.p.attempted
+    =.  defaults  -.p.attempted
     =.  model-defaults-set  &
-    =.  provider-keys  keys.p.attempted
+    =.  provider-keys  +<.p.attempted
+    =.  owner-timezone  +>.p.attempted
     :*  %+  snoc
           refresh-model-contexts
         (reply (envelope:hosted-auth 200 (pairs:enjs:format ~[['ready' %b &]])))
@@ -3316,6 +3386,8 @@
     %'harness/skills'  (acp-respond rpc ~ (skills-json:hj skills))
     ?(%'harness/skill' %'harness/skill/save' %'harness/skill/delete')  (acp-skill rpc)
     %'harness/defaults'  (acp-respond rpc ~ (config-json:hj editable-defaults))
+    %'harness/timezone'  (acp-respond rpc ~ timezone-json)
+    %'harness/timezone/set'  (acp-timezone-set rpc)
     %'harness/peers'  (acp-respond rpc ~ peer-settings)
     %'harness/peers/remote'  (acp-respond rpc ~ (list-json:peer-access remote-access))
     %'harness/peers/check'  (acp-peers-check rpc)
@@ -3770,6 +3842,32 @@
   =^  configured  state  (handle-action [%defaults p.decoded])
   (acp-respond rpc configured (config-json:hj editable-defaults))
 ::
+++  timezone-json
+  ^-  json
+  =/  clk  ?~(owner-timezone ~ (clock:tz u.owner-timezone now.bowl))
+  %-  pairs:enjs:format
+  :~  ['timezone' ?~(owner-timezone ~ [%s u.owner-timezone])]
+      ['utcOffset' ?~(clk ~ [%s offset.u.clk])]
+  ==
+::
+++  acp-timezone-set
+  |=  rpc=acp-request
+  ^-  (quip card _state)
+  =+  rpc
+  ?~  params  (acp-fail rpc '-32602' 'Expected {timezone}')
+  ?.  ?=(%o -.u.params)  (acp-fail rpc '-32602' 'Expected {timezone}')
+  =/  supplied  (~(get by p.u.params) 'timezone')
+  ?~  supplied  (acp-fail rpc '-32602' 'Expected {timezone}')
+  ?:  ?=(~ u.supplied)
+    =^  cards  state  (handle-action [%timezone-set ~])
+    (acp-respond rpc cards timezone-json)
+  ?.  ?=(%s -.u.supplied)
+    (acp-fail rpc '-32602' 'timezone must be an IANA timezone name or null')
+  ?.  (valid:tz p.u.supplied)
+    (acp-fail rpc '-32602' 'Invalid IANA timezone; use a name such as America/Los_Angeles or UTC')
+  =^  cards  state  (handle-action [%timezone-set `p.u.supplied])
+  (acp-respond rpc cards timezone-json)
+::
 ++  acp-mcp-servers
   |=  rpc=acp-request
   ^-  (quip card _state)
@@ -4187,16 +4285,19 @@
   (admit sid u.current event)
 ::  Shared human ingress. Commands produce an ordinary terminal assistant
 ::  item and their own audit event. /compact alone admits a summary request.
+::  A Tlon input's reference is read here, once, so the reference its turn
+::  carries holds nothing posted or edited after its admission.
 ++  admit
   |=  [sid=session-id:h session=session:h event=event:h]
   ^-  (quip card _state)
   ?>  ?=(%input-received -.event)
   ?>  ?=(%user -.item.input.event)
   =.  browser-images  (~(del by browser-images) sid)
+  =.  references  (~(del by references) sid)
   =/  parsed-command  (parse:command body.item.input.event)
   ?:  ?&  ?=(^ parsed-command)
           (changing:command u.parsed-command)
-          !(speaker-configures sid source.input.event)
+          !(speaker-configures sid source.input.event =('work' name.u.parsed-command))
       ==
     =/  refusal=event:h
       [%command-completed id.input.event name.u.parsed-command refused:command]
@@ -4251,19 +4352,20 @@
     =^  driven  state  (drive-put sid session)
     [:(weld recorded started driven) state]
   =/  events=(list event:h)  ~[event]
-  ::  Capture a hand's public reference separately from the original input.
-  ::  Slash commands never read external context or interpret quoted commands.
-  =?  events  ?=(~ parsed-command)
+  ::  Held for the turn, not journaled. Slash commands never read external
+  ::  context or interpret quoted commands, and a schedule's run gets none.
+  =?  references  ?=(~ parsed-command)
     =/  source  source.input.event
-    ?.  &(?=(%hand -.source) =('tlon' hand.source))  events
-    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  events
+    ?.  &(?=(%hand -.source) =('tlon' hand.source))  references
+    ?^  (for-session:schedule-lib schedules sid)  references
+    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  references
     =/  reference
       .^  (unit @t)  %gx
         /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/noun
       ==
-    ?~  reference  events
-    ?:  (gth (met 3 u.reference) 8.192)  events
-    [[%context-received id.input.event u.reference] events]
+    ?~  reference  references
+    ?:  (gth (met 3 u.reference) 8.192)  references
+    (~(put by references) sid [id.input.event u.reference])
   =?  events  ?=(^ parsed-command)
     =/  view
       =.  sessions  (~(put by sessions) sid session(log [event log.session]))
@@ -4282,6 +4384,7 @@
         log.session
         tools
         owner
+        |=(slot=@t !=('' (provider-key slot)))
       ==
     %+  snoc
       (weld events events.result)
@@ -4289,22 +4392,70 @@
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
-::  Whether an input's speaker may change its conversation. The Tlon hand
-::  decides for its speakers, since only it knows who owns a shared
-::  conversation; local, peer and scheduled input may.
+::  Whether an input's speaker may change its conversation, or with .work
+::  use /work in it. The Tlon hand decides for its speakers, since only it
+::  knows who owns a conversation; local, peer and scheduled input may.
 ::
 ++  speaker-configures
-  |=  [sid=session-id:h source=input-source:h]
+  |=  [sid=session-id:h source=input-source:h work=?]
   ^-  ?
   ?.  &(?=(%hand -.source) =('tlon' hand.source))  &
+  (tlon-configures sid actor.source work)
+::  Whether the Tlon hand lets .speaker change .sid, or with .work use /work.
+::
+++  tlon-configures
+  |=  [sid=session-id:h speaker=@t work=?]
+  ^-  ?
   ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
+  =/  question=@ta  ?:(work %work %settings)
   =/  found
     %-  mole
     |.
     .^  ?  %gx
-      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/settings/[sid]/[actor.source]/noun
+      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/[question]/[sid]/[speaker]/noun
     ==
   =(`& found)
+::  Whether the turn running in .sid may save or forget shared memory. In a
+::  conversation bound to the Tlon hand, only while the hand runs a
+::  speaker's input there and the hand lets that speaker change its
+::  settings, as it lets the owner: a retried turn, or local or webhook
+::  input, has no speaker and may not. A subagent's turn answers for its
+::  root parent's, and only while each parent's call that started it is
+::  outstanding: a child retried after that call settled answers no running
+::  turn. A conversation without a Tlon binding keeps the place rule alone.
+::
+++  memory-writable
+  |=  sid=session-id:h
+  ^-  ?
+  =/  left=@ud  8
+  =/  settled=?  |
+  |-  ^-  ?
+  =/  session  (~(get by sessions) sid)
+  ?~  session  |
+  =/  parent  (delegation:hl log.u.session)
+  ?^  parent
+    ?:  =(0 left)  |
+    %=  $
+      sid  parent.u.parent
+      left  (dec left)
+      settled  |(settled !(delegation-current sid u.parent))
+    ==
+  ?.  (session-tlon sid)  &
+  ?:  settled  |
+  =/  speaker  (hand-speaker sid)
+  ?~  speaker  |
+  (tlon-configures sid u.speaker |)
+::  Whether .sid is the child of its parent's still-outstanding call.
+::
+++  delegation-current
+  |=  [sid=session-id:h link=[parent=session-id:h call-id=@t rehearsal=?]]
+  ^-  ?
+  =/  parent-session  (~(get by sessions) parent.link)
+  ?~  parent-session  |
+  =/  generation  (request-generation:hl u.parent-session call-id.link)
+  ?&  =(sid (delegated-id:hl parent.link call-id.link rehearsal.link generation))
+      (request-current:hl u.parent-session generation call-id.link)
+  ==
 ::  A stop is out of band, not another queued request. Idle sessions need no
 ::  synthetic cancellation; their command acknowledgement is sufficient.
 ::  With .who, a hand speaker other than the owner stops only their own work.
@@ -4329,11 +4480,17 @@
   ?~  id  (hand-pump sid)
   =/  current  (~(get by sessions) sid)
   ?~  current  `state
-  =/  result  (outcome-for:hl (quiet-turn sid) log.u.current)
+  =/  unmentioned  (unmentioned-turn sid)
+  =/  result  (outcome-for:hl |((quiet-turn sid) unmentioned) log.u.current)
   ?~  result  `state
-  ::  A silent turn is finished with nothing to publish.
-  ?:  ?=(%silent -.u.result)
-    =/  finished  (finish-silent-indexed:hd [hands hand-index] sid)
+  =.  references  (~(del by references) sid)
+  ::  A silent turn is finished with nothing to publish, and so is a failure
+  ::  on a message the bot may leave unanswered. A scheduled run's failure
+  ::  is published: retrying the schedule reads it.
+  ?:  |(?=(%silent -.u.result) &(unmentioned ?=(%failure -.u.result)))
+    =/  finished
+      %^  finish-silent-indexed:hd  [hands hand-index]  sid
+      ?:(?=(%silent -.u.result) %completed %failed)
     =:  hands  db.finished
         hand-index  index.finished
       ==
@@ -4386,6 +4543,8 @@
     %peer-config  (action-peer-config action)
     %defaults  (action-defaults action)
     %prompt-set  (action-prompt-set action)
+    %timezone-set  (action-timezone-set action)
+    %timezone-default  (action-timezone-default action)
     %mcp-config  (action-mcp-config action)
     %ask-peer  (action-ask-peer action)
     %peer-refresh  (action-peer-refresh action)
@@ -4903,6 +5062,22 @@
   ^-  @t
   'Default instructions must be at most 131072 bytes in all.'
 ::
+++  action-timezone-set
+  |=  action=action:h
+  ^-  (quip card _state)
+  ?>  ?=(%timezone-set -.action)
+  ?~  zone.action  `state(owner-timezone ~)
+  ?>  (valid:tz u.zone.action)
+  `state(owner-timezone zone.action)
+::
+++  action-timezone-default
+  |=  action=action:h
+  ^-  (quip card _state)
+  ?>  ?=(%timezone-default -.action)
+  ?^  owner-timezone  `state
+  ?.  (valid:tz zone.action)  `state
+  `state(owner-timezone `zone.action)
+::
 ++  action-mcp-config
   |=  action=action:h
   ^-  (quip card _state)
@@ -5095,6 +5270,7 @@
   =.  skills  skills.result
   =.  staged  staged.result
   =.  search-requests  search-requests.result
+  =.  owner-timezone  owner-timezone.result
   =.  session  session.result
   =/  rearm=[cards=(list card) timers=_timers]
     ?~  every.u.timer
@@ -5136,12 +5312,13 @@
     =.  sessions  (~(put by sessions) sid session)
     =/  view  (memory-view-as reach sid projection)
     =.  tools.config.view  (execution-tools sid tools.config.view)
+    =/  reference  (turn-reference sid)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
-      (next:hs view (skills-visible sid skills) log.session)
+      (next:hs view (skills-visible sid skills) log.session reference)
     ?~  decision
       =.  knowledge  (enqueue:memory-capture knowledge sid session projection now.bowl)
-      [cards session skills staged search-requests knowledge]
+      [cards session skills staged search-requests knowledge owner-timezone]
     ?-  -.u.decision
         %tools
       =/  batch  (roll calls.u.decision (execute-tool view))
@@ -5149,24 +5326,25 @@
       =.  staged  staged.batch
       =.  search-requests  search-requests.batch
       =.  knowledge  knowledge.batch
+      =.  owner-timezone  owner-timezone.batch
       =^  recorded  session  (record-all sid session events.batch)
       $(projection (advance:hl events.batch projection), cards :(weld cards recorded cards.batch))
     ::
         %turn
-      =^  requested  session  (issue-llm sid session %turn view)
-      [(weld cards requested) session skills staged search-requests knowledge]
+      =^  requested  session  (issue-llm sid session %turn view reference)
+      [(weld cards requested) session skills staged search-requests knowledge owner-timezone]
     ::
         %compact
       =/  compacted  (start-compaction sid session ~ &)
       =/  requested  cards.compacted
       =.  session  session.compacted
       =.  knowledge  knowledge.compacted
-      [(weld cards requested) session skills staged search-requests knowledge]
+      [(weld cards requested) session skills staged search-requests knowledge owner-timezone]
     ::
         %halt
       =^  recorded  session
         (record-all sid session ~[[%halted reason.u.decision]])
-      [(weld cards recorded) session skills staged search-requests knowledge]
+      [(weld cards recorded) session skills staged search-requests knowledge owner-timezone]
     ==
   ::  Synchronous calls complete here. Deferred calls record their request
   ::  identity and return cards; their results enter through another event.
@@ -5180,12 +5358,17 @@
                   staged=staged
                   search-requests=search-requests
                   knowledge=knowledge
+                  owner-timezone=owner-timezone
                 ]
         ]
     ^+  batch
     |^
       ?.  (call-granted:ht call tools.config.view)
         (complete 'rejected: tool is not granted for this session')
+      ?:  =('current_time' name.call)
+        %-  complete
+        (current-time-in:effects now.bowl (session-timezone sid owner-timezone.batch))
+      ?:  =('set_timezone' name.call)  set-timezone-tool
       ?:  =('memory' name.call)  memory-tool
       ?:  |(=('lcm_search' name.call) =('lcm_read' name.call) =('lcm_expand' name.call))
         (complete (corpus-tool sid session call tools.config.view))
@@ -5254,6 +5437,19 @@
       ?^  rejection  (complete u.rejection)
       (defer ~[(run-js-poke:effects sid next-req.session id.call u.code)])
     ::
+    ++  set-timezone-tool
+      ?.  (session-admin sid)
+        (complete 'rejected: set_timezone is owner-only')
+      =/  raw  (tool-str:effects args.call 'timezone')
+      ?~  raw  (complete 'error: need timezone argument')
+      =/  trimmed=@t  (trim:tz u.raw)
+      =/  clk  (clock:tz trimmed now.bowl)
+      ?~  clk
+        %-  complete
+        'error: unknown IANA timezone; use a name such as America/Los_Angeles, Asia/Tokyo, or UTC (not an abbreviation or numeric offset)'
+      =.  owner-timezone.batch  `trimmed
+      (complete (current-time-in:effects now.bowl (session-timezone sid `trimmed)))
+    ::
     ++  skill-tool
       ?:  =('write_skill' name.call)
         =/  name  (tool-str:effects args.call 'name')
@@ -5309,6 +5505,13 @@
         [sid ?~(turn 0v0 input.u.turn) revision.view now.bowl ?~(turn 'agent' actor.u.turn)]
       =/  result  (operate:memory-json (memory-reach sid) knowledge.batch source u.args)
       ?:  ?=(%| -.result)  (complete (cat 3 'error: ' p.result))
+      ::  Only a write that would succeed reaches this, so reads and the place
+      ::  rule's refusals answer as before.
+      =/  operation  (tool-str:effects args.call 'operation')
+      ?:  ?&  |(=(`'save' operation) =(`'forget' operation))
+              !(memory-writable sid)
+          ==
+        (complete (cat 3 'error: ' refused-memory:command))
       =.  knowledge.batch  db.p.result
       (complete (en:json:html result.p.result))
     ++  complete
@@ -5348,7 +5551,7 @@
   =/  planned
     %:  plan:lcm-context
       view  (lent log.session)  input  leaf  branch
-      |=(candidate=view:h (estimate:hp candidate %compaction visible))
+      |=(candidate=view:h (estimate:hp candidate %compaction visible ~))
     ==
   ?:  ?=(%| -.planned)
     =/  =event:h
@@ -5393,6 +5596,7 @@
         visible
         `(request-data:memory-capture (memory-reach sid) knowledge u.capture)
         |
+        ~
       ==
     ?:  %+  gth
           (div (add 3 (met 3 (en:json:html payload))) 4)
@@ -5402,7 +5606,7 @@
     ?~  capture  (~(del by compactions.maintenance.knowledge) sid)
     (~(put by compactions.maintenance.knowledge) sid u.capture)
   :_  [session knowledge]
-  :+  (llm-card sid req %compaction request checkpoint)
+  :+  (llm-card sid req %compaction request checkpoint ~)
     :*  %pass  `wire`[%compact-timeout `@ta`sid (scot %ud req) (scot %uv checkpoint) ~]
         %arvo  %b  %wait  (add now.bowl ~m3)
     ==
@@ -5440,20 +5644,22 @@
 ::  the request view; this boundary resolves credentials at execution time.
 ::
 ++  issue-llm
-  |=  [sid=session-id:h =session:h kind=request-kind:h =view:h]
+  |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
   ^-  [(list card) session:h]
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
-    =/  fallback  (next-fallback sid view kind config.view)
+    =/  fallback  (next-fallback sid view kind config.view reference)
     ?~  fallback  (record-all sid session ~[[%halted u.missing]])
     $(view view(config u.fallback))
   =/  req  next-req.session
   =.  next-req.session  +(req)
   =^  recorded  session
     (record-all sid session ~[[%llm-requested req kind] [%llm-routed req config.view]])
-  [(snoc recorded (llm-card sid req kind view (sham log.session))) session]
+  [(snoc recorded (llm-card sid req kind view (sham log.session) reference)) session]
 ++  next-fallback
-  |=  [sid=session-id:h view=view:h kind=request-kind:h config=config:h]
+  |=  $:  sid=session-id:h  view=view:h  kind=request-kind:h  config=config:h
+          reference=(unit @t)
+      ==
   ^-  (unit config:h)
   =/  selected  (next:routing config provider-keys model-contexts)
   ?~  selected  ~
@@ -5464,7 +5670,7 @@
   ::  Check each selected model's capacity before dispatch, including when
   ::  missing primary credentials start failover without an HTTP response.
   ?:  %+  gth
-        (estimate:hp candidate kind (skills-visible sid skills))
+        (estimate:hp candidate kind (skills-visible sid skills) reference)
       (input-budget:context max-context.u.selected)
     $(config u.selected)
   selected
@@ -5472,8 +5678,9 @@
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
   ^-  (unit [cards=(list card) =session:h])
   =/  view  (memory-view sid (play:hl log.session))
+  =/  reference  ?.(=(%turn kind) ~ (turn-reference sid))
   =/  config  (active:routing view req)
-  =/  selected  (next-fallback sid view kind config)
+  =/  selected  (next-fallback sid view kind config reference)
   ?~  selected  ~
   =.  config  u.selected
   =/  candidate
@@ -5499,7 +5706,7 @@
     :*  %pass  `wire`[%compact-timeout `@ta`sid (scot %ud request-id) (scot %uv checkpoint) ~]
         %arvo  %b  %wait  (add now.bowl ~m3)
     ==
-  `[(snoc cards (llm-card sid request-id kind candidate checkpoint)) session]
+  `[(snoc cards (llm-card sid request-id kind candidate checkpoint reference)) session]
 ++  provider-key
   |=  provider=@t
   ^-  @t
@@ -5585,7 +5792,9 @@
   ==
 ::
 ++  llm-card
-  |=  [sid=session-id:h req=@ud kind=request-kind:h =view:h checkpoint=@uvH]
+  |=  $:  sid=session-id:h  req=@ud  kind=request-kind:h  =view:h  checkpoint=@uvH
+          reference=(unit @t)
+      ==
   ^-  card
   ::  The Tlon hand may leave a channel message heard without a mention
   ::  unanswered, except a scheduled run's.
@@ -5598,10 +5807,22 @@
         ?=(~ (for-session:schedule-lib schedules sid))
         (unaddressed:hd event.source.u.input)
     ==
+  =.  view  (with-timezone:hp view kind (session-timezone sid owner-timezone))
   =.  view
     %:  identify:hp
       view  kind  our.bowl
       ?.(moon:~(. ownership bowl) ~ `(sein:title our.bowl now.bowl our.bowl))
+      %:  status-due:hp
+        kind
+        (session-tlon sid)
+        ?=(^ (for-session:schedule-lib schedules sid))
+        ::  Only a Tlon turn pays for the scan of the session log.
+        ?&  =(%turn kind)
+            (session-tlon sid)
+            =/  session  (~(get by sessions) sid)
+            &(?=(^ session) ?=(^ (delegation:hl log.u.session)))
+        ==
+      ==
     ==
   ::  A scheduled run is told how to stay quiet in its instructions. Its
   ::  config was fixed when the schedule was made, so the head adds this at
@@ -5614,7 +5835,7 @@
     =/  evidence=(unit @t)
       ?.  &(?=(^ capture) =(%compaction kind) =(req id.u.capture))  ~
       `(request-data:memory-capture (memory-reach sid) knowledge u.capture)
-    (payload-with-capture:hp view kind (skills-visible sid skills) evidence unaddressed)
+    (payload-with-capture:hp view kind (skills-visible sid skills) evidence unaddressed reference)
   =?  payload  =(%turn kind)
     (attach-browser-image sid config.view payload)
   =/  body=@t  (en:json:html payload)
@@ -5706,7 +5927,7 @@
     =/  fallback
       ?.  ?&  ?=(%llm-failed -.event)
               !(oversized:failure err.event)
-              !&(=(%turn kind) (quiet-turn sid) =(empty-answer:hl err.event))
+              !&(=(%turn kind) |((quiet-turn sid) (unmentioned-turn sid)) =(empty-answer:hl err.event))
               ?=(~ (route:runner-lib url.request-config))
               !?=(%cancel -.response)
               |(?=(~ streamed) =(0 sent.u.streamed))
@@ -5733,6 +5954,7 @@
             !&(?=(^ compaction.view) ?=(^ command.u.compaction.view))
         ==
       [%compaction-failed req ?.(marked err.event (overflow:hl err.event)) [0 0]]
+    =.  token-usage  (count:token-ledger token-usage now.bowl (event-usage:token-ledger event))
     =/  events=(list event:h)  ~[event]
     =?  events  &(?=(%llm-completed -.event) ?=(^ reasoning) !=('' u.reasoning))
       [[%llm-reasoning req url.request-config model.request-config u.reasoning] events]
@@ -6086,12 +6308,8 @@
   =?  granted  ?=(^ parent)
     ::  The child identity must match a still-outstanding parent request.
     ::  Recursing through the parent also applies its current grant limits.
-    =/  parent-session  (~(get by sessions) parent.u.parent)
-    ?~  parent-session  ~
-    =/  generation  (request-generation:hl u.parent-session call-id.u.parent)
-    ?.  =(sid (delegated-id:hl parent.u.parent call-id.u.parent rehearsal.u.parent generation))  ~
-    ?.  (request-current:hl u.parent-session generation call-id.u.parent)  ~
-    =/  parent-view  (play:hl log.u.parent-session)
+    ?.  (delegation-current sid u.parent)  ~
+    =/  parent-view  (play:hl log:(~(got by sessions) parent.u.parent))
     =/  ceiling
       %=  $
         sid  parent.u.parent
@@ -6190,6 +6408,59 @@
   ?.  =(%tlon u.origin)  &
   ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
   .^(? %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/admin/[sid]/noun)
+::  Owner timezone is scoped per conversation, not per speaker. Only the
+::  owner's private conversations (local ACP/poke, owner DM, owner peer,
+::  single-actor hand bound to the owner's ship, and their scheduled runs or
+::  subagents) receive local time, the turn timezone line, or cron_add's
+::  default zone. Shared channels and other people's conversations always use
+::  UTC whoever speaks, so local time and zone never enter shared session
+::  history.
+++  session-timezone
+  |=  [sid=session-id:h zone=(unit @t)]
+  ^-  (unit @t)
+  ?~  zone  ~
+  =/  depth=@ud  0
+  |-
+  ^-  (unit @t)
+  ?:  (gte depth 8)  ~
+  =/  session  (~(get by sessions) sid)
+  ?~  session  ~
+  =/  parent  (delegation:hl log.u.session)
+  ?^  parent  $(sid parent.u.parent, depth +(depth))
+  =/  job  (for-session:schedule-lib schedules sid)
+  ?^  job  $(sid sid.u.job, depth +(depth))
+  =/  peer  (peer-source:admin log.u.session)
+  =?  peer  &(?=(~ peer) =('peer--' (end [3 6] sid)))
+    (slaw %p (rsh [3 6] sid))
+  ?^  peer  ?:((is-owner u.peer) zone ~)
+  =/  bound=(list binding:hh)
+    (turn (session-bindings:hd [hands hand-index] sid) |=([@t =binding:hh] binding))
+  ?:  !=(~ bound)
+    ?:((levy bound private-binding) zone ~)
+  =/  input  (current-input:admin log.u.session)
+  ?~  input  zone
+  ?.  ?=(%hand -.source.u.input)  zone
+  ?:  %:  private-binding
+        :*  hand.source.u.input
+            address.source.u.input
+            sid
+            ~[actor.source.u.input]
+            &
+        ==
+      ==
+    zone
+  ~
+::
+++  private-binding
+  |=  binding=binding:hh
+  ^-  ?
+  ?.  ?=([@t ~] actors.binding)  |
+  =/  actor  (slaw %p i.actors.binding)
+  ?~  actor  |
+  ?.  (is-owner u.actor)  |
+  ?.  =('tlon' hand.binding)  &
+  =/  partner  (dm-partner:admin address.binding)
+  &(?=(^ partner) =(u.partner u.actor))
 ::
 ++  admin-current
   |=  ticket=ticket:admin
@@ -6538,6 +6809,7 @@
   =.  staged  staged.result
   =.  search-requests  search-requests.result
   =.  knowledge  knowledge.result
+  =.  owner-timezone  owner-timezone.result
   =.  sessions  (~(put by sessions) sid session.result)
   =?  browser-images  (~(has by browser-images) sid)
     =/  view  (play:hl log.session.result)

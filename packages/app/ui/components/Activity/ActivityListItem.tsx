@@ -182,11 +182,17 @@ function ActivitySummaryHeader({
           {children}
         </XStack>
       ) : null}
-      <Text size="$label/m" color="$tertiaryText">
+      <Text
+        size="$label/m"
+        color="$tertiaryText"
+        numberOfLines={1}
+        flexShrink={1}
+      >
         {title}
       </Text>
       {sentTime && (
-        <Text size="$label/m" color="$tertiaryText">
+        <Text size="$label/m" color="$tertiaryText" flexShrink={0}>
+          {logic.makePrettyRelativeDate(new Date(sentTime))} ·{' '}
           {logic.makePrettyTime(new Date(sentTime))}
         </Text>
       )}

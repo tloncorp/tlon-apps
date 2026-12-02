@@ -32,7 +32,7 @@
   |=  now=@da
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  workspace.saved  fixture:seed
   =.  project-clients.saved  issued:seed
   =.  book.workspace-notes.saved  `[~zod %fixture]
@@ -70,8 +70,8 @@
   ;<  old=vase         bind:m  get-save
   ;<  caz=(list card)  bind:m  (do-poke %handle-http-request !>([`@ta`%client-fixture req]))
   ;<  new=vase         bind:m  get-save
-  =/  before  !<(state-0 old)
-  =/  after  !<(state-0 new)
+  =/  before  !<(current-state old)
+  =/  after  !<(current-state new)
   =/  heads  (headers caz)
   ;<  ~  bind:m  (ex-equal !>((lent heads)) !>(1))
   ?>  ?=(^ heads)
@@ -208,7 +208,7 @@
   |=  connection=@t
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  workspace.saved  fixture:seed
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.9.14)))
   ;<  ~  bind:m  (set-scry-gate no-scry)
@@ -224,8 +224,8 @@
   =/  =update:v1:ac  [%messages connection %agent ~[[1 ~2026.9.14 frame]]]
   ;<  *  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
   ;<  new=vase  bind:m  get-save
-  =/  before  !<(state-0 old)
-  =/  after  !<(state-0 new)
+  =/  before  !<(current-state old)
+  =/  after  !<(current-state new)
   =/  owner  ?=(~ (decode:admin connection))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by project-clients.after)) !>(?:(owner 1 0)))
   ;<  ~  bind:m  (ex-equal !>(workspace-notes.after) !>(workspace-notes.before))

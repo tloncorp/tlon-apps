@@ -44,12 +44,23 @@
       (expect-eq !>(completed) !>((detach-session:hd completed 'unrelated' ~2000.1.2)))
   ==
 ++  test-a-silent-finish-completes-with-no-outbox-record
-  =/  db  (finish-silent:hd (start:hd admitted 'session' id) 'session')
+  =/  db  (finish-silent:hd (start:hd admitted 'session' id) 'session' %completed)
   ;:  weld
       (expect-eq !>(%completed) !>(phase:(~(got by observations.db) id)))
       (expect-eq !>(~) !>(active.db))
       (expect-eq !>(~) !>(outbox.db))
       (expect !>(!(~(has in open:(reindex:hd db)) id)))
+  ==
+::  A failure with nothing to publish is finished, and did not end silent.
+::
+++  test-a-silent-failure-fails-with-no-outbox-record
+  =/  db  (finish-silent:hd (start:hd admitted 'session' id) 'session' %failed)
+  ;:  weld
+      (expect-eq !>(%failed) !>(phase:(~(got by observations.db) id)))
+      (expect-eq !>(~) !>(active.db))
+      (expect-eq !>(~) !>(outbox.db))
+      (expect !>(!(~(has in open:(reindex:hd db)) id)))
+      (expect !>(!(ended-silent:hd db id)))
   ==
 ::  Only a silent finish ends silent: a running input has not ended, and a
 ::  reply has its outbox record.
@@ -57,7 +68,7 @@
 ++  test-only-a-silent-finish-ends-silent
   =/  running  (start:hd admitted 'session' id)
   ;:  weld
-      (expect !>((ended-silent:hd (finish-silent:hd running 'session') id)))
+      (expect !>((ended-silent:hd (finish-silent:hd running 'session' %completed) id)))
       (expect !>(!(ended-silent:hd running id)))
       (expect !>(!(ended-silent:hd (finish:hd running 'session' %reply 'Hello') id)))
   ==

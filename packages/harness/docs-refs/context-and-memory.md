@@ -93,6 +93,8 @@ precedence over a catalog's default `context_window`; the request budget still
 reserves output and safety headroom. Saving a model selection waits for its
 catalog lookup. Reloading the agent refreshes configured provider catalogs and
 updates saved defaults, peer and summary models, and existing conversations.
+A catalog capacity update preserves the hosted model settings revision, so a
+user can apply another model selection with the revision from the previous save.
 Unavailable metadata preserves saved limits, and a new model with no reported
 capacity uses 800,000 tokens. A capacity update does not retry failed work or
 change an in-flight request's frozen route. The Codex subscription catalog
@@ -169,7 +171,8 @@ and a pending group of summary nodes too large for the LCM model. The turn halts
 with a `context budget:` reason, the reply suggests a larger-context model, and
 the message is kept.
 
-At the next admission (or at a Tlon context reference recorded just before it),
+At the next admission (or, in an older log, at a Tlon context reference recorded
+just before it),
 a marked failure makes the replayed context replace the unanswered turn, every
 item after the last assistant reply without tool calls, with one user note (with
 nothing unanswered, the mark is simply cleared):
@@ -242,6 +245,35 @@ opt-outs apply to both capture paths.
   descendants; `/memory on` removes this conversation's opt-out.
 - The `memory` tool supports search, read, save and forget. Changes require the
   current revision, so delayed updates cannot overwrite a correction.
+- Only the owner changes memory by command or tool. In a Tlon conversation,
+  a DM or a channel, anyone else's `/remember`, `/forget` and `/memory on`
+  or `off` get `Only the owner can change this conversation's settings.`
+  A turn the Tlon hand
+  runs for anyone else, a DM's partner included, has the `memory` tool's
+  search and read, but its save and forget get `error: Only the owner can
+  change shared memory.` The hand decides this as it decides who changes
+  the conversation's settings: the turn answers the speaker whose message
+  started it, and only a speaker without a tool ceiling, the owner, a
+  sibling moon the owner check counts, or the operator, may write. A
+  subagent answers for its root turn's speaker while the call that started
+  it is outstanding; a subagent retried after that call settled answers no
+  turn and cannot write. A message that arrives while another speaker's
+  turn runs waits for its own turn and changes neither. A scheduled run
+  answers for its schedule's actor, who on Tlon is the owner, since only
+  the owner may schedule there. Its tools keep the schedule's ceiling, but
+  while the schedule is live it writes by its actor's ownership, so the
+  owner's runs still write. Steward's run **Retry** and a schedule's
+  **Retry failed run** admit the run again for its original speaker or the
+  schedule's actor, and follow the same rule. In a
+  conversation bound to the Tlon hand, a turn while the hand runs no
+  speaker's message there cannot write either: a failed turn resumed with
+  the native `retry` action, the owner's included (the owner sends the
+  message again instead), and local ACP or
+  poke prompts, webhook text, peer calls and timers delivered into that
+  conversation. Both refusals change nothing. A save or forget the place
+  rule below refuses gets that refusal instead. Conversations with no Tlon
+  binding are not restricted this way: local sessions, a fork without a
+  binding, and peer and webhook sessions keep the place rule alone.
 
 Settings → Memory shows 25 compact rows per page, word-prefix search, source
 attribution and recent revisions. Previous and Next replace the visible page.
@@ -285,6 +317,22 @@ rendered on a subsequent tool round. Memory is user-level reference material,
 counts toward request estimates, and is excluded from the checkpoint source.
 Compaction capture receives a separate bounded selection of related facts for
 revision-aware deduplication; these are references, not fresh evidence.
+
+A Tlon turn's reference (recent channel posts, a thread's parent and replies,
+a DM's contact line, the workspace rule in the owner's DM) is added to each
+request the same way and is not journaled in the conversation. The head reads
+it from the Tlon hand once, when it admits an input that came through that
+hand, and keeps it outside saved state for each request of that input's turn,
+so it contains nothing posted or edited in the channel afterwards. A desk
+reload in the middle of the turn drops it: the turn's later requests carry
+none, though a request already encoded and waiting on a login renewal is sent
+as it was. The head places it as a user message of its own just before
+recalled memory. It counts toward the request estimate as memory does: without
+reported usage it is encoded with the request; with matching reported usage
+the budget's margin covers a change in it. Checkpoint and memory requests carry
+none, and neither does any request on a connected runner's route, since its
+provider needs each request to begin with the one before it. A
+`context-received` event in an older log still replays as a user item.
 
 The lexical index uses native maps and ordered maps, removes superseded
 postings, and caps query terms, visited posting nodes and candidate scoring.
@@ -427,7 +475,12 @@ facts only to the owner's private conversations.
 `harness-memory-migration.hoon` cover bounded recall, capture scheduling,
 corrections, opt-out, source validation, persistence and who sees a fact.
 `tests-integration/harness-hand.hoon` checks that rule through the head for an
-owner's DM, a channel, a subagent, a fork and a peer session, and
+owner's DM, a channel, a subagent, a fork and a peer session, and that a
+guest's or a DM partner's turn and its subagents cannot save or forget while
+the owner's can, also when the two speak in one channel at once, that the
+owner's scheduled run writes, that a retried turn, a retried subagent and a
+local prompt in a Tlon conversation cannot, and that a conversation without a Tlon binding
+can; and
 `tests-js/tlon-memory-conformance.mjs` checks it through native Tlon. The native integration
 suite `harness-memory-worker.hoon` drives dreaming alongside an active reply
 and checks compaction capture, model routing, reloads, timeouts and late responses.
