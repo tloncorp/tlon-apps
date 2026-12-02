@@ -115,10 +115,16 @@
   =.  channels.group
     %-  ~(gas by channels.group)
     :~  (age secret ~2026.9.3)
-        (age second ~2026.9.1)
-        (age general ~2026.9.2)
+        (age second ~2026.9.2)
+        (age general ~2026.9.1)
     ==
-  (expect-eq !>(`second) !>((main-chat:p group)))
+  ;:  weld
+      (expect-eq !>(`general) !>((main-chat:p group)))
+      ::  and the bot's rules name the same one
+      (expect-eq !>(general) !>(nest.main:(need (find:p ~zod (all group) second))))
+  ==
+++  test-the-oldest-is-the-first-listed-among-equals
+  (expect-eq !>(`secret) !>((oldest:p kitchen ~[secret second general])))
 ++  test-a-ship-that-has-not-joined-has-no-rules
   ;:  weld
       (expect-eq !>('') !>((told ~lux kitchen)))

@@ -94,12 +94,19 @@
   =/  chats  (skim (ordered group) |=(=nest:g =(%chat p.nest)))
   =/  named  main:(read-layout blob.group)
   ?:  &(?=(^ named) (lien chats |=(=nest:g =(nest u.named))))  named
-  ?~  chats  ~
+  (oldest group chats)
+::  +oldest: the channel of .nests added to .group first, the first listed
+::  among equals; ~ for none
+::
+++  oldest
+  |=  [=group:v11:g nests=(list nest:g)]
+  ^-  (unit nest:g)
+  ?~  nests  ~
   =/  added  |=(=nest:g added:(~(got by channels.group) nest))
   %-  some
-  %+  roll  t.chats
-  |:  [chat=*nest:g oldest=i.chats]
-  ?:((lth (added chat) (added oldest)) chat oldest)
+  %+  roll  t.nests
+  |:  [nest=*nest:g first=i.nests]
+  ?:((lth (added nest) (added first)) nest first)
 ::  +find: the workspace .nest is in, if one
 ::
 ::    Any host can list another group's channel, so a channel two groups
@@ -132,7 +139,7 @@
   =/  chats  (skim open |=(=nest:g =(%chat p.nest)))
   =/  named  (skim chats |=(=nest:g =(`nest main.layout)))
   ?~  chats  ~
-  =/  main=nest:g  ?~(named i.chats i.named)
+  =/  main=nest:g  ?~(named (need (oldest group chats)) i.named)
   =/  as-place
     |=  =nest:g
     ^-  place
