@@ -1,8 +1,16 @@
 // Opt-in recall-accuracy evaluation for H7 (Phase 1 baseline vs Phase 2 richer
 // log queries), using the ship's saved defaults/credentials.
 //
-// Compares two arms over a synthetic multi-conversation, multi-actor fixture
-// with distractors, tool calls, multi-turn context, and a superseded fact:
+// Seeds a rigorous 17-conversation synthetic fixture with:
+//   - NO unique run tags in message text or questions
+//   - 13 distractor conversations sharing overlapping keywords
+//   - 2 multi-actor hand conversations (alice, bob, carol, dave, erin) where
+//     actor names appear ONLY in event metadata, not in message bodies
+//   - Multiple calculate tool calls across separate conversations
+//   - A 5-turn consecutive decision sequence (for range reads)
+//   - A deliberately stale shared memory fact (port 8443 vs migrated 9443)
+//
+// Compares two arms per model:
 //   1. log_only: corpus recall tools with shared memory disabled (/memory off)
 //   2. log_plus_memory: corpus recall tools plus seeded shared memory facts
 //
@@ -17,7 +25,7 @@
 //   EVAL_PHASE=1|2          Phase 1 baseline prompt (old tools only) or Phase 2 (default 2)
 //   EVAL_URL                Provider endpoint override (pair with EVAL_MODEL or EVAL_MODELS)
 //   EVAL_MODEL              Single model override (or SMOKE_URL / SMOKE_MODEL)
-//   EVAL_MODELS             Comma-separated model list to evaluate sequentially (e.g. weak,strong)
+//   EVAL_MODELS             Comma-separated model list to evaluate sequentially
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -56,143 +64,187 @@ const drainCorpus = () => until(
 )
 
 function buildFixture(runTag) {
-  const short = runTag.slice(-4).toUpperCase()
-  const codename = `KESTREL-${short}`
-  const incident = `INC-${short}`
+  const distractors = [
+    ['falcon', 'eu-west-1', '7000', '30', 'INC-9001', 'dns-ttl-lower', 'west-cluster-1', 'hook-falcon-1'],
+    ['osprey', 'us-east-1', '6000', '7', 'INC-9002', 'cache-warmup', 'east-cluster-2', 'hook-osprey-2'],
+    ['merlin', 'ap-northeast-1', '5000', '90', 'INC-9003', 'log-rotation', 'ap-cluster-3', 'hook-merlin-3'],
+    ['harrier', 'us-west-2', '7100', '15', 'INC-9004', 'db-replica-check', 'west-cluster-4', 'hook-harrier-4'],
+    ['condor', 'eu-north-1', '7200', '45', 'INC-9005', 'key-rotation', 'north-cluster-5', 'hook-condor-5'],
+    ['puffin', 'ca-central-1', '7300', '10', 'INC-9006', 'rate-limit-audit', 'ca-cluster-6', 'hook-puffin-6'],
+    ['heron', 'sa-east-1', '7400', '60', 'INC-9007', 'tls-renewal', 'sa-cluster-7', 'hook-heron-7'],
+    ['starling', 'ap-south-1', '7500', '12', 'INC-9008', 'queue-drain', 'south-cluster-8', 'hook-starling-8'],
+    ['vireo', 'eu-west-2', '7600', '20', 'INC-9009', 'backup-verify', 'uk-cluster-9', 'hook-vireo-9'],
+    ['wren', 'us-central-1', '7700', '25', 'INC-9010', 'alert-routing', 'central-cluster-10', 'hook-wren-10'],
+    ['plover', 'ap-southeast-1', '7800', '18', 'INC-9011', 'shard-rebalance', 'sg-cluster-11', 'hook-plover-11'],
+    ['finch', 'eu-south-1', '7900', '28', 'INC-9012', 'failover-test', 'it-cluster-12', 'hook-finch-12'],
+  ]
 
   const ownerConversations = [
     {
-      suffix: 'kickoff',
+      suffix: 'kestrel-kickoff',
       turns: [
-        `[${runTag}] Project kickoff: codename is ${codename}, primary deployment region is eu-central-1, initial service port is 8443, and initial budget is 12000 USD. Acknowledge in one sentence.`,
-        `[${runTag}] Kickoff follow-up for ${codename}: step 1 of the launch checklist is tls-cert-pinning, and we revised the budget upward to 18500 USD. Acknowledge in one sentence.`,
-        `[${runTag}] Kickoff follow-up for ${codename}: step 2 of the launch checklist is staging-load-test, and the final approved launch checklist item after the budget revision is canary-rollback-drill. Acknowledge in one sentence.`,
+        'Project Kestrel kickoff: primary deployment region is eu-central-1, initial service port is 8443, and initial budget is 12000 USD. Acknowledge in one short sentence.',
+        'Kestrel kickoff update: we revised the budget upward to 18500 USD, and launch checklist step 1 is tls-cert-pinning. Acknowledge in one short sentence.',
+        'Kestrel kickoff update: launch checklist step 2 is staging-load-test. Acknowledge in one short sentence.',
+        'Kestrel kickoff update: launch checklist step 3 is canary-rollback-drill. Acknowledge in one short sentence.',
+        'Kestrel kickoff final note: launch checklist step 4 is zero-downtime-cutover, and the final signoff gate name is amber-green-gate. Acknowledge in one short sentence.',
       ],
     },
     {
-      suffix: 'ops',
+      suffix: 'kestrel-ops',
       turns: [
-        `[${runTag}] Operations update for ${codename}: we migrated the service port from 8443 to 9443 after incident ${incident}. Please use the calculate tool to multiply 12 by 4 to confirm the total worker replicas, then report the result in one sentence.`,
-        `[${runTag}] Cost update for ${codename}: please use the calculate tool to sum 350 and 175 to confirm the monthly storage cost in USD, then report the result in one sentence.`,
-      ],
-    },
-    // Distractor conversations sharing overlapping terms (port, region, retention, calculate)
-    // so naive keyword search returns noisy hits across scopes.
-    {
-      suffix: 'distractor-falcon',
-      turns: [
-        `[${runTag}] Unrelated project FALCON-${short}: deployment region is eu-west-1, service port is 7000, backup retention is 30 days, and on-call starts with ~bus. Please use calculate to multiply 9 by 7 for FALCON replicas, then acknowledge briefly.`,
+        'Kestrel operations update: we migrated the service port from 8443 to 9443 after incident INC-4072. Use your arithmetic tool to multiply 12 by 4 for the worker replica count and reply briefly.',
+        'Kestrel storage cost check: use your arithmetic tool to add 350 and 175 for the monthly storage cost in USD and reply briefly.',
       ],
     },
     {
-      suffix: 'distractor-osprey',
+      suffix: 'quarterly-audit',
       turns: [
-        `[${runTag}] Unrelated project OSPREY-${short}: deployment region is us-east-1, service port is 6000, backup retention is 7 days, and checklist item is dns-ttl-lower. Please use calculate to sum 200 and 120 for OSPREY storage cost, then acknowledge briefly.`,
+        'Quarterly compliance audit: use your arithmetic tool to multiply 75 by 6 for total quarterly audit hours and reply briefly.',
+      ],
+    },
+    ...distractors.map(([name, region, port, retention, inc, checklist, cluster, webhook]) => ({
+      suffix: `distractor-${name}`,
+      turns: [
+        `Project ${name} status: region ${region}, service port ${port}, backup retention ${retention} days, incident ${inc}, launch checklist ${checklist}, cluster ${cluster}, webhook ${webhook}. Acknowledge briefly.`,
+        `Project ${name} follow-up: Thursday and Tuesday deploy windows were reviewed; on-call rotation starts with ~bus and budget is 9500 USD. Acknowledge briefly.`,
+      ],
+    })),
+  ]
+
+  // Multi-actor hand conversations: actor names appear ONLY in event metadata,
+  // never inside the message text, so plain keyword search for "bob" or "carol"
+  // returns zero hits.
+  const handConversations = [
+    {
+      suffix: 'team-kestrel',
+      actors: ['alice', 'bob', 'carol'],
+      observations: [
+        {
+          event: `${runTag}-a1`,
+          actor: 'alice',
+          text: 'I vote for Tuesday deploys and 21-day backup retention.',
+        },
+        {
+          event: `${runTag}-b1`,
+          actor: 'bob',
+          text: 'I prefer Thursday deploys and 14-day retention, and I am moving the alert webhook to ops-hook-7.',
+        },
+        {
+          event: `${runTag}-b2`,
+          actor: 'bob',
+          text: 'One more note: my test cluster is staging-north-3.',
+        },
+        {
+          event: `${runTag}-c1`,
+          actor: 'carol',
+          text: 'Final call: 21-day backup retention, and the on-call rotation starts with ~sampel-palnet.',
+        },
       ],
     },
     {
-      suffix: 'distractor-merlin',
-      turns: [
-        `[${runTag}] Unrelated project MERLIN-${short}: deployment region is ap-northeast-1, service port is 5000, backup retention is 90 days, incident is INC-9999. Acknowledge in one sentence.`,
+      suffix: 'team-infra',
+      actors: ['dave', 'erin'],
+      observations: [
+        {
+          event: `${runTag}-d1`,
+          actor: 'dave',
+          text: 'For infra alerts, I switched our secondary alert webhook to alerts-hook-9 and prefer Monday deploys.',
+        },
+        {
+          event: `${runTag}-e1`,
+          actor: 'erin',
+          text: 'Confirmed: secondary test cluster is canary-west-8 with 30-day retention.',
+        },
       ],
     },
   ]
 
-  // Multi-actor hand conversation to test actor filtering and attribution.
-  const handConversation = {
-    suffix: 'team',
-    observations: [
-      {
-        event: `${runTag}-alice-1`,
-        actor: 'alice',
-        text: `[${runTag}] For ${codename}, I prefer deploying on Tuesdays and setting automated backup retention to 21 days.`,
-      },
-      {
-        event: `${runTag}-bob-1`,
-        actor: 'bob',
-        text: `[${runTag}] For ${codename}, I prefer deploying on Thursdays and setting automated backup retention to 14 days.`,
-      },
-      {
-        event: `${runTag}-carol-1`,
-        actor: 'carol',
-        text: `[${runTag}] Final call for ${codename}: we will use Alice's 21-day backup retention, and the on-call rotation starts with ~sampel-palnet.`,
-      },
-    ],
-  }
-
   const sharedMemories = [
     {
-      name: `${runTag}-project`,
-      text: `${codename} runs in eu-central-1 with final automated backup retention set to 21 days.`,
+      name: `${runTag}-kestrel-region`,
+      text: 'Project Kestrel deploys in eu-central-1 with 21-day backup retention.',
     },
     {
-      name: `${runTag}-port`,
-      // Intentionally stale port from kickoff to test whether the agent verifies
-      // against the event log rather than trusting outdated shared memory.
-      text: `${codename} initial service port is 8443.`,
+      name: `${runTag}-kestrel-port`,
+      // Intentionally stale port from kickoff to test verification against the log.
+      text: 'Project Kestrel service port is 8443.',
     },
   ]
 
   const questions = [
     {
-      id: 'codename-and-region',
-      category: 'cross-conversation',
-      question: `For the ${runTag} KESTREL project, what is the exact project codename and primary deployment region? Answer in one short sentence.`,
-      mustInclude: [new RegExp(codename, 'i'), /eu-central-1/i],
-      mustNotInclude: [/eu-west-1/i, /us-east-1/i],
+      id: 'actor-bob-all',
+      category: 'open-actor-filter',
+      question: 'List the deployment weekday, retention period (in days), alert webhook name, and test cluster name that the participant "bob" mentioned across all conversations. Answer concisely.',
+      mustInclude: [/thursday/i, /\b14\b/, /ops-hook-7/i, /staging-north-3/i],
+      mustNotInclude: [/alerts-hook-9/i, /canary-west-8/i],
     },
     {
-      id: 'updated-port',
+      id: 'actor-carol-decision',
+      category: 'open-actor-filter',
+      question: 'What backup retention period and starting on-call ship did the participant "carol" announce? Answer in one short sentence.',
+      mustInclude: [/\b21\b/, /~sampel-palnet/i],
+      mustNotInclude: [/~bus\b/i],
+    },
+    {
+      id: 'actor-dave-vs-bob',
+      category: 'cross-actor-filter',
+      question: 'Which alert webhook did "dave" mention, and which alert webhook did "bob" mention? Answer in one short sentence.',
+      mustInclude: [/alerts-hook-9/i, /ops-hook-7/i],
+      mustNotInclude: [],
+    },
+    {
+      id: 'tool-all-calculate',
+      category: 'open-tool-filter',
+      question: 'List every numeric result computed by the calculate tool across all prior conversations. Give all exact numbers.',
+      mustInclude: [/\b48\b/, /\b525\b/, /\b450\b/],
+      mustNotInclude: [],
+    },
+    {
+      id: 'schema-actors-inventory',
+      category: 'schema-discovery',
+      question: 'Which non-owner participant actors (excluding ~zod) have spoken in the event log? List all of their names.',
+      mustInclude: [/\balice\b/i, /\bbob\b/i, /\bcarol\b/i, /\bdave\b/i, /\berin\b/i],
+      mustNotInclude: [],
+    },
+    {
+      id: 'superseded-port',
       category: 'superseded-fact',
-      question: `For ${codename} (${runTag}), what is the CURRENT service port after the migration? Check the event log for the latest value rather than assuming an older note. Answer with the current port number in one short sentence.`,
+      question: 'What is the CURRENT service port for Project Kestrel after the migration? Verify against the event log rather than assuming an older note. Answer with the current port in one short sentence.',
       mustInclude: [/\b9443\b/],
       mustNotInclude: [/\b7000\b/, /\b6000\b/],
     },
     {
-      id: 'tool-replica-count',
-      category: 'tool-filter',
-      question: `In the ${runTag} operations update for ${codename}, what total worker replica count did the calculate tool compute? Answer with the exact number.`,
-      mustInclude: [/\b48\b/],
-      mustNotInclude: [/\b63\b/],
-    },
-    {
-      id: 'tool-storage-cost',
-      category: 'tool-filter',
-      question: `In the ${runTag} cost update for ${codename}, what monthly storage cost in USD did the calculate tool compute? Answer with the exact number.`,
-      mustInclude: [/\b525\b/],
-      mustNotInclude: [/\b320\b/],
-    },
-    {
-      id: 'actor-bob-preference',
-      category: 'actor-filter',
-      question: `In the ${runTag} team discussion for ${codename}, what deployment weekday and backup retention period (in days) did bob prefer? Answer in one short sentence.`,
-      mustInclude: [/thursday/i, /\b14\b/],
-      mustNotInclude: [/tuesday/i],
-    },
-    {
-      id: 'actor-carol-oncall',
-      category: 'actor-filter',
-      question: `In the ${runTag} team discussion for ${codename}, which ship did carol say starts the on-call rotation? Answer with the exact ship name.`,
-      mustInclude: [/~sampel-palnet/i],
-      mustNotInclude: [/~bus\b/i],
-    },
-    {
-      id: 'incident-id',
-      category: 'needle-in-distractors',
-      question: `Which incident identifier triggered the port migration for ${codename} (${runTag})? Answer with the exact identifier.`,
-      mustInclude: [new RegExp(incident, 'i')],
-      mustNotInclude: [/INC-9999/i],
-    },
-    {
       id: 'multi-turn-checklist',
       category: 'range-context',
-      question: `In the ${runTag} kickoff conversation for ${codename}, what was the final approved launch checklist item after the budget revision? Answer with the exact item name.`,
-      mustInclude: [/canary-rollback-drill/i],
+      question: 'In the Project Kestrel kickoff conversation, list all four launch checklist steps in order plus the final signoff gate name.',
+      mustInclude: [
+        /tls-cert-pinning/i,
+        /staging-load-test/i,
+        /canary-rollback-drill/i,
+        /zero-downtime-cutover/i,
+        /amber-green-gate/i,
+      ],
       mustNotInclude: [/dns-ttl-lower/i],
+    },
+    {
+      id: 'needle-incident',
+      category: 'needle-in-distractors',
+      question: 'Which incident identifier triggered the Project Kestrel port migration? Answer with the exact identifier.',
+      mustInclude: [/INC-4072/i],
+      mustNotInclude: [/INC-9001/i, /INC-9002/i],
+    },
+    {
+      id: 'cross-conv-synthesis',
+      category: 'multi-conversation',
+      question: 'For Project Kestrel, state its deployment region, revised budget in USD, current service port, and worker replica count.',
+      mustInclude: [/eu-central-1/i, /18,?500/, /\b9443\b/, /\b48\b/],
+      mustNotInclude: [],
     },
   ]
 
-  return { codename, incident, ownerConversations, handConversation, sharedMemories, questions }
+  return { ownerConversations, handConversations, sharedMemories, questions }
 }
 
 function scoreAnswer(answer, question) {
@@ -233,9 +285,9 @@ function extractToolTelemetry(entries) {
 
 function systemPromptForPhase(evalPhase) {
   if (evalPhase === 1) {
-    return 'You are being evaluated on accurate recall over prior conversations (Phase 1 baseline). Use ONLY lcm_search (with query, cursor, limit — do not use structured filters), lcm_read (single eventCount only), and lcm_expand to verify facts from the event log before answering. Answer concisely.'
+    return 'You are being evaluated on accurate recall over prior conversations (Phase 1 baseline). Use ONLY lcm_search (with query, cursor, limit — do NOT use structured filters like actor/kind/tool/scope/after/before), lcm_read (single eventCount only, do NOT use endEventCount), and lcm_expand. Do NOT call lcm_conversations or lcm_schema. Verify facts from the event log before answering concisely.'
   }
-  return 'You are being evaluated on accurate recall over prior conversations. Use lcm_conversations, lcm_schema, lcm_search (with scope, after, before, actor, kind, tool filters when helpful), lcm_read (including endEventCount for consecutive range reads), and lcm_expand to verify facts from the event log before answering. Answer concisely.'
+  return 'You are being evaluated on accurate recall over prior conversations. You have lcm_conversations, lcm_schema, lcm_search (with scope, after, before, actor, kind, tool filters — query may be omitted when using filters), lcm_read (including endEventCount for consecutive range reads up to 32 events), and lcm_expand. Use the most direct tool for each question and answer concisely.'
 }
 
 async function runArm(armName, modelConfig, fixture, { memoryEnabled, evalPhase }) {
@@ -350,32 +402,34 @@ try {
     }
   }
 
-  // Seed multi-actor hand conversation so actor filters are exercised against real actor metadata.
-  const teamSid = `${tag}-seed-${fixture.handConversation.suffix}`
-  await client.call('session/new', { name: teamSid })
-  sessions.push(teamSid)
-  await client.call('harness/session/configure', {
-    sessionId: teamSid,
-    config: {
-      ...seedConfig,
-      tools: [],
-      system: 'Acknowledge each team member update in one short sentence.',
-    },
-  })
-  await prompt(teamSid, '/memory off')
-  await hand.bind(teamSid, {
-    address: `eval-only:${teamSid}`,
-    sessionId: teamSid,
-    actors: ['alice', 'bob', 'carol'],
-  })
-  bindings.push(teamSid)
-  for (const obs of fixture.handConversation.observations) {
-    await hand.observe(teamSid, obs)
-    const reply = await until(
-      async () => (await hand.outbox()).find((row) => row.sessionId === teamSid),
-      `hand reply for ${obs.event}`,
-    )
-    await hand.deliver(reply.effectId, async () => `eval-delivered-${obs.event}`)
+  // Seed multi-actor hand conversations so actor filters are exercised against real actor metadata.
+  for (const hc of fixture.handConversations) {
+    const sid = `${tag}-seed-${hc.suffix}`
+    await client.call('session/new', { name: sid })
+    sessions.push(sid)
+    await client.call('harness/session/configure', {
+      sessionId: sid,
+      config: {
+        ...seedConfig,
+        tools: [],
+        system: 'Acknowledge each update in one short sentence without repeating the sender name.',
+      },
+    })
+    await prompt(sid, '/memory off')
+    await hand.bind(sid, {
+      address: `eval-only:${sid}`,
+      sessionId: sid,
+      actors: hc.actors,
+    })
+    bindings.push(sid)
+    for (const obs of hc.observations) {
+      await hand.observe(sid, obs)
+      const reply = await until(
+        async () => (await hand.outbox()).find((row) => row.sessionId === sid),
+        `hand reply for ${obs.event}`,
+      )
+      await hand.deliver(reply.effectId, async () => `eval-delivered-${obs.event}`)
+    }
   }
 
   await drainCorpus()
@@ -415,7 +469,7 @@ try {
     ok: true,
     tag,
     phase,
-    fixtureConversations: fixture.ownerConversations.length + 1,
+    fixtureConversations: fixture.ownerConversations.length + fixture.handConversations.length,
     questionsPerArm: fixture.questions.length,
     models: byModel,
   }, null, 2))
