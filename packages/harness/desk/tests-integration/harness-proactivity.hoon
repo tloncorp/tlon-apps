@@ -3,7 +3,8 @@
 ::  ship's DM. No card is delivered.
 /-  l=logs, h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
     pv=harness-proactivity, work=harness-workspace, renew=harness-oauth, *harness-store
-/+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity
+/+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity,
+    command=harness-command
 /=  head  /app/harness
 |%
 ++  t0  ~2026.3.11..19.30.00
@@ -198,6 +199,35 @@
   =/  choice  (pairs:enjs:format ~[['message' message] ['finish_reason' %s 'stop']])
   =/  body  (en:json:html (pairs:enjs:format ~[['choices' %a ~[choice]]]))
   [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+::  The review's own log entry among those of its turn.
+++  reviewed
+  |=  cards=(list card)
+  ^-  log-data:l
+  =/  found
+    %+  murn  cards
+    |=  c=card
+    ^-  (unit log-data:l)
+    ?.  ?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] c)  ~
+    =/  entry  !<(a-log:l +127.c)
+    ?.  ?=(%log -.entry)  ~
+    ?.  (lien data.entry |=([key=@t *] =('wording' key)))  ~
+    `data.entry
+  ?>  ?=([* ~] found)
+  i.found
+::  The model asks for one tool before it answers.
+++  calls
+  |=  [name=@t args=@t]
+  ^-  sign-arvo
+  =/  call
+    %-  pairs:enjs:format
+    :~  ['id' %s 'call-1']  ['type' %s 'function']
+        ['function' (pairs:enjs:format ~[['name' %s name] ['arguments' %s args]])]
+    ==
+  =/  message
+    (pairs:enjs:format ~[['role' %s 'assistant'] ['content' %s ''] ['tool_calls' %a ~[call]]])
+  =/  choice  (pairs:enjs:format ~[['message' message] ['finish_reason' %s 'tool_calls']])
+  =/  body  (en:json:html (pairs:enjs:format ~[['choices' %a ~[choice]]]))
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
 ++  selection
   ^-  @t
   %-  en:json:html
@@ -216,9 +246,10 @@
   %-  en:json:html
   %-  pairs:enjs:format
   ~[['select' ~] ['holds' %a ~] ['reason' %s 'Nothing needs them now.']]
-::  The due check sends one tool-free request built from the packet; its
-::  reply is kept as a decision, and the message it selects is handed to
-::  the owner's DM binding as one pending reply.
+::  The due check starts one turn built from the packet, in a conversation
+::  of its own that offers read-only tools. Its answer is kept as a
+::  decision, the message it selects is handed to the owner's DM binding as
+::  one pending reply, and the conversation is gone.
 ++  test-a-selected-message-is-posted-to-the-owners-dm
   %-  eval-mare
   =/  m  (mare ,~)
@@ -231,22 +262,30 @@
   ;<  after=current-state  bind:m  get-state
   =/  decided  decisions.proactivity.after
   ?>  ?=([* ~] decided)
-  =/  logged=(list a-log:l)
-    %+  murn  told
-    |=  c=card
-    ?:(?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] c) `!<(a-log:l +127.c) ~)
-  ?>  ?=([* ~] logged)
-  =/  entry  i.logged
-  ?>  ?=(%log -.entry)
+  =/  data  (reviewed told)
   ;<  ~  bind:m
-    %+  ex-equal  !>((turn data.entry |=([key=@t *] key)))
-    !>(`(list @t)`~['src' 'session' 'outcome' 'wording' 'prompt_tokens' 'completion_tokens' 'cited'])
+    %+  ex-equal  !>((turn data |=([key=@t *] key)))
+    !>  ^-  (list @t)
+    :~  'src'  'session'  'outcome'  'wording'  'prompt_tokens'  'completion_tokens'
+        'tool_calls'  'cited'
+    ==
   ;<  ~  bind:m
-    %+  ex-equal  !>((find-sub:ht 'venue' (en:json:html (pairs:enjs:format data.entry))))
+    %+  ex-equal  !>((find-sub:ht 'venue' (en:json:html (pairs:enjs:format data))))
     !>(|)
-  ;<  ~  bind:m  (ex-equal !>(wire.i.sent) !>(`wire`[%llm ~.~proactive ~.0 %memory ~]))
+  ;<  ~  bind:m  (ex-equal !>(wire.i.sent) !>(`wire`[%llm ~.~proactive ~.0 %turn ~]))
   ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Compare the two venue quotes' body.i.sent)) !>(&))
-  ;<  ~  bind:m  (ex-equal !>((find-sub:ht '"tools"' body.i.sent)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht '"lcm_search"' body.i.sent)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(|)
+    !>  %+  lien  `(list @t)`~['"http_fetch"' '"tlon"' '"cron_add"' '"harness_admin"' '"workspace"']
+        |=(name=@t (find-sub:ht name body.i.sent))
+  ;<  ~  bind:m  (ex-equal !>((~(has by sessions.asked) '~proactive')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((~(has by turns.knowledge.after) '~proactive')) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(|)
+    !>((~(has by buffered.dreaming.maintenance.knowledge.after) '~proactive'))
+  ;<  ~  bind:m  (ex-equal !>((~(has by names.corpus.after) '~proactive')) !>(|))
   ;<  ~  bind:m  (ex-equal !>(?=(^ pending.proactivity.asked)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%selected))
   ;<  ~  bind:m  (ex-equal !>(wording.i.decided) !>((sham wording:proactivity:reviewing)))
@@ -261,6 +300,126 @@
     %+  ex-equal  !>(&)
     !>((lien told |=(c=card ?=([%give %fact [[%hand-events ~] ~] *] c))))
   (ex-equal !>(checks.counts.proactivity.after) !>(1))
+::  The model searches the retained conversations before it answers: the
+::  search runs, the turn goes on, and the decision counts the call.
+++  test-a-review-can-search-retained-conversations-before-deciding
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  searched=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'lcm_search' '{"query":"venue"}'))
+  =/  next  (requests searched)
+  ?>  ?=([* ~] next)
+  ;<  told=(list card)  bind:m  (do-arvo wire.i.next (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.after
+  ?>  ?=([* ~] decided)
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Retained corpus evidence' body.i.next)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%selected))
+  ;<  ~  bind:m
+    (ex-equal !>((~(get by (my (reviewed told))) 'tool_calls')) !>(`(unit json)``n+'1'))
+  (ex-equal !>(~(wyt by outbox.hands.after)) !>(1))
+::  The review reads memory as the owner's private conversations do: a fact
+::  saved in the owner's DM answers its read.
+++  test-a-review-reads-a-fact-saved-in-the-owners-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  reviewing
+  =.  due.proactivity.saved  (add t0 ~h1)
+  ;<  *  bind:m  (start saved scry)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'keep' '/remember deposit The venue deposit is due Friday.')
+  ;<  kept=current-state  bind:m  get-state
+  ?>  (~(has by records.knowledge.kept) 'deposit')
+  =/  wake  (need schedule-wake.kept)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now wake)))
+  ;<  caz=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  read=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'memory' '{"operation":"read","name":"deposit"}'))
+  =/  next  (requests read)
+  ?>  ?=([* ~] next)
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'No memory has that name' body.i.next)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Shared memory is off' body.i.next)) !>(|))
+  (ex-equal !>((find-sub:ht '"role":"tool"' body.i.next)) !>(&))
+::  The review cannot act: a tool outside its grant is refused whatever the
+::  model asks for, and it cannot write to memory.
+++  test-a-review-cannot-fetch-post-or-write-memory
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  fetched=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'http_fetch' '{"url":"https://example.com/"}'))
+  =/  second  (requests fetched)
+  ?>  ?=([* ~] second)
+  ;<  saved=(list card)  bind:m
+    %+  do-arvo  wire.i.second
+    (calls 'memory' '{"operation":"save","name":"venue","text":"A fact.","revision":"0"}')
+  =/  third  (requests saved)
+  ?>  ?=([* ~] third)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>((find-sub:ht 'rejected: tool is not granted for this session' body.i.second))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(|)
+    !>((lien fetched |=(c=card ?=([%pass [%tool *] %arvo %i %request *] c))))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht refused-memory:command body.i.third)) !>(&))
+  (ex-equal !>(records.knowledge.after) !>(records:knowledge:reviewing))
+::  A review still running at the next check is recorded as failed and its
+::  turn is cancelled; the review that follows numbers its request after
+::  the cancelled one, so a late response to that one matches nothing.
+++  test-a-review-still-running-at-the-next-check-is-failed-and-replaced
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  asked=current-state  bind:m  get-state
+  =/  wake  (need schedule-wake.asked)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now wake)))
+  ;<  later=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  ;<  after=current-state  bind:m  get-state
+  ;<  late=(list card)  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  end=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.after
+  ?>  ?=([* ~] decided)
+  =/  again  (requests later)
+  ?>  ?=([* ~] again)
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%failed))
+  ;<  ~  bind:m  (ex-equal !>(reason.i.decided) !>('The review timed out.'))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>((lien later |=(c=card ?=([%pass [%llm *] %arvo %i %cancel-request *] c))))
+  ;<  ~  bind:m  (ex-equal !>(wire.i.again) !>(`wire`[%llm ~.~proactive ~.1 %turn ~]))
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.end) !>(decided))
+  (ex-equal !>(outbox.hands.end) !>(outbox:hands:reviewing))
+::  The owner turns proactivity off while the model is working: the answer
+::  decides nothing and posts nothing, and the conversation is gone.
+++  test-turning-proactivity-off-mid-review-discards-its-answer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'off' '/proactive off')
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(|)
+    !>  %+  lien  ~(val by outbox.hands.after)
+        |=(=publication:hh =('The venue comparison is ready.' body.publication))
+  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
 ::  A review that selects nothing posts nothing.
 ++  test-a-quiet-review-posts-nothing
   %-  eval-mare

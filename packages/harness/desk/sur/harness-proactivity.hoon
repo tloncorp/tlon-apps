@@ -20,11 +20,9 @@
 ::  +origin: the owner message in their private conversation that created a
 ::  task, kept with a clip of its text so a later result can be tied to it.
 +$  origin  [input=@uv sent=@da text=@t]
-::  +pending: the one review request in flight and what it was built from.
+::  +pending: the one review in flight and what it was built from.
 +$  pending
-  $:  req=@ud
-      url=@t
-      owner=@p
+  $:  owner=@p
       hash=@uvH
       ids=(set @t)
       wording=@uvH

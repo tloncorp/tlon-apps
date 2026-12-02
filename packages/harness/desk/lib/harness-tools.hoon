@@ -177,6 +177,13 @@
   %+  skim  tools
   |=  tool=tool-grant:h
   |(=(%skills tool) ?=([%clay *] tool))
+::  The proactivity review searches and reads the ship's retained
+::  conversations beside the tools every conversation has. Its packet holds
+::  other ships' posts next to the owner's private messages, so it gets no
+::  tool that acts or that sends anything off the ship.
+++  review-tools
+  ^-  (list tool-grant:h)
+  ~[%corpus]
 ++  scope-clay
   |=  tools=(list tool-grant:h)
   ^-  (list tool-grant:h)

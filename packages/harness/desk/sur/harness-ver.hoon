@@ -597,9 +597,7 @@
       ==
     +$  origin  [input=@uv sent=@da text=@t]
     +$  pending
-      $:  req=@ud
-          url=@t
-          owner=@p
+      $:  owner=@p
           hash=@uvH
           ids=(set @t)
           wording=@uvH

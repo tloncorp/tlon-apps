@@ -2875,11 +2875,12 @@
   =.  wake.knowledge  deadline
   ?~  deadline  [cards state]
   [(snoc cards [%pass /memory-work/(scot %da u.deadline) %arvo %b %wait u.deadline]) state]
-::  Owner proactivity. A review is one tool-free model call on a packet
-::  built in one event; the one message it may select goes to the owner's DM.
+::  Owner proactivity. A review is one turn on a packet built in one event;
+::  the one message it may select goes to the owner's DM.
 ::
-::  Its model request travels as a memory-kind request under this name,
-::  which no conversation has.
+::  The turn runs in a conversation of this name, which lasts only as long as
+::  the review: +execution-tools gives it read-only tools whatever its saved
+::  configuration says, and its answer is the decision, never published.
 ++  proactive-sid  '~proactive'
 ::  Proactivity is on by default and does nothing until the reviewer's wording
 ::  is installed, so a ship without it keeps no hourly wake.
@@ -2912,20 +2913,20 @@
   ?.  (enabled:memory knowledge sid.u.read)  (proactive-skip %memory-off)
   ?:  (unchanged:pa proactivity hash.built.u.read now.bowl)  (proactive-skip %unchanged)
   (proactive-request sid.u.read built.u.read)
-::  A request the provider never answered stops holding the next review.
+::  A review still running at a later check stops holding the next one. Its
+::  turn is cancelled, as is one whose review was withdrawn while it ran.
 ++  proactive-expire
   ^-  (quip card _state)
   =/  pending  pending.proactivity
-  ?~  pending  `state
-  ?:  (gth (add at.u.pending ~m10) now.bowl)  `state
+  ?:  &(?=(^ pending) (gth (add at.u.pending ~m10) now.bowl))  `state
   =.  pending.proactivity  ~
   =^  told  state
-    (proactive-decided [now.bowl %failed wording.u.pending ~ 'The review timed out.' 0] [0 0] ~)
-  :_  state
-  :_  told
-  :*  %pass  `wire`[%llm proactive-sid (scot %ud req.u.pending) %memory ~]
-      %arvo  %i  %cancel-request  ~
-  ==
+    ?~  pending  `state
+    (proactive-decided [now.bowl %failed wording.u.pending ~ 'The review timed out.' 0] [[0 0] 0] ~)
+  =^  stopped  state
+    ?.  (~(has by sessions) proactive-sid)  `state
+    (cancel-turn proactive-sid)
+  [(weld told stopped) state]
 ::  Skips and reviews are counted, and told to the log sink without any
 ::  message text, task ID or session name.
 ++  proactive-skip
@@ -2934,7 +2935,7 @@
   :-  ~[(tell:observe bowl proactive-sid %info 'harness.proactive.skipped' ~[['reason' %s reason]])]
   state(skips.counts.proactivity (bump:pa skips.counts.proactivity reason))
 ++  proactive-decided
-  |=  [=decision:pv =usage:h holds=(list hold:pv)]
+  |=  [=decision:pv spent=[=usage:h calls=@ud] holds=(list hold:pv)]
   ^-  (quip card _state)
   =.  proactivity
     (record:pa proactivity decision ?:(?=(?(%selected %quiet) outcome.decision) `holds ~))
@@ -2950,8 +2951,9 @@
   :~  %:  tell:observe  bowl  proactive-sid  %info  'harness.proactive.reviewed'
           :~  ['outcome' %s outcome.decision]
               ['wording' %s (scot %uv wording.decision)]
-              ['prompt_tokens' (numb:enjs:format prompt.usage)]
-              ['completion_tokens' (numb:enjs:format completion.usage)]
+              ['prompt_tokens' (numb:enjs:format prompt.usage.spent)]
+              ['completion_tokens' (numb:enjs:format completion.usage.spent)]
+              ['tool_calls' (numb:enjs:format calls.spent)]
               ['cited' %a (turn cited |=(kind=@t s+kind))]
           ==
       ==
@@ -3001,8 +3003,10 @@
         read
     ==
   [`[sid.u.dm (packet:pa proactivity inputs)] state]
-::  One review request, on the DM's own model and credentials. Only one is
-::  in flight; its packet's hash decides whether its reply is accepted.
+::  One review turn, on the DM's own model and credentials. Only one is in
+::  flight; its packet's hash decides whether its answer is accepted. Request
+::  numbers carry on from the last review, so a late response to an earlier
+::  one matches nothing here.
 ++  proactive-request
   |=  [sid=session-id:h =built:pa]
   ^-  (quip card _state)
@@ -3012,55 +3016,81 @@
   =.  config  (resolve:model-context config provider-keys model-contexts)
   ?^  (route:runner-lib url.config)  (proactive-skip %runner)
   ?^  (missing:auth provider-keys config)  (proactive-skip %no-provider)
-  =/  =view:h  *view:h
-  =.  view
-    %=  view
-      config  config(system wording.proactivity, tools ~)
-      items  ~[[%user (en:json:html body.built)]]
+  =.  config  config(system wording.proactivity, tools review-tools:ht)
+  ::  A timer is the ship's own input, so the turn sees memory as the owner's
+  ::  private conversations do.
+  =/  review=session:h
+    :_  next.proactivity
+    :~  (input-event [%timer 'proactive'] ~ ~ [%user (en:json:html body.built)])
+        [%config-replaced config]
     ==
-  ?:  (gth (estimate:hp view %memory ~ ~) (input-budget:context max-context.config))
+  ?:  %+  gth  (estimate:hp (play:hl log.review) %turn ~ ~)
+      (input-budget:context max-context.config)
     (proactive-skip %too-large)
-  =/  req  next.proactivity
-  =.  next.proactivity  +(req)
   =.  pending.proactivity
     :-  ~
-    :*  req  url.config  (need owner.proactivity)  hash.built  (citable:pa proactivity built)
+    :*  (need owner.proactivity)  hash.built  (citable:pa proactivity built)
         (sham wording.proactivity)  now.bowl
     ==
-  [~[(llm-card proactive-sid req %memory view 0v0 ~)] state]
-::  A reply is accepted only while proactivity is on for the same owner and the
-::  evidence is what the request was built from; otherwise the next check
-::  reviews again. The stored hash is the one the next check would build.
-::  An invalid reply leaves the last review standing, so a task that
-::  changed since then is still shown to the next one.
-++  proactive-response
-  |=  [req=@ud response=client-response:iris]
+  (drive-put proactive-sid review)
+::  The review's turn has ended, and its conversation goes with it: what is
+::  kept is the decision. A turn whose review was withdrawn decides nothing.
+++  proactive-settled
+  |=  sid=session-id:h
   ^-  (quip card _state)
-  ?:  ?=(%progress -.response)  `state
+  ?.  =(proactive-sid sid)  `state
+  =/  session  (~(get by sessions) sid)
+  ?~  session  `state
+  =/  result  (outcome:hl (play:hl log.u.session))
+  ?~  result  `state
+  ::  What the turn used: tokens over its model requests, and its tool calls.
+  =/  spent
+    %+  roll  log.u.session
+    |=  [=event:h sum=[=usage:h calls=@ud]]
+    ?:  ?=(%tool-completed -.event)  sum(calls +(calls.sum))
+    ?.  ?=(%llm-completed -.event)  sum
+    %=  sum
+      prompt.usage  (add prompt.usage.sum prompt.usage.event)
+      completion.usage  (add completion.usage.sum completion.usage.event)
+    ==
+  =:  sessions  (~(del by sessions) sid)
+      corpus  (retire:corpus-lib corpus sid)
+      next.proactivity  (max next.proactivity next-req.u.session)
+    ==
+  =.  knowledge
+    %=  knowledge
+      turns  (~(del by turns.knowledge) sid)
+      cursors  (~(del by cursors.knowledge) sid)
+      buffered.dreaming.maintenance  (~(del by buffered.dreaming.maintenance.knowledge) sid)
+    ==
+  =/  kick=card  [%give %kick ~[`path`[%session `@ta`sid ~]] ~]
   =/  pending  pending.proactivity
-  ?.  &(?=(^ pending) =(req req.u.pending))  `state
+  ?~  pending  [~[kick] state]
   =.  pending.proactivity  ~
-  =/  failed
-    |=  why=@t
-    ^-  (quip card _state)
-    (proactive-decided [now.bowl %failed wording.u.pending ~ why 0] [0 0] ~)
-  ?:  ?=(%cancel -.response)  (failed 'The review request was cancelled.')
-  =/  status  status-code.response-header.response
-  ?.  &((gte status 200) (lth status 300))  (failed 'The model provider refused the review.')
-  ?~  full-file.response  (failed 'The review returned an empty response.')
-  =/  body  q.data.u.full-file.response
-  ?:  (gth (met 3 body) 131.072)  (failed 'The review response exceeds its byte limit.')
-  =/  parsed  (mole |.((digest:hp url.u.pending body)))
-  ?.  ?=([~ %& *] parsed)  (failed 'The review response could not be decoded.')
-  =/  result  p.u.parsed
-  ?.  &(=(%stop stop.result) ?=([%assistant * ~] it.result))
-    (failed 'The review did not return a complete text answer.')
-  ?.  &(on.proactivity =(owner.proactivity `owner.u.pending))  (proactive-skip %dropped)
+  =^  told  state
+    ?:  ?=(%reply -.u.result)  (proactive-answer u.pending body.u.result spent)
+    =/  why=@t
+      ?-  -.u.result
+        %silent  'The review gave no answer.'
+        %cancelled  'The review was cancelled.'
+        %failure  (cat 3 'The review failed: ' (clip:ht reason.u.result 256))
+      ==
+    (proactive-decided [now.bowl %failed wording.u.pending ~ why 0] spent ~)
+  [[kick told] state]
+::  An answer is accepted only while proactivity is on for the same owner and
+::  the evidence is what the review was built from; otherwise the next check
+::  reviews again. The stored hash is the one the next check would build.
+::  An invalid answer leaves the last review standing, so a task that
+::  changed since then is still shown to the next one.
+++  proactive-answer
+  |=  [pending=pending:pv body=@t spent=[=usage:h calls=@ud]]
+  ^-  (quip card _state)
+  ?.  &(on.proactivity =(owner.proactivity `owner.pending))  (proactive-skip %dropped)
   =^  read  state  proactive-read
-  ?.  &(?=(^ read) =(hash.built.u.read hash.u.pending))  (proactive-skip %changed)
-  =/  reply  (decide:pa body.it.result ids.u.pending now.bowl)
+  ?.  &(?=(^ read) =(hash.built.u.read hash.pending))  (proactive-skip %changed)
+  =/  reply  (decide:pa body ids.pending now.bowl)
   ?:  ?=(%| -.reply)
-    (proactive-decided [now.bowl %invalid wording.u.pending ~ p.reply 0] u.result ~)
+    (proactive-decided [now.bowl %invalid wording.pending ~ p.reply 0] spent ~)
   ::  The message is handed to the hand ledger before the decision is
   ::  recorded, so one the ledger refuses is a failed review.
   =/  sent=[result=(each json @t) cards=(list card) new=_state]
@@ -3069,12 +3099,12 @@
   =.  state  new.sent
   ?:  ?=(%| -.result.sent)
     =/  why  (cat 3 'The message could not be sent: ' p.result.sent)
-    (proactive-decided [now.bowl %failed wording.u.pending ~ why 0] u.result ~)
+    (proactive-decided [now.bowl %failed wording.pending ~ why 0] spent ~)
   =/  =decision:pv
-    :*  now.bowl  ?~(select.p.reply %quiet %selected)  wording.u.pending
+    :*  now.bowl  ?~(select.p.reply %quiet %selected)  wording.pending
         select.p.reply  reason.p.reply  dropped.p.reply
     ==
-  =^  told  state  (proactive-decided decision u.result holds.p.reply)
+  =^  told  state  (proactive-decided decision spent holds.p.reply)
   =.  reviewed.proactivity  `[hash.built.u.read now.bowl]
   =^  next  state  proactive-read
   =?  reviewed.proactivity  ?=(^ next)  `[hash.built.u.next now.bowl]
@@ -4769,6 +4799,7 @@
   =/  left=@ud  8
   =/  settled=?  |
   |-  ^-  ?
+  ?:  =(proactive-sid sid)  |
   =/  session  (~(get by sessions) sid)
   ?~  session  |
   =/  parent  (delegation:hl log.u.session)
@@ -6233,7 +6264,6 @@
           response=client-response:iris
       ==
   ^-  (quip card _state)
-  ?:  &(=(%memory kind) =(proactive-sid sid))  (proactive-response req response)
   ?:  =(%memory kind)  (memory-response sid req response)
   =/  found  (~(get by sessions) sid)
   ?~  found  `state
@@ -6628,6 +6658,8 @@
   |-
   ^-  (list tool-grant:h)
   ?:  =(depth 8)  ~
+  ::  The proactivity review reads; no saved configuration gives it more.
+  ?:  =(proactive-sid sid)  review-tools:ht
   ::  Scheduled work stays inside its durable ceiling and source authority.
   ::  Literal reminders never execute model tools.
   =/  scheduled  (for-session:schedule-lib schedules sid)
@@ -7187,7 +7219,8 @@
   =^  acp-result  state  (settle-acp sid)
   =^  hand-result  state  (settle-hands sid)
   =^  tool-result  state  (settle-peer-tool sid)
-  [:(weld child-result peer-answers acp-result hand-result tool-result) state]
+  =^  review-result  state  (proactive-settled sid)
+  [:(weld child-result peer-answers acp-result hand-result tool-result review-result) state]
 ::
 ::
 ++  settle-acp

@@ -1,7 +1,8 @@
 // Owner proactivity through native Tlon on two ships: the peer owns the bot
 // and writes in their DM, their preferences are saved, the reviewer's wording
-// is installed, and the one message the review selects reaches that DM once,
-// as the bot.
+// is installed, the review searches the retained conversations with its
+// read-only tools, and the one message it selects reaches that DM once, as the
+// bot.
 // Requires SHIP_COOKIE, SHIP_PIER, PEER_COOKIE and PEER_URL. Leaves marked test
 // messages; restores the defaults, the policy, the time zone and the wording.
 import assert from 'node:assert/strict'
@@ -68,23 +69,30 @@ console.log(`Connected: ${peer} owns ${ship}`)
 const policy = (await client.call('harness/tlon')).policy
 const defaults = await client.call('harness/defaults')
 const zone = (await client.call('harness/timezone')).timezone ?? null
-// A review is the one request that carries the wording. It selects a message
-// citing the owner's newest DM message in its packet.
+// A review's requests are the ones that carry the wording. The first searches
+// the retained conversations; the second, which holds that search's result,
+// selects a message citing the owner's newest DM message in its packet.
 const model = createServer(async (req, res) => {
   const raw = await readText(req)
-  let content = [...raw.matchAll(/heron-\d+-[a-z]+/g)].at(-1)?.[0] || 'missing-fixture-prompt'
+  let message = { role: 'assistant', content: [...raw.matchAll(/heron-\d+-[a-z]+/g)].at(-1)?.[0] || 'missing-fixture-prompt' }
   if (raw.includes(`review-${marker}`)) {
     const request = JSON.parse(raw)
-    const packet = JSON.parse(request.messages.findLast((message) => message.role === 'user').content)
-    reviews.push({ packet, tools: request.tools })
-    const cited = packet.dm.items.find((item) => item.from === 'owner')
-    content = JSON.stringify({
-      select: { text: `${marker}-unprompted`, cites: [cited.id], timing: 'The fixture always selects.' },
-      holds: [], reason: 'A fixture selection.',
-    })
+    const packet = JSON.parse(request.messages.find((item) => item.role === 'user' && item.content.startsWith('{')).content)
+    const found = request.messages.findLast((item) => item.role === 'tool')?.content
+    reviews.push({ packet, found, tools: (request.tools ?? []).map((tool) => tool.function.name) })
+    if (found === undefined) {
+      message.content = ''
+      message.tool_calls = [{ id: 'search-1', type: 'function', function: { name: 'lcm_search', arguments: JSON.stringify({ query: 'heron' }) } }]
+    } else {
+      const cited = packet.dm.items.find((item) => item.from === 'owner')
+      message.content = JSON.stringify({
+        select: { text: `${marker}-unprompted`, cites: [cited.id], timing: 'The fixture always selects.' },
+        holds: [], reason: 'A fixture selection.',
+      })
+    }
   }
   res.setHeader('content-type', 'application/json')
-  res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content } }] }))
+  res.end(JSON.stringify({ choices: [{ finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message }] }))
 })
 try {
   await new Promise((resolve) => model.listen(0, '127.0.0.1', resolve))
@@ -105,8 +113,12 @@ try {
   await install(wording)
   const sent = await until('the selected message reaches the owner’s DM', async () => (await fromBot(`${marker}-unprompted`)())[0])
   assertBotAuthor(sent.essay.author, ship)
-  assert.equal(reviews.length, 1, 'one review request')
-  assert.ok(!reviews[0].tools?.length, 'the review has no tools')
+  assert.equal(reviews.length, 2, 'one review: a search, then the decision')
+  assert.ok(reviews[0].tools.includes('lcm_search'), 'the review can search retained conversations')
+  for (const name of ['http_fetch', 'web_search', 'tlon', 'tlon_react', 'cron_add', 'harness_admin', 'workspace', 'run_js', 'run_subagent']) {
+    assert.ok(!reviews[0].tools.includes(name), `the review is not offered ${name}`)
+  }
+  assert.match(reviews[1].found, /^Retained corpus evidence/, 'the search ran')
   assert.ok(JSON.stringify(reviews[0].packet.dm).includes(`${marker}-asked`), 'the packet holds the owner’s DM')
   assert.equal(reviews[0].packet.preferences, preferences, 'the packet holds the owner’s preferences')
   await say('/proactive')
@@ -114,7 +126,7 @@ try {
   assert.ok(JSON.stringify(report.essay.content).includes('selected'), 'the decision is listed as selected')
   assert.ok(JSON.stringify(report.essay.content).includes(preferences), '/proactive shows the preferences')
   assert.equal((await fromBot(`${marker}-unprompted`)()).length, 2, 'the message is posted once, and quoted once by /proactive')
-  assert.equal(reviews.length, 1, 'no second review within the hour')
+  assert.equal(reviews.length, 2, 'no second review within the hour')
 } finally {
   await install('')
   await client.call('harness/timezone/set', { timezone: zone })

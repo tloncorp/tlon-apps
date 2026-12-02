@@ -1,10 +1,10 @@
 # Owner proactivity
 
 Owner proactivity is an hourly review of the owner's DM with the bot. Once an
-hour the head builds one packet of evidence, makes one model call with no
-tools, and records the decision: at most one message, which it sends to the
-owner's DM, and the items it wants to look at again later. The owner reads the
-decisions with `/proactive`.
+hour the head builds one packet of evidence, runs one turn on it with
+read-only tools, and records the decision: at most one message, which it sends
+to the owner's DM, and the items it wants to look at again later. The owner
+reads the decisions with `/proactive`.
 
 ## Commands
 
@@ -17,7 +17,7 @@ the owner in a channel, gets a refusal and nothing changes.
 | --- | --- |
 | `/proactive` | Shows whether proactive messages are on, the time zone, the owner's preferences, whether reviewer wording is installed (with its hash), the counts, each hold with what it is, its reason and check time, and the five newest decisions with their message, timing and reason. It also says that the review sees channel posts only in channels and group DMs the bot has joined. |
 | `/proactive on` | Turns proactive messages back on. The first check is an hour later. |
-| `/proactive off` | Turns them off and clears the stored decisions, the holds, the last reviewed hash, a request in flight and the waiting list. The preferences stay. |
+| `/proactive off` | Turns them off and clears the stored decisions, the holds, the last reviewed hash, a review in flight and the waiting list. The preferences stay. |
 
 Proactivity is on by default and does nothing until the reviewer wording is
 installed: a ship without it keeps no hourly wake, runs no check and notes no
@@ -31,7 +31,7 @@ ACP or hosting, with its daylight-saving rules.
 `/forget` of any fact clears the decisions, the holds and the last reviewed
 hash, so no decision built on the forgotten fact stays readable. A change of
 owner clears the old owner's preferences, decisions, holds, waiting list and
-request in flight. The new owner starts with proactivity on, as it is by default. The
+review in flight. The new owner starts with proactivity on, as it is by default. The
 reviewer wording, the counts and the task origins stay, since they belong to
 the ship and its tasks.
 
@@ -116,20 +116,45 @@ holds, each counted as a skip by name:
 
 | Skip | Reason |
 | --- | --- |
-| `busy` | A review request is still in flight. One unanswered for ten minutes is recorded as a failed decision and no longer holds the next review. |
+| `busy` | A review is still running. One still running ten minutes after it began is recorded as a failed decision and cancelled, and no longer holds the next review. |
 | `no-timezone` | The owner has no time zone saved. |
 | `no-dm` | The Tlon hand has no DM with the owner to read, or that DM has no enabled binding to send through. |
 | `memory-off` | Memory is off for the owner's DM (`/memory off`). |
 | `unchanged` | The packet's hash equals the last accepted review's, no hold is due and that review was under six hours ago. |
 | `runner`, `no-provider`, `too-large` | The DM's model is a local runner, has no credential, or the packet does not fit its input budget. |
 
-The review is one request on the DM's own model and credentials, with the
-reviewer wording as its only instruction, the packet as its one user message
-and no tools. A reply is accepted only while proactivity is still on for the same
-owner and a packet built again then has the hash the request was built from;
+## Review
+
+The review is one turn on the DM's own model and credentials, with the
+reviewer wording as its only instruction and the packet as its one user
+message. It runs in a conversation of its own, `~proactive`, which exists only
+while the review does: nothing in it is published, its final answer is read as
+the decision, and it is then removed, with its entries in the retained corpus
+and memory's bookkeeping. Only the decision is kept.
+
+The turn may call tools before it answers, and the model's requests and tool
+results go back and forth as in any conversation. Its tools are read-only and
+fixed, whatever the DM or the defaults grant:
+
+| Tool | Use |
+| --- | --- |
+| `lcm_search`, `lcm_read`, `lcm_expand` | Search and read the ship's retained conversations, every one of them, as an owner's turn can with `%corpus`. |
+| `memory` | `search` and `read`, with the reach of the owner's private conversations. `save` and `forget` are refused. |
+| `current_time`, `calculate` | As in any conversation. |
+
+It has no web, Clay, skill, MCP, code, subagent, peer, workspace, schedule,
+administration or Tlon tool. A call to one is answered as not granted, and
+none is in the request's tool list. The packet holds other ships' posts beside
+the owner's private messages, so the review gets no tool that acts and none
+that sends anything off the ship. Memory capture does not read the review.
+
+An answer is accepted only while proactivity is still on for the same owner
+and a packet built again then has the hash the review was built from;
 otherwise it is dropped (`dropped` or `changed`) and the next check reviews.
-After an accepted reply the head stores the hash of the packet as the next
-check would build it.
+After an accepted answer the head stores the hash of the packet as the next
+check would build it. If the owner turns proactivity off, or the owner
+changes, while a review runs, its answer decides nothing; a turn still running
+at the next check is cancelled.
 
 ## Packet
 
@@ -155,7 +180,7 @@ another ship's DM with the bot is included, and channel text only in
 
 ## Decision
 
-The reply must be exactly this JSON object:
+The turn's final answer must be exactly this JSON object:
 
 ```json
 {
@@ -180,8 +205,9 @@ citable, a hold without `what`, or a check time in the past or
 more than 14 days ahead makes the decision `invalid`, with the reason
 `/proactive` shows, and keeps the stored holds. An `invalid` reply is not an
 accepted review, so the next check reviews again. The 10 holds with the soonest
-check times are kept and the decision says how many were dropped. A provider
-failure is recorded as `failed`. Each decision records the wording's hash; the
+check times are kept and the decision says how many were dropped. A turn that
+ends without an answer, by a provider failure, a halt or a cancellation, is
+recorded as `failed` with its reason. Each decision records the wording's hash; the
 head keeps the newest 20.
 
 ## Sending
@@ -204,8 +230,8 @@ sees the owner's local time in `clock`. The message is in the next packet's
 `outstanding` until it is delivered and in `dm` after that, so the check after
 a delivery reviews once more with it in view.
 
-`tests-js/proactivity-conformance.mjs` checks the delivery through native Tlon
-on two ships.
+`tests-js/proactivity-conformance.mjs` checks a review that searches before
+it decides, and the delivery through native Tlon on two ships.
 
 `tests/fixtures/proactivity/packet.json` and `decision.json` are one sample
 packet and one sample decision; `tests/harness-proactivity.hoon` checks that
@@ -223,8 +249,9 @@ admission and counts once.
 Through the ship's log sink (`lib/harness-observe.hoon`) the head sends one
 content-free event per skip, `harness.proactive.skipped` with its `reason`,
 and one per decision, `harness.proactive.reviewed` with its `outcome`, the
-`wording` hash, `prompt_tokens` and `completion_tokens` as the provider
-reported them (0 when it did not) and `cited`, the kinds of item the
+`wording` hash, `prompt_tokens` and `completion_tokens` summed over the
+turn's model requests as the provider reported them (0 when it did not),
+`tool_calls`, how many tool calls the turn made, and `cited`, the kinds of item the
 selection and holds cite (`dm`, `send`, `fact`, `task`, `post`). Neither
 carries message text, a task ID or a session name.
 
