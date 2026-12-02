@@ -1,0 +1,85 @@
+/-  g=groups-ver
+/+  *test, wc=harness-tlon-workspace-context
+|%
+++  make-channel
+  |=  [title=@t readers=(set role-id:g)]
+  ^-  channel:v11:g
+  [[title '' '' ''] ~2026.10.1 %default readers &]
+++  make-group
+  |=  [title=@t blob=(unit @t) channels=(map nest:g channel:v11:g)]
+  ^-  group:v11:g
+  =/  gr=group:v11:g  *group:v11:g
+  =.  meta.gr  [title '' '' '']
+  =.  blob.gr  blob
+  =.  channels.gr  channels
+  gr
+++  test-workspace-context-names-group-and-omits-restricted-siblings
+  =/  general=nest:g  [%chat ~zod %general]
+  =/  planning=nest:g  [%chat ~zod %planning]
+  =/  notes=nest:g  [%diary ~zod %reading]
+  =/  mods=nest:g  [%chat ~zod %mods]
+  =/  gr=group:v11:g
+    %:  make-group
+      'Book Club'
+      ~
+      %-  my
+      :~  [general (make-channel 'General' ~)]
+          [planning (make-channel 'Planning' ~)]
+          [notes (make-channel 'Reading Notes' ~)]
+          [mods (make-channel 'Secret Mods' (silt ~[%mod]))]
+      ==
+    ==
+  =/  groups=groups:v11:g  (my ~[[[~zod %club] gr]])
+  =/  rendered  (render:wc ~dev groups general)
+  ?>  ?=(^ rendered)
+  =/  body=tape  (trip u.rendered)
+  ;:  weld
+      (expect !>(?=(^ (find "Book Club" body))))
+      (expect !>(?=(^ (find "~zod/club" body))))
+      (expect !>(?=(^ (find "chat/~zod/general" body))))
+      (expect !>(?=(^ (find "Planning" body))))
+      (expect !>(?=(^ (find "Reading Notes" body))))
+      ::  Restricted sibling channel title and nest must never appear
+      (expect !>(?=(~ (find "Secret Mods" body))))
+      (expect !>(?=(~ (find "chat/~zod/mods" body))))
+  ==
+++  test-restricted-channel-describes-itself-without-naming-other-restricted-siblings
+  =/  mods=nest:g  [%chat ~zod %mods]
+  =/  exec=nest:g  [%chat ~zod %exec]
+  =/  gr=group:v11:g
+    %:  make-group
+      'Book Club'
+      ~
+      %-  my
+      :~  [mods (make-channel 'Mods' (silt ~[%mod]))]
+          [exec (make-channel 'Exec' (silt ~[%admin]))]
+      ==
+    ==
+  =/  groups=groups:v11:g  (my ~[[[~zod %club] gr]])
+  =/  rendered  (render:wc ~dev groups mods)
+  ?>  ?=(^ rendered)
+  =/  body=tape  (trip u.rendered)
+  ;:  weld
+      (expect !>(?=(^ (find "Mods" body))))
+      (expect !>(?=(~ (find "Exec" body))))
+  ==
+++  test-workspace-instructions-inject-only-for-matching-bot-and-version-2
+  =/  general=nest:g  [%chat ~zod %general]
+  =/  valid-blob
+    `'{"version":2,"bot":"~dev","instructions":"Always reply with book page numbers."}'
+  =/  other-bot-blob
+    `'{"version":2,"bot":"~nec","instructions":"Do not show this."}'
+  =/  v1-blob
+    `'{"version":1,"bot":"~dev","instructions":"Old version."}'
+  =/  gr1  (make-group 'Club' valid-blob (my ~[[general (make-channel 'General' ~)]]))
+  =/  gr2  (make-group 'Club' other-bot-blob (my ~[[general (make-channel 'General' ~)]]))
+  =/  gr3  (make-group 'Club' v1-blob (my ~[[general (make-channel 'General' ~)]]))
+  =/  r1  (need (render:wc ~dev (my ~[[[~zod %club] gr1]]) general))
+  =/  r2  (need (render:wc ~dev (my ~[[[~zod %club] gr2]]) general))
+  =/  r3  (need (render:wc ~dev (my ~[[[~zod %club] gr3]]) general))
+  ;:  weld
+      (expect !>(?=(^ (find "Always reply with book page numbers." (trip r1)))))
+      (expect !>(?=(~ (find "Do not show this." (trip r2)))))
+      (expect !>(?=(~ (find "Old version." (trip r3)))))
+  ==
+--

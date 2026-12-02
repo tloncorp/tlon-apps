@@ -2876,25 +2876,42 @@
   =/  left=@ud  8
   |-  ^-  reach:memory
   =/  session  (~(get by sessions) sid)
-  =/  narrow=reach:memory  [| sid lookup owner owns]
+  =/  narrow=reach:memory  [| sid lookup owner owns no-channels:memory]
   ?:  |(?=(~ session) =(0 left) (~(has by rehearsals) sid))  narrow
   =/  parent  (delegation:hl log.u.session)
   ?^  parent
     ?:  rehearsal.u.parent  narrow
     $(sid parent.u.parent, left (dec left))
-  :_  +.narrow
   ::  Only an unambiguous Tlon DM asks the adapter; any other binding, or
   ::  bindings that disagree, is never private. An unbound session is private
   ::  only when every input in it is the owner's own.
   =/  bound  (lookup sid)
   =/  at=(unit place:memory)  (fall bound ~)
-  ?:  ?=([~ %dm *] at)
-    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
+  =/  is-all=?
+    ?:  ?=([~ %dm *] at)
+      ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
+      %+  fall
+        (mole |.(.^(? %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/admin/[sid]/noun)))
+      |
+    ?:  ?=(^ bound)  |
+    (owner-history log.u.session)
+  ?:  is-all
+    [& sid lookup owner owns all-channels:memory]
+  =/  allowed=(set [@t @p @t])
+    ?.  ?=(^ at)  ~
+    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  ~
     %+  fall
-      (mole |.(.^(? %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/admin/[sid]/noun)))
-    |
-  ?:  ?=(^ bound)  |
-  (owner-history log.u.session)
+      %-  mole
+      |.
+      .^  (set [@t @p @t])  %gx
+        /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/visible-channels/[sid]/noun
+      ==
+    ~
+  =/  can-see
+    |=  p=place:memory
+    ^-  ?
+    &(?=(%channel -.p) (~(has in allowed) [kind.p host.p name.p]))
+  [| sid lookup owner owns can-see]
 ::  +owner-history: every input was the owner's own on this ship: a local ACP
 ::  or poke prompt, or a timer, which only the ship sets. Hand, peer and
 ::  webhook text is from outside; work input has no proof of its requester.
@@ -4385,7 +4402,7 @@
         /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/noun
       ==
     ?~  reference  references
-    ?:  (gth (met 3 u.reference) 8.192)  references
+    ?:  (gth (met 3 u.reference) 12.288)  references
     (~(put by references) sid [id.input.event u.reference])
   =?  events  ?=(^ parsed-command)
     =/  view

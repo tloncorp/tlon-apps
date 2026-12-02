@@ -3,7 +3,7 @@
 /+  spec=harness-tlon-tool, hp=harness-tlon-history-page,
     hist=harness-tlon-history, story=harness-tlon-story,
     conversation=harness-tlon-conversation-tool, paths=harness-tlon-paths,
-    authors=harness-tlon-author
+    authors=harness-tlon-author, attachment=harness-tlon-attachment
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
 ::
@@ -82,7 +82,9 @@
     =/  id  (timestamp:spec id)
     ?~  parent.to
       =/  post  (channel-post nest.to id)
-      (make-message:hp (scot %da id) author:+.+.post sent:+.+.post content:+.+.post)
+      %+  append-extra:hp
+        (make-message:hp (scot %da id) author:+.+.post sent:+.+.post content:+.+.post)
+      (heard:attachment blob:+.+.post)
     =/  reply  (channel-reply nest.to u.parent.to id)
     (make-message:hp (scot %da id) author:+.+.reply sent:+.+.reply content:+.+.reply)
   ==

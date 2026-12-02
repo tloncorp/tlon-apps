@@ -96,6 +96,12 @@
   ^-  message
   =/  text  (story-to-text:story content)
   [id (author-ship:authors author) sent text |]
+++  append-extra
+  |=  [msg=message extra=@t]
+  ^-  message
+  ?:  =('' extra)  msg
+  ?:  =('' text.msg)  msg(text extra)
+  msg(text (rap 3 text.msg '\0a' extra ~))
 ++  dm-post
   |=  post=writ:v7:cv
   ^-  message

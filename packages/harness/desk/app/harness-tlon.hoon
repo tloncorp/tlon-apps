@@ -34,6 +34,9 @@
 /+  paths=harness-tlon-paths
 /+  observe=harness-observe
 /+  lens-codec=harness-tlon-lens
+/+  audience=harness-tlon-audience
+/+  workspace-context=harness-tlon-workspace-context
+/+  recent-context=harness-tlon-recent
 /+  browser=harness-browser-entry
 /+  workspace-plan=harness-tlon-workspace-plan, group-policy=harness-tlon-group-policy,
     conversation-tool=harness-tlon-conversation-tool, group-tool=harness-tlon-group-tool
@@ -128,6 +131,8 @@
       ``noun+!>((browser-owner:cor i.t.t.path))
         [%x %context @ @ ~]
       ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path))
+        [%x %visible-channels @ ~]
+      ``noun+!>((visible-channels:cor i.t.t.path))
     ==
   ::
   ++  on-agent
@@ -2501,6 +2506,76 @@
   =/  authority  (speaker-authority sid `speaker)
   &(live.authority ?=(~ ceiling.authority))
 ::
+++  groups-snapshot
+  ^-  (unit groups:v11:gv)
+  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+    ~
+  =/  v3=(unit groups:v11:gv)
+    %-  mole
+    |.(.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun))
+  ?^  v3  v3
+  =/  v2=(unit groups:v9:gv)
+    %-  mole
+    |.(.^(groups:v9:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v2/groups/noun))
+  (bind v2 from-v9:audience)
+::
+++  visible-channels
+  |=  sid=@t
+  ^-  (set [@t @p @t])
+  =/  lane  (~(get by lanes) sid)
+  ?~  lane  ~
+  =/  gr  groups-snapshot
+  ?~  gr  ~
+  (visible-channels:audience our.bowl u.gr (from-destination:audience to.u.lane))
+::
+++  recent-activity
+  |=  [gr=groups:v11:gv reader=surface:audience]
+  ^-  (unit @t)
+  =/  seen=(set surface:audience)  (silt ~[reader])
+  =/  targets=(list surface:audience)  ~
+  =/  all-lanes=(list lane:t)  ~(val by lanes)
+  =.  targets
+    |-
+    ?~  all-lanes  targets
+    ?:  (gte (lent targets) 12)  targets
+    =/  surf  (from-destination:audience to.i.all-lanes)
+    ?:  (~(has in seen) surf)  $(all-lanes t.all-lanes)
+    =.  seen  (~(put in seen) surf)
+    ?.  (audience-contains:audience our.bowl gr reader surf)
+      $(all-lanes t.all-lanes)
+    $(all-lanes t.all-lanes, targets [surf targets])
+  ?~  targets  ~
+  =/  has-chat  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)
+  =/  has-chan  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+  =/  candidates=(list candidate:recent-context)
+    %+  murn  targets
+    |=  surf=surface:audience
+    ^-  (unit candidate:recent-context)
+    ?-  -.surf
+        %dm
+      ?.  has-chat  ~
+      =/  found  (mole |.((load:~(. history-read bowl) [%dm who.surf ~] ~ 4)))
+      ?~  found  ~
+      `[surf (murn rows.u.found |=(r=row:history-page message.r))]
+    ::
+        %channel
+      ?.  has-chan  ~
+      ?.  ?=(?(%chat %diary %heap) p.nest.surf)  ~
+      =/  cnest=nest:dv  [p.nest.surf p.q.nest.surf q.q.nest.surf]
+      ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 cnest))  ~
+      =/  found  (mole |.((load:~(. history-read bowl) [%channel cnest ~] ~ 4)))
+      ?~  found  ~
+      `[surf (murn rows.u.found |=(r=row:history-page message.r))]
+    ==
+  (render:recent-context now.bowl our.bowl gr reader candidates nickname:messenger)
+::
+++  join-sections
+  |=  parts=(list (unit @t))
+  ^-  (unit @t)
+  =/  present=(list @t)  (murn parts |=(u=(unit @t) u))
+  ?~  present  ~
+  `(rap 3 (join '\0a\0a' present))
+::
 ++  turn-context
   |=  [sid=@t binding=@t]
   ^-  (unit @t)
@@ -2539,30 +2614,40 @@
   =/  render
     |=  [parent=(unit message:history-page) rows=(list row:history-page)]
     (render:public-context to parent rows events nickname:messenger)
+  =/  gr=(unit groups:v11:gv)  groups-snapshot
+  =/  recent=(unit @t)
+    ?~  gr  ~
+    (recent-activity u.gr (from-destination:audience to))
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
     ::  The head reads this when it admits a turn's input, by when the tap's
     ::  job here may be gone and only the head's queued or running input
     ::  holds it.
-    ?.  &(?=(~ parent.to) (actor-owner who.to))  contact
-    ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
-            (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
-        ==
-      contact
-    ?~  contact  `rule:workspace-plan
-    `(rap 3 rule:workspace-plan '\0a\0a' u.contact ~)
+    =/  base=(unit @t)
+      ?.  &(?=(~ parent.to) (actor-owner who.to))  contact
+      ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
+              (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
+          ==
+        contact
+      (join-sections ~[`rule:workspace-plan contact])
+    (join-sections ~[base recent])
+  =/  ws=(unit @t)
+    ?~  gr  ~
+    (render:workspace-context our.bowl u.gr nest.to)
   ::  A removed channel or parent is an ordinary miss, not a failed scry that
   ::  can prevent the original human input from being admitted by the head.
-  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
-    ~
-  ::  Room for the waiting messages, which the reference leaves out.
-  =/  count  (min 65 (add ?~(parent.to 20 8) ~(wyt in events)))
-  ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
-    ~
-  =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
-  ?~  found  ~
-  (render parent.u.found rows.u.found)
+  =/  base=(unit @t)
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+      ~
+    ::  Room for the waiting messages, which the reference leaves out.
+    =/  count  (min 65 (add ?~(parent.to 20 8) ~(wyt in events)))
+    ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
+      ~
+    =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
+    ?~  found  ~
+    (render parent.u.found rows.u.found)
+  (join-sections ~[ws base recent])
 ::
 ++  route-ready
   |=  sid=@t
