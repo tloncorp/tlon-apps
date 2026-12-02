@@ -162,7 +162,9 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   settings. Without any model field it uses the defaults', and a `key` is
   refused. `harness/session/config` leaves them out for a session that uses
   the defaults, and names the model in use in `model-in-use: {url, model}`, so
-  a record read and sent back keeps the session as it was.
+  a record read and sent back keeps the session as it was. During a turn,
+  `model-in-use` is the turn's model, and the model fields show the choice the
+  next turn will use.
 - `harness/workspace` — editable artifacts, projects, proposals, tasks and
   owner-controlled publication; see [workspace actions](workspaces.md#interfaces-and-bounds).
 - `harness/session/rename`

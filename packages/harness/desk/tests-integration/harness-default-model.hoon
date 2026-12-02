@@ -412,6 +412,49 @@
   ;<  ~  bind:m  (ex-equal !>((get:j record 'model')) !>(`(unit json)`[~ %s 'reconfigured']))
   =/  in-use  (need (get:j record 'model-in-use'))
   (ex-equal !>((get:j in-use 'model')) !>(`(unit json)`[~ %s 'old']))
+::  A fork leaves the turn under way behind: its first request uses the
+::  default in force.
+::
+++  test-a-fork-made-mid-turn-starts-on-the-current-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  sent=(list card)  bind:m  (do-send 'Fetch the page')
+  =/  first  (snag 0 (requests sent))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults elsewhere]))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork 'fixture' 'forked']))
+  ;<  forked=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%send 'forked' 'Continue here']))
+  =/  fork-first  (snag 0 (requests forked))
+  ;<  ~  bind:m  (ex-equal !>((model-sent first)) !>('first'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.fork-first) !>(url:elsewhere))
+  (ex-equal !>((model-sent fork-first)) !>('elsewhere'))
+::  A partial configure edits the session's choice, not the turn under way:
+::  after a complete call to another endpoint, a model-only call keeps it.
+::
+++  configure-elsewhere-then-rename
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  complete
+    %+  rap  3
+    :~  '{"sessionId":"fixture","config":{"url":"https://example.test/v1/chat/completions",'
+        '"model":"b-model","headers":[],"max-context":64000,'
+        '"system":"Session system.","tools":["web"]}}'
+    ==
+  ;<  *  bind:m  (do-rpc 1 'harness/session/configure' complete)
+  =/  partial  '{"sessionId":"fixture","config":{"model":"b-renamed","system":"Session system.","tools":["web"]}}'
+  (do-rpc 2 'harness/session/configure' partial)
+++  test-a-model-only-configure-mid-turn-keeps-the-endpoint-chosen-before-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  [first=http-card:renew second=http-card:renew next=http-card:renew]  bind:m
+    (turn-around configure-elsewhere-then-rename)
+  ;<  ~  bind:m  (ex-equal !>((model-sent second)) !>('old'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.next) !>('https://example.test/v1/chat/completions'))
+  (ex-equal !>((model-sent next)) !>('b-renamed'))
 ::  The parent has asked for a subagent and waits for it.
 ::
 ++  parent-log

@@ -143,7 +143,12 @@
     ::  here also keeps already-recorded config/retry exchanges replayable.
     ::
     %llm-requested  view(pending `[req.event kind.event], err ~)
-    %llm-routed  view(route `[req.event config.event])
+    ::  A turn's first request fixes the model settings of the whole turn.
+    ::
+      %llm-routed
+    =?  turn.view  &(?=(~ turn.view) =(pending.view `[req.event %turn]))
+      `(model-of config.event)
+    view(route `[req.event config.event])
       %llm-reasoning
     ?.  =(pending.view `[req.event %turn])  view
     (append-item view [%reasoning url.event model.event data.event])
@@ -153,10 +158,13 @@
   ::
     %tool-requested  view(wait (~(put in wait.view) call-id.event))
     %tool-requested-2  view(wait (~(put in wait.view) call-id.event))
-    %retried  view(err ~, cancelled ~)
+    ::  A retry after a failure begins a new turn; one during a turn joins it.
+    ::
+    %retried  view(err ~, cancelled ~, turn ?^(err.view ~ turn.view))
     %halted  view(pending ~, err `reason.event)
       %forked
     %=  view
+      turn  ~
       pending  ~
       compaction  ~
       lcm-plan  ~
@@ -175,6 +183,7 @@
       %cancelled
     =/  closed  (cancel-results (flop items.view) reason.event)
     %=  view
+      turn  ~
       pending  ~
       compaction  ~
       lcm-plan  ~
@@ -192,6 +201,10 @@
     ==
   ::
       %llm-completed
+    ::  An answer that asks for no tool settles the turn.
+    =?  turn.view
+      &(=(pending.view `[req.event %turn]) ?=([%assistant * ~] item.event))
+    ~
     %=  view
       pending  ~
       items  [item.event items.view]
@@ -261,6 +274,8 @@
 ++  admit-item
   |=  [view=stored-view:h it=item:h]
   ^-  stored-view:h
+  ::  Input after a failure begins a new turn; input during a turn joins it.
+  =?  turn.view  ?=(^ err.view)  ~
   =.  view  (leave-out view)
   %=  view
     items  [it items.view]

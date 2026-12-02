@@ -154,16 +154,17 @@
       (cat 3 'Using the default model, including later changes: ' (model-label defaults))
     ?:  |((gth (met 3 arg.parsed) 256) (lien (trip arg.parsed) whitespace))
       [~ 'Usage: /model <model-id> or /model default']
-    ::  The model in use, endpoint and fallbacks included, becomes this
-    ::  conversation's own. Keep a known context size for the same model; a
+    ::  The model settings it would use next, endpoint and fallbacks
+    ::  included, become this conversation's own. Keep a known context size for the same model; a
     ::  typed, uncatalogued model gets the settings client's fallback.
-    =/  settings  (model-of:hl config.view)
+    =/  settings  (model-of:hl (fill:hl own.view defaults))
     =.  settings
       %=  settings
         model  arg.parsed
         max-context  ?:(=(arg.parsed model.settings) max-context.settings fallback-context:policy)
       ==
-    [`own.view(model `settings) (cat 3 'Model set to: ' (model-label config.view(model arg.parsed)))]
+    =/  chosen  own.view(model `settings)
+    [`chosen (cat 3 'Model set to: ' (model-label (fill:hl chosen defaults)))]
   ==
 ++  advertised
   ^-  json

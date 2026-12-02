@@ -313,4 +313,65 @@
   =/  small  (decide:hl v |=(~ 0))
   =/  large  (decide:hl v |=(~ 1.000))
   (expect !>(&(?=([~ %turn ~] small) ?=([~ %compact ~] large))))
+::  The reducer holds a turn's model settings from its first request to its
+::  answer, stop or fork; a failure stops them applying until the next input.
+::
+++  turn-config
+  |=  model=@t
+  ^-  config:h
+  =/  cfg  *config:h
+  cfg(model model, url 'https://example.test/v1')
+++  test-a-turn-holds-its-first-requests-settings-until-it-ends
+  =/  first  (turn-config 'first')
+  =/  started=(list event:h)
+    :~  [%llm-routed 1 (turn-config 'fallback')]
+        [%llm-requested 1 %turn]
+        [%llm-routed 0 first]
+        [%llm-requested 0 %turn]
+        [%input-admitted [%user 'Hi']]
+        [%config-replaced *session-config:h]
+    ==
+  =/  calls=event:h  [%llm-completed 1 %tool-calls [0 0] [%assistant '' ~[['c' 'http_fetch' '{}']]]]
+  =/  answered=(list event:h)  [[%llm-completed 2 %stop [0 0] [%assistant 'Done.' ~]] [%llm-requested 2 %turn] calls started]
+  =/  stopped=(list event:h)  [[%cancelled ~ ~ 'stop'] calls started]
+  =/  forked=(list event:h)  [[%forked 'other' 6 ~ ~] started]
+  =/  compacting=(list event:h)
+    :~  [%llm-routed 0 first]
+        [%compaction-planned 0 *compaction-plan:h]
+        [%input-admitted [%user 'Hi']]
+    ==
+  ;:  weld
+      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl started)))
+      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl [calls started])))
+      (expect-eq !>(~) !>(turn:(play:hl answered)))
+      (expect-eq !>(~) !>(turn:(play:hl stopped)))
+      (expect-eq !>(~) !>(turn:(play:hl forked)))
+      (expect-eq !>(~) !>(turn:(play:hl compacting)))
+  ==
+++  test-a-failure-ends-the-turns-settings-and-a-retry-mid-turn-does-not
+  =/  first  (turn-config 'first')
+  =/  started=(list event:h)
+    :~  [%llm-routed 0 first]
+        [%llm-requested 0 %turn]
+        [%input-admitted [%user 'Hi']]
+        [%config-replaced *session-config:h]
+    ==
+  =/  failed=(list event:h)  [[%llm-failed 0 'http error 500'] started]
+  =/  waiting=(list event:h)
+    :*  [%tool-requested 'c' 'http_fetch']
+        [%llm-completed 0 %tool-calls [0 0] [%assistant '' ~[['c' 'http_fetch' '{}']]]]
+        started
+    ==
+  =/  defaults  (turn-config 'default')
+  ;:  weld
+      ::  A failed turn's settings no longer apply; the next input clears them.
+      (expect-eq !>('default') !>(model.config:(resolve-view:hs (play:hl failed) defaults)))
+      (expect-eq !>(~) !>(turn:(play:hl [[%input-admitted [%user 'Again']] failed])))
+      (expect-eq !>(~) !>(turn:(play:hl [[%retried ~] failed])))
+      ::  A retry or input while a tool is out joins the turn.
+      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl [[%retried ~] waiting])))
+      %+  expect-eq  !>(`(model-of:hl first))
+      !>(turn:(play:hl [[%input-admitted [%user 'More']] waiting]))
+      (expect-eq !>('first') !>(model.config:(resolve-view:hs (play:hl waiting) defaults)))
+  ==
 --

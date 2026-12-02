@@ -229,7 +229,16 @@
       reverse  (relog reverse.old)
       forward  (relog forward.old)
       incoming  (relog incoming.old)
-      view  view.old(config (settle config.view.old))
+      view
+        =/  v  view.old
+        ::  A turn the cached view had under way, from the events it folded.
+        =/  folded=stored-view:h
+          (roll (scag revision.v (flop (relog seen.old))) fold:hl)
+        :*  (settle config.v)  route.v  summary.v  items.v  pending.v  wait.v
+            total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
+            compact-attempts.v  memory.v  revision.v  positions.v  lcm.v
+            lcm-plan.v  turn.folded
+        ==
     ==
   =/  sessions
     (~(run by sessions.old) |=(s=session-f0 `session:h`s(log (relog log.s))))

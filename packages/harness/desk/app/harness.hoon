@@ -2775,7 +2775,7 @@
 ++  replay
   |=  log=(list event:h)
   ^-  view:h
-  (resolve-turn:hs (play:hl log) defaults log)
+  (resolve-view:hs (play:hl log) defaults)
 ++  memory-view
   |=  [sid=session-id:h view=view:h]
   ^-  view:h
@@ -3932,7 +3932,8 @@
   =^  configured  state
     %-  handle-action
     [%config u.sid config (fall (~(get by js-timeouts) u.sid) js-timeout)]
-  (acp-respond rpc configured (session-config-json:hj config (fill:hl config defaults)))
+  =/  in-use  config:(replay log:(need-session u.sid))
+  (acp-respond rpc configured (session-config-json:hj config in-use))
 ::
 ++  acp-session-configure
   |=  rpc=acp-request
@@ -3944,7 +3945,8 @@
     (acp-fail rpc '-32602' 'Expected sessionId and config')
   ?.  (~(has by sessions) u.sid)
     (acp-fail rpc '-32602' 'Unknown session')
-  =/  in-use  (model-of:hl config:(replay log:(need-session u.sid)))
+  ::  A partial edit changes the session's choice, not the turn under way.
+  =/  in-use  (model-of:hl (fill:hl config:(play:hl log:(need-session u.sid)) defaults))
   =/  decoded  (mule |.((json-session-config:hj u.raw `in-use)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid configuration')
@@ -5135,7 +5137,7 @@
     ^-  drive-result
     ::  Authority follows this admitted input, not the previous turn's actor.
     =.  sessions  (~(put by sessions) sid session)
-    =/  view  (memory-view-as reach sid (resolve-turn:hs projection defaults log.session))
+    =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
     =.  tools.config.view  (execution-tools sid tools.config.view)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
@@ -5338,7 +5340,12 @@
   ^-  [cards=(list card) session=session:h knowledge=state:memory-types]
   ::  Reach follows the session as admitted, the input that asked included.
   =.  sessions  (~(put by sessions) sid session)
-  =/  view  (replay log.session)
+  ::  Compaction for a turn, size recovery included, stays on the turn's
+  ::  provider and privacy settings.
+  =/  view
+    =/  stored  (play:hl log.session)
+    ?.  turn  (resolve-view:hs stored defaults)
+    (resolve-for-turn:hs stored defaults)
   =/  visible  (skills-visible sid skills)
   ::  Without a chosen summary model, content stays with the conversation's
   ::  own provider rather than moving to the ship's default.

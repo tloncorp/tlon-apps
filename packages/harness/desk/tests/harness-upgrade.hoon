@@ -675,7 +675,14 @@
       reverse  (turn reverse.c pin-event)
       forward  (turn forward.c pin-event)
       incoming  (turn incoming.c pin-event)
-      view  view.c(config (pin:hl config.view.c))
+      ::  The fixture's conversation has no turn under way.
+      view
+        =/  v  view.c
+        :*  (pin:hl config.v)  route.v  summary.v  items.v  pending.v  wait.v
+            total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
+            compact-attempts.v  memory.v  revision.v  positions.v  lcm.v
+            lcm-plan.v  ~
+        ==
     ==
   %=  old
     jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))

@@ -7,6 +7,7 @@
 /-  wc=harness-work-control
 /-  hosted=harness-hosted
 /-  runner=harness-runner, memory=harness-memory
+/-  l=harness-lcm
 |%
 +$  state-0
   $:  %0
@@ -170,12 +171,34 @@
       reverse=(list event-f0)
       forward=(list event-f0)
       incoming=(list event-f0)
-      view=(view-of:h config:h)
+      view=view-f0
       source=(unit input-source:h)
       sent=@da
       author=@t
       records=(map @ud record:corpus)
       count=@ud
+  ==
+::  The corpus's cached view as saved then: a full configuration, and no
+::  turn of its own.
++$  view-f0
+  $:  config=config:h
+      route=(unit [req=@ud =config:h])
+      summary=(unit @t)
+      items=(list item:h)
+      pending=(unit [req=@ud kind=request-kind:h])
+      wait=(set @t)
+      total=usage:h
+      err=(unit @t)
+      cancelled=(unit @t)
+      origin=(unit [from=session-id:h at=@ud])
+      compaction=(unit compaction-plan:h)
+      compact-usage=usage:h
+      compact-attempts=@ud
+      memory=(map @t @t)
+      revision=@ud
+      positions=(list @ud)
+      lcm=forest:l
+      lcm-plan=(unit lcm-plan:h)
   ==
 +$  corpus-f0
   $:  index=index:corpus

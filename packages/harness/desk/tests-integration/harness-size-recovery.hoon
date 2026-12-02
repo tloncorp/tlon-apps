@@ -360,6 +360,62 @@
   =/  again  (snag 0 (requests retried))
   ?>  =('turn' (kind again))
   (pure:m again)
+::  Size recovery acts for the turn it rescues: after the default moved to
+::  another provider during the turn, the summary request and the retried
+::  turn go where the turn is, on its zero-data-retention routing.
+::
+++  test-size-recovery-stays-on-the-turns-provider-after-the-default-changes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  config
+  =.  zdr.cfg  &
+  =/  s  (history cfg (rap 3 (reap 40 'Earlier question with project detail. ')) (rap 3 (reap 40 'Earlier answer with project detail. ')))
+  =/  following=session-config:h  [~ system.cfg tools.cfg]
+  =.  sessions.s
+    %-  ~(run by sessions.s)
+    |=(=session:h session(log (snoc (snip log.session) [%config-replaced following])))
+  =/  elsewhere  cfg(url 'https://example.test/v1/chat/completions', model 'elsewhere', fallbacks ~, zdr |)
+  ;<  *  bind:m  (setup s)
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  first  (snag 0 (requests sent))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults elsewhere]))
+  ;<  compacting=(list card)  bind:m  (respond first too-large)
+  =/  summary  (snag 0 (requests compacting))
+  ;<  retried=(list card)  bind:m  (respond summary (answer 'Checkpoint.'))
+  =/  again  (snag 0 (requests retried))
+  ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.summary) !>(url.cfg))
+  ;<  ~  bind:m  (ex-equal !>((model summary)) !>('primary'))
+  ;<  ~  bind:m  (ex-equal !>(?=(^ (get:j (body summary) 'provider'))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((kind again)) !>('turn'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.again) !>(url.cfg))
+  (ex-equal !>((model again)) !>('primary'))
+::  A compaction the owner starts on an idle conversation is not a turn: an
+::  input sent while it runs starts its own turn on the default in force.
+::
+++  test-input-during-an-owner-compaction-starts-a-turn-on-the-current-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  config
+  =/  s  long-history
+  =/  following=session-config:h  [~ system.cfg tools.cfg]
+  =.  sessions.s
+    %-  ~(run by sessions.s)
+    |=(=session:h session(log (snoc (snip log.session) [%config-replaced following])))
+  =/  elsewhere  cfg(url 'https://example.test/v1/chat/completions', model 'elsewhere', fallbacks ~)
+  ;<  *  bind:m  (setup s)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults elsewhere]))
+  ;<  compacting=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%compact 'fixture']))
+  =/  summary  (snag 0 (requests compacting))
+  ;<  sent=(list card)  bind:m  (do-send 'A new question')
+  ;<  resumed=(list card)  bind:m  (respond summary (answer 'Checkpoint.'))
+  =/  first  (snag 0 (requests resumed))
+  ;<  ~  bind:m  (ex-equal !>((requests sent)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((kind first)) !>('turn'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.first) !>(url.elsewhere))
+  (ex-equal !>((model first)) !>('elsewhere'))
 ++  test-recovery-is-bounded-by-four-compactions
   %-  eval-mare
   =/  m  (mare ,~)

@@ -238,6 +238,8 @@
       positions=(list @ud)            ::  event address parallel to each item
       lcm=forest:l
       lcm-plan=(unit lcm-plan)
+      ::  the model settings of the turn under way, from its first request
+      turn=(unit model-settings)
   ==
 ::  the decider's output
 ::

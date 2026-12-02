@@ -208,7 +208,9 @@
   ;<  ~  bind:m  (ex-equal !>(url.request.catalog) !>('https://openrouter.ai/api/v1/models'))
   ;<  ~  bind:m  (ex-equal !>((string:j (body backup) 'model')) !>('backup'))
   ;<  ~  bind:m  (ex-equal !>(max-context.config.u.route.view) !>(128.000))
-  ;<  ~  bind:m  (ex-equal !>(max-context.config.view) !>(800.000))
+  ::  The session's own choice keeps the primary; only this turn runs on the
+  ::  fallback it started with.
+  ;<  ~  bind:m  (ex-equal !>(max-context:(need model.own.view)) !>(800.000))
   ;<  ~  bind:m  (ex-equal !>(model-contexts.saved) !>(model-contexts.cached))
   ;<  ~  bind:m  (ex-equal !>(zdr.config.u.route.view) !>(zdr.cfg))
   (ex-equal !>((lent (requests routed))) !>(1))

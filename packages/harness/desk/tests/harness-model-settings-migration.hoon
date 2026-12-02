@@ -46,4 +46,22 @@
       (expect-eq !>(sessions.once) !>(sessions.twice))
       (expect-eq !>(twice) !>((load:storage !>(twice))))
   ==
+::  The corpus caches a view per conversation. One cached with a turn under
+::  way loads holding that turn's model settings.
+++  test-a-cached-view-mid-turn-loads-with-its-turns-model-settings
+  =/  default  fixture-defaults
+  =/  routed  default(model 'routed-model')
+  =/  seen=(list event-f0)
+    :~  [%llm-routed 0 routed]
+        [%llm-requested 0 %turn]
+        [%input-admitted [%user 'Hi']]
+        [%config-replaced default]
+    ==
+  =/  old  saved
+  =/  conversation=conversation-f0  *conversation-f0
+  =.  conversation  conversation(sid 'same', seen seen, revision.view 4)
+  =.  scopes.corpus.old  (my ~[[0v1 conversation]])
+  =/  loaded  (load:storage !>(old))
+  =/  view  view:(~(got by scopes.corpus.loaded) 0v1)
+  (expect-eq !>(`(model-of:hl routed)) !>(turn.view))
 --
