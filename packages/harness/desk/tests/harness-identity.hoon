@@ -143,9 +143,9 @@
   =/  compaction
     (system-text (payload:hp (identify:hp base %compaction planet ~ &) %compaction ~))
   =/  mentioned
-    (system-text (payload-with-capture:hp (identify:hp base %turn planet ~ &) %turn ~ ~ |))
+    (system-text (payload-with-capture:hp (identify:hp base %turn planet ~ &) %turn ~ ~ | ~))
   =/  unmentioned
-    (system-text (payload-with-capture:hp (identify:hp base %turn planet ~ &) %turn ~ ~ &))
+    (system-text (payload-with-capture:hp (identify:hp base %turn planet ~ &) %turn ~ ~ & ~))
   ;:  weld
       (expect !>((find-sub:ht (cat 3 'its own policy.\0a\0a' line) first)))
       (expect !>((find-sub:ht (cat 3 line '\0a\0aConfigured instructions.') first)))
@@ -188,7 +188,7 @@
   p.entries
 ++  encoded
   |=  [=view:h unaddressed=?]
-  (payload-with-capture:hp view %turn ~ ~ unaddressed)
+  (payload-with-capture:hp view %turn ~ ~ unaddressed ~)
 ++  test-the-quiet-line-is-user-context-before-the-latest-message-in-chat
   =/  =view:h  history
   =/  plain  (listed (encoded view |) 'messages')
@@ -259,6 +259,138 @@
       %+  expect-eq
         !>([(text-block recalled-and-quiet) (slag 1 (last-blocks with))])
       !>((last-blocks both))
+  ==
+::  The Tlon hand's reference is a user message of its own just before
+::  recalled memory and the quiet line, which go just before the latest user
+::  item: the model reads reference, memory, quiet line, input.
+::
+++  window  'Recent public channel activity, oldest first. {"messages":[]}'
+++  carried
+  |=  =view:h
+  (payload-with-capture:hp view %turn ~ ~ & `window)
+++  test-the-reference-precedes-memory-the-quiet-line-and-the-input-in-chat
+  =/  =view:h  history
+  =.  memory.view  recalled
+  =/  without  (listed (encoded view &) 'messages')
+  =/  with  (listed (carried view) 'messages')
+  =/  at  (sub (lent without) 2)
+  ;:  weld
+      (expect-eq !>((into without at (msg-json:hp 'user' window))) !>(with))
+      %+  expect-eq
+        !>((slag at with))
+      !>  ^-  (list json)
+          :~  (msg-json:hp 'user' window)
+              (msg-json:hp 'user' recalled-and-quiet)
+              (msg-json:hp 'user' 'See you all then.')
+          ==
+  ==
+++  test-the-reference-precedes-memory-the-quiet-line-and-the-input-in-responses
+  =/  =view:h  history
+  =.  memory.view  recalled
+  =.  url.config.view  'https://chatgpt.com/backend-api/codex/responses'
+  =/  with  (listed (carried view) 'input')
+  =/  at  (sub (lent with) 3)
+  %+  expect-eq
+    !>((slag at with))
+  !>  ^-  (list json)
+      :~  (responses-message:hp 'user' window)
+          (responses-message:hp 'user' recalled-and-quiet)
+          (responses-message:hp 'user' 'See you all then.')
+      ==
+::  Anthropic joins adjacent user messages, so each is a text block of the
+::  last message, in the same order.
+::
+++  test-the-reference-precedes-memory-the-quiet-line-and-the-input-in-anthropic
+  =/  =view:h  history
+  =.  memory.view  recalled
+  =.  url.config.view  'https://api.anthropic.com/v1/messages'
+  =/  text-block
+    |=  text=@t
+    (pairs:enjs:format ~[['type' %s 'text'] ['text' %s text]])
+  =/  messages  (listed (carried view) 'messages')
+  %+  expect-eq
+    !>((listed (rear messages) 'content'))
+  !>  ^-  (list json)
+      :~  (text-block window)
+          (text-block recalled-and-quiet)
+          (text-block 'See you all then.')
+      ==
+::  After a tool call the reference keeps its place before the input; a
+::  newer user item, as an approval answer, becomes the anchor.
+::
+++  test-the-reference-stays-before-the-latest-user-item
+  =/  =view:h  history
+  =.  memory.view  recalled
+  =.  items.view
+    %+  weld  items.view
+    ^-  (list item:h)
+    :~  [%assistant '' ~[['call-1' 'current_time' '{}']]]
+        [%tool 'call-1' 'current_time' 'noon']
+    ==
+  =/  continued  (listed (carried view) 'messages')
+  =.  items.view  (snoc items.view [%user 'Approved.'])
+  =/  answered  (listed (carried view) 'messages')
+  ;:  weld
+      %+  expect-eq
+        !>((scag 3 (slag 3 continued)))
+      !>  ^-  (list json)
+          :~  (msg-json:hp 'user' window)
+              (msg-json:hp 'user' recalled-and-quiet)
+              (msg-json:hp 'user' 'See you all then.')
+          ==
+      (expect-eq !>((lent continued)) !>(8))
+      (expect-eq !>((lent answered)) !>(9))
+      %+  expect-eq
+        !>((slag 6 answered))
+      !>  ^-  (list json)
+          :~  (msg-json:hp 'user' window)
+              (msg-json:hp 'user' recalled-and-quiet)
+              (msg-json:hp 'user' 'Approved.')
+          ==
+  ==
+::  A checkpoint or memory request carries no reference.
+::
+++  test-summaries-carry-no-reference
+  =/  =view:h  history
+  ::  the encoded body escapes the window's quotes, so look for its plain start
+  =/  text  "Recent public channel activity"
+  ;:  weld
+      %-  expect
+      !>(?=(~ (find text (trip (en:json:html (payload-with-capture:hp view %compaction ~ ~ | `window))))))
+      %-  expect
+      !>(?=(~ (find text (trip (en:json:html (payload-with-capture:hp view %memory ~ ~ | `window))))))
+      %+  expect-eq
+        !>((payload-with-capture:hp view %compaction ~ ~ | `window))
+      !>((payload:hp view %compaction ~))
+  ==
+::  A request on a connected runner's route carries no reference: its
+::  provider needs each request to begin with the one before it. The same
+::  view on an ordinary route does.
+::
+++  test-a-runner-route-carries-no-reference
+  =/  =view:h  history
+  =/  text  "Recent public channel activity"
+  =/  runner  view(url.config 'connected://laptop')
+  ;:  weld
+      (expect-eq !>((carried runner)) !>((encoded runner &)))
+      (expect !>(?=(~ (find text (trip (en:json:html (carried runner)))))))
+      (expect !>(?=(^ (find text (trip (en:json:html (carried view)))))))
+  ==
+::  A runner route's estimates agree with its dispatch: a reference supplied
+::  or not, the count is the same. On an ordinary route it counts.
+::
+++  test-a-runner-routes-estimates-leave-the-reference-out
+  =/  =view:h  history
+  =/  counts
+    |=  [=view:h reference=(unit @t)]
+    ^-  [@ud @ud @ud]
+    :+  (estimate:hp view %turn ~ reference)
+      (encoded-bytes:hp view %turn ~ reference)
+    (est-tokens:hp view ~ ~ reference)
+  =/  runner  view(url.config 'connected://laptop')
+  ;:  weld
+      (expect-eq !>((counts runner ~)) !>((counts runner `window)))
+      (expect !>(!=((counts view ~) (counts view `window))))
   ==
 ++  test-owner-timezone-note-precedes-instructions-only-on-turns
   =/  set-turn  (with-timezone:hp base %turn `'America/Los_Angeles')
