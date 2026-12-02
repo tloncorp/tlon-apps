@@ -41,8 +41,8 @@ const tabIcons = {
     selected: require('./assets/tab-bot.png'),
   },
   workspaces: {
-    regular: require('./assets/tab-workspaces.png'),
-    selected: require('./assets/tab-workspaces.png'),
+    regular: require('./assets/tab-home.png'),
+    selected: require('./assets/tab-home-filled.png'),
   },
   activity: {
     regular: require('./assets/tab-activity.png'),

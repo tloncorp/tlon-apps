@@ -83,7 +83,8 @@ function ReactTopLevelTabBar({ state, navigation }: BottomTabBarProps) {
         />
       )}
       <NavIcon
-        type="Channel"
+        type="Home"
+        activeType="HomeFilled"
         isActive={activeRouteName === 'ChatList'}
         onPress={() => pressTab('ChatList')}
       />
