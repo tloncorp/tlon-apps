@@ -331,13 +331,19 @@
     [~ ~ & live-count.idx built-at.idx]
   =/  candidates=(unit (set @ud))  (candidate-segments idx groups)
   ?~  candidates  [~ ~ & live-count.idx built-at.idx]
-  ::  One extra hit tells us whether the caller needs another page.
+  ::  Visit newest segments first. Once a full lookahead page is collected,
+  ::  its oldest cursor becomes a strict lower bound so older segments exit
+  ::  in O(log segment-size) via lot:on-posting without walking any nodes.
   =/  lookahead=@ud  +(limit)
+  =/  ordered=(list @ud)  (sort ~(tap in u.candidates) gth)
   =/  found=(list hit:gs)
-    %+  roll  ~(tap in u.candidates)
+    %+  roll  ordered
     |=  [segment-id=@ud hits=(list hit:gs)]
     =/  segment-data=(unit segment)  (~(get by segments.idx) segment-id)
     ?~  segment-data  hits
+    =/  floor=(unit cursor:gs)
+      ?:  (lth (lent hits) lookahead)  ~
+      `cursor:(rear hits)
     =/  page
       %-  search-segment
       :*  u.segment-data
@@ -346,6 +352,7 @@
           after
           after.filter
           before.filter
+          floor
           lookahead
           allowed
       ==
@@ -435,6 +442,7 @@
           after=(unit cursor:gs)
           since=(unit @da)
           until=(unit @da)
+          floor=(unit cursor:gs)
           max=@ud
           allowed=(unit (set scope:gs))
       ==
@@ -442,22 +450,29 @@
   =/  posting-groups=(list posting)
     %+  turn  groups
     |=  terms=(list @t)
+    ?:  &(?=(^ terms) ?=(~ t.terms))
+      (fall (~(get by postings.seg) i.terms) *posting)
     %+  roll  terms
     |=  [term=@t out=posting]
     =/  posting=(unit posting)  (~(get by postings.seg) term)
     ?~(posting out (uni:on-posting out u.posting))
   ?:  (lien posting-groups |=(posting=posting =(~ posting)))  ~
-  =/  base=posting  (least posting-groups)
-  =/  lo=(unit cursor:gs)  ?~(since ~ `[u.since 0])
+  =/  picked=[base=posting others=(list posting)]  (pick-least posting-groups)
+  =/  lo=(unit cursor:gs)
+    =/  since-bound=(unit cursor:gs)  ?~(since ~ `[u.since 0])
+    ?~  since-bound  floor
+    ?~  floor  since-bound
+    ?:((cursor-gth u.floor u.since-bound) floor since-bound)
   =/  hi=(unit cursor:gs)
     =/  cap=(unit cursor:gs)  ?~(until ~ `[+(u.until) 0])
     ?~  after  cap
     ?~  cap  after
     ?:((cursor-lte u.after u.cap) after cap)
   ?:  &(?=(^ lo) ?=(^ hi) (cursor-lte u.hi u.lo))  ~
-  =?  base  |(?=(^ lo) ?=(^ hi))
-    (lot:on-posting base lo hi)
-  (collect base posting-groups docs.seg live max allowed)
+  =/  base=posting
+    ?:  |(?=(^ lo) ?=(^ hi))  (lot:on-posting base.picked lo hi)
+    base.picked
+  (collect base others.picked docs.seg live max allowed)
 ::
 ::  Exact terms never expand.  A missing term may expand only inside a small
 ::  two-byte prefix bucket, and only to prefix matches or edit distance one.
@@ -570,11 +585,11 @@
 ++  one-edit
   |=  [source=@t target=@t]
   ^-  ?
+  =/  source-size=@ud  (met 3 source)
+  =/  target-size=@ud  (met 3 target)
+  ?:  (gth (sub (max source-size target-size) (min source-size target-size)) 1)  |
   =/  source-chars=tape  (trip source)
   =/  target-chars=tape  (trip target)
-  =/  source-size=@ud  (lent source-chars)
-  =/  target-size=@ud  (lent target-chars)
-  ?:  (gth (sub (max source-size target-size) (min source-size target-size)) 1)  |
   ?:  =(source-size target-size)  (one-substitution source-chars target-chars |)
   ?:  (gth source-size target-size)  (one-insertion source-chars target-chars |)
   (one-insertion target-chars source-chars |)
@@ -635,7 +650,8 @@
   ?:  =(0 left.state)  state
   =/  =cursor:gs  key.n.branch
   =/  matches=?
-    %+  levy  posting-groups
+    ?~  posting-groups  &
+    %+  levy  `(list posting)`posting-groups
     |=  posting-tree=posting
     (has:on-posting posting-tree cursor)
   =?  state  matches
@@ -657,17 +673,20 @@
   =/  current=(unit @ud)  (~(get by u.thread-live) part.ref)
   ?~(current | =(u.current id))
 ::
-++  least
+++  pick-least
   |=  posting-groups=(list posting)
-  ^-  posting
+  ^-  [base=posting others=(list posting)]
   ?>  ?=(^ posting-groups)
   =/  best=posting  i.posting-groups
+  =/  best-size=@ud  (wyt:on-posting best)
   =/  rest=(list posting)  t.posting-groups
-  |-  ^+  best
-      ?~  rest  best
-      ?:  (lth (wyt:on-posting i.rest) (wyt:on-posting best))
-        $(best i.rest, rest t.rest)
-      $(rest t.rest)
+  =|  others=(list posting)
+  |-  ^-  [base=posting others=(list posting)]
+      ?~  rest  [best others]
+      =/  size=@ud  (wyt:on-posting i.rest)
+      ?:  (lth size best-size)
+        $(best i.rest, best-size size, rest t.rest, others [best others])
+      $(rest t.rest, others [i.rest others])
 ::
 ++  make-snippet
   |=  texts=(list @t)
