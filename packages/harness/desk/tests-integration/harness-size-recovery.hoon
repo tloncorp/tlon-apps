@@ -4,7 +4,7 @@
 /-  h=harness, *harness-store, renew=harness-oauth, ac=acp, r=harness-runner
 /+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
     failure=harness-failure, context=harness-context, pw=harness-provider-wire,
-    lcm=harness-lcm
+    lcm=harness-lcm, hs=harness-session
 /=  head  /app/harness
 /=  seed  /tests/harness-runner
 |%
@@ -447,6 +447,32 @@
     %+  ex-equal  !>(reason.i.log)
     !>((overflow:hl 'Compaction attempt limit reached; change the model or reduce the request.'))
   (ex-equal !>(-.fifth) !>(%&))
+::  A hand's reference is not in the rejected request's log. Both sides of
+::  the comparison carry the current one, so a checkpoint that shrank the
+::  conversation by less than the reference's size still retries.
+::
+++  test-the-reference-is-on-both-sides-of-the-size-comparison
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup long-history)
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  rejected  (snag 0 (requests sent))
+  ;<  compacting=(list card)  bind:m  (respond rejected too-large)
+  ;<  retried=(list card)  bind:m
+    (respond (snag 0 (requests compacting)) (answer 'Short checkpoint.'))
+  ;<  log=(list event:h)  bind:m  get-log
+  ::  The log as the checkpoint left it, before the turn was sent again.
+  =/  compacted
+    |-  ^-  (list event:h)
+    ?~  log  ~
+    ?:  ?=(%checkpoint-completed -.i.log)  log
+    $(log t.log)
+  =/  view  (resolve-view:hs (play:hl compacted) *config:h)
+  =/  saved  (sub (size rejected) (size (snag 0 (requests retried))))
+  =/  reference  (rap 3 (reap (mul 2 saved) 'r'))
+  ;<  ~  bind:m  (ex-equal !>((next:hs view ~ compacted ~)) !>(`(unit step:h)`[~ %turn ~]))
+  (ex-equal !>((next:hs view ~ compacted `reference)) !>(`(unit step:h)`[~ %turn ~]))
 ::  A first exchange of 120 bytes leaves the summary no room: framed as a
 ::  checkpoint, any valid summary makes the request larger.
 ::

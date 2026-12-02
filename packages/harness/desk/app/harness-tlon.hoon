@@ -2518,20 +2518,22 @@
     %+  murn  ~(val by jobs)
     |=(=job:t ?.(=(sid sid.job) ~ `input.job))
   =/  hands  ledger
+  =/  open=(list observation:hh)
+    %+  murn  ~(tap in open:hand-index)
+    |=  id=@uv
+    =/  seen  (~(get by observations.hands) id)
+    ?~  seen  ~
+    ?.  ?&  =(binding binding.u.seen)
+            ?=(?(%queued %running) phase.u.seen)
+        ==
+      ~
+    seen
   ::  Named as +event-id names a message, without the unaddressed prefix.
   =/  events
     %-  ~(gas in *(set @t))
     %+  turn
       %+  weld  (turn waiting |=(=input:t event.input))
-      %+  murn  ~(tap in open:hand-index)
-      |=  id=@uv
-      =/  seen  (~(get by observations.hands) id)
-      ?~  seen  ~
-      ?.  ?&  =(binding binding.u.seen)
-              ?=(?(%queued %running) phase.u.seen)
-          ==
-        ~
-      `event.u.seen
+      (turn open |=(=observation:hh event.observation))
     message-event:hd
   =/  render
     |=  [parent=(unit message:history-page) rows=(list row:history-page)]
@@ -2539,8 +2541,14 @@
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
+    ::  The head reads this when it admits a turn's input, by when the tap's
+    ::  job here may be gone and only the head's queued or running input
+    ::  holds it.
     ?.  &(?=(~ parent.to) (actor-owner who.to))  contact
-    ?:  (lien waiting |=(=input:t (noted:workspace-plan text.input)))  contact
+    ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
+            (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
+        ==
+      contact
     ?~  contact  `rule:workspace-plan
     `(rap 3 rule:workspace-plan '\0a\0a' u.contact ~)
   ::  A removed channel or parent is an ordinary miss, not a failed scry that
@@ -2549,18 +2557,8 @@
     ~
   ::  Room for the waiting messages, which the reference leaves out.
   =/  count  (min 65 (add ?~(parent.to 20 8) ~(wyt in events)))
-  ?~  parent.to
-    ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
-      ~
-    =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
-    ?~  found  ~
-    (render ~ rows.u.found)
-  =/  channels=v-channels:v9:dv
-    .^(v-channels:v9:dv %gx /(scot %p our.bowl)/channels/(scot %da now.bowl)/v4/v-channels/noun)
-  =/  channel  (~(get by channels) nest.to)
-  ?~  channel  ~
-  =/  parent  (get:on-v-posts:v9:dv posts.u.channel u.parent.to)
-  ?.  ?=([~ %& *] parent)  ~
+  ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
+    ~
   =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
   ?~  found  ~
   (render parent.u.found rows.u.found)

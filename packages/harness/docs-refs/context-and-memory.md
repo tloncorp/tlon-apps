@@ -171,7 +171,8 @@ and a pending group of summary nodes too large for the LCM model. The turn halts
 with a `context budget:` reason, the reply suggests a larger-context model, and
 the message is kept.
 
-At the next admission (or at a Tlon context reference recorded just before it),
+At the next admission (or, in an older log, at a Tlon context reference recorded
+just before it),
 a marked failure makes the replayed context replace the unanswered turn, every
 item after the last assistant reply without tool calls, with one user note (with
 nothing unanswered, the mark is simply cleared):
@@ -316,6 +317,22 @@ rendered on a subsequent tool round. Memory is user-level reference material,
 counts toward request estimates, and is excluded from the checkpoint source.
 Compaction capture receives a separate bounded selection of related facts for
 revision-aware deduplication; these are references, not fresh evidence.
+
+A Tlon turn's reference (recent channel posts, a thread's parent and replies,
+a DM's contact line, the workspace rule in the owner's DM) is added to each
+request the same way and is not journaled in the conversation. The head reads
+it from the Tlon hand once, when it admits an input that came through that
+hand, and keeps it outside saved state for each request of that input's turn,
+so it contains nothing posted or edited in the channel afterwards. A desk
+reload in the middle of the turn drops it: the turn's later requests carry
+none, though a request already encoded and waiting on a login renewal is sent
+as it was. The head places it as a user message of its own just before
+recalled memory. It counts toward the request estimate as memory does: without
+reported usage it is encoded with the request; with matching reported usage
+the budget's margin covers a change in it. Checkpoint and memory requests carry
+none, and neither does any request on a connected runner's route, since its
+provider needs each request to begin with the one before it. A
+`context-received` event in an older log still replays as a user item.
 
 The lexical index uses native maps and ordered maps, removes superseded
 postings, and caps query terms, visited posting nodes and candidate scoring.

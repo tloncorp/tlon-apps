@@ -9,16 +9,16 @@
 |%
 +$  model-info  [id=@t context=(unit @ud)]
 ::  Reported prompt usage anchors the active context. Unmeasured items reserve
-::  one token per encoded byte. Current instructions, tools and memory are
-::  already in that report, so they aren't counted again; if they've changed
-::  since, only the budget's margin covers the difference. Only an unmeasured
-::  context uses the full encoding estimate.
+::  one token per encoded byte. Current instructions, tools, memory and a
+::  hand's reference are already in that report, so they aren't counted
+::  again; if they've changed since, only the budget's margin covers the
+::  difference. Only an unmeasured context uses the full encoding estimate.
 ::
 ++  est-tokens
-  |=  [=view:h skills=(map @t skill:h) log=(list event:h)]
+  |=  [=view:h skills=(map @t skill:h) log=(list event:h) reference=(unit @t)]
   ^-  @ud
   =/  measured  (reported-usage log config.view)
-  ?~  measured  (estimate view %turn skills)
+  ?~  measured  (estimate view %turn skills reference)
   =/  additions
     =/  items  items.view
     =/  positions  positions.view
@@ -27,8 +27,8 @@
         ?~  positions  items
         ?:  (gth i.positions at.u.measured)  items
         $(items t.items, positions t.positions)
-  =/  overhead  (encoded-bytes view(items ~, summary ~) %turn skills)
-  =/  encoded  (encoded-bytes view(items additions, summary ~) %turn skills)
+  =/  overhead  (encoded-bytes view(items ~, summary ~) %turn skills reference)
+  =/  encoded  (encoded-bytes view(items additions, summary ~) %turn skills reference)
   =/  growth  (sub encoded (min encoded overhead))
   (add prompt.usage.u.measured (max completion.usage.u.measured growth))
 ::  Read one successful turn and its matching dispatch boundary. Checkpoint
@@ -76,24 +76,28 @@
   ?:(=(%memory kind) (min 1.024 cap) cap)
 ::
 ++  estimate
-  |=  [=view:h kind=request-kind:h skills=(map @t skill:h)]
-  (div (add 3 (encoded-bytes view kind skills)) 4)
+  |=  [=view:h kind=request-kind:h skills=(map @t skill:h) reference=(unit @t)]
+  (div (add 3 (encoded-bytes view kind skills reference)) 4)
 ++  encoded-bytes
-  |=  [=view:h kind=request-kind:h skills=(map @t skill:h)]
-  (met 3 (en:json:html (payload view kind skills)))
+  |=  [=view:h kind=request-kind:h skills=(map @t skill:h) reference=(unit @t)]
+  (met 3 (en:json:html (payload-with-capture view kind skills ~ | reference)))
 ::
 ++  payload
   |=  [=view:h kind=request-kind:h skills=(map @t skill:h)]
   ^-  json
-  (payload-with-capture view kind skills ~ |)
+  (payload-with-capture view kind skills ~ | ~)
 ::  .unaddressed marks a turn for a channel message that did not mention the
 ::  bot, which it may leave unanswered; +quiet tells the model so.
+::  .reference is a hand's source material for the turn, read when its
+::  input was admitted and not journaled; +carried decides whether the
+::  request has it.
 ::
 ++  payload-with-capture
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          evidence=(unit @t)  unaddressed=?
+          evidence=(unit @t)  unaddressed=?  reference=(unit @t)
       ==
   ^-  json
+  =.  reference  (carried view kind reference)
   =?  view  =(%memory kind)  view(tools.config ~, memory ~)
   =?  view  =(%compaction kind)
     %=  view
@@ -109,10 +113,21 @@
         ==
     ==
   ?:  (responses-route url.config.view)
-    (responses-body view kind skills unaddressed)
+    (responses-body view kind skills unaddressed reference)
   ?:  (anthropic-route url.config.view)
-    (request:anthropic (request-body view kind skills unaddressed))
-  (request-body view kind skills unaddressed)
+    (request:anthropic (request-body view kind skills unaddressed reference))
+  (request-body view kind skills unaddressed reference)
+::  +carried: the reference a request carries, in its estimate as in its
+::  dispatch. Summaries and memory work get none. Neither does a request on
+::  a connected runner's route: its provider needs each request to begin
+::  with the one before it, and the reference is not journaled.
+::
+++  carried
+  |=  [=view:h kind=request-kind:h reference=(unit @t)]
+  ^-  (unit @t)
+  ?.  =(%turn kind)  ~
+  ?^  (route:runner url.config.view)  ~
+  reference
 ::  +identify: the operating ship heads each turn's instructions. The head
 ::  resolves it at dispatch, like credentials, so no snapshotted config,
 ::  owner edit or conversation text can replace it. Checkpoints keep their
@@ -215,9 +230,12 @@
   =/  recalled  (reference:memory memory.view)
   ?.  unaddressed  `recalled
   `(rap 3 ~[recalled '\0a' quiet])
-::  +split-at-latest-user: recalled memory and +quiet go just before the
-::  latest user message. They change between inputs, and history placed
-::  after them could not be reused from a provider's prompt cache.
+::  +split-at-latest-user: a hand's reference, then recalled memory and
+::  +quiet, go just before the latest user message. They change between
+::  inputs, and history placed after them could not be reused from a
+::  provider's prompt cache. The prefix a provider can reuse ends before
+::  the previous turn's latest user message, so that turn's items are sent
+::  uncached once more on the next turn, and reused from then on.
 ::
 ++  split-at-latest-user
   |=  items=(list item:h)
@@ -231,7 +249,9 @@
 ::  +request-body: assemble the provider-native request
 ::
 ++  request-body
-  |=  [=view:h kind=request-kind:h skills=(map @t skill:h) unaddressed=?]
+  |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
+          unaddressed=?  reference=(unit @t)
+      ==
   ^-  json
   =/  parts  (split-at-latest-user items.view)
   =/  latest  (latest-context view unaddressed)
@@ -253,6 +273,9 @@
         ~[(msg-json 'system' (skills-catalog skills))]
       ::
         (chat-input config.view before.parts =(%turn kind))
+      ::
+        ?~  reference  ~
+        ~[(msg-json 'user' u.reference)]
       ::
         ?~  latest  ~
         ~[(msg-json 'user' u.latest)]
@@ -286,7 +309,9 @@
 ::  +responses-body: stateless Responses inference with opaque continuation.
 ::
 ++  responses-body
-  |=  [=view:h kind=request-kind:h skills=(map @t skill:h) unaddressed=?]
+  |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
+          unaddressed=?  reference=(unit @t)
+      ==
   ^-  json
   =/  parts  (split-at-latest-user items.view)
   =/  latest  (latest-context view unaddressed)
@@ -307,6 +332,9 @@
         ~[(responses-message 'developer' (skills-catalog skills))]
       ::
         (responses-input config.view before.parts =(%turn kind))
+      ::
+        ?~  reference  ~
+        ~[(responses-message 'user' u.reference)]
       ::
         ?~  latest  ~
         ~[(responses-message 'user' u.latest)]
