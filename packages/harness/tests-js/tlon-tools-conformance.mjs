@@ -65,7 +65,7 @@ const server = createServer(async (req, res) => {
       return answer(res, '', [call(`${steps[current.length]}-${mode}`, steps[current.length], args)])
     }
     if (mode.startsWith('deny')) {
-      const ownerOnly = (tools) => tools.map((t) => t.function.name).filter((name) => ['tlon', 'run_js'].includes(name))
+      const ownerOnly = (tools) => tools.map((t) => t.function.name).filter((name) => name === 'tlon')
       if (body.messages.some((m) => m.role === 'system' && m.content.includes('You are a subagent'))) {
         denials[mode].child = ownerOnly(body.tools)
         return answer(res, 'CHILD_OK')
@@ -76,18 +76,15 @@ const server = createServer(async (req, res) => {
         return answer(res, '', [
           call(`forged-${mode}`, 'cron_add', { schedule: '0 9 1 1 *', timezone: 'UTC', prompt: `${marker}-${mode}`, runs: '1' }),
           call(`forged-tlon-${mode}`, 'tlon', { action: 'send_dm', ship: '~bud', text: `${marker}-${mode}-MUST_NOT_SEND` }),
-          call(`forged-js-${mode}`, 'run_js', { code: 'module.exports = () => 1' }),
           // Only the trusted tier may start a subagent, and only in its DM: a
           // channel's shared session holds the owner's Defaults, which here
-          // grant no subagents. A fourth refused call in a row would trip the
-          // loop guard and stop the turn.
+          // grant no subagents.
           ...(mode === 'deny-trusted-dm' ? [call(`child-${mode}`, 'run_subagent', { prompt: 'Report.' })] : []),
         ])
       }
       const result = (id) => current.find((m) => m.tool_call_id === id).content
       denials[mode].result = result(`forged-${mode}`)
       denials[mode].tlon = result(`forged-tlon-${mode}`)
-      denials[mode].js = result(`forged-js-${mode}`)
       const job = /^\{/.test(denials[mode].result) && JSON.parse(denials[mode].result)
       if (job?.id) extra.push(job.id)
       return answer(res, `${marker}-${mode}-ok`)
@@ -253,10 +250,10 @@ try {
   await until('source revocation pauses schedule', async () => (await client.call('harness/cron')).find((j) => j.id === schedules[revoking])?.state === 'paused')
   await sleep(2500)
   assert.ok(!JSON.stringify(await page(false, true)).includes(`${marker}-MUST_NOT_PUBLISH`))
-  // A trusted ship granted tlon, code, cron and admin schedules exactly as an
+  // A trusted ship granted tlon, cron and admin schedules exactly as an
   // allowed ship does: it is not offered the tools, and a forged call is
-  // refused. tlon and run_js are the owner's alone, in its subagents too.
-  for (const [tier, trust] of [['trusted', { allowed: [], trusted: [{ ship: peer, tools: ['tlon', 'code', 'cron', 'admin', 'subagents'] }] }], ['allowed', { allowed: [peer], trusted: [] }]]) {
+  // refused. tlon is the owner's alone, in its subagents too.
+  for (const [tier, trust] of [['trusted', { allowed: [], trusted: [{ ship: peer, tools: ['tlon', 'cron', 'admin', 'subagents'] }] }], ['allowed', { allowed: [peer], trusted: [] }]]) {
     await client.call('harness/tlon/configure', { enabled: true, owner: '~bud', response: 'mentions', channels: [], ...trust })
     for (const surface of ['dm', 'channel']) {
       mode = `deny-${tier}-${surface}`; const inChannel = surface === 'channel'
@@ -265,18 +262,17 @@ try {
     }
   }
   const jobs = await client.call('harness/cron')
-  for (const [name, seen] of Object.entries(denials)) console.log(`${name}: offered [${[...seen.offered, ...seen.ownerOnly].join(', ')}]; forged cron_add returned ${seen.result}; forged tlon returned ${seen.tlon}; forged run_js returned ${seen.js}; subagent offered [${seen.child ?? 'no subagent'}]`)
+  for (const [name, seen] of Object.entries(denials)) console.log(`${name}: offered [${[...seen.offered, ...seen.ownerOnly].join(', ')}]; forged cron_add returned ${seen.result}; forged tlon returned ${seen.tlon}; subagent offered [${seen.child ?? 'no subagent'}]`)
   for (const [name, seen] of Object.entries(denials)) {
     assert.deepEqual(seen.offered, [], `${name}: scheduling tools offered to a non-owner`)
     assert.match(seen.result, /not granted/, `${name}: the refusal must say the tool is not granted`)
     assert.ok(!jobs.some((j) => j.prompt === `${marker}-${name}`), `${name}: a non-owner created a schedule`)
-    assert.deepEqual(seen.ownerOnly, [], `${name}: tlon or run_js offered to a non-owner`)
+    assert.deepEqual(seen.ownerOnly, [], `${name}: tlon offered to a non-owner`)
     assert.match(seen.tlon, /tool is not granted for this session/, `${name}: a non-owner's tlon call must be refused`)
-    assert.match(seen.js, /tool is not granted for this session/, `${name}: a non-owner's run_js call must be refused`)
-    if (name === 'deny-trusted-dm') assert.deepEqual(seen.child, [], `${name}: tlon or run_js offered to a non-owner's subagent`)
+    if (name === 'deny-trusted-dm') assert.deepEqual(seen.child, [], `${name}: tlon offered to a non-owner's subagent`)
     if (name === 'deny-trusted-channel') assert.equal(seen.subagent, false, `${name}: a guest's grant reached past the shared channel's owner Defaults`)
   }
-  console.log('PASS non-owners are not offered scheduling, tlon or run_js, and their forged calls are refused')
+  console.log('PASS non-owners are not offered scheduling or tlon, and their forged calls are refused')
   assert.deepEqual(failures, [])
   console.log(JSON.stringify({ ok: true, ownerOnlyScheduling: true, dmAndChannelReactions: true, boundedHistory: true, forgedDestinationsIgnored: true, cronPublished: true, noPrivateTranscriptInheritance: true, editedScheduleCeiling: broadened, recursiveSchedulingDenied: true, sourceRevocationFenced: true, scheduledRequests }))
 } finally {

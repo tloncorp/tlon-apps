@@ -19,7 +19,7 @@
 ::
 ++  do-new
   |=  [session=@t saved=current-state]
-  (do-poke %harness-action !>(`action:h`[%new session defaults.saved ~s30]))
+  (do-poke %harness-action !>(`action:h`[%new session defaults.saved]))
 ::
 ++  do-send
   |=  [session=@t text=@t]

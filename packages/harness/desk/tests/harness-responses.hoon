@@ -68,7 +68,7 @@
   ==
 ++  test-reasoning-is-not-visible-or-replayed-to-another-route
   =/  v  (play:hl log)
-  =/  ui  (need (get:j (view-json:hj v ~s30) 'items'))
+  =/  ui  (need (get:j (view-json:hj v) 'items'))
   ?>  ?=(%a -.ui)
   =/  changed  (need (get:j (payload:hp v(model.config 'another-model') %turn ~) 'input'))
   ?>  ?=(%a -.changed)

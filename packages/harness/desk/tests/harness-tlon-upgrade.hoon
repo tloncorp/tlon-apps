@@ -1,7 +1,7 @@
 ::  Every saved Tlon hand value survives each accepted upgrade path, or
 ::  changes by a named transformation.
-/-  t=harness-tlon
-/+  *test, migrate=harness-tlon-migrate
+/-  t=harness-tlon, h=harness
+/+  *test, migrate=harness-tlon-migrate, p=harness-tlon-policy
 /=  up  /tests/harness-upgrade
 |%
 ::  Historical shapes, each a projection of the populated hand state.
@@ -99,6 +99,19 @@
   (expect-reload !>(populated-7:up) expected-7)
 ++  test-tlon-state-8-reload-keeps-every-field
   (expect-reload !>(populated-8:up) expected-8)
+::  run_js is gone: a saved %code grant is dropped from trusted ships and
+::  lanes, so the next policy save passes its tool check.
+++  test-tlon-reload-drops-saved-code-grants-and-policy-saves-pass
+  =/  saved  populated-8:up
+  =/  code  |=(tools=(list tool-grant:h) (snoc tools %code))
+  =.  trusted.policy.saved  (~(run by trusted.policy.saved) code)
+  =.  lanes.saved  (~(run by lanes.saved) |=(=lane:t lane(tools (code tools.lane))))
+  =/  loaded  (load:migrate !>(saved))
+  ;:  weld
+      (expect-reload !>(saved) expected-8)
+      %+  expect-eq  !>(trusted.policy.loaded)
+      !>(trusted:(json-policy:p policy.loaded (policy-json:p policy.loaded)))
+  ==
 ::  Only the upgrade to shared sessions drops conversations, so a saved %3,
 ::  %4, %5, %6, %7 or %8 state leaves every route running.
 ++  test-tlon-state-3-to-8-upgrades-drop-no-conversation

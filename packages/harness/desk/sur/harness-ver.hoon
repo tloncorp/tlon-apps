@@ -11,7 +11,7 @@
 ::  %notes owns its own types, so they are named live.
 /-  n=notes
 |%
-::  The types of state-0 and state-1.
+::  The types of state-0, state-1 and state-2.
 ++  v1
   |%
   ++  l

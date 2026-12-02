@@ -222,7 +222,7 @@
   ;<  ~  bind:m  (setup ~2026.9.17 saved)
   =/  cfg  builtin-config:defaults
   =.  cfg  cfg(tools granted, url 'https://openrouter.ai/api/v1/chat/completions', key 'fixture-key')
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' cfg ~s30]))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' cfg]))
   ;<  caz=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%send 'owner' 'What tools can you use?']))
   =/  requests  (llm-bodies caz)
@@ -233,21 +233,22 @@
   %-  pure:m
   (turn p.tools |=(entry=json (string:j (need (get:j entry 'function')) 'name')))
 ::
-++  test-owner-turn-advertises-live-tools-but-not-run-js-despite-empty-session-grants
+++  test-owner-turn-advertises-live-tools-despite-empty-session-grants
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  names=(list @t)  bind:m  (owner-turn-tools ~)
-  ;<  ~  bind:m  (ex-equal !>((lien names |=(n=@t =('run_js' n)))) !>(|))
   ;<  ~  bind:m  (ex-equal !>((lien names |=(n=@t =('list_mcp_tools' n)))) !>(&))
   (ex-equal !>((lien names |=(n=@t =('harness_admin' n)))) !>(&))
 ::
-++  test-owner-turn-advertises-run-js-only-when-session-grants-code
+::  A conversation saved with the retired %code grant is offered no run_js.
+::
+++  test-owner-turn-never-advertises-run-js-even-with-a-saved-code-grant
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  names=(list @t)  bind:m  (owner-turn-tools ~[%code])
-  ;<  ~  bind:m  (ex-equal !>((lien names |=(n=@t =('run_js' n)))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lien names |=(n=@t =('run_js' n)))) !>(|))
   (ex-equal !>((lien names |=(n=@t =('harness_admin' n)))) !>(&))
 ::
 ::  The command is evaluated before its input is recorded; a new conversation
@@ -259,7 +260,7 @@
   ^-  form:m
   ;<  ~  bind:m  (setup ~2026.9.17 *current-state)
   =/  cfg  builtin-config:defaults
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' cfg(tools ~) ~s30]))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' cfg(tools ~)]))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%send 'owner' '/status']))
   ;<  after=current-state  bind:m  get-state
   =/  replies

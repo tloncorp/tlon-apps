@@ -935,7 +935,7 @@
   (ex-offered & ~bus room `~[%cron %tlon-read %tlon-write])
 ++  test-a-ceiling-without-cron-is-not-offered-scheduling-and-calls-are-refused
   %-  eval-mare
-  =/  ceiling  `(list tool-grant:h)`~[%admin %tlon %web %code %tlon-read %tlon-write]
+  =/  ceiling  `(list tool-grant:h)`~[%admin %tlon %web %tlon-read %tlon-write]
   ;<  ~  bind:(mare ,~)  (ex-offered | ~nec room `ceiling)
   (ex-refused room `ceiling refused-calls)
 ++  test-trusted-ship-is-not-offered-scheduling-in-channel-thread
@@ -1315,53 +1315,16 @@
     !>('Source hand or conversation authority changed; explicit rescheduling is required')
   ;<  ~  bind:m  (ex-equal !>(remaining:(~(got by schedules.next) 0v1)) !>(remaining.bus))
   (ex-equal !>((ran 'schedule-0v1')) !>(|))
-::  The owner's DM schedule and reminder carry %code among their saved grants,
-::  and their source conversation does not grant it. A scheduled run never
-::  holds %code, so both stay active and the schedule still runs.
-::
-++  test-saved-code-does-not-pause
-  %-  eval-mare
-  =/  m  (mare ,~)
-  ^-  form:m
-  ::  What the owner's DM turn holds when its conversation grants %code.
-  =/  held=(list tool-grant:h)
-    :~  [%clay ~]  %web  %curl  %skills  %skill-write  %author  %subagents  %peers  %corpus
-        %workspace  %code  %tlon  %tlon-read  %tlon-write  %admin  %cron
-    ==
-  =/  work  (tlon-job ~nec owner-dm)
-  =.  tools.work  held
-  =/  note
-    =/  act=action:c
-      :*  %add  0v2  'source-binding'  '~nec'  %reminder
-          (pairs:enjs:format ~[['at' %s '2026-09-11T00:00:00Z'] ['text' %s 'Stand up']])
-      ==
-    (create:schedule act ['tlon' owner-dm 'source' ~['~nec'] &] held t0)
-  =/  s  (tlon-fixture ~nec owner-dm 'calculate' '{}' (my ~[[0v1 work] [0v2 note]]))
-  =.  sessions.s  (~(put by sessions.s) 'schedule-0v2' [~[[%config-replaced defaults.s]] 1])
-  =.  bindings.hands.s
-    (~(put by bindings.hands.s) 'schedule-0v2' ['tlon' owner-dm 'schedule-0v2' ~['~nec'] &])
-  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
-  ;<  ~  bind:m  (set-scry-gate (tlon-scry (my ~[['source' (tlon-lane ~nec owner-dm ~)]])))
-  ;<  ~  bind:m  (wait ~d1)
-  ;<  *  bind:m  (reload s)
-  ;<  next=current-state  bind:m  get-state
-  =/  kept  |=(id=@uv [state reason]:(~(got by schedules.next) id))
-  ;<  ~  bind:m  (ex-equal !>((kept 0v1)) !>([%active '']))
-  ;<  ~  bind:m  (ex-equal !>((kept 0v2)) !>([%active '']))
-  %+  ex-equal
-    !>  %+  lien  ~(val by observations.hands.next)
-        |=(o=observation:hh =('schedule-0v1' binding.o))
-  !>(&)
 ::  A conversation, and a subagent started from it, stay inside the hand's
-::  ceiling. The hand's ceiling for another actor carries neither %tlon nor
-::  %code (harness-tlon-authority); here the head is given one, and the
-::  owner's conversation none.
+::  ceiling. The hand's ceiling for another actor does not carry %tlon
+::  (harness-tlon-authority); here the head is given one, and the owner's
+::  conversation none.
 ::
 ++  delegated-tools
   |=  [actor=@p address=@t ceiling=(unit (list tool-grant:h))]
   =/  m  (mare ,[parent=(list tool-grant:h) child=(list tool-grant:h)])
   ^-  form:m
-  =/  granted  `(list tool-grant:h)`~[%subagents %tlon %code %workspace]
+  =/  granted  `(list tool-grant:h)`~[%subagents %tlon %workspace]
   =/  lanes  (my ~[['source' (tlon-lane actor address ceiling)]])
   =/  with-grants
     |=  [s=current-state sid=@t]
@@ -1403,16 +1366,16 @@
     |=  [tools=(list tool-grant:h) grant=tool-grant:h]
     (lien tools |=(g=tool-grant:h =(g grant)))
   %+  ex-equal
-    !>  :~  [(holds parent %tlon) (holds parent %code) (holds parent %workspace)]
-            [(holds child %tlon) (holds child %code) (holds child %workspace)]
+    !>  :~  [(holds parent %tlon) (holds parent %workspace)]
+            [(holds child %tlon) (holds child %workspace)]
         ==
-  !>(~[[held held &] [held held &]])
+  !>(~[[held &] [held &]])
 ++  guest-ceiling  `(list tool-grant:h)`~[%subagents %workspace %tlon-read %tlon-write]
 ++  test-subagent-stays-within-its-parent-conversations-ceiling
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-delegated | ~bus bus-dm `guest-ceiling)
   (ex-delegated | ~bus room `guest-ceiling)
-++  test-owner-and-owner-subagents-keep-tlon-and-code
+++  test-owner-and-owner-subagents-keep-tlon
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-delegated & ~nec owner-dm ~)
   (ex-delegated & ~nec room ~)

@@ -21,7 +21,7 @@
 ::  collection has an entry whose fields are set.
 ++  populated
   ^-  current-state
-  :*  %1
+  :*  %2
       [~2026.11.1 [1.200 340]]
       `'America/Los_Angeles'
       (my ~[[%'AGENTS.md' 'Agents layer.'] [%'SOUL.md' 'Soul layer.']])
@@ -65,7 +65,6 @@
       `(legacy-config 'peer-base' openai-legacy 'Peer system.')
       (my ~[[0v2e ['alpha' 'call-ask' ~bus]]])
       (my ~[['peer--~bus' ~[[~bus 0v2f]]]])
-      (my ~[[~.job-1 ['alpha' 'call-job' ~2026.11.9]]])
       'fixture-api-key'
       (my ~[['alpha' ['conn-1' s+'req-1' 3]]])
       (my ~[['conn-1' 5]])
@@ -80,7 +79,6 @@
       (oauth-state 'openai' 5)
       [%brave 'https://search.example']
       (my ~[[['alpha' 'call-search'] %searxng]])
-      (my ~[['alpha' ~s45]])
   ==
 ::  The Tlon hand's current saved shape, populated as above. The hand is
 ::  disabled, so its reload starts no subscriptions.
@@ -270,11 +268,35 @@
 ::
 ::  Historical shapes, each a projection of the populated head state.
 ::
+::  The last shape with run_js: a running job, a conversation's time limit,
+::  and the %code grant saved in each place the upgrade drops it from.
+++  project-1
+  ^-  state-1
+  =/  p  populated
+  =/  code  |=(tools=(list tool-grant:h) (snoc tools %code))
+  :*  %1
+      token-usage.p  owner-timezone.p  prompts.p  knowledge.p  model-contexts.p
+      runners.p  model-defaults-set.p  xai-auth.p  hosted.p  workspace.p
+      work-controls.p  project-clients.p  workspace-search.p  workspace-notes.p
+      (~(run by schedules.p) |=(job=schedule:cron job(tools (code tools.job))))
+      schedule-wake.p  local-mcp-seen.p  local-mcp.p  peer-receipts.p  peer-active.p
+      remote-access.p  announced-access.p  welcome-seen.p  peer-budget-resets.p
+      peer-limits.p  summary-models.p  corpus.p  corpus-wake.p  modified.p  sessions.p
+      timers.p  subs.p  skills.p  staged.p  rehearsals.p
+      (~(run by peers.p) |=(grant=peer-grant:h grant(tools (code tools.grant))))
+      (bind peer-base.p |=(=config:h config(tools (code tools.config))))
+      asks.p  serving.p
+      (my ~[[~.job-1 ['alpha' 'call-job' ~2026.11.9]]])
+      api-key.p  acp-prompts.p  acp-through.p  provider-keys.p  model-requests.p
+      next-model-request.p  defaults.p(tools (code tools.defaults.p))  mcp-servers.p
+      streams.p  hands.p  openai-auth.p  search-config.p  search-requests.p
+      (my ~[['alpha' ~s45]])
+  ==
 ::  The last shape saved under %0: before the month's tokens were counted
 ::  and the owner's timezone was saved.
 ++  project-0
   ^-  state-0
-  [%0 +>+:populated]
+  [%0 +>+:project-1]
 ++  project-p0
   ^-  state-p0
   =/  p  project-0
@@ -387,10 +409,6 @@
   ^-  current-state
   =/  e  expected-c0
   e(runners *state:runner)
-++  expected-le
-  ^-  current-state
-  =/  e  expected-r0
-  e(js-timeouts ~)
 ::
 ++  test-populated-state-is-populated
   ;:  weld
@@ -405,6 +423,8 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-1-upgrade-drops-run-js-jobs-limits-and-code-grants-and-keeps-every-field
+  (expect-reload !>(project-1) expected-current)
 ++  test-state-0-upgrade-starts-an-empty-ledger-and-no-timezone-and-keeps-every-field
   (expect-reload !>(project-0) expected-0)
 ::  The layers and the inherited text are both saved; the load derives the
@@ -498,8 +518,9 @@
   (expect-reload !>(project-c0) expected-c0)
 ++  test-state-r0-upgrade-keeps-every-field
   (expect-reload !>(project-r0) expected-r0)
+::  The run_js time limits it lacked are dropped again on the way up.
 ++  test-state-le-upgrade-keeps-every-field
-  (expect-reload !>(project-le) expected-le)
+  (expect-reload !>(project-le) expected-r0)
 ::
 ++  expect-reload
   |=  [saved=vase expected=current-state]
