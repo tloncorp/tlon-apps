@@ -7,9 +7,11 @@
 |%
 ::  Keep provider byte accounting out of the semantic reducer. This gate is
 ::  evaluated only if replay says inference can run, preserving cheap polls.
+::  .reference is the request's transient source material, counted as the
+::  request will carry it.
 ::
 ++  next
-  |=  [=view:h skills=(map @t skill:h) log=(list event:h)]
+  |=  [=view:h skills=(map @t skill:h) log=(list event:h) reference=(unit @t)]
   ^-  (unit step:h)
   ::  The current model's window determines the trigger, including after a
   ::  model switch. Idle polls and tool waits never evaluate the lazy estimate.
@@ -17,7 +19,7 @@
   =/  budget  (input-budget:context max-context.config.view)
   =/  next
     %+  decide:head  view(max-context.config budget)
-    |=(~ (est-tokens:provider view skills log))
+    |=(~ (est-tokens:provider view skills log reference))
   ?.  ?=([~ %turn *] next)  next
   ::  Finish a ready hierarchy group before the next real model turn, never
   ::  on idle polling. The per-input attempt budget also bounds this work.
@@ -28,9 +30,9 @@
   ::  Compare bytes: the token estimate rounds, so a shrink of a few bytes
   ::  could count as none.
   ::
-  =/  rejected  (rejected-size view skills log)
+  =/  rejected  (rejected-size view skills log reference)
   ?~  rejected  next
-  ?:  (lth (encoded-bytes:provider view %turn skills) u.rejected)  next
+  ?:  (lth (encoded-bytes:provider view %turn skills reference) u.rejected)  next
   `[%halt (overflow:head 'compaction did not make the request smaller')]
 ::  The newest turn request since the last admission or explicit Retry, if a
 ::  provider rejected it for size, and whether a compaction completed since.
@@ -55,9 +57,11 @@
 ::  Measure the turn request a provider rejected for size, when compaction
 ::  completed after that rejection and the route has not changed since. An
 ::  admission or an explicit Retry ends the search, so they always dispatch.
+::  Both sides carry the current request's transient memory, tools and
+::  reference, which the rejected request's log does not hold.
 ::
 ++  rejected-size
-  |=  [=view:h skills=(map @t skill:h) log=(list event:h)]
+  |=  [=view:h skills=(map @t skill:h) log=(list event:h) reference=(unit @t)]
   ^-  (unit @ud)
   =/  found  (refused log)
   ?.  &(?=(^ found) compacted.u.found)  ~
@@ -74,13 +78,13 @@
   =/  sent  (play:head dispatched)
   =.  memory.sent  memory.view
   =.  tools.config.sent  tools.config.view
-  `(encoded-bytes:provider sent %turn skills)
+  `(encoded-bytes:provider sent %turn skills reference)
 ::
 ++  inspect
   |=  [=session:h skills=(map @t skill:h)]
   ^-  [revision=@ud =view:h next=(unit step:h)]
   =/  =view:h  (play:head log.session)
-  [(lent log.session) view (next view skills log.session)]
+  [(lent log.session) view (next view skills log.session ~)]
 ::
 ++  branch
   |=  [from=session-id:h =session:h at=@ud]
