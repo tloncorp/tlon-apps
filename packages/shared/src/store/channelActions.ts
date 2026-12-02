@@ -487,13 +487,31 @@ function channelContentConfigurationForChannelType(
   throw new Error('Unknown channel type');
 }
 
+/** A workspace's main chat stays; another chat has to take its place first. */
+export class MainChatDeleteError extends Error {
+  constructor() {
+    super('Set another chat as the main chat before deleting this one.');
+    this.name = 'MainChatDeleteError';
+  }
+}
+
 export async function deleteChannel({
   channelId,
   groupId,
+  allowMainChat = false,
 }: {
   channelId: string;
   groupId: string;
+  /** For undoing a channel this client just made and couldn't finish. */
+  allowMainChat?: boolean;
 }) {
+  if (!allowMainChat) {
+    const group = await db.getGroup({ id: groupId });
+    if (logic.getProjectMainChat(group)?.id === channelId) {
+      throw new MainChatDeleteError();
+    }
+  }
+
   logger.trackEvent(
     AnalyticsEvent.ActionDeleteChannel,
     logic.getModelAnalytics({

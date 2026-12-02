@@ -728,7 +728,10 @@ export function ChannelOptionsSheetContent({
   const projectPinActions = useProjectPinActions({ channel, group });
 
   const currentUserIsChannelHost = channel.currentUserIsHost ?? false;
-  const channelActionCapabilities = utils.getChannelActionCapabilities(channel);
+  const channelActionCapabilities = utils.getChannelActionCapabilities(
+    channel,
+    group
+  );
 
   const groupTitle = utils.useGroupTitle(group) ?? 'workspace';
   const isSingleChannelGroup = group?.channels?.length === 1;
@@ -844,14 +847,15 @@ export function ChannelOptionsSheetContent({
               action: wrappedAction.bind(null, onPressChannelTemplate),
             },
           ],
-        currentUserIsChannelHost && [
-          'negative',
-          {
-            title: 'Cannot leave channel',
-            description: 'Host (you) must delete to leave',
-            disabled: true,
-          },
-        ],
+        currentUserIsChannelHost &&
+          channelActionCapabilities.canDelete && [
+            'negative',
+            {
+              title: 'Cannot leave channel',
+              description: 'Host (you) must delete to leave',
+              disabled: true,
+            },
+          ],
         !currentUserIsChannelHost &&
           channelActionCapabilities.canLeave && [
             'negative',
@@ -881,6 +885,7 @@ export function ChannelOptionsSheetContent({
       hooksPreview,
       onPressChannelTemplate,
       currentUserIsChannelHost,
+      channelActionCapabilities.canDelete,
       channelActionCapabilities.canLeave,
       leaveChannel,
     ]
