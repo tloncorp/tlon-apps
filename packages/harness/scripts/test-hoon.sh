@@ -29,11 +29,13 @@ then
 fi
 
 # Deal the heavy integration files round-robin across shards (sorted bytewise so
-# every machine deals them alike). When sharded across N >= 2 shards, shard 1
-# also runs the fast unit suites (native-harness and native-mcp).
+# every machine deals them alike). Only files that define test- arms are run;
+# helper/benchmark cores like harness-memory-benchmark.hoon have none and would
+# report 0 ok on their own. When sharded across N >= 2 shards, shard 1 also runs
+# the fast unit suites (native-harness and native-mcp).
 function integration_files
 {
-  printf '%s\n' desk/tests-integration/*.hoon | LC_ALL=C sort
+  grep -lE '^\+\+  test-' desk/tests-integration/*.hoon | LC_ALL=C sort
 }
 
 function in_shard
@@ -164,7 +166,7 @@ then
       name=$(basename "$file" .hoon)
       matches "$name" && native zod harness "%tests %$name" "native-$name"
     done
-    for file in desk/tests-integration/*.hoon
+    for file in $(integration_files)
     do
       name=$(basename "$file" .hoon)
       matches "$name" && native zod harness "%tests-integration %$name" "integration-$name"
