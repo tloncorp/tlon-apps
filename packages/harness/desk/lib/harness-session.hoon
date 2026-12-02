@@ -7,8 +7,9 @@
 |%
 ::  What the session's settings are now: the model settings of the turn
 ::  under way, else its recorded configuration's, else those of .defaults;
-::  instructions and tools as recorded. A failure stops the turn's settings
-::  applying; the next input or retry starts a turn afresh.
+::  instructions resolved from .defaults + prompt-suffix unless pinned; tools
+::  as recorded. A failure stops the turn's settings applying; the next input
+::  or retry starts a turn afresh.
 ::
 ++  resolve-view
   |=  [stored=stored-view:h defaults=config:h]
