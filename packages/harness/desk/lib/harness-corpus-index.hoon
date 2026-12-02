@@ -54,22 +54,56 @@
         =/  part=@t  (crip (flop cur))
         $(chars t.chars, cur ~, parts ?:(=(part word) parts [part parts]))
       $(chars t.chars, cur [i.chars cur])
-::  Corpus indexing terms: drop stopwords and >64-byte tokens, and add
-::  sub-parts of hyphen/underscore compounds. +tokenize stays unchanged for
-::  shared callers such as harness-memory-index.
+::  Single-pass corpus indexer: drops stopwords and >64-byte tokens and emits
+::  >=2-byte sub-parts of hyphen/underscore compounds without re-tripping words.
+::  +tokenize stays unchanged for shared callers such as harness-memory-index.
 ++  index-terms
   |=  texts=(list @t)
   ^-  (set @t)
-  =/  raw=(list @t)  ~(tap in (tokenize texts))
-  %+  roll  raw
-  |=  [word=@t out=(set @t)]
-  ?:  (gth (met 3 word) max-term-bytes)  out
-  ?:  (~(has in stopwords) word)  out
-  =.  out  (~(put in out) word)
-  %+  roll  (split-compound word)
-  |=  [part=@t acc=_out]
-  ?:  |((lth (met 3 part) 2) (~(has in stopwords) part))  acc
-  (~(put in acc) part)
+  %+  roll  texts
+  |=  [text=@t terms=(set @t)]
+  (index-text text terms)
+++  index-text
+  |=  [text=@t terms=(set @t)]
+  ^-  (set @t)
+  =/  put-part
+    |=  [rev=tape acc=(set @t)]
+    ^-  (set @t)
+    ?~  rev  acc
+    =/  p=@t  (crip (flop rev))
+    ?:  |((lth (met 3 p) 2) (gth (met 3 p) max-term-bytes) (~(has in stopwords) p))
+      acc
+    (~(put in acc) p)
+  =/  flush
+    |=  [rev=tape part=tape compound=? acc=(set @t)]
+    ^-  (set @t)
+    ?~  rev  acc
+    =/  w=@t  (crip (flop rev))
+    ?:  (gth (met 3 w) max-term-bytes)  acc
+    =?  acc  !(~(has in stopwords) w)
+      (~(put in acc) w)
+    ?.  compound  acc
+    (put-part part acc)
+  =/  chars=tape  (trip (lower-text text))
+  =|  word=tape
+  =|  part=tape
+  =/  compound=?  |
+  |-  ^-  (set @t)
+      ?~  chars  (flush word part compound terms)
+      =/  c=@  i.chars
+      ?:  |(=('-' c) =('_' c))
+        =/  next-terms=(set @t)
+          ?:(?=(~ word) terms (put-part part terms))
+        $(chars t.chars, word [c word], part ~, compound &, terms next-terms)
+      ?:  (term-char c)
+        $(chars t.chars, word [c word], part [c part])
+      %=  $
+        chars  t.chars
+        word  ~
+        part  ~
+        compound  |
+        terms  (flush word part compound terms)
+      ==
 ++  query-needles
   |=  query=@t
   ^-  (list @t)
@@ -137,10 +171,11 @@
 ++  put-document-faceted
   |=  [idx=index =ref:gs sent=@da author=@t texts=(list @t) facets=(list @t)]
   ^-  index
-  =/  raw-terms=(set @t)  (tokenize texts)
-  ?:  =(~ raw-terms)  (remove-document idx ref)
   =/  indexed=(set @t)  (index-terms texts)
-  =/  doc-terms=(set @t)  ?:(=(~ indexed) raw-terms indexed)
+  =/  doc-terms=(set @t)
+    ?^  indexed  indexed
+    (tokenize texts)
+  ?:  =(~ doc-terms)  (remove-document idx ref)
   =/  =thread  [scope.ref at.ref]
   =/  thread-live=(map (unit @ud) @ud)
     (fall (~(get by live.idx) thread) *(map (unit @ud) @ud))
