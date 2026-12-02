@@ -238,20 +238,17 @@
   ?>  ?=([~ %o *] fields)
   (expect-eq !>(|) !>((~(has by p.u.fields) 'pins')))
 ++  test-pins-stop-at-eight
-  =/  eight
-    %-  crip
-    ;:  weld
-      "\{\"version\":2,\"pins\":["
-      %-  zing
-      %+  join  ","
-      (turn (gulf 1 8) |=(n=@ud "\"chat/~nec/c{(scow %ud n)}\""))
-      "]}"
-    ==
+  =/  pins=@t
+    %+  rap  3
+    %+  turn  (gulf 1 8)
+    |=  n=@ud
+    (rap 3 ?:(=(1 n) '' ',') '"chat/~nec/c' (scot %ud n) '"' ~)
+  =/  eight=@t  (rap 3 '{"version":2,"pins":[' pins ']}' ~)
   (expect-eq !>(%full) !>(-:(with-pin:p `eight ideas &)))
 ++  test-a-config-this-cannot-read-is-left-alone
   =/  blobs=(list @t)
     :~  '{"version":3,"pins":[]}'  'project'  '[]'  '{"version":"2"}'
-        (rap 3 '{"version":2,"x":"' (crip (reap 66.000 'a')) '"}' ~)
+        (rap 3 '{"version":2,"x":"' (rap 3 (reap 66.000 'a')) '"}' ~)
     ==
   %-  zing
   %+  turn  blobs
