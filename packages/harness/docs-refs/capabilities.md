@@ -64,8 +64,12 @@ Tools depend on the conversation's permissions. `current_time` is always availab
 | JavaScript | Opt-in execution with broad host access |
 
 Defaults enable broad ship, web, and Tlon access. Configure MCP servers and
-JavaScript separately. Review permissions before connecting external participants;
-access to a tool is not approval for every action it can perform.
+JavaScript separately. A Tlon conversation's turns are not offered Clay, skill
+authoring, Peers or the internal Workspace tool, whatever its grants, and a
+schedule made there does not save them. A schedule keeps the tools it saved
+when it was made, so one that saved them still has them. Review permissions
+before connecting external participants; access to a tool is not approval for
+every action it can perform.
 
 See [trust boundaries](architecture.md#trust-boundaries),
 [MCP configuration](integrations.md#mcp-client-configuration),
