@@ -86,6 +86,30 @@
       (expect-eq !>(3) !>((lent p.subscription)))
       (expect-eq !>(4) !>((lent p.chat)))
   ==
+++  test-responses-turn-shows-the-answered-message-images-after-its-text
+  =/  hotdog  'https://storage.example.com/hotdog.png'
+  =/  v=view:h  *view:h
+  =.  config.v  cfg
+  =.  items.v  ~[[%user (rap 3 '[Image: ' hotdog ']' ~)]]
+  =/  latest
+    |=  =view:h
+    =/  input  (need (get:j (payload:hp view %turn ~) 'input'))
+    ?>  ?=([%a ^] input)
+    (rear p.input)
+  =/  expected
+    %-  need
+    %-  de:json:html
+    %+  rap  3
+    :~  '{"role":"user","content":[{"type":"input_text","text":"[Image: '  hotdog
+        ']"},{"type":"input_image","image_url":"'  hotdog  '"}]}'
+    ==
+  ;:  weld
+      (expect-eq !>(expected) !>((latest v)))
+      (expect-eq !>(expected) !>((latest v(url.config device-url:auth))))
+      %+  expect-eq
+        !>((responses-message:hp 'user' (rap 3 '[Image: ' hotdog ']' ~)))
+      !>((latest v(url.config 'https://cli-chat-proxy.grok.com/v1/responses')))
+  ==
 ++  test-stale-reasoning-is-not-admitted
   =/  v
     %-  play:hl

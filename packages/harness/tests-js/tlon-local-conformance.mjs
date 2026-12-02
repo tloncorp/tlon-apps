@@ -14,13 +14,19 @@ assert.ok(peerUrl && process.env.PEER_COOKIE)
 const fields = (await readFile(process.env.PEER_COOKIE, 'utf8')).split('\n').find((r) => /\turbauth-~/.test(r)).split('\t')
 const peerCookie = `${fields[5]}=${fields[6]}`, peer = fields[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length), marker = `local-${randomUUID()}`
-const client = new Client(), errors = []
-let originals, job, firedJob, modelCalls = 0
+const client = new Client(), errors = [], shown = []
+const hotdog = `https://storage.example.com/${marker}/hotdog.png`, vision = 'deepseek/deepseek-v4.1-flash-1017'
+let originals, job, firedJob, modelCalls = 0, imageSession
 const server = createServer(async (req, res) => {
   try {
     const raw = await readText(req)
     const body = JSON.parse(raw), last = body.messages.findLastIndex((m) => m.role === 'user')
     modelCalls++
+    if (raw.includes(hotdog)) {
+      shown.push({ model: body.model, messages: body.messages })
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: `${marker}-hot-dog` } }] }))
+    }
     const receipt = body.messages.slice(last + 1).find((m) => m.role === 'tool')
     if (receipt) job = JSON.parse(receipt.content)
     const message = receipt ? { role: 'assistant', content: `${marker}-accepted` } : {
@@ -41,6 +47,20 @@ async function until(label, read) {
   }
   throw new Error(`Timed out: ${label}`)
 }
+async function dm(content) {
+  const da = (((BigInt(Date.now()) * (1n << 64n)) / 1000n) + 170141184475152167957503069145530368000n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  const sent = await fetch(`${peerUrl}/~/channel/${marker}`, { method: 'PUT', headers: { cookie: peerCookie, 'content-type': 'application/json' }, body: JSON.stringify([{
+    id: Date.now(), action: 'poke', ship: peer.slice(1), app: 'chat', mark: 'chat-dm-action-2', json: { ship, diff: { id: `${peer}/${da}`, delta: { add: { time: null, essay: {
+      content, author: peer, sent: Date.now(), kind: '/chat', meta: null, blob: null,
+    } } } } },
+  }]), signal: AbortSignal.timeout(15000) })
+  assert.ok(sent.ok)
+}
+const reply = (text) => until(`native reply ${text} at peer`, async () => {
+  const response = await fetch(`${peerUrl}/~/scry/chat/v4/dm/${ship}/writs/newest/32/light.json`, { headers: { cookie: peerCookie }, signal: AbortSignal.timeout(15000) })
+  assert.ok(response.ok)
+  return Object.values((await response.json()).writs || {}).find((row) => authorShip(row.essay?.author) === ship && JSON.stringify(row.essay.content).includes(text))
+})
 try {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve)); await client.start()
   originals = { defaults: await client.call('harness/defaults'), policy: (await client.call('harness/tlon')).policy }
@@ -49,20 +69,10 @@ try {
   assert.equal(status.lens.enabled, false)
   await assert.rejects(client.call('harness/tlon/lens/retry'), /Enable Context Lens/)
   await client.call('harness/tlon/watch')
-  const da = (((BigInt(Date.now()) * (1n << 64n)) / 1000n) + 170141184475152167957503069145530368000n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-  const sent = await fetch(`${peerUrl}/~/channel/${marker}`, { method: 'PUT', headers: { cookie: peerCookie, 'content-type': 'application/json' }, body: JSON.stringify([{
-    id: 1, action: 'poke', ship: peer.slice(1), app: 'chat', mark: 'chat-dm-action-2', json: { ship, diff: { id: `${peer}/${da}`, delta: { add: { time: null, essay: {
-      content: [{ inline: [`${marker}: schedule a reminder for tomorrow, then confirm.`] }], author: peer, sent: Date.now(), kind: '/chat', meta: null, blob: null,
-    } } } } },
-  }]), signal: AbortSignal.timeout(15000) })
-  assert.ok(sent.ok)
-  const reply = await until('native reply at peer', async () => {
-    const response = await fetch(`${peerUrl}/~/scry/chat/v4/dm/${ship}/writs/newest/32/light.json`, { headers: { cookie: peerCookie }, signal: AbortSignal.timeout(15000) })
-    assert.ok(response.ok)
-    return Object.values((await response.json()).writs || {}).find((row) => authorShip(row.essay?.author) === ship && JSON.stringify(row.essay.content).includes(`${marker}-accepted`))
-  })
-  assert.equal(reply.essay.blob, null)
-  assertBotAuthor(reply.essay.author, ship)
+  await dm([{ inline: [`${marker}: schedule a reminder for tomorrow, then confirm.`] }])
+  const accepted = await reply(`${marker}-accepted`)
+  assert.equal(accepted.essay.blob, null)
+  assertBotAuthor(accepted.essay.author, ship)
   assert.ok(job?.id)
   const cancelled = (await client.call('harness/cron/cancel', { id: job.id })).find((row) => row.id === job.id)
   assert.equal(cancelled.state, 'cancelled'); assert.equal(cancelled.remaining, 1)
@@ -88,7 +98,28 @@ try {
   assert.equal(modelCalls, beforeCalls, 'literal reminder performs no inference')
   await client.call('harness/cron/clear', { id: firedJob.id }); firedJob = null
   console.log('PASS native DM reply, cancelled unused reminder reclaimed, preserved conversation evidence, shared-head reminder delivered through Tlon without inference')
+  // On a Chat Completions route that takes images, the request for a DM with
+  // an image shows the image after the message's text; history keeps text.
+  for (const sessionId of (await client.call('harness/tlon')).sessions) {
+    if (JSON.stringify(await client.call('harness/session/snapshot', { sessionId })).includes(`${marker}: schedule`))
+      imageSession = { sessionId, config: await client.call('harness/session/config', { sessionId }) }
+  }
+  assert.ok(imageSession, 'the DM conversation')
+  await client.call('harness/session/configure', { sessionId: imageSession.sessionId, config: { ...imageSession.config, key: '', model: vision } })
+  await dm([{ inline: [`${marker}: what is this?`] }, { block: { image: { src: hotdog, height: 0, width: 0, alt: 'lunch' } } }])
+  await reply(`${marker}-hot-dog`)
+  assert.ok(shown.length, 'the model received the image turn')
+  const latest = shown[0].messages.at(-1)
+  assert.equal(shown[0].model, vision)
+  assert.equal(latest.role, 'user')
+  assert.equal(latest.content[0].type, 'text')
+  assert.ok(latest.content[0].text.includes(`[Image: lunch - ${hotdog}]`))
+  assert.deepEqual(latest.content.slice(1), [{ type: 'image_url', image_url: { url: hotdog } }])
+  const history = JSON.stringify(await client.call('harness/session/snapshot', { sessionId: imageSession.sessionId }))
+  assert.ok(history.includes(`[Image: lunch - ${hotdog}]`) && !history.includes('image_url'), 'the conversation keeps the image as text')
+  console.log('PASS a DM image reaches a model route that takes images, after the message text, and history keeps text')
 } finally {
+  if (imageSession) await client.call('harness/session/configure', { sessionId: imageSession.sessionId, config: { ...imageSession.config, key: '' } }).catch(() => {})
   if (job?.id) await client.call('harness/cron/cancel', { id: job.id }).catch(() => {})
   if (firedJob?.id) await client.call('harness/cron/cancel', { id: firedJob.id }).catch(() => {})
   if (originals) {

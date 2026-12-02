@@ -203,6 +203,18 @@ event envelope behind the same session boundary. API and device credentials
 are separate; device tokens renew on use on the ship. See
 [authentication](acp.md#provider-authentication).
 
+A hand names an image in a user message as text, `[Image: alt - url]` or
+`[Image: url]`. On a route that takes image input, each request of a turn
+also shows the model up to four images named in the message the turn answers,
+by their public URLs, after that message's text: Anthropic, the OpenAI
+Responses API, ChatGPT Codex Responses, and the Chat Completions route with
+DeepSeek Flash 1017. A connected runner's route and the Grok Responses route
+get none. An image qualifies when its URL is HTTPS, holds no whitespace or
+credentials, is at most 2,048 bytes and its path ends in `.png`, `.jpg`,
+`.jpeg`, `.gif` or `.webp`. Earlier messages' images, checkpoints and memory
+requests are not shown, and the conversation keeps only the text, so the
+provider fetches the image from its URL.
+
 New conversations snapshot the durable agent defaults and may then diverge.
 Their system instructions are the default instructions' named layers,
 composed in a fixed order; see
