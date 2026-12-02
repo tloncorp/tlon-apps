@@ -351,6 +351,50 @@ SHIP_URL=http://localhost:8081 SHIP_COOKIE=/path/to/auth-cookie.txt \
 Keep cookie files private, use unique fixtures, and run conflicting settings
 tests separately. Cleanup cannot erase remote messages or retained audit records.
 
+### Turn tracing and run health
+
+Use a dedicated fake ship with the current Groups and Harness desks. Start a
+local OTLP/HTTP collector that exports logs to Loki and spans to Tempo.
+`grafana/otel-lgtm:0.11.16` provides the collector, both stores and Grafana.
+With the collector in the ship's network namespace, configure the ship in Dojo:
+
+```hoon
+:logs &log-action-1 [%set-otel `'http://127.0.0.1:4318/v1/logs']
+```
+
+Run the fixtures from the Harness package in the fake ships' network namespace.
+They use a scripted model on loopback, Loki on port 3100 and Tempo on port 3200.
+Pass the ship URLs, Netscape cookie filenames and bot pier as arguments:
+
+```sh
+node tests-js/turn-tracing.mjs http://127.0.0.1:9090 zod.cookie
+node tests-js/run-health.mjs http://127.0.0.1:9090 zod.cookie http://127.0.0.1:9091 nec.cookie zod
+```
+
+The tracing fixture follows two prompts in one session from their Loki records
+to distinct Tempo root spans. The health fixture uses a second ship to send
+messages and exercises scheduled prompts, intentional silence and an execution
+failure. It temporarily suspends the bot's Chat agent to exercise a missing
+acknowledgement. It checks all five panel queries and prints the time range.
+
+Import the dashboard into the local Grafana instance with its `loki` and
+`tempo` data sources:
+
+```sh
+node fixtures/observability/dashboard.mjs |
+  curl --fail-with-body -H 'Content-Type: application/json' \
+    --data-binary @- http://127.0.0.1:3000/api/dashboards/db
+```
+
+The dashboard groups settled interactive turns by result and scheduled model
+prompts by hashed schedule identity. Literal reminders have no model execution.
+Duration includes queue time between admission and settlement. Delivery is
+measured separately. Intentional silence requests zero sends, while a failed
+execution can deliver a failure notice. The latest requested attempt and its
+most advanced receipt determine delivery status. Missing acknowledgements stay
+uncertain. Untracked notices and operator reconciliation are outside this
+measure. Each unhealthy run links to its Tempo trace.
+
 ### Practical goal acceptance
 
 `tests-js/work-goal-practical.mjs` gives one supply-planning request to a real

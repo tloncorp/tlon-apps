@@ -37,7 +37,7 @@
 ++  test-card-uses-shared-sink-without-private-session-name
   =/  =bowl:gall  *bowl:gall
   =.  bowl  bowl(our ~zod)
-  =/  cards  (event:observe bowl 'PRIVATE_SESSION' [%llm-failed 1 'PRIVATE_KEY'])
+  =/  cards  (event:observe bowl 'PRIVATE_SESSION' [%llm-failed 1 'PRIVATE_KEY'] ~)
   =/  card  (snag 0 cards)
   ?>  ?=([%pass [%telemetry ~] %agent [@ %logs] %poke %log-action-1 *] card)
   =/  action  !<(a-log:l +127.card)

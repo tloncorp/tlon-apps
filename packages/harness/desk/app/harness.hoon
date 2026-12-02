@@ -4226,9 +4226,19 @@
       %observe  `sid:(need (~(get by bindings.hands) binding.action))
       %enable  `sid:(need (~(get by bindings.hands) id.action))
     ==
-  ?~  sid  [[%& result.p.accepted] ~ state]
+  ?~  sid
+    [[%& result.p.accepted] (observe-hand-receipt action before) state]
   =^  cards  state  (hand-pump u.sid)
   [[%& result.p.accepted] (weld stopped cards) state]
+++  observe-hand-receipt
+  |=  [action=action:hh before=state:hh]
+  ^-  (list card)
+  ?.  ?=(%receipt-at -.action)  ~
+  ?.  =(['tlon' 'harness-tlon'] [hand.action worker.action])  ~
+  =/  old  (~(got by outbox.before) effect.action)
+  ?:  =(status.old status.action)  ~
+  =/  input  (~(got by observations.hands) input.old)
+  ~[(delivery:observe bowl sid.old input.old at.input attempt.action status.action)]
 ::  Admit queued work only at a session boundary. Immediate admission and
 ::  pumping share one event; its state commits before external effects run.
 ++  hand-pump
@@ -4450,8 +4460,10 @@
   =/  current  (~(get by sessions) sid)
   ?~  current  `state
   =/  unmentioned  (unmentioned-turn sid)
-  =/  result  (outcome-for:hl |((quiet-turn sid) unmentioned) log.u.current)
+  =/  scheduled  (quiet-turn sid)
+  =/  result  (outcome-for:hl |(scheduled unmentioned) log.u.current)
   ?~  result  `state
+  =/  observed  (execution:observe bowl sid log.u.current u.result %hand scheduled)
   ::  A silent turn is finished with nothing to publish, and so is a failure
   ::  on a message the bot may leave unanswered. A scheduled run's failure
   ::  is published: retrying the schedule reads it.
@@ -4462,7 +4474,8 @@
     =:  hands  db.finished
         hand-index  index.finished
       ==
-    (hand-pump sid)
+    =^  pumped  state  (hand-pump sid)
+    [(weld observed pumped) state]
   ::  Public hands receive a safe failure description, not private diagnostics.
   =/  body=@t
     ?-  -.u.result
@@ -4478,7 +4491,8 @@
   =:  hands  db.finished
       hand-index  index.finished
     ==
-  (hand-pump sid)
+  =^  pumped  state  (hand-pump sid)
+  [(weld observed pumped) state]
 ::
 ::  Native commands converge here, including commands decoded from ACP.
 ::  Changes to a session and its runtime bookkeeping commit in one Gall event.
@@ -6063,7 +6077,7 @@
   |-
   ^-  [(list card) session:h]
   ?~  events  [(flop reversed) session]
-  =.  reversed  (weld (event:observe bowl sid i.events) reversed)
+  =.  reversed  (weld (event:observe bowl sid i.events log.session) reversed)
   %=  $
     events  t.events
     log.session  [i.events log.session]
@@ -6817,7 +6831,8 @@
     =/  stop=@t  (acp-stop-reason:wire-codec log.u.found)
     =/  result=json  (pairs:enjs:format ~[['stopReason' %s stop]])
     (acp-result-card:wire-codec connection.u.prompt request-id.u.prompt result)
-  [(snoc updates finish) state]
+  =/  observed  (execution:observe bowl sid log.u.found u.outcome %acp |)
+  [(weld (snoc updates finish) observed) state]
 ::
 ::
 ++  settle-sub

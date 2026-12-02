@@ -5008,6 +5008,7 @@
           (cron-lane-live sid.publication)
       ==
     =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed ''])
+    =.  cor  (observe-request hands publication attempt)
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
   ::  Nothing has been sent, so a reply the bot chose not to give, or a
   ::  failure notice it need not give, is abandoned at this attempt. The
@@ -5038,7 +5039,7 @@
         (~(has by records.lens) input.publication)
     ==
     `(pointer:lens-codec our.bowl input.publication blob)
-  %-  emit
+  %-  emit:(observe-request hands publication attempt)
   %:  publish:messenger
     /publish/(scot %uv id)/(scot %ud attempt)
     to.u.lane
@@ -5046,6 +5047,11 @@
     last-sent
     blob
   ==
+++  observe-request
+  |=  [hands=state:hh publication=publication:hh attempt=@ud]
+  ^+  cor
+  =/  input  (~(got by observations.hands) input.publication)
+  (emit (delivery:observe bowl sid.publication input.publication at.input attempt %requested))
 ::  The external values of a claimed delivery being abandoned unsent: a
 ::  publication the bot may leave unsent, and a failure notice withheld from
 ::  a channel for the owner. An ordinary claim's is empty.
