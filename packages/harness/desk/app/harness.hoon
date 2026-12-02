@@ -186,6 +186,8 @@
           =/  revision=json
             (pairs:enjs:format ~[['revision' (numb:enjs:format writes.workspace)]])
           (snoc cards [%give %fact ~[/workspace-events] %json !>(revision)])
+        =?  cards  !=(queue.before-hands queue.hands)
+          (weld cards (queued:observe bowl before-hands hands))
         ?:  =(before-sessions sessions)  [cards this]
         =^  spans  trace-clocks  (track:observe bowl trace-clocks before-sessions cards)
         [(weld cards spans) this]
@@ -2771,6 +2773,8 @@
     =^  stopped  state
       (stop-schedule id (~(got by schedules) id) %paused p.result.admitted)
     $(pending t.pending, cards :(weld cards cards.admitted stopped))
+  =?  cards  =(%prompt kind.job)
+    [(schedule-start:observe bowl run-sid.job input next.job) cards]
   $(pending t.pending, cards (weld cards cards.admitted))
 ::  Keep one wake for the earliest runnable schedule. Busy or overdue jobs
 ::  wait briefly so polling cannot spin while their hand finishes a turn.
@@ -4258,17 +4262,25 @@
       %enable  `sid:(need (~(get by bindings.hands) id.action))
     ==
   ?~  sid
-    [[%& result.p.accepted] (observe-hand-receipt action before) state]
+    [[%& result.p.accepted] (observe-hand-action action before) state]
   =^  cards  state  (hand-pump u.sid)
   [[%& result.p.accepted] (weld stopped cards) state]
-++  observe-hand-receipt
+++  observe-hand-action
   |=  [action=action:hh before=state:hh]
   ^-  (list card)
+  =/  changed=(unit input-id:h)
+    ?+  -.action  ~
+      %retry  `effect.action
+      %resolve  `effect.action
+      %receipt  `effect.action
+    ==
+  ?^  changed  (handoff:observe bowl hands u.changed)
   ?.  ?=(%receipt-at -.action)  ~
-  ?.  =(['tlon' 'harness-tlon'] [hand.action worker.action])  ~
   =/  old  (~(got by outbox.before) effect.action)
   ?:  =(status.old status.action)  ~
   =/  input  (~(got by observations.hands) input.old)
+  ?.  =(['tlon' 'harness-tlon'] [hand.action worker.action])
+    (handoff:observe bowl hands effect.action)
   ~[(delivery:observe bowl sid.old input.old at.input attempt.action status.action)]
 ::  Admit queued work only at a session boundary. Immediate admission and
 ::  pumping share one event; its state commits before external effects run.
@@ -4524,6 +4536,7 @@
       %reply  body.u.result
     ==
   =/  finished  (finish-indexed:hd [hands hand-index] sid -.u.result body)
+  =.  observed  (weld observed (handoff:observe bowl db.finished u.id))
   =:  hands  db.finished
       hand-index  index.finished
     ==
@@ -4779,6 +4792,12 @@
   =^  fenced  state  (handle-action [%fence sid])
   =.  stopped  (weld stopped fenced)
   =/  detached  (detach-session-indexed:hd [hands hand-index] sid now.bowl)
+  =.  stopped
+    %+  roll  ~(tap in (~(dif in open.hand-index) open.index.detached))
+    |=  [id=input-id:h cards=(list card)]
+    =/  pub  (~(get by outbox.db.detached) id)
+    ?.  &(?=(^ pub) =(%abandoned status.u.pub))  cards
+    (weld (handoff:observe bowl db.detached id) cards)
   =:  hands  db.detached
       hand-index  index.detached
     ==

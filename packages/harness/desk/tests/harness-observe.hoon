@@ -1,4 +1,4 @@
-/-  h=harness, l=logs
+/-  h=harness, l=logs, hh=harness-hand
 /+  *test, observe=harness-observe, failure=harness-failure
 |%
 ++  test-routine-events-are-silent
@@ -47,6 +47,33 @@
       (expect-eq !>(1) !>((lent cards)))
       (expect !>(!(contains:failure data 'private')))
   ==
+++  test-withdrawn-queued-inputs-close-distinct-traces
+  =/  =bowl:gall  *bowl:gall
+  =.  bowl  bowl(our ~zod, now ~2026.9.17)
+  =/  db  *state:hh
+  =/  obs=observation:hh  ['binding' 'event' 'actor' 'private' now.bowl %queued]
+  =.  db
+    %=  db
+      bindings  (my ~[['binding' ['tlon' 'dm' 'sid' ~['actor'] &]]])
+      observations  (my ~[[0v1 obs] [0v2 obs(event 'other')]])
+      queue  ~[0v1 0v2]
+    ==
+  =/  cleared
+    db(queue ~, observations (~(run by observations.db) |=(o=observation:hh o(phase %cancelled))))
+  =/  cards  (queued:observe bowl db cleared)
+  =/  lines
+    %+  turn  cards
+    |=  c=card:agent:gall
+    ?>  ?=([%pass * %agent [@ %logs] %poke %log-action-1 *] c)
+    =/  action  !<(a-log:l +127.c)
+    ?>  ?=(%log -.action)
+    [line=event.action id=(~(got by (my data.action)) 'trace_id')]
+  ;:  weld
+      (expect-eq !>((lent lines)) !>(2))
+      (expect !>(!=(line:(snag 0 lines) line:(snag 1 lines))))
+      (expect !>(!=(id:(snag 0 lines) id:(snag 1 lines))))
+      (expect !>(=(~ (queued:observe bowl cleared cleared))))
+  ==
 ++  test-tools-starting-after-reload-keep-the-admitted-trace
   =/  =bowl:gall  *bowl:gall
   =.  bowl  bowl(our ~zod, now ~2026.9.17)
@@ -68,7 +95,9 @@
   =/  report  !<(span:l +127.c)
   =/  data  (my data.report)
   ;:  weld
-      (expect !>(=(~ unmeasured)))
+      ::  The tool start is visible even though the interrupted model has no span.
+      (expect-eq !>((lent unmeasured)) !>(1))
+      (expect !>(?=([%pass * %agent [@ %logs] %poke %log-action-1 *] (snag 0 unmeasured))))
       (expect-eq !>(trace-id.report) !>((run-key:observe ~zod 'sid' id.input at.input)))
       (expect-eq !>((sub finish.report start.report)) !>(~s1))
       (expect !>(=([%s 'unknown'] (~(got by data) 'tool'))))

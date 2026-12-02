@@ -378,8 +378,13 @@ the head a 429 and a successful backup response, then checks that both attempts
 have distinct span IDs and share the completed turn as their parent.
 
 The health fixture uses a second ship to send messages and exercises scheduled
-prompts, intentional silence and an execution failure. It temporarily suspends the bot's Chat agent to exercise a missing
-acknowledgement. It checks the five run-health queries and prints the time range.
+prompts, intentional silence and an execution failure. It queues a second DM
+behind a held model response and suspends the Messenger hand to check that a
+settled reply stays visible in the outbox. For another DM it holds the model,
+then suspends Chat. The same trace moves from the model to the outstanding
+send and disappears from the in-flight table when Chat resumes and the hand
+confirms delivery. The fixture prints its time range and a
+timestamp at which the send was still waiting.
 
 Import the dashboard into the local Grafana instance with its `loki` and
 `tempo` data sources:
@@ -398,6 +403,20 @@ execution can deliver a failure notice. The latest requested attempt and its
 most advanced receipt determine delivery status. Missing acknowledgements stay
 uncertain. Untracked notices and operator reconciliation are outside this
 measure. Each unhealthy run links to its Tempo trace.
+
+The in-flight table refreshes every five seconds. It shows the oldest open
+turns first, with age measured from input acceptance. A queued hand input,
+a dispatched model request, a tool batch, a reply waiting for the Messenger
+hand, and a send waiting for its receipt each have distinct stages. Use a
+time range that includes the input and its transitions. Stage records appear
+in Loki as the work happens. Tempo receives each span when its operation ends.
+
+For confirmed Messenger replies, the timing table splits the total into time
+queued before execution, time executing and time from settlement to the hand
+receipt. Confirmation records the hand's acknowledgement. Scheduled prompt
+start delay measures the interval from the scheduled due time to admission
+on the ship, including a late wake. It appears once the scheduler admits the
+prompt.
 
 The model attempts panel groups requests by provider, model, route and outcome.
 The first dispatched request is `initial`, including when a candidate was

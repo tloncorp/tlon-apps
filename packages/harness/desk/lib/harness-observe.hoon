@@ -1,8 +1,8 @@
 ::  Sparse operational events through the ship's existing Groups log sink.
 ::  Completed turn spans use the timestamp in the most recent admission.
-/-  h=harness, l=logs
+/-  h=harness, l=logs, hh=harness-hand
 /+  logs, failure=harness-failure, admin=harness-admin, hp=harness-provider,
-    hl=harness, ht=harness-tools
+    hl=harness, ht=harness-tools, j=harness-workspace-json, hd=harness-hand
 |%
 ++  summary
   |=  event=event:h
@@ -84,16 +84,72 @@
 ::  Only open work needs a clock. The next admission always starts a new trace.
 +$  attempt  [req=@ud start=@da provider=@t model=@t fallback=?]
 +$  tool  [req=@ud start=@da name=@t]
-+$  open-turn  [id=@ model=(unit attempt) tools=(map @t tool)]
++$  open-turn  [id=@ at=@da trigger=@tas model=(unit attempt) tools=(map @t tool)]
 +$  active  (map @t open-turn)
+++  elapsed
+  |=  [start=@da finish=@da]
+  (numb:enjs:format (div (mul 1.000 (sub finish start)) ~s1))
+++  identified
+  |=  [name=@t operation=@]
+  (rap 3 name ' ' (scot %uv operation) ~)
+++  stage
+  |=  $:  =bowl:gall  sid=@t  run=open-turn  name=@t  rank=@ud  operation=@  data=log-data:l
+      ==
+  ^-  (list card:agent:gall)
+  ?.  ?=(?(%acp %hand) trigger.run)  ~
+  =.  data
+    %+  weld
+      :~  (trace-field id.run)  ['trigger' %s trigger.run]  ['stage' %s name]
+          ['admitted_ms' (stamp:j at.run)]  ['stage_rank' (numb:enjs:format rank)]
+      ==
+    data
+  ::  Loki can coalesce equal lines from one Gall timestamp even when their
+  ::  structured metadata differs. Keep the transition identity in the line.
+  =/  line  (identified (cat 3 'harness.run.stage.' name) operation)
+  ~[(tell bowl sid %info line data)]
+::  The hand queue is bounded. Compare membership once per queue change so
+::  duplicate observations and inputs cancelled before execution stay accurate.
+++  queued
+  |=  [=bowl:gall before=state:hh after=state:hh]
+  ^-  (list card:agent:gall)
+  =/  old  (silt queue.before)
+  =/  new  (silt queue.after)
+  =|  cards=(list card:agent:gall)
+  =.  cards
+    %+  roll  ~(tap in (~(dif in new) old))
+    |=  [id=input-id:h out=(list card:agent:gall)]
+    =/  obs  (~(got by observations.after) id)
+    =/  sid  sid:(~(got by bindings.after) binding.obs)
+    =/  key  (run-key our.bowl sid id at.obs)
+    (weld (stage bowl sid [key at.obs %hand ~ ~] 'queued' 0 key ~) out)
+  %+  roll  ~(tap in (~(dif in old) new))
+  |=  [id=input-id:h out=_cards]
+  =/  retained  (~(get by observations.after) id)
+  ?.  |(?=(~ retained) ?=(%cancelled phase.u.retained))  out
+  =/  obs  (~(got by observations.before) id)
+  =/  sid  sid:(~(got by bindings.before) binding.obs)
+  =/  key  (run-key our.bowl sid id at.obs)
+  [(tell bowl sid %info (identified 'harness.run.withdrawn' key) ~[(trace-field key)]) out]
+++  schedule-start
+  |=  [=bowl:gall sid=@t input=input-id:h due=@da]
+  ^-  card:agent:gall
+  =/  key  (run-key our.bowl sid input now.bowl)
+  %:  tell  bowl  sid  %info  (identified 'harness.schedule.started' key)
+    :~  (trace-field key)  ['schedule' %s (scot %uv (sham sid))]
+        ['due_ms' (stamp:j due)]  ['started_ms' (stamp:j now.bowl)]
+        ['lateness_ms' (elapsed due now.bowl)]
+    ==
+  ==
+++  child-id
+  |=  [name=@t id=@ key=*]
+  (max 1 (end [3 8] (sham [name id key])))
 ++  child
   |=  $:  =bowl:gall  sid=@t  id=@  name=@t  key=*  start=@da
           outcome=@t  data=log-data:l
       ==
   ^-  (list card:agent:gall)
-  =/  span-id  (max 1 (end [3 8] (sham [name id key])))
-  =/  duration  (div (mul 1.000 (sub now.bowl start)) ~s1)
-  =.  data  [['duration_ms' (numb:enjs:format duration)] ['outcome' %s outcome] data]
+  =/  span-id  (child-id name id key)
+  =.  data  [['duration_ms' (elapsed start now.bowl)] ['outcome' %s outcome] data]
   =/  report=span:l  [id span-id `(root-id id) name start now.bowl data]
   :~  (~(span logs bowl /telemetry) report)
       (tell bowl sid %info name [(trace-field id) data])
@@ -141,7 +197,7 @@
     =/  input  (current-input:admin log.u.session)
     ?~  input  clocks
     =/  id  (run-key our.bowl sid.update id.u.input at.u.input)
-    (~(put by clocks) sid.update [id ~ ~])
+    (~(put by clocks) sid.update [id at.u.input -.source.u.input ~ ~])
   =/  [more=(list card:agent:gall) next=active]
     (advance bowl clocks sid.update event.update)
   $(cards t.cards, clocks next, out (weld (flop more) out))
@@ -150,7 +206,9 @@
   ^-  [(list card:agent:gall) active]
   ?:  ?=(%input-received -.e)
     =/  id  (run-key our.bowl sid id.input.e at.input.e)
-    [~ (~(put by clocks) sid [id ~ ~])]
+    =/  run=open-turn  [id at.input.e -.source.input.e ~ ~]
+    :-  (stage bowl sid run 'admitted' 1 id ~[['queue_ms' (elapsed at.input.e now.bowl)]])
+    (~(put by clocks) sid run)
   =/  prior  (~(get by clocks) sid)
   ?~  prior  [~ clocks]
   =/  run  u.prior
@@ -159,7 +217,12 @@
       %llm-routed
     =/  a=attempt
       [req.e now.bowl (provider-for-url:hp url.config.e) model.config.e ?=(^ model.run)]
-    [~ (~(put by clocks) sid run(model `a))]
+    =/  rank  (add 2 (mul 2 req.e))
+    =/  operation  (child-id 'harness.model.attempt' id.run req.e)
+    :-  %:  stage  bowl  sid  run  'waiting_on_model'  rank  operation
+          ~[['provider' %s provider.a] ['model' %s model.a]]
+        ==
+    (~(put by clocks) sid run(model `a))
       %llm-completed
     =/  out  (model-end bowl sid run req.e ?:(=(%error stop.e) 'response' 'success'))
     ?.  &(?=(%assistant -.item.e) ?=(^ calls.item.e))  [out done]
@@ -170,6 +233,12 @@
       ::  A rejected, model-invented tool name can contain arbitrary text.
       =/  known  |((tool-granted:ht name.c ~) ?=(^ (tool-family:ht name.c)))
       (~(put by acc) id.c [req.e now.bowl ?:(known name.c 'unknown')])
+    =/  rank  (add 3 (mul 2 req.e))
+    =.  out
+      %+  roll  ~(tap by tools.run)
+      |=  [[call-id=@t t=tool] cards=_out]
+      =/  operation  (child-id 'harness.tool.execution' id.run [req.t call-id])
+      (weld (stage bowl sid run 'waiting_on_tool' rank operation ~[['tool' %s name.t]]) cards)
     [out (~(put by clocks) sid run)]
       %tool-completed
     =/  entry  (~(get by tools.run) call-id.e)
@@ -205,7 +274,6 @@
   ?~  input  ~
   ?.  =(source -.source.u.input)  ~
   =/  id  (run-key our.bowl sid id.u.input at.u.input)
-  =/  duration  (div (mul 1.000 (sub now.bowl at.u.input)) ~s1)
   =/  reason=@t
     ?-  -.result
       %reply  ''
@@ -218,13 +286,31 @@
         ['schedule' %s ?:(scheduled (scot %uv (sham sid)) '')]
         ['execution' %s -.result]
         ['reason' %s reason]
-        ['duration_ms' (numb:enjs:format duration)]
+        ['duration_ms' (elapsed at.u.input now.bowl)]
     ==
   =?  data  ?=([[%llm-completed *] *] log)
     [['request' (numb:enjs:format req.i.log)] data]
   =/  level=volume:l  ?:(=(%failure -.result) %error %info)
-  :~  (tell bowl sid level 'harness.run.settled' [(trace-field id) data])
+  :~  (tell bowl sid level (identified 'harness.run.settled' id) [(trace-field id) data])
       (root-span bowl id at.u.input data)
+  ==
+::  Each claim advances the ledger attempt. Within one attempt, a request
+::  precedes a receipt, then an explicit retry can reopen the handoff.
+++  handoff
+  |=  [=bowl:gall db=state:hh effect=input-id:h]
+  ^-  (list card:agent:gall)
+  =/  pub  (~(got by outbox.db) effect)
+  ?.  =('tlon' hand.pub)  ~
+  =/  at  at:(~(got by observations.db) input.pub)
+  =/  id  (run-key our.bowl sid.pub input.pub at)
+  =/  attempt  attempt:(get-control:hd db effect)
+  =/  score  ?:(=(%pending status.pub) 5 ?:(=(%abandoned status.pub) 6 4))
+  =/  line  (identified 'harness.handoff' (sham [id attempt status.pub]))
+  :~  %:  tell  bowl  sid.pub  %info  line
+        :~  (trace-field id)  ['admitted_ms' (stamp:j at)]
+            ['live_rank' (numb:enjs:format (add (mul attempt 8) score))]
+        ==
+      ==
   ==
 ++  delivery
   |=  $:  =bowl:gall  sid=@t  input=input-id:h  at=@da
@@ -240,8 +326,11 @@
         ['attempt' (numb:enjs:format attempt)]
         ['delivery' %s status]
         ['delivery_rank' (numb:enjs:format rank)]
+        ['live_rank' (numb:enjs:format (add (mul attempt 8) score))]
+        ['admitted_ms' (stamp:j at)]
+        ['elapsed_ms' (elapsed at now.bowl)]
     ==
-  (tell bowl sid %info 'harness.delivery' data)
+  (tell bowl sid %info (identified 'harness.delivery' (sham [id rank])) data)
 ++  crash
   |=  [=bowl:gall hook=term trace=tang]
   ^-  card:agent:gall

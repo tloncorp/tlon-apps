@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { text as readText } from 'node:stream/consumers'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { instant } from './lib/loki.mjs'
 import { attributes, turnSpans } from './lib/turn-spans.mjs'
 import { queries } from '../fixtures/observability/dashboard.mjs'
 import { Client, readCookie } from './lib/authenticated-client.mjs'
@@ -14,10 +15,10 @@ assert.ok(cookieFile, 'Usage: node tests-js/turn-tracing.mjs BOT_URL BOT_COOKIE'
 assert.equal(new URL(url).hostname, '127.0.0.1')
 const client = new Client({ url, auth: await readCookie(cookieFile) })
 const loki = 'http://127.0.0.1:3100'
-let attempts = 0, scenario
+let attempts = 0, scenario, releaseTool
 const model = createServer(async (req, res) => {
   if (req.url === '/tool') {
-    await sleep(50)
+    await new Promise(resolve => { releaseTool = resolve })
     res.end('PRIVATE_TOOL_OUTPUT')
     return
   }
@@ -108,8 +109,15 @@ try {
     scenario = prompt
     const since = Date.now()
     const request = client.call('session/prompt', { sessionId: sid, prompt: [{ type: 'text', text: prompt }] })
-    if (prompt === 'Tool.') assert.equal((await request).stopReason, 'end_turn')
-    else await assert.rejects(request)
+    let activeTool
+    if (prompt === 'Tool.') {
+      request.catch(() => {})
+      await until('HTTP tool request', () => releaseTool)
+      activeTool = await until('Grafana waiting on the tool', async () =>
+        (await instant(queries.inFlight, since)).find(row => row.stage === 'waiting_on_tool'))
+      releaseTool()
+      assert.equal((await request).stopReason, 'end_turn')
+    } else await assert.rejects(request)
     const row = await until('settlement for ' + prompt, async () => (await turnLogs(since, 'harness.run.settled'))[0])
     assert.equal(row.execution, prompt === 'Tool.' ? 'reply' : 'failure')
     const { children } = await until('child spans for ' + prompt, () => turnSpans(row.trace_id, outcomes.length))
@@ -118,7 +126,8 @@ try {
     const tools = children.filter(span => span.name === 'harness.tool.execution').map(attributes)
     if (prompt === 'Tool.') {
       assert.deepEqual(tools.map(attrs => attrs.tool).sort(), ['calculate', 'http_fetch'])
-      assert.ok(Number(tools.find(attrs => attrs.tool === 'http_fetch').duration_ms) >= 50)
+      assert.equal(activeTool.trace_id, row.trace_id)
+      assert.ok(Number(tools.find(attrs => attrs.tool === 'http_fetch').duration_ms) > 0)
     }
     for (const span of children) {
       const attrs = attributes(span)
@@ -133,19 +142,15 @@ try {
   }
   for (const [expr, expected] of [[queries.attempts, { success: 4, credits: 1, 'rate-limit': 1 }], [queries.toolFailures, { calculate: 1 }]]) {
     await until('dashboard counts', async () => {
-      const end = Date.now()
-      const query = new URL('/loki/api/v1/query', loki)
-      query.search = new URLSearchParams({ query: expr.replaceAll('$__range', (end - start) + 'ms'), time: String(BigInt(end) * 1_000_000n) })
-      const res = await fetch(query)
-      assert.equal(res.status, 200)
-      const { data } = await res.json()
-      const actual = Object.fromEntries(data.result.map(({ metric, value }) => [metric.tool || metric.outcome, Number(value[1])]))
+      const rows = await instant(expr, start)
+      const actual = Object.fromEntries(rows.map(row => [row.tool || row.outcome, row.value]))
       if (Object.values(actual).reduce((a, b) => a + b, 0) < Object.values(expected).reduce((a, b) => a + b, 0)) return
       assert.deepEqual(actual, expected)
       return true
     })
   }
 } finally {
+  releaseTool?.()
   try { if (sid) await client.call('session/delete', { sessionId: sid }) }
   finally { await client.close(); model.close() }
 }

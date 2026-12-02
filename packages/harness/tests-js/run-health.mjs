@@ -8,6 +8,7 @@ import { queries } from '../fixtures/observability/dashboard.mjs'
 import { HandClient } from '../acp/hand-client.mjs'
 import { authorShip } from './lib/author.mjs'
 import { Client, readCookie } from './lib/authenticated-client.mjs'
+import { instant } from './lib/loki.mjs'
 import { turnSpans } from './lib/turn-spans.mjs'
 import { rein } from './lib/ship-thread.mjs'
 
@@ -25,7 +26,7 @@ const loki = 'http://127.0.0.1:3100'
 const marker = 'run-health-' + randomUUID()
 const schedules = []
 const priorConfigs = new Map()
-let defaults, policy, suspended = false, start, held
+let defaults, policy, chatSuspended = false, handSuspended = false, start, held
 const model = createServer(async (req, res) => {
   const body = JSON.parse(await readText(req))
   const prompt = body.messages.findLast(message => message.role === 'user')?.content
@@ -44,7 +45,7 @@ const model = createServer(async (req, res) => {
       usage: { prompt_tokens: 30, completion_tokens: 3 },
     }))
   }
-  if (scenario === 'unacknowledged') held = finish
+  if (scenario === 'unacknowledged' || scenario === 'first') held = finish
   else finish()
 })
 
@@ -72,12 +73,10 @@ async function rows(query) {
     ts, line, ...stream, ...metadata,
   }))).sort((a, b) => a.ts.localeCompare(b.ts))
 }
-async function vector(query) {
-  const end = Date.now()
-  const { data } = await json(loki, '/loki/api/v1/query', {
-    query: query.replaceAll('$__range', (end - start) + 'ms'), time: nanos(end),
-  })
-  return data.result.map(({ metric, value }) => ({ ...metric, value: Number(value[1]) }))
+const vector = query => instant(query, start)
+async function waiting(stage, traceId) {
+  return until(stage, async () => (await vector(queries.inFlight)).find(row =>
+    row.stage === stage && (!traceId || row.trace_id === traceId)))
 }
 const executions = () => rows('{service_name="/gall/harness"} |= "harness.run.settled"')
 const deliveries = id => rows(`{service_name=~"/gall/harness(-tlon)?"} |= "harness.delivery" | trace_id="${id}"`)
@@ -150,7 +149,22 @@ try {
   }
   start = Date.now()
   await send('first')
+  await until('first model request held', () => held)
+  const active = await waiting('waiting_on_model')
+  await send('second')
+  const queued = await waiting('queued')
+  assert.notEqual(queued.trace_id, active.trace_id)
+  await rein(pier, 'harness', 'harness-tlon', false)
+  handSuspended = true
+  held()
+  held = undefined
   const first = await run(0, 'reply', 'hand')
+  assert.equal(first.trace_id, active.trace_id)
+  const pending = await waiting('waiting_for_hand', first.trace_id)
+  assert.ok(pending.value >= active.value)
+  assert.deepEqual(await deliveries(first.trace_id), [])
+  await rein(pier, 'harness', 'harness-tlon', true)
+  handSuspended = false
   await delivery(first, 'delivered')
   const sessionId = (await status()).sessions.find(id => id.startsWith(peer.ship + '-dm-'))
   const source = await publication(sessionId, 'first')
@@ -161,11 +175,11 @@ try {
       JSON.stringify(row.essay.content).includes(marker + '-first'))
   })
 
-  await send('second')
   const second = await run(1, 'reply', 'hand')
   await delivery(second, 'delivered')
   assert.equal((await publication(sessionId, 'second')).sessionId, source.sessionId)
   assert.equal(second.session, first.session)
+  assert.equal(second.trace_id, queued.trace_id)
   assert.notEqual(second.trace_id, first.trace_id)
 
   const scheduledJob = await schedule(source.binding, 'scheduled')
@@ -190,10 +204,16 @@ try {
 
   await send('unacknowledged')
   await until('model request held', () => held)
+  const heldModel = await waiting('waiting_on_model')
+  assert.ok(heldModel.value >= 0)
   await rein(pier, 'groups', 'chat', false)
-  suspended = true
+  chatSuspended = true
   held()
   const unacknowledged = await run(5, 'reply', 'hand')
+  assert.equal(unacknowledged.trace_id, heldModel.trace_id)
+  const heldDelivery = await waiting('waiting_on_delivery', heldModel.trace_id)
+  assert.ok(heldDelivery.value >= heldModel.value)
+  const deliveryHeldAt = Date.now()
   const handEvents = await delivery(unacknowledged, 'requested')
   const finalDelivery = handEvents.find(event => ['failed', 'uncertain'].includes(event.delivery))
   assert.ok(!handEvents.some(event => event.delivery === 'delivered'))
@@ -238,9 +258,31 @@ try {
   assert.equal(unhealthy.find(row => row.trace_id === unacknowledged.trace_id)?.reason,
     finalDelivery?.delivery === 'failed' ? 'hand_reported_failure' :
       finalDelivery?.delivery === 'uncertain' ? 'uncertain_hand_receipt' : 'missing_acknowledgement')
-  console.log(JSON.stringify({ window: { from: start, to: Date.now() }, interactive, scheduledCounts, duration, outcomes, unhealthy }))
+  const lag = await vector(queries.scheduleLag)
+  assert.deepEqual(lag.map(row => row.trace_id).sort(), [silent.trace_id, scheduled.trace_id].sort())
+  for (const record of await rows('{service_name="/gall/harness"} |= "harness.schedule.started"')) {
+    const measured = lag.find(row => row.trace_id === record.trace_id)
+    assert.equal(measured.schedule, record.schedule)
+    assert.ok(Math.abs(measured.value - (Number(record.started_ms) - Number(record.due_ms))) < 1.01)
+  }
+  await rein(pier, 'groups', 'chat', true)
+  chatSuspended = false
+  await delivery(unacknowledged, 'delivered')
+  const timings = await until('confirmed timing breakdown', async () => {
+    const result = (await vector(queries.confirmedTime)).filter(row => row.trace_id === heldModel.trace_id)
+    if (result.length === 4) return Object.fromEntries(result.map(row => [row.phase, row.value]))
+  })
+  assert.equal(timings.Queue + timings.Execution, Number(unacknowledged.duration_ms))
+  assert.equal(timings.Queue + timings.Execution + timings.Delivery, timings['End to end'])
+  assert.ok(timings.Delivery > 0)
+  assert.equal((await vector(queries.inFlight)).length, 0)
+  assert.ok((await vector(queries.confirmedTime)).some(row =>
+    row.trace_id === second.trace_id && row.phase === 'Queue' && row.value > 0))
+  console.log('Held Messenger turn', heldModel.trace_id, { modelAge: heldModel.value, deliveryAge: heldDelivery.value, timings })
+  console.log(JSON.stringify({ window: { from: start, to: Date.now(), deliveryHeldAt }, interactive, scheduledCounts, duration, outcomes, unhealthy }))
 } finally {
-  if (suspended) await rein(pier, 'groups', 'chat', true)
+  if (handSuspended) await rein(pier, 'harness', 'harness-tlon', true)
+  if (chatSuspended) await rein(pier, 'groups', 'chat', true)
   for (const id of schedules) {
     await hand.cancelSchedule(id).catch(error => console.error('Fixture cancel:', error.message))
     await hand.clearSchedule(id).catch(error => console.error('Fixture clear:', error.message))
