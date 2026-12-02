@@ -4032,19 +4032,32 @@
     ?~  value  (fall (~(get by js-timeouts) u.sid) js-timeout)
     (mul (ni:dejs:format u.value) ~s1)
   =/  current-view=view:h  (replay log:(need-session u.sid))
+  =/  has-system=?  &(?=(%o -.u.raw) (~(has by p.u.raw) 'system'))
+  =/  keep-prompt=?
+    ?|  !has-system
+        &(!prompt-pinned.current-view =(system.config system.config.current-view))
+    ==
   =/  pin-change=(unit ?)
-    ?:  &(!prompt-pinned.current-view =(system.config system.config.current-view))
-      ~
+    ?:  keep-prompt  ~
     ?:  !=('' system.config)  `&
     ?:  prompt-pinned.current-view  `|
     ~
-  =?  system.config  &(!prompt-pinned.current-view =(system.config system.config.current-view))
+  =?  system.config  keep-prompt
     system.own.current-view
+  ::  Preserve a pre-upgrade Tlon session's place framing before an explicit
+  ::  prompt edit overwrites system.own, so clearing the override later still
+  ::  composes live defaults with the original framing.
+  =/  legacy-suffix=(unit @t)
+    ?.  &(!keep-prompt ?=(~ prompt-suffix.current-view))  ~
+    (extract-legacy-suffix:hs system.own.current-view)
   =^  configured  state  (handle-action [%config u.sid config timeout])
-  =^  pinned-cards  state
-    ?~  pin-change  `state
+  =|  extra=(list event:h)
+  =?  extra  ?=(^ pin-change)  [[%prompt-pinned u.pin-change] extra]
+  =?  extra  ?=(^ legacy-suffix)  [[%prompt-suffix u.legacy-suffix] extra]
+  =^  prompt-cards  state
+    ?~  extra  `state
     =/  ses=session:h  (need-session u.sid)
-    =^  rec  ses  (record-all u.sid ses ~[[%prompt-pinned u.pin-change]])
+    =^  rec  ses  (record-all u.sid ses extra)
     =.  sessions  (~(put by sessions) u.sid ses)
     [rec state]
   =/  current=session:h  (need (~(get by sessions) u.sid))
@@ -4052,7 +4065,7 @@
     %+  view-json:hj
       (replay log.current)
     (fall (~(get by js-timeouts) u.sid) js-timeout)
-  (acp-respond rpc (weld configured pinned-cards) result)
+  (acp-respond rpc (weld configured prompt-cards) result)
 ::
 ++  acp-credential-set
   |=  rpc=acp-request

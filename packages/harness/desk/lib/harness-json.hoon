@@ -530,7 +530,13 @@
   =/  key=@t
     =/  raw  (given 'key')
     ?~(raw '' (so u.raw))
-  =/  own  ((ot ~[system+so tools+(ar json-grant)]) input)
+  =/  raw-system  (given 'system')
+  =/  system=@t
+    ?^  raw-system  (so u.raw-system)
+    ?>  ?=(^ in-use)
+    ''
+  =/  tools=(list tool-grant:h)  ((ar json-grant) (~(got by p.input) 'tools'))
+  =/  own  [system tools]
   =/  pinned
     %+  lien  `(list @t)`~['zdr' 'fallbacks' 'url' 'model' 'headers' 'max-context']
     |=(field=@t (~(has by p.input) field))
