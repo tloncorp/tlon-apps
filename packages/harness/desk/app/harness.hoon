@@ -85,6 +85,7 @@
       hand-index=index:hh
       browser-images=(map session-id:h browser-screen)
       references=(map session-id:h [id=input-id:h body=@t])
+      trace-clocks=active:observe
   ==
 --
 %-  agent:dbug
@@ -185,7 +186,9 @@
           =/  revision=json
             (pairs:enjs:format ~[['revision' (numb:enjs:format writes.workspace)]])
           (snoc cards [%give %fact ~[/workspace-events] %json !>(revision)])
-        [cards this]
+        ?:  =(before-sessions sessions)  [cards this]
+        =^  spans  trace-clocks  (track:observe bowl trace-clocks before-sessions cards)
+        [(weld cards spans) this]
   ::
   ++  on-init
     ^-  (quip card _this)
@@ -221,6 +224,7 @@
     =.  barrier.knowledge  +(barrier.knowledge)
     =.  hand-index  (reindex:hd hands)
     =.  browser-images  ~
+    =.  trace-clocks  ~
     =.  references  ~
     =.  wake.knowledge  ~
     =.  runners
@@ -4822,6 +4826,7 @@
   =.  streams
     %-  ~(gas by *(map [session-id:h @ud] stream-progress))
     (skip ~(tap by streams) |=([[s=session-id:h @ud] stream-progress] =(s sid)))
+  =.  trace-clocks  (~(del by trace-clocks) sid)
   =.  sessions  (~(del by sessions) sid)
   ::  End the pending ACP request and close session subscriptions.
   =/  prompt  (~(get by acp-prompts) sid)
@@ -5949,7 +5954,12 @@
         ~
       (try-fallback sid session req kind)
     ?^  fallback
-      [cards.u.fallback state(sessions (~(put by sessions) sid session.u.fallback))]
+      ?>  ?=(%llm-failed -.event)
+      =/  run  (~(get by trace-clocks) sid)
+      =/  observed
+        ?~  run  ~
+        (model-end:observe bowl sid u.run req kind:(describe:failure err.event))
+      [(weld observed cards.u.fallback) state(sessions (~(put by sessions) sid session.u.fallback))]
     =/  recover=?
       ?&  =(%turn kind)
           ?=(%llm-failed -.event)

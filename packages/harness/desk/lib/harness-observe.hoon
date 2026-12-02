@@ -1,7 +1,8 @@
 ::  Sparse operational events through the ship's existing Groups log sink.
 ::  Completed turn spans use the timestamp in the most recent admission.
 /-  h=harness, l=logs
-/+  logs, failure=harness-failure, admin=harness-admin
+/+  logs, failure=harness-failure, admin=harness-admin, hp=harness-provider,
+    hl=harness, ht=harness-tools
 |%
 ++  summary
   |=  event=event:h
@@ -72,12 +73,129 @@
   |=  id=@
   ^-  (pair @t json)
   ['trace_id' %s (crip ((x-co:co 32) id))]
+++  root-id
+  |=  id=@
+  (max 1 (end [3 8] (sham [%harness-turn id])))
 ++  root-span
   |=  [=bowl:gall id=@ start=@da data=log-data:l]
   ^-  card:agent:gall
-  =/  span-id  (max 1 (end [3 8] (sham [%harness-turn id])))
-  =/  report=span:l  [id span-id ~ 'harness.turn' start now.bowl data]
+  =/  report=span:l  [id (root-id id) ~ 'harness.turn' start now.bowl data]
   (~(span logs bowl /telemetry) report)
+::  Only open work needs a clock. The next admission always starts a new trace.
++$  attempt  [req=@ud start=@da provider=@t model=@t fallback=?]
++$  tool  [req=@ud start=@da name=@t]
++$  open-turn  [id=@ model=(unit attempt) tools=(map @t tool)]
++$  active  (map @t open-turn)
+++  child
+  |=  $:  =bowl:gall  sid=@t  id=@  name=@t  key=*  start=@da
+          outcome=@t  data=log-data:l
+      ==
+  ^-  (list card:agent:gall)
+  =/  span-id  (max 1 (end [3 8] (sham [name id key])))
+  =/  duration  (div (mul 1.000 (sub now.bowl start)) ~s1)
+  =.  data  [['duration_ms' (numb:enjs:format duration)] ['outcome' %s outcome] data]
+  =/  report=span:l  [id span-id `(root-id id) name start now.bowl data]
+  :~  (~(span logs bowl /telemetry) report)
+      (tell bowl sid %info name [(trace-field id) data])
+  ==
+++  model-end
+  |=  [=bowl:gall sid=@t run=open-turn req=@ud outcome=@t]
+  ^-  (list card:agent:gall)
+  ?~  model.run  ~
+  =*  a  u.model.run
+  ?.  =(req req.a)  ~
+  %:  child  bowl  sid  id.run  'harness.model.attempt'  req  start.a  outcome
+    :~  ['request' (numb:enjs:format req)]
+        ['provider' %s provider.a]
+        ['model' %s model.a]
+        ['route' %s ?:(fallback.a 'fallback' 'initial')]
+    ==
+  ==
+++  tool-end
+  |=  [=bowl:gall sid=@t id=@ call-id=@t t=tool outcome=@t]
+  ^-  (list card:agent:gall)
+  %:  child  bowl  sid  id  'harness.tool.execution'  [req.t call-id]  start.t  outcome
+    ~[['tool' %s name.t]]
+  ==
+::  Consume the same ordered facts that the head publishes to session watchers.
+::  Synchronous tools begin and finish in one Gall event and have zero elapsed time.
+++  track
+  |=  [=bowl:gall clocks=active sessions=(map @t session:h) cards=(list card:agent:gall)]
+  ^-  [(list card:agent:gall) active]
+  =|  out=(list card:agent:gall)
+  |-
+  ^-  [(list card:agent:gall) active]
+  ?~  cards  [(flop out) clocks]
+  ?.  ?=([%give %fact * %harness-update *] i.cards)  $(cards t.cards)
+  =/  update  !<(update:h q.cage.p.i.cards)
+  ::  After a reload the admission is durable, but an interrupted clock is gone.
+  ::  A fresh dispatch can still attach to the original turn.
+  =?  clocks
+    ?&  ?|  ?=(%llm-routed -.event.update)
+            ?=([%llm-completed @ %tool-calls *] event.update)
+        ==
+        !(~(has by clocks) sid.update)
+    ==
+    =/  session  (~(get by sessions) sid.update)
+    ?~  session  clocks
+    =/  input  (current-input:admin log.u.session)
+    ?~  input  clocks
+    =/  id  (run-key our.bowl sid.update id.u.input at.u.input)
+    (~(put by clocks) sid.update [id ~ ~])
+  =/  [more=(list card:agent:gall) next=active]
+    (advance bowl clocks sid.update event.update)
+  $(cards t.cards, clocks next, out (weld (flop more) out))
+++  advance
+  |=  [=bowl:gall clocks=active sid=@t e=event:h]
+  ^-  [(list card:agent:gall) active]
+  ?:  ?=(%input-received -.e)
+    =/  id  (run-key our.bowl sid id.input.e at.input.e)
+    [~ (~(put by clocks) sid [id ~ ~])]
+  =/  prior  (~(get by clocks) sid)
+  ?~  prior  [~ clocks]
+  =/  run  u.prior
+  =/  done  (~(del by clocks) sid)
+  ?+  -.e  [~ clocks]
+      %llm-routed
+    =/  a=attempt
+      [req.e now.bowl (provider-for-url:hp url.config.e) model.config.e ?=(^ model.run)]
+    [~ (~(put by clocks) sid run(model `a))]
+      %llm-completed
+    =/  out  (model-end bowl sid run req.e ?:(=(%error stop.e) 'response' 'success'))
+    ?.  &(?=(%assistant -.item.e) ?=(^ calls.item.e))  [out done]
+    =.  model.run  ~
+    =.  tools.run
+      %+  roll  `(list tool-call:h)`calls.item.e
+      |=  [c=tool-call:h acc=(map @t tool)]
+      ::  A rejected, model-invented tool name can contain arbitrary text.
+      =/  known  |((tool-granted:ht name.c ~) ?=(^ (tool-family:ht name.c)))
+      (~(put by acc) id.c [req.e now.bowl ?:(known name.c 'unknown')])
+    [out (~(put by clocks) sid run)]
+      %tool-completed
+    =/  entry  (~(get by tools.run) call-id.e)
+    ?~  entry  [~ clocks]
+    =/  outcome  ?:((is-cancelled:hl body.e) 'cancelled' ?:((is-error:hl body.e) 'error' 'success'))
+    :-  (tool-end bowl sid id.run call-id.e u.entry outcome)
+    (~(put by clocks) sid run(tools (~(del by tools.run) call-id.e)))
+      %cancelled
+    =/  out=(list card:agent:gall)
+      ?~(model.run ~ (model-end bowl sid run req.u.model.run 'cancelled'))
+    =/  pending  ~(tap by tools.run)
+    |-
+    ^-  [(list card:agent:gall) active]
+    ?~  pending  [out done]
+    =/  more  (tool-end bowl sid id.run p.i.pending q.i.pending 'cancelled')
+    $(pending t.pending, out (weld more out))
+      ?(%llm-failed %compaction-failed)
+    =/  failure-kind
+      ?:  ?=(%llm-failed -.e)  kind:(describe:failure err.e)
+      kind:(describe:failure err.e)
+    [(model-end bowl sid run req.e failure-kind) done]
+      ?(%checkpoint-completed %compaction-completed)
+    :-  (model-end bowl sid run req.e 'success')
+    (~(put by clocks) sid run(model ~))
+    ?(%halted %command-completed)  [~ done]
+  ==
 ++  execution
   |=  $:  =bowl:gall  sid=@t  log=(list event:h)
           result=outcome:h  source=?(%acp %hand)  scheduled=?

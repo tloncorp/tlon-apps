@@ -371,11 +371,15 @@ node tests-js/turn-tracing.mjs http://127.0.0.1:9090 zod.cookie
 node tests-js/run-health.mjs http://127.0.0.1:9090 zod.cookie http://127.0.0.1:9091 nec.cookie zod
 ```
 
-The tracing fixture follows two prompts in one session from their Loki records
-to distinct Tempo root spans. The health fixture uses a second ship to send
-messages and exercises scheduled prompts, intentional silence and an execution
-failure. It temporarily suspends the bot's Chat agent to exercise a missing
-acknowledgement. It checks all five panel queries and prints the time range.
+The tracing fixture follows repeated ACP prompts from Loki to distinct Tempo
+traces. It also checks HTTP 402 and 429 responses, a rejected calculation and
+an asynchronous HTTP tool call. The native `harness-model-routing` suite feeds
+the head a 429 and a successful backup response, then checks that both attempts
+have distinct span IDs and share the completed turn as their parent.
+
+The health fixture uses a second ship to send messages and exercises scheduled
+prompts, intentional silence and an execution failure. It temporarily suspends the bot's Chat agent to exercise a missing
+acknowledgement. It checks the five run-health queries and prints the time range.
 
 Import the dashboard into the local Grafana instance with its `loki` and
 `tempo` data sources:
@@ -394,6 +398,17 @@ execution can deliver a failure notice. The latest requested attempt and its
 most advanced receipt determine delivery status. Missing acknowledgements stay
 uncertain. Untracked notices and operator reconciliation are outside this
 measure. Each unhealthy run links to its Tempo trace.
+
+The model attempts panel groups requests by provider, model, route and outcome.
+The first dispatched request is `initial`, including when a candidate was
+skipped before dispatch because it lacked credentials. A 402 appears as
+`credits` and a 429 as `rate-limit`. A successful retry appears
+on the `fallback` route. Each `harness.model.attempt` and `harness.tool.execution`
+span includes its elapsed time. The tool failures panel counts error returns by
+tool name. Unknown tool names share the label `unknown`. A synchronous Hoon
+tool completes in one Gall event, so its measured duration is zero. Timing
+starts are transient across desk reloads. The trace omits unfinished operations
+whose start was lost, and newly dispatched requests can resume the same trace.
 
 ### Practical goal acceptance
 

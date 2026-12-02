@@ -47,6 +47,33 @@
       (expect-eq !>(1) !>((lent cards)))
       (expect !>(!(contains:failure data 'private')))
   ==
+++  test-tools-starting-after-reload-keep-the-admitted-trace
+  =/  =bowl:gall  *bowl:gall
+  =.  bowl  bowl(our ~zod, now ~2026.9.17)
+  =/  input=admitted-input:h  [0v1a [%acp 'client'] ~ ~ now.bowl [%user 'PRIVATE']]
+  =/  sessions=(map @t session:h)  (my ~[['sid' [~[[%input-received input]] 2]]])
+  =/  update-card
+    |=  e=event:h
+    ^-  card:agent:gall
+    [%give %fact ~[/session/sid] %harness-update !>(`update:h`[%event 'sid' e])]
+  =/  call=tool-call:h  ['PRIVATE_ID' 'PRIVATE_TOOL' '{}']
+  =/  result=event:h  [%llm-completed 1 %tool-calls [2 1] [%assistant '' ~[call]]]
+  =/  [unmeasured=(list card:agent:gall) clocks=active:observe]
+    (track:observe bowl ~ sessions ~[(update-card result)])
+  =/  ended=event:h  [%tool-completed id.call name.call 'rejected: PRIVATE_DATA']
+  =/  [cards=(list card:agent:gall) remaining=active:observe]
+    (track:observe bowl(now (add now.bowl ~s1)) clocks sessions ~[(update-card ended)])
+  =/  c  (snag 0 cards)
+  ?>  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)
+  =/  report  !<(span:l +127.c)
+  =/  data  (my data.report)
+  ;:  weld
+      (expect !>(=(~ unmeasured)))
+      (expect-eq !>(trace-id.report) !>((run-key:observe ~zod 'sid' id.input at.input)))
+      (expect-eq !>((sub finish.report start.report)) !>(~s1))
+      (expect !>(=([%s 'unknown'] (~(got by data) 'tool'))))
+      (expect !>(=([%s 'error'] (~(got by data) 'outcome'))))
+  ==
 ++  test-crashes-export-no-stack-or-payload
   =/  card  (crash:observe *bowl:gall %poke ~[leaf+"PRIVATE_CREDENTIAL"])
   ?>  ?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] card)

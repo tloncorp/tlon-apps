@@ -8,6 +8,7 @@ import { queries } from '../fixtures/observability/dashboard.mjs'
 import { HandClient } from '../acp/hand-client.mjs'
 import { authorShip } from './lib/author.mjs'
 import { Client, readCookie } from './lib/authenticated-client.mjs'
+import { turnSpans } from './lib/turn-spans.mjs'
 import { rein } from './lib/ship-thread.mjs'
 
 const [botUrl, botCookie, peerUrl, peerCookie, pier] = process.argv.slice(2)
@@ -21,7 +22,6 @@ assert.equal(ship, '~zod')
 assert.ok(['~nec', '~lux'].includes(owner))
 const hand = new HandClient(client, { hand: 'tlon', worker: 'run-health-fixture' })
 const loki = 'http://127.0.0.1:3100'
-const tempo = 'http://127.0.0.1:3200'
 const marker = 'run-health-' + randomUUID()
 const schedules = []
 const priorConfigs = new Map()
@@ -204,15 +204,8 @@ try {
   assert.equal(runs.length, 6)
   assert.equal(new Set(runs.map(row => row.trace_id)).size, 6)
   for (const row of runs) {
-    const trace = await until('Tempo trace ' + row.trace_id, async () => {
-      const result = await fetch(new URL('/api/traces/' + row.trace_id, tempo), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10000) })
-      return result.ok && result.json()
-    })
-    const spans = trace.batches.flatMap(batch => batch.scopeSpans.flatMap(scope => scope.spans))
-    assert.equal(spans.length, 1)
-    const [span] = spans
-    assert.equal(span.name, 'harness.turn')
-    assert.ok(!span.parentSpanId)
+    const { root: span, children } = await until('Tempo trace ' + row.trace_id, () => turnSpans(row.trace_id, 1))
+    assert.equal(children[0].name, 'harness.model.attempt')
     const elapsed = Number(BigInt(span.endTimeUnixNano) - BigInt(span.startTimeUnixNano)) / 1e6
     assert.ok(Math.abs(elapsed - Number(row.duration_ms)) < 1.01)
     console.log(row.trigger, row.execution, row.reason || '-', row.trace_id, row.duration_ms + 'ms')

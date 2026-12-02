@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { text as readText } from 'node:stream/consumers'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { attributes, turnSpans } from './lib/turn-spans.mjs'
+import { queries } from '../fixtures/observability/dashboard.mjs'
 import { Client, readCookie } from './lib/authenticated-client.mjs'
 
 const [url, cookieFile] = process.argv.slice(2)
@@ -12,11 +14,30 @@ assert.ok(cookieFile, 'Usage: node tests-js/turn-tracing.mjs BOT_URL BOT_COOKIE'
 assert.equal(new URL(url).hostname, '127.0.0.1')
 const client = new Client({ url, auth: await readCookie(cookieFile) })
 const loki = 'http://127.0.0.1:3100'
-const tempo = 'http://127.0.0.1:3200'
-let attempts = 0
+let attempts = 0, scenario
 const model = createServer(async (req, res) => {
-  await readText(req)
+  if (req.url === '/tool') {
+    await sleep(50)
+    res.end('PRIVATE_TOOL_OUTPUT')
+    return
+  }
+  const body = JSON.parse(await readText(req))
   attempts++
+  if (scenario === 'Billing.' || scenario === 'Rate limit.') {
+    res.writeHead(scenario === 'Billing.' ? 402 : 429, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ error: 'PRIVATE_PROVIDER_BODY' }))
+    return
+  }
+  if (scenario === 'Tool.' && body.messages.at(-1).role !== 'tool') {
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({
+      choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: '', tool_calls: [
+        { id: 'PRIVATE_CALL_ID', type: 'function', function: { name: 'calculate', arguments: '{"operation":"PRIVATE_OPERATION","values":[2]}' } },
+        { id: 'PRIVATE_FETCH_ID', type: 'function', function: { name: 'http_fetch', arguments: JSON.stringify({ url: `http://127.0.0.1:${model.address().port}/tool` }) } },
+      ] } }], usage: { prompt_tokens: 30, completion_tokens: attempts },
+    }))
+    return
+  }
   res.setHeader('content-type', 'application/json')
   res.end(JSON.stringify({
     choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Done.' } }],
@@ -34,10 +55,10 @@ async function until(description, lookup) {
   throw Error('Timed out waiting for ' + description)
 }
 
-async function turnLogs(start) {
+async function turnLogs(start, event = 'harness.turn.completed') {
   const url = new URL('/loki/api/v1/query_range', loki)
   url.search = new URLSearchParams({
-    query: '{service_name="/gall/harness"} |= "harness.turn.completed"',
+    query: '{service_name="/gall/harness"} |= ' + JSON.stringify(event),
     start: String(BigInt(start) * 1_000_000n), direction: 'forward', limit: '10',
   })
   const response = await fetch(url, { signal: AbortSignal.timeout(10_000) })
@@ -47,24 +68,6 @@ async function turnLogs(start) {
     values.map(([, , metadata]) => ({ ...stream, ...metadata })))
 }
 
-async function turnSpan(traceId) {
-  const response = await fetch(new URL('/api/traces/' + traceId, tempo), {
-    headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000),
-  })
-  if (response.status === 404) return
-  assert.equal(response.status, 200)
-  const trace = await response.json()
-  const spans = trace.batches.flatMap(batch => batch.scopeSpans.flatMap(scope => scope.spans))
-  assert.equal(spans.length, 1)
-  const [span] = spans
-  const id = /^[a-f0-9]{32}$/.test(span.traceId) ? span.traceId : Buffer.from(span.traceId, 'base64').toString('hex')
-  assert.equal(id, traceId)
-  assert.equal(span.name, 'harness.turn')
-  assert.ok(!span.parentSpanId)
-  assert.ok(BigInt(span.endTimeUnixNano) > BigInt(span.startTimeUnixNano))
-  return span
-}
-
 let sid
 try {
   await new Promise(resolve => model.listen(0, '127.0.0.1', resolve))
@@ -72,7 +75,7 @@ try {
   ;({ sessionId: sid } = await client.call('session/new', { name: 'trace-' + randomUUID() }))
   await client.call('harness/session/configure', { sessionId: sid, config: {
     url: 'http://127.0.0.1:' + model.address().port + '/completions',
-    model: 'fixture', key: '', headers: [], 'max-context': 123456, system: 'Answer briefly.', tools: [],
+    model: 'fixture', key: '', headers: [], 'max-context': 123456, system: 'Answer briefly.', tools: ['web'],
   } })
   const start = Date.now()
   for (const text of ['First turn.', 'Second turn.']) {
@@ -92,12 +95,55 @@ try {
   for (const [index, log] of logs.entries()) {
     assert.equal(Number(log.completion_tokens), index + 1)
     assert.match(log.trace_id, /^[a-f0-9]{32}$/)
-    const span = await until('Tempo trace ' + log.trace_id, () => turnSpan(log.trace_id))
+    const { root: span, children } = await until('Tempo trace ' + log.trace_id, () => turnSpans(log.trace_id, 1))
+    assert.equal(children[0].name, 'harness.model.attempt')
+    assert.equal(attributes(children[0]).outcome, 'success')
     const request = span.attributes.find(attr => attr.key === 'request')
     assert.equal(String(request.value.intValue), log.request)
     console.log('Turn %d, request %s, trace %s, duration %d ms',
       index + 1, log.request, log.trace_id,
       Number(BigInt(span.endTimeUnixNano) - BigInt(span.startTimeUnixNano)) / 1e6)
+  }
+  for (const [prompt, outcomes] of [['Billing.', ['credits']], ['Rate limit.', ['rate-limit']], ['Tool.', ['error', 'success', 'success', 'success']]]) {
+    scenario = prompt
+    const since = Date.now()
+    const request = client.call('session/prompt', { sessionId: sid, prompt: [{ type: 'text', text: prompt }] })
+    if (prompt === 'Tool.') assert.equal((await request).stopReason, 'end_turn')
+    else await assert.rejects(request)
+    const row = await until('settlement for ' + prompt, async () => (await turnLogs(since, 'harness.run.settled'))[0])
+    assert.equal(row.execution, prompt === 'Tool.' ? 'reply' : 'failure')
+    const { children } = await until('child spans for ' + prompt, () => turnSpans(row.trace_id, outcomes.length))
+    assert.deepEqual(children.map(span => attributes(span).outcome).sort(), outcomes)
+    assert.ok(!JSON.stringify(children).includes('PRIVATE_'))
+    const tools = children.filter(span => span.name === 'harness.tool.execution').map(attributes)
+    if (prompt === 'Tool.') {
+      assert.deepEqual(tools.map(attrs => attrs.tool).sort(), ['calculate', 'http_fetch'])
+      assert.ok(Number(tools.find(attrs => attrs.tool === 'http_fetch').duration_ms) >= 50)
+    }
+    for (const span of children) {
+      const attrs = attributes(span)
+      if (span.name === 'harness.tool.execution') {
+        assert.equal(attrs.outcome, attrs.tool === 'calculate' ? 'error' : 'success')
+      } else {
+        assert.equal(span.name, 'harness.model.attempt')
+        assert.deepEqual([attrs.provider, attrs.model, attrs.route], ['custom', 'fixture', 'initial'])
+      }
+    }
+    console.log(prompt, row.execution, row.trace_id, outcomes.join(', '))
+  }
+  for (const [expr, expected] of [[queries.attempts, { success: 4, credits: 1, 'rate-limit': 1 }], [queries.toolFailures, { calculate: 1 }]]) {
+    await until('dashboard counts', async () => {
+      const end = Date.now()
+      const query = new URL('/loki/api/v1/query', loki)
+      query.search = new URLSearchParams({ query: expr.replaceAll('$__range', (end - start) + 'ms'), time: String(BigInt(end) * 1_000_000n) })
+      const res = await fetch(query)
+      assert.equal(res.status, 200)
+      const { data } = await res.json()
+      const actual = Object.fromEntries(data.result.map(({ metric, value }) => [metric.tool || metric.outcome, Number(value[1])]))
+      if (Object.values(actual).reduce((a, b) => a + b, 0) < Object.values(expected).reduce((a, b) => a + b, 0)) return
+      assert.deepEqual(actual, expected)
+      return true
+    })
   }
 } finally {
   try { if (sid) await client.call('session/delete', { sessionId: sid }) }

@@ -17,6 +17,8 @@ function named(query, label, name) {
 }
 
 export const queries = {
+  attempts: 'sum by (provider, model, route, outcome) (count_over_time({service_name="/gall/harness"} |= "harness.model.attempt" [$__range]))',
+  toolFailures: 'sum by (tool) (count_over_time({service_name="/gall/harness"} |= "harness.tool.execution" | outcome="error" [$__range]))',
   interactive: `sum by (trigger, execution) (count_over_time(${executions} | trigger!="scheduled" [$__range]))`,
   scheduled: `sum by (schedule, execution) (count_over_time(${executions} | trigger="scheduled" [$__range]))`,
   delivery: [
@@ -87,6 +89,10 @@ export const dashboard = {
           }, { id: 'custom.cellOptions', value: { type: 'data-links' } }] },
         ],
       }),
+    table(6, 'Model attempts', 'Each dispatched model request counts once, including failed attempts in a recovered turn.', 0, 21, 14, 7, queries.attempts,
+      [['provider', 'Provider'], ['model', 'Model'], ['route', 'Route'], ['outcome', 'Outcome'], ['Value #A', 'Attempts']]),
+    table(7, 'Tool failures', 'Completed tool executions that returned an error, grouped by tool name.', 14, 21, 10, 7, queries.toolFailures,
+      [['tool', 'Tool'], ['Value #A', 'Failures']]),
   ],
 }
 
