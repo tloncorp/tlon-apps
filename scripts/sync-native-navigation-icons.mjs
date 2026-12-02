@@ -26,9 +26,15 @@ const checkOnly = process.argv.includes('--check');
 // in both states.
 const tabIcons = [
   ['SmushStar.svg', 'tab-bot'],
-  ['Channel.svg', 'tab-workspaces'],
-  ['Notifications.svg', 'tab-activity'],
+  ['Home.svg', 'tab-home'],
+  ['HomeFilled.svg', 'tab-home-filled'],
   ['Settings.svg', 'tab-settings'],
+  // A channel pinned to the tab bar shows its kind.
+  ['ChannelTalk.svg', 'tab-channel-chat'],
+  ['ChannelNotebooks.svg', 'tab-channel-notes'],
+  ['Bulletin.svg', 'tab-channel-notebook'],
+  ['ChannelGalleries.svg', 'tab-channel-gallery'],
+  ['Folder.svg', 'tab-channel-buckets'],
 ];
 
 const screenHeaderIcons = JSON.parse(
