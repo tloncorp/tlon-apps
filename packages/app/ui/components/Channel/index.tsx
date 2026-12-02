@@ -886,12 +886,12 @@ export function Channel({
   const groupTitle = utils.useGroupTitle(group);
   const projectHasPanel = !!project?.panel;
   const onPressAddProjectChannel = project?.onPressAddChannel;
+  // Where there is a side nav; a desktop sidebar keeps the usual welcome.
   const projectEmptyState = useMemo(
     () =>
-      isProjectMainChat && group ? (
+      isProjectMainChat && group && projectHasPanel ? (
         <ProjectEmptyChat
           group={group}
-          hasPanel={projectHasPanel}
           onPressAddChannel={onPressAddProjectChannel}
         />
       ) : undefined,

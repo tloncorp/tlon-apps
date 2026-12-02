@@ -8,20 +8,17 @@ import { useGroupTitle } from '../../utils';
 import { useIsAdmin } from '../../utils/channelUtils';
 import { GroupAvatar } from '../GroupAvatar';
 
-/** What a project's main chat says until anyone posts. */
+/** What a workspace's main chat says on a phone until anyone posts. */
 export function ProjectEmptyChat({
   group,
-  hasPanel,
   onPressAddChannel,
 }: {
   group: db.Group;
-  hasPanel: boolean;
   onPressAddChannel?: () => void;
 }) {
   const { onPressInvite } = useChatOptions();
   const isAdmin = useIsAdmin(group.id, useCurrentUserId());
   const title = useGroupTitle(group);
-  const place = hasPanel ? 'side panel' : 'sidebar';
 
   return (
     <YStack
@@ -59,8 +56,8 @@ export function ProjectEmptyChat({
           textAlign="center"
         >
           {isAdmin
-            ? `This is the main chat. Other channels go in the ${place}, and you can pin them here.`
-            : `This is the main chat. Other channels are in the ${place}.`}
+            ? 'This is the main chat. Other channels go in the side panel, and you can pin them here.'
+            : 'This is the main chat. Other channels are in the side panel.'}
         </Text>
         {isAdmin ? (
           <XStack width="100%" gap="$m" marginTop="$l">
