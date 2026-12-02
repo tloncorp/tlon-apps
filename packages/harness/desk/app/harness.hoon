@@ -3023,6 +3023,8 @@
 ::  A reply is accepted only while preview is on for the same owner and the
 ::  evidence is what the request was built from; otherwise the next check
 ::  reviews again. The stored hash is the one the next check would build.
+::  An invalid reply leaves the last review standing, so a task that
+::  changed since then is still shown to the next one.
 ++  proactive-response
   |=  [req=@ud response=client-response:iris]
   ^-  (quip card _state)
@@ -3056,6 +3058,7 @@
     ==
   =^  told  state
     (proactive-decided decision u.result ?:(?=(%| -.reply) ~ holds.p.reply))
+  ?:  ?=(%| -.reply)  [told state]
   =.  reviewed.proactivity  `[hash.built.u.read now.bowl]
   =^  next  state  proactive-read
   =?  reviewed.proactivity  ?=(^ next)  `[hash.built.u.next now.bowl]

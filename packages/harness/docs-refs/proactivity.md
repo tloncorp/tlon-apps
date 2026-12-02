@@ -150,7 +150,8 @@ has left the packet, such as an old DM message, can be kept and a selection
 may cite it. `reason` explains the review. Any other shape, an ID that is not
 citable, a hold without `what`, or a check time in the past or
 more than 14 days ahead makes the decision `invalid`, with the reason
-`/proactive` shows, and keeps the stored holds. The 10 holds with the soonest
+`/proactive` shows, and keeps the stored holds. An `invalid` reply is not an
+accepted review, so the next check reviews again. The 10 holds with the soonest
 check times are kept and the decision says how many were dropped. A provider
 failure is recorded as `failed`. Each decision records the wording's hash; the
 head keeps the newest 20. A selection is never sent and never counts as

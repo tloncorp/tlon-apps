@@ -298,6 +298,21 @@
   %+  ex-equal
     !>((find-sub:ht 'not a JSON object' (report:pa proactivity.after t0 owner-timezone.after)))
   !>(&)
+::  A malformed reply is not a review: the next check asks again.
+++  test-a-malformed-reply-is-reviewed-again-at-the-next-check
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start previewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer 'Send them the comparison now.'))
+  ;<  answered=current-state  bind:m  get-state
+  =/  wake  (need schedule-wake.answered)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now wake)))
+  ;<  later=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>(reviewed.proactivity.answered) !>(~))
+  (ex-equal !>((lent (requests later))) !>(1))
 ::  No review runs while memory is off for the DM, or without wording.
 ++  test-no-review-runs-with-memory-off-or-without-wording
   %-  eval-mare
