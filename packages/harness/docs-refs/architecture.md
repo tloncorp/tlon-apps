@@ -210,15 +210,16 @@ their public URLs, after that message's text: Anthropic, the OpenAI Responses
 API, ChatGPT Codex Responses, every model on OpenRouter, and DeepSeek Flash
 1017 on any other Chat Completions route. A connected runner's route and the
 Grok Responses route get none. An image qualifies when its URL is HTTPS, holds
-no whitespace or credentials, is at most 2,048 bytes and its path ends in
-`.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`. Earlier messages' images,
-checkpoints and memory requests are not shown, and the conversation keeps only
-the text, so the provider fetches the image from its URL. A provider that
-cannot fetch one answers HTTP 400 for the whole request, and OpenRouter
-answers HTTP 404 for a model that takes no image input; when a request that
-showed images fails either way before any text streamed, Harness asks once
-more on the same model without them, before any failover, and the rest of that
-turn's requests go without them too. The message text still names each image.
+no whitespace or credentials, has a path and is at most 2,048 bytes; its file
+type is not judged. Earlier messages' images, checkpoints and memory requests
+are not shown, and the conversation keeps only the text, so the provider
+fetches the image from its URL. A provider that cannot fetch or read an image
+refuses the whole request, with HTTP 400, 403 or 415 or the same code in an
+error inside a 200 response, and OpenRouter answers HTTP 404 for a model that
+takes no image input; when a request that showed images fails in one of those
+ways before any text streamed, Harness asks once more on the same model
+without them, before any failover, and the rest of that turn's requests go
+without them too. The message text still names each image.
 
 New conversations snapshot the durable agent defaults and may then diverge.
 Their system instructions are the default instructions' named layers,

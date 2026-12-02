@@ -1093,10 +1093,11 @@
   =/  address
     (image-address ?~(split inside (flop (scag u.split (flop inside)))))
   $(found ?~(address found [u.address found]))
-::  +image-address: an https address of a PNG, JPEG, GIF or WebP file, with
-::  no whitespace, no credentials before the host, as +address in the Tlon
-::  attachment library refuses them, and at most 2.048 bytes. Its path,
-::  before any query or fragment, names the file type.
+::  +image-address: an https address with a path, no whitespace, no
+::  credentials before the host, as +address in the Tlon attachment library
+::  refuses them, and at most 2.048 bytes. The hand named it an image, so its
+::  file type is not judged here: a provider that cannot read it refuses the
+::  request, and the head asks again without images.
 ::
 ++  image-address
   |=  url=tape
@@ -1107,13 +1108,7 @@
   =/  rest  (slag 8 url)
   =/  host  (until "/?#" rest)
   ?:  |(?=(~ host) ?=(^ (find "@" host)))  ~
-  =/  file  (slag (lent host) rest)
-  ?.  =("/" (scag 1 file))  ~
-  =.  file  (cass (until "?#" file))
-  ?.  %+  lien  `(list tape)`~[".png" ".jpg" ".jpeg" ".gif" ".webp"]
-      |=  suffix=tape
-      &((gte (lent file) (lent suffix)) =(suffix (slag (sub (lent file) (lent suffix)) file)))
-    ~
+  ?.  =("/" (scag 1 (slag (lent host) rest)))  ~
   `(crip url)
 ::  +until: the text before the first of .stops
 ::

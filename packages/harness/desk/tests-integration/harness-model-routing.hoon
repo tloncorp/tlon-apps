@@ -254,6 +254,42 @@
   %+  ex-equal
     !>((lien log:(~(got by sessions.finished) 'fixture') |=(e=event:h ?=(%llm-failed -.e))))
   !>(|)
+::  OpenRouter's more common answer to an image it cannot read: a 200
+::  stream that holds one error event.
+::
+++  unreadable
+  ^-  client-response:iris
+  :*  %finished  [200 ~]
+      :-  ~
+      :-  'text/event-stream'
+      %-  as-octs:mimes:html
+      %+  rap  3
+      :~  ': OPENROUTER PROCESSING\0a\0a'
+          'data: {"id":"gen-1796251835-eRXDwFetsAalX8SabHhO","object":"chat.completion.chunk","created":1796251835,"model":"unknown","provider":"CoreWeave","choices":[],"error":{"code":415,"message":"Unsupported media type","metadata":{"error_type":"unmapped"}}}\0a\0a'
+      ==
+  ==
+++  test-a-turn-whose-image-is-refused-inside-a-stream-is-answered-without-images
+  (eval-mare refused-in-stream)
+++  refused-in-stream
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup (vision &))
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  =/  first  (snag 0 (requests sent))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.first [%iris %http-response unreadable])
+  =/  retry  (snag 0 (requests retried))
+  ;<  *  bind:m  (do-arvo wire.retry [%iris %http-response answered])
+  ;<  finished=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((shows first)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests retried))) !>(1))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((string:j (body retry) 'model'))
+    !>('deepseek/deepseek-v4.1-flash-1017')
+  ;<  ~  bind:m  (ex-equal !>((shows retry)) !>(|))
+  %+  ex-equal
+    !>((lien log:(~(got by sessions.finished) 'fixture') |=(e=event:h ?=(%llm-failed -.e))))
+  !>(|)
 ++  test-a-refused-request-without-images-is-not-retried-without-them
   (eval-mare refused-text)
 ++  refused-text

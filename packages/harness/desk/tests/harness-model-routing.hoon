@@ -35,12 +35,10 @@
       !>  %-  image-addresses:hp
           (rap 3 (pictured '' 'https://a.example/x.webp?size=2#top') ' and ' (pictured 'y' 'https://b.example/y.gif') ~)
   ==
-++  test-image-addresses-name-no-unsafe-or-unknown-image-and-at-most-four
+++  test-image-addresses-name-no-unsafe-image-and-at-most-four
   =/  refused=(list @t)
     :~  (pictured '' 'http://storage.example.com/hotdog.png')
         (pictured '' 'https://user:secret@storage.example.com/hotdog.png')
-        (pictured '' 'https://storage.example.com/hotdog.txt')
-        (pictured '' 'https://storage.example.com/notes?file=hotdog.png')
         (pictured '' 'https://hotdog.png')
         (pictured '' 'https://storage.example.com/hot dog.png')
         (pictured 'not ] safe' hotdog)
@@ -54,6 +52,15 @@
     |=  body=@t
     (expect-eq !>(`(list @t)`~) !>((image-addresses:hp body)))
   (zing [(expect-eq !>(four) !>((image-addresses:hp five))) checks])
+++  test-image-addresses-name-images-without-a-file-extension
+  =/  named=(list @t)
+    :~  'https://cdn.example.com/media/abc123?format=jpg'
+        'https://storage.example.com/notes?file=hotdog.png'
+        'https://img.example.com/badge/build-passing'
+    ==
+  %+  expect-eq
+    !>(named)
+  !>((image-addresses:hp (rap 3 (turn named |=(src=@t (pictured '' src))))))
 ++  test-message-images-require-a-route-that-takes-them
   =/  cfg  config:vision
   =/  chat  cfg(url 'https://models.example.com/v1/chat/completions')
