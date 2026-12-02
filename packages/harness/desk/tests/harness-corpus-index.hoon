@@ -298,4 +298,44 @@
       (expect-eq !>(`(list ref:gs)`~[[0v1 2 ~]]) !>((turn hits.second-page |=(=hit:gs ref.hit))))
       (expect-eq !>(`?`&) !>(complete.second-page))
   ==
+::
+++  test-compound-tokens-match-both-full-and-subparts
+  =/  idx=index:sidx  *index:sidx
+  =.  idx  (put-document:sidx idx [0v1 1 ~] ~2026.4.1 '~zod' ~['canary-rollback-drill ops_hook_7'])
+  ;:  weld
+      (expect-eq !>(1) !>((lent hits:(search:sidx idx 'canary-rollback-drill' ~ 10))))
+      (expect-eq !>(1) !>((lent hits:(search:sidx idx 'rollback' ~ 10))))
+      (expect-eq !>(1) !>((lent hits:(search:sidx idx 'hook' ~ 10))))
+  ==
+::
+++  test-stopwords-and-oversized-tokens-are-filtered
+  =/  huge=@t  (rap 3 (reap 80 'a'))
+  =/  idx=index:sidx  *index:sidx
+  =.  idx  (put-document:sidx idx [0v1 1 ~] ~2026.4.1 '~zod' ~[(cat 3 'the retention ' huge)])
+  ;:  weld
+      (expect-eq !>(|) !>((~(has by directory.idx) 'the')))
+      (expect-eq !>(|) !>((~(has by directory.idx) huge)))
+      (expect-eq !>(1) !>((lent hits:(search:sidx idx 'what about the retention' ~ 10))))
+  ==
+::
+++  test-soft-and-fallback-recovers-partial-matches-without-relaxing-filters
+  =/  idx=index:sidx  *index:sidx
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v1 1 ~]  ~2026.4.1  'alice'
+      ~['retention 21 days']  ~[':k:message' ':a:alice']
+    ==
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v1 2 ~]  ~2026.4.2  'carol'
+      ~['retention 21 days on-call']  ~[':k:message' ':a:carol']
+    ==
+  =/  fallback=page:gs
+    (search-filtered:sidx idx 'carol retention' [~ ~ ~ ~ ~] ~ 10 ~)
+  =/  strict-filter=page:gs
+    (search-filtered:sidx idx 'carol retention' [~ ~ `'carol' ~ ~] ~ 10 ~)
+  ;:  weld
+      (expect-eq !>(2) !>((lent hits.fallback)))
+      (expect-eq !>(`(list ref:gs)`~[[0v1 2 ~]]) !>((turn hits.strict-filter |=(=hit:gs ref.hit))))
+  ==
 --

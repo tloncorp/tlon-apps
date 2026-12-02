@@ -23,6 +23,61 @@
 ++  fuzzy-limit  32
 ++  fuzzy-scan-limit  4.096
 ++  fuzzy-prefix-size  2
+++  max-term-bytes  64
+++  soft-and-max-terms  6
+++  stopwords
+  ^-  (set @t)
+  %-  silt
+  ^-  (list @t)
+  :~  'the'  'and'  'for'  'that'  'this'  'with'  'from'  'have'  'has'
+      'had'  'are'  'was'  'were'  'will'  'would'  'should'  'could'
+      'can'  'not'  'but'  'what'  'when'  'where'  'which'  'how'
+      'into'  'about'  'then'  'than'  'also'  'just'  'only'  'your'
+      'they'  'their'  'them'  'our'  'its'  'you'  'did'  'does'
+      'been'  'being'  'each'  'more'  'most'  'some'  'such'  'very'
+  ==
+::  Split hyphen/underscore-joined tokens into sub-parts so compound IDs like
+::  canary-rollback-drill match both the whole token and individual parts.
+++  split-compound
+  |=  word=@t
+  ^-  (list @t)
+  =/  chars=tape  (trip word)
+  =|  cur=tape
+  =|  parts=(list @t)
+  |-  ^-  (list @t)
+      ?~  chars
+        ?~  cur  parts
+        =/  part=@t  (crip (flop cur))
+        ?:(=(part word) parts [part parts])
+      ?:  |(=('-' i.chars) =('_' i.chars))
+        ?~  cur  $(chars t.chars)
+        =/  part=@t  (crip (flop cur))
+        $(chars t.chars, cur ~, parts ?:(=(part word) parts [part parts]))
+      $(chars t.chars, cur [i.chars cur])
+::  Corpus indexing terms: drop stopwords and >64-byte tokens, and add
+::  sub-parts of hyphen/underscore compounds. +tokenize stays unchanged for
+::  shared callers such as harness-memory-index.
+++  index-terms
+  |=  texts=(list @t)
+  ^-  (set @t)
+  =/  raw=(list @t)  ~(tap in (tokenize texts))
+  %+  roll  raw
+  |=  [word=@t out=(set @t)]
+  ?:  (gth (met 3 word) max-term-bytes)  out
+  ?:  (~(has in stopwords) word)  out
+  =.  out  (~(put in out) word)
+  %+  roll  (split-compound word)
+  |=  [part=@t acc=_out]
+  ?:  |((lth (met 3 part) 2) (~(has in stopwords) part))  acc
+  (~(put in acc) part)
+++  query-needles
+  |=  query=@t
+  ^-  (list @t)
+  =/  raw=(list @t)  ~(tap in (tokenize-text query))
+  =/  kept=(list @t)
+    %+  skim  raw
+    |=(w=@t &((lte (met 3 w) max-term-bytes) !(~(has in stopwords) w)))
+  ?~(kept raw kept)
 ::  Lowercase ASCII and split text into useful search terms.  Non-ASCII bytes
 ::  are retained as term bytes, so literal UTF-8 searches work even though
 ::  full Unicode case folding is intentionally out of scope for this index.
@@ -82,8 +137,10 @@
 ++  put-document-faceted
   |=  [idx=index =ref:gs sent=@da author=@t texts=(list @t) facets=(list @t)]
   ^-  index
-  =/  doc-terms=(set @t)  (tokenize texts)
-  ?:  =(~ doc-terms)  (remove-document idx ref)
+  =/  raw-terms=(set @t)  (tokenize texts)
+  ?:  =(~ raw-terms)  (remove-document idx ref)
+  =/  indexed=(set @t)  (index-terms texts)
+  =/  doc-terms=(set @t)  ?:(=(~ indexed) raw-terms indexed)
   =/  =thread  [scope.ref at.ref]
   =/  thread-live=(map (unit @ud) @ud)
     (fall (~(get by live.idx) thread) *(map (unit @ud) @ud))
@@ -210,27 +267,51 @@
   ?:  &(?=(^ allowed) =(~ u.allowed))  [~ ~ & live-count.idx built-at.idx]
   ?:  &(?=(^ after.filter) ?=(^ before.filter) (gth u.after.filter u.before.filter))
     [~ ~ & live-count.idx built-at.idx]
-  =/  needles=(list @t)  ~(tap in (tokenize-text query))
+  =/  needles=(list @t)  (query-needles query)
   =/  has-filter=?
     ?|  ?=(^ after.filter)  ?=(^ before.filter)
         ?=(^ actor.filter)  ?=(^ kind.filter)  ?=(^ tool.filter)
     ==
   ?:  &(?=(~ needles) !has-filter)  [~ ~ & live-count.idx built-at.idx]
-  =/  groups=(list (list @t))
+  =/  term-groups=(list (list @t))
     %+  turn  needles
     |=(needle=@t (candidate-terms idx needle))
-  =?  groups  ?=(^ kind.filter)
-    [~[(cat 3 ':k:' u.kind.filter)] groups]
-  =?  groups  ?=(^ actor.filter)
-    [~[(cat 3 ':a:' (lower-text u.actor.filter))] groups]
-  =?  groups  ?=(^ tool.filter)
-    [~[(cat 3 ':t:' (lower-text u.tool.filter))] groups]
-  =?  groups  &(?=(^ allowed) =(1 ~(wyt in u.allowed)))
+  =/  facet-groups=(list (list @t))  ~
+  =?  facet-groups  ?=(^ kind.filter)
+    [~[(cat 3 ':k:' u.kind.filter)] facet-groups]
+  =?  facet-groups  ?=(^ actor.filter)
+    [~[(cat 3 ':a:' (lower-text u.actor.filter))] facet-groups]
+  =?  facet-groups  ?=(^ tool.filter)
+    [~[(cat 3 ':t:' (lower-text u.tool.filter))] facet-groups]
+  =?  facet-groups  &(?=(^ allowed) =(1 ~(wyt in u.allowed)))
     =/  only=(list scope:gs)  ~(tap in u.allowed)
-    ?~  only  groups
-    [~[(cat 3 ':s:' (scot %uv i.only))] groups]
+    ?~  only  facet-groups
+    [~[(cat 3 ':s:' (scot %uv i.only))] facet-groups]
+  =/  groups=(list (list @t))  (weld term-groups facet-groups)
   =?  groups  ?=(~ groups)
     ~[~[':all']]
+  =/  strict=page:gs  (run-groups idx groups filter after limit allowed)
+  ?:  ?=(^ hits.strict)  strict
+  ::  Bounded soft-AND fallback: when strict AND yields no matches globally for
+  ::  2..6 query terms, try dropping one query term at a time while keeping all
+  ::  structured filters (actor, kind, tool, time, scope) strictly enforced.
+  =/  term-count=@ud  (lent term-groups)
+  ?.  &((gte term-count 2) (lte term-count soft-and-max-terms))  strict
+  =/  strict-empty=?
+    ?~  after  &
+    =/  probe=page:gs  (run-groups idx groups filter ~ 1 allowed)
+    ?=(~ hits.probe)
+  ?.  strict-empty  strict
+  (search-soft idx term-groups facet-groups filter after limit allowed)
+++  run-groups
+  |=  $:  idx=index
+          groups=(list (list @t))
+          filter=search-filter:gs
+          after=(unit cursor:gs)
+          limit=@ud
+          allowed=(unit (set scope:gs))
+      ==
+  ^-  page:gs
   ?:  (lien groups |=(terms=(list @t) =(~ terms)))
     [~ ~ & live-count.idx built-at.idx]
   =/  candidates=(unit (set @ud))  (candidate-segments idx groups)
@@ -254,6 +335,31 @@
           allowed
       ==
     (merge page hits lookahead)
+  (finish-page idx found limit)
+++  search-soft
+  |=  $:  idx=index
+          term-groups=(list (list @t))
+          facet-groups=(list (list @t))
+          filter=search-filter:gs
+          after=(unit cursor:gs)
+          limit=@ud
+          allowed=(unit (set scope:gs))
+      ==
+  ^-  page:gs
+  =/  lookahead=@ud  +(limit)
+  =/  total=@ud  (lent term-groups)
+  =/  drop=@ud  0
+  =|  found=(list hit:gs)
+  |-  ^-  page:gs
+      ?:  =(drop total)  (finish-page idx found limit)
+      =/  sub-terms=(list (list @t))
+        (weld (scag drop term-groups) (slag +(drop) term-groups))
+      =/  sub-groups=(list (list @t))  (weld sub-terms facet-groups)
+      =/  sub-page=page:gs  (run-groups idx sub-groups filter after lookahead allowed)
+      $(drop +(drop), found (merge-unique hits.sub-page found lookahead))
+++  finish-page
+  |=  [idx=index found=(list hit:gs) limit=@ud]
+  ^-  page:gs
   =/  more=?  (gth (lent found) limit)
   =/  hits=(list hit:gs)  (scag limit found)
   =/  next=(unit cursor:gs)
@@ -269,6 +375,17 @@
   ?:  =(0 left)  ~
   ?~  a  (scag left `(list hit:gs)`b)
   ?~  b  (scag left `(list hit:gs)`a)
+  ?:  (cursor-gth cursor.i.a cursor.i.b)
+    [i.a $(a t.a, left (dec left))]
+  [i.b $(b t.b, left (dec left))]
+++  merge-unique
+  |=  [a=(list hit:gs) b=(list hit:gs) left=@ud]
+  ^-  (list hit:gs)
+  ?:  =(0 left)  ~
+  ?~  a  (scag left `(list hit:gs)`b)
+  ?~  b  (scag left `(list hit:gs)`a)
+  ?:  =(cursor.i.a cursor.i.b)
+    [i.a $(a t.a, b t.b, left (dec left))]
   ?:  (cursor-gth cursor.i.a cursor.i.b)
     [i.a $(a t.a, left (dec left))]
   [i.b $(b t.b, left (dec left))]
@@ -348,7 +465,7 @@
 ++  query-terms
   |=  [idx=index query=@t]
   ^-  (set @t)
-  %+  roll  ~(tap in (tokenize-text query))
+  %+  roll  (query-needles query)
   |=  [needle=@t out=(set @t)]
   (~(uni in out) (silt (candidate-terms idx needle)))
 ::  Exact candidates suppress spelling expansion. This rank is shared by
@@ -356,10 +473,10 @@
 ++  match-rank
   |=  [query=@t terms=(set @t)]
   ^-  @ud
-  ?:  (levy ~(tap in (tokenize-text query)) |=(word=@t (~(has in terms) word)))
+  ?:  (levy (query-needles query) |=(word=@t (~(has in terms) word)))
     0
   1
-::  Locate a whole indexed term, not a substring of an unrelated word.
+::  Locate a whole indexed term or hyphen/underscore sub-part in text.
 ++  first-match
   |=  [text=@t terms=(set @t)]
   ^-  (unit @ud)
@@ -369,7 +486,13 @@
   =/  reversed-word=tape  ~
   |-  ^-  (unit @ud)
       ?:  ?~(remaining & !(term-char i.remaining))
-        ?:  &(?=(^ reversed-word) (~(has in terms) (crip (flop reversed-word))))  `start
+        =/  hit=?
+          ?~  reversed-word  |
+          =/  word=@t  (crip (flop reversed-word))
+          ?|  (~(has in terms) word)
+              (lien (split-compound word) |=(part=@t (~(has in terms) part)))
+          ==
+        ?:  hit  `start
         ?~  remaining  ~
         %=  $
           remaining  t.remaining
