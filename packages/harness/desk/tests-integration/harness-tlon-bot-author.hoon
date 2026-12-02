@@ -148,7 +148,8 @@
 ++  run-in
   |=  [=groups:v9:g saved=state-8:t event=incoming-event:v8:a native=(unit native)]
   (run-full groups saved event native ~)
-::  .run-in, with ~nec's DM post at .message-at carrying .blob.
+::  .run-in, with ~nec's DM post at .message-at, or his channel reply
+::  there, carrying .blob.
 ++  run-full
   |=  $:  =groups:v9:g  saved=state-8:t  event=incoming-event:v8:a
           native=(unit native)  blob=(unit @t)
@@ -163,7 +164,19 @@
     |=  =path
     ^-  (unit vase)
     ?:  ?=([@ @ %channels *] path)
-      ?~(native (unread-channels path) (channels u.native path))
+      =/  got  ?~(native (unread-channels path) (channels u.native path))
+      ::  Older replies carry no blob, so .blob is put on the newer read.
+      ?.  &(?=(^ blob) ?=(^ got) ?=([%gx @ %channels @ %v5 @ @ @ %posts %post *] path))
+        got
+      =/  rows  (tap:on-replies:v10:dv !<(replies:v10:dv u.got))
+      =/  with
+        %+  turn  rows
+        |=  [at=@da value=(may:v10:dv reply:v10:dv)]
+        ^-  [@da (may:v10:dv reply:v10:dv)]
+        ?.  ?=(%& -.value)  [at value]
+        =/  r=reply:v10:dv  +.value
+        [at %& r(blob blob)]
+      `!>(`replies:v10:dv`(gas:on-replies:v10:dv ~ with))
     ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(&)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
     =/  dm-page
@@ -471,6 +484,17 @@
   =/  p=post:v9:dv  *post:v9:dv
   =/  own=post-row  [message-at %& p(id message-at, author ~nec, blob `file-blob)]
   ;<  got=outcome  bind:m  (run fixture (post-event ~nec) `[& & message-at ~[own] ~])
+  %+  ex-equal  !>((texts got))
+  !>(`(list @t)`~['~nec: hello\0a[File: f.pdf (2 KB) - https://a.example/f.pdf]'])
+++  test-a-channel-reply-s-own-attachment-follows-its-text
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  got=outcome  bind:m
+    %:  run-full  ~  fixture  reply-event
+        `[& & parent-at ~[(post parent-at ~nec)] `~[(reply message-at ~nec)]]
+        `file-blob
+    ==
   %+  ex-equal  !>((texts got))
   !>(`(list @t)`~['~nec: hello\0a[File: f.pdf (2 KB) - https://a.example/f.pdf]'])
 ::  The host reports another author's post at the message's id: its blob is
