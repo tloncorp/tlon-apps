@@ -35,6 +35,11 @@ test('Back from a newly created channel opens the main chat on narrow screens', 
     page.getByTestId('GroupChannelsHeaderTrigger')
   ).not.toBeVisible();
   await expect(page.getByText('New', { exact: true })).not.toBeVisible();
+
+  // Cleanup starts from home: widening the window over a workspace reopens
+  // it on desktop, where cleanup can't find Home.
+  await helpers.navigateBack(page);
+  await expect(page.getByTestId('CreateChatSheetTrigger')).toBeVisible();
 });
 
 test('should handle channel management operations', async ({ zodPage }) => {
