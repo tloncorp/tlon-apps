@@ -39,7 +39,9 @@ test('a workspace opens on its main chat, with its channels in a panel and pins'
   );
   await helpers.navigateBack(page);
   await expect(headerTitle(page, 'Untitled workspace')).toBeVisible();
-  await expect(page.getByText('Flooring', { exact: true })).not.toBeVisible();
+  // The main chat stays put, and the new channel shows in its pins because it
+  // was just added.
+  await expect(page.getByTestId('ProjectPin-Flooring').last()).toBeVisible();
 
   // So does one picked from the panel.
   await openPanel(page);
