@@ -34,15 +34,16 @@
 ++  horizon  ~d14
 ++  quiet-for  ~h6
 ++  every  ~h1
+++  max-preferences  8.192
 ++  refused
   ^-  @t
   'Only the owner can use /proactive, in their own DM with this bot.'
 ++  usage
   ^-  @t
   'Usage: /proactive, /proactive on or /proactive off'
-::  +follow: a new owner starts with nothing of the last owner's reviews,
-::  on as it is by default. Wording, task origins and counts belong to the
-::  ship.
+::  +follow: a new owner starts with nothing of the last owner's reviews
+::  or preferences, on as it is by default. Wording, task origins and counts
+::  belong to the ship.
 ++  follow
   |=  [st=state:pv owner=(unit @p)]
   ^-  state:pv
@@ -145,6 +146,10 @@
         '\0aReviewer wording: '
         ?:  =('' wording.st)  'not installed, so no review runs'
         (cat 3 'installed, ' (scot %uv (sham wording.st)))
+        '\0aYour preferences: '
+        ?:  =('' preferences.st)
+          'none. Tell me here what to bring you, what never to raise and when.'
+        preferences.st
         '\0aThe review sees channel posts only in channels and group DMs this bot has joined.'
         '\0aOwner messages here: '  (scot %ud messages.counts.st)
         ', of which created a task: '  (scot %ud tasks.counts.st)
@@ -315,7 +320,8 @@
   =/  gone=(list @t)
     (skip ~(tap in held) |=(item=@t (~(has in ids) item)))
   =/  evidence=(list [@t json])
-    :~  ['dm' json.dm]  ['outstanding' json.sends]  ['facts' json.facts]
+    :~  ['preferences' s+preferences.st]
+        ['dm' json.dm]  ['outstanding' json.sends]  ['facts' json.facts]
         ['tasks' json.tasks]  ['waiting' json.waiting]
         ['gone' %a (turn gone |=(item=@t s+item))]
     ==

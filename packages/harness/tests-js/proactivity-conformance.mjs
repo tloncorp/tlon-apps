@@ -1,6 +1,7 @@
 // Owner proactivity through native Tlon on two ships: the peer owns the bot
-// and writes in their DM, the reviewer's wording is installed, and the one
-// message the review selects reaches that DM once, as the bot.
+// and writes in their DM, their preferences are saved, the reviewer's wording
+// is installed, and the one message the review selects reaches that DM once,
+// as the bot.
 // Requires SHIP_COOKIE, SHIP_PIER, PEER_COOKIE and PEER_URL. Leaves marked test
 // messages; restores the defaults, the policy, the time zone and the wording.
 import assert from 'node:assert/strict'
@@ -96,15 +97,22 @@ try {
   // A reply still on its way out would change the packet under the review.
   await until('the answer’s delivery is settled', async () => (await scry('harness/hand-outbox/tlon', true)).length === 0)
   assert.equal(reviews.length, 0, 'no review runs without the wording')
+  const preferences = `${marker}-weekdays only, never newsletters`
+  await assert.rejects(client.call('harness/proactive/configure', { preferences: 7 }), /Expected \{preferences\}/)
+  await assert.rejects(client.call('harness/proactive/configure', { preferences: 'x'.repeat(8193) }), /at most 8192 bytes/)
+  assert.deepEqual(await client.call('harness/proactive/configure', { preferences }), { enabled: true, preferences })
+  assert.deepEqual(await client.call('harness/proactive'), { enabled: true, preferences }, 'the preferences read back')
   await install(wording)
   const sent = await until('the selected message reaches the owner’s DM', async () => (await fromBot(`${marker}-unprompted`)())[0])
   assertBotAuthor(sent.essay.author, ship)
   assert.equal(reviews.length, 1, 'one review request')
   assert.ok(!reviews[0].tools?.length, 'the review has no tools')
   assert.ok(JSON.stringify(reviews[0].packet.dm).includes(`${marker}-asked`), 'the packet holds the owner’s DM')
+  assert.equal(reviews[0].packet.preferences, preferences, 'the packet holds the owner’s preferences')
   await say('/proactive')
   const report = await until('/proactive shows the decision', async () => (await fromBot('Proactive messages: on')())[0])
   assert.ok(JSON.stringify(report.essay.content).includes('selected'), 'the decision is listed as selected')
+  assert.ok(JSON.stringify(report.essay.content).includes(preferences), '/proactive shows the preferences')
   assert.equal((await fromBot(`${marker}-unprompted`)()).length, 2, 'the message is posted once, and quoted once by /proactive')
   assert.equal(reviews.length, 1, 'no second review within the hour')
 } finally {

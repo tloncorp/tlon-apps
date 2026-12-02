@@ -41,6 +41,7 @@
   $:  on=$~(& ?)
       owner=(unit @p)
       wording=@t
+      preferences=@t
       decisions=(list decision)
       holds=(list hold)
       reviewed=(unit [hash=@uvH at=@da])

@@ -275,6 +275,7 @@
   :*  |
       `~nec
       'Reviewer wording.'
+      'Mornings only.'
       ~[[~2026.11.2 %selected 0v5a `['Draft is ready.' ~['task:t1/0v5b'] 'Due tomorrow.'] 'Ready.' 1]]
       ~[['task:t1/0v5b' 'The draft comparison' 'Check Friday.' ~2026.11.6]]
       `[0v5c ~2026.11.2]

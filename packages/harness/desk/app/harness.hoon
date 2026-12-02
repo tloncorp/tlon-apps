@@ -3668,6 +3668,8 @@
     %'harness/defaults'  (acp-respond rpc ~ (config-json:hj editable-defaults))
     %'harness/timezone'  (acp-respond rpc ~ timezone-json)
     %'harness/timezone/set'  (acp-timezone-set rpc)
+    %'harness/proactive'  (acp-respond rpc ~ proactive-json)
+    %'harness/proactive/configure'  (acp-proactive-configure rpc)
     %'harness/peers'  (acp-respond rpc ~ peer-settings)
     %'harness/peers/remote'  (acp-respond rpc ~ (list-json:peer-access remote-access))
     %'harness/peers/check'  (acp-peers-check rpc)
@@ -4147,6 +4149,29 @@
     (acp-fail rpc '-32602' 'Invalid IANA timezone; use a name such as America/Los_Angeles or UTC')
   =^  cards  state  (handle-action [%timezone-set `p.u.supplied])
   (acp-respond rpc cards timezone-json)
+::
+++  proactive-json
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['enabled' b+on.proactivity]
+      ['preferences' s+preferences.proactivity]
+  ==
+::  The owner's preferences for unprompted messages, in their words. Only
+::  the hourly review reads them.
+++  acp-proactive-configure
+  |=  rpc=acp-request
+  ^-  (quip card _state)
+  =+  rpc
+  =/  supplied=(unit json)
+    ?.  ?=([~ %o *] params)  ~
+    (~(get by p.u.params) 'preferences')
+  ?.  ?=([~ %s *] supplied)  (acp-fail rpc '-32602' 'Expected {preferences}, a text')
+  ?:  (gth (met 3 p.u.supplied) max-preferences:pa)
+    (acp-fail rpc '-32602' 'preferences must be at most 8192 bytes')
+  =.  proactivity
+    (follow:pa proactivity (fall (mole |.(owner:~(. peer-trust bowl))) ~))
+  =.  preferences.proactivity  p.u.supplied
+  (acp-respond rpc ~ proactive-json)
 ::
 ++  acp-mcp-servers
   |=  rpc=acp-request

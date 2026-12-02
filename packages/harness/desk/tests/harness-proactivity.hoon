@@ -19,6 +19,7 @@
     on  &
     owner  `~nec
     wording  'Review the packet.'
+    preferences  'Weekdays only.'
     decisions  ~[[t0 %quiet 0v1 ~ 'Nothing new.' 0]]
     holds  ~[['task:cmp-1/0v2' 'The comparison result' 'Ready for Friday.' ~2026.3.13..15.00.00]]
     reviewed  `[0v3 t0]
@@ -57,7 +58,14 @@
       (expect-eq !>(~) !>(holds.st.result))
       (expect-eq !>(~) !>(reviewed.st.result))
       (expect-eq !>(~) !>(waiting.st.result))
+      (expect-eq !>('Weekdays only.') !>(preferences.st.result))
       (found 'No decisions yet.' (report:pa st.result t0 chicago))
+  ==
+++  test-the-report-shows-the-owners-preferences-or-asks-for-them
+  =/  bare  running
+  ;:  weld
+      (found 'Your preferences: Weekdays only.' (report:pa running t0 chicago))
+      (found 'Your preferences: none. Tell me here' (report:pa bare(preferences '') t0 chicago))
   ==
 ++  test-missing-wording-is-reported
   =/  bare  running
@@ -73,6 +81,7 @@
       (expect-eq !>(~) !>(decisions.next))
       (expect-eq !>(~) !>(holds.next))
       (expect-eq !>(~) !>(waiting.next))
+      (expect-eq !>('') !>(preferences.next))
       (expect-eq !>('Review the packet.') !>(wording.next))
       (expect-eq !>(running) !>((follow:pa running `~nec)))
       (expect-eq !>(running) !>((follow:pa unowned `~nec)))
@@ -156,6 +165,7 @@
     on  &
     owner  `~nec
     wording  'Review the packet.'
+    preferences  'Bring me anything with a deadline this week. Never raise newsletters. Weekdays only, after nine.'
     holds
       :~  :*  sample-held  'The owner asked to be reminded on Friday to book the caterer.'
               'Remind on Friday morning.'  ~2026.3.13..14.00.00
@@ -180,6 +190,12 @@
 ::
 ++  test-the-sample-packet-is-what-the-desk-builds
   (expect-eq !>(sample-packet) !>(body:sample))
+::  The owner's preferences are evidence: changing them makes the next check
+::  review again.
+++  test-changed-preferences-change-the-packets-hash
+  =/  changed  sample-state
+  =/  other  (packet:pa changed(preferences 'Any day.') sample-inputs)
+  (expect !>(!=(hash:sample hash.other)))
 ++  test-the-sample-decision-is-accepted-against-the-sample-packet
   =/  reply  (decide:pa (en:json:html sample-decision) (citable:pa sample-state sample) sample-now)
   ?>  ?=(%& -.reply)

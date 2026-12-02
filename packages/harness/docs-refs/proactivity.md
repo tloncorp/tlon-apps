@@ -15,9 +15,9 @@ the owner in a channel, gets a refusal and nothing changes.
 
 | Command | Effect |
 | --- | --- |
-| `/proactive` | Shows whether proactive messages are on, the time zone, whether reviewer wording is installed (with its hash), the counts, each hold with what it is, its reason and check time, and the five newest decisions with their message, timing and reason. It also says that the review sees channel posts only in channels and group DMs the bot has joined. |
+| `/proactive` | Shows whether proactive messages are on, the time zone, the owner's preferences, whether reviewer wording is installed (with its hash), the counts, each hold with what it is, its reason and check time, and the five newest decisions with their message, timing and reason. It also says that the review sees channel posts only in channels and group DMs the bot has joined. |
 | `/proactive on` | Turns proactive messages back on. The first check is an hour later. |
-| `/proactive off` | Turns them off and clears the stored decisions, the holds, the last reviewed hash, a request in flight and the waiting list. |
+| `/proactive off` | Turns them off and clears the stored decisions, the holds, the last reviewed hash, a request in flight and the waiting list. The preferences stay. |
 
 Proactivity is on by default and does nothing until the reviewer wording is
 installed: a ship without it keeps no hourly wake, runs no check and notes no
@@ -30,10 +30,32 @@ ACP or hosting, with its daylight-saving rules.
 
 `/forget` of any fact clears the decisions, the holds and the last reviewed
 hash, so no decision built on the forgotten fact stays readable. A change of
-owner clears the old owner's decisions, holds, waiting list and request in
-flight. The new owner starts with proactivity on, as it is by default. The
+owner clears the old owner's preferences, decisions, holds, waiting list and
+request in flight. The new owner starts with proactivity on, as it is by default. The
 reviewer wording, the counts and the task origins stay, since they belong to
 the ship and its tasks.
+
+## Owner preferences
+
+The owner's preferences are one text of at most 8,192 bytes, in their words:
+what to bring them, what never to raise and when. Only the review reads it.
+It is the `preferences` field of every packet, so a change to it is new
+evidence and the next check reviews again; no conversation loads it.
+
+The owner tells the bot in their DM, and the bot writes the text with its
+administration tool, which among Tlon conversations only the owner's turn in
+that DM holds. The tool's
+help names the two methods and says to write only when the owner asks. They are
+ACP methods, so an authenticated client of the ship can call them too:
+
+- `harness/proactive` returns `{enabled, preferences}`.
+- `harness/proactive/configure {preferences}` replaces the text and returns
+  the same object; empty text clears it. A value that is not a text, or one
+  over the limit, answers error `-32602` and changes nothing.
+
+`/proactive` shows the text. What it means is for the reviewer's wording; the
+desk enforces none of it, and `/proactive off` is the way to stop every
+message.
 
 ## Reviewer wording
 
@@ -115,6 +137,7 @@ The packet is a JSON object. Item IDs are what a decision may cite.
 
 | Field | Contents |
 | --- | --- |
+| `preferences` | The owner's preferences text, empty when they have set none. |
 | `clock` | `utc`, and the owner's `zone`, `local` date and time and `weekday`, with daylight saving; UTC when no owner timezone is set. |
 | `dm` | The owner's DM from the ship's own copy, both sides, newest first: its newest 50 top-level messages and the newest five replies in each of their threads. Each has `id` (`dm:<author>/<sent>` for a message, `dm:<parent author>/<parent sent>/<author>/<sent>` for a thread reply), `from` (`owner` or `bot`), `sent` and `text`. Whatever sent a message, an ordinary reply or the `send_dm` tool, it is here. The section's byte cap trims the oldest. |
 | `outstanding` | Replies to the DM the head has not yet seen delivered: `id` (`send:<input>`), `text`. |
