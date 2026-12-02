@@ -889,7 +889,9 @@ hand handles no message from its own ship.
   settings save has since dropped the cutoff of a ship that lost the access
   it was answered under. DM thread replies are not read: in a DM, the
   ship's newest top-level post is the one answered. The edited text of a channel
-  post is not read; the answer is to the text Activity reported.
+  post is not read; the answer is to the text Activity reported. The
+  message's files, videos and voice memos are read as any heard message's
+  are, so one that is only an attachment is answered too.
   It is let past the cutoff the grant sets, which still stops every earlier
   message and a later catch-up of this one, so it could not be read again:
   catch-up finds that message first and carries out an `/allow` only when
@@ -1242,6 +1244,19 @@ approval commands above, with these differences.
   roles change, the hand rechecks native read permissions and joins accessible
   channels that are not already joined. Role notifications do not grant chat
   participants any Harness permissions; disabled hands do not reconcile.
+- A heard message's files, videos and voice memos reach the model as lines
+  after its text, such as `[File: report.pdf (application/pdf, 1.5 MB) -
+  https://…]`, `[Video: clip.mp4 (video/mp4, 12s) - https://…]` and
+  `[Voice memo (12s): "transcript" - https://…]`, so a voice memo or file
+  sent alone is answered. Activity does not carry them: once a message is
+  heard, the hand reads the post's blob at its exact ID, and a channel
+  post's or reply's only while it is live and by the event's author. Only
+  `file`, `video` and `voicememo` v1 entries add lines, at most eight;
+  the metadata stamp every app message carries, cards, Lens pointers and
+  every other entry add nothing, and an attachment never makes a message
+  heard. Each field is put on one line and cut short, and a URL is shown
+  only when it is http(s) without credentials. A channel message with an
+  attachment is attributed to its speaker, so it is never a command.
 - Channels require a mention by default. Replies to the bot's own posts count
   as addressed; DMs do not require mentions. Neither does a group whose only
   members are the bot and the speaker: every message in a chat channel there

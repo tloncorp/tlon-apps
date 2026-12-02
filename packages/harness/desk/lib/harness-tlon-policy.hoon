@@ -184,7 +184,7 @@
 ++  normalize-owned
   |=  [our=@p now=@da policy=policy:t event=incoming-event:v8:a owner-test=$-(@p ?)]
   ^-  (unit input:t)
-  (bind (normalize-heard our now policy event owner-test |=(* |)) head)
+  (bind (normalize-heard our now policy event owner-test |=(* |) |=(* `@t`'')) head)
 ::  An owner is heard without a mention in a channel the bot or an owner
 ::  hosts while the channel has no rule of its own; adding one is the off
 ::  switch. A channel that inherits %all or %off needs no exception.
@@ -199,6 +199,8 @@
 ::  The admitted input, and whether only the owner rule admitted it.
 ::  .alone-test says whether a speaker and our ship are a group's only
 ::  members; it is asked only about a speaker the channel admits.
+::  .attached is the message's attachment lines; it reads the message, so
+::  it is asked only about a message that is heard.
 ::
 ++  normalize-heard
   |=  $:  our=@p
@@ -207,6 +209,7 @@
           event=incoming-event:v8:a
           owner-test=$-(@p ?)
           alone-test=$-([[@p @tas] @p] ?)
+          attached=$-(incoming-event:v8:a @t)
       ==
   ^-  (unit [input=input:t owner-only=?])
   =/  item
@@ -271,6 +274,14 @@
   ?:  &(unaddressed !owner-heard)  ~
   ::  A DM's partner must be its source author, not an asserted third party.
   ?:  &(?=(%dm -.to.u.item) !=(who.to.u.item actor.u.item))  ~
+  ::  Attachments follow the text. A channel message with any is stored
+  ::  attributed, as formatted text is, so it is never a command.
+  =/  lines=@t  (attached event)
+  =?  u.item  !=('' lines)
+    %=  u.item
+      plain  |
+      text  ?:(=('' text.u.item) lines (rap 3 text.u.item '\0a' lines ~))
+    ==
   ::  A channel message is observed with its speaker's prefix, which must
   ::  still fit the hand's limit.
   =/  limit
