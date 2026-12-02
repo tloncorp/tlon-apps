@@ -1496,6 +1496,145 @@ Adapter errors become ACP errors instead of indefinite waits.
 Transport authentication has owner authority; do not give untrusted chat
 participants the ship login code.
 
+## Importing OpenClaw approvals
+
+When Harness replaces an OpenClaw bot on the same moon,
+`acp/import-openclaw-approvals.mjs` carries the approvals the OpenClaw Tlon
+plugin kept into the hand's policy once. It reads the plugin's settings from
+the moon's `%settings` (desk `moltbot`, bucket `tlon`:
+`/~/scry/settings/desk/moltbot.json`), `%chat`'s block list
+(`/~/scry/chat/blocked.json`) and the channels the moon holds
+(`/~/scry/channels/v4/channels.json`). Like the
+[memory import](context-and-memory.md#importing-an-openclaw-memorymd), it
+needs the moon's URL and a Netscape cookie file holding the moon's `urbauth-`
+cookie. The owner is the hand's own: the script imports nothing unless the
+hand is enabled and has an owner.
+
+```sh
+cd packages/harness
+SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt \
+  node acp/import-openclaw-approvals.mjs --dry-run
+```
+
+Run it at cutover, after OpenClaw stops and Harness starts with the owner set,
+and before the bot is in use: first with `--dry-run`, which saves nothing,
+then, after reading what it prints, without it. A channel the bot has not
+joined is not carried; run the import again after the bot joins it.
+
+What it carries:
+
+- A ship on the plugin's `dmAllowlist` gets a DM grant.
+- A channel rule in `channelRules` whose mode is not `open` gives each ship on
+  its `allowedShips` a grant for that channel, and gives the channel no rule
+  of its own. A rule without `allowedShips`, under which OpenClaw answered
+  `defaultAuthorizedShips`, grants nothing; neither does an empty list.
+- A rule whose mode is `open` gives the channel a rule that answers everyone
+  (`everyone: true`) at the response the channel has now: its own rule's, or
+  else the default.
+- A channel on `ownerListenDisabledChannels` gets the rule
+  `{response: mentions, everyone: false}` when it has no rule of its own and
+  the default response is `mentions`, which turns the
+  [owner rule](#authority-and-conversation-scope) off there. A channel with a
+  rule of its own gets nothing: that rule already turns the owner rule off
+  there, and its response, `all` included, is kept. A channel that is both
+  open and on that list gets one rule, answering everyone at its current
+  response.
+- With `ownerListenEnabled` false and a default of `mentions`, each channel
+  the bot holds that the bot or the owner hosts and that has no rule of its
+  own gets the same mention-only rule. A channel the bot joins later hears the
+  owner without a mention until it has a rule of its own; the script says so.
+  With the hand's `siblingMoonOwners` on, this adds no rule for a channel one
+  of the owner's other moons hosts: such a channel keeps hearing the owner
+  without a mention unless it has a rule of its own, kept or imported. The
+  script says that too.
+
+A key in `channelRules` must already be a `chat/`, `diary/` or `heap/` nest as
+Harness spells it, since OpenClaw looked rules up by the exact nest. An entry
+on `ownerListenDisabledChannels` is first trimmed and its prefix and host
+lowercased, as the plugin read it.
+
+What it does not carry, each reported with its reason:
+
+- a named grant for a ship on `%chat`'s block list; unblocking it later does
+  not grant it, though a channel that answers everyone includes it once it is
+  unblocked;
+- the owner, the bot itself and a ship on the allowed or trusted list, which
+  already have access;
+- a `channelRules` key not spelled as its nest, a notebook (`notes/`), a group,
+  and a channel the moon does not hold;
+- every ship of a channel rule whose `allowedShips` is not a list of ship
+  names (it is not a list, or holds an entry that is not a string): OpenClaw
+  failed on it and answered no one on it;
+- anything for a channel whose response is `off`, by its own rule or the
+  default, which is left as it is;
+- `defaultAuthorizedShips` other than the owner: OpenClaw answered them in
+  channels without a rule, and Harness needs each approved per channel;
+- `groupInviteAllowlist` other than the owner: a group invite from such a ship
+  now asks the owner;
+- pending approval requests, which are dropped; the script prints how many;
+- `groupChannels`, `autoDiscoverChannels`, the `autoAccept…` settings and
+  `ownerShip`, which are not access.
+
+The import never removes a ship from a list, lowers a channel's response or
+clears `everyone`. Only two cases narrow what Harness did before it: the
+mention-only rules above, and an open channel that the bot or the owner hosts,
+with no rule of its own under a default of `mentions`, whose new rule turns the
+owner rule off; that channel's line says the owner now needs a mention there.
+With `siblingMoonOwners` on, the owner's other moons count as owners too, and
+the script cannot tell which hosts those are: the line of such an open channel
+hosted by another ship says the owner may now need a mention there if one of
+the owner's other moons hosts it.
+
+What differs after the import:
+
+- A granted ship gets Harness's per-place tools, web access and the
+  current-chat tools, not OpenClaw's non-owner tool set.
+- In a channel answering `all`, a granted ship is answered without a mention,
+  which OpenClaw did not do.
+- OpenClaw answered an approved ship's unmentioned reply in any thread the bot
+  had taken part in. Harness counts a reply under the bot's own post as a
+  mention, not every such thread.
+- A `mentions` rule still answers the only other member of a two-member group
+  without a mention.
+- A blocked ship gets no named grant, also in a channel list where OpenClaw
+  still answered it; a channel answering everyone answers it once it is
+  unblocked. Existing grants and channels answering everyone are not changed.
+- Values that exist only in the OpenClaw config file, such as the owner,
+  `authorization.channelRules`, `defaultAuthorizedShips`, `ownerListenEnabled`
+  and `ownerListenDisabledChannels`, are not seen.
+- Messenger's bot settings do not show per-place grants.
+
+The script builds the whole policy from the one `harness/tlon` returns, adds
+to it, prints a line for each approval (added, already there, or not carried
+and why) with totals, and sends one `harness/tlon/configure` with
+`expectedRevision` and `expectedOwner`. When the permissions changed since it
+read them, it reads them and the channels again and retries, at most three
+times, so it sends at most four saves, and stops if the hand was disabled or
+given another owner meanwhile. A policy that would hold more than 256 channel
+rules stops the import before anything is saved, with the number it needs. Nothing is sent when nothing
+would be added, so a rerun saves nothing. The script exits non-zero when a
+read fails, the hand is not set up, the rules would pass the limit or the save
+is refused.
+
+The save has the effects of any permission change (see
+[Authority and conversation scope](#authority-and-conversation-scope)): a new
+DM grant retires that ship's DM routes; a new channel grant cancels the ship's
+work in that channel; a changed channel rule retires the channel's routes and
+threads and moves the cutoff for every speaker there. A mention-only rule
+for a channel the owner rule never applied to, one whose host is neither the
+bot nor an owner, changes nothing about who is heard there, so it retires no
+routes and moves no cutoff. A granted ship's earlier
+messages are not answered. Pending DM invitations from newly granted ships are
+accepted, and their open approval requests for those places close; group
+invite requests do not. A grant already there does none of this.
+
+`acp/import-openclaw-approvals.test.mjs` covers the mapping and the save
+offline. `tests-js/import-openclaw-approvals-conformance.mjs` runs it on fake
+ships, which have no `%settings`: a local server answers that one read with
+the plugin's settings, as `%settings` holds them, and a ship they name is
+blocked in `%chat`. It checks a dry run, an import read back from
+`harness/tlon` and a rerun that sends no save.
+
 ## Delivery and operation
 
 Messages are event-driven. The head emits a native `/hand-events` invalidation
