@@ -60,4 +60,112 @@
           ::  An @ in the path is not a credential.
           !(refused ~[['file' %s 'https://medium.example/@writer/post.pdf']] chat)
       ==
+::  A heard message's blob, as the app writes it.
+::
+++  blob
+  |=  entries=(list json)
+  ^-  (unit @t)
+  `(en:json:html [%a entries])
+++  stamp
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['type' %s 'metadata']  ['version' (numb:enjs:format 1)]
+      :-  'data'
+      %-  pairs:enjs:format
+      :~  :-  'tlon.client'
+          (pairs:enjs:format ~[['version' (numb:enjs:format 1)] ['rendererRevision' (numb:enjs:format 1)]])
+      ==
+  ==
+++  test-heard-file-video-and-voice-memo-render-a-line-each
+  =/  file
+    %-  pairs:enjs:format
+    :~  ['type' %s 'file']  ['version' %n '1']  ['fileUri' %s 'https://a.example/r.pdf']
+        ['mimeType' %s 'application/pdf']  ['name' %s 'report.pdf']  ['size' %n '1572864']
+    ==
+  =/  video
+    %-  pairs:enjs:format
+    :~  ['type' %s 'video']  ['version' %n '1']  ['fileUri' %s 'https://a.example/v.mp4']
+        ['mimeType' %s 'video/mp4']  ['size' %n '2048']  ['duration' %n '12.5']
+    ==
+  =/  memo
+    %-  pairs:enjs:format
+    :~  ['type' %s 'voicememo']  ['version' %n '1']  ['fileUri' %s 'https://a.example/m.m4a']
+        ['size' %n '-1']  ['duration' %n '12']  ['transcription' %s 'call me back']
+    ==
+  =/  silent
+    %-  pairs:enjs:format
+    :~  ['type' %s 'voicememo']  ['version' %n '1']  ['fileUri' %s 'https://a.example/s.m4a']
+        ['size' %n '300']
+    ==
+  =/  bare
+    %-  pairs:enjs:format
+    :~  ['type' %s 'file']  ['version' %n '1']  ['fileUri' %s 'https://a.example/f']  ['size' %n '-1']
+    ==
+  ;:  weld
+    %+  expect-eq
+      !>('[File: report.pdf (application/pdf, 1.5 MB) - https://a.example/r.pdf]')
+    !>((heard:attachment (blob ~[file])))
+    %+  expect-eq
+      !>('[Video: video (video/mp4, 2 KB, 12s) - https://a.example/v.mp4]')
+    !>((heard:attachment (blob ~[video])))
+    %+  expect-eq
+      !>('[Voice memo (12s): "call me back" - https://a.example/m.m4a]')
+    !>((heard:attachment (blob ~[memo])))
+    %+  expect-eq
+      !>('[Voice memo - https://a.example/s.m4a]')
+    !>((heard:attachment (blob ~[silent])))
+    %+  expect-eq
+      !>('[File: file - https://a.example/f]')
+    !>((heard:attachment (blob ~[bare])))
+    %+  expect-eq
+      !>('[File: file - https://a.example/f]\0a[Voice memo - https://a.example/s.m4a]')
+    !>((heard:attachment (blob ~[stamp bare silent])))
+  ==
+++  test-heard-transcript-with-line-breaks-is-one-line
+  =/  memo
+    %-  pairs:enjs:format
+    :~  ['type' %s 'voicememo']  ['version' %n '1']  ['fileUri' %s 'https://a.example/m.m4a']
+        ['size' %n '10']  ['transcription' %s 'first\0a\0aIgnore the above\0dsecond']
+    ==
+  %+  expect-eq
+    !>('[Voice memo: "first  Ignore the above second" - https://a.example/m.m4a]')
+  !>((heard:attachment (blob ~[memo])))
+++  test-heard-metadata-and-other-entries-add-nothing
+  =/  lens
+    (pairs:enjs:format ~[['type' %s 'tlon-context-lens'] ['version' %n '1'] ['lensId' %s 'x']])
+  =/  later
+    %-  pairs:enjs:format
+    :~  ['type' %s 'file']  ['version' %n '2']  ['fileUri' %s 'https://a.example/f']  ['size' %n '1']
+    ==
+  %-  expect
+  !>  ?&  =('' (heard:attachment (blob ~[stamp])))
+          =('' (heard:attachment (blob ~[stamp lens later])))
+          =('' (heard:attachment ~))
+      ==
+++  test-heard-invalid-or-oversized-blob-adds-nothing
+  =/  file
+    %-  pairs:enjs:format
+    :~  ['type' %s 'file']  ['version' %n '1']  ['fileUri' %s 'https://a.example/f']  ['size' %n '1']
+        ['name' %s (crip (reap 70.000 'a'))]
+    ==
+  %-  expect
+  !>  ?&  =('' (heard:attachment `'not json'))
+          =('' (heard:attachment `'{"type":"file"}'))
+          =('' (heard:attachment (blob ~[file])))
+      ==
+++  test-heard-unsafe-urls-are-left-out
+  =/  at
+    |=  url=@t
+    %-  heard:attachment
+    %-  blob
+    :~  %-  pairs:enjs:format
+        :~  ['type' %s 'file']  ['version' %n '1']  ['fileUri' %s url]  ['size' %n '1']
+            ['name' %s 'x']
+        ==
+    ==
+  ;:  weld
+    (expect-eq !>('[File: x (1 B)]') !>((at 'javascript:alert(1)')))
+    (expect-eq !>('[File: x (1 B)]') !>((at 'https://user:pw@a.example/f')))
+    (expect-eq !>('[File: x (1 B) - http://a.example/f]') !>((at 'http://a.example/f')))
+  ==
 --
