@@ -77,10 +77,15 @@
       knowledge=state:memory-types
       owner-timezone=(unit @t)
   ==
-::  The hand index and browser frames are transient; +on-save keeps only the current-state.
+::  The hand index, browser frames and running Tlon turns' references are
+::  transient; +on-save keeps only the current-state.
 ::
 +$  live-state
-  [current-state hand-index=index:hh browser-images=(map session-id:h browser-screen)]
+  $:  current-state
+      hand-index=index:hh
+      browser-images=(map session-id:h browser-screen)
+      references=(map session-id:h [id=input-id:h body=@t])
+  ==
 --
 %-  agent:dbug
 =|  live-state
@@ -216,6 +221,7 @@
     =.  barrier.knowledge  +(barrier.knowledge)
     =.  hand-index  (reindex:hd hands)
     =.  browser-images  ~
+    =.  references  ~
     =.  wake.knowledge  ~
     =.  runners
       runners(wake ~, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
@@ -1853,6 +1859,27 @@
   =/  session  (~(get by sessions) sid)
   ?~  session  ~
   (current-input:admin log.u.session)
+::  +turn-reference: the reference +admit read for the Tlon hand input .sid
+::  is running, held for that input's turn and not journaled. A head retry,
+::  a schedule's run, and input from anywhere else get none, and a turn
+::  whose reference was lost to a reload continues without one.
+::
+++  turn-reference
+  |=  sid=session-id:h
+  ^-  (unit @t)
+  =/  input  (work-origin sid)
+  ?~  input  ~
+  =/  held  (~(get by references) sid)
+  ?~  held  ~
+  =/  source  source.u.input
+  ?.  ?&  ?=(%hand -.source)
+          =('tlon' hand.source)
+          =(`id.u.input (~(get by active.hands) sid))
+          =(id.u.input id.u.held)
+          ?=(~ (for-session:schedule-lib schedules sid))
+      ==
+    ~
+  `body.u.held
 ::
 ++  live-hand-input
   |=  [sid=session-id:h source=input-source:h]
@@ -2922,9 +2949,9 @@
   =/  missing  (missing:auth provider-keys config)
   ?^  missing  (memory-finished & 'Memory capture provider is unavailable.' [0 0])
   =/  request  (request:memory-capture reach knowledge plan)
-  ?:  (gth (estimate:hp request %memory ~) (input-budget:context max-context.config))
+  ?:  (gth (estimate:hp request %memory ~ ~) (input-budget:context max-context.config))
     (memory-finished | 'Memory evidence exceeds the summary model input budget.' [0 0])
-  [~[(llm-card sid.job id %memory request (sham plan))] state]
+  [~[(llm-card sid.job id %memory request (sham plan) ~)] state]
 ++  memory-finished
   |=  [retry=? status=@t usage=usage:h]
   ^-  (quip card _state)
@@ -4307,12 +4334,15 @@
   (admit sid u.current event)
 ::  Shared human ingress. Commands produce an ordinary terminal assistant
 ::  item and their own audit event. /compact alone admits a summary request.
+::  A Tlon input's reference is read here, once, so the reference its turn
+::  carries holds nothing posted or edited after its admission.
 ++  admit
   |=  [sid=session-id:h session=session:h event=event:h]
   ^-  (quip card _state)
   ?>  ?=(%input-received -.event)
   ?>  ?=(%user -.item.input.event)
   =.  browser-images  (~(del by browser-images) sid)
+  =.  references  (~(del by references) sid)
   =/  parsed-command  (parse:command body.item.input.event)
   ?:  ?&  ?=(^ parsed-command)
           (changing:command u.parsed-command)
@@ -4371,19 +4401,20 @@
     =^  driven  state  (drive-put sid session)
     [:(weld recorded started driven) state]
   =/  events=(list event:h)  ~[event]
-  ::  Capture a hand's public reference separately from the original input.
-  ::  Slash commands never read external context or interpret quoted commands.
-  =?  events  ?=(~ parsed-command)
+  ::  Held for the turn, not journaled. Slash commands never read external
+  ::  context or interpret quoted commands, and a schedule's run gets none.
+  =?  references  ?=(~ parsed-command)
     =/  source  source.input.event
-    ?.  &(?=(%hand -.source) =('tlon' hand.source))  events
-    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  events
+    ?.  &(?=(%hand -.source) =('tlon' hand.source))  references
+    ?^  (for-session:schedule-lib schedules sid)  references
+    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  references
     =/  reference
       .^  (unit @t)  %gx
         /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/noun
       ==
-    ?~  reference  events
-    ?:  (gth (met 3 u.reference) 8.192)  events
-    [[%context-received id.input.event u.reference] events]
+    ?~  reference  references
+    ?:  (gth (met 3 u.reference) 8.192)  references
+    (~(put by references) sid [id.input.event u.reference])
   =?  events  ?=(^ parsed-command)
     =/  view
       =.  sessions  (~(put by sessions) sid session(log [event log.session]))
@@ -4501,6 +4532,7 @@
   =/  unmentioned  (unmentioned-turn sid)
   =/  result  (outcome-for:hl |((quiet-turn sid) unmentioned) log.u.current)
   ?~  result  `state
+  =.  references  (~(del by references) sid)
   ::  A silent turn is finished with nothing to publish, and so is a failure
   ::  on a message the bot may leave unanswered. A scheduled run's failure
   ::  is published: retrying the schedule reads it.
@@ -5356,9 +5388,10 @@
     =.  sessions  (~(put by sessions) sid session)
     =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
     =.  tools.config.view  (execution-tools sid tools.config.view)
+    =/  reference  (turn-reference sid)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
-      (next:hs view (skills-visible sid skills) log.session)
+      (next:hs view (skills-visible sid skills) log.session reference)
     ?~  decision
       ::  A capture job is made for the turn that just answered, so it keeps
       ::  the settings that answer was routed with, its privacy routing too.
@@ -5380,7 +5413,7 @@
       $(projection (advance:hl events.batch projection), cards :(weld cards recorded cards.batch))
     ::
         %turn
-      =^  requested  session  (issue-llm sid session %turn view)
+      =^  requested  session  (issue-llm sid session %turn view reference)
       [(weld cards requested) session skills staged search-requests knowledge owner-timezone]
     ::
         %compact
@@ -5605,7 +5638,7 @@
   =/  planned
     %:  plan:lcm-context
       view  (lent log.session)  input  leaf  branch
-      |=(candidate=view:h (estimate:hp candidate %compaction visible))
+      |=(candidate=view:h (estimate:hp candidate %compaction visible ~))
     ==
   ?:  ?=(%| -.planned)
     =/  =event:h
@@ -5650,6 +5683,7 @@
         visible
         `(request-data:memory-capture (memory-reach sid) knowledge u.capture)
         |
+        ~
       ==
     ?:  %+  gth
           (div (add 3 (met 3 (en:json:html payload))) 4)
@@ -5659,7 +5693,7 @@
     ?~  capture  (~(del by compactions.maintenance.knowledge) sid)
     (~(put by compactions.maintenance.knowledge) sid u.capture)
   :_  [session knowledge]
-  :+  (llm-card sid req %compaction request checkpoint)
+  :+  (llm-card sid req %compaction request checkpoint ~)
     :*  %pass  `wire`[%compact-timeout `@ta`sid (scot %ud req) (scot %uv checkpoint) ~]
         %arvo  %b  %wait  (add now.bowl ~m3)
     ==
@@ -5697,20 +5731,22 @@
 ::  the request view; this boundary resolves credentials at execution time.
 ::
 ++  issue-llm
-  |=  [sid=session-id:h =session:h kind=request-kind:h =view:h]
+  |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
   ^-  [(list card) session:h]
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
-    =/  fallback  (next-fallback sid view kind config.view)
+    =/  fallback  (next-fallback sid view kind config.view reference)
     ?~  fallback  (record-all sid session ~[[%halted u.missing]])
     $(view view(config u.fallback))
   =/  req  next-req.session
   =.  next-req.session  +(req)
   =^  recorded  session
     (record-all sid session ~[[%llm-requested req kind] [%llm-routed req config.view]])
-  [(snoc recorded (llm-card sid req kind view (sham log.session))) session]
+  [(snoc recorded (llm-card sid req kind view (sham log.session) reference)) session]
 ++  next-fallback
-  |=  [sid=session-id:h view=view:h kind=request-kind:h config=config:h]
+  |=  $:  sid=session-id:h  view=view:h  kind=request-kind:h  config=config:h
+          reference=(unit @t)
+      ==
   ^-  (unit config:h)
   =/  selected  (next:routing config provider-keys model-contexts)
   ?~  selected  ~
@@ -5721,7 +5757,7 @@
   ::  Check each selected model's capacity before dispatch, including when
   ::  missing primary credentials start failover without an HTTP response.
   ?:  %+  gth
-        (estimate:hp candidate kind (skills-visible sid skills))
+        (estimate:hp candidate kind (skills-visible sid skills) reference)
       (input-budget:context max-context.u.selected)
     $(config u.selected)
   selected
@@ -5729,8 +5765,9 @@
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
   ^-  (unit [cards=(list card) =session:h])
   =/  view  (memory-view sid (replay log.session))
+  =/  reference  ?.(=(%turn kind) ~ (turn-reference sid))
   =/  config  (active:routing view req)
-  =/  selected  (next-fallback sid view kind config)
+  =/  selected  (next-fallback sid view kind config reference)
   ?~  selected  ~
   =.  config  u.selected
   =/  candidate
@@ -5756,7 +5793,7 @@
     :*  %pass  `wire`[%compact-timeout `@ta`sid (scot %ud request-id) (scot %uv checkpoint) ~]
         %arvo  %b  %wait  (add now.bowl ~m3)
     ==
-  `[(snoc cards (llm-card sid request-id kind candidate checkpoint)) session]
+  `[(snoc cards (llm-card sid request-id kind candidate checkpoint reference)) session]
 ++  provider-key
   |=  provider=@t
   ^-  @t
@@ -5845,7 +5882,9 @@
   ==
 ::
 ++  llm-card
-  |=  [sid=session-id:h req=@ud kind=request-kind:h =view:h checkpoint=@uvH]
+  |=  $:  sid=session-id:h  req=@ud  kind=request-kind:h  =view:h  checkpoint=@uvH
+          reference=(unit @t)
+      ==
   ^-  card
   ::  The Tlon hand may leave a channel message heard without a mention
   ::  unanswered, except a scheduled run's.
@@ -5886,7 +5925,7 @@
     =/  evidence=(unit @t)
       ?.  &(?=(^ capture) =(%compaction kind) =(req id.u.capture))  ~
       `(request-data:memory-capture (memory-reach sid) knowledge u.capture)
-    (payload-with-capture:hp view kind (skills-visible sid skills) evidence unaddressed)
+    (payload-with-capture:hp view kind (skills-visible sid skills) evidence unaddressed reference)
   =?  payload  =(%turn kind)
     (attach-browser-image sid config.view payload)
   =/  body=@t  (en:json:html payload)

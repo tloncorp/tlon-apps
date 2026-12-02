@@ -158,7 +158,7 @@
   =/  view  (replay log.p.result)
   %-  expect
   !>  ?&  =(`[from='parent' at=3] origin.view)  =(2 (lent items.view))  =(~ pending.view)
-          =(~ (next:hs view ~ ~))
+          =(~ (next:hs view ~ ~ ~))
       ==
 ++  test-branch-rejects-invalid-point
   =/  out-of-range  (branch:hs 'parent' [history 4] 100)
@@ -233,7 +233,7 @@
   =/  results  (skim items.v |=(it=item:h ?=(%tool -.it)))
   %-  expect
   !>  ?&  =(3 (lent results))  =(~ wait.v)  =(~ pending.v)  =(~ (open-calls:hl items.v))
-          =(~ (next:hs v ~ interrupted-tools))  =(items.v (transcript-items:hl interrupted-tools))
+          =(~ (next:hs v ~ interrupted-tools ~))  =(items.v (transcript-items:hl interrupted-tools))
       ==
 ++  test-cancel-preserves-completed-results
   =/  v  (replay interrupted-tools)
@@ -245,21 +245,21 @@
   =.  max-context.cfg  100.000
   =/  log  [[%input-admitted [%user 'new request']] [%config-replaced (pin:hl cfg)] interrupted-tools]
   =/  v  (replay log)
-  (expect-eq !>(`(unit step:h)`[~ %turn ~]) !>((next:hs v ~ log)))
+  (expect-eq !>(`(unit step:h)`[~ %turn ~]) !>((next:hs v ~ log ~)))
 ++  test-config-does-not-retry-provider-failure
   =/  log=(list event:h)
     :~  [%config-replaced *session-config:h]  [%llm-failed 0 'http error 401']
         [%input-admitted [%user 'hello']]
     ==
   =/  v  (replay log)
-  (expect !>(&(=(`'http error 401' err.v) =(~ (next:hs v ~ log)))))
+  (expect !>(&(=(`'http error 401' err.v) =(~ (next:hs v ~ log ~)))))
 ++  test-recorded-continuation-clears-prior-failure
   =/  log=(list event:h)
     ~[[%llm-requested 1 %turn] [%config-replaced *session-config:h] [%llm-failed 0 'http error 401']]
   (expect-eq !>(`(unit @t)`~) !>(err:(replay log)))
 ++  test-config-does-not-resume-cancelled-work
   =/  v  (replay [[%config-replaced *session-config:h] interrupted-tools])
-  (expect-eq !>(`(unit step:h)`~) !>((next:hs v ~ ~)))
+  (expect-eq !>(`(unit step:h)`~) !>((next:hs v ~ ~ ~)))
 ++  test-repeated-cancel-does-not-duplicate-receipts
   =/  log  [[%cancelled ~ ~ 'again'] interrupted-tools]
   (expect-eq !>((transcript-items:hl interrupted-tools)) !>((transcript-items:hl log)))
@@ -374,9 +374,9 @@
       !>(turn:(play:hl [[%input-admitted [%user 'More']] waiting]))
       (expect-eq !>('first') !>(model.config:(resolve-view:hs (play:hl waiting) defaults)))
   ==
-::  Only size recovery continues a failed turn. A compaction the owner starts
-::  after a failure, and a context reference after a size refusal the turn
-::  did not recover from, end it.
+::  A failed turn's settings end with a typed /compact after the failure, a
+::  compaction after a size refusal marked final, or a context reference
+::  after one; size recovery keeps them.
 ::
 ++  failed-turn
   |=  err=@t
@@ -388,10 +388,16 @@
       [%config-replaced *session-config:h]
   ==
 ++  test-only-size-recovery-continues-a-failed-turn
-  =/  planned=event:h  [%compaction-planned 1 *compaction-plan:h]
   =/  summary=event:h  [%llm-routed 1 (turn-config 'summary')]
-  =/  owner-compact=(list event:h)
-    [[%input-received [0v1 [%poke ~zod] `~zod ~ ~2026.1.1 [%user 'Next']]] summary planned (failed-turn 'http error 500: overloaded')]
+  =/  plan  *compaction-plan:h
+  =/  typed=event:h  [%compaction-planned 1 plan(command `0v9)]
+  =/  planned=event:h  [%compaction-planned 1 plan]
+  =/  next=event:h
+    [%input-received [0v1 [%poke ~zod] `~zod ~ ~2026.1.1 [%user 'Next']]]
+  =/  typed-compact=(list event:h)
+    [next summary typed (failed-turn 'http error 500: overloaded')]
+  =/  marked=(list event:h)
+    [next summary planned (failed-turn (overflow:hl 'http error 413: request too large'))]
   =/  overflowed=(list event:h)
     :*  [%input-received [0v2 [%poke ~zod] `~zod ~ ~2026.1.1 [%user 'See this']]]
         [%context-received 0v2 'Referenced message.']
@@ -399,8 +405,14 @@
     ==
   =/  recovering=(list event:h)
     [summary planned (failed-turn 'http error 413: request too large')]
+  =/  halted=(list event:h)
+    :*  summary  planned  [%halted 'context budget: no room']
+        (failed-turn 'http error 413: request too large')
+    ==
   ;:  weld
-      (expect-eq !>(~) !>(turn:(play:hl owner-compact)))
+      (expect-eq !>(~) !>(turn:(play:hl halted)))
+      (expect-eq !>(~) !>(turn:(play:hl typed-compact)))
+      (expect-eq !>(~) !>(turn:(play:hl marked)))
       (expect-eq !>(~) !>(turn:(play:hl overflowed)))
       (expect-eq !>(`(model-of:hl (turn-config 'first'))) !>(turn:(play:hl recovering)))
   ==

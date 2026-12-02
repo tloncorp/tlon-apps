@@ -4,7 +4,7 @@
 ::  +decide returns an intention; it never performs the intended operation.
 ::
 /-  h=harness
-/+  lcm=harness-lcm, context=harness-context, oversize=harness-oversize
+/+  lcm=harness-lcm, context=harness-context
 |%
 ::  Shared libraries are not private conversation memory. Durable source
 ::  provenance also protects an operator-created fork of a social transcript.
@@ -58,12 +58,6 @@
   ?.  =(generation (request-generation session call-id))  |
   ?~  generation  &
   =(u.generation next-req.session)
-::  A size refusal the head recovers from: it marks every other one.
-::
-++  recovering
-  |=  err=@t
-  ^-  ?
-  &((oversized:oversize err) !(overflowed err))
 ::  A terminal size failure carries this exact prefix. No earlier code wrote
 ::  it, so logs saved before it existed replay unchanged.
 ::
@@ -169,7 +163,9 @@
     ::  A retry after a failure begins a new turn; one during a turn joins it.
     ::
     %retried  view(err ~, cancelled ~, turn ?^(err.view ~ turn.view))
-    %halted  view(pending ~, err `reason.event)
+    ::  A halt ends the turn: a compaction started after it is not the turn's.
+    ::
+    %halted  view(pending ~, err `reason.event, turn ~)
       %forked
     %=  view
       turn  ~
@@ -228,15 +224,17 @@
               %compaction-failed  %compaction-completed
           ==
       -.event
-  ::  Only size recovery continues a failed turn: the head starts it for an
-  ::  unmarked size refusal and marks every one it does not recover from. Any
-  ::  other compaction after a failure, the owner's included, is not the
-  ::  turn's, so its settings end there.
+  ::  A compaction planned after a failure continues the failed turn unless
+  ::  that failure was marked final or a typed /compact asked for it; then
+  ::  the turn's settings end. Size recovery plans with no command, and the
+  ::  head marks every size refusal it does not recover from.
   ::
   =?  turn.view
-    ?&  ?=(?(%compaction-planned %lcm-planned) -.event)
-        ?=(^ err.view)
-        !(recovering u.err.view)
+    ?&  ?=(^ err.view)
+        ?|  &(?=(%compaction-planned -.event) ?=(^ command.plan.event))
+            &(?=(%lcm-planned -.event) ?=(^ command.checkpoint.plan.event))
+            &(?=(?(%compaction-planned %lcm-planned) -.event) (overflowed u.err.view))
+        ==
     ==
   ~
   ?-  -.event

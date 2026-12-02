@@ -1,11 +1,13 @@
 ::  Hand admission through the full head, driven by test-agent; no card is
 ::  delivered and every scry answers %.n.
 /-  h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter, c=harness-cron,
-    ac=acp, renew=harness-oauth, *harness-store
+    ac=acp, renew=harness-oauth, r=harness-runner, *harness-store
 /+  *test-agent, policy=harness-defaults, hd=harness-hand, hl=harness,
     command=harness-command, schedule=harness-schedule, mem=harness-memory,
-    work-help=harness-work-help, auth=harness-auth
+    work-help=harness-work-help, workspace-plan=harness-tlon-workspace-plan,
+    model-context=harness-model-context, ctx=harness-context, auth=harness-auth
 /=  head  /app/harness
+/=  runner-seed  /tests/harness-runner
 |%
 ++  t0  ~2026.10.1
 ::
@@ -759,6 +761,11 @@
 ++  answer
   |=  [text=@t calls=(list [id=@t name=@t args=@t])]
   ^-  sign-arvo
+  =/  body  (en:json:html (completion text calls))
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+++  completion
+  |=  [text=@t calls=(list [id=@t name=@t args=@t])]
+  ^-  json
   =/  message
     %-  pairs:enjs:format
     :~  ['role' %s 'assistant']
@@ -775,8 +782,7 @@
   =/  choice
     %-  pairs:enjs:format
     ~[['message' message] ['finish_reason' %s ?~(calls 'stop' 'tool_calls')]]
-  =/  body  (en:json:html (pairs:enjs:format ~[['choices' %a ~[choice]]]))
-  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+  (pairs:enjs:format ~[['choices' %a ~[choice]]])
 ++  mentions
   |=  [cards=(list card) text=@t]
   ^-  ?
@@ -1861,6 +1867,620 @@
   ;<  ~  bind:m  (load talked lane-scry)
   ;<  compacted=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v3' '/compact')
   (ex-equal !>((told compacted)) !>(|))
+::  A Tlon turn's reference, the posts around it, is read from the hand when
+::  its input is admitted, held for each of the turn's requests and not
+::  journaled.
+::
+++  window  'Recent public channel activity, oldest first. window-marker'
+++  later  'Recent public channel activity, oldest first. later-marker'
+::  The window after admission: a new post, and an earlier post edited
+::
+++  posted  (rap 3 window '\0a~dev: posted-marker' ~)
+++  edited  'Recent public channel activity, oldest first. edited-marker'
+::  The hand's reference is .reference; other reads as +lane-scry answers.
+::
+++  context-scry
+  |=  reference=(unit @t)
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(reference)
+  (lane-scry path)
+::  The hand stopped. A read of its reference blocks, which fails the test.
+::
+++  stopped-scry
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([%gu @ %harness-tlon @ %$ ~] path)  `!>(|)
+  ?:  ?=([%gx @ %harness-tlon @ %context *] path)  ~
+  (lane-scry path)
+::  A read of the hand's reference blocks, which fails the test.
+::
+++  blocked
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([%gx @ %harness-tlon @ %context *] path)  ~
+  (lane-scry path)
+::  The head's references are unsaved and no scry shows them: they are the
+::  last part of its live-state, in the agent that dbug wraps.
+::
+++  references-axis  (peg (peg 30 62) 15)
+++  get-references
+  =/  m  (mare ,(map @t [id=@uv body=@t]))
+  ^-  form:m
+  ;<  =agent  bind:m  get-agent
+  (pure:m ;;((map @t [id=@uv body=@t]) .*(agent [0 references-axis])))
+++  put-reference
+  |=  [sid=@t id=@uv body=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  held=(map @t [id=@uv body=@t])  bind:m  get-references
+  =/  new  (~(put by held) sid [id body])
+  %-  jab-state
+  |=  s=[=agent =bowl =scry]
+  =/  edited  .*(agent.s [10 [references-axis [1 new]] [0 1]])
+  s(agent !<(agent [-:!>(*agent) edited]))
+::  How many times the first model request among .cards holds .text
+::
+++  times
+  |=  [cards=(list card) text=@t]
+  ^-  @ud
+  =/  sent  (model-requests cards)
+  ?>  ?=(^ sent)
+  (lent (fand (trip text) (trip body.i.sent)))
+::  Whether .log holds a reference event or .text anywhere
+::
+++  journaled
+  |=  [log=(list event:h) text=@t]
+  ^-  ?
+  ?|  (lien log |=(=event:h ?=(%context-received -.event)))
+      ?=(^ (find (trip text) (noah !>(log))))
+  ==
+++  test-a-tlon-turn-carries-its-reference-in-each-request-and-not-in-its-log
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'What time is it?')
+  ;<  continued=(list card)  bind:m
+    %+  do-arvo  wire:(snag 0 (model-requests heard))
+    (answer '' ~[['time-1' 'current_time' '{}']])
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>([(times heard window) (times continued window)]) !>([1 1]))
+  (ex-equal !>((journaled log:(~(got by sessions.after) 'room') window)) !>(|))
+::  A reference over 8,192 bytes is left out, as one the hand cannot give is.
+::
+++  test-an-oversized-reference-is-left-out
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  sized
+    |=  bytes=@ud
+    (rap 3 (weld ~[window] (reap (sub bytes (met 3 window)) 'x')))
+  ;<  ~  bind:m  (load conversations (context-scry `(sized 8.192)))
+  ;<  fits=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  ;<  ~  bind:m  (load conversations (context-scry `(sized 8.193)))
+  ;<  over=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  (ex-equal !>([(times fits window) (times over window)]) !>([1 0]))
+++  test-a-stopped-hand-leaves-the-reference-out
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations stopped-scry)
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  ;<  ~  bind:m  (ex-equal !>((lent (model-requests heard))) !>(1))
+  (ex-equal !>((times heard 'Recent public channel activity')) !>(0))
+::  An input queued behind a turn gets the window as it is when its own turn
+::  runs, once, and not the earlier turn's.
+::
+++  test-a-queued-turn-carries-only-the-window-read-when-it-runs
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations (context-scry `window))
+  ;<  first=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'First question')
+  ;<  queued=(list card)  bind:m  (hear 'room' '~bus' '0v3' 'Second question')
+  ;<  ~  bind:m  (set-scry-gate (context-scry `later))
+  ;<  next=(list card)  bind:m
+    (do-arvo wire:(snag 0 (model-requests first)) (answer 'First answer.' ~))
+  ;<  ~  bind:m  (ex-equal !>((model-requests queued)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((times next 'Second question')) !>(1))
+  (ex-equal !>([(times next window) (times next later)]) !>([0 1]))
+::  The smallest window, in steps of 16, whose input budget is half the
+::  reference, 8,000 bytes, short of the request in .cards: it holds that
+::  request without the reference but not with it.
+::
+++  half-reference-short
+  |=  cards=(list card)
+  ^-  @ud
+  =/  target  (div (sub (met 3 body:(snag 0 (model-requests cards))) 4.000) 4)
+  =/  w=@ud  1.024
+  |-  ^-  @ud
+  ?:  (gte (input-budget:ctx w) target)  w
+  $(w (add w 16))
+::  A fallback for the turn carries the reference, and the reference counts
+::  toward whether the fallback fits: a window that holds the request
+::  without it but not with it is skipped.
+::
+++  test-a-fallback-carries-the-reference-and-counts-it
+  (eval-mare (ex-fallback-counts-the-reference |))
+::  So it does when the conversation's own credential is missing, and
+::  failover starts before any request is sent.
+::
+++  test-a-missing-credential-failover-counts-the-reference
+  (eval-mare (ex-fallback-counts-the-reference &))
+++  ex-fallback-counts-the-reference
+  |=  missing=?
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  defaults:conversations
+  =.  fallbacks.cfg  ~[['openrouter' 'backup']]
+  =?  url.cfg  missing  'https://api.anthropic.com/v1/messages'
+  =/  saved  (chatted cfg '~nec: The release is on Friday.' 'Noted.')
+  =/  reference  (rap 3 (weld ~[window] (reap 8.000 'x')))
+  =/  fail-over
+    |=  [=current-state reference=(unit @t)]
+    =/  n  (mare ,[(list card) (list card)])
+    ^-  form:n
+    ;<  ~  bind:n  (load current-state (context-scry reference))
+    ;<  heard=(list card)  bind:n  (hear 'room' '~bus' '0v2' 'Hello')
+    ?:  missing  (pure:n heard heard)
+    ;<  retried=(list card)  bind:n  (do-arvo wire:(snag 0 (model-requests heard)) overloaded)
+    (pure:n heard retried)
+  ;<  [* roomy=(list card)]  bind:m  (fail-over saved `reference)
+  =/  size  (half-reference-short roomy)
+  =.  model-contexts.saved
+    =/  credential  'openrouter'
+    %-  my
+    :~  :-  credential
+        [(identity:model-context provider-keys.saved credential) (my ~[['backup' size]])]
+    ==
+  ;<  [* tight=(list card)]  bind:m  (fail-over saved `reference)
+  ;<  [* plain=(list card)]  bind:m  (fail-over saved ~)
+  =/  model
+    |=  cards=(list card)
+    %.  (need (de:json:html body:(snag 0 (model-requests cards))))
+    (ot:dejs:format ~[model+so:dejs:format])
+  ;<  ~  bind:m  (ex-equal !>([(model roomy) (times roomy window)]) !>(['backup' 1]))
+  ;<  ~  bind:m  (ex-equal !>((model-requests tight)) !>(~))
+  (ex-equal !>((model plain)) !>('backup'))
+::  The reference counts toward whether a turn fits its own window: one that
+::  holds the turn without it but not with it compacts first. No turn has
+::  reported its usage, so the turn's size is its request's estimate.
+::
+++  test-a-reference-alone-can-make-a-turn-compact
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  defaults:conversations
+  =/  reference  (rap 3 (weld ~[window] (reap 8.000 'x')))
+  =/  heard
+    |=  [max=@ud reference=(unit @t)]
+    =/  n  (mare ,(list card))
+    ^-  form:n
+    =/  saved
+      %^  chatted  cfg(max-context max)
+        (rap 3 (reap 40 '~nec: Earlier question with project detail. '))
+      (rap 3 (reap 40 'Earlier answer with project detail. '))
+    =.  sessions.saved
+      %+  ~(jab by sessions.saved)  'room'
+      |=  =session:h
+      %=  session  log
+        %+  turn  log.session
+        |=  =event:h
+        ?.  ?=(%llm-completed -.event)  event
+        event(usage [0 0])
+      ==
+    ;<  ~  bind:n  (load saved (context-scry reference))
+    (hear 'room' '~bus' '0v2' 'Hello')
+  =/  kind  |=(cards=(list card) (rear wire:(snag 0 (model-requests cards))))
+  ;<  roomy=(list card)  bind:m  (heard max-context.cfg `reference)
+  =/  size  (half-reference-short roomy)
+  ;<  tight=(list card)  bind:m  (heard size `reference)
+  ;<  plain=(list card)  bind:m  (heard size ~)
+  ;<  ~  bind:m  (ex-equal !>([(kind roomy) (times roomy window)]) !>([%turn 1]))
+  (ex-equal !>([(kind tight) (kind plain)]) !>([%compaction %turn]))
+::  Steps a turn takes after its first request, in .heard; each gives the
+::  cards that hold the turn's next request.
+::
++$  turn-step  $-((list card) (form-raw (list card)))
+++  tool-step
+  |=  heard=(list card)
+  %+  do-arvo  wire:(snag 0 (model-requests heard))
+  (answer '' ~[['time-1' 'current_time' '{}']])
+++  fallback-step
+  |=  heard=(list card)
+  (do-arvo wire:(snag 0 (model-requests heard)) overloaded)
+++  too-large
+  ^-  sign-arvo
+  =/  body
+    '{"error":{"message":"This request exceeds the model\'s maximum context length.","type":"invalid_request_error","code":"context_length_exceeded"}}'
+  [%iris %http-response %finished [400 ~] `['application/json' (as-octs:mimes:html body)]]
+++  checkpoint-step
+  |=  heard=(list card)
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  compacting=(list card)  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) too-large)
+  (do-arvo wire:(snag 0 (model-requests compacting)) (answer 'Short checkpoint.' ~))
+::  The model calls the hand's own tool, and the turn waits for its answer,
+::  as it waits for an owner's approval.
+::
+++  hand-tool-step
+  |=  heard=(list card)
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  called=(list card)  bind:m
+    %+  do-arvo  wire:(snag 0 (model-requests heard))
+    (answer '' ~[['tlon-1' 'tlon' '{"command":"groups"}']])
+  =/  waits
+    %+  murn  called
+    |=  =card
+    ?.  ?=([%pass [%hand-tool *] %agent * %watch *] card)  ~
+    `p.card
+  ?>  ?=([^ ~] waits)
+  ;<  ~  bind:m  (ex-equal !>((model-requests called)) !>(~))
+  (do-agent i.waits [~zod %harness-tlon] [%fact %noun !>('No groups.')])
+::  The cards of the request after .step, in a turn admitted with +window
+::  whose hand answers through .after once the turn has started
+::
+++  across
+  |=  $:  saved=current-state  after=$-(path (unit vase))
+          step=turn-step
+      ==
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  (load saved (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~nec' '0v2' 'Which groups am I in?')
+  ;<  ~  bind:m  (ex-equal !>((times heard window)) !>(1))
+  ;<  ~  bind:m  (set-scry-gate after)
+  (step heard)
+::  A post made, or an earlier post edited, after the turn's input was
+::  admitted does not reach the turn's request after .step, and the hand is
+::  not read for it.
+::
+++  ex-admitted-window
+  |=  [saved=current-state step=turn-step]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  carries
+    |=  cards=(list card)
+    :+  (times cards window)
+      (times cards 'posted-marker')
+    (times cards 'edited-marker')
+  ;<  after-post=(list card)  bind:m  (across saved (context-scry `posted) step)
+  ;<  after-edit=(list card)  bind:m  (across saved (context-scry `edited) step)
+  ;<  unread=(list card)  bind:m  (across saved blocked step)
+  %+  ex-equal
+    !>((turn ~[after-post after-edit unread] carries))
+  !>(~[[1 0 0] [1 0 0] [1 0 0]])
+++  test-a-tool-continuation-carries-the-window-read-at-admission
+  %-  eval-mare
+  (ex-admitted-window conversations tool-step)
+++  test-a-turn-after-a-hand-tool-wait-carries-the-window-read-at-admission
+  %-  eval-mare
+  (ex-admitted-window conversations hand-tool-step)
+++  test-a-fallback-carries-the-window-read-at-admission
+  %-  eval-mare
+  =/  cfg  defaults:conversations
+  =.  fallbacks.cfg  ~[['openrouter' 'backup']]
+  (ex-admitted-window (chatted cfg '~nec: The release is on Friday.' 'Noted.') fallback-step)
+++  test-a-turn-resumed-after-a-checkpoint-carries-the-window-read-at-admission
+  %-  eval-mare
+  %+  ex-admitted-window
+    %^  chatted  defaults:conversations
+      (rap 3 (reap 40 '~nec: Earlier question with project detail. '))
+    (rap 3 (reap 40 'Earlier answer with project detail. '))
+  checkpoint-step
+::  A turn admitted while the hand had no reference has none for the rest of
+::  it, though the hand has one by the turn's next request.
+::
+++  test-a-turn-admitted-without-a-reference-keeps-none
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations (context-scry ~))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'What time is it?')
+  ;<  ~  bind:m  (set-scry-gate (context-scry `window))
+  ;<  continued=(list card)  bind:m  (tool-step heard)
+  (ex-equal !>([(times heard window) (times continued window)]) !>([0 0]))
+::  A size rejection compacts inside the turn: the summary request carries no
+::  reference, the resumed turn does.
+::
+++  test-a-turn-resumed-after-a-checkpoint-carries-the-reference
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved
+    %^  chatted  defaults:conversations
+      (rap 3 (reap 40 '~nec: Earlier question with project detail. '))
+    (rap 3 (reap 40 'Earlier answer with project detail. '))
+  ;<  ~  bind:m  (load saved (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  ;<  compacting=(list card)  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) too-large)
+  ;<  resumed=(list card)  bind:m
+    (do-arvo wire:(snag 0 (model-requests compacting)) (answer 'Short checkpoint.' ~))
+  ;<  ~  bind:m  (ex-equal !>((rear wire:(snag 0 (model-requests compacting)))) !>(%compaction))
+  ;<  ~  bind:m  (ex-equal !>((rear wire:(snag 0 (model-requests resumed)))) !>(%turn))
+  %+  ex-equal
+    !>([(times heard window) (times compacting window) (times resumed window)])
+  !>([1 0 1])
+::  A reload in the middle of a turn drops its reference: the turn's next
+::  request carries none, and the hand is not read for it.
+::
+++  test-a-turn-across-a-reload-carries-no-reference
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'What time is it?')
+  ;<  =agent  bind:m  get-agent
+  ;<  ~  bind:m  (set-scry-gate blocked)
+  ;<  *  bind:m  (do-load agent ~)
+  ;<  reloaded=(map @t [id=@uv body=@t])  bind:m  get-references
+  ;<  continued=(list card)  bind:m  (tool-step heard)
+  ;<  ~  bind:m  (ex-equal !>(reloaded) !>(~))
+  (ex-equal !>([(times heard window) (times continued window)]) !>([1 0]))
+::  A login renewal that timed out while the ship was down fails its held
+::  turn into fallback as the head loads. The reload dropped the turn's
+::  reference, so the fallback carries none and the hand is not read.
+::
+++  test-an-expired-renewal-at-load-falls-back-without-a-reference
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  conversations
+  =/  cfg  defaults.saved
+  =.  url.cfg  'https://chatgpt.com/backend-api/codex/responses'
+  =.  fallbacks.cfg  ~[['openrouter' 'backup']]
+  =.  sessions.saved  (~(put by sessions.saved) 'room' [~[[%config-replaced (pin:hl cfg)]] 1])
+  =.  provider-keys.saved
+    %-  ~(gas by provider-keys.saved)
+    :~  ['openai-device' 'expired-token']
+        ['openai-refresh' 'refresh-token']
+        ['openai-expires' (scot %da (sub t0 ~h1))]
+    ==
+  ;<  ~  bind:m  (load saved (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  ;<  held=current-state  bind:m  get-state
+  ;<  =agent  bind:m  get-agent
+  ;<  ~  bind:m  (wait ~m1)
+  ;<  ~  bind:m  (set-scry-gate blocked)
+  ;<  loaded=(list card)  bind:m  (do-load agent `!>(held))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by waiting.openai-auth.held)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((lent (model-requests loaded))) !>(1))
+  (ex-equal !>((times loaded window)) !>(0))
+::  A turn's held reference is dropped when its input settles, when the
+::  turn is cancelled and when its conversation is deleted.
+::
+++  ex-dropped
+  |=  end=turn-step
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  ;<  running=(map @t [id=@uv body=@t])  bind:m  get-references
+  ;<  *  bind:m  (end heard)
+  ;<  ended=(map @t [id=@uv body=@t])  bind:m  get-references
+  %+  ex-equal
+    !>([(~(get by running) 'room') (~(has by ended) 'room')])
+  !>([`[(input-id:hd 'room' '0v2') window] |])
+++  test-a-reference-is-dropped-when-its-input-settles
+  %-  eval-mare
+  %-  ex-dropped
+  |=  heard=(list card)
+  (do-arvo wire:(snag 0 (model-requests heard)) (answer 'Hi.' ~))
+++  test-a-reference-is-dropped-when-its-turn-is-cancelled
+  %-  eval-mare
+  %-  ex-dropped
+  |=  (list card)
+  (do-poke %harness-action !>(`action:h`[%cancel 'room']))
+++  test-a-reference-is-dropped-when-its-conversation-is-deleted
+  %-  eval-mare
+  %-  ex-dropped
+  |=  (list card)
+  (do-poke %harness-action !>(`action:h`[%delete 'room']))
+::  A held reference is served only to the input it was read for.
+::
+++  test-a-reference-held-for-another-input-is-not-served
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  held-for
+    |=  id=@uv
+    =/  n  (mare ,(list card))
+    ^-  form:n
+    ;<  ~  bind:n  (load conversations (context-scry ~))
+    ;<  heard=(list card)  bind:n  (hear 'room' '~bus' '0v2' 'What time is it?')
+    ;<  ~  bind:n  (put-reference 'room' id window)
+    (tool-step heard)
+  ;<  own=(list card)  bind:m  (held-for (input-id:hd 'room' '0v2'))
+  ;<  other=(list card)  bind:m  (held-for (input-id:hd 'room' '0v1'))
+  (ex-equal !>([(times own window) (times other window)]) !>([1 0]))
+::  A head Retry creates no hand input, so it gets no reference; a Lens
+::  retry is a new hand input and does.
+::
+++  test-a-head-retry-gets-no-reference-and-a-lens-retry-does
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refused=sign-arvo
+    [%iris %http-response %finished [401 ~] ~]
+  ;<  ~  bind:m  (load conversations (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) refused)
+  ;<  failed=current-state  bind:m  get-state
+  ;<  retried=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'room']))
+  ;<  ~  bind:m  (load conversations (context-scry `window))
+  ;<  lens=(list card)  bind:m  (hear 'room' '~nec' 'lens-retry/0v2' 'Hello')
+  ;<  ~  bind:m  (ex-equal !>((~(has by active.hands.failed) 'room')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((times heard window)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((times retried window)) !>(0))
+  (ex-equal !>((times lens window)) !>(1))
+::  A Tlon-bound conversation's local input and a schedule's run get no
+::  reference.
+::
+++  test-local-input-and-a-scheduled-run-get-no-reference
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  talked
+  =/  act=action:c
+    :*  %add  0v1  'room'  '~nec'  %prompt
+        %-  pairs:enjs:format
+        :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check status']
+            ['runs' %s '2']
+        ==
+    ==
+  =/  job  (create:schedule act ['tlon' 'chat/~lux/test' 'room' ~['~nec'] &] ~ t0)
+  =.  schedules.saved  (my ~[[0v1 job]])
+  =.  sessions.saved
+    (~(put by sessions.saved) run-sid.job [~[[%config-replaced (pin:hl defaults.saved)]] 1])
+  =.  bindings.hands.saved
+    %+  ~(put by bindings.hands.saved)  run-sid.job
+    ['tlon' 'chat/~lux/test' run-sid.job ~['~nec'] &]
+  ;<  ~  bind:m  (load saved (context-scry `window))
+  ;<  local=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%send 'room' 'Local question']))
+  ;<  ran=(list card)  bind:m  (hear run-sid.job '~nec' '0v2' 'Check status')
+  (ex-equal !>([(times local window) (times ran window)]) !>([0 0]))
+::  The owner's DM gets the workspace rule with each request; the session's
+::  log never holds it.
+::
+++  test-owner-dm-does-not-persist-workspace-rule-into-session-log
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  rule  rule:workspace-plan
+  =/  marker  'Workspace rule, from your Tlon hand'
+  ;<  ~  bind:m  (load owned (context-scry `rule))
+  ;<  first=(list card)  bind:m  (hear 'owner' '~nec' '0v2' 'Plan our spring trip.')
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests first)) (answer 'Sounds good.' ~))
+  ;<  second=(list card)  bind:m  (hear 'owner' '~nec' '0v3' 'And the budget?')
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>([(times first marker) (times second marker)]) !>([1 1]))
+  (ex-equal !>((journaled log:(~(got by sessions.after) 'owner') marker)) !>(|))
+::  A connected runner's provider saves each request's messages as its
+::  history and refuses a request that does not begin with them. A
+::  request on a runner's route carries no reference, so a conversation's
+::  requests only grow.
+::
+::  .saved with every session on the runner ~laptop's route
+::
+++  on-runner
+  |=  saved=current-state
+  ^-  current-state
+  =/  cfg  defaults.saved
+  =.  cfg  cfg(url 'connected://laptop', model '', fallbacks ~)
+  =.  sessions.saved
+    %-  ~(run by sessions.saved)
+    |=(=session:h session(log [[%config-replaced (pin:hl cfg)] log.session]))
+  saved(runners issued:runner-seed)
+::  The one request .cards submit to a runner
+::
+++  runner-job
+  |=  cards=(list card)
+  ^-  request:r
+  =/  submits
+    %+  murn  cards
+    |=  c=card
+    ?.  ?=([%pass * %agent * %poke %harness-runner-request *] c)  ~
+    =/  [pass=* wire=* agent=* who=* poke=* mark=* data=vase]  c
+    `!<(request:r data)
+  ?>  ?=([* ~] submits)
+  i.submits
+++  job-messages
+  |=  job=request:r
+  ^-  (list json)
+  ((ot:dejs:format ~[messages+(ar:dejs:format same)]) body.job)
+++  job-times
+  |=  [job=request:r text=@t]
+  ^-  @ud
+  (lent (fand (trip text) (trip (en:json:html body.job))))
+::  The runner takes .job and answers it with .text and .calls, posting
+::  its claim and completion as events .sequence and the one after.
+::
+++  run-job
+  |=  [job=request:r sequence=@ud text=@t calls=(list [id=@t name=@t args=@t])]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  post
+    |=  [sequence=@ud type=@t]
+    =/  event=(list [@t json])
+      :~  ['version' %n '1']
+          ['sequence' (numb:enjs:format sequence)]
+          ['type' %s type]
+          ['attemptId' %s attempt.job]
+          ['conversationId' %s sid.job]
+          ['turnId' %s (scot %ud req.job)]
+      ==
+    =?  event  =('complete' type)  [['response' (completion text calls)] event]
+    %+  do-poke  %handle-http-request
+    !>  :-  type
+    ^-  inbound-request:eyre
+    :*  |  |  [%ipv4 .127.0.0.1]
+        :*  %'POST'  '/harness/runners/laptop/events'
+            ~[['authorization' (cat 3 'Bearer ' key:runner-seed)] ['content-type' 'application/json']]
+            `(as-octs:mimes:html (en:json:html (pairs:enjs:format event)))
+        ==
+    ==
+  ;<  *  bind:m  (do-poke %harness-runner-request !>(job))
+  ;<  *  bind:m  (post sequence 'claim')
+  (post +(sequence) 'complete')
+::  Whether .later is all of .earlier and then .more messages
+::
+++  extends
+  |=  [earlier=(list json) later=(list json) more=@ud]
+  ^-  ?
+  ?&  =(earlier (scag (lent earlier) later))
+      =((add (lent earlier) more) (lent later))
+  ==
+::  A Tlon turn on a runner's route: no reference in any request, though the
+::  hand's window changes between them, and each request begins with the
+::  one before it and its answer: the tool continuation with the request
+::  that asked for the tool, the next turn with the finished one.
+::
+++  test-a-runner-routes-tlon-requests-carry-no-reference-and-only-grow
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load (on-runner conversations) (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'What time is it?')
+  =/  asked  (runner-job heard)
+  ;<  ~  bind:m  (set-scry-gate (context-scry `later))
+  ;<  called=(list card)  bind:m  (run-job asked 1 '' ~[['time-1' 'current_time' '{}']])
+  =/  continued  (runner-job called)
+  ;<  ~  bind:m  (set-scry-gate (context-scry `window))
+  ;<  *  bind:m  (run-job continued 3 'It is noon.' ~)
+  ;<  next=(list card)  bind:m  (hear 'room' '~bus' '0v3' 'Thanks.')
+  =/  thanked  (runner-job next)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((model-requests :(weld heard called next))) !>(~))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>  :*  (job-times asked window)  (job-times continued later)
+              (job-times thanked window)
+              (extends (job-messages asked) (job-messages continued) 2)
+              (extends (job-messages continued) (job-messages thanked) 2)
+          ==
+    !>([0 0 0 & &])
+  (ex-equal !>((journaled log:(~(got by sessions.after) 'room') window)) !>(|))
+::  The route of each request decides: a conversation moved from an
+::  ordinary route to a runner's between turns carries the reference, then
+::  none.
+::
+++  test-a-conversation-moved-to-a-runner-route-drops-the-reference
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations (context-scry `window))
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) (answer 'Hi.' ~))
+  ;<  saved=current-state  bind:m  get-state
+  ;<  ~  bind:m  (load (on-runner saved) (context-scry `window))
+  ;<  moved=(list card)  bind:m  (hear 'room' '~bus' '0v3' 'Again')
+  ;<  ~  bind:m  (ex-equal !>((times heard window)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((model-requests moved)) !>(~))
+  =/  job  (runner-job moved)
+  (ex-equal !>([(job-times job 'Again') (job-times job window)]) !>([1 0]))
 ::  .who's .event in .sid, after .saved loads, answered with .response.
 ::  Returns the cards the answer produced and the state after.
 ::
