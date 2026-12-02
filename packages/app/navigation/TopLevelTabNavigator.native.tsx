@@ -191,6 +191,7 @@ export function TopLevelTabNavigator() {
     botDm.enabled ? botDm.channelId : undefined
   );
   const pins = useShownTabBarPins();
+  const { isFetched: pinsLoaded } = store.useTabBarPins();
   const pinnedTabs = [
     usePinnedTab(pins[0]),
     usePinnedTab(pins[1]),
@@ -257,7 +258,9 @@ export function TopLevelTabNavigator() {
   // nothing: `MainTabs`' saved child state stays untouched on the parent route
   // until this navigator mounts to claim it. Only on a restore, so an ordinary
   // launch still mounts straight away and the claim above stays its correction.
-  if (didRestoreNavigation() && botDm.isLoading) {
+  // The same holds for a pinned tab, whose screen exists only once the pins
+  // have loaded from the local database.
+  if (didRestoreNavigation() && (botDm.isLoading || !pinsLoaded)) {
     return (
       <View flex={1} alignItems="center" justifyContent="center">
         <LoadingSpinner />

@@ -11,7 +11,9 @@ import {
   useProjectBotId,
   useProjectMainChat,
 } from '../../hooks/useProjectWorkspace';
+import { useShownTabBarPins } from '../../hooks/useTabBarPins';
 import { getProjectChannelStack } from '../../navigation/routeHelpers';
+import { PINNED_TABS } from '../../navigation/topLevelTabs';
 import type { RootStackParamList } from '../../navigation/types';
 import { useRootNavigation, useTypedReset } from '../../navigation/utils';
 import { ChatOptionsProvider, useIsAdmin } from '../../ui';
@@ -101,6 +103,7 @@ function ProjectPanelContent({
   );
 
   const mainChatId = mainChat?.id;
+  const pins = useShownTabBarPins();
   const handlePressChannel = useCallback(
     (channel: db.Channel) => {
       if (channel.id === channelId) {
@@ -108,17 +111,23 @@ function ProjectPanelContent({
         return;
       }
       close(() => {
+        const { routes } = navigation.getState();
+        // A pinned tab can show the main chat under everything opened from
+        // it, even when the panel was opened from a channel above the tab.
+        const tabPin = focusedTabPin(routes, pins);
         reset(
-          getProjectChannelStack(navigation.getState().routes, {
+          getProjectChannelStack(routes, {
             groupId,
-            // A tab's main chat is the tab, under everything opened from it.
-            mainChatId: fromTab ? undefined : mainChatId,
+            mainChatId,
             channelId: channel.id,
+            mainChatInTab:
+              fromTab ||
+              (!!tabPin && (tabPin === groupId || tabPin === mainChatId)),
           })
         );
       });
     },
-    [channelId, close, fromTab, groupId, mainChatId, navigation, reset]
+    [channelId, close, fromTab, groupId, mainChatId, navigation, pins, reset]
   );
 
   // These take the panel's place, so going back from them returns to the
@@ -254,4 +263,20 @@ function ProjectPanelContent({
       ) : null}
     </ChatOptionsProvider>
   );
+}
+
+type RouteLike = {
+  name: string;
+  state?: { index?: number; routes?: ReadonlyArray<{ name: string }> };
+};
+
+/** What the focused pinned tab under the stack shows, if one is focused. */
+function focusedTabPin(
+  routes: ReadonlyArray<RouteLike>,
+  pins: readonly string[]
+): string | undefined {
+  const tabs = routes.find((route) => route.name === 'MainTabs')?.state;
+  const focused = tabs?.routes?.[tabs.index ?? 0]?.name;
+  const slot = (PINNED_TABS as readonly string[]).indexOf(focused ?? '');
+  return slot >= 0 ? pins[slot] : undefined;
 }

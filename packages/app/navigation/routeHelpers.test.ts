@@ -380,6 +380,21 @@ describe('getProjectChannelStack', () => {
   const panel = { key: 'panel', name: 'ProjectPanel', params: { groupId } };
   const target = 'notes/~zod/quotes';
 
+  test('opens over a pinned tab that shows the main chat', () => {
+    const routes = [tabs, channel('heap/~zod/ideas', 'ideas'), panel];
+    const inTab = { groupId, mainChatId, mainChatInTab: true };
+    expect(
+      getProjectChannelStack(routes, { ...inTab, channelId: target })
+    ).toEqual([
+      tabs,
+      { name: 'Channel', params: { channelId: target, groupId } },
+    ]);
+    // Picking the main chat goes back to the tab rather than copying it.
+    expect(
+      getProjectChannelStack(routes, { ...inTab, channelId: mainChatId })
+    ).toEqual([tabs]);
+  });
+
   test('puts the channel over the main chat in place of the panel', () => {
     const routes = [tabs, channel(mainChatId, 'main'), panel];
     expect(

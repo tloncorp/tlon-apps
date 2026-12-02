@@ -288,7 +288,7 @@ type StackRouteLike = { key?: string; name: string; params?: object };
  * The stack after picking a channel in a workspace's side panel: the panel is
  * gone, the main chat is underneath, and the channel is on top of it. Routes
  * that stay keep their keys, so their screens aren't remounted. A workspace
- * without a chat has nothing underneath.
+ * without a chat has nothing underneath, and one pinned to a tab has the tab.
  */
 export function getProjectChannelStack<R extends StackRouteLike>(
   routes: readonly R[],
@@ -296,21 +296,26 @@ export function getProjectChannelStack<R extends StackRouteLike>(
     groupId,
     mainChatId,
     channelId,
-  }: { groupId: string; mainChatId: string | undefined; channelId: string }
-) {
-  if (!mainChatId) {
-    return [
-      ...routes.filter((route) => route.name === 'MainTabs'),
-      {
-        name: 'Channel' as const,
-        params: { channelId, groupId },
-      },
-    ];
+    mainChatInTab = false,
+  }: {
+    groupId: string;
+    mainChatId: string | undefined;
+    channelId: string;
+    /** A pinned tab shows the main chat, under everything opened from it. */
+    mainChatInTab?: boolean;
   }
+) {
   const channelRoute = (id: string) => ({
     name: 'Channel' as const,
     params: { channelId: id, groupId },
   });
+  const tabs = routes.filter((route) => route.name === 'MainTabs');
+  if (mainChatInTab) {
+    return channelId === mainChatId ? tabs : [...tabs, channelRoute(channelId)];
+  }
+  if (!mainChatId) {
+    return [...tabs, channelRoute(channelId)];
+  }
   const mainChatIndex = routes.findLastIndex(
     (route) =>
       route.name === 'Channel' &&
@@ -320,9 +325,6 @@ export function getProjectChannelStack<R extends StackRouteLike>(
   const base =
     mainChatIndex >= 0
       ? routes.slice(0, mainChatIndex + 1)
-      : [
-          ...routes.filter((route) => route.name === 'MainTabs'),
-          channelRoute(mainChatId),
-        ];
+      : [...tabs, channelRoute(mainChatId)];
   return channelId === mainChatId ? base : [...base, channelRoute(channelId)];
 }
