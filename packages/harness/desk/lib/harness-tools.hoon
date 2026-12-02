@@ -79,12 +79,14 @@
   %+  skip  tools
   |=  tool=tool-grant:h
   |(=(%skill-write tool) =(%author tool) =(%admin tool))
+::  A conversation's saved config can still hold the retired %code grant,
+::  which grants nothing, so a schedule never carries it.
 ++  scheduled-tools
   |=  tools=(list tool-grant:h)
   ^-  (list tool-grant:h)
   %+  skip  (without-browser tools)
   |=  tool=tool-grant:h
-  |(=(%cron tool) =(%subagents tool) =(%admin tool))
+  |(=(%cron tool) =(%subagents tool) =(%code tool) =(%admin tool))
 ::  Saved grants do not give another ship the owner's tools.
 ++  owner-only-tool
   |=  tool=tool-grant:h

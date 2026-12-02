@@ -156,7 +156,7 @@
       '{"role":"assistant","content":"Earlier answer."},'
       '{"role":"user","content":"Reply with hello"}]}'
   ==
-::  The owner's tools. Run JS is opt-in, and this conversation grants none.
+::  The owner's tools.
 ++  frozen-tools
   ^-  (list @t)
   :~  'calculate'  'current_time'  'memory'  'lcm_search'  'lcm_read'

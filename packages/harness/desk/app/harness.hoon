@@ -1040,10 +1040,11 @@
   =/  cfg  config:(play:hl log.u.source)
   =/  live  (execution-tools-as sid.job tools.cfg `actor.job)
   ::  Saved grants must remain available, except %cron, which a scheduled
-  ::  run cannot hold. Newly available tools do not widen a schedule's
+  ::  run cannot hold, and the retired %code, which a conversation's saved
+  ::  config can still list. Newly available tools do not widen a schedule's
   ::  durable ceiling or pause work that is still authorized.
-  =/  actual  (skip live |=(g=tool-grant:h =(%cron g)))
-  =/  saved  (skip tools.job |=(g=tool-grant:h =(%cron g)))
+  =/  actual  (skip live |=(g=tool-grant:h |(=(%cron g) =(%code g))))
+  =/  saved  (skip tools.job |=(g=tool-grant:h |(=(%cron g) =(%code g))))
   (levy saved |=(g=tool-grant:h (~(has in (silt actual)) g)))
 ++  stop-schedule
   |=  [id=@uv job=schedule:cr mode=?(%paused %cancelled) reason=@t]
@@ -7047,6 +7048,7 @@
       %query
     [~[(peer-access-card src [%status `id.message (peer-grant-for src)])] state]
       %status
+    =.  grant.message  (current:peer-access grant.message)
     ?.  (valid:peer-access grant.message)  `state
     =.  remote-access  (remember:peer-access remote-access src grant.message now.bowl)
     ?~  id.message  `state

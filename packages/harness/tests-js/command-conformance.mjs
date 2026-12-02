@@ -53,7 +53,7 @@ try {
   const fixture = JSON.parse(readFileSync(new URL('../fixtures/commands.json', import.meta.url), 'utf8'))
   assert.deepEqual(ad.params.update.availableCommands.map((c) => c.name), fixture.map((token) => token.slice(1)))
   for (const [text, reply] of [
-    ['/help', /\/model default/], ['/status', /Tool grants: [1-9]\d* \(owner turn: saved grants do not limit it, except Run JS\)\nRecorded tokens: 0 input, 0 output/],
+    ['/help', /\/model default/], ['/status', /Tool grants: [1-9]\d* \(owner turn: saved grants do not limit it\)\nRecorded tokens: 0 input, 0 output/],
     ['/model', /fixture-model/], ['/model vendor\/other', /Model set to:.*vendor\/other/],
     ['/context', /Context estimate: [\d.]+ tokens/], ['/compact later', /Usage: \/compact/],
     [`/memory ${tag}-project`, /No matching shared memories/], [`/remember ${tag}-project Keep it small.`, /Memory saved/],
