@@ -1,7 +1,21 @@
 import type * as db from '@tloncorp/shared/db';
-import { Icon, type IconType, Pressable, Text } from '@tloncorp/ui';
-import { type ReactNode, useCallback, useEffect } from 'react';
+import type * as logic from '@tloncorp/shared/logic';
 import {
+  Icon,
+  type IconType,
+  LoadingSpinner,
+  Pressable,
+  Text,
+} from '@tloncorp/ui';
+import {
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+} from 'react';
+import {
+  Platform,
   Pressable as RNPressable,
   StyleSheet,
   useWindowDimensions,
@@ -9,7 +23,9 @@ import {
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
+  makeMutable,
   runOnJS,
+  useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -32,6 +48,7 @@ import { useContactName } from './ContactNameV2';
 import { GroupAvatar } from './GroupAvatar';
 import { HoldMenu } from './HoldMenu';
 import { ListItem } from './ListItem';
+import SystemNotices from './SystemNotices';
 
 const PANEL_MAX_WIDTH = 336;
 const PANEL_WIDTH_RATIO = 0.84;
@@ -39,6 +56,75 @@ const PANEL_RADIUS = 32;
 const PANEL_EDGE = 20;
 const ROW_EDGE = 10;
 const TRANSITION_MS = 240;
+
+// A swipe in a channel opens the panel, which is its own screen, and the
+// finger keeps moving it until it lifts. The two share these.
+const DRAG_IDLE = 0;
+const DRAG_MOVING = 1;
+const DRAG_RELEASED = 2;
+const drag = {
+  phase: makeMutable(DRAG_IDLE),
+  translationX: makeMutable(0),
+  velocityX: makeMutable(0),
+};
+
+/** Call before opening the panel any way but a swipe. */
+export function resetProjectPanelDrag() {
+  drag.phase.value = DRAG_IDLE;
+}
+
+function panelWidth(windowWidth: number) {
+  return Math.min(PANEL_MAX_WIDTH, windowWidth * PANEL_WIDTH_RATIO);
+}
+
+/**
+ * Lets a leftward swipe over `children` pull the panel in from the right,
+ * following the finger. A swipe that starts sideways scrolling inside, or
+ * moves more up and down than across, is left alone.
+ */
+export function ProjectPanelSwipeArea({
+  onOpen,
+  children,
+}: {
+  /** Opens the panel's screen. Absent where there is no panel. */
+  onOpen?: () => void;
+  children: ReactNode;
+}) {
+  // A mouse drag on the web selects text.
+  const enabled = !!onOpen && Platform.OS !== 'web';
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(enabled)
+        .activeOffsetX(-20)
+        // Rightward is the system's back swipe.
+        .failOffsetX(12)
+        .failOffsetY([-16, 16])
+        .onStart(() => {
+          drag.translationX.value = 0;
+          drag.velocityX.value = 0;
+          drag.phase.value = DRAG_MOVING;
+          if (onOpen) runOnJS(onOpen)();
+        })
+        .onUpdate(({ translationX }) => {
+          drag.translationX.value = translationX;
+        })
+        .onFinalize(({ velocityX }) => {
+          if (drag.phase.value === DRAG_MOVING) {
+            drag.velocityX.value = velocityX;
+            drag.phase.value = DRAG_RELEASED;
+          }
+        }),
+    [enabled, onOpen]
+  );
+  return (
+    <GestureDetector gesture={pan}>
+      <View flex={1} collapsable={false}>
+        {children}
+      </View>
+    </GestureDetector>
+  );
+}
 
 /**
  * Slides its content in from the right over a dimmed screen. `children` gets a
@@ -53,7 +139,7 @@ export function ProjectPanelFrame({
   children: (close: (then?: () => void) => void) => ReactNode;
 }) {
   const { width: windowWidth } = useWindowDimensions();
-  const width = Math.min(PANEL_MAX_WIDTH, windowWidth * PANEL_WIDTH_RATIO);
+  const width = panelWidth(windowWidth);
   const reduceMotion = useReducedMotion();
   const duration = reduceMotion ? 0 : TRANSITION_MS;
   const theme = useTheme();
@@ -61,13 +147,6 @@ export function ProjectPanelFrame({
   const isDark = useIsDarkMode();
   // 0 is closed and 1 is open.
   const progress = useSharedValue(0);
-
-  useEffect(() => {
-    progress.value = withTiming(1, {
-      duration,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [duration, progress]);
 
   const close = useCallback(
     (then?: () => void) => {
@@ -81,6 +160,39 @@ export function ProjectPanelFrame({
       );
     },
     [duration, onClosed, progress]
+  );
+
+  // Opened by a button, it slides in by itself; opened by a swipe, it follows
+  // the finger, then settles open or closed by where and how fast it let go.
+  useEffect(() => {
+    if (drag.phase.value === DRAG_IDLE) {
+      progress.value = withTiming(1, {
+        duration,
+        easing: Easing.out(Easing.cubic),
+      });
+    }
+  }, [duration, progress]);
+  useAnimatedReaction(
+    () => [drag.phase.value, drag.translationX.value] as const,
+    ([phase, translationX]) => {
+      if (phase === DRAG_MOVING) {
+        progress.value = Math.min(1, Math.max(0, -translationX / width));
+      } else if (phase === DRAG_RELEASED) {
+        drag.phase.value = DRAG_IDLE;
+        const velocityX = drag.velocityX.value;
+        const flungOpen = velocityX < -600;
+        const flungShut = velocityX > 600;
+        if (flungOpen || (progress.value > 1 / 3 && !flungShut)) {
+          progress.value = withTiming(1, {
+            duration,
+            easing: Easing.out(Easing.cubic),
+          });
+        } else {
+          runOnJS(close)();
+        }
+      }
+    },
+    [close, duration, width]
   );
 
   const pan = Gesture.Pan()
@@ -135,14 +247,13 @@ export function ProjectPanelFrame({
 
 export interface ProjectPanelProps {
   group: db.Group;
-  chats: db.Channel[];
-  library: db.Channel[];
+  mainChat: db.Channel | null;
+  sections: logic.ProjectNavSection[];
   /** Channels the user can join but hasn't. */
   available: db.Channel[];
-  mainChatId: string | undefined;
   currentChannelId: string;
   pinnedChannelIds: ReadonlySet<string>;
-  canAddChannels: boolean;
+  canEditChannels: boolean;
   /** The bot in the workspace, if it can be told apart. */
   botId?: string;
   canEditInstructions: boolean;
@@ -152,19 +263,20 @@ export interface ProjectPanelProps {
   onPressChannel: (channel: db.Channel) => void;
   onPressJoin: (channel: db.Channel) => void;
   onPressAdd: () => void;
+  onPressEditChannels: () => void;
+  onPressJoinRequests: () => void;
   onPressInstructions: () => void;
   onPressContextLens: () => void;
 }
 
 export function ProjectPanel({
   group,
-  chats,
-  library,
+  mainChat,
+  sections,
   available,
-  mainChatId,
   currentChannelId,
   pinnedChannelIds,
-  canAddChannels,
+  canEditChannels,
   botId,
   canEditInstructions,
   showContextLens,
@@ -173,6 +285,8 @@ export function ProjectPanel({
   onPressChannel,
   onPressJoin,
   onPressAdd,
+  onPressEditChannels,
+  onPressJoinRequests,
   onPressInstructions,
   onPressContextLens,
 }: ProjectPanelProps) {
@@ -185,7 +299,7 @@ export function ProjectPanel({
       key={channel.id}
       channel={channel}
       group={group}
-      isMainChat={channel.id === mainChatId}
+      isMainChat={channel.id === mainChat?.id}
       selected={channel.id === currentChannelId}
       pinned={pinnedChannelIds.has(channel.id)}
       onPress={onPressChannel}
@@ -243,6 +357,17 @@ export function ProjectPanel({
             </Text>
           </YStack>
         </Pressable>
+        {canEditChannels ? (
+          <Pressable
+            hitSlop={12}
+            onPress={onPressEditChannels}
+            accessibilityRole="button"
+            accessibilityLabel="Edit channels"
+            testID="ProjectPanelEditChannels"
+          >
+            <Icon type="EditList" customSize={[20, 20]} color="$primaryText" />
+          </Pressable>
+        ) : null}
         <Pressable
           hitSlop={12}
           onPress={onPressClose}
@@ -253,31 +378,52 @@ export function ProjectPanel({
           <Icon type="Close" customSize={[20, 20]} color="$primaryText" />
         </Pressable>
       </XStack>
-      <ScrollView
-        flex={1}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
-      >
-        <PanelSection
-          title="Chats"
-          onPressAdd={canAddChannels ? onPressAdd : undefined}
-        />
-        {chats.map(renderChannel)}
-        {library.length > 0 || canAddChannels ? (
-          <PanelSection
-            title="Library"
-            onPressAdd={canAddChannels ? onPressAdd : undefined}
+      {group.joinStatus === 'joining' ? (
+        <YStack flex={1} justifyContent="center" alignItems="center">
+          <LoadingSpinner />
+        </YStack>
+      ) : (
+        <ScrollView
+          flex={1}
+          // Rows sit at the bottom, where a thumb reaches them.
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: 'flex-end',
+            paddingBottom:
+              canEditInstructions || showContextLens ? 8 : insets.bottom + 8,
+          }}
+        >
+          <SystemNotices.ConnectedJoinRequestNotice
+            group={group}
+            onViewRequests={onPressJoinRequests}
           />
-        ) : null}
-        {library.map(renderChannel)}
-        {available.length > 0 ? <PanelSection title="Available" /> : null}
-        {available.map((channel) => (
-          <PanelAvailableRow
-            key={channel.id}
-            channel={channel}
-            onPress={onPressJoin}
-          />
-        ))}
-      </ScrollView>
+          {mainChat ? renderChannel(mainChat) : null}
+          {sections.map((section) => (
+            <Fragment key={section.id}>
+              <PanelSection title={section.title} />
+              {section.channels.map(renderChannel)}
+            </Fragment>
+          ))}
+          {available.length > 0 ? <PanelSection title="Available" /> : null}
+          {available.map((channel) => (
+            <PanelAvailableRow
+              key={channel.id}
+              channel={channel}
+              onPress={onPressJoin}
+            />
+          ))}
+          {canEditChannels ? (
+            <View style={styles.row}>
+              <PanelRow
+                icon="Add"
+                title="New channel"
+                onPress={onPressAdd}
+                testID="ProjectPanelAddChannel"
+              />
+            </View>
+          ) : null}
+        </ScrollView>
+      )}
       {canEditInstructions || showContextLens ? (
         <BotRow
           botId={botId}
@@ -390,42 +536,21 @@ function RowChevron() {
   );
 }
 
-function PanelSection({
-  title,
-  onPressAdd,
-}: {
-  title: string;
-  onPressAdd?: () => void;
-}) {
+function PanelSection({ title }: { title: string }) {
   return (
-    <XStack
+    <Text
+      size="$label/m"
+      marginTop={0}
+      marginBottom={0}
       paddingHorizontal={PANEL_EDGE}
       paddingTop={14}
       paddingBottom="$xs"
-      alignItems="center"
-      justifyContent="space-between"
+      lineHeight={18}
+      color="$tertiaryText"
+      numberOfLines={1}
     >
-      <Text
-        size="$label/m"
-        marginTop={0}
-        marginBottom={0}
-        lineHeight={18}
-        color="$tertiaryText"
-      >
-        {title}
-      </Text>
-      {onPressAdd ? (
-        <Pressable
-          hitSlop={12}
-          onPress={onPressAdd}
-          accessibilityRole="button"
-          accessibilityLabel={`Add to ${title}`}
-          testID={`ProjectPanelAdd-${title}`}
-        >
-          <Icon type="Add" customSize={[18, 18]} color="$secondaryText" />
-        </Pressable>
-      ) : null}
-    </XStack>
+      {title}
+    </Text>
   );
 }
 

@@ -4,7 +4,7 @@ import type * as db from '@tloncorp/api/types/models';
 import {
   MAX_PROJECT_PINS,
   ProjectPinLimitError,
-  getProjectChannelSections,
+  getProjectNavSections,
   getProjectMainChat,
   getProjectPinnedChannels,
   getVisibleProjectPins,
@@ -122,15 +122,60 @@ test('an unread on a pin the bar has no room for still counts', () => {
   ).toBe(true);
 });
 
-test('sections put the main chat first and everything else in order', () => {
-  const group = project(
-    { mainChat: main.id },
-    [photos, talk, main, notes],
-    [notes.id, talk.id, photos.id, main.id]
-  );
-  const { chats, library } = getProjectChannelSections(group);
-  expect(chats.map(({ id }) => id)).toEqual([main.id, talk.id]);
-  expect(library.map(({ id }) => id)).toEqual([notes.id, photos.id]);
+describe('getProjectNavSections', () => {
+  const at = (one: db.Channel, lastPostAt: number) =>
+    ({ ...one, lastPostAt }) as db.Channel;
+
+  test('lists the rest by recency, unreads included', () => {
+    const recentNotes = {
+      ...notes,
+      unread: { updatedAt: 30 },
+    } as unknown as db.Channel;
+    const group = project({ mainChat: main.id }, [
+      at(talk, 10),
+      at(main, 99),
+      recentNotes,
+      at(photos, 20),
+    ]);
+    const { mainChat, sections } = getProjectNavSections(group, 'recency');
+    expect(mainChat?.id).toBe(main.id);
+    expect(sections).toHaveLength(1);
+    expect(sections[0].channels.map(({ id }) => id)).toEqual([
+      notes.id,
+      photos.id,
+      talk.id,
+    ]);
+  });
+
+  test('keeps the workspace sections when arranged', () => {
+    const group = {
+      ...project({ mainChat: main.id }, [photos, talk, main, notes]),
+      navSections: [
+        {
+          id: 'work',
+          title: 'Work',
+          channels: [
+            { channelId: photos.id, channelIndex: 1 },
+            { channelId: main.id, channelIndex: 0 },
+            { channelId: talk.id, channelIndex: 0 },
+          ],
+        },
+      ],
+    } as unknown as db.Group;
+    const { sections } = getProjectNavSections(group, 'arranged');
+    expect(
+      sections.map(({ title, channels }) => [title, channels.map((c) => c.id)])
+    ).toEqual([
+      ['Work', [talk.id, photos.id]],
+      ['All channels', [notes.id]],
+    ]);
+  });
+
+  test('a group with only its main chat has no sections', () => {
+    expect(
+      getProjectNavSections(project({}, [main]), 'recency').sections
+    ).toEqual([]);
+  });
 });
 
 describe('config updates', () => {

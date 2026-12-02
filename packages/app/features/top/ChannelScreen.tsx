@@ -42,6 +42,10 @@ import {
   useIsWindowNarrow,
 } from '../../ui';
 import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
+import {
+  ProjectPanelSwipeArea,
+  resetProjectPanelDrag,
+} from '../../ui/components/ProjectPanel';
 import { postCursorFor } from './channelCursor';
 import { shouldAutoLoadOlderPosts } from './channelPagination';
 import {
@@ -651,7 +655,7 @@ export default function ChannelScreen(props: Props) {
 
   const chatOptionsNavProps = useChatSettingsNavigation();
   const usesRootStack = useUsesRootStack();
-  const handlePressProjectPanel = useCallback(() => {
+  const openProjectPanel = useCallback(() => {
     if (groupId) {
       navigationRef.current.navigate('ProjectPanel', {
         groupId,
@@ -659,6 +663,10 @@ export default function ChannelScreen(props: Props) {
       });
     }
   }, [currentChannelId, groupId]);
+  const handlePressProjectPanel = useCallback(() => {
+    resetProjectPanelDrag();
+    openProjectPanel();
+  }, [openProjectPanel]);
   const handlePressProjectPin = useCallback(
     (pinned: db.Channel) => {
       if (usesRootStack) {
@@ -827,61 +835,65 @@ export default function ChannelScreen(props: Props) {
         canUpload={canUpload}
         uploadAsset={store.uploadAsset}
       >
-        <Channel
-          key={currentChannelId}
-          channel={channel}
-          initialChannelUnread={
-            clearedCursor || cursorPostIsHidden
-              ? undefined
-              : initialChannelUnread
-          }
-          onFirstScreenShown={handleFirstScreenShown}
-          isLoadingPosts={isLoadingPosts || isInitialFillPending}
-          loadPostsError={postsQuery.error}
-          hasNewerPosts={postsQuery.hasPreviousPage}
-          // An older page that failed may never arrive.
-          hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
-          group={group}
-          groupIsLoading={groupIsLoading}
-          posts={isInitialFillPending ? null : (filteredPosts ?? null)}
-          selectedPostId={
-            clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
-          }
-          goBack={navigationRef.current.goBack}
-          isTopLevelTab={isTabRoot}
-          suppressEmptyState={agentGroupSetupActive}
-          suppressAnimatedSendScroll={agentGroupSetupActive}
-          pendingThinkingLabel={pendingThinkingLabel}
-          goToPost={navigateToPost}
-          goToMediaViewer={navigateToImage}
-          goToChatDetails={handleChatDetailsPressed}
-          goToSearch={navigateToSearch}
-          goToScheduledTasks={
-            scheduledTasks.visible ? handleGoToScheduledTasks : undefined
-          }
-          goToContextLensRuns={navigateToContextLensRuns}
-          goToContextLensRun={navigateToContextLensRun}
-          goToDm={handleGoToDm}
-          goToUserProfile={handleGoToUserProfile}
-          goToGroupSettings={handleGoToGroupSettings}
-          onLoadNewerPosts={loadNewer}
-          onLoadOlderPosts={loadOlder}
-          onPressRef={navigateToRef}
-          markRead={handleMarkRead}
-          onGroupAction={performGroupAction}
-          storeDraft={storeDraft}
-          clearDraft={clearDraft}
-          getDraft={getDraft}
-          editingPost={editingPost}
-          onPressDelete={handleDeletePost}
-          onPressRetrySend={handleRetrySend}
-          onPressRetryLoad={postsQuery.refetch}
-          setEditingPost={setEditingPost}
-          negotiationMatch={negotiationStatus.matchedOrPending}
-          startDraft={startDraft}
-          onPressScrollToBottom={handleScrollToBottom}
-          project={project}
-        />
+        <ProjectPanelSwipeArea
+          onOpen={project?.panel ? openProjectPanel : undefined}
+        >
+          <Channel
+            key={currentChannelId}
+            channel={channel}
+            initialChannelUnread={
+              clearedCursor || cursorPostIsHidden
+                ? undefined
+                : initialChannelUnread
+            }
+            onFirstScreenShown={handleFirstScreenShown}
+            isLoadingPosts={isLoadingPosts || isInitialFillPending}
+            loadPostsError={postsQuery.error}
+            hasNewerPosts={postsQuery.hasPreviousPage}
+            // An older page that failed may never arrive.
+            hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
+            group={group}
+            groupIsLoading={groupIsLoading}
+            posts={isInitialFillPending ? null : (filteredPosts ?? null)}
+            selectedPostId={
+              clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
+            }
+            goBack={navigationRef.current.goBack}
+            isTopLevelTab={isTabRoot}
+            suppressEmptyState={agentGroupSetupActive}
+            suppressAnimatedSendScroll={agentGroupSetupActive}
+            pendingThinkingLabel={pendingThinkingLabel}
+            goToPost={navigateToPost}
+            goToMediaViewer={navigateToImage}
+            goToChatDetails={handleChatDetailsPressed}
+            goToSearch={navigateToSearch}
+            goToScheduledTasks={
+              scheduledTasks.visible ? handleGoToScheduledTasks : undefined
+            }
+            goToContextLensRuns={navigateToContextLensRuns}
+            goToContextLensRun={navigateToContextLensRun}
+            goToDm={handleGoToDm}
+            goToUserProfile={handleGoToUserProfile}
+            goToGroupSettings={handleGoToGroupSettings}
+            onLoadNewerPosts={loadNewer}
+            onLoadOlderPosts={loadOlder}
+            onPressRef={navigateToRef}
+            markRead={handleMarkRead}
+            onGroupAction={performGroupAction}
+            storeDraft={storeDraft}
+            clearDraft={clearDraft}
+            getDraft={getDraft}
+            editingPost={editingPost}
+            onPressDelete={handleDeletePost}
+            onPressRetrySend={handleRetrySend}
+            onPressRetryLoad={postsQuery.refetch}
+            setEditingPost={setEditingPost}
+            negotiationMatch={negotiationStatus.matchedOrPending}
+            startDraft={startDraft}
+            onPressScrollToBottom={handleScrollToBottom}
+            project={project}
+          />
+        </ProjectPanelSwipeArea>
       </AttachmentProvider>
       {!isWindowNarrow && (
         <InviteUsersSheet

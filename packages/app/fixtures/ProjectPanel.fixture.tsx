@@ -38,15 +38,22 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
       <FixtureWrapper fillWidth fillHeight backgroundColor="$background">
         <ProjectPanel
           group={fakeGroup}
-          chats={isAdmin ? [main, talk, organizers] : [main, talk]}
-          library={[reading, photos]}
+          mainChat={main}
+          sections={[
+            {
+              id: 'recent',
+              title: 'Recent',
+              channels: isAdmin
+                ? [talk, organizers, reading, photos]
+                : [talk, reading, photos],
+            },
+          ]}
           available={
             isAdmin ? [] : [channel('chat/~zod/offtopic', 'Off topic')]
           }
-          mainChatId={main.id}
           currentChannelId={main.id}
           pinnedChannelIds={new Set([talk.id, reading.id])}
-          canAddChannels={isAdmin}
+          canEditChannels={isAdmin}
           canEditInstructions={isAdmin}
           showContextLens={false}
           onPressClose={noop}
@@ -54,6 +61,8 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
           onPressChannel={noop}
           onPressJoin={noop}
           onPressAdd={noop}
+          onPressEditChannels={noop}
+          onPressJoinRequests={noop}
           onPressInstructions={noop}
           onPressContextLens={noop}
         />

@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type * as db from '@tloncorp/shared/db';
+import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { useCallback, useMemo, useState } from 'react';
@@ -86,9 +86,10 @@ function ProjectPanelContent({
     channel: currentChannel ?? undefined,
   });
 
-  const { chats, library } = useMemo(
-    () => logic.getProjectChannelSections(group),
-    [group]
+  const sortBy = db.channelSortPreference.useValue();
+  const { sections } = useMemo(
+    () => logic.getProjectNavSections(group, sortBy),
+    [group, sortBy]
   );
   const pinnedChannelIds = useMemo(
     () =>
@@ -142,16 +143,29 @@ function ProjectPanelContent({
     },
     [close, navigation]
   );
-  const handlePressAdd = useCallback(() => {
+  const openManageChannels = useCallback(
+    (createChannel: boolean) => {
+      close(() =>
+        navigation.replace('GroupSettings', {
+          state: {
+            routes: [
+              {
+                name: 'ManageChannels',
+                params: { groupId, createChannel },
+              },
+            ],
+            index: 0,
+          },
+        })
+      );
+    },
+    [close, groupId, navigation]
+  );
+  const handlePressJoinRequests = useCallback(() => {
     close(() =>
       navigation.replace('GroupSettings', {
         state: {
-          routes: [
-            {
-              name: 'ManageChannels',
-              params: { groupId, createChannel: true },
-            },
-          ],
+          routes: [{ name: 'GroupMembers', params: { groupId } }],
           index: 0,
         },
       })
@@ -207,13 +221,12 @@ function ProjectPanelContent({
     >
       <ProjectPanel
         group={group}
-        chats={chats}
-        library={library}
+        mainChat={mainChat}
+        sections={sections}
         available={unjoinedChannels ?? []}
-        mainChatId={mainChatId}
         currentChannelId={channelId}
         pinnedChannelIds={pinnedChannelIds}
-        canAddChannels={
+        canEditChannels={
           isAdmin && hostStatus.complete && hostStatus.status === 'yes'
         }
         botId={botId}
@@ -223,7 +236,9 @@ function ProjectPanelContent({
         onPressInfo={handlePressInfo}
         onPressChannel={handlePressChannel}
         onPressJoin={handlePressJoin}
-        onPressAdd={handlePressAdd}
+        onPressAdd={() => openManageChannels(true)}
+        onPressEditChannels={() => openManageChannels(false)}
+        onPressJoinRequests={handlePressJoinRequests}
         onPressInstructions={() => setInstructionsOpen(true)}
         onPressContextLens={handlePressContextLens}
       />

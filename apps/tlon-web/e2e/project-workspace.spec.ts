@@ -30,7 +30,7 @@ test('a workspace opens on its main chat, with its channels in a panel and pins'
   // A channel made from the panel opens over the main chat.
   await openPanel(page);
   await expect(page.getByTestId('ProjectPanelChannel-Main chat')).toBeVisible();
-  await page.getByTestId('ProjectPanelAdd-Chats').click();
+  await page.getByTestId('ProjectPanelAddChannel').click();
   await helpers.fillFormField(page, 'ChannelTitleInput', 'Flooring');
   await page.getByText('Create channel').click();
   await expect(headerTitle(page, 'Flooring')).toBeVisible({ timeout: 10000 });

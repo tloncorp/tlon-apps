@@ -107,24 +107,77 @@ export function projectHasUnreads(
   );
 }
 
-/** A workspace's channels, split the way its side panel lists them. */
-export function getProjectChannelSections(
-  group: ProjectGroup | null | undefined
-): { chats: db.Channel[]; library: db.Channel[] } {
+export interface ProjectNavSection {
+  id: string;
+  title: string;
+  channels: db.Channel[];
+}
+
+/** How recently anything happened in a channel, posts or not. */
+function channelRecency(channel: db.Channel) {
+  return Math.max(channel.lastPostAt ?? 0, channel.unread?.updatedAt ?? 0);
+}
+
+/**
+ * A workspace's channels the way its side panel lists them: the main chat on
+ * its own, then the rest as the channel list had them, by recency or in the
+ * workspace's sections.
+ */
+export function getProjectNavSections(
+  group: ProjectGroup | null | undefined,
+  sortBy: 'recency' | 'arranged'
+): { mainChat: db.Channel | null; sections: ProjectNavSection[] } {
   if (!group) {
-    return { chats: [], library: [] };
+    return { mainChat: null, sections: [] };
   }
   const mainChat = getProjectMainChat(group);
-  const others = getChannelsInNavOrder(group).filter(
+  const others = (group.channels ?? []).filter(
     (channel) => channel.id !== mainChat?.id
   );
-  return {
-    chats: [
-      ...(mainChat ? [mainChat] : []),
-      ...others.filter((channel) => channel.type === 'chat'),
-    ],
-    library: others.filter((channel) => channel.type !== 'chat'),
-  };
+  if (others.length === 0) {
+    return { mainChat, sections: [] };
+  }
+  if (sortBy === 'recency') {
+    return {
+      mainChat,
+      sections: [
+        {
+          id: 'recent',
+          title: 'Recent',
+          channels: [...others].sort(
+            (a, b) => channelRecency(b) - channelRecency(a)
+          ),
+        },
+      ],
+    };
+  }
+  const byId = new Map(others.map((channel) => [channel.id, channel]));
+  const sections: ProjectNavSection[] = [];
+  for (const section of group.navSections ?? []) {
+    const channels = [...(section.channels ?? [])]
+      .sort((a, b) => (a.channelIndex ?? 0) - (b.channelIndex ?? 0))
+      .flatMap(({ channelId }) => {
+        const channel = channelId ? byId.get(channelId) : undefined;
+        if (!channel) return [];
+        byId.delete(channel.id);
+        return [channel];
+      });
+    if (channels.length > 0) {
+      sections.push({
+        id: section.id,
+        title: section.title ?? '',
+        channels,
+      });
+    }
+  }
+  if (byId.size > 0) {
+    sections.push({
+      id: 'all',
+      title: 'All channels',
+      channels: [...byId.values()],
+    });
+  }
+  return { mainChat, sections };
 }
 
 function storedPins(config: WorkspaceConfig): string[] {
