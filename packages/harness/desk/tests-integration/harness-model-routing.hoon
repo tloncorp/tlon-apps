@@ -161,6 +161,97 @@
     (ex-equal !>((string:j (need (get:j update 'content')) 'text')) !>('hello'))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by streams.finished)) !>(0))
   (ex-equal !>(~(wyt by streams.stopped)) !>(0))
+::  A route that takes images in messages, and a provider that cannot fetch
+::  one: it answers 400 for the whole request.
+::
+++  vision
+  |=  fallbacks=?
+  ^-  current-state
+  =/  s  fixture
+  =/  cfg  defaults.s
+  =.  cfg  cfg(model 'deepseek/deepseek-v4.1-flash-1017')
+  =?  cfg  !fallbacks  cfg(fallbacks ~)
+  s(defaults cfg, sessions (my ~[['fixture' [~[[%config-replaced cfg]] 0]]]))
+++  hotdog  '[Image: https://storage.example.com/hotdog.png]'
+++  unfetchable
+  ^-  client-response:iris
+  :*  %finished  [400 ~]
+      :-  ~
+      :-  'application/json'
+      %-  as-octs:mimes:html
+      '{"error":{"message":"Received 404 status code when fetching image from URL","code":400}}'
+  ==
+++  answered
+  ^-  client-response:iris
+  :*  %finished  [200 ~]
+      :-  ~
+      :-  'application/json'
+      %-  as-octs:mimes:html
+      '{"choices":[{"message":{"role":"assistant","content":"A hot dog."},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":1}}'
+  ==
+::  Whether a request's latest message shows the model images.
+++  shows
+  |=  c=http-card:renew
+  ^-  ?
+  =/  messages  (need (get:j (body c) 'messages'))
+  ?>  ?=([%a ^] messages)
+  ?=([~ %a *] (get:j (rear p.messages) 'content'))
+++  test-a-turn-whose-images-a-provider-refuses-is-answered-without-them
+  (eval-mare refused-images)
+++  refused-images
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup (vision &))
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  =/  first  (snag 0 (requests sent))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.first [%iris %http-response unfetchable])
+  =/  retry  (snag 0 (requests retried))
+  ;<  *  bind:m  (do-arvo wire.retry [%iris %http-response answered])
+  ;<  finished=current-state  bind:m  get-state
+  =/  view  (play:hl log:(~(got by sessions.finished) 'fixture'))
+  ;<  next=(list card)  bind:m  (do-send hotdog)
+  ;<  ~  bind:m  (ex-equal !>((shows first)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests retried))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(!=(wire.first wire.retry)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((string:j (body retry) 'model'))
+    !>('deepseek/deepseek-v4.1-flash-1017')
+  ;<  ~  bind:m  (ex-equal !>((shows retry)) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien log:(~(got by sessions.finished) 'fixture') |=(e=event:h ?=(%llm-failed -.e))))
+    !>(|)
+  ;<  ~  bind:m  (ex-equal !>((rear items.view)) !>(`item:h`[%assistant 'A hot dog.' ~]))
+  ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
+  ::  The next message's images are shown again.
+  (ex-equal !>((shows (snag 0 (requests next)))) !>(&))
+++  test-a-refused-request-without-images-is-not-retried-without-them
+  (eval-mare refused-text)
+++  refused-text
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup (vision &))
+  ;<  sent=(list card)  bind:m  (do-send 'Reply')
+  =/  first  (snag 0 (requests sent))
+  ;<  routed=(list card)  bind:m  (do-arvo wire.first [%iris %http-response unfetchable])
+  (ex-equal !>((string:j (body (snag 0 (requests routed))) 'model')) !>('backup'))
+++  test-a-second-image-refusal-fails-the-turn-as-before
+  (eval-mare refused-twice)
+++  refused-twice
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup (vision |))
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  =/  first  (snag 0 (requests sent))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.first [%iris %http-response unfetchable])
+  =/  retry  (snag 0 (requests retried))
+  ;<  done=(list card)  bind:m  (do-arvo wire.retry [%iris %http-response unfetchable])
+  ;<  saved=current-state  bind:m  get-state
+  =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
+  ;<  ~  bind:m  (ex-equal !>((requests done)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
+  (ex-equal !>(?=(^ err.view)) !>(&))
 ++  test-failover-uses-persisted-catalog-capacity-and-skips-small-models
   (eval-mare (catalog-failover |))
 ++  test-missing-primary-credentials-use-the-same-fallback-budget

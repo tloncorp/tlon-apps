@@ -1897,9 +1897,9 @@
   ?:  ?=([%gx @ %harness-tlon @ %context *] path)  ~
   (lane-scry path)
 ::  The head's references are unsaved and no scry shows them: they are the
-::  last part of its live-state, in the agent that dbug wraps.
+::  fourth part of its live-state, in the agent that dbug wraps.
 ::
-++  references-axis  (peg (peg 30 62) 15)
+++  references-axis  (peg (peg 30 62) 30)
 ++  get-references
   =/  m  (mare ,(map @t [id=@uv body=@t]))
   ^-  form:m

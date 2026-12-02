@@ -14,14 +14,26 @@ assert.ok(peerUrl && process.env.PEER_COOKIE)
 const fields = (await readFile(process.env.PEER_COOKIE, 'utf8')).split('\n').find((r) => /\turbauth-~/.test(r)).split('\t')
 const peerCookie = `${fields[5]}=${fields[6]}`, peer = fields[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length), marker = `local-${randomUUID()}`
-const client = new Client(), errors = [], shown = []
+const client = new Client(), errors = [], shown = [], refusals = []
 const hotdog = `https://storage.example.com/${marker}/hotdog.png`, vision = 'deepseek/deepseek-v4.1-flash-1017'
+const broken = `https://storage.example.com/${marker}/missing.png`
 let originals, job, firedJob, modelCalls = 0, imageSession
 const server = createServer(async (req, res) => {
   try {
     const raw = await readText(req)
     const body = JSON.parse(raw), last = body.messages.findLastIndex((m) => m.role === 'user')
     modelCalls++
+    // A provider that cannot fetch an image refuses the whole request.
+    if (raw.includes(broken)) {
+      const latest = body.messages.at(-1)
+      refusals.push(latest)
+      if (Array.isArray(latest.content) && latest.content.some((part) => part.type === 'image_url')) {
+        res.writeHead(400, { 'content-type': 'application/json' })
+        return res.end(JSON.stringify({ error: { message: 'Received 404 status code when fetching image from URL', code: 400 } }))
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: `${marker}-unseen` } }] }))
+    }
     if (raw.includes(hotdog)) {
       shown.push({ model: body.model, messages: body.messages })
       res.writeHead(200, { 'content-type': 'application/json' })
@@ -118,6 +130,13 @@ try {
   const history = JSON.stringify(await client.call('harness/session/snapshot', { sessionId: imageSession.sessionId }))
   assert.ok(history.includes(`[Image: lunch - ${hotdog}]`) && !history.includes('image_url'), 'the conversation keeps the image as text')
   console.log('PASS a DM image reaches a model route that takes images, after the message text, and history keeps text')
+  await dm([{ inline: [`${marker}: and this?`] }, { block: { image: { src: broken, height: 0, width: 0, alt: 'lost' } } }])
+  await reply(`${marker}-unseen`)
+  const [refused, retried] = refusals
+  assert.ok(Array.isArray(refused.content), 'the first request shows the image')
+  assert.equal(typeof retried.content, 'string', 'the retry has text only')
+  assert.ok(retried.content.includes(`[Image: lost - ${broken}]`))
+  console.log('PASS a turn whose image the provider cannot fetch is answered from its text')
 } finally {
   if (imageSession) await client.call('harness/session/configure', { sessionId: imageSession.sessionId, config: { ...imageSession.config, key: '' } }).catch(() => {})
   if (job?.id) await client.call('harness/cron/cancel', { id: job.id }).catch(() => {})

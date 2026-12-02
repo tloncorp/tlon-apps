@@ -77,14 +77,16 @@
       knowledge=state:memory-types
       owner-timezone=(unit @t)
   ==
-::  The hand index, browser frames and running Tlon turns' references are
-::  transient; +on-save keeps only the current-state.
+::  The hand index, browser frames, running Tlon turns' references and the
+::  inputs whose images a provider refused are transient; +on-save keeps
+::  only the current-state.
 ::
 +$  live-state
   $:  current-state
       hand-index=index:hh
       browser-images=(map session-id:h browser-screen)
       references=(map session-id:h [id=input-id:h body=@t])
+      unseen=(map session-id:h input-id:h)
   ==
 --
 %-  agent:dbug
@@ -222,6 +224,7 @@
     =.  hand-index  (reindex:hd hands)
     =.  browser-images  ~
     =.  references  ~
+    =.  unseen  ~
     =.  wake.knowledge  ~
     =.  runners
       runners(wake ~, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
@@ -1866,6 +1869,15 @@
       ==
     ~
   `body.u.held
+::  +images-refused: whether a provider refused the images of the input
+::  .sid is running; that turn's later requests go without them.
+::
+++  images-refused
+  |=  sid=session-id:h
+  ^-  ?
+  =/  input  (work-origin sid)
+  ?~  input  |
+  =(`id.u.input (~(get by unseen) sid))
 ::
 ++  live-hand-input
   |=  [sid=session-id:h source=input-source:h]
@@ -4294,6 +4306,7 @@
   ?>  ?=(%user -.item.input.event)
   =.  browser-images  (~(del by browser-images) sid)
   =.  references  (~(del by references) sid)
+  =.  unseen  (~(del by unseen) sid)
   =/  parsed-command  (parse:command body.item.input.event)
   ?:  ?&  ?=(^ parsed-command)
           (changing:command u.parsed-command)
@@ -4484,6 +4497,7 @@
   =/  result  (outcome-for:hl |((quiet-turn sid) unmentioned) log.u.current)
   ?~  result  `state
   =.  references  (~(del by references) sid)
+  =.  unseen  (~(del by unseen) sid)
   ::  A silent turn is finished with nothing to publish, and so is a failure
   ::  on a message the bot may leave unanswered. A scheduled run's failure
   ::  is published: retrying the schedule reads it.
@@ -5707,6 +5721,31 @@
         %arvo  %b  %wait  (add now.bowl ~m3)
     ==
   `[(snoc cards (llm-card sid request-id kind candidate checkpoint reference)) session]
+::  +retry-without-images: a provider that cannot fetch a turn's image
+::  rejects the whole request, so the turn is asked once more on the same
+::  route without its images, once +images-refused says so. Its text still
+::  names them.
+::
+++  retry-without-images
+  |=  [sid=session-id:h =session:h req=@ud]
+  ^-  [cards=(list card) =session:h]
+  =/  view  (memory-view sid (play:hl log.session))
+  =/  config  (active:routing view req)
+  =/  request-id  next-req.session
+  =.  next-req.session  +(request-id)
+  =^  cards  session
+    (record-all sid session ~[[%llm-requested request-id %turn] [%llm-routed request-id config]])
+  =.  cards
+    %+  snoc  cards
+    %:  tell:observe
+      bowl  sid  %warn  'harness.inference.images-refused'
+      :~  ['request' (numb:enjs:format req)]
+          ['next_request' (numb:enjs:format request-id)]
+          ['provider' %s (provider-for-url:hp url.config)]
+      ==
+    ==
+  =/  reference  (turn-reference sid)
+  [(snoc cards (llm-card sid request-id %turn view(config config) (sham log.session) reference)) session]
 ++  provider-key
   |=  provider=@t
   ^-  @t
@@ -5835,7 +5874,10 @@
     =/  evidence=(unit @t)
       ?.  &(?=(^ capture) =(%compaction kind) =(req id.u.capture))  ~
       `(request-data:memory-capture (memory-reach sid) knowledge u.capture)
-    (payload-with-capture:hp view kind (skills-visible sid skills) evidence unaddressed reference)
+    %:  payload-with-images:hp
+      view  kind  (skills-visible sid skills)  evidence  unaddressed  reference
+      !(images-refused sid)
+    ==
   =?  payload  =(%turn kind)
     (attach-browser-image sid config.view payload)
   =/  body=@t  (en:json:html payload)
@@ -5920,6 +5962,26 @@
       p.result
     =?  compactions.maintenance.knowledge  =(%compaction kind)
       (~(del by compactions.maintenance.knowledge) sid)
+    ::  A provider that cannot fetch an image answers 400 for the whole
+    ::  request. The turn's input is asked once more without its images,
+    ::  before any failover, under the same conditions as failover.
+    =/  refused=(unit input-id:h)
+      ?.  ?&  ?=(%llm-failed -.event)
+              =(%turn kind)
+              =(400 (http-status:failure err.event))
+              ?=(~ (route:runner-lib url.request-config))
+              !?=(%cancel -.response)
+              |(?=(~ streamed) =(0 sent.u.streamed))
+              !(images-refused sid)
+              (carries-images:hp view(config request-config) kind)
+          ==
+        ~
+      =/  input  (work-origin sid)
+      ?~(input ~ `id.u.input)
+    ?^  refused
+      =.  unseen  (~(put by unseen) sid u.refused)
+      =/  retry  (retry-without-images sid session req)
+      [cards.retry state(sessions (~(put by sessions) sid session.retry))]
     ::  No failover after user-visible output, explicit cancellation, or a
     ::  semantic completion. Each attempt gets a fresh fenced request ID.
     ::  A request too large for one model is compacted, not moved to another.

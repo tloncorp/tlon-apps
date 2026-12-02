@@ -97,6 +97,15 @@
           evidence=(unit @t)  unaddressed=?  reference=(unit @t)
       ==
   ^-  json
+  (payload-with-images view kind skills evidence unaddressed reference &)
+::  .show is false for a turn whose images a provider refused: its requests
+::  leave out what +shown would find.
+::
+++  payload-with-images
+  |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
+          evidence=(unit @t)  unaddressed=?  reference=(unit @t)  show=?
+      ==
+  ^-  json
   =.  reference  (carried view kind reference)
   =?  view  =(%memory kind)  view(tools.config ~, memory ~)
   =?  view  =(%compaction kind)
@@ -113,10 +122,10 @@
         ==
     ==
   ?:  (responses-route url.config.view)
-    (responses-body view kind skills unaddressed reference)
+    (responses-body view kind skills unaddressed reference show)
   ?:  (anthropic-route url.config.view)
-    (request:anthropic (request-body view kind skills unaddressed reference))
-  (request-body view kind skills unaddressed reference)
+    (request:anthropic (request-body view kind skills unaddressed reference show))
+  (request-body view kind skills unaddressed reference show)
 ::  +carried: the reference a request carries, in its estimate as in its
 ::  dispatch. Summaries and memory work get none. Neither does a request on
 ::  a connected runner's route: its provider needs each request to begin
@@ -250,7 +259,7 @@
 ::
 ++  request-body
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          unaddressed=?  reference=(unit @t)
+          unaddressed=?  reference=(unit @t)  show=?
       ==
   ^-  json
   =/  parts  (split-at-latest-user items.view)
@@ -281,7 +290,7 @@
         ~[(msg-json 'user' u.latest)]
       ::
         =/  input  (chat-input config.view after.parts =(%turn kind))
-        =/  images  (shown config.view kind after.parts)
+        =/  images  (shown config.view kind after.parts show)
         ?~  images  input
         ?>  &(?=([[%user *] *] after.parts) ?=(^ input))
         [(chat-user body.i.after.parts images) t.input]
@@ -314,7 +323,7 @@
 ::
 ++  responses-body
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          unaddressed=?  reference=(unit @t)
+          unaddressed=?  reference=(unit @t)  show=?
       ==
   ^-  json
   =/  parts  (split-at-latest-user items.view)
@@ -344,7 +353,7 @@
         ~[(responses-message 'user' u.latest)]
       ::
         =/  input  (responses-input config.view after.parts =(%turn kind))
-        =/  images  (shown config.view kind after.parts)
+        =/  images  (shown config.view kind after.parts show)
         ?~  images  input
         ?>  &(?=([[%user *] *] after.parts) ?=(^ input))
         [(responses-user body.i.after.parts images) t.input]
@@ -1041,14 +1050,22 @@
   =('deepseek/deepseek-v4.1-flash-1017' model.config)
 ::  +shown: the images a request shows the model: on a turn, those named in
 ::  the message it answers, the latest user item, and none from an earlier
-::  one. The conversation keeps only their text.
+::  one. The conversation keeps only their text. A turn whose images a
+::  provider refused, .show false, goes on without them.
 ::
 ++  shown
-  |=  [=config:h kind=request-kind:h after=(list item:h)]
+  |=  [=config:h kind=request-kind:h after=(list item:h) show=?]
   ^-  (list @t)
-  ?.  &(=(%turn kind) (images-in-messages config))  ~
+  ?.  &(show =(%turn kind) (images-in-messages config))  ~
   ?.  ?=([[%user *] *] after)  ~
   (image-addresses body.i.after)
+::  +carries-images: whether the request .view and .kind encode would show
+::  the model images, as +payload-with-capture builds it
+::
+++  carries-images
+  |=  [=view:h kind=request-kind:h]
+  ^-  ?
+  ?=(^ (shown config.view kind after:(split-at-latest-user items.view) &))
 ::  +image-addresses: the images a hand named in a user message as
 ::  [Image: alt - url] or [Image: url], in order, at most four. The address
 ::  follows the marker's last " - ". Alt text comes from another ship, so a
