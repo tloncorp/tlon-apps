@@ -1,4 +1,4 @@
-/-  *harness-store, h=harness, m=harness-memory
+/-  *harness-store, h=harness, m=harness-memory, hv=harness-ver
 /+  *test, hl=harness, storage=harness-store, policy=harness-defaults, memory=harness-memory,
     browser=harness-memory-browser, j=harness-provider-wire
 |%
@@ -25,6 +25,10 @@
   =/  db  knowledge.migrated
   ::  The fixture saves no schedule; compare in the frozen schedule type.
   =/  frozen  migrated(schedules *(map @uv schedule-s0))
+  ::  Older shapes lack the token-usage ledger and the owner's timezone;
+  ::  compare without them.
+  =/  frozen  [%0 +>+.frozen]
+  ::  Its model settings were the defaults', so each session now uses them.
   =/  following=session-config:h
     [~ default-system:policy tools.defaults.old]
   ;:  weld
@@ -54,7 +58,7 @@
   ==
 ++  test-imported-notes-retain-human-attribution-and-searchable-names
   =/  old  fixture
-  =/  log=(list event-f0)
+  =/  log=(list event:h:v1:hv)
     :~  [%memory-set 'favorite-color' `'Amber.']
         :-  %input-received
         [0v7 [%poke ~nec] `~nec ~ ~2026.10.7 [%user '/remember favorite-color Amber.']]
@@ -89,9 +93,10 @@
       (expect-eq !>(migrated) !>((envelope:storage !>(migrated))))
   ==
 ++  test-maintenance-migration-preserves-facts-jobs-and-accounting
-  =/  saved  (envelope-before-model-settings:storage !>(fixture))
+  ::  The save before maintenance holds the logs as they were saved then.
+  =/  saved=state-1  (state-0-to-1:storage (envelope-0:storage !>(fixture)))
   =/  db  knowledge.saved
-  =/  job=job-f0  *job-f0
+  =/  job=job:memory:v1:hv  *job:memory:v1:hv
   =.  job  job(sid 'first', log log:(~(got by sessions.saved) 'first'))
   =.  db
     %=  db
@@ -106,11 +111,14 @@
   =.  knowledge.saved  db
   =/  current  (envelope:storage !>(saved))
   =/  frozen  saved(schedules *(map @uv schedule-s0))
+  ::  Older shapes lack the token-usage ledger and the owner's timezone;
+  ::  compare without them.
+  =/  frozen  [%0 +>+.frozen]
   =/  old=state-before-maintenance:storage  [%0 +.db +>+.frozen]
   =/  restored  (envelope:storage !>(old))
   ;:  weld
       (expect-eq !>(knowledge.current) !>(knowledge.restored))
-      (expect-eq !>(+>+.current) !>(+>+.restored))
+      (expect-eq !>(+>+>+.current) !>(+>+>+.restored))
       (expect-eq !>(restored) !>((envelope:storage !>(restored))))
   ==
 ++  test-reload-preserves-partial-capture-batches-and-their-log-boundaries

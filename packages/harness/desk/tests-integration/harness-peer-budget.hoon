@@ -7,8 +7,8 @@
 /=  head  /app/harness
 |%
 ++  fixture
-  ^-  state-0
-  =/  saved=state-0  *state-0
+  ^-  current-state
+  =/  saved=current-state  *current-state
   =.  defaults.saved  builtin-config:defaults
   =.  peers.saved  (my ~[[~nec [~ ~ 100 ~]]])
   =.  sessions.saved
@@ -26,8 +26,8 @@
 ::  subscription the load opens. Optional live bindings are absent in this
 ::  fixture, so every scry answers %.n.
 ++  invoke
-  |=  [saved=state-0 method=@t params=json]
-  =/  m  (mare ,state-0)
+  |=  [saved=current-state method=@t params=json]
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, dap %harness)))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
@@ -39,9 +39,9 @@
   =/  =update:v1:ac  [%messages 'budget-fixture' %agent ~[[1 now.bowl payload]]]
   ;<  *  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ++  reset-params
-  |=  [saved=state-0 ship=@p]
+  |=  [saved=current-state ship=@p]
   %-  pairs:enjs:format
   :~  ['ship' %s (scot %p ship)]
       ['revision' %s (revision:peers peers.saved ~ peer-base.saved peer-limits.saved)]
@@ -51,10 +51,10 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  saved  fixture
-  ;<  next=state-0  bind:m  (invoke saved 'harness/peers/reset' (reset-params saved ~nec))
+  ;<  next=current-state  bind:m  (invoke saved 'harness/peers/reset' (reset-params saved ~nec))
   =/  baseline  (fall (~(get by peer-budget-resets.next) ~nec) 0)
   =/  v  (play:hl log:(need (~(get by sessions.next) 'peer--~nec')))
-  ;<  reloaded=state-0  bind:m  (invoke next(acp-through ~) 'harness/peers' ~)
+  ;<  reloaded=current-state  bind:m  (invoke next(acp-through ~) 'harness/peers' ~)
   ;<  ~  bind:m  (ex-equal !>(baseline) !>(120))
   ;<  ~  bind:m  (ex-equal !>((used:peers (add prompt.total.v completion.total.v) baseline)) !>(0))
   ;<  ~  bind:m  (ex-equal !>(sessions.next) !>(sessions.saved))
@@ -66,8 +66,8 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  saved  fixture
-  ;<  invalid=state-0  bind:m  (invoke saved 'harness/peers/reset' (reset-params saved ~bud))
-  ;<  stale=state-0  bind:m
+  ;<  invalid=current-state  bind:m  (invoke saved 'harness/peers/reset' (reset-params saved ~bud))
+  ;<  stale=current-state  bind:m
     %^  invoke
       saved
       'harness/peers/reset'
@@ -84,7 +84,7 @@
   ;<  *  bind:m  (do-load head `!>(saved))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%delete 'peer--~nec']))
   ;<  =vase  bind:m  get-save
-  =/  next  !<(state-0 vase)
+  =/  next  !<(current-state vase)
   %+  ex-equal
     !>(&(!(~(has by sessions.next) 'peer--~nec') =((my ~[[~bud 7]]) peer-budget-resets.next)))
   !>(&)

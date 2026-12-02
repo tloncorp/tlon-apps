@@ -12,8 +12,8 @@
   (my ~[[%'AGENTS.md' 'Agents.'] [%'SOUL.md' 'Soul.']])
 ::  A bot with two layers and one conversation made from them.
 ++  fixture
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =.  defaults.saved  builtin-config:policy
   =.  system.defaults.saved  'Agents.\0a\0aSoul.'
   =.  local-mcp-seen.saved  1
@@ -30,10 +30,10 @@
   ;<  *  bind:m  (do-load head `!>(fixture))
   (pure:m ~)
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ++  set-layer
   |=  [name=prompt-name:h body=@t]
   (do-poke %harness-action !>(`action:h`[%prompt-set name body]))
@@ -131,13 +131,13 @@
   =/  added  (~(put by layered) %'USER.md' 'User.')
   ;<  ~                    bind:m  setup
   ;<  set=(list card)      bind:m  (set-layer %'USER.md' 'User.')
-  ;<  after=state-0        bind:m  get-state
+  ;<  after=current-state        bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(prompts.after) !>(added))
   ;<  ~  bind:m  (ex-equal !>(system.defaults.after) !>('Agents.\0a\0aSoul.\0a\0aUser.'))
   ;<  ~  bind:m  (ex-equal !>((feed set)) !>(~[added]))
   ::  Empty text clears the layer rather than storing it.
   ;<  cleared=(list card)  bind:m  (set-layer %'USER.md' '')
-  ;<  final=state-0        bind:m  get-state
+  ;<  final=current-state        bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(prompts.final) !>(layered))
   ;<  ~  bind:m  (ex-equal !>(system.defaults.final) !>('Agents.\0a\0aSoul.'))
   (ex-equal !>((feed cleared)) !>(~[layered]))
@@ -148,7 +148,7 @@
   ^-  form:m
   ;<  ~                     bind:m  setup
   ;<  same=(list card)      bind:m  (set-layer %'SOUL.md' 'Soul.')
-  ;<  after=state-0         bind:m  get-state
+  ;<  after=current-state         bind:m  get-state
   ;<  changed=(list card)   bind:m  (set-layer %'SOUL.md' 'Other.')
   ;<  ~  bind:m  (ex-equal !>(prompts.after) !>(layered))
   ;<  ~  bind:m  (ex-equal !>((feed same)) !>(`(list prompts:h)`~))
@@ -161,10 +161,10 @@
   ;<  ~  bind:m  (ex-fail (do-poke %noun !>([%prompt-set 'EVIL.md' 'x'])))
   ;<  ~  bind:m  (ex-fail (do-poke %harness-action !>([%prompt-set 'EVIL.md' 'x'])))
   ;<  ~  bind:m  (ex-fail (set-layer %'USER.md' (fil 3 65.537 'a')))
-  ;<  unchanged=state-0  bind:m  get-state
+  ;<  unchanged=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(prompts.unchanged) !>(layered))
   ;<  *  bind:m  (set-layer %'USER.md' (fil 3 65.536 'a'))
-  ;<  limit=state-0  bind:m  get-state
+  ;<  limit=current-state  bind:m  get-state
   (ex-equal !>((~(get by prompts.limit) %'USER.md')) !>(`(fil 3 65.536 'a')))
 ::
 ++  test-hosted-soul-reads-and-writes-the-agents-layer
@@ -185,7 +185,7 @@
     :~  ['revision' %s (soul-revision:content 'Agents.')]
         ['body' %s 'Hosted.']
     ==
-  ;<  after=state-0      bind:m  get-state
+  ;<  after=current-state      bind:m  get-state
   =/  expected  (~(put by layered) %'AGENTS.md' 'Hosted.')
   ;<  ~  bind:m  (ex-equal !>((string:j (hosted-body wrote) 'body')) !>('Hosted.'))
   ;<  ~  bind:m  (ex-equal !>(prompts.after) !>(expected))
@@ -220,7 +220,7 @@
     [%o (~(gas by p.read) ~[['system' %s 'Configured.'] ['key' %s '']])]
   ;<  saved=json  bind:m
     (do-acp 2 'harness/defaults/configure' (pairs:enjs:format ~[['config' config]]))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  expected  (~(put by layered) %'AGENTS.md' 'Configured.')
   ;<  ~  bind:m  (ex-equal !>((string:j saved 'system')) !>('Configured.'))
   ;<  ~  bind:m  (ex-equal !>(prompts.after) !>(expected))
@@ -234,7 +234,7 @@
   ;<  out=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%defaults config(system 'Native.')]))
   =/  expected  (~(put by layered) %'AGENTS.md' 'Native.')
-  ;<  after=state-0    bind:m  get-state
+  ;<  after=current-state    bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(prompts.after) !>(expected))
   (ex-equal !>((feed out)) !>(~[expected]))
 ::
@@ -245,7 +245,7 @@
   ;<  ~       bind:m  setup
   ;<  *       bind:m  (set-layer %'USER.md' 'User.')
   ;<  *       bind:m  (do-acp 1 'session/new' (pairs:enjs:format ~[['name' %s 'fresh']]))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  system-of
     |=(sid=@t system:config:(play:hl log:(~(got by sessions.after) sid)))
   ;<  ~  bind:m  (ex-equal !>((system-of 'fresh')) !>('Agents.\0a\0aSoul.\0a\0aUser.'))
@@ -264,7 +264,7 @@
   ;<  ~                bind:m  setup
   ;<  stored=(list card)  bind:m  (set-layer %'MEMORY.md' 'Private.')
   ;<  *                bind:m  (do-acp 1 'session/new' (pairs:enjs:format ~[['name' %s 'fresh']]))
-  ;<  after=state-0    bind:m  get-state
+  ;<  after=current-state    bind:m  get-state
   ;<  layers=cage      bind:m  (got-peek /x/v1/prompts)
   ::  It is stored, readable and on the feed.
   ;<  ~  bind:m  (ex-equal !>(prompts.after) !>(remembered))
@@ -287,29 +287,29 @@
   ;<  ~  bind:m  setup
   ;<  *  bind:m  (set-layer %'USER.md' (fil 3 65.536 'u'))
   ;<  *  bind:m  (set-layer %'TOOLS.md' (fil 3 to-the-limit 't'))
-  ;<  full=state-0  bind:m  get-state
+  ;<  full=current-state  bind:m  get-state
   (ex-equal !>((met 3 system.defaults.full)) !>(composed-limit:policy))
 ++  test-a-layer-set-may-reach-the-composed-limit-but-not-pass-it
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~             bind:m  fill-to-the-limit
-  ;<  full=state-0  bind:m  get-state
+  ;<  full=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-fail (set-layer %'TOOLS.md' (fil 3 +(to-the-limit) 't')))
   ;<  ~  bind:m  (ex-fail (set-layer %'IDENTITY.md' 'x'))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>([prompts defaults]:after) !>([prompts defaults]:full))
   ::  MEMORY.md does not count toward it, but keeps its own limit.
   ;<  ~  bind:m  (ex-fail (set-layer %'MEMORY.md' (fil 3 65.537 'm')))
   ;<  *  bind:m  (set-layer %'MEMORY.md' (fil 3 65.536 'm'))
-  ;<  final=state-0  bind:m  get-state
+  ;<  final=current-state  bind:m  get-state
   (ex-equal !>((~(get by prompts.final) %'MEMORY.md')) !>(`(fil 3 65.536 'm')))
 ++  test-a-defaults-write-past-the-composed-limit-is-refused-and-changes-nothing
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~             bind:m  fill-to-the-limit
-  ;<  full=state-0  bind:m  get-state
+  ;<  full=current-state  bind:m  get-state
   =/  longer  defaults.full(system 'Agents!!', key '')
   ;<  ~  bind:m
     (ex-fail (do-poke %harness-action !>(`action:h`[%defaults longer])))
@@ -322,19 +322,19 @@
     (pairs:enjs:format ~[['config' config]])
   ;<  ~  bind:m
     (ex-equal !>(refused) !>('Default instructions must be at most 131072 bytes in all.'))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>([prompts defaults]:after) !>([prompts defaults]:full))
   ::  A shorter text is accepted.
   ;<  *  bind:m
     (do-poke %harness-action !>(`action:h`[%defaults longer(system 'Agent.')]))
-  ;<  shorter=state-0  bind:m  get-state
+  ;<  shorter=current-state  bind:m  get-state
   (ex-equal !>((~(get by prompts.shorter) %'AGENTS.md')) !>(`'Agent.'))
 ++  test-a-hosted-soul-write-past-the-composed-limit-is-refused-and-changes-nothing
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~             bind:m  fill-to-the-limit
-  ;<  full=state-0  bind:m  get-state
+  ;<  full=current-state  bind:m  get-state
   ;<  out=(list card)  bind:m
     %+  do-poke  %harness-hosted
     !>  ^-  request:hosted
@@ -343,7 +343,7 @@
     :~  ['revision' %s (soul-revision:content 'Agents.')]
         ['body' %s 'Agents!!']
     ==
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  reply  (snag 0 (hosted-replies out))
   ;<  ~  bind:m  (ex-equal !>((number:j reply 'status' 0)) !>(400))
   ;<  ~  bind:m  (ex-equal !>((feed out)) !>(`(list prompts:h)`~))

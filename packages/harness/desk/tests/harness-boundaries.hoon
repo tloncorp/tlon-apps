@@ -14,9 +14,9 @@
   ^-  view:h
   (resolve-view:hs (play:hl log) *config:h)
 ::  A store that has already been through its one-time migrations.
-++  current-store  (migrate-memory-prefixes:storage *state-0)
+++  current-store  (migrate-memory-prefixes:storage *current-state)
 ++  test-openai-endpoint-migration-preserves-auth-and-transcripts
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(url 'https://api.openai.com/v1/chat/completions', model 'gpt-6-luna')
   =.  defaults.saved  cfg
@@ -61,7 +61,7 @@
 ++  test-rehearsal-does-not-add-read-authority
   (expect-eq !>(`(list term)`~) !>((rehearsal-tools:ht ~[%web %mcp])))
 ++  test-current-store-load-is-an-identity
-  =/  saved=state-0  current-store
+  =/  saved=current-state  current-store
   =.  peer-budget-resets.saved  (my ~[[~nec 1.234]])
   =.  defaults.saved  builtin-config:policy
   =.  provider-keys.saved  (my ~[['fixture' 'test-secret']])
@@ -71,19 +71,19 @@
   =.  saved  (layered saved)
   (expect-eq !>(saved) !>((load:storage !>(saved))))
 ++  test-current-store-retains-workspace-evidence
-  =/  saved=state-0  current-store
+  =/  saved=current-state  current-store
   =.  writes.workspace.saved  7
   =.  projects.workspace.saved  (my ~[['fixture' ['Keep project' '' 2 ~ |]]])
   =.  project-clients.saved
     (my ~[['retained' ['fixture' 'Revoked fixture' 0x123 ~2026.9.12 ~2026.9.13 `~2026.9.12]]])
   (expect-eq !>(saved) !>((load:storage !>(saved))))
-++  test-store-rejects-an-invalid-version
-  =/  saved  *state-0
-  (expect-fail |.((load:storage !>([%1 +.saved]))))
+++  test-store-rejects-a-version-it-does-not-know
+  =/  saved  *current-state
+  (expect-fail |.((load:storage !>([+(-.saved) +.saved]))))
 ++  test-store-rejects-a-malformed-envelope
   (expect-fail |.((load:storage !>([%0 ~]))))
 ++  test-current-store-retains-work-confirmations-and-owner-grants
-  =/  saved=state-0  current-store
+  =/  saved=current-state  current-store
   =.  owners.work-controls.saved  (sy ~[['binding' 'alice']])
   =.  requests.work-controls.saved
     %-  my
@@ -97,11 +97,11 @@
 ::  A save holds its default instructions as layers, and the load derives the
 ::  inherited text from them.
 ++  layered
-  |=  saved=state-0
-  ^-  state-0
+  |=  saved=current-state
+  ^-  current-state
   saved(prompts (put-prompt:policy ~ %'AGENTS.md' system.defaults.saved))
 ++  test-saved-tool-policy-is-not-replaced-by-bootstrap-defaults
-  =/  saved=state-0  current-store
+  =/  saved=current-state  current-store
   =/  cfg  builtin-config:policy
   =.  defaults.saved  cfg(tools ~[%author %skill-write [%mcp 'calendar']])
   =.  sessions.saved  (my ~[['fixture' [~[[%config-replaced (pin:hl defaults.saved)]] 0]]])

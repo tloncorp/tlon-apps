@@ -1,6 +1,6 @@
 ::  The update that made a session's model settings its own: no session
 ::  changes its model, and the rule applies once.
-/-  *harness-store, h=harness
+/-  hv=harness-ver, *harness-store, h=harness
 /+  *test, hl=harness, storage=harness-store, policy=harness-defaults
 |%
 ++  fixture-defaults
@@ -8,8 +8,8 @@
   =/  cfg  builtin-config:policy
   cfg(model 'default-model', fallbacks ~[['openrouter' 'backup']], zdr &)
 ++  saved
-  ^-  state-f0
-  =/  s  *state-f0
+  ^-  state-1
+  =/  s  *state-1
   =/  default  fixture-defaults
   %=  s
     defaults  default
@@ -21,7 +21,7 @@
       ==
   ==
 ++  recorded
-  |=  [s=state-0 sid=@t]
+  |=  [s=current-state sid=@t]
   ^-  session-config:h
   =/  found
     %+  murn  log:(~(got by sessions.s) sid)
@@ -52,14 +52,14 @@
 ++  test-a-cached-view-mid-turn-loads-with-its-turns-model-settings
   =/  default  fixture-defaults
   =/  routed  default(model 'routed-model', url 'https://api.openai.com/v1/chat/completions', zdr |)
-  =/  seen=(list event-f0)
+  =/  seen=(list event:h:v1:hv)
     :~  [%llm-routed 0 routed]
         [%llm-requested 0 %turn]
         [%input-admitted [%user 'Hi']]
         [%config-replaced default]
     ==
   =/  old  saved
-  =/  conversation=conversation-f0  *conversation-f0
+  =/  conversation=conversation:corpus:v1:hv  *conversation:corpus:v1:hv
   =.  conversation  conversation(sid 'same', seen seen, revision.view 4)
   =.  scopes.corpus.old  (my ~[[0v1 conversation]])
   =/  loaded  (load:storage !>(old))

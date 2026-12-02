@@ -156,8 +156,8 @@
 ::
 ++  adapter-state
   |=  [n=@ud lensed=?]
-  ^-  state-7:t
-  =/  s=state-7:t  *state-7:t
+  ^-  state-8:t
+  =/  s=state-8:t  *state-8:t
   =/  ks  (gulf 0 (dec n))
   %=  s
     owner-initialized  1
@@ -261,8 +261,8 @@
 ::
 ++  head-state
   |=  [n=@ud db=state:hh]
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =.  saved
     %=  saved
       defaults  builtin-config:policy
@@ -399,7 +399,7 @@
 ::  binding yet, as the adapter leaves a new one before binding it.
 ++  crowded-head
   |=  [db=state:hh n=@ud jobs=@ud]
-  ^-  state-0
+  ^-  current-state
   =/  saved  (head-state n db)
   =/  idle=(list event:h)  ~[[%config-replaced (pin:hl defaults.saved)]]
   =.  sessions.saved
@@ -434,10 +434,10 @@
   ^-  @ud
   (lent (skim cards |=(=card ?=([%pass [%llm *] %arvo %i %request *] card))))
 ++  saved-head
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::  The head's half of turning the hand off is one %enable poke for each
 ::  conversation, each answered with its status.
 ::
@@ -463,7 +463,7 @@
   ;<  *  bind:m
     %+  timed-step  (tag 'cost-crowded-schedule-poll')
     (do-arvo /schedules/(scot %da +(now)) [%behn %wake ~])
-  ;<  polled=state-0  bind:m  saved-head
+  ;<  polled=current-state  bind:m  saved-head
   ;<  ~  bind:m
     %+  ex-equal
       !>((turn ~(val by schedules.polled) |=(job=schedule:cr state.job)))
@@ -472,13 +472,13 @@
   ;<  *  bind:m
     %+  do-poke  %harness-hand
     !>(`request:hh`['warm' [%observe (bid 9) 'cost-warm' speaker 'Hello']])
-  ;<  before=state-0  bind:m  saved-head
+  ;<  before=current-state  bind:m  saved-head
   ;<  message=(list card)  bind:m
     %+  timed-step  (tag 'cost-crowded-head-message')
     %+  do-poke  %harness-hand
     !>(`request:hh`['message' [%observe (bid 8) 'cost-message' speaker 'Hello']])
   ;<  ~  bind:m  (ex-equal !>((llm-requests message)) !>(1))
-  ;<  after=state-0  bind:m  saved-head
+  ;<  after=current-state  bind:m  saved-head
   =/  modified
     ~>  %bout.[1 (tag 'cost-crowded-message-session-index')]
     (update:si sessions.before sessions.after modified.before now)
@@ -503,7 +503,7 @@
   ;<  *  bind:m
     %+  timed-step  (rap 3 (tag 'cost-crowded-head-hand-off') '-first-' (scot %ud off) ~)
     (hand-off (gulf 0 (dec off)))
-  ;<  after=state-0  bind:m  saved-head
+  ;<  after=current-state  bind:m  saved-head
   %+  ex-equal
     !>((lent (skim ~(val by bindings.hands.after) |=(b=binding:hh enabled.b))))
   !>(+((sub n off)))
@@ -519,7 +519,7 @@
     %+  timed-step  'cost-crowded-adapter-notification'
     (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-7:t vase))) !>(many))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-8:t vase))) !>(many))
   =/  off  policy:(adapter-state many |)
   ;<  cards=(list card)  bind:m
     %+  timed-step  'cost-crowded-adapter-hand-off'

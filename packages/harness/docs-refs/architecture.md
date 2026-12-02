@@ -44,8 +44,10 @@ Idle sessions and in-flight tools therefore do not pay for request encoding.
 `outcome-for` adds silence for a turn that may stay quiet: one whose answer
 ended on its own and says nothing is `silent`, and nothing is published for
 it. The view does not keep an answer's stop reason, so `outcome-for` takes the
-log. The head passes that for a scheduled prompt's turn;
-[scheduling.md](scheduling.md#timing-delivery-and-retention) gives the rule.
+log. The head passes that for a scheduled prompt's turn
+([scheduling.md](scheduling.md#timing-delivery-and-retention) gives the rule)
+and for a turn on a Tlon channel message heard without a mention
+([tlon.md](tlon.md)); a failure on such a message also gets no publication.
 Either gate returns no outcome while effects are outstanding. ACP, conversation hands,
 subagents and peer asks all use this gate; they choose delivery format and
 diagnostic visibility, not completion semantics. A config edit does not clear
@@ -278,8 +280,9 @@ acknowledgement is distinct from remote delivery. Old invocation IDs cannot sett
 new calls with a reused provider call ID. Optional hand authority is rechecked at
 dispatch and receipt admission, including scheduled sessions' source grants.
 
-`harness-cron` supplies calendar logic in UTC or at a fixed offset;
-`harness-schedule` validates jobs.
+`harness-cron` and `harness-timezone` supply calendar logic in UTC, IANA
+timezones (with daylight-saving rules), and fixed offsets; `harness-schedule`
+validates jobs.
 The head stores schedules, owns the Behn wake, and admits due runs as idempotent
 hand observations. Scheduled agents receive no parent transcript and cannot
 create schedules or local subagents. Executors retain tool receipts; hands

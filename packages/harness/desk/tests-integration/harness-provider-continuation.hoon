@@ -8,7 +8,7 @@
 ::  Load saved state as ~zod; every scry answers %.n, as the old sandbox did.
 ::
 ++  setup
-  |=  [now=@da saved=state-0]
+  |=  [now=@da saved=current-state]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
@@ -17,10 +17,10 @@
   (pure:m ~)
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::
 ++  test-chat-and-native-tools-preserve-continuations-through-reload
   %-  zing
@@ -56,14 +56,14 @@
         [%input-admitted [%user 'Read this page']]
         [%config-replaced (pin:hl cfg)]
     ==
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved
     %=  saved  local-mcp-seen  1  provider-keys  (my ~[['openai-device' 'fixture-token']])  sessions
         (my ~[['fixture' [log 2]]])
     ==
   ;<  ~  bind:m  (setup ~2026.9.29 saved)
   ;<  retried=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
-  ;<  retained=state-0  bind:m  get-state
+  ;<  retained=current-state  bind:m  get-state
   =/  sent  (requests retried)
   =/  raw  q:(need body.request:(snag 0 sent))
   =/  input  (need (get:w (body (snag 0 sent)) 'input'))
@@ -87,7 +87,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  native=?  =(url native:fixture)
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(url url, model 'fixture-model', tools ~, key 'fixture-key')
   =.  saved
@@ -110,7 +110,7 @@
   ?>  ?=(%o -.fields)
   ::  Reload a fresh head from the saved state before the final reply lands.
   ;<  *  bind:m  (do-load head ~)
-  ;<  restored=state-0  bind:m  get-state
+  ;<  restored=current-state  bind:m  get-state
   =/  view  (resolve-view:hs (play:hl log:(~(got by sessions.restored) 'fixture')) defaults.restored)
   =/  final-text
     ?:  native
@@ -119,7 +119,7 @@
   =/  final=client-response:iris
     [%finished [200 ~] `['application/json' (as-octs:mimes:html final-text)]]
   ;<  *  bind:m  (do-arvo wire.next [%iris %http-response final])
-  ;<  retained=state-0  bind:m  get-state
+  ;<  retained=current-state  bind:m  get-state
   =/  v  (play:hl log:(~(got by sessions.retained) 'fixture'))
   =/  display  (need (get:w (view-json:hj view ~s30) 'items'))
   ?>  ?=(%a -.display)
@@ -131,7 +131,7 @@
   ;<  ~  bind:m
     %+  ex-equal
       !>((get:w (body next) 'messages'))
-    !>((get:w (payload:hp (identify:hp view %turn ~zod ~) %turn ~) 'messages'))
+    !>((get:w (payload:hp (identify:hp view %turn ~zod ~ |) %turn ~) 'messages'))
   ;<  ~  bind:m  (ex-equal !>((lent p.display)) !>(3))
   ;<  ~  bind:m
     (ex-equal !>((lien items.view |=(it=item:h &(?=(%tool -.it) !=('' body.it))))) !>(&))

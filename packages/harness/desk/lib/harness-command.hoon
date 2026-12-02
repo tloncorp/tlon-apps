@@ -2,8 +2,9 @@
 ::  Only ingress calls this module. Tool output and model-generated text are
 ::  never interpreted as commands. No credentials, I/O or execution authority.
 /-  h=harness
-/+  hl=harness, hp=harness-provider, failure=harness-failure, context=harness-context, memory=harness-memory,
-    policy=harness-defaults
+/+  hl=harness, hp=harness-provider, failure=harness-failure, context=harness-context,
+    memory=harness-memory, policy=harness-defaults, routing=harness-model-routing,
+    auth=harness-auth
 |%
 +$  command  [name=@t arg=@t]
 ++  whitespace
@@ -51,7 +52,10 @@
   ==
 ++  refused
   ^-  @t
-  'Only the owner can change this conversation\'s settings in a shared channel.'
+  'Only the owner can change this conversation\'s settings.'
+++  refused-memory
+  ^-  @t
+  'Only the owner can change shared memory.'
 ++  help
   ^-  @t
   %+  rap  3
@@ -59,6 +63,8 @@
       '/status — model, tool grants and token usage\0a'
       '/model — show this conversation\'s model\0a'
       '/model <id> — set this conversation\'s model within the current provider\0a'
+      '/model <provider>/<id> — set this conversation\'s provider and model\0a'
+      '/model openrouter/<vendor>/<id> — set an OpenRouter model\0a'
       '/model default — follow the default provider and model, including later changes\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
@@ -115,7 +121,7 @@
 ::  the acknowledgement in one admission; all hands get the same semantics.
 ++  evaluate
   |=  $:  parsed=command  view=view:h  defaults=config:h  skills=(map @t skill:h)
-          log=(list event:h)  tools=(list tool-grant:h)  owner=?
+          log=(list event:h)  tools=(list tool-grant:h)  owner=?  has-credential=$-(@t ?)
       ==
   ^-  [events=(list event:h) body=@t]
   |^
@@ -124,14 +130,14 @@
     ?:  =('status' name.parsed)
       [~ ?:(=('' arg.parsed) (status-report view tools owner) 'Usage: /status')]
     ?:  =('compact' name.parsed)  [~ 'Usage: /compact']
-    =/  result  (run parsed view defaults)
+    =/  result  (run parsed view defaults has-credential)
     [?~(config.result ~ ~[[%config-replaced u.config.result]]) body.result]
   --
 ++  model-label
   |=  config=config:h
   (rap 3 (provider-for-url:hp url.config) ' / ' model.config ~)
 ++  run
-  |=  [parsed=command view=view:h defaults=config:h]
+  |=  [parsed=command view=view:h defaults=config:h has-credential=$-(@t ?)]
   ^-  [config=(unit session-config:h) body=@t]
   ?+  name.parsed  [~ 'Unknown command. Send /help for the available commands.']
     %help  [~ ?:(=('' arg.parsed) help 'Usage: /help')]
@@ -152,19 +158,44 @@
     ?:  =('default' arg.parsed)
       :-  `own.view(model ~)
       (cat 3 'Using the default model, including later changes: ' (model-label defaults))
-    ?:  |((gth (met 3 arg.parsed) 256) (lien (trip arg.parsed) whitespace))
-      [~ 'Usage: /model <model-id> or /model default']
-    ::  The model settings it would use next, endpoint and fallbacks
-    ::  included, become this conversation's own. Keep a known context size for the same model; a
-    ::  typed, uncatalogued model gets the settings client's fallback.
-    =/  settings  (model-of:hl (fill:hl own.view defaults))
-    =.  settings
-      %=  settings
-        model  arg.parsed
-        max-context  ?:(=(arg.parsed model.settings) max-context.settings fallback-context:policy)
+    ::  A change edits the conversation's own choice, starting from the model
+    ::  settings it would use next, never a turn's. The result is its own.
+    =/  =config:h  (fill:hl own.view defaults)
+    =/  chars  (trip arg.parsed)
+    =/  slash  (find "/" chars)
+    =/  provider  ?~(slash '' (crip (scag u.slash chars)))
+    =/  qualified  !=('' (endpoint:routing provider))
+    =/  model
+      ?~  slash  arg.parsed
+      ?:(qualified (crip (slag +(u.slash) chars)) arg.parsed)
+    ?:  |(=('' model) (gth (met 3 model) 256) (lien chars whitespace))
+      [~ 'Usage: /model <model-id>, /model <provider>/<model-id> or /model default']
+    =/  switch  &(qualified !=(provider (provider-for-url:hp url.config)))
+    =/  on-openrouter  =('openrouter' (provider-for-url:hp url.config))
+    =/  hint
+      %^  cat  3
+        'If this is an OpenRouter model ID copied from settings, send /model openrouter/'
+      arg.parsed
+    ?:  &(switch zdr.config !=('openrouter' provider))
+      =/  refusal  'Zero data retention routing requires OpenRouter.'
+      [~ ?.(on-openrouter refusal (rap 3 refusal ' ' hint ~))]
+    =?  config  switch
+      =/  device  (cat 3 provider '-device')
+      =/  subscription
+        ?&  (has-credential device)
+            |(!=(provider (credential-for-config:auth defaults)) !(has-credential provider))
+        ==
+      =/  route  (provider-route:routing provider subscription)
+      config(url url.route, headers headers.route, key '')
+    ?:  &(switch !(has-credential (credential-for-config:auth config)))
+      =/  refusal  (cat 3 'Connect this provider before selecting its model: ' provider)
+      [~ ?.(on-openrouter refusal (rap 3 refusal '. ' hint ~))]
+    =.  config
+      %=  config
+        model  model
+        max-context  ?:(&(!switch =(model model.config)) max-context.config fallback-context:policy)
       ==
-    =/  chosen  own.view(model `settings)
-    [`chosen (cat 3 'Model set to: ' (model-label (fill:hl chosen defaults)))]
+    [`own.view(model `(model-of:hl config)) (cat 3 'Model set to: ' (model-label config))]
   ==
 ++  advertised
   ^-  json
@@ -176,7 +207,9 @@
         ^-  (list [name=@t description=@t hint=@t])
         :~  ['help' 'List conversation commands' '']
             ['status' 'Show model, tool grants and token usage' '']
-            ['model' 'Show or change this conversation\'s model' 'model-id | default']
+            :*  'model'  'Show or change model and provider'
+                'model-id | provider/model-id | openrouter/vendor/model-id | default'
+            ==
             ['context' 'Inspect context budgets and checkpoint usage' '']
             ['compact' 'Summarize older exchanges using the current provider' '']
             ['memory' 'Inspect or control shared memory' '[query|on|off]']

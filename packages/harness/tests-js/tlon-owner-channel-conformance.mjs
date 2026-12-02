@@ -3,7 +3,9 @@
 // channel it hosts while the channel has no rule of its own; a guest is not.
 // A local provider records each turn's input, instructions and quiet line, can hold turns,
 // answers NO_REPLY to the steps it is told to and rejects the requests for
-// others. Restores defaults and policy; test messages remain.
+// others. For a noted step it first writes a status sentence beside a tool
+// call, then holds the turn's next request until release() and ends it quietly
+// or with a rejection. Restores defaults and policy; test messages remain.
 import assert from 'node:assert/strict'
 import { text as readText } from 'node:stream/consumers'
 import { createServer } from 'node:http'
@@ -23,6 +25,7 @@ const client = new Client(), ship = `~${client.ship}`, marker = `heard-${randomU
 assert.equal(new Set([ship, owner.ship, guest.ship]).size, 3, 'The bot, owner and guest are three ships')
 assert.equal(nest.split('/')[1], owner.ship, 'The owner hosts TEST_NEST')
 const failures = [], inputs = [], references = [], systems = [], hinted = [], held = [], silent = new Set(), rejected = new Set()
+const noted = new Map(), said = new Map()
 let event = 0, holding = () => false, defaults, policy
 
 // Each turn answers every step its new input names. A held turn waits until
@@ -46,6 +49,22 @@ const server = createServer(async (req, res) => {
     references.push(added.filter((text) => reference.test(text)).join('\n'))
     systems.push(words(body.messages.find((m) => m.role === 'system')?.content))
     if (steps.some((step) => holding(step))) await new Promise((resolve) => held.push(resolve))
+    const after = body.messages.at(-1)?.role === 'tool' && body.messages.at(-1).tool_call_id?.match(new RegExp(`^${marker}-(\\w+)-call$`))?.[1]
+    if (noted.has(after)) {
+      await new Promise((resolve) => held.push(resolve))
+      if (noted.get(after) === 'reject') {
+        res.writeHead(400, { 'content-type': 'application/json' })
+        return res.end(JSON.stringify({ error: { message: 'fixture rejected the request' } }))
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'NO_REPLY' } }], usage: { prompt_tokens: 20, completion_tokens: 10 } }))
+    }
+    const note = steps.find((step) => noted.has(step))
+    if (note) {
+      const call = { id: `${marker}-${note}-call`, type: 'function', function: { name: 'current_time', arguments: '{}' } }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: said.get(note), tool_calls: [call] } }], usage: { prompt_tokens: 20, completion_tokens: 10 } }))
+    }
     // The quoted /stop carries no step; its answer is named for it.
     if (input.includes(`${owner.ship}: /stop`)) steps.push('quoted')
     if (steps.some((step) => rejected.has(step))) {
@@ -85,6 +104,7 @@ const dm = (who, text) => poke(who, 'chat', 'chat-dm-action-2', { ship, diff: { 
   content: [{ inline: [text] }], author: who.ship, sent: Date.now(), kind: '/chat', meta: null, blob: null,
 } } } } })
 const bot = { url: base, cookie }
+const computing = async () => (await scry(owner, 'presence/v1/init')).init?.[`/channel/${nest}`]?.computing?.[ship]
 const botPosts = async () => Object.entries((await scry(owner, `channels/v5/${nest}/posts/newest/64/post`)).posts)
   .filter(([, p]) => authorShip(p?.essay?.author) === ship).map(([id, p]) => [id, JSON.stringify(p.essay.content)])
 // The bot's own %channels copy holds the post, so its Activity row exists.
@@ -208,9 +228,9 @@ try {
   }
   console.log('PASS the burst left no bot post but answers to accepted lines and the sentinel')
 
-  // The owner's unmentioned remark is answered NO_REPLY: its run completes,
-  // its publication is abandoned and nothing is posted, and the next message
-  // is answered. The same answer to a mention is posted. Only the
+  // The owner's unmentioned remark is answered NO_REPLY: its run completes
+  // with no publication, its report says no_reply, nothing is posted, and the
+  // next message is answered. The same answer to a mention is posted. Only the
   // unmentioned turn's request tells the model it may stay quiet, and both
   // requests have the same system message.
   silent.add('quiet1'); silent.add('quiet2')
@@ -221,12 +241,12 @@ try {
   assert.ok(quiet.source.event.startsWith('unaddressed/'), `quiet1 event id: ${quiet.source.event}`)
   await until('quiet1: its run completed', async () => (await client.call('harness/hand', { status: { binding: quiet.source.binding } }))
     .observations.some((o) => o.inputId === quiet.id && o.phase === 'completed'))
-  await until('quiet1: its publication was abandoned', async () => (await client.call('harness/hand', { effect: { hand: 'tlon', effect: quiet.id } })).status === 'abandoned')
-  const abandoned = await client.call('harness/hand', { effect: { hand: 'tlon', effect: quiet.id } })
-  assert.equal(abandoned.text, 'NO_REPLY')
-  assert.equal(abandoned.resolutions.at(-1).reason, 'The bot chose not to reply.')
+  await assert.rejects(client.call('harness/hand', { effect: { hand: 'tlon', effect: quiet.id } }), /Unknown effect/)
+  const quietReport = await client.call('harness/session/runs', { sessionId: quiet.sid, lensId: quiet.id })
+  assert.equal(quietReport.status, 'no_reply')
+  assert.equal(quietReport.delivery, undefined)
   assert.deepEqual((await botPosts()).filter(([id]) => !quietBaseline.has(id)), [], 'a bot post appeared for quiet1')
-  console.log('PASS an unmentioned remark answered NO_REPLY is abandoned and nothing is posted')
+  console.log('PASS an unmentioned remark answered NO_REPLY has no publication and nothing is posted')
   await post(owner, [`${marker}-owner3 plain owner post`])
   await until('the next message after a quiet turn is answered', () => answered('owner3'))
   await post(owner, [{ ship }, ` ${marker}-quiet2`])
@@ -237,30 +257,76 @@ try {
   assert.equal(instructions('quiet1'), instructions('quiet2'), 'mention status does not change the system message')
   assert.ok(!instructions('quiet1').includes(instruction), 'the quiet line is not in the system message')
   console.log('PASS only the unmentioned turn is told it may stay quiet')
+  const status = 'Before you call tools, write one short sentence, under 80 characters, saying what you are about to do, then continue.'
+  assert.ok(instructions('quiet2').includes(status), 'a Tlon conversation turn asks for a status line')
+  console.log('PASS a Tlon conversation turn asks for a status line')
+  assert.ok(!(await client.call('harness/session/config', { sessionId: quiet.sid })).system.includes(status), 'the status line is not saved')
 
-  // A provider error on the owner's unmentioned remark is not posted: the
-  // failure notice is abandoned and the run report keeps the error. The same
-  // error on a mention is posted.
+  // On an unmentioned remark the sentence beside a tool call shows as the
+  // bot's status and clears; it is not posted, and neither is the quiet answer
+  // or the failure that ends the turn.
+  for (const [step, end] of [['note1', 'quiet'], ['note2', 'reject']]) {
+    noted.set(step, end); said.set(step, `Checking the clock NOTE_SAID_${step}_${Date.now()}`)
+    const noteBaseline = new Set((await botPosts()).map(([id]) => id))
+    await post(owner, [`${marker}-${step} a remark for someone else`])
+    let note
+    await until(`${step} was admitted as heard without a mention`, async () => (note = await admitted(step)))
+    assert.ok(note.source.event.startsWith('unaddressed/'), `${step} event id: ${note.source.event}`)
+    await until(`${step}: the status sentence shows while the turn's next request is held`, async () => (await computing())?.display.text === said.get(step))
+    release()
+    const phase = end === 'quiet' ? 'completed' : 'failed'
+    await until(`${step}: its run ${phase} with no publication`, async () => (await client.call('harness/hand', { status: { binding: note.source.binding } }))
+      .observations.some((o) => o.inputId === note.id && o.phase === phase))
+    await assert.rejects(client.call('harness/hand', { effect: { hand: 'tlon', effect: note.id } }), /Unknown effect/)
+    await until(`${step}: the status clears`, async () => !await computing())
+    assert.deepEqual((await botPosts()).filter(([id]) => !noteBaseline.has(id)), [], `a bot post appeared for ${step}`)
+  }
+  for (const [, text] of await botPosts()) assert.ok(!text.includes('NOTE_SAID_'), `a status sentence was posted: ${text}`)
+  console.log('PASS a status sentence on an unmentioned remark shows, clears and is not posted')
+
+  // A provider error on the owner's unmentioned remark is not posted: the run
+  // fails with no publication and the run report keeps the error. The same
+  // error on a mention is not posted either: only the owner can fix it, so the
+  // owner is told by DM, once per channel per fifteen minutes.
   const rejection = 'The model provider rejected the request format or options.'
-  rejected.add('broken1'); rejected.add('broken2')
+  rejected.add('broken1'); rejected.add('broken2'); rejected.add('broken3')
   const brokenBaseline = new Set((await botPosts()).map(([id]) => id))
   await post(owner, [`${marker}-broken1 a remark for someone else`])
   let broken
   await until('broken1 was admitted as heard without a mention', async () => (broken = await admitted('broken1')))
   assert.ok(broken.source.event.startsWith('unaddressed/'), `broken1 event id: ${broken.source.event}`)
-  await until('broken1: its failure notice was abandoned', async () => (await client.call('harness/hand', { effect: { hand: 'tlon', effect: broken.id } })).status === 'abandoned')
-  const notice = await client.call('harness/hand', { effect: { hand: 'tlon', effect: broken.id } })
-  assert.ok(notice.text.startsWith(rejection), `broken1 notice: ${notice.text}`)
-  assert.equal(notice.resolutions.at(-1).reason, 'The run failed on a message that did not mention the bot.')
+  await until('broken1: its run failed', async () => (await client.call('harness/hand', { status: { binding: broken.source.binding } }))
+    .observations.some((o) => o.inputId === broken.id && o.phase === 'failed'))
+  await assert.rejects(client.call('harness/hand', { effect: { hand: 'tlon', effect: broken.id } }), /Unknown effect/)
   assert.deepEqual((await botPosts()).filter(([id]) => !brokenBaseline.has(id)), [], 'a bot post appeared for broken1')
   const report = await client.call('harness/session/runs', { sessionId: broken.sid, lensId: broken.id })
   assert.equal(report.status, 'error')
   assert.ok(report.error.startsWith(rejection), `broken1 run error: ${report.error}`)
-  assert.equal(report.delivery.status, 'abandoned')
-  console.log('PASS a provider error on an unmentioned remark is abandoned, reported and not posted')
-  await post(owner, [{ ship }, ` ${marker}-broken2`])
-  await until('a provider error on a mention is posted', async () => (await botPosts())
-    .some(([id, text]) => !brokenBaseline.has(id) && text.includes(rejection)))
+  assert.equal(report.delivery, undefined)
+  console.log('PASS a provider error on an unmentioned remark has no publication, is reported and is not posted')
+  const told = `⚠️ A request from ${owner.ship} in ${nest} failed. ${rejection} The owner can inspect the session details and check model compatibility.`
+  const plain = (content) => content.flatMap((verse) => verse.inline || []).map((item) => typeof item === 'string' ? item : item.ship ?? '').join('')
+  const notices = async () => !(await scry(bot, 'chat/dm')).includes(owner.ship) ? []
+    : Object.values((await scry(bot, `chat/v4/dm/${owner.ship}/writs/newest/64/light`))?.writs || {}).filter((writ) => authorShip(writ.essay?.author) === ship && plain(writ.essay.content).startsWith(`⚠️ A request from ${owner.ship} in ${nest} failed.`))
+  // The window lives in the bot's notice feed, which the runner's reset
+  // empties; DMs from an earlier run stay in chat history but hold no window.
+  const windows = (await client.call('harness/tlon')).events.filter((e) => e.kind === 'failure-notice' && e.address === nest)
+  assert.deepEqual(windows, [], `a failure-notice window may be live for ${nest}; reset Harness state first`)
+  const seen = new Set((await notices()).map((writ) => writ.seal.id))
+  for (const step of ['broken2', 'broken3']) {
+    await post(owner, [{ ship }, ` ${marker}-${step}`])
+    let failed
+    await until(`${step} was admitted`, async () => (failed = await admitted(step)))
+    await until(`${step}: its failure notice was withheld`, async () => (await client.call('harness/hand', { effect: { hand: 'tlon', effect: failed.id } })).status === 'abandoned')
+    const effect = await client.call('harness/hand', { effect: { hand: 'tlon', effect: failed.id } })
+    assert.equal(effect.resolutions.at(-1).reason, 'The failure notice was withheld from the channel.')
+    if (step === 'broken2') await until('the owner is told of a provider error on a mention by DM', async () => (await notices()).some((writ) => !seen.has(writ.seal.id)))
+  }
+  await sleep(3000)
+  const sent = (await notices()).filter((writ) => !seen.has(writ.seal.id))
+  assert.deepEqual(sent.map((writ) => writ.essay.content), [[{ inline: [told] }]], 'one literal DM to the owner, for the first failure')
+  assert.deepEqual((await botPosts()).filter(([id]) => !brokenBaseline.has(id)), [], 'a bot post appeared for a failed mention')
+  console.log('PASS a provider error on a mention is withheld from the channel and the owner is told once')
   // Later turns carry the failed lines in their input; answer them.
   rejected.clear()
 

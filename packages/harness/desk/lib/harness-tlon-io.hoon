@@ -23,9 +23,13 @@
 ++  blocked
   |=  who=@p
   ^-  ?
-  ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)  |
-  %.  who
-  %~  has  in
+  (~(has in blocked-ships) who)
+::
+::  +blocked-ships: the ships this ship blocks on Tlon
+::
+++  blocked-ships
+  ^-  (set @p)
+  ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)  ~
   .^((set @p) %gx /(scot %p our.bowl)/chat/(scot %da now.bowl)/blocked/ships)
 ::
 ::  +block: add .who to Tlon's native block list, as the app's Block does
@@ -36,6 +40,16 @@
   |=  [=wire who=@p]
   ^-  card
   [%pass wire %agent [our.bowl %chat] %poke %chat-block-ship !>(who)]
+::
+::  +unblock: take .who off Tlon's native block list, as the app's Unblock
+::  does
+::
+::    %chat crashes on a ship it does not block, so check +blocked first.
+::
+++  unblock
+  |=  [=wire who=@p]
+  ^-  card
+  [%pass wire %agent [our.bowl %chat] %poke %chat-unblock-ship !>(who)]
 ::
 ++  accept-invitation
   |=  who=@p
@@ -124,21 +138,43 @@
   ::  The first DM arrives as an invitation, not a post notification. After
   ::  accepting, project a bounded page through the usual admission gate.
   ::  Original writ ids make overlap with live activity idempotent.
+  (murn (their-writs who since) dm-post)
+::
+::  +newest-post: .who's newest DM post after .since, as +invitation-posts
+::  projects it; ~ when it was deleted
+::
+++  newest-post
+  |=  [who=@p since=@da]
+  ^-  (unit incoming-event:v8:a)
+  =/  theirs  (flop (their-writs who since))
+  ?~  theirs  ~
+  (dm-post i.theirs)
+::
+::  +their-writs: .who's posts in its DM after .since, live or deleted, from
+::  the newest page, oldest first
+::
+++  their-writs
+  |=  [who=@p since=@da]
+  ^-  (list [time=@da item=(may:v7:cv writ:v7:cv)])
   =/  page=paged-writs:v7:cv
     .^  paged-writs:v7:cv  %gx
       (weld (dm-writs:read-path who) /newest/64/light/chat-paged-writs-4)
     ==
-  %+  murn  (tap:on:writs:v7:cv writs.page)
+  %+  skim  (tap:on:writs:v7:cv writs.page)
+  |=  [time=@da item=(may:v7:cv writ:v7:cv)]
+  ?.  (gth time since)  |
+  ?:  ?=(%| -.item)  =(who p.id.item)
+  =/  post  +.item
+  &(=(who p.id:-.post) =(chat+/ kind:+.post))
+::
+::  +dm-post: a live DM writ as admission reads a DM post; ~ when deleted
+::
+++  dm-post
   |=  [time=@da item=(may:v7:cv writ:v7:cv)]
   ^-  (unit incoming-event:v8:a)
-  ?.  ?=(%& -.item)  ~
+  ?:  ?=(%| -.item)  ~
   =/  post  +.item
-  ?.  ?&  =(who p.id:-.post)
-          (gth time since)
-          =(chat+/ kind:+.post)
-      ==
-    ~
-  `[%dm-post [id:-.post time] [%ship who] content:+.post |]
+  `[%dm-post [id:-.post time] [%ship p.id:-.post] content:+.post |]
 ::
 ::  +dm-recent: the newest posts of a DM, oldest first, with their blobs.
 ::  Workspace cards and taps are read from here; nothing else records them.
@@ -178,6 +214,10 @@
 ++  onboarding-request
   |=  event=incoming-event:v8:a
   ^-  (unit @t)
+  (bind (onboarding-data event) head)
+++  onboarding-data
+  |=  event=incoming-event:v8:a
+  ^-  (unit [prompt=@t timezone=(unit @t)])
   ::  Activity does not carry blobs. Read only the exact native post, never a
   ::  conversation-wide search that could attach somebody else's setup data.
   ::  A channel post is read as a one-post page bounded just above its ID, as
@@ -185,7 +225,7 @@
   ::  missing, deleted or unreadable post has no receipt.
   ?+  -.event  ~
       %dm-post
-    (request:onboarding p.id.key.event (dm-blob event))
+    (parse:onboarding p.id.key.event (dm-blob event))
       %post
     ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
     ?.  .^(? %gu (channel:read-path %v4 channel.event))  ~
@@ -197,7 +237,7 @@
     =/  post  (get:on-posts:v9:dv posts.page time.key.event)
     ?.  ?=([~ %& *] post)  ~
     ?.  =(p.id.key.event (author-ship:authors author:+.+.+.u.post))  ~
-    (request:onboarding p.id.key.event blob:+.+.+.u.post)
+    (parse:onboarding p.id.key.event blob:+.+.+.u.post)
   ==
 ::
 ++  history

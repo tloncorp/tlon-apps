@@ -14,14 +14,14 @@
   (do-load head `!>(fixture))
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::
 ++  fixture
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(url device-url:auth, model 'gpt-6-luna', max-context 80.000)
   =/  failed=(list event:h)
@@ -69,13 +69,13 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  loaded=(list card)  bind:m  setup
-  ;<  initial=state-0  bind:m  get-state
+  ;<  initial=current-state  bind:m  get-state
   =/  sent  (requests loaded)
   =/  request  (snag 0 sent)
   ;<  updated=(list card)  bind:m  (do-arvo wire.request [%iris %http-response catalog])
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response catalog])
-  ;<  repeated=state-0  bind:m  get-state
+  ;<  repeated=current-state  bind:m  get-state
   =/  failed  (resolve-view:hs (play:hl log:(~(got by sessions.saved) 'failed')) defaults.saved)
   =/  pending  (play:hl log:(~(got by sessions.saved) 'pending'))
   ?>  ?&  ?=(^ peer-base.saved)
@@ -127,10 +127,10 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  loaded=(list card)  bind:m  setup
-  ;<  initial=state-0  bind:m  get-state
+  ;<  initial=current-state  bind:m  get-state
   =/  request  (snag 0 (requests loaded))
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response response])
-  ;<  updated=state-0  bind:m  get-state
+  ;<  updated=current-state  bind:m  get-state
   (ex-equal !>(updated) !>(initial))
 ++  test-credential-identity-fences-late-catalog-responses
   %-  eval-mare
@@ -138,15 +138,15 @@
   ^-  form:m
   ;<  loaded=(list card)  bind:m  setup
   =/  request  (snag 0 (requests loaded))
-  ;<  initial=state-0  bind:m  get-state
+  ;<  initial=current-state  bind:m  get-state
   =.  provider-keys.initial
     %+  ~(put by provider-keys.initial)
       'openai-device'
     'replacement-token'
   ;<  =agent  bind:m  get-agent
   ;<  *  bind:m  (do-load agent `!>(initial))
-  ;<  current=state-0  bind:m  get-state
+  ;<  current=current-state  bind:m  get-state
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response catalog])
-  ;<  updated=state-0  bind:m  get-state
+  ;<  updated=current-state  bind:m  get-state
   (ex-equal !>(updated) !>(current))
 --

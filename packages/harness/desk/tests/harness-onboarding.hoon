@@ -8,7 +8,7 @@
   ^-  view:h
   (resolve-view:hs (play:hl log) *config:h)
 ++  test-first-open-is-a-normal-assistant-message-without-inference
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  defaults.saved  builtin-config:defaults
   =/  out  (ensure:welcome saved)
   =/  ses  (~(got by sessions.+.out) 'welcome')
@@ -21,7 +21,7 @@
       (expect-eq !>(~) !>((decide:hl view |=(~ 0))))
   ==
 ++  test-open-is-idempotent-and-deletion-survives-reload
-  =/  out  (ensure:welcome (migrate-memory-prefixes:storage *state-0))
+  =/  out  (ensure:welcome (migrate-memory-prefixes:storage *current-state))
   =/  saved  +.out
   =/  again  (ensure:welcome saved)
   =/  deleted  saved(sessions ~)
@@ -31,7 +31,7 @@
       (expect-eq !>([~ deleted]) !>(reopened))
   ==
 ++  test-existing-users-are-not-interrupted
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  peer-budget-resets.saved  (my ~[[~nec 123]])
   =.  sessions.saved  (my ~[['existing' [~[[%config-replaced (pin:hl builtin-config:defaults)]] 0]]])
   =/  out  (ensure:welcome (load:storage !>(saved)))

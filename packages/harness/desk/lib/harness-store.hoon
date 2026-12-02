@@ -1,13 +1,14 @@
-::  Gall persistence accepts the current tagged envelope.
+::  Gall persistence loads every saved shape of the head and brings it to the
+::  current one.
 /-  *harness-store, cron=harness-cron
 /-  h=harness, c=harness-corpus
-/-  runner=harness-runner, memory=harness-memory
+/-  runner=harness-runner, memory=harness-memory, hv=harness-ver
 /+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index,
     hl=harness
 |%
 ++  load
   |=  saved=vase
-  ^-  state-0
+  ^-  current-state
   =/  state  (envelope saved)
   =/  sessions
     %-  ~(run by sessions.state)
@@ -175,26 +176,34 @@
   ?:  ?=(%config-replaced -.e)  e(config (migrate-session-config config.e))
   ?:  ?=(%llm-routed -.e)  e(config (migrate-config config.e))
   e
+::  The tag names the saved shape, and each step brings a shape to the next.
+::  A save under a tag this code does not know, or one that does not hold its
+::  tag's shape, is refused: the load crashes and the ship keeps the code that
+::  wrote it.
 ++  envelope
   |=  saved=vase
-  ^-  state-0
-  =/  current  (mole |.(!<(state-0 saved)))
-  ?^  current  (migrate-memory-prefixes u.current)
-  (migrate-memory-prefixes (migrate-model-settings (envelope-before-model-settings saved)))
-++  envelope-before-model-settings
-  |=  saved=vase
-  ^-  state-f0
-  =/  current  (mole |.(!<(state-f0 saved)))
-  ?^  current  u.current
-  (migrate-prompts (envelope-before-prompts saved))
+  ^-  current-state
+  =/  old=any-state
+    ?:  ?=([%0 *] q.saved)  (envelope-0 saved)
+    !<(any-state saved)
+  =?  old  ?=(%0 -.old)  (state-0-to-1 old)
+  =?  old  ?=(%1 -.old)  (state-1-to-2 old)
+  ?>  ?=(%2 -.old)
+  (migrate-memory-prefixes old)
+::  Usage counted before the ledger existed is unknown, so it starts empty,
+::  and no timezone is saved until the owner or their app sets one.
+++  state-0-to-1
+  |=  old=state-0
+  ^-  state-1
+  [%1 *month-usage:h ~ +.old]
 ::  Once, at the update that made a session's model settings its own: a
 ::  recorded configuration whose model settings equal the defaults' then
 ::  uses the defaults from now on, and any other keeps its own. No session
 ::  changes its model. Both sides are compared as this load upgrades them.
 ::
-++  migrate-model-settings
-  |=  old=state-f0
-  ^-  state-0
+++  state-1-to-2
+  |=  old=state-1
+  ^-  state-2
   =/  default  (model-of:hl (migrate-config defaults.old))
   =/  settle
     |=  cfg=config:h
@@ -203,17 +212,17 @@
     ?:  =(default (model-of:hl cfg))  [~ system.cfg tools.cfg]
     (pin:hl cfg)
   =/  event
-    |=  e=event-f0
+    |=  e=event:h:v1:hv
     ^-  event:h
     ?:  ?=(%config-replaced -.e)  e(config (settle config.e))
     e
-  =/  relog  |=(log=(list event-f0) (turn log event))
+  =/  relog  |=(log=(list event:h:v1:hv) (turn log event))
   =/  rejob
-    |=  old=job-f0
+    |=  old=job:memory:v1:hv
     ^-  job:memory
     old(log (relog log.old), stop (relog stop.old))
   =/  repend
-    |=  old=pending-f0
+    |=  old=pending:memory:v1:hv
     ^-  pending:memory
     old(job (rejob job.old))
   =/  k  knowledge.old
@@ -227,7 +236,7 @@
       pending  (bind pending.k repend)
     ==
   =/  rescope
-    |=  old=conversation-f0
+    |=  old=conversation:corpus:v1:hv
     ^-  conversation:c
     %=  old
       seen  (relog seen.old)
@@ -236,7 +245,8 @@
       incoming  (relog incoming.old)
       view
         =/  v  view.old
-        ::  A turn the cached view had under way, from the events it folded.
+        ::  A turn the cached view had under way, from the events it folded,
+        ::  as this load upgrades them.
         =/  folded=stored-view:h
           %+  roll
             (scag revision.v (flop (turn (relog seen.old) migrate-event)))
@@ -248,22 +258,32 @@
         ==
     ==
   =/  sessions
-    (~(run by sessions.old) |=(s=session-f0 `session:h`s(log (relog log.s))))
+    %-  ~(run by sessions.old)
+    |=(s=session:h:v1:hv `session:h`s(log (relog log.s)))
   =.  jobs.runners.old
     %^  rehash  jobs.runners.old
-      (~(run by sessions.old) |=(s=session-f0 log.s))
+      (~(run by sessions.old) |=(s=session:h:v1:hv log.s))
     (~(run by sessions) |=(=session:h log.session))
   %=  old
+    -  %2
     sessions  sessions
     knowledge  knowledge
     corpus  corpus.old(scopes (~(run by scopes.corpus.old) rescope))
   ==
+::  Many shapes were saved under %0, told apart only by their fields. This
+::  brings any of them to the last, state-0.
+++  envelope-0
+  |=  saved=vase
+  ^-  state-0
+  =/  current  (mole |.(!<(state-0 saved)))
+  ?^  current  u.current
+  (migrate-prompts (envelope-before-prompts saved))
 ::  The single default instructions text becomes the AGENTS.md layer, which
 ::  the load then upgrades as it does the configuration, so it composes to the
 ::  same text.
 ++  migrate-prompts
   |=  old=state-p0
-  ^-  state-f0
+  ^-  state-0
   =/  system  system.defaults.old
   [%0 ?:(=('' system) ~ (my ~[[%'AGENTS.md' system]])) +.old]
 ++  envelope-before-prompts
@@ -295,15 +315,11 @@
   ?^  current  u.current
   =/  saved-memory  (mole |.(!<(state-before-maintenance saved)))
   ?^  saved-memory
-    [%0 [maintenance:*memory-f0 knowledge.u.saved-memory] +>.u.saved-memory]
+    [%0 [maintenance:*state:memory:v1:hv knowledge.u.saved-memory] +>.u.saved-memory]
   (migrate-memory (envelope-before-memory saved))
-::  The capture scheduler adds bookkeeping without rewriting saved facts,
-::  jobs, requests, usage or conversation state.
-+$  state-before-maintenance
-  $_  [%0 knowledge==>(*memory-f0 +) =>(*state-m0 +)]
 ++  migrate-memory-prefixes
-  |=  state=state-0
-  ^-  state-0
+  |=  state=current-state
+  ^-  current-state
   ?:  (~(has by index.knowledge.state) ':prefix-index')  state
   =.  index.knowledge.state
     %+  roll  ~(tap by records.knowledge.state)
@@ -319,7 +335,7 @@
   =/  db=state:memory  *state:memory
   =.  db
     %+  roll  ~(tap by sessions.old)
-    |=  [[sid=@t session=session-f0] db=state:memory]
+    |=  [[sid=@t session=session:h:v1:hv] db=state:memory]
     =/  events  log.session
     =/  at  (lent events)
     =|  seen=(set @t)
@@ -343,18 +359,18 @@
         ?>  ?=(%& -.result)
         $(events t.events, at (dec at), db p.result)
   ::  Saving touches only these; the logs stay in the shape they were saved in.
-  =/  knowledge=memory-f0  *memory-f0
+  =/  knowledge=state:memory:v1:hv  *state:memory:v1:hv
   =.  knowledge
     %=  knowledge
       records  records.db
       index  index.db
       general  general.db
       revision  revision.db
-      cursors  (~(run by sessions.old) |=(session=session-f0 log.session))
+      cursors  (~(run by sessions.old) |=(session=session:h:v1:hv log.session))
     ==
   [%0 knowledge +.old]
 ++  migrate-memory-source
-  |=  [sid=@t event=@ud log=(list event-f0)]
+  |=  [sid=@t event=@ud log=(list event:h:v1:hv)]
   ^-  source:memory
   ?.  ?=([[%input-received *] *] log)  [sid 0v0 event ~2000.1.1 'unknown']
   =/  input  input.i.log
@@ -362,7 +378,7 @@
 ++  envelope-before-memory
   |=  saved=vase
   ^-  state-m0
-  ::  new shape loads directly (fresh install or re-load).
+  ::  the newest of the shapes this arm tells apart loads as it is.
   =/  cur  (mole |.(!<(state-m0 saved)))
   ?^  cur  u.cur
   =/  uncached  (mole |.(!<(state-c0 saved)))

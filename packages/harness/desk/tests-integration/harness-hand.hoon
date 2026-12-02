@@ -3,14 +3,15 @@
 /-  h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter, c=harness-cron,
     ac=acp, renew=harness-oauth, *harness-store
 /+  *test-agent, policy=harness-defaults, hd=harness-hand, hl=harness,
-    command=harness-command, schedule=harness-schedule, mem=harness-memory
+    command=harness-command, schedule=harness-schedule, mem=harness-memory,
+    work-help=harness-work-help, auth=harness-auth
 /=  head  /app/harness
 |%
 ++  t0  ~2026.10.1
 ::
 ++  fixture
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =.  saved
     %=  saved
       defaults  builtin-config:policy
@@ -44,8 +45,8 @@
 ::  a fourth refused call still open, with nothing queued behind it.
 ::
 ++  halting
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =.  saved
     %=  saved
       defaults  builtin-config:policy
@@ -80,7 +81,7 @@
 ::  Load a fixture as ~zod with every scry answered %.n.
 ::
 ++  start-with
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -92,11 +93,11 @@
 ::  Every read of the saved state also checks the head's index.
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  ~  bind:m  ex-index
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::
 ::  The head's index equals the derivation of the ledger it holds.
 ::
@@ -124,16 +125,16 @@
   ;<  ~      bind:m  ex-index
   ;<  *      bind:m  (do-poke %harness-hand !>(stop))
   ;<  ~      bind:m  ex-index
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  *      bind:m  (do-poke %harness-action !>(`action:h`[%send 'source' 'New work']))
   ;<  ~      bind:m  ex-index
-  ;<  before=state-0  bind:m  get-state
+  ;<  before=current-state  bind:m  get-state
   ::  The new work is in flight, so a replayed stop has something to cancel.
   =/  current  (play:hl log:(~(got by sessions.before) 'source'))
   ;<  ~  bind:m  (ex-equal !>(?=(^ pending.current)) !>(&))
   ;<  replayed=(list card)  bind:m  (do-poke %harness-hand !>(stop))
   ;<  ~  bind:m  ex-index
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m
     (ex-equal !>(phase:(~(got by observations.hands.saved) running)) !>(%cancelled))
   ;<  ~  bind:m  (ex-equal !>(kind:(~(got by outbox.hands.saved) running)) !>(%cancelled))
@@ -152,7 +153,7 @@
 ::
 ++  shared
   |=  [hand=@t actors=(list @t) running=@t waiting=(list [event=@t actor=@t])]
-  ^-  state-0
+  ^-  current-state
   =/  saved  fixture
   =.  hands.saved  *state:hh
   =.  bindings.hands.saved
@@ -188,7 +189,7 @@
   ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(`(unit @t)`~)
   `!>(|)
 ++  load
-  |=  [saved=state-0 scry=$-(path (unit vase))]
+  |=  [saved=current-state scry=$-(path (unit vase))]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -196,7 +197,7 @@
   ;<  *  bind:m  (do-load head `!>(saved))
   (pure:m ~)
 ++  phase-of
-  |=  [saved=state-0 event=@t]
+  |=  [saved=current-state event=@t]
   ^-  phase:hh
   phase:(~(got by observations.hands.saved) (input-id:hd 'source' event))
 ++  observe
@@ -213,7 +214,7 @@
     (shared 'fixture' ~['alice' 'bob'] 'alice' ~[['waiting' 'alice'] ['bob-waiting' 'bob']])
   ;<  ~  bind:m  (load saved |=(path `!>(|)))
   ;<  guest=(list card)  bind:m  (observe 'bob-stop' 'bob' '/stop')
-  ;<  after-guest=state-0  bind:m  get-state
+  ;<  after-guest=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((cancels guest)) !>(|))
   ;<  ~  bind:m  (ex-equal !>((phase-of after-guest 'running')) !>(%running))
   ;<  ~  bind:m  (ex-equal !>((phase-of after-guest 'waiting')) !>(%queued))
@@ -221,7 +222,7 @@
   ;<  ~  bind:m  (ex-equal !>((phase-of after-guest 'bob-stop')) !>(%queued))
   ;<  ~  bind:m  (load saved |=(path `!>(|)))
   ;<  own=(list card)  bind:m  (observe 'alice-stop' 'alice' '/stop')
-  ;<  after-own=state-0  bind:m  get-state
+  ;<  after-own=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((cancels own)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((phase-of after-own 'running')) !>(%cancelled))
   ;<  ~  bind:m  (ex-equal !>((phase-of after-own 'waiting')) !>(%cancelled))
@@ -239,7 +240,7 @@
     (shared 'tlon' ~['~nec' '~bus' '~dev'] '~bus' ~[['waiting' '~bus'] ['dev-waiting' '~dev']])
   ;<  ~  bind:m  (load saved owner-scry)
   ;<  out=(list card)  bind:m  (observe 'owner-stop' '~nec' '/stop')
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((cancels out)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((phase-of after 'running')) !>(%cancelled))
   ;<  ~  bind:m  (ex-equal !>((phase-of after 'waiting')) !>(%cancelled))
@@ -266,12 +267,12 @@
   ;<  ~  bind:m  (load saved |=(path `!>(|)))
   ;<  idle=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%fence-actor 'source' 'carol']))
-  ;<  untouched=state-0  bind:m  get-state
+  ;<  untouched=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((cancels idle)) !>(|))
   ;<  ~  bind:m  (ex-equal !>(hands.untouched) !>(hands.saved))
   ;<  out=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%fence-actor 'source' 'alice']))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((cancels out)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((phase-of after 'running')) !>(%cancelled))
   ;<  ~  bind:m  (ex-equal !>((phase-of after 'waiting')) !>(%cancelled))
@@ -300,7 +301,7 @@
   =.  subs.saved  (my ~[['child' ['source' 'delegate']]])
   ;<  ~  bind:m  (load saved |=(path `!>(|)))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'source']))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((phase-of after 'running')) !>(%cancelled))
   ;<  ~  bind:m
     %+  ex-equal
@@ -308,12 +309,14 @@
     !>(*(list tool-grant:h))
   (ex-equal !>(subs.after) !>(~))
 ::  An idle shared channel session and an idle DM, both bound to the Tlon
-::  hand. The hand lets only ~nec, the owner, change the channel, and ~bus
-::  change their own DM.
+::  hand. The hand lets only ~nec, the owner, change either; ~bus keeps
+::  /work in their own DM. An OpenAI key is connected, so a refused switch to
+::  OpenAI is the hand's refusal, not a missing credential.
 ::
 ++  conversations
-  ^-  state-0
+  ^-  current-state
   =/  saved  fixture
+  =.  provider-keys.saved  (~(put by provider-keys.saved) 'openai' 'fixture-openai-key')
   =/  idle=(list event:h)  ~[[%config-replaced (pin:hl defaults.saved)]]
   =.  sessions.saved  (my ~[['room' [idle 1]] ['dm' [idle 1]]])
   =.  hands.saved  *state:hh
@@ -327,7 +330,9 @@
   |=  =path
   ^-  (unit vase)
   =/  parts=(list @ta)  path
-  ?.  ?=([%gx @ %harness-tlon @ %settings @ @ %noun ~] parts)  (owner-scry path)
+  ?:  ?=([%gx @ %harness-tlon @ %settings @ @ %noun ~] parts)
+    `!>(=('~nec' i.t.t.t.t.t.t.parts))
+  ?.  ?=([%gx @ %harness-tlon @ %work @ @ %noun ~] parts)  (owner-scry path)
   `!>(|(=('dm' i.t.t.t.t.t.parts) =('~nec' i.t.t.t.t.t.t.parts)))
 ::  .who says .text in .sid; the session's log afterwards, newest first.
 ::
@@ -337,7 +342,7 @@
   ^-  form:m
   ;<  ~  bind:m  (load conversations settings-scry)
   ;<  *  bind:m  (do-poke %harness-hand !>(`request:hh`[text [%observe sid text who text]]))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   (pure:m log:(~(got by sessions.after) sid))
 ++  reply
   |=  log=(list event:h)
@@ -361,7 +366,7 @@
   =/  start  conversations
   =/  before  log:(~(got by sessions.start) sid)
   ;<  log=(list event:h)  bind:m  (say sid who text)
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`refused:command))
   ;<  ~  bind:m  (ex-equal !>(?=([[%command-completed *] [%input-received *] *] log)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((slag 2 log)) !>(before))
@@ -375,7 +380,8 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (ex-refused 'room' '~bus' '/model other-model')
-  (ex-refused 'room' '~bus' '/model default')
+  ;<  ~  bind:m  (ex-refused 'room' '~bus' '/model default')
+  (ex-refused 'room' '~bus' '/model openai/other-model')
 ::
 ++  test-a-guest-cannot-compact-or-change-memory-in-a-shared-channel
   %-  eval-mare
@@ -394,16 +400,48 @@
   ^-  form:m
   ;<  log=(list event:h)  bind:m  (say 'room' '~nec' '/model other-model')
   ;<  ~  bind:m  (ex-equal !>((model log)) !>('other-model'))
-  (ex-equal !>(=((reply log) `refused:command)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(=((reply log) `refused:command)) !>(|))
+  ;<  log=(list event:h)  bind:m  (say 'room' '~nec' '/model openai/other-model')
+  ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`'Model set to: openai / other-model'))
+  (ex-equal !>(url:(need model:config:(play:hl log))) !>('https://api.openai.com/v1/responses'))
 ::
-++  test-a-dm-partner-keeps-their-commands
+++  test-a-dm-partner-cannot-change-their-dms-model
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  log=(list event:h)  bind:m  (say 'dm' '~bus' '/model other-model')
-  ;<  ~  bind:m  (ex-equal !>((model log)) !>('other-model'))
-  ;<  log=(list event:h)  bind:m  (say 'dm' '~bus' '/memory off')
-  (ex-equal !>(=((reply log) `refused:command)) !>(|))
+  ;<  ~  bind:m  (ex-refused 'dm' '~bus' '/model other-model')
+  ;<  ~  bind:m  (ex-refused 'dm' '~bus' '/model default')
+  (ex-refused 'dm' '~bus' '/model openai/other-model')
+::
+++  test-a-dm-partner-cannot-compact-or-switch-memory-in-their-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (ex-refused 'dm' '~bus' '/compact')
+  ;<  ~  bind:m  (ex-refused 'dm' '~bus' '/memory off')
+  (ex-refused 'dm' '~bus' '/memory on')
+::
+++  test-a-dm-partner-cannot-remember-or-forget-in-their-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (ex-refused 'dm' '~bus' '/remember note text')
+  (ex-refused 'dm' '~bus' '/forget note')
+::  /work answers to the partner's own Workspace permissions, and reading
+::  commands stay open.
+::
+++  test-a-dm-partner-keeps-work-and-reading-commands
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  conversations
+  ;<  log=(list event:h)  bind:m  (say 'dm' '~bus' '/work')
+  ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`overview:work-help))
+  ;<  log=(list event:h)  bind:m  (say 'dm' '~bus' '/memory')
+  ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`'No matching shared memories.'))
+  ;<  log=(list event:h)  bind:m  (say 'dm' '~bus' '/model')
+  %+  ex-equal  !>((reply log))
+  !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)' ~))
 ::
 ++  test-a-guest-can-read-status-in-a-shared-channel
   %-  eval-mare
@@ -429,7 +467,7 @@
   ;<  ~  bind:m  ex-index
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'source']))
   ;<  ~  bind:m  ex-index
-  ;<  halted=state-0  bind:m  get-state
+  ;<  halted=current-state  bind:m  get-state
   =/  log  log:(~(got by sessions.halted) 'source')
   ;<  ~  bind:m  (ex-equal !>(?=([[%halted *] *] log)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by outbox.hands.halted)) !>(1))
@@ -443,7 +481,7 @@
   =/  again=request:hh  ['next' [%observe 'source' 'next' 'alice' 'Try again.']]
   ;<  *  bind:m  (do-poke %harness-hand !>(again))
   ;<  ~  bind:m  ex-index
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  current  (play:hl log:(~(got by sessions.after) 'source'))
   ;<  ~  bind:m  (ex-equal !>(?=(^ pending.current)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((~(get by active.hands.after) 'source')) !>(`next))
@@ -460,10 +498,10 @@
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'source']))
   ;<  *  bind:m  (do-poke %harness-hand !>(claim))
   ;<  ~  bind:m  ex-index
-  ;<  claimed=state-0  bind:m  get-state
+  ;<  claimed=current-state  bind:m  get-state
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'source']))
   ;<  ~  bind:m  ex-index
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  halts
     %+  skim  log:(~(got by sessions.after) 'source')
     |=(=event:h ?=(%halted -.event))
@@ -486,7 +524,7 @@
   ;<  ~  bind:m  ex-index
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'source']))
   ;<  ~  bind:m  ex-index
-  ;<  cancelled=state-0  bind:m  get-state
+  ;<  cancelled=current-state  bind:m  get-state
   ;<  ~  bind:m
     %+  ex-equal
       !>(phase:(~(got by observations.hands.cancelled) (input-id:hd 'source' 'more')))
@@ -498,7 +536,7 @@
   ;<  ~  bind:m  ex-index
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%delete 'other']))
   ;<  ~  bind:m  ex-index
-  ;<  deleted=state-0  bind:m  get-state
+  ;<  deleted=current-state  bind:m  get-state
   %+  ex-equal
     !>(phase:(~(got by observations.hands.deleted) (input-id:hd 'other' 'later')))
   !>(%cancelled)
@@ -548,8 +586,8 @@
 ::
 ++  waiting
   |=  [bindings=@ud full=@ud per=@ud]
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =/  b  0
   |-
   ?:  =(b bindings)  saved
@@ -586,7 +624,7 @@
   ^-  form:m
   =/  next=request:hh  ['next' [%observe 'b16' 'next' 'alice' 'Next']]
   ;<  ~  bind:m  (start-with (waiting 17 16 8))
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((lent queue.hands.saved)) !>(128))
   ;<  cards=(list card)  bind:m  (do-poke %harness-hand !>(next))
   %+  ex-equal
@@ -626,7 +664,7 @@
 ::  than an ACP payload.
 ::
 ++  escaped-history
-  ^-  state-0
+  ^-  current-state
   =/  saved  fixture
   =.  bindings.hands.saved
     (~(put by bindings.hands.saved) 'big' ['fixture' 'big-room' 'other' ~['alice'] |])
@@ -686,7 +724,7 @@
 ::  owner stated a general preference in their DM.
 ::
 ++  owned
-  ^-  state-0
+  ^-  current-state
   =/  saved  conversations
   =/  preference
     %:  save:mem
@@ -763,16 +801,16 @@
   ^-  form:m
   ;<  ~  bind:m  (load owned lane-scry)
   ;<  *  bind:m  (hear 'owner' '~nec' 'save' '/remember falcon The falcon codeword is vexillum.')
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  guest=(list card)  bind:m  (hear 'room' '~bus' 'guest' 'What is the falcon codeword?')
   =/  first  (snag 0 (model-requests guest))
   ;<  tool=(list card)  bind:m
     %+  do-arvo  wire.first
     (answer '' ~[['read-1' 'memory' '{"operation":"read","name":"falcon"}']])
-  ;<  after-tool=state-0  bind:m  get-state
+  ;<  after-tool=current-state  bind:m  get-state
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests tool)) (answer 'I do not know.' ~))
   ;<  *  bind:m  (hear 'room' '~bus' 'search' '/memory falcon')
-  ;<  searched=state-0  bind:m  get-state
+  ;<  searched=current-state  bind:m  get-state
   ;<  ~  bind:m  (load owned lane-scry)
   ;<  *  bind:m  (hear 'owner' '~nec' 'save' '/remember falcon The falcon codeword is vexillum.')
   ;<  own=(list card)  bind:m  (hear 'room' '~nec' 'own' 'Remind me of the falcon codeword.')
@@ -819,7 +857,7 @@
     '{"jsonrpc":"2.0","id":1,"method":"harness/memory/save","params":{"name":"falcon","text":"The falcon codeword is vexillum.","revision":"0"}}'
   =/  =update:v1:ac  [%messages 'owner-ui' %agent ~[[1 t0 frame]]]
   ;<  *  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
-  ;<  acp=state-0  bind:m  get-state
+  ;<  acp=current-state  bind:m  get-state
   ;<  guest=(list card)  bind:m  (hear 'room' '~bus' 'guest' 'What is the falcon codeword?')
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests guest)) (answer 'I do not know.' ~))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork 'room' 'room-fork']))
@@ -838,8 +876,8 @@
 ::  .saved with one fact from .sid by .actor; general when .general.
 ::
 ++  seed
-  |=  [saved=state-0 name=@t body=@t sid=@t actor=@t general=?]
-  ^-  state-0
+  |=  [saved=current-state name=@t body=@t sid=@t actor=@t general=?]
+  ^-  current-state
   =/  result
     %:  save:mem
       everything:mem  knowledge.saved  name  0
@@ -851,10 +889,10 @@
 ::  owner's private conversations see.
 ::
 ++  secret
-  ^-  state-0
+  ^-  current-state
   (seed owned 'acp-secret' 'The vault code is vexillum.' '' '~zod' |)
 ++  idle
-  |=  saved=state-0
+  |=  saved=current-state
   ^-  session:h
   [~[[%config-replaced (pin:hl defaults.saved)]] 1]
 ++  test-conflicting-bindings-make-the-owners-dm-narrow
@@ -875,7 +913,7 @@
 ::
 ++  compactable
   |=  bound=?
-  ^-  state-0
+  ^-  current-state
   =/  saved  (seed owned 'provisioning-code' 'Provisioning requires privacy; the code is vexillum.' '' '~zod' |)
   =/  cfg  defaults.saved
   =/  log=(list event:h)
@@ -940,7 +978,7 @@
         ['save-1' 'memory' '{"operation":"save","name":"acp-secret","text":"Changed.","revision":"2"}']
         ['forget-1' 'memory' '{"operation":"forget","name":"acp-secret","revision":"2"}']
     ==
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  results
     %+  murn  log:(~(got by sessions.after) 'hook')
     |=  =event:h
@@ -1023,7 +1061,7 @@
     %+  do-arvo  wire:(snag 0 (model-requests sent))
     %+  answer  ''
     ~[['save-1' 'memory' '{"operation":"save","name":"room-style","text":"Haiku banned.","revision":"2"}']]
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((mentions sent 'room-style: Prefer replies in haiku form.')) !>(&))
   ;<  ~  bind:m
     %+  ex-equal  !>((tool-result log:(~(got by sessions.after) 'room-child')))
@@ -1032,13 +1070,438 @@
     %+  ex-equal  !>((~(got by records.knowledge.after) 'room-style'))
     !>((~(got by records.knowledge.saved) 'room-style'))
   (ex-equal !>((mentions saving 'room-style: Haiku banned.')) !>(|))
+::  .who asks in .sid of .saved and the model answers by saving a new fact
+::  and forgetting .name, which that place learned; the tool results by call
+::  id, and the state after.
+::
+++  memory-writes
+  |=  [saved=current-state sid=@t who=@t name=@t]
+  =/  m  (mare ,[results=(map @t @t) after=current-state])
+  ^-  form:m
+  ;<  ~  bind:m  (load saved ceiling-scry)
+  ;<  asked=(list card)  bind:m  (hear sid who 'ask' 'Keep a note of this.')
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests asked)) (write-answer saved name))
+  ;<  after=current-state  bind:m  get-state
+  (pure:m [(tool-results log:(~(got by sessions.after) sid)) after])
+::  The hand's authority as the real adapter gives it: the owner ~nec has
+::  no ceiling, every other speaker one.
+::
+++  ceiling-scry
+  |=  =path
+  ^-  (unit vase)
+  =/  parts=(list @ta)  path
+  ?.  ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] parts)  (lane-scry path)
+  =/  owner  =('~nec' i.t.t.t.t.t.t.parts)
+  `!>(`hand-authority:adapter`[& ?:(owner ~ `~[%tlon-read %tlon-write])])
+::  The model's answer: save a new fact and forget .name of .saved.
+::
+++  write-answer
+  |=  [saved=current-state name=@t]
+  ^-  sign-arvo
+  =/  revision  (scot %ud revision:(~(got by records.knowledge.saved) name))
+  %+  answer  ''
+  :~  ['save-1' 'memory' '{"operation":"save","name":"fresh-note","text":"Noted.","revision":"0"}']
+      :+  'forget-1'  'memory'
+      (rap 3 '{"operation":"forget","name":"' name '","revision":"' revision '"}' ~)
+  ==
+++  tool-results
+  |=  log=(list event:h)
+  ^-  (map @t @t)
+  %-  malt
+  %+  murn  log
+  |=  =event:h
+  ^-  (unit [@t @t])
+  ?.  ?=(%tool-completed -.event)  ~
+  `[call-id.event body.event]
+::  A turn the Tlon hand started for someone other than the owner saves and
+::  forgets nothing through the memory tool, though the place rule would
+::  let it.
+::
+++  ex-memory-writes-refused
+  |=  [saved=current-state sid=@t who=@t name=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [results=(map @t @t) after=current-state]  bind:m  (memory-writes saved sid who name)
+  =/  refusal  (cat 3 'error: ' refused-memory:command)
+  ;<  ~  bind:m
+    (ex-equal !>(results) !>(`(map @t @t)`(malt ~[['save-1' refusal] ['forget-1' refusal]])))
+  (ex-equal !>(records.knowledge.after) !>(records.knowledge.saved))
+::  Both writes succeeded: the new fact is saved and .name forgotten.
+::
+++  ex-memory-writes-saved
+  |=  [results=(map @t @t) after=current-state name=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  failed  |=(call=@t =('error: ' (end [3 7] (~(got by results) call))))
+  ;<  ~  bind:m  (ex-equal !>([(failed 'save-1') (failed 'forget-1')]) !>([| |]))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(body.value:(~(got by records.knowledge.after) 'fresh-note'))
+    !>(`'Noted.')
+  (ex-equal !>(body.value:(~(got by records.knowledge.after) name)) !>(~))
+::
+++  test-a-guests-memory-tool-cannot-save-or-forget-in-a-channel
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (seed owned 'room-note' 'The room meets on Fridays.' 'room' '~bus' |)
+  (ex-memory-writes-refused saved 'room' '~bus' 'room-note')
+::
+++  test-a-dm-partners-memory-tool-cannot-save-or-forget-in-their-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (seed owned 'dm-note' 'Bus likes tea.' 'dm' '~bus' |)
+  (ex-memory-writes-refused saved 'dm' '~bus' 'dm-note')
+::  The owner's turns in their DM still save and forget, by command and by
+::  the memory tool, and still change the DM's model.
+::
+++  test-the-owners-turns-still-save-and-forget
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (seed owned 'owner-note' 'Owner likes tea.' 'owner' '~nec' |)
+  ;<  [results=(map @t @t) after=current-state]  bind:m
+    (memory-writes saved 'owner' '~nec' 'owner-note')
+  ;<  ~  bind:m  (ex-memory-writes-saved results after 'owner-note')
+  ;<  ~  bind:m  (load owned lane-scry)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'save' '/remember falcon The falcon codeword is vexillum.')
+  ;<  remembered=current-state  bind:m  get-state
+  ;<  *  bind:m  (hear 'owner' '~nec' 'forget' '/forget falcon')
+  ;<  forgotten=current-state  bind:m  get-state
+  ;<  *  bind:m  (hear 'owner' '~nec' 'model' '/model other-model')
+  ;<  changed=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    %+  ex-equal  !>(body.value:(~(got by records.knowledge.remembered) 'falcon'))
+    !>(`'The falcon codeword is vexillum.')
+  ;<  ~  bind:m  (ex-equal !>(body.value:(~(got by records.knowledge.forgotten) 'falcon')) !>(~))
+  (ex-equal !>((model log:(~(got by sessions.changed) 'owner'))) !>('other-model'))
+::  A guest speaks in the channel while the owner's turn there is running.
+::  The owner's turn still saves and forgets; the guest's, which starts once
+::  the owner's is answered, cannot.
+::
+++  test-a-guest-message-during-the-owners-turn-changes-neither-rule
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (seed owned 'room-note' 'The room meets on Fridays.' 'room' '~bus' |)
+  =.  saved  (seed saved 'room-plan' 'The room plans on Mondays.' 'room' '~bus' |)
+  ;<  ~  bind:m  (load saved ceiling-scry)
+  ;<  owner=(list card)  bind:m  (hear 'room' '~nec' 'owner' 'Keep a note of this.')
+  ;<  guest=(list card)  bind:m  (hear 'room' '~bus' 'guest' 'Keep a note of this too.')
+  ;<  ~  bind:m  (ex-equal !>((model-requests guest)) !>(~))
+  ;<  tools=(list card)  bind:m
+    (do-arvo wire:(snag 0 (model-requests owner)) (write-answer saved 'room-note'))
+  ;<  answered=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    %:  ex-memory-writes-saved
+      (tool-results log:(~(got by sessions.answered) 'room'))  answered  'room-note'
+    ==
+  ;<  started=(list card)  bind:m
+    (do-arvo wire:(snag 0 (model-requests tools)) (answer 'Noted.' ~))
+  =/  plan  (scot %ud revision:(~(got by records.knowledge.answered) 'room-plan'))
+  ;<  *  bind:m
+    %+  do-arvo  wire:(snag 0 (model-requests started))
+    %+  answer  ''
+    :~  ['save-2' 'memory' '{"operation":"save","name":"guest-note","text":"Noted.","revision":"0"}']
+        :+  'forget-2'  'memory'
+        (rap 3 '{"operation":"forget","name":"room-plan","revision":"' plan '"}' ~)
+    ==
+  ;<  after=current-state  bind:m  get-state
+  =/  results  (tool-results log:(~(got by sessions.after) 'room'))
+  =/  refusal  (cat 3 'error: ' refused-memory:command)
+  ;<  ~  bind:m
+    %+  ex-equal  !>([(~(got by results) 'save-2') (~(got by results) 'forget-2')])
+    !>([refusal refusal])
+  (ex-equal !>(records.knowledge.after) !>(records.knowledge.answered))
+::  .who's turn in the channel fails and settles, and the operator retries
+::  it; with .send, the operator also sends to the channel while the
+::  retry's model request is out. The resumed model saves a new fact and
+::  forgets one the channel learned; the tool results and the state after.
+::
+++  retried-writes
+  |=  [saved=current-state who=@t send=?]
+  =/  m  (mare ,[results=(map @t @t) after=current-state])
+  ^-  form:m
+  ;<  ~  bind:m  (load saved ceiling-scry)
+  ;<  asked=(list card)  bind:m  (hear 'room' who 'ask' 'Keep a note of this.')
+  ;<  *  bind:m
+    (do-arvo wire:(snag 0 (model-requests asked)) [%iris %http-response %finished [401 ~] ~])
+  ;<  failed=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by active.hands.failed) 'room')) !>(|))
+  ;<  again=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'room']))
+  ;<  *  bind:m
+    ?.  send  (pure:(mare ,(list card)) ~)
+    (do-poke %harness-action !>(`action:h`[%send 'room' 'A local note.']))
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests again)) (write-answer saved 'room-note'))
+  ;<  after=current-state  bind:m  get-state
+  (pure:m [(tool-results log:(~(got by sessions.after) 'room')) after])
+::  Both writes were refused and memory is as in .saved.
+::
+++  ex-writes-refused
+  |=  [results=(map @t @t) after=current-state saved=current-state]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refusal  (cat 3 'error: ' refused-memory:command)
+  ;<  ~  bind:m
+    (ex-equal !>(results) !>(`(map @t @t)`(malt ~[['save-1' refusal] ['forget-1' refusal]])))
+  (ex-equal !>(records.knowledge.after) !>(records.knowledge.saved))
+::  A retried turn runs no speaker's input on the hand, so in a Tlon
+::  conversation it cannot save or forget, whoever it answered: a guest's
+::  retried turn is refused, and so is the owner's.
+::
+++  test-a-retried-guest-turn-cannot-save-or-forget-memory
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (seed owned 'room-note' 'The room meets on Fridays.' 'room' '~bus' |)
+  ;<  [results=(map @t @t) after=current-state]  bind:m  (retried-writes saved '~bus' |)
+  (ex-writes-refused results after saved)
+::
+++  test-a-retried-owner-turn-cannot-save-or-forget-memory
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (seed owned 'room-note' 'The room meets on Fridays.' 'room' '~bus' |)
+  ;<  [results=(map @t @t) after=current-state]  bind:m  (retried-writes saved '~nec' |)
+  (ex-writes-refused results after saved)
+::  A local send while a guest's retried turn waits for its model does not
+::  let that turn write.
+::
+++  test-a-local-send-during-a-retried-guest-turn-cannot-unlock-memory-writes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (seed owned 'room-note' 'The room meets on Fridays.' 'room' '~bus' |)
+  ;<  [results=(map @t @t) after=current-state]  bind:m  (retried-writes saved '~bus' &)
+  (ex-writes-refused results after saved)
+::  The operator's local prompt into a Tlon conversation, with no speaker's
+::  input running there, cannot save or forget.
+::
+++  test-a-local-prompt-in-a-tlon-conversation-cannot-save-or-forget-memory
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (seed owned 'room-note' 'The room meets on Fridays.' 'room' '~bus' |)
+  ;<  ~  bind:m  (load saved ceiling-scry)
+  ;<  asked=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%send 'room' 'Keep a note of this.']))
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests asked)) (write-answer saved 'room-note'))
+  ;<  after=current-state  bind:m  get-state
+  (ex-writes-refused (tool-results log:(~(got by sessions.after) 'room')) after saved)
+::  A local prompt in a conversation with no Tlon binding still saves and
+::  forgets.
+::
+++  test-a-conversation-without-a-tlon-binding-still-saves-and-forgets
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (seed owned 'local-note' 'The operator likes tea.' 'local' '~zod' |)
+  =.  sessions.saved  (~(put by sessions.saved) 'local' (idle saved))
+  ;<  ~  bind:m  (load saved ceiling-scry)
+  ;<  asked=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%send 'local' 'Keep a note of this.']))
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests asked)) (write-answer saved 'local-note'))
+  ;<  after=current-state  bind:m  get-state
+  %^  ex-memory-writes-saved  (tool-results log:(~(got by sessions.after) 'local'))
+    after
+  'local-note'
+::  .saved with the owner's schedule in their DM, its run session and its
+::  run's Tlon binding.
+::
+++  owner-schedule
+  |=  saved=current-state
+  ^-  [run=@t _saved]
+  =/  source=binding:hh  ['tlon' 'dm/~nec' 'owner' ~['~nec'] &]
+  =/  args
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check status']
+        ['runs' %s '2']
+    ==
+  =/  job  (create:schedule [%add 0v1 'owner' '~nec' %prompt args] source ~ t0)
+  =/  run  run-sid.job
+  =.  schedules.saved  (my ~[[0v1 job]])
+  =.  sessions.saved  (~(put by sessions.saved) run (idle saved))
+  =.  bindings.hands.saved  (~(put by bindings.hands.saved) run source(sid run))
+  [run saved]
+::  The hand's authority as the real adapter gives it, where a scheduled run
+::  has its schedule's ceiling, the owner's included. Settings answer to the
+::  speaker's ownership, as in .settings-scry.
+::
+++  scheduled-scry
+  |=  run=@t
+  |=  =path
+  ^-  (unit vase)
+  =/  parts=(list @ta)  path
+  ?.  ?&  ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] parts)
+          =(run i.t.t.t.t.t.parts)
+      ==
+    (ceiling-scry path)
+  `!>(`hand-authority:adapter`[& `~[%tlon-read %tlon-write]])
+::  Load .saved and fire its schedule's run; the cards the run sent.
+::
+++  fire-run
+  |=  [saved=current-state run=@t]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  (load saved (scheduled-scry run))
+  ;<  loaded=current-state  bind:m  get-state
+  =/  tick  (need schedule-wake.loaded)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now tick)))
+  ;<  *  bind:m  (do-arvo /schedules/(scot %da tick) [%behn %wake ~])
+  ;<  ready=current-state  bind:m  get-state
+  =/  at  (need schedule-wake.ready)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
+  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
+::  A run of the owner's schedule in their DM is admitted on the run's Tlon
+::  binding as the owner's input. It has its schedule's ceiling, but saves
+::  and forgets as the owner.
+::
+++  test-the-owners-scheduled-run-still-saves-and-forgets
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  [run=@t saved=current-state]
+    (owner-schedule (seed owned 'owner-note' 'Owner likes tea.' 'owner' '~nec' |))
+  ;<  fired=(list card)  bind:m  (fire-run saved run)
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests fired)) (write-answer saved 'owner-note'))
+  ;<  after=current-state  bind:m  get-state
+  %^  ex-memory-writes-saved  (tool-results log:(~(got by sessions.after) run))
+    after
+  'owner-note'
+::  The owner's run fails and its failure is delivered; the schedule's
+::  Retry failed run admits it again for the owner, so it saves and forgets.
+::
+++  test-a-retried-failed-run-of-the-owners-schedule-saves-and-forgets
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  [run=@t saved=current-state]
+    (owner-schedule (seed owned 'owner-note' 'Owner likes tea.' 'owner' '~nec' |))
+  ;<  fired=(list card)  bind:m  (fire-run saved run)
+  ;<  *  bind:m
+    (do-arvo wire:(snag 0 (model-requests fired)) [%iris %http-response %finished [401 ~] ~])
+  ;<  failed=current-state  bind:m  get-state
+  =/  last  (need last:(~(got by schedules.failed) 0v1))
+  =/  failure  (~(got by outbox.hands.failed) last)
+  =.  outbox.hands.failed  (~(put by outbox.hands.failed) last failure(status %delivered))
+  ;<  then=bowl  bind:m  get-bowl
+  ;<  ~  bind:m  (load failed (scheduled-scry run))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now now.then)))
+  ;<  again=(list card)  bind:m
+    (do-poke %harness-cron !>(`request:c`['retry' [%retry 0v1 last]]))
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests again)) (write-answer saved 'owner-note'))
+  ;<  after=current-state  bind:m  get-state
+  %^  ex-memory-writes-saved  (tool-results log:(~(got by sessions.after) run))
+    after
+  'owner-note'
+::  A subagent that a guest's channel turn starts answers for that turn, so
+::  it cannot save; one the owner's turn starts can.
+::
+++  test-a-subagent-keeps-its-root-turns-memory-rule
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  child-save
+    |=  who=@t
+    =/  m  (mare ,@t)
+    ^-  form:m
+    ;<  ~  bind:m  (load owned subagent-scry)
+    ;<  [child=@t sent=(list card)]  bind:m  (spawn-child who)
+    ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests sent)) child-note)
+    ;<  after=current-state  bind:m  get-state
+    (pure:m (tool-result log:(~(got by sessions.after) child)))
+  ;<  guest=@t  bind:m  (child-save '~bus')
+  ;<  owner=@t  bind:m  (child-save '~nec')
+  ;<  ~  bind:m  (ex-equal !>(guest) !>((cat 3 'error: ' refused-memory:command)))
+  (ex-equal !>(=('error: ' (end [3 7] owner))) !>(|))
+::  A guest's subagent fails and the guest's turn finishes. The operator
+::  retries the subagent, and the owner speaks in the channel before its
+::  model answers. The subagent's parent call has settled, so it answers no
+::  running turn, the owner's included, and cannot save.
+::
+++  test-a-retried-subagent-cannot-save-during-the-owners-turn
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load owned subagent-scry)
+  ;<  before=current-state  bind:m  get-state
+  ;<  [child=@t sent=(list card)]  bind:m  (spawn-child '~bus')
+  ;<  resumed=(list card)  bind:m
+    (do-arvo wire:(snag 0 (model-requests sent)) [%iris %http-response %finished [401 ~] ~])
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests resumed)) (answer 'Done.' ~))
+  ;<  settled=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by active.hands.settled) 'room')) !>(|))
+  ;<  again=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry child]))
+  ;<  *  bind:m  (hear 'room' '~nec' 'owner' 'Hello.')
+  ;<  owner=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((running-speaker owner 'room')) !>(`(unit @t)``'~nec'))
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests again)) child-note)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    %+  ex-equal  !>((tool-result log:(~(got by sessions.after) child)))
+    !>((cat 3 'error: ' refused-memory:command))
+  (ex-equal !>(records.knowledge.after) !>(records.knowledge.before))
+::  The actor of the hand's running input in .sid.
+::
+++  running-speaker
+  |=  [saved=current-state sid=@t]
+  ^-  (unit @t)
+  =/  current  (~(get by active.hands.saved) sid)
+  ?~  current  ~
+  `actor:(~(got by observations.hands.saved) u.current)
+::  .ceiling-scry, but a guest's ceiling also grants subagents.
+::
+++  subagent-scry
+  |=  =path
+  ^-  (unit vase)
+  =/  parts=(list @ta)  path
+  ?.  ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] parts)  (ceiling-scry path)
+  =/  owner  =('~nec' i.t.t.t.t.t.t.parts)
+  `!>(`hand-authority:adapter`[& ?:(owner ~ `~[%subagents %tlon-read %tlon-write])])
+::  .who asks in the channel and the model starts a subagent; the
+::  subagent's session and the cards that start it.
+::
+++  spawn-child
+  |=  who=@t
+  =/  m  (mare ,[@t (list card)])
+  ^-  form:m
+  ;<  asked=(list card)  bind:m  (hear 'room' who 'ask' 'Start a subagent.')
+  ;<  called=(list card)  bind:m
+    %+  do-arvo  wire:(snag 0 (model-requests asked))
+    (answer '' ~[['call-1' 'run_subagent' '{"prompt":"Write a short note."}']])
+  =/  spawn=cage
+    %+  snag  0
+    %+  murn  called
+    |=  c=card
+    ^-  (unit cage)
+    ?.  ?=([%pass * %agent *] c)  ~
+    ?.  ?=([%spawn *] p.c)  ~
+    ?.  ?=(%poke -.task.q.c)  ~
+    `cage.task.q.c
+  ;<  sent=(list card)  bind:m  (do-poke p.spawn q.spawn)
+  ;<  after=current-state  bind:m  get-state
+  =/  child
+    %+  snag  0
+    %+  murn  ~(tap by sessions.after)
+    |=  [sid=@t =session:h]
+    ^-  (unit @t)
+    =/  link  (delegation:hl log.session)
+    ?.  &(?=(^ link) =('room' parent.u.link))  ~
+    `sid
+  (pure:m [child sent])
+::  The subagent's model saves a new fact.
+::
+++  child-note
+  ^-  sign-arvo
+  %+  answer  ''
+  ~[['save-1' 'memory' '{"operation":"save","name":"child-note","text":"Noted.","revision":"0"}']]
 ::  The channel facts a multi-term search ranks: five fillers' worth of
 ::  common terms, and two facts that tie when no private count is used.
 ::  .private adds an owner fact that shares one of the terms.
 ::
 ++  searchable
   |=  private=?
-  ^-  state-0
+  ^-  current-state
   =/  fillers=(list [word=@t count=@ud])
     ~[['golf' 11] ['alpha' 12] ['bravo' 12] ['charlie' 13] ['delta' 13] ['echo' 20]]
   =/  saved
@@ -1062,17 +1525,17 @@
   =/  query  '/memory alpha bravo charlie delta echo golf'
   ;<  ~  bind:m  (load (searchable |) lane-scry)
   ;<  *  bind:m  (hear 'room' '~bus' 'search' query)
-  ;<  before=state-0  bind:m  get-state
+  ;<  before=current-state  bind:m  get-state
   ;<  ~  bind:m  (load (searchable &) lane-scry)
   ;<  *  bind:m  (hear 'room' '~bus' 'search' query)
-  ;<  after=state-0  bind:m  get-state
-  =/  answer-of  |=(saved=state-0 (reply log:(~(got by sessions.saved) 'room')))
+  ;<  after=current-state  bind:m  get-state
+  =/  answer-of  |=(saved=current-state (reply log:(~(got by sessions.saved) 'room')))
   =/  first  (answer-of before)
   ;<  ~  bind:m  (ex-equal !>(?=(^ first)) !>(&))
   (ex-equal !>((answer-of after)) !>(first))
-::  ~bus's DM sees the channel's fact but cannot replace or forget it with
-::  /remember or /forget; the fact is unchanged and the channel still lists
-::  it.
+::  ~bus's DM sees the channel's fact, but even the operator's own prompt
+::  there cannot replace or forget it with /remember or /forget; the fact is
+::  unchanged and the channel still lists it.
 ::
 ++  test-a-non-owner-dm-cannot-save-over-or-forget-a-channel-fact
   %-  eval-mare
@@ -1080,13 +1543,14 @@
   ^-  form:m
   =/  saved  (seed owned 'standup' 'Standup is at nine.' 'room' '~nec' |)
   =/  refusal  `'This conversation cannot change a memory learned in another place.'
+  =/  send  |=(text=@t (do-poke %harness-action !>(`action:h`[%send 'dm' text])))
   ;<  ~  bind:m  (load saved lane-scry)
-  ;<  *  bind:m  (hear 'dm' '~bus' 'save' '/remember standup Standup is cancelled.')
-  ;<  saving=state-0  bind:m  get-state
-  ;<  *  bind:m  (hear 'dm' '~bus' 'forget' '/forget standup')
-  ;<  forgetting=state-0  bind:m  get-state
+  ;<  *  bind:m  (send '/remember standup Standup is cancelled.')
+  ;<  saving=current-state  bind:m  get-state
+  ;<  *  bind:m  (send '/forget standup')
+  ;<  forgetting=current-state  bind:m  get-state
   ;<  *  bind:m  (hear 'room' '~bus' 'read' '/memory standup')
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((reply log:(~(got by sessions.saving) 'dm'))) !>(refusal))
   ;<  ~  bind:m  (ex-equal !>((reply log:(~(got by sessions.forgetting) 'dm'))) !>(refusal))
   ;<  ~  bind:m
@@ -1172,7 +1636,7 @@
 ++  talked  (chatted defaults:conversations '~nec: The release is on Friday.' 'Noted.')
 ++  chatted
   |=  [cfg=config:h question=@t reply=@t]
-  ^-  state-0
+  ^-  current-state
   =/  saved  conversations
   =/  log=(list event:h)
     :~  [%config-replaced (pin:hl cfg)]
@@ -1184,6 +1648,9 @@
         [%llm-routed 0 cfg]
         [%llm-completed 0 %stop [1 1] [%assistant reply ~]]
     ==
+  ::  A conversation records no key; a key it was given is the provider's.
+  =?  provider-keys.saved  !=('' key.cfg)
+    (~(put by provider-keys.saved) (credential-for-config:auth cfg) key.cfg)
   saved(sessions (~(put by sessions.saved) 'room' [(flop log) 1]))
 ::  Whether .log holds the line anywhere. The control is text it does hold.
 ::
@@ -1199,7 +1666,7 @@
   ^-  form:m
   ;<  ~  bind:m  (load talked lane-scry)
   ;<  heard=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v2' '~nec: see you all then')
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((told heard)) !>(&))
   (ex-equal !>((kept log:(~(got by sessions.after) 'room'))) !>([| &]))
 ::  For the same history and text, an unmentioned turn's request equals a
@@ -1249,7 +1716,7 @@
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) (answer 'NO_REPLY' ~))
   ;<  newer=(list card)  bind:m  (hear 'room' '~nec' '0v3' '~nec: what is on Friday?')
   ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests newer)) (answer 'The release.' ~))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   ;<  latest=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v4' '~nec: thanks all')
   ;<  ~  bind:m  (ex-equal !>((told heard)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((told newer)) !>(|))
@@ -1276,9 +1743,10 @@
   ;<  ~  bind:m  (ex-equal !>(model) !>('backup'))
   (ex-equal !>((told retried)) !>(&))
 ::  A size rejection compacts and resumes the same input: the compaction
-::  request is not told, the resumed turn is.
+::  request is not told, the resumed turn is, and its NO_REPLY finishes the
+::  input with nothing to publish.
 ::
-++  test-the-turn-resumed-after-size-recovery-is-told-and-its-compaction-is-not
+++  test-the-turn-resumed-after-size-recovery-is-told-and-ends-silent
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -1302,8 +1770,11 @@
   ;<  ~  bind:m  (ex-equal !>((told heard)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((kind compacting)) !>(%compaction))
   ;<  ~  bind:m  (ex-equal !>((told compacting)) !>(|))
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests resumed)) (answer 'NO_REPLY' ~))
+  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((kind resumed)) !>(%turn))
-  (ex-equal !>((told resumed)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((told resumed)) !>(&))
+  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
 ::  A mention, a DM and a Lens retry are always answered.
 ::
 ++  test-a-mention-a-dm-and-a-lens-retry-are-not-told-they-may-stay-quiet
@@ -1390,4 +1861,265 @@
   ;<  ~  bind:m  (load talked lane-scry)
   ;<  compacted=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v3' '/compact')
   (ex-equal !>((told compacted)) !>(|))
+::  .who's .event in .sid, after .saved loads, answered with .response.
+::  Returns the cards the answer produced and the state after.
+::
+++  answered
+  |=  [saved=current-state sid=@t who=@t event=@t response=sign-arvo]
+  =/  m  (mare ,[caz=(list card) after=current-state])
+  ^-  form:m
+  ;<  ~  bind:m  (load saved lane-scry)
+  ;<  heard=(list card)  bind:m  (hear sid who event '~nec: see you all then')
+  ;<  caz=(list card)  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) response)
+  ;<  after=current-state  bind:m  get-state
+  (pure:m caz after)
+::  How .event in .sid settled in .saved: its phase, its outbox record, and
+::  whether .sid still works on an input.
+::
+++  ended
+  |=  [saved=current-state sid=@t event=@t]
+  ^-  [phase=phase:hh publication=(unit [?(%reply %failure %cancelled) @t]) busy=?]
+  =/  id  (input-id:hd sid event)
+  =/  publication  (~(get by outbox.hands.saved) id)
+  :+  phase:(~(got by observations.hands.saved) id)
+    ?~(publication ~ `[kind body]:u.publication)
+  (~(has by active.hands.saved) sid)
+::  The run report of .event in .sid, if it has one.
+::
+++  report-of
+  |=  [sid=@t event=@t]
+  =/  m  (mare ,(unit (map @t json)))
+  ^-  form:m
+  ;<  =cage  bind:m  (got-peek /x/run/[sid]/(scot %uv (input-id:hd sid event)))
+  =/  report  !<((unit json) q.cage)
+  ?~  report  (pure:m ~)
+  ?>  ?=(%o -.u.report)
+  (pure:m `p.u.report)
+++  overloaded
+  ^-  sign-arvo
+  =/  body  '{"error":"overloaded"}'
+  [%iris %http-response %finished [503 ~] `['application/json' (as-octs:mimes:html body)]]
+::  A Chat Completions answer with no text cut off at the output limit.
+::
+++  cut-off
+  ^-  sign-arvo
+  =/  body
+    '{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}]}'
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+++  silent-turn  [%completed ~ |]
+::  An unmentioned message answered with nothing, NO_REPLY or a near miss of
+::  it is finished with nothing to publish, and its run reports no reply.
+::
+++  test-an-unmentioned-message-answered-with-nothing-is-not-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  quiet
+    |=  text=@t
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  [* after=current-state]  bind:n
+      (answered talked 'room' '~nec' 'unaddressed/0v2' (answer text ~))
+    ;<  ~  bind:n  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
+    ;<  report=(unit (map @t json))  bind:n  (report-of 'room' 'unaddressed/0v2')
+    (ex-equal !>((~(got by (need report)) 'status')) !>(`json`[%s 'no_reply']))
+  ;<  ~  bind:m  (quiet '')
+  ;<  ~  bind:m  (quiet 'NO_REPLY')
+  (quiet '**no_reply**')
+::  The same answers to a mention, a DM and a Lens retry are published.
+::
+++  test-nothing-or-no-reply-to-a-mention-a-dm-or-a-lens-retry-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  sent
+    |=  [sid=@t who=@t event=@t text=@t]
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  [* after=current-state]  bind:n  (answered talked sid who event (answer text ~))
+    (ex-equal !>((ended after sid event)) !>([%completed `[%reply text] |]))
+  ;<  ~  bind:m  (sent 'room' '~nec' '0v2' 'NO_REPLY')
+  ;<  ~  bind:m  (sent 'room' '~nec' '0v2' '')
+  ;<  ~  bind:m  (sent 'dm' '~bus' '0v2' 'NO_REPLY')
+  (sent 'room' '~nec' 'lens-retry/0v2' 'NO_REPLY')
+::  A failure on an unmentioned message is finished with nothing to publish;
+::  its run reports the error.
+::
+++  test-a-failure-on-an-unmentioned-message-is-not-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* after=current-state]  bind:m
+    (answered talked 'room' '~nec' 'unaddressed/0v2' overloaded)
+  ;<  ~  bind:m
+    (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>([%failed ~ |]))
+  ;<  report=(unit (map @t json))  bind:m  (report-of 'room' 'unaddressed/0v2')
+  ;<  ~  bind:m  (ex-equal !>((~(got by (need report)) 'status')) !>(`json`[%s 'error']))
+  (ex-equal !>(?=([~ %s *] (~(get by (need report)) 'error'))) !>(&))
+::  A failure on a mention is published.
+::
+++  test-a-failure-on-a-mention-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* after=current-state]  bind:m  (answered talked 'room' '~nec' '0v2' overloaded)
+  =/  settled  (ended after 'room' '0v2')
+  ;<  ~  bind:m  (ex-equal !>(phase.settled) !>(%failed))
+  (ex-equal !>(?=([~ %failure *] publication.settled)) !>(&))
+::  A scheduled run's failure is published for the schedule's retry, even for
+::  an input that carries the prefix.
+::
+++  test-a-scheduled-runs-failure-on-a-marked-input-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  talked
+  =/  act=action:c
+    :*  %add  0v1  'room'  '~nec'  %prompt
+        %-  pairs:enjs:format
+        :~  ['schedule' %s '* * * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check status']
+            ['runs' %s '2']
+        ==
+    ==
+  =/  job  (create:schedule act ['tlon' 'chat/~lux/test' 'room' ~['~nec'] &] ~ t0)
+  =.  schedules.saved  (my ~[[0v1 job]])
+  =.  sessions.saved
+    (~(put by sessions.saved) run-sid.job [~[[%config-replaced (pin:hl defaults.saved)]] 1])
+  =.  bindings.hands.saved
+    %+  ~(put by bindings.hands.saved)  run-sid.job
+    ['tlon' 'chat/~lux/test' run-sid.job ~['~nec'] &]
+  ;<  [* after=current-state]  bind:m
+    (answered saved run-sid.job '~nec' 'unaddressed/0v2' overloaded)
+  =/  settled  (ended after run-sid.job 'unaddressed/0v2')
+  ;<  ~  bind:m  (ex-equal !>(phase.settled) !>(%failed))
+  (ex-equal !>(?=([~ %failure *] publication.settled)) !>(&))
+::  A cancellation of an unmentioned turn is published. The input queued
+::  behind it is cancelled before it ran, and has no run report.
+::
+++  test-a-cancelled-unmentioned-turn-is-published-and-a-cancelled-queued-input-has-no-report
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load talked lane-scry)
+  ;<  *  bind:m  (hear 'room' '~nec' 'unaddressed/0v2' '~nec: see you all then')
+  ;<  *  bind:m  (hear 'room' '~nec' 'unaddressed/0v3' '~nec: bye')
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'room']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    %+  ex-equal  !>((ended after 'room' 'unaddressed/0v2'))
+    !>([%cancelled `[%cancelled 'Work was cancelled.'] |])
+  ;<  ~  bind:m
+    (ex-equal !>((ended after 'room' 'unaddressed/0v3')) !>([%cancelled ~ |]))
+  ;<  report=(unit (map @t json))  bind:m  (report-of 'room' 'unaddressed/0v3')
+  (ex-equal !>(report) !>(`(unit (map @t json))`~))
+::  A mention queued behind an unmentioned turn runs once that turn ends
+::  silent, and its answer is published.
+::
+++  test-a-mention-queued-behind-a-silent-turn-is-answered-after-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load talked lane-scry)
+  ;<  heard=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v2' '~nec: see you all then')
+  ;<  queued=(list card)  bind:m  (hear 'room' '~nec' '0v3' '~nec: what is on Friday?')
+  ;<  next=(list card)  bind:m
+    (do-arvo wire:(snag 0 (model-requests heard)) (answer 'NO_REPLY' ~))
+  ;<  silent=current-state  bind:m  get-state
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests next)) (answer 'The release.' ~))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((model-requests queued)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((ended silent 'room' 'unaddressed/0v2')) !>([%completed ~ &]))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((~(get by active.hands.silent) 'room'))
+    !>(`(input-id:hd 'room' '0v3'))
+  ;<  ~  bind:m  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
+  (ex-equal !>((ended after 'room' '0v3')) !>([%completed `[%reply 'The release.'] |]))
+::  An unmentioned turn's clean empty answer, on the Chat Completions stream
+::  or the Anthropic route, is its answer: it settles silent without asking
+::  a fallback model.
+::
+++  test-an-unmentioned-empty-answer-settles-silent-without-a-fallback-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  quiet
+    |=  [url=@t type=@t body=@t]
+    =/  n  (mare ,~)
+    ^-  form:n
+    =/  cfg  defaults:conversations
+    =.  url.cfg  url
+    =.  key.cfg  'fixture-key'
+    =.  fallbacks.cfg  ~[['openrouter' 'backup']]
+    =/  empty=sign-arvo
+      [%iris %http-response %finished [200 ~] `[type (as-octs:mimes:html body)]]
+    ;<  [caz=(list card) after=current-state]  bind:n
+      %:  answered
+        (chatted cfg '~nec: The release is on Friday.' 'Noted.')
+        'room'  '~nec'  'unaddressed/0v2'  empty
+      ==
+    ;<  ~  bind:n  (ex-equal !>((model-requests caz)) !>(~))
+    (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
+  ;<  ~  bind:m
+    %^  quiet  'https://openrouter.ai/api/v1/chat/completions'  'text/event-stream'
+    'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0a'
+  %^  quiet  'https://api.anthropic.com/v1/messages'  'application/json'
+  '{"type":"message","content":[],"stop_reason":"end_turn","usage":{"input_tokens":30,"output_tokens":0}}'
+::  An unmentioned turn that continues after a fallback or a tool call ends
+::  silent on its final answer.
+::
+++  test-an-unmentioned-turn-ends-silent-after-a-fallback
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  defaults:conversations
+  =.  fallbacks.cfg  ~[['openrouter' 'backup']]
+  ;<  [caz=(list card) *]  bind:m
+    %:  answered
+      (chatted cfg '~nec: The release is on Friday.' 'Noted.')
+      'room'  '~nec'  'unaddressed/0v2'  overloaded
+    ==
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests caz)) (answer 'NO_REPLY' ~))
+  ;<  after=current-state  bind:m  get-state
+  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
+++  test-an-unmentioned-turn-ends-silent-after-a-tool-call
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) *]  bind:m
+    %:  answered  talked  'room'  '~nec'  'unaddressed/0v2'
+      (answer '' ~[['1' 'no_such_tool' '{}']])
+    ==
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests caz)) (answer 'NO_REPLY' ~))
+  ;<  after=current-state  bind:m  get-state
+  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>(silent-turn))
+::  A rate limit on an unmentioned turn still moves to the fallback model.
+::
+++  test-a-rate-limited-unmentioned-turn-still-fails-over
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  defaults:conversations
+  =.  fallbacks.cfg  ~[['openrouter' 'backup']]
+  =/  limited=sign-arvo
+    =/  body  '{"error":{"message":"Rate limit exceeded","code":429}}'
+    [%iris %http-response %finished [429 ~] `['application/json' (as-octs:mimes:html body)]]
+  ;<  [caz=(list card) *]  bind:m
+    %:  answered
+      (chatted cfg '~nec: The release is on Friday.' 'Noted.')
+      'room'  '~nec'  'unaddressed/0v2'  limited
+    ==
+  =/  model
+    %.  (need (de:json:html body:(snag 0 (model-requests caz))))
+    (ot:dejs:format ~[model+so:dejs:format])
+  (ex-equal !>(model) !>('backup'))
+::  A blank answer cut off at the output limit is not a choice to stay quiet:
+::  the head publishes it, and the Tlon hand leaves it unsent by its text.
+::
+++  test-an-unmentioned-blank-answer-cut-off-at-its-limit-is-published
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* after=current-state]  bind:m
+    (answered talked 'room' '~nec' 'unaddressed/0v2' cut-off)
+  (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>([%completed `[%reply ''] |]))
 --

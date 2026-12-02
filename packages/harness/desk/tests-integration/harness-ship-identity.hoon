@@ -17,7 +17,7 @@
   ^-  form:m
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(url 'https://openrouter.ai/api/v1/chat/completions', tools ~)
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved
     %=  saved  defaults  cfg  local-mcp-seen  1
       provider-keys  (my ~[['openrouter' 'fixture-key']])

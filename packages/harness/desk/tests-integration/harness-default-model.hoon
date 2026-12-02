@@ -7,7 +7,7 @@
 |%
 ++  t0  ~2026.9.17
 ++  setup
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -15,14 +15,14 @@
   ;<  *  bind:m  (do-load head `!>(saved))
   (pure:m ~)
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ++  get-log
   =/  m  (mare ,(list event:h))
   ^-  form:m
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   (pure:m log:(~(got by sessions.saved) 'fixture'))
 ::  The session as its next request sees it.
 ++  get-head
@@ -124,8 +124,8 @@
   own(system 'Session system.', tools ~[%web])
 ++  fixture
   |=  own=session-config:h
-  ^-  state-0
-  =/  s  *state-0
+  ^-  current-state
+  =/  s  *current-state
   %=  s
     defaults  base
     local-mcp-seen  1
@@ -474,7 +474,7 @@
   =/  saved  (fixture following)
   ;<  ~  bind:m  (setup saved(sessions (my ~[['fixture' [parent-log 1]]])))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%spawn 'fixture' 'call-1' 'Do it' ~]))
-  ;<  after=state-0  bind:m  get-state
+  ;<  after=current-state  bind:m  get-state
   =/  child  (~(got by sessions.after) 'fixture--1--call-1')
   =/  recorded
     %+  murn  log.child
