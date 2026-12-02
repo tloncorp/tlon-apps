@@ -76,12 +76,10 @@ function PinsFixture({ count }: { count: number }) {
     <AppDataContextProvider currentUserId="~nibset-napwyn">
       <FixtureWrapper fillWidth backgroundColor="$background">
         <ProjectPinsBar
-          floating={false}
-          floatingHeaderHeight={0}
           project={{
             group: fakeGroup,
             isMainChat: true,
-            pinnedChannels: [talk, reading, organizers, photos].slice(0, count),
+            barChannels: [talk, reading, organizers, photos].slice(0, count),
             panel: { onPress: noop, hasUnreads: false },
             onPressPin: noop,
           }}

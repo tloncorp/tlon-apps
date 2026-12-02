@@ -940,10 +940,6 @@ export function Channel({
   const shouldRenderPinnedPostBanner =
     shouldShowPinnedPostBanner && !!pinnedPost && !isPinnedPostBannerDismissed;
   const usesFloatingPinnedPostBanner = isChatChannel && supportsLiquidGlass();
-  const shouldRenderProjectPins =
-    !!project?.isMainChat &&
-    project.pinnedChannels.length > 0 &&
-    draftInputPresentationMode !== 'fullscreen';
   const projectCaption =
     project?.panel &&
     !project.isMainChat &&
@@ -953,8 +949,7 @@ export function Channel({
   const captionHeight = projectCaption ? floatingHeaderCaptionClearance : 0;
   const floatingBannersHeight = usesFloatingPinnedPostBanner
     ? captionHeight +
-      (Number(shouldRenderProjectPins) + Number(shouldRenderPinnedPostBanner)) *
-        floatingPinnedPostBannerClearance
+      (shouldRenderPinnedPostBanner ? floatingPinnedPostBannerClearance : 0)
     : 0;
   const usesBotBauble =
     isBotDm &&
@@ -1148,13 +1143,6 @@ export function Channel({
                             floatingHeaderHeight={floatingHeaderHeight}
                           />
                         ) : null}
-                        {project && shouldRenderProjectPins ? (
-                          <ProjectPinsBar
-                            project={project}
-                            floating={usesFloatingPinnedPostBanner}
-                            floatingHeaderHeight={floatingHeaderHeight}
-                          />
-                        ) : null}
                         {shouldRenderPinnedPostBanner && pinnedPost && (
                           <PinnedPostBanner
                             post={pinnedPost}
@@ -1162,7 +1150,6 @@ export function Channel({
                             floatingHeaderHeight={
                               floatingHeaderHeight + captionHeight
                             }
-                            bannersAbove={shouldRenderProjectPins ? 1 : 0}
                             onPressPost={goToPost}
                             onDismiss={() => {
                               if (pinnedPostId) {
@@ -1278,6 +1265,11 @@ export function Channel({
                                 <DraftInputView
                                   draftInputContext={draftInputContext}
                                   type={draftInputType}
+                                  accessory={
+                                    project?.isMainChat ? (
+                                      <ProjectPinsBar project={project} />
+                                    ) : undefined
+                                  }
                                   bottomChromeClearance={
                                     isTopLevelTab ? tabBarClearance : 0
                                   }

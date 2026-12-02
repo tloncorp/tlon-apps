@@ -4,6 +4,8 @@ import type * as db from '@tloncorp/api/types/models';
 import {
   MAX_PROJECT_PINS,
   ProjectPinLimitError,
+  getProjectAutoPins,
+  getProjectBarChannels,
   getProjectNavSections,
   getProjectMainChat,
   getProjectPinnedChannels,
@@ -120,6 +122,48 @@ test('an unread on a pin the bar has no room for still counts', () => {
   expect(
     projectHasUnreads({ channels: [main, talk, unread(fourth)] }, shown)
   ).toBe(true);
+});
+
+describe('auto pins', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const now = 100 * day;
+  const made = (one: db.Channel, daysAgo: number, lastPostAt = 0) =>
+    ({ ...one, addedToGroupAt: now - daysAgo * day, lastPostAt }) as db.Channel;
+  const muted = {
+    ...made(channel('chat/~zod/muted'), 1, now),
+    volumeSettings: {
+      itemId: 'chat/~zod/muted',
+      itemType: 'channel',
+      level: 'hush',
+    },
+  } as db.Channel;
+
+  test('new channels first, then the most recently active', () => {
+    const group = project({ mainChat: main.id, pins: [photos.id] }, [
+      made(main, 30, now),
+      made(talk, 20, 5),
+      made(notes, 2),
+      made(photos, 1),
+      made(channel('chat/~zod/newer'), 1),
+      made(channel('chat/~zod/busy'), 40, 50),
+      muted,
+    ]);
+    expect(getProjectAutoPins(group, now)).toEqual([
+      'chat/~zod/newer',
+      notes.id,
+      'chat/~zod/busy',
+      talk.id,
+    ]);
+  });
+
+  test('the bar keeps what was picked, behind pins made since', () => {
+    const group = project({ pins: [notes.id] }, [main, talk, notes, photos]);
+    expect(
+      getProjectBarChannels(group, [notes.id, talk.id, 'chat/~zod/gone']).map(
+        ({ id }) => id
+      )
+    ).toEqual([notes.id, talk.id]);
+  });
 });
 
 describe('getProjectNavSections', () => {

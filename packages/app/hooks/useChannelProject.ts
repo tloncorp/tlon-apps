@@ -1,6 +1,6 @@
 import type * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 
 import type { ChannelProject } from '../ui/components/Channel/ProjectPinsBar';
 import { useProjectMainChat } from './useProjectWorkspace';
@@ -22,21 +22,37 @@ export function useChannelProject({
 }): ChannelProject | undefined {
   const mainChatId = useProjectMainChat(group)?.id;
   const channelId = channel?.id;
+  // Picked once the group is known, so the bar holds still while it is read.
+  const autoPins = useRef<{ channelId: string; ids: string[] } | null>(null);
+  if (
+    channelId &&
+    group?.channels?.length &&
+    autoPins.current?.channelId !== channelId
+  ) {
+    autoPins.current = {
+      channelId,
+      ids: logic.getProjectAutoPins(group, Date.now()),
+    };
+  }
+  const autoPinIds = autoPins.current?.ids;
 
   return useMemo(() => {
     if (!group || !channelId || channel?.groupId !== group.id) {
       return undefined;
     }
     const isMainChat = channelId === mainChatId;
-    const pinnedChannels = logic.getProjectPinnedChannels(group);
-    // Pins carry their own dots, but only those in the main chat's bar.
-    const visiblePins = isMainChat
-      ? logic.getVisibleProjectPins(pinnedChannels, !!onPressPanel)
+    const barChannels = isMainChat
+      ? logic.getProjectBarChannels(group, autoPinIds ?? [])
       : [];
+    // Pins carry their own dots.
+    const visiblePins = logic.getVisibleProjectPins(
+      barChannels,
+      !!onPressPanel
+    );
     return {
       group,
       isMainChat,
-      pinnedChannels,
+      barChannels,
       panel: onPressPanel
         ? {
             onPress: onPressPanel,
@@ -50,6 +66,7 @@ export function useChannelProject({
       onPressAddChannel,
     };
   }, [
+    autoPinIds,
     channel?.groupId,
     channelId,
     group,

@@ -1,3 +1,4 @@
+import { isMuted } from '@tloncorp/api/client/activity';
 import { readWorkspaceLayout } from '@tloncorp/api/client/workspaceConfig';
 import type { WorkspaceConfig } from '@tloncorp/api/client/workspaceConfig';
 
@@ -8,7 +9,6 @@ import type * as db from '@tloncorp/api/types/models';
 // workspace config. See docs/tlon-apps/workspace-config.md.
 
 export const MAX_PROJECT_PINS = 8;
-const MAX_NARROW_PROJECT_PINS = 3;
 
 type ProjectGroup = Pick<db.Group, 'blob' | 'channels' | 'navSections'>;
 
@@ -83,17 +83,70 @@ export function getProjectPinnedChannels(
     .slice(0, MAX_PROJECT_PINS);
 }
 
+const NEW_CHANNEL_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
- * The pins the bar has room for. The rest are in the panel, and without one
- * there is room for them all.
+ * The channels to fill the main chat's bar with after an admin's pins: ones
+ * added in the last week, newest first, then the rest by how recently anything
+ * happened in them. Muted ones are left out. Computed once when the chat
+ * opens, so the bar doesn't reshuffle under a reader.
  */
+export function getProjectAutoPins(
+  group: ProjectGroup | null | undefined,
+  now: number
+): string[] {
+  if (!group) {
+    return [];
+  }
+  const skip = new Set([
+    getProjectMainChat(group)?.id,
+    ...getProjectPinnedChannels(group).map((channel) => channel.id),
+  ]);
+  const candidates = (group.channels ?? []).filter(
+    (channel) =>
+      !skip.has(channel.id) &&
+      !isMuted(channel.volumeSettings?.level, 'channel')
+  );
+  const isNew = (channel: db.Channel) =>
+    !!channel.addedToGroupAt && now - channel.addedToGroupAt < NEW_CHANNEL_MS;
+  const newest = candidates
+    .filter(isNew)
+    .sort((a, b) => (b.addedToGroupAt ?? 0) - (a.addedToGroupAt ?? 0));
+  const active = candidates
+    .filter((channel) => !isNew(channel))
+    .sort((a, b) => channelRecency(b) - channelRecency(a));
+  return [...newest, ...active].map((channel) => channel.id);
+}
+
+/**
+ * The main chat's bar: an admin's pins as they are now, then the channels
+ * picked when the chat opened that still exist and aren't pinned since.
+ */
+export function getProjectBarChannels(
+  group: ProjectGroup | null | undefined,
+  autoPinIds: readonly string[]
+): db.Channel[] {
+  const pinned = getProjectPinnedChannels(group);
+  const taken = new Set(pinned.map((channel) => channel.id));
+  const byId = new Map(
+    (group?.channels ?? []).map((channel) => [channel.id, channel])
+  );
+  const auto = autoPinIds.flatMap((id) => {
+    const channel = byId.get(id);
+    return channel && !taken.has(id) ? [channel] : [];
+  });
+  return [...pinned, ...auto];
+}
+
+const NARROW_BAR_PINS = 3;
+const WIDE_BAR_PINS = 5;
+
+/** The bar's channels that it has room for, fewer where there's a panel. */
 export function getVisibleProjectPins(
-  pinnedChannels: db.Channel[],
+  barChannels: db.Channel[],
   hasPanel: boolean
 ): db.Channel[] {
-  return hasPanel
-    ? pinnedChannels.slice(0, MAX_NARROW_PROJECT_PINS)
-    : pinnedChannels;
+  return barChannels.slice(0, hasPanel ? NARROW_BAR_PINS : WIDE_BAR_PINS);
 }
 
 /** Whether any channel but the ones already showing their unreads has some. */

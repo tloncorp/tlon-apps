@@ -1,80 +1,56 @@
 import type * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
-import { Fragment } from 'react';
 import { StyleSheet } from 'react-native';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 import { View, XStack } from 'tamagui';
 
 import { useProjectChannelMenu } from '../../../hooks/useProjectChannelMenu';
 import { getChannelTypeIcon, useChannelTitle } from '../../utils';
 import { HoldMenu } from '../HoldMenu';
-import { PinnedBannerChrome } from './PinnedPostBanner';
 
-/** What a channel needs to know about the project it is in. */
+/** What a channel needs to know about its workspace. */
 export interface ChannelProject {
   group: db.Group | null | undefined;
   isMainChat: boolean;
-  pinnedChannels: db.Channel[];
+  /** The main chat's bar: pins, then channels picked when it opened. */
+  barChannels: db.Channel[];
   /** Absent where there is no side panel, as on desktop. */
   panel?: { onPress: () => void; hasUnreads: boolean };
   onPressPin: (channel: db.Channel) => void;
   onPressAddChannel?: () => void;
 }
 
-/** The channels pinned to a project's main chat, each an equal share. */
-export function ProjectPinsBar({
-  project,
-  floating,
-  floatingHeaderHeight,
-}: {
-  project: ChannelProject;
-  floating: boolean;
-  floatingHeaderHeight: number;
-}) {
-  const { group, pinnedChannels, panel, onPressPin } = project;
-  const visible = logic.getVisibleProjectPins(pinnedChannels, !!panel);
-  const hiddenCount = pinnedChannels.length - visible.length;
+/**
+ * A few of the workspace's channels, on the main chat's composer. It steps
+ * aside while the keyboard is up.
+ */
+export function ProjectPinsBar({ project }: { project: ChannelProject }) {
+  const { group, barChannels, panel, onPressPin } = project;
+  const keyboardVisible = useKeyboardState((state) => state.isVisible);
+  const visible = logic.getVisibleProjectPins(barChannels, !!panel);
+  if (visible.length === 0 || keyboardVisible) {
+    return null;
+  }
 
   return (
-    <PinnedBannerChrome
-      floating={floating}
-      floatingHeaderHeight={floatingHeaderHeight}
-      paddingHorizontal="$s"
+    <XStack
+      paddingHorizontal="$l"
+      paddingTop="$s"
+      gap="$s"
+      alignItems="center"
+      testID="ProjectPins"
     >
-      <XStack flex={1} height="100%" alignItems="center" testID="ProjectPins">
-        {visible.map((channel, index) => (
-          <Fragment key={channel.id}>
-            {index > 0 ? <PinDivider /> : null}
-            <ProjectPin channel={channel} group={group} onPress={onPressPin} />
-          </Fragment>
-        ))}
-        {panel && hiddenCount > 0 ? (
-          <>
-            <PinDivider />
-            <Pressable
-              onPress={panel.onPress}
-              height="100%"
-              paddingHorizontal="$l"
-              justifyContent="center"
-              accessibilityRole="button"
-              accessibilityLabel={`${hiddenCount} more pinned ${
-                hiddenCount === 1 ? 'channel' : 'channels'
-              }`}
-              testID="ProjectPinsMore"
-            >
-              <Text size="$label/m" color="$secondaryText">
-                +{hiddenCount}
-              </Text>
-            </Pressable>
-          </>
-        ) : null}
-      </XStack>
-    </PinnedBannerChrome>
+      {visible.map((channel) => (
+        <ProjectPin
+          key={channel.id}
+          channel={channel}
+          group={group}
+          onPress={onPressPin}
+        />
+      ))}
+    </XStack>
   );
-}
-
-function PinDivider() {
-  return <View width={1} height={18} backgroundColor="$border" />;
 }
 
 function ProjectPin({
@@ -97,8 +73,7 @@ function ProjectPin({
       align="center"
       gap={8}
       menuWidth={262}
-      liftedInset={{ horizontal: 2, vertical: 4 }}
-      liftedRadius={18}
+      liftedRadius={16}
       style={styles.pin}
       renderLifted={() => content}
     >
@@ -106,9 +81,10 @@ function ProjectPin({
         <Pressable
           onPress={() => onPress(channel)}
           onLongPress={openMenu}
-          width="100%"
-          height="100%"
+          height={32}
+          borderRadius={16}
           justifyContent="center"
+          backgroundColor="$secondaryBackground"
           pressStyle={{ opacity: 0.6 }}
           accessibilityRole="button"
           accessibilityLabel={
@@ -129,7 +105,7 @@ function ProjectPinContent({ channel }: { channel: db.Channel }) {
   const notified = channel.unread?.notify ?? false;
   return (
     <XStack
-      paddingHorizontal="$s"
+      paddingHorizontal="$m"
       alignItems="center"
       justifyContent="center"
       gap="$s"
@@ -169,8 +145,7 @@ function ProjectPinContent({ channel }: { channel: db.Channel }) {
 
 const styles = StyleSheet.create({
   pin: {
-    flex: 1,
+    flexShrink: 1,
     minWidth: 0,
-    height: '100%',
   },
 });
