@@ -1,13 +1,20 @@
 import type * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
+import { type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
-import { View, XStack } from 'tamagui';
+import { View, XStack, useTheme } from 'tamagui';
 
 import { useProjectChannelMenu } from '../../../hooks/useProjectChannelMenu';
 import { getChannelTypeIcon, useChannelTitle } from '../../utils';
+import {
+  GlassSurface,
+  GlassSurfaceGroup,
+  supportsLiquidGlass,
+} from '../GlassSurface';
 import { HoldMenu } from '../HoldMenu';
+import { floatingChromeMetrics as metrics } from '../conversationScrollChrome';
 
 /** What a channel needs to know about its workspace. */
 export interface ChannelProject {
@@ -34,11 +41,9 @@ export function ProjectPinsBar({ project }: { project: ChannelProject }) {
   }
 
   return (
-    <XStack
-      paddingHorizontal="$l"
-      paddingTop="$s"
-      gap="$s"
-      alignItems="center"
+    <GlassSurfaceGroup
+      spacing={metrics.rowGap}
+      style={styles.row}
       testID="ProjectPins"
     >
       {visible.map((channel) => (
@@ -49,7 +54,7 @@ export function ProjectPinsBar({ project }: { project: ChannelProject }) {
           onPress={onPressPin}
         />
       ))}
-    </XStack>
+    </GlassSurfaceGroup>
   );
 }
 
@@ -73,18 +78,14 @@ function ProjectPin({
       align="center"
       gap={8}
       menuWidth={262}
-      liftedRadius={16}
+      liftedRadius={PIN_HEIGHT / 2}
       style={styles.pin}
-      renderLifted={() => content}
+      renderLifted={() => <PinSurface>{content}</PinSurface>}
     >
       {(openMenu) => (
         <Pressable
           onPress={() => onPress(channel)}
           onLongPress={openMenu}
-          height={32}
-          borderRadius={16}
-          justifyContent="center"
-          backgroundColor="$secondaryBackground"
           pressStyle={{ opacity: 0.6 }}
           accessibilityRole="button"
           accessibilityLabel={
@@ -92,10 +93,30 @@ function ProjectPin({
           }
           testID={`ProjectPin-${title}`}
         >
-          {content}
+          <PinSurface>{content}</PinSurface>
         </Pressable>
       )}
     </HoldMenu>
+  );
+}
+
+/** Liquid Glass like the composer's controls where iOS has it. */
+function PinSurface({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  const glass = supportsLiquidGlass();
+  return (
+    <GlassSurface
+      glassEffectStyle="regular"
+      isInteractive
+      style={[
+        styles.pinSurface,
+        !glass && {
+          backgroundColor: theme.secondaryBackground?.val as string | undefined,
+        },
+      ]}
+    >
+      {children}
+    </GlassSurface>
   );
 }
 
@@ -143,9 +164,23 @@ function ProjectPinContent({ channel }: { channel: db.Channel }) {
   );
 }
 
+const PIN_HEIGHT = 36;
+
 const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: metrics.rowGap,
+    paddingHorizontal: metrics.rowPaddingHorizontal,
+    paddingTop: metrics.rowPaddingVertical,
+  },
   pin: {
     flexShrink: 1,
     minWidth: 0,
+  },
+  pinSurface: {
+    height: PIN_HEIGHT,
+    borderRadius: PIN_HEIGHT / 2,
+    justifyContent: 'center',
   },
 });
