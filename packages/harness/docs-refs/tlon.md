@@ -505,7 +505,8 @@ reloads. Forgetting leaves historical copies. See
 ### One companion, scoped conversations
 
 The ship is the companion's identity. Contacts supplies its name and avatar;
-each conversation keeps its own instructions and model.
+each conversation keeps its own instructions, and its own model only when one
+was set in it.
 
 Preferences retain their source actor. Recall gives the owner's general
 preferences in every conversation, then the speaker's own.
