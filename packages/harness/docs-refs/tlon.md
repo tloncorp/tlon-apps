@@ -892,10 +892,10 @@ hand handles no message from its own ship.
   message and a later catch-up of this one, so it could not be read again:
   catch-up finds that message first and carries out an `/allow` only when
   the conversation the message is admitted to (a thread reply's thread, for
-  one) has room in the head's queues, eight inputs per conversation and 128
-  across the head, as it admits a message only then, and otherwise waits
-  before it and tries again. An `/allow` with nothing to hand on does not
-  wait. If the ship wrote several times,
+  one) has no deferred backlog and has room in the head's queues, eight inputs
+  per conversation and 128 across the head, as it admits a message only then,
+  and otherwise holds the global cursor before it and tries again. An `/allow`
+  with nothing to hand on does not wait. If the ship wrote several times,
   only the newest is answered; if the newest was deleted, is too long for
   the bot to take, or is itself an approval command, which is the owner's alone, or the bot has left the
   channel, or the ship is blocked on Tlon since it wrote, nothing is. A grant made by a settings save, `/reject`
@@ -1237,9 +1237,9 @@ approval commands above, with these differences.
   app's bot settings screen writes a `mentions` rule for each channel it adds,
   and turns a removed channel `off`, so it cannot return a channel to having no
   rule. A post heard only this way never waits for room: when its
-  conversation, the admission queue or the hand ledger is full, or its
-  conversation's first route is still being set up, it is dropped and Activity
-  reading moves on.
+  conversation, the admission queue or the hand ledger is full, its
+  conversation has a deferred backlog, or its conversation's first route is
+  still being set up, it is dropped and Activity reading moves on.
 - A channel message heard without a mention, by the owner rule or in a
   channel whose rule is `all`, may be left unanswered. A chat message from
   the group's only other member is not one of these: it is addressed, so the
@@ -1692,36 +1692,39 @@ Messenger), and nullable `maintenanceWake` and `leaseRenewal`; `connected`
 continues to describe the Activity subscription.
 
 Activity catch-up uses a durable native ingestion-time cursor
-(`activityThrough`) plus per-conversation held cursors. Each turn walks at most
-16 selected events plus one lookahead in the current native ordered tree; it
-does not serialize or convert the whole feed. Recovery starts on reconnection,
-then uses bounded wakes only while behind or while any conversation is held. It
-pauses the global cursor only when the adapter's 64-job limit or the head's
-128-input queue limit lacks room, counting in-flight admissions as reservations.
-When a single conversation lacks room on its own limit (8 waiting turns, or its
-first route still being set up), catch-up records a deferred cursor for that
-conversation before its first deferred event and advances the global cursor
-past it so other conversations keep reading without delay. Further messages for
-that deferred conversation are skipped by the global walk and drained in
-chronological order once that conversation has room, sharing a per-wake budget
-(at most 8 admissions and 64 inspected rows across all deferred conversations,
-reserving at least 8 admissions for the global frontier), so none are lost or
-reordered and approval commands are never replayed. Current actor/channel
-cutoffs, mentions and grants still apply. The normal source-event identity
-prevents re-admission across restart; quoted messages and new nonconversational
-Activity variants do not acquire command authority.
+(`activityThrough`) plus per-conversation deferred cursors. Each wake is
+bounded in the current native ordered tree without serializing or converting
+the whole feed: it drains deferred conversations first (at most 8 admissions
+and 64 inspected rows shared across all deferred conversations), then walks the
+global frontier for the remaining budget (at least 8 and at most 16 frontier
+events, plus one lookahead). Recovery starts on reconnection, then uses bounded
+wakes only while behind or while any conversation is deferred. Catch-up pauses
+the global cursor when the adapter's 64-job limit or the head's 128-input queue
+limit lacks room (counting in-flight admissions as reservations), or for an
+`/allow` with a waiting message whose target conversation lacks room or has a
+deferred backlog. When a single conversation lacks room on its own limit (8
+waiting turns, or its first route still being set up), catch-up records a
+deferred cursor for that conversation before its first deferred event and
+advances the global cursor past it so other conversations keep reading without
+delay. Further messages for that deferred conversation are skipped by the
+global walk and drained in chronological order once that conversation has room,
+so none are lost or reordered and approval commands are never replayed. Current
+actor/channel cutoffs, mentions and grants still apply. The normal source-event
+identity prevents re-admission across restart; quoted messages and new
+nonconversational Activity variants do not acquire command authority.
 
 The cursor recovers events still retained by native Activity, not deleted or
 expired native history. Initial activation sets an admission cutoff rather
 than answering all historical messages. When the hand ledger refuses a
 message's binding or observation, the adapter ends that admission in the same
-event, so a conversation the ledger cannot accept does not hold the cursor for
-the others. When the head refuses a step of a conversation's route setup, its
-waiting messages end the same way and the conversation's route is dropped, so
-its next message starts a new setup. A setup waiting on a stopped head resumes
-on reconnection instead, and a create the head refuses because the session
-already exists restarts the setup while the messages wait. `activityThrough` and `catchingUp` expose the checkpoint and whether
-more work remains.
+event, so refused messages do not wedge that conversation's queue or exhaust
+the adapter's 64-job limit. When the head refuses a step of a conversation's
+route setup, its waiting messages end the same way and the conversation's route
+is dropped, so its next message starts a new setup. A setup waiting on a
+stopped head resumes on reconnection instead, and a create the head refuses
+because the session already exists restarts the setup while the messages wait.
+`activityThrough` exposes the global checkpoint, and `catchingUp` reports
+whether more frontier or deferred work remains.
 
 ### Upgrading to shared channel conversations
 
