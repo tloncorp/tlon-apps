@@ -202,4 +202,58 @@
   !>  ?&  (gth (met 3 reference) 5.500)
           (lte :(add (met 3 reference) 2 limit:p) 8.192)
       ==
+::  A pin written into .blob, read back as the app reads it, and the instructions
+::  beside it.
+++  pinned
+  |=  [blob=(unit @t) =nest:g pinning=?]
+  ^-  (unit [pins=(list nest:g) instructions=(unit json)])
+  =/  next  (with-pin:p blob nest pinning)
+  ?.  ?=(%ok -.next)  ~
+  =/  fields  (de:json:html (need blob.next))
+  ?>  ?=([~ %o *] fields)
+  `[pins:(read-layout:p blob.next) (~(get by p.u.fields) 'instructions')]
+++  test-a-pin-joins-a-blob-that-had-none
+  %+  expect-eq
+    !>(`[~[ideas] ~])
+  !>((pinned ~ ideas &))
+++  test-pinning-keeps-the-rest-of-the-config
+  ;:  weld
+      %+  expect-eq
+        !>(`[~[quotes ideas second] `[%s 'Be kind.']])
+      !>((pinned `config second &))
+      %+  expect-eq
+        !>(`[~[quotes] `[%s 'Be kind.']])
+      !>((pinned `config ideas |))
+  ==
+++  test-pins-that-change-nothing-say-so
+  ;:  weld
+      (expect-eq !>(%same) !>(-:(with-pin:p `config quotes &)))
+      (expect-eq !>(%same) !>(-:(with-pin:p `config second |)))
+  ==
+++  test-the-last-unpin-drops-the-list
+  =/  one  `'{"version":2,"pins":["heap/~nec/ideas"],"instructions":"Hi"}'
+  =/  next  (with-pin:p one ideas |)
+  ?>  ?=(%ok -.next)
+  =/  fields  (de:json:html (need blob.next))
+  ?>  ?=([~ %o *] fields)
+  (expect-eq !>(|) !>((~(has by p.u.fields) 'pins')))
+++  test-pins-stop-at-eight
+  =/  eight
+    %-  crip
+    ;:  weld
+      "\{\"version\":2,\"pins\":["
+      %-  zing
+      %+  join  ","
+      (turn (gulf 1 8) |=(n=@ud "\"chat/~nec/c{(scow %ud n)}\""))
+      "]}"
+    ==
+  (expect-eq !>(%full) !>(-:(with-pin:p `eight ideas &)))
+++  test-a-config-this-cannot-read-is-left-alone
+  =/  blobs=(list @t)
+    :~  '{"version":3,"pins":[]}'  'project'  '[]'  '{"version":"2"}'
+        (rap 3 '{"version":2,"x":"' (crip (reap 66.000 'a')) '"}' ~)
+    ==
+  %-  zing
+  %+  turn  blobs
+  |=(blob=@t (expect-eq !>(%foreign) !>(-:(with-pin:p `blob ideas &))))
 --
