@@ -1,11 +1,13 @@
-import { LoadingSpinner } from '@tloncorp/ui';
-import { View } from 'tamagui';
+import { LoadingSpinner, Text } from '@tloncorp/ui';
+import { View, YStack } from 'tamagui';
 
 import {
   useShownTabBarPins,
-  useTabBarPinTarget,
+  useTabBarPinState,
+  useTabBarPinToggle,
 } from '../../hooks/useTabBarPins';
 import { PINNED_TABS } from '../../navigation/topLevelTabs';
+import { Button } from '../../ui';
 import ChannelScreen from './ChannelScreen';
 
 type Props = {
@@ -21,8 +23,22 @@ type Props = {
 export function PinnedTabScreen({ route, navigation }: Props) {
   const slot = (PINNED_TABS as readonly string[]).indexOf(route.name);
   const pins = useShownTabBarPins();
-  const target = useTabBarPinTarget(pins[slot]);
+  const pinId = pins[slot];
+  const { target, isGone } = useTabBarPinState(pinId);
   const channelId = target?.openChannelId;
+
+  if (isGone || (target && !channelId)) {
+    return (
+      <NothingToOpen
+        pinId={pinId}
+        message={
+          isGone
+            ? 'What was pinned here is gone.'
+            : 'This workspace has nothing to open yet.'
+        }
+      />
+    );
+  }
 
   if (!channelId) {
     return (
@@ -45,5 +61,37 @@ export function PinnedTabScreen({ route, navigation }: Props) {
         navigation as Parameters<typeof ChannelScreen>[0]['navigation']
       }
     />
+  );
+}
+
+/** A dead tab still holds a slot, so it offers its own way out. */
+function NothingToOpen({
+  pinId,
+  message,
+}: {
+  pinId: string | undefined;
+  message: string;
+}) {
+  const remove = useTabBarPinToggle(pinId, { title: 'this' });
+  return (
+    <YStack
+      flex={1}
+      alignItems="center"
+      justifyContent="center"
+      gap="$l"
+      padding="$2xl"
+      testID="PinnedTabGone"
+    >
+      <Text size="$body" color="$secondaryText" textAlign="center">
+        {message}
+      </Text>
+      {remove ? (
+        <Button
+          preset="secondary"
+          label={remove.title}
+          onPress={remove.action}
+        />
+      ) : null}
+    </YStack>
   );
 }

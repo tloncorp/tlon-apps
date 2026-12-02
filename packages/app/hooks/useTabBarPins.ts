@@ -44,13 +44,28 @@ export interface TabBarPinTarget {
 export function useTabBarPinTarget(
   id: string | undefined
 ): TabBarPinTarget | null {
+  return useTabBarPinState(id).target;
+}
+
+/**
+ * A pin's target, and whether it is gone: deleted, left, or never synced to
+ * this device. Gone is only said once the lookup has finished.
+ */
+export function useTabBarPinState(id: string | undefined): {
+  target: TabBarPinTarget | null;
+  isGone: boolean;
+} {
   const isGroup = !!id && logic.isGroupTabBarPin(id);
-  const { data: channel } = store.useChannel({
+  const channelQuery = store.useChannel({
     id: id && !isGroup ? id : undefined,
   });
+  const channel = channelQuery.data;
   const groupId = isGroup ? id : (channel?.groupId ?? undefined);
-  const { data: group } = store.useGroup({ id: groupId });
-  return useMemo(() => {
+  const groupQuery = store.useGroup({ id: groupId });
+  const group = groupQuery.data;
+  const lookup = isGroup ? groupQuery : channelQuery;
+  const isGone = !!id && (lookup.isFetched || lookup.isError) && !lookup.data;
+  const target = useMemo(() => {
     if (!id) {
       return null;
     }
@@ -75,6 +90,7 @@ export function useTabBarPinTarget(
         }
       : null;
   }, [channel, group, id, isGroup]);
+  return { target, isGone };
 }
 
 /**
@@ -109,18 +125,23 @@ export function useTabBarPinToggle(
         throw error;
       }
       const titles = await Promise.all(shown.map(getPinTitle));
+      const replaceButtons = shown.map((pin, index) => ({
+        text: titles[index],
+        onPress: () => {
+          void save(logic.withTabBarPin(shown, id, slots, pin));
+        },
+      }));
+      // Android shows at most three buttons, so with three pins Cancel would
+      // be dropped; Back or a tap outside cancels there instead.
+      const cancel =
+        Platform.OS === 'android' && replaceButtons.length >= 3
+          ? []
+          : [{ text: 'Cancel', style: 'cancel' as const }];
       Alert.alert(
         'The tab bar is full',
         `Choose a tab for ${title} to replace.`,
-        [
-          ...shown.map((pin, index) => ({
-            text: titles[index],
-            onPress: () => {
-              void save(logic.withTabBarPin(shown, id, slots, pin));
-            },
-          })),
-          { text: 'Cancel', style: 'cancel' as const },
-        ]
+        [...replaceButtons, ...cancel],
+        { cancelable: true }
       );
     }
   }, [id, save, shown, slots, title]);

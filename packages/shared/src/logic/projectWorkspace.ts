@@ -120,14 +120,18 @@ export function getProjectAutoPins(
 
 /**
  * The main chat's bar: an admin's pins as they are now, then the channels
- * picked when the chat opened that still exist and aren't pinned since.
+ * picked when the chat opened that still exist, aren't pinned since, and
+ * haven't become the main chat since.
  */
 export function getProjectBarChannels(
   group: ProjectGroup | null | undefined,
   autoPinIds: readonly string[]
 ): db.Channel[] {
   const pinned = getProjectPinnedChannels(group);
-  const taken = new Set(pinned.map((channel) => channel.id));
+  const taken = new Set([
+    getProjectMainChat(group)?.id,
+    ...pinned.map((channel) => channel.id),
+  ]);
   const byId = new Map(
     (group?.channels ?? []).map((channel) => [channel.id, channel])
   );

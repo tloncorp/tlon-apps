@@ -156,6 +156,13 @@ describe('auto pins', () => {
     ]);
   });
 
+  test('a chat made the main chat since leaves the bar', () => {
+    const group = project({ mainChat: talk.id }, [main, talk, notes]);
+    expect(
+      getProjectBarChannels(group, [talk.id, notes.id]).map(({ id }) => id)
+    ).toEqual([notes.id]);
+  });
+
   test('the bar keeps what was picked, behind pins made since', () => {
     const group = project({ pins: [notes.id] }, [main, talk, notes, photos]);
     expect(
