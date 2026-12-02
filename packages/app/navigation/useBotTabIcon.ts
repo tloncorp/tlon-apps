@@ -1,9 +1,20 @@
-import { ClipOp, SkCanvas, SkImage, Skia } from '@shopify/react-native-skia';
+import {
+  ClipOp,
+  SkCanvas,
+  SkImage,
+  Skia,
+  matchFont,
+} from '@shopify/react-native-skia';
 import { createDevLogger } from '@tloncorp/shared';
 import { makeSigil } from '@tloncorp/ui';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
-import { AppState, ImageSourcePropType, PixelRatio } from 'react-native';
+import {
+  AppState,
+  ImageSourcePropType,
+  PixelRatio,
+  Platform,
+} from 'react-native';
 
 const logger = createDevLogger('useBotTabIcon', false);
 
@@ -25,6 +36,13 @@ export type BotTabIconSpec =
       id: string;
       backgroundColor: string;
       foregroundColor: string;
+    }
+  | {
+      /** A letter on a color, for a group with no picture. */
+      kind: 'initial';
+      text: string;
+      backgroundColor: string;
+      foregroundColor: string;
     };
 
 export type BotTabIcon = {
@@ -37,7 +55,9 @@ const iconCache = new Map<string, Promise<BotTabIcon | null>>();
 function specKey(spec: BotTabIconSpec) {
   return spec.kind === 'image'
     ? `image:${spec.url}`
-    : `sigil:${spec.id}:${spec.backgroundColor}:${spec.foregroundColor}`;
+    : spec.kind === 'initial'
+      ? `initial:${spec.text}:${spec.backgroundColor}:${spec.foregroundColor}`
+      : `sigil:${spec.id}:${spec.backgroundColor}:${spec.foregroundColor}`;
 }
 
 /**
@@ -134,7 +154,9 @@ async function renderTabIcon(
     const draw =
       spec.kind === 'image'
         ? drawImage(await decodeImage(spec.url), pixels)
-        : drawSigil(spec, pixels);
+        : spec.kind === 'initial'
+          ? drawInitial(spec, pixels)
+          : drawSigil(spec, pixels);
     writeAtomically(directory, selected, renderSquare(draw, pixels, 1));
     writeAtomically(
       directory,
@@ -221,6 +243,29 @@ function drawSigil(
       canvas.translate(offset, offset);
       canvas.drawSvg(svg, inner, inner);
     }
+  };
+}
+
+/** The first letter of a name, centered on a color. */
+function drawInitial(
+  spec: Extract<BotTabIconSpec, { kind: 'initial' }>,
+  pixels: number
+): Draw {
+  const font = matchFont({
+    fontFamily: Platform.OS === 'ios' ? 'Helvetica' : 'sans-serif',
+    fontSize: pixels * 0.5,
+    fontWeight: '600',
+  });
+  const letter = Array.from(spec.text.trim())[0]?.toUpperCase() ?? '';
+  const paint = Skia.Paint();
+  paint.setColor(Skia.Color(spec.foregroundColor));
+  return (canvas) => {
+    canvas.drawColor(Skia.Color(spec.backgroundColor));
+    if (!letter) return;
+    const width = font.measureText(letter).width;
+    const metrics = font.getMetrics();
+    const baseline = (pixels - (metrics.ascent + metrics.descent)) / 2;
+    canvas.drawText(letter, (pixels - width) / 2, baseline, paint, font);
   };
 }
 

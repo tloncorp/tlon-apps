@@ -44,6 +44,7 @@ import { UserBugReportScreen } from '../features/settings/UserBugReportScreen';
 import ChannelScreen from '../features/top/ChannelScreen';
 import ChannelSearchScreen from '../features/top/ChannelSearchScreen';
 import { ChatDetailsScreen } from '../features/top/ChatDetailsScreen';
+import { ActivityScreen } from '../features/top/ActivityScreen';
 import { ChatVolumeScreen } from '../features/top/ChatVolumeScreen';
 import ContactsScreen from '../features/top/ContactsScreen';
 import { GroupChannelsScreen } from '../features/top/GroupChannelsScreen';
@@ -118,6 +119,11 @@ function RootStackContent() {
       <Root.Screen
         name="Contacts"
         component={ContactsScreen}
+        options={nativeHeaderScreenOptions}
+      />
+      <Root.Screen
+        name="Activity"
+        component={ActivityScreen}
         options={nativeHeaderScreenOptions}
       />
 

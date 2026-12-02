@@ -1,13 +1,13 @@
 import { createNativeBottomTabNavigator } from '@react-navigation/bottom-tabs/unstable';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useMemo, useRef } from 'react';
-import { Platform } from 'react-native';
+import { ImageSourcePropType, Platform } from 'react-native';
 import { LoadingSpinner } from '@tloncorp/ui';
 import { View, getTokenValue, useTheme } from 'tamagui';
 
 import SettingsScreen from '../features/settings/SettingsScreen';
-import { ActivityScreen } from '../features/top/ActivityScreen';
 import ChannelScreen from '../features/top/ChannelScreen';
+import { PinnedTabScreen } from '../features/top/PinnedTabScreen';
 import ChatListScreen from '../features/top/ChatListScreen';
 import * as store from '@tloncorp/shared/store';
 
@@ -15,13 +15,21 @@ import { useWarmBotSettingsCard } from '../features/settings/bot/useWarmBotSetti
 import { useAgentOnboardingLandingConsumer } from '../features/top/useAgentOnboardingLandingConsumer';
 import { useAgentOnboardingInviteConsumer } from '../features/top/useAgentOnboardingInviteConsumer';
 import { useBotDmTab } from '../hooks/useBotDmTab';
+import {
+  type TabBarPinTarget,
+  useShownTabBarPins,
+  useTabBarPinTarget,
+  useUnseenActivityCount,
+} from '../hooks/useTabBarPins';
 import { useCalm, useContact } from '../ui/contexts/appDataContext';
+import { useGroupTitle } from '../ui/utils/channelUtils';
 import { useSigilColors } from '../ui/utils/colorUtils';
 import {
   didRestoreNavigation,
   getRestoredTopLevelTab,
 } from './navigationRestore';
 import {
+  PINNED_TABS,
   TOP_LEVEL_TABS,
   getTopLevelTabRoute,
   isAtColdStartPosition,
@@ -33,7 +41,7 @@ import { BotTabIconSpec, useBotTabIcon } from './useBotTabIcon';
 
 const Tabs = createNativeBottomTabNavigator<TopLevelTabParamList>();
 
-type TabIconName = 'bot' | 'workspaces' | 'activity' | 'settings';
+type TabIconName = 'bot' | 'workspaces' | 'settings';
 
 const tabIcons = {
   bot: {
@@ -43,10 +51,6 @@ const tabIcons = {
   workspaces: {
     regular: require('./assets/tab-home.png'),
     selected: require('./assets/tab-home-filled.png'),
-  },
-  activity: {
-    regular: require('./assets/tab-activity.png'),
-    selected: require('./assets/tab-activity.png'),
   },
   settings: {
     regular: require('./assets/tab-settings.png'),
@@ -59,6 +63,87 @@ function tabIcon(name: TabIconName, focused: boolean) {
     type: 'image' as const,
     source: focused ? tabIcons[name].selected : tabIcons[name].regular,
   };
+}
+
+const channelTabIcons: Record<string, ImageSourcePropType> = {
+  chat: require('./assets/tab-channel-chat.png'),
+  notes: require('./assets/tab-channel-notes.png'),
+  notebook: require('./assets/tab-channel-notebook.png'),
+  gallery: require('./assets/tab-channel-gallery.png'),
+  buckets: require('./assets/tab-channel-buckets.png'),
+};
+
+/**
+ * A pinned tab's icon, title and dot. A group shows its picture, or its
+ * initial on its color; a channel shows its kind, tinted like the other tabs.
+ */
+function usePinnedTab(id: string | undefined) {
+  const target = useTabBarPinTarget(id);
+  const group = target?.group ?? null;
+  const groupTitle = useGroupTitle(group);
+  const colors = useSigilColors(group?.iconImageColor ?? null);
+  const imageUrl = group?.iconImage?.endsWith('.svg') ? null : group?.iconImage;
+  const spec = useMemo<BotTabIconSpec | null>(
+    () =>
+      !target?.isGroup
+        ? null
+        : imageUrl
+          ? { kind: 'image', url: imageUrl }
+          : {
+              kind: 'initial',
+              text: groupTitle ?? '',
+              backgroundColor: colors.backgroundColor,
+              foregroundColor: colors.foregroundColor,
+            },
+    [
+      colors.backgroundColor,
+      colors.foregroundColor,
+      groupTitle,
+      imageUrl,
+      target?.isGroup,
+    ]
+  );
+  const groupIcon = useBotTabIcon(spec);
+  const channelHasUnread = store.useChannelHasUnread(
+    target && !target.isGroup ? target.channel?.id : undefined
+  );
+  const { data: groupUnread } = store.useGroupUnread({
+    groupId: target?.isGroup ? (group?.id ?? '') : '',
+  });
+  const hasUnread = target?.isGroup
+    ? (groupUnread?.count ?? 0) > 0 || !!groupUnread?.notify
+    : channelHasUnread;
+  return { target, groupIcon, hasUnread, groupTitle };
+}
+
+function pinnedTabIcon(
+  { target, groupIcon }: ReturnType<typeof usePinnedTab>,
+  focused: boolean
+) {
+  if (target?.isGroup) {
+    return groupIcon
+      ? {
+          type: 'image' as const,
+          source: focused ? groupIcon.selected : groupIcon.regular,
+          tinted: false,
+        }
+      : tabIcon('workspaces', focused);
+  }
+  return {
+    type: 'image' as const,
+    source:
+      channelTabIcons[target?.channel?.type ?? 'chat'] ?? channelTabIcons.chat,
+  };
+}
+
+function pinnedTabTitle(
+  target: TabBarPinTarget | null,
+  groupTitle: string | null | undefined
+) {
+  return (
+    (target?.isGroup ? groupTitle : target?.channel?.title) ||
+    TOP_LEVEL_TABS.PinnedTab1.title
+  );
 }
 
 export function TopLevelTabNavigator() {
@@ -105,11 +190,14 @@ export function TopLevelTabNavigator() {
   const botDmHasUnread = store.useChannelHasUnread(
     botDm.enabled ? botDm.channelId : undefined
   );
-  // What the Activity tab badges: the bot DM already badges its own tab, so
-  // one message never lights both.
-  const unseenActivityCount = store.useUnreadUnseenActivityCount({
-    excludeChannelId: botDm.enabled ? botDm.channelId : undefined,
-  });
+  const pins = useShownTabBarPins();
+  const pinnedTabs = [
+    usePinnedTab(pins[0]),
+    usePinnedTab(pins[1]),
+    usePinnedTab(pins[2]),
+  ];
+  // Activity lives behind a bell on Workspaces, so Workspaces carries its dot.
+  const unseenActivityCount = useUnseenActivityCount();
   // A blank native badge draws as a small dot beneath the tab's icon — our
   // react-native-screens patch; iOS before 26 keeps UIKit's corner pill.
   // Undefined removes it.
@@ -232,18 +320,26 @@ export function TopLevelTabNavigator() {
         options={{
           title: TOP_LEVEL_TABS.ChatList.title,
           tabBarIcon: ({ focused }) => tabIcon('workspaces', focused),
-        }}
-      />
-      <Tabs.Screen
-        name="Activity"
-        component={ActivityScreen}
-        options={{
-          title: TOP_LEVEL_TABS.Activity.title,
-          tabBarIcon: ({ focused }) => tabIcon('activity', focused),
           tabBarBadge: dot(unseenActivityCount > 0),
           tabBarBadgeStyle,
         }}
       />
+      {PINNED_TABS.slice(0, pins.length).map((name, index) => {
+        const pinned = pinnedTabs[index];
+        return (
+          <Tabs.Screen
+            key={name}
+            name={name}
+            component={PinnedTabScreen}
+            options={{
+              title: pinnedTabTitle(pinned.target, pinned.groupTitle),
+              tabBarIcon: ({ focused }) => pinnedTabIcon(pinned, focused),
+              tabBarBadge: dot(pinned.hasUnread),
+              tabBarBadgeStyle,
+            }}
+          />
+        );
+      })}
       <Tabs.Screen
         name="Settings"
         component={SettingsScreen}

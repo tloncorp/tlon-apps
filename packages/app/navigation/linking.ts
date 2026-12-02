@@ -22,10 +22,10 @@ export const getMobileLinkingConfig = (
             screens: {
               BotChat: 'bot',
               ChatList: 'ChatList',
-              Activity: 'activity',
               Settings: 'settings',
             },
           },
+          Activity: 'activity',
           Contacts: 'contacts',
           DM: {
             path: 'dm/:channelId/:selectedPostId?',

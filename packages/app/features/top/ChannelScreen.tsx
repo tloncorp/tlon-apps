@@ -29,6 +29,7 @@ import type {
   ChannelScreenParamList,
   RootStackParamList,
 } from '../../navigation/types';
+import { isChannelTab } from '../../navigation/topLevelTabs';
 import { useRootNavigation, useUsesRootStack } from '../../navigation/utils';
 import {
   useOpenScheduledTasks,
@@ -67,7 +68,14 @@ const logger = createDevLogger('ChannelScreen', false);
 type Props = {
   route: RouteProp<
     ChannelScreenParamList,
-    'Channel' | 'DM' | 'GroupDM' | 'ChannelRoot' | 'BotChat'
+    | 'Channel'
+    | 'DM'
+    | 'GroupDM'
+    | 'ChannelRoot'
+    | 'BotChat'
+    | 'PinnedTab1'
+    | 'PinnedTab2'
+    | 'PinnedTab3'
   >;
   navigation: NativeStackNavigationProp<RootStackParamList, 'Channel'>;
 };
@@ -94,9 +102,9 @@ export default function ChannelScreen(props: Props) {
     });
     return () => cancelAnimationFrame(frame);
   }, [disableTransition, props.navigation]);
-  // The bot tab renders this screen directly, where there is nothing to go
-  // back to and no stack of its own to push onto.
-  const isTabRoot = props.route.name === 'BotChat';
+  // The bot's tab and pinned tabs render this screen directly, where there is
+  // nothing to go back to and no stack of its own to push onto.
+  const isTabRoot = isChannelTab(props.route.name);
   const [currentChannelId, setCurrentChannelId] = React.useState(channelId);
 
   useEffect(() => {
@@ -657,19 +665,25 @@ export default function ChannelScreen(props: Props) {
   const usesRootStack = useUsesRootStack();
   const openProjectPanel = useCallback(() => {
     if (groupId) {
-      navigationRef.current.navigate('ProjectPanel', {
+      navigation.navigate('ProjectPanel', {
         groupId,
         channelId: currentChannelId,
+        fromTab: isTabRoot || undefined,
       });
     }
-  }, [currentChannelId, groupId]);
+  }, [currentChannelId, groupId, isTabRoot, navigation]);
   const handlePressProjectPanel = useCallback(() => {
     resetProjectPanelDrag();
     openProjectPanel();
   }, [openProjectPanel]);
   const handlePressProjectPin = useCallback(
     (pinned: db.Channel) => {
-      if (usesRootStack) {
+      if (isTabRoot) {
+        navigation.navigate('Channel', {
+          channelId: pinned.id,
+          groupId: pinned.groupId ?? undefined,
+        });
+      } else if (usesRootStack) {
         // Push rather than navigate: this screen is the same route, and
         // navigating would change its channel instead of covering it.
         navigationRef.current.push('Channel', {
@@ -680,7 +694,7 @@ export default function ChannelScreen(props: Props) {
         navigateToChannel(pinned);
       }
     },
-    [navigateToChannel, usesRootStack]
+    [isTabRoot, navigateToChannel, navigation, usesRootStack]
   );
   const { onPressManageChannels } = chatOptionsNavProps;
   const handleAddProjectChannel = useCallback(() => {

@@ -13,9 +13,17 @@ export const TOP_LEVEL_TABS = {
     title: 'Workspaces',
     analyticsLabel: 'Workspaces',
   },
-  Activity: {
-    title: 'Activity',
-    analyticsLabel: 'Activity',
+  PinnedTab1: {
+    title: 'Pinned',
+    analyticsLabel: 'Pinned',
+  },
+  PinnedTab2: {
+    title: 'Pinned',
+    analyticsLabel: 'Pinned',
+  },
+  PinnedTab3: {
+    title: 'Pinned',
+    analyticsLabel: 'Pinned',
   },
   Settings: {
     title: 'Settings',
@@ -25,6 +33,15 @@ export const TOP_LEVEL_TABS = {
   TopLevelTabName,
   { title: string; analyticsLabel: string }
 >;
+
+export const PINNED_TABS = ['PinnedTab1', 'PinnedTab2', 'PinnedTab3'] as const;
+
+/** A tab that shows a channel itself: the bot's, or a pinned one. */
+export function isChannelTab(name: string) {
+  return (
+    name === 'BotChat' || (PINNED_TABS as readonly string[]).includes(name)
+  );
+}
 
 export function trackTopLevelTabSelection(tab: TopLevelTabName) {
   trackEvent(AnalyticsEvent.NavigationTabSelected, {
