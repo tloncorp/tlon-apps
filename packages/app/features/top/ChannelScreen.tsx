@@ -668,10 +668,9 @@ export default function ChannelScreen(props: Props) {
       navigation.navigate('ProjectPanel', {
         groupId,
         channelId: currentChannelId,
-        fromTab: isTabRoot || undefined,
       });
     }
-  }, [currentChannelId, groupId, isTabRoot, navigation]);
+  }, [currentChannelId, groupId, navigation]);
   const handlePressProjectPanel = useCallback(() => {
     resetProjectPanelDrag();
     openProjectPanel();

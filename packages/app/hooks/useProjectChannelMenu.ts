@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import type { HoldMenuItem } from '../ui/components/HoldMenu';
 import { useChatOptions } from '../ui/contexts/chatOptions';
 import { useProjectPinActions } from './useProjectPinActions';
+import { useTabBarPinToggle } from './useTabBarPins';
 
 /** What holding a project's channel offers, in its panel or pinned to its chat. */
 export function useProjectChannelMenu({
@@ -19,6 +20,12 @@ export function useProjectChannelMenu({
 }): HoldMenuItem[] {
   const { onPressChatDetails } = useChatOptions();
   const pinActions = useProjectPinActions({ channel, group });
+  // The side nav is where a phone lists a workspace's channels, so it is
+  // where one is put on the tab bar.
+  const tabBarToggle = useTabBarPinToggle(
+    from === 'panel' ? channel.id : undefined,
+    { title: channel.title || 'this channel' }
+  );
   const channelId = channel.id;
   const groupId = group?.id;
 
@@ -53,6 +60,18 @@ export function useProjectChannelMenu({
         icon,
         onPress: action,
       }));
-    return from === 'pin' ? [...pins, info] : [...pins, markRead, info];
-  }, [channelId, from, groupId, onPressChatDetails, pinActions]);
+    const tabBar: HoldMenuItem[] = tabBarToggle
+      ? [
+          {
+            key: 'tabBar',
+            title: tabBarToggle.title,
+            icon: 'Home',
+            onPress: tabBarToggle.action,
+          },
+        ]
+      : [];
+    return from === 'pin'
+      ? [...pins, info]
+      : [...pins, ...tabBar, markRead, info];
+  }, [channelId, from, groupId, onPressChatDetails, pinActions, tabBarToggle]);
 }

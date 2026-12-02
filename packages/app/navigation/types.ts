@@ -58,8 +58,6 @@ export type RootStackParamList = {
     groupId: string;
     /** The channel the panel was opened from. */
     channelId: string;
-    /** That channel is a tab's, so a channel picked opens above the tabs. */
-    fromTab?: boolean;
   };
   ChannelSearch: {
     channelId: string;

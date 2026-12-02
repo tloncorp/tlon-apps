@@ -29,7 +29,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'ProjectPanel'>;
 
 /** A project's channels, over the channel the panel was opened from. */
 export function ProjectPanelScreen({ route, navigation }: Props) {
-  const { groupId, channelId, fromTab } = route.params;
+  const { groupId, channelId } = route.params;
   const { navigateToGroup } = useRootNavigation();
 
   const handleClosed = useCallback(() => {
@@ -47,7 +47,6 @@ export function ProjectPanelScreen({ route, navigation }: Props) {
         <ProjectPanelContent
           groupId={groupId}
           channelId={channelId}
-          fromTab={!!fromTab}
           navigation={navigation}
           close={close}
         />
@@ -59,13 +58,11 @@ export function ProjectPanelScreen({ route, navigation }: Props) {
 function ProjectPanelContent({
   groupId,
   channelId,
-  fromTab,
   navigation,
   close,
 }: {
   groupId: string;
   channelId: string;
-  fromTab: boolean;
   navigation: Props['navigation'];
   close: (then?: () => void) => void;
 }) {
@@ -121,13 +118,12 @@ function ProjectPanelContent({
             mainChatId,
             channelId: channel.id,
             mainChatInTab:
-              fromTab ||
-              (!!tabPin && (tabPin === groupId || tabPin === mainChatId)),
+              !!tabPin && (tabPin === groupId || tabPin === mainChatId),
           })
         );
       });
     },
-    [channelId, close, fromTab, groupId, mainChatId, navigation, pins, reset]
+    [channelId, close, groupId, mainChatId, navigation, pins, reset]
   );
 
   // These take the panel's place, so going back from them returns to the

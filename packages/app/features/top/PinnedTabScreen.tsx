@@ -1,4 +1,7 @@
+import { NavigationContext } from '@react-navigation/native';
+import type * as db from '@tloncorp/shared/db';
 import { LoadingSpinner, Text } from '@tloncorp/ui';
+import { useContext } from 'react';
 import { View, YStack } from 'tamagui';
 
 import {
@@ -7,6 +10,7 @@ import {
   useTabBarPinToggle,
 } from '../../hooks/useTabBarPins';
 import { PINNED_TABS } from '../../navigation/topLevelTabs';
+import { useInstalledNavigationOptions } from '../../navigation/useInstalledNavigationOptions';
 import { Button } from '../../ui';
 import ChannelScreen from './ChannelScreen';
 
@@ -26,6 +30,17 @@ export function PinnedTabScreen({ route, navigation }: Props) {
   const pinId = pins[slot];
   const { target, isGone } = useTabBarPinState(pinId);
   const channelId = target?.openChannelId;
+  // Tabs share one native header, which chats and notebooks fill in. A
+  // gallery, bulletin or bucket draws its own, so the shared one has to go
+  // or the last tab's stays over it.
+  const channelType =
+    target?.channel?.type ??
+    target?.group?.channels?.find((channel) => channel.id === channelId)?.type;
+  useInstalledNavigationOptions(
+    useContext(NavigationContext),
+    hiddenHeader,
+    !!channelType && !fillsNativeHeader(channelType)
+  );
 
   if (isGone || (target && !channelId)) {
     return (
@@ -93,5 +108,14 @@ function NothingToOpen({
         />
       ) : null}
     </YStack>
+  );
+}
+
+const hiddenHeader = { headerShown: false };
+
+/** The channel kinds whose screen fills the shared native header. */
+function fillsNativeHeader(type: db.ChannelType) {
+  return (
+    type === 'chat' || type === 'dm' || type === 'groupDm' || type === 'notes'
   );
 }
