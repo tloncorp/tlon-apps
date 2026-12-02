@@ -1,4 +1,3 @@
-import { Text } from '@tloncorp/ui';
 import { useCallback, useState } from 'react';
 import { View, YStack, getTokenValue } from 'tamagui';
 
@@ -9,23 +8,12 @@ interface GroupTitleInputSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmitTitle: (title: string) => void;
-  title?: string;
-  subtitle?: string;
-  placeholder?: string;
-  submitLabel?: string;
-  /** Also on phones, where the keyboard otherwise waits for a tap. */
-  autoFocus?: boolean;
 }
 
 export function GroupTitleInputSheet({
   open,
   onOpenChange,
   onSubmitTitle,
-  title: sheetTitle = 'Name your workspace',
-  subtitle = 'Choose a name for your workspace',
-  placeholder = 'Workspace name',
-  submitLabel = 'Next',
-  autoFocus = false,
 }: GroupTitleInputSheetProps) {
   const bottom = useSheetBottomInset();
   const isWindowNarrow = useIsWindowNarrow();
@@ -48,33 +36,19 @@ export function GroupTitleInputSheet({
     [onOpenChange]
   );
 
-  // A phone sheet's header keeps its subtitle to one line, and this one can
-  // need two.
-  const header = isWindowNarrow ? (
-    <YStack>
-      <ActionSheet.SimpleHeader title={sheetTitle} />
-      <Text
-        size="$label/m"
-        color="$tertiaryText"
-        // The header row is taller than its title.
-        marginTop={-18}
-        marginBottom={0}
-        paddingHorizontal={40}
-        paddingBottom="$m"
-      >
-        {subtitle}
-      </Text>
-    </YStack>
-  ) : (
-    <ActionSheet.SimpleHeader title={sheetTitle} subtitle={subtitle} />
+  const header = (
+    <ActionSheet.SimpleHeader
+      title="Name your workspace"
+      subtitle="Choose a name for your workspace"
+    />
   );
 
   const input = (
     <TextInput
-      placeholder={placeholder}
+      placeholder="Workspace name"
       value={title}
       onChangeText={setTitle}
-      autoFocus={autoFocus || !isWindowNarrow}
+      autoFocus={!isWindowNarrow}
       onSubmitEditing={handleNext}
       returnKeyType="next"
     />
@@ -85,7 +59,7 @@ export function GroupTitleInputSheet({
       preset="primary"
       disabled={!title.trim()}
       onPress={handleNext}
-      label={submitLabel}
+      label="Next"
       centered
     />
   );

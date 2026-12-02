@@ -286,9 +286,10 @@ export function getDesktopGroupInvitePreviewProps(routeParams: unknown) {
 type StackRouteLike = { key?: string; name: string; params?: object };
 
 /**
- * The stack after picking a channel in a project's side panel: the panel is
+ * The stack after picking a channel in a workspace's side panel: the panel is
  * gone, the main chat is underneath, and the channel is on top of it. Routes
- * that stay keep their keys, so their screens aren't remounted.
+ * that stay keep their keys, so their screens aren't remounted. A workspace
+ * without a chat has nothing underneath.
  */
 export function getProjectChannelStack<R extends StackRouteLike>(
   routes: readonly R[],
@@ -296,8 +297,17 @@ export function getProjectChannelStack<R extends StackRouteLike>(
     groupId,
     mainChatId,
     channelId,
-  }: { groupId: string; mainChatId: string; channelId: string }
+  }: { groupId: string; mainChatId: string | undefined; channelId: string }
 ) {
+  if (!mainChatId) {
+    return [
+      ...routes.filter((route) => route.name === 'MainTabs'),
+      {
+        name: 'Channel' as const,
+        params: { channelId, groupId },
+      },
+    ];
+  }
   const channelRoute = (id: string) => ({
     name: 'Channel' as const,
     params: { channelId: id, groupId },

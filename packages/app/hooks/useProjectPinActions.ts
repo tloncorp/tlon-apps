@@ -9,15 +9,15 @@ import { useCurrentUserId } from './useCurrentUser';
 import { useProjectMainChat } from './useProjectWorkspace';
 
 interface ProjectPinAction {
-  id: 'pin' | 'unpin' | 'moveToFront';
+  id: 'pin' | 'unpin' | 'moveToFront' | 'setMainChat';
   title: string;
   icon: IconType;
   action: () => void;
 }
 
 /**
- * What an admin can do about a channel's place in its project's pins. Empty
- * for anyone else, and outside a project.
+ * What an admin can do about a channel's place in its workspace: its pins,
+ * and which chat the workspace opens on. Empty for anyone else.
  */
 export function useProjectPinActions({
   channel,
@@ -52,17 +52,29 @@ export function useProjectPinActions({
           message:
             error instanceof logic.ProjectPinLimitError
               ? error.message
-              : 'Could not change the pinned channels.',
+              : 'Could not change the workspace.',
         });
       });
     },
     [showToast]
   );
 
+  const isChat = channel.type === 'chat';
+
   return useMemo(() => {
     if (!canPin || !groupId) {
       return [];
     }
+    const setMain: ProjectPinAction[] = isChat
+      ? [
+          {
+            id: 'setMainChat',
+            title: 'Set as main chat',
+            icon: 'Home',
+            action: () => run(store.setMainChat(groupId, channelId)),
+          },
+        ]
+      : [];
     if (pinIndex < 0) {
       return [
         {
@@ -71,6 +83,7 @@ export function useProjectPinActions({
           icon: 'Pin',
           action: () => run(store.pinChannelToProject(groupId, channelId)),
         },
+        ...setMain,
       ];
     }
     const unpin: ProjectPinAction = {
@@ -80,7 +93,7 @@ export function useProjectPinActions({
       action: () => run(store.unpinChannelFromProject(groupId, channelId)),
     };
     return pinIndex === 0
-      ? [unpin]
+      ? [unpin, ...setMain]
       : [
           {
             id: 'moveToFront',
@@ -89,6 +102,7 @@ export function useProjectPinActions({
             action: () => run(store.moveProjectPinToFront(groupId, channelId)),
           },
           unpin,
+          ...setMain,
         ];
-  }, [canPin, channelId, groupId, pinIndex, run]);
+  }, [canPin, channelId, groupId, isChat, pinIndex, run]);
 }

@@ -9,7 +9,7 @@ import {
   getProjectPinnedChannels,
   getVisibleProjectPins,
   projectHasUnreads,
-  withProjectLayout,
+  withMainChat,
   withProjectPin,
   withProjectPinFirst,
   withoutProjectPin,
@@ -29,7 +29,7 @@ function project(
   order?: string[]
 ) {
   return {
-    blob: JSON.stringify({ version: 2, layout: 'project', ...config }),
+    blob: JSON.stringify({ version: 2, ...config }),
     channels,
     navSections: order
       ? [
@@ -45,14 +45,18 @@ function project(
 }
 
 describe('getProjectMainChat', () => {
-  test('is null for a group that is not a project', () => {
+  test('is the first chat of a group without a config', () => {
     expect(getProjectMainChat(null)).toBeNull();
     expect(
-      getProjectMainChat({ blob: null, channels: [main], navSections: [] })
-    ).toBeNull();
+      getProjectMainChat({
+        blob: null,
+        channels: [notes, main],
+        navSections: [],
+      })?.id
+    ).toBe(main.id);
   });
 
-  test('is the chat the project names', () => {
+  test('is the chat an admin set', () => {
     expect(
       getProjectMainChat(project({ mainChat: talk.id }, [main, talk]))?.id
     ).toBe(talk.id);
@@ -90,11 +94,11 @@ describe('getProjectPinnedChannels', () => {
     ]);
   });
 
-  test('ignores pins on a group that is not a project', () => {
+  test('is empty for a group without a config', () => {
     expect(
       getProjectPinnedChannels({
-        blob: JSON.stringify({ version: 2, pins: [talk.id] }),
-        channels: [main, talk],
+        blob: null,
+        channels: [main],
         navSections: [],
       })
     ).toEqual([]);
@@ -133,9 +137,8 @@ describe('config updates', () => {
   const config = { version: 2 as const, instructions: 'Be brief.' };
 
   test('keep the rest of the document', () => {
-    expect(withProjectLayout(config, main.id)).toEqual({
+    expect(withMainChat(config, main.id)).toEqual({
       ...config,
-      layout: 'project',
       mainChat: main.id,
     });
     expect(withProjectPin(config, talk.id)).toEqual({

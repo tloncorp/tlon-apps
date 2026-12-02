@@ -19,7 +19,6 @@ import { View, YStack } from 'tamagui';
 
 import useGroupSearch from '../../hooks/useGroupSearch';
 import { AGENT_SHIP_OVERRIDE } from '../../lib/envVars';
-import { useFeatureFlag } from '../../lib/featureFlags';
 import { useRootNavigation } from '../../navigation/utils';
 import {
   Action,
@@ -42,19 +41,17 @@ import {
   GroupTypeSelectionSheet,
 } from '../groups/GroupTypeSelectionSheet';
 
-type ChatType = 'dm' | 'group' | 'agent' | 'project' | 'joinGroup';
+type ChatType = 'dm' | 'group' | 'agent' | 'joinGroup';
 type Step =
   | 'initial'
   | 'selectType'
   | 'selectGroupType'
   | 'setGroupTitle'
-  | 'setProjectTitle'
   | `create${Capitalize<ChatType>}`;
 
 export type CreateChatParams =
   | { type: 'dm'; contactId: string }
   | { type: 'agent' }
-  | { type: 'project'; title: string }
   | {
       type: 'group';
       contactIds: string[];
@@ -72,8 +69,7 @@ const logger = createDevLogger('CreateChatSheet', true);
 function createTypeActions(
   onSelectType: (type: ChatType) => void,
   hasAgent: boolean,
-  isWindowNarrow: boolean,
-  projectsEnabled: boolean
+  isWindowNarrow: boolean
 ): Action[] {
   // A workspace is what this flow is for on mobile, so it leads, and the bare
   // group option is dropped there: every group onboarding cares about comes
@@ -87,17 +83,6 @@ function createTypeActions(
       description: CHAT_TYPE_CONFIG.agent.actionDescription,
       action: () => onSelectType('agent'),
       startIcon: <ListItem.SystemIcon icon="SmushStar" />,
-    });
-  }
-
-  // A project always has the bot in it, so it needs one as New Workspace does.
-  if (hasAgent && projectsEnabled) {
-    actions.push({
-      title: CHAT_TYPE_CONFIG.project.actionTitle,
-      description: CHAT_TYPE_CONFIG.project.actionDescription,
-      action: () => onSelectType('project'),
-      startIcon: <ListItem.SystemIcon icon="RightSidebar" />,
-      testID: 'CreateProjectAction',
     });
   }
 
@@ -140,12 +125,6 @@ const CHAT_TYPE_CONFIG = {
     subtitle: '',
     actionTitle: 'New Workspace',
     actionDescription: 'Start a new chat with your Tlonbot',
-  },
-  project: {
-    title: 'Name your project',
-    subtitle: 'It starts with you and Tlonbot. You can invite people later.',
-    actionTitle: 'New project',
-    actionDescription: 'One main chat, the rest in a side panel',
   },
   joinGroup: {
     title: 'Join a workspace',
@@ -425,7 +404,7 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
           setSelectedTemplateId(undefined);
           setGroupTitle(undefined);
           setSelectedContactIds([]);
-        } else if (params.type === 'agent' || params.type === 'project') {
+        } else if (params.type === 'agent') {
           setStep('selectType');
         }
       } finally {
@@ -443,8 +422,6 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
       if (type === 'agent') {
         setStep('createAgent');
         void handleSubmit({ type: 'agent' });
-      } else if (type === 'project') {
-        setStep('setProjectTitle');
       } else if (type === 'group') {
         setStep('selectGroupType');
       } else {
@@ -475,26 +452,6 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
       handleSubmit({ type: 'dm', contactId });
     },
     [handleSubmit]
-  );
-
-  const handleProjectTitleSubmitted = useCallback(
-    (title: string) => {
-      setStep('createProject');
-      void handleSubmit({ type: 'project', title });
-    },
-    [handleSubmit]
-  );
-  const projectTitleSheet = (
-    <GroupTitleInputSheet
-      open={step === 'setProjectTitle'}
-      onOpenChange={handleOpenChange}
-      onSubmitTitle={handleProjectTitleSubmitted}
-      title={CHAT_TYPE_CONFIG.project.title}
-      subtitle={CHAT_TYPE_CONFIG.project.subtitle}
-      placeholder="Project name"
-      autoFocus
-      submitLabel="Create"
-    />
   );
 
   const handlePressCreateGroup = useCallback(async () => {
@@ -542,7 +499,6 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
         onOpenChange={handleOpenChange}
         onSubmitTitle={handleTitleSubmitted}
       />
-      {projectTitleSheet}
       <ActionSheet
         open={step === 'createJoinGroup'}
         onOpenChange={handleOpenChange}
@@ -594,7 +550,6 @@ export const CreateChatSheet = forwardRef(function CreateChatSheet(
         onOpenChange={handleOpenChange}
         onSubmitTitle={handleTitleSubmitted}
       />
-      {projectTitleSheet}
       <CreateChatInviteSheet
         open={step === 'createDm' || step === 'createGroup'}
         onOpenChange={handleOpenChange}
@@ -620,16 +575,9 @@ function TypeSelectionContent({
   const isWindowNarrow = useIsWindowNarrow();
   const { value: hasAgent } = db.hostingBotEnabled.useStorageItem();
   const hasAvailableAgent = Boolean(AGENT_SHIP_OVERRIDE) || hasAgent;
-  const [projectsEnabled] = useFeatureFlag('projectWorkspaces');
   const actions = useMemo(
-    () =>
-      createTypeActions(
-        onSelectType,
-        hasAvailableAgent,
-        isWindowNarrow,
-        projectsEnabled
-      ),
-    [hasAvailableAgent, isWindowNarrow, onSelectType, projectsEnabled]
+    () => createTypeActions(onSelectType, hasAvailableAgent, isWindowNarrow),
+    [hasAvailableAgent, isWindowNarrow, onSelectType]
   );
   return (
     <>
@@ -808,36 +756,41 @@ function useCreateChat() {
                 requestId,
               });
               navigateToChannel(furnishing.chatChannel);
-              finishFurnishingInBackground({
-                furnishing,
-                ownerId,
-                onError: setCreateChatError,
-              });
+              void furnishing.complete
+                .then((completed) => {
+                  completed.tail.catch((error) => {
+                    logger.trackError(
+                      'Agent group standing repair failed; scheduling retry',
+                      error
+                    );
+                    void retryLaterAgentGroupFurnishing({
+                      agentShipId: AGENT_SHIP_OVERRIDE || undefined,
+                      groupId: completed.group.id,
+                      ownerId,
+                    });
+                  });
+                })
+                .catch((error) => {
+                  logger.trackError(
+                    'Agent group setup failed after opening',
+                    error
+                  );
+                  setCreateChatError(
+                    error instanceof Error
+                      ? error.message
+                      : 'The Tlonbot workspace could not finish setup.'
+                  );
+                  void retryLaterAgentGroupFurnishing({
+                    agentShipId: AGENT_SHIP_OVERRIDE || undefined,
+                    groupId: furnishing.group.id,
+                    ownerId,
+                  });
+                });
             })().finally(() => {
               agentQuickStartRef.current = null;
             });
           }
           await agentQuickStartRef.current;
-        } else if (params.type === 'project') {
-          const ownerId = api.getCurrentUserId();
-          const project = await store.startProjectWorkspace({
-            title: params.title,
-            agentShipId: AGENT_SHIP_OVERRIDE || undefined,
-            requestId: getRandomId(),
-          });
-          navigateToChannel(project.chatChannel);
-          if (!project.isProject) {
-            Alert.alert(
-              'Not a project yet',
-              'Your workspace is ready, but it could not be set up as a project. Opening it again will try again.'
-            );
-          }
-          finishFurnishingInBackground({
-            furnishing: project,
-            ownerId,
-            skipNotebook: true,
-            onError: setCreateChatError,
-          });
         } else {
           // Check if a template was selected
           let group: db.Group;
@@ -871,56 +824,14 @@ function useCreateChat() {
   return { isCreatingChat, createChatError, createChat };
 }
 
-/** Follow a workspace's setup after its chat is open, retrying what fails. */
-function finishFurnishingInBackground({
-  furnishing,
-  ownerId,
-  skipNotebook,
-  onError,
-}: {
-  furnishing: store.AgentGroupFurnishingStart;
-  ownerId: string;
-  skipNotebook?: boolean;
-  onError: (message: string) => void;
-}) {
-  const retryLater = (groupId: string) =>
-    void retryLaterAgentGroupFurnishing({
-      agentShipId: AGENT_SHIP_OVERRIDE || undefined,
-      groupId,
-      ownerId,
-      skipNotebook,
-    });
-  void furnishing.complete
-    .then((completed) => {
-      completed.tail.catch((error) => {
-        logger.trackError(
-          'Agent group standing repair failed; scheduling retry',
-          error
-        );
-        retryLater(completed.group.id);
-      });
-    })
-    .catch((error) => {
-      logger.trackError('Agent group setup failed after opening', error);
-      onError(
-        error instanceof Error
-          ? error.message
-          : 'The Tlonbot workspace could not finish setup.'
-      );
-      retryLater(furnishing.group.id);
-    });
-}
-
 async function retryLaterAgentGroupFurnishing({
   agentShipId,
   groupId,
   ownerId,
-  skipNotebook,
 }: {
   agentShipId?: string;
   groupId: string;
   ownerId: string;
-  skipNotebook?: boolean;
 }) {
   for (const delayMs of [30_000, 60_000]) {
     await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
@@ -929,7 +840,6 @@ async function retryLaterAgentGroupFurnishing({
       const repaired = await store.ensureAgentGroupFurnished({
         agentShipId,
         groupId,
-        skipNotebook,
       });
       await repaired.tail;
       return;

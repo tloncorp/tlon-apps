@@ -139,7 +139,7 @@ export interface ProjectPanelProps {
   library: db.Channel[];
   /** Channels the user can join but hasn't. */
   available: db.Channel[];
-  mainChatId: string;
+  mainChatId: string | undefined;
   currentChannelId: string;
   pinnedChannelIds: ReadonlySet<string>;
   canAddChannels: boolean;

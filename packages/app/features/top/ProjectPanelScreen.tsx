@@ -99,7 +99,7 @@ function ProjectPanelContent({
   const mainChatId = mainChat?.id;
   const handlePressChannel = useCallback(
     (channel: db.Channel) => {
-      if (!mainChatId || channel.id === channelId) {
+      if (channel.id === channelId) {
         close();
         return;
       }
@@ -193,7 +193,7 @@ function ProjectPanelContent({
     [channelId, chatSettingsNav]
   );
 
-  if (!group || !mainChatId) {
+  if (!group) {
     return null;
   }
 

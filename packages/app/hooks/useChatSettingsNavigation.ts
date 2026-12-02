@@ -2,6 +2,7 @@ import { NavigatorScreenParams, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useMutableRef } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
+import * as logic from '@tloncorp/shared/logic';
 import { useCallback } from 'react';
 import { Platform } from 'react-native';
 
@@ -9,7 +10,6 @@ import { getTopLevelTabRoute } from '../navigation/topLevelTabs';
 import type { RootStackParamList } from '../navigation/types';
 import { GroupSettingsStackParamList } from '../navigation/types';
 import { useRootNavigation, useTypedReset } from '../navigation/utils';
-import { getEnabledProjectMainChat } from './useProjectWorkspace';
 import { useIsWindowNarrow } from '../ui';
 
 export const useHandleGoBack = (
@@ -234,10 +234,9 @@ export const useChatSettingsNavigation = () => {
         return;
       }
 
-      // A project's main chat, or the first channel that isn't the one being
-      // left
-      const projectMainChat = getEnabledProjectMainChat(group);
-      const nextChannel = [projectMainChat, ...group.channels].find(
+      // The main chat, or the first channel that isn't the one being left
+      const mainChat = logic.getProjectMainChat(group);
+      const nextChannel = [mainChat, ...group.channels].find(
         (ch) => ch && ch.id !== leavingChannelId
       );
 

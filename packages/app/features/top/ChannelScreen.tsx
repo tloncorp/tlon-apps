@@ -702,13 +702,6 @@ export default function ChannelScreen(props: Props) {
   });
   const isProjectMainChat = project?.isMainChat ?? false;
 
-  // A project whose layout couldn't be written is tried again when opened.
-  useEffect(() => {
-    if (groupId) {
-      void store.finishProjectLayout(groupId);
-    }
-  }, [groupId]);
-
   const handleChatDetailsPressed = useCallback(() => {
     const groupId = channel?.groupId ?? group?.id;
     if (!groupId) return;

@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import type { ChannelProject } from '../ui/components/Channel/ProjectPinsBar';
 import { useProjectMainChat } from './useProjectWorkspace';
 
-/** A channel's project, or undefined when it isn't in one. */
+/** A channel's workspace, or undefined when it isn't in one. */
 export function useChannelProject({
   channel,
   group,
@@ -24,7 +24,7 @@ export function useChannelProject({
   const channelId = channel?.id;
 
   return useMemo(() => {
-    if (!mainChatId || !channelId || channel?.groupId !== group?.id) {
+    if (!group || !channelId || channel?.groupId !== group.id) {
       return undefined;
     }
     const isMainChat = channelId === mainChatId;

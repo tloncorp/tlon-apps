@@ -13,8 +13,6 @@ import { useGlobalSearch, useIsWindowNarrow } from '@tloncorp/ui';
 import { useCallback, useMemo } from 'react';
 import { Platform } from 'react-native';
 
-import { getEnabledProjectMainChat } from '../hooks/useProjectWorkspace';
-import { isEnabled } from '../lib/featureFlags';
 import { openExternalBotSettings } from '../utils/botSettings';
 
 import {
@@ -142,17 +140,11 @@ function useResetToChannel() {
               : [{ name: 'GroupChannels' as const, params: { groupId } }]),
             channelRoute,
           ]);
-        if (!isEnabled('projectWorkspaces')) {
-          resetOverIndex(undefined);
-          return;
-        }
-        // A project's index is its main chat.
+        // A workspace's index is its main chat.
         store
           .fetchGroup(groupId)
           .catch(() => null)
-          .then((group) =>
-            resetOverIndex(getEnabledProjectMainChat(group)?.id)
-          );
+          .then((group) => resetOverIndex(logic.getProjectMainChat(group)?.id));
       } else {
         const tab = getTab(navigationRef.current, lastOpenTab);
         logger.log('resetToChannel', { tab, channelId, options });
@@ -660,35 +652,27 @@ export async function getMainGroupRoute(
     usesRootStack ? null : db.lastVisitedChannelId(groupId).getValue(),
   ]);
 
-  const projectMainChat = getEnabledProjectMainChat(group);
+  const entryChannel = logic.getGroupEntryChannel(group);
 
   if (!usesRootStack) {
     return getDesktopGroupEntryRoute(
       groupId,
       group?.channels?.map((channel) => channel.id) ?? [],
-      lastVisitedChannelId ?? projectMainChat?.id ?? null
+      lastVisitedChannelId ?? entryChannel?.id ?? null
     );
   }
 
-  if (projectMainChat) {
+  if (entryChannel) {
     return {
       name: 'Channel',
-      params: { channelId: projectMainChat.id, groupId },
+      params: { channelId: entryChannel.id, groupId },
       pop: true,
     } as const;
   }
 
-  if (group && group.channels && group.channels.length === 1) {
-    return {
-      name: 'Channel',
-      params: { channelId: group.channels[0].id, groupId },
-      pop: true,
-    } as const;
-  } else {
-    return {
-      name: 'GroupChannels',
-      params: { groupId },
-      pop: true,
-    } as const;
-  }
+  return {
+    name: 'GroupChannels',
+    params: { groupId },
+    pop: true,
+  } as const;
 }

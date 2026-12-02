@@ -3,8 +3,8 @@ import { describe, expect, test } from 'vitest';
 import {
   WorkspaceConfigWriteError,
   parseWorkspaceConfigBlob,
-  readProjectLayout,
   readWorkspaceConfig,
+  readWorkspaceLayout,
   updateWorkspaceConfigBlob,
 } from './workspaceConfig';
 
@@ -158,15 +158,14 @@ describe('updateWorkspaceConfigBlob', () => {
   });
 });
 
-describe('readProjectLayout', () => {
+describe('readWorkspaceLayout', () => {
   const blob = (fields: Record<string, unknown>) =>
     JSON.stringify({ version: 2, ...fields });
 
-  test('reads a project', () => {
+  test('reads the main chat and pins', () => {
     expect(
-      readProjectLayout(
+      readWorkspaceLayout(
         blob({
-          layout: 'project',
           mainChat: 'chat/~zod/main',
           pins: ['notes/~zod/a', 'heap/~zod/b'],
         })
@@ -177,34 +176,36 @@ describe('readProjectLayout', () => {
     });
   });
 
-  test('is null without the project layout', () => {
-    expect(readProjectLayout(null)).toBeNull();
-    expect(readProjectLayout(blob({ instructions: 'Be brief.' }))).toBeNull();
-    expect(readProjectLayout(blob({ layout: 'board' }))).toBeNull();
+  test('is the default without a config', () => {
+    const none = { mainChat: null, pins: [] };
+    expect(readWorkspaceLayout(null)).toEqual(none);
+    expect(readWorkspaceLayout(blob({ instructions: 'Be brief.' }))).toEqual(
+      none
+    );
     expect(
-      readProjectLayout(JSON.stringify({ version: 3, layout: 'project' }))
-    ).toBeNull();
+      readWorkspaceLayout(
+        JSON.stringify({ version: 3, mainChat: 'chat/~zod/main' })
+      )
+    ).toEqual(none);
   });
 
   test('ignores values it cannot use and leaves the rest readable', () => {
     const bad = blob({
-      layout: 'project',
       mainChat: 7,
       pins: ['a', 3, '', 'a'],
       instructions: 'Be brief.',
     });
-    expect(readProjectLayout(bad)).toEqual({ mainChat: null, pins: ['a'] });
+    expect(readWorkspaceLayout(bad)).toEqual({ mainChat: null, pins: ['a'] });
     expect(readWorkspaceConfig(bad)?.instructions).toBe('Be brief.');
   });
 
   test('an update elsewhere keeps the layout, and an empty pin list is dropped', () => {
     const updated = updateWorkspaceConfigBlob(
-      blob({ layout: 'project', mainChat: 'chat/~zod/main', pins: [] }),
+      blob({ mainChat: 'chat/~zod/main', pins: [] }),
       (config) => ({ ...config, instructions: 'Be brief.' })
     );
     expect(JSON.parse(updated!)).toEqual({
       version: 2,
-      layout: 'project',
       mainChat: 'chat/~zod/main',
       instructions: 'Be brief.',
     });

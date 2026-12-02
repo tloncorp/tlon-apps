@@ -3,29 +3,11 @@ import * as domain from '@tloncorp/shared/domain';
 import * as logic from '@tloncorp/shared/logic';
 import { useMemo } from 'react';
 
-import { isEnabled, useFeatureFlag } from '../lib/featureFlags';
-
-/**
- * The chat a project workspace opens on, or null when the group is laid out
- * as an ordinary workspace: it isn't a project, or the flag is off.
- */
+/** The chat a workspace opens on, or null when it has none. */
 export function useProjectMainChat(
   group: db.Group | null | undefined
 ): db.Channel | null {
-  const [enabled] = useFeatureFlag('projectWorkspaces');
-  return useMemo(
-    () => (enabled ? logic.getProjectMainChat(group) : null),
-    [enabled, group]
-  );
-}
-
-/** Prefer `useProjectMainChat` in React. */
-export function getEnabledProjectMainChat(
-  group: db.Group | null | undefined
-): db.Channel | null {
-  return isEnabled('projectWorkspaces')
-    ? logic.getProjectMainChat(group)
-    : null;
+  return useMemo(() => logic.getProjectMainChat(group), [group]);
 }
 
 /** The bot a project was made with, or the one bot that can be told apart. */

@@ -1,15 +1,11 @@
-import {
-  PROJECT_WORKSPACE_LAYOUT,
-  readProjectLayout,
-} from '@tloncorp/api/client/workspaceConfig';
+import { readWorkspaceLayout } from '@tloncorp/api/client/workspaceConfig';
 import type { WorkspaceConfig } from '@tloncorp/api/client/workspaceConfig';
 
 import type * as db from '@tloncorp/api/types/models';
 
-// A project is a workspace that opens on one main chat and keeps its other
-// channels in a side panel. Which groups are projects, and what is pinned to
-// the main chat, lives in the group's workspace config. See
-// docs/tlon-apps/workspace-config.md.
+// A workspace opens on one main chat and keeps its other channels in a side
+// panel. Which chat that is, and what is pinned to it, lives in the group's
+// workspace config. See docs/tlon-apps/workspace-config.md.
 
 export const MAX_PROJECT_PINS = 8;
 const MAX_NARROW_PROJECT_PINS = 3;
@@ -37,17 +33,17 @@ export function getChannelsInNavOrder(group: ProjectGroup): db.Channel[] {
 }
 
 /**
- * The chat a project opens on: the one it names, or its first chat when that
- * one is gone or the user can't read it. Null when the group isn't a project
- * or has no chat to open.
+ * The chat a workspace opens on: the one an admin set, or its first chat when
+ * none is set, that one is gone, or the user can't read it. Null when the
+ * group has no chat to open.
  */
 export function getProjectMainChat(
   group: ProjectGroup | null | undefined
 ): db.Channel | null {
-  const layout = group ? readProjectLayout(group.blob) : null;
-  if (!group || !layout) {
+  if (!group) {
     return null;
   }
+  const layout = readWorkspaceLayout(group.blob);
   const chats = getChannelsInNavOrder(group).filter(
     (channel) => channel.type === 'chat'
   );
@@ -56,14 +52,27 @@ export function getProjectMainChat(
   );
 }
 
-/** The channels pinned to a project's main chat that the user can open. */
+/**
+ * The channel opening the group lands on: its main chat, or its first channel
+ * when it has no chat. Null when there is nothing to open.
+ */
+export function getGroupEntryChannel(
+  group: ProjectGroup | null | undefined
+): db.Channel | null {
+  if (!group) {
+    return null;
+  }
+  return getProjectMainChat(group) ?? getChannelsInNavOrder(group)[0] ?? null;
+}
+
+/** The channels pinned to a workspace's main chat that the user can open. */
 export function getProjectPinnedChannels(
   group: ProjectGroup | null | undefined
 ): db.Channel[] {
-  const layout = group ? readProjectLayout(group.blob) : null;
-  if (!group || !layout) {
+  if (!group) {
     return [];
   }
+  const layout = readWorkspaceLayout(group.blob);
   const mainChatId = getProjectMainChat(group)?.id;
   const byId = new Map(
     (group.channels ?? []).map((channel) => [channel.id, channel])
@@ -98,19 +107,22 @@ export function projectHasUnreads(
   );
 }
 
-/** A project's channels, split the way its side panel lists them. */
+/** A workspace's channels, split the way its side panel lists them. */
 export function getProjectChannelSections(
   group: ProjectGroup | null | undefined
 ): { chats: db.Channel[]; library: db.Channel[] } {
-  const mainChat = getProjectMainChat(group);
-  if (!group || !mainChat) {
+  if (!group) {
     return { chats: [], library: [] };
   }
+  const mainChat = getProjectMainChat(group);
   const others = getChannelsInNavOrder(group).filter(
-    (channel) => channel.id !== mainChat.id
+    (channel) => channel.id !== mainChat?.id
   );
   return {
-    chats: [mainChat, ...others.filter((channel) => channel.type === 'chat')],
+    chats: [
+      ...(mainChat ? [mainChat] : []),
+      ...others.filter((channel) => channel.type === 'chat'),
+    ],
     library: others.filter((channel) => channel.type !== 'chat'),
   };
 }
@@ -121,11 +133,11 @@ function storedPins(config: WorkspaceConfig): string[] {
     : [];
 }
 
-export function withProjectLayout(
+export function withMainChat(
   config: WorkspaceConfig,
   mainChat: string
 ): WorkspaceConfig {
-  return { ...config, layout: PROJECT_WORKSPACE_LAYOUT, mainChat };
+  return { ...config, mainChat };
 }
 
 /**

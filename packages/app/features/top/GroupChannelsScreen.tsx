@@ -4,11 +4,10 @@ import { AnalyticsEvent, createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useGroupContext } from '../../hooks/useGroupContext';
-import { useProjectMainChat } from '../../hooks/useProjectWorkspace';
 import { getTopLevelTabRoute } from '../../navigation/topLevelTabs';
 import type { RootStackParamList } from '../../navigation/types';
 import { useRootNavigation } from '../../navigation/utils';
@@ -27,22 +26,28 @@ const logger = createDevLogger('GroupChannelsScreen', false);
 export function GroupChannelsScreen({ route, navigation }: Props) {
   const { groupId } = route.params;
   const { data: group } = store.useGroup({ id: groupId });
-  const mainChatId = useProjectMainChat(group)?.id;
+  const entryChannelId = useMemo(
+    () => logic.getGroupEntryChannel(group)?.id,
+    [group]
+  );
   const isFocused = useIsFocused();
 
-  // A project has no channel list of its own. Deep links, restored state and
-  // the back stack can still land here, so send those to its main chat.
+  // A workspace's channels are in its side panel, so the list is only for a
+  // group with nothing to open yet. Deep links, restored state and the back
+  // stack can still land here, so send those to the channel it opens on.
   useEffect(() => {
-    if (isFocused && mainChatId) {
+    if (isFocused && entryChannelId) {
       navigation.replace('Channel', {
-        channelId: mainChatId,
+        channelId: entryChannelId,
         groupId,
         disableTransition: true,
       });
     }
-  }, [groupId, isFocused, mainChatId, navigation]);
+  }, [entryChannelId, groupId, isFocused, navigation]);
 
-  return mainChatId ? null : <GroupChannelsScreenContent groupId={groupId} />;
+  return entryChannelId ? null : (
+    <GroupChannelsScreenContent groupId={groupId} />
+  );
 }
 
 export function GroupChannelsScreenContent({
