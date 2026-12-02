@@ -179,10 +179,17 @@ export function ProjectPanelFrame({
         progress.value = Math.min(1, Math.max(0, -translationX / width));
       } else if (phase === DRAG_RELEASED) {
         drag.phase.value = DRAG_IDLE;
+        // The panel can mount after the finger lifts, having seen none of the
+        // move, so judge by how far the finger went.
+        const reached = Math.min(
+          1,
+          Math.max(progress.value, -translationX / width)
+        );
+        progress.value = reached;
         const velocityX = drag.velocityX.value;
         const flungOpen = velocityX < -600;
         const flungShut = velocityX > 600;
-        if (flungOpen || (progress.value > 1 / 3 && !flungShut)) {
+        if (flungOpen || (reached > 1 / 3 && !flungShut)) {
           progress.value = withTiming(1, {
             duration,
             easing: Easing.out(Easing.cubic),
