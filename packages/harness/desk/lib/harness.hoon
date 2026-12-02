@@ -140,6 +140,8 @@
     ::  Editing policy is not permission to restart a failed request.
     ::
     %config-replaced  view(config config.event)
+    %prompt-pinned  view(prompt-pinned pinned.event)
+    %prompt-suffix  view(prompt-suffix ?:(=('' suffix.event) ~ `suffix.event))
     %input-admitted  (admit-item view item.event)
     %input-received  (admit-item view item.input.event)
     %context-received  (append-item (leave-out view) [%user body.event])

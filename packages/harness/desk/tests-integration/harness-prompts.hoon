@@ -2,8 +2,8 @@
 ::  change feed and what new conversations inherit. Cards are inspected,
 ::  never delivered.
 /-  *harness-store, h=harness, ac=acp, hosted=harness-hosted
-/+  *test-agent, policy=harness-defaults, hl=harness, hj=harness-json,
-    j=harness-workspace-json, content=harness-hosted-content
+/+  *test-agent, policy=harness-defaults, hl=harness, hs=harness-session,
+    hj=harness-json, j=harness-workspace-json, content=harness-hosted-content
 /=  head  /app/harness
 |%
 ++  t0  ~2026.10.1
@@ -247,7 +247,7 @@
   ;<  *       bind:m  (do-acp 1 'session/new' (pairs:enjs:format ~[['name' %s 'fresh']]))
   ;<  after=current-state  bind:m  get-state
   =/  system-of
-    |=(sid=@t system:config:(play:hl log:(~(got by sessions.after) sid)))
+    |=(sid=@t system:config:(resolve-view:hs (play:hl log:(~(got by sessions.after) sid)) defaults.after))
   ;<  ~  bind:m  (ex-equal !>((system-of 'fresh')) !>('Agents.\0a\0aSoul.\0a\0aUser.'))
   ;<  ~  bind:m  (ex-equal !>((system-of 'old')) !>('Agents.\0a\0aSoul.'))
   ::  The Tlon hand makes its conversations from this scry.
@@ -272,7 +272,8 @@
   ;<  ~  bind:m  (ex-equal !>((feed stored)) !>(~[remembered]))
   ::  It is not in the defaults, a new conversation, or the Tlon hand's scry.
   ;<  ~  bind:m  (ex-equal !>(system.defaults.after) !>('Agents.\0a\0aSoul.'))
-  =/  fresh  system:config:(play:hl log:(~(got by sessions.after) 'fresh'))
+  =/  fresh
+    system:config:(resolve-view:hs (play:hl log:(~(got by sessions.after) 'fresh')) defaults.after)
   ;<  ~  bind:m  (ex-equal !>(fresh) !>('Agents.\0a\0aSoul.'))
   ;<  tlon=cage  bind:m  (got-peek /x/defaults)
   (ex-equal !>((string:j !<(json q.tlon) 'system')) !>('Agents.\0a\0aSoul.'))
