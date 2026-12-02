@@ -1,3 +1,6 @@
+import { setHeartbeatSetupReader } from '../heartbeat-evidence.js';
+import { setHeartbeatOwnerMessageReader } from '../heartbeat-skip.js';
+
 import {
   createBrowserContinuationRunner,
   publishBrowserContinuationRunner,
@@ -160,7 +163,10 @@ import {
   setCronTelemetryReporter,
   setDebugTelemetryReporter,
   setErrorTelemetryReporter,
+  setHeartbeatMessageSentReporter,
   setHeartbeatRunReporter,
+  setHeartbeatRunEndedReporter,
+  setHeartbeatRunSkippedReporter,
   setMigrationTelemetryReporter,
   setOutboundRouteReporter,
   setReplyOutputReporter,
@@ -1177,6 +1183,19 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
     );
     let pendingApprovals: PendingApproval[] = [];
     let currentSettings: TlonSettingsStore = {};
+    let heartbeatSettingsReady = false;
+    setHeartbeatSetupReader(() =>
+      heartbeatSettingsReady && !settingsFeedDown
+        ? currentSettings.bootstrapComplete === true
+        : undefined
+    );
+    // The shadow is set as each owner message is seen; the settings mirror
+    // only catches up after a round trip to the ship.
+    setHeartbeatOwnerMessageReader(() =>
+      heartbeatSettingsReady && !settingsFeedDown
+        ? (getLastOwnerActivity(account.accountId)?.at ?? 0)
+        : undefined
+    );
     let bootstrapCompleteFlight: Promise<void> | undefined;
     const markBootstrapComplete = () => {
       if (currentSettings.bootstrapComplete === true) return Promise.resolve();
@@ -1296,6 +1315,33 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
       const ownerShip = currentTelemetryOwnerShip();
       if (ownerShip)
         telemetry?.captureHeartbeatRun({
+          ...event,
+          ownerShip,
+          botShip: botShipName,
+        });
+    });
+    setHeartbeatRunEndedReporter((event) => {
+      const ownerShip = currentTelemetryOwnerShip();
+      if (ownerShip)
+        telemetry?.captureHeartbeatRunEnded({
+          ...event,
+          ownerShip,
+          botShip: botShipName,
+        });
+    });
+    setHeartbeatRunSkippedReporter((event) => {
+      const ownerShip = currentTelemetryOwnerShip();
+      if (ownerShip)
+        telemetry?.captureHeartbeatRunSkipped({
+          ...event,
+          ownerShip,
+          botShip: botShipName,
+        });
+    });
+    setHeartbeatMessageSentReporter((event) => {
+      const ownerShip = currentTelemetryOwnerShip();
+      if (ownerShip)
+        telemetry?.captureHeartbeatMessageSent({
           ...event,
           ownerShip,
           botShip: botShipName,
@@ -1601,6 +1647,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
     try {
       const loadResult = await settingsManager.load();
       currentSettings = loadResult.settings;
+      heartbeatSettingsReady = loadResult.fresh;
 
       // Only seed file config into %settings when the startup snapshot is fresh.
       // On a transient startup scry failure, `load()` preserves the last known
@@ -6569,6 +6616,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
                         | undefined,
                     },
             });
+            heartbeatSettingsReady = refreshResult.fresh;
             const superseded =
               groupChannelJournal !== undefined &&
               (groupChannelJournal.observationSeq !== seqBefore ||
@@ -7303,6 +7351,11 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
       setSessionTelemetryReporter(null);
       setDebugTelemetryReporter(null);
       setHeartbeatRunReporter(null);
+      setHeartbeatRunEndedReporter(null);
+      setHeartbeatRunSkippedReporter(null);
+      setHeartbeatSetupReader(null);
+      setHeartbeatOwnerMessageReader(null);
+      setHeartbeatMessageSentReporter(null);
       setErrorTelemetryReporter(null);
       setCronTelemetryReporter(null);
       setMigrationTelemetryReporter(null);

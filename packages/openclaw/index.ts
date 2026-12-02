@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveAgentConfig } from 'openclaw/plugin-sdk/agent-scope-runtime';
 import { defineBundledChannelEntry } from 'openclaw/plugin-sdk/channel-entry-contract';
 import { type OpenClawPluginApi } from 'openclaw/plugin-sdk/core';
 import type { OpenClawConfig } from 'openclaw/plugin-sdk/core';
@@ -134,6 +135,33 @@ import {
   heartbeatLedgerToolDefinition,
   recordHeartbeatLedger,
 } from './src/heartbeat-ledger.js';
+import {
+  buildHeartbeatEvidence,
+  heartbeatEvidenceVersion,
+  renderHeartbeatEvidence,
+} from './src/heartbeat-evidence.js';
+import {
+  readHeartbeatActivity,
+  type ReadHeartbeatActivity,
+  UNAVAILABLE_BOT_ACTIVITY,
+  UNAVAILABLE_OWNER_ACTIVITY,
+} from './src/heartbeat-activity.js';
+import { accumulateHeartbeatUsage } from './src/heartbeat-run.js';
+import {
+  decideHeartbeatSkip,
+  getHeartbeatLastRun,
+  getHeartbeatTick,
+  heartbeatFilesKey,
+  type HeartbeatLastRun,
+  type HeartbeatSkipBlock,
+  heartbeatSkipRequested,
+  type HeartbeatTick,
+  isPlainHeartbeatTick,
+  noteHeartbeatTick,
+  readHeartbeatOwnerMessageAt,
+  setHeartbeatLastRun,
+  takeHeartbeatTick,
+} from './src/heartbeat-skip.js';
 import { normalizeShip, parseTlonTarget } from './src/targets.js';
 import {
   configuredTlonShipHosts,
@@ -147,7 +175,10 @@ import {
   recordToolCall,
   reportHarnessDebug,
   reportHarnessError,
+  reportHeartbeatMessageSent,
   reportHeartbeatRun,
+  reportHeartbeatRunEnded,
+  reportHeartbeatRunSkipped,
   reportPluginError,
   reportOutboundRoute,
   reportSessionDiagnostic,
@@ -185,6 +216,7 @@ import {
   isHeartbeatOwnerRead,
   isSealedHeartbeatTlonCall,
   OWNER_CONFIG_CHANGED_MESSAGE,
+  resolveTlonActingIdentity,
   summarizeTlonCommand,
 } from './src/tlon-tool-command.js';
 import {
@@ -202,6 +234,8 @@ import {
 const WORKSPACE_CREATE_APPROVAL = 'tlon_workspace_create';
 import {
   getHeartbeatLedgerRun,
+  getHeartbeatRunObservation,
+  getLatestHeartbeatRunId,
   getRecordedRunRole,
   getRunAccountId,
   isHeartbeatOwnerReadRun,
@@ -900,6 +934,13 @@ export function reportHarnessDiagnostic(event: DiagnosticCandidate): void {
   }
 }
 
+function heartbeatTimezone(cfg: OpenClawConfig): string {
+  return resolveActiveHoursTimezone(
+    cfg,
+    cfg.agents?.defaults?.heartbeat?.activeHours?.timezone
+  );
+}
+
 function safeTelemetryObserver(params: {
   logger: { warn: (message: string) => void };
   telemetrySource: string;
@@ -1025,6 +1066,7 @@ type AgentTurnHookDeps = {
   // the gate records an approval the executor re-checks before the CLI runs.
   liveAccount: () => LiveTlonOwner;
   isOwnerRun: OwnerRunCheck;
+  readHeartbeatActivity: ReadHeartbeatActivity;
   browserHandoffs: ReturnType<typeof registerBrowserHandoffResults>;
   walletHandoffs: ReturnType<typeof registerWalletHandoffs>;
 };
@@ -1578,6 +1620,8 @@ export function registerAgentTurnHooks(api: OpenClawPluginApi): void {
   });
 
   api.on('after_tool_call', async (event, ctx) => {
+    const heartbeat = getHeartbeatRunObservation(ctx.runId);
+    if (heartbeat && !heartbeat.ended) heartbeat.toolCalls++;
     recordSuccessfulAgentOnboardingSurface(event, ctx);
     try {
       await agentTurnHookDepsSlot.get()?.walletHandoffs.handle(event, ctx);
@@ -1697,7 +1741,88 @@ export function registerAgentTurnHooks(api: OpenClawPluginApi): void {
     }
   });
 
-  api.on('agent_turn_prepare', async (_event, ctx) => {
+  const configuredHeartbeatPrompt = (cfg: OpenClawConfig, agentId?: string) =>
+    (agentId ? resolveAgentConfig(cfg, agentId) : undefined)?.heartbeat
+      ?.prompt ??
+    cfg.agents?.defaults?.heartbeat?.prompt ??
+    '';
+  // Ends a scheduled heartbeat before its first model call when the last run
+  // found nothing and nothing it watches has changed since. Every doubt runs
+  // the heartbeat: the decision is made fresh on each tick from memory, so no
+  // stored state can keep it off.
+  api.on('before_agent_reply', async (event, ctx) => {
+    if (ctx.trigger !== 'heartbeat' || !ctx.runId || !ctx.workspaceDir) return;
+    const { runId, workspaceDir } = ctx;
+    const key = ctx.agentId ?? workspaceDir;
+    // Taken before the reads below, which can take seconds: an owner message
+    // that arrives during them is after this tick's snapshot.
+    const checkedAt = Date.now();
+    const runs = (
+      blockedBy: HeartbeatSkipBlock,
+      activity?: HeartbeatTick['activity']
+    ) =>
+      noteHeartbeatTick(runId, {
+        blockedBy,
+        checkedAt,
+        skippedTicksBefore: getHeartbeatLastRun(key)?.skippedTicks ?? 0,
+        activity,
+      });
+    try {
+      const cfg = api.runtime.config.current() as OpenClawConfig;
+      const prompt = configuredHeartbeatPrompt(cfg, ctx.agentId);
+      if (!heartbeatSkipRequested(prompt)) return runs('disabled');
+      if (!isPlainHeartbeatTick(event.cleanedBody ?? '', prompt)) {
+        return runs('not_plain_tick');
+      }
+      // Read before the run holds its owner grant. Only a hash is compared
+      // here; the packet hook checks the grant before any handoff.
+      const reader = agentTurnHookDepsSlot.get()?.readHeartbeatActivity;
+      const activity = reader
+        ? readHeartbeatActivity(reader, workspaceDir, liveOwnerShip())
+        : undefined;
+      const [filesKey, read] = await Promise.all([
+        heartbeatFilesKey({
+          workspaceDir,
+          timezone: heartbeatTimezone(cfg),
+        }).catch(() => undefined),
+        activity,
+      ]);
+      const lastRun = getHeartbeatLastRun(key);
+      const decision = decideHeartbeatSkip({
+        lastRun,
+        now: Date.now(),
+        ownerMessageAt: readHeartbeatOwnerMessageAt(),
+        filesKey,
+        activityKey: read?.changeKey,
+      });
+      if (!decision.skip || !lastRun) {
+        return runs(decision.skip ? 'error' : decision.blockedBy, activity);
+      }
+      lastRun.skippedTicks++;
+      api.logger.info(
+        `[tlon] Skipped an unchanged heartbeat (${lastRun.skippedTicks} since the last run, ${Math.round(decision.sinceLastRunMs / 60_000)}m ago).`
+      );
+      safeTelemetryObserver({
+        logger: api.logger,
+        telemetrySource: 'heartbeat_run_skipped',
+        runId,
+        run: () =>
+          reportHeartbeatRunSkipped({
+            runId,
+            sinceLastRunMs: decision.sinceLastRunMs,
+            skippedTicks: lastRun.skippedTicks,
+          }),
+      });
+      return { handled: true, reason: 'heartbeat inputs unchanged' };
+    } catch (error) {
+      api.logger.warn(
+        `[tlon] Heartbeat skip check failed; running: ${String(error)}`
+      );
+      return runs('error');
+    }
+  });
+
+  api.on('agent_turn_prepare', async (event, ctx) => {
     const ownerShip = liveOwnerShip();
     observeRun({ ...ctx, ownerShip });
     // Only a heartbeat-runner turn with heartbeat provenance; anything less,
@@ -1707,6 +1832,18 @@ export function registerAgentTurnHooks(api: OpenClawPluginApi): void {
       ctx.inputProvenance?.sourceTool === 'heartbeat'
     ) {
       markHeartbeatRun(ctx.runId, ownerShip);
+      const heartbeat = getHeartbeatRunObservation(ctx.runId);
+      if (heartbeat && heartbeat.requestedEvidenceVersion === undefined) {
+        heartbeat.skipKey = ctx.agentId ?? ctx.workspaceDir;
+        heartbeat.workspaceDir = ctx.workspaceDir;
+        heartbeat.requestedEvidenceVersion = heartbeatEvidenceVersion(
+          event.prompt ?? '',
+          configuredHeartbeatPrompt(
+            api.runtime.config.current() as OpenClawConfig,
+            ctx.agentId
+          )
+        );
+      }
     }
     beginCronSilenceObservation(ctx);
     beginTlonTurnSilenceObservation(ctx);
@@ -1716,7 +1853,90 @@ export function registerAgentTurnHooks(api: OpenClawPluginApi): void {
     }
     await agentTurnHookDepsSlot.get()?.onCronAgentHook(ctx);
   });
+  api.on('heartbeat_prompt_contribution', async (_event, ctx) => {
+    const heartbeat = getHeartbeatRunObservation(ctx.runId);
+    const version = heartbeat?.requestedEvidenceVersion;
+    if (
+      !heartbeat ||
+      !version ||
+      heartbeat.ended ||
+      !ctx.workspaceDir ||
+      ctx.trigger !== 'heartbeat' ||
+      ctx.inputProvenance?.sourceTool !== 'heartbeat'
+    )
+      return;
+    const cfg = api.runtime.config.current() as OpenClawConfig;
+    heartbeat.evidence ??= buildHeartbeatEvidence({
+      workspaceDir: ctx.workspaceDir,
+      timezone: heartbeatTimezone(cfg),
+    }).catch(() => {
+      api.logger.warn('[tlon] Heartbeat evidence packet unavailable.');
+      return undefined;
+    });
+    const eligibleOwner = () => {
+      const live = resolveOwnerDeps().liveAccount();
+      return isHeartbeatOwnerReadRun(ctx, live.ownerShip) ? live : undefined;
+    };
+    // The skip check has already made these reads for this run.
+    if (version === 2)
+      heartbeat.activity ??= getHeartbeatTick(ctx.runId)?.activity;
+    if (version === 2 && !heartbeat.activity) {
+      const reader = agentTurnHookDepsSlot.get()?.readHeartbeatActivity;
+      if (reader) {
+        heartbeat.activity = readHeartbeatActivity(
+          reader,
+          ctx.workspaceDir,
+          eligibleOwner()?.ownerShip
+        );
+      }
+    }
+    const [files, activity] = await Promise.all([
+      heartbeat.evidence,
+      heartbeat.activity,
+    ]);
+    if (
+      !files ||
+      heartbeat.ended ||
+      getHeartbeatRunObservation(ctx.runId) !== heartbeat
+    )
+      return;
+
+    const sections = [...files];
+    if (version === 2) {
+      // An attempt can be retried after the owner grant has been revoked.
+      const owner = activity?.owner;
+      const live = eligibleOwner();
+      const handsOwner = owner && live && owner.ship === live.ownerShip;
+      if (handsOwner) {
+        // With ownerDefault off the model already reads this data unsealed
+        // through the owner config, so the packet adds no seal there.
+        if (live.ownerDefault) sealHeartbeatRun(ctx.runId);
+        sections.push(owner.section);
+      } else {
+        sections.push(UNAVAILABLE_OWNER_ACTIVITY);
+      }
+      sections.push(activity?.bot ?? UNAVAILABLE_BOT_ACTIVITY);
+      // A later tick may be skipped only against activity the model was
+      // given. Owner lists that were read but withheld do not count, and a
+      // retry that withholds them clears an earlier attempt's key.
+      heartbeat.handedActivityKey =
+        handsOwner || !owner ? activity?.changeKey : undefined;
+    }
+    const packet = renderHeartbeatEvidence(sections);
+    heartbeat.packetBytes = Buffer.byteLength(packet);
+    heartbeat.packetVersion = version;
+    return { prependContext: packet };
+  });
+  api.on('llm_output', (event, ctx) => {
+    const heartbeat = getHeartbeatRunObservation(ctx.runId);
+    // The embedded runner reports aggregate usage once per attempt.
+    if (heartbeat && !heartbeat.ended && event.usage) {
+      accumulateHeartbeatUsage(heartbeat, event.usage);
+    }
+  });
   api.on('model_call_started', async (event, ctx) => {
+    const heartbeat = getHeartbeatRunObservation(ctx.runId);
+    if (heartbeat && !heartbeat.ended) heartbeat.modelCalls++;
     observeRun({ ...ctx, ownerShip: liveOwnerShip() });
     beginCronSilenceObservation(ctx);
     beginTlonTurnSilenceObservation(ctx);
@@ -1902,6 +2122,21 @@ export function registerAgentTurnHooks(api: OpenClawPluginApi): void {
       runId: event.runId ?? ctx.runId,
       run: () => {
         if (event.success !== false) {
+          const runId = getLatestHeartbeatRunId(
+            event.sessionKey ?? ctx.sessionKey
+          );
+          const target =
+            ctx.channelId === 'tlon' ? parseTlonTarget(event.to) : null;
+          const ownerShip = liveOwnerShip();
+          if (
+            runId &&
+            event.messageId &&
+            ownerShip &&
+            target?.kind === 'dm' &&
+            target.ship === ownerShip
+          ) {
+            reportHeartbeatMessageSent({ messageId: event.messageId, runId });
+          }
           return;
         }
         reportHarnessError({
@@ -2351,12 +2586,91 @@ export default defineBundledChannelEntry({
     // by the monitor's cron reporter (setCronTelemetryReporter). The
     // gateway_start handler publishes the cron service accessor so the monitor
     // can emit its boot-time job-count snapshot without a hook context.
+    let stopHeartbeatObservation: (() => void) | undefined;
     api.on('gateway_start', (_event, ctx) => {
+      stopHeartbeatObservation?.();
+      stopHeartbeatObservation = api.runtime.events.onAgentEvent((event) => {
+        if (event.stream !== 'lifecycle') return;
+        const phase = event.data.phase;
+        if (phase !== 'end' && phase !== 'error') return;
+        const heartbeat = getHeartbeatRunObservation(event.runId);
+        if (!heartbeat || heartbeat.ended) return;
+        heartbeat.ended = true;
+        heartbeat.evidence = undefined;
+        heartbeat.activity = undefined;
+        const receipt = getHeartbeatLedgerRun(event.runId)?.receipt;
+        const endedAt =
+          typeof event.data.endedAt === 'number'
+            ? event.data.endedAt
+            : event.ts;
+        const success = phase === 'end' && event.data.aborted !== true;
+        const tick = takeHeartbeatTick(event.runId);
+        if (heartbeat.skipKey) {
+          // Every real run replaces the record, so a later tick is never
+          // compared with an older run than the last one.
+          const lastRun: HeartbeatLastRun = {
+            checkedAt: tick?.checkedAt ?? heartbeat.startedAt,
+            endedAt,
+            quiet:
+              success &&
+              receipt !== undefined &&
+              receipt.selected === 0 &&
+              receipt.held === 0,
+            activityKey: heartbeat.handedActivityKey,
+            skippedTicks: 0,
+          };
+          setHeartbeatLastRun(heartbeat.skipKey, lastRun);
+          if (
+            lastRun.quiet &&
+            heartbeat.workspaceDir &&
+            tick &&
+            tick.blockedBy !== 'disabled'
+          ) {
+            // Taken now, after the run's own writes to its notes.
+            void heartbeatFilesKey({
+              workspaceDir: heartbeat.workspaceDir,
+              timezone: heartbeatTimezone(
+                api.runtime.config.current() as OpenClawConfig
+              ),
+            }).then(
+              (filesKey) => {
+                lastRun.filesKey = filesKey;
+              },
+              () => undefined
+            );
+          }
+        }
+        safeTelemetryObserver({
+          logger: api.logger,
+          telemetrySource: 'heartbeat_run_ended',
+          runId: event.runId,
+          run: () =>
+            reportHeartbeatRunEnded({
+              runId: event.runId,
+              modelCalls: heartbeat.modelCalls,
+              toolCalls: heartbeat.toolCalls,
+              inputTokens: heartbeat.usage?.input ?? null,
+              outputTokens: heartbeat.usage?.output ?? null,
+              cacheReadTokens: heartbeat.usage?.cacheRead ?? null,
+              cacheWriteTokens: heartbeat.usage?.cacheWrite ?? null,
+              durationMs: Math.max(0, endedAt - heartbeat.startedAt),
+              success,
+              packetBytes: heartbeat.packetBytes ?? 0,
+              packetVersion: heartbeat.packetVersion ?? 0,
+              ledgerRecorded: receipt !== undefined,
+              selected: receipt?.selected ?? 0,
+              skipBlockedBy: tick?.blockedBy ?? null,
+              skippedTicksBefore: tick?.skippedTicksBefore ?? 0,
+            }),
+        });
+      });
       if (ctx.getCron) {
         setCronServiceAccessor(ctx.getCron);
       }
     });
     api.on('gateway_stop', () => {
+      stopHeartbeatObservation?.();
+      stopHeartbeatObservation = undefined;
       clearCronServiceAccessor();
       resetTlonCronObservability();
     });
@@ -2564,6 +2878,27 @@ export default defineBundledChannelEntry({
         onCronAgentHook,
         liveAccount,
         isOwnerRun,
+        async readHeartbeatActivity(
+          list,
+          { ownerShip, workspaceDir, timeoutMs }
+        ) {
+          const command = ['activity', list];
+          const identity = resolveTlonActingIdentity(command, false, false, {
+            ownerShip,
+            env: process.env,
+            fileExists: existsSync,
+          });
+          if ('error' in identity) throw new Error(identity.error);
+          const args =
+            identity.actAs === 'owner'
+              ? [...identity.prefix, ...command]
+              : command;
+          return runTlonCommand(tlonBinary, args, credentials, {
+            cwd: workspaceDir,
+            ownerShip,
+            timeoutMs,
+          });
+        },
         browserHandoffs,
         walletHandoffs,
       });
