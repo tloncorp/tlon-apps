@@ -234,21 +234,15 @@ server grants. Destination-scoped Tlon tools come from live hands. New owner
 conversations inherit defaults; saved conversations keep their settings.
 
 A turn the owner drives directly (their own DM with the bot, ACP, a local poke,
-or as a peer) gets the live tool catalog whatever its saved grants say, except
-`%code`, which it has only when the conversation saves it. The owner's peer
-conversations are the exception: their grants are the owner catalog, `%code`
-included, rewritten on every request. Saved grants limit
+or as a peer) gets the live tool catalog whatever its saved grants say; the
+owner's peer conversations hold the owner catalog, rewritten on every request.
+Saved grants limit
 channels, scheduled work and other ships. A subagent is capped by what its
 parent turn could use, so saved grants limit it only when they limit the parent.
 
 Remote, scheduled, delegated, and rehearsal sessions have additional restrictions.
 Dispatch rechecks each function's grant, and internal self-pokes must match a
 recorded outstanding call. A visible schema alone does not authorize execution.
-
-The opt-in `%code` grant runs QuickJS/WASM through Spider with broad host APIs.
-It has a 64 KiB source limit, common-loop checks, and a 30-second yielding
-watchdog, but no hard CPU isolation. See [JavaScript execution](execution.md)
-for inheritance, cancellation, and host permissions.
 
 MCP is granted per server, not per tool: JSON grants use `{"mcp":"server-id"}`
 alongside ordinary family strings. Discovery filters the enabled registry by

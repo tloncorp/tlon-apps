@@ -30,10 +30,7 @@ you create a conversation; changing them leaves existing settings alone.
 
 When the owner drives a turn directly, in their own DM with the bot, through ACP,
 a local poke or as a peer, it gets every tool whatever the conversation's tool
-settings say, except Run JavaScript, which needs the `code` grant saved on the
-conversation. The owner's ship working as a peer always has Run JavaScript: a
-peer conversation has no tool settings to opt in with. Tool settings limit channels, scheduled work and other
-ships. A subagent never gets more than its parent turn could use, so a subagent
+settings say. Tool settings limit channels, scheduled work and other ships. A subagent never gets more than its parent turn could use, so a subagent
 of a direct owner turn is not limited by the settings either. The settings
 screen and `harness/session/config` show the saved list, not the tools an owner
 turn gets; `/status` reports the tools the turn can use.
@@ -61,15 +58,14 @@ Tools depend on the conversation's permissions. `current_time` is always availab
 | Peers | Authenticated ship-to-ship requests and tool calls |
 | Corpus | Conversation recall; cross-conversation access for permitted owner sessions |
 | Tlon | Ship-wide social, content, administration, and publishing tools |
-| JavaScript | Opt-in execution with broad host access |
 
-Defaults enable broad ship, web, and Tlon access. Configure MCP servers and
-JavaScript separately. Review permissions before connecting external participants;
+Defaults enable broad ship, web, and Tlon access. Configure MCP servers
+separately. Review permissions before connecting external participants;
 access to a tool is not approval for every action it can perform.
 
 See [trust boundaries](architecture.md#trust-boundaries),
 [MCP configuration](integrations.md#mcp-client-configuration),
-[peers](peers.md), and [JavaScript execution](execution.md).
+and [peers](peers.md).
 
 ## Tlon
 
@@ -81,8 +77,8 @@ The ship-wide `tlon` tool supports messages, search, reactions, profiles, groups
 channels, roles, moderation, group DMs, Notes, uploads, channel hooks, and publishing.
 Conversation tools cover history, reactions, images, and, for the owner,
 scheduling in that chat; ship-wide access is separate. A ship other than the
-owner, in a Tlon conversation or as a peer, is never offered `tlon` or `run_js`;
-granting either to it has no effect. Final answers return to the chat
+owner, in a Tlon conversation or as a peer, is never offered `tlon`; granting
+it has no effect. Final answers return to the chat
 automatically.
 
 See the [Tlon reference](tlon.md), its [tool catalog](tlon.md#ship-wide-tlon-tool),
@@ -108,7 +104,7 @@ and [companion workflows](companion.md).
   session negotiation, notifications, or OAuth acquisition.
 - ACP credentials have owner authority. The API does not provide an ambient
   terminal or filesystem.
-- HTTP and JavaScript do not provide private-network or hard CPU isolation.
+- HTTP does not provide private-network isolation.
   Revocation cannot retract an external write.
 - Tlon hooks can continue after a conversation or grant ends. Public content
   can be copied or cached elsewhere.

@@ -73,8 +73,8 @@ the ship's hosting; it requires explicit approval.
 
 Channel hooks are persistent Hoon programs, not conversation-local callbacks.
 They can keep acting after Harness work ends or its tool grant is revoked.
-Inspect, stop and remove them explicitly. Neither hook execution nor the
-JavaScript tool provides hard CPU isolation.
+Inspect, stop and remove them explicitly. Hook execution provides no hard CPU
+isolation.
 
 ## Recover without repeating uncertain actions
 
