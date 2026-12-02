@@ -56,8 +56,10 @@ the settings client. `/model <id>` keeps the endpoint, headers, fallback models
 and zero-data-retention of the model in use; `/model default` takes all of them,
 and the context limit, from the defaults at each turn. A turn is one incoming
 message through every model and tool call to its answer; it keeps the model
-settings its first model call used, so a change made while it runs takes effect
-on the next turn.
+settings its first answer request used, so a change made while it runs takes
+effect on the next turn. A summary request made before that first request, to
+bring the conversation under its context budget, uses the settings in force
+then.
 
 Snapshots expose selected shared memories as `memory: [{name, body}]`. Edits append
 `memory-set` events (`body: null` forgets) alongside the command reply.

@@ -47,10 +47,11 @@
       (expect-eq !>(twice) !>((load:storage !>(twice))))
   ==
 ::  The corpus caches a view per conversation. One cached with a turn under
-::  way loads holding that turn's model settings.
+::  way, routed to a legacy URL the load rewrites, loads holding that turn's
+::  model settings as folding its loaded log gives them.
 ++  test-a-cached-view-mid-turn-loads-with-its-turns-model-settings
   =/  default  fixture-defaults
-  =/  routed  default(model 'routed-model')
+  =/  routed  default(model 'routed-model', url 'https://api.openai.com/v1/chat/completions', zdr |)
   =/  seen=(list event-f0)
     :~  [%llm-routed 0 routed]
         [%llm-requested 0 %turn]
@@ -62,6 +63,11 @@
   =.  conversation  conversation(sid 'same', seen seen, revision.view 4)
   =.  scopes.corpus.old  (my ~[[0v1 conversation]])
   =/  loaded  (load:storage !>(old))
-  =/  view  view:(~(got by scopes.corpus.loaded) 0v1)
-  (expect-eq !>(`(model-of:hl routed)) !>(turn.view))
+  =/  cached  (~(got by scopes.corpus.loaded) 0v1)
+  ;:  weld
+      %+  expect-eq
+        !>(`(model-of:hl routed(url 'https://api.openai.com/v1/responses')))
+      !>(turn.view.cached)
+      (expect-eq !>(turn:(play:hl seen.cached)) !>(turn.view.cached))
+  ==
 --

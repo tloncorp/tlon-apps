@@ -88,7 +88,12 @@
     reverse  (turn reverse.old migrate-event)
     forward  (turn forward.old migrate-event)
     incoming  (turn incoming.old migrate-event)
-    view  view(config (migrate-session-config config.view), route route)
+    view
+      %=  view
+        config  (migrate-session-config config.view)
+        route  route
+        turn  (bind turn.view |=(m=model-settings:h m(url (migrate-url url.m))))
+      ==
   ==
 ++  memory-migration-system
   ^-  @t
@@ -233,7 +238,9 @@
         =/  v  view.old
         ::  A turn the cached view had under way, from the events it folded.
         =/  folded=stored-view:h
-          (roll (scag revision.v (flop (relog seen.old))) fold:hl)
+          %+  roll
+            (scag revision.v (flop (turn (relog seen.old) migrate-event)))
+          fold:hl
         :*  (settle config.v)  route.v  summary.v  items.v  pending.v  wait.v
             total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
             compact-attempts.v  memory.v  revision.v  positions.v  lcm.v

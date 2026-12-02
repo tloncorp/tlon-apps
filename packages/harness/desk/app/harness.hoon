@@ -5143,10 +5143,13 @@
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
       (next:hs view (skills-visible sid skills) log.session)
     ?~  decision
+      ::  A capture job is made for the turn that just answered, so it keeps
+      ::  the settings that answer was routed with, its privacy routing too.
+      =/  answered
+        %^  resolve-with:hs  projection  defaults
+        (bind route.projection |=([@ud =config:h] (model-of:hl config)))
       =.  knowledge
-        %:  enqueue:memory-capture
-          knowledge  sid  session  (resolve-view:hs projection defaults)  now.bowl
-        ==
+        (enqueue:memory-capture knowledge sid session answered now.bowl)
       [cards session skills staged search-requests knowledge]
     ?-  -.u.decision
         %tools

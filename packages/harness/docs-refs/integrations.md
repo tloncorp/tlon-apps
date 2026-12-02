@@ -176,7 +176,8 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
   fallback models, zero-data-retention and context size), including later
   changes to them from its next turn, unless model settings were set in it. A
   turn is one incoming message through every model and tool call to its
-  answer, and keeps the model settings its first model call used. Its instructions and
+  answer, and keeps the model settings its first answer request used (a summary
+  request made before it uses the settings in force then). Its instructions and
   tool permissions are its own, copied from the defaults when it starts.
 
 `harness/session/use-default-model` takes `{ "sessionId": "..." }` and removes

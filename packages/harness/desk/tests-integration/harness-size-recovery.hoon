@@ -364,6 +364,8 @@
 ::  another provider during the turn, the summary request and the retried
 ::  turn go where the turn is, on its zero-data-retention routing.
 ::
+++  zdr-routing
+  !>(`(unit json)`[~ (need (de:json:html '{"zdr":true,"data_collection":"deny"}'))])
 ++  test-size-recovery-stays-on-the-turns-provider-after-the-default-changes
   %-  eval-mare
   =/  m  (mare ,~)
@@ -387,9 +389,10 @@
   ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
   ;<  ~  bind:m  (ex-equal !>(url.request.summary) !>(url.cfg))
   ;<  ~  bind:m  (ex-equal !>((model summary)) !>('primary'))
-  ;<  ~  bind:m  (ex-equal !>(?=(^ (get:j (body summary) 'provider'))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
   ;<  ~  bind:m  (ex-equal !>((kind again)) !>('turn'))
   ;<  ~  bind:m  (ex-equal !>(url.request.again) !>(url.cfg))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body again) 'provider')) zdr-routing)
   (ex-equal !>((model again)) !>('primary'))
 ::  A compaction the owner starts on an idle conversation is not a turn: an
 ::  input sent while it runs starts its own turn on the default in force.
@@ -406,12 +409,15 @@
     |=(=session:h session(log (snoc (snip log.session) [%config-replaced following])))
   =/  elsewhere  cfg(url 'https://example.test/v1/chat/completions', model 'elsewhere', fallbacks ~)
   ;<  *  bind:m  (setup s)
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults elsewhere]))
   ;<  compacting=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%compact 'fixture']))
   =/  summary  (snag 0 (requests compacting))
   ;<  sent=(list card)  bind:m  (do-send 'A new question')
+  ::  The default moves after the summary went out: the turn must not take
+  ::  the summary's route.
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults elsewhere]))
   ;<  resumed=(list card)  bind:m  (respond summary (answer 'Checkpoint.'))
   =/  first  (snag 0 (requests resumed))
+  ;<  ~  bind:m  (ex-equal !>(url.request.summary) !>(url.cfg))
   ;<  ~  bind:m  (ex-equal !>((requests sent)) !>(~))
   ;<  ~  bind:m  (ex-equal !>((kind first)) !>('turn'))
   ;<  ~  bind:m  (ex-equal !>(url.request.first) !>(url.elsewhere))

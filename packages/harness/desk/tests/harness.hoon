@@ -374,4 +374,34 @@
       !>(turn:(play:hl [[%input-admitted [%user 'More']] waiting]))
       (expect-eq !>('first') !>(model.config:(resolve-view:hs (play:hl waiting) defaults)))
   ==
+::  Only size recovery continues a failed turn. A compaction the owner starts
+::  after a failure, and a context reference after a size refusal the turn
+::  did not recover from, end it.
+::
+++  failed-turn
+  |=  err=@t
+  ^-  (list event:h)
+  :~  [%llm-failed 0 err]
+      [%llm-routed 0 (turn-config 'first')]
+      [%llm-requested 0 %turn]
+      [%input-admitted [%user 'Hi']]
+      [%config-replaced *session-config:h]
+  ==
+++  test-only-size-recovery-continues-a-failed-turn
+  =/  planned=event:h  [%compaction-planned 1 *compaction-plan:h]
+  =/  summary=event:h  [%llm-routed 1 (turn-config 'summary')]
+  =/  owner-compact=(list event:h)
+    [[%input-received [0v1 [%poke ~zod] `~zod ~ ~2026.1.1 [%user 'Next']]] summary planned (failed-turn 'http error 500: overloaded')]
+  =/  overflowed=(list event:h)
+    :*  [%input-received [0v2 [%poke ~zod] `~zod ~ ~2026.1.1 [%user 'See this']]]
+        [%context-received 0v2 'Referenced message.']
+        (failed-turn (overflow:hl 'http error 413: request too large'))
+    ==
+  =/  recovering=(list event:h)
+    [summary planned (failed-turn 'http error 413: request too large')]
+  ;:  weld
+      (expect-eq !>(~) !>(turn:(play:hl owner-compact)))
+      (expect-eq !>(~) !>(turn:(play:hl overflowed)))
+      (expect-eq !>(`(model-of:hl (turn-config 'first'))) !>(turn:(play:hl recovering)))
+  ==
 --

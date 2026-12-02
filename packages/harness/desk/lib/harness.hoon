@@ -4,7 +4,7 @@
 ::  +decide returns an intention; it never performs the intended operation.
 ::
 /-  h=harness
-/+  lcm=harness-lcm, context=harness-context
+/+  lcm=harness-lcm, context=harness-context, oversize=harness-oversize
 |%
 ::  Shared libraries are not private conversation memory. Durable source
 ::  provenance also protects an operator-created fork of a social transcript.
@@ -58,6 +58,12 @@
   ?.  =(generation (request-generation session call-id))  |
   ?~  generation  &
   =(u.generation next-req.session)
+::  A size refusal the head recovers from: it marks every other one.
+::
+++  recovering
+  |=  err=@t
+  ^-  ?
+  &((oversized:oversize err) !(overflowed err))
 ::  A terminal size failure carries this exact prefix. No earlier code wrote
 ::  it, so logs saved before it existed replay unchanged.
 ::
@@ -220,6 +226,17 @@
               %compaction-failed  %compaction-completed
           ==
       -.event
+  ::  Only size recovery continues a failed turn: the head starts it for an
+  ::  unmarked size refusal and marks every one it does not recover from. Any
+  ::  other compaction after a failure, the owner's included, is not the
+  ::  turn's, so its settings end there.
+  ::
+  =?  turn.view
+    ?&  ?=(?(%compaction-planned %lcm-planned) -.event)
+        ?=(^ err.view)
+        !(recovering u.err.view)
+    ==
+  ~
   ?-  -.event
       %compaction-planned
     %=  view
@@ -293,6 +310,8 @@
   |=  view=stored-view:h
   ^-  stored-view:h
   ?.  &(?=(^ err.view) (overflowed u.err.view))  view
+  ::  The turn that failed is over; what follows is not part of it.
+  =.  turn.view  ~
   =/  count
     =/  items  items.view
     =|  count=@ud
