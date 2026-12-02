@@ -2,8 +2,36 @@
 ::  The caller supplies current authority. Neither cursors nor source IDs
 ::  grant access, and search never obtains source content from another app.
 /-  h=harness, c=harness-corpus
-/+  idx=harness-corpus-index, hj=harness-json
+/+  idx=harness-corpus-index, hj=harness-json, reminder=harness-reminder
 |%
+::
+++  stamp
+  |=  at=@da
+  ^-  json
+  ?:  (lth at ~1970.1.1)  ~
+  (numb:enjs:format (div (mul 1.000 (sub at ~1970.1.1)) ~s1))
+::
+++  parse-time
+  |=  [text=@t end-of-day=?]
+  ^-  (unit @da)
+  %-  mole
+  |.
+  =/  full=@t
+    ?:  =(10 (met 3 text))
+      (cat 3 text ?:(end-of-day 'T23:59:59.999999999Z' 'T00:00:00Z'))
+    text
+  at:(parse-rfc3339:reminder full)
+::
+++  parse-kind
+  |=  raw=@t
+  ^-  (unit record-kind:c)
+  ?+  raw  ~
+    %'message'  `%message
+    %'context'  `%context
+    %'tool'  `%tool
+    %'summary'  `%summary
+    %'note'  `%note
+  ==
 ::
 ++  status
   |=  [db=state:c allowed=(set scope:c)]
@@ -46,18 +74,49 @@
 ++  search
   |=  [db=state:c allowed=(set scope:c) query=@t cursor=(unit @t) limit=@ud]
   ^-  (each json @t)
+  (search-filtered db allowed query *search-filter:c ~ cursor limit)
+::
+++  search-filtered
+  |=  $:  db=state:c
+          allowed=(set scope:c)
+          query=@t
+          filter=search-filter:c
+          scope=(unit scope:c)
+          cursor=(unit @t)
+          limit=@ud
+      ==
+  ^-  (each json @t)
   ?.  ?&  (lte (met 3 query) 512)
           (lte limit 64)
           (gth limit 0)
       ==
     [%| 'Search accepts at most 512 query bytes and 1–64 results per page.']
-  =/  fence  (scot %uv (sham [query allowed built-at.index.db]))
+  ?:  |(&(?=(^ actor.filter) (gth (met 3 u.actor.filter) 128)) &(?=(^ tool.filter) (gth (met 3 u.tool.filter) 128)))
+    [%| 'Filter values accept at most 128 bytes.']
+  =/  has-filter=?
+    ?|  ?=(^ scope)  ?=(^ after.filter)  ?=(^ before.filter)
+        ?=(^ actor.filter)  ?=(^ kind.filter)  ?=(^ tool.filter)
+    ==
+  ?:  &(=('' query) !has-filter)
+    [%| 'Expected a search query or at least one filter.']
+  ?:  &(?=(^ scope) !(~(has in allowed) u.scope))
+    [%| 'Scope is not available in this recall scope.']
+  =/  effective-allowed=(set scope:c)
+    ?~(scope allowed (silt ~[u.scope]))
+  =/  idx-filter=search-filter:c
+    ?:  ?&  =('' query)  ?=(^ scope)
+            ?=(~ after.filter)  ?=(~ before.filter)
+            ?=(~ actor.filter)  ?=(~ kind.filter)  ?=(~ tool.filter)
+        ==
+      filter(after ``@da`0)
+    filter
+  =/  fence  (scot %uv (sham [query filter effective-allowed built-at.index.db]))
   =/  after  ?~(cursor ~ (parse-cursor u.cursor fence))
   ?:  &(?=(^ cursor) ?=(~ after))
     [%| 'Search changed or the index was rebuilt. Restart from the first page.']
-  =/  page  (search-scoped:idx index.db query after limit `allowed)
+  =/  page  (search-filtered:idx index.db query idx-filter after limit `effective-allowed)
   =/  terms  (query-terms:idx index.db query)
-  =/  rank  (match-rank:idx query terms)
+  =/  rank  ?:(=('' query) 0 (match-rank:idx query terms))
   =/  hits
     %+  turn  hits.page
     |=  hit=hit:c
@@ -77,6 +136,11 @@
   ?>  ?=(%o -.value)
   =/  source  (~(got by scopes.db) scope)
   =/  record  (~(got by records.source) at)
+  ?:  =(~ terms)
+    =.  p.value  (~(put by p.value) 'snippetOffset' (numb:enjs:format 0))
+    =.  p.value  (~(put by p.value) 'matchedTerms' [%a ~])
+    =.  p.value  (~(put by p.value) 'matchType' [%s 'exact'])
+    value
   =/  preview  (match-preview:idx ~[body.record] terms)
   =.  p.value  (~(put by p.value) 'snippet' [%s snippet.preview])
   =.  p.value  (~(put by p.value) 'snippetOffset' (numb:enjs:format offset.preview))
@@ -92,9 +156,6 @@
   =/  record  (~(get by records.u.source) at)
   ?~  record  ~
   =/  entry  u.record
-  =/  sent
-    ?:  (lth sent.entry ~1970.1.1)  ~
-    (numb:enjs:format (div (mul 1.000 (sub sent.entry ~1970.1.1)) ~s1))
   =/  hand=@t
     ?~  source.entry  'legacy'
     ?:  ?=(%hand -.u.source.entry)  hand.u.source.entry
@@ -105,10 +166,11 @@
       ['eventCount' (numb:enjs:format at)]
       ['kind' %s kind.entry]
       ['role' %s role.entry]
+      ['tool' ?~(tool.entry ~ [%s u.tool.entry])]
       ['hand' %s hand]
       ['author' %s author.entry]
       ['source' ?~(source.entry ~ (input-source-json:hj u.source.entry))]
-      ['sent' sent]
+      ['sent' (stamp sent.entry)]
       ['snippet' %s (make-snippet:idx ~[body.entry])]
   ==
 ::  Slice only at UTF-8 boundaries. Clients use the returned byte offset;
@@ -145,6 +207,108 @@
       ['offset' (numb:enjs:format offset)]
       ['nextOffset' ?~(next.u.part ~ (numb:enjs:format u.next.u.part))]
       ['referenceOnly' %b &]
+  ==
+::  Bounded consecutive range read: at most 32 event addresses and 12,000
+::  UTF-8 bytes per call. Non-indexed addresses in the span are skipped.
+::
+++  read-range
+  |=  [db=state:c allowed=(set scope:c) scope=scope:c start=@ud end=@ud]
+  ^-  (each json @t)
+  ?.  (~(has in allowed) scope)  [%| 'Source is not available in this recall scope.']
+  ?.  &((gth start 0) (gte end start) (lte (sub end start) 31))
+    [%| 'Range read requires 1 <= eventCount <= endEventCount and at most 32 consecutive events.']
+  =/  source  (~(get by scopes.db) scope)
+  ?~  source  [%| 'Source is no longer available.']
+  =/  at=@ud  start
+  =/  bytes=@ud  0
+  =|  entries=(list json)
+  =|  next=(unit @ud)
+  |-  ^-  (each json @t)
+      ?:  (gth at end)
+        :-  %&
+        %-  pairs:enjs:format
+        :~  ['scope' %s (scot %uv scope)]
+            ['sessionId' %s sid.u.source]
+            ['startEventCount' (numb:enjs:format start)]
+            ['endEventCount' (numb:enjs:format end)]
+            ['entries' %a (flop entries)]
+            ['nextEventCount' ?~(next ~ (numb:enjs:format u.next))]
+            ['referenceOnly' %b &]
+        ==
+      =/  record  (~(get by records.u.source) at)
+      ?~  record  $(at +(at))
+      =/  size=@ud  (met 3 body.u.record)
+      ?:  &(?=(^ entries) (gth (add bytes size) 12.000))
+        $(at +(end), next `at)
+      =/  part  (need (chunk body.u.record 0))
+      =/  entry=json
+        %-  pairs:enjs:format
+        :~  ['record' (record-json db scope at)]
+            ['body' %s text.part]
+            ['truncated' %b ?=(^ next.part)]
+        ==
+      =/  used=@ud  (add bytes (met 3 text.part))
+      ?:  &(?=(^ next.part) (lth at end))
+        $(at +(end), entries [entry entries], next `+(at))
+      $(at +(at), entries [entry entries], bytes used)
+::
+++  conversations
+  |=  $:  db=state:c
+          allowed=(set scope:c)
+          after=(unit @da)
+          before=(unit @da)
+          offset=@ud
+          limit=@ud
+      ==
+  ^-  (each json @t)
+  ?.  &((gth limit 0) (lte limit 64))
+    [%| 'Conversation list accepts 1–64 results per page.']
+  ?:  &(?=(^ after) ?=(^ before) (gth u.after u.before))
+    :-  %&
+    %-  pairs:enjs:format
+    :~  ['conversations' %a ~]
+        ['total' (numb:enjs:format 0)]
+        ['nextOffset' ~]
+        ['status' (status db allowed)]
+    ==
+  =/  matched=(list [scope=scope:c source=conversation:c])
+    %+  murn  ~(tap in allowed)
+    |=  scope=scope:c
+    ^-  (unit [scope=scope:c source=conversation:c])
+    =/  found  (~(get by scopes.db) scope)
+    ?~  found  ~
+    =/  src  u.found
+    =/  earliest=@da
+      ?:(=(0 first-sent.stats.src) sent.src first-sent.stats.src)
+    ?:  &(?=(^ after) (lth sent.src u.after))  ~
+    ?:  &(?=(^ before) |(=(0 earliest) (gth earliest u.before)))  ~
+    `[scope src]
+  =/  sorted
+    %+  sort  matched
+    |=  [a=[scope=scope:c source=conversation:c] b=[scope=scope:c source=conversation:c]]
+    ?:  =(sent.source.a sent.source.b)  (gth scope.a scope.b)
+    (gth sent.source.a sent.source.b)
+  =/  total=@ud  (lent sorted)
+  ?.  (lte offset total)  [%| 'Invalid conversation list offset.']
+  =/  page  (scag limit (slag offset sorted))
+  =/  through=@ud  (add offset (lent page))
+  =/  rows=(list json)
+    %+  turn  page
+    |=  [scope=scope:c src=conversation:c]
+    %-  pairs:enjs:format
+    :~  ['scope' %s (scot %uv scope)]
+        ['sessionId' %s sid.src]
+        ['eventCount' (numb:enjs:format count.src)]
+        ['firstSent' (stamp first-sent.stats.src)]
+        ['lastSent' (stamp sent.src)]
+        ['indexing' %b (~(has in queued.db) scope)]
+    ==
+  :-  %&
+  %-  pairs:enjs:format
+  :~  ['conversations' %a rows]
+      ['total' (numb:enjs:format total)]
+      ['nextOffset' ?:((gte through total) ~ (numb:enjs:format through))]
+      ['status' (status db allowed)]
   ==
 ::
 ++  expand

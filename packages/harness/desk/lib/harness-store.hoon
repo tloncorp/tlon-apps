@@ -2,7 +2,8 @@
 /-  *harness-store
 /-  h=harness, c=harness-corpus
 /-  runner=harness-runner, memory=harness-memory
-/+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index
+/+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index,
+    corpus-lib=harness-corpus
 |%
 ++  load
   |=  saved=vase
@@ -126,15 +127,64 @@
   ^-  state-0
   =/  current  (mole |.(!<(state-0 saved)))
   ?^  current  (migrate-memory-prefixes u.current)
+  =/  before-corpus  (mole |.(!<(state-before-corpus saved)))
+  ?^  before-corpus
+    (migrate-memory-prefixes (migrate-corpus-state u.before-corpus))
   =/  saved-memory  (mole |.(!<(state-before-maintenance saved)))
   ?^  saved-memory
     %-  migrate-memory-prefixes
     [%0 [maintenance:*state:memory knowledge.u.saved-memory] +>.u.saved-memory]
+  =/  saved-memory-v0  (mole |.(!<(state-before-maintenance-v0 saved)))
+  ?^  saved-memory-v0
+    %-  migrate-memory-prefixes
+    %-  migrate-corpus-state
+    [%0 [maintenance:*state:memory knowledge.u.saved-memory-v0] +>.u.saved-memory-v0]
   (migrate-memory (envelope-before-memory saved))
 ::  The capture scheduler adds bookkeeping without rewriting saved facts,
 ::  jobs, requests, usage or conversation state.
 +$  state-before-maintenance
+  $_  [%0 knowledge==>(*state:memory +) =>(*state-0 +>)]
++$  state-before-maintenance-v0
   $_  [%0 knowledge==>(*state:memory +) =>(*state-m0 +)]
+++  migrate-corpus
+  |=  old=state-v0:c
+  ^-  state:c
+  ?:  =(~ scopes.old)
+    [*index:c names.old ~ next.old ~ ~ ~ 0]
+  =/  converted=(map scope:c conversation:c)
+    %-  ~(run by scopes.old)
+    |=  conv=conversation-v0:c
+    ^-  conversation:c
+    =/  records=(map @ud record:c)
+      %-  ~(run by records.conv)
+      |=  rec=record-v0:c
+      ^-  record:c
+      [kind.rec role.rec body.rec source.rec sent.rec author.rec ~]
+    :*  sid.conv  seen.conv  reverse.conv  forward.conv  incoming.conv
+        view.conv  source.conv  sent.conv  author.conv  records
+        count.conv  *scope-stats:c
+    ==
+  =/  db=state:c
+    [index.old names.old converted next.old front.old back.old queued.old count.old]
+  =/  epoch=@da  +(fall built-at.index.old ~2000.1.1)
+  (rebuild:corpus-lib db epoch)
+++  migrate-corpus-state
+  |=  old=state-before-corpus
+  ^-  state-0
+  :*  %0
+      knowledge.old  model-contexts.old  runners.old  model-defaults-set.old
+      xai-auth.old  hosted.old  workspace.old  work-controls.old
+      project-clients.old  workspace-search.old  workspace-notes.old
+      schedules.old  schedule-wake.old  local-mcp-seen.old  local-mcp.old
+      peer-receipts.old  peer-active.old  remote-access.old  announced-access.old
+      welcome-seen.old  peer-budget-resets.old  peer-limits.old  summary-models.old
+      (migrate-corpus corpus.old)  corpus-wake.old  modified.old  sessions.old
+      timers.old  subs.old  skills.old  staged.old  rehearsals.old  peers.old
+      peer-base.old  asks.old  serving.old  jobs.old  api-key.old  acp-prompts.old
+      acp-through.old  provider-keys.old  model-requests.old  next-model-request.old
+      defaults.old  mcp-servers.old  streams.old  hands.old  openai-auth.old
+      search-config.old  search-requests.old  js-timeouts.old
+  ==
 ++  migrate-memory-prefixes
   |=  state=state-0
   ^-  state-0
@@ -177,7 +227,7 @@
           ==
         ?>  ?=(%& -.result)
         $(events t.events, at (dec at), db p.result)
-  [%0 db +.old]
+  (migrate-corpus-state [%0 db +.old])
 ++  migrate-memory-source
   |=  [sid=@t event=@ud log=(list event:h)]
   ^-  source:memory

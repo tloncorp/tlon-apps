@@ -37,13 +37,29 @@
       live-count=@ud
       built-at=(unit @da)
   ==
++$  record-kind  ?(%message %context %tool %summary %note)
++$  search-filter
+  $:  after=(unit @da)
+      before=(unit @da)
+      actor=(unit @t)
+      kind=(unit record-kind)
+      tool=(unit @t)
+  ==
++$  scope-stats
+  $:  first-sent=@da
+      kinds=(map record-kind @ud)
+      roles=(map @t @ud)
+      actors=(map @t @ud)
+      tools=(map @t @ud)
+  ==
 +$  record
-  $:  kind=?(%message %context %tool %summary %note)
+  $:  kind=record-kind
       role=@t
       body=@t
       source=(unit input-source:h)
       sent=@da
       author=@t
+      tool=(unit @t)
   ==
 ::  These are rebuildable projections, never another admission authority.
 ::  Reverse the frozen log in bounded batches before indexing oldest-first.
@@ -60,11 +76,44 @@
       author=@t
       records=(map @ud record)
       count=@ud
+      stats=scope-stats
   ==
 +$  state
   $:  index=index
       names=(map session-id:h scope)
       scopes=(map scope conversation)
+      next=@uv
+      front=(list scope)
+      back=(list scope)
+      queued=(set scope)
+      count=@ud
+  ==
+::  Persisted shapes accepted only by state migration from pre-facet builds.
++$  record-v0
+  $:  kind=record-kind
+      role=@t
+      body=@t
+      source=(unit input-source:h)
+      sent=@da
+      author=@t
+  ==
++$  conversation-v0
+  $:  sid=session-id:h
+      seen=(list event:h)
+      reverse=(list event:h)
+      forward=(list event:h)
+      incoming=(list event:h)
+      view=view:h
+      source=(unit input-source:h)
+      sent=@da
+      author=@t
+      records=(map @ud record-v0)
+      count=@ud
+  ==
++$  state-v0
+  $:  index=index
+      names=(map session-id:h scope)
+      scopes=(map scope conversation-v0)
       next=@uv
       front=(list scope)
       back=(list scope)

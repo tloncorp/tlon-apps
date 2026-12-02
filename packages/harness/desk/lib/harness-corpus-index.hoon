@@ -77,6 +77,11 @@
 ++  put-document
   |=  [idx=index =ref:gs sent=@da author=@t texts=(list @t)]
   ^-  index
+  (put-document-faceted idx ref sent author texts ~)
+::
+++  put-document-faceted
+  |=  [idx=index =ref:gs sent=@da author=@t texts=(list @t) facets=(list @t)]
+  ^-  index
   =/  doc-terms=(set @t)  (tokenize texts)
   ?:  =(~ doc-terms)  (remove-document idx ref)
   =/  =thread  [scope.ref at.ref]
@@ -109,6 +114,22 @@
           =/  prefix-terms=(set @t)
             (fall (~(get by prefixes.idx) prefix) *(set @t))
           (~(put by prefixes.idx) prefix (~(put in prefix-terms) term))
+        $(remaining t.remaining)
+  ::  Structured facet keys use a leading ':' that +tokenize never emits, and
+  ::  stay out of +prefixes so fuzzy text expansion never matches metadata.
+  =^  active  idx
+    =/  remaining=(list @t)
+      [':all' (cat 3 ':s:' (scot %uv scope.ref)) facets]
+    |-  ^-  [segment index]
+        ?~  remaining  [active idx]
+        =/  facet=@t  i.remaining
+        =/  posting-tree=posting  (fall (~(get by postings.active) facet) *posting)
+        =.  postings.active
+          (~(put by postings.active) facet (put:on-posting posting-tree [sent id] 0))
+        =/  facet-segments=(set @ud)
+          (fall (~(get by directory.idx) facet) *(set @ud))
+        =?  directory.idx  !(~(has in facet-segments) segment-id)
+          (~(put by directory.idx) facet (~(put in facet-segments) segment-id))
         $(remaining t.remaining)
   ::  Publish the new document ID as the live version of this source part.
   =.  segments.idx  (~(put by segments.idx) segment-id active)
@@ -174,13 +195,42 @@
           allowed=(unit (set scope:gs))
       ==
   ^-  page:gs
+  (search-filtered idx query *search-filter:gs after limit allowed)
+++  search-filtered
+  |=  $:  idx=index
+          query=@t
+          filter=search-filter:gs
+          after=(unit cursor:gs)
+          limit=@ud
+          allowed=(unit (set scope:gs))
+      ==
+  ^-  page:gs
   ?>  &((lte limit 64) (lte (met 3 query) 512))
   ?:  =(0 limit)  [~ ~ & live-count.idx built-at.idx]
+  ?:  &(?=(^ allowed) =(~ u.allowed))  [~ ~ & live-count.idx built-at.idx]
+  ?:  &(?=(^ after.filter) ?=(^ before.filter) (gth u.after.filter u.before.filter))
+    [~ ~ & live-count.idx built-at.idx]
   =/  needles=(list @t)  ~(tap in (tokenize-text query))
-  ?~  needles  [~ ~ & live-count.idx built-at.idx]
+  =/  has-filter=?
+    ?|  ?=(^ after.filter)  ?=(^ before.filter)
+        ?=(^ actor.filter)  ?=(^ kind.filter)  ?=(^ tool.filter)
+    ==
+  ?:  &(?=(~ needles) !has-filter)  [~ ~ & live-count.idx built-at.idx]
   =/  groups=(list (list @t))
     %+  turn  needles
     |=(needle=@t (candidate-terms idx needle))
+  =?  groups  ?=(^ kind.filter)
+    [~[(cat 3 ':k:' u.kind.filter)] groups]
+  =?  groups  ?=(^ actor.filter)
+    [~[(cat 3 ':a:' (lower-text u.actor.filter))] groups]
+  =?  groups  ?=(^ tool.filter)
+    [~[(cat 3 ':t:' (lower-text u.tool.filter))] groups]
+  =?  groups  &(?=(^ allowed) =(1 ~(wyt in u.allowed)))
+    =/  only=(list scope:gs)  ~(tap in u.allowed)
+    ?~  only  groups
+    [~[(cat 3 ':s:' (scot %uv i.only))] groups]
+  =?  groups  ?=(~ groups)
+    ~[~[':all']]
   ?:  (lien groups |=(terms=(list @t) =(~ terms)))
     [~ ~ & live-count.idx built-at.idx]
   =/  candidates=(unit (set @ud))  (candidate-segments idx groups)
@@ -198,6 +248,8 @@
           live.idx
           groups
           after
+          after.filter
+          before.filter
           lookahead
           allowed
       ==
@@ -249,6 +301,8 @@
           live=(map thread (map (unit @ud) @ud))
           groups=(list (list @t))
           after=(unit cursor:gs)
+          since=(unit @da)
+          until=(unit @da)
           max=@ud
           allowed=(unit (set scope:gs))
       ==
@@ -262,8 +316,15 @@
     ?~(posting out (uni:on-posting out u.posting))
   ?:  (lien posting-groups |=(posting=posting =(~ posting)))  ~
   =/  base=posting  (least posting-groups)
-  =?  base  ?=(^ after)
-    (lot:on-posting base ~ after)
+  =/  lo=(unit cursor:gs)  ?~(since ~ `[u.since 0])
+  =/  hi=(unit cursor:gs)
+    =/  cap=(unit cursor:gs)  ?~(until ~ `[+(u.until) 0])
+    ?~  after  cap
+    ?~  cap  after
+    ?:((cursor-lte u.after u.cap) after cap)
+  ?:  &(?=(^ lo) ?=(^ hi) (cursor-lte u.hi u.lo))  ~
+  =?  base  |(?=(^ lo) ?=(^ hi))
+    (lot:on-posting base lo hi)
   (collect base posting-groups docs.seg live max allowed)
 ::
 ::  Exact terms never expand.  A missing term may expand only inside a small

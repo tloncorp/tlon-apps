@@ -130,37 +130,70 @@
       ==
   ^-  (unit record:c)
   =/  make
-    |=  [kind=?(%message %context %tool %summary %note) role=@t body=@t]
+    |=  [kind=record-kind:c role=@t body=@t tool=(unit @t)]
     ^-  (unit record:c)
-    ?:(=('' body) ~ `[kind role body source sent author])
+    ?:(=('' body) ~ `[kind role body source sent author tool])
   =/  item
     |=  value=item:h
-    (make %message (scot %tas -.value) (item-text value))
+    (make %message (scot %tas -.value) (item-text value) ~)
   ?+  -.event  ~
     %input-admitted  (item item.event)
     %input-received  (item item.input.event)
-    %context-received  (make %context 'context' body.event)
-    %command-completed  (make %message 'assistant' body.event)
+    %context-received  (make %context 'context' body.event ~)
+    %command-completed  (make %message 'assistant' body.event ~)
     %llm-completed  (item item.event)
       %tool-completed
     %^  make  %tool  'tool'
-    (rap 3 name.event ' (' call-id.event '): ' body.event ~)
+    [(rap 3 name.event ' (' call-id.event '): ' body.event ~) `name.event]
       %memory-set
     %^  make  %note  'note'
-    (rap 3 name.event ': ' (fall body.event '[unpinned; earlier evidence retained]') ~)
-    %compaction-completed  (make %summary 'summary' summary.event)
+    [(rap 3 name.event ': ' (fall body.event '[unpinned; earlier evidence retained]') ~) ~]
+    %compaction-completed  (make %summary 'summary' summary.event ~)
       %checkpoint-completed
     ?.  (~(has by nodes.lcm.after) revision.after)  ~
-    (make %summary 'summary' summary.event)
+    (make %summary 'summary' summary.event ~)
       %cancelled
     =/  closed  (cancel-results:hl (flop items.before) reason.event)
     ?~  closed  ~
     %^  make  %tool  'tool'
-    %+  rap  3
-    %+  turn  closed
-    |=  value=item:h
-    (cat 3 (item-text value) '\0a')
+    :-  %+  rap  3
+        %+  turn  closed
+        |=  value=item:h
+        (cat 3 (item-text value) '\0a')
+    ~
   ==
+++  bump
+  |=  [counts=(map @t @ud) key=@t]
+  ^-  (map @t @ud)
+  (~(put by counts) key +((fall (~(get by counts) key) 0)))
+++  record-stats
+  |=  [stats=scope-stats:c rec=record:c]
+  ^-  scope-stats:c
+  =/  first=@da
+    ?:  =(0 sent.rec)  first-sent.stats
+    ?:  =(0 first-sent.stats)  sent.rec
+    (min first-sent.stats sent.rec)
+  =/  k-count=@ud  (fall (~(get by kinds.stats) kind.rec) 0)
+  %=  stats
+    first-sent  first
+    kinds  (~(put by kinds.stats) kind.rec +(k-count))
+    roles  (bump roles.stats role.rec)
+    actors
+      ?:  =('' author.rec)  actors.stats
+      (bump actors.stats (lower-text:idx author.rec))
+    tools
+      ?~  tool.rec  tools.stats
+      (bump tools.stats (lower-text:idx u.tool.rec))
+  ==
+++  record-facets
+  |=  rec=record:c
+  ^-  (list @t)
+  =/  out=(list @t)  ~[(cat 3 ':k:' kind.rec)]
+  =?  out  !=('' author.rec)
+    [(cat 3 ':a:' (lower-text:idx author.rec)) out]
+  =?  out  ?=(^ tool.rec)
+    [(cat 3 ':t:' (lower-text:idx u.tool.rec)) out]
+  out
 ++  finish-work
   |=  [db=state:c scope=scope:c conversation=conversation:c]
   ^-  state:c
@@ -213,7 +246,11 @@
         %=  conversation
           source  `source.input.event
           sent  at.input.event
-          author  ?~(actor.input.event '' (scot %p u.actor.input.event))
+          author
+            ?^  actor.input.event  (scot %p u.actor.input.event)
+            ?:  ?=(%hand -.source.input.event)  actor.source.input.event
+            ?:  ?=(%peer -.source.input.event)  (scot %p ship.source.input.event)
+            ''
         ==
       =/  record
         %-  event-record
@@ -232,13 +269,15 @@
       =/  =ref:c  [scope revision.after ~]
       =.  records.conversation  (~(put by records.conversation) revision.after u.record)
       =.  count.conversation  +(count.conversation)
+      =.  stats.conversation  (record-stats stats.conversation u.record)
       =.  index.db
-        %-  put-document:idx
+        %-  put-document-faceted:idx
         :*  index.db
             ref
             sent.u.record
             author.u.record
             ~[body.u.record]
+            (record-facets u.record)
         ==
       =.  count.db  +(count.db)
       =.  bytes-left  (sub bytes-left (min bytes-left size))

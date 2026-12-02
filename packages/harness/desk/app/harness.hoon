@@ -13,7 +13,7 @@
 /-  wc=harness-work-control
 /-  hosted-types=harness-hosted
 /-  hn=harness-notes, native-notes=notes
-/-  memory-types=harness-memory
+/-  memory-types=harness-memory, corpus-types=harness-corpus
 /+  hl=harness, hs=harness-session, hd=harness-hand,
     hp=harness-provider, auth=harness-auth,
     oauth=harness-oauth, search=harness-search, ht=harness-tools,
@@ -2826,19 +2826,67 @@
   ?~  text  ~
   (slaw %ud u.text)
 ::
+++  corpus-time
+  |=  [params=(unit json) key=@t end-of-day=?]
+  ^-  (unit (unit @da))
+  ?~  (acp-param-json:wire-codec params key)  `~
+  =/  text  (acp-param-string:wire-codec params key)
+  ?~  text  ~
+  ?:  =('' u.text)  `~
+  =/  parsed  (parse-time:corpus-json u.text end-of-day)
+  ?~  parsed  ~
+  ``u.parsed
+::
 ++  corpus-request
   |=  [method=@t params=(unit json) allowed=(set @uv) default-scope=(unit @uv)]
   ^-  (each json @t)
   ?:  =('harness/corpus/status' method)
     [%& (status:corpus-json corpus allowed)]
+  ?:  =('harness/corpus/conversations' method)
+    =/  after  (corpus-time params 'after' |)
+    =/  before  (corpus-time params 'before' &)
+    =/  offset  (corpus-number params 'offset' 0)
+    =/  limit  (corpus-number params 'limit' 16)
+    ?.  &(?=(^ after) ?=(^ before))
+      [%| 'Expected after/before as YYYY-MM-DD or RFC3339 timestamps.']
+    ?.  &(?=(^ offset) ?=(^ limit))
+      [%| 'Expected valid offset and limit.']
+    (conversations:corpus-json corpus allowed u.after u.before u.offset u.limit)
   ?:  =('harness/corpus/search' method)
-    =/  query  (acp-param-string:wire-codec params 'query')
+    =/  raw-query  (acp-param-json:wire-codec params 'query')
+    =/  query=(unit @t)
+      ?~  raw-query  `''
+      (acp-param-string:wire-codec params 'query')
     =/  limit  (corpus-number params 'limit' 16)
     ?.  &(?=(^ query) ?=(^ limit))  [%| 'Expected query and a valid page limit.']
-    %:  search:corpus-json
+    =/  after  (corpus-time params 'after' |)
+    =/  before  (corpus-time params 'before' &)
+    ?.  &(?=(^ after) ?=(^ before))
+      [%| 'Expected after/before as YYYY-MM-DD or RFC3339 timestamps.']
+    =/  raw-kind  (acp-param-string:wire-codec params 'kind')
+    =/  kind=(unit (unit record-kind:corpus-types))
+      ?:  |(?=(~ raw-kind) =('' u.raw-kind))  `~
+      =/  parsed  (parse-kind:corpus-json u.raw-kind)
+      ?~(parsed ~ ``u.parsed)
+    ?~  kind  [%| 'Invalid kind filter. Use message, context, tool, summary, or note.']
+    =/  raw-scope  (acp-param-string:wire-codec params 'scope')
+    =/  filter-scope=(unit (unit @uv))
+      ?:  |(?=(~ raw-scope) =('' u.raw-scope))  `~
+      =/  parsed  (slaw %uv u.raw-scope)
+      ?~(parsed ~ ``u.parsed)
+    ?~  filter-scope  [%| 'Invalid scope filter.']
+    =/  raw-actor  (acp-param-string:wire-codec params 'actor')
+    =/  actor=(unit @t)  ?:(|(?=(~ raw-actor) =('' u.raw-actor)) ~ raw-actor)
+    =/  raw-tool  (acp-param-string:wire-codec params 'tool')
+    =/  tool=(unit @t)  ?:(|(?=(~ raw-tool) =('' u.raw-tool)) ~ raw-tool)
+    =/  filter=search-filter:corpus-types
+      [u.after u.before actor u.kind tool]
+    %:  search-filtered:corpus-json
       corpus
       allowed
       u.query
+      filter
+      u.filter-scope
       (acp-param-string:wire-codec params 'cursor')
       u.limit
     ==
@@ -2854,6 +2902,13 @@
     [%| 'Expected scope, eventCount and a valid offset.']
   ?:  =('harness/corpus/expand' method)
     (expand:corpus-json corpus allowed u.scope u.at u.offset)
+  ?^  (acp-param-json:wire-codec params 'endEventCount')
+    ?^  (acp-param-json:wire-codec params 'offset')
+      [%| 'offset cannot be combined with endEventCount; use nextEventCount to continue a range read.']
+    =/  end  (corpus-number params 'endEventCount' 0)
+    ?.  &(?=(^ end) (gth u.end 0))
+      [%| 'Expected a valid endEventCount.']
+    (read-range:corpus-json corpus allowed u.scope u.at u.end)
   (read:corpus-json corpus allowed u.scope u.at u.offset)
 ::
 ++  corpus-tool
@@ -2875,6 +2930,7 @@
   =/  method=@t
     ?:  =('lcm_search' name.call)  'harness/corpus/search'
     ?:  =('lcm_expand' name.call)  'harness/corpus/expand'
+    ?:  =('lcm_conversations' name.call)  'harness/corpus/conversations'
     'harness/corpus/read'
   =/  result  (corpus-request method params allowed scope)
   ?:  ?=(%| -.result)  (cat 3 'error: ' p.result)
@@ -3177,7 +3233,7 @@
       params
     ==
       $?  %'harness/corpus/search'  %'harness/corpus/read'  %'harness/corpus/expand'
-          %'harness/corpus/status'
+          %'harness/corpus/status'  %'harness/corpus/conversations'
       ==  (acp-corpus-search rpc)
     %'harness/defaults/configure'  (acp-defaults-configure rpc)
     %'harness/mcp/servers'  (acp-mcp-servers rpc)
@@ -4902,7 +4958,9 @@
       ?.  (call-granted:ht call tools.config.view)
         (complete 'rejected: tool is not granted for this session')
       ?:  =('memory' name.call)  memory-tool
-      ?:  |(=('lcm_search' name.call) =('lcm_read' name.call) =('lcm_expand' name.call))
+      ?:  ?|  =('lcm_search' name.call)  =('lcm_read' name.call)
+              =('lcm_expand' name.call)  =('lcm_conversations' name.call)
+          ==
         (complete (corpus-tool sid session call tools.config.view))
       ?:  =('list_peer_access' name.call)
         (complete (en:json:html (list-json:peer-access remote-access)))
