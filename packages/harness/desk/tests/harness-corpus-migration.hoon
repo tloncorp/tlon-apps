@@ -19,7 +19,8 @@
         '~zod'
         %-  my
         :~  [1 [%message 'user' 'Searchable legacy text.' `[%acp 'test'] ~2026.5.1 '~zod']]
-            [2 [%tool 'tool' 'web_search (c1): Indexed tool output.' `[%acp 'test'] ~2026.5.1 '~zod']]
+            :-  2
+            [%tool 'tool' 'web_search (c1): Indexed tool output.' `[%acp 'test'] ~2026.5.1 '~zod']
         ==
         2
     ==

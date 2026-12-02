@@ -2861,43 +2861,7 @@
       [%| 'Expected valid offset and limit.']
     (conversations:corpus-json corpus allowed u.after u.before u.offset u.limit)
   ?:  =('harness/corpus/search' method)
-    =/  raw-query  (acp-param-json:wire-codec params 'query')
-    =/  query=(unit @t)
-      ?~  raw-query  `''
-      (acp-param-string:wire-codec params 'query')
-    =/  limit  (corpus-number params 'limit' 16)
-    ?.  &(?=(^ query) ?=(^ limit))  [%| 'Expected query and a valid page limit.']
-    =/  after  (corpus-time params 'after' |)
-    =/  before  (corpus-time params 'before' &)
-    ?.  &(?=(^ after) ?=(^ before))
-      [%| 'Expected after/before as YYYY-MM-DD or RFC3339 timestamps.']
-    =/  raw-kind  (acp-param-string:wire-codec params 'kind')
-    =/  kind=(unit (unit record-kind:corpus-types))
-      ?:  |(?=(~ raw-kind) =('' u.raw-kind))  `~
-      =/  parsed  (parse-kind:corpus-json u.raw-kind)
-      ?~(parsed ~ ``u.parsed)
-    ?~  kind  [%| 'Invalid kind filter. Use message, context, tool, summary, or note.']
-    =/  raw-scope  (acp-param-string:wire-codec params 'scope')
-    =/  filter-scope=(unit (unit @uv))
-      ?:  |(?=(~ raw-scope) =('' u.raw-scope))  `~
-      =/  parsed  (slaw %uv u.raw-scope)
-      ?~(parsed ~ ``u.parsed)
-    ?~  filter-scope  [%| 'Invalid scope filter.']
-    =/  raw-actor  (acp-param-string:wire-codec params 'actor')
-    =/  actor=(unit @t)  ?:(|(?=(~ raw-actor) =('' u.raw-actor)) ~ raw-actor)
-    =/  raw-tool  (acp-param-string:wire-codec params 'tool')
-    =/  tool=(unit @t)  ?:(|(?=(~ raw-tool) =('' u.raw-tool)) ~ raw-tool)
-    =/  filter=search-filter:corpus-types
-      [u.after u.before actor u.kind tool]
-    %:  search-filtered:corpus-json
-      corpus
-      allowed
-      u.query
-      filter
-      u.filter-scope
-      (acp-param-string:wire-codec params 'cursor')
-      u.limit
-    ==
+    (corpus-search-request params allowed)
   =/  raw-scope  (acp-param-string:wire-codec params 'scope')
   =/  scope  ?~(raw-scope default-scope (slaw %uv u.raw-scope))
   =/  at  (corpus-number params 'eventCount' 0)
@@ -2912,12 +2876,54 @@
     (expand:corpus-json corpus allowed u.scope u.at u.offset)
   ?^  (acp-param-json:wire-codec params 'endEventCount')
     ?^  (acp-param-json:wire-codec params 'offset')
-      [%| 'offset cannot be combined with endEventCount; use nextEventCount to continue a range read.']
+      :-  %|
+      'offset cannot be combined with endEventCount; use nextEventCount to continue a range read.'
     =/  end  (corpus-number params 'endEventCount' 0)
     ?.  &(?=(^ end) (gth u.end 0))
       [%| 'Expected a valid endEventCount.']
     (read-range:corpus-json corpus allowed u.scope u.at u.end)
   (read:corpus-json corpus allowed u.scope u.at u.offset)
+::
+++  corpus-search-request
+  |=  [params=(unit json) allowed=(set @uv)]
+  ^-  (each json @t)
+  =/  raw-query  (acp-param-json:wire-codec params 'query')
+  =/  query=(unit @t)
+    ?~  raw-query  `''
+    (acp-param-string:wire-codec params 'query')
+  =/  limit  (corpus-number params 'limit' 16)
+  ?.  &(?=(^ query) ?=(^ limit))  [%| 'Expected query and a valid page limit.']
+  =/  after  (corpus-time params 'after' |)
+  =/  before  (corpus-time params 'before' &)
+  ?.  &(?=(^ after) ?=(^ before))
+    [%| 'Expected after/before as YYYY-MM-DD or RFC3339 timestamps.']
+  =/  raw-kind  (acp-param-string:wire-codec params 'kind')
+  =/  kind=(unit (unit record-kind:corpus-types))
+    ?:  |(?=(~ raw-kind) =('' u.raw-kind))  `~
+    =/  parsed  (parse-kind:corpus-json u.raw-kind)
+    ?~(parsed ~ ``u.parsed)
+  ?~  kind  [%| 'Invalid kind filter. Use message, context, tool, summary, or note.']
+  =/  raw-scope  (acp-param-string:wire-codec params 'scope')
+  =/  filter-scope=(unit (unit @uv))
+    ?:  |(?=(~ raw-scope) =('' u.raw-scope))  `~
+    =/  parsed  (slaw %uv u.raw-scope)
+    ?~(parsed ~ ``u.parsed)
+  ?~  filter-scope  [%| 'Invalid scope filter.']
+  =/  raw-actor  (acp-param-string:wire-codec params 'actor')
+  =/  actor=(unit @t)  ?:(|(?=(~ raw-actor) =('' u.raw-actor)) ~ raw-actor)
+  =/  raw-tool  (acp-param-string:wire-codec params 'tool')
+  =/  tool=(unit @t)  ?:(|(?=(~ raw-tool) =('' u.raw-tool)) ~ raw-tool)
+  =/  filter=search-filter:corpus-types
+    [u.after u.before actor u.kind tool]
+  %:  search-filtered:corpus-json
+    corpus
+    allowed
+    u.query
+    filter
+    u.filter-scope
+    (acp-param-string:wire-codec params 'cursor')
+    u.limit
+  ==
 ::
 ++  corpus-tool
   |=  [sid=session-id:h session=session:h call=tool-call:h tools=(list tool-grant:h)]

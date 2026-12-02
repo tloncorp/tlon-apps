@@ -91,7 +91,9 @@
           (gth limit 0)
       ==
     [%| 'Search accepts at most 512 query bytes and 1–64 results per page.']
-  ?:  |(&(?=(^ actor.filter) (gth (met 3 u.actor.filter) 128)) &(?=(^ tool.filter) (gth (met 3 u.tool.filter) 128)))
+  ?:  ?|  &(?=(^ actor.filter) (gth (met 3 u.actor.filter) 128))
+          &(?=(^ tool.filter) (gth (met 3 u.tool.filter) 128))
+      ==
     [%| 'Filter values accept at most 128 bytes.']
   =/  has-filter=?
     ?|  ?=(^ scope)  ?=(^ after.filter)  ?=(^ before.filter)
@@ -349,7 +351,15 @@
   =/  agg
     %+  roll  selected
     |=  $:  scope=scope:c
-            acc=[events=@ud first=(unit @da) last=@da kinds=(map @t @ud) roles=(map @t @ud) actors=(map @t @ud) tools=(map @t @ud)]
+            $=  acc
+            $:  events=@ud
+                first=(unit @da)
+                last=@da
+                kinds=(map @t @ud)
+                roles=(map @t @ud)
+                actors=(map @t @ud)
+                tools=(map @t @ud)
+            ==
         ==
     =/  src  (~(got by scopes.db) scope)
     =/  kind-map=(map @t @ud)

@@ -246,7 +246,9 @@
     ==
   ;:  weld
       (expect-eq !>(`(list ref:gs)`~[[0v1 2 ~]]) !>((turn hits.by-actor |=(=hit:gs ref.hit))))
-      (expect-eq !>(`(list ref:gs)`~[[0v1 3 ~] [0v1 2 ~]]) !>((turn hits.by-kind |=(=hit:gs ref.hit))))
+      %+  expect-eq
+        !>(`(list ref:gs)`~[[0v1 3 ~] [0v1 2 ~]])
+      !>((turn hits.by-kind |=(=hit:gs ref.hit)))
       (expect-eq !>(`(list ref:gs)`~[[0v1 2 ~]]) !>((turn hits.by-tool |=(=hit:gs ref.hit))))
       (expect-eq !>(`(list ref:gs)`~[[0v1 2 ~]]) !>((turn hits.by-time |=(=hit:gs ref.hit))))
   ==
