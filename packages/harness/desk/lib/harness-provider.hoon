@@ -1039,6 +1039,8 @@
 ::  +images-in-messages: whether a route takes images in a user message,
 ::  by public URL. Not a connected runner's: its provider needs each
 ::  request to begin with the one before it, and images are not journaled.
+::  Every OpenRouter model: one with no image input answers 404, and the
+::  head asks again without the images.
 ::
 ++  images-in-messages
   |=  config=config:h
@@ -1047,6 +1049,7 @@
   ?:  (anthropic-route url.config)  &
   ?:  (responses-route url.config)
     !=('https://cli-chat-proxy.grok.com/v1/responses' url.config)
+  ?:  =('openrouter' (provider-for-url url.config))  &
   =('deepseek/deepseek-v4.1-flash-1017' model.config)
 ::  +shown: the images a request shows the model: on a turn, those named in
 ::  the message it answers, the latest user item, and none from an earlier

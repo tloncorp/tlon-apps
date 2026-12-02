@@ -5721,10 +5721,10 @@
         %arvo  %b  %wait  (add now.bowl ~m3)
     ==
   `[(snoc cards (llm-card sid request-id kind candidate checkpoint reference)) session]
-::  +retry-without-images: a provider that cannot fetch a turn's image
-::  rejects the whole request, so the turn is asked once more on the same
-::  route without its images, once +images-refused says so. Its text still
-::  names them.
+::  +retry-without-images: a provider that cannot fetch a turn's image, or
+::  a model that takes none, rejects the whole request, so the turn is asked
+::  once more on the same route without its images, once +images-refused
+::  says so. Its text still names them.
 ::
 ++  retry-without-images
   |=  [sid=session-id:h =session:h req=@ud]
@@ -5963,12 +5963,13 @@
     =?  compactions.maintenance.knowledge  =(%compaction kind)
       (~(del by compactions.maintenance.knowledge) sid)
     ::  A provider that cannot fetch an image answers 400 for the whole
-    ::  request. The turn's input is asked once more without its images,
-    ::  before any failover, under the same conditions as failover.
+    ::  request, and OpenRouter answers 404 when no endpoint of the model
+    ::  takes image input. The turn's input is asked once more without its
+    ::  images, before any failover, under the same conditions as failover.
     =/  refused=(unit input-id:h)
       ?.  ?&  ?=(%llm-failed -.event)
               =(%turn kind)
-              =(400 (http-status:failure err.event))
+              ?=(?(%400 %404) (http-status:failure err.event))
               ?=(~ (route:runner-lib url.request-config))
               !?=(%cancel -.response)
               |(?=(~ streamed) =(0 sent.u.streamed))

@@ -204,20 +204,21 @@ are separate; device tokens renew on use on the ship. See
 [authentication](acp.md#provider-authentication).
 
 A hand names an image in a user message as text, `[Image: alt - url]` or
-`[Image: url]`. On a route that takes image input, each request of a turn
-also shows the model up to four images named in the message the turn answers,
-by their public URLs, after that message's text: Anthropic, the OpenAI
-Responses API, ChatGPT Codex Responses, and the Chat Completions route with
-DeepSeek Flash 1017. A connected runner's route and the Grok Responses route
-get none. An image qualifies when its URL is HTTPS, holds no whitespace or
-credentials, is at most 2,048 bytes and its path ends in `.png`, `.jpg`,
-`.jpeg`, `.gif` or `.webp`. Earlier messages' images, checkpoints and memory
-requests are not shown, and the conversation keeps only the text, so the
-provider fetches the image from its URL. A provider that cannot fetch one
-answers HTTP 400 for the whole request; when a request that showed images
-fails that way before any text streamed, Harness asks once more on the same
-model without them, before any failover, and the rest of that turn's requests
-go without them too. The message text still names each image.
+`[Image: url]`. On a route that takes image input, each request of a turn also
+shows the model up to four images named in the message the turn answers, by
+their public URLs, after that message's text: Anthropic, the OpenAI Responses
+API, ChatGPT Codex Responses, every model on OpenRouter, and DeepSeek Flash
+1017 on any other Chat Completions route. A connected runner's route and the
+Grok Responses route get none. An image qualifies when its URL is HTTPS, holds
+no whitespace or credentials, is at most 2,048 bytes and its path ends in
+`.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`. Earlier messages' images,
+checkpoints and memory requests are not shown, and the conversation keeps only
+the text, so the provider fetches the image from its URL. A provider that
+cannot fetch one answers HTTP 400 for the whole request, and OpenRouter
+answers HTTP 404 for a model that takes no image input; when a request that
+showed images fails either way before any text streamed, Harness asks once
+more on the same model without them, before any failover, and the rest of that
+turn's requests go without them too. The message text still names each image.
 
 New conversations snapshot the durable agent defaults and may then diverge.
 Their system instructions are the default instructions' named layers,

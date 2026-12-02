@@ -226,6 +226,34 @@
   ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
   ::  The next message's images are shown again.
   (ex-equal !>((shows (snag 0 (requests next)))) !>(&))
+::  OpenRouter's answer when no endpoint of the model takes image input.
+::
+++  no-image-input
+  ^-  client-response:iris
+  :*  %finished  [404 ~]
+      :-  ~
+      :-  'application/json'
+      %-  as-octs:mimes:html
+      '{"error":{"message":"No endpoints found that support image input","code":404}}'
+  ==
+++  test-a-model-without-image-input-is-answered-without-images
+  (eval-mare text-only-model)
+++  text-only-model
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup fixture)
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  =/  first  (snag 0 (requests sent))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.first [%iris %http-response no-image-input])
+  =/  retry  (snag 0 (requests retried))
+  ;<  *  bind:m  (do-arvo wire.retry [%iris %http-response answered])
+  ;<  finished=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((shows first)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((string:j (body retry) 'model')) !>('primary'))
+  ;<  ~  bind:m  (ex-equal !>((shows retry)) !>(|))
+  %+  ex-equal
+    !>((lien log:(~(got by sessions.finished) 'fixture') |=(e=event:h ?=(%llm-failed -.e))))
+  !>(|)
 ++  test-a-refused-request-without-images-is-not-retried-without-them
   (eval-mare refused-text)
 ++  refused-text

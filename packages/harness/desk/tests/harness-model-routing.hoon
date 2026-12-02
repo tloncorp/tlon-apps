@@ -56,13 +56,16 @@
   (zing [(expect-eq !>(four) !>((image-addresses:hp five))) checks])
 ++  test-message-images-require-a-route-that-takes-them
   =/  cfg  config:vision
+  =/  chat  cfg(url 'https://models.example.com/v1/chat/completions')
   ;:  weld
       (expect !>((images-in-messages:hp cfg)))
       (expect !>((images-in-messages:hp cfg(url 'https://api.anthropic.com/v1/messages'))))
       (expect !>((images-in-messages:hp cfg(url 'https://api.openai.com/v1/responses'))))
       %-  expect
       !>((images-in-messages:hp cfg(url 'https://chatgpt.com/backend-api/codex/responses')))
-      (expect !>(!(images-in-messages:hp cfg(model 'other'))))
+      (expect !>((images-in-messages:hp cfg(model 'other'))))
+      (expect !>((images-in-messages:hp chat)))
+      (expect !>(!(images-in-messages:hp chat(model 'other'))))
       (expect !>(!(images-in-messages:hp cfg(url 'connected://runner'))))
       %-  expect
       !>(!(images-in-messages:hp cfg(url 'https://cli-chat-proxy.grok.com/v1/responses')))
@@ -85,6 +88,8 @@
   =.  items.latest  ~[[%user text]]
   =/  earlier  latest(items ~[[%user text] [%assistant 'A hot dog.' ~] [%user 'Thanks']])
   =/  plain  (msg-json:hp 'user' text)
+  =/  text-only
+    latest(model.config 'other', url.config 'https://models.example.com/v1/chat/completions')
   ;:  weld
       %+  expect-eq
         !>(`(list json)`~[plain (msg-json:hp 'assistant' 'A hot dog.') (msg-json:hp 'user' 'Thanks')])
@@ -92,7 +97,7 @@
       %-  expect
         !>  %+  levy  (messages (payload:hp latest %compaction ~))
             |=(message=json ?=([~ %s *] (get:j message 'content')))
-      (expect-eq !>(plain) !>((rear (messages (payload:hp latest(model.config 'other') %turn ~)))))
+      (expect-eq !>(plain) !>((rear (messages (payload:hp text-only %turn ~)))))
       %+  expect-eq
         !>(plain)
       !>((rear (messages (payload:hp latest(url.config 'connected://runner') %turn ~))))
