@@ -12,6 +12,34 @@
   |=  [stored=stored-view:h defaults=config:h]
   ^-  view:h
   [config.stored stored(config (fill:head config.stored defaults))]
+::  The view a turn's next model request uses. A turn keeps the model
+::  settings its first request used, whatever changed since; instructions and
+::  tools are read as they are now.
+::
+++  resolve-turn
+  |=  [stored=stored-view:h defaults=config:h log=(list event:h)]
+  ^-  view:h
+  =/  view  (resolve-view stored defaults)
+  =/  started  (turn-start log)
+  ?~  started  view
+  view(config (fill:head own.view(model `(model-of:head u.started)) defaults))
+::  The route of the first model request of the turn in flight: since the
+::  newest admitted input or explicit retry, the oldest turn request's route.
+::  Fallback requests of the turn are newer, so the first is the one chosen.
+::
+++  turn-start
+  |=  log=(list event:h)
+  ^-  (unit config:h)
+  =|  routes=(map @ud config:h)
+  =|  first=(unit config:h)
+  |-  ^-  (unit config:h)
+  ?~  log  first
+  ?:  ?=(?(%input-received %input-admitted %retried) -.i.log)  first
+  ?:  ?=(%llm-routed -.i.log)
+    $(log t.log, routes (~(put by routes) req.i.log config.i.log))
+  ?.  &(?=(%llm-requested -.i.log) =(%turn kind.i.log))  $(log t.log)
+  =/  routed  (~(get by routes) req.i.log)
+  $(log t.log, first ?~(routed first routed))
 ::  Keep provider byte accounting out of the semantic reducer. This gate is
 ::  evaluated only if replay says inference can run, preserving cheap polls.
 ::

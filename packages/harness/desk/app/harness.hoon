@@ -5134,7 +5134,7 @@
     ^-  drive-result
     ::  Authority follows this admitted input, not the previous turn's actor.
     =.  sessions  (~(put by sessions) sid session)
-    =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
+    =/  view  (memory-view-as reach sid (resolve-turn:hs projection defaults log.session))
     =.  tools.config.view  (execution-tools sid tools.config.view)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)

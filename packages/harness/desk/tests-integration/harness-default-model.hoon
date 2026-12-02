@@ -306,6 +306,76 @@
   ;<  configured=view:h  bind:m  (get-head 'fixture')
   =/  expected=model-settings:h  [| ~ url:base 'old' ~ 64.000]
   (ex-equal !>(model.own.configured) !>(`(unit model-settings:h)`[~ expected]))
+::  A turn is one input through every model and tool call to its answer.
+::  The first model call fixes the model settings for all of them.
+::
+++  elsewhere
+  ^-  config:h
+  =/  cfg  base
+  %=  cfg
+    url  'https://example.test/v1/chat/completions'
+    model  'elsewhere'
+    fallbacks  ~
+    zdr  |
+  ==
+++  reply
+  |=  body=@t
+  ^-  client-response:iris
+  [%finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+++  calls-a-tool
+  %-  reply
+  '{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"fetch","type":"function","function":{"name":"http_fetch","arguments":"{\\"url\\":\\"https://example.test/page\\"}"}}]}}],"usage":{"prompt_tokens":4,"completion_tokens":1}}'
+++  answers
+  %-  reply
+  '{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"done"}}],"usage":{"prompt_tokens":4,"completion_tokens":1}}'
+++  tool-requests
+  |=  cards=(list card)
+  ^-  (list http-card:renew)
+  %+  murn  cards
+  |=  c=card
+  ^-((unit http-card:renew) ?:(?=([%pass [%tool-2 *] %arvo %i %request *] c) `c ~))
+::  Sends a turn whose model calls a tool, runs .change while the tool is out,
+::  finishes the tool and the turn, then sends the next turn. Gives the
+::  turn's first and second model requests and the next turn's first.
+++  turn-around
+  |=  change=(form-raw (list card))
+  =/  m  (mare ,[http-card:renew http-card:renew http-card:renew])
+  ^-  form:m
+  ;<  sent=(list card)  bind:m  (do-send 'Fetch the page')
+  =/  first  (snag 0 (requests sent))
+  ;<  called=(list card)  bind:m  (do-arvo wire.first [%iris %http-response calls-a-tool])
+  =/  tool  (snag 0 (tool-requests called))
+  ;<  *  bind:m  change
+  ;<  fetched=(list card)  bind:m
+    (do-arvo wire.tool [%iris %http-response (reply 'The page.')])
+  =/  second  (snag 0 (requests fetched))
+  ;<  *  bind:m  (do-arvo wire.second [%iris %http-response answers])
+  ;<  next=(list card)  bind:m  (do-send 'Again')
+  (pure:m [first second (snag 0 (requests next))])
+++  test-a-turn-keeps-the-default-it-started-on-until-it-ends
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  [first=http-card:renew second=http-card:renew next=http-card:renew]  bind:m
+    %-  turn-around
+    (do-poke %harness-action !>(`action:h`[%defaults elsewhere]))
+  ;<  ~  bind:m  (ex-equal !>((model-sent first)) !>('first'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.second) !>(url:base))
+  ;<  ~  bind:m  (ex-equal !>((model-sent second)) !>('first'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.next) !>(url:elsewhere))
+  (ex-equal !>((model-sent next)) !>('elsewhere'))
+++  test-a-turn-keeps-its-model-when-configure-changes-it-mid-turn
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  =/  params  '{"sessionId":"fixture","config":{"model":"reconfigured","system":"Session system.","tools":["web"]}}'
+  ;<  [first=http-card:renew second=http-card:renew next=http-card:renew]  bind:m
+    (turn-around (do-rpc 1 'harness/session/configure' params))
+  ;<  ~  bind:m  (ex-equal !>((model-sent first)) !>('old'))
+  ;<  ~  bind:m  (ex-equal !>((model-sent second)) !>('old'))
+  (ex-equal !>((model-sent next)) !>('reconfigured'))
 ::  The parent has asked for a subagent and waits for it.
 ::
 ++  parent-log

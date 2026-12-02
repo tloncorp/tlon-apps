@@ -54,7 +54,10 @@ name is not an access check; the provider may reject it on the next real prompt.
 Changing to an uncatalogued model uses the same 800,000-token context fallback as
 the settings client. `/model <id>` keeps the endpoint, headers, fallback models
 and zero-data-retention of the model in use; `/model default` takes all of them,
-and the context limit, from the defaults at each request.
+and the context limit, from the defaults at each turn. A turn is one incoming
+message through every model and tool call to its answer; it keeps the model
+settings its first model call used, so a change made while it runs takes effect
+on the next turn.
 
 Snapshots expose selected shared memories as `memory: [{name, body}]`. Edits append
 `memory-set` events (`body: null` forgets) alongside the command reply.

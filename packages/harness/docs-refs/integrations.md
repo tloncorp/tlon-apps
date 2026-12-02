@@ -174,7 +174,9 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
 - Execution checks current permissions, not just discovered schemas.
 - A conversation uses the default model settings (endpoint, model, headers,
   fallback models, zero-data-retention and context size), including later
-  changes to them, unless model settings were set in it. Its instructions and
+  changes to them from its next turn, unless model settings were set in it. A
+  turn is one incoming message through every model and tool call to its
+  answer, and keeps the model settings its first model call used. Its instructions and
   tool permissions are its own, copied from the defaults when it starts.
 
 `harness/session/use-default-model` takes `{ "sessionId": "..." }` and removes
