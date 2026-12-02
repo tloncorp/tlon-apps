@@ -355,6 +355,14 @@
   |=  [st=state:pv =built]
   ^-  (set @t)
   (~(gas in ids.built) (turn holds.st |=(=hold:pv item.hold)))
+::  +awake: whether a review may run now: from 09:00 up to 21:00 in the
+::  owner's time, the hours OpenClaw's heartbeat keeps.
+++  awake
+  |=  [now=@da zone=@t]
+  ^-  ?
+  =/  local  (clock:tz zone now)
+  =/  hour=@ud  ?~(local h.t:(yore now) (rash (end [3 2] time.u.local) dem))
+  &((gte hour 9) (lth hour 21))
 ::  +unchanged: whether a check may skip the model call.
 ++  unchanged
   |=  [st=state:pv hash=@uvH now=@da]

@@ -1381,6 +1381,9 @@
   ^-  (unit authority:work)
   =/  worker  (~(get by names.corpus) sid)
   ?~  worker  ~
+  ::  The proactivity review reads the workspace as the owner does;
+  ::  +review-call:ht holds it to reads.
+  ?:  =(proactive-sid sid)  `[& [u.worker 'Proactivity review'] u.worker]
   ::  Retain the worker's identity while following live delegations to the
   ::  root conversation whose project membership supplies access.
   =/  label  sid
@@ -2879,7 +2882,7 @@
 ::  the one message it may select goes to the owner's DM.
 ::
 ::  The turn runs in a conversation of this name, which lasts only as long as
-::  the review: +execution-tools gives it read-only tools whatever its saved
+::  the review: +execution-tools gives it +review-tools:ht whatever its saved
 ::  configuration says, and its answer is the decision, never published.
 ++  proactive-sid  '~proactive'
 ::  Proactivity is on by default and does nothing until the reviewer's wording
@@ -2907,6 +2910,7 @@
   ^-  (quip card _state)
   ?.  =(~ pending.proactivity)  (proactive-skip %busy)
   ?:  =(~ owner-timezone)  (proactive-skip %no-timezone)
+  ?.  (awake:pa now.bowl (need owner-timezone))  (proactive-skip %quiet-hours)
   =^  read  state  proactive-read
   ?~  read  (proactive-skip %no-dm)
   ?~  (proactive-binding sid.u.read)  (proactive-skip %no-dm)
@@ -4799,7 +4803,6 @@
   =/  left=@ud  8
   =/  settled=?  |
   |-  ^-  ?
-  ?:  =(proactive-sid sid)  |
   =/  session  (~(get by sessions) sid)
   ?~  session  |
   =/  parent  (delegation:hl log.u.session)
@@ -5743,7 +5746,9 @@
     ^+  batch
     |^
       ?.  (call-granted:ht call tools.config.view)
-        (complete 'rejected: tool is not granted for this session')
+        %-  complete
+        ?.  =(proactive-sid sid)  'rejected: tool is not granted for this session'
+        'rejected: a review only reads; this call would act, or is not one of its tools'
       ?:  =('current_time' name.call)
         %-  complete
         (current-time-in:effects now.bowl (session-timezone sid owner-timezone.batch))

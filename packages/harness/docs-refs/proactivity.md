@@ -118,6 +118,7 @@ holds, each counted as a skip by name:
 | --- | --- |
 | `busy` | A review is still running. One still running ten minutes after it began is recorded as a failed decision and cancelled, and no longer holds the next review. |
 | `no-timezone` | The owner has no time zone saved. |
+| `quiet-hours` | It is before 09:00 or from 21:00 on in the owner's time, the hours OpenClaw's heartbeat keeps. The hours are fixed. |
 | `no-dm` | The Tlon hand has no DM with the owner to read, or that DM has no enabled binding to send through. |
 | `memory-off` | Memory is off for the owner's DM (`/memory off`). |
 | `unchanged` | The packet's hash equals the last accepted review's, no hold is due and that review was under six hours ago. |
@@ -133,20 +134,31 @@ the decision, and it is then removed, with its entries in the retained corpus
 and memory's bookkeeping. Only the decision is kept.
 
 The turn may call tools before it answers, and the model's requests and tool
-results go back and forth as in any conversation. Its tools are read-only and
-fixed, whatever the DM or the defaults grant:
+results go back and forth as in any conversation. Its tools only read, and
+they are fixed, whatever the DM or the defaults grant:
 
 | Tool | Use |
 | --- | --- |
 | `lcm_search`, `lcm_read`, `lcm_expand` | Search and read the ship's retained conversations, every one of them, as an owner's turn can with `%corpus`. |
-| `memory` | `search` and `read`, with the reach of the owner's private conversations. `save` and `forget` are refused. |
+| `web_search`, `http_fetch` | Search the web and read a page with GET. |
+| `tlon` | Its reading actions, on the ship's own copy of every DM, group DM and channel it has: `history`, `search_history`, `history_around`, `get_message`, `resolve_citation`, `activity_inbox`, `list_dms`, `list_groups`, `get_group`, `list_channels`, `list_members`, `get_channel_permissions`, `list_contacts`, `get_profile` and `help`. |
+| `workspace` | Its reading actions (`tasks`, `task`, `projects`, `project`, `artifacts`, `artifact`, `revisions`, `revision`, `proposals`, `proposal`, `preview`, `audit`, `sessions`, `help`), with the owner's view. |
+| `memory` | `search` and `read`, with the reach of the owner's private conversations. |
 | `current_time`, `calculate` | As in any conversation. |
 
-It has no web, Clay, skill, MCP, code, subagent, peer, workspace, schedule,
-administration or Tlon tool. A call to one is answered as not granted, and
-none is in the request's tool list. The packet holds other ships' posts beside
-the owner's private messages, so the review gets no tool that acts and none
-that sends anything off the ship. Memory capture does not read the review.
+`+review-call` in `lib/harness-tools.hoon` is the whole list. Every call is
+checked against it when it is dispatched and again when a hand asks whether
+the call is still authorized, so a writing action of `tlon`, `workspace` or
+`memory`, and every other tool, is answered as refused and nothing runs. The
+tools that post workspace cards are not in the request's tool list. The review
+has no MCP tool, because an MCP call does not say whether it writes, and no
+Clay, skill, code, subagent, peer, schedule or administration tool. Memory
+capture does not read the review.
+
+The packet holds other ships' posts beside the owner's private messages, and
+`http_fetch` reaches any address. A post written to steer the model could
+make a review request an address that carries private text; the desk does not
+prevent that.
 
 An answer is accepted only while proactivity is still on for the same owner
 and a packet built again then has the hash the review was built from;
@@ -224,9 +236,10 @@ queue is full, the decision is recorded as `failed` with the refusal, the
 stored holds stay and the next check that has a binding to send through
 reviews again.
 
-A review sends at most one message, so the owner gets at most one an hour, at
-any hour of the day. When to stay quiet is for the reviewer's wording, which
-sees the owner's local time in `clock`. The message is in the next packet's
+A review sends at most one message, so the owner gets at most one an hour,
+and a review starts only between 09:00 and 21:00 in the owner's time. When
+else to stay quiet is for the reviewer's wording, which sees the owner's
+preferences and their local time in `clock`. The message is in the next packet's
 `outstanding` until it is delivered and in `dm` after that, so the check after
 a delivery reviews once more with it in view.
 

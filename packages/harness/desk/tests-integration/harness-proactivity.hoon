@@ -3,8 +3,7 @@
 ::  ship's DM. No card is delivered.
 /-  l=logs, h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
     pv=harness-proactivity, work=harness-workspace, renew=harness-oauth, *harness-store
-/+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity,
-    command=harness-command
+/+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity
 /=  head  /app/harness
 |%
 ++  t0  ~2026.3.11..19.30.00
@@ -214,6 +213,22 @@
     `data.entry
   ?>  ?=([* ~] found)
   i.found
+::  The newest tool result a model request carries.
+++  tool-result
+  |=  body=@t
+  ^-  @t
+  =/  parsed  (need (de:json:html body))
+  ?>  ?=(%o -.parsed)
+  =/  messages  (~(got by p.parsed) 'messages')
+  ?>  ?=(%a -.messages)
+  %-  rear
+  %+  murn  p.messages
+  |=  message=json
+  ^-  (unit @t)
+  ?>  ?=(%o -.message)
+  ?.  =(`[%s 'tool'] (~(get by p.message) 'role'))  ~
+  =/  content  (~(got by p.message) 'content')
+  ?>(?=(%s -.content) `p.content)
 ::  The model asks for one tool before it answers.
 ++  calls
   |=  [name=@t args=@t]
@@ -274,11 +289,18 @@
     !>(|)
   ;<  ~  bind:m  (ex-equal !>(wire.i.sent) !>(`wire`[%llm ~.~proactive ~.0 %turn ~]))
   ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Compare the two venue quotes' body.i.sent)) !>(&))
-  ;<  ~  bind:m  (ex-equal !>((find-sub:ht '"lcm_search"' body.i.sent)) !>(&))
+  =/  offers  |=(name=@t (find-sub:ht (rap 3 '"name":"' name '"' ~) body.i.sent))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>((levy `(list @t)`~['lcm_search' 'web_search' 'http_fetch' 'workspace' 'tlon'] offers))
   ;<  ~  bind:m
     %+  ex-equal  !>(|)
-    !>  %+  lien  `(list @t)`~['"http_fetch"' '"tlon"' '"cron_add"' '"harness_admin"' '"workspace"']
-        |=(name=@t (find-sub:ht name body.i.sent))
+    !>  %+  lien
+          ^-  (list @t)
+          :~  'tlon_workspace_plan'  'tlon_react'  'cron_add'  'harness_admin'
+              'call_mcp_tool'  'run_js'  'run_subagent'  'write_skill'
+          ==
+        offers
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.asked) '~proactive')) !>(&))
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
   ;<  ~  bind:m  (ex-equal !>((~(has by turns.knowledge.after) '~proactive')) !>(|))
@@ -346,9 +368,45 @@
   ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'No memory has that name' body.i.next)) !>(|))
   ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Shared memory is off' body.i.next)) !>(|))
   (ex-equal !>((find-sub:ht '"role":"tool"' body.i.next)) !>(&))
-::  The review cannot act: a tool outside its grant is refused whatever the
-::  model asks for, and it cannot write to memory.
-++  test-a-review-cannot-fetch-post-or-write-memory
+::  The review cannot act: a writing action of a tool it reads through is
+::  refused before it is dispatched, and so are a workspace change and a
+::  memory write.
+++  test-a-review-cannot-post-change-the-workspace-or-write-memory
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  posted=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'tlon' '{"action":"send_dm","ship":"~bus","text":"Hello."}'))
+  =/  second  (requests posted)
+  ?>  ?=([* ~] second)
+  ;<  made=(list card)  bind:m
+    %+  do-arvo  wire.i.second
+    (calls 'workspace' '{"action":"task-create","args":{"title":"A new task"}}')
+  =/  third  (requests made)
+  ?>  ?=([* ~] third)
+  ;<  saved=(list card)  bind:m
+    %+  do-arvo  wire.i.third
+    (calls 'memory' '{"operation":"save","name":"venue","text":"A fact.","revision":"0"}')
+  =/  fourth  (requests saved)
+  ?>  ?=([* ~] fourth)
+  ;<  after=current-state  bind:m  get-state
+  =/  refusal  'rejected: a review only reads'
+  =/  dispatched
+    |=  cards=(list card)
+    (lien cards |=(c=card ?=([%pass * %agent * %poke %harness-tool *] c)))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht refusal body.i.second)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht refusal body.i.third)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht refusal body.i.fourth)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(|((dispatched posted) (dispatched made))) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(tasks.workspace.after) !>(tasks:workspace:reviewing))
+  ;<  ~  bind:m  (ex-equal !>(outbox.hands.after) !>(outbox:hands:reviewing))
+  (ex-equal !>(records.knowledge.after) !>(records:knowledge:reviewing))
+::  The review researches: a web fetch goes out, a Tlon read goes to the
+::  Tlon hand, and a workspace read is answered as the owner's would be.
+++  test-a-review-reads-the-web-tlon-and-the-workspace
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -357,22 +415,46 @@
   ?>  ?=([* ~] sent)
   ;<  fetched=(list card)  bind:m
     (do-arvo wire.i.sent (calls 'http_fetch' '{"url":"https://example.com/"}'))
-  =/  second  (requests fetched)
-  ?>  ?=([* ~] second)
-  ;<  saved=(list card)  bind:m
-    %+  do-arvo  wire.i.second
-    (calls 'memory' '{"operation":"save","name":"venue","text":"A fact.","revision":"0"}')
-  =/  third  (requests saved)
-  ?>  ?=([* ~] third)
-  ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m
     %+  ex-equal  !>(&)
-    !>((find-sub:ht 'rejected: tool is not granted for this session' body.i.second))
+    !>((lien fetched |=(c=card ?=([%pass [?(%tool %tool-2) *] %arvo %i %request *] c))))
+  ;<  again=(list card)  bind:m  (start reviewing scry)
+  =/  first  (requests again)
+  ?>  ?=([* ~] first)
+  ;<  listed=(list card)  bind:m
+    (do-arvo wire.i.first (calls 'tlon' '{"action":"list_groups"}'))
   ;<  ~  bind:m
-    %+  ex-equal  !>(|)
-    !>((lien fetched |=(c=card ?=([%pass [%tool *] %arvo %i %request *] c))))
-  ;<  ~  bind:m  (ex-equal !>((find-sub:ht refused-memory:command body.i.third)) !>(&))
-  (ex-equal !>(records.knowledge.after) !>(records:knowledge:reviewing))
+    %+  ex-equal  !>(&)
+    !>  %+  lien  listed
+        |=(c=card ?=([%pass * %agent [@ %harness-tlon] %poke %harness-tool *] c))
+  ;<  fresh=(list card)  bind:m  (start reviewing scry)
+  =/  begun  (requests fresh)
+  ?>  ?=([* ~] begun)
+  ;<  asked=(list card)  bind:m
+    (do-arvo wire.i.begun (calls 'workspace' '{"action":"tasks","args":{}}'))
+  =/  pokes
+    %+  murn  asked
+    |=  c=card
+    ?.  ?=([%pass * %agent [@ %harness] %poke %harness-tool *] c)  ~
+    `q.cage.task.q.c
+  ?>  ?=([* ~] pokes)
+  ;<  answered=(list card)  bind:m  (do-poke %harness-tool i.pokes)
+  =/  next  (requests answered)
+  ?>  ?=([* ~] next)
+  =/  result  (tool-result body.i.next)
+  ;<  ~  bind:m  (ex-equal !>((end [3 8] result)) !>('{"items"'))
+  (ex-equal !>((find-sub:ht 'error' result)) !>(|))
+::  At 04:30 in the owner's time no review runs.
+++  test-no-review-runs-outside-nine-to-nine-in-the-owners-time
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  asleep  reviewing
+  =.  owner-timezone.asleep  `'Asia/Tokyo'
+  ;<  caz=(list card)  bind:m  (start asleep scry)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(~))
+  (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%quiet-hours 1]])))
 ::  A review still running at the next check is recorded as failed and its
 ::  turn is cancelled; the review that follows numbers its request after
 ::  the cancelled one, so a late response to that one matches nothing.

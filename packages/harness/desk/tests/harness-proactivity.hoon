@@ -225,6 +225,44 @@
       (expect-eq !>(hash:sample) !>(hash:(packet:pa reviewed sample-inputs)))
       (expect !>(!=(hash:sample hash:(packet:pa sample-state changed))))
   ==
+++  test-reviews-run-from-nine-until-nine-at-night-in-the-owners-time
+  ::  Chicago is five hours behind UTC on this date, Tokyo nine ahead.
+  ;:  weld
+    (expect-eq !>(|) !>((awake:pa ~2026.3.11..13.59.59 'America/Chicago')))
+    (expect-eq !>(&) !>((awake:pa ~2026.3.11..14.00.00 'America/Chicago')))
+    (expect-eq !>(&) !>((awake:pa ~2026.3.12..01.59.59 'America/Chicago')))
+    (expect-eq !>(|) !>((awake:pa ~2026.3.12..02.00.00 'America/Chicago')))
+    (expect-eq !>(|) !>((awake:pa ~2026.3.11..19.30.00 'Asia/Tokyo')))
+  ==
+::  The review's grant admits reads and the reading actions of tools that
+::  also write, and nothing else, whatever the call asks for.
+++  test-a-review-may-call-only-reads
+  =/  may
+    |=  [name=@t args=@t]
+    (call-granted:ht ['call' name args] review-tools:ht)
+  ;:  weld
+    (expect-eq !>(&) !>((may 'lcm_search' '{"query":"venue"}')))
+    (expect-eq !>(&) !>((may 'web_search' '{"query":"venue"}')))
+    (expect-eq !>(&) !>((may 'http_fetch' '{"url":"https://example.com/"}')))
+    (expect-eq !>(&) !>((may 'memory' '{"operation":"read","name":"venue"}')))
+    (expect-eq !>(|) !>((may 'memory' '{"operation":"save","name":"venue","text":"x"}')))
+    (expect-eq !>(|) !>((may 'memory' '{"operation":"forget","name":"venue"}')))
+    (expect-eq !>(&) !>((may 'workspace' '{"action":"tasks","args":{}}')))
+    (expect-eq !>(|) !>((may 'workspace' '{"action":"task-create","args":{}}')))
+    (expect-eq !>(|) !>((may 'workspace' '{"action":"manage","args":{"action":"tasks"}}')))
+    (expect-eq !>(&) !>((may 'tlon' '{"action":"history","channel":"chat/~lux/plans"}')))
+    (expect-eq !>(&) !>((may 'tlon' '{"action":"list_groups"}')))
+    (expect-eq !>(|) !>((may 'tlon' '{"action":"send_dm","ship":"~bus","text":"x"}')))
+    (expect-eq !>(|) !>((may 'tlon' '{"action":"react"}')))
+    (expect-eq !>(|) !>((may 'tlon' 'not json')))
+    (expect-eq !>(|) !>((may 'tlon_workspace_plan' '{}')))
+    (expect-eq !>(|) !>((may 'tlon_react' '{}')))
+    (expect-eq !>(|) !>((may 'call_mcp_tool' '{"server":"s","name":"n"}')))
+    (expect-eq !>(|) !>((may 'cron_add' '{}')))
+    (expect-eq !>(|) !>((may 'harness_admin' '{"method":"harness/defaults"}')))
+    (expect-eq !>(|) !>((may 'run_subagent' '{}')))
+    (expect-eq !>(|) !>((may 'run_js' '{}')))
+  ==
 ++  test-an-unchanged-packet-is-skipped-for-six-hours-unless-a-hold-is-due
   =/  st  sample-state
   =.  reviewed.st  `[hash:sample sample-now]

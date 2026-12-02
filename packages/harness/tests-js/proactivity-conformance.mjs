@@ -1,8 +1,8 @@
 // Owner proactivity through native Tlon on two ships: the peer owns the bot
 // and writes in their DM, their preferences are saved, the reviewer's wording
-// is installed, the review searches the retained conversations with its
-// read-only tools, and the one message it selects reaches that DM once, as the
-// bot.
+// is installed, the review searches the retained conversations and reads the
+// DM through native Tlon with its read-only tools, and the one message it
+// selects reaches that DM once, as the bot.
 // Requires SHIP_COOKIE, SHIP_PIER, PEER_COOKIE and PEER_URL. Leaves marked test
 // messages; restores the defaults, the policy, the time zone and the wording.
 import assert from 'node:assert/strict'
@@ -70,19 +70,24 @@ const policy = (await client.call('harness/tlon')).policy
 const defaults = await client.call('harness/defaults')
 const zone = (await client.call('harness/timezone')).timezone ?? null
 // A review's requests are the ones that carry the wording. The first searches
-// the retained conversations; the second, which holds that search's result,
-// selects a message citing the owner's newest DM message in its packet.
+// the retained conversations, the second reads the owner's DM through native
+// Tlon, and the third, which holds both results, selects a message citing the
+// owner's newest DM message in its packet.
 const model = createServer(async (req, res) => {
   const raw = await readText(req)
   let message = { role: 'assistant', content: [...raw.matchAll(/heron-\d+-[a-z]+/g)].at(-1)?.[0] || 'missing-fixture-prompt' }
   if (raw.includes(`review-${marker}`)) {
     const request = JSON.parse(raw)
     const packet = JSON.parse(request.messages.find((item) => item.role === 'user' && item.content.startsWith('{')).content)
-    const found = request.messages.findLast((item) => item.role === 'tool')?.content
+    const found = request.messages.filter((item) => item.role === 'tool').map((item) => item.content)
     reviews.push({ packet, found, tools: (request.tools ?? []).map((tool) => tool.function.name) })
-    if (found === undefined) {
+    const next = [
+      { name: 'lcm_search', arguments: JSON.stringify({ query: 'heron' }) },
+      { name: 'tlon', arguments: JSON.stringify({ action: 'history', ship: peer }) },
+    ][found.length]
+    if (next) {
       message.content = ''
-      message.tool_calls = [{ id: 'search-1', type: 'function', function: { name: 'lcm_search', arguments: JSON.stringify({ query: 'heron' }) } }]
+      message.tool_calls = [{ id: `read-${found.length}`, type: 'function', function: next }]
     } else {
       const cited = packet.dm.items.find((item) => item.from === 'owner')
       message.content = JSON.stringify({
@@ -99,7 +104,10 @@ try {
   await client.call('harness/defaults/configure', { config: { ...defaults, url: `http://127.0.0.1:${model.address().port}/completions`, model: 'fixture', key: '', tools: [], headers: [] } })
   await client.call('harness/tlon/configure', { enabled: true, owner: peer, response: 'mentions', allowed: [], channels: [], trusted: [] })
   await client.call('harness/tlon/watch')
-  await client.call('harness/timezone/set', { timezone: 'America/Chicago' })
+  // A review runs only from 09:00 to 21:00 in the owner's time, so the owner is
+  // put where it is noon now. Etc zones name their offset with the sign turned.
+  const ahead = 12 - new Date().getUTCHours()
+  await client.call('harness/timezone/set', { timezone: `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}` })
   await say(`Reply with exactly ${marker}-asked. Do not use tools.`)
   await until('the owner’s DM is answered', async () => (await fromBot(`${marker}-asked`)()).length)
   // A reply still on its way out would change the packet under the review.
@@ -113,12 +121,15 @@ try {
   await install(wording)
   const sent = await until('the selected message reaches the owner’s DM', async () => (await fromBot(`${marker}-unprompted`)())[0])
   assertBotAuthor(sent.essay.author, ship)
-  assert.equal(reviews.length, 2, 'one review: a search, then the decision')
-  assert.ok(reviews[0].tools.includes('lcm_search'), 'the review can search retained conversations')
-  for (const name of ['http_fetch', 'web_search', 'tlon', 'tlon_react', 'cron_add', 'harness_admin', 'workspace', 'run_js', 'run_subagent']) {
+  assert.equal(reviews.length, 3, 'one review: a search, a Tlon read, then the decision')
+  for (const name of ['lcm_search', 'web_search', 'http_fetch', 'workspace', 'tlon']) {
+    assert.ok(reviews[0].tools.includes(name), `the review is offered ${name}`)
+  }
+  for (const name of ['tlon_react', 'tlon_workspace_plan', 'cron_add', 'harness_admin', 'call_mcp_tool', 'run_js', 'run_subagent']) {
     assert.ok(!reviews[0].tools.includes(name), `the review is not offered ${name}`)
   }
-  assert.match(reviews[1].found, /^Retained corpus evidence/, 'the search ran')
+  assert.match(reviews[2].found[0], /^Retained corpus evidence/, 'the search ran')
+  assert.ok(reviews[2].found[1].includes(`${marker}-asked`), 'the Tlon read returned the owner’s DM')
   assert.ok(JSON.stringify(reviews[0].packet.dm).includes(`${marker}-asked`), 'the packet holds the owner’s DM')
   assert.equal(reviews[0].packet.preferences, preferences, 'the packet holds the owner’s preferences')
   await say('/proactive')
@@ -126,7 +137,7 @@ try {
   assert.ok(JSON.stringify(report.essay.content).includes('selected'), 'the decision is listed as selected')
   assert.ok(JSON.stringify(report.essay.content).includes(preferences), '/proactive shows the preferences')
   assert.equal((await fromBot(`${marker}-unprompted`)()).length, 2, 'the message is posted once, and quoted once by /proactive')
-  assert.equal(reviews.length, 2, 'no second review within the hour')
+  assert.equal(reviews.length, 3, 'no second review within the hour')
 } finally {
   await install('')
   await client.call('harness/timezone/set', { timezone: zone })
