@@ -59,7 +59,7 @@
     %=  b  wex
       %-  ~(gas by wex.b)
       :~  [[/head ~zod %harness] [& /hand-events]]
-          [[/activity ~zod %activity] [& /v4]]
+          [[/activity ~zod %activity] [& /v6]]
       ==
     ==
   ;<  ~  bind:m  (set-scry-gate (scries-left running lease left))
@@ -436,7 +436,7 @@
     %=  b  wex
       %-  ~(gas by wex.b)
       :~  [[/head ~zod %harness] [& /hand-events]]
-          [[/activity ~zod %activity] [& /v4]]
+          [[/activity ~zod %activity] [& /v6]]
       ==
     ==
   ;<  ~  bind:m  (set-scry-gate (scries-left & | ~))

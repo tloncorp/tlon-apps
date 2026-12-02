@@ -36,6 +36,7 @@ import {
   allowDmFrom,
   monitorGroupChannels,
   openChannelFor,
+  requireOwnerMention,
   settingsBucket,
   waitForSettingsEntries,
   waitForSettingsKeysAbsent,
@@ -72,6 +73,7 @@ const NUDGE_DUPLICATE_WINDOW_MS = 15_000;
 const REACTION_PROVENANCE_BY_DRIVER: Partial<
   Record<DriverName, ReceivedCall['provenance']>
 > = {
+  harness: 'latest-user',
   hermes: 'latest-user',
   openclaw: 'latest-user',
 };
@@ -84,7 +86,6 @@ const HARNESS_SKIPS = {
   ownerListenCommand: 'Harness has no /owner-listen command.',
   migrate:
     'Harness has no /migrate command; diary migration is a tlon tool workflow.',
-  reaction: 'Harness does not start a turn on a reaction.',
   threadFollow:
     'Harness hears the owner unmentioned in every thread of a channel the owner hosts, so it answers the unparticipated-thread control.',
   sse: 'Harness runs on the bot ship and holds no SSE connection to it.',
@@ -609,10 +610,10 @@ export const commonScenarios: readonly SharedScenario[] = [
 
   testScenario(
     'reaction-on-bot-post-dispatches',
-    { driverSkips: { harness: HARNESS_SKIPS.reaction } },
+    {},
     async ({ ctx, driver, actors }) => {
       const fixture = await createOwnerHostedChannelFixture(actors);
-      await withSettingsEntry(actors, 'ownerListenEnabled', false);
+      await requireOwnerMention({ ctx, driver, actors }, fixture.channelId);
       const key = scenarioKey('reaction-own-post');
       const tag = `[tlon-test:${key}]`;
       const replyOne = `Reaction root reply ${key} ${tag}`;
@@ -731,7 +732,7 @@ export const commonScenarios: readonly SharedScenario[] = [
 
   testScenario(
     'dm-reaction-on-bot-reply',
-    { driverSkips: { harness: HARNESS_SKIPS.reaction } },
+    {},
     async ({ ctx, driver, actors }) => {
       const key = scenarioKey('dm-reaction');
       const tag = `[tlon-test:${key}]`;
@@ -999,10 +1000,10 @@ export const commonScenarios: readonly SharedScenario[] = [
 
   testScenario(
     'channel-thread-reply-reaction-dispatches',
-    { driverSkips: { harness: HARNESS_SKIPS.reaction } },
+    {},
     async ({ ctx, driver, actors }) => {
       const fixture = await createOwnerHostedChannelFixture(actors);
-      await withSettingsEntry(actors, 'ownerListenEnabled', false);
+      await requireOwnerMention({ ctx, driver, actors }, fixture.channelId);
       const root = await actors.owner.sendChannelPost({
         channelId: fixture.channelId,
         content: `Reaction thread root ${scenarioKey('thread-reaction-root')}`,

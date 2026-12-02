@@ -989,7 +989,8 @@
   =/  job  (for-session:schedule-lib schedules sid)
   &(?=(^ job) =(%prompt kind.u.job))
 ::  Whether the turn of .sid answers a Tlon channel message heard without a
-::  mention, outside a schedule, which the bot may leave unanswered.
+::  mention, or a reaction, outside a schedule, which the bot may leave
+::  unanswered.
 ::
 ++  unmentioned-turn
   |=  sid=session-id:h
@@ -5796,8 +5797,8 @@
           reference=(unit @t)
       ==
   ^-  card
-  ::  The Tlon hand may leave a channel message heard without a mention
-  ::  unanswered, except a scheduled run's.
+  ::  The Tlon hand may leave a channel message heard without a mention, or
+  ::  a reaction, unanswered, except a scheduled run's.
   =/  unaddressed=?
     ?.  =(%turn kind)  |
     =/  input  (work-origin sid)

@@ -87,7 +87,8 @@
   ^-  json
   (payload-with-capture view kind skills ~ | ~)
 ::  .unaddressed marks a turn for a channel message that did not mention the
-::  bot, which it may leave unanswered; +quiet tells the model so.
+::  bot, or for a reaction, which it may leave unanswered; +quiet tells the
+::  model so.
 ::  .reference is a hand's source material for the turn, read when its
 ::  input was admitted and not journaled; +carried decides whether the
 ::  request has it.
@@ -215,9 +216,9 @@
 ::
 ++  quiet
   %+  rap  3
-  :~  'The latest message in this channel does not mention you. If it is '
-      'not meant for you and needs nothing from you, reply with exactly '
-      'NO_REPLY and nothing else.'
+  :~  'The latest message in this conversation does not mention you. '
+      'If it is not meant for you and needs nothing from you, reply with '
+      'exactly NO_REPLY and nothing else.'
   ==
 ::  +latest-context: recalled memory and +quiet, as one user message. The
 ::  memory reference ends with a newline; one more starts the line's

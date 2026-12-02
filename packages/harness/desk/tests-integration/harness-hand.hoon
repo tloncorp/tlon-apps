@@ -1597,9 +1597,9 @@
 ::
 ++  quiet-line
   %+  rap  3
-  :~  'The latest message in this channel does not mention you. If it is not '
-      'meant for you and needs nothing from you, reply with exactly NO_REPLY '
-      'and nothing else.'
+  :~  'The latest message in this conversation does not mention you. If it '
+      'is not meant for you and needs nothing from you, reply with exactly '
+      'NO_REPLY and nothing else.'
   ==
 ::  The roles and texts of the first model request among .cards
 ::

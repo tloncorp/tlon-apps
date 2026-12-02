@@ -73,37 +73,68 @@
   |=  [to=destination:t id=@da]
   ^-  (unit ?)
   (bind (written to id) |=([* =author:v9:dv] ?=(^ author)))
-::  A channel message's author, and whether it is still there or deleted. ~
-::  when local %channels lacks the channel, post, parent or reply: Activity
-::  rows outlive a left channel or a deletion, and the exact-message scries
-::  crash on a miss.
+::  A channel message's author, and whether it is still there or deleted.
 ++  written
   |=  [to=destination:t id=@da]
   ^-  (unit [live=? =author:v9:dv])
   ?.  ?=(%channel -.to)  ~
-  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
-  ?.  .^(? %gu (channel:read-path %v4 nest.to))  ~
-  =/  top=@da  (fall parent.to id)
-  =/  page=paged-posts:v9:dv
-    .^  paged-posts:v9:dv  %gx
-      %+  weld  (channel-posts:read-path %v4 nest.to)
-      /older/(scot %ud +(top))/1/outline/channel-posts-4
-    ==
-  ::  The exclusive upper bound selects the post at its exact ID, if present.
-  =/  post  (get:on-posts:v9:dv posts.page top)
-  ?~  post  ~
-  ?~  parent.to
-    ?:  ?=(%| -.u.post)  `[| author.u.post]
-    `[& author:+.+.+.u.post]
-  ::  A deleted parent's replies cannot be read without crashing.
-  ?:  ?=(%| -.u.post)  ~
-  =/  =replies:v9:dv
-    .^  replies:v9:dv  %gx
-      %+  weld  (channel-replies:read-path %v4 nest.to u.parent.to)
-      /older/(scot %ud +(id))/1/channel-replies-4
-    ==
-  =/  reply  (get:on-replies:v9:dv replies id)
-  ?~  reply  ~
-  ?:  ?=(%| -.u.reply)  `[| author.u.reply]
-  `[& author:+.+.+.u.reply]
+  (bind (exact to (fall parent.to id) id) |=([live=? =author:v9:dv *] [live author]))
+::  +exact: one message's author, whether it is still there or deleted, and
+::  while it is there, its content and reactions
+::
+::    .top is the time key of the top-level message, .id that of the message
+::    itself. ~ when local %channels or %chat lacks the channel, DM, post,
+::    parent or reply: Activity rows outlive a left channel, a declined DM
+::    or a deletion, and the exact-message scries crash on a miss. A DM is
+::    read as a one-message page for the same reason, and a DM reply from
+::    its live parent.
+++  exact
+  |=  [to=destination:t top=@da id=@da]
+  ^-  (unit [live=? =author:v9:dv content=story:v9:dv =reacts:v9:dv])
+  ?-  -.to
+      %dm
+    ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)  ~
+    ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/dm/(scot %p who.to))  ~
+    =/  page=paged-writs:v7:cv
+      .^  paged-writs:v7:cv  %gx
+        %+  weld  (dm-writs:read-path who.to)
+        /older/(scot %ud +(top))/1/[?~(parent.to %light %heavy)]/chat-paged-writs-4
+      ==
+    =/  writ  (get:on:writs:v7:cv writs.page top)
+    ?~  writ  ~
+    ?~  parent.to
+      ?:  ?=(%| -.u.writ)  `[| author.u.writ ~ ~]
+      `[& author content reacts]:+.u.writ
+    ?:  ?=(%| -.u.writ)  ~
+    =/  reply  (get:on:dm-replies:hist replies:+.u.writ id)
+    ?~  reply  ~
+    ?:  ?=(%| -.u.reply)  `[| author.u.reply ~ ~]
+    `[& author content reacts]:+.u.reply
+  ::
+      %channel
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
+    ?.  .^(? %gu (channel:read-path %v4 nest.to))  ~
+    =/  page=paged-posts:v9:dv
+      .^  paged-posts:v9:dv  %gx
+        %+  weld  (channel-posts:read-path %v4 nest.to)
+        /older/(scot %ud +(top))/1/outline/channel-posts-4
+      ==
+    ::  The exclusive upper bound selects the post at its exact ID, if present.
+    =/  post  (get:on-posts:v9:dv posts.page top)
+    ?~  post  ~
+    ?~  parent.to
+      ?:  ?=(%| -.u.post)  `[| author.u.post ~ ~]
+      `[& author content reacts]:+.u.post
+    ::  A deleted parent's replies cannot be read without crashing.
+    ?:  ?=(%| -.u.post)  ~
+    =/  =replies:v9:dv
+      .^  replies:v9:dv  %gx
+        %+  weld  (channel-replies:read-path %v4 nest.to u.parent.to)
+        /older/(scot %ud +(id))/1/channel-replies-4
+      ==
+    =/  reply  (get:on-replies:v9:dv replies id)
+    ?~  reply  ~
+    ?:  ?=(%| -.u.reply)  `[| author.u.reply ~ ~]
+    `[& author content reacts]:+.u.reply
+  ==
 --
