@@ -143,8 +143,8 @@
   =?  old  ?=(%1 -.old)  (state-1-to-2 old)
   ?>  ?=(%2 -.old)
   (migrate-memory-prefixes old)
-::  The owner proactivity preview starts off, with no wording, task origins
-::  or counts.
+::  The owner proactivity preview starts as a new ship's does: on, with no
+::  wording, task origins or counts.
 ++  state-1-to-2
   |=  old=state-1
   ^-  state-2

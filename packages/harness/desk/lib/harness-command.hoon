@@ -71,7 +71,7 @@
       '/remember <name> <text> — save or replace a shared memory\0a'
       '/forget <name> — forget a memory (source history is retained)\0a'
       '/work — manage projects, tasks and artifact review in this conversation\0a'
-      '/proactive [on|off] — in your DM with the bot: preview what it would raise unprompted\0a'
+      '/proactive [on|off] — in your DM with the bot: read, or turn off and on, the preview of what it would raise unprompted\0a'
       '/stop — cancel current and queued work\0a\0a'
       'Only /compact calls a model (to summarize history). '
       'Only /stop interrupts active work. '

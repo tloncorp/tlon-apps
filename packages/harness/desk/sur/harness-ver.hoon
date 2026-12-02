@@ -613,7 +613,7 @@
           decisions=(map @tas @ud)
       ==
     +$  state
-      $:  on=$~(| ?)
+      $:  on=$~(& ?)
           owner=(unit @p)
           wording=@t
           decisions=(list decision)

@@ -268,11 +268,11 @@
           (my ~[[3 [3 ~2026.10.1 'To agent']]])
       ==
   ==
-::  An owner's preview, on, with a decision, a hold, a request in flight, a
-::  task origin and a waiting post.
+::  An owner's preview, off because on is the default, with a decision, a
+::  hold, a request in flight, a task origin and a waiting post.
 ++  proactivity
   ^-  state:pv
-  :*  &
+  :*  |
       `~nec
       'Reviewer wording.'
       ~[[~2026.11.2 %selected 0v5a `['Draft is ready.' ~['task:t1/0v5b'] 'Due tomorrow.'] 'Ready.' 1]]
@@ -373,7 +373,7 @@
   =.  summary-models.e
     [(bind compaction.summary-models.e upgrade-config) (bind lcm.summary-models.e upgrade-config)]
   e
-::  Preview starts off and empty.
+::  Preview starts on, as it is by default, and empty.
 ++  expected-1
   ^-  current-state
   =/  e  expected-current
@@ -436,7 +436,7 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
-++  test-state-1-upgrade-starts-preview-off-and-keeps-every-field
+++  test-state-1-upgrade-starts-an-empty-preview-and-keeps-every-field
   (expect-reload !>(project-1) expected-1)
 ++  test-state-0-upgrade-starts-an-empty-ledger-and-no-timezone-and-keeps-every-field
   (expect-reload !>(project-0) expected-0)

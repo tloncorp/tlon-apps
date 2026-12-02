@@ -41,8 +41,9 @@
 ++  usage
   ^-  @t
   'Usage: /proactive, /proactive on or /proactive off'
-::  +follow: a new owner starts with preview off and nothing of the last
-::  owner's preview. Wording, task origins and counts belong to the ship.
+::  +follow: a new owner starts with nothing of the last owner's preview,
+::  on as it is by default. Wording, task origins and counts belong to the
+::  ship.
 ++  follow
   |=  [st=state:pv owner=(unit @p)]
   ^-  state:pv
@@ -113,13 +114,6 @@
   ^-  [st=state:pv body=@t]
   ?:  =('' arg)  [st (report st now zone)]
   ?:  =('on' arg)
-    ?.  &(?=(^ zone) (valid:tz u.zone))
-      :-  st
-      %+  rap  3
-      :~  'Preview needs your time zone first. Tell me here where you are, '
-          'for example "I live in Chicago", then send /proactive on again. '
-          'Preview is still off.'
-      ==
     :-  st(on &, due ?:(on.st due.st (add now every)))
     %+  rap  3
     :~  'Preview is on. Once an hour I review our DM and note what I would '
@@ -146,7 +140,8 @@
   %+  weld
     ^-  (list @t)
     :~  'Proactive preview: '  ?:(on.st 'on' 'off')
-        '\0aTime zone: '  (fall zone 'not set')
+        '\0aTime zone: '
+        (fall zone 'not set, so no review runs. Tell me here where you are.')
         '\0aReviewer wording: '
         ?:  =('' wording.st)  'not installed, so no review runs'
         (cat 3 'installed, ' (scot %uv (sham wording.st)))

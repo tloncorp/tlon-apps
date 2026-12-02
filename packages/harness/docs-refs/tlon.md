@@ -506,8 +506,8 @@ reloads. Forgetting leaves historical copies. See
 
 ### Owner proactivity preview
 
-With `/proactive on` in their DM, the owner gets a silent hourly review of that
-DM. For it the hand notes, without text, posts in joined channels and group
+Unless they send `/proactive off` in their DM, the owner gets a silent hourly
+review of that DM once the reviewer wording is installed. For it the hand notes, without text, posts in joined channels and group
 DMs that name the owner or reply to the owner's post, and reads the newest DM
 messages and those posts back for the head. Nothing is sent. See
 [the preview](proactivity.md).

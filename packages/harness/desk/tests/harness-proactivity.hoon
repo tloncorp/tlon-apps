@@ -30,30 +30,24 @@
       ==  ==
   ==
 ::
-++  test-preview-is-off-by-default
+++  test-preview-is-on-by-default
   =/  st  *state:pv
-  (expect !>(!on.st))
+  (expect !>(on.st))
 ++  chicago  `(unit @t)``'America/Chicago'
-::  Without the owner's time zone preview stays off, and the reply asks the
-::  owner to say where they are, which the bot saves with its own tool.
-++  test-turning-on-needs-the-owners-time-zone
-  =/  result  (command:pa *state:pv 'on' t0 ~)
-  =/  unknown  (command:pa *state:pv 'on' t0 `'Mars/Olympus_Mons')
-  ;:  weld
-      (expect !>(!on.st.result))
-      (expect !>(!on.st.unknown))
-      (found 'Tell me here where you are' body.result)
-  ==
-++  test-a-known-zone-lets-preview-turn-on
-  =/  result  (command:pa *state:pv 'on' t0 chicago)
+::  Turned on again after being off, the first check is an hour later.
+++  test-turning-preview-back-on-checks-an-hour-later
+  =/  off  *state:pv
+  =/  result  (command:pa off(on |) 'on' t0 ~)
   ;:  weld
       (expect !>(on.st.result))
       (expect-eq !>((add t0 ~h1)) !>(due.st.result))
   ==
-++  test-the-report-shows-the-owners-time-zone
+::  Without the owner's time zone no review runs, and the report asks the
+::  owner to say where they are, which the bot saves with its own tool.
+++  test-the-report-shows-the-owners-time-zone-or-asks-for-it
   ;:  weld
       (found 'Time zone: America/Chicago' (report:pa *state:pv t0 chicago))
-      (found 'Time zone: not set' (report:pa *state:pv t0 ~))
+      (found 'not set, so no review runs. Tell me here where you are.' (report:pa *state:pv t0 ~))
   ==
 ++  test-turning-off-clears-decisions-holds-and-the-waiting-list
   =/  result  (command:pa running 'off' t0 chicago)
@@ -69,12 +63,12 @@
   =/  bare  running
   (found 'not installed, so no review runs' (report:pa bare(wording '') t0 chicago))
 ::  A preview made before the owner was known is the first owner's.
-++  test-a-new-owner-starts-with-preview-off
+++  test-a-new-owner-starts-with-nothing-of-the-last-owners-preview
   =/  next  (follow:pa running `~bus)
   =/  unowned  running
   =.  owner.unowned  ~
   ;:  weld
-      (expect !>(!on.next))
+      (expect !>(on.next))
       (expect-eq !>(`(unit @p)``~bus) !>(owner.next))
       (expect-eq !>(~) !>(decisions.next))
       (expect-eq !>(~) !>(holds.next))

@@ -265,6 +265,22 @@
   ;<  ~  bind:m  (ex-equal !>(wake) !>((add t0 ~h1)))
   ;<  ~  bind:m  (ex-equal !>((requests later)) !>(~))
   (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%unchanged 1]])))
+::  Preview is on by default: a ship that never heard /proactive reviews
+::  once the reviewer's wording is installed.
+++  test-installing-the-wording-starts-the-reviews-without-a-command
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  owned
+  =.  owner-timezone.saved  `'America/Chicago'
+  ;<  ~  bind:m  (load saved)
+  ;<  quiet=current-state  bind:m  get-state
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%proactive-wording 'Review the packet.']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(checks.counts.proactivity.quiet) !>(0))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests caz))) !>(1))
+  (ex-equal !>(owner.proactivity.after) !>(`(unit @p)``~nec))
 ::  The owner writes while the model is working: the reply is dropped and
 ::  the next check reviews the new evidence.
 ++  test-a-message-during-the-call-drops-the-reply
@@ -313,22 +329,31 @@
   ;<  later=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
   ;<  ~  bind:m  (ex-equal !>(reviewed.proactivity.answered) !>(~))
   (ex-equal !>((lent (requests later))) !>(1))
-::  No review runs while memory is off for the DM, or without wording.
-++  test-no-review-runs-with-memory-off-or-without-wording
+::  No review runs while memory is off for the DM or the owner has no time
+::  zone, and without wording nothing is checked at all.
+++  test-no-review-runs-with-memory-off-or-without-a-time-zone-or-wording
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  forgetful  previewing
   =.  disabled.knowledge.forgetful  (sy ~['owner'])
+  =/  zoneless  previewing
+  =.  owner-timezone.zoneless  ~
   =/  unworded  previewing
   =.  wording.proactivity.unworded  ''
   ;<  off=(list card)  bind:m  (start forgetful scry)
   ;<  off-state=current-state  bind:m  get-state
+  ;<  lost=(list card)  bind:m  (start zoneless scry)
+  ;<  lost-state=current-state  bind:m  get-state
   ;<  bare=(list card)  bind:m  (start unworded scry)
   ;<  bare-state=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((requests off)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((requests lost)) !>(~))
   ;<  ~  bind:m  (ex-equal !>((requests bare)) !>(~))
   ;<  ~  bind:m
     (ex-equal !>(skips.counts.proactivity.off-state) !>((my ~[[%memory-off 1]])))
-  (ex-equal !>(skips.counts.proactivity.bare-state) !>((my ~[[%no-wording 1]])))
+  ;<  ~  bind:m
+    (ex-equal !>(skips.counts.proactivity.lost-state) !>((my ~[[%no-timezone 1]])))
+  ;<  ~  bind:m  (ex-equal !>(checks.counts.proactivity.bare-state) !>(0))
+  (ex-equal !>(schedule-wake.bare-state) !>(~))
 --

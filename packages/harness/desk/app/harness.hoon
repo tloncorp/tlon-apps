@@ -218,7 +218,10 @@
     ::  not have reloaded yet: Gall reloads the desk's agents one by one.
     ::  When upkeep is due, wake one tick later, after every agent has loaded.
     =/  upkeep=(unit @da)
-      ?.  |((maintenance-needed:schedule-lib schedules.new ~ now.bowl |) on.proactivity.new)  ~
+      ?.  ?|  (maintenance-needed:schedule-lib schedules.new ~ now.bowl |)
+              &(on.proactivity.new !=('' wording.proactivity.new))
+          ==
+        ~
       `+(now.bowl)
     =.  -.state  new(corpus-wake ~, schedule-wake upkeep)
     ::  Work sent to a summary model before this load may carry facts the
@@ -441,7 +444,7 @@
           [%x %v1 %prompts ~]
         ``harness-prompts-1+!>(`prompts:h`prompts)
           [%x %proactive-owner ~]
-        ``noun+!>(`(unit @p)`?.(on.proactivity ~ owner.proactivity))
+        ``noun+!>(`(unit @p)`?.(proactive-live:hc ~ owner.proactivity))
           [%x %cron ~]
         ``json+!>((list-json:schedule-lib schedules [hands hand-index] ~))
           [%x %cron-session @ ~]
@@ -2826,7 +2829,7 @@
       (max next.job (add now.bowl ~s30))
     next.job
   ::  The owner proactivity preview's hourly check shares this wake.
-  =?  times  on.proactivity
+  =?  times  proactive-live
     [(max due.proactivity (add now.bowl ~s30)) times]
   =/  deadline=(unit @da)
     ?~  times  ~
@@ -2878,17 +2881,21 @@
 ::  Its model request travels as a memory-kind request under this name,
 ::  which no conversation has.
 ++  proactive-sid  '~proactive'
+::  Preview is on by default and does nothing until the reviewer's wording
+::  is installed, so a ship without it keeps no hourly wake.
+++  proactive-live
+  ^-  ?
+  &(on.proactivity !=('' wording.proactivity))
 ++  proactive-due
   ^-  ?
-  ?&  on.proactivity
+  ?&  proactive-live
       |((lte due.proactivity now.bowl) ?=(~ schedule-wake))
   ==
 ++  proactive-check
   ^-  (quip card _state)
-  ?.  on.proactivity  `state
+  ?.  proactive-live  `state
   =.  proactivity
     (follow:pa proactivity (fall (mole |.(owner:~(. peer-trust bowl))) ~))
-  ?.  on.proactivity  `state
   ?:  (gth due.proactivity now.bowl)  `state
   =.  due.proactivity  (add now.bowl every:pa)
   =.  checks.counts.proactivity  +(checks.counts.proactivity)
@@ -2898,9 +2905,10 @@
 ++  proactive-review
   ^-  (quip card _state)
   ?.  =(~ pending.proactivity)  (proactive-skip %busy)
-  ?:  =('' wording.proactivity)  (proactive-skip %no-wording)
+  ?:  =(~ owner-timezone)  (proactive-skip %no-timezone)
   =^  read  state  proactive-read
   ?~  read  (proactive-skip %no-dm)
+  ?:  =(~ owner.proactivity)  (proactive-skip %no-dm)
   ?.  (enabled:memory knowledge sid.u.read)  (proactive-skip %memory-off)
   ?:  (unchanged:pa proactivity hash.built.u.read now.bowl)  (proactive-skip %unchanged)
   (proactive-request sid.u.read built.u.read)
