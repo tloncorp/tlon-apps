@@ -104,7 +104,7 @@ async function main() {
     const live = JSON.parse(
       command('gh', ['api', `repos/${repo}/pulls/${env.QA_PR_NUMBER}`])
     );
-    if (live.draft || live.head.repo.full_name !== repo)
+    if (live.draft || live.head.repo?.full_name !== live.base.repo.full_name)
       throw new Error(
         'Only trusted non-draft same-repository PRs are supported'
       );
