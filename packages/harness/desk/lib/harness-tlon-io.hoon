@@ -18,10 +18,59 @@
     .^((set @p) %gx /(scot %p our.bowl)/chat/(scot %da now.bowl)/dm/invited/ships)
   (skim ~(tap in invited) granted)
 ::
+::  +blocked: whether this ship blocks .who on Tlon
+::
+++  blocked
+  |=  who=@p
+  ^-  ?
+  (~(has in blocked-ships) who)
+::
+::  +blocked-ships: the ships this ship blocks on Tlon
+::
+++  blocked-ships
+  ^-  (set @p)
+  ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)  ~
+  .^((set @p) %gx /(scot %p our.bowl)/chat/(scot %da now.bowl)/blocked/ships)
+::
+::  +block: add .who to Tlon's native block list, as the app's Block does
+::
+::    %chat crashes on a ship it already blocks, so check +blocked first.
+::
+++  block
+  |=  [=wire who=@p]
+  ^-  card
+  [%pass wire %agent [our.bowl %chat] %poke %chat-block-ship !>(who)]
+::
+::  +unblock: take .who off Tlon's native block list, as the app's Unblock
+::  does
+::
+::    %chat crashes on a ship it does not block, so check +blocked first.
+::
+++  unblock
+  |=  [=wire who=@p]
+  ^-  card
+  [%pass wire %agent [our.bowl %chat] %poke %chat-unblock-ship !>(who)]
+::
 ++  accept-invitation
   |=  who=@p
   ^-  card
-  [%pass /invite/dm/(scot %p who) %agent [our.bowl %chat] %poke %chat-dm-rsvp !>([who &])]
+  (rsvp /invite/dm/(scot %p who) who &)
+::
+::  +decline-invitation: %chat deletes a pending invitation it is told to
+::  decline, but leaves an accepted DM it is told the same, so only a pending
+::  one may be declined
+::
+++  decline-invitation
+  |=  who=@p
+  ^-  card
+  (rsvp /invite/decline/(scot %p who) who |)
+::
+::  +rsvp: answer .who's DM invitation
+::
+++  rsvp
+  |=  [=wire who=@p ok=?]
+  ^-  card
+  [%pass wire %agent [our.bowl %chat] %poke %chat-dm-rsvp !>([who ok])]
 ::
 ++  publish
   |=  [wire=wire to=destination:t text=@t sent=@da blob=(unit @t)]
@@ -89,44 +138,106 @@
   ::  The first DM arrives as an invitation, not a post notification. After
   ::  accepting, project a bounded page through the usual admission gate.
   ::  Original writ ids make overlap with live activity idempotent.
+  (murn (their-writs who since) dm-post)
+::
+::  +newest-post: .who's newest DM post after .since, as +invitation-posts
+::  projects it; ~ when it was deleted
+::
+++  newest-post
+  |=  [who=@p since=@da]
+  ^-  (unit incoming-event:v8:a)
+  =/  theirs  (flop (their-writs who since))
+  ?~  theirs  ~
+  (dm-post i.theirs)
+::
+::  +their-writs: .who's posts in its DM after .since, live or deleted, from
+::  the newest page, oldest first
+::
+++  their-writs
+  |=  [who=@p since=@da]
+  ^-  (list [time=@da item=(may:v7:cv writ:v7:cv)])
   =/  page=paged-writs:v7:cv
     .^  paged-writs:v7:cv  %gx
       (weld (dm-writs:read-path who) /newest/64/light/chat-paged-writs-4)
     ==
-  %+  murn  (tap:on:writs:v7:cv writs.page)
+  %+  skim  (tap:on:writs:v7:cv writs.page)
+  |=  [time=@da item=(may:v7:cv writ:v7:cv)]
+  ?.  (gth time since)  |
+  ?:  ?=(%| -.item)  =(who p.id.item)
+  =/  post  +.item
+  &(=(who p.id:-.post) =(chat+/ kind:+.post))
+::
+::  +dm-post: a live DM writ as admission reads a DM post; ~ when deleted
+::
+++  dm-post
   |=  [time=@da item=(may:v7:cv writ:v7:cv)]
   ^-  (unit incoming-event:v8:a)
-  ?.  ?=(%& -.item)  ~
+  ?:  ?=(%| -.item)  ~
   =/  post  +.item
-  ?.  ?&  =(who p.id:-.post)
-          (gth time since)
-          =(chat+/ kind:+.post)
-      ==
-    ~
-  `[%dm-post [id:-.post time] [%ship who] content:+.post |]
+  `[%dm-post [id:-.post time] [%ship p.id:-.post] content:+.post |]
+::
+::  +dm-recent: the newest posts of a DM, oldest first, with their blobs.
+::  Workspace cards and taps are read from here; nothing else records them.
+::
+++  dm-recent
+  |=  who=@p
+  ^-  (list [at=@da author=@p text=@t blob=(unit @t)])
+  =/  page=paged-writs:v7:cv
+    .^  paged-writs:v7:cv  %gx
+      (weld (dm-writs:read-path who) /newest/100/light/chat-paged-writs-4)
+    ==
+  =/  rows
+    %+  murn  (tap:on:writs:v7:cv writs.page)
+    |=  [time=@da item=(may:v7:cv writ:v7:cv)]
+    ^-  (unit [at=@da author=@p text=@t blob=(unit @t)])
+    ?.  ?=(%& -.item)  ~
+    =/  post  +.item
+    :-  ~
+    :^  time  (author-ship:authors author:+.post)
+      (story-to-text:story content:+.post)
+    blob:+.post
+  (sort rows |=([a=[at=@da *] b=[at=@da *]] (lth at.a at.b)))
+::
+::  +dm-blob: the blob of the exact DM post an activity event names
+::
+++  dm-blob
+  |=  event=incoming-event:v8:a
+  ^-  (unit @t)
+  ?.  &(?=(%dm-post -.event) ?=(%ship -.whom.event))  ~
+  =/  post=(may:v7:cv writ:v7:cv)
+    .^  (may:v7:cv writ:v7:cv)  %gx
+      (dm-post:read-path p.whom.event id.key.event)
+    ==
+  ?:  ?=(%| -.post)  ~
+  blob:+.+.post
 ::
 ++  onboarding-request
   |=  event=incoming-event:v8:a
   ^-  (unit @t)
+  (bind (onboarding-data event) head)
+++  onboarding-data
+  |=  event=incoming-event:v8:a
+  ^-  (unit [prompt=@t timezone=(unit @t)])
   ::  Activity does not carry blobs. Read only the exact native post, never a
   ::  conversation-wide search that could attach somebody else's setup data.
+  ::  A channel post is read as a one-post page bounded just above its ID, as
+  ::  +bot-author reads it, and used only at that ID and by its author: a
+  ::  missing, deleted or unreadable post has no receipt.
   ?+  -.event  ~
       %dm-post
-    ?.  ?=(%ship -.whom.event)  ~
-    =/  post=(may:v7:cv writ:v7:cv)
-      .^  (may:v7:cv writ:v7:cv)  %gx
-        (dm-post:read-path p.whom.event id.key.event)
-      ==
-    ?:  ?=(%| -.post)  ~
-    (request:onboarding p.id.key.event blob:+.+.post)
+    (parse:onboarding p.id.key.event (dm-blob event))
       %post
-    =/  post=(may:v9:dv post:v9:dv)
-      .^  (may:v9:dv post:v9:dv)  %gx
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
+    ?.  .^(? %gu (channel:read-path %v4 channel.event))  ~
+    =/  page=paged-posts:v9:dv
+      .^  paged-posts:v9:dv  %gx
         %+  weld  (channel-posts:read-path %v4 channel.event)
-        /post/id/(scot %ud time.key.event)/channel-post-4
+        /older/(scot %ud +(time.key.event))/1/outline/channel-posts-4
       ==
-    ?:  ?=(%| -.post)  ~
-    (request:onboarding p.id.key.event blob:+.+.+.post)
+    =/  post  (get:on-posts:v9:dv posts.page time.key.event)
+    ?.  ?=([~ %& *] post)  ~
+    ?.  =(p.id.key.event (author-ship:authors author:+.+.+.u.post))  ~
+    (parse:onboarding p.id.key.event blob:+.+.+.u.post)
   ==
 ::
 ++  history
@@ -243,21 +354,40 @@
   %-  encode:profile
   .^(contact:ct %gx /(scot %p our.bowl)/contacts/(scot %da now.bowl)/v1/self/contact-1)
 ::
-++  liveness
+++  claims
   |=  online=?
   ^-  (unit card)
   ?.  .^(? %gu /(scot %p our.bowl)/contacts/(scot %da now.bowl)/$)  ~
   =/  con
     .^(contact:ct %gx /(scot %p our.bowl)/contacts/(scot %da now.bowl)/v1/self/contact-1)
-  =/  patch  (liveness:profile online con)
+  =/  patch  (~(uni by (liveness:profile online con)) (bot-info:profile con))
   ?~  patch  ~
-  `(edit-profile /liveness patch)
+  `(edit-profile /claims patch)
 ::
 ++  edit-profile
   |=  [wire=wire fields=contact:ct]
   ^-  card
   [%pass wire %agent [our.bowl %contacts] %poke %contact-action-1 !>(`action:ct`[%self fields])]
 ::
+::  +nickname: the display name a ship published in Contacts, if any
+::
+::    a name set for the ship on this one is private, and a channel's other
+::    members would see it, so only the ship's own profile is read.
+::    the existence checks come first: a scry for a ship Contacts does not
+::    know fails, and nothing catches a failed scry.
+++  nickname
+  |=  who=@p
+  ^-  (unit @t)
+  =/  base=path  /(scot %p our.bowl)/contacts/(scot %da now.bowl)
+  ?.  .^(? %gu (snoc base %$))  ~
+  =/  known=path  (weld base /v1/peer/(scot %p who))
+  ?.  .^(? %gu known)  ~
+  =/  far  .^(foreign:ct %gx (snoc known %contact-foreign-0))
+  ?~  for.far  ~
+  =/  nick  (~(get by con.for.far) %nickname)
+  ?.  ?=([~ %text *] nick)  ~
+  ?:  =('' p.u.nick)  ~
+  `p.u.nick
 ++  contacts
   ^-  json
   =/  =directory:ct

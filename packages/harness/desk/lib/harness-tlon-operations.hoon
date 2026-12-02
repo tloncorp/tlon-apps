@@ -1,12 +1,12 @@
 ::  Ship-wide Tlon operations. The adapter owns live grants and receipts;
 ::  this core reads public native state and builds one effect per invocation.
 /-  t=harness-tlon, g=groups-ver, d=channels-ver,
-    ct=contacts, meta
+    ct=contacts, meta, n=notes
 /-  cite
 /+  spec=harness-tlon-tool, io=harness-tlon-io,
     conversation=harness-tlon-conversation-tool, contact=harness-tlon-contact-tool,
     group-tool=harness-tlon-group-tool, policy=harness-tlon-group-policy,
-    message=harness-tlon-message-tool
+    message=harness-tlon-message-tool, hp=harness-tlon-history-page
 /+  notes=harness-tlon-notes-tool, inbox=harness-tlon-inbox-tool, club=harness-tlon-club-tool
 /+  hooks=harness-tlon-hook-tool, publishing=harness-tlon-publish-tool,
     activity=harness-tlon-activity-tool, channel=harness-tlon-channel-tool,
@@ -22,13 +22,8 @@
   ?>  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
   .^(groups:v9:g %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v2/groups/noun)
 ::
-++  group-id
-  |=  flag=[@p @tas]
-  (rap 3 (scot %p -.flag) '/' +.flag ~)
-::
-++  channel-id
-  |=  nest=[@tas @p @tas]
-  (rap 3 -.nest '/' (group-id +.nest) ~)
+++  group-id  flag-id:spec
+++  channel-id  nest-id:spec
 ::
 ++  metadata
   |=  [args=json old=data:meta]
@@ -165,43 +160,210 @@
       ['next_offset' ?:(more [%s (scot %ud next-offset)] ~)]
   ==
 ::
+::  +citation-arguments: the read action a native reference names, or why it
+::  names none
+::
+::  The citation is model- and user-supplied text. Messenger and
+::  forward_message write ids in plain decimal, and a heard cite reaches the
+::  model as [citation: <path>], so both are read; anything else around the
+::  path is refused rather than searched.
+::
 ++  citation-arguments
   |=  args=json
-  ^-  json
-  ::  Translate native references into the ordinary authorized read actions.
-  =/  citation
-    (parse:cite (need (rush (required:spec args 'citation' 1.024) stap)))
-  ?:  ?=(%group -.citation)
-    %-  pairs:enjs:format
-    :~  ['action' %s 'get_group']
-        ['group' %s (group-id flag.citation)]
+  ^-  (each json @t)
+  |^
+  =/  given  (argument:spec args 'citation')
+  ?.  ?=([~ %s @] given)  invalid
+  ?:  (gth (met 3 p.u.given) 1.024)  invalid
+  ?:  =(~ (mole |.((offset:spec args))))  |+unusable-offset
+  =/  white  (star (mask ~[' ' '\09' '\0a' '\0d']))
+  =/  where=(unit path)
+    %+  rush  p.u.given
+    ;~  pose
+      (ifix [;~(plug white (jest '[citation: ')) ;~(plug (just ']') white)] stap)
+      (ifix [white white] stap)
     ==
-  ?>  ?=(%chan -.citation)
-  ?>  ?=([@ @ *] wer.citation)
-  =/  root  (slav %ud i.t.wer.citation)
-  ?:  =(%notes p.nest.citation)
+  ?~  where  invalid
+  ?:  ?=(~ u.where)  invalid
+  =/  ref  (purse:cite u.where)
+  ::  The round trip refuses a ship that +slaw reads but does not print back.
+  ?.  &(?=(^ ref) =(u.where (print:cite u.ref)))  invalid
+  ?:  ?=(%group -.u.ref)
+    =/  target  (group-id flag.u.ref)
+    ?.  (named q.flag.u.ref target)  invalid
+    &+(pairs:enjs:format ~[['action' %s 'get_group'] ['group' %s target]])
+  ?.  ?=(%chan -.u.ref)  invalid
+  =/  kind  p.nest.u.ref
+  ?.  ?=(?(%chat %diary %heap %notes) kind)  invalid
+  =/  target  (channel-id [kind q.nest.u.ref])
+  ?.  (named q.q.nest.u.ref target)  invalid
+  =/  wer  wer.u.ref
+  ?~  wer
+    |+'error: that citation names a whole channel, not a post; read the channel with history'
+  ?:  =(%notes kind)
+    ?.  ?=([%note @ ~] wer)  invalid
+    =/  note-id  (id i.t.wer 1.000.000.000)
+    ?~  note-id  bad-id
+    :-  %&
     %-  pairs:enjs:format
     :~  ['action' %s 'get_note']
-        ['notebook' %s (group-id q.nest.citation)]
-        ['note_id' %s (scot %ud root)]
+        ['notebook' %s (group-id q.nest.u.ref)]
+        ['note_id' %s (scot %ud u.note-id)]
         ['offset' %s (scot %ud (offset:spec args))]
     ==
-  ?>  ?=(?(%msg %note %curio) i.wer.citation)
-  =/  target  (channel-id nest.citation)
-  =/  rest  t.t.wer.citation
+  ?.  ?=([?(%msg %note %curio) @ *] wer)  invalid
+  =/  root  (id i.t.wer (dec (bex 128)))
+  ?~  root  bad-id
   =/  fields=(list [@t json])
     :~  ['action' %s 'get_message']
         ['channel' %s target]
         ['offset' %s (scot %ud (offset:spec args))]
     ==
-  ?~  rest
-    (pairs:enjs:format (snoc fields ['message_id' %s (scot %da root)]))
-  ?>  ?=([@ ~] rest)
-  =/  reply-fields=(list [@t json])
-    :~  ['parent' %s (scot %da root)]
-        ['message_id' %s (scot %da (slav %ud i.rest))]
+  ?~  t.t.wer
+    &+(pairs:enjs:format (snoc fields ['message_id' %s (scot %da u.root)]))
+  ?^  t.t.t.wer  invalid
+  =/  reply  (id i.t.t.wer (dec (bex 128)))
+  ?~  reply  bad-id
+  :-  %&
+  %-  pairs:enjs:format
+  %+  weld  fields
+  ^-  (list [@t json])
+  :~  ['parent' %s (scot %da u.root)]
+      ['message_id' %s (scot %da u.reply)]
+  ==
+  ::
+  ++  invalid
+    ^-  (each json @t)
+    |+'error: not a supported native reference; pass /1/group/~ship/name, /1/chan/<kind>/~ship/name/msg/<post id>[/<reply id>] or /1/chan/notes/~ship/name/note/<note id>, alone or as the whole [citation: ...] text'
+  ++  bad-id
+    ^-  (each json @t)
+    |+'error: the id in that citation is not a valid post, reply or note id; ids are positive decimal numbers'
+  ::  +named: whether name is a native name and the read's target fits its
+  ::  argument limit
+  ::
+  ++  named
+    |=  [name=@tas target=@t]
+    ^-  ?
+    &(?=(^ (mole |.((slug:spec name)))) (lte (met 3 target) 256))
+  ::  +id: a post, reply or note id, from 1 to limit
+  ::
+  ++  id
+    |=  [value=@ta limit=@ud]
+    ^-  (unit @ud)
+    =/  number  (decimal:spec value)
+    ?.  &(?=(^ number) !=(0 u.number) (lte u.number limit))  ~
+    number
+  --
+::
+++  unusable-offset
+  'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out'
+::
+++  stopped
+  |=  agent=@tas
+  ^-  @t
+  (rap 3 'error: native %' agent ' is not running on this ship' ~)
+::
+++  absent
+  |=  kind=@t
+  ^-  @t
+  (rap 3 'error: this ship has not joined that ' kind '; join it with join_' kind ', or ask for what it says' ~)
+::
+++  missing
+  |=  what=@t
+  ^-  @t
+  (rap 3 'error: ' what ' is not there; it may have been deleted. Ask for another reference or for the text' ~)
+::
+::  +resolve: read what a native reference names. The reads it reaches crash
+::  on missing data, so each is checked first to say what is missing.
+::
+++  resolve
+  |=  args=json
+  ^-  @t
+  =/  translated  (citation-arguments args)
+  ?:  ?=(%| -.translated)  p.translated
+  =*  next  p.translated
+  =/  action  (required:spec next 'action' 32)
+  ?:  =('get_group' action)
+    ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+      (stopped %groups)
+    ?.  (~(has by groups) (flag:spec (required:spec next 'group' 256)))
+      (absent 'group')
+    (en:json:html (group-details next action))
+  ?:  =('get_note' action)  (resolve-note next)
+  (resolve-message next)
+::
+++  resolve-message
+  |=  args=json
+  ^-  @t
+  =/  to  (destination:spec args)
+  ?>  ?=(%channel -.to)
+  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+    (stopped %channels)
+  ?.  (available:~(. conversation bowl) to)
+    (absent 'channel')
+  =/  reader  ~(. message bowl)
+  =/  id  (timestamp:spec (required:spec args 'message_id' 256))
+  ?~  parent.to
+    ?:  =(~ (find-post:reader nest.to id))  (missing 'that post')
+    (resolved args to id (get:reader args))
+  ?:  =(~ (find-post:reader nest.to u.parent.to))
+    (missing 'the post that reply belongs to')
+  ?:  =(~ (find-reply:reader nest.to u.parent.to id))  (missing 'that reply')
+  (resolved args to id (get:reader args))
+::
+::  +resolved: the message read, with the channel and the canonical citation
+::  it came from
+::
+++  resolved
+  |=  [args=json to=destination:t id=@da read=message:hp]
+  ^-  @t
+  ?>  ?=(%channel -.to)
+  ?.  (chunk-start args text.read)  unusable-offset
+  =/  result  (render:~(. message bowl) args read)
+  ?>  ?=(%o -.result)
+  =/  digits  |=(at=@da (crip (a-co:co at)))
+  =/  where=path
+    :-  (citation-kind:~(. publishing bowl) kind.nest.to)
+    ?~  parent.to  /(digits id)
+    /(digits u.parent.to)/(digits id)
+  =/  source=(list [@t json])
+    :~  ['channel' %s (channel-id nest.to)]
+        ['citation' %s (spat (print:cite [%chan nest.to where]))]
+        ['parent' ?~(parent.to ~ [%s (scot %da u.parent.to)])]
     ==
-  (pairs:enjs:format (weld fields reply-fields))
+  (en:json:html [%o (~(gas by p.result) source)])
+::
+++  resolve-note
+  |=  args=json
+  ^-  @t
+  =/  flag  (flag:spec (required:spec args 'notebook' 256))
+  =/  note-id  (number:spec args 'note_id' 0)
+  =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)
+  ?.  .^(? %gu (snoc prefix %$))  (stopped %notes)
+  ?.  .^(? %gu (weld prefix /joined/(scot %p -.flag)/[+.flag]))
+    (absent 'notebook')
+  ::  A joined notebook's group can stop letting this ship read it, and the
+  ::  notes read below then fails the whole call. The notebook list leaves out
+  ::  what this ship cannot read, but asks %groups about group-backed
+  ::  notebooks and fails the call when %groups is not running.
+  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+    (stopped %groups)
+  ?.  (lien notebooks:~(. notes bowl) |=(item=notebook-summary:n =(flag flag.item)))
+    'error: this ship is not allowed to read that notebook; ask for access, or for the text'
+  =/  rows=(list note:n)
+    .^((list note:n) %gx (weld prefix /v0/notes/(scot %p -.flag)/[+.flag]/noun))
+  =/  found  (skim rows |=(item=note:n =(note-id id.item)))
+  ?~  found  (missing 'that note')
+  ?.  (chunk-start args body-md.i.found)  unusable-offset
+  body:(run:~(. notes bowl) args /)
+::
+::  +chunk-start: whether a chunked read of text can start at offset
+::
+++  chunk-start
+  |=  [args=json text=@t]
+  ^-  ?
+  =/  offset  (offset:spec args)
+  &((lte offset (met 3 text)) (boundary:spec text offset))
 ::
 ++  run
   |=  [args=json wire=wire sent=@da]
@@ -241,7 +403,7 @@
     ['error: native Tlon supports editing channel posts and replies, not DM or group-DM messages' ~]
   ?:  =('get_message' action)  [(en:json:html (read:~(. message bowl) args)) ~]
   ?:  =('history_around' action)  [(en:json:html (around:~(. message bowl) args)) ~]
-  ?:  =('resolve_citation' action)  $(args (citation-arguments args))
+  ?:  =('resolve_citation' action)  [(resolve args) ~]
   ?:  (handles:~(. notes bowl) action)  (run:~(. notes bowl) args wire)
   ?:  =('activity_inbox' action)  [(en:json:html (read:~(. inbox bowl) args)) ~]
   ?:  (handles:~(. activity bowl) action)  (run:~(. activity bowl) args wire)
@@ -304,7 +466,7 @@
     =/  invited=(set @p)
       .^((set @p) %gx /(scot %p our.bowl)/chat/(scot %da now.bowl)/dm/invited/ships)
     ?>  (~(has in invited) who)
-    [%pass wire %agent [our.bowl %chat] %poke %chat-dm-rsvp !>([who =('accept_dm' action)])]
+    (rsvp:~(. io bowl) wire who =('accept_dm' action))
   ?:  |(=('add_channel_writers' action) =('remove_channel_writers' action))
     =/  flag  (flag:spec (required:spec args 'group' 256))
     =/  group  (~(got by groups) flag)

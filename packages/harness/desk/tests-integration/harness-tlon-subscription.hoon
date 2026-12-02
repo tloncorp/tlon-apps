@@ -4,11 +4,11 @@
 /+  *test-agent, policy=harness-tlon-policy
 /=  adapter  /app/harness-tlon
 |%
-+$  outcome  [cards=(list card) replies=(list json) saved=state-2:t]
++$  outcome  [cards=(list card) replies=(list json) saved=state-8:t]
 ++  fixture
-  ^-  state-2:t
-  =/  s=state-2:t  *state-2:t
-  %=  s  owner-initialized  1  policy  [& `~zod ~ %mentions ~ ~]  activity-through  ~2026.10.1
+  ^-  state-8:t
+  =/  s=state-8:t  *state-8:t
+  %=  s  owner-initialized  1  policy  [& `~zod ~ %mentions ~ ~ ~ ~]  activity-through  ~2026.10.1
     error  'Activity recovery failed'
   ==
 ::  Gall's acknowledged head subscription. Loading leaves and re-watches it;
@@ -26,7 +26,7 @@
   b(wex (~(put by wex.b) [/activity ~zod %activity] sub))
 ::
 ++  run
-  |=  [saved=state-2:t sub=(unit [acked=? path=path]) event=?(%load %wake %kick %enable %disable)]
+  |=  [saved=state-8:t sub=(unit [acked=? path=path]) event=?(%load %wake %kick %enable %disable)]
   =/  m  (mare ,outcome)
   =/  n  (mare ,(list card))
   ^-  form:m
@@ -41,6 +41,8 @@
     |=  =path
     ^-  (unit vase)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+    ::  harness-tlon-steward covers the Steward lease.
+    ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  =(%$ (rear path))  `!>(&)
     ::  Native Chat is installed and has no pending invitations.
     ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
@@ -66,7 +68,7 @@
       !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `params])
     ==
   ;<  =vase  bind:m  get-save
-  (pure:m (activity-cards caz) (replies caz) !<(state-2:t vase))
+  (pure:m (activity-cards caz) (replies caz) !<(state-8:t vase))
 ++  replies
   |=  cards=(list card)
   ^-  (list json)

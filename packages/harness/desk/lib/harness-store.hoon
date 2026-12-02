@@ -1,12 +1,13 @@
-::  Gall persistence accepts the current tagged envelope.
-/-  *harness-store
+::  Gall persistence loads every saved shape of the head and brings it to the
+::  current one.
+/-  *harness-store, cron=harness-cron
 /-  h=harness, c=harness-corpus
 /-  runner=harness-runner, memory=harness-memory
 /+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index
 |%
 ++  load
   |=  saved=vase
-  ^-  state-0
+  ^-  current-state
   =/  state  (envelope saved)
   =/  sessions
     %-  ~(run by sessions.state)
@@ -27,9 +28,16 @@
     =/  pending  u.pending.knowledge.state
     `pending(job (migrate-memory-job job.pending))
   =.  scopes.corpus.state  (~(run by scopes.corpus.state) migrate-conversation)
+  ::  The AGENTS.md layer holds what was the single text, upgraded as a saved
+  ::  configuration is, and the layers are the one source of the text new
+  ::  conversations inherit.
+  =/  agents  (~(get by prompts.state) %'AGENTS.md')
+  =?  prompts.state  &(?=(^ agents) =(memory-migration-system u.agents))
+    (~(put by prompts.state) %'AGENTS.md' default-system:policy)
+  =/  defaults  (migrate-config defaults.state)
   %=  state
     sessions  sessions
-    defaults  (migrate-config defaults.state)
+    defaults  defaults(system (compose-prompts:policy prompts.state))
     peer-base  (bind peer-base.state migrate-config)
     summary-models  :*  (bind compaction.summary-models.state migrate-config)
                         (bind lcm.summary-models.state migrate-config)
@@ -121,23 +129,75 @@
   ?:  ?=(%config-replaced -.e)  e(config (migrate-config config.e))
   ?:  ?=(%llm-routed -.e)  e(config (migrate-config config.e))
   e
+::  The tag names the saved shape, and each step brings a shape to the next.
+::  A save under a tag this code does not know, or one that does not hold its
+::  tag's shape, is refused: the load crashes and the ship keeps the code that
+::  wrote it.
 ++  envelope
+  |=  saved=vase
+  ^-  current-state
+  =/  old=any-state
+    ?:  ?=([%0 *] q.saved)  (envelope-0 saved)
+    !<(any-state saved)
+  =?  old  ?=(%0 -.old)  (state-0-to-1 old)
+  ?>  ?=(%1 -.old)
+  (migrate-memory-prefixes old)
+::  Usage counted before the ledger existed is unknown, so it starts empty,
+::  and no timezone is saved until the owner or their app sets one.
+++  state-0-to-1
+  |=  old=state-0
+  ^-  state-1
+  [%1 *month-usage:h ~ +.old]
+::  Many shapes were saved under %0, told apart only by their fields. This
+::  brings any of them to the last, state-0.
+++  envelope-0
   |=  saved=vase
   ^-  state-0
   =/  current  (mole |.(!<(state-0 saved)))
-  ?^  current  (migrate-memory-prefixes u.current)
+  ?^  current  u.current
+  (migrate-prompts (envelope-before-prompts saved))
+::  The single default instructions text becomes the AGENTS.md layer, which
+::  the load then upgrades as it does the configuration, so it composes to the
+::  same text.
+++  migrate-prompts
+  |=  old=state-p0
+  ^-  state-0
+  =/  system  system.defaults.old
+  [%0 ?:(=('' system) ~ (my ~[[%'AGENTS.md' system]])) +.old]
+++  envelope-before-prompts
+  |=  saved=vase
+  ^-  state-p0
+  =/  current  (mole |.(!<(state-p0 saved)))
+  ?^  current  u.current
+  (migrate-schedules (envelope-before-schedules saved))
+::  A saved count becomes a limit of that many runs. No save before this
+::  shape holds a schedule without one.
+++  migrate-schedules
+  |=  old=state-s0
+  ^-  state-p0
+  =/  schedules
+    %-  ~(run by schedules.old)
+    |=  job=schedule-s0
+    ^-  schedule:cron
+    =/  [binding=@t actor=@t hand=@t fingerprint=@uvH value=job-s0]  job
+    :*  binding  actor  hand  fingerprint
+        kind.value  timezone.value  destination.value  sid.value  run-sid.value
+        expression.value  pattern.value  prompt.value  tools.value  next.value
+        `remaining.value  state.value  reason.value  last.value
+    ==
+  old(schedules schedules)
+++  envelope-before-schedules
+  |=  saved=vase
+  ^-  state-s0
+  =/  current  (mole |.(!<(state-s0 saved)))
+  ?^  current  u.current
   =/  saved-memory  (mole |.(!<(state-before-maintenance saved)))
   ?^  saved-memory
-    %-  migrate-memory-prefixes
     [%0 [maintenance:*state:memory knowledge.u.saved-memory] +>.u.saved-memory]
   (migrate-memory (envelope-before-memory saved))
-::  The capture scheduler adds bookkeeping without rewriting saved facts,
-::  jobs, requests, usage or conversation state.
-+$  state-before-maintenance
-  $_  [%0 knowledge==>(*state:memory +) =>(*state-m0 +)]
 ++  migrate-memory-prefixes
-  |=  state=state-0
-  ^-  state-0
+  |=  state=current-state
+  ^-  current-state
   ?:  (~(has by index.knowledge.state) ':prefix-index')  state
   =.  index.knowledge.state
     %+  roll  ~(tap by records.knowledge.state)
@@ -149,7 +209,7 @@
 ::  conversations receive distinct identities; forgotten notes stay absent.
 ++  migrate-memory
   |=  old=state-m0
-  ^-  state-0
+  ^-  state-s0
   =/  db=state:memory  *state:memory
   =.  db
     %+  roll  ~(tap by sessions.old)
@@ -170,7 +230,7 @@
           (skip (trip (scot %uv (sham [sid name.event]))) |=(c=@tD =('.' c)))
         =/  result
           %:  save:mem
-            db  (cat 3 'imported-' identity)  0
+            everything:mem  db  (cat 3 'imported-' identity)  0
             :*  body.event  (words:index name.event)  |  &
                 (migrate-memory-source sid at t.events)
             ==
@@ -187,7 +247,7 @@
 ++  envelope-before-memory
   |=  saved=vase
   ^-  state-m0
-  ::  new shape loads directly (fresh install or re-load).
+  ::  the newest of the shapes this arm tells apart loads as it is.
   =/  cur  (mole |.(!<(state-m0 saved)))
   ?^  cur  u.cur
   =/  uncached  (mole |.(!<(state-c0 saved)))

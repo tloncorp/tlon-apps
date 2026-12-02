@@ -63,8 +63,9 @@
   ?:  =(%running phase)  %running
   ?:  =(%queued phase)  %waiting
   ?:  =(%cancelled phase)  %finished
-  ::  Completed execution with no outbox record is not delivery evidence.
-  %waiting
+  ::  Completed execution with no outbox record is a silent turn: it had
+  ::  nothing to publish.
+  %finished
 ++  task-state
   |=  task=task:w
   ^-  category
@@ -210,7 +211,7 @@
           ['destination' %s destination.job]
           ['schedule' %s expression.job]
           ['next' %s (scot %da next.job)]
-          ['remaining' (numb:enjs:format remaining.job)]
+          ['remaining' ?~(remaining.job ~ (numb:enjs:format u.remaining.job))]
           ['lastInput' ?~(last.job ~ [%s (scot %uv u.last.job)])]
       ==
         %notes

@@ -27,9 +27,13 @@ flowchart LR
 Conversations have separate tool permissions and can work concurrently while
 waiting on models and services. They share the ship's event loop.
 
-**Known bug:** tool permissions don't limit owner conversations or their subagents.
-Only conversations driven by other people or agents obey them. See
-[known bugs](ISSUES.md#known-bugs).
+Turns the owner drives directly, in their own DM with the bot, through ACP, a
+local poke or as a peer, get every tool whatever the conversation's permissions
+say, except JavaScript execution, which the conversation must opt into. The
+owner's ship working as a peer has no conversation settings, so it always has
+JavaScript execution. Permissions limit channels, scheduled work and
+other ships. A subagent gets at most what its parent turn could use, so a
+subagent of a direct owner turn is not limited by them either.
 
 ## Capabilities
 
@@ -44,7 +48,6 @@ Only conversations driven by other people or agents obey them. See
 Default tools have broad access, including HTTP, ship files, skill authoring,
 and Tlon. Review permissions before connecting other people or agents.
 JavaScript execution is opt-in and is not sandboxed by other tool permissions.
-Because of the known bug above, owner conversations can run it without opting in.
 Tlon features and document storage need Groups; ordinary conversations do not.
 Models run through configured providers, not on the ship itself.
 
@@ -85,11 +88,43 @@ Without `click=scripts/click`, `setup` and `provider` take a fake ship that
 
 `chatgpt` signs in with a ChatGPT subscription. `openai`, `openrouter`, `anthropic`
 and `xai` ask for an API key. Then DM the ship from the owner in Tlon.
-Unpermissioned senders are silently ignored.
+A ship without access is not answered; the owner is sent a card asking about it
+(see [authority](docs-refs/tlon.md#authority-and-conversation-scope)).
 
 `just commit` and `just install-dev` keep files already in the mount; `just install`
 replaces the mount with the assembled desk, deleting anything stale.
 See [development and verification](docs-refs/development.md).
+
+## Install on a hosted moon
+
+Hosted moons install the desk from `~wannec-dozzod-marnus`. Once, in Dojo on
+that ship, create the desk and make it readable by other ships. It is not
+installed there, so its agents do not run on that ship:
+
+```text
+|new-desk %harness
+|public %harness
+```
+
+The [Deploy Harness](../../.github/workflows/deploy-harness.yml) workflow,
+run by hand from `develop` with a commit SHA, tag or branch, publishes that
+commit's desk there. It refuses a commit without a successful Harness CI run
+from a push to `develop`, and fails unless the ship ends up holding the commit.
+It never runs alongside the `%groups` deploy to that ship; a push to `develop`
+cancels it, and then it needs running again.
+
+On a moon, in Dojo:
+
+```text
+|install ~wannec-dozzod-marnus %harness
+```
+
+The moon then takes every commit the workflow publishes. The desk's
+`commit.txt` names the commit a ship holds:
+
+```text
+.^(wain %cx /=harness=/commit/txt)
+```
 
 ## Using a conversation
 
@@ -100,7 +135,9 @@ undo an external action already performed.
 
 Use `/remember preference Keep replies short.` to pin a note,
 `/memory` to list notes and `/forget preference` to unpin one.
-Notes belong to that conversation and survive compaction verbatim. Search
+A note saved in a channel is seen in every conversation; one saved in a DM,
+only there and in the owner's DM. The owner's general preferences are
+recalled in every conversation. Notes survive compaction verbatim. Search
 content finds retained evidence; it does not fetch every other app's history.
 See [context and memory](docs-refs/context-and-memory.md).
 

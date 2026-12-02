@@ -15,8 +15,8 @@ const row = (await readFile(process.env.PEER_COOKIE, 'utf8')).split('\n').find((
 const peerCookie = `${row[5]}=${row[6]}`, peer = row[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length), client = new Client()
 const marker = `hand-tools-${randomUUID()}`, channel = marker, failures = [], receipts = [], schedules = []
-let event = 0, defaults, policy, mode = 'unbound', sourceSid, scheduledSid, targetId, held, scheduledRequests = 0, unbound, broadened = false, managed
-const cronTools = ['schedule_once', 'reminder_add', 'cron_add', 'cron_list', 'cron_update', 'cron_remove', 'cron_delete', 'cron_retry'], denials = {}, extra = []
+let event = 0, defaults, policy, mode = 'unbound', sourceSid, scheduledSid, targetId, held, scheduledRequests = 0, unbound, broadened = false, managed, citeResult
+const cronTools = ['schedule_once', 'reminder_add', 'cron_add', 'cron_list', 'cron_update', 'cron_remove', 'cron_delete', 'cron_retry'], denials = {}, extra = [], halts = {}
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 const answer = (res, content, calls = []) => res.end(JSON.stringify({ choices: [{ finish_reason: calls.length ? 'tool_calls' : 'stop', message: {
   role: 'assistant', content, ...(calls.length ? { tool_calls: calls } : {}),
@@ -43,6 +43,7 @@ const server = createServer(async (req, res) => {
       if (mode === 'cron-channel') return answer(res, `${marker}-channel-scheduled-ok`)
       if (!current.length) {
         if (!broadened) {
+          assert.ok(!body.messages.some((m) => m.role === 'system' && m.content.includes('Before you call tools, write one short sentence')), 'a scheduled run is not asked for a status line')
           const cfg = await client.call('harness/session/config', { sessionId: scheduledSid })
           await client.call('harness/session/configure', { sessionId: scheduledSid, config: { ...cfg, key: '', tools: [...cfg.tools, 'cron', 'subagents'] } })
           broadened = true
@@ -71,14 +72,16 @@ const server = createServer(async (req, res) => {
       }
       if (!current.length) {
         const names = body.tools.map((t) => t.function.name)
-        denials[mode] = { offered: names.filter((name) => cronTools.includes(name)), ownerOnly: ownerOnly(body.tools) }
+        denials[mode] = { offered: names.filter((name) => cronTools.includes(name)), ownerOnly: ownerOnly(body.tools), subagent: names.includes('run_subagent') }
         return answer(res, '', [
           call(`forged-${mode}`, 'cron_add', { schedule: '0 9 1 1 *', timezone: 'UTC', prompt: `${marker}-${mode}`, runs: '1' }),
           call(`forged-tlon-${mode}`, 'tlon', { action: 'send_dm', ship: '~bud', text: `${marker}-${mode}-MUST_NOT_SEND` }),
           call(`forged-js-${mode}`, 'run_js', { code: 'module.exports = () => 1' }),
-          // Only the trusted tier may start a subagent. A fourth refused call
-          // in a row would trip the loop guard and stop the allowed tier's turn.
-          ...(mode.startsWith('deny-trusted') ? [call(`child-${mode}`, 'run_subagent', { prompt: 'Report.' })] : []),
+          // Only the trusted tier may start a subagent, and only in its DM: a
+          // channel's shared session holds the owner's Defaults, which here
+          // grant no subagents. A fourth refused call in a row would trip the
+          // loop guard and stop the turn.
+          ...(mode === 'deny-trusted-dm' ? [call(`child-${mode}`, 'run_subagent', { prompt: 'Report.' })] : []),
         ])
       }
       const result = (id) => current.find((m) => m.tool_call_id === id).content
@@ -97,6 +100,20 @@ const server = createServer(async (req, res) => {
       assert.equal(job.state, 'active'); assert.equal(job.timezone, 'UTC')
       if (!schedules.includes(job.id)) schedules.push(job.id)
       return answer(res, `${marker}-${mode}-recorded`)
+    }
+    if (mode.startsWith('halt')) {
+      halts[mode] = (halts[mode] ?? 0) + 1
+      if (mode === 'halt-fails') return answer(res, '', [1, 2, 3, 4].map((n) => call(`${mode}-${n}`, 'no_such_tool', {})))
+      assert.ok(current.every((m) => !/^(error|rejected)/.test(m.content)), 'current_time must succeed')
+      return answer(res, '', [call(`${mode}-${halts[mode]}`, 'current_time', {})])
+    }
+    if (mode === 'cite') {
+      if (current.length) { citeResult = current[0].content; return answer(res, `${marker}-cite-ok`) }
+      assert.ok(body.tools.some((t) => t.function.name === 'tlon'), 'the owner is offered tlon')
+      const turn = body.messages[lastUser], said = typeof turn.content === 'string' ? turn.content : JSON.stringify(turn.content)
+      const citation = said.match(/\[citation: [^\]]+\]/)?.[0]
+      assert.ok(citation, `the turn text shows the cite: ${said}`)
+      return answer(res, '', [call('cite-resolve', 'tlon', { action: 'resolve_citation', citation })])
     }
     if (!current.length) return answer(res, '', [call(`history-${mode}`, 'tlon_read_history', { channel: 'chat/~zod/forged', ship: '~zod' })])
     if (current.length === 1) {
@@ -117,9 +134,9 @@ async function scry(path, remote = false) {
   })
   assert.ok(res.ok, `scry ${path}: ${res.status}`); return res.json()
 }
-async function send(text, inChannel = false) {
+async function send(text, inChannel = false, content = [{ inline: [...(inChannel ? [{ ship }] : []), text] }]) {
   const da = (((BigInt(Date.now()) * (1n << 64n)) / 1000n) + 170141184475152167957503069145530368000n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-  const essay = { content: [{ inline: [...(inChannel ? [{ ship }] : []), text] }], author: peer, sent: Date.now(), kind: '/chat', meta: null, blob: null }
+  const essay = { content, author: peer, sent: Date.now(), kind: '/chat', meta: null, blob: null }
   const res = await fetch(`${peerUrl}/~/channel/${channel}`, { method: 'PUT', headers: { cookie: peerCookie, 'content-type': 'application/json' },
     body: JSON.stringify([{ id: ++event, action: 'poke', ship: peer.slice(1), app: inChannel ? 'channels' : 'chat',
       mark: inChannel ? 'channel-action-1' : 'chat-dm-action-2', json: inChannel ? { channel: { nest, action: { post: { add: essay } } } }
@@ -156,6 +173,36 @@ try {
       const result = await page(inChannel), target = Object.values(result.writs || result.posts).find((m) => m.essay?.author === peer && JSON.stringify(m.essay.content).includes(`${marker}-${mode.split('-')[0]}-react`))
       return target && (mode.endsWith('unreact') ? !target.seal.reacts?.[ship] : !!target.seal.reacts?.[ship])
     })
+  }
+  // The owner's DM message is only a cite of a channel post, written as
+  // Messenger writes it, with a plain decimal id. The model sees it as
+  // [citation: ...] in its turn and passes that text to resolve_citation.
+  mode = 'cite'
+  const [citedId] = Object.entries((await page(true)).posts).find(([, p]) => p.essay?.author === peer && JSON.stringify(p.essay.content).includes(`${marker}-channel-react`))
+  const where = `/msg/${citedId.replaceAll('.', '')}`
+  await send('', false, [{ block: { cite: { chan: { nest, where } } } }])
+  await until('reference-only message resolved and answered', async () => JSON.stringify(await page(false, true)).includes(`${marker}-cite-ok`))
+  const cited = JSON.parse(citeResult)
+  assert.ok(cited.text.includes(`${marker}-channel-react`), cited.text); assert.equal(cited.author, peer)
+  assert.equal(cited.channel, nest); assert.equal(cited.citation, `/1/chan/${nest}${where}`); assert.equal(cited.parent, null)
+  console.log('PASS a reference-only message is resolved from the citation in its turn')
+  // A turn the loop guard stops, after four refused calls or after 24 steps of
+  // successful calls, has its failure publication posted in the DM. No tool
+  // posts here, so that text is the only bot post after the prompt.
+  const halted = 'I stopped before finishing this. You can ask me to try again in a new message.'
+  for (const [next, requests] of [['halt-fails', 1], ['halt-steps', 24]]) {
+    mode = next; await send(`${marker}-${mode}`)
+    // The bot posts with its profile, so its author is an object.
+    const replies = async () => {
+      const writs = Object.values((await page(false, true)).writs), prompt = writs.find((m) => m.essay.author === peer && JSON.stringify(m.essay.content).includes(`${marker}-${mode}`))
+      return writs.filter((m) => prompt && (m.essay.author.ship ?? m.essay.author) === ship && m.essay.sent > prompt.essay.sent)
+        .map((m) => m.essay.content.flatMap((v) => v.inline ?? []).filter((i) => typeof i === 'string').join(''))
+    }
+    await until(`${mode} halted turn posted a reply`, async () => (await replies()).length, 60000)
+    await sleep(2500)
+    assert.deepEqual(await replies(), [halted], `${mode}: the failure publication's text, posted once`)
+    assert.equal(halts[mode], requests, `${mode}: provider requests before the halt`)
+    console.log(`PASS ${mode} halted after ${requests} requests and posted the failure text`)
   }
   // Only the bot's owner schedules work: it creates, lists, changes and
   // cancels in a DM and a channel mention, and its jobs run and deliver.
@@ -226,7 +273,8 @@ try {
     assert.deepEqual(seen.ownerOnly, [], `${name}: tlon or run_js offered to a non-owner`)
     assert.match(seen.tlon, /tool is not granted for this session/, `${name}: a non-owner's tlon call must be refused`)
     assert.match(seen.js, /tool is not granted for this session/, `${name}: a non-owner's run_js call must be refused`)
-    if (name.startsWith('deny-trusted')) assert.deepEqual(seen.child, [], `${name}: tlon or run_js offered to a non-owner's subagent`)
+    if (name === 'deny-trusted-dm') assert.deepEqual(seen.child, [], `${name}: tlon or run_js offered to a non-owner's subagent`)
+    if (name === 'deny-trusted-channel') assert.equal(seen.subagent, false, `${name}: a guest's grant reached past the shared channel's owner Defaults`)
   }
   console.log('PASS non-owners are not offered scheduling, tlon or run_js, and their forged calls are refused')
   assert.deepEqual(failures, [])

@@ -12,6 +12,7 @@ There are two independent surfaces:
   operations, including while automatic replies are disabled.
 
 Use [ship-wide tools](#ship-wide-tlon-tool) for messaging and administration,
+[workspace proposals](#workspace-proposals) for proposing a group in the owner's DM,
 [Notes](#group-notes-bulk-imports-and-diary-migration) for notebooks and imports,
 [hooks](#persistent-channel-hooks) for persistent native programs,
 [publishing](#public-web-publishing) for public content,
@@ -58,10 +59,15 @@ To show these records in the owner's native Tlon Context Lens:
    `just setup SHIP ~owner`, which also enables owner sync.
 2. On the owner ship, trust the bot: `:steward &steward-action-1 [%trust-bot ~bot]`.
    Replace `~bot` with the bot's ship name. Sponsorship alone does not grant trust.
-3. Owner sync also sets the bot's local Steward owner, so owner-requested run
-   retries reach Harness. While online, the hand holds Steward's gateway lease, so
-   Steward doesn't tell that owner the bot is offline. The lease lapses within 15
-   minutes of the hand stopping.
+3. The hand sets the bot's local Steward owner to its explicit owner whether or
+   not owner sync is on, so owner-requested run retries reach Harness. While
+   online, the hand also holds Steward's gateway lease, with or without owner
+   sync, so Steward doesn't tell that owner the bot is offline. The lease lapses
+   within 15 minutes of the hand stopping. A ship without Steward gets neither,
+   and a hand without an owner holds no lease, since Steward refuses one. A
+   hand with an owner watches Steward's gateway feed even while Steward is not
+   running; Gall holds that watch until Steward starts, so a Steward that
+   starts after the hand gets the owner and the lease when it starts.
 4. Enable Tlon replies and send a new message. Accepted records make the native
    Lens available; reply attachments point to the run using its Lens ID and bot
    ship, without embedding context. Owner-DM work controls share the same blob.
@@ -166,7 +172,16 @@ The same grant also covers:
 - `get_message` reads a full post or reply in UTF-8-safe chunks. Search examines
   full text, not just the displayed preview. `history_around` reads five nearby
   messages on either side; `resolve_citation` follows native group, channel and
-  Notes references without joining anything or executing a desk converter.
+  Notes references without joining anything or executing a desk converter. It
+  takes the path alone or the whole `[citation: …]` text a message shows, with
+  ids in plain or dot-grouped decimal, and a post or reply it reads names its
+  `channel`, canonical `citation` and, for a reply, `parent`. A reference it
+  cannot read gets an error that says what to do next: a path that is not one
+  supported reference, a whole channel (read it with `history`), an invalid or
+  out-of-range id, an unusable offset, a native agent
+  that is not running, a group, channel or notebook this ship has not joined,
+  a notebook it may no longer read, or a post, reply or note that is missing
+  or deleted.
   `edit_message` preserves channel post/reply identity, author and metadata;
   it edits the bot's own messages, bare-ship or bot-profile. Native Tlon
   does not support editing DM or group-DM messages. `delete_message`
@@ -223,6 +238,70 @@ The same grant also covers:
   The current-conversation `tlon_upload_image` is separately available.
   URL sources retain HTTPS/no-redirect restrictions; all uploads are capped at
   8 MiB and may be public under the configured storage policy.
+
+### Workspace proposals
+
+In the owner's own DM the same grant offers three more tools, so that a topic
+which will outlast one reply gets a proposed workspace (a group) instead of one
+made unasked. They are refused in channels, in DM threads, for other ships and
+in scheduled runs.
+
+Nothing about a card is saved. The DM holds the cards, the owner's taps and
+the bot's answers, and the hand reads the newest 100 posts of the DM each time
+it needs them. A card older than that is no longer known.
+
+- `tlon_workspace_plan(intro, title, description, channels, task?)` posts the
+  intro and a card listing the workspace, one to six channels (the first a
+  chat) and an optional recurring task, with **Edit** and **Create** buttons.
+  Nothing is created. The newest card in the DM is the live one; a tap on an
+  older one creates nothing. The card shows the task's title and description;
+  its schedule and prompt stay in the plan call the model made.
+- A tap is the owner's DM post carrying the app's `tlon-a2ui-selection`
+  receipt for a card; the same words typed are not a tap. The hand reads the
+  post's blob only when its text is a card button's message, then appends a
+  bracketed note to the message the model reads: **Create** says to call
+  `tlon_workspace_create`, **Edit** says to ask what to change.
+- A card's answer is the bot's reply after the card, up to the owner's next
+  message. A card posted after the owner tapped **Edit** on the one before it
+  keeps that card's answer.
+- `tlon_workspace_create(proposal_id, group?)` runs only for a card the owner
+  tapped **Create** on. Called with the card alone it returns the steps: make
+  the group through the MCP server that acts on the owner's account, so the
+  owner's ship hosts it, or with `create_group` and `owner` when no such
+  server is granted, then its remaining channels. Called again with the new
+  `group`, it requires that group to carry the card's title, to have no
+  member, pending or invited ship or token for anyone but the owner and this
+  ship, to belong to no other card, to make
+  this ship an admin, and to have every listed channel. It then renames the
+  group's first chat to the card's, makes the group secret, puts the channels
+  in the card's order, posts the answer as the first message of that chat and
+  posts the group's card in the DM. That post carries a
+  `tlon-agent-post-marker` naming the card and the group, which is what makes
+  the card created. It then reports the task to schedule with `cron_add`,
+  without a run count so it repeats until cancelled, whose prompt starts
+  with the task's title in brackets and posts to the workspace chat. A later call makes only the group changes still missing, so
+  one Tlon rejected is retried, and otherwise makes nothing. The answer and
+  the marker are not retried that way: if the chat rejects the answer but the
+  marker lands, the card is created without its answer; if the answer lands
+  but the marker does not, the next call posts the answer again.
+- Every model request of a turn for any other top-level DM message from the
+  owner carries a workspace rule as its hand context, the way a channel
+  thread's public reference is: check `list_groups`, link a workspace that
+  covers the topic, otherwise propose one, and no card for a topic already
+  proposed or declined, small talk or one-off questions. The head adds it
+  beside the message, never as part of it, so the message's text, memory
+  recall and the DM itself are unchanged, and it is not journaled in the
+  conversation. It is left out while a card tap waits for its turn or runs,
+  and on a connected runner's route, as every reference is.
+- `tlon_workspace_link(group, line)` posts one line and the card of a group
+  this ship is in, for a topic an existing workspace already covers.
+
+The group and its channels are made by the model's own calls between the two
+`tlon_workspace_create` calls, so a failed group or channel step is resumed
+by calling again,
+and the model is told never to make a second group for a card. The task
+follows the [scheduler](scheduling.md)'s limits: a UTC expression, at most 100
+runs, and a closing line in the DM, the conversation that scheduled it.
 
 ### Group Notes, bulk imports and diary migration
 
@@ -373,24 +452,38 @@ You can also edit each conversation's settings. Changes affect subsequent
 requests, not active or failed work. Send another message after fixing a failure.
 
 Replies describe provider failures without exposing raw errors publicly.
-Open the Harness conversation for details. For a `401`, check that conversation's
+When the loop guard stops a turn, after four failed tool calls in a row or 24
+model turns without an answer, the reply says the bot stopped and asks for a
+new message. Open the Harness conversation for details. For a `401`, check that conversation's
 endpoint and credential. Refreshing the page does not retry inference.
+A message whose request is too large for the model and cannot be made to fit
+usually gets one reply saying it was left out; the next message is answered
+without it. When Harness itself refuses to compact because an earlier exchange
+or a pending group of summaries is too large for the summary model, the message
+is kept and the reply suggests a larger-context model.
 
 Send `/help` for the shared [conversation commands](acp.md#conversation-commands).
 Mention rules still apply. `/stop` interrupts work and clears queued inputs;
 other commands wait for the turn to finish.
 
 `/work` manages tasks and documents in chat. Protected owner operations require
-an owner DM; other actors use their Workspace and document permissions.
+an owner DM; other actors use their Workspace and document permissions, except
+in a channel, where only the owner may use it.
 See [work commands](work-control.md).
 
 ### Shared memory
 
-Relevant durable facts are recalled automatically across channels and local
-subagents. Use `/remember preference Keep replies short.` to save a fact,
+Relevant durable facts are recalled automatically. A fact learned in a
+channel is seen everywhere; one learned in a DM, only in that DM and the
+owner's DM, except that the owner's general preferences are recalled
+everywhere. Use `/remember preference Keep replies short.` to save a fact,
 `/memory [query]` to inspect memories, and `/forget preference` to forget one.
 Use `/memory off` for a conversation that should neither recall nor capture
-shared facts. Model replies containing commands do not execute them.
+shared facts. Only the owner turns memory on or off, by command, and only
+the owner saves or forgets, by command or through the `memory` tool in the
+owner's own turn. Anyone else's turn may still search and read memory; see
+[who may change settings](#authority-and-conversation-scope). Model replies
+containing commands do not execute them.
 
 In mention-only channels, select the bot's native mention first, then type the
 plain slash command in the same paragraph—for example, **@Bot /memory**. The
@@ -398,31 +491,66 @@ addressing prefix is removed before the shared command interpreter runs; it does
 not bypass sender or mention authorization. Plain-text ship spellings, other
 ships' mentions, formatted command text and multi-paragraph messages do not use
 this shortcut. DMs and replies to the bot's own channel posts do not need it.
+In a channel, text is a command only when the message is one paragraph of plain
+text, optionally after the bot's mention. Code, quotes, styled text and
+multi-paragraph messages reach the model as the speaker's words, with the
+speaker's prefix, wherever no mention is needed too. That prefix is the ship
+alone, without its nickname.
 
-Memories retain their source actor and are shared across conversations. They
-survive compaction and reloads. Forgetting leaves historical copies. See
-[shared memory](context-and-memory.md#shared-memory).
+Memories retain their source actor. A save from the owner's DM onto a channel
+fact makes it private, and the reply says so. They survive compaction and
+reloads. Forgetting leaves historical copies. See
+[who sees a fact](context-and-memory.md#who-sees-a-fact).
 
 ### One companion, scoped conversations
 
 The ship is the companion's identity. Contacts supplies its name and avatar;
 each conversation keeps its own instructions and model.
 
-Preferences retain their source actor. Shared recall uses that attribution
-when selecting personal communication preferences.
+Preferences retain their source actor. Recall gives the owner's general
+preferences in every conversation, then the speaker's own.
 Skills are an owner-managed shared instruction library, not personal memory.
 Social conversations and their descendants cannot write, stage or publish into
-that library, regardless of saved tool grants. An operator can deliberately install
-reusable instructions outside a social conversation.
+that library, regardless of saved tool grants. Every Tlon conversation is social
+from its creation, before anyone has written in it, so a schedule made there
+before its first message holds the same tools after it. Only an administrative
+turn escapes this: the owner's in the owner's DM, or the operator's own local
+prompt. An operator can deliberately install reusable instructions outside a
+social conversation.
 
-For a channel thread, ordinary message admission captures the native parent
-and up to eight recent replies as attributed public reference material. The
-snapshot records destination, message IDs, ships, timestamps and clipped text
-separately from the current input. It never reads another actor's Harness log or
-notes, and it grants no execution authority. Its encoded message budget is 6 KB;
-each message has the history reader's 800-byte text limit. Snapshots may omit
-older replies. Commands do not retrieve or interpret this material. DMs and
-top-level channel conversations receive no automatic cross-message context.
+Each model request of a turn for an ordinary message carries public reference
+material, separately from the current input. The head reads it from the hand
+once, when it admits the message, and does not journal it in the conversation;
+it is a user message of its own just before recalled memory and the latest
+user message.
+For a channel thread it is the native parent and up to eight recent replies.
+For a top-level channel conversation it is up to twenty recent top-level
+posts. The message the turn answers is left out, and so is any other message
+still waiting for a turn in the same conversation, queued behind a running turn
+included: each arrives as an input of its own. The window a turn carries is
+the one read when its message was admitted, without posts made or edited after
+that; a desk reload in the middle of the turn drops it, and the turn's later
+requests carry none. A later turn has the window as it is when its message is
+admitted, not the windows of earlier turns. Checkpoint and memory requests,
+subagents, schedules and a head Retry get no reference; a Lens retry is a new
+input and gets one. A conversation on a connected runner's route gets none,
+since the runner's provider needs each request to begin with the one before
+it. The snapshot records destination, message
+IDs, ships, timestamps and clipped text. It never reads another actor's Harness
+log or notes, and it grants no execution authority. Its encoded budget is 6 KB;
+each message has the history reader's 800-byte text limit. A snapshot over
+budget omits its oldest messages. Commands do not retrieve or interpret this
+material. DMs receive no automatic cross-message context.
+
+A ship that has a Contacts nickname is shown with it, as `~ship (Nickname)`:
+in the prefix that names a channel message's speaker, and as the author of each
+message in the reference. The nickname loses control characters, parentheses
+and square brackets, and is cut to 50 bytes. A DM message has no prefix, so a
+DM turn whose partner has a nickname gets a one-line contact reference with it.
+The nickname is the one the ship published in its own Contacts profile. A name
+set for it on this ship is private to the ship and is never shown, since a
+channel's other members would see it. It is a label, and the channel instructions and
+each reference say so; identity and authority stay with the ship.
 
 ## Thinking and tool activity
 
@@ -435,14 +563,51 @@ reconnection repair the claim. A failed Contacts read or edit retries on the
 next adapter event without blocking chat or creating a nack loop. If the whole
 ship stops, peers retain the last published claim until the ship returns.
 
+The same reconciliation publishes the `bot-info` claim that identifies the
+runtime to the app (`docs/bot-info.md`):
+`{"v":1,"harness":"harness","version":"<version>"}`, whatever the hand's
+readiness. The version is `version` in `desk/lib/harness-defaults.hoon`, which
+the ACP agent info also reports; `package.json` repeats it for the shared bot
+E2E, and `tests-js/distribution.test.mjs` keeps the two equal. Both claims
+share one Contacts read and, when either differs, one `%self` edit.
+
 Chat computing indicators use `%presence-action-1` and the
 `tlon.computing-status.v1` display payload, matching the versioned Groups
 Presence protocol.
 The adapter publishes “Thinking...” or named tool activity (for example,
 “Searching the web” or “Reading chat history”) in the DM/channel context.
 Only unfinished calls in the latest tool batch contribute. Names are restricted
-to the native catalog; unknown calls get a generic label. No prompts, arguments,
-MCP server/tool identifiers, results, or reasoning content are included.
+to the native catalog; unknown calls get a generic label.
+
+When the current turn's latest model response wrote text beside its tool
+calls, that text is the display text instead. Turns of an ordinary Tlon
+conversation, mentioned or not, ask for it in the identity block of the system
+prompt (`status-line` in `desk/lib/harness-provider.hoon`): one short sentence
+before calling tools. A schedule's run session, a delegated session, a
+checkpoint and a memory request are not asked. The text shows from the moment
+its response completes, through that response's tools and the next pending
+model call, until a newer tool-calling response replaces it (one without text
+falls back to the tool labels) or the turn ends. A final answer is never shown,
+and nothing before the turn's latest user message counts, so a turn never
+opens with the previous turn's text. The text is repaired as UTF-8, control
+characters are dropped, ASCII whitespace, no-break spaces and Unicode line and
+paragraph separators collapse to single spaces, and text longer than 80 code
+points is cut to 79 and ends in “…”. Messenger draws it as plain
+text. When more than one conversation works in the same DM or channel (a
+channel and its threads share one row), the row shows tool labels only. The
+text never becomes a `toolCalls` entry. A change of text republishes at once:
+the lease remembers what the row shows, the tool names and the text under a
+`commentary: ` prefix, so its saved type is unchanged.
+
+Raw tool fields (names outside the catalog, arguments, results, MCP server and
+tool identifiers) and provider reasoning records are never included. The
+sentence is the model's own words and can describe what a tool is about to do
+or what it found. In a channel everyone there sees it, before a reply and
+whether or not one is posted, including on a turn that ends quietly or fails;
+in a DM, the partner sees it. It is not posted to the chat.
+The status carries `thinking: true` for as long as the context has work;
+tool activity is carried by `toolCalls` and the display text, because
+Messenger hides a status whose `thinking` is false.
 
 Activity is aggregated across actors and threads sharing a context. One thread
 finishing cannot clear another's indicator. Head events update tool/phase changes
@@ -506,17 +671,469 @@ S3 endpoint, and restores the test ship's storage configuration.
 
 ## Authority and conversation scope
 
-Unpermissioned senders are silently ignored: no reply, no permission-denied DM,
-no model call and no automatic trust grant. This covers DM invitations,
-existing DMs, channel mentions and replies to the bot. A local, rate-limited
-audit entry records addressed attempts without accepting the invitation or
-messaging the sender.
+A ship without access in a place is not answered there. Its message never
+starts a turn and is never admitted as one, and it gains no access. Instead,
+its attempt opens an approval request, and the bot sends its owner one card
+about it; in a channel, it also tells the ship once that it waits for its
+owner, and says nothing more to it. Nothing is admitted until the owner gives the ship
+access. Its messages can still reach the model as context, as they did before
+approval requests: when a ship with access addresses the bot in a channel, the
+turn carries the thread's parent and its newest replies, or the channel's
+recent top-level posts, whoever wrote them, and the model's Tlon history tools,
+where granted, read messages by every author.
+
+- An attempt is a DM invitation, a DM post or reply, a channel post that
+  mentions the bot, or a channel reply that mentions the bot or sits under the
+  bot's own post, from a ship that is not the owner and has no access in that
+  place: it is on neither ship-wide list and has no grant for the place. A
+  channel post that does not mention the bot opens nothing, even in a channel
+  that answers every message. An open channel answers every reader, so it opens
+  none, and a channel with replies off answers nobody, so it opens none either.
+- A request is for one ship in one place: the ship's DM with the bot, or one
+  channel with its threads. A later message from that ship in that place joins
+  the open request, and nothing more is sent. The same ship in another place
+  opens another request.
+- When a request opens, the bot sends the owner, in the owner's DM with the
+  bot, the approval card the OpenClaw plugin sends: who wrote and where, the
+  first 100 characters of the message when the bot can read it, on one line
+  as a host's title is shown (see `/allow` below), and Allow,
+  Reject and Block buttons. A tap sends the owner's DM post `/allow <id>
+  <token>`, `/reject <id> <token>` or `/ban <id> <token>`, the approval
+  commands below with the request's token, so a tap and the same text typed
+  have the same effect. The id is `d` for a DM or `c` for
+  a channel and four hex digits, or eight hex digits when ten tries at four
+  collide with open requests; it is unique among open requests. The card is
+  sent once, not again for later messages.
+- When a channel mention or reply opens a request, the bot answers it, as
+  OpenClaw does, where its answer would go (in the thread for a reply), once
+  `%chat` has acknowledged the card, outside a turn: `~ship: I need approval
+  from my owner, ~owner, before I can respond in this channel — I've sent
+  them the request.`, with `~ship` a mention. If `%chat` rejects the card,
+  which closes the request, it says instead `~ship: I need approval from my
+  owner, ~owner, before I can respond in this channel. I couldn't reach them
+  just now — please mention me again later.` The ship's next mention opens
+  the request again. Neither is said when the owner has changed since the
+  card was sent, as it would name an owner the card never reached, nor when
+  the request has closed or its id gone to another meanwhile. A later message that joins the open request is
+  answered with nothing, and a DM attempt never is. Nor is a known bot, a
+  ship whose message carries a bot's author profile, as OpenClaw leaves
+  bots unanswered: two bots without access to each other would otherwise
+  trade replies; its owner still gets the card. What opens no request, a
+  blocked ship's mention, a comet's or one held back by a limit, is
+  answered with nothing too. The request does not depend on the reply: if
+  local `%channels` refuses it, the hand reports the failure in its error
+  and the ship log, and a host's refusal, as when the bot may not write in
+  the channel, reaches only `%channels`' log, as for the hand's other posts
+  outside a turn. The reply is the bot's own post, so it is never an
+  attempt and never the message `/allow` answers.
+- A request holds the ship, the place, its id and the time it opened, and
+  nothing of the message: the preview is read when the card is built (for a DM
+  invitation, from the invited DM on the ship) and kept only in the card.
+  `harness/tlon` reports open requests as `requests`, each with `id`, `ship`,
+  `address` and `at`.
+- No request opens for a ship this ship blocks on Tlon, read from `%chat` only
+  when a request would open, or while the hand has no explicit owner or is
+  disabled. A bot opens a request like any other ship. Nor does one open for a
+  DM `%chat` no longer has (a declined invitation) or a channel the bot is not
+  in, though Activity still lists their messages: there is nothing to approve.
+  Nor does one open for a ship without native read permission in the channel,
+  which access could not answer there.
+- Every attempt is recorded in the activity feed as `permission-denied`, at
+  most 8 a minute across ships and one per ship per five minutes. A request
+  opens only with such an entry, so the same limit bounds the cards: an attempt
+  over it records nothing and opens nothing, and a later attempt can. Catch-up
+  records nothing for a post from before the cutoffs that stop it being
+  answered: the ship's own and, in a channel, the last change to the channel's
+  replies.
+- A request closes when the owner answers it with an approval command, and
+  when its ship gains access in its place, by any settings save that gives it.
+  Leaving or losing the channel does not close it: it stays open, counted
+  against both limits, until the owner answers it or it expires, so a group
+  host cannot free a ship's slot by removing the channel and adding it back,
+  and the ship's next attempt there after the bot joins again opens no request
+  and sends no card. A DM
+  request closes when the bot accepts the ship's invitation, by `accept_dm` or
+  because the ship gained DM access: nothing is left to approve. Writing
+  into the DM with another tool, such as `send_dm`, `react` or
+  `forward_message`, accepts the invitation in `%chat` but leaves the request
+  open until the owner answers it or it expires; its expiry then declines
+  nothing, since the invitation is no longer pending. If
+  Messenger rejects the card, the request closes too, so none stays open that
+  the owner was not told of; the ship's next attempt opens it again.
+- A request expires 48 hours after it opened, as on OpenClaw. The next poke,
+  timer, upload response or response from another agent the hand handles
+  after that expires it, before the hand does anything else for it; a client
+  opening or closing a subscription to the hand, a reload and the
+  acknowledgements of its profile claim, Steward lease and telemetry do not.
+  When none comes, the
+  maintenance wake does, since the earliest expiry is one of its deadlines,
+  recomputed from saved state after a reload. A disabled hand expires nothing
+  and puts no expiry on its wake; once it is enabled again, the next of these
+  or its wake expires what is due. Expiry is recorded in the activity feed as
+  `approval-expired`. When a DM request
+  expires, the bot also declines the ship's DM invitation if it is still
+  pending: `%chat` reports a pending invitation once and none of its later
+  messages, so an invitation left pending would keep the ship from reaching
+  the bot by DM. Declining deletes it, so the ship's next message invites the
+  bot again and opens a new request. Expiry comes first, so the decline reaches
+  `%chat` before an accept or a message the same event sends the ship; after
+  them, `%chat` would take it as leaving the DM and delete it.
+  An `accept_dm` that follows the decline opens a new, empty DM with the
+  ship. A channel request's expiry declines
+  nothing. After expiry, the same ship in the same place opens a new request,
+  and the owner gets a new card, under the same limits.
+- At most 100 requests are open at once, as on OpenClaw. At that limit an
+  attempt opens no request and sends no card, and the owner is told in the
+  same DM, at most once per ten minutes, `Pending approval queue is full
+  (100). New requests are dropped until existing ones are approved, denied,
+  or blocked.`, recorded in the activity feed as `approval-cap`. The ten
+  minutes are counted from that entry, so a second notice can come sooner
+  once the feed has dropped it.
+- One ship has at most 5 requests open, across its DM and all channels. A
+  ship at that limit opens no request in a further place, and neither the ship
+  nor the owner is told, until one of its requests closes or expires.
+- When one of these limits, or the limit on `permission-denied` entries,
+  keeps a ship's DM invitation from opening a request it would otherwise
+  open, the bot declines the invitation, for the reason expiry does: left
+  pending, `%chat` would report none of the ship's later messages. The ship's
+  next message invites the bot again and is a new attempt, under the same
+  limits. The request limits decline a group invitation the same way (see
+  group invite requests below). An invitation
+  that would open no request anyway, from a comet, a blocked ship, or while
+  the hand has no explicit owner or is disabled, stays pending, and is
+  accepted if the ship gains access later.
+- A comet opens no request and sends no card; its attempt is still recorded
+  as `permission-denied`. The owner can give a comet access in settings, and a
+  comet with access is answered like any other ship.
+
+The owner answers a request with an approval command, `/allow <id>`,
+`/reject <id>` or `/ban <id>`, typed or sent by the card's button, in a DM
+with the bot, and lists requests and blocked ships with the approval
+commands `/pending`, `/banned` and `/unban <ship>` below, and takes a
+ship's grant in one place back with `/revoke <ship> [place]`. The Tlon hand reads these itself, as the OpenClaw plugin does,
+before a message would reach the head: an approval command never starts a
+turn and is not passed to the model as a message. The model's Tlon history
+tools, where granted, can still read it like any message on the ship. `/help`, which lists the head's commands, does not list them. The
+approval commands need an owner that is a different ship from the bot: the
+hand handles no message from its own ship.
+
+- Only the owner may use them: the explicit owner, or a sibling moon while
+  sibling moons count as owners, as for every other owner check. A command
+  in a DM from any other ship, with access or without, trusted or not, is
+  dropped: it changes nothing, gets no reply, starts no turn and opens no
+  request. The message with which a ship
+  opens a new DM with the bot reaches the hand only as a DM invitation, which
+  is handled as an invitation whatever that message says: from a ship without
+  DM access it is treated as any such invitation is, opening a request when
+  the limits allow, and from a ship with DM access the invitation is accepted
+  and that message is not handled.
+- A command counts only in the owner's DM with the bot, where the card is,
+  as a post or a reply in one of its threads; the reply is posted there,
+  outside a turn, like the card, in the same thread. The network
+  authenticates a DM's author, but a channel post's author is whatever the
+  channel's host reports, so a host could post a command as the owner. In a
+  channel, the text of a command, from anyone, the apparent owner included,
+  is not a command: it is an ordinary message, admitted or treated as an
+  attempt as any other message there would be. OpenClaw takes them in a
+  channel too; this differs on purpose. Catch-up carries out no command from
+  before the owner's admission cutoff.
+- The id is the rest of the text, trimmed, matched as OpenClaw matches it:
+  the exact id, else the one open id it begins, case as typed. With no id the
+  command acts on the open request only when it is the only one. With more
+  than one open it acts on none, so that it cannot act on a request the owner
+  did not mean, and the reply lists them, oldest first, one line each with id,
+  ship and place: `More than one approval is pending. Send the command again
+  with an ID:`, then lines such as `c1a2b ~ship chat/~host/name` or
+  `d3c4d ~ship dm/~ship`. OpenClaw acts on the newest; this differs on
+  purpose. A request whose 48 hours have
+  passed is never looked up, even when a reload's catch-up reaches the
+  command before anything has expired the request; the command does not
+  expire it, so that no decline follows an accept the same event sent. An
+  id that names no open request,
+  including a closed or expired one from an older card, changes nothing and
+  gets `No pending approval found for ID: #<id>`, or `No pending approval
+  found.` with no id; ids are unique only among open requests and are not
+  remembered once closed.
+- A message that holds inline code, a code block or a blockquote anywhere,
+  in a heading or a list as in prose, is not an approval command, even when the command is outside them: a command
+  shown as code or quoted is talked about, not given, and the message is
+  handled as any other. Harness's other slash commands are read as before.
+- A request's token is a hash of its id, ship, place and opening time, sent
+  as `@uv` (`0v…`). No two requests share a ship and an opening time, since
+  the denial limit lets a ship open at most one request per five minutes, so
+  a token names one request ever. When a token follows the id after one
+  space, as the card's buttons send it, the id must be exact, with no prefix
+  match, and the token must be that request's; otherwise the command gets the
+  unknown-id reply. A stale card's button therefore never acts on a later
+  request that reused its id, the same ship's in another place included, or
+  on one whose longer id begins with it. A command typed without a token
+  keeps the prefix match. OpenClaw's buttons send the id alone.
+- `/allow` gives the ship access in the request's place only, as a settings
+  save that adds a per-place grant does, with the same cutoffs and
+  cancellation: a DM request adds a DM grant, and the ship's pending DM
+  invitation is then accepted; a channel request adds a grant for that
+  channel. The bot then answers the ship's newest message there, as OpenClaw
+  answers the message it kept: one turn, on that message alone. The hand
+  stores nothing of it; it reads it at the allow, from `%chat` for a DM,
+  where Activity reports no message of a pending invitation, and for a
+  channel from Activity, checked against `%channels`. It is the newest of
+  the ship's messages there that is an attempt (in a DM, a top-level post;
+  in a channel, a mention or a reply under the bot's post, or in a thread,
+  which is answered in that thread, but not a post that does not mention the
+  bot, even in a channel that answers every message) and that came after
+  the ship's cutoff there when the request opened, so it is never one from
+  before the request's attempts counted. A message the head has already
+  taken, under any conversation's binding, is not answered again, as when a
+  settings save has since dropped the cutoff of a ship that lost the access
+  it was answered under. DM thread replies are not read: in a DM, the
+  ship's newest top-level post is the one answered. The edited text of a channel
+  post is not read; the answer is to the text Activity reported.
+  It is let past the cutoff the grant sets, which still stops every earlier
+  message and a later catch-up of this one, so it could not be read again:
+  catch-up finds that message first and carries out an `/allow` only when
+  the conversation the message is admitted to (a thread reply's thread, for
+  one) has room in the head's queues, eight inputs per conversation and 128
+  across the head, as it admits a message only then, and otherwise waits
+  before it and tries again. An `/allow` with nothing to hand on does not
+  wait. If the ship wrote several times,
+  only the newest is answered; if the newest was deleted, is too long for
+  the bot to take, or is itself an approval command, which is the owner's alone, or the bot has left the
+  channel, or the ship is blocked on Tlon since it wrote, nothing is. A grant made by a settings save, `/reject`
+  and `/ban` answer nothing. The reply is `Approved DM access for ~ship. They will be able
+  to message the bot.` or `Approved ~ship for <channel>. They will be able to
+  interact in this channel.`, where the channel is named `Title in Group
+  (chat/~host/name)`, or with what of the titles it has. The host sets the
+  titles and the channel's name, so a reply and a card show each on one line:
+  line breaks, line and paragraph separators, other control characters and
+  DEL become spaces, direction controls are dropped, each byte of malformed
+  UTF-8 counts as one replacement character, and a title over 80 characters
+  is cut to 77 and `...`, a name or nest to its first 38 and last 39 around
+  `...`. A reply is built from its parts, not read as Markdown, so a title or
+  name is only ever text; the host and the ship keep their mentions. A title
+  that shows nothing but spaces this way counts as no title. This
+  holds wherever a card, a reply or `/pending` names a channel, so channels
+  alike but for their ends read apart; a button still sends the request's
+  own id, and no byte of a title can stop the request from opening.
+- `/reject` closes the request and gives nothing, so the ship can ask again.
+  For a DM request it also declines the ship's pending DM invitation, as
+  expiry does, so its next message invites the bot again. The reply is
+  `Denied DM request from ~ship.` or `Denied ~ship for <channel>.`
+- `/ban` blocks the ship with Tlon's native block list, as OpenClaw does
+  (the `%chat` block the app's Block sends). Once `%chat` has the block, the
+  ship's requests in every place close, its DM grant, if it has one, is
+  removed, its pending DM invitation is declined, and the reply is `Blocked
+  ~ship. They will no longer be able to contact the bot.` A blocked ship opens
+  no request. Grants for channels and the ship-wide lists are left as they
+  are; OpenClaw's ban likewise removes only DM access. If `%chat` refuses the
+  block, nothing else changes, the request stays open and the owner is told
+  `Could not block ~ship: block failed. Request stays pending, try again.` A
+  ship this ship already blocks is not blocked again. When `%chat` refuses
+  the block but has the ship on its block list by then, as when the owner
+  taps Block twice and both blocks are sent before the first is
+  acknowledged, the ban is carried out as if the block had been accepted:
+  the same closing and the same reply, with nothing left to close the second
+  time.
+- Each command is recorded in the activity feed as `approval-allowed`,
+  `approval-rejected` or `approval-banned`, with the request's id, and a
+  refused block as `approval-ban-failed`. The maintenance wake moves to the
+  next open request's expiry.
+
+Three more approval commands, as on OpenClaw, list the requests and the
+ships the bot blocks, and take a ship off that list. They are read and
+gated as the three above are: only the owner's, only in the owner's DM with
+the bot, not in a message that holds code or a quote, and dropped
+unanswered from any other ship, which starts no turn and, from a ship whose
+DM with the bot is open, opens no request. A ship's first DM reaches the
+bot as an invitation without its text, so a first message that is one of
+these commands opens a request as any first DM does.
+`/pending` and `/banned` take nothing after them; with more, the text is
+not one of these commands.
+
+- `/pending` lists the open requests, oldest first, one line each with its
+  id: `Pending requests (<n>):`, then lines such as `#d3c4d - DM from ~ship`
+  or `#c1a2b - Mention in <channel> by ~ship`, with the channel named as the
+  `/allow` reply names it, then `Use /allow, /reject, or /ban with the ID.`
+  It names at most 25, the oldest, and ends the list with `and <k> more.`
+  for the rest. With one to four open, the reply also carries OpenClaw's
+  pending-requests card, a row for each request with Allow, Reject and
+  Block buttons that send the commands with the request's id and token, as
+  its own card's buttons do. No request keeps its message, so neither shows a
+  preview. A request whose 48 hours have passed is not listed, as it is
+  never looked up. With none open, the reply is `No pending approval
+  requests.`
+- `/banned` lists the ships on Tlon's native block list, the `%chat` list
+  that `/ban` adds to: `Blocked users (<n>):`, one ship a line, then ``To
+  unban: `/unban ~sampel-palnet` ``. With none, the reply is `No users are
+  currently blocked.`
+- `/unban <ship>` takes the ship off that list, as the app's Unblock does.
+  The ship may be written with or without its `~`, in any case. Once `%chat`
+  has the unblock, the reply is `Unblocked ~ship.`, recorded in the activity
+  feed as `approval-unbanned`. If `%chat` refuses it, the owner is told
+  `Failed to unblock ~ship.`, recorded as `approval-unban-failed`, unless
+  the ship is no longer blocked by then, as when two unbans are sent before
+  the first is acknowledged: that is told as an unban. A ship that is not
+  blocked is not unblocked again, and the reply is `~ship is not blocked.`
+  Without a ship, or with text that is not one, the reply is `Usage: /unban
+  ~ship-name`. Unblocking gives nothing back: the DM grant `/ban` removed and
+  the requests it closed stay gone, and the ship may simply ask again.
+
+`/revoke <ship> [place]` takes back one per-place grant a ship holds;
+OpenClaw has no such command. Like the other approval commands it counts
+only in the owner's DM with the bot, as a post or a thread reply; in a
+channel it is an ordinary message. Anyone else's in a DM is dropped as their
+`/allow` is. The ship is read as `/unban` reads it, and the place after it
+and one space is `dm` for the ship's DM grant or a channel's nest, as
+`chat/~host/name`.
+
+- Without a place, a ship that holds one per-place grant, its DM grant or
+  one channel's, loses it. A ship that holds several loses none, and the
+  reply lists them, its DM first and then its channels by nest, with what to
+  type for each: `~ship has access in more than one place. Send the command
+  again with one:`, then lines such as `/revoke ~ship dm` and `/revoke ~ship
+  chat/~host/name`, plain text without mentions and with the nest whole,
+  so a client that shows a ship by its nickname still shows what to type. A ship with none gets `~ship has no access to revoke.`
+- With a place, the ship's grant there is removed.
+- The grant is removed as a settings save that removes it would remove it,
+  with the same cutoffs and cancellation: the ship's DM route is retired, or
+  its running and queued work in that channel is cancelled, unless the
+  channel answers everyone, when the ship keeps its access there and its
+  work runs on (see below). Its grants in
+  other places are kept. It is not a ban: nothing is blocked, and where the
+  ship has no access left, its next attempt there opens a new request; in a
+  channel open to everyone it is still answered. No request can be open for the ship
+  in that place while it holds the grant, since gaining access closes one.
+- The reply goes to the owner's DM, in the same thread, outside a turn. It
+  is `Revoked DM access for ~ship.
+  They will no longer be able to message the bot.` or `Revoked ~ship for
+  <channel>. They will no longer be able to interact in this channel.`, with
+  the channel named as the `/allow` reply names it, recorded in the activity
+  feed as `approval-revoked`.
+- A ship on a ship-wide list, or an owner, keeps its access, and the reply is
+  `~ship has access everywhere from settings; change it there.` A per-place
+  grant it also holds is kept. A ship with no grant in the place named gets
+  `~ship has no DM access to revoke.` or `~ship has no access to revoke in
+  <channel>.`, and nothing changes. Without a ship, or with text that is not
+  one or not a place, the reply is `Usage: /revoke ~ship-name`.
+- In a channel open to everyone the grant is removed, but the channel still
+  answers the ship, and the reply says so instead: `Removed ~ship's grant
+  for <channel>, but they still have access there from settings; change it
+  there.`
+- Catch-up does not hold an approval command back behind a full queue, as
+  it holds a message that would start a turn: the owner's command is carried
+  out at once when the owner's DM's queue is full, and when the adapter's
+  64 jobs are, provided it is the next Activity event. An approval command
+  behind another message still waits for that message, which catch-up does
+  not pass. `/allow` with a message waiting on its request is the
+  exception: it answers that message, which a full queue would refuse
+  behind the cutoff the grant moves, so it waits for room as that message
+  would. An `/allow` with nothing to hand on passes like the others.
+
+An invitation to a group from a ship that is not the owner and is on neither
+ship-wide list opens a group invite request, as OpenClaw's does, instead of
+being dropped. It uses the requests' store, card, tokens, limits and
+approval commands above, with these differences.
+
+- A group invite request is for one group, whoever invited the bot: a later
+  invitation to the group, from the same ship or another, joins the open
+  request, and nothing more is sent. It holds the ship that invited the bot
+  first, which its limits count, the group and the time it opened. Its id
+  begins with `g`, and `harness/tlon` reports its `address` as the group's
+  flag, `~host/name`. It is not an attempt: it records no
+  `permission-denied` entry, and the limit on those does not hold it back.
+- None opens for a comet, a ship this ship blocks (whose invitations `%groups`
+  drops anyway), an invitation of the ship's no longer on the ship, though
+  another ship's to the group is, or while the hand has no explicit owner or
+  is disabled. When the request limits keep one from opening, the bot
+  declines the group's invitations, as expiry does, so it holds none the
+  owner was not asked about: Activity reports an invitation once, and one
+  left pending would never open a request. No request is open for the
+  group then, so the decline leaves no other ship's invitation without
+  one. The ship's next invitation is a new event under the same limits.
+- The card is OpenClaw's group card: the notice `Group invite request from
+  ~ship for <group>`, the eyebrow `Group invite`, the title `Let the bot join
+  <title>?`, `Inviter: ~ship` and `Group: <group>`, and `The bot will be able
+  to read and respond in channels it joins.`, where the group is named
+  `Title (~host/name)`, or by its flag when the invitation's preview has no
+  title, with a title over 80 characters cut as a channel's is; untitled,
+  or with a title that shows nothing but spaces, the notice and the card
+  name it by that flag, cut in its middle. The host sets the
+  title and the flag's name, which `%groups` does not check, so the notice,
+  the card and every reply about the request show them as a channel's are
+  shown: on one line, as text, the host mentioned. Nobody is told the bot
+  waits, and there is no preview.
+- Each answer to it is carried out once `%groups` acknowledges the join or
+  decline it needs, and until then the request takes no other: `/allow`,
+  `/reject` or `/ban` sent meanwhile changes nothing and gets `Request #g1a2b
+  is already being answered; wait for its result.` A refusal leaves the
+  request open, so the same card or command works again, and records
+  `approval-join-failed` or `approval-decline-failed` in the feed and the
+  failure in the hand's error. A refusal while no invitation is left on the
+  ship is taken as done.
+- `/allow` joins the group and its channels, as an invitation from a ship on
+  a ship-wide list does, and once `%groups` has the join, closes the request
+  and replies `Approved group invite from ~ship to <group>. Joining
+  group...` A refused join gets `Could not join ~host/name: invite accept
+  failed. Request stays pending, try again.` If the invitation has left the
+  ship before the owner allows it, as when its inviter withdrew it, nothing
+  is joined, the request closes and the owner is told `The group invite from
+  ~ship to <group> is no longer on the ship; nothing to join.` It gives
+  nobody access: no
+  grant is stored for the inviter or the group's members, and each still
+  needs access of their own to be answered in the group's channels, where an
+  attempt opens a request as anywhere else. No message is answered.
+- `/reject` declines the invitation on the ship (`%groups` declines every
+  invitation to the group) and, once `%groups` has the decline, closes the
+  request and replies `Denied group invite from ~ship to <group>.` A refused
+  decline gets `Could not decline ~host/name: invite decline failed. Request
+  stays pending, try again.`
+- `/ban` blocks the inviting ship as for any request, and once `%chat` has
+  the block, takes back its DM grant, closes its other requests and declines
+  every invitation of the ship's on the ship to a group no other ship has
+  invited the bot to: `%groups` declines a group's invitations all at once,
+  so declining one another ship also sent would take that ship's too. The
+  block's acknowledgement names the request by its token, so one that comes
+  after the request closed and its id went to another acts on that other
+  request in no way. The group request closes once
+  `%groups` has its decline, with `Blocked ~ship. They will no longer be
+  able to contact the bot.` A refused decline gets `Blocked ~ship, but could
+  not submit the decline for ~host/name. Request stays pending, try again.`;
+  a second `/ban`, finding the ship blocked, sends no block and declines
+  again. When another ship's invitation to the group is on the ship too,
+  and a request could open for that ship (it is not blocked, not a comet,
+  and has fewer than five requests open), the ban declines nothing there:
+  the request closes at once with the same reply, and a request opens for
+  that other ship, whose card the owner is sent. Otherwise the group is declined as when no
+  other ship invited the bot. Any ban, from whichever of the ship's
+  requests, treats the ship's other requests for groups another ship has
+  invited the bot to as well the same way: each closes at once, and a request opens for another inviter, or the
+  group is declined when none could be asked. A request of the ship's whose
+  join or decline `%groups` has yet to acknowledge, as after a `/reject`, is
+  left open for that acknowledgement to settle, and its group is neither
+  handed off nor declined again. A ban of a DM or channel
+  request also declines the ship's invitations, without waiting.
+- Expiry, 48 hours after the request opened, closes it and declines the
+  invitation if it is still on the ship, as a reject would, so the bot holds
+  no invitation the owner did not answer. `%groups` reports an invitation
+  once, so if it refuses that decline, nothing would ask the owner again: the
+  owner is told `Could not decline ~host/name after its request expired:
+  invite decline failed. The invite stays on the ship.`
+- `/pending` lists it as `#g1a2b - Group invite from ~ship to <group>`, and
+  its card's row as `Group invite from ~ship` with `Group: <group>`.
+- Gaining ship-wide access does not close it; `/allow` still joins. An
+  invitation to the group from the owner or a ship on a ship-wide list,
+  which joins it at once, closes it, unless an answer to it is in flight.
+- If `%chat` rejects its card, it stays open, unlike a DM or channel
+  request, since `%groups` reports an invitation once and nothing would ask
+  again; the failure is recorded as `approval-card-rejected`, and `/pending`
+  lists the request.
 
 - New owner conversations inherit the tools in **Settings → Defaults**, not the
   entire catalog. Existing conversations keep their configured grants. Ownership
   still permits conversation admission and invitation acceptance without tools.
-  **Known bug:** these saved tools don't limit owner turns with administrative
-  authority, which get the live catalog. See [known bugs](../ISSUES.md#known-bugs).
+  An owner turn in the owner's own DM with the bot has administrative authority
+  and gets the live catalog whatever the saved tools say, except `run_js`, which
+  needs `code` saved on the conversation. In a channel, the saved tools limit the
+  owner too.
 - Trusted ships can chat with no tools; each grant is explicit.
   MCP entries grant individual registered server IDs, for example
   `{"mcp":"calendar"}` in the `tools` array. Registering another server never
@@ -529,36 +1146,242 @@ messaging the sender.
   grants say. Granting either to it has no effect. A session bound to another
   hand gets the tools its adapter configures (see
   [hands](hands.md#binding-and-authority)).
-- Other ships and the bot's own messages do not enter inference. The bot
-  knows its own messages by the author's ship, whichever author form they carry.
+- A message from a ship without access never starts a turn, and neither does
+  one of the bot's own. The bot knows its own messages by the author's ship,
+  whichever author form they carry.
 - A channel post or reply whose author carries a bot profile, as OpenClaw and
   Hermes bots write theirs, is a bot's message. On admission the hand reads
   that one message from local `%channels`, a bounded page and an exact-key
   lookup, and records it in the activity feed as `bot-message`. It is admitted
-  and answered like any other message. A message the hand can no longer read
-  there (the channel left, the message gone, or its thread's parent deleted)
-  is recorded as `message`.
-- Group invitations are accepted only when sent by the owner. DM invitations
-  from the owner, a trusted ship or an allowed ship are accepted. An invitation
+  and answered like any other message, until bots answer each other: when the
+  three newest admitted messages in a conversation (a channel's top level, or
+  one thread) are all bots' messages, the hand reads past each further bot's
+  message there. It makes no job, starts no model call and posts nothing; the
+  first message read past adds one `bot-limit` entry to the activity feed. An
+  admitted message from a person ends the run, and bots are answered again.
+  Messages the hand ignores for other reasons neither count nor end a run.
+  The run is read from the 128-entry activity feed, so it is remembered only
+  while the feed holds those three entries; once later entries of any kind
+  push them out, bots' messages are admitted again. A message the hand can no
+  longer read there (the channel left, the message gone, or its thread's
+  parent deleted) is recorded as `message`, and counts as a person's.
+- A per-place grant lets a ship that is on neither ship-wide list (trusted
+  or allowed) talk to the bot in one place: its DM with the bot, or one
+  channel, which includes that channel's threads. There it gives the same as
+  an allowed ship: the bot answers it with web access and the current-chat
+  tools (see [Conversation tools](#conversation-tools-and-scheduled-work)),
+  and never with the named tools a trusted ship is granted.
+  A ship is answered in a place if it is the owner, is on a ship-wide list,
+  or has a grant for that place. Each grant covers only its own place, and a
+  ship can hold several at once, for example a DM grant and grants for two
+  channels; it is not answered in any place it holds no grant for. A channel
+  with replies off still answers nobody, an open
+  channel still answers every reader, and in a channel the ship also needs
+  native read permission. When the bot leaves a channel or loses it (it
+  leaves or is kicked from the group, or the channel or group is deleted),
+  every grant for that channel is removed, so joining again finds none; an
+  open request there stays (see above). The
+  `trusted` list holds at most 64 ships; the allowed list and per-place grants
+  have no size limit.
+- Group invitations are accepted when sent by the owner or by a ship on a
+  ship-wide list (trusted or allowed), and only while the ship holds that
+  ship's invitation: an invitation reported after it was declined, or after
+  the sender lost its access and its invitation went, joins nothing, through
+  another ship's invitation or a public group. A per-place grant gives no right to add
+  the bot to a group; an invitation from any other ship opens a group invite
+  request (see above). DM invitations from the
+  owner, a trusted ship, an allowed ship or a ship with a DM grant are
+  accepted; a grant for a channel does not accept a DM invitation. An invitation
   still pending when its sender gains access is accepted at that point, or when
   the adapter next loads; messages the sender sent before it gained access are
-  not answered.
+  not answered, unless it gained it by `/allow`, which answers its newest
+  one (see above).
 - Joining a group subscribes to its readable channels. When the bot's own group
   roles change, the hand rechecks native read permissions and joins accessible
   channels that are not already joined. Role notifications do not grant chat
   participants any Harness permissions; disabled hands do not reconcile.
 - Channels require a mention by default. Replies to the bot's own posts count
-  as addressed; DMs do not require mentions. Turn the requirement off to answer
+  as addressed; DMs do not require mentions. Neither does a group whose only
+  members are the bot and the speaker: every message in a chat channel there
+  is addressed, until someone else joins. Only turning the channel `off`
+  stops this; a `mentions` rule of the channel's own does not, unlike the
+  owner rule below. Notebook and gallery channels keep the mention requirement. A
+  ship without access is not heard this way and, unlike a mention from it,
+  its post opens no approval request. A ship invited when the
+  group was made counts as a member before it accepts. The group's members
+  are read when the post is, and like the owner rule below this reaches only
+  a post stamped within ten minutes of the bot's clock: posts over ten
+  minutes old are not answered this way. Where this and the owner rule both
+  apply, in a group of only the owner and the bot, this one decides: the post
+  is addressed, so it is answered and waits for room like a mention. Turn the
+  requirement off to answer
   every message from allowed actors in channels the ship has joined.
-- Sender and exact destination/thread determine the stable conversation. A shared
-  channel does not share the owner's private DM transcript or execution grants.
+- The owner is heard without a mention, in the channel and in each of its
+  threads, in a channel that the bot or the owner hosts while the channel has
+  no rule of its own. With sibling moon owners on, a sibling moon counts as the
+  owner, as speaker and as host. Only a post stamped within ten minutes of the
+  bot's clock, either way, is heard this way, so posts from before an upgrade,
+  from downtime or from before a rule was removed are not answered late; a
+  mentioned post is answered whatever its age. Other ships still need a
+  mention there, and a channel another ship hosts is unchanged. Giving the
+  channel its own rule, `mentions` included, turns this off for that channel;
+  `harness/tlon/channel/configure` sets or removes one channel's rule. A
+  per-place grant to another ship there is not a rule of the channel's own:
+  it lets that ship be answered when it mentions the bot, and leaves the
+  owner heard as before. The
+  app's bot settings screen writes a `mentions` rule for each channel it adds,
+  and turns a removed channel `off`, so it cannot return a channel to having no
+  rule. A post heard only this way never waits for room: when its
+  conversation, the admission queue or the hand ledger is full, or its
+  conversation's first route is still being set up, it is dropped and Activity
+  reading moves on.
+- A channel message heard without a mention, by the owner rule or in a
+  channel whose rule is `all`, may be left unanswered. A chat message from
+  the group's only other member is not one of these: it is addressed, so the
+  model is not told it may stay quiet and a failure on it is handled as a
+  mention's is. Each
+  request for its
+  turn tells the model so in a line of user context just before the message,
+  where recalled memory goes, so whether a message mentions the bot does not
+  change the system prompt. The line is not kept in the conversation, and a
+  newer message's request does not carry it. A reply that says nothing is
+  not posted: the head settles the turn with nothing to publish, as it
+  settles a quiet scheduled run, and an empty answer that stopped cleanly is
+  not sent on to a fallback model. A reply says nothing when, without surrounding
+  whitespace, it is empty, or when, also without ASCII punctuation (quotes,
+  backticks, asterisks, periods and the rest) at either end, it is the token
+  `NO_REPLY` in any letter case, once or repeated with whitespace between:
+  `NO_REPLY.`, `**no_reply**` and `NO_REPLY NO_REPLY` are silent.
+  Punctuation alone, and a reply with any other text, such as
+  `Sure. NO_REPLY`, are posted as written. The rule is narrower than
+  OpenClaw's, which also strips Unicode punctuation and finds the token
+  inside a JSON string or envelope. A mention, a reply under the
+  bot's post, channel setup, a DM, a reminder, a task reply and a
+  Lens retry are always answered, whatever the text. A scheduled prompt's
+  run stays quiet by [its own rule](scheduling.md#timing-delivery-and-retention),
+  settled in the head, wherever it posts. No reply is posted in
+  the channel, though a sentence the model wrote beside a tool call may
+  already have shown as the bot's status there; the run is finished with no
+  publication, its run report and Context Lens show status `no_reply`, and
+  the owner inbox shows it finished.
+  The message's event id starts with `unaddressed/`. A failure on such a
+  message is not posted either, whatever the error: the run fails with no
+  publication. The owner still sees the failure in Context Lens, which can
+  retry it, in the run report, which keeps status `error` and its text with
+  no delivery, and in the owner inbox, where the run is blocked with no
+  text. Failure notices for DMs and scheduled runs are still
+  posted, and so is a cancellation notice. A blank answer cut off at its
+  output limit did not choose silence, so the head publishes it; the hand
+  then claims it and abandons it with the reason "The bot chose not to
+  reply." It abandons any other reply for such a message that says nothing,
+  and any failure notice for one, the same way, a failure notice with the
+  reason "The run failed on a message that did not mention the bot."
+  The cost: where the owner rule alone hears the owner, in a channel they or
+  the bot host in a group with other members, a lasting authentication,
+  billing or model misconfiguration makes every unmentioned question fail
+  with no post. In a group of only the owner and the bot a chat channel's
+  messages are addressed, so a failure there follows the next rule; in a
+  notebook or gallery it stays unposted.
+- A failure on a mention, or on another message the bot answers in a
+  channel, is posted there unless only the owner can fix it: an
+  authentication, credits, permission, model, request-format, compaction or
+  unknown failure. When an owner is set, the hand withholds such a notice
+  from the channel, abandons it with the reason "The failure notice was
+  withheld from the channel.", and tells the owner by DM:
+  `⚠️ A request from ~ship in chat/~host/name failed.` and the failure text,
+  naming the asker by ship and the place by its channel, without titles or
+  nicknames. An authentication, credits, permission or model failure lasts
+  until the owner acts, so the owner is told of it at most once per kind for
+  the whole bot per six hours: inside that window the same kind in any
+  channel or thread is withheld and nobody is told, while another of these
+  kinds is told on its own. For a request-format, compaction or unknown
+  failure the owner is told at most once per channel per fifteen minutes,
+  and a thread shares its channel's window; inside it, a further such
+  failure there is withheld and nobody is told. Neither rule's window holds
+  the other's. Each window counts from the activity entry `failure-notice`
+  and lasts only as long as the feed keeps that entry, so on a busy bot it
+  can end early. The entry is written when the DM is sent, so a DM that
+  Messenger rejects still spends the window; the rejection is logged and
+  becomes the hand's error. The asker sees the Thinking row clear and no
+  answer. The owner inbox shows the run blocked with the text, the run
+  report keeps status `error` with delivery `abandoned`, and Context Lens
+  shows the record as final and can retry it. A scheduled run's
+  failure, a failed Lens retry, a failure whose text Harness no longer
+  writes and any failure while no owner is set are posted as before.
+- The exact destination determines the stable conversation: a DM, a channel
+  and each thread in either have one conversation each. Every admitted speaker
+  in a channel shares its conversation, and each message there reaches the
+  model prefixed with its speaker's ship, the ship's nickname in parentheses
+  when it has one, and a colon. Text the head parses as
+  a command, such as `/stop`, stays as written so it is still a command; other
+  text that starts with a slash, such as a path, is prefixed. A channel does not share the owner's
+  private DM transcript, and a speaker never gets another speaker's grants.
   Channel answers are still public to that channel's members: granting file,
   web, skills, peer, or MCP access can expose whatever those tools can read.
+  A tool result stays in the conversation too, so what an owner's `tlon` call
+  returned there, an error included, can be seen and quoted in a later turn
+  by another speaker.
+- A channel conversation's saved tools are the owner's Defaults, whoever spoke
+  there first; each turn's speaker ceiling narrows them. A DM's are its
+  partner's grants.
+- A conversation's settings, thread included, are the owner's, in a DM as in
+  a channel. Another speaker, a DM's partner included, may still use `/help`,
+  `/status`, `/context`, `/model` and `/memory` with no argument or a query,
+  and `/stop` for their own work, but `/model` with an argument, `/compact`,
+  `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
+  owner can change this conversation's settings.`; they reach no model and
+  change nothing. In a channel `/work` gets the same reply; a DM's partner
+  keeps it, under their own Workspace permissions. The head asks the adapter
+  whether a speaker may, as it asks for authority. The operator's local
+  prompts keep every command.
+- The same speakers' turns cannot save or forget with the `memory` tool;
+  search and read still work. The head asks the adapter whether the speaker
+  whose message started the turn may change the conversation's settings:
+  only a speaker without a ceiling may write. A subagent answers for its
+  root turn while the call that started it is outstanding; one retried
+  after that call settled cannot write. A scheduled run keeps its
+  schedule's tool ceiling but answers by its actor's ownership while the
+  schedule is live, so the owner's run writes and no one else's does.
+  Steward's run **Retry** and a schedule's **Retry failed run** admit the
+  run again for its original speaker or the schedule's actor, so the same
+  rule applies.
+  A turn in a Tlon conversation while the hand runs no speaker's message
+  there cannot write: a failed turn resumed with the native `retry` action,
+  whoever it answered, the owner included, and webhook, peer, local and
+  timer input into the conversation.
+
+Authority is decided per speaker. For each turn the head asks the adapter about
+the actor of the conversation's running input, and for scheduled work about the
+schedule's actor. The adapter answers from that speaker's own access to the
+conversation's destination: the owner has no ceiling, any other ship's ceiling
+comes from its own grants and, in a channel, its native read permission, and a
+ship with no access there gets no authority. A speaker never receives another
+speaker's tools.
+
+- A DM answers for its partner. The partner, the operator's own local or ACP
+  prompt and a question with no speaker all get the partner's authority; any
+  other speaker gets none.
+- In a channel, the operator's own local or ACP prompt, which the head passes
+  as the bot's own ship only after proving it is local, has the owner's
+  authority. With no speaker known, as for a timer, a channel conversation
+  answers live with only Tlon read and write, never the owner's authority.
+- A scheduled run with no speaker answers for its schedule's actor.
+- A channel conversation never has administrative authority.
+
+Admission checks each message's speaker, including its native read permission
+in a channel, even when the conversation's route is already set up. Context,
+history and lens sync ask only whether the conversation itself is live: Tlon is
+enabled, its route is ready, any schedule still holds and the channel does not
+have replies turned off.
 
 Permission changes retire only affected authorization routes. Adding an unrelated
 trusted actor leaves existing conversations, in-flight work, notes, saved model
-settings and schedules alone. Changing the mention requirement affects channels,
-not DMs; changing an actor's role or effective grants affects that actor's work.
+settings and schedules alone. Changing the mention requirement or a channel's
+rule affects that channel's routes, not DMs. Where the owner is heard without a
+mention, giving the channel its own rule or removing it is such a change even
+when the rule matches the default. Changing an actor's role or
+effective grants retires that actor's DM route; in a channel it keeps the route
+and binding, and cancels only that actor's running and queued work there.
 Grant order alone is not a revocation. Disabling Tlon affects every route.
 
 Affected queued/running work is cancelled, old bindings are disabled, native
@@ -568,9 +1391,28 @@ configuration. New authorized input resumes that same head only after cancellati
 and a tools-only configuration update have been acknowledged, using a fresh
 binding. Old publications cannot move to the new binding. Actor-specific admission
 cutoffs reject queued pre-grant messages without dropping unrelated input.
+Adding or removing a per-place grant changes that ship's access in that place
+alone: it retires the ship's DM route for a DM grant, or cancels the ship's
+running and queued work in that channel for a channel grant, and it moves the
+ship's admission cutoff for that place only. Messages the ship sent in that
+place at or before the change are not answered, except the one an `/allow`
+answers; its messages in its DM and in
+other places keep their own cutoffs. A grant that changes nothing there, because
+the ship already has access as the owner, a sibling moon's owner, through a
+ship-wide list or as a reader of an open channel, and the removal of such a
+grant, does none of this. A change to a ship-wide list affects that ship as
+described above whether or not it also holds per-place grants, so moving a ship
+from the allowed list to a DM grant retires its DM route, cancels its work and
+moves its cutoff even though it is still answered in its DM.
 
-Publication checks the exact current binding and actor again after claiming,
-before sending. Async callbacks and self-dispatched work carry request generations,
+Publication checks the exact current binding again after claiming, before
+sending, and the reply's speaker: it is sent only while that speaker is still
+granted there and if the speaker's input came after the speaker's latest
+permission change, or for a sibling moon's owner the latest change to sibling
+ownership, so a reply to a speaker revoked mid-turn, or a stale one
+after a later re-grant, is not published. Input the head observes in the
+event of the change itself counts as after it, as the message an `/allow`
+answers does. Async callbacks and self-dispatched work carry request generations,
 so reusing a tool-call ID cannot revive an old request. Previously emitted network
 operations cannot be undone; their receipts and uncertainty remain evidence.
 Saving unchanged policy leaves routes and sessions alone. Conversation heads
@@ -607,6 +1449,7 @@ These owner-authenticated extensions work from any initialized ACP client:
 | --- | --- | --- |
 | `harness/tlon` | `{}` | Policy, connection status, queue counts, recent activity |
 | `harness/tlon/configure` | Policy below | Acknowledged adapter state |
+| `harness/tlon/channel/configure` | `channel` (`chat/~host/name`), `rule` (`{ "response", "everyone" }`, or `null` to remove the channel's own rule; a request without `rule` is refused) and `expectedRevision` (the `revision` from `harness/tlon`) | Acknowledged adapter state; only that channel's rule changed |
 | `harness/tlon/contacts` | `{}` | `ship`, `nickname`, `contact` directory entries |
 | `harness/tlon/profile` | `{}` | Public `nickname` and `avatar` from Contacts |
 | `harness/tlon/profile/set` | `{ "nickname": "Bot", "avatar": "https://…" }` | Profile read back after Contacts acknowledges the two-field edit |
@@ -623,9 +1466,28 @@ These owner-authenticated extensions work from any initialized ACP client:
 }
 ```
 
+Per-place grants are `"dmGrants": ["~sampel-sipnup"]` and
+`"channelGrants": [{ "channel": "chat/~sampel-palnet/general", "ships": ["~sampel-sipnup"] }]`.
+The policy that `harness/tlon` reports carries both. A save that omits either
+keeps the saved value; an empty list clears it. The app's bot settings report
+and save the ship-wide list only, and saving them leaves per-place grants
+unchanged.
+
 Activity notifications contain `sequence`, `kind`, `actor`, `address`, and `event`.
 An admitted message's `kind` is `message`, or `bot-message` when its author has
-a bot profile. The feed retains 128 diagnostic entries. Use session snapshots and the
+a bot profile. The first bot message read past at the end of a run of bots'
+messages is `bot-limit`, and later ones in that run add nothing. A message the
+hand ledger refused is `refusal-notice` or `refusal` (see [Retention and capacity](#retention-and-capacity)). An attempt
+from a ship without access is `permission-denied`; an approval request that
+opens is `approval-request`, with the place as its `address` and the request
+id as its `event`, and one whose card Messenger rejected is
+`approval-card-rejected`. A failure notice sent to the owner instead of a
+channel is `failure-notice`, with the asker as its `actor`, the publication
+id as its `event` and, as its `address`, the kind for an authentication,
+credits, permission or model failure (such as `credits`, which has no `/`
+and so is never a channel's address) or else the channel, without a thread;
+once the feed drops it, its window, six hours for a kind or fifteen minutes
+for a channel, ends. The feed retains 128 diagnostic entries. Use session snapshots and the
 [hand ledger](hands.md) for conversation history and delivery records.
 
 The head forwards the authenticated `harness/tlon` namespace through
@@ -669,15 +1531,21 @@ stops polling.
 Reload recovery distinguishes an unprocessed claim, an emitted send with unknown
 outcome, and a recorded receipt. It can finish a provably undispatched claim or
 replay a receipt, but never blindly repeat a Messenger send. Late claim and
-receipt responses are fenced by dispatch stage and attempt. Claimed or uncertain
+receipt responses are fenced by dispatch stage and attempt. A claim the hand
+abandons unsent records why in its dispatch entry before the abandonment is sent,
+in the same event as any DM to the owner, so recovery sends the abandonment again
+with the same reason and never a second DM. Claimed or uncertain
 ledger records block their destination even if this adapter has no cached entry.
 
 Tlon maintenance timers are reserved for presence-lease renewal, tool
-acknowledgement timeouts, Activity subscription recovery and bounded catch-up.
-Schedule deadlines belong to the head's shared scheduler. An otherwise idle,
-connected Tlon hand has no maintenance wake. Status exposes `deliveryMode: "events"`,
-`headConnected`, `publicationsConnected`, and nullable `maintenanceWake`;
-`connected` continues to describe the Activity subscription.
+acknowledgement timeouts, Activity subscription recovery, bounded catch-up and
+renewing Steward's gateway lease. Schedule deadlines belong to the head's shared
+scheduler. An otherwise idle, connected Tlon hand has no maintenance wake but
+that renewal, which comes about every ten minutes while the hand has an owner
+and Steward runs. Status exposes `deliveryMode: "events"`, `headConnected`,
+`publicationsConnected`, `automationHeld` (see Scheduled Tasks in Tlon
+Messenger), and nullable `maintenanceWake` and `leaseRenewal`; `connected`
+continues to describe the Activity subscription.
 
 Activity catch-up uses a durable native ingestion-time cursor. Each turn walks
 at most 16 selected events plus one lookahead in the current native ordered
@@ -691,19 +1559,50 @@ variants do not acquire command authority.
 
 The cursor recovers events still retained by native Activity, not deleted or
 expired native history. Initial activation sets an admission cutoff rather
-than answering all historical messages. Retained jobs remain recoverable.
-`activityThrough` and `catchingUp` expose the checkpoint and whether more
-work remains.
+than answering all historical messages. When the hand ledger refuses a
+message's binding or observation, the adapter ends that admission in the same
+event, so a conversation the ledger cannot accept does not hold the cursor for
+the others. When the head refuses a step of a conversation's route setup, its
+waiting messages end the same way and the conversation's route is dropped, so
+its next message starts a new setup. A setup waiting on a stopped head resumes
+on reconnection instead, and a create the head refuses because the session
+already exists restarts the setup while the messages wait. `activityThrough` and `catchingUp` expose the checkpoint and whether
+more work remains.
+
+### Upgrading to shared channel conversations
+
+Earlier versions kept one conversation per speaker in each channel. On upgrade,
+DM conversations keep their identities and history. Each per-speaker channel
+conversation is dropped from the adapter: its binding is disabled and its
+session fenced, so queued input there gets no reply, and the session stays in
+the head as history. The next message in that channel starts its one shared
+conversation, with a new identity.
 
 ### Retention and capacity
 
 Conversation identities and their notes outlive route authorization. Revocation
 disables the old binding and fences its work; it does not delete its evidence or
 assign its old publications to a new binding. Operational limits are admission
-backpressure, never permission to prune primary history: 128 retained social
-identities and 64 pending admissions; the head separately retains up to 64
-schedules across all hands. These complement the
+backpressure, never permission to prune primary history: 64 pending
+admissions; the head separately retains up to 64 schedules across all hands.
+These complement the
 [shared hand limits and archive protocol](hands.md#fair-admission-and-explicit-retention).
+
+A message the hand ledger refuses, or whose conversation's route setup the head
+refused (other than a create refused because the session already exists), is
+not retried. The adapter sets `error` to the reason and writes one
+activity entry. When the sender still
+has grants in that conversation and has not been told in that conversation within
+five minutes, it tells the sender "I can't answer messages here right now." and
+the entry's kind is `refusal-notice`. Otherwise the kind is `refusal` and
+nothing is sent. In a channel the notice mentions the sender, and in a thread it
+replies there. The notice is posted outside the ledger, with no receipt or
+retry. The five-minute limit is kept only in the 128-entry feed.
+
+The number of conversation identities has no limit, and an identity is never
+evicted. Each conversation's route holds a binding in the shared hand ledger,
+which has no limit on bindings either; a disabled binding stays there until it
+is retired.
 
 To reclaim a settled binding's operational ledger, stop admission by disabling
 the adapter, resolve its unfinished work, and export/retire the disabled binding
@@ -714,9 +1613,8 @@ a new admission period when the adapter is re-enabled; disabling is not the
 same as downtime recovery.
 
 Retiring a ledger binding does not release a social identity or delete a session
-log. At identity capacity, existing conversations remain usable and new ones
-are rejected visibly. Automatic identity eviction and primary-history pruning
-are not implemented. Do not present a ledger archive as an export of the full
+log. Primary-history pruning is not implemented. Do not present a ledger
+archive as an export of the full
 conversation or as proof that external storage is durable.
 
 Only one publication per destination is sent at a time; unrelated conversations
@@ -741,6 +1639,21 @@ takes no applications, marks, desk bill or frontend from that desk.
 
 Current-chat tools require a live Tlon binding and an outstanding head request.
 They are unavailable to unrelated browser sessions or unbound children.
+
+Kernel browser discovery, browser actions, and Messenger handoffs for secure
+input, Vault logins, and payments require a turn from the configured owner's
+DM. Harness checks the turn's input against the live Messenger binding and
+owner. If that authority ends while a secure form is pending, Harness asks
+Kernel to revoke it, including when policy changes while the head is offline.
+Harness also revokes known forms when posting fails or a handoff times out,
+and cancels known wallet requests through `payment_cancel`. An in-progress fill
+or an unconfirmed revocation leaves the outcome uncertain. Pending handoffs
+are saved in adapter state, from version 4 on, so a desk reload can continue
+checking the outcome or revoke the form. Browser handoffs require a direct Kernel HTTP
+endpoint; registration through the ship's MCP proxy is unsupported.
+For a trusted ship, adding a browser grant preserves its running conversation
+and admission cutoff. Removing the grant still stops its work. Peer access
+reports omit browser grants for ships other than the owner.
 
 `tlon_read_history` returns at most 20 messages with durable IDs, authors and
 clipped text. Top-level conversations return recent top-level messages. A bound
@@ -790,6 +1703,157 @@ include `tlon`. An owner DM has it; other conversations take their grants from
 **Settings → Defaults** when they are created. Open **Settings → Schedules** to
 inspect jobs.
 
+### Scheduled Tasks in Tlon Messenger
+
+Messenger's **Scheduled Tasks** screen lists and edits a bot's tasks through
+Steward's automation module, and the hand plays the harness that module
+expects. It does so while it has an explicit owner and Steward runs on the ship
+with that module; otherwise it neither projects nor takes edits.
+
+Steward gained the module in `%groups` v12.3.0. An older Steward refuses the
+hand's watch on `/v1/automation/harness` and serves none of the module's paths,
+and a read of one would crash the hand's event, so the hand reads and projects
+only once Steward has acknowledged that watch. After a refusal it sends Steward
+no projection, reads nothing of the module, and shows `automationHeld: false`;
+it watches again only when it loads, its owner changes, or it next takes a
+lease Steward does not hold, so a Steward updated in between is found then.
+Such a Steward still gets the owner and the gateway lease, which it serves.
+
+The hand watches the head's `/v1/schedule-events` and pokes Steward
+`%steward-automation-action-1` `%project` with the complete task set: when
+Steward acknowledges the watch on its feed, when a change alters the tasks,
+when its schedule watch is acknowledged, and when Steward holds no gateway
+lease for it, as a Steward that starts after the hand does not. A run advancing
+a job's bookkeeping changes no task and sends nothing. The tasks are the
+owner's own schedules on the Tlon hand; other hands' schedules, other actors'
+and tool grants never reach Steward. Each maps as:
+
+| Task field | From |
+| --- | --- |
+| id | the schedule's `@uv` id as text |
+| `name`, `description` | the ones a Steward edit gave it; otherwise the prompt's first line, up to 64 characters, and none |
+| `enabled` | true for an active job; false for a paused, cancelled or completed one, which stays listed so the owner can delete it |
+| `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the IANA zone it was created with, or else the job's `UTC` or offset; `at` with the instant for a one-time job |
+| `payload` | `agentTurn` with the prompt; a literal reminder is a `systemEvent`, OpenClaw's kind for text that runs no agent turn |
+| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel |
+
+Agent, session, wake mode and timestamps are left absent.
+
+Before its first projection the hand reads this ship's entry in Steward's
+`/v1/automation/tasks`, in the event of Steward's acknowledgement of its watch
+and in no other, so never while loading; until then a projection with no task
+waits. An absent or empty entry is projected over at once, as on every new bot.
+An entry holding tasks the hand did not write, such as ones OpenClaw left, is
+not, while the owner has no Tlon schedule of the hand's own: Messenger keeps
+showing those tasks until the operator imports them into Harness, and the
+hand's status shows `automationHeld: true`. The hold ends with the first
+projection that has a task of the hand's own, made in conversation, from the
+screen or by the import, and that task set replaces Steward's list. A new
+owner's hand holds the same way, since the entry is this ship's whoever owns
+it. Once the hand has projected it never reads Steward's tasks again.
+
+While the list is held, Messenger shows the old tasks with nothing saying they
+are held. An edit or pause answers `not-found`, since the hand has no such
+schedule. A delete also answers `not-found`, which the app treats as deleted,
+so the row disappears and comes back on refresh.
+
+The hand also watches Steward's `/v1/automation/harness` and applies each
+dispatched edit through the head's cron API, one `%harness-cron` request at a
+time, then answers with `%finalize`. Steward replays unanswered commands to a
+new subscriber; one already applying is not started again, and a create reaches
+the head under an id made from its request id, the low 128 bits, so a replayed
+create returns the job it already made. Messenger names a request id, and its
+ids fit in 128 bits; for a client that names none Steward mints one from 512
+bits, which the hand truncates because the job's run binding, `schedule-` and
+its id, must fit the head's 128-byte limit.
+
+- `create` needs a schedule and a prompt. A `cron` schedule's `tz` is `UTC`
+  when absent, or an IANA name looked up in the
+  [zone table](scheduling.md#tlon-messengers-scheduled-tasks), and the hand
+  keeps the name to show it back. An `every` schedule becomes the cron
+  expression on `UTC` that runs at the same instants, which exists for an
+  interval of whole minutes that divides an hour (15 minutes anchored at :05
+  is `5,20,35,50 * * * *`), of whole hours that divides a day (4 hours
+  anchored at 02:15 is `15 2,6,10,14,18,22 * * *`), or of a week
+  (`M H * * D` on the anchor's weekday). Cron runs on whole minutes, so the
+  anchor's seconds are dropped, and the anchor sets only the phase: a job
+  anchored later than now still runs at the next matching minute. Without an
+  anchor, as in OpenClaw, the interval counts from the creation, or for an
+  update from the anchor the task had if its interval is unchanged, and
+  otherwise from the update. The hand keeps the interval and anchor to show
+  them back. A recurring job has no run limit and runs until it is
+  cancelled. It delivers to the owner's DM when its delivery names that DM or
+  is absent, and otherwise to the channel it names. The
+  job runs as the owner in the bot's conversation there, which in a channel
+  is the one shared by everyone there. It answers `created` with the new
+  job's id.
+
+  A destination nobody has written in yet has no conversation, and the hand
+  opens one before it creates the job, as a first message would: it sets up
+  the head session with the conversation's tools and binds it, and the job
+  is created in that binding. The owner's DM can always be opened while the
+  hand is on. A channel can be opened when the bot's replies there are not
+  off and the bot can post in it: it hosts the channel, or it has joined the
+  channel and the channel's group, is not banned there, and is an admin there, or the channel
+  has no writer roles, or one of its roles is a writer, as the group's
+  can-write scry answers. Otherwise the create answers `invalid`
+  with the reason: `the bot cannot post in chat/~host/name; add it to the
+  channel with permission to write`, `the bot's replies are off in
+  chat/~host/name; turn them on in its Tlon settings`, or, with the hand off,
+  `the bot is turned off; turn it on in its Tlon settings`, and opens
+  nothing. Creates for one conversation that arrive while it is being opened
+  share the one opening. If the head refuses to set the conversation up or to
+  bind it, the create answers `harness-error`. So does a settings change that
+  withdraws the conversation before it is ready, or a change of owner before
+  the job is created, and the owner sends the change again. Nothing is posted
+  in the conversation until the job's first run.
+- `update` patches: `enabled` false cancels the job; a new schedule or prompt
+  edits it in place, keeping its run limit if it has one, such as one the bot
+  gave it in conversation, and otherwise none; a name or description only
+  updates what the hand shows. It answers `updated`.
+- `delete` removes the job. It answers `deleted`.
+
+These answer `invalid` with a message: an unknown zone, an `every` interval
+under a minute, with a seconds remainder or with no cron expression (such as 45
+or 90 minutes, 7 or 36 hours, or 10 days), a create without a schedule or
+prompt, a payload kind other than the job's, a target that is not the owner's
+DM or a channel the hand can open as above, moving a task to another
+conversation, re-enabling a disabled task, and `test`, since the head cannot
+run a job once without delivering it. So does any field the hand cannot honor,
+named in the message, rather than be dropped. Three are accepted at the one
+value that says what a job here does, the values Messenger's own create sends:
+`agentId` `main` (OpenClaw's default agent), `sessionTarget` `isolated` (a
+fresh session for each run) and `wakeMode` `now` (a run at its time, not at the
+next heartbeat); any other value is refused, as are a `staggerMs` other than 0,
+`payload.toolsAllow`, `webhook` delivery, `none` delivery (every run posts its
+result), `delivery.failureDestination`, `delivery.accountId` and delivery to a
+notes channel. Every other field is applied, except `createdAtMs` and
+`updatedAtMs`, the host's record of the task, which an edit does not set and
+the hand ignores. An id that is not one of the owner's Tlon schedules answers
+`not-found`. A head refusal, such as editing a job whose run is still in
+flight, answers `harness-error` with the head's message.
+
+Steward admits an edit only from its configured owner, and the hand sets that
+owner whenever its own changes, so new edits come from the current owner. A
+command Steward admitted before an owner change is still replayed, since the
+automation dispatch names no requester; it can only reach schedules the new
+owner holds, the new owner's DM and channels the hand can open. A create
+still waiting for its conversation when the owner changes is refused.
+
+A job created in the owner's DM before the owner has written there runs
+without `%skill-write` and `%author`, as one made in a channel does: a
+conversation counts as social until its owner's own message makes it
+administrative, and a job keeps the tools it was created with. One created
+after an owner message there has them.
+
+Known limits: pausing cancels, and a cancelled job cannot be resumed; an
+`every` must have a cron expression; test runs are not supported; a zone's
+offset is fixed when the task is created; a job created in the owner's DM
+before the owner has written there has the narrower tools above; while the
+list is held, Messenger shows the old tasks with nothing saying they are held,
+and a delete of one answers `not-found`, so its row disappears and comes back
+on refresh.
+
 ## Testing
 
 `tests-js/tlon-membership-conformance.mjs` uses two disposable ships to check
@@ -799,12 +1863,123 @@ restricted channels and disabled-hand behavior. Supply `SHIP_URL`, `SHIP_COOKIE`
 removes its fixture group. Pure membership tests live in
 `desk/tests/harness-tlon-membership.hoon`.
 
+`desk/tests/harness-tlon-automation.hoon` tests the Steward task mapping and
+each edit's head actions or refusal;
+`desk/tests-integration/harness-tlon-automation.hoon` runs the projection and
+edit loop through the hand, with Steward and the head answered by the fixture.
+`tests-js/tlon-automation-conformance.mjs` runs it end to end on two ships: the
+owner trusts the bot through Steward and creates tasks with Messenger's HTTP
+edit into a channel the bot has no conversation in; a one-time task posts
+there, and a recurring task there keeps running after the owner's first
+message in the channel.
+
 `tests-js/tlon-actions-conformance.mjs` exercises the broad
 tool with automatic replies disabled; `tests-js/tlon-denial-conformance.mjs`
-checks real two-ship silent rejection, local audit rate limiting and zero model calls
-over an accepted DM. It then leaves that DM so the peer's next message is a pending
-invitation, and checks that granting the peer access accepts it and answers only
-what the peer sends afterward.
+checks approval requests from a DM on two real ships: a disabled hand opens
+none; a DM from a ship without access opens one request and sends the owner one
+card, whose buttons carry the request's id and token; a later message and a fresh
+invitation in the same DM, within the denial limit, record no second denial and
+open nothing more; nothing the peer sends starts a model turn or gets an
+answer; and giving the peer access closes the request, accepts its pending
+invitation, notes the acceptance and answers only what it sends afterward.
+`tests-js/tlon-approval-channel-conformance.mjs` checks the same in a fresh
+channel: a post that does not mention the bot opens nothing, a mention opens one
+request and one card and is told once in the channel that the bot waits for its
+owner, a thread reply within the limit opens nothing more and is told nothing, the
+bot publishes no computing status for the peer, and leaving the channel leaves
+the request open. Both print each card's A2UI entry on a `CARD`
+line, to check with the app's validator.
+`desk/tests-integration/harness-tlon-approvals.hoon` covers these rules on the
+agent, with those a two-ship script cannot reach within the denial limit: a
+later message joining the open request, the same ship in a second place, a
+blocked ship, a channel with replies off, a ship with access whose text is not
+admitted, a declined invitation, a channel the bot is not in, a channel the bot
+leaves and joins again, catch-up across a channel policy change, the limit
+itself and a rejected card. It also covers the reply that the bot waits: given
+to a first mention and not to a second while the request is open, given in the
+thread for a thread reply, given to no blocked ship, known bot or DM, its
+wording when the card is rejected, and the request left open when the reply
+is refused.
+`tests-js/tlon-approval-commands-dm-conformance.mjs` and
+`tests-js/tlon-approval-commands-channel-conformance.mjs` check the approval
+commands on three ships, the bot and two others that take turns as its owner
+and as the ship that asks: the owner's tap on Allow gives a DM request DM
+access, accepts the invitation and answers the message the ship asked with,
+once, without its writing again, and then its next message; the owner's
+typed `/allow` gives a channel request that channel only, so the ship's
+waiting mention, told once that the bot waits for its owner and not counted
+as an answer, and its next one are answered there and it is not answered
+in a DM; the owner's `/allow` posted in the channel
+is an ordinary message, answered as any unknown slash text, and grants nothing; the owner's
+`/reject` typed in the DM then leaves the ship unanswered with no request
+open; a command from a ship with DM access that is not the owner changes
+nothing and gets no reply; and no DM command text is in a model request.
+The DM script also checks that the owner's `/pending` lists the open
+request's id with a card, and the tap on Allow is made on that card; and, with the asking ship blocked natively, that
+`/banned` lists it, `/unban` unblocks it and `/banned` then does not. The two run
+apart, since the denial limit lets a ship ask once per five minutes.
+`desk/tests-integration/harness-tlon-approvals.hoon` covers each command on DM
+and channel requests, `/ban`'s block, its refusal and a second refused tap, unknown, closed and
+expired ids, an overdue request's id in a command caught up on reload, a button whose id was reused, by another ship or by the same
+ship in another place, or extended, a command with no id
+among one or several requests, a command in a DM thread, a command in
+inline code, in a blockquote, beside a code block, and in inline code in a
+heading or a list, a
+command from a trusted ship that is not the owner, and a command in a channel,
+the owner's included, handled as an ordinary message. It also covers the
+message an allow answers: only the newest of several, in a DM and in a
+channel, none when it was deleted or came before the request's cutoff, none
+after a settings grant or a reject, no second answer on the catch-up
+that follows the DM's acceptance, a turn that is addressed, so not one the
+bot may leave unanswered, and an allow that waits while the conversation's
+first route is set up. A shared set of hostile titles and names (a link, an
+image after a line break, a mention, formatting, a table, a line separator,
+a direction override and malformed UTF-8) is shown as text on one line in
+each reply and card that names a channel, and an ordinary title as before. For the listings and unban it covers
+`/pending` oldest first with ids and a card, with none open, without an
+overdue request on a reload's catch-up, past its limits of four cards
+and 25 lines, and with a host's hostile channel titles in its text and its
+card; `/banned` with ships and with none; `/unban` confirmed once
+`%chat` acknowledges it, its refusal, a second unban refused as not blocked,
+a ship not blocked, no ship and text that is not one; the three from ships
+that are not the owner; and the owner's `/pending` in a channel, an
+ordinary message, as are its other approval commands there, `/revoke`
+included. For `/revoke` it covers a ship's one grant taken back without a
+place; a ship with several losing none and getting the list; a named place's
+grant taken back alone, leaving the ship answered where it kept access; the
+ship's work cancelled in that place only; a full queue in the owner's DM and
+a full adapter queue not holding it back; a channel open to everyone; a ship
+with access everywhere, one with no grant there or anywhere, and no ship or
+place; the command from ships that are not the owner; and a revoked ship's
+new request. `tests-js/tlon-approval-commands-revoke-conformance.mjs` checks
+on the same three ships that the owner's `/revoke` in its DM takes a guest's
+settings grant in the channel and is answered in the DM, without reaching
+the model, and that the guest's next mention is not answered and opens a
+request.
+`tests-js/tlon-approval-commands-group-conformance.mjs` checks on the same
+three ships that a guest's invitation to its group does not make the bot join
+and sends the owner a card for the group, and that the owner's `/allow` makes
+the bot join the group and its channel and stores no grant.
+`desk/tests-integration/harness-tlon-group-approvals.hoon` covers group invite
+requests on the agent: one card per group, whoever invites; an invitation from
+the owner or a ship on a ship-wide list joining without one; none for a
+blocked ship or a comet; none for an invitation, trusted or not, that the
+ship no longer holds from its sender; `/allow` closing on the join's
+acknowledgement and leaving the inviter and the group's members without
+access, and a refused join; `/reject` declining, and its refusal; an answer
+while another is in flight; `/ban` taking back a DM grant and closing on the
+decline's acknowledgement, a refused decline and a second ban declining again,
+and declining every invitation of the ship's; expiry declining, and a refused
+decline on expiry; and `/pending`.
+`tests-js/tlon-place-grants-conformance.mjs` checks per-place grants between
+two ships with a local stand-in provider: a peer granted one channel is answered
+there and ignored in another channel and in DMs, a DM grant accepts the pending
+invitation and is ignored in channels, a per-place grant does not make the bot
+accept a group invitation, leaving a channel removes its grants, and a grant for
+a reader of an open channel leaves its running turn answered. It restores
+policy and defaults and deletes its fixture group.
+`desk/tests-integration/harness-tlon-place-grants.hoon` covers the same rules on
+the agent, with the per-place cutoffs.
 `tests-js/tlon-completion-conformance.mjs` checks permissions, moderation, full
 message reads, activity, clubs, Notes and granted Clay uploads on disposable test ships, restoring policy and storage settings afterward.
 The upload cases need a running `%storage` agent; without one it runs the rest, reports them as not run and exits non-zero.
@@ -832,7 +2007,8 @@ Neither the test nor the adapter modifies the Groups desk's source code.
 `tests-js/tlon-delivery-conformance.mjs` additionally needs `SHIP_PIER` for
 real Gall suspension/revival. It checks offline completion, explicit retry,
 uncertainty, ordered outbox draining, distinct IDs, whole-desk revival and an idle
-hand with no timer. `SURFACE=channel` plus `TEST_NEST` selects channels. Supplying
+hand with no timer. It requires `TEST_NEST`, and `SURFACE=channel` selects
+channels. Supplying
 `CHANNEL_HOST_PIER` also temporarily suspends the channel host to test a lost
 confirmation and recovery from native publication evidence. Every suspended
 agent is revived in cleanup; fixture messages and receipts remain.
@@ -841,6 +2017,9 @@ agent is revived in cleanup; fixture messages and receipts remain.
 (no channel needed) and a controlled local provider. It checks a real DM's
 provider failure, explicit adoption of changed defaults, thinking/tool presence
 on the peer, renewal during long inference, cancellation, and resumed delivery.
+It checks that the sentence beside a tool call is the row's text while the tool
+runs and while the next response is pending, that the next turn opens with
+“Thinking...”, and that only final answers are posted.
 It restores the test ship's
 defaults and social policy. Do not run it concurrently with another test changing
 those settings or with a desk compilation.
@@ -858,4 +2037,45 @@ mention with delivery to that conversation, transcript isolation,
 recursive-schedule denial, mid-flight source revocation, and that trusted and
 allowed ships are not offered scheduling and have forged calls refused. It restores defaults
 and policy and cancels fixture schedules; messages and their receipts remain.
-`desk/tests/harness-cron.hoon` covers the pure UTC calendar and strict parser.
+`desk/tests/harness-cron.hoon` covers the pure calendar, in UTC and at fixed
+offsets, and the strict parser.
+
+`tests-js/tlon-shared-channel-conformance.mjs` runs on three ships: `~zod` is the
+bot, the peer (`PEER_URL`, `PEER_COOKIE`) its owner and a guest (`GUEST_URL`,
+`GUEST_COOKIE`) a trusted ship, both members of `TEST_NEST`. With a local provider
+it checks that the owner and the guest share one channel session while a thread has
+its own, that each turn's input names its speaker, that each turn is offered only
+its speaker's tools in either order and a guest's forged call is refused, and that
+changing or revoking the guest's grants keeps the channel session and its history.
+It restores defaults and policy; messages remain.
+
+`tests-js/tlon-owner-channel-conformance.mjs` runs on the same three ships, with the
+guest an allowed ship and `TEST_NEST` hosted by the owner. It checks that the owner
+is answered there without a mention and the guest is not, that a quoted `/stop`
+does not stop a running turn and reaches the model as the owner's words, that a
+burst of unmentioned owner lines does not delay a DM from the guest and lines that
+found no room are never answered, that an unmentioned remark answered `NO_REPLY` is
+finished with no publication and no post while the same answer to a mention is posted, and only the
+unmentioned turn is told it may stay quiet, outside the system message, which both
+turns share, that a provider error on an unmentioned
+remark fails with no publication and no post and is kept in the run report while the same error on
+a mention is withheld from the channel and reported to the owner in one DM, and a
+second within the window sends none, that a sentence beside a tool call on an unmentioned remark
+shows as the bot's status and clears with nothing posted, whether the turn then
+answers `NO_REPLY` or fails, that both turns' system message asks for that
+sentence and the conversation's saved instructions do not, and that
+`harness/tlon/channel/configure` with a
+`mentions` rule changes only that channel, after which the owner needs a mention
+and the guest is still answered. It restores defaults and policy; messages remain.
+
+`tests-js/tlon-owner-settings-conformance.mjs` checks on two ships that the
+peer, while it owns the bot, saves a memory and changes the model in its DM,
+and that once the bot's own ship owns it and the peer has only a DM grant, the
+peer's `/remember`, `/forget` and `/model` there get the owner-only reply and
+change nothing, and a `memory` tool save in the peer's turn is refused and
+stores nothing. `desk/tests-integration/harness-hand.hoon` covers each
+settings command and the `memory` tool's save and forget through the head, in
+a DM and in a channel, for the owner and for anyone else, for a subagent,
+for a guest who speaks during the owner's turn, for the owner's scheduled
+run, and for a retried turn, a retried subagent and a local prompt in a Tlon
+conversation.

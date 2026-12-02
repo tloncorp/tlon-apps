@@ -40,7 +40,7 @@
         'Use exact message_id values from history; parent is the root message_id, including its author for DMs. '
         'History returns up to 20 messages (800 bytes each); search scans up to 64 rows per page. Follow next_cursor even on empty search pages. '
         'Search checks complete message text, including beyond the displayed preview. get_message(ship OR channel,message_id,parent?,offset?) returns the full body in UTF-8-safe chunks; follow next_offset. '
-        'history_around(ship OR channel,message_id,parent?) reads five neighbors on each side. resolve_citation(citation,offset?) follows a native /1/group/... or /1/chan/... citation into already accessible groups, posts, replies or Notes; it does not join anything or read arbitrary desks. '
+        'history_around(ship OR channel,message_id,parent?) reads five neighbors on each side. resolve_citation(citation,offset?) follows a native /1/group/... or /1/chan/... citation into already accessible groups, posts, replies or Notes, and a post or reply it reads names its channel and citation. Pass the path alone or the whole [citation: ...] text from a message; ids may be plain or dot-grouped decimal. It does not join anything or read arbitrary desks. '
         'edit_message(channel,message_id,text,parent?) edits this ship\'s own channel post or reply, preserving metadata. Native Tlon cannot edit DM or group-DM messages. delete_message(ship OR channel,message_id,confirm=message_id,parent?) requires explicit user authorization; native channel moderation permissions apply. accept_dm(ship) and decline_dm(ship) resolve pending DM invitations only. '
         'Cursors belong only to the same destination, parent and query. Reactions require a message in the latest 20 messages of that conversation/thread. '
     ==
@@ -253,7 +253,7 @@
       ['club' (field 'Exact native group DM 0v ID from list_clubs')]
       :*  'citation'
           %-  field
-          'Exact /1/group/... or /1/chan/... native citation path from message text'
+          'Exact /1/group/... or /1/chan/... native citation path from message text, ids in plain decimal; resolve_citation also takes the whole [citation: ...] text and dot-grouped ids'
       ==
       :*  'parent'
           %-  field
@@ -383,6 +383,26 @@
   |=  args=json
   (number args 'offset' 0)
 ::
+::  +boundary: whether offset, within text, starts a UTF-8 character
+::
+++  boundary
+  |=  [text=@t offset=@ud]
+  ^-  ?
+  =/  rest  (rsh [3 offset] text)
+  ?|  =('' rest)
+      (lth (end [3 1] rest) 128)
+      (gte (end [3 1] rest) 192)
+  ==
+::
+::  +decimal: an id in plain decimal, as native citations write it, or
+::  dot-grouped, as @ud prints it
+::
+++  decimal
+  |=  value=@t
+  ^-  (unit @ud)
+  ?^  plain=(rush value dum:ag)  plain
+  (slaw %ud value)
+::
 ++  directory
   |=  [args=json rows=(list json)]
   ^-  json
@@ -427,6 +447,17 @@
   ?:  (has args 'ship')
     [%dm (ship (required args 'ship' 128)) ?:(=('' parent) ~ `(dm-id parent))]
   [%channel (nest (required args 'channel' 256)) ?:(=('' parent) ~ `(timestamp parent))]
+::
+::  +flag-id and +nest-id: the ID forms list_groups and list_channels print
+::
+++  flag-id
+  |=  flag=[@p @tas]
+  ^-  @t
+  (rap 3 (scot %p -.flag) '/' +.flag ~)
+++  nest-id
+  |=  nest=[@tas @p @tas]
+  ^-  @t
+  (rap 3 -.nest '/' (flag-id +.nest) ~)
 ::
 ++  ship
   |=  value=@t

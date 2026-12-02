@@ -2,14 +2,15 @@
 ::  Each step boots the agent from saved state on the ship it plays, with a
 ::  fresh bowl, so ~zod's and ~nec's heads share nothing but what a test
 ::  hands between them. Optional live bindings are absent: scries answer %.n.
-/-  h=harness, w=harness-workspace, adapter=harness-adapter, t=harness-tlon, *harness-store
+/-  h=harness, w=harness-workspace, adapter=harness-adapter, t=harness-tlon, *harness-store,
+    renew=harness-oauth
 /+  *test, *test-agent, rpc=harness-peer-rpc, defaults=harness-defaults, work=harness-workspace,
-    hl=harness, effects=harness-effects
+    hl=harness, effects=harness-effects, failure=harness-failure, j=harness-workspace-json
 /=  head  /app/harness
 |%
 ++  t0  ~2026.9.14
 ++  boot
-  |=  [saved=state-0 our=@p src=@p now=@da]
+  |=  [saved=current-state our=@p src=@p now=@da]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our our, src src, dap %harness, now now))
@@ -18,15 +19,15 @@
   (pure:m ~)
 ::
 ++  saved
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::
 ++  fixture
   |=  other=@p
-  ^-  state-0
-  =/  saved=state-0  *state-0
+  ^-  current-state
+  =/  saved=current-state  *current-state
   =.  saved  saved(defaults builtin-config:defaults, local-mcp-seen 1, welcome-seen 1)
   =.  provider-keys.saved  (my ~[['openai-device' 'fixture-subscription']])
   =.  peers.saved  (my ~[[other [~[%workspace %peers] ~ 0 ~]]])
@@ -42,7 +43,7 @@
 ::  Bodies of the session's completed tool calls, oldest last.
 ::
 ++  tool-replies
-  |=  [st=state-0 sid=@t]
+  |=  [st=current-state sid=@t]
   ^-  (list @t)
   %+  murn  log:(~(got by sessions.st) sid)
   |=(e=event:h ?:(?=(%tool-completed -.e) `body.e ~))
@@ -60,7 +61,7 @@
   ;<  *  bind:m
     %+  do-poke  %harness-a2a-0
     !>(`a2a:h`[%ask 0v1 %text 'Complete the supplied home task.'])
-  ;<  next=state-0  bind:m  saved
+  ;<  next=current-state  bind:m  saved
   =/  v  (play:hl log:(~(got by sessions.next) 'peer--~nec'))
   =/  missing
     %+  skip
@@ -77,14 +78,14 @@
   ;<  ~  bind:m  (boot (fixture ~nec) ~zod ~nec t0)
   ;<  *  bind:m
     (do-poke %harness-a2a-0 !>(`a2a:h`[%ask 0v1 %text 'Finish this task.']))
-  ;<  before=state-0  bind:m  saved
+  ;<  before=current-state  bind:m  saved
   ;<  duplicate=(list card)  bind:m
     (do-poke %harness-a2a-0 !>(`a2a:h`[%ask 0v1 %text 'Finish this task.']))
-  ;<  repeated=state-0  bind:m  saved
+  ;<  repeated=current-state  bind:m  saved
   ;<  overlap=(list card)  bind:m
     %+  do-poke  %harness-a2a-0
     !>(`a2a:h`[%ask 0v2 %text 'Another assignment must not replace active work.'])
-  ;<  rejected=state-0  bind:m  saved
+  ;<  rejected=current-state  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(sessions.repeated) !>(sessions.before))
   ;<  ~  bind:m  (ex-equal !>(sessions.rejected) !>(sessions.before))
   ;<  ~  bind:m  (ex-equal !>(serving.rejected) !>(serving.before))
@@ -129,7 +130,62 @@
   ;<  ~  bind:m  (ex-equal !>(=(~ replies)) !>(|))
   ?>  ?=(^ replies)
   ;<  ~  bind:m  (ex-equal !>((has i.replies "SYNTHETIC_SECRET")) !>(|))
-  (ex-equal !>((has i.replies "temporarily unavailable")) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((has i.replies "temporarily unavailable")) !>(&))
+  %+  ex-equal  !>(i.replies)
+  !>((public-message:failure 'provider error: overloaded_error SYNTHETIC_SECRET'))
+::  The person-facing halt text invites a retry; a peer's model would spend it
+::  on this owner's provider account.
+::
+++  test-a-peer-ask-stopped-by-the-loop-guard-is-not-invited-to-retry
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  (fixture ~nec)
+  =/  cfg  defaults.start
+  =/  admission=admitted-input:h
+    :*  0v1  [%peer ~nec 0v1]  `~nec  `[%peer ~nec 0v1]  t0
+        [%user 'Use the tool.']
+    ==
+  ::  Three refused results and a fourth refused call still open.
+  =/  refused  'rejected: tool is not granted for this session'
+  =/  events=(list event:h)
+    %-  flop
+    ^-  (list event:h)
+    :~  [%config-replaced cfg]
+        [%input-received admission]
+        [%llm-requested 0 %turn]
+        [%llm-completed 0 %tool-calls [10 2] [%assistant '' ~[['1' 'no_such_tool' '{}']]]]
+        [%tool-completed '1' 'no_such_tool' refused]
+        [%llm-requested 1 %turn]
+        [%llm-completed 1 %tool-calls [10 2] [%assistant '' ~[['2' 'no_such_tool' '{}']]]]
+        [%tool-completed '2' 'no_such_tool' refused]
+        [%llm-requested 2 %turn]
+        [%llm-completed 2 %tool-calls [10 2] [%assistant '' ~[['3' 'no_such_tool' '{}']]]]
+        [%tool-completed '3' 'no_such_tool' refused]
+        [%llm-requested 3 %turn]
+        [%llm-completed 3 %tool-calls [10 2] [%assistant '' ~[['4' 'no_such_tool' '{}']]]]
+    ==
+  =.  sessions.start  (my ~[['peer--~nec' [events 4]]])
+  =.  serving.start  (my ~[['peer--~nec' ~[[~nec 0v1]]]])
+  ;<  ~  bind:m  (boot start ~zod ~zod t0)
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%retry 'peer--~nec']))
+  ;<  halted=current-state  bind:m  saved
+  =/  log  log:(~(got by sessions.halted) 'peer--~nec')
+  ?>  ?=([[%halted *] *] log)
+  ;<  ~  bind:m  (ex-equal !>((has reason.i.log "4 tool calls in a row failed")) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((guarded:hl reason.i.log)) !>(&))
+  =/  answers
+    %+  murn  caz
+    |=  =card
+    ^-  (unit [ship a2a:h])
+    ?.  ?=([%pass * %agent [@ %harness] %poke %harness-a2a-0 *] card)  ~
+    =/  msg  !<(a2a:h +.+.+.+.+.+.card)
+    ?.  ?=(%answer -.msg)  ~
+    `[-.-.+.+.+.card msg]
+  %+  ex-equal  !>(answers)
+  !>  ^-  (list [ship a2a:h])
+  ~[[~nec [%answer 0v1 [%| 'Remote work stopped before finishing.']]]]
 ::  Pure checks of the effect executor; no agent involved.
 ::
 ++  call
@@ -185,14 +241,14 @@
 ::  Deliver one direct workspace request from .source to the head on .our,
 ::  then run the admitted tool call as the owner after a reload.
 ++  receive
-  |=  [saved=state-0 our=@p source=@p id=@uv action=@t args=@t revoke=?]
-  =/  m  (mare ,state-0)
+  |=  [saved=current-state our=@p source=@p id=@uv action=@t args=@t revoke=?]
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  ~  bind:m  (boot saved our source t0)
   =/  arguments  (call action args)
   ;<  *  bind:m
     (do-poke %harness-rpc-0 !>(`peer-rpc:h`[%invoke id t0 'workspace' arguments]))
-  ;<  pending=state-0  bind:m  ^saved
+  ;<  pending=current-state  bind:m  ^saved
   =/  sid  (cat 3 'peer-tool--' (scot %p source))
   ?.  (~(has by peer-active.pending) sid)  (pure:m pending)
   =?  pending  revoke  pending(peers ~)
@@ -208,7 +264,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  a=state-0  bind:m
+  ;<  a=current-state  bind:m
     %:  receive
       (fixture ~nec)
       ~zod
@@ -218,7 +274,7 @@
       '{"id":"task","version":1}'
       |
     ==
-  ;<  b=state-0  bind:m
+  ;<  b=current-state  bind:m
     %:  receive
       (fixture ~zod)
       ~nec
@@ -228,7 +284,7 @@
       '{"id":"task","version":1}'
       |
     ==
-  ;<  done=state-0  bind:m
+  ;<  done=current-state  bind:m
     %:  receive
       a
       ~zod
@@ -238,7 +294,7 @@
       '{"id":"task","version":2,"status":"done","outcome":"Checked result"}'
       |
     ==
-  ;<  denied=state-0  bind:m
+  ;<  denied=current-state  bind:m
     %:  receive
       b
       ~nec
@@ -267,7 +323,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  saved  (fixture ~nec)
-  ;<  next=state-0  bind:m  (receive saved ~zod ~nec 0v1 'task' '"not-an-object"' |)
+  ;<  next=current-state  bind:m  (receive saved ~zod ~nec 0v1 'task' '"not-an-object"' |)
   =/  replies  (tool-replies next 'peer-tool--~nec')
   ;<  ~  bind:m  (ex-equal !>(=(~ replies)) !>(|))
   ?>  ?=(^ replies)
@@ -279,7 +335,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  first=state-0  bind:m
+  ;<  first=current-state  bind:m
     %:  receive
       (fixture ~nec)
       ~zod
@@ -289,7 +345,7 @@
       '{"id":"task","version":1}'
       |
     ==
-  ;<  repeated=state-0  bind:m
+  ;<  repeated=current-state  bind:m
     %:  receive
       first
       ~zod
@@ -299,7 +355,7 @@
       '{"id":"task","version":1}'
       |
     ==
-  ;<  changed=state-0  bind:m
+  ;<  changed=current-state  bind:m
     %:  receive
       first
       ~zod
@@ -318,8 +374,8 @@
 ::  Run one peer effect from a coordinator session waiting on that tool call.
 ::
 ++  outgoing
-  |=  [saved=state-0 name=@t args=@t act=action:h]
-  =/  m  (mare ,state-0)
+  |=  [saved=current-state name=@t args=@t act=action:h]
+  =/  m  (mare ,current-state)
   ^-  form:m
   =/  cfg  defaults.saved(tools ~[%peers])
   =/  call=tool-call:h  ['call' name args]
@@ -347,17 +403,17 @@
   =/  plain  trusted(peers (my ~[[~nec [~ ~ 0 ~]]]))
   =/  args  '{"ship":"~nec","name":"workspace","arguments":{}}'
   =/  act=action:h  [%peer-rpc 'coordinator' 'call' ~nec `'workspace' '{}']
-  ;<  allowed=state-0  bind:m  (outgoing trusted 'call_peer_tool' args act)
-  ;<  denied=state-0  bind:m  (outgoing untrusted 'call_peer_tool' args act)
-  ;<  no-work=state-0  bind:m  (outgoing plain 'call_peer_tool' args act)
-  ;<  discovered=state-0  bind:m
+  ;<  allowed=current-state  bind:m  (outgoing trusted 'call_peer_tool' args act)
+  ;<  denied=current-state  bind:m  (outgoing untrusted 'call_peer_tool' args act)
+  ;<  no-work=current-state  bind:m  (outgoing plain 'call_peer_tool' args act)
+  ;<  discovered=current-state  bind:m
     %:  outgoing
       untrusted
       'list_peer_tools'
       '{"ship":"~nec"}'
       [%peer-rpc 'coordinator' 'call' ~nec ~ '{}']
     ==
-  ;<  no-ask=state-0  bind:m
+  ;<  no-ask=current-state  bind:m
     %:  outgoing
       untrusted
       'ask_peer'
@@ -383,7 +439,7 @@
   =/  =action:h
     ?:  =('ask_peer' name)  [%ask-peer 'coordinator' 'call' ~nec 'Do this work']
     [%peer-rpc 'coordinator' 'call' ~nec ?:(=('list_peer_tools' name) ~ `'workspace') '{}']
-  ;<  pending=state-0  bind:m  (outgoing (fixture ~nec) name args action)
+  ;<  pending=current-state  bind:m  (outgoing (fixture ~nec) name args action)
   =/  rows  ~(tap by asks.pending)
   ;<  ~  bind:m  (ex-equal !>(=(~ rows)) !>(|))
   ?>  ?=(^ rows)
@@ -394,7 +450,7 @@
     ?:  =('ask_peer' name)
       (do-poke %harness-a2a-0 !>(`a2a:h`[%answer id [%& 'Remote response']]))
     (do-poke %harness-rpc-0 !>(`peer-rpc:h`[%result id [%& 'Remote response']]))
-  ;<  settled=state-0  bind:m  saved
+  ;<  settled=current-state  bind:m  saved
   =/  replies  (tool-replies settled 'coordinator')
   ;<  ~  bind:m  (ex-equal !>(=(~ replies)) !>(|))
   ?>  ?=(^ replies)
@@ -412,7 +468,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  pending=state-0  bind:m
+  ;<  pending=current-state  bind:m
     %:  outgoing
       (fixture ~nec)
       'ask_peer'
@@ -425,7 +481,7 @@
   =/  id  p.i.rows
   ;<  ~  bind:m  (boot pending ~zod ~zod ~2026.9.14..00.03.00)
   ;<  *  bind:m  (do-arvo `wire`[%a2a-timeout (scot %uv id) ~] [%behn %wake ~])
-  ;<  next=state-0  bind:m  saved
+  ;<  next=current-state  bind:m  saved
   =/  replies  (tool-replies next 'coordinator')
   ;<  ~  bind:m  (ex-equal !>(=(~ replies)) !>(|))
   ?>  ?=(^ replies)
@@ -438,16 +494,19 @@
 ::  %code, as grants saved before that rule do. ~lux owns the bot unless a
 ::  test names another owner.
 ::
-++  guest-grants  `(list tool-grant:h)`~[%tlon %code %workspace %peers]
+++  guest-grants  `(list tool-grant:h)`~[%tlon %code %workspace %peers [%mcp 'kernel-browser']]
 ++  guest-fixture
-  ^-  state-0
+  ^-  current-state
   =/  s  (fixture ~nec)
   s(peers (my ~[[~nec [guest-grants ~ 0 ~]]]))
 ++  trust-boot
-  |=  [saved=state-0 src=@p owner=@p]
+  |=  [saved=current-state src=@p owner=@p]
+  (trust-boot-with saved src owner (my ~[[~bus guest-grants]]))
+++  trust-boot-with
+  |=  [saved=current-state src=@p owner=@p trusted=(map @p (list tool-grant:h))]
   =/  m  (mare ,~)
   ^-  form:m
-  =/  =peer-trust:t  [[& `owner (my ~[[~bus guest-grants]]) %mentions ~ ~] |]
+  =/  =peer-trust:t  [[& `owner trusted %mentions ~ ~ ~ ~] |]
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src src, dap %harness, now t0))
   ;<  ~  bind:m
     %-  set-scry-gate
@@ -472,13 +531,13 @@
   ^-  form:m
   ;<  ~  bind:m  (trust-boot guest-fixture src owner)
   ;<  *  bind:m  (do-poke %harness-a2a-0 !>(`a2a:h`[%ask 0v1 %text 'Do the work.']))
-  ;<  next=state-0  bind:m  saved
+  ;<  next=current-state  bind:m  saved
   (pure:m tools.config:(play:hl log:(~(got by sessions.next) (cat 3 'peer--' (scot %p src)))))
 ::  A peer conversation saved with the grant's full tool list and one
 ::  outstanding call.
 ++  peer-call
   |=  [src=@p name=@t]
-  ^-  state-0
+  ^-  current-state
   =/  s  guest-fixture
   =/  sid  (cat 3 'peer--' (scot %p src))
   =/  call=tool-call:h  ['call' name '{}']
@@ -532,12 +591,12 @@
   ?.  ?=(%result -.msg)  $(cards t.cards)
   `result.msg
 ++  rpc-poke
-  |=  [saved=state-0 src=@p owner=@p message=peer-rpc:h]
-  =/  m  (mare ,[(unit (each @t @t)) state-0])
+  |=  [saved=current-state src=@p owner=@p message=peer-rpc:h]
+  =/  m  (mare ,[(unit (each @t @t)) current-state])
   ^-  form:m
   ;<  ~  bind:m  (trust-boot saved src owner)
   ;<  caz=(list card)  bind:m  (do-poke %harness-rpc-0 !>(message))
-  ;<  next=state-0  bind:m  ^saved
+  ;<  next=current-state  bind:m  ^saved
   (pure:m [(rpc-result caz) next])
 ++  discovered
   |=  [src=@p owner=@p name=@t]
@@ -549,7 +608,7 @@
   (pure:m (has p.u.result :(weld "\"name\":\"" (trip name) "\"")))
 ++  completed
   |=  src=@p
-  ^-  state-0
+  ^-  current-state
   =/  s  guest-fixture
   =/  sid  (cat 3 'peer-tool--' (scot %p src))
   =/  receipts=(list [[@p ask-id:h] peer-receipt:h])
@@ -566,9 +625,9 @@
   ;<  code=?  bind:m  (discovered src owner 'run_js')
   ;<  work=?  bind:m  (discovered src owner 'workspace')
   ;<  ~  bind:m  (ex-equal !>([src tlon code work]) !>([src held held &]))
-  ;<  [fresh=(unit (each @t @t)) a=state-0]  bind:m
+  ;<  [fresh=(unit (each @t @t)) a=current-state]  bind:m
     (rpc-poke guest-fixture src owner [%invoke 0v1 t0 'tlon' '{}'])
-  ;<  [script=(unit (each @t @t)) b=state-0]  bind:m
+  ;<  [script=(unit (each @t @t)) b=current-state]  bind:m
     (rpc-poke guest-fixture src owner [%invoke 0v2 t0 'run_js' '{}'])
   ;<  [repeat=(unit (each @t @t)) *]  bind:m
     (rpc-poke (completed src) src owner [%invoke 0v9 t0 'tlon' '{}'])
@@ -592,12 +651,12 @@
 ::  still listed %tlon and %code; the next sync corrects it.
 ::
 ++  announced
-  |=  [saved=state-0 owner=@p]
-  =/  m  (mare ,[sent=(map @p (unit peer-grant:h)) next=state-0])
+  |=  [saved=current-state owner=@p]
+  =/  m  (mare ,[sent=(map @p (unit peer-grant:h)) next=current-state])
   ^-  form:m
   ;<  ~  bind:m  (trust-boot saved ~zod owner)
   ;<  caz=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%peer-refresh ~]))
-  ;<  next=state-0  bind:m  ^saved
+  ;<  next=current-state  bind:m  ^saved
   =/  sent
     %-  malt
     %+  murn  caz
@@ -615,14 +674,17 @@
   =/  grant  (~(get by sent) who)
   ?>  ?=([~ ~ *] grant)
   =/  tools  tools.u.u.grant
+  ;<  ~  bind:m
+    ?:  held  (pure:m ~)
+    (ex-equal !>((holds tools [%mcp 'kernel-browser'])) !>(|))
   %+  ex-equal
     !>([who (holds tools %tlon) (holds tools %code)])
   !>([who held held])
-++  test-peers-other-than-the-owner-are-announced-grants-without-tlon-or-code
+++  test-peers-other-than-the-owner-are-announced-grants-without-owner-only-tools
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [sent=(map @p (unit peer-grant:h)) next=state-0]  bind:m  (announced guest-fixture ~lux)
+  ;<  [sent=(map @p (unit peer-grant:h)) next=current-state]  bind:m  (announced guest-fixture ~lux)
   ;<  ~  bind:m  (ex-announced sent ~bus |)
   ;<  ~  bind:m  (ex-announced sent ~nec |)
   ;<  ~  bind:m  (ex-announced sent ~lux &)
@@ -649,7 +711,7 @@
   =.  jobs.s  (my ~[[%harness-js-fixture [sid 'call' (add t0 ~s30)]]])
   ;<  ~  bind:m  (trust-boot s ~zod owner)
   ;<  *  bind:m  (do-arvo /jsdog/harness-js-fixture [%behn %wake ~])
-  ;<  next=state-0  bind:m  saved
+  ;<  next=current-state  bind:m  saved
   =/  log  log:(~(got by sessions.next) sid)
   =/  body
     %+  murn  log
@@ -667,4 +729,234 @@
   ^-  form:m
   ;<  [body=(list @t) waiting=?]  bind:m  (finished-js ~nec ~nec)
   (ex-equal !>([body waiting]) !>([~['error: js thread exceeded its time limit'] |]))
+::  Peer work addressed to this ship is refused before any request is sent,
+::  whoever owns the bot. ~nec's conversation holds %peers and asks for the
+::  call; ~bus, a trusted ship, is the granted destination that is sent.
+::
+++  peer-targets
+  |=  cards=(list card)
+  ^-  (list @p)
+  %+  murn  cards
+  |=  =card
+  ^-  (unit @p)
+  ?.  ?=([%pass * %agent [@ %harness] %poke ?(%harness-rpc-0 %harness-a2a-0) *] card)  ~
+  `;;(@p -.-.+.+.+.card)
+++  addressed
+  |=  [owner=@p to=@p name=@t]
+  =/  m  (mare ,[sent=(list @p) asks=@ud answered=?])
+  ^-  form:m
+  =/  =action:h
+    ?:  =('ask_peer' name)  [%ask-peer 'peer--~nec' 'call' to 'Do the work.']
+    [%peer-rpc 'peer--~nec' 'call' to `'tlon' '{}']
+  ;<  ~  bind:m  (trust-boot (peer-call ~nec name) ~zod owner)
+  ;<  caz=(list card)  bind:m  (do-poke %harness-effect !>(`effect:h`[1 action]))
+  ;<  next=current-state  bind:m  saved
+  =/  answered
+    %+  lien  log:(~(got by sessions.next) 'peer--~nec')
+    |=(e=event:h &(?=(%tool-completed -.e) =('call' call-id.e)))
+  (pure:m [(peer-targets caz) ~(wyt by asks.next) answered])
+++  ex-self-addressed
+  |=  [owner=@p name=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  control=[sent=(list @p) asks=@ud answered=?]  bind:m  (addressed owner ~bus name)
+  ;<  ~  bind:m  (ex-equal !>([owner name control]) !>([owner name [~[~bus] 1 |]]))
+  ;<  self=[sent=(list @p) asks=@ud answered=?]  bind:m  (addressed owner ~zod name)
+  (ex-equal !>([owner name self]) !>([owner name [~ 0 &]]))
+++  test-a-peer-tool-call-addressed-to-this-ship-is-refused
+  %-  eval-mare
+  ;<  ~  bind:(mare ,~)  (ex-self-addressed ~lux 'call_peer_tool')
+  (ex-self-addressed ~zod 'call_peer_tool')
+++  test-a-peer-ask-addressed-to-this-ship-is-refused
+  %-  eval-mare
+  ;<  ~  bind:(mare ,~)  (ex-self-addressed ~lux 'ask_peer')
+  (ex-self-addressed ~zod 'ask_peer')
+::  A peer request whose authenticated source is this ship is refused and
+::  admits no work, whoever owns the bot.
+::
+++  invoked-from-this-ship
+  |=  [owner=@p name=@t]
+  =/  m  (mare ,[@t refused=? receipt=?])
+  ^-  form:m
+  ;<  [result=(unit (each @t @t)) next=current-state]  bind:m
+    (rpc-poke guest-fixture ~zod owner [%invoke 0v1 t0 name '{}'])
+  =/  refused  =(`[%| 'no grant for your ship'] result)
+  (pure:m [name refused (~(has by peer-receipts.next) [~zod 0v1])])
+++  ex-from-this-ship
+  |=  owner=@p
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  admin=[@t ? ?]  bind:m  (invoked-from-this-ship owner 'harness_admin')
+  ;<  tlon=[@t ? ?]  bind:m  (invoked-from-this-ship owner 'tlon')
+  ;<  code=[@t ? ?]  bind:m  (invoked-from-this-ship owner 'run_js')
+  ;<  ~  bind:m  (trust-boot guest-fixture ~zod owner)
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-a2a-0 !>(`a2a:h`[%ask 0v2 %text 'Do the work.']))
+  ;<  next=current-state  bind:m  saved
+  =/  asked  (~(has by sessions.next) 'peer--~zod')
+  =/  serving  (~(has by serving.next) 'peer--~zod')
+  =/  answers
+    %+  murn  caz
+    |=  =card
+    ^-  (unit [ship a2a:h])
+    ?.  ?=([%pass * %agent [@ %harness] %poke %harness-a2a-0 *] card)  ~
+    `[;;(@p -.-.+.+.+.card) !<(a2a:h +.+.+.+.+.+.card)]
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([owner answers])
+    !>([owner `(list [ship a2a:h])`~[[~zod [%answer 0v2 [%| 'no grant for your ship']]]]])
+  %+  ex-equal
+    !>([owner admin tlon code asked serving])
+  !>([owner ['harness_admin' & |] ['tlon' & |] ['run_js' & |] | |])
+++  test-a-peer-request-from-this-ship-is-refused
+  %-  eval-mare
+  ;<  ~  bind:(mare ,~)  (ex-from-this-ship ~lux)
+  (ex-from-this-ship ~zod)
+::  This ship holds no peer grant even when it is listed as a peer or as a
+::  Tlon trusted ship. ~nec's conversation calls current_time on .to; ~lux
+::  owns the bot.
+::
+++  timed
+  |=  [s=current-state trusted=(map @p (list tool-grant:h)) to=@p]
+  =/  m  (mare ,[sent=(list @p) asks=@ud answered=?])
+  ^-  form:m
+  =/  =action:h  [%peer-rpc 'peer--~nec' 'call' to `'current_time' '{}']
+  ;<  ~  bind:m  (trust-boot-with s ~zod ~lux trusted)
+  ;<  caz=(list card)  bind:m  (do-poke %harness-effect !>(`effect:h`[1 action]))
+  ;<  next=current-state  bind:m  saved
+  =/  answered
+    %+  lien  log:(~(got by sessions.next) 'peer--~nec')
+    |=(e=event:h &(?=(%tool-completed -.e) =('call' call-id.e)))
+  (pure:m [(peer-targets caz) ~(wyt by asks.next) answered])
+++  test-this-ship-listed-as-a-peer-or-a-trusted-ship-holds-no-grant
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (peer-call ~nec 'call_peer_tool')
+  =/  listed  s(peers (~(put by peers.s) ~zod [~[%workspace %peers] ~ 0 ~]))
+  =/  trusted  (my ~[[~bus guest-grants] [~zod guest-grants]])
+  ;<  control=[(list @p) @ud ?]  bind:m  (timed listed trusted ~bus)
+  ;<  peer=[(list @p) @ud ?]  bind:m  (timed listed (my ~[[~bus guest-grants]]) ~zod)
+  ;<  trust=[(list @p) @ud ?]  bind:m  (timed s trusted ~zod)
+  %+  ex-equal
+    !>([control peer trust])
+  !>([[~[~bus] 1 |] [~ 0 &] [~ 0 &]])
+::  A peer input from this ship never answers as the owner, even when this
+::  ship is the owner, so a peer conversation stored with such an input gets
+::  neither the owner's tools nor the owner's skills on its next request.
+::  ~nec, owning the bot and asking it, is the control.
+::
+++  skill-desc  'Fixture skill shared with owners only'
+++  llm-bodies
+  |=  cards=(list card)
+  ^-  (list @t)
+  %+  murn  cards
+  |=  c=card
+  ^-  (unit @t)
+  ?.  ?=([%pass [%llm *] %arvo %i %request *] c)  ~
+  =/  sent=http-card:renew  c
+  ?~  body.request.sent  ~
+  `q.u.body.request.sent
+::  The next model request of a peer conversation stored with an unanswered
+::  input from .src, driven by a configuration refresh or, with .local, by a
+::  plain local prompt.
+::
+++  next-request
+  |=  [src=@p owner=@p local=?]
+  =/  m  (mare ,[names=(list @t) body=@t])
+  ^-  form:m
+  =/  s  guest-fixture
+  =/  sid  (cat 3 'peer--' (scot %p src))
+  =/  cfg
+    %=  defaults.s
+      tools  ~[%code %skills %workspace]
+      url  'https://openrouter.ai/api/v1/chat/completions'
+      key  'fixture-key'
+    ==
+  =/  input=admitted-input:h
+    [0v1 [%peer src 0v1] `src `[%peer src 0v1] t0 [%user 'Do the work.']]
+  =.  skills.s  (my ~[['fixture-skill' [skill-desc 'Follow the fixture.']]])
+  =.  sessions.s  (my ~[[sid [~[[%input-received input] [%config-replaced cfg]] 1]]])
+  =.  serving.s  (my ~[[sid ~[[src 0v1]]]])
+  ;<  ~  bind:m  (trust-boot s ~zod owner)
+  ;<  caz=(list card)  bind:m
+    ?.  local  (do-poke %harness-action !>(`action:h`[%config sid cfg ~s30]))
+    (do-poke %harness-action !>(`action:h`[%send sid 'Continue.']))
+  =/  bodies  (llm-bodies caz)
+  ;<  ~  bind:m  (ex-equal !>([src (lent bodies)]) !>([src 1]))
+  ?>  ?=(^ bodies)
+  =/  tools  (get:j (need (de:json:html i.bodies)) 'tools')
+  =/  names=(list @t)
+    ?.  ?=([~ %a *] tools)  ~
+    (turn p.u.tools |=(entry=json (string:j (need (get:j entry 'function')) 'name')))
+  (pure:m [names i.bodies])
+++  owner-held
+  |=  [names=(list @t) body=@t]
+  ^-  [admin=? code=? skill=?]
+  :+  (lien names |=(name=@t =('harness_admin' name)))
+    (lien names |=(name=@t =('run_js' name)))
+  (has body (trip skill-desc))
+++  test-a-peer-input-from-this-ship-never-holds-the-owners-tools
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  owner=[(list @t) @t]  bind:m  (next-request ~nec ~nec |)
+  ;<  self=[(list @t) @t]  bind:m  (next-request ~zod ~zod |)
+  %+  ex-equal
+    !>([(owner-held owner) (owner-held self)])
+  !>([[& & &] [| | |]])
+++  test-a-peer-conversation-of-this-ship-never-sees-the-owners-skills
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  owner=[(list @t) body=@t]  bind:m  (next-request ~nec ~nec &)
+  ;<  self=[(list @t) body=@t]  bind:m  (next-request ~zod ~zod &)
+  %+  ex-equal
+    !>([(has body.owner (trip skill-desc)) (has body.self (trip skill-desc))])
+  !>([& |])
+::  A tool listing or access check addressed to this ship is still sent, and
+::  is answered with no grant as for any other ship.
+::
+++  self-poke
+  |=  cards=(list card)
+  ^-  (list cage)
+  %+  murn  cards
+  |=  =card
+  ^-  (unit cage)
+  ?.  ?=([%pass * %agent [@ %harness] %poke *] card)  ~
+  ?.  =(~zod -.-.+.+.+.card)  ~
+  `+.+.+.+.+.card
+++  reported
+  |=  [owner=@p name=@t]
+  =/  m  (mare ,[@t body=@t asks=@ud])
+  ^-  form:m
+  =/  =action:h
+    ?:  =('check_peer' name)  [%check-peer 'peer--~nec' 'call' ~zod]
+    [%peer-rpc 'peer--~nec' 'call' ~zod ~ '{}']
+  ;<  ~  bind:m  (trust-boot (peer-call ~nec name) ~zod owner)
+  ;<  sent=(list card)  bind:m  (do-poke %harness-effect !>(`effect:h`[1 action]))
+  =/  request  (self-poke sent)
+  ;<  ~  bind:m  (ex-equal !>([name (lent request)]) !>([name 1]))
+  ?>  ?=(^ request)
+  ;<  reply=(list card)  bind:m  (do-poke i.request)
+  =/  response  (self-poke reply)
+  ;<  ~  bind:m  (ex-equal !>([name (lent response)]) !>([name 1]))
+  ?>  ?=(^ response)
+  ;<  *  bind:m  (do-poke i.response)
+  ;<  next=current-state  bind:m  saved
+  =/  replies  (tool-replies next 'peer--~nec')
+  (pure:m [name ?~(replies '' i.replies) ~(wyt by asks.next)])
+++  ex-reported
+  |=  owner=@p
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  listing=[@t body=@t asks=@ud]  bind:m  (reported owner 'list_peer_tools')
+  ;<  check=[@t body=@t asks=@ud]  bind:m  (reported owner 'check_peer')
+  %+  ex-equal
+    !>([owner listing check(body (has body.check "\"allowed\":false"))])
+  !>([owner ['list_peer_tools' 'peer error: no grant for your ship' 0] ['check_peer' & 0]])
+++  test-a-listing-or-check-addressed-to-this-ship-reports-no-grant
+  %-  eval-mare
+  ;<  ~  bind:(mare ,~)  (ex-reported ~lux)
+  (ex-reported ~zod)
 --

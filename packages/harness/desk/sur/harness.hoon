@@ -12,6 +12,8 @@
 ::  Meaning of a settled turn, independent of the recipient's wire format.
 +$  outcome
   $%  [%reply body=@t]
+      ::  A turn that may stay quiet said nothing; nothing is published.
+      [%silent reason=@t]
       [%failure reason=@t]
       [%cancelled reason=@t]
   ==
@@ -23,6 +25,9 @@
 +$  search-config  [provider=search-provider instance-url=@t]
 +$  search-requests  (map [session-id @t] search-provider)
 +$  usage  [prompt=@ud completion=@ud]
+::  Every model request's tokens in the UTC month that begins at start.
+::  Events carry no time, so the month cannot be recounted from the logs.
++$  month-usage  [start=@da =usage]
 ::  A checkpoint replaces exactly this prefix of the active context. The
 ::  event-log boundary and digest make its sources recoverable without copying
 ::  them into a second store. Command identity is absent for automatic work.
@@ -65,6 +70,14 @@
       max-context=@ud     ::  provider window (catalog or fallback)
       tools=(list tool-grant)
   ==
+::  The default instructions, as the named files Tlon's System Prompts
+::  screen edits. An empty layer is absent, so equal texts compare equal.
+::
++$  prompt-name
+  $?  %'AGENTS.md'  %'SOUL.md'  %'TOOLS.md'  %'IDENTITY.md'
+      %'USER.md'  %'BOOTSTRAP.md'  %'MEMORY.md'
+  ==
++$  prompts  (map prompt-name @t)
 +$  model-choice  [provider=@t model=@t]
 +$  model-contexts  (map @t [identity=@uvH windows=(map @t @ud)])
 ::  Remote, stateless Streamable HTTP MCP server. Headers are held in
@@ -222,6 +235,8 @@
       [%compact sid=session-id]
       [%cancel sid=session-id]
       [%fence sid=session-id]
+      ::  One speaker's revocation: their running turn and waiting inputs only.
+      [%fence-actor sid=session-id actor=@t]
       [%delete sid=session-id]
       [%retry sid=session-id]
       [%config sid=session-id =config js-timeout=@dr]
@@ -238,6 +253,11 @@
       [%revoke =ship]
       [%peer-config =config]
       [%defaults =config]
+      ::  replace one default-instructions layer; empty text clears it
+      ::
+      [%prompt-set name=prompt-name body=@t]
+      [%timezone-set zone=(unit @t)]
+      [%timezone-default zone=@t]
       [%mcp-config servers=(list [id=mcp-server-id server=mcp-server])]
       ::  internal: session spawning, sent by the agent to itself
       ::

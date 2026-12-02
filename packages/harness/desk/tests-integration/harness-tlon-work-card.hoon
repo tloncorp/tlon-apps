@@ -14,7 +14,7 @@
   |=  =path
   ^-  (unit vase)
   ?:  (lien path |=(part=@ta =(%peer-trust part)))
-    `!>(`peer-trust:t`[[& `~zod ~ %mentions ~ ~] |])
+    `!>(`peer-trust:t`[[& `~zod ~ %mentions ~ ~ ~ ~] |])
   ?:  (lien path |=(part=@ta =(%authority part)))
     `!>(`hand-authority:adapter`[allowed ~])
   ?:  (lien path |=(part=@ta =(%admin part)))  `!>(allowed)
@@ -23,7 +23,7 @@
 ::  Load saved as ~zod and read the work card for input 0v4.
 ::
 ++  read
-  |=  [saved=state-0 allowed=?]
+  |=  [saved=current-state allowed=?]
   =/  m  (mare ,(unit @t))
   ^-  form:m
   ;<  ~      bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.9.13)))
@@ -34,21 +34,21 @@
 ::  The card is shown, or withheld, for this state and authority.
 ::
 ++  ex-shown
-  |=  [saved=state-0 allowed=?]
+  |=  [saved=current-state allowed=?]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  card=(unit @t)  bind:m  (read saved allowed)
   (ex-equal !>(?=(^ card)) !>(&))
 ::
 ++  ex-withheld
-  |=  [saved=state-0 allowed=?]
+  |=  [saved=current-state allowed=?]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  card=(unit @t)  bind:m  (read saved allowed)
   (ex-equal !>(card) !>(~))
 ::
 ++  test-card-needs-current-owner-binding-and-receipt
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved  saved(welcome-seen 1, defaults builtin-config:policy)
   =/  source=input-source:h  [%hand 'binding' 'tlon' 'dm/~zod' 'event' '~zod']
   =/  args  (pairs:enjs:format ~[['id' %s 'meeting'] ['title' %s 'Meeting']])
@@ -87,7 +87,7 @@
   ;<  ~  bind:m  (ex-withheld saved(requests.work-controls ~) &)
   (ex-withheld saved(observations.hands ~) &)
 ++  test-navigation-card-needs-no-approval-request
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved  saved(welcome-seen 1, defaults builtin-config:policy)
   =/  source=input-source:h  [%hand 'binding' 'tlon' 'dm/~zod' 'event' '~zod']
   =/  args  (need (arguments:view 'projects' ''))

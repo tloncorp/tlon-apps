@@ -26,6 +26,69 @@
   =/  v=view:h  *view:h
   =/  expected=(unit outcome:h)  `[%failure 'provider failed']
   (expect-eq !>(expected) !>((outcome:hl v(err `'provider failed'))))
+++  test-a-reply-says-nothing-only-when-blank-or-the-no-reply-token
+  ;:  weld
+      (expect !>((silent-reply:hl '')))
+      (expect !>((silent-reply:hl ' \0a\09 ')))
+      (expect !>((silent-reply:hl 'NO_REPLY')))
+      (expect !>((silent-reply:hl '  no_reply\0a')))
+      (expect !>((silent-reply:hl '`NO_REPLY`.')))
+      (expect !>((silent-reply:hl '**No_Reply**')))
+      (expect !>((silent-reply:hl 'NO_REPLY\0aNO_REPLY')))
+      (expect !>(!(silent-reply:hl '...')))
+      (expect !>(!(silent-reply:hl 'Sure. NO_REPLY')))
+      (expect !>(!(silent-reply:hl 'NO_REPLY: today is not a payday')))
+      (expect !>(!(silent-reply:hl 'NO_REPLYING')))
+      (expect !>(!(silent-reply:hl '(empty - today is not a payday)')))
+  ==
+::  A turn's log, newest event first: answered with .body and stop reason
+::  .stop, or failed with .reason.
+::
+++  answered
+  |=  [stop=stop-reason:h body=@t]
+  ^-  (list event:h)
+  :~  [%llm-completed 0 stop [0 0] [%assistant body ~]]
+      [%llm-requested 0 %turn]
+      [%input-admitted [%user 'Is today a payday?']]
+  ==
+++  unanswered
+  |=  reason=@t
+  ^-  (list event:h)
+  :~  [%llm-failed 0 reason]
+      [%llm-requested 0 %turn]
+      [%input-admitted [%user 'Is today a payday?']]
+  ==
+++  test-a-quiet-turn-that-says-nothing-is-silent
+  =/  silent=(unit outcome:h)  `[%silent silence:hl]
+  ;:  weld
+      (expect-eq !>(silent) !>((outcome-for:hl & (answered %stop 'NO_REPLY'))))
+      (expect-eq !>(silent) !>((outcome-for:hl & (answered %stop ''))))
+      (expect-eq !>(silent) !>((outcome-for:hl & (unanswered empty-answer:hl))))
+  ==
+++  test-a-quiet-turn-with-something-to-say-or-a-real-failure-is-not-silent
+  =/  reply=(unit outcome:h)  `[%reply 'Payday is today.']
+  =/  failed=(unit outcome:h)  `[%failure 'provider stream ended before completion']
+  ;:  weld
+      (expect-eq !>(reply) !>((outcome-for:hl & (answered %stop 'Payday is today.'))))
+      %+  expect-eq  !>(failed)
+      !>((outcome-for:hl & (unanswered 'provider stream ended before completion')))
+  ==
+::  No text at an output limit, or after a provider error, is not a choice
+::  to stay quiet.
+::
+++  test-a-quiet-turn-cut-off-before-any-text-is-not-silent
+  =/  blank=(unit outcome:h)  `[%reply '']
+  ;:  weld
+      (expect-eq !>(blank) !>((outcome-for:hl & (answered %length ''))))
+      (expect-eq !>(blank) !>((outcome-for:hl & (answered %error ''))))
+  ==
+++  test-no-reply-on-a-turn-that-may-not-stay-quiet-is-not-silenced
+  =/  reply=(unit outcome:h)  `[%reply 'NO_REPLY']
+  =/  failed=(unit outcome:h)  `[%failure empty-answer:hl]
+  ;:  weld
+      (expect-eq !>(reply) !>((outcome-for:hl | (answered %stop 'NO_REPLY'))))
+      (expect-eq !>(failed) !>((outcome-for:hl | (unanswered empty-answer:hl))))
+  ==
 ++  history
   ^-  (list event:h)
   %-  flop
@@ -89,7 +152,7 @@
   =/  view  (play:hl log.p.result)
   %-  expect
   !>  ?&  =(`[from='parent' at=3] origin.view)  =(2 (lent items.view))  =(~ pending.view)
-          =(~ (next:hs view ~ ~))
+          =(~ (next:hs view ~ ~ ~))
       ==
 ++  test-branch-rejects-invalid-point
   =/  out-of-range  (branch:hs 'parent' [history 4] 100)
@@ -164,7 +227,7 @@
   =/  results  (skim items.v |=(it=item:h ?=(%tool -.it)))
   %-  expect
   !>  ?&  =(3 (lent results))  =(~ wait.v)  =(~ pending.v)  =(~ (open-calls:hl items.v))
-          =(~ (next:hs v ~ interrupted-tools))  =(items.v (transcript-items:hl interrupted-tools))
+          =(~ (next:hs v ~ interrupted-tools ~))  =(items.v (transcript-items:hl interrupted-tools))
       ==
 ++  test-cancel-preserves-completed-results
   =/  v  (play:hl interrupted-tools)
@@ -176,21 +239,21 @@
   =.  max-context.cfg  100.000
   =/  log  [[%input-admitted [%user 'new request']] [%config-replaced cfg] interrupted-tools]
   =/  v  (play:hl log)
-  (expect-eq !>(`(unit step:h)`[~ %turn ~]) !>((next:hs v ~ log)))
+  (expect-eq !>(`(unit step:h)`[~ %turn ~]) !>((next:hs v ~ log ~)))
 ++  test-config-does-not-retry-provider-failure
   =/  log=(list event:h)
     :~  [%config-replaced *config:h]  [%llm-failed 0 'http error 401']
         [%input-admitted [%user 'hello']]
     ==
   =/  v  (play:hl log)
-  (expect !>(&(=(`'http error 401' err.v) =(~ (next:hs v ~ log)))))
+  (expect !>(&(=(`'http error 401' err.v) =(~ (next:hs v ~ log ~)))))
 ++  test-recorded-continuation-clears-prior-failure
   =/  log=(list event:h)
     ~[[%llm-requested 1 %turn] [%config-replaced *config:h] [%llm-failed 0 'http error 401']]
   (expect-eq !>(`(unit @t)`~) !>(err:(play:hl log)))
 ++  test-config-does-not-resume-cancelled-work
   =/  v  (play:hl [[%config-replaced *config:h] interrupted-tools])
-  (expect-eq !>(`(unit step:h)`~) !>((next:hs v ~ ~)))
+  (expect-eq !>(`(unit step:h)`~) !>((next:hs v ~ ~ ~)))
 ++  test-repeated-cancel-does-not-duplicate-receipts
   =/  log  [[%cancelled ~ ~ 'again'] interrupted-tools]
   (expect-eq !>((transcript-items:hl interrupted-tools)) !>((transcript-items:hl log)))
