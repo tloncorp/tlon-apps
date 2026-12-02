@@ -310,6 +310,93 @@
       ['nextOffset' ?:((gte through total) ~ (numb:enjs:format through))]
       ['status' (status db allowed)]
   ==
+::  Bounded schema summary: reads only maintained per-scope stats from at most
+::  256 permitted scopes and caps actor/tool lists at 64 entries each.
+::
+++  merge-counts
+  |=  [into=(map @t @ud) from=(map @t @ud)]
+  ^-  (map @t @ud)
+  %+  roll  ~(tap by from)
+  |=  [[key=@t val=@ud] out=_into]
+  (~(put by out) key (add val (fall (~(get by out) key) 0)))
+::
+++  top-counts
+  |=  [counts=(map @t @ud) limit=@ud]
+  ^-  [rows=(list json) truncated=?]
+  =/  sorted=(list [key=@t val=@ud])
+    %+  sort  ~(tap by counts)
+    |=  [a=[key=@t val=@ud] b=[key=@t val=@ud]]
+    ?:  =(val.a val.b)  (aor key.a key.b)
+    (gth val.a val.b)
+  =/  page  (scag limit sorted)
+  :-  %+  turn  page
+      |=  [key=@t val=@ud]
+      (pairs:enjs:format ~[['name' %s key] ['count' (numb:enjs:format val)]])
+  (gth (lent sorted) limit)
+::
+++  schema
+  |=  [db=state:c allowed=(set scope:c) target=(unit scope:c)]
+  ^-  (each json @t)
+  ?:  &(?=(^ target) !(~(has in allowed) u.target))
+    [%| 'Scope is not available in this recall scope.']
+  =/  permitted=(list scope:c)
+    ?^  target
+      ?:((~(has by scopes.db) u.target) ~[u.target] ~)
+    ~(tap in (~(int in allowed) ~(key by scopes.db)))
+  =/  total-scopes=@ud  (lent permitted)
+  =/  selected=(list scope:c)  (scag 256 permitted)
+  =/  truncated=?  (gth total-scopes 256)
+  =/  agg
+    %+  roll  selected
+    |=  $:  scope=scope:c
+            acc=[events=@ud first=@da last=@da kinds=(map @t @ud) roles=(map @t @ud) actors=(map @t @ud) tools=(map @t @ud)]
+        ==
+    =/  src  (~(got by scopes.db) scope)
+    =/  kind-map=(map @t @ud)
+      %+  roll  ~(tap by kinds.stats.src)
+      |=  [[k=record-kind:c v=@ud] out=(map @t @ud)]
+      (~(put by out) k v)
+    =/  first=@da
+      ?:  =(0 first-sent.stats.src)  first.acc
+      ?:  =(0 first.acc)  first-sent.stats.src
+      (min first.acc first-sent.stats.src)
+    :*  (add events.acc count.src)
+        first
+        (max last.acc sent.src)
+        (merge-counts kinds.acc kind-map)
+        (merge-counts roles.acc roles.stats.src)
+        (merge-counts actors.acc actors.stats.src)
+        (merge-counts tools.acc tools.stats.src)
+    ==
+  =/  actors-top  (top-counts actors.agg 64)
+  =/  tools-top  (top-counts tools.agg 64)
+  =/  map-json
+    |=  counts=(map @t @ud)
+    ^-  json
+    %-  pairs:enjs:format
+    (turn ~(tap by counts) |=([k=@t v=@ud] [k (numb:enjs:format v)]))
+  :-  %&
+  %-  pairs:enjs:format
+  :~  ['scope' ?~(target ~ [%s (scot %uv u.target)])]
+      ['scopes' (numb:enjs:format (lent selected))]
+      ['totalScopes' (numb:enjs:format total-scopes)]
+      ['truncated' %b truncated]
+      ['eventCount' (numb:enjs:format events.agg)]
+      ['firstSent' (stamp first.agg)]
+      ['lastSent' (stamp last.agg)]
+      ['kinds' (map-json kinds.agg)]
+      ['roles' (map-json roles.agg)]
+      ['actors' %a rows.actors-top]
+      ['actorsTruncated' %b truncated.actors-top]
+      ['tools' %a rows.tools-top]
+      ['toolsTruncated' %b truncated.tools-top]
+      :-  'fields'
+      :-  %a
+      :~  [%s 'query']  [%s 'scope']  [%s 'after']  [%s 'before']
+          [%s 'actor']  [%s 'kind']  [%s 'tool']
+      ==
+      ['status' (status db allowed)]
+  ==
 ::
 ++  expand
   |=  [db=state:c allowed=(set scope:c) scope=scope:c at=@ud offset=@ud]

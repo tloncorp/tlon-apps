@@ -2842,6 +2842,14 @@
   ^-  (each json @t)
   ?:  =('harness/corpus/status' method)
     [%& (status:corpus-json corpus allowed)]
+  ?:  =('harness/corpus/schema' method)
+    =/  raw-scope  (acp-param-string:wire-codec params 'scope')
+    =/  target=(unit (unit @uv))
+      ?:  |(?=(~ raw-scope) =('' u.raw-scope))  `~
+      =/  parsed  (slaw %uv u.raw-scope)
+      ?~(parsed ~ ``u.parsed)
+    ?~  target  [%| 'Invalid scope.']
+    (schema:corpus-json corpus allowed u.target)
   ?:  =('harness/corpus/conversations' method)
     =/  after  (corpus-time params 'after' |)
     =/  before  (corpus-time params 'before' &)
@@ -2931,6 +2939,7 @@
     ?:  =('lcm_search' name.call)  'harness/corpus/search'
     ?:  =('lcm_expand' name.call)  'harness/corpus/expand'
     ?:  =('lcm_conversations' name.call)  'harness/corpus/conversations'
+    ?:  =('lcm_schema' name.call)  'harness/corpus/schema'
     'harness/corpus/read'
   =/  result  (corpus-request method params allowed scope)
   ?:  ?=(%| -.result)  (cat 3 'error: ' p.result)
@@ -3233,7 +3242,7 @@
       params
     ==
       $?  %'harness/corpus/search'  %'harness/corpus/read'  %'harness/corpus/expand'
-          %'harness/corpus/status'  %'harness/corpus/conversations'
+          %'harness/corpus/status'  %'harness/corpus/conversations'  %'harness/corpus/schema'
       ==  (acp-corpus-search rpc)
     %'harness/defaults/configure'  (acp-defaults-configure rpc)
     %'harness/mcp/servers'  (acp-mcp-servers rpc)
@@ -4960,6 +4969,7 @@
       ?:  =('memory' name.call)  memory-tool
       ?:  ?|  =('lcm_search' name.call)  =('lcm_read' name.call)
               =('lcm_expand' name.call)  =('lcm_conversations' name.call)
+              =('lcm_schema' name.call)
           ==
         (complete (corpus-tool sid session call tools.config.view))
       ?:  =('list_peer_access' name.call)

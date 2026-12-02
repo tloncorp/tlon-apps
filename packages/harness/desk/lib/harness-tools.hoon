@@ -298,6 +298,7 @@
           =('lcm_read' name)
           =('lcm_expand' name)
           =('lcm_conversations' name)
+          =('lcm_schema' name)
           =('memory' name)
       ==
     &
@@ -425,6 +426,13 @@
               ['before' (argument 'string' 'Optional inclusive upper date/time bound (YYYY-MM-DD or RFC3339); matches conversations starting on or before this time')]
               ['offset' (argument 'string' 'Pagination offset from nextOffset as a decimal string; default 0')]
               ['limit' (argument 'string' 'Page size as a string, 1 to 64; default 16')]
+          ==
+          ~
+      ==
+  :-  %-  fun
+      :*  'lcm_schema'
+          'Inspect which event kinds, roles, actors, tool names, and filterable fields exist in a scope (or across permitted scopes) with counts and date bounds, before running lcm_search. Respects the same scope authorization as lcm_search.'
+          :~  ['scope' (argument 'string' 'Optional scope ID from lcm_conversations or prior hits; omit to summarize all permitted scopes (up to 256)')]
           ==
           ~
       ==

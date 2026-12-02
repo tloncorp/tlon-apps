@@ -151,4 +151,31 @@
       (expect-eq !>(1) !>((lent p.paged-rows)))
       (expect-eq !>(1) !>((number:codec p.paged 'nextOffset' 0)))
   ==
+::
+++  test-schema-reports-counts-and-fields-for-permitted-scope
+  =/  db  rich-corpus
+  =/  first-scope  (~(got by names.db) 'alpha')
+  =/  all-scopes  ~(key by scopes.db)
+  =/  one  (schema:cj db all-scopes `first-scope)
+  =/  all  (schema:cj db all-scopes ~)
+  ?>  &(?=(%& -.one) ?=(%& -.all))
+  =/  kinds-one  (need (get:codec p.one 'kinds'))
+  =/  tools-one  (need (get:codec p.one 'tools'))
+  ?>  &(?=(%o -.kinds-one) ?=(%a -.tools-one))
+  ;:  weld
+      (expect-eq !>(1) !>((number:codec p.one 'scopes' 0)))
+      (expect-eq !>(2) !>((number:codec p.one 'eventCount' 0)))
+      (expect-eq !>(1) !>((number:codec kinds-one 'tool' 0)))
+      (expect-eq !>(1) !>((number:codec kinds-one 'message' 0)))
+      (expect-eq !>(1) !>((lent p.tools-one)))
+      (expect-eq !>(2) !>((number:codec p.all 'scopes' 0)))
+      (expect-eq !>(4) !>((number:codec p.all 'eventCount' 0)))
+  ==
+::
+++  test-schema-rejects-unauthorized-scope
+  =/  db  rich-corpus
+  =/  first-scope  (~(got by names.db) 'alpha')
+  =/  second-scope  (~(got by names.db) 'beta')
+  =/  denied  (schema:cj db (silt ~[first-scope]) `second-scope)
+  (expect !>(?=(%| -.denied)))
 --
