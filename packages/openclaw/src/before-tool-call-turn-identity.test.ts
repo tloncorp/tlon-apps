@@ -10,12 +10,20 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import entry from '../index.js';
+import { setHeartbeatSetupReader } from './heartbeat-evidence.js';
 import { HEARTBEAT_LEDGER_TOOL } from './heartbeat-ledger.js';
+import {
+  getHeartbeatLastRun,
+  HEARTBEAT_SKIP_MAX_MS,
+  setHeartbeatOwnerMessageReader,
+  _testing as skipTesting,
+} from './heartbeat-skip.js';
 import {
   setErrorTelemetryReporter,
   setHeartbeatMessageSentReporter,
   setHeartbeatRunReporter,
   setHeartbeatRunEndedReporter,
+  setHeartbeatRunSkippedReporter,
 } from './telemetry.js';
 import {
   _testing as boundaryTesting,
@@ -38,6 +46,7 @@ import { runTlonCommand } from './tlon-command-runner.js';
 import {
   RUN_ACTIVE_TTL_MS,
   _testing as identityTesting,
+  getHeartbeatLedgerRun,
   isHeartbeatOwnerReadRun,
   isSealedHeartbeatRun,
   noteCrossSessionSend,
@@ -72,6 +81,7 @@ type AgentHook = (
     trigger?: string;
     messageProvider?: string;
     jobId?: string;
+    workspaceDir?: string;
     inputProvenance?: { kind: string; sourceTool?: string };
   }
 ) => unknown;
@@ -185,6 +195,8 @@ function registerEntry(
     gatewayStart: async (event: Record<string, unknown>, ctx: Ctx) => {
       for (const hook of gatewayStarts) await hook(event, ctx);
     },
+    heartbeatEvidence: hooks.get('heartbeat_prompt_contribution') as AgentHook,
+    beforeAgentReply: hooks.get('before_agent_reply') as AgentHook,
     afterToolCall: hooks.get('after_tool_call') as AgentHook,
     llmOutput: hooks.get('llm_output') as AgentHook,
     emitAgentEvent: (event: AgentEvent) => agentEventListener?.(event),
@@ -1313,6 +1325,7 @@ describe('before_tool_call turn identity', () => {
             cacheWriteTokens: null,
             success: true,
             packetBytes: 0,
+            packetVersion: 0,
             ledgerRecorded: false,
             selected: 0,
           })
@@ -1337,6 +1350,510 @@ describe('before_tool_call turn identity', () => {
       } finally {
         setHeartbeatRunEndedReporter(null);
       }
+    });
+
+    it('builds a packet only on an opted-in heartbeat and reuses it on retry', async () => {
+      const harness = registerEntry(OWNER);
+      const workspaceDir = mkdtempSync(join(tmpdir(), 'heartbeat-packet-'));
+      const prefs = join(workspaceDir, 'PROACTIVE_PREFERENCES.md');
+      const prompt = 'Heartbeat\n<!-- tlon-uses: heartbeat-evidence-v1 -->\n';
+      try {
+        const ctx = {
+          runId: 'evidence',
+          sessionKey: HB,
+          workspaceDir,
+          ...provenance('heartbeat'),
+        };
+        await harness.prepare({}, { ...ctx, runId: 'legacy' });
+        expect(
+          await harness.heartbeatEvidence({}, { ...ctx, runId: 'legacy' })
+        ).toBeUndefined();
+        for (const [runId, sourceTool, trigger] of [
+          ['cron-wake', 'cron', 'heartbeat'],
+          ['user', 'heartbeat', 'user'],
+        ]) {
+          const other = { ...ctx, runId, ...provenance(sourceTool), trigger };
+          await harness.prepare({ prompt }, other);
+          expect(await harness.heartbeatEvidence({}, other)).toBeUndefined();
+        }
+        writeFileSync(prefs, 'initial preferences');
+        // Appended scratch can contain a declaration without opting the bot in.
+        await harness.prepare(
+          { prompt: prompt + '<!-- tlon-uses: heartbeat-evidence-v2 -->' },
+          ctx
+        );
+        vi.mocked(runTlonCommand).mockClear();
+        const first = await harness.heartbeatEvidence({}, ctx);
+        expect(first).toEqual({
+          prependContext: expect.stringContaining('initial preferences'),
+        });
+        expect(isSealedHeartbeatRun(ctx.runId)).toBe(false);
+        expect(first).not.toEqual({
+          prependContext: expect.stringContaining('Bot activity'),
+        });
+        expect(runTlonCommand).not.toHaveBeenCalled();
+        writeFileSync(prefs, 'updated preferences');
+        await harness.prepare({ prompt }, ctx);
+        expect(await harness.heartbeatEvidence({}, ctx)).toEqual(first);
+      } finally {
+        rmSync(workspaceDir, { recursive: true, force: true });
+      }
+    });
+
+    describe('v2 evidence activity', () => {
+      const prompt = '<!-- tlon-uses: heartbeat-evidence-v2 -->';
+      const runner = vi.mocked(runTlonCommand);
+      let workspaceDir: string;
+
+      beforeEach(() => {
+        workspaceDir = mkdtempSync(join(tmpdir(), 'heartbeat-activity-'));
+        runner.mockImplementation(async (_binary, args) => {
+          const [list] = args.slice(-1);
+          return args.includes('--ship') ? `owner ${list}` : `bot ${list}`;
+        });
+      });
+
+      afterEach(() => {
+        runner.mockImplementation(async () => 'ran');
+        setHeartbeatSetupReader(null);
+        setHeartbeatRunEndedReporter(null);
+        rmSync(workspaceDir, { recursive: true, force: true });
+      });
+
+      async function prepare(harness: ReturnType<typeof registerEntry>) {
+        const ctx = {
+          runId: 'activity',
+          sessionKey: HB,
+          workspaceDir,
+          ...provenance('heartbeat'),
+        };
+        await harness.prepare({ prompt }, ctx);
+        runner.mockClear();
+        return ctx;
+      }
+
+      it('fetches both identities in parallel even before setup and seals the first attempt', async () => {
+        setHeartbeatSetupReader(() => false);
+        const event = vi.fn();
+        setHeartbeatRunEndedReporter(event);
+        const harness = registerEntry({
+          ...OWNER,
+          agents: { defaults: { heartbeat: { prompt } } },
+        });
+        await harness.gatewayStart({}, {});
+        const ctx = await prepare(harness);
+        const pending = harness.heartbeatEvidence({}, ctx);
+        const calls = runner.mock.calls;
+        expect(calls.map((call) => call[1])).toEqual([
+          ['activity', 'mentions'],
+          ['activity', 'replies'],
+          ['--ship', '~zod', 'activity', 'mentions'],
+          ['--ship', '~zod', 'activity', 'replies'],
+          ['--ship', '~zod', 'activity', 'unreads'],
+        ]);
+        for (const call of calls) {
+          expect(call[3]?.cwd).toBe(workspaceDir);
+          expect(call[3]?.timeoutMs).toBeGreaterThan(0);
+          expect(call[3]?.timeoutMs).toBeLessThanOrEqual(10_000);
+        }
+        const packet = ((await pending) as { prependContext: string })
+          .prependContext;
+        expect(packet).toContain('bootstrapComplete: false');
+        expect(packet).toContain('> owner unreads');
+        expect(packet).toContain('> bot mentions');
+        expect(packet).toContain('messages written by other people');
+        await expect(
+          gate(harness, 'cron', { action: 'list' }, ctx)
+        ).resolves.toEqual(SEAL);
+
+        noteCrossSessionSend({ sessionKey: HB }, 'sender');
+        const retry = (
+          (await harness.heartbeatEvidence({}, ctx)) as {
+            prependContext: string;
+          }
+        ).prependContext;
+        expect(retry).toContain('Owner activity (unavailable)');
+        expect(retry).not.toContain('> owner');
+        expect(retry).toContain('> bot mentions');
+        expect(runner).toHaveBeenCalledTimes(5);
+        expect(isSealedHeartbeatRun(ctx.runId)).toBe(true);
+
+        harness.emitAgentEvent({
+          runId: ctx.runId,
+          ts: Date.now(),
+          stream: 'lifecycle',
+          data: { phase: 'end' },
+        });
+        expect(event).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            packetVersion: 2,
+            packetBytes: Buffer.byteLength(retry),
+          })
+        );
+      });
+
+      it('hands over owner activity without a seal when ownerDefault is off', async () => {
+        const harness = registerEntry({
+          channels: { tlon: { ownerShip: '~zod' } },
+          agents: { defaults: { heartbeat: { prompt } } },
+        });
+        const ctx = await prepare(harness);
+        const packet = (
+          (await harness.heartbeatEvidence({}, ctx)) as {
+            prependContext: string;
+          }
+        ).prependContext;
+        expect(packet).toContain('> owner unreads');
+        expect(packet).toContain('> bot mentions');
+        expect(runner).toHaveBeenCalledTimes(5);
+        expect(isSealedHeartbeatRun(ctx.runId)).toBe(false);
+      });
+
+      it.each([
+        'grant revoked',
+        'grant revoked during fetch',
+        'owner reads timed out',
+      ])('hands over only bot activity when %s', async (failure) => {
+        const harness = registerEntry({
+          ...OWNER,
+          agents: { defaults: { heartbeat: { prompt } } },
+        });
+        const ctx = await prepare(harness);
+        if (failure === 'grant revoked')
+          noteCrossSessionSend({ sessionKey: HB }, 'sender');
+        if (failure === 'owner reads timed out') {
+          runner.mockImplementation(async (_binary, args) => {
+            if (args.includes('--ship'))
+              throw new Error('tlon command timed out');
+            return 'bot result';
+          });
+        }
+        const pending = harness.heartbeatEvidence({}, ctx);
+        if (failure === 'grant revoked during fetch')
+          noteCrossSessionSend({ sessionKey: HB }, 'sender');
+        const packet = ((await pending) as { prependContext: string })
+          .prependContext;
+        expect(packet).toContain('Owner activity (unavailable)');
+        expect(packet).toContain('> bot');
+        expect(packet).not.toContain('> owner');
+        expect(isSealedHeartbeatRun(ctx.runId)).toBe(false);
+        expect(runner).toHaveBeenCalledTimes(
+          failure === 'grant revoked' ? 2 : 5
+        );
+      });
+    });
+
+    describe('skipping an unchanged heartbeat', () => {
+      const prompt =
+        '# Heartbeat\n<!-- tlon-uses: heartbeat-evidence-v2 -->\n<!-- tlon-uses: heartbeat-skip-v1 -->\nDo the work.';
+      const body = `${prompt}\nCurrent time: Friday (UTC)\nReference UTC: 2026-11-20 15:00 UTC`;
+      const runner = vi.mocked(runTlonCommand);
+      const ended = vi.fn();
+      const skipped = vi.fn();
+      let workspaceDir: string;
+      let ownerMentions: string;
+
+      beforeEach(() => {
+        workspaceDir = mkdtempSync(join(tmpdir(), 'heartbeat-skip-'));
+        ownerMentions = 'No mentions activity found.';
+        runner.mockImplementation(async (_binary, args) =>
+          args.includes('--ship') && args.at(-1) === 'mentions'
+            ? ownerMentions
+            : `none in ${args.at(-1)}`
+        );
+        setHeartbeatOwnerMessageReader(() => 0);
+        setHeartbeatRunEndedReporter(ended);
+        setHeartbeatRunSkippedReporter(skipped);
+      });
+
+      afterEach(() => {
+        vi.restoreAllMocks();
+        runner.mockImplementation(async () => 'ran');
+        setHeartbeatOwnerMessageReader(null);
+        setHeartbeatRunEndedReporter(null);
+        setHeartbeatRunSkippedReporter(null);
+        skipTesting.clearAll();
+        ended.mockReset();
+        skipped.mockReset();
+        rmSync(workspaceDir, { recursive: true, force: true });
+      });
+
+      async function start(heartbeatPrompt = prompt) {
+        const harness = registerEntry({
+          ...OWNER,
+          agents: { defaults: { heartbeat: { prompt: heartbeatPrompt } } },
+        });
+        await harness.gatewayStart({}, {});
+        // Registration probes the CLI's version.
+        runner.mockClear();
+        return harness;
+      }
+
+      /** One scheduled tick: the skip check, then the run if it goes ahead. */
+      async function tick(
+        harness: ReturnType<typeof registerEntry>,
+        runId: string,
+        opts: {
+          body?: string;
+          selected?: number;
+          ledger?: boolean;
+          revokeGrant?: boolean;
+        } = {}
+      ) {
+        const ctx = {
+          runId,
+          sessionKey: HB,
+          workspaceDir,
+          ...provenance('heartbeat'),
+        };
+        const cleanedBody = opts.body ?? body;
+        const handled = await harness.beforeAgentReply({ cleanedBody }, ctx);
+        if (handled) return { handled };
+        await harness.prepare({ prompt: cleanedBody }, ctx);
+        if (opts.revokeGrant)
+          noteCrossSessionSend({ sessionKey: HB }, 'sender');
+        const packet = (await harness.heartbeatEvidence({}, ctx)) as
+          | { prependContext: string }
+          | undefined;
+        const ledger = getHeartbeatLedgerRun(runId);
+        if (ledger && opts.ledger !== false) {
+          ledger.receipt = {
+            selected: opts.selected ?? 0,
+            held: 0,
+            silenced: 0,
+            confirmedDeliveries: 0,
+            liveRecords: 1,
+            rotated: false,
+          };
+        }
+        harness.emitAgentEvent({
+          runId,
+          ts: Date.now(),
+          stream: 'lifecycle',
+          data: { phase: 'end' },
+        });
+        // The files key is taken just after the run ends.
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return { packet: packet?.prependContext };
+      }
+
+      it('skips ticks after a quiet run until a watched file changes', async () => {
+        const harness = await start();
+        const first = await tick(harness, 'hb-1');
+        expect(first.handled).toBeUndefined();
+        // The packet reuses the reads the skip check made.
+        expect(first.packet).toContain('> No mentions activity found.');
+        expect(runner).toHaveBeenCalledTimes(5);
+        expect(ended).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            runId: 'hb-1',
+            skipBlockedBy: 'no_previous_run',
+            skippedTicksBefore: 0,
+          })
+        );
+        expect(getHeartbeatLastRun(workspaceDir)?.filesKey).toBeDefined();
+
+        expect((await tick(harness, 'hb-2')).handled).toEqual({
+          handled: true,
+          reason: 'heartbeat inputs unchanged',
+        });
+        expect((await tick(harness, 'hb-3')).handled).toBeDefined();
+        expect(ended).toHaveBeenCalledOnce();
+        expect(skipped).toHaveBeenCalledTimes(2);
+        expect(skipped).toHaveBeenLastCalledWith({
+          runId: 'hb-3',
+          sinceLastRunMs: expect.any(Number),
+          skippedTicks: 2,
+        });
+
+        writeFileSync(join(workspaceDir, 'MEMORY.md'), 'the owner said more');
+        expect((await tick(harness, 'hb-4')).handled).toBeUndefined();
+        expect(ended).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            runId: 'hb-4',
+            skipBlockedBy: 'files_changed',
+            skippedTicksBefore: 2,
+          })
+        );
+        // The new run is the one later ticks are compared with.
+        expect((await tick(harness, 'hb-5')).handled).toBeDefined();
+      });
+
+      it.each([
+        [
+          'owner_message',
+          () => setHeartbeatOwnerMessageReader(() => Date.now() + 1),
+        ],
+        [
+          'owner_message_unknown',
+          () => setHeartbeatOwnerMessageReader(() => undefined),
+        ],
+        [
+          'activity_changed',
+          () => {
+            ownerMentions = '📝 Post [MENTION] by ~nec\n   Content: you there?';
+          },
+        ],
+        [
+          'activity_unknown',
+          () =>
+            runner.mockImplementation(async () => {
+              throw new Error('tlon command timed out');
+            }),
+        ],
+        [
+          'max_interval',
+          () => {
+            const later = Date.now() + HEARTBEAT_SKIP_MAX_MS;
+            vi.spyOn(Date, 'now').mockReturnValue(later);
+          },
+        ],
+      ] as const)('runs the next tick with %s', async (blockedBy, change) => {
+        const harness = await start();
+        await tick(harness, 'hb-1');
+        change();
+        expect((await tick(harness, 'hb-2')).handled).toBeUndefined();
+        expect(ended).toHaveBeenLastCalledWith(
+          expect.objectContaining({ runId: 'hb-2', skipBlockedBy: blockedBy })
+        );
+        expect(skipped).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['selected something', { selected: 1 }],
+        ['recorded no ledger submission', { ledger: false }],
+      ])('runs the next tick when the last run %s', async (_name, opts) => {
+        const harness = await start();
+        await tick(harness, 'hb-1', opts);
+        expect((await tick(harness, 'hb-2')).handled).toBeUndefined();
+        expect(ended).toHaveBeenLastCalledWith(
+          expect.objectContaining({ skipBlockedBy: 'previous_run_not_quiet' })
+        );
+      });
+
+      it('does not skip against owner activity the model was not given', async () => {
+        const harness = await start();
+        const first = await tick(harness, 'hb-1', { revokeGrant: true });
+        expect(first.packet).toContain('Owner activity (unavailable)');
+        expect((await tick(harness, 'hb-2')).handled).toBeUndefined();
+        expect(ended).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            runId: 'hb-2',
+            skipBlockedBy: 'activity_unknown',
+          })
+        );
+        // The second run was given the activity, so the third tick can skip.
+        expect((await tick(harness, 'hb-3')).handled).toBeDefined();
+      });
+
+      it('does not skip when the prompt takes no activity packet', async () => {
+        const filesOnly = (text: string) =>
+          text.replace('heartbeat-evidence-v2', 'heartbeat-evidence-v1');
+        const harness = await start(filesOnly(prompt));
+        await tick(harness, 'hb-1', { body: filesOnly(body) });
+        expect(
+          (await tick(harness, 'hb-2', { body: filesOnly(body) })).handled
+        ).toBeUndefined();
+        expect(ended).toHaveBeenLastCalledWith(
+          expect.objectContaining({ skipBlockedBy: 'activity_unknown' })
+        );
+      });
+
+      it('runs the next tick when the owner wrote during the last check', async () => {
+        const harness = await start();
+        // The message lands while the first tick is still reading activity.
+        runner.mockImplementationOnce(async () => {
+          const arrivedAt = Date.now();
+          setHeartbeatOwnerMessageReader(() => arrivedAt);
+          return 'none';
+        });
+        await tick(harness, 'hb-1');
+        expect((await tick(harness, 'hb-2')).handled).toBeUndefined();
+        expect(ended).toHaveBeenLastCalledWith(
+          expect.objectContaining({ skipBlockedBy: 'owner_message' })
+        );
+      });
+
+      it('never skips without the opt-in line and makes no reads to decide', async () => {
+        const harness = await start(
+          prompt.replace('<!-- tlon-uses: heartbeat-skip-v1 -->\n', '')
+        );
+        const plain = body.replace(
+          '<!-- tlon-uses: heartbeat-skip-v1 -->\n',
+          ''
+        );
+        const ctx = {
+          runId: 'hb-0',
+          sessionKey: HB,
+          workspaceDir,
+          ...provenance('heartbeat'),
+        };
+        expect(
+          await harness.beforeAgentReply({ cleanedBody: plain }, ctx)
+        ).toBeUndefined();
+        expect(runner).not.toHaveBeenCalled();
+        await tick(harness, 'hb-1', { body: plain });
+        expect(
+          (await tick(harness, 'hb-2', { body: plain })).handled
+        ).toBeUndefined();
+        expect(ended).toHaveBeenLastCalledWith(
+          expect.objectContaining({ skipBlockedBy: 'disabled' })
+        );
+      });
+
+      it('never skips a tick that carries more than the configured prompt', async () => {
+        const harness = await start();
+        await tick(harness, 'hb-1');
+        const withEvent = `System: a command finished\n\n${body}`;
+        expect(
+          (await tick(harness, 'hb-2', { body: withEvent })).handled
+        ).toBeUndefined();
+        expect(ended).toHaveBeenLastCalledWith(
+          expect.objectContaining({ skipBlockedBy: 'not_plain_tick' })
+        );
+      });
+
+      it('ignores runs that are not heartbeats', async () => {
+        const harness = await start();
+        await tick(harness, 'hb-1');
+        runner.mockClear();
+        for (const trigger of ['user', 'cron']) {
+          expect(
+            await harness.beforeAgentReply(
+              { cleanedBody: body },
+              {
+                runId: `other-${trigger}`,
+                sessionKey: HB,
+                workspaceDir,
+                trigger,
+              }
+            )
+          ).toBeUndefined();
+        }
+        expect(runner).not.toHaveBeenCalled();
+      });
+
+      it('does not hand over owner activity read for the check once the grant is gone', async () => {
+        const harness = await start();
+        ownerMentions = 'a private mention';
+        const ctx = {
+          runId: 'hb-1',
+          sessionKey: HB,
+          workspaceDir,
+          ...provenance('heartbeat'),
+        };
+        await harness.beforeAgentReply({ cleanedBody: body }, ctx);
+        await harness.prepare({ prompt: body }, ctx);
+        noteCrossSessionSend({ sessionKey: HB }, 'sender');
+        const packet = (
+          (await harness.heartbeatEvidence({}, ctx)) as {
+            prependContext: string;
+          }
+        ).prependContext;
+        expect(packet).toContain('Owner activity (unavailable)');
+        expect(packet).not.toContain('a private mention');
+        expect(isSealedHeartbeatRun(ctx.runId)).toBe(false);
+      });
     });
 
     it.each(['activity mentions', 'activity unread'])(
