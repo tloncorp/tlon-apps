@@ -30,6 +30,7 @@
 /+  migration=harness-tlon-migrate
 /+  permissions=harness-tlon-permissions
 /+  story=harness-tlon-story, input=harness-tlon-input
+/+  attachment=harness-tlon-attachment
 /+  paths=harness-tlon-paths
 /+  observe=harness-observe
 /+  lens-codec=harness-tlon-lens
@@ -3469,6 +3470,7 @@
   =/  heard
     %:  normalize-heard:p
       our.bowl  now.bowl  policy  addressed:(introduce event)  actor-owner  alone-with
+      attached
     ==
   ?~  heard  ?:((lth ~(wyt by jobs) 64) %room %hold)
   ?.  (room to.input.u.heard)  ?:(owner-only.u.heard %drop %hold)
@@ -3598,6 +3600,13 @@
   |=  [group=flag:gv who=@p]
   ^-  ?
   (alone-with:~(. io:membership bowl) group who)
+::  +attached: the files, videos and voice memos of the message .event
+::  names, as lines for the model; '' when it has none or cannot be read
+::
+++  attached
+  |=  event=incoming-event:v8:a
+  ^-  @t
+  (heard:attachment (fall (mole |.((event-blob:messenger event))) ~))
 ::  The owner's setup request, read from its receipt, and the event as
 ::  admitted: a channel setup request counts as addressed to the bot.
 ::
@@ -3631,7 +3640,7 @@
     (introduce event)
   =/  input=(unit input:t)
     %+  bind
-      (normalize-heard:p our.bowl now.bowl policy addressed actor-owner alone-with)
+      (normalize-heard:p our.bowl now.bowl policy addressed actor-owner alone-with attached)
     |=([=input:t ?] input)
   ?~  input  cor
   =?  text.u.input  ?=(^ introduction)  prompt.u.introduction
@@ -3646,7 +3655,7 @@
             (worded:workspace-plan text.u.input)
         ==
       ~
-    =/  blob  (mole |.((dm-blob:messenger event)))
+    =/  blob  (mole |.((event-blob:messenger event)))
     ?~(blob ~ (tap:workspace-plan u.blob))
   =?  text.u.input  ?=(^ tapped)
     =/  posts  (mole |.((dm-recent:messenger actor.u.input)))

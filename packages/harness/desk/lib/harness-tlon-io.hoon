@@ -5,7 +5,8 @@
 /+  story=harness-tlon-story, profile=harness-tlon-profile,
     ht=harness-tools, publication=harness-tlon-publication,
     hist=harness-tlon-history, onboarding=harness-tlon-onboarding,
-    paths=harness-tlon-paths, authors=harness-tlon-author
+    paths=harness-tlon-paths, authors=harness-tlon-author,
+    message=harness-tlon-message-tool
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
 +$  card  card:agent:gall
@@ -198,18 +199,77 @@
     blob:+.post
   (sort rows |=([a=[at=@da *] b=[at=@da *]] (lth at.a at.b)))
 ::
-::  +dm-blob: the blob of the exact DM post an activity event names
+::  +event-blob: the blob of the exact message an activity event names
 ::
-++  dm-blob
+::    Activity does not carry blobs. Read only the exact native message,
+::    never a conversation-wide search that could attach somebody else's
+::    data, and a channel message only while it is live and by the event's
+::    author: a missing, deleted or unreadable message has no blob. A DM's
+::    id names its author.
+::
+++  event-blob
   |=  event=incoming-event:v8:a
   ^-  (unit @t)
-  ?.  &(?=(%dm-post -.event) ?=(%ship -.whom.event))  ~
-  =/  post=(may:v7:cv writ:v7:cv)
-    .^  (may:v7:cv writ:v7:cv)  %gx
-      (dm-post:read-path p.whom.event id.key.event)
+  =/  read  ~(. message bowl)
+  ?+  -.event  ~
+      %dm-post
+    ?.  ?=(%ship -.whom.event)  ~
+    =/  writ  (dm-writ p.whom.event key.event %light)
+    ?~  writ  ~
+    blob:+.u.writ
+  ::
+      %dm-reply
+    ?.  ?=(%ship -.whom.event)  ~
+    =/  parent  (dm-writ p.whom.event parent.event %heavy)
+    ?~  parent  ~
+    =/  reply  (dm-reply:read u.parent id.key.event)
+    blob:+.reply
+  ::
+      %post
+    ?.  (joined channel.event)  ~
+    =/  post  (find-post:read channel.event time.key.event)
+    ?~  post  ~
+    ?.  =(p.id.key.event (author-ship:authors author:+.+.u.post))  ~
+    blob:+.+.u.post
+  ::
+      %reply
+    ?.  (joined channel.event)  ~
+    ::  A deleted parent's replies cannot be read without crashing.
+    ?~  (find-post:read channel.event time.parent.event)  ~
+    =/  reply  (find-reply:read channel.event time.parent.event time.key.event)
+    ?~  reply  ~
+    ?.  =(p.id.key.event (author-ship:authors author:+.+.u.reply))  ~
+    blob:+.+.u.reply
+  ==
+::  +dm-writ: .who's live DM post at .key, with its replies when .mode is
+::  %heavy; ~ when it is missing or deleted
+::
+::    The exact-post scry crashes on a deleted post or a DM %chat lacks, so
+::    the post is read as a one-post page bounded just above its time.
+::
+++  dm-writ
+  |=  [who=@p key=message-key:a mode=?(%light %heavy)]
+  ^-  (unit writ:v7:cv)
+  =/  base=path  /(scot %p our.bowl)/chat/(scot %da now.bowl)
+  ?.  .^(? %gu (snoc base %$))  ~
+  ?.  .^(? %gu (weld base /dm/(scot %p who)))  ~
+  =/  page=paged-writs:v7:cv
+    .^  paged-writs:v7:cv  %gx
+      %+  weld  (dm-writs:read-path who)
+      /older/(scot %ud +(time.key))/1/[mode]/chat-paged-writs-4
     ==
-  ?:  ?=(%| -.post)  ~
-  blob:+.+.post
+  =/  found  (get:on:writs:v7:cv writs.page time.key)
+  ?.  ?=([~ %& *] found)  ~
+  ?.  =(id.key id.+.u.found)  ~
+  `+.u.found
+::  +joined: whether local %channels has .nest; its exact-message scries
+::  crash on a channel it lacks
+::
+++  joined
+  |=  nest=[kind=@tas ship=@p name=@tas]
+  ^-  ?
+  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  |
+  .^(? %gu (channel:read-path %v4 nest))
 ::
 ++  onboarding-request
   |=  event=incoming-event:v8:a
@@ -218,27 +278,8 @@
 ++  onboarding-data
   |=  event=incoming-event:v8:a
   ^-  (unit [prompt=@t timezone=(unit @t)])
-  ::  Activity does not carry blobs. Read only the exact native post, never a
-  ::  conversation-wide search that could attach somebody else's setup data.
-  ::  A channel post is read as a one-post page bounded just above its ID, as
-  ::  +bot-author reads it, and used only at that ID and by its author: a
-  ::  missing, deleted or unreadable post has no receipt.
-  ?+  -.event  ~
-      %dm-post
-    (parse:onboarding p.id.key.event (dm-blob event))
-      %post
-    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
-    ?.  .^(? %gu (channel:read-path %v4 channel.event))  ~
-    =/  page=paged-posts:v9:dv
-      .^  paged-posts:v9:dv  %gx
-        %+  weld  (channel-posts:read-path %v4 channel.event)
-        /older/(scot %ud +(time.key.event))/1/outline/channel-posts-4
-      ==
-    =/  post  (get:on-posts:v9:dv posts.page time.key.event)
-    ?.  ?=([~ %& *] post)  ~
-    ?.  =(p.id.key.event (author-ship:authors author:+.+.+.u.post))  ~
-    (parse:onboarding p.id.key.event blob:+.+.+.u.post)
-  ==
+  ?.  ?=(?(%dm-post %post) -.event)  ~
+  (parse:onboarding p.id.key.event (event-blob event))
 ::
 ++  history
   |=  to=destination:t

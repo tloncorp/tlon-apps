@@ -123,9 +123,13 @@
   ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>((silt ~[~bel]))
   ?:  ?=([%gx @ %chat @ %v4 %dm %'~dev' %writs %newest *] path)  `!>(invited)
   ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(events)
-  ::  Local %channels holds none of the posts, so none is a known bot's.
+  ::  Local %chat and %channels hold none of the posts read one at a
+  ::  time, so none is a known bot's or carries a blob.
   ?:  ?=([%gx @ %channels @ %v4 @ @ @ %posts *] path)
     `!>(*paged-posts:v9:dv)
+  ?:  ?=([%gx @ %channels @ %v5 @ @ @ %posts *] path)
+    `!>(*paged-posts:v10:dv)
+  ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %older *] path)  `!>(*paged-writs:v7:cv)
   ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
   ?:  ?=([%gx @ %harness @ %defaults %json ~] path)

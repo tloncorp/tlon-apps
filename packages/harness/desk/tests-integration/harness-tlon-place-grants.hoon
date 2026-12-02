@@ -81,7 +81,7 @@
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
   ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>(`(set @p)`~)
-  ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %newest *] path)  `!>(*paged-writs:v7:cv)
+  ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs ?(%newest %older) *] path)  `!>(*paged-writs:v7:cv)
   ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(events)
   ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
