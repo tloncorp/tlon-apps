@@ -1,6 +1,7 @@
 import {
   CommonActions,
   NavigationProp,
+  type ParamListBase,
   StackActions,
   useNavigation as useReactNavigation,
 } from '@react-navigation/native';
@@ -17,6 +18,7 @@ import { openExternalBotSettings } from '../utils/botSettings';
 
 import {
   TOP_LEVEL_DRAWER_ROUTES,
+  focusedTabPin,
   getActiveTopLevelDrawerRouteName,
   getActivityBackTargetName,
   getDesktopChannelRoute,
@@ -25,6 +27,7 @@ import {
   getDesktopPostRoute,
   isActivityBackTarget,
   screenNameFromChannelId,
+  tabShowsWorkspace,
 } from './routeHelpers';
 import { getTopLevelTabRoute } from './topLevelTabs';
 import {
@@ -91,6 +94,19 @@ export function useTypedReset() {
   return createTypedReset(navigation);
 }
 
+/** The routes of the outermost navigator above .navigation. */
+function getRootRoutes(navigation: NavigationProp<ParamListBase> | undefined) {
+  let current = navigation;
+  while (current?.getParent()) {
+    current = current.getParent();
+  }
+  return (current?.getState().routes ?? []) as ReadonlyArray<{
+    name: string;
+    key?: string;
+    state?: { index?: number; routes?: ReadonlyArray<{ name: string }> };
+  }>;
+}
+
 function useResetToChannel() {
   const navigation = useNavigation();
   const navigationRef = logic.useMutableRef(navigation);
@@ -121,7 +137,7 @@ function useResetToChannel() {
             ...channelOptions,
           },
         };
-        if (!backToGroupIndex || !groupId) {
+        if (!groupId) {
           reset([getTopLevelTabRoute('ChatList'), channelRoute]);
           return;
         }
@@ -140,11 +156,35 @@ function useResetToChannel() {
               : [{ name: 'GroupChannels' as const, params: { groupId } }]),
             channelRoute,
           ]);
-        // A workspace's index is its main chat.
-        store
-          .fetchGroup(groupId)
-          .catch(() => null)
-          .then((group) => resetOverIndex(logic.getProjectMainChat(group)?.id));
+        // A workspace's index is its main chat. When a pinned tab already
+        // shows it, the channel goes over the tabs as they are, whether or
+        // not the caller asked to come back to the index.
+        void Promise.all([
+          store.fetchGroup(groupId).catch(() => null),
+          db.getSettings().catch(() => null),
+        ]).then(([group, settings]) => {
+          const mainChatId = logic.getProjectMainChat(group)?.id;
+          const routes = getRootRoutes(navigationRef.current);
+          const tabs = routes.find((route) => route.name === 'MainTabs');
+          const pins = Array.isArray(settings?.tabBarPins)
+            ? settings.tabBarPins
+            : [];
+          if (
+            tabs &&
+            tabShowsWorkspace(focusedTabPin(routes, pins), groupId, mainChatId)
+          ) {
+            reset([
+              tabs as ResetRouteConfig<CombinedParamList>,
+              ...(channelId === mainChatId ? [] : [channelRoute]),
+            ]);
+            return;
+          }
+          if (backToGroupIndex) {
+            resetOverIndex(mainChatId);
+          } else {
+            reset([getTopLevelTabRoute('ChatList'), channelRoute]);
+          }
+        });
       } else {
         const tab = getTab(navigationRef.current, lastOpenTab);
         logger.log('resetToChannel', { tab, channelId, options });

@@ -12,8 +12,11 @@ import {
   useProjectMainChat,
 } from '../../hooks/useProjectWorkspace';
 import { useShownTabBarPins } from '../../hooks/useTabBarPins';
-import { getProjectChannelStack } from '../../navigation/routeHelpers';
-import { PINNED_TABS } from '../../navigation/topLevelTabs';
+import {
+  focusedTabPin,
+  getProjectChannelStack,
+  tabShowsWorkspace,
+} from '../../navigation/routeHelpers';
 import type { RootStackParamList } from '../../navigation/types';
 import { useRootNavigation, useTypedReset } from '../../navigation/utils';
 import { ChatOptionsProvider, useIsAdmin } from '../../ui';
@@ -111,14 +114,16 @@ function ProjectPanelContent({
         const { routes } = navigation.getState();
         // A pinned tab can show the main chat under everything opened from
         // it, even when the panel was opened from a channel above the tab.
-        const tabPin = focusedTabPin(routes, pins);
         reset(
           getProjectChannelStack(routes, {
             groupId,
             mainChatId,
             channelId: channel.id,
-            mainChatInTab:
-              !!tabPin && (tabPin === groupId || tabPin === mainChatId),
+            mainChatInTab: tabShowsWorkspace(
+              focusedTabPin(routes, pins),
+              groupId,
+              mainChatId
+            ),
           })
         );
       });
@@ -259,20 +264,4 @@ function ProjectPanelContent({
       ) : null}
     </ChatOptionsProvider>
   );
-}
-
-type RouteLike = {
-  name: string;
-  state?: { index?: number; routes?: ReadonlyArray<{ name: string }> };
-};
-
-/** What the focused pinned tab under the stack shows, if one is focused. */
-function focusedTabPin(
-  routes: ReadonlyArray<RouteLike>,
-  pins: readonly string[]
-): string | undefined {
-  const tabs = routes.find((route) => route.name === 'MainTabs')?.state;
-  const focused = tabs?.routes?.[tabs.index ?? 0]?.name;
-  const slot = (PINNED_TABS as readonly string[]).indexOf(focused ?? '');
-  return slot >= 0 ? pins[slot] : undefined;
 }

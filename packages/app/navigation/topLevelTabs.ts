@@ -1,5 +1,6 @@
 import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 
+import { PINNED_TABS } from './routeHelpers';
 import type { RootStackParamList, TopLevelTabParamList } from './types';
 
 export type TopLevelTabName = keyof TopLevelTabParamList;
@@ -34,7 +35,7 @@ export const TOP_LEVEL_TABS = {
   { title: string; analyticsLabel: string }
 >;
 
-export const PINNED_TABS = ['PinnedTab1', 'PinnedTab2', 'PinnedTab3'] as const;
+export { PINNED_TABS };
 
 /** A tab that shows a channel itself: the bot's, or a pinned one. */
 export function isChannelTab(name: string) {

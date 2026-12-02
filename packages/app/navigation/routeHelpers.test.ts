@@ -8,7 +8,9 @@ import {
   getDesktopGroupInvitePreviewProps,
   getDesktopGroupInviteRoute,
   getDesktopPostRoute,
+  focusedTabPin,
   getProjectChannelStack,
+  tabShowsWorkspace,
   isActivityBackTarget,
 } from './routeHelpers';
 
@@ -442,5 +444,35 @@ describe('getProjectChannelStack', () => {
       { name: 'Channel', params: { channelId: mainChatId, groupId } },
       { name: 'Channel', params: { channelId: target, groupId } },
     ]);
+  });
+});
+
+describe('pinned tabs under the stack', () => {
+  const pins = ['~zod/kitchen', 'notes/~zod/quotes'];
+  const withTab = (name: string) => [
+    {
+      name: 'MainTabs',
+      state: { index: 1, routes: [{ name: 'ChatList' }, { name }] },
+    },
+    { name: 'Channel' },
+  ];
+
+  test('reads the pin of the focused pinned tab', () => {
+    expect(focusedTabPin(withTab('PinnedTab1'), pins)).toBe('~zod/kitchen');
+    expect(focusedTabPin(withTab('PinnedTab2'), pins)).toBe(
+      'notes/~zod/quotes'
+    );
+    expect(focusedTabPin(withTab('Settings'), pins)).toBeUndefined();
+    expect(focusedTabPin([{ name: 'Channel' }], pins)).toBeUndefined();
+  });
+
+  test('a tab shows the workspace when it pins it or its main chat', () => {
+    const main = 'chat/~zod/general';
+    expect(tabShowsWorkspace('~zod/kitchen', '~zod/kitchen', main)).toBe(true);
+    expect(tabShowsWorkspace(main, '~zod/kitchen', main)).toBe(true);
+    expect(tabShowsWorkspace('notes/~zod/quotes', '~zod/kitchen', main)).toBe(
+      false
+    );
+    expect(tabShowsWorkspace(undefined, '~zod/kitchen', main)).toBe(false);
   });
 });

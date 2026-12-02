@@ -328,3 +328,31 @@ export function getProjectChannelStack<R extends StackRouteLike>(
       : [...tabs, channelRoute(mainChatId)];
   return channelId === mainChatId ? base : [...base, channelRoute(channelId)];
 }
+
+/** The tab bar's pinned tabs, in order. */
+export const PINNED_TABS = ['PinnedTab1', 'PinnedTab2', 'PinnedTab3'] as const;
+
+type TabRouteLike = {
+  name: string;
+  state?: { index?: number; routes?: ReadonlyArray<{ name: string }> };
+};
+
+/** The pin the focused tab under the stack shows, if a pinned tab is focused. */
+export function focusedTabPin(
+  routes: ReadonlyArray<TabRouteLike>,
+  pins: readonly string[]
+): string | undefined {
+  const tabs = routes.find((route) => route.name === 'MainTabs')?.state;
+  const focused = tabs?.routes?.[tabs.index ?? 0]?.name;
+  const slot = (PINNED_TABS as readonly string[]).indexOf(focused ?? '');
+  return slot >= 0 ? pins[slot] : undefined;
+}
+
+/** Whether a tab's pin shows this workspace's main chat. */
+export function tabShowsWorkspace(
+  pin: string | undefined,
+  groupId: string,
+  mainChatId: string | undefined
+) {
+  return !!pin && (pin === groupId || pin === mainChatId);
+}
