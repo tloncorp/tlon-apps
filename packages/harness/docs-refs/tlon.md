@@ -542,25 +542,32 @@ each message has the history reader's 800-byte text limit. A snapshot over
 budget omits its oldest messages. Commands do not retrieve or interpret this
 material. DMs receive no automatic cross-message context.
 
-In a project workspace the reference begins with the project's rules. A project
-is a group whose blob, the app's workspace config, has `version` 2 and `layout`
-`project`. The rules name the group, its main chat, its other channels and the
-channels pinned to the main chat, and say when to use another channel and when to
-suggest one. They depend on the bot's role: an admin may make a channel once its
-owner says yes, and any other member only suggests one. The wording is the hand's
-own. Channel titles are quoted and called data, at most 40 bytes each, and channels
-with reader roles are never named, in a restricted channel either. A main chat the
-config names that is gone, restricted or not a chat falls back to the first open chat
-in the group's order; a project with no open chat has no rules.
+In a workspace channel the reference begins with the workspace's rules. Every
+group is a workspace: the app opens it on a main chat and keeps its other channels
+in a side nav. The group's blob, the app's workspace config at `version` 2, may name
+the main chat (`mainChat`) and the channels pinned to it (`pins`); without one the
+defaults hold. The rules name the group, its main chat, its other channels and its
+pins, and say when to use another channel. They depend on the bot's role: an admin
+makes a channel when the same kind of content keeps coming up and says so, and any
+other member only suggests one. The wording is the hand's own. Channel titles are
+quoted and called data, at most 40 bytes each, and channels with reader roles are
+never named, in a restricted channel either. A main chat the config names that is
+gone, restricted or not a chat falls back to the first open chat in the group's
+order; a workspace with no open chat has no rules.
 
 The rules are part of the reference, so they grant nothing. They are at most 1,500
 bytes: the head drops a reference over 8,192 bytes whole, and together with the
 recent messages they fit. They go to channel and thread conversations that hold the
 Tlon grant, and say that only the owner can have the bot post elsewhere or make a
-channel. A group the bot has not joined, a channel two groups list, a blob over 64 KB
-or one that cannot be read gives none. Neither does a Groups desk from before the
-blob, which is checked for the mark of the read that carries it; asking such a Groups
-for that read would crash the event.
+channel. A group the bot has not joined, a channel two groups list, or a blob over
+64 KB or one that cannot be read gives the defaults. A Groups desk from before the
+blob gives no rules; it is checked for the mark of the read that carries the blob,
+since asking such a Groups for that read would crash the event.
+
+`delete_channel` refuses a workspace's main chat: the one the config names while it
+is still a chat in the group, else the group's first chat in order. An admin makes
+another chat the main chat in the app first. A Groups desk from before the blob has
+no main chat to protect.
 
 A ship that has a Contacts nickname is shown with it, as `~ship (Nickname)`:
 in the prefix that names a channel message's speaker, and as the author of each

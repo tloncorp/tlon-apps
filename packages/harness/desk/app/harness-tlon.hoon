@@ -1690,6 +1690,10 @@
     %+  finish-tool
       id
     'error: another native hook change is pending; inspect it before changing hooks again'
+  ?:  &(=(`[%s 'delete_channel'] action) (deletes-main-chat u.parsed))
+    %+  finish-tool
+      id
+    'rejected: that channel is its workspace\'s main chat, which the app opens on. An admin has to make another chat the main chat in the app before it can be deleted.'
   ?:  |(=(`[%s 'upload_image'] action) =(`[%s 'upload_file'] action))
     ?:  (has:tlon-spec u.parsed 'path')  (start-file-upload id u.parsed)
     (start-upload id u.parsed)
@@ -2520,8 +2524,8 @@
   =/  both  (rap 3 u.rules '\0a\0a' u.reference ~)
   ::  The head drops a reference over 8,192 bytes whole.
   ?:((gth (met 3 both) 8.192) reference `both)
-::  +project-rules: the rules of the project .nest is in, for a conversation
-::  holding the tool they speak of
+::  +project-rules: the rules of the workspace .nest is in, for a
+::  conversation holding the tool they speak of
 ::
 ++  project-rules
   |=  [=nest:dv =lane:t]
@@ -2531,6 +2535,24 @@
   ?~  groups  ~
   =/  found  (find:project-rule our.bowl u.groups nest)
   ?~(found ~ `(rules:project-rule u.found))
+::  +deletes-main-chat: whether a delete_channel call names its workspace's
+::  main chat. A Groups without blobs has none to protect.
+::
+++  deletes-main-chat
+  |=  args=json
+  ^-  ?
+  ?.  ?=([%o *] args)  |
+  =/  raw  (~(get by p.args) 'channel')
+  ?.  ?=([~ %s *] raw)  |
+  =/  nest  (read-nest:project-rule p.u.raw)
+  ?~  nest  |
+  =/  groups  project-groups
+  ?~  groups  |
+  %+  lien  ~(val by u.groups)
+  |=  =group:v11:gv
+  ?&  (~(has by channels.group) u.nest)
+      =(`u.nest (main-chat:project-rule group))
+  ==
 ::  +project-groups: every group with its blob, which Groups reads out from
 ::  its third version of the path on. A read it does not serve would crash
 ::  the event, so its desk is asked for that version's mark first.

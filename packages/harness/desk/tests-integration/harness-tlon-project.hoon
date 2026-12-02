@@ -1,5 +1,5 @@
-::  Full adapter, synthetic scries only. A turn is told a project's rules only
-::  in a project, and an ordinary turn's context is what it was.
+::  Full adapter, synthetic scries only. A turn in a workspace channel is told
+::  the workspace's rules when it holds the tool they speak of.
 ::  -test /=harness=/tests-integration/harness-tlon-project
 /-  t=harness-tlon, h=harness, hh=harness-hand, gv=groups-ver, a=activity-ver
 /+  *test-agent, ht=harness-tools
@@ -9,8 +9,8 @@
 ++  nest  ^-  nest:gv  [%chat ~nec %general]
 ++  fixture
   |=  tools=(list tool-grant:h)
-  ^-  state-7:t
-  =/  s=state-7:t  *state-7:t
+  ^-  state-8:t
+  =/  s=state-8:t  *state-8:t
   %=  s
     owner-initialized  1
     policy             [& `~nec ~ %mentions ~ ~ ~ ~]
@@ -27,7 +27,7 @@
   %-  my
   :~  [[~nec %kitchen] group(blob blob, seats (my ~[[~zod [~ ~2026.9.9]]]))]
   ==
-++  project  `'{"version":2,"layout":"project"}'
+++  config  `'{"version":2,"mainChat":"chat/~nec/general"}'
 ::  .groups is what Groups serves; ~ is a Groups from before the blob, whose
 ::  read would crash the event.
 ++  context
@@ -57,23 +57,23 @@
   ;<  *  bind:m  (do-load adapter `!>((fixture tools)))
   ;<  =cage  bind:m  (got-peek /x/context/sid/binding)
   (pure:m !<((unit @t) q.cage))
-++  test-a-project-turn-is-told-its-rules
+++  test-a-workspace-turn-is-told-its-rules
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  got=(unit @t)  bind:m  (context ~[%tlon] `(group project))
-  (ex-equal !>(&) !>(&(?=(^ got) (find-sub:ht 'Project rules' u.got))))
-++  test-an-ordinary-workspace-turn-is-unchanged
+  ;<  got=(unit @t)  bind:m  (context ~[%tlon] `(group config))
+  (ex-equal !>(&) !>(&(?=(^ got) (find-sub:ht 'Workspace rules' u.got))))
+++  test-a-workspace-without-a-config-is-told-them-too
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  got=(unit @t)  bind:m  (context ~[%tlon] `(group ~))
-  (ex-equal !>(got) !>(`(unit @t)`~))
+  (ex-equal !>(&) !>(&(?=(^ got) (find-sub:ht 'Workspace rules' u.got))))
 ++  test-a-conversation-without-the-tool-is-told-nothing
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  got=(unit @t)  bind:m  (context ~ `(group project))
+  ;<  got=(unit @t)  bind:m  (context ~ `(group config))
   (ex-equal !>(got) !>(`(unit @t)`~))
 ++  test-a-groups-without-blobs-is-never-read
   %-  eval-mare
