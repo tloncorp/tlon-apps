@@ -35,16 +35,18 @@ can itself contain sensitive data; it inherits its conversation's authority.
 `harness-corpus-index` uses standard Hoon maps/sets, 4,096-document segments,
 a term-to-segment directory, ordered `mop` postings and native `in`/`on`
 operations. Indexing drops common English stopwords and >64-byte tokens, and
-indexes both full `-`/`_`-joined compounds and their ≥2-byte sub-parts so
-identifiers like `canary-rollback-drill` match by whole token or part.
-Matching requires all query terms (AND) first; when strict AND returns no hits
-for 2–6 query terms, a bounded soft-AND fallback retries dropping one query
-term at a time while keeping all structured filters strictly enforced. Exact
-terms do not expand; missing terms may use bounded two-byte prefix buckets and
-edit-distance-one candidates.
-Structured facets (`:k:` kind, `:a:` actor, `:t:` tool, `:s:` scope, and `:all`)
+splits non-`@p` `-`/`_`-joined compounds at both index and query time so
+identifiers like `canary-rollback-drill` match by whole token or part without
+duplicating postings. Matching requires all query terms (AND) first; when strict
+AND returns no hits for 2–6 query terms, a bounded soft-AND fallback retries
+dropping one query term at a time while keeping all structured filters strictly
+enforced. Exact terms do not expand; missing terms may use bounded two-byte
+prefix buckets and edit-distance-one candidates.
+Structured facets (`:k:` kind, `:a:` actor, `:t:` tool, `:s:` scope)
 share the same segment postings and directory without entering prefix buckets, so
-fuzzy text expansion never matches metadata. Time-range bounds (`after`/`before`,
+fuzzy text expansion never matches metadata. Time-range-only queries union the
+five `:k:` kind postings per segment instead of storing an extra `:all` posting
+per document. Time-range bounds (`after`/`before`,
 accepting `YYYY-MM-DD` or RFC3339 timestamps with `Z` or explicit UTC offsets)
 slice postings in $O(\log 4096)$ per candidate segment via `lot:on-posting`. Query
 merging retains only one page, and fuzzy lookup does not materialize its entire

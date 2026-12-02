@@ -285,10 +285,10 @@
 ::
 ++  test-time-range-only-search-respects-inclusive-bounds-and-pagination
   =/  idx=index:sidx  *index:sidx
-  =.  idx  (put-document:sidx idx [0v1 1 ~] ~2026.3.1 '~zod' ~['first'])
-  =.  idx  (put-document:sidx idx [0v1 2 ~] ~2026.3.2 '~zod' ~['second'])
-  =.  idx  (put-document:sidx idx [0v1 3 ~] ~2026.3.3 '~zod' ~['third'])
-  =.  idx  (put-document:sidx idx [0v1 4 ~] ~2026.3.4 '~zod' ~['fourth'])
+  =.  idx  (put-document-faceted:sidx idx [0v1 1 ~] ~2026.3.1 '~zod' ~['first'] ~[':k:message'])
+  =.  idx  (put-document-faceted:sidx idx [0v1 2 ~] ~2026.3.2 '~zod' ~['second'] ~[':k:message'])
+  =.  idx  (put-document-faceted:sidx idx [0v1 3 ~] ~2026.3.3 '~zod' ~['third'] ~[':k:message'])
+  =.  idx  (put-document-faceted:sidx idx [0v1 4 ~] ~2026.3.4 '~zod' ~['fourth'] ~[':k:message'])
   =/  first-page=page:gs
     (search-filtered:sidx idx '' [`~2026.3.2 `~2026.3.3 ~ ~ ~] ~ 1 ~)
   =/  second-page=page:gs

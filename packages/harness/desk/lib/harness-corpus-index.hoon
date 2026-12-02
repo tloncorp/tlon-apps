@@ -54,9 +54,9 @@
         =/  part=@t  (crip (flop cur))
         $(chars t.chars, cur ~, parts ?:(=(part word) parts [part parts]))
       $(chars t.chars, cur [i.chars cur])
-::  Single-pass corpus indexer: drops stopwords and >64-byte tokens and emits
-::  >=2-byte sub-parts of hyphen/underscore compounds without re-tripping words.
-::  +tokenize stays unchanged for shared callers such as harness-memory-index.
+::  Single-pass corpus indexer: drops stopwords and >64-byte tokens and splits
+::  non-@p hyphen/underscore compounds into sub-parts (without storing both
+::  the compound and its parts). +tokenize stays unchanged for shared callers.
 ++  index-terms
   |=  texts=(list @t)
   ^-  (set @t)
@@ -66,52 +66,32 @@
 ++  index-text
   |=  [text=@t terms=(set @t)]
   ^-  (set @t)
-  =/  put-part
+  =/  put-term
     |=  [rev=tape acc=(set @t)]
     ^-  (set @t)
     ?~  rev  acc
-    =/  p=@t  (crip (flop rev))
-    ?:  |((lth (met 3 p) 2) (gth (met 3 p) max-term-bytes) (~(has in stopwords) p))
-      acc
-    (~(put in acc) p)
-  =/  flush
-    |=  [rev=tape part=tape compound=? acc=(set @t)]
-    ^-  (set @t)
-    ?~  rev  acc
     =/  w=@t  (crip (flop rev))
-    ?:  (gth (met 3 w) max-term-bytes)  acc
-    =?  acc  !(~(has in stopwords) w)
-      (~(put in acc) w)
-    ?.  compound  acc
-    (put-part part acc)
+    ?:  |((gth (met 3 w) max-term-bytes) (~(has in stopwords) w))
+      acc
+    (~(put in acc) w)
   =/  chars=tape  (trip (lower-text text))
   =|  word=tape
-  =|  part=tape
-  =/  compound=?  |
+  =/  patp=?  |
   |-  ^-  (set @t)
-      ?~  chars  (flush word part compound terms)
+      ?~  chars  (put-term word terms)
       =/  c=@  i.chars
-      ?:  |(=('-' c) =('_' c))
-        =/  next-terms=(set @t)
-          ?:(?=(~ word) terms (put-part part terms))
-        $(chars t.chars, word [c word], part ~, compound &, terms next-terms)
+      ?:  &(!patp |(=('-' c) =('_' c)))
+        $(chars t.chars, word ~, terms (put-term word terms))
       ?:  (term-char c)
-        $(chars t.chars, word [c word], part [c part])
-      %=  $
-        chars  t.chars
-        word  ~
-        part  ~
-        compound  |
-        terms  (flush word part compound terms)
-      ==
+        =/  next-patp=?  |(patp &(?=(~ word) =('~' c)))
+        $(chars t.chars, word [c word], patp next-patp)
+      $(chars t.chars, word ~, patp |, terms (put-term word terms))
 ++  query-needles
   |=  query=@t
   ^-  (list @t)
-  =/  raw=(list @t)  ~(tap in (tokenize-text query))
-  =/  kept=(list @t)
-    %+  skim  raw
-    |=(w=@t &((lte (met 3 w) max-term-bytes) !(~(has in stopwords) w)))
-  ?~(kept raw kept)
+  =/  kept=(list @t)  ~(tap in (index-terms ~[query]))
+  ?^  kept  kept
+  ~(tap in (tokenize-text query))
 ::  Lowercase ASCII and split text into useful search terms.  Non-ASCII bytes
 ::  are retained as term bytes, so literal UTF-8 searches work even though
 ::  full Unicode case folding is intentionally out of scope for this index.
@@ -211,7 +191,7 @@
   ::  stay out of +prefixes so fuzzy text expansion never matches metadata.
   =^  active  idx
     =/  remaining=(list @t)
-      [':all' (cat 3 ':s:' (scot %uv scope.ref)) facets]
+      [(cat 3 ':s:' (scot %uv scope.ref)) facets]
     |-  ^-  [segment index]
         ?~  remaining  [active idx]
         =/  facet=@t  i.remaining
@@ -324,7 +304,7 @@
     [~[(cat 3 ':s:' (scot %uv i.only))] facet-groups]
   =/  groups=(list (list @t))  (weld term-groups facet-groups)
   =?  groups  ?=(~ groups)
-    ~[~[':all']]
+    ~[~[':k:message' ':k:context' ':k:tool' ':k:summary' ':k:note']]
   =/  strict=page:gs  (run-groups idx groups filter after limit allowed)
   ?:  ?=(^ hits.strict)  strict
   ::  Bounded soft-AND fallback: when strict AND yields no matches globally for
@@ -557,7 +537,8 @@
         ?:  &((gte byte 128) (lte byte 191))  $(start +(start))
         start
   =/  snippet  (make-snippet ~[(rsh [3 start] text)])
-  =/  matched  ~(tap in (~(int in terms) (tokenize-text snippet)))
+  =/  matched
+    ~(tap in (~(int in terms) (~(uni in (tokenize-text snippet)) (index-terms ~[snippet]))))
   [?:(=(0 start) snippet (cat 3 '...' snippet)) matched start]
 ::  Walk left-to-right (the reverse of +tap order), stopping at the limit.
 ::  Fuzzy expansion depends on this order; do not materialize the whole set.
