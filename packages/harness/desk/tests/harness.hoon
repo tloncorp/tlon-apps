@@ -405,7 +405,12 @@
     ==
   =/  recovering=(list event:h)
     [summary planned (failed-turn 'http error 413: request too large')]
+  =/  halted=(list event:h)
+    :*  summary  planned  [%halted 'context budget: no room']
+        (failed-turn 'http error 413: request too large')
+    ==
   ;:  weld
+      (expect-eq !>(~) !>(turn:(play:hl halted)))
       (expect-eq !>(~) !>(turn:(play:hl typed-compact)))
       (expect-eq !>(~) !>(turn:(play:hl marked)))
       (expect-eq !>(~) !>(turn:(play:hl overflowed)))

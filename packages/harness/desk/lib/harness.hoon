@@ -161,7 +161,9 @@
     ::  A retry after a failure begins a new turn; one during a turn joins it.
     ::
     %retried  view(err ~, cancelled ~, turn ?^(err.view ~ turn.view))
-    %halted  view(pending ~, err `reason.event)
+    ::  A halt ends the turn: a compaction started after it is not the turn's.
+    ::
+    %halted  view(pending ~, err `reason.event, turn ~)
       %forked
     %=  view
       turn  ~
