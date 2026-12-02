@@ -12,20 +12,33 @@
   |=  [stored=stored-view:h defaults=config:h]
   ^-  view:h
   [config.stored stored(config (fill:head config.stored defaults))]
-::  The view a turn's next model request uses. A turn keeps the model
-::  settings its first request used, whatever changed since; instructions and
-::  tools are read as they are now.
+::  The session's settings as everything acting for it now reads them. A
+::  turn keeps the model settings its first model request used, whatever was
+::  chosen since; a session between turns, and instructions and tools at any
+::  time, read as they are now. .own stays the recorded choice.
 ::
 ++  resolve-turn
   |=  [stored=stored-view:h defaults=config:h log=(list event:h)]
   ^-  view:h
   =/  view  (resolve-view stored defaults)
+  ?.  (in-flight stored)  view
   =/  started  (turn-start log)
   ?~  started  view
   view(config (fill:head own.view(model `(model-of:head u.started)) defaults))
-::  The route of the first model request of the turn in flight: since the
-::  newest admitted input or explicit retry, the oldest turn request's route.
-::  Fallback requests of the turn are newer, so the first is the one chosen.
+::  Whether a turn is under way: a request or tool is out, or an input or tool
+::  result still waits for the model. An answer, a failure or a stop ends it.
+::
+++  in-flight
+  |=  view=stored-view:h
+  ^-  ?
+  ?:  |(?=(^ pending.view) !=(~ wait.view))  &
+  ?:  |(?=(^ err.view) ?=(^ cancelled.view))  |
+  ?~  items.view  |
+  !?=([%assistant * ~] (rear items.view))
+::  The route of the first model request of the turn in flight. The turn
+::  began at the newest admitted input or explicit retry made while no turn
+::  was under way; one made during a turn joins it. Fallback requests of the
+::  turn are newer than its first, so the oldest turn request's route wins.
 ::
 ++  turn-start
   |=  log=(list event:h)
@@ -34,7 +47,10 @@
   =|  first=(unit config:h)
   |-  ^-  (unit config:h)
   ?~  log  first
-  ?:  ?=(?(%input-received %input-admitted %retried) -.i.log)  first
+  ?:  ?&  ?=(?(%input-received %input-admitted %retried) -.i.log)
+          !(in-flight (play:head t.log))
+      ==
+    first
   ?:  ?=(%llm-routed -.i.log)
     $(log t.log, routes (~(put by routes) req.i.log config.i.log))
   ?.  &(?=(%llm-requested -.i.log) =(%turn kind.i.log))  $(log t.log)
@@ -105,7 +121,8 @@
   =*  route  config.i.dispatched
   ?.  &(=(url.route url.config.view) =(model.route model.config.view))  ~
   ::  The request used the routed settings, whatever the session recorded.
-  =/  sent  (resolve-view (play:head dispatched) route)
+  =/  played  (play:head dispatched)
+  =/  sent  (resolve-view played(model.config ~) route)
   =.  memory.sent  memory.view
   =.  tools.config.sent  tools.config.view
   `(estimate:provider sent %turn skills)
@@ -113,7 +130,7 @@
 ++  inspect
   |=  [=session:h skills=(map @t skill:h) defaults=config:h]
   ^-  [revision=@ud =view:h next=(unit step:h)]
-  =/  =view:h  (resolve-view (play:head log.session) defaults)
+  =/  =view:h  (resolve-turn (play:head log.session) defaults log.session)
   [(lent log.session) view (next view skills log.session)]
 ::
 ++  branch

@@ -2769,12 +2769,13 @@
   =.  wake.knowledge  deadline
   ?~  deadline  [cards state]
   [(snoc cards [%pass /memory-work/(scot %da u.deadline) %arvo %b %wait u.deadline]) state]
-::  +replay: a session's view as its next request would see it.
+::  +replay: a session's view as its next request would see it. During a
+::  turn, that is the turn's model settings.
 ::
 ++  replay
   |=  log=(list event:h)
   ^-  view:h
-  (resolve-view:hs (play:hl log) defaults)
+  (resolve-turn:hs (play:hl log) defaults log)
 ++  memory-view
   |=  [sid=session-id:h view=view:h]
   ^-  view:h

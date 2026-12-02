@@ -376,6 +376,42 @@
   ;<  ~  bind:m  (ex-equal !>((model-sent first)) !>('old'))
   ;<  ~  bind:m  (ex-equal !>((model-sent second)) !>('old'))
   (ex-equal !>((model-sent next)) !>('reconfigured'))
+::  A retry while the turn still waits on its tool restarts nothing, so it
+::  does not begin a new turn.
+::
+++  reconfigure-and-retry
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  params  '{"sessionId":"fixture","config":{"model":"reconfigured","system":"Session system.","tools":["web"]}}'
+  ;<  *  bind:m  (do-rpc 1 'harness/session/configure' params)
+  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
+++  test-a-retry-during-a-tool-wait-does-not-begin-a-new-turn
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  [first=http-card:renew second=http-card:renew next=http-card:renew]  bind:m
+    (turn-around reconfigure-and-retry)
+  ;<  ~  bind:m  (ex-equal !>((model-sent second)) !>('old'))
+  (ex-equal !>((model-sent next)) !>('reconfigured'))
+::  Mid-turn, a client reads the new choice as the session's own and the
+::  turn's model as the one in use.
+::
+++  test-a-read-during-a-turn-shows-the-new-choice-and-the-turns-model
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  sent=(list card)  bind:m  (do-send 'Fetch the page')
+  =/  first  (snag 0 (requests sent))
+  ;<  *  bind:m  (do-arvo wire.first [%iris %http-response calls-a-tool])
+  =/  params  '{"sessionId":"fixture","config":{"model":"reconfigured","system":"Session system.","tools":["web"]}}'
+  ;<  *  bind:m  (do-rpc 1 'harness/session/configure' params)
+  ;<  read=(list card)  bind:m  (do-rpc 2 'harness/session/config' '{"sessionId":"fixture"}')
+  =/  record  (result read)
+  ;<  ~  bind:m  (ex-equal !>((get:j record 'model')) !>(`(unit json)`[~ %s 'reconfigured']))
+  =/  in-use  (need (get:j record 'model-in-use'))
+  (ex-equal !>((get:j in-use 'model')) !>(`(unit json)`[~ %s 'old']))
 ::  The parent has asked for a subagent and waits for it.
 ::
 ++  parent-log

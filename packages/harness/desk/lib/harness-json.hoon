@@ -70,14 +70,15 @@
       ['max-context' (numb:enjs:format max-context.config)]
       ['tools' %a (turn tools.config grant-json)]
   ==
-::  A session's configuration as a client reads and sends it back. Without
-::  model settings of its own, the model fields are left out, so sending the
-::  record back does not pin it; model-in-use names the model either way.
+::  A session's configuration as a client reads and sends it back. The model
+::  fields are its own choice, and left out without one, so sending the
+::  record back does not pin it; model-in-use names the model in use, which a
+::  turn under way keeps until it ends.
 ::
 ++  session-config-json
   |=  [own=session-config:h in-use=config:h]
   ^-  json
-  =/  base  (config-json in-use)
+  =/  base  (config-json (fill:hl own in-use))
   ?>  ?=(%o -.base)
   =?  p.base  ?=(~ model.own)
     %-  malt
