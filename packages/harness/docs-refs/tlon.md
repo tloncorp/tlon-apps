@@ -234,7 +234,9 @@ The same grant also covers:
   storage settings, signing, durable receipts and bounded transfer handling.
   They add ship-wide access and non-image files. A `path` is a ship-local Clay
   `/desk/path/ext`, requires an additional matching Clay read grant, and never
-  invokes a desk-defined converter. It is not a host operating-system path.
+  invokes a desk-defined converter. It is not a host operating-system path. A
+  turn in a Tlon conversation holds no Clay grant; a scheduled run holds one
+  only if its schedule saved it.
   The current-conversation `tlon_upload_image` is separately available.
   URL sources retain HTTPS/no-redirect restrictions; all uploads are capped at
   8 MiB and may be public under the configured storage policy.
@@ -1133,7 +1135,12 @@ approval commands above, with these differences.
   An owner turn in the owner's own DM with the bot has administrative authority
   and gets the live catalog whatever the saved tools say, except `run_js`, which
   needs `code` saved on the conversation. In a channel, the saved tools limit the
-  owner too.
+  owner too. No turn in a Tlon conversation, the owner's DM included, is
+  offered Clay, skill authoring (`propose_skill`, `rehearse_skill`,
+  `commit_skill`, `discard_skill`), the peer tools or the internal `workspace`
+  tool, whatever its tools say; `write_skill` and `delete_skill` stay. A
+  schedule keeps the tools it saved (see
+  [Scheduled Tasks](#scheduled-tasks-in-tlon-messenger)).
 - Trusted ships can chat with no tools; each grant is explicit.
   MCP entries grant individual registered server IDs, for example
   `{"mcp":"calendar"}` in the `tools` array. Registering another server never
@@ -1143,7 +1150,8 @@ approval commands above, with these differences.
   owner is paused.
 - A ship other than the owner, in a Tlon conversation or as a peer, is never
   offered `tlon` or `run_js`, and a call to either is refused, whatever its
-  grants say. Granting either to it has no effect. A session bound to another
+  grants say. Granting either to it has no effect. Nor can it list or call the
+  MCP server named `owner`, whatever its grants say. A session bound to another
   hand gets the tools its adapter configures (see
   [hands](hands.md#binding-and-authority)).
 - A message from a ship without access never starts a turn, and neither does
@@ -1980,10 +1988,11 @@ owner holds, the new owner's DM and channels the hand can open. A create
 still waiting for its conversation when the owner changes is refused.
 
 A job created in the owner's DM before the owner has written there runs
-without `%skill-write` and `%author`, as one made in a channel does: a
-conversation counts as social until its owner's own message makes it
-administrative, and a job keeps the tools it was created with. One created
-after an owner message there has them.
+without `%skill-write`, as one made in a channel does: a conversation counts
+as social until its owner's own message makes it administrative, and a job
+keeps the tools it was created with. One created after an owner message there
+has it. A job created in a Tlon conversation saves none of the families that
+conversation is not offered; a job that saved them keeps them.
 
 Known limits: pausing cancels, and a cancelled job cannot be resumed; an
 `every` must have a cron expression; test runs are not supported; a zone's
