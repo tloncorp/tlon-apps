@@ -86,6 +86,14 @@ type AgentHook = (
   }
 ) => unknown;
 
+type HeartbeatContribution = {
+  prependContext?: string;
+  appendContext?: string;
+};
+type HeartbeatHook = (
+  ...args: Parameters<AgentHook>
+) => HeartbeatContribution | void | Promise<HeartbeatContribution | void>;
+
 type TlonTool = {
   name: string;
   description: string;
@@ -114,6 +122,7 @@ function registerEntry(
 ) {
   const hooks = new Map<string, unknown>();
   const gatewayStarts: AgentHook[] = [];
+  const heartbeatHooks: HeartbeatHook[] = [];
   const tools: ToolFactory[] = [];
   // The registration snapshot is `api.config`; a reload changes only what
   // `api.runtime.config.current()` returns.
@@ -164,6 +173,8 @@ function registerEntry(
         return (name: string, handler: unknown) => {
           if (name === 'gateway_start')
             gatewayStarts.push(handler as AgentHook);
+          if (name === 'heartbeat_prompt_contribution')
+            heartbeatHooks.push(handler as HeartbeatHook);
           hooks.set(name, handler);
         };
       }
@@ -195,7 +206,21 @@ function registerEntry(
     gatewayStart: async (event: Record<string, unknown>, ctx: Ctx) => {
       for (const hook of gatewayStarts) await hook(event, ctx);
     },
-    heartbeatEvidence: hooks.get('heartbeat_prompt_contribution') as AgentHook,
+    heartbeatPrompt: async (...args: Parameters<AgentHook>) => {
+      const prepend: string[] = [];
+      const append: string[] = [];
+      for (const hook of heartbeatHooks) {
+        const contribution = await hook(...args);
+        if (contribution?.prependContext)
+          prepend.push(contribution.prependContext);
+        if (contribution?.appendContext)
+          append.push(contribution.appendContext);
+      }
+      return {
+        prependContext: prepend.join('\n\n') || undefined,
+        appendContext: append.join('\n\n') || undefined,
+      };
+    },
     beforeAgentReply: hooks.get('before_agent_reply') as AgentHook,
     afterToolCall: hooks.get('after_tool_call') as AgentHook,
     llmOutput: hooks.get('llm_output') as AgentHook,
@@ -1365,16 +1390,21 @@ describe('before_tool_call turn identity', () => {
           ...provenance('heartbeat'),
         };
         await harness.prepare({}, { ...ctx, runId: 'legacy' });
-        expect(
-          await harness.heartbeatEvidence({}, { ...ctx, runId: 'legacy' })
-        ).toBeUndefined();
+        const legacy = await harness.heartbeatPrompt(
+          {},
+          { ...ctx, runId: 'legacy' }
+        );
+        expect(legacy.prependContext).toBeUndefined();
+        expect(legacy.appendContext).toContain('reply exactly NO_REPLY');
         for (const [runId, sourceTool, trigger] of [
           ['cron-wake', 'cron', 'heartbeat'],
           ['user', 'heartbeat', 'user'],
         ]) {
           const other = { ...ctx, runId, ...provenance(sourceTool), trigger };
           await harness.prepare({ prompt }, other);
-          expect(await harness.heartbeatEvidence({}, other)).toBeUndefined();
+          expect(
+            (await harness.heartbeatPrompt({}, other)).prependContext
+          ).toBeUndefined();
         }
         writeFileSync(prefs, 'initial preferences');
         // Appended scratch can contain a declaration without opting the bot in.
@@ -1383,18 +1413,15 @@ describe('before_tool_call turn identity', () => {
           ctx
         );
         vi.mocked(runTlonCommand).mockClear();
-        const first = await harness.heartbeatEvidence({}, ctx);
-        expect(first).toEqual({
-          prependContext: expect.stringContaining('initial preferences'),
-        });
+        const first = await harness.heartbeatPrompt({}, ctx);
+        expect(first.prependContext).toContain('initial preferences');
+        expect(first.appendContext).toBe(legacy.appendContext);
         expect(isSealedHeartbeatRun(ctx.runId)).toBe(false);
-        expect(first).not.toEqual({
-          prependContext: expect.stringContaining('Bot activity'),
-        });
+        expect(first.prependContext).not.toContain('Bot activity');
         expect(runTlonCommand).not.toHaveBeenCalled();
         writeFileSync(prefs, 'updated preferences');
         await harness.prepare({ prompt }, ctx);
-        expect(await harness.heartbeatEvidence({}, ctx)).toEqual(first);
+        expect(await harness.heartbeatPrompt({}, ctx)).toEqual(first);
       } finally {
         rmSync(workspaceDir, { recursive: true, force: true });
       }
@@ -1442,7 +1469,7 @@ describe('before_tool_call turn identity', () => {
         });
         await harness.gatewayStart({}, {});
         const ctx = await prepare(harness);
-        const pending = harness.heartbeatEvidence({}, ctx);
+        const pending = harness.heartbeatPrompt({}, ctx);
         const calls = runner.mock.calls;
         expect(calls.map((call) => call[1])).toEqual([
           ['activity', 'mentions'],
@@ -1456,8 +1483,7 @@ describe('before_tool_call turn identity', () => {
           expect(call[3]?.timeoutMs).toBeGreaterThan(0);
           expect(call[3]?.timeoutMs).toBeLessThanOrEqual(10_000);
         }
-        const packet = ((await pending) as { prependContext: string })
-          .prependContext;
+        const packet = (await pending).prependContext;
         expect(packet).toContain('bootstrapComplete: false');
         expect(packet).toContain('> owner unreads');
         expect(packet).toContain('> bot mentions');
@@ -1467,11 +1493,7 @@ describe('before_tool_call turn identity', () => {
         ).resolves.toEqual(SEAL);
 
         noteCrossSessionSend({ sessionKey: HB }, 'sender');
-        const retry = (
-          (await harness.heartbeatEvidence({}, ctx)) as {
-            prependContext: string;
-          }
-        ).prependContext;
+        const retry = (await harness.heartbeatPrompt({}, ctx)).prependContext;
         expect(retry).toContain('Owner activity (unavailable)');
         expect(retry).not.toContain('> owner');
         expect(retry).toContain('> bot mentions');
@@ -1498,11 +1520,7 @@ describe('before_tool_call turn identity', () => {
           agents: { defaults: { heartbeat: { prompt } } },
         });
         const ctx = await prepare(harness);
-        const packet = (
-          (await harness.heartbeatEvidence({}, ctx)) as {
-            prependContext: string;
-          }
-        ).prependContext;
+        const packet = (await harness.heartbeatPrompt({}, ctx)).prependContext;
         expect(packet).toContain('> owner unreads');
         expect(packet).toContain('> bot mentions');
         expect(runner).toHaveBeenCalledTimes(5);
@@ -1528,11 +1546,10 @@ describe('before_tool_call turn identity', () => {
             return 'bot result';
           });
         }
-        const pending = harness.heartbeatEvidence({}, ctx);
+        const pending = harness.heartbeatPrompt({}, ctx);
         if (failure === 'grant revoked during fetch')
           noteCrossSessionSend({ sessionKey: HB }, 'sender');
-        const packet = ((await pending) as { prependContext: string })
-          .prependContext;
+        const packet = (await pending).prependContext;
         expect(packet).toContain('Owner activity (unavailable)');
         expect(packet).toContain('> bot');
         expect(packet).not.toContain('> owner');
@@ -1612,9 +1629,7 @@ describe('before_tool_call turn identity', () => {
         await harness.prepare({ prompt: cleanedBody }, ctx);
         if (opts.revokeGrant)
           noteCrossSessionSend({ sessionKey: HB }, 'sender');
-        const packet = (await harness.heartbeatEvidence({}, ctx)) as
-          | { prependContext: string }
-          | undefined;
+        const packet = await harness.heartbeatPrompt({}, ctx);
         const ledger = getHeartbeatLedgerRun(runId);
         if (ledger && opts.ledger !== false) {
           ledger.receipt = {
@@ -1634,7 +1649,7 @@ describe('before_tool_call turn identity', () => {
         });
         // The files key is taken just after the run ends.
         await new Promise((resolve) => setTimeout(resolve, 25));
-        return { packet: packet?.prependContext };
+        return { packet: packet.prependContext };
       }
 
       it('skips ticks after a quiet run until a watched file changes', async () => {
@@ -1845,11 +1860,7 @@ describe('before_tool_call turn identity', () => {
         await harness.beforeAgentReply({ cleanedBody: body }, ctx);
         await harness.prepare({ prompt: body }, ctx);
         noteCrossSessionSend({ sessionKey: HB }, 'sender');
-        const packet = (
-          (await harness.heartbeatEvidence({}, ctx)) as {
-            prependContext: string;
-          }
-        ).prependContext;
+        const packet = (await harness.heartbeatPrompt({}, ctx)).prependContext;
         expect(packet).toContain('Owner activity (unavailable)');
         expect(packet).not.toContain('a private mention');
         expect(isSealedHeartbeatRun(ctx.runId)).toBe(false);
