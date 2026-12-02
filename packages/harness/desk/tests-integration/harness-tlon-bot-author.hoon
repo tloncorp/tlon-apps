@@ -752,6 +752,44 @@
   ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t @da)`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(|))
   (ex-equal !>((messenger-pokes woke)) !>(`(list [mark noun])`~))
+::  Deferred draining shares a 64-row scan budget across lanes and reserves
+::  frontier capacity so a fresh DM is still admitted in the same wake.
+::
+++  test-deferred-draining-charges-a-shared-scan-budget-and-reserves-frontier-work
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  noise=(list [@da incoming-event:v8:a])
+    %+  turn  (gulf 1 70)
+    |=  k=@ud
+    =/  at=@da  (add ~2026.10.1 (mul k ~s1))
+    [at [%group-join [~bud %home] ~bud]]
+  =/  frontier-at  (add ~2026.10.1 (mul 71 ~s1))
+  =/  rows=(list [@da incoming-event:v8:a])
+    (snoc noise [frontier-at [%dm-post [[~nec frontier-at] frontier-at] [%ship ~nec] ~[[%inline ~['fresh owner dm']]] |]])
+  =/  before  (with-lane allowed-fixture guest guest-dm)
+  =.  activity-through.before  (add ~2026.10.1 (mul 70 ~s1))
+  ;<  *  bind:m  (setup before ~)
+  ;<  ~  bind:m  (set-scry-gate (gate (stream-of rows) &))
+  ;<  loaded=state-9:t  bind:m  saved
+  =.  deferred.loaded
+    (my ~[[guest-dm ~2026.10.1] [room (add ~2026.10.1 ~s1)]])
+  =.  catching-up.loaded  &
+  ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  s=state-9:t  bind:m  saved
+  ::  One catch-up wake: the fresh owner DM at the global frontier is admitted
+  ::  immediately, while the shared 64-row scan budget stops after 64 rows on
+  ::  the first deferred lane without scanning the second lane.
+  ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(frontier-at))
+  ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
+  ;<  ~  bind:m
+    (ex-equal !>((~(get by deferred.s) guest-dm)) !>(`(unit @da)``(add ~2026.10.1 (mul 64 ~s1))))
+  ;<  ~  bind:m
+    (ex-equal !>((~(get by deferred.s) room)) !>(`(unit @da)``(add ~2026.10.1 ~s1)))
+  =/  owner-texts=(list @t)
+    %+  murn  ~(val by jobs.s)
+    |=(j=job:t ?.(=(owner-dm to.input.j) ~ `text.input.j))
+  (ex-equal !>(owner-texts) !>(`(list @t)`~['fresh owner dm']))
 ::  A ledger past 256 bindings, enabled and disabled, beside the guest DM's
 ::  binding. The head's replies come from this ledger, not a stand-in.
 ::

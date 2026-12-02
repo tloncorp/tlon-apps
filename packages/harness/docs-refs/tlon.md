@@ -1023,14 +1023,15 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
   out at once when the owner's DM's queue is full, and when the adapter's
   64 jobs are, provided it is the next Activity event. An approval command
   behind a global hold still waits for that hold, which catch-up does not
-  pass; a command in a conversation held on its own per-conversation limit
+  pass; a command in a conversation deferred on its own per-conversation limit
   runs at once without waiting for that conversation's deferred messages,
-  and is not run again when that conversation drains. `/allow` with a message
-  waiting on its request is the exception: it answers that message, which a
-  full queue would refuse behind the cutoff the grant moves, so it waits for
-  room in that message's conversation as that message would (without delaying
-  other conversations). An `/allow` with nothing to hand on passes like the
-  others.
+  and approval commands are never replayed when a deferred conversation drains.
+  `/allow` with a message waiting on its request is the exception: it answers
+  that message, which a full queue would refuse behind the cutoff the grant
+  moves, so it holds the global cursor until that conversation has room and no
+  deferred backlog (or until the waiting message is gone, when it runs as an
+  `/allow` with nothing to hand on). An `/allow` with nothing to hand on passes
+  like the others.
 
 An invitation to a group from a ship that is not the owner and is on neither
 ship-wide list opens a group invite request, as OpenClaw's does, instead of
@@ -1698,15 +1699,17 @@ then uses bounded wakes only while behind or while any conversation is held. It
 pauses the global cursor only when the adapter's 64-job limit or the head's
 128-input queue limit lacks room, counting in-flight admissions as reservations.
 When a single conversation lacks room on its own limit (8 waiting turns, or its
-first route still being set up), catch-up records a held cursor for that
+first route still being set up), catch-up records a deferred cursor for that
 conversation before its first deferred event and advances the global cursor
 past it so other conversations keep reading without delay. Further messages for
-that held conversation are skipped by the global walk and drained in
-chronological order once that conversation has room, bounded per wake, so none
-are lost or reordered. Current actor/channel cutoffs, mentions and grants still
-apply. The normal source-event identity prevents re-admission across restart;
-quoted messages and new nonconversational Activity variants do not acquire
-command authority.
+that deferred conversation are skipped by the global walk and drained in
+chronological order once that conversation has room, sharing a per-wake budget
+(at most 8 admissions and 64 inspected rows across all deferred conversations,
+reserving at least 8 admissions for the global frontier), so none are lost or
+reordered and approval commands are never replayed. Current actor/channel
+cutoffs, mentions and grants still apply. The normal source-event identity
+prevents re-admission across restart; quoted messages and new nonconversational
+Activity variants do not acquire command authority.
 
 The cursor recovers events still retained by native Activity, not deleted or
 expired native history. Initial activation sets an admission cutoff rather

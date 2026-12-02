@@ -1553,6 +1553,66 @@
   %+  ex-equal  !>((admitted w))
   !>  ^-  (list [@p destination:t @t])
   ~[[~dev [%channel room-nest ~] (mention-text 'may I ask?')]]
+::  Deleting the waiting message while its /allow waits for room still lets
+::  the /allow grant access and reply to the owner, without starting a turn.
+::
+++  test-deleting-a-waiting-message-still-carries-out-the-held-allow
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  events  ~[(mentioned 'may I ask?' one-at) [told (said ~nec '/allow c0001' told)]]
+  =/  saved  (full-lane asked [%channel room-nest ~])
+  =.  activity-through.saved  one-at
+  ;<  [caz=(list card) s=state-9:t]  bind:m
+    (admit-holding saved later events (dm-page ~) ~[[one-at &]])
+  ;<  ~  bind:m  (ex-equal !>(approvals.s) !>(approvals:asked))
+  ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>(`(set @p)`~))
+  ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
+  ;<  [caz=(list card) w=state-9:t]  bind:m
+    (admit-holding s(jobs ~) later events (dm-page ~) ~[[one-at |]])
+  ;<  ~  bind:m  (ex-equal !>((~(has by by-id.approvals.w) 'c0001')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>((silt ~[~dev])))
+  ;<  ~  bind:m  (ex-equal !>((lent (answered caz))) !>(1))
+  (ex-equal !>((admitted w)) !>(`(list [@p destination:t @t])`~))
+::  Draining a deferred channel across an already-executed bare /allow never
+::  replays that command against a newer pending request in the channel.
+::
+++  test-a-deferred-lane-drain-does-not-replay-an-earlier-bare-allow
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  [t1=@da t2=@da t3=@da]
+    [(add one-at ~s1) (add one-at ~s2) (add one-at ~s3)]
+  =/  bus-mention=[@da incoming-event:v8:a]
+    :-  t1
+    [%post [[~bus t1] t1] room-nest [~nec %home] ~[[%inline ~[[%ship ~zod] ' deferred']]] &]
+  =/  events=(list [@da incoming-event:v8:a])
+    :~  bus-mention
+        [t2 (said ~nec '/allow' t2)]
+        (mentioned 'may I join?' t3)
+    ==
+  =/  saved  (full-lane fixture [%channel room-nest ~])
+  =.  allowed.policy.saved  (silt ~[~bus])
+  =.  approvals.saved
+    :+  (my ~[['d0001' [~bud [%place ~] one-at]]])
+      (my ~[[[~bud %place ~] 'd0001']])
+    ~
+  =.  activity-through.saved  one-at
+  ;<  [* s=state-9:t]  bind:m
+    (admit-holding saved later events (dm-page ~) ~[[t3 &]])
+  ;<  ~  bind:m  (ex-equal !>((~(has in dm-grants.policy.s) ~bud)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>(`(set @p)`~))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by by-id.approvals.s)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((~(has by deferred.s) [%channel room-nest ~])) !>(&))
+  ::  Free room-nest and drain: ~bus's deferred mention is admitted, while
+  ::  the old bare /allow at t2 is skipped and ~dev is NOT granted access.
+  ;<  [* w=state-9:t]  bind:m
+    (admit-holding s(jobs ~) later events (dm-page ~) ~[[t3 &]])
+  ;<  ~  bind:m  (ex-equal !>(deferred.w) !>(`(map destination:t @da)`~))
+  ;<  ~  bind:m  (ex-equal !>(catching-up.w) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>(`(set @p)`~))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by by-id.approvals.w)) !>(1))
+  (ex-equal !>((lent (skim (admitted w) |=([who=@p *] =(~bus who))))) !>(1))
 ::  ~bus's message in .room-nest waits on that conversation's first route,
 ::  which the head is still creating. The allow waits for the route as a
 ::  message there would, then runs and the mention is answered.

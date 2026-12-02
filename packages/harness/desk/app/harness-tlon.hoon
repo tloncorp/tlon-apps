@@ -3415,13 +3415,14 @@
   ::  Read the native Activity tree directly so recovery work stays bounded.
   =/  =stream:v10:a
     .^(stream:v10:a %gx /(scot %p our.bowl)/activity/(scot %da now.bowl)/v6/all/noun)
-  =/  drained=[budget=@ud more=? engine=_cor]  (drain-deferred stream 16)
+  ::  Cap deferred draining to 8 admissions and 64 inspected rows total per wake,
+  ::  reserving at least 8 admissions for the global frontier.
+  =/  drained=[budget=@ud more=? engine=_cor]  (drain-deferred stream 8 64)
   =/  engine  engine.drained
-  ?:  =(0 budget.drained)
-    engine(catching-up &)
-  =/  rows  (newer:activity-read stream activity-through.engine +(budget.drained))
-  =/  frontier-more  (gth (lent rows) budget.drained)
-  =.  rows  (scag budget.drained rows)
+  =/  frontier-budget  (add 8 budget.drained)
+  =/  rows  (newer:activity-read stream activity-through.engine +(frontier-budget))
+  =/  frontier-more  (gth (lent rows) frontier-budget)
+  =.  rows  (scag frontier-budget rows)
   =.  catching-up.engine  |(more.drained frontier-more)
   |-
   ^+  engine
@@ -3447,10 +3448,10 @@
     $(rows t.rows)
   ==
 ::  +drain-deferred: resume deferred conversations in chronological order once
-::  they have room, within the shared per-turn admission budget
+::  they have room, within the shared per-wake admission and scan budgets
 ::
 ++  drain-deferred
-  |=  [=stream:v10:a budget=@ud]
+  |=  [=stream:v10:a budget=@ud scan=@ud]
   ^-  [budget=@ud more=? engine=_cor]
   ?:  =(~ deferred)  [budget | cor]
   =/  entries=(list [to=destination:t cursor=@da])
@@ -3461,7 +3462,7 @@
   =/  engine  cor
   |-
   ?~  entries  [budget more engine]
-  ?:  =(0 budget)  [0 & engine]
+  ?:  |(=(0 budget) =(0 scan))  [budget & engine]
   =/  [target=destination:t cursor=@da]  i.entries
   =.  cursor  (max after.engine cursor)
   ?:  (gte cursor activity-through.engine)
@@ -3470,42 +3471,51 @@
     $(entries t.entries, more &)
   ?.  global-room:engine
     [budget & engine]
-  =/  rows  (between:activity-read stream cursor activity-through.engine 65)
-  =/  scan-more  (gth (lent rows) 64)
-  =.  rows  (scag 64 rows)
-  =/  [next-budget=@ud done=? paused=? next-cursor=@da next-engine=_engine]
-    (drain-lane:engine target cursor rows budget)
+  =/  rows  (between:activity-read stream cursor activity-through.engine +(scan))
+  =/  scan-more  (gth (lent rows) scan)
+  =.  rows  (scag scan rows)
+  =/  [next-budget=@ud next-scan=@ud done=? paused=? next-cursor=@da next-engine=_engine]
+    (drain-lane:engine target cursor rows budget scan)
   =?  next-engine  &(done !scan-more)
     next-engine(deferred (~(del by deferred.next-engine) target))
   =?  next-engine  |(!done scan-more)
     next-engine(deferred (~(put by deferred.next-engine) target next-cursor))
   =?  more  |(!done scan-more paused)  &
-  $(entries t.entries, budget next-budget, engine next-engine)
-::  +drain-lane: walk one held conversation's slice up to .activity-through
+  $(entries t.entries, budget next-budget, scan next-scan, engine next-engine)
+::  +drain-lane: walk one deferred conversation's slice up to .activity-through,
+::  charging every inspected row against the shared .scan budget
 ::
 ++  drain-lane
-  |=  [target=destination:t cursor=@da rows=(list row:activity-read) budget=@ud]
-  ^-  [budget=@ud done=? paused=? cursor=@da engine=_cor]
+  |=  [target=destination:t cursor=@da rows=(list row:activity-read) budget=@ud scan=@ud]
+  ^-  [budget=@ud scan=@ud done=? paused=? cursor=@da engine=_cor]
   =/  engine  cor
   |-
-  ?~  rows  [budget & | cursor engine]
-  ?:  =(0 budget)  [0 | & cursor engine]
+  ?~  rows  [budget scan & | cursor engine]
+  ?:  |(=(0 budget) =(0 scan))  [budget scan | & cursor engine]
   =/  row  i.rows
+  =/  left  (dec scan)
   =/  event  (supported:activity-read event.row)
-  ?~  event  $(rows t.rows, cursor at.row)
+  ?~  event  $(rows t.rows, cursor at.row, scan left)
   ?:  (event-cut:engine at.row u.event)
-    $(rows t.rows, cursor at.row)
-  =/  targeted  (event-target:engine u.event)
-  ?.  ?&  ?=(^ targeted)
-          =(target to.u.targeted)
+    $(rows t.rows, cursor at.row, scan left)
+  ::  Approval commands are handled only by the global scan and never replayed.
+  ?:  ?=(^ (approval-order:engine u.event))
+    $(rows t.rows, cursor at.row, scan left)
+  =/  heard
+    %:  normalize-heard:p
+      our.bowl  now.bowl  policy.engine  addressed:(introduce:engine u.event)
+      actor-owner:engine  alone-with:engine
+    ==
+  ?.  ?&  ?=(^ heard)
+          =(target to.input.u.heard)
       ==
-    $(rows t.rows, cursor at.row)
-  ?:  owner-only.u.targeted
-    $(rows t.rows, cursor at.row)
+    $(rows t.rows, cursor at.row, scan left)
+  ?:  owner-only.u.heard
+    $(rows t.rows, cursor at.row, scan left)
   ?.  &(global-room:engine (lane-room:engine target))
-    [budget | & cursor engine]
+    [budget left | & cursor engine]
   =.  engine  (activity:engine u.event)
-  $(rows t.rows, cursor at.row, budget (dec budget))
+  $(rows t.rows, cursor at.row, budget (dec budget), scan left)
 ::  +event-cut: whether .event at .at falls on or before its actor's cutoff
 ::
 ++  event-cut
@@ -3535,20 +3545,6 @@
   ?~  order  |
   ?.  ?=(%allow -.order.u.order)  &
   ?=(~ (allow-to event))
-::  +event-target: the conversation .event needs room in, if any
-::
-++  event-target
-  |=  event=incoming-event:v8:a
-  ^-  (unit [to=destination:t owner-only=?])
-  ?:  (turnless event)  ~
-  =/  handed  (allow-to event)
-  ?^  handed  `[u.handed |]
-  =/  heard
-    %:  normalize-heard:p
-      our.bowl  now.bowl  policy  addressed:(introduce event)  actor-owner  alone-with
-    ==
-  ?~  heard  ~
-  `[to.input.u.heard owner-only.u.heard]
 ::  A post heard only by the owner rule never waits for capacity: it is
 ::  dropped, so unmentioned chatter cannot hold the cursor for every other
 ::  conversation.
@@ -3557,18 +3553,28 @@
   |=  event=incoming-event:v8:a
   ^-  $%([%room ~] [%drop ~] [%hold ~] [%defer to=destination:t])
   ::  A full queue does not hold back an approval command that starts no
-  ::  turn.
+  ::  turn. An allow with a waiting message holds the global cursor until its
+  ::  target has room (or its message is deleted), so it is never replayed or
+  ::  silently dropped on drain.
   ?:  (turnless event)  [%room ~]
-  =/  targeted  (event-target event)
-  ?~  targeted  ?:((lth ~(wyt by jobs) 64) [%room ~] [%hold ~])
-  ?:  owner-only.u.targeted
-    ?:  ?&(global-room !(~(has by deferred) to.u.targeted) (lane-room to.u.targeted))
+  =/  handed  (allow-to event)
+  ?^  handed
+    ?:  ?&(global-room !(~(has by deferred) u.handed) (lane-room u.handed))
+      [%room ~]
+    [%hold ~]
+  =/  heard
+    %:  normalize-heard:p
+      our.bowl  now.bowl  policy  addressed:(introduce event)  actor-owner  alone-with
+    ==
+  ?~  heard  ?:((lth ~(wyt by jobs) 64) [%room ~] [%hold ~])
+  ?:  owner-only.u.heard
+    ?:  ?&(global-room !(~(has by deferred) to.input.u.heard) (lane-room to.input.u.heard))
       [%room ~]
     [%drop ~]
   ?.  global-room  [%hold ~]
-  ?:  &(!(~(has by deferred) to.u.targeted) (lane-room to.u.targeted))
+  ?:  &(!(~(has by deferred) to.input.u.heard) (lane-room to.input.u.heard))
     [%room ~]
-  [%defer to.u.targeted]
+  [%defer to.input.u.heard]
 ::  +allow-to: the conversation the owner's allow in .event hands its
 ::  request's waiting message on to, if it acts on a request with one
 ::
