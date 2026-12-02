@@ -565,7 +565,7 @@ blob gives no rules; it is checked for the mark of the read that carries the blo
 since asking such a Groups for that read would crash the event.
 
 `delete_channel` refuses a workspace's main chat: the one the config names while it
-is still a chat in the group, else the group's first chat in order. An admin makes
+is still a chat in the group, else the group's oldest chat, as the app picks it. An admin makes
 another chat the main chat in the app first. A Groups desk from before the blob has
 no main chat to protect.
 

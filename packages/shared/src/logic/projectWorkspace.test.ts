@@ -73,6 +73,18 @@ describe('getProjectMainChat', () => {
     expect(getProjectMainChat(group)?.id).toBe(talk.id);
   });
 
+  test('falls back to the oldest chat, not the first listed', () => {
+    const older = { ...talk, addedToGroupAt: 1000 };
+    const newer = { ...main, addedToGroupAt: 2000 };
+    const making = channel('chat/~zod/making');
+    const group = project(
+      {},
+      [newer, older, making],
+      [making.id, newer.id, older.id]
+    );
+    expect(getProjectMainChat(group)?.id).toBe(older.id);
+  });
+
   test('never falls back to a channel that is not a chat', () => {
     expect(getProjectMainChat(project({}, [notes, photos]))).toBeNull();
     expect(

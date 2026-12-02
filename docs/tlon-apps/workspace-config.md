@@ -54,7 +54,7 @@ On a phone, every workspace opens on its main chat instead of a channel list. It
 
 `readWorkspaceLayout(blob)` reads these fields, and `packages/shared/src/logic/projectWorkspace.ts` resolves them against the group's channels:
 
-- With no `mainChat`, or one that is gone, isn't a chat, or the reader can't open, the main chat is the first chat in the group's order. A workspace with no chat opens on its first channel.
+- With no `mainChat`, or one that is gone, isn't a chat, or the reader can't open, the main chat is the group's oldest chat, by when it was added (the first in the group's order among equals). Not the first in order: new channels are listed first, so that would move the main chat whenever someone adds a chat. A workspace with no chat opens on its first channel.
 - Admins set the main chat and the pins; each reader sees the pins they can open, at most eight. A pin for a deleted channel is skipped, and dropped only to make room once the list is full, since a client's channel list can lag the ship.
 - A bad value in one of these fields is ignored. It does not make the document `foreign`, since that would lock the instructions too.
 

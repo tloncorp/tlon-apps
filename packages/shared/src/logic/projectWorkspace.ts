@@ -33,9 +33,13 @@ export function getChannelsInNavOrder(group: ProjectGroup): db.Channel[] {
 }
 
 /**
- * The chat a workspace opens on: the one an admin set, or its first chat when
+ * The chat a workspace opens on: the one an admin set, or its oldest chat when
  * none is set, that one is gone, or the user can't read it. Null when the
  * group has no chat to open.
+ *
+ * Oldest, not first in the nav: new channels are listed first, so a chat
+ * someone adds would otherwise take over the main chat. The harness picks
+ * the same one.
  */
 export function getProjectMainChat(
   group: ProjectGroup | null | undefined
@@ -47,8 +51,15 @@ export function getProjectMainChat(
   const chats = getChannelsInNavOrder(group).filter(
     (channel) => channel.type === 'chat'
   );
-  return (
-    chats.find((channel) => channel.id === layout.mainChat) ?? chats[0] ?? null
+  const named = chats.find((channel) => channel.id === layout.mainChat);
+  if (named) {
+    return named;
+  }
+  // A chat with no added time yet is one this client is still making.
+  const added = (channel: db.Channel) => channel.addedToGroupAt ?? Infinity;
+  return chats.reduce<db.Channel | null>(
+    (oldest, chat) => (!oldest || added(chat) < added(oldest) ? chat : oldest),
+    null
   );
 }
 

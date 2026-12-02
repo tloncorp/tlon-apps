@@ -103,6 +103,22 @@
       =.  channels.bare  (my ~[[quotes (channel 'Quotes' ~)]])
       (expect-eq !>(~) !>((main-chat:p bare)))
   ==
+++  test-the-main-chat-is-the-oldest-chat-when-none-is-named
+  ::  New channels are listed first, so the first chat in order would move
+  ::  each time someone adds one.
+  =/  group  (with-blob ~)
+  =/  age
+    |=  [=nest:g when=@da]
+    ^-  [nest:g channel:v11:g]
+    =/  old  (~(got by channels.group) nest)
+    [nest old(added when)]
+  =.  channels.group
+    %-  ~(gas by channels.group)
+    :~  (age secret ~2026.9.3)
+        (age second ~2026.9.1)
+        (age general ~2026.9.2)
+    ==
+  (expect-eq !>(`second) !>((main-chat:p group)))
 ++  test-a-ship-that-has-not-joined-has-no-rules
   ;:  weld
       (expect-eq !>('') !>((told ~lux kitchen)))

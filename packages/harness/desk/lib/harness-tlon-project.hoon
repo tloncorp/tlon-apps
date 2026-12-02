@@ -83,8 +83,10 @@
   %+  skim  (unique (weld listed rest))
   |=(=nest:g (~(has by channels.group) nest))
 ::  +main-chat: the chat the app opens .group on, which nobody may delete:
-::  the one its blob names while that is still a chat in it, else its first
-::  chat. ~ when it has no chat.
+::  the one its blob names while that is still a chat in it, else its oldest
+::  chat, the first in order among equals. ~ when it has no chat. Oldest, as
+::  the app picks it: new channels are listed first, so the first chat would
+::  move whenever someone adds one.
 ::
 ++  main-chat
   |=  =group:v11:g
@@ -92,7 +94,12 @@
   =/  chats  (skim (ordered group) |=(=nest:g =(%chat p.nest)))
   =/  named  main:(read-layout blob.group)
   ?:  &(?=(^ named) (lien chats |=(=nest:g =(nest u.named))))  named
-  ?~(chats ~ `i.chats)
+  ?~  chats  ~
+  =/  added  |=(=nest:g added:(~(got by channels.group) nest))
+  %-  some
+  %+  roll  t.chats
+  |:  [chat=*nest:g oldest=i.chats]
+  ?:((lth (added chat) (added oldest)) chat oldest)
 ::  +find: the workspace .nest is in, if one
 ::
 ::    Any host can list another group's channel, so a channel two groups
