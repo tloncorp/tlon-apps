@@ -371,10 +371,14 @@ summary. Optional `SMOKE_URL` and `SMOKE_MODEL` select that session's provider.
 It does not change global defaults or credentials.
 
 `tests-js/recall-eval.mjs` is an opt-in recall-accuracy evaluation (not run in CI)
-that seeds a small synthetic multi-conversation fixture and scores answers across
+that seeds a synthetic multi-conversation, multi-actor fixture (with distractors,
+tool calls, multi-turn context, and a superseded fact) and scores answers across
 two arms using saved provider credentials: `log_only` (corpus tools with `/memory off`)
-and `log_plus_memory` (corpus tools plus seeded shared facts). Optional `EVAL_URL`
-and `EVAL_MODEL` (or `SMOKE_URL` and `SMOKE_MODEL`) override the session provider.
+and `log_plus_memory` (corpus tools plus seeded shared facts). It records accuracy,
+per-tool call counts, filter/range-read usage, and latency. `--phase=1|2` (or
+`EVAL_PHASE`) switches between Phase 1 baseline and Phase 2 prompts; optional
+`EVAL_URL` and `EVAL_MODEL` / `EVAL_MODELS` (or `SMOKE_URL` and `SMOKE_MODEL`)
+select one or more evaluation models.
 
 Measure index construction separately from queries, recording workload,
 hardware, and runtime. See [development](development.md) for test safety.
