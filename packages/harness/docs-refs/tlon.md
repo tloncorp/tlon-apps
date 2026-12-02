@@ -619,6 +619,11 @@ is presentation only: it neither admits work nor determines settlement.
 
 ## Images and storage
 
+An image in an incoming message reaches the conversation as text,
+`[Image: alt - url]`, or `[Image: url]` without alt text. On a model route
+that takes image input the turn's requests also show the image itself; see
+[Providers](architecture.md#providers).
+
 Standalone `![description](https://image-url)` lines become Story images in
 DMs, channels, and threads. Fenced examples stay literal. Images travel through
 the normal reply ledger.
