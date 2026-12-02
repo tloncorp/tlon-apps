@@ -134,17 +134,10 @@
   ?^  saved-memory
     %-  migrate-memory-prefixes
     [%0 [maintenance:*state:memory knowledge.u.saved-memory] +>.u.saved-memory]
-  =/  saved-memory-v0  (mole |.(!<(state-before-maintenance-v0 saved)))
-  ?^  saved-memory-v0
-    %-  migrate-memory-prefixes
-    %-  migrate-corpus-state
-    [%0 [maintenance:*state:memory knowledge.u.saved-memory-v0] +>.u.saved-memory-v0]
   (migrate-memory (envelope-before-memory saved))
 ::  The capture scheduler adds bookkeeping without rewriting saved facts,
 ::  jobs, requests, usage or conversation state.
 +$  state-before-maintenance
-  $_  [%0 knowledge==>(*state:memory +) =>(*state-0 +>)]
-+$  state-before-maintenance-v0
   $_  [%0 knowledge==>(*state:memory +) =>(*state-m0 +)]
 ++  migrate-corpus
   |=  old=state-v0:c
@@ -166,7 +159,7 @@
     ==
   =/  db=state:c
     [index.old names.old converted next.old front.old back.old queued.old count.old]
-  =/  epoch=@da  +(fall built-at.index.old ~2000.1.1)
+  =/  epoch=@da  +((fall built-at.index.old ~2000.1.1))
   (rebuild:corpus-lib db epoch)
 ++  migrate-corpus-state
   |=  old=state-before-corpus
@@ -227,7 +220,7 @@
           ==
         ?>  ?=(%& -.result)
         $(events t.events, at (dec at), db p.result)
-  (migrate-corpus-state [%0 db +.old])
+  [%0 db +.old]
 ++  migrate-memory-source
   |=  [sid=@t event=@ud log=(list event:h)]
   ^-  source:memory

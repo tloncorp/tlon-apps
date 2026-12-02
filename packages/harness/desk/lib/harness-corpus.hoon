@@ -169,10 +169,10 @@
 ++  record-stats
   |=  [stats=scope-stats:c rec=record:c]
   ^-  scope-stats:c
-  =/  first=@da
-    ?:  =(0 sent.rec)  first-sent.stats
-    ?:  =(0 first-sent.stats)  sent.rec
-    (min first-sent.stats sent.rec)
+  =/  first=(unit @da)
+    ?:  (lth sent.rec ~1970.1.1)  first-sent.stats
+    ?~  first-sent.stats  `sent.rec
+    `(min u.first-sent.stats sent.rec)
   =/  k-count=@ud  (fall (~(get by kinds.stats) kind.rec) 0)
   %=  stats
     first-sent  first

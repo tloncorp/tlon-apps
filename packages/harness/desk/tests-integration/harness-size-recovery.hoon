@@ -159,7 +159,8 @@
 ++  frozen-tools
   ^-  (list @t)
   :~  'calculate'  'current_time'  'memory'  'lcm_search'  'lcm_read'
-      'lcm_expand'  'list_desk_scopes'  'read_desk_file'  'list_desk_files'
+      'lcm_expand'  'lcm_conversations'  'lcm_schema'  'list_desk_scopes'
+      'read_desk_file'  'list_desk_files'
       'web_search'  'http_fetch'  'curl'  'read_skill'  'write_skill'
       'delete_skill'  'propose_skill'  'rehearse_skill'  'commit_skill'
       'discard_skill'  'run_subagent'  'list_peer_access'  'check_peer'

@@ -53,7 +53,7 @@
       (expect-eq !>(0v1) !>(next.rebuilt))
       (expect !>((~(has in queued.corpus.migrated) 0v1)))
       (expect-eq !>(2) !>(count.conv))
-      (expect-eq !>(~2026.5.1) !>(first-sent.stats.conv))
+      (expect-eq !>(`~2026.5.1) !>(first-sent.stats.conv))
       (expect-eq !>(1) !>((fall (~(get by tools.stats.conv) 'web_search') 0)))
       (expect-eq !>(1) !>((lent hits.tool-hits)))
   ==

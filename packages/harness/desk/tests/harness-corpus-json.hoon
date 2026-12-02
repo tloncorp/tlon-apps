@@ -143,7 +143,7 @@
   =/  scoped-rows  (need (get:codec p.scoped 'conversations'))
   =/  dated-rows  (need (get:codec p.dated 'conversations'))
   =/  paged-rows  (need (get:codec p.paged 'conversations'))
-  ?>  &(?=(%a -.scoped-rows) ?=(%a -.dated-rows) ?=(%a -.paged-rows))
+  ?>  &(?=(%a -.scoped-rows) ?=([%a ^] dated-rows) ?=(%a -.paged-rows))
   ;:  weld
       (expect-eq !>(1) !>((lent p.scoped-rows)))
       (expect-eq !>(1) !>((lent p.dated-rows)))

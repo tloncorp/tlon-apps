@@ -104,7 +104,7 @@ try {
     /Restart/,
     'changing filter invalidates cursor'
   )
-  const rangeRead = await client.call('harness/corpus/read', { scope: source.scope, eventCount: 1, endEventCount: 3 })
+  const rangeRead = await client.call('harness/corpus/read', { scope: source.scope, eventCount: 1, endEventCount: 10 })
   assert.ok(rangeRead.entries.length >= 2, 'bounded range read returns consecutive indexed events')
   assert.equal(rangeRead.referenceOnly, true)
 

@@ -279,7 +279,7 @@
     ?~  found  ~
     =/  src  u.found
     =/  earliest=@da
-      ?:(=(0 first-sent.stats.src) sent.src first-sent.stats.src)
+      ?~(first-sent.stats.src sent.src u.first-sent.stats.src)
     ?:  &(?=(^ after) (lth sent.src u.after))  ~
     ?:  &(?=(^ before) |(=(0 earliest) (gth earliest u.before)))  ~
     `[scope src]
@@ -299,7 +299,7 @@
     :~  ['scope' %s (scot %uv scope)]
         ['sessionId' %s sid.src]
         ['eventCount' (numb:enjs:format count.src)]
-        ['firstSent' (stamp first-sent.stats.src)]
+        ['firstSent' ?~(first-sent.stats.src ~ (stamp u.first-sent.stats.src))]
         ['lastSent' (stamp sent.src)]
         ['indexing' %b (~(has in queued.db) scope)]
     ==
@@ -349,17 +349,17 @@
   =/  agg
     %+  roll  selected
     |=  $:  scope=scope:c
-            acc=[events=@ud first=@da last=@da kinds=(map @t @ud) roles=(map @t @ud) actors=(map @t @ud) tools=(map @t @ud)]
+            acc=[events=@ud first=(unit @da) last=@da kinds=(map @t @ud) roles=(map @t @ud) actors=(map @t @ud) tools=(map @t @ud)]
         ==
     =/  src  (~(got by scopes.db) scope)
     =/  kind-map=(map @t @ud)
       %+  roll  ~(tap by kinds.stats.src)
       |=  [[k=record-kind:c v=@ud] out=(map @t @ud)]
       (~(put by out) k v)
-    =/  first=@da
-      ?:  =(0 first-sent.stats.src)  first.acc
-      ?:  =(0 first.acc)  first-sent.stats.src
-      (min first.acc first-sent.stats.src)
+    =/  first=(unit @da)
+      ?~  first-sent.stats.src  first.acc
+      ?~  first.acc  first-sent.stats.src
+      `(min u.first.acc u.first-sent.stats.src)
     :*  (add events.acc count.src)
         first
         (max last.acc sent.src)
@@ -382,7 +382,7 @@
       ['totalScopes' (numb:enjs:format total-scopes)]
       ['truncated' %b truncated]
       ['eventCount' (numb:enjs:format events.agg)]
-      ['firstSent' (stamp first.agg)]
+      ['firstSent' ?~(first.agg ~ (stamp u.first.agg))]
       ['lastSent' (stamp last.agg)]
       ['kinds' (map-json kinds.agg)]
       ['roles' (map-json roles.agg)]

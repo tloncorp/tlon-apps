@@ -79,7 +79,7 @@
   =/  source  *conversation:c
   =.  source
     %=  source  sid  'search-source'  records
-        (~(put by records.source) 1 [%message 'user' text ~ ~2026.9.17 'Owner'])  count  1
+        (~(put by records.source) 1 [%message 'user' text ~ ~2026.9.17 'Owner' ~])  count  1
     ==
   =/  db  *state:c
   %=  db  scopes  (~(put by scopes.db) 0v1 source)  index

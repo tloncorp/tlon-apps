@@ -46,7 +46,7 @@
       tool=(unit @t)
   ==
 +$  scope-stats
-  $:  first-sent=@da
+  $:  first-sent=(unit @da)
       kinds=(map record-kind @ud)
       roles=(map @t @ud)
       actors=(map @t @ud)

@@ -736,8 +736,9 @@
       `[%poke ~nec]
       ~2026.10.30
       'alice'
-      (my ~[[1 [%note 'user' 'Record body' `[%poke ~nec] ~2026.10.30 'alice']]])
+      (my ~[[1 [%note 'user' 'Record body' `[%poke ~nec] ~2026.10.30 'alice' ~]]])
       4
+      *scope-stats:cp
   ==
 ++  hand-publication
   ^-  publication:hh

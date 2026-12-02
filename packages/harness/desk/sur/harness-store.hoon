@@ -142,7 +142,7 @@
       peer-budget-resets=(map @p @ud)
       peer-limits=(map @p @ud)
       summary-models=summary-models:h
-      corpus=state-v0:corpus
+      corpus=state:corpus
       corpus-wake=(unit @da)
       modified=(map session-id:h @da)
       sessions=(map session-id:h session:h)
@@ -195,7 +195,7 @@
       peer-budget-resets=(map @p @ud)
       peer-limits=(map @p @ud)
       summary-models=summary-models:h
-      corpus=state-v0:corpus
+      corpus=state:corpus
       corpus-wake=(unit @da)
       modified=(map session-id:h @da)
       sessions=(map session-id:h session:h)
@@ -247,7 +247,7 @@
       peer-budget-resets=(map @p @ud)
       peer-limits=(map @p @ud)
       summary-models=summary-models:h
-      corpus=state-v0:corpus
+      corpus=state:corpus
       corpus-wake=(unit @da)
       modified=(map session-id:h @da)
       sessions=(map session-id:h session:h)
@@ -300,7 +300,7 @@
       peer-budget-resets=(map @p @ud)
       peer-limits=(map @p @ud)
       summary-models=summary-models:h
-      corpus=state-v0:corpus
+      corpus=state:corpus
       corpus-wake=(unit @da)
       modified=(map session-id:h @da)
       sessions=(map session-id:h session:h)
