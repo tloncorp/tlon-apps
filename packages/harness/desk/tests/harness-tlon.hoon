@@ -570,6 +570,20 @@
         !>('~zod: /memory\0a[Voice memo (12s) - https://a.example/m.m4a]')
       !>(text.input.heard)
   ==
+++  test-a-channel-reply-s-attachment-follows-its-text-in-its-thread
+  =/  event=incoming-event:v8:a
+    :*  %reply  [[~zod ~2026.9.4] ~2026.9.4]  [[~nec ~2026.9.3] ~2026.9.3]
+        [%chat ~nec %test]  [~nec %test]  ~[[%inline ~['listen']]]  &
+    ==
+  =/  heard  (need (attached policy event memo))
+  ;:  weld
+      %+  expect-eq
+        !>(`destination:t`[%channel [%chat ~nec %test] `~2026.9.3])
+      !>(to.input.heard)
+      %+  expect-eq
+        !>('~zod: listen\0a[Voice memo (12s) - https://a.example/m.m4a]')
+      !>(text.input.heard)
+  ==
 ++  test-owner-unmentioned-in-an-owner-hosted-channel-is-admitted
   =/  plain  (heard policy ~2026.9.4 (said ~zod ~zod |))
   =/  mentioned  (heard policy ~2026.9.4 (said ~zod ~zod &))

@@ -1362,6 +1362,70 @@
   ;<  w=state-8:t  bind:m  ack-acceptance
   ;<  ~  bind:m  (ex-equal !>(jobs.w) !>(`(map @uv job:t)`~))
   (ex-equal !>((kinds w 'message')) !>(1))
+::  Attachments ride in a message's blob, which admission reads at the
+::  message's exact id.
+::
+++  memo-blob
+  ^-  @t
+  %-  crip
+  %+  weld  "[\{\"type\":\"metadata\",\"version\":1,\"data\":\{\"tlon.client\":\{\"version\":1,\"rendererRevision\":1}}},"
+  "\{\"type\":\"voicememo\",\"version\":1,\"fileUri\":\"https://a.example/m.m4a\",\"size\":-1,\"duration\":3.2,\"transcription\":\"see you at noon\"}]"
+++  file-blob
+  '[{"type":"file","version":1,"fileUri":"https://a.example/f.pdf","size":2048,"name":"f.pdf"}]'
+::  ~dev's DM post at .one-at with no text, only .blob
+::
+++  blob-page
+  |=  blob=@t
+  ^-  paged-writs:v7:cv
+  =/  w  *writ:v7:cv
+  :_  [~ ~ 0 0]
+  %+  gas:on:writs:v7:cv  ~
+  :_  ~
+  :+  one-at  %&
+  [-.w(id [~dev one-at], time one-at) +.w(author ~dev, sent one-at, blob `blob)]
+::  As +admit-holding, with ~dev's DM post and its live posts .held in
+::  .room-nest also read one at a time, for their blobs: the DM's from
+::  .page, each post's .blob
+::
+++  admit-attached
+  |=  $:  saved=state-8:t  now=@da  events=(list [@da incoming-event:v8:a])
+          page=paged-writs:v7:cv  held=(list @da)  blob=@t
+      ==
+  =/  m  (mare ,[(list card) state-8:t])
+  ^-  form:m
+  =/  events  (stream events)
+  =/  blank  *post:v10:dv
+  =/  posts=paged-posts:v10:dv
+    :_  [~ ~ 0 0]
+    %+  gas:on-posts:v10:dv  ~
+    %+  turn  held
+    |=  at=@da
+    ^-  [@da (may:v10:dv post:v10:dv)]
+    [at %& blank(id at, author ~dev, blob `blob)]
+  ;<  ~  bind:m  (boot saved now events)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %chat @ %v4 %dm %'~dev' %writs %older *] path)  `!>(page)
+    ?:  ?=([%gx @ %channels @ %v5 %chat %'~lux' %test %posts %older *] path)  `!>(posts)
+    ((holding events page (turn held |=(at=@da [at &]))) path)
+  ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  =vase  bind:m  get-save
+  (pure:m caz !<(state-8:t vase))
+::  ~dev's waiting DM is only a voice memo. Allowed, it is answered, and
+::  the turn is the memo's line, as it would be had ~dev had access.
+::
+++  test-allow-answers-a-waiting-dm-message-that-is-only-an-attachment
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) s=state-8:t]  bind:m
+    %:  admit-attached  asked  later  ~[[told (said ~nec '/allow d0001' told)]]
+        (blob-page memo-blob)  ~  ''
+    ==
+  %+  ex-equal  !>((admitted s))
+  !>  ^-  (list [@p destination:t @t])
+  ~[[~dev [%dm ~dev ~] '[Voice memo (3s): "see you at noon" - https://a.example/m.m4a]']]
 ::  The allow answered ~dev's DM message A; ~dev lost its access, and a
 ::  settings save dropped its cutoff. A new request's allow does not answer
 ::  A again, though nothing but the head's ledger remembers it.
@@ -1515,6 +1579,22 @@
   =/  w  !<(state-8:t vase)
   ;<  ~  bind:m  (ex-equal !>(jobs.w) !>(`(map @uv job:t)`~))
   (ex-equal !>((kinds w 'message')) !>(1))
+::  ~dev's waiting post mentions the bot and holds nothing else but a file.
+::  Allowed, it is answered, and the turn is the file's line, attributed.
+::
+++  test-allow-answers-a-waiting-channel-mention-that-is-only-an-attachment
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  post=incoming-event:v8:a  [%post [[~dev one-at] one-at] room-nest [~lux %test] ~ &]
+  ;<  [caz=(list card) s=state-8:t]  bind:m
+    %:  admit-attached  asked  later
+        ~[[one-at post] [told (said ~nec '/allow c0001' told)]]
+        (dm-page ~)  ~[one-at]  file-blob
+    ==
+  %+  ex-equal  !>((admitted s))
+  !>  ^-  (list [@p destination:t @t])
+  ~[[~dev [%channel room-nest ~] '~dev: [File: f.pdf (2 KB) - https://a.example/f.pdf]']]
 ::  .s with eight of ~bus's messages queued in conversation .to, a full
 ::  lane
 ::

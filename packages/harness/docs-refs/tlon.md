@@ -887,7 +887,9 @@ hand handles no message from its own ship.
   settings save has since dropped the cutoff of a ship that lost the access
   it was answered under. DM thread replies are not read: in a DM, the
   ship's newest top-level post is the one answered. The edited text of a channel
-  post is not read; the answer is to the text Activity reported.
+  post is not read; the answer is to the text Activity reported. The
+  message's files, videos and voice memos are read as any heard message's
+  are, so one that is only an attachment is answered too.
   It is let past the cutoff the grant sets, which still stops every earlier
   message and a later catch-up of this one, so it could not be read again:
   catch-up finds that message first and carries out an `/allow` only when
