@@ -87,6 +87,27 @@ try {
   assert.ok(leaf.sources.some((r) => r.kind === 'message'))
   assert.ok((await client.call('harness/corpus/read', leaf.sources[0])).body)
 
+  // Gap 1 & 2 end-to-end checks: conversations list, schema, filtered search, range read.
+  const convList = await client.call('harness/corpus/conversations', { limit: 64 })
+  assert.ok(convList.conversations.some((row) => row.sessionId === sid && row.eventCount >= 10), 'conversations list includes seeded session with event count')
+  const schema = await client.call('harness/corpus/schema', { scope: source.scope })
+  assert.equal(schema.scopes, 1)
+  assert.ok(schema.kinds.summary >= 4, 'schema reports summary counts for the scope')
+  assert.ok(schema.kinds.message >= 10, 'schema reports message counts for the scope')
+  assert.ok(schema.fields.includes('actor') && schema.fields.includes('tool'), 'schema lists filterable fields')
+  const filteredSummaries = await client.call('harness/corpus/search', { scope: source.scope, kind: 'summary', limit: 2 })
+  assert.equal(filteredSummaries.hits.length, 2)
+  assert.ok(filteredSummaries.hits.every((row) => row.kind === 'summary' && row.scope === source.scope), 'filtered search returns only matching kind and scope')
+  assert.ok(filteredSummaries.cursor)
+  await assert.rejects(
+    client.call('harness/corpus/search', { scope: source.scope, kind: 'message', cursor: filteredSummaries.cursor, limit: 2 }),
+    /Restart/,
+    'changing filter invalidates cursor'
+  )
+  const rangeRead = await client.call('harness/corpus/read', { scope: source.scope, eventCount: 1, endEventCount: 3 })
+  assert.ok(rangeRead.entries.length >= 2, 'bounded range read returns consecutive indexed events')
+  assert.equal(rangeRead.referenceOnly, true)
+
   const reader = await make('reader')
   recall = true
   await prompt(reader, 'Recall the stored evidence.')
@@ -130,7 +151,7 @@ try {
   await assert.rejects(client.call('harness/corpus/read', source), /not available|no longer/)
   await client.call('session/new', { name: renamed }); names.push(renamed)
   await assert.rejects(client.call('harness/corpus/read', source), /not available|no longer/)
-  console.log(JSON.stringify({ ok: true, leafCount, branchCount, checks: ['separate routes', 'real hierarchical condensation', 'source expansion', 'retained raw text', 'indexed pagination', 'cursor fences', 'model recall scopes', 'social recall stays local despite corpus grant', 'non-Tlon hand indexing', 'rename identity', 'delete/recreate isolation'] }))
+  console.log(JSON.stringify({ ok: true, leafCount, branchCount, checks: ['separate routes', 'real hierarchical condensation', 'source expansion', 'retained raw text', 'indexed pagination', 'cursor fences', 'filtered search', 'bounded range read', 'conversations list', 'corpus schema', 'model recall scopes', 'social recall stays local despite corpus grant', 'non-Tlon hand indexing', 'rename identity', 'delete/recreate isolation'] }))
 } finally {
   const cleanupErrors = []
   const clean = async (label, action) => {
