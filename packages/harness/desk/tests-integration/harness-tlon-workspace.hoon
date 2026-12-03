@@ -57,7 +57,8 @@
   :~  ['url' s+'']  ['model' s+'']  ['headers' a+~]  ['system' s+'']
       ['max-context' n+'1']  ['tools' a+~]
   ==
-::  .dm is what local %chat holds; ~ blocks every DM read.
+::  .dm is what local %chat holds; ~ holds only an empty page for the
+::  message's own post and blocks every conversation read.
 ++  run
   |=  [event=incoming-event:v8:a dm=(unit paged-writs:v7:cv)]
   =/  m  (mare ,outcome)
@@ -69,16 +70,20 @@
     %-  jab-bowl
     |=  b=bowl
     =.  wex.b  (~(put by wex.b) [/head ~zod %harness] [& /hand-events])
-    b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4]))
+    b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6]))
   ;<  ~  bind:m
     %-  set-scry-gate
     |=  =path
     ^-  (unit vase)
     ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %newest *] path)
       ?~(dm ~ `!>(u.dm))
-    ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %writ *] path)
-      ?~  dm  ~
-      `!>((got:on:writs:v7:cv writs.u.dm message-at))
+    =/  parts=(list @ta)  path
+    ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(&)
+    ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %older *] path)
+      ?~  dm  `!>(*paged-writs:v7:cv)
+      =/  at=@da  (dec (slav %ud (snag 9 parts)))
+      =/  hit  (get:on:writs:v7:cv writs.u.dm at)
+      `!>(u.dm(writs (gas:on:writs:v7:cv ~ ?~(hit ~ ~[[at u.hit]]))))
     ?:  ?=([@ @ %channels *] path)  ~
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
@@ -114,7 +119,7 @@
   ^-  form:m
   ;<  got=outcome  bind:m  (run (dm ~nec words) `(page words ~))
   (ex-equal !>((texts got)) !>(~[words]))
-++  test-an-ordinary-owner-message-is-admitted-as-typed-without-reading-the-dm
+++  test-an-ordinary-owner-message-is-admitted-as-typed-without-reading-the-conversation
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m

@@ -1,10 +1,16 @@
 /-  h=harness, m=harness-memory
-/+  *test, capture=harness-memory-capture, memory=harness-memory, json=harness-memory-json,
+/+  hs=harness-session, *test, capture=harness-memory-capture, memory=harness-memory, json=harness-memory-json,
     policy=harness-defaults, hl=harness
 |%
+::  A replayed view as a request sees it; the logs here record complete
+::  configurations, so no defaults are filled in.
+++  replay
+  |=  log=(list event:h)
+  ^-  view:h
+  (resolve-view:hs (play:hl log) *config:h)
 ++  fresh
   ^-  session:h
-  [~[[%config-replaced builtin-config:policy]] 0]
+  [~[[%config-replaced (pin:hl builtin-config:policy)]] 0]
 ++  replies
   |=  [n=@ud sid=@t db=state:m session=session:h body=@t]
   ^-  [db=state:m session=session:h]
@@ -20,7 +26,7 @@
       next-req  id
     ==
   =.  db  (prepare:memory everything:memory db sid log.session)
-  =.  db  (enqueue:capture db sid session (play:hl log.session) ~2026.10.9)
+  =.  db  (enqueue:capture db sid session (replay log.session) ~2026.10.9)
   $(n (dec n))
 ++  due
   |=  db=state:m
@@ -47,7 +53,7 @@
   =/  before  (replies 1 'a' *state:m fresh 'Noted.')
   =/  db  db.before
   =/  session  session.before
-  =/  repeated  (enqueue:capture db 'a' session (play:hl log.session) ~2026.10.9)
+  =/  repeated  (enqueue:capture db 'a' session (replay log.session) ~2026.10.9)
   =/  events=(list event:h)
     :~  [%llm-completed 9 %tool-calls [1 1] [%assistant 'Working' ~[['call' 'read_file' '{}']]]]
         [%tool-completed 'call' 'read_file' 'Result']
@@ -62,7 +68,7 @@
       =/  updated  session(log [event log.session])
       %+  weld  checks
       %+  expect-eq  !>(db)
-      !>((enqueue:capture db 'a' updated (play:hl log.updated) ~2026.10.9))
+      !>((enqueue:capture db 'a' updated (replay log.updated) ~2026.10.9))
   ==
 ++  test-scheduled-pass-is-bounded-and-coalesces-downtime
   =/  before  (replies 1 'a' *state:m fresh 'Noted.')
@@ -117,10 +123,10 @@
   =/  before  (replies 1 'a' *state:m fresh 'Noted.')
   =/  config  builtin-config:policy
   =/  private
-    session.before(log [[%config-replaced config(zdr &)] log.session.before])
+    session.before(log [[%config-replaced (pin:hl config(zdr &))] log.session.before])
   =/  silent  (replies 1 'a' db.before private '')
   =/  public
-    session.silent(log [[%config-replaced config(zdr |)] log.session.silent])
+    session.silent(log [[%config-replaced (pin:hl config(zdr |))] log.session.silent])
   =/  after  (replies 4 'a' db.silent public 'Noted.')
   =/  db  (due db.after)
   (expect !>(zdr.config:(~(got by jobs.db) 0)))

@@ -47,7 +47,7 @@
   ;<  ~  bind:m
     %-  jab-bowl
     |=  b=bowl
-    b(wex (~(put by wex.b) [/activity ~zod %activity] [!=(%recover event) /v4]))
+    b(wex (~(put by wex.b) [/activity ~zod %activity] [!=(%recover event) /v6]))
   ;<  ~  bind:m
     %-  set-scry-gate
     |=  =path

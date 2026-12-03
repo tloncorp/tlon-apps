@@ -96,7 +96,7 @@
   =/  events=(list event:h)
     :~  [%llm-requested 0 %turn]
         [%input-admitted [%user 'Pending']]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  sessions.saved  (~(put by sessions.saved) 'alpha' [events 1])
   =/  =update:v1:ac

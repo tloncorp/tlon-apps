@@ -154,15 +154,16 @@
   =/  s  (with-lanes fixture ~bus grants)
   =.  trusted.policy.s  (my ~[[~bus grants]])
   (ex-ceilings s ~bus `~[%admin %tlon-read %tlon-write])
-::  %tlon and %code are the owner's alone. Saved grants that list them, as
-::  state saved before this rule did, leave every other grant in place.
+::  %tlon, %code and the MCP server named owner are the owner's alone. Saved
+::  grants that list them, as state saved before this rule did, leave every
+::  other grant in place, another MCP server's among them.
 ::
-++  test-trusted-ship-ceiling-never-carries-tlon-or-code-whatever-its-grants
+++  test-trusted-ship-ceiling-never-carries-tlon-code-or-the-owner-mcp-server-whatever-its-grants
   %-  eval-mare
-  =/  grants  `(list tool-grant:h)`~[%tlon %code %web %workspace]
+  =/  grants  `(list tool-grant:h)`~[%tlon %code %web %workspace [%mcp 'owner'] [%mcp 'other']]
   =/  s  (with-lanes fixture ~bus grants)
   =.  trusted.policy.s  (my ~[[~bus grants]])
-  (ex-ceilings s ~bus `~[%web %workspace %tlon-read %tlon-write])
+  (ex-ceilings s ~bus `~[%web %workspace [%mcp 'other'] %tlon-read %tlon-write])
 ++  test-replaced-owner-loses-tlon-and-code-on-the-next-check
   %-  eval-mare
   =/  m  (mare ,~)

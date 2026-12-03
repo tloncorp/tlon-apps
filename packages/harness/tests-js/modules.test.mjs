@@ -63,7 +63,7 @@ test('Tlon starts listening on install without overriding saved enable choices',
   assert.doesNotMatch(reload, /policy \[|enabled\.policy\s+&/)
   const boot = agent.split('++  boot\n')[1].split('\n++  watch-head')[0]
   assert.match(boot, /\?\.  enabled\.policy  cor/)
-  assert.match(boot, /watch-head[\s\S]+%activity\] %watch \/v4/)
+  assert.match(boot, /watch-head[\s\S]+%activity\] %watch \/v6/)
 })
 
 test('default native tests do not construct full Gall agents', async () => {
@@ -202,7 +202,7 @@ test('scheduler maintenance is change-driven without caching effect authority', 
   }
   assert.doesNotMatch(inputs, /\.\^\(|acp-through|model-requests|streams/)
   assert.match(arm('poll-schedules'), /\(schedule-live job\)/)
-  assert.match(arm('execution-tools-as'), /\(schedule-live u\.scheduled\)/)
+  assert.match(arm('granted-tools-as'), /\(schedule-live u\.scheduled\)/)
   assert.match(head, /\[%x %cron-authority @ ~\][\s\S]*?\(schedule-live:hc u\.job\)/)
 })
 test('channel reconciliation uses self-role events and native live read authority', async () => {
@@ -300,8 +300,8 @@ test('every inference turn names the operating ship from the bowl at dispatch', 
   const agent = await readFile(new URL('../desk/app/harness.hoon', import.meta.url), 'utf8')
   const dispatch = agent.split('++  llm-card\n')[1].split('\n++  ')[0]
   assert.match(dispatch, /identify:hp\s+view\s+kind\s+our\.bowl/)
-  assert.ok(dispatch.indexOf('identify:hp') < dispatch.indexOf('payload-with-capture:hp'), 'identity precedes encoding')
-  assert.equal((agent.match(/payload(?:-with-capture)?:hp /g) || []).length, 1, 'llm-card is the only encoding boundary')
+  assert.ok(dispatch.indexOf('identify:hp') < dispatch.indexOf('payload-with-images:hp'), 'identity precedes encoding')
+  assert.equal((agent.match(/payload(?:-with-images)?:hp\b/g) || []).length, 1, 'llm-card is the only encoding boundary')
   const identify = code('harness-provider').split('++  identify\n')[1].split('\n++  ')[0]
   assert.match(identify, /\?\.  =\(%turn kind\)  view/)
   assert.match(identify, /\(scot %p our\)/)

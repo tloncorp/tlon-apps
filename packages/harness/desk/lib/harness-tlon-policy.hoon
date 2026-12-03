@@ -5,8 +5,22 @@
 /-  t=harness-tlon, h=harness, a=activity-ver,
     cr=harness-cron, hh=harness-hand, c=channels
 /+  ht=harness-tools, hj=harness-json, hd=harness-hand,
-    story=harness-tlon-story, input=harness-tlon-input
+    story=harness-tlon-story, input=harness-tlon-input,
+    hp=harness-tlon-history-page, authors=harness-tlon-author
 |%
+::  $reaction: who reacted to which message of ours, with what, and the
+::  conversation its turn goes to
+::
+::    .top is the time key of the reacted message's top-level message.
+::
++$  reaction
+  $:  actor=@p
+      to=destination:t
+      key=message-key:a
+      top=@da
+      =author:c
+      =react:c
+  ==
 ::
 ++  cron-clearable
   |=  [job=job:cr hands=state:hh admitting=?]
@@ -170,7 +184,7 @@
 ++  normalize-owned
   |=  [our=@p now=@da policy=policy:t event=incoming-event:v8:a owner-test=$-(@p ?)]
   ^-  (unit input:t)
-  (bind (normalize-heard our now policy event owner-test |=(* |)) head)
+  (bind (normalize-heard our now policy event owner-test |=(* |) |=(* `@t`'')) head)
 ::  An owner is heard without a mention in a channel the bot or an owner
 ::  hosts while the channel has no rule of its own; adding one is the off
 ::  switch. A channel that inherits %all or %off needs no exception.
@@ -185,6 +199,8 @@
 ::  The admitted input, and whether only the owner rule admitted it.
 ::  .alone-test says whether a speaker and our ship are a group's only
 ::  members; it is asked only about a speaker the channel admits.
+::  .attached is the message's attachment lines; it reads the message, so
+::  it is asked only about a message that is heard.
 ::
 ++  normalize-heard
   |=  $:  our=@p
@@ -193,6 +209,7 @@
           event=incoming-event:v8:a
           owner-test=$-(@p ?)
           alone-test=$-([[@p @tas] @p] ?)
+          attached=$-(incoming-event:v8:a @t)
       ==
   ^-  (unit [input=input:t owner-only=?])
   =/  item
@@ -257,6 +274,14 @@
   ?:  &(unaddressed !owner-heard)  ~
   ::  A DM's partner must be its source author, not an asserted third party.
   ?:  &(?=(%dm -.to.u.item) !=(who.to.u.item actor.u.item))  ~
+  ::  Attachments follow the text. A channel message with any is stored
+  ::  attributed, as formatted text is, so it is never a command.
+  =/  lines=@t  (attached event)
+  =?  u.item  !=('' lines)
+    %=  u.item
+      plain  |
+      text  ?:(=('' text.u.item) lines (rap 3 text.u.item '\0a' lines ~))
+    ==
   ::  A channel message is observed with its speaker's prefix, which must
   ::  still fit the hand's limit.
   =/  limit
@@ -273,6 +298,82 @@
   =?  id  &(?=(%channel -.to.u.item) !addressed.u.item)
     (cat 3 unaddressed-prefix:hd id)
   `[[actor.u.item id to.u.item text] unaddressed]
+::  +heard-reaction: a reaction to a message of ours, if the reactor has
+::  access where the message is
+::
+::    Only a chat channel's post or reply and a 1:1 DM's message or reply
+::    count. Ours is tested on the reacted message's own key: a reply of
+::    ours can sit under another ship's post. Its turn goes to the reacted
+::    message's own conversation.
+::
+++  heard-reaction
+  |=  $:  our=@p
+          policy=policy:t
+          event=incoming-event:v10:a
+          owner-test=$-(@p ?)
+      ==
+  ^-  (unit reaction)
+  =/  item=(unit reaction)
+    ?+  -.event  ~
+        %react
+      ?.  ?=(%chat kind.channel.event)  ~
+      =/  top  (fall parent.event key.event)
+      :-  ~
+      :*  (author-ship:authors author.event)
+          [%channel channel.event ?~(parent.event ~ `time.u.parent.event)]
+          key.event  time.top  author.event  react.event
+      ==
+        %dm-react
+      ?.  ?=(%ship -.whom.event)  ~
+      =/  top  (fall parent.event key.event)
+      :-  ~
+      :*  (author-ship:authors author.event)
+          [%dm p.whom.event ?~(parent.event ~ `id.u.parent.event)]
+          key.event  time.top  author.event  react.event
+      ==
+    ==
+  ?~  item  ~
+  ?.  =(our p.id.key.u.item)  ~
+  ?:  =(our actor.u.item)  ~
+  ::  A DM's partner must be the reactor, not an asserted third party.
+  ?:  &(?=(%dm -.to.u.item) !=(who.to.u.item actor.u.item))  ~
+  ?~  (destination-grants policy actor.u.item to.u.item ~ (owner-test actor.u.item))  ~
+  item
+::  +reaction-id: the hand's name for one reaction, added at .at
+::
+::    It starts with the unaddressed prefix, which the head and the hand
+::    recognize only at the start: the bot may leave a reaction unanswered.
+::
+++  reaction-id
+  |=  [=reaction at=@da]
+  ^-  @t
+  %^  cat  3  reaction-prefix:hd
+  (scot %uv (sham [to.reaction key.reaction author.reaction react.reaction at]))
+::  +reaction-text: a reaction as the model reads it, the emoji and the
+::  reacted message each on one line as a client shows it
+::
+::    Both come from another ship. Their quote marks and backslashes are
+::    escaped, so neither can close the quote or pass for a speaker's line,
+::    and both are clipped far inside the hand's limit.
+::
+++  reaction-text
+  |=  [=react:c text=@t]
+  ^-  @t
+  =/  quoted
+    |=  [raw=@t cap=@ud]
+    ^-  @t
+    =/  line  (clip-text:hp (crip (tufa (shown:input raw))) cap)
+    %-  crip
+    %-  zing
+    %+  turn  (trip line)
+    |=(char=@t ?:(|(=('"' char) =('\\' char)) ~['\\' char] ~[char]))
+  %+  rap  3
+  :~  'reacted '
+      (quoted ?@(react react p.react) 64)
+      ' to your message: "'
+      (quoted text 2.000)
+      '"'
+  ==
 ::  +event-id: the hand's name for one native message at one destination
 ::
 ++  event-id

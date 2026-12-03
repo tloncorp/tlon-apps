@@ -34,7 +34,7 @@
   =.  saved
     %=  saved  defaults  cfg  local-mcp-seen  1  provider-keys
         (my ~[['openai' 'fixture-api-key'] ['openai-device' 'fixture-device-token']])  sessions
-        (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
+        (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])
     ==
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.9.24)))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))

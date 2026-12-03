@@ -5,7 +5,8 @@
 /+  *test-agent, policy=harness-defaults, hd=harness-hand, hl=harness,
     command=harness-command, schedule=harness-schedule, mem=harness-memory,
     work-help=harness-work-help, workspace-plan=harness-tlon-workspace-plan,
-    model-context=harness-model-context, ctx=harness-context
+    model-context=harness-model-context, ctx=harness-context, corpus=harness-corpus,
+    ht=harness-tools, auth=harness-auth
 /=  head  /app/harness
 /=  runner-seed  /tests/harness-runner
 |%
@@ -24,7 +25,7 @@
   =/  events=(list event:h)
     :~  [%llm-requested 0 %turn]
         [%input-admitted [%user 'Running']]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  sessions.saved  (my ~[['source' [events 1]] ['other' [events 1]]])
   =.  bindings.hands.saved
@@ -60,7 +61,7 @@
   =/  events=(list event:h)
     %-  flop
     ^-  (list event:h)
-    :~  [%config-replaced defaults.saved]
+    :~  [%config-replaced (pin:hl defaults.saved)]
         [%input-admitted [%user 'Use the tool.']]
         [%llm-requested 0 %turn]
         [%llm-completed 0 %tool-calls [10 2] [%assistant '' ~[['1' 'no_such_tool' '{}']]]]
@@ -262,7 +263,7 @@
   =/  child=session:h
     :_  1
     :~  [%input-received [0v1 [%subagent 'source' 'delegate'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.saved(tools ~[%web])]
+        [%config-replaced (pin:hl defaults.saved(tools ~[%web]))]
     ==
   =.  sessions.saved  (~(put by sessions.saved) 'child' child)
   =.  subs.saved  (my ~[['child' ['source' 'delegate']]])
@@ -297,7 +298,7 @@
   =/  child=session:h
     :_  1
     :~  [%input-received [0v1 [%subagent 'source' 'delegate'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.saved(tools ~[%web])]
+        [%config-replaced (pin:hl defaults.saved(tools ~[%web]))]
     ==
   =.  sessions.saved  (~(put by sessions.saved) 'child' child)
   =.  subs.saved  (my ~[['child' ['source' 'delegate']]])
@@ -319,7 +320,7 @@
   ^-  current-state
   =/  saved  fixture
   =.  provider-keys.saved  (~(put by provider-keys.saved) 'openai' 'fixture-openai-key')
-  =/  idle=(list event:h)  ~[[%config-replaced defaults.saved]]
+  =/  idle=(list event:h)  ~[[%config-replaced (pin:hl defaults.saved)]]
   =.  sessions.saved  (my ~[['room' [idle 1]] ['dm' [idle 1]]])
   =.  hands.saved  *state:hh
   =.  bindings.hands.saved
@@ -357,7 +358,7 @@
 ++  model
   |=  log=(list event:h)
   ^-  @t
-  model:config:(play:hl log)
+  model:(need model:config:(play:hl log))
 ::  A refused command records only its input and the refusal: the session,
 ::  memories, memory switch and work are unchanged and no model is asked.
 ::
@@ -405,7 +406,7 @@
   ;<  ~  bind:m  (ex-equal !>(=((reply log) `refused:command)) !>(|))
   ;<  log=(list event:h)  bind:m  (say 'room' '~nec' '/model openai/other-model')
   ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`'Model set to: openai / other-model'))
-  (ex-equal !>(url:config:(play:hl log)) !>('https://api.openai.com/v1/responses'))
+  (ex-equal !>(url:(need model:config:(play:hl log))) !>('https://api.openai.com/v1/responses'))
 ::
 ++  test-a-dm-partner-cannot-change-their-dms-model
   %-  eval-mare
@@ -442,7 +443,8 @@
   ;<  log=(list event:h)  bind:m  (say 'dm' '~bus' '/memory')
   ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`'No matching shared memories.'))
   ;<  log=(list event:h)  bind:m  (say 'dm' '~bus' '/model')
-  (ex-equal !>((reply log)) !>(`(cat 3 'Model: ' (model-label:command defaults.start))))
+  %+  ex-equal  !>((reply log))
+  !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)' ~))
 ::
 ++  test-a-guest-can-read-status-in-a-shared-channel
   %-  eval-mare
@@ -452,7 +454,7 @@
   ;<  log=(list event:h)  bind:m  (say 'room' '~bus' '/status')
   ;<  ~  bind:m  (ex-equal !>(=((reply log) `refused:command)) !>(|))
   ;<  log=(list event:h)  bind:m  (say 'room' '~bus' '/model')
-  (ex-equal !>((reply log)) !>(`(cat 3 'Model: ' (model-label:command defaults.start))))
+  (ex-equal !>((reply log)) !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)' ~)))
 ::  The fourth refused call halts the turn. Its observation gets one
 ::  terminal failure publication, and a fresh message starts a new turn.
 ::
@@ -734,7 +736,7 @@
     ==
   ?>  ?=(%& -.preference)
   =.  knowledge.saved  p.preference
-  =.  sessions.saved  (~(put by sessions.saved) 'owner' [~[[%config-replaced defaults.saved]] 1])
+  =.  sessions.saved  (~(put by sessions.saved) 'owner' [~[[%config-replaced (pin:hl defaults.saved)]] 1])
   =.  bindings.hands.saved
     (~(put by bindings.hands.saved) 'owner' ['tlon' 'dm/~nec' 'owner' ~['~nec'] &])
   saved
@@ -846,7 +848,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  saved  owned
-  =/  idle=(list event:h)  ~[[%config-replaced defaults.saved]]
+  =/  idle=(list event:h)  ~[[%config-replaced (pin:hl defaults.saved)]]
   =/  child=(list event:h)
     [[%input-received [0v1 [%subagent 'room' 'call'] ~ ~ t0 [%user 'Child work']]] idle]
   =/  peer=(list event:h)
@@ -899,7 +901,7 @@
 ++  idle
   |=  saved=current-state
   ^-  session:h
-  [~[[%config-replaced defaults.saved]] 1]
+  [~[[%config-replaced (pin:hl defaults.saved)]] 1]
 ++  test-conflicting-bindings-make-the-owners-dm-narrow
   %-  eval-mare
   =/  m  (mare ,~)
@@ -922,7 +924,7 @@
   =/  saved  (seed owned 'provisioning-code' 'Provisioning requires privacy; the code is vexillum.' '' '~zod' |)
   =/  cfg  defaults.saved
   =/  log=(list event:h)
-    :~  [%config-replaced cfg]
+    :~  [%config-replaced (pin:hl cfg)]
         :-  %input-received
         :*  0v1  [%poke ~zod]  `~zod  ~  t0
             [%user 'Provisioning requires privacy. Keep this constraint for future projects.']
@@ -1016,7 +1018,7 @@
     ^-  session:h
     :_  2
     :~  [%input-received [0v1 [%subagent parent 'call'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  sessions.saved
     (~(gas by sessions.saved) ~[['dm-child' (child 'owner')] ['room-child' (child 'room')]])
@@ -1056,7 +1058,7 @@
     %+  ~(put by sessions.saved)  'room-child'
     :_  2
     :~  [%input-received [0v1 [%subagent 'room' 'call'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  turns.knowledge.saved  (~(put by turns.knowledge.saved) 'room' [0v0 ~ '~bus' ~])
   ;<  ~  bind:m  (load saved lane-scry)
@@ -1500,6 +1502,30 @@
   ^-  sign-arvo
   %+  answer  ''
   ~[['save-1' 'memory' '{"operation":"save","name":"child-note","text":"Noted.","revision":"0"}']]
+::  A subagent whose saved grants are wider than its parent turn's grants is
+::  held to the parent's on each request, not only when it is created.
+::
+++  test-a-subagent-saved-wider-than-its-parent-is-offered-only-its-parents-tools
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  owned
+  =/  narrow  defaults.saved(tools ~[%subagents %web])
+  =.  sessions.saved  (~(put by sessions.saved) 'room' [~[[%config-replaced (pin:hl narrow)]] 1])
+  ;<  ~  bind:m  (load saved subagent-scry)
+  ;<  [child=@t sent=(list card)]  bind:m  (spawn-child '~nec')
+  ;<  spawned=current-state  bind:m  get-state
+  =/  found  (~(got by sessions.spawned) child)
+  =/  wide  config:(play:hl log.found)
+  =.  tools.wide  ~[%web %curl %skills]
+  =.  log.found  (snoc (snip log.found) [%config-replaced wide])
+  ;<  ~  bind:m  (load spawned(sessions (~(put by sessions.spawned) child found)) subagent-scry)
+  ;<  next=(list card)  bind:m
+    (do-arvo wire:(snag 0 (model-requests sent)) (answer '' ~[['time-1' 'current_time' '{}']]))
+  =/  offered  (catalog next)
+  %+  ex-equal
+    !>([(offers offered 'web_search') (offers offered 'curl') (offers offered 'read_skill')])
+  !>([& | |])
 ::  The channel facts a multi-term search ranks: five fillers' worth of
 ::  common terms, and two facts that tie when no private count is used.
 ::  .private adds an owner fact that shares one of the terms.
@@ -1597,9 +1623,9 @@
 ::
 ++  quiet-line
   %+  rap  3
-  :~  'The latest message in this channel does not mention you. If it is not '
-      'meant for you and needs nothing from you, reply with exactly NO_REPLY '
-      'and nothing else.'
+  :~  'The latest message in this conversation does not mention you. If it '
+      'is not meant for you and needs nothing from you, reply with exactly '
+      'NO_REPLY and nothing else.'
   ==
 ::  The roles and texts of the first model request among .cards
 ::
@@ -1644,7 +1670,7 @@
   ^-  current-state
   =/  saved  conversations
   =/  log=(list event:h)
-    :~  [%config-replaced cfg]
+    :~  [%config-replaced (pin:hl cfg)]
         :-  %input-received
         :*  0v1  [%hand 'room' 'tlon' 'chat/~lux/test' '0v1' '~nec']  `~nec  `[%hand 'room']  t0
             [%user question]
@@ -1653,6 +1679,9 @@
         [%llm-routed 0 cfg]
         [%llm-completed 0 %stop [1 1] [%assistant reply ~]]
     ==
+  ::  A conversation records no key; a key it was given is the provider's.
+  =?  provider-keys.saved  !=('' key.cfg)
+    (~(put by provider-keys.saved) (credential-for-config:auth cfg) key.cfg)
   saved(sessions (~(put by sessions.saved) 'room' [(flop log) 1]))
 ::  Whether .log holds the line anywhere. The control is text it does hold.
 ::
@@ -1705,6 +1734,28 @@
     !>(quiet-messages)
   %+  ex-equal  !>((~(del by (body quiet)) 'messages'))
   !>((~(del by (body plain)) 'messages'))
+::  A reaction's turn is told its own line where the quiet line goes, and
+::  never the quiet line.
+::
+++  reaction-line
+  %+  rap  3
+  :~  'The latest message in this conversation is a reaction to one of your '
+      'messages. If it needs nothing from you, reply with exactly NO_REPLY '
+      'and nothing else.'
+  ==
+++  test-a-reaction-turn-is-told-its-own-line-in-place-of-the-quiet-line
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load talked lane-scry)
+  ;<  quiet=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v2' '~nec: see you all then')
+  ;<  ~  bind:m  (load talked lane-scry)
+  ;<  reacted=(list card)  bind:m
+    (hear 'room' '~nec' 'unaddressed/reaction/0v2' '~nec: see you all then')
+  =/  quiet-messages  (request-messages quiet)
+  ;<  ~  bind:m  (ex-equal !>((told reacted)) !>(|))
+  %+  ex-equal  !>((request-messages reacted))
+  !>((snap quiet-messages (sub (lent quiet-messages) 2) ['user' reaction-line]))
 ::  The line belongs to its input's requests only: a newer input in the same
 ::  conversation is not told for the older one, the log keeps no line, and a
 ::  newer unmentioned input is told once.
@@ -1831,7 +1882,7 @@
   =/  job  (create:schedule act ['tlon' 'chat/~lux/test' 'room' ~['~nec'] &] ~ t0)
   =.  schedules.saved  (my ~[[0v1 job]])
   =.  sessions.saved
-    (~(put by sessions.saved) run-sid.job [~[[%config-replaced defaults.saved]] 1])
+    (~(put by sessions.saved) run-sid.job [~[[%config-replaced (pin:hl defaults.saved)]] 1])
   =.  bindings.hands.saved
     %+  ~(put by bindings.hands.saved)  run-sid.job
     ['tlon' 'chat/~lux/test' run-sid.job ~['~nec'] &]
@@ -1897,9 +1948,9 @@
   ?:  ?=([%gx @ %harness-tlon @ %context *] path)  ~
   (lane-scry path)
 ::  The head's references are unsaved and no scry shows them: they are the
-::  last part of its live-state, in the agent that dbug wraps.
+::  fourth part of its live-state, in the agent that dbug wraps.
 ::
-++  references-axis  (peg (peg 30 62) 15)
+++  references-axis  (peg (peg 30 62) 30)
 ++  get-references
   =/  m  (mare ,(map @t [id=@uv body=@t]))
   ^-  form:m
@@ -2227,7 +2278,7 @@
   =/  cfg  defaults.saved
   =.  url.cfg  'https://chatgpt.com/backend-api/codex/responses'
   =.  fallbacks.cfg  ~[['openrouter' 'backup']]
-  =.  sessions.saved  (~(put by sessions.saved) 'room' [~[[%config-replaced cfg]] 1])
+  =.  sessions.saved  (~(put by sessions.saved) 'room' [~[[%config-replaced (pin:hl cfg)]] 1])
   =.  provider-keys.saved
     %-  ~(gas by provider-keys.saved)
     :~  ['openai-device' 'expired-token']
@@ -2329,7 +2380,7 @@
   =/  job  (create:schedule act ['tlon' 'chat/~lux/test' 'room' ~['~nec'] &] ~ t0)
   =.  schedules.saved  (my ~[[0v1 job]])
   =.  sessions.saved
-    (~(put by sessions.saved) run-sid.job [~[[%config-replaced defaults.saved]] 1])
+    (~(put by sessions.saved) run-sid.job [~[[%config-replaced (pin:hl defaults.saved)]] 1])
   =.  bindings.hands.saved
     %+  ~(put by bindings.hands.saved)  run-sid.job
     ['tlon' 'chat/~lux/test' run-sid.job ~['~nec'] &]
@@ -2368,7 +2419,7 @@
   =.  cfg  cfg(url 'connected://laptop', model '', fallbacks ~)
   =.  sessions.saved
     %-  ~(run by sessions.saved)
-    |=(=session:h session(log [[%config-replaced cfg] log.session]))
+    |=(=session:h session(log [[%config-replaced (pin:hl cfg)] log.session]))
   saved(runners issued:runner-seed)
 ::  The one request .cards submit to a runner
 ::
@@ -2600,7 +2651,7 @@
   =/  job  (create:schedule act ['tlon' 'chat/~lux/test' 'room' ~['~nec'] &] ~ t0)
   =.  schedules.saved  (my ~[[0v1 job]])
   =.  sessions.saved
-    (~(put by sessions.saved) run-sid.job [~[[%config-replaced defaults.saved]] 1])
+    (~(put by sessions.saved) run-sid.job [~[[%config-replaced (pin:hl defaults.saved)]] 1])
   =.  bindings.hands.saved
     %+  ~(put by bindings.hands.saved)  run-sid.job
     ['tlon' 'chat/~lux/test' run-sid.job ~['~nec'] &]
@@ -2738,4 +2789,201 @@
   ;<  [* after=current-state]  bind:m
     (answered talked 'room' '~nec' 'unaddressed/0v2' cut-off)
   (ex-equal !>((ended after 'room' 'unaddressed/0v2')) !>([%completed `[%reply ''] |]))
+::  Tool names of the first model request among .cards.
+::
+++  catalog
+  |=  cards=(list card)
+  ^-  (list @t)
+  =/  sent  (model-requests cards)
+  ?>  ?=(^ sent)
+  =,  dejs:format
+  %.  (need (de:json:html body.i.sent))
+  (ot ~[tools+(ar (ot ~[function+(ot ~[name+so])]))])
+::  The tools of the families a Tlon conversation is not offered.
+::
+++  trimmed
+  ^-  (list @t)
+  :~  'list_desk_scopes'  'read_desk_file'  'list_desk_files'  'propose_skill'
+      'rehearse_skill'  'commit_skill'  'discard_skill'  'list_peer_access'
+      'check_peer'  'list_peer_tools'  'call_peer_tool'  'ask_peer'  'workspace'
+  ==
+++  offers
+  |=  [names=(list @t) name=@t]
+  ^-  ?
+  ?=(^ (find ~[name] names))
+::  .owned with two enabled MCP servers, one named owner.
+::
+++  owned-with-server
+  ^-  current-state
+  =/  saved  owned
+  %=  saved
+    mcp-servers
+      %-  my
+      :~  ['owner' ['Owner account' 'https://mcp.example/owner' ~ &]]
+          ['other' ['Other account' 'https://mcp.example/other' ~ &]]
+      ==
+  ==
+::  The owner's turn in their DM. The catalog of an ACP owner session is
+::  pinned in harness-size-recovery.
+::
+++  owners-dm-catalog
+  ^-  (list @t)
+  :~  'calculate'  'current_time'  'memory'  'lcm_search'  'lcm_read'
+      'lcm_expand'  'web_search'  'http_fetch'  'curl'  'read_skill'
+      'write_skill'  'delete_skill'  'run_subagent'  'list_mcp_servers'
+      'list_mcp_tools'  'call_mcp_tool'  'tlon'  'tlon_workspace_plan'
+      'tlon_workspace_create'  'tlon_workspace_link'  'tlon_read_history'
+      'tlon_react'  'tlon_unreact'  'tlon_upload_image'  'cron_add'
+      'reminder_add'  'schedule_once'  'cron_list'  'cron_remove'
+      'cron_update'  'cron_delete'  'cron_retry'  'harness_admin'
+      'set_timezone'
+  ==
+++  test-the-owners-tlon-dm-is-offered-no-clay-authoring-peer-or-workspace-tools
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load owned-with-server lane-scry)
+  ;<  asked=(list card)  bind:m  (hear 'owner' '~nec' 'ask' 'What can you do?')
+  =/  names  (catalog asked)
+  ;<  ~  bind:m  (ex-equal !>(names) !>(owners-dm-catalog))
+  ::  A call by name to a tool the catalog left out is refused; the owner's
+  ::  MCP server is still listed.
+  ;<  *  bind:m
+    %+  do-arvo  wire:(snag 0 (model-requests asked))
+    %+  answer  ''
+    :~  ['clay-1' 'read_desk_file' '{"path":"/harness/sys/kelvin"}']
+        ['peer-1' 'ask_peer' '{"ship":"~bus","prompt":"Hello"}']
+        ['mcp-1' 'list_mcp_servers' '{}']
+    ==
+  ;<  after=current-state  bind:m  get-state
+  =/  results  (tool-results log:(~(got by sessions.after) 'owner'))
+  =/  refusal  'rejected: tool is not granted for this session'
+  ;<  ~  bind:m
+    %+  ex-equal  !>([(~(got by results) 'clay-1') (~(got by results) 'peer-1')])
+    !>([refusal refusal])
+  %+  ex-equal  !>(?=(^ (find "\"id\":\"owner\"" (trip (~(got by results) 'mcp-1')))))
+  !>(&)
+::  The channel saves both MCP servers, and a trusted ship's grant names
+::  both; its ceiling is made from that grant as harness-tlon makes it.
+::
+++  mcp-ceiling-scry
+  |=  =path
+  ^-  (unit vase)
+  =/  parts=(list @ta)  path
+  ?.  ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] parts)  (lane-scry path)
+  ?:  =('~nec' i.t.t.t.t.t.t.parts)  `!>(`hand-authority:adapter`[& ~])
+  =/  grant=(list tool-grant:h)  ~[%web [%mcp 'owner'] [%mcp 'other']]
+  `!>(`hand-authority:adapter`[& `(guest-tools:ht (with-tlon:ht grant))])
+::  .who's channel turn lists the MCP servers and names each in a list and a
+::  call: the servers listed, the results recorded, and the calls sent.
+::
+++  mcp-turn
+  |=  who=@t
+  =/  m  (mare ,[listed=@t results=(map @t @t) sent=(list @t)])
+  ^-  form:m
+  =/  saved  owned-with-server
+  =/  servers=(list tool-grant:h)  ~[[%mcp 'owner'] [%mcp 'other']]
+  =/  both  defaults.saved(tools (weld tools.defaults.saved servers))
+  =.  sessions.saved  (~(put by sessions.saved) 'room' [~[[%config-replaced (pin:hl both)]] 1])
+  ;<  ~  bind:m  (load saved mcp-ceiling-scry)
+  ;<  asked=(list card)  bind:m  (hear 'room' who 'ask' 'Which servers can you use?')
+  ;<  called=(list card)  bind:m
+    %+  do-arvo  wire:(snag 0 (model-requests asked))
+    %+  answer  ''
+    :~  ['servers' 'list_mcp_servers' '{}']
+        ['owner-list' 'list_mcp_tools' '{"server":"owner"}']
+        ['owner-call' 'call_mcp_tool' '{"server":"owner","name":"lookup","arguments":"{}"}']
+        ['other-list' 'list_mcp_tools' '{"server":"other"}']
+        ['other-call' 'call_mcp_tool' '{"server":"other","name":"lookup","arguments":"{}"}']
+    ==
+  ;<  after=current-state  bind:m  get-state
+  =/  results  (tool-results log:(~(got by sessions.after) 'room'))
+  =/  sent
+    %+  murn  called
+    |=  c=card
+    ^-  (unit @t)
+    ?.  ?=([%pass [%tool-2 *] %arvo %i %request *] c)  ~
+    `(rear `wire`p.c)
+  (pure:m [(~(got by results) 'servers') results (sort sent aor)])
+++  test-only-the-owner-lists-or-calls-the-mcp-server-named-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  guest=[listed=@t results=(map @t @t) sent=(list @t)]  bind:m  (mcp-turn '~bus')
+  ;<  owner=[listed=@t results=(map @t @t) sent=(list @t)]  bind:m  (mcp-turn '~nec')
+  =/  lists  |=([listed=@t id=tape] ?=(^ (find "\"id\":\"{id}\"" (trip listed))))
+  =/  refusal  'rejected: tool is not granted for this session'
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>  :*  (lists listed.guest "owner")  (lists listed.guest "other")
+              (~(get by results.guest) 'owner-list')  (~(get by results.guest) 'owner-call')
+              sent.guest
+          ==
+    !>([| & `refusal `refusal `(list @t)`~['other-call' 'other-list']])
+  %+  ex-equal
+    !>([(lists listed.owner "owner") (lists listed.owner "other") sent.owner])
+  !>([& & `(list @t)`~['other-call' 'other-list' 'owner-call' 'owner-list']])
+::  A channel's saved Defaults grant all four families, and a trusted ship's
+::  ceiling names them too; neither the owner nor the trusted ship is
+::  offered them there.
+::
+++  family-ceiling-scry
+  |=  =path
+  ^-  (unit vase)
+  =/  parts=(list @ta)  path
+  ?.  ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] parts)  (lane-scry path)
+  ?:  =('~nec' i.t.t.t.t.t.t.parts)  `!>(`hand-authority:adapter`[& ~])
+  =/  ceiling=(list tool-grant:h)
+    ~[%web [%clay ~] %author %peers %workspace %tlon-read %tlon-write]
+  `!>(`hand-authority:adapter`[& `ceiling])
+++  test-a-channel-whose-defaults-grant-the-trimmed-families-offers-none-of-them
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load owned family-ceiling-scry)
+  ;<  owner=(list card)  bind:m  (hear 'room' '~nec' 'own' 'What can you do?')
+  ;<  ~  bind:m  (load owned family-ceiling-scry)
+  ;<  guest=(list card)  bind:m  (hear 'room' '~bus' 'guest' 'What can you do?')
+  =/  mine  (catalog owner)
+  =/  theirs  (catalog guest)
+  ;<  ~  bind:m
+    %+  ex-equal  !>([(lien trimmed (cury offers mine)) (lien trimmed (cury offers theirs))])
+    !>([| |])
+  %+  ex-equal  !>([(offers mine 'web_search') (offers mine 'tlon') (offers theirs 'web_search')])
+  !>([& & &])
+::  The operator's local prompt into the owner's Tlon DM is trimmed as the
+::  owner's own turn there is; the same prompt into a conversation with no
+::  Tlon binding keeps every family.
+::
+++  test-a-local-prompt-into-a-tlon-conversation-is-offered-no-trimmed-family
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  owned
+  =.  sessions.saved  (~(put by sessions.saved) 'local' (idle saved))
+  =/  prompt
+    |=  sid=@t
+    (do-poke %harness-action !>(`action:h`[%send sid 'What can you do?']))
+  ;<  ~  bind:m  (load saved lane-scry)
+  ;<  tlon=(list card)  bind:m  (prompt 'owner')
+  ;<  ~  bind:m  (load saved lane-scry)
+  ;<  local=(list card)  bind:m  (prompt 'local')
+  %+  ex-equal
+    !>([(lien trimmed (cury offers (catalog tlon))) (levy trimmed (cury offers (catalog local)))])
+  !>([| &])
+::  The owner's /work in a channel answers to the channel's Workspace grant,
+::  which a Tlon conversation's model is not offered.
+::
+++  test-the-owners-work-command-in-a-channel-keeps-the-channels-workspace-grant
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  conversations
+  =.  corpus.saved  (sync:corpus corpus.saved sessions.saved)
+  ;<  ~  bind:m  (load saved settings-scry)
+  ;<  *  bind:m  (hear 'room' '~nec' 'work' '/work projects')
+  ;<  after=current-state  bind:m  get-state
+  =/  replied  (reply log:(~(got by sessions.after) 'room'))
+  %+  ex-equal  !>(replied)
+  !>(`'Active projects\0a\0aNo active projects.\0a\0aCreate project: /work project-new')
 --

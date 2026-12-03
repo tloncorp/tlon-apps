@@ -75,7 +75,7 @@
     :~  [%llm-completed 1 %tool-calls [1 1] [%assistant '' ~[['c1' 'current_time' '{}']]]]
         [%llm-requested 1 %turn]
         [%input-received input]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   [log 2]
 ++  base-state
@@ -113,7 +113,7 @@
         [%llm-completed 1 %tool-calls [1 1] [%assistant '' ~[call]]]
         [%llm-requested 1 %turn]
         [%input-received [0v2 src `~nec ~ t0 [%user 'Every Monday at 9']]]
-        [%config-replaced base-config]
+        [%config-replaced (pin:hl base-config)]
     ==
   =.  sessions.s2  (my ~[['owner-dm' [log 2]]])
   =.  observations.hands.s2
@@ -155,7 +155,7 @@
         [%llm-completed 1 %tool-calls [1 1] [%assistant '' ~[omit explicit]]]
         [%llm-requested 1 %turn]
         [%input-received [0v3 src `~nec ~ t0 [%user 'Schedule in room']]]
-        [%config-replaced base-config]
+        [%config-replaced (pin:hl base-config)]
     ==
   =.  sessions.s2  (my ~[['room' [log 2]]])
   =.  observations.hands.s2

@@ -12,7 +12,7 @@ conversations and owner settings.
 | Installed release | Clay plus the assembled release artifact | Host records artifact digest, dependency pins and state versions; installation is acknowledged only after agents load |
 | Desired release and rollout phase | Hosting control plane | Separate requested, installed, healthy and rolled-back states |
 | Provider/default configuration | Harness durable state | Use the authenticated configure/read APIs; a submitted request is not acknowledgement |
-| Conversation overrides, grants and scoped notes | Harness and its Tlon policy adapter | Preserve across upgrades; changing hosting defaults does not rewrite them |
+| Conversation overrides, grants and scoped notes | Harness and its Tlon policy adapter | Preserve across upgrades; changing hosting defaults does not rewrite them, but a conversation without a model of its own uses the default model from its next turn |
 | Provider credentials | Harness credential state | Provision through explicit credential operations; status exposes presence/validity, never secret values |
 | Tlon storage credentials and selection | Native Tlon storage | Harness consumes that selection; no duplicate host or Harness storage form |
 | Subscription, invoices and spending entitlement | Billing service | Keep billing facts out of conversation memory; supply an explicit service policy, not forged tool receipts |
@@ -41,7 +41,11 @@ through `hosted-settings` also mark defaults initialized, so provisioning and
 restarts preserve that choice. `timezone` initializes the owner timezone only
 while it is unset, so re-provisioning never overwrites an owner choice; invalid
 timezone names fail provisioning with status 400. Credential snapshots continue
-to update platform-owned slots independently.
+to update platform-owned slots independently. After `%harness` accepts the
+provisioning snapshot, `hosted-provision` also enables Context Lens sync on
+`%harness-tlon` for the current owner (idempotently, preserving existing Lens
+state on re-provision, and leaving Lens off if no owner is set), returning the
+adapter's envelope if that step fails.
 
 ## Soul, shared skills and owner timezone
 
@@ -87,7 +91,11 @@ may then shrink. Each load derives the inherited text from the layers.
 A layer change, like any change to the defaults, does not rewrite an existing
 conversation, with one exception: a conversation serving a peer ship takes the
 peer base configuration on each ask it accepts, and with no peer base set that
-is the defaults, so it takes the new text on its next ask.
+is the defaults, so it takes the new text on its next ask. A change to the
+default model settings reaches every conversation that has no model settings of
+its own on its next turn, without rewriting it. A turn is one incoming message
+through every model and tool call to its answer; one in progress finishes on the
+settings it started with.
 
 `hosted-soul`, ACP `harness/defaults` and `harness/defaults/configure`
 (`system`) and the Settings editor all read and write the `AGENTS.md` layer.

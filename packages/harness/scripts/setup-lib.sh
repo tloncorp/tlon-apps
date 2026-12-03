@@ -184,7 +184,6 @@ function setup_desk
     exit 1
   fi
 
-  sleep 3
   echo "Awaiting desk update..."
   await_ship "$(basename "$pier")" "$http_port" || exit 1
 
@@ -206,22 +205,62 @@ function setup_desk
   install_desk $desk || { echo "Failed to install $desk"; exit 1; }
 
   echo "Awaiting %$last_agent..."
-  for attempt in $(seq 1 200)
+  for attempt in $(seq 1 600)
   do
     agent_running $last_agent && return 0
-    sleep 3
+    sleep 1
   done
 
   echo "%$last_agent did not start; the ship is running in container $container"
   exit 1
 }
 
+# Content fingerprint of a built desk directory (path where the ship runs).
+function desk_fingerprint
+{
+  $in_ship sh -c 'cd "$1" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | awk "{print \$1}"' _ "$1"
+}
+
+function record_deployed
+{
+  local fp
+  fp=$(desk_fingerprint "$2") || return 0
+  $in_ship sh -c 'printf "%s\n" "$1" > "$2"' _ "$fp" "${pier_dir:-$pier}/.deployed-$1"
+}
+
+# True when desk $1 was last deployed from a build identical to $2.
+function desk_synced
+{
+  local fp prev
+  prev=$($in_ship cat "${pier_dir:-$pier}/.deployed-$1" 2>/dev/null) || return 1
+  [ -n "$prev" ] || return 1
+  fp=$(desk_fingerprint "$2") || return 1
+  [ "$fp" == "$prev" ]
+}
+
+# Update desk $1 from $2 only when the built desk changed since its last deploy.
+function sync_desk
+{
+  if desk_synced "$1" "$2"
+  then
+    echo "%$1 unchanged; skipping commit"
+    return 0
+  fi
+  update_desk "$1" "$2"
+}
+
 # Install %mcp from $1 and %harness from $2, as update_desk takes them, and set
 # Harness up with $3 as its owner. %mcp goes first so Harness finds its proxy
-# when it starts.
+# when it starts. A cached base pier already runs %mcp, so skip reinstalling it
+# when %oauth is live and sync it only if its build changed.
 function setup_ship
 {
-  setup_desk mcp "$1" oauth
+  if agent_running oauth && $in_ship test -d "${pier_dir:-$pier}/mcp"
+  then
+    sync_desk mcp "$1" || return 1
+  else
+    setup_desk mcp "$1" oauth
+  fi
   setup_desk harness "$2" harness-tlon
   CLICK=$click "$(dirname "${BASH_SOURCE[0]}")/harness/setup.sh" "$pier" "$3"
 }
@@ -231,7 +270,7 @@ function setup_ship
 # it.
 function update_desk
 {
-  $in_ship cp -R "$2/." "${pier_dir:-$pier}/$1/" && commit_desk "$1"
+  $in_ship cp -R "$2/." "${pier_dir:-$pier}/$1/" && commit_desk "$1" && record_deployed "$1" "$2"
 }
 
 # Have the runtime read the mounted desk $1. Nothing in the mount differs from
@@ -255,7 +294,7 @@ function replace_desk
 {
   scan_desk "$1" &&
     $in_ship find "${pier_dir:-$pier}/$1" -mindepth 1 -delete &&
-    $in_ship cp -R "$2/." "${pier_dir:-$pier}/$1/" && commit_desk "$1"
+    $in_ship cp -R "$2/." "${pier_dir:-$pier}/$1/" && commit_desk "$1" && record_deployed "$1" "$2"
 }
 
 # Ask the ship to commit its mounted desk $1, and fail, printing the error, if

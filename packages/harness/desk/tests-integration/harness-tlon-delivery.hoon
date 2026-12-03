@@ -509,6 +509,19 @@
   ;<  ~  bind:m  (silent room 'no_reply')
   ;<  ~  bind:m  (silent room 'NO_REPLY NO_REPLY')
   (silent room ' "No_Reply \0a NO_REPLY". ')
+::  A DM reaction is marked too, so its answer that says nothing is left
+::  unsent, as a channel one's is.
+::
+++  test-a-quiet-dm-reaction-whose-answer-says-nothing-is-left-unsent
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  reaction  'unaddressed/reaction/0v1'
+  ;<  [* empty=claimed]  bind:m  (claim-said [[%dm ~nec ~] reaction %reply ''] ~)
+  ;<  ~  bind:m  (ex-silent empty)
+  ;<  [* thread=claimed]  bind:m
+    (claim-said [[%dm ~nec `[~nec ~2026.9.30]] reaction %reply 'NO_REPLY'] ~)
+  (ex-silent thread)
 ::  Text beside the token, a near spelling and punctuation alone are a reply.
 ::
 ++  test-an-unaddressed-reply-with-more-than-no-reply-is-published

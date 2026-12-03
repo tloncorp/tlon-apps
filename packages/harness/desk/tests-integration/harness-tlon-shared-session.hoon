@@ -210,9 +210,11 @@
     %+  murn  (head-acts caz)
     |=  act=*
     ?.  ?=([%new *] act)  ~
-    `;;([%new sid=@t =config:h js-timeout=@dr] act)
+    `;;([%new sid=@t config=session-config:h js-timeout=@dr] act)
   ?>  ?=([* ~] created)
   ;<  ~  bind:m  (ex-equal !>(sid.i.created) !>(room-sid))
+  ::  A new conversation uses the default model, including later changes.
+  ;<  ~  bind:m  (ex-equal !>(model.config.i.created) !>(`(unit model-settings:h)`~))
   ;<  ~  bind:m  (ex-equal !>(tools.config.i.created) !>(owner-defaults))
   =/  prompt  (trip system.config.i.created)
   (ex-equal !>(?=(^ (find "conversation at chat/~lux/test, shared" prompt))) !>(&))

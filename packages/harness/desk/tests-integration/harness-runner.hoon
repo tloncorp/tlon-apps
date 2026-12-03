@@ -1,5 +1,5 @@
 ::  Public transport exercises the full head without executing outbound cards.
-/-  *harness-store, r=harness-runner, h=harness
+/-  hv=harness-ver, *harness-store, r=harness-runner, h=harness
 /+  *test-agent, j=harness-provider-wire, hl=harness, policy=harness-defaults,
     runner=harness-runner
 /=  head  /app/harness
@@ -94,7 +94,7 @@
   =.  cfg  cfg(url 'connected://laptop', model '', tools ~[%web])
   =/  initial  saved
   =.  initial
-    initial(defaults cfg, sessions (my ~[['channel' [~[[%config-replaced cfg]] 0]]]))
+    initial(defaults cfg, sessions (my ~[['channel' [~[[%config-replaced (pin:hl cfg)]] 0]]]))
   ;<  ~                bind:m  (setup initial)
   ;<  sent=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%send 'channel' 'Hello']))
   =/  submits
@@ -189,6 +189,107 @@
     !>('cancel')
   (ex-equal !>(~(wyt by jobs.runners.revoke-state)) !>(0))
 ::
+::  A save from before model settings became optional, with a runner that
+::  has claimed a turn and not yet answered. The update rewrites the log the
+::  job was dispatched from; the job stays, and the answer that arrives
+::  afterwards completes the turn.
+::
+++  test-the-model-settings-update-keeps-a-claimed-runner-turn-and-its-completion
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  config  builtin-config:policy
+  =.  config  config(url 'connected://laptop', model '', tools ~)
+  =/  events=(list event:h:v1:hv)
+    :~  [%llm-routed 0 config]
+        [%llm-requested 0 %turn]
+        [%input-admitted [%user 'Hello']]
+        [%config-replaced config]
+    ==
+  =/  job=request:r  ['laptop' 'upgrade' 0 %turn 'attempt' (sham events) ~]
+  =/  old=state-1  *state-1
+  =.  old  old(defaults builtin-config:policy, local-mcp-seen 1, runners issued:seed)
+  =.  sessions.old  (my ~[['upgrade' [events 1]]])
+  =/  laptop  (~(got by registry.runners.old) 'laptop')
+  =.  registry.runners.old  (~(put by registry.runners.old) 'laptop' laptop(sequence 1))
+  =.  jobs.runners.old  (my ~[['attempt' [job t0 & |]]])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  *  bind:m  (do-load head `!>(old))
+  ;<  loaded=current-state  bind:m  get-state
+  =/  complete
+    %-  pairs:enjs:format
+    :~  ['version' %n '1']
+        ['sequence' %n '2']
+        ['type' %s 'complete']
+        ['attemptId' %s 'attempt']
+        ['conversationId' %s 'upgrade']
+        ['turnId' %s '0']
+        :-  'response'
+        %-  need
+        %-  de:json:html
+        '{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Hello back"}}]}'
+    ==
+  ;<  done=(list card)  bind:m  (do-http %fixture (request (en:json:html complete)))
+  ;<  final=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((~(has by jobs.runners.loaded) 'attempt')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((code done)) !>(200))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((rear items:(play:hl log:(~(got by sessions.final) 'upgrade'))))
+    !>(`item:h`[%assistant 'Hello back' ~])
+  (ex-equal !>(~(wyt by jobs.runners.final)) !>(0))
+::  A runner parked on a tool keeps its job when the session's endpoint
+::  changes during that tool: the turn stays on the runner until it ends.
+::
+++  test-a-runner-parked-on-a-tool-keeps-its-job-when-the-endpoint-changes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  builtin-config:policy
+  =.  cfg  cfg(url 'connected://laptop', model '', tools ~[%web])
+  =/  initial  saved
+  =.  initial
+    initial(defaults cfg, sessions (my ~[['channel' [~[[%config-replaced (pin:hl cfg)]] 0]]]))
+  ;<  ~  bind:m  (setup initial)
+  ;<  sent=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%send 'channel' 'Hello']))
+  =/  submits
+    %+  murn  sent
+    |=  c=card
+    ?.  ?=([%pass * %agent * %poke %harness-runner-request *] c)  ~
+    =/  [pass=* wire=* agent=* who=* poke=* mark=* data=vase]  c
+    `!<(request:r data)
+  ?>  ?=(^ submits)
+  =/  job  i.submits
+  ;<  *  bind:m  (do-poke %harness-runner-request !>(job))
+  =/  event
+    |=  [sequence=@ud type=@t]
+    %-  pairs:enjs:format
+    :~  ['version' %n '1']
+        ['sequence' (numb:enjs:format sequence)]
+        ['type' %s type]
+        ['attemptId' %s attempt.job]
+        ['conversationId' %s 'channel']
+        ['turnId' %s (scot %ud req.job)]
+    ==
+  ;<  *  bind:m  (do-http %fixture (request (en:json:html (event 1 'claim'))))
+  =/  tool-complete
+    %^  put:j
+      (event 2 'complete')
+      'response'
+    %-  need
+    %-  de:json:html
+    '{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"fetch","type":"function","function":{"name":"http_fetch","arguments":"{\\"url\\":\\"https://example.test\\"}"}}]}}]}'
+  ;<  *  bind:m  (do-http %fixture (request (en:json:html tool-complete)))
+  =/  elsewhere  cfg(url 'https://example.test/v1/chat/completions', model 'other')
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action:h`[%config 'channel' (pin:hl elsewhere) ~s30]))
+  ::  Runner upkeep runs at every load.
+  ;<  parked=current-state  bind:m  get-state
+  ;<  *  bind:m  (do-load head `!>(parked))
+  ;<  reloaded=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(parked:(~(got by jobs.runners.parked) attempt.job)) !>(&))
+  (ex-equal !>((~(has by jobs.runners.reloaded) attempt.job)) !>(&))
 ++  test-expired-job-notifies-hands-once
   %-  eval-mare
   =/  m  (mare ,~)
@@ -199,7 +300,7 @@
     :~  [%llm-routed 0 config]
         [%llm-requested 0 %turn]
         [%input-admitted [%user 'Hello']]
-        [%config-replaced config]
+        [%config-replaced (pin:hl config)]
     ==
   =/  job=request:r  ['laptop' 'timeout' 0 %turn 'attempt' (sham events) ~]
   =/  initial  saved

@@ -54,7 +54,7 @@
       reverse=(list event:h)
       forward=(list event:h)
       incoming=(list event:h)
-      view=view:h
+      view=stored-view:h
       source=(unit input-source:h)
       sent=@da
       author=@t

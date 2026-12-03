@@ -31,7 +31,7 @@ try {
   await client.pokeAgent('harness', 'harness-action', { config: { ...cfg, sid: names[1], key: '', system: 'Native modification ordering fixture' } })
   rows = await list()
   assert.equal(rows[0].sessionId, names[1], 'native changes update the same durable index')
-  await client.call('harness/session/configure', { sessionId: names[0], config: { ...cfg, key: '', headers: [], tools: [], url: `http://127.0.0.1:${server.address().port}/completions` } })
+  await client.call('harness/session/configure', { sessionId: names[0], config: { ...cfg, key: '', model: cfg['model-in-use'].model, headers: [], 'max-context': 100000, tools: [], url: `http://127.0.0.1:${server.address().port}/completions` } })
   const turn = client.call('session/prompt', { sessionId: names[0], prompt: [{ type: 'text', text: 'Exercise response modification time' }] })
   turn.catch(() => {})
   await Promise.race([requestReceived, turn.then(() => { throw new Error('Expected a provider request before completion') })])
