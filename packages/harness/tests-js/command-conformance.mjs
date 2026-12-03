@@ -117,8 +117,9 @@ try {
   const listed = await observe('models', '/models')
   assert.match((await hand.outbox()).find((p) => p.inputId === listed.inputId).text, providers)
   // Event ids under models/ are Harness's own; a hand cannot use them.
-  await assert.rejects(observe('models/forged', 'Hello'))
-  await assert.rejects(hand.action('notify', { binding, event: 'models/forged-notice', actor: 'alice', text: 'Hello' }))
+  const reserved = /models\/ event prefix is reserved/
+  await assert.rejects(observe('models/forged', 'Hello'), reserved)
+  await assert.rejects(hand.action('notify', { binding, event: 'models/forged-notice', actor: 'alice', text: 'Hello' }), reserved)
   const note = await observe('note', `/remember ${tag}-hand Shared hand note.`)
   assert.match((await hand.outbox()).find((p) => p.inputId === note.inputId).text, /Memory saved/)
   await prompt(sid, `/memory ${tag}-hand`)

@@ -1004,6 +1004,13 @@
 ::
 ::  The reserved event id prefix
 ::
+::  Whether .results is one refusal that names the reserved prefix.
+::
+++  reserved
+  |=  results=(list (each json @t))
+  ^-  ?
+  ?.  ?=([[%| @] ~] results)  |
+  ?=(^ (find "models/ event prefix is reserved" (trip p.i.results)))
 ++  test-a-hand-cannot-observe-or-notify-under-the-reserved-prefix
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1015,8 +1022,8 @@
   ;<  notified=(list card)  bind:m
     (do-poke %harness-hand !>(`request:hh`['n' [%notify 'source' 'models/0v2' 'alice' 'Hello']]))
   ;<  after=current-state  bind:m  get-state
-  ;<  ~  bind:m  (ex-equal !>(?=([[%| *] ~] (hand-result 'o' observed))) !>(&))
-  ;<  ~  bind:m  (ex-equal !>(?=([[%| *] ~] (hand-result 'n' notified))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((reserved (hand-result 'o' observed))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((reserved (hand-result 'n' notified))) !>(&))
   ;<  ~  bind:m  (ex-equal !>(hands.after) !>(hands.before))
   ::  Other event ids are still accepted.
   ;<  plain=(list card)  bind:m
@@ -1130,11 +1137,13 @@
         ==
     ==
   (create:schedule act ['fixture-chat' 'room' 'source' ~['alice'] &] ~ t0)
-++  scheduled
+++  scheduled  (scheduled-on openai-url)
+++  scheduled-on
+  |=  url=@t
   ^-  current-state
   =/  s=current-state  *current-state
   =/  cfg  builtin-config:policy
-  =.  defaults.s  cfg(tools ~, url openai-url)
+  =.  defaults.s  cfg(tools ~, url url)
   =.  provider-keys.s  (my ~[['openai' 'fixture-openai-key']])
   =.  sessions.s
     %-  my
@@ -1147,16 +1156,17 @@
         ['schedule-0v1' ['fixture-chat' 'room' 'schedule-0v1' ~['alice'] &]]
     ==
   s(schedules (my ~[[0v1 listing-job]]))
-::  Load a day late and fire the schedule's wake; the run's catalog request.
+::  Load .saved a day late and fire the schedule's wake; the cards emitted.
 ::
-++  run-schedule
-  =/  m  (mare ,http-card:renew)
+++  wake-schedule
+  |=  saved=current-state
+  =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
   ;<  ~  bind:m  (wait ~d1)
   ;<  =bowl  bind:m  get-bowl
-  ;<  loaded=(list card)  bind:m  (do-load head `!>(scheduled))
+  ;<  loaded=(list card)  bind:m  (do-load head `!>(saved))
   ;<  ~  bind:m  (wait ~s1)
   ;<  woken=(list card)  bind:m
     (do-arvo /schedules/(scot %da +(now.bowl)) [%behn %wake ~])
@@ -1165,11 +1175,21 @@
     %+  ex-equal
       !>((lien ~(val by observations.hands.ran) |=(o=observation:hh =('schedule-0v1' binding.o))))
     !>(&)
-  ::  On the OpenAI API route the conversation's context-window lookup asks
-  ::  the same catalog URL.
-  %-  one
-  %+  skip  (weld loaded woken)
-  |=(=card ?=([%pass [%model-context *] *] card))
+  (pure:m (weld loaded woken))
+::  .cards without the conversation's context-window lookup, which on an
+::  OpenAI route asks the same catalog URL.
+::
+++  but-context
+  |=  cards=(list card)
+  ^-  (list card)
+  (skip cards |=(=card ?=([%pass [%model-context *] *] card)))
+::  The scheduled run's catalog request.
+::
+++  run-schedule
+  =/  m  (mare ,http-card:renew)
+  ^-  form:m
+  ;<  cards=(list card)  bind:m  (wake-schedule scheduled)
+  (one (but-context cards))
 ++  test-a-scheduled-listing-is-delivered-to-the-schedules-conversation
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1217,4 +1237,148 @@
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((lists-posted after)) !>(`(list [@t @t])`~))
   (ex-equal !>((model-reports back)) !>(~))
+::
+::  Saved before the feature
+::
+::  A waiting input saved with an id under the reserved prefix (it can no
+::  longer arrive through a hand) is dropped when its turn comes, and the
+::  next waiting message goes ahead.
+::
+++  test-a-saved-waiting-input-under-the-reserved-prefix-is-dropped-and-the-next-runs
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  hello=(list card)  bind:m  (hear 'source' 'alice' 'hello' 'Hello')
+  ;<  *  bind:m  (hear 'source' 'bob' 'queued' 'Queued')
+  ;<  busy=current-state  bind:m  get-state
+  =/  old  (input-id:hd 'source' 'models/42')
+  =.  observations.hands.busy
+    %+  ~(put by observations.hands.busy)  old
+    `observation:hh`['source' 'models/42' 'alice' 'Saved before' t0 %queued]
+  =.  queue.hands.busy  [old queue.hands.busy]
+  ;<  =agent  bind:m  get-agent
+  ;<  *  bind:m  (do-load agent `!>(busy))
+  ;<  next=(list card)  bind:m  (finish hello 'Hi')
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((said after 'source')) !>(~['Hello' 'Queued']))
+  ;<  ~  bind:m  (ex-equal !>((lent (turns next))) !>(1))
+  (ex-equal !>((~(has by outbox.hands.after) old)) !>(|))
+::
+::  The existing model picker request
+::
+++  header-named
+  |=  [r=http-card:renew name=@t]
+  ^-  ?
+  (lien header-list.request.r |=([n=@t v=@t] =(name n)))
+++  has-header
+  |=  [r=http-card:renew name=@t value=@t]
+  ^-  ?
+  (lien header-list.request.r |=([n=@t v=@t] &(=(name n) =(value v))))
+::  An ACP client asks the model picker for .provider's models at .url; the
+::  requests sent.
+::
+++  picker
+  |=  [id=@ud provider=@t url=@t]
+  =/  m  (mare ,(list http-card:renew))
+  ^-  form:m
+  ;<  cards=(list card)  bind:m
+    %+  do-acp-frame  id
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['jsonrpc' %s '2.0']  ['id' (numb:enjs:format id)]
+        ['method' %s 'harness/provider/models']
+        ['params' (pairs:enjs:format ~[['provider' %s provider] ['url' %s url]])]
+    ==
+  (pure:m (requests cards))
+++  test-the-model-picker-sends-the-chatgpt-account-only-to-the-subscription-catalog
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  =.  provider-keys.saved
+    %-  ~(gas by provider-keys.saved)
+    :~  ['openai-device' 'device-token']  ['openai-account' 'fixture-account']
+        ['openai-expires' (scot %da (add t0 ~d30))]
+    ==
+  ;<  ~  bind:m  (start saved)
+  ;<  own=(list http-card:renew)  bind:m  (picker 1 'openai' device-models:auth)
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((turn own |=(r=http-card:renew (has-header r 'chatgpt-account-id' 'fixture-account'))))
+    !>(~[&])
+  =/  names=(list @t)
+    ~['openai' 'openai-device' 'openai-account' 'chatgpt' 'anthropic' 'xai' 'openrouter']
+  =/  id  2
+  |-  ^-  form:m
+  ?~  names  (pure:m ~)
+  ;<  sent=(list http-card:renew)  bind:m
+    (picker id i.names 'https://models.example.test/v1/models')
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([i.names (turn sent |=(r=http-card:renew (header-named r 'chatgpt-account-id')))])
+    !>([i.names ~[|]])
+  $(names t.names, id +(id))
+::
+::  Subscription logins
+::
+++  token-url  'https://auth.openai.com/oauth/token'
+::  .saved with a ChatGPT login whose access token has expired and which has
+::  a refresh token.
+::
+++  expired-login
+  |=  saved=current-state
+  ^-  current-state
+  %=  saved
+    provider-keys
+      %-  ~(gas by provider-keys.saved)
+      :~  ['openai-device' 'expired-token']  ['openai-refresh' 'refresh-token']
+          ['openai-expires' (scot %da (sub t0 ~h1))]  ['openai-account' 'fixture-account']
+      ==
+  ==
+::  No catalog request among .cards yet, but one login renewal, answered
+::  with .status.
+::
+++  renew-login
+  |=  [cards=(list card) status=@ud]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m
+    (ex-equal !>((catalog (but-context cards))) !>(`(list http-card:renew)`~))
+  =/  renewals  (skim (requests cards) |=(r=http-card:renew =(token-url url.request.r)))
+  ;<  ~  bind:m  (ex-equal !>((lent renewals)) !>(1))
+  ?>  ?=(^ renewals)
+  %^  respond  i.renewals  status
+  '{"access_token":"rotated-token","refresh_token":"rotated-refresh","expires_in":3600}'
+::  Once the login is renewed, the subscription catalog is requested with
+::  the new token.
+::
+++  ex-listed-after-renewal
+  |=  cards=(list card)
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  renewed=(list card)  bind:m  (renew-login cards 200)
+  ;<  r=http-card:renew  bind:m  (one (but-context renewed))
+  ;<  ~  bind:m  (ex-equal !>((starts url.request.r device-catalog)) !>(&))
+  (ex-equal !>((has-header r 'authorization' 'Bearer rotated-token')) !>(&))
+++  test-an-expired-subscription-login-is-renewed-before-the-catalog-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start (expired-login (on-route fixture 'source' device-url:auth)))
+  ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'ask' '/models openai')
+  (ex-listed-after-renewal asked)
+++  test-a-failed-login-renewal-is-the-reply-and-is-reported
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  reason
+    'authentication_error: Device login can no longer be renewed. Sign in again in provider settings.'
+  ;<  ~  bind:m  (start (expired-login (on-route fixture 'source' device-url:auth)))
+  ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'ask' '/models openai')
+  ;<  back=(list card)  bind:m  (renew-login asked 401)
+  ;<  after=current-state  bind:m  get-state
+  =/  reply  (cat 3 'Could not load models from openai: ' reason)
+  ;<  ~  bind:m  (ex-exchange after 'source' '/models openai' reply)
+  (ex-reported back "harness.models.catalog-failed" ~['openai' reason])
 --
