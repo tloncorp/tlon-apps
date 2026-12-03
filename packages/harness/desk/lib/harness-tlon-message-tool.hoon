@@ -76,8 +76,11 @@
   ?-  -.to
       %dm
     =/  id  (dm-id:spec id)
-    ?~  parent.to  (dm-post:hp (dm-post who.to id))
-    (dm-reply:hp (dm-reply (dm-post who.to u.parent.to) id))
+    ?~  parent.to
+      =/  post  (dm-post who.to id)
+      (append-extra:hp (dm-post:hp post) (heard:attachment blob:+.post))
+    =/  reply  (dm-reply (dm-post who.to u.parent.to) id)
+    (append-extra:hp (dm-reply:hp reply) (heard:attachment blob:+.reply))
       %channel
     =/  id  (timestamp:spec id)
     ?~  parent.to

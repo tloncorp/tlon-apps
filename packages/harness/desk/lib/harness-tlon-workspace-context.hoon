@@ -55,10 +55,11 @@
   ?:  =('' cleaned)  ~
   `(clip-text:hp cleaned 2.048)
 ::  Render workspace identity, open sibling channels (restricted siblings are
-::  omitted entirely), and any matching per-group bot instructions.
+::  omitted entirely), and any matching per-group bot instructions (only for
+::  groups hosted by this bot or its configured owner).
 ::
 ++  render
-  |=  [our=@p =groups:v11:g =nest:g]
+  |=  [our=@p owner=(unit @p) =groups:v11:g =nest:g]
   ^-  (unit @t)
   =/  found  (find-group:aud groups nest)
   ?~  found  ~
@@ -105,7 +106,8 @@
         (rap 3 (join ', ' shown-sibs))
         '\0aTo learn what was said in another channel, read it with the tlon tool rather than guessing.'
     ==
-  =/  inst  (workspace-instructions our blob.group)
+  =/  trusted-host=?  |(=(p.flag our) =(owner `p.flag))
+  =/  inst  ?.(trusted-host ~ (workspace-instructions our blob.group))
   ?~  inst  `with-sibs
   :-  ~
   %+  rap  3

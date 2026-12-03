@@ -133,4 +133,13 @@
       ::  Once ~bud is invited, ~nec DM is blocked from entering the group
       (expect !>(!(audience-contains:aud ~dev g2 [%channel solo] [%dm ~nec])))
   ==
+++  test-admin-role-member-is-included-in-restricted-channel-audience
+  =/  mods=nest:g  [%chat ~nec %mods]
+  =/  gr=group:v11:g
+    (make-group %private (my ~[[~nec ~] [~bud (silt ~[%admin])] [~dev ~]]) ~ ~ ~ (my ~[[mods (make-channel 'Mods' (silt ~[%mod]))]]))
+  =.  admins.gr  (silt ~[%admin])
+  =/  groups=groups:v11:g  (my ~[[[~nec %club] gr]])
+  =/  can-r=?  (can-read:aud ~bud [~nec %club] gr (~(got by channels.gr) mods))
+  =/  contains=?  (audience-contains:aud ~dev groups [%channel mods] [%dm ~nec])
+  (expect-eq !>([& |]) !>([can-r contains]))
 --

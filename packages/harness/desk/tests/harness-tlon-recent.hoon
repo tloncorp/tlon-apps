@@ -65,14 +65,15 @@
     ~[[[%channel general] ~[(msg ~nec (sub now ~m5) 'Private note')]]]
   =/  out  (render:rc now ~dev groups [%channel lobby] candidates no-name)
   (expect-eq !>(~) !>(out))
-++  test-messages-older-than-24-hours-are-excluded
+++  test-messages-older-than-24-hours-or-in-the-future-are-excluded
   =/  now=@da  ~2026.11.3..12.00.00
   =/  general=nest:g  [%chat ~zod %general]
   =/  club=group:v11:g
     (make-group %private 'Club' (my ~[[~zod ~] [~nec ~] [~dev ~]]) (my ~[[general (make-channel 'General' ~)]]))
   =/  groups=groups:v11:g  (my ~[[[~zod %club] club]])
   =/  candidates=(list candidate:rc)
-    ~[[[%channel general] ~[(msg ~nec (sub now (add ~d1 ~m1)) 'Stale message')]]]
+    :~  [[%channel general] ~[(msg ~nec (sub now (add ~d1 ~m1)) 'Stale message') (msg ~nec (add now ~d30) 'Future spoof')]]
+    ==
   =/  out  (render:rc now ~dev groups [%dm ~nec] candidates no-name)
   (expect-eq !>(~) !>(out))
 --

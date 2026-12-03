@@ -2510,10 +2510,8 @@
   ^-  (unit groups:v11:gv)
   ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
     ~
-  =/  v3=(unit groups:v11:gv)
-    %-  mole
-    |.(.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun))
-  ?^  v3  v3
+  ?:  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups)
+    (mole |.(.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)))
   =/  v2=(unit groups:v9:gv)
     %-  mole
     |.(.^(groups:v9:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v2/groups/noun))
@@ -2574,7 +2572,13 @@
   ^-  (unit @t)
   =/  present=(list @t)  (murn parts |=(u=(unit @t) u))
   ?~  present  ~
-  `(rap 3 (join '\0a\0a' present))
+  =/  acc=@t  i.present
+  =/  rest=(list @t)  t.present
+  |-
+  ?~  rest  `acc
+  =/  next=@t  (rap 3 acc '\0a\0a' i.rest ~)
+  ?:  (gth (met 3 next) 12.288)  $(rest t.rest)
+  $(rest t.rest, acc next)
 ::
 ++  turn-context
   |=  [sid=@t binding=@t]
@@ -2634,7 +2638,7 @@
     (join-sections ~[base recent])
   =/  ws=(unit @t)
     ?~  gr  ~
-    (render:workspace-context our.bowl u.gr nest.to)
+    (render:workspace-context our.bowl owner.policy u.gr nest.to)
   ::  A removed channel or parent is an ordinary miss, not a failed scry that
   ::  can prevent the original human input from being admitted by the head.
   =/  base=(unit @t)
@@ -2647,7 +2651,9 @@
     =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
     ?~  found  ~
     (render parent.u.found rows.u.found)
-  (join-sections ~[ws base recent])
+  ::  A thread without its native parent has nothing to anchor its replies.
+  ?:  &(?=(^ parent.to) ?=(~ base))  ~
+  (join-sections ~[base ws recent])
 ::
 ++  route-ready
   |=  sid=@t

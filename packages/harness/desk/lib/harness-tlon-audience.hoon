@@ -54,6 +54,7 @@
       (~(has in ranks.banned.admissions.group) (clan:title who))
   ==
 ::  Whether a seated ship can currently read a channel (conservative lower bound).
+::  Mirrors %groups +go-can-read: host and admin-role members bypass readers.
 ::
 ++  can-read
   |=  [who=@p =flag:g =group:v11:g =channel:v11:g]
@@ -62,6 +63,7 @@
   ?:  (is-banned who group)  |
   =/  seat  (~(get by seats.group) who)
   ?~  seat  |
+  ?:  !=(~ (~(int in roles.u.seat) admins.group))  &
   ?:  =(~ readers.channel)  &
   !=(~ (~(int in roles.u.seat) readers.channel))
 ::  Upper bound on non-bot ships that can read a channel.
@@ -76,21 +78,25 @@
   ::  Every seated ship that can read this channel.
   =.  ships
     %+  roll  ~(tap by seats.group)
-    |=  [[who=@p =seat:v11:g] acc=(set @p)]
+    |=  [[who=@p =seat:v11:g] acc=_ships]
     ?:  =(who our)  acc
     ?.  (can-read who flag group channel)  acc
     (~(put in acc) who)
-  ::  Pending ships whose pending roles would grant read access.
+  ::  Pending ships whose pending roles would grant read access (including admin roles).
   =.  ships
     %+  roll  ~(tap by pending.admissions.group)
-    |=  [[who=@p roles=(set role-id:g)] acc=(set @p)]
+    |=  [[who=@p roles=(set role-id:g)] acc=_ships]
     ?:  |(=(who our) (is-banned who group))  acc
-    ?.  |(=(~ readers.channel) !=(~ (~(int in roles) readers.channel)))  acc
+    ?.  ?|  =(~ readers.channel)
+            !=(~ (~(int in roles) admins.group))
+            !=(~ (~(int in roles) readers.channel))
+        ==
+      acc
     (~(put in acc) who)
   ::  Invited ships (conservative upper bound: count every non-banned invitee).
   =.  ships
     %+  roll  ~(tap by invited.admissions.group)
-    |=  [[who=@p *] acc=(set @p)]
+    |=  [[who=@p *] acc=_ships]
     ?:  |(=(who our) (is-banned who group))  acc
     (~(put in acc) who)
   `ships

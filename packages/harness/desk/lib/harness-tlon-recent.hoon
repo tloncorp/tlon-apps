@@ -61,6 +61,7 @@
       ==
   ^-  (unit @t)
   =/  floor=@da  ?:((lth now ~d1) `@da`0 (sub now ~d1))
+  =/  ceiling=@da  (add now ~m5)
   ::  Keep only other conversations whose audience contains .reader and that
   ::  have at least one non-empty message within the 24h window.
   =/  eligible=(list [latest=@da =surface:aud lines=(list message:hp)])
@@ -71,7 +72,7 @@
     ?.  (audience-contains:aud our groups reader surface.cand)  ~
     =/  fresh=(list message:hp)
       %+  skim  messages.cand
-      |=(m=message:hp &((gte sent.m floor) !=('' (one-line text.m 160))))
+      |=(m=message:hp &((gte sent.m floor) (lte sent.m ceiling) !=('' (one-line text.m 160))))
     ?~  fresh  ~
     ::  Sort chronological, keep newest 4.
     =/  ordered=(list message:hp)

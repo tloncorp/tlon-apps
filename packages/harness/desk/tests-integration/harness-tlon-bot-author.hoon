@@ -192,6 +192,7 @@
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ::  No group is read on its own, so no speaker is alone with the bot.
     ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
+  ?:  ?=([%gu @ %groups @ %v3 %groups ~] path)  `!>(|)
     ?:  =(%$ (rear path))  `!>(&)
     ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
     ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>(`(set @p)`~)
@@ -566,6 +567,7 @@
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([@p *] member))
   ::  No group is read on its own, so no speaker is alone with the bot.
   ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
+  ?:  ?=([%gu @ %groups @ %v3 %groups ~] path)  `!>(|)
   ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>((my ~[[[~nec %home] (group guest)]]))
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)

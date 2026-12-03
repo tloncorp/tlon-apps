@@ -30,7 +30,7 @@
       ==
     ==
   =/  groups=groups:v11:g  (my ~[[[~zod %club] gr]])
-  =/  rendered  (render:wc ~dev groups general)
+  =/  rendered  (render:wc ~dev `~zod groups general)
   ?>  ?=(^ rendered)
   =/  body=tape  (trip u.rendered)
   ;:  weld
@@ -56,7 +56,7 @@
       ==
     ==
   =/  groups=groups:v11:g  (my ~[[[~zod %club] gr]])
-  =/  rendered  (render:wc ~dev groups mods)
+  =/  rendered  (render:wc ~dev `~zod groups mods)
   ?>  ?=(^ rendered)
   =/  body=tape  (trip u.rendered)
   ;:  weld
@@ -74,12 +74,15 @@
   =/  gr1  (make-group 'Club' valid-blob (my ~[[general (make-channel 'General' ~)]]))
   =/  gr2  (make-group 'Club' other-bot-blob (my ~[[general (make-channel 'General' ~)]]))
   =/  gr3  (make-group 'Club' v1-blob (my ~[[general (make-channel 'General' ~)]]))
-  =/  r1  (need (render:wc ~dev (my ~[[[~zod %club] gr1]]) general))
-  =/  r2  (need (render:wc ~dev (my ~[[[~zod %club] gr2]]) general))
-  =/  r3  (need (render:wc ~dev (my ~[[[~zod %club] gr3]]) general))
+  =/  r1  (need (render:wc ~dev `~zod (my ~[[[~zod %club] gr1]]) general))
+  =/  r2  (need (render:wc ~dev `~zod (my ~[[[~zod %club] gr2]]) general))
+  =/  r3  (need (render:wc ~dev `~zod (my ~[[[~zod %club] gr3]]) general))
+  =/  r4  (need (render:wc ~dev `~bus (my ~[[[~zod %club] gr1]]) general))
   ;:  weld
       (expect !>(?=(^ (find "Always reply with book page numbers." (trip r1)))))
       (expect !>(?=(~ (find "Do not show this." (trip r2)))))
       (expect !>(?=(~ (find "Old version." (trip r3)))))
+      ::  Foreign-hosted group instructions are ignored even when bot matches
+      (expect !>(?=(~ (find "Always reply with book page numbers." (trip r4)))))
   ==
 --
