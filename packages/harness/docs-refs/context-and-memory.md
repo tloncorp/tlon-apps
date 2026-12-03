@@ -34,35 +34,61 @@ can itself contain sensitive data; it inherits its conversation's authority.
 
 `harness-corpus-index` uses standard Hoon maps/sets, 4,096-document segments,
 a term-to-segment directory, ordered `mop` postings and native `in`/`on`
-operations. Matching requires all query terms (AND). Exact terms do not expand;
-missing terms may use bounded two-byte prefix buckets and edit-distance-one candidates. Query
+operations. Indexing drops common English stopwords and >64-byte tokens, and
+splits non-`@p` `-`/`_`-joined compounds at both index and query time so
+identifiers like `canary-rollback-drill` match by whole token or part without
+duplicating postings. Matching requires all query terms (AND) first; when strict
+AND returns no hits for 2–6 query terms, a bounded soft-AND fallback retries
+dropping one query term at a time while keeping all structured filters strictly
+enforced. Exact terms do not expand; missing terms may use bounded two-byte
+prefix buckets and edit-distance-one candidates.
+Structured facets (`:k:` kind, `:a:` actor, `:t:` tool, `:s:` scope)
+share the same segment postings and directory without entering prefix buckets, so
+fuzzy text expansion never matches metadata. Time-range-only queries union the
+five `:k:` kind postings per segment instead of storing an extra `:all` posting
+per document. Time-range bounds (`after`/`before`,
+accepting `YYYY-MM-DD` or RFC3339 timestamps with `Z` or explicit UTC offsets)
+slice postings in $O(\log 4096)$ per candidate segment via `lot:on-posting`. Query
 merging retains only one page, and fuzzy lookup does not materialize its entire
 vocabulary bucket.
 
 The head captures append deltas at its existing commit boundary. Backfill and
 rebuild advance on paced Behn wakes, at most 32 events and a 65,536-byte target
-per batch. A single oversized event is indexed alone rather than silently
-truncated; this is not a hard maximum event latency. Queries never replay source
-logs. Source records use immutable corpus scope IDs and one-based event
-addresses, independent of mutable session names. Rename preserves coordinates;
-deletion drops canonical records/authority immediately and recreation gets a
-new scope. Inaccessible derived terms/snippets remain until an explicit rebuild
-reclaims them. Rebuild exposes lag
-and partial coverage while it runs, rather than pretending results are complete.
+per batch. Each scope maintains incremental stats (`first-sent`, kind/role/actor/tool
+counts) alongside its indexed records. A single oversized event is indexed alone
+rather than silently truncated; this is not a hard maximum event latency. Queries
+never replay source logs. Source records use immutable corpus scope IDs and
+one-based event addresses, independent of mutable session names. Rename preserves
+coordinates; deletion drops canonical records/authority immediately and recreation
+gets a new scope. Inaccessible derived terms/snippets remain until an explicit
+rebuild reclaims them. Rebuild exposes lag and partial coverage while it runs,
+rather than pretending results are complete.
 
 The GUI has owner-wide search and source inspection. The model tools
-`lcm_search`, `lcm_read` and `lcm_expand` default to the current conversation.
+`lcm_search`, `lcm_read`, `lcm_expand`, `lcm_conversations` and `lcm_schema`
+default to the current conversation.
 The explicit `corpus` grant enables cross-conversation recall only for owner
 conversations; social and delegated provenance keeps recall local even if that
 grant is present. Forks index their retained prefix under their own scope.
-Authorization filters matches before pagination and is rechecked for reads.
-Cursors bind query, permitted scopes and index epoch; IDs/cursors grant no
-authority. Read chunks preserve UTF-8 boundaries at 12,000 bytes; expansion
-returns at most 16 immediate edges, not an unbounded recursive traversal.
+Authorization filters matches before pagination and is rechecked for reads,
+range reads, conversation lists and schema queries.
+Cursors bind query, active filters, permitted scopes and index epoch; IDs/cursors
+grant no authority. Single-event `lcm_read` chunks preserve UTF-8 boundaries at
+12,000 bytes; range reads (`endEventCount`) inspect at most 32 consecutive event
+addresses and return at most 12,000 UTF-8 bytes per call (with `nextEventCount`
+to continue). Expansion returns at most 16 immediate edges, not an unbounded
+recursive traversal.
 
-Queries allow up to 512 bytes and 1–64 results per page. Common queries can
-visit every candidate segment; status and synchronization visit the scope/session
-directory. Search limits do not bound stored history, replay time, or backups.
+Queries allow up to 512 query bytes, 128 bytes per filter value (`actor`, `tool`),
+and 1–64 results per page; `query` may be omitted when at least one filter is
+supplied. `lcm_conversations` filters permitted scopes by optional `after`/`before`
+dates and paginates 1–64 conversations per page without reading event records.
+`lcm_schema` aggregates maintained per-scope stats across a requested scope or at
+most 256 permitted scopes (returning at most 64 actors and 64 tools, with
+truncation flags) without scanning records or logs. Common queries can
+visit every candidate segment; status, conversation listing, schema aggregation
+and synchronization visit the scope/session directory. Search limits do not bound
+stored history, replay time, or backups.
 
 ## Compaction planning and acceptance
 
@@ -531,6 +557,16 @@ fixtures retain audit records.
 temporary, tools-disabled session and makes four real requests, including a
 summary. Optional `SMOKE_URL` and `SMOKE_MODEL` select that session's provider.
 It does not change global defaults or credentials.
+
+`tests-js/recall-eval.mjs` is an opt-in recall-accuracy evaluation (not run in CI)
+that seeds a synthetic multi-conversation, multi-actor fixture (with distractors,
+tool calls, multi-turn context, and a superseded fact) and scores answers across
+two arms using saved provider credentials: `log_only` (corpus tools with `/memory off`)
+and `log_plus_memory` (corpus tools plus seeded shared facts). It records accuracy,
+per-tool call counts, filter/range-read usage, and latency. `--phase=1|2` (or
+`EVAL_PHASE`) switches between Phase 1 baseline and Phase 2 prompts; optional
+`EVAL_URL` and `EVAL_MODEL` / `EVAL_MODELS` (or `SMOKE_URL` and `SMOKE_MODEL`)
+select one or more evaluation models.
 
 Measure index construction separately from queries, recording workload,
 hardware, and runtime. See [development](development.md) for test safety.

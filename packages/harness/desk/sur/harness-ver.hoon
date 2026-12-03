@@ -836,4 +836,53 @@
       ==
     --
   --
+::  The types that changed in state-5: corpus records gained tool names and
+::  conversations gained per-scope stats.
+++  v4
+  |%
+  ++  corpus
+    |%
+    +$  record-kind  ?(%message %context %tool %summary %note)
+    +$  scope-stats
+      $:  first-sent=(unit @da)
+          kinds=(map record-kind @ud)
+          roles=(map @t @ud)
+          actors=(map @t @ud)
+          tools=(map @t @ud)
+      ==
+    +$  record
+      $:  kind=record-kind
+          role=@t
+          body=@t
+          source=(unit input-source:h:v1)
+          sent=@da
+          author=@t
+          tool=(unit @t)
+      ==
+    +$  conversation
+      $:  sid=session-id:h:v1
+          seen=(list event:h:v3)
+          reverse=(list event:h:v3)
+          forward=(list event:h:v3)
+          incoming=(list event:h:v3)
+          view=view:h:v3
+          source=(unit input-source:h:v1)
+          sent=@da
+          author=@t
+          records=(map @ud record)
+          count=@ud
+          stats=scope-stats
+      ==
+    +$  state
+      $:  index=index:corpus:v1
+          names=(map session-id:h:v1 scope:corpus:v1)
+          scopes=(map scope:corpus:v1 conversation)
+          next=@uv
+          front=(list scope:corpus:v1)
+          back=(list scope:corpus:v1)
+          queued=(set scope:corpus:v1)
+          count=@ud
+      ==
+    --
+  --
 --

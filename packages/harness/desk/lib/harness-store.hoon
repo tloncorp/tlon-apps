@@ -1,10 +1,10 @@
 ::  Gall persistence loads every saved shape of the head and brings it to the
 ::  current one.
-/-  *harness-store, cron=harness-cron
+/-  *harness-store, cron=harness-cron, hv=harness-ver
 /-  h=harness, c=harness-corpus
-/-  runner=harness-runner, memory=harness-memory, hv=harness-ver
+/-  runner=harness-runner, memory=harness-memory
 /+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index,
-    hl=harness
+    hl=harness, corpus-lib=harness-corpus
 |%
 ++  load
   |=  saved=vase
@@ -190,7 +190,8 @@
   =?  old  ?=(%1 -.old)  (state-1-to-2 old)
   =?  old  ?=(%2 -.old)  (state-2-to-3 old)
   =?  old  ?=(%3 -.old)  (state-3-to-4 old)
-  ?>  ?=(%4 -.old)
+  =?  old  ?=(%4 -.old)  (state-4-to-5 old)
+  ?>  ?=(%5 -.old)
   (migrate-memory-prefixes old)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
@@ -281,7 +282,7 @@
   ^-  state-3
   =/  rescope
     |=  conv=conversation:corpus:v2:hv
-    ^-  conversation:c
+    ^-  conversation:corpus:v3:hv
     =/  v  view.conv
     %=  conv
       view
@@ -325,6 +326,31 @@
   |=  tools=(list tool-grant:h)
   ^+  tools
   (skip tools |=(g=tool-grant:h =(%code g)))
+::  Corpus records gained tool names and conversations gained per-scope stats;
+::  existing scopes are queued for bounded incremental rebuild so facet postings
+::  and stats are populated without losing scope identities.
+++  state-4-to-5
+  |=  old=state-4
+  ^-  state-5
+  %=  old
+    -  %5
+    corpus  (migrate-corpus corpus.old)
+  ==
+++  migrate-corpus
+  |=  old=state:corpus:v3:hv
+  ^-  state:c
+  ?:  =(~ scopes.old)
+    [*index:c names.old ~ next.old ~ ~ ~ 0]
+  =/  converted=(map scope:c conversation:c)
+    %-  ~(run by scopes.old)
+    |=  conv=conversation:corpus:v3:hv
+    ^-  conversation:c
+    =/  fresh  *conversation:c
+    fresh(sid sid.conv, seen seen.conv)
+  =/  db=state:c
+    [*index:c names.old converted next.old ~ ~ ~ 0]
+  =/  epoch=@da  +((fall built-at.index.old ~2000.1.1))
+  (rebuild:corpus-lib db epoch)
 ::  Many shapes were saved under %0, told apart only by their fields. This
 ::  brings any of them to the last, state-0.
 ++  envelope-0

@@ -16,10 +16,36 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-3 without run_js's jobs and time
-::  limits, which were removed with it.
+::  The head's current saved shape: +head-4 with corpus records holding
+::  tool names and conversations holding per-scope stats.
 ++  populated
   ^-  current-state
+  =/  p=state-4  head-4
+  =/  scopes=(map scope:cp conversation:cp)
+    %-  ~(run by scopes.corpus.p)
+    |=  conv=conversation:corpus:v3:hv
+    ^-  conversation:cp
+    =/  records=(map @ud record:cp)
+      %-  ~(run by records.conv)
+      |=  rec=record:corpus:v1:hv
+      ^-  record:cp
+      [kind.rec role.rec body.rec source.rec sent.rec author.rec `'web_search']
+    :*  sid.conv  seen.conv  reverse.conv  forward.conv  incoming.conv
+        view.conv  source.conv  sent.conv  author.conv  records  count.conv
+        :-  `~2026.10.29
+        :^    (my ~[[%note 1]])
+            (my ~[['user' 1]])
+          (my ~[['alice' 1]])
+        (my ~[['web_search' 1]])
+    ==
+  %=  p
+    -  %5
+    corpus  corpus.p(scopes scopes)
+  ==
+::  The head's shape before corpus records gained tool names and scope stats:
+::  +head-3 without run_js's jobs and time limits, which were removed with it.
+++  head-4
+  ^-  state-4
   =/  p  head-3
   :*  %4
       token-usage.p  owner-timezone.p  prompts.p  knowledge.p  model-contexts.p
@@ -384,11 +410,19 @@
   =.  summary-models.e
     [(bind compaction.summary-models.e upgrade-config) (bind lcm.summary-models.e upgrade-config)]
   e
+::  Corpus records gained tool names and conversations gained per-scope stats;
+::  migrated scopes are queued for bounded incremental rebuild.
+++  expected-4
+  ^-  current-state
+  =/  e  expected-current
+  =/  migrated  (migrate-corpus:storage corpus:head-4)
+  =.  scopes.migrated  (~(run by scopes.migrated) upgrade-conversation)
+  e(corpus migrated)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
 ++  expected-0
   ^-  current-state
-  =/  e  expected-current
+  =/  e  expected-4
   e(token-usage *month-usage:h, owner-timezone ~)
 ::  The single default instructions text becomes the AGENTS.md layer.
 ++  expected-p0
@@ -438,10 +472,12 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-4-upgrade-migrates-corpus-and-keeps-every-field
+  (expect-reload !>(head-4) expected-4)
 ++  test-state-3-upgrade-drops-run-js-jobs-limits-and-code-grants-and-keeps-every-field
-  (expect-reload !>(project-head-3) expected-current)
+  (expect-reload !>(project-head-3) expected-4)
 ++  test-state-1-upgrade-pins-each-configuration-and-keeps-every-field
-  (expect-reload !>(populated-1) expected-current)
+  (expect-reload !>(populated-1) expected-4)
 ++  test-state-0-upgrade-starts-an-empty-ledger-and-no-timezone-and-keeps-every-field
   (expect-reload !>(project-0) expected-0)
 ::  The layers and the inherited text are both saved; the load derives the
@@ -483,7 +519,10 @@
 ::  compose from the layers to the text it saved, as the load upgrades it.
 ++  test-upgrade-keeps-the-composed-default-instructions
   =/  saved=(list [vase config:h])
-    :~  [!>(project-0) defaults:project-0]
+    :~  [!>(head-4) defaults:head-4]
+        [!>(project-head-3) defaults:project-head-3]
+        [!>(populated-1) defaults:populated-1]
+        [!>(project-0) defaults:project-0]
         [!>(project-p0) defaults:project-p0]
         [!>(project-s0) defaults:project-s0]
         [!>(project-before-maintenance) defaults:project-s0]
@@ -751,7 +790,7 @@
     ==
   =/  conversation
     |=  c=conversation:corpus:v1:hv
-    ^-  conversation:cp
+    ^-  conversation:corpus:v3:hv
     %=  c
       seen  (turn seen.c pin-event)
       reverse  (turn reverse.c pin-event)
