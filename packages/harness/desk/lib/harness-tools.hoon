@@ -167,7 +167,7 @@
   %+  skip  tools
   |=  tool=tool-grant:h
   ?|  =(%clay tool)  ?=([%clay *] tool)
-      =(%author tool)  =(%peers tool)  =(%workspace tool)
+      =(%author tool)  =(%peers tool)  =(%corpus tool)  =(%workspace tool)
   ==
 ::  Rehearsals may inspect inherited source material, never dispatch effects
 ::  or publish instructions. An allowlist keeps future families out by default.
@@ -280,6 +280,8 @@
     %'call_peer_tool'  `%peers
     %'harness_admin'  `%admin
     %'set_timezone'  `%admin
+    %'lcm_conversations'  `%corpus
+    %'lcm_schema'  `%corpus
     %'workspace'  `%workspace
     %'list_mcp_tools'  `%mcp
     %'list_mcp_servers'  `%mcp
@@ -322,8 +324,6 @@
           =('lcm_search' name)
           =('lcm_read' name)
           =('lcm_expand' name)
-          =('lcm_conversations' name)
-          =('lcm_schema' name)
           =('memory' name)
       ==
     &
@@ -465,7 +465,10 @@
           ['scope' 'Scope returned by search; defaults to this conversation']
           ['offset' 'Expansion offset returned as nextOffset; omit on the first page']
       ==
-  :-  %-  fun
+  ~
+++  defs-corpus
+  ^-  (list json)
+  :~  %-  fun
       :*  'lcm_conversations'
           'List conversations this caller may search, newest-first, with scope IDs, session IDs, indexed event counts, and first/last timestamps. Optionally filter by date range. Respects the same scope authorization as lcm_search.'
           :~  ['after' (argument 'string' 'Optional inclusive lower date/time bound (YYYY-MM-DD or RFC3339); matches conversations with activity on or after this time')]
@@ -475,14 +478,14 @@
           ==
           ~
       ==
-  :-  %-  fun
+      %-  fun
       :*  'lcm_schema'
           'Inspect which event kinds, roles, actors, tool names, and filterable fields exist in a scope (or across permitted scopes) with counts and date bounds, before running lcm_search. Respects the same scope authorization as lcm_search.'
           :~  ['scope' (argument 'string' 'Optional scope ID from lcm_conversations or prior hits; omit to summarize all permitted scopes (up to 256)')]
           ==
           ~
       ==
-  ~
+  ==
 ::  Catalog order comes from +tool-families; each family retains its own order.
 ++  family-defs
   |=  family=term
@@ -491,6 +494,7 @@
     %clay  defs-clay
     %web  defs-web
     %curl  ~[schema:curl]
+    %corpus  defs-corpus
     %workspace  defs-workspace
     %tlon-read  defs-tlon-read
     %tlon  [schema:tlon defs-tlon-workspace]

@@ -63,8 +63,11 @@
   =.  corpus.old  legacy-corpus
   =.  api-key.old  'keep-me'
   =/  migrated=current-state  (envelope:storage !>(old))
+  =/  conv  (~(got by scopes.corpus.migrated) 0v1)
   ;:  weld
       (expect-eq !>('keep-me') !>(api-key.migrated))
+      (expect-eq !>(0v1) !>((~(got by names.corpus.migrated) 'legacy-chat')))
+      (expect-eq !>(2) !>((lent seen.conv)))
       (expect-eq !>(migrated) !>((envelope:storage !>(migrated))))
   ==
 --

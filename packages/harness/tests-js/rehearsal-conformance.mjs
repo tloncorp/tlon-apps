@@ -26,7 +26,7 @@ const server = createServer(async (req, res) => {
     if (child) {
       childTurns++
       // The memory schema is always advertised; the call below shows it cannot write here.
-      assert.deepEqual(body.tools.map((t) => t.function.name).sort(), ['calculate', 'current_time', 'lcm_conversations', 'lcm_expand', 'lcm_read', 'lcm_schema', 'lcm_search', 'list_desk_files', 'list_desk_scopes', 'memory', 'read_desk_file', 'read_skill'])
+      assert.deepEqual(body.tools.map((t) => t.function.name).sort(), ['calculate', 'current_time', 'lcm_expand', 'lcm_read', 'lcm_search', 'list_desk_files', 'list_desk_scopes', 'memory', 'read_desk_file', 'read_skill'])
       if (!receipts.length) {
         // Even an explicit config edit cannot turn the special-purpose child
         // into an effectful executor while its provider request is outstanding.
