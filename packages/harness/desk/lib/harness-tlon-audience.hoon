@@ -40,12 +40,15 @@
   |=  [=groups:v11:g =nest:g]
   ^-  (unit [=flag:g =group:v11:g =channel:v11:g])
   =/  entries=(list [flag:g group:v11:g])  ~(tap by groups)
+  =/  found=(unit [=flag:g =group:v11:g =channel:v11:g])  ~
   |-
-  ?~  entries  ~
+  ?~  entries  found
   =/  [=flag:g =group:v11:g]  i.entries
   =/  ch  (~(get by channels.group) nest)
-  ?^  ch  `[flag group u.ch]
-  $(entries t.entries)
+  ?~  ch  $(entries t.entries)
+  ::  Reject ambiguous nest-to-group listings so a foreign group cannot shadow a real channel.
+  ?^  found  ~
+  $(entries t.entries, found `[flag group u.ch])
 ::
 ++  is-banned
   |=  [who=@p =group:v11:g]
@@ -66,13 +69,23 @@
   ?:  !=(~ (~(int in roles.u.seat) admins.group))  &
   ?:  =(~ readers.channel)  &
   !=(~ (~(int in roles.u.seat) readers.channel))
+++  has-open-token
+  |=  =group:v11:g
+  ^-  ?
+  %+  lien  ~(val by tokens.admissions.group)
+  |=  meta=token-meta:v11:g
+  ?-  -.scheme.meta
+    %forever   &
+    %limited   (gth count.scheme.meta 0)
+    %personal  |
+  ==
 ::  Upper bound on non-bot ships that can read a channel.
-::  Public groups are unbounded (~) and fail closed.
+::  Public groups and groups with reusable invite tokens are unbounded (~) and fail closed.
 ::
 ++  channel-readers-upper
   |=  [our=@p =flag:g =group:v11:g =channel:v11:g]
   ^-  (unit (set @p))
-  ?:  =(%public privacy.admissions.group)  ~
+  ?:  |(=(%public privacy.admissions.group) (has-open-token group))  ~
   =/  ships=(set @p)  ~
   =?  ships  !=(p.flag our)  (~(put in ships) p.flag)
   ::  Every seated ship that can read this channel.

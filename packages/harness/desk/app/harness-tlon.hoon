@@ -2510,8 +2510,10 @@
   ^-  (unit groups:v11:gv)
   ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
     ~
-  ?:  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups)
-    (mole |.(.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)))
+  =/  v3=(unit groups:v11:gv)
+    %-  mole
+    |.(.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun))
+  ?^  v3  v3
   =/  v2=(unit groups:v9:gv)
     %-  mole
     |.(.^(groups:v9:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v2/groups/noun))

@@ -40,7 +40,7 @@
   |=  [our=@p blob=(unit @t)]
   ^-  (unit @t)
   ?~  blob  ~
-  ?:  (gth (met 3 u.blob) 16.384)  ~
+  ?:  (gth (met 3 u.blob) 262.144)  ~
   =/  parsed=(unit json)  (de:json:html u.blob)
   ?.  ?=([~ %o *] parsed)  ~
   =/  ver  (~(get by p.u.parsed) 'version')

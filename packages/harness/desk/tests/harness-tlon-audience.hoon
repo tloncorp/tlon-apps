@@ -142,4 +142,22 @@
   =/  can-r=?  (can-read:aud ~bud [~nec %club] gr (~(got by channels.gr) mods))
   =/  contains=?  (audience-contains:aud ~dev groups [%channel mods] [%dm ~nec])
   (expect-eq !>([& |]) !>([can-r contains]))
+++  test-ambiguous-nest-in-two-groups-fails-closed
+  =/  shared=nest:g  [%chat ~zod %secret]
+  =/  real=group:v11:g
+    (make-group %secret (my ~[[~zod ~] [~dev ~]]) ~ ~ ~ (my ~[[shared (make-channel 'Secret' (silt ~[%admin]))]]))
+  =/  spoof=group:v11:g
+    (make-group %private (my ~[[~bus ~] [~dev ~]]) ~ ~ ~ (my ~[[shared (make-channel 'Spoof' ~)]]))
+  =/  groups=groups:v11:g  (my ~[[[~bus %aaa] spoof] [[~zod %zzz] real]])
+  ;:  weld
+      (expect-eq !>(~) !>((find-group:aud groups shared)))
+      (expect !>(!(audience-contains:aud ~dev groups [%dm ~bus] [%channel shared])))
+  ==
+++  test-reusable-invite-token-blocks-dm-context-from-entering-group
+  =/  solo=nest:g  [%chat ~nec %solo]
+  =/  gr=group:v11:g
+    (make-group %secret (my ~[[~nec ~] [~dev ~]]) ~ ~ ~ (my ~[[solo (make-channel 'Solo' ~)]]))
+  =.  tokens.admissions.gr  (my ~[[0v1 [[%forever ~] ~2027.1.1 ~]]])
+  =/  groups=groups:v11:g  (my ~[[[~nec %solo] gr]])
+  (expect !>(!(audience-contains:aud ~dev groups [%channel solo] [%dm ~nec])))
 --
