@@ -171,13 +171,18 @@
   ?:  &(?=(^ cursor) ?=(~ after))
     [%| 'Search content or access changed. Run the search again from the first page.']
   =/  corpus-terms  (query-terms:ci index.corpus query)
-  =/  corpus-rank
-    =/  base  (match-rank:ci query corpus-terms)
-    ?:  !=(0 base)  base
-    ?:  (is-relaxed:ci index.corpus query *search-filter:c `allowed)  1
-    0
+  =/  base-rank  (match-rank:ci query corpus-terms)
   =/  work-terms  (query-terms:wi index query)
   =/  work-rank  (match-rank:wi query work-terms)
+  ::  On page 1, run search-ranked once so exact-term queries never execute twice.
+  =/  first-ranked=(unit [page=page:c relaxed=?])
+    ?^  after  ~
+    `(search-ranked:ci index.corpus query *search-filter:c ~ +(limit) `allowed)
+  =/  corpus-rank
+    ?:  !=(0 base-rank)  base-rank
+    ?^  first-ranked  ?:(relaxed.u.first-ranked 1 0)
+    ?:  (is-relaxed:ci index.corpus query *search-filter:c `allowed)  1
+    0
   =/  corpus-after=(unit cursor:c)
     ?~  after  ~
     ?.  =(corpus-rank rank.u.after)  ~
@@ -185,6 +190,7 @@
   ::  Fetch one extra hit to decide whether the merged page needs a cursor.
   ::  Skip the conversation rank when the cursor has already passed it.
   =/  conversation-page
+    ?^  first-ranked  page.u.first-ranked
     ?:  ?~(after | (lth corpus-rank rank.u.after))  *page:c
     (search-scoped:ci index.corpus query corpus-after +(limit) `allowed)
   =/  rows=(list hit)

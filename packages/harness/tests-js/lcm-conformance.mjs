@@ -141,6 +141,18 @@ try {
   await hand.deliver(handReply.effectId, async () => 'fixture-local-evidence')
   await drain()
   assert.ok((await search(`${tag} handneedle`)).hits.some((row) => row.sessionId === social), 'Generic hand input enters the shared corpus')
+  const nullParamSearch = await client.call('harness/corpus/search', {
+    query: null, scope: source.scope, after: null, before: null, cursor: '', limit: null,
+  })
+  assert.ok(nullParamSearch.hits.length > 0, 'null/empty optional search params are treated as omitted')
+  const nullOffsetRange = await client.call('harness/corpus/read', {
+    scope: source.scope, eventCount: source.eventCount, endEventCount: source.eventCount, offset: null,
+  })
+  assert.equal(nullOffsetRange.entries.length, 1, 'null offset with endEventCount is treated as omitted')
+  const emptyEndRead = await client.call('harness/corpus/read', {
+    scope: source.scope, eventCount: source.eventCount, endEventCount: '', offset: '',
+  })
+  assert.equal(emptyEndRead.body, original.body, 'empty endEventCount/offset fall back to single-record read')
   const renamed = `${tag}-renamed`
   await client.call('harness/session/rename', { sessionId: sid, name: renamed })
   names[names.indexOf(sid)] = renamed

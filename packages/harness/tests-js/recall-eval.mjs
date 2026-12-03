@@ -445,17 +445,23 @@ try {
   await drainCorpus()
 
   // Seed shared memories once; Arm 1 disables memory per session via /memory off.
+  // Delete controlSid immediately after seeding so its /remember turns never enter
+  // the corpus and race with log_only trials (knowledge persists independently).
   const controlSid = `${tag}-memory-seed`
   await client.call('session/new', { name: controlSid })
-  sessions.push(controlSid)
-  await client.call('harness/session/configure', {
-    sessionId: controlSid,
-    config: { ...seedConfig, tools: [] },
-  })
-  for (const mem of fixture.sharedMemories) {
-    await prompt(controlSid, `/remember ${mem.name} ${mem.text}`)
-    memoryNames.push(mem.name)
+  try {
+    await client.call('harness/session/configure', {
+      sessionId: controlSid,
+      config: { ...seedConfig, tools: [] },
+    })
+    for (const mem of fixture.sharedMemories) {
+      await prompt(controlSid, `/remember ${mem.name} ${mem.text}`)
+      memoryNames.push(mem.name)
+    }
+  } finally {
+    await client.call('session/delete', { sessionId: controlSid }).catch(() => {})
   }
+  await drainCorpus()
 
   const byModel = []
   for (const model of models) {

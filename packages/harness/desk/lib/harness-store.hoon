@@ -290,17 +290,10 @@
     %-  ~(run by scopes.old)
     |=  conv=conversation:corpus:v2:hv
     ^-  conversation:c
-    =/  records=(map @ud record:c)
-      %-  ~(run by records.conv)
-      |=  rec=record:corpus:v1:hv
-      ^-  record:c
-      [kind.rec role.rec body.rec source.rec sent.rec author.rec ~]
-    :*  sid.conv  seen.conv  reverse.conv  forward.conv  incoming.conv
-        view.conv  source.conv  sent.conv  author.conv  records
-        count.conv  *scope-stats:c
-    ==
+    =/  fresh  *conversation:c
+    fresh(sid sid.conv, seen seen.conv)
   =/  db=state:c
-    [index.old names.old converted next.old front.old back.old queued.old count.old]
+    [*index:c names.old converted next.old ~ ~ ~ 0]
   =/  epoch=@da  +((fall built-at.index.old ~2000.1.1))
   (rebuild:corpus-lib db epoch)
 ::  Many shapes were saved under %0, told apart only by their fields. This

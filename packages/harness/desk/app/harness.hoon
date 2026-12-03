@@ -3051,10 +3051,16 @@
     [~[(acp-error-card:wire-codec connection id '-32602' p.result)] state]
   [~[(acp-result-card:wire-codec connection id p.result)] state]
 ::
+++  corpus-present
+  |=  raw=(unit json)
+  ^-  ?
+  ?~  raw  |
+  &(?=(^ u.raw) !=([%s ''] u.raw))
+::
 ++  corpus-number
   |=  [params=(unit json) key=@t fallback=@ud]
   ^-  (unit @ud)
-  ?~  (acp-param-json:wire-codec params key)  `fallback
+  ?.  (corpus-present (acp-param-json:wire-codec params key))  `fallback
   =/  number  (acp-param-number:wire-codec params key)
   ?^  number  number
   =/  text  (acp-param-string:wire-codec params key)
@@ -3064,10 +3070,9 @@
 ++  corpus-time
   |=  [params=(unit json) key=@t end-of-day=?]
   ^-  (unit (unit @da))
-  ?~  (acp-param-json:wire-codec params key)  `~
+  ?.  (corpus-present (acp-param-json:wire-codec params key))  `~
   =/  text  (acp-param-string:wire-codec params key)
   ?~  text  ~
-  ?:  =('' u.text)  `~
   =/  parsed  (parse-time:corpus-json u.text end-of-day)
   ?~  parsed  ~
   ``u.parsed
@@ -3109,8 +3114,8 @@
     [%| 'Expected scope, eventCount and a valid offset.']
   ?:  =('harness/corpus/expand' method)
     (expand:corpus-json corpus allowed u.scope u.at u.offset)
-  ?^  (acp-param-json:wire-codec params 'endEventCount')
-    ?^  (acp-param-json:wire-codec params 'offset')
+  ?:  (corpus-present (acp-param-json:wire-codec params 'endEventCount'))
+    ?:  (corpus-present (acp-param-json:wire-codec params 'offset'))
       :-  %|
       'offset cannot be combined with endEventCount; use nextEventCount to continue a range read.'
     =/  end  (corpus-number params 'endEventCount' 0)
@@ -3122,9 +3127,8 @@
 ++  corpus-search-request
   |=  [params=(unit json) allowed=(set @uv)]
   ^-  (each json @t)
-  =/  raw-query  (acp-param-json:wire-codec params 'query')
   =/  query=(unit @t)
-    ?~  raw-query  `''
+    ?.  (corpus-present (acp-param-json:wire-codec params 'query'))  `''
     (acp-param-string:wire-codec params 'query')
   =/  limit  (corpus-number params 'limit' 16)
   ?.  &(?=(^ query) ?=(^ limit))  [%| 'Expected query and a valid page limit.']
@@ -3150,13 +3154,15 @@
   =/  tool=(unit @t)  ?:(|(?=(~ raw-tool) =('' u.raw-tool)) ~ raw-tool)
   =/  filter=search-filter:corpus-types
     [u.after u.before actor u.kind tool]
+  =/  raw-cursor  (acp-param-string:wire-codec params 'cursor')
+  =/  cursor=(unit @t)  ?:(|(?=(~ raw-cursor) =('' u.raw-cursor)) ~ raw-cursor)
   %:  search-filtered:corpus-json
     corpus
     allowed
     u.query
     filter
     u.filter-scope
-    (acp-param-string:wire-codec params 'cursor')
+    cursor
     u.limit
   ==
 ::
