@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 
 import type { HoldMenuItem } from '../ui/components/HoldMenu';
 import { useChatOptions } from '../ui/contexts/chatOptions';
+import { channelSupportsNotifications } from '../ui/utils/channelUtils';
 import { useProjectPinActions } from './useProjectPinActions';
 import { useTabBarPinToggle } from './useTabBarPins';
 
@@ -27,6 +28,8 @@ export function useProjectChannelMenu({
     { title: channel.title || 'this channel' }
   );
   const channelId = channel.id;
+  // A bucket has no unreads to clear.
+  const canMarkRead = channelSupportsNotifications(channel);
   const groupId = group?.id;
 
   return useMemo(() => {
@@ -72,6 +75,14 @@ export function useProjectChannelMenu({
       : [];
     return from === 'pin'
       ? [...pins, info]
-      : [...pins, ...tabBar, markRead, info];
-  }, [channelId, from, groupId, onPressChatDetails, pinActions, tabBarToggle]);
+      : [...pins, ...tabBar, ...(canMarkRead ? [markRead] : []), info];
+  }, [
+    canMarkRead,
+    channelId,
+    from,
+    groupId,
+    onPressChatDetails,
+    pinActions,
+    tabBarToggle,
+  ]);
 }

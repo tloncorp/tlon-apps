@@ -506,7 +506,11 @@ export async function deleteChannel({
   allowMainChat?: boolean;
 }) {
   if (!allowMainChat) {
-    const group = await db.getGroup({ id: groupId });
+    // Every channel, joined or not, or another chat can look like the main one.
+    const group = await db.getGroup({
+      id: groupId,
+      includeUnjoinedChannels: true,
+    });
     if (logic.getProjectMainChat(group)?.id === channelId) {
       throw new MainChatDeleteError();
     }

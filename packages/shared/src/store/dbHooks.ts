@@ -617,6 +617,8 @@ export const useGroupUnread = ({ groupId }: { groupId: string }) => {
       useKeyFromQueryDeps(db.getGroupUnread, { groupId: groupId }),
     ],
     queryFn: async () => db.getGroupUnread({ groupId: groupId }),
+    // An empty slot, such as a tab bar pin that isn't a group, asks for ''.
+    enabled: !!groupId,
   });
 };
 

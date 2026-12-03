@@ -901,6 +901,41 @@ test('deleteChannel refuses a workspace main chat', async () => {
   expect(deleteOnShip).toHaveBeenCalled();
 });
 
+test('deleteChannel finds the main chat among channels the admin has not joined', async () => {
+  const client = getClient();
+  if (!client) throw new Error('test db not initialized');
+  const mainChatId = 'chat/~zod/general';
+  const sideChatId = 'chat/~zod/side';
+  await insertGroup();
+  await client.insert(schema.channels).values([
+    {
+      id: mainChatId,
+      type: 'chat',
+      groupId,
+      addedToGroupAt: 1,
+      currentUserIsMember: false,
+    },
+    {
+      id: sideChatId,
+      type: 'chat',
+      groupId,
+      addedToGroupAt: 2,
+      currentUserIsMember: true,
+    },
+  ]);
+  const deleteOnShip = vi
+    .spyOn(api, 'deleteChannel')
+    .mockResolvedValue(undefined as never);
+
+  await expect(
+    deleteChannel({ channelId: mainChatId, groupId })
+  ).rejects.toBeInstanceOf(MainChatDeleteError);
+  expect(deleteOnShip).not.toHaveBeenCalled();
+
+  await deleteChannel({ channelId: sideChatId, groupId });
+  expect(deleteOnShip).toHaveBeenCalled();
+});
+
 test('createChannel refuses a channel type that is no longer creatable', async () => {
   const client = getClient();
   if (!client) throw new Error('test db not initialized');

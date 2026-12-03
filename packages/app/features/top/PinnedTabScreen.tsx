@@ -36,15 +36,15 @@ export function PinnedTabScreen({ route, navigation }: Props) {
   const { target, isGone } = useTabBarPinState(pinId);
   const channelId = target?.openChannelId;
   // Tabs share one native header, which chats and notebooks fill in. A
-  // gallery, bulletin or bucket draws its own, so the shared one has to go
-  // or the last tab's stays over it.
+  // gallery, bulletin or bucket draws its own, and a tab with nothing open
+  // yet has none, so the shared one has to go or the last tab's stays over it.
   const channelType =
     target?.channel?.type ??
     target?.group?.channels?.find((channel) => channel.id === channelId)?.type;
   useInstalledNavigationOptions(
     useContext(NavigationContext),
     hiddenHeader,
-    !!channelType && !fillsNativeHeader(channelType)
+    !channelType || !fillsNativeHeader(channelType)
   );
 
   if (isGone || (target && !channelId)) {
