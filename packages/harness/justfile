@@ -167,3 +167,10 @@ clean:
 distclean: clean
     rm -rf desk-deps .deps-cache mcp .test-run
     -bash -c 'source scripts/ship-lib.sh && $runtime rmi "$image" "harness-test-js:$checkout"' 2> /dev/null
+
+# Remove the shared cached base-pier volumes used across worktrees.
+clean-pier-cache:
+    #!/usr/bin/env bash
+    source scripts/ship-lib.sh
+    vols=$($runtime volume ls -q --filter label=fakeship-base-cache=1)
+    [ -z "$vols" ] || $runtime volume rm -f $vols > /dev/null

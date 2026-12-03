@@ -72,26 +72,29 @@ function needs_ship
 }
 
 # Give the named running ships the working tree, with the integration tests, and
-# %mcp at the commit now pinned, which the fetch checks out.
+# %mcp at the commit now pinned, which the fetch above checked out. Skips any
+# desk whose built output matches what is already deployed on the ship.
 function deploy
 {
+  (
+    just --justfile mcp/justfile build && just heavy=true build
+  ) > "$logs/deploy-build.log" 2>&1 ||
+    { echo "Failed to build desks for deploy; see $logs/deploy-build.log"; exit 1; }
   for ship in "$@"
   do
     (
-      just fetch && just --justfile mcp/justfile build &&
-        select_ship "$ship" && source scripts/setup-lib.sh &&
-        update_desk mcp /repo/packages/harness/mcp/desk-out &&
-        just heavy=true push "~$ship"
+      select_ship "$ship" && source scripts/setup-lib.sh &&
+        sync_desk mcp /repo/packages/harness/mcp/desk-out &&
+        sync_desk harness /repo/packages/harness/desk-out
     ) > "$logs/deploy-$ship.log" 2>&1 ||
       { echo "Failed to deploy to ~$ship; see $logs/deploy-$ship.log"; refusals "$logs/deploy-$ship.log"; exit 1; }
   done
-  sleep 5
 }
 
 function boot
 {
   echo "Booting ~$1..."
-  HTTP_PORT=$2 just fake-dev "~$1" "~$3" > "$logs/boot-$1.log" 2>&1
+  HEAVY=true HTTP_PORT=$2 just fake-dev "~$1" "~$3" > "$logs/boot-$1.log" 2>&1
   if [ "$?" -ne 0 ]
   then
     result "boot ~$1" "FAILED (see $logs/boot-$1.log)"

@@ -23,9 +23,10 @@ both are usable; `CONTAINER_RUNTIME` picks one). `just provider` also needs
   `tests-integration/`.
 - `node --test tests-js/distribution.test.mjs`: artifact checks on `desk-out/`.
 - `just test-hoon` and `just test-js`: the native and JavaScript suites on fake
-  ships, as `.github/workflows/harness-ci.yml` runs them. CI runs `test-js` as
-  four shards, `TEST_SHARD=I/4`; `just test-js --list` prints what a run or a
-  shard would take.
+  ships, as `.github/workflows/harness-ci.yml` runs them. CI runs `test-hoon`
+  as three shards (`TEST_SHARD=I/3`) and `test-js` as four (`TEST_SHARD=I/4`);
+  `just test-hoon --list` and `just test-js --list` print what a run or a shard
+  would take.
 - `pnpm --filter @tloncorp/tlon-bot-e2e test:e2e:harness`: the shared bot
   E2E scenarios against Harness on Docker fake ships, as
   `.github/workflows/harness-bot-e2e.yml` runs them.
@@ -50,9 +51,21 @@ Desk work runs on fake ships in containers, from the image that
   ships they keep running: `test-hoon` in container `fake-test-<N>-zod`, `test-js`
   in container `fake-test-js-<N>`, where the number N stands for the checkout.
   Neither shares its ships with the other, with the development ships or with
-  another checkout, so worktrees can run their ships and tests at the same time. A run
-  without a PATTERN refuses to start while its containers run; `just test --stop`
-  removes them.
+  another checkout, so worktrees can run their ships and tests at the same time.
+  Locally, ships seed from a shared base-pier cache volume (booted from the
+  pill with `%mcp` installed; set `HARNESS_PIER_CACHE=0` to bypass, or run
+  `just clean-pier-cache` to remove cached volumes), and `deploy` skips
+  committing any desk whose build output has not changed. A run without a
+  PATTERN refuses to start while its containers run; `just test --stop` removes
+  them.
+- Work with a `PATTERN` locally. A run without one removes its ships when it
+  ends, so the next run starts cold. To run every Harness Hoon test on the kept
+  ship, use `just test-hoon '^(native-harness|native-integration)$'`. Run the
+  suites and conformance scripts your change touches locally, and leave the
+  full regression and CI shards to GitHub Actions.
+- A mutation check on a Hoon file recompiles the desk twice. Prefer showing a
+  new test failing before the fix, or keep to one or two checks on the
+  highest-risk invariants.
 
 [`docs-refs/development.md`](docs-refs/development.md) has the recipes'
 arguments and how to reach, stop and remove a ship. Bot-level checks run in
