@@ -41,7 +41,10 @@ through `hosted-settings` also mark defaults initialized, so provisioning and
 restarts preserve that choice. `timezone` initializes the owner timezone only
 while it is unset, so re-provisioning never overwrites an owner choice; invalid
 timezone names fail provisioning with status 400. Credential snapshots continue
-to update platform-owned slots independently.
+to update platform-owned slots independently. After `%harness` accepts the
+provisioning snapshot, `hosted-provision` also enables Context Lens sync on
+`%harness-tlon` for the current owner (idempotently, preserving existing Lens
+state on re-provision, and leaving Lens off if no owner is set).
 
 ## Soul, shared skills and owner timezone
 

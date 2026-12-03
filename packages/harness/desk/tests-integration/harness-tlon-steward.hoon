@@ -1,7 +1,7 @@
 ::  Steward's owner and gateway lease do not depend on Lens sync. Steward is
 ::  answered by the fixture's scries; its pokes stay in the fixture.
-/-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, steward, steward-gateway,
-    sa=steward-automation
+/-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, hosted=harness-hosted,
+    steward, steward-gateway, sa=steward-automation
 /+  *test-agent
 /=  adapter  /app/harness-tlon
 |%
@@ -316,4 +316,38 @@
   ;<  caz=(list card)  bind:m  (set-owner `~bud `~nec)
   ;<  ~  bind:m  (ex-equal !>((leases caz)) !>(1))
   (ex-equal !>((owners caz)) !>(~[~bud]))
+::  Hosted provisioning enables Context Lens sync for the current owner once,
+::  and preserves existing Lens state on re-provision.
+::
+++  test-hosted-provision-enables-lens-sync-for-the-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-hosted !>(`request:hosted`['prov' 'provision' [%o ~]]))
+  =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
+  ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(1))
+  ;<  first=vase  bind:m  get-save
+  =/  lens-one=lens-sync:t  lens:!<(state-8:t first)
+  ;<  ~  bind:m  (ex-equal !>([enabled.lens-one owner.lens-one]) !>([& `~nec]))
+  ;<  ~  bind:m  (wait ~s30)
+  ;<  *  bind:m
+    (do-poke %harness-hosted !>(`request:hosted`['prov2' 'provision' [%o ~]]))
+  ;<  second=vase  bind:m  get-save
+  =/  lens-two=lens-sync:t  lens:!<(state-8:t second)
+  (ex-equal !>(after.lens-two) !>(after.lens-one))
+::
+++  test-hosted-provision-leaves-lens-off-without-an-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot ~ | &)
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-hosted !>(`request:hosted`['prov' 'provision' [%o ~]]))
+  =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
+  ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(0))
+  ;<  saved=vase  bind:m  get-save
+  =/  lens-state=lens-sync:t  lens:!<(state-8:t saved)
+  (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| ~]))
 --
