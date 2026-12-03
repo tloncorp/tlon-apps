@@ -16,12 +16,41 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: the fixture below after the update that
-::  made model settings optional. No recorded configuration there equals the
-::  defaults, so each keeps its model settings.
+::  The head's current saved shape: +head-3 without run_js's jobs and time
+::  limits, which were removed with it.
 ++  populated
   ^-  current-state
+  =/  p  head-3
+  :*  %4
+      token-usage.p  owner-timezone.p  prompts.p  knowledge.p  model-contexts.p
+      runners.p  model-defaults-set.p  xai-auth.p  hosted.p  workspace.p
+      work-controls.p  project-clients.p  workspace-search.p  workspace-notes.p
+      schedules.p  schedule-wake.p  local-mcp-seen.p  local-mcp.p  peer-receipts.p
+      peer-active.p  remote-access.p  announced-access.p  welcome-seen.p
+      peer-budget-resets.p  peer-limits.p  summary-models.p  corpus.p  corpus-wake.p
+      modified.p  sessions.p  timers.p  subs.p  skills.p  staged.p  rehearsals.p
+      peers.p  peer-base.p  asks.p  serving.p  api-key.p  acp-prompts.p  acp-through.p
+      provider-keys.p  model-requests.p  next-model-request.p  defaults.p
+      mcp-servers.p  streams.p  hands.p  openai-auth.p  search-config.p
+      search-requests.p
+  ==
+::  The head's shape after the update that made model settings optional: the
+::  fixture below then. No recorded configuration there equals the defaults,
+::  so each keeps its model settings.
+++  head-3
+  ^-  state-3
   (pin-saved populated-1)
+::  The same shape with the %code grant saved in each place the update that
+::  removed run_js drops it from. The fixture already holds a running job and
+::  a conversation's time limit.
+++  project-head-3
+  ^-  state-3
+  =/  p  head-3
+  =/  code  |=(tools=(list tool-grant:h) (snoc tools %code))
+  =.  schedules.p  (~(run by schedules.p) |=(job=schedule:cron job(tools (code tools.job))))
+  =.  peers.p  (~(run by peers.p) |=(grant=peer-grant:h grant(tools (code tools.grant))))
+  =.  peer-base.p  (bind peer-base.p |=(=config:h config(tools (code tools.config))))
+  p(tools.defaults (code tools.defaults.p))
 ::  The head's shape before that update. Every top-level field and every
 ::  field of a nested record holds a value that is not its default, and every
 ::  collection has an entry whose fields are set.
@@ -395,10 +424,6 @@
   ^-  current-state
   =/  e  expected-c0
   e(runners *state:runner)
-++  expected-le
-  ^-  current-state
-  =/  e  expected-r0
-  e(js-timeouts ~)
 ::
 ++  test-populated-state-is-populated
   ;:  weld
@@ -413,6 +438,8 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-3-upgrade-drops-run-js-jobs-limits-and-code-grants-and-keeps-every-field
+  (expect-reload !>(project-head-3) expected-current)
 ++  test-state-1-upgrade-pins-each-configuration-and-keeps-every-field
   (expect-reload !>(populated-1) expected-current)
 ++  test-state-0-upgrade-starts-an-empty-ledger-and-no-timezone-and-keeps-every-field
@@ -508,8 +535,9 @@
   (expect-reload !>(project-c0) expected-c0)
 ++  test-state-r0-upgrade-keeps-every-field
   (expect-reload !>(project-r0) expected-r0)
+::  The run_js time limits it lacked are dropped again on the way up.
 ++  test-state-le-upgrade-keeps-every-field
-  (expect-reload !>(project-le) expected-le)
+  (expect-reload !>(project-le) expected-r0)
 ::
 ++  expect-reload
   |=  [saved=vase expected=current-state]
@@ -709,7 +737,7 @@
   job(checkpoint.request (sham log))
 ++  pin-saved
   |=  old=state-1
-  ^-  current-state
+  ^-  state-3
   =/  k  knowledge.old
   =/  dreaming  dreaming.maintenance.k
   =/  knowledge=state:memory

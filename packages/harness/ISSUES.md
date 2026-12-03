@@ -10,23 +10,16 @@ reading.
 ## Permissions
 
 A turn the owner drives directly (their own DM with the bot, ACP, a local poke, or as a
-peer) gets every tool whatever the conversation's saved tools say, except Run JS, which
-needs `code` saved on the conversation. This was decided in TLON-7154. Entries 1, 3 and 9
-describe what follows from it.
-
-Run JS is not opt-in for the owner's ship working as a peer. Its peer conversations take
-their grants from `owner-grant` (`desk/app/harness.hoon`), which holds `%code` and is
-rewritten on every request, so there is no saved setting to leave it out of. TLON-7154
-did not decide this case.
+peer) gets every tool whatever the conversation's saved tools say. This was decided in
+TLON-7154. Entries 1, 3 and 9 describe what follows from it.
 
 ### 1. Delegated children follow their parent's tools, not its saved grants
 
 **Reproduced.** A child of an owner conversation granted `subagents, web,
 workspace` received 27 tools, including `curl`, `run_js`, `tlon`, `write_skill`
 and `ask_peer`, and its `curl` POST reached a local test server. The same grant
-through a non-owner hand gave the child 9 tools, and `curl` was rejected. That run
-predates Run JS becoming opt-in on owner turns: without `code` saved, neither the owner
-turn nor its child is now offered `run_js`.
+through a non-owner hand gave the child 9 tools, and `curl` was rejected. `run_js` has
+since been removed (TLON-7547).
 
 **Read.** This is not an escalation past the parent. `action-spawn` passes the
 parent's `execution-tools` (`desk/app/harness.hoon:4443`), which become `owner-tools`
@@ -110,7 +103,7 @@ provider that reports no prompt tokens. With a report, `est-tokens`
 
 **Reproduced.** A request was 30.5 kB, of which 26.7 kB was the catalog of 29 tools, so
 windows of 8000 or less failed with no way to shrink below it. That was measured before
-Run JS became opt-in on owner turns.
+`run_js` was removed.
 
 This is the intended cost of owner turns keeping every tool: turning tools off does not
 shrink an owner turn's request, so owner turns need a model context window well above
@@ -138,7 +131,7 @@ only they can show whether it still behaves.
 ### 11. Fixed: `/status` did not show an owner's real tools
 
 `/status` now counts the tools the turn can use and marks an owner turn as one the
-saved grants do not limit, except for Run JS. `harness/session/config` still returns the saved list, which the settings
+saved grants do not limit. `harness/session/config` still returns the saved list, which the settings
 client edits, so for an owner turn it does not show the tools the turn gets.
 
 ### 12. Fixed: a child's saved config listed tools it could not use

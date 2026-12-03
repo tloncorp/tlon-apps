@@ -121,7 +121,7 @@
   ;<  *  bind:m  (do-arvo wire.next [%iris %http-response final])
   ;<  retained=current-state  bind:m  get-state
   =/  v  (play:hl log:(~(got by sessions.retained) 'fixture'))
-  =/  display  (need (get:w (view-json:hj view ~s30) 'items'))
+  =/  display  (need (get:w (view-json:hj view) 'items'))
   ?>  ?=(%a -.display)
   ;<  ~  bind:m  (ex-equal !>(url.request.next) !>(url))
   ;<  ~  bind:m

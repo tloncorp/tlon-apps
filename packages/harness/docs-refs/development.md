@@ -428,7 +428,6 @@ every prose claim.
 | Provider authentication | `openai-auth-conformance.mjs` |
 | Resource grants | `clay-scopes-conformance.mjs`, `mcp-scopes-conformance.mjs`, `rehearsal-conformance.mjs`, `owner-grants-conformance.mjs` |
 | HTTP and search | `fetch-conformance.mjs`, `curl-conformance.mjs`, `searxng-conformance.mjs` |
-| JavaScript | `js-conformance.mjs` |
 | Peer work | `peers-conformance.mjs`, `peer-rpc-conformance.mjs`, `peer-tool-client-conformance.mjs` |
 | Sustained operation | `reliability-soak.mjs` (local-only; application reads by default, bounded synthetic work opt-in) |
 | Tlon | See the [Tlon testing reference](tlon.md#testing) and feature-specific fixtures |

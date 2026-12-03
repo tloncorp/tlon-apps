@@ -95,15 +95,14 @@
 ::  json for the ui: full session view (key withheld)
 ::
 ++  view-json
-  |=  [view=view:h js-timeout=@dr]
+  |=  view=view:h
   ^-  json
   ::  Configuration has one projection, including its credential redaction.
   =/  base  (session-config-json own.view config.view)
   ?>  ?=(%o -.base)
   :-  %o
   %-  ~(gas by p.base)
-  :~  ['js-timeout' (numb:enjs:format (div js-timeout ~s1))]
-      ['summary' ?~(summary.view ~ [%s u.summary.view])]
+  :~  ['summary' ?~(summary.view ~ [%s u.summary.view])]
       ['memory' (memory-json memory.view)]
       :-  'items'
       :-  %a
@@ -458,20 +457,15 @@
   ^-  action:h
   =,  dejs:format
   =/  duration  (cu |=(seconds=@ud `@dr`(mul seconds ~s1)) ni)
-  ::  decode [sid config js-timeout] with js-timeout optional (seconds;
-  ::  absent -> ~s30). the timeout persists per-session outside config.
   =/  session-record
     |=  object=json
-    ^-  [session-id:h session-config:h @dr]
+    ^-  [session-id:h session-config:h]
     ?>  ?=(%o -.object)
-    =/  timeout  (~(get by p.object) 'js-timeout')
     ::  Without the session at hand, a model change names every model field.
     =/  [key=@t config=session-config:h]  (json-session-config object ~)
     ::  These actions carry no credential; harness/credential/set does.
     ?>  =('' key)
-    :+  (so:dejs:format (~(got by p.object) 'sid'))
-      config
-    ?~(timeout ~s30 (mul (ni:dejs:format u.timeout) ~s1))
+    [(so:dejs:format (~(got by p.object) 'sid')) config]
   %.  input
   %-  of
   :~  new+session-record

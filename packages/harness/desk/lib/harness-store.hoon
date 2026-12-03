@@ -189,7 +189,8 @@
   =?  old  ?=(%0 -.old)  (state-0-to-1 old)
   =?  old  ?=(%1 -.old)  (state-1-to-2 old)
   =?  old  ?=(%2 -.old)  (state-2-to-3 old)
-  ?>  ?=(%3 -.old)
+  =?  old  ?=(%3 -.old)  (state-3-to-4 old)
+  ?>  ?=(%4 -.old)
   (migrate-memory-prefixes old)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
@@ -294,6 +295,36 @@
     -  %3
     corpus  corpus.old(scopes (~(run by scopes.corpus.old) rescope))
   ==
+::  run_js is gone, and with it its jobs, its time limits and the %code
+::  grant. A schedule pauses when a saved grant is no longer available, and
+::  peers are told the grants they hold, so those drop the grant here; a
+::  conversation's saved %code grant now offers nothing.
+++  state-3-to-4
+  |=  old=state-3
+  ^-  state-4
+  =/  peers  (~(run by peers.old) |=(g=peer-grant:h g(tools (drop-code tools.g))))
+  =/  schedules
+    (~(run by schedules.old) |=(job=schedule:cron job(tools (drop-code tools.job))))
+  =/  defaults  defaults.old(tools (drop-code tools.defaults.old))
+  =/  peer-base  (bind peer-base.old |=(c=config:h c(tools (drop-code tools.c))))
+  =/  o  old(peers peers, schedules schedules, defaults defaults, peer-base peer-base)
+  :*  %4
+      token-usage.o  owner-timezone.o  prompts.o  knowledge.o  model-contexts.o
+      runners.o  model-defaults-set.o  xai-auth.o  hosted.o  workspace.o
+      work-controls.o  project-clients.o  workspace-search.o  workspace-notes.o
+      schedules.o  schedule-wake.o  local-mcp-seen.o  local-mcp.o  peer-receipts.o
+      peer-active.o  remote-access.o  announced-access.o  welcome-seen.o
+      peer-budget-resets.o  peer-limits.o  summary-models.o  corpus.o
+      corpus-wake.o  modified.o  sessions.o  timers.o  subs.o  skills.o  staged.o
+      rehearsals.o  peers.o  peer-base.o  asks.o  serving.o  api-key.o
+      acp-prompts.o  acp-through.o  provider-keys.o  model-requests.o
+      next-model-request.o  defaults.o  mcp-servers.o  streams.o  hands.o
+      openai-auth.o  search-config.o  search-requests.o
+  ==
+++  drop-code
+  |=  tools=(list tool-grant:h)
+  ^+  tools
+  (skip tools |=(g=tool-grant:h =(%code g)))
 ::  Many shapes were saved under %0, told apart only by their fields. This
 ::  brings any of them to the last, state-0.
 ++  envelope-0

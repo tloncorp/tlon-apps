@@ -261,8 +261,8 @@
 ::  pokes
 ::
 +$  action
-  $%  [%new sid=session-id config=session-config js-timeout=@dr]
-      [%new-with-suffix sid=session-id config=session-config suffix=@t js-timeout=@dr]
+  $%  [%new sid=session-id config=session-config]
+      [%new-with-suffix sid=session-id config=session-config suffix=@t]
       [%prompt-suffix sid=session-id suffix=@t]
       [%send sid=session-id text=@t]
       [%fork from=session-id to=session-id]
@@ -274,7 +274,7 @@
       [%fence-actor sid=session-id actor=@t]
       [%delete sid=session-id]
       [%retry sid=session-id]
-      [%config sid=session-id config=session-config js-timeout=@dr]
+      [%config sid=session-id config=session-config]
       [%timer-set sid=session-id name=@ta in=@dr every=(unit @dr) prompt=@t]
       [%timer-cancel sid=session-id name=@ta]
       [%skill-add name=@t desc=@t body=@t]
@@ -305,9 +305,6 @@
       [%admin-call sid=session-id call-id=@t method=@t params=json]
       [%local-mcp sid=session-id call-id=@t]
       [%peer-rpc sid=session-id call-id=@t =ship name=(unit @t) args=@t]
-      ::  internal: a run_js tool call, sent by the agent to itself
-      ::
-      [%run-js sid=session-id call-id=@t code=@t]
       ::  internal: a rehearse_skill tool call — spawn a rehearsal child
       ::  session that sees the staged skill, to test it before committing
       ::

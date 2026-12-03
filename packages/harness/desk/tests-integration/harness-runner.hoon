@@ -283,7 +283,7 @@
   ;<  *  bind:m  (do-http %fixture (request (en:json:html tool-complete)))
   =/  elsewhere  cfg(url 'https://example.test/v1/chat/completions', model 'other')
   ;<  *  bind:m
-    (do-poke %harness-action !>(`action:h`[%config 'channel' (pin:hl elsewhere) ~s30]))
+    (do-poke %harness-action !>(`action:h`[%config 'channel' (pin:hl elsewhere)]))
   ::  Runner upkeep runs at every load.
   ;<  parked=current-state  bind:m  get-state
   ;<  *  bind:m  (do-load head `!>(parked))

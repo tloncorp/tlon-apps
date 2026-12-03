@@ -713,6 +713,7 @@
       ==
     --
   --
+::  The types of state-3 and state-4.
 ++  v3
   |%
   ++  h

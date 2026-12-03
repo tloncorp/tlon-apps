@@ -10,7 +10,7 @@
 ++  room  `destination:t`[%channel [%chat ~lux %test] ~]
 ++  room-sid  (identity:continuity room)
 ++  bus-dm  `destination:t`[%dm ~bus ~]
-++  owner-defaults  `(list tool-grant:h)`~[%web %workspace %tlon %code]
+++  owner-defaults  `(list tool-grant:h)`~[%web %workspace %tlon]
 ::  ~nec owns the ship; ~bus is trusted with %web; ~dev may not read the room.
 ::
 ++  fixture
@@ -210,7 +210,7 @@
     %+  murn  (head-acts caz)
     |=  act=*
     ?.  ?=([%new-with-suffix *] act)  ~
-    `;;([%new-with-suffix sid=@t config=session-config:h suffix=@t js-timeout=@dr] act)
+    `;;([%new-with-suffix sid=@t config=session-config:h suffix=@t] act)
   ?>  ?=([* ~] created)
   ;<  ~  bind:m  (ex-equal !>(sid.i.created) !>(room-sid))
   ::  A new conversation uses the default model and live default instructions.
