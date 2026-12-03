@@ -1165,7 +1165,11 @@
     %+  ex-equal
       !>((lien ~(val by observations.hands.ran) |=(o=observation:hh =('schedule-0v1' binding.o))))
     !>(&)
-  (one (weld loaded woken))
+  ::  On the OpenAI API route the conversation's context-window lookup asks
+  ::  the same catalog URL.
+  %-  one
+  %+  skip  (weld loaded woken)
+  |=(=card ?=([%pass [%model-context *] *] card))
 ++  test-a-scheduled-listing-is-delivered-to-the-schedules-conversation
   %-  eval-mare
   =/  m  (mare ,~)
