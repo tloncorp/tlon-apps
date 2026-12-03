@@ -1195,7 +1195,11 @@
       =/  suffix  (join-nonempty:hs base-suffix scheduled-block)
       (handle-action [%new-with-suffix run-sid.job config(system '') suffix js-timeout])
     =.  system.config  (join-nonempty:hs system.config.source-view scheduled-block)
-    (handle-action [%new run-sid.job config js-timeout])
+    =^  made  state  (handle-action [%new run-sid.job config js-timeout])
+    =/  ses=session:h  (need-session run-sid.job)
+    =^  rec  ses  (record-all run-sid.job ses ~[[%prompt-pinned &]])
+    =.  sessions  (~(put by sessions) run-sid.job ses)
+    [(weld made rec) state]
   =/  bound
     %:  apply-indexed:hd
       [hands hand-index]

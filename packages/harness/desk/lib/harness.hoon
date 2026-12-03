@@ -137,7 +137,10 @@
     %prompt-pinned  view(prompt-pinned pinned.event)
     %prompt-suffix  view(prompt-suffix ?:(=('' suffix.event) ~ `suffix.event))
     %input-admitted  (admit-item view item.event)
-    %input-received  (admit-item view item.input.event)
+    %input-received
+      =/  next  (admit-item view item.input.event)
+      =?  prompt-pinned.next  ?=(?(%subagent %rehearsal) -.source.input.event)  &
+      next
     %context-received  (append-item (leave-out view) [%user body.event])
     %command-completed  (append-item view [%assistant body.event ~])
     %memory-set  view

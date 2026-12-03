@@ -70,11 +70,19 @@
         [%prompt-pinned &]
         [%config-replaced [~ 'Custom subagent instructions.' ~[%web]]]
     ==
+  =/  legacy-tlon-subagent=(list event:h)
+    :~  [%input-received [0v1 [%subagent 'parent' 'call-1'] ~ ~ ~2026.10.2 [%user 'Subtask']]]
+        :*  %config-replaced
+            [~ 'Old defaults\0a\0aThis session is a Tlon conversation with ~zod. You are a subagent.' ~[%web]]
+        ==
+    ==
   =/  v1  (resolve-view:hs (play:hl log) (base-defaults 'First defaults'))
   =/  v2  (resolve-view:hs (play:hl log) (base-defaults 'Completely different defaults'))
+  =/  v-sub  (resolve-view:hs (play:hl legacy-tlon-subagent) (base-defaults 'Completely different defaults'))
   ;:  weld
       (expect-eq !>('Custom subagent instructions.') !>(system.config.v1))
       (expect-eq !>('Custom subagent instructions.') !>(system.config.v2))
+      (expect-eq !>('Old defaults\0a\0aThis session is a Tlon conversation with ~zod. You are a subagent.') !>(system.config.v-sub))
   ==
 ++  test-context-command-matches-drive-resolved-config-and-tools
   =/  suffix=@t  'This session is a Tlon conversation with ~zod at dm/~zod.'

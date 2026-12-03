@@ -74,8 +74,11 @@ order `AGENTS.md`, `SOUL.md`, `IDENTITY.md`, `USER.md`, `TOOLS.md`,
 a lone layer composes byte for byte), followed by any session-local prompt
 suffix (such as Tlon place framing). Conversations with pinned custom
 instructions (subagents, peers with `peer-base`, or explicit ACP
-`harness/session/configure` prompt edits) keep their own instructions across
-default edits. `MEMORY.md` is never part of that
+`harness/session/configure` prompt edits), as well as legacy non-Tlon ACP
+conversations created before live prompt resolution, keep their own
+instructions across default edits. (Note: connected runner sessions via
+`acp/local-agent-provider.mjs` reject system-message changes with 409 until
+their bridge state is reset.) `MEMORY.md` is never part of that
 text: every conversation inherits it, shared channels and other ships' DMs
 included, and `MEMORY.md` is the owner's private memory. It is stored, read and
 set like the other layers and appears on their scry and feed. `USER.md` is
