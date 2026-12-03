@@ -171,7 +171,11 @@
   ?:  &(?=(^ cursor) ?=(~ after))
     [%| 'Search content or access changed. Run the search again from the first page.']
   =/  corpus-terms  (query-terms:ci index.corpus query)
-  =/  corpus-rank  (match-rank:ci query corpus-terms)
+  =/  corpus-rank
+    =/  base  (match-rank:ci query corpus-terms)
+    ?:  !=(0 base)  base
+    ?:  (is-relaxed:ci index.corpus query *search-filter:c `allowed)  1
+    0
   =/  work-terms  (query-terms:wi index query)
   =/  work-rank  (match-rank:ci query work-terms)
   =/  corpus-after=(unit cursor:c)

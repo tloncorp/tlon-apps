@@ -301,22 +301,32 @@ async function runArm(armName, modelConfig, fixture, { memoryEnabled, evalPhase 
     const sid = `${tag}-${armName}-${q.id}-${randomUUID().slice(0, 4)}`
     await client.call('session/new', { name: sid })
     sessions.push(sid)
-    await client.call('harness/session/configure', {
-      sessionId: sid,
-      config: {
-        ...modelConfig,
-        tools: ['corpus'],
-        system: systemPromptForPhase(evalPhase),
-      },
-    })
-    if (!memoryEnabled) {
-      await prompt(sid, '/memory off')
+    let snap
+    let latencyMs = 0
+    try {
+      await client.call('harness/session/configure', {
+        sessionId: sid,
+        config: {
+          ...modelConfig,
+          tools: ['corpus'],
+          system: systemPromptForPhase(evalPhase),
+        },
+      })
+      if (!memoryEnabled) {
+        await prompt(sid, '/memory off')
+      }
+      const start = Date.now()
+      await prompt(sid, q.question)
+      latencyMs = Date.now() - start
+      snap = await snapshot(sid)
+    } finally {
+      // Retire each trial session immediately so later questions, arms, or
+      // models cannot search and retrieve prior trial answers or tool calls.
+      await client.call('session/delete', { sessionId: sid }).catch(() => {})
+      const idx = sessions.indexOf(sid)
+      if (idx !== -1) sessions.splice(idx, 1)
     }
-    const start = Date.now()
-    await prompt(sid, q.question)
-    const latencyMs = Date.now() - start
     latencies.push(latencyMs)
-    const snap = await snapshot(sid)
     const answer = snap.entries.at(-1)?.body || ''
     const telemetry = extractToolTelemetry(snap.entries)
     for (const [tool, count] of Object.entries(telemetry.toolsUsed)) {

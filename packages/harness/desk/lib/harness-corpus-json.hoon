@@ -116,9 +116,13 @@
   =/  after  ?~(cursor ~ (parse-cursor u.cursor fence))
   ?:  &(?=(^ cursor) ?=(~ after))
     [%| 'Search changed or the index was rebuilt. Restart from the first page.']
-  =/  page  (search-filtered:idx index.db query idx-filter after limit `effective-allowed)
+  =/  found  (search-ranked:idx index.db query idx-filter after limit `effective-allowed)
+  =/  page  page.found
   =/  terms  (query-terms:idx index.db query)
-  =/  rank  ?:(=('' query) 0 (match-rank:idx query terms))
+  =/  rank
+    ?:  =('' query)  0
+    ?:  relaxed.found  1
+    (match-rank:idx query terms)
   =/  hits
     %+  turn  hits.page
     |=  hit=hit:c

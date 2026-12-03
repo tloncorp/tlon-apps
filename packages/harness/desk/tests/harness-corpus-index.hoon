@@ -338,4 +338,18 @@
       (expect-eq !>(2) !>((lent hits.fallback)))
       (expect-eq !>(`(list ref:gs)`~[[0v1 2 ~]]) !>((turn hits.strict-filter |=(=hit:gs ref.hit))))
   ==
+::
+++  test-punctuation-only-record-remains-searchable-by-facets
+  =/  idx=index:sidx  *index:sidx
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v1 1 ~]  ~2026.4.1  'alice'
+      ~['???']  ~[':k:message' ':a:alice']
+    ==
+  =/  found=page:gs
+    (search-filtered:sidx idx '' [~ ~ `'alice' `%message ~] ~ 10 `(silt ~[0v1]))
+  ;:  weld
+      (expect-eq !>(1) !>(live-count.idx))
+      (expect-eq !>(`(list ref:gs)`~[[0v1 1 ~]]) !>((turn hits.found |=(=hit:gs ref.hit))))
+  ==
 --

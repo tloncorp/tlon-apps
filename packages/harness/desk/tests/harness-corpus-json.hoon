@@ -178,4 +178,15 @@
   =/  second-scope  (~(got by names.db) 'beta')
   =/  denied  (schema:cj db (silt ~[first-scope]) `second-scope)
   (expect !>(?=(%| -.denied)))
+::
+++  test-soft-and-fallback-labels-hits-approximate
+  =/  db  rich-corpus
+  =/  all-scopes  ~(key by scopes.db)
+  ::  'release' is only in 'alpha', 'schedule' is only in 'beta': both terms
+  ::  exist in the index, so soft-AND fires and must label hits approximate.
+  =/  result  (search:cj db all-scopes 'release schedule' ~ 10)
+  ?>  ?=(%& -.result)
+  =/  hits  (need (get:codec p.result 'hits'))
+  ?>  ?=([%a ^] hits)
+  (expect-eq !>('approximate') !>((string:codec i.p.hits 'matchType')))
 --

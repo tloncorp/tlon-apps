@@ -155,7 +155,7 @@
   =/  doc-terms=(set @t)
     ?^  indexed  indexed
     (tokenize texts)
-  ?:  =(~ doc-terms)  (remove-document idx ref)
+  ?:  &(?=(~ doc-terms) ?=(~ facets))  (remove-document idx ref)
   =/  =thread  [scope.ref at.ref]
   =/  thread-live=(map (unit @ud) @ud)
     (fall (~(get by live.idx) thread) *(map (unit @ud) @ud))
@@ -277,17 +277,27 @@
           allowed=(unit (set scope:gs))
       ==
   ^-  page:gs
+  page:(search-ranked idx query filter after limit allowed)
+++  search-ranked
+  |=  $:  idx=index
+          query=@t
+          filter=search-filter:gs
+          after=(unit cursor:gs)
+          limit=@ud
+          allowed=(unit (set scope:gs))
+      ==
+  ^-  [page=page:gs relaxed=?]
   ?>  &((lte limit 64) (lte (met 3 query) 512))
-  ?:  =(0 limit)  [~ ~ & live-count.idx built-at.idx]
-  ?:  &(?=(^ allowed) =(~ u.allowed))  [~ ~ & live-count.idx built-at.idx]
+  ?:  =(0 limit)  [[~ ~ & live-count.idx built-at.idx] |]
+  ?:  &(?=(^ allowed) =(~ u.allowed))  [[~ ~ & live-count.idx built-at.idx] |]
   ?:  &(?=(^ after.filter) ?=(^ before.filter) (gth u.after.filter u.before.filter))
-    [~ ~ & live-count.idx built-at.idx]
+    [[~ ~ & live-count.idx built-at.idx] |]
   =/  needles=(list @t)  (query-needles query)
   =/  has-filter=?
     ?|  ?=(^ after.filter)  ?=(^ before.filter)
         ?=(^ actor.filter)  ?=(^ kind.filter)  ?=(^ tool.filter)
     ==
-  ?:  &(?=(~ needles) !has-filter)  [~ ~ & live-count.idx built-at.idx]
+  ?:  &(?=(~ needles) !has-filter)  [[~ ~ & live-count.idx built-at.idx] |]
   =/  term-groups=(list (list @t))
     %+  turn  needles
     |=(needle=@t (candidate-terms idx needle))
@@ -306,18 +316,23 @@
   =?  groups  ?=(~ groups)
     ~[~[':k:message' ':k:context' ':k:tool' ':k:summary' ':k:note']]
   =/  strict=page:gs  (run-groups idx groups filter after limit allowed)
-  ?:  ?=(^ hits.strict)  strict
+  ?:  ?=(^ hits.strict)  [strict |]
   ::  Bounded soft-AND fallback: when strict AND yields no matches globally for
   ::  2..6 query terms, try dropping one query term at a time while keeping all
   ::  structured filters (actor, kind, tool, time, scope) strictly enforced.
   =/  term-count=@ud  (lent term-groups)
-  ?.  &((gte term-count 2) (lte term-count soft-and-max-terms))  strict
+  ?.  &((gte term-count 2) (lte term-count soft-and-max-terms))  [strict |]
   =/  strict-empty=?
     ?~  after  &
     =/  probe=page:gs  (run-groups idx groups filter ~ 1 allowed)
     ?=(~ hits.probe)
-  ?.  strict-empty  strict
-  (search-soft idx term-groups facet-groups filter after limit allowed)
+  ?.  strict-empty  [strict |]
+  =/  soft=page:gs  (search-soft idx term-groups facet-groups filter after limit allowed)
+  [soft ?=(^ hits.soft)]
+++  is-relaxed
+  |=  [idx=index query=@t filter=search-filter:gs allowed=(unit (set scope:gs))]
+  ^-  ?
+  relaxed:(search-ranked idx query filter ~ 1 allowed)
 ++  run-groups
   |=  $:  idx=index
           groups=(list (list @t))
