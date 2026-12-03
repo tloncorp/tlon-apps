@@ -72,10 +72,12 @@
 ++  max-pins  8
 ::  +with-pin: .blob with .nest pinned to the main chat or unpinned, every
 ::  other field as it was. Refuses a blob this code can't read, since writing
-::  it back would lose what it holds.
+::  it back would lose what it holds. Once the pins are full, pins for
+::  channels missing from .live make room, as in the app; not before, since
+::  a channel list can lag the host. An unpin always goes through.
 ::
 ++  with-pin
-  |=  [blob=(unit @t) =nest:g pinning=?]
+  |=  [blob=(unit @t) =nest:g pinning=? live=(unit (set nest:g))]
   ^-  $%([%ok blob=(unit @t)] [%same ~] [%full ~] [%foreign ~])
   =/  fields=(unit (map @t json))
     ?~  blob  `(my ~[['version' [%n '2']]])
@@ -93,10 +95,17 @@
     |=(value=json ?.(?=([%s *] value) ~ `p.value))
   =/  has  (lien pins |=(pin=@t =(pin id)))
   ?:  =(pinning has)  [%same ~]
-  =/  next=(list @t)
-    ?.  pinning  (skip pins |=(pin=@t =(pin id)))
-    (snoc pins id)
-  ?:  (gth (lent next) max-pins)  [%full ~]
+  =/  rest=(list @t)  (skip pins |=(pin=@t =(pin id)))
+  =/  room=(list @t)
+    ?~  live  rest
+    ?.  &(pinning (gte (lent rest) max-pins))  rest
+    %+  skim  rest
+    |=  pin=@t
+    =/  kept  (read-nest pin)
+    ?~  kept  |
+    (~(has in u.live) u.kept)
+  ?:  &(pinning (gte (lent room) max-pins))  [%full ~]
+  =/  next=(list @t)  ?:(pinning (snoc room id) room)
   =/  out
     ?~  next  (~(del by u.fields) 'pins')
     (~(put by u.fields) 'pins' [%a (turn next |=(pin=@t [%s pin]))])

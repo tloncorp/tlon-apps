@@ -207,7 +207,7 @@
 ++  pinned
   |=  [blob=(unit @t) =nest:g pinning=?]
   ^-  (unit [pins=(list nest:g) instructions=(unit json)])
-  =/  next  (with-pin:p blob nest pinning)
+  =/  next  (with-pin:p blob nest pinning ~)
   ?.  ?=(%ok -.next)  ~
   =/  fields  (de:json:html (need blob.next))
   ?>  ?=([~ %o *] fields)
@@ -227,12 +227,12 @@
   ==
 ++  test-pins-that-change-nothing-say-so
   ;:  weld
-      (expect-eq !>(%same) !>(-:(with-pin:p `config quotes &)))
-      (expect-eq !>(%same) !>(-:(with-pin:p `config second |)))
+      (expect-eq !>(%same) !>(-:(with-pin:p `config quotes & ~)))
+      (expect-eq !>(%same) !>(-:(with-pin:p `config second | ~)))
   ==
 ++  test-the-last-unpin-drops-the-list
   =/  one  `'{"version":2,"pins":["heap/~nec/ideas"],"instructions":"Hi"}'
-  =/  next  (with-pin:p one ideas |)
+  =/  next  (with-pin:p one ideas | ~)
   ?>  ?=(%ok -.next)
   =/  fields  (de:json:html (need blob.next))
   ?>  ?=([~ %o *] fields)
@@ -244,7 +244,37 @@
     |=  n=@ud
     (rap 3 ?:(=(1 n) '' ',') '"chat/~nec/c' (scot %ud n) '"' ~)
   =/  eight=@t  (rap 3 '{"version":2,"pins":[' pins ']}' ~)
-  (expect-eq !>(%full) !>(-:(with-pin:p `eight ideas &)))
+  (expect-eq !>(%full) !>(-:(with-pin:p `eight ideas & ~)))
+::  A blob with pins chat/~nec/c1 through c.count
+++  numbered
+  |=  count=@ud
+  ^-  @t
+  =/  pins=@t
+    %+  rap  3
+    %+  turn  (gulf 1 count)
+    |=  n=@ud
+    (rap 3 ?:(=(1 n) '' ',') '"chat/~nec/c' (scot %ud n) '"' ~)
+  (rap 3 '{"version":2,"pins":[' pins ']}' ~)
+++  test-full-pins-make-room-from-gone-channels
+  =/  live=(set nest:g)
+    %-  silt
+    %+  murn  (gulf 2 8)
+    |=(n=@ud (read-nest:p (rap 3 'chat/~nec/c' (scot %ud n) ~)))
+  =/  next  (pinned `(numbered 8) ideas &)
+  =/  made  (with-pin:p `(numbered 8) ideas & `live)
+  ?>  ?=(%ok -.made)
+  =/  pins  pins:(read-layout:p blob.made)
+  ;:  weld
+    (expect-eq !>(~) !>(next))
+    (expect-eq !>(8) !>((lent pins)))
+    (expect-eq !>(ideas) !>((rear pins)))
+    (expect-eq !>(|) !>((lien pins |=(=nest:g =(nest [%chat ~nec %c1])))))
+    (expect-eq !>(%full) !>(-:(with-pin:p `(numbered 8) ideas & `(~(put in live) [%chat ~nec %c1]))))
+  ==
+++  test-unpinning-works-past-the-limit
+  =/  next  (with-pin:p `(numbered 9) [%chat ~nec %c1] | ~)
+  ?>  ?=(%ok -.next)
+  (expect-eq !>(8) !>((lent pins:(read-layout:p blob.next))))
 ++  test-a-config-this-cannot-read-is-left-alone
   =/  blobs=(list @t)
     :~  '{"version":3,"pins":[]}'  'project'  '[]'  '{"version":"2"}'
@@ -252,7 +282,7 @@
     ==
   %-  zing
   %+  turn  blobs
-  |=(blob=@t (expect-eq !>(%foreign) !>(-:(with-pin:p `blob ideas &))))
+  |=(blob=@t (expect-eq !>(%foreign) !>(-:(with-pin:p `blob ideas & ~))))
 ::  The hello waits for the bot's seat and its main chat, then names it.
 ++  test-hello-waits-for-the-main-chat
   =/  joined  =/(group kitchen group(active-channels (silt ~[general])))

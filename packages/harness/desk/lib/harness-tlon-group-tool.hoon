@@ -201,8 +201,12 @@
 ++  pin
   |=  [args=json =wire pinning=?]
   ^-  [body=@t effect=(unit card:agent:gall)]
-  =/  raw  (group-nest:spec (required:spec args 'channel' 256))
-  =/  =nest:g  [kind.raw ship.raw name.raw]
+  ::  any kind of channel, buckets too; it must be in a group below
+  =/  parsed  (read-nest:project (required:spec args 'channel' 256))
+  ?~  parsed
+    :_  ~
+    'error: channel must be a channel ID like chat/~ship/name; use list_channels for it'
+  =/  =nest:g  u.parsed
   ?.  blob-writes
     :_  ~
     'error: this ship\'s Groups predates workspace settings, so its pins can only change in the app'
@@ -224,7 +228,7 @@
   ?:  &(pinning =(`nest (main-chat:project group)))
     :_  ~
     'error: that is the main chat; pins are the other channels shown on it'
-  =/  next  (with-pin:project blob.group nest pinning)
+  =/  next  (with-pin:project blob.group nest pinning `~(key by channels.group))
   ?-  -.next
       %same
     :_  ~
