@@ -2,10 +2,11 @@
 ::  scries only; no emitted cards are executed.
 ::  -test /=harness=/tests-integration/harness-tlon-shared-session
 /-  t=harness-tlon, ad=harness-adapter, h=harness, g=groups-ver,
-    a=activity-ver, hh=harness-hand, d=story
+    a=activity-ver, hh=harness-hand, d=story, dv=channels-ver
 /+  *test-agent, continuity=harness-tlon-continuity, policy-lib=harness-tlon-policy,
     hj=harness-json, permissions=harness-tlon-permissions, codec=harness-acp
 /=  adapter  /app/harness-tlon
+/=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 ++  room  `destination:t`[%channel [%chat ~lux %test] ~]
 ++  room-sid  (identity:continuity room)
@@ -63,13 +64,20 @@
   |=  [stream=stream:v10:a ledger=state:hh]
   |=  =path
   ^-  (unit vase)
+  =/  native
+    (answer:channel-read (holding:channel-read [%chat ~lux %test] [~lux %test]) path)
+  ?^  native  u.native
   ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
   ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
   ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
-  ::  Local %channels lacks the channel, so no message is read for its author.
-  ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
+  ::  Local %channels holds the channel but not the message, so no author
+  ::  is known.
+  ?:  ?=([%gx @ %channels @ %v4 %chat %'~lux' %test %posts *] path)
+    `!>(*paged-posts:v9:dv)
+  ?:  ?=([%gx @ %channels @ %v5 %chat %'~lux' %test %posts *] path)
+    `!>(*paged-posts:v10:dv)
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
   ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(stream)
