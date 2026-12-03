@@ -23,11 +23,10 @@
   =/  old  fixture
   =/  migrated  (envelope:storage !>(old))
   =/  db  knowledge.migrated
-  ::  The fixture saves no schedule or corpus; compare in the frozen types.
-  =/  frozen  migrated(schedules *(map @uv schedule-s0), corpus *state:corpus:v1:hv)
-  ::  Older shapes lack the token-usage ledger and the owner's timezone;
-  ::  compare without them.
-  =/  frozen  [%0 +>+.frozen]
+  ::  The fixture saves no schedule; compare in the frozen schedule type,
+  ::  in the last %0 shape, which still holds every field this one saved.
+  =/  frozen  (envelope-0:storage !>(old))
+  =/  frozen  frozen(schedules *(map @uv schedule-s0))
   ::  Its model settings were the defaults', so each session now uses them.
   =/  following=session-config:h
     [~ default-system:policy tools.defaults.old]

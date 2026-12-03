@@ -307,7 +307,7 @@
   =/  granted=(list tool-grant:h)  ~[%clay %web %admin]
   =/  owner  (evaluate:cmd ['status' ''] v cfg ~ ~ granted & disconnected)
   =/  other  (evaluate:cmd ['status' ''] v cfg ~ ~ ~ | disconnected)
-  =/  line  'Tool grants: 3 (owner turn: saved grants do not limit it, except Run JS)\0a'
+  =/  line  'Tool grants: 3 (owner turn: saved grants do not limit it)\0a'
   ;:  weld
       (expect-eq !>(~) !>(events.owner))
       (expect !>((find-sub:ht line body.owner)))

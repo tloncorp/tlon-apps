@@ -98,13 +98,14 @@ try {
     return !('model' in current) && current['model-in-use'].model === 'first-model'
   })
   await client.call('harness/defaults/configure', { config: { ...config, url: `${url}/second`, model: 'second-model',
-    headers: [{ name: 'x-fixture', value: 'second' }], system: 'Do not replace the existing session instructions.', tools: [] } })
+    headers: [{ name: 'x-fixture', value: 'second' }], system: 'Updated default instructions for following sessions.', tools: [] } })
   const changed = await client.call('harness/session/config', { sessionId })
   assert.equal(changed['model-in-use'].model, 'second-model', 'a changed default reaches a conversation that follows it')
   assert.equal('model' in changed, false)
-  assert.equal(changed.system, prior.system)
+  assert.ok(changed.system.startsWith('Updated default instructions for following sessions.\n\nThis session is a Tlon conversation '),
+    'a changed default prompt reaches an unpinned conversation while keeping its place framing')
   assert.deepEqual(changed.tools, ['web'])
-  console.log('PASS a changed default reaches a following conversation and keeps its instructions and grants')
+  console.log('PASS a changed default reaches a following conversation, updates its prompt with framing, and keeps its grants')
   await send('Presence fixture: new provider, then a slow tool')
   await until('existing DM uses new inference configuration', () => requests.length === 2)
   assert.equal(requests[1].url, '/second'); assert.equal(requests[1].body.model, 'second-model'); assert.equal(requests[1].header, 'second')

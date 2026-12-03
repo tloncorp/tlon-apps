@@ -108,11 +108,11 @@
 ::  A save from before corpus records gained tool names and scope stats
 ::  reloads with its scopes queued for rebuild and every other field intact.
 ++  test-the-corpus-update-keeps-populated-state
-  (expect-populated-reload !>(project-2:up) expected-2:up)
+  (expect-populated-reload !>(head-4:up) expected-4:up)
 ::  A save from before model settings became optional reloads as the
 ::  corpus update does, its parked runner job included.
 ++  test-the-model-settings-update-keeps-populated-state
-  (expect-populated-reload !>(populated-1:up) expected-2:up)
+  (expect-populated-reload !>(populated-1:up) expected-4:up)
 ++  expect-populated-reload
   |=  [saved=vase e=current-state]
   %-  eval-mare

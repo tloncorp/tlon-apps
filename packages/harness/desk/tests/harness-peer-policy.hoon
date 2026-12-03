@@ -50,13 +50,12 @@
   =/  json  [%a ~[(grant-json:peers ~nec grant)]]
   =/  decoded  (json-grants:peers json)
   (expect-eq !>(`grant) !>((~(get by decoded) ~nec)))
-::  The peer grant parser keeps %tlon and %code as sent; only the owner can
-::  use either.
-++  test-peer-parser-accepts-and-keeps-tlon-and-code-grants
+::  The peer grant parser keeps %tlon as sent; only the owner can use it.
+++  test-peer-parser-accepts-and-keeps-tlon-grants
   =/  decoded
     %-  json-grants:peers
-    (need (de:json:html '[{"ship":"~nec","tools":["tlon","code"],"model":null,"budget":0,"inflows":[]}]'))
-  (expect-eq !>(`(list tool-grant:h)`~[%tlon %code]) !>(tools:(need (~(get by decoded) ~nec))))
+    (need (de:json:html '[{"ship":"~nec","tools":["tlon"],"model":null,"budget":0,"inflows":[]}]'))
+  (expect-eq !>(`(list tool-grant:h)`~[%tlon]) !>(tools:(need (~(get by decoded) ~nec))))
 ++  test-zero-limit-is-unlimited
   =/  decoded
     %-  json-grants:peers
@@ -69,6 +68,7 @@
         '[{"ship":"~nec","tools":[],"model":null,"budget":-1,"inflows":[]}]'
         '[{"ship":"~nec","tools":[],"model":null,"budget":0.5,"inflows":[]}]'
         '[{"ship":"~nec","tools":["invented"],"model":null,"budget":0,"inflows":[]}]'
+        '[{"ship":"~nec","tools":["code"],"model":null,"budget":0,"inflows":[]}]'
     ==
   |=  raw=@t
   =/  out  (mule |.((json-grants:peers (need (de:json:html raw)))))
@@ -81,7 +81,7 @@
   (expect-eq !>(`(unit config:h)`~) !>((json-config:peers ~)))
 ++  test-serving-config-never-imports-a-key-or-default-tools
   =/  base=config:h  builtin-config:defaults
-  =/  config  base(key 'fixture-secret', tools ~[%code])
+  =/  config  base(key 'fixture-secret', tools ~[%skills])
   =/  raw  (config-json:hj config)
   ?>  ?=(%o -.raw)
   =/  imported  (json-config:peers [%o (~(put by p.raw) 'key' [%s 'injected-secret'])])

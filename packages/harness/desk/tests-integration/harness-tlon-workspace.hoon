@@ -70,7 +70,7 @@
     %-  jab-bowl
     |=  b=bowl
     =.  wex.b  (~(put by wex.b) [/head ~zod %harness] [& /hand-events])
-    b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4]))
+    b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6]))
   ;<  ~  bind:m
     %-  set-scry-gate
     |=  =path

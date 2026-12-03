@@ -65,16 +65,17 @@
           names.corpus.s1  (~(put by names.corpus.s1) sid scope)
           scopes.corpus.s1  (~(put by scopes.corpus.s1) scope conv)
         ==
-  =/  s2=state-2  (state-1-to-2:storage s1)
-  =/  loaded-from-2=current-state
-    ~>  %bout.[1 'load-state-2-to-3-10k-events']
-    (load:storage !>(s2))
+  =/  s4=state-4
+    (state-3-to-4:storage (state-2-to-3:storage (state-1-to-2:storage s1)))
+  =/  loaded-from-4=current-state
+    ~>  %bout.[1 'load-state-4-to-5-10k-events']
+    (load:storage !>(s4))
   =/  loaded-from-1=current-state
-    ~>  %bout.[1 'load-state-1-to-3-10k-events']
+    ~>  %bout.[1 'load-state-1-to-5-10k-events']
     (load:storage !>(s1))
   ;:  weld
-      (expect-eq !>(100) !>(~(wyt by scopes.corpus.loaded-from-2)))
-      (expect-eq !>(100) !>(~(wyt in queued.corpus.loaded-from-2)))
+      (expect-eq !>(100) !>(~(wyt by scopes.corpus.loaded-from-4)))
+      (expect-eq !>(100) !>(~(wyt in queued.corpus.loaded-from-4)))
       (expect-eq !>(100) !>(~(wyt by scopes.corpus.loaded-from-1)))
       (expect-eq !>(100) !>(~(wyt in queued.corpus.loaded-from-1)))
   ==

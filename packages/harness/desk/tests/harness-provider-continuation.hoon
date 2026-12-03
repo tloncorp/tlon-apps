@@ -139,7 +139,7 @@
   =.  config.v  cfg
   =.  items.v  ~[[%user (rap 3 '[Image: ' hotdog ']' ~)]]
   =/  messages
-    (need (get:w (payload-with-capture:hp v %turn ~ ~ | `'Recent posts') 'messages'))
+    (need (get:w (payload-with-capture:hp v %turn ~ ~ ~ `'Recent posts') 'messages'))
   =/  expected
     %-  need
     %-  de:json:html
