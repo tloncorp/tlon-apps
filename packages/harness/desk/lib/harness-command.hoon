@@ -149,7 +149,15 @@
   ::
       %models
     ?:  =('' arg.parsed)  [~ (providers-reply config.view has-credential)]
-    [~ models-usage]
+    ::  Only a hand can deliver a catalog's later reply; the head fetches it
+    ::  for hand inputs before evaluating commands.
+    =/  request  (models-request arg.parsed config.view defaults has-credential)
+    ?:  ?=(%| -.request)  [~ p.request]
+    :-  ~
+    %+  rap  3
+    :~  'Listing a provider\'s models is not available in this client. '
+        'Send /models to see the connected providers.'
+    ==
   ::
       %model
     ?:  =('' arg.parsed)  [~ (cat 3 'Model: ' (model-label config.view))]
@@ -220,6 +228,87 @@
       |=(name=@t ?:(=(name current) (cat 3 name ' (current)') name))
     'Send /models <provider> to list its models.'
   (rap 3 (join '\0a' (weld lead lines)))
+::  /models <provider> [page|all]: the catalog to fetch, with page 0 for
+::  all, or the reply that refuses it.
++$  catalog-request  [provider=@t page=@ud credential=@t]
+++  models-request
+  |=  [arg=@t =config:h defaults=config:h has-credential=$-(@t ?)]
+  ^-  (each catalog-request @t)
+  =/  words  (split-words arg)
+  ?~  words  [%| models-usage]
+  ?:  &(?=(^ t.words) ?=(^ t.t.words))  [%| models-usage]
+  =/  page=(unit @ud)
+    ?~  t.words  `1
+    ?:  =('all' i.t.words)  `0
+    =/  number  (rush i.t.words dem)
+    ?:  |(?=(~ number) =(`0 number))  ~
+    number
+  ?~  page  [%| models-usage]
+  =/  provider  i.words
+  ?.  (lien listable |=(name=@t =(name provider)))
+    :-  %|
+    (rap 3 'Unknown provider: ' provider '. Send /models to see the connected providers.' ~)
+  =/  credential
+    (credential-for-config:auth (provider-config provider config defaults has-credential))
+  ?.  &((connected provider has-credential) (has-credential credential))
+    [%| (models-not-connected provider)]
+  [%& provider u.page credential]
+++  models-not-connected
+  |=  provider=@t
+  (cat 3 provider ' is not connected. Send /models to see the connected providers.')
+++  split-words
+  |=  text=@t
+  ^-  (list @t)
+  =/  chars  (trip text)
+  =|  words=(list @t)
+  =|  word=tape
+  |-  ^-  (list @t)
+  ?~  chars
+    (flop ?~(word words [(crip (flop word)) words]))
+  ?.  (whitespace i.chars)  $(chars t.chars, word [i.chars word])
+  $(chars t.chars, word ~, words ?~(word words [(crip (flop word)) words]))
+::  One page of a catalog's language models, sorted by id, or all of them
+::  for page 0. Each line is what /model takes to select the model.
+++  models-page-size  20
+++  models-reply
+  |=  [provider=@t page=@ud ids=(list @t)]
+  ^-  @t
+  ?~  ids  (cat 3 provider ' lists no models.')
+  =/  lines
+    %+  turn  (sort ids aor)
+    |=(id=@t (rap 3 provider '/' id ~))
+  =/  count  (lent lines)
+  =/  number  |=(n=@ud (crip (a-co:co n)))
+  ?:  =(0 page)
+    %+  rap  3
+    %+  join  '\0a'
+    [(rap 3 'Models from ' provider ' (' (number count) '):' ~) lines]
+  =/  pages  (div (add count (dec models-page-size)) models-page-size)
+  ?:  (gth page pages)
+    ?:  =(1 pages)
+      (rap 3 provider ' has 1 page. Send /models ' provider '.' ~)
+    %+  rap  3
+    :~  provider  ' has '  (number pages)  ' pages. Send /models '  provider
+        ' 1-'  (number pages)  '.'
+    ==
+  =/  shown  (scag models-page-size (slag (mul (dec page) models-page-size) lines))
+  =/  header
+    ?:  =(1 pages)  (rap 3 'Models from ' provider ':' ~)
+    (rap 3 'Models from ' provider ', page ' (number page) ' of ' (number pages) ':' ~)
+  =/  footer=(list @t)
+    ?:  =(page pages)  ~
+    ~[(rap 3 'Send /models ' provider ' ' (number +(page)) ' for the next page.' ~)]
+  (rap 3 (join '\0a' :(weld ~[header] shown footer)))
+++  models-failure
+  |=  [provider=@t reason=@t]
+  (rap 3 'Could not load models from ' provider ': ' reason ~)
+::  The user's command, as recorded with its reply.
+++  models-command
+  |=  [provider=@t page=@ud]
+  ^-  @t
+  ?:  =(0 page)  (rap 3 '/models ' provider ' all' ~)
+  ?:  =(1 page)  (cat 3 '/models ' provider)
+  (rap 3 '/models ' provider ' ' (crip (a-co:co page)) ~)
 ::  The route selecting .provider would use. The conversation's own provider
 ::  keeps its current route. Another takes its subscription when that is
 ::  connected, unless the defaults use its API key and the key is saved.
