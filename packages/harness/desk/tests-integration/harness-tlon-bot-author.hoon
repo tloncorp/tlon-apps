@@ -384,7 +384,7 @@
   ;<  ~  bind:m  (ex-equal !>((kinds got)) !>(`(list @t)`~))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.saved.got)) !>(8))
   ;<  ~  bind:m  (ex-equal !>(activity-through.saved.got) !>(message-at))
-  (ex-equal !>(deferred.saved.got) !>(`(map destination:t @da)`(my ~[[room ~2026.10.1]])))
+  (ex-equal !>(deferred.saved.got) !>(`(map destination:t [after=@da until=@da])`(my ~[[room [~2026.10.1 message-at]]])))
 ::  A setup message whose post cannot be read, or is missing or another
 ::  author's, has no receipt: it is an ordinary owner message, not a crash.
 ++  test-a-setup-message-whose-post-cannot-be-read-is-an-ordinary-message
@@ -432,7 +432,7 @@
   ;<  ~  bind:m  (ex-equal !>((kinds got)) !>(`(list @t)`~))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.saved.got)) !>(8))
   ;<  ~  bind:m  (ex-equal !>(activity-through.saved.got) !>(message-at))
-  (ex-equal !>(deferred.saved.got) !>(`(map destination:t @da)`(my ~[[room ~2026.10.1]])))
+  (ex-equal !>(deferred.saved.got) !>(`(map destination:t [after=@da until=@da])`(my ~[[room [~2026.10.1 message-at]]])))
 ::  ~bud may read the channel, so its post opens a request. Only then is the
 ::  post read, to tell whether its author is a known bot: the card to the
 ::  owner then names no place to tell it that the bot waits for its owner.
@@ -674,7 +674,7 @@
   ;<  first=(list card)  bind:m  (setup (with-lane (stuck 8 %observe) guest guest-dm) rows)
   ;<  before=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.before) !>(t2))
-  ;<  ~  bind:m  (ex-equal !>(deferred.before) !>(`(map destination:t @da)`(my ~[[owner-dm ~2026.10.1]])))
+  ;<  ~  bind:m  (ex-equal !>(deferred.before) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [~2026.10.1 t1]]])))
   =/  first-binds
     %+  murn  (hand-requests first)
     |=(act=action:hh ?.(?=(%bind -.act) ~ `address.config.act))
@@ -683,7 +683,7 @@
   ;<  caz=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  s=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(t2))
-  ;<  ~  bind:m  (ex-equal !>(deferred.s) !>(`(map destination:t @da)`~))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(|))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.s)) !>(2))
   =/  binds
@@ -814,7 +814,7 @@
   ;<  *  bind:m  (setup (stuck 8 %observe) rows)
   ;<  s=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(t1))
-  ;<  ~  bind:m  (ex-equal !>(deferred.s) !>(`(map destination:t @da)`(my ~[[owner-dm ~2026.10.1]])))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [~2026.10.1 t1]]])))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
   (ex-equal !>(~(wyt by jobs.s)) !>(8))
 ::  A busy conversation with eight messages queued defers its ninth and tenth
@@ -834,9 +834,9 @@
     ==
   ;<  first=(list card)  bind:m  (setup (with-lane (stuck 8 %observe) guest guest-dm) initial)
   ;<  s1=state-9:t  bind:m  saved
-  ::  Guest's DM at t3 is admitted immediately while owner-dm is held at ~2026.10.1.
+  ::  Guest's DM at t3 is admitted immediately while owner-dm is held at ~2026.10.1..t2.
   ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>(t3))
-  ;<  ~  bind:m  (ex-equal !>(deferred.s1) !>(`(map destination:t @da)`(my ~[[owner-dm ~2026.10.1]])))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s1) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [~2026.10.1 t2]]])))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s1) !>(&))
   =/  guest-admitted
     %+  murn  (hand-requests first)
@@ -850,7 +850,7 @@
   ;<  woke1=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  s2=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s2) !>(t4))
-  ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t @da)`(my ~[[owner-dm t1]])))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [t1 t4]]])))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(&))
   =/  texts1=(list @t)
     %+  murn  ~(val by jobs.s2)
@@ -869,7 +869,7 @@
   ;<  ~  bind:m  (refuse-all %observe (turn (gulf 2 8) |=(k=@ud `@uv`k)))
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  s3=state-9:t  bind:m  saved
-  ;<  ~  bind:m  (ex-equal !>(deferred.s3) !>(`(map destination:t @da)`~))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s3) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s3) !>(|))
   =/  by-event=(map @t @t)
     %-  malt
@@ -898,13 +898,13 @@
   ;<  first=(list card)  bind:m  (setup (stuck 8 %observe) rows)
   ;<  s1=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>(t2))
-  ;<  ~  bind:m  (ex-equal !>(deferred.s1) !>(`(map destination:t @da)`(my ~[[owner-dm ~2026.10.1]])))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s1) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [~2026.10.1 t1]]])))
   ;<  ~  bind:m  (ex-equal !>((lent (messenger-pokes first))) !>(1))
   ::  Free a slot and drain: 'ninth' is admitted, and /pending does not reply again.
   ;<  *  bind:m  (hand-result %observe 0v1 [%& ~])
   ;<  woke=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  s2=state-9:t  bind:m  saved
-  ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t @da)`~))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(|))
   (ex-equal !>((messenger-pokes woke)) !>(`(list [mark noun])`~))
 ::  Deferred draining shares a 64-row scan budget across lanes and reserves
@@ -919,16 +919,17 @@
     |=  k=@ud
     =/  at=@da  (add ~2026.10.1 (mul k ~s1))
     [at [%group-join [~bud %home] ~bud]]
+  =/  until-at  (add ~2026.10.1 (mul 70 ~s1))
   =/  frontier-at  (add ~2026.10.1 (mul 71 ~s1))
   =/  rows=(list [@da incoming-event:v8:a])
     (snoc noise [frontier-at [%dm-post [[~nec frontier-at] frontier-at] [%ship ~nec] ~[[%inline ~['fresh owner dm']]] |]])
   =/  before  (with-lane allowed-fixture guest guest-dm)
-  =.  activity-through.before  (add ~2026.10.1 (mul 70 ~s1))
+  =.  activity-through.before  until-at
   ;<  *  bind:m  (setup before ~)
   ;<  ~  bind:m  (set-scry-gate (gate (stream-of rows) &))
   ;<  loaded=state-9:t  bind:m  saved
   =.  deferred.loaded
-    (my ~[[guest-dm ~2026.10.1] [room (add ~2026.10.1 ~s1)]])
+    (my ~[[guest-dm [~2026.10.1 until-at]] [room [(add ~2026.10.1 ~s1) until-at]]])
   =.  catching-up.loaded  &
   ;<  *  bind:m  (do-load adapter `!>(loaded))
   ;<  s=state-9:t  bind:m  saved
@@ -938,13 +939,117 @@
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(frontier-at))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
   ;<  ~  bind:m
-    (ex-equal !>((~(get by deferred.s) guest-dm)) !>(`(unit @da)``(add ~2026.10.1 (mul 64 ~s1))))
+    (ex-equal !>((~(get by deferred.s) guest-dm)) !>(`(unit [after=@da until=@da])``[(add ~2026.10.1 (mul 64 ~s1)) until-at]))
   ;<  ~  bind:m
-    (ex-equal !>((~(get by deferred.s) room)) !>(`(unit @da)``(add ~2026.10.1 ~s1)))
+    (ex-equal !>((~(get by deferred.s) room)) !>(`(unit [after=@da until=@da])``[(add ~2026.10.1 ~s1) until-at]))
   =/  owner-texts=(list @t)
     %+  murn  ~(val by jobs.s)
     |=(j=job:t ?.(=(owner-dm to.input.j) ~ `text.input.j))
   (ex-equal !>(owner-texts) !>(`(list @t)`~['fresh owner dm']))
+::  Even when a deferred conversation has room (zero jobs queued), a newer
+::  frontier message for it is deferred instead of overtaking an older deferred
+::  message still waiting behind unrelated rows.
+::
+++  test-a-newer-frontier-message-does-not-overtake-a-deferred-message-when-lane-has-room
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  noise=(list [@da incoming-event:v8:a])
+    %+  turn  (gulf 1 69)
+    |=  k=@ud
+    =/  at=@da  (add ~2026.10.1 (mul k ~s1))
+    [at [%group-join [~bud %home] ~bud]]
+  =/  older-at  (add ~2026.10.1 (mul 70 ~s1))
+  =/  newer-at  (add ~2026.10.1 (mul 71 ~s1))
+  =/  rows=(list [@da incoming-event:v8:a])
+    %+  weld  noise
+    ^-  (list [@da incoming-event:v8:a])
+    :~  [older-at [%dm-post [[~nec older-at] older-at] [%ship ~nec] ~[[%inline ~['older']]] |]]
+        [newer-at [%dm-post [[~nec newer-at] newer-at] [%ship ~nec] ~[[%inline ~['newer']]] |]]
+    ==
+  =/  before  (with-lane allowed-fixture ~nec owner-dm)
+  =.  activity-through.before  older-at
+  ;<  *  bind:m  (setup before ~)
+  ;<  ~  bind:m  (set-scry-gate (gate (stream-of rows) &))
+  ;<  loaded=state-9:t  bind:m  saved
+  =.  deferred.loaded  (my ~[[owner-dm [~2026.10.1 older-at]]])
+  =.  catching-up.loaded  &
+  ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  s1=state-9:t  bind:m  saved
+  ::  The 64-row scan stops at 64s before reaching older-at (70s). Although
+  ::  owner-dm has zero jobs, newer-at (71s) at the frontier is deferred.
+  ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>(newer-at))
+  ;<  ~  bind:m  (ex-equal !>(jobs.s1) !>(`(map @uv job:t)`~))
+  ;<  ~  bind:m
+    (ex-equal !>(deferred.s1) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [(add ~2026.10.1 (mul 64 ~s1)) newer-at]]])))
+  ::  Head watch ack triggers the next catch-up, which finishes scanning and
+  ::  admits older then newer in order.
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  s2=state-9:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`~))
+  ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(|))
+  =/  by-event=(map @t @t)
+    %-  malt
+    %+  turn  ~(val by jobs.s2)
+    |=(j=job:t [event.input.j text.input.j])
+  =/  ordered=(list @t)
+    %+  turn
+      %+  sort
+        %+  skim  (flop notices.s2)
+        |=(n=notice:t &(=('message' kind.n) =('dm/~nec' address.n)))
+      |=([a=notice:t b=notice:t] (lth sequence.a sequence.b))
+    |=(n=notice:t (fall (~(get by by-event) event.n) ''))
+  (ex-equal !>(ordered) !>(`(list @t)`~['older' 'newer']))
+::  Draining a deferred conversation retires its entry at its last deferred row
+::  without scanning unrelated rows past it, never replays a reaction dropped
+::  while deferred, and immediately admits a fresh reaction at the frontier.
+::
+++  test-a-deferred-conversation-retires-at-its-last-row-and-admits-later-reactions
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  t1  (add ~2026.10.1 ~s1)
+  =/  t-drop  (add ~2026.10.1 ~s2)
+  =/  noise=(list [@da incoming-event:v10:a])
+    %+  turn  (gulf 3 72)
+    |=  k=@ud
+    [(add ~2026.10.1 (mul k ~s1)) [%group-join [~bud %home] ~bud]]
+  =/  t-fresh  (add ~2026.10.1 (mul 73 ~s1))
+  =/  rows1=(list [@da incoming-event:v10:a])
+    %+  weld
+      ^-  (list [@da incoming-event:v10:a])
+      :~  [t1 [%post [[~nec t1] t1] nest [~nec %home] ~[[%inline ~['deferred mention']]] &]]
+          [t-drop (in-channel message-at | ~nec '👍')]
+      ==
+    noise
+  =/  room-place=place  [`~[(our-post message-at thumbs) (post t1 ~nec)] ~ ~]
+  ::  Start with room full (8 jobs) and defer t1, drop the reaction at t-drop,
+  ::  and advance activity-through across 70 unrelated rows.
+  ;<  ~  bind:m  watched
+  ;<  ~  bind:m  (set-scry-gate (react-gate rows1 room-place &))
+  ;<  *  bind:m  (do-load adapter `!>(full-room))
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ::  Drain the frontier through all 72 rows (at 16 rows per wake).
+  ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
+  ;<  s1=state-9:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>((add ~2026.10.1 (mul 72 ~s1))))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s1) !>(`(map destination:t [after=@da until=@da])`(my ~[[room [~2026.10.1 t1]]])))
+  ;<  ~  bind:m  (ex-equal !>((skim notices.s1 |=(n=notice:t =('reaction' kind.n)))) !>(`(list notice:t)`~))
+  ::  Free room and wake once: t1 is admitted and deferred retires immediately
+  ::  at t1 without scanning the 70 unrelated rows, and t-drop is never replayed.
+  ;<  ~  bind:m  (set-scry-gate (react-gate (snoc rows1 [t-fresh (in-channel message-at | ~nec '👍')]) room-place &))
+  ;<  *  bind:m  (do-load adapter `!>(s1(jobs ~)))
+  ;<  s2=state-9:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`~))
+  ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(activity-through.s2) !>(t-fresh))
+  =/  reactions=(list notice:t)
+    (skim notices.s2 |=(n=notice:t =('reaction' kind.n)))
+  ;<  ~  bind:m  (ex-equal !>((lent reactions)) !>(1))
+  (ex-equal !>((lent (skim notices.s2 |=(n=notice:t =('message' kind.n))))) !>(1))
 ::  A ledger past 256 bindings, enabled and disabled, beside the guest DM's
 ::  binding. The head's replies come from this ledger, not a stand-in.
 ::
@@ -1300,12 +1405,12 @@
   ;<  failed=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ended failed guest-sid 'refusal-notice')
   ;<  ~  bind:m  (ex-equal !>(activity-through.failed) !>(t3))
-  ;<  ~  bind:m  (ex-equal !>(deferred.failed) !>(`(map destination:t @da)`(my ~[[guest-dm t1]])))
+  ;<  ~  bind:m  (ex-equal !>(deferred.failed) !>(`(map destination:t [after=@da until=@da])`(my ~[[guest-dm [t1 t2]]])))
   ;<  ~  bind:m  (ex-equal !>((~(has by lanes.failed) (identity:continuity owner-dm))) !>(&))
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  s=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(t3))
-  ;<  ~  bind:m  (ex-equal !>(deferred.s) !>(`(map destination:t @da)`~))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s) !>(`(map destination:t [after=@da until=@da])`~))
   (ex-equal !>((~(has by lanes.s) guest-sid)) !>(&))
 ++  test-a-failed-route-setup-tells-its-sender-once
   %-  eval-mare
@@ -1382,7 +1487,7 @@
   ^-  form:m
   ;<  s=state-9:t  bind:m  (behind-setup &)
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>((second 6)))
-  ;<  ~  bind:m  (ex-equal !>(deferred.s) !>(`(map destination:t @da)`(my ~[[room ~2026.10.1]])))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s) !>(`(map destination:t [after=@da until=@da])`(my ~[[room [~2026.10.1 (second 5)]]])))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
   ;<  ~  bind:m  (ex-equal !>((room-jobs s)) !>(~[0v1]))
   (ex-equal !>((lien ~(val by jobs.s) |=(j=job:t =(guest-sid sid.j)))) !>(&))

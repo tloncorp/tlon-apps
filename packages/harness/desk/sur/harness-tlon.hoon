@@ -109,7 +109,7 @@
   ==
 +$  state-9
   $:  %9
-      deferred=(map destination @da)
+      deferred=(map destination [after=@da until=@da])
       =approvals
       automation=automation
       browser-entries=(map @uv browser-entry)

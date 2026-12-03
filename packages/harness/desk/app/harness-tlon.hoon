@@ -3463,10 +3463,11 @@
       %hold  engine(catching-up &)
       %drop  $(rows t.rows, engine engine(activity-through at.row))
       %defer
-    =/  next-deferred
-      ?:  (~(has by deferred.engine) to.room)  deferred.engine
-      (~(put by deferred.engine) to.room activity-through.engine)
-    $(rows t.rows, engine engine(activity-through at.row, deferred next-deferred))
+    =/  existing  (~(get by deferred.engine) to.room)
+    =/  span=[after=@da until=@da]
+      ?~  existing  [activity-through.engine at.row]
+      [after.u.existing at.row]
+    $(rows t.rows, engine engine(activity-through at.row, deferred (~(put by deferred.engine) to.room span)))
       %room
     =.  engine  (activity:engine(activity-through at.row) u.event)
     $(rows t.rows)
@@ -3478,33 +3479,35 @@
   |=  [=stream:v10:a budget=@ud scan=@ud]
   ^-  [budget=@ud more=? engine=_cor]
   ?:  =(~ deferred)  [budget | cor]
-  =/  entries=(list [to=destination:t cursor=@da])
+  =/  entries=(list [to=destination:t span=[after=@da until=@da]])
     %+  sort  ~(tap by deferred)
-    |=  [[* a=@da] [* b=@da]]
-    (lth a b)
+    |=  [[* a=[after=@da until=@da]] [* b=[after=@da until=@da]]]
+    (lth after.a after.b)
   =/  more=?  |
   =/  engine  cor
   |-
   ?~  entries  [budget more engine]
   ?:  |(=(0 budget) =(0 scan))  [budget & engine]
-  =/  [target=destination:t cursor=@da]  i.entries
+  =/  [target=destination:t cursor=@da until=@da]  i.entries
   =.  cursor  (max after.engine cursor)
-  ?:  (gte cursor activity-through.engine)
+  =/  stop  (min until activity-through.engine)
+  ?:  (gte cursor stop)
     $(entries t.entries, engine engine(deferred (~(del by deferred.engine) target)))
   ?.  (lane-room:engine target)
     $(entries t.entries, more &)
   ?.  global-room:engine
     [budget & engine]
-  =/  rows  (between:activity-read stream cursor activity-through.engine +(scan))
+  =/  rows  (between:activity-read stream cursor stop +(scan))
   =/  scan-more  (gth (lent rows) scan)
   =.  rows  (scag scan rows)
   =/  [next-budget=@ud next-scan=@ud done=? paused=? next-cursor=@da next-engine=_engine]
     (drain-lane:engine target cursor rows budget scan)
-  =?  next-engine  &(done !scan-more)
+  =/  finished  |(&(done !scan-more) (gte next-cursor stop))
+  =?  next-engine  finished
     next-engine(deferred (~(del by deferred.next-engine) target))
-  =?  next-engine  |(!done scan-more)
-    next-engine(deferred (~(put by deferred.next-engine) target next-cursor))
-  =?  more  |(!done scan-more paused)  &
+  =?  next-engine  !finished
+    next-engine(deferred (~(put by deferred.next-engine) target [next-cursor until]))
+  =?  more  |(!finished paused)  &
   $(entries t.entries, budget next-budget, scan next-scan, engine next-engine)
 ::  +drain-lane: walk one deferred conversation's slice up to .activity-through,
 ::  charging every inspected row against the shared .scan budget

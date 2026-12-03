@@ -93,7 +93,7 @@
 ++  populated-9
   ^-  state-9:t
   =/  p  populated-8
-  [%9 (my ~[[[%dm ~bus ~] ~2026.10.2]]) +.p]
+  [%9 (my ~[[[%dm ~bus ~] [~2026.10.2 ~2026.10.3]]]) +.p]
 ::  The hand's last shape before per-conversation held cursors.
 ++  populated-8
   ^-  state-8:mt

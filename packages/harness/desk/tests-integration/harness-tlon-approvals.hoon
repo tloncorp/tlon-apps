@@ -1692,7 +1692,7 @@
   ::  the old bare /allow at t2 is skipped and ~dev is NOT granted access.
   ;<  [* w=state-9:t]  bind:m
     (admit-holding s(jobs ~) later events (dm-page ~) ~[[t3 &]])
-  ;<  ~  bind:m  (ex-equal !>(deferred.w) !>(`(map destination:t @da)`~))
+  ;<  ~  bind:m  (ex-equal !>(deferred.w) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.w) !>(|))
   ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>(`(set @p)`~))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by by-id.approvals.w)) !>(1))

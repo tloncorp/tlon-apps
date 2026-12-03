@@ -1222,8 +1222,9 @@ approval commands above, with these differences.
   in a row in one conversation without writing gets no turn for the fourth.
   Like a run of bots' messages, it is read from the 128-entry feed. A
   reaction never waits for room: when its conversation, the admission queue
-  or the hand ledger is full, or its conversation's first route is still
-  being set up, it is dropped and Activity reading moves on.
+  or the hand ledger is full, its conversation has deferred messages, or its
+  conversation's first route is still being set up, it is dropped and Activity
+  reading moves on.
 - A per-place grant lets a ship that is on neither ship-wide list (trusted
   or allowed) talk to the bot in one place: its DM with the bot, or one
   channel, which includes that channel's threads. There it gives the same as
@@ -1779,11 +1780,14 @@ limit lacks room (counting in-flight admissions as reservations), or for an
 `/allow` with a waiting message whose target conversation lacks room or has a
 deferred backlog. When a single conversation lacks room on its own limit (8
 waiting turns, or its first route still being set up), catch-up records a
-deferred cursor for that conversation before its first deferred event and
-advances the global cursor past it so other conversations keep reading without
-delay. Further messages for that deferred conversation are skipped by the
-global walk and drained in chronological order once that conversation has room,
-so none are lost or reordered and approval commands are never replayed. Current
+deferred range for that conversation (from before its first deferred event
+through its latest deferred event) and advances the global cursor past it so
+other conversations keep reading without delay. Further messages for that
+deferred conversation extend its range, are skipped by the global walk, and
+are drained in chronological order once that conversation has room; its entry
+retires as soon as draining passes its latest deferred event, without scanning
+unrelated events past it, so none are lost or reordered and approval commands
+are never replayed. Current
 actor/channel cutoffs, mentions and grants still apply. The normal source-event
 identity prevents re-admission across restart; quoted messages and new
 nonconversational Activity variants do not acquire command authority.
