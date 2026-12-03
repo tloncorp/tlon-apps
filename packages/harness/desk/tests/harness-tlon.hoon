@@ -522,11 +522,68 @@
 ++  heard
   |=  [cfg=policy:t now=@da event=incoming-event:v8:a]
   ^-  (unit [input=input:t owner-only=?])
-  (normalize-heard:p ~lux now cfg event |=(who=@p =(`who owner.cfg)) |=(* |))
+  (normalize-heard:p ~lux now cfg event |=(who=@p =(`who owner.cfg)) |=(* |) |=(* `@t`''))
 ++  said
   |=  [host=@p who=@p mention=?]
   ^-  $>(%post incoming-event:v8:a)
   [%post [[who ~2026.9.4] ~2026.9.4] [%chat host %test] [host %test] ~[[%inline ~['hello']]] mention]
+::  A message's attachment lines, as the adapter reads them from its blob.
+::
+++  attached
+  |=  [cfg=policy:t event=incoming-event:v8:a lines=$-(incoming-event:v8:a @t)]
+  ^-  (unit [input=input:t owner-only=?])
+  (normalize-heard:p ~lux ~2026.9.4 cfg event |=(who=@p =(`who owner.cfg)) |=(* |) lines)
+++  memo  |=(* `@t`'[Voice memo (12s) - https://a.example/m.m4a]')
+++  test-an-attachment-alone-is-heard-as-its-lines
+  =/  event=incoming-event:v8:a
+    [%dm-post [[~zod ~2026.9.4] ~2026.9.4] [%ship ~zod] ~ |]
+  =/  heard  (attached policy event memo)
+  ?~  heard  (expect !>(|))
+  ;:  weld
+      (expect-eq !>('[Voice memo (12s) - https://a.example/m.m4a]') !>(text.input.u.heard))
+      (expect !>(?=(~ (attached policy event |=(* `@t`'')))))
+  ==
+++  test-attachment-lines-follow-the-text
+  =/  event=incoming-event:v8:a
+    [%dm-post [[~zod ~2026.9.4] ~2026.9.4] [%ship ~zod] ~[[%inline ~['listen']]] |]
+  %+  expect-eq
+    !>('listen\0a[Voice memo (12s) - https://a.example/m.m4a]')
+  !>(text.input:(need (attached policy event memo)))
+::  An attachment never makes a message heard, and an unheard one is not
+::  read.
+::
+++  test-an-attachment-does-not-address-an-unheard-channel-post
+  =/  policy  policy
+  =/  cfg  policy(allowed (silt ~[~bus]))
+  %-  expect
+  !>  ?&  ?=(~ (attached cfg (said ~nec ~bus |) |=(* !!)))
+          ?=(~ (attached cfg (said ~nec ~wes &) |=(* !!)))
+      ==
+++  test-a-channel-message-with-an-attachment-is-attributed-never-a-command
+  =/  event=$>(%post incoming-event:v8:a)
+    [%post [[~zod ~2026.9.4] ~2026.9.4] [%chat ~nec %test] [~nec %test] ~[[%inline ~['/memory']]] &]
+  =/  plain  (need (attached policy event |=(* `@t`'')))
+  =/  heard  (need (attached policy event memo))
+  ;:  weld
+      (expect-eq !>('/memory') !>(text.input.plain))
+      %+  expect-eq
+        !>('~zod: /memory\0a[Voice memo (12s) - https://a.example/m.m4a]')
+      !>(text.input.heard)
+  ==
+++  test-a-channel-reply-s-attachment-follows-its-text-in-its-thread
+  =/  event=incoming-event:v8:a
+    :*  %reply  [[~zod ~2026.9.4] ~2026.9.4]  [[~nec ~2026.9.3] ~2026.9.3]
+        [%chat ~nec %test]  [~nec %test]  ~[[%inline ~['listen']]]  &
+    ==
+  =/  heard  (need (attached policy event memo))
+  ;:  weld
+      %+  expect-eq
+        !>(`destination:t`[%channel [%chat ~nec %test] `~2026.9.3])
+      !>(to.input.heard)
+      %+  expect-eq
+        !>('~zod: listen\0a[Voice memo (12s) - https://a.example/m.m4a]')
+      !>(text.input.heard)
+  ==
 ++  test-owner-unmentioned-in-an-owner-hosted-channel-is-admitted
   =/  plain  (heard policy ~2026.9.4 (said ~zod ~zod |))
   =/  mentioned  (heard policy ~2026.9.4 (said ~zod ~zod &))
@@ -558,11 +615,11 @@
   =/  pair  |=([group=[@p @tas] who=@p] =([[~nec %den] ~nec] [group who]))
   =/  among
     |=  [now=@da event=incoming-event:v8:a alone=$-([[@p @tas] @p] ?)]
-    (normalize-heard:p ~lux now cfg event owns alone)
+    (normalize-heard:p ~lux now cfg event owns alone |=(* `@t`''))
   =/  ruled
     |=  response=?(%off %mentions %all)
     =/  own  cfg(channels (my ~[[[%chat ~bud %test] [response |]]]))
-    (normalize-heard:p ~lux ~2026.9.4 own (post %chat ~nec) owns pair)
+    (normalize-heard:p ~lux ~2026.9.4 own (post %chat ~nec) owns pair |=(* `@t`''))
   =/  alone  (among ~2026.9.4 (post %chat ~nec) pair)
   =/  thread  (among ~2026.9.4 reply pair)
   ?~  alone  (expect !>(|))
@@ -591,7 +648,7 @@
   =/  cfg  policy
   =/  owns  |=(who=@p =(`who owner.cfg))
   =/  pair  |=([group=[@p @tas] who=@p] =([[~zod %test] ~zod] [group who]))
-  =/  alone  (normalize-heard:p ~lux ~2026.9.4 cfg (said ~zod ~zod |) owns pair)
+  =/  alone  (normalize-heard:p ~lux ~2026.9.4 cfg (said ~zod ~zod |) owns pair |=(* `@t`''))
   ?~  alone  (expect !>(|))
   ;:  weld
       (expect !>(!owner-only.u.alone))

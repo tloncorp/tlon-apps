@@ -15,8 +15,11 @@ const row = (await readFile(process.env.PEER_COOKIE, 'utf8')).split('\n').find((
 const peerCookie = `${row[5]}=${row[6]}`, peer = row[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length), client = new Client()
 const marker = `hand-tools-${randomUUID()}`, channel = marker, failures = [], receipts = [], schedules = []
-let event = 0, defaults, policy, mode = 'unbound', sourceSid, scheduledSid, targetId, held, scheduledRequests = 0, unbound, broadened = false, managed, citeResult
+let event = 0, defaults, policy, mode = 'unbound', sourceSid, scheduledSid, targetId, held, scheduledRequests = 0, unbound, broadened = false, managed, citeResult, catalog
 const cronTools = ['schedule_once', 'reminder_add', 'cron_add', 'cron_list', 'cron_update', 'cron_remove', 'cron_delete', 'cron_retry'], denials = {}, extra = [], halts = {}
+// The tools of Clay, skill authoring, peers and the internal workspace, which a Tlon conversation is not offered.
+const trimmedTools = ['list_desk_scopes', 'read_desk_file', 'list_desk_files', 'propose_skill', 'rehearse_skill', 'commit_skill', 'discard_skill',
+  'list_peer_access', 'check_peer', 'list_peer_tools', 'call_peer_tool', 'ask_peer', 'workspace']
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 const answer = (res, content, calls = []) => res.end(JSON.stringify({ choices: [{ finish_reason: calls.length ? 'tool_calls' : 'stop', message: {
   role: 'assistant', content, ...(calls.length ? { tool_calls: calls } : {}),
@@ -107,6 +110,11 @@ const server = createServer(async (req, res) => {
       assert.ok(current.every((m) => !/^(error|rejected)/.test(m.content)), 'current_time must succeed')
       return answer(res, '', [call(`${mode}-${halts[mode]}`, 'current_time', {})])
     }
+    if (mode === 'catalog') {
+      if (current.length) { catalog.results = current.map((m) => m.content); return answer(res, `${marker}-catalog-ok`) }
+      catalog = { names: body.tools.map((t) => t.function.name), bytes: JSON.stringify(body.tools).length }
+      return answer(res, '', [call('catalog-clay', 'read_desk_file', { path: '/harness/sys/kelvin' }), call('catalog-peer', 'ask_peer', { ship: '~bud', prompt: 'Hello' })])
+    }
     if (mode === 'cite') {
       if (current.length) { citeResult = current[0].content; return answer(res, `${marker}-cite-ok`) }
       assert.ok(body.tools.some((t) => t.function.name === 'tlon'), 'the owner is offered tlon')
@@ -186,6 +194,13 @@ try {
   assert.ok(cited.text.includes(`${marker}-channel-react`), cited.text); assert.equal(cited.author, peer)
   assert.equal(cited.channel, nest); assert.equal(cited.citation, `/1/chan/${nest}${where}`); assert.equal(cited.parent, null)
   console.log('PASS a reference-only message is resolved from the citation in its turn')
+  // The owner's DM turn is offered none of those tools, and a call to one by name is refused.
+  mode = 'catalog'; await send(`${marker}-catalog`)
+  await until('catalog turn answered', async () => JSON.stringify(await page(false, true)).includes(`${marker}-catalog-ok`))
+  assert.deepEqual(catalog.names.filter((name) => trimmedTools.includes(name)), [], 'a Tlon conversation is offered none of the trimmed tools')
+  for (const name of ['tlon', 'curl', 'write_skill', 'run_subagent', 'harness_admin', 'cron_add']) assert.ok(catalog.names.includes(name), `the owner's DM is offered ${name}`)
+  assert.equal(catalog.results.length, 2); for (const result of catalog.results) assert.match(result, /not granted/)
+  console.log(`PASS the owner's DM is offered ${catalog.names.length} tools (${catalog.bytes} bytes of definitions), none of the trimmed ones, and refuses them by name`)
   // A turn the loop guard stops, after four refused calls or after 24 steps of
   // successful calls, has its failure publication posted in the DM. No tool
   // posts here, so that text is the only bot post after the prompt.

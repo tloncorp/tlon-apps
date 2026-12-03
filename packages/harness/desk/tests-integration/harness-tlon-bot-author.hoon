@@ -6,7 +6,8 @@
 /-  t=harness-tlon, hh=harness-hand, a=activity-ver, dv=channels-ver, cv=chat-ver,
     g=groups-ver, h=harness, ad=harness-adapter
 /+  *test-agent, policy=harness-tlon-policy, continuity=harness-tlon-continuity,
-    codec=harness-acp, hd=harness-hand, workspace-plan=harness-tlon-workspace-plan
+    codec=harness-acp, hd=harness-hand, workspace-plan=harness-tlon-workspace-plan,
+    paths=harness-tlon-paths
 /=  adapter  /app/harness-tlon
 |%
 +$  outcome  [cards=(list card) saved=state-8:t]
@@ -63,6 +64,23 @@
   [at %| [at who 0 now]]
 ++  base
   /(scot %p ~zod)/channels/(scot %da now)/v4/chat/(scot %p ~nec)/general
+++  base-5
+  /(scot %p ~zod)/channels/(scot %da now)/v5/chat/(scot %p ~nec)/general
+::  A post row as the newer protocol reads it, which reply blobs need.
+++  newer-post
+  |=  row=post-row
+  ^-  [@da (may:v10:dv post:v10:dv)]
+  =/  [at=@da value=(may:v9:dv post:v9:dv)]  row
+  ?:  ?=(%| -.value)  [at value]
+  =/  p=post:v10:dv  *post:v10:dv
+  [at %& p(id at, author author:+.+.+.value, blob blob:+.+.+.value)]
+++  newer-reply
+  |=  row=reply-row
+  ^-  [@da (may:v10:dv reply:v10:dv)]
+  =/  [at=@da value=(may:v9:dv reply:v9:dv)]  row
+  ?:  ?=(%| -.value)  [at value]
+  =/  r=reply:v10:dv  *reply:v10:dv
+  [at %& r(id at, parent-id parent-id.+.value, author author:+.+.+.value)]
 ++  channels
   |=  [=native =path]
   ^-  (unit vase)
@@ -73,16 +91,41 @@
   =/  page  /posts/older/(scot %ud +(top.native))/1/outline/channel-posts-4
   ?:  =(path [%gx (weld base page)])
     `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ posts.native) ~ ~ 0 0])
+  =/  blob  (blob-read native path)
+  ?^  blob  blob
   ?~  replies.native  ~
   =/  page
     %+  weld  base
     /posts/post/id/(scot %ud parent-at)/replies/older/(scot %ud +(message-at))/1/channel-replies-4
   ?.  =(path [%gx page])  ~
   `!>(`replies:v9:dv`(gas:on-replies:v9:dv ~ u.replies.native))
-::  No read at all: every %channels path blocks.
+::  The message's own post, read for its blob as the newer protocol reads
+::  it: a one-post page, or one reply, at the exclusive bound in .path.
+++  blob-read
+  |=  [=native =path]
+  ^-  (unit vase)
+  =/  parts=(list @ta)  path
+  ?:  ?=([%gx @ %channels @ %v5 %chat @ %general %posts %older @ %'1' %outline %channel-posts-5 ~] path)
+    =/  at=@da  (dec (slav %ud (snag 10 parts)))
+    =/  rows  (skim (turn posts.native newer-post) |=([key=@da *] =(key at)))
+    `!>(`paged-posts:v10:dv`[(gas:on-posts:v10:dv ~ rows) ~ ~ 0 0])
+  ?.  ?=  [%gx @ %channels @ %v5 %chat @ %general %posts %post %id @ %replies %older @ %'1' %channel-replies-5 ~]
+      path
+    ~
+  =/  at=@da  (dec (slav %ud (snag 14 parts)))
+  =/  rows  (skim (turn (fall replies.native ~) newer-reply) |=([key=@da *] =(key at)))
+  `!>(`replies:v10:dv`(gas:on-replies:v10:dv ~ rows))
+::  No bot-author read: every %channels page blocks, and only the reads of
+::  a message's own blob are answered, finding nothing.
 ++  unread
   ^-  (unit native)
   ~
+++  unread-channels
+  |=  =path
+  ^-  (unit vase)
+  ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
+  ?:  =(path [%gu base])  `!>(&)
+  (blob-read [& & now ~ ~] path)
 ++  defaults
   ^-  json
   %-  pairs:enjs:format
@@ -104,6 +147,13 @@
 ::  .run, with Groups holding .groups, whose channels anyone seated may read.
 ++  run-in
   |=  [=groups:v9:g saved=state-8:t event=incoming-event:v8:a native=(unit native)]
+  (run-full groups saved event native ~)
+::  .run-in, with ~nec's DM post at .message-at, or his channel reply
+::  there, carrying .blob.
+++  run-full
+  |=  $:  =groups:v9:g  saved=state-8:t  event=incoming-event:v8:a
+          native=(unit native)  blob=(unit @t)
+      ==
   =/  m  (mare ,outcome)
   ^-  form:m
   =/  =stream:v10:a
@@ -113,8 +163,31 @@
     %-  set-scry-gate
     |=  =path
     ^-  (unit vase)
-    ?:  ?=([@ @ %channels *] path)  ?~(native ~ (channels u.native path))
+    ?:  ?=([@ @ %channels *] path)
+      =/  got  ?~(native (unread-channels path) (channels u.native path))
+      ::  Older replies carry no blob, so .blob is put on the newer read.
+      ?.  &(?=(^ blob) ?=(^ got) ?=([%gx @ %channels @ %v5 @ @ @ %posts %post *] path))
+        got
+      =/  rows  (tap:on-replies:v10:dv !<(replies:v10:dv u.got))
+      =/  with
+        %+  turn  rows
+        |=  [at=@da value=(may:v10:dv reply:v10:dv)]
+        ^-  [@da (may:v10:dv reply:v10:dv)]
+        ?.  ?=(%& -.value)  [at value]
+        =/  r=reply:v10:dv  +.value
+        [at %& r(blob blob)]
+      `!>(`replies:v10:dv`(gas:on-replies:v10:dv ~ with))
+    ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(&)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+    =/  dm-page
+      %+  weld  (dm-writs:~(. paths [~zod now]) ~nec)
+      /older/(scot %ud +(message-at))/1/light/chat-paged-writs-4
+    ?:  =(path [%gx dm-page])
+      =/  w=writ:v7:cv  *writ:v7:cv
+      =/  page=paged-writs:v7:cv  *paged-writs:v7:cv
+      =/  row  [message-at %& w(id [~nec message-at], author ~nec, blob blob)]
+      `!>(page(writs (gas:on:writs:v7:cv ~ ~[row])))
+    ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %older *] path)  `!>(*paged-writs:v7:cv)
     ::  harness-tlon-steward covers the Steward lease.
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ::  No group is read on its own, so no speaker is alone with the bot.
@@ -381,6 +454,61 @@
 ++  test-no-read-for-a-dm
   %-  eval-mare
   (admitted 'message' (run fixture dm-event unread))
+::  Attachments ride in the post's blob, read at the message's exact id.
+::
+++  memo-blob
+  ^-  @t
+  %-  crip
+  %+  weld  "[\{\"type\":\"metadata\",\"version\":1,\"data\":\{\"tlon.client\":\{\"version\":1,\"rendererRevision\":1}}},"
+  "\{\"type\":\"voicememo\",\"version\":1,\"fileUri\":\"https://a.example/m.m4a\",\"size\":-1,\"duration\":3.2,\"transcription\":\"see you at noon\"}]"
+++  file-blob
+  '[{"type":"file","version":1,"fileUri":"https://a.example/f.pdf","size":2048,"name":"f.pdf"}]'
+++  texts
+  |=  out=outcome
+  ^-  (list @t)
+  (turn ~(val by jobs.saved.out) |=(=job:t text.input.job))
+++  test-a-dm-of-only-a-voice-memo-starts-a-turn-with-its-transcript
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  event=incoming-event:v8:a
+    [%dm-post [[~nec message-at] message-at] [%ship ~nec] ~ |]
+  ;<  got=outcome  bind:m  (run-full ~ fixture event ~ `memo-blob)
+  ;<  ~  bind:m  (admitted 'message' (pure:(mare ,outcome) got))
+  %+  ex-equal  !>((texts got))
+  !>(`(list @t)`~['[Voice memo (3s): "see you at noon" - https://a.example/m.m4a]'])
+++  test-a-channel-post-s-own-attachment-follows-its-text
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  p=post:v9:dv  *post:v9:dv
+  =/  own=post-row  [message-at %& p(id message-at, author ~nec, blob `file-blob)]
+  ;<  got=outcome  bind:m  (run fixture (post-event ~nec) `[& & message-at ~[own] ~])
+  %+  ex-equal  !>((texts got))
+  !>(`(list @t)`~['~nec: hello\0a[File: f.pdf (2 KB) - https://a.example/f.pdf]'])
+++  test-a-channel-reply-s-own-attachment-follows-its-text
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  got=outcome  bind:m
+    %:  run-full  ~  fixture  reply-event
+        `[& & parent-at ~[(post parent-at ~nec)] `~[(reply message-at ~nec)]]
+        `file-blob
+    ==
+  %+  ex-equal  !>((texts got))
+  !>(`(list @t)`~['~nec: hello\0a[File: f.pdf (2 KB) - https://a.example/f.pdf]'])
+::  The host reports another author's post at the message's id: its blob is
+::  not the speaker's and adds nothing.
+::
+++  test-another-author-s-blob-at-the-id-adds-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  p=post:v9:dv  *post:v9:dv
+  =/  other=post-row  [message-at %& p(id message-at, author ~bud, blob `file-blob)]
+  ;<  got=outcome  bind:m  (run fixture (post-event ~nec) `[& & message-at ~[other] ~])
+  ;<  ~  bind:m  (admitted 'message' (pure:(mare ,outcome) got))
+  (ex-equal !>((texts got)) !>(`(list @t)`~['hello']))
 ::  Refused admissions. ~bus is allowed and has joined the group of .nest.
 ::
 ++  guest  ~bus
@@ -429,7 +557,9 @@
   |=  [=stream:v10:a member=?]
   |=  =path
   ^-  (unit vase)
-  ?:  ?=([@ @ %channels *] path)  ~
+  ?:  ?=([@ @ %channels *] path)  (unread-channels path)
+  ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(&)
+  ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %older *] path)  `!>(*paged-writs:v7:cv)
   ::  harness-tlon-steward covers the Steward lease.
   ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)

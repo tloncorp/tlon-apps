@@ -63,14 +63,19 @@ transcript or document membership. A source conversation that uses the default
 model gives its schedule the default in force when each run starts; one with a
 model of its own gives the schedule that model. They can inherit Workspace to update tasks,
 but cannot create schedules, run subagents, execute JavaScript, or administer
-Harness. Editing their configuration cannot expand these permissions. The head
+Harness. A schedule made in a Tlon conversation does not get Workspace, Clay,
+skill authoring or Peers, which that conversation's turns are not offered; one
+that saved them keeps them. Editing their configuration cannot expand these
+permissions. The head
 checks source permissions before admitting work and dispatching tools, including
 Tlon's actor and conversation checks.
 
 Disabling or replacing a source binding pauses affected jobs. So does removing
 a tool that the source held when the job was created; giving the source more
 tools does not. Removing JavaScript execution is the exception: a scheduled
-agent never holds it, so the job continues. A Tlon job whose actor is not the
+agent never holds it, so the job continues. Leaving those four families out of
+a Tlon conversation's turns does not count as removing them from a schedule that
+saved them. A Tlon job whose actor is not the
 bot's owner is paused,
 including after an ownership change. Re-enabling the source does not resume them;
 reschedule explicitly. Stopping the Tlon adapter pauses nothing: its jobs wait,
