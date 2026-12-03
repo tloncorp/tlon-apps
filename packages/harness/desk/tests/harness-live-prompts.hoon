@@ -113,7 +113,7 @@
   =/  loaded  (load:storage !>(s2))
   =/  cached  (~(got by scopes.corpus.loaded) 0v1)
   %-  expect
-  !>  ?&  =(%4 -.loaded)
+  !>  ?&  =(%5 -.loaded)
           (~(has by sessions.loaded) 'alpha')
           =(| prompt-pinned.view.cached)
           =(~ prompt-suffix.view.cached)
