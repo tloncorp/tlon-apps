@@ -126,7 +126,7 @@
   ^-  [events=(list event:h) body=@t]
   |^
     ?:  =('context' name.parsed)
-      [~ ?:(=('' arg.parsed) (context-report view skills log) 'Usage: /context')]
+      [~ ?:(=('' arg.parsed) (context-report view(tools.config tools) skills log) 'Usage: /context')]
     ?:  =('status' name.parsed)
       [~ ?:(=('' arg.parsed) (status-report view tools owner) 'Usage: /status')]
     ?:  =('compact' name.parsed)  [~ 'Usage: /compact']

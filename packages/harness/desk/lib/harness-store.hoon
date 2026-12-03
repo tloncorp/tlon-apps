@@ -188,7 +188,8 @@
     !<(any-state saved)
   =?  old  ?=(%0 -.old)  (state-0-to-1 old)
   =?  old  ?=(%1 -.old)  (state-1-to-2 old)
-  ?>  ?=(%2 -.old)
+  =?  old  ?=(%2 -.old)  (state-2-to-3 old)
+  ?>  ?=(%3 -.old)
   (migrate-memory-prefixes old)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
@@ -213,20 +214,20 @@
     (pin:hl cfg)
   =/  event
     |=  e=event:h:v1:hv
-    ^-  event:h
+    ^-  event:h:v2:hv
     ?:  ?=(%config-replaced -.e)  e(config (settle config.e))
     e
   =/  relog  |=(log=(list event:h:v1:hv) (turn log event))
   =/  rejob
     |=  old=job:memory:v1:hv
-    ^-  job:memory
+    ^-  job:memory:v2:hv
     old(log (relog log.old), stop (relog stop.old))
   =/  repend
     |=  old=pending:memory:v1:hv
-    ^-  pending:memory
+    ^-  pending:memory:v2:hv
     old(job (rejob job.old))
   =/  k  knowledge.old
-  =/  knowledge=state:memory
+  =/  knowledge=state:memory:v2:hv
     %=  k
       maintenance
         :-  dreaming.maintenance.k(buffered (~(run by buffered.dreaming.maintenance.k) rejob))
@@ -237,7 +238,7 @@
     ==
   =/  rescope
     |=  old=conversation:corpus:v1:hv
-    ^-  conversation:c
+    ^-  conversation:corpus:v2:hv
     %=  old
       seen  (relog seen.old)
       reverse  (relog reverse.old)
@@ -259,15 +260,38 @@
     ==
   =/  sessions
     %-  ~(run by sessions.old)
-    |=(s=session:h:v1:hv `session:h`s(log (relog log.s)))
+    |=(s=session:h:v1:hv `session:h:v2:hv`s(log (relog log.s)))
   =.  jobs.runners.old
     %^  rehash  jobs.runners.old
       (~(run by sessions.old) |=(s=session:h:v1:hv log.s))
-    (~(run by sessions) |=(=session:h log.session))
+    (~(run by sessions) |=(s=session:h:v2:hv `(list event:h)`log.s))
   %=  old
     -  %2
     sessions  sessions
     knowledge  knowledge
+    corpus  corpus.old(scopes (~(run by scopes.corpus.old) rescope))
+  ==
+::  Live prompt resolution adds prompt-pinned and prompt-suffix to the cached
+::  corpus view; existing sessions keep their logs unchanged and inherit live
+::  defaults dynamically via resolve-view.
+::
+++  state-2-to-3
+  |=  old=state-2
+  ^-  state-3
+  =/  rescope
+    |=  conv=conversation:corpus:v2:hv
+    ^-  conversation:c
+    =/  v  view.conv
+    %=  conv
+      view
+        :*  config.v  route.v  summary.v  items.v  pending.v  wait.v
+            total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
+            compact-attempts.v  memory.v  revision.v  positions.v  lcm.v
+            lcm-plan.v  turn.v  |  ~
+        ==
+    ==
+  %=  old
+    -  %3
     corpus  corpus.old(scopes (~(run by scopes.corpus.old) rescope))
   ==
 ::  Many shapes were saved under %0, told apart only by their fields. This

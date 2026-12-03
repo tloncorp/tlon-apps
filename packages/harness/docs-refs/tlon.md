@@ -72,7 +72,10 @@ To show these records in the owner's native Tlon Context Lens:
    Lens available; reply attachments point to the run using its Lens ID and bot
    ship, without embedding context. Owner-DM work controls share the same blob.
 
-Sync is off by default and applies to new Tlon inputs after enabling it. It sends
+Sync is off by default for self-hosted installs (enabled by `just setup` or
+`harness/tlon/lens/configure`) and is enabled automatically for the current
+owner during `hosted-provision`. It applies to new Tlon inputs after enabling
+it. It sends
 private records only to the explicit owner, not sibling administrators or chat
 participants. Changing owners disables sync and clears the adapter's retry
 cache; it never retargets previously captured records. Disabling sync does not

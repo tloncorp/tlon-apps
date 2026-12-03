@@ -7,8 +7,9 @@
 |%
 ::  What the session's settings are now: the model settings of the turn
 ::  under way, else its recorded configuration's, else those of .defaults;
-::  instructions and tools as recorded. A failure stops the turn's settings
-::  applying; the next input or retry starts a turn afresh.
+::  instructions resolved from .defaults + prompt-suffix unless pinned; tools
+::  as recorded. A failure stops the turn's settings applying; the next input
+::  or retry starts a turn afresh.
 ::
 ++  resolve-view
   |=  [stored=stored-view:h defaults=config:h]
@@ -21,11 +22,37 @@
   |=  [stored=stored-view:h defaults=config:h]
   ^-  view:h
   (resolve-with stored defaults turn.stored)
+++  legacy-hand-marker  '\0a\0aThis session is a Tlon conversation '
+++  join-nonempty
+  |=  [a=@t b=@t]
+  ^-  @t
+  ?:  =('' a)  b
+  ?:  =('' b)  a
+  (rap 3 a '\0a\0a' b ~)
+++  extract-legacy-suffix
+  |=  text=@t
+  ^-  (unit @t)
+  =/  found  (find (trip legacy-hand-marker) (trip text))
+  ?~  found  ~
+  `(rsh [3 (add u.found 2)] text)
+++  resolve-system
+  |=  [stored=stored-view:h default-system=@t]
+  ^-  @t
+  ?:  prompt-pinned.stored  system.config.stored
+  ?^  prompt-suffix.stored
+    (join-nonempty default-system u.prompt-suffix.stored)
+  =/  legacy  (extract-legacy-suffix system.config.stored)
+  ?^  legacy
+    (join-nonempty default-system u.legacy)
+  ?:  =('' system.config.stored)  default-system
+  system.config.stored
 ++  resolve-with
   |=  [stored=stored-view:h defaults=config:h turn=(unit model-settings:h)]
   ^-  view:h
   =/  own  config.stored
-  [own stored(config (fill:head own(model ?^(turn turn model.own)) defaults))]
+  =/  filled=config:h  (fill:head own(model ?^(turn turn model.own)) defaults)
+  =.  system.filled  (resolve-system stored system.defaults)
+  [own stored(config filled)]
 ::  Keep provider byte accounting out of the semantic reducer. This gate is
 ::  evaluated only if replay says inference can run, preserving cheap polls.
 ::  .reference is the request's transient source material, counted as the
@@ -99,6 +126,7 @@
   ::  The request used the routed settings, whatever the session recorded.
   =/  played  (play:head dispatched)
   =/  sent  (resolve-with played(model.config ~) route ~)
+  =.  system.config.sent  system.route
   =.  memory.sent  memory.view
   =.  tools.config.sent  tools.config.view
   `(encoded-bytes:provider sent %turn skills reference)

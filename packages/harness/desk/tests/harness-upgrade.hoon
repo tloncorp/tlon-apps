@@ -735,11 +735,11 @@
         :*  (pin:hl config.v)  route.v  summary.v  items.v  pending.v  wait.v
             total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
             compact-attempts.v  memory.v  revision.v  positions.v  lcm.v
-            lcm-plan.v  ~
+            lcm-plan.v  ~  |  ~
         ==
     ==
   %=  old
-    -  %2
+    -  %3
     jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))
     sessions
       (~(run by sessions.old) |=(s=session:h:v1:hv `session:h`s(log (turn log.s pin-event))))
