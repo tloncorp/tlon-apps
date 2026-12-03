@@ -15,7 +15,12 @@ import { Button } from '../../ui';
 import ChannelScreen from './ChannelScreen';
 
 type Props = {
-  route: { key: string; name: string };
+  route: {
+    key: string;
+    name: string;
+    /** A post to jump to, or a draft to start, in the channel shown. */
+    params?: { selectedPostId?: string | null; startDraft?: boolean };
+  };
   navigation: unknown;
 };
 
@@ -69,7 +74,11 @@ export function PinnedTabScreen({ route, navigation }: Props) {
       route={
         {
           ...route,
-          params: { channelId, groupId: target.group?.id },
+          params: {
+            ...route.params,
+            channelId,
+            groupId: target.group?.id,
+          },
         } as Parameters<typeof ChannelScreen>[0]['route']
       }
       navigation={

@@ -334,8 +334,38 @@ export const PINNED_TABS = ['PinnedTab1', 'PinnedTab2', 'PinnedTab3'] as const;
 
 type TabRouteLike = {
   name: string;
-  state?: { index?: number; routes?: ReadonlyArray<{ name: string }> };
+  state?: {
+    index?: number;
+    routes?: ReadonlyArray<{ name: string; params?: object }>;
+  };
 };
+
+/**
+ * .tabs with .params merged into its focused tab's route. A pinned tab that
+ * already shows a channel takes a selected post or draft this way, since
+ * nothing is pushed over it.
+ */
+export function withFocusedTabParams<T extends TabRouteLike>(
+  tabs: T,
+  params: object
+): T {
+  const state = tabs.state;
+  if (!state?.routes) {
+    return tabs;
+  }
+  const index = state.index ?? 0;
+  return {
+    ...tabs,
+    state: {
+      ...state,
+      routes: state.routes.map((route, i) =>
+        i === index
+          ? { ...route, params: { ...route.params, ...params } }
+          : route
+      ),
+    },
+  };
+}
 
 /** The pin the focused tab under the stack shows, if a pinned tab is focused. */
 export function focusedTabPin(

@@ -12,6 +12,7 @@ import {
   getProjectChannelStack,
   tabShowsWorkspace,
   isActivityBackTarget,
+  withFocusedTabParams,
 } from './routeHelpers';
 
 describe('getDesktopGroupEntryRoute', () => {
@@ -474,5 +475,35 @@ describe('pinned tabs under the stack', () => {
       false
     );
     expect(tabShowsWorkspace(undefined, '~zod/kitchen', main)).toBe(false);
+  });
+
+  test('hands a selected post to the focused tab only', () => {
+    const tabs = {
+      name: 'MainTabs',
+      state: {
+        index: 1,
+        routes: [
+          { name: 'ChatList' },
+          { name: 'PinnedTab1', params: { startDraft: false } },
+        ],
+      },
+    };
+    expect(withFocusedTabParams(tabs, { selectedPostId: '170' })).toEqual({
+      name: 'MainTabs',
+      state: {
+        index: 1,
+        routes: [
+          { name: 'ChatList' },
+          {
+            name: 'PinnedTab1',
+            params: { startDraft: false, selectedPostId: '170' },
+          },
+        ],
+      },
+    });
+    expect(tabs.state.routes[1].params).toEqual({ startDraft: false });
+    expect(withFocusedTabParams({ name: 'MainTabs' }, {})).toEqual({
+      name: 'MainTabs',
+    });
   });
 });

@@ -28,6 +28,7 @@ import {
   isActivityBackTarget,
   screenNameFromChannelId,
   tabShowsWorkspace,
+  withFocusedTabParams,
 } from './routeHelpers';
 import { getTopLevelTabRoute } from './topLevelTabs';
 import {
@@ -173,10 +174,16 @@ function useResetToChannel() {
             tabs &&
             tabShowsWorkspace(focusedTabPin(routes, pins), groupId, mainChatId)
           ) {
-            reset([
-              tabs as ResetRouteConfig<CombinedParamList>,
-              ...(channelId === mainChatId ? [] : [channelRoute]),
-            ]);
+            reset(
+              channelId === mainChatId
+                ? [
+                    withFocusedTabParams(tabs, {
+                      selectedPostId: channelOptions.selectedPostId,
+                      startDraft: channelOptions.startDraft,
+                    }) as ResetRouteConfig<CombinedParamList>,
+                  ]
+                : [tabs as ResetRouteConfig<CombinedParamList>, channelRoute]
+            );
             return;
           }
           if (backToGroupIndex) {
