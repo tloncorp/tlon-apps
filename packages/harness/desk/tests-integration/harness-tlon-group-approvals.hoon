@@ -555,7 +555,7 @@
   ;<  ~  bind:m  (boot asked due *stream:v10:a dev-invite)
   ;<  ~  bind:m
     %-  jab-bowl
-    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4])))
+    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6])))
   ;<  caz=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  =vase  bind:m  get-save
   =/  w  !<(state-8:t vase)
@@ -579,7 +579,7 @@
   ;<  ~  bind:m  (boot asked due *stream:v10:a dev-invite)
   ;<  ~  bind:m
     %-  jab-bowl
-    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4])))
+    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6])))
   ;<  caz=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  [out=(list card) w=state-8:t]  bind:m  (ack-groups caz `~[leaf+"no"] dev-invite)
   ;<  ~  bind:m  (ex-equal !>(approvals.w) !>(*approvals:t))

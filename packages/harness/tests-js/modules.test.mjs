@@ -63,7 +63,7 @@ test('Tlon starts listening on install without overriding saved enable choices',
   assert.doesNotMatch(reload, /policy \[|enabled\.policy\s+&/)
   const boot = agent.split('++  boot\n')[1].split('\n++  watch-head')[0]
   assert.match(boot, /\?\.  enabled\.policy  cor/)
-  assert.match(boot, /watch-head[\s\S]+%activity\] %watch \/v4/)
+  assert.match(boot, /watch-head[\s\S]+%activity\] %watch \/v6/)
 })
 
 test('default native tests do not construct full Gall agents', async () => {

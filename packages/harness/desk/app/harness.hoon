@@ -992,7 +992,8 @@
   =/  job  (for-session:schedule-lib schedules sid)
   &(?=(^ job) =(%prompt kind.u.job))
 ::  Whether the turn of .sid answers a Tlon channel message heard without a
-::  mention, outside a schedule, which the bot may leave unanswered.
+::  mention, or a reaction, outside a schedule, which the bot may leave
+::  unanswered.
 ::
 ++  unmentioned-turn
   |=  sid=session-id:h
@@ -5624,7 +5625,7 @@
         %compaction
         visible
         `(request-data:memory-capture (memory-reach sid) knowledge u.capture)
-        |
+        ~
         ~
       ==
     ?:  %+  gth
@@ -5853,17 +5854,19 @@
           reference=(unit @t)
       ==
   ^-  card
-  ::  The Tlon hand may leave a channel message heard without a mention
-  ::  unanswered, except a scheduled run's.
-  =/  unaddressed=?
-    ?.  =(%turn kind)  |
+  ::  The Tlon hand may leave a channel message heard without a mention, or
+  ::  a reaction, unanswered, except a scheduled run's.
+  =/  unaddressed=(unit quieted:hp)
+    ?.  =(%turn kind)  ~
     =/  input  (work-origin sid)
-    ?~  input  |
-    ?.  ?=(%hand -.source.u.input)  |
-    ?&  =('tlon' hand.source.u.input)
-        ?=(~ (for-session:schedule-lib schedules sid))
-        (unaddressed:hd event.source.u.input)
-    ==
+    ?~  input  ~
+    ?.  ?=(%hand -.source.u.input)  ~
+    ?.  ?&  =('tlon' hand.source.u.input)
+            ?=(~ (for-session:schedule-lib schedules sid))
+            (unaddressed:hd event.source.u.input)
+        ==
+      ~
+    `?:((reacted:hd event.source.u.input) %reaction %message)
   =.  view  (with-timezone:hp view kind (session-timezone sid owner-timezone))
   =.  view
     %:  identify:hp

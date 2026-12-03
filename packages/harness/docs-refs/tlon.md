@@ -1181,7 +1181,41 @@ approval commands above, with these differences.
   while the feed holds those three entries; once later entries of any kind
   push them out, bots' messages are admitted again. A message the hand can no
   longer read there (the channel left, the message gone, or its thread's
-  parent deleted) is recorded as `message`, and counts as a person's.
+  parent deleted) is recorded as `message`, and counts as a person's. A
+  `reaction` entry (below) neither counts toward a run nor ends it.
+- A reaction to one of the bot's own messages starts a turn: to a post or
+  reply in a chat channel, or to a message or reply in a 1:1 DM. A reaction in
+  a notebook, a gallery or a group DM, or to another ship's message, starts
+  nothing. It is answered in the reacted message's own conversation: the
+  channel, the thread, the DM or the DM thread. The reactor needs access
+  there as a message's author would: it is the owner, is on a ship-wide list,
+  has a grant for the place, or reads a channel that answers every reader,
+  and in a channel a reactor other than an owner needs native read
+  permission; a channel with replies
+  off answers nobody. A ship without access starts nothing, records no
+  `permission-denied` entry and opens no approval request. The reaction must
+  be newer than a message's cutoffs there, judged by when Activity added it;
+  the ten-minute limit on messages heard without a mention does not apply,
+  so a reaction left while the bot was down is answered when it returns.
+  Before the turn the hand reads the reacted message once, and admits the
+  reaction only while the message is there and the bot's and still carries
+  that reaction from that author: a reaction removed or changed since, or a
+  deleted message, starts nothing. The model reads `reacted <emoji> to your
+  message: "<text>"`, the emoji and the message each on one line as a client
+  shows them, with their quote marks and backslashes escaped, the emoji cut
+  at 64 bytes and the message at 2,000; in a channel it carries the reactor's
+  name, as a message does. A reaction on an approval card approves nothing.
+  Each reaction admitted is recorded in the activity feed as `reaction`. At
+  most three reactions in a row start turns in one conversation: counting
+  back from its newest entry to its last `message`, a fourth starts nothing
+  and adds one `reaction-limit` entry, and later ones in the same run add
+  none. Only an admitted message from a person ends the run; the bot's own
+  replies, a `bot-message` and time do not, so a person who reacts four times
+  in a row in one conversation without writing gets no turn for the fourth.
+  Like a run of bots' messages, it is read from the 128-entry feed. A
+  reaction never waits for room: when its conversation, the admission queue
+  or the hand ledger is full, or its conversation's first route is still
+  being set up, it is dropped and Activity reading moves on.
 - A per-place grant lets a ship that is on neither ship-wide list (trusted
   or allowed) talk to the bot in one place: its DM with the bot, or one
   channel, which includes that channel's threads. There it gives the same as
@@ -1266,15 +1300,18 @@ approval commands above, with these differences.
   conversation's first route is still being set up, it is dropped and Activity
   reading moves on.
 - A channel message heard without a mention, by the owner rule or in a
-  channel whose rule is `all`, may be left unanswered. A chat message from
+  channel whose rule is `all`, may be left unanswered, and so may a reaction,
+  in a channel or a DM. A chat message from
   the group's only other member is not one of these: it is addressed, so the
   model is not told it may stay quiet and a failure on it is handled as a
   mention's is. Each
   request for its
   turn tells the model so in a line of user context just before the message,
   where recalled memory goes, so whether a message mentions the bot does not
-  change the system prompt. The line is not kept in the conversation, and a
-  newer message's request does not carry it. A reply that says nothing is
+  change the system prompt. A message's line says it does not mention the
+  bot; a reaction's says it is a reaction to one of the bot's messages. The
+  line is not kept in the conversation, and a newer message's request does
+  not carry it. A reply that says nothing is
   not posted: the head settles the turn with nothing to publish, as it
   settles a quiet scheduled run, and an empty answer that stopped cleanly is
   not sent on to a fallback model. A reply says nothing when, without surrounding
@@ -1286,7 +1323,7 @@ approval commands above, with these differences.
   `Sure. NO_REPLY`, are posted as written. The rule is narrower than
   OpenClaw's, which also strips Unicode punctuation and finds the token
   inside a JSON string or envelope. A mention, a reply under the
-  bot's post, channel setup, a DM, a reminder, a task reply and a
+  bot's post, channel setup, a DM message, a reminder, a task reply and a
   Lens retry are always answered, whatever the text. A scheduled prompt's
   run stays quiet by [its own rule](scheduling.md#timing-delivery-and-retention),
   settled in the head, wherever it posts. No reply is posted in
@@ -1294,12 +1331,13 @@ approval commands above, with these differences.
   already have shown as the bot's status there; the run is finished with no
   publication, its run report and Context Lens show status `no_reply`, and
   the owner inbox shows it finished.
-  The message's event id starts with `unaddressed/`. A failure on such a
+  The message's event id starts with `unaddressed/`, a reaction's with
+  `unaddressed/reaction/`. A failure on such a
   message is not posted either, whatever the error: the run fails with no
   publication. The owner still sees the failure in Context Lens, which can
   retry it, in the run report, which keeps status `error` and its text with
   no delivery, and in the owner inbox, where the run is blocked with no
-  text. Failure notices for DMs and scheduled runs are still
+  text. Failure notices for DM messages and scheduled runs are still
   posted, and so is a cancellation notice. A blank answer cut off at its
   output limit did not choose silence, so the head publishes it; the hand
   then claims it and abandons it with the reason "The bot chose not to
@@ -1455,7 +1493,11 @@ usual ship/peer/nest variables, and `SHIP_PIER` for the test ship's pier. It res
 policy, defaults and original native trust; marked test messages and audit records
 remain in the disposable conversations.
 
-The adapter watches `/v4` using the native Activity vocabulary. Top-level
+The adapter watches Activity's `/v6` firehose, on one subscription. Each `add`
+there, a reaction's included, wakes catch-up, which reads the native Activity
+tree itself. A bot upgraded from a build that watched `/v4` leaves that watch
+and watches `/v6` on the same wire when it loads, keeping its catch-up cursor:
+reactions the earlier build passed over are not answered. Top-level
 messages and replies are normalized once, using the durable source message key.
 Channel replies retain their parent activity time; DM replies retain the author's
 writ id, **not** its local activity timestamp. Styled input retains text, links,

@@ -378,6 +378,9 @@ try {
     // The hand index is rebuilt at load: the open publications are still listed.
     const open = (await hand.outbox()).map((row) => row.text).sort()
     assert.deepEqual(open, [manifest.ids.pending, manifest.ids.claimed].sort(), 'outbox lists the pending and claimed publications')
+    // The base build may have watched Activity on another path; the upgraded
+    // hand replaces that watch and is connected again.
+    await until(async () => (await client.call('harness/tlon')).connected === true, 30_000, 'upgraded Tlon hand connected to Activity')
     console.log(JSON.stringify({ ok: true, mode, id: manifest.id, sections }))
   }
 } finally { await client.close() }
