@@ -4456,11 +4456,7 @@
     :~  %models  %list  sid  (scot %uv id)  provider.request
         (scot %ud page.request)  (scot %ud (lent log.session))
     ==
-  =/  finished  (finish-silent-indexed:hd [hands hand-index] sid %completed)
-  =:  hands  db.finished
-      hand-index  index.finished
-    ==
-  =^  cards  state  (hand-pump sid)
+  =^  cards  state  (settle-silent sid)
   [[(model-list-card wire credential.request url) cards] state]
 ::
 ++  models-response
@@ -4581,25 +4577,40 @@
   ?>  ?=(%input-received -.event)
   ?>  ?=(%hand -.source.input.event)
   ?>  ?=(%user -.item.input.event)
-  ?.  (speaker-configures sid source.input.event |)
-    =/  finished  (finish-silent-indexed:hd [hands hand-index] sid %completed)
-    =:  hands  db.finished
-        hand-index  index.finished
-      ==
-    (hand-pump sid)
-  =/  parts=(list @t)
-    %+  rash  (rsh [3 (met 3 models-prefix:hd)] event.source.input.event)
-    (more fas (cook crip (plus ;~(less fas prn))))
-  ?>  =(3 (lent parts))
-  =/  asked=@t  (models-command:command (snag 1 parts) (rash (snag 2 parts) dem))
+  ::  An entry Harness did not build, such as one a hand queued before the
+  ::  prefix was reserved, is dropped like a list its speaker may not see.
+  =/  asked=(unit @t)
+    =/  parts=(unit (list @t))
+      %+  rush  (rsh [3 (met 3 models-prefix:hd)] event.source.input.event)
+      (more fas (cook crip (plus ;~(less fas prn))))
+    ?~  parts  ~
+    ?.  =(3 (lent u.parts))  ~
+    ?:  =(~ (slaw %uv (snag 0 u.parts)))  ~
+    =/  provider  (snag 1 u.parts)
+    ?.  (lien listable:command |=(name=@t =(name provider)))  ~
+    =/  page  (rush (snag 2 u.parts) dem)
+    ?~  page  ~
+    `(models-command:command provider u.page)
+  ?~  asked  (settle-silent sid)
+  ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
   =/  events=(list event:h)
-    :~  [%input-received input.event(item [%user asked])]
+    :~  [%input-received input.event(item [%user u.asked])]
         [%command-completed id.input.event 'models' body.item.input.event]
     ==
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
 ++  models-reserved  'The models/ event prefix is reserved for Harness'
+::  End the hand's active input in .sid with nothing recorded or published.
+::
+++  settle-silent
+  |=  sid=session-id:h
+  ^-  (quip card _state)
+  =/  finished  (finish-silent-indexed:hd [hands hand-index] sid %completed)
+  =:  hands  db.finished
+      hand-index  index.finished
+    ==
+  (hand-pump sid)
 ::  Whether an input's speaker may change its conversation, or with .work
 ::  use /work in it. The Tlon hand decides for its speakers, since only it
 ::  knows who owns a conversation; local, peer and scheduled input may.
