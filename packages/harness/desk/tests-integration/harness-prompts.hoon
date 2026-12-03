@@ -18,7 +18,7 @@
   =.  system.defaults.saved  'Agents.\0a\0aSoul.'
   =.  local-mcp-seen.saved  1
   =.  prompts.saved  layered
-  saved(sessions (my ~[['old' [~[[%config-replaced defaults.saved]] 0]]]))
+  saved(sessions (my ~[['old' [~[[%config-replaced (pin:hl defaults.saved)]] 0]]]))
 ::  Every scry answers %.n. Loading opens the ACP subscription that frames
 ::  arrive on.
 ::

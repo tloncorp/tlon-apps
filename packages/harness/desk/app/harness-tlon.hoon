@@ -4566,7 +4566,7 @@
 ::
 ++  saved-config
   |=  sid=@t
-  ^-  (unit config:h)
+  ^-  (unit session-config:h)
   ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)  ~
   =/  listed=json
     .^(json %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/sessions/json)
@@ -4576,7 +4576,7 @@
     .^  [revision=@ud view=view:h next=(unit step:h)]  %gx
       /(scot %p our.bowl)/harness/(scot %da now.bowl)/head/[sid]/noun
     ==
-  `config.view.found
+  `own.view.found
 ::
 ++  start-route
   |=  sid=@t
@@ -4603,7 +4603,10 @@
   =/  defaults=json
     .^(json %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/defaults/json)
   ?>  ?=(%o -.defaults)
-  =/  config  (json-config:hj [%o (~(put by p.defaults) 'key' [%s ''])])
+  ::  The conversation uses the default model, including later changes.
+  =/  config=session-config:h
+    =/  full  (json-config:hj [%o (~(put by p.defaults) 'key' [%s ''])])
+    [~ system.full tools.full]
   =.  tools.config  (lane-tools u.lane tools.config)
   =.  lanes  (~(put by lanes) sid u.lane(tools tools.config))
   =/  place=@t

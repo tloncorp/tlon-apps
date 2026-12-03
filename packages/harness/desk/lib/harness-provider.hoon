@@ -98,6 +98,15 @@
           evidence=(unit @t)  unaddressed=?  reference=(unit @t)
       ==
   ^-  json
+  (payload-with-images view kind skills evidence unaddressed reference &)
+::  .show is false for a turn whose images a provider refused: its requests
+::  leave out what +shown would find.
+::
+++  payload-with-images
+  |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
+          evidence=(unit @t)  unaddressed=?  reference=(unit @t)  show=?
+      ==
+  ^-  json
   =.  reference  (carried view kind reference)
   =?  view  =(%memory kind)  view(tools.config ~, memory ~)
   =?  view  =(%compaction kind)
@@ -114,10 +123,10 @@
         ==
     ==
   ?:  (responses-route url.config.view)
-    (responses-body view kind skills unaddressed reference)
+    (responses-body view kind skills unaddressed reference show)
   ?:  (anthropic-route url.config.view)
-    (request:anthropic (request-body view kind skills unaddressed reference))
-  (request-body view kind skills unaddressed reference)
+    (request:anthropic (request-body view kind skills unaddressed reference show))
+  (request-body view kind skills unaddressed reference show)
 ::  +carried: the reference a request carries, in its estimate as in its
 ::  dispatch. Summaries and memory work get none. Neither does a request on
 ::  a connected runner's route: its provider needs each request to begin
@@ -251,7 +260,7 @@
 ::
 ++  request-body
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          unaddressed=?  reference=(unit @t)
+          unaddressed=?  reference=(unit @t)  show=?
       ==
   ^-  json
   =/  parts  (split-at-latest-user items.view)
@@ -281,7 +290,11 @@
         ?~  latest  ~
         ~[(msg-json 'user' u.latest)]
       ::
-        (chat-input config.view after.parts =(%turn kind))
+        =/  input  (chat-input config.view after.parts =(%turn kind))
+        =/  images  (shown config.view kind after.parts show)
+        ?~  images  input
+        ?>  &(?=([[%user *] *] after.parts) ?=(^ input))
+        [(chat-user body.i.after.parts images) t.input]
       ::
         ?.  =(%compaction kind)  ~
         :_  ~
@@ -311,7 +324,7 @@
 ::
 ++  responses-body
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          unaddressed=?  reference=(unit @t)
+          unaddressed=?  reference=(unit @t)  show=?
       ==
   ^-  json
   =/  parts  (split-at-latest-user items.view)
@@ -340,7 +353,11 @@
         ?~  latest  ~
         ~[(responses-message 'user' u.latest)]
       ::
-        (responses-input config.view after.parts =(%turn kind))
+        =/  input  (responses-input config.view after.parts =(%turn kind))
+        =/  images  (shown config.view kind after.parts show)
+        ?~  images  input
+        ?>  &(?=([[%user *] *] after.parts) ?=(^ input))
+        [(responses-user body.i.after.parts images) t.input]
       ::
         ?.  =(%compaction kind)  ~
         :_  ~
@@ -379,6 +396,18 @@
         ['text' %s text]
     ==
   (pairs:enjs:format ~[['role' %s role] ['content' %a ~[content]]])
+::
+::  +responses-user: a user message with the images +shown found in it
+::
+++  responses-user
+  |=  [body=@t images=(list @t)]
+  ^-  json
+  =/  content=(list json)
+    :-  (pairs:enjs:format ~[['type' %s 'input_text'] ['text' %s body]])
+    %+  turn  images
+    |=  url=@t
+    (pairs:enjs:format ~[['type' %s 'input_image'] ['image_url' %s url]])
+  (pairs:enjs:format ~[['role' %s 'user'] ['content' %a content]])
 ::
 ++  responses-input
   |=  [=config:h items=(list item:h) replay=?]
@@ -554,6 +583,22 @@
   |=  [role=@t content=@t]
   ^-  json
   (pairs:enjs:format ~[['role' %s role] ['content' %s content]])
+::
+::  +chat-user: a user message with the images +shown found in it. The
+::  Anthropic codec translates the image parts into its own blocks.
+::
+++  chat-user
+  |=  [body=@t images=(list @t)]
+  ^-  json
+  =/  content=(list json)
+    :-  (pairs:enjs:format ~[['type' %s 'text'] ['text' %s body]])
+    %+  turn  images
+    |=  url=@t
+    %-  pairs:enjs:format
+    :~  ['type' %s 'image_url']
+        ['image_url' (pairs:enjs:format ~[['url' %s url]])]
+    ==
+  (pairs:enjs:format ~[['role' %s 'user'] ['content' %a content]])
 ::
 ++  item-json
   |=  =item:h
@@ -992,4 +1037,88 @@
       !(anthropic-route url.config)
       ?=(~ (route:runner url.config))
   ==
+::  +images-in-messages: whether a route takes images in a user message,
+::  by public URL. Not a connected runner's: its provider needs each
+::  request to begin with the one before it, and images are not journaled.
+::  Every OpenRouter model: one with no image input answers 404, and the
+::  head asks again without the images.
+::
+++  images-in-messages
+  |=  config=config:h
+  ^-  ?
+  ?^  (route:runner url.config)  |
+  ?:  (anthropic-route url.config)  &
+  ?:  (responses-route url.config)
+    !=('https://cli-chat-proxy.grok.com/v1/responses' url.config)
+  ?:  =('openrouter' (provider-for-url url.config))  &
+  =('deepseek/deepseek-v4.1-flash-1017' model.config)
+::  +shown: the images a request shows the model: on a turn, those named in
+::  the message it answers, the latest user item, and none from an earlier
+::  one. The conversation keeps only their text. A turn whose images a
+::  provider refused, .show false, goes on without them.
+::
+++  shown
+  |=  [=config:h kind=request-kind:h after=(list item:h) show=?]
+  ^-  (list @t)
+  ?.  &(show =(%turn kind) (images-in-messages config))  ~
+  ?.  ?=([[%user *] *] after)  ~
+  (image-addresses body.i.after)
+::  +carries-images: whether the request .view and .kind encode would show
+::  the model images, as +payload-with-capture builds it
+::
+++  carries-images
+  |=  [=view:h kind=request-kind:h]
+  ^-  ?
+  ?=(^ (shown config.view kind after:(split-at-latest-user items.view) &))
+::  +image-addresses: the images a hand named in a user message as
+::  [Image: alt - url] or [Image: url], in order, at most four. The address
+::  follows the marker's last " - ". Alt text comes from another ship, so a
+::  marker holding a control character or a ] names no image.
+::
+++  image-addresses
+  |=  body=@t
+  ^-  (list @t)
+  =/  rest=tape  (trip body)
+  =|  found=(list @t)
+  |-  ^-  (list @t)
+  ?:  =(4 (lent found))  (flop found)
+  =/  start  (find "[Image: " rest)
+  ?~  start  (flop found)
+  =.  rest  (slag (add 8 u.start) rest)
+  =/  end  (find "]" rest)
+  ?~  end  (flop found)
+  =/  inside  (scag u.end rest)
+  =.  rest  (slag +(u.end) rest)
+  ?:  (lien inside |=(c=@t |((lth c 32) =(c 127))))  $
+  =/  split  (find " - " (flop inside))
+  =/  address
+    (image-address ?~(split inside (flop (scag u.split (flop inside)))))
+  $(found ?~(address found [u.address found]))
+::  +image-address: an https address with a path, no whitespace, no
+::  credentials before the host, as +address in the Tlon attachment library
+::  refuses them, and at most 2.048 bytes. The hand named it an image, so its
+::  file type is not judged here: a provider that cannot read it refuses the
+::  request, and the head asks again without images.
+::
+++  image-address
+  |=  url=tape
+  ^-  (unit @t)
+  ?.  =("https://" (scag 8 url))  ~
+  ?:  (gth (lent url) 2.048)  ~
+  ?:  (lien url |=(c=@t |((lte c 32) =(c 127))))  ~
+  =/  rest  (slag 8 url)
+  =/  host  (until "/?#" rest)
+  ?:  |(?=(~ host) ?=(^ (find "@" host)))  ~
+  ?.  =("/" (scag 1 (slag (lent host) rest)))  ~
+  `(crip url)
+::  +until: the text before the first of .stops
+::
+++  until
+  |=  [stops=tape text=tape]
+  ^-  tape
+  =|  kept=tape
+  |-  ^-  tape
+  ?~  text  (flop kept)
+  ?^  (find ~[i.text] stops)  (flop kept)
+  $(text t.text, kept [i.text kept])
 --

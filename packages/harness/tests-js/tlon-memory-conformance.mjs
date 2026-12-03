@@ -112,7 +112,7 @@ try {
     ctx.parent = ctx.kind === 'dm' ? p[1].seal.id : p[0]
     await until('parent received before activation', async () => (await posts(ctx, false)).some(([, p]) => JSON.stringify(p.essay?.content).includes(`${label(ctx)}-parent`)))
   }
-  await client.call('harness/defaults/configure', { config: { ...originals.defaults, key: '', url: `http://127.0.0.1:${server.address().port}`, model: 'fixture', headers: [], tools: [] } })
+  await client.call('harness/defaults/configure', { config: { ...originals.defaults, key: '', url: `http://127.0.0.1:${server.address().port}`, model: 'fixture', headers: [], 'max-context': 100000, tools: [] } })
   // The peer owns the bot: its DM is the owner's private conversation.
   await client.call('harness/tlon/configure', { enabled: true, owner: peer, trusted: [], response: 'mentions', allowed: [], channels: [] })
   for (const ctx of contexts) {
@@ -121,7 +121,7 @@ try {
     await command(ctx, `/memory ${privateName}`, absent)
     ctx.usage = (await snapshot(ctx)).usage
     ctx.originalConfig = await client.call('harness/session/config', { sessionId: ctx.sid })
-    await client.call('harness/session/configure', { sessionId: ctx.sid, config: { ...ctx.originalConfig, key: '', url: `http://127.0.0.1:${server.address().port}`, model: 'fixture', headers: [], tools: [] } })
+    await client.call('harness/session/configure', { sessionId: ctx.sid, config: { ...ctx.originalConfig, key: '', url: `http://127.0.0.1:${server.address().port}`, model: 'fixture', headers: [], 'max-context': 100000, tools: [] } })
     await command(ctx, '/remember ../outside invalid', /Memory names/)
     await command(ctx, `/remember oversized ${'a'.repeat(1025)}`, /1–1024 UTF-8 bytes/)
   }

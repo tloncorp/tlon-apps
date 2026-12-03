@@ -1,6 +1,12 @@
 /-  h=harness
-/+  *test, rpc=harness-peer-rpc, hl=harness
+/+  hs=harness-session, *test, rpc=harness-peer-rpc, hl=harness
 |%
+::  A replayed view as a request sees it; the logs here record complete
+::  configurations, so no defaults are filled in.
+++  replay
+  |=  log=(list event:h)
+  ^-  view:h
+  (resolve-view:hs (play:hl log) *config:h)
 ++  test-request-window-bounds-replay-and-clock-skew
   =/  now=@da  ~2026.9.8
   %-  expect
@@ -27,10 +33,10 @@
 ++  test-direct-execution-never-schedules-a-serving-model
   =/  call=tool-call:h  [(call-id:rpc 0v1 ~2026.9.8) 'current_time' '{}']
   =/  =event:h  [%input-received [0v1 [%peer ~nec 0v1] `~nec ~ ~2026.9.8 [%assistant '' ~[call]]]]
-  =/  view  (play:hl ~[event])
+  =/  view  (replay ~[event])
   ;:  weld
       (expect-eq !>(`[%tools ~[call]]) !>((step:rpc view)))
-      (expect-eq !>(~) !>((step:rpc (play:hl ~[[%tool-completed id.call name.call '[]'] event]))))
+      (expect-eq !>(~) !>((step:rpc (replay ~[[%tool-completed id.call name.call '[]'] event]))))
       %+  expect-eq
         !>(`[%& '[]'])
       !>((result:rpc ~[[%tool-completed id.call name.call '[]'] event] 0v1 ~2026.9.8))

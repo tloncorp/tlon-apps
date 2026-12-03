@@ -59,7 +59,9 @@ and publication without inference or command parsing. `/cancel` in its text
 remains text. Provider availability and credits are not needed at delivery time.
 
 Scheduled agents receive the source configuration and permitted tools, not its
-transcript or document membership. They can inherit Workspace to update tasks,
+transcript or document membership. A source conversation that uses the default
+model gives its schedule the default in force when each run starts; one with a
+model of its own gives the schedule that model. They can inherit Workspace to update tasks,
 but cannot create schedules, run subagents, execute JavaScript, or administer
 Harness. A schedule made in a Tlon conversation does not get Workspace, Clay,
 skill authoring or Peers, which that conversation's turns are not offered; one

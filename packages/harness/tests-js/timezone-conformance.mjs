@@ -229,6 +229,7 @@ try {
       model: 'timezone-fixture',
       system: 'Synthetic timezone test.',
       headers: [],
+      'max-context': 100000,
       tools: [],
     },
   })
@@ -276,6 +277,7 @@ try {
       model: 'timezone-fixture',
       system: 'Synthetic timezone test.',
       headers: [],
+      'max-context': 100000,
       tools: [],
     },
   })
@@ -302,6 +304,7 @@ try {
       model: 'timezone-fixture',
       system: 'Synthetic non-owner timezone test.',
       headers: [],
+      'max-context': 100000,
       tools: [],
     },
   })
@@ -330,6 +333,7 @@ try {
       model: 'timezone-fixture',
       system: 'Synthetic shared timezone test.',
       headers: [],
+      'max-context': 100000,
       tools: [],
     },
   })

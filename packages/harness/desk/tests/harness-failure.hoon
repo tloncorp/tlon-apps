@@ -20,6 +20,28 @@
   =/  jon  (need (de:json:html '{"error":{"type":"authentication_error","message":"fixture"}}'))
   =/  raw  (need (wire-error:failure jon))
   (expect-eq !>('authentication') !>(kind:(describe:failure raw)))
+::  OpenRouter streams an image it cannot read as an error event inside a
+::  200 response; its code counts as the status.
+::
+++  test-status-reads-an-http-error-or-the-code-of-a-provider-error
+  =/  provider
+    |=  event=@t
+    ^-  @t
+    (need (wire-error:failure (need (de:json:html event))))
+  ;:  weld
+      (expect-eq !>(415) !>((status:failure 'http error 415: Unsupported media type')))
+      %+  expect-eq  !>(400)
+      !>  %-  status:failure
+          %-  provider
+          '{"id":"gen-1796251835-eRXDwFetsAalX8SabHhO","object":"chat.completion.chunk","created":1796251835,"model":"unknown","provider":"BaseTen","choices":[],"error":{"code":400,"message":"image_decode_failed: Image decode: The image format could not be determined","metadata":{"error_type":"invalid_request","provider_code":"400"}}}'
+      %+  expect-eq  !>(415)
+      !>  %-  status:failure
+          %-  provider
+          '{"id":"gen-1796251835-eRXDwFetsAalX8SabHhO","object":"chat.completion.chunk","created":1796251835,"model":"unknown","provider":"CoreWeave","choices":[],"error":{"code":415,"message":"Unsupported media type","metadata":{"error_type":"unmapped"}}}'
+      %+  expect-eq  !>(0)
+      !>((status:failure (provider '{"error":{"code":"415","message":"Unsupported media type"}}')))
+      (expect-eq !>(0) !>((status:failure 'provider stream ended before completion')))
+  ==
 ::  Size rejections in the shapes each provider route sends. Bodies arrive
 ::  as an HTTP error, or as a provider error inside a successful response.
 ::
