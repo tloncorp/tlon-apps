@@ -1281,10 +1281,10 @@
     (permission-request action args)
   ?:  =(~ owner.policy)
     [(envelope:permissions 200 (pairs:enjs:format ~[['ready' %b &] ['lens' %b |]])) cor]
-  =?  lens  ?!(&(enabled.lens =(owner.lens owner.policy)))
+  =?  lens  !=(owner.lens owner.policy)
     [& owner.policy now.bowl ~ '']
   =.  cor  boot-lens
-  [(envelope:permissions 200 (pairs:enjs:format ~[['ready' %b &] ['lens' %b &]])) cor]
+  [(envelope:permissions 200 (pairs:enjs:format ~[['ready' %b &] ['lens' %b enabled.lens]])) cor]
 ::
 ++  permission-request
   |=  [action=@t args=json]

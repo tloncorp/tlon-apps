@@ -350,4 +350,21 @@
   ;<  saved=vase  bind:m  get-save
   =/  lens-state=lens-sync:t  lens:!<(state-8:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| ~]))
+::
+++  test-hosted-provision-preserves-an-explicit-lens-opt-out
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec & &)
+  =/  disable=json
+    (pairs:enjs:format ~[['enabled' %b |] ['expectedOwner' %s '~nec']])
+  ;<  *  bind:m
+    (do-poke %noun !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/lens/configure' `disable]))
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-hosted !>(`request:hosted`['prov' 'provision' [%o ~]]))
+  =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
+  ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(0))
+  ;<  saved=vase  bind:m  get-save
+  =/  lens-state=lens-sync:t  lens:!<(state-8:t saved)
+  (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| `~nec]))
 --
