@@ -116,10 +116,21 @@
   =/  log  (weld (scag 2 history) [event (slag 2 history)])
   (expect !>((gte (est-tokens:hp (replay log) ~ log ~) (add 900.146 10.000))))
 ++  test-instructions-and-memory-are-not-counted-twice
-  =/  v  (replay history)
   =/  body  (rap 3 (reap 8.000 'x'))
-  =/  changed  v(memory (~(put by memory.v) 'reference' body), system.config body)
-  (expect-eq !>((est-tokens:hp v ~ history ~)) !>((est-tokens:hp changed ~ history ~)))
+  =/  cfg  config
+  =/  with-sys  cfg(system body)
+  =/  log-with-sys=(list event:h)
+    :~  [%tool-completed 'call' 'http_fetch' 'new evidence']
+        [%llm-completed 2 %tool-calls [900.146 367] [%assistant '' ~[['call' 'http_fetch' '{}']]]]
+        [%llm-routed 2 with-sys]
+        [%llm-requested 2 %turn]
+        [%input-admitted [%user 'Read the evidence']]
+        [%config-replaced (pin:hl with-sys)]
+    ==
+  =/  v  (replay history)
+  =/  changed  (replay log-with-sys)
+  =.  memory.changed  (~(put by memory.changed) 'reference' body)
+  (expect-eq !>((est-tokens:hp v ~ history ~)) !>((est-tokens:hp changed ~ log-with-sys ~)))
 ++  test-context-report-labels-reported-usage
   =/  report  (context-report:cmd (replay history) ~ history)
   (expect !>((contains:failure report 'reported usage plus unmeasured context reserve')))

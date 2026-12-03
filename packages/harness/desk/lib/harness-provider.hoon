@@ -66,6 +66,7 @@
         ?~  route  ~
         ?.  ?&  =(%turn kind.event)  =(url.config url.u.route)
                 =(model.config model.u.route)
+                =(system.config system.u.route)
             ==
           ~
         `[at usage]

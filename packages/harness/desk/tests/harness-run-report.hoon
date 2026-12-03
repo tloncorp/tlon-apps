@@ -194,4 +194,38 @@
       (expect-eq !>(12) !>((lent p.runs)))
       (expect-eq !>(12) !>((lent p.called)))
   ==
+::
+++  test-context-lens-uses-routed-and-resolved-system-instructions
+  =/  suffix=@t  'This session is a Tlon conversation with ~zod at dm/~zod.'
+  =/  routed-cfg  *config:h
+  =.  routed-cfg  routed-cfg(model 'test-model', system (rap 3 'Routed defaults' '\0a\0a' suffix ~))
+  =/  later-defaults  *config:h
+  =.  later-defaults  later-defaults(model 'test-model', system 'Later defaults')
+  =/  session=session:h
+    :-  %-  flop
+        ^-  (list event:h)
+        :~  [%config-replaced [~ '' ~[%tlon]]]
+            [%prompt-suffix suffix]
+            [%input-received [0v1 [%acp 'owner'] ~ ~ ~2026.10.2 [%user 'Dispatched']]]
+            [%llm-requested 1 %turn]
+            [%llm-routed 1 routed-cfg]
+            [%llm-completed 1 %stop [10 5] [%assistant 'Done' ~]]
+            [%input-received [0v2 [%acp 'owner'] ~ ~ ~2026.10.3 [%user 'Undispatched']]]
+        ==
+    2
+  =/  system-preview
+    |=  id=input-id:h
+    ^-  json
+    =/  found  (need (read:report | session id later-defaults))
+    =/  sources  (field (field found 'context') 'sources')
+    ?>  ?=([%a ^] sources)
+    (field i.p.sources 'preview')
+  ;:  weld
+      %+  expect-eq
+        !>(`json`[%s (rap 3 'Routed defaults' '\0a\0a' suffix ~)])
+      !>((system-preview 0v1))
+      %+  expect-eq
+        !>(`json`[%s (rap 3 'Later defaults' '\0a\0a' suffix ~)])
+      !>((system-preview 0v2))
+  ==
 --
