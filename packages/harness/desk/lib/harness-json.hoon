@@ -78,7 +78,8 @@
 ++  session-config-json
   |=  [own=session-config:h in-use=config:h]
   ^-  json
-  =/  base  (config-json (fill:hl own in-use))
+  =/  filled  (fill:hl own in-use)
+  =/  base  (config-json filled(system system.in-use))
   ?>  ?=(%o -.base)
   =?  p.base  ?=(~ model.own)
     %-  malt
@@ -202,6 +203,16 @@
     :~  ['type' %s 'config']
         ::  Null while the session uses the default model.
         ['model' ?~(model.config.event ~ [%s model.u.model.config.event])]
+    ==
+      %prompt-pinned
+    %-  pairs:enjs:format
+    :~  ['type' %s 'prompt-pinned']
+        ['pinned' %b pinned.event]
+    ==
+      %prompt-suffix
+    %-  pairs:enjs:format
+    :~  ['type' %s 'prompt-suffix']
+        ['suffix' %s suffix.event]
     ==
       %cancelled
     %-  pairs:enjs:format
@@ -519,7 +530,13 @@
   =/  key=@t
     =/  raw  (given 'key')
     ?~(raw '' (so u.raw))
-  =/  own  ((ot ~[system+so tools+(ar json-grant)]) input)
+  =/  raw-system  (given 'system')
+  =/  system=@t
+    ?^  raw-system  (so u.raw-system)
+    ?>  ?=(^ in-use)
+    ''
+  =/  tools=(list tool-grant:h)  ((ar json-grant) (~(got by p.input) 'tools'))
+  =/  own  [system tools]
   =/  pinned
     %+  lien  `(list @t)`~['zdr' 'fallbacks' 'url' 'model' 'headers' 'max-context']
     |=(field=@t (~(has by p.input) field))
