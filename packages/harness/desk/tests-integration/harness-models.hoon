@@ -452,7 +452,38 @@
   =.  provider-keys.saved  (my ~[['openai' 'fixture-openai-key']])
   =/  want
     %-  lines
-    :~  'Connected providers:'  'anthropic (current, not connected)'  'openai'
+    :~  'anthropic (current, not connected)'  'Connected providers:'  'openai'
+        'Send /models <provider> to list its models.'
+    ==
+  ;<  ~  bind:m  (start saved)
+  ;<  *  bind:m  (send 'local' '/models')
+  ;<  after=current-state  bind:m  get-state
+  (ex-equal !>((last-reply after 'local')) !>(`want))
+::  The OpenAI API route is current but no credential is, and nothing else
+::  is connected.
+::
+++  test-a-current-provider-without-a-credential-and-nothing-connected-is-two-lines
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (on-route fixture 'local' openai-url)
+  =.  provider-keys.saved  ~
+  ;<  ~  bind:m  (start saved)
+  ;<  *  bind:m  (send 'local' '/models')
+  ;<  after=current-state  bind:m  get-state
+  %+  ex-equal  !>((last-reply after 'local'))
+  !>(`(lines ~['openai (current, not connected)' 'No providers are connected.']))
+::  A custom current provider's line comes first, before the connected ones.
+::
+++  test-a-custom-current-provider-line-comes-before-the-connected-providers
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (on-route fixture 'local' custom-url)
+  =.  provider-keys.saved  (my ~[['openai' 'fixture-openai-key']])
+  =/  want
+    %-  lines
+    :~  'custom (current, its models cannot be listed)'  'Connected providers:'  'openai'
         'Send /models <provider> to list its models.'
     ==
   ;<  ~  bind:m  (start saved)
@@ -595,9 +626,8 @@
     (ex-equal !>(reply.single) !>(`'openai has 1 page. Send /models openai.'))
   ;<  many=[reply=(unit @t) saved=current-state cards=(list card)]  bind:m
     (listing 'source' 'alice' 'many' '/models openai 4' (rows (ids 45)))
-  %+  ex-equal
-    !>((starts (fall reply.many '') 'openai has 3 pages. Send /models openai '))
-  !>(&)
+  %+  ex-equal  !>(reply.many)
+  !>(`'openai has 3 pages. Send /models openai 1-3.')
 ++  test-a-catalog-of-no-language-model-lists-no-models
   %-  eval-mare
   =/  m  (mare ,~)
