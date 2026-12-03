@@ -628,6 +628,21 @@
     (listing 'source' 'alice' 'many' '/models openai 4' (rows (ids 45)))
   %+  ex-equal  !>(reply.many)
   !>(`'openai has 3 pages. Send /models openai 1-3.')
+::  The reply alone is checked: how the page is recorded is not.
+::
+++  test-a-page-of-hundreds-of-digits-is-answered-as-out-of-range
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  want  'openai has 3 pages. Send /models openai 1-3.'
+  ;<  ~  bind:m  (start fixture)
+  ;<  asked=(list card)  bind:m
+    (hear 'source' 'alice' 'huge' (crip (weld "/models openai " (reap 600 '9'))))
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  *  bind:m  (respond r 200 (rows (ids 45)))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((last-reply after 'source')) !>(`want))
+  (ex-equal !>((lien (posts after 'source') |=(body=@t =(want body)))) !>(&))
 ++  test-a-catalog-of-no-language-model-lists-no-models
   %-  eval-mare
   =/  m  (mare ,~)
@@ -811,21 +826,22 @@
     (stop-between &)
   ==
 ::  /models, /stop, /models, with the catalogs answered in order, or the
-::  second first when .reversed.
+::  second first when .reversed. The two catalogs differ, so the list
+::  delivered is known to be the second command's.
 ::
 ++  stop-between
   |=  reversed=?
   =/  m  (mare ,~)
   ^-  form:m
-  =/  want  (lines ~['Models from openai:' 'openai/gpt-a'])
+  =/  want  (lines ~['Models from openai:' 'openai/gpt-b'])
   ;<  ~  bind:m  (start fixture)
   ;<  first=(list card)  bind:m  (hear 'source' 'alice' 'first' '/models openai')
   ;<  *  bind:m  (hear 'source' 'alice' 'stop' '/stop')
   ;<  second=(list card)  bind:m  (hear 'source' 'alice' 'second' '/models openai')
   ;<  a=http-card:renew  bind:m  (one first)
   ;<  b=http-card:renew  bind:m  (one second)
-  ;<  *  bind:m  (respond ?:(reversed b a) 200 (rows ~['gpt-a']))
-  ;<  *  bind:m  (respond ?:(reversed a b) 200 (rows ~['gpt-a']))
+  ;<  *  bind:m  ?.(reversed (respond a 200 (rows ~['gpt-a'])) (respond b 200 (rows ~['gpt-b'])))
+  ;<  *  bind:m  ?.(reversed (respond b 200 (rows ~['gpt-b'])) (respond a 200 (rows ~['gpt-a'])))
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((lists-said after 'source')) !>(~['/models openai']))
   (ex-equal !>((lists-posted after)) !>(~[['source-room' want]]))
