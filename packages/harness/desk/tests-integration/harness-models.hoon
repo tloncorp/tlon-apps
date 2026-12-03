@@ -796,8 +796,9 @@
   ;<  r=http-card:renew  bind:m  (one asked)
   ;<  *  bind:m  (prompt 1 'source' '/stop')
   ;<  stopped=current-state  bind:m  get-state
-  ::  The client's /stop reached the conversation.
-  ;<  ~  bind:m  (ex-equal !>((said stopped 'source')) !>(~['/stop']))
+  ::  The client's /stop reached the conversation; each ACP text block ends
+  ::  with a newline.
+  ;<  ~  bind:m  (ex-equal !>((said stopped 'source')) !>(~['/stop\0a']))
   ;<  *  bind:m  (respond r 200 (rows ~['gpt-a']))
   ;<  after=current-state  bind:m  get-state
   (ex-no-list after 'source')
@@ -958,7 +959,7 @@
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((requests out)) !>(`(list http-card:renew)`~))
   %+  ex-equal  !>((items-of after 'local'))
-  !>(`(list item:h)`~[[%user '/models openai 2'] [%assistant unavailable ~]])
+  !>(`(list item:h)`~[[%user '/models openai 2\0a'] [%assistant unavailable ~]])
 ::
 ::  Routes
 ::
@@ -1133,7 +1134,7 @@
   ^-  current-state
   =/  s=current-state  *current-state
   =/  cfg  builtin-config:policy
-  =.  defaults.s  cfg(tools ~)
+  =.  defaults.s  cfg(tools ~, url openai-url)
   =.  provider-keys.s  (my ~[['openai' 'fixture-openai-key']])
   =.  sessions.s
     %-  my
