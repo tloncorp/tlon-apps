@@ -18,6 +18,20 @@
   ^-  @ud
   ?.  =('http error ' (end 3^11 raw))  0
   (fall (rush (cut 3 [11 3] raw) dem) 0)
+::  +status: the HTTP status of a failure, or the code of the error a
+::  provider sent inside a 200 response, which +http-status cannot see
+::
+++  status
+  |=  raw=@t
+  ^-  @ud
+  =/  http  (http-status raw)
+  ?.  =(0 http)  http
+  ?.  =('provider error: ' (end 3^16 raw))  0
+  =/  error  (de:json:html (rsh 3^16 raw))
+  ?.  ?=([~ %o *] error)  0
+  =/  code  (~(get by p.u.error) 'code')
+  ?.  ?=([~ %n *] code)  0
+  (fall (rush p.u.code dem) 0)
 ::  A provider refused the request as too large for the model. Groq sends
 ::  its tokens-per-minute rate limit as a 413, so that wording never counts.
 ::

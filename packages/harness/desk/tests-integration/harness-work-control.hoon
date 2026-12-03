@@ -19,7 +19,7 @@
 ::
 ++  do-new
   |=  [session=@t saved=current-state]
-  (do-poke %harness-action !>(`action:h`[%new session defaults.saved]))
+  (do-poke %harness-action !>(`action:h`[%new session (pin:hl defaults.saved)]))
 ::
 ++  do-send
   |=  [session=@t text=@t]
@@ -155,7 +155,7 @@
   =/  saved=current-state  *current-state
   =.  welcome-seen.saved  1
   =.  defaults.saved  builtin-config:policy
-  =.  sessions.saved  (my ~[['social' [~[[%config-replaced defaults.saved]] 0]]])
+  =.  sessions.saved  (my ~[['social' [~[[%config-replaced (pin:hl defaults.saved)]] 0]]])
   =.  bindings.hands.saved
     %-  my
     ~[['binding' ['fixture' 'dm/alice' 'social' ~['alice'] &]]]
@@ -182,8 +182,8 @@
   =.  saved  saved(welcome-seen 1, defaults builtin-config:policy)
   =.  sessions.saved
     %-  my
-    :~  ['owner' [~[[%config-replaced defaults.saved]] 0]]
-        ['target' [~[[%config-replaced defaults.saved]] 0]]
+    :~  ['owner' [~[[%config-replaced (pin:hl defaults.saved)]] 0]]
+        ['target' [~[[%config-replaced (pin:hl defaults.saved)]] 0]]
     ==
   =.  projects.workspace.saved  (my ~[['project' ['Project' '' 1 ~ |]]])
   =.  tasks.workspace.saved

@@ -133,6 +133,22 @@
       (expect-eq !>(~) !>((get:w i.p.tools 'function')))
       (expect !>(?=(^ (get:w body 'system'))))
   ==
+++  test-native-turn-shows-the-answered-message-images-after-its-text
+  =/  hotdog  'https://storage.example.com/hotdog.png'
+  =/  v=view:h  *view:h
+  =.  config.v  cfg
+  =.  items.v  ~[[%user (rap 3 '[Image: ' hotdog ']' ~)]]
+  =/  messages
+    (need (get:w (payload-with-capture:hp v %turn ~ ~ | `'Recent posts') 'messages'))
+  =/  expected
+    %-  need
+    %-  de:json:html
+    %+  rap  3
+    :~  '[{"role":"user","content":[{"type":"text","text":"Recent posts"},'
+        '{"type":"text","text":"[Image: '  hotdog  ']"},'
+        '{"type":"image","source":{"type":"url","url":"'  hotdog  '"}}]}]'
+    ==
+  (expect-eq !>(expected) !>(messages))
 ++  test-continuations-do-not-cross-routes-models-or-compaction
   ^-  tang
   =/  cfg=config:h  cfg

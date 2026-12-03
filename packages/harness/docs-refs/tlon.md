@@ -444,13 +444,14 @@ or caches. Neither form grants access to other unpublished ship content.
 ## Models and failures
 
 Tlon uses the same providers and credentials as every other Harness client.
-New conversations snapshot **Settings → Defaults**. Changing defaults does not
-retroactively change an existing DM or thread.
+A conversation uses the model settings in **Settings → Defaults** from its next
+turn after they change, unless a model was set in it with `/model`; its
+instructions and tools are copied when it starts and stay its own.
 
-**Apply defaults to Tlon conversations** copies the default endpoint, model,
-headers, and context limit while preserving instructions, history, and tools.
-You can also edit each conversation's settings. Changes affect subsequent
-requests, not active or failed work. Send another message after fixing a failure.
+**Apply defaults to Tlon conversations** makes each conversation use the default
+model settings again, including later changes, while preserving instructions,
+history, and tools. You can also edit each conversation's settings. Changes
+affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
 Replies describe provider failures without exposing raw errors publicly.
 When the loop guard stops a turn, after four failed tool calls in a row or 24
@@ -506,7 +507,8 @@ reloads. Forgetting leaves historical copies. See
 ### One companion, scoped conversations
 
 The ship is the companion's identity. Contacts supplies its name and avatar;
-each conversation keeps its own instructions and model.
+each conversation keeps its own instructions, and its own model only when one
+was set in it.
 
 Preferences retain their source actor. Recall gives the owner's general
 preferences in every conversation, then the speaker's own.
@@ -617,6 +619,11 @@ ten seconds. Leases expire after thirty seconds if the adapter stops. Presence
 is presentation only: it neither admits work nor determines settlement.
 
 ## Images and storage
+
+An image in an incoming message reaches the conversation as text,
+`[Image: alt - url]`, or `[Image: url]` without alt text. On a model route
+that takes image input the turn's requests also show the image itself; see
+[Providers](architecture.md#providers).
 
 Standalone `![description](https://image-url)` lines become Story images in
 DMs, channels, and threads. Fenced examples stay literal. Images travel through
@@ -888,7 +895,9 @@ hand handles no message from its own ship.
   settings save has since dropped the cutoff of a ship that lost the access
   it was answered under. DM thread replies are not read: in a DM, the
   ship's newest top-level post is the one answered. The edited text of a channel
-  post is not read; the answer is to the text Activity reported.
+  post is not read; the answer is to the text Activity reported. The
+  message's files, videos and voice memos are read as any heard message's
+  are, so one that is only an attachment is answered too.
   It is let past the cutoff the grant sets, which still stops every earlier
   message and a later catch-up of this one, so it could not be read again:
   catch-up finds that message first and carries out an `/allow` only when
@@ -1206,6 +1215,19 @@ approval commands above, with these differences.
   roles change, the hand rechecks native read permissions and joins accessible
   channels that are not already joined. Role notifications do not grant chat
   participants any Harness permissions; disabled hands do not reconcile.
+- A heard message's files, videos and voice memos reach the model as lines
+  after its text, such as `[File: report.pdf (application/pdf, 1.5 MB) -
+  https://…]`, `[Video: clip.mp4 (video/mp4, 12s) - https://…]` and
+  `[Voice memo (12s): "transcript" - https://…]`, so a voice memo or file
+  sent alone is answered. Activity does not carry them: once a message is
+  heard, the hand reads the post's blob at its exact ID, and a channel
+  post's or reply's only while it is live and by the event's author. Only
+  `file`, `video` and `voicememo` v1 entries add lines, at most eight;
+  the metadata stamp every app message carries, cards, Lens pointers and
+  every other entry add nothing, and an attachment never makes a message
+  heard. Each field is put on one line and cut short, and a URL is shown
+  only when it is http(s) without credentials. A channel message with an
+  attachment is attributed to its speaker, so it is never a command.
 - Channels require a mention by default. Replies to the bot's own posts count
   as addressed; DMs do not require mentions. Neither does a group whose only
   members are the bot and the speaker: every message in a chat channel there

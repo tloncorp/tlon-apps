@@ -2,7 +2,7 @@
 ::  tests do. A provider's size rejection compacts and re-issues the turn in
 ::  the same event; these tests assert the emitted requests and settlement.
 /-  h=harness, *harness-store, renew=harness-oauth, ac=acp, r=harness-runner
-/+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
+/+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
     failure=harness-failure, context=harness-context, pw=harness-provider-wire,
     lcm=harness-lcm, hs=harness-session
 /=  head  /app/harness
@@ -92,7 +92,7 @@
   ^-  current-state
   =/  s  *current-state
   %=  s  defaults  cfg  local-mcp-seen  1  provider-keys  (my ~[['openrouter' 'fixture-key']])
-    sessions  (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
+    sessions  (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])
   ==
 ::  One completed exchange, so the planner has a cut to summarize.
 ::
@@ -103,7 +103,7 @@
   =/  log=(list event:h)
     :~  [%llm-completed 0 %stop [0 0] [%assistant reply ~]]
         [%input-admitted [%user question]]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   s(sessions (my ~[['fixture' [log 1]]]))
 ++  long-history
@@ -180,7 +180,7 @@
   =/  history=(list event:h)
     :~  [%llm-completed 0 %stop [0 0] [%assistant 'Earlier answer.' ~]]
         [%input-admitted [%user 'Earlier question.']]
-        [%config-replaced config]
+        [%config-replaced (pin:hl config)]
     ==
   ;<  *  bind:m  (setup initial(sessions (my ~[['fixture' [history 1]]])))
   ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
@@ -343,7 +343,7 @@
         ==
         [%tool-completed id 'current_time' (rap 3 (reap 100 'Ten bytes.'))]
     ==
-  =/  opening=(list event:h)  ~[[%config-replaced cfg] [%input-admitted [%user question]]]
+  =/  opening=(list event:h)  ~[[%config-replaced (pin:hl cfg)] [%input-admitted [%user question]]]
   =/  pending=(list event:h)  ~[[%llm-requested 7 %turn] [%llm-routed 7 cfg]]
   =/  batches=(list event:h)  (zing (turn (gulf 1 6) batch))
   =/  chronological=(list event:h)  :(weld opening batches pending)
@@ -360,6 +360,68 @@
   =/  again  (snag 0 (requests retried))
   ?>  =('turn' (kind again))
   (pure:m again)
+::  Size recovery acts for the turn it rescues: after the default moved to
+::  another provider during the turn, the summary request and the retried
+::  turn go where the turn is, on its zero-data-retention routing.
+::
+++  zdr-routing
+  !>(`(unit json)`[~ (need (de:json:html '{"zdr":true,"data_collection":"deny"}'))])
+++  test-size-recovery-stays-on-the-turns-provider-after-the-default-changes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  config
+  =.  zdr.cfg  &
+  =/  s  (history cfg (rap 3 (reap 40 'Earlier question with project detail. ')) (rap 3 (reap 40 'Earlier answer with project detail. ')))
+  =/  following=session-config:h  [~ system.cfg tools.cfg]
+  =.  sessions.s
+    %-  ~(run by sessions.s)
+    |=(=session:h session(log (snoc (snip log.session) [%config-replaced following])))
+  =/  elsewhere  cfg(url 'https://example.test/v1/chat/completions', model 'elsewhere', fallbacks ~, zdr |)
+  ;<  *  bind:m  (setup s)
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  first  (snag 0 (requests sent))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults elsewhere]))
+  ;<  compacting=(list card)  bind:m  (respond first too-large)
+  =/  summary  (snag 0 (requests compacting))
+  ;<  retried=(list card)  bind:m  (respond summary (answer 'Checkpoint.'))
+  =/  again  (snag 0 (requests retried))
+  ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.summary) !>(url.cfg))
+  ;<  ~  bind:m  (ex-equal !>((model summary)) !>('primary'))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
+  ;<  ~  bind:m  (ex-equal !>((kind again)) !>('turn'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.again) !>(url.cfg))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body again) 'provider')) zdr-routing)
+  (ex-equal !>((model again)) !>('primary'))
+::  A compaction the owner starts on an idle conversation is not a turn: an
+::  input sent while it runs starts its own turn on the default in force.
+::
+++  test-input-during-an-owner-compaction-starts-a-turn-on-the-current-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  config
+  =/  s  long-history
+  =/  following=session-config:h  [~ system.cfg tools.cfg]
+  =.  sessions.s
+    %-  ~(run by sessions.s)
+    |=(=session:h session(log (snoc (snip log.session) [%config-replaced following])))
+  =/  elsewhere  cfg(url 'https://example.test/v1/chat/completions', model 'elsewhere', fallbacks ~)
+  ;<  *  bind:m  (setup s)
+  ;<  compacting=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%compact 'fixture']))
+  =/  summary  (snag 0 (requests compacting))
+  ;<  sent=(list card)  bind:m  (do-send 'A new question')
+  ::  The default moves after the summary went out: the turn must not take
+  ::  the summary's route.
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults elsewhere]))
+  ;<  resumed=(list card)  bind:m  (respond summary (answer 'Checkpoint.'))
+  =/  first  (snag 0 (requests resumed))
+  ;<  ~  bind:m  (ex-equal !>(url.request.summary) !>(url.cfg))
+  ;<  ~  bind:m  (ex-equal !>((requests sent)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((kind first)) !>('turn'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.first) !>(url.elsewhere))
+  (ex-equal !>((model first)) !>('elsewhere'))
 ++  test-recovery-is-bounded-by-four-compactions
   %-  eval-mare
   =/  m  (mare ,~)
@@ -371,7 +433,7 @@
   ;<  fourth=http-card:renew  bind:m  (recover-once wire.third 'Checkpoint four.')
   ;<  last=(list card)  bind:m  (respond fourth too-large)
   ;<  log=(list event:h)  bind:m  get-log
-  =/  view  (play:hl log)
+  =/  view  (resolve-view:hs (play:hl log) *config:h)
   ::  Only the bound stops recovery: the planner still has a cut.
   =/  fifth
     %:  plan:context
@@ -406,7 +468,7 @@
     ?~  log  ~
     ?:  ?=(%checkpoint-completed -.i.log)  log
     $(log t.log)
-  =/  view  (play:hl compacted)
+  =/  view  (resolve-view:hs (play:hl compacted) *config:h)
   =/  saved  (sub (size rejected) (size (snag 0 (requests retried))))
   =/  reference  (rap 3 (reap (mul 2 saved) 'r'))
   ;<  ~  bind:m  (ex-equal !>((next:hs view ~ compacted ~)) !>(`(unit step:h)`[~ %turn ~]))
@@ -723,7 +785,7 @@
         [%llm-routed 1 cfg]
         [%llm-requested 1 %turn]
         [%input-admitted [%user 'Fetch the page']]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   =/  initial  (fixture cfg)
   ;<  *  bind:m  (setup initial(sessions (my ~[['fixture' [log 2]]])))
@@ -909,7 +971,7 @@
   =/  items  items:(play:hl log)
   ;<  configured=(list card)  bind:m
     %+  do-poke  %harness-action
-    !>(`action:h`[%config 'fixture' cfg(max-context 1.000.000)])
+    !>(`action:h`[%config 'fixture' (pin:hl cfg(max-context 1.000.000))])
   ;<  retried=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
   =/  again  (snag 0 (requests retried))
   ?>  ?=([[%halted *] *] halted)

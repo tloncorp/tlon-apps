@@ -2,8 +2,9 @@
 ::  Only ingress calls this module. Tool output and model-generated text are
 ::  never interpreted as commands. No credentials, I/O or execution authority.
 /-  h=harness
-/+  hp=harness-provider, failure=harness-failure, context=harness-context, memory=harness-memory,
-    policy=harness-defaults, routing=harness-model-routing, auth=harness-auth
+/+  hl=harness, hp=harness-provider, failure=harness-failure, context=harness-context,
+    memory=harness-memory, policy=harness-defaults, routing=harness-model-routing,
+    auth=harness-auth
 |%
 +$  command  [name=@t arg=@t]
 ++  whitespace
@@ -61,10 +62,10 @@
   :~  '/help — list commands\0a'
       '/status — model, tool grants and token usage\0a'
       '/model — show this conversation\'s model\0a'
-      '/model <id> — change model within the current provider\0a'
-      '/model <provider>/<id> — select a provider and model\0a'
-      '/model openrouter/<vendor>/<id> — select an OpenRouter model\0a'
-      '/model default — use the default provider and model\0a'
+      '/model <id> — set this conversation\'s model within the current provider\0a'
+      '/model <provider>/<id> — set this conversation\'s provider and model\0a'
+      '/model openrouter/<vendor>/<id> — set an OpenRouter model\0a'
+      '/model default — follow the default provider and model, including later changes\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
       '/memory [query|on|off] — inspect or control shared memory\0a'
@@ -137,7 +138,7 @@
   (rap 3 (provider-for-url:hp url.config) ' / ' model.config ~)
 ++  run
   |=  [parsed=command view=view:h defaults=config:h has-credential=$-(@t ?)]
-  ^-  [config=(unit config:h) body=@t]
+  ^-  [config=(unit session-config:h) body=@t]
   ?+  name.parsed  [~ 'Unknown command. Send /help for the available commands.']
     %help  [~ ?:(=('' arg.parsed) help 'Usage: /help')]
       %stop
@@ -148,18 +149,18 @@
     ==
   ::
       %model
-    ?:  =('' arg.parsed)  [~ (cat 3 'Model: ' (model-label config.view))]
-    =/  =config:h  config.view
+    ?:  =('' arg.parsed)
+      :-  ~
+      %+  rap  3
+      :~  'Model: '  (model-label config.view)
+          ?~(model.own.view ' (the default)' ' (set for this conversation)')
+      ==
     ?:  =('default' arg.parsed)
-      =.  config
-        %=  config
-          url  url.defaults
-          model  model.defaults
-          key  ''
-          headers  headers.defaults
-          max-context  max-context.defaults
-        ==
-      [`config (cat 3 'Using default model: ' (model-label config))]
+      :-  `own.view(model ~)
+      (cat 3 'Using the default model, including later changes: ' (model-label defaults))
+    ::  A change edits the conversation's own choice, starting from the model
+    ::  settings it would use next, never a turn's. The result is its own.
+    =/  =config:h  (fill:hl own.view defaults)
     =/  chars  (trip arg.parsed)
     =/  slash  (find "/" chars)
     =/  provider  ?~(slash '' (crip (scag u.slash chars)))
@@ -194,7 +195,7 @@
         model  model
         max-context  ?:(&(!switch =(model model.config)) max-context.config fallback-context:policy)
       ==
-    [`config (cat 3 'Model set to: ' (model-label config))]
+    [`own.view(model `(model-of:hl config)) (cat 3 'Model set to: ' (model-label config))]
   ==
 ++  advertised
   ^-  json

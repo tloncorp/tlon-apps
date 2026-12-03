@@ -22,7 +22,15 @@
   =/  frozen  migrated(schedules *(map @uv schedule-s0))
   =/  current  (envelope:storage !>(old))
   ;:  weld
-      (expect-eq !>(+.old) !>(+>+>.frozen))
+      ::  The shape of the logs changes; every other field is kept as it was.
+      (expect !>(=(+.old(sessions ~) +>+>.frozen(sessions ~))))
+      ::  Its model settings were the defaults', so it now uses the defaults.
+      %+  expect-eq
+        !>  ^-  (list event:h)
+            :~  [%input-admitted [%user 'Keep my work']]
+                [%config-replaced ~ system.config tools.config]
+            ==
+      !>  log:(~(got by sessions.current) 'retained')
       (expect-eq !>(~) !>(model-contexts.migrated))
       (expect-eq !>(current) !>((envelope:storage !>(current))))
   ==

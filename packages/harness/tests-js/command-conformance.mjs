@@ -75,10 +75,27 @@ try {
   const defaults = await client.call('harness/defaults')
   await prompt(sid, '/model default')
   config = await client.call('harness/session/config', { sessionId: sid })
-  for (const key of ['url', 'model', 'headers', 'max-context']) assert.deepEqual(config[key], defaults[key])
+  // A session that uses the defaults reads without model fields, so sending
+  // the record back with other tools keeps it on the defaults.
+  for (const key of ['zdr', 'fallbacks', 'url', 'model', 'headers', 'max-context']) assert.equal(key in config, false, key)
+  assert.deepEqual(config['model-in-use'], { url: defaults.url, model: defaults.model })
   assert.equal(config.system, 'Keep my instructions.')
   assert.deepEqual(config.tools, [])
-  await client.call('harness/session/configure', { sessionId: sid, config: { ...config, url, key: '' } })
+  await client.call('harness/session/configure', { sessionId: sid, config: { ...config, key: '', tools: ['web'] } })
+  config = await client.call('harness/session/config', { sessionId: sid })
+  assert.equal('model' in config, false)
+  assert.deepEqual(config.tools, ['web'])
+  // A new model alone keeps the rest of the settings in use, as /model does.
+  await client.call('harness/session/configure', { sessionId: sid, config: { ...config, key: '', model: 'partial-model' } })
+  config = await client.call('harness/session/config', { sessionId: sid })
+  assert.equal(config.model, 'partial-model')
+  for (const key of ['url', 'headers', 'fallbacks', 'zdr']) assert.deepEqual(config[key], defaults[key], key)
+  assert.equal(config['max-context'], 800000)
+  await client.call('harness/session/configure', { sessionId: sid, config: {
+    ...config, url, model: 'fixture-model', headers: [], 'max-context': 123456, key: '', tools: [],
+  } })
+  config = await client.call('harness/session/config', { sessionId: sid })
+  assert.equal(config.model, 'fixture-model')
 
   await client.pokeAgent('harness', 'harness-action', { send: { sid, text: '/status' } })
   await until('native command reply', async () => (await snapshot(sid)).entries.at(-1).body.startsWith('Model:'))

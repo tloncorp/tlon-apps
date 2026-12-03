@@ -30,6 +30,7 @@
 /+  migration=harness-tlon-migrate
 /+  permissions=harness-tlon-permissions
 /+  story=harness-tlon-story, input=harness-tlon-input
+/+  attachment=harness-tlon-attachment
 /+  paths=harness-tlon-paths
 /+  observe=harness-observe
 /+  lens-codec=harness-tlon-lens
@@ -3469,6 +3470,7 @@
   =/  heard
     %:  normalize-heard:p
       our.bowl  now.bowl  policy  addressed:(introduce event)  actor-owner  alone-with
+      attached
     ==
   ?~  heard  ?:((lth ~(wyt by jobs) 64) %room %hold)
   ?.  (room to.input.u.heard)  ?:(owner-only.u.heard %drop %hold)
@@ -3598,6 +3600,13 @@
   |=  [group=flag:gv who=@p]
   ^-  ?
   (alone-with:~(. io:membership bowl) group who)
+::  +attached: the files, videos and voice memos of the message .event
+::  names, as lines for the model; '' when it has none or cannot be read
+::
+++  attached
+  |=  event=incoming-event:v8:a
+  ^-  @t
+  (heard:attachment (fall (mole |.((event-blob:messenger event))) ~))
 ::  The owner's setup request, read from its receipt, and the event as
 ::  admitted: a channel setup request counts as addressed to the bot.
 ::
@@ -3631,7 +3640,7 @@
     (introduce event)
   =/  input=(unit input:t)
     %+  bind
-      (normalize-heard:p our.bowl now.bowl policy addressed actor-owner alone-with)
+      (normalize-heard:p our.bowl now.bowl policy addressed actor-owner alone-with attached)
     |=([=input:t ?] input)
   ?~  input  cor
   =?  text.u.input  ?=(^ introduction)  prompt.u.introduction
@@ -3646,7 +3655,7 @@
             (worded:workspace-plan text.u.input)
         ==
       ~
-    =/  blob  (mole |.((dm-blob:messenger event)))
+    =/  blob  (mole |.((event-blob:messenger event)))
     ?~(blob ~ (tap:workspace-plan u.blob))
   =?  text.u.input  ?=(^ tapped)
     =/  posts  (mole |.((dm-recent:messenger actor.u.input)))
@@ -4129,7 +4138,7 @@
   =/  event  (waiting-attempt who place floor)
   ?~  event  ~
   ?^  (approval-order u.event)  ~
-  =/  heard  (normalize-owned:p our.bowl now.bowl policy u.event actor-owner)
+  =/  heard  (waiting-heard u.event)
   ?~  heard  ~
   ::  A settings save drops the cutoff of a ship that lost its access and
   ::  has no conversation left, so .floor need not stop a message an earlier
@@ -4162,12 +4171,21 @@
   =/  event  (need (supported:activity-read event.u.found))
   ::  The newest attempt is the one answered: one the bot cannot take, as one
   ::  too long, leaves no older one to answer in its place.
-  =/  heard  (normalize-owned:p our.bowl now.bowl policy event actor-owner)
+  =/  heard  (waiting-heard event)
   ?~  heard  ~
   ::  Activity outlives a deleted message.
   =/  held  (written:~(. history-read bowl) to.u.heard (posted-at:continuity event))
   ?.  &(?=(^ held) live.u.held)  ~
   `event
+::  +waiting-heard: .event judged with the attachment lines +admit hears
+::  in it, so a waiting message that is only an attachment is answered
+::
+++  waiting-heard
+  |=  event=incoming-event:v8:a
+  ^-  (unit input:t)
+  %+  bind
+    (normalize-heard:p our.bowl now.bowl policy event actor-owner |=(* |) attached)
+  |=([=input:t ?] input)
 ::  +answered: whether a job here holds the input from source .event, or
 ::  the head has taken it, under any binding
 ::
@@ -4493,7 +4511,7 @@
 ::
 ++  saved-config
   |=  sid=@t
-  ^-  (unit config:h)
+  ^-  (unit session-config:h)
   ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)  ~
   =/  listed=json
     .^(json %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/sessions/json)
@@ -4503,7 +4521,7 @@
     .^  [revision=@ud view=view:h next=(unit step:h)]  %gx
       /(scot %p our.bowl)/harness/(scot %da now.bowl)/head/[sid]/noun
     ==
-  `config.view.found
+  `own.view.found
 ::
 ++  start-route
   |=  sid=@t
@@ -4530,7 +4548,10 @@
   =/  defaults=json
     .^(json %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/defaults/json)
   ?>  ?=(%o -.defaults)
-  =/  config  (json-config:hj [%o (~(put by p.defaults) 'key' [%s ''])])
+  ::  The conversation uses the default model, including later changes.
+  =/  config=session-config:h
+    =/  full  (json-config:hj [%o (~(put by p.defaults) 'key' [%s ''])])
+    [~ system.full tools.full]
   =.  tools.config  (lane-tools u.lane tools.config)
   =.  lanes  (~(put by lanes) sid u.lane(tools tools.config))
   =/  place=@t

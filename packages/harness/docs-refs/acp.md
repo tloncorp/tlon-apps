@@ -35,10 +35,10 @@ hands use the same command interpreter; adapters do not implement command logic.
 | --- | --- |
 | `/help` | List commands and usage. |
 | `/status` | Show provider/model, the count of tool grants the turn can use, recorded token usage and a safe description of the last failure. |
-| `/model` | Show the conversation's provider and model. |
-| `/model <id>` | Change the model within the current provider. |
-| `/model <provider>/<id>` | Select a configured provider for this conversation. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
-| `/model default` | Copy the current default provider/model settings into this conversation. |
+| `/model` | Show the conversation's provider and model, and whether they are the default. |
+| `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it. |
+| `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
+| `/model default` | Use the default provider and model settings, including later changes to them. |
 | `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
 | `/compact` | Summarize older complete exchanges through the configured summary route; retain the recent turn and full transcript. |
 | `/memory [query]` | Inspect or search the memories this conversation sees. |
@@ -55,7 +55,15 @@ name is not an access check; the provider may reject it on the next real prompt.
 Selecting another model or provider sets the same 800,000-token context fallback as
 the settings client, even when the model's own window is known. A later catalog
 response can replace this fallback when capacity is known for the selected model
-and authentication route. `/model default` copies the default's context limit.
+and authentication route. `/model <id>` and `/model <provider>/<id>` keep the
+fallback models and zero-data-retention of the model the conversation would use
+next, and `/model <id>` its endpoint and headers too; `/model default` takes all
+of them, and the context limit, from the defaults at each turn. A turn is one
+incoming message through every model and tool call to its answer; it keeps the
+model settings its first answer request used, so a change made while it runs
+takes effect on the next turn. A summary request made before that first
+request, to bring the conversation under its context budget, uses the settings
+in force then.
 
 Snapshots expose selected shared memories as `memory: [{name, body}]`. Edits append
 `memory-set` events (`body: null` forgets) alongside the command reply.
@@ -143,12 +151,26 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/search/read` — `{kind, id, query, searchToken, revision?, offset?}`;
   bounded, read-only matched source content. Stale tokens and unavailable Notes
   content fail closed. Conversation source reading still uses corpus methods.
-- `harness/session/use-default-model` — adopt model defaults for an existing
-  session without changing its instructions or grants; does not retry work.
+- `harness/session/use-default-model` — make an existing session use the
+  default model settings, including later changes, without changing its
+  instructions or grants; does not retry work.
 - `harness/mcp/servers`
 - `harness/mcp/configure`
 - `harness/session/config`
-- `harness/session/configure`
+- `harness/session/configure` — the model fields (`zdr`, `fallbacks`, `url`,
+  `model`, `headers`, `max-context`) are optional. A call with `url`, `model`,
+  `headers` and `max-context` is complete and taken as written: a missing
+  `zdr` means off and missing `fallbacks` none. A call with only some of them
+  edits the model settings the session uses now (its own, or the defaults'):
+  the fields it leaves out are kept, it may not name another `url`, and
+  without `max-context` a different `model` gets the 800,000-token fallback,
+  as `/model <id>` does. Either way the session then keeps its own model
+  settings. Without any model field it uses the defaults', and a `key` is
+  refused. `harness/session/config` leaves them out for a session that uses
+  the defaults, and names the model in use in `model-in-use: {url, model}`, so
+  a record read and sent back keeps the session as it was. During a turn,
+  `model-in-use` is the turn's model, and the model fields show the choice the
+  next turn will use.
 - `harness/workspace` — editable artifacts, projects, proposals, tasks and
   owner-controlled publication; see [workspace actions](workspaces.md#interfaces-and-bounds).
 - `harness/session/rename`

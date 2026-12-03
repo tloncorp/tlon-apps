@@ -1,5 +1,6 @@
-::  Bootstrap policy, not core invariants. New sessions snapshot these defaults
-::  (or owner-configured defaults); changing them never rewrites a session.
+::  Bootstrap policy, not core invariants. New sessions copy the instructions
+::  and tools of these defaults (or owner-configured defaults) and use their
+::  model settings unless they set their own; changing them rewrites no session.
 /-  h=harness
 |%
 ++  acp-id  'harness'

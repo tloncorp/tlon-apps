@@ -15,14 +15,16 @@
 ::  +current-state to it and adds one step from the shape it replaces to
 ::  lib/harness-store. A shape, once released, is never edited.
 |%
-+$  current-state  state-2
-+$  any-state  $%(state-2 state-1 state-0)
-+$  state-2
-  $:  %2
++$  current-state  state-3
++$  any-state  $%(state-3 state-2 state-1 state-0)
+::  run_js is gone, and with it its running jobs and per-conversation time
+::  limits.
++$  state-3
+  $:  %3
       token-usage=month-usage:h:v1:hv
       owner-timezone=(unit @t)
       prompts=prompts:h:v1:hv
-      knowledge=state:memory:v1:hv
+      knowledge=state:memory:v2:hv
       model-contexts=model-contexts:h:v1:hv
       runners=state:runner:v1:hv
       model-defaults-set=$~(| ?)
@@ -45,10 +47,10 @@
       peer-budget-resets=(map @p @ud)
       peer-limits=(map @p @ud)
       summary-models=summary-models:h:v1:hv
-      corpus=state:corpus:v1:hv
+      corpus=state:corpus:v2:hv
       corpus-wake=(unit @da)
       modified=(map session-id:h:v1:hv @da)
-      sessions=(map session-id:h:v1:hv session:h:v1:hv)
+      sessions=(map session-id:h:v1:hv session:h:v2:hv)
       timers=(map [session-id:h:v1:hv @ta] timer:h:v1:hv)
       subs=(map session-id:h:v1:hv [parent=session-id:h:v1:hv call-id=@t])
       skills=(map @t skill:h:v1:hv)
@@ -72,8 +74,66 @@
       search-config=search-config:h:v1:hv
       search-requests=search-requests:h:v1:hv
   ==
-::  Before run_js was removed: its running jobs and per-conversation
-::  time limits.
+::  A session records its own model settings only when they were chosen in
+::  it, and the corpus's cached view holds the model settings of the turn
+::  under way.
++$  state-2
+  $:  %2
+      token-usage=month-usage:h:v1:hv
+      owner-timezone=(unit @t)
+      prompts=prompts:h:v1:hv
+      knowledge=state:memory:v2:hv
+      model-contexts=model-contexts:h:v1:hv
+      runners=state:runner:v1:hv
+      model-defaults-set=$~(| ?)
+      xai-auth=state:oauth:v1:hv
+      hosted=state:hosted:v1:hv
+      workspace=state:work:v1:hv
+      work-controls=state:wc:v1:hv
+      project-clients=state:pc:v1:hv
+      workspace-search=state:ws:v1:hv
+      workspace-notes=state:hn:v1:hv
+      schedules=(map @uv schedule:cron:v1:hv)
+      schedule-wake=(unit @da)
+      local-mcp-seen=@ud
+      local-mcp=(map [session-id:h:v1:hv @t] local-mcp-progress:h:v1:hv)
+      peer-receipts=(map [@p ask-id:h:v1:hv] peer-receipt:h:v1:hv)
+      peer-active=(map session-id:h:v1:hv [ship=@p id=ask-id:h:v1:hv])
+      remote-access=(map @p peer-access:h:v1:hv)
+      announced-access=(map @p peer-grant:h:v1:hv)
+      welcome-seen=@ud
+      peer-budget-resets=(map @p @ud)
+      peer-limits=(map @p @ud)
+      summary-models=summary-models:h:v1:hv
+      corpus=state:corpus:v2:hv
+      corpus-wake=(unit @da)
+      modified=(map session-id:h:v1:hv @da)
+      sessions=(map session-id:h:v1:hv session:h:v2:hv)
+      timers=(map [session-id:h:v1:hv @ta] timer:h:v1:hv)
+      subs=(map session-id:h:v1:hv [parent=session-id:h:v1:hv call-id=@t])
+      skills=(map @t skill:h:v1:hv)
+      staged=(map @t skill:h:v1:hv)
+      rehearsals=(map session-id:h:v1:hv @t)
+      peers=(map ship peer-grant:h:v1:hv)
+      peer-base=(unit config:h:v1:hv)
+      asks=(map ask-id:h:v1:hv [sid=session-id:h:v1:hv call-id=@t =ship])
+      serving=(map session-id:h:v1:hv (list [=ship id=ask-id:h:v1:hv]))
+      jobs=(map @ta [sid=session-id:h:v1:hv call-id=@t deadline=@da])
+      api-key=@t
+      acp-prompts=(map session-id:h:v1:hv [connection=connection-id:ac:v1:hv request-id=json cursor=@ud])
+      acp-through=(map connection-id:ac:v1:hv @ud)
+      provider-keys=(map @t @t)
+      model-requests=(map @ud [connection=connection-id:ac:v1:hv request-id=json])
+      next-model-request=@ud
+      defaults=config:h:v1:hv
+      mcp-servers=(map mcp-server-id:h:v1:hv mcp-server:h:v1:hv)
+      streams=(map [session-id:h:v1:hv @ud] stream-progress:store:v1:hv)
+      hands=state:hh:v1:hv
+      openai-auth=state:oauth:v1:hv
+      search-config=search-config:h:v1:hv
+      search-requests=search-requests:h:v1:hv
+      js-timeouts=(map session-id:h:v1:hv @dr)
+  ==
 +$  state-1
   $:  %1
       token-usage=month-usage:h:v1:hv
@@ -193,7 +253,7 @@
 ::  Persisted envelope accepted only by prompt-layer migration.
 +$  state-p0
   $:  %0
-      knowledge=state:memory
+      knowledge=state:memory:v1:hv
       model-contexts=model-contexts:h
       runners=state:runner
       model-defaults-set=$~(| ?)
@@ -216,10 +276,10 @@
       peer-budget-resets=(map @p @ud)
       peer-limits=(map @p @ud)
       summary-models=summary-models:h
-      corpus=state:corpus
+      corpus=state:corpus:v1:hv
       corpus-wake=(unit @da)
       modified=(map session-id:h @da)
-      sessions=(map session-id:h session:h)
+      sessions=(map session-id:h session:h:v1:hv)
       timers=(map [session-id:h @ta] timer:h)
       subs=(map session-id:h [parent=session-id:h call-id=@t])
       skills=(map @t skill:h)
@@ -248,12 +308,12 @@
 ::  The head's shape before a recurring schedule's run count became
 ::  optional. Persisted envelope accepted only by schedule migration.
 +$  state-s0
-  $_  [%0 knowledge=*state:memory =>(*state-m0 +)]
+  $_  [%0 knowledge=*state:memory:v1:hv =>(*state-m0 +)]
 ::  The head's shape before the capture scheduler, which added bookkeeping
 ::  without rewriting saved facts, jobs, requests, usage or conversation
 ::  state.
 +$  state-before-maintenance
-  $_  [%0 knowledge==>(*state:memory +) =>(*state-m0 +)]
+  $_  [%0 knowledge==>(*state:memory:v1:hv +) =>(*state-m0 +)]
 ::  The schedule record saved by every shape before state-p0: remaining was a
 ::  bare count. Frozen, so a change to the current record cannot change what
 ::  an older save decodes as.
@@ -305,10 +365,10 @@
       peer-budget-resets=(map @p @ud)
       peer-limits=(map @p @ud)
       summary-models=summary-models:h
-      corpus=state:corpus
+      corpus=state:corpus:v1:hv
       corpus-wake=(unit @da)
       modified=(map session-id:h @da)
-      sessions=(map session-id:h session:h)
+      sessions=(map session-id:h session:h:v1:hv)
       timers=(map [session-id:h @ta] timer:h)
       subs=(map session-id:h [parent=session-id:h call-id=@t])
       skills=(map @t skill:h)
@@ -358,10 +418,10 @@
       peer-budget-resets=(map @p @ud)
       peer-limits=(map @p @ud)
       summary-models=summary-models:h
-      corpus=state:corpus
+      corpus=state:corpus:v1:hv
       corpus-wake=(unit @da)
       modified=(map session-id:h @da)
-      sessions=(map session-id:h session:h)
+      sessions=(map session-id:h session:h:v1:hv)
       timers=(map [session-id:h @ta] timer:h)
       subs=(map session-id:h [parent=session-id:h call-id=@t])
       skills=(map @t skill:h)
@@ -410,10 +470,10 @@
       peer-budget-resets=(map @p @ud)
       peer-limits=(map @p @ud)
       summary-models=summary-models:h
-      corpus=state:corpus
+      corpus=state:corpus:v1:hv
       corpus-wake=(unit @da)
       modified=(map session-id:h @da)
-      sessions=(map session-id:h session:h)
+      sessions=(map session-id:h session:h:v1:hv)
       timers=(map [session-id:h @ta] timer:h)
       subs=(map session-id:h [parent=session-id:h call-id=@t])
       skills=(map @t skill:h)
@@ -463,10 +523,10 @@
       peer-budget-resets=(map @p @ud)
       peer-limits=(map @p @ud)
       summary-models=summary-models:h
-      corpus=state:corpus
+      corpus=state:corpus:v1:hv
       corpus-wake=(unit @da)
       modified=(map session-id:h @da)
-      sessions=(map session-id:h session:h)
+      sessions=(map session-id:h session:h:v1:hv)
       timers=(map [session-id:h @ta] timer:h)
       subs=(map session-id:h [parent=session-id:h call-id=@t])
       skills=(map @t skill:h)
