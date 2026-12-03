@@ -39,13 +39,13 @@
 ++  stopping
   |=  text=@t
   =(`[name='stop' arg=''] (parse text))
-::  Commands that change the conversation rather than read it: its model,
-::  history, memory or work.
+::  Commands only the owner may use: those that change the conversation's
+::  model, history, memory or work, and the provider and model lists.
 ++  changing
   |=  parsed=command
   ^-  ?
   ?+  name.parsed  |
-    ?(%compact %remember %forget %work)  &
+    ?(%compact %remember %forget %work %models)  &
     %model  !=('' arg.parsed)
     %memory  |(=('on' arg.parsed) =('off' arg.parsed))
   ==
@@ -147,8 +147,13 @@
         'Usage: /stop'
     ==
   ::
+      %models
+    ?:  =('' arg.parsed)  [~ (providers-reply config.view has-credential)]
+    [~ models-usage]
+  ::
       %model
     ?:  =('' arg.parsed)  [~ (cat 3 'Model: ' (model-label config.view))]
+    ?:  =('list' arg.parsed)  [~ (providers-reply config.view has-credential)]
     =/  =config:h  config.view
     ?:  =('default' arg.parsed)
       =.  config
@@ -189,6 +194,32 @@
       ==
     [`config (cat 3 'Model set to: ' (model-label config))]
   ==
+++  listable  `(list @t)`~['anthropic' 'openai' 'openrouter' 'xai']
+++  models-usage  'Usage: /models [provider] [page|all]'
+::  A provider is connected if either its API key or its subscription is.
+++  connected
+  |=  [provider=@t has-credential=$-(@t ?)]
+  ^-  ?
+  |((has-credential provider) (has-credential (cat 3 provider '-device')))
+::  A current provider whose models cannot be listed here leads the reply.
+++  providers-reply
+  |=  [=config:h has-credential=$-(@t ?)]
+  ^-  @t
+  =/  current  (provider-for-url:hp url.config)
+  =/  lead=(list @t)
+    ?.  (lien listable |=(name=@t =(name current)))
+      ~[(cat 3 current ' (current, its models cannot be listed)')]
+    ?:  (connected current has-credential)  ~
+    ~[(cat 3 current ' (current, not connected)')]
+  =/  names  (skim listable |=(name=@t (connected name has-credential)))
+  =/  lines=(list @t)
+    ?~  names  ~['No providers are connected.']
+    :-  'Connected providers:'
+    %+  snoc
+      %+  turn  names
+      |=(name=@t ?:(=(name current) (cat 3 name ' (current)') name))
+    'Send /models <provider> to list its models.'
+  (rap 3 (join '\0a' (weld lead lines)))
 ::  The route selecting .provider would use. The conversation's own provider
 ::  keeps its current route. Another takes its subscription when that is
 ::  connected, unless the defaults use its API key and the key is saved.
