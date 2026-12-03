@@ -152,7 +152,7 @@
   =.  data  [['duration_ms' (elapsed start now.bowl)] ['outcome' %s outcome] data]
   =/  report=span:l  [id span-id `(root-id id) name start now.bowl data]
   :~  (~(span logs bowl /telemetry) report)
-      (tell bowl sid %info name [(trace-field id) data])
+      (tell bowl sid %info (identified name span-id) [(trace-field id) data])
   ==
 ++  model-end
   |=  [=bowl:gall sid=@t run=open-turn req=@ud outcome=@t]

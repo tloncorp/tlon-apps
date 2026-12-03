@@ -372,10 +372,11 @@ node tests-js/run-health.mjs http://127.0.0.1:9090 zod.cookie http://127.0.0.1:9
 ```
 
 The tracing fixture follows repeated ACP prompts from Loki to distinct Tempo
-traces. It also checks HTTP 402 and 429 responses, a rejected calculation and
-an asynchronous HTTP tool call. The native `harness-model-routing` suite feeds
-the head a 429 and a successful backup response, then checks that both attempts
-have distinct span IDs and share the completed turn as their parent.
+traces. It also checks HTTP 402 and 429 responses, two rejected calculations in
+one tool batch and an asynchronous HTTP tool call. The native
+`harness-model-routing` suite feeds the head a 429 and a successful backup
+response, then checks that both attempts have distinct span IDs and share
+the completed turn as their parent.
 
 The health fixture uses a second ship to send messages and exercises scheduled
 prompts, intentional silence and an execution failure. It queues a second DM

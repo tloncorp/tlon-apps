@@ -34,6 +34,7 @@ const model = createServer(async (req, res) => {
     res.end(JSON.stringify({
       choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: '', tool_calls: [
         { id: 'PRIVATE_CALL_ID', type: 'function', function: { name: 'calculate', arguments: '{"operation":"PRIVATE_OPERATION","values":[2]}' } },
+        { id: 'PRIVATE_SECOND_CALL_ID', type: 'function', function: { name: 'calculate', arguments: '{"operation":"PRIVATE_OPERATION","values":[2]}' } },
         { id: 'PRIVATE_FETCH_ID', type: 'function', function: { name: 'http_fetch', arguments: JSON.stringify({ url: `http://127.0.0.1:${model.address().port}/tool` }) } },
       ] } }], usage: { prompt_tokens: 30, completion_tokens: attempts },
     }))
@@ -105,7 +106,7 @@ try {
       index + 1, log.request, log.trace_id,
       Number(BigInt(span.endTimeUnixNano) - BigInt(span.startTimeUnixNano)) / 1e6)
   }
-  for (const [prompt, outcomes] of [['Billing.', ['credits']], ['Rate limit.', ['rate-limit']], ['Tool.', ['error', 'success', 'success', 'success']]]) {
+  for (const [prompt, outcomes] of [['Billing.', ['credits']], ['Rate limit.', ['rate-limit']], ['Tool.', ['error', 'error', 'success', 'success', 'success']]]) {
     scenario = prompt
     const since = Date.now()
     const request = client.call('session/prompt', { sessionId: sid, prompt: [{ type: 'text', text: prompt }] })
@@ -125,7 +126,7 @@ try {
     assert.ok(!JSON.stringify(children).includes('PRIVATE_'))
     const tools = children.filter(span => span.name === 'harness.tool.execution').map(attributes)
     if (prompt === 'Tool.') {
-      assert.deepEqual(tools.map(attrs => attrs.tool).sort(), ['calculate', 'http_fetch'])
+      assert.deepEqual(tools.map(attrs => attrs.tool).sort(), ['calculate', 'calculate', 'http_fetch'])
       assert.equal(activeTool.trace_id, row.trace_id)
       assert.ok(Number(tools.find(attrs => attrs.tool === 'http_fetch').duration_ms) > 0)
     }
@@ -140,7 +141,7 @@ try {
     }
     console.log(prompt, row.execution, row.trace_id, outcomes.join(', '))
   }
-  for (const [expr, expected] of [[queries.attempts, { success: 4, credits: 1, 'rate-limit': 1 }], [queries.toolFailures, { calculate: 1 }]]) {
+  for (const [expr, expected] of [[queries.attempts, { success: 4, credits: 1, 'rate-limit': 1 }], [queries.toolFailures, { calculate: 2 }]]) {
     await until('dashboard counts', async () => {
       const rows = await instant(expr, start)
       const actual = Object.fromEntries(rows.map(row => [row.tool || row.outcome, row.value]))
