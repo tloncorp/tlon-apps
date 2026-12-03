@@ -4129,7 +4129,12 @@
   =.  next-model-request  +(next-model-request)
   =.  model-requests
     (~(put by model-requests) request [connection request-id])
-  [~[(model-list-card request u.provider u.url)] state]
+  =/  credential=@t
+    ?:  (xai-route:auth u.url)  'xai-device'
+    ?.  =('openai' u.provider)  u.provider
+    ?:  (device-route:auth u.url)  'openai-device'
+    'openai'
+  [~[(model-list-card /models/(scot %ud request) credential u.url)] state]
 ::
 ++  acp-session-rename
   |=  rpc=acp-request
@@ -5809,25 +5814,20 @@
       $(remaining t.remaining, cards (weld cards recorded))
 ::
 ++  model-list-card
-  |=  [req=@ud provider=@t url=@t]
+  |=  [=wire credential=@t url=@t]
   ^-  card
-  =/  credential=@t
-    ?:  (xai-route:auth url)  'xai-device'
-    ?.  =('openai' provider)  provider
-    ?:  (device-route:auth url)  'openai-device'
-    'openai'
   =/  key  (provider-key credential)
   =/  headers=header-list:http  ~[['accept' 'application/json']]
-  =?  headers  |(=('anthropic' provider) =('anthropic-device' provider))
+  =?  headers  |(=('anthropic' credential) =('anthropic-device' credential))
     [['anthropic-version' '2023-06-01'] headers]
-  =?  headers  =('anthropic-device' provider)
+  =?  headers  =('anthropic-device' credential)
     [['anthropic-beta' 'oauth-2025-04-20'] headers]
   =?  headers  !=('' key)
-    [?:(=('anthropic' provider) ['x-api-key' key] ['authorization' (cat 3 'Bearer ' key)]) headers]
+    [?:(=('anthropic' credential) ['x-api-key' key] ['authorization' (cat 3 'Bearer ' key)]) headers]
   =/  account  (provider-key 'openai-account')
-  =?  headers  &(!=('' account) =('openai' provider) (device-route:auth url))
+  =?  headers  &(!=('' account) =('openai-device' credential))
     [['chatgpt-account-id' account] headers]
-  :*  %pass  `wire`[%models (scot %ud req) ~]
+  :*  %pass  wire
       %arvo  %i  %request  [%'GET' url headers ~]  *outbound-config:iris
   ==
 ::
