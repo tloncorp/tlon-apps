@@ -40,9 +40,25 @@
   %+  weld  /(scot %p our)/chat/(scot %da now)/v4/club/(scot %uv club)/writs
   /writ/id/(scot %p -.id)/(scot %ud +.id)/chat-writ-4
 ::
+++  group-exists
+  |=  flag=[@p @tas]
+  ^-  path
+  /(scot %p our)/groups/(scot %da now)/groups/(scot %p -.flag)/[+.flag]
+::
+++  group-seats
+  |=  flag=[@p @tas]
+  ^-  path
+  /(scot %p our)/groups/(scot %da now)/v2/groups/(scot %p -.flag)/[+.flag]/seats/ships/ships
+::
 ++  group-can-read
   |=  flag=[@p @tas]
   ^-  path
   %+  weld  /(scot %p our)/groups/(scot %da now)/v2/groups/(scot %p -.flag)/[+.flag]
   /channels/can-read/noun
+::
+++  group-can-write
+  |=  [flag=[@p @tas] nest=[kind=@tas ship=@p name=@tas] who=@p]
+  ^-  path
+  %+  weld  /(scot %p our)/groups/(scot %da now)/v2/groups/(scot %p -.flag)/[+.flag]
+  /channels/[kind.nest]/(scot %p ship.nest)/[name.nest]/can-write/(scot %p who)/noun
 --

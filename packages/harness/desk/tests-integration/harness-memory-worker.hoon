@@ -1,6 +1,7 @@
 ::  Drive the real head with fixture Iris responses; cards stay local.
 /-  h=harness, *harness-store, renew=harness-oauth
-/+  *test-agent, policy=harness-defaults, hl=harness, j=harness-provider-wire
+/+  *test-agent, policy=harness-defaults, hl=harness, j=harness-provider-wire,
+    mem=harness-memory
 /=  head  /app/harness
 |%
 ++  requests
@@ -10,8 +11,8 @@
   |=  c=card
   ^-((unit http-card:renew) ?:(?=([%pass [%llm *] %arvo %i %request *] c) `c ~))
 ++  fixture
-  ^-  state-0
-  =/  s  *state-0
+  ^-  current-state
+  =/  s  *current-state
   =/  cfg  builtin-config:policy
   =.  cfg
     cfg(url 'https://openrouter.ai/api/v1/chat/completions', model 'fixture', zdr &, tools ~)
@@ -34,7 +35,7 @@
 ::  Load saved state on ~zod at ~2026.10.7; every scry answers %.n.
 ::
 ++  setup
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.10.7)))
@@ -43,10 +44,10 @@
   (pure:m ~)
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::  Snapshot and restore everything, to branch two calls off one agent.
 ::
 ++  get-all
@@ -78,7 +79,7 @@
 ++  do-wake
   =/  m  (mare ,(list card))
   ^-  form:m
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   =/  at  (need wake.knowledge.saved)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
   (do-arvo /memory-work/(scot %da at) [%behn %wake ~])
@@ -95,11 +96,11 @@
   ;<  ~                bind:m  (setup fixture)
   ;<  *                bind:m  (do-turn 'Provisioning requires privacy.' 'Understood.')
   ;<  *                bind:m  do-wake
-  ;<  before=state-0   bind:m  get-state
+  ;<  before=current-state   bind:m  get-state
   ;<  ~                bind:m
     (jab-bowl |=(b=bowl b(now (add (need wake.knowledge.before) ~s1))))
   ;<  *                bind:m  (do-send 'second' 'Continue.')
-  ;<  after=state-0    bind:m  get-state
+  ;<  after=current-state    bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(?=(^ pending.knowledge.before)) !>(&))
   (ex-equal !>(wake.knowledge.after) !>(wake.knowledge.before))
 ++  disabled
@@ -110,10 +111,10 @@
   =.  due.dreaming.maintenance.knowledge.initial  ~
   ;<  ~                     bind:m  (setup initial)
   ;<  [* completed=(list card)]  bind:m  (do-turn 'Continue.' 'Reply.')
-  ;<  saved=state-0         bind:m  get-state
+  ;<  saved=current-state         bind:m  get-state
   ;<  =agent                bind:m  get-agent
   ;<  reloaded=(list card)  bind:m  (do-load agent `!>(saved))
-  ;<  after=state-0         bind:m  get-state
+  ;<  after=current-state         bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((requests completed)) !>(~))
   ;<  ~  bind:m  (ex-equal !>((requests reloaded)) !>(~))
   ;<  ~  bind:m  (ex-equal !>(wake.knowledge.after) !>(~))
@@ -127,21 +128,21 @@
   ;<  ~                     bind:m  (setup fixture)
   ;<  [sent=(list card) completed=(list card)]  bind:m
     (do-turn 'Provisioning requires privacy.' 'Understood.')
-  ;<  saved=state-0         bind:m  get-state
+  ;<  saved=current-state         bind:m  get-state
   ;<  working=(list card)   bind:m  do-wake
   =/  extraction  (snag 0 (requests working))
-  ;<  work-state=state-0    bind:m  get-state
+  ;<  work-state=current-state    bind:m  get-state
   ;<  *                     bind:m  (do-send 'first' 'Now continue the conversation.')
-  ;<  before=state-0        bind:m  get-state
+  ;<  before=current-state        bind:m  get-state
   =/  fact=@t
     '[{"name":"provisioning","revision":0,"text":"Provisioning requires privacy.","aliases":[],"general":false,"event":2,"quote":"requires privacy"}]'
   ;<  captured=(list card)  bind:m  (do-reply wire.extraction fact)
-  ;<  after=state-0         bind:m  get-state
+  ;<  after=current-state         bind:m  get-state
   ::  The fence and the cross-session turn both branch off the captured agent.
   ;<  pre=state             bind:m  get-all
   ;<  *                     bind:m
     (do-poke %harness-action !>(`action:h`[%fence 'first']))
-  ;<  fence-state=state-0   bind:m  get-state
+  ;<  fence-state=current-state   bind:m  get-state
   ;<  ~                     bind:m  (set-all pre)
   ;<  peek=cage             bind:m  (got-peek /x/memory/provisioning)
   =/  record  !<(json q.peek)
@@ -176,18 +177,18 @@
     (do-turn 'Provisioning requires privacy.' 'Understood.')
   ;<  working=(list card)   bind:m  do-wake
   =/  extraction  (snag 0 (requests working))
-  ;<  pending=state-0       bind:m  get-state
+  ;<  pending=current-state       bind:m  get-state
   ;<  reloaded=(list card)  bind:m  (do-load head `!>(pending))
-  ;<  restored=state-0      bind:m  get-state
+  ;<  restored=current-state      bind:m  get-state
   ;<  expired=(list card)   bind:m  do-wake
-  ;<  retry=state-0         bind:m  get-state
+  ;<  retry=current-state         bind:m  get-state
   ;<  late=(list card)      bind:m  (do-reply wire.extraction '[]')
-  ;<  after=state-0         bind:m  get-state
+  ;<  after=current-state         bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(sessions.after) !>(sessions.pending))
   ;<  ~  bind:m  (ex-equal !>(pending.knowledge.restored) !>(pending.knowledge.pending))
   ;<  ~  bind:m  (ex-equal !>(pending.knowledge.after) !>(~))
   ;<  ~  bind:m  (ex-equal !>(head.knowledge.after) !>(1))
-  ;<  ~  bind:m  (ex-equal !>(next.knowledge.after) !>(2))
+  ;<  ~  bind:m  (ex-equal !>(next.knowledge.after) !>(1))
   ;<  ~  bind:m  (ex-equal !>(knowledge.after) !>(knowledge.retry))
   ;<  ~  bind:m  (ex-equal !>((requests reloaded)) !>(~))
   ;<  ~  bind:m  (ex-equal !>((requests expired)) !>(~))
@@ -211,7 +212,7 @@
   ;<  ~  bind:m  (ex-equal !>(private-found) !>(~))
   (ex-equal !>(?=(^ public-found)) !>(&))
 ++  compaction-fixture
-  ^-  state-0
+  ^-  current-state
   =/  initial  fixture
   =/  cfg  defaults.initial
   =/  log=(list event:h)
@@ -248,30 +249,51 @@
   ^-  form:m
   =/  initial  compaction-fixture
   =?  disabled.knowledge.initial  =('off' mode)  (silt ~['first'])
+  ::  An owner's private fact that the capture sends as related.
+  =?  knowledge.initial  =('reloaded' mode)
+    =/  saved
+      %:  save:mem
+        everything:mem  knowledge.initial  'provisioning-archive'  0
+        [`'Provisioning requires privacy for archives.' ~ | & ['' 0v0 0 ~2026.10.7 '~zod']]
+      ==
+    ?>  ?=(%& -.saved)
+    p.saved
   ;<  ~                      bind:m  (setup initial)
   ;<  started=(list card)    bind:m
     (do-poke %harness-action !>(`action:h`[%compact 'first']))
   =/  request  (snag 0 (requests started))
-  ;<  dispatched=state-0     bind:m  get-state
+  ;<  dispatched=current-state     bind:m  get-state
   =?  barrier.knowledge.dispatched  =('forgotten' mode)  +(barrier.knowledge.dispatched)
   ;<  =agent                 bind:m  get-agent
-  ;<  *                      bind:m  (do-load agent `!>(dispatched))
+  ::  A reload fences proposals, and a summary only when related facts were
+  ::  sent with it.
+  =/  reload  |(=('off' mode) =('forgotten' mode) =('reloaded' mode))
+  ;<  *                      bind:m
+    ?.  reload  (pure:(mare ,(list card)) ~)
+    (do-load agent `!>(dispatched))
   ;<  completed=(list card)  bind:m
     (do-reply wire.request ?:(=('off' mode) 'Provision privately.' (compact-answer memories)))
-  ;<  after=state-0          bind:m  get-state
+  ;<  after=current-state          bind:m  get-state
   =/  view  (play:hl log:(~(got by sessions.after) 'first'))
   =/  text  q:(need body.request.request)
   =/  extra  (find "Memory evidence:" (trip text))
   =/  checkpoint
     %+  skim  log:(~(got by sessions.after) 'first')
     |=(e=event:h ?=(%checkpoint-completed -.e))
-  ?>  ?=(^ checkpoint)
   ;<  ~  bind:m  (ex-equal !>((lent (requests started))) !>(1))
   ;<  ~  bind:m  (ex-equal !>((requests completed)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by records.knowledge.after)) !>(expected))
+  ?:  =('reloaded' mode)
+    ;<  ~  bind:m  (ex-equal !>(?=(^ (find "archives" (trip text)))) !>(&))
+    ;<  ~  bind:m  (ex-equal !>(checkpoint) !>(~))
+    ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
+    ;<  ~  bind:m  (ex-equal !>(compactions.maintenance.knowledge.after) !>(~))
+    %+  ex-equal  !>(err.view)
+    !>(`'Memory access changed while this summary was in flight; the previous context was retained.')
+  ?>  ?=(^ checkpoint)
   ;<  ~  bind:m  (ex-equal !>(err.view) !>(~))
   ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
   ;<  ~  bind:m  (ex-equal !>(compactions.maintenance.knowledge.after) !>(~))
-  ;<  ~  bind:m  (ex-equal !>(~(wyt by records.knowledge.after)) !>(expected))
   ;<  ~  bind:m  (ex-equal !>(?=(^ extra)) !>(!=('off' mode)))
   ;<  ~  bind:m  (ex-equal !>(enabled.dreaming.maintenance.knowledge.after) !>(|))
   ;<  ~  bind:m  (ex-equal !>(wake.knowledge.after) !>(~))
@@ -284,6 +306,8 @@
   (eval-mare (compact-case 'on' [%s 'invalid'] 0))
 ++  test-compaction-capture-survives-reload-and-respects-forgetting
   (eval-mare (compact-case 'forgotten' compact-facts 0))
+++  test-a-summary-sent-with-a-related-fact-before-a-reload-is-discarded
+  (eval-mare (compact-case 'reloaded' compact-facts 1))
 ++  test-conversation-optout-keeps-compaction-tool-free-without-capture
   (eval-mare (compact-case 'off' compact-facts 0))
 --

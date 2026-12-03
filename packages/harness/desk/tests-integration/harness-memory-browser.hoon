@@ -23,7 +23,7 @@
 ::  frames below arrive on.
 ::
 ++  setup
-  |=  [now=@da saved=state-0]
+  |=  [now=@da saved=current-state]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
@@ -46,19 +46,19 @@
   (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::
 ::  One saved memory whose evidence names ~nec.
 ::
 ++  memory-fixture
-  ^-  state-0
-  =/  saved=state-0  *state-0
+  ^-  current-state
+  =/  saved=current-state  *current-state
   =.  saved  saved(defaults builtin-config:policy, local-mcp-seen 1)
   =/  =source:m  ['evidence' 0v1 7 ~2026.10.7 '~nec']
-  =/  seeded  (save:mem knowledge.saved 'project' 0 [`'Keep the plan clear.' ~ | | source])
+  =/  seeded  (save:mem everything:mem knowledge.saved 'project' 0 [`'Keep the plan clear.' ~ | | source])
   ?>  ?=(%& -.seeded)
   saved(knowledge p.seeded)
 ::
@@ -67,7 +67,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~                bind:m  (setup ~2026.10.7 memory-fixture)
-  ;<  before=state-0   bind:m  get-state
+  ;<  before=current-state   bind:m  get-state
   =/  params
     %-  pairs:enjs:format
     :~  ['name' %s 'project']  ['revision' %s '1']
@@ -76,7 +76,7 @@
     ==
   ;<  caz=(list card)  bind:m
     (do-frame connection (cat 3 'harness/memory/' operation) params)
-  ;<  after=state-0    bind:m  get-state
+  ;<  after=current-state    bind:m  get-state
   =/  reply  (response caz)
   =/  denied  ?=(^ (decode:admin connection))
   =/  write  &(!denied |(=('save' operation) =('forget' operation)))
@@ -90,7 +90,8 @@
     ;<  ~  bind:m  (ex-equal !>(revision.record) !>(2))
     ;<  ~  bind:m  (ex-equal !>(actor.source.value.record) !>('~zod'))
     ;<  ~  bind:m  (ex-equal !>(sid.source.value.record) !>(''))
-    (ex-equal !>(barrier.knowledge.after) !>(?:(=('forget' operation) 1 0)))
+    %+  ex-equal  !>(barrier.knowledge.after)
+    !>(?:(=('forget' operation) +(barrier.knowledge.before) barrier.knowledge.before))
   ;<  ~  bind:m  (ex-equal !>(?=(^ (get:j reply 'error'))) !>(denied))
   (ex-equal !>(?=(^ (get:j reply 'result'))) !>(!denied))
 ::
@@ -109,12 +110,12 @@
 ::
 ++  dreaming-fixture
   |=  [configure=? value=json]
-  ^-  state-0
-  =/  saved=state-0  *state-0
+  ^-  current-state
+  =/  saved=current-state  *current-state
   =.  saved  saved(defaults builtin-config:policy, local-mcp-seen 1)
   =/  seed
     %:  save:mem
-      knowledge.saved
+      everything:mem  knowledge.saved
       'retained'
       0
       [`'Retain this saved fact.' ~ | & ['' 0v0 0 ~2026.10.9 '~zod']]
@@ -139,16 +140,16 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~                bind:m  (setup ~2026.10.9 (dreaming-fixture configure value))
-  ;<  before=state-0   bind:m  get-state
+  ;<  before=current-state   bind:m  get-state
   =/  params  (pairs:enjs:format ~[['enabled' value]])
   =/  method
     ?:(configure 'harness/memory/dreaming/configure' 'harness/memory/dreaming')
   ;<  caz=(list card)  bind:m  (do-frame connection method params)
-  ;<  after=state-0    bind:m  get-state
+  ;<  after=current-state    bind:m  get-state
   ::  Reload the result to check the setting and its wake persist.
   ;<  =agent           bind:m  get-agent
   ;<  *                bind:m  (do-load agent `!>(after))
-  ;<  reloaded=state-0  bind:m  get-state
+  ;<  reloaded=current-state  bind:m  get-state
   =/  reply  (response caz)
   =/  denied  |(?=(^ (decode:admin connection)) &(configure !?=(%b -.value)))
   =/  enabled  &(!denied configure =([%b &] value))

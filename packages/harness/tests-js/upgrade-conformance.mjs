@@ -51,8 +51,12 @@ const baseline = {
 // Keys an older seeder may not emit. Checked when the manifest has them; a key
 // moves to the baseline once the seeder of every long-lived branch emits it.
 const newer = {
+  config: ['timezone'],
   tlon: ['dm.lane', 'dm.session', 'dm.hand', 'dm.address', 'dm.actors', 'dm.enabled'],
-  schedules: ['tlon.binding', 'tlon.actor', 'tlon.kind', 'tlon.state', 'tlon.prompt', 'tlon.schedule', 'tlon.destination'],
+  schedules: [
+    'tlon.binding', 'tlon.actor', 'tlon.kind', 'tlon.state', 'tlon.prompt', 'tlon.schedule', 'tlon.destination',
+    'cron.remaining',
+  ],
 }
 
 const sections = Object.keys(baseline)
@@ -87,6 +91,7 @@ async function values(ids) {
   const config = await client.call('harness/session/config', { sessionId: ids.session })
   const listed = (await client.call('session/list')).sessions.find((row) => row.sessionId === ids.session)
   const defaults = await client.call('harness/defaults')
+  const timezone = await client.call('harness/timezone')
   const summary = await client.call('harness/summary-models')
   const search = await client.call('harness/search')
   const peers = await client.call('harness/peers')
@@ -124,6 +129,7 @@ async function values(ids) {
     conversation: { name: listed?.title, ...fields('', config) },
     config: {
       'defaults.url': defaults.url, 'defaults.model': defaults.model, 'defaults.headers': defaults.headers, 'defaults.system': defaults.system,
+      timezone: timezone.timezone,
       ...fields('summary.compaction.', summary.compaction), ...fields('summary.lcm.', summary.lcm),
       'search.provider': search.provider, 'search.instance-url': search['instance-url'],
     },
@@ -146,6 +152,7 @@ async function values(ids) {
     schedules: {
       'cron.binding': cron?.sourceBinding, 'cron.actor': cron?.actor, 'cron.kind': cron?.kind, 'cron.state': cron?.state,
       'cron.prompt': cron?.prompt, 'cron.schedule': cron?.schedule, 'cron.destination': cron?.destination,
+      'cron.remaining': cron?.remaining,
       'timer.prompt': timer?.prompt, 'timer.every': timer?.every, 'timer.at': timer?.at,
       'tlon.binding': dmCron?.sourceBinding, 'tlon.actor': dmCron?.actor, 'tlon.kind': dmCron?.kind, 'tlon.state': dmCron?.state,
       'tlon.prompt': dmCron?.prompt, 'tlon.schedule': dmCron?.schedule, 'tlon.destination': dmCron?.destination,
@@ -240,6 +247,7 @@ async function seed() {
   await client.call('harness/defaults/configure', { config: {
     ...defaults, url, key: '', headers: headers('defaults'), model: `${id}-default-model`, system: `${id} default system`,
   } })
+  await client.call('harness/timezone/set', { timezone: 'America/Los_Angeles' })
   await client.call('harness/summary-models/configure', { models: { compaction: { ...compaction, key: '' }, lcm: { ...lcm, key: '' } } })
   await client.call('harness/search/configure', { config: { provider: 'searxng', 'instance-url': `http://127.0.0.1:1/${id}` } })
   const peers = await client.call('harness/peers')
@@ -272,6 +280,7 @@ async function seed() {
     conversation: { name: id, ...conversation },
     config: {
       'defaults.url': url, 'defaults.model': `${id}-default-model`, 'defaults.headers': headers('defaults'), 'defaults.system': `${id} default system`,
+      timezone: 'America/Los_Angeles',
       ...Object.fromEntries(provider.map((key) => [`summary.compaction.${key}`, compaction[key]])),
       ...Object.fromEntries(provider.map((key) => [`summary.lcm.${key}`, lcm[key]])),
       'search.provider': 'searxng', 'search.instance-url': `http://127.0.0.1:1/${id}`,
@@ -290,6 +299,7 @@ async function seed() {
     schedules: {
       'cron.binding': ids.binding, 'cron.actor': actor, 'cron.kind': 'reminder', 'cron.state': 'active',
       'cron.prompt': `${id} reminder`, 'cron.schedule': later, 'cron.destination': address,
+      'cron.remaining': 1,
       'timer.prompt': timer.prompt, 'timer.every': '~h2', 'timer.at': null,
       ...dm.schedules,
     },
@@ -359,7 +369,15 @@ try {
     console.log(JSON.stringify({ ok: true, mode, id, manifest: manifestPath }))
   } else {
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
-    compare(manifest.sections, await values(manifest.ids), process.env.UPGRADE_KEYS === 'all')
+    const upgraded = await values(manifest.ids)
+    compare(manifest.sections, upgraded, process.env.UPGRADE_KEYS === 'all')
+    // Every seeder makes a one-run reminder, so its count is checked even
+    // against a manifest from before the count was recorded.
+    assert.equal(upgraded.schedules['cron.remaining'], 1, 'the seeded reminder keeps its one run')
+    console.log(`schedules.cron.remaining: ${upgraded.schedules['cron.remaining']}`)
+    // The hand index is rebuilt at load: the open publications are still listed.
+    const open = (await hand.outbox()).map((row) => row.text).sort()
+    assert.deepEqual(open, [manifest.ids.pending, manifest.ids.claimed].sort(), 'outbox lists the pending and claimed publications')
     console.log(JSON.stringify({ ok: true, mode, id: manifest.id, sections }))
   }
 } finally { await client.close() }

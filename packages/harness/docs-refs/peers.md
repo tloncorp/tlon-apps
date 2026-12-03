@@ -9,6 +9,9 @@ Ames-authenticated ship identity and require permission from both ships.
 and returns its answer or error as a tool result. Requests have durable IDs and
 a Behn deadline; replies must come from the addressed ship. A serving turn
 stopped by the loop guard is answered "Remote work stopped before finishing."
+A turn in a conversation bound to the Tlon hand is not offered `ask_peer` or
+the direct peer tools, whatever its grants. A schedule keeps the tools it saved,
+so one that saved them still has them.
 
 Both ships check their current grants. Removing local trust stops further
 dispatch and rejects later results, but cannot undo accepted remote work.
@@ -55,6 +58,8 @@ access. New requests use current grants; running requests can lose access but
 cannot gain newly added tools. A peer other than the owner is never offered
 `tlon` or `run_js`, and its calls to either are refused; a grant that lists
 `tlon` or `code` for it is accepted and has no effect.
+A ship cannot be its own peer, even when it is the owner or is listed as a
+peer or trusted ship.
 
 ## Full-admin ownership
 

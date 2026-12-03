@@ -1,7 +1,8 @@
 ::  Transport-independent schedule validation and evidence projection.
 ::  No Gall effects or inference. The head commits each run before dispatch.
 /-  c=harness-cron, h=harness, hh=harness-hand
-/+  calendar=harness-cron, reminder=harness-reminder, hl=harness
+/+  calendar=harness-cron, reminder=harness-reminder, hl=harness,
+    hd=harness-hand, tz=harness-timezone
 |%
 ::
 ++  maintenance-needed
@@ -14,6 +15,18 @@
   ::  Reloads and consumed timer wakes must re-arm active jobs. Settled jobs
   ::  alone need no timer or read-triggered sweep; effects still authorize live.
   (lien ~(val by jobs) |=(job=schedule:c =(%active state.job)))
+::  +quiet: how a scheduled prompt's run says it has nothing to deliver. The
+::  head ends the run's instructions with it at dispatch.
+::
+++  quiet
+  ^-  @t
+  %+  rap  3
+  :~  '\0a\0aStaying quiet\0a'
+      'If this run has nothing to deliver, because the brief says to stay '
+      'silent or the condition it checks is not met, reply with exactly '
+      'NO_REPLY and nothing else. Nothing is posted then. Do not send an '
+      'empty reply, and do not post a note saying there is nothing to report.'
+  ==
 ::
 ++  job-value
   |=  job=schedule:c
@@ -44,7 +57,7 @@
   ^-  schedule:c
   ?>  ?=(%add -.action)
   ?>  enabled.source
-  ?>  (lien actors.source |=(actor=@t =(actor actor.action)))
+  ?>  (actor-allowed:hd actors.source actor.action)
   =/  =job:c
     %*  .  *job:c
       kind  kind.action
@@ -79,16 +92,17 @@
       pattern  *pattern:c
       prompt  text.fields
       next  at.time
-      remaining  1
+      remaining  `1
     ==
-  ::  Model work either runs once at an exact time or follows a UTC pattern.
+  ::  Model work either runs once at an exact time or follows a recurring pattern
+  ::  in UTC, an IANA timezone (DST-aware), or a fixed UTC offset.
   ?>  ?=(%o -.args)
   ?:  (~(has by p.args) 'at')
     =/  fields=[at=@t prompt=@t]
       %.  args
       %-  ot:dejs:format
       ~[at+so:dejs:format prompt+so:dejs:format]
-    ?>  &((gth (met 3 prompt.fields) 0) (lte (met 3 prompt.fields) 4.096))
+    ?>  &((gth (met 3 prompt.fields) 0) (lte (met 3 prompt.fields) max-prompt-bytes))
     =/  time  (parse:reminder at.fields now)
     %*  .  job
       timezone  timezone.time
@@ -96,45 +110,68 @@
       pattern  *pattern:c
       prompt  prompt.fields
       next  at.time
-      remaining  1
+      remaining  `1
     ==
-  =/  fields=[schedule=@t timezone=@t prompt=@t runs=@t]
+  =/  fields=[schedule=@t timezone=@t prompt=@t]
     %.  args
     %-  ot:dejs:format
     :~  schedule+so:dejs:format
         timezone+so:dejs:format
         prompt+so:dejs:format
-        runs+so:dejs:format
     ==
-  ?>  =('UTC' timezone.fields)
-  ?>  &((gth (met 3 prompt.fields) 0) (lte (met 3 prompt.fields) 4.096))
-  =/  runs  (number:calendar runs.fields)
-  ?>  &((gth runs 0) (lte runs 100))
+  ?>  &((gth (met 3 prompt.fields) 0) (lte (met 3 prompt.fields) max-prompt-bytes))
+  ::  runs is optional: a count limits the job, and without one it repeats
+  ::  until it is cancelled.
+  =/  runs  (bind (~(get by p.args) 'runs') count)
   =/  pattern  (parse:calendar schedule.fields)
+  =/  next-at  (need (zone-next pattern timezone.fields now))
   %*  .  job
-    timezone  'UTC'
+    timezone  timezone.fields
     expression  schedule.fields
     pattern  pattern
     prompt  prompt.fields
-    next  (need (next:calendar pattern now))
+    next  next-at
     remaining  runs
   ==
+::  A runs argument: a decimal string for a count from 1 to +max-runs.
+++  count
+  |=  value=json
+  ^-  @ud
+  =/  runs  (need (rush (so:dejs:format value) dem))
+  ?>  &((gth runs 0) (lte runs max-runs))
+  runs
+::  Listings give the count as a JSON number, which is exact only below
+::  2^53. This keeps it there; it is not a limit on recurring work, which
+::  without runs repeats until cancelled. Every minute, it lasts two years.
+++  max-runs  1.000.000
+++  max-prompt-bytes  8.192
+::
+++  zone-next
+  |=  [pattern=pattern:c timezone=@t after=@da]
+  ^-  (unit @da)
+  ?:  =('UTC' timezone)  (next:calendar pattern after)
+  =/  iana  (lookup:tz timezone)
+  ?^  iana  (next-in-zone:tz pattern u.iana after)
+  (next-at-offset:calendar pattern (offset:reminder timezone) after)
 ::
 ++  busy
-  |=  [job=job:c db=state:hh]
+  |=  [job=job:c ledger=indexed:hh]
   ^-  ?
+  =*  db  db.ledger
   ::  Reservation and admission evidence can arrive separately. Keep a
   ::  reserved input busy until its observation establishes execution state.
   ?:  &(?=(^ last.job) !(~(has by observations.db) u.last.job))  &
-  ?|  %+  lien  ~(val by observations.db)
-      |=  observation=observation:hh
-      ?&  =(run-sid.job binding.observation)
-          ?=(?(%queued %running) phase.observation)
+  %+  lien  ~(tap in open.index.ledger)
+  |=  id=input-id:h
+  =/  observation  (~(get by observations.db) id)
+  =/  publication  (~(get by outbox.db) id)
+  ?|  ?&  ?=(^ observation)
+          =(run-sid.job binding.u.observation)
+          ?=(?(%queued %running) phase.u.observation)
       ==
-      %+  lien  ~(val by outbox.db)
-      |=  publication=publication:hh
-      ?&  =(run-sid.job sid.publication)
-          ?=(?(%pending %claimed %uncertain) status.publication)
+      ?&  ?=(^ publication)
+          =(run-sid.job sid.u.publication)
+          ?=(?(%pending %claimed %uncertain) status.u.publication)
       ==
   ==
 ::
@@ -157,8 +194,9 @@
   ==
 ::
 ++  retryable
-  |=  [job=job:c db=state:hh]
+  |=  [job=job:c ledger=indexed:hh]
   ^-  ?
+  =*  db  db.ledger
   ?.  ?&  =(%prompt kind.job)
           ?=(?(%active %complete) state.job)
           ?=(^ last.job)
@@ -171,7 +209,7 @@
       =(%failed phase.u.observation)
       ?=(^ publication)
       =(%failure kind.u.publication)
-      !(busy job db)
+      !(busy job ledger)
   ==
 ::
 ++  retry-session
@@ -196,10 +234,11 @@
   &(?=(%hand -.source) =(binding binding.source))
 ::
 ++  clearable
-  |=  [job=job:c db=state:hh]
+  |=  [job=job:c ledger=indexed:hh]
   ^-  ?
-  ?.  |(=(%cancelled state.job) &(=(%complete state.job) =(0 remaining.job)))  |
-  ?:  (busy job db)  |
+  =*  db  db.ledger
+  ?.  |(=(%cancelled state.job) &(=(%complete state.job) =(`0 remaining.job)))  |
+  ?:  (busy job ledger)  |
   ?~  last.job  =(%cancelled state.job)
   =/  last  (~(get by observations.db) u.last.job)
   ?~  last  |
@@ -208,14 +247,17 @@
 ++  advance
   |=  [job=schedule:c input=@uv now=@da]
   ^-  schedule:c
-  ?>  &(=(%active state.job) (gth remaining.job 0))
+  ?>  =(%active state.job)
+  =/  left
+    %+  bind  remaining.job
+    |=(runs=@ud ?>((gth runs 0) (dec runs)))
   =.  job
     %*  .  job
-      remaining  (dec remaining.job)
+      remaining  left
       last  `input
     ==
-  ?:  =(0 remaining.job)  job(state %complete)
-  =/  next  (next:calendar pattern.job now)
+  ?:  =(`0 left)  job(state %complete)
+  =/  next  (zone-next pattern.job timezone.job now)
   ?~  next  job(state %complete)
   job(next (need next))
 ::
@@ -226,8 +268,9 @@
   ?~(found ~ `i.found)
 ::
 ++  one-json
-  |=  [id=@uv job=schedule:c db=state:hh]
+  |=  [id=@uv job=schedule:c ledger=indexed:hh]
   ^-  json
+  =*  db  db.ledger
   =/  observation  ?~(last.job ~ (~(get by observations.db) u.last.job))
   =/  publication  ?~(last.job ~ (~(get by outbox.db) u.last.job))
   %-  pairs:enjs:format
@@ -244,26 +287,26 @@
       ['destination' %s destination.job]
       ['prompt' %s prompt.job]
       ['next' %s (scot %da next.job)]
-      ['remaining' (numb:enjs:format remaining.job)]
+      ['remaining' ?~(remaining.job ~ (numb:enjs:format u.remaining.job))]
       ['state' %s state.job]
       ['reason' %s reason.job]
       ['lastInput' ?~(last.job ~ [%s (scot %uv u.last.job)])]
       ['execution' ?~(observation ~ [%s phase.u.observation])]
       ['delivery' ?~(publication ~ [%s status.u.publication])]
       ['evidenceAvailable' %b &]
-      ['clearable' %b (clearable (job-value job) db)]
-      ['retryable' %b (retryable (job-value job) db)]
+      ['clearable' %b (clearable (job-value job) ledger)]
+      ['retryable' %b (retryable (job-value job) ledger)]
   ==
 ::
 ++  list-json
-  |=  [jobs=(map @uv schedule:c) db=state:hh binding=(unit @t)]
+  |=  [jobs=(map @uv schedule:c) ledger=indexed:hh binding=(unit @t)]
   ^-  json
   :-  %a
   %+  murn  ~(tap by jobs)
   |=  [id=@uv job=schedule:c]
   ^-  (unit json)
   ?.  ?~(binding & =(u.binding binding.job))  ~
-  `(one-json id job db)
+  `(one-json id job ledger)
 ::
 ++  json-action
   |=  value=json

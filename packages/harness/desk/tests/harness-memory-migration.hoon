@@ -1,4 +1,4 @@
-/-  *harness-store, h=harness, m=harness-memory
+/-  *harness-store, h=harness, m=harness-memory, hv=harness-ver
 /+  *test, storage=harness-store, policy=harness-defaults, memory=harness-memory,
     browser=harness-memory-browser, j=harness-provider-wire
 |%
@@ -23,12 +23,17 @@
   =/  old  fixture
   =/  migrated  (envelope:storage !>(old))
   =/  db  knowledge.migrated
+  ::  The fixture saves no schedule or corpus; compare in the frozen types.
+  =/  frozen  migrated(schedules *(map @uv schedule-s0), corpus *state:corpus:v1:hv)
+  ::  Older shapes lack the token-usage ledger and the owner's timezone;
+  ::  compare without them.
+  =/  frozen  [%0 +>+.frozen]
   ;:  weld
-      (expect-eq !>(+.old) !>(+>.migrated))
+      (expect-eq !>(+.old) !>(+>+.frozen))
       (expect-eq !>(2) !>(~(wyt by records.db)))
-      (expect-eq !>(1) !>((lent (choose:memory db 'provisioning' 'operator'))))
-      (expect-eq !>(1) !>((lent (choose:memory db 'delivery' 'operator'))))
-      (expect-eq !>(~) !>((choose:memory db 'forgotten' 'operator')))
+      (expect-eq !>(1) !>((lent (choose:memory everything:memory db 'provisioning' 'operator'))))
+      (expect-eq !>(1) !>((lent (choose:memory everything:memory db 'delivery' 'operator'))))
+      (expect-eq !>(~) !>((choose:memory everything:memory db 'forgotten' 'operator')))
       (expect-eq !>(migrated) !>((envelope:storage !>(migrated))))
   ==
 ++  test-load-migrates-only-the-builtin-prompt-and-keeps-cursors-aligned
@@ -53,7 +58,7 @@
   =.  old  old(sessions (my ~[['first' [log 0]]]))
   =/  migrated  (envelope:storage !>(old))
   =/  db  knowledge.migrated
-  =/  names  (choose:memory db 'favorite-color' '~nec')
+  =/  names  (choose:memory everything:memory db 'favorite-color' '~nec')
   ?>  ?=(^ names)
   =/  record  (~(got by records.db) i.names)
   ;:  weld
@@ -94,11 +99,15 @@
       usage  [123 45]
       status  'Capture in flight'
     ==
-  =/  old=state-before-maintenance:storage  [%0 +.db +>.current]
+  =/  frozen  current(schedules *(map @uv schedule-s0), corpus *state:corpus:v1:hv)
+  ::  Older shapes lack the token-usage ledger and the owner's timezone;
+  ::  compare without them.
+  =/  frozen  [%0 +>+.frozen]
+  =/  old=state-before-maintenance:storage  [%0 +.db +>+.frozen]
   =/  restored  (envelope:storage !>(old))
   ;:  weld
       (expect-eq !>(db) !>(knowledge.restored))
-      (expect-eq !>(+>.current) !>(+>.restored))
+      (expect-eq !>(+>+>+.current) !>(+>+>+.restored))
       (expect-eq !>(restored) !>((envelope:storage !>(restored))))
   ==
 ++  test-reload-preserves-partial-capture-batches-and-their-log-boundaries

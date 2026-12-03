@@ -39,7 +39,7 @@ screen and `harness/session/config` show the saved list, not the tools an owner
 turn gets; `/status` reports the tools the turn can use.
 
 Long conversations are summarized automatically without deleting history.
-Relevant shared facts enter context automatically, and agents can search
+Relevant facts the conversation may see enter context automatically, and agents can search
 retained source material.
 You can choose separate models for summarization.
 
@@ -48,7 +48,7 @@ See [provider authentication](acp.md#provider-authentication) and
 
 ## Tools and permissions
 
-Tools depend on the conversation's permissions. `current_time` is always available.
+Tools depend on the conversation's permissions. `current_time` is always available (reporting local time and offset alongside UTC in the owner's private conversations when the owner timezone is configured, and UTC only in shared channels and other people's conversations whoever speaks). Direct owner turns also receive `set_timezone` to update the owner's IANA timezone.
 
 | Tool family | Access |
 | --- | --- |
@@ -64,8 +64,12 @@ Tools depend on the conversation's permissions. `current_time` is always availab
 | JavaScript | Opt-in execution with broad host access |
 
 Defaults enable broad ship, web, and Tlon access. Configure MCP servers and
-JavaScript separately. Review permissions before connecting external participants;
-access to a tool is not approval for every action it can perform.
+JavaScript separately. A Tlon conversation's turns are not offered Clay, skill
+authoring, Peers or the internal Workspace tool, whatever its grants, and a
+schedule made there does not save them. A schedule keeps the tools it saved
+when it was made, so one that saved them still has them. Review permissions
+before connecting external participants; access to a tool is not approval for
+every action it can perform.
 
 See [trust boundaries](architecture.md#trust-boundaries),
 [MCP configuration](integrations.md#mcp-client-configuration),
@@ -73,7 +77,8 @@ See [trust boundaries](architecture.md#trust-boundaries),
 
 ## Tlon
 
-The Tlon hand answers permitted DMs, channel mentions, and thread replies.
+The Tlon hand answers permitted DMs, channel mentions, and thread replies, and
+the owner without a mention in channels the owner or the bot hosts.
 The ship's Contacts profile supplies its name and avatar.
 
 The ship-wide `tlon` tool supports messages, search, reactions, profiles, groups,
@@ -111,8 +116,19 @@ and [companion workflows](companion.md).
   Revocation cannot retract an external write.
 - Tlon hooks can continue after a conversation or grant ends. Public content
   can be copied or cached elsewhere.
-- Recurring schedules use UTC, not local-time/DST rules. Schedules and
-  operational records have capacity limits.
+- Recurring schedules support IANA timezones (with daylight-saving rules from
+  the desk's tzdata table, as of IANA tzdata `2026e`; a bot keeps its desk's
+  rules until a new desk ships, so later rule changes such as `America/Havana`
+  in `2026f` lag until the table is regenerated), UTC, and fixed offsets (which
+  do not follow daylight saving). The owner timezone accepts names present in
+  the desk's IANA table, including `UTC` and compatibility aliases such as
+  `US/Pacific` and `Asia/Calcutta`; `GMT`, abbreviations such as `PST`, and
+  numeric offsets are rejected, and onboarding leaves it unset when the client
+  supplies an unsupported name. Schedules and operational records have
+  capacity limits.
+- Shared channels and non-owner conversations receive UTC only, whoever speaks;
+  a private owner turn or scheduled run with ship-wide `tlon` access can still
+  write local time into a channel if prompted to post there.
 - Local acknowledgement is not remote delivery or a read receipt. There is no
   cross-system exactly-once guarantee.
 

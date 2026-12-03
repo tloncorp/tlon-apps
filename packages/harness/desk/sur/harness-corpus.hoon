@@ -88,36 +88,4 @@
       queued=(set scope)
       count=@ud
   ==
-::  Persisted shapes accepted only by state migration from pre-facet builds.
-+$  record-v0
-  $:  kind=record-kind
-      role=@t
-      body=@t
-      source=(unit input-source:h)
-      sent=@da
-      author=@t
-  ==
-+$  conversation-v0
-  $:  sid=session-id:h
-      seen=(list event:h)
-      reverse=(list event:h)
-      forward=(list event:h)
-      incoming=(list event:h)
-      view=view:h
-      source=(unit input-source:h)
-      sent=@da
-      author=@t
-      records=(map @ud record-v0)
-      count=@ud
-  ==
-+$  state-v0
-  $:  index=index
-      names=(map session-id:h scope)
-      scopes=(map scope conversation-v0)
-      next=@uv
-      front=(list scope)
-      back=(list scope)
-      queued=(set scope)
-      count=@ud
-  ==
 --

@@ -42,6 +42,13 @@
   ^-  json
   =/  role  (str:w chat 'role')
   =/  content  (get:w chat 'content')
+  ::  A user message with images carries Chat Completions parts; its text
+  ::  parts are already native blocks.
+  ?:  &(=('user' role) ?=([~ %a *] content))
+    %-  pairs:enjs:format
+    :~  ['role' %s role]
+        ['content' %a (turn p.u.content image)]
+    ==
   ::  A matching continuation already contains the exact native block order.
   ?:  ?=([~ %a *] content)
     (pairs:enjs:format ~[['role' %s role] ['content' u.content]])
@@ -72,6 +79,15 @@
   %-  pairs:enjs:format
   :~  ['role' %s ?:(=('tool' role) 'user' role)]
       ['content' %a blocks]
+  ==
+++  image
+  |=  part=json
+  ^-  json
+  ?.  =('image_url' (str:w part 'type'))  part
+  =/  url  (str:w (need (get:w part 'image_url')) 'url')
+  %-  pairs:enjs:format
+  :~  ['type' %s 'image']
+      ['source' (pairs:enjs:format ~[['type' %s 'url'] ['url' %s url]])]
   ==
 ::  Parallel tool results belong to one user message, immediately after the
 ::  assistant's tool-use blocks. Adjacent user context follows those results.
@@ -161,7 +177,8 @@
     ==
   =/  stop  (str:w message 'stop_reason')
   ?>  !=('' stop)
-  ?>  |(!=('' text) !=(~ calls) =('max_tokens' stop))
+  ::  An end_turn with no text and no call is a complete, empty answer.
+  ?>  |(!=('' text) !=(~ calls) =('max_tokens' stop) =('end_turn' stop))
   =/  finish=@t
     ?:  =('tool_use' stop)  'tool_calls'
     ?:  =('max_tokens' stop)  'length'

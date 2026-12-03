@@ -32,9 +32,9 @@
   =/  m  (mare ,(list contact:ct))
   =/  n  (mare ,(list card))
   ^-  form:m
-  =/  saved=state-2:t  *state-2:t
+  =/  saved=state-8:t  *state-8:t
   =.  saved
-    %=  saved  owner-initialized  1  policy  [enabled `~zod ~ %mentions ~ ~]  watching  &
+    %=  saved  owner-initialized  1  policy  [enabled `~zod ~ %mentions ~ ~ ~ ~]  watching  &
       activity-through  ~2026.10.1
     ==
   ::  A stored profile already carries the current bot-info claim unless the
@@ -53,6 +53,8 @@
     |=  =path
     ^-  (unit vase)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(?=(^ contact))
+    ::  harness-tlon-steward covers the Steward lease.
+    ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  =(%$ (rear path))  `!>(&)
     ?:  ?=([%gx @ %contacts @ %v1 %self %contact-1 ~] path)
       ?~(contact ~ `!>(u.contact))

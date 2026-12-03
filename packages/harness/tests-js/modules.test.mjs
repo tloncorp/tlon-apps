@@ -56,8 +56,9 @@ test('permission synchronization is change-driven and trust reads stay small', a
 test('Tlon starts listening on install without overriding saved enable choices', async () => {
   const agent = await readFile(new URL('../desk/app/harness-tlon.hoon', import.meta.url), 'utf8')
   const init = agent.split('++  on-init\n')[1].split('\n++  on-save')[0]
-  assert.match(init, /policy \[& ~ ~ %mentions ~ ~\]/)
-  assert.match(init, /initialize-owner:cor[\s\S]+abet:boot:refresh-peers:cor/)
+  assert.match(init, /policy \[& ~ ~ %mentions ~ ~ ~ ~\]/)
+  assert.match(agent, /^\s+due  expire-approvals:cor$/m)
+  assert.match(init, /initialize-owner:cor[\s\S]+abet:boot:refresh-peers:due/)
   const reload = agent.split('++  on-load\n')[1].split('\n++  on-poke')[0]
   assert.doesNotMatch(reload, /policy \[|enabled\.policy\s+&/)
   const boot = agent.split('++  boot\n')[1].split('\n++  watch-head')[0]
@@ -81,7 +82,7 @@ test('pending DM requests from ships with access reconcile at boot and permissio
   const boot = agent.split('++  boot\n')[1].split('\n++  watch-head')[0]
   assert.match(boot, /\?\.  enabled\.policy  cor\s+=\.  cor  accept-granted-invitations/)
   const reconcile = agent.split('++  accept-granted-invitations\n')[1].split('\n++  accept-invitation')[0]
-  assert.match(reconcile, /granted-invitations:messenger \|=\(who=@p \?=\(\^ \(actor-grants who ~\)\)\)/)
+  assert.match(reconcile, /granted-invitations:messenger \|=\(who=@p \?=\(\^ \(place-grants who ~\)\)\)/)
   const configure = agent.split('++  configure\n')[1].split('\n++  agent')[0]
   assert.match(configure, /policy  updated-policy[\s\S]+schedule:accept-granted-invitations/)
   const maintenance = agent.split('++  maintain\n')[1].split('\n++  recover')[0]
@@ -104,7 +105,7 @@ test('client settlement consumes the core outcome instead of defining completion
   for (const name of ['settle-acp', 'settle-hands', 'settle-sub', 'settle-asks']) {
     const arm = agent.split(`++  ${name}\n`)[1]?.split('\n++  ')[0]
     assert.ok(arm, `Missing settlement boundary: ${name}`)
-    assert.match(arm, /outcome:hl/)
+    assert.match(arm, /outcome(?:-for)?:hl/)
     assert.doesNotMatch(arm, /rear items|pending\.v|wait\.v|\[\[%cancelled/)
   }
 })
@@ -201,7 +202,7 @@ test('scheduler maintenance is change-driven without caching effect authority', 
   }
   assert.doesNotMatch(inputs, /\.\^\(|acp-through|model-requests|streams/)
   assert.match(arm('poll-schedules'), /\(schedule-live job\)/)
-  assert.match(arm('execution-tools'), /\(schedule-live u\.scheduled\)/)
+  assert.match(arm('granted-tools-as'), /\(schedule-live u\.scheduled\)/)
   assert.match(head, /\[%x %cron-authority @ ~\][\s\S]*?\(schedule-live:hc u\.job\)/)
 })
 test('channel reconciliation uses self-role events and native live read authority', async () => {
@@ -219,12 +220,15 @@ test('channel reconciliation uses self-role events and native live read authorit
   assert.match(membership, /load\.net\.u\.channel/)
   assert.doesNotMatch(membership, /%behn|%iris|harness-provider|harness-store|%group-join/)
 })
-test('unpermissioned Tlon senders have a local audit, never an outbound denial', async () => {
+test('unpermissioned Tlon senders have a local audit and a card to the owner, never an answer', async () => {
   const adapter = await readFile(new URL('../desk/app/harness-tlon.hoon', import.meta.url), 'utf8')
-  const arm = adapter.split('++  record-denial\n')[1].split('\n++  ')[0]
-  assert.match(arm, /allowed:denial/)
-  assert.match(arm, /note 'permission-denied'/)
-  assert.doesNotMatch(arm, /%pass|publish|messenger|last-sent/)
+  const deny = adapter.split('++  deny-unpermissioned\n')[1].split('\n++  ')[0]
+  assert.match(deny, /allowed:denial/)
+  assert.match(deny, /note 'permission-denied'/)
+  assert.doesNotMatch(deny, /%pass|publish|messenger|last-sent/)
+  const ask = adapter.split('++  ask-owner\n')[1].split('\n++  ')[0]
+  assert.equal(ask.match(/publish/g).length, 1, 'one post per request')
+  assert.match(ask, /publish-story:messenger\s+\/approval\/[^\n]*\n\s+\[%dm u\.owner ~\]/, 'the post goes to the owner')
   assert.doesNotMatch(code('harness-tlon-denial'), /\+\+  message/)
 })
 test('native hook mutation subscribes before dispatch and waits beyond transport acknowledgement', async () => {
@@ -264,9 +268,9 @@ test('history pagination is bounded, read-only and follows current lane authorit
   assert.match(tool, /\(tool-authority request\)/)
   assert.match(tool, /\(tool-conversation request id\)/)
   assert.ok(tool.indexOf('(tool-authority request)') < tool.indexOf('(tool-conversation request id)'))
-  assert.match(conversation, /\(lane-grants u.lane ~\)/)
-  assert.ok(conversation.indexOf('(lane-grants u.lane ~)') < conversation.indexOf("=('tlon_history_page'"))
-  assert.match(conversation, /sham \[sid.request epoch.u.lane actor.u.lane to.u.lane name.call.request needle\]/)
+  assert.match(conversation, /\(lane-live sid.request \(scheduled sid.request\)\)/)
+  assert.ok(conversation.indexOf('(lane-live sid.request (scheduled sid.request))') < conversation.indexOf("=('tlon_history_page'"))
+  assert.match(conversation, /sham \[sid.request epoch.u.lane to.u.lane name.call.request needle\]/)
   assert.match(conversation, /load:~\(\. history-read bowl\) to.u.lane before/)
 })
 
@@ -279,8 +283,10 @@ test('Tlon addressing cannot become a second memory or command authority', () =>
 test('Tlon messages are driven by head facts and receipts, never maintenance wakes', async () => {
   const adapter = await readFile(new URL('../desk/app/harness-tlon.hoon', import.meta.url), 'utf8')
   const arm = (name) => adapter.split(`++  ${name}\n`)[1]?.split('\n++  ')[0]
-  assert.match(arm('on-arvo'), /maintain:cor/)
+  assert.match(adapter, /^\s+due  expire-approvals:cor$/m)
+  assert.match(arm('on-arvo'), /maintain:due/)
   assert.doesNotMatch(arm('maintain'), /reconcile|%claim|publish/)
+  assert.doesNotMatch(arm('expire-approvals'), /reconcile|%claim|publish/)
   assert.match(arm('agent'), /\[%head ~\]\s+\(agent-head wire sign\)/)
   assert.match(arm('agent-head'), /%fact[\s\S]*reconcile/)
   assert.match(arm('agent-hand'), /%receipt phase\)[\s\S]*attempt\.u\.delivery[\s\S]*reconcile\(deliveries/)
@@ -294,8 +300,8 @@ test('every inference turn names the operating ship from the bowl at dispatch', 
   const agent = await readFile(new URL('../desk/app/harness.hoon', import.meta.url), 'utf8')
   const dispatch = agent.split('++  llm-card\n')[1].split('\n++  ')[0]
   assert.match(dispatch, /identify:hp\s+view\s+kind\s+our\.bowl/)
-  assert.ok(dispatch.indexOf('identify:hp') < dispatch.indexOf('payload-with-capture:hp'), 'identity precedes encoding')
-  assert.equal((agent.match(/payload(?:-with-capture)?:hp /g) || []).length, 1, 'llm-card is the only encoding boundary')
+  assert.ok(dispatch.indexOf('identify:hp') < dispatch.indexOf('payload-with-images:hp'), 'identity precedes encoding')
+  assert.equal((agent.match(/payload(?:-with-images)?:hp\b/g) || []).length, 1, 'llm-card is the only encoding boundary')
   const identify = code('harness-provider').split('++  identify\n')[1].split('\n++  ')[0]
   assert.match(identify, /\?\.  =\(%turn kind\)  view/)
   assert.match(identify, /\(scot %p our\)/)
@@ -310,7 +316,7 @@ test('prompt cords escape newlines, not literal backslashes', async () => {
   }
   const adapter = await readFile(new URL('../desk/app/harness-tlon.hoon', import.meta.url), 'utf8')
   const start = adapter.split('++  start-route\n')[1].split('\n++  ')[0]
-  assert.match(start, /system\.config\n\s+'\\0a\\0aThis session is a Tlon conversation with '/)
+  assert.match(start, /system\.config\n\s+'\\0a\\0aThis session is a Tlon conversation '/)
 })
 test('Harness CI triggers on exactly the Tlon files the desk compiles against', async () => {
   const deps = await readFile(new URL('../desk-deps.yaml', import.meta.url), 'utf8')
@@ -321,4 +327,12 @@ test('Harness CI triggers on exactly the Tlon files the desk compiles against', 
     .map((match) => [...match[1].matchAll(/- "(desk\/[^"]*)"/g)].map((entry) => entry[1]).sort())
   assert.equal(lists.length, 2, 'expected pull_request and push path lists')
   for (const paths of lists) assert.deepEqual(paths, listed)
+})
+
+test('the head asks the ledger index which bindings name a session instead of walking them', async () => {
+  const agent = await readFile(new URL('../desk/app/harness.hoon', import.meta.url), 'utf8')
+  assert.doesNotMatch(agent, /~\((?!get |got |has )[a-z]+ by bindings\.hands\)/)
+  for (const question of ['session-hand:hd', 'session-enabled:hd', 'session-bound:hd']) {
+    assert.match(agent, new RegExp(`\\(${question} \\[hands hand-index\\]`))
+  }
 })

@@ -40,8 +40,15 @@ has no JSON, provider, credential or Gall dependency. Its budget argument is a
 pure gate returning an estimate, evaluated only when inference could run.
 Idle sessions and in-flight tools therefore do not pay for request encoding.
 
-`outcome` classifies a settled turn as a reply, failure or cancellation. It
-returns no outcome while effects are outstanding. ACP, conversation hands,
+`outcome` classifies a settled turn as a reply, failure or cancellation, and
+`outcome-for` adds silence for a turn that may stay quiet: one whose answer
+ended on its own and says nothing is `silent`, and nothing is published for
+it. The view does not keep an answer's stop reason, so `outcome-for` takes the
+log. The head passes that for a scheduled prompt's turn
+([scheduling.md](scheduling.md#timing-delivery-and-retention) gives the rule)
+and for a turn on a Tlon channel message heard without a mention
+([tlon.md](tlon.md)); a failure on such a message also gets no publication.
+Either gate returns no outcome while effects are outstanding. ACP, conversation hands,
 subagents and peer asks all use this gate; they choose delivery format and
 diagnostic visibility, not completion semantics. A config edit does not clear
 cancellation. Both completion and cancellation run the same settlement path,
@@ -196,7 +203,28 @@ event envelope behind the same session boundary. API and device credentials
 are separate; device tokens renew on use on the ship. See
 [authentication](acp.md#provider-authentication).
 
+A hand names an image in a user message as text, `[Image: alt - url]` or
+`[Image: url]`. On a route that takes image input, each request of a turn also
+shows the model up to four images named in the message the turn answers, by
+their public URLs, after that message's text: Anthropic, the OpenAI Responses
+API, ChatGPT Codex Responses, every model on OpenRouter, and DeepSeek Flash
+1017 on any other Chat Completions route. A connected runner's route and the
+Grok Responses route get none. An image qualifies when its URL is HTTPS, holds
+no whitespace or credentials, has a path and is at most 2,048 bytes; its file
+type is not judged. Earlier messages' images, checkpoints and memory requests
+are not shown, and the conversation keeps only the text, so the provider
+fetches the image from its URL. A provider that cannot fetch or read an image
+refuses the whole request, with HTTP 400, 403 or 415 or the same code in an
+error inside a 200 response, and OpenRouter answers HTTP 404 for a model that
+takes no image input; when a request that showed images fails in one of those
+ways before any text streamed, Harness asks once more on the same model
+without them, before any failover, and the rest of that turn's requests go
+without them too. The message text still names each image.
+
 New conversations snapshot the durable agent defaults and may then diverge.
+Their system instructions are the default instructions' named layers,
+composed in a fixed order; see
+[Soul and shared skills](hosting-contract.md#soul-and-shared-skills).
 Each turn's system instructions begin with the operating ship's full @p (and
 parent planet, for a moon), read from the bowl at dispatch rather than stored in
 session configuration. Editing instructions or conversation content cannot
@@ -230,6 +258,14 @@ conversations are the exception: their grants are the owner catalog, `%code`
 included, rewritten on every request. Saved grants limit
 channels, scheduled work and other ships. A subagent is capped by what its
 parent turn could use, so saved grants limit it only when they limit the parent.
+
+A turn in a conversation bound to the Tlon hand, the owner's DM included, is
+not offered `%clay`, `%author`, `%peers` or `%workspace`, whatever its grants
+and whoever speaks, and a call to one of their tools there is refused. A
+schedule made there saves the narrower list. Schedule liveness and `/work` read
+the conversation's grants before that trim, so a schedule keeps the tools it
+saved, these families included, and `/work` keeps the conversation's Workspace
+grant.
 
 Remote, scheduled, delegated, and rehearsal sessions have additional restrictions.
 Dispatch rechecks each function's grant, and internal self-pokes must match a
@@ -270,15 +306,18 @@ acknowledgement is distinct from remote delivery. Old invocation IDs cannot sett
 new calls with a reused provider call ID. Optional hand authority is rechecked at
 dispatch and receipt admission, including scheduled sessions' source grants.
 
-`harness-cron` supplies UTC calendar logic; `harness-schedule` validates jobs.
+`harness-cron` and `harness-timezone` supply calendar logic in UTC, IANA
+timezones (with daylight-saving rules), and fixed offsets; `harness-schedule`
+validates jobs.
 The head stores schedules, owns the Behn wake, and admits due runs as idempotent
 hand observations. Scheduled agents receive no parent transcript and cannot
 create schedules or local subagents. Executors retain tool receipts; hands
 deliver results. See [scheduling](scheduling.md).
 
 Experimental skill authoring can stage, rehearse, publish or discard instructions.
-It is enabled by bootstrap defaults. Rehearsals only retain inherited Clay
-and skill reads; dispatch enforces that ceiling independently of saved config.
+It is enabled by bootstrap defaults, except on a Tlon conversation's turns.
+Rehearsals only retain inherited Clay and skill reads; dispatch enforces that
+ceiling independently of saved config.
 They consume inference and create session evidence, but cannot use web, MCP,
 code execution, peers, child agents or skill mutations. Publication is a separate
 shared-library mutation: the current tool has no owner-approval or successful-test
