@@ -122,13 +122,15 @@
 ++  test-invited-member-blocks-dm-context-from-entering-group
   =/  solo=nest:g  [%chat ~nec %solo]
   =/  without-invite=group:v11:g
-    (make-group %secret (my ~[[~nec ~] [~dev ~]]) ~ ~ ~ (my ~[[solo (make-channel 'Solo' ~)]]))
+    (make-group %secret (my ~[[~nec ~] [~dev (silt ~[%admin])]]) ~ ~ ~ (my ~[[solo (make-channel 'Solo' ~)]]))
+  =.  admins.without-invite  (silt ~[%admin])
   =/  with-invite=group:v11:g
-    (make-group %secret (my ~[[~nec ~] [~dev ~]]) ~ (silt ~[~bud]) ~ (my ~[[solo (make-channel 'Solo' ~)]]))
+    (make-group %secret (my ~[[~nec ~] [~dev (silt ~[%admin])]]) ~ (silt ~[~bud]) ~ (my ~[[solo (make-channel 'Solo' ~)]]))
+  =.  admins.with-invite  (silt ~[%admin])
   =/  g1=groups:v11:g  (my ~[[[~nec %solo] without-invite]])
   =/  g2=groups:v11:g  (my ~[[[~nec %solo] with-invite]])
   ;:  weld
-      ::  2-person group of ~nec + bot (~dev): ~nec DM can flow into it
+      ::  2-person group of ~nec + admin bot (~dev): ~nec DM can flow into it
       (expect !>((audience-contains:aud ~dev g1 [%channel solo] [%dm ~nec])))
       ::  Once ~bud is invited, ~nec DM is blocked from entering the group
       (expect !>(!(audience-contains:aud ~dev g2 [%channel solo] [%dm ~nec])))
@@ -136,7 +138,7 @@
 ++  test-admin-role-member-is-included-in-restricted-channel-audience
   =/  mods=nest:g  [%chat ~nec %mods]
   =/  gr=group:v11:g
-    (make-group %private (my ~[[~nec ~] [~bud (silt ~[%admin])] [~dev ~]]) ~ ~ ~ (my ~[[mods (make-channel 'Mods' (silt ~[%mod]))]]))
+    (make-group %private (my ~[[~nec ~] [~bud (silt ~[%admin])] [~dev (silt ~[%admin])]]) ~ ~ ~ (my ~[[mods (make-channel 'Mods' (silt ~[%mod]))]]))
   =.  admins.gr  (silt ~[%admin])
   =/  groups=groups:v11:g  (my ~[[[~nec %club] gr]])
   =/  can-r=?  (can-read:aud ~bud [~nec %club] gr (~(got by channels.gr) mods))
@@ -153,11 +155,20 @@
       (expect-eq !>(~) !>((find-group:aud groups shared)))
       (expect !>(!(audience-contains:aud ~dev groups [%dm ~bus] [%channel shared])))
   ==
-++  test-reusable-invite-token-blocks-dm-context-from-entering-group
+++  test-reusable-invite-token-and-personal-token-and-non-admin-bot-fail-closed
   =/  solo=nest:g  [%chat ~nec %solo]
-  =/  gr=group:v11:g
+  =/  base=group:v11:g
+    (make-group %secret (my ~[[~nec ~] [~dev (silt ~[%admin])]]) ~ ~ ~ (my ~[[solo (make-channel 'Solo' ~)]]))
+  =.  admins.base  (silt ~[%admin])
+  =/  with-forever=group:v11:g
+    base(tokens.admissions (my ~[[0v1 [[%forever ~] ~2027.1.1 ~]]]))
+  =/  with-personal=group:v11:g
+    base(tokens.admissions (my ~[[0v2 [[%personal ~bud] ~2027.1.1 ~]]]))
+  =/  non-admin-bot=group:v11:g
     (make-group %secret (my ~[[~nec ~] [~dev ~]]) ~ ~ ~ (my ~[[solo (make-channel 'Solo' ~)]]))
-  =.  tokens.admissions.gr  (my ~[[0v1 [[%forever ~] ~2027.1.1 ~]]])
-  =/  groups=groups:v11:g  (my ~[[[~nec %solo] gr]])
-  (expect !>(!(audience-contains:aud ~dev groups [%channel solo] [%dm ~nec])))
+  ;:  weld
+      (expect !>(!(audience-contains:aud ~dev (my ~[[[~nec %solo] with-forever]]) [%channel solo] [%dm ~nec])))
+      (expect !>(!(audience-contains:aud ~dev (my ~[[[~nec %solo] with-personal]]) [%channel solo] [%dm ~nec])))
+      (expect !>(!(audience-contains:aud ~dev (my ~[[[~nec %solo] non-admin-bot]]) [%channel solo] [%dm ~nec])))
+  ==
 --

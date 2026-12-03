@@ -56,6 +56,13 @@
   ?|  (~(has in ships.banned.admissions.group) who)
       (~(has in ranks.banned.admissions.group) (clan:title who))
   ==
+++  is-admin
+  |=  [who=@p =flag:g =group:v11:g]
+  ^-  ?
+  ?:  =(who p.flag)  &
+  =/  seat  (~(get by seats.group) who)
+  ?~  seat  |
+  !=(~ (~(int in roles.u.seat) admins.group))
 ::  Whether a seated ship can currently read a channel (conservative lower bound).
 ::  Mirrors %groups +go-can-read: host and admin-role members bypass readers.
 ::
@@ -64,9 +71,9 @@
   ^-  ?
   ?:  =(who p.flag)  &
   ?:  (is-banned who group)  |
+  ?:  (is-admin who flag group)  &
   =/  seat  (~(get by seats.group) who)
   ?~  seat  |
-  ?:  !=(~ (~(int in roles.u.seat) admins.group))  &
   ?:  =(~ readers.channel)  &
   !=(~ (~(int in roles.u.seat) readers.channel))
 ++  has-open-token
@@ -80,12 +87,18 @@
     %personal  |
   ==
 ::  Upper bound on non-bot ships that can read a channel.
-::  Public groups and groups with reusable invite tokens are unbounded (~) and fail closed.
+::  Public groups, groups where this ship lacks host/admin visibility into
+::  admissions (tokens/pending are censored by %groups), and groups with
+::  reusable invite tokens are unbounded (~) and fail closed.
 ::
 ++  channel-readers-upper
   |=  [our=@p =flag:g =group:v11:g =channel:v11:g]
   ^-  (unit (set @p))
-  ?:  |(=(%public privacy.admissions.group) (has-open-token group))  ~
+  ?:  ?|  =(%public privacy.admissions.group)
+          !(is-admin our flag group)
+          (has-open-token group)
+      ==
+    ~
   =/  ships=(set @p)  ~
   =?  ships  !=(p.flag our)  (~(put in ships) p.flag)
   ::  Every seated ship that can read this channel.
@@ -106,10 +119,17 @@
         ==
       acc
     (~(put in acc) who)
-  ::  Invited ships (conservative upper bound: count every non-banned invitee).
+  ::  Invited ships and %personal token holders (conservative upper bound).
   =.  ships
     %+  roll  ~(tap by invited.admissions.group)
     |=  [[who=@p *] acc=_ships]
+    ?:  |(=(who our) (is-banned who group))  acc
+    (~(put in acc) who)
+  =.  ships
+    %+  roll  ~(val by tokens.admissions.group)
+    |=  [meta=token-meta:v11:g acc=_ships]
+    ?.  ?=(%personal -.scheme.meta)  acc
+    =/  who=@p  ship.scheme.meta
     ?:  |(=(who our) (is-banned who group))  acc
     (~(put in acc) who)
   `ships
