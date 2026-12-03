@@ -253,4 +253,27 @@
   %-  zing
   %+  turn  blobs
   |=(blob=@t (expect-eq !>(%foreign) !>(-:(with-pin:p `blob ideas &))))
+::  The hello waits for the bot's seat and its main chat, then names it.
+++  test-hello-waits-for-the-main-chat
+  =/  joined  =/(group kitchen group(active-channels (silt ~[general])))
+  ;:  weld
+    %+  expect-eq  !>(`general)
+    !>((greet:p ~zod flag (all joined)))
+  ::
+    %+  expect-eq  !>(~)
+    !>((greet:p ~zod flag (all kitchen)))
+  ::
+    %+  expect-eq  !>(~)
+    !>((greet:p ~nec flag (all joined)))
+  ::
+    %+  expect-eq  !>(~)
+    !>((greet:p ~zod [~nec %other] (all joined)))
+  ==
+++  test-hello-waits-for-the-seat-join
+  =/  pending
+    =/  group  kitchen
+    group(seats (my ~[[~zod [~ *@da]]]), active-channels (silt ~[general]))
+  %+  expect-eq  !>(~)
+  !>((greet:p ~zod flag (all pending)))
 --
+

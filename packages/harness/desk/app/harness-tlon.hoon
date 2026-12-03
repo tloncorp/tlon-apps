@@ -205,6 +205,10 @@
       =^  cards  state
         abet:(receive-upload:due (slav %uv i.t.wire) i.t.t.wire client-response.sign)
       [cards this]
+    ?:  &(?=([%hello @ @ @ ~] wire) ?=([%behn %wake *] sign))
+      =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
+      =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
+      [cards this]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
     =^  cards  state  abet:maintain:due
@@ -3646,7 +3650,35 @@
 ++  join-group
   |=  =flag:gv
   ^+  cor
-  (emit (join:~(. group-tool bowl) /invite flag))
+  =.  cor  (emit (join:~(. group-tool bowl) /invite flag))
+  (await-hello flag 0)
+::
+::  +await-hello: look again in a while for whether the bot has joined .flag
+::  and its main chat, to say hello there. The join is a request to the host,
+::  so it lands some time after the poke; a host that never answers gets no
+::  hello after +hello-tries looks.
+::
+++  hello-tries  30
+++  await-hello
+  |=  [=flag:gv tries=@ud]
+  ^+  cor
+  =/  =wire  /hello/(scot %p p.flag)/(scot %tas q.flag)/(scot %ud tries)
+  (emit [%pass wire %arvo %b %wait (add now.bowl ~s10)])
+::
+::  +hello-wake: post the hello in .flag's main chat once the bot is in it
+::
+++  hello-wake
+  |=  [=flag:gv tries=@ud]
+  ^+  cor
+  ?.  enabled.policy  cor
+  =/  groups  project-groups
+  =/  main  ?~(groups ~ (greet:project-rule our.bowl flag u.groups))
+  ?~  main
+    ?:  (gte +(tries) hello-tries)  cor
+    (await-hello flag +(tries))
+  =/  =wire  /hello-post/(scot %p p.flag)/(scot %tas q.flag)
+  =/  to=destination:t  [%channel [%chat q.u.main] ~]
+  (emit (publish:messenger wire to hello:project-rule now.bowl ~))
 ::
 ::  +alone-with: whether .who and our ship are the only members of .group
 ::
@@ -4063,7 +4095,8 @@
       %allow
     ?.  (group-invited flag ~)  (group-gone id approval to)
     =/  =wire  /approval-join/[id]/(scot %uv (jam [approval to]))
-    (emit (join:~(. group-tool bowl) wire flag))
+    =.  cor  (emit (join:~(. group-tool bowl) wire flag))
+    (await-hello flag 0)
   ==
 ::  +decline-request: decline a group request's invite for .why, carried out
 ::  once %groups has the decline; at once when no invite is left

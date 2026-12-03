@@ -129,6 +129,26 @@
   =/  named  main:(read-layout blob.group)
   ?:  &(?=(^ named) (lien chats |=(=nest:g =(nest u.named))))  named
   (oldest group chats)
+::  +hello: what the bot posts in a workspace's main chat when it joins
+::
+++  hello
+  ^-  @t
+  'Hi everyone, I\'m here to help. Mention me in any channel when you need me.'
+::  +greet: the main chat of .flag to say hello in, once .our holds a joined
+::  seat there and has joined the main chat; ~ while either join is on its way
+::
+++  greet
+  |=  [our=@p =flag:g groups=groups:v11:g]
+  ^-  (unit nest:g)
+  =/  group  (~(get by groups) flag)
+  ?~  group  ~
+  =/  seat  (~(get by seats.u.group) our)
+  ?~  seat  ~
+  ?:  =(*@da joined.u.seat)  ~
+  =/  main  (main-chat u.group)
+  ?~  main  ~
+  ?.  (~(has in active-channels.u.group) u.main)  ~
+  main
 ::  +oldest: the channel of .nests added to .group first, the first listed
 ::  among equals; ~ for none
 ::
