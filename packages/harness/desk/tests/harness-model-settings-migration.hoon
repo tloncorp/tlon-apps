@@ -18,8 +18,13 @@
       :~  ['same' [~[[%config-replaced default(system 'Own.', tools ~[%web])]] 0]]
           ['other' [~[[%config-replaced default(model 'other-model')]] 0]]
           ['no-fallbacks' [~[[%config-replaced default(fallbacks ~)]] 0]]
+          ['headers' [~[[%config-replaced default(headers ~[['x-session' 'own']])]] 0]]
+          ['endpoint' [~[[%config-replaced default(url endpoint)]] 0]]
+          ['context' [~[[%config-replaced default(max-context 123.456)]] 0]]
       ==
   ==
+::  An endpoint the load's URL upgrade leaves as it is.
+++  endpoint  'https://models.example.com/v1/chat/completions'
 ++  recorded
   |=  [s=current-state sid=@t]
   ^-  session-config:h
@@ -34,7 +39,24 @@
       (expect-eq !>(`session-config:h`[~ 'Own.' ~[%web]]) !>((recorded loaded 'same')))
       (expect-eq !>((pin:hl default(model 'other-model'))) !>((recorded loaded 'other')))
       (expect-eq !>((pin:hl default(fallbacks ~))) !>((recorded loaded 'no-fallbacks')))
+      %+  expect-eq  !>((pin:hl default(headers ~[['x-session' 'own']])))
+      !>((recorded loaded 'headers'))
+      (expect-eq !>((pin:hl default(url endpoint))) !>((recorded loaded 'endpoint')))
+      (expect-eq !>((pin:hl default(max-context 123.456))) !>((recorded loaded 'context')))
   ==
+::  A session that asked for zero data retention where the default does not
+::  keeps asking for it.
+++  test-a-session-with-zero-data-retention-the-default-lacks-keeps-it
+  =/  default  fixture-defaults
+  =.  zdr.default  |
+  =/  s  *state-1
+  =.  s
+    %=  s
+      defaults  default
+      sessions  (my ~[['private' [~[[%config-replaced default(zdr &)]] 0]]])
+    ==
+  =/  loaded  (load:storage !>(s))
+  (expect-eq !>((pin:hl default(zdr &))) !>((recorded loaded 'private')))
 ::  A later load, with defaults that now equal a pinned session's, leaves
 ::  every session as the first load did.
 ++  test-the-rule-applies-only-at-the-update
