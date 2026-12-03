@@ -1355,8 +1355,9 @@ approval commands above, with these differences.
 - A conversation's settings, thread included, are the owner's, in a DM as in
   a channel. Another speaker, a DM's partner included, may still use `/help`,
   `/status`, `/context`, `/model` and `/memory` with no argument or a query,
-  and `/stop` for their own work, but `/model` with an argument, `/compact`,
-  `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
+  and `/stop` for their own work, but `/model` with an argument (`/model
+  list` included), `/models`, `/compact`, `/memory on` or `off`, `/remember`
+  and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner
   keeps it, under their own Workspace permissions. The head asks the adapter
@@ -1459,7 +1460,9 @@ Channel replies retain their parent activity time; DM replies retain the author'
 writ id, **not** its local activity timestamp. Styled input retains text, links,
 ship mentions, code, lists and image descriptions. Replies translate Markdown
 paragraphs, emphasis, headings, quotes, links, standalone images and fenced code into Story. This is
-a small codec, not a complete CommonMark renderer; unsupported syntax remains text.
+a small codec, not a complete CommonMark renderer; unsupported syntax remains text. A
+`/models` list is not translated: its lines are posted as plain text, since
+the model ids in it come from the provider.
 
 The first DM is an invitation rather than a post notification, and Chat sends no
 notifications for later messages in a DM until the invitation is accepted. After

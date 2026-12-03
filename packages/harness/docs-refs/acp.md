@@ -26,7 +26,7 @@ history. After a missing response, inspect saved state before retrying a write.
 ### Conversation commands
 
 Send commands as ordinary `session/prompt` text. Harness advertises `/help`,
-`/status`, `/model`, `/context`, `/compact`, `/memory`, `/remember`, `/forget`, `/work`, and
+`/status`, `/model`, `/models`, `/context`, `/compact`, `/memory`, `/remember`, `/forget`, `/work`, and
 `/stop` using ACP's `available_commands_update` on
 session creation, load, and resume. React, native `%send`, and all conversation
 hands use the same command interpreter; adapters do not implement command logic.
@@ -39,6 +39,8 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/model <id>` | Change the model within the current provider. |
 | `/model <provider>/<id>` | Select a configured provider for this conversation. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
 | `/model default` | Copy the current default provider/model settings into this conversation. |
+| `/models` | List the connected providers, marking the conversation's current one. `/model list` is the same. |
+| `/models <provider> [page\|all]` | List the provider's models as the `<provider>/<id>` strings `/model` takes, sorted by id, 20 per page, or all of them in one reply. The catalog is the one selecting the provider would use. Only conversation hands can deliver the list; an ACP prompt or the local UI gets a refusal and can use `harness/provider/models`. |
 | `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
 | `/compact` | Summarize older complete exchanges through the configured summary route; retain the recent turn and full transcript. |
 | `/memory [query]` | Inspect or search the memories this conversation sees. |
@@ -74,7 +76,11 @@ unknown commands reply with help guidance. Paths such as `/tmp/file` and `//`
 escapes remain ordinary text. Each accepted command records its input and a
 `command-completed` audit event linked by input ID. Successful `/compact` instead
 records its acknowledgement in `checkpoint-completed`, following the frozen
-`lcm-planned` event. Replies appear in the shared transcript and ordinary
+`lcm-planned` event. A hand's `/models <provider>` input records nothing and
+settles with no publication; when the catalog returns, its list or failure
+joins the hand's queue as a new input, recorded as the `/models` command and
+its `command-completed` reply once the conversation is idle. The
+conversation is not held while the catalog is fetched. Replies appear in the shared transcript and ordinary
 ACP/hand output. Summary usage is included in cumulative usage and separately
 reported as `compactionUsage`; failed summaries retain the prior context and do
 not automatically retry. See the [ACP slash-command protocol](https://agentclientprotocol.com/protocol/v1/slash-commands).

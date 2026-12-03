@@ -65,6 +65,8 @@
       '/model <provider>/<id> — select a provider and model\0a'
       '/model openrouter/<vendor>/<id> — select an OpenRouter model\0a'
       '/model default — use the default provider and model\0a'
+      '/models — list connected providers (also /model list)\0a'
+      '/models <provider> [page|all] — list a provider\'s models\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
       '/memory [query|on|off] — inspect or control shared memory\0a'
@@ -334,6 +336,9 @@
             ['status' 'Show model, tool grants and token usage' '']
             :*  'model'  'Show or change model and provider'
                 'model-id | provider/model-id | openrouter/vendor/model-id | default'
+            ==
+            :*  'models'  'List connected providers or a provider\'s models'
+                '[provider] [page|all]'
             ==
             ['context' 'Inspect context budgets and checkpoint usage' '']
             ['compact' 'Summarize older exchanges using the current provider' '']
