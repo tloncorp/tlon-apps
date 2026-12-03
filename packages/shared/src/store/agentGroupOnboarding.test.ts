@@ -5,6 +5,7 @@ import { appendToPostBlob } from '../logic';
 import {
   agentGroupOnboardingTesting,
   buildAgentGroupTitle,
+  getOwnAgentShipId,
 } from './agentGroupOnboarding';
 import { upsertDmChannel } from './channelActions';
 import { finalizeAndSendPost } from './postActions';
@@ -591,5 +592,28 @@ describe('furnishing lock marker', () => {
     );
     expect(marker.canRenameGroup).toBe(false);
     expect(marker.initialGroupTitle).toBe('Bikes');
+  });
+});
+
+describe('getOwnAgentShipId', () => {
+  it('names the bot it is told to use', async () => {
+    expect(await getOwnAgentShipId('pinser-botter-zod')).toBe(
+      '~pinser-botter-zod'
+    );
+  });
+
+  it('leaves the bot out when the owner has none', async () => {
+    const db = await import('../db');
+    vi.spyOn(db.hostingBotEnabled, 'getValue').mockResolvedValue(false);
+    vi.spyOn(db.hostedUserNodeId, 'getValue').mockResolvedValue('~zod');
+    expect(await getOwnAgentShipId()).toBeNull();
+  });
+
+  it('leaves the bot out when finding it takes too long', async () => {
+    const db = await import('../db');
+    vi.spyOn(db.hostingBotEnabled, 'getValue').mockResolvedValue(true);
+    vi.spyOn(db.hostedUserNodeId, 'getValue').mockResolvedValue('~zod');
+    vi.spyOn(api, 'getTlawnMoon').mockReturnValue(new Promise(() => {}));
+    expect(await getOwnAgentShipId(undefined, 10)).toBeNull();
   });
 });
