@@ -178,14 +178,7 @@
     ?:  &(switch zdr.config !=('openrouter' provider))
       =/  refusal  'Zero data retention routing requires OpenRouter.'
       [~ ?.(on-openrouter refusal (rap 3 refusal ' ' hint ~))]
-    =?  config  switch
-      =/  device  (cat 3 provider '-device')
-      =/  subscription
-        ?&  (has-credential device)
-            |(!=(provider (credential-for-config:auth defaults)) !(has-credential provider))
-        ==
-      =/  route  (provider-route:routing provider subscription)
-      config(url url.route, headers headers.route, key '')
+    =?  config  switch  (provider-config provider config defaults has-credential)
     ?:  &(switch !(has-credential (credential-for-config:auth config)))
       =/  refusal  (cat 3 'Connect this provider before selecting its model: ' provider)
       [~ ?.(on-openrouter refusal (rap 3 refusal '. ' hint ~))]
@@ -196,6 +189,19 @@
       ==
     [`config (cat 3 'Model set to: ' (model-label config))]
   ==
+::  The route selecting .provider would use. The conversation's own provider
+::  keeps its current route. Another takes its subscription when that is
+::  connected, unless the defaults use its API key and the key is saved.
+++  provider-config
+  |=  [provider=@t =config:h defaults=config:h has-credential=$-(@t ?)]
+  ^-  config:h
+  ?:  =(provider (provider-for-url:hp url.config))  config
+  =/  subscription
+    ?&  (has-credential (cat 3 provider '-device'))
+        |(!=(provider (credential-for-config:auth defaults)) !(has-credential provider))
+    ==
+  =/  route  (provider-route:routing provider subscription)
+  config(url url.route, headers headers.route, key '')
 ++  advertised
   ^-  json
   %-  pairs:enjs:format
