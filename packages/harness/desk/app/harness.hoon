@@ -3173,11 +3173,16 @@
   ?.  ?=([~ %o *] params)  'error: recall arguments must be a JSON object'
   =/  scope  (~(get by names.corpus) sid)
   =/  allowed=(set @uv)
-    ::  Cross-conversation recall needs %corpus among this turn's tools, which
-    ::  an administrative owner turn always has. Social and delegated inputs
-    ::  recall only their own conversation, whatever they are granted.
+    ::  Cross-conversation recall requires %corpus plus proven owner provenance
+    ::  (session-admin). Social, webhook, and delegated sessions recall only
+    ::  their own conversation, whatever they are granted.
+    =/  webhook=?
+      %+  lien  log.session
+      |=(=event:h &(?=(%input-received -.event) ?=(%webhook -.source.input.event)))
     ?:  ?&  (lien tools |=(grant=tool-grant:h =(grant %corpus)))
+            (session-admin sid)
             !(social-context:hl log.session)
+            !webhook
             ?=(~ (delegation:hl log.session))
         ==
       ~(key by scopes.corpus)
