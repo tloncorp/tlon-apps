@@ -142,19 +142,20 @@ function useResetToChannel() {
           reset([getTopLevelTabRoute('ChatList'), channelRoute]);
           return;
         }
+        // With no main chat there is no index to come back to: the channel
+        // list now sends a workspace with channels on to one of them, so it
+        // can't sit underneath.
         const resetOverIndex = (mainChatId: string | undefined) =>
           reset([
             getTopLevelTabRoute('ChatList'),
-            ...(mainChatId
-              ? mainChatId === channelId
-                ? []
-                : [
-                    {
-                      name: 'Channel' as const,
-                      params: { channelId: mainChatId, groupId },
-                    },
-                  ]
-              : [{ name: 'GroupChannels' as const, params: { groupId } }]),
+            ...(mainChatId && mainChatId !== channelId
+              ? [
+                  {
+                    name: 'Channel' as const,
+                    params: { channelId: mainChatId, groupId },
+                  },
+                ]
+              : []),
             channelRoute,
           ]);
         // A workspace's index is its main chat. When a pinned tab already
