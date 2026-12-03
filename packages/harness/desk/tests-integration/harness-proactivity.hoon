@@ -502,6 +502,24 @@
     !>  %+  lien  ~(val by outbox.hands.after)
         |=(=publication:hh =('The venue comparison is ready.' body.publication))
   (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
+::  Removing the wording is how proactivity is stopped without a release, so
+::  a review already running sends nothing either.
+++  test-removing-the-wording-mid-review-discards-its-answer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%proactive-wording '']))
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(|)
+    !>  %+  lien  ~(val by outbox.hands.after)
+        |=(=publication:hh =('The venue comparison is ready.' body.publication))
+  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
 ::  A review that selects nothing posts nothing.
 ++  test-a-quiet-review-posts-nothing
   %-  eval-mare

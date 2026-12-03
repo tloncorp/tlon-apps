@@ -3081,15 +3081,15 @@
       ==
     (proactive-decided [now.bowl %failed wording.u.pending ~ why 0] spent ~)
   [[kick told] state]
-::  An answer is accepted only while proactivity is on for the same owner and
-::  the evidence is what the review was built from; otherwise the next check
-::  reviews again. The stored hash is the one the next check would build.
+::  An answer is accepted only while proactivity is on, with its wording
+::  installed, for the same owner and the evidence is what the review was built
+::  from; otherwise the next check reviews again. The stored hash is the one the next check would build.
 ::  An invalid answer leaves the last review standing, so a task that
 ::  changed since then is still shown to the next one.
 ++  proactive-answer
   |=  [pending=pending:pv body=@t spent=[=usage:h calls=@ud]]
   ^-  (quip card _state)
-  ?.  &(on.proactivity =(owner.proactivity `owner.pending))  (proactive-skip %dropped)
+  ?.  &(proactive-live =(owner.proactivity `owner.pending))  (proactive-skip %dropped)
   =^  read  state  proactive-read
   ?.  &(?=(^ read) =(hash.built.u.read hash.pending))  (proactive-skip %changed)
   =/  reply  (decide:pa body ids.pending now.bowl)

@@ -160,13 +160,14 @@ The packet holds other ships' posts beside the owner's private messages, and
 make a review request an address that carries private text; the desk does not
 prevent that.
 
-An answer is accepted only while proactivity is still on for the same owner
-and a packet built again then has the hash the review was built from;
+An answer is accepted only while proactivity is still on, with its wording
+installed, for the same owner and a packet built again then has the hash the
+review was built from;
 otherwise it is dropped (`dropped` or `changed`) and the next check reviews.
 After an accepted answer the head stores the hash of the packet as the next
-check would build it. If the owner turns proactivity off, or the owner
-changes, while a review runs, its answer decides nothing; a turn still running
-at the next check is cancelled.
+check would build it. If the owner turns proactivity off, the wording is
+removed, or the owner changes, while a review runs, its answer decides
+nothing; a turn still running at the next check is cancelled.
 
 ## Packet
 
