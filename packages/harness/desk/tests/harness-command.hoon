@@ -11,15 +11,15 @@
 ++  anthropic-url  'https://api.anthropic.com/v1/messages'
 ++  oauth-beta  ['anthropic-beta' 'oauth-2025-04-20']
 ++  xai-url  'https://api.x.ai/v1/chat/completions'
-::  an OpenRouter conversation whose key and header a switch drops, whose
+::  an OpenRouter conversation whose header a switch drops, whose
 ::  fallbacks, instructions and tools it keeps, and whose context limit
-::  differs from the fallback a new model gets.
+::  differs from the fallback a new model gets. A conversation records no key.
 ++  on-openrouter
   ^-  config:h
   =/  cfg=config:h  builtin-config:policy
   %=  cfg
     url  openrouter-url
-    key  'router-only'
+    key  ''
     headers  ~[['x-provider' 'router-only']]
     system  'Keep me'
     tools  ~[%clay]
@@ -30,10 +30,15 @@
   |=  [cfg=config:h url=@t headers=(list [name=@t value=@t]) model=@t]
   ^-  config:h
   cfg(url url, headers headers, key '', model model, max-context fallback-context:policy)
+::  /model on a conversation that set .cfg as its own, as the full
+::  configuration its new choice gives.
 ++  select
   |=  [arg=@t cfg=config:h defaults=config:h slots=(list @t)]
+  ^-  [config=(unit config:h) body=@t]
   =/  v=view:h  *view:h
-  (run:cmd ['model' arg] v(config cfg) defaults (connected slots))
+  =/  out  (run:cmd ['model' arg] v(own (pin:hl cfg), config cfg) defaults (connected slots))
+  :_  body.out
+  (bind config.out |=(own=session-config:h (fill:hl own cfg(key ''))))
 ++  test-command-whitespace-and-model-path
   =/  want=(unit command:cmd)  `['model' 'vendor/model']
   (expect-eq !>(want) !>((parse:cmd ' \09/model vendor/model\0a')))
@@ -51,22 +56,41 @@
   =/  result  (run:cmd parsed *view:h builtin-config:policy disconnected)
   %-  expect
   !>(&(=(~ config.result) =('Unknown command. Send /help for the available commands.' body.result)))
-++  test-model-change-preserves-authority
-  =/  cfg=config:h  builtin-config:policy
-  =.  cfg
-    cfg(system 'Keep me', tools ~[%clay], key 'fixture-secret', headers ~[['x-test' 'private']])
+++  test-model-command-pins-the-model-in-use-and-keeps-instructions-and-tools
+  =/  defaults=config:h  builtin-config:policy
+  =.  defaults
+    %=  defaults
+      headers  ~[['x-test' 'private']]
+      fallbacks  ~[['openrouter' 'backup']]
+      zdr  &
+    ==
+  =/  own=session-config:h  [~ 'Keep me' ~[%clay]]
   =/  v=view:h  *view:h
-  =/  result  (run:cmd ['model' 'vendor/other'] v(config cfg) builtin-config:policy disconnected)
-  =/  expected  cfg(model 'vendor/other', max-context 800.000)
-  (expect-eq !>(`expected) !>(config.result))
+  =/  result
+    (run:cmd ['model' 'vendor/other'] v(own own, config (fill:hl own defaults)) defaults disconnected)
+  =/  pinned  (model-of:hl defaults(model 'vendor/other', max-context 800.000))
+  (expect-eq !>(`own(model `pinned)) !>(config.result))
+::  A provider switch on a conversation that uses the default pins it to the
+::  settings the switch gives; /model default makes it follow again.
+++  test-a-provider-switch-pins-a-following-conversation
+  =/  defaults  on-openrouter
+  =/  own=session-config:h  [~ system.defaults tools.defaults]
+  =/  v=view:h  *view:h
+  =.  v  v(own own, config (fill:hl own defaults))
+  =/  switched-out  (run:cmd ['model' 'openai/gpt-6.1-sol'] v defaults (connected ~['openai']))
+  =/  chosen  (need config.switched-out)
+  =/  back  (run:cmd ['model' 'default'] v(own chosen) defaults disconnected)
+  ;:  weld
+      %+  expect-eq
+        !>(`(model-of:hl (switched defaults openai-url ~ 'gpt-6.1-sol')))
+      !>(model.chosen)
+      (expect-eq !>(`own) !>(config.back))
+  ==
 ++  test-qualified-model-switches-to-openai-subscription
   =/  cfg=config:h  builtin-config:policy
   =.  cfg  cfg(key 'router-only', headers ~[['x-provider' 'router-only']])
   =.  cfg  cfg(url 'https://openrouter.ai/api/v1/chat/completions')
-  =/  v=view:h  *view:h
-  =.  config.v  cfg
-  =/  connected  |=(slot=@t =('openai-device' slot))
-  =/  out  (run:cmd ['model' 'openai/gpt-6.1-sol'] v cfg connected)
+  =/  out  (select 'openai/gpt-6.1-sol' cfg cfg ~['openai-device'])
   =/  selected  (need config.out)
   ;:  weld
       (expect-eq !>('Model set to: openai / gpt-6.1-sol') !>(body.out))
@@ -85,7 +109,7 @@
   =.  cfg  cfg(url 'https://openrouter.ai/api/v1/chat/completions')
   =/  v=view:h  *view:h
   =/  out  (run:cmd ['model' 'openai/gpt-6.1-sol'] v(config cfg) cfg disconnected)
-  (expect-eq !>(`(unit config:h)`~) !>(config.out))
+  (expect-eq !>(`(unit session-config:h)`~) !>(config.out))
 ::  with both OpenAI credentials, the API key is used only when the defaults
 ::  select it; otherwise the subscription.
 ++  test-a-switch-uses-the-api-key-only-when-the-defaults-select-it
@@ -259,16 +283,23 @@
       (expect-eq !>(`(switched cfg xai-url ~ 'grok')) !>(config.api))
       (expect-eq !>('xai') !>((credential-for-config:auth (need config.api))))
   ==
-++  test-default-model-preserves-instructions-and-tools
+++  test-model-default-unpins-and-keeps-instructions-and-tools
   =/  cfg=config:h  builtin-config:policy
-  =.  cfg  cfg(system 'Keep me', tools ~[%clay])
-  =/  defaults
-    %=  cfg  url  'https://example.test/api'  model  'new'  headers  ~[['x-test' 'fixture']]
-      max-context  123.456
-    ==
+  =.  cfg  cfg(system 'Keep me', tools ~[%clay], model 'old', fallbacks ~[['openrouter' 'old']])
+  =/  defaults  cfg(url 'https://example.test/api', model 'new', max-context 123.456)
   =/  v=view:h  *view:h
-  =/  result  (run:cmd ['model' 'default'] v(config cfg) defaults disconnected)
-  (expect-eq !>(`defaults) !>(config.result))
+  =/  result  (run:cmd ['model' 'default'] v(own (pin:hl cfg), config cfg) defaults disconnected)
+  (expect-eq !>(`[~ 'Keep me' ~[%clay]]) !>(config.result))
+++  test-model-says-whether-the-conversation-set-it
+  =/  cfg=config:h  builtin-config:policy
+  =/  v=view:h  *view:h
+  =.  config.v  cfg
+  =/  following  (run:cmd ['model' ''] v(own [~ system.cfg tools.cfg]) cfg disconnected)
+  =/  pinned  (run:cmd ['model' ''] v(own (pin:hl cfg)) cfg disconnected)
+  ;:  weld
+      (expect !>((find-sub:ht '(the default)' body.following)))
+      (expect !>((find-sub:ht '(set for this conversation)' body.pinned)))
+  ==
 ++  test-status-reports-the-turns-tools-not-the-saved-grants
   =/  cfg=config:h  builtin-config:policy
   =/  v=view:h  *view:h
@@ -286,24 +317,26 @@
   =/  cfg=config:h  builtin-config:policy
   =/  v=view:h  *view:h
   =.  config.v  cfg(tools ~[%clay])
+  =.  own.v  (pin:hl config.v)
   =/  result  (evaluate:cmd ['model' 'vendor/other'] v cfg ~ ~ ~[%clay %web %admin] & disconnected)
   ?>  ?=([[%config-replaced *] ~] events.result)
   (expect-eq !>(`(list tool-grant:h)`~[%clay]) !>(tools.config.i.events.result))
 ++  test-command-model-validation
   =/  result  (run:cmd ['model' 'two names'] *view:h builtin-config:policy disconnected)
-  (expect-eq !>(`(unit config:h)`~) !>(config.result))
+  (expect-eq !>(`(unit session-config:h)`~) !>(config.result))
 ++  test-command-replay-has-no-inference-or-usage
   =/  log=(list event:h)
     :~  [%command-completed 0v1 'help' help:cmd]
         [%input-received [0v1 [%acp 'fixture'] ~ ~ ~2000.1.1 [%user '/help']]]
-        [%config-replaced builtin-config:policy]
+        [%config-replaced (pin:hl builtin-config:policy)]
     ==
   ?>  ?=(^ log)
   =/  v  (play:hl log)
   =/  branch  (branch:hs 'fixture' [log 0] 3)
   =/  projected  (event-json:hj i.log)
   %-  expect
-  !>  ?&  =(~ (next:hs v ~ log ~))  =([0 0] total.v)  =(2 (lent (transcript:hl log)))
+  !>  ?&  =(~ (next:hs (resolve-view:hs v builtin-config:policy) ~ log ~))
+          =([0 0] total.v)  =(2 (lent (transcript:hl log)))
           ?=([~ %reply *] (outcome:hl v))  ?=(%& -.branch)  ?=(%o -.projected)
       ==
 --

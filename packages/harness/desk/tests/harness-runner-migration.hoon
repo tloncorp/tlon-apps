@@ -15,7 +15,8 @@
   ::  compare without them.
   =/  frozen  [%0 +>+.frozen]
   ;:  weld
-      (expect-eq !>(+.old) !>(+>+>+.frozen))
+      ::  The shape of the logs changes; every saved value is kept.
+      (expect !>(=(+.old +>+>+.frozen)))
       (expect-eq !>(*state:r) !>(runners.migrated))
       (expect-eq !>(migrated) !>((envelope:storage !>(migrated))))
   ==

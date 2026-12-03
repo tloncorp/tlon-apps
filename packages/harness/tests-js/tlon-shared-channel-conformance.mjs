@@ -76,7 +76,7 @@ async function command(who, text, expected) {
   return until(`${who.ship} ${text} answered`, async () => Object.values((await scry(`channels/v5/${nest}/posts/newest/32/post`)).posts)
     .some((post) => authorShip(post?.essay?.author) === ship && expected.test(JSON.stringify(post.essay.content))))
 }
-const model = async (sessionId) => (await client.call('harness/session/config', { sessionId })).model
+const model = async (sessionId) => (await client.call('harness/session/config', { sessionId }))['model-in-use'].model
 const sessions = async () => (await client.call('harness/tlon')).sessions
 const roomSessions = async () => (await sessions()).filter((sid) => sid.startsWith(room) && !sid.startsWith(thread))
 async function oneRoom(label) {

@@ -1,7 +1,13 @@
 /-  h=harness, s=harness-store
-/+  *test, hp=harness-provider, hl=harness, hj=harness-json, j=harness-workspace-json,
+/+  hs=harness-session, *test, hp=harness-provider, hl=harness, hj=harness-json, j=harness-workspace-json,
     auth=harness-auth, storage=harness-store, routing=harness-model-routing
 |%
+::  A replayed view as a request sees it; the logs here record complete
+::  configurations, so no defaults are filled in.
+++  replay
+  |=  log=(list event:h)
+  ^-  view:h
+  (resolve-view:hs (play:hl log) *config:h)
 ++  api  'https://api.openai.com/v1/responses'
 ++  cfg
   =/  c=config:h  *config:h
@@ -23,7 +29,7 @@
   ?>  ?=(%& -.out)
   %-  flop
   ^-  (list event:h)
-  :~  [%config-replaced cfg]
+  :~  [%config-replaced (pin:hl cfg)]
       [%input-admitted [%user 'Find the forecast']]
       [%llm-requested 1 %turn]
       [%llm-reasoning 1 api 'gpt-6-luna' (responses-reasoning:hp stream)]
@@ -54,7 +60,7 @@
   =/  saved=current-state:s  *current-state:s
   =.  sessions.saved  (my ~[['fixture' [log 2]]])
   =/  loaded  (load:storage !>(saved))
-  =/  v  (play:hl log:(~(got by sessions.loaded) 'fixture'))
+  =/  v  (replay log:(~(got by sessions.loaded) 'fixture'))
   =/  body  (payload:hp v %turn ~)
   =/  input  (need (get:j body 'input'))
   ?>  ?=(%a -.input)
@@ -67,7 +73,7 @@
       (expect-eq !>(`(unit step:h)`[~ [%turn ~]]) !>((decide:hl v |=(~ 1))))
   ==
 ++  test-reasoning-is-not-visible-or-replayed-to-another-route
-  =/  v  (play:hl log)
+  =/  v  (replay log)
   =/  ui  (need (get:j (view-json:hj v ~s30) 'items'))
   ?>  ?=(%a -.ui)
   =/  changed  (need (get:j (payload:hp v(model.config 'another-model') %turn ~) 'input'))
@@ -112,7 +118,7 @@
   ==
 ++  test-stale-reasoning-is-not-admitted
   =/  v
-    %-  play:hl
+    %-  replay
     ~[[%llm-reasoning 2 api 'gpt-6-luna' (en:json:html [%a ~[reasoning]])] [%llm-requested 1 %turn]]
   (expect-eq !>(~) !>(items.v))
 ++  test-output-order-and-identifiers-are-preserved-without-duplicates

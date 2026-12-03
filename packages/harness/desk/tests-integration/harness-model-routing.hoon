@@ -1,7 +1,7 @@
 ::  Run the complete head against fixture Iris responses; no network effects
 ::  are delivered. Assert the actual emitted requests, not just configuration.
 /-  h=harness, *harness-store, renew=harness-oauth, ac=acp
-/+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json
+/+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json
 /=  head  /app/harness
 |%
 ::  Load saved state as ~zod; every scry answers %.n, as the old sandbox did.
@@ -52,7 +52,7 @@
       fallbacks  ~[['openrouter' 'backup']]  tools  ~
     ==
   %=  s  defaults  cfg  local-mcp-seen  1  provider-keys  (my ~[['openrouter' 'fixture-key']])
-    sessions  (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
+    sessions  (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])
   ==
 ++  failed
   ^-  client-response:iris
@@ -78,7 +78,7 @@
     ==
   ;<  *  bind:m  (do-arvo wire.backup [%iris %http-response success])
   ;<  finished=current-state  bind:m  get-state
-  =/  view  (play:hl log:(~(got by sessions.finished) 'fixture'))
+  =/  view  (resolve-view:hs (play:hl log:(~(got by sessions.finished) 'fixture')) defaults.finished)
   ;<  repeated=(list card)  bind:m  (do-send 'Again')
   ;<  ~  bind:m  (ex-equal !>((string:j (body primary) 'model')) !>('primary'))
   ;<  ~  bind:m  (ex-equal !>((string:j (body backup) 'model')) !>('backup'))
@@ -171,7 +171,7 @@
   =/  cfg  defaults.s
   =.  cfg  cfg(model 'deepseek/deepseek-v4.1-flash-1017')
   =?  cfg  !fallbacks  cfg(fallbacks ~)
-  s(defaults cfg, sessions (my ~[['fixture' [~[[%config-replaced cfg]] 0]]]))
+  s(defaults cfg, sessions (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]]))
 ++  hotdog  '[Image: https://storage.example.com/hotdog.png]'
 ++  unfetchable
   ^-  client-response:iris
@@ -329,7 +329,7 @@
   =.  cfg  cfg(fallbacks ~[['openrouter' 'small'] ['openrouter' 'backup']])
   =?  cfg  missing
     cfg(url 'https://api.openai.com/v1/responses', zdr |)
-  =.  initial  initial(defaults cfg, sessions (my ~[['fixture' [~[[%config-replaced cfg]] 0]]]))
+  =.  initial  initial(defaults cfg, sessions (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]]))
   ;<  loaded=(list card)  bind:m  (setup initial)
   =/  catalogs
     %+  murn  loaded
@@ -358,12 +358,14 @@
     (do-arvo wire.first [%iris %http-response failed])
   =/  backup  (snag 0 (requests routed))
   ;<  saved=current-state  bind:m  get-state
-  =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
+  =/  view  (resolve-view:hs (play:hl log:(~(got by sessions.saved) 'fixture')) defaults.saved)
   ?>  ?=(^ route.view)
   ;<  ~  bind:m  (ex-equal !>(url.request.catalog) !>('https://openrouter.ai/api/v1/models'))
   ;<  ~  bind:m  (ex-equal !>((string:j (body backup) 'model')) !>('backup'))
   ;<  ~  bind:m  (ex-equal !>(max-context.config.u.route.view) !>(128.000))
-  ;<  ~  bind:m  (ex-equal !>(max-context.config.view) !>(800.000))
+  ::  The session's own choice keeps the primary; only this turn runs on the
+  ::  fallback it started with.
+  ;<  ~  bind:m  (ex-equal !>(max-context:(need model.own.view)) !>(800.000))
   ;<  ~  bind:m  (ex-equal !>(model-contexts.saved) !>(model-contexts.cached))
   ;<  ~  bind:m  (ex-equal !>(zdr.config.u.route.view) !>(zdr.cfg))
   (ex-equal !>((lent (requests routed))) !>(1))

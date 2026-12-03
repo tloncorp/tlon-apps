@@ -30,7 +30,7 @@
     ==
   =/  log=(list event:h)
     :~  [%llm-completed 6 %tool-calls [0 0] [%assistant '' calls]]
-        [%config-replaced config]
+        [%config-replaced (pin:hl config)]
     ==
   =.  sessions.saved  (~(put by sessions.saved) 'batch' [log 7])
   ;<  ~  bind:m

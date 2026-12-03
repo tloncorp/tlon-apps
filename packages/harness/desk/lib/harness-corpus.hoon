@@ -122,8 +122,8 @@
   ==
 ++  event-record
   |=  $:  event=event:h
-          before=view:h
-          after=view:h
+          before=stored-view:h
+          after=stored-view:h
           source=(unit input-source:h)
           sent=@da
           author=@t

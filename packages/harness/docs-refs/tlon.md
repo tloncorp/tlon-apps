@@ -445,13 +445,14 @@ or caches. Neither form grants access to other unpublished ship content.
 ## Models and failures
 
 Tlon uses the same providers and credentials as every other Harness client.
-New conversations snapshot **Settings → Defaults**. Changing defaults does not
-retroactively change an existing DM or thread.
+A conversation uses the model settings in **Settings → Defaults** from its next
+turn after they change, unless a model was set in it with `/model`; its
+instructions and tools are copied when it starts and stay its own.
 
-**Apply defaults to Tlon conversations** copies the default endpoint, model,
-headers, and context limit while preserving instructions, history, and tools.
-You can also edit each conversation's settings. Changes affect subsequent
-requests, not active or failed work. Send another message after fixing a failure.
+**Apply defaults to Tlon conversations** makes each conversation use the default
+model settings again, including later changes, while preserving instructions,
+history, and tools. You can also edit each conversation's settings. Changes
+affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
 Replies describe provider failures without exposing raw errors publicly.
 When the loop guard stops a turn, after four failed tool calls in a row or 24
@@ -507,7 +508,8 @@ reloads. Forgetting leaves historical copies. See
 ### One companion, scoped conversations
 
 The ship is the companion's identity. Contacts supplies its name and avatar;
-each conversation keeps its own instructions and model.
+each conversation keeps its own instructions, and its own model only when one
+was set in it.
 
 Preferences retain their source actor. Recall gives the owner's general
 preferences in every conversation, then the speaker's own.

@@ -4,7 +4,7 @@
 /-  h=harness, c=harness-corpus
 /-  runner=harness-runner, memory=harness-memory
 /+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index,
-    corpus-lib=harness-corpus
+    hl=harness, corpus-lib=harness-corpus
 |%
 ++  load
   |=  saved=vase
@@ -36,6 +36,10 @@
   =?  prompts.state  &(?=(^ agents) =(memory-migration-system u.agents))
     (~(put by prompts.state) %'AGENTS.md' default-system:policy)
   =/  defaults  (migrate-config defaults.state)
+  =.  jobs.runners.state
+    %^  rehash  jobs.runners.state
+      (~(run by sessions.state) |=(=session:h log.session))
+    (~(run by sessions) |=(=session:h log.session))
   %=  state
     sessions  sessions
     defaults  defaults(system (compose-prompts:policy prompts.state))
@@ -44,6 +48,34 @@
                         (bind lcm.summary-models.state migrate-config)
                     ==
   ==
+::  A connected runner's request names the log it was dispatched from by its
+::  hash. When a load rewrites that log, the request names the rewritten one,
+::  so a turn in flight stays valid. Rewrites map each event to one event.
+::
+++  rehash
+  |=  $:  jobs=(map @t job:runner)
+          before=(map session-id:h (list *))
+          after=(map session-id:h (list event:h))
+      ==
+  ^-  (map @t job:runner)
+  %-  ~(run by jobs)
+  |=  =job:runner
+  =/  old  (~(get by before) sid.request.job)
+  =/  new  (~(get by after) sid.request.job)
+  ?.  &(?=(^ old) ?=(^ new))  job
+  =/  from  (dispatched req.request.job u.new)
+  ?.  =(checkpoint.request.job (sham (slag (sub (lent u.old) (lent from)) u.old)))
+    job
+  job(checkpoint.request (sham from))
+::  The log from a request's dispatch, as a connected runner names it.
+::
+++  dispatched
+  |=  [req=@ud log=(list event:h)]
+  ^-  (list event:h)
+  ?~  log  ~
+  ?:  ?=(%cancelled -.i.log)  ~
+  ?:  &(?=(%llm-routed -.i.log) =(req req.i.log))  log
+  $(log t.log)
 ++  migrate-memory-job
   |=  job=job:memory
   job(log (turn log.job migrate-event), stop (turn stop.job migrate-event))
@@ -57,7 +89,12 @@
     reverse  (turn reverse.old migrate-event)
     forward  (turn forward.old migrate-event)
     incoming  (turn incoming.old migrate-event)
-    view  view(config (migrate-config config.view), route route)
+    view
+      %=  view
+        config  (migrate-session-config config.view)
+        route  route
+        turn  (bind turn.view |=(m=model-settings:h m(url (migrate-url url.m))))
+      ==
   ==
 ++  memory-migration-system
   ^-  @t
@@ -119,15 +156,24 @@
 ++  migrate-config
   |=  cfg=config:h
   =?  system.cfg  =(memory-migration-system system.cfg)  default-system:policy
-  ?:  =('https://api.openai.com/v1/chat/completions' url.cfg)
-    cfg(url 'https://api.openai.com/v1/responses')
-  ?:  =('https://api.anthropic.com/v1/chat/completions' url.cfg)
-    cfg(url 'https://api.anthropic.com/v1/messages')
-  cfg
+  cfg(url (migrate-url url.cfg))
+++  migrate-session-config
+  |=  own=session-config:h
+  =?  system.own  =(memory-migration-system system.own)  default-system:policy
+  ?~  model.own  own
+  own(url.u.model (migrate-url url.u.model.own))
+++  migrate-url
+  |=  url=@t
+  ^-  @t
+  ?:  =('https://api.openai.com/v1/chat/completions' url)
+    'https://api.openai.com/v1/responses'
+  ?:  =('https://api.anthropic.com/v1/chat/completions' url)
+    'https://api.anthropic.com/v1/messages'
+  url
 ++  migrate-event
   |=  e=event:h
   ^-  event:h
-  ?:  ?=(%config-replaced -.e)  e(config (migrate-config config.e))
+  ?:  ?=(%config-replaced -.e)  e(config (migrate-session-config config.e))
   ?:  ?=(%llm-routed -.e)  e(config (migrate-config config.e))
   e
 ::  The tag names the saved shape, and each step brings a shape to the next.
@@ -142,7 +188,8 @@
     !<(any-state saved)
   =?  old  ?=(%0 -.old)  (state-0-to-1 old)
   =?  old  ?=(%1 -.old)  (state-1-to-2 old)
-  ?>  ?=(%2 -.old)
+  =?  old  ?=(%2 -.old)  (state-2-to-3 old)
+  ?>  ?=(%3 -.old)
   (migrate-memory-prefixes old)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
@@ -150,35 +197,98 @@
   |=  old=state-0
   ^-  state-1
   [%1 *month-usage:h ~ +.old]
-::  Corpus records gained tool names and conversations gained per-scope stats;
-::  existing scopes are queued for bounded incremental rebuild so facet postings
-::  and stats are populated without losing scope identities.
+::  Once, at the update that made a session's model settings its own: a
+::  recorded configuration whose model settings equal the defaults' then
+::  uses the defaults from now on, and any other keeps its own. No session
+::  changes its model. Both sides are compared as this load upgrades them.
+::
 ++  state-1-to-2
   |=  old=state-1
   ^-  state-2
-  :*  %2
-      token-usage.old  owner-timezone.old  prompts.old  knowledge.old
-      model-contexts.old  runners.old  model-defaults-set.old
-      xai-auth.old  hosted.old  workspace.old  work-controls.old
-      project-clients.old  workspace-search.old  workspace-notes.old
-      schedules.old  schedule-wake.old  local-mcp-seen.old  local-mcp.old
-      peer-receipts.old  peer-active.old  remote-access.old  announced-access.old
-      welcome-seen.old  peer-budget-resets.old  peer-limits.old  summary-models.old
-      (migrate-corpus corpus.old)  corpus-wake.old  modified.old  sessions.old
-      timers.old  subs.old  skills.old  staged.old  rehearsals.old  peers.old
-      peer-base.old  asks.old  serving.old  jobs.old  api-key.old  acp-prompts.old
-      acp-through.old  provider-keys.old  model-requests.old  next-model-request.old
-      defaults.old  mcp-servers.old  streams.old  hands.old  openai-auth.old
-      search-config.old  search-requests.old  js-timeouts.old
+  =/  default  (model-of:hl (migrate-config defaults.old))
+  =/  settle
+    |=  cfg=config:h
+    ^-  session-config:h
+    =.  cfg  (migrate-config cfg)
+    ?:  =(default (model-of:hl cfg))  [~ system.cfg tools.cfg]
+    (pin:hl cfg)
+  =/  event
+    |=  e=event:h:v1:hv
+    ^-  event:h
+    ?:  ?=(%config-replaced -.e)  e(config (settle config.e))
+    e
+  =/  relog  |=(log=(list event:h:v1:hv) (turn log event))
+  =/  rejob
+    |=  old=job:memory:v1:hv
+    ^-  job:memory
+    old(log (relog log.old), stop (relog stop.old))
+  =/  repend
+    |=  old=pending:memory:v1:hv
+    ^-  pending:memory
+    old(job (rejob job.old))
+  =/  k  knowledge.old
+  =/  knowledge=state:memory
+    %=  k
+      maintenance
+        :-  dreaming.maintenance.k(buffered (~(run by buffered.dreaming.maintenance.k) rejob))
+        (~(run by compactions.maintenance.k) repend)
+      cursors  (~(run by cursors.k) relog)
+      jobs  (~(run by jobs.k) rejob)
+      pending  (bind pending.k repend)
+    ==
+  =/  rescope
+    |=  old=conversation:corpus:v1:hv
+    ^-  conversation:corpus:v2:hv
+    %=  old
+      seen  (relog seen.old)
+      reverse  (relog reverse.old)
+      forward  (relog forward.old)
+      incoming  (relog incoming.old)
+      view
+        =/  v  view.old
+        ::  A turn the cached view had under way, from the events it folded,
+        ::  as this load upgrades them.
+        =/  folded=stored-view:h
+          %+  roll
+            (scag revision.v (flop (turn (relog seen.old) migrate-event)))
+          fold:hl
+        :*  (settle config.v)  route.v  summary.v  items.v  pending.v  wait.v
+            total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
+            compact-attempts.v  memory.v  revision.v  positions.v  lcm.v
+            lcm-plan.v  turn.folded
+        ==
+    ==
+  =/  sessions
+    %-  ~(run by sessions.old)
+    |=(s=session:h:v1:hv `session:h`s(log (relog log.s)))
+  =.  jobs.runners.old
+    %^  rehash  jobs.runners.old
+      (~(run by sessions.old) |=(s=session:h:v1:hv log.s))
+    (~(run by sessions) |=(=session:h log.session))
+  %=  old
+    -  %2
+    sessions  sessions
+    knowledge  knowledge
+    corpus  corpus.old(scopes (~(run by scopes.corpus.old) rescope))
+  ==
+::  Corpus records gained tool names and conversations gained per-scope stats;
+::  existing scopes are queued for bounded incremental rebuild so facet postings
+::  and stats are populated without losing scope identities.
+++  state-2-to-3
+  |=  old=state-2
+  ^-  state-3
+  %=  old
+    -  %3
+    corpus  (migrate-corpus corpus.old)
   ==
 ++  migrate-corpus
-  |=  old=state:corpus:v1:hv
+  |=  old=state:corpus:v2:hv
   ^-  state:c
   ?:  =(~ scopes.old)
     [*index:c names.old ~ next.old ~ ~ ~ 0]
   =/  converted=(map scope:c conversation:c)
     %-  ~(run by scopes.old)
-    |=  conv=conversation:corpus:v1:hv
+    |=  conv=conversation:corpus:v2:hv
     ^-  conversation:c
     =/  records=(map @ud record:c)
       %-  ~(run by records.conv)
@@ -238,7 +348,7 @@
   ?^  current  u.current
   =/  saved-memory  (mole |.(!<(state-before-maintenance saved)))
   ?^  saved-memory
-    [%0 [maintenance:*state:memory knowledge.u.saved-memory] +>.u.saved-memory]
+    [%0 [maintenance:*state:memory:v1:hv knowledge.u.saved-memory] +>.u.saved-memory]
   (migrate-memory (envelope-before-memory saved))
 ++  migrate-memory-prefixes
   |=  state=current-state
@@ -258,8 +368,7 @@
   =/  db=state:memory  *state:memory
   =.  db
     %+  roll  ~(tap by sessions.old)
-    |=  [[sid=@t session=session:h] db=state:memory]
-    =.  cursors.db  (~(put by cursors.db) sid log.session)
+    |=  [[sid=@t session=session:h:v1:hv] db=state:memory]
     =/  events  log.session
     =/  at  (lent events)
     =|  seen=(set @t)
@@ -282,9 +391,19 @@
           ==
         ?>  ?=(%& -.result)
         $(events t.events, at (dec at), db p.result)
-  [%0 db +.old]
+  ::  Saving touches only these; the logs stay in the shape they were saved in.
+  =/  knowledge=state:memory:v1:hv  *state:memory:v1:hv
+  =.  knowledge
+    %=  knowledge
+      records  records.db
+      index  index.db
+      general  general.db
+      revision  revision.db
+      cursors  (~(run by sessions.old) |=(session=session:h:v1:hv log.session))
+    ==
+  [%0 knowledge +.old]
 ++  migrate-memory-source
-  |=  [sid=@t event=@ud log=(list event:h)]
+  |=  [sid=@t event=@ud log=(list event:h:v1:hv)]
   ^-  source:memory
   ?.  ?=([[%input-received *] *] log)  [sid 0v0 event ~2000.1.1 'unknown']
   =/  input  input.i.log

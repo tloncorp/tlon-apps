@@ -73,7 +73,7 @@ try {
   await client.start()
   const { sessionId } = await client.call('session/new', { name: marker }); source = sessionId
   const config = await client.call('harness/session/config', { sessionId })
-  await client.call('harness/session/configure', { sessionId, config: { ...config, key: '', url: `http://127.0.0.1:${server.address().port}/completions`, model: 'shared-scheduler-fixture', system: 'Synthetic scheduler test.', headers: [], tools: [] } })
+  await client.call('harness/session/configure', { sessionId, config: { ...config, key: '', url: `http://127.0.0.1:${server.address().port}/completions`, model: 'shared-scheduler-fixture', system: 'Synthetic scheduler test.', headers: [], 'max-context': 100000, tools: [] } })
   await hand.bind(source, { sessionId, address: 'room/scheduler-test', actors: ['alice'] }); bindings.push(source)
   await hand.observe(source, { event: `${marker}-create`, actor: 'alice', text: 'Schedule the requested bounded task. PRIVATE_SCHEDULING_CONTEXT' })
   await until('model creates schedule through non-Tlon hand', () => modelJob)
