@@ -329,14 +329,20 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(1))
   ;<  first=vase  bind:m  get-save
-  =/  lens-one=lens-sync:t  lens:!<(state-8:t first)
+  =/  state-one=state-8:t  !<(state-8:t first)
+  =/  lens-one=lens-sync:t  lens.state-one
   ;<  ~  bind:m  (ex-equal !>([enabled.lens-one owner.lens-one]) !>([& `~nec]))
+  =/  rec=lens-record:t  ['sid' 0v1 0v2 [%o ~] | %sent 1 ~]
+  =/  seeded=state-8:t
+    state-one(records.lens (~(put by records.lens.state-one) 0v1 rec))
+  ;<  *  bind:m  (do-load adapter `!>(seeded))
   ;<  ~  bind:m  (wait ~s30)
   ;<  *  bind:m
     (do-poke %harness-hosted !>(`request:hosted`['prov2' 'provision' [%o ~]]))
   ;<  second=vase  bind:m  get-save
   =/  lens-two=lens-sync:t  lens:!<(state-8:t second)
-  (ex-equal !>(after.lens-two) !>(after.lens-one))
+  ;<  ~  bind:m  (ex-equal !>(after.lens-two) !>(after.lens-one))
+  (ex-equal !>(records.lens-two) !>(records.lens.seeded))
 ::
 ++  test-hosted-provision-leaves-lens-off-without-an-owner
   %-  eval-mare
@@ -367,4 +373,22 @@
   ;<  saved=vase  bind:m  get-save
   =/  lens-state=lens-sync:t  lens:!<(state-8:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| `~nec]))
+::
+++  test-hosted-provision-enables-lens-after-an-owner-change
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  =/  disable=json
+    (pairs:enjs:format ~[['enabled' %b |] ['expectedOwner' %s '~nec']])
+  ;<  *  bind:m
+    (do-poke %noun !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/lens/configure' `disable]))
+  ;<  *  bind:m  (set-owner `~bud `~nec)
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-hosted !>(`request:hosted`['prov' 'provision' [%o ~]]))
+  =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
+  ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(1))
+  ;<  saved=vase  bind:m  get-save
+  =/  lens-state=lens-sync:t  lens:!<(state-8:t saved)
+  (ex-equal !>([enabled.lens-state owner.lens-state]) !>([& `~bud]))
 --

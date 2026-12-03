@@ -44,7 +44,8 @@ timezone names fail provisioning with status 400. Credential snapshots continue
 to update platform-owned slots independently. After `%harness` accepts the
 provisioning snapshot, `hosted-provision` also enables Context Lens sync on
 `%harness-tlon` for the current owner (idempotently, preserving existing Lens
-state on re-provision, and leaving Lens off if no owner is set).
+state on re-provision, and leaving Lens off if no owner is set), returning the
+adapter's envelope if that step fails.
 
 ## Soul, shared skills and owner timezone
 
