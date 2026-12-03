@@ -367,6 +367,18 @@ export function withFocusedTabParams<T extends TabRouteLike>(
   };
 }
 
+/**
+ * Whether .route is the tab bar with a pinned tab focused: a screen opened
+ * from that tab, such as a thread, returns to it by going back.
+ */
+export function isPinnedTabHost(route: TabRouteLike | undefined): boolean {
+  if (route?.name !== 'MainTabs') {
+    return false;
+  }
+  const focused = route.state?.routes?.[route.state.index ?? 0]?.name;
+  return (PINNED_TABS as readonly string[]).includes(focused ?? '');
+}
+
 /** The pin the focused tab under the stack shows, if a pinned tab is focused. */
 export function focusedTabPin(
   routes: ReadonlyArray<TabRouteLike>,

@@ -12,6 +12,7 @@ import {
   getProjectChannelStack,
   tabShowsWorkspace,
   isActivityBackTarget,
+  isPinnedTabHost,
   withFocusedTabParams,
 } from './routeHelpers';
 
@@ -475,6 +476,13 @@ describe('pinned tabs under the stack', () => {
       false
     );
     expect(tabShowsWorkspace(undefined, '~zod/kitchen', main)).toBe(false);
+  });
+
+  test('knows a pinned tab underneath a thread', () => {
+    expect(isPinnedTabHost(withTab('PinnedTab2')[0])).toBe(true);
+    expect(isPinnedTabHost(withTab('Settings')[0])).toBe(false);
+    expect(isPinnedTabHost({ name: 'Channel' })).toBe(false);
+    expect(isPinnedTabHost(undefined)).toBe(false);
   });
 
   test('hands a selected post to the focused tab only', () => {

@@ -19,6 +19,7 @@ import { openExternalBotSettings } from '../utils/botSettings';
 import {
   TOP_LEVEL_DRAWER_ROUTES,
   focusedTabPin,
+  isPinnedTabHost,
   getActiveTopLevelDrawerRouteName,
   getActivityBackTargetName,
   getDesktopChannelRoute,
@@ -419,8 +420,11 @@ export function useNavigateBackFromPost() {
       if (usesRootStack) {
         const screenName = screenNameFromChannelId(channel.id);
         if (
-          previousRoute?.name === screenName &&
-          previousRouteParams?.channelId === channel.id
+          (previousRoute?.name === screenName &&
+            previousRouteParams?.channelId === channel.id) ||
+          // A pinned tab hosts its channel inside the tab bar, not as a
+          // Channel route, so popping to one would stack a copy over the tabs.
+          isPinnedTabHost(previousRoute)
         ) {
           // The thread's own channel is right underneath, still showing what
           // the reader left. Returning with the thread's post selected
