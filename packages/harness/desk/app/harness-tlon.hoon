@@ -79,7 +79,7 @@
     ?>  =(our.bowl src.bowl)
     ?:  =(%harness-hosted mark)
       =/  request  !<(request:hosted vase)
-      =/  result  (permission-request:due action.request args.request)
+      =/  result  (hosted-request:due action.request args.request)
       =/  response  -.result
       =/  engine  +.result
       =^  cards  state
@@ -1278,6 +1278,18 @@
       (so:dejs:format (~(got by p.body) 'error'))
     ==
   (emit (acp-result-card:codec connection.inbound id.inbound body))
+::
+++  hosted-request
+  |=  [action=@t args=json]
+  ^-  [json _cor]
+  ?.  =('provision' action)
+    (permission-request action args)
+  ?:  =(~ owner.policy)
+    [(envelope:permissions 200 (pairs:enjs:format ~[['ready' %b &] ['lens' %b |]])) cor]
+  =?  lens  !=(owner.lens owner.policy)
+    [& owner.policy now.bowl ~ '']
+  =.  cor  boot-lens
+  [(envelope:permissions 200 (pairs:enjs:format ~[['ready' %b &] ['lens' %b enabled.lens]])) cor]
 ::
 ++  permission-request
   |=  [action=@t args=json]
