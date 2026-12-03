@@ -6027,7 +6027,7 @@
   =?  headers  !=('' key)
     [?:(=('anthropic' credential) ['x-api-key' key] ['authorization' (cat 3 'Bearer ' key)]) headers]
   =/  account  (provider-key 'openai-account')
-  =?  headers  &(!=('' account) =('openai-device' credential))
+  =?  headers  &(!=('' account) =('openai-device' credential) (device-route:auth url))
     [['chatgpt-account-id' account] headers]
   :*  %pass  wire
       %arvo  %i  %request  [%'GET' url headers ~]  *outbound-config:iris
