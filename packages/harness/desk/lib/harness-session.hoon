@@ -5,6 +5,27 @@
 /+  head=harness, provider=harness-provider, codec=harness-json,
     failure=harness-failure, context=harness-context, lcm=harness-lcm
 |%
+::  What the session's settings are now: the model settings of the turn
+::  under way, else its recorded configuration's, else those of .defaults;
+::  instructions and tools as recorded. A failure stops the turn's settings
+::  applying; the next input or retry starts a turn afresh.
+::
+++  resolve-view
+  |=  [stored=stored-view:h defaults=config:h]
+  ^-  view:h
+  (resolve-with stored defaults ?~(err.stored turn.stored ~))
+::  As +resolve-view, for work that continues the turn its failure belongs
+::  to: size recovery runs after the turn's request failed.
+::
+++  resolve-for-turn
+  |=  [stored=stored-view:h defaults=config:h]
+  ^-  view:h
+  (resolve-with stored defaults turn.stored)
+++  resolve-with
+  |=  [stored=stored-view:h defaults=config:h turn=(unit model-settings:h)]
+  ^-  view:h
+  =/  own  config.stored
+  [own stored(config (fill:head own(model ?^(turn turn model.own)) defaults))]
 ::  Keep provider byte accounting out of the semantic reducer. This gate is
 ::  evaluated only if replay says inference can run, preserving cheap polls.
 ::  .reference is the request's transient source material, counted as the
@@ -75,15 +96,17 @@
   ?.  ?=([[%llm-routed *] *] dispatched)  ~
   =*  route  config.i.dispatched
   ?.  &(=(url.route url.config.view) =(model.route model.config.view))  ~
-  =/  sent  (play:head dispatched)
+  ::  The request used the routed settings, whatever the session recorded.
+  =/  played  (play:head dispatched)
+  =/  sent  (resolve-with played(model.config ~) route ~)
   =.  memory.sent  memory.view
   =.  tools.config.sent  tools.config.view
   `(encoded-bytes:provider sent %turn skills reference)
 ::
 ++  inspect
-  |=  [=session:h skills=(map @t skill:h)]
+  |=  [=session:h skills=(map @t skill:h) defaults=config:h]
   ^-  [revision=@ud =view:h next=(unit step:h)]
-  =/  =view:h  (play:head log.session)
+  =/  =view:h  (resolve-view (play:head log.session) defaults)
   [(lent log.session) view (next view skills log.session ~)]
 ::
 ++  branch
