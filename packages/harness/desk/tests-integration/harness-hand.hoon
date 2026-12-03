@@ -2803,7 +2803,8 @@
 ++  owners-dm-catalog
   ^-  (list @t)
   :~  'calculate'  'current_time'  'memory'  'lcm_search'  'lcm_read'
-      'lcm_expand'  'web_search'  'http_fetch'  'curl'  'read_skill'
+      'lcm_expand'  'lcm_conversations'  'lcm_schema'  'web_search'  'http_fetch'  'curl'
+      'read_skill'
       'write_skill'  'delete_skill'  'run_subagent'  'list_mcp_servers'
       'list_mcp_tools'  'call_mcp_tool'  'tlon'  'tlon_workspace_plan'
       'tlon_workspace_create'  'tlon_workspace_link'  'tlon_read_history'
