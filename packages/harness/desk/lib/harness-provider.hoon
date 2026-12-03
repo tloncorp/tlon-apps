@@ -66,6 +66,7 @@
         ?~  route  ~
         ?.  ?&  =(%turn kind.event)  =(url.config url.u.route)
                 =(model.config model.u.route)
+                =(system.config system.u.route)
             ==
           ~
         `[at usage]
@@ -80,21 +81,22 @@
   (div (add 3 (encoded-bytes view kind skills reference)) 4)
 ++  encoded-bytes
   |=  [=view:h kind=request-kind:h skills=(map @t skill:h) reference=(unit @t)]
-  (met 3 (en:json:html (payload-with-capture view kind skills ~ | reference)))
+  (met 3 (en:json:html (payload-with-capture view kind skills ~ ~ reference)))
 ::
 ++  payload
   |=  [=view:h kind=request-kind:h skills=(map @t skill:h)]
   ^-  json
-  (payload-with-capture view kind skills ~ | ~)
-::  .unaddressed marks a turn for a channel message that did not mention the
-::  bot, which it may leave unanswered; +quiet tells the model so.
+  (payload-with-capture view kind skills ~ ~ ~)
+::  .unaddressed marks a turn the bot may leave unanswered, for a channel
+::  message that did not mention it or for a reaction; +quiet tells the
+::  model so in the line for that kind.
 ::  .reference is a hand's source material for the turn, read when its
 ::  input was admitted and not journaled; +carried decides whether the
 ::  request has it.
 ::
 ++  payload-with-capture
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          evidence=(unit @t)  unaddressed=?  reference=(unit @t)
+          evidence=(unit @t)  unaddressed=(unit quieted)  reference=(unit @t)
       ==
   ^-  json
   (payload-with-images view kind skills evidence unaddressed reference &)
@@ -103,7 +105,8 @@
 ::
 ++  payload-with-images
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          evidence=(unit @t)  unaddressed=?  reference=(unit @t)  show=?
+          evidence=(unit @t)  unaddressed=(unit quieted)  reference=(unit @t)
+          show=?
       ==
   ^-  json
   =.  reference  (carried view kind reference)
@@ -220,25 +223,40 @@
       ==
       '\0a\0a'
   ==
+::  $quieted: why a turn may be left unanswered
+::
++$  quieted  ?(%message %reaction)
 ::  +quiet: the line for an unaddressed turn
 ::
 ++  quiet
-  %+  rap  3
-  :~  'The latest message in this channel does not mention you. If it is '
-      'not meant for you and needs nothing from you, reply with exactly '
-      'NO_REPLY and nothing else.'
+  |=  why=quieted
+  ^-  @t
+  ?-    why
+      %message
+    %+  rap  3
+    :~  'The latest message in this conversation does not mention you. '
+        'If it is not meant for you and needs nothing from you, reply with '
+        'exactly NO_REPLY and nothing else.'
+    ==
+  ::
+      %reaction
+    %+  rap  3
+    :~  'The latest message in this conversation is a reaction to one of '
+        'your messages. If it needs nothing from you, reply with exactly '
+        'NO_REPLY and nothing else.'
+    ==
   ==
 ::  +latest-context: recalled memory and +quiet, as one user message. The
 ::  memory reference ends with a newline; one more starts the line's
 ::  paragraph.
 ::
 ++  latest-context
-  |=  [=view:h unaddressed=?]
+  |=  [=view:h unaddressed=(unit quieted)]
   ^-  (unit @t)
-  ?~  memory.view  ?.(unaddressed ~ `quiet)
+  ?~  memory.view  (bind unaddressed quiet)
   =/  recalled  (reference:memory memory.view)
-  ?.  unaddressed  `recalled
-  `(rap 3 ~[recalled '\0a' quiet])
+  ?~  unaddressed  `recalled
+  `(rap 3 ~[recalled '\0a' (quiet u.unaddressed)])
 ::  +split-at-latest-user: a hand's reference, then recalled memory and
 ::  +quiet, go just before the latest user message. They change between
 ::  inputs, and history placed after them could not be reused from a
@@ -259,7 +277,7 @@
 ::
 ++  request-body
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          unaddressed=?  reference=(unit @t)  show=?
+          unaddressed=(unit quieted)  reference=(unit @t)  show=?
       ==
   ^-  json
   =/  parts  (split-at-latest-user items.view)
@@ -323,7 +341,7 @@
 ::
 ++  responses-body
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          unaddressed=?  reference=(unit @t)  show=?
+          unaddressed=(unit quieted)  reference=(unit @t)  show=?
       ==
   ^-  json
   =/  parts  (split-at-latest-user items.view)

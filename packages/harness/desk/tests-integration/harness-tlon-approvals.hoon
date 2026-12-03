@@ -174,7 +174,7 @@
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m
     %-  jab-bowl
-    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4])))
+    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6])))
   ;<  ~  bind:m
     %-  set-scry-gate
     |=  =path
@@ -604,7 +604,7 @@
   ;<  ~  bind:m  (boot disabled start (stream events))
   ;<  ~  bind:m
     %-  jab-bowl
-    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [| /v4])))
+    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [| /v6])))
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
   =/  s  !<(state-8:t vase)
@@ -2009,7 +2009,7 @@
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m
     %-  jab-bowl
-    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4])))
+    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6])))
   ;<  ~  bind:m  (set-scry-gate (scries events))
   ;<  caz=(list card)  bind:m  (do-load adapter `!>(asked))
   ;<  =vase  bind:m  get-save
@@ -2546,7 +2546,7 @@
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m
     %-  jab-bowl
-    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4])))
+    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6])))
   ;<  ~  bind:m  (set-scry-gate (scries events))
   ;<  caz=(list card)  bind:m  (do-load adapter `!>(asked))
   %+  ex-equal  !>((answered caz))

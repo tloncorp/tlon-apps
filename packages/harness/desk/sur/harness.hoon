@@ -185,6 +185,8 @@
 ++  event-of
   |$  [settings]
   $%  [%config-replaced config=settings]
+      [%prompt-pinned pinned=?]
+      [%prompt-suffix suffix=@t]
       [%input-admitted =item]
       [%input-received input=admitted-input]
       ::  Bounded source material captured at admission, never a human command.
@@ -243,6 +245,10 @@
       lcm-plan=(unit lcm-plan)
       ::  the model settings of the turn under way, from its first request
       turn=(unit model-settings)
+      ::  whether the session's instructions are pinned to config.system
+      prompt-pinned=$~(| ?)
+      ::  session-local instructions appended after live default prompts
+      prompt-suffix=(unit @t)
   ==
 ::  the decider's output
 ::
@@ -256,6 +262,8 @@
 ::
 +$  action
   $%  [%new sid=session-id config=session-config]
+      [%new-with-suffix sid=session-id config=session-config suffix=@t]
+      [%prompt-suffix sid=session-id suffix=@t]
       [%send sid=session-id text=@t]
       [%fork from=session-id to=session-id]
       [%fork-at from=session-id to=session-id at=@ud]

@@ -16,12 +16,12 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-2 without run_js's jobs and time
+::  The head's current saved shape: +head-3 without run_js's jobs and time
 ::  limits, which were removed with it.
 ++  populated
   ^-  current-state
-  =/  p  head-2
-  :*  %3
+  =/  p  head-3
+  :*  %4
       token-usage.p  owner-timezone.p  prompts.p  knowledge.p  model-contexts.p
       runners.p  model-defaults-set.p  xai-auth.p  hosted.p  workspace.p
       work-controls.p  project-clients.p  workspace-search.p  workspace-notes.p
@@ -37,15 +37,15 @@
 ::  The head's shape after the update that made model settings optional: the
 ::  fixture below then. No recorded configuration there equals the defaults,
 ::  so each keeps its model settings.
-++  head-2
-  ^-  state-2
+++  head-3
+  ^-  state-3
   (pin-saved populated-1)
 ::  The same shape with the %code grant saved in each place the update that
 ::  removed run_js drops it from. The fixture already holds a running job and
 ::  a conversation's time limit.
-++  project-head-2
-  ^-  state-2
-  =/  p  head-2
+++  project-head-3
+  ^-  state-3
+  =/  p  head-3
   =/  code  |=(tools=(list tool-grant:h) (snoc tools %code))
   =.  schedules.p  (~(run by schedules.p) |=(job=schedule:cron job(tools (code tools.job))))
   =.  peers.p  (~(run by peers.p) |=(grant=peer-grant:h grant(tools (code tools.grant))))
@@ -438,8 +438,8 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
-++  test-state-2-upgrade-drops-run-js-jobs-limits-and-code-grants-and-keeps-every-field
-  (expect-reload !>(project-head-2) expected-current)
+++  test-state-3-upgrade-drops-run-js-jobs-limits-and-code-grants-and-keeps-every-field
+  (expect-reload !>(project-head-3) expected-current)
 ++  test-state-1-upgrade-pins-each-configuration-and-keeps-every-field
   (expect-reload !>(populated-1) expected-current)
 ++  test-state-0-upgrade-starts-an-empty-ledger-and-no-timezone-and-keeps-every-field
@@ -737,7 +737,7 @@
   job(checkpoint.request (sham log))
 ++  pin-saved
   |=  old=state-1
-  ^-  state-2
+  ^-  state-3
   =/  k  knowledge.old
   =/  dreaming  dreaming.maintenance.k
   =/  knowledge=state:memory
@@ -763,11 +763,11 @@
         :*  (pin:hl config.v)  route.v  summary.v  items.v  pending.v  wait.v
             total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
             compact-attempts.v  memory.v  revision.v  positions.v  lcm.v
-            lcm-plan.v  ~
+            lcm-plan.v  ~  |  ~
         ==
     ==
   %=  old
-    -  %2
+    -  %3
     jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))
     sessions
       (~(run by sessions.old) |=(s=session:h:v1:hv `session:h`s(log (turn log.s pin-event))))

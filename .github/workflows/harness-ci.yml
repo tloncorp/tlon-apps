@@ -110,12 +110,17 @@ defaults:
     working-directory: packages/harness
 
 jobs:
-  # Native Hoon tests on one fake ship: Harness and %mcp unit tests, then the
-  # integration tests after a heavy commit.
+  # Native Hoon tests on fake ~zod: sharded across runners (shard 1 runs the
+  # unit suites plus its share of integration files; all shards split
+  # tests-integration round-robin).
   hoon-test:
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    name: Harness Hoon Tests
+    name: Harness Hoon Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -166,19 +171,20 @@ jobs:
         timeout-minutes: 45
         env:
           CONTAINER_RUNTIME: docker
+          TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: just test-hoon
 
       - name: Summarize results
         if: always()
         run: |
           [ -f .test-run/hoon/results.txt ] || exit 0
-          { echo '### Hoon Tests'; echo '```'; cat .test-run/hoon/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '### Hoon Tests (${{ matrix.shard }}/${{ strategy.job-total }})'; echo '```'; cat .test-run/hoon/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Test Results
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: harness-hoon-test-results
+          name: harness-hoon-test-results-${{ matrix.shard }}
           path: |
             packages/harness/.test-run/hoon/results.txt
             packages/harness/.test-run/hoon/logs/

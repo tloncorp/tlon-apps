@@ -1,7 +1,7 @@
 ::  Read-only, bounded run inspection from immutable journal boundaries.
 ::  Credentials, transport headers and provider reasoning are never projected.
 /-  h=harness, hh=harness-hand
-/+  head=harness, text=harness-text, provider=harness-provider
+/+  head=harness, hs=harness-session, text=harness-text, provider=harness-provider
 /+  failure=harness-failure
 |%
 +$  invocation  [request=@ud call=tool-call:h after=(list event:h)]
@@ -56,8 +56,8 @@
   ::  Replay at the first dispatch, including context captured after admission.
   ::  Skill bodies read by tools appear as tool results, not invented sources.
   =/  context  (play:head (first-dispatch end (lent span)))
-  ::  A run that sent nothing names the model it would have used.
-  =/  model-config  (routed-config (fill:head config.context defaults) span)
+  ::  A run that sent nothing names the model and instructions it would have used.
+  =/  model-config  (routed-config config:(resolve-view:hs context defaults) span)
   =/  items  (skip items.context |=(it=item:h ?=(%reasoning -.it)))
   =/  calls  (invocations span)
   %-  pairs:enjs:format
@@ -92,7 +92,7 @@
       :-  'context'
       %-  pairs:enjs:format
       :~  ['currentMessage' %b &]
-          ['sources' %a (context-sources context items)]
+          ['sources' %a (context-sources context system.model-config items)]
           :*  'description'  %s
               'Journal context at first dispatch; previews are bounded. Provider reasoning and transport credentials are excluded.'
           ==
@@ -146,10 +146,10 @@
   $(routes t.routes)
 ::
 ++  context-sources
-  |=  [context=stored-view:h items=(list item:h)]
+  |=  [context=stored-view:h system=@t items=(list item:h)]
   ^-  (list json)
   =/  sources=(list json)
-    :~  (source 'system' 'System instructions' system.config.context)
+    :~  (source 'system' 'System instructions' system)
     ==
   =?  sources  ?=(^ summary.context)
     (weld sources ~[(source 'memory' 'Conversation summary' (need summary.context))])
