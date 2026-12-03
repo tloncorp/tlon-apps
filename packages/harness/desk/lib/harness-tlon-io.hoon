@@ -6,7 +6,7 @@
     ht=harness-tools, publication=harness-tlon-publication,
     hist=harness-tlon-history, onboarding=harness-tlon-onboarding,
     paths=harness-tlon-paths, authors=harness-tlon-author,
-    message=harness-tlon-message-tool
+    message=harness-tlon-message-tool, history-read=harness-tlon-history-read
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
 +$  card  card:agent:gall
@@ -244,21 +244,10 @@
 ::  +dm-writ: .who's live DM post at .key, with its replies when .mode is
 ::  %heavy; ~ when it is missing or deleted
 ::
-::    The exact-post scry crashes on a deleted post or a DM %chat lacks, so
-::    the post is read as a one-post page bounded just above its time.
-::
 ++  dm-writ
   |=  [who=@p key=message-key:a mode=?(%light %heavy)]
   ^-  (unit writ:v7:cv)
-  =/  base=path  /(scot %p our.bowl)/chat/(scot %da now.bowl)
-  ?.  .^(? %gu (snoc base %$))  ~
-  ?.  .^(? %gu (weld base /dm/(scot %p who)))  ~
-  =/  page=paged-writs:v7:cv
-    .^  paged-writs:v7:cv  %gx
-      %+  weld  (dm-writs:read-path who)
-      /older/(scot %ud +(time.key))/1/[mode]/chat-paged-writs-4
-    ==
-  =/  found  (get:on:writs:v7:cv writs.page time.key)
+  =/  found  (dm-at:~(. history-read bowl) who time.key mode)
   ?.  ?=([~ %& *] found)  ~
   ?.  =(id.key id.+.u.found)  ~
   `+.u.found

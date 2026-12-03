@@ -847,8 +847,8 @@
   =/  key  [[~lux ~2026.9.4] ~2026.9.4]
   %-  expect
   !>  ?&  =('unaddressed/reaction/' (end [3 21] id))
-          (unaddressed:hd id)  (reacted:p id)
-          !(reacted:p (cat 3 'unaddressed/' (event-id:p to.found key)))
+          (unaddressed:hd id)  (reacted:hd id)
+          !(reacted:hd (cat 3 'unaddressed/' (event-id:p to.found key)))
           =(id (reaction-id:p found ~2026.9.5))
           !=(id (reaction-id:p found ~2026.9.6))
           !=(id (reaction-id:p found(react '👎') ~2026.9.5))

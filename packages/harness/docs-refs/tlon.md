@@ -1308,8 +1308,10 @@ approval commands above, with these differences.
   request for its
   turn tells the model so in a line of user context just before the message,
   where recalled memory goes, so whether a message mentions the bot does not
-  change the system prompt. The line is not kept in the conversation, and a
-  newer message's request does not carry it. A reply that says nothing is
+  change the system prompt. A message's line says it does not mention the
+  bot; a reaction's says it is a reaction to one of the bot's messages. The
+  line is not kept in the conversation, and a newer message's request does
+  not carry it. A reply that says nothing is
   not posted: the head settles the turn with nothing to publish, as it
   settles a quiet scheduled run, and an empty answer that stopped cleanly is
   not sent on to a fallback model. A reply says nothing when, without surrounding

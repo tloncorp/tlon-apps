@@ -777,7 +777,7 @@
   |=  [s=state-8:t id=@uv]
   ^-  state-8:t
   =/  =job:t  (~(got by jobs.s) id)
-  s(jobs (~(put by jobs.s) id job(event.input (cat 3 reaction-prefix:policy (scot %uv id)))))
+  s(jobs (~(put by jobs.s) id job(event.input (cat 3 reaction-prefix:hd (scot %uv id)))))
 ::  A refused reaction is noted and posts nothing, and leaves its sender to
 ::  be told of a message refused next in the same conversation.
 ++  test-a-refused-reaction-posts-nothing-and-a-refused-message-still-does
@@ -1495,6 +1495,11 @@
 ++  ours  `author:v9:dv`[~zod ~ ~]
 ++  thumbs  `reacts`~[[~nec '👍']]
 ++  said-text  'reacted 👍 to your message: "hello"'
+::  When the DM messages stored at .message-at and .parent-at were sent:
+::  %chat keys a writ by when it was stored, and its id carries when it
+::  was sent.
+++  sent-at  ~2026.10.1..00.00.04
+++  parent-sent  ~2026.10.1..00.00.01
 ++  our-post
   |=  [at=@da =reacts]
   ^-  post-row
@@ -1506,12 +1511,12 @@
   =/  r=reply:v9:dv  *reply:v9:dv
   [message-at %& r(id message-at, parent-id parent-at, author ours, content hello, reacts (malt reacts))]
 ++  writ
-  |=  [at=@da who=author:v9:dv =reacts replies=(list dm-reply-row)]
+  |=  [at=@da sent=@da who=author:v9:dv =reacts replies=(list dm-reply-row)]
   ^-  writ-row
   =/  w=writ:v7:cv  *writ:v7:cv
   :+  at  %&
   %=  w
-    id  [?@(who who ship.who) at]
+    id  [?@(who who ship.who) sent]
     time  at
     author  who
     content  hello
@@ -1524,8 +1529,8 @@
   =/  r=reply:v7:cv  *reply:v7:cv
   :+  message-at  %&
   %=  r
-    id  [~zod message-at]
-    parent-id  [~nec parent-at]
+    id  [~zod sent-at]
+    parent-id  [~nec parent-sent]
     time  message-at
     author  ours
     content  hello
@@ -1541,8 +1546,8 @@
 ++  in-dm
   |=  [threaded=? who=author:v9:dv =react:v9:dv]
   ^-  incoming-event:v10:a
-  =/  parent  ?.(threaded ~ `[[~nec parent-at] parent-at])
-  [%dm-react [[~zod message-at] message-at] parent [%ship ~nec] who react]
+  =/  parent  ?.(threaded ~ `[[~nec parent-sent] parent-at])
+  [%dm-react [[~zod sent-at] message-at] parent [%ship ~nec] who react]
 ::  What local %channels and %chat hold: .posts at the channel's top level,
 ::  ~ to block every %channels read, .replies under .parent-at, and the
 ::  writs of ~nec's DM, ~ when there is no such DM.
@@ -1560,28 +1565,74 @@
   |=  rows=(list [@da incoming-event:v10:a])
   ^-  stream:v10:a
   (gas:on-stream:v10:a ~ (turn rows |=([at=@da e=incoming-event:v10:a] [at [e | |]])))
+::  The rows of .rows keyed at .at
+++  keyed
+  |*  [rows=(list [@da *]) at=@da]
+  (skim rows |=([key=@da *] =(key at)))
+::  .gate, with local %channels and %chat holding .place. Only the reads
+::  of one message are answered, each bounded just above a time the test
+::  supplies: a channel post's one-post page at a reacted message's
+::  top-level key or a post of .place, a reply's one-reply page under
+::  .parent-at at a reacted reply or a reply of .place, and a page of
+::  ~nec's DM at the time a row of .rows stores its top-level message,
+::  light for the message reacted to and heavy for a reacted reply's
+::  parent. Any other %channels or ~nec DM page blocks, and the message's
+::  own blob read is answered from .place.
 ++  react-gate
   |=  [rows=(list [@da incoming-event:v10:a]) =place member=?]
-  =/  post-pages  (weld base /posts/older)
-  =/  reply-pages  (weld base /posts/post/id/(scot %ud parent-at)/replies/older)
   =/  rest  (gate (stream-v10 rows) member)
+  =/  dm-reads=(list [at=@da mode=?(%light %heavy)])
+    %+  murn  rows
+    |=  [* event=incoming-event:v10:a]
+    ^-  (unit [@da ?(%light %heavy)])
+    ?.  ?=(%dm-react -.event)  ~
+    ?~  parent.event  `[time.key.event %light]
+    `[time.u.parent.event %heavy]
+  =/  post-keys=(list @da)
+    %+  murn  rows
+    |=  [* event=incoming-event:v10:a]
+    ^-  (unit @da)
+    ?.  ?=(%react -.event)  ~
+    `time:(fall parent.event key.event)
+  =/  reply-keys=(list @da)
+    %+  murn  rows
+    |=  [* event=incoming-event:v10:a]
+    ^-  (unit @da)
+    ?.  &(?=(%react -.event) ?=(^ parent.event))  ~
+    `time.key.event
+  =/  dm-pages  (dm-writs:~(. paths [~zod now]) ~nec)
   |=  =path
   ^-  (unit vase)
-  =/  channels=?  ?=([@ @ %channels *] path)
-  ?:  channels
+  ?:  ?=([@ @ %channels *] path)
     ?~  posts.place  ~
     ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
     ?:  =(path [%gu base])  `!>(&)
-    ?.  ?=([%gx *] path)  ~
-    ?:  =(post-pages (scag (lent post-pages) t.path))
-      `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ u.posts.place) ~ ~ 0 0])
-    ?:  =(reply-pages (scag (lent reply-pages) t.path))
-      `!>(`replies:v9:dv`(gas:on-replies:v9:dv ~ replies.place))
+    =/  post-at
+      %+  skim  (weld post-keys (turn u.posts.place head))
+      |=  at=@da
+      =(path [%gx (weld base /posts/older/(scot %ud +(at))/1/outline/channel-posts-4)])
+    ?^  post-at
+      `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ (keyed u.posts.place i.post-at)) ~ ~ 0 0])
+    =/  reply-at
+      %+  skim  (weld reply-keys (turn replies.place head))
+      |=  at=@da
+      =/  page
+        /posts/post/id/(scot %ud parent-at)/replies/older/(scot %ud +(at))/1/channel-replies-4
+      =(path [%gx (weld base page)])
+    ?^  reply-at
+      `!>(`replies:v9:dv`(gas:on-replies:v9:dv ~ (keyed replies.place i.reply-at)))
     (blob-read [& & now u.posts.place `replies.place] path)
-  ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(?=(^ dm.place))
+  ?:  ?=([%gu @ %chat @ %dm @ ~] path)
+    =/  nec  [%gu (scot %p ~zod) %chat (scot %da now) %dm (scot %p ~nec) ~]
+    `!>(&(?=(^ dm.place) =(path nec)))
   ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs *] path)
     ?~  dm.place  ~
-    `!>(`paged-writs:v7:cv`[(gas:on:writs:v7:cv ~ u.dm.place) ~ ~ 0 0])
+    =/  read
+      %+  skim  dm-reads
+      |=  [at=@da mode=?(%light %heavy)]
+      =(path [%gx (weld dm-pages /older/(scot %ud +(at))/1/[mode]/chat-paged-writs-4)])
+    ?~  read  ~
+    `!>(`paged-writs:v7:cv`[(gas:on:writs:v7:cv ~ (keyed u.dm.place at.i.read)) ~ ~ 0 0])
   ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>(`(set @p)`~)
   (rest path)
 ::  Catch up on .rows from .saved, reading .place.
@@ -1608,7 +1659,7 @@
   =/  got  (inputs out)
   ?>  ?=([* ~] got)
   ;<  ~  bind:m  (ex-equal !>([actor to text]:i.got) !>([~nec to text]))
-  ;<  ~  bind:m  (ex-equal !>((reacted:policy event.i.got)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((reacted:hd event.i.got)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((messenger-pokes cards.out)) !>(`(list [mark noun])`~))
   (ex-equal !>(activity-through.saved.out) !>(at))
 ::  Nothing admitted or noted, no request, nothing posted, the cursor past .at.
@@ -1644,37 +1695,6 @@
   ;<  *  bind:m  fact
   ;<  again=state-8:t  bind:m  saved
   (ex-equal !>(jobs.again) !>(jobs.woke))
-::  Read again, as from a cursor moved back, the row names the event its job
-::  or the ledger already holds, so an edited message makes no second job
-::  and no refusal.
-++  test-a-reaction-read-again-makes-no-second-job-even-after-an-edit
-  %-  eval-mare
-  =/  m  (mare ,~)
-  ^-  form:m
-  =/  rows  ~[[react-at (in-channel message-at | ~nec '👍')]]
-  ;<  first=outcome  bind:m  (reacting fixture rows (posted thumbs))
-  ;<  ~  bind:m  (took first [%channel nest ~] said-text react-at)
-  =/  edited=post-row
-    =/  p=post:v9:dv  *post:v9:dv
-    =/  text  `story:v9:dv`~[[%inline ~['edited']]]
-    [message-at %& p(id message-at, author ours, content text, reacts (malt thumbs))]
-  =/  back  saved.first(activity-through ~2026.10.1)
-  ;<  pending=outcome  bind:m  (reacting back rows [`~[edited] ~ ~])
-  ;<  ~  bind:m  (ex-equal !>(jobs.saved.pending) !>(jobs.saved.first))
-  ;<  ~  bind:m  (ex-equal !>((kinds pending)) !>(`(list @t)`~['reaction']))
-  =/  event  event:(snag 0 (inputs first))
-  =/  ledger  *state:hh
-  =.  observations.ledger  (my ~[[0v1 ['binding' event '~nec' said-text now %queued]]])
-  ;<  ~  bind:m  watched
-  ;<  ~  bind:m
-    %-  set-scry-gate
-    |=  =path
-    ?:  ?=([%gx @ %harness @ %hand-state %noun ~] path)  `!>(ledger)
-    ((react-gate rows [`~[edited] ~ ~] &) path)
-  ;<  *  bind:m  (do-load adapter `!>(back(jobs ~)))
-  ;<  observed=state-8:t  bind:m  saved
-  ;<  ~  bind:m  (ex-equal !>(jobs.observed) !>(`(map @uv job:t)`~))
-  (ex-equal !>(activity-through.observed) !>(react-at))
 ::  A reply of ours under ~nec's post, our DM message and our DM reply.
 ++  test-a-reaction-goes-to-the-reacted-messages-own-conversation
   %-  eval-mare
@@ -1686,12 +1706,12 @@
   ;<  ~  bind:m  (took thread [%channel nest `parent-at] said-text react-at)
   ;<  dm=outcome  bind:m
     %^  reacting  fixture  ~[[react-at (in-dm | ~nec '👍')]]
-    [~ ~ `~[(writ message-at ours thumbs ~)]]
+    [~ ~ `~[(writ message-at sent-at ours thumbs ~)]]
   ;<  ~  bind:m  (took dm [%dm ~nec ~] said-text react-at)
   ;<  dm-thread=outcome  bind:m
     %^  reacting  fixture  ~[[react-at (in-dm & ~nec '👍')]]
-    [~ ~ `~[(writ parent-at ~nec ~ ~[(dm-reply thumbs)])]]
-  (took dm-thread [%dm ~nec `[~nec parent-at]] said-text react-at)
+    [~ ~ `~[(writ parent-at parent-sent ~nec ~ ~[(dm-reply thumbs)])]]
+  (took dm-thread [%dm ~nec `[~nec parent-sent]] said-text react-at)
 ::  The message must still be there and ours, and still carry this reaction
 ::  under the reactor's own author key.
 ++  test-a-reaction-to-a-gone-message-or-a-reaction-since-removed-starts-nothing
@@ -1717,7 +1737,7 @@
   ;<  ~  bind:m  (none (in-channel message-at & ~nec '👍') [`~[(tombstone parent-at)] ~ ~])
   ;<  ~  bind:m  (none (in-dm | ~nec '👍') nowhere)
   ;<  ~  bind:m  (none (in-dm & ~nec '👍') [~ ~ `~])
-  (none (in-dm | ~nec '👍') [~ ~ `~[[message-at %| [[~zod message-at] 1 message-at ours now]]]])
+  (none (in-dm | ~nec '👍') [~ ~ `~[[message-at %| [[~zod sent-at] 1 message-at ours now]]]])
 ++  test-a-bot-profile-reactor-and-an-any-reaction-are-matched-as-written
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1794,7 +1814,7 @@
     ^-  form:n
     ;<  out=outcome  bind:n  (reacting start(allowed.policy (silt ~[guest])) rows nowhere)
     ;<  ~  bind:n  (ex-equal !>((kinds out)) !>(`(list @t)`~['message']))
-    ;<  ~  bind:n  (ex-equal !>((lien (inputs out) |=(=input:t (reacted:policy event.input)))) !>(|))
+    ;<  ~  bind:n  (ex-equal !>((lien (inputs out) |=(=input:t (reacted:hd event.input)))) !>(|))
     (ex-equal !>(activity-through.saved.out) !>(dm-at))
   ;<  ~  bind:m  (dropped full-room)
   ;<  ~  bind:m  (dropped (setting-up room %create ~[[0v1 ~nec]]))
@@ -1813,7 +1833,7 @@
     ;<  ~  bind:n  (ex-equal !>(activity-through.s) !>(react-at))
     ;<  out=outcome  bind:n  (reacting s(jobs ~) rows nowhere)
     ;<  ~  bind:n  (ex-equal !>((kinds out)) !>(`(list @t)`~['message']))
-    ;<  ~  bind:n  (ex-equal !>((lien (inputs out) |=(=input:t (reacted:policy event.input)))) !>(|))
+    ;<  ~  bind:n  (ex-equal !>((lien (inputs out) |=(=input:t (reacted:hd event.input)))) !>(|))
     (ex-equal !>(activity-through.saved.out) !>(dm-at))
   =/  full  fixture
   =.  jobs.full

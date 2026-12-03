@@ -347,15 +347,8 @@
 ++  reaction-id
   |=  [=reaction at=@da]
   ^-  @t
-  %^  cat  3  reaction-prefix
+  %^  cat  3  reaction-prefix:hd
   (scot %uv (sham [to.reaction key.reaction author.reaction react.reaction at]))
-++  reaction-prefix  (cat 3 unaddressed-prefix:hd 'reaction/')
-::  +reacted: whether hand event .event is a reaction's
-::
-++  reacted
-  |=  event=@t
-  ^-  ?
-  =(reaction-prefix (end [3 (met 3 reaction-prefix)] event))
 ::  +reaction-text: a reaction as the model reads it, the emoji and the
 ::  reacted message each on one line as a client shows it
 ::

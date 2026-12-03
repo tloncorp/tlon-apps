@@ -3302,7 +3302,7 @@
   =/  lane  (~(get by lanes) sid.job)
   ::  A reaction's turn is quiet, its refusal too.
   ?.  ?&  ?=(^ lane)
-          !(reacted:p event.input.job)
+          !(reacted:hd event.input.job)
           ?=(^ (speaker-grants actor to ~))
           (refusal-allowed:denial now.bowl actor address notices)
       ==
@@ -3716,9 +3716,9 @@
 ::
 ::    One that is not admitted is passed over: it is never held, never
 ::    denied and opens no request. Everything that needs no read comes
-::    before the one lookup of the reacted message. A row read again names
-::    the same event, which a job or the ledger may already hold with the
-::    text read the first time.
+::    before the one lookup of the reacted message. %chat reports a DM
+::    reaction to Activity every time it is sent, changed or not, so one
+::    sent twice is two events and two turns, up to the run cap.
 ::
 ++  react
   |=  [at=@da =reaction:p]
@@ -3729,7 +3729,6 @@
   ::  Activity keeps a row from before the owner blocked its reactor.
   ?:  (blocked:messenger actor)  cor
   =/  event  (reaction-id:p reaction at)
-  ?:  (answered event)  cor
   ?.  (room to)  cor
   =/  address  (address:p to)
   =/  run  (reaction-run:denial address notices)
@@ -5141,7 +5140,7 @@
   ?&  ?=(~ (scheduled sid.publication))
       ?=(^ observation)
       (unaddressed:hd event.u.observation)
-      |(?=(%channel -.to.lane) (reacted:p event.u.observation))
+      |(?=(%channel -.to.lane) (reacted:hd event.u.observation))
       ?|  =(%failure kind.publication)
           &(=(%reply kind.publication) (silent-reply:hl body.publication))
       ==

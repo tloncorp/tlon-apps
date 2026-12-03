@@ -85,22 +85,14 @@
 ::    .top is the time key of the top-level message, .id that of the message
 ::    itself. ~ when local %channels or %chat lacks the channel, DM, post,
 ::    parent or reply: Activity rows outlive a left channel, a declined DM
-::    or a deletion, and the exact-message scries crash on a miss. A DM is
-::    read as a one-message page for the same reason, and a DM reply from
-::    its live parent.
+::    or a deletion, and the exact-message scries crash on a miss. A DM
+::    reply is read from its live parent.
 ++  exact
   |=  [to=destination:t top=@da id=@da]
   ^-  (unit [live=? =author:v9:dv content=story:v9:dv =reacts:v9:dv])
   ?-  -.to
       %dm
-    ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)  ~
-    ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/dm/(scot %p who.to))  ~
-    =/  page=paged-writs:v7:cv
-      .^  paged-writs:v7:cv  %gx
-        %+  weld  (dm-writs:read-path who.to)
-        /older/(scot %ud +(top))/1/[?~(parent.to %light %heavy)]/chat-paged-writs-4
-      ==
-    =/  writ  (get:on:writs:v7:cv writs.page top)
+    =/  writ  (dm-at who.to top ?~(parent.to %light %heavy))
     ?~  writ  ~
     ?~  parent.to
       ?:  ?=(%| -.u.writ)  `[| author.u.writ ~ ~]
@@ -137,4 +129,22 @@
     ?:  ?=(%| -.u.reply)  `[| author.u.reply ~ ~]
     `[& author content reacts]:+.u.reply
   ==
+::  +dm-at: the DM message with .who stored at .at, with its replies when
+::  .mode is %heavy; ~ when %chat lacks the DM or the message
+::
+::    The exact-post scry crashes on a miss, a deleted post or a DM %chat
+::    lacks, so the post is read as a one-post page bounded just above .at.
+::
+++  dm-at
+  |=  [who=@p at=@da mode=?(%light %heavy)]
+  ^-  (unit (may:v7:cv writ:v7:cv))
+  =/  base=path  /(scot %p our.bowl)/chat/(scot %da now.bowl)
+  ?.  .^(? %gu (snoc base %$))  ~
+  ?.  .^(? %gu (weld base /dm/(scot %p who)))  ~
+  =/  page=paged-writs:v7:cv
+    .^  paged-writs:v7:cv  %gx
+      %+  weld  (dm-writs:read-path who)
+      /older/(scot %ud +(at))/1/[mode]/chat-paged-writs-4
+    ==
+  (get:on:writs:v7:cv writs.page at)
 --

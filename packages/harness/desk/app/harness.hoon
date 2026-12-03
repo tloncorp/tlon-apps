@@ -5625,7 +5625,7 @@
         %compaction
         visible
         `(request-data:memory-capture (memory-reach sid) knowledge u.capture)
-        |
+        ~
         ~
       ==
     ?:  %+  gth
@@ -5856,15 +5856,17 @@
   ^-  card
   ::  The Tlon hand may leave a channel message heard without a mention, or
   ::  a reaction, unanswered, except a scheduled run's.
-  =/  unaddressed=?
-    ?.  =(%turn kind)  |
+  =/  unaddressed=(unit quieted:hp)
+    ?.  =(%turn kind)  ~
     =/  input  (work-origin sid)
-    ?~  input  |
-    ?.  ?=(%hand -.source.u.input)  |
-    ?&  =('tlon' hand.source.u.input)
-        ?=(~ (for-session:schedule-lib schedules sid))
-        (unaddressed:hd event.source.u.input)
-    ==
+    ?~  input  ~
+    ?.  ?=(%hand -.source.u.input)  ~
+    ?.  ?&  =('tlon' hand.source.u.input)
+            ?=(~ (for-session:schedule-lib schedules sid))
+            (unaddressed:hd event.source.u.input)
+        ==
+      ~
+    `?:((reacted:hd event.source.u.input) %reaction %message)
   =.  view  (with-timezone:hp view kind (session-timezone sid owner-timezone))
   =.  view
     %:  identify:hp
