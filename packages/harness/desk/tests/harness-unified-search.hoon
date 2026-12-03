@@ -141,4 +141,27 @@
       (expect-eq !>('approximate') !>((string:codec i.p.rest 'matchType')))
       (expect-eq !>(`json`~) !>((need (get:codec p.second 'cursor'))))
   ==
+++  test-exact-hyphenated-workspace-match-ranks-exact-ahead-of-approximate-chat
+  =/  created
+    %:  apply:work
+      *state:w
+      owner
+      [%artifact-create 'drill' ~ ['Drill' 'Run canary-rollback-drill before release' ~]]
+      ~2026.9.11
+    ==
+  ?>  ?=(%& -.created)
+  =/  wdb=state:w  p.created
+  =/  widx  (work:wi (sync:wi *state:s *state:w wdb ~2026.9.11) wdb 32 1.000.000)
+  =/  chat  (corpus 'canary-rollback-drills')
+  =/  result  (search:search chat widx wdb (silt ~[0v1]) owner & 'canary-rollback-drill' ~ 2)
+  ?>  ?=(%& -.result)
+  =/  hits  (need (get:codec p.result 'hits'))
+  ?>  ?=([%a ^] hits)
+  ?>  ?=(^ t.p.hits)
+  ;:  weld
+      (expect-eq !>('artifact') !>((string:codec i.p.hits 'kind')))
+      (expect-eq !>('exact') !>((string:codec i.p.hits 'matchType')))
+      (expect-eq !>('message') !>((string:codec i.t.p.hits 'kind')))
+      (expect-eq !>('approximate') !>((string:codec i.t.p.hits 'matchType')))
+  ==
 --

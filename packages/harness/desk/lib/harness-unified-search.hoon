@@ -177,7 +177,7 @@
     ?:  (is-relaxed:ci index.corpus query *search-filter:c `allowed)  1
     0
   =/  work-terms  (query-terms:wi index query)
-  =/  work-rank  (match-rank:ci query work-terms)
+  =/  work-rank  (match-rank:wi query work-terms)
   =/  corpus-after=(unit cursor:c)
     ?~  after  ~
     ?.  =(corpus-rank rank.u.after)  ~
