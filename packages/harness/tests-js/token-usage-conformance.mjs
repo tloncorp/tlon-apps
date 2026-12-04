@@ -15,10 +15,10 @@ const server = createServer(async (req, res) => {
     usage: { prompt_tokens: 30, completion_tokens: 12 },
   }))
 })
-async function hosted(thread) {
+async function hosted(thread, body = '{}') {
   const response = await fetch(`${base}/spider/harness/json/${thread}/json.json`, {
     method: 'POST', headers: { cookie, 'content-type': 'application/json' },
-    body: '{}', signal: AbortSignal.timeout(20_000),
+    body, signal: AbortSignal.timeout(20_000),
   })
   assert.equal(response.status, 200)
   const result = await response.json()
@@ -32,6 +32,9 @@ try {
   await client.start()
 
   assert.equal((await hosted('hosted-capabilities')).tokenUsage, true)
+  // The model reset's own thread; a dry run changes no conversation.
+  const counted = await hosted('hosted-reset-models', '{"dryRun":true}')
+  assert.ok(Number.isInteger(counted.conversationsReset) && Number.isInteger(counted.skippedZdr))
   const before = await hosted('hosted-token-usage')
   const today = new Date().toISOString().slice(0, 10)
   assert.equal(before.startDate, `${today.slice(0, 8)}01`)

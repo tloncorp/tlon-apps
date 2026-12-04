@@ -56,22 +56,51 @@
 ++  refused-memory
   ^-  @t
   'Only the owner can change shared memory.'
-::  /model default all puts every conversation that may follow the default
-::  model back on it. The head handles it apart from the commands above.
+::  /model default all previews putting every conversation that may follow
+::  the default model back on it, and /model default all confirm does it.
+::  The head handles both apart from the commands above. Gives whether the
+::  command only previews, or ~ for any other command.
 ++  resetting
   |=  parsed=command
-  =(['model' 'default all'] parsed)
+  ^-  (unit ?)
+  ?.  =('model' name.parsed)  ~
+  ?:  =('default all' arg.parsed)  `&
+  ?:  =('default all confirm' arg.parsed)  `|
+  ~
 ++  refused-reset
   ^-  @t
   'Only the owner can put every conversation on the default model, from their DM with the bot.'
+++  preview-reset
+  |=  [count=@ud zdr=@ud defaults=config:h]
+  ^-  @t
+  %+  rap  3
+  :~  (scot %ud count)
+      ?:(=(1 count) ' conversation' ' conversations')
+      ' would go back to the default model: '
+      (model-label defaults)
+      '.'
+      (zdr-kept zdr 'would keep')
+      ' Send /model default all confirm to apply.'
+  ==
 ++  reset
-  |=  [count=@ud defaults=config:h]
+  |=  [count=@ud zdr=@ud defaults=config:h]
   ^-  @t
   %+  rap  3
   :~  'Using the default model, including later changes, in '
       (scot %ud count)
       ?:(=(1 count) ' more conversation: ' ' more conversations: ')
       (model-label defaults)
+      '.'
+      (zdr-kept zdr 'kept')
+  ==
+++  zdr-kept
+  |=  [zdr=@ud kept=@t]
+  ^-  @t
+  ?:  =(0 zdr)  ''
+  %+  rap  3
+  :~  ' '  (scot %ud zdr)  ' with zero data retention on '  kept
+      ?:(=(1 zdr) ' its model' ' their model')
+      ', since the default has it off.'
   ==
 ++  help
   ^-  @t
@@ -83,7 +112,7 @@
       '/model <provider>/<id> — set this conversation\'s provider and model\0a'
       '/model openrouter/<vendor>/<id> — set an OpenRouter model\0a'
       '/model default — follow the default provider and model, including later changes\0a'
-      '/model default all — put every conversation back on the default model (owner only)\0a'
+      '/model default all — preview putting every conversation back on the default model; add confirm to apply (owner only)\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
       '/memory [query|on|off] — inspect or control shared memory\0a'
@@ -226,7 +255,7 @@
         :~  ['help' 'List conversation commands' '']
             ['status' 'Show model, tool grants and token usage' '']
             :*  'model'  'Show or change model and provider'
-                'model-id | provider/model-id | openrouter/vendor/model-id | default | default all'
+                'model-id | provider/model-id | openrouter/vendor/model-id | default | default all | default all confirm'
             ==
             ['context' 'Inspect context budgets and checkpoint usage' '']
             ['compact' 'Summarize older exchanges using the current provider' '']

@@ -456,14 +456,23 @@ model settings again, including later changes, while preserving instructions,
 history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
-The owner can also send `/model default all` in their DM with the bot to put
-every conversation back on the default model at once, including later changes:
-Tlon conversations, the owner's direct sessions and schedules' runs. A
-connected runner's, a peer's, a subagent's, a webhook's and another hand's
-conversation keep their own model. The reply says how many conversations
-changed and names the default model. From a channel, even the owner's, from
-someone else's DM, another hand or a schedule's run, the command gets an
-owner-only reply and changes nothing.
+The owner can also send `/model default all` in their DM with the bot to
+preview putting every conversation back on the default model at once, and
+`/model default all confirm` to do it, including later changes: Tlon
+conversations, the owner's direct sessions, schedules' runs and conversations
+a webhook posts into. A conversation whose saved model is a connected runner
+(`connected://…`), whether or not that runner is still registered, a peer's, a
+subagent's and another hand's conversation keep their own model, and so does a
+fork of a peer's or a subagent's conversation, since a fork copies its
+source's history. A conversation whose own model settings have zero data
+retention on keeps its model while the default has it off. The preview changes
+nothing: it names the default model, says how many conversations would
+change, and asks for `/model default all confirm`. After confirm the reply
+says how many conversations changed. Both replies also say how many
+conversations keep their model for zero data retention, whenever that number
+is not zero, even when no conversation changes.
+From a channel, even the owner's, from someone else's DM, another hand or a
+schedule's run, either form gets an owner-only reply and changes nothing.
 
 Replies describe provider failures without exposing raw errors publicly.
 When the loop guard stops a turn, after four failed tool calls in a row or 24
@@ -1409,9 +1418,10 @@ approval commands above, with these differences.
   `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner
-  keeps it, under their own Workspace permissions. `/model default all` has
-  its own owner-only reply, which a channel gives even the owner, local
-  prompts included. The head asks the adapter whether a speaker may, as it
+  keeps it, under their own Workspace permissions. `/model default all` and
+  `/model default all confirm` have their own owner-only reply, which a
+  channel gives even the owner, local prompts included. The head asks the
+  adapter whether a speaker may, as it
   asks for authority. The operator's local prompts keep every other command.
 - The same speakers' turns cannot save or forget with the `memory` tool;
   search and read still work. The head asks the adapter whether the speaker

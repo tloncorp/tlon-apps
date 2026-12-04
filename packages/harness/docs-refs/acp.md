@@ -154,12 +154,18 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/session/use-default-model` — make an existing session use the
   default model settings, including later changes, without changing its
   instructions or grants; does not retry work.
-- `harness/models/reset` — `{}`; records in every conversation that may follow
-  the default model the change `harness/session/use-default-model` records,
-  and answers `{conversationsReset}`, the number changed. A connected runner's,
-  a peer's, a delegated, a webhook's and another hand's session keep their own
-  model. It does not retry work; a turn in progress finishes on its settings.
-  Through `harness_admin` the call is refused and nothing changes.
+- `harness/models/reset` — `{dryRun?}`; records in every conversation that may
+  follow the default model the change `harness/session/use-default-model`
+  records, and answers `{conversationsReset, skippedZdr}`: the number changed
+  and the number that kept their model because their own model settings have
+  `zdr` on and the defaults' do not. With `dryRun: true` it changes nothing and
+  answers the numbers a reset would give now; a `dryRun` that is not a boolean
+  is `-32602`. A session whose saved model route is a connected runner
+  (`connected://…`), whether or not that runner is still registered, a peer's,
+  a delegated and another hand's session keep their own model, as does a fork
+  of a peer's or a delegated session, which copies its source's history; these
+  are not counted in `skippedZdr`. It does not retry work; a turn in progress
+  finishes on its settings.
 - `harness/mcp/servers`
 - `harness/mcp/configure`
 - `harness/session/config`

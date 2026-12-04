@@ -3019,11 +3019,11 @@
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)  `!>(&)
   (settings-scry path)
 ++  reset-by
-  |=  [sid=@t who=@t]
+  |=  [sid=@t who=@t text=@t]
   =/  m  (mare ,current-state)
   ^-  form:m
   ;<  ~  bind:m  (load resettable admin-scry)
-  ;<  *  bind:m  (hear sid who 'reset' '/model default all')
+  ;<  *  bind:m  (hear sid who 'reset' text)
   get-state
 ::  In their DM the owner resets every Tlon conversation, that DM first, and
 ::  the answer follows the reset there. Another hand's conversation keeps
@@ -3034,25 +3034,31 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  start  resettable
-  ;<  after=current-state  bind:m  (reset-by 'owner-dm' '~nec')
+  ;<  after=current-state  bind:m  (reset-by 'owner-dm' '~nec' '/model default all confirm')
   =/  own  |=(sid=@t model:config:(play:hl log:(~(got by sessions.after) sid)))
   =/  log  log:(~(got by sessions.after) 'owner-dm')
-  ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`(reset:command 4 defaults.start)))
+  ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`(reset:command 4 0 defaults.start)))
   ;<  ~  bind:m  (ex-equal !>(`@tas`-:(snag 1 log)) !>(`@tas`%config-replaced))
   ;<  ~  bind:m
     %+  ex-equal  !>((turn ~['owner-dm' 'room' 'dm' 'schedule-0v1'] own))
     !>(`(list (unit model-settings:h))`~[~ ~ ~ ~])
   %+  ex-equal  !>(log:(~(got by sessions.after) 'elsewhere'))
   !>(log:(~(got by sessions.start) 'elsewhere'))
-::  A refused reset records the command and its refusal and changes no
-::  conversation.
+::  A refused reset or preview records the command and its refusal and
+::  changes no conversation.
 ::
 ++  ex-reset-refused
   |=  [sid=@t who=@t]
   =/  m  (mare ,~)
   ^-  form:m
+  ;<  ~  bind:m  (ex-reset-refused-for sid who '/model default all')
+  (ex-reset-refused-for sid who '/model default all confirm')
+++  ex-reset-refused-for
+  |=  [sid=@t who=@t text=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
   =/  start  resettable
-  ;<  after=current-state  bind:m  (reset-by sid who)
+  ;<  after=current-state  bind:m  (reset-by sid who text)
   =/  log  log:(~(got by sessions.after) sid)
   ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`refused-reset:command))
   ;<  ~  bind:m  (ex-equal !>((slag 2 log)) !>(log:(~(got by sessions.start) sid)))
@@ -3087,11 +3093,11 @@
   ;<  ~  bind:m  (ex-equal !>((model-of first)) !>('old'))
   ;<  ~  bind:m  (ex-equal !>((model-requests queued)) !>(~))
   (ex-equal !>((model-of next)) !>(model.defaults.start))
-::  The owner's local prompt in a channel gives the model harness_admin, but
-::  the reset is not one of its methods: the call is refused and no
-::  conversation changes, this one included.
+::  The owner's local prompt in a channel gives the model harness_admin, and
+::  its reset call puts every conversation that may follow the default model
+::  back on it, this one included.
 ::
-++  test-the-admin-tool-cannot-reset-every-conversation
+++  test-the-admin-tool-resets-every-conversation
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -3118,16 +3124,15 @@
   ;<  *  bind:m
     (do-poke %harness-admin-result (self-poke answered %harness-admin-result))
   ;<  after=current-state  bind:m  get-state
+  =/  own  |=(sid=@t model:config:(play:hl log:(~(got by sessions.after) sid)))
   =/  room  log:(~(got by sessions.after) 'room')
-  =/  refusal  (need (de:json:html (tool-result room)))
-  =/  error
-    (pairs:enjs:format ~[['code' %n '-32602'] ['message' %s 'Resetting every conversation is owner-only']])
-  ;<  ~  bind:m  (ex-equal !>((get:j refusal 'result')) !>(`(unit json)`~))
-  ;<  ~  bind:m  (ex-equal !>((get:j refusal 'error')) !>(`(unit json)`[~ error]))
-  ;<  ~  bind:m  (ex-equal !>((model room)) !>('old'))
+  =/  answer  (need (de:json:html (tool-result room)))
+  =/  counts
+    (pairs:enjs:format ~[['conversationsReset' %n '4'] ['skippedZdr' %n '0']])
+  ;<  ~  bind:m  (ex-equal !>((get:j answer 'result')) !>(`(unit json)`[~ counts]))
   ;<  ~  bind:m
-    %+  ex-equal  !>((lent (skim room |=(=event:h ?=(%config-replaced -.event)))))
-    !>(1)
-  %+  ex-equal  !>((~(del by sessions.after) 'room'))
-  !>((~(del by sessions.start) 'room'))
+    %+  ex-equal  !>((turn ~['room' 'owner-dm' 'dm' 'schedule-0v1'] own))
+    !>(`(list (unit model-settings:h))`~[~ ~ ~ ~])
+  %+  ex-equal  !>(log:(~(got by sessions.after) 'elsewhere'))
+  !>(log:(~(got by sessions.start) 'elsewhere'))
 --

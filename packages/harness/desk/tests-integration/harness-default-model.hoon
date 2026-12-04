@@ -505,18 +505,20 @@
   (ex-equal !>(model.config.bus) !>('small'))
 ::  Every kind of conversation a reset meets, each with a model of its own
 ::  except 'following'. A reset puts back on the default an owner's DM and
-::  a channel, direct sessions used or not, the seeded welcome, a fork and a
-::  schedule's run. A connected runner's session, a peer's, a subagent, a
-::  rehearsal, one a webhook posts into and a conversation of another hand
-::  keep theirs.
+::  a channel, direct sessions used or not, the seeded welcome, a fork, a
+::  schedule's run and one a webhook posts into. A connected runner's
+::  session, a peer's, a subagent, a rehearsal and a conversation of another
+::  hand keep theirs, as does 'private', whose own settings have zero data
+::  retention on while the default's do not; only it is counted as skipped,
+::  though the peer has it on too.
 ::
 ++  reset-scope
   ^-  (list @t)
-  ~['dm' 'room' 'direct' 'fresh' 'welcome' 'fork' 'schedule-0v1']
+  ~['dm' 'room' 'direct' 'fresh' 'welcome' 'fork' 'schedule-0v1' 'hook']
 ++  kept-scope
   ^-  (list @t)
-  :~  'runner'  'peer--~bus'  'child'  'rehearse--direct--call-8'  'hook'
-      'other-hand'  'following'
+  :~  'runner'  'peer--~bus'  'child'  'rehearse--direct--call-8'
+      'other-hand'  'private'  'following'
   ==
 ++  input
   |=  [id=@uv source=input-source:h actor=(unit @p)]
@@ -559,12 +561,13 @@
         ['fork' (with pinned ~[[%forked 'direct' 1 ~ ~]])]
         ['schedule-0v1' (with pinned ~)]
         ['runner' (with runner ~)]
-        ['peer--~bus' (with pinned ~[(input 0v2 [%peer ~bus 0v2] `~bus)])]
+        ['peer--~bus' (with zdr-pinned ~[(input 0v2 [%peer ~bus 0v2] `~bus)])]
         ['child' (with pinned ~[(input 0v3 [%subagent 'direct' 'call-9'] ~)])]
         :-  'rehearse--direct--call-8'
         (with pinned ~[(input 0v4 [%rehearsal 'direct' 'call-8' 'skill'] ~)])
         ['hook' (with pinned ~[(input 0v5 [%webhook '/hook'] ~)])]
         ['other-hand' (with pinned ~[(heard 'other' 'fixture' 'room-x' 'alice')])]
+        ['private' (with zdr-pinned ~)]
         ['following' (with following ~)]
     ==
   =.  bindings.hands.s
@@ -598,6 +601,17 @@
   |=  cards=(list card)
   ^-  (unit json)
   (get:j (result cards) 'conversationsReset')
+::  The sessions whose events .cards publish, in order.
+++  published
+  |=  cards=(list card)
+  ^-  (list @t)
+  %+  murn  cards
+  |=  c=card
+  ^-  (unit @t)
+  ?.  ?=([%give %fact * %harness-update *] c)  ~
+  =/  [give=* fact=* paths=(list path) mark=* data=*]  c
+  ?>  ?=([[%session @ ~] ~] paths)
+  `i.t.i.paths
 ++  test-a-reset-puts-every-conversation-that-may-follow-on-the-default
   %-  eval-mare
   =/  m  (mare ,~)
@@ -614,11 +628,16 @@
     |=  log=(list event:h)
     =/  own  config:(play:hl log)
     [`event:h`[%config-replaced own(model ~)] log]
-  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '7']))
+  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '8']))
+  ;<  ~  bind:m  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '1']))
   ;<  ~  bind:m  (ex-equal !>((logs after reset-scope)) !>(unpinned))
+  ::  One event each, in the order the sessions are visited.
+  ;<  ~  bind:m
+    %+  ex-equal  !>((published replied))
+    !>((skim (turn ~(tap by sessions.before) |=([sid=@t *] sid)) |=(sid=@t ?=(^ (find ~[sid] reset-scope)))))
   ;<  ~  bind:m  (ex-equal !>((logs after kept-scope)) !>((logs before kept-scope)))
   ::  'direct' is waiting on a tool: its turn keeps the model it started on.
-  =/  next=(list @t)  ~['second' 'second' 'old' 'second' 'second' 'second' 'second']
+  =/  next=(list @t)  ~['second' 'second' 'old' 'second' 'second' 'second' 'second' 'second']
   ;<  ~  bind:m  (ex-equal !>(reset) !>(next))
   ;<  ~  bind:m  (ex-equal !>(kept) !>(`(list @t)`~['' 'old' 'old' 'old' 'old' 'old' 'second']))
   (ex-equal !>((requesting replied)) !>(|))
@@ -675,31 +694,46 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (setup (fixture pinned))
-  ;<  sent=(list card)  bind:m  (do-send '/model default all')
+  ;<  sent=(list card)  bind:m  (do-send '/model default all confirm')
   ;<  log=(list event:h)  bind:m  get-log
-  ;<  ~  bind:m  (ex-equal !>((answer log)) !>((reset:command 1 base)))
+  ;<  ~  bind:m  (ex-equal !>((answer log)) !>((reset:command 1 0 base)))
   ;<  ~  bind:m  (ex-equal !>((snag 1 log)) !>(`event:h`[%config-replaced following]))
   ;<  ~  bind:m  (ex-equal !>(`@tas`-:(snag 2 log)) !>(`@tas`%input-received))
   ;<  ~  bind:m  (ex-equal !>((slag 3 log)) !>(`(list event:h)`~[[%config-replaced pinned]]))
   (ex-equal !>((requesting sent)) !>(|))
 ::  The owner's local prompt in a conversation others speak in, a channel
-::  here, is refused and changes nothing.
+::  here, is refused and changes nothing, preview or not.
 ::
 ++  test-model-default-all-is-refused-locally-in-a-channel
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
+  ;<  ~  bind:m  (refused-locally 'room' '/model default all')
+  (refused-locally 'room' '/model default all confirm')
+::  A session a webhook has posted into is not the owner's own, though no
+::  hand binds it: the owner's local prompt there is refused too.
+::
+++  test-model-default-all-is-refused-locally-after-webhook-input
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (refused-locally 'hook' '/model default all')
+  (refused-locally 'hook' '/model default all confirm')
+++  refused-locally
+  |=  [sid=@t text=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
   ;<  ~  bind:m  (setup everyone)
   ;<  before=current-state  bind:m  get-state
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%send 'room' '/model default all']))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%send sid text]))
   ;<  after=current-state  bind:m  get-state
-  =/  room  log:(~(got by sessions.after) 'room')
-  ;<  ~  bind:m  (ex-equal !>((answer room)) !>(refused-reset:command))
-  ;<  ~  bind:m  (ex-equal !>(`@tas`-:(snag 1 room)) !>(`@tas`%input-received))
-  ;<  ~  bind:m  (ex-equal !>((slag 2 room)) !>(log:(~(got by sessions.before) 'room')))
+  =/  log  log:(~(got by sessions.after) sid)
+  ;<  ~  bind:m  (ex-equal !>((answer log)) !>(refused-reset:command))
+  ;<  ~  bind:m  (ex-equal !>(`@tas`-:(snag 1 log)) !>(`@tas`%input-received))
+  ;<  ~  bind:m  (ex-equal !>((slag 2 log)) !>(log:(~(got by sessions.before) sid)))
   %+  ex-equal
-    !>((~(del by sessions.after) 'room'))
-  !>((~(del by sessions.before) 'room'))
+    !>((~(del by sessions.after) sid))
+  !>((~(del by sessions.before) sid))
 ::
 ++  test-a-second-reset-records-nothing
   %-  eval-mare
@@ -741,4 +775,92 @@
     ~>  %bout.[1 'perf-reset-300-conversations-of-200-events']
     ((do-rpc 1 'harness/models/reset' '{}') state)
   (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '300']))
+::  Zero data retention set in a conversation's own model settings is never
+::  lowered by a reset: under a default without it the conversation keeps its
+::  model, is counted apart, and its next request still carries it. Under a
+::  default with it on, the conversation is reset.
+::
+++  zdr-pinned
+  ^-  session-config:h
+  =/  own  pinned
+  ?>  ?=(^ model.own)
+  own(model `u.model.own(zdr &))
+++  skipped-count
+  |=  cards=(list card)
+  ^-  (unit json)
+  (get:j (result cards) 'skippedZdr')
+++  test-a-reset-keeps-zdr-a-conversation-set-when-the-default-has-it-off
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture zdr-pinned))
+  ;<  replied=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{}')
+  ;<  view=view:h  bind:m  (get-head 'fixture')
+  ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
+  ;<  ~  bind:m  (ex-equal !>(own.view) !>(zdr-pinned))
+  ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('old'))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body primary) 'provider')) !>(zdr-routing))
+  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '0']))
+  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '1']))
+::
+++  test-a-reset-puts-a-zdr-conversation-on-a-default-with-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  (fixture zdr-pinned)
+  ;<  ~  bind:m  (setup start(defaults changed))
+  ;<  replied=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{}')
+  ;<  view=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(model.own.view) !>(`(unit model-settings:h)`~))
+  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '1']))
+  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '0']))
+::  The preview changes nothing but its own conversation, where it records
+::  the command and an answer with the numbers the confirmed reset then gives.
+::
+++  test-model-default-all-previews-what-confirm-then-does
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup everyone)
+  ;<  before=current-state  bind:m  get-state
+  ;<  previewed=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%send 'fresh' '/model default all']))
+  ;<  shown=current-state  bind:m  get-state
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action:h`[%send 'fresh' '/model default all confirm']))
+  ;<  after=current-state  bind:m  get-state
+  =/  fresh  log:(~(got by sessions.shown) 'fresh')
+  ;<  ~  bind:m  (ex-equal !>((answer fresh)) !>((preview-reset:command 8 1 base)))
+  ;<  ~  bind:m  (ex-equal !>(`@tas`-:(snag 1 fresh)) !>(`@tas`%input-received))
+  ;<  ~  bind:m  (ex-equal !>((slag 2 fresh)) !>(log:(~(got by sessions.before) 'fresh')))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((~(del by sessions.shown) 'fresh'))
+    !>((~(del by sessions.before) 'fresh'))
+  ;<  ~  bind:m  (ex-equal !>((requesting previewed)) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((answer log:(~(got by sessions.after) 'fresh')))
+    !>((reset:command 8 1 base))
+  %+  ex-equal
+    !>((turn (logs after reset-scope) |=(log=(list event:h) model:config:(play:hl log))))
+  !>((reap (lent reset-scope) `(unit model-settings:h)`~))
+::  A dry run changes nothing and gives the numbers of the reset that
+::  follows; a dryRun that is not a boolean is refused.
+::
+++  test-a-dry-run-changes-nothing-and-counts-as-the-reset-does
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup everyone)
+  ;<  before=current-state  bind:m  get-state
+  ;<  bad=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{"dryRun":"yes"}')
+  ;<  dry=(list card)  bind:m  (do-rpc 2 'harness/models/reset' '{"dryRun":true}')
+  ;<  counted=current-state  bind:m  get-state
+  ;<  real=(list card)  bind:m  (do-rpc 3 'harness/models/reset' '{"dryRun":false}')
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((get:j (result-error bad) 'code')) !>(`(unit json)`[~ %n '-32602']))
+  ;<  ~  bind:m  (ex-equal !>(sessions.counted) !>(sessions.before))
+  ;<  ~  bind:m  (ex-equal !>((requesting dry)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((result dry)) !>((result real)))
+  ;<  ~  bind:m  (ex-equal !>((reset-count dry)) !>(`(unit json)`[~ %n '8']))
+  (ex-equal !>(=(sessions.after sessions.before)) !>(|))
 --
