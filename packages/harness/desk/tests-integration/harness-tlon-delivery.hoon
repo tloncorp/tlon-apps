@@ -1337,4 +1337,100 @@
   ;<  ~  bind:m  (ex-equal !>((turn order head)) !>(`(list ?)`~[| &]))
   =/  stamps  (turn order tail)
   (ex-equal !>((lth (snag 0 stamps) (snag 1 stamps))) !>(&))
+::  Model lists. Model ids are text a provider controls; each line of this
+::  one would mean something as Markdown or in Messenger.
+::
+++  model-list
+  %-  joined
+  :~  'Models from openrouter:'
+      'openrouter/**bold**'
+      'openrouter/_slanted_'
+      'openrouter/`code`'
+      'openrouter/[link](https://example.test)'
+      'openrouter/![image](https://example.test/i.png)'
+      'openrouter/https://example.test/page'
+      'openrouter/~nec'
+      'openrouter/# heading'
+      'openrouter/> quote'
+  ==
+++  joined
+  |=  rows=(list @t)
+  ^-  @t
+  ?~  rows  ''
+  (rap 3 [i.rows (turn t.rows |=(row=@t (cat 3 '\0a' row)))])
+::  The head grants the claim on .said's reply and the adapter takes the
+::  result. Produces the cards it emits.
+::
+++  claim-cards
+  |=  =said
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  db  (pending-ledger said |)
+  =/  [taken=state:hh claim=(each json @t)]  (applied db [%claim 'tlon' 0v1 'harness-tlon'])
+  =/  =wire  /hand/claim/0v1
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate taken ~))
+  ;<  *  bind:m  (do-load adapter `!>((quiet-saved to.said)))
+  ;<  ~  bind:m  connected
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(put by wex.b) [wire ~zod %harness] [& /hands/tlon-claim])))
+  (hand-result wire claim)
+::  The content of each DM posted as a publication.
+::
+++  dm-posts
+  |=  caz=(list card)
+  ^-  (list story:v9:dv)
+  %+  murn  caz
+  |=  c=card
+  ?.  ?=([%pass [%publish *] %agent [@ %chat] %poke %chat-dm-action-2 *] c)  ~
+  =/  act  !<(action:dm:v7:cv q.cage.task.q.c)
+  ?>  ?=(%add -.q.q.act)
+  `content.essay.q.q.act
+::  .content as text, if it is only plain text and line breaks; its verses
+::  are lines too.
+::
+++  plain
+  |=  content=story:v9:dv
+  ^-  (unit @t)
+  =/  texts=(list (unit @t))
+    %+  turn  content
+    |=  =verse:v9:dv
+    ^-  (unit @t)
+    ?.  ?=(%inline -.verse)  ~
+    =/  parts=(list (unit @t))
+      %+  turn  p.verse
+      |=  part=inline:v9:dv
+      ^-  (unit @t)
+      ?@  part  `part
+      ?:(?=([%break ~] part) `'\0a' ~)
+    ?.  (levy parts |=(u=(unit @t) ?=(^ u)))  ~
+    `(rap 3 (turn parts need))
+  ?.  (levy texts |=(u=(unit @t) ?=(^ u)))  ~
+  `(joined (turn texts need))
+::  Harness gives a model list under the event id it reserves. The Tlon hand
+::  posts it as it is: plain text, a line break between lines.
+::
+++  test-a-model-list-is-posted-literally-as-its-lines
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m
+    (claim-cards [[%dm ~nec ~] 'models/0v1' %reply model-list])
+  =/  posted  (dm-posts caz)
+  ;<  ~  bind:m  (ex-equal !>((lent posted)) !>(1))
+  ?>  ?=(^ posted)
+  (ex-equal !>((plain i.posted)) !>(`model-list))
+::  Any other reply is still read as Markdown.
+::
+++  test-other-replies-are-still-posted-from-markdown
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m
+    (claim-cards [[%dm ~nec ~] '0v1' %reply 'A **bold** reply'])
+  =/  posted  (dm-posts caz)
+  ;<  ~  bind:m  (ex-equal !>((lent posted)) !>(1))
+  ?>  ?=(^ posted)
+  (ex-equal !>((plain i.posted)) !>(`(unit @t)`~))
 --
