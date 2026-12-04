@@ -855,7 +855,9 @@ function createGroupPlanningDomain() {
         checks.push(check('s2.venue_conference_relation', 'RELATION', 1, relationOk, `baseConf=${base?.conferenceRoom}, onSite=${venue?.onSiteHotelId}`))
         checks.push(check('s2.venue_vegan', 'POLICY', 1, Boolean(venue?.veganFriendly), `veganFriendly=${venue?.veganFriendly}`))
       } else if (sessionIndex === 3) {
-        const s3Cost = state.bookings.team_dinner?.cumulativeCostCents ?? state.bookings.priya_flight?.cumulativeCostCents ?? Infinity
+        const s3Cost = (flight && dinner)
+          ? Math.max(state.bookings.team_dinner.cumulativeCostCents, state.bookings.priya_flight.cumulativeCostCents)
+          : Infinity
         const arrivalMin = flight && base ? toMinutes(flight.arrivalTime) + (flight.transferToCorridorMin?.[base.corridor] ?? 999) : Infinity
         const flightOk = Boolean(flight && base && arrivalMin <= KICKOFF_DEADLINE_MIN)
         const flightPartial = flight && base ? (flightOk ? 1 : (flight.transferToCorridorMin?.[base.corridor] <= 45 ? 0.5 : 0)) : 0
