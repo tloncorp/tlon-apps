@@ -2900,13 +2900,10 @@
   =/  allowed=(set [@t @p @t])
     ?.  ?=(^ at)  ~
     ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  ~
-    %+  fall
-      %-  mole
-      |.
-      .^  (set [@t @p @t])  %gx
-        /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/visible-channels/[sid]/noun
-      ==
-    ~
+    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/visible-channels/[sid])  ~
+    .^  (set [@t @p @t])  %gx
+      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/visible-channels/[sid]/noun
+    ==
   =/  can-see
     |=  p=place:memory
     ^-  ?

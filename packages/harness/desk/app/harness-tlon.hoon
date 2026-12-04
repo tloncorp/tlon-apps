@@ -133,6 +133,8 @@
       ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path))
         [%x %visible-channels @ ~]
       ``noun+!>((visible-channels:cor i.t.t.path))
+        [%u %visible-channels @ ~]
+      ``loob+!>(&)
     ==
   ::
   ++  on-agent
@@ -2506,30 +2508,41 @@
   =/  authority  (speaker-authority sid `speaker)
   &(live.authority ?=(~ ceiling.authority))
 ::
-++  groups-snapshot
-  ^-  (unit groups:v11:gv)
+++  audience-scope
+  ^-  (unit scope:audience)
   ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
     ~
-  =/  v3=(unit groups:v11:gv)
-    %-  mole
-    |.(.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun))
-  ?^  v3  v3
-  =/  v2=(unit groups:v9:gv)
-    %-  mole
-    |.(.^(groups:v9:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v2/groups/noun))
-  (bind v2 from-v9:audience)
+  =/  gr=groups:v11:gv
+    .^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
+  =/  read-path  ~(. paths [our now]:bowl)
+  =/  has-chan=?  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+  =/  owner-of
+    |=  =nest:gv
+    ^-  (unit flag:gv)
+    ?.  has-chan  ~
+    ?.  ?=(?(%chat %diary %heap) p.nest)  ~
+    =/  cnest=nest:dv  [p.nest p.q.nest q.q.nest]
+    ?.  .^(? %gu (channel:read-path %v4 cnest))  ~
+    =/  =perm:v9:dv  .^(perm:v9:dv %gx (channel-permissions:read-path cnest))
+    `group.perm
+  =/  gate-of
+    |=  =flag:gv
+    ^-  (unit $-([@p nest:gv] ?))
+    ?.  .^(? %gu (group-exists:read-path flag))  ~
+    `.^($-([@p nest:gv] ?) %gx (group-can-read:read-path flag))
+  `[gr owner-of gate-of]
 ::
 ++  visible-channels
   |=  sid=@t
   ^-  (set [@t @p @t])
   =/  lane  (~(get by lanes) sid)
   ?~  lane  ~
-  =/  gr  groups-snapshot
-  ?~  gr  ~
-  (visible-channels:audience our.bowl u.gr (from-destination:audience to.u.lane))
+  =/  sc  audience-scope
+  ?~  sc  ~
+  (visible-channels:audience our.bowl u.sc (from-destination:audience to.u.lane))
 ::
 ++  recent-activity
-  |=  [gr=groups:v11:gv reader=surface:audience]
+  |=  [sc=scope:audience reader=surface:audience]
   ^-  (unit @t)
   =/  seen=(set surface:audience)  (silt ~[reader])
   =/  targets=(list surface:audience)  ~
@@ -2541,7 +2554,7 @@
     =/  surf  (from-destination:audience to.i.all-lanes)
     ?:  (~(has in seen) surf)  $(all-lanes t.all-lanes)
     =.  seen  (~(put in seen) surf)
-    ?.  (audience-contains:audience our.bowl gr reader surf)
+    ?.  (audience-contains:audience our.bowl sc reader surf)
       $(all-lanes t.all-lanes)
     $(all-lanes t.all-lanes, targets [surf targets])
   ?~  targets  ~
@@ -2554,25 +2567,26 @@
     ?-  -.surf
         %dm
       ?.  has-chat  ~
-      =/  found  (mole |.((load:~(. history-read bowl) [%dm who.surf ~] ~ 4)))
-      ?~  found  ~
-      `[surf (murn rows.u.found |=(r=row:history-page message.r))]
+      ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/dm/(scot %p who.surf))  ~
+      =/  found  (load:~(. history-read bowl) [%dm who.surf ~] ~ 4)
+      `[surf (murn rows.found |=(r=row:history-page message.r))]
     ::
         %channel
       ?.  has-chan  ~
       ?.  ?=(?(%chat %diary %heap) p.nest.surf)  ~
       =/  cnest=nest:dv  [p.nest.surf p.q.nest.surf q.q.nest.surf]
       ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 cnest))  ~
-      =/  found  (mole |.((load:~(. history-read bowl) [%channel cnest ~] ~ 4)))
-      ?~  found  ~
-      `[surf (murn rows.u.found |=(r=row:history-page message.r))]
+      =/  found  (load:~(. history-read bowl) [%channel cnest ~] ~ 4)
+      `[surf (murn rows.found |=(r=row:history-page message.r))]
     ==
-  (render:recent-context now.bowl our.bowl gr reader candidates nickname:messenger)
+  (render:recent-context now.bowl our.bowl sc reader candidates nickname:messenger)
 ::
 ++  join-sections
   |=  parts=(list (unit @t))
   ^-  (unit @t)
-  =/  present=(list @t)  (murn parts |=(u=(unit @t) u))
+  =/  present=(list @t)
+    %+  skim  (murn parts |=(u=(unit @t) u))
+    |=(part=@t (lte (met 3 part) 12.288))
   ?~  present  ~
   =/  acc=@t  i.present
   =/  rest=(list @t)  t.present
@@ -2620,10 +2634,10 @@
   =/  render
     |=  [parent=(unit message:history-page) rows=(list row:history-page)]
     (render:public-context to parent rows events nickname:messenger)
-  =/  gr=(unit groups:v11:gv)  groups-snapshot
+  =/  sc=(unit scope:audience)  audience-scope
   =/  recent=(unit @t)
-    ?~  gr  ~
-    (recent-activity u.gr (from-destination:audience to))
+    ?~  sc  ~
+    (recent-activity u.sc (from-destination:audience to))
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
@@ -2639,8 +2653,8 @@
       (join-sections ~[`rule:workspace-plan contact])
     (join-sections ~[base recent])
   =/  ws=(unit @t)
-    ?~  gr  ~
-    (render:workspace-context our.bowl owner.policy u.gr nest.to)
+    ?~  sc  ~
+    (render:workspace-context our.bowl owner.policy u.sc nest.to)
   ::  A removed channel or parent is an ordinary miss, not a failed scry that
   ::  can prevent the original human input from being admitted by the head.
   =/  base=(unit @t)

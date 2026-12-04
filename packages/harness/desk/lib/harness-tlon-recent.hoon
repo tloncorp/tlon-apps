@@ -33,7 +33,7 @@
   cap
 ::
 ++  surface-label
-  |=  [=groups:v11:g =surface:aud name=$-(@p (unit @t))]
+  |=  [=scope:aud =surface:aud name=$-(@p (unit @t))]
   ^-  @t
   ?-  -.surface
       %dm
@@ -41,7 +41,7 @@
   ::
       %channel
     =/  cnest  (nest-cord:wc nest.surface)
-    =/  found  (find-group:aud groups nest.surface)
+    =/  found  (resolve-channel:aud scope nest.surface)
     ?~  found  cnest
     =/  gtitle  (clean-label:wc title.meta.group.u.found 40)
     =/  ctitle  (clean-label:wc title.meta.channel.u.found 40)
@@ -54,7 +54,7 @@
 ++  render
   |=  $:  now=@da
           our=@p
-          =groups:v11:g
+          =scope:aud
           reader=surface:aud
           candidates=(list candidate)
           name=$-(@p (unit @t))
@@ -63,16 +63,21 @@
   =/  floor=@da  ?:((lth now ~d1) `@da`0 (sub now ~d1))
   =/  ceiling=@da  (add now ~m5)
   ::  Keep only other conversations whose audience contains .reader and that
-  ::  have at least one non-empty message within the 24h window.
+  ::  have at least one non-empty message from another ship within 24h.
   =/  eligible=(list [latest=@da =surface:aud lines=(list message:hp)])
     %+  murn  candidates
     |=  cand=candidate
     ^-  (unit [latest=@da =surface:aud lines=(list message:hp)])
     ?:  =(surface.cand reader)  ~
-    ?.  (audience-contains:aud our groups reader surface.cand)  ~
+    ?.  (audience-contains:aud our scope reader surface.cand)  ~
     =/  fresh=(list message:hp)
       %+  skim  messages.cand
-      |=(m=message:hp &((gte sent.m floor) (lte sent.m ceiling) !=('' (one-line text.m 160))))
+      |=  m=message:hp
+      ?&  !=(author.m our)
+          (gte sent.m floor)
+          (lte sent.m ceiling)
+          !=('' (one-line text.m 160))
+      ==
     ?~  fresh  ~
     ::  Sort chronological, keep newest 4.
     =/  ordered=(list message:hp)
@@ -101,7 +106,7 @@
   =/  heading=@t
     %+  rap  3
     :~  '- '
-        (surface-label groups surface name)
+        (surface-label scope surface name)
         ' (active '
         (age-cord now latest)
         '):'

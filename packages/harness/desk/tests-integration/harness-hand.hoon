@@ -746,6 +746,8 @@
   =/  parts=(list @ta)  path
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] parts)
     `!>(=('owner' i.t.t.t.t.t.parts))
+  ?:  ?=([%gu @ %harness-tlon @ %visible-channels @ ~] parts)
+    `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %visible-channels @ %noun ~] parts)
     `!>((silt `(list [@t @p @t])`?:(=('dm' i.t.t.t.t.t.parts) ~[['chat' ~lux 'test']] ~)))
   (settings-scry path)

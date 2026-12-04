@@ -125,6 +125,8 @@
   ^-  (unit vase)
   ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
   ?:  =(path [%gu base])  `!>(&)
+  ?:  ?=([%gx @ %channels @ @ @ @ %perm %channel-perm ~] path)
+    `!>(`perm:v9:dv`[~ [~nec %home]])
   (blob-read [& & now ~ ~] path)
 ++  defaults
   ^-  json

@@ -26,8 +26,26 @@
     |=(roles=(set role-id:g) [roles ~2026.10.1])
   =.  channels.gr  channels
   gr
-++  fixture-groups
-  ^-  groups:v11:g
+::  Build a pure test scope whose gate-of mirrors %groups +go-can-read.
+::
+++  make-scope
+  |=  [=groups:v11:g owners=(map nest:g flag:g)]
+  ^-  scope:aud
+  =/  owner-of  |=(=nest:g (~(get by owners) nest))
+  =/  gate-of
+    |=  =flag:g
+    ^-  (unit $-([@p nest:g] ?))
+    =/  gr  (~(get by groups) flag)
+    ?~  gr  ~
+    :-  ~
+    |=  [who=@p =nest:g]
+    ^-  ?
+    =/  ch  (~(get by channels.u.gr) nest)
+    ?~  ch  |
+    (can-read:aud who flag u.gr u.ch)
+  [groups owner-of gate-of]
+++  fixture-scope
+  ^-  scope:aud
   =/  general=nest:g  [%chat ~zod %general]
   =/  mods=nest:g  [%chat ~zod %mods]
   =/  pub-chat=nest:g  [%chat ~bus %lobby]
@@ -59,101 +77,107 @@
       ~
       (my ~[[other-chat (make-channel 'Other' ~)]])
     ==
-  (my ~[[[~zod %club] club] [[~bus %pub] pub] [[~nec %other] other]])
-++  test-can-read-respects-host-seats-bans-and-roles
-  =/  gr  (~(got by fixture-groups) [~zod %club])
+  %:  make-scope
+    (my ~[[[~zod %club] club] [[~bus %pub] pub] [[~nec %other] other]])
+    (my ~[[general [~zod %club]] [mods [~zod %club]] [pub-chat [~bus %pub]] [other-chat [~nec %other]]])
+  ==
+++  test-can-read-checks-bans-before-host-admin-and-roles
+  =/  sc  fixture-scope
+  =/  gr  (~(got by groups.sc) [~zod %club])
   =/  general  (~(got by channels.gr) [%chat ~zod %general])
   =/  mods  (~(got by channels.gr) [%chat ~zod %mods])
-  =/  banned-gr  gr(ships.banned.admissions (silt ~[~bud]))
+  =/  banned-bud  gr(ships.banned.admissions (silt ~[~bud]))
+  =/  banned-host  gr(ships.banned.admissions (silt ~[~zod]))
   ;:  weld
-      ::  Host bypasses empty seats and role restrictions
       (expect !>((can-read:aud ~zod [~zod %club] gr mods)))
-      ::  Seated member with matching role reads restricted channel
+      (expect !>(!(can-read:aud ~zod [~zod %club] banned-host mods)))
       (expect !>((can-read:aud ~nec [~zod %club] gr mods)))
-      ::  Seated member without matching role cannot read restricted channel
       (expect !>(!(can-read:aud ~bud [~zod %club] gr mods)))
-      ::  Seated member reads open channel
       (expect !>((can-read:aud ~bud [~zod %club] gr general)))
-      ::  Banned ship cannot read even if seated
-      (expect !>(!(can-read:aud ~bud [~zod %club] banned-gr general)))
-      ::  Non-member cannot read
+      (expect !>(!(can-read:aud ~bud [~zod %club] banned-bud general)))
       (expect !>(!(can-read:aud ~bus [~zod %club] gr general)))
   ==
 ++  test-restricted-channel-reads-open-sibling-but-not-vice-versa
-  =/  groups  fixture-groups
+  =/  sc  fixture-scope
   =/  general=surface:aud  [%channel %chat ~zod %general]
   =/  mods=surface:aud  [%channel %chat ~zod %mods]
   ;:  weld
-      (expect !>((audience-contains:aud ~dev groups mods general)))
-      (expect !>(!(audience-contains:aud ~dev groups general mods)))
+      (expect !>((audience-contains:aud ~dev sc mods general)))
+      (expect !>(!(audience-contains:aud ~dev sc general mods)))
   ==
 ++  test-dm-sees-only-channels-its-peer-can-read
-  =/  groups  fixture-groups
-  =/  nec-channels  (visible-channels:aud ~dev groups [%dm ~nec])
-  =/  bud-channels  (visible-channels:aud ~dev groups [%dm ~bud])
-  =/  bus-channels  (visible-channels:aud ~dev groups [%dm ~bus])
+  =/  sc  fixture-scope
+  =/  nec-channels  (visible-channels:aud ~dev sc [%dm ~nec])
+  =/  bud-channels  (visible-channels:aud ~dev sc [%dm ~bud])
+  =/  bus-channels  (visible-channels:aud ~dev sc [%dm ~bus])
   ;:  weld
-      ::  ~nec has %mod in club, is in pub and other
       (expect !>((~(has in nec-channels) ['chat' ~zod 'general'])))
       (expect !>((~(has in nec-channels) ['chat' ~zod 'mods'])))
       (expect !>((~(has in nec-channels) ['chat' ~nec 'other'])))
-      ::  ~bud is in club (no %mod), not in other
       (expect !>((~(has in bud-channels) ['chat' ~zod 'general'])))
       (expect !>(!(~(has in bud-channels) ['chat' ~zod 'mods'])))
       (expect !>(!(~(has in bud-channels) ['chat' ~nec 'other'])))
-      ::  ~bus is only in pub, not in club or other
       (expect !>(!(~(has in bus-channels) ['chat' ~zod 'general'])))
       (expect !>(!(~(has in bus-channels) ['chat' ~nec 'other'])))
   ==
 ++  test-public-group-and-unknown-channel-fail-closed
-  =/  groups  fixture-groups
+  =/  sc  fixture-scope
   =/  pub-chat=surface:aud  [%channel %chat ~bus %lobby]
   =/  general=surface:aud  [%channel %chat ~zod %general]
   =/  unknown=surface:aud  [%channel %chat ~marzod %ghost]
   ;:  weld
-      ::  Public group cannot pull from another channel
-      (expect !>(!(audience-contains:aud ~dev groups pub-chat general)))
-      ::  Public group still sees itself
-      (expect !>((audience-contains:aud ~dev groups pub-chat pub-chat)))
-      ::  Unknown channel cannot pull from any other channel
-      (expect !>(!(audience-contains:aud ~dev groups unknown general)))
-      (expect !>(!(audience-contains:aud ~dev groups general unknown)))
+      (expect !>(!(audience-contains:aud ~dev sc pub-chat general)))
+      (expect !>((audience-contains:aud ~dev sc pub-chat pub-chat)))
+      (expect !>(!(audience-contains:aud ~dev sc unknown general)))
+      (expect !>(!(audience-contains:aud ~dev sc general unknown)))
   ==
-++  test-invited-member-blocks-dm-context-from-entering-group
+++  test-invited-member-and-third-party-channel-host-block-dm-context
   =/  solo=nest:g  [%chat ~nec %solo]
+  =/  foreign-host=nest:g  [%chat ~bus %solo]
   =/  without-invite=group:v11:g
-    (make-group %secret (my ~[[~nec ~] [~dev (silt ~[%admin])]]) ~ ~ ~ (my ~[[solo (make-channel 'Solo' ~)]]))
+    (make-group %secret (my ~[[~nec ~] [~dev (silt ~[%admin])]]) ~ ~ ~ (my ~[[solo (make-channel 'Solo' ~)] [foreign-host (make-channel 'Foreign' ~)]]))
   =.  admins.without-invite  (silt ~[%admin])
   =/  with-invite=group:v11:g
     (make-group %secret (my ~[[~nec ~] [~dev (silt ~[%admin])]]) ~ (silt ~[~bud]) ~ (my ~[[solo (make-channel 'Solo' ~)]]))
   =.  admins.with-invite  (silt ~[%admin])
-  =/  g1=groups:v11:g  (my ~[[[~nec %solo] without-invite]])
-  =/  g2=groups:v11:g  (my ~[[[~nec %solo] with-invite]])
+  =/  sc1  (make-scope (my ~[[[~nec %solo] without-invite]]) (my ~[[solo [~nec %solo]] [foreign-host [~nec %solo]]]))
+  =/  sc2  (make-scope (my ~[[[~nec %solo] with-invite]]) (my ~[[solo [~nec %solo]]]))
   ;:  weld
-      ::  2-person group of ~nec + admin bot (~dev): ~nec DM can flow into it
-      (expect !>((audience-contains:aud ~dev g1 [%channel solo] [%dm ~nec])))
+      ::  2-person group of ~nec + admin bot (~dev): ~nec DM can flow into ~nec's channel
+      (expect !>((audience-contains:aud ~dev sc1 [%channel solo] [%dm ~nec])))
+      ::  Channel hosted by ~bus always lets ~bus read it, so ~nec's DM is blocked
+      (expect !>(!(audience-contains:aud ~dev sc1 [%channel foreign-host] [%dm ~nec])))
       ::  Once ~bud is invited, ~nec DM is blocked from entering the group
-      (expect !>(!(audience-contains:aud ~dev g2 [%channel solo] [%dm ~nec])))
+      (expect !>(!(audience-contains:aud ~dev sc2 [%channel solo] [%dm ~nec])))
   ==
 ++  test-admin-role-member-is-included-in-restricted-channel-audience
   =/  mods=nest:g  [%chat ~nec %mods]
   =/  gr=group:v11:g
     (make-group %private (my ~[[~nec ~] [~bud (silt ~[%admin])] [~dev (silt ~[%admin])]]) ~ ~ ~ (my ~[[mods (make-channel 'Mods' (silt ~[%mod]))]]))
   =.  admins.gr  (silt ~[%admin])
-  =/  groups=groups:v11:g  (my ~[[[~nec %club] gr]])
+  =/  sc  (make-scope (my ~[[[~nec %club] gr]]) (my ~[[mods [~nec %club]]]))
   =/  can-r=?  (can-read:aud ~bud [~nec %club] gr (~(got by channels.gr) mods))
-  =/  contains=?  (audience-contains:aud ~dev groups [%channel mods] [%dm ~nec])
+  =/  contains=?  (audience-contains:aud ~dev sc [%channel mods] [%dm ~nec])
   (expect-eq !>([& |]) !>([can-r contains]))
-++  test-ambiguous-nest-in-two-groups-fails-closed
+++  test-governing-group-beats-second-group-listing
   =/  shared=nest:g  [%chat ~zod %secret]
   =/  real=group:v11:g
     (make-group %secret (my ~[[~zod ~] [~dev ~]]) ~ ~ ~ (my ~[[shared (make-channel 'Secret' (silt ~[%admin]))]]))
   =/  spoof=group:v11:g
     (make-group %private (my ~[[~bus ~] [~dev ~]]) ~ ~ ~ (my ~[[shared (make-channel 'Spoof' ~)]]))
-  =/  groups=groups:v11:g  (my ~[[[~bus %aaa] spoof] [[~zod %zzz] real]])
+  =/  sc
+    %:  make-scope
+      (my ~[[[~bus %aaa] spoof] [[~zod %zzz] real]])
+      (my ~[[shared [~zod %zzz]]])
+    ==
+  =/  resolved  (resolve-channel:aud sc shared)
   ;:  weld
-      (expect-eq !>(~) !>((find-group:aud groups shared)))
-      (expect !>(!(audience-contains:aud ~dev groups [%dm ~bus] [%channel shared])))
+      ::  Governing group is ~zod/zzz even though ~bus/aaa also lists the nest
+      (expect !>(&(?=(^ resolved) =(flag.u.resolved [~zod %zzz]))))
+      ::  ~bus cannot read via the spoofed group
+      (expect !>(!(audience-contains:aud ~dev sc [%dm ~bus] [%channel shared])))
+      ::  ~zod (host of real governing group) still reads it
+      (expect !>((audience-contains:aud ~dev sc [%dm ~zod] [%channel shared])))
   ==
 ++  test-reusable-invite-token-and-personal-token-and-non-admin-bot-fail-closed
   =/  solo=nest:g  [%chat ~nec %solo]
@@ -166,9 +190,10 @@
     base(tokens.admissions (my ~[[0v2 [[%personal ~bud] ~2027.1.1 ~]]]))
   =/  non-admin-bot=group:v11:g
     (make-group %secret (my ~[[~nec ~] [~dev ~]]) ~ ~ ~ (my ~[[solo (make-channel 'Solo' ~)]]))
+  =/  owners  (my ~[[solo [~nec %solo]]])
   ;:  weld
-      (expect !>(!(audience-contains:aud ~dev (my ~[[[~nec %solo] with-forever]]) [%channel solo] [%dm ~nec])))
-      (expect !>(!(audience-contains:aud ~dev (my ~[[[~nec %solo] with-personal]]) [%channel solo] [%dm ~nec])))
-      (expect !>(!(audience-contains:aud ~dev (my ~[[[~nec %solo] non-admin-bot]]) [%channel solo] [%dm ~nec])))
+      (expect !>(!(audience-contains:aud ~dev (make-scope (my ~[[[~nec %solo] with-forever]]) owners) [%channel solo] [%dm ~nec])))
+      (expect !>(!(audience-contains:aud ~dev (make-scope (my ~[[[~nec %solo] with-personal]]) owners) [%channel solo] [%dm ~nec])))
+      (expect !>(!(audience-contains:aud ~dev (make-scope (my ~[[[~nec %solo] non-admin-bot]]) owners) [%channel solo] [%dm ~nec])))
   ==
 --

@@ -59,9 +59,9 @@
 ::  groups hosted by this bot or its configured owner).
 ::
 ++  render
-  |=  [our=@p owner=(unit @p) =groups:v11:g =nest:g]
+  |=  [our=@p owner=(unit @p) =scope:aud =nest:g]
   ^-  (unit @t)
-  =/  found  (find-group:aud groups nest)
+  =/  found  (resolve-channel:aud scope nest)
   ?~  found  ~
   =/  [=flag:g =group:v11:g =channel:v11:g]  u.found
   =/  gflag  (flag-cord flag)

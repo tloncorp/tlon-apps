@@ -551,15 +551,18 @@ each message has the history reader's 800-byte text limit. A snapshot over
 budget omits its oldest messages. Commands do not retrieve or interpret this
 material.
 
-Channel turns also carry a workspace context block naming the parent group
-(`flag` and title), the current channel, open sibling channels (restricted
-siblings with non-empty `readers` are omitted entirely), and any matching
-per-group bot instructions from the group's v2 `workspaceConfig` `blob` when
-the group is hosted by this ship or its configured owner and `bot` names this
-ship. Both channel and DM turns append a bounded (2,500-byte, 24-hour) summary
-of recent posted messages from other Tlon conversations whose audience contains
-the current conversation's audience (`reader ⊆ source`; public groups, unknown
-rosters and restricted channels fail closed). Sections are composed within the
+Channel turns also carry a workspace context block naming the verified
+governing group (`flag` and title from `%channels` `perm.group`), the current
+channel, open sibling channels (restricted siblings with non-empty `readers`
+are omitted entirely), and any matching per-group bot instructions from the
+group's v2 `workspaceConfig` `blob` when the group is hosted by this ship or
+its configured owner and `bot` names this ship. Both channel and DM turns
+append a bounded (2,500-byte, 24-hour) summary of recent posted messages from
+other ships in other Tlon conversations whose audience contains the current
+conversation's audience (`reader ⊆ source`; public, unknown, unverified or
+non-admin groups and restricted channels fail closed). Audience checks read
+the bot's local copy of `%groups`, so a ban or role change that has not yet
+arrived is not reflected until it syncs. Sections are composed within the
 head's 12,288-byte turn-reference limit so optional sections never displace the
 current conversation's history.
 

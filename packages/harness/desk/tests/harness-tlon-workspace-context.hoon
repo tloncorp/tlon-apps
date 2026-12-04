@@ -1,5 +1,5 @@
 /-  g=groups-ver
-/+  *test, wc=harness-tlon-workspace-context
+/+  *test, wc=harness-tlon-workspace-context, aud=harness-tlon-audience
 |%
 ++  make-channel
   |=  [title=@t readers=(set role-id:g)]
@@ -13,6 +13,13 @@
   =.  blob.gr  blob
   =.  channels.gr  channels
   gr
+++  make-scope
+  |=  [=flag:g =group:v11:g]
+  ^-  scope:aud
+  =/  owners=(map nest:g flag:g)
+    %-  ~(gas by *(map nest:g flag:g))
+    (turn ~(tap in ~(key by channels.group)) |=(n=nest:g [n flag]))
+  [(my ~[[flag group]]) |=(n=nest:g (~(get by owners) n)) |=(flag:g ~)]
 ++  test-workspace-context-names-group-and-omits-restricted-siblings
   =/  general=nest:g  [%chat ~zod %general]
   =/  planning=nest:g  [%chat ~zod %planning]
@@ -29,8 +36,8 @@
           [mods (make-channel 'Secret Mods' (silt ~[%mod]))]
       ==
     ==
-  =/  groups=groups:v11:g  (my ~[[[~zod %club] gr]])
-  =/  rendered  (render:wc ~dev `~zod groups general)
+  =/  sc  (make-scope [~zod %club] gr)
+  =/  rendered  (render:wc ~dev `~zod sc general)
   ?>  ?=(^ rendered)
   =/  body=tape  (trip u.rendered)
   ;:  weld
@@ -55,8 +62,8 @@
           [exec (make-channel 'Exec' (silt ~[%admin]))]
       ==
     ==
-  =/  groups=groups:v11:g  (my ~[[[~zod %club] gr]])
-  =/  rendered  (render:wc ~dev `~zod groups mods)
+  =/  sc  (make-scope [~zod %club] gr)
+  =/  rendered  (render:wc ~dev `~zod sc mods)
   ?>  ?=(^ rendered)
   =/  body=tape  (trip u.rendered)
   ;:  weld
@@ -74,10 +81,10 @@
   =/  gr1  (make-group 'Club' valid-blob (my ~[[general (make-channel 'General' ~)]]))
   =/  gr2  (make-group 'Club' other-bot-blob (my ~[[general (make-channel 'General' ~)]]))
   =/  gr3  (make-group 'Club' v1-blob (my ~[[general (make-channel 'General' ~)]]))
-  =/  r1  (need (render:wc ~dev `~zod (my ~[[[~zod %club] gr1]]) general))
-  =/  r2  (need (render:wc ~dev `~zod (my ~[[[~zod %club] gr2]]) general))
-  =/  r3  (need (render:wc ~dev `~zod (my ~[[[~zod %club] gr3]]) general))
-  =/  r4  (need (render:wc ~dev `~bus (my ~[[[~zod %club] gr1]]) general))
+  =/  r1  (need (render:wc ~dev `~zod (make-scope [~zod %club] gr1) general))
+  =/  r2  (need (render:wc ~dev `~zod (make-scope [~zod %club] gr2) general))
+  =/  r3  (need (render:wc ~dev `~zod (make-scope [~zod %club] gr3) general))
+  =/  r4  (need (render:wc ~dev `~bus (make-scope [~zod %club] gr1) general))
   ;:  weld
       (expect !>(?=(^ (find "Always reply with book page numbers." (trip r1)))))
       (expect !>(?=(~ (find "Do not show this." (trip r2)))))
