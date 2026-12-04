@@ -1544,7 +1544,9 @@ Per-place grants are `"dmGrants": ["~sampel-sipnup"]` and
 The policy that `harness/tlon` reports carries both. A save that omits either
 keeps the saved value; an empty list clears it. The app's bot settings report
 and save the ship-wide list only, and saving them leaves per-place grants
-unchanged.
+unchanged. A channel rule they save in `allowlist` mode may carry the
+ship-wide list as they loaded it or the new list; a rule with any other list
+is refused.
 
 Activity notifications contain `sequence`, `kind`, `actor`, `address`, and `event`.
 An admitted message's `kind` is `message`, or `bot-message` when its author has
@@ -1676,6 +1678,12 @@ What differs after the import:
   `authorization.channelRules`, `defaultAuthorizedShips`, `ownerListenEnabled`
   and `ownerListenDisabledChannels`, are not seen.
 - Messenger's bot settings do not show per-place grants.
+- A mention-only rule the import wrote appears in Messenger's bot settings as
+  an enabled allowlist channel holding the ship-wide list. Switching such a
+  channel off in the app does not remove the rule: it sets the channel to
+  `off`, which silences everyone there, the owner included. To remove a rule,
+  use `harness/tlon/channel/configure` with the channel, the current
+  `expectedRevision` and `rule: null`.
 
 The script builds the whole policy from the one `harness/tlon` returns, adds
 to it, prints a line for each approval (added, already there, or not carried
