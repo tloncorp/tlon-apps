@@ -138,10 +138,11 @@
 ::
 ++  channel-state
   ^-  native:channel-read
-  :+  &  &
-  %-  malt
-  %+  turn  `(list nest:dv)`~[room-nest off-nest open-nest all-nest]
-  |=(=nest:dv [nest `flag:g`[~lux %test]])
+  :^  &  &
+    %-  malt
+    %+  turn  `(list nest:dv)`~[room-nest off-nest open-nest all-nest]
+    |=(=nest:dv [nest `flag:g`[~lux %test]])
+  ~
 ++  boot
   |=  [saved=state-8:t now=@da events=stream:v10:a]
   (boot-seeded saved now events (shax 'approvals'))

@@ -61,7 +61,7 @@
   ::  The bot is in both channels, which name ~lux/test in their permissions.
   =/  native
     %+  answer:channel-read
-      [& & (my ~[[room-nest [~lux %test]] [other-nest [~lux %test]]])]
+      [& & (my ~[[room-nest [~lux %test]] [other-nest [~lux %test]]]) ~]
     path
   ?^  native  u.native
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)

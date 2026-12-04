@@ -582,4 +582,18 @@
   ;<  ~  bind:m  (equal !>(refused) (read-in w(groups.native |)))
   ;<  ~  bind:m  (equal !>(refused) (read-in w(channels.native |)))
   (equal !>(refused) (read-in w(held.native ~)))
+::  A held channel's permissions are trusted only after its checkpoint has
+::  loaded, so until then no group is asked.
+::
+++  test-a-channel-that-has-not-loaded-is-not-readable
+  %-  eval-mare
+  =/  w  governed
+  (equal !>(refused) (read-in w(waiting.native (silt ~[room]))))
+++  test-a-channel-that-has-loaded-is-readable-as-its-group-answers
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  w  governed
+  ;<  ~  bind:m  (equal !>(answered) (read-in w))
+  (equal !>(refused) (read-in w(readers ~)))
 --

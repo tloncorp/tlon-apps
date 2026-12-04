@@ -89,7 +89,7 @@
 ++  governed
   |=  =native
   ^-  native:channel-read
-  [& up.native ?.(has.native ~ (my ~[[nest [~nec %home]]]))]
+  [& up.native ?.(has.native ~ (my ~[[nest [~nec %home]]])) ~]
 ++  channels
   |=  [=native =path]
   ^-  (unit vase)
