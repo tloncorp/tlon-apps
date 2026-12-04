@@ -40,7 +40,7 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/model <provider>/<id>` | Select a configured provider for this conversation. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
 | `/model default` | Copy the current default provider/model settings into this conversation. |
 | `/models` | List the connected providers, marking the conversation's current one. `/model list` is the same. |
-| `/models <provider> [page\|all]` | List the provider's models as the `<provider>/<id>` strings `/model` takes, sorted by id, 20 per page, or all of them in one reply. The catalog is the one selecting the provider would use. Only conversation hands can deliver the list; an ACP prompt or the local UI gets a refusal and can use `harness/provider/models`. |
+| `/models <provider> [page\|all]` | List the provider's models as the `<provider>/<id>` strings `/model` takes, sorted by id, 20 per page (pages 1 to 1,000,000), or all of them in one reply. The catalog is the one selecting the provider would use. Only conversation hands can deliver the list; an ACP prompt or the local UI gets a refusal and can use `harness/provider/models`. |
 | `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
 | `/compact` | Summarize older complete exchanges through the configured summary route; retain the recent turn and full transcript. |
 | `/memory [query]` | Inspect or search the memories this conversation sees. |

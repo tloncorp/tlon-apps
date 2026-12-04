@@ -243,7 +243,10 @@
     ?~  t.words  `1
     ?:  =('all' i.t.words)  `0
     =/  number  (rush i.t.words dem)
-    ?:  |(?=(~ number) =(`0 number))  ~
+    ?~  number  ~
+    ::  The bound keeps the page within the result's hand event id, which
+    ::  holds at most 512 bytes.
+    ?:  |(=(0 u.number) (gth u.number 1.000.000))  ~
     number
   ?~  page  [%| models-usage]
   =/  provider  i.words
