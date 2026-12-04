@@ -51,6 +51,8 @@
     /(scot %p ~zod)/channels/(scot %da now)/v4/chat/(scot %p ~nec)/general
   ?:  =(path [%gu base])  `!>(&)
   =/  last  (rear path)
+  ::  The hand reads a channel message it was sent in the newer page format.
+  ?:  =(%channel-posts-5 last)  `!>(*paged-posts:v10:dv)
   ?:  &(?=([%gx *] path) =(base (scag (lent base) t.path)))
     ?:  =(%channel-posts-4 last)
       `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ posts) ~ ~ 0 0])
@@ -59,6 +61,13 @@
   ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
   ?:  =(%$ (rear path))  `!>(&)
+  ::  The channel is held and loaded, and its permissions name the group.
+  ?:  ?=([%gu @ %channels @ %v0 %chat @ %general ~] path)  `!>(&)
+  ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)
+    =/  held  *v-channel:v10:dv
+    `!>(`v-channels:v10:dv`(my ~[[nest held(load.net &)]]))
+  ?:  ?=([%gx @ %channels @ %chat @ %general %perm %channel-perm ~] path)
+    `!>(`perm:v9:dv`[~ [~nec %home]])
   ?:  ?=([@ @ %channels *] path)  ~
   ?:  ?=([%gx @ %harness @ %proactive-owner %noun ~] path)
     `!>(`(unit @p)`?:(on `~nec ~))
@@ -87,7 +96,7 @@
   %-  jab-bowl
   |=  b=bowl
   =.  wex.b  (~(put by wex.b) [/head ~zod %harness] [& /hand-events])
-  b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4]))
+  b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6]))
 ::  What the hand told the head about .event.
 ++  notes
   |=  [who=@p on=? reader=? event=incoming-event:v8:a]

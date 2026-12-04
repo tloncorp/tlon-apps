@@ -13,7 +13,11 @@ export type TopLevelTabParamList = {
   ChatList:
     | { previewGroupId: string; previewGroupFromInviteNotification?: boolean }
     | undefined;
-  Activity: undefined;
+  // Groups and channels pinned to the tab bar, in the order they were
+  // pinned. Each tab reads its pin from settings, so they take no params.
+  PinnedTab1: undefined;
+  PinnedTab2: undefined;
+  PinnedTab3: undefined;
   Settings: undefined;
 };
 
@@ -31,6 +35,8 @@ export type ChannelRouteParams = {
 export type RootStackParamList = {
   BrowserWallet: { requestId: string; botMoon: string };
   MainTabs: NavigatorScreenParams<TopLevelTabParamList> | undefined;
+  // Opened from the bell on Workspaces, above the tabs.
+  Activity: undefined;
   VerifierStub: undefined;
   Empty: undefined;
   Contacts: undefined;
@@ -47,6 +53,11 @@ export type RootStackParamList = {
   Channel: ChannelRouteParams;
   GroupChannels: {
     groupId: string;
+  };
+  ProjectPanel: {
+    groupId: string;
+    /** The channel the panel was opened from. */
+    channelId: string;
   };
   ChannelSearch: {
     channelId: string;
@@ -216,8 +227,8 @@ export type RootStackNavigationProp = NavigationProp<RootStackParamList>;
 export type RootDrawerParamList = {
   Home: NavigatorScreenParams<HomeDrawerParamList>;
   Messages: NavigatorScreenParams<HomeDrawerParamList>;
-} & Pick<RootStackParamList, 'Contacts'> &
-  Pick<TopLevelTabParamList, 'Activity' | 'Settings'>;
+} & Pick<RootStackParamList, 'Contacts' | 'Activity'> &
+  Pick<TopLevelTabParamList, 'Settings'>;
 
 export type BrowserCredentialHandoffParams = {
   handoffId: string;
@@ -239,7 +250,8 @@ export type ActualRootDrawerParamList = {
   Home: NavigatorScreenParams<HomeDrawerParamList>;
   Messages: NavigatorScreenParams<HomeDrawerParamList>;
   Contacts: NavigatorScreenParams<ProfileDrawerParamList>;
-} & Pick<TopLevelTabParamList, 'Activity' | 'Settings'>;
+} & Pick<RootStackParamList, 'Activity'> &
+  Pick<TopLevelTabParamList, 'Settings'>;
 
 export type CombinedParamList = RootStackParamList & RootDrawerParamList;
 
@@ -332,6 +344,9 @@ export type ChannelScreenParamList = {
   GroupDM: RootStackParamList['Channel'];
   ChannelRoot: RootStackParamList['Channel'];
   BotChat: RootStackParamList['Channel'];
+  PinnedTab1: RootStackParamList['Channel'];
+  PinnedTab2: RootStackParamList['Channel'];
+  PinnedTab3: RootStackParamList['Channel'];
 };
 
 export type ChannelStackParamList = {
@@ -419,6 +434,8 @@ export type GroupSettingsStackParamList = {
     groupId: string;
     fromChatDetails?: boolean;
     createdRoleId?: string;
+    /** Open the sheet for a new channel. */
+    createChannel?: boolean;
   };
   Privacy: {
     groupId: string;

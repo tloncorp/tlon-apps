@@ -26,7 +26,10 @@
   b(wex (~(put by wex.b) [/activity ~zod %activity] sub))
 ::
 ++  run
-  |=  [saved=state-8:t sub=(unit [acked=? path=path]) event=?(%load %wake %kick %enable %disable)]
+  |=  $:  saved=state-8:t
+          sub=(unit [acked=? path=path])
+          event=?(%load %wake %kick %enable %disable %ack %nack)
+      ==
   =/  m  (mare ,outcome)
   =/  n  (mare ,(list card))
   ^-  form:m
@@ -56,6 +59,8 @@
     ?-  event
       %load  (pure:n loaded)
       %kick  (do-agent /activity [~zod %activity] [%kick ~])
+      %ack   (do-agent /activity [~zod %activity] [%watch-ack ~])
+      %nack  (do-agent /activity [~zod %activity] [%watch-ack `~[leaf+"refused"]])
         %wake
       ::  A retry wake receives Gall's acknowledged watch while the saved
       ::  adapter still has watching=false, as after an acknowledgement crash:
@@ -93,13 +98,15 @@
 ++  activity-cards
   |=  cards=(list card)
   (skim cards |=(c=card ?=([%pass [%activity ~] %agent *] c)))
+++  watch  `card`[%pass /activity %agent [~zod %activity] %watch /v6]
+++  leave  `card`[%pass /activity %agent [~zod %activity] %leave ~]
 ++  test-acknowledged-watch-repairs-local-flag-on-reload-and-retry
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  s  fixture
-  ;<  reloaded=outcome  bind:m  (run fixture `[& /v4] %load)
-  ;<  retried=outcome   bind:m  (run fixture `[& /v4] %wake)
+  ;<  reloaded=outcome  bind:m  (run fixture `[& /v6] %load)
+  ;<  retried=outcome   bind:m  (run fixture `[& /v6] %wake)
   ;<  ~  bind:m  (ex-equal !>(watching.saved.reloaded) !>(&))
   ;<  ~  bind:m  (ex-equal !>(watching.saved.retried) !>(&))
   ;<  ~  bind:m  (ex-equal !>((activity-cards cards.reloaded)) !>(`(list card)`~))
@@ -111,7 +118,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  s  fixture
-  ;<  out=outcome  bind:m  (run s(watching &) `[| /v4] %load)
+  ;<  out=outcome  bind:m  (run s(watching &) `[| /v6] %load)
   %+  ex-equal
     !>(&(!watching.saved.out =(~ (activity-cards cards.out)) ?=(^ wake.saved.out)))
   !>(&)
@@ -122,31 +129,84 @@
   =/  s  fixture
   ;<  loaded=outcome  bind:m  (run s(watching &) ~ %load)
   ;<  kicked=outcome  bind:m  (run fixture ~ %kick)
-  =/  expected=(list card)  ~[[%pass /activity %agent [~zod %activity] %watch /v4]]
   %+  ex-equal
-    !>  ?&  !watching.saved.loaded  =(expected (activity-cards cards.loaded))
-            =(expected (activity-cards cards.kicked))
+    !>  ?&  !watching.saved.loaded  =(~[watch] (activity-cards cards.loaded))
+            !watching.saved.kicked  =(~[watch] (activity-cards cards.kicked))
         ==
   !>(&)
+::  An upgraded bot holds the watch an earlier build made on /v4, which
+::  carries no reactions. Loading leaves it and watches /v6 on the same wire,
+::  in that order, whether Gall has acknowledged it or not, and keeps the
+::  cursor. The new watch's acknowledgement connects the bot, and a kick
+::  watches /v6 again.
+::
+++  test-an-upgraded-bot-replaces-its-v4-watch-with-one-on-v6
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  ;<  pending=outcome  bind:m  (run s `[| /v4] %load)
+  ;<  ~  bind:m  (ex-equal !>(cards.pending) !>(~[leave watch]))
+  ;<  acked=outcome  bind:m  (run s(watching &) `[& /v4] %load)
+  ;<  ~  bind:m  (ex-equal !>(cards.acked) !>(~[leave watch]))
+  ;<  ~  bind:m  (ex-equal !>(watching.saved.acked) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(activity-through.saved.acked) !>(activity-through.s))
+  ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  connected=vase  bind:m  get-save
+  ;<  ~  bind:m  (ex-equal !>(watching:!<(state-8:t connected)) !>(&))
+  ;<  kicked=(list card)  bind:m  (do-agent /activity [~zod %activity] [%kick ~])
+  (ex-equal !>((activity-cards kicked)) !>(~[watch]))
+::  A refused watch disconnects the bot until the retry wake watches /v6
+::  again, and that watch's acknowledgement connects it.
+::
+++  test-a-nacked-v6-watch-is-retried-on-v6
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  ;<  nacked=outcome  bind:m  (run s `[| /v6] %nack)
+  ;<  ~  bind:m  (ex-equal !>(watching.saved.nacked) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(cards.nacked) !>(`(list card)`~))
+  ;<  retried=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((activity-cards retried)) !>(~[watch]))
+  ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  =vase  bind:m  get-save
+  =/  after  !<(state-8:t vase)
+  ;<  ~  bind:m  (ex-equal !>(watching.after) !>(&))
+  (ex-equal !>(activity-through.after) !>(activity-through.s))
 ++  test-enable-reuses-watch-and-disable-only-leaves
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  s  fixture
-  ;<  enabled=outcome   bind:m  (run s(enabled.policy |) `[& /v4] %enable)
-  ;<  disabled=outcome  bind:m  (run fixture `[& /v4] %disable)
-  =/  expected=(list card)  ~[[%pass /activity %agent [~zod %activity] %leave ~]]
+  ;<  enabled=outcome   bind:m  (run s(enabled.policy |) `[& /v6] %enable)
+  ;<  disabled=outcome  bind:m  (run fixture `[& /v6] %disable)
+  ;<  upgraded=outcome  bind:m  (run fixture `[& /v4] %disable)
   %+  ex-equal
     !>  ?&  watching.saved.enabled  =(~ (activity-cards cards.enabled))
-            !watching.saved.disabled  =(expected (activity-cards cards.disabled))
+            !watching.saved.disabled  =(~[leave] (activity-cards cards.disabled))
+            !watching.saved.upgraded  =(~[leave] (activity-cards cards.upgraded))
         ==
   !>(&)
+::  Disabling left the watch, so enabling again watches /v6, and its
+::  acknowledgement connects the bot.
+::
+++  test-re-enabling-watches-v6-again
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  ;<  enabled=outcome  bind:m  (run s(enabled.policy |) ~ %enable)
+  ;<  acked=outcome    bind:m  (run saved.enabled `[| /v6] %ack)
+  ;<  ~  bind:m  (ex-equal !>(cards.enabled) !>(~[watch]))
+  ;<  ~  bind:m  (ex-equal !>(watching.saved.enabled) !>(|))
+  (ex-equal !>(watching.saved.acked) !>(&))
 ++  test-disabled-reload-never-subscribes
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  s  fixture
-  ;<  out=outcome  bind:m  (run s(enabled.policy |, watching &) `[& /v4] %load)
+  ;<  out=outcome  bind:m  (run s(enabled.policy |, watching &) `[& /v6] %load)
   (ex-equal !>(&(!watching.saved.out =(~ (activity-cards cards.out)))) !>(&))
 ::
 ++  test-configuration-reply-reports-the-applied-policy
@@ -154,8 +214,8 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  saved  fixture
-  ;<  enabled=outcome   bind:m  (run saved(enabled.policy |) `[& /v4] %enable)
-  ;<  disabled=outcome  bind:m  (run saved `[& /v4] %disable)
+  ;<  enabled=outcome   bind:m  (run saved(enabled.policy |) `[& /v6] %enable)
+  ;<  disabled=outcome  bind:m  (run saved `[& /v6] %disable)
   ;<  ~  bind:m
     %+  ex-equal
       !>((reply-policy replies.enabled))

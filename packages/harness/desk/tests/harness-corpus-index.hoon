@@ -210,4 +210,146 @@
   %+  turn  limits
   |=  limit=@ud
   (expect-eq !>((scag limit (flop ~(tap in terms)))) !>((take-terms:sidx terms limit)))
+::
+++  test-filtered-search-by-time-actor-kind-and-tool
+  =/  idx=index:sidx  *index:sidx
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v1 1 ~]  ~2026.1.10  '~zod'
+      ~['deploy staging']  ~[':k:message' ':a:~zod']
+    ==
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v1 2 ~]  ~2026.1.12  '~nec'
+      ~['deploy staging result']  ~[':k:tool' ':a:~nec' ':t:web_search']
+    ==
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v1 3 ~]  ~2026.1.15  '~zod'
+      ~['deploy production']  ~[':k:tool' ':a:~zod' ':t:read_desk_file']
+    ==
+  =/  by-actor=page:gs
+    %:  search-filtered:sidx
+      idx  'deploy'  [~ ~ `'~NEC' ~ ~]  ~  10  ~
+    ==
+  =/  by-kind=page:gs
+    %:  search-filtered:sidx
+      idx  'deploy'  [~ ~ ~ `%tool ~]  ~  10  ~
+    ==
+  =/  by-tool=page:gs
+    %:  search-filtered:sidx
+      idx  ''  [~ ~ ~ ~ `'web_search']  ~  10  ~
+    ==
+  =/  by-time=page:gs
+    %:  search-filtered:sidx
+      idx  'deploy'  [`~2026.1.11 `~2026.1.14 ~ ~ ~]  ~  10  ~
+    ==
+  ;:  weld
+      (expect-eq !>(`(list ref:gs)`~[[0v1 2 ~]]) !>((turn hits.by-actor |=(=hit:gs ref.hit))))
+      %+  expect-eq
+        !>(`(list ref:gs)`~[[0v1 3 ~] [0v1 2 ~]])
+      !>((turn hits.by-kind |=(=hit:gs ref.hit)))
+      (expect-eq !>(`(list ref:gs)`~[[0v1 2 ~]]) !>((turn hits.by-tool |=(=hit:gs ref.hit))))
+      (expect-eq !>(`(list ref:gs)`~[[0v1 2 ~]]) !>((turn hits.by-time |=(=hit:gs ref.hit))))
+  ==
+::
+++  test-filtered-search-does-not-cross-scopes
+  =/  idx=index:sidx  *index:sidx
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v1 1 ~]  ~2026.2.1  '~zod'
+      ~['secret needle']  ~[':k:tool' ':a:~zod' ':t:web_search']
+    ==
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v2 1 ~]  ~2026.2.2  '~zod'
+      ~['secret needle']  ~[':k:tool' ':a:~zod' ':t:web_search']
+    ==
+  =/  scoped=page:gs
+    %:  search-filtered:sidx
+      idx  ''  [~ ~ `'~zod' `%tool `'web_search']  ~  10  `(silt ~[0v1])
+    ==
+  (expect-eq !>(`(list ref:gs)`~[[0v1 1 ~]]) !>((turn hits.scoped |=(=hit:gs ref.hit))))
+::
+++  test-facet-keys-never-expand-through-fuzzy-text-search
+  =/  idx=index:sidx  *index:sidx
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v1 1 ~]  ~2026.2.1  '~zod'
+      ~['alpha']  ~[':k:tool' ':a:~zod' ':t:web_search']
+    ==
+  ;:  weld
+      (expect-eq !>(`(list hit:gs)`~) !>(hits:(search:sidx idx ':k:tool' ~ 10)))
+      (expect-eq !>(`(list @t)`~) !>((candidate-terms:sidx idx ':k')))
+  ==
+::
+++  test-time-range-only-search-respects-inclusive-bounds-and-pagination
+  =/  idx=index:sidx  *index:sidx
+  =.  idx  (put-document-faceted:sidx idx [0v1 1 ~] ~2026.3.1 '~zod' ~['first'] ~[':k:message'])
+  =.  idx  (put-document-faceted:sidx idx [0v1 2 ~] ~2026.3.2 '~zod' ~['second'] ~[':k:message'])
+  =.  idx  (put-document-faceted:sidx idx [0v1 3 ~] ~2026.3.3 '~zod' ~['third'] ~[':k:message'])
+  =.  idx  (put-document-faceted:sidx idx [0v1 4 ~] ~2026.3.4 '~zod' ~['fourth'] ~[':k:message'])
+  =/  first-page=page:gs
+    (search-filtered:sidx idx '' [`~2026.3.2 `~2026.3.3 ~ ~ ~] ~ 1 ~)
+  =/  second-page=page:gs
+    (search-filtered:sidx idx '' [`~2026.3.2 `~2026.3.3 ~ ~ ~] next.first-page 1 ~)
+  ;:  weld
+      (expect-eq !>(`(list ref:gs)`~[[0v1 3 ~]]) !>((turn hits.first-page |=(=hit:gs ref.hit))))
+      (expect-eq !>(`(list ref:gs)`~[[0v1 2 ~]]) !>((turn hits.second-page |=(=hit:gs ref.hit))))
+      (expect-eq !>(`?`&) !>(complete.second-page))
+  ==
+::
+++  test-compound-tokens-match-both-full-and-subparts
+  =/  idx=index:sidx  *index:sidx
+  =.  idx  (put-document:sidx idx [0v1 1 ~] ~2026.4.1 '~zod' ~['canary-rollback-drill ops_hook_7'])
+  ;:  weld
+      (expect-eq !>(1) !>((lent hits:(search:sidx idx 'canary-rollback-drill' ~ 10))))
+      (expect-eq !>(1) !>((lent hits:(search:sidx idx 'rollback' ~ 10))))
+      (expect-eq !>(1) !>((lent hits:(search:sidx idx 'hook' ~ 10))))
+  ==
+::
+++  test-stopwords-and-oversized-tokens-are-filtered
+  =/  huge=@t  (rap 3 (reap 80 'a'))
+  =/  idx=index:sidx  *index:sidx
+  =.  idx  (put-document:sidx idx [0v1 1 ~] ~2026.4.1 '~zod' ~[(cat 3 'the retention ' huge)])
+  ;:  weld
+      (expect-eq !>(|) !>((~(has by directory.idx) 'the')))
+      (expect-eq !>(|) !>((~(has by directory.idx) huge)))
+      (expect-eq !>(1) !>((lent hits:(search:sidx idx 'what about the retention' ~ 10))))
+  ==
+::
+++  test-soft-and-fallback-recovers-partial-matches-without-relaxing-filters
+  =/  idx=index:sidx  *index:sidx
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v1 1 ~]  ~2026.4.1  'alice'
+      ~['retention 21 days']  ~[':k:message' ':a:alice']
+    ==
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v1 2 ~]  ~2026.4.2  'carol'
+      ~['retention 21 days on-call']  ~[':k:message' ':a:carol']
+    ==
+  =/  fallback=page:gs
+    (search-filtered:sidx idx 'carol retention' [~ ~ ~ ~ ~] ~ 10 ~)
+  =/  strict-filter=page:gs
+    (search-filtered:sidx idx 'carol retention' [~ ~ `'carol' ~ ~] ~ 10 ~)
+  ;:  weld
+      (expect-eq !>(2) !>((lent hits.fallback)))
+      (expect-eq !>(`(list ref:gs)`~[[0v1 2 ~]]) !>((turn hits.strict-filter |=(=hit:gs ref.hit))))
+  ==
+::
+++  test-punctuation-only-record-remains-searchable-by-facets
+  =/  idx=index:sidx  *index:sidx
+  =.  idx
+    %:  put-document-faceted:sidx
+      idx  [0v1 1 ~]  ~2026.4.1  'alice'
+      ~['???']  ~[':k:message' ':a:alice']
+    ==
+  =/  found=page:gs
+    (search-filtered:sidx idx '' [~ ~ `'alice' `%message ~] ~ 10 `(silt ~[0v1]))
+  ;:  weld
+      (expect-eq !>(1) !>(live-count.idx))
+      (expect-eq !>(`(list ref:gs)`~[[0v1 1 ~]]) !>((turn hits.found |=(=hit:gs ref.hit))))
+  ==
 --

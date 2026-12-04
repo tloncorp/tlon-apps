@@ -19,6 +19,8 @@ import { useCurrentUserId } from '../contexts/appDataContext';
 import { ChatOptionsContext } from '../contexts/chatOptions/context';
 import { useChatOptions } from '../contexts/chatOptions/useChatOptions';
 import { useChatVolumeOptions } from '../contexts/chatOptions/useChatVolumeOptions';
+import { useProjectPinActions } from '../../hooks/useProjectPinActions';
+import { useTabBarPinToggle } from '../../hooks/useTabBarPins';
 import { useCopyChannelLink } from '../hooks/useCopyChannelLink';
 import { useIsNativeSheet } from '../hooks/useIsNativeSheet';
 import * as utils from '../utils';
@@ -325,6 +327,7 @@ export function GroupOptionsSheetContent({
   const isPinned = group?.pin;
   const isErrored = group?.joinStatus === 'errored';
   const baseVolumeLevel = store.useBaseVolumeLevel();
+  const tabBarToggle = useTabBarPinToggle(group.id, { title: chatTitle });
 
   const wrappedAction = useCallback(
     (action: () => void, clearChat = true) => {
@@ -375,6 +378,11 @@ export function GroupOptionsSheetContent({
             endIcon: 'Pin',
             action: wrappedAction.bind(null, togglePinned),
           },
+          tabBarToggle && {
+            title: tabBarToggle.title,
+            endIcon: 'Home',
+            action: wrappedAction.bind(null, tabBarToggle.action),
+          },
           canSortChannels && {
             title: 'Sort channels',
             endIcon: 'ChevronRight',
@@ -422,6 +430,7 @@ export function GroupOptionsSheetContent({
       markGroupRead,
       onPressNotifications,
       onPressSort,
+      tabBarToggle,
       togglePinned,
       wrappedAction,
       wrappedInviteAction,
@@ -724,9 +733,18 @@ export function ChannelOptionsSheetContent({
     markChannelRead,
   } = useChatOptions();
   const { data: hooksPreview } = store.useChannelHooksPreview(channel.id);
+  const projectPinActions = useProjectPinActions({ channel, group });
+  const channelTitle = utils.useChannelTitle(channel) ?? 'this channel';
+  const tabBarToggle = useTabBarPinToggle(
+    channel.groupId ? channel.id : undefined,
+    { title: channelTitle }
+  );
 
   const currentUserIsChannelHost = channel.currentUserIsHost ?? false;
-  const channelActionCapabilities = utils.getChannelActionCapabilities(channel);
+  const channelActionCapabilities = utils.getChannelActionCapabilities(
+    channel,
+    group
+  );
 
   const groupTitle = utils.useGroupTitle(group) ?? 'workspace';
   const isSingleChannelGroup = group?.channels?.length === 1;
@@ -783,6 +801,18 @@ export function ChannelOptionsSheetContent({
             endIcon: 'Pin',
             action: wrappedAction.bind(null, togglePinned),
           },
+          tabBarToggle && {
+            title: tabBarToggle.title,
+            endIcon: 'Home',
+            action: wrappedAction.bind(null, tabBarToggle.action),
+          },
+          ...projectPinActions.map(({ id, title, icon, action }) => ({
+            // Beside the home list's own Pin, this needs saying in full.
+            title:
+              id === 'moveToFront' ? 'Move to front of main chat pins' : title,
+            endIcon: icon,
+            action: wrappedAction.bind(null, action),
+          })),
           canMarkRead && {
             title: 'Mark as read',
             action: wrappedAction.bind(null, () =>
@@ -835,14 +865,15 @@ export function ChannelOptionsSheetContent({
               action: wrappedAction.bind(null, onPressChannelTemplate),
             },
           ],
-        currentUserIsChannelHost && [
-          'negative',
-          {
-            title: 'Cannot leave channel',
-            description: 'Host (you) must delete to leave',
-            disabled: true,
-          },
-        ],
+        currentUserIsChannelHost &&
+          channelActionCapabilities.canDelete && [
+            'negative',
+            {
+              title: 'Cannot leave channel',
+              description: 'Host (you) must delete to leave',
+              disabled: true,
+            },
+          ],
         !currentUserIsChannelHost &&
           channelActionCapabilities.canLeave && [
             'negative',
@@ -860,6 +891,8 @@ export function ChannelOptionsSheetContent({
       channel.type,
       wrappedAction,
       togglePinned,
+      tabBarToggle,
+      projectPinActions,
       canMarkRead,
       markChannelRead,
       onPressChannelMeta,
@@ -871,6 +904,7 @@ export function ChannelOptionsSheetContent({
       hooksPreview,
       onPressChannelTemplate,
       currentUserIsChannelHost,
+      channelActionCapabilities.canDelete,
       channelActionCapabilities.canLeave,
       leaveChannel,
     ]

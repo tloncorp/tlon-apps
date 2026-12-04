@@ -1,6 +1,6 @@
 ::  Real local tool execution through the head, with provider-wire fixtures.
 /-  h=harness, *harness-store, renew=harness-oauth
-/+  *test-agent, policy=harness-defaults, hl=harness, w=harness-provider-wire, hp=harness-provider,
+/+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, w=harness-provider-wire, hp=harness-provider,
     hj=harness-json
 /=  head  /app/harness
 /=  fixture  /tests/harness-provider-continuation
@@ -54,7 +54,7 @@
         ==
         [%llm-requested 0 %turn]
         [%input-admitted [%user 'Read this page']]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   =/  saved=current-state  *current-state
   =.  saved
@@ -92,7 +92,7 @@
   =.  cfg  cfg(url url, model 'fixture-model', tools ~, key 'fixture-key')
   =.  saved
     %=  saved  defaults  cfg  local-mcp-seen  1  sessions
-        (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
+        (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])
     ==
   ;<  ~  bind:m  (setup ~2026.9.24 saved)
   ;<  sent=(list card)  bind:m
@@ -111,7 +111,7 @@
   ::  Reload a fresh head from the saved state before the final reply lands.
   ;<  *  bind:m  (do-load head ~)
   ;<  restored=current-state  bind:m  get-state
-  =/  view  (play:hl log:(~(got by sessions.restored) 'fixture'))
+  =/  view  (resolve-view:hs (play:hl log:(~(got by sessions.restored) 'fixture')) defaults.restored)
   =/  final-text
     ?:  native
       '{"type":"message","role":"assistant","content":[{"type":"text","text":"Done."}],"stop_reason":"end_turn","usage":{"input_tokens":4,"output_tokens":2}}'
@@ -121,7 +121,7 @@
   ;<  *  bind:m  (do-arvo wire.next [%iris %http-response final])
   ;<  retained=current-state  bind:m  get-state
   =/  v  (play:hl log:(~(got by sessions.retained) 'fixture'))
-  =/  display  (need (get:w (view-json:hj view ~s30) 'items'))
+  =/  display  (need (get:w (view-json:hj view) 'items'))
   ?>  ?=(%a -.display)
   ;<  ~  bind:m  (ex-equal !>(url.request.next) !>(url))
   ;<  ~  bind:m

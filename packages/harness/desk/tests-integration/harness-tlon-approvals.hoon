@@ -8,6 +8,7 @@
     story=harness-tlon-story, ht=harness-tools, ask=harness-tlon-approval,
     continuity=harness-tlon-continuity, hd=harness-hand
 /=  adapter  /app/harness-tlon
+/=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 ++  room-nest  `nest:dv`[%chat ~lux %test]
 ++  off-nest  `nest:dv`[%chat ~lux %quiet]
@@ -99,14 +100,12 @@
   |=  events=stream:v10:a
   |=  =path
   ^-  (unit vase)
+  =/  native  (answer:channel-read channel-state path)
+  ?^  native  u.native
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
-  ?:  ?=([%gu @ %groups @ %$ ~] path)  `!>(&)
   ::  harness-tlon-steward covers the Steward lease.
   ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
-  ::  The bot is in .room-nest and .off-nest, and of the DMs only ~dev's and
-  ::  the comet's are on the ship.
-  ?:  ?=([%gu @ %channels @ %v4 %chat %'~lux' %test ~] path)  `!>(&)
-  ?:  ?=([%gu @ %channels @ %v4 %chat %'~lux' %quiet ~] path)  `!>(&)
+  ::  Of the DMs only ~dev's and the comet's are on the ship.
   ?:  ?=([%gu @ %chat @ %dm %'~dev' ~] path)  `!>(&)
   ?:  &(?=([%gu @ %chat @ %dm @ ~] path) =((scot %p comet) i.t.t.t.t.t.path))  `!>(&)
   ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(|)
@@ -117,20 +116,33 @@
   ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
   ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
-  ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>((silt ~[~dev comet]))
   ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>((silt ~[~bel]))
   ?:  ?=([%gx @ %chat @ %v4 %dm %'~dev' %writs %newest *] path)  `!>(invited)
   ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(events)
-  ::  Local %channels holds none of the posts, so none is a known bot's.
+  ::  Local %chat and %channels hold none of the posts read one at a
+  ::  time, so none is a known bot's or carries a blob.
   ?:  ?=([%gx @ %channels @ %v4 @ @ @ %posts *] path)
     `!>(*paged-posts:v9:dv)
+  ?:  ?=([%gx @ %channels @ %v5 @ @ @ %posts *] path)
+    `!>(*paged-posts:v10:dv)
+  ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %older *] path)  `!>(*paged-writs:v7:cv)
   ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
   ?:  ?=([%gx @ %harness @ %proactive-owner %noun ~] path)  `!>(`(unit @p)`~)
   ?:  ?=([%gx @ %harness @ %defaults %json ~] path)
     `!>((config-json:hj %*(. *config:h tools ~[%web])))
+  ~
+::  The bot is in every channel of ~lux/test's but .left-nest, and each
+::  names ~lux/test in its permissions.
+::
+++  channel-state
+  ^-  native:channel-read
+  :^  &  &
+    %-  malt
+    %+  turn  `(list nest:dv)`~[room-nest off-nest open-nest all-nest]
+    |=(=nest:dv [nest `flag:g`[~lux %test]])
   ~
 ++  boot
   |=  [saved=state-8:t now=@da events=stream:v10:a]
@@ -171,7 +183,7 @@
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m
     %-  jab-bowl
-    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4])))
+    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6])))
   ;<  ~  bind:m
     %-  set-scry-gate
     |=  =path
@@ -601,7 +613,7 @@
   ;<  ~  bind:m  (boot disabled start (stream events))
   ;<  ~  bind:m
     %-  jab-bowl
-    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [| /v4])))
+    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [| /v6])))
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
   =/  s  !<(state-8:t vase)
@@ -687,6 +699,36 @@
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
   (ex-equal !>((kinds s 'approval-request')) !>(0))
+::  ~lux/test and ~nec/other both list .room-nest, which names ~lux/test in
+::  its permissions. ~dev mentions the bot there, with .governing the ships
+::  ~lux/test's read gate admits and .other those ~nec/other's admits.
+::
+++  mention-under
+  |=  [governing=(set @p) other=(set @p)]
+  =/  m  (mare ,state-8:t)
+  ^-  form:m
+  =/  events  (stream ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
+  ;<  ~  bind:m  (boot fixture start events)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)
+      `!>((my ~[[[~lux %test] room-group] [[~nec %other] room-group]]))
+    ?:  ?=([%gx @ %groups @ %v2 %groups @ @ %channels %can-read %noun ~] path)
+      =/  readers  ?:(=((scot %p ~lux) i.t.t.t.t.t.t.path) governing other)
+      `!>(|=([who=@p *] (~(has in readers) who)))
+    ((scries events) path)
+  ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  =vase  bind:m  get-save
+  (pure:m !<(state-8:t vase))
+++  test-a-request-opens-only-for-a-ship-the-channels-own-group-admits
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  admitted=state-8:t  bind:m  (mention-under (silt ~[~dev]) ~)
+  ;<  refused=state-8:t  bind:m  (mention-under ~ (silt ~[~dev]))
+  ;<  ~  bind:m  (ex-equal !>((open admitted)) !>((places ~[[~dev `room-nest]])))
+  (ex-equal !>((open refused)) !>(`(set [@p place:t])`~))
 ::  ~wes's invitation was declined, so %chat no longer has the DM, though
 ::  Activity keeps the invitation; reading its messages would crash the event.
 ::
@@ -1202,7 +1244,6 @@
   |=  =path
   ^-  (unit vase)
   ?:  ?=([%gx @ %chat @ %v4 %dm %'~dev' %writs %newest *] path)  `!>(page)
-  ?:  ?=([%gu @ %channels @ %v4 %chat %'~lux' %busy ~] path)  `!>(&)
   =/  parts=(list @ta)  path
   ?.  ?=([%gx @ %channels @ %v4 %chat %'~lux' @ %posts %older @ %'1' %outline %channel-posts-4 ~] path)
     ((scries events) path)
@@ -1359,6 +1400,70 @@
   ;<  w=state-8:t  bind:m  ack-acceptance
   ;<  ~  bind:m  (ex-equal !>(jobs.w) !>(`(map @uv job:t)`~))
   (ex-equal !>((kinds w 'message')) !>(1))
+::  Attachments ride in a message's blob, which admission reads at the
+::  message's exact id.
+::
+++  memo-blob
+  ^-  @t
+  %-  crip
+  %+  weld  "[\{\"type\":\"metadata\",\"version\":1,\"data\":\{\"tlon.client\":\{\"version\":1,\"rendererRevision\":1}}},"
+  "\{\"type\":\"voicememo\",\"version\":1,\"fileUri\":\"https://a.example/m.m4a\",\"size\":-1,\"duration\":3.2,\"transcription\":\"see you at noon\"}]"
+++  file-blob
+  '[{"type":"file","version":1,"fileUri":"https://a.example/f.pdf","size":2048,"name":"f.pdf"}]'
+::  ~dev's DM post at .one-at with no text, only .blob
+::
+++  blob-page
+  |=  blob=@t
+  ^-  paged-writs:v7:cv
+  =/  w  *writ:v7:cv
+  :_  [~ ~ 0 0]
+  %+  gas:on:writs:v7:cv  ~
+  :_  ~
+  :+  one-at  %&
+  [-.w(id [~dev one-at], time one-at) +.w(author ~dev, sent one-at, blob `blob)]
+::  As +admit-holding, with ~dev's DM post and its live posts .held in
+::  .room-nest also read one at a time, for their blobs: the DM's from
+::  .page, each post's .blob
+::
+++  admit-attached
+  |=  $:  saved=state-8:t  now=@da  events=(list [@da incoming-event:v8:a])
+          page=paged-writs:v7:cv  held=(list @da)  blob=@t
+      ==
+  =/  m  (mare ,[(list card) state-8:t])
+  ^-  form:m
+  =/  events  (stream events)
+  =/  blank  *post:v10:dv
+  =/  posts=paged-posts:v10:dv
+    :_  [~ ~ 0 0]
+    %+  gas:on-posts:v10:dv  ~
+    %+  turn  held
+    |=  at=@da
+    ^-  [@da (may:v10:dv post:v10:dv)]
+    [at %& blank(id at, author ~dev, blob `blob)]
+  ;<  ~  bind:m  (boot saved now events)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %chat @ %v4 %dm %'~dev' %writs %older *] path)  `!>(page)
+    ?:  ?=([%gx @ %channels @ %v5 %chat %'~lux' %test %posts %older *] path)  `!>(posts)
+    ((holding events page (turn held |=(at=@da [at &]))) path)
+  ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  =vase  bind:m  get-save
+  (pure:m caz !<(state-8:t vase))
+::  ~dev's waiting DM is only a voice memo. Allowed, it is answered, and
+::  the turn is the memo's line, as it would be had ~dev had access.
+::
+++  test-allow-answers-a-waiting-dm-message-that-is-only-an-attachment
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) s=state-8:t]  bind:m
+    %:  admit-attached  asked  later  ~[[told (said ~nec '/allow d0001' told)]]
+        (blob-page memo-blob)  ~  ''
+    ==
+  %+  ex-equal  !>((admitted s))
+  !>  ^-  (list [@p destination:t @t])
+  ~[[~dev [%dm ~dev ~] '[Voice memo (3s): "see you at noon" - https://a.example/m.m4a]']]
 ::  The allow answered ~dev's DM message A; ~dev lost its access, and a
 ::  settings save dropped its cutoff. A new request's allow does not answer
 ::  A again, though nothing but the head's ledger remembers it.
@@ -1512,6 +1617,22 @@
   =/  w  !<(state-8:t vase)
   ;<  ~  bind:m  (ex-equal !>(jobs.w) !>(`(map @uv job:t)`~))
   (ex-equal !>((kinds w 'message')) !>(1))
+::  ~dev's waiting post mentions the bot and holds nothing else but a file.
+::  Allowed, it is answered, and the turn is the file's line, attributed.
+::
+++  test-allow-answers-a-waiting-channel-mention-that-is-only-an-attachment
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  post=incoming-event:v8:a  [%post [[~dev one-at] one-at] room-nest [~lux %test] ~ &]
+  ;<  [caz=(list card) s=state-8:t]  bind:m
+    %:  admit-attached  asked  later
+        ~[[one-at post] [told (said ~nec '/allow c0001' told)]]
+        (dm-page ~)  ~[one-at]  file-blob
+    ==
+  %+  ex-equal  !>((admitted s))
+  !>  ^-  (list [@p destination:t @t])
+  ~[[~dev [%channel room-nest ~] '~dev: [File: f.pdf (2 KB) - https://a.example/f.pdf]']]
 ::  .s with eight of ~bus's messages queued in conversation .to, a full
 ::  lane
 ::
@@ -1926,7 +2047,7 @@
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m
     %-  jab-bowl
-    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4])))
+    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6])))
   ;<  ~  bind:m  (set-scry-gate (scries events))
   ;<  caz=(list card)  bind:m  (do-load adapter `!>(asked))
   ;<  =vase  bind:m  get-save
@@ -2463,7 +2584,7 @@
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m
     %-  jab-bowl
-    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4])))
+    |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6])))
   ;<  ~  bind:m  (set-scry-gate (scries events))
   ;<  caz=(list card)  bind:m  (do-load adapter `!>(asked))
   %+  ex-equal  !>((answered caz))

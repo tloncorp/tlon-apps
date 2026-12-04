@@ -41,6 +41,7 @@ export function ManageChannelsScreenView({
   deleteNavSection,
   updateNavSection,
   updateGroupNavigation,
+  createChannel,
 }: ManageChannelsScreenViewProps) {
   const onDuplicatesDetected = useDuplicateMembershipRepair(group?.id);
 
@@ -82,6 +83,7 @@ export function ManageChannelsScreenView({
       updateNavSection={updateNavSection}
       deleteNavSection={deleteNavSection}
       updateGroupNavigation={updateGroupNavigation}
+      createChannel={createChannel}
     >
       <ManageChannelsContent
         goToChannel={goToChannel}

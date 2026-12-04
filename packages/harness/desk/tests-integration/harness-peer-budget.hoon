@@ -15,7 +15,7 @@
     %-  my
     :~  :*  'peer--~nec'
             :*  :~  [%llm-completed 0 %stop [100 20] [%assistant 'Retain this reply' ~]]
-                    [%config-replaced defaults.saved]
+                    [%config-replaced (pin:hl defaults.saved)]
                 ==
                 1
             ==

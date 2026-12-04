@@ -1,8 +1,114 @@
-/-  h=harness, *harness-store
+/-  h=harness, *harness-store, d=story
 /+  *test, routing=harness-model-routing, hp=harness-provider, j=harness-workspace-json,
     hj=harness-json, storage=harness-store, policy=harness-defaults, hl=harness,
-    context=harness-model-context
+    context=harness-model-context, story=harness-tlon-story
 |%
+++  hotdog  'https://storage.example.com/~zod/2026.12.2/hotdog.JPG'
+++  pictured
+  |=  [alt=@t src=@t]
+  ^-  @t
+  (story-to-text:story `story:d`~[[%block [%image src 0 0 alt]]])
+++  vision
+  ^-  view:h
+  =/  v  *view:h
+  =/  cfg  builtin-config:policy
+  v(config cfg(model 'deepseek/deepseek-v4.1-flash-1017', url 'https://openrouter.ai/api/v1/chat/completions'))
+++  messages
+  |=  body=json
+  ^-  (list json)
+  =/  messages  (need (get:j body 'messages'))
+  ?>  ?=(%a -.messages)
+  p.messages
+++  test-image-addresses-find-the-text-a-story-image-becomes
+  =/  described=story:d
+    :~  [%inline ~['Is this lunch?']]
+        [%block [%image hotdog 0 0 'a hot - dog']]
+    ==
+  ;:  weld
+      (expect-eq !>(`(list @t)`~[hotdog]) !>((image-addresses:hp (pictured '' hotdog))))
+      (expect-eq !>(`(list @t)`~[hotdog]) !>((image-addresses:hp (pictured 'lunch' hotdog))))
+      %+  expect-eq
+        !>(`(list @t)`~[hotdog])
+      !>((image-addresses:hp (story-to-text:story described)))
+      %+  expect-eq
+        !>(`(list @t)`~['https://a.example/x.webp?size=2#top' 'https://b.example/y.gif'])
+      !>  %-  image-addresses:hp
+          (rap 3 (pictured '' 'https://a.example/x.webp?size=2#top') ' and ' (pictured 'y' 'https://b.example/y.gif') ~)
+  ==
+++  test-image-addresses-name-no-unsafe-image-and-at-most-four
+  =/  refused=(list @t)
+    :~  (pictured '' 'http://storage.example.com/hotdog.png')
+        (pictured '' 'https://user:secret@storage.example.com/hotdog.png')
+        (pictured '' 'https://hotdog.png')
+        (pictured '' 'https://storage.example.com/hot dog.png')
+        (pictured 'not ] safe' hotdog)
+        (pictured 'two\0alines' hotdog)
+        '[Image: https://storage.example.com/hotdog.png'
+    ==
+  =/  five=@t  (rap 3 (reap 5 (pictured '' hotdog)))
+  =/  four=(list @t)  (reap 4 `@t`hotdog)
+  =/  checks=(list tang)
+    %+  turn  refused
+    |=  body=@t
+    (expect-eq !>(`(list @t)`~) !>((image-addresses:hp body)))
+  (zing [(expect-eq !>(four) !>((image-addresses:hp five))) checks])
+++  test-image-addresses-name-images-without-a-file-extension
+  =/  named=(list @t)
+    :~  'https://cdn.example.com/media/abc123?format=jpg'
+        'https://storage.example.com/notes?file=hotdog.png'
+        'https://img.example.com/badge/build-passing'
+    ==
+  %+  expect-eq
+    !>(named)
+  !>((image-addresses:hp (rap 3 (turn named |=(src=@t (pictured '' src))))))
+++  test-message-images-require-a-route-that-takes-them
+  =/  cfg  config:vision
+  =/  chat  cfg(url 'https://models.example.com/v1/chat/completions')
+  ;:  weld
+      (expect !>((images-in-messages:hp cfg)))
+      (expect !>((images-in-messages:hp cfg(url 'https://api.anthropic.com/v1/messages'))))
+      (expect !>((images-in-messages:hp cfg(url 'https://api.openai.com/v1/responses'))))
+      %-  expect
+      !>((images-in-messages:hp cfg(url 'https://chatgpt.com/backend-api/codex/responses')))
+      (expect !>((images-in-messages:hp cfg(model 'other'))))
+      (expect !>((images-in-messages:hp chat)))
+      (expect !>(!(images-in-messages:hp chat(model 'other'))))
+      (expect !>(!(images-in-messages:hp cfg(url 'connected://runner'))))
+      %-  expect
+      !>(!(images-in-messages:hp cfg(url 'https://cli-chat-proxy.grok.com/v1/responses')))
+  ==
+++  test-chat-turn-shows-the-answered-message-images-after-its-text
+  =/  text  (pictured 'lunch' hotdog)
+  =/  v  vision
+  =.  items.v  ~[[%user text]]
+  =/  expected
+    %-  need
+    %-  de:json:html
+    %+  rap  3
+    :~  '{"role":"user","content":[{"type":"text","text":"[Image: lunch - '  hotdog
+        ']"},{"type":"image_url","image_url":{"url":"'  hotdog  '"}}]}'
+    ==
+  (expect-eq !>(expected) !>((rear (messages (payload:hp v %turn ~)))))
+++  test-images-ride-only-on-turns-for-the-latest-message-on-a-route-that-takes-them
+  =/  text  (pictured 'lunch' hotdog)
+  =/  latest  vision
+  =.  items.latest  ~[[%user text]]
+  =/  earlier  latest(items ~[[%user text] [%assistant 'A hot dog.' ~] [%user 'Thanks']])
+  =/  plain  (msg-json:hp 'user' text)
+  =/  text-only
+    latest(model.config 'other', url.config 'https://models.example.com/v1/chat/completions')
+  ;:  weld
+      %+  expect-eq
+        !>(`(list json)`~[plain (msg-json:hp 'assistant' 'A hot dog.') (msg-json:hp 'user' 'Thanks')])
+      !>((slag 1 (messages (payload:hp earlier %turn ~))))
+      %-  expect
+        !>  %+  levy  (messages (payload:hp latest %compaction ~))
+            |=(message=json ?=([~ %s *] (get:j message 'content')))
+      (expect-eq !>(plain) !>((rear (messages (payload:hp text-only %turn ~)))))
+      %+  expect-eq
+        !>(plain)
+      !>((rear (messages (payload:hp latest(url.config 'connected://runner') %turn ~))))
+  ==
 ++  test-tool-result-images-require-the-verified-model-and-route
   =/  cfg  builtin-config:policy
   =.  model.cfg  'deepseek/deepseek-v4.1-flash-1017'

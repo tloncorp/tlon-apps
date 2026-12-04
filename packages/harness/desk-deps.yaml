@@ -22,20 +22,10 @@ base:
     - lib/strand.hoon
     - lib/test.hoon
     - sur/spider.hoon
-    # WASM stack for the QuickJS %code tool (lib/thread-builder-js)
-    - lib/wasm/lia.hoon
-    - lib/wasm/parser.hoon
-    - lib/wasm/runner/engine.hoon
-    - lib/wasm/runner/op-def.hoon
-    - lib/wasm/validator.hoon
-    - sur/wasm/engine.hoon
-    - sur/wasm/lia.hoon
-    - sur/wasm/wasm.hoon
     # one mark per file type in the desk
     - mar/bill.hoon
     - mar/hoon.hoon
     - mar/kelvin.hoon
-    - mar/wasm.hoon
     # marks the ones above delegate revision control to
     - mar/mime.hoon
     - mar/noun.hoon

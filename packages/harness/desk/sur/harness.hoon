@@ -70,6 +70,24 @@
       max-context=@ud     ::  provider window (catalog or fallback)
       tools=(list tool-grant)
   ==
+::  The model part of a config.
+::
++$  model-settings
+  $:  zdr=$~(| ?)
+      fallbacks=(list model-choice)
+      url=@t
+      model=@t
+      headers=(list [name=@t value=@t])
+      max-context=@ud
+  ==
+::  What a session stores. A session without model settings of its own uses
+::  the defaults' as they are at each request; one with them is pinned.
+::
++$  session-config
+  $:  model=(unit model-settings)
+      system=@t
+      tools=(list tool-grant)
+  ==
 ::  The default instructions, as the named files Tlon's System Prompts
 ::  screen edits. An empty layer is absent, so equal texts compare equal.
 ::
@@ -161,10 +179,14 @@
       at=@da
       =item
   ==
-::  the closed event vocabulary
+::  the closed event vocabulary, over the shape of a recorded configuration
 ::
-+$  event
-  $%  [%config-replaced =config]
++$  event  (event-of session-config)
+++  event-of
+  |$  [settings]
+  $%  [%config-replaced config=settings]
+      [%prompt-pinned pinned=?]
+      [%prompt-suffix suffix=@t]
       [%input-admitted =item]
       [%input-received input=admitted-input]
       ::  Bounded source material captured at admission, never a human command.
@@ -195,10 +217,15 @@
 ::  a session: the log is the state, newest event first
 ::
 +$  session  [log=(list event) next-req=@ud]
-::  derived view, a fold over the log
+::  derived view, a fold over the log. The fold yields the recorded
+::  configuration; readers get it with the defaults filled in, alongside the
+::  session's own record.
 ::
-+$  view
-  $:  =config
++$  stored-view  (view-of session-config)
++$  view  [own=session-config (view-of config)]
+++  view-of
+  |$  [settings]
+  $:  config=settings
       route=(unit [req=@ud =config])
       summary=(unit @t)
       items=(list item)
@@ -216,6 +243,12 @@
       positions=(list @ud)            ::  event address parallel to each item
       lcm=forest:l
       lcm-plan=(unit lcm-plan)
+      ::  the model settings of the turn under way, from its first request
+      turn=(unit model-settings)
+      ::  whether the session's instructions are pinned to config.system
+      prompt-pinned=$~(| ?)
+      ::  session-local instructions appended after live default prompts
+      prompt-suffix=(unit @t)
   ==
 ::  the decider's output
 ::
@@ -228,7 +261,9 @@
 ::  pokes
 ::
 +$  action
-  $%  [%new sid=session-id =config js-timeout=@dr]
+  $%  [%new sid=session-id config=session-config]
+      [%new-with-suffix sid=session-id config=session-config suffix=@t]
+      [%prompt-suffix sid=session-id suffix=@t]
       [%send sid=session-id text=@t]
       [%fork from=session-id to=session-id]
       [%fork-at from=session-id to=session-id at=@ud]
@@ -239,7 +274,7 @@
       [%fence-actor sid=session-id actor=@t]
       [%delete sid=session-id]
       [%retry sid=session-id]
-      [%config sid=session-id =config js-timeout=@dr]
+      [%config sid=session-id config=session-config]
       [%timer-set sid=session-id name=@ta in=@dr every=(unit @dr) prompt=@t]
       [%timer-cancel sid=session-id name=@ta]
       [%skill-add name=@t desc=@t body=@t]
@@ -277,9 +312,6 @@
       [%admin-call sid=session-id call-id=@t method=@t params=json]
       [%local-mcp sid=session-id call-id=@t]
       [%peer-rpc sid=session-id call-id=@t =ship name=(unit @t) args=@t]
-      ::  internal: a run_js tool call, sent by the agent to itself
-      ::
-      [%run-js sid=session-id call-id=@t code=@t]
       ::  internal: a rehearse_skill tool call — spawn a rehearsal child
       ::  session that sees the staged skill, to test it before committing
       ::

@@ -17,7 +17,7 @@
       provider-keys  (my ~[['openrouter' 'fixture-key']])
     ==
   =.  url.defaults.saved  'https://openrouter.ai/api/v1/chat/completions'
-  =/  idle=(list event:h)  ~[[%config-replaced defaults.saved]]
+  =/  idle=(list event:h)  ~[[%config-replaced (pin:hl defaults.saved)]]
   =.  sessions.saved  (my ~[['owner' [idle 1]] ['room' [idle 1]] ['guest' [idle 1]]])
   =.  bindings.hands.saved
     %-  my

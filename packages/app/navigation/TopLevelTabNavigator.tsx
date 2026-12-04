@@ -8,12 +8,12 @@ import { useIsWindowNarrow } from '@tloncorp/ui';
 import { useEffect, useRef } from 'react';
 
 import SettingsScreen from '../features/settings/SettingsScreen';
-import { ActivityScreen } from '../features/top/ActivityScreen';
 import ChannelScreen from '../features/top/ChannelScreen';
 import ChatListScreen from '../features/top/ChatListScreen';
 import { useAgentOnboardingLandingConsumer } from '../features/top/useAgentOnboardingLandingConsumer';
 import { useAgentOnboardingInviteConsumer } from '../features/top/useAgentOnboardingInviteConsumer';
 import { useBotDmTab } from '../hooks/useBotDmTab';
+import { useUnseenActivityCount } from '../hooks/useTabBarPins';
 import { NavBar, NavIcon } from '../ui/components/NavBar';
 import { useContact } from '../ui/contexts/appDataContext';
 import {
@@ -29,14 +29,12 @@ const Tabs = createBottomTabNavigator<TopLevelTabParamList>();
 function ReactTopLevelTabBar({ state, navigation }: BottomTabBarProps) {
   const isWindowNarrow = useIsWindowNarrow();
   // Hooks stay above the early return below. The bot DM badges its own tab;
-  // Activity badges what is happening everywhere else.
+  // Workspaces, home of the Activity bell, badges what happens everywhere else.
   const botDm = useBotDmTab();
   const botDmHasUnread = store.useChannelHasUnread(
     botDm.enabled ? botDm.channelId : undefined
   );
-  const unseenActivityCount = store.useUnreadUnseenActivityCount({
-    excludeChannelId: botDm.enabled ? botDm.channelId : undefined,
-  });
+  const unseenActivityCount = useUnseenActivityCount();
   // A DM's channel id is the other party's id, so this is the bot's contact.
   const botContact = useContact(botDm.enabled ? botDm.channelId : '');
 
@@ -83,16 +81,11 @@ function ReactTopLevelTabBar({ state, navigation }: BottomTabBarProps) {
         />
       )}
       <NavIcon
-        type="Channel"
+        type="Home"
+        activeType="HomeFilled"
         isActive={activeRouteName === 'ChatList'}
-        onPress={() => pressTab('ChatList')}
-      />
-      <NavIcon
-        type="Notifications"
-        isActive={activeRouteName === 'Activity'}
         hasUnreads={unseenActivityCount > 0}
-        onPress={() => pressTab('Activity')}
-        testID="ActivityNavIcon"
+        onPress={() => pressTab('ChatList')}
       />
       <NavIcon
         type="Settings"
@@ -152,7 +145,6 @@ export function TopLevelTabNavigator() {
         />
       ) : null}
       <Tabs.Screen name="ChatList" component={ChatListScreen} />
-      <Tabs.Screen name="Activity" component={ActivityScreen} />
       <Tabs.Screen name="Settings" component={SettingsScreen} />
     </Tabs.Navigator>
   );

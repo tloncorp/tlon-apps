@@ -909,6 +909,31 @@ function historyHasAgentIntroRequest(
   );
 }
 
+/**
+ * The owner's own bot, or null when they have none or it can't be found in
+ * time. A slow or failed lookup leaves the bot out rather than holding up
+ * what is waiting on it.
+ */
+export async function getOwnAgentShipId(
+  explicit?: string,
+  timeoutMs = 3000
+): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      resolveAgent(explicit).then((resolved) => resolved.agentShipId),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      }),
+    ]);
+  } catch (error) {
+    logger.trackError("Could not find the owner's bot", { error });
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function resolveAgent(explicit?: string): Promise<{
   agentShipId: string | null;
   hostedShipId: string | null;

@@ -125,7 +125,7 @@ try {
   for (const name of ['lcm_search', 'web_search', 'http_fetch', 'workspace', 'tlon']) {
     assert.ok(reviews[0].tools.includes(name), `the review is offered ${name}`)
   }
-  for (const name of ['tlon_react', 'tlon_workspace_plan', 'cron_add', 'harness_admin', 'call_mcp_tool', 'run_js', 'run_subagent']) {
+  for (const name of ['tlon_react', 'tlon_workspace_plan', 'cron_add', 'harness_admin', 'call_mcp_tool', 'run_subagent']) {
     assert.ok(!reviews[0].tools.includes(name), `the review is not offered ${name}`)
   }
   assert.match(reviews[2].found[0], /^Retained corpus evidence/, 'the search ran')

@@ -555,7 +555,8 @@ CREATE TABLE `settings` (
 	`web_app_splash_dismissed` integer,
 	`mobile_app_promo_dismissed` integer,
 	`context_lens_enabled` integer,
-	`show_delete_markers` integer
+	`show_delete_markers` integer,
+	`tab_bar_pins` text
 );
 --> statement-breakpoint
 CREATE TABLE `system_contact_sent_invites` (

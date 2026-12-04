@@ -192,7 +192,7 @@ export function ChatDetailsScreenView({
     chatType === 'group'
       ? !!group?.currentUserIsHost
       : !!channel?.currentUserIsHost;
-  const channelCapabilities = getChannelActionCapabilities(channel);
+  const channelCapabilities = getChannelActionCapabilities(channel, group);
   const canLeave =
     isGroupDm ||
     (hasSettings &&

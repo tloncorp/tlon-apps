@@ -2,8 +2,8 @@
 ::  change feed and what new conversations inherit. Cards are inspected,
 ::  never delivered.
 /-  *harness-store, h=harness, ac=acp, hosted=harness-hosted
-/+  *test-agent, policy=harness-defaults, hl=harness, hj=harness-json,
-    j=harness-workspace-json, content=harness-hosted-content
+/+  *test-agent, policy=harness-defaults, hl=harness, hs=harness-session,
+    hj=harness-json, j=harness-workspace-json, content=harness-hosted-content
 /=  head  /app/harness
 |%
 ++  t0  ~2026.10.1
@@ -18,7 +18,7 @@
   =.  system.defaults.saved  'Agents.\0a\0aSoul.'
   =.  local-mcp-seen.saved  1
   =.  prompts.saved  layered
-  saved(sessions (my ~[['old' [~[[%config-replaced defaults.saved]] 0]]]))
+  saved(sessions (my ~[['old' [~[[%config-replaced (pin:hl defaults.saved)]] 0]]]))
 ::  Every scry answers %.n. Loading opens the ACP subscription that frames
 ::  arrive on.
 ::
@@ -247,7 +247,7 @@
   ;<  *       bind:m  (do-acp 1 'session/new' (pairs:enjs:format ~[['name' %s 'fresh']]))
   ;<  after=current-state  bind:m  get-state
   =/  system-of
-    |=(sid=@t system:config:(play:hl log:(~(got by sessions.after) sid)))
+    |=(sid=@t system:config:(resolve-view:hs (play:hl log:(~(got by sessions.after) sid)) defaults.after))
   ;<  ~  bind:m  (ex-equal !>((system-of 'fresh')) !>('Agents.\0a\0aSoul.\0a\0aUser.'))
   ;<  ~  bind:m  (ex-equal !>((system-of 'old')) !>('Agents.\0a\0aSoul.'))
   ::  The Tlon hand makes its conversations from this scry.
@@ -272,7 +272,8 @@
   ;<  ~  bind:m  (ex-equal !>((feed stored)) !>(~[remembered]))
   ::  It is not in the defaults, a new conversation, or the Tlon hand's scry.
   ;<  ~  bind:m  (ex-equal !>(system.defaults.after) !>('Agents.\0a\0aSoul.'))
-  =/  fresh  system:config:(play:hl log:(~(got by sessions.after) 'fresh'))
+  =/  fresh
+    system:config:(resolve-view:hs (play:hl log:(~(got by sessions.after) 'fresh')) defaults.after)
   ;<  ~  bind:m  (ex-equal !>(fresh) !>('Agents.\0a\0aSoul.'))
   ;<  tlon=cage  bind:m  (got-peek /x/defaults)
   (ex-equal !>((string:j !<(json q.tlon) 'system')) !>('Agents.\0a\0aSoul.'))
@@ -348,4 +349,60 @@
   ;<  ~  bind:m  (ex-equal !>((number:j reply 'status' 0)) !>(400))
   ;<  ~  bind:m  (ex-equal !>((feed out)) !>(`(list prompts:h)`~))
   (ex-equal !>([prompts defaults]:after) !>([prompts defaults]:full))
+++  test-clearing-custom-prompt-on-legacy-tlon-session-keeps-place-framing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  suffix=@t
+    'This session is a Tlon conversation with ~zod at dm/~zod. Your final response is published there automatically.'
+  =/  legacy=@t  (rap 3 'Old defaults.' '\0a\0a' suffix ~)
+  =/  saved  fixture
+  =.  sessions.saved
+    (my ~[['legacy-tlon' [~[[%config-replaced [~ legacy ~[%tlon]]]] 0]]])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  *  bind:m  (do-load head `!>(saved))
+  ::  Pin a custom prompt through ACP, overwriting system.own.
+  ;<  pinned=json  bind:m
+    %^  do-acp  1  'harness/session/configure'
+    %-  pairs:enjs:format
+    :~  ['sessionId' %s 'legacy-tlon']
+        ['config' (pairs:enjs:format ~[['system' %s 'Custom override.'] ['tools' %a ~[[%s 'tlon']]]])]
+    ==
+  ;<  ~  bind:m  (ex-equal !>((string:j pinned 'system')) !>('Custom override.'))
+  ::  Update defaults while pinned.
+  ;<  *  bind:m  (set-layer %'SOUL.md' 'Updated Soul.')
+  ::  Clear the override through ACP; the original Tlon framing must survive.
+  ;<  cleared=json  bind:m
+    %^  do-acp  2  'harness/session/configure'
+    %-  pairs:enjs:format
+    :~  ['sessionId' %s 'legacy-tlon']
+        ['config' (pairs:enjs:format ~[['system' %s ''] ['tools' %a ~[[%s 'tlon']]]])]
+    ==
+  (ex-equal !>((string:j cleared 'system')) !>((rap 3 'Agents.\0a\0aUpdated Soul.' '\0a\0a' suffix ~)))
+++  test-tools-only-configure-omitting-system-does-not-pin-stale-prompt
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  *  bind:m  (do-acp 1 'session/new' (pairs:enjs:format ~[['name' %s 'fresh']]))
+  ::  Client A reads while defaults are A ('Agents.\0a\0aSoul.').
+  ;<  before=json  bind:m
+    (do-acp 2 'harness/session/config' (pairs:enjs:format ~[['sessionId' %s 'fresh']]))
+  ;<  ~  bind:m  (ex-equal !>((string:j before 'system')) !>('Agents.\0a\0aSoul.'))
+  ::  Client B updates defaults to B.
+  ;<  *  bind:m  (set-layer %'SOUL.md' 'Soul B.')
+  ::  Client A saves only tools (omitting system); prompt must stay unpinned on B.
+  ;<  saved=json  bind:m
+    %^  do-acp  3  'harness/session/configure'
+    %-  pairs:enjs:format
+    :~  ['sessionId' %s 'fresh']
+        ['config' (pairs:enjs:format ~[['tools' %a ~[[%s 'web']]]])]
+    ==
+  ;<  ~  bind:m  (ex-equal !>((string:j saved 'system')) !>('Agents.\0a\0aSoul B.'))
+  ::  Future default edits continue to apply.
+  ;<  *  bind:m  (set-layer %'SOUL.md' 'Soul C.')
+  ;<  later=json  bind:m
+    (do-acp 4 'harness/session/config' (pairs:enjs:format ~[['sessionId' %s 'fresh']]))
+  (ex-equal !>((string:j later 'system')) !>('Agents.\0a\0aSoul C.'))
 --

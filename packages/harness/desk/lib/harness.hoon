@@ -73,11 +73,40 @@
 ::
 ++  left-out
   '[This message was left out because the request containing it was too large for the model. The original is kept in the conversation log.]'
+++  model-of
+  |=  =config:h
+  ^-  model-settings:h
+  :*  zdr.config  fallbacks.config  url.config  model.config
+      headers.config  max-context.config
+  ==
+::  A record pinned to the model settings of .config.
+::
+++  pin
+  |=  =config:h
+  ^-  session-config:h
+  [`(model-of config) system.config tools.config]
+::  .own as a full configuration: the defaults, with the session's own
+::  instructions and tools, and its own model settings when it has them.
+::
+++  fill
+  |=  [own=session-config:h defaults=config:h]
+  ^-  config:h
+  =/  chosen  (fall model.own (model-of defaults))
+  %=  defaults
+    zdr  zdr.chosen
+    fallbacks  fallbacks.chosen
+    url  url.chosen
+    model  model.chosen
+    headers  headers.chosen
+    max-context  max-context.chosen
+    system  system.own
+    tools  tools.own
+  ==
 ::  +play: fold the event log (newest first) into a view
 ::
 ++  play
   |=  log=(list event:h)
-  ^-  view:h
+  ^-  stored-view:h
   ::  Accumulate newest first, reversing once instead of copying every prefix.
   ::
   =/  reversed  (roll (flop log) fold)
@@ -86,11 +115,11 @@
 ::  order. The same reducer owns full replay and this event-local continuation.
 ::
 ++  advance
-  |=  [events=(list event:h) =view:h]
-  ^-  view:h
+  |=  [events=(list event:h) view=stored-view:h]
+  ^-  stored-view:h
   =/  reversed  view(items (flop items.view), positions (flop positions.view))
   =.  reversed
-    |-  ^-  view:h
+    |-  ^-  stored-view:h
         ?~  events  reversed
         $(events t.events, reversed (fold i.events reversed))
   reversed(items (flop items.reversed), positions (flop positions.reversed))
@@ -98,15 +127,20 @@
 ::  items and positions newest-first; +play exposes them chronologically.
 ::
 ++  fold
-  |=  [=event:h =view:h]
-  ^-  view:h
+  |=  [=event:h view=stored-view:h]
+  ^-  stored-view:h
   =.  revision.view  +(revision.view)
   ?-  -.event
     ::  Editing policy is not permission to restart a failed request.
     ::
     %config-replaced  view(config config.event)
+    %prompt-pinned  view(prompt-pinned pinned.event)
+    %prompt-suffix  view(prompt-suffix ?:(=('' suffix.event) ~ `suffix.event))
     %input-admitted  (admit-item view item.event)
-    %input-received  (admit-item view item.input.event)
+    %input-received
+      =/  next  (admit-item view item.input.event)
+      =?  prompt-pinned.next  ?=(?(%subagent %rehearsal) -.source.input.event)  &
+      next
     %context-received  (append-item (leave-out view) [%user body.event])
     %command-completed  (append-item view [%assistant body.event ~])
     %memory-set  view
@@ -114,7 +148,12 @@
     ::  here also keeps already-recorded config/retry exchanges replayable.
     ::
     %llm-requested  view(pending `[req.event kind.event], err ~)
-    %llm-routed  view(route `[req.event config.event])
+    ::  A turn's first request fixes the model settings of the whole turn.
+    ::
+      %llm-routed
+    =?  turn.view  &(?=(~ turn.view) =(pending.view `[req.event %turn]))
+      `(model-of config.event)
+    view(route `[req.event config.event])
       %llm-reasoning
     ?.  =(pending.view `[req.event %turn])  view
     (append-item view [%reasoning url.event model.event data.event])
@@ -124,10 +163,15 @@
   ::
     %tool-requested  view(wait (~(put in wait.view) call-id.event))
     %tool-requested-2  view(wait (~(put in wait.view) call-id.event))
-    %retried  view(err ~, cancelled ~)
-    %halted  view(pending ~, err `reason.event)
+    ::  A retry after a failure begins a new turn; one during a turn joins it.
+    ::
+    %retried  view(err ~, cancelled ~, turn ?^(err.view ~ turn.view))
+    ::  A halt ends the turn: a compaction started after it is not the turn's.
+    ::
+    %halted  view(pending ~, err `reason.event, turn ~)
       %forked
     %=  view
+      turn  ~
       pending  ~
       compaction  ~
       lcm-plan  ~
@@ -146,6 +190,7 @@
       %cancelled
     =/  closed  (cancel-results (flop items.view) reason.event)
     %=  view
+      turn  ~
       pending  ~
       compaction  ~
       lcm-plan  ~
@@ -163,6 +208,10 @@
     ==
   ::
       %llm-completed
+    ::  An answer that asks for no tool settles the turn.
+    =?  turn.view
+      &(=(pending.view `[req.event %turn]) ?=([%assistant * ~] item.event))
+    ~
     %=  view
       pending  ~
       items  [item.event items.view]
@@ -172,12 +221,25 @@
   ==
 ::
 ++  fold-compaction
-  |=  [=event:h =view:h]
-  ^-  view:h
+  |=  [=event:h view=stored-view:h]
+  ^-  stored-view:h
   ?>  ?=  $?  %compaction-planned  %lcm-planned  %checkpoint-completed
               %compaction-failed  %compaction-completed
           ==
       -.event
+  ::  A compaction planned after a failure continues the failed turn unless
+  ::  that failure was marked final or a typed /compact asked for it; then
+  ::  the turn's settings end. Size recovery plans with no command, and the
+  ::  head marks every size refusal it does not recover from.
+  ::
+  =?  turn.view
+    ?&  ?=(^ err.view)
+        ?|  &(?=(%compaction-planned -.event) ?=(^ command.plan.event))
+            &(?=(%lcm-planned -.event) ?=(^ command.checkpoint.plan.event))
+            &(?=(?(%compaction-planned %lcm-planned) -.event) (overflowed u.err.view))
+        ==
+    ==
+  ~
   ?-  -.event
       %compaction-planned
     %=  view
@@ -225,13 +287,15 @@
 ::  helpers use the fold's newest-first order, not +play's public order.
 ::
 ++  append-item
-  |=  [=view:h it=item:h]
-  ^-  view:h
+  |=  [view=stored-view:h it=item:h]
+  ^-  stored-view:h
   view(items [it items.view], positions [revision.view positions.view])
 ::
 ++  admit-item
-  |=  [=view:h it=item:h]
-  ^-  view:h
+  |=  [view=stored-view:h it=item:h]
+  ^-  stored-view:h
+  ::  Input after a failure begins a new turn; input during a turn joins it.
+  =?  turn.view  ?=(^ err.view)  ~
   =.  view  (leave-out view)
   %=  view
     items  [it items.view]
@@ -246,9 +310,11 @@
 ::  Items are newest-first here, and the note takes the first item's address.
 ::
 ++  leave-out
-  |=  =view:h
-  ^-  view:h
+  |=  view=stored-view:h
+  ^-  stored-view:h
   ?.  &(?=(^ err.view) (overflowed u.err.view))  view
+  ::  The turn that failed is over; what follows is not part of it.
+  =.  turn.view  ~
   =/  count
     =/  items  items.view
     =|  count=@ud
@@ -273,8 +339,8 @@
 ::  the request and its immutable source span before replacing context.
 ::
 ++  complete-checkpoint
-  |=  [=view:h result=event:h]
-  ^-  view:h
+  |=  [view=stored-view:h result=event:h]
+  ^-  stored-view:h
   ?>  ?=(%checkpoint-completed -.result)
   ?.  =(pending.view `[req.result %compaction])  view
   ?~  compaction.view  view
@@ -331,7 +397,7 @@
 ::  a later config edit must not turn a cancelled turn into apparent success.
 ::
 ++  outcome
-  |=  =view:h
+  |=  view=stored-view:h
   ^-  (unit outcome:h)
   ?:  |(?=(^ pending.view) !=(~ wait.view))  ~
   ?^  cancelled.view  `[%cancelled u.cancelled.view]
