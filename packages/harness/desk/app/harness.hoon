@@ -2931,6 +2931,7 @@
   =.  knowledge  db.ready
   ?~  ready.ready  `state
   =/  [id=@ud job=job:memory-types]  u.ready.ready
+  =.  config.job  (zdr-floor config.job)
   =/  config  (fall lcm.summary-models defaults)
   =?  config  &(zdr.config.job !=('openrouter' (provider-for-url:hp url.config)))  config.job
   =.  config  config(zdr |(zdr.config zdr.config.job))
@@ -5621,6 +5622,7 @@
     =/  stored  (play:hl log.session)
     ?.  turn  (resolve-view:hs stored defaults)
     (resolve-for-turn:hs stored defaults)
+  =.  config.view  (zdr-floor config.view)
   =/  visible  (skills-visible sid skills)
   ::  Without a chosen summary model, content stays with the conversation's
   ::  own provider rather than moving to the ship's default.
@@ -5722,6 +5724,15 @@
   :_  state
   :-  [%pass `wire`[%llm `@ta`sid (scot %ud req) %compaction ~] %arvo %i %cancel-request ~]
   (weld recorded settled)
+::  A model request requires zero data retention when its configuration or
+::  the current defaults do. Applied where a request is issued, so no setting
+::  a conversation stores changes, and turning the default off leaves alone a
+::  conversation that has it on in its own settings.
+::
+++  zdr-floor
+  |=  =config:h
+  ^-  config:h
+  config(zdr |(zdr.config zdr.defaults))
 ::
 ::  Reserve and record request identity before dispatch. Provider codecs receive
 ::  the request view; this boundary resolves credentials at execution time.
@@ -5729,6 +5740,7 @@
 ++  issue-llm
   |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
   ^-  [(list card) session:h]
+  =.  config.view  (zdr-floor config.view)
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
     =/  fallback  (next-fallback sid view kind config.view reference)
@@ -5763,7 +5775,7 @@
   ^-  (unit [cards=(list card) =session:h])
   =/  view  (memory-view sid (replay log.session))
   =/  reference  ?.(=(%turn kind) ~ (turn-reference sid))
-  =/  config  (active:routing view req)
+  =/  config  (zdr-floor (active:routing view req))
   =/  selected  (next-fallback sid view kind config reference)
   ?~  selected  ~
   =.  config  u.selected
@@ -5795,7 +5807,9 @@
 ::  +retry-without-images: a provider that cannot fetch or read a turn's
 ::  image, or a model that takes none, refuses the whole request, so the
 ::  turn is asked once more on the same route without its images, once
-::  +images-refused says so. Its text still names them.
+::  +images-refused says so. Its text still names them. It is issued as
+::  any turn request is, so a route that cannot carry the request's privacy
+::  restriction stops it instead.
 ::
 ++  retry-without-images
   |=  [sid=session-id:h =session:h req=@ud]
@@ -5803,21 +5817,20 @@
   =/  view  (memory-view sid (replay log.session))
   =/  config  (active:routing view req)
   =/  request-id  next-req.session
-  =.  next-req.session  +(request-id)
-  =^  cards  session
-    (record-all sid session ~[[%llm-requested request-id %turn] [%llm-routed request-id config]])
-  =.  cards
-    %+  snoc  cards
-    %:  tell:observe
-      bowl  sid  %warn  'harness.inference.images-refused'
-      :~  ['request' (numb:enjs:format req)]
-          ['next_request' (numb:enjs:format request-id)]
-          ['provider' %s (provider-for-url:hp url.config)]
-      ==
+  =^  cards  session  (issue-llm sid session %turn view(config config) (turn-reference sid))
+  ::  A retry that was stopped has no request or route of its own.
+  =/  routed=(unit config:h)
+    ?.  ?=([[%llm-routed *] *] log.session)  ~
+    `config.i.log.session
+  :_  session
+  :_  cards
+  %:  tell:observe
+    bowl  sid  %warn  'harness.inference.images-refused'
+    :~  ['request' (numb:enjs:format req)]
+        ['next_request' ?~(routed ~ (numb:enjs:format request-id))]
+        ['provider' %s (provider-for-url:hp url:(fall routed config))]
     ==
-  =/  reference  (turn-reference sid)
-  =/  last  (last-step:hl %turn log.session)
-  [(snoc cards (llm-card sid request-id %turn view(config config) (sham log.session) reference last)) session]
+  ==
 ++  provider-key
   |=  provider=@t
   ^-  @t
@@ -6064,7 +6077,11 @@
     ?^  refused
       =.  unseen  (~(put by unseen) sid u.refused)
       =/  retry  (retry-without-images sid session req)
-      [cards.retry state(sessions (~(put by sessions) sid session.retry))]
+      ?.  =(~ pending:(play:hl log.session.retry))
+        [cards.retry state(sessions (~(put by sessions) sid session.retry))]
+      ::  It stopped: settle the turn as a failed request would be.
+      =^  driven  state  (drive-put sid session.retry)
+      [(weld cards.retry driven) state]
     ::  No failover after user-visible output, explicit cancellation, or a
     ::  semantic completion. Each attempt gets a fresh fenced request ID.
     ::  A request too large for one model is compacted, not moved to another.

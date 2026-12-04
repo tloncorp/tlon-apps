@@ -1,7 +1,8 @@
 ::  Run the complete head against fixture Iris responses; no network effects
 ::  are delivered. Assert the actual emitted requests, not just configuration.
-/-  h=harness, *harness-store, renew=harness-oauth, ac=acp
-/+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json
+/-  h=harness, *harness-store, renew=harness-oauth, ac=acp, l=logs
+/+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
+    failure=harness-failure
 /=  head  /app/harness
 |%
 ::  Load saved state as ~zod; every scry answers %.n, as the old sandbox did.
@@ -254,6 +255,62 @@
   %+  ex-equal
     !>((lien log:(~(got by sessions.finished) 'fixture') |=(e=event:h ?=(%llm-failed -.e))))
   !>(|)
+::  OpenRouter's answer when no provider for the model offers zero data
+::  retention. The person is told it is the privacy setting, not a missing
+::  model; a fallback model on OpenRouter answers if it can.
+::
+++  no-zdr-endpoint
+  ^-  client-response:iris
+  :*  %finished  [404 ~]
+      :-  ~
+      :-  'application/json'
+      %-  as-octs:mimes:html
+      '{"error":{"message":"No endpoints found matching your data policy (Zero data retention)","code":404}}'
+  ==
+++  not-found
+  ^-  client-response:iris
+  :*  %finished  [404 ~]
+      :-  ~
+      :-  'application/json'
+      %-  as-octs:mimes:html
+      '{"error":{"message":"Model not found","code":404}}'
+  ==
+::  The reply a person sees after .response ends a turn with no fallback.
+++  stopped-with
+  |=  response=client-response:iris
+  =/  m  (mare ,@t)
+  ^-  form:m
+  =/  s  fixture
+  =.  defaults.s  defaults.s(fallbacks ~)
+  ;<  *  bind:m  (setup s(sessions (my ~[['fixture' [~[[%config-replaced (pin:hl defaults.s)]] 0]]])))
+  ;<  sent=(list card)  bind:m  (do-send 'Reply')
+  ;<  done=(list card)  bind:m  (do-arvo wire:(snag 0 (requests sent)) [%iris %http-response response])
+  ;<  saved=current-state  bind:m  get-state
+  =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
+  ?>  =(~ (requests done))
+  ?>  =(~ pending.view)
+  (pure:m (public-message:failure (need err.view)))
+++  test-a-data-policy-404-for-zero-data-retention-names-the-privacy-setting
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  policy=@t  bind:m  (stopped-with no-zdr-endpoint)
+  ;<  plain=@t  bind:m  (stopped-with not-found)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(policy)
+    !>('Zero data retention is on, and no provider for this conversation\'s model offers it. Switch the model with /model, or ask the owner to change the privacy setting.')
+  (ex-equal !>(plain) !>(message:(~(got by texts:failure) %model)))
+++  test-a-data-policy-404-for-zero-data-retention-falls-back
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup fixture)
+  ;<  sent=(list card)  bind:m  (do-send 'Reply')
+  =/  first  (snag 0 (requests sent))
+  ;<  routed=(list card)  bind:m  (do-arvo wire.first [%iris %http-response no-zdr-endpoint])
+  =/  backup  (snag 0 (requests routed))
+  ;<  ~  bind:m  (ex-equal !>((string:j (body backup) 'model')) !>('backup'))
+  (ex-equal !>((get:j (body backup) 'provider')) !>(zdr-routing))
 ::  OpenRouter's more common answer to an image it cannot read: a 200
 ::  stream that holds one error event.
 ::
@@ -316,6 +373,145 @@
   ;<  ~  bind:m  (ex-equal !>((requests done)) !>(~))
   ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
   (ex-equal !>(?=(^ err.view)) !>(&))
+::  A retry without images is a new request: zero data retention turned on
+::  in the defaults after the turn was sent reaches it.
+::
+++  test-a-retry-without-images-carries-zdr-turned-on-after-the-turn-was-sent
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (vision &)
+  =/  cfg  defaults.s(zdr |)
+  ;<  *  bind:m  (setup s(defaults cfg, sessions (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])))
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  =/  first  (snag 0 (requests sent))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults cfg(zdr &)]))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.first [%iris %http-response unfetchable])
+  =/  retry  (snag 0 (requests retried))
+  ;<  saved=current-state  bind:m  get-state
+  =/  own  own:(resolve-view:hs (play:hl log:(~(got by sessions.saved) 'fixture')) defaults.saved)
+  ;<  ~  bind:m  (ex-equal !>((get:j (body first) 'provider')) !>(`(unit json)`~))
+  ;<  ~  bind:m  (ex-equal !>((shows retry)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body retry) 'provider')) !>(zdr-routing))
+  (ex-equal !>(zdr:(need model.own)) !>(|))
+::  An image retry whose route cannot carry zero data retention, turned on
+::  after the turn was sent, moves to the OpenRouter fallback: one new request,
+::  without images and with the restriction, told in telemetry by the route
+::  it took, and the turn settles once.
+::
+++  test-an-image-retry-moves-to-an-openrouter-fallback-after-zdr-is-turned-on
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (vision &)
+  =.  defaults.s  defaults.s(zdr |)
+  =/  cfg  defaults.s(url 'https://api.anthropic.com/v1/messages', model 'claude-x')
+  =.  provider-keys.s  (~(put by provider-keys.s) 'anthropic' 'fixture-anthropic')
+  ;<  *  bind:m  (setup s(sessions (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])))
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  =/  first  (snag 0 (requests sent))
+  ;<  waiting=current-state  bind:m  get-state
+  =.  acp-prompts.waiting  (my ~[['fixture' ['client' [%n '1'] 0]]])
+  ;<  *  bind:m  (do-load head `!>(waiting))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults defaults.s(zdr &)]))
+  ;<  before=current-state  bind:m  get-state
+  ;<  retried=(list card)  bind:m  (do-arvo wire.first [%iris %http-response unfetchable])
+  ;<  after=current-state  bind:m  get-state
+  =/  retry  (snag 0 (requests retried))
+  ;<  done=(list card)  bind:m  (do-arvo wire.retry [%iris %http-response answered])
+  ;<  finished=current-state  bind:m  get-state
+  =/  old  log:(~(got by sessions.before) 'fixture')
+  =/  new  log:(~(got by sessions.after) 'fixture')
+  =/  added  (scag (sub (lent new) (lent old)) new)
+  =/  fresh  next-req:(~(got by sessions.before) 'fixture')
+  =/  reports
+    %+  murn  retried
+    |=  c=card
+    ^-  (unit a-log:l)
+    ?.  ?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] c)  ~
+    `!<(a-log:l +127.c)
+  =/  refusals
+    %+  skim  reports
+    |=  report=a-log:l
+    ?&  ?=([%log [%tell * *] *] report)
+        =(~[leaf+"harness.inference.images-refused"] echo.event.report)
+    ==
+  ?>  ?=([[%log [%tell * *] *] ~] refusals)
+  =/  data  (malt data.i.refusals)
+  =/  terminals
+    %+  murn  (weld retried done)
+    |=  =card
+    ^-  (unit json)
+    ?.  ?=([%pass [%acp %send ~] %agent * %poke %acp-action-1 *] card)  ~
+    =/  [pass=* wire=* agent=* target=* poke=* mark=* data=vase]  card
+    =/  action  !<(action:v1:ac data)
+    ?>  ?=(%send -.action)
+    =/  frame  (need (de:json:html payload.action))
+    ?:(|(?=(^ (get:j frame 'result')) ?=(^ (get:j frame 'error'))) `frame ~)
+  =/  view  (play:hl log:(~(got by sessions.finished) 'fixture'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.first) !>(url.cfg))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests retried))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(url.request.retry) !>(url.defaults.s))
+  ;<  ~  bind:m  (ex-equal !>((string:j (body retry) 'model')) !>('backup'))
+  ;<  ~  bind:m  (ex-equal !>((shows retry)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body retry) 'provider')) !>(zdr-routing))
+  ;<  ~  bind:m  (ex-equal !>(?=([[%llm-routed @ *] [%llm-requested @ %turn] ~] added)) !>(&))
+  ?>  ?=([[%llm-routed @ *] [%llm-requested @ %turn] ~] added)
+  ;<  ~  bind:m  (ex-equal !>(req.i.added) !>(fresh))
+  ;<  ~  bind:m  (ex-equal !>(req.i.t.added) !>(fresh))
+  ;<  ~  bind:m  (ex-equal !>(!=(wire.first wire.retry)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((~(get by data) 'provider')) !>(`(unit json)`[~ %s 'openrouter']))
+  ;<  ~  bind:m
+    (ex-equal !>((~(get by data) 'next_request')) !>(`(unit json)`[~ (numb:enjs:format fresh)]))
+  ;<  ~  bind:m  (ex-equal !>((rear items.view)) !>(`item:h`[%assistant 'A hot dog.' ~]))
+  ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((lent terminals)) !>(1))
+  (ex-equal !>(?=(^ (get:j (snag 0 terminals) 'result'))) !>(&))
+::  An image retry on a route that cannot carry zero data retention stops
+::  like any other request, and the waiting prompt gets its answer.
+::
+++  test-an-image-retry-on-a-route-without-zdr-stops-and-settles
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (vision |)
+  =.  defaults.s  defaults.s(zdr |)
+  =/  cfg  defaults.s(url 'https://api.anthropic.com/v1/messages', model 'claude-x')
+  =.  provider-keys.s  (~(put by provider-keys.s) 'anthropic' 'fixture-anthropic')
+  ;<  *  bind:m  (setup s(sessions (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])))
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  =/  first  (snag 0 (requests sent))
+  ;<  waiting=current-state  bind:m  get-state
+  =.  acp-prompts.waiting  (my ~[['fixture' ['client' [%n '1'] 0]]])
+  ;<  *  bind:m  (do-load head `!>(waiting))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults defaults.s(zdr &)]))
+  ;<  before=current-state  bind:m  get-state
+  ;<  done=(list card)  bind:m  (do-arvo wire.first [%iris %http-response unfetchable])
+  ;<  saved=current-state  bind:m  get-state
+  =/  log  log:(~(got by sessions.saved) 'fixture')
+  =/  view  (play:hl log)
+  ::  The prompt's one terminal frame: an error naming why it stopped.
+  =/  errors
+    %+  murn  done
+    |=  =card
+    ^-  (unit json)
+    ?.  ?=([%pass [%acp %send ~] %agent * %poke %acp-action-1 *] card)  ~
+    =/  [pass=* wire=* agent=* target=* poke=* mark=* data=vase]  card
+    =/  action  !<(action:v1:ac data)
+    ?>  ?=(%send -.action)
+    (get:j (need (de:json:html payload.action)) 'error')
+  ;<  ~  bind:m  (ex-equal !>(url.request.first) !>(url.cfg))
+  ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.before) 'fixture')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((requests done)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(?=([[%halted *] *] log)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((lent errors)) !>(1))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((get:j (snag 0 errors) 'message'))
+    !>(`(unit json)`[~ %s 'Zero data retention routing requires OpenRouter. Change the provider or privacy setting.'])
+  (ex-equal !>((~(has by acp-prompts.saved) 'fixture')) !>(|))
+++  zdr-routing
+  `(unit json)`[~ (need (de:json:html '{"zdr":true,"data_collection":"deny"}'))]
 ++  test-failover-uses-persisted-catalog-capacity-and-skips-small-models
   (eval-mare (catalog-failover |))
 ++  test-missing-primary-credentials-use-the-same-fallback-budget

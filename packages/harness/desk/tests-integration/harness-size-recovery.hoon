@@ -397,6 +397,25 @@
   ;<  ~  bind:m  (ex-equal !>(url.request.again) !>(url.cfg))
   ;<  ~  bind:m  (ex-equal !>((get:j (body again) 'provider')) zdr-routing)
   (ex-equal !>((model again)) !>('primary'))
+::  A summary model chosen with zero data retention off still gets it when
+::  the default requires it; the conversation's own setting stays off.
+::
+++  test-a-compaction-carries-zdr-from-the-default-to-the-summary-model
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  long-history
+  =/  cfg  config
+  =.  summary-models.s  [`cfg(model 'summary') ~]
+  =.  zdr.defaults.s  &
+  ;<  *  bind:m  (setup s)
+  ;<  compacting=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%compact 'fixture']))
+  =/  summary  (snag 0 (requests compacting))
+  ;<  log=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
+  ;<  ~  bind:m  (ex-equal !>((model summary)) !>('summary'))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
+  (ex-equal !>(zdr:(need model:config:(play:hl log))) !>(|))
 ::  A compaction the owner starts on an idle conversation is not a turn: an
 ::  input sent while it runs starts its own turn on the default in force.
 ::

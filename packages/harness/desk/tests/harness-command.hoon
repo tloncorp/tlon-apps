@@ -60,6 +60,7 @@
   =/  defaults=config:h  builtin-config:policy
   =.  defaults
     %=  defaults
+      url  openrouter-url
       headers  ~[['x-test' 'private']]
       fallbacks  ~[['openrouter' 'backup']]
       zdr  &
@@ -339,4 +340,83 @@
           =([0 0] total.v)  =(2 (lent (transcript:hl log)))
           ?=([~ %reply *] (outcome:hl v))  ?=(%& -.branch)  ?=(%o -.projected)
       ==
+::  Zero data retention from the defaults counts: a named provider other than
+::  OpenRouter is refused up front, the current one included, and the
+::  conversation keeps its settings.
+++  test-a-named-provider-without-zdr-is-refused-when-the-default-requires-it
+  =/  cfg  on-openrouter
+  =/  anthropic  cfg(url anthropic-url, fallbacks ~)
+  =/  switch  (select 'anthropic/claude-x' cfg cfg(zdr &) ~['anthropic'])
+  =/  same  (select 'anthropic/claude-y' anthropic cfg(zdr &) ~['anthropic'])
+  =/  router  (select 'openrouter/vendor/model' anthropic cfg(zdr &) ~['openrouter'])
+  =/  refusal  'Zero data retention routing requires OpenRouter.'
+  ;:  weld
+      (expect-eq !>(`(unit config:h)`~) !>(config.switch))
+      %+  expect-eq
+        !>  %+  rap  3
+            :~  refusal  ' If this is an OpenRouter model ID copied from settings, '
+                'send /model openrouter/anthropic/claude-x'
+            ==
+      !>(body.switch)
+      (expect-eq !>(`(unit config:h)`~) !>(config.same))
+      (expect-eq !>(refusal) !>(body.same))
+      (expect-eq !>('Model set to: openrouter / vendor/model') !>(body.router))
+      (expect-eq !>(|) !>(zdr:(need config.router)))
+  ==
+::  A bare model id keeps the current provider, which is checked too.
+++  test-a-bare-model-id-off-openrouter-is-refused-when-the-default-requires-zdr
+  =/  cfg  on-openrouter
+  =/  anthropic  cfg(url anthropic-url, fallbacks ~)
+  =/  refused  (select 'claude-y' anthropic cfg(zdr &) ~['anthropic'])
+  =/  router  (select 'claude-y' cfg cfg(zdr &) ~)
+  =/  today  (select 'claude-y' anthropic cfg ~['anthropic'])
+  ;:  weld
+      (expect-eq !>(`(unit config:h)`~) !>(config.refused))
+      (expect-eq !>('Zero data retention routing requires OpenRouter.') !>(body.refused))
+      (expect-eq !>('Model set to: openrouter / claude-y') !>(body.router))
+      (expect-eq !>(`cfg(model 'claude-y', max-context 800.000)) !>(config.router))
+      (expect-eq !>('Model set to: anthropic / claude-y') !>(body.today))
+      (expect-eq !>(`anthropic(model 'claude-y', max-context 800.000)) !>(config.today))
+  ==
+::  /model default says when it turns the conversation's own zero data
+::  retention off, and is unchanged otherwise.
+++  test-model-default-says-only-when-zdr-turns-off
+  =/  cfg=config:h  on-openrouter
+  =/  v=view:h  *view:h
+  =/  default
+    |=  [mine=? theirs=?]
+    body:(run:cmd ['model' 'default'] v(own (pin:hl cfg(zdr mine)), config cfg) cfg(zdr theirs) disconnected)
+  =/  plain  'Using the default model, including later changes: openrouter / gpt-6-luna'
+  =/  following
+    body:(run:cmd ['model' 'default'] v(own [~ 'Keep me' ~], config cfg) cfg(zdr |) disconnected)
+  ;:  weld
+      (expect-eq !>((cat 3 plain ' Zero data retention is now off here, as in the default.')) !>((default & |)))
+      (expect-eq !>(plain) !>((default & &)))
+      (expect-eq !>(plain) !>((default | |)))
+      (expect-eq !>(plain) !>((default | &)))
+      (expect-eq !>(plain) !>(following))
+  ==
+::  /status and /model say whether the next request requires zero data
+::  retention and whose setting asks for it.
+++  test-status-and-model-show-zero-data-retention
+  =/  cfg=config:h  on-openrouter
+  =/  v=view:h  *view:h
+  =/  line
+    |=  [own=session-config:h theirs=?]
+    =/  w  v(own own, config (fill:hl own cfg(zdr theirs)))
+    =/  status  body:(evaluate:cmd ['status' ''] w cfg(zdr theirs) ~ ~ ~ | disconnected)
+    =/  model  body:(run:cmd ['model' ''] w cfg(zdr theirs) disconnected)
+    =/  status-lines  (to-wain:format status)
+    =/  model-lines  (to-wain:format model)
+    ?>  =((snag 1 status-lines) (snag 1 model-lines))
+    (snag 1 status-lines)
+  =/  following=session-config:h  [~ 'Keep me' ~]
+  ;:  weld
+      (expect-eq !>('Zero data retention: off') !>((line following |)))
+      (expect-eq !>('Zero data retention: off') !>((line (pin:hl cfg(zdr |)) |)))
+      (expect-eq !>('Zero data retention: on (default)') !>((line following &)))
+      (expect-eq !>('Zero data retention: on (default)') !>((line (pin:hl cfg(zdr |)) &)))
+      (expect-eq !>('Zero data retention: on (this conversation)') !>((line (pin:hl cfg(zdr &)) |)))
+      (expect-eq !>('Zero data retention: on') !>((line (pin:hl cfg(zdr &)) &)))
+  ==
 --

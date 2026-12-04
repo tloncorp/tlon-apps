@@ -67,6 +67,10 @@
       'The request was too large for the model, so this message was left out. Send a new message to continue. If short messages are left out too, a model with a larger context window may be needed.'
       :+  %loop-guard  'loop-guard'
       'I stopped before finishing this. You can ask me to try again in a new message.'
+      :+  %zdr  'privacy'
+      'Zero data retention is on, and this conversation\'s model cannot use it. Switch the model with /model, or ask the owner to change the privacy setting.'
+      :+  %zdr-policy  'privacy'
+      'Zero data retention is on, and no provider for this conversation\'s model offers it. Switch the model with /model, or ask the owner to change the privacy setting.'
       :+  %authentication  'authentication'
       'I could not authenticate with the model provider. The owner needs to update this provider\'s API key or sign in again in Harness settings, then send a new message.'
       :+  %too-large  'context'
@@ -106,6 +110,13 @@
     (~(got by texts) %left-out)
   ?:  (guarded:hl raw)
     (~(got by texts) %loop-guard)
+  ::  The credential check's refusal of a route without zero data retention.
+  ?:  =('Zero data retention routing requires OpenRouter.' (end 3^48 raw))
+    (~(got by texts) %zdr)
+  ::  OpenRouter's 404 when no provider for the model offers zero data
+  ::  retention. Its wording for image input, or another data policy, differs.
+  ?:  &((has 'no endpoints found matching your data policy') (has 'zero data retention'))
+    (~(got by texts) %zdr-policy)
   ?:  ?|  =(401 status)  (has 'authentication_error')  (has 'invalid_api_key')
           %-  has
           'invalid api key'
@@ -152,7 +163,7 @@
 ::
 ++  owner-kinds
   ^-  (set @t)
-  (silt ~['authentication' 'credits' 'permission' 'model' 'request' 'compaction' 'unknown'])
+  (silt ~['authentication' 'credits' 'permission' 'model' 'request' 'compaction' 'privacy' 'unknown'])
 ::  +lasting-kinds: the owner kinds that last until the owner acts, so
 ::  every channel fails alike until then
 ::
