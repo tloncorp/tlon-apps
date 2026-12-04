@@ -472,6 +472,26 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-load-reindexes-saved-compound-memories
+  =/  p  populated
+  =/  old-record=record:memory
+    :*  1
+        [`'Corridor is blue-line.' ~ | & ['alpha' 0v4a 5 ~2026.10.30 '~zod']]
+        (sy ~['horizon-offsite-state' 'corridor' 'blue-line' ''])
+        ~
+    ==
+  =.  records.knowledge.p  (my ~[['horizon-offsite-state' old-record]])
+  =.  index.knowledge.p
+    %-  my
+    :~  [':prefix-index' *bucket:memory]
+        ['blue-line' [1 (gas:memory-postings ~ ~[[1 'horizon-offsite-state']])]]
+    ==
+  =/  loaded  (load:storage !>(p))
+  ;:  weld
+      (expect !>((~(has by index.knowledge.loaded) ':compound-index')))
+      (expect-eq !>(~['horizon-offsite-state']) !>((choose:mem everything:mem knowledge.loaded 'blue line' '~zod')))
+      (expect-eq !>(~['horizon-offsite-state']) !>((choose:mem everything:mem knowledge.loaded 'Horizon offsite' '~zod')))
+  ==
 ++  test-state-4-upgrade-migrates-corpus-and-keeps-every-field
   (expect-reload !>(head-4) expected-4)
 ++  test-state-3-upgrade-drops-run-js-jobs-limits-and-code-grants-and-keeps-every-field
@@ -899,6 +919,7 @@
       ==
       %-  my
       :~  [':prefix-index' *bucket:memory]
+          [':compound-index' *bucket:memory]
           ['deploy' [1 (gas:memory-postings ~ ~[[1 'deploy-rule']])]]
       ==
       (my ~[['tone' ~['deploy-rule']]])

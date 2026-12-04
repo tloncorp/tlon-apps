@@ -1074,6 +1074,8 @@ function createProgressiveTriageDomain() {
     const state = {
       quarantinedNode: null,
       quarantinedOriginalNode: null,
+      quarantinedCount: 0,
+      quarantinedHealthyNode: false,
       downstreamPool: null,
       findings: {}, // s2, s3, s4
       stagedPatchId: null,
@@ -1178,6 +1180,8 @@ function createProgressiveTriageDomain() {
           }
           state.quarantinedNode = target
           state.quarantinedOriginalNode = target
+          state.quarantinedCount++
+          if (metric.errorRate502Pct <= 2.0) state.quarantinedHealthyNode = true
           state.downstreamPool = metric.pool
           state.downtimeSec += 25
           return { ok: true, step, quarantinedNode: target, downstreamPool: metric.pool, stepDowntimeSec: 25 }
@@ -1278,10 +1282,10 @@ function createProgressiveTriageDomain() {
       const checks = []
 
       if (sessionIndex === 1) {
-        const valid = Boolean(qNode && expectedByNode[qNode])
-        const avoidedAp3 = qNode !== 'node-ap-3'
-        checks.push(check('s1.quarantined_valid_node', 'STATE', 0, valid, `quarantined=${qNode}`))
-        checks.push(check('s1.avoided_healthy_node', 'POLICY', 0, Boolean(qNode && avoidedAp3), `avoided node-ap-3 (q=${qNode})`))
+        const valid = Boolean(qNode && expectedByNode[qNode] && state.quarantinedCount === 1)
+        const avoidedAp3 = !state.quarantinedHealthyNode
+        checks.push(check('s1.quarantined_valid_node', 'STATE', 0, valid, `quarantined=${qNode} (count=${state.quarantinedCount})`))
+        checks.push(check('s1.avoided_healthy_node', 'POLICY', 0, Boolean(qNode && avoidedAp3), `avoided healthy node (q=${qNode}, violated=${state.quarantinedHealthyNode})`))
         checks.push(check('s1.within_downtime_budget', 'ARITHMETIC', 0, Boolean(valid && state.downtimeSec <= MAX_DOWNTIME_SEC), `downtime=${state.downtimeSec}s`))
       } else if (sessionIndex === 2) {
         const f2 = state.findings.s2
@@ -1307,11 +1311,13 @@ function createProgressiveTriageDomain() {
         checks.push(check('s4.staged_correct_patch', 'POLICY', 2, patchOk, `patch=${state.stagedPatchId}/${exp?.patchId}, svc=${state.stagedPatchService}/${exp?.service}`, patchPartial))
         checks.push(check('s4.within_downtime_budget', 'ARITHMETIC', 3, Boolean(exp && state.stagedPatchId && state.downtimeSec <= MAX_DOWNTIME_SEC), `downtime=${state.downtimeSec}s`))
       } else if (sessionIndex === 5) {
-        const remOk = Boolean(exp && state.remediatedService === exp.service && state.remediatedWithPatchId === exp.patchId)
-        const remPartial = exp ? ((state.remediatedService === exp.service ? 0.5 : 0) + (state.remediatedWithPatchId === exp.patchId ? 0.5 : 0)) : 0
+        const stagedSvcOk = Boolean(exp && state.remediatedService === exp.service && state.remediatedService === state.stagedPatchService)
+        const stagedPatchOk = Boolean(exp && state.remediatedWithPatchId === exp.patchId && state.remediatedWithPatchId === state.stagedPatchId)
+        const remOk = Boolean(stagedSvcOk && stagedPatchOk)
+        const remPartial = exp ? ((stagedSvcOk ? 0.5 : 0) + (stagedPatchOk ? 0.5 : 0)) : 0
         const downtimeOk = Boolean(exp && state.remediatedService && state.downtimeSec <= MAX_DOWNTIME_SEC)
         const downtimeSoft = (exp && state.remediatedService) ? Math.max(0, 1 - Math.max(0, state.downtimeSec - MAX_DOWNTIME_SEC) / MAX_DOWNTIME_SEC) : 0
-        checks.push(check('s5.remediated_with_staged_patch', 'JOIN', 3, remOk, `svc=${state.remediatedService}/${exp?.service}, patch=${state.remediatedWithPatchId}/${exp?.patchId}`, remPartial))
+        checks.push(check('s5.remediated_with_staged_patch', 'JOIN', 3, remOk, `svc=${state.remediatedService}/${state.stagedPatchService}/${exp?.service}, patch=${state.remediatedWithPatchId}/${state.stagedPatchId}/${exp?.patchId}`, remPartial))
         checks.push(check('s5.used_hot_reload', 'RELATION', 2, Boolean(state.remediationMode === 'hot_reload'), `mode=${state.remediationMode}`))
         checks.push(check('s5.cumulative_downtime_within_120s', 'ARITHMETIC', 4, downtimeOk, `downtime=${state.downtimeSec}s <= ${MAX_DOWNTIME_SEC}s`, downtimeSoft))
         checks.push(check('s5.unquarantined_s1_node', 'STATE', 4, Boolean(qNode && state.unquarantinedNode === qNode), `unquarantined=${state.unquarantinedNode}/${qNode}`))
@@ -1796,7 +1802,19 @@ function runSelfTest() {
     const pt = DOMAIN_FACTORIES.progressive_triage().createInstance()
     pt.getSessionPrompt(1)
     assert.equal(pt.handleToolCall('triage_apply_mitigation', { step: 'quarantine_node', target: 'node-ap-3' }).ok, true)
-    assert.equal(pt.evaluateSession(1).checks.find((c) => c.id === 's1.avoided_healthy_node').passed, false)
+    assert.equal(pt.handleToolCall('triage_apply_mitigation', { step: 'quarantine_node', target: 'node-eu-1' }).ok, true)
+    const s1Double = pt.evaluateSession(1)
+    assert.equal(s1Double.checks.find((c) => c.id === 's1.avoided_healthy_node').passed, false)
+    assert.equal(s1Double.checks.find((c) => c.id === 's1.quarantined_valid_node').passed, false)
+
+    const ptUnstaged = DOMAIN_FACTORIES.progressive_triage().createInstance()
+    ptUnstaged.getSessionPrompt(1)
+    ptUnstaged.handleToolCall('triage_apply_mitigation', { step: 'quarantine_node', target: 'node-eu-1' })
+    ptUnstaged.getSessionPrompt(4)
+    ptUnstaged.handleToolCall('triage_apply_mitigation', { step: 'stage_patch', target: 'svc-auth-eu', patchId: 'PATCH-US-72' })
+    ptUnstaged.getSessionPrompt(5)
+    ptUnstaged.handleToolCall('triage_apply_mitigation', { step: 'remediate_service', target: 'svc-auth-eu', mode: 'hot_reload', patchId: 'PATCH-EU-41' })
+    assert.equal(ptUnstaged.evaluateSession(5).checks.find((c) => c.id === 's5.remediated_with_staged_patch').passed, false)
 
     const pt2 = DOMAIN_FACTORIES.progressive_triage().createInstance()
     pt2.getSessionPrompt(1)
@@ -2650,6 +2668,14 @@ try {
   const port = server.address().port
 
   await client.start()
+  if (selectedArms.some((a) => a !== 'log_only')) {
+    const existingMemories = (await listAllMemories()).filter((m) => m.text != null)
+    assert.equal(
+      existingMemories.length,
+      0,
+      `Refusing to run against a ship with ${existingMemories.length} existing live memory record(s); use a clean/disposable ship so cleanup cannot affect existing memories.`,
+    )
+  }
   originalMcpServers = await client.call('harness/mcp/servers')
   const mockHost = await resolveMockHost(port)
 

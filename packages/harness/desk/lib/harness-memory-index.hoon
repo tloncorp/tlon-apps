@@ -66,6 +66,7 @@
   |=  [index=(map @t bucket:m) name=@t before=(unit record:m) after=record:m]
   ^+  index
   =.  index  (~(put by index) ':prefix-index' *bucket:m)
+  =.  index  (~(put by index) ':compound-index' *bucket:m)
   =?  index  ?=(^ before)
     %+  roll  (take-terms:corpus (posting-terms terms.u.before) 160)
     |=  [word=@t index=_index]
