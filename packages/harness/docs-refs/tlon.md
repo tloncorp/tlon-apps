@@ -456,6 +456,15 @@ model settings again, including later changes, while preserving instructions,
 history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
+The owner can also send `/model default all` in their DM with the bot to put
+every conversation back on the default model at once, including later changes:
+Tlon conversations, the owner's direct sessions and schedules' runs. A
+connected runner's, a peer's, a subagent's, a webhook's and another hand's
+conversation keep their own model. The reply says how many conversations
+changed and names the default model. From a channel, even the owner's, from
+someone else's DM, another hand or a schedule's run, the command gets an
+owner-only reply and changes nothing.
+
 Replies describe provider failures without exposing raw errors publicly.
 When the loop guard stops a turn, after four failed tool calls in a row or 24
 model turns without an answer, the reply says the bot stopped and asks for a
@@ -1400,9 +1409,10 @@ approval commands above, with these differences.
   `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner
-  keeps it, under their own Workspace permissions. The head asks the adapter
-  whether a speaker may, as it asks for authority. The operator's local
-  prompts keep every command.
+  keeps it, under their own Workspace permissions. `/model default all` has
+  its own owner-only reply, which a channel gives even the owner, local
+  prompts included. The head asks the adapter whether a speaker may, as it
+  asks for authority. The operator's local prompts keep every other command.
 - The same speakers' turns cannot save or forget with the `memory` tool;
   search and read still work. The head asks the adapter whether the speaker
   whose message started the turn may change the conversation's settings:

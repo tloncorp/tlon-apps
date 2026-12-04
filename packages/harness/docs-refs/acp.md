@@ -154,6 +154,12 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/session/use-default-model` — make an existing session use the
   default model settings, including later changes, without changing its
   instructions or grants; does not retry work.
+- `harness/models/reset` — `{}`; records in every conversation that may follow
+  the default model the change `harness/session/use-default-model` records,
+  and answers `{conversationsReset}`, the number changed. A connected runner's,
+  a peer's, a delegated, a webhook's and another hand's session keep their own
+  model. It does not retry work; a turn in progress finishes on its settings.
+  Through `harness_admin` the call is refused and nothing changes.
 - `harness/mcp/servers`
 - `harness/mcp/configure`
 - `harness/session/config`

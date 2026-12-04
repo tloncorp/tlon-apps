@@ -167,6 +167,21 @@ it temporarily edits the soul and creates a uniquely named skill, verifies
 read-back and revision conflicts through both HTTP and native ACP, then restores
 the soul and deletes only its test skill. It makes no provider calls.
 
+## Conversation models
+
+`POST /spider/harness/json/hosted-settings/json.json` with
+`{"resetConversationModels": true}` puts every conversation that may follow the
+default model back on it, as `/model default` in each would: Tlon
+conversations, the owner's direct sessions and schedules' runs. Connected
+runner, peer, delegated, webhook and other hands' sessions keep their own
+model. Each keeps its instructions, history and tool permissions; a turn in
+progress finishes on the settings it started with, and nothing is retried. The
+answer is the settings view with `conversationsReset`, the number of
+conversations changed; a second reset changes none. The flag must be the only
+field: beside any other field, or with any value but `true`, the request is
+refused with status 400 and changes nothing. The hosted capabilities response
+advertises `modelReset: true`.
+
 ## Token usage
 
 `POST /spider/harness/json/hosted-token-usage/json.json` with `{}` returns the

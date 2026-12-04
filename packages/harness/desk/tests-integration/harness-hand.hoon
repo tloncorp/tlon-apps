@@ -6,7 +6,7 @@
     command=harness-command, schedule=harness-schedule, mem=harness-memory,
     work-help=harness-work-help, workspace-plan=harness-tlon-workspace-plan,
     model-context=harness-model-context, ctx=harness-context, corpus=harness-corpus,
-    ht=harness-tools, auth=harness-auth
+    ht=harness-tools, auth=harness-auth, j=harness-workspace-json
 /=  head  /app/harness
 /=  runner-seed  /tests/harness-runner
 |%
@@ -2986,4 +2986,148 @@
   =/  replied  (reply log:(~(got by sessions.after) 'room'))
   %+  ex-equal  !>(replied)
   !>(`'Active projects\0a\0aNo active projects.\0a\0aCreate project: /work project-new')
+::  Conversations a reset meets through the Tlon hand, each with a model of
+::  its own: the owner ~nec's DM, a channel, ~bus's DM, a schedule's run in
+::  the owner's DM and a conversation of another hand, where ~nec speaks too.
+::
+++  resettable
+  ^-  current-state
+  =/  saved  conversations
+  =/  cfg  defaults.saved
+  =/  idle=(list event:h)  ~[[%config-replaced (pin:hl cfg(model 'old'))]]
+  =.  sessions.saved
+    %-  my
+    :~  ['room' [idle 1]]  ['dm' [idle 1]]  ['owner-dm' [idle 1]]
+        ['schedule-0v1' [idle 1]]  ['elsewhere' [idle 1]]
+    ==
+  =.  bindings.hands.saved
+    %-  ~(gas by bindings.hands.saved)
+    :~  ['owner-dm' ['tlon' 'dm/~nec' 'owner-dm' ~['~nec'] &]]
+        ['schedule-0v1' ['tlon' 'dm/~nec' 'schedule-0v1' ~['~nec'] &]]
+        ['elsewhere' ['fixture' 'elsewhere-room' 'elsewhere' ~['~nec'] &]]
+    ==
+  =/  job=schedule:c  *schedule:c
+  =.  schedules.saved
+    (my ~[[0v1 job(run-sid 'schedule-0v1', sid 'owner-dm', state %paused)]])
+  saved
+::  The hand lets ~nec change any conversation and calls every one an
+::  administrative one, so only the head's own rule can refuse a reset.
+::
+++  admin-scry
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)  `!>(&)
+  (settings-scry path)
+++  reset-by
+  |=  [sid=@t who=@t]
+  =/  m  (mare ,current-state)
+  ^-  form:m
+  ;<  ~  bind:m  (load resettable admin-scry)
+  ;<  *  bind:m  (hear sid who 'reset' '/model default all')
+  get-state
+::  In their DM the owner resets every Tlon conversation, that DM first, and
+::  the answer follows the reset there. Another hand's conversation keeps
+::  its model.
+::
+++  test-the-owner-resets-every-conversation-from-their-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  resettable
+  ;<  after=current-state  bind:m  (reset-by 'owner-dm' '~nec')
+  =/  own  |=(sid=@t model:config:(play:hl log:(~(got by sessions.after) sid)))
+  =/  log  log:(~(got by sessions.after) 'owner-dm')
+  ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`(reset:command 4 defaults.start)))
+  ;<  ~  bind:m  (ex-equal !>(`@tas`-:(snag 1 log)) !>(`@tas`%config-replaced))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn ~['owner-dm' 'room' 'dm' 'schedule-0v1'] own))
+    !>(`(list (unit model-settings:h))`~[~ ~ ~ ~])
+  %+  ex-equal  !>(log:(~(got by sessions.after) 'elsewhere'))
+  !>(log:(~(got by sessions.start) 'elsewhere'))
+::  A refused reset records the command and its refusal and changes no
+::  conversation.
+::
+++  ex-reset-refused
+  |=  [sid=@t who=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  resettable
+  ;<  after=current-state  bind:m  (reset-by sid who)
+  =/  log  log:(~(got by sessions.after) sid)
+  ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`refused-reset:command))
+  ;<  ~  bind:m  (ex-equal !>((slag 2 log)) !>(log:(~(got by sessions.start) sid)))
+  %+  ex-equal  !>((~(del by sessions.after) sid))
+  !>((~(del by sessions.start) sid))
+++  test-a-guest-cannot-reset-from-their-dm
+  (eval-mare (ex-reset-refused 'dm' '~bus'))
+++  test-the-owner-cannot-reset-from-a-channel
+  (eval-mare (ex-reset-refused 'room' '~nec'))
+++  test-a-speaker-of-another-hand-cannot-reset
+  (eval-mare (ex-reset-refused 'elsewhere' '~nec'))
+++  test-a-schedules-run-cannot-reset
+  (eval-mare (ex-reset-refused 'schedule-0v1' '~nec'))
+::  An input waiting behind a turn when the reset comes uses the default.
+::
+++  test-a-queued-input-after-a-reset-uses-the-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  resettable
+  =/  reset-frame=update:v1:ac
+    [%messages 'fixture' %agent ~[[1 t0 '{"jsonrpc":"2.0","id":1,"method":"harness/models/reset","params":{}}']]]
+  ;<  ~  bind:m  (load start admin-scry)
+  ;<  first=(list card)  bind:m  (hear 'owner-dm' '~nec' 'first' 'First question')
+  ;<  queued=(list card)  bind:m  (hear 'owner-dm' '~nec' 'second' 'Second question')
+  ;<  *  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(reset-frame)])
+  ;<  next=(list card)  bind:m
+    (do-arvo wire:(snag 0 (model-requests first)) (answer 'First answer.' ~))
+  =/  model-of
+    |=  cards=(list card)
+    (string:j (need (de:json:html body:(snag 0 (model-requests cards)))) 'model')
+  ;<  ~  bind:m  (ex-equal !>((model-of first)) !>('old'))
+  ;<  ~  bind:m  (ex-equal !>((model-requests queued)) !>(~))
+  (ex-equal !>((model-of next)) !>(model.defaults.start))
+::  The owner's local prompt in a channel gives the model harness_admin, but
+::  the reset is not one of its methods: the call is refused and no
+::  conversation changes, this one included.
+::
+++  test-the-admin-tool-cannot-reset-every-conversation
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  resettable
+  ;<  ~  bind:m  (load start admin-scry)
+  ;<  sent=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%send 'room' 'Reset every model.']))
+  ;<  called=(list card)  bind:m
+    %+  do-arvo  wire:(snag 0 (model-requests sent))
+    %+  answer  ''
+    ~[['reset' 'harness_admin' '{"method":"harness/models/reset","params":"{}"}']]
+  ::  The head hands itself the call, then the call's answer.
+  =/  self-poke
+    |=  [cards=(list card) =mark]
+    ^-  vase
+    %+  snag  0
+    %+  murn  cards
+    |=  c=card
+    ?.  ?=([%pass * %agent * %poke @ *] c)  ~
+    ?.  =(mark p.cage.task.q.c)  ~
+    `q.cage.task.q.c
+  ;<  answered=(list card)  bind:m
+    (do-poke %harness-effect (self-poke called %harness-effect))
+  ;<  *  bind:m
+    (do-poke %harness-admin-result (self-poke answered %harness-admin-result))
+  ;<  after=current-state  bind:m  get-state
+  =/  room  log:(~(got by sessions.after) 'room')
+  =/  refusal  (need (de:json:html (tool-result room)))
+  =/  error
+    (pairs:enjs:format ~[['code' %n '-32602'] ['message' %s 'Resetting every conversation is owner-only']])
+  ;<  ~  bind:m  (ex-equal !>((get:j refusal 'result')) !>(`(unit json)`~))
+  ;<  ~  bind:m  (ex-equal !>((get:j refusal 'error')) !>(`(unit json)`[~ error]))
+  ;<  ~  bind:m  (ex-equal !>((model room)) !>('old'))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((lent (skim room |=(=event:h ?=(%config-replaced -.event)))))
+    !>(1)
+  %+  ex-equal  !>((~(del by sessions.after) 'room'))
+  !>((~(del by sessions.start) 'room'))
 --

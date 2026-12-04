@@ -3173,9 +3173,7 @@
     ::  Cross-conversation recall requires %corpus plus proven owner provenance
     ::  (session-admin). Social, webhook, and delegated sessions recall only
     ::  their own conversation, whatever they are granted.
-    =/  webhook=?
-      %+  lien  log.session
-      |=(=event:h &(?=(%input-received -.event) ?=(%webhook -.source.input.event)))
+    =/  webhook=?  (sourced:hl log.session ~[%webhook])
     ?:  ?&  (lien tools |=(grant=tool-grant:h =(grant %corpus)))
             (session-admin sid)
             !(social-context:hl log.session)
@@ -3245,6 +3243,15 @@
       [~[(reply (envelope:hosted-auth 200 (pairs:enjs:format ~[['cleared' %b &]])))] state]
     ?:  =('provision' action.request)  provision
     ?:  =('settings' action.request)
+      ::  The reset goes alone, so no settings change resets conversations
+      ::  by accident, and the settings parser never sees its flag.
+      ?:  &(?=(%o -.args.request) (~(has by p.args.request) 'resetConversationModels'))
+        ?.  =(~[['resetConversationModels' [%b &]]] ~(tap by p.args.request))
+          =/  message  'Send resetConversationModels: true as the only field.'
+          [~[(reply (error:hosted-auth 400 message))] state]
+        =/  reset  reset-models
+        =.  state  new.reset
+        [(snoc cards.reset (reply (models-reset count.reset))) state]
       =/  attempted
         %-  mule
         |.
@@ -3283,6 +3290,16 @@
     =.  hosted  db.result
     =.  provider-keys  keys.result
     [(snoc cards.result (reply response.result)) state]
+  ::  The settings view, with how many conversations a reset changed.
+  ++  models-reset
+    |=  count=@ud
+    ^-  json
+    =/  settings  (view:hosted-settings defaults provider-keys)
+    ?>  ?=(%o -.settings)
+    =/  body  (~(got by p.settings) 'body')
+    ?>  ?=(%o -.body)
+    %+  envelope:hosted-auth  200
+    [%o (~(put by p.body) 'conversationsReset' (numb:enjs:format count))]
   ++  provision
     =.  state  discover-local-mcp
     =/  attempted
@@ -3512,6 +3529,7 @@
           %'harness/corpus/status'  %'harness/corpus/conversations'  %'harness/corpus/schema'
       ==  (acp-corpus-search rpc)
     %'harness/defaults/configure'  (acp-defaults-configure rpc)
+    %'harness/models/reset'  (acp-models-reset rpc)
     %'harness/mcp/servers'  (acp-mcp-servers rpc)
     %'harness/search'  (acp-respond rpc ~ (config-json:search search-config))
     %'harness/search/configure'  (acp-search-configure rpc)
@@ -3940,6 +3958,17 @@
     (acp-fail rpc '-32602' composed-too-long)
   =^  configured  state  (handle-action [%defaults p.decoded])
   (acp-respond rpc configured (config-json:hj editable-defaults))
+::
+++  acp-models-reset
+  |=  rpc=acp-request
+  ^-  (quip card _state)
+  =+  rpc
+  ?^  (decode:admin connection)
+    (acp-fail rpc '-32602' 'Resetting every conversation is owner-only')
+  =/  reset  reset-models
+  =.  state  new.reset
+  =/  result  (pairs:enjs:format ~[['conversationsReset' (numb:enjs:format count.reset)]])
+  (acp-respond rpc cards.reset result)
 ::
 ++  timezone-json
   ^-  json
@@ -4409,6 +4438,25 @@
   =.  references  (~(del by references) sid)
   =.  unseen  (~(del by unseen) sid)
   =/  parsed-command  (parse:command body.item.input.event)
+  ::  The reset may change this very conversation, so its answer is recorded
+  ::  on the session as the reset left it. Its authority is its own: the
+  ::  per-conversation rule below lets the owner configure a channel.
+  ?:  &(?=(^ parsed-command) (resetting:command u.parsed-command))
+    =^  recorded  session  (record-all sid session ~[event])
+    =.  sessions  (~(put by sessions) sid session)
+    ?.  (resets-models sid input.event)
+      =^  refused  session
+        %^  record-all  sid  session
+        ~[[%command-completed id.input.event 'model' refused-reset:command]]
+      =^  driven  state  (drive-put sid session)
+      [:(weld recorded refused driven) state]
+    =/  reset  reset-models
+    =.  state  new.reset
+    =^  completed  session
+      %^  record-all  sid  (need-session sid)
+      ~[[%command-completed id.input.event 'model' (reset:command count.reset defaults)]]
+    =^  driven  state  (drive-put sid session)
+    [:(weld recorded cards.reset completed driven) state]
   ?:  ?&  ?=(^ parsed-command)
           (changing:command u.parsed-command)
           !(speaker-configures sid source.input.event =('work' name.u.parsed-command))
@@ -4506,6 +4554,29 @@
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
+::  Whether .input, recorded in .sid, may put every conversation on the
+::  default model: the owner's, from their live DM with the bot or locally
+::  in a conversation no one else speaks in. Never from a channel, another
+::  hand, a schedule's run or delegated work.
+::
+++  resets-models
+  |=  [sid=session-id:h input=admitted-input:h]
+  ^-  ?
+  =/  session  (~(get by sessions) sid)
+  ?~  session  |
+  ?:  ?|  (~(has by rehearsals) sid)
+          ?=(^ (delegation:hl log.u.session))
+          ?=(^ (for-session:schedule-lib schedules sid))
+      ==
+    |
+  =/  direct=?
+    &(!(session-bound:hd [hands hand-index] sid) !(social-context:hl log.u.session))
+  =/  source  source.input
+  ?+  -.source  |
+    %hand  &(=('tlon' hand.source) (live-hand-input sid source) (session-admin sid))
+    %acp  &(?=(~ (decode:admin client.source)) =(`our.bowl actor.input) direct)
+    %poke  &(=(our.bowl ship.source) =(`our.bowl actor.input) direct)
+  ==
 ::  Whether an input's speaker may change its conversation, or with .work
 ::  use /work in it. The Tlon hand decides for its speakers, since only it
 ::  knows who owns a conversation; local, peer and scheduled input may.
@@ -5873,6 +5944,40 @@
         (record-all sid session ~[[%config-replaced own(model `after)]])
       =.  sessions  (~(put by sessions) sid session)
       $(remaining t.remaining, cards (weld cards recorded))
+::  Put every conversation that may follow the default model back on it, as
+::  /model default in each would, keeping its stored instructions and tools.
+::  Nothing is driven: a turn under way keeps the settings it started with.
+::  Gives how many conversations changed.
+::
+++  reset-models
+  ^-  [count=@ud cards=(list card) new=_state]
+  =|  count=@ud
+  =|  cards=(list card)
+  =/  remaining  ~(tap by sessions)
+  |-  ^-  [count=@ud cards=(list card) new=_state]
+      ?~  remaining  [count cards state]
+      =/  [sid=session-id:h session=session:h]  i.remaining
+      =/  own  config:(play:hl log.session)
+      ?:  |(?=(~ model.own) (keeps-model sid session own))
+        $(remaining t.remaining)
+      =^  recorded  session
+        (record-all sid session ~[[%config-replaced own(model ~)]])
+      =.  sessions  (~(put by sessions) sid session)
+      $(remaining t.remaining, count +(count), cards (weld cards recorded))
+::  Whether .sid keeps its own model through a reset: its next turn goes to a
+::  connected runner, or its model is set for a peer it serves, by the parent
+::  that delegated it, for an integration that posts into it or by another
+::  hand.
+::
+++  keeps-model
+  |=  [sid=session-id:h =session:h own=session-config:h]
+  ^-  ?
+  ?|  ?=(^ (route:runner-lib url:(fill:hl own defaults)))
+      ?=(^ (delegation:hl log.session))
+      (sourced:hl log.session ~[%peer %webhook])
+      %+  lien  (session-bindings:hd [hands hand-index] sid)
+      |=([@t =binding:hh] !=('tlon' hand.binding))
+  ==
 ::
 ++  model-list-card
   |=  [req=@ud provider=@t url=@t]

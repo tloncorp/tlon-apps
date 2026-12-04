@@ -1,8 +1,9 @@
 ::  A session without model settings of its own uses the defaults' at each
 ::  request; one with them keeps them. The full head runs against fixture
 ::  Iris responses; emitted requests are inspected, never delivered.
-/-  h=harness, *harness-store, renew=harness-oauth, ac=acp
-/+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json
+/-  h=harness, hh=harness-hand, c=harness-cron, *harness-store, renew=harness-oauth, ac=acp
+/+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
+    command=harness-command
 /=  head  /app/harness
 |%
 ++  t0  ~2026.9.17
@@ -502,4 +503,242 @@
   ;<  ~  bind:m  (ex-equal !>(model.config.nec) !>('first'))
   ;<  ~  bind:m  (ex-equal !>(?=(^ model.own.bus)) !>(&))
   (ex-equal !>(model.config.bus) !>('small'))
+::  Every kind of conversation a reset meets, each with a model of its own
+::  except 'following'. A reset puts back on the default an owner's DM and
+::  a channel, direct sessions used or not, the seeded welcome, a fork and a
+::  schedule's run. A connected runner's session, a peer's, a subagent, a
+::  rehearsal, one a webhook posts into and a conversation of another hand
+::  keep theirs.
+::
+++  reset-scope
+  ^-  (list @t)
+  ~['dm' 'room' 'direct' 'fresh' 'welcome' 'fork' 'schedule-0v1']
+++  kept-scope
+  ^-  (list @t)
+  :~  'runner'  'peer--~bus'  'child'  'rehearse--direct--call-8'  'hook'
+      'other-hand'  'following'
+  ==
+++  input
+  |=  [id=@uv source=input-source:h actor=(unit @p)]
+  ^-  event:h
+  [%input-received [id source actor ~ t0 [%user 'Hello']]]
+++  heard
+  |=  [binding=@t hand=@t address=@t actor=@t]
+  ^-  event:h
+  (input 0v1 [%hand binding hand address 'heard' actor] ~)
+::  A direct session with pinned instructions and a place suffix, whose turn
+::  has used tokens and waits on a tool.
+++  in-flight
+  ^-  (list event:h)
+  =/  call=tool-call:h  ['call-1' 'http_fetch' '{"url":"https://example.test/page"}']
+  :~  [%tool-requested 'call-1' 'http_fetch']
+      [%llm-completed 0 %tool-calls [7 3] [%assistant '' ~[call]]]
+      [%llm-routed 0 (fill:hl pinned base)]
+      [%llm-requested 0 %turn]
+      (input 0v6 [%poke ~zod] `~zod)
+      [%prompt-suffix 'Place suffix.']
+      [%prompt-pinned &]
+  ==
+++  with
+  |=  [own=session-config:h events=(list event:h)]
+  ^-  session:h
+  [(snoc events [%config-replaced own]) 1]
+++  everyone
+  ^-  current-state
+  =/  s  (fixture pinned)
+  =/  cfg  base
+  =/  runner  (pin:hl cfg(url 'connected://laptop', model ''))
+  =/  job=schedule:c  *schedule:c
+  =.  sessions.s
+    %-  my
+    :~  ['dm' (with pinned ~[(heard 'dm' 'tlon' 'dm/~nec' '~nec')])]
+        ['room' (with pinned ~[(heard 'room' 'tlon' 'chat/~lux/test' '~bus')])]
+        ['direct' (with pinned in-flight)]
+        ['fresh' (with pinned ~)]
+        ['welcome' (with pinned ~[[%command-completed 0v0 'welcome' 'Welcome.']])]
+        ['fork' (with pinned ~[[%forked 'direct' 1 ~ ~]])]
+        ['schedule-0v1' (with pinned ~)]
+        ['runner' (with runner ~)]
+        ['peer--~bus' (with pinned ~[(input 0v2 [%peer ~bus 0v2] `~bus)])]
+        ['child' (with pinned ~[(input 0v3 [%subagent 'direct' 'call-9'] ~)])]
+        :-  'rehearse--direct--call-8'
+        (with pinned ~[(input 0v4 [%rehearsal 'direct' 'call-8' 'skill'] ~)])
+        ['hook' (with pinned ~[(input 0v5 [%webhook '/hook'] ~)])]
+        ['other-hand' (with pinned ~[(heard 'other' 'fixture' 'room-x' 'alice')])]
+        ['following' (with following ~)]
+    ==
+  =.  bindings.hands.s
+    %-  my
+    :~  ['dm' ['tlon' 'dm/~nec' 'dm' ~['~nec'] &]]
+        ['room' ['tlon' 'chat/~lux/test' 'room' ~['*'] &]]
+        ['schedule-0v1' ['tlon' 'dm/~nec' 'schedule-0v1' ~['~nec'] &]]
+        ['other' ['fixture' 'room-x' 'other-hand' ~['alice'] &]]
+    ==
+  =.  schedules.s  (my ~[[0v1 job(run-sid 'schedule-0v1', sid 'dm', state %paused)]])
+  s
+++  logs
+  |=  [saved=current-state sids=(list @t)]
+  ^-  (list (list event:h))
+  (turn sids |=(sid=@t log:(~(got by sessions.saved) sid)))
+::  The models the next requests of .sids would use.
+++  heads
+  |=  sids=(list @t)
+  =/  m  (mare ,(list @t))
+  ^-  form:m
+  ?~  sids  (pure:m ~)
+  ;<  view=view:h  bind:m  (get-head i.sids)
+  ;<  rest=(list @t)  bind:m  (heads t.sids)
+  (pure:m [model.config.view rest])
+::  Whether .cards make any HTTP request, to a model or elsewhere.
+++  requesting
+  |=  cards=(list card)
+  ^-  ?
+  (lien cards |=(c=card ?=([%pass * %arvo %i %request *] c)))
+++  reset-count
+  |=  cards=(list card)
+  ^-  (unit json)
+  (get:j (result cards) 'conversationsReset')
+++  test-a-reset-puts-every-conversation-that-may-follow-on-the-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup everyone)
+  ;<  before=current-state  bind:m  get-state
+  ;<  replied=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{}')
+  ;<  after=current-state  bind:m  get-state
+  ;<  *  bind:m  set-defaults
+  ;<  reset=(list @t)  bind:m  (heads reset-scope)
+  ;<  kept=(list @t)  bind:m  (heads kept-scope)
+  =/  unpinned
+    %+  turn  (logs before reset-scope)
+    |=  log=(list event:h)
+    =/  own  config:(play:hl log)
+    [`event:h`[%config-replaced own(model ~)] log]
+  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '7']))
+  ;<  ~  bind:m  (ex-equal !>((logs after reset-scope)) !>(unpinned))
+  ;<  ~  bind:m  (ex-equal !>((logs after kept-scope)) !>((logs before kept-scope)))
+  ::  'direct' is waiting on a tool: its turn keeps the model it started on.
+  =/  next=(list @t)  ~['second' 'second' 'old' 'second' 'second' 'second' 'second']
+  ;<  ~  bind:m  (ex-equal !>(reset) !>(next))
+  ;<  ~  bind:m  (ex-equal !>(kept) !>(`(list @t)`~['' 'old' 'old' 'old' 'old' 'old' 'second']))
+  (ex-equal !>((requesting replied)) !>(|))
+::  A reset records only the model: instructions and their pin, the place
+::  suffix, tools, usage, the route of the request in flight and the tool
+::  wait set are as they were.
+::
+++  apart-from-model
+  |=  log=(list event:h)
+  ^-  stored-view:h
+  =/  view  (play:hl log)
+  view(revision 0, model.config ~)
+++  test-a-reset-changes-nothing-but-the-model
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup everyone)
+  ;<  before=current-state  bind:m  get-state
+  ;<  *  bind:m  (do-rpc 1 'harness/models/reset' '{}')
+  ;<  after=current-state  bind:m  get-state
+  =/  apart
+    |=  saved=current-state
+    (turn (logs saved reset-scope) apart-from-model)
+  =/  direct  (apart-from-model log:(~(got by sessions.after) 'direct'))
+  ;<  ~  bind:m  (ex-equal !>((apart after)) !>((apart before)))
+  ;<  ~  bind:m  (ex-equal !>(wait.direct) !>((sy ~['call-1'])))
+  ;<  ~  bind:m  (ex-equal !>(route.direct) !>(`(unit [@ud config:h])`[~ 0 (fill:hl pinned base)]))
+  ;<  ~  bind:m  (ex-equal !>([prompt-pinned prompt-suffix]:direct) !>([& `'Place suffix.']))
+  (ex-equal !>(total.direct) !>(`usage:h`[7 3]))
+::  A turn waiting on a tool when the reset comes finishes on the model it
+::  started on; the next turn uses the default.
+::
+::  The body of the command answer that heads .log.
+++  answer
+  |=  log=(list event:h)
+  ^-  @t
+  ?>  ?=([[%command-completed *] *] log)
+  body.i.log
+++  test-a-turn-waiting-on-a-tool-during-a-reset-finishes-on-its-model
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  [first=http-card:renew second=http-card:renew next=http-card:renew]  bind:m
+    (turn-around (do-rpc 1 'harness/models/reset' '{}'))
+  ;<  ~  bind:m  (ex-equal !>((model-sent first)) !>('old'))
+  ;<  ~  bind:m  (ex-equal !>((model-sent second)) !>('old'))
+  (ex-equal !>((model-sent next)) !>('first'))
+::  Sent from a conversation with a model of its own, the command resets it
+::  too, and its answer comes after the reset.
+::
+++  test-model-default-all-resets-the-conversation-it-is-sent-from
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  sent=(list card)  bind:m  (do-send '/model default all')
+  ;<  log=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (ex-equal !>((answer log)) !>((reset:command 1 base)))
+  ;<  ~  bind:m  (ex-equal !>((snag 1 log)) !>(`event:h`[%config-replaced following]))
+  ;<  ~  bind:m  (ex-equal !>(`@tas`-:(snag 2 log)) !>(`@tas`%input-received))
+  ;<  ~  bind:m  (ex-equal !>((slag 3 log)) !>(`(list event:h)`~[[%config-replaced pinned]]))
+  (ex-equal !>((requesting sent)) !>(|))
+::  The owner's local prompt in a conversation others speak in, a channel
+::  here, is refused and changes nothing.
+::
+++  test-model-default-all-is-refused-locally-in-a-channel
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup everyone)
+  ;<  before=current-state  bind:m  get-state
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%send 'room' '/model default all']))
+  ;<  after=current-state  bind:m  get-state
+  =/  room  log:(~(got by sessions.after) 'room')
+  ;<  ~  bind:m  (ex-equal !>((answer room)) !>(refused-reset:command))
+  ;<  ~  bind:m  (ex-equal !>(`@tas`-:(snag 1 room)) !>(`@tas`%input-received))
+  ;<  ~  bind:m  (ex-equal !>((slag 2 room)) !>(log:(~(got by sessions.before) 'room')))
+  %+  ex-equal
+    !>((~(del by sessions.after) 'room'))
+  !>((~(del by sessions.before) 'room'))
+::
+++  test-a-second-reset-records-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup everyone)
+  ;<  *  bind:m  (do-rpc 1 'harness/models/reset' '{}')
+  ;<  once=current-state  bind:m  get-state
+  ;<  again=(list card)  bind:m  (do-rpc 2 'harness/models/reset' '{}')
+  ;<  twice=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((reset-count again)) !>(`(unit json)`[~ %n '0']))
+  (ex-equal !>(sessions.twice) !>(sessions.once))
+::  What a reset costs: conversations with a model of their own and 100
+::  exchanges each.
+::
+++  crowd
+  |=  count=@ud
+  ^-  current-state
+  =/  s  (fixture pinned)
+  =/  history=(list event:h)
+    %-  zing
+    %+  reap  100
+    ^-  (list event:h)
+    :~  [%llm-completed 0 %stop [4 1] [%assistant 'An answer.' ~]]
+        [%input-admitted [%user 'A question.']]
+    ==
+  =.  sessions.s
+    %-  malt
+    %+  turn  (gulf 1 count)
+    |=(n=@ud [(cat 3 'conversation-' (scot %ud n)) (with pinned history)])
+  s
+++  test-a-reset-of-300-conversations
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (crowd 300))
+  ;<  replied=(list card)  bind:m
+    |=  =state
+    ~>  %bout.[1 'perf-reset-300-conversations-of-200-events']
+    ((do-rpc 1 'harness/models/reset' '{}') state)
+  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '300']))
 --

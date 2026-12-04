@@ -1073,4 +1073,55 @@
   ;<  ~  bind:m  (ex-equal !>((boundaries:context items.view)) !>(`(list @ud)`~))
   %+  ex-equal  !>(reason.i.log)
   !>((overflow:hl 'A complete exchange or tool batch exceeds the compaction input budget.'))
+::  A reset while a conversation with a model of its own compacts. The
+::  default has moved elsewhere.
+::
+++  reset
+  =/  frame  '{"jsonrpc":"2.0","id":1,"method":"harness/models/reset","params":{}}'
+  =/  =update:v1:ac  [%messages 'client' %agent ~[[1 ~2026.9.17 frame]]]
+  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
+++  moved
+  ^-  current-state
+  =/  s  long-history
+  =/  cfg  config
+  s(defaults cfg(url 'https://example.test/v1/chat/completions', model 'elsewhere', fallbacks ~))
+::  Compacting before its turn's first answer request, the conversation
+::  finishes the summary as sent and answers on the default.
+::
+++  test-a-reset-during-a-compaction-before-a-turn-answers-on-the-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup moved)
+  ;<  compacting=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%compact 'fixture']))
+  =/  summary  (snag 0 (requests compacting))
+  ;<  sent=(list card)  bind:m  (do-send 'A new question')
+  ;<  *  bind:m  reset
+  ;<  resumed=(list card)  bind:m  (respond summary (answer 'Checkpoint.'))
+  =/  first  (snag 0 (requests resumed))
+  ;<  ~  bind:m  (ex-equal !>((model summary)) !>('primary'))
+  ;<  ~  bind:m  (ex-equal !>((requests sent)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((kind first)) !>('turn'))
+  (ex-equal !>((model first)) !>('elsewhere'))
+::  Compacting inside a turn, the conversation retries the turn on the model
+::  it started on; the next turn uses the default.
+::
+++  test-a-reset-during-a-compaction-inside-a-turn-keeps-the-turns-model
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup moved)
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  ;<  compacting=(list card)  bind:m  (respond (snag 0 (requests sent)) too-large)
+  =/  summary  (snag 0 (requests compacting))
+  ;<  *  bind:m  reset
+  ;<  retried=(list card)  bind:m  (respond summary (answer 'Checkpoint.'))
+  =/  again  (snag 0 (requests retried))
+  ;<  *  bind:m  (respond again (answer 'hello'))
+  ;<  next=(list card)  bind:m  (do-send 'Another question')
+  ;<  log=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (ex-equal !>((counted log %checkpoint-completed)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((model summary)) !>('primary'))
+  ;<  ~  bind:m  (ex-equal !>([(kind again) (model again)]) !>(['turn' 'primary']))
+  (ex-equal !>((model (snag 0 (requests next)))) !>('elsewhere'))
 --

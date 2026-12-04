@@ -56,6 +56,23 @@
 ++  refused-memory
   ^-  @t
   'Only the owner can change shared memory.'
+::  /model default all puts every conversation that may follow the default
+::  model back on it. The head handles it apart from the commands above.
+++  resetting
+  |=  parsed=command
+  =(['model' 'default all'] parsed)
+++  refused-reset
+  ^-  @t
+  'Only the owner can put every conversation on the default model, from their DM with the bot.'
+++  reset
+  |=  [count=@ud defaults=config:h]
+  ^-  @t
+  %+  rap  3
+  :~  'Using the default model, including later changes, in '
+      (scot %ud count)
+      ?:(=(1 count) ' more conversation: ' ' more conversations: ')
+      (model-label defaults)
+  ==
 ++  help
   ^-  @t
   %+  rap  3
@@ -66,6 +83,7 @@
       '/model <provider>/<id> — set this conversation\'s provider and model\0a'
       '/model openrouter/<vendor>/<id> — set an OpenRouter model\0a'
       '/model default — follow the default provider and model, including later changes\0a'
+      '/model default all — put every conversation back on the default model (owner only)\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
       '/memory [query|on|off] — inspect or control shared memory\0a'
@@ -208,7 +226,7 @@
         :~  ['help' 'List conversation commands' '']
             ['status' 'Show model, tool grants and token usage' '']
             :*  'model'  'Show or change model and provider'
-                'model-id | provider/model-id | openrouter/vendor/model-id | default'
+                'model-id | provider/model-id | openrouter/vendor/model-id | default | default all'
             ==
             ['context' 'Inspect context budgets and checkpoint usage' '']
             ['compact' 'Summarize older exchanges using the current provider' '']
