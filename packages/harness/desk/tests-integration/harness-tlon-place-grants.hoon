@@ -6,6 +6,7 @@
 /+  *test-agent, continuity=harness-tlon-continuity, policy-lib=harness-tlon-policy,
     hj=harness-json
 /=  adapter  /app/harness-tlon
+/=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 ++  room-nest  `nest:dv`[%chat ~lux %test]
 ++  other-nest  `nest:dv`[%chat ~lux %other]
@@ -57,8 +58,13 @@
   |=  events=stream:v10:a
   |=  =path
   ^-  (unit vase)
+  ::  The bot is in both channels, which name ~lux/test in their permissions.
+  =/  native
+    %+  answer:channel-read
+      [& & (my ~[[room-nest [~lux %test]] [other-nest [~lux %test]]]) ~]
+    path
+  ?^  native  u.native
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
-  ?:  ?=([%gu @ %groups @ %$ ~] path)  `!>(&)
   ::  Every DM invitation here is still pending on the ship.
   ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(&)
   ::  harness-tlon-steward covers the Steward lease.
@@ -77,10 +83,12 @@
     [flag `foreign:v8:g`[~[invite(flag flag, from p.flag, valid &)] ~ ~ ~ ~]]
   ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
   ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
-  ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
   ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>(`(set @p)`~)
+  ::  Local %channels holds none of the posts, so no author is known.
+  ?:  ?=([%gx @ %channels @ %v4 @ @ @ %posts *] path)  `!>(*paged-posts:v9:dv)
+  ?:  ?=([%gx @ %channels @ %v5 @ @ @ %posts *] path)  `!>(*paged-posts:v10:dv)
   ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs ?(%newest %older) *] path)  `!>(*paged-writs:v7:cv)
   ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(events)
   ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)

@@ -1229,7 +1229,10 @@ approval commands above, with these differences.
   channels; it is not answered in any place it holds no grant for. A channel
   with replies off still answers nobody, an open
   channel still answers every reader, and in a channel the ship also needs
-  native read permission. When the bot leaves a channel or loses it (it
+  native read permission, which the channel's own group gives: the group
+  `%channels` names in the channel's permissions, once the channel has loaded
+  its first checkpoint. When the bot leaves a
+  channel or loses it (it
   leaves or is kicked from the group, or the channel or group is deleted),
   every grant for that channel is removed, so joining again finds none; an
   open request there stays (see above). The

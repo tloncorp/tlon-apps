@@ -10,11 +10,13 @@
     codec=harness-acp, hd=harness-hand, workspace-plan=harness-tlon-workspace-plan,
     paths=harness-tlon-paths
 /=  adapter  /app/harness-tlon
+/=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 +$  outcome  [cards=(list card) saved=state-8:t]
 +$  post-row  [@da (may:v9:dv post:v9:dv)]
 +$  reply-row  [@da (may:v9:dv reply:v9:dv)]
-::  What local %channels holds. Any other %channels read blocks the test.
+::  What local %channels holds. Any %channels read not answered here or by
+::  +governed's channel read blocks the test.
 +$  native
   $:  up=?
       has=?
@@ -82,9 +84,17 @@
   ?:  ?=(%| -.value)  [at value]
   =/  r=reply:v10:dv  *reply:v10:dv
   [at %& r(id at, parent-id parent-id.+.value, author author:+.+.+.value)]
+::  .native as the channel read sees it: .nest, when held, names ~nec/home
+::  in its permissions.
+++  governed
+  |=  =native
+  ^-  native:channel-read
+  [& up.native ?.(has.native ~ (my ~[[nest [~nec %home]]])) ~]
 ++  channels
   |=  [=native =path]
   ^-  (unit vase)
+  =/  read  (answer:channel-read (governed native) path)
+  ?^  read  u.read
   ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(up.native)
   ?.  up.native  ~
   ?:  =(path [%gu base])  `!>(has.native)
@@ -124,6 +134,8 @@
 ++  unread-channels
   |=  =path
   ^-  (unit vase)
+  =/  read  (answer:channel-read (governed [& & now ~ ~]) path)
+  ?^  read  u.read
   ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
   ?:  =(path [%gu base])  `!>(&)
   (blob-read [& & now ~ ~] path)
@@ -1605,6 +1617,8 @@
   ^-  (unit vase)
   ?:  ?=([@ @ %channels *] path)
     ?~  posts.place  ~
+    =/  read  (answer:channel-read (governed [& & now ~ ~]) path)
+    ?^  read  u.read
     ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
     ?:  =(path [%gu base])  `!>(&)
     =/  post-at

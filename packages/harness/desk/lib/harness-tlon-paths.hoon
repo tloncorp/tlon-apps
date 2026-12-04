@@ -27,6 +27,10 @@
   ^-  path
   /(scot %p our)/channels/(scot %da now)/[version]/[kind.nest]/(scot %p ship.nest)/[name.nest]
 ::
+++  v-channels
+  ^-  path
+  /(scot %p our)/channels/(scot %da now)/v5/v-channels/noun
+::
 ++  channel-permissions
   |=  nest=[kind=@tas ship=@p name=@tas]
   ^-  path

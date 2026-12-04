@@ -8,6 +8,7 @@
     story=harness-tlon-story, ht=harness-tools, ask=harness-tlon-approval,
     continuity=harness-tlon-continuity, hd=harness-hand
 /=  adapter  /app/harness-tlon
+/=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 ++  room-nest  `nest:dv`[%chat ~lux %test]
 ++  off-nest  `nest:dv`[%chat ~lux %quiet]
@@ -99,14 +100,12 @@
   |=  events=stream:v10:a
   |=  =path
   ^-  (unit vase)
+  =/  native  (answer:channel-read channel-state path)
+  ?^  native  u.native
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
-  ?:  ?=([%gu @ %groups @ %$ ~] path)  `!>(&)
   ::  harness-tlon-steward covers the Steward lease.
   ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
-  ::  The bot is in .room-nest and .off-nest, and of the DMs only ~dev's and
-  ::  the comet's are on the ship.
-  ?:  ?=([%gu @ %channels @ %v4 %chat %'~lux' %test ~] path)  `!>(&)
-  ?:  ?=([%gu @ %channels @ %v4 %chat %'~lux' %quiet ~] path)  `!>(&)
+  ::  Of the DMs only ~dev's and the comet's are on the ship.
   ?:  ?=([%gu @ %chat @ %dm %'~dev' ~] path)  `!>(&)
   ?:  &(?=([%gu @ %chat @ %dm @ ~] path) =((scot %p comet) i.t.t.t.t.t.path))  `!>(&)
   ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(|)
@@ -117,7 +116,6 @@
   ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
   ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
-  ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>((silt ~[~dev comet]))
   ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>((silt ~[~bel]))
@@ -134,6 +132,16 @@
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
   ?:  ?=([%gx @ %harness @ %defaults %json ~] path)
     `!>((config-json:hj %*(. *config:h tools ~[%web])))
+  ~
+::  The bot is in every channel of ~lux/test's but .left-nest, and each
+::  names ~lux/test in its permissions.
+::
+++  channel-state
+  ^-  native:channel-read
+  :^  &  &
+    %-  malt
+    %+  turn  `(list nest:dv)`~[room-nest off-nest open-nest all-nest]
+    |=(=nest:dv [nest `flag:g`[~lux %test]])
   ~
 ++  boot
   |=  [saved=state-8:t now=@da events=stream:v10:a]
@@ -690,6 +698,36 @@
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
   (ex-equal !>((kinds s 'approval-request')) !>(0))
+::  ~lux/test and ~nec/other both list .room-nest, which names ~lux/test in
+::  its permissions. ~dev mentions the bot there, with .governing the ships
+::  ~lux/test's read gate admits and .other those ~nec/other's admits.
+::
+++  mention-under
+  |=  [governing=(set @p) other=(set @p)]
+  =/  m  (mare ,state-8:t)
+  ^-  form:m
+  =/  events  (stream ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
+  ;<  ~  bind:m  (boot fixture start events)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)
+      `!>((my ~[[[~lux %test] room-group] [[~nec %other] room-group]]))
+    ?:  ?=([%gx @ %groups @ %v2 %groups @ @ %channels %can-read %noun ~] path)
+      =/  readers  ?:(=((scot %p ~lux) i.t.t.t.t.t.t.path) governing other)
+      `!>(|=([who=@p *] (~(has in readers) who)))
+    ((scries events) path)
+  ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  =vase  bind:m  get-save
+  (pure:m !<(state-8:t vase))
+++  test-a-request-opens-only-for-a-ship-the-channels-own-group-admits
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  admitted=state-8:t  bind:m  (mention-under (silt ~[~dev]) ~)
+  ;<  refused=state-8:t  bind:m  (mention-under ~ (silt ~[~dev]))
+  ;<  ~  bind:m  (ex-equal !>((open admitted)) !>((places ~[[~dev `room-nest]])))
+  (ex-equal !>((open refused)) !>(`(set [@p place:t])`~))
 ::  ~wes's invitation was declined, so %chat no longer has the DM, though
 ::  Activity keeps the invitation; reading its messages would crash the event.
 ::
@@ -1205,7 +1243,6 @@
   |=  =path
   ^-  (unit vase)
   ?:  ?=([%gx @ %chat @ %v4 %dm %'~dev' %writs %newest *] path)  `!>(page)
-  ?:  ?=([%gu @ %channels @ %v4 %chat %'~lux' %busy ~] path)  `!>(&)
   =/  parts=(list @ta)  path
   ?.  ?=([%gx @ %channels @ %v4 %chat %'~lux' @ %posts %older @ %'1' %outline %channel-posts-4 ~] path)
     ((scries events) path)
