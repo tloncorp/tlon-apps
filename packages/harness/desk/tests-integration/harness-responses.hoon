@@ -20,21 +20,21 @@
   |=  c=http-card:renew
   (need (de:json:html q:(need body.request.c)))
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ++  exchange
   |=  url=@t
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(url url, model 'gpt-6-luna', tools ~)
   =.  saved
     %=  saved  defaults  cfg  local-mcp-seen  1  provider-keys
         (my ~[['openai' 'fixture-api-key'] ['openai-device' 'fixture-device-token']])  sessions
-        (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
+        (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])
     ==
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.9.24)))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
@@ -67,7 +67,7 @@
         ==
     ==
   ;<  *                 bind:m  (do-arvo wire.next [%iris %http-response final])
-  ;<  retained=state-0  bind:m  get-state
+  ;<  retained=current-state  bind:m  get-state
   =/  v  (play:hl log:(~(got by sessions.retained) 'fixture'))
   =/  authorization
     (skim header-list.request.first |=([name=@t value=@t] =('authorization' name)))

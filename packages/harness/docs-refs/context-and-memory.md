@@ -34,35 +34,61 @@ can itself contain sensitive data; it inherits its conversation's authority.
 
 `harness-corpus-index` uses standard Hoon maps/sets, 4,096-document segments,
 a term-to-segment directory, ordered `mop` postings and native `in`/`on`
-operations. Matching requires all query terms (AND). Exact terms do not expand;
-missing terms may use bounded two-byte prefix buckets and edit-distance-one candidates. Query
+operations. Indexing drops common English stopwords and >64-byte tokens, and
+splits non-`@p` `-`/`_`-joined compounds at both index and query time so
+identifiers like `canary-rollback-drill` match by whole token or part without
+duplicating postings. Matching requires all query terms (AND) first; when strict
+AND returns no hits for 2–6 query terms, a bounded soft-AND fallback retries
+dropping one query term at a time while keeping all structured filters strictly
+enforced. Exact terms do not expand; missing terms may use bounded two-byte
+prefix buckets and edit-distance-one candidates.
+Structured facets (`:k:` kind, `:a:` actor, `:t:` tool, `:s:` scope)
+share the same segment postings and directory without entering prefix buckets, so
+fuzzy text expansion never matches metadata. Time-range-only queries union the
+five `:k:` kind postings per segment instead of storing an extra `:all` posting
+per document. Time-range bounds (`after`/`before`,
+accepting `YYYY-MM-DD` or RFC3339 timestamps with `Z` or explicit UTC offsets)
+slice postings in $O(\log 4096)$ per candidate segment via `lot:on-posting`. Query
 merging retains only one page, and fuzzy lookup does not materialize its entire
 vocabulary bucket.
 
 The head captures append deltas at its existing commit boundary. Backfill and
 rebuild advance on paced Behn wakes, at most 32 events and a 65,536-byte target
-per batch. A single oversized event is indexed alone rather than silently
-truncated; this is not a hard maximum event latency. Queries never replay source
-logs. Source records use immutable corpus scope IDs and one-based event
-addresses, independent of mutable session names. Rename preserves coordinates;
-deletion drops canonical records/authority immediately and recreation gets a
-new scope. Inaccessible derived terms/snippets remain until an explicit rebuild
-reclaims them. Rebuild exposes lag
-and partial coverage while it runs, rather than pretending results are complete.
+per batch. Each scope maintains incremental stats (`first-sent`, kind/role/actor/tool
+counts) alongside its indexed records. A single oversized event is indexed alone
+rather than silently truncated; this is not a hard maximum event latency. Queries
+never replay source logs. Source records use immutable corpus scope IDs and
+one-based event addresses, independent of mutable session names. Rename preserves
+coordinates; deletion drops canonical records/authority immediately and recreation
+gets a new scope. Inaccessible derived terms/snippets remain until an explicit
+rebuild reclaims them. Rebuild exposes lag and partial coverage while it runs,
+rather than pretending results are complete.
 
 The GUI has owner-wide search and source inspection. The model tools
-`lcm_search`, `lcm_read` and `lcm_expand` default to the current conversation.
+`lcm_search`, `lcm_read`, `lcm_expand`, `lcm_conversations` and `lcm_schema`
+default to the current conversation.
 The explicit `corpus` grant enables cross-conversation recall only for owner
 conversations; social and delegated provenance keeps recall local even if that
 grant is present. Forks index their retained prefix under their own scope.
-Authorization filters matches before pagination and is rechecked for reads.
-Cursors bind query, permitted scopes and index epoch; IDs/cursors grant no
-authority. Read chunks preserve UTF-8 boundaries at 12,000 bytes; expansion
-returns at most 16 immediate edges, not an unbounded recursive traversal.
+Authorization filters matches before pagination and is rechecked for reads,
+range reads, conversation lists and schema queries.
+Cursors bind query, active filters, permitted scopes and index epoch; IDs/cursors
+grant no authority. Single-event `lcm_read` chunks preserve UTF-8 boundaries at
+12,000 bytes; range reads (`endEventCount`) inspect at most 32 consecutive event
+addresses and return at most 12,000 UTF-8 bytes per call (with `nextEventCount`
+to continue). Expansion returns at most 16 immediate edges, not an unbounded
+recursive traversal.
 
-Queries allow up to 512 bytes and 1–64 results per page. Common queries can
-visit every candidate segment; status and synchronization visit the scope/session
-directory. Search limits do not bound stored history, replay time, or backups.
+Queries allow up to 512 query bytes, 128 bytes per filter value (`actor`, `tool`),
+and 1–64 results per page; `query` may be omitted when at least one filter is
+supplied. `lcm_conversations` filters permitted scopes by optional `after`/`before`
+dates and paginates 1–64 conversations per page without reading event records.
+`lcm_schema` aggregates maintained per-scope stats across a requested scope or at
+most 256 permitted scopes (returning at most 64 actors and 64 tools, with
+truncation flags) without scanning records or logs. Common queries can
+visit every candidate segment; status, conversation listing, schema aggregation
+and synchronization visit the scope/session directory. Search limits do not bound
+stored history, replay time, or backups.
 
 ## Compaction planning and acceptance
 
@@ -93,6 +119,8 @@ precedence over a catalog's default `context_window`; the request budget still
 reserves output and safety headroom. Saving a model selection waits for its
 catalog lookup. Reloading the agent refreshes configured provider catalogs and
 updates saved defaults, peer and summary models, and existing conversations.
+A catalog capacity update preserves the hosted model settings revision, so a
+user can apply another model selection with the revision from the previous save.
 Unavailable metadata preserves saved limits, and a new model with no reported
 capacity uses 800,000 tokens. A capacity update does not retry failed work or
 change an in-flight request's frozen route. The Codex subscription catalog
@@ -169,7 +197,8 @@ and a pending group of summary nodes too large for the LCM model. The turn halts
 with a `context budget:` reason, the reply suggests a larger-context model, and
 the message is kept.
 
-At the next admission (or at a Tlon context reference recorded just before it),
+At the next admission (or, in an older log, at a Tlon context reference recorded
+just before it),
 a marked failure makes the replayed context replace the unanswered turn, every
 item after the last assistant reply without tool calls, with one user note (with
 nothing unanswered, the mark is simply cleared):
@@ -242,6 +271,35 @@ opt-outs apply to both capture paths.
   descendants; `/memory on` removes this conversation's opt-out.
 - The `memory` tool supports search, read, save and forget. Changes require the
   current revision, so delayed updates cannot overwrite a correction.
+- Only the owner changes memory by command or tool. In a Tlon conversation,
+  a DM or a channel, anyone else's `/remember`, `/forget` and `/memory on`
+  or `off` get `Only the owner can change this conversation's settings.`
+  A turn the Tlon hand
+  runs for anyone else, a DM's partner included, has the `memory` tool's
+  search and read, but its save and forget get `error: Only the owner can
+  change shared memory.` The hand decides this as it decides who changes
+  the conversation's settings: the turn answers the speaker whose message
+  started it, and only a speaker without a tool ceiling, the owner, a
+  sibling moon the owner check counts, or the operator, may write. A
+  subagent answers for its root turn's speaker while the call that started
+  it is outstanding; a subagent retried after that call settled answers no
+  turn and cannot write. A message that arrives while another speaker's
+  turn runs waits for its own turn and changes neither. A scheduled run
+  answers for its schedule's actor, who on Tlon is the owner, since only
+  the owner may schedule there. Its tools keep the schedule's ceiling, but
+  while the schedule is live it writes by its actor's ownership, so the
+  owner's runs still write. Steward's run **Retry** and a schedule's
+  **Retry failed run** admit the run again for its original speaker or the
+  schedule's actor, and follow the same rule. In a
+  conversation bound to the Tlon hand, a turn while the hand runs no
+  speaker's message there cannot write either: a failed turn resumed with
+  the native `retry` action, the owner's included (the owner sends the
+  message again instead), and local ACP or
+  poke prompts, webhook text, peer calls and timers delivered into that
+  conversation. Both refusals change nothing. A save or forget the place
+  rule below refuses gets that refusal instead. Conversations with no Tlon
+  binding are not restricted this way: local sessions, a fork without a
+  binding, and peer and webhook sessions keep the place rule alone.
 
 Settings → Memory shows 25 compact rows per page, word-prefix search, source
 attribution and recent revisions. Previous and Next replace the visible page.
@@ -285,6 +343,22 @@ rendered on a subsequent tool round. Memory is user-level reference material,
 counts toward request estimates, and is excluded from the checkpoint source.
 Compaction capture receives a separate bounded selection of related facts for
 revision-aware deduplication; these are references, not fresh evidence.
+
+A Tlon turn's reference (recent channel posts, a thread's parent and replies,
+a DM's contact line, the workspace rule in the owner's DM) is added to each
+request the same way and is not journaled in the conversation. The head reads
+it from the Tlon hand once, when it admits an input that came through that
+hand, and keeps it outside saved state for each request of that input's turn,
+so it contains nothing posted or edited in the channel afterwards. A desk
+reload in the middle of the turn drops it: the turn's later requests carry
+none, though a request already encoded and waiting on a login renewal is sent
+as it was. The head places it as a user message of its own just before
+recalled memory. It counts toward the request estimate as memory does: without
+reported usage it is encoded with the request; with matching reported usage
+the budget's margin covers a change in it. Checkpoint and memory requests carry
+none, and neither does any request on a connected runner's route, since its
+provider needs each request to begin with the one before it. A
+`context-received` event in an older log still replays as a user item.
 
 The lexical index uses native maps and ordered maps, removes superseded
 postings, and caps query terms, visited posting nodes and candidate scoring.
@@ -427,7 +501,12 @@ facts only to the owner's private conversations.
 `harness-memory-migration.hoon` cover bounded recall, capture scheduling,
 corrections, opt-out, source validation, persistence and who sees a fact.
 `tests-integration/harness-hand.hoon` checks that rule through the head for an
-owner's DM, a channel, a subagent, a fork and a peer session, and
+owner's DM, a channel, a subagent, a fork and a peer session, and that a
+guest's or a DM partner's turn and its subagents cannot save or forget while
+the owner's can, also when the two speak in one channel at once, that the
+owner's scheduled run writes, that a retried turn, a retried subagent and a
+local prompt in a Tlon conversation cannot, and that a conversation without a Tlon binding
+can; and
 `tests-js/tlon-memory-conformance.mjs` checks it through native Tlon. The native integration
 suite `harness-memory-worker.hoon` drives dreaming alongside an active reply
 and checks compaction capture, model routing, reloads, timeouts and late responses.
@@ -478,6 +557,16 @@ fixtures retain audit records.
 temporary, tools-disabled session and makes four real requests, including a
 summary. Optional `SMOKE_URL` and `SMOKE_MODEL` select that session's provider.
 It does not change global defaults or credentials.
+
+`tests-js/recall-eval.mjs` is an opt-in recall-accuracy evaluation (not run in CI)
+that seeds a synthetic multi-conversation, multi-actor fixture (with distractors,
+tool calls, multi-turn context, and a superseded fact) and scores answers across
+two arms using saved provider credentials: `log_only` (corpus tools with `/memory off`)
+and `log_plus_memory` (corpus tools plus seeded shared facts). It records accuracy,
+per-tool call counts, filter/range-read usage, and latency. `--phase=1|2` (or
+`EVAL_PHASE`) switches between Phase 1 baseline and Phase 2 prompts; optional
+`EVAL_URL` and `EVAL_MODEL` / `EVAL_MODELS` (or `SMOKE_URL` and `SMOKE_MODEL`)
+select one or more evaluation models.
 
 Measure index construction separately from queries, recording workload,
 hardware, and runtime. See [development](development.md) for test safety.

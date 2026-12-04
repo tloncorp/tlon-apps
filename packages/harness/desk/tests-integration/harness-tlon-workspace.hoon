@@ -6,7 +6,7 @@
 /+  *test-agent, wp=harness-tlon-workspace-plan, ht=harness-tools
 /=  adapter  /app/harness-tlon
 |%
-+$  outcome  [cards=(list card) saved=state-7:t]
++$  outcome  [cards=(list card) saved=state-8:t]
 ++  now  ~2026.10.1..00.00.10
 ++  card-at  ~2026.10.1..00.00.02
 ++  message-at  ~2026.10.1..00.00.05
@@ -15,8 +15,8 @@
   ^-  plan:wp
   ['Lisbon Trip' 'Planning the May trip' ~[[%chat 'Planning' 'Day by day']] ~]
 ++  fixture
-  ^-  state-7:t
-  =/  s=state-7:t  *state-7:t
+  ^-  state-8:t
+  =/  s=state-8:t  *state-8:t
   %=  s  owner-initialized  1  policy  [& `~nec ~ %mentions ~ ~ ~ ~]  watching  &
     activity-through  ~2026.10.1
   ==
@@ -57,7 +57,8 @@
   :~  ['url' s+'']  ['model' s+'']  ['headers' a+~]  ['system' s+'']
       ['max-context' n+'1']  ['tools' a+~]
   ==
-::  .dm is what local %chat holds; ~ blocks every DM read.
+::  .dm is what local %chat holds; ~ holds only an empty page for the
+::  message's own post and blocks every conversation read.
 ++  run
   |=  [event=incoming-event:v8:a dm=(unit paged-writs:v7:cv)]
   =/  m  (mare ,outcome)
@@ -69,16 +70,20 @@
     %-  jab-bowl
     |=  b=bowl
     =.  wex.b  (~(put by wex.b) [/head ~zod %harness] [& /hand-events])
-    b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4]))
+    b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6]))
   ;<  ~  bind:m
     %-  set-scry-gate
     |=  =path
     ^-  (unit vase)
     ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %newest *] path)
       ?~(dm ~ `!>(u.dm))
-    ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %writ *] path)
-      ?~  dm  ~
-      `!>((got:on:writs:v7:cv writs.u.dm message-at))
+    =/  parts=(list @ta)  path
+    ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(&)
+    ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %older *] path)
+      ?~  dm  `!>(*paged-writs:v7:cv)
+      =/  at=@da  (dec (slav %ud (snag 9 parts)))
+      =/  hit  (get:on:writs:v7:cv writs.u.dm at)
+      `!>(u.dm(writs (gas:on:writs:v7:cv ~ ?~(hit ~ ~[[at u.hit]]))))
     ?:  ?=([@ @ %channels *] path)  ~
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
@@ -92,7 +97,7 @@
     ~
   ;<  caz=(list card)  bind:m  (do-load adapter `!>(fixture))
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-7:t vase))
+  (pure:m caz !<(state-8:t vase))
 ++  texts
   |=  out=outcome
   ^-  (list @t)
@@ -114,7 +119,7 @@
   ^-  form:m
   ;<  got=outcome  bind:m  (run (dm ~nec words) `(page words ~))
   (ex-equal !>((texts got)) !>(~[words]))
-++  test-an-ordinary-owner-message-is-admitted-as-typed-without-reading-the-dm
+++  test-an-ordinary-owner-message-is-admitted-as-typed-without-reading-the-conversation
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m

@@ -20,6 +20,28 @@
   =/  jon  (need (de:json:html '{"error":{"type":"authentication_error","message":"fixture"}}'))
   =/  raw  (need (wire-error:failure jon))
   (expect-eq !>('authentication') !>(kind:(describe:failure raw)))
+::  OpenRouter streams an image it cannot read as an error event inside a
+::  200 response; its code counts as the status.
+::
+++  test-status-reads-an-http-error-or-the-code-of-a-provider-error
+  =/  provider
+    |=  event=@t
+    ^-  @t
+    (need (wire-error:failure (need (de:json:html event))))
+  ;:  weld
+      (expect-eq !>(415) !>((status:failure 'http error 415: Unsupported media type')))
+      %+  expect-eq  !>(400)
+      !>  %-  status:failure
+          %-  provider
+          '{"id":"gen-1796251835-eRXDwFetsAalX8SabHhO","object":"chat.completion.chunk","created":1796251835,"model":"unknown","provider":"BaseTen","choices":[],"error":{"code":400,"message":"image_decode_failed: Image decode: The image format could not be determined","metadata":{"error_type":"invalid_request","provider_code":"400"}}}'
+      %+  expect-eq  !>(415)
+      !>  %-  status:failure
+          %-  provider
+          '{"id":"gen-1796251835-eRXDwFetsAalX8SabHhO","object":"chat.completion.chunk","created":1796251835,"model":"unknown","provider":"CoreWeave","choices":[],"error":{"code":415,"message":"Unsupported media type","metadata":{"error_type":"unmapped"}}}'
+      %+  expect-eq  !>(0)
+      !>((status:failure (provider '{"error":{"code":"415","message":"Unsupported media type"}}')))
+      (expect-eq !>(0) !>((status:failure 'provider stream ended before completion')))
+  ==
 ::  Size rejections in the shapes each provider route sends. Bodies arrive
 ::  as an HTTP error, or as a provider error inside a successful response.
 ::
@@ -154,4 +176,63 @@
 ++  test-loop-guard-wording-inside-another-error-is-not-a-halt
   %-  expect
   !>  !=('loop-guard' kind:(describe:failure 'provider error: loop guard: 4 tool calls'))
+::  A raw example for each of +describe's branches, with the kind and text it
+::  is described with.
+::
+++  described
+  ^-  (list [raw=@t kind=@t message=@t])
+  :~  :+  (overflow:hl 'http error 400: {"error":{"message":"maximum context length"}}')  'context'
+      'The request was too large for the model, so this message was left out. Send a new message to continue. If short messages are left out too, a model with a larger context window may be needed.'
+      :+  'loop guard: 4 tool calls in a row failed. stopping so you can rethink or ask for help — send a new message to continue.'  'loop-guard'
+      'I stopped before finishing this. You can ask me to try again in a new message.'
+      :+  'http error 401: secret'  'authentication'
+      'I could not authenticate with the model provider. The owner needs to update this provider\'s API key or sign in again in Harness settings, then send a new message.'
+      :+  'http error 413: too large'  'context'
+      'The model provider rejected the request size or context length. Try a shorter message or a model with a larger context window.'
+      :+  'http error 402: secret'  'credits'
+      'The model provider reports insufficient credits or a billing/spending limit. The owner needs to check the provider account, add credits or adjust its limit, then send a new message.'
+      :+  'http error 429: secret'  'rate-limit'
+      'The model provider has reached a rate or usage limit. Wait before sending another message; if this continues, the owner should check the account\'s usage limits.'
+      :+  'http error 403: secret'  'permission'
+      'The model provider refused this request. The owner should check model access, account permissions and provider policy in Harness settings.'
+      :+  'http error 404: secret'  'model'
+      'The selected model or inference endpoint was not found. The owner should check the conversation\'s provider and model in Harness settings.'
+      :+  'context budget: no cut'  'context'
+      'The conversation cannot fit safely in this model\'s context budget. Try a larger-context model or a shorter request. The source transcript was retained.'
+      :+  'compaction: no checkpoint'  'compaction'
+      'I could not produce a safe context checkpoint. The previous context and full transcript were retained. The owner can inspect the details; no retry was started automatically.'
+      :+  'http error 504: secret'  'timeout'
+      'The request timed out or the connection was interrupted. Try sending another message. No retry has been started automatically.'
+      :+  'http error 500: secret'  'unavailable'
+      'The model provider is temporarily unavailable or overloaded. Try again later, or select another configured provider/model.'
+      :+  'openai login renewal: refused'  'unavailable'
+      'OpenAI login renewal could not finish. Wait a minute and send another message. If this continues, the owner should check OpenAI settings.'
+      :+  'http error 400: secret'  'request'
+      'The model provider rejected the request format or options. The owner can inspect the session details and check model compatibility.'
+      :+  empty-answer:hl  'response'
+      'The model provider returned an empty, incomplete or unreadable response. Try another message; if it repeats, the owner should check provider compatibility.'
+      :+  'something else broke'  'unknown'
+      'The Harness could not complete this request. The owner can inspect the session details for the cause.'
+  ==
+++  test-every-branch-has-its-kind-and-text
+  %+  expect-eq
+    !>((turn described |=([raw=@t *] [raw (describe:failure raw)])))
+  !>(described)
+::  The texts do not collide, so each names its own kind.
+::
+++  test-every-public-text-has-the-kind-it-is-described-with
+  ;:  weld
+    %+  expect-eq  !>(16)  !>(~(wyt in (silt (turn described |=([* * message=@t] message)))))
+    %+  expect-eq
+      !>((turn described |=([* kind=@t *] `(unit @t)``kind)))
+    !>((turn described |=([* * message=@t] (kind-of:failure message))))
+  ==
+++  test-a-text-that-is-not-a-public-text-has-no-kind
+  ;:  weld
+    (expect-eq !>(`(unit @t)`~) !>((kind-of:failure 'The model provider failed.')))
+    (expect-eq !>(`(unit @t)`~) !>((kind-of:failure '')))
+  ==
+++  test-every-lasting-kind-is-one-only-the-owner-can-fix
+  %+  expect-eq  !>(lasting-kinds:failure)
+  !>((~(int in lasting-kinds:failure) owner-kinds:failure))
 --

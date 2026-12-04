@@ -1,5 +1,5 @@
 /-  h=harness, l=logs, *harness-store, renew=harness-oauth
-/+  *test-agent, policy=harness-defaults
+/+  hl=harness, *test-agent, policy=harness-defaults
 /=  head  /app/harness
 |%
 ++  reports
@@ -12,7 +12,7 @@
 ::  Every scry is refused.
 ::
 ++  setup
-  |=  [now=@da saved=state-0]
+  |=  [now=@da saved=current-state]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
@@ -62,8 +62,8 @@
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(key 'PRIVATE_KEY')
   =/  log=(list event:h)
-    ~[[%llm-requested 0 %turn] [%input-admitted [%user 'PRIVATE_PROMPT']] [%config-replaced cfg]]
-  =/  saved=state-0  *state-0
+    ~[[%llm-requested 0 %turn] [%input-admitted [%user 'PRIVATE_PROMPT']] [%config-replaced (pin:hl cfg)]]
+  =/  saved=current-state  *current-state
   =.  saved  saved(local-mcp-seen 1, sessions (my ~[['private-session' [log 1]]]))
   (setup ~2026.9.25 saved)
 ++  private-reply
@@ -115,15 +115,15 @@
   |=  c=card
   ^-((unit http-card:renew) ?:(?=([%pass [%llm *] %arvo %i %request *] c) `c ~))
 ++  fallback-fixture
-  ^-  state-0
-  =/  s  *state-0
+  ^-  current-state
+  =/  s  *current-state
   =/  cfg  builtin-config:policy
   =.  cfg
     %=  cfg  url  'https://openrouter.ai/api/v1/chat/completions'  model  'primary'  zdr  &
       fallbacks  ~[['openrouter' 'backup']]  tools  ~
     ==
   %=  s  defaults  cfg  local-mcp-seen  1  provider-keys  (my ~[['openrouter' 'fixture-key']])
-    sessions  (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
+    sessions  (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])
   ==
 ++  fallback-failed
   ^-  client-response:iris

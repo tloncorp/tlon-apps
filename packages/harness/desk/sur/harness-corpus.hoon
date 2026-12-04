@@ -37,13 +37,29 @@
       live-count=@ud
       built-at=(unit @da)
   ==
++$  record-kind  ?(%message %context %tool %summary %note)
++$  search-filter
+  $:  after=(unit @da)
+      before=(unit @da)
+      actor=(unit @t)
+      kind=(unit record-kind)
+      tool=(unit @t)
+  ==
++$  scope-stats
+  $:  first-sent=(unit @da)
+      kinds=(map record-kind @ud)
+      roles=(map @t @ud)
+      actors=(map @t @ud)
+      tools=(map @t @ud)
+  ==
 +$  record
-  $:  kind=?(%message %context %tool %summary %note)
+  $:  kind=record-kind
       role=@t
       body=@t
       source=(unit input-source:h)
       sent=@da
       author=@t
+      tool=(unit @t)
   ==
 ::  These are rebuildable projections, never another admission authority.
 ::  Reverse the frozen log in bounded batches before indexing oldest-first.
@@ -54,12 +70,13 @@
       reverse=(list event:h)
       forward=(list event:h)
       incoming=(list event:h)
-      view=view:h
+      view=stored-view:h
       source=(unit input-source:h)
       sent=@da
       author=@t
       records=(map @ud record)
       count=@ud
+      stats=scope-stats
   ==
 +$  state
   $:  index=index

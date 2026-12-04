@@ -2,7 +2,7 @@
 /+  *test, c=harness-tlon-continuity
 |%
 ++  test-detached-route-keeps-receipts-and-starts-a-fresh-conversation
-  =/  saved=state-7:t  *state-7:t
+  =/  saved=state-8:t  *state-8:t
   =.  saved
     %=  saved  epoch  7  lanes  (my ~[['s' dm] ['other' dm]])  routes
         (my ~[['s' ['binding' %ready]] ['other' ['other-binding' %ready]]])  identities
@@ -54,11 +54,11 @@
   =/  policy  policy
   =/  next  policy(trusted (my ~[[~bud ~[%skills]]]))
   (expect !>((affected policy next dm)))
-::  Only the owner can use %tlon and %code, so adding them for a trusted ship
-::  is not a permission change. Removing one is, and so is any other grant.
-++  test-adding-tlon-or-code-is-not-a-permission-change
+::  Only the owner can use %tlon, so adding it for a trusted ship is not a
+::  permission change. Removing it is, and so is any other grant.
+++  test-adding-tlon-is-not-a-permission-change
   =/  policy  policy
-  =/  next  policy(trusted (my ~[[~bud ~[%web %tlon %code]]]))
+  =/  next  policy(trusted (my ~[[~bud ~[%web %tlon]]]))
   (expect !>(&(!(actor-changed:c policy next ~bud) !(affected policy next dm))))
 ++  test-adding-browser-grant-preserves-the-trusted-conversation
   =/  policy  policy
@@ -73,15 +73,12 @@
   =/  policy  policy
   =/  before  policy(trusted (my ~[[~bud ~[%web [%mcp 'kernel-browser']]]]))
   (expect !>(&((actor-changed:c before policy ~bud) (affected before policy dm))))
-++  test-removing-tlon-or-code-is-a-permission-change
+++  test-removing-tlon-is-a-permission-change
   =/  policy  policy
   =/  tlon  policy(trusted (my ~[[~bud ~[%web %tlon]]]))
-  =/  code  policy(trusted (my ~[[~bud ~[%web %code]]]))
-  =/  both  policy(trusted (my ~[[~bud ~[%web %tlon %code]]]))
   ;:  weld
       (expect !>((actor-changed:c tlon policy ~bud)))
-      (expect !>((actor-changed:c code policy ~bud)))
-      (expect !>((affected both policy dm)))
+      (expect !>((affected tlon policy dm)))
   ==
 ++  test-adding-another-grant-is-still-a-permission-change
   =/  policy  policy

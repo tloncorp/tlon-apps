@@ -33,6 +33,15 @@
   |=  event=@t
   ^-  ?
   =(unaddressed-prefix (end [3 (met 3 unaddressed-prefix)] event))
+::  A reaction's event id starts with .reaction-prefix, inside
+::  .unaddressed-prefix: the bot may leave it unanswered too, and the head
+::  tells its model it is a reaction.
+::
+++  reaction-prefix  (cat 3 unaddressed-prefix 'reaction/')
+++  reacted
+  |=  event=@t
+  ^-  ?
+  =(reaction-prefix (end [3 (met 3 reaction-prefix)] event))
 ::  +message-event: .event without .unaddressed-prefix
 ::
 ++  message-event
@@ -699,20 +708,20 @@
     active  (~(del by active.db) sid)
     outbox  (~(put by outbox.db) u.id publication)
   ==
-::  +finish-silent: settle the active input of .sid as completed with
+::  +finish-silent: settle the active input of .sid in .phase with
 ::  nothing to publish. It gets no outbox record.
 ::
 ++  finish-silent
-  |=  [db=state:hh sid=session-id:h]
+  |=  [db=state:hh sid=session-id:h phase=?(%completed %failed)]
   ^-  state:hh
   =/  id  (~(get by active.db) sid)
   ?~  id  db
   =/  observation  (need (~(get by observations.db) u.id))
   %=  db
-    observations  (~(put by observations.db) u.id observation(phase %completed))
+    observations  (~(put by observations.db) u.id observation(phase phase))
     active  (~(del by active.db) sid)
   ==
-::  +ended-silent: whether input .id was settled with nothing to publish.
+::  +ended-silent: whether input .id completed with nothing to publish.
 ::  Every other completed input has an outbox record.
 ::
 ++  ended-silent
@@ -926,10 +935,10 @@
   [db (reckon index.ledger db u.id)]
 ::
 ++  finish-silent-indexed
-  |=  [ledger=indexed:hh sid=session-id:h]
+  |=  [ledger=indexed:hh sid=session-id:h phase=?(%completed %failed)]
   ^-  indexed:hh
   =/  id  (~(get by active.db.ledger) sid)
-  =/  db  (finish-silent db.ledger sid)
+  =/  db  (finish-silent db.ledger sid phase)
   ?~  id  [db index.ledger]
   [db (reckon index.ledger db u.id)]
 ::

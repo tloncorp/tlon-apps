@@ -167,7 +167,10 @@ watch rather than polling publications.
 Publications carry `version`, `effectId`, `inputId`, `binding`, `hand`, `address`,
 `sessionId`, `capability`, `kind`, `text`, `status`, `worker`, `externalId`, and
 `attempt`, chronological `receipts`, and owner `resolutions`. One terminal publication is created per executed
-observation, with `effectId = inputId`. Kinds are `reply`, `failure`, or
+observation, with `effectId = inputId`, except that nothing is published when a
+scheduled prompt's turn settles silent, or when a Tlon turn on a channel message
+heard without a mention settles silent or fails. That observation still reaches a
+terminal phase; do not wait for its publication. Kinds are `reply`, `failure`, or
 `cancelled`. Failures expose a generic message, not internal diagnostics. A turn
 the loop guard halts, after four failing tool results in a row or 24 assistant
 turns since its input, is a `failure` whose message asks for a new message.
@@ -208,7 +211,9 @@ not pursuing delivery, not proof that an external message never appeared. It
 is terminal, disappears from the work outbox, and remains in the export audit.
 The Tlon hand also resolves its own claim to `abandoned`, at the claimed
 attempt and before sending anything, for a channel reply the bot chose not
-to give or a failure notice it need not post; [tlon.md](tlon.md) says when.
+to give, a failure notice it need not post, or a failure notice withheld from
+a channel for the owner's DM, each with its own reason; [tlon.md](tlon.md) says
+when.
 
 `health` flags claims or uncertain outcomes older than five minutes for
 inspection. It never expires or resends them. A generation fence protects

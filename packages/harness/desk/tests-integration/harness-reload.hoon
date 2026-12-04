@@ -23,7 +23,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  caz=(list card)  bind:m  (reload !>(*state-0))
+  ;<  caz=(list card)  bind:m  (reload !>(*current-state))
   (ex-equal !>((lent (watches caz))) !>(1))
 ++  test-reload-reopens-acp-and-leaves-retired-mirror
   %-  eval-mare
@@ -36,7 +36,7 @@
     =.  wex.b  (~(put by wex.b) [/acp/watch ~zod %acp] [& /v1/agent])
     =.  wex.b  (~(put by wex.b) [/harness-grub/sessions ~zod %harness-grub] [& /client/sessions])
     b
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  sessions.saved  (my ~[['peer--~nec' [~ 1]]])
   ;<  caz=(list card)  bind:m  (reload !>(saved))
   ;<  ~  bind:m  (ex-equal !>((lent (watches caz))) !>(1))
@@ -57,7 +57,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  now=@da  ~2026.9.12
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =/  args=json
     %-  pairs:enjs:format
     ~[['title' %s 'Reload fixture'] ['body' %s 'Already dispatched']]
@@ -86,11 +86,11 @@
   =/  emitted=(list card)  (weld loaded acked)
   ;<  ~  bind:m
     %+  ex-equal
-      !>(pending.workspace-notes:!<(state-0 after-load))
+      !>(pending.workspace-notes:!<(current-state after-load))
     !>(pending.workspace-notes.saved)
   ;<  ~  bind:m
     %+  ex-equal
-      !>(pending.workspace-notes:!<(state-0 after-ack))
+      !>(pending.workspace-notes:!<(current-state after-ack))
     !>(pending.workspace-notes.saved)
   ;<  ~  bind:m
     %+  ex-equal
@@ -104,11 +104,21 @@
 ::  scope and the pending memory capture. The active schedule is checked a
 ::  tick later, once every agent on the desk has loaded.
 ++  test-reload-keeps-populated-state
+  (expect-populated-reload !>(populated:up) expected-current:up)
+::  A save from before corpus records gained tool names and scope stats
+::  reloads with its scopes queued for rebuild and every other field intact.
+++  test-the-corpus-update-keeps-populated-state
+  (expect-populated-reload !>(head-4:up) expected-4:up)
+::  A save from before model settings became optional reloads as the
+::  corpus update does, its parked runner job included.
+++  test-the-model-settings-update-keeps-populated-state
+  (expect-populated-reload !>(populated-1:up) expected-4:up)
+++  expect-populated-reload
+  |=  [saved=vase e=current-state]
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  now=@da  ~2026.11.15
-  =/  e  expected-current:up
   =.  registry.runners.e
     (~(run by registry.runners.e) |=(r=runner:runner r(stream ~)))
   =.  wake.runners.e  `(add now ~s15)
@@ -119,7 +129,7 @@
   =.  barrier.knowledge.e  +(barrier.knowledge.e)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
   ;<  ~  bind:m  live-only
-  ;<  *  bind:m  (do-load head `!>(populated:up))
-  ;<  saved=vase  bind:m  get-save
-  (ex-same:up saved !>(e))
+  ;<  *  bind:m  (do-load head `saved)
+  ;<  reloaded=vase  bind:m  get-save
+  (ex-same:up reloaded !>(e))
 --

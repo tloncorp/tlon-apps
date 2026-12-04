@@ -18,14 +18,14 @@
     ==
   (create:schedule act ['fixture-chat' 'room' 'source' ~['alice'] &] ~ ~2026.9.9)
 ++  fixture
-  ^-  state-0
-  =/  s=state-0  *state-0
+  ^-  current-state
+  =/  s=current-state  *current-state
   =/  cfg  builtin-config:defaults
   =.  defaults.s  cfg(tools ~)
   =.  sessions.s
     %-  my
-    :~  ['source' [~[[%config-replaced defaults.s]] 1]]
-        ['schedule-0v1' [~[[%config-replaced defaults.s]] 2]]
+    :~  ['source' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['schedule-0v1' [~[[%config-replaced (pin:hl defaults.s)]] 2]]
     ==
   =.  bindings.hands.s
     %-  my
@@ -45,7 +45,7 @@
 ::  arrive on.
 ::
 ++  setup
-  |=  s=state-0
+  |=  s=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  prepare
@@ -55,7 +55,7 @@
 ::  does once every agent on the desk has loaded.
 ::
 ++  reload
-  |=  s=state-0
+  |=  s=current-state
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  =bowl  bind:m  get-bowl
@@ -68,13 +68,13 @@
 ::  the derivation of its ledger.
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  ledger=cage  bind:m  (got-peek /x/hand-state)
   ;<  index=cage  bind:m  (got-peek /x/hand-index)
   ;<  ~  bind:m  (ex-equal q.index !>((reindex:hd !<(state:hh q.ledger))))
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ++  do-frame
   |=  payload=@t
   =/  =update:v1:ac  [%messages 'fixture' %agent ~[[1 t0 payload]]]
@@ -97,7 +97,7 @@
         ['params' (pairs:enjs:format ~[['sessionId' %s sid]])]
     ==
   ;<  out=(list card)  bind:m  (do-frame payload)
-  ;<  next=state-0     bind:m  get-state
+  ;<  next=current-state     bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.next) sid)) !>(|))
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.next) 0v1)) !>(%cancelled))
   ;<  ~  bind:m  (ex-equal !>(enabled:(~(got by bindings.hands.next) 'schedule-0v1')) !>(|))
@@ -116,7 +116,7 @@
   =.  schedule-wake.s  `next.job
   ;<  ~                bind:m  prepare
   ;<  out=(list card)  bind:m  (do-load head `!>(s))
-  ;<  next=state-0     bind:m  get-state
+  ;<  next=current-state     bind:m  get-state
   ::  The saved wake is cancelled and exactly one fresh one is set, a tick
   ::  after the load.
   =/  at  next.job
@@ -155,7 +155,7 @@
     ?:  ?=([%gx @ %harness-tlon *] path)  ~
     `!>(|)
   ;<  out=(list card)  bind:m  (do-load head `!>(s))
-  ;<  next=state-0     bind:m  get-state
+  ;<  next=current-state     bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(schedules.next) !>(schedules.s))
   (ex-equal !>(schedule-wake.next) !>(`+(t0)))
 ++  timers
@@ -170,7 +170,7 @@
     %+  ~(put by sessions.s)
       'source'
     :*  :~  [%llm-requested 0 %turn]  [%input-admitted [%user 'Running input']]
-            [%config-replaced defaults.s]
+            [%config-replaced (pin:hl defaults.s)]
         ==
         1
     ==
@@ -183,7 +183,7 @@
   =.  queue.hands.s  ~[0v2]
   ;<  ~                bind:m  (setup s)
   ;<  out=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%delete 'source']))
-  ;<  next=state-0     bind:m  get-state
+  ;<  next=current-state     bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.next) 'source')) !>(|))
   ;<  ~  bind:m  (ex-equal !>(active.hands.next) !>(~))
   ;<  ~  bind:m  (ex-equal !>(queue.hands.next) !>(~))
@@ -197,7 +197,7 @@
   ^-  form:m
   =/  s  fixture
   =/  cfg  defaults.s(tools ~[%workspace])
-  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced cfg]] 1])
+  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced (pin:hl cfg)]] 1])
   =/  act=action:c
     :*  %add  0v2  'source-binding'  'alice'  %prompt
         %-  pairs:enjs:format
@@ -205,7 +205,7 @@
     ==
   ;<  ~             bind:m  (setup s)
   ;<  *             bind:m  (do-poke %harness-cron !>(`request:c`['fixture' act]))
-  ;<  next=state-0  bind:m  get-state
+  ;<  next=current-state  bind:m  get-state
   =/  v  (play:hl log:(~(got by sessions.next) 'schedule-0v2'))
   =/  has
     |=  text=tape
@@ -237,19 +237,19 @@
     %+  ~(put by sessions.s)
       'source'
     :*  :~  [%input-received [0v9 [%acp 'fixture'] `~zod ~ ~2026.9.9 [%user 'fixture']]]
-            [%config-replaced defaults.s]
+            [%config-replaced (pin:hl defaults.s)]
         ==
         1
     ==
   ;<  ~              bind:m  (setup s)
-  ;<  ready=state-0  bind:m  get-state
+  ;<  ready=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.ready) 0v1)) !>(%active))
   ::  From here any attempted scry, authority included, fails the step.
   ;<  ~                 bind:m  (set-scry-gate |=(path ~))
   ;<  ack=(list card)   bind:m  (do-agent /acp/ack [~zod %acp] [%poke-ack ~])
   ;<  read=(list card)  bind:m
     (do-frame '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}')
-  ;<  next=state-0      bind:m  get-state
+  ;<  next=current-state      bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(schedules.next) !>(schedules.ready))
   ;<  ~  bind:m  (ex-equal !>(schedule-wake.next) !>(schedule-wake.ready))
   ;<  ~  bind:m  (ex-equal !>((lent read)) !>(2))
@@ -270,7 +270,7 @@
   ;<  ~             bind:m  prepare
   ;<  ~             bind:m  (wait ~d1)
   ;<  *             bind:m  (do-load head `!>(s))
-  ;<  next=state-0  bind:m  get-state
+  ;<  next=current-state  bind:m  get-state
   =/  kept  (~(got by schedules.next) 0v1)
   ;<  ~  bind:m  (ex-equal !>(state.kept) !>(%active))
   ;<  ~  bind:m  (ex-equal !>(remaining.kept) !>(remaining.j))
@@ -281,18 +281,18 @@
   ^-  form:m
   =/  s  fixture
   =/  cfg  defaults.s(tools ~[%web %workspace])
-  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced cfg]] 1])
+  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced (pin:hl cfg)]] 1])
   =/  j  job
   =.  tools.j  ~[%web]
   =.  schedules.s  (my ~[[0v1 j]])
   ;<  ~             bind:m  (setup s)
-  ;<  next=state-0  bind:m  get-state
+  ;<  next=current-state  bind:m  get-state
   =.  sessions.next
     %+  ~(put by sessions.next)
       'source'
-    [~[[%config-replaced cfg(tools ~[%workspace])]] 1]
+    [~[[%config-replaced (pin:hl cfg(tools ~[%workspace]))]] 1]
   ;<  *                bind:m  (reload next)
-  ;<  revoked=state-0  bind:m  get-state
+  ;<  revoked=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.next) 0v1)) !>(%active))
   ;<  ~  bind:m  (ex-equal !>(tools:(~(got by schedules.next) 0v1)) !>(~[%web]))
   (ex-equal !>(state:(~(got by schedules.revoked) 0v1)) !>(%paused))
@@ -310,11 +310,11 @@
   =/  =request:c  ['edit' [%edit 0v1 (sham job) args]]
   ;<  ~                  bind:m  (setup s)
   ;<  *                  bind:m  (do-poke %harness-cron !>(request))
-  ;<  next=state-0       bind:m  get-state
+  ;<  next=current-state       bind:m  get-state
   ;<  *                  bind:m  (do-poke %harness-cron !>(request))
-  ;<  unchanged=state-0  bind:m  get-state
+  ;<  unchanged=current-state  bind:m  get-state
   ;<  *                  bind:m  (do-poke %harness-cron !>(`request:c`['delete' [%delete 0v1]]))
-  ;<  final=state-0      bind:m  get-state
+  ;<  final=current-state      bind:m  get-state
   ;<  ~  bind:m
     %+  ex-equal
       !>(prompt:(~(got by schedules.next) 0v1))
@@ -339,7 +339,7 @@
 ::  Load one job a day late, fire its wake and return what the head saved.
 ++  run-late
   |=  j=schedule:c
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   =/  s  fixture
   =.  schedules.s  (my ~[[0v1 j]])
@@ -348,7 +348,7 @@
   ;<  *             bind:m  (reload s)
   get-state
 ++  ran-once
-  |=  next=state-0
+  |=  next=current-state
   ^-  ?
   =/  runs
     %+  skim  ~(val by observations.hands.next)
@@ -358,7 +358,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  next=state-0  bind:m  (run-late unlimited-job)
+  ;<  next=current-state  bind:m  (run-late unlimited-job)
   =/  j  (~(got by schedules.next) 0v1)
   ;<  ~  bind:m  (ex-equal !>((ran-once next)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(state.j) !>(%active))
@@ -370,7 +370,7 @@
   ^-  form:m
   =/  saved  `schedule:c`job
   =.  remaining.saved  `1
-  ;<  next=state-0  bind:m  (run-late saved)
+  ;<  next=current-state  bind:m  (run-late saved)
   =/  j  (~(got by schedules.next) 0v1)
   ;<  ~  bind:m  (ex-equal !>((ran-once next)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(state.j) !>(%complete))
@@ -396,13 +396,13 @@
   ;<  open=json          bind:m  cron-remaining
   ;<  *                  bind:m
     (do-poke %harness-cron !>(`request:c`['add-count' [%edit 0v1 (sham j) counted]]))
-  ;<  limited=state-0    bind:m  get-state
+  ;<  limited=current-state    bind:m  get-state
   =/  lj  (~(got by schedules.limited) 0v1)
   ;<  shown=json         bind:m  cron-remaining
   ;<  *                  bind:m
     %-  do-poke
     [%harness-cron !>(`request:c`['drop-count' [%edit 0v1 (sham lj) (pairs:enjs:format base)]])]
-  ;<  unlimited=state-0  bind:m  get-state
+  ;<  unlimited=current-state  bind:m  get-state
   =/  uj  (~(got by schedules.unlimited) 0v1)
   ;<  hidden=json        bind:m  cron-remaining
   ;<  ~  bind:m  (ex-equal !>(open) !>(`json`~))
@@ -419,9 +419,9 @@
   =.  schedules.s  (my ~[[0v1 unlimited-job]])
   ;<  ~                  bind:m  (setup s)
   ;<  *                  bind:m  (do-poke %harness-cron !>(`request:c`['cancel' [%cancel 0v1]]))
-  ;<  cancelled=state-0  bind:m  get-state
+  ;<  cancelled=current-state  bind:m  get-state
   ;<  *                  bind:m  (do-poke %harness-cron !>(`request:c`['clear' [%clear 0v1]]))
-  ;<  cleared=state-0    bind:m  get-state
+  ;<  cleared=current-state    bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.cancelled) 0v1)) !>(%cancelled))
   (ex-equal !>(schedules.cleared) !>(~))
 ::  A schedule's run gets a binding of its own, and a ledger past 256
@@ -450,14 +450,14 @@
     ==
   ;<  ~               bind:m  (setup s)
   ;<  *               bind:m  (do-poke %harness-cron !>((add 0v2)))
-  ;<  added=state-0   bind:m  get-state
+  ;<  added=current-state   bind:m  get-state
   ;<  *               bind:m  (do-poke %harness-cron !>(`request:c`['cancel' [%cancel 0v2]]))
   ;<  *               bind:m  (do-poke %harness-cron !>(`request:c`['clear' [%clear 0v2]]))
-  ;<  cleared=state-0  bind:m  get-state
+  ;<  cleared=current-state  bind:m  get-state
   ;<  *               bind:m  (do-poke %harness-cron !>((add 0v3)))
-  ;<  again=state-0   bind:m  get-state
+  ;<  again=current-state   bind:m  get-state
   =/  enabled
-    |=  [next=state-0 id=@t]
+    |=  [next=current-state id=@t]
     (bind (~(get by bindings.hands.next) id) |=(b=binding:hh enabled.b))
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.added) 0v2)) !>(%active))
   ;<  ~  bind:m  (ex-equal !>((enabled added 'schedule-0v2')) !>(`&))
@@ -474,7 +474,7 @@
   |=  =card
   ^-((unit http-card:renew) ?:(?=([%pass [%llm *] %arvo %i %request *] card) `card ~))
 ++  failed-fixture
-  ^-  state-0
+  ^-  current-state
   =/  s  fixture
   =/  j  job
   =.  last.j  `0v9
@@ -492,7 +492,7 @@
         [%llm-completed 1 %tool-calls [0 0] [%assistant '' ~[['status' 'current_time' '{}']]]]
         [%llm-requested 1 %turn]
         [%input-received input]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   =.  sessions.s  (~(put by sessions.s) run-sid.j [log 3])
   =.  provider-keys.s  (my ~[['openai-device' 'current-subscription-token']])
@@ -514,7 +514,7 @@
   =/  =request:c  ['retry' [%retry 0v1 0v9]]
   ;<  ~                      bind:m  (setup s)
   ;<  retried=(list card)    bind:m  (do-poke %harness-cron !>(request))
-  ;<  next=state-0           bind:m  get-state
+  ;<  next=current-state           bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((lent (requests retried))) !>(1))
   =/  http  (snag 0 (requests retried))
   ;<  duplicate=(list card)  bind:m  (do-poke %harness-cron !>(request))
@@ -527,11 +527,11 @@
         ==
     ==
   ;<  *                bind:m  (do-arvo wire.http [%iris %http-response success])
-  ;<  final=state-0    bind:m  get-state
+  ;<  final=current-state    bind:m  get-state
   =/  j  (~(got by schedules.final) 0v1)
   =/  publication  (~(got by outbox.hands.final) (need last.j))
   ;<  *                bind:m  (do-arvo wire.http [%iris %http-response success])
-  ;<  repeated=state-0  bind:m  get-state
+  ;<  repeated=current-state  bind:m  get-state
   ;<  ~  bind:m
     %+  ex-equal
       !>  %+  lien
@@ -563,19 +563,21 @@
 ::
 ++  rerun-with
   |=  [url=(unit @t) fallbacks=(list model-choice:h) stream=@t]
-  =/  m  (mare ,[sent=@t final=state-0])
+  =/  m  (mare ,[sent=@t final=current-state])
   ^-  form:m
   =/  s  failed-fixture
   =.  provider-keys.s  (~(put by provider-keys.s) 'openrouter' 'fixture-key')
+  ::  A session records no key; the provider store holds it.
+  =.  provider-keys.s  (~(put by provider-keys.s) 'anthropic' 'fixture-key')
   =/  cfg
     %=  defaults.s
-      url  (fall url device-url:auth)  model  'fixture-model'  key  'fixture-key'
+      url  (fall url device-url:auth)  model  'fixture-model'
       fallbacks  fallbacks
     ==
   =/  session  (~(got by sessions.s) 'schedule-0v1')
   =?  sessions.s  ?=(^ url)
     %+  ~(put by sessions.s)  'schedule-0v1'
-    session(log (snoc (snip log.session) [%config-replaced cfg]))
+    session(log (snoc (snip log.session) [%config-replaced (pin:hl cfg)]))
   ;<  ~                    bind:m  (setup s)
   ;<  retried=(list card)  bind:m
     (do-poke %harness-cron !>(`request:c`['retry' [%retry 0v1 0v9]]))
@@ -583,13 +585,13 @@
   =/  answer=client-response:iris
     [%finished [200 ~] `['text/event-stream' (as-octs:mimes:html stream)]]
   ;<  *              bind:m  (do-arvo wire.http [%iris %http-response answer])
-  ;<  final=state-0  bind:m  get-state
+  ;<  final=current-state  bind:m  get-state
   (pure:m [q:(need body.request.http) final])
 ::  The run .final settled last: its phase, whether it has an outbox record,
 ::  and whether it still keeps its schedule busy.
 ::
 ++  settled
-  |=  final=state-0
+  |=  final=current-state
   ^-  [phase=phase:hh published=? busy=?]
   =/  j  (~(got by schedules.final) 0v1)
   =/  input  (need last.j)
@@ -604,7 +606,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"NO_REPLY"}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":2}}}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun ~ stream)
   ;<  ~  bind:m
     (ex-equal !>(?=(^ (find "If this run has nothing to deliver" (trip sent)))) !>(&))
   (ex-equal !>((settled final)) !>(silent-run))
@@ -614,7 +616,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":0}}}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun ~ stream)
   (ex-equal !>((settled final)) !>(silent-run))
 ::  No text at the output limit is not a choice to stay quiet: the run
 ::  settles as it did before, with its blank reply in the outbox.
@@ -625,7 +627,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"type":"response.incomplete","response":{"usage":{"input_tokens":30,"output_tokens":0}}}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun ~ stream)
   =/  j  (~(got by schedules.final) 0v1)
   =/  publication  (~(got by outbox.hands.final) (need last.j))
   (ex-equal !>([kind body]:publication) !>([%reply '']))
@@ -637,7 +639,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"No."}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":2}}}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun ~ stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun ~ stream)
   =/  j  (~(got by schedules.final) 0v1)
   =/  publication  (~(got by outbox.hands.final) (need last.j))
   ;<  ~  bind:m  (ex-equal !>(phase:(settled final)) !>(%failed))
@@ -672,7 +674,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun `chat-url stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun `chat-url stream)
   (ex-equal !>((settled final)) !>(silent-run))
 ::  A clean empty answer is the run's answer, not a provider fault: it
 ::  settles silent without asking a fallback model.
@@ -683,7 +685,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m
+  ;<  [sent=@t final=current-state]  bind:m
     (rerun-with `chat-url ~[['openrouter' 'backup']] stream)
   (ex-equal !>((settled final)) !>(silent-run))
 ++  test-a-scheduled-anthropic-answer-that-ends-with-no-text-is-not-published
@@ -692,7 +694,7 @@
   ^-  form:m
   =/  answer=@t
     '{"type":"message","content":[],"stop_reason":"end_turn","usage":{"input_tokens":30,"output_tokens":0}}'
-  ;<  [sent=@t final=state-0]  bind:m
+  ;<  [sent=@t final=current-state]  bind:m
     (rerun `'https://api.anthropic.com/v1/messages' answer)
   (ex-equal !>((settled final)) !>(silent-run))
 ++  test-a-scheduled-chat-stream-cut-off-with-no-text-still-publishes-its-failure
@@ -701,7 +703,7 @@
   ^-  form:m
   =/  stream=@t
     'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\0a\0a'
-  ;<  [sent=@t final=state-0]  bind:m  (rerun `chat-url stream)
+  ;<  [sent=@t final=current-state]  bind:m  (rerun `chat-url stream)
   =/  j  (~(got by schedules.final) 0v1)
   =/  publication  (~(got by outbox.hands.final) (need last.j))
   ;<  ~  bind:m  (ex-equal !>(phase:(settled final)) !>(%failed))
@@ -724,12 +726,12 @@
   ;<  ~                    bind:m  (setup s)
   ;<  retried=(list card)  bind:m
     (do-poke %harness-cron !>(`request:c`['retry' [%retry 0v1 0v9]]))
-  ;<  final=state-0        bind:m  get-state
+  ;<  final=current-state        bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((requests retried)) !>(~))
   (ex-equal !>(last:(~(got by schedules.final) 0v1)) !>(`0v9))
 ++  tool-fixture
   |=  [name=@t args=@t actor=@t]
-  ^-  state-0
+  ^-  current-state
   =/  s  fixture
   =/  job  job
   =/  cfg  defaults.s
@@ -741,7 +743,7 @@
   =/  log=(list event:h)
     :~  [%tool-requested-2 4 'control' name]
         [%llm-completed 3 %tool-calls [0 0] [%assistant '' ~[call]]]  [%llm-requested 3 %turn]
-        [%input-received input]  [%config-replaced cfg]
+        [%input-received input]  [%config-replaced (pin:hl cfg)]
     ==
   =.  sessions.s  (~(put by sessions.s) 'source' [log 4])
   =.  observations.hands.s
@@ -790,9 +792,9 @@
   ?~  cases  (pure:m ~)
   =/  args  '{"id":"0v2","revision":"0v0","input":"0v9","args":{}}'
   ;<  ~                bind:m  (setup (tool-fixture name.i.cases args actor.i.cases))
-  ;<  before=state-0   bind:m  get-state
+  ;<  before=current-state   bind:m  get-state
   ;<  out=(list card)  bind:m  (do-tool name.i.cases args)
-  ;<  next=state-0     bind:m  get-state
+  ;<  next=current-state     bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(schedules.next) !>(schedules.before))
   ;<  ~  bind:m  (ex-equal !>((requests out)) !>(~))
   (tools-refused t.cases)
@@ -803,7 +805,7 @@
   =/  args  '{"id":"0v1"}'
   ;<  ~             bind:m  (setup (tool-fixture 'cron_delete' args 'alice'))
   ;<  *             bind:m  (do-tool 'cron_delete' args)
-  ;<  next=state-0  bind:m  get-state
+  ;<  next=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((~(has by schedules.next) 0v1)) !>(|))
   ;<  ~  bind:m  (ex-equal !>((~(has by schedules.next) 0v2)) !>(&))
   (ex-equal !>((~(has by schedules.next) 0v3)) !>(&))
@@ -856,7 +858,7 @@
 ::
 ++  tlon-fixture
   |=  [actor=@p address=@t name=@t args=@t jobs=(map @uv schedule:c)]
-  ^-  state-0
+  ^-  current-state
   =/  s  fixture
   =/  who  (scot %p actor)
   =/  call=tool-call:h  ['control' name args]
@@ -867,7 +869,7 @@
   =/  log=(list event:h)
     :~  [%tool-requested-2 4 'control' name]
         [%llm-completed 3 %tool-calls [0 0] [%assistant '' ~[call]]]  [%llm-requested 3 %turn]
-        [%input-received input]  [%config-replaced defaults.s]
+        [%input-received input]  [%config-replaced (pin:hl defaults.s)]
     ==
   =.  sessions.s  (~(put by sessions.s) 'source' [log 4])
   =.  bindings.hands.s
@@ -881,7 +883,7 @@
   =.  schedules.s  jobs
   s
 ++  tlon-setup
-  |=  [s=state-0 lanes=(map @t lane)]
+  |=  [s=current-state lanes=(map @t lane)]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -935,7 +937,7 @@
   (ex-offered & ~bus room `~[%cron %tlon-read %tlon-write])
 ++  test-a-ceiling-without-cron-is-not-offered-scheduling-and-calls-are-refused
   %-  eval-mare
-  =/  ceiling  `(list tool-grant:h)`~[%admin %tlon %web %code %tlon-read %tlon-write]
+  =/  ceiling  `(list tool-grant:h)`~[%admin %tlon %web %tlon-read %tlon-write]
   ;<  ~  bind:(mare ,~)  (ex-offered | ~nec room `ceiling)
   (ex-refused room `ceiling refused-calls)
 ++  test-trusted-ship-is-not-offered-scheduling-in-channel-thread
@@ -958,9 +960,9 @@
   =/  s
     (tlon-fixture ~bus address name.i.cases args.i.cases (my ~[[0v1 (tlon-job ~bus address)]]))
   ;<  ~                bind:m  (tlon-setup s (my ~[['source' (tlon-lane ~bus address ceiling)]]))
-  ;<  before=state-0   bind:m  get-state
+  ;<  before=current-state   bind:m  get-state
   ;<  out=(list card)  bind:m  (do-tool name.i.cases args.i.cases)
-  ;<  next=state-0     bind:m  get-state
+  ;<  next=current-state     bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>([name.i.cases schedules.next]) !>([name.i.cases schedules.before]))
   ;<  ~  bind:m
     %+  ex-equal
@@ -992,7 +994,7 @@
   =/  add  '{"schedule":"0 9 * * *","timezone":"UTC","prompt":"Owner work","runs":"3"}'
   ;<  ~              bind:m  (tlon-setup (tlon-fixture ~nec address 'cron_add' add ~) lanes)
   ;<  *              bind:m  (do-tool 'cron_add' add)
-  ;<  added=state-0  bind:m  get-state
+  ;<  added=current-state  bind:m  get-state
   =/  created  ~(val by schedules.added)
   ;<  ~  bind:m
     %+  ex-equal
@@ -1016,13 +1018,13 @@
   ;<  ~  bind:m
     (tlon-setup (tlon-fixture ~nec address 'cron_update' update (my ~[[0v1 job]])) lanes)
   ;<  *                bind:m  (do-tool 'cron_update' update)
-  ;<  updated=state-0  bind:m  get-state
+  ;<  updated=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(prompt:(~(got by schedules.updated) 0v1)) !>('Changed work'))
   =/  remove  '{"id":"0v1"}'
   ;<  ~  bind:m
     (tlon-setup (tlon-fixture ~nec address 'cron_remove' remove (my ~[[0v1 job]])) lanes)
   ;<  *                bind:m  (do-tool 'cron_remove' remove)
-  ;<  removed=state-0  bind:m  get-state
+  ;<  removed=current-state  bind:m  get-state
   (ex-equal !>(state:(~(got by schedules.removed) 0v1)) !>(%cancelled))
 ++  test-owner-manages-schedules-in-dm
   %-  eval-mare
@@ -1046,7 +1048,7 @@
   =/  act=action:c  [%add 0v5 'source-binding' '~nec' %prompt args]
   ;<  ~               bind:m  (tlon-setup (tlon-fixture ~nec room 'calculate' '{}' ~) lanes)
   ;<  *               bind:m  (do-poke %harness-cron !>(`request:c`['native' act]))
-  ;<  native=state-0  bind:m  get-state
+  ;<  native=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.native) 0v5)) !>(%active))
   =/  payload
     %-  en:json:html
@@ -1059,7 +1061,7 @@
         ==
     ==
   ;<  *            bind:m  (do-frame payload)
-  ;<  acp=state-0  bind:m  get-state
+  ;<  acp=current-state  bind:m  get-state
   (ex-equal !>(state:(~(got by schedules.acp) 0v6)) !>(%active))
 ::  The owner's own methods cannot create a Tlon job for another actor.
 ::
@@ -1076,7 +1078,7 @@
   =/  act=action:c  [%add 0v5 'source-binding' '~bus' %prompt args]
   ;<  ~                bind:m  (tlon-setup (tlon-fixture ~bus bus-dm 'calculate' '{}' ~) lanes)
   ;<  out=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['native' act]))
-  ;<  next=state-0     bind:m  get-state
+  ;<  next=current-state     bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((~(has by schedules.next) 0v5)) !>(|))
   ;<  ~  bind:m
     %+  ex-equal
@@ -1093,7 +1095,7 @@
         ==
     ==
   ;<  sent=(list card)  bind:m  (do-frame payload)
-  ;<  acp=state-0       bind:m  get-state
+  ;<  acp=current-state       bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((~(has by schedules.acp) 0v6)) !>(|))
   ;<  ~  bind:m
     %+  ex-equal
@@ -1136,12 +1138,12 @@
   =.  bindings.hands.s  (~(put by bindings.hands.s) 'bridge-binding' bridge)
   ;<  ~               bind:m  (tlon-setup s lanes)
   ;<  *               bind:m  (do-poke %harness-cron !>(`request:c`['native' act]))
-  ;<  shared=state-0  bind:m  get-state
+  ;<  shared=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((~(has by schedules.shared) 0v5)) !>(|))
   =.  bindings.hands.s  (my ~[['bridge-binding' bridge]])
   ;<  ~             bind:m  (tlon-setup s lanes)
   ;<  *             bind:m  (do-poke %harness-cron !>(`request:c`['native' act]))
-  ;<  only=state-0  bind:m  get-state
+  ;<  only=current-state  bind:m  get-state
   (ex-equal !>(state:(~(got by schedules.only) 0v5)) !>(%active))
 ++  cron-result
   |=  cards=(list card)
@@ -1155,16 +1157,16 @@
 ::
 ++  fresh-fixture
   |=  address=@t
-  ^-  state-0
+  ^-  current-state
   =/  s  fixture
-  =.  sessions.s  (my ~[['source' [~[[%config-replaced builtin-config:defaults]] 1]]])
+  =.  sessions.s  (my ~[['source' [~[[%config-replaced (pin:hl builtin-config:defaults)]] 1]]])
   =.  bindings.hands.s  (my ~[['source-binding' ['tlon' address 'source' ~['*'] &]]])
   s
 ::  .speaker's first message in that conversation, already answered.
 ::
 ++  first-message
-  |=  [s=state-0 address=@t speaker=@p at=@da]
-  ^-  state-0
+  |=  [s=current-state address=@t speaker=@p at=@da]
+  ^-  current-state
   =/  who  (scot %p speaker)
   =/  input=admitted-input:h
     :*  0v8  [%hand 'source-binding' 'tlon' address 'human-request' who]  ~
@@ -1180,9 +1182,9 @@
 ::  Fire the schedule wake the head has armed.
 ::
 ++  fire-wake
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
-  ;<  armed=state-0  bind:m  get-state
+  ;<  armed=current-state  bind:m  get-state
   =/  at  (need schedule-wake.armed)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
   ;<  *  bind:m  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
@@ -1202,13 +1204,13 @@
   ;<  ~  bind:m  (tlon-setup (fresh-fixture address) lanes)
   ;<  added=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['fresh' add]))
   ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] (cron-result added))) !>(&))
-  ;<  created=state-0  bind:m  get-state
+  ;<  created=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.created) 0v1)) !>(%active))
   ::  Loading wakes a tick later for upkeep; the job's own wake follows.
-  ;<  woken=state-0  bind:m  fire-wake
+  ;<  woken=current-state  bind:m  fire-wake
   =/  first  (~(got by schedules.woken) 0v1)
-  ;<  ran=state-0  bind:m
-    ?^  last.first  (pure:(mare ,state-0) woken)
+  ;<  ran=current-state  bind:m
+    ?^  last.first  (pure:(mare ,current-state) woken)
     fire-wake
   =/  job  (~(got by schedules.ran) 0v1)
   ;<  ~  bind:m  (ex-equal !>([state reason]:job) !>([%active '']))
@@ -1220,8 +1222,57 @@
     !>(&)
   ;<  =bowl  bind:m  get-bowl
   ;<  *  bind:m  (reload (first-message ran address speaker now.bowl))
-  ;<  spoken=state-0  bind:m  get-state
+  ;<  spoken=current-state  bind:m  get-state
   (ex-equal !>([state reason]:(~(got by schedules.spoken) 0v1)) !>([%active '']))
+::  A schedule's run conversation copies its source's record. From a source
+::  that uses the default model, its runs use the default in force when they
+::  start; from one with a model of its own, they keep that model. Gives the
+::  model of the request its first run dispatches.
+::
+++  run-model-after-a-default-change
+  |=  own=session-config:h
+  =/  m  (mare ,@t)
+  ^-  form:m
+  =/  args=json
+    %-  pairs:enjs:format
+    ~[['schedule' %s '0 * * * *'] ['timezone' %s 'UTC'] ['prompt' %s 'Hourly digest']]
+  =/  add=action:c  [%add 0v1 'source-binding' '~nec' %prompt args]
+  =/  s  (fresh-fixture room)
+  =.  sessions.s  (my ~[['source' [~[[%config-replaced own]] 1]]])
+  =.  provider-keys.s
+    (~(gas by provider-keys.s) ~[['openai-device' 'fixture-token'] ['openai-account' 'fixture-account']])
+  ;<  ~  bind:m  (tlon-setup s (my ~[['source' (tlon-lane ~nec room ~)]]))
+  ;<  added=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['fresh' add]))
+  ?>  ?=([~ %& *] (cron-result added))
+  =/  later  builtin-config:defaults
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults later(model 'later-default')]))
+  ::  Loading wakes a tick later for upkeep; the job's own wake follows.
+  =/  wakes=@ud  3
+  |-  ^-  form:m
+  ?:  =(0 wakes)  |=(state |+~[leaf+"the schedule dispatched no request"])
+  ;<  armed=current-state  bind:m  get-state
+  =/  at  (need schedule-wake.armed)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
+  ;<  woken=(list card)  bind:m  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
+  =/  sent  (requests woken)
+  ?~  sent  $(wakes (dec wakes))
+  =/  body  (need (de:json:html q:(need body.request.i.sent)))
+  ?>  ?=(%o -.body)
+  (pure:m (so:dejs:format (~(got by p.body) 'model')))
+++  test-a-schedule-from-a-following-conversation-runs-on-the-default-in-force
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  base  builtin-config:defaults
+  ;<  model=@t  bind:m  (run-model-after-a-default-change [~ system.base tools.base])
+  (ex-equal !>(model) !>('later-default'))
+++  test-a-schedule-from-a-conversation-with-its-own-model-keeps-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  base  builtin-config:defaults
+  ;<  model=@t  bind:m  (run-model-after-a-default-change (pin:hl base(model 'own-model')))
+  (ex-equal !>(model) !>('own-model'))
 ++  test-a-schedule-from-a-tlon-channel-with-no-input-runs-and-survives-its-first-message
   %-  eval-mare
   (survives-first-message room ~bus)
@@ -1230,12 +1281,13 @@
   (survives-first-message owner-dm ~nec)
 ::  A schedule made in the owner's DM before his first message there, as a
 ::  Steward create into a DM the hand has just opened is, saves the tools of
-::  a conversation nobody administers yet: neither %skill-write nor %author.
-::  One made after his message saves both. The narrower set stays within
-::  his live grants once he writes, so his message does not pause the job
-::  (the test above), and it runs without those two tools.
+::  a conversation nobody administers yet: no %skill-write. One made after
+::  his message saves it. The narrower set stays within his live grants once
+::  he writes, so his message does not pause the job (the test above), and it
+::  runs without that tool. Neither saves a family a Tlon conversation is not
+::  offered.
 ::
-++  test-a-schedule-made-before-the-owners-first-dm-message-saves-neither-skill-write-nor-author
+++  test-a-dm-schedule-saves-skill-write-only-after-the-owners-first-message-and-no-trimmed-family
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -1245,19 +1297,23 @@
   =/  add=action:c  [%add 0v1 'source-binding' '~nec' %prompt args]
   =/  lanes  (my ~[['source' (tlon-lane ~nec owner-dm ~)]])
   =/  saved
-    |=  s=state-0
+    |=  s=current-state
     =/  m  (mare ,(list tool-grant:h))
     ^-  form:m
     ;<  ~  bind:m  (tlon-setup s lanes)
     ;<  *  bind:m  (do-poke %harness-cron !>(`request:c`['fresh' add]))
-    ;<  made=state-0  bind:m  get-state
+    ;<  made=current-state  bind:m  get-state
     (pure:m tools:(~(got by schedules.made) 0v1))
   ;<  narrow=(list tool-grant:h)  bind:m  (saved (fresh-fixture owner-dm))
   ;<  wide=(list tool-grant:h)  bind:m
     (saved (first-message (fresh-fixture owner-dm) owner-dm ~nec t0))
   =/  has  |=([tools=(list tool-grant:h) tool=tool-grant:h] ?=(^ (find ~[tool] tools)))
-  ;<  ~  bind:m  (ex-equal !>([(has narrow %skill-write) (has narrow %author)]) !>([| |]))
-  ;<  ~  bind:m  (ex-equal !>([(has wide %skill-write) (has wide %author)]) !>([& &]))
+  =/  trimmed
+    |=  tools=(list tool-grant:h)
+    %+  lien  tools
+    |=(g=tool-grant:h |(?=([%clay *] g) =(%author g) =(%peers g) =(%workspace g)))
+  ;<  ~  bind:m  (ex-equal !>([(has narrow %skill-write) (has wide %skill-write)]) !>([| &]))
+  ;<  ~  bind:m  (ex-equal !>([(trimmed narrow) (trimmed wide)]) !>([| |]))
   %+  ex-equal  !>((skip narrow |=(tool=tool-grant:h (has wide tool))))
   !>(`(list tool-grant:h)`~)
 ::  A Tlon job whose actor is not the owner must not run, and shows as paused
@@ -1277,10 +1333,10 @@
   =/  gone  bus(binding 'gone-binding', run-sid 'schedule-0v3')
   =.  sessions.s
     %-  my
-    :~  ['bus-source' [~[[%config-replaced defaults.s]] 1]]
-        ['nec-source' [~[[%config-replaced defaults.s]] 1]]
-        ['schedule-0v1' [~[[%config-replaced defaults.s]] 1]]
-        ['schedule-0v2' [~[[%config-replaced defaults.s]] 1]]
+    :~  ['bus-source' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['nec-source' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['schedule-0v1' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['schedule-0v2' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
     ==
   =.  bindings.hands.s
     %-  my
@@ -1299,7 +1355,7 @@
   ;<  ~  bind:m  (set-scry-gate (tlon-scry lanes))
   ;<  ~  bind:m  (wait ~d1)
   ;<  *  bind:m  (reload s)
-  ;<  next=state-0  bind:m  get-state
+  ;<  next=current-state  bind:m  get-state
   =/  ran
     |=  run=@t
     (lien ~(val by observations.hands.next) |=(o=observation:hh =(run binding.o)))
@@ -1315,18 +1371,25 @@
     !>('Source hand or conversation authority changed; explicit rescheduling is required')
   ;<  ~  bind:m  (ex-equal !>(remaining:(~(got by schedules.next) 0v1)) !>(remaining.bus))
   (ex-equal !>((ran 'schedule-0v1')) !>(|))
-::  The owner's DM schedule and reminder carry %code among their saved grants,
-::  and their source conversation does not grant it. A scheduled run never
-::  holds %code, so both stay active and the schedule still runs.
+::  A conversation's saved config can still list the retired %code grant, so
+::  a schedule made there after the upgrade saves it. The owner's DM schedule
+::  and reminder carry it and their source conversation no longer does; both
+::  stay active and the schedule still runs. Their saved grants also hold the
+::  families a Tlon conversation is not offered; the run is still offered them.
 ::
-++  test-saved-code-does-not-pause
+++  test-an-owners-dm-schedule-saved-with-retired-code-and-trimmed-families-stays-active-and-runs-with-them
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ::  What the owner's DM turn holds when its conversation grants %code.
+  ::  What the owner's DM turn held when its conversation listed %code, and
+  ::  the run configuration a schedule created from it saved.
   =/  held=(list tool-grant:h)
     :~  [%clay ~]  %web  %curl  %skills  %skill-write  %author  %subagents  %peers  %corpus
         %workspace  %code  %tlon  %tlon-read  %tlon-write  %admin  %cron
+    ==
+  =/  run=(list tool-grant:h)
+    :~  [%clay ~]  %web  %curl  %skills  %skill-write  %author  %peers  %corpus  %workspace
+        %tlon  %tlon-read  %tlon-write
     ==
   =/  work  (tlon-job ~nec owner-dm)
   =.  tools.work  held
@@ -1337,82 +1400,129 @@
       ==
     (create:schedule act ['tlon' owner-dm 'source' ~['~nec'] &] held t0)
   =/  s  (tlon-fixture ~nec owner-dm 'calculate' '{}' (my ~[[0v1 work] [0v2 note]]))
-  =.  sessions.s  (~(put by sessions.s) 'schedule-0v2' [~[[%config-replaced defaults.s]] 1])
+  =.  s  (with-tools (routed s) 'schedule-0v1' run)
+  =.  sessions.s  (~(put by sessions.s) 'schedule-0v2' [~[[%config-replaced (pin:hl defaults.s)]] 1])
   =.  bindings.hands.s
     (~(put by bindings.hands.s) 'schedule-0v2' ['tlon' owner-dm 'schedule-0v2' ~['~nec'] &])
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
   ;<  ~  bind:m  (set-scry-gate (tlon-scry (my ~[['source' (tlon-lane ~nec owner-dm ~)]])))
   ;<  ~  bind:m  (wait ~d1)
-  ;<  *  bind:m  (reload s)
-  ;<  next=state-0  bind:m  get-state
+  ;<  ran=(list card)  bind:m  (reload s)
+  ;<  next=current-state  bind:m  get-state
   =/  kept  |=(id=@uv [state reason]:(~(got by schedules.next) id))
   ;<  ~  bind:m  (ex-equal !>((kept 0v1)) !>([%active '']))
   ;<  ~  bind:m  (ex-equal !>((kept 0v2)) !>([%active '']))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>  %+  lien  ~(val by observations.hands.next)
+          |=(o=observation:hh =('schedule-0v1' binding.o))
+    !>(&)
+  =/  offered  (catalog ran)
   %+  ex-equal
-    !>  %+  lien  ~(val by observations.hands.next)
-        |=(o=observation:hh =('schedule-0v1' binding.o))
-  !>(&)
+    !>((turn `(list @t)`~['read_desk_file' 'propose_skill' 'ask_peer' 'workspace'] (cury offers offered)))
+  !>(~[& & & &])
+::  A channel schedule whose saved grants hold the families a Tlon
+::  conversation is not offered stays active while its source grants them,
+::  and pauses once the source stops granting one.
+::
+++  test-a-channel-schedule-with-trimmed-families-pauses-only-when-its-source-revokes-one
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved=(list tool-grant:h)
+    :~  [%clay ~]  %web  %skills  %peers  %corpus  %workspace  %tlon  %tlon-read  %tlon-write
+    ==
+  =/  after
+    |=  granted=(list tool-grant:h)
+    =/  m  (mare ,[@tas @t])
+    ^-  form:m
+    =/  work  (tlon-job ~nec room)
+    =.  tools.work  saved
+    =/  s  (with-tools (tlon-fixture ~nec room 'calculate' '{}' (my ~[[0v1 work]])) 'source' granted)
+    ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+    ;<  ~  bind:m  (set-scry-gate (tlon-scry (my ~[['source' (tlon-lane ~nec room ~)]])))
+    ;<  ~  bind:m  (wait ~d1)
+    ;<  *  bind:m  (reload s)
+    ;<  next=current-state  bind:m  get-state
+    (pure:m [state reason]:(~(got by schedules.next) 0v1))
+  ;<  live=[@tas @t]  bind:m  (after saved)
+  ;<  revoked=[@tas @t]  bind:m  (after (skip saved |=(g=tool-grant:h =(%peers g))))
+  (ex-equal !>([live -.revoked]) !>([[%active ''] %paused]))
+::  .s with .sid's configuration replaced by its Defaults granting .tools.
+::
+++  with-tools
+  |=  [s=current-state sid=@t tools=(list tool-grant:h)]
+  ^-  current-state
+  =/  found  (~(got by sessions.s) sid)
+  =.  log.found  (snoc (snip log.found) [%config-replaced (pin:hl defaults.s(tools tools))])
+  s(sessions (~(put by sessions.s) sid found))
+::  .s with its Defaults on a provider it has a key for, so that a turn
+::  sends a request.
+::
+++  routed
+  |=  s=current-state
+  ^-  current-state
+  =.  provider-keys.s  (my ~[['openrouter' 'fixture-key']])
+  s(url.defaults 'https://openrouter.ai/api/v1/chat/completions')
+::  Tool names of the first provider request among .cards.
+::
+++  catalog
+  |=  cards=(list card)
+  ^-  (list @t)
+  =/  sent  (requests cards)
+  ?~  sent  ~
+  =,  dejs:format
+  %.  (need (de:json:html q:(need body.request.i.sent)))
+  (ot ~[tools+(ar (ot ~[function+(ot ~[name+so])]))])
+++  offers
+  |=  [names=(list @t) name=@t]
+  ^-  ?
+  ?=(^ (find ~[name] names))
 ::  A conversation, and a subagent started from it, stay inside the hand's
-::  ceiling. The hand's ceiling for another actor carries neither %tlon nor
-::  %code (harness-tlon-authority); here the head is given one, and the
-::  owner's conversation none.
+::  ceiling. The hand's ceiling for another actor does not carry %tlon
+::  (harness-tlon-authority); here the head is given one, and the owner's
+::  conversation none.
 ::
 ++  delegated-tools
   |=  [actor=@p address=@t ceiling=(unit (list tool-grant:h))]
-  =/  m  (mare ,[parent=(list tool-grant:h) child=(list tool-grant:h)])
+  =/  m  (mare ,[parent=(list tool-grant:h) child=(list @t)])
   ^-  form:m
-  =/  granted  `(list tool-grant:h)`~[%subagents %tlon %code %workspace]
+  =/  granted  `(list tool-grant:h)`~[%subagents %web %tlon %workspace]
   =/  lanes  (my ~[['source' (tlon-lane actor address ceiling)]])
-  =/  with-grants
-    |=  [s=state-0 sid=@t]
-    ^-  state-0
-    =/  found  (~(got by sessions.s) sid)
-    =.  log.found  (snoc (snip log.found) [%config-replaced defaults.s(tools granted)])
-    s(sessions (~(put by sessions.s) sid found))
+  =/  parent-state
+    |=  name=@t
+    (with-tools (routed (tlon-fixture actor address name '{}' ~)) 'source' granted)
   ::  The parent's own outstanding hand call shows its grants.
-  ;<  ~  bind:m
-    (tlon-setup (with-grants (tlon-fixture actor address 'workspace' '{}' ~) 'source') lanes)
+  ;<  ~  bind:m  (tlon-setup (parent-state 'tlon_read_history') lanes)
   ;<  own=cage  bind:m  (got-peek /x/tool-call/source/4/control)
-  ::  A child of an outstanding run_subagent call, with its own hand call.
-  =/  s  (tlon-fixture actor address 'run_subagent' '{}' ~)
-  =/  child  (delegated-id:hl 'source' 'control' | `4)
-  =/  call=tool-call:h  ['call' 'workspace' '{}']
-  =.  sessions.s
-    %+  ~(put by sessions.s)  child
-    :_  1
-    :~  [%tool-requested-2 1 'call' 'workspace']
-        [%llm-completed 0 %tool-calls [1 1] [%assistant '' ~[call]]]
-        [%input-received [0v1 [%subagent 'source' 'control'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.s]
-    ==
-  ;<  ~  bind:m  (tlon-setup (with-grants (with-grants s 'source') child) lanes)
-  ;<  sub=cage  bind:m  (got-peek `path`~[%x %tool-call child '1' %call])
-  =/  tools-of
-    |=  =cage
-    ^-  (list tool-grant:h)
-    =/  authority  ;;((unit tool-authority:adapter) q.q.cage)
-    ?~(authority ~ tools.u.authority)
-  (pure:m [(tools-of own) (tools-of sub)])
+  =/  authority  ;;((unit tool-authority:adapter) q.q.own)
+  ::  A child of its outstanding run_subagent call asks the provider.
+  ;<  ~  bind:m  (tlon-setup (parent-state 'run_subagent') lanes)
+  ;<  spawned=(list card)  bind:m
+    (do-poke %harness-effect !>(`effect:h`[4 [%spawn 'source' 'control' 'Child work' ~]]))
+  (pure:m [?~(authority ~ tools.u.authority) (catalog spawned)])
 ++  ex-delegated
   |=  [held=? actor=@p address=@t ceiling=(unit (list tool-grant:h))]
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [parent=(list tool-grant:h) child=(list tool-grant:h)]  bind:m
+  ;<  [parent=(list tool-grant:h) child=(list @t)]  bind:m
     (delegated-tools actor address ceiling)
   =/  holds
-    |=  [tools=(list tool-grant:h) grant=tool-grant:h]
-    (lien tools |=(g=tool-grant:h =(g grant)))
+    |=  grant=tool-grant:h
+    (lien parent |=(g=tool-grant:h =(g grant)))
   %+  ex-equal
-    !>  :~  [(holds parent %tlon) (holds parent %code) (holds parent %workspace)]
-            [(holds child %tlon) (holds child %code) (holds child %workspace)]
+    !>  :~  [(holds %tlon) (holds %workspace) (holds %web)]
+            :*  (offers child 'tlon')  (offers child 'workspace')
+                (offers child 'web_search')
+            ==
         ==
-  !>(~[[held held &] [held held &]])
-++  guest-ceiling  `(list tool-grant:h)`~[%subagents %workspace %tlon-read %tlon-write]
+  !>(~[[held | &] [held | &]])
+++  guest-ceiling  `(list tool-grant:h)`~[%subagents %web %workspace %tlon-read %tlon-write]
 ++  test-subagent-stays-within-its-parent-conversations-ceiling
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-delegated | ~bus bus-dm `guest-ceiling)
   (ex-delegated | ~bus room `guest-ceiling)
-++  test-owner-and-owner-subagents-keep-tlon-and-code
+++  test-owner-and-owner-subagents-keep-tlon
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-delegated & ~nec owner-dm ~)
   (ex-delegated & ~nec room ~)
@@ -1463,10 +1573,10 @@
     (do-poke %harness-cron !>(`request:c`['feed' action]))
   ;<  ~                    bind:m  (setup fixture)
   ;<  added=(list card)    bind:m  (poke act)
-  ;<  created=state-0      bind:m  get-state
+  ;<  created=current-state      bind:m  get-state
   ;<  listed=(list card)   bind:m  (poke [%list ~])
   ;<  stopped=(list card)  bind:m  (poke [%cancel 0v2])
-  ;<  cancelled=state-0    bind:m  get-state
+  ;<  cancelled=current-state    bind:m  get-state
   ;<  cleared=(list card)  bind:m  (poke [%clear 0v2])
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.created) 0v2)) !>(%active))
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.cancelled) 0v2)) !>(%cancelled))
@@ -1483,15 +1593,15 @@
   =.  schedules.s  (my ~[[0v1 job]])
   ;<  ~               bind:m  (setup s)
   ::  Loading wakes a tick later for upkeep; that wake sets the job's own.
-  ;<  loaded=state-0  bind:m  get-state
+  ;<  loaded=current-state  bind:m  get-state
   =/  tick  (need schedule-wake.loaded)
   ;<  ~               bind:m  (jab-bowl |=(b=bowl b(now tick)))
   ;<  *               bind:m  (do-arvo /schedules/(scot %da tick) [%behn %wake ~])
-  ;<  ready=state-0   bind:m  get-state
+  ;<  ready=current-state   bind:m  get-state
   =/  at  (need schedule-wake.ready)
   ;<  ~                bind:m  (jab-bowl |=(b=bowl b(now at)))
   ;<  out=(list card)  bind:m  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
-  ;<  next=state-0     bind:m  get-state
+  ;<  next=current-state     bind:m  get-state
   =/  ran  (~(got by schedules.next) 0v1)
   ;<  ~  bind:m  (ex-equal !>(remaining.ran) !>((bind remaining.job dec)))
   ;<  ~  bind:m  (ex-equal !>(?=(^ last.ran)) !>(&))
@@ -1511,7 +1621,7 @@
     `!>(`hand-authority:adapter`[| ~])
   ((tlon-scry ~) path)
 ++  speaker-setup
-  |=  [s=state-0 speaker=@ta]
+  |=  [s=current-state speaker=@ta]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -1557,7 +1667,7 @@
   =/  base  (tlon-fixture ~bus room 'tlon_read_history' '{}' ~)
   =/  as-input
     |=  [source=input-source:h actor=(unit @p)]
-    ^-  state-0
+    ^-  current-state
     =/  log  log:(~(got by sessions.base) 'source')
     =/  edited=(list event:h)
       %+  turn  log
@@ -1569,7 +1679,7 @@
       active.hands  ~
     ==
   =/  granted
-    |=  s=state-0
+    |=  s=current-state
     =/  m  (mare ,?)
     ^-  form:m
     ;<  ~  bind:m  (speaker-setup s '~zod')
@@ -1587,8 +1697,9 @@
   %+  ex-equal
     !>([poke acp timer peer idle-hand hand])
   !>([& & | | | |])
-::  The owner's administrative DM turn holds all of these; a child is never
-::  given them, so its saved config must not claim them either.
+::  The owner's administrative DM turn holds the first five; a child is never
+::  given them, so its saved config must not claim them either. A Tlon
+::  conversation does not hold %workspace, so its child does not either.
 ++  test-child-config-saves-only-tools-a-child-can-hold
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1597,7 +1708,7 @@
   ;<  ~  bind:m  (tlon-setup s (my ~[['source' (tlon-lane ~nec owner-dm ~)]]))
   ;<  *  bind:m
     (do-poke %harness-effect !>(`effect:h`[4 [%spawn 'source' 'control' 'Child work' ~]]))
-  ;<  next=state-0  bind:m  get-state
+  ;<  next=current-state  bind:m  get-state
   =/  child  (~(get by sessions.next) (delegated-id:hl 'source' 'control' | `4))
   ;<  ~  bind:m  (ex-equal !>(?=(^ child)) !>(&))
   ?>  ?=(^ child)
@@ -1605,7 +1716,7 @@
   =/  holds  |=(grant=tool-grant:h (lien saved |=(g=tool-grant:h =(g grant))))
   %+  ex-equal
     !>  :~  (holds %subagents)  (holds %admin)  (holds %cron)  (holds %tlon-read)
-            (holds %tlon-write)  (holds %workspace)
+            (holds %tlon-write)  (holds %workspace)  (holds %web)
         ==
-  !>(~[| | | | | &])
+  !>(~[| | | | | | &])
 --

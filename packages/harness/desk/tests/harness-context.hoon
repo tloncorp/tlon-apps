@@ -3,6 +3,12 @@
 /+  *test, ctx=harness-context, hl=harness, hp=harness-provider, hs=harness-session,
     policy=harness-defaults, corpus=harness-corpus
 |%
+::  A replayed view as a request sees it; the logs here record complete
+::  configurations, so no defaults are filled in.
+++  replay
+  |=  log=(list event:h)
+  ^-  view:h
+  (resolve-view:hs (play:hl log) *config:h)
 ++  fixture
   ^-  view:h
   =/  v=view:h  *view:h
@@ -16,7 +22,7 @@
   ==
 ++  planned
   ^-  compaction-plan:h
-  =/  p  (plan:ctx fixture 10 ~ |=(v=view:h (estimate:hp v %compaction ~)))
+  =/  p  (plan:ctx fixture 10 ~ |=(v=view:h (estimate:hp v %compaction ~ ~)))
   ?>  ?=(%& -.p)
   p.p
 ++  test-output-and-margin-are-reserved
@@ -40,9 +46,9 @@
         ==
     ==
   %-  expect
-  !>  ?&  ?=([~ %turn ~] (next:hs v ~ ~))
-          ?=([~ %compact ~] (next:hs v(max-context.config 60.000) ~ ~))
-          ?=([~ %compact ~] (next:hs v(max-context.config 60.000, compact-attempts 1) ~ ~))
+  !>  ?&  ?=([~ %turn ~] (next:hs v ~ ~ ~))
+          ?=([~ %compact ~] (next:hs v(max-context.config 60.000) ~ ~ ~))
+          ?=([~ %compact ~] (next:hs v(max-context.config 60.000, compact-attempts 1) ~ ~ ~))
       ==
 ++  test-plan-protects-recent-exchange-and-current-input
   =/  p  planned
@@ -82,10 +88,10 @@
         [%tool 'a' 'http_fetch' evidence]  [%assistant '' ~[['b' 'http_fetch' '{}']]]
         [%tool 'b' 'http_fetch' evidence]  [%user 'Additional constraint']
     ==
-  =/  result  (plan:ctx v 20 ~ |=(candidate=view:h (estimate:hp candidate %compaction ~)))
+  =/  result  (plan:ctx v 20 ~ |=(candidate=view:h (estimate:hp candidate %compaction ~ ~)))
   ?>  ?=(%& -.result)
   ;:  weld
-      (expect !>(?=([~ %compact ~] (next:hs v ~ ~))))
+      (expect !>(?=([~ %compact ~] (next:hs v ~ ~ ~))))
       (expect-eq !>(3) !>(count.p.result))
       (expect-eq !>(`(list @ud)`~[0]) !>((preserved-input:ctx items.v count.p.result)))
   ==
@@ -101,7 +107,7 @@
 ++  test-irreducible-input-does-not-proceed-over-budget
   =/  v  fixture
   =.  v  v(items ~[[%user 'huge']], max-context.config 1)
-  =/  next  (next:hs v ~ ~)
+  =/  next  (next:hs v ~ ~ ~)
   =/  result  (plan:ctx v 10 ~ |=(view:h 999.999))
   (expect !>(&(?=([~ %compact ~] next) ?=(%| -.result))))
 ++  test-attempt-limit-is-finite
@@ -142,12 +148,12 @@
           ==
       ==
       [%input-admitted [%user 'Remember the old project constraints and decisions.']]
-      [%config-replaced builtin-config:policy]
+      [%config-replaced (pin:hl builtin-config:policy)]
   ==
 ++  test-checkpoint-replay-keeps-new-tail-and-separate-usage
   =/  log
     [[%checkpoint-completed 0 'Small' [12 3] ~] [%input-admitted [%user 'new input']] history]
-  =/  v  (play:hl log)
+  =/  v  (replay log)
   %-  expect
   !>  ?&  =(4 (lent items.v))  =(6 (lent (transcript:hl log)))  =([12 3] compact-usage.v)
           =([12 3] total.v)  =(`item:h`[%user 'new input'] (rear items.v))
@@ -170,9 +176,9 @@
     :*  [%checkpoint-completed 0 'Small' [12 3] `[0v1 'Compacted.']]
         [%input-admitted [%user 'new input']]  history
     ==
-  =/  v  (play:hl log)
+  =/  v  (replay log)
   %-  expect
-  !>  ?&  =(`item:h`[%user 'new input'] (rear items.v))  ?=([~ %turn ~] (next:hs v ~ log))
+  !>  ?&  =(`item:h`[%user 'new input'] (rear items.v))  ?=([~ %turn ~] (next:hs v ~ log ~))
           =(7 (lent (transcript:hl log)))
       ==
 ++  test-replay-rejects-changed-source-coverage
@@ -184,10 +190,10 @@
   !>((play:hl [[%checkpoint-completed 0 'Small' [12 3] ~] changed]))
 ++  test-failed-checkpoint-keeps-context-and-accounts-usage
   =/  before  fixture
-  =/  v  (play:hl [[%compaction-failed 0 'failed' [12 3]] history])
+  =/  v  (replay [[%compaction-failed 0 'failed' [12 3]] history])
   %-  expect
   !>  ?&  =(items.before items.v)  =(~ summary.v)  =([12 3] compact-usage.v)  =(`'failed' err.v)
-          =(~ pending.v)  =(~ (next:hs v ~ ~))
+          =(~ pending.v)  =(~ (next:hs v ~ ~ ~))
       ==
 ++  test-legacy-reduction-counts-the-selected-prior-summary
   =/  v  fixture
@@ -209,7 +215,7 @@
   =/  v  fixture
   =.  url.config.v  'https://chatgpt.com/backend-api/codex/responses'
   =/  encoded  (en:json:html (payload:hp v %turn ~))
-  (expect-eq !>((div (add 3 (met 3 encoded)) 4)) !>((est-tokens:hp v ~ ~)))
+  (expect-eq !>((div (add 3 (met 3 encoded)) 4)) !>((est-tokens:hp v ~ ~ ~)))
 ++  test-responses-requires-terminal-event-and-accounts-usage
   =/  item=@t
     'data: {"type":"response.output_item.done","item":{"type":"message","content":[{"text":"Small"}]}}\0a\0a'
@@ -242,7 +248,7 @@
       [%input-received (input 0v2 'HUGE paste')]
       [%llm-completed 0 %stop [0 0] [%assistant 'Earlier answer' ~]]
       [%input-received (input 0v1 'Earlier question')]
-      [%config-replaced builtin-config:policy]
+      [%config-replaced (pin:hl builtin-config:policy)]
   ==
 ++  answered
   ^-  (list item:h)
@@ -255,12 +261,12 @@
 ::
 ++  test-overflowed-turn-is-left-out-at-the-next-input
   =/  log=(list event:h)  [[%input-received (input 0v3 'Short')] (refused marked)]
-  =/  v  (play:hl log)
+  =/  v  (replay log)
   %-  expect
   !>  ?&  =(items.v (weld answered `(list item:h)`~[[%user left-out:hl] [%user 'Short']]))
           =(positions.v ~[2 3 4 8])
           =(~ err.v)
-          ?=([~ %turn ~] (next:hs v ~ log))
+          ?=([~ %turn ~] (next:hs v ~ log ~))
           (lien log |=(=event:h =(event [%input-received (input 0v2 'HUGE paste')])))
           %+  lien  (transcript:hl log)
           |=([@ud input-id=(unit @uv) =item:h] =(item [%user 'HUGE paste']))
@@ -274,7 +280,7 @@
         [%context-received 0v3 'Reference material']
         (refused marked)
     ==
-  =/  v  (play:hl log)
+  =/  v  (replay log)
   %+  expect-eq
     !>((weld answered `(list item:h)`~[[%user left-out:hl] [%user 'Reference material'] [%user 'Short']]))
   !>(items.v)
@@ -289,9 +295,9 @@
         [%input-admitted [%user 'Fetch the page']]
         [%llm-completed 0 %stop [0 0] [%assistant 'Earlier answer' ~]]
         [%input-admitted [%user 'Earlier question']]
-        [%config-replaced builtin-config:policy]
+        [%config-replaced (pin:hl builtin-config:policy)]
     ==
-  =/  v  (play:hl log)
+  =/  v  (replay log)
   %-  expect
   !>  ?&  =(items.v (weld answered `(list item:h)`~[[%user left-out:hl] [%user 'Short']]))
           =(~ (open-calls:hl items.v))
@@ -305,8 +311,8 @@
         [%compaction-failed 0 marked [0 0]]
         history
     ==
-  =/  failed  (play:hl (slag 1 log))
-  =/  v  (play:hl log)
+  =/  failed  (replay (slag 1 log))
+  =/  v  (replay log)
   %-  expect
   !>  ?&  =(`marked err.failed)
           =([%user 'Current question'] (rear items.failed))
@@ -324,11 +330,11 @@
         [%input-admitted [%user 'Second']]
         (refused raw-size)
     ==
-  =/  before  (play:hl base)
+  =/  before  (replay base)
   =/  plan  (plan:ctx before (lent base) ~ |=(view:h 1))
   ?>  ?=(%& -.plan)
   =/  log=(list event:h)  [[%checkpoint-completed 0 'Small' [0 0] ~] [%compaction-planned 0 p.plan] base]
-  =/  v  (play:hl log)
+  =/  v  (replay log)
   %-  expect
   !>  ?&  =(0 (notes items.before))
           =(items.before (weld answered `(list item:h)`~[[%user 'HUGE paste'] [%user 'Second'] [%user 'Third']]))
@@ -346,7 +352,7 @@
         [%llm-requested 2 %turn]
     ==
   =/  middle  (weld answer substituted)
-  =/  plan  (plan:ctx (play:hl middle) (lent middle) ~ |=(view:h 1))
+  =/  plan  (plan:ctx (replay middle) (lent middle) ~ |=(view:h 1))
   ?>  ?=(%& -.plan)
   =/  later=(list event:h)
     :~  [%input-received (input 0v4 'Later')]
@@ -376,7 +382,7 @@
 ::  Retry clears the failure without an admission, so the original is sent.
 ::
 ++  test-retry-keeps-the-original
-  =/  v  (play:hl [[%retried ~] [%halted marked] (refused marked)])
+  =/  v  (replay [[%retried ~] [%halted marked] (refused marked)])
   %-  expect
   !>  ?&  =(~ err.v)
           =(0 (notes items.v))
@@ -390,9 +396,9 @@
     :~  [%input-received (input 0v2 'HUGE A')]
         [%llm-completed 0 %stop [0 0] [%assistant 'Earlier answer' ~]]
         [%input-received (input 0v1 'Earlier question')]
-        [%config-replaced builtin-config:policy]
+        [%config-replaced (pin:hl builtin-config:policy)]
     ==
-  =/  plan  (plan:ctx (play:hl start) (lent start) ~ |=(view:h 1))
+  =/  plan  (plan:ctx (replay start) (lent start) ~ |=(view:h 1))
   ?>  ?=(%& -.plan)
   =/  invalid=(list event:h)
     :*  [%compaction-failed 0 'Compaction did not reduce the context; the previous context was retained.' [0 0]]
@@ -405,8 +411,8 @@
         [%halted (overflow:hl 'No completed exchange or settled tool batch is available for compaction.')]
         with-b
     ==
-  =/  b  (play:hl with-b)
-  =/  v  (play:hl log)
+  =/  b  (replay with-b)
+  =/  v  (replay log)
   %-  expect
   !>  ?&  =(0 (notes items.b))
           =(items.b (weld answered `(list item:h)`~[[%user 'HUGE A'] [%user 'Short B']]))
@@ -417,10 +423,10 @@
   =.  other  other(model 'another-model', max-context 2.000.000)
   =/  log=(list event:h)
     :*  [%input-received (input 0v3 'Short')]
-        [%config-replaced other]
+        [%config-replaced (pin:hl other)]
         (refused marked)
     ==
-  =/  v  (play:hl log)
+  =/  v  (replay log)
   %-  expect
   !>  ?&  =(1 (notes items.v))
           =('another-model' model.config.v)
@@ -433,9 +439,9 @@
   =/  start=(list event:h)
     :~  [%llm-completed 0 %stop [0 0] [%assistant 'Earlier answer' ~]]
         [%input-received (input 0v1 'Earlier question')]
-        [%config-replaced builtin-config:policy]
+        [%config-replaced (pin:hl builtin-config:policy)]
     ==
-  =/  plan  (plan:ctx (play:hl start) (lent start) ~ |=(view:h 1))
+  =/  plan  (plan:ctx (replay start) (lent start) ~ |=(view:h 1))
   ?>  ?=(%& -.plan)
   =/  log=(list event:h)
     :*  [%input-received (input 0v3 'Short')]
@@ -444,7 +450,7 @@
         [%compaction-planned 0 p.plan]
         start
     ==
-  =/  v  (play:hl log)
+  =/  v  (replay log)
   %-  expect
   !>  ?&  =(items.v (weld answered `(list item:h)`~[[%user 'Reference material'] [%user 'Short']]))
           =(0 (notes items.v))

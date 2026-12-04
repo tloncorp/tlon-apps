@@ -269,6 +269,20 @@ export async function openChannelFor(
   await openChannelAccess(actors, channelId);
 }
 
+export async function requireOwnerMention(
+  { ctx, driver, actors }: ScenarioRunContext,
+  channelId: string
+): Promise<void> {
+  if (driver.requireOwnerMention) {
+    const restore = await driver.requireOwnerMention(ctx, channelId);
+    actors.bot.teardown(restore, {
+      label: `restore the owner rule in ${channelId}`,
+    });
+    return;
+  }
+  await withSettingsEntry(actors, 'ownerListenEnabled', false);
+}
+
 export async function monitorGroupChannels(
   actors: ScenarioActors,
   channels: readonly string[]

@@ -5,11 +5,61 @@
 /+  head=harness, provider=harness-provider, codec=harness-json,
     failure=harness-failure, context=harness-context, lcm=harness-lcm
 |%
+::  What the session's settings are now: the model settings of the turn
+::  under way, else its recorded configuration's, else those of .defaults;
+::  instructions resolved from .defaults + prompt-suffix unless pinned; tools
+::  as recorded. A failure stops the turn's settings applying; the next input
+::  or retry starts a turn afresh.
+::
+++  resolve-view
+  |=  [stored=stored-view:h defaults=config:h]
+  ^-  view:h
+  (resolve-with stored defaults ?~(err.stored turn.stored ~))
+::  As +resolve-view, for work that continues the turn its failure belongs
+::  to: size recovery runs after the turn's request failed.
+::
+++  resolve-for-turn
+  |=  [stored=stored-view:h defaults=config:h]
+  ^-  view:h
+  (resolve-with stored defaults turn.stored)
+++  legacy-hand-marker  '\0a\0aThis session is a Tlon conversation '
+++  join-nonempty
+  |=  [a=@t b=@t]
+  ^-  @t
+  ?:  =('' a)  b
+  ?:  =('' b)  a
+  (rap 3 a '\0a\0a' b ~)
+++  extract-legacy-suffix
+  |=  text=@t
+  ^-  (unit @t)
+  =/  found  (find (trip legacy-hand-marker) (trip text))
+  ?~  found  ~
+  `(rsh [3 (add u.found 2)] text)
+++  resolve-system
+  |=  [stored=stored-view:h default-system=@t]
+  ^-  @t
+  ?:  prompt-pinned.stored  system.config.stored
+  ?^  prompt-suffix.stored
+    (join-nonempty default-system u.prompt-suffix.stored)
+  =/  legacy  (extract-legacy-suffix system.config.stored)
+  ?^  legacy
+    (join-nonempty default-system u.legacy)
+  ?:  =('' system.config.stored)  default-system
+  system.config.stored
+++  resolve-with
+  |=  [stored=stored-view:h defaults=config:h turn=(unit model-settings:h)]
+  ^-  view:h
+  =/  own  config.stored
+  =/  filled=config:h  (fill:head own(model ?^(turn turn model.own)) defaults)
+  =.  system.filled  (resolve-system stored system.defaults)
+  [own stored(config filled)]
 ::  Keep provider byte accounting out of the semantic reducer. This gate is
 ::  evaluated only if replay says inference can run, preserving cheap polls.
+::  .reference is the request's transient source material, counted as the
+::  request will carry it.
 ::
 ++  next
-  |=  [=view:h skills=(map @t skill:h) log=(list event:h)]
+  |=  [=view:h skills=(map @t skill:h) log=(list event:h) reference=(unit @t)]
   ^-  (unit step:h)
   ::  The current model's window determines the trigger, including after a
   ::  model switch. Idle polls and tool waits never evaluate the lazy estimate.
@@ -17,7 +67,7 @@
   =/  budget  (input-budget:context max-context.config.view)
   =/  next
     %+  decide:head  view(max-context.config budget)
-    |=(~ (est-tokens:provider view skills log))
+    |=(~ (est-tokens:provider view skills log reference))
   ?.  ?=([~ %turn *] next)  next
   ::  Finish a ready hierarchy group before the next real model turn, never
   ::  on idle polling. The per-input attempt budget also bounds this work.
@@ -25,10 +75,12 @@
   ?:  &((lth compact-attempts.view 4) !=(~ (group:lcm lcm.view)))  `[%compact ~]
   ::  After a compaction that followed a size rejection, send the turn again
   ::  only if it shrank; the same request would be refused the same way.
+  ::  Compare bytes: the token estimate rounds, so a shrink of a few bytes
+  ::  could count as none.
   ::
-  =/  rejected  (rejected-size view skills log)
+  =/  rejected  (rejected-size view skills log reference)
   ?~  rejected  next
-  ?:  (lth (estimate:provider view %turn skills) u.rejected)  next
+  ?:  (lth (encoded-bytes:provider view %turn skills reference) u.rejected)  next
   `[%halt (overflow:head 'compaction did not make the request smaller')]
 ::  The newest turn request since the last admission or explicit Retry, if a
 ::  provider rejected it for size, and whether a compaction completed since.
@@ -50,12 +102,14 @@
   ?.  &(?=(^ failed) =(req.i.log req.u.failed) (oversized:failure err.u.failed))
     ~
   `[req.i.log compacted]
-::  Estimate the turn request a provider rejected for size, when compaction
+::  Measure the turn request a provider rejected for size, when compaction
 ::  completed after that rejection and the route has not changed since. An
 ::  admission or an explicit Retry ends the search, so they always dispatch.
+::  Both sides carry the current request's transient memory, tools and
+::  reference, which the rejected request's log does not hold.
 ::
 ++  rejected-size
-  |=  [=view:h skills=(map @t skill:h) log=(list event:h)]
+  |=  [=view:h skills=(map @t skill:h) log=(list event:h) reference=(unit @t)]
   ^-  (unit @ud)
   =/  found  (refused log)
   ?.  &(?=(^ found) compacted.u.found)  ~
@@ -69,16 +123,19 @@
   ?.  ?=([[%llm-routed *] *] dispatched)  ~
   =*  route  config.i.dispatched
   ?.  &(=(url.route url.config.view) =(model.route model.config.view))  ~
-  =/  sent  (play:head dispatched)
+  ::  The request used the routed settings, whatever the session recorded.
+  =/  played  (play:head dispatched)
+  =/  sent  (resolve-with played(model.config ~) route ~)
+  =.  system.config.sent  system.route
   =.  memory.sent  memory.view
   =.  tools.config.sent  tools.config.view
-  `(estimate:provider sent %turn skills)
+  `(encoded-bytes:provider sent %turn skills reference)
 ::
 ++  inspect
-  |=  [=session:h skills=(map @t skill:h)]
+  |=  [=session:h skills=(map @t skill:h) defaults=config:h]
   ^-  [revision=@ud =view:h next=(unit step:h)]
-  =/  =view:h  (play:head log.session)
-  [(lent log.session) view (next view skills log.session)]
+  =/  =view:h  (resolve-view (play:head log.session) defaults)
+  [(lent log.session) view (next view skills log.session ~)]
 ::
 ++  branch
   |=  [from=session-id:h =session:h at=@ud]

@@ -44,7 +44,7 @@
 ++  history
   |=  turns=@ud
   ^-  (list event:h)
-  =/  log=(list event:h)  ~[[%config-replaced builtin-config:defaults]]
+  =/  log=(list event:h)  ~[[%config-replaced (pin:hl builtin-config:defaults)]]
   |-  ^-  (list event:h)
       ?:  =(0 turns)  log
       =/  id=@uv  `@uv`turns
@@ -78,12 +78,12 @@
         ==
       $(turns (dec turns), log (weld batch log))
 ++  test-hot-path-costs
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  sessions.saved  (fleet 128)
   =/  packed=vase  !>(saved)
   =/  validated
     ~>  %bout.[1 'perf-validate-full-store-128x513']
-    !<(state-0 packed)
+    !<(current-state packed)
   =/  log  (history 4.096)
   =/  view
     ~>  %bout.[1 'perf-replay-8193-events']
@@ -95,7 +95,7 @@
     (advance:hl events view)
   =/  snapshot
     ~>  %bout.[1 'perf-unchanged-snapshot-8193-events']
-    (snapshot:hs [log 1] `8.193 (play:hl log))
+    (snapshot:hs [log 1] `8.193 (resolve-view:hs (play:hl log) *config:h))
   =/  full
     ~>  %bout.[1 'perf-first-history-page-8193-events']
     (history:hs [log 1] ~)

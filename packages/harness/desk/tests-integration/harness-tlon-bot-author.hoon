@@ -1,15 +1,17 @@
 ::  Full adapter, synthetic scries only; no emitted cards are executed.
 ::  Admission records whether a channel message's own author has a bot profile,
 ::  and a ledger refusal or a failed route setup ends its admission without
-::  stopping catch-up.
+::  stopping catch-up. A reaction to one of the bot's messages starts a quiet
+::  turn.
 ::  -test /=harness=/tests-integration/harness-tlon-bot-author
 /-  t=harness-tlon, hh=harness-hand, a=activity-ver, dv=channels-ver, cv=chat-ver,
     g=groups-ver, h=harness, ad=harness-adapter
 /+  *test-agent, policy=harness-tlon-policy, continuity=harness-tlon-continuity,
-    codec=harness-acp, hd=harness-hand
+    codec=harness-acp, hd=harness-hand, workspace-plan=harness-tlon-workspace-plan,
+    paths=harness-tlon-paths
 /=  adapter  /app/harness-tlon
 |%
-+$  outcome  [cards=(list card) saved=state-7:t]
++$  outcome  [cards=(list card) saved=state-8:t]
 +$  post-row  [@da (may:v9:dv post:v9:dv)]
 +$  reply-row  [@da (may:v9:dv reply:v9:dv)]
 ::  What local %channels holds. Any other %channels read blocks the test.
@@ -26,8 +28,8 @@
 ++  nest  [%chat ~nec %general]
 ++  bot  `author:v9:dv`[~nec `'Bot' ~]
 ++  fixture
-  ^-  state-7:t
-  =/  s=state-7:t  *state-7:t
+  ^-  state-8:t
+  =/  s=state-8:t  *state-8:t
   %=  s  owner-initialized  1  policy  [& `~nec ~ %mentions ~ ~ ~ ~]  watching  &
     activity-through  ~2026.10.1
   ==
@@ -63,6 +65,23 @@
   [at %| [at who 0 now]]
 ++  base
   /(scot %p ~zod)/channels/(scot %da now)/v4/chat/(scot %p ~nec)/general
+++  base-5
+  /(scot %p ~zod)/channels/(scot %da now)/v5/chat/(scot %p ~nec)/general
+::  A post row as the newer protocol reads it, which reply blobs need.
+++  newer-post
+  |=  row=post-row
+  ^-  [@da (may:v10:dv post:v10:dv)]
+  =/  [at=@da value=(may:v9:dv post:v9:dv)]  row
+  ?:  ?=(%| -.value)  [at value]
+  =/  p=post:v10:dv  *post:v10:dv
+  [at %& p(id at, author author:+.+.+.value, blob blob:+.+.+.value)]
+++  newer-reply
+  |=  row=reply-row
+  ^-  [@da (may:v10:dv reply:v10:dv)]
+  =/  [at=@da value=(may:v9:dv reply:v9:dv)]  row
+  ?:  ?=(%| -.value)  [at value]
+  =/  r=reply:v10:dv  *reply:v10:dv
+  [at %& r(id at, parent-id parent-id.+.value, author author:+.+.+.value)]
 ++  channels
   |=  [=native =path]
   ^-  (unit vase)
@@ -73,16 +92,41 @@
   =/  page  /posts/older/(scot %ud +(top.native))/1/outline/channel-posts-4
   ?:  =(path [%gx (weld base page)])
     `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ posts.native) ~ ~ 0 0])
+  =/  blob  (blob-read native path)
+  ?^  blob  blob
   ?~  replies.native  ~
   =/  page
     %+  weld  base
     /posts/post/id/(scot %ud parent-at)/replies/older/(scot %ud +(message-at))/1/channel-replies-4
   ?.  =(path [%gx page])  ~
   `!>(`replies:v9:dv`(gas:on-replies:v9:dv ~ u.replies.native))
-::  No read at all: every %channels path blocks.
+::  The message's own post, read for its blob as the newer protocol reads
+::  it: a one-post page, or one reply, at the exclusive bound in .path.
+++  blob-read
+  |=  [=native =path]
+  ^-  (unit vase)
+  =/  parts=(list @ta)  path
+  ?:  ?=([%gx @ %channels @ %v5 %chat @ %general %posts %older @ %'1' %outline %channel-posts-5 ~] path)
+    =/  at=@da  (dec (slav %ud (snag 10 parts)))
+    =/  rows  (skim (turn posts.native newer-post) |=([key=@da *] =(key at)))
+    `!>(`paged-posts:v10:dv`[(gas:on-posts:v10:dv ~ rows) ~ ~ 0 0])
+  ?.  ?=  [%gx @ %channels @ %v5 %chat @ %general %posts %post %id @ %replies %older @ %'1' %channel-replies-5 ~]
+      path
+    ~
+  =/  at=@da  (dec (slav %ud (snag 14 parts)))
+  =/  rows  (skim (turn (fall replies.native ~) newer-reply) |=([key=@da *] =(key at)))
+  `!>(`replies:v10:dv`(gas:on-replies:v10:dv ~ rows))
+::  No bot-author read: every %channels page blocks, and only the reads of
+::  a message's own blob are answered, finding nothing.
 ++  unread
   ^-  (unit native)
   ~
+++  unread-channels
+  |=  =path
+  ^-  (unit vase)
+  ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
+  ?:  =(path [%gu base])  `!>(&)
+  (blob-read [& & now ~ ~] path)
 ++  defaults
   ^-  json
   %-  pairs:enjs:format
@@ -97,13 +141,20 @@
   %-  jab-bowl
   |=  b=bowl
   =.  wex.b  (~(put by wex.b) [/head ~zod %harness] [& /hand-events])
-  b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v4]))
+  b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6]))
 ++  run
-  |=  [saved=state-7:t event=incoming-event:v8:a native=(unit native)]
+  |=  [saved=state-8:t event=incoming-event:v8:a native=(unit native)]
   (run-in ~ saved event native)
 ::  .run, with Groups holding .groups, whose channels anyone seated may read.
 ++  run-in
-  |=  [=groups:v9:g saved=state-7:t event=incoming-event:v8:a native=(unit native)]
+  |=  [=groups:v9:g saved=state-8:t event=incoming-event:v8:a native=(unit native)]
+  (run-full groups saved event native ~)
+::  .run-in, with ~nec's DM post at .message-at, or his channel reply
+::  there, carrying .blob.
+++  run-full
+  |=  $:  =groups:v9:g  saved=state-8:t  event=incoming-event:v8:a
+          native=(unit native)  blob=(unit @t)
+      ==
   =/  m  (mare ,outcome)
   ^-  form:m
   =/  =stream:v10:a
@@ -113,10 +164,35 @@
     %-  set-scry-gate
     |=  =path
     ^-  (unit vase)
-    ?:  ?=([@ @ %channels *] path)  ?~(native ~ (channels u.native path))
+    ?:  ?=([@ @ %channels *] path)
+      =/  got  ?~(native (unread-channels path) (channels u.native path))
+      ::  Older replies carry no blob, so .blob is put on the newer read.
+      ?.  &(?=(^ blob) ?=(^ got) ?=([%gx @ %channels @ %v5 @ @ @ %posts %post *] path))
+        got
+      =/  rows  (tap:on-replies:v10:dv !<(replies:v10:dv u.got))
+      =/  with
+        %+  turn  rows
+        |=  [at=@da value=(may:v10:dv reply:v10:dv)]
+        ^-  [@da (may:v10:dv reply:v10:dv)]
+        ?.  ?=(%& -.value)  [at value]
+        =/  r=reply:v10:dv  +.value
+        [at %& r(blob blob)]
+      `!>(`replies:v10:dv`(gas:on-replies:v10:dv ~ with))
+    ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(&)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+    =/  dm-page
+      %+  weld  (dm-writs:~(. paths [~zod now]) ~nec)
+      /older/(scot %ud +(message-at))/1/light/chat-paged-writs-4
+    ?:  =(path [%gx dm-page])
+      =/  w=writ:v7:cv  *writ:v7:cv
+      =/  page=paged-writs:v7:cv  *paged-writs:v7:cv
+      =/  row  [message-at %& w(id [~nec message-at], author ~nec, blob blob)]
+      `!>(page(writs (gas:on:writs:v7:cv ~ ~[row])))
+    ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %older *] path)  `!>(*paged-writs:v7:cv)
     ::  harness-tlon-steward covers the Steward lease.
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
+    ::  No group is read on its own, so no speaker is alone with the bot.
+    ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
     ?:  =(%$ (rear path))  `!>(&)
     ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
     ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>(`(set @p)`~)
@@ -131,7 +207,7 @@
   ::  Loading an acknowledged Activity watch catches up on the stream.
   ;<  caz=(list card)  bind:m  (do-load adapter `!>(saved))
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-7:t vase))
+  (pure:m caz !<(state-8:t vase))
 ++  kinds
   |=  out=outcome
   ^-  (list @t)
@@ -182,7 +258,7 @@
     (run fixture (post-event ~nec) `[& & message-at ~[(post message-at bot)] ~])
   ;<  person=outcome  bind:m
     (run fixture (post-event ~nec) `[& & message-at ~[(post message-at ~nec)] ~])
-  =/  same  |=(s=state-7:t s(notices ~))
+  =/  same  |=(s=state-8:t s(notices ~))
   ;<  ~  bind:m  (ex-equal !>((same saved.bot-out)) !>((same saved.person)))
   (ex-equal !>(cards.bot-out) !>(cards.person))
 ++  test-bot-reply-under-a-person-post-is-a-bot-message
@@ -270,7 +346,7 @@
 ::  mentioned post waits for room.
 ::
 ++  full-room
-  ^-  state-7:t
+  ^-  state-8:t
   %+  roll  (gulf 1 8)
   |=  [k=@ud s=_fixture]
   (with-job s `@uv`k ~nec [%channel nest ~] %bind)
@@ -355,22 +431,85 @@
   ;<  ~  bind:m  (ex-equal !>((kinds got)) !>(`(list @t)`~))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.saved.got)) !>(8))
   (ex-equal !>(activity-through.saved.got) !>(~2026.10.1))
-::  ~bud may read the channel, so its post opens a request. The request
-::  checks that the bot is in the channel; no post is read.
+::  ~bud may read the channel, so its post opens a request. Only then is the
+::  post read, to tell whether its author is a known bot: the card to the
+::  owner then names no place to tell it that the bot waits for its owner.
 ::
-++  test-no-read-for-a-denied-post
+++  test-a-denied-post-is-read-when-it-opens-a-request
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  present=native  [& & parent-at ~ ~]
+  =/  present=native  [& & message-at ~[(post message-at [~bud `'Bud bot' ~])] ~]
   ;<  got=outcome  bind:m
     (run-in (my ~[[[~nec %home] (group ~bud)]]) fixture (post-event ~bud) `present)
   ;<  ~  bind:m
     (ex-equal !>((kinds got)) !>(`(list @t)`~['approval-request' 'permission-denied']))
-  (ex-equal !>(~(wyt by jobs.saved.got)) !>(0))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.saved.got)) !>(0))
+  =/  wires
+    %+  murn  cards.got
+    |=(c=card ?.(?=([%pass [%approval @ @ @ ~] *] c) ~ `p.c))
+  ?>  ?=([[%approval @ @ @ ~] ~] wires)
+  %+  ex-equal
+    !>(;;((unit destination:t) (cue (slav %uv i.t.t.t.i.wires))))
+  !>(`(unit destination:t)`~)
 ++  test-no-read-for-a-dm
   %-  eval-mare
   (admitted 'message' (run fixture dm-event unread))
+::  Attachments ride in the post's blob, read at the message's exact id.
+::
+++  memo-blob
+  ^-  @t
+  %-  crip
+  %+  weld  "[\{\"type\":\"metadata\",\"version\":1,\"data\":\{\"tlon.client\":\{\"version\":1,\"rendererRevision\":1}}},"
+  "\{\"type\":\"voicememo\",\"version\":1,\"fileUri\":\"https://a.example/m.m4a\",\"size\":-1,\"duration\":3.2,\"transcription\":\"see you at noon\"}]"
+++  file-blob
+  '[{"type":"file","version":1,"fileUri":"https://a.example/f.pdf","size":2048,"name":"f.pdf"}]'
+++  texts
+  |=  out=outcome
+  ^-  (list @t)
+  (turn ~(val by jobs.saved.out) |=(=job:t text.input.job))
+++  test-a-dm-of-only-a-voice-memo-starts-a-turn-with-its-transcript
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  event=incoming-event:v8:a
+    [%dm-post [[~nec message-at] message-at] [%ship ~nec] ~ |]
+  ;<  got=outcome  bind:m  (run-full ~ fixture event ~ `memo-blob)
+  ;<  ~  bind:m  (admitted 'message' (pure:(mare ,outcome) got))
+  %+  ex-equal  !>((texts got))
+  !>(`(list @t)`~['[Voice memo (3s): "see you at noon" - https://a.example/m.m4a]'])
+++  test-a-channel-post-s-own-attachment-follows-its-text
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  p=post:v9:dv  *post:v9:dv
+  =/  own=post-row  [message-at %& p(id message-at, author ~nec, blob `file-blob)]
+  ;<  got=outcome  bind:m  (run fixture (post-event ~nec) `[& & message-at ~[own] ~])
+  %+  ex-equal  !>((texts got))
+  !>(`(list @t)`~['~nec: hello\0a[File: f.pdf (2 KB) - https://a.example/f.pdf]'])
+++  test-a-channel-reply-s-own-attachment-follows-its-text
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  got=outcome  bind:m
+    %:  run-full  ~  fixture  reply-event
+        `[& & parent-at ~[(post parent-at ~nec)] `~[(reply message-at ~nec)]]
+        `file-blob
+    ==
+  %+  ex-equal  !>((texts got))
+  !>(`(list @t)`~['~nec: hello\0a[File: f.pdf (2 KB) - https://a.example/f.pdf]'])
+::  The host reports another author's post at the message's id: its blob is
+::  not the speaker's and adds nothing.
+::
+++  test-another-author-s-blob-at-the-id-adds-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  p=post:v9:dv  *post:v9:dv
+  =/  other=post-row  [message-at %& p(id message-at, author ~bud, blob `file-blob)]
+  ;<  got=outcome  bind:m  (run fixture (post-event ~nec) `[& & message-at ~[other] ~])
+  ;<  ~  bind:m  (admitted 'message' (pure:(mare ,outcome) got))
+  (ex-equal !>((texts got)) !>(`(list @t)`~['hello']))
 ::  Refused admissions. ~bus is allowed and has joined the group of .nest.
 ::
 ++  guest  ~bus
@@ -381,13 +520,13 @@
 ++  sentence  'I can\'t answer messages here right now.'
 ++  ledger-refusal  'This binding or session has reached its waiting-work limit'
 ++  allowed-fixture
-  ^-  state-7:t
+  ^-  state-8:t
   =/  s  fixture
   s(allowed.policy (silt ~[guest]))
 ::  A ready conversation for .actor at .to.
 ++  with-lane
-  |=  [s=state-7:t actor=@p to=destination:t]
-  ^-  state-7:t
+  |=  [s=state-8:t actor=@p to=destination:t]
+  ^-  state-8:t
   =/  sid  (identity:continuity to)
   %=  s
     lanes  (~(put by lanes.s) sid [to 0 ~])
@@ -396,15 +535,15 @@
   ==
 ::  .with-lane, holding job .id at .stage.
 ++  with-job
-  |=  [s=state-7:t id=@uv actor=@p to=destination:t stage=?(%bind %observe)]
-  ^-  state-7:t
+  |=  [s=state-8:t id=@uv actor=@p to=destination:t stage=?(%bind %observe)]
+  ^-  state-8:t
   =.  s  (with-lane s actor to)
   =/  sid  (identity:continuity to)
   s(jobs (~(put by jobs.s) id [[actor (scot %uv id) to 'earlier'] sid stage '']))
 ::  The owner's DM is ready and holds jobs 1 to .n at .stage.
 ++  stuck
   |=  [n=@ud stage=?(%bind %observe)]
-  ^-  state-7:t
+  ^-  state-8:t
   %+  roll  (gulf 1 n)
   |=  [k=@ud s=_allowed-fixture]
   (with-job s `@uv`k ~nec owner-dm stage)
@@ -419,11 +558,15 @@
   |=  [=stream:v10:a member=?]
   |=  =path
   ^-  (unit vase)
-  ?:  ?=([@ @ %channels *] path)  ~
+  ?:  ?=([@ @ %channels *] path)  (unread-channels path)
+  ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(&)
+  ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %older *] path)  `!>(*paged-writs:v7:cv)
   ::  harness-tlon-steward covers the Steward lease.
   ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([@p *] member))
+  ::  No group is read on its own, so no speaker is alone with the bot.
+  ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
   ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>((my ~[[[~nec %home] (group guest)]]))
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
@@ -437,7 +580,7 @@
 ::  Load .saved over .rows. Gall keeps the acknowledged Activity watch;
 ::  loading renews the head watch, which the head then acknowledges.
 ++  setup
-  |=  [saved=state-7:t rows=(list [@da incoming-event:v8:a])]
+  |=  [saved=state-8:t rows=(list [@da incoming-event:v8:a])]
   (load-with saved (gate (stream-of rows) &))
 ++  stream-of
   |=  rows=(list [@da incoming-event:v8:a])
@@ -448,7 +591,7 @@
   [at [;;(incoming-event:v10:a e) | |]]
 ::  .setup, answering scries with .scries.
 ++  load-with
-  |=  [saved=state-7:t scries=$-(path (unit vase))]
+  |=  [saved=state-8:t scries=$-(path (unit vase))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  watched
@@ -477,10 +620,10 @@
   ;<  *  bind:m  (refuse phase i.ids)
   (refuse-all phase t.ids)
 ++  saved
-  =/  m  (mare ,state-7:t)
+  =/  m  (mare ,state-8:t)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-7:t vase))
+  (pure:m !<(state-8:t vase))
 ::  Hand ledger requests among the emitted cards, in order.
 ++  hand-requests
   |=  caz=(list card)
@@ -527,11 +670,11 @@
         [t2 [%dm-post [[guest t2] t2] [%ship guest] ~[[%inline ~['guest hello']]] |]]
     ==
   ;<  *  bind:m  (setup (with-lane (stuck 8 %observe) guest guest-dm) rows)
-  ;<  held=state-7:t  bind:m  saved
+  ;<  held=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.held) !>(~2026.10.1))
   ;<  ~  bind:m  (refuse-all %observe (turn (gulf 1 8) |=(k=@ud `@uv`k)))
   ;<  caz=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(t2))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.s)) !>(2))
   =/  binds
@@ -545,7 +688,7 @@
   =/  before  (with-job allowed-fixture 0v1 ~nec owner-dm %observe)
   ;<  *  bind:m  (setup before(last-sent now) ~)
   ;<  caz=(list card)  bind:m  (refuse %observe 0v1)
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((gth last-sent.s now)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((messenger-pokes caz)) !>(~[(dm-notice ~nec last-sent.s)]))
   ;<  ~  bind:m  (ex-equal !>(error.s) !>(ledger-refusal))
@@ -558,12 +701,12 @@
   =/  before  (with-job (with-job allowed-fixture 0v1 ~nec room %bind) 0v2 ~nec thread %bind)
   ;<  *  bind:m  (setup before ~)
   ;<  top=(list card)  bind:m  (refuse %bind 0v1)
-  ;<  top-state=state-7:t  bind:m  saved
+  ;<  top-state=state-8:t  bind:m  saved
   ;<  ~  bind:m
     %+  ex-equal  !>((messenger-pokes top))
     !>(~[(channel-notice ~nec ~ last-sent.top-state)])
   ;<  reply=(list card)  bind:m  (refuse %bind 0v2)
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   ;<  ~  bind:m
     %+  ex-equal  !>((messenger-pokes reply))
     !>(~[(channel-notice ~nec `parent-at last-sent.s)])
@@ -589,7 +732,7 @@
     =/  n  (mare ,~)
     ^-  form:n
     ;<  caz=(list card)  bind:n  (refuse %observe id)
-    ;<  s=state-7:t  bind:n  saved
+    ;<  s=state-8:t  bind:n  saved
     =/  newest  (scag 1 (turn notices.s |=(n=notice:t kind.n)))
     ;<  ~  bind:n  (ex-equal !>([id newest]) !>([id ~[kind]]))
     (ex-equal !>([id (lent (messenger-pokes caz))]) !>([id count]))
@@ -614,7 +757,7 @@
   ^-  form:m
   ;<  *  bind:m  (setup (with-job allowed-fixture 0v1 ~nec owner-dm %observe) ~)
   ;<  *  bind:m  (refuse %observe 0v1)
-  ;<  refused=state-7:t  bind:m  saved
+  ;<  refused=state-8:t  bind:m  saved
   ;<  caz=(list card)  bind:m  (setup refused ~)
   ;<  ~  bind:m  (ex-equal !>((hand-requests caz)) !>(`(list action:hh)`~))
   (ex-equal !>((messenger-pokes caz)) !>(`(list [mark noun])`~))
@@ -625,10 +768,34 @@
   ::  Disabling the adapter already dropped job 0v1.
   ;<  *  bind:m  (setup (with-lane allowed-fixture ~nec owner-dm) ~)
   ;<  caz=(list card)  bind:m  (refuse %observe 0v1)
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((messenger-pokes caz)) !>(`(list [mark noun])`~))
   ;<  ~  bind:m  (ex-equal !>(error.s) !>(ledger-refusal))
   (ex-equal !>(notices.s) !>(`(list notice:t)`~))
+::  .s, with job .id's input a reaction's.
+++  as-reaction
+  |=  [s=state-8:t id=@uv]
+  ^-  state-8:t
+  =/  =job:t  (~(got by jobs.s) id)
+  s(jobs (~(put by jobs.s) id job(event.input (cat 3 reaction-prefix:hd (scot %uv id)))))
+::  A refused reaction is noted and posts nothing, and leaves its sender to
+::  be told of a message refused next in the same conversation.
+++  test-a-refused-reaction-posts-nothing-and-a-refused-message-still-does
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  reacted  (as-reaction (with-job allowed-fixture 0v1 ~nec room %bind) 0v1)
+  =/  before  (with-job reacted 0v2 ~nec room %observe)
+  ;<  *  bind:m  (setup before ~)
+  ;<  quiet=(list card)  bind:m  (refuse %bind 0v1)
+  ;<  noted=state-8:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>((messenger-pokes quiet)) !>(`(list [mark noun])`~))
+  ;<  ~  bind:m  (ex-equal !>((kinds [quiet noted])) !>(`(list @t)`~['refusal']))
+  ;<  told=(list card)  bind:m  (refuse %observe 0v2)
+  ;<  s=state-8:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>((messenger-pokes told)) !>(~[(channel-notice ~nec ~ last-sent.s)]))
+  ;<  ~  bind:m  (ex-equal !>((kinds [told s])) !>(`(list @t)`~['refusal-notice' 'refusal']))
+  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
 ++  test-eight-unrefused-admissions-still-hold-the-cursor
   %-  eval-mare
   =/  m  (mare ,~)
@@ -636,7 +803,7 @@
   =/  t1  ~2026.10.1..00.00.05
   =/  rows  ~[[t1 [%dm-post [[~nec t1] t1] [%ship ~nec] ~[[%inline ~['owner again']]] |]]]
   ;<  *  bind:m  (setup (stuck 8 %observe) rows)
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(~2026.10.1))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
   (ex-equal !>(~(wyt by jobs.s)) !>(8))
@@ -663,7 +830,7 @@
   ?:  ?=([%gx @ %harness @ %hand-index %noun ~] path)  `!>((reindex:hd ledger))
   ((gate stream &) path)
 ++  setup-over
-  |=  [saved=state-7:t ledger=state:hh]
+  |=  [saved=state-8:t ledger=state:hh]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  watched
@@ -696,7 +863,7 @@
   ;<  ~  bind:m
     (jab-bowl |=(b=bowl b(wex (~(put by wex.b) [/head ~zod %harness] [| /hand-events]))))
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
-  ;<  admitted=state-7:t  bind:m  saved
+  ;<  admitted=state-8:t  bind:m  saved
   =/  lane  (~(got by lanes.admitted) sid)
   ;<  opened=(list card)  bind:m
     (do-agent /route/[sid]/(scot %ud epoch.lane)/create [~zod %harness] [%poke-ack ~])
@@ -718,7 +885,7 @@
   |=  [out=[cards=(list card) ledger=state:hh] old=@t]
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((messenger-pokes cards.out)) !>(`(list [mark noun])`~))
   ;<  ~  bind:m  (ex-equal !>(error.s) !>(''))
   ;<  ~  bind:m
@@ -745,7 +912,7 @@
   ;<  changed=(list card)  bind:m
     %+  do-poke  %noun
     !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `(policy-json:policy next)])
-  ;<  withdrawn=state-7:t  bind:m  saved
+  ;<  withdrawn=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((~(has by routes.withdrawn) sid)) !>(|))
   =/  disable  (hand-requests changed)
   ;<  ~  bind:m  (ex-equal !>(disable) !>(`(list action:hh)`~[[%enable 'binding' |]]))
@@ -763,7 +930,7 @@
 ::  message is bound at once.
 ::
 ++  bot-room
-  ^-  state-7:t
+  ^-  state-8:t
   (with-lane (with-lane fixture ~nec room) ~nec thread)
 ++  second
   |=  n=@ud
@@ -789,7 +956,7 @@
 ::  Catch up on .rows, while local %channels holds .posts and the replies
 ::  under .parent-at.
 ++  catch-up
-  |=  $:  saved=state-7:t
+  |=  $:  saved=state-8:t
           rows=(list [@da incoming-event:v8:a])
           posts=(list post-row)
           replies=(list reply-row)
@@ -818,7 +985,7 @@
     ((gate stream &) path)
   ;<  caz=(list card)  bind:m  (do-load adapter `!>(saved))
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-7:t vase))
+  (pure:m caz !<(state-8:t vase))
 ++  hand-kinds
   |=  out=outcome
   ^-  (list @tas)
@@ -924,7 +1091,7 @@
 ::  A conversation at .to setting up its route at .phase, with .waiting jobs.
 ++  setting-up
   |=  [to=destination:t phase=?(%fence %create) waiting=(list [id=@uv actor=@p])]
-  ^-  state-7:t
+  ^-  state-8:t
   =/  sid  (identity:continuity to)
   =/  s  allowed-fixture
   =.  s
@@ -967,7 +1134,7 @@
   ==
 ::  Conversation .sid has no job, lane or route, and the newest entry is .kind.
 ++  ended
-  |=  [s=state-7:t sid=@t kind=@t]
+  |=  [s=state-8:t sid=@t kind=@t]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m
@@ -978,7 +1145,7 @@
   (ex-equal !>((~(has by routes.s) sid)) !>(|))
 ::  Job .id still waits for conversation .sid's setup, at .stage.
 ++  waiting
-  |=  [s=state-7:t sid=@t id=@uv stage=@tas]
+  |=  [s=state-8:t sid=@t id=@uv stage=@tas]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (ex-equal !>(`(unit @tas)`(bind (~(get by jobs.s) id) |=(j=job:t stage.j))) !>(`stage))
@@ -992,11 +1159,11 @@
   =/  [t1=@da t2=@da t3=@da]  [(second 5) (second 6) (second 7)]
   ;<  *  bind:m  (setup allowed-fixture ~[(dm-row guest t1) (dm-row guest t2) (dm-row ~nec t3)])
   ;<  *  bind:m  (route-ack guest-sid %create &)
-  ;<  failed=state-7:t  bind:m  saved
+  ;<  failed=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ended failed guest-sid 'refusal-notice')
   ;<  ~  bind:m  (ex-equal !>(activity-through.failed) !>(t1))
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(t3))
   (ex-equal !>((~(has by lanes.s) (identity:continuity owner-dm))) !>(&))
 ++  test-a-failed-route-setup-tells-its-sender-once
@@ -1005,18 +1172,35 @@
   ^-  form:m
   ;<  *  bind:m  (setup allowed-fixture ~[(dm-row guest (second 5)) (dm-row guest (second 6))])
   ;<  first=(list card)  bind:m  (route-ack guest-sid %create &)
-  ;<  told=state-7:t  bind:m  saved
+  ;<  told=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((messenger-pokes first)) !>(~[(dm-notice guest last-sent.told)]))
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  again=(list card)  bind:m  (route-ack guest-sid %create &)
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((messenger-pokes again)) !>(`(list [mark noun])`~))
   (ended s guest-sid 'refusal')
+::  A failed setup ends a reaction waiting on it with a note and no post,
+::  while a message waiting beside it is still told.
+++  test-a-failed-route-setup-posts-nothing-for-a-reaction-and-tells-a-message
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  (as-reaction (setting-up room %create ~[[0v1 guest] [0v2 ~nec]]) 0v1)
+  ;<  *  bind:m  (load-with start (head-gate ~ & ~))
+  ;<  caz=(list card)  bind:m  (route-ack room-sid %create &)
+  ;<  s=state-8:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>((messenger-pokes caz)) !>(~[(channel-notice ~nec ~ last-sent.s)]))
+  =/  order  |=([a=[@t @p] b=[@t @p]] (aor a b))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((sort (turn notices.s |=(n=notice:t `[@t @p]`[kind.n actor.n])) order))
+    !>((sort `(list [@t @p])`~[['refusal' guest] ['refusal-notice' ~nec]] order))
+  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
 ::  The room's first route is still being set up for job 0v1. A second post
 ::  there by the owner, then a DM from the guest, are read over .mention.
 ++  behind-setup
   |=  mention=?
-  =/  m  (mare ,state-7:t)
+  =/  m  (mare ,state-8:t)
   ^-  form:m
   =/  [t1=@da t2=@da]  [(second 5) (second 6)]
   =/  owner=[@da incoming-event:v8:a]
@@ -1028,7 +1212,7 @@
     (head-gate (stream-of rows) & ~)
   saved
 ++  room-jobs
-  |=  s=state-7:t
+  |=  s=state-8:t
   ^-  (list @uv)
   %+  murn  ~(tap by jobs.s)
   |=([id=@uv =job:t] ?.(=(room-sid sid.job) ~ `id))
@@ -1039,14 +1223,14 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  s=state-7:t  bind:m  (behind-setup |)
+  ;<  s=state-8:t  bind:m  (behind-setup |)
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>((second 6)))
   ;<  ~  bind:m  (ex-equal !>((room-jobs s)) !>(~[0v1]))
   ;<  ~  bind:m
     (ex-equal !>((lien ~(val by jobs.s) |=(j=job:t =(guest-sid sid.j)))) !>(&))
   ;<  *  bind:m  (route-ack room-sid %create |)
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
-  ;<  later=state-7:t  bind:m  saved
+  ;<  later=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.later) !>((second 6)))
   (ex-equal !>((room-jobs later)) !>(~[0v1]))
 ::  A mentioned post in the same place still waits for the route, holding
@@ -1055,7 +1239,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  s=state-7:t  bind:m  (behind-setup &)
+  ;<  s=state-8:t  bind:m  (behind-setup &)
   ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(~2026.10.1))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
   (ex-equal !>((room-jobs s)) !>(~[0v1]))
@@ -1068,7 +1252,7 @@
       (setting-up room %create ~[[0v1 ~nec] [0v2 guest] [0v3 ~nec]])
     (head-gate ~ & ~)
   ;<  caz=(list card)  bind:m  (route-ack room-sid %create &)
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   ::  One entry per message, one notice per sender.
   ;<  ~  bind:m  (ex-equal !>((lent (messenger-pokes caz))) !>(2))
   =/  order  |=([a=[@t @p] b=[@t @p]] (aor a b))
@@ -1089,17 +1273,17 @@
   ;<  woke=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  ~  bind:m
     %+  ex-equal  !>((head-requests woke))
-    !>(`(list [path @tas])`~[[/route/[guest-sid]/(scot %ud 0)/create %new]])
+    !>(`(list [path @tas])`~[[/route/[guest-sid]/(scot %ud 0)/create %new-with-suffix]])
   ;<  ready=(list card)  bind:m  (route-ack guest-sid %create |)
   ;<  ~  bind:m
     (ex-equal !>((turn (hand-requests ready) |=(act=action:hh `@tas`-.act))) !>(`(list @tas)`~[%bind]))
-  ;<  bound=state-7:t  bind:m  saved
+  ;<  bound=state-8:t  bind:m  saved
   =/  id  (snag 0 ~(tap in ~(key by jobs.bound)))
   ;<  observed=(list card)  bind:m  (hand-result %bind id [%& ~])
   ;<  ~  bind:m
     (ex-equal !>((turn (hand-requests observed) |=(act=action:hh `@tas`-.act))) !>(`(list @tas)`~[%observe]))
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   (ex-equal !>(activity-through.s) !>((second 7)))
 ++  test-a-refused-fence-ends-the-setup-and-its-retry-has-settled
   %-  eval-mare
@@ -1108,7 +1292,7 @@
   ;<  *  bind:m
     (load-with (setting-up guest-dm %fence ~[[0v1 guest]]) (head-gate ~ & ~[guest-sid]))
   ;<  *  bind:m  (route-ack guest-sid %fence &)
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ended s guest-sid 'refusal-notice')
   ;<  caz=(list card)  bind:m  (retry 0v1)
   (ex-equal !>((lien caz |=(c=card =(c settled)))) !>(&))
@@ -1123,7 +1307,7 @@
     %+  ex-equal  !>((head-requests fenced))
     !>(`(list [path @tas])`~[[/route/[guest-sid]/(scot %ud 0)/config %config]])
   ;<  *  bind:m  (route-ack guest-sid %config &)
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   (ended s guest-sid 'refusal-notice')
 ++  test-a-refused-create-with-an-existing-session-restarts-the-setup
   %-  eval-mare
@@ -1132,7 +1316,7 @@
   ;<  *  bind:m  (load-with (setting-up guest-dm %create ~[[0v1 guest]]) (head-gate ~ & ~))
   ;<  ~  bind:m  (set-scry-gate (head-gate ~ & ~[guest-sid]))
   ;<  caz=(list card)  bind:m  (route-ack guest-sid %create &)
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   ;<  ~  bind:m
     %+  ex-equal  !>((head-requests caz))
     !>(`(list [path @tas])`~[[/route/[guest-sid]/(scot %ud 0)/fence %fence]])
@@ -1143,7 +1327,7 @@
   ^-  form:m
   ;<  *  bind:m  (load-with (setting-up guest-dm %fence ~[[0v1 guest]]) (head-gate ~ | ~))
   ;<  *  bind:m  (retry 0v1)
-  ;<  stopped=state-7:t  bind:m  saved
+  ;<  stopped=state-8:t  bind:m  saved
   ;<  ~  bind:m  (waiting stopped guest-sid 0v1 %error)
   ;<  ~  bind:m  (set-scry-gate (head-gate ~ & ~))
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%kick ~])
@@ -1161,7 +1345,7 @@
     (load-with (setting-up guest-dm %fence ~[[0v1 guest]]) (head-gate ~ & ~[guest-sid]))
   ;<  ~  bind:m  (set-scry-gate (head-gate ~ & ~))
   ;<  *  bind:m  (route-ack guest-sid %fence |)
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   (ended s guest-sid 'refusal-notice')
 ++  test-a-head-stopped-after-a-fence-leaves-the-setup-waiting
   %-  eval-mare
@@ -1171,7 +1355,7 @@
     (load-with (setting-up guest-dm %fence ~[[0v1 guest]]) (head-gate ~ & ~[guest-sid]))
   ;<  ~  bind:m  (set-scry-gate (head-gate ~ | ~[guest-sid]))
   ;<  *  bind:m  (route-ack guest-sid %fence |)
-  ;<  s=state-7:t  bind:m  saved
+  ;<  s=state-8:t  bind:m  saved
   (waiting s guest-sid 0v1 %error)
 ::  An unmentioned owner post in the owner's room, as admission names it.
 ++  heard
@@ -1216,6 +1400,31 @@
   ;<  reference=@t  bind:m
     (room-reference ~[(heard t1)] *state:hh ~[(post t0 guest) (post t1 ~nec)])
   (ex-equal !>([(shows reference t0) (shows reference t1)]) !>([& |]))
+::  The owner's DM reference while the head's ledger is .ledger and no job
+::  waits here, as when the head reads it for a later request of a turn.
+++  owner-reference
+  |=  ledger=state:hh
+  =/  m  (mare ,(unit @t))
+  ^-  form:m
+  ;<  *  bind:m  (load-with (with-lane fixture ~nec owner-dm) (gate-over ~ ledger))
+  ;<  =cage  bind:m  (got-peek /x/context/(identity:continuity owner-dm)/binding)
+  (pure:m !<((unit @t) q.cage))
+::  A card tap the head is running or has queued, its job here gone,
+::  still withholds the workspace rule; an ordinary message does not.
+++  test-a-card-tap-in-the-heads-ledger-withholds-the-workspace-rule
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  tap  'Create the "Lisbon Trip" workspace\0a[Workspace card: create]'
+  =/  observed
+    |=  [text=@t =phase:hh]
+    ^-  state:hh
+    =/  ledger  *state:hh
+    ledger(observations (my ~[[0v1 ['binding' 'event' '~nec' text now phase]]]))
+  ;<  running=(unit @t)  bind:m  (owner-reference (observed tap %running))
+  ;<  queued=(unit @t)  bind:m  (owner-reference (observed tap %queued))
+  ;<  plain=(unit @t)  bind:m  (owner-reference (observed 'Plan a trip.' %running))
+  (ex-equal !>([running queued plain]) !>([~ ~ `rule:workspace-plan]))
 ::  Two such posts queued in the head behind a running turn, the one starting
 ::  and the one after it, are left out of each other's reference.
 ++  test-unmentioned-owner-posts-queued-in-the-head-are-not-in-each-others-reference
@@ -1234,4 +1443,484 @@
   %+  ex-equal
     !>([(shows reference t0) (shows reference t1) (shows reference t2)])
   !>([& | |])
+::  The thread's reference while local %channels holds .posts at the top
+::  level and one reply under .parent-at. Only the parent's one-post page
+::  and the replies page are answered: any other %channels read, the
+::  whole-ship v-channels among them, blocks the peek.
+++  thread-reference
+  |=  posts=(list post-row)
+  =/  m  (mare ,(unit @t))
+  ^-  form:m
+  =/  post-page
+    (weld base /posts/older/(scot %ud +(parent-at))/1/outline/channel-posts-4)
+  =/  reply-page
+    %+  weld  base
+    /posts/post/id/(scot %ud parent-at)/replies/newest/8/channel-replies-4
+  =/  scries
+    |=  =path
+    ^-  (unit vase)
+    ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
+    ?:  =(path [%gu base])  `!>(&)
+    ?:  =(path [%gx post-page])
+      `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ posts) ~ ~ 0 0])
+    ?:  =(path [%gx reply-page])
+      `!>(`replies:v9:dv`(gas:on-replies:v9:dv ~ ~[(reply message-at ~nec)]))
+    ((gate-over ~ *state:hh) path)
+  ;<  *  bind:m  (load-with (with-lane fixture ~nec thread) scries)
+  ;<  =cage  bind:m  (got-peek /x/context/(identity:continuity thread)/binding)
+  (pure:m !<((unit @t) q.cage))
+::  A thread's reference needs its parent, read as one post: a live parent
+::  gives the parent and its replies, a missing or deleted one gives none.
+++  test-a-thread-reference-reads-only-its-parent-post
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  live=(unit @t)  bind:m  (thread-reference ~[(post parent-at ~nec)])
+  ;<  missing=(unit @t)  bind:m
+    (thread-reference ~[(post ~2026.10.1..00.00.01 ~nec)])
+  ;<  deleted=(unit @t)  bind:m  (thread-reference ~[(tombstone parent-at)])
+  ?>  ?=(^ live)
+  ;<  ~  bind:m
+    (ex-equal !>([(shows u.live parent-at) (shows u.live message-at)]) !>([& &]))
+  (ex-equal !>([missing deleted]) !>([~ ~]))
+::  Reactions. ~zod, the bot, wrote the message at .message-at; ~nec, the
+::  owner, reacts to it at .react-at. ~nec's DM with the bot holds the
+::  same message, and the parent at .parent-at is ~nec's.
+::
++$  writ-row  [@da (may:v7:cv writ:v7:cv)]
++$  dm-reply-row  [@da (may:v7:cv reply:v7:cv)]
++$  reacts  (list [author:v9:dv react:v9:dv])
+++  react-at  ~2026.10.1..00.00.07
+++  hello  `story:v9:dv`~[[%inline ~['hello']]]
+++  ours  `author:v9:dv`[~zod ~ ~]
+++  thumbs  `reacts`~[[~nec '👍']]
+++  said-text  'reacted 👍 to your message: "hello"'
+::  When the DM messages stored at .message-at and .parent-at were sent:
+::  %chat keys a writ by when it was stored, and its id carries when it
+::  was sent.
+++  sent-at  ~2026.10.1..00.00.04
+++  parent-sent  ~2026.10.1..00.00.01
+++  our-post
+  |=  [at=@da =reacts]
+  ^-  post-row
+  =/  p=post:v9:dv  *post:v9:dv
+  [at %& p(id at, author ours, content hello, reacts (malt reacts))]
+++  our-reply
+  |=  =reacts
+  ^-  reply-row
+  =/  r=reply:v9:dv  *reply:v9:dv
+  [message-at %& r(id message-at, parent-id parent-at, author ours, content hello, reacts (malt reacts))]
+++  writ
+  |=  [at=@da sent=@da who=author:v9:dv =reacts replies=(list dm-reply-row)]
+  ^-  writ-row
+  =/  w=writ:v7:cv  *writ:v7:cv
+  :+  at  %&
+  %=  w
+    id  [?@(who who ship.who) sent]
+    time  at
+    author  who
+    content  hello
+    reacts  (malt reacts)
+    replies  (gas:on:replies:v7:cv ~ replies)
+  ==
+++  dm-reply
+  |=  =reacts
+  ^-  dm-reply-row
+  =/  r=reply:v7:cv  *reply:v7:cv
+  :+  message-at  %&
+  %=  r
+    id  [~zod sent-at]
+    parent-id  [~nec parent-sent]
+    time  message-at
+    author  ours
+    content  hello
+    reacts  (malt reacts)
+  ==
+::  A reaction row: by .who with .react, to our message keyed at .at, under
+::  the message at .parent-at when .threaded.
+++  in-channel
+  |=  [at=@da threaded=? who=author:v9:dv =react:v9:dv]
+  ^-  incoming-event:v10:a
+  =/  parent  ?.(threaded ~ `[[~nec parent-at] parent-at])
+  [%react [[~zod at] at] parent nest [~nec %home] who react]
+++  in-dm
+  |=  [threaded=? who=author:v9:dv =react:v9:dv]
+  ^-  incoming-event:v10:a
+  =/  parent  ?.(threaded ~ `[[~nec parent-sent] parent-at])
+  [%dm-react [[~zod sent-at] message-at] parent [%ship ~nec] who react]
+::  What local %channels and %chat hold: .posts at the channel's top level,
+::  ~ to block every %channels read, .replies under .parent-at, and the
+::  writs of ~nec's DM, ~ when there is no such DM.
++$  place
+  $:  posts=(unit (list post-row))
+      replies=(list reply-row)
+      dm=(unit (list writ-row))
+  ==
+++  nowhere  `place`[~ ~ ~]
+++  posted
+  |=  =reacts
+  ^-  place
+  [`~[(our-post message-at reacts)] ~ ~]
+++  stream-v10
+  |=  rows=(list [@da incoming-event:v10:a])
+  ^-  stream:v10:a
+  (gas:on-stream:v10:a ~ (turn rows |=([at=@da e=incoming-event:v10:a] [at [e | |]])))
+::  The rows of .rows keyed at .at
+++  keyed
+  |*  [rows=(list [@da *]) at=@da]
+  (skim rows |=([key=@da *] =(key at)))
+::  .gate, with local %channels and %chat holding .place. Only the reads
+::  of one message are answered, each bounded just above a time the test
+::  supplies: a channel post's one-post page at a reacted message's
+::  top-level key or a post of .place, a reply's one-reply page under
+::  .parent-at at a reacted reply or a reply of .place, and a page of
+::  ~nec's DM at the time a row of .rows stores its top-level message,
+::  light for the message reacted to and heavy for a reacted reply's
+::  parent. Any other %channels or ~nec DM page blocks, and the message's
+::  own blob read is answered from .place.
+++  react-gate
+  |=  [rows=(list [@da incoming-event:v10:a]) =place member=?]
+  =/  rest  (gate (stream-v10 rows) member)
+  =/  dm-reads=(list [at=@da mode=?(%light %heavy)])
+    %+  murn  rows
+    |=  [* event=incoming-event:v10:a]
+    ^-  (unit [@da ?(%light %heavy)])
+    ?.  ?=(%dm-react -.event)  ~
+    ?~  parent.event  `[time.key.event %light]
+    `[time.u.parent.event %heavy]
+  =/  post-keys=(list @da)
+    %+  murn  rows
+    |=  [* event=incoming-event:v10:a]
+    ^-  (unit @da)
+    ?.  ?=(%react -.event)  ~
+    `time:(fall parent.event key.event)
+  =/  reply-keys=(list @da)
+    %+  murn  rows
+    |=  [* event=incoming-event:v10:a]
+    ^-  (unit @da)
+    ?.  &(?=(%react -.event) ?=(^ parent.event))  ~
+    `time.key.event
+  =/  dm-pages  (dm-writs:~(. paths [~zod now]) ~nec)
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([@ @ %channels *] path)
+    ?~  posts.place  ~
+    ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
+    ?:  =(path [%gu base])  `!>(&)
+    =/  post-at
+      %+  skim  (weld post-keys (turn u.posts.place head))
+      |=  at=@da
+      =(path [%gx (weld base /posts/older/(scot %ud +(at))/1/outline/channel-posts-4)])
+    ?^  post-at
+      `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ (keyed u.posts.place i.post-at)) ~ ~ 0 0])
+    =/  reply-at
+      %+  skim  (weld reply-keys (turn replies.place head))
+      |=  at=@da
+      =/  page
+        /posts/post/id/(scot %ud parent-at)/replies/older/(scot %ud +(at))/1/channel-replies-4
+      =(path [%gx (weld base page)])
+    ?^  reply-at
+      `!>(`replies:v9:dv`(gas:on-replies:v9:dv ~ (keyed replies.place i.reply-at)))
+    (blob-read [& & now u.posts.place `replies.place] path)
+  ?:  ?=([%gu @ %chat @ %dm @ ~] path)
+    =/  nec  [%gu (scot %p ~zod) %chat (scot %da now) %dm (scot %p ~nec) ~]
+    `!>(&(?=(^ dm.place) =(path nec)))
+  ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs *] path)
+    ?~  dm.place  ~
+    =/  read
+      %+  skim  dm-reads
+      |=  [at=@da mode=?(%light %heavy)]
+      =(path [%gx (weld dm-pages /older/(scot %ud +(at))/1/[mode]/chat-paged-writs-4)])
+    ?~  read  ~
+    `!>(`paged-writs:v7:cv`[(gas:on:writs:v7:cv ~ (keyed u.dm.place at.i.read)) ~ ~ 0 0])
+  ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>(`(set @p)`~)
+  (rest path)
+::  Catch up on .rows from .saved, reading .place.
+++  reacting
+  |=  [start=state-8:t rows=(list [@da incoming-event:v10:a]) =place]
+  =/  m  (mare ,outcome)
+  ^-  form:m
+  ;<  ~  bind:m  watched
+  ;<  ~  bind:m  (set-scry-gate (react-gate rows place &))
+  ;<  caz=(list card)  bind:m  (do-load adapter `!>(start))
+  ;<  s=state-8:t  bind:m  saved
+  (pure:m caz s)
+++  inputs
+  |=  out=outcome
+  ^-  (list input:t)
+  (turn ~(val by jobs.saved.out) |=(=job:t input.job))
+::  One quiet reaction job to .to with .text, one `reaction` entry, the
+::  cursor past .at, and nothing posted.
+++  took
+  |=  [out=outcome to=destination:t text=@t at=@da]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (ex-equal !>((kinds out)) !>(`(list @t)`~['reaction']))
+  =/  got  (inputs out)
+  ?>  ?=([* ~] got)
+  ;<  ~  bind:m  (ex-equal !>([actor to text]:i.got) !>([~nec to text]))
+  ;<  ~  bind:m  (ex-equal !>((reacted:hd event.i.got)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((messenger-pokes cards.out)) !>(`(list [mark noun])`~))
+  (ex-equal !>(activity-through.saved.out) !>(at))
+::  Nothing admitted or noted, no request, nothing posted, the cursor past .at.
+++  passed
+  |=  [out=outcome at=@da]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (ex-equal !>((kinds out)) !>(`(list @t)`~))
+  ;<  ~  bind:m  (ex-equal !>(jobs.saved.out) !>(`(map @uv job:t)`~))
+  ;<  ~  bind:m  (ex-equal !>(approvals.saved.out) !>(*approvals:t))
+  ;<  ~  bind:m  (ex-equal !>((messenger-pokes cards.out)) !>(`(list [mark noun])`~))
+  (ex-equal !>(activity-through.saved.out) !>(at))
+::
+++  test-a-v6-add-fact-wakes-catch-up-for-a-reaction-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  row  [react-at (in-channel message-at | ~nec '👍')]
+  =/  fact
+    %+  do-agent  /activity
+    :+  [~zod %activity]  %fact
+    :-  %activity-update-6
+    !>(`update:v10:a`[%add [%channel nest [~nec %home]] react-at [+.row | |]])
+  ;<  *  bind:m  (reacting fixture ~ (posted thumbs))
+  ::  Loading renews the head watch; the head acknowledges it before the row.
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  loaded=state-8:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>(jobs.loaded) !>(`(map @uv job:t)`~))
+  ;<  ~  bind:m  (set-scry-gate (react-gate ~[row] (posted thumbs) &))
+  ;<  caz=(list card)  bind:m  fact
+  ;<  woke=state-8:t  bind:m  saved
+  ;<  ~  bind:m  (took [caz woke] [%channel nest ~] said-text react-at)
+  ;<  *  bind:m  fact
+  ;<  again=state-8:t  bind:m  saved
+  (ex-equal !>(jobs.again) !>(jobs.woke))
+::  A reply of ours under ~nec's post, our DM message and our DM reply.
+++  test-a-reaction-goes-to-the-reacted-messages-own-conversation
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  thread-place  `place`[`~[(post parent-at ~nec)] ~[(our-reply thumbs)] ~]
+  ;<  thread=outcome  bind:m
+    (reacting fixture ~[[react-at (in-channel message-at & ~nec '👍')]] thread-place)
+  ;<  ~  bind:m  (took thread [%channel nest `parent-at] said-text react-at)
+  ;<  dm=outcome  bind:m
+    %^  reacting  fixture  ~[[react-at (in-dm | ~nec '👍')]]
+    [~ ~ `~[(writ message-at sent-at ours thumbs ~)]]
+  ;<  ~  bind:m  (took dm [%dm ~nec ~] said-text react-at)
+  ;<  dm-thread=outcome  bind:m
+    %^  reacting  fixture  ~[[react-at (in-dm & ~nec '👍')]]
+    [~ ~ `~[(writ parent-at parent-sent ~nec ~ ~[(dm-reply thumbs)])]]
+  (took dm-thread [%dm ~nec `[~nec parent-sent]] said-text react-at)
+::  The message must still be there and ours, and still carry this reaction
+::  under the reactor's own author key.
+++  test-a-reaction-to-a-gone-message-or-a-reaction-since-removed-starts-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  none
+    |=  [event=incoming-event:v10:a =place]
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  out=outcome  bind:n  (reacting fixture ~[[react-at event]] place)
+    (passed out react-at)
+  =/  top  (in-channel message-at | ~nec '👍')
+  =/  theirs=post-row
+    =/  p=post:v9:dv  *post:v9:dv
+    [message-at %& p(id message-at, author ~nec, content hello, reacts (malt thumbs))]
+  ;<  ~  bind:m  (none top [`~[[message-at %| [message-at ours 1 now]]] ~ ~])
+  ;<  ~  bind:m  (none top [`~ ~ ~])
+  ;<  ~  bind:m  (none top (posted ~))
+  ;<  ~  bind:m  (none top (posted ~[[~nec '👎']]))
+  ;<  ~  bind:m  (none top (posted ~[[[~nec `'Nec' ~] '👍']]))
+  ;<  ~  bind:m  (none top [`~[theirs] ~ ~])
+  ;<  ~  bind:m  (none (in-channel message-at & ~nec '👍') [`~[(tombstone parent-at)] ~ ~])
+  ;<  ~  bind:m  (none (in-dm | ~nec '👍') nowhere)
+  ;<  ~  bind:m  (none (in-dm & ~nec '👍') [~ ~ `~])
+  (none (in-dm | ~nec '👍') [~ ~ `~[[message-at %| [[~zod sent-at] 1 message-at ours now]]]])
+++  test-a-bot-profile-reactor-and-an-any-reaction-are-matched-as-written
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  profile  `author:v9:dv`[~nec `'Nec' ~]
+  ;<  bot=outcome  bind:m
+    %^  reacting  fixture  ~[[react-at (in-channel message-at | profile '👍')]]
+    (posted ~[[profile '👍']])
+  ;<  ~  bind:m  (took bot [%channel nest ~] said-text react-at)
+  ;<  any=outcome  bind:m
+    %^  reacting  fixture  ~[[react-at (in-channel message-at | ~nec [%any 'yes'])]]
+    (posted ~[[~nec [%any 'yes']]])
+  (took any [%channel nest ~] 'reacted yes to your message: "hello"' react-at)
+::  ~bus is allowed, but no longer reads the channel: it starts nothing and
+::  opens no request.
+++  test-a-reactor-without-native-read-starts-nothing-and-is-not-asked-about
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  rows  ~[[react-at (in-channel message-at | guest '👍')]]
+  =/  place  (posted ~[[guest '👍']])
+  ;<  ~  bind:m  watched
+  ;<  ~  bind:m  (set-scry-gate (react-gate rows place |))
+  ;<  caz=(list card)  bind:m  (do-load adapter `!>(allowed-fixture))
+  ;<  s=state-8:t  bind:m  saved
+  ;<  ~  bind:m  (passed [caz s] react-at)
+  ;<  read=outcome  bind:m  (reacting allowed-fixture rows place)
+  (ex-equal !>((kinds read)) !>(`(list @t)`~['reaction']))
+::  ~bus is allowed, reads the channel and its reaction is still there, but
+::  the owner blocked it after Activity retained the row: it starts nothing.
+++  test-a-retained-reaction-by-a-since-blocked-ship-starts-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  rows  ~[[react-at (in-channel message-at | guest '👍')]]
+  =/  rest  (react-gate rows (posted ~[[guest '👍']]) &)
+  ;<  ~  bind:m  watched
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>((silt ~[guest]))
+    (rest path)
+  ;<  caz=(list card)  bind:m  (do-load adapter `!>(allowed-fixture))
+  ;<  s=state-8:t  bind:m  saved
+  (passed [caz s] react-at)
+::  The cutoff is judged by when the reaction was added, not by the message.
+++  test-a-reaction-is-judged-against-the-cutoff-by-its-own-time
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  rows  ~[[react-at (in-channel message-at | ~nec '👍')]]
+  =/  start  fixture
+  ;<  after=outcome  bind:m
+    (reacting start(channel-after ~2026.10.1..00.00.06) rows (posted thumbs))
+  ;<  ~  bind:m  (took after [%channel nest ~] said-text react-at)
+  ;<  before=outcome  bind:m
+    (reacting start(channel-after react-at) rows (posted thumbs))
+  (passed before react-at)
+::  A reaction never waits for room: it is dropped before any read, and a
+::  DM from ~bus behind it is admitted, or at a global limit waits for room.
+++  test-a-reaction-is-dropped-at-every-capacity-limit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  dm-at  ~2026.10.1..00.00.08
+  =/  rows
+    :~  [react-at (in-channel message-at | ~nec '👍')]
+        [dm-at ;;(incoming-event:v10:a +:(dm-row guest dm-at))]
+    ==
+  =/  dropped
+    |=  start=state-8:t
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  out=outcome  bind:n  (reacting start(allowed.policy (silt ~[guest])) rows nowhere)
+    ;<  ~  bind:n  (ex-equal !>((kinds out)) !>(`(list @t)`~['message']))
+    ;<  ~  bind:n  (ex-equal !>((lien (inputs out) |=(=input:t (reacted:hd event.input)))) !>(|))
+    (ex-equal !>(activity-through.saved.out) !>(dm-at))
+  ;<  ~  bind:m  (dropped full-room)
+  ;<  ~  bind:m  (dropped (setting-up room %create ~[[0v1 ~nec]]))
+  ::  At a global limit the DM waits past the dropped reaction; with room,
+  ::  it is admitted and the reaction is not read again.
+  =/  held
+    |=  [start=state-8:t scries=$-(path (unit vase))]
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  ~  bind:n  watched
+    ;<  ~  bind:n  (set-scry-gate scries)
+    ;<  *  bind:n  (do-load adapter `!>(start(allowed.policy (silt ~[guest]))))
+    ;<  s=state-8:t  bind:n  saved
+    ;<  ~  bind:n  (ex-equal !>((kinds [~ s])) !>(`(list @t)`~))
+    ;<  ~  bind:n  (ex-equal !>(catching-up.s) !>(&))
+    ;<  ~  bind:n  (ex-equal !>(activity-through.s) !>(react-at))
+    ;<  out=outcome  bind:n  (reacting s(jobs ~) rows nowhere)
+    ;<  ~  bind:n  (ex-equal !>((kinds out)) !>(`(list @t)`~['message']))
+    ;<  ~  bind:n  (ex-equal !>((lien (inputs out) |=(=input:t (reacted:hd event.input)))) !>(|))
+    (ex-equal !>(activity-through.saved.out) !>(dm-at))
+  =/  full  fixture
+  =.  jobs.full
+    %-  malt
+    %+  turn  (gulf 1 64)
+    |=  n=@ud
+    ^-  [@uv job:t]
+    [`@uv`n [[~bud (scot %ud n) [%dm ~bud ~] 'queued'] 'elsewhere' %error '']]
+  ;<  ~  bind:m  (held full (react-gate rows nowhere &))
+  =/  ids  (turn (gulf 1 128) |=(n=@ud `@uv`n))
+  =/  queued  *state:hh
+  =.  bindings.queued  (my ~[['elsewhere' ['tlon' 'dm/~bud' 'elsewhere' ~ &]]])
+  =.  observations.queued
+    %-  malt
+    %+  turn  ids
+    |=  id=@uv
+    ^-  [@uv observation:hh]
+    [id ['elsewhere' (scot %uv id) '~bud' 'queued' now %queued]]
+  =.  queue.queued  ids
+  =/  rest  (react-gate rows nowhere &)
+  %+  held  fixture
+  |=  =path
+  ^-  (unit vase)
+  ?:  ?=([%gx @ %harness @ %hand-state %noun ~] path)  `!>(queued)
+  (rest path)
+::  A reaction between bots' messages neither counts toward their run nor
+::  ends it.
+++  test-a-reaction-neither-extends-nor-ends-a-bot-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  on-ours  |=(n=@ud [(second n) (in-channel parent-at | ~nec '👍')])
+  =/  bot-rows
+    |=  ns=(list @ud)
+    (turn ns |=(n=@ud [-:(top-row n) ;;(incoming-event:v10:a +:(top-row n))]))
+  =/  posts
+    |=  bots=(list @ud)
+    `place`[`[(our-post parent-at thumbs) (bot-posts bots)] ~ ~]
+  ;<  ended=outcome  bind:m
+    %^  reacting  bot-room
+      :(weld (bot-rows ~[3 4 5]) ~[(on-ours 6)] (bot-rows ~[7]))
+    (posts ~[3 4 5 7])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((kinds ended))
+    !>(`(list @t)`~['bot-limit' 'reaction' 'bot-message' 'bot-message' 'bot-message'])
+  ;<  extended=outcome  bind:m
+    %^  reacting  bot-room
+      :(weld (bot-rows ~[3 4]) ~[(on-ours 5)] (bot-rows ~[6]))
+    (posts ~[3 4 6])
+  %+  ex-equal  !>((kinds extended))
+  !>(`(list @t)`~['bot-message' 'reaction' 'bot-message' 'bot-message'])
+++  test-three-reactions-in-a-row-start-turns-and-the-fourth-is-noted-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  rows
+    %+  turn  (gulf 6 10)
+    |=(n=@ud [(second n) (in-channel message-at | ~nec '👍')])
+  ;<  out=outcome  bind:m  (reacting (with-lane fixture ~nec room) rows (posted thumbs))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((kinds out))
+    !>(`(list @t)`~['reaction-limit' 'reaction' 'reaction' 'reaction'])
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.saved.out)) !>(3))
+  (ex-equal !>(activity-through.saved.out) !>((second 10)))
+::  Only a person's message ends a run of reactions; a capped reaction is
+::  not read at all, as every %channels read here would block.
+++  test-only-a-persons-message-resets-the-reaction-cap
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  rows  ~[[react-at (in-channel message-at | ~nec '👍')]]
+  =/  noted
+    |=  before=(list @t)
+    =/  s  fixture
+    s(notices (turn before |=(kind=@t `notice:t`[0 now kind ~nec (address:policy room) ''])))
+  =/  capped
+    |=  [before=(list @t) new=(list @t)]
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  out=outcome  bind:n  (reacting (noted before) rows nowhere)
+    ;<  ~  bind:n  (ex-equal !>((kinds out)) !>((weld new before)))
+    ;<  ~  bind:n  (ex-equal !>(jobs.saved.out) !>(`(map @uv job:t)`~))
+    (ex-equal !>(activity-through.saved.out) !>(react-at))
+  ;<  ~  bind:m  (capped ~['reaction' 'reaction' 'reaction'] ~['reaction-limit'])
+  ;<  ~  bind:m  (capped ~['reaction-limit' 'reaction' 'reaction' 'reaction'] ~)
+  ;<  ~  bind:m  (capped ~['reaction' 'bot-message' 'reaction' 'reaction'] ~['reaction-limit'])
+  ;<  reset=outcome  bind:m
+    (reacting (noted ~['message' 'reaction' 'reaction' 'reaction']) rows (posted thumbs))
+  (ex-equal !>((scag 1 (kinds reset))) !>(`(list @t)`~['reaction']))
 --

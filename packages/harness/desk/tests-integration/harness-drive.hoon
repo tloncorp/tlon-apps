@@ -11,9 +11,9 @@
 ++  tool-batch
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =/  config  builtin-config:defaults
-  =.  tools.config  ~[%skills %skill-write %author %web %code]
+  =.  tools.config  ~[%skills %skill-write %author %web]
   =/  calls=(list tool-call:h)
     :~  ['write' 'write_skill' '{"name":"sample","description":"Sample","body":"First body"}']
         ['read-first' 'read_skill' '{"name":"sample"}']
@@ -26,11 +26,10 @@
         ['discard' 'discard_skill' '{"name":"draft"}']
         ['rejected' 'curl' '{"url":"https://example.com/"}']
         ['fetch' 'http_fetch' '{"url":"https://example.com/"}']
-        ['script' 'run_js' '{"code":"return 1;"}']
     ==
   =/  log=(list event:h)
     :~  [%llm-completed 6 %tool-calls [0 0] [%assistant '' calls]]
-        [%config-replaced config]
+        [%config-replaced (pin:hl config)]
     ==
   =.  sessions.saved  (~(put by sessions.saved) 'batch' [log 7])
   ;<  ~  bind:m
@@ -40,7 +39,7 @@
   ;<  result=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%retry 'batch']))
   ;<  =vase  bind:m  get-save
-  =/  after  !<(state-0 vase)
+  =/  after  !<(current-state vase)
   =/  session  (~(got by sessions.after) 'batch')
   =/  completed
     %+  murn  (flop log.session)
@@ -65,19 +64,18 @@
     |=(event=event:h ?=(%tool-requested-2 -.event))
   =/  expected-requests=(list event:h)
     :~  [%tool-requested-2 7 'fetch' 'http_fetch']
-        [%tool-requested-2 7 'script' 'run_js']
     ==
   =/  deferred
     %+  murn  result
     |=  =card
     ^-  (unit wire)
     ?.  ?=([%pass * *] card)  ~
-    ?.  |(?=([%tool-2 *] p.card) ?=([%runjs *] p.card))  ~
+    ?.  ?=([%tool-2 *] p.card)  ~
     `p.card
   ;<  ~  bind:m  (ex-equal !>(completed) !>(expected))
   ;<  ~  bind:m  (ex-equal !>(requested) !>(expected-requests))
   ;<  ~  bind:m  (ex-equal !>(skills.after) !>(~))
   ;<  ~  bind:m  (ex-equal !>(staged.after) !>(~))
   ;<  ~  bind:m  (ex-equal !>(next-req.session) !>(7))
-  (ex-equal !>(deferred) !>(~[/tool-2/batch/7/fetch /runjs/batch/script]))
+  (ex-equal !>(deferred) !>(~[/tool-2/batch/7/fetch]))
 --

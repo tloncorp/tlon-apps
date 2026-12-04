@@ -1,7 +1,7 @@
 ::  Read-only, bounded run inspection from immutable journal boundaries.
 ::  Credentials, transport headers and provider reasoning are never projected.
 /-  h=harness, hh=harness-hand
-/+  head=harness, text=harness-text, provider=harness-provider
+/+  head=harness, hs=harness-session, text=harness-text, provider=harness-provider
 /+  failure=harness-failure
 |%
 +$  invocation  [request=@ud call=tool-call:h after=(list event:h)]
@@ -34,7 +34,7 @@
 ::  .silent says whether the run was settled with nothing to publish.
 ::
 ++  read
-  |=  [silent=? =session:h id=input-id:h]
+  |=  [silent=? =session:h id=input-id:h defaults=config:h]
   ^-  (unit json)
   ::  The next admission closes this run's event span. Later configuration
   ::  and replies cannot change an earlier run's context or tool results.
@@ -45,16 +45,19 @@
       ?.  ?=(%input-received -.i.events)  $(events t.events)
       ?.  =(id id.input.i.events)  $(end t.events, events t.events)
       =/  span  (scag (sub (lent end) (lent t.events)) end)
-      `(project silent input.i.events end span)
+      `(project silent input.i.events end span defaults)
 ::
 ++  project
-  |=  [silent=? input=admitted-input:h end=(list event:h) span=(list event:h)]
+  |=  $:  silent=?  input=admitted-input:h  end=(list event:h)  span=(list event:h)
+          defaults=config:h
+      ==
   ^-  json
   =/  view  (play:head end)
   ::  Replay at the first dispatch, including context captured after admission.
   ::  Skill bodies read by tools appear as tool results, not invented sources.
   =/  context  (play:head (first-dispatch end (lent span)))
-  =/  model-config  (routed-config config.context span)
+  ::  A run that sent nothing names the model and instructions it would have used.
+  =/  model-config  (routed-config config:(resolve-view:hs context defaults) span)
   =/  items  (skip items.context |=(it=item:h ?=(%reasoning -.it)))
   =/  calls  (invocations span)
   %-  pairs:enjs:format
@@ -89,7 +92,7 @@
       :-  'context'
       %-  pairs:enjs:format
       :~  ['currentMessage' %b &]
-          ['sources' %a (context-sources context items)]
+          ['sources' %a (context-sources context system.model-config items)]
           :*  'description'  %s
               'Journal context at first dispatch; previews are bounded. Provider reasoning and transport credentials are excluded.'
           ==
@@ -143,10 +146,10 @@
   $(routes t.routes)
 ::
 ++  context-sources
-  |=  [context=view:h items=(list item:h)]
+  |=  [context=stored-view:h system=@t items=(list item:h)]
   ^-  (list json)
   =/  sources=(list json)
-    :~  (source 'system' 'System instructions' system.config.context)
+    :~  (source 'system' 'System instructions' system)
     ==
   =?  sources  ?=(^ summary.context)
     (weld sources ~[(source 'memory' 'Conversation summary' (need summary.context))])
@@ -177,7 +180,7 @@
   $(remaining t.remaining)
 ::
 ++  tool-runs
-  |=  [view=view:h calls=(list invocation)]
+  |=  [view=stored-view:h calls=(list invocation)]
   ^-  (list json)
   =/  bounded  (scag 12 calls)
   =/  index=@ud  1
@@ -207,7 +210,7 @@
   [row $(bounded t.bounded, index +(index))]
 ::
 ++  run-status
-  |=  view=view:h
+  |=  view=stored-view:h
   ^-  @t
   ?^  cancelled.view  'aborted'
   ?^  err.view  'error'

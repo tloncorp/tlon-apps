@@ -1,7 +1,7 @@
 ::  The full head names its operating ship in each outbound turn, from the
 ::  bowl rather than session configuration. Inspect outbound cards only.
 /-  h=harness, *harness-store, renew=harness-oauth
-/+  *test-agent, policy=harness-defaults, w=harness-provider-wire
+/+  hl=harness, *test-agent, policy=harness-defaults, w=harness-provider-wire
 /=  head  /app/harness
 |%
 ++  planet  ~sampel-palnet
@@ -17,11 +17,11 @@
   ^-  form:m
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(url 'https://openrouter.ai/api/v1/chat/completions', tools ~)
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  saved
     %=  saved  defaults  cfg  local-mcp-seen  1
       provider-keys  (my ~[['openrouter' 'fixture-key']])
-      sessions  (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
+      sessions  (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])
     ==
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our our, src our, now ~2026.10.5)))
   ::  Jael answers the sponsor scry; every other scry is refused.

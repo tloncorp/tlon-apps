@@ -5,8 +5,8 @@
     memory=harness-memory, runner=harness-runner, oauth=harness-oauth,
     hosted=harness-hosted, work=harness-workspace, wc=harness-work-control,
     pc=harness-project-client, ws=harness-workspace-search, hn=harness-notes,
-    t=harness-tlon, ac=acp
-/+  *test, ta=test-agent, storage=harness-store, mt=harness-tlon-migrate, policy=harness-defaults,
+    t=harness-tlon, ac=acp, hv=harness-ver
+/+  *test, hl=harness, ta=test-agent, storage=harness-store, mt=harness-tlon-migrate, policy=harness-defaults,
     mem=harness-memory, index=harness-memory-index, login=harness-oauth
 |%
 ::  Values the populated fixtures hold at their default on purpose, each with
@@ -16,12 +16,75 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape. Every top-level field and every field of
-::  a nested record holds a value that is not its default, and every
-::  collection has an entry whose fields are set.
+::  The head's current saved shape: +head-4 with corpus records holding
+::  tool names and conversations holding per-scope stats.
 ++  populated
-  ^-  state-0
-  :*  %0
+  ^-  current-state
+  =/  p=state-4  head-4
+  =/  scopes=(map scope:cp conversation:cp)
+    %-  ~(run by scopes.corpus.p)
+    |=  conv=conversation:corpus:v3:hv
+    ^-  conversation:cp
+    =/  records=(map @ud record:cp)
+      %-  ~(run by records.conv)
+      |=  rec=record:corpus:v1:hv
+      ^-  record:cp
+      [kind.rec role.rec body.rec source.rec sent.rec author.rec `'web_search']
+    :*  sid.conv  seen.conv  reverse.conv  forward.conv  incoming.conv
+        view.conv  source.conv  sent.conv  author.conv  records  count.conv
+        :-  `~2026.10.29
+        :^    (my ~[[%note 1]])
+            (my ~[['user' 1]])
+          (my ~[['alice' 1]])
+        (my ~[['web_search' 1]])
+    ==
+  %=  p
+    -  %5
+    corpus  corpus.p(scopes scopes)
+  ==
+::  The head's shape before corpus records gained tool names and scope stats:
+::  +head-3 without run_js's jobs and time limits, which were removed with it.
+++  head-4
+  ^-  state-4
+  =/  p  head-3
+  :*  %4
+      token-usage.p  owner-timezone.p  prompts.p  knowledge.p  model-contexts.p
+      runners.p  model-defaults-set.p  xai-auth.p  hosted.p  workspace.p
+      work-controls.p  project-clients.p  workspace-search.p  workspace-notes.p
+      schedules.p  schedule-wake.p  local-mcp-seen.p  local-mcp.p  peer-receipts.p
+      peer-active.p  remote-access.p  announced-access.p  welcome-seen.p
+      peer-budget-resets.p  peer-limits.p  summary-models.p  corpus.p  corpus-wake.p
+      modified.p  sessions.p  timers.p  subs.p  skills.p  staged.p  rehearsals.p
+      peers.p  peer-base.p  asks.p  serving.p  api-key.p  acp-prompts.p  acp-through.p
+      provider-keys.p  model-requests.p  next-model-request.p  defaults.p
+      mcp-servers.p  streams.p  hands.p  openai-auth.p  search-config.p
+      search-requests.p
+  ==
+::  The head's shape after the update that made model settings optional: the
+::  fixture below then. No recorded configuration there equals the defaults,
+::  so each keeps its model settings.
+++  head-3
+  ^-  state-3
+  (pin-saved populated-1)
+::  The same shape with the %code grant saved in each place the update that
+::  removed run_js drops it from. The fixture already holds a running job and
+::  a conversation's time limit.
+++  project-head-3
+  ^-  state-3
+  =/  p  head-3
+  =/  code  |=(tools=(list tool-grant:h) (snoc tools %code))
+  =.  schedules.p  (~(run by schedules.p) |=(job=schedule:cron job(tools (code tools.job))))
+  =.  peers.p  (~(run by peers.p) |=(grant=peer-grant:h grant(tools (code tools.grant))))
+  =.  peer-base.p  (bind peer-base.p |=(=config:h config(tools (code tools.config))))
+  p(tools.defaults (code tools.defaults.p))
+::  The head's shape before that update. Every top-level field and every
+::  field of a nested record holds a value that is not its default, and every
+::  collection has an entry whose fields are set.
+++  populated-1
+  ^-  state-1
+  :*  %1
+      [~2026.11.1 [1.200 340]]
+      `'America/Los_Angeles'
       (my ~[[%'AGENTS.md' 'Agents layer.'] [%'SOUL.md' 'Soul layer.']])
       knowledge
       (my ~[['openrouter' [0v1.model (my ~[['fixture-model' 128.000]])]]])
@@ -82,14 +145,51 @@
   ==
 ::  The Tlon hand's current saved shape, populated as above. The hand is
 ::  disabled, so its reload starts no subscriptions.
-++  populated-7
-  ^-  state-7:t
+++  populated-8
+  ^-  state-8:t
   =/  p  populated-6
-  :*  %7
-      :-  (my ~[['d1a2b' [~lus ~ ~2026.10.17]] ['c3c4d' [~lus `[%chat ~bus %general] ~2026.10.18]]])
-      (my ~[[[~lus ~] 'd1a2b'] [[~lus `[%chat ~bus %general]] 'c3c4d']])
+  :*  %8
+      :+  %-  my
+          :~  ['d1a2b' [~lus [%place ~] ~2026.10.17]]
+              ['c3c4d' [~lus [%place `[%chat ~bus %general]] ~2026.10.18]]
+              ['g5e6f' [~lus [%group ~bus %club] ~2026.10.19]]
+          ==
+        %-  my
+        :~  [[~lus %place ~] 'd1a2b']
+            [[~lus %place `[%chat ~bus %general]] 'c3c4d']
+            [[~lus %group ~bus %club] 'g5e6f']
+        ==
+      (silt ~['g5e6f'])
       +.p
   ==
+::  The hand's last shape whose requests were each for a place, with one
+::  open for a DM and one for a channel.
+++  populated-7
+  ^-  state-7:mt
+  =/  p  populated-6
+  :*  %7
+      :-  %-  my
+          :~  ['d1a2b' [~lus ~ ~2026.10.17]]
+              ['c3c4d' [~lus `[%chat ~bus %general] ~2026.10.18]]
+          ==
+      %-  my
+      :~  [[~lus ~] 'd1a2b']
+          [[~lus `[%chat ~bus %general]] 'c3c4d']
+      ==
+      +.p
+  ==
+::  .populated-7's requests as %8 holds them
+++  approvals-from-7
+  ^-  approvals:t
+  :+  %-  my
+      :~  ['d1a2b' [~lus [%place ~] ~2026.10.17]]
+          ['c3c4d' [~lus [%place `[%chat ~bus %general]] ~2026.10.18]]
+      ==
+    %-  my
+    :~  [[~lus %place ~] 'd1a2b']
+        [[~lus %place `[%chat ~bus %general]] 'c3c4d']
+    ==
+  ~
 ::  The hand's last shape without approval requests.
 ++  populated-6
   ^-  state-6:mt
@@ -213,8 +313,8 @@
   ==
 ::  A disabled hand that has not chosen its owner yet.
 ++  unowned
-  ^-  state-7:t
-  =/  s  *state-7:t
+  ^-  state-8:t
+  =/  s  *state-8:t
   s(enabled.policy |)
 ::  A saved %acp connection with a message queued in each direction.
 +$  acp-state  [%0 connections=(map connection-id:v1:ac connection:v1:ac)]
@@ -231,9 +331,14 @@
 ::
 ::  Historical shapes, each a projection of the populated head state.
 ::
+::  The last shape saved under %0: before the month's tokens were counted
+::  and the owner's timezone was saved.
+++  project-0
+  ^-  state-0
+  [%0 +>+:populated-1]
 ++  project-p0
   ^-  state-p0
-  =/  p  populated
+  =/  p  project-0
   [%0 +>.p]
 ::  Before runs became optional, every schedule held a bare count.
 ++  project-s0
@@ -285,7 +390,7 @@
 ::  Every head load upgrades saved configurations in these places, and only
 ::  these. The fixture's prefix-index marker leaves the memory index as saved.
 ++  expected-current
-  ^-  state-0
+  ^-  current-state
   =/  e  populated
   =.  sessions.e
     (~(run by sessions.e) |=(s=session:h s(log (turn log.s upgrade-event))))
@@ -298,25 +403,41 @@
     (~(run by compactions.maintenance.knowledge.e) upgrade-pending)
   =.  pending.knowledge.e  (bind pending.knowledge.e upgrade-pending)
   =.  scopes.corpus.e  (~(run by scopes.corpus.e) upgrade-conversation)
+  =.  jobs.runners.e
+    (~(run by jobs.runners.e) |=(=job:runner (dispatched-from job (turn routed upgrade-event))))
   =.  defaults.e  (upgrade-config defaults.e)
   =.  peer-base.e  (bind peer-base.e upgrade-config)
   =.  summary-models.e
     [(bind compaction.summary-models.e upgrade-config) (bind lcm.summary-models.e upgrade-config)]
   e
+::  Corpus records gained tool names and conversations gained per-scope stats;
+::  migrated scopes are queued for bounded incremental rebuild.
+++  expected-4
+  ^-  current-state
+  =/  e  expected-current
+  =/  migrated  (migrate-corpus:storage corpus:head-4)
+  =.  scopes.migrated  (~(run by scopes.migrated) upgrade-conversation)
+  e(corpus migrated)
+::  Usage counted before the ledger existed is unknown, so it starts empty,
+::  and no timezone is saved until the owner or their app sets one.
+++  expected-0
+  ^-  current-state
+  =/  e  expected-4
+  e(token-usage *month-usage:h, owner-timezone ~)
 ::  The single default instructions text becomes the AGENTS.md layer.
 ++  expected-p0
-  ^-  state-0
-  =/  e  expected-current
+  ^-  current-state
+  =/  e  expected-0
   e(prompts (my ~[[%'AGENTS.md' system.defaults.e]]))
 ::  The capture scheduler's bookkeeping starts empty.
 ++  expected-before-maintenance
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-p0
   e(maintenance.knowledge maintenance:*state:memory)
 ::  Knowledge is built from the sessions: one cursor per session, and each
 ::  live note imported with the input that set it.
 ++  expected-m0
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-p0
   =/  db=state:memory  *state:memory
   =.  cursors.db  (~(run by sessions.e) |=(s=session:h log.s))
@@ -330,30 +451,35 @@
   ?>  ?=(%& -.imported)
   e(knowledge p.imported)
 ++  expected-c0
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-m0
   e(model-contexts ~)
 ++  expected-r0
-  ^-  state-0
+  ^-  current-state
   =/  e  expected-c0
   e(runners *state:runner)
-++  expected-le
-  ^-  state-0
-  =/  e  expected-r0
-  e(js-timeouts ~)
 ::
 ++  test-populated-state-is-populated
   ;:  weld
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated) *state-0))))
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:t))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated) *current-state))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:mt))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-8) *state-8:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
-++  test-state-0-reload-keeps-every-field
+++  test-current-state-reload-keeps-every-field
   =/  loaded  (load:storage !>(populated))
   ;:  weld
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-4-upgrade-migrates-corpus-and-keeps-every-field
+  (expect-reload !>(head-4) expected-4)
+++  test-state-3-upgrade-drops-run-js-jobs-limits-and-code-grants-and-keeps-every-field
+  (expect-reload !>(project-head-3) expected-4)
+++  test-state-1-upgrade-pins-each-configuration-and-keeps-every-field
+  (expect-reload !>(populated-1) expected-4)
+++  test-state-0-upgrade-starts-an-empty-ledger-and-no-timezone-and-keeps-every-field
+  (expect-reload !>(project-0) expected-0)
 ::  The layers and the inherited text are both saved; the load derives the
 ::  text from the layers, so a save in which they differ comes back agreeing.
 ++  test-a-reload-derives-the-inherited-text-from-the-layers
@@ -393,7 +519,11 @@
 ::  compose from the layers to the text it saved, as the load upgrades it.
 ++  test-upgrade-keeps-the-composed-default-instructions
   =/  saved=(list [vase config:h])
-    :~  [!>(project-p0) defaults:project-p0]
+    :~  [!>(head-4) defaults:head-4]
+        [!>(project-head-3) defaults:project-head-3]
+        [!>(populated-1) defaults:populated-1]
+        [!>(project-0) defaults:project-0]
+        [!>(project-p0) defaults:project-p0]
         [!>(project-s0) defaults:project-s0]
         [!>(project-before-maintenance) defaults:project-s0]
         [!>(project-m0) defaults:project-m0]
@@ -444,11 +574,12 @@
   (expect-reload !>(project-c0) expected-c0)
 ++  test-state-r0-upgrade-keeps-every-field
   (expect-reload !>(project-r0) expected-r0)
+::  The run_js time limits it lacked are dropped again on the way up.
 ++  test-state-le-upgrade-keeps-every-field
-  (expect-reload !>(project-le) expected-le)
+  (expect-reload !>(project-le) expected-r0)
 ::
 ++  expect-reload
-  |=  [saved=vase expected=state-0]
+  |=  [saved=vase expected=current-state]
   ^-  tang
   =/  once  (load:storage saved)
   %+  weld  (expect-same !>(expected) !>(once))
@@ -586,10 +717,20 @@
   ?:  =(openai-legacy url.cfg)  cfg(url 'https://api.openai.com/v1/responses')
   ?:  =(anthropic-legacy url.cfg)  cfg(url 'https://api.anthropic.com/v1/messages')
   cfg
+++  upgrade-session-config
+  |=  own=session-config:h
+  ^-  session-config:h
+  =?  system.own  =(legacy-memory-system system.own)  default-system:policy
+  ?~  model.own  own
+  ?:  =(openai-legacy url.u.model.own)
+    own(url.u.model 'https://api.openai.com/v1/responses')
+  ?:  =(anthropic-legacy url.u.model.own)
+    own(url.u.model 'https://api.anthropic.com/v1/messages')
+  own
 ++  upgrade-event
   |=  e=event:h
   ^-  event:h
-  ?:  ?=(%config-replaced -.e)  e(config (upgrade-config config.e))
+  ?:  ?=(%config-replaced -.e)  e(config (upgrade-session-config config.e))
   ?:  ?=(%llm-routed -.e)  e(config (upgrade-config config.e))
   e
 ++  upgrade-job
@@ -610,7 +751,67 @@
     reverse  (turn reverse.old upgrade-event)
     forward  (turn forward.old upgrade-event)
     incoming  (turn incoming.old upgrade-event)
-    view  view(config (upgrade-config config.view))
+    view  view(config (upgrade-session-config config.view))
+  ==
+::  The update to optional model settings, for a save whose recorded
+::  configurations all differ from its defaults: each keeps its own.
+++  pin-event
+  |=  e=event:h:v1:hv
+  ^-  event:h
+  ?:  ?=(%config-replaced -.e)  e(config (pin:hl config.e))
+  e
+++  pin-job
+  |=  job=job:memory:v1:hv
+  ^-  job:memory
+  job(log (turn log.job pin-event), stop (turn stop.job pin-event))
+++  pin-pending
+  |=  pending=pending:memory:v1:hv
+  ^-  pending:memory
+  pending(job (pin-job job.pending))
+::  A runner's request in flight names the log it was dispatched from.
+++  routed  (turn routed-events pin-event)
+++  dispatched-from
+  |=  [=job:runner log=(list event:h)]
+  ^-  job:runner
+  job(checkpoint.request (sham log))
+++  pin-saved
+  |=  old=state-1
+  ^-  state-3
+  =/  k  knowledge.old
+  =/  dreaming  dreaming.maintenance.k
+  =/  knowledge=state:memory
+    %=  k
+      maintenance
+        :-  dreaming(buffered (~(run by buffered.dreaming) pin-job))
+        (~(run by compactions.maintenance.k) pin-pending)
+      cursors  (~(run by cursors.k) |=(log=(list event:h:v1:hv) (turn log pin-event)))
+      jobs  (~(run by jobs.k) pin-job)
+      pending  (bind pending.k pin-pending)
+    ==
+  =/  conversation
+    |=  c=conversation:corpus:v1:hv
+    ^-  conversation:corpus:v3:hv
+    %=  c
+      seen  (turn seen.c pin-event)
+      reverse  (turn reverse.c pin-event)
+      forward  (turn forward.c pin-event)
+      incoming  (turn incoming.c pin-event)
+      ::  The fixture's conversation has no turn under way.
+      view
+        =/  v  view.c
+        :*  (pin:hl config.v)  route.v  summary.v  items.v  pending.v  wait.v
+            total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
+            compact-attempts.v  memory.v  revision.v  positions.v  lcm.v
+            lcm-plan.v  ~  |  ~
+        ==
+    ==
+  %=  old
+    -  %3
+    jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))
+    sessions
+      (~(run by sessions.old) |=(s=session:h:v1:hv `session:h`s(log (turn log.s pin-event))))
+    knowledge  knowledge
+    corpus  corpus.old(scopes (~(run by scopes.corpus.old) conversation))
   ==
 ::  The record name the memory import gives a note.
 ++  import-name
@@ -636,12 +837,13 @@
       ~[%skills [%mcp 'docs'] [%clay /notes]]
   ==
 ::  A session routed to a connected runner. The parked runner job's checkpoint
-::  names the upgraded log, as the reload sees it.
+::  names the log as it was saved; every load that rewrites the log must keep
+::  the job naming it, or the turn in flight is cancelled.
 ++  runner-config
   ^-  config:h
   (legacy-config 'session' 'connected://laptop' legacy-memory-system)
 ++  routed-events
-  ^-  (list event:h)
+  ^-  (list event:h:v1:hv)
   :~  [%llm-routed 2 (legacy-config 'routed' openai-legacy 'Routed system.')]
       [%config-replaced runner-config]
   ==
@@ -651,7 +853,7 @@
       [%user '/remember deploy Ship on Fridays.']
   ==
 ++  alpha-log
-  ^-  (list event:h)
+  ^-  (list event:h:v1:hv)
   :*  [%memory-set 'deploy' `'Ship on Fridays.']
       [%input-received alpha-input]
       [%llm-completed 2 %stop [10 5] [%assistant 'Done.' ~]]
@@ -659,7 +861,7 @@
   ==
 ++  memory-job
   |=  [sid=@t input=@uv at=@ud]
-  ^-  job:memory
+  ^-  job:memory:v1:hv
   :*  sid
       input
       ~[[%config-replaced (legacy-config (cat 3 sid '-log') openai-legacy 'Job log system.')]]
@@ -674,7 +876,7 @@
   ==
 ++  memory-pending
   |=  [sid=@t input=@uv id=@ud]
-  ^-  pending:memory
+  ^-  pending:memory:v1:hv
   :*  id
       (memory-job sid input id)
       (legacy-config (cat 3 sid '-pending') openai-legacy 'Pending system.')
@@ -684,7 +886,7 @@
   ==
 ++  memory-postings  ((on @ud @t) lte)
 ++  knowledge
-  ^-  state:memory
+  ^-  state:memory:v1:hv
   :*  :-  [& `~2026.11.2 (my ~[['beta' (memory-job 'beta' 0v12 2)]]) `~2026.10.30 4]
       (my ~[['gamma' (memory-pending 'gamma' 0v13 3)]])
       %-  my
@@ -725,7 +927,7 @@
       %-  my
       :~  :-  'attempt-1'
           :_  [~2026.10.31 & &]
-          ['laptop' 'alpha' 2 %turn 'attempt-1' (sham (turn routed-events upgrade-event)) s+'Body']
+          ['laptop' 'alpha' 2 %turn 'attempt-1' (sham routed-events) s+'Body']
       ==
       `~2026.11.4
   ==
@@ -887,7 +1089,7 @@
   [~[%skills] `(cat 3 name '-model') 1.000 (sy ~[name])]
 ++  corpus-postings  ((on cursor:cp @ud) cursor-lte:cp)
 ++  corpus
-  ^-  state:cp
+  ^-  state:corpus:v1:hv
   :*  :*  %-  my
           :~  :-  0
               :+  (my ~[[1 [[0v1a 2 `0] 'alice']]])
@@ -913,7 +1115,7 @@
   ^-  compaction-plan:h
   [5 4 300 0v5 100 40 'https://summary.example' 'summary-model' `0v4a]
 ++  conversation
-  ^-  conversation:cp
+  ^-  conversation:corpus:v1:hv
   =/  plan  compaction-plan
   :*  'alpha'
       ~[[%config-replaced (legacy-config 'seen' openai-legacy 'Seen system.')]]

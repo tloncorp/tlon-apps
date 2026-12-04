@@ -1,14 +1,14 @@
 ::  Run the complete head against fixture Iris responses; no network effects
 ::  are delivered. Assert the actual emitted requests, not just configuration.
 /-  h=harness, *harness-store, renew=harness-oauth, ac=acp
-/+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json
+/+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json
 /=  head  /app/harness
 |%
 ::  Load saved state as ~zod; every scry answers %.n, as the old sandbox did.
 ::  Produces the load's cards.
 ::
 ++  setup
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.9.17)))
@@ -16,10 +16,10 @@
   (do-load head `!>(saved))
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::  Branch points: the old tests fed different signs to the same agent core.
 ::
 ++  snapshot
@@ -44,15 +44,15 @@
   =/  octs  (need body.request.c)
   (need (de:json:html q.octs))
 ++  fixture
-  ^-  state-0
-  =/  s  *state-0
+  ^-  current-state
+  =/  s  *current-state
   =/  cfg  builtin-config:policy
   =.  cfg
     %=  cfg  url  'https://openrouter.ai/api/v1/chat/completions'  model  'primary'  zdr  &
       fallbacks  ~[['openrouter' 'backup']]  tools  ~
     ==
   %=  s  defaults  cfg  local-mcp-seen  1  provider-keys  (my ~[['openrouter' 'fixture-key']])
-    sessions  (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
+    sessions  (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])
   ==
 ++  failed
   ^-  client-response:iris
@@ -77,8 +77,8 @@
         ==
     ==
   ;<  *  bind:m  (do-arvo wire.backup [%iris %http-response success])
-  ;<  finished=state-0  bind:m  get-state
-  =/  view  (play:hl log:(~(got by sessions.finished) 'fixture'))
+  ;<  finished=current-state  bind:m  get-state
+  =/  view  (resolve-view:hs (play:hl log:(~(got by sessions.finished) 'fixture')) defaults.finished)
   ;<  repeated=(list card)  bind:m  (do-send 'Again')
   ;<  ~  bind:m  (ex-equal !>((string:j (body primary) 'model')) !>('primary'))
   ;<  ~  bind:m  (ex-equal !>((string:j (body backup) 'model')) !>('backup'))
@@ -104,7 +104,7 @@
   ;<  retried=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
   =/  backup  (snag 0 (requests retried))
   ;<  done=(list card)  bind:m  (do-arvo wire.backup [%iris %http-response failed])
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
   ::  Cancel instead, straight after the send.
   ;<  ~  bind:m  (restore after-send)
@@ -124,7 +124,7 @@
   =/  primary  (snag 0 (requests sent))
   =/  chunk  (as-octs:mimes:html 'data: {"choices":[{"delta":{"content":"hello"}}]}\0a\0a')
   =/  progress=client-response:iris  [%progress [200 ~] p.chunk ~ `chunk]
-  ;<  waiting=state-0  bind:m  get-state
+  ;<  waiting=current-state  bind:m  get-state
   =.  acp-prompts.waiting  (my ~[['fixture' ['client' [%n '1'] 0]]])
   ;<  *  bind:m  (do-load head `!>(waiting))
   ;<  streamed=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response progress])
@@ -139,16 +139,16 @@
     ?>  ?=(%send -.action)
     (de:json:html payload.action)
   =/  update  (need (get:j (need (get:j (snag 0 frames) 'params')) 'update'))
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
   ?>  ?=(^ pending.view)
   ?>  =(5 sent:(~(got by streams.saved) ['fixture' req.u.pending.view]))
   ;<  done=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
-  ;<  finished=state-0  bind:m  get-state
+  ;<  finished=current-state  bind:m  get-state
   ::  Cancel instead, straight after the streamed chunk.
   ;<  ~  bind:m  (restore after-stream)
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'fixture']))
-  ;<  stopped=state-0  bind:m  get-state
+  ;<  stopped=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((requests done)) !>(~))
   ;<  ~  bind:m
     (ex-equal !>((string:j update 'sessionUpdate')) !>('harness_agent_stream_chunk'))
@@ -161,6 +161,161 @@
     (ex-equal !>((string:j (need (get:j update 'content')) 'text')) !>('hello'))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by streams.finished)) !>(0))
   (ex-equal !>(~(wyt by streams.stopped)) !>(0))
+::  A route that takes images in messages, and a provider that cannot fetch
+::  one: it answers 400 for the whole request.
+::
+++  vision
+  |=  fallbacks=?
+  ^-  current-state
+  =/  s  fixture
+  =/  cfg  defaults.s
+  =.  cfg  cfg(model 'deepseek/deepseek-v4.1-flash-1017')
+  =?  cfg  !fallbacks  cfg(fallbacks ~)
+  s(defaults cfg, sessions (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]]))
+++  hotdog  '[Image: https://storage.example.com/hotdog.png]'
+++  unfetchable
+  ^-  client-response:iris
+  :*  %finished  [400 ~]
+      :-  ~
+      :-  'application/json'
+      %-  as-octs:mimes:html
+      '{"error":{"message":"Received 404 status code when fetching image from URL","code":400}}'
+  ==
+++  answered
+  ^-  client-response:iris
+  :*  %finished  [200 ~]
+      :-  ~
+      :-  'application/json'
+      %-  as-octs:mimes:html
+      '{"choices":[{"message":{"role":"assistant","content":"A hot dog."},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":1}}'
+  ==
+::  Whether a request's latest message shows the model images.
+++  shows
+  |=  c=http-card:renew
+  ^-  ?
+  =/  messages  (need (get:j (body c) 'messages'))
+  ?>  ?=([%a ^] messages)
+  ?=([~ %a *] (get:j (rear p.messages) 'content'))
+++  test-a-turn-whose-images-a-provider-refuses-is-answered-without-them
+  (eval-mare refused-images)
+++  refused-images
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup (vision &))
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  =/  first  (snag 0 (requests sent))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.first [%iris %http-response unfetchable])
+  =/  retry  (snag 0 (requests retried))
+  ;<  *  bind:m  (do-arvo wire.retry [%iris %http-response answered])
+  ;<  finished=current-state  bind:m  get-state
+  =/  view  (play:hl log:(~(got by sessions.finished) 'fixture'))
+  ;<  next=(list card)  bind:m  (do-send hotdog)
+  ;<  ~  bind:m  (ex-equal !>((shows first)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests retried))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(!=(wire.first wire.retry)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((string:j (body retry) 'model'))
+    !>('deepseek/deepseek-v4.1-flash-1017')
+  ;<  ~  bind:m  (ex-equal !>((shows retry)) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien log:(~(got by sessions.finished) 'fixture') |=(e=event:h ?=(%llm-failed -.e))))
+    !>(|)
+  ;<  ~  bind:m  (ex-equal !>((rear items.view)) !>(`item:h`[%assistant 'A hot dog.' ~]))
+  ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
+  ::  The next message's images are shown again.
+  (ex-equal !>((shows (snag 0 (requests next)))) !>(&))
+::  OpenRouter's answer when no endpoint of the model takes image input.
+::
+++  no-image-input
+  ^-  client-response:iris
+  :*  %finished  [404 ~]
+      :-  ~
+      :-  'application/json'
+      %-  as-octs:mimes:html
+      '{"error":{"message":"No endpoints found that support image input","code":404}}'
+  ==
+++  test-a-model-without-image-input-is-answered-without-images
+  (eval-mare text-only-model)
+++  text-only-model
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup fixture)
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  =/  first  (snag 0 (requests sent))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.first [%iris %http-response no-image-input])
+  =/  retry  (snag 0 (requests retried))
+  ;<  *  bind:m  (do-arvo wire.retry [%iris %http-response answered])
+  ;<  finished=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((shows first)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((string:j (body retry) 'model')) !>('primary'))
+  ;<  ~  bind:m  (ex-equal !>((shows retry)) !>(|))
+  %+  ex-equal
+    !>((lien log:(~(got by sessions.finished) 'fixture') |=(e=event:h ?=(%llm-failed -.e))))
+  !>(|)
+::  OpenRouter's more common answer to an image it cannot read: a 200
+::  stream that holds one error event.
+::
+++  unreadable
+  ^-  client-response:iris
+  :*  %finished  [200 ~]
+      :-  ~
+      :-  'text/event-stream'
+      %-  as-octs:mimes:html
+      %+  rap  3
+      :~  ': OPENROUTER PROCESSING\0a\0a'
+          'data: {"id":"gen-1796251835-eRXDwFetsAalX8SabHhO","object":"chat.completion.chunk","created":1796251835,"model":"unknown","provider":"CoreWeave","choices":[],"error":{"code":415,"message":"Unsupported media type","metadata":{"error_type":"unmapped"}}}\0a\0a'
+      ==
+  ==
+++  test-a-turn-whose-image-is-refused-inside-a-stream-is-answered-without-images
+  (eval-mare refused-in-stream)
+++  refused-in-stream
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup (vision &))
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  =/  first  (snag 0 (requests sent))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.first [%iris %http-response unreadable])
+  =/  retry  (snag 0 (requests retried))
+  ;<  *  bind:m  (do-arvo wire.retry [%iris %http-response answered])
+  ;<  finished=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((shows first)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests retried))) !>(1))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((string:j (body retry) 'model'))
+    !>('deepseek/deepseek-v4.1-flash-1017')
+  ;<  ~  bind:m  (ex-equal !>((shows retry)) !>(|))
+  %+  ex-equal
+    !>((lien log:(~(got by sessions.finished) 'fixture') |=(e=event:h ?=(%llm-failed -.e))))
+  !>(|)
+++  test-a-refused-request-without-images-is-not-retried-without-them
+  (eval-mare refused-text)
+++  refused-text
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup (vision &))
+  ;<  sent=(list card)  bind:m  (do-send 'Reply')
+  =/  first  (snag 0 (requests sent))
+  ;<  routed=(list card)  bind:m  (do-arvo wire.first [%iris %http-response unfetchable])
+  (ex-equal !>((string:j (body (snag 0 (requests routed))) 'model')) !>('backup'))
+++  test-a-second-image-refusal-fails-the-turn-as-before
+  (eval-mare refused-twice)
+++  refused-twice
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup (vision |))
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  =/  first  (snag 0 (requests sent))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.first [%iris %http-response unfetchable])
+  =/  retry  (snag 0 (requests retried))
+  ;<  done=(list card)  bind:m  (do-arvo wire.retry [%iris %http-response unfetchable])
+  ;<  saved=current-state  bind:m  get-state
+  =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
+  ;<  ~  bind:m  (ex-equal !>((requests done)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
+  (ex-equal !>(?=(^ err.view)) !>(&))
 ++  test-failover-uses-persisted-catalog-capacity-and-skips-small-models
   (eval-mare (catalog-failover |))
 ++  test-missing-primary-credentials-use-the-same-fallback-budget
@@ -174,7 +329,7 @@
   =.  cfg  cfg(fallbacks ~[['openrouter' 'small'] ['openrouter' 'backup']])
   =?  cfg  missing
     cfg(url 'https://api.openai.com/v1/responses', zdr |)
-  =.  initial  initial(defaults cfg, sessions (my ~[['fixture' [~[[%config-replaced cfg]] 0]]]))
+  =.  initial  initial(defaults cfg, sessions (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]]))
   ;<  loaded=(list card)  bind:m  (setup initial)
   =/  catalogs
     %+  murn  loaded
@@ -192,7 +347,7 @@
         ==
     ==
   ;<  *  bind:m  (do-arvo wire.catalog [%iris %http-response response])
-  ;<  cached=state-0  bind:m  get-state
+  ;<  cached=current-state  bind:m  get-state
   ;<  *  bind:m  (do-load head ~)
   ::  This prompt requires the larger fallback's advertised window.
   =/  prompt  (rap 3 (reap 380.000 'x'))
@@ -202,13 +357,15 @@
     ?:  missing  (pure:(mare ,(list card)) sent)
     (do-arvo wire.first [%iris %http-response failed])
   =/  backup  (snag 0 (requests routed))
-  ;<  saved=state-0  bind:m  get-state
-  =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
+  ;<  saved=current-state  bind:m  get-state
+  =/  view  (resolve-view:hs (play:hl log:(~(got by sessions.saved) 'fixture')) defaults.saved)
   ?>  ?=(^ route.view)
   ;<  ~  bind:m  (ex-equal !>(url.request.catalog) !>('https://openrouter.ai/api/v1/models'))
   ;<  ~  bind:m  (ex-equal !>((string:j (body backup) 'model')) !>('backup'))
   ;<  ~  bind:m  (ex-equal !>(max-context.config.u.route.view) !>(128.000))
-  ;<  ~  bind:m  (ex-equal !>(max-context.config.view) !>(800.000))
+  ::  The session's own choice keeps the primary; only this turn runs on the
+  ::  fallback it started with.
+  ;<  ~  bind:m  (ex-equal !>(max-context:(need model.own.view)) !>(800.000))
   ;<  ~  bind:m  (ex-equal !>(model-contexts.saved) !>(model-contexts.cached))
   ;<  ~  bind:m  (ex-equal !>(zdr.config.u.route.view) !>(zdr.cfg))
   (ex-equal !>((lent (requests routed))) !>(1))

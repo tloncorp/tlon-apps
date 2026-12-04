@@ -11,10 +11,10 @@
       'Open [Settings → Providers](#/settings?tab=providers), choose a provider, '
       'and add its API key or use the offered sign-in option. Then choose your '
       'provider and model in [Settings → Defaults](#/settings?tab=defaults). '
-      'Start a new conversation to use those defaults. This welcome did not use any tokens.\0a\0a'
+      'Conversations use that model unless you set another in one with /model. This welcome did not use any tokens.\0a\0a'
       '### Choose my tools\0a\0a'
       'In [Defaults](#/settings?tab=defaults), select the tools available to new conversations. '
-      'Each conversation has its own settings; changing defaults does not rewrite existing chats. '
+      'Each conversation keeps its own tools; changing defaults does not change existing chats\' tools. '
       'For external services, add a server in [Settings → MCP](#/settings?tab=mcp), '
       'then grant that server in the tools for the conversation that needs it.\0a\0a'
       '### Talk through Tlon\0a\0a'
@@ -34,12 +34,12 @@
       'Keep this chat as a reference, or delete it and start a new one whenever you like.'
   ==
 ++  ensure
-  |=  saved=state-0
-  ^-  [(unit session-id:h) state-0]
+  |=  saved=current-state
+  ^-  [(unit session-id:h) current-state]
   ?:  !=(0 welcome-seen.saved)  [~ saved]
   =.  welcome-seen.saved  1
   ?:  !=(~ sessions.saved)  [~ saved]
   =/  ses=session:h
-    [~[[%command-completed `@uv`0 'welcome' message] [%config-replaced defaults.saved(key '')]] 0]
+    [~[[%command-completed `@uv`0 'welcome' message] [%config-replaced ~ '' tools.defaults.saved]] 0]
   [`'welcome' saved(sessions (~(put by sessions.saved) 'welcome' ses))]
 --

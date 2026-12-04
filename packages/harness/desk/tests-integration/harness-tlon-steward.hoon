@@ -1,14 +1,14 @@
 ::  Steward's owner and gateway lease do not depend on Lens sync. Steward is
 ::  answered by the fixture's scries; its pokes stay in the fixture.
-/-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, steward, steward-gateway,
-    sa=steward-automation
+/-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, hosted=harness-hosted,
+    steward, steward-gateway, sa=steward-automation
 /+  *test-agent
 /=  adapter  /app/harness-tlon
 |%
 ++  saved
   |=  [owner=(unit @p) lens=?]
-  ^-  state-7:t
-  =/  saved=state-7:t  *state-7:t
+  ^-  state-8:t
+  =/  saved=state-8:t  *state-8:t
   %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~]  watching  &
     activity-through  ~2026.10.1
     lens  ?.(lens *lens-sync:t [& owner ~2026.10.1 ~ ''])
@@ -27,7 +27,7 @@
     %=  b  wex
       %-  ~(gas by wex.b)
       :~  [[/head ~zod %harness] [& /hand-events]]
-          [[/activity ~zod %activity] [& /v4]]
+          [[/activity ~zod %activity] [& /v6]]
       ==
     ==
   ;<  ~  bind:m  (set-scry-gate (scries running))
@@ -123,13 +123,13 @@
   =/  m  (mare ,(unit @da))
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m wake:!<(state-7:t vase))
+  (pure:m wake:!<(state-8:t vase))
 ::
 ++  errors
   =/  m  (mare ,[@t @t])
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  =/  state  !<(state-7:t vase)
+  =/  state  !<(state-8:t vase)
   (pure:m [error.state error.lens.state])
 ::
 ++  test-steward-gets-the-owner-and-lease-without-lens-sync
@@ -316,4 +316,79 @@
   ;<  caz=(list card)  bind:m  (set-owner `~bud `~nec)
   ;<  ~  bind:m  (ex-equal !>((leases caz)) !>(1))
   (ex-equal !>((owners caz)) !>(~[~bud]))
+::  Hosted provisioning enables Context Lens sync for the current owner once,
+::  and preserves existing Lens state on re-provision.
+::
+++  test-hosted-provision-enables-lens-sync-for-the-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-hosted !>(`request:hosted`['prov' 'provision' [%o ~]]))
+  =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
+  ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(1))
+  ;<  first=vase  bind:m  get-save
+  =/  state-one=state-8:t  !<(state-8:t first)
+  =/  lens-one=lens-sync:t  lens.state-one
+  ;<  ~  bind:m  (ex-equal !>([enabled.lens-one owner.lens-one]) !>([& `~nec]))
+  =/  rec=lens-record:t  ['sid' 0v1 0v2 [%o ~] | %sent 1 ~]
+  =/  seeded=state-8:t
+    state-one(records.lens (~(put by records.lens.state-one) 0v1 rec))
+  ;<  *  bind:m  (do-load adapter `!>(seeded))
+  ;<  ~  bind:m  (wait ~s30)
+  ;<  *  bind:m
+    (do-poke %harness-hosted !>(`request:hosted`['prov2' 'provision' [%o ~]]))
+  ;<  second=vase  bind:m  get-save
+  =/  lens-two=lens-sync:t  lens:!<(state-8:t second)
+  ;<  ~  bind:m  (ex-equal !>(after.lens-two) !>(after.lens-one))
+  (ex-equal !>(records.lens-two) !>(records.lens.seeded))
+::
+++  test-hosted-provision-leaves-lens-off-without-an-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot ~ | &)
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-hosted !>(`request:hosted`['prov' 'provision' [%o ~]]))
+  =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
+  ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(0))
+  ;<  saved=vase  bind:m  get-save
+  =/  lens-state=lens-sync:t  lens:!<(state-8:t saved)
+  (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| ~]))
+::
+++  test-hosted-provision-preserves-an-explicit-lens-opt-out
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec & &)
+  =/  disable=json
+    (pairs:enjs:format ~[['enabled' %b |] ['expectedOwner' %s '~nec']])
+  ;<  *  bind:m
+    (do-poke %noun !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/lens/configure' `disable]))
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-hosted !>(`request:hosted`['prov' 'provision' [%o ~]]))
+  =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
+  ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(0))
+  ;<  saved=vase  bind:m  get-save
+  =/  lens-state=lens-sync:t  lens:!<(state-8:t saved)
+  (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| `~nec]))
+::
+++  test-hosted-provision-enables-lens-after-an-owner-change
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  =/  disable=json
+    (pairs:enjs:format ~[['enabled' %b |] ['expectedOwner' %s '~nec']])
+  ;<  *  bind:m
+    (do-poke %noun !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/lens/configure' `disable]))
+  ;<  *  bind:m  (set-owner `~bud `~nec)
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-hosted !>(`request:hosted`['prov' 'provision' [%o ~]]))
+  =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
+  ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(1))
+  ;<  saved=vase  bind:m  get-save
+  =/  lens-state=lens-sync:t  lens:!<(state-8:t saved)
+  (ex-equal !>([enabled.lens-state owner.lens-state]) !>([& `~bud]))
 --
