@@ -86,6 +86,12 @@
   ^-  (unit vase)
   ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(up.native)
   ?.  up.native  ~
+  ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)
+    ?.  has.native  `!>(`v-channels:v10:dv`~)
+    =/  chan=v-channel:v10:dv  *v-channel:v10:dv
+    =.  load.net.chan  &
+    =.  group.perm.chan  [~nec %home]
+    `!>(`v-channels:v10:dv`(my ~[[[%chat ~nec %general] chan]]))
   ?:  =(path [%gu base])  `!>(has.native)
   ?.  has.native  ~
   =/  page  /posts/older/(scot %ud +(top.native))/1/outline/channel-posts-4
@@ -125,8 +131,11 @@
   ^-  (unit vase)
   ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
   ?:  =(path [%gu base])  `!>(&)
-  ?:  ?=([%gx @ %channels @ @ @ @ %perm %channel-perm ~] path)
-    `!>(`perm:v9:dv`[~ [~nec %home]])
+  ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)
+    =/  chan=v-channel:v10:dv  *v-channel:v10:dv
+    =.  load.net.chan  &
+    =.  group.perm.chan  [~nec %home]
+    `!>(`v-channels:v10:dv`(my ~[[[%chat ~nec %general] chan]]))
   (blob-read [& & now ~ ~] path)
 ++  defaults
   ^-  json

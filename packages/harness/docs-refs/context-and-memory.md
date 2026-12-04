@@ -371,8 +371,8 @@ revision and provenance, including tombstones. Source authorization still govern
 
 A conversation sees a fact when it is the owner's private conversation, when
 the fact was learned in the same place, or when the fact was learned in a
-channel whose governing `%groups` audience (verified via `%channels` `perm.group`
-and the group's native `/channels/can-read` gate) contains this conversation's
+channel whose governing `%groups` audience (verified via `%channels` `/v5/v-channels`
+`load.net` and `perm.group`, and the group's native `/channels/can-read` gate) contains this conversation's
 audience (`reader ⊆ source`, checked live through `%harness-tlon`'s
 `/x/visible-channels/<sid>` scry; unknown, unverified, public or non-admin
 groups and restricted channels fail closed). Audience checks read the bot's

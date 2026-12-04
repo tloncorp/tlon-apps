@@ -2514,17 +2514,20 @@
     ~
   =/  gr=groups:v11:gv
     .^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
+  ?:  =(~ gr)
+    `[gr |=(nest:gv ~) |=(flag:gv ~)]
   =/  read-path  ~(. paths [our now]:bowl)
-  =/  has-chan=?  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+  =/  chans=v-channels:v10:dv
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
+    .^(v-channels:v10:dv %gx /(scot %p our.bowl)/channels/(scot %da now.bowl)/v5/v-channels/noun)
   =/  owner-of
     |=  =nest:gv
     ^-  (unit flag:gv)
-    ?.  has-chan  ~
     ?.  ?=(?(%chat %diary %heap) p.nest)  ~
-    =/  cnest=nest:dv  [p.nest p.q.nest q.q.nest]
-    ?.  .^(? %gu (channel:read-path %v4 cnest))  ~
-    =/  =perm:v9:dv  .^(perm:v9:dv %gx (channel-permissions:read-path cnest))
-    `group.perm
+    =/  chan  (~(get by chans) [p.nest p.q.nest q.q.nest])
+    ?~  chan  ~
+    ?.  load.net.u.chan  ~
+    `group.perm.u.chan
   =/  gate-of
     |=  =flag:gv
     ^-  (unit $-([@p nest:gv] ?))

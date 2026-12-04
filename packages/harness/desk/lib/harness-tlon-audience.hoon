@@ -66,10 +66,9 @@
 ::  group's native /channels/can-read gate.
 ::
 ++  source-can-read
-  |=  [=scope who=@p =flag:g =nest:g]
+  |=  [gate=(unit $-([@p nest:g] ?)) who=@p =nest:g]
   ^-  ?
   ?:  =(who p.q.nest)  &
-  =/  gate  (gate-of.scope flag)
   ?~  gate  |
   (u.gate who nest)
 ::
@@ -176,8 +175,9 @@
       %channel
     =/  sf  (resolve-channel scope nest.source)
     ?~  sf  |
+    =/  gate  (gate-of.scope flag.u.sf)
     %+  levy  ~(tap in u.upper)
-    |=(who=@p (source-can-read scope who flag.u.sf nest.source))
+    |=(who=@p (source-can-read gate who nest.source))
   ==
 ::  All channels whose audience contains .reader's audience.
 ::

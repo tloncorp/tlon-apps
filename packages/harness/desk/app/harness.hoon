@@ -104,7 +104,7 @@
       ::  update read indexes, then notify subscribers of durable changes.
       ::  This alias adds no arms to Gall's fixed agent interface.
       finish-event
-        |=  result=(quip card _this)
+        |=  [maintain-runners=? result=(quip card _this)]
         ^-  (quip card _this)
         =*  updated  +.result
         =/  saved=live-state  state.updated
@@ -140,7 +140,9 @@
           =^  waking  state  wake-schedules:hc
           [(weld started waking) state]
         =.  cards  (weld cards scheduled)
-        =^  runner-cards  state  runner-maintain:hc
+        =^  runner-cards  state
+          ?.  maintain-runners  `state
+          runner-maintain:hc
         =.  cards  (weld cards runner-cards)
         ::  Update projections only from the state changes they depend on.
         ::
@@ -226,9 +228,14 @@
     =.  references  ~
     =.  unseen  ~
     =.  wake.knowledge  ~
+    ::  Runner maintenance can fail a revoked runner's job and settle queued
+    ::  work, which reads hands; defer it one tick like schedule upkeep.
+    =/  runner-upkeep=(unit @da)
+      ?:  ?=(~ jobs.runners.new)  ~
+      `+(now.bowl)
     =.  runners
-      runners(wake ~, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
-    %-  finish-event
+      runners(wake runner-upkeep, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
+    %+  finish-event  |
     ^-  (quip card _this)
     :_  this
     =/  base=(list card)
@@ -250,6 +257,11 @@
     =?  base  ?=(^ wake.knowledge.new)
       %+  snoc  base
       [%pass /memory-work/(scot %da u.wake.knowledge.new) %arvo %b %rest u.wake.knowledge.new]
+    =?  base  ?=(^ wake.runners.new)
+      %+  snoc  base
+      [%pass /runner-wake/(scot %da u.wake.runners.new) %arvo %b %rest u.wake.runners.new]
+    =?  base  ?=(^ runner-upkeep)
+      (snoc base [%pass /runner-wake/(scot %da u.runner-upkeep) %arvo %b %wait u.runner-upkeep])
     =.  base
       (weld base (close-streams:runner-lib runners.new))
     =.  base  (weld base refresh-model-contexts:hc)
@@ -287,7 +299,7 @@
     ?^  client-read
       =^  cards  state  (serve-project-read:hc eyre-id.u.client-read req.u.client-read)
       [cards this]
-    %-  finish-event
+    %+  finish-event  &
     ^-  (quip card _this)
     |^
       ?+  mark  owner-request
@@ -583,7 +595,7 @@
     |=  [=wire =sign:agent:gall]
     ::  Logging is best-effort; even a missing sink must not feed back into work.
     ?:  =(/telemetry wire)  `this
-    %-  finish-event
+    %+  finish-event  &
     ^-  (quip card _this)
     |^
       ?+  wire  acp-sign
@@ -777,7 +789,7 @@
   ::
   ++  on-arvo
     |=  [=wire sign=sign-arvo]
-    %-  finish-event
+    %+  finish-event  &
     ^-  (quip card _this)
     |^
       ?+  wire  auth-response
