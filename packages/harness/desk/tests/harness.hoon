@@ -1,5 +1,7 @@
 /-  h=harness
-/+  *test, hl=harness, hs=harness-session, hp=harness-provider, hj=harness-json
+/+  *test, hl=harness, hs=harness-session, hp=harness-provider, hj=harness-json,
+    ctx=harness-context
+/=  guards  /tests/harness-failure
 |%
 ::  A replayed view as a request sees it; the logs here record complete
 ::  configurations, so no defaults are filled in.
@@ -306,12 +308,12 @@
   (expect-eq !>((lent ids)) !>((lent ~(tap in (silt ids)))))
 ++  test-idle-head-does-not-evaluate-provider-budget
   =/  v  (replay interrupted-tools)
-  (expect-eq !>(`(unit step:h)`~) !>((decide:hl v |=(~ !!))))
+  (expect-eq !>(`(unit step:h)`~) !>((decide:hl v 0 |=(~ !!))))
 ++  test-head-accepts-an-independent-budget-policy
   =/  v  (replay (slag 1 history))
   =.  max-context.config.v  100
-  =/  small  (decide:hl v |=(~ 0))
-  =/  large  (decide:hl v |=(~ 1.000))
+  =/  small  (decide:hl v 0 |=(~ 0))
+  =/  large  (decide:hl v 0 |=(~ 1.000))
   (expect !>(&(?=([~ %turn ~] small) ?=([~ %compact ~] large))))
 ::  The reducer holds a turn's model settings from its first request to its
 ::  answer, stop or fork; a failure stops them applying until the next input.
@@ -415,5 +417,66 @@
       (expect-eq !>(~) !>(turn:(play:hl marked)))
       (expect-eq !>(~) !>(turn:(play:hl overflowed)))
       (expect-eq !>(`(model-of:hl (turn-config 'first'))) !>(turn:(play:hl recovering)))
+  ==
+::  .count rounds of current_time calls after one input
+::
+++  rounds
+  |=  count=@ud
+  ^-  (list event:h)
+  (rounds:guards count 'current_time' 'ok')
+::  What the head does next with .log, with room in the context window.
+::
+++  next-step
+  |=  log=(list event:h)
+  ^-  (unit step:h)
+  =/  v  (replay log)
+  =.  max-context.config.v  1.000.000
+  (next:hs v ~ log ~)
+++  test-a-turn-is-asked-again-up-to-the-step-limit
+  ;:  weld
+      (expect-eq !>(`(unit step:h)``[%turn ~]) !>((next-step (rounds (dec max-steps:hl)))))
+      (expect-eq !>(`(unit step:h)``[%turn ~]) !>((next-step (rounds max-steps:hl))))
+  ==
+++  test-a-turn-past-the-step-limit-halts-with-the-loop-guard
+  =/  step  (next-step (rounds +(max-steps:hl)))
+  ?>  ?=([~ %halt *] step)
+  (expect !>((guarded:hl reason.u.step)))
+++  test-an-answer-without-calls-is-idle-at-any-step-count
+  =/  log=(list event:h)
+    :*  [%llm-completed 99 %stop [0 0] [%assistant 'Done.' ~]]
+        [%llm-requested 99 %turn]
+        (rounds (add 5 max-steps:hl))
+    ==
+  (expect-eq !>(`(unit step:h)`~) !>((next-step log)))
+::  The count is read from the log, so a checkpoint that replaces a turn's
+::  earlier answers with a summary does not give the turn more steps.
+::
+++  test-a-checkpoint-does-not-lower-the-step-count
+  =/  before  (rounds +(max-steps:hl))
+  =/  planned  (replay before)
+  =.  max-context.config.planned  1.000.000
+  =/  plan  (plan:ctx planned (lent before) ~ |=(view:h 1))
+  ?>  ?=(%& -.plan)
+  =/  log=(list event:h)
+    [[%checkpoint-completed 999 'Summary' [0 0] ~] [%compaction-planned 999 p.plan] before]
+  =/  v  (replay log)
+  =/  answers  (lent (skim items.v |=(it=item:h ?=(%assistant -.it))))
+  =/  step  (next-step log)
+  ;:  weld
+      (expect-eq !>(`'Summary') !>(summary.v))
+      (expect !>((lth answers max-steps:hl)))
+      (expect-eq !>(`(unit %halt)``%halt) !>((bind step head)))
+  ==
+::  Only the request after the last step forbids tools, and only for a turn;
+::  an input restarts the count.
+::
+++  test-only-the-request-after-the-last-step-forbids-tools
+  ;:  weld
+      (expect !>(!(last-step:hl %turn (rounds (dec max-steps:hl)))))
+      (expect !>((last-step:hl %turn (rounds max-steps:hl))))
+      (expect !>(!(last-step:hl %turn (rounds +(max-steps:hl)))))
+      (expect !>(!(last-step:hl %compaction (rounds max-steps:hl))))
+      %+  expect-eq  !>(0)
+      !>((steps-since-input:hl [[%input-admitted [%user 'More.']] (rounds max-steps:hl)]))
   ==
 --
