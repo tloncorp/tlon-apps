@@ -195,8 +195,9 @@ reader:
 The month is fixed; the request takes no date range. `startDate` is the first
 day of the month and `endDate` today, both inclusive UTC dates, and `updatedAt`
 is the read's time in Unix milliseconds. The count covers every conversation,
-peer and scheduled ones included, compaction summaries and memory capture,
-whichever credential served them, so it is not usage against an allowance.
+peer and scheduled ones included, compaction summaries, memory capture and
+[progress checks](architecture.md#progress-checks), whichever credential served
+them, so it is not usage against an allowance.
 `input` and `output` are the prompt and completion tokens providers reported;
 providers count cached input within the prompt, so the cache fields are zero.
 The count is kept as requests finish, never partial, so there is no
