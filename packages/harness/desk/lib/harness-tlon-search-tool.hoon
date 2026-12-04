@@ -2,14 +2,23 @@
 ::  chat and gallery channels. Each chat gets one native bounded search of
 ::  its newest messages, replies included, as the production CLI runs it.
 /-  cv=chat-ver, dv=channels-ver
-/+  hp=harness-tlon-history-page, club=harness-tlon-club-tool
+/+  hp=harness-tlon-history-page, hist=harness-tlon-history,
+    club=harness-tlon-club-tool
 |_  bowl=bowl:gall
 +$  target
   $%  [%ship who=@p]
       [%club id=@uvH]
       [%channel nest=[kind=?(%chat %heap) ship=@p name=@tas]]
   ==
-+$  hit  [=target parent=(unit @t) =message:hp]
++$  hit
+  $:  =target
+      parent=(unit @t)
+      id=@t
+      author=author:v9:dv
+      sent=@da
+      content=story:v9:dv
+      blob=(unit @t)
+  ==
 ::  +tries: messages each chat's search scans; +chat-limit: chats searched;
 ::  +per-chat: newest hits kept per chat; +hit-limit: newest hits returned
 ++  tries  500
@@ -42,7 +51,7 @@
 ::
 ++  newer
   |=  [a=hit b=hit]
-  (gth sent.message.a sent.message.b)
+  (gth sent.a sent.b)
 ::
 ++  targets
   ^-  (list target)
@@ -96,16 +105,15 @@
         %post
       ?:  ?=(%| -.post.reference)  ~
       =*  post  +.post.reference
-      =/  id  (scot %da id:-.post)
-      `[target ~ (make-message-blob:hp id author:+.post sent:+.post content:+.post blob:+.post)]
+      `[target ~ (scot %da id:-.post) author:+.post sent:+.post content:+.post blob:+.post]
     ::
         %reply
       ?:  ?=(%| -.reply.reference)  ~
       =*  reply  +.reply.reference
-      =/  id  (scot %da id:-.reply)
       :-  ~
-      :+  target  `(scot %da id-post.reference)
-      (make-message-blob:hp id author:+.reply sent:+.reply content:+.reply blob:+.reply)
+      :*  target  `(scot %da id-post.reference)  (scot %da id:-.reply)
+          author:+.reply  sent:+.reply  content:+.reply  blob:+.reply
+      ==
     ==
   ==
 ::
@@ -118,14 +126,17 @@
   ?-  -.reference
       %writ
     ?:  ?=(%| -.writ.reference)  ~
-    `[target ~ (dm-post:hp +.writ.reference)]
+    =*  writ  +.writ.reference
+    `[target ~ (dm-id:hist id:-.writ) author:+.writ sent:+.writ content:+.writ blob:+.writ]
   ::
       %reply
     ?:  ?=(%| -.reply.reference)  ~
+    =*  reply  +.reply.reference
     =*  parent  id.reference
     :-  ~
-    :+  target  `(rap 3 (scot %p p.parent) '/' (scot %da q.parent) ~)
-    (dm-reply:hp +.reply.reference)
+    :*  target  `(rap 3 (scot %p p.parent) '/' (scot %da q.parent) ~)
+        (dm-id:hist id:-.reply)  author:+.reply  sent:+.reply  content:+.reply  blob:+.reply
+    ==
   ==
 ::
 ++  result
@@ -139,7 +150,9 @@
       =*  nest  nest.target.hit
       ~[['channel' %s (rap 3 kind.nest '/' (scot %p ship.nest) '/' name.nest ~)]]
     ==
-  =/  row  (message-json:hp message.hit)
+  =/  message
+    (make-message-blob:hp id.hit author.hit sent.hit content.hit blob.hit)
+  =/  row  (message-json:hp message)
   ?>  ?=(%o -.row)
   %-  pairs:enjs:format
   ;:  weld
