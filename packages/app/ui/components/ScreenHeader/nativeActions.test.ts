@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildNativeHeaderItem } from './nativeActions';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+vi.mock('react-native-gesture-handler', () => ({
+  Gesture: {},
+  GestureDetector: () => null,
+}));
 vi.mock('tamagui', () => ({ useTheme: vi.fn() }));
 vi.mock('./primitives', () => ({ ScreenHeaderItemElements: () => null }));
 
