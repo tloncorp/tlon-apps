@@ -136,7 +136,7 @@
     =/  rules  (get:j args 'channelRules')
     =/  channels  channels.policy
     =?  channels  ?=(^ rules)
-      (chat-channels channels ships u.rules)
+      (chat-channels channels original ships u.rules)
     =/  trusted
       %-  my
       %+  skim  ~(tap by trusted.policy)
@@ -154,7 +154,7 @@
   [%& u.parsed]
 ::
 ++  chat-channels
-  |=  [channels=(map nest:c channel-rule:t) ships=(set @p) rules=json]
+  |=  [channels=(map nest:c channel-rule:t) original=(set @p) ships=(set @p) rules=json]
   ^-  (map nest:c channel-rule:t)
   ?>  ?=(%o -.rules)
   =/  rows
@@ -162,9 +162,13 @@
     |=  [name=@t value=json]
     =/  mode  (string:j value 'mode')
     ?>  |(=('open' mode) =('allowlist' mode))
+    ::  An allowlist rule holds no ships of its own: it answers the ship-wide
+    ::  list. The app sends a rule it did not touch with the list it loaded,
+    ::  so the list before this save stands for the ship-wide list as well.
     ?>  ?|  =('open' mode)
-            .=  ships
-            (silt ((ar:dejs:format (se:dejs:format %p)) (need (get:j value 'allowedShips'))))
+            =/  listed
+              (silt ((ar:dejs:format (se:dejs:format %p)) (need (get:j value 'allowedShips'))))
+            |(=(original listed) =(ships listed))
         ==
     %-  pairs:enjs:format
     :~  ['channel' %s name]

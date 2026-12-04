@@ -39,8 +39,7 @@ Every message the hand writes (channel posts and replies, DMs and DM replies,
 group DMs and their replies) carries the bot-profile author form with an empty
 nickname and avatar, so other bots and the app know a bot wrote it. The app
 still shows the name and avatar from the Contacts profile, and adds a bot
-badge. Messages from `run_js`'s Tlon host APIs carry the same form. Older
-messages with a bare-ship author keep it.
+badge. Older messages with a bare-ship author keep it.
 
 ## Context Lens
 
@@ -1145,13 +1144,12 @@ approval commands above, with these differences.
   entire catalog. Existing conversations keep their configured grants. Ownership
   still permits conversation admission and invitation acceptance without tools.
   An owner turn in the owner's own DM with the bot has administrative authority
-  and gets the live catalog whatever the saved tools say, except `run_js`, which
-  needs `code` saved on the conversation. In a channel, the saved tools limit the
-  owner too. No turn in a Tlon conversation, the owner's DM included, is
-  offered Clay, skill authoring (`propose_skill`, `rehearse_skill`,
-  `commit_skill`, `discard_skill`), the peer tools or the internal `workspace`
-  tool, whatever its tools say; `write_skill` and `delete_skill` stay. A
-  schedule keeps the tools it saved (see
+  and gets the live catalog whatever the saved tools say. In a channel, the
+  saved tools limit the owner too. No turn in a Tlon conversation, the owner's
+  DM included, is offered Clay, skill authoring (`propose_skill`,
+  `rehearse_skill`, `commit_skill`, `discard_skill`), the peer tools or the
+  internal `workspace` tool, whatever its tools say; `write_skill` and
+  `delete_skill` stay. A schedule keeps the tools it saved (see
   [Scheduled Tasks](#scheduled-tasks-in-tlon-messenger)).
 - Trusted ships can chat with no tools; each grant is explicit.
   MCP entries grant individual registered server IDs, for example
@@ -1161,9 +1159,9 @@ approval commands above, with these differences.
   scheduling tools, whatever their grants, and a job whose actor is not the
   owner is paused.
 - A ship other than the owner, in a Tlon conversation or as a peer, is never
-  offered `tlon` or `run_js`, and a call to either is refused, whatever its
-  grants say. Granting either to it has no effect. Nor can it list or call the
-  MCP server named `owner`, whatever its grants say. A session bound to another
+  offered `tlon`, and a call to it is refused, whatever its grants say.
+  Granting it has no effect. Nor can it list or call the MCP server named
+  `owner`, whatever its grants say. A session bound to another
   hand gets the tools its adapter configures (see
   [hands](hands.md#binding-and-authority)).
 - A message from a ship without access never starts a turn, and neither does
@@ -1549,7 +1547,9 @@ Per-place grants are `"dmGrants": ["~sampel-sipnup"]` and
 The policy that `harness/tlon` reports carries both. A save that omits either
 keeps the saved value; an empty list clears it. The app's bot settings report
 and save the ship-wide list only, and saving them leaves per-place grants
-unchanged.
+unchanged. A channel rule they save in `allowlist` mode may carry the
+ship-wide list as they loaded it or the new list; a rule with any other list
+is refused.
 
 Activity notifications contain `sequence`, `kind`, `actor`, `address`, and `event`.
 An admitted message's `kind` is `message`, or `bot-message` when its author has
@@ -1681,6 +1681,12 @@ What differs after the import:
   `authorization.channelRules`, `defaultAuthorizedShips`, `ownerListenEnabled`
   and `ownerListenDisabledChannels`, are not seen.
 - Messenger's bot settings do not show per-place grants.
+- A mention-only rule the import wrote appears in Messenger's bot settings as
+  an enabled allowlist channel holding the ship-wide list. Switching such a
+  channel off in the app does not remove the rule: it sets the channel to
+  `off`, which silences everyone there, the owner included. To remove a rule,
+  use `harness/tlon/channel/configure` with the channel, the current
+  `expectedRevision` and `rule: null`.
 
 The script builds the whole policy from the one `harness/tlon` returns, adds
 to it, prints a line for each approval (added, already there, or not carried

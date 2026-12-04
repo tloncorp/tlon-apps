@@ -164,28 +164,28 @@
   =/  s  (with-lanes fixture ~bus grants)
   =.  trusted.policy.s  (my ~[[~bus grants]])
   (ex-ceilings s ~bus `~[%admin %tlon-read %tlon-write])
-::  %tlon, %code and the MCP server named owner are the owner's alone. Saved
-::  grants that list them, as state saved before this rule did, leave every
-::  other grant in place, another MCP server's among them.
+::  %tlon and the MCP server named owner are the owner's alone. Saved grants
+::  that list them, as state saved before this rule did, leave every other
+::  grant in place, another MCP server's among them.
 ::
-++  test-trusted-ship-ceiling-never-carries-tlon-code-or-the-owner-mcp-server-whatever-its-grants
+++  test-trusted-ship-ceiling-never-carries-tlon-or-the-owner-mcp-server-whatever-its-grants
   %-  eval-mare
-  =/  grants  `(list tool-grant:h)`~[%tlon %code %web %workspace [%mcp 'owner'] [%mcp 'other']]
+  =/  grants  `(list tool-grant:h)`~[%tlon %web %workspace [%mcp 'owner'] [%mcp 'other']]
   =/  s  (with-lanes fixture ~bus grants)
   =.  trusted.policy.s  (my ~[[~bus grants]])
   (ex-ceilings s ~bus `~[%web %workspace [%mcp 'other'] %tlon-read %tlon-write])
-++  test-replaced-owner-loses-tlon-and-code-on-the-next-check
+++  test-replaced-owner-loses-tlon-on-the-next-check
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  grants  `(list tool-grant:h)`~[%tlon %code %web]
+  =/  grants  `(list tool-grant:h)`~[%tlon %web]
   =/  s  (with-lanes fixture ~bus grants)
   ;<  ~  bind:m  (ex-ceilings s(owner.policy `~bus) ~bus ~)
   (ex-ceilings s(trusted.policy (my ~[[~bus grants]])) ~bus `~[%web %tlon-read %tlon-write])
 ++  test-owner-scheduled-run-keeps-tlon
   %-  eval-mare
   =/  s  fixture
-  =.  lanes.s  (my ~[['source' [[%dm ~nec ~] 1 ~[%web %tlon %code]]]])
+  =.  lanes.s  (my ~[['source' [[%dm ~nec ~] 1 ~[%web %tlon]]]])
   %+  equal
     !>(`hand-authority:ad`[& `~[%web %tlon %tlon-read %tlon-write]])
   (read s 'run' `job & |)
@@ -210,7 +210,7 @@
   =/  s  fixture
   =.  channels.policy.s  (my ~[[[%chat ~lux %test] [%mentions &]]])
   =.  lanes.s
-    (my ~[['source' [[%channel [%chat ~lux %test] ~] 1 ~[%web %tlon %code]]]])
+    (my ~[['source' [[%channel [%chat ~lux %test] ~] 1 ~[%web %tlon]]]])
   s
 ++  test-second-speaker-never-gets-the-owners-tools
   %-  eval-mare
@@ -415,8 +415,8 @@
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.guest)) !>(1))
   ;<  ~  bind:m  (ex-equal !>(jobs.crowd) !>(*(map @uv job:t)))
   (ex-equal !>(jobs.late) !>(*(map @uv job:t)))
-::  The room's session is saved with the owner's Defaults, %tlon and %code
-::  among them. A guest speaking there is offered only its own grants.
+::  The room's session is saved with the owner's Defaults, %tlon among
+::  them. A guest speaking there is offered only its own grants.
 ::
 ++  test-guest-turn-in-a-session-saved-with-owner-tools-is-offered-only-guest-tools
   %-  eval-mare
@@ -424,7 +424,7 @@
   ^-  form:m
   =/  s  shared-room
   =.  lanes.s
-    (my ~[['source' [[%channel [%chat ~lux %test] ~] 1 ~[%web %workspace %tlon %code]]]])
+    (my ~[['source' [[%channel [%chat ~lux %test] ~] 1 ~[%web %workspace %tlon]]]])
   =.  trusted.policy.s  (my ~[[~bus ~[%web]]])
   ;<  ~  bind:m
     (equal !>(`hand-authority:ad`[& `~[%web %tlon-read %tlon-write]]) (read-as s 'source' ~ & | `~bus))

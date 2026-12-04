@@ -54,7 +54,7 @@
 ++  test-rehearsal-keeps-only-inherited-reads
   =/  out
     %-  rehearsal-tools:ht
-    :~  [%clay /harness/lib]  %web  %skills  %skill-write  %author  %subagents  %peers  %mcp  %code
+    :~  [%clay /harness/lib]  %web  %skills  %skill-write  %author  %subagents  %peers  %mcp
         %future-tool
     ==
   (expect-eq !>(`(list tool-grant:h)`~[[%clay /harness/lib] %skills]) !>(out))
@@ -113,7 +113,7 @@
   =/  cfg=config:h  builtin-config:policy
   =.  key.cfg  'test-secret'
   =/  config  (config-json:hj cfg)
-  =/  view  (view-json:hj (replay ~[[%config-replaced (pin:hl cfg)]]) ~s30)
+  =/  view  (view-json:hj (replay ~[[%config-replaced (pin:hl cfg)]]))
   ?>  ?=([%o *] config)
   ?>  ?=([%o *] view)
   =/  matches

@@ -71,10 +71,18 @@ onboarding request when unset.
 The default system instructions are seven named layers, the files Tlon's System
 Prompts screen edits: `AGENTS.md`, `SOUL.md`, `TOOLS.md`, `IDENTITY.md`,
 `USER.md`, `BOOTSTRAP.md` and `MEMORY.md`. Each is a text; an empty layer is
-not stored. A new conversation inherits the non-empty layers joined in the
+not stored. Unpinned conversations — including new and existing Tlon
+conversations — resolve the non-empty layers dynamically at turn time in the
 order `AGENTS.md`, `SOUL.md`, `IDENTITY.md`, `USER.md`, `TOOLS.md`,
-`BOOTSTRAP.md`, with one blank line between layers and nothing else added, so
-a lone layer is inherited byte for byte. `MEMORY.md` is never part of that
+`BOOTSTRAP.md`, with one blank line between layers and nothing else added (so
+a lone layer composes byte for byte), followed by any session-local prompt
+suffix (such as Tlon place framing). Conversations with pinned custom
+instructions (subagents, peers with `peer-base`, or explicit ACP
+`harness/session/configure` prompt edits), as well as legacy non-Tlon ACP
+conversations created before live prompt resolution, keep their own
+instructions across default edits. (Note: connected runner sessions via
+`acp/local-agent-provider.mjs` reject system-message changes with 409 until
+their bridge state is reset.) `MEMORY.md` is never part of that
 text: every conversation inherits it, shared channels and other ships' DMs
 included, and `MEMORY.md` is the owner's private memory. It is stored, read and
 set like the other layers and appears on their scry and feed. `USER.md` is

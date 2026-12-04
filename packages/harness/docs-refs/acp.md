@@ -170,7 +170,12 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   the defaults, and names the model in use in `model-in-use: {url, model}`, so
   a record read and sent back keeps the session as it was. During a turn,
   `model-in-use` is the turn's model, and the model fields show the choice the
-  next turn will use.
+  next turn will use. `system` is also optional on `harness/session/configure`:
+  omitting `system` leaves the session's instructions and pin state unchanged
+  (so tools-only or model-only edits cannot accidentally pin a stale default
+  prompt). Sending a non-empty `system` different from the current resolved
+  prompt pins it; sending `""` clears a pinned override and returns the session
+  to live defaults (preserving any Tlon place framing).
 - `harness/workspace` — editable artifacts, projects, proposals, tasks and
   owner-controlled publication; see [workspace actions](workspaces.md#interfaces-and-bounds).
 - `harness/session/rename`

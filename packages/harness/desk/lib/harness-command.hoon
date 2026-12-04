@@ -112,7 +112,7 @@
   %+  rap  3
   :~  'Model: '  (model-label config.view)
       '\0aTool grants: '  (scot %ud (lent tools))
-      ?:(owner ' (owner turn: saved grants do not limit it, except Run JS)' '')
+      ?:(owner ' (owner turn: saved grants do not limit it)' '')
       '\0aRecorded tokens: '  (scot %ud prompt.total.view)  ' input, '
       (scot %ud completion.total.view)  ' output'
       ?~(err.view '' (cat 3 '\0aLast failure: ' (public-message:failure u.err.view)))
@@ -126,7 +126,7 @@
   ^-  [events=(list event:h) body=@t]
   |^
     ?:  =('context' name.parsed)
-      [~ ?:(=('' arg.parsed) (context-report view skills log) 'Usage: /context')]
+      [~ ?:(=('' arg.parsed) (context-report view(tools.config tools) skills log) 'Usage: /context')]
     ?:  =('status' name.parsed)
       [~ ?:(=('' arg.parsed) (status-report view tools owner) 'Usage: /status')]
     ?:  =('compact' name.parsed)  [~ 'Usage: /compact']

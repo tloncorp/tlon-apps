@@ -40,6 +40,6 @@
   =.  welcome-seen.saved  1
   ?:  !=(~ sessions.saved)  [~ saved]
   =/  ses=session:h
-    [~[[%command-completed `@uv`0 'welcome' message] [%config-replaced ~ system.defaults.saved tools.defaults.saved]] 0]
+    [~[[%command-completed `@uv`0 'welcome' message] [%config-replaced ~ '' tools.defaults.saved]] 0]
   [`'welcome' saved(sessions (~(put by sessions.saved) 'welcome' ses))]
 --

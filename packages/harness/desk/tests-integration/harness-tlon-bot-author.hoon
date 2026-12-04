@@ -1285,7 +1285,7 @@
   ;<  woke=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  ~  bind:m
     %+  ex-equal  !>((head-requests woke))
-    !>(`(list [path @tas])`~[[/route/[guest-sid]/(scot %ud 0)/create %new]])
+    !>(`(list [path @tas])`~[[/route/[guest-sid]/(scot %ud 0)/create %new-with-suffix]])
   ;<  ready=(list card)  bind:m  (route-ack guest-sid %create |)
   ;<  ~  bind:m
     (ex-equal !>((turn (hand-requests ready) |=(act=action:hh `@tas`-.act))) !>(`(list @tas)`~[%bind]))

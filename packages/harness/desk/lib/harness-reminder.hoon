@@ -5,6 +5,13 @@
 ++  parse
   |=  [text=@t now=@da]
   ^-  [at=@da timezone=@t]
+  =/  parsed  (parse-rfc3339 text)
+  ?>  &((gth at.parsed now) (lte at.parsed (add now ~d3653)))
+  parsed
+::
+++  parse-rfc3339
+  |=  text=@t
+  ^-  [at=@da timezone=@t]
   =/  size  (met 3 text)
   ?>  &((gte size 20) (lte size 35))
   =/  part  |=([at=@ud len=@ud] (cut 3 [at len] text))
@@ -33,7 +40,7 @@
   =/  hour  (number 11 2)
   =/  minute  (number 14 2)
   =/  second  (number 17 2)
-  ?>  ?&  (gte year-number 2.000)
+  ?>  ?&  (gte year-number 1.970)
           (lte year-number 9.999)
           (gte month 1)
           (lte month 12)
@@ -66,7 +73,6 @@
     %+  add  fraction
     ?.  east.shift  (add at delta.shift)
     (sub at delta.shift)
-  ?>  &((gth at now) (lte at (add now ~d3653)))
   [at ?:(=('Z' zone) 'UTC' (cat 3 'UTC' zone))]
 ::
 ++  offset

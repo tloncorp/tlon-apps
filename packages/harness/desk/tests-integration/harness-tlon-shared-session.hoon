@@ -11,7 +11,7 @@
 ++  room  `destination:t`[%channel [%chat ~lux %test] ~]
 ++  room-sid  (identity:continuity room)
 ++  bus-dm  `destination:t`[%dm ~bus ~]
-++  owner-defaults  `(list tool-grant:h)`~[%web %workspace %tlon %code]
+++  owner-defaults  `(list tool-grant:h)`~[%web %workspace %tlon]
 ::  ~nec owns the ship; ~bus is trusted with %web; ~dev may not read the room.
 ::
 ++  fixture
@@ -217,14 +217,15 @@
   =/  created
     %+  murn  (head-acts caz)
     |=  act=*
-    ?.  ?=([%new *] act)  ~
-    `;;([%new sid=@t config=session-config:h js-timeout=@dr] act)
+    ?.  ?=([%new-with-suffix *] act)  ~
+    `;;([%new-with-suffix sid=@t config=session-config:h suffix=@t] act)
   ?>  ?=([* ~] created)
   ;<  ~  bind:m  (ex-equal !>(sid.i.created) !>(room-sid))
-  ::  A new conversation uses the default model, including later changes.
+  ::  A new conversation uses the default model and live default instructions.
   ;<  ~  bind:m  (ex-equal !>(model.config.i.created) !>(`(unit model-settings:h)`~))
+  ;<  ~  bind:m  (ex-equal !>(system.config.i.created) !>(''))
   ;<  ~  bind:m  (ex-equal !>(tools.config.i.created) !>(owner-defaults))
-  =/  prompt  (trip system.config.i.created)
+  =/  prompt  (trip suffix.i.created)
   (ex-equal !>(?=(^ (find "conversation at chat/~lux/test, shared" prompt))) !>(&))
 ++  test-one-speakers-grant-change-keeps-the-channel-route-and-binding
   %-  eval-mare

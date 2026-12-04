@@ -12,7 +12,7 @@
 ++  other-nest  `nest:dv`[%chat ~lux %other]
 ++  room  `destination:t`[%channel room-nest ~]
 ++  room-sid  (identity:continuity room)
-++  owner-defaults  `(list tool-grant:h)`~[%web %workspace %tlon %code]
+++  owner-defaults  `(list tool-grant:h)`~[%web %workspace %tlon]
 ::  ~nec owns the ship. ~bus has a grant for its DM, ~dev one for the room
 ::  and ~bud is allowed everywhere. Both channels need mentions.
 ::
