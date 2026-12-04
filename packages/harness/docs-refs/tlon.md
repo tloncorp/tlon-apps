@@ -1300,11 +1300,12 @@ approval commands above, with these differences.
   after its text, such as `[File: report.pdf (application/pdf, 1.5 MB) -
   https://…]`, `[Video: clip.mp4 (video/mp4, 12s) - https://…]` and
   `[Voice memo (12s): "transcript" - https://…]`, so a voice memo or file
-  sent alone is answered. Activity does not carry them: once a message is
-  heard, the hand reads the post's blob at its exact ID, and a channel
-  post's or reply's only while it is live and by the event's author. Only
-  `file`, `video` and `voicememo` v1 entries add lines, at most eight;
-  the metadata stamp every app message carries, cards, Lens pointers and
+  sent alone is answered. History, thread, search and message reads append
+  the same attachment lines from each message's blob. Activity does not carry
+  them: once a message is heard, the hand reads the post's blob at its exact
+  ID, and a channel post's or reply's only while it is live and by the event's
+  author. Only `file`, `video` and `voicememo` v1 entries add lines, at most
+  eight; the metadata stamp every app message carries, cards, Lens pointers and
   every other entry add nothing, and an attachment never makes a message
   heard. Each field is put on one line and cut short, and a URL is shown
   only when it is http(s) without credentials. A channel message with an
