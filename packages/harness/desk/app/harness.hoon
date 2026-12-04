@@ -4935,7 +4935,7 @@
   =/  detached  (detach-session-indexed:hd [hands hand-index] sid now.bowl)
   =.  stopped
     %+  roll  ~(tap in (~(dif in open.hand-index) open.index.detached))
-    |=  [id=input-id:h cards=(list card)]
+    |=  [id=input-id:h cards=_stopped]
     =/  pub  (~(get by outbox.db.detached) id)
     ?.  &(?=(^ pub) =(%abandoned status.u.pub))  cards
     (weld (handoff:observe bowl db.detached id) cards)

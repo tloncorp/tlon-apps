@@ -88,7 +88,16 @@
     ;<  retried=(list card)  bind:m  (do-response wire.request fallback-failed)
     ;<  late=(list card)  bind:m  (do-response wire.request fallback-failed)
     ;<  ~  bind:m  (ex-equal !>((reports sent)) !>(~))
-    ;<  ~  bind:m  (ex-equal !>((lent (reports retried))) !>(1))
+    =/  names
+      %+  turn  (reports retried)
+      |=  a=a-log:l
+      ?>  ?=([%log [%tell @ [[%leaf *] ~]] *] a)
+      =/  line  p.i.echo.event.a
+      (crip (scag (fall (find " " line) (lent line)) line))
+    ;<  ~  bind:m
+      %+  ex-equal
+        !>((sort names aor))
+      !>((sort ~['harness.inference.fallback' 'harness.model.attempt'] aor))
     (ex-equal !>((reports late)) !>(~))
   ::
     %-  eval-mare
