@@ -61,6 +61,7 @@ try {
   assert.equal((await client.call('harness/session/config', { sessionId: sid })).model, 'fixture-model')
   for (const [text, reply] of [
     ['/help', /\/model default/], ['/help', /\/models/], ['/models', providers],
+    ['/models openai', /^openai is not connected\. Send \/models to see the connected providers\.$/],
     ['/status', /Tool grants: [1-9]\d* \(owner turn: saved grants do not limit it, except Run JS\)\nRecorded tokens: 0 input, 0 output/],
     ['/model', /fixture-model/], ['/model vendor\/other', /Model set to:.*vendor\/other/],
     ['/context', /Context estimate: [\d.]+ tokens/], ['/compact later', /Usage: \/compact/],
