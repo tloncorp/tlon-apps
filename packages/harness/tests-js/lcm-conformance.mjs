@@ -7,13 +7,13 @@ import { text as readText } from 'node:stream/consumers'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { Client } from './lib/ship-client.mjs'
+import { Client, base, cookie } from './lib/ship-client.mjs'
 import { HandClient } from '../acp/hand-client.mjs'
 
 const client = new Client(), names = [], requests = []
 const tag = `lcmcheck${randomUUID().replaceAll('-', '').slice(0, 10)}`
 const hand = new HandClient(client, { hand: tag, worker: 'fixture' }), bindings = []
-let savedModels, leafCount = 0, branchCount = 0, recall = false
+let savedModels, leafCount = 0, branchCount = 0, recall = false, recallArgs = { query: `${tag} originalneedle` }
 const server = createServer(async (req, res) => {
   const raw = await readText(req)
   const body = JSON.parse(raw)
@@ -30,7 +30,7 @@ const server = createServer(async (req, res) => {
     branchCount++
     message = { role: 'assistant', content: `${tag} hierarchy: Preserve the protocol decision.` }
   } else if (recall && last.role !== 'tool') {
-    message = { role: 'assistant', content: '', tool_calls: [{ id: 'recall', type: 'function', function: { name: 'lcm_search', arguments: JSON.stringify({ query: `${tag} originalneedle` }) } }] }
+    message = { role: 'assistant', content: '', tool_calls: [{ id: 'recall', type: 'function', function: { name: 'lcm_search', arguments: JSON.stringify(recallArgs) } }] }
   } else if (recall) message = { role: 'assistant', content: last.content }
   else message = { role: 'assistant', content: 'Decision and evidence. '.repeat(30) }
   res.writeHead(200, { 'content-type': 'application/json' })
@@ -135,6 +135,25 @@ try {
   await hand.observe(social, { event: 'recall', actor: 'participant', text: 'Recall the stored evidence.' })
   const scopedReply = await until(async () => (await hand.outbox()).find((row) => row.sessionId === social), 'social recall reply')
   await hand.deliver(scopedReply.effectId, async () => 'fixture-local-recall')
+  // An unbound webhook session with %corpus must stay scoped to its own
+  // conversation even for filter-only queries (no query string).
+  const webhook = await make('webhook')
+  await client.call('harness/session/configure', { sessionId: webhook, config: { ...config, tools: ['corpus'] } })
+  recallArgs = { kind: 'message', limit: 16 }
+  const webhookResp = await fetch(`${base}/harness-api/webhook/${encodeURIComponent(webhook)}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ text: 'Enumerate all retained messages.' }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  assert.ok(webhookResp.ok, `webhook POST failed: ${webhookResp.status}`)
+  const webhookReply = await until(async () => {
+    const snap = await snapshot(webhook)
+    const last = snap.entries.at(-1)
+    return last?.role === 'assistant' ? last.body : null
+  }, 'webhook recall reply')
+  assert.ok(!webhookReply.includes(sid), 'webhook session cannot enumerate other conversations via filter-only lcm_search')
+  recallArgs = { query: `${tag} originalneedle` }
   recall = false
   await hand.observe(social, { event: 'evidence', actor: 'participant', text: `${tag} handneedle: source evidence from a non-Tlon hand.` })
   const handReply = await until(async () => (await hand.outbox()).find((row) => row.sessionId === social), 'generic hand evidence reply')

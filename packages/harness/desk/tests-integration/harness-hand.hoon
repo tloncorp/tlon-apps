@@ -1623,9 +1623,9 @@
 ::
 ++  quiet-line
   %+  rap  3
-  :~  'The latest message in this channel does not mention you. If it is not '
-      'meant for you and needs nothing from you, reply with exactly NO_REPLY '
-      'and nothing else.'
+  :~  'The latest message in this conversation does not mention you. If it '
+      'is not meant for you and needs nothing from you, reply with exactly '
+      'NO_REPLY and nothing else.'
   ==
 ::  The roles and texts of the first model request among .cards
 ::
@@ -1734,6 +1734,28 @@
     !>(quiet-messages)
   %+  ex-equal  !>((~(del by (body quiet)) 'messages'))
   !>((~(del by (body plain)) 'messages'))
+::  A reaction's turn is told its own line where the quiet line goes, and
+::  never the quiet line.
+::
+++  reaction-line
+  %+  rap  3
+  :~  'The latest message in this conversation is a reaction to one of your '
+      'messages. If it needs nothing from you, reply with exactly NO_REPLY '
+      'and nothing else.'
+  ==
+++  test-a-reaction-turn-is-told-its-own-line-in-place-of-the-quiet-line
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load talked lane-scry)
+  ;<  quiet=(list card)  bind:m  (hear 'room' '~nec' 'unaddressed/0v2' '~nec: see you all then')
+  ;<  ~  bind:m  (load talked lane-scry)
+  ;<  reacted=(list card)  bind:m
+    (hear 'room' '~nec' 'unaddressed/reaction/0v2' '~nec: see you all then')
+  =/  quiet-messages  (request-messages quiet)
+  ;<  ~  bind:m  (ex-equal !>((told reacted)) !>(|))
+  %+  ex-equal  !>((request-messages reacted))
+  !>((snap quiet-messages (sub (lent quiet-messages) 2) ['user' reaction-line]))
 ::  The line belongs to its input's requests only: a newer input in the same
 ::  conversation is not told for the older one, the log keeps no line, and a
 ::  newer unmentioned input is told once.
@@ -2807,8 +2829,7 @@
 ++  owners-dm-catalog
   ^-  (list @t)
   :~  'calculate'  'current_time'  'memory'  'lcm_search'  'lcm_read'
-      'lcm_expand'  'lcm_conversations'  'lcm_schema'  'web_search'  'http_fetch'  'curl'
-      'read_skill'
+      'lcm_expand'  'web_search'  'http_fetch'  'curl'  'read_skill'
       'write_skill'  'delete_skill'  'run_subagent'  'list_mcp_servers'
       'list_mcp_tools'  'call_mcp_tool'  'tlon'  'tlon_workspace_plan'
       'tlon_workspace_create'  'tlon_workspace_link'  'tlon_read_history'

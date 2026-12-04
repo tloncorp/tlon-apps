@@ -4,7 +4,7 @@
 /-  t=harness-tlon, g=groups, c=channels, d=story
 /+  p=harness-tlon-policy, work-card=harness-tlon-work-card,
     command=harness-command, cj=channel-json, spec=harness-tlon-tool,
-    story=harness-tlon-story
+    story=harness-tlon-story, input=harness-tlon-input
 |%
 ::  $named: what a card calls a request's place: nothing for a DM, a
 ::  channel's title and its group's, or the title of the group a ship
@@ -624,7 +624,7 @@
 ++  bounded
   |=  text=@t
   ^-  @t
-  =/  chars  (shown text)
+  =/  chars  (shown:input text)
   ?:  (lte (lent chars) 80)  (crip (tufa chars))
   (cat 3 (crip (tufa (scag 77 chars))) '...')
 ::  +shown-title: a title another ship set, as +bounded shows it, or ~ when
@@ -645,83 +645,10 @@
 ++  squeezed
   |=  text=@t
   ^-  @t
-  =/  chars  (shown text)
+  =/  chars  (shown:input text)
   =/  count  (lent chars)
   ?:  (lte count 80)  (crip (tufa chars))
   (rap 3 (crip (tufa (scag 38 chars))) '...' (crip (tufa (slag (sub count 39) chars))) ~)
-::  +shown: the characters of .text as a client shows them, on one line
-::
-::    A line break, a line or paragraph separator, another control
-::    character or DEL is a space; a direction control, which could reverse
-::    the reply's own words around it, is dropped.
-::
-++  shown
-  |=  text=@t
-  ^-  (list @c)
-  %+  murn  (decoded text)
-  |=  char=@c
-  ^-  (unit @c)
-  =/  code=@  char
-  ?:  ?|  (lth code 32)
-          =(127 code)
-          =(0x85 code)
-          =(0x2028 code)
-          =(0x2029 code)
-      ==
-    `^-(@c ^-(@ 32))
-  ?:  ?|  &((gte code 0x202a) (lte code 0x202e))
-          &((gte code 0x2066) (lte code 0x2069))
-          =(0x200e code)
-          =(0x200f code)
-          =(0x61c code)
-      ==
-    ~
-  `char
-::  +decoded: the characters of .text, each byte of a malformed UTF-8
-::  sequence a replacement character
-::
-::    Another ship may send malformed text, which the standard decoder
-::    crashes on. Each well-formed sequence is one character, as a client's
-::    decoder reads it, and each stray byte one more, so a bound counted on
-::    these characters holds for what the client shows.
-::
-++  decoded
-  |=  text=@t
-  ^-  (list @c)
-  =/  len  (met 3 text)
-  =|  [at=@ud out=(list @c)]
-  |-  ^-  (list @c)
-  ?:  =(at len)  (flop out)
-  =/  lead  (cut 3 [at 1] text)
-  ?:  (lth lead 0x80)  $(at +(at), out [^-(@c lead) out])
-  ::  Each lead byte's count of continuation bytes, and the range its first
-  ::  one must fall in, as UTF-8 forbids overlong forms and surrogates
-  =/  more=@ud
-    ?:  (lth lead 0xc2)  0
-    ?:  (lth lead 0xe0)  1
-    ?:  (lth lead 0xf0)  2
-    ?:  (lte lead 0xf4)  3
-    0
-  =/  low  ?:(=(0xe0 lead) 0xa0 ?:(=(0xf0 lead) 0x90 0x80))
-  =/  high  ?:(=(0xed lead) 0x9f ?:(=(0xf4 lead) 0x8f 0xbf))
-  =/  valid=?
-    ?&  !=(0 more)
-        (lth (add at more) len)
-        =/  n=@ud  1
-        |-  ^-  ?
-        ?:  (gth n more)  &
-        =/  byte  (cut 3 [(add at n) 1] text)
-        ?&  (gte byte ?:(=(1 n) low 0x80))
-            (lte byte ?:(=(1 n) high 0xbf))
-            $(n +(n))
-        ==
-    ==
-  ?.  valid  $(at +(at), out [^-(@c ^-(@ 0xfffd)) out])
-  =/  code  (dis lead (dec (bex (sub 6 more))))
-  =/  n=@ud  1
-  |-  ^-  (list @c)
-  ?:  (gth n more)  ^$(at (add at +(more)), out [^-(@c code) out])
-  $(n +(n), code (add (lsh [0 6] code) (dis 0x3f (cut 3 [(add at n) 1] text))))
 ::  +lifetime: how long a request stays open unanswered, as OpenClaw's
 ::
 ++  lifetime  ~h48
@@ -794,14 +721,14 @@
   ?.  (~(has by by-id.approvals) id)  id
   $(attempt +(attempt))
 ::  +preview: the first hundred characters of a message, as OpenClaw shows,
-::  on one line as +shown shows a host's text
+::  on one line as +shown:input shows a host's text
 ::
 ::    The sender wrote it, and the card shows it beside the bot's words.
 ::
 ++  preview
   |=  text=@t
   ^-  @t
-  (crip (tufa (scag 100 (shown text))))
+  (crip (tufa (scag 100 (shown:input text))))
 ::  +card: the notice text and the card for a request
 ::
 ++  card

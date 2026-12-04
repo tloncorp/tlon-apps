@@ -16,14 +16,14 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: project-2 with corpus records holding
+::  The head's current saved shape: +head-4 with corpus records holding
 ::  tool names and conversations holding per-scope stats.
 ++  populated
   ^-  current-state
-  =/  p=state-2  project-2
+  =/  p=state-4  head-4
   =/  scopes=(map scope:cp conversation:cp)
     %-  ~(run by scopes.corpus.p)
-    |=  conv=conversation:corpus:v2:hv
+    |=  conv=conversation:corpus:v3:hv
     ^-  conversation:cp
     =/  records=(map @ud record:cp)
       %-  ~(run by records.conv)
@@ -39,16 +39,44 @@
         (my ~[['web_search' 1]])
     ==
   %=  p
-    -  %3
+    -  %5
     corpus  corpus.p(scopes scopes)
   ==
 ::  The head's shape before corpus records gained tool names and scope stats:
-::  the fixture below after the update that made model settings optional. No
-::  recorded configuration there equals the defaults, so each keeps its model
-::  settings.
-++  project-2
-  ^-  state-2
+::  +head-3 without run_js's jobs and time limits, which were removed with it.
+++  head-4
+  ^-  state-4
+  =/  p  head-3
+  :*  %4
+      token-usage.p  owner-timezone.p  prompts.p  knowledge.p  model-contexts.p
+      runners.p  model-defaults-set.p  xai-auth.p  hosted.p  workspace.p
+      work-controls.p  project-clients.p  workspace-search.p  workspace-notes.p
+      schedules.p  schedule-wake.p  local-mcp-seen.p  local-mcp.p  peer-receipts.p
+      peer-active.p  remote-access.p  announced-access.p  welcome-seen.p
+      peer-budget-resets.p  peer-limits.p  summary-models.p  corpus.p  corpus-wake.p
+      modified.p  sessions.p  timers.p  subs.p  skills.p  staged.p  rehearsals.p
+      peers.p  peer-base.p  asks.p  serving.p  api-key.p  acp-prompts.p  acp-through.p
+      provider-keys.p  model-requests.p  next-model-request.p  defaults.p
+      mcp-servers.p  streams.p  hands.p  openai-auth.p  search-config.p
+      search-requests.p
+  ==
+::  The head's shape after the update that made model settings optional: the
+::  fixture below then. No recorded configuration there equals the defaults,
+::  so each keeps its model settings.
+++  head-3
+  ^-  state-3
   (pin-saved populated-1)
+::  The same shape with the %code grant saved in each place the update that
+::  removed run_js drops it from. The fixture already holds a running job and
+::  a conversation's time limit.
+++  project-head-3
+  ^-  state-3
+  =/  p  head-3
+  =/  code  |=(tools=(list tool-grant:h) (snoc tools %code))
+  =.  schedules.p  (~(run by schedules.p) |=(job=schedule:cron job(tools (code tools.job))))
+  =.  peers.p  (~(run by peers.p) |=(grant=peer-grant:h grant(tools (code tools.grant))))
+  =.  peer-base.p  (bind peer-base.p |=(=config:h config(tools (code tools.config))))
+  p(tools.defaults (code tools.defaults.p))
 ::  The head's shape before that update. Every top-level field and every
 ::  field of a nested record holds a value that is not its default, and every
 ::  collection has an entry whose fields are set.
@@ -384,17 +412,17 @@
   e
 ::  Corpus records gained tool names and conversations gained per-scope stats;
 ::  migrated scopes are queued for bounded incremental rebuild.
-++  expected-2
+++  expected-4
   ^-  current-state
   =/  e  expected-current
-  =/  migrated  (migrate-corpus:storage corpus:project-2)
+  =/  migrated  (migrate-corpus:storage corpus:head-4)
   =.  scopes.migrated  (~(run by scopes.migrated) upgrade-conversation)
   e(corpus migrated)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
 ++  expected-0
   ^-  current-state
-  =/  e  expected-2
+  =/  e  expected-4
   e(token-usage *month-usage:h, owner-timezone ~)
 ::  The single default instructions text becomes the AGENTS.md layer.
 ++  expected-p0
@@ -430,10 +458,6 @@
   ^-  current-state
   =/  e  expected-c0
   e(runners *state:runner)
-++  expected-le
-  ^-  current-state
-  =/  e  expected-r0
-  e(js-timeouts ~)
 ::
 ++  test-populated-state-is-populated
   ;:  weld
@@ -448,10 +472,12 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
-++  test-state-2-upgrade-migrates-corpus-and-keeps-every-field
-  (expect-reload !>(project-2) expected-2)
+++  test-state-4-upgrade-migrates-corpus-and-keeps-every-field
+  (expect-reload !>(head-4) expected-4)
+++  test-state-3-upgrade-drops-run-js-jobs-limits-and-code-grants-and-keeps-every-field
+  (expect-reload !>(project-head-3) expected-4)
 ++  test-state-1-upgrade-pins-each-configuration-and-keeps-every-field
-  (expect-reload !>(populated-1) expected-2)
+  (expect-reload !>(populated-1) expected-4)
 ++  test-state-0-upgrade-starts-an-empty-ledger-and-no-timezone-and-keeps-every-field
   (expect-reload !>(project-0) expected-0)
 ::  The layers and the inherited text are both saved; the load derives the
@@ -493,7 +519,8 @@
 ::  compose from the layers to the text it saved, as the load upgrades it.
 ++  test-upgrade-keeps-the-composed-default-instructions
   =/  saved=(list [vase config:h])
-    :~  [!>(project-2) defaults:project-2]
+    :~  [!>(head-4) defaults:head-4]
+        [!>(project-head-3) defaults:project-head-3]
         [!>(populated-1) defaults:populated-1]
         [!>(project-0) defaults:project-0]
         [!>(project-p0) defaults:project-p0]
@@ -547,8 +574,9 @@
   (expect-reload !>(project-c0) expected-c0)
 ++  test-state-r0-upgrade-keeps-every-field
   (expect-reload !>(project-r0) expected-r0)
+::  The run_js time limits it lacked are dropped again on the way up.
 ++  test-state-le-upgrade-keeps-every-field
-  (expect-reload !>(project-le) expected-le)
+  (expect-reload !>(project-le) expected-r0)
 ::
 ++  expect-reload
   |=  [saved=vase expected=current-state]
@@ -748,7 +776,7 @@
   job(checkpoint.request (sham log))
 ++  pin-saved
   |=  old=state-1
-  ^-  state-2
+  ^-  state-3
   =/  k  knowledge.old
   =/  dreaming  dreaming.maintenance.k
   =/  knowledge=state:memory
@@ -762,7 +790,7 @@
     ==
   =/  conversation
     |=  c=conversation:corpus:v1:hv
-    ^-  conversation:corpus:v2:hv
+    ^-  conversation:corpus:v3:hv
     %=  c
       seen  (turn seen.c pin-event)
       reverse  (turn reverse.c pin-event)
@@ -774,11 +802,11 @@
         :*  (pin:hl config.v)  route.v  summary.v  items.v  pending.v  wait.v
             total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
             compact-attempts.v  memory.v  revision.v  positions.v  lcm.v
-            lcm-plan.v  ~
+            lcm-plan.v  ~  |  ~
         ==
     ==
   %=  old
-    -  %2
+    -  %3
     jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))
     sessions
       (~(run by sessions.old) |=(s=session:h:v1:hv `session:h`s(log (turn log.s pin-event))))

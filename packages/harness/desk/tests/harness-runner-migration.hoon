@@ -1,4 +1,4 @@
-/-  *harness-store, r=harness-runner, hv=harness-ver
+/-  *harness-store, r=harness-runner
 /+  *test, storage=harness-store
 |%
 ++  test-runner-migration-preserves-every-persisted-field
@@ -7,17 +7,15 @@
     %=  old  api-key  'retained'  js-timeouts  (my ~[['channel' ~s45]])  provider-keys
         (my ~[['openai' 'retained-key']])
     ==
-  ::  The memory index marker is added by the load after the upgrade.
-  =/  migrated  (migrate-memory-prefixes:storage (envelope:storage !>(old)))
-  ::  The fixture saves no schedule or corpus; compare in the frozen types.
-  =/  frozen  migrated(schedules *(map @uv schedule-s0), corpus *state:corpus:v1:hv)
-  ::  Older shapes lack the token-usage ledger and the owner's timezone;
-  ::  compare without them.
-  =/  frozen  [%0 +>+.frozen]
+  ::  The last %0 shape still holds every field this one saved.
+  =/  migrated  (envelope-0:storage !>(old))
+  ::  The fixture saves no schedule; compare in the frozen schedule type.
+  =/  frozen  migrated(schedules *(map @uv schedule-s0))
+  =/  current  (envelope:storage !>(old))
   ;:  weld
       ::  The shape of the logs changes; every saved value is kept.
       (expect !>(=(+.old +>+>+.frozen)))
       (expect-eq !>(*state:r) !>(runners.migrated))
-      (expect-eq !>(migrated) !>((envelope:storage !>(migrated))))
+      (expect-eq !>(current) !>((envelope:storage !>(current))))
   ==
 --

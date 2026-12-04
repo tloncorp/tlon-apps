@@ -2,12 +2,12 @@
 /+  *test, storage=harness-store, corpus=harness-corpus, idx=harness-corpus-index
 |%
 ++  legacy-corpus
-  ^-  state:corpus:v2:hv
+  ^-  state:corpus:v3:hv
   =/  log=(list event:h)
     :~  [%tool-completed 'c1' 'web_search' 'Indexed tool output.']
         [%input-received [0v1 [%acp 'test'] `~zod ~ ~2026.5.1 [%user 'Searchable legacy text.']]]
     ==
-  =/  conv=conversation:corpus:v2:hv
+  =/  conv=conversation:corpus:v3:hv
     :*  'legacy-chat'
         log
         ~
@@ -41,7 +41,7 @@
       ?>  (gth fuel 0)
       $(db (work:corpus db 32 65.536), fuel (dec fuel))
 ++  test-corpus-facet-migration-preserves-scopes-and-rebuilds-facets
-  =/  old=state-2  *state-2
+  =/  old=state-4  *state-4
   =.  corpus.old  legacy-corpus
   =/  migrated=current-state  (envelope:storage !>(old))
   =/  rebuilt=state:c  (drain corpus.migrated)
@@ -59,12 +59,15 @@
       (expect-eq !>(1) !>((lent hits.tool-hits)))
   ==
 ++  test-corpus-facet-migration-is-idempotent-and-preserves-other-state
-  =/  old=state-2  *state-2
+  =/  old=state-4  *state-4
   =.  corpus.old  legacy-corpus
   =.  api-key.old  'keep-me'
   =/  migrated=current-state  (envelope:storage !>(old))
+  =/  conv  (~(got by scopes.corpus.migrated) 0v1)
   ;:  weld
       (expect-eq !>('keep-me') !>(api-key.migrated))
+      (expect-eq !>(0v1) !>((~(got by names.corpus.migrated) 'legacy-chat')))
+      (expect-eq !>(2) !>((lent seen.conv)))
       (expect-eq !>(migrated) !>((envelope:storage !>(migrated))))
   ==
 --

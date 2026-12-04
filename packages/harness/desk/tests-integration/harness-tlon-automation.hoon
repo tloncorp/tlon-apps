@@ -59,7 +59,7 @@
     %=  b  wex
       %-  ~(gas by wex.b)
       :~  [[/head ~zod %harness] [& /hand-events]]
-          [[/activity ~zod %activity] [& /v4]]
+          [[/activity ~zod %activity] [& /v6]]
       ==
     ==
   ;<  ~  bind:m  (set-scry-gate (scries-left running lease left))
@@ -436,7 +436,7 @@
     %=  b  wex
       %-  ~(gas by wex.b)
       :~  [[/head ~zod %harness] [& /hand-events]]
-          [[/activity ~zod %activity] [& /v4]]
+          [[/activity ~zod %activity] [& /v6]]
       ==
     ==
   ;<  ~  bind:m  (set-scry-gate (scries-left & | ~))
@@ -934,7 +934,7 @@
   ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
   ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~))
   =/  created  (head-acts caz)
-  ?>  ?=([[%new *] ~] created)
+  ?>  ?=([[%new-with-suffix *] ~] created)
   ;<  ~  bind:m  (ex-equal !>(sid.i.created) !>(sid))
   ;<  caz=(list card)  bind:m  (route-ack owner-dm)
   ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(`(list action:c)`~))
@@ -1024,7 +1024,7 @@
   ;<  ~  bind:m  (set-scry-gate (member-of ~2026.1.1 `[| ~]))
   ;<  caz=(list card)  bind:m  (dispatch 0vb (brief 'chat/~bus/general'))
   =/  created  (head-acts caz)
-  ?>  ?=([[%new *] ~] created)
+  ?>  ?=([[%new-with-suffix *] ~] created)
   (ex-equal !>(sid.i.created) !>((sid-of [%channel [%chat ~bus %general] ~])))
 ::
 ::  %channels has no copy of a channel the bot has not joined, and reading

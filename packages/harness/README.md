@@ -29,10 +29,7 @@ waiting on models and services. They share the ship's event loop.
 
 Turns the owner drives directly, in their own DM with the bot, through ACP, a
 local poke or as a peer, get every tool whatever the conversation's permissions
-say, except JavaScript execution, which the conversation must opt into. The
-owner's ship working as a peer has no conversation settings, so it always has
-JavaScript execution. Permissions limit channels, scheduled work and
-other ships. A subagent gets at most what its parent turn could use, so a
+say. Permissions limit channels, scheduled work and other ships. A subagent gets at most what its parent turn could use, so a
 subagent of a direct owner turn is not limited by them either.
 
 ## Capabilities
@@ -47,7 +44,6 @@ subagent of a direct owner turn is not limited by them either.
 
 Default tools have broad access, including HTTP, ship files, skill authoring,
 and Tlon. Review permissions before connecting other people or agents.
-JavaScript execution is opt-in and is not sandboxed by other tool permissions.
 Tlon features and document storage need Groups; ordinary conversations do not.
 Models run through configured providers, not on the ship itself.
 
@@ -171,6 +167,5 @@ See the [adapter setup](acp/README.md) and [integration guide](docs-refs/integra
 | [Tlon reference](docs-refs/tlon.md) | Social tools, Notes, hooks, publishing and media |
 | [Peers](docs-refs/peers.md) | Ship-to-ship requests, tool RPC and administrative authority |
 | [Context and memory](docs-refs/context-and-memory.md) | Summaries, pinned notes, corpus search and provenance |
-| [JavaScript execution](docs-refs/execution.md) | Opt-in executor, host APIs and resource limits |
 | [Development](docs-refs/development.md) | Build layout, test selection and safe live verification |
 | [Reliability](docs-refs/reliability.md) | Sustained local operation, fault recovery, evidence and coverage limits |

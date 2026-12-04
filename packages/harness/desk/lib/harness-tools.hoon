@@ -1,71 +1,8 @@
-::  Capability catalog and executor safeguards. Pure data/functions only.
+::  Capability catalog: tool families, their schemas and grant checks.
 ::  Schemas advertise tools; +tool-granted remains the dispatch authority.
-::  The JavaScript guard is an executor limitation, not head logic.
 /-  h=harness
 /+  curl=harness-curl, tlon=harness-tlon-tool, text=harness-text
 |%
-::  Decode the JavaScript thread's tool reply without changing execution state.
-::
-++  js-result
-  |=  result=cage
-  ^-  @t
-  ?+  p.result  'error: unexpected thread result'
-      %thread-fail
-    =+  !<([=term =tang] q.result)
-    %+  rap  3
-    :~  'error: js thread failed: '  term
-        '\0a'
-        %-  crip
-        %-  zing
-        (turn tang |=(=tank (weld `tape`~(ram re tank) `tape`"\0a")))
-    ==
-  ::
-      %thread-done
-    =/  parsed
-      %-  mole
-      |.
-      !<([%0 out=(each cord [err=cord where=cord])] q.result)
-    ?~  parsed  'error: could not read thread result'
-    ?:  ?=(%& -.out.u.parsed)  (clip p.out.u.parsed 8.000)
-    %+  rap  3
-    :~  'js error: '  err.p.out.u.parsed
-        ' ('  where.p.out.u.parsed  ')'
-    ==
-  ==
-::  +js-loop-guard: reject the canonical unbounded-loop spellings.
-::  the wasm runtime has no preemption, so a tight infinite loop wedges
-::  the whole ship for the duration of its (single, blocking) event. a
-::  behn watchdog catches loops that YIELD; this catches the ones that
-::  don't, before any thread is spawned. coarse but cheap, and the model
-::  gets a clear error to correct against
-::
-++  js-loop-guard
-  |=  code=@t
-  ^-  (unit @t)
-  =/  flat  (normalize code)
-  =/  bad=(list @t)
-    :~  'while(true)'  'while(1)'  'while(!0)'
-        'for(;;)'  'do{'
-    ==
-  ?:  (lien bad |=(pat=@t (find-sub pat flat)))
-    :-  ~
-    %+  rap  3
-    :~  'rejected: unbounded loop construct detected. this runtime '
-        'cannot be interrupted, so infinite loops are not allowed. '
-        'use a loop with an explicit bound instead.'
-    ==
-  ~
-::  +normalize: lowercase and strip ascii whitespace, for pattern search
-::
-++  normalize
-  |=  source=@t
-  ^-  @t
-  %-  crip
-  %+  murn  (trip source)
-  |=  char=@t
-  ^-  (unit @t)
-  ?:  |(=(' ' char) =('\09' char) =('\0a' char) =('\0d' char))  ~
-  `?:(&((gte char 'A') (lte char 'Z')) (add char 32) char)
 ::  +find-sub: does needle occur in haystack?
 ::
 ++  find-sub
@@ -101,7 +38,6 @@
       %mcp
       %corpus
       %workspace
-      %code
       %tlon
       %tlon-read
       %tlon-write
@@ -143,6 +79,8 @@
   %+  skip  tools
   |=  tool=tool-grant:h
   |(=(%skill-write tool) =(%author tool) =(%admin tool))
+::  A conversation's saved config can still hold the retired %code grant,
+::  which grants nothing, so a schedule never carries it.
 ++  scheduled-tools
   |=  tools=(list tool-grant:h)
   ^-  (list tool-grant:h)
@@ -153,7 +91,7 @@
 ++  owner-only-tool
   |=  tool=tool-grant:h
   ^-  ?
-  |(=(%tlon tool) =(%code tool) =(tool [%mcp 'kernel-browser']) =(tool [%mcp 'owner']))
+  |(=(%tlon tool) =(tool [%mcp 'kernel-browser']) =(tool [%mcp 'owner']))
 ++  guest-tools
   |=  tools=(list tool-grant:h)
   ^-  (list tool-grant:h)
@@ -167,7 +105,7 @@
   %+  skip  tools
   |=  tool=tool-grant:h
   ?|  =(%clay tool)  ?=([%clay *] tool)
-      =(%author tool)  =(%peers tool)  =(%workspace tool)
+      =(%author tool)  =(%peers tool)  =(%corpus tool)  =(%workspace tool)
   ==
 ::  Rehearsals may inspect inherited source material, never dispatch effects
 ::  or publish instructions. An allowlist keeps future families out by default.
@@ -271,7 +209,6 @@
     %'rehearse_skill'  `%author
     %'commit_skill'  `%author
     %'discard_skill'  `%author
-    %'run_js'  `%code
     %'run_subagent'  `%subagents
     %'ask_peer'  `%peers
     %'list_peer_access'  `%peers
@@ -280,6 +217,8 @@
     %'call_peer_tool'  `%peers
     %'harness_admin'  `%admin
     %'set_timezone'  `%admin
+    %'lcm_conversations'  `%corpus
+    %'lcm_schema'  `%corpus
     %'workspace'  `%workspace
     %'list_mcp_tools'  `%mcp
     %'list_mcp_servers'  `%mcp
@@ -322,8 +261,6 @@
           =('lcm_search' name)
           =('lcm_read' name)
           =('lcm_expand' name)
-          =('lcm_conversations' name)
-          =('lcm_schema' name)
           =('memory' name)
       ==
     &
@@ -465,7 +402,10 @@
           ['scope' 'Scope returned by search; defaults to this conversation']
           ['offset' 'Expansion offset returned as nextOffset; omit on the first page']
       ==
-  :-  %-  fun
+  ~
+++  defs-corpus
+  ^-  (list json)
+  :~  %-  fun
       :*  'lcm_conversations'
           'List conversations this caller may search, newest-first, with scope IDs, session IDs, indexed event counts, and first/last timestamps. Optionally filter by date range. Respects the same scope authorization as lcm_search.'
           :~  ['after' (argument 'string' 'Optional inclusive lower date/time bound (YYYY-MM-DD or RFC3339); matches conversations with activity on or after this time')]
@@ -475,14 +415,14 @@
           ==
           ~
       ==
-  :-  %-  fun
+      %-  fun
       :*  'lcm_schema'
           'Inspect which event kinds, roles, actors, tool names, and filterable fields exist in a scope (or across permitted scopes) with counts and date bounds, before running lcm_search. Respects the same scope authorization as lcm_search.'
           :~  ['scope' (argument 'string' 'Optional scope ID from lcm_conversations or prior hits; omit to summarize all permitted scopes (up to 256)')]
           ==
           ~
       ==
-  ~
+  ==
 ::  Catalog order comes from +tool-families; each family retains its own order.
 ++  family-defs
   |=  family=term
@@ -491,6 +431,7 @@
     %clay  defs-clay
     %web  defs-web
     %curl  ~[schema:curl]
+    %corpus  defs-corpus
     %workspace  defs-workspace
     %tlon-read  defs-tlon-read
     %tlon  [schema:tlon defs-tlon-workspace]
@@ -499,7 +440,6 @@
     %skills  defs-skills
     %skill-write  defs-skill-write
     %author  defs-author
-    %code  defs-code
     %peers  defs-peers
     %admin  defs-admin
     %subagents  defs-subagents
@@ -825,27 +765,6 @@
         'discard_skill'
         'Drop a staged skill without committing it'
       ~[['name' 'the staged skill to discard']]
-  ==
-::
-++  defs-code
-  ^-  (list json)
-  :_  ~
-  %^  fun-json
-    'run_js'
-    %-  crip
-    %-  zing
-    ^-  (list tape)
-    :~  "Run JavaScript through QuickJS/WASM on the ship. "
-        "The code MUST assign a function to module.exports; its return "
-        "value (JSON.stringify objects) is the result. Available: "
-        "console.*, fetch_sync(url), require('urbit_thread') for file "
-        "i/o, including writes. These host APIs have broad ship authority; "
-        "other tool grants do not sandbox them. No Node.js or npm. "
-        "The loop guard rejects common unbounded loops, but is not a "
-        "sandbox. A per-conversation CPU-time limit bails runaway "
-        "computation and a watchdog bounds yielding waits."
-    ==
-  :~  ['code' 'the javascript source; must set module.exports to a function']
   ==
 ::
 ++  defs-peers

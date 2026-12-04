@@ -7,7 +7,7 @@
 ::  blob as lines for the model, in the style of the story's [Image: ...].
 /-  t=harness-tlon, dv=channels-ver, meta
 /+  spec=harness-tlon-tool, story=harness-tlon-story, ht=harness-tools,
-    j=harness-workspace-json, ask=harness-tlon-approval,
+    j=harness-workspace-json, input=harness-tlon-input,
     plan=harness-tlon-workspace-plan
 |%
 +$  message  [content=story:v9:dv meta=(unit data:meta) blob=(unit @t)]
@@ -149,7 +149,7 @@
 ++  one-line
   |=  [text=@t cap=@ud]
   ^-  @t
-  (clip:ht (crip (tufa (shown:ask text))) cap)
+  (clip:ht (crip (tufa (shown:input text))) cap)
 ::  +whole: a JSON number's whole part; ~ when it is negative or not a plain
 ::  decimal
 ::

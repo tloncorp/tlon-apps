@@ -156,16 +156,17 @@
       '{"role":"assistant","content":"Earlier answer."},'
       '{"role":"user","content":"Reply with hello"}]}'
   ==
-::  The owner's tools. Run JS is opt-in, and this conversation grants none.
+::  The owner's tools.
 ++  frozen-tools
   ^-  (list @t)
   :~  'calculate'  'current_time'  'memory'  'lcm_search'  'lcm_read'
-      'lcm_expand'  'lcm_conversations'  'lcm_schema'  'list_desk_scopes'
+      'lcm_expand'  'list_desk_scopes'
       'read_desk_file'  'list_desk_files'
       'web_search'  'http_fetch'  'curl'  'read_skill'  'write_skill'
       'delete_skill'  'propose_skill'  'rehearse_skill'  'commit_skill'
       'discard_skill'  'run_subagent'  'list_peer_access'  'check_peer'
-      'list_peer_tools'  'call_peer_tool'  'ask_peer'  'workspace'
+      'list_peer_tools'  'call_peer_tool'  'ask_peer'  'lcm_conversations'
+      'lcm_schema'  'workspace'
       'tlon'  'tlon_workspace_plan'  'tlon_workspace_create'  'tlon_workspace_link'
       'harness_admin'  'set_timezone'
   ==
@@ -972,7 +973,7 @@
   =/  items  items:(play:hl log)
   ;<  configured=(list card)  bind:m
     %+  do-poke  %harness-action
-    !>(`action:h`[%config 'fixture' (pin:hl cfg(max-context 1.000.000)) ~s30])
+    !>(`action:h`[%config 'fixture' (pin:hl cfg(max-context 1.000.000))])
   ;<  retried=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
   =/  again  (snag 0 (requests retried))
   ?>  ?=([[%halted *] *] halted)

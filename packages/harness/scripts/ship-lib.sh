@@ -141,3 +141,53 @@ function select_ship
   pier_dir=/piers/$ship
   in_ship="$runtime exec $container"
 }
+
+# Shared base-pier cache: a named volume holding freshly booted piers with %mcp
+# already installed, reused across worktrees on the same host. On by default
+# locally and off in CI (ephemeral runners); HARNESS_PIER_CACHE=0|1 overrides.
+function pier_cache_enabled
+{
+  if [ -n "${HARNESS_PIER_CACHE:-}" ]
+  then
+    [ "$HARNESS_PIER_CACHE" != "0" ]
+  else
+    [ -z "${CI:-}" ]
+  fi
+}
+
+function base_cache_volume
+{
+  local mcp_rev key
+  mcp_rev=$(git -C "$repo/packages/harness/mcp" rev-parse HEAD 2>/dev/null || echo none)
+  key=$(
+    {
+      cat "$repo/scripts/backend/container/Dockerfile" "$repo/scripts/backend/container/entrypoint.sh"
+      printf '\n%s\n%s\n' "$mcp_rev" "$(uname -m)"
+    } | cksum | awk '{print $1 "-" $2}'
+  )
+  echo "harness-base-piers-$key"
+}
+
+# Ensure the shared cache volume exists and holds a ready base pier for ~$1.
+# Requires build_image and mcp/desk-out to be built already.
+function ensure_base_pier
+{
+  local target=${1#\~} cache_vol
+  cache_vol=$(base_cache_volume)
+  $runtime volume inspect "$cache_vol" > /dev/null 2>&1 ||
+    $runtime volume create --label fakeship-base-cache=1 "$cache_vol" > /dev/null || return 1
+  $runtime run --rm \
+    -v "$cache_vol:/base-piers" -v "$repo:/repo:ro" \
+    --entrypoint /repo/packages/harness/scripts/base-pier-build.sh "$image" "$target"
+}
+
+# Copy the cached base pier for ~$1 into $volume's /piers/$1.
+function seed_pier_from_cache
+{
+  local target=${1#\~} cache_vol
+  cache_vol=$(base_cache_volume)
+  $runtime run --rm \
+    -v "$cache_vol:/base-piers:ro" -v "$volume:/piers" \
+    --entrypoint sh "$image" -c \
+    'rm -rf /piers/"$1" && cp -a /base-piers/"$1" /piers/"$1" && rm -f /piers/"$1"/.ready' _ "$target"
+}
