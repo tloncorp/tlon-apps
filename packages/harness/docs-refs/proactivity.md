@@ -111,6 +111,8 @@ its note.
 While proactivity is on and the wording is installed, the head checks once
 an hour on its schedule wake, the
 one scheduled work uses, so missed hours collapse into one check. A check
+that is due when the desk reloads waits for the wake a reload arms one tick
+later, when the Tlon hand has reloaded too. A check
 builds the packet in one event and asks for a review unless one of these
 holds, each counted as a skip by name:
 
@@ -140,7 +142,7 @@ they are fixed, whatever the DM or the defaults grant:
 | Tool | Use |
 | --- | --- |
 | `lcm_search`, `lcm_read`, `lcm_expand` | Search and read the ship's retained conversations, every one of them, as an owner's turn can with `%corpus`. |
-| `web_search`, `http_fetch` | Search the web and read a page with GET. |
+| `web_search`, `http_fetch` | Search the web, and read with GET a page whose address the review was given. |
 | `tlon` | Its reading actions, on the ship's own copy of every DM, group DM and channel it has: `history`, `search_history`, `history_around`, `get_message`, `resolve_citation`, `activity_inbox`, `list_dms`, `list_groups`, `get_group`, `list_channels`, `list_members`, `get_channel_permissions`, `list_contacts`, `get_profile` and `help`. |
 | `workspace` | Its reading actions (`tasks`, `task`, `projects`, `project`, `artifacts`, `artifact`, `revisions`, `revision`, `proposals`, `proposal`, `preview`, `audit`, `sessions`, `help`), with the owner's view. |
 | `memory` | `search` and `read`, with the reach of the owner's private conversations. |
@@ -155,18 +157,23 @@ has no MCP tool, because an MCP call does not say whether it writes, and no
 Clay, skill, code, subagent, peer, schedule or administration tool. Memory
 capture does not read the review.
 
-The packet holds other ships' posts beside the owner's private messages, and
-`http_fetch` reaches any address. A post written to steer the model could
-make a review request an address that carries private text; the desk does not
-prevent that.
+The packet holds other ships' posts beside the owner's private messages, so a
+post written to steer the model could ask it to request an address that
+carries private text. The review therefore fetches only an address it was
+given: one that stands whole in its packet or in a tool's result, such as a
+link someone posted or a search result, ending where the text's does.
+`+review-fetch` in `lib/harness-tools.hoon` refuses any other, so the review
+cannot fetch an address it built or lengthened. Two things remain: which of
+the addresses a poster supplied gets fetched is visible to them, and a search
+query goes to the configured search provider as in any conversation.
 
-An answer is accepted only while proactivity is still on, with its wording
-installed, for the same owner and a packet built again then has the hash the
-review was built from;
-otherwise it is dropped (`dropped` or `changed`) and the next check reviews.
-After an accepted answer the head stores the hash of the packet as the next
-check would build it. If the owner turns proactivity off, the wording is
-removed, or the owner changes, while a review runs, its answer decides
+An answer is accepted only while proactivity is still on, the wording is the
+one the review ran on, the Tlon hand's owner is the one it ran for, and a
+packet built again then has the hash the review was built from; otherwise it
+is dropped (`dropped` or `changed`) and the next check reviews. After an
+accepted answer the head stores the hash of the packet as the next check
+would build it. If the owner turns proactivity off, the wording is removed or
+replaced, or the owner changes, while a review runs, its answer decides
 nothing; a turn still running at the next check is cancelled.
 
 ## Packet

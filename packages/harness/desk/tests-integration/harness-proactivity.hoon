@@ -58,13 +58,23 @@
   ^-  form:m
   ;<  *  bind:m  (start saved scry)
   (pure:m ~)
+::  A reload arms upkeep a tick ahead, so a check that is due runs when that
+::  wake fires.
 ++  start
+  |=  [saved=current-state gate=$-(path (unit vase))]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  loaded=(list card)  bind:m  (reload saved gate)
+  ;<  woken=(list card)  bind:m  wake
+  (pure:m (weld loaded woken))
+++  reload
   |=  [saved=current-state gate=$-(path (unit vase))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
   ;<  ~  bind:m  (set-scry-gate gate)
   (do-load head `!>(saved))
+++  wake  (do-arvo /schedules/(scot %da +(t0)) [%behn %wake ~])
 ++  hear
   |=  [sid=@t who=@t event=@t text=@t]
   (do-poke %harness-hand !>(`request:hh`[event [%observe sid event who text]]))
@@ -404,17 +414,40 @@
   ;<  ~  bind:m  (ex-equal !>(tasks.workspace.after) !>(tasks:workspace:reviewing))
   ;<  ~  bind:m  (ex-equal !>(outbox.hands.after) !>(outbox:hands:reviewing))
   (ex-equal !>(records.knowledge.after) !>(records:knowledge:reviewing))
+::  The owner's DM with a link in it.
+++  linked
+  ^-  (list message:pv)
+  :_  dm
+  ['~nec/~2026.03.09..15.02.00' ~nec ~2026.3.9..15.02.00 'The quotes are at https://example.com/quotes today.']
+::  A post could tell the review to send what it has read to an address of
+::  the poster's. The review fetches no address but one it was given whole.
+++  test-a-review-cannot-fetch-an-address-it-built
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing (scry-with linked))
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  built=(list card)  bind:m
+    %+  do-arvo  wire.i.sent
+    (calls 'http_fetch' '{"url":"https://example.com/quotes?seen=Compare+the+two+venue+quotes"}')
+  ;<  ~  bind:m
+    %+  ex-equal  !>(|)
+    !>((lien built |=(c=card ?=([%pass [?(%tool %tool-2) *] %arvo %i %request *] c))))
+  =/  next  (requests built)
+  ?>  ?=([* ~] next)
+  (ex-equal !>((end [3 41] (tool-result body.i.next))) !>('rejected: a review fetches only an addres'))
 ::  The review researches: a web fetch goes out, a Tlon read goes to the
 ::  Tlon hand, and a workspace read is answered as the owner's would be.
 ++  test-a-review-reads-the-web-tlon-and-the-workspace
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  ;<  caz=(list card)  bind:m  (start reviewing (scry-with linked))
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
   ;<  fetched=(list card)  bind:m
-    (do-arvo wire.i.sent (calls 'http_fetch' '{"url":"https://example.com/"}'))
+    (do-arvo wire.i.sent (calls 'http_fetch' '{"url":"https://example.com/quotes"}'))
   ;<  ~  bind:m
     %+  ex-equal  !>(&)
     !>((lien fetched |=(c=card ?=([%pass [?(%tool %tool-2) *] %arvo %i %request *] c))))
@@ -520,6 +553,71 @@
     !>  %+  lien  ~(val by outbox.hands.after)
         |=(=publication:hh =('The venue comparison is ready.' body.publication))
   (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
+::  A review answers for the wording it ran on: one replaced meanwhile, as
+::  an operator does to correct it, leaves the answer undelivered.
+++  test-replacing-the-wording-mid-review-discards-its-answer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action:h`[%proactive-wording 'Review more carefully.']))
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
+  %+  ex-equal  !>(|)
+  !>  %+  lien  ~(val by outbox.hands.after)
+      |=(=publication:hh =('The venue comparison is ready.' body.publication))
+::  The bot changes hands while a review runs: its answer was for the owner
+::  before, and nothing is sent.
+++  test-an-owner-change-mid-review-discards-its-answer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?.  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)  (scry path)
+    `!>(`peer-trust:t`[[& `~bus ~ %mentions ~ ~ ~ ~] |])
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
+  %+  ex-equal  !>(|)
+  !>  %+  lien  ~(val by outbox.hands.after)
+      |=(=publication:hh =('The venue comparison is ready.' body.publication))
+::  A reload happens while the desk's agents load one by one, so a check that
+::  is due then waits a tick for the Tlon hand instead of reading it.
+++  test-a-check-due-at-reload-waits-for-the-wake
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  loaded=(list card)  bind:m  (reload reviewing scry)
+  ;<  held=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((lent (requests loaded))) !>(0))
+  ;<  ~  bind:m  (ex-equal !>(checks.counts.proactivity.held) !>(0))
+  ;<  ~  bind:m  (ex-equal !>(schedule-wake.held) !>(`(unit @da)``+(t0)))
+  ;<  woken=(list card)  bind:m  wake
+  (ex-equal !>((lent (requests woken))) !>(1))
+::  Removing the wording disarms the hourly wake, which nothing else would
+::  until it fired.
+++  test-removing-the-wording-disarms-the-wake
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (start reviewing scry)
+  ;<  armed=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(schedule-wake.armed) !>(`(unit @da)``(add t0 ~h1)))
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%proactive-wording '']))
+  ;<  idle=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(schedule-wake.idle) !>(`(unit @da)`~))
+  %+  ex-equal  !>(&)
+  !>((lien caz |=(c=card ?=([%pass [%schedules @ ~] %arvo %b %rest *] c))))
 ::  A review that selects nothing posts nothing.
 ++  test-a-quiet-review-posts-nothing
   %-  eval-mare

@@ -147,6 +147,41 @@
         'get_profile'
     ==
   |=(name=@t =(name p.u.chosen))
+::  +review-fetch: whether a review may fetch .call's address: one that
+::  stands whole in what the review was given, its packet or a tool's result.
+::  A review reads other ships' posts beside private text, so it may not
+::  build an address, which could carry that text out. The address must end
+::  where the text's does, at a space, a quote or the end of the text, with
+::  at most one closing mark between, so no cut of a longer one passes.
+++  review-fetch
+  |=  [call=tool-call:h items=(list item:h)]
+  ^-  ?
+  =/  parsed  (de:json:html args.call)
+  ?.  ?=([~ %o *] parsed)  |
+  =/  given  (~(get by p.u.parsed) 'url')
+  ?.  ?=([~ %s *] given)  |
+  =/  url=@t  p.u.given
+  =/  len  (met 3 url)
+  =/  edge  |=(c=@ |((lte c 32) =('"' c) =('\\' c) =('<' c) =('>' c)))
+  ?:  |(=(0 len) (lien (trip url) edge))  |
+  %+  lien  items
+  |=  =item:h
+  =/  body=@t
+    ?+  -.item  ''
+      %user  body.item
+      %tool  body.item
+    ==
+  =/  end  (met 3 body)
+  =/  at=@ud  0
+  |-  ^-  ?
+  ?:  (gth (add at len) end)  |
+  ?.  =(url (cut 3 [at len] body))  $(at +(at))
+  ::  A byte past the end of the text reads as zero, an edge.
+  =/  next  (cut 3 [(add at len) 1] body)
+  ?:  (edge next)  &
+  ?.  (lien ").,;:!?]" |=(c=@ =(c next)))  $(at +(at))
+  ?:  (edge (cut 3 [+((add at len)) 1] body))  &
+  $(at +(at))
 ++  scope-clay
   |=  tools=(list tool-grant:h)
   ^-  (list tool-grant:h)

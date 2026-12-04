@@ -2784,7 +2784,9 @@
 ++  schedule-inputs
   ::  Local invalidation only: never perform trust scries to decide whether
   ::  maintenance is needed. Peer refresh publishes changes in announced-access.
-  [schedules sessions hands rehearsals peers peer-limits announced-access tools.defaults]
+  :*  schedules  sessions  hands  rehearsals  peers  peer-limits  announced-access
+      tools.defaults  proactive-live  due.proactivity
+  ==
 ++  poll-schedules
   ^-  (quip card _state)
   =/  pending  ~(tap by schedules)
@@ -2906,10 +2908,12 @@
 ++  proactive-live
   ^-  ?
   &(on.proactivity !=('' wording.proactivity))
+::  A check waits for the armed wake, as schedule upkeep does: a reload arms
+::  one a tick ahead, so no check reads a hand that has not reloaded yet.
 ++  proactive-due
   ^-  ?
   ?&  proactive-live
-      |((lte due.proactivity now.bowl) ?=(~ schedule-wake))
+      |(=(~ schedule-wake) (lte (need schedule-wake) now.bowl))
   ==
 ++  proactive-check
   ^-  (quip card _state)
@@ -3098,15 +3102,21 @@
       ==
     (proactive-decided [now.bowl %failed wording.u.pending ~ why 0] spent ~)
   [[kick told] state]
-::  An answer is accepted only while proactivity is on, with its wording
-::  installed, for the same owner and the evidence is what the review was built
-::  from; otherwise the next check reviews again. The stored hash is the one the next check would build.
+::  An answer is accepted only while proactivity is on, the wording and the
+::  owner are still the ones the review ran for, and the evidence is what it
+::  was built from; otherwise the next check reviews again. The owner is read
+::  from the hand, since the stored one follows only at a check. The stored
+::  hash is the one the next check would build.
 ::  An invalid answer leaves the last review standing, so a task that
 ::  changed since then is still shown to the next one.
 ++  proactive-answer
   |=  [pending=pending:pv body=@t spent=[=usage:h calls=@ud]]
   ^-  (quip card _state)
-  ?.  &(proactive-live =(owner.proactivity `owner.pending))  (proactive-skip %dropped)
+  ?.  ?&  on.proactivity
+          =((sham wording.proactivity) wording.pending)
+          =((mole |.(owner:~(. peer-trust bowl))) ``owner.pending)
+      ==
+    (proactive-skip %dropped)
   =^  read  state  proactive-read
   ?.  &(?=(^ read) =(hash.built.u.read hash.pending))  (proactive-skip %changed)
   =/  reply  (decide:pa body ids.pending now.bowl)
@@ -5832,6 +5842,9 @@
         %-  complete
         ?.  =(proactive-sid sid)  'rejected: tool is not granted for this session'
         'rejected: a review only reads; this call would act, or is not one of its tools'
+      ?:  &(=(proactive-sid sid) =('http_fetch' name.call) !(review-fetch:ht call items.view))
+        %-  complete
+        'rejected: a review fetches only an address written out in its packet or in a tool result'
       ?:  =('current_time' name.call)
         %-  complete
         (current-time-in:effects now.bowl (session-timezone sid owner-timezone.batch))
