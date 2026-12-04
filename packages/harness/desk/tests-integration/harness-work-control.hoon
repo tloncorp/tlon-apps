@@ -1,6 +1,7 @@
 ::  Full head command admission with no provider or external delivery,
 ::  driven by test-agent; every scry answers %.n.
-/-  h=harness, ac=acp, c=harness-work-control, hh=harness-hand, *harness-store
+/-  h=harness, ac=acp, c=harness-work-control, hh=harness-hand, ad=harness-adapter,
+    *harness-store
 /+  *test-agent, policy=harness-defaults, admin=harness-admin, control=harness-work-control,
     hl=harness, help=harness-work-help, copy=harness-work-copy
 /=  head  /app/harness
@@ -292,4 +293,42 @@
   ;<  *  bind:m  (do-send 'work-fixture' (access 'named' 'alice'))
   ;<  named=current-state  bind:m  get-state
   (ex-equal !>(~(wyt by requests.work-controls.named)) !>(1))
+::
+::  Conversation 'held' answers the model's workspace request with an input
+::  from .client still current. Returns the request's result.
+::
+++  held-work
+  |=  client=@t
+  =/  m  (mare ,@t)
+  ^-  form:m
+  =/  saved=current-state  *current-state
+  =.  saved  saved(welcome-seen 1, defaults builtin-config:policy)
+  =/  args  '{"action":"manage","args":{"action":"projects","args":{}}}'
+  =/  events=(list event:h)
+    :~  [%tool-requested-2 2 'call' 'workspace']
+        [%llm-completed 1 %tool-calls [1 1] [%assistant '' ~[['call' 'workspace' args]]]]
+        [%llm-requested 1 %turn]
+        [%input-received [0v2 [%acp client] `~zod ~ t0 [%user 'List the projects.']]]
+        [%config-replaced (pin:hl defaults.saved)]
+    ==
+  =.  sessions.saved  (my ~[['held' [events 2]]])
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m
+    (do-poke %harness-tool !>(`tool-request:ad`['held' 2 ['call' 'workspace' args]]))
+  ;<  after=current-state  bind:m  get-state
+  =/  done
+    %+  murn  log:(~(got by sessions.after) 'held')
+    |=(=event:h ?.(?=(%tool-completed -.event) ~ `body.event))
+  ?>  ?=([@ ~] done)
+  (pure:m i.done)
+::
+++  test-recorded-input-preserves-work-authority
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refused  'error: This conversation has no current work management permission.'
+  ;<  client=@t  bind:m  (held-work 'harness-web-1')
+  ;<  reserved=@t  bind:m  (held-work 'admin--client')
+  ;<  ~  bind:m  (ex-equal !>(=('error: ' (end [3 7] client))) !>(|))
+  (ex-equal !>(reserved) !>(refused))
 --

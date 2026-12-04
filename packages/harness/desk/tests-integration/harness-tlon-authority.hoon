@@ -1,7 +1,7 @@
 ::  Full adapter, synthetic scries only; no emitted cards are executed.
 ::  -test /=harness=/tests-integration/harness-tlon-authority
 /-  t=harness-tlon, c=harness-cron, ad=harness-adapter, h=harness, g=groups-ver,
-    a=activity-ver, hh=harness-hand
+    a=activity-ver, hh=harness-hand, ac=acp
 /+  *test-agent
 /=  adapter  /app/harness-tlon
 |%
@@ -47,6 +47,13 @@
   |=  [saved=state-8:t job=(unit schedule:c) allowed=? peek=path]
   =/  m  (mare ,vase)
   ^-  form:m
+  ;<  ~  bind:m  (load-with saved job allowed)
+  ;<  =cage  bind:m  (got-peek peek)
+  (pure:m q.cage)
+++  load-with
+  |=  [saved=state-8:t job=(unit schedule:c) allowed=?]
+  =/  m  (mare ,~)
+  ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.9.10))
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m
@@ -65,9 +72,7 @@
     ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
     ~
   ;<  *  bind:m  (do-load adapter `!>(saved))
-  ;<  ~  bind:m  head-connected
-  ;<  =cage  bind:m  (got-peek peek)
-  (pure:m q.cage)
+  head-connected
 ::  Compare nouns only, as before: the peeked vase carries the agent's type.
 ::
 ++  equal
@@ -455,4 +460,45 @@
   %+  equal
     !>(`hand-authority:ad`[& `~[%web %tlon-read %tlon-write]])
   (read-as s 'source' ~ & | `~bus)
+::
+::  Connection names starting with admin-- are reserved: a request on one
+::  that does not decode is not authorized, while the same request on a
+::  client's name is answered.
+::
+++  test-reserved-connection-names-are-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  sent
+    |=  cards=(list card)
+    ^-  (list json)
+    %+  murn  cards
+    |=  =card
+    ^-  (unit json)
+    ?.  ?=([%pass [%acp %send ~] %agent * %poke %acp-action-1 *] card)  ~
+    =/  [pass=* wire=* agent=* target=* poke=* mark=* data=vase]  card
+    =/  action  !<(action:v1:ac data)
+    ?>  ?=(%send -.action)
+    (de:json:html payload.action)
+  =/  ask
+    |=  connection=@t
+    =/  m  (mare ,(list json))
+    ^-  form:m
+    ;<  ~  bind:m  (load-with fixture ~ &)
+    ;<  caz=(list card)  bind:m
+      (do-poke %noun !>(`request:ad`[connection [%n '1'] 'harness/tlon/owner' ~]))
+    (pure:m (sent caz))
+  ;<  client=(list json)  bind:m  (ask 'fixture')
+  ;<  reserved=(list json)  bind:m  (ask 'admin--client')
+  ;<  ~  bind:m  (ex-equal !>((lent client)) !>(1))
+  =/  answered  (snag 0 client)
+  ?>  ?=(%o -.answered)
+  ;<  ~  bind:m  (ex-equal !>((~(has by p.answered) 'result')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lent reserved)) !>(1))
+  =/  reply  (snag 0 reserved)
+  ?>  ?=(%o -.reply)
+  =/  error  (~(got by p.reply) 'error')
+  ?>  ?=(%o -.error)
+  %+  ex-equal  !>((~(get by p.error) 'message'))
+  !>(`(unit json)``[%s 'Administrative authority is no longer current'])
 --

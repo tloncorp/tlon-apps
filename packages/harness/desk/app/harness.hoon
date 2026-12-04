@@ -1925,7 +1925,7 @@
   ?:  &(?=(%hand -.source) !(live-hand-input sid source))  ~
   =/  owner=?
     ?-  -.source
-      %acp  &(?=(~ (decode:admin client.source)) =(actor.input `our.bowl) (session-admin sid))
+      %acp  &(!(reserved:admin client.source) =(actor.input `our.bowl) (session-admin sid))
       %poke  &(=(ship.source our.bowl) =(actor.input `our.bowl))
         %hand
       ?:  =('tlon' hand.source)  (session-admin sid)
@@ -2904,7 +2904,7 @@
   ?.  ?=(%input-received -.event)  &
   =/  in=admitted-input:h  input.event
   ?+  -.source.in  |
-    %acp    &(?=(~ (decode:admin client.source.in)) =(`our.bowl actor.in))
+    %acp    &(!(reserved:admin client.source.in) =(`our.bowl actor.in))
     %poke   &(=(our.bowl ship.source.in) =(`our.bowl actor.in))
     %timer  &
   ==
@@ -3434,6 +3434,11 @@
   =*  method  p.u.method-value
   =/  id  (~(get by p.frame) 'id')
   =/  params  (~(get by p.frame) 'params')
+  ::  Administrative calls alone may use names starting with admin--.
+  ?:  &((reserved:admin connection) ?=(~ (decode:admin connection)))
+    ?~  id  `state
+    =/  refusal  'Connection names starting with admin-- are reserved'
+    [~[(acp-error-card:wire-codec connection u.id '-32600' refusal)] state]
   ::  Cancellation also accepts a notification. Every other method needs
   ::  a request ID before it can read or change state.
   ::
@@ -5265,6 +5270,11 @@
   =/  =ticket:admin  [sid.action next-req.session call-id.action]
   ?.  (admin-current ticket)
     (finish-admin ticket 'rejected: administrative authority is no longer current')
+  =/  name  (connection:admin ticket)
+  ::  An administrative call is validated before dispatch: its name must
+  ::  decode to this ticket.
+  ?.  =(`ticket (decode:admin name))
+    (finish-admin ticket 'rejected: administrative call could not be validated')
   =/  payload
     %-  en:json:html
     %-  pairs:enjs:format
@@ -5273,7 +5283,7 @@
         ['method' %s method.action]
         ['params' params.action]
     ==
-  =^  cards  state  (handle-acp-message (connection:admin ticket) [0 now.bowl payload])
+  =^  cards  state  (handle-acp-message name [0 now.bowl payload])
   :_  state
   %+  snoc  cards
   :*  %pass  /admin-timeout/[sid.action]/(scot %ud generation.ticket)/[call-id.action]  %arvo  %b
