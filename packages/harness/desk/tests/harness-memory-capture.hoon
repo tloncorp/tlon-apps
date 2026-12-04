@@ -253,4 +253,16 @@
       (expect !>(=(%& -:(propose | 'nec-old' 'nec-new'))))
       (expect !>(=(%& -:(propose & 'local' 'local'))))
   ==
+++  test-capture-accepts-fenced-json-array
+  =/  fenced=@t
+    (rap 3 '```json\0a' answer '\0a```\0a' ~)
+  =/  accepted  (accept:capture everything:memory queued pending fenced)
+  ?>  ?=(%& -.accepted)
+  (expect !>((~(has by records.p.accepted) 'provisioning-privacy')))
+++  test-mcp-discovery-tools-do-not-consume-capture-evidence
+  =/  job  (~(got by jobs:queued) 0)
+  ;:  weld
+      (expect-eq !>(~) !>((excerpt:capture job [%tool-completed '1' 'list_mcp_servers' '[]'])))
+      (expect-eq !>(~) !>((excerpt:capture job [%tool-completed '2' 'list_mcp_tools' '[]'])))
+  ==
 --

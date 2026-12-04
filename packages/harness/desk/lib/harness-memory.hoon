@@ -219,11 +219,17 @@
   ?.  (valid-name name)
     [%| 'Memory names use 1–64 lowercase letters, digits, hyphens or underscores.']
   ?~  body.value  [%| 'Use forget to remove a memory.']
-  ?:  |(=('' u.body.value) (gth (met 3 u.body.value) max-body))
-    [%| 'A memory must contain 1–1024 UTF-8 bytes.']
+  ?:  =('' u.body.value)  [%| 'A memory must contain 1–1024 UTF-8 bytes.']
+  ?:  (gth (met 3 u.body.value) max-body)
+    :-  %|
+    %+  rap  3
+    :~  'A memory must contain 1–1024 UTF-8 bytes (got '
+        (crip (a-co:co (met 3 u.body.value)))
+        '). Save one concise atomic fact per key instead of appending into one growing note.'
+    ==
   ?:  (gth ~(wyt in aliases.value) 8)  [%| 'Use at most eight search aliases.']
   ?.  %+  levy  ~(tap in aliases.value)
-      |=(alias=@t &((lte (met 3 alias) 64) =((words:idx alias) (silt ~[alias]))))
+      valid-alias:idx
     [%| 'Aliases must be short lowercase search terms.']
   ?:  &(general.value (gth (met 3 u.body.value) 256))
     [%| 'General preferences must fit in 256 UTF-8 bytes.']

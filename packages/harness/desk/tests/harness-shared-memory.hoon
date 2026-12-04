@@ -594,5 +594,52 @@
       (expect-eq !>(~['dm-style']) !>(owner.given))
       (expect-eq !>(~) !>(~(key by (selected:mem given db 'chan' 4.096))))
   ==
+++  test-compound-names-and-tokens-recall-by-subparts
+  =/  db  (saved *state:m 'inc-7410-state' 0 (value 'Incident INC-7410 root node is node-eu-1.'))
+  =.  db  (saved db 'horizon-offsite-state' 0 (value 'Corridor is blue-line.'))
+  =/  aliased  (save:mem everything:mem db 'kit-state' 0 [`'Body X9.' (silt ~['blue-line']) | & source:(value '')])
+  =/  patp-words  (words:idx '~sampel-palnet')
+  ;:  weld
+      (expect-eq !>(~['inc-7410-state']) !>((choose:mem everything:mem db '7410' '~zod')))
+      (expect-eq !>(~['inc-7410-state']) !>((choose:mem everything:mem db 'INC-7410' '~zod')))
+      (expect-eq !>(~['horizon-offsite-state']) !>((choose:mem everything:mem db 'Horizon offsite' '~zod')))
+      (expect-eq !>(~['horizon-offsite-state']) !>((choose:mem everything:mem db 'blue line' '~zod')))
+      (expect-eq !>(~) !>((choose:mem everything:mem db 'other-state' '~zod')))
+      (expect !>(?=(%& -.aliased)))
+      (expect !>((~(has in patp-words) '~sampel-palnet')))
+      (expect !>(!(~(has in patp-words) 'palnet')))
+  ==
+++  test-long-prompt-recalls-indexed-terms-beyond-eight-words
+  =/  db  (saved *state:m 'inc-7410-state' 0 (learned 'chan' 'Incident INC-7410 root node is node-eu-1.'))
+  =/  long-query=@t
+    'Followup session pulling diagnostics benign cron noise telemetry logs verify single faulty feature flag causing incident INC-7410'
+  ;:  weld
+      (expect-eq !>(~['inc-7410-state']) !>((choose:mem everything:mem db long-query '~zod')))
+      (expect-eq !>(~['inc-7410-state']) !>((choose:mem channel db long-query '~nec')))
+  ==
+++  test-unfiltered-needles-prefer-rarest-indexed-terms
+  =/  common-body=@t  'alpha bravo charlie delta echo foxtrot golf hotel india'
+  =/  db
+    %+  roll  (gulf 1 10)
+    |=  [n=@ud db=state:m]
+    (saved db (cat 3 'common-' (crip (a-co:co n))) 0 (value common-body))
+  =.  db  (saved db 'rare-hit' 0 (value 'Contains zulu marker.'))
+  =/  query=@t  'alpha bravo charlie delta echo foxtrot golf hotel india zulu'
+  =/  picked  (needles:idx index.db query)
+  ;:  weld
+      (expect !>((lte (lent picked) max-terms:idx)))
+      (expect !>((lien picked |=([w=@t c=@ud] =(w 'zulu')))))
+      (expect-eq !>(~['rare-hit']) !>((scag 1 (choose:mem everything:mem db query '~zod'))))
+  ==
+++  test-unseen-only-indexed-terms-do-not-crowd-out-visible-recall
+  =/  private-words=(list @t)
+    ~['amber' 'bronze' 'cobalt' 'quartz' 'topaz' 'garnet' 'beryl' 'opal' 'jade']
+  =/  db
+    %+  roll  private-words
+    |=  [w=@t db=state:m]
+    (saved db (cat 3 'priv-' w) 0 (learned 'owner-dm' (cat 3 'Secret ' w)))
+  =.  db  (saved db 'chan-hit' 0 (learned 'chan' 'Public sapphire note.'))
+  =/  query=@t  'amber bronze cobalt quartz topaz garnet beryl opal jade sapphire'
+  (expect-eq !>(~['chan-hit']) !>((choose:mem channel db query '~nec')))
 --
 
