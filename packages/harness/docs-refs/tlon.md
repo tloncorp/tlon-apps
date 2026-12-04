@@ -458,6 +458,17 @@ model settings again, including later changes, while preserving instructions,
 history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
+**Zero data retention**, when on in the defaults, applies to every conversation,
+including one whose model was set with `/model`. `/status` and `/model` show
+whether the next request uses it: `off`, `on (default)`, `on (this
+conversation)` or `on` when both ask for it. While it is on, `/model <id>`
+and `/model <provider>/<id>` refuse a model whose provider, the current one or
+the one named, is not OpenRouter, and a
+conversation whose model is on another provider gets a reply saying that its
+model cannot use zero data retention; switch the model with `/model`, or ask
+the owner to change the privacy setting. `/model default` says when it turns
+off zero data retention a conversation had on itself.
+
 Replies describe provider failures without exposing raw errors publicly.
 When the loop guard stops a turn, after four failed tool calls in a row or 24
 model turns without an answer, the reply says the bot stopped and asks for a
@@ -1398,8 +1409,8 @@ approval commands above, with these differences.
   notebook or gallery it stays unposted.
 - A failure on a mention, or on another message the bot answers in a
   channel, is posted there unless only the owner can fix it: an
-  authentication, credits, permission, model, request-format, compaction or
-  unknown failure. When an owner is set, the hand withholds such a notice
+  authentication, credits, permission, model, request-format, compaction,
+  zero data retention or unknown failure. When an owner is set, the hand withholds such a notice
   from the channel, abandons it with the reason "The failure notice was
   withheld from the channel.", and tells the owner by DM:
   `⚠️ A request from ~ship in chat/~host/name failed.` and the failure text,
@@ -1408,11 +1419,12 @@ approval commands above, with these differences.
   until the owner acts, so the owner is told of it at most once per kind for
   the whole bot per six hours: inside that window the same kind in any
   channel or thread is withheld and nobody is told, while another of these
-  kinds is told on its own. For a request-format, compaction or unknown
-  failure the owner is told at most once per channel per fifteen minutes,
-  and a thread shares its channel's window; inside it, a further such
-  failure there is withheld and nobody is told. Neither rule's window holds
-  the other's. Each window counts from the activity entry `failure-notice`
+  kinds is told on its own. For a request-format, compaction, zero data
+  retention or unknown failure the owner is told at most once per channel per
+  fifteen minutes, and a thread shares its channel's window; inside it, a
+  further such failure there is withheld and nobody is told. Neither rule's
+  window holds the other's. Each window counts from the activity entry
+  `failure-notice`
   and lasts only as long as the feed keeps that entry, so on a busy bot it
   can end early. The entry is written when the DM is sent, so a DM that
   Messenger rejects still spends the window; the rejection is logged and

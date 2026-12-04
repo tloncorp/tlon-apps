@@ -185,6 +185,10 @@
       'The request was too large for the model, so this message was left out. Send a new message to continue. If short messages are left out too, a model with a larger context window may be needed.'
       :+  'loop guard: 4 tool calls in a row failed. stopping so you can rethink or ask for help — send a new message to continue.'  'loop-guard'
       'I stopped before finishing this. You can ask me to try again in a new message.'
+      :+  'Zero data retention routing requires OpenRouter. Change the provider or privacy setting.'  'privacy'
+      'Zero data retention is on, and this conversation\'s model cannot use it. Switch the model with /model, or ask the owner to change the privacy setting.'
+      :+  'http error 404: {"error":{"message":"No endpoints found matching your data policy (Zero data retention)","code":404}}'  'privacy'
+      'Zero data retention is on, and no provider for this conversation\'s model offers it. Switch the model with /model, or ask the owner to change the privacy setting.'
       :+  'http error 401: secret'  'authentication'
       'I could not authenticate with the model provider. The owner needs to update this provider\'s API key or sign in again in Harness settings, then send a new message.'
       :+  'http error 413: too large'  'context'
@@ -222,7 +226,7 @@
 ::
 ++  test-every-public-text-has-the-kind-it-is-described-with
   ;:  weld
-    %+  expect-eq  !>(16)  !>(~(wyt in (silt (turn described |=([* * message=@t] message)))))
+    %+  expect-eq  !>(18)  !>(~(wyt in (silt (turn described |=([* * message=@t] message)))))
     %+  expect-eq
       !>((turn described |=([* kind=@t *] `(unit @t)``kind)))
     !>((turn described |=([* * message=@t] (kind-of:failure message))))
@@ -235,4 +239,32 @@
 ++  test-every-lasting-kind-is-one-only-the-owner-can-fix
   %+  expect-eq  !>(lasting-kinds:failure)
   !>((~(int in lasting-kinds:failure) owner-kinds:failure))
+::  A summary model's refusal names the model after the same reason.
+::
+++  test-a-summary-models-zdr-refusal-has-the-privacy-text
+  %+  expect-eq  !>('privacy')
+  !>  =<  kind
+      %-  describe:failure
+      %+  rap  3
+      :~  'Zero data retention routing requires OpenRouter. Change the provider or privacy setting.'
+          ' This applies to the summary model summary, not the conversation\'s own.'
+      ==
+::  OpenRouter's 404 when no provider for the model offers zero data
+::  retention names the privacy setting, not a missing model; another 404
+::  still names the model.
+::
+++  test-a-data-policy-404-for-zero-data-retention-has-the-privacy-text
+  =/  policy
+    %+  rap  3
+    :~  'http error 404: '
+        '{"error":{"message":"No endpoints found matching your data policy (Zero data retention)","code":404}}'
+    ==
+  =/  plain  'http error 404: {"error":{"message":"No endpoints found that support image input","code":404}}'
+  ;:  weld
+    %+  expect-eq
+      !>  :-  'privacy'
+          'Zero data retention is on, and no provider for this conversation\'s model offers it. Switch the model with /model, or ask the owner to change the privacy setting.'
+    !>((describe:failure policy))
+    (expect-eq !>('model') !>(kind:(describe:failure plain)))
+  ==
 --

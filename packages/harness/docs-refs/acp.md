@@ -63,7 +63,12 @@ incoming message through every model and tool call to its answer; it keeps the
 model settings its first answer request used, so a change made while it runs
 takes effect on the next turn. A summary request made before that first
 request, to bring the conversation under its context budget, uses the settings
-in force then.
+in force then. Every model request requires zero data retention when the
+conversation's settings or the current defaults have it on, so while either
+does, `/model <id>` and `/model <provider>/<id>` refuse a model whose provider,
+the current one or the one named, is not OpenRouter. `/model default` says so when it turns off zero data
+retention the conversation had on, and `/status` and `/model` show whether the
+next request requires it and whose setting asks for it.
 
 Snapshots expose selected shared memories as `memory: [{name, body}]`. Edits append
 `memory-set` events (`body: null` forgets) alongside the command reply.
@@ -160,8 +165,9 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/session/configure` — the model fields (`zdr`, `fallbacks`, `url`,
   `model`, `headers`, `max-context`) are optional. A call with `url`, `model`,
   `headers` and `max-context` is complete and taken as written: a missing
-  `zdr` means off and missing `fallbacks` none. A call with only some of them
-  edits the model settings the session uses now (its own, or the defaults'):
+  `zdr` means off and missing `fallbacks` none; the session's requests still
+  require zero data retention while the defaults do. A call with only some of
+  them edits the model settings the session uses now (its own, or the defaults'):
   the fields it leaves out are kept, it may not name another `url`, and
   without `max-context` a different `model` gets the 800,000-token fallback,
   as `/model <id>` does. Either way the session then keeps its own model
