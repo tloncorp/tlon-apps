@@ -85,6 +85,7 @@
       'harness/timezone/set {timezone}; '
       'harness/session/configure {sessionId,config}; '
       'harness/session/use-default-model {sessionId}; '
+      'harness/models/reset {dryRun} puts every conversation that may follow the default model back on it; dryRun true only counts; '
       'harness/credential/set {provider,key}; harness/mcp/configure {servers}; '
       'harness/search/configure {config}; harness/summary-models/configure {models}; '
       'harness/peers/configure {revision,grants,limits,config}; '
