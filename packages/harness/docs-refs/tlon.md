@@ -167,6 +167,8 @@ The same grant also covers:
   `add_channel_readers`, `remove_channel_readers`, `add_channel_writers`,
   `remove_channel_writers`. An empty restriction set means all group members;
   removing its final role opens access.
+- Pins: `pin_channel` and `unpin_channel` put a channel on its workspace's main
+  chat or take it off (see below).
 - Moderation: kick, ban/unban, and delete groups, channels or ordinary roles.
   Destructive calls require `confirm` to repeat the exact target ID after user
   authorization. The host is protected, only the host can delete a group, and
@@ -547,6 +549,45 @@ log or notes, and it grants no execution authority. Its encoded budget is 6 KB;
 each message has the history reader's 800-byte text limit. A snapshot over
 budget omits its oldest messages. Commands do not retrieve or interpret this
 material. DMs receive no automatic cross-message context.
+
+In a workspace channel the reference begins with the workspace's rules. Every
+group is a workspace: the app opens it on a main chat and keeps its other channels
+in a side nav. The group's blob, the app's workspace config at `version` 2, may name
+the main chat (`mainChat`) and the channels pinned to it (`pins`); without one the
+defaults hold. The rules name the group, its main chat, its other channels and its
+pins, and say when to use another channel. They depend on the bot's role: an admin
+makes a channel whenever one would help and says so (a notebook for logs and dense
+reference, a gallery for media, a bucket for files, a chat for a side
+conversation), and pins what people keep coming back to with `pin_channel`; any
+other member only suggests a channel. The wording is the hand's own. Channel titles are
+quoted and called data, at most 40 bytes each, and channels with reader roles are
+never named, in a restricted channel either. A main chat the config names that is
+gone, restricted or not a chat falls back to the first open chat in the group's
+order; a workspace with no open chat has no rules.
+
+The rules are part of the reference, so they grant nothing. They are at most 1,500
+bytes: the head drops a reference over 8,192 bytes whole, and together with the
+recent messages they fit. The two channel lists get whatever room the rest leaves,
+two thirds to the other channels and the rest to the pins, ending with "and N more"
+when they run out. They go to channel and thread conversations that hold the
+Tlon grant, and say that only the owner can have the bot post elsewhere or make a
+channel. A group the bot has not joined, a channel two groups list, or a blob over
+64 KB or one that cannot be read gives the defaults. A Groups desk from before the
+blob gives no rules; it is checked for the mark of the read that carries the blob,
+since asking such a Groups for that read would crash the event.
+
+`pin_channel(channel)` and `unpin_channel(channel)` change a workspace's pins, which
+everyone who can open the channel sees on the main chat. They need the group host
+or an admin, as in the app, refuse the main chat itself, and stop at 8 pins. They
+rewrite only `pins` in the blob and keep every other field; a blob this code
+cannot read (another version, not an object, over 64 KB) is left for the app. The
+write is a `%blob` group action under the `group-action-5` mark, so a Groups desk
+without that mark gets an error instead.
+
+`delete_channel` refuses a workspace's main chat: the one the config names while it
+is still a chat in the group, else the group's oldest chat, as the app picks it. An admin makes
+another chat the main chat in the app first. A Groups desk from before the blob has
+no main chat to protect.
 
 A ship that has a Contacts nickname is shown with it, as `~ship (Nickname)`:
 in the prefix that names a channel message's speaker, and as the author of each

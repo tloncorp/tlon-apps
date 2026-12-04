@@ -30,6 +30,7 @@ export function ManageChannelsScreenView({
   updateNavSection,
   updateGroupNavigation,
   createdRoleId,
+  createChannel,
 }: ManageChannelsScreenViewProps) {
   return (
     <ManageChannelsProvider
@@ -41,6 +42,7 @@ export function ManageChannelsScreenView({
       deleteNavSection={deleteNavSection}
       updateGroupNavigation={updateGroupNavigation}
       createdRoleId={createdRoleId}
+      createChannel={createChannel}
     >
       <ManageChannelsContent
         groupId={group?.id}

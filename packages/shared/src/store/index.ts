@@ -15,6 +15,7 @@ export * from './dmActions';
 export * from './useNegotiation';
 export * from './activityActions';
 export * from './agentGroupOnboarding';
+export * from './projectWorkspaceActions';
 export * from './useActivityFetchers';
 export * from './unreadActivity';
 export * from './session';

@@ -77,6 +77,24 @@ describe('native header actions', () => {
     expect((item as { element?: unknown }).element).toBeTruthy();
   });
 
+  it('hosts a React button for a dot, which the native badge cannot draw', () => {
+    (Platform as { Version?: number }).Version = 26;
+    expect(
+      buildNativeHeaderItem({
+        id: 'panel',
+        icon: 'RightSidebar',
+        label: 'Panel',
+        onPress: vi.fn(),
+        badge: ' ',
+        tint: '#000000',
+        badgeTint: '#0000ff',
+      })
+    ).toMatchObject({
+      type: 'custom',
+      element: { props: { tint: '#000000', badgeTint: '#0000ff' } },
+    });
+  });
+
   it('leaves an unbadged button native on any iOS', () => {
     (Platform as { Version?: number }).Version = 17;
     expect(

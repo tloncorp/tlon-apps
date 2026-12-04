@@ -37,6 +37,7 @@
 /+  browser=harness-browser-entry
 /+  workspace-plan=harness-tlon-workspace-plan, group-policy=harness-tlon-group-policy,
     conversation-tool=harness-tlon-conversation-tool, group-tool=harness-tlon-group-tool
+/+  project-rule=harness-tlon-project
 /+  automation-lib=harness-tlon-automation
 |%
 +$  card  card:agent:gall
@@ -204,6 +205,10 @@
     ?:  &(?=([%media @ @ ~] wire) ?=([%iris %http-response *] sign))
       =^  cards  state
         abet:(receive-upload:due (slav %uv i.t.wire) i.t.t.wire client-response.sign)
+      [cards this]
+    ?:  &(?=([%hello @ @ @ ~] wire) ?=([%behn %wake *] sign))
+      =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
+      =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
       [cards this]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
@@ -1707,6 +1712,10 @@
     %+  finish-tool
       id
     'error: another native hook change is pending; inspect it before changing hooks again'
+  ?:  &(=(`[%s 'delete_channel'] action) (deletes-main-chat u.parsed))
+    %+  finish-tool
+      id
+    'rejected: that channel is its workspace\'s main chat, which the app opens on. An admin has to make another chat the main chat in the app before it can be deleted.'
   ?:  |(=(`[%s 'upload_image'] action) =(`[%s 'upload_file'] action))
     ?:  (has:tlon-spec u.parsed 'path')  (start-file-upload id u.parsed)
     (start-upload id u.parsed)
@@ -2529,7 +2538,58 @@
           (lane-live sid (scheduled sid))
       ==
     ~
-  =/  to  to.u.lane
+  =/  reference  (turn-reference sid binding to.u.lane)
+  ?.  ?=(%channel -.to.u.lane)  reference
+  =/  rules  (project-rules nest.to.u.lane u.lane)
+  ?~  rules  reference
+  ?~  reference  rules
+  =/  both  (rap 3 u.rules '\0a\0a' u.reference ~)
+  ::  The head drops a reference over 8,192 bytes whole.
+  ?:((gth (met 3 both) 8.192) reference `both)
+::  +project-rules: the rules of the workspace .nest is in, for a
+::  conversation holding the tool they speak of
+::
+++  project-rules
+  |=  [=nest:dv =lane:t]
+  ^-  (unit @t)
+  ?.  (lien tools.lane |=(grant=tool-grant:h =(%tlon grant)))  ~
+  =/  groups  project-groups
+  ?~  groups  ~
+  =/  found  (find:project-rule our.bowl u.groups nest)
+  ?~(found ~ `(rules:project-rule u.found))
+::  +deletes-main-chat: whether a delete_channel call names its workspace's
+::  main chat. A Groups without blobs has none to protect.
+::
+++  deletes-main-chat
+  |=  args=json
+  ^-  ?
+  ?.  ?=([%o *] args)  |
+  =/  raw  (~(get by p.args) 'channel')
+  ?.  ?=([~ %s *] raw)  |
+  =/  nest  (read-nest:project-rule p.u.raw)
+  ?~  nest  |
+  =/  groups  project-groups
+  ?~  groups  |
+  %+  lien  ~(val by u.groups)
+  |=  =group:v11:gv
+  ?&  (~(has by channels.group) u.nest)
+      =(`u.nest (main-chat:project-rule group))
+  ==
+::  +project-groups: every group with its blob, which Groups reads out from
+::  its third version of the path on. A read it does not serve would crash
+::  the event, so its desk is asked for that version's mark first.
+::
+++  project-groups
+  ^-  (unit groups:v11:gv)
+  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)  ~
+  =/  =desk  .^(desk %gd /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+  ?.  .^(? %cu /(scot %p our.bowl)/[desk]/(scot %da now.bowl)/mar/groups-3/hoon)  ~
+  `.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
+::  +turn-reference: the public material a turn is admitted with
+::
+++  turn-reference
+  |=  [sid=@t binding=@t to=destination:t]
+  ^-  (unit @t)
   ::  Inputs still waiting on this conversation, here or queued in the head
   ::  behind a running turn: their messages are not repeated as history.
   =/  waiting=(list input:t)
@@ -3615,7 +3675,35 @@
 ++  join-group
   |=  =flag:gv
   ^+  cor
-  (emit (join:~(. group-tool bowl) /invite flag))
+  =.  cor  (emit (join:~(. group-tool bowl) /invite flag))
+  (await-hello flag 0)
+::
+::  +await-hello: look again in a while for whether the bot has joined .flag
+::  and its main chat, to say hello there. The join is a request to the host,
+::  so it lands some time after the poke; a host that never answers gets no
+::  hello after +hello-tries looks.
+::
+++  hello-tries  30
+++  await-hello
+  |=  [=flag:gv tries=@ud]
+  ^+  cor
+  =/  =wire  /hello/(scot %p p.flag)/(scot %tas q.flag)/(scot %ud tries)
+  (emit [%pass wire %arvo %b %wait (add now.bowl ~s10)])
+::
+::  +hello-wake: post the hello in .flag's main chat once the bot is in it
+::
+++  hello-wake
+  |=  [=flag:gv tries=@ud]
+  ^+  cor
+  ?.  enabled.policy  cor
+  =/  groups  project-groups
+  =/  main  ?~(groups ~ (greet:project-rule our.bowl flag u.groups))
+  ?~  main
+    ?:  (gte +(tries) hello-tries)  cor
+    (await-hello flag +(tries))
+  =/  =wire  /hello-post/(scot %p p.flag)/(scot %tas q.flag)
+  =/  to=destination:t  [%channel [%chat q.u.main] ~]
+  (emit (publish:messenger wire to hello:project-rule now.bowl ~))
 ::
 ::  +alone-with: whether .who and our ship are the only members of .group
 ::
@@ -4082,7 +4170,8 @@
       %allow
     ?.  (group-invited flag ~)  (group-gone id approval to)
     =/  =wire  /approval-join/[id]/(scot %uv (jam [approval to]))
-    (emit (join:~(. group-tool bowl) wire flag))
+    =.  cor  (emit (join:~(. group-tool bowl) wire flag))
+    (await-hello flag 0)
   ==
 ::  +decline-request: decline a group request's invite for .why, carried out
 ::  once %groups has the decline; at once when no invite is left
