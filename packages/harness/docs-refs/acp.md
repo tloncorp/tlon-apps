@@ -12,7 +12,8 @@ service ─┘
 
 Each connection has separate, ordered client and agent queues that survive
 reloads. Clients acknowledge consumed frames; Harness acknowledges admitted
-inputs. Connections cannot consume one another's updates.
+inputs. Connections cannot consume one another's updates. Connection ids
+starting with `admin--` are reserved and refused.
 
 Queue admission is bounded by both count and bytes: 1,024 frames and 4 MiB per
 direction on one connection, with 8,192 frames and 16 MiB across all connections.
