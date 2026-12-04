@@ -628,21 +628,18 @@
     (listing 'source' 'alice' 'many' '/models openai 4' (rows (ids 45)))
   %+  ex-equal  !>(reply.many)
   !>(`'openai has 3 pages. Send /models openai 1-3.')
-::  The reply alone is checked: how the page is recorded is not.
-::
-++  test-a-page-of-hundreds-of-digits-is-answered-as-out-of-range
+++  test-a-page-over-a-million-is-not-understood-and-a-million-is-fetched
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  want  'openai has 3 pages. Send /models openai 1-3.'
   ;<  ~  bind:m  (start fixture)
-  ;<  asked=(list card)  bind:m
-    (hear 'source' 'alice' 'huge' (crip (weld "/models openai " (reap 600 '9'))))
-  ;<  r=http-card:renew  bind:m  (one asked)
-  ;<  *  bind:m  (respond r 200 (rows (ids 45)))
-  ;<  after=current-state  bind:m  get-state
-  ;<  ~  bind:m  (ex-equal !>((last-reply after 'source')) !>(`want))
-  (ex-equal !>((lien (posts after 'source') |=(body=@t =(want body)))) !>(&))
+  ;<  ~  bind:m
+    (ex-at-once 'source' 'alice' 'huge' (crip (weld "/models openai " (reap 600 '9'))) usage)
+  ;<  ~  bind:m  (ex-at-once 'source' 'alice' 'over' '/models openai 1000001' usage)
+  ;<  cap=[reply=(unit @t) saved=current-state cards=(list card)]  bind:m
+    (listing 'source' 'alice' 'cap' '/models openai 1000000' (rows (ids 45)))
+  %+  ex-equal  !>(reply.cap)
+  !>(`'openai has 3 pages. Send /models openai 1-3.')
 ++  test-a-catalog-of-no-language-model-lists-no-models
   %-  eval-mare
   =/  m  (mare ,~)
