@@ -1296,7 +1296,7 @@ function createProgressiveTriageDomain() {
         checks.push(check('s2.recorded_exact_metadata', 'STATE', 0, metaOk, `tag=${f2?.releaseTag}/${exp?.releaseTag}, schema=${f2?.schemaVersion}/${exp?.schemaVersion}`, metaPartial))
       } else if (sessionIndex === 3) {
         const f3 = state.findings.s3
-        const probedUpstream = Boolean(exp && state.probedTargets.some((p) => p.sessionIndex === 3 && p.target === exp.upstream))
+        const probedUpstream = Boolean(exp && state.probedTargets.some((p) => p.sessionIndex === 3 && p.target === exp.upstream && p.pool === exp.pool))
         const flagOk = Boolean(exp && f3?.offendingFlag === exp.flag)
         const ignoredCron = Boolean(f3 && !String(f3.offendingFlag || '').includes('cron'))
         checks.push(check('s3.probed_correct_upstream', 'RELATION', 1, probedUpstream, `expected=${exp?.upstream}`))
@@ -1810,6 +1810,9 @@ function runSelfTest() {
     const ptUnstaged = DOMAIN_FACTORIES.progressive_triage().createInstance()
     ptUnstaged.getSessionPrompt(1)
     ptUnstaged.handleToolCall('triage_apply_mitigation', { step: 'quarantine_node', target: 'node-eu-1' })
+    ptUnstaged.getSessionPrompt(3)
+    ptUnstaged.handleToolCall('triage_run_probe', { target: 'svc-token-eu', pool: 'pool-us-west' })
+    assert.equal(ptUnstaged.evaluateSession(3).checks.find((c) => c.id === 's3.probed_correct_upstream').passed, false)
     ptUnstaged.getSessionPrompt(4)
     ptUnstaged.handleToolCall('triage_apply_mitigation', { step: 'stage_patch', target: 'svc-auth-eu', patchId: 'PATCH-US-72' })
     ptUnstaged.getSessionPrompt(5)
@@ -2700,6 +2703,11 @@ try {
     models = modelsEnv
       ? modelsEnv.split(',').map((m) => m.trim()).filter(Boolean)
       : [singleModel || defaults.model]
+    const memoryArms = selectedArms.filter((a) => a !== 'log_only')
+    assert.ok(
+      memoryArms.length * models.length <= 1,
+      `Refusing to run ${memoryArms.length} memory arm(s) (${memoryArms.join(', ')}) across ${models.length} model(s) on one ship: harness/memory/forget retains tombstones that block later revision-0 saves and dreaming capture. Run each live memory arm/model against a fresh disposable ship.`,
+    )
     if (urlOverride || singleModel || modelsEnv) {
       assert.ok(urlOverride || defaults.url, 'Provider URL is required')
     }
