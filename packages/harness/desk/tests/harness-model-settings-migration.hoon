@@ -1,7 +1,7 @@
 ::  The update that made a session's model settings its own: no session
 ::  changes its model, and the rule applies once.
-/-  hv=harness-ver, *harness-store, h=harness
-/+  *test, hl=harness, storage=harness-store, policy=harness-defaults
+/-  hv=harness-ver, *harness-store, h=harness, c=harness-corpus
+/+  *test, hl=harness, storage=harness-store, policy=harness-defaults, corpus=harness-corpus
 |%
 ++  fixture-defaults
   ^-  config:h
@@ -84,12 +84,21 @@
   =/  conversation=conversation:corpus:v1:hv  *conversation:corpus:v1:hv
   =.  conversation  conversation(sid 'same', seen seen, revision.view 4)
   =.  scopes.corpus.old  (my ~[[0v1 conversation]])
+  =/  step2=state-2  (state-1-to-2:storage old)
+  =/  cached-2  (~(got by scopes.corpus.step2) 0v1)
   =/  loaded  (load:storage !>(old))
-  =/  cached  (~(got by scopes.corpus.loaded) 0v1)
+  =/  rebuilt=state:c
+    =/  db=state:c  corpus.loaded
+    =/  fuel=@ud  64
+    |-  ^-  state:c
+        ?~  queued.db  db
+        ?>  (gth fuel 0)
+        $(db (work:corpus db 32 65.536), fuel (dec fuel))
+  =/  cached  (~(got by scopes.rebuilt) 0v1)
+  =/  expected  `(model-of:hl routed(url 'https://api.openai.com/v1/responses'))
   ;:  weld
-      %+  expect-eq
-        !>(`(model-of:hl routed(url 'https://api.openai.com/v1/responses')))
-      !>(turn.view.cached)
+      (expect-eq !>(expected) !>(turn.view.cached-2))
+      (expect-eq !>(expected) !>(turn.view.cached))
       (expect-eq !>(turn:(play:hl seen.cached)) !>(turn.view.cached))
   ==
 --

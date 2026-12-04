@@ -51,7 +51,20 @@ export interface WorkspaceConfig {
   instructions?: string;
   defaults?: Record<string, unknown>;
   kits?: WorkspaceKit[];
+  // Layout fields are left out of the schema and read by readWorkspaceLayout:
+  // a bad value must not make the document, instructions included, unreadable.
+  /** nest of the workspace's main chat */
+  mainChat?: unknown;
+  /** nests pinned to the main chat, in order */
+  pins?: unknown;
   [key: string]: unknown;
+}
+
+export interface WorkspaceLayout {
+  /** nest of the chat the workspace opens on; null lets the app choose */
+  mainChat: string | null;
+  /** nests pinned to the main chat, in order, without repeats */
+  pins: string[];
 }
 
 /**
@@ -123,6 +136,28 @@ export function readWorkspaceConfig(
   return parsed.kind === 'config' ? parsed.config : null;
 }
 
+/**
+ * Read a group's layout. Values this client can't use are ignored rather than
+ * failing the document, and a group without a config has the default one.
+ */
+export function readWorkspaceLayout(
+  blob: string | null | undefined
+): WorkspaceLayout {
+  const { mainChat, pins } = readWorkspaceConfig(blob) ?? {};
+  return {
+    mainChat: typeof mainChat === 'string' && mainChat ? mainChat : null,
+    pins: Array.isArray(pins)
+      ? [
+          ...new Set(
+            pins.filter(
+              (pin): pin is string => typeof pin === 'string' && pin !== ''
+            )
+          ),
+        ]
+      : [],
+  };
+}
+
 export class WorkspaceConfigWriteError extends Error {
   constructor(readonly blobKind: 'newer' | 'foreign') {
     super(
@@ -176,5 +211,7 @@ function compactWorkspaceConfig(config: WorkspaceConfig): WorkspaceConfig {
     delete next.defaults;
   }
   if (!config.kits || config.kits.length === 0) delete next.kits;
+  if (!next.mainChat) delete next.mainChat;
+  if (Array.isArray(next.pins) && next.pins.length === 0) delete next.pins;
   return next as WorkspaceConfig;
 }

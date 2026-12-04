@@ -1,7 +1,7 @@
 ::  Versioned, bounded native reads for one already-authorized destination.
 /-  t=harness-tlon, cv=chat-ver, dv=channels-ver
 /+  hp=harness-tlon-history-page, hist=harness-tlon-history,
-    paths=harness-tlon-paths, attachment=harness-tlon-attachment
+    paths=harness-tlon-paths
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
 ++  load
@@ -22,11 +22,11 @@
       =/  rows
         ?~  before  (top:dm-replies:hist replies:+.post count)
         (bat:dm-replies:hist replies:+.post before count)
-      :-  `(append-extra:hp (dm-post:hp +.post) (heard:attachment blob:+.+.post))
+      :-  `(dm-post:hp +.post)
       %+  turn  rows
       |=  [at=@da value=(may:v7:cv reply:v7:cv)]
       ^-  row:hp
-      [at ?:(?=(%| -.value) ~ `(append-extra:hp (dm-reply:hp +.value) (heard:attachment blob:+.+.value)))]
+      [at ?:(?=(%| -.value) ~ `(dm-reply:hp +.value))]
     =/  target=path
       %+  weld
         (dm-writs:read-path who.to)
@@ -36,7 +36,7 @@
     %+  turn  (tap:on:writs:v7:cv writs.page)
     |=  [at=@da value=(may:v7:cv writ:v7:cv)]
     ^-  row:hp
-    [at ?:(?=(%| -.value) ~ `(append-extra:hp (dm-post:hp +.value) (heard:attachment blob:+.+.value)))]
+    [at ?:(?=(%| -.value) ~ `(dm-post:hp +.value))]
       %channel
     ?^  parent.to
       =/  page=paged-posts:v9:dv
@@ -52,7 +52,7 @@
           (channel-replies:read-path %v4 nest.to u.parent.to)
         (weld window /channel-replies-4)
       =/  =replies:v9:dv  .^(replies:v9:dv %gx target)
-      :-  `(append-extra:hp (channel-post:hp +.u.parent) (heard:attachment blob:+.+.+.u.parent))
+      :-  `(channel-post:hp +.u.parent)
       %+  turn  (tap:on-replies:v9:dv replies)
       |=  [at=@da value=(may:v9:dv reply:v9:dv)]
       ^-  row:hp
@@ -66,44 +66,85 @@
     %+  turn  (tap:on-posts:v9:dv posts.page)
     |=  [at=@da value=(may:v9:dv post:v9:dv)]
     ^-  row:hp
-    [at ?:(?=(%| -.value) ~ `(append-extra:hp (channel-post:hp +.value) (heard:attachment blob:+.+.+.value)))]
+    [at ?:(?=(%| -.value) ~ `(channel-post:hp +.value))]
   ==
 ::  Whether a channel message's own author has a bot profile.
 ++  bot-author
   |=  [to=destination:t id=@da]
   ^-  (unit ?)
   (bind (written to id) |=([* =author:v9:dv] ?=(^ author)))
-::  A channel message's author, and whether it is still there or deleted. ~
-::  when local %channels lacks the channel, post, parent or reply: Activity
-::  rows outlive a left channel or a deletion, and the exact-message scries
-::  crash on a miss.
+::  A channel message's author, and whether it is still there or deleted.
 ++  written
   |=  [to=destination:t id=@da]
   ^-  (unit [live=? =author:v9:dv])
   ?.  ?=(%channel -.to)  ~
-  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
-  ?.  .^(? %gu (channel:read-path %v4 nest.to))  ~
-  =/  top=@da  (fall parent.to id)
-  =/  page=paged-posts:v9:dv
-    .^  paged-posts:v9:dv  %gx
-      %+  weld  (channel-posts:read-path %v4 nest.to)
-      /older/(scot %ud +(top))/1/outline/channel-posts-4
+  (bind (exact to (fall parent.to id) id) |=([live=? =author:v9:dv *] [live author]))
+::  +exact: one message's author, whether it is still there or deleted, and
+::  while it is there, its content and reactions
+::
+::    .top is the time key of the top-level message, .id that of the message
+::    itself. ~ when local %channels or %chat lacks the channel, DM, post,
+::    parent or reply: Activity rows outlive a left channel, a declined DM
+::    or a deletion, and the exact-message scries crash on a miss. A DM
+::    reply is read from its live parent.
+++  exact
+  |=  [to=destination:t top=@da id=@da]
+  ^-  (unit [live=? =author:v9:dv content=story:v9:dv =reacts:v9:dv])
+  ?-  -.to
+      %dm
+    =/  writ  (dm-at who.to top ?~(parent.to %light %heavy))
+    ?~  writ  ~
+    ?~  parent.to
+      ?:  ?=(%| -.u.writ)  `[| author.u.writ ~ ~]
+      `[& author content reacts]:+.u.writ
+    ?:  ?=(%| -.u.writ)  ~
+    =/  reply  (get:on:dm-replies:hist replies:+.u.writ id)
+    ?~  reply  ~
+    ?:  ?=(%| -.u.reply)  `[| author.u.reply ~ ~]
+    `[& author content reacts]:+.u.reply
+  ::
+      %channel
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
+    ?.  .^(? %gu (channel:read-path %v4 nest.to))  ~
+    =/  page=paged-posts:v9:dv
+      .^  paged-posts:v9:dv  %gx
+        %+  weld  (channel-posts:read-path %v4 nest.to)
+        /older/(scot %ud +(top))/1/outline/channel-posts-4
+      ==
+    ::  The exclusive upper bound selects the post at its exact ID, if present.
+    =/  post  (get:on-posts:v9:dv posts.page top)
+    ?~  post  ~
+    ?~  parent.to
+      ?:  ?=(%| -.u.post)  `[| author.u.post ~ ~]
+      `[& author content reacts]:+.u.post
+    ::  A deleted parent's replies cannot be read without crashing.
+    ?:  ?=(%| -.u.post)  ~
+    =/  =replies:v9:dv
+      .^  replies:v9:dv  %gx
+        %+  weld  (channel-replies:read-path %v4 nest.to u.parent.to)
+        /older/(scot %ud +(id))/1/channel-replies-4
+      ==
+    =/  reply  (get:on-replies:v9:dv replies id)
+    ?~  reply  ~
+    ?:  ?=(%| -.u.reply)  `[| author.u.reply ~ ~]
+    `[& author content reacts]:+.u.reply
+  ==
+::  +dm-at: the DM message with .who stored at .at, with its replies when
+::  .mode is %heavy; ~ when %chat lacks the DM or the message
+::
+::    The exact-post scry crashes on a miss, a deleted post or a DM %chat
+::    lacks, so the post is read as a one-post page bounded just above .at.
+::
+++  dm-at
+  |=  [who=@p at=@da mode=?(%light %heavy)]
+  ^-  (unit (may:v7:cv writ:v7:cv))
+  =/  base=path  /(scot %p our.bowl)/chat/(scot %da now.bowl)
+  ?.  .^(? %gu (snoc base %$))  ~
+  ?.  .^(? %gu (weld base /dm/(scot %p who)))  ~
+  =/  page=paged-writs:v7:cv
+    .^  paged-writs:v7:cv  %gx
+      %+  weld  (dm-writs:read-path who)
+      /older/(scot %ud +(at))/1/[mode]/chat-paged-writs-4
     ==
-  ::  The exclusive upper bound selects the post at its exact ID, if present.
-  =/  post  (get:on-posts:v9:dv posts.page top)
-  ?~  post  ~
-  ?~  parent.to
-    ?:  ?=(%| -.u.post)  `[| author.u.post]
-    `[& author:+.+.+.u.post]
-  ::  A deleted parent's replies cannot be read without crashing.
-  ?:  ?=(%| -.u.post)  ~
-  =/  =replies:v9:dv
-    .^  replies:v9:dv  %gx
-      %+  weld  (channel-replies:read-path %v4 nest.to u.parent.to)
-      /older/(scot %ud +(id))/1/channel-replies-4
-    ==
-  =/  reply  (get:on-replies:v9:dv replies id)
-  ?~  reply  ~
-  ?:  ?=(%| -.u.reply)  `[| author.u.reply]
-  `[& author:+.+.+.u.reply]
+  (get:on:writs:v7:cv writs.page at)
 --

@@ -104,18 +104,21 @@
 ::  capture, plus one-tick wakes for the parked runner job and active schedule
 ::  so both run once every agent on the desk has loaded.
 ++  test-reload-keeps-populated-state
-  (expect-populated-reload !>(populated:up))
+  (expect-populated-reload !>(populated:up) expected-current:up)
+::  A save from before corpus records gained tool names and scope stats
+::  reloads with its scopes queued for rebuild and every other field intact.
+++  test-the-corpus-update-keeps-populated-state
+  (expect-populated-reload !>(head-4:up) expected-4:up)
 ::  A save from before model settings became optional reloads as the
-::  current one does, its parked runner job included.
+::  corpus update does, its parked runner job included.
 ++  test-the-model-settings-update-keeps-populated-state
-  (expect-populated-reload !>(populated-1:up))
+  (expect-populated-reload !>(populated-1:up) expected-4:up)
 ++  expect-populated-reload
-  |=  saved=vase
+  |=  [saved=vase e=current-state]
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  now=@da  ~2026.11.15
-  =/  e  expected-current:up
   =.  registry.runners.e
     (~(run by registry.runners.e) |=(r=runner:runner r(stream ~)))
   =.  wake.runners.e  `+(now)

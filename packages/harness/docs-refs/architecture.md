@@ -204,22 +204,27 @@ are separate; device tokens renew on use on the ship. See
 [authentication](acp.md#provider-authentication).
 
 A hand names an image in a user message as text, `[Image: alt - url]` or
-`[Image: url]`. On a route that takes image input, each request of a turn also
-shows the model up to four images named in the message the turn answers, by
-their public URLs, after that message's text: Anthropic, the OpenAI Responses
-API, ChatGPT Codex Responses, every model on OpenRouter, and DeepSeek Flash
-1017 on any other Chat Completions route. A connected runner's route and the
-Grok Responses route get none. An image qualifies when its URL is HTTPS, holds
-no whitespace or credentials, has a path and is at most 2,048 bytes; its file
-type is not judged. Earlier messages' images, checkpoints and memory requests
-are not shown, and the conversation keeps only the text, so the provider
-fetches the image from its URL. A provider that cannot fetch or read an image
-refuses the whole request, with HTTP 400, 403 or 415 or the same code in an
-error inside a 200 response, and OpenRouter answers HTTP 404 for a model that
-takes no image input; when a request that showed images fails in one of those
-ways before any text streamed, Harness asks once more on the same model
-without them, before any failover, and the rest of that turn's requests go
-without them too. The message text still names each image.
+`[Image: url]`, and a PDF file as `[File: name (application/pdf, ...) - url]`
+or `[File: name.pdf - url]`. On a route that takes them, each request of a turn
+also shows the model up to four images and up to four PDFs named in the message
+the turn answers, by their public URLs, after that message's text: Anthropic
+(`image` and `document` URL blocks), the OpenAI Responses API and ChatGPT Codex
+Responses (`input_image` and `input_file`), every model on OpenRouter
+(`image_url` and `file`), and DeepSeek Flash 1017 on any other Chat Completions
+route (images only). A connected runner's route and the Grok Responses route
+get none. An attachment qualifies when its URL is HTTPS, holds no whitespace or
+credentials, has a path and is at most 2,048 bytes; a file qualifies as a PDF
+when its MIME type is `application/pdf` or, with no other explicit MIME type,
+its name or URL path ends in `.pdf`. Earlier messages' media, checkpoints and
+memory requests are not shown, and the conversation keeps only the text, so the
+provider fetches the media from its URL. A provider that cannot fetch or read
+an attachment refuses the whole request, with HTTP 400, 403, 413 or 415 or the
+same code in an error inside a 200 response, and OpenRouter answers HTTP 404
+for a model that takes no media input; when a request that showed images or
+PDFs fails in one of those ways before any text streamed, Harness asks once
+more on the same model without them, before any failover, and the rest of that
+turn's requests go without them too. The message text still names each image
+and file.
 
 New conversations snapshot the durable agent defaults and may then diverge.
 Their system instructions are the default instructions' named layers,
@@ -252,10 +257,9 @@ server grants. Destination-scoped Tlon tools come from live hands. New owner
 conversations inherit defaults; saved conversations keep their settings.
 
 A turn the owner drives directly (their own DM with the bot, ACP, a local poke,
-or as a peer) gets the live tool catalog whatever its saved grants say, except
-`%code`, which it has only when the conversation saves it. The owner's peer
-conversations are the exception: their grants are the owner catalog, `%code`
-included, rewritten on every request. Saved grants limit
+or as a peer) gets the live tool catalog whatever its saved grants say; the
+owner's peer conversations hold the owner catalog, rewritten on every request.
+Saved grants limit
 channels, scheduled work and other ships. A subagent is capped by what its
 parent turn could use, so saved grants limit it only when they limit the parent.
 
@@ -270,11 +274,6 @@ grant.
 Remote, scheduled, delegated, and rehearsal sessions have additional restrictions.
 Dispatch rechecks each function's grant, and internal self-pokes must match a
 recorded outstanding call. A visible schema alone does not authorize execution.
-
-The opt-in `%code` grant runs QuickJS/WASM through Spider with broad host APIs.
-It has a 64 KiB source limit, common-loop checks, and a 30-second yielding
-watchdog, but no hard CPU isolation. See [JavaScript execution](execution.md)
-for inheritance, cancellation, and host permissions.
 
 MCP is granted per server, not per tool: JSON grants use `{"mcp":"server-id"}`
 alongside ordinary family strings. Discovery filters the enabled registry by

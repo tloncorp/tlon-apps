@@ -7,9 +7,9 @@
   =/  file-blob
     `'[{"type":"file","version":1,"name":"budget.pdf","mimeType":"application/pdf","size":4096,"fileUri":"https://cdn.example/budget.pdf"}]'
   =/  voice-only
-    (append-extra:hp (make-message:hp 'id-1' ~nec ~2026.10.1 ~) (heard:att voice-blob))
+    (make-message-blob:hp 'id-1' ~nec ~2026.10.1 ~ voice-blob)
   =/  with-text
-    (append-extra:hp (make-message:hp 'id-2' ~nec ~2026.10.1 ~[[%inline ~['See attached']]]) (heard:att file-blob))
+    (make-message-blob:hp 'id-2' ~nec ~2026.10.1 ~[[%inline ~['See attached']]] file-blob)
   =/  vt=tape  (trip text.voice-only)
   =/  ft=tape  (trip text.with-text)
   ;:  weld

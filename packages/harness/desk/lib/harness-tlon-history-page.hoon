@@ -1,7 +1,8 @@
 ::  Stateless bounded history pages. A cursor selects position, never authority.
 /-  cv=chat-ver, dv=channels-ver, s=story
 /+  hist=harness-tlon-history, story=harness-tlon-story,
-    authors=harness-tlon-author
+    authors=harness-tlon-author, attachment=harness-tlon-attachment,
+    utf=harness-text
 |%
 +$  message  [id=@t author=@p sent=@da text=@t clipped=?]
 +$  row  [at=@da message=(unit message)]
@@ -81,39 +82,29 @@
     result  result(messages [u.candidate messages.result])
   ==
 ++  clip-text
-  |=  [text=@t cap=@ud]
+  |=  [value=@t cap=@ud]
   ^-  @t
-  ?:  (lte (met 3 text) cap)  text
-  ::  Never split a UTF-8 continuation sequence at the byte boundary. The
-  ::  separate clipped flag replaces a synthetic suffix (which must not match).
-  |-
-  ?:  =(cap 0)  ''
-  =/  next-byte=@ud  (cut 3 [cap 1] text)
-  ?:  &((gte next-byte 128) (lth next-byte 192))  $(cap (dec cap))
-  (end [3 cap] text)
+  (clip-plain:utf value cap)
 ++  make-message
   |=  [id=@t author=author:v9:dv sent=@da content=story:s]
   ^-  message
-  =/  text  (story-to-text:story content)
-  [id (author-ship:authors author) sent text |]
-++  append-extra
-  |=  [msg=message extra=@t]
+  (make-message-blob id author sent content ~)
+++  make-message-blob
+  |=  [id=@t author=author:v9:dv sent=@da content=story:s blob=(unit @t)]
   ^-  message
-  ?:  =('' extra)  msg
-  ?:  =('' text.msg)  msg(text extra)
-  msg(text (rap 3 text.msg '\0a' extra ~))
+  [id (author-ship:authors author) sent (text-with-blob:attachment content blob) |]
 ++  dm-post
   |=  post=writ:v7:cv
   ^-  message
-  (make-message (dm-id:hist id:-.post) author:+.post sent:+.post content:+.post)
+  (make-message-blob (dm-id:hist id:-.post) author:+.post sent:+.post content:+.post blob:+.post)
 ++  dm-reply
   |=  reply=reply:v7:cv
   ^-  message
-  (make-message (dm-id:hist id:-.reply) author:+.reply sent:+.reply content:+.reply)
+  (make-message-blob (dm-id:hist id:-.reply) author:+.reply sent:+.reply content:+.reply blob:+.reply)
 ++  channel-post
   |=  post=post:v9:dv
   ^-  message
-  (make-message (scot %da id:-.post) author:+.+.post sent:+.+.post content:+.+.post)
+  (make-message-blob (scot %da id:-.post) author:+.+.post sent:+.+.post content:+.+.post blob:+.+.post)
 ++  channel-reply
   |=  reply=reply:v9:dv
   ^-  message

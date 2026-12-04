@@ -32,7 +32,7 @@
   =/  m  (mare ,(list contact:ct))
   =/  n  (mare ,(list card))
   ^-  form:m
-  =/  saved=state-8:t  *state-8:t
+  =/  saved=state-9:t  *state-9:t
   =.  saved
     %=  saved  owner-initialized  1  policy  [enabled `~zod ~ %mentions ~ ~ ~ ~]  watching  &
       activity-through  ~2026.10.1
@@ -47,7 +47,7 @@
   ;<  ~  bind:m
     %-  jab-bowl
     |=  b=bowl
-    b(wex (~(put by wex.b) [/activity ~zod %activity] [!=(%recover event) /v4]))
+    b(wex (~(put by wex.b) [/activity ~zod %activity] [!=(%recover event) /v6]))
   ;<  ~  bind:m
     %-  set-scry-gate
     |=  =path

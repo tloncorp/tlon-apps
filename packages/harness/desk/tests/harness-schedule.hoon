@@ -268,7 +268,7 @@
 ++  test-schedules-strip-recursion-delegation-and-administration
   %+  expect-eq
     !>(`(list tool-grant:h)`~[%web %workspace])
-  !>((scheduled-tools:ht ~[%cron %subagents %code %admin %web %workspace]))
+  !>((scheduled-tools:ht ~[%cron %subagents %admin %web %workspace]))
 ++  test-management-is-owner-or-same-binding-and-actor
   ;:  weld
       (expect !>((accessible:schedule job & 'owner-dm' '~zod')))

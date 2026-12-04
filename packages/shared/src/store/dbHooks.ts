@@ -13,7 +13,10 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as db from '../db';
 import { GroupedChats } from '../db/types';
 import * as logic from '../logic';
-import { countUnseenActivity } from './activityBadges';
+import {
+  type UnseenActivityExclusions,
+  countUnseenActivity,
+} from './activityBadges';
 import { getBotReplyFeedbackQueryKey } from './botReplyFeedback';
 import { hasCustomS3Creds, hasHostingUploadCreds } from './storage';
 import { syncChannelPreivews, syncPostReference } from './sync';
@@ -347,7 +350,8 @@ export const useActivityIsEmpty = () => {
  */
 export const useUnreadUnseenActivityCount = ({
   excludeChannelId,
-}: { excludeChannelId?: string | null } = {}) => {
+  excludeIds,
+}: UnseenActivityExclusions = {}) => {
   const depsKey = useKeyFromQueryDeps(db.getUnreadUnseenActivityEvents);
   const { data: seenMarker } = useActivitySeenMarker();
   const { data: meaningfulUnseenActivity } = useQuery({
@@ -356,7 +360,10 @@ export const useUnreadUnseenActivityCount = ({
       db.getUnreadUnseenActivityEvents({ seenMarker: seenMarker ?? Infinity }),
   });
 
-  return countUnseenActivity(meaningfulUnseenActivity, { excludeChannelId });
+  return countUnseenActivity(meaningfulUnseenActivity, {
+    excludeChannelId,
+    excludeIds,
+  });
 };
 
 export const useHaveUnreadUnseenActivity = () =>
@@ -610,6 +617,8 @@ export const useGroupUnread = ({ groupId }: { groupId: string }) => {
       useKeyFromQueryDeps(db.getGroupUnread, { groupId: groupId }),
     ],
     queryFn: async () => db.getGroupUnread({ groupId: groupId }),
+    // An empty slot, such as a tab bar pin that isn't a group, asks for ''.
+    enabled: !!groupId,
   });
 };
 
@@ -1220,6 +1229,18 @@ export const useContextLensEnabled = () => {
     queryFn: async () => {
       const settings = await db.getSettings();
       return settings?.contextLensEnabled ?? false;
+    },
+  });
+};
+
+/** Groups and channels pinned to the phone's tab bar, in order. */
+export const useTabBarPins = () => {
+  const deps = useKeyFromQueryDeps(db.getSettings);
+  return useQuery({
+    queryKey: ['tabBarPins', deps],
+    queryFn: async () => {
+      const settings = await db.getSettings();
+      return Array.isArray(settings?.tabBarPins) ? settings.tabBarPins : [];
     },
   });
 };

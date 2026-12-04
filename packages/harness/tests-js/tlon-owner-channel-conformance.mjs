@@ -35,7 +35,7 @@ const words = (content) => typeof content === 'string' ? content : JSON.stringif
 const reference = /^(Recent public channel activity, oldest first\.|Public thread reference\.|\[Recent activity in other Tlon conversations|\[Tlon workspace context|Contact reference:|Workspace rule,)/
 // An unmentioned turn's quiet line is user context before its input, in the
 // message recalled memory uses when there is one, so it is not part of the input.
-const instruction = 'The latest message in this channel does not mention you. If it is not meant for you and needs nothing from you, reply with exactly NO_REPLY and nothing else.'
+const instruction = 'The latest message in this conversation does not mention you. If it is not meant for you and needs nothing from you, reply with exactly NO_REPLY and nothing else.'
 const stepsIn = (text) => [...text.matchAll(new RegExp(`${marker}-(\\w+)`, 'g'))].map((m) => m[1])
 const server = createServer(async (req, res) => {
   try {

@@ -1,13 +1,14 @@
 ::  Full adapter, synthetic scries only; no emitted cards are executed.
 ::  -test /=harness=/tests-integration/harness-tlon-authority
 /-  t=harness-tlon, c=harness-cron, ad=harness-adapter, h=harness, g=groups-ver,
-    a=activity-ver, hh=harness-hand
+    a=activity-ver, hh=harness-hand, dv=channels-ver
 /+  *test-agent
 /=  adapter  /app/harness-tlon
+/=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 ++  fixture
-  ^-  state-8:t
-  =/  s=state-8:t  *state-8:t
+  ^-  state-9:t
+  =/  s=state-9:t  *state-9:t
   =.  owner-initialized.s  1
   =.  policy.s  [& `~nec ~ %mentions ~ ~ ~ ~]
   =.  lanes.s  (my ~[['source' [[%dm ~nec ~] 1 ~[%web]]]])
@@ -27,12 +28,12 @@
 ::  Each read starts from a fresh bowl and a fresh load of .saved.
 ::
 ++  read
-  |=  [saved=state-8:t sid=@t job=(unit schedule:c) allowed=? admin=?]
+  |=  [saved=state-9:t sid=@t job=(unit schedule:c) allowed=? admin=?]
   (read-as saved sid job allowed admin ~)
 ::  With .speaker, ask for that speaker's authority rather than the lane's.
 ::
 ++  read-as
-  |=  [saved=state-8:t sid=@t job=(unit schedule:c) allowed=? admin=? speaker=(unit @p)]
+  |=  [saved=state-9:t sid=@t job=(unit schedule:c) allowed=? admin=? speaker=(unit @p)]
   %^  peek-with  saved  job
   :-  allowed
   ?:  admin  /x/admin/[sid]
@@ -41,33 +42,42 @@
 ::  Whether .who may change .sid's settings.
 ::
 ++  read-settings
-  |=  [saved=state-8:t sid=@t job=(unit schedule:c) allowed=? who=@p]
+  |=  [saved=state-9:t sid=@t job=(unit schedule:c) allowed=? who=@p]
   (peek-with saved job allowed /x/settings/[sid]/(scot %p who))
 ++  peek-with
-  |=  [saved=state-8:t job=(unit schedule:c) allowed=? peek=path]
+  |=  [saved=state-9:t job=(unit schedule:c) allowed=? peek=path]
+  %^  peek-through  saved  peek
+  |=  =path
+  ^-  (unit vase)
+  =/  native  (answer:channel-read room-held path)
+  ?^  native  u.native
+  ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+  ::  ~bus has joined the group of chat/~lux/test and may read it; ~dev
+  ::  may not.
+  ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
+  ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
+  ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(job)
+  ?:  (lien path |=(part=@ta =(%cron-authority part)))  `!>(allowed)
+  ?:  =(%$ (rear path))  `!>(&)
+  ::  Native Chat is installed and has no pending invitations.
+  ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
+  ~
+::  Peek .peek at a fresh load of .saved, with .scries answering.
+::
+++  peek-through
+  |=  [saved=state-9:t peek=path scries=$-(path (unit vase))]
   =/  m  (mare ,vase)
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.9.10))
   ;<  ~  bind:m  head-connected
-  ;<  ~  bind:m
-    %-  set-scry-gate
-    |=  =path
-    ^-  (unit vase)
-    ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
-    ::  ~bus has joined the group of chat/~lux/test and may read it; ~dev
-    ::  may not.
-    ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
-    ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
-    ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(job)
-    ?:  (lien path |=(part=@ta =(%cron-authority part)))  `!>(allowed)
-    ?:  =(%$ (rear path))  `!>(&)
-    ::  Native Chat is installed and has no pending invitations.
-    ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
-    ~
+  ;<  ~  bind:m  (set-scry-gate scries)
   ;<  *  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
   ;<  =cage  bind:m  (got-peek peek)
   (pure:m q.cage)
+::  The bot holds chat/~lux/test, which names ~lux/test in its permissions.
+::
+++  room-held  (holding:channel-read [%chat ~lux %test] [~lux %test])
 ::  Compare nouns only, as before: the peeked vase carries the agent's type.
 ::
 ++  equal
@@ -124,8 +134,8 @@
   =.  seats.group  (my ~[[~bus `seat:v9:g`[~ ~2026.9.9]]])
   group(channels (my ~[[[%chat ~lux %test] *channel:v9:g]]))
 ++  with-lanes
-  |=  [s=state-8:t actor=@p tools=(list tool-grant:h)]
-  ^-  state-8:t
+  |=  [s=state-9:t actor=@p tools=(list tool-grant:h)]
+  ^-  state-9:t
   =/  lanes=(list [@t lane:t])
     :~  ['dm' [[%dm actor ~] 1 tools]]
         ['room' [[%channel [%chat ~lux %test] ~] 1 tools]]
@@ -138,7 +148,7 @@
 ::  Each lane is read as its own actor, the speaker a turn would carry.
 ::
 ++  ex-ceilings
-  |=  [s=state-8:t actor=@p ceiling=(unit (list tool-grant:h))]
+  |=  [s=state-9:t actor=@p ceiling=(unit (list tool-grant:h))]
   =/  m  (mare ,~)
   ^-  form:m
   =/  expected  `hand-authority:ad`[& ceiling]
@@ -154,28 +164,28 @@
   =/  s  (with-lanes fixture ~bus grants)
   =.  trusted.policy.s  (my ~[[~bus grants]])
   (ex-ceilings s ~bus `~[%admin %tlon-read %tlon-write])
-::  %tlon, %code and the MCP server named owner are the owner's alone. Saved
-::  grants that list them, as state saved before this rule did, leave every
-::  other grant in place, another MCP server's among them.
+::  %tlon and the MCP server named owner are the owner's alone. Saved grants
+::  that list them, as state saved before this rule did, leave every other
+::  grant in place, another MCP server's among them.
 ::
-++  test-trusted-ship-ceiling-never-carries-tlon-code-or-the-owner-mcp-server-whatever-its-grants
+++  test-trusted-ship-ceiling-never-carries-tlon-or-the-owner-mcp-server-whatever-its-grants
   %-  eval-mare
-  =/  grants  `(list tool-grant:h)`~[%tlon %code %web %workspace [%mcp 'owner'] [%mcp 'other']]
+  =/  grants  `(list tool-grant:h)`~[%tlon %web %workspace [%mcp 'owner'] [%mcp 'other']]
   =/  s  (with-lanes fixture ~bus grants)
   =.  trusted.policy.s  (my ~[[~bus grants]])
   (ex-ceilings s ~bus `~[%web %workspace [%mcp 'other'] %tlon-read %tlon-write])
-++  test-replaced-owner-loses-tlon-and-code-on-the-next-check
+++  test-replaced-owner-loses-tlon-on-the-next-check
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  grants  `(list tool-grant:h)`~[%tlon %code %web]
+  =/  grants  `(list tool-grant:h)`~[%tlon %web]
   =/  s  (with-lanes fixture ~bus grants)
   ;<  ~  bind:m  (ex-ceilings s(owner.policy `~bus) ~bus ~)
   (ex-ceilings s(trusted.policy (my ~[[~bus grants]])) ~bus `~[%web %tlon-read %tlon-write])
 ++  test-owner-scheduled-run-keeps-tlon
   %-  eval-mare
   =/  s  fixture
-  =.  lanes.s  (my ~[['source' [[%dm ~nec ~] 1 ~[%web %tlon %code]]]])
+  =.  lanes.s  (my ~[['source' [[%dm ~nec ~] 1 ~[%web %tlon]]]])
   %+  equal
     !>(`hand-authority:ad`[& `~[%web %tlon %tlon-read %tlon-write]])
   (read s 'run' `job & |)
@@ -196,11 +206,11 @@
 ::  One channel lane saved with the owner's tools. Any member may speak there.
 ::
 ++  shared-room
-  ^-  state-8:t
+  ^-  state-9:t
   =/  s  fixture
   =.  channels.policy.s  (my ~[[[%chat ~lux %test] [%mentions &]]])
   =.  lanes.s
-    (my ~[['source' [[%channel [%chat ~lux %test] ~] 1 ~[%web %tlon %code]]]])
+    (my ~[['source' [[%channel [%chat ~lux %test] ~] 1 ~[%web %tlon]]]])
   s
 ++  test-second-speaker-never-gets-the-owners-tools
   %-  eval-mare
@@ -331,7 +341,7 @@
 ::
 ++  post
   |=  [who=@p mention=? now=@da group=group:v9:g]
-  =/  m  (mare ,state-8:t)
+  =/  m  (mare ,state-9:t)
   ^-  form:m
   =/  s  shared-room
   =/  to=destination:t  [%channel [%chat ~lux %test] ~]
@@ -347,6 +357,8 @@
     %-  set-scry-gate
     |=  =path
     ^-  (unit vase)
+    =/  native  (answer:channel-read room-held path)
+    ?^  native  u.native
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
     ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
@@ -356,8 +368,12 @@
       `!>(~(key by seats.group))
     ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] group]]))
     ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
-    ::  Local %channels lacks the channel, so no message is read for its author.
-    ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
+    ::  Local %channels holds the channel but not the message, so no author
+    ::  is known.
+    ?:  ?=([%gx @ %channels @ %v4 %chat %'~lux' %test %posts *] path)
+      `!>(*paged-posts:v9:dv)
+    ?:  ?=([%gx @ %channels @ %v5 %chat %'~lux' %test %posts *] path)
+      `!>(*paged-posts:v10:dv)
     ?:  =(%$ (rear path))  `!>(&)
     ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
     ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(stream)
@@ -367,15 +383,15 @@
   ;<  ~  bind:m  head-connected
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-8:t vase))
+  (pure:m !<(state-9:t vase))
 ++  test-speaker-who-cannot-read-the-channel-is-not-admitted-to-a-ready-route
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  member=state-8:t  bind:m  (admit ~bus)
-  ;<  outsider=state-8:t  bind:m  (admit ~dev)
+  ;<  member=state-9:t  bind:m  (admit ~bus)
+  ;<  outsider=state-9:t  bind:m  (admit ~dev)
   =/  messages
-    |=  saved=state-8:t
+    |=  saved=state-9:t
     (skim notices.saved |=(n=notice:t =('message' kind.n)))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.member)) !>(1))
   ;<  ~  bind:m  (ex-equal !>((lent (messages member))) !>(1))
@@ -390,17 +406,17 @@
     =/  group  room-group
     group(seats (~(gas by *(map ship seat:v9:g)) (turn ships |=(=ship [ship *seat:v9:g]))))
   =/  soon  ~2026.9.9..12.05.00
-  ;<  pair=state-8:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec]))
-  ;<  crowd=state-8:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec ~bus]))
-  ;<  late=state-8:t  bind:m  (post ~nec | ~2026.9.10 (seated ~[~zod ~nec]))
+  ;<  pair=state-9:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec]))
+  ;<  crowd=state-9:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec ~bus]))
+  ;<  late=state-9:t  bind:m  (post ~nec | ~2026.9.10 (seated ~[~zod ~nec]))
   ::  ~bus is not the owner.
-  ;<  guest=state-8:t  bind:m  (post ~bus | soon (seated ~[~zod ~bus]))
+  ;<  guest=state-9:t  bind:m  (post ~bus | soon (seated ~[~zod ~bus]))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.pair)) !>(1))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.guest)) !>(1))
   ;<  ~  bind:m  (ex-equal !>(jobs.crowd) !>(*(map @uv job:t)))
   (ex-equal !>(jobs.late) !>(*(map @uv job:t)))
-::  The room's session is saved with the owner's Defaults, %tlon and %code
-::  among them. A guest speaking there is offered only its own grants.
+::  The room's session is saved with the owner's Defaults, %tlon among
+::  them. A guest speaking there is offered only its own grants.
 ::
 ++  test-guest-turn-in-a-session-saved-with-owner-tools-is-offered-only-guest-tools
   %-  eval-mare
@@ -408,7 +424,7 @@
   ^-  form:m
   =/  s  shared-room
   =.  lanes.s
-    (my ~[['source' [[%channel [%chat ~lux %test] ~] 1 ~[%web %workspace %tlon %code]]]])
+    (my ~[['source' [[%channel [%chat ~lux %test] ~] 1 ~[%web %workspace %tlon]]]])
   =.  trusted.policy.s  (my ~[[~bus ~[%web]]])
   ;<  ~  bind:m
     (equal !>(`hand-authority:ad`[& `~[%web %tlon-read %tlon-write]]) (read-as s 'source' ~ & | `~bus))
@@ -455,4 +471,129 @@
   %+  equal
     !>(`hand-authority:ad`[& `~[%web %tlon-read %tlon-write]])
   (read-as s 'source' ~ & | `~bus)
+::  Whether a ship other than the owner may read a channel is asked of the
+::  channel's own group, the one %channels names in its permissions. Each
+::  case reads ~bus's authority in chat/~lux/test, where ~bus is trusted.
+::
+++  room  `nest:g`[%chat ~lux %test]
+++  answered  `hand-authority:ad`[& `~[%web %tlon-read %tlon-write]]
+++  refused  `hand-authority:ad`[| ~]
+::  The native state a read of the room is decided from: .native, the bot's
+::  copies of its groups, and the ships each group's read gate admits.
+::
++$  world
+  $:  =native:channel-read
+      groups=(map flag:g group:v9:g)
+      readers=(map flag:g (set @p))
+  ==
+::  A group that lists the room and gives each of .ships a joined seat.
+::
+++  listing
+  |=  ships=(list @p)
+  ^-  group:v9:g
+  =/  group  *group:v9:g
+  =.  seats.group  (malt (turn ships |=(=ship [ship `seat:v9:g`[~ ~2026.9.9]])))
+  group(channels (my ~[[room *channel:v9:g]]))
+::  The room held under ~lux/test, which lists it, seats ~bus and admits it.
+::
+++  governed
+  ^-  world
+  :+  (holding:channel-read room [~lux %test])
+    (my ~[[[~lux %test] (listing ~[~bus])]])
+  (my ~[[[~lux %test] (silt ~[~bus])]])
+::  The groups map and each group's read gate are answered only while
+::  %groups runs: otherwise a read of either blocks the test.
+::
+++  world-scries
+  |=  w=world
+  |=  =path
+  ^-  (unit vase)
+  =/  native  (answer:channel-read native.w path)
+  ?^  native  u.native
+  ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)
+    ?.  groups.native.w  ~
+    `!>(groups.w)
+  ?:  ?=([%gx @ %groups @ %v2 %groups @ @ %channels %can-read %noun ~] path)
+    ?.  groups.native.w  ~
+    =/  =flag:g  [(slav %p i.t.t.t.t.t.t.path) i.t.t.t.t.t.t.t.path]
+    =/  admitted  (~(gut by readers.w) flag ~)
+    `!>(|=([who=@p *] (~(has in admitted) who)))
+  ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+  ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
+  ?:  =(%$ (rear path))  `!>(&)
+  ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
+  ~
+::  ~bus's authority in the room, with .w the native state.
+::
+++  read-in
+  |=  w=world
+  =/  s  (with-lanes fixture ~bus ~[%web])
+  =.  trusted.policy.s  (my ~[[~bus ~[%web]]])
+  (peek-through s /x/authority/room/~bus (world-scries w))
+++  test-a-ship-the-channels-own-group-admits-is-answered
+  %-  eval-mare
+  (equal !>(answered) (read-in governed))
+++  test-a-ship-the-channels-own-group-refuses-is-not-answered-whatever-other-group-lists-the-channel
+  %-  eval-mare
+  =/  w  governed
+  =.  groups.w  (~(put by groups.w) [~nec %other] (listing ~[~bus]))
+  =.  readers.w  (my ~[[[~lux %test] ~] [[~nec %other] (silt ~[~bus])]])
+  (equal !>(refused) (read-in w))
+++  test-a-ship-the-channels-own-group-admits-is-answered-whatever-other-group-refuses
+  %-  eval-mare
+  =/  w  governed
+  =.  groups.w  (~(put by groups.w) [~nec %other] (listing ~[~bus]))
+  =.  readers.w  (~(put by readers.w) [~nec %other] ~)
+  (equal !>(answered) (read-in w))
+++  test-a-ship-is-not-answered-unless-the-channels-own-group-lists-it-and-seats-the-ship
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  w  governed
+  ::  The bot does not have the group the channel names; another group
+  ::  that lists the channel and admits ~bus does not stand in for it.
+  =/  absent
+    %=  w
+      held.native  (my ~[[room [~lux %gone]]])
+      groups  (my ~[[[~nec %other] (listing ~[~bus])]])
+      readers  (my ~[[[~nec %other] (silt ~[~bus])] [[~lux %gone] (silt ~[~bus])]])
+    ==
+  ;<  ~  bind:m  (equal !>(refused) (read-in absent))
+  =/  unlisted
+    =/  group  (listing ~[~bus])
+    w(groups (my ~[[[~lux %test] group(channels ~)]]))
+  ;<  ~  bind:m  (equal !>(refused) (read-in unlisted))
+  =/  unseated  w(groups (my ~[[[~lux %test] (listing ~)]]))
+  ;<  ~  bind:m  (equal !>(refused) (read-in unseated))
+  =/  pending
+    =/  group  (listing ~)
+    w(groups (my ~[[[~lux %test] group(seats (my ~[[~bus `seat:v9:g`[~ `@da`0]]]))]]))
+  ;<  ~  bind:m  (equal !>(refused) (read-in pending))
+  (equal !>(refused) (read-in w(readers ~)))
+::  A missing agent or channel is a refusal reached without the read that
+::  depends on it: those reads are left unanswered, and an attempt at one
+::  would block the test.
+::
+++  test-a-ship-is-not-answered-in-a-channel-whose-native-state-is-missing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  w  governed
+  ;<  ~  bind:m  (equal !>(refused) (read-in w(groups.native |)))
+  ;<  ~  bind:m  (equal !>(refused) (read-in w(channels.native |)))
+  (equal !>(refused) (read-in w(held.native ~)))
+::  A held channel's permissions are trusted only after its checkpoint has
+::  loaded, so until then no group is asked.
+::
+++  test-a-channel-that-has-not-loaded-is-not-readable
+  %-  eval-mare
+  =/  w  governed
+  (equal !>(refused) (read-in w(waiting.native (silt ~[room]))))
+++  test-a-channel-that-has-loaded-is-readable-as-its-group-answers
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  w  governed
+  ;<  ~  bind:m  (equal !>(answered) (read-in w))
+  (equal !>(refused) (read-in w(readers ~)))
 --

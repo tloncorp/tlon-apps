@@ -39,6 +39,7 @@ desk; JavaScript and artifact tests also run without a ship.
 | `just provider SHIP NAME [MODEL]` | Connects a model provider and makes it the default |
 | `just clean` | Removes `desk-out/` |
 | `just distclean` | Also removes `desk-deps/`, `.deps-cache/`, `mcp/`, `.test-run/` and the checkout's fake ship images |
+| `just clean-pier-cache` | Removes the shared cached base-pier volumes used across worktrees |
 
 `install-dev`, `install` and `commit` take a desk mounted in a pier on this machine.
 `push`, `setup` and `provider` take a fake ship, as `~zod`, running in a container;
@@ -131,23 +132,37 @@ removes them, so the full `just test` boots `~zod` twice. Each keeps its results
 `results.txt`, and logs in `.test-run/hoon/` or `.test-run/js/`; `test-js` writes
 each ship's output to `.test-run/js/logs/ship-<ship>.log`.
 
-CI splits `test-js` across runners. `TEST_SHARD=I/N just test-js` runs the Ith of N
+CI splits both `test-hoon` and `test-js` across runners.
+`TEST_SHARD=I/N just test-hoon` runs the Ith of N parts of the full Hoon run on
+a fresh ship: shard 1 runs `native-harness` and `native-mcp`, and every shard
+takes its round-robin share of `desk/tests-integration/*.hoon`.
+`just test-hoon --list` prints what a run or shard would take, without ships.
+`TEST_SHARD=I/N just test-js` runs the Ith of N
 parts of the full run, on fresh ships. With more than one part, the last takes the
 `node --test` files and the scripts restricted to `~lux` and `~nec`, and boots
 `~zod` only for the scripts that need all three ships (`tlon-shared-channel-conformance.mjs`,
-`tlon-owner-channel-conformance.mjs` and the four `tlon-approval-commands-*-conformance.mjs`);
+`tlon-owner-channel-conformance.mjs`, `tlon-deferred-queue-conformance.mjs` and the four `tlon-approval-commands-*-conformance.mjs`);
 the others deal out the `~zod` scripts in turn. A shard takes no PATTERN.
 `just test-js --list` prints what a run would take, as `GROUP NAME` lines, without
 ships; with `TEST_SHARD`, what that shard would take.
 
-With a PATTERN, the ships stay running and each run deploys the working tree:
+Locally (when `CI` is unset), `fake-dev`, `test-hoon` and `test-js` seed fresh
+ships from a shared container volume (`harness-base-piers-<key>`, keyed on the
+fake ship image inputs and `%mcp` commit) holding pre-booted piers with `%mcp`
+installed. Set `HARNESS_PIER_CACHE=0` to boot directly from the pill, or run
+`just clean-pier-cache` to remove cached volumes.
+
+With a PATTERN, the ships stay running and each run deploys only the desks
+whose built output changed:
 `test-hoon` keeps `fake-test-<N>-zod`, its holder `fake-test-<N>` and the volume
 `fake-test-<N>-piers`, and `test-js` keeps `fake-test-js-<N>`. A ship one suite keeps
 is not shared with the other. Without a PATTERN, each suite refuses to start while
 its containers run. `test-js` wipes Harness's agent
 state with `|nuke` before each live script, which sets up what it needs; state in
-other desks stays. `just test --stop` removes the containers and the volume. Use the
-full `just test` before pushing.
+other desks stays. `just test --stop` removes the containers and the volume.
+CI runs the full suites on every push; locally, run the suites and conformance
+scripts a change touches, or `just test-hoon '^(native-harness|native-integration)$'`
+to run every Harness Hoon test on the kept ship.
 
 `scripts/test-js.sh` gives live scripts their variables: the opt-ins, `CONTROLLED_MODEL=1`,
 the ships' piers in `SHIP_PIER` and `PEER_PIER`, which `tests-js/lib/ship-thread.mjs`
@@ -281,8 +296,8 @@ When you add a migration step:
    earlier shapes, and give the new shape the next version tag. The head's
    shapes are `state-1` onward in `sur/harness-store.hoon`, where
    `current-state` names the newest and `any-state` is the union of the
-   tagged shapes; the Tlon hand's are `state-0` to `state-7` in
-   `lib/harness-tlon-migrate.hoon` and the current `state-8` in
+   tagged shapes; the Tlon hand's are `state-0` to `state-8` in
+   `lib/harness-tlon-migrate.hoon` and the current `state-9` in
    `sur/harness-tlon.hoon`. Each of the head's tagged shapes is written out
    in full and names the frozen types of `sur/harness-ver.hoon`, never the
    live ones: when a type the saved shape embeds changes, add the next
@@ -413,7 +428,6 @@ every prose claim.
 | Provider authentication | `openai-auth-conformance.mjs` |
 | Resource grants | `clay-scopes-conformance.mjs`, `mcp-scopes-conformance.mjs`, `rehearsal-conformance.mjs`, `owner-grants-conformance.mjs` |
 | HTTP and search | `fetch-conformance.mjs`, `curl-conformance.mjs`, `searxng-conformance.mjs` |
-| JavaScript | `js-conformance.mjs` |
 | Peer work | `peers-conformance.mjs`, `peer-rpc-conformance.mjs`, `peer-tool-client-conformance.mjs` |
 | Sustained operation | `reliability-soak.mjs` (local-only; application reads by default, bounded synthetic work opt-in) |
 | Tlon | See the [Tlon testing reference](tlon.md#testing) and feature-specific fixtures |

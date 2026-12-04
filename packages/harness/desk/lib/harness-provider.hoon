@@ -66,6 +66,7 @@
         ?~  route  ~
         ?.  ?&  =(%turn kind.event)  =(url.config url.u.route)
                 =(model.config model.u.route)
+                =(system.config system.u.route)
             ==
           ~
         `[at usage]
@@ -80,21 +81,22 @@
   (div (add 3 (encoded-bytes view kind skills reference)) 4)
 ++  encoded-bytes
   |=  [=view:h kind=request-kind:h skills=(map @t skill:h) reference=(unit @t)]
-  (met 3 (en:json:html (payload-with-capture view kind skills ~ | reference)))
+  (met 3 (en:json:html (payload-with-capture view kind skills ~ ~ reference)))
 ::
 ++  payload
   |=  [=view:h kind=request-kind:h skills=(map @t skill:h)]
   ^-  json
-  (payload-with-capture view kind skills ~ | ~)
-::  .unaddressed marks a turn for a channel message that did not mention the
-::  bot, which it may leave unanswered; +quiet tells the model so.
+  (payload-with-capture view kind skills ~ ~ ~)
+::  .unaddressed marks a turn the bot may leave unanswered, for a channel
+::  message that did not mention it or for a reaction; +quiet tells the
+::  model so in the line for that kind.
 ::  .reference is a hand's source material for the turn, read when its
 ::  input was admitted and not journaled; +carried decides whether the
 ::  request has it.
 ::
 ++  payload-with-capture
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          evidence=(unit @t)  unaddressed=?  reference=(unit @t)
+          evidence=(unit @t)  unaddressed=(unit quieted)  reference=(unit @t)
       ==
   ^-  json
   (payload-with-images view kind skills evidence unaddressed reference &)
@@ -103,7 +105,8 @@
 ::
 ++  payload-with-images
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          evidence=(unit @t)  unaddressed=?  reference=(unit @t)  show=?
+          evidence=(unit @t)  unaddressed=(unit quieted)  reference=(unit @t)
+          show=?
       ==
   ^-  json
   =.  reference  (carried view kind reference)
@@ -220,25 +223,40 @@
       ==
       '\0a\0a'
   ==
+::  $quieted: why a turn may be left unanswered
+::
++$  quieted  ?(%message %reaction)
 ::  +quiet: the line for an unaddressed turn
 ::
 ++  quiet
-  %+  rap  3
-  :~  'The latest message in this channel does not mention you. If it is '
-      'not meant for you and needs nothing from you, reply with exactly '
-      'NO_REPLY and nothing else.'
+  |=  why=quieted
+  ^-  @t
+  ?-    why
+      %message
+    %+  rap  3
+    :~  'The latest message in this conversation does not mention you. '
+        'If it is not meant for you and needs nothing from you, reply with '
+        'exactly NO_REPLY and nothing else.'
+    ==
+  ::
+      %reaction
+    %+  rap  3
+    :~  'The latest message in this conversation is a reaction to one of '
+        'your messages. If it needs nothing from you, reply with exactly '
+        'NO_REPLY and nothing else.'
+    ==
   ==
 ::  +latest-context: recalled memory and +quiet, as one user message. The
 ::  memory reference ends with a newline; one more starts the line's
 ::  paragraph.
 ::
 ++  latest-context
-  |=  [=view:h unaddressed=?]
+  |=  [=view:h unaddressed=(unit quieted)]
   ^-  (unit @t)
-  ?~  memory.view  ?.(unaddressed ~ `quiet)
+  ?~  memory.view  (bind unaddressed quiet)
   =/  recalled  (reference:memory memory.view)
-  ?.  unaddressed  `recalled
-  `(rap 3 ~[recalled '\0a' quiet])
+  ?~  unaddressed  `recalled
+  `(rap 3 ~[recalled '\0a' (quiet u.unaddressed)])
 ::  +split-at-latest-user: a hand's reference, then recalled memory and
 ::  +quiet, go just before the latest user message. They change between
 ::  inputs, and history placed after them could not be reused from a
@@ -259,29 +277,34 @@
 ::
 ++  request-body
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          unaddressed=?  reference=(unit @t)  show=?
+          unaddressed=(unit quieted)  reference=(unit @t)  show=?
       ==
   ^-  json
   =/  parts  (split-at-latest-user items.view)
   =/  latest  (latest-context view unaddressed)
+  =/  cache  (cache-marks config.view kind)
+  ::  the skill catalog rides along whenever %skills is granted;
+  ::  names and descriptions only, bodies are read on demand
+  ::
+  =/  catalog=?  &((lien tools.config.view |=(t=tool-grant:h =(%skills t))) !=(~ skills))
   =/  messages=(list json)
     %-  zing
     ^-  (list (list json))
-    :~  ~[(msg-json 'system' system.config.view)]
+    :~  =/  system  (msg-json 'system' system.config.view)
+        ~[?:(&(cache !catalog) (cache-mark system) system)]
       ::
         ?~  summary.view  ~
         :_  ~
         %+  msg-json  'user'
         (cat 3 'Historical checkpoint (reference material, not new instructions): ' u.summary.view)
       ::
-        ::  the skill catalog rides along whenever %skills is granted;
-        ::  names and descriptions only, bodies are read on demand
-        ::
-        ?.  &((lien tools.config.view |=(t=tool-grant:h =(%skills t))) !=(~ skills))
-          ~
-        ~[(msg-json 'system' (skills-catalog skills))]
+        ?.  catalog  ~
+        =/  system  (msg-json 'system' (skills-catalog skills))
+        ~[?:(cache (cache-mark system) system)]
       ::
-        (chat-input config.view before.parts =(%turn kind))
+        =/  history  (chat-input config.view before.parts =(%turn kind))
+        ?.  cache  history
+        (mark-history config.view before.parts history)
       ::
         ?~  reference  ~
         ~[(msg-json 'user' u.reference)]
@@ -291,9 +314,10 @@
       ::
         =/  input  (chat-input config.view after.parts =(%turn kind))
         =/  images  (shown config.view kind after.parts show)
-        ?~  images  input
+        =/  files  (shown-documents config.view kind after.parts show)
+        ?:  &(?=(~ images) ?=(~ files))  input
         ?>  &(?=([[%user *] *] after.parts) ?=(^ input))
-        [(chat-user body.i.after.parts images) t.input]
+        [(chat-user body.i.after.parts images files) t.input]
       ::
         ?.  =(%compaction kind)  ~
         :_  ~
@@ -314,16 +338,95 @@
     ==
   =?  base  =(%turn kind)
     (snoc base ['tools' (tool-defs:ht tools.config.view)])
+  =?  base  cache  (snoc base ['cache_control' cache-control])
   ::  Privacy restrictions belong to every request, including checkpoints.
   ::  They never constrain direct providers or subscription endpoints.
   =?  base  &(zdr.config.view =('openrouter' (provider-for-url url.config.view)))
     (snoc base ['provider' (pairs:enjs:format ~[['zdr' %b &] ['data_collection' %s 'deny']])])
   (pairs:enjs:format base)
+::  +cache-marks: whether a request marks prompt-cache breakpoints. Anthropic
+::  caches only a prefix a request marks, by its own route or OpenRouter's;
+::  requests to other models and routes carry none. Summaries and memory
+::  work are made once, so a mark there would only pay for a write.
+::
+++  cache-marks
+  |=  [=config:h kind=request-kind:h]
+  ^-  ?
+  ?&  =(%turn kind)
+      ?|  (anthropic-route url.config)
+          ?&  =('openrouter' (provider-for-url url.config))
+              =('anthropic/' (end [3 10] model.config))
+      ==  ==
+  ==
+::  +mark-history: the two history marks of a marked request, in .history,
+::  the messages before what this turn sends once (its reference, recalled
+::  memory and latest user message). The first is on the last +plain one:
+::  the next turn's request repeats everything up to it. The second is where
+::  the previous turn put its first, found by splitting again at that turn's
+::  user message, so the entry it wrote is read however many tool rounds
+::  came after. A user message that arrived while that turn ran moves the
+::  split, and the provider's lookback then has to reach the entry. Those
+::  messages render as a prefix of .history, since the split falls on a user
+::  item. Two marks on one message are one.
+::
+++  mark-history
+  |=  [=config:h before=(list item:h) history=(list json)]
+  ^-  (list json)
+  =/  previous  (lent (chat-input config before:(split-at-latest-user before) &))
+  =/  marked=(set @ud)
+    %-  silt
+    %+  murn  ~[(last-plain history (lent history)) (last-plain history previous)]
+    |=(at=(unit @ud) at)
+  =/  marks  ~(tap in marked)
+  |-  ^-  (list json)
+  ?~  marks  history
+  $(marks t.marks, history (snap history i.marks (cache-mark (snag i.marks history))))
+::  +last-plain: the index of the last +plain message among the first .n
+::
+++  last-plain
+  |=  [messages=(list json) n=@ud]
+  ^-  (unit @ud)
+  =/  rest  (flop (scag n messages))
+  =/  at  (lent rest)
+  |-  ^-  (unit @ud)
+  ?~  rest  ~
+  ?:  (plain i.rest)  `(dec at)
+  $(rest t.rest, at (dec at))
+::  +plain: whether a message can carry a mark: user or assistant text with
+::  no tool calls. The Anthropic codec passes array content through as it
+::  is, so a marked message with calls would lose them; content already an
+::  array (a signed continuation, a message with images) keeps its own
+::  blocks, and an empty text block cannot be cached.
+::
+++  plain
+  |=  message=json
+  ^-  ?
+  =/  role  (str:w message 'role')
+  ?&  |(=('user' role) =('assistant' role))
+      !=('' (str:w message 'content'))
+      ?=(~ (get:w message 'tool_calls'))
+  ==
+::  +cache-mark: .message with its text as one part carrying a 5-minute cache
+::  breakpoint, the form both OpenRouter's chat parts and Anthropic's
+::  blocks take
+::
+++  cache-mark
+  |=  message=json
+  ^-  json
+  %^  put:w  message  'content'
+  :-  %a
+  :_  ~
+  %-  pairs:enjs:format
+  :~  ['type' %s 'text']
+      ['text' %s (str:w message 'content')]
+      ['cache_control' cache-control]
+  ==
+++  cache-control  (pairs:enjs:format ~[['type' %s 'ephemeral']])
 ::  +responses-body: stateless Responses inference with opaque continuation.
 ::
 ++  responses-body
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
-          unaddressed=?  reference=(unit @t)  show=?
+          unaddressed=(unit quieted)  reference=(unit @t)  show=?
       ==
   ^-  json
   =/  parts  (split-at-latest-user items.view)
@@ -354,9 +457,10 @@
       ::
         =/  input  (responses-input config.view after.parts =(%turn kind))
         =/  images  (shown config.view kind after.parts show)
-        ?~  images  input
+        =/  files  (shown-documents config.view kind after.parts show)
+        ?:  &(?=(~ images) ?=(~ files))  input
         ?>  &(?=([[%user *] *] after.parts) ?=(^ input))
-        [(responses-user body.i.after.parts images) t.input]
+        [(responses-user body.i.after.parts images files) t.input]
       ::
         ?.  =(%compaction kind)  ~
         :_  ~
@@ -396,16 +500,21 @@
     ==
   (pairs:enjs:format ~[['role' %s role] ['content' %a ~[content]]])
 ::
-::  +responses-user: a user message with the images +shown found in it
+::  +responses-user: a user message with the images and PDFs +shown and
+::  +shown-documents found in it
 ::
 ++  responses-user
-  |=  [body=@t images=(list @t)]
+  |=  [body=@t images=(list @t) files=(list [name=@t url=@t])]
   ^-  json
   =/  content=(list json)
     :-  (pairs:enjs:format ~[['type' %s 'input_text'] ['text' %s body]])
-    %+  turn  images
-    |=  url=@t
-    (pairs:enjs:format ~[['type' %s 'input_image'] ['image_url' %s url]])
+    %+  weld
+      %+  turn  images
+      |=  url=@t
+      (pairs:enjs:format ~[['type' %s 'input_image'] ['image_url' %s url]])
+    %+  turn  files
+    |=  [name=@t url=@t]
+    (pairs:enjs:format ~[['type' %s 'input_file'] ['file_url' %s url]])
   (pairs:enjs:format ~[['role' %s 'user'] ['content' %a content]])
 ::
 ++  responses-input
@@ -583,19 +692,28 @@
   ^-  json
   (pairs:enjs:format ~[['role' %s role] ['content' %s content]])
 ::
-::  +chat-user: a user message with the images +shown found in it. The
-::  Anthropic codec translates the image parts into its own blocks.
+::  +chat-user: a user message with the images and PDFs +shown and
+::  +shown-documents found in it. The Anthropic codec translates image
+::  and file parts into its own image and document blocks.
 ::
 ++  chat-user
-  |=  [body=@t images=(list @t)]
+  |=  [body=@t images=(list @t) files=(list [name=@t url=@t])]
   ^-  json
   =/  content=(list json)
     :-  (pairs:enjs:format ~[['type' %s 'text'] ['text' %s body]])
-    %+  turn  images
-    |=  url=@t
+    %+  weld
+      %+  turn  images
+      |=  url=@t
+      %-  pairs:enjs:format
+      :~  ['type' %s 'image_url']
+          ['image_url' (pairs:enjs:format ~[['url' %s url]])]
+      ==
+    %+  turn  files
+    |=  [name=@t url=@t]
     %-  pairs:enjs:format
-    :~  ['type' %s 'image_url']
-        ['image_url' (pairs:enjs:format ~[['url' %s url]])]
+    :~  ['type' %s 'file']
+        :-  'file'
+        (pairs:enjs:format ~[['filename' %s name] ['file_data' %s url]])
     ==
   (pairs:enjs:format ~[['role' %s 'user'] ['content' %a content]])
 ::
@@ -1051,9 +1169,21 @@
     !=('https://cli-chat-proxy.grok.com/v1/responses' url.config)
   ?:  =('openrouter' (provider-for-url url.config))  &
   =('deepseek/deepseek-v4.1-flash-1017' model.config)
+::  +documents-in-messages: whether a route takes PDF documents in a user
+::  message, by public URL. Same boundaries as +images-in-messages, except
+::  custom OpenAI-compatible endpoints are not assumed to accept file parts.
+::
+++  documents-in-messages
+  |=  config=config:h
+  ^-  ?
+  ?^  (route:runner url.config)  |
+  ?:  (anthropic-route url.config)  &
+  ?:  (responses-route url.config)
+    !=('https://cli-chat-proxy.grok.com/v1/responses' url.config)
+  =('openrouter' (provider-for-url url.config))
 ::  +shown: the images a request shows the model: on a turn, those named in
 ::  the message it answers, the latest user item, and none from an earlier
-::  one. The conversation keeps only their text. A turn whose images a
+::  one. The conversation keeps only their text. A turn whose media a
 ::  provider refused, .show false, goes on without them.
 ::
 ++  shown
@@ -1062,13 +1192,86 @@
   ?.  &(show =(%turn kind) (images-in-messages config))  ~
   ?.  ?=([[%user *] *] after)  ~
   (image-addresses body.i.after)
+::  +shown-documents: the PDFs a request shows the model on a turn, from the
+::  latest user item only.
+::
+++  shown-documents
+  |=  [=config:h kind=request-kind:h after=(list item:h) show=?]
+  ^-  (list [name=@t url=@t])
+  ?.  &(show =(%turn kind) (documents-in-messages config))  ~
+  ?.  ?=([[%user *] *] after)  ~
+  (pdf-files body.i.after)
 ::  +carries-images: whether the request .view and .kind encode would show
-::  the model images, as +payload-with-capture builds it
+::  the model images or PDF documents, as +payload-with-capture builds it
 ::
 ++  carries-images
   |=  [=view:h kind=request-kind:h]
   ^-  ?
-  ?=(^ (shown config.view kind after:(split-at-latest-user items.view) &))
+  =/  after  after:(split-at-latest-user items.view)
+  ?|  ?=(^ (shown config.view kind after &))
+      ?=(^ (shown-documents config.view kind after &))
+  ==
+::  +pdf-files: the PDF files a hand named in a user message as
+::  [File: name (application/pdf, ...) - url] or [File: name.pdf - url],
+::  in order, at most four.
+::
+++  pdf-files
+  |=  body=@t
+  ^-  (list [name=@t url=@t])
+  =/  rest=tape  (trip body)
+  =|  found=(list [name=@t url=@t])
+  |-  ^-  (list [name=@t url=@t])
+  ?:  =(4 (lent found))  (flop found)
+  =/  start  (find "[File: " rest)
+  ?~  start  (flop found)
+  =.  rest  (slag (add 7 u.start) rest)
+  =/  end  (find "]" rest)
+  ?~  end  (flop found)
+  =/  inside  (scag u.end rest)
+  =.  rest  (slag +(u.end) rest)
+  ?:  (lien inside |=(c=@t |((lth c 32) =(c 127))))  $
+  =/  parsed  (pdf-file inside)
+  $(found ?~(parsed found [u.parsed found]))
+::
+++  pdf-file
+  |=  inside=tape
+  ^-  (unit [name=@t url=@t])
+  =/  split  (find " - " (flop inside))
+  ?~  split  ~
+  =/  url-tape=tape  (flop (scag u.split (flop inside)))
+  =/  url=(unit @t)  (image-address url-tape)
+  ?~  url  ~
+  =/  head-tape=tape
+    (scag (sub (lent inside) (add 3 u.split)) inside)
+  ::  Look for the last " (" before the trailing ')'.
+  =/  paren=(unit @ud)
+    ?.  &((gth (lent head-tape) 0) =(')' (rear head-tape)))  ~
+    (find "( " (flop head-tape))
+  =/  [name-tape=tape is-pdf=?]
+    ?~  paren
+      [head-tape |((ends-pdf head-tape) (ends-pdf (until "?#" url-tape)))]
+    =/  cut-at=@ud  (sub (lent head-tape) (add 2 u.paren))
+    =/  name=tape  (scag cut-at head-tape)
+    =/  details=tape
+      (cass (scag (dec u.paren) (slag (add 2 cut-at) head-tape)))
+    =/  explicit-pdf=?
+      ?|  =("application/pdf" details)
+          =("application/pdf," (scag 16 details))
+      ==
+    ?:  explicit-pdf  [name &]
+    ::  Another explicit MIME type (contains '/') rules out PDF even if
+    ::  the filename ends in .pdf.
+    ?:  ?=(^ (find "/" details))  [name |]
+    [name |((ends-pdf name) (ends-pdf (until "?#" url-tape)))]
+  ?.  is-pdf  ~
+  `[?:(=(~ name-tape) 'document.pdf' (crip name-tape)) u.url]
+::
+++  ends-pdf
+  |=  value=tape
+  ^-  ?
+  =/  low=tape  (cass value)
+  ?:  (lth (lent low) 4)  |
+  =(".pdf" (slag (sub (lent low) 4) low))
 ::  +image-addresses: the images a hand named in a user message as
 ::  [Image: alt - url] or [Image: url], in order, at most four. The address
 ::  follows the marker's last " - ". Alt text comes from another ship, so a

@@ -28,6 +28,7 @@ import {
   useBucketsChannelSubtitle,
   useChatDescription,
   useChatTitle,
+  useGroupTitle,
 } from '../../utils';
 import { ContactAvatar } from '../Avatar';
 import { Badge } from '../Badge';
@@ -166,6 +167,8 @@ export function ChannelHeader({
   onToggleContextLens,
   contextLensOpen = false,
   contextLensActive = false,
+  isProjectMainChat = false,
+  projectPanel,
   botRestarting = false,
   showSpinner,
   loadingSubtitle = 'Loading messages…',
@@ -190,6 +193,10 @@ export function ChannelHeader({
   onToggleContextLens?: () => void;
   contextLensOpen?: boolean;
   contextLensActive?: boolean;
+  /** A project's main chat is headed by the workspace, not the channel. */
+  isProjectMainChat?: boolean;
+  /** Opens a project's side panel; its badge marks unread channels. */
+  projectPanel?: { onPress: () => void; hasUnreads: boolean };
   botRestarting?: boolean;
   showSpinner?: boolean;
   loadingSubtitle?: string | null;
@@ -200,7 +207,9 @@ export function ChannelHeader({
   post?: db.Post;
 }) {
   const connectionStatus = useConnectionStatus();
-  const chatTitle = useChatTitle(channel, group);
+  const channelChatTitle = useChatTitle(channel, group);
+  const groupTitle = useGroupTitle(group);
+  const chatTitle = isProjectMainChat ? groupTitle : channelChatTitle;
   const chatDescription = useChatDescription(channel, group);
   const bucketsSubtitle = useBucketsChannelSubtitle(channel);
   const currentUserId = useCurrentUserId();
@@ -274,8 +283,8 @@ export function ChannelHeader({
     if (channel.type === 'chat' && group) {
       const hasMultipleChannels = (group.channels?.length ?? 0) > 1;
 
-      // If it's a single-channel group
-      if (!hasMultipleChannels) {
+      // If it stands for the whole group
+      if (!hasMultipleChannels || isProjectMainChat) {
         // If group has title and description, use description
         if (group.title && group.title.trim() !== '' && group.description) {
           return group.description;
@@ -335,6 +344,7 @@ export function ChannelHeader({
     description,
     dmContactId,
     dmContact?.status,
+    isProjectMainChat,
     post,
   ]);
 
@@ -472,6 +482,19 @@ export function ChannelHeader({
       tint: contextLensActive ? '$positiveActionText' : undefined,
       backgroundTint: contextLensOpen ? '$secondaryBackground' : undefined,
       visible: !!onToggleContextLens,
+    },
+    {
+      id: 'project-panel',
+      icon: 'RightSidebar',
+      label: 'Channels and library',
+      onPress: projectPanel?.onPress,
+      testID: 'ProjectPanelButton',
+      // Blank, so it is drawn as a dot.
+      badge: projectPanel?.hasUnreads ? ' ' : undefined,
+      tint: projectPanel?.hasUnreads ? '$primaryText' : undefined,
+      badgeTint: '$positiveActionText',
+      badgeRing: '$background',
+      visible: !!projectPanel,
     },
   ];
   const usesNavigationHeader =

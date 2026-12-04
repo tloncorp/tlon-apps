@@ -331,6 +331,8 @@ export interface Settings {
   mobileAppPromoDismissed?: boolean;
   contextLensEnabled?: boolean;
   showDeleteMarkers?: boolean;
+  /** Groups and channel nests pinned to the phone's tab bar, in order. */
+  tabBarPins?: string[] | null;
 }
 
 export interface VolumeSettings {

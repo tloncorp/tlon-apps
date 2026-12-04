@@ -3,7 +3,7 @@
 /+  spec=harness-tlon-tool, hp=harness-tlon-history-page,
     hist=harness-tlon-history, story=harness-tlon-story,
     conversation=harness-tlon-conversation-tool, paths=harness-tlon-paths,
-    authors=harness-tlon-author, attachment=harness-tlon-attachment
+    authors=harness-tlon-author
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
 ::
@@ -76,20 +76,15 @@
   ?-  -.to
       %dm
     =/  id  (dm-id:spec id)
-    ?~  parent.to
-      =/  post  (dm-post who.to id)
-      (append-extra:hp (dm-post:hp post) (heard:attachment blob:+.post))
-    =/  reply  (dm-reply (dm-post who.to u.parent.to) id)
-    (append-extra:hp (dm-reply:hp reply) (heard:attachment blob:+.reply))
+    ?~  parent.to  (dm-post:hp (dm-post who.to id))
+    (dm-reply:hp (dm-reply (dm-post who.to u.parent.to) id))
       %channel
     =/  id  (timestamp:spec id)
     ?~  parent.to
       =/  post  (channel-post nest.to id)
-      %+  append-extra:hp
-        (make-message:hp (scot %da id) author:+.+.post sent:+.+.post content:+.+.post)
-      (heard:attachment blob:+.+.post)
+      (make-message-blob:hp (scot %da id) author:+.+.post sent:+.+.post content:+.+.post blob:+.+.post)
     =/  reply  (channel-reply nest.to u.parent.to id)
-    (make-message:hp (scot %da id) author:+.+.reply sent:+.+.reply content:+.+.reply)
+    (make-message-blob:hp (scot %da id) author:+.+.reply sent:+.+.reply content:+.+.reply blob:+.+.reply)
   ==
 ::
 ++  read

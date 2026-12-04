@@ -41,7 +41,11 @@ through `hosted-settings` also mark defaults initialized, so provisioning and
 restarts preserve that choice. `timezone` initializes the owner timezone only
 while it is unset, so re-provisioning never overwrites an owner choice; invalid
 timezone names fail provisioning with status 400. Credential snapshots continue
-to update platform-owned slots independently.
+to update platform-owned slots independently. After `%harness` accepts the
+provisioning snapshot, `hosted-provision` also enables Context Lens sync on
+`%harness-tlon` for the current owner (idempotently, preserving existing Lens
+state on re-provision, and leaving Lens off if no owner is set), returning the
+adapter's envelope if that step fails.
 
 ## Soul, shared skills and owner timezone
 
@@ -67,10 +71,18 @@ onboarding request when unset.
 The default system instructions are seven named layers, the files Tlon's System
 Prompts screen edits: `AGENTS.md`, `SOUL.md`, `TOOLS.md`, `IDENTITY.md`,
 `USER.md`, `BOOTSTRAP.md` and `MEMORY.md`. Each is a text; an empty layer is
-not stored. A new conversation inherits the non-empty layers joined in the
+not stored. Unpinned conversations — including new and existing Tlon
+conversations — resolve the non-empty layers dynamically at turn time in the
 order `AGENTS.md`, `SOUL.md`, `IDENTITY.md`, `USER.md`, `TOOLS.md`,
-`BOOTSTRAP.md`, with one blank line between layers and nothing else added, so
-a lone layer is inherited byte for byte. `MEMORY.md` is never part of that
+`BOOTSTRAP.md`, with one blank line between layers and nothing else added (so
+a lone layer composes byte for byte), followed by any session-local prompt
+suffix (such as Tlon place framing). Conversations with pinned custom
+instructions (subagents, peers with `peer-base`, or explicit ACP
+`harness/session/configure` prompt edits), as well as legacy non-Tlon ACP
+conversations created before live prompt resolution, keep their own
+instructions across default edits. (Note: connected runner sessions via
+`acp/local-agent-provider.mjs` reject system-message changes with 409 until
+their bridge state is reset.) `MEMORY.md` is never part of that
 text: every conversation inherits it, shared channels and other ships' DMs
 included, and `MEMORY.md` is the owner's private memory. It is stored, read and
 set like the other layers and appears on their scry and feed. `USER.md` is
@@ -83,6 +95,12 @@ not count toward it. Upgrading a ship moves its earlier single text into
 `AGENTS.md`, leaving the other layers empty, so its new conversations inherit
 the same text as before; an earlier text over the limit loads as it was, and
 may then shrink. Each load derives the inherited text from the layers.
+
+A ship whose `AGENTS.md` layer is still an earlier stock default, byte for
+byte, gets the current default on load; a layer that was edited is left alone.
+A conversation or saved configuration that holds its own copy of an earlier
+stock default is a snapshot, not a follower: the load replaces that exact copy
+with the current default once, and later default edits do not reach it.
 
 A layer change, like any change to the defaults, does not rewrite an existing
 conversation, with one exception: a conversation serving a peer ship takes the

@@ -263,10 +263,14 @@ export function ChatDetailsView({
         }
       } catch (error) {
         console.error('Failed to delete channel:', error);
+        const message =
+          error instanceof store.MainChatDeleteError
+            ? error.message
+            : 'Failed to delete channel. Please try again.';
         if (isWeb) {
-          window.alert('Failed to delete channel. Please try again.');
+          window.alert(message);
         } else {
-          Alert.alert('Error', 'Failed to delete channel. Please try again.');
+          Alert.alert('Error', message);
         }
       }
     }
