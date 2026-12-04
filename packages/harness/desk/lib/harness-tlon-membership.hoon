@@ -11,14 +11,19 @@
   ?.  =(our ship.event)  ~
   `group.event
 ++  ready
-  |=  [active=(set nest:g) channels=v-channels:v9:dv]
+  |=  [active=(set nest:g) channels=v-channels:v10:dv]
   ^-  (set nest:g)
-  ::  Native Groups can mark a channel active before its first checkpoint
-  ::  arrives. A denied initial subscription can leave such a local stub.
   %-  silt
   %+  skim  ~(tap in active)
   |=  nest=nest:g
   ?.  ?=(?(%chat %diary %heap) p.nest)  &
+  (loaded nest channels)
+++  loaded
+  |=  [=nest:g channels=v-channels:v10:dv]
+  ^-  ?
+  ::  Native Groups can mark a channel active before its first checkpoint
+  ::  arrives. A denied initial subscription can leave such a local stub.
+  ?.  ?=(?(%chat %diary %heap) p.nest)  |
   =/  channel  (~(get by channels) nest)
   ?~  channel  |
   load.net.u.channel
@@ -78,9 +83,9 @@
       .^  $-([@p nest:g] ?)  %gx
         (group-can-read:read-path flag)
       ==
-    =/  channels=v-channels:v9:dv
+    =/  channels=v-channels:v10:dv
       ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
-      .^(v-channels:v9:dv %gx /(scot %p our.bowl)/channels/(scot %da now.bowl)/v4/v-channels/noun)
+      .^(v-channels:v10:dv %gx v-channels:read-path)
     =.  active-channels.u.group  (ready active-channels.u.group channels)
     (turn (missing our.bowl u.group can-read) |=(nest=nest:g (join flag nest)))
   --

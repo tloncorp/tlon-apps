@@ -21,6 +21,7 @@ import React, {
 } from 'react';
 
 import { useChannelNavigation } from '../../hooks/useChannelNavigation';
+import { useChannelProject } from '../../hooks/useChannelProject';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { usePushNotifTapTelemetry } from '../../hooks/usePushNotifTapTelemetry';
@@ -28,7 +29,8 @@ import type {
   ChannelScreenParamList,
   RootStackParamList,
 } from '../../navigation/types';
-import { useRootNavigation } from '../../navigation/utils';
+import { isChannelTab } from '../../navigation/topLevelTabs';
+import { useRootNavigation, useUsesRootStack } from '../../navigation/utils';
 import {
   useOpenScheduledTasks,
   useScheduledTasksEntry,
@@ -41,6 +43,10 @@ import {
   useIsWindowNarrow,
 } from '../../ui';
 import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
+import {
+  ProjectPanelSwipeArea,
+  resetProjectPanelDrag,
+} from '../../ui/components/ProjectPanel';
 import { postCursorFor } from './channelCursor';
 import { shouldAutoLoadOlderPosts } from './channelPagination';
 import {
@@ -62,7 +68,14 @@ const logger = createDevLogger('ChannelScreen', false);
 type Props = {
   route: RouteProp<
     ChannelScreenParamList,
-    'Channel' | 'DM' | 'GroupDM' | 'ChannelRoot' | 'BotChat'
+    | 'Channel'
+    | 'DM'
+    | 'GroupDM'
+    | 'ChannelRoot'
+    | 'BotChat'
+    | 'PinnedTab1'
+    | 'PinnedTab2'
+    | 'PinnedTab3'
   >;
   navigation: NativeStackNavigationProp<RootStackParamList, 'Channel'>;
 };
@@ -89,9 +102,9 @@ export default function ChannelScreen(props: Props) {
     });
     return () => cancelAnimationFrame(frame);
   }, [disableTransition, props.navigation]);
-  // The bot tab renders this screen directly, where there is nothing to go
-  // back to and no stack of its own to push onto.
-  const isTabRoot = props.route.name === 'BotChat';
+  // The bot's tab and pinned tabs render this screen directly, where there is
+  // nothing to go back to and no stack of its own to push onto.
+  const isTabRoot = isChannelTab(props.route.name);
   const [currentChannelId, setCurrentChannelId] = React.useState(channelId);
 
   useEffect(() => {
@@ -362,7 +375,7 @@ export default function ChannelScreen(props: Props) {
     navigateToContextLensRuns,
     navigateToContextLensRun,
   } = useChannelNavigation({ channelId: currentChannelId });
-  const { navigation } = useRootNavigation();
+  const { navigation, navigateToChannel } = useRootNavigation();
   // The owner's own conversation with their bot gets a way into its tasks.
   const scheduledTasks = useScheduledTasksEntry({
     forShip: channel?.type === 'dm' ? channel.id : null,
@@ -648,13 +661,76 @@ export default function ChannelScreen(props: Props) {
     [channel]
   );
 
+  const chatOptionsNavProps = useChatSettingsNavigation();
+  const usesRootStack = useUsesRootStack();
+  const openProjectPanel = useCallback(() => {
+    if (groupId) {
+      navigation.navigate('ProjectPanel', {
+        groupId,
+        channelId: currentChannelId,
+      });
+    }
+  }, [currentChannelId, groupId, navigation]);
+  const handlePressProjectPanel = useCallback(() => {
+    resetProjectPanelDrag();
+    openProjectPanel();
+  }, [openProjectPanel]);
+  const handlePressProjectPin = useCallback(
+    (pinned: db.Channel) => {
+      if (isTabRoot) {
+        navigation.navigate('Channel', {
+          channelId: pinned.id,
+          groupId: pinned.groupId ?? undefined,
+        });
+      } else if (usesRootStack) {
+        // Push rather than navigate: this screen is the same route, and
+        // navigating would change its channel instead of covering it.
+        navigationRef.current.push('Channel', {
+          channelId: pinned.id,
+          groupId: pinned.groupId ?? undefined,
+        });
+      } else {
+        navigateToChannel(pinned);
+      }
+    },
+    [isTabRoot, navigateToChannel, navigation, usesRootStack]
+  );
+  const { onPressManageChannels } = chatOptionsNavProps;
+  const handleAddProjectChannel = useCallback(() => {
+    if (!groupId) {
+      return;
+    }
+    if (!usesRootStack) {
+      onPressManageChannels(groupId);
+      return;
+    }
+    navigationRef.current.navigate('GroupSettings', {
+      state: {
+        routes: [
+          { name: 'ManageChannels', params: { groupId, createChannel: true } },
+        ],
+        index: 0,
+      },
+    });
+  }, [groupId, onPressManageChannels, usesRootStack]);
+  const project = useChannelProject({
+    channel,
+    group,
+    onPressAddChannel: handleAddProjectChannel,
+    // Wide web lists a workspace's channels in its sidebar.
+    onPressPanel: usesRootStack ? handlePressProjectPanel : undefined,
+    onPressPin: handlePressProjectPin,
+  });
+  const isProjectMainChat = project?.isMainChat ?? false;
+
   const handleChatDetailsPressed = useCallback(() => {
     const groupId = channel?.groupId ?? group?.id;
     if (!groupId) return;
 
     const isSingleChannelGroup = group?.channels?.length === 1;
-    // Single-channel groups show group details; multi-channel show channel details
-    if (isSingleChannelGroup) {
+    // Channels that stand for their group show group details; the rest of a
+    // multi-channel group show channel details
+    if (isSingleChannelGroup || isProjectMainChat) {
       navigationRef.current.navigate('ChatDetails', {
         chatType: 'group',
         chatId: groupId,
@@ -667,7 +743,7 @@ export default function ChannelScreen(props: Props) {
         groupId,
       });
     }
-  }, [channel, group, navigationRef]);
+  }, [channel, group, isProjectMainChat, navigationRef]);
 
   const handleGoToDm = useCallback(
     async (participants: string[]) => {
@@ -711,8 +787,6 @@ export default function ChannelScreen(props: Props) {
   );
 
   const canUpload = useCanUpload();
-
-  const chatOptionsNavProps = useChatSettingsNavigation();
 
   const handleGoToUserProfile = useCallback(
     (userId: string) => {
@@ -774,60 +848,65 @@ export default function ChannelScreen(props: Props) {
         canUpload={canUpload}
         uploadAsset={store.uploadAsset}
       >
-        <Channel
-          key={currentChannelId}
-          channel={channel}
-          initialChannelUnread={
-            clearedCursor || cursorPostIsHidden
-              ? undefined
-              : initialChannelUnread
-          }
-          onFirstScreenShown={handleFirstScreenShown}
-          isLoadingPosts={isLoadingPosts || isInitialFillPending}
-          loadPostsError={postsQuery.error}
-          hasNewerPosts={postsQuery.hasPreviousPage}
-          // An older page that failed may never arrive.
-          hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
-          group={group}
-          groupIsLoading={groupIsLoading}
-          posts={isInitialFillPending ? null : (filteredPosts ?? null)}
-          selectedPostId={
-            clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
-          }
-          goBack={navigationRef.current.goBack}
-          isTopLevelTab={isTabRoot}
-          suppressEmptyState={agentGroupSetupActive}
-          suppressAnimatedSendScroll={agentGroupSetupActive}
-          pendingThinkingLabel={pendingThinkingLabel}
-          goToPost={navigateToPost}
-          goToMediaViewer={navigateToImage}
-          goToChatDetails={handleChatDetailsPressed}
-          goToSearch={navigateToSearch}
-          goToScheduledTasks={
-            scheduledTasks.visible ? handleGoToScheduledTasks : undefined
-          }
-          goToContextLensRuns={navigateToContextLensRuns}
-          goToContextLensRun={navigateToContextLensRun}
-          goToDm={handleGoToDm}
-          goToUserProfile={handleGoToUserProfile}
-          goToGroupSettings={handleGoToGroupSettings}
-          onLoadNewerPosts={loadNewer}
-          onLoadOlderPosts={loadOlder}
-          onPressRef={navigateToRef}
-          markRead={handleMarkRead}
-          onGroupAction={performGroupAction}
-          storeDraft={storeDraft}
-          clearDraft={clearDraft}
-          getDraft={getDraft}
-          editingPost={editingPost}
-          onPressDelete={handleDeletePost}
-          onPressRetrySend={handleRetrySend}
-          onPressRetryLoad={postsQuery.refetch}
-          setEditingPost={setEditingPost}
-          negotiationMatch={negotiationStatus.matchedOrPending}
-          startDraft={startDraft}
-          onPressScrollToBottom={handleScrollToBottom}
-        />
+        <ProjectPanelSwipeArea
+          onOpen={project?.panel ? openProjectPanel : undefined}
+        >
+          <Channel
+            key={currentChannelId}
+            channel={channel}
+            initialChannelUnread={
+              clearedCursor || cursorPostIsHidden
+                ? undefined
+                : initialChannelUnread
+            }
+            onFirstScreenShown={handleFirstScreenShown}
+            isLoadingPosts={isLoadingPosts || isInitialFillPending}
+            loadPostsError={postsQuery.error}
+            hasNewerPosts={postsQuery.hasPreviousPage}
+            // An older page that failed may never arrive.
+            hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
+            group={group}
+            groupIsLoading={groupIsLoading}
+            posts={isInitialFillPending ? null : (filteredPosts ?? null)}
+            selectedPostId={
+              clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
+            }
+            goBack={navigationRef.current.goBack}
+            isTopLevelTab={isTabRoot}
+            suppressEmptyState={agentGroupSetupActive}
+            suppressAnimatedSendScroll={agentGroupSetupActive}
+            pendingThinkingLabel={pendingThinkingLabel}
+            goToPost={navigateToPost}
+            goToMediaViewer={navigateToImage}
+            goToChatDetails={handleChatDetailsPressed}
+            goToSearch={navigateToSearch}
+            goToScheduledTasks={
+              scheduledTasks.visible ? handleGoToScheduledTasks : undefined
+            }
+            goToContextLensRuns={navigateToContextLensRuns}
+            goToContextLensRun={navigateToContextLensRun}
+            goToDm={handleGoToDm}
+            goToUserProfile={handleGoToUserProfile}
+            goToGroupSettings={handleGoToGroupSettings}
+            onLoadNewerPosts={loadNewer}
+            onLoadOlderPosts={loadOlder}
+            onPressRef={navigateToRef}
+            markRead={handleMarkRead}
+            onGroupAction={performGroupAction}
+            storeDraft={storeDraft}
+            clearDraft={clearDraft}
+            getDraft={getDraft}
+            editingPost={editingPost}
+            onPressDelete={handleDeletePost}
+            onPressRetrySend={handleRetrySend}
+            onPressRetryLoad={postsQuery.refetch}
+            setEditingPost={setEditingPost}
+            negotiationMatch={negotiationStatus.matchedOrPending}
+            startDraft={startDraft}
+            onPressScrollToBottom={handleScrollToBottom}
+            project={project}
+          />
+        </ProjectPanelSwipeArea>
       </AttachmentProvider>
       {!isWindowNarrow && (
         <InviteUsersSheet

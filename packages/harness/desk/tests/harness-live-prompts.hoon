@@ -5,6 +5,7 @@
 /+  *test, hl=harness, hp=harness-provider, hs=harness-session,
     cmd=harness-command, failure=harness-failure, policy=harness-defaults,
     storage=harness-store
+/=  up  /tests/harness-upgrade
 |%
 ++  base-defaults
   |=  sys=@t
@@ -84,6 +85,28 @@
       (expect-eq !>('Custom subagent instructions.') !>(system.config.v2))
       (expect-eq !>('Old defaults\0a\0aThis session is a Tlon conversation with ~zod. You are a subagent.') !>(system.config.v-sub))
   ==
+::  A Tlon conversation saved with the previous default and its place block
+::  follows the current default, keeping the block.
+++  test-a-tlon-conversation-saved-with-the-previous-default-resolves-to-the-current-one
+  =/  suffix=@t
+    'This session is a Tlon conversation with ~zod at dm/~zod. Your final response is published there automatically.'
+  =/  log=(list event:h)
+    ~[[%config-replaced [~ (rap 3 peer-tools-system:up '\0a\0a' suffix ~) ~[%tlon]]]]
+  =/  v  (resolve-view:hs (play:hl log) (base-defaults default-system:policy))
+  %+  expect-eq
+    !>((rap 3 default-system:policy '\0a\0a' suffix ~))
+  !>(system.config.v)
+::  A pinned delegated snapshot is its own text, the previous default included.
+++  test-a-pinned-delegated-snapshot-of-the-previous-default-keeps-its-text
+  =/  snapshot=@t
+    (rap 3 peer-tools-system:up '\0a\0aThis session is a Tlon conversation with ~zod. You are a subagent.' ~)
+  =/  log=(list event:h)
+    :~  [%input-received [0v1 [%subagent 'parent' 'call-1'] ~ ~ ~2026.10.2 [%user 'Subtask']]]
+        [%prompt-pinned &]
+        [%config-replaced [~ snapshot ~[%web]]]
+    ==
+  =/  v  (resolve-view:hs (play:hl log) (base-defaults default-system:policy))
+  (expect-eq !>(snapshot) !>(system.config.v))
 ++  test-context-command-matches-drive-resolved-config-and-tools
   =/  suffix=@t  'This session is a Tlon conversation with ~zod at dm/~zod.'
   =/  defaults  (base-defaults (rap 3 'Live defaults ' (rap 3 (reap 2.000 'a')) ~))

@@ -34,10 +34,12 @@ export const HeaderIconButton = styled(Icon, {
 export function HeaderIconBadge({
   value,
   color,
+  ring = '$background',
   testID,
 }: {
   value: number | string;
   color: ColorTokens;
+  ring?: ColorTokens;
   testID?: string;
 }) {
   const label = String(value).trim();
@@ -46,8 +48,10 @@ export function HeaderIconBadge({
       position="absolute"
       top={2}
       right={2}
-      minWidth={label ? 16 : 10}
-      height={label ? 16 : 10}
+      minWidth={label ? 16 : 12}
+      height={label ? 16 : 12}
+      borderWidth={label ? 0 : 2}
+      borderColor={ring}
       paddingHorizontal={label ? 4 : 0}
       borderRadius={8}
       backgroundColor={color}
@@ -200,7 +204,10 @@ export function ScreenHeaderItemElements({
             {action.badge != null && (
               <HeaderIconBadge
                 value={action.badge}
-                color={(action.tint as ColorTokens) ?? '$blue'}
+                color={
+                  ((action.badgeTint ?? action.tint) as ColorTokens) ?? '$blue'
+                }
+                ring={action.badgeRing as ColorTokens | undefined}
                 testID={`${action.testID ?? action.id}-badge`}
               />
             )}

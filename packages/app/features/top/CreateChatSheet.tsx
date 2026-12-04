@@ -792,18 +792,27 @@ function useCreateChat() {
           }
           await agentQuickStartRef.current;
         } else {
+          // The owner's bot joins every workspace they make; it accepts
+          // their invite on its own.
+          const botId = await store.getOwnAgentShipId(
+            AGENT_SHIP_OVERRIDE || undefined
+          );
+          const memberIds =
+            botId && !params.contactIds.includes(botId)
+              ? [...params.contactIds, botId]
+              : params.contactIds;
           // Check if a template was selected
           let group: db.Group;
           if (params.templateId) {
             group = await store.createGroupFromTemplate({
-              memberIds: params.contactIds,
+              memberIds,
               templateId: params.templateId,
               title: params.title,
             });
           } else {
             // No template, use default group
             group = await store.createDefaultGroup({
-              memberIds: params.contactIds,
+              memberIds,
               title: params.title,
             });
           }
