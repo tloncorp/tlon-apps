@@ -620,6 +620,13 @@
 ::  asks for a final answer without tools; a turn past that halts.
 ::
 ++  max-steps  48
+::  A turn's step limits. An answer numbered past .granted may not call
+::  tools, and the request after .granted answers asks for a final answer
+::  without them. A turn halts past .cap answers, or past .wrapped, the count
+::  at which that request was last sent.
+::
++$  bounds  [granted=@ud cap=@ud wrapped=(unit @ud)]
+++  fixed-bounds  `bounds`[max-steps max-steps ~]
 ::  Both guards' halt reasons start with this; +describe recognizes them by it.
 ::
 ++  loop-guard  'loop guard: '
@@ -671,16 +678,30 @@
 ::  not call tools
 ::
 ++  last-step
-  |=  [kind=request-kind:h log=(list event:h)]
+  |=  [kind=request-kind:h log=(list event:h) =bounds]
   ^-  ?
-  &(=(%turn kind) =(max-steps (steps-since-input log)))
+  &(=(%turn kind) (final bounds (steps-since-input log)))
+::  +final: whether the request after .since answers is a turn's last step
+::
+++  final
+  |=  [=bounds since=@ud]
+  ^-  ?
+  &((gte since granted.bounds) !(spent bounds since))
+::  +spent: whether a turn .since answers in has used its steps and halts
+::
+++  spent
+  |=  [=bounds since=@ud]
+  ^-  ?
+  ?|  (gth since cap.bounds)
+      ?~(wrapped.bounds | (gth since u.wrapped.bounds))
+  ==
 ::  +decide: what happens next; ~ means idle. .since is +steps-since-input.
 ::  The caller supplies a pure budget estimate. It is lazy so idle sessions
 ::  and outstanding tool work need not build a provider request just to decide
 ::  that nothing can run. A different encoding can supply a different estimate.
 ::
 ++  decide
-  |=  [=view:h since=@ud budget=$-(~ @ud)]
+  |=  [=view:h since=@ud =bounds budget=$-(~ @ud)]
   ^-  (unit step:h)
   ?^  cancelled.view  ~
   ?^  pending.view  ~
@@ -702,8 +723,14 @@
   ::  too many turns since the last input means it is not converging.
   ::  either way, halt with a reason; a new input clears it and resumes
   ::
+  ::  A turn past .granted whose last step has not been refused, because a
+  ::  reload lost its marker or it was stopped and retried, gets that step
+  ::  before the failure guard reads the refusals its latest answer got.
+  ::
+  =/  over  (spent bounds since)
+  =/  recovering  &((gth since granted.bounds) !over)
   =/  fails  (trailing-fails items.view)
-  ?:  (gte fails max-fails)
+  ?:  &(!recovering (gte fails max-fails))
     :-  ~
     :-  %halt
     %+  rap  3
@@ -711,7 +738,7 @@
         ' tool calls in a row failed. stopping so you can rethink or '
         'ask for help — send a new message to continue.'
     ==
-  ?:  (gth since max-steps)
+  ?:  over
     :-  ~
     :-  %halt
     %+  rap  3

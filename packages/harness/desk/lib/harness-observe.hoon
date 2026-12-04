@@ -39,6 +39,27 @@
       %cancelled
     `[%info 'harness.turn.cancelled' ~]
   ==
+::  +progress-check: a turn's progress check without its content: the
+::  checkpoint, the verdict, the probability of "wrap_up" in percent, how
+::  long the answer took, whether it came before the checkpoint's request
+::  was chosen, why there is no verdict, and what the answer cost
+::
+++  progress-check
+  |=  $:  checkpoint=@ud  verdict=@t  odds=(unit @ud)  latency=(unit @dr)
+          timing=@t  reason=(unit @t)  cost=(unit @ta)
+      ==
+  ^-  log-data:l
+  =/  data=log-data:l
+    :~  ['checkpoint' (numb:enjs:format checkpoint)]
+        ['verdict' %s verdict]
+        ['timing' %s timing]
+    ==
+  =?  data  ?=(^ odds)  (snoc data ['wrap_up_percent' (numb:enjs:format u.odds)])
+  =?  data  ?=(^ latency)
+    (snoc data ['latency_ms' (numb:enjs:format (div u.latency (div ~s1 1.000)))])
+  =?  data  ?=(^ reason)  (snoc data ['reason' %s u.reason])
+  =?  data  ?=(^ cost)  (snoc data ['cost' %n u.cost])
+  data
 ++  tell
   |=  [=bowl:gall sid=@t level=volume:l name=@t data=log-data:l]
   ^-  card:agent:gall

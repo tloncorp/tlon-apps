@@ -23,7 +23,7 @@
   ==
 ++  test-reported-usage-triggers-compaction-despite-small-byte-estimate
   =/  v  (replay history)
-  =/  inspected  (inspect:hs [history 3] ~ *config:h)
+  =/  inspected  (inspect:hs [history 3] ~ *config:h fixed-bounds:hl)
   %-  expect
   !>  ?&  (lth (estimate:hp v %turn ~ ~) (input-budget:ctx max-context.config.v))
           (gte (est-tokens:hp v ~ history ~) 900.146)

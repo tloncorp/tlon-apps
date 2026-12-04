@@ -51,6 +51,7 @@
 /+  browser-image=harness-browser-image
 /+  tool-catalog=harness-tool-catalog, wire-json=harness-provider-wire
 /+  observe=harness-observe
+/+  hg=harness-progress, decisions=harness-decisions
 /+  run-report=harness-run-report
 /+  memory=harness-memory, memory-capture=harness-memory-capture, memory-json=harness-memory-json
 /+  memory-browser=harness-memory-browser
@@ -76,10 +77,11 @@
       search-requests=search-requests:h
       knowledge=state:memory-types
       owner-timezone=(unit @t)
+      step-grants=(map session-id:h grant:hg)
   ==
-::  The hand index, browser frames, running Tlon turns' references and the
-::  inputs whose images a provider refused are transient; +on-save keeps
-::  only the current-state.
+::  The hand index, browser frames, running Tlon turns' references, the
+::  inputs whose images a provider refused and what progress checks granted
+::  running turns are transient; +on-save keeps only the current-state.
 ::
 +$  live-state
   $:  current-state
@@ -87,6 +89,7 @@
       browser-images=(map session-id:h browser-screen)
       references=(map session-id:h [id=input-id:h body=@t])
       unseen=(map session-id:h input-id:h)
+      step-grants=(map session-id:h grant:hg)
   ==
 --
 %-  agent:dbug
@@ -225,6 +228,7 @@
     =.  browser-images  ~
     =.  references  ~
     =.  unseen  ~
+    =.  step-grants  ~
     =.  wake.knowledge  ~
     =.  runners
       runners(wake ~, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
@@ -503,7 +507,8 @@
         =/  sid=session-id:h  i.t.t.path
         =/  ses  (~(get by sessions) sid)
         ?~  ses  [~ ~]
-        ``noun+!>((inspect:hs u.ses (skills-visible:hc sid skills) defaults))
+        =/  bounds  (turn-bounds:hc sid log.u.ses (replay:hc log.u.ses))
+        ``noun+!>((inspect:hs u.ses (skills-visible:hc sid skills) defaults bounds))
       ::
           [%x %tool-call @ @ @ ~]
         =/  sid=@t  i.t.t.path
@@ -850,6 +855,18 @@
         =/  req=@ud  (slav %ud i.t.wire)
         ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
         =^  cards  state  (handle-model-response:hc req client-response.sign)
+        [cards this]
+      ::
+          [%decisions @ @ @ @ ~]
+        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
+        =^  cards  state
+          %:  handle-decision:hc
+            i.t.wire
+            (slav %uv i.t.t.wire)
+            (slav %ud i.t.t.t.wire)
+            (slav %uv i.t.t.t.t.wire)
+            client-response.sign
+          ==
         [cards this]
       ::
           [%model-context @ @ ~]
@@ -3372,6 +3389,7 @@
   =/  fallback  (try-fallback sid session request-id kind)
   ?^  fallback
     =.  sessions  (~(put by sessions) sid session.u.fallback)
+    =.  step-grants  step-grants.u.fallback
     $(failed t.failed, cards (weld cards cards.u.fallback))
   =/  =event:h
     ?:  =(%compaction i.t.t.t.wire)  [%compaction-failed request-id message [0 0]]
@@ -4880,11 +4898,12 @@
   =^  cards  session  (record-all sid session ~[event])
   =.  sessions  (~(put by sessions) sid session)
   =^  auxiliary  state  (withdraw-auxiliary sid)
+  =^  checked  step-grants  (forget-grant sid)
   ::  Cancellation owes a terminal result to every kind of waiter, including
   ::  a parent session or peer. Use the same boundary as normal completion.
   =^  settled  state  (settle sid)
   =^  descendants  state  (fence-descendants sid)
-  [:(weld cards withdrawn auxiliary settled descendants) state]
+  [:(weld cards withdrawn auxiliary checked settled descendants) state]
 ::
 ++  action-delete
   |=  action=action:h
@@ -4937,6 +4956,8 @@
   =/  cards=(list card)  stopped
   =^  extra  state  (withdraw-auxiliary sid)
   =.  cards  (weld cards extra)
+  =^  checked  step-grants  (forget-grant sid)
+  =.  cards  (weld cards checked)
   =^  cancelled-timers  state  (cancel-session-timers sid)
   =.  cards  (weld cards cancelled-timers)
   ::  Remove both sides of delegation links and the peer reply queue.
@@ -5348,6 +5369,7 @@
   =.  staged  staged.result
   =.  search-requests  search-requests.result
   =.  owner-timezone  owner-timezone.result
+  =.  step-grants  step-grants.result
   =.  session  session.result
   =/  rearm=[cards=(list card) timers=_timers]
     ?~  every.u.timer
@@ -5390,9 +5412,11 @@
     =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
     =.  tools.config.view  (execution-tools sid tools.config.view)
     =/  reference  (turn-reference sid)
+    =/  since  (steps-since-input:hl log.session)
+    =/  bounds  (turn-bounds sid log.session view)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
-      (next:hs view (skills-visible sid skills) log.session reference)
+      (next-within:hs view (skills-visible sid skills) log.session reference bounds)
     ?~  decision
       ::  A capture job is made for the turn that just answered, so it keeps
       ::  the settings that answer was routed with, its privacy routing too.
@@ -5401,11 +5425,23 @@
         (bind route.projection |=([@ud =config:h] (model-of:hl config)))
       =.  knowledge
         (enqueue:memory-capture knowledge sid session answered now.bowl)
-      [cards session skills staged search-requests knowledge owner-timezone]
+      ::  A turn that answered, failed or was stopped is over. One the loop
+      ::  guard halted keeps its grant, so a compaction after the halt
+      ::  cannot give it another step.
+      =/  over
+        ?&  =(~ pending.view)
+            =(~ wait.view)
+            !&(?=(^ err.view) (guarded:hl u.err.view))
+        ==
+      =^  stopped  step-grants
+        ?.  over  [~ step-grants]
+        (forget-grant sid)
+      =.  cards  (weld cards stopped)
+      [cards session skills staged search-requests knowledge owner-timezone step-grants]
     ?-  -.u.decision
         %tools
       =/  batch
-        (roll calls.u.decision (execute-tool view (steps-since-input:hl log.session)))
+        (roll calls.u.decision (execute-tool view since granted.bounds))
       =.  skills  skills.batch
       =.  staged  staged.batch
       =.  search-requests  search-requests.batch
@@ -5415,26 +5451,38 @@
       $(projection (advance:hl events.batch projection), cards :(weld cards recorded cards.batch))
     ::
         %turn
-      =^  requested  session  (issue-llm sid session %turn view reference)
-      [(weld cards requested) session skills staged search-requests knowledge owner-timezone]
+      ::  The grant moves and the check goes out only with a request.
+      =/  cap  (turn-cap view)
+      =/  chosen  (boundary:hg cap (held-grant sid log.session) since)
+      =/  req  next-req.session
+      =^  requested  session  (issue-llm sid session %turn view reference last.chosen)
+      =/  sent  !=(req next-req.session)
+      =/  at  ?.(sent ~ (due:hg cap grant.chosen since))
+      =^  asked  grant.chosen
+        ?~  at  [~ grant.chosen]
+        (ask-progress sid log.session req grant.chosen u.at)
+      =?  step-grants  &(sent (gth cap max-steps:hl))
+        (~(put by step-grants) sid grant.chosen)
+      =.  cards  :(weld cards requested asked)
+      [cards session skills staged search-requests knowledge owner-timezone step-grants]
     ::
         %compact
       =/  compacted  (start-compaction sid session ~ &)
       =/  requested  cards.compacted
       =.  session  session.compacted
       =.  knowledge  knowledge.compacted
-      [(weld cards requested) session skills staged search-requests knowledge owner-timezone]
+      [(weld cards requested) session skills staged search-requests knowledge owner-timezone step-grants]
     ::
         %halt
       =^  recorded  session
         (record-all sid session ~[[%halted reason.u.decision]])
-      [(weld cards recorded) session skills staged search-requests knowledge owner-timezone]
+      [(weld cards recorded) session skills staged search-requests knowledge owner-timezone step-grants]
     ==
   ::  Synchronous calls complete here. Deferred calls record their request
   ::  identity and return cards; their results enter through another event.
   ::
   ++  execute-tool
-    |=  [=view:h since=@ud]
+    |=  [=view:h since=@ud granted=@ud]
     |:  [ call=*tool-call:h
           batch=[ events=*(list event:h)
                   cards=*(list card)
@@ -5449,7 +5497,7 @@
     |^
       ::  A turn's last step may not call tools; a call it makes anyway is
       ::  answered, not run, and the loop guard then halts the turn.
-      ?:  (gth since max-steps:hl)
+      ?:  (gth since granted)
         (complete 'rejected: this turn reached its step limit, so the call was not run')
       ?.  (call-granted:ht call tools.config.view)
         (complete 'rejected: tool is not granted for this session')
@@ -5726,8 +5774,12 @@
 ::  Reserve and record request identity before dispatch. Provider codecs receive
 ::  the request view; this boundary resolves credentials at execution time.
 ::
+::  .last is whether the request is the turn's last step.
+::
 ++  issue-llm
-  |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
+  |=  $:  sid=session-id:h  =session:h  kind=request-kind:h  =view:h  reference=(unit @t)
+          last=?
+      ==
   ^-  [(list card) session:h]
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
@@ -5738,7 +5790,6 @@
   =.  next-req.session  +(req)
   =^  recorded  session
     (record-all sid session ~[[%llm-requested req kind] [%llm-routed req config.view]])
-  =/  last  (last-step:hl kind log.session)
   [(snoc recorded (llm-card sid req kind view (sham log.session) reference last)) session]
 ++  next-fallback
   |=  $:  sid=session-id:h  view=view:h  kind=request-kind:h  config=config:h
@@ -5760,8 +5811,9 @@
   selected
 ++  try-fallback
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
-  ^-  (unit [cards=(list card) =session:h])
+  ^-  (unit [cards=(list card) =session:h step-grants=_step-grants])
   =/  view  (memory-view sid (replay log.session))
+  =/  bounds  (turn-bounds sid log.session view)
   =/  reference  ?.(=(%turn kind) ~ (turn-reference sid))
   =/  config  (active:routing view req)
   =/  selected  (next-fallback sid view kind config reference)
@@ -5790,8 +5842,9 @@
     :*  %pass  `wire`[%compact-timeout `@ta`sid (scot %ud request-id) (scot %uv checkpoint) ~]
         %arvo  %b  %wait  (add now.bowl ~m3)
     ==
-  =/  last  (last-step:hl kind log.session)
-  `[(snoc cards (llm-card sid request-id kind candidate checkpoint reference last)) session]
+  =/  last  (last-step:hl kind log.session bounds)
+  =?  step-grants  last  (wrapped-now sid log.session bounds)
+  `[(snoc cards (llm-card sid request-id kind candidate checkpoint reference last)) session step-grants]
 ::  +retry-without-images: a provider that cannot fetch or read a turn's
 ::  image, or a model that takes none, refuses the whole request, so the
 ::  turn is asked once more on the same route without its images, once
@@ -5799,8 +5852,9 @@
 ::
 ++  retry-without-images
   |=  [sid=session-id:h =session:h req=@ud]
-  ^-  [cards=(list card) =session:h]
+  ^-  [cards=(list card) =session:h step-grants=_step-grants]
   =/  view  (memory-view sid (replay log.session))
+  =/  bounds  (turn-bounds sid log.session view)
   =/  config  (active:routing view req)
   =/  request-id  next-req.session
   =.  next-req.session  +(request-id)
@@ -5816,14 +5870,141 @@
       ==
     ==
   =/  reference  (turn-reference sid)
-  =/  last  (last-step:hl %turn log.session)
-  [(snoc cards (llm-card sid request-id %turn view(config config) (sham log.session) reference last)) session]
+  =/  last  (last-step:hl %turn log.session bounds)
+  =?  step-grants  last  (wrapped-now sid log.session bounds)
+  [(snoc cards (llm-card sid request-id %turn view(config config) (sham log.session) reference last)) session step-grants]
 ++  provider-key
   |=  provider=@t
   ^-  @t
   =/  stored=@t  (key:auth provider-keys provider)
   ?:  !=('' stored)  stored
   ?:(=('openrouter' provider) api-key '')
+::  +turn-cap: the most answers a turn on .view's settings gets. Progress
+::  checks may extend a turn whose own route is OpenRouter. .view is the
+::  turn's frozen primary, and credentials are not read, so neither a
+::  fallback nor a key changed during the turn moves this.
+::
+++  turn-cap
+  |=  =view:h
+  ^-  @ud
+  (cap:hg =('openrouter' (provider-for-url:hp url.config.view)))
+::  +held-grant: what .sid's current input has been granted
+::
+++  held-grant
+  |=  [sid=session-id:h log=(list event:h)]
+  ^-  grant:hg
+  (held:hg (~(get by step-grants) sid) (input-of log))
+::  +input-of: the identity of .log's current input. An input recorded
+::  before inputs carried one has the null identity.
+::
+++  input-of
+  |=  log=(list event:h)
+  ^-  input-id:h
+  (fall (bind (current-input:admin log) |=(input=admitted-input:h id.input)) 0v0)
+::  +turn-bounds: the step limits of .sid's turn on .view's settings
+::
+++  turn-bounds
+  |=  [sid=session-id:h log=(list event:h) =view:h]
+  ^-  bounds:hl
+  (bounds:hg (turn-cap view) (held-grant sid log))
+::  +wrapped-now: .step-grants with .sid's last step's request recorded as
+::  sent at .log's count, for a turn progress checks may extend
+::
+++  wrapped-now
+  |=  [sid=session-id:h log=(list event:h) =bounds:hl]
+  ^+  step-grants
+  ?.  (gth cap.bounds max-steps:hl)  step-grants
+  =/  grant  (held-grant sid log)
+  (~(put by step-grants) sid grant(wrapped `(steps-since-input:hl log)))
+++  check-wire
+  |=  [sid=session-id:h input=input-id:h =check:hg]
+  ^-  wire
+  [%decisions `@ta`sid (scot %uv input) (scot %ud at.check) (scot %uv id.check) ~]
+::  +ask-progress: the check for checkpoint .at of .sid's turn, sent with
+::  .req, the request for the answer before it, and .grant awaiting it.
+::  Without an OpenRouter key, or with a digest too long to send, nothing
+::  is sent, and the turn keeps its usual limit.
+::
+++  ask-progress
+  |=  [sid=session-id:h log=(list event:h) req=@ud =grant:hg at=@ud]
+  ^-  [(list card) grant:hg]
+  =/  key  (provider-key 'openrouter')
+  =/  digest  ?:(=('' key) ~ (state:hg log))
+  ?~  digest
+    =/  reason  ?:(=('' key) 'no-key' 'too-large')
+    :_  grant
+    :_  ~
+    %:  tell:observe
+      bowl  sid  %warn  'harness.progress.check'
+      (progress-check:observe at 'none' ~ ~ 'unsent' `reason ~)
+    ==
+  =/  id=@uv  (end [3 8] (shas %harness-progress (jam [eny.bowl sid req at])))
+  =/  =check:hg  [at id now.bowl ~]
+  :_  grant(check `check)
+  :_  ~
+  :*  %pass  (check-wire sid input.grant check)
+      %arvo  %i  %request  (request:hg key u.digest)
+      [0 0]
+  ==
+::  +forget-grant: .step-grants without .sid's, and the card that stops its
+::  check if no answer has come
+::
+++  forget-grant
+  |=  sid=session-id:h
+  ^-  [(list card) _step-grants]
+  =/  entry  (~(get by step-grants) sid)
+  :_  (~(del by step-grants) sid)
+  ?~  entry  ~
+  ?~  check.u.entry  ~
+  ?^  verdict.u.check.u.entry  ~
+  ~[[%pass (check-wire sid input.u.entry u.check.u.entry) %arvo %i %cancel-request ~]]
+::  +handle-decision: the answer to check .id at checkpoint .at for .sid's
+::  input .input. Its usage is counted whatever it says. Its verdict is kept
+::  only for the check that input's turn awaits, and read when the loop
+::  chooses the checkpoint's request; the answer drives nothing.
+::
+++  handle-decision
+  |=  [sid=session-id:h input=input-id:h at=@ud id=@uv response=client-response:iris]
+  ^-  (quip card _state)
+  ?:  ?=(%progress -.response)  `state
+  =/  =answer:decisions  (parse:decisions 'action' response)
+  =.  token-usage
+    (count:token-ledger token-usage now.bowl [input.usage.answer output.usage.answer])
+  =/  verdict  (verdict:hg answer)
+  =/  session  (~(get by sessions) sid)
+  =/  entry  (~(get by step-grants) sid)
+  =/  recorded=(unit [in-time=? =grant:hg])
+    ?.  ?&  ?=(^ session)
+            ?=(^ entry)
+            =(input input.u.entry)
+            =(input (input-of log.u.session))
+            ?=(^ check.u.entry)
+            =(at at.u.check.u.entry)
+        ==
+      ~
+    (record:hg u.entry id &(?=(%& -.verdict) p.verdict))
+  =?  step-grants  ?=(^ recorded)  (~(put by step-grants) sid grant.u.recorded)
+  =/  latency=(unit @dr)
+    ?~  recorded  ~
+    ?~  check.grant.u.recorded  ~
+    `(sub now.bowl sent.u.check.grant.u.recorded)
+  =/  odds
+    %+  bind  (wrap-up-odds:hg answer)
+    |=(odds=@rd (fall (bind (toi:rd (mul:rd odds .~100)) abs:si) 0))
+  :_  state
+  :_  ~
+  %:  tell:observe
+    bowl  sid  ?:(?=(%& -.verdict) %info %warn)  'harness.progress.check'
+    %:  progress-check:observe
+      at
+      ?:(?=(%| -.verdict) 'none' ?:(p.verdict 'continue' 'wrap_up'))
+      odds
+      latency
+      ?~(recorded 'stale' ?:(in-time.u.recorded 'in-time' 'late'))
+      ?:(?=(%| -.verdict) `p.verdict ~)
+      cost.usage.answer
+    ==
+  ==
 ++  refresh-model-config
   |=  config=config:h
   ^-  (list card)
@@ -6064,6 +6245,7 @@
     ?^  refused
       =.  unseen  (~(put by unseen) sid u.refused)
       =/  retry  (retry-without-images sid session req)
+      =.  step-grants  step-grants.retry
       [cards.retry state(sessions (~(put by sessions) sid session.retry))]
     ::  No failover after user-visible output, explicit cancellation, or a
     ::  semantic completion. Each attempt gets a fresh fenced request ID.
@@ -6080,6 +6262,7 @@
         ~
       (try-fallback sid session req kind)
     ?^  fallback
+      =.  step-grants  step-grants.u.fallback
       [cards.u.fallback state(sessions (~(put by sessions) sid session.u.fallback))]
     =/  recover=?
       ?&  =(%turn kind)
@@ -6946,6 +7129,7 @@
   =.  search-requests  search-requests.result
   =.  knowledge  knowledge.result
   =.  owner-timezone  owner-timezone.result
+  =.  step-grants  step-grants.result
   =.  sessions  (~(put by sessions) sid session.result)
   =?  browser-images  (~(has by browser-images) sid)
     =/  view  (replay log.session.result)

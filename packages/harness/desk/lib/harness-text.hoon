@@ -55,4 +55,49 @@
   =/  next-byte=@ud  (cut 3 [cap 1] text)
   ?:  &((gte next-byte 128) (lth next-byte 192))  $(cap (dec cap))
   (end [3 cap] text)
+::  +decoded: the characters of .text, each byte of a malformed UTF-8
+::  sequence a replacement character
+::
+::    Another ship may send malformed text, which the standard decoder
+::    crashes on. Each well-formed sequence is one character, as a client's
+::    decoder reads it, and each stray byte one more, so a bound counted on
+::    these characters holds for what the client shows.
+::
+++  decoded
+  |=  text=@t
+  ^-  (list @c)
+  =/  len  (met 3 text)
+  =|  [at=@ud out=(list @c)]
+  |-  ^-  (list @c)
+  ?:  =(at len)  (flop out)
+  =/  lead  (cut 3 [at 1] text)
+  ?:  (lth lead 0x80)  $(at +(at), out [^-(@c lead) out])
+  ::  Each lead byte's count of continuation bytes, and the range its first
+  ::  one must fall in, as UTF-8 forbids overlong forms and surrogates
+  =/  more=@ud
+    ?:  (lth lead 0xc2)  0
+    ?:  (lth lead 0xe0)  1
+    ?:  (lth lead 0xf0)  2
+    ?:  (lte lead 0xf4)  3
+    0
+  =/  low  ?:(=(0xe0 lead) 0xa0 ?:(=(0xf0 lead) 0x90 0x80))
+  =/  high  ?:(=(0xed lead) 0x9f ?:(=(0xf4 lead) 0x8f 0xbf))
+  =/  valid=?
+    ?&  !=(0 more)
+        (lth (add at more) len)
+        =/  n=@ud  1
+        |-  ^-  ?
+        ?:  (gth n more)  &
+        =/  byte  (cut 3 [(add at n) 1] text)
+        ?&  (gte byte ?:(=(1 n) low 0x80))
+            (lte byte ?:(=(1 n) high 0xbf))
+            $(n +(n))
+        ==
+    ==
+  ?.  valid  $(at +(at), out [^-(@c ^-(@ 0xfffd)) out])
+  =/  code  (dis lead (dec (bex (sub 6 more))))
+  =/  n=@ud  1
+  |-  ^-  (list @c)
+  ?:  (gth n more)  ^$(at (add at +(more)), out [^-(@c code) out])
+  $(n +(n), code (add (lsh [0 6] code) (dis 0x3f (cut 3 [(add at n) 1] text))))
 --
