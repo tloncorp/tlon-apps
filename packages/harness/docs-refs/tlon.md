@@ -470,9 +470,12 @@ the owner to change the privacy setting. `/model default` says when it turns
 off zero data retention a conversation had on itself.
 
 Replies describe provider failures without exposing raw errors publicly.
-When the loop guard stops a turn, after four failed tool calls in a row or 24
-model turns without an answer, the reply says the bot stopped and asks for a
-new message. Open the Harness conversation for details. For a `401`, check that conversation's
+After 48 model turns without an answer, the model is asked once more to answer
+from what it has gathered, without tools, and to say what is unfinished; that
+answer is the reply. When the loop guard stops a turn, after four failed tool
+calls in a row or when that final answer calls a tool anyway, the reply says the
+bot stopped and asks for a new message. On a connected runner, the final request
+stops the ship's tools but not the coding agent's own. Open the Harness conversation for details. For a `401`, check that conversation's
 endpoint and credential. Refreshing the page does not retry inference.
 A message whose request is too large for the model and cannot be made to fit
 usually gets one reply saying it was left out; the next message is answered
@@ -958,9 +961,9 @@ hand handles no message from its own ship.
   catch-up finds that message first and carries out an `/allow` only when
   the conversation the message is admitted to (a thread reply's thread, for
   one) has room in the head's queues, eight inputs per conversation and 128
-  across the head, as it admits a message only then, and otherwise waits
-  before it and tries again. An `/allow` with nothing to hand on does not
-  wait. If the ship wrote several times,
+  across the head, as it admits a message only then, and otherwise holds the
+  global cursor before it and tries again. An `/allow` with nothing to hand on
+  does not wait. If the ship wrote several times,
   only the newest is answered; if the newest was deleted, is too long for
   the bot to take, or is itself an approval command, which is the owner's alone, or the bot has left the
   channel, or the ship is blocked on Tlon since it wrote, nothing is. A grant made by a settings save, `/reject`
@@ -1087,11 +1090,15 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
   it holds a message that would start a turn: the owner's command is carried
   out at once when the owner's DM's queue is full, and when the adapter's
   64 jobs are, provided it is the next Activity event. An approval command
-  behind another message still waits for that message, which catch-up does
-  not pass. `/allow` with a message waiting on its request is the
-  exception: it answers that message, which a full queue would refuse
-  behind the cutoff the grant moves, so it waits for room as that message
-  would. An `/allow` with nothing to hand on passes like the others.
+  behind a global hold still waits for that hold, which catch-up does not
+  pass; a command in a conversation deferred on its own per-conversation limit
+  runs at once without waiting for that conversation's deferred messages,
+  and approval commands are never replayed when a deferred conversation drains.
+  `/allow` with a message waiting on its request is the exception: it answers
+  that message, which a full queue would refuse behind the cutoff the grant
+  moves, so it holds the global cursor until that conversation has room (or
+  until the waiting message is gone, when it runs as an `/allow` with nothing
+  to hand on). An `/allow` with nothing to hand on passes like the others.
 
 An invitation to a group from a ship that is not the owner and is on neither
 ship-wide list opens a group invite request, as OpenClaw's does, instead of
@@ -1267,8 +1274,9 @@ approval commands above, with these differences.
   in a row in one conversation without writing gets no turn for the fourth.
   Like a run of bots' messages, it is read from the 128-entry feed. A
   reaction never waits for room: when its conversation, the admission queue
-  or the hand ledger is full, or its conversation's first route is still
-  being set up, it is dropped and Activity reading moves on.
+  or the hand ledger is full, its conversation has deferred messages, or its
+  conversation's first route is still being set up, it is dropped and Activity
+  reading moves on.
 - A per-place grant lets a ship that is on neither ship-wide list (trusted
   or allowed) talk to the bot in one place: its DM with the bot, or one
   channel, which includes that channel's threads. There it gives the same as
@@ -1353,9 +1361,9 @@ approval commands above, with these differences.
   app's bot settings screen writes a `mentions` rule for each channel it adds,
   and turns a removed channel `off`, so it cannot return a channel to having no
   rule. A post heard only this way never waits for room: when its
-  conversation, the admission queue or the hand ledger is full, or its
-  conversation's first route is still being set up, it is dropped and Activity
-  reading moves on.
+  conversation, the admission queue or the hand ledger is full, its
+  conversation has a deferred backlog, or its conversation's first route is
+  still being set up, it is dropped and Activity reading moves on.
 - A channel message heard without a mention, by the owner rule or in a
   channel whose rule is `all`, may be left unanswered, and so may a reaction,
   in a channel or a DM. A chat message from
@@ -1824,27 +1832,45 @@ and Steward runs. Status exposes `deliveryMode: "events"`, `headConnected`,
 Messenger), and nullable `maintenanceWake` and `leaseRenewal`; `connected`
 continues to describe the Activity subscription.
 
-Activity catch-up uses a durable native ingestion-time cursor. Each turn walks
-at most 16 selected events plus one lookahead in the current native ordered
-tree; it does not serialize or convert the whole feed. Recovery starts on
-reconnection, then uses bounded wakes only while behind. It pauses before
-advancing past an input when the adapter or head waiting queue lacks room,
-counting in-flight admissions as reservations. Current actor/channel cutoffs,
-mentions and grants still apply. The normal source-event identity prevents
-re-admission across restart; quoted messages and new nonconversational Activity
-variants do not acquire command authority.
+Activity catch-up uses a durable native ingestion-time cursor
+(`activityThrough`) plus per-conversation deferred ranges. Each wake is
+bounded in the current native ordered tree without serializing or converting
+the whole feed: it drains deferred conversations first (at most 8 admissions
+and 64 inspected rows shared across all deferred conversations), then walks the
+global frontier for the remaining budget (at least 8 and at most 16 frontier
+rows, plus one lookahead). Recovery starts on reconnection, then uses bounded
+wakes only while behind or while any conversation is deferred. Catch-up pauses
+the global cursor when the adapter's 64-job limit or the head's 128-input queue
+limit lacks room (counting in-flight admissions as reservations), or for an
+`/allow` with a waiting message whose target conversation lacks room. When a
+single conversation lacks room on its own limit (8 waiting turns, or its first
+route still being set up), catch-up records a deferred range for that
+conversation (from before its first deferred event through its latest deferred
+event) and advances the global cursor past it so other conversations keep
+reading without delay. Further messages for that deferred conversation extend
+its range, are skipped by the global walk, and are drained in chronological
+order once that conversation has room; its entry retires as soon as draining
+passes its latest deferred event, without scanning unrelated events past it.
+Deferred addressed messages that still qualify when drained are admitted in
+order without loss or duplication (reactions, posts heard only by the owner
+rule, and messages excluded by later cutoffs or revocations are dropped, and
+approval commands are never replayed). Current
+actor/channel cutoffs, mentions and grants still apply. The normal source-event
+identity prevents re-admission across restart; quoted messages and new
+nonconversational Activity variants do not acquire command authority.
 
 The cursor recovers events still retained by native Activity, not deleted or
 expired native history. Initial activation sets an admission cutoff rather
 than answering all historical messages. When the hand ledger refuses a
 message's binding or observation, the adapter ends that admission in the same
-event, so a conversation the ledger cannot accept does not hold the cursor for
-the others. When the head refuses a step of a conversation's route setup, its
-waiting messages end the same way and the conversation's route is dropped, so
-its next message starts a new setup. A setup waiting on a stopped head resumes
-on reconnection instead, and a create the head refuses because the session
-already exists restarts the setup while the messages wait. `activityThrough` and `catchingUp` expose the checkpoint and whether
-more work remains.
+event, so refused messages do not wedge that conversation's queue or exhaust
+the adapter's 64-job limit. When the head refuses a step of a conversation's
+route setup, its waiting messages end the same way and the conversation's route
+is dropped, so its next message starts a new setup. A setup waiting on a
+stopped head resumes on reconnection instead, and a create the head refuses
+because the session already exists restarts the setup while the messages wait.
+`activityThrough` exposes the global checkpoint, and `catchingUp` reports
+whether more frontier or deferred work remains.
 
 ### Upgrading to shared channel conversations
 
@@ -2345,6 +2371,15 @@ sentence and the conversation's saved instructions do not, and that
 `harness/tlon/channel/configure` with a
 `mentions` rule changes only that channel, after which the owner needs a mention
 and the guest is still answered. It restores defaults and policy; messages remain.
+
+`tests-js/tlon-deferred-queue-conformance.mjs` runs on the same three ships:
+with the model held, the guest sends 12 mentions in `TEST_NEST` so the head's
+8-input per-conversation queue fills and overflows into `deferred`; while
+`TEST_NEST` is still held, the owner sends a DM and a mention in a second
+channel (both answered without waiting) and the guest sends 2 more mentions in
+`TEST_NEST`; after releasing the model, all 14 mentions are answered once each
+in posted order and `catchingUp` returns to `false`. It restores defaults and
+policy; messages remain.
 
 `tests-js/tlon-owner-settings-conformance.mjs` checks on two ships that the
 peer, while it owns the bot, saves a memory and changes the model in its DM,

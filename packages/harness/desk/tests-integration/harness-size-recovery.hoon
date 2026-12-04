@@ -4,9 +4,10 @@
 /-  h=harness, *harness-store, renew=harness-oauth, ac=acp, r=harness-runner
 /+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
     failure=harness-failure, context=harness-context, pw=harness-provider-wire,
-    lcm=harness-lcm, hs=harness-session
+    lcm=harness-lcm, hs=harness-session, hp=harness-provider
 /=  head  /app/harness
 /=  seed  /tests/harness-runner
+/=  guards  /tests/harness-failure
 |%
 ++  setup
   |=  saved=current-state
@@ -1092,4 +1093,98 @@
   ;<  ~  bind:m  (ex-equal !>((boundaries:context items.view)) !>(`(list @ud)`~))
   %+  ex-equal  !>(reason.i.log)
   !>((overflow:hl 'A complete exchange or tool batch exceeds the compaction input budget.'))
+::  The long exchange, then a turn one step short of the step limit whose
+::  last request is in flight: every earlier answer called current_time and
+::  has its result.
+::
+++  near-the-limit
+  ^-  current-state
+  =/  s  long-history
+  =/  last  max-steps:hl
+  =/  log=(list event:h)
+    :*  [%llm-routed last config]
+        [%llm-requested last %turn]
+        %+  weld  (rounds:guards (dec last) 'current_time' 'ok')
+        log:(~(got by sessions.s) 'fixture')
+    ==
+  s(sessions (my ~[['fixture' [log +(last)]]]))
+::  An answer to the in-flight request: a current_time call, its prompt
+::  reported at .prompt tokens.
+::
+++  last-call
+  |=  prompt=@ud
+  ^-  client-response:iris
+  %+  reply  200
+  %+  rap  3
+  :~  '{"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"last","type":"function","function":{"name":"current_time","arguments":"{}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":'
+      (crip (a-co:co prompt))
+      ',"completion_tokens":1}}'
+  ==
+++  limit-wire
+  ^-  wire
+  [%llm 'fixture' (scot %ud max-steps:hl) %turn ~]
+::  Whether .c is a request at a turn's last step
+::
+++  is-last
+  |=  c=http-card:renew
+  ^-  ?
+  =/  messages  (need (get:pw (body c) 'messages'))
+  ?>  ?=(%a -.messages)
+  ?&  =(`[%s 'none'] (get:pw (body c) 'tool_choice'))
+      =(last-note:hp (str:pw (rear p.messages) 'content'))
+  ==
+::  A compaction the context budget starts after the last tool round leaves
+::  the step count as it was, so the request after it is the last step.
+::
+++  test-a-compaction-before-the-last-step-keeps-it-the-last-step
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup near-the-limit)
+  ;<  compacting=(list card)  bind:m
+    (do-arvo limit-wire [%iris %http-response (last-call 790.000)])
+  ;<  ~  bind:m  (ex-equal !>((turn (requests compacting) kind)) !>(~['compaction']))
+  ;<  sent=(list card)  bind:m
+    (respond (snag 0 (requests compacting)) (answer 'Short checkpoint.'))
+  ;<  log=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (ex-equal !>((counted log %checkpoint-completed)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((turn (requests sent) kind)) !>(~['turn']))
+  (ex-equal !>((is-last (snag 0 (requests sent)))) !>(&))
+::  A size rejection of the last step's request is recovered from like any
+::  other, and the request sent again is still the last step.
+::
+++  test-a-size-rejection-at-the-last-step-retries-the-last-step
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup near-the-limit)
+  ;<  sent=(list card)  bind:m
+    (do-arvo limit-wire [%iris %http-response (last-call 4)])
+  =/  last  (snag 0 (requests sent))
+  ;<  ~  bind:m  (ex-equal !>((is-last last)) !>(&))
+  ;<  compacting=(list card)  bind:m  (respond last too-large)
+  ;<  ~  bind:m  (ex-equal !>((turn (requests compacting) kind)) !>(~['compaction']))
+  ;<  retried=(list card)  bind:m
+    (respond (snag 0 (requests compacting)) (answer 'Short checkpoint.'))
+  =/  again  (snag 0 (requests retried))
+  ;<  ~  bind:m  (ex-equal !>((is-last again)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lth (size again) (size last))) !>(&))
+  ;<  *  bind:m  (respond again (answer 'Here is what I found.'))
+  ;<  log=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (ex-equal !>((counted log %halted)) !>(0))
+  (ex-equal !>((last-item log)) !>(`item:h`[%assistant 'Here is what I found.' ~]))
+::  A fallback model asked in place of the last step's model gets the last
+::  step's request.
+::
+++  test-a-fallback-of-the-last-step-is-the-last-step
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (setup near-the-limit)
+  ;<  sent=(list card)  bind:m
+    (do-arvo limit-wire [%iris %http-response (last-call 4)])
+  ;<  backup=(list card)  bind:m  (respond (snag 0 (requests sent)) unavailable)
+  =/  fallback  (snag 0 (requests backup))
+  ;<  ~  bind:m  (ex-equal !>((model fallback)) !>('backup'))
+  (ex-equal !>((is-last fallback)) !>(&))
 --

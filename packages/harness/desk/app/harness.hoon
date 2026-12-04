@@ -2948,7 +2948,7 @@
   =/  request  (request:memory-capture reach knowledge plan)
   ?:  (gth (estimate:hp request %memory ~ ~) (input-budget:context max-context.config))
     (memory-finished | 'Memory evidence exceeds the summary model input budget.' [0 0])
-  [~[(llm-card sid.job id %memory request (sham plan) ~)] state]
+  [~[(llm-card sid.job id %memory request (sham plan) ~ |)] state]
 ++  memory-finished
   |=  [retry=? status=@t usage=usage:h]
   ^-  (quip card _state)
@@ -5405,7 +5405,8 @@
       [cards session skills staged search-requests knowledge owner-timezone]
     ?-  -.u.decision
         %tools
-      =/  batch  (roll calls.u.decision (execute-tool view))
+      =/  batch
+        (roll calls.u.decision (execute-tool view (steps-since-input:hl log.session)))
       =.  skills  skills.batch
       =.  staged  staged.batch
       =.  search-requests  search-requests.batch
@@ -5434,7 +5435,7 @@
   ::  identity and return cards; their results enter through another event.
   ::
   ++  execute-tool
-    |=  =view:h
+    |=  [=view:h since=@ud]
     |:  [ call=*tool-call:h
           batch=[ events=*(list event:h)
                   cards=*(list card)
@@ -5447,6 +5448,10 @@
         ]
     ^+  batch
     |^
+      ::  A turn's last step may not call tools; a call it makes anyway is
+      ::  answered, not run, and the loop guard then halts the turn.
+      ?:  (gth since max-steps:hl)
+        (complete 'rejected: this turn reached its step limit, so the call was not run')
       ?.  (call-granted:ht call tools.config.view)
         (complete 'rejected: tool is not granted for this session')
       ?:  =('current_time' name.call)
@@ -5686,7 +5691,7 @@
     ?~  capture  (~(del by compactions.maintenance.knowledge) sid)
     (~(put by compactions.maintenance.knowledge) sid u.capture)
   :_  [session knowledge]
-  :+  (llm-card sid req %compaction request checkpoint ~)
+  :+  (llm-card sid req %compaction request checkpoint ~ |)
     :*  %pass  `wire`[%compact-timeout `@ta`sid (scot %ud req) (scot %uv checkpoint) ~]
         %arvo  %b  %wait  (add now.bowl ~m3)
     ==
@@ -5745,7 +5750,8 @@
   =.  next-req.session  +(req)
   =^  recorded  session
     (record-all sid session ~[[%llm-requested req kind] [%llm-routed req config.view]])
-  [(snoc recorded (llm-card sid req kind view (sham log.session) reference)) session]
+  =/  last  (last-step:hl kind log.session)
+  [(snoc recorded (llm-card sid req kind view (sham log.session) reference last)) session]
 ++  next-fallback
   |=  $:  sid=session-id:h  view=view:h  kind=request-kind:h  config=config:h
           reference=(unit @t)
@@ -5796,7 +5802,8 @@
     :*  %pass  `wire`[%compact-timeout `@ta`sid (scot %ud request-id) (scot %uv checkpoint) ~]
         %arvo  %b  %wait  (add now.bowl ~m3)
     ==
-  `[(snoc cards (llm-card sid request-id kind candidate checkpoint reference)) session]
+  =/  last  (last-step:hl kind log.session)
+  `[(snoc cards (llm-card sid request-id kind candidate checkpoint reference last)) session]
 ::  +retry-without-images: a provider that cannot fetch or read a turn's
 ::  image, or a model that takes none, refuses the whole request, so the
 ::  turn is asked once more on the same route without its images, once
@@ -5911,9 +5918,11 @@
       %arvo  %i  %request  [%'GET' url headers ~]  *outbound-config:iris
   ==
 ::
+::  .last is +last-step:hl for the request.
+::
 ++  llm-card
   |=  $:  sid=session-id:h  req=@ud  kind=request-kind:h  =view:h  checkpoint=@uvH
-          reference=(unit @t)
+          reference=(unit @t)  last=?
       ==
   ^-  card
   ::  The Tlon hand may leave a channel message heard without a mention, or
@@ -5959,7 +5968,7 @@
       `(request-data:memory-capture (memory-reach sid) knowledge u.capture)
     %:  payload-with-images:hp
       view  kind  (skills-visible sid skills)  evidence  unaddressed  reference
-      !(images-refused sid)
+      !(images-refused sid)  last
     ==
   =?  payload  =(%turn kind)
     (attach-browser-image sid config.view payload)

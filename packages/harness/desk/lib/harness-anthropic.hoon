@@ -38,6 +38,8 @@
     ==
   =/  cache  (get:w chat 'cache_control')
   =?  base  ?=(^ cache)  (put:w base 'cache_control' u.cache)
+  =?  base  =(`[%s 'none'] (get:w chat 'tool_choice'))
+    (put:w base 'tool_choice' (pairs:enjs:format ~[['type' %s 'none']]))
   =/  tools  (get:w chat 'tools')
   ?.  ?=([~ %a *] tools)  base
   %^  put:w  base  'tools'
