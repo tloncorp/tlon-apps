@@ -509,6 +509,15 @@ fact makes it private, and the reply says so. They survive compaction and
 reloads. Forgetting leaves historical copies. See
 [who sees a fact](context-and-memory.md#who-sees-a-fact).
 
+### Owner proactivity
+
+Unless they send `/proactive off` in their DM, the owner's DM is reviewed
+hourly once the reviewer wording is installed. For it the hand notes, without
+text, posts in joined channels and group DMs that name the owner or reply to
+the owner's post, and reads the newest DM messages and those posts back for
+the head. The one message a review may select is delivered to that DM as a
+literal notification. See [owner proactivity](proactivity.md).
+
 ### One companion, scoped conversations
 
 The ship is the companion's identity. Contacts supplies its name and avatar;

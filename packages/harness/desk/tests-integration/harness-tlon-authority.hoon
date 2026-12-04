@@ -368,6 +368,7 @@
       `!>(~(key by seats.group))
     ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] group]]))
     ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
+    ?:  ?=([%gx @ %harness @ %proactive-owner %noun ~] path)  `!>(`(unit @p)`~)
     ::  Local %channels holds the channel but not the message, so no author
     ::  is known.
     ?:  ?=([%gx @ %channels @ %v4 %chat %'~lux' %test %posts *] path)

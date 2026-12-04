@@ -213,6 +213,7 @@
     ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(stream)
     ?:  ?=([%gx @ %harness @ %hand-state %noun ~] path)  `!>(*state:hh)
     ?:  ?=([%gx @ %harness @ %cron-session @ %noun ~] path)  `!>(~)
+    ?:  ?=([%gx @ %harness @ %proactive-owner %noun ~] path)  `!>(`(unit @p)`~)
     ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
     ?:  ?=([%gx @ %harness @ %defaults %json ~] path)  `!>(defaults)
     ~
@@ -586,6 +587,7 @@
   ?:  ?=([%gx @ %harness @ %hand-state %noun ~] path)  `!>(*state:hh)
   ?:  ?=([%gx @ %harness @ %hand-index %noun ~] path)  `!>(*index:hh)
   ?:  ?=([%gx @ %harness @ %cron-session @ %noun ~] path)  `!>(~)
+  ?:  ?=([%gx @ %harness @ %proactive-owner %noun ~] path)  `!>(`(unit @p)`~)
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
   ?:  ?=([%gx @ %harness @ %defaults %json ~] path)  `!>(defaults)
   ~

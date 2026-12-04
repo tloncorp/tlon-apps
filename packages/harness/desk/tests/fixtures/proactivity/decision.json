@@ -1,0 +1,22 @@
+{
+  "select": {
+    "text": "The venue comparison you asked for is ready: Harbor Hall is 18% cheaper, and Lakeside includes catering. Want it in Friday's review notes?",
+    "cites": ["task:venue-compare/0v1a.2b3c4"],
+    "timing": "It finished this evening and the review is Friday morning, so tomorrow is the last easy chance to add it."
+  },
+  "holds": [
+    {
+      "item": "dm:~nec/~2026.02.20..09.00.00",
+      "what": "The owner asked to be reminded on Friday to book the caterer.",
+      "reason": "Not due until Friday morning.",
+      "check": "2026-03-13T14:00:00Z"
+    },
+    {
+      "item": "post:chat/~lux/plans/~2026.03.11..22.00.00",
+      "what": "A teammate's question in the planning channel: the headcount for Friday.",
+      "reason": "A headcount question for the owner; look again tomorrow to see whether they answered.",
+      "check": "2026-03-12T15:00:00Z"
+    }
+  ],
+  "reason": "One finished result the owner asked for, and one open question from the planning channel."
+}

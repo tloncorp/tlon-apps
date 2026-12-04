@@ -885,4 +885,66 @@
       ==
     --
   --
+::  The types state-6 adds: owner proactivity.
+++  v5
+  |%
+  ++  pv
+    |%
+    +$  hold  [item=@t what=@t reason=@t check=@da]
+    +$  select  [text=@t cites=(list @t) timing=@t]
+    +$  outcome  ?(%selected %quiet %invalid %failed)
+    +$  decision
+      $:  at=@da
+          =outcome
+          wording=@uvH
+          select=(unit select)
+          reason=@t
+          dropped=@ud
+      ==
+    +$  origin  [input=@uv sent=@da text=@t]
+    +$  pending
+      $:  owner=@p
+          hash=@uvH
+          ids=(set @t)
+          wording=@uvH
+          at=@da
+      ==
+    +$  counts
+      $:  messages=@ud
+          tasks=@ud
+          checks=@ud
+          skips=(map @tas @ud)
+          decisions=(map @tas @ud)
+      ==
+    +$  state
+      $:  on=$~(& ?)
+          owner=(unit @p)
+          wording=@t
+          preferences=@t
+          decisions=(list decision)
+          holds=(list hold)
+          reviewed=(unit [hash=@uvH at=@da])
+          pending=(unit pending)
+          due=@da
+          next=@ud
+          origins=(map @t origin)
+          last-task=(unit @uv)
+          waiting=(list waiting)
+          =counts
+      ==
+    +$  key  [id=[p=@p q=@da] time=@da]
+    +$  place
+      $%  [%channel nest=[kind=@tas ship=@p name=@tas]]
+          [%club id=@uv]
+      ==
+    +$  waiting
+      $:  owner=@p
+          =place
+          =key
+          parent=(unit key)
+          at=@da
+          kind=?(%mention %reply)
+      ==
+    --
+  --
 --

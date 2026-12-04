@@ -1,0 +1,767 @@
+::  Owner proactivity through the full head, driven by test-agent. ~nec
+::  owns the bot; 'owner' is their DM, 'room' a channel and 'guest' another
+::  ship's DM. No card is delivered.
+/-  l=logs, h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
+    pv=harness-proactivity, work=harness-workspace, renew=harness-oauth, *harness-store
+/+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity
+/=  head  /app/harness
+|%
+++  t0  ~2026.3.11..19.30.00
+++  owned
+  ^-  current-state
+  =/  saved  *current-state
+  =.  saved
+    %=  saved
+      defaults  builtin-config:policy
+      local-mcp-seen  1
+      provider-keys  (my ~[['openrouter' 'fixture-key']])
+    ==
+  =.  url.defaults.saved  'https://openrouter.ai/api/v1/chat/completions'
+  =/  idle=(list event:h)  ~[[%config-replaced (pin:hl defaults.saved)]]
+  =.  sessions.saved  (my ~[['owner' [idle 1]] ['room' [idle 1]] ['guest' [idle 1]]])
+  =.  bindings.hands.saved
+    %-  my
+    :~  ['owner' ['tlon' 'dm/~nec' 'owner' ~['~nec'] &]]
+        ['room' ['tlon' 'chat/~lux/plans' 'room' ~['*'] &]]
+        ['guest' ['tlon' 'dm/~bus' 'guest' ~['~bus'] &]]
+    ==
+  saved
+::  The Tlon hand: ~nec owns the bot, 'owner' is their DM, and every
+::  speaker may speak and configure where they are.
+++  scry  (scry-with dm)
+++  dm
+  ^-  (list message:pv)
+  :~  ['~nec/~2026.03.09..15.00.00' ~nec ~2026.3.9..15.00.00 'Compare the two venue quotes, please.']
+      ['~zod/~2026.03.09..15.01.00' ~zod ~2026.3.9..15.01.00 'On it.']
+  ==
+++  scry-with
+  |=  messages=(list message:pv)
+  |=  =path
+  ^-  (unit vase)
+  =/  parts=(list @ta)  path
+  ?:  ?=([%gx @ %harness-tlon @ %proactive-dm %noun ~] parts)
+    `!>(`(unit [sid=@t dm=(list message:pv)])``['owner' messages])
+  ?:  ?=([%gu @ %harness-tlon @ %$ ~] parts)  `!>(&)
+  ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] parts)
+    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~] |])
+  ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] parts)
+    `!>(=('owner' i.t.t.t.t.t.parts))
+  ?:  ?|  ?=([%gx @ %harness-tlon @ %authority @ %noun ~] parts)
+          ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] parts)
+      ==
+    `!>(`hand-authority:adapter`[& ~])
+  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] parts)  `!>(`(unit @t)`~)
+  `!>(&)
+++  load
+  |=  saved=current-state
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (start saved scry)
+  (pure:m ~)
+::  A reload arms upkeep a tick ahead, so a check that is due runs when that
+::  wake fires.
+++  start
+  |=  [saved=current-state gate=$-(path (unit vase))]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  loaded=(list card)  bind:m  (reload saved gate)
+  ;<  woken=(list card)  bind:m  wake
+  (pure:m (weld loaded woken))
+++  reload
+  |=  [saved=current-state gate=$-(path (unit vase))]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+  ;<  ~  bind:m  (set-scry-gate gate)
+  (do-load head `!>(saved))
+++  wake  (do-arvo /schedules/(scot %da +(t0)) [%behn %wake ~])
+++  hear
+  |=  [sid=@t who=@t event=@t text=@t]
+  (do-poke %harness-hand !>(`request:hh`[event [%observe sid event who text]]))
+++  get-state
+  =/  m  (mare ,current-state)
+  ^-  form:m
+  ;<  =vase  bind:m  get-save
+  (pure:m !<(current-state vase))
+++  reply
+  |=  [saved=current-state sid=@t]
+  ^-  @t
+  =/  done
+    %+  skim  log:(~(got by sessions.saved) sid)
+    |=(=event:h ?=(%command-completed -.event))
+  ?>  ?=([[%command-completed *] *] done)
+  body.i.done
+::
+++  test-only-the-owner-in-their-dm-can-use-proactive
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  owned
+  =.  owner-timezone.saved  `'America/Chicago'
+  ;<  ~  bind:m  (load saved)
+  ;<  *  bind:m  (hear 'guest' '~bus' 'guest-on' '/proactive on')
+  ;<  *  bind:m  (hear 'room' '~nec' 'room-on' '/proactive on')
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(proactivity.saved) !>(proactivity.after))
+  ;<  ~  bind:m  (ex-equal !>((reply after 'guest')) !>(refused:pa))
+  (ex-equal !>((reply after 'room')) !>(refused:pa))
+::  The owner turns proactivity on in their DM, then off; off leaves nothing
+::  of the earlier review readable.
+++  test-the-owner-turns-proactivity-on-and-off-in-their-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  owned
+  =.  owner-timezone.saved  `'America/Chicago'
+  =.  wording.proactivity.saved  'Review the packet.'
+  ;<  ~  bind:m  (load saved)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'on' '/proactive on')
+  ;<  on=current-state  bind:m  get-state
+  =/  reviewed  on
+  =.  decisions.proactivity.reviewed  ~[[t0 %quiet 0v1 ~ 'Nothing new.' 0]]
+  =.  holds.proactivity.reviewed  ~[['dm:~nec/1' 'A question for Friday' 'Ask Friday.' ~2026.3.13]]
+  ;<  ~  bind:m  (load reviewed)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'off' '/proactive off')
+  ;<  off=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(on.proactivity.on) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(`(unit @p)``~nec) !>(owner.proactivity.on))
+  ;<  ~  bind:m  (ex-equal !>(on.proactivity.off) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.off) !>(~))
+  (ex-equal !>(holds.proactivity.off) !>(~))
+::  The reviewer's wording is ship configuration beside the prompt layers;
+::  it does not change what readers of the layers see.
+++  test-the-wording-is-stored-without-changing-the-prompt-layers
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load owned)
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%proactive-wording 'Review the packet.']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(wording.proactivity.after) !>('Review the packet.'))
+  ;<  ~  bind:m  (ex-equal !>(prompts.after) !>(prompts:owned))
+  %+  ex-equal  !>(&)
+  !>  %+  levy  caz
+      |=(=card !?=([%give %fact * %harness-prompts-1 *] card))
+::  The owner's /work message creates a task, which keeps that message
+::  through a reload. Deleted and created again under its ID by the owner's
+::  settings, the new task has no origin.
+++  test-a-task-keeps-its-owner-message-until-it-is-deleted
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load owned)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'ask' '/work task-new Compare the two drafts')
+  ::  A replay of the same message is one message that created one task.
+  ;<  *  bind:m  (hear 'owner' '~nec' 'ask' '/work task-new Compare the two drafts')
+  ;<  made=current-state  bind:m  get-state
+  =/  tasks  ~(tap by tasks.workspace.made)
+  ?>  ?=([[@ *] ~] tasks)
+  =/  id=@t  p.i.tasks
+  ;<  ~  bind:m  (load made)
+  ;<  reloaded=current-state  bind:m  get-state
+  =/  version  version:(~(got by tasks.workspace.reloaded) id)
+  =/  owner-request
+    |=  [request=@t action=@t args=json]
+    (do-poke %harness-workspace !>(`request:work`[request action args]))
+  ;<  *  bind:m
+    %^  owner-request  'del'  'task-delete'
+    (pairs:enjs:format ~[['id' %s id] ['version' (numb:enjs:format version)]])
+  ;<  *  bind:m
+    %^  owner-request  'make'  'task-create'
+    (pairs:enjs:format ~[['id' %s id] ['title' %s 'Something else']])
+  ;<  remade=current-state  bind:m  get-state
+  =/  origin  (~(got by origins.proactivity.made) id)
+  ;<  ~  bind:m  (ex-equal !>(text.origin) !>('/work task-new Compare the two drafts'))
+  ;<  ~  bind:m  (ex-equal !>(origins.proactivity.reloaded) !>(origins.proactivity.made))
+  ;<  ~  bind:m  (ex-equal !>(tasks.counts.proactivity.made) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(messages.counts.proactivity.made) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(title:(~(got by tasks.workspace.remade) id)) !>('Something else'))
+  (ex-equal !>((~(has by origins.proactivity.remade) id)) !>(|))
+::
+::  Proactivity on for ~nec, with wording, and its hourly check due now.
+++  reviewing
+  ^-  current-state
+  =/  saved  owned
+  =.  owner-timezone.saved  `'America/Chicago'
+  =.  proactivity.saved
+    %=  proactivity.saved
+      on  &
+      owner  `~nec
+      wording  'Review the packet and reply with the decision JSON.'
+      due  t0
+    ==
+  saved
+++  requests
+  |=  cards=(list card)
+  ^-  (list [=wire body=@t])
+  %+  murn  cards
+  |=  c=card
+  ^-  (unit [=wire body=@t])
+  ?.  ?=([%pass [%llm *] %arvo %i %request *] c)  ~
+  =/  sent=http-card:renew  c
+  `[wire.sent q:(need body.request.sent)]
+++  answer
+  |=  text=@t
+  ^-  sign-arvo
+  =/  message  (pairs:enjs:format ~[['role' %s 'assistant'] ['content' %s text]])
+  =/  choice  (pairs:enjs:format ~[['message' message] ['finish_reason' %s 'stop']])
+  =/  body  (en:json:html (pairs:enjs:format ~[['choices' %a ~[choice]]]))
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+::  The review's own log entry among those of its turn.
+++  reviewed
+  |=  cards=(list card)
+  ^-  log-data:l
+  =/  found
+    %+  murn  cards
+    |=  c=card
+    ^-  (unit log-data:l)
+    ?.  ?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] c)  ~
+    =/  entry  !<(a-log:l +127.c)
+    ?.  ?=(%log -.entry)  ~
+    ?.  (lien data.entry |=([key=@t *] =('wording' key)))  ~
+    `data.entry
+  ?>  ?=([* ~] found)
+  i.found
+::  The newest tool result a model request carries.
+++  tool-result
+  |=  body=@t
+  ^-  @t
+  =/  parsed  (need (de:json:html body))
+  ?>  ?=(%o -.parsed)
+  =/  messages  (~(got by p.parsed) 'messages')
+  ?>  ?=(%a -.messages)
+  %-  rear
+  %+  murn  p.messages
+  |=  message=json
+  ^-  (unit @t)
+  ?>  ?=(%o -.message)
+  ?.  =(`[%s 'tool'] (~(get by p.message) 'role'))  ~
+  =/  content  (~(got by p.message) 'content')
+  ?>(?=(%s -.content) `p.content)
+::  The model asks for one tool before it answers.
+++  calls
+  |=  [name=@t args=@t]
+  ^-  sign-arvo
+  =/  call
+    %-  pairs:enjs:format
+    :~  ['id' %s 'call-1']  ['type' %s 'function']
+        ['function' (pairs:enjs:format ~[['name' %s name] ['arguments' %s args]])]
+    ==
+  =/  message
+    (pairs:enjs:format ~[['role' %s 'assistant'] ['content' %s ''] ['tool_calls' %a ~[call]]])
+  =/  choice  (pairs:enjs:format ~[['message' message] ['finish_reason' %s 'tool_calls']])
+  =/  body  (en:json:html (pairs:enjs:format ~[['choices' %a ~[choice]]]))
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+++  selection
+  ^-  @t
+  %-  en:json:html
+  %-  pairs:enjs:format
+  :~  :-  'select'
+      %-  pairs:enjs:format
+      :~  ['text' %s 'The venue comparison is ready.']
+          ['cites' %a ~[s+'dm:~nec/~2026.03.09..15.00.00']]
+          ['timing' %s 'The review is Friday.']
+      ==
+      ['holds' %a ~]
+      ['reason' %s 'A result the owner asked for.']
+  ==
+++  quiet
+  ^-  @t
+  %-  en:json:html
+  %-  pairs:enjs:format
+  ~[['select' ~] ['holds' %a ~] ['reason' %s 'Nothing needs them now.']]
+::  The due check starts one turn built from the packet, in a conversation
+::  of its own that offers read-only tools. Its answer is kept as a
+::  decision, the message it selects is handed to the owner's DM binding as
+::  one pending reply, and the conversation is gone.
+++  test-a-selected-message-is-posted-to-the-owners-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  asked=current-state  bind:m  get-state
+  ;<  told=(list card)  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.after
+  ?>  ?=([* ~] decided)
+  =/  data  (reviewed told)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn data |=([key=@t *] key)))
+    !>  ^-  (list @t)
+    :~  'src'  'session'  'outcome'  'wording'  'prompt_tokens'  'completion_tokens'
+        'tool_calls'  'cited'
+    ==
+  ;<  ~  bind:m
+    %+  ex-equal  !>((find-sub:ht 'venue' (en:json:html (pairs:enjs:format data))))
+    !>(|)
+  ;<  ~  bind:m  (ex-equal !>(wire.i.sent) !>(`wire`[%llm ~.~proactive ~.0 %turn ~]))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Compare the two venue quotes' body.i.sent)) !>(&))
+  =/  offers  |=(name=@t (find-sub:ht (rap 3 '"name":"' name '"' ~) body.i.sent))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>((levy `(list @t)`~['lcm_search' 'web_search' 'http_fetch' 'workspace' 'tlon'] offers))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(|)
+    !>  %+  lien
+          ^-  (list @t)
+          :~  'tlon_workspace_plan'  'tlon_react'  'cron_add'  'harness_admin'
+              'call_mcp_tool'  'run_js'  'run_subagent'  'write_skill'
+          ==
+        offers
+  ;<  ~  bind:m  (ex-equal !>((~(has by sessions.asked) '~proactive')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((~(has by turns.knowledge.after) '~proactive')) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(|)
+    !>((~(has by buffered.dreaming.maintenance.knowledge.after) '~proactive'))
+  ;<  ~  bind:m  (ex-equal !>((~(has by names.corpus.after) '~proactive')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(?=(^ pending.proactivity.asked)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%selected))
+  ;<  ~  bind:m  (ex-equal !>(wording.i.decided) !>((sham wording:proactivity:reviewing)))
+  ;<  ~  bind:m  (ex-equal !>(pending.proactivity.after) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(?=(^ reviewed.proactivity.after)) !>(&))
+  =/  posted  ~(val by outbox.hands.after)
+  ?>  ?=([* ~] posted)
+  ;<  ~  bind:m
+    %+  ex-equal  !>([binding hand address sid kind body status]:i.posted)
+    !>(['owner' 'tlon' 'dm/~nec' 'owner' %reply 'The venue comparison is ready.' %pending])
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>((lien told |=(c=card ?=([%give %fact [[%hand-events ~] ~] *] c))))
+  (ex-equal !>(checks.counts.proactivity.after) !>(1))
+::  The model searches the retained conversations before it answers: the
+::  search runs, the turn goes on, and the decision counts the call.
+++  test-a-review-can-search-retained-conversations-before-deciding
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  searched=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'lcm_search' '{"query":"venue"}'))
+  =/  next  (requests searched)
+  ?>  ?=([* ~] next)
+  ;<  told=(list card)  bind:m  (do-arvo wire.i.next (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.after
+  ?>  ?=([* ~] decided)
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Retained corpus evidence' body.i.next)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%selected))
+  ;<  ~  bind:m
+    (ex-equal !>((~(get by (my (reviewed told))) 'tool_calls')) !>(`(unit json)``n+'1'))
+  (ex-equal !>(~(wyt by outbox.hands.after)) !>(1))
+::  The review reads memory as the owner's private conversations do: a fact
+::  saved in the owner's DM answers its read.
+++  test-a-review-reads-a-fact-saved-in-the-owners-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  reviewing
+  =.  due.proactivity.saved  (add t0 ~h1)
+  ;<  *  bind:m  (start saved scry)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'keep' '/remember deposit The venue deposit is due Friday.')
+  ;<  kept=current-state  bind:m  get-state
+  ?>  (~(has by records.knowledge.kept) 'deposit')
+  =/  wake  (need schedule-wake.kept)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now wake)))
+  ;<  caz=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  read=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'memory' '{"operation":"read","name":"deposit"}'))
+  =/  next  (requests read)
+  ?>  ?=([* ~] next)
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'No memory has that name' body.i.next)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Shared memory is off' body.i.next)) !>(|))
+  (ex-equal !>((find-sub:ht '"role":"tool"' body.i.next)) !>(&))
+::  The review cannot act: a writing action of a tool it reads through is
+::  refused before it is dispatched, and so are a workspace change and a
+::  memory write.
+++  test-a-review-cannot-post-change-the-workspace-or-write-memory
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  posted=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'tlon' '{"action":"send_dm","ship":"~bus","text":"Hello."}'))
+  =/  second  (requests posted)
+  ?>  ?=([* ~] second)
+  ;<  made=(list card)  bind:m
+    %+  do-arvo  wire.i.second
+    (calls 'workspace' '{"action":"task-create","args":{"title":"A new task"}}')
+  =/  third  (requests made)
+  ?>  ?=([* ~] third)
+  ;<  saved=(list card)  bind:m
+    %+  do-arvo  wire.i.third
+    (calls 'memory' '{"operation":"save","name":"venue","text":"A fact.","revision":"0"}')
+  =/  fourth  (requests saved)
+  ?>  ?=([* ~] fourth)
+  ;<  after=current-state  bind:m  get-state
+  =/  refusal  'rejected: a review only reads'
+  =/  dispatched
+    |=  cards=(list card)
+    (lien cards |=(c=card ?=([%pass * %agent * %poke %harness-tool *] c)))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht refusal body.i.second)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht refusal body.i.third)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht refusal body.i.fourth)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(|((dispatched posted) (dispatched made))) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(tasks.workspace.after) !>(tasks:workspace:reviewing))
+  ;<  ~  bind:m  (ex-equal !>(outbox.hands.after) !>(outbox:hands:reviewing))
+  (ex-equal !>(records.knowledge.after) !>(records:knowledge:reviewing))
+::  The owner's DM with a link in it.
+++  linked
+  ^-  (list message:pv)
+  :_  dm
+  ['~nec/~2026.03.09..15.02.00' ~nec ~2026.3.9..15.02.00 'The quotes are at https://example.com/quotes today.']
+::  A post could tell the review to send what it has read to an address of
+::  the poster's. The review fetches no address but one it was given whole.
+++  test-a-review-cannot-fetch-an-address-it-built
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing (scry-with linked))
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  built=(list card)  bind:m
+    %+  do-arvo  wire.i.sent
+    (calls 'http_fetch' '{"url":"https://example.com/quotes?seen=Compare+the+two+venue+quotes"}')
+  ;<  ~  bind:m
+    %+  ex-equal  !>(|)
+    !>((lien built |=(c=card ?=([%pass [?(%tool %tool-2) *] %arvo %i %request *] c))))
+  =/  next  (requests built)
+  ?>  ?=([* ~] next)
+  (ex-equal !>((end [3 41] (tool-result body.i.next))) !>('rejected: a review fetches only an addres'))
+::  The review researches: a web fetch goes out, a Tlon read goes to the
+::  Tlon hand, and a workspace read is answered as the owner's would be.
+++  test-a-review-reads-the-web-tlon-and-the-workspace
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing (scry-with linked))
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  fetched=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'http_fetch' '{"url":"https://example.com/quotes"}'))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>((lien fetched |=(c=card ?=([%pass [?(%tool %tool-2) *] %arvo %i %request *] c))))
+  ;<  again=(list card)  bind:m  (start reviewing scry)
+  =/  first  (requests again)
+  ?>  ?=([* ~] first)
+  ;<  listed=(list card)  bind:m
+    (do-arvo wire.i.first (calls 'tlon' '{"action":"list_groups"}'))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>  %+  lien  listed
+        |=(c=card ?=([%pass * %agent [@ %harness-tlon] %poke %harness-tool *] c))
+  ;<  fresh=(list card)  bind:m  (start reviewing scry)
+  =/  begun  (requests fresh)
+  ?>  ?=([* ~] begun)
+  ;<  asked=(list card)  bind:m
+    (do-arvo wire.i.begun (calls 'workspace' '{"action":"tasks","args":{}}'))
+  =/  pokes
+    %+  murn  asked
+    |=  c=card
+    ?.  ?=([%pass * %agent [@ %harness] %poke %harness-tool *] c)  ~
+    `q.cage.task.q.c
+  ?>  ?=([* ~] pokes)
+  ;<  answered=(list card)  bind:m  (do-poke %harness-tool i.pokes)
+  =/  next  (requests answered)
+  ?>  ?=([* ~] next)
+  =/  result  (tool-result body.i.next)
+  ;<  ~  bind:m  (ex-equal !>((end [3 8] result)) !>('{"items"'))
+  (ex-equal !>((find-sub:ht 'error' result)) !>(|))
+::  At 04:30 in the owner's time no review runs.
+++  test-no-review-runs-outside-nine-to-nine-in-the-owners-time
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  asleep  reviewing
+  =.  owner-timezone.asleep  `'Asia/Tokyo'
+  ;<  caz=(list card)  bind:m  (start asleep scry)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(~))
+  (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%quiet-hours 1]])))
+::  A review still running at the next check is recorded as failed and its
+::  turn is cancelled; the review that follows numbers its request after
+::  the cancelled one, so a late response to that one matches nothing.
+++  test-a-review-still-running-at-the-next-check-is-failed-and-replaced
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  asked=current-state  bind:m  get-state
+  =/  wake  (need schedule-wake.asked)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now wake)))
+  ;<  later=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  ;<  after=current-state  bind:m  get-state
+  ;<  late=(list card)  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  end=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.after
+  ?>  ?=([* ~] decided)
+  =/  again  (requests later)
+  ?>  ?=([* ~] again)
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%failed))
+  ;<  ~  bind:m  (ex-equal !>(reason.i.decided) !>('The review timed out.'))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>((lien later |=(c=card ?=([%pass [%llm *] %arvo %i %cancel-request *] c))))
+  ;<  ~  bind:m  (ex-equal !>(wire.i.again) !>(`wire`[%llm ~.~proactive ~.1 %turn ~]))
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.end) !>(decided))
+  (ex-equal !>(outbox.hands.end) !>(outbox:hands:reviewing))
+::  The owner turns proactivity off while the model is working: the answer
+::  decides nothing and posts nothing, and the conversation is gone.
+++  test-turning-proactivity-off-mid-review-discards-its-answer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'off' '/proactive off')
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(|)
+    !>  %+  lien  ~(val by outbox.hands.after)
+        |=(=publication:hh =('The venue comparison is ready.' body.publication))
+  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
+::  Removing the wording is how proactivity is stopped without a release, so
+::  a review already running sends nothing either.
+++  test-removing-the-wording-mid-review-discards-its-answer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%proactive-wording '']))
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(|)
+    !>  %+  lien  ~(val by outbox.hands.after)
+        |=(=publication:hh =('The venue comparison is ready.' body.publication))
+  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
+::  A review answers for the wording it ran on: one replaced meanwhile, as
+::  an operator does to correct it, leaves the answer undelivered.
+++  test-replacing-the-wording-mid-review-discards-its-answer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action:h`[%proactive-wording 'Review more carefully.']))
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
+  %+  ex-equal  !>(|)
+  !>  %+  lien  ~(val by outbox.hands.after)
+      |=(=publication:hh =('The venue comparison is ready.' body.publication))
+::  The bot changes hands while a review runs: its answer was for the owner
+::  before, and nothing is sent.
+++  test-an-owner-change-mid-review-discards-its-answer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?.  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)  (scry path)
+    `!>(`peer-trust:t`[[& `~bus ~ %mentions ~ ~ ~ ~] |])
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
+  %+  ex-equal  !>(|)
+  !>  %+  lien  ~(val by outbox.hands.after)
+      |=(=publication:hh =('The venue comparison is ready.' body.publication))
+::  A reload happens while the desk's agents load one by one, so a check that
+::  is due then waits a tick for the Tlon hand instead of reading it.
+++  test-a-check-due-at-reload-waits-for-the-wake
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  loaded=(list card)  bind:m  (reload reviewing scry)
+  ;<  held=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((lent (requests loaded))) !>(0))
+  ;<  ~  bind:m  (ex-equal !>(checks.counts.proactivity.held) !>(0))
+  ;<  ~  bind:m  (ex-equal !>(schedule-wake.held) !>(`(unit @da)``+(t0)))
+  ;<  woken=(list card)  bind:m  wake
+  (ex-equal !>((lent (requests woken))) !>(1))
+::  Removing the wording disarms the hourly wake, which nothing else would
+::  until it fired.
+++  test-removing-the-wording-disarms-the-wake
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (start reviewing scry)
+  ;<  armed=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(schedule-wake.armed) !>(`(unit @da)``(add t0 ~h1)))
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%proactive-wording '']))
+  ;<  idle=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(schedule-wake.idle) !>(`(unit @da)`~))
+  %+  ex-equal  !>(&)
+  !>((lien caz |=(c=card ?=([%pass [%schedules @ ~] %arvo %b %rest *] c))))
+::  A review that selects nothing posts nothing.
+++  test-a-quiet-review-posts-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer quiet))
+  ;<  after=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.after
+  ?>  ?=([* ~] decided)
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%quiet))
+  (ex-equal !>(outbox.hands.after) !>(outbox:hands:reviewing))
+::  The owner's DM binding is disabled while the model is working: the
+::  message is not posted, the review is recorded as failed and the next
+::  check does not review, since there is nowhere to send.
+++  test-a-message-the-dm-cannot-take-is-a-failed-review
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-poke %harness-hand !>(`request:hh`['unbind' [%enable 'owner' |]]))
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  answered=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.answered
+  ?>  ?=([* ~] decided)
+  =/  wake  (need schedule-wake.answered)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now wake)))
+  ;<  later=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%failed))
+  ;<  ~  bind:m  (ex-equal !>(reviewed.proactivity.answered) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(outbox.hands.answered) !>(outbox:hands:reviewing))
+  ;<  ~  bind:m  (ex-equal !>((requests later)) !>(~))
+  (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%no-dm 1]])))
+::  An hour later nothing has changed, so no model call is made.
+++  test-an-unchanged-packet-makes-no-model-call
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  answered=current-state  bind:m  get-state
+  =/  wake  (need schedule-wake.answered)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now wake)))
+  ;<  later=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(wake) !>((add t0 ~h1)))
+  ;<  ~  bind:m  (ex-equal !>((requests later)) !>(~))
+  (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%unchanged 1]])))
+::  Proactivity is on by default: a ship that never heard /proactive reviews
+::  once the reviewer's wording is installed.
+++  test-installing-the-wording-starts-the-reviews-without-a-command
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  owned
+  =.  owner-timezone.saved  `'America/Chicago'
+  ;<  ~  bind:m  (load saved)
+  ;<  quiet=current-state  bind:m  get-state
+  ;<  caz=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%proactive-wording 'Review the packet.']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(checks.counts.proactivity.quiet) !>(0))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests caz))) !>(1))
+  (ex-equal !>(owner.proactivity.after) !>(`(unit @p)``~nec))
+::  The owner writes while the model is working: the reply is dropped and
+::  the next check reviews the new evidence.
+++  test-a-message-during-the-call-drops-the-reply
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  =/  newer  (snoc dm ['~nec/~2026.03.11..19.00.00' ~nec ~2026.3.11..19.00.00 'Never mind.'])
+  ;<  ~  bind:m  (set-scry-gate (scry-with newer))
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(reviewed.proactivity.after) !>(~))
+  (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%changed 1]])))
+::  A reply of another shape selects nothing; /proactive shows why.
+++  test-a-malformed-reply-is-recorded-as-invalid
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer 'Send them the comparison now.'))
+  ;<  after=current-state  bind:m  get-state
+  =/  decided  decisions.proactivity.after
+  ?>  ?=([* ~] decided)
+  ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%invalid))
+  ;<  ~  bind:m  (ex-equal !>(select.i.decided) !>(~))
+  %+  ex-equal
+    !>((find-sub:ht 'not a JSON object' (report:pa proactivity.after t0 owner-timezone.after)))
+  !>(&)
+::  A malformed reply is not a review: the next check asks again.
+++  test-a-malformed-reply-is-reviewed-again-at-the-next-check
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  *  bind:m  (do-arvo wire.i.sent (answer 'Send them the comparison now.'))
+  ;<  answered=current-state  bind:m  get-state
+  =/  wake  (need schedule-wake.answered)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now wake)))
+  ;<  later=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>(reviewed.proactivity.answered) !>(~))
+  (ex-equal !>((lent (requests later))) !>(1))
+::  No review runs while memory is off for the DM or the owner has no time
+::  zone, and without wording nothing is checked at all.
+++  test-no-review-runs-with-memory-off-or-without-a-time-zone-or-wording
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  forgetful  reviewing
+  =.  disabled.knowledge.forgetful  (sy ~['owner'])
+  =/  zoneless  reviewing
+  =.  owner-timezone.zoneless  ~
+  =/  unworded  reviewing
+  =.  wording.proactivity.unworded  ''
+  ;<  off=(list card)  bind:m  (start forgetful scry)
+  ;<  off-state=current-state  bind:m  get-state
+  ;<  lost=(list card)  bind:m  (start zoneless scry)
+  ;<  lost-state=current-state  bind:m  get-state
+  ;<  bare=(list card)  bind:m  (start unworded scry)
+  ;<  bare-state=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((requests off)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((requests lost)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((requests bare)) !>(~))
+  ;<  ~  bind:m
+    (ex-equal !>(skips.counts.proactivity.off-state) !>((my ~[[%memory-off 1]])))
+  ;<  ~  bind:m
+    (ex-equal !>(skips.counts.proactivity.lost-state) !>((my ~[[%no-timezone 1]])))
+  ;<  ~  bind:m  (ex-equal !>(checks.counts.proactivity.bare-state) !>(0))
+  (ex-equal !>(schedule-wake.bare-state) !>(~))
+--

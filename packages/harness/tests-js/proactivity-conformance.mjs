@@ -1,0 +1,150 @@
+// Owner proactivity through native Tlon on two ships: the peer owns the bot
+// and writes in their DM, their preferences are saved, the reviewer's wording
+// is installed, the review searches the retained conversations and reads the
+// DM through native Tlon with its read-only tools, and the one message it
+// selects reaches that DM once, as the bot.
+// Requires SHIP_COOKIE, SHIP_PIER, PEER_COOKIE and PEER_URL. Leaves marked test
+// messages; restores the defaults, the policy, the time zone and the wording.
+import assert from 'node:assert/strict'
+import { text as readText } from 'node:stream/consumers'
+import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { Client, cookie as harnessCookie, base as harnessUrl } from './lib/ship-client.mjs'
+import { thread } from './lib/ship-thread.mjs'
+import { authorShip, assertBotAuthor } from './lib/author.mjs'
+
+assert.equal(process.env.CONTROLLED_MODEL, '1')
+const peerUrl = process.env.PEER_URL, pier = process.env.SHIP_PIER
+assert.ok(peerUrl && pier && process.env.PEER_COOKIE, 'Set PEER_URL, PEER_COOKIE and SHIP_PIER')
+const row = (await readFile(process.env.PEER_COOKIE, 'utf8')).split('\n').find((line) => /\turbauth-~/.test(line)).split('\t')
+const peer = row[5].slice('urbauth-'.length), peerCookie = `${row[5]}=${row[6]}`
+const ship = harnessCookie.split('=')[0].slice('urbauth-'.length)
+const channel = `proactivity-test-${randomUUID()}`
+const marker = `heron-${Date.now()}`, wording = `review-${marker} Reply with the decision JSON.`
+const client = new Client()
+const reviews = []
+let event = 0
+async function poke(app, mark, json) {
+  const response = await fetch(`${peerUrl}/~/channel/${channel}`, {
+    method: 'PUT', headers: { cookie: peerCookie, 'content-type': 'application/json' },
+    body: JSON.stringify([{ id: ++event, action: 'poke', ship: peer.slice(1), app, mark, json }]),
+    signal: AbortSignal.timeout(15_000),
+  })
+  assert.ok(response.ok, `${app}: HTTP ${response.status}`)
+}
+async function scry(path, local = false) {
+  const response = await fetch(`${local ? harnessUrl : peerUrl}/~/scry/${path}.json`, {
+    headers: { cookie: local ? harnessCookie : peerCookie }, signal: AbortSignal.timeout(15_000),
+  })
+  assert.ok(response.ok, `scry ${path}: HTTP ${response.status}`)
+  return response.json()
+}
+async function until(label, check) {
+  const start = Date.now()
+  while (Date.now() - start < 90_000) {
+    const value = await check()
+    if (value) { console.log(`PASS ${label} (${Date.now() - start}ms)`); return value }
+    await sleep(500)
+  }
+  throw new Error(`Timed out: ${label}`)
+}
+// The head takes the wording only as a same-ship poke.
+const install = (body) => thread(pier, [
+  '=/  m  (strand ,vase)',
+  ';<  our=ship  bind:m  get-our',
+  `;<  ~  bind:m  (poke [our %harness] harness-action+!>([%proactive-wording '${body}']))`,
+  '(pure:m !>(~))',
+])
+const da = () => (((BigInt(Date.now()) * (1n << 64n)) / 1000n) + 170141184475152167957503069145530368000n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+const say = (text) => poke('chat', 'chat-dm-action-2', { ship, diff: { id: `${peer}/${da()}`, delta: { add: {
+  essay: { content: [{ inline: [text] }], author: peer, sent: Date.now(), kind: '/chat', meta: null, blob: null }, time: null,
+} } } })
+const fromBot = (word) => async () => Object.values((await scry(`chat/v4/dm/${ship}/writs/newest/32/light`)).writs)
+  .filter((p) => authorShip(p?.essay?.author) === ship && JSON.stringify(p.essay.content).includes(word))
+
+await client.start()
+console.log(`Connected: ${peer} owns ${ship}`)
+const policy = (await client.call('harness/tlon')).policy
+const defaults = await client.call('harness/defaults')
+const zone = (await client.call('harness/timezone')).timezone ?? null
+// A review's requests are the ones that carry the wording. The first searches
+// the retained conversations, the second reads the owner's DM through native
+// Tlon, and the third, which holds both results, selects a message citing the
+// owner's newest DM message in its packet.
+const model = createServer(async (req, res) => {
+  const raw = await readText(req)
+  let message = { role: 'assistant', content: [...raw.matchAll(/heron-\d+-[a-z]+/g)].at(-1)?.[0] || 'missing-fixture-prompt' }
+  if (raw.includes(`review-${marker}`)) {
+    const request = JSON.parse(raw)
+    const packet = JSON.parse(request.messages.find((item) => item.role === 'user' && item.content.startsWith('{')).content)
+    const found = request.messages.filter((item) => item.role === 'tool').map((item) => item.content)
+    reviews.push({ packet, found, tools: (request.tools ?? []).map((tool) => tool.function.name) })
+    const next = [
+      { name: 'lcm_search', arguments: JSON.stringify({ query: 'heron' }) },
+      { name: 'tlon', arguments: JSON.stringify({ action: 'history', ship: peer }) },
+    ][found.length]
+    if (next) {
+      message.content = ''
+      message.tool_calls = [{ id: `read-${found.length}`, type: 'function', function: next }]
+    } else {
+      const cited = packet.dm.items.find((item) => item.from === 'owner')
+      message.content = JSON.stringify({
+        select: { text: `${marker}-unprompted`, cites: [cited.id], timing: 'The fixture always selects.' },
+        holds: [], reason: 'A fixture selection.',
+      })
+    }
+  }
+  res.setHeader('content-type', 'application/json')
+  res.end(JSON.stringify({ choices: [{ finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message }] }))
+})
+try {
+  await new Promise((resolve) => model.listen(0, '127.0.0.1', resolve))
+  await client.call('harness/defaults/configure', { config: { ...defaults, url: `http://127.0.0.1:${model.address().port}/completions`, model: 'fixture', key: '', tools: [], headers: [] } })
+  await client.call('harness/tlon/configure', { enabled: true, owner: peer, response: 'mentions', allowed: [], channels: [], trusted: [] })
+  await client.call('harness/tlon/watch')
+  // A review runs only from 09:00 to 21:00 in the owner's time, so the owner is
+  // put where it is noon now. Etc zones name their offset with the sign turned.
+  const ahead = 12 - new Date().getUTCHours()
+  await client.call('harness/timezone/set', { timezone: `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}` })
+  await say(`Reply with exactly ${marker}-asked. Do not use tools.`)
+  await until('the owner’s DM is answered', async () => (await fromBot(`${marker}-asked`)()).length)
+  // A reply still on its way out would change the packet under the review.
+  await until('the answer’s delivery is settled', async () => (await scry('harness/hand-outbox/tlon', true)).length === 0)
+  assert.equal(reviews.length, 0, 'no review runs without the wording')
+  const preferences = `${marker}-weekdays only, never newsletters`
+  await assert.rejects(client.call('harness/proactive/configure', { preferences: 7 }), /Expected \{preferences\}/)
+  await assert.rejects(client.call('harness/proactive/configure', { preferences: 'x'.repeat(8193) }), /at most 8192 bytes/)
+  assert.deepEqual(await client.call('harness/proactive/configure', { preferences }), { enabled: true, preferences })
+  assert.deepEqual(await client.call('harness/proactive'), { enabled: true, preferences }, 'the preferences read back')
+  await install(wording)
+  const sent = await until('the selected message reaches the owner’s DM', async () => (await fromBot(`${marker}-unprompted`)())[0])
+  assertBotAuthor(sent.essay.author, ship)
+  assert.equal(reviews.length, 3, 'one review: a search, a Tlon read, then the decision')
+  for (const name of ['lcm_search', 'web_search', 'http_fetch', 'workspace', 'tlon']) {
+    assert.ok(reviews[0].tools.includes(name), `the review is offered ${name}`)
+  }
+  for (const name of ['tlon_react', 'tlon_workspace_plan', 'cron_add', 'harness_admin', 'call_mcp_tool', 'run_subagent']) {
+    assert.ok(!reviews[0].tools.includes(name), `the review is not offered ${name}`)
+  }
+  assert.match(reviews[2].found[0], /^Retained corpus evidence/, 'the search ran')
+  assert.ok(reviews[2].found[1].includes(`${marker}-asked`), 'the Tlon read returned the owner’s DM')
+  assert.ok(JSON.stringify(reviews[0].packet.dm).includes(`${marker}-asked`), 'the packet holds the owner’s DM')
+  assert.equal(reviews[0].packet.preferences, preferences, 'the packet holds the owner’s preferences')
+  await say('/proactive')
+  const report = await until('/proactive shows the decision', async () => (await fromBot('Proactive messages: on')())[0])
+  assert.ok(JSON.stringify(report.essay.content).includes('selected'), 'the decision is listed as selected')
+  assert.ok(JSON.stringify(report.essay.content).includes(preferences), '/proactive shows the preferences')
+  assert.equal((await fromBot(`${marker}-unprompted`)()).length, 2, 'the message is posted once, and quoted once by /proactive')
+  assert.equal(reviews.length, 3, 'no second review within the hour')
+} finally {
+  await install('')
+  await client.call('harness/timezone/set', { timezone: zone })
+  await client.call('harness/tlon/configure', policy)
+  await client.call('harness/defaults/configure', { config: { ...defaults, key: '' } })
+  await client.close()
+  model.closeAllConnections()
+  await new Promise((resolve) => model.close(resolve))
+  await fetch(`${peerUrl}/~/channel/${channel}`, { method: 'PUT', headers: { cookie: peerCookie, 'content-type': 'application/json' }, body: JSON.stringify([{ id: ++event, action: 'delete' }]) })
+}
