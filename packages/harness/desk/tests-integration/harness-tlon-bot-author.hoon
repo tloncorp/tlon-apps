@@ -97,6 +97,12 @@
   ?^  read  u.read
   ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(up.native)
   ?.  up.native  ~
+  ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)
+    ?.  has.native  `!>(`v-channels:v10:dv`~)
+    =/  chan=v-channel:v10:dv  *v-channel:v10:dv
+    =.  load.net.chan  &
+    =.  group.perm.chan  [~nec %home]
+    `!>(`v-channels:v10:dv`(my ~[[[%chat ~nec %general] chan]]))
   ?:  =(path [%gu base])  `!>(has.native)
   ?.  has.native  ~
   =/  page  /posts/older/(scot %ud +(top.native))/1/outline/channel-posts-4
@@ -138,6 +144,11 @@
   ?^  read  u.read
   ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
   ?:  =(path [%gu base])  `!>(&)
+  ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)
+    =/  chan=v-channel:v10:dv  *v-channel:v10:dv
+    =.  load.net.chan  &
+    =.  group.perm.chan  [~nec %home]
+    `!>(`v-channels:v10:dv`(my ~[[[%chat ~nec %general] chan]]))
   (blob-read [& & now ~ ~] path)
 ++  defaults
   ^-  json
@@ -205,6 +216,9 @@
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ::  No group is read on its own, so no speaker is alone with the bot.
     ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
+    ?:  ?=([%gd @ %groups @ %$ ~] path)  `!>(%groups)
+    ?:  ?=([%cu @ %groups @ %mar %groups-3 %hoon ~] path)  `!>(&)
+    ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)  `!>(*groups:v11:g)
     ?:  =(%$ (rear path))  `!>(&)
     ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
     ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>(`(set @p)`~)
@@ -581,6 +595,9 @@
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([@p *] member))
   ::  No group is read on its own, so no speaker is alone with the bot.
   ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
+  ?:  ?=([%gd @ %groups @ %$ ~] path)  `!>(%groups)
+  ?:  ?=([%cu @ %groups @ %mar %groups-3 %hoon ~] path)  `!>(&)
+  ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)  `!>(*groups:v11:g)
   ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>((my ~[[[~nec %home] (group guest)]]))
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
@@ -2317,4 +2334,61 @@
   ;<  reset=outcome  bind:m
     (reacting (noted ~['message' 'reaction' 'reaction' 'reaction']) rows (posted thumbs))
   (ex-equal !>((scag 1 (kinds reset))) !>(`(list @t)`~['reaction']))
+::  A channel whose first checkpoint has not arrived (load.net = |) is excluded
+::  from visible-channels even when its local perm.group names the group.
+++  test-unloaded-channel-is-excluded-from-visible-channels
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  other-nest=nest:g  [%chat ~nec %notes]
+  =/  grp=group:v11:g  *group:v11:g
+  =.  privacy.admissions.grp  %private
+  =.  admins.grp  (silt ~[%admin])
+  =.  seats.grp
+    %-  my
+    :~  [~nec [(silt ~[%admin]) ~2026.9.1]]
+        [~zod [(silt ~[%admin]) ~2026.9.1]]
+    ==
+  =.  channels.grp
+    %-  my
+    :~  [[%chat ~nec %general] *channel:v11:g]
+        [other-nest *channel:v11:g]
+    ==
+  =/  gr=groups:v11:g  (my ~[[[~nec %home] grp]])
+  =/  make-chan
+    |=  loaded=?
+    =/  c=v-channel:v10:dv  *v-channel:v10:dv
+    =.  load.net.c  loaded
+    =.  group.perm.c  [~nec %home]
+    c
+  =/  probe
+    |=  other-loaded=?
+    =/  n  (mare ,(set [@t @p @t]))
+    ^-  form:n
+    =/  chans=v-channels:v10:dv
+      %-  my
+      :~  [[%chat ~nec %general] (make-chan &)]
+          [[%chat ~nec %notes] (make-chan other-loaded)]
+      ==
+    =/  scries
+      |=  =path
+      ^-  (unit vase)
+      ?:  ?=([%gd @ %groups @ %$ ~] path)  `!>(%groups)
+      ?:  ?=([%cu @ %groups @ %mar %groups-3 %hoon ~] path)  `!>(&)
+      ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)  `!>(gr)
+      ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(&)
+      ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)  `!>(chans)
+      ((gate-over ~ *state:hh) path)
+    ;<  *  bind:n  (load-with (with-lane fixture ~nec room) scries)
+    ;<  =cage  bind:n  (got-peek /x/visible-channels/(identity:continuity room))
+    (pure:n !<((set [@t @p @t]) q.cage))
+  ;<  unloaded=(set [@t @p @t])  bind:m  (probe |)
+  ;<  loaded=(set [@t @p @t])    bind:m  (probe &)
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([(~(has in unloaded) [%chat ~nec %general]) (~(has in unloaded) [%chat ~nec %notes])])
+    !>([& |])
+  %+  ex-equal
+    !>([(~(has in loaded) [%chat ~nec %general]) (~(has in loaded) [%chat ~nec %notes])])
+  !>([& &])
 --

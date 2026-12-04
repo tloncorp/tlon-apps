@@ -104,7 +104,7 @@
       ::  update read indexes, then notify subscribers of durable changes.
       ::  This alias adds no arms to Gall's fixed agent interface.
       finish-event
-        |=  result=(quip card _this)
+        |=  [settle-live=? result=(quip card _this)]
         ^-  (quip card _this)
         =*  updated  +.result
         =/  saved=live-state  state.updated
@@ -120,10 +120,12 @@
         =.  state  saved
         =?  writes.workspace  &(!=(before-notes workspace-notes) =(before-writes writes.workspace))
           +(writes.workspace)
-        =/  out  (filter:oauth -.result openai-auth provider-keys now.bowl 'openai')
-        =^  cards  state  (accept-auth:hc out 'openai')
-        =/  out  (filter:oauth cards xai-auth provider-keys now.bowl 'xai')
-        =^  cards  state  (accept-auth:hc out 'xai')
+        =^  cards  state
+          ?.  settle-live  [-.result state]
+          =/  out  (filter:oauth -.result openai-auth provider-keys now.bowl 'openai')
+          =^  c1  state  (accept-auth:hc out 'openai')
+          =/  out  (filter:oauth c1 xai-auth provider-keys now.bowl 'xai')
+          (accept-auth:hc out 'xai')
         ::  Schedules and runners may add work after credential renewal.
         ::
         =^  scheduled  state
@@ -140,7 +142,9 @@
           =^  waking  state  wake-schedules:hc
           [(weld started waking) state]
         =.  cards  (weld cards scheduled)
-        =^  runner-cards  state  runner-maintain:hc
+        =^  runner-cards  state
+          ?.  settle-live  `state
+          runner-maintain:hc
         =.  cards  (weld cards runner-cards)
         ::  Update projections only from the state changes they depend on.
         ::
@@ -226,9 +230,20 @@
     =.  references  ~
     =.  unseen  ~
     =.  wake.knowledge  ~
+    ::  Credential expiry and runner maintenance can settle queued work, which
+    ::  reads hands; defer both one tick like schedule upkeep.
+    =/  runner-upkeep=(unit @da)
+      ?.  ?|  ?=(^ jobs.runners.new)
+              ?=(^ active.openai-auth.new)
+              ?=(^ waiting.openai-auth.new)
+              ?=(^ active.xai-auth.new)
+              ?=(^ waiting.xai-auth.new)
+          ==
+        ~
+      `+(now.bowl)
     =.  runners
-      runners(wake ~, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
-    %-  finish-event
+      runners(wake runner-upkeep, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
+    %+  finish-event  |
     ^-  (quip card _this)
     :_  this
     =/  base=(list card)
@@ -250,6 +265,11 @@
     =?  base  ?=(^ wake.knowledge.new)
       %+  snoc  base
       [%pass /memory-work/(scot %da u.wake.knowledge.new) %arvo %b %rest u.wake.knowledge.new]
+    =?  base  ?=(^ wake.runners.new)
+      %+  snoc  base
+      [%pass /runner-wake/(scot %da u.wake.runners.new) %arvo %b %rest u.wake.runners.new]
+    =?  base  ?=(^ runner-upkeep)
+      (snoc base [%pass /runner-wake/(scot %da u.runner-upkeep) %arvo %b %wait u.runner-upkeep])
     =.  base
       (weld base (close-streams:runner-lib runners.new))
     =.  base  (weld base refresh-model-contexts:hc)
@@ -287,7 +307,7 @@
     ?^  client-read
       =^  cards  state  (serve-project-read:hc eyre-id.u.client-read req.u.client-read)
       [cards this]
-    %-  finish-event
+    %+  finish-event  &
     ^-  (quip card _this)
     |^
       ?+  mark  owner-request
@@ -583,7 +603,7 @@
     |=  [=wire =sign:agent:gall]
     ::  Logging is best-effort; even a missing sink must not feed back into work.
     ?:  =(/telemetry wire)  `this
-    %-  finish-event
+    %+  finish-event  &
     ^-  (quip card _this)
     |^
       ?+  wire  acp-sign
@@ -759,7 +779,7 @@
   ::
   ++  on-arvo
     |=  [=wire sign=sign-arvo]
-    %-  finish-event
+    %+  finish-event  &
     ^-  (quip card _this)
     |^
       ?+  wire  auth-response
@@ -2873,25 +2893,39 @@
   =/  left=@ud  8
   |-  ^-  reach:memory
   =/  session  (~(get by sessions) sid)
-  =/  narrow=reach:memory  [| sid lookup owner owns]
+  =/  narrow=reach:memory  [| sid lookup owner owns no-channels:memory]
   ?:  |(?=(~ session) =(0 left) (~(has by rehearsals) sid))  narrow
   =/  parent  (delegation:hl log.u.session)
   ?^  parent
     ?:  rehearsal.u.parent  narrow
     $(sid parent.u.parent, left (dec left))
-  :_  +.narrow
   ::  Only an unambiguous Tlon DM asks the adapter; any other binding, or
   ::  bindings that disagree, is never private. An unbound session is private
   ::  only when every input in it is the owner's own.
   =/  bound  (lookup sid)
   =/  at=(unit place:memory)  (fall bound ~)
-  ?:  ?=([~ %dm *] at)
-    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
-    %+  fall
-      (mole |.(.^(? %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/admin/[sid]/noun)))
-    |
-  ?:  ?=(^ bound)  |
-  (owner-history log.u.session)
+  =/  is-all=?
+    ?:  ?=([~ %dm *] at)
+      ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
+      %+  fall
+        (mole |.(.^(? %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/admin/[sid]/noun)))
+      |
+    ?:  ?=(^ bound)  |
+    (owner-history log.u.session)
+  ?:  is-all
+    [& sid lookup owner owns all-channels:memory]
+  =/  allowed=(set [@t @p @t])
+    ?.  ?=(^ at)  ~
+    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  ~
+    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/visible-channels/[sid])  ~
+    .^  (set [@t @p @t])  %gx
+      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/visible-channels/[sid]/noun
+    ==
+  =/  can-see
+    |=  p=place:memory
+    ^-  ?
+    &(?=(%channel -.p) (~(has in allowed) [kind.p host.p name.p]))
+  [| sid lookup owner owns can-see]
 ::  +owner-history: every input was the owner's own on this ship: a local ACP
 ::  or poke prompt, or a timer, which only the ship sets. Hand, peer and
 ::  webhook text is from outside; work input has no proof of its requester.
@@ -4478,7 +4512,7 @@
         /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/noun
       ==
     ?~  reference  references
-    ?:  (gth (met 3 u.reference) 8.192)  references
+    ?:  (gth (met 3 u.reference) 12.288)  references
     (~(put by references) sid [id.input.event u.reference])
   =?  events  ?=(^ parsed-command)
     =/  view

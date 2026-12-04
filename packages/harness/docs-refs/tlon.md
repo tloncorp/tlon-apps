@@ -312,7 +312,9 @@ runs, and a closing line in the DM, the conversation that scheduled it.
 ### Group Notes, bulk imports and diary migration
 
 `create_notebook(title, group?, readers?)` creates either a private standalone
-notebook or a native group-linked Notes channel. Group creation requires live
+notebook or a native group-linked Notes channel. In a group channel, a request
+for a notebook defaults to that channel's group unless the user names another
+group or asks for a personal standalone notebook. Group creation requires live
 group-admin authority. `readers` is a JSON-array string of existing group role
 IDs; `[]` means all group members. Native Notes assigns the notebook flag and registers the channel.
 `create_channel(group, title, kind="notes", readers?)` is an alias; omit `name`
@@ -481,8 +483,10 @@ See [work commands](work-control.md).
 ### Shared memory
 
 Relevant durable facts are recalled automatically. A fact learned in a
-channel is seen everywhere; one learned in a DM, only in that DM and the
-owner's DM, except that the owner's general preferences are recalled
+channel is seen in that channel, the owner's DM, and other conversations whose
+`%groups` audience is contained in that channel's audience (unknown or public
+groups and restricted channels fail closed); one learned in a DM stays in that
+DM and the owner's DM, except that the owner's general preferences are recalled
 everywhere. Use `/remember preference Keep replies short.` to save a fact,
 `/memory [query]` to inspect memories, and `/forget preference` to forget one.
 Use `/memory off` for a conversation that should neither recall nor capture
@@ -544,11 +548,27 @@ subagents, schedules and a head Retry get no reference; a Lens retry is a new
 input and gets one. A conversation on a connected runner's route gets none,
 since the runner's provider needs each request to begin with the one before
 it. The snapshot records destination, message
-IDs, ships, timestamps and clipped text. It never reads another actor's Harness
+IDs, ships, timestamps and clipped text (including v1 `file`, `video` and
+`voicememo` transcript lines from each message's `blob`). It never reads another actor's Harness
 log or notes, and it grants no execution authority. Its encoded budget is 6 KB;
 each message has the history reader's 800-byte text limit. A snapshot over
 budget omits its oldest messages. Commands do not retrieve or interpret this
-material. DMs receive no automatic cross-message context.
+material.
+
+Channel turns also carry a workspace context block naming the verified
+governing group (`flag` and title from `%channels` `perm.group`), the current
+channel, open sibling channels (restricted siblings with non-empty `readers`
+are omitted entirely), and any matching per-group bot instructions from the
+group's v2 `workspaceConfig` `blob` when the group is hosted by this ship or
+its configured owner and `bot` names this ship. Both channel and DM turns
+append a bounded (2,500-byte, 24-hour) summary of recent posted messages from
+other ships in other Tlon conversations whose audience contains the current
+conversation's audience (`reader ⊆ source`; public, unknown, unverified or
+non-admin groups and restricted channels fail closed). Audience checks read
+the bot's local copy of `%groups`, so a ban or role change that has not yet
+arrived is not reflected until it syncs. Sections are composed within the
+head's 12,288-byte turn-reference limit so optional sections never displace the
+current conversation's history.
 
 In a workspace channel the reference begins with the workspace's rules. Every
 group is a workspace: the app opens it on a main chat and keeps its other channels
