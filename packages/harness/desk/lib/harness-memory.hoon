@@ -223,8 +223,9 @@
   ?:  (gth (met 3 u.body.value) max-body)
     :-  %|
     %+  rap  3
-    :~  'Memory text is '  (crip (a-co:co (met 3 u.body.value)))
-        ' UTF-8 bytes (max 1024). Save one concise atomic fact per key instead of appending into one growing note.'
+    :~  'A memory must contain 1–1024 UTF-8 bytes (got '
+        (crip (a-co:co (met 3 u.body.value)))
+        '). Save one concise atomic fact per key instead of appending into one growing note.'
     ==
   ?:  (gth ~(wyt in aliases.value) 8)  [%| 'Use at most eight search aliases.']
   ?.  %+  levy  ~(tap in aliases.value)
