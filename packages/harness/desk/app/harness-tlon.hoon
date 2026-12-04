@@ -2512,6 +2512,9 @@
   ^-  (unit scope:audience)
   ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
     ~
+  =/  =desk  .^(desk %gd /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+  ?.  .^(? %cu /(scot %p our.bowl)/[desk]/(scot %da now.bowl)/mar/groups-3/hoon)
+    ~
   =/  gr=groups:v11:gv
     .^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
   ?:  =(~ gr)
