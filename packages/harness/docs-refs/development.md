@@ -391,7 +391,17 @@ traces. It also checks HTTP 402 and 429 responses, two rejected calculations in
 one tool batch and an asynchronous HTTP tool call. The native
 `harness-model-routing` suite feeds the head a 429 and a successful backup
 response, then checks that both attempts have distinct span IDs and share
-the completed turn as their parent.
+the completed turn as their parent. It also covers device-login renewal
+failure followed by a successful backup, and a subagent's failed first attempt.
+
+Harness checks whether the local `%logs` agent is running before sending
+telemetry. Turns can complete while it is stopped. Structured logs identify
+the observing ship in `src`, including when a remote peer answers a tool call.
+With OTLP enabled, the two plain ACP turns in the tracing fixture each sent
+five log requests and two span requests. A Messenger reply in the health
+fixture sent eight log requests and two span requests. Queuing a second
+message added one log request. At the default volume, `%logs` also starts a
+PostHog export for each of those log records.
 
 The health fixture uses a second ship to send messages and exercises scheduled
 prompts, intentional silence and an execution failure. It queues a second DM
@@ -413,10 +423,12 @@ node fixtures/observability/dashboard.mjs |
 
 The dashboard groups settled interactive turns by result and scheduled model
 prompts by hashed schedule identity. Literal reminders have no model execution.
-Duration includes queue time between admission and settlement. Delivery is
-measured separately. Intentional silence requests zero sends, while a failed
-execution can deliver a failure notice. The latest requested attempt and its
-most advanced receipt determine delivery status. Missing acknowledgements stay
+Duration includes queue time between admission and settlement. Delivery
+requests and receipts are Loki records with the turn's trace ID. The root
+span in Tempo ends at execution settlement. Intentional silence requests
+zero sends, while a failed execution can deliver a failure notice. The latest
+requested attempt and its most advanced receipt determine delivery status.
+Missing acknowledgements stay
 uncertain. Untracked notices and operator reconciliation are outside this
 measure. Each unhealthy run links to its Tempo trace.
 

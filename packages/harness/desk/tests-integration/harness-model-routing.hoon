@@ -4,7 +4,7 @@
 /+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json
 /=  head  /app/harness
 |%
-::  Load saved state as ~zod; every scry answers %.n, as the old sandbox did.
+::  Load saved state as ~zod with the local telemetry sink running.
 ::  Produces the load's cards.
 ::
 ++  setup
@@ -12,7 +12,7 @@
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.9.17)))
-  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
   (do-load head `!>(saved))
 ::
 ++  get-state
@@ -50,6 +50,11 @@
 ++  span-label
   |=  [s=span:l key=@t]
   (~(got by (my data.s)) key)
+++  named
+  |=  [cards=(list card) name=@t]
+  %+  skim  (spans cards)
+  |=  s=span:l
+  =(name name.s)
 ++  body
   |=  c=http-card:renew
   =/  octs  (need body.request.c)
@@ -147,14 +152,77 @@
   ::  Cancel instead, straight after the send.
   ;<  ~  bind:m  (restore after-send)
   ;<  cancelled=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'fixture']))
-  =/  cancelled-spans  (spans cancelled)
-  ;<  ~  bind:m  (ex-equal !>((lent cancelled-spans)) !>(1))
-  ;<  ~  bind:m  (ex-equal !>((span-label (snag 0 cancelled-spans) 'outcome')) !>([%s 'cancelled']))
+  =/  root  (only (named cancelled 'harness.turn'))
+  =/  model  (only (named cancelled 'harness.model.attempt'))
+  ;<  ~  bind:m  (ex-equal !>((span-label root 'execution')) !>([%s 'cancelled']))
+  ;<  ~  bind:m  (ex-equal !>((span-label model 'outcome')) !>([%s 'cancelled']))
+  ;<  ~  bind:m  (ex-equal !>([trace-id.model parent.model]) !>([trace-id.root `span-id.root]))
+  ;<  repeat=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'fixture']))
+  ;<  ~  bind:m  (ex-equal !>((spans repeat)) !>(~))
   ;<  late=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
   ;<  ~  bind:m  (ex-equal !>((requests done)) !>(~))
   ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
   ;<  ~  bind:m  (ex-equal !>(?=(^ err.view)) !>(&))
   (ex-equal !>((requests late)) !>(~))
+++  only
+  |=  ss=(list span:l)
+  ?>  ?=([^ ~] ss)
+  i.ss
+++  test-renewal-failure-and-successful-fallback-share-a-root
+  %-  eval-mare
+  =/  m  (mare ,~)
+  =/  saved  fixture
+  =/  cfg  defaults.saved
+  =.  cfg  cfg(url 'https://chatgpt.com/backend-api/codex/responses', zdr |)
+  =.  saved  saved(defaults cfg, sessions (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]]))
+  =.  provider-keys.saved
+    %-  ~(gas by provider-keys.saved)
+    :~  ['openai-device' 'fixture-token']  ['openai-refresh' 'fixture-refresh']
+        ['openai-expires' '~2026.1.1']
+    ==
+  ;<  *  bind:m  (setup saved)
+  ;<  *  bind:m  (do-send 'Reply')
+  ;<  waiting=current-state  bind:m  get-state
+  =/  renewal  (need active.openai-auth.waiting)
+  =/  rejected=client-response:iris  [%finished [401 ~] ~]
+  ;<  retried=(list card)  bind:m
+    (do-arvo /openai-renew/(scot %ud serial.renewal) [%iris %http-response rejected])
+  =/  backup  (snag 0 (requests retried))
+  ;<  done=(list card)  bind:m  (do-arvo wire.backup [%iris %http-response answered])
+  =/  a  (only (named retried 'harness.model.attempt'))
+  =/  b  (only (named done 'harness.model.attempt'))
+  =/  root  (only (named done 'harness.turn'))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([(span-label a 'outcome') (span-label b 'outcome') (span-label b 'route')])
+    !>([[%s 'authentication'] [%s 'success'] [%s 'fallback']])
+  ;<  ~  bind:m  (ex-equal !>([trace-id.a trace-id.b]) !>([trace-id.root trace-id.root]))
+  (ex-equal !>([parent.a parent.b]) !>([`span-id.root `span-id.root]))
+++  test-failed-subagent-emits-one-root-for-its-first-model
+  %-  eval-mare
+  =/  m  (mare ,~)
+  =/  saved  fixture
+  =/  cfg  defaults.saved
+  =.  cfg  cfg(fallbacks ~, tools ~[%subagents])
+  =/  call=tool-call:h  ['call' 'run_subagent' '{"prompt":"delegate"}']
+  =/  log=(list event:h)
+    :~  [%tool-requested 'call' 'run_subagent']
+        [%llm-completed 0 %tool-calls [0 0] [%assistant '' ~[call]]]
+        [%llm-requested 0 %turn]
+        [%input-received [0v1 [%poke ~zod] `~zod ~ ~2026.9.17 [%user 'delegate']]]
+        [%config-replaced (pin:hl cfg)]
+    ==
+  ;<  *  bind:m  (setup saved(defaults cfg, sessions (my ~[['parent' [log 1]]])))
+  ;<  sent=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%spawn 'parent' 'call' 'delegate' ~]))
+  =/  req  (snag 0 (requests sent))
+  ;<  done=(list card)  bind:m  (do-arvo wire.req [%iris %http-response failed])
+  =/  root  (only (named done 'harness.turn'))
+  =/  model  (only (named done 'harness.model.attempt'))
+  ;<  ~  bind:m  (ex-equal !>((span-label root 'trigger')) !>([%s 'subagent']))
+  ;<  ~  bind:m  (ex-equal !>((span-label root 'execution')) !>([%s 'failure']))
+  ;<  ~  bind:m  (ex-equal !>([trace-id.model parent.model]) !>([trace-id.root `span-id.root]))
+  ;<  late=(list card)  bind:m  (do-arvo wire.req [%iris %http-response failed])
+  (ex-equal !>((spans late)) !>(~))
 ++  test-streamed-text-prevents-failover
   (eval-mare partial)
 ++  partial

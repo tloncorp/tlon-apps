@@ -40,12 +40,25 @@
       %cancelled
     `[%info 'harness.turn.cancelled' ~]
   ==
+++  dispatch
+  |=  [=bowl:gall cards=(list card:agent:gall)]
+  ^+  cards
+  =/  telemetry  |=(c=card:agent:gall ?=([%pass [%telemetry ~] %agent [@ %logs] %poke *] c))
+  ?.  (lien cards telemetry)  cards
+  ::  Gall queues local pokes for absent agents. Only check on events that log.
+  ?:  .^(? %gu /(scot %p our.bowl)/logs/(scot %da now.bowl)/$)  cards
+  (skip cards telemetry)
+++  local-log
+  |=  [=bowl:gall level=volume:l name=@t data=log-data:l]
+  ^-  card:agent:gall
+  ::  Attribute observations to this ship, including when a peer supplied a tool result.
+  (~(tell logs bowl(src our.bowl) /telemetry) level ~[leaf+(trip name)] data)
 ++  tell
   |=  [=bowl:gall sid=@t level=volume:l name=@t data=log-data:l]
   ^-  card:agent:gall
   ::  Session names can contain user text; only a correlation hash leaves.
   =.  data  [['session' %s (scot %uv (sham sid))] data]
-  (~(tell logs bowl /telemetry) level ~[leaf+(trip name)] data)
+  (local-log bowl level name data)
 ++  event
   |=  [=bowl:gall sid=@t event=event:h log=(list event:h)]
   ^-  (list card:agent:gall)
@@ -57,14 +70,7 @@
   ?~  input  $:plain
   =/  id  (run-key our.bowl sid id.u.input at.u.input)
   =/  data  [(trace-field id) data.u.entry]
-  =/  line  (tell bowl sid level.u.entry name.u.entry data)
-  ?:  ?=(?(%acp %hand) -.source.u.input)  ~[line]
-  :~  line
-      %:  root-span
-        bowl  id  at.u.input
-        ~[['request' (numb:enjs:format req.event)] ['trigger' %s -.source.u.input]]
-      ==
-  ==
+  ~[(tell bowl sid level.u.entry name.u.entry data)]
 ++  run-key
   |=  [our=@p sid=@t id=input-id:h at=@da]
   ^-  @
@@ -176,7 +182,9 @@
 ::  Consume the same ordered facts that the head publishes to session watchers.
 ::  Synchronous tools begin and finish in one Gall event and have zero elapsed time.
 ++  track
-  |=  [=bowl:gall clocks=active sessions=(map @t session:h) cards=(list card:agent:gall)]
+  |=  $:  =bowl:gall  clocks=active  before=(map @t session:h)  after=(map @t session:h)
+          cards=(list card:agent:gall)
+      ==
   ^-  [(list card:agent:gall) active]
   =|  out=(list card:agent:gall)
   |-
@@ -192,7 +200,9 @@
         ==
         !(~(has by clocks) sid.update)
     ==
-    =/  session  (~(get by sessions) sid.update)
+    ::  A freshly spawned child already has an admission in its initial log.
+    =/  session  (~(get by before) sid.update)
+    =?  session  ?=(~ session)  (~(get by after) sid.update)
     ?~  session  clocks
     =/  input  (current-input:admin log.u.session)
     ?~  input  clocks
@@ -267,6 +277,18 @@
     (~(put by clocks) sid run(model ~))
     ?(%halted %command-completed)  [~ done]
   ==
+++  native-root
+  |=  [=bowl:gall sid=@t log=(list event:h)]
+  ^-  (list card:agent:gall)
+  ?~  log  ~
+  ?.  ?=(?(%llm-completed %llm-failed %halted %compaction-failed %cancelled %command-completed) -.i.log)
+    ~
+  =/  input  (current-input:admin log)
+  ?~  input  ~
+  ?:  ?=(?(%acp %hand) -.source.u.input)  ~
+  =/  result  (outcome:hl (play:hl log))
+  ?~  result  ~
+  (settled bowl sid log u.input u.result |)
 ++  execution
   |=  $:  =bowl:gall  sid=@t  log=(list event:h)
           result=outcome:h  source=?(%acp %hand)  scheduled=?
@@ -275,7 +297,13 @@
   =/  input  (current-input:admin log)
   ?~  input  ~
   ?.  =(source -.source.u.input)  ~
-  =/  id  (run-key our.bowl sid id.u.input at.u.input)
+  (settled bowl sid log u.input result scheduled)
+++  settled
+  |=  $:  =bowl:gall  sid=@t  log=(list event:h)  input=admitted-input:h
+          result=outcome:h  scheduled=?
+      ==
+  ^-  (list card:agent:gall)
+  =/  id  (run-key our.bowl sid id.input at.input)
   =/  reason=@t
     ?-  -.result
       %reply  ''
@@ -284,17 +312,19 @@
       %failure  kind:(describe:failure reason.result)
     ==
   =/  data=log-data:l
-    :~  ['trigger' %s ?:(scheduled %scheduled -.source.u.input)]
+    :~  ['trigger' %s ?:(scheduled %scheduled -.source.input)]
         ['schedule' %s ?:(scheduled (scot %uv (sham sid)) '')]
         ['execution' %s -.result]
         ['reason' %s reason]
-        ['duration_ms' (elapsed at.u.input now.bowl)]
+        ['duration_ms' (elapsed at.input now.bowl)]
     ==
   =?  data  ?=([[%llm-completed *] *] log)
     [['request' (numb:enjs:format req.i.log)] data]
+  =/  root  (root-span bowl id at.input data)
+  ?.  ?=(?(%acp %hand) -.source.input)  ~[root]
   =/  level=volume:l  ?:(=(%failure -.result) %error %info)
   :~  (tell bowl sid level (identified 'harness.run.settled' id) [(trace-field id) data])
-      (root-span bowl id at.u.input data)
+      root
   ==
 ::  Each claim advances the ledger attempt. Within one attempt, a request
 ::  precedes a receipt, then an explicit retry can reopen the handoff.
@@ -342,5 +372,5 @@
     :~  ['hook' %s hook]
         ['failure' %s (scot %uv (sham trace))]
     ==
-  (~(tell logs bowl /telemetry) %error ~[leaf+"harness.agent.failed"] data)
+  (local-log bowl %error 'harness.agent.failed' data)
 --

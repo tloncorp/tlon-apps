@@ -479,11 +479,19 @@
     %+  ex-equal  !>((receipts caz))
     !>(`(list action:hh)`~[[%claim 'tlon' 0v2 'harness-tlon']])
   =/  [taken=state:hh claim=(each json @t)]  (applied db [%claim 'tlon' 0v2 'harness-tlon'])
-  ;<  ~  bind:m  (set-scry-gate (quiet-gate taken ~))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gu @ %logs @ %$ ~] path)  `!>(|)
+    ((quiet-gate taken ~) path)
   ;<  ~  bind:m  connected
   ;<  sent=(list card)  bind:m  (hand-result /hand/claim/0v2 claim)
   ;<  s=state-8:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((published sent)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien sent |=(c=card ?=([%pass * %agent [@ %logs] *] c))))
+    !>(|)
   (ex-equal !>(~(key by deliveries.s)) !>((silt ~[0v2])))
 ::
 ++  test-an-unaddressed-channel-reply-of-no-reply-or-nothing-is-left-unsent

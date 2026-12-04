@@ -86,10 +86,10 @@
   =/  call=tool-call:h  ['PRIVATE_ID' 'PRIVATE_TOOL' '{}']
   =/  result=event:h  [%llm-completed 1 %tool-calls [2 1] [%assistant '' ~[call]]]
   =/  [unmeasured=(list card:agent:gall) clocks=active:observe]
-    (track:observe bowl ~ sessions ~[(update-card result)])
+    (track:observe bowl ~ sessions sessions ~[(update-card result)])
   =/  ended=event:h  [%tool-completed id.call name.call 'rejected: PRIVATE_DATA']
   =/  [cards=(list card:agent:gall) remaining=active:observe]
-    (track:observe bowl(now (add now.bowl ~s1)) clocks sessions ~[(update-card ended)])
+    (track:observe bowl(now (add now.bowl ~s1)) clocks sessions sessions ~[(update-card ended)])
   =/  c  (snag 0 cards)
   ?>  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)
   =/  report  !<(span:l +127.c)

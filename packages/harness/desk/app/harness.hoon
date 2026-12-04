@@ -190,9 +190,10 @@
           (snoc cards [%give %fact ~[/workspace-events] %json !>(revision)])
         =?  cards  !=(queue.before-hands queue.hands)
           (weld cards (queued:observe bowl before-hands hands))
-        ?:  =(before-sessions sessions)  [cards this]
-        =^  spans  trace-clocks  (track:observe bowl trace-clocks before-sessions cards)
-        [(weld cards spans) this]
+        =^  spans  trace-clocks
+          ?:  =(before-sessions sessions)  [~ trace-clocks]
+          (track:observe bowl trace-clocks before-sessions sessions cards)
+        [(dispatch:observe bowl (weld cards spans)) this]
   ::
   ++  on-init
     ^-  (quip card _this)
@@ -936,7 +937,7 @@
   ::
   ++  on-fail
     |=  [=term =tang]
-    [~[(crash:observe bowl term tang)] this]
+    [(dispatch:observe bowl ~[(crash:observe bowl term tang)]) this]
   --
 ::  Stateful lifecycle. Keep state replacement and emitted cards together:
 ::  splitting this into independently driving adapters would create two owners.
@@ -3380,7 +3381,8 @@
   =/  fallback  (try-fallback sid session request-id kind)
   ?^  fallback
     =.  sessions  (~(put by sessions) sid session.u.fallback)
-    $(failed t.failed, cards (weld cards cards.u.fallback))
+    =/  observed  (end-attempt sid request-id 'authentication')
+    $(failed t.failed, cards :(weld cards observed cards.u.fallback))
   =/  =event:h
     ?:  =(%compaction i.t.t.t.wire)  [%compaction-failed request-id message [0 0]]
     [%llm-failed request-id message]
@@ -4908,12 +4910,13 @@
   =.  streams
     %-  ~(gas by *(map [session-id:h @ud] stream-progress))
     (skip ~(tap by streams) |=([[s=session-id:h @ud] stream-progress] =(s sid)))
+  =/  was-running  |(?=(^ pending.view) !=(~ wait.view))
   =^  cards  session  (record-all sid session ~[event])
   =.  sessions  (~(put by sessions) sid session)
   =^  auxiliary  state  (withdraw-auxiliary sid)
   ::  Cancellation owes a terminal result to every kind of waiter, including
   ::  a parent session or peer. Use the same boundary as normal completion.
-  =^  settled  state  (settle sid)
+  =^  settled  state  (settle sid was-running)
   =^  descendants  state  (fence-descendants sid)
   [:(weld cards withdrawn auxiliary settled descendants) state]
 ::
@@ -5790,6 +5793,12 @@
       (input-budget:context max-context.u.selected)
     $(config u.selected)
   selected
+++  end-attempt
+  |=  [sid=session-id:h req=@ud outcome=@t]
+  ^-  (list card)
+  =/  run  (~(get by trace-clocks) sid)
+  ?~  run  ~
+  (model-end:observe bowl sid u.run req outcome)
 ++  try-fallback
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
   ^-  (unit [cards=(list card) =session:h])
@@ -6105,10 +6114,7 @@
       (try-fallback sid session req kind)
     ?^  retry
       ?>  ?=(%llm-failed -.event)
-      =/  run  (~(get by trace-clocks) sid)
-      =/  observed
-        ?~  run  ~
-        (model-end:observe bowl sid u.run req kind:(describe:failure err.event))
+      =/  observed  (end-attempt sid req kind:(describe:failure err.event))
       [(weld observed cards.u.retry) state(sessions (~(put by sessions) sid session.u.retry))]
     =/  recover=?
       ?&  =(%turn kind)
@@ -6975,25 +6981,30 @@
   =.  search-requests  search-requests.result
   =.  knowledge  knowledge.result
   =.  owner-timezone  owner-timezone.result
+  =/  old  (~(get by sessions) sid)
+  =/  changed  ?~(old & !=(log.u.old log.session.result))
   =.  sessions  (~(put by sessions) sid session.result)
   =?  browser-images  (~(has by browser-images) sid)
     =/  view  (replay log.session.result)
     ?:  |(?=(^ pending.view) !=(~ wait.view))  browser-images
     (~(del by browser-images) sid)
-  =^  settled  state  (settle sid)
+  =^  settled  state  (settle sid changed)
   [(weld cards.result settled) state]
 ::  Deliver terminal results to the session's callers. Each settlement commits
 ::  its own bookkeeping before the next one reads state.
 ::
 ++  settle
-  |=  sid=session-id:h
+  |=  [sid=session-id:h changed=?]
   ^-  (quip card _state)
+  =/  observed
+    ?.  changed  ~
+    (native-root:observe bowl sid log:(need-session sid))
   =^  child-result  state  (settle-sub sid)
   =^  peer-answers  state  (settle-asks sid)
   =^  acp-result  state  (settle-acp sid)
   =^  hand-result  state  (settle-hands sid)
   =^  tool-result  state  (settle-peer-tool sid)
-  [:(weld child-result peer-answers acp-result hand-result tool-result) state]
+  [:(weld observed child-result peer-answers acp-result hand-result tool-result) state]
 ::
 ::
 ++  settle-acp

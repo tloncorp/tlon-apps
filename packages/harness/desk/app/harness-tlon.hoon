@@ -213,7 +213,7 @@
   ++  on-fail
     |=  [=term =tang]
     %-  (slog 'harness-tlon: effect failed' tang)
-    :*  ~[(crash:observe bowl term tang)]
+    :*  (dispatch:observe bowl ~[(crash:observe bowl term tang)])
         this(error 'An adapter effect failed; inspect the ship log.')
     ==
   --
@@ -238,7 +238,7 @@
 ::
 ++  abet
   =/  engine  schedule:sync-liveness
-  [(flop cards.engine) state.engine]
+  [(dispatch:observe bowl (flop cards.engine)) state.engine]
 ::  +abet without the liveness sync: only Behn cards, never a Steward poke.
 ::
 ++  rearm
