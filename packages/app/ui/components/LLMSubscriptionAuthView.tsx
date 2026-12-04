@@ -153,7 +153,7 @@ export function LLMSubscriptionAuthView({
             </Text>
             <Text size="$body" color="$secondaryText" textAlign="center">
               {connected
-                ? 'Your ChatGPT subscription is connected. Continue to choose a model for Tlonbot.'
+                ? 'Your ChatGPT subscription is connected. Continue to choose a model for Sato.'
                 : isChatGPT
                   ? 'Copy the code, then paste it on the ChatGPT sign-in page to connect your subscription.'
                   : isSetupToken
@@ -277,8 +277,8 @@ export function LLMSubscriptionAuthView({
               {isChatGPT ? (
                 <Text size="$label/s" color="$secondaryText" textAlign="center">
                   {Platform.OS === 'web'
-                    ? 'After approving, return to Tlon to finish connecting.'
-                    : 'After approving, close the sign-in window to return to Tlon.'}
+                    ? 'After approving, return to Sato to finish connecting.'
+                    : 'After approving, close the sign-in window to return to Sato.'}
                 </Text>
               ) : null}
             </YStack>
