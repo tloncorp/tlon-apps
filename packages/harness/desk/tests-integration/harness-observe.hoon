@@ -9,14 +9,14 @@
     cards
   |=  c=card
   ?:(?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] c) `!<(a-log:l +127.c) ~)
-::  Every scry is refused.
+::  Only the local telemetry sink is running.
 ::
 ++  setup
   |=  [now=@da saved=current-state]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
-  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
   ;<  *  bind:m  (do-load head `!>(saved))
   (pure:m ~)
 ++  do-response
@@ -88,7 +88,16 @@
     ;<  retried=(list card)  bind:m  (do-response wire.request fallback-failed)
     ;<  late=(list card)  bind:m  (do-response wire.request fallback-failed)
     ;<  ~  bind:m  (ex-equal !>((reports sent)) !>(~))
-    ;<  ~  bind:m  (ex-equal !>((lent (reports retried))) !>(1))
+    =/  names
+      %+  turn  (reports retried)
+      |=  a=a-log:l
+      ?>  ?=([%log [%tell @ [[%leaf *] ~]] *] a)
+      =/  line  p.i.echo.event.a
+      (crip (scag (fall (find " " line) (lent line)) line))
+    ;<  ~  bind:m
+      %+  ex-equal
+        !>((sort names aor))
+      !>((sort ~['harness.inference.fallback' 'harness.model.attempt'] aor))
     (ex-equal !>((reports late)) !>(~))
   ::
     %-  eval-mare
@@ -104,6 +113,60 @@
   ==
 ++  send-private
   (do-poke %harness-action !>(`action:h`[%send 'fixture' 'private']))
+++  test-turn-completes-without-queuing-telemetry-for-an-absent-sink
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup ~2026.9.17 fallback-fixture)
+  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  sent=(list card)  bind:m  send-private
+  =/  request  (snag 0 (requests sent))
+  ;<  done=(list card)  bind:m  (do-response wire.request private-reply)
+  ;<  saved=vase  bind:m  get-save
+  =/  s  !<(current-state saved)
+  =/  view  (play:hl log:(~(got by sessions.s) 'fixture'))
+  ;<  ~  bind:m  (ex-equal !>((rear items.view)) !>(`item:h`[%assistant 'PRIVATE_REPLY' ~]))
+  %+  ex-equal
+    !>((skim (weld sent done) |=(c=card ?=([%pass * %agent [@ %logs] *] c))))
+  !>(~)
+++  test-peer-tool-result-logs-only-the-observing-ship
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fallback-fixture
+  =.  defaults.s  defaults.s(tools ~[%peers])
+  =.  sessions.s  (my ~[['fixture' [~[[%config-replaced (pin:hl defaults.s)]] 0]]])
+  =.  peers.s  (my ~[[~nec [~[%peers] ~ 0 ~]]])
+  ;<  ~  bind:m  (setup ~2026.9.17 s)
+  ;<  sent=(list card)  bind:m  send-private
+  =/  primary  (snag 0 (requests sent))
+  =/  body
+    '{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"call","type":"function","function":{"name":"ask_peer","arguments":"{\\"ship\\":\\"~nec\\",\\"prompt\\":\\"Hello\\"}"}}]}}],"usage":{"prompt_tokens":4,"completion_tokens":1}}'
+  ;<  calls=(list card)  bind:m
+    %+  do-response  wire.primary
+    [%finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+  =/  ask  (need (find-effect calls))
+  ;<  *  bind:m  (do-poke %harness-effect ask)
+  ;<  saved=vase  bind:m  get-save
+  =/  pending  ~(tap by asks:!<(current-state saved))
+  ?>  ?=([* ~] pending)
+  ;<  cards=(list card)  bind:m
+    %-  (do-as ~nec)
+    (do-poke %harness-a2a-0 !>(`a2a:h`[%answer p.i.pending [%& 'Peer reply']]))
+  =/  sources
+    %+  murn  (reports cards)
+    |=  a=a-log:l
+    ?.  ?=(%log -.a)  ~
+    =/  data  (my data.a)
+    ?.  =(`[%s 'ask_peer'] (~(get by data) 'tool'))  ~
+    `(~(got by data) 'src')
+  (ex-equal !>(sources) !>(`(list json)`~[[%s '~zod']]))
+++  find-effect
+  |=  cards=(list card)
+  ^-  (unit vase)
+  ?~  cards  ~
+  ?.  ?=([%pass [%aski *] %agent * %poke %harness-effect *] i.cards)  $(cards t.cards)
+  `+127.i.cards
 ::  Fallback fixture, as in harness-model-routing: a primary model with one
 ::  backup, and a rate-limited response.
 ::

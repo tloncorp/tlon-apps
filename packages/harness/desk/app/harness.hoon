@@ -77,9 +77,9 @@
       knowledge=state:memory-types
       owner-timezone=(unit @t)
   ==
-::  The hand index, browser frames, running Tlon turns' references and the
-::  inputs whose images a provider refused are transient; +on-save keeps
-::  only the current-state.
+::  The hand index, browser frames, running Tlon turns' references, inputs
+::  whose images a provider refused and trace clocks are transient.
+::  +on-save keeps only the current-state.
 ::
 +$  live-state
   $:  current-state
@@ -87,6 +87,7 @@
       browser-images=(map session-id:h browser-screen)
       references=(map session-id:h [id=input-id:h body=@t])
       unseen=(map session-id:h input-id:h)
+      trace-clocks=active:observe
   ==
 --
 %-  agent:dbug
@@ -187,7 +188,12 @@
           =/  revision=json
             (pairs:enjs:format ~[['revision' (numb:enjs:format writes.workspace)]])
           (snoc cards [%give %fact ~[/workspace-events] %json !>(revision)])
-        [cards this]
+        =?  cards  !=(queue.before-hands queue.hands)
+          (weld cards (queued:observe bowl before-hands hands))
+        =^  spans  trace-clocks
+          ?:  =(before-sessions sessions)  [~ trace-clocks]
+          (track:observe bowl trace-clocks before-sessions sessions cards)
+        [(dispatch:observe bowl (weld cards spans)) this]
   ::
   ++  on-init
     ^-  (quip card _this)
@@ -223,6 +229,7 @@
     =.  barrier.knowledge  +(barrier.knowledge)
     =.  hand-index  (reindex:hd hands)
     =.  browser-images  ~
+    =.  trace-clocks  ~
     =.  references  ~
     =.  unseen  ~
     =.  wake.knowledge  ~
@@ -930,7 +937,7 @@
   ::
   ++  on-fail
     |=  [=term =tang]
-    [~[(crash:observe bowl term tang)] this]
+    [(dispatch:observe bowl ~[(crash:observe bowl term tang)]) this]
   --
 ::  Stateful lifecycle. Keep state replacement and emitted cards together:
 ::  splitting this into independently driving adapters would create two owners.
@@ -2777,6 +2784,8 @@
     =^  stopped  state
       (stop-schedule id (~(got by schedules) id) %paused p.result.admitted)
     $(pending t.pending, cards :(weld cards cards.admitted stopped))
+  =?  cards  =(%prompt kind.job)
+    [(schedule-start:observe bowl run-sid.job input next.job) cards]
   $(pending t.pending, cards (weld cards cards.admitted))
 ::  Keep one wake for the earliest runnable schedule. Busy or overdue jobs
 ::  wait briefly so polling cannot spin while their hand finishes a turn.
@@ -3372,7 +3381,8 @@
   =/  fallback  (try-fallback sid session request-id kind)
   ?^  fallback
     =.  sessions  (~(put by sessions) sid session.u.fallback)
-    $(failed t.failed, cards (weld cards cards.u.fallback))
+    =/  observed  (end-attempt sid request-id 'authentication')
+    $(failed t.failed, cards :(weld cards observed cards.u.fallback))
   =/  =event:h
     ?:  =(%compaction i.t.t.t.wire)  [%compaction-failed request-id message [0 0]]
     [%llm-failed request-id message]
@@ -4366,9 +4376,27 @@
       %observe  `sid:(need (~(get by bindings.hands) binding.action))
       %enable  `sid:(need (~(get by bindings.hands) id.action))
     ==
-  ?~  sid  [[%& result.p.accepted] ~ state]
+  ?~  sid
+    [[%& result.p.accepted] (observe-hand-action action before) state]
   =^  cards  state  (hand-pump u.sid)
   [[%& result.p.accepted] (weld stopped cards) state]
+++  observe-hand-action
+  |=  [action=action:hh before=state:hh]
+  ^-  (list card)
+  =/  changed=(unit input-id:h)
+    ?+  -.action  ~
+      %retry  `effect.action
+      %resolve  `effect.action
+      %receipt  `effect.action
+    ==
+  ?^  changed  (handoff:observe bowl hands u.changed)
+  ?.  ?=(%receipt-at -.action)  ~
+  =/  old  (~(got by outbox.before) effect.action)
+  ?:  =(status.old status.action)  ~
+  =/  input  (~(got by observations.hands) input.old)
+  ?.  =(['tlon' 'harness-tlon'] [hand.action worker.action])
+    (handoff:observe bowl hands effect.action)
+  ~[(delivery:observe bowl sid.old input.old at.input attempt.action status.action)]
 ::  Admit queued work only at a session boundary. Immediate admission and
 ::  pumping share one event; its state commits before external effects run.
 ++  hand-pump
@@ -4595,10 +4623,12 @@
   =/  current  (~(get by sessions) sid)
   ?~  current  `state
   =/  unmentioned  (unmentioned-turn sid)
-  =/  result  (outcome-for:hl |((quiet-turn sid) unmentioned) log.u.current)
+  =/  scheduled  (quiet-turn sid)
+  =/  result  (outcome-for:hl |(scheduled unmentioned) log.u.current)
   ?~  result  `state
   =.  references  (~(del by references) sid)
   =.  unseen  (~(del by unseen) sid)
+  =/  observed  (execution:observe bowl sid log.u.current u.result %hand scheduled)
   ::  A silent turn is finished with nothing to publish, and so is a failure
   ::  on a message the bot may leave unanswered. A scheduled run's failure
   ::  is published: retrying the schedule reads it.
@@ -4609,7 +4639,8 @@
     =:  hands  db.finished
         hand-index  index.finished
       ==
-    (hand-pump sid)
+    =^  pumped  state  (hand-pump sid)
+    [(weld observed pumped) state]
   ::  Public hands receive a safe failure description, not private diagnostics.
   =/  body=@t
     ?-  -.u.result
@@ -4622,10 +4653,12 @@
       %reply  body.u.result
     ==
   =/  finished  (finish-indexed:hd [hands hand-index] sid -.u.result body)
+  =.  observed  (weld observed (handoff:observe bowl db.finished u.id))
   =:  hands  db.finished
       hand-index  index.finished
     ==
-  (hand-pump sid)
+  =^  pumped  state  (hand-pump sid)
+  [(weld observed pumped) state]
 ::
 ::  Native commands converge here, including commands decoded from ACP.
 ::  Changes to a session and its runtime bookkeeping commit in one Gall event.
@@ -4877,12 +4910,13 @@
   =.  streams
     %-  ~(gas by *(map [session-id:h @ud] stream-progress))
     (skip ~(tap by streams) |=([[s=session-id:h @ud] stream-progress] =(s sid)))
+  =/  was-running  |(?=(^ pending.view) !=(~ wait.view))
   =^  cards  session  (record-all sid session ~[event])
   =.  sessions  (~(put by sessions) sid session)
   =^  auxiliary  state  (withdraw-auxiliary sid)
   ::  Cancellation owes a terminal result to every kind of waiter, including
   ::  a parent session or peer. Use the same boundary as normal completion.
-  =^  settled  state  (settle sid)
+  =^  settled  state  (settle sid was-running)
   =^  descendants  state  (fence-descendants sid)
   [:(weld cards withdrawn auxiliary settled descendants) state]
 ::
@@ -4902,6 +4936,12 @@
   =^  fenced  state  (handle-action [%fence sid])
   =.  stopped  (weld stopped fenced)
   =/  detached  (detach-session-indexed:hd [hands hand-index] sid now.bowl)
+  =.  stopped
+    %+  roll  ~(tap in (~(dif in open.hand-index) open.index.detached))
+    |=  [id=input-id:h cards=_stopped]
+    =/  pub  (~(get by outbox.db.detached) id)
+    ?.  &(?=(^ pub) =(%abandoned status.u.pub))  cards
+    (weld (handoff:observe bowl db.detached id) cards)
   =:  hands  db.detached
       hand-index  index.detached
     ==
@@ -4949,6 +4989,7 @@
   =.  streams
     %-  ~(gas by *(map [session-id:h @ud] stream-progress))
     (skip ~(tap by streams) |=([[s=session-id:h @ud] stream-progress] =(s sid)))
+  =.  trace-clocks  (~(del by trace-clocks) sid)
   =.  sessions  (~(del by sessions) sid)
   ::  End the pending ACP request and close session subscriptions.
   =/  prompt  (~(get by acp-prompts) sid)
@@ -5758,6 +5799,12 @@
       (input-budget:context max-context.u.selected)
     $(config u.selected)
   selected
+++  end-attempt
+  |=  [sid=session-id:h req=@ud outcome=@t]
+  ^-  (list card)
+  =/  run  (~(get by trace-clocks) sid)
+  ?~  run  ~
+  (model-end:observe bowl sid u.run req outcome)
 ++  try-fallback
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
   ^-  (unit [cards=(list card) =session:h])
@@ -6061,15 +6108,13 @@
         ~
       =/  input  (work-origin sid)
       ?~(input ~ `id.u.input)
-    ?^  refused
-      =.  unseen  (~(put by unseen) sid u.refused)
-      =/  retry  (retry-without-images sid session req)
-      [cards.retry state(sessions (~(put by sessions) sid session.retry))]
+    =?  unseen  ?=(^ refused)  (~(put by unseen) sid u.refused)
     ::  No failover after user-visible output, explicit cancellation, or a
     ::  semantic completion. Each attempt gets a fresh fenced request ID.
     ::  A request too large for one model is compacted, not moved to another.
     ::  A quiet turn's empty answer is its answer, which settles silent.
-    =/  fallback
+    =/  retry=(unit [cards=(list card) =session:h])
+      ?^  refused  `(retry-without-images sid session req)
       ?.  ?&  ?=(%llm-failed -.event)
               !(oversized:failure err.event)
               !&(=(%turn kind) |((quiet-turn sid) (unmentioned-turn sid)) =(empty-answer:hl err.event))
@@ -6079,8 +6124,10 @@
           ==
         ~
       (try-fallback sid session req kind)
-    ?^  fallback
-      [cards.u.fallback state(sessions (~(put by sessions) sid session.u.fallback))]
+    ?^  retry
+      ?>  ?=(%llm-failed -.event)
+      =/  observed  (end-attempt sid req kind:(describe:failure err.event))
+      [(weld observed cards.u.retry) state(sessions (~(put by sessions) sid session.u.retry))]
     =/  recover=?
       ?&  =(%turn kind)
           ?=(%llm-failed -.event)
@@ -6247,7 +6294,7 @@
   |-
   ^-  [(list card) session:h]
   ?~  events  [(flop reversed) session]
-  =.  reversed  (weld (event:observe bowl sid i.events) reversed)
+  =.  reversed  (weld (event:observe bowl sid i.events log.session) reversed)
   %=  $
     events  t.events
     log.session  [i.events log.session]
@@ -6946,25 +6993,30 @@
   =.  search-requests  search-requests.result
   =.  knowledge  knowledge.result
   =.  owner-timezone  owner-timezone.result
+  =/  old  (~(get by sessions) sid)
+  =/  changed  ?~(old & !=(log.u.old log.session.result))
   =.  sessions  (~(put by sessions) sid session.result)
   =?  browser-images  (~(has by browser-images) sid)
     =/  view  (replay log.session.result)
     ?:  |(?=(^ pending.view) !=(~ wait.view))  browser-images
     (~(del by browser-images) sid)
-  =^  settled  state  (settle sid)
+  =^  settled  state  (settle sid changed)
   [(weld cards.result settled) state]
 ::  Deliver terminal results to the session's callers. Each settlement commits
 ::  its own bookkeeping before the next one reads state.
 ::
 ++  settle
-  |=  sid=session-id:h
+  |=  [sid=session-id:h changed=?]
   ^-  (quip card _state)
+  =/  observed
+    ?.  changed  ~
+    (native-root:observe bowl sid log:(need-session sid))
   =^  child-result  state  (settle-sub sid)
   =^  peer-answers  state  (settle-asks sid)
   =^  acp-result  state  (settle-acp sid)
   =^  hand-result  state  (settle-hands sid)
   =^  tool-result  state  (settle-peer-tool sid)
-  [:(weld child-result peer-answers acp-result hand-result tool-result) state]
+  [:(weld observed child-result peer-answers acp-result hand-result tool-result) state]
 ::
 ::
 ++  settle-acp
@@ -6992,7 +7044,8 @@
     =/  stop=@t  (acp-stop-reason:wire-codec log.u.found)
     =/  result=json  (pairs:enjs:format ~[['stopReason' %s stop]])
     (acp-result-card:wire-codec connection.u.prompt request-id.u.prompt result)
-  [(snoc updates finish) state]
+  =/  observed  (execution:observe bowl sid log.u.found u.outcome %acp |)
+  [(weld (snoc updates finish) observed) state]
 ::
 ::
 ++  settle-sub
