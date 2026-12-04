@@ -96,6 +96,10 @@ const selectedArms = (armsArg ? armsArg.slice('--arms='.length) : (process.env.E
 for (const a of selectedArms) {
   assert.ok(ALL_ARMS.includes(a), `Unknown arm '${a}'; expected one of ${ALL_ARMS.join(', ')}`)
 }
+assert.ok(
+  !(dryRun && selectedArms.includes('log_plus_dreaming')),
+  '--dry-run does not support log_plus_dreaming because dreaming uses the ship\'s global summary/default provider',
+)
 
 function round(num, digits = 4) {
   return Number(Number(num).toFixed(digits))
@@ -1513,6 +1517,9 @@ function aggregateArmResults(armName, evalPhase, taskResults, finalLiveMemoriesC
   let autoRecalledTotal = 0
   let promptTokens = 0
   let completionTokens = 0
+  let dreamingPromptTokens = 0
+  let dreamingCompletionTokens = 0
+  let totalDreamingLatencyMs = 0
   let sessionCount = 0
 
   for (const task of taskResults) {
@@ -1537,6 +1544,9 @@ function aggregateArmResults(armName, evalPhase, taskResults, finalLiveMemoriesC
     for (const s of task.sessions) {
       sessionCount++
       latencies.push(s.latencyMs || 0)
+      totalDreamingLatencyMs += Number(s.dreamingLatencyMs || 0)
+      dreamingPromptTokens += Number(s.dreamingUsage?.prompt || 0)
+      dreamingCompletionTokens += Number(s.dreamingUsage?.completion || 0)
       const t = s.telemetry
       if (!t) continue
       totalCalls += t.totalCalls
@@ -1562,12 +1572,13 @@ function aggregateArmResults(armName, evalPhase, taskResults, finalLiveMemoriesC
     : null
   const sortedLat = [...latencies].sort((a, b) => a - b)
   const totalLatencyMs = latencies.reduce((s, v) => s + v, 0)
+  const totalWithDreamingMs = totalLatencyMs + totalDreamingLatencyMs
   const medianSessionMs = sortedLat.length ? sortedLat[Math.floor(sortedLat.length / 2)] : 0
 
   return {
     arm: armName,
     phase: evalPhase,
-    memoryEnabled: armName === 'log_plus_memory',
+    memoryEnabled: armName !== 'log_only',
     domainsCount: n,
     sr,
     ps,
@@ -1593,11 +1604,18 @@ function aggregateArmResults(armName, evalPhase, taskResults, finalLiveMemoriesC
       finalLiveMemoriesByTask: finalLiveMemoriesCountByTask,
     },
     latencyMs: {
-      total: totalLatencyMs,
+      total: totalWithDreamingMs,
+      foregroundTotal: totalLatencyMs,
+      dreamingTotal: totalDreamingLatencyMs,
       medianSession: medianSessionMs,
-      avgSession: sessionCount ? Math.round(totalLatencyMs / sessionCount) : 0,
+      avgSession: sessionCount ? Math.round(totalWithDreamingMs / sessionCount) : 0,
     },
-    usage: { prompt: promptTokens, completion: completionTokens },
+    usage: {
+      prompt: promptTokens + dreamingPromptTokens,
+      completion: completionTokens + dreamingCompletionTokens,
+      foreground: { prompt: promptTokens, completion: completionTokens },
+      dreaming: { prompt: dreamingPromptTokens, completion: dreamingCompletionTokens },
+    },
     tasks: taskResults,
   }
 }
@@ -2423,7 +2441,7 @@ async function listAllMemories() {
   return items
 }
 
-async function cleanupTaskState(taskSessions, trackedMemoryNames) {
+async function cleanupTaskState(taskSessions) {
   const errs = []
   for (const sid of taskSessions) {
     try {
@@ -2438,7 +2456,7 @@ async function cleanupTaskState(taskSessions, trackedMemoryNames) {
     const live = await listAllMemories()
     for (const item of live) {
       const fromThisRun = String(item?.source?.sessionId || '').startsWith(`${tag}-`)
-      if ((fromThisRun || trackedMemoryNames.has(item.name)) && item.text != null) {
+      if (fromThisRun && item.text != null) {
         await client.call('harness/memory/forget', { name: item.name, revision: String(item.revision) })
       }
     }
@@ -2514,7 +2532,6 @@ async function runDomainTask(armName, domainId, modelConfig, { mockHost, port, e
   })
 
   const taskSessions = []
-  const trackedMemoryNames = new Set()
   const sessionResults = []
   let finalLiveMemoriesCount = 0
 
@@ -2548,24 +2565,35 @@ async function runDomainTask(armName, domainId, modelConfig, { mockHost, port, e
       }
       const latencyMs = Date.now() - start
       await drainCorpus()
+      let dreamingLatencyMs = 0
+      const dreamingUsage = { prompt: 0, completion: 0 }
       if (armName === 'log_plus_dreaming' && sessionIndex < domain.sessionsCount) {
+        const dreamBefore = await client.call('harness/memory/dreaming', {})
+        const dreamStart = Date.now()
         await client.call('harness/memory/dreaming/run', {})
-        await until(
-          async () => !(await client.call('harness/memory/dreaming', {})).running,
+        const dreamAfter = await until(
+          async () => {
+            const status = await client.call('harness/memory/dreaming', {})
+            return status.running ? null : status
+          },
           `dreaming pass after ${domainId} session ${sessionIndex}`,
           120_000,
         )
+        dreamingLatencyMs = Date.now() - dreamStart
+        dreamingUsage.prompt = Math.max(0, Number(dreamAfter?.usage?.prompt || 0) - Number(dreamBefore?.usage?.prompt || 0))
+        dreamingUsage.completion = Math.max(0, Number(dreamAfter?.usage?.completion || 0) - Number(dreamBefore?.usage?.completion || 0))
       }
 
       const snap = await snapshot(sid)
       const telemetry = extractSessionTelemetry(snap, mcpServerId)
-      for (const name of telemetry.savedMemoryNames) trackedMemoryNames.add(name)
 
       const evaluated = instance.evaluateSession(sessionIndex)
       sessionResults.push({
         ...evaluated,
         sessionId: sid,
         latencyMs,
+        dreamingLatencyMs,
+        dreamingUsage,
         error: promptError || snap?.error || null,
         telemetry,
         answerPreview: String(snap?.entries?.at(-1)?.body || '').slice(0, 260),
@@ -2578,7 +2606,7 @@ async function runDomainTask(armName, domainId, modelConfig, { mockHost, port, e
     }
   } finally {
     mcpEnvs.delete(runKey)
-    await cleanupTaskState(taskSessions, trackedMemoryNames)
+    await cleanupTaskState(taskSessions)
   }
 
   return {
@@ -2686,7 +2714,7 @@ try {
   if (originalMcpServers) {
     await clean('restore mcp registry', () => client.call('harness/mcp/configure', { servers: originalMcpServers }))
   }
-  const leftover = await cleanupTaskState([...sessions], new Set())
+  const leftover = await cleanupTaskState([...sessions])
   cleanupErrors.push(...leftover)
   await clean('close client', () => client.close())
   server.closeAllConnections()
