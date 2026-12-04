@@ -179,6 +179,15 @@ export interface BotDriver {
     channelId: string
   ): Promise<() => Promise<void>>;
   /**
+   * Makes the owner need a mention in the channel until the returned function
+   * runs. Without it, the scenarios turn owner-listen off through the
+   * ownerListenEnabled entry in the bot's %settings.
+   */
+  requireOwnerMention?(
+    ctx: RuntimeContext,
+    channelId: string
+  ): Promise<() => Promise<void>>;
+  /**
    * Scheduled-job bookkeeping for a runtime without a bot container. Without
    * it, the cron scenarios run the runtime's commands in the bot container.
    */

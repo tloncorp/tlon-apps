@@ -109,6 +109,8 @@
             =('lcm_search' name.event)
             =('lcm_read' name.event)
             =('lcm_expand' name.event)
+            =('lcm_conversations' name.event)
+            =('lcm_schema' name.event)
         ==
       ~
     `[source 'tool' (clip:text (rap 3 name.event ': ' (clip:text body.event 700) ~) 768)]

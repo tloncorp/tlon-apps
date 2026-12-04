@@ -11,7 +11,7 @@
 ++  other-nest  `nest:dv`[%chat ~lux %other]
 ++  room  `destination:t`[%channel room-nest ~]
 ++  room-sid  (identity:continuity room)
-++  owner-defaults  `(list tool-grant:h)`~[%web %workspace %tlon %code]
+++  owner-defaults  `(list tool-grant:h)`~[%web %workspace %tlon]
 ::  ~nec owns the ship. ~bus has a grant for its DM, ~dev one for the room
 ::  and ~bud is allowed everywhere. Both channels need mentions.
 ::
@@ -81,7 +81,7 @@
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
   ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>(`(set @p)`~)
-  ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %newest *] path)  `!>(*paged-writs:v7:cv)
+  ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs ?(%newest %older) *] path)  `!>(*paged-writs:v7:cv)
   ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(events)
   ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])

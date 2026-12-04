@@ -579,4 +579,310 @@
     +$  stream-progress  [body=@t sent=@ud]
     --
   --
+::  The types of state-2. A session records its own model settings only
+::  when they were chosen in it, and the corpus's cached view holds the model
+::  settings of the turn under way. The rest are v1's.
+++  v2
+  |%
+  ++  h
+    |%
+    +$  model-settings
+      $:  zdr=$~(| ?)
+          fallbacks=(list model-choice:h:v1)
+          url=@t
+          model=@t
+          headers=(list [name=@t value=@t])
+          max-context=@ud
+      ==
+    +$  session-config
+      $:  model=(unit model-settings)
+          system=@t
+          tools=(list tool-grant:h:v1)
+      ==
+    +$  event
+      $%  [%config-replaced config=session-config]
+          [%input-admitted =item:h:v1]
+          [%input-received input=admitted-input:h:v1]
+          [%context-received input-id=input-id:h:v1 body=@t]
+          [%command-completed input-id=input-id:h:v1 name=@t body=@t]
+          [%memory-set name=@t body=(unit @t)]
+          [%llm-requested req=@ud kind=request-kind:h:v1]
+          [%llm-routed req=@ud =config:h:v1]
+          [%llm-completed req=@ud stop=stop-reason:h:v1 =usage:h:v1 =item:h:v1]
+          [%llm-reasoning req=@ud url=@t model=@t data=@t]
+          [%llm-failed req=@ud err=@t]
+          [%tool-requested call-id=@t name=@t]
+          [%tool-requested-2 generation=@ud call-id=@t name=@t]
+          [%tool-completed call-id=@t name=@t body=@t]
+          [%compaction-completed req=@ud summary=@t]
+          [%compaction-planned req=@ud plan=compaction-plan:h:v1]
+          [%lcm-planned req=@ud plan=lcm-plan:h:v1]
+          [%checkpoint-completed req=@ud summary=@t =usage:h:v1 reply=(unit [input-id=input-id:h:v1 body=@t])]
+          [%compaction-failed req=@ud err=@t =usage:h:v1]
+          [%cancelled req=(unit @ud) calls=(set @t) reason=@t]
+          [%forked from=session-id:h:v1 at=@ud req=(unit @ud) calls=(set @t)]
+          [%retried ~]
+          [%halted reason=@t]
+      ==
+    +$  session  [log=(list event) next-req=@ud]
+    +$  view
+      $:  config=session-config
+          route=(unit [req=@ud =config:h:v1])
+          summary=(unit @t)
+          items=(list item:h:v1)
+          pending=(unit [req=@ud kind=request-kind:h:v1])
+          wait=(set @t)
+          total=usage:h:v1
+          err=(unit @t)
+          cancelled=(unit @t)
+          origin=(unit [from=session-id:h:v1 at=@ud])
+          compaction=(unit compaction-plan:h:v1)
+          compact-usage=usage:h:v1
+          compact-attempts=@ud
+          memory=(map @t @t)
+          revision=@ud
+          positions=(list @ud)
+          lcm=forest:l:v1
+          lcm-plan=(unit lcm-plan:h:v1)
+          turn=(unit model-settings)
+      ==
+    --
+  ++  corpus
+    |%
+    +$  conversation
+      $:  sid=session-id:h:v1
+          seen=(list event:h)
+          reverse=(list event:h)
+          forward=(list event:h)
+          incoming=(list event:h)
+          view=view:h
+          source=(unit input-source:h:v1)
+          sent=@da
+          author=@t
+          records=(map @ud record:corpus:v1)
+          count=@ud
+      ==
+    +$  state
+      $:  index=index:corpus:v1
+          names=(map session-id:h:v1 scope:corpus:v1)
+          scopes=(map scope:corpus:v1 conversation)
+          next=@uv
+          front=(list scope:corpus:v1)
+          back=(list scope:corpus:v1)
+          queued=(set scope:corpus:v1)
+          count=@ud
+      ==
+    --
+  ++  memory
+    |%
+    +$  job
+      $:  sid=@t
+          input=@uv
+          log=(list event:h)
+          stop=(list event:h)
+          at=@ud
+          sent=@da
+          barrier=@ud
+          config=config:h:v1
+          evidence=(list evidence:memory:v1)
+          bytes=@ud
+          attempts=@ud
+      ==
+    +$  pending
+      [id=@ud =job config=config:h:v1 barrier=@ud deadline=@da bases=(map @t @ud)]
+    +$  dreaming
+      [enabled=$~(| ?) due=(unit @da) buffered=(map @t job) last=(unit @da) changes=@ud]
+    +$  state
+      $:  maintenance=[dreaming=dreaming compactions=(map @t pending)]
+          records=(map @t record:memory:v1)
+          index=(map @t bucket:memory:v1)
+          general=(map @t (list @t))
+          revision=@ud
+          barrier=@ud
+          disabled=(set @t)
+          turns=(map @t selection:memory:v1)
+          cursors=(map @t (list event:h))
+          jobs=(map @ud job)
+          queued=(map @t @ud)
+          head=@ud
+          next=@ud
+          pending=(unit pending)
+          wake=(unit @da)
+          usage=usage:h:v1
+          status=@t
+      ==
+    --
+  --
+::  The types of state-3 and state-4.
+++  v3
+  |%
+  ++  h
+    |%
+    +$  event
+      $%  [%config-replaced config=session-config:h:v2]
+          [%prompt-pinned pinned=?]
+          [%prompt-suffix suffix=@t]
+          [%input-admitted =item:h:v1]
+          [%input-received input=admitted-input:h:v1]
+          [%context-received input-id=input-id:h:v1 body=@t]
+          [%command-completed input-id=input-id:h:v1 name=@t body=@t]
+          [%memory-set name=@t body=(unit @t)]
+          [%llm-requested req=@ud kind=request-kind:h:v1]
+          [%llm-routed req=@ud =config:h:v1]
+          [%llm-completed req=@ud stop=stop-reason:h:v1 =usage:h:v1 =item:h:v1]
+          [%llm-reasoning req=@ud url=@t model=@t data=@t]
+          [%llm-failed req=@ud err=@t]
+          [%tool-requested call-id=@t name=@t]
+          [%tool-requested-2 generation=@ud call-id=@t name=@t]
+          [%tool-completed call-id=@t name=@t body=@t]
+          [%compaction-completed req=@ud summary=@t]
+          [%compaction-planned req=@ud plan=compaction-plan:h:v1]
+          [%lcm-planned req=@ud plan=lcm-plan:h:v1]
+          [%checkpoint-completed req=@ud summary=@t =usage:h:v1 reply=(unit [input-id=input-id:h:v1 body=@t])]
+          [%compaction-failed req=@ud err=@t =usage:h:v1]
+          [%cancelled req=(unit @ud) calls=(set @t) reason=@t]
+          [%forked from=session-id:h:v1 at=@ud req=(unit @ud) calls=(set @t)]
+          [%retried ~]
+          [%halted reason=@t]
+      ==
+    +$  session  [log=(list event) next-req=@ud]
+    +$  view
+      $:  config=session-config:h:v2
+          route=(unit [req=@ud =config:h:v1])
+          summary=(unit @t)
+          items=(list item:h:v1)
+          pending=(unit [req=@ud kind=request-kind:h:v1])
+          wait=(set @t)
+          total=usage:h:v1
+          err=(unit @t)
+          cancelled=(unit @t)
+          origin=(unit [from=session-id:h:v1 at=@ud])
+          compaction=(unit compaction-plan:h:v1)
+          compact-usage=usage:h:v1
+          compact-attempts=@ud
+          memory=(map @t @t)
+          revision=@ud
+          positions=(list @ud)
+          lcm=forest:l:v1
+          lcm-plan=(unit lcm-plan:h:v1)
+          turn=(unit model-settings:h:v2)
+          prompt-pinned=$~(| ?)
+          prompt-suffix=(unit @t)
+      ==
+    --
+  ++  corpus
+    |%
+    +$  conversation
+      $:  sid=session-id:h:v1
+          seen=(list event:h)
+          reverse=(list event:h)
+          forward=(list event:h)
+          incoming=(list event:h)
+          view=view:h
+          source=(unit input-source:h:v1)
+          sent=@da
+          author=@t
+          records=(map @ud record:corpus:v1)
+          count=@ud
+      ==
+    +$  state
+      $:  index=index:corpus:v1
+          names=(map session-id:h:v1 scope:corpus:v1)
+          scopes=(map scope:corpus:v1 conversation)
+          next=@uv
+          front=(list scope:corpus:v1)
+          back=(list scope:corpus:v1)
+          queued=(set scope:corpus:v1)
+          count=@ud
+      ==
+    --
+  ++  memory
+    |%
+    +$  job
+      $:  sid=@t
+          input=@uv
+          log=(list event:h)
+          stop=(list event:h)
+          at=@ud
+          sent=@da
+          barrier=@ud
+          config=config:h:v1
+          evidence=(list evidence:memory:v1)
+          bytes=@ud
+          attempts=@ud
+      ==
+    +$  pending
+      [id=@ud =job config=config:h:v1 barrier=@ud deadline=@da bases=(map @t @ud)]
+    +$  dreaming
+      [enabled=$~(| ?) due=(unit @da) buffered=(map @t job) last=(unit @da) changes=@ud]
+    +$  state
+      $:  maintenance=[dreaming=dreaming compactions=(map @t pending)]
+          records=(map @t record:memory:v1)
+          index=(map @t bucket:memory:v1)
+          general=(map @t (list @t))
+          revision=@ud
+          barrier=@ud
+          disabled=(set @t)
+          turns=(map @t selection:memory:v1)
+          cursors=(map @t (list event:h))
+          jobs=(map @ud job)
+          queued=(map @t @ud)
+          head=@ud
+          next=@ud
+          pending=(unit pending)
+          wake=(unit @da)
+          usage=usage:h:v1
+          status=@t
+      ==
+    --
+  --
+::  The types that changed in state-5: corpus records gained tool names and
+::  conversations gained per-scope stats.
+++  v4
+  |%
+  ++  corpus
+    |%
+    +$  record-kind  ?(%message %context %tool %summary %note)
+    +$  scope-stats
+      $:  first-sent=(unit @da)
+          kinds=(map record-kind @ud)
+          roles=(map @t @ud)
+          actors=(map @t @ud)
+          tools=(map @t @ud)
+      ==
+    +$  record
+      $:  kind=record-kind
+          role=@t
+          body=@t
+          source=(unit input-source:h:v1)
+          sent=@da
+          author=@t
+          tool=(unit @t)
+      ==
+    +$  conversation
+      $:  sid=session-id:h:v1
+          seen=(list event:h:v3)
+          reverse=(list event:h:v3)
+          forward=(list event:h:v3)
+          incoming=(list event:h:v3)
+          view=view:h:v3
+          source=(unit input-source:h:v1)
+          sent=@da
+          author=@t
+          records=(map @ud record)
+          count=@ud
+          stats=scope-stats
+      ==
+    +$  state
+      $:  index=index:corpus:v1
+          names=(map session-id:h:v1 scope:corpus:v1)
+          scopes=(map scope:corpus:v1 conversation)
+          next=@uv
+          front=(list scope:corpus:v1)
+          back=(list scope:corpus:v1)
+          queued=(set scope:corpus:v1)
+          count=@ud
+      ==
+    --
+  --
 --

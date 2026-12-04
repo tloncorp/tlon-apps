@@ -151,6 +151,12 @@
   %+  roll  ~(tap in (tokenize-text:words query))
   |=  [needle=@t updated=(set @t)]
   (~(uni in updated) (silt (alternatives index needle)))
+++  match-rank
+  |=  [query=@t terms=(set @t)]
+  ^-  @ud
+  ?:  (levy ~(tap in (tokenize-text:words query)) |=(word=@t (~(has in terms) word)))
+    0
+  1
 ++  intersect
   |=  [a=matches:s b=matches:s]
   ^-  matches:s

@@ -31,11 +31,11 @@
   =/  saved  *current-state
   =/  config  builtin-config:policy
   =.  defaults.saved  config(tools ~[%web])
-  =/  root=session:h  [~[[%config-replaced defaults.saved]] 1]
+  =/  root=session:h  [~[[%config-replaced (pin:hl defaults.saved)]] 1]
   =/  child=session:h
     :_  1
     :~  [%input-received [0v1 [%subagent 'source' 'delegate'] ~ ~ ~2026.10.1 [%user 'Child work']]]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  sessions.saved
     (my ~[['source' root] ['child' child] ['independent' root]])
@@ -46,9 +46,6 @@
         [['child' %wake] [~2026.10.2 ~ 'Child timer']]
         [['independent' %wake] [~2026.10.2 ~ 'Other timer']]
     ==
-  =.  jobs.saved
-    %-  my
-    ~[[%source-job ['source' 'script' ~2026.10.2]] [%other-job ['independent' 'script' ~2026.10.2]]]
   =.  asks.saved
     (my ~[[0v1 ['source' 'ask' ~nec]] [0v2 ['independent' 'ask' ~nec]]])
   =.  local-mcp.saved
@@ -82,10 +79,6 @@
     %+  ex-equal
       !>(timers.saved)
     !>((my ~[[['independent' %wake] [~2026.10.2 ~ 'Other timer']]]))
-  ;<  ~  bind:m
-    %+  ex-equal
-      !>(jobs.saved)
-    !>((my ~[[%other-job ['independent' 'script' ~2026.10.2]]]))
   ;<  ~  bind:m  (ex-equal !>(asks.saved) !>((my ~[[0v2 ['independent' 'ask' ~nec]]])))
   %+  ex-equal
     !>(local-mcp.saved)
@@ -99,10 +92,6 @@
   ;<  ~  bind:m  (setup initial)
   ;<  caz=(list card)  bind:m  (do-action [%delete 'source'])
   ;<  saved=current-state  bind:m  saved
-  =/  stopped
-    (count caz |=(c=card ?=([%pass [%jsstop %source-job ~] *] c)))
-  =/  watchdogs
-    (count caz |=(c=card ?=([%pass [%jsdog %source-job ~] %arvo %b %rest *] c)))
   =/  timers
     (count caz |=(c=card ?=([%pass [%timer %source %wake ~] %arvo %b %rest *] c)))
   =/  native
@@ -113,14 +102,8 @@
     %+  ex-equal
       !>((~(got by sessions.saved) 'independent'))
     !>((~(got by sessions.initial) 'independent'))
-  ;<  ~  bind:m  (ex-equal !>(stopped) !>(1))
-  ;<  ~  bind:m  (ex-equal !>(watchdogs) !>(1))
   ;<  ~  bind:m  (ex-equal !>(timers) !>(1))
   ;<  ~  bind:m  (ex-equal !>(native) !>(1))
-  ;<  ~  bind:m
-    %+  ex-equal
-      !>(jobs.saved)
-    !>((my ~[[%other-job ['independent' 'script' ~2026.10.2]]]))
   ;<  ~  bind:m  (ex-equal !>(asks.saved) !>((my ~[[0v2 ['independent' 'ask' ~nec]]])))
   %+  ex-equal
     !>(timers.saved)
@@ -134,7 +117,7 @@
   =/  source=session:h
     :_  7
     :~  [%llm-completed 0 %stop [3 2] [%assistant 'Retain this answer' ~]]
-        [%config-replaced defaults.initial]
+        [%config-replaced (pin:hl defaults.initial)]
     ==
   =.  sessions.initial  (~(put by sessions.initial) 'source' source)
   ;<  ~  bind:m  (setup initial)

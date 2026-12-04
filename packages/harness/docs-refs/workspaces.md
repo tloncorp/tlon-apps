@@ -112,7 +112,9 @@ results, blockers, and decisions come back to the user.
 
 For [cross-ship work](peers.md#coordinating-work-across-ships), keep one task on
 a home ship. Mutually Workspace-trusted peers update it through peer tools;
-`ask_peer` dispatches the work.
+`ask_peer` dispatches the work. A Tlon conversation's turns are offered neither
+the `workspace` tool nor the peer tools, though a schedule that saved them keeps
+them; `/work` there still answers to the conversation's Workspace grant.
 
 Workspace-enabled agents can create projects and manage tasks without document
 membership. Updates, claims, assignments, and deletion require the current

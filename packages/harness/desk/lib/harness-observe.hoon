@@ -82,7 +82,7 @@
   =/  report=span:l  [id (root-id id) ~ 'harness.turn' start now.bowl data]
   (~(span logs bowl /telemetry) report)
 ::  Only open work needs a clock. The next admission always starts a new trace.
-+$  attempt  [req=@ud start=@da provider=@t model=@t fallback=?]
++$  attempt  [req=@ud start=@da url=@t model=@t fallback=?]
 +$  tool  [req=@ud start=@da name=@t]
 +$  open-turn  [id=@ at=@da trigger=@tas model=(unit attempt) tools=(map @t tool)]
 +$  active  (map @t open-turn)
@@ -162,7 +162,7 @@
   ?.  =(req req.a)  ~
   %:  child  bowl  sid  id.run  'harness.model.attempt'  req  start.a  outcome
     :~  ['request' (numb:enjs:format req)]
-        ['provider' %s provider.a]
+        ['provider' %s (provider-for-url:hp url.a)]
         ['model' %s model.a]
         ['route' %s ?:(fallback.a 'fallback' 'initial')]
     ==
@@ -215,12 +215,14 @@
   =/  done  (~(del by clocks) sid)
   ?+  -.e  [~ clocks]
       %llm-routed
-    =/  a=attempt
-      [req.e now.bowl (provider-for-url:hp url.config.e) model.config.e ?=(^ model.run)]
+    =/  fallback=?
+      ?~  model.run  |
+      |(fallback.u.model.run !=([url model]:config.e [url model]:u.model.run))
+    =/  a=attempt  [req.e now.bowl url.config.e model.config.e fallback]
     =/  rank  (add 2 (mul 2 req.e))
     =/  operation  (child-id 'harness.model.attempt' id.run req.e)
     :-  %:  stage  bowl  sid  run  'waiting_on_model'  rank  operation
-          ~[['provider' %s provider.a] ['model' %s model.a]]
+          ~[['provider' %s (provider-for-url:hp url.a)] ['model' %s model.a]]
         ==
     (~(put by clocks) sid run(model `a))
       %llm-completed

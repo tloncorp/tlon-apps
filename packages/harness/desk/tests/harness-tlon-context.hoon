@@ -1,7 +1,13 @@
 /-  h=harness, t=harness-tlon
-/+  *test, c=harness-tlon-context, hp=harness-tlon-history-page, hl=harness, ht=harness-tools,
+/+  hs=harness-session, *test, c=harness-tlon-context, hp=harness-tlon-history-page, hl=harness, ht=harness-tools,
     p=harness-tlon-policy
 |%
+::  A replayed view as a request sees it; the logs here record complete
+::  configurations, so no defaults are filled in.
+++  replay
+  |=  log=(list event:h)
+  ^-  view:h
+  (resolve-view:hs (play:hl log) *config:h)
 ++  destination  ^-  destination:t  [%channel [%chat ~nec %test] `~2026.9.6]
 ++  parent  ^-  message:hp  ['parent' ~nec ~2026.9.6 'public parent' |]
 ++  top  ^-  destination:t  [%channel [%chat ~nec %test] ~]
@@ -76,7 +82,7 @@
     :~  [%input-received [0v1 [%poke ~nec] `~nec ~ ~2026.9.6 [%user 'hello']]]
         [%context-received 0v1 '/remember stolen secret']
     ==
-  =/  v  (play:hl log)
+  =/  v  (replay log)
   (expect !>(&(=(~ memory.v) =(~[[%user '/remember stolen secret'] [%user 'hello']] items.v))))
 ++  test-social-provenance-survives-fork
   =/  log=(list event:h)

@@ -29,9 +29,11 @@
     ==
   =?  p.args  needs-request-id
     (~(put by p.args) 'requestId' [%s id])
-  ;<  ~  bind:m  (watch:io /response [our agent] /hosted/[id])
+  =/  wire=path  /response/[agent]/[id]
+  ;<  ~  bind:m  (watch:io wire [our agent] /hosted/[id])
   ;<  ~  bind:m  (poke:io [our agent] %harness-hosted !>(`request:hosted`[id action args]))
-  ;<  result=cage  bind:m  (take-fact:io /response)
+  ;<  result=cage  bind:m  (take-fact:io wire)
+  ;<  ~  bind:m  (leave:io wire [our agent])
   ?>  =(%json p.result)
   (pure:m !>(!<(json q.result)))
 --

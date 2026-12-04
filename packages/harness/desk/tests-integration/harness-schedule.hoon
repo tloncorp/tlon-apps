@@ -24,8 +24,8 @@
   =.  defaults.s  cfg(tools ~)
   =.  sessions.s
     %-  my
-    :~  ['source' [~[[%config-replaced defaults.s]] 1]]
-        ['schedule-0v1' [~[[%config-replaced defaults.s]] 2]]
+    :~  ['source' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['schedule-0v1' [~[[%config-replaced (pin:hl defaults.s)]] 2]]
     ==
   =.  bindings.hands.s
     %-  my
@@ -170,7 +170,7 @@
     %+  ~(put by sessions.s)
       'source'
     :*  :~  [%llm-requested 0 %turn]  [%input-admitted [%user 'Running input']]
-            [%config-replaced defaults.s]
+            [%config-replaced (pin:hl defaults.s)]
         ==
         1
     ==
@@ -197,7 +197,7 @@
   ^-  form:m
   =/  s  fixture
   =/  cfg  defaults.s(tools ~[%workspace])
-  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced cfg]] 1])
+  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced (pin:hl cfg)]] 1])
   =/  act=action:c
     :*  %add  0v2  'source-binding'  'alice'  %prompt
         %-  pairs:enjs:format
@@ -237,7 +237,7 @@
     %+  ~(put by sessions.s)
       'source'
     :*  :~  [%input-received [0v9 [%acp 'fixture'] `~zod ~ ~2026.9.9 [%user 'fixture']]]
-            [%config-replaced defaults.s]
+            [%config-replaced (pin:hl defaults.s)]
         ==
         1
     ==
@@ -281,7 +281,7 @@
   ^-  form:m
   =/  s  fixture
   =/  cfg  defaults.s(tools ~[%web %workspace])
-  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced cfg]] 1])
+  =.  sessions.s  (~(put by sessions.s) 'source' [~[[%config-replaced (pin:hl cfg)]] 1])
   =/  j  job
   =.  tools.j  ~[%web]
   =.  schedules.s  (my ~[[0v1 j]])
@@ -290,7 +290,7 @@
   =.  sessions.next
     %+  ~(put by sessions.next)
       'source'
-    [~[[%config-replaced cfg(tools ~[%workspace])]] 1]
+    [~[[%config-replaced (pin:hl cfg(tools ~[%workspace]))]] 1]
   ;<  *                bind:m  (reload next)
   ;<  revoked=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.next) 0v1)) !>(%active))
@@ -492,7 +492,7 @@
         [%llm-completed 1 %tool-calls [0 0] [%assistant '' ~[['status' 'current_time' '{}']]]]
         [%llm-requested 1 %turn]
         [%input-received input]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   =.  sessions.s  (~(put by sessions.s) run-sid.j [log 3])
   =.  provider-keys.s  (my ~[['openai-device' 'current-subscription-token']])
@@ -567,15 +567,17 @@
   ^-  form:m
   =/  s  failed-fixture
   =.  provider-keys.s  (~(put by provider-keys.s) 'openrouter' 'fixture-key')
+  ::  A session records no key; the provider store holds it.
+  =.  provider-keys.s  (~(put by provider-keys.s) 'anthropic' 'fixture-key')
   =/  cfg
     %=  defaults.s
-      url  (fall url device-url:auth)  model  'fixture-model'  key  'fixture-key'
+      url  (fall url device-url:auth)  model  'fixture-model'
       fallbacks  fallbacks
     ==
   =/  session  (~(got by sessions.s) 'schedule-0v1')
   =?  sessions.s  ?=(^ url)
     %+  ~(put by sessions.s)  'schedule-0v1'
-    session(log (snoc (snip log.session) [%config-replaced cfg]))
+    session(log (snoc (snip log.session) [%config-replaced (pin:hl cfg)]))
   ;<  ~                    bind:m  (setup s)
   ;<  retried=(list card)  bind:m
     (do-poke %harness-cron !>(`request:c`['retry' [%retry 0v1 0v9]]))
@@ -741,7 +743,7 @@
   =/  log=(list event:h)
     :~  [%tool-requested-2 4 'control' name]
         [%llm-completed 3 %tool-calls [0 0] [%assistant '' ~[call]]]  [%llm-requested 3 %turn]
-        [%input-received input]  [%config-replaced cfg]
+        [%input-received input]  [%config-replaced (pin:hl cfg)]
     ==
   =.  sessions.s  (~(put by sessions.s) 'source' [log 4])
   =.  observations.hands.s
@@ -867,7 +869,7 @@
   =/  log=(list event:h)
     :~  [%tool-requested-2 4 'control' name]
         [%llm-completed 3 %tool-calls [0 0] [%assistant '' ~[call]]]  [%llm-requested 3 %turn]
-        [%input-received input]  [%config-replaced defaults.s]
+        [%input-received input]  [%config-replaced (pin:hl defaults.s)]
     ==
   =.  sessions.s  (~(put by sessions.s) 'source' [log 4])
   =.  bindings.hands.s
@@ -935,7 +937,7 @@
   (ex-offered & ~bus room `~[%cron %tlon-read %tlon-write])
 ++  test-a-ceiling-without-cron-is-not-offered-scheduling-and-calls-are-refused
   %-  eval-mare
-  =/  ceiling  `(list tool-grant:h)`~[%admin %tlon %web %code %tlon-read %tlon-write]
+  =/  ceiling  `(list tool-grant:h)`~[%admin %tlon %web %tlon-read %tlon-write]
   ;<  ~  bind:(mare ,~)  (ex-offered | ~nec room `ceiling)
   (ex-refused room `ceiling refused-calls)
 ++  test-trusted-ship-is-not-offered-scheduling-in-channel-thread
@@ -1157,7 +1159,7 @@
   |=  address=@t
   ^-  current-state
   =/  s  fixture
-  =.  sessions.s  (my ~[['source' [~[[%config-replaced builtin-config:defaults]] 1]]])
+  =.  sessions.s  (my ~[['source' [~[[%config-replaced (pin:hl builtin-config:defaults)]] 1]]])
   =.  bindings.hands.s  (my ~[['source-binding' ['tlon' address 'source' ~['*'] &]]])
   s
 ::  .speaker's first message in that conversation, already answered.
@@ -1222,6 +1224,55 @@
   ;<  *  bind:m  (reload (first-message ran address speaker now.bowl))
   ;<  spoken=current-state  bind:m  get-state
   (ex-equal !>([state reason]:(~(got by schedules.spoken) 0v1)) !>([%active '']))
+::  A schedule's run conversation copies its source's record. From a source
+::  that uses the default model, its runs use the default in force when they
+::  start; from one with a model of its own, they keep that model. Gives the
+::  model of the request its first run dispatches.
+::
+++  run-model-after-a-default-change
+  |=  own=session-config:h
+  =/  m  (mare ,@t)
+  ^-  form:m
+  =/  args=json
+    %-  pairs:enjs:format
+    ~[['schedule' %s '0 * * * *'] ['timezone' %s 'UTC'] ['prompt' %s 'Hourly digest']]
+  =/  add=action:c  [%add 0v1 'source-binding' '~nec' %prompt args]
+  =/  s  (fresh-fixture room)
+  =.  sessions.s  (my ~[['source' [~[[%config-replaced own]] 1]]])
+  =.  provider-keys.s
+    (~(gas by provider-keys.s) ~[['openai-device' 'fixture-token'] ['openai-account' 'fixture-account']])
+  ;<  ~  bind:m  (tlon-setup s (my ~[['source' (tlon-lane ~nec room ~)]]))
+  ;<  added=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['fresh' add]))
+  ?>  ?=([~ %& *] (cron-result added))
+  =/  later  builtin-config:defaults
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults later(model 'later-default')]))
+  ::  Loading wakes a tick later for upkeep; the job's own wake follows.
+  =/  wakes=@ud  3
+  |-  ^-  form:m
+  ?:  =(0 wakes)  |=(state |+~[leaf+"the schedule dispatched no request"])
+  ;<  armed=current-state  bind:m  get-state
+  =/  at  (need schedule-wake.armed)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
+  ;<  woken=(list card)  bind:m  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
+  =/  sent  (requests woken)
+  ?~  sent  $(wakes (dec wakes))
+  =/  body  (need (de:json:html q:(need body.request.i.sent)))
+  ?>  ?=(%o -.body)
+  (pure:m (so:dejs:format (~(got by p.body) 'model')))
+++  test-a-schedule-from-a-following-conversation-runs-on-the-default-in-force
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  base  builtin-config:defaults
+  ;<  model=@t  bind:m  (run-model-after-a-default-change [~ system.base tools.base])
+  (ex-equal !>(model) !>('later-default'))
+++  test-a-schedule-from-a-conversation-with-its-own-model-keeps-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  base  builtin-config:defaults
+  ;<  model=@t  bind:m  (run-model-after-a-default-change (pin:hl base(model 'own-model')))
+  (ex-equal !>(model) !>('own-model'))
 ++  test-a-schedule-from-a-tlon-channel-with-no-input-runs-and-survives-its-first-message
   %-  eval-mare
   (survives-first-message room ~bus)
@@ -1230,12 +1281,13 @@
   (survives-first-message owner-dm ~nec)
 ::  A schedule made in the owner's DM before his first message there, as a
 ::  Steward create into a DM the hand has just opened is, saves the tools of
-::  a conversation nobody administers yet: neither %skill-write nor %author.
-::  One made after his message saves both. The narrower set stays within
-::  his live grants once he writes, so his message does not pause the job
-::  (the test above), and it runs without those two tools.
+::  a conversation nobody administers yet: no %skill-write. One made after
+::  his message saves it. The narrower set stays within his live grants once
+::  he writes, so his message does not pause the job (the test above), and it
+::  runs without that tool. Neither saves a family a Tlon conversation is not
+::  offered.
 ::
-++  test-a-schedule-made-before-the-owners-first-dm-message-saves-neither-skill-write-nor-author
+++  test-a-dm-schedule-saves-skill-write-only-after-the-owners-first-message-and-no-trimmed-family
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -1256,8 +1308,12 @@
   ;<  wide=(list tool-grant:h)  bind:m
     (saved (first-message (fresh-fixture owner-dm) owner-dm ~nec t0))
   =/  has  |=([tools=(list tool-grant:h) tool=tool-grant:h] ?=(^ (find ~[tool] tools)))
-  ;<  ~  bind:m  (ex-equal !>([(has narrow %skill-write) (has narrow %author)]) !>([| |]))
-  ;<  ~  bind:m  (ex-equal !>([(has wide %skill-write) (has wide %author)]) !>([& &]))
+  =/  trimmed
+    |=  tools=(list tool-grant:h)
+    %+  lien  tools
+    |=(g=tool-grant:h |(?=([%clay *] g) =(%author g) =(%peers g) =(%workspace g)))
+  ;<  ~  bind:m  (ex-equal !>([(has narrow %skill-write) (has wide %skill-write)]) !>([| &]))
+  ;<  ~  bind:m  (ex-equal !>([(trimmed narrow) (trimmed wide)]) !>([| |]))
   %+  ex-equal  !>((skip narrow |=(tool=tool-grant:h (has wide tool))))
   !>(`(list tool-grant:h)`~)
 ::  A Tlon job whose actor is not the owner must not run, and shows as paused
@@ -1277,10 +1333,10 @@
   =/  gone  bus(binding 'gone-binding', run-sid 'schedule-0v3')
   =.  sessions.s
     %-  my
-    :~  ['bus-source' [~[[%config-replaced defaults.s]] 1]]
-        ['nec-source' [~[[%config-replaced defaults.s]] 1]]
-        ['schedule-0v1' [~[[%config-replaced defaults.s]] 1]]
-        ['schedule-0v2' [~[[%config-replaced defaults.s]] 1]]
+    :~  ['bus-source' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['nec-source' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['schedule-0v1' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['schedule-0v2' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
     ==
   =.  bindings.hands.s
     %-  my
@@ -1315,18 +1371,25 @@
     !>('Source hand or conversation authority changed; explicit rescheduling is required')
   ;<  ~  bind:m  (ex-equal !>(remaining:(~(got by schedules.next) 0v1)) !>(remaining.bus))
   (ex-equal !>((ran 'schedule-0v1')) !>(|))
-::  The owner's DM schedule and reminder carry %code among their saved grants,
-::  and their source conversation does not grant it. A scheduled run never
-::  holds %code, so both stay active and the schedule still runs.
+::  A conversation's saved config can still list the retired %code grant, so
+::  a schedule made there after the upgrade saves it. The owner's DM schedule
+::  and reminder carry it and their source conversation no longer does; both
+::  stay active and the schedule still runs. Their saved grants also hold the
+::  families a Tlon conversation is not offered; the run is still offered them.
 ::
-++  test-saved-code-does-not-pause
+++  test-an-owners-dm-schedule-saved-with-retired-code-and-trimmed-families-stays-active-and-runs-with-them
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ::  What the owner's DM turn holds when its conversation grants %code.
+  ::  What the owner's DM turn held when its conversation listed %code, and
+  ::  the run configuration a schedule created from it saved.
   =/  held=(list tool-grant:h)
     :~  [%clay ~]  %web  %curl  %skills  %skill-write  %author  %subagents  %peers  %corpus
         %workspace  %code  %tlon  %tlon-read  %tlon-write  %admin  %cron
+    ==
+  =/  run=(list tool-grant:h)
+    :~  [%clay ~]  %web  %curl  %skills  %skill-write  %author  %peers  %corpus  %workspace
+        %tlon  %tlon-read  %tlon-write
     ==
   =/  work  (tlon-job ~nec owner-dm)
   =.  tools.work  held
@@ -1337,82 +1400,129 @@
       ==
     (create:schedule act ['tlon' owner-dm 'source' ~['~nec'] &] held t0)
   =/  s  (tlon-fixture ~nec owner-dm 'calculate' '{}' (my ~[[0v1 work] [0v2 note]]))
-  =.  sessions.s  (~(put by sessions.s) 'schedule-0v2' [~[[%config-replaced defaults.s]] 1])
+  =.  s  (with-tools (routed s) 'schedule-0v1' run)
+  =.  sessions.s  (~(put by sessions.s) 'schedule-0v2' [~[[%config-replaced (pin:hl defaults.s)]] 1])
   =.  bindings.hands.s
     (~(put by bindings.hands.s) 'schedule-0v2' ['tlon' owner-dm 'schedule-0v2' ~['~nec'] &])
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
   ;<  ~  bind:m  (set-scry-gate (tlon-scry (my ~[['source' (tlon-lane ~nec owner-dm ~)]])))
   ;<  ~  bind:m  (wait ~d1)
-  ;<  *  bind:m  (reload s)
+  ;<  ran=(list card)  bind:m  (reload s)
   ;<  next=current-state  bind:m  get-state
   =/  kept  |=(id=@uv [state reason]:(~(got by schedules.next) id))
   ;<  ~  bind:m  (ex-equal !>((kept 0v1)) !>([%active '']))
   ;<  ~  bind:m  (ex-equal !>((kept 0v2)) !>([%active '']))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>  %+  lien  ~(val by observations.hands.next)
+          |=(o=observation:hh =('schedule-0v1' binding.o))
+    !>(&)
+  =/  offered  (catalog ran)
   %+  ex-equal
-    !>  %+  lien  ~(val by observations.hands.next)
-        |=(o=observation:hh =('schedule-0v1' binding.o))
-  !>(&)
+    !>((turn `(list @t)`~['read_desk_file' 'propose_skill' 'ask_peer' 'workspace'] (cury offers offered)))
+  !>(~[& & & &])
+::  A channel schedule whose saved grants hold the families a Tlon
+::  conversation is not offered stays active while its source grants them,
+::  and pauses once the source stops granting one.
+::
+++  test-a-channel-schedule-with-trimmed-families-pauses-only-when-its-source-revokes-one
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved=(list tool-grant:h)
+    :~  [%clay ~]  %web  %skills  %peers  %corpus  %workspace  %tlon  %tlon-read  %tlon-write
+    ==
+  =/  after
+    |=  granted=(list tool-grant:h)
+    =/  m  (mare ,[@tas @t])
+    ^-  form:m
+    =/  work  (tlon-job ~nec room)
+    =.  tools.work  saved
+    =/  s  (with-tools (tlon-fixture ~nec room 'calculate' '{}' (my ~[[0v1 work]])) 'source' granted)
+    ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+    ;<  ~  bind:m  (set-scry-gate (tlon-scry (my ~[['source' (tlon-lane ~nec room ~)]])))
+    ;<  ~  bind:m  (wait ~d1)
+    ;<  *  bind:m  (reload s)
+    ;<  next=current-state  bind:m  get-state
+    (pure:m [state reason]:(~(got by schedules.next) 0v1))
+  ;<  live=[@tas @t]  bind:m  (after saved)
+  ;<  revoked=[@tas @t]  bind:m  (after (skip saved |=(g=tool-grant:h =(%peers g))))
+  (ex-equal !>([live -.revoked]) !>([[%active ''] %paused]))
+::  .s with .sid's configuration replaced by its Defaults granting .tools.
+::
+++  with-tools
+  |=  [s=current-state sid=@t tools=(list tool-grant:h)]
+  ^-  current-state
+  =/  found  (~(got by sessions.s) sid)
+  =.  log.found  (snoc (snip log.found) [%config-replaced (pin:hl defaults.s(tools tools))])
+  s(sessions (~(put by sessions.s) sid found))
+::  .s with its Defaults on a provider it has a key for, so that a turn
+::  sends a request.
+::
+++  routed
+  |=  s=current-state
+  ^-  current-state
+  =.  provider-keys.s  (my ~[['openrouter' 'fixture-key']])
+  s(url.defaults 'https://openrouter.ai/api/v1/chat/completions')
+::  Tool names of the first provider request among .cards.
+::
+++  catalog
+  |=  cards=(list card)
+  ^-  (list @t)
+  =/  sent  (requests cards)
+  ?~  sent  ~
+  =,  dejs:format
+  %.  (need (de:json:html q:(need body.request.i.sent)))
+  (ot ~[tools+(ar (ot ~[function+(ot ~[name+so])]))])
+++  offers
+  |=  [names=(list @t) name=@t]
+  ^-  ?
+  ?=(^ (find ~[name] names))
 ::  A conversation, and a subagent started from it, stay inside the hand's
-::  ceiling. The hand's ceiling for another actor carries neither %tlon nor
-::  %code (harness-tlon-authority); here the head is given one, and the
-::  owner's conversation none.
+::  ceiling. The hand's ceiling for another actor does not carry %tlon
+::  (harness-tlon-authority); here the head is given one, and the owner's
+::  conversation none.
 ::
 ++  delegated-tools
   |=  [actor=@p address=@t ceiling=(unit (list tool-grant:h))]
-  =/  m  (mare ,[parent=(list tool-grant:h) child=(list tool-grant:h)])
+  =/  m  (mare ,[parent=(list tool-grant:h) child=(list @t)])
   ^-  form:m
-  =/  granted  `(list tool-grant:h)`~[%subagents %tlon %code %workspace]
+  =/  granted  `(list tool-grant:h)`~[%subagents %web %tlon %workspace]
   =/  lanes  (my ~[['source' (tlon-lane actor address ceiling)]])
-  =/  with-grants
-    |=  [s=current-state sid=@t]
-    ^-  current-state
-    =/  found  (~(got by sessions.s) sid)
-    =.  log.found  (snoc (snip log.found) [%config-replaced defaults.s(tools granted)])
-    s(sessions (~(put by sessions.s) sid found))
+  =/  parent-state
+    |=  name=@t
+    (with-tools (routed (tlon-fixture actor address name '{}' ~)) 'source' granted)
   ::  The parent's own outstanding hand call shows its grants.
-  ;<  ~  bind:m
-    (tlon-setup (with-grants (tlon-fixture actor address 'workspace' '{}' ~) 'source') lanes)
+  ;<  ~  bind:m  (tlon-setup (parent-state 'tlon_read_history') lanes)
   ;<  own=cage  bind:m  (got-peek /x/tool-call/source/4/control)
-  ::  A child of an outstanding run_subagent call, with its own hand call.
-  =/  s  (tlon-fixture actor address 'run_subagent' '{}' ~)
-  =/  child  (delegated-id:hl 'source' 'control' | `4)
-  =/  call=tool-call:h  ['call' 'workspace' '{}']
-  =.  sessions.s
-    %+  ~(put by sessions.s)  child
-    :_  1
-    :~  [%tool-requested-2 1 'call' 'workspace']
-        [%llm-completed 0 %tool-calls [1 1] [%assistant '' ~[call]]]
-        [%input-received [0v1 [%subagent 'source' 'control'] ~ ~ t0 [%user 'Child work']]]
-        [%config-replaced defaults.s]
-    ==
-  ;<  ~  bind:m  (tlon-setup (with-grants (with-grants s 'source') child) lanes)
-  ;<  sub=cage  bind:m  (got-peek `path`~[%x %tool-call child '1' %call])
-  =/  tools-of
-    |=  =cage
-    ^-  (list tool-grant:h)
-    =/  authority  ;;((unit tool-authority:adapter) q.q.cage)
-    ?~(authority ~ tools.u.authority)
-  (pure:m [(tools-of own) (tools-of sub)])
+  =/  authority  ;;((unit tool-authority:adapter) q.q.own)
+  ::  A child of its outstanding run_subagent call asks the provider.
+  ;<  ~  bind:m  (tlon-setup (parent-state 'run_subagent') lanes)
+  ;<  spawned=(list card)  bind:m
+    (do-poke %harness-effect !>(`effect:h`[4 [%spawn 'source' 'control' 'Child work' ~]]))
+  (pure:m [?~(authority ~ tools.u.authority) (catalog spawned)])
 ++  ex-delegated
   |=  [held=? actor=@p address=@t ceiling=(unit (list tool-grant:h))]
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  [parent=(list tool-grant:h) child=(list tool-grant:h)]  bind:m
+  ;<  [parent=(list tool-grant:h) child=(list @t)]  bind:m
     (delegated-tools actor address ceiling)
   =/  holds
-    |=  [tools=(list tool-grant:h) grant=tool-grant:h]
-    (lien tools |=(g=tool-grant:h =(g grant)))
+    |=  grant=tool-grant:h
+    (lien parent |=(g=tool-grant:h =(g grant)))
   %+  ex-equal
-    !>  :~  [(holds parent %tlon) (holds parent %code) (holds parent %workspace)]
-            [(holds child %tlon) (holds child %code) (holds child %workspace)]
+    !>  :~  [(holds %tlon) (holds %workspace) (holds %web)]
+            :*  (offers child 'tlon')  (offers child 'workspace')
+                (offers child 'web_search')
+            ==
         ==
-  !>(~[[held held &] [held held &]])
-++  guest-ceiling  `(list tool-grant:h)`~[%subagents %workspace %tlon-read %tlon-write]
+  !>(~[[held | &] [held | &]])
+++  guest-ceiling  `(list tool-grant:h)`~[%subagents %web %workspace %tlon-read %tlon-write]
 ++  test-subagent-stays-within-its-parent-conversations-ceiling
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-delegated | ~bus bus-dm `guest-ceiling)
   (ex-delegated | ~bus room `guest-ceiling)
-++  test-owner-and-owner-subagents-keep-tlon-and-code
+++  test-owner-and-owner-subagents-keep-tlon
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-delegated & ~nec owner-dm ~)
   (ex-delegated & ~nec room ~)
@@ -1587,8 +1697,9 @@
   %+  ex-equal
     !>([poke acp timer peer idle-hand hand])
   !>([& & | | | |])
-::  The owner's administrative DM turn holds all of these; a child is never
-::  given them, so its saved config must not claim them either.
+::  The owner's administrative DM turn holds the first five; a child is never
+::  given them, so its saved config must not claim them either. A Tlon
+::  conversation does not hold %workspace, so its child does not either.
 ++  test-child-config-saves-only-tools-a-child-can-hold
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1605,7 +1716,7 @@
   =/  holds  |=(grant=tool-grant:h (lien saved |=(g=tool-grant:h =(g grant))))
   %+  ex-equal
     !>  :~  (holds %subagents)  (holds %admin)  (holds %cron)  (holds %tlon-read)
-            (holds %tlon-write)  (holds %workspace)
+            (holds %tlon-write)  (holds %workspace)  (holds %web)
         ==
-  !>(~[| | | | | &])
+  !>(~[| | | | | | &])
 --

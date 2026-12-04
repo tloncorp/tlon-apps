@@ -46,7 +46,7 @@ try {
   ;({ sessionId } = await client.call('session/new', { name: `hand-ops-${randomUUID().slice(0, 8)}` }))
   const config = await client.call('harness/session/config', { sessionId })
   await client.call('harness/session/configure', { sessionId, config: { ...config,
-    url: `http://127.0.0.1:${model.address().port}/completions`, model: 'hand-operations-fixture', key: '', headers: [], tools: [] } })
+    url: `http://127.0.0.1:${model.address().port}/completions`, model: 'hand-operations-fixture', key: '', headers: [], 'max-context': 100000, tools: [] } })
   ;({ binding } = await hand.register({ address: 'test-only:never-published', sessionId, actors: ['alice'] }))
   const { binding: sentinel } = await hand.register({ address: 'test-only:retention-sentinel', sessionId, actors: ['alice'], enabled: false })
   auxiliaryBindings.push(sentinel)
