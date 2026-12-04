@@ -314,9 +314,10 @@
       ::
         =/  input  (chat-input config.view after.parts =(%turn kind))
         =/  images  (shown config.view kind after.parts show)
-        ?~  images  input
+        =/  files  (shown-documents config.view kind after.parts show)
+        ?:  &(?=(~ images) ?=(~ files))  input
         ?>  &(?=([[%user *] *] after.parts) ?=(^ input))
-        [(chat-user body.i.after.parts images) t.input]
+        [(chat-user body.i.after.parts images files) t.input]
       ::
         ?.  =(%compaction kind)  ~
         :_  ~
@@ -456,9 +457,10 @@
       ::
         =/  input  (responses-input config.view after.parts =(%turn kind))
         =/  images  (shown config.view kind after.parts show)
-        ?~  images  input
+        =/  files  (shown-documents config.view kind after.parts show)
+        ?:  &(?=(~ images) ?=(~ files))  input
         ?>  &(?=([[%user *] *] after.parts) ?=(^ input))
-        [(responses-user body.i.after.parts images) t.input]
+        [(responses-user body.i.after.parts images files) t.input]
       ::
         ?.  =(%compaction kind)  ~
         :_  ~
@@ -498,16 +500,21 @@
     ==
   (pairs:enjs:format ~[['role' %s role] ['content' %a ~[content]]])
 ::
-::  +responses-user: a user message with the images +shown found in it
+::  +responses-user: a user message with the images and PDFs +shown and
+::  +shown-documents found in it
 ::
 ++  responses-user
-  |=  [body=@t images=(list @t)]
+  |=  [body=@t images=(list @t) files=(list [name=@t url=@t])]
   ^-  json
   =/  content=(list json)
     :-  (pairs:enjs:format ~[['type' %s 'input_text'] ['text' %s body]])
-    %+  turn  images
-    |=  url=@t
-    (pairs:enjs:format ~[['type' %s 'input_image'] ['image_url' %s url]])
+    %+  weld
+      %+  turn  images
+      |=  url=@t
+      (pairs:enjs:format ~[['type' %s 'input_image'] ['image_url' %s url]])
+    %+  turn  files
+    |=  [name=@t url=@t]
+    (pairs:enjs:format ~[['type' %s 'input_file'] ['file_url' %s url]])
   (pairs:enjs:format ~[['role' %s 'user'] ['content' %a content]])
 ::
 ++  responses-input
@@ -685,19 +692,28 @@
   ^-  json
   (pairs:enjs:format ~[['role' %s role] ['content' %s content]])
 ::
-::  +chat-user: a user message with the images +shown found in it. The
-::  Anthropic codec translates the image parts into its own blocks.
+::  +chat-user: a user message with the images and PDFs +shown and
+::  +shown-documents found in it. The Anthropic codec translates image
+::  and file parts into its own image and document blocks.
 ::
 ++  chat-user
-  |=  [body=@t images=(list @t)]
+  |=  [body=@t images=(list @t) files=(list [name=@t url=@t])]
   ^-  json
   =/  content=(list json)
     :-  (pairs:enjs:format ~[['type' %s 'text'] ['text' %s body]])
-    %+  turn  images
-    |=  url=@t
+    %+  weld
+      %+  turn  images
+      |=  url=@t
+      %-  pairs:enjs:format
+      :~  ['type' %s 'image_url']
+          ['image_url' (pairs:enjs:format ~[['url' %s url]])]
+      ==
+    %+  turn  files
+    |=  [name=@t url=@t]
     %-  pairs:enjs:format
-    :~  ['type' %s 'image_url']
-        ['image_url' (pairs:enjs:format ~[['url' %s url]])]
+    :~  ['type' %s 'file']
+        :-  'file'
+        (pairs:enjs:format ~[['filename' %s name] ['file_data' %s url]])
     ==
   (pairs:enjs:format ~[['role' %s 'user'] ['content' %a content]])
 ::
@@ -1153,9 +1169,21 @@
     !=('https://cli-chat-proxy.grok.com/v1/responses' url.config)
   ?:  =('openrouter' (provider-for-url url.config))  &
   =('deepseek/deepseek-v4.1-flash-1017' model.config)
+::  +documents-in-messages: whether a route takes PDF documents in a user
+::  message, by public URL. Same boundaries as +images-in-messages, except
+::  custom OpenAI-compatible endpoints are not assumed to accept file parts.
+::
+++  documents-in-messages
+  |=  config=config:h
+  ^-  ?
+  ?^  (route:runner url.config)  |
+  ?:  (anthropic-route url.config)  &
+  ?:  (responses-route url.config)
+    !=('https://cli-chat-proxy.grok.com/v1/responses' url.config)
+  =('openrouter' (provider-for-url url.config))
 ::  +shown: the images a request shows the model: on a turn, those named in
 ::  the message it answers, the latest user item, and none from an earlier
-::  one. The conversation keeps only their text. A turn whose images a
+::  one. The conversation keeps only their text. A turn whose media a
 ::  provider refused, .show false, goes on without them.
 ::
 ++  shown
@@ -1164,13 +1192,86 @@
   ?.  &(show =(%turn kind) (images-in-messages config))  ~
   ?.  ?=([[%user *] *] after)  ~
   (image-addresses body.i.after)
+::  +shown-documents: the PDFs a request shows the model on a turn, from the
+::  latest user item only.
+::
+++  shown-documents
+  |=  [=config:h kind=request-kind:h after=(list item:h) show=?]
+  ^-  (list [name=@t url=@t])
+  ?.  &(show =(%turn kind) (documents-in-messages config))  ~
+  ?.  ?=([[%user *] *] after)  ~
+  (pdf-files body.i.after)
 ::  +carries-images: whether the request .view and .kind encode would show
-::  the model images, as +payload-with-capture builds it
+::  the model images or PDF documents, as +payload-with-capture builds it
 ::
 ++  carries-images
   |=  [=view:h kind=request-kind:h]
   ^-  ?
-  ?=(^ (shown config.view kind after:(split-at-latest-user items.view) &))
+  =/  after  after:(split-at-latest-user items.view)
+  ?|  ?=(^ (shown config.view kind after &))
+      ?=(^ (shown-documents config.view kind after &))
+  ==
+::  +pdf-files: the PDF files a hand named in a user message as
+::  [File: name (application/pdf, ...) - url] or [File: name.pdf - url],
+::  in order, at most four.
+::
+++  pdf-files
+  |=  body=@t
+  ^-  (list [name=@t url=@t])
+  =/  rest=tape  (trip body)
+  =|  found=(list [name=@t url=@t])
+  |-  ^-  (list [name=@t url=@t])
+  ?:  =(4 (lent found))  (flop found)
+  =/  start  (find "[File: " rest)
+  ?~  start  (flop found)
+  =.  rest  (slag (add 7 u.start) rest)
+  =/  end  (find "]" rest)
+  ?~  end  (flop found)
+  =/  inside  (scag u.end rest)
+  =.  rest  (slag +(u.end) rest)
+  ?:  (lien inside |=(c=@t |((lth c 32) =(c 127))))  $
+  =/  parsed  (pdf-file inside)
+  $(found ?~(parsed found [u.parsed found]))
+::
+++  pdf-file
+  |=  inside=tape
+  ^-  (unit [name=@t url=@t])
+  =/  split  (find " - " (flop inside))
+  ?~  split  ~
+  =/  url-tape=tape  (flop (scag u.split (flop inside)))
+  =/  url=(unit @t)  (image-address url-tape)
+  ?~  url  ~
+  =/  head-tape=tape
+    (scag (sub (lent inside) (add 3 u.split)) inside)
+  ::  Look for the last " (" before the trailing ')'.
+  =/  paren=(unit @ud)
+    ?.  &((gth (lent head-tape) 0) =(')' (rear head-tape)))  ~
+    (find "( " (flop head-tape))
+  =/  [name-tape=tape is-pdf=?]
+    ?~  paren
+      [head-tape |((ends-pdf head-tape) (ends-pdf (until "?#" url-tape)))]
+    =/  cut-at=@ud  (sub (lent head-tape) (add 2 u.paren))
+    =/  name=tape  (scag cut-at head-tape)
+    =/  details=tape
+      (cass (scag (dec u.paren) (slag (add 2 cut-at) head-tape)))
+    =/  explicit-pdf=?
+      ?|  =("application/pdf" details)
+          =("application/pdf," (scag 16 details))
+      ==
+    ?:  explicit-pdf  [name &]
+    ::  Another explicit MIME type (contains '/') rules out PDF even if
+    ::  the filename ends in .pdf.
+    ?:  ?=(^ (find "/" details))  [name |]
+    [name |((ends-pdf name) (ends-pdf (until "?#" url-tape)))]
+  ?.  is-pdf  ~
+  `[?:(=(~ name-tape) 'document.pdf' (crip name-tape)) u.url]
+::
+++  ends-pdf
+  |=  value=tape
+  ^-  ?
+  =/  low=tape  (cass value)
+  ?:  (lth (lent low) 4)  |
+  =(".pdf" (slag (sub (lent low) 4) low))
 ::  +image-addresses: the images a hand named in a user message as
 ::  [Image: alt - url] or [Image: url], in order, at most four. The address
 ::  follows the marker's last " - ". Alt text comes from another ship, so a

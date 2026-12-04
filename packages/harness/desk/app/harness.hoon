@@ -6039,7 +6039,7 @@
     =/  refused=(unit input-id:h)
       ?.  ?&  ?=(%llm-failed -.event)
               =(%turn kind)
-              ?=(?(%400 %403 %404 %415) (status:failure err.event))
+              ?=(?(%400 %403 %404 %413 %415) (status:failure err.event))
               ?=(~ (route:runner-lib url.request-config))
               !?=(%cancel -.response)
               |(?=(~ streamed) =(0 sent.u.streamed))

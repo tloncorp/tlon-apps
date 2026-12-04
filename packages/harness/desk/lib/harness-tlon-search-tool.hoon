@@ -97,7 +97,7 @@
       ?:  ?=(%| -.post.reference)  ~
       =*  post  +.post.reference
       =/  id  (scot %da id:-.post)
-      `[target ~ (make-message:hp id author:+.post sent:+.post content:+.post)]
+      `[target ~ (make-message-blob:hp id author:+.post sent:+.post content:+.post blob:+.post)]
     ::
         %reply
       ?:  ?=(%| -.reply.reference)  ~
@@ -105,7 +105,7 @@
       =/  id  (scot %da id:-.reply)
       :-  ~
       :+  target  `(scot %da id-post.reference)
-      (make-message:hp id author:+.reply sent:+.reply content:+.reply)
+      (make-message-blob:hp id author:+.reply sent:+.reply content:+.reply blob:+.reply)
     ==
   ==
 ::
