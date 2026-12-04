@@ -10,11 +10,13 @@
     codec=harness-acp, hd=harness-hand, workspace-plan=harness-tlon-workspace-plan,
     paths=harness-tlon-paths
 /=  adapter  /app/harness-tlon
+/=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 +$  outcome  [cards=(list card) saved=state-9:t]
 +$  post-row  [@da (may:v9:dv post:v9:dv)]
 +$  reply-row  [@da (may:v9:dv reply:v9:dv)]
-::  What local %channels holds. Any other %channels read blocks the test.
+::  What local %channels holds. Any %channels read not answered here or by
+::  +governed's channel read blocks the test.
 +$  native
   $:  up=?
       has=?
@@ -82,9 +84,17 @@
   ?:  ?=(%| -.value)  [at value]
   =/  r=reply:v10:dv  *reply:v10:dv
   [at %& r(id at, parent-id parent-id.+.value, author author:+.+.+.value)]
+::  .native as the channel read sees it: .nest, when held, names ~nec/home
+::  in its permissions.
+++  governed
+  |=  =native
+  ^-  native:channel-read
+  [& up.native ?.(has.native ~ (my ~[[nest [~nec %home]]])) ~]
 ++  channels
   |=  [=native =path]
   ^-  (unit vase)
+  =/  read  (answer:channel-read (governed native) path)
+  ?^  read  u.read
   ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(up.native)
   ?.  up.native  ~
   ?:  =(path [%gu base])  `!>(has.native)
@@ -124,6 +134,8 @@
 ++  unread-channels
   |=  =path
   ^-  (unit vase)
+  =/  read  (answer:channel-read (governed [& & now ~ ~]) path)
+  ?^  read  u.read
   ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
   ?:  =(path [%gu base])  `!>(&)
   (blob-read [& & now ~ ~] path)
@@ -827,30 +839,36 @@
   ^-  form:m
   =/  [t1=@da t2=@da t3=@da t4=@da]
     [(second 5) (second 6) (second 7) (second 8)]
+  ::  Guest's DM at t2 sits inside owner-dm's deferred stretch [~2026.10.1, t3].
   =/  initial=(list [@da incoming-event:v8:a])
     :~  [t1 [%dm-post [[~nec t1] t1] [%ship ~nec] ~[[%inline ~['ninth']]] |]]
-        [t2 [%dm-post [[~nec t2] t2] [%ship ~nec] ~[[%inline ~['tenth']]] |]]
-        [t3 [%dm-post [[guest t3] t3] [%ship guest] ~[[%inline ~['guest hello']]] |]]
+        [t2 [%dm-post [[guest t2] t2] [%ship guest] ~[[%inline ~['guest hello']]] |]]
+        [t3 [%dm-post [[~nec t3] t3] [%ship ~nec] ~[[%inline ~['tenth']]] |]]
     ==
   ;<  first=(list card)  bind:m  (setup (with-lane (stuck 8 %observe) guest guest-dm) initial)
   ;<  s1=state-9:t  bind:m  saved
-  ::  Guest's DM at t3 is admitted immediately while owner-dm is held at ~2026.10.1..t2.
+  ::  Guest's DM at t2 is admitted immediately while owner-dm is deferred [~2026.10.1, t3].
   ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>(t3))
-  ;<  ~  bind:m  (ex-equal !>(deferred.s1) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [~2026.10.1 t2]]])))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s1) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [~2026.10.1 t3]]])))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s1) !>(&))
   =/  guest-admitted
     %+  murn  (hand-requests first)
     |=(act=action:hh ?.(?=(%bind -.act) ~ `address.config.act))
   ;<  ~  bind:m  (ex-equal !>(guest-admitted) !>(`(list @t)`~['dm/~bus']))
+  ::  Acknowledge guest's job so job-id dedup cannot hide a replay during drain.
+  =/  guest-jobs=(list @uv)
+    (murn ~(tap by jobs.s1) |=([id=@uv j=job:t] ?.(=(guest-dm to.input.j) ~ `id)))
+  ?>  ?=([@uv ~] guest-jobs)
+  ;<  *  bind:m  (hand-result %observe i.guest-jobs [%& ~])
   ::  An eleventh message arrives for owner-dm while one slot frees up: only
-  ::  'ninth' is admitted, preserving chronological order and not re-admitting t3.
+  ::  'ninth' is admitted, preserving chronological order.
   =/  with-t4  (snoc initial [t4 [%dm-post [[~nec t4] t4] [%ship ~nec] ~[[%inline ~['eleventh']]] |]])
   ;<  ~  bind:m  (set-scry-gate (gate (stream-of with-t4) &))
   ;<  *  bind:m  (hand-result %observe 0v1 [%& ~])
   ;<  woke1=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  s2=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s2) !>(t4))
-  ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [t1 t4]]])))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [t2 t4]]])))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(&))
   =/  texts1=(list @t)
     %+  murn  ~(val by jobs.s2)
@@ -859,18 +877,15 @@
     ?:  =('earlier' text.input.j)  ~
     `text.input.j
   ;<  ~  bind:m  (ex-equal !>(texts1) !>(`(list @t)`~['ninth']))
-  ::  Guest's DM is not bound a second time on drain.
-  =/  binds1
-    %+  murn  (hand-requests woke1)
-    |=(act=action:hh ?.(?=(%bind -.act) ~ `address.config.act))
-  ;<  ~  bind:m  (ex-equal !>(binds1) !>(`(list @t)`~['dm/~nec']))
-  ::  Free remaining owner-dm slots: 'tenth' and 'eleventh' drain in order and
-  ::  the held cursor clears.
+  ::  Free remaining owner-dm slots: drain crosses guest's t2 inside the stretch,
+  ::  admits 'tenth' and 'eleventh' in order, clears deferred, and never re-admits t2.
   ;<  ~  bind:m  (refuse-all %observe (turn (gulf 2 8) |=(k=@ud `@uv`k)))
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  s3=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(deferred.s3) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s3) !>(|))
+  ;<  ~  bind:m
+    (ex-equal !>((lent (skim notices.s3 |=(n=notice:t &(=('message' kind.n) =('dm/~bus' address.n)))))) !>(1))
   =/  by-event=(map @t @t)
     %-  malt
     %+  turn  ~(val by jobs.s3)
@@ -883,46 +898,54 @@
       |=([a=notice:t b=notice:t] (lth sequence.a sequence.b))
     |=(n=notice:t (fall (~(get by by-event) event.n) ''))
   (ex-equal !>(drained) !>(`(list @t)`~['ninth' 'tenth' 'eleventh']))
-::  A turnless approval command in a held DM runs immediately and is not
-::  executed a second time when that DM drains.
+::  A turnless approval command inside a deferred DM's [after, until] stretch
+::  runs immediately and is not executed a second time when that DM drains.
 ::
 ++  test-a-turnless-command-in-a-held-dm-runs-once
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  [t1=@da t2=@da]  [(second 5) (second 6)]
+  =/  [t1=@da t2=@da t3=@da]  [(second 5) (second 6) (second 7)]
   =/  rows
     :~  [t1 [%dm-post [[~nec t1] t1] [%ship ~nec] ~[[%inline ~['ninth']]] |]]
         [t2 [%dm-post [[~nec t2] t2] [%ship ~nec] ~[[%inline ~['/pending']]] |]]
+        [t3 [%dm-post [[~nec t3] t3] [%ship ~nec] ~[[%inline ~['tenth']]] |]]
     ==
   ;<  first=(list card)  bind:m  (setup (stuck 8 %observe) rows)
   ;<  s1=state-9:t  bind:m  saved
-  ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>(t2))
-  ;<  ~  bind:m  (ex-equal !>(deferred.s1) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [~2026.10.1 t1]]])))
+  ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>(t3))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s1) !>(`(map destination:t [after=@da until=@da])`(my ~[[owner-dm [~2026.10.1 t3]]])))
   ;<  ~  bind:m  (ex-equal !>((lent (messenger-pokes first))) !>(1))
-  ::  Free a slot and drain: 'ninth' is admitted, and /pending does not reply again.
+  ::  Free two slots and drain across t1..t3 (passing t2 inside the stretch):
+  ::  'ninth' and 'tenth' are admitted, and /pending does not reply again.
   ;<  *  bind:m  (hand-result %observe 0v1 [%& ~])
+  ;<  *  bind:m  (hand-result %observe 0v2 [%& ~])
   ;<  woke=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  s2=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(|))
   (ex-equal !>((messenger-pokes woke)) !>(`(list [mark noun])`~))
-::  Deferred draining shares a 64-row scan budget across lanes and reserves
-::  frontier capacity so a fresh DM is still admitted in the same wake.
+::  Deferred draining shares a 64-row scan budget across lanes and caps
+::  admissions at 8 per wake, reserving frontier capacity so a fresh DM is
+::  still admitted in the same wake.
 ::
 ++  test-deferred-draining-charges-a-shared-scan-budget-and-reserves-frontier-work
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  noise=(list [@da incoming-event:v8:a])
-    %+  turn  (gulf 1 70)
+    %+  turn  (gulf 1 69)
     |=  k=@ud
     =/  at=@da  (add ~2026.10.1 (mul k ~s1))
     [at [%group-join [~bud %home] ~bud]]
   =/  until-at  (add ~2026.10.1 (mul 70 ~s1))
   =/  frontier-at  (add ~2026.10.1 (mul 71 ~s1))
   =/  rows=(list [@da incoming-event:v8:a])
-    (snoc noise [frontier-at [%dm-post [[~nec frontier-at] frontier-at] [%ship ~nec] ~[[%inline ~['fresh owner dm']]] |]])
+    %+  weld  noise
+    ^-  (list [@da incoming-event:v8:a])
+    :~  [until-at [%dm-post [[guest until-at] until-at] [%ship guest] ~[[%inline ~['late guest']]] |]]
+        [frontier-at [%dm-post [[~nec frontier-at] frontier-at] [%ship ~nec] ~[[%inline ~['fresh owner dm']]] |]]
+    ==
   =/  before  (with-lane allowed-fixture guest guest-dm)
   =.  activity-through.before  until-at
   ;<  *  bind:m  (setup before ~)
@@ -942,6 +965,56 @@
     (ex-equal !>((~(get by deferred.s) guest-dm)) !>(`(unit [after=@da until=@da])``[(add ~2026.10.1 (mul 64 ~s1)) until-at]))
   ;<  ~  bind:m
     (ex-equal !>((~(get by deferred.s) room)) !>(`(unit [after=@da until=@da])``[(add ~2026.10.1 ~s1) until-at]))
+  =/  owner-texts=(list @t)
+    %+  murn  ~(val by jobs.s)
+    |=(j=job:t ?.(=(owner-dm to.input.j) ~ `text.input.j))
+  (ex-equal !>(owner-texts) !>(`(list @t)`~['fresh owner dm']))
+::  When deferred lanes have more than 8 real messages waiting, one wake admits
+::  at most 8 from deferred lanes and still reserves frontier work for a fresh
+::  owner DM.
+::
+++  test-deferred-draining-caps-admissions-at-eight-and-reserves-frontier-work
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  bud-dm=destination:t  [%dm ~bud ~]
+  =/  guest-rows=(list [@da incoming-event:v8:a])
+    %+  turn  (gulf 1 5)
+    |=  k=@ud
+    =/  at=@da  (add ~2026.10.1 (mul k ~s1))
+    [at [%dm-post [[guest at] at] [%ship guest] ~[[%inline ~[(cat 3 'g' (scot %ud k))]]] |]]
+  =/  bud-rows=(list [@da incoming-event:v8:a])
+    %+  turn  (gulf 6 10)
+    |=  k=@ud
+    =/  at=@da  (add ~2026.10.1 (mul k ~s1))
+    [at [%dm-post [[~bud at] at] [%ship ~bud] ~[[%inline ~[(cat 3 'b' (scot %ud k))]]] |]]
+  =/  frontier-at  (add ~2026.10.1 (mul 11 ~s1))
+  =/  rows=(list [@da incoming-event:v8:a])
+    ;:  weld
+        guest-rows
+        bud-rows
+        ^-  (list [@da incoming-event:v8:a])
+        ~[[frontier-at [%dm-post [[~nec frontier-at] frontier-at] [%ship ~nec] ~[[%inline ~['fresh owner dm']]] |]]]
+    ==
+  =/  before  (with-lane (with-lane allowed-fixture guest guest-dm) ~bud bud-dm)
+  =.  allowed.policy.before  (silt ~[guest ~bud])
+  =.  activity-through.before  (add ~2026.10.1 (mul 10 ~s1))
+  ;<  *  bind:m  (setup before ~)
+  ;<  ~  bind:m  (set-scry-gate (gate (stream-of rows) &))
+  ;<  loaded=state-9:t  bind:m  saved
+  =.  deferred.loaded
+    %-  my
+    :~  [guest-dm [~2026.10.1 (add ~2026.10.1 (mul 5 ~s1))]]
+        [bud-dm [(add ~2026.10.1 (mul 5 ~s1)) (add ~2026.10.1 (mul 10 ~s1))]]
+    ==
+  =.  catching-up.loaded  &
+  ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  s=state-9:t  bind:m  saved
+  ::  5 guest-dm + 3 bud-dm = 8 deferred admissions, plus 1 fresh owner DM = 9 total.
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.s)) !>(9))
+  ;<  ~  bind:m  (ex-equal !>(activity-through.s) !>(frontier-at))
+  ;<  ~  bind:m
+    (ex-equal !>(deferred.s) !>(`(map destination:t [after=@da until=@da])`(my ~[[bud-dm [(add ~2026.10.1 (mul 8 ~s1)) (add ~2026.10.1 (mul 10 ~s1))]]])))
   =/  owner-texts=(list @t)
     %+  murn  ~(val by jobs.s)
     |=(j=job:t ?.(=(owner-dm to.input.j) ~ `text.input.j))
@@ -1001,55 +1074,126 @@
     |=(n=notice:t (fall (~(get by by-event) event.n) ''))
   (ex-equal !>(ordered) !>(`(list @t)`~['older' 'newer']))
 ::  Draining a deferred conversation retires its entry at its last deferred row
-::  without scanning unrelated rows past it, never replays a reaction dropped
-::  while deferred, and immediately admits a fresh reaction at the frontier.
+::  without scanning unrelated rows past it, drops reactions while deferred even
+::  when the lane has room, never replays a reaction inside [after, until], and
+::  immediately admits a fresh reaction once retired.
 ::
 ++  test-a-deferred-conversation-retires-at-its-last-row-and-admits-later-reactions
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  t1  (add ~2026.10.1 ~s1)
-  =/  t-drop  (add ~2026.10.1 ~s2)
+  =/  [t1=@da t-in=@da t2=@da]
+    [(add ~2026.10.1 ~s1) (add ~2026.10.1 ~s2) (add ~2026.10.1 ~s3)]
   =/  noise=(list [@da incoming-event:v10:a])
-    %+  turn  (gulf 3 72)
+    %+  turn  (gulf 4 73)
     |=  k=@ud
     [(add ~2026.10.1 (mul k ~s1)) [%group-join [~bud %home] ~bud]]
-  =/  t-fresh  (add ~2026.10.1 (mul 73 ~s1))
+  =/  t-while-open  (add ~2026.10.1 (mul 74 ~s1))
+  =/  t-fresh  (add ~2026.10.1 (mul 75 ~s1))
+  ::  t-in sits strictly inside room's deferred stretch [~2026.10.1, t2].
   =/  rows1=(list [@da incoming-event:v10:a])
     %+  weld
       ^-  (list [@da incoming-event:v10:a])
-      :~  [t1 [%post [[~nec t1] t1] nest [~nec %home] ~[[%inline ~['deferred mention']]] &]]
-          [t-drop (in-channel message-at | ~nec '👍')]
+      :~  [t1 [%post [[~nec t1] t1] nest [~nec %home] ~[[%inline ~['deferred 1']]] &]]
+          [t-in (in-channel message-at | ~nec '👍')]
+          [t2 [%post [[~nec t2] t2] nest [~nec %home] ~[[%inline ~['deferred 2']]] &]]
       ==
     noise
-  =/  room-place=place  [`~[(our-post message-at thumbs) (post t1 ~nec)] ~ ~]
-  ::  Start with room full (8 jobs) and defer t1, drop the reaction at t-drop,
+  =/  room-place=place
+    [`~[(our-post message-at thumbs) (post t1 ~nec) (post t2 ~nec)] ~ ~]
+  ::  Start with room full (8 jobs): defer t1 and t2, drop t-in inside [after, t2],
   ::  and advance activity-through across 70 unrelated rows.
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (react-gate rows1 room-place &))
   ;<  *  bind:m  (do-load adapter `!>(full-room))
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
-  ::  Drain the frontier through all 72 rows (at 16 rows per wake).
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  s1=state-9:t  bind:m  saved
-  ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>((add ~2026.10.1 (mul 72 ~s1))))
-  ;<  ~  bind:m  (ex-equal !>(deferred.s1) !>(`(map destination:t [after=@da until=@da])`(my ~[[room [~2026.10.1 t1]]])))
+  ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>((add ~2026.10.1 (mul 73 ~s1))))
+  ;<  ~  bind:m  (ex-equal !>(deferred.s1) !>(`(map destination:t [after=@da until=@da])`(my ~[[room [~2026.10.1 t2]]])))
   ;<  ~  bind:m  (ex-equal !>((skim notices.s1 |=(n=notice:t =('reaction' kind.n)))) !>(`(list notice:t)`~))
-  ::  Free room and wake once: t1 is admitted and deferred retires immediately
-  ::  at t1 without scanning the 70 unrelated rows, and t-drop is never replayed.
+  ::  Verify +react drops a reaction when room has room (0 jobs) but is still
+  ::  deferred: put a 65-row noise gap before t1 so wake 1 keeps room deferred
+  ::  with 0 jobs, then deliver t-while-open at the frontier.
+  =/  gap-rows=(list [@da incoming-event:v10:a])
+    %+  weld
+      %+  turn  (gulf 1 65)
+      |=  k=@ud
+      [(add ~2026.10.1 (mul k ~s1)) [%group-join [~bud %home] ~bud]]
+    ^-  (list [@da incoming-event:v10:a])
+    :~  [(add ~2026.10.1 (mul 66 ~s1)) [%post [[~nec (add ~2026.10.1 (mul 66 ~s1))] (add ~2026.10.1 (mul 66 ~s1))] nest [~nec %home] ~[[%inline ~['late']]] &]]
+        [t-while-open (in-channel message-at | ~nec '👍')]
+    ==
+  =/  gap-state  s1(jobs ~, activity-through (add ~2026.10.1 (mul 66 ~s1)), deferred (my ~[[room [~2026.10.1 (add ~2026.10.1 (mul 66 ~s1))]]]))
+  ;<  ~  bind:m  (set-scry-gate (react-gate gap-rows room-place &))
+  ;<  *  bind:m  (do-load adapter `!>(gap-state))
+  ;<  s-gap=state-9:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>(activity-through.s-gap) !>(t-while-open))
+  ;<  ~  bind:m  (ex-equal !>((~(has by deferred.s-gap) room)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((skim notices.s-gap |=(n=notice:t =('reaction' kind.n)))) !>(`(list notice:t)`~))
+  ::  Now free room on s1 and wake once: t1 and t2 drain, t-in inside the
+  ::  stretch is never replayed, deferred retires immediately at t2 without
+  ::  scanning the 70 unrelated rows, and t-fresh at the frontier IS admitted.
+  ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (react-gate (snoc rows1 [t-fresh (in-channel message-at | ~nec '👍')]) room-place &))
   ;<  *  bind:m  (do-load adapter `!>(s1(jobs ~)))
   ;<  s2=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(|))
   ;<  ~  bind:m  (ex-equal !>(activity-through.s2) !>(t-fresh))
-  =/  reactions=(list notice:t)
-    (skim notices.s2 |=(n=notice:t =('reaction' kind.n)))
-  ;<  ~  bind:m  (ex-equal !>((lent reactions)) !>(1))
-  (ex-equal !>((lent (skim notices.s2 |=(n=notice:t =('message' kind.n))))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((lent (skim notices.s2 |=(n=notice:t =('reaction' kind.n))))) !>(1))
+  (ex-equal !>((lent (skim notices.s2 |=(n=notice:t =('message' kind.n))))) !>(2))
+::  An unmentioned owner-only post is dropped at the frontier while its
+::  conversation is deferred (even with 0 jobs), and an owner-only post inside
+::  [after, until] is skipped when the deferred conversation drains.
+::
+++  test-an-owner-only-post-is-dropped-while-deferred-with-room-and-skipped-on-drain
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  noise=(list [@da incoming-event:v10:a])
+    %+  turn  (gulf 1 64)
+    |=  k=@ud
+    [(add ~2026.10.1 (mul k ~s1)) [%group-join [~bud %home] ~bud]]
+  =/  [t-owner-in=@da t-mention=@da t-owner-front=@da]
+    :*  (add ~2026.10.1 (mul 65 ~s1))
+        (add ~2026.10.1 (mul 66 ~s1))
+        (add ~2026.10.1 (mul 67 ~s1))
+    ==
+  =/  rows=(list [@da incoming-event:v10:a])
+    %+  weld  noise
+    ^-  (list [@da incoming-event:v10:a])
+    :~  [t-owner-in [%post [[~nec t-owner-in] t-owner-in] nest [~nec %home] ~[[%inline ~['owner chatter in stretch']]] |]]
+        [t-mention [%post [[~nec t-mention] t-mention] nest [~nec %home] ~[[%inline ~['real mention']]] &]]
+        [t-owner-front [%post [[~nec t-owner-front] t-owner-front] nest [~nec %home] ~[[%inline ~['owner chatter at frontier']]] |]]
+    ==
+  =/  before  (with-lane allowed-fixture ~nec room)
+  =.  activity-through.before  t-mention
+  ;<  *  bind:m  (setup before ~)
+  ;<  ~  bind:m  (set-scry-gate (react-gate rows [`~[(post t-mention ~nec)] ~ ~] &))
+  ;<  loaded=state-9:t  bind:m  saved
+  =.  deferred.loaded  (my ~[[room [~2026.10.1 t-mention]]])
+  =.  catching-up.loaded  &
+  ::  Wake 1: drain consumes 64 noise rows (room stays deferred with 0 jobs).
+  ::  Frontier sees t-owner-front and drops it (neither admitting nor extending until).
+  ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  s1=state-9:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>(t-owner-front))
+  ;<  ~  bind:m  (ex-equal !>(jobs.s1) !>(`(map @uv job:t)`~))
+  ;<  ~  bind:m
+    (ex-equal !>(deferred.s1) !>(`(map destination:t [after=@da until=@da])`(my ~[[room [(add ~2026.10.1 (mul 64 ~s1)) t-mention]]])))
+  ::  Wake 2: drain scans t-owner-in and t-mention, skips t-owner-in, admits
+  ::  only t-mention, and retires room from deferred.
+  ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  ;<  s2=state-9:t  bind:m  saved
+  ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`~))
+  ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(|))
+  =/  texts=(list @t)
+    (turn ~(val by jobs.s2) |=(j=job:t text.input.j))
+  (ex-equal !>(texts) !>(`(list @t)`~['real mention']))
 ::  A ledger past 256 bindings, enabled and disabled, beside the guest DM's
 ::  binding. The head's replies come from this ledger, not a stand-in.
 ::
@@ -1521,7 +1665,7 @@
   ;<  woke=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  ~  bind:m
     %+  ex-equal  !>((head-requests woke))
-    !>(`(list [path @tas])`~[[/route/[guest-sid]/(scot %ud 0)/create %new]])
+    !>(`(list [path @tas])`~[[/route/[guest-sid]/(scot %ud 0)/create %new-with-suffix]])
   ;<  ready=(list card)  bind:m  (route-ack guest-sid %create |)
   ;<  ~  bind:m
     (ex-equal !>((turn (hand-requests ready) |=(act=action:hh `@tas`-.act))) !>(`(list @tas)`~[%bind]))
@@ -1853,6 +1997,8 @@
   ^-  (unit vase)
   ?:  ?=([@ @ %channels *] path)
     ?~  posts.place  ~
+    =/  read  (answer:channel-read (governed [& & now ~ ~]) path)
+    ?^  read  u.read
     ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
     ?:  =(path [%gu base])  `!>(&)
     =/  post-at

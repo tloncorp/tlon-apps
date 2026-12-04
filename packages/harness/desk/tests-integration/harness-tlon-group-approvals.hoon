@@ -8,6 +8,7 @@
 /+  *test-agent, policy-lib=harness-tlon-policy, story=harness-tlon-story,
     ask=harness-tlon-approval
 /=  adapter  /app/harness-tlon
+/=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 ++  club  `flag:g`[~lux %club]
 ++  room-nest  `nest:dv`[%chat ~lux %test]
@@ -97,16 +98,16 @@
   |=  [events=stream:v10:a held=(list [flag:g @p])]
   |=  =path
   ^-  (unit vase)
+  ::  The bot is in .room-nest, which names .club in its permissions.
+  =/  native  (answer:channel-read (holding:channel-read room-nest club) path)
+  ?^  native  u.native
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
-  ?:  ?=([%gu @ %groups @ %$ ~] path)  `!>(&)
   ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
-  ?:  ?=([%gu @ %channels @ %v4 %chat %'~lux' %test ~] path)  `!>(&)
   ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(|)
   ?:  ?=([%gx @ %groups @ %v1 %foreigns %noun ~] path)  `!>((invites held))
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] &))
   ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[club room-group]]))
   ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
-  ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(`(set @p)`~)
   ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>((silt ~[~bel]))

@@ -4,6 +4,7 @@
 /+  *test-agent, tp=harness-tlon-policy, hd=harness-hand,
     failure=harness-failure, observe=harness-observe
 /=  adapter  /app/harness-tlon
+/=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 ::  Hand ledger receipts among the emitted cards, in order.
 ::
@@ -144,6 +145,8 @@
     %-  set-scry-gate
     |=  =path
     ^-  (unit vase)
+    =/  native  (answer:channel-read room-held path)
+    ?^  native  u.native
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
     ::  Jael names each ship's parent.
     ?:  ?=([%j @ %sein @ @ ~] path)  `!>(`@p`(end 5 (slav %p i.t.t.t.t.path)))
@@ -354,6 +357,8 @@
   |=  [ledger=state:hh scheduled=(unit schedule:cr)]
   |=  =path
   ^-  (unit vase)
+  =/  native  (answer:channel-read room-held path)
+  ?^  native  u.native
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
   ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
   ?:  ?=([%gu @ %activity @ %$ ~] path)  `!>(|)
@@ -374,6 +379,9 @@
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
   ?:  =(%$ (rear path))  `!>(&)
   ~
+::  The bot holds chat/~lux/test, which names ~lux/test in its permissions.
+::
+++  room-held  (holding:channel-read [%chat ~lux %test] [~lux %test])
 ::  The head and channel publication watches are up.
 ::
 ++  connected

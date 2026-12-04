@@ -319,6 +319,19 @@
 ++  load
   |=  old=vase
   ^-  state-9
+  =/  loaded  (load-saved old)
+  ::  run_js and its %code grant are gone. A trusted ship's saved grant
+  ::  would fail the tool check of every later policy save, and a lane's
+  ::  would pass to guests now that it is no longer the owner's alone.
+  =/  drop
+    |=(tools=(list tool-grant:h) (skip tools |=(grant=tool-grant:h =(%code grant))))
+  %=  loaded
+    trusted.policy  (~(run by trusted.policy.loaded) drop)
+    lanes  (~(run by lanes.loaded) |=(=lane lane(tools (drop tools.lane))))
+  ==
+++  load-saved
+  |=  old=vase
+  ^-  state-9
   ?>  ?=(^ q.old)
   ?:  =(%9 -.q.old)  !<(state-9 old)
   =/  eight=state-8

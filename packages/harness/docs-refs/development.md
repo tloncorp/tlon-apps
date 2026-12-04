@@ -141,7 +141,7 @@ takes its round-robin share of `desk/tests-integration/*.hoon`.
 parts of the full run, on fresh ships. With more than one part, the last takes the
 `node --test` files and the scripts restricted to `~lux` and `~nec`, and boots
 `~zod` only for the scripts that need all three ships (`tlon-shared-channel-conformance.mjs`,
-`tlon-owner-channel-conformance.mjs` and the four `tlon-approval-commands-*-conformance.mjs`);
+`tlon-owner-channel-conformance.mjs`, `tlon-deferred-queue-conformance.mjs` and the four `tlon-approval-commands-*-conformance.mjs`);
 the others deal out the `~zod` scripts in turn. A shard takes no PATTERN.
 `just test-js --list` prints what a run would take, as `GROUP NAME` lines, without
 ships; with `TEST_SHARD`, what that shard would take.
@@ -296,8 +296,8 @@ When you add a migration step:
    earlier shapes, and give the new shape the next version tag. The head's
    shapes are `state-1` onward in `sur/harness-store.hoon`, where
    `current-state` names the newest and `any-state` is the union of the
-   tagged shapes; the Tlon hand's are `state-0` to `state-7` in
-   `lib/harness-tlon-migrate.hoon` and the current `state-8` in
+   tagged shapes; the Tlon hand's are `state-0` to `state-8` in
+   `lib/harness-tlon-migrate.hoon` and the current `state-9` in
    `sur/harness-tlon.hoon`. Each of the head's tagged shapes is written out
    in full and names the frozen types of `sur/harness-ver.hoon`, never the
    live ones: when a type the saved shape embeds changes, add the next
@@ -428,7 +428,6 @@ every prose claim.
 | Provider authentication | `openai-auth-conformance.mjs` |
 | Resource grants | `clay-scopes-conformance.mjs`, `mcp-scopes-conformance.mjs`, `rehearsal-conformance.mjs`, `owner-grants-conformance.mjs` |
 | HTTP and search | `fetch-conformance.mjs`, `curl-conformance.mjs`, `searxng-conformance.mjs` |
-| JavaScript | `js-conformance.mjs` |
 | Peer work | `peers-conformance.mjs`, `peer-rpc-conformance.mjs`, `peer-tool-client-conformance.mjs` |
 | Sustained operation | `reliability-soak.mjs` (local-only; application reads by default, bounded synthetic work opt-in) |
 | Tlon | See the [Tlon testing reference](tlon.md#testing) and feature-specific fixtures |

@@ -44,7 +44,6 @@ describe('mobile top-level tab links', () => {
   test.each([
     ['/apps/groups/bot', 'BotChat'],
     ['/apps/groups/ChatList', 'ChatList'],
-    ['/apps/groups/activity', 'Activity'],
     ['/apps/groups/settings', 'Settings'],
   ])('nests %s under MainTabs', (path, screen) => {
     const state = getStateFromPath(path, getMobileLinkingConfig('').config!);
@@ -77,6 +76,22 @@ describe('mobile top-level tab links', () => {
       state: {
         index: 1,
         routes: [{ name: 'MainTabs' }, { name: 'Contacts' }],
+      },
+    });
+  });
+
+  // Activity left the tab bar for a bell on Workspaces, as Contacts did.
+  test('routes /apps/groups/activity to the root stack over MainTabs', () => {
+    const state = getStateFromPath(
+      '/apps/groups/activity',
+      getMobileLinkingConfig('').config!
+    );
+
+    expect(state?.routes[0]).toMatchObject({
+      name: 'Root',
+      state: {
+        index: 1,
+        routes: [{ name: 'MainTabs' }, { name: 'Activity' }],
       },
     });
   });

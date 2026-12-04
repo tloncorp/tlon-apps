@@ -8,6 +8,7 @@
     story=harness-tlon-story, ht=harness-tools, ask=harness-tlon-approval,
     continuity=harness-tlon-continuity, hd=harness-hand
 /=  adapter  /app/harness-tlon
+/=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 ++  room-nest  `nest:dv`[%chat ~lux %test]
 ++  off-nest  `nest:dv`[%chat ~lux %quiet]
@@ -99,14 +100,12 @@
   |=  events=stream:v10:a
   |=  =path
   ^-  (unit vase)
+  =/  native  (answer:channel-read channel-state path)
+  ?^  native  u.native
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
-  ?:  ?=([%gu @ %groups @ %$ ~] path)  `!>(&)
   ::  harness-tlon-steward covers the Steward lease.
   ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
-  ::  The bot is in .room-nest and .off-nest, and of the DMs only ~dev's and
-  ::  the comet's are on the ship.
-  ?:  ?=([%gu @ %channels @ %v4 %chat %'~lux' %test ~] path)  `!>(&)
-  ?:  ?=([%gu @ %channels @ %v4 %chat %'~lux' %quiet ~] path)  `!>(&)
+  ::  Of the DMs only ~dev's and the comet's are on the ship.
   ?:  ?=([%gu @ %chat @ %dm %'~dev' ~] path)  `!>(&)
   ?:  &(?=([%gu @ %chat @ %dm @ ~] path) =((scot %p comet) i.t.t.t.t.t.path))  `!>(&)
   ?:  ?=([%gu @ %chat @ %dm @ ~] path)  `!>(|)
@@ -117,7 +116,6 @@
   ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
   ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
-  ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>((silt ~[~dev comet]))
   ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>((silt ~[~bel]))
@@ -134,6 +132,16 @@
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
   ?:  ?=([%gx @ %harness @ %defaults %json ~] path)
     `!>((config-json:hj %*(. *config:h tools ~[%web])))
+  ~
+::  The bot is in every channel of ~lux/test's but .left-nest, and each
+::  names ~lux/test in its permissions.
+::
+++  channel-state
+  ^-  native:channel-read
+  :^  &  &
+    %-  malt
+    %+  turn  `(list nest:dv)`~[room-nest off-nest open-nest all-nest]
+    |=(=nest:dv [nest `flag:g`[~lux %test]])
   ~
 ++  boot
   |=  [saved=state-9:t now=@da events=stream:v10:a]
@@ -690,6 +698,36 @@
   ;<  ~  bind:m  (ex-equal !>((open s)) !>(`(set [@p place:t])`~))
   ;<  ~  bind:m  (ex-equal !>((sent caz)) !>(~))
   (ex-equal !>((kinds s 'approval-request')) !>(0))
+::  ~lux/test and ~nec/other both list .room-nest, which names ~lux/test in
+::  its permissions. ~dev mentions the bot there, with .governing the ships
+::  ~lux/test's read gate admits and .other those ~nec/other's admits.
+::
+++  mention-under
+  |=  [governing=(set @p) other=(set @p)]
+  =/  m  (mare ,state-9:t)
+  ^-  form:m
+  =/  events  (stream ~[[~2026.9.9..12.00.00 (mention ~dev room-nest ~2026.9.9..12.00.00)]])
+  ;<  ~  bind:m  (boot fixture start events)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)
+      `!>((my ~[[[~lux %test] room-group] [[~nec %other] room-group]]))
+    ?:  ?=([%gx @ %groups @ %v2 %groups @ @ %channels %can-read %noun ~] path)
+      =/  readers  ?:(=((scot %p ~lux) i.t.t.t.t.t.t.path) governing other)
+      `!>(|=([who=@p *] (~(has in readers) who)))
+    ((scries events) path)
+  ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  =vase  bind:m  get-save
+  (pure:m !<(state-9:t vase))
+++  test-a-request-opens-only-for-a-ship-the-channels-own-group-admits
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  admitted=state-9:t  bind:m  (mention-under (silt ~[~dev]) ~)
+  ;<  refused=state-9:t  bind:m  (mention-under ~ (silt ~[~dev]))
+  ;<  ~  bind:m  (ex-equal !>((open admitted)) !>((places ~[[~dev `room-nest]])))
+  (ex-equal !>((open refused)) !>(`(set [@p place:t])`~))
 ::  ~wes's invitation was declined, so %chat no longer has the DM, though
 ::  Activity keeps the invitation; reading its messages would crash the event.
 ::
@@ -1205,7 +1243,6 @@
   |=  =path
   ^-  (unit vase)
   ?:  ?=([%gx @ %chat @ %v4 %dm %'~dev' %writs %newest *] path)  `!>(page)
-  ?:  ?=([%gu @ %channels @ %v4 %chat %'~lux' %busy ~] path)  `!>(&)
   =/  parts=(list @ta)  path
   ?.  ?=([%gx @ %channels @ %v4 %chat %'~lux' @ %posts %older @ %'1' %outline %channel-posts-4 ~] path)
     ((scries events) path)
@@ -1615,8 +1652,8 @@
   ==
 ::  The allow hands ~dev's mention on to .room-nest, whose lane is full:
 ::  the head would refuse it there, behind the cutoff the grant moves. The
-::  allow waits as a message without room does, then runs once there is
-::  room, and the mention is answered.
+::  allow holds the global cursor until there is room, then runs, and the
+::  mention is answered.
 ::
 ++  test-an-allow-waits-for-room-where-it-hands-on-its-message
   %-  eval-mare
@@ -1638,7 +1675,8 @@
   !>  ^-  (list [@p destination:t @t])
   ~[[~dev [%channel room-nest ~] (mention-text 'may I ask?')]]
 ::  Deleting the waiting message while its /allow waits for room still lets
-::  the /allow grant access and reply to the owner, without starting a turn.
+::  the /allow grant access and reply to the owner, even while the channel
+::  remains full, without starting a turn.
 ::
 ++  test-deleting-a-waiting-message-still-carries-out-the-held-allow
   %-  eval-mare
@@ -1653,30 +1691,28 @@
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>(`(set @p)`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s) !>(&))
   ;<  [caz=(list card) w=state-9:t]  bind:m
-    (admit-holding s(jobs ~) later events (dm-page ~) ~[[one-at |]])
+    (admit-holding s later events (dm-page ~) ~[[one-at |]])
   ;<  ~  bind:m  (ex-equal !>((~(has by by-id.approvals.w) 'c0001')) !>(|))
   ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>((silt ~[~dev])))
   ;<  ~  bind:m  (ex-equal !>((lent (answered caz))) !>(1))
-  (ex-equal !>((admitted w)) !>(`(list [@p destination:t @t])`~))
-::  Draining a deferred channel across an already-executed bare /allow never
-::  replays that command against a newer pending request in the channel.
+  (ex-equal !>((skim (admitted w) |=([who=@p *] =(~dev who)))) !>(`(list [@p destination:t @t])`~))
+::  Draining a deferred owner DM across an already-executed bare /allow inside
+::  its [after, until] stretch never replays that command against a newer
+::  pending request.
 ::
 ++  test-a-deferred-lane-drain-does-not-replay-an-earlier-bare-allow
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  [t1=@da t2=@da t3=@da]
-    [(add one-at ~s1) (add one-at ~s2) (add one-at ~s3)]
-  =/  bus-mention=[@da incoming-event:v8:a]
-    :-  t1
-    [%post [[~bus t1] t1] room-nest [~nec %home] ~[[%inline ~[[%ship ~zod] ' deferred']]] &]
+  =/  [t1=@da t2=@da t3=@da t4=@da]
+    [(add one-at ~s1) (add one-at ~s2) (add one-at ~s3) (add one-at ~s4)]
   =/  events=(list [@da incoming-event:v8:a])
-    :~  bus-mention
+    :~  [t1 (said ~nec 'first deferred' t1)]
         [t2 (said ~nec '/allow' t2)]
         (mentioned 'may I join?' t3)
+        [t4 (said ~nec 'second deferred' t4)]
     ==
-  =/  saved  (full-lane fixture [%channel room-nest ~])
-  =.  allowed.policy.saved  (silt ~[~bus])
+  =/  saved  (full-lane fixture [%dm ~nec ~])
   =.  approvals.saved
     :+  (my ~[['d0001' [~bud [%place ~] one-at]]])
       (my ~[[[~bud %place ~] 'd0001']])
@@ -1687,16 +1723,96 @@
   ;<  ~  bind:m  (ex-equal !>((~(has in dm-grants.policy.s) ~bud)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>(`(set @p)`~))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by by-id.approvals.s)) !>(1))
-  ;<  ~  bind:m  (ex-equal !>((~(has by deferred.s) [%channel room-nest ~])) !>(&))
-  ::  Free room-nest and drain: ~bus's deferred mention is admitted, while
-  ::  the old bare /allow at t2 is skipped and ~dev is NOT granted access.
+  ;<  ~  bind:m
+    (ex-equal !>(deferred.s) !>(`(map destination:t [after=@da until=@da])`(my ~[[[%dm ~nec ~] [one-at t4]]])))
+  ::  Free owner-dm and drain across t1..t4 (passing t2 inside the stretch):
+  ::  both deferred owner messages are admitted, while the old bare /allow at t2
+  ::  is skipped and ~dev is NOT granted access.
   ;<  [* w=state-9:t]  bind:m
     (admit-holding s(jobs ~) later events (dm-page ~) ~[[t3 &]])
   ;<  ~  bind:m  (ex-equal !>(deferred.w) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.w) !>(|))
   ;<  ~  bind:m  (ex-equal !>((channel-ships w room-nest)) !>(`(set @p)`~))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by by-id.approvals.w)) !>(1))
-  (ex-equal !>((lent (skim (admitted w) |=([who=@p *] =(~bus who))))) !>(1))
+  (ex-equal !>((lent (skim (admitted w) |=([who=@p *] =(~nec who))))) !>(2))
+::  An /allow for a deferred channel runs as soon as the channel has room
+::  (without waiting for the deferred backlog to clear), lets another
+::  conversation's row behind the /allow run immediately, and admits the
+::  handed-on message inside the deferred stretch exactly once.
+::
+++  test-an-allow-for-a-deferred-channel-runs-on-room-and-admits-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  room=destination:t  [%channel room-nest ~]
+  =/  noise=(list [@da incoming-event:v8:a])
+    %+  turn  (gulf 1 64)
+    |=  k=@ud
+    [(add one-at (mul k ~s1)) [%group-join [~bud %home] ~bud]]
+  =/  [t65=@da t66=@da t67=@da t68=@da t69=@da]
+    :*  (add one-at (mul 65 ~s1))
+        (add one-at (mul 66 ~s1))
+        (add one-at (mul 67 ~s1))
+        (add one-at (mul 68 ~s1))
+        (add one-at (mul 69 ~s1))
+    ==
+  =/  bus1=[@da incoming-event:v8:a]
+    [t65 [%post [[~bus t65] t65] room-nest [~nec %home] ~[[%inline ~[[%ship ~zod] ' deferred 1']]] &]]
+  =/  bus2=[@da incoming-event:v8:a]
+    [t67 [%post [[~bus t67] t67] room-nest [~nec %home] ~[[%inline ~[[%ship ~zod] ' deferred 2']]] &]]
+  =/  events=(list [@da incoming-event:v8:a])
+    %+  weld  noise
+    ^-  (list [@da incoming-event:v8:a])
+    :~  bus1
+        (mentioned 'may I ask?' t66)
+        bus2
+        [t68 (said ~nec '/allow c0001' t68)]
+        [t69 (said ~nec 'behind allow' t69)]
+    ==
+  =/  saved  (full-lane asked room)
+  =.  jobs.saved  ~
+  =.  allowed.policy.saved  (silt ~[~bus])
+  =.  activity-through.saved  t67
+  =.  deferred.saved  (my ~[[room [one-at t67]]])
+  =.  catching-up.saved  &
+  ::  Wake 1: drain scans 64 noise rows (room stays deferred with 0 jobs).
+  ::  Frontier runs /allow c0001 immediately (room has space) and admits ~dev's
+  ::  t66 mention plus the owner's DM at t69 behind it.
+  ;<  [* s1=state-9:t]  bind:m
+    (admit-holding saved later events (dm-page ~) ~[[t66 &]])
+  ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>(t69))
+  ;<  ~  bind:m  (ex-equal !>((channel-ships s1 room-nest)) !>((silt ~[~dev])))
+  ;<  ~  bind:m  (ex-equal !>((~(has by deferred.s1) room)) !>(&))
+  ;<  ~  bind:m
+    (ex-equal !>((lent (skim (admitted s1) |=([who=@p *] =(~nec who))))) !>(1))
+  ;<  ~  bind:m
+    (ex-equal !>((lent (skim (admitted s1) |=([who=@p *] =(~dev who))))) !>(1))
+  ::  Wake 2: clear jobs (so job-id dedup cannot hide a replay) and finish
+  ::  draining room across t65..t67: ~bus's two mentions are admitted, while
+  ::  ~dev's t66 inside the stretch is skipped and stays at 1 notice total.
+  ;<  [* s2=state-9:t]  bind:m
+    (admit-holding s1(jobs ~) later events (dm-page ~) ~[[t66 &]])
+  ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`~))
+  ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(|))
+  ;<  ~  bind:m
+    (ex-equal !>((lent (skim (admitted s2) |=([who=@p *] =(~bus who))))) !>(2))
+  (ex-equal !>((lent (skim notices.s2 |=(n=notice:t &(=('message' kind.n) =(~dev actor.n)))))) !>(1))
+::  An /allow whose waiting message goes to a channel with room runs even while
+::  the owner's DM is full.
+::
+++  test-an-allow-runs-while-the-owners-dm-is-full
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  events  ~[(mentioned 'may I ask?' one-at) [told (said ~nec '/allow c0001' told)]]
+  =/  saved  (full-lane asked [%dm ~nec ~])
+  =.  activity-through.saved  one-at
+  ;<  [* s=state-9:t]  bind:m
+    (admit-holding saved later events (dm-page ~) ~[[one-at &]])
+  ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~dev])))
+  %+  ex-equal  !>((skim (admitted s) |=([who=@p *] =(~dev who))))
+  !>  ^-  (list [@p destination:t @t])
+  ~[[~dev [%channel room-nest ~] (mention-text 'may I ask?')]]
 ::  ~bus's message in .room-nest waits on that conversation's first route,
 ::  which the head is still creating. The allow waits for the route as a
 ::  message there would, then runs and the mention is answered.

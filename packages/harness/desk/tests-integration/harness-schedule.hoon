@@ -937,7 +937,7 @@
   (ex-offered & ~bus room `~[%cron %tlon-read %tlon-write])
 ++  test-a-ceiling-without-cron-is-not-offered-scheduling-and-calls-are-refused
   %-  eval-mare
-  =/  ceiling  `(list tool-grant:h)`~[%admin %tlon %web %code %tlon-read %tlon-write]
+  =/  ceiling  `(list tool-grant:h)`~[%admin %tlon %web %tlon-read %tlon-write]
   ;<  ~  bind:(mare ,~)  (ex-offered | ~nec room `ceiling)
   (ex-refused room `ceiling refused-calls)
 ++  test-trusted-ship-is-not-offered-scheduling-in-channel-thread
@@ -1371,17 +1371,17 @@
     !>('Source hand or conversation authority changed; explicit rescheduling is required')
   ;<  ~  bind:m  (ex-equal !>(remaining:(~(got by schedules.next) 0v1)) !>(remaining.bus))
   (ex-equal !>((ran 'schedule-0v1')) !>(|))
-::  The owner's DM schedule and reminder carry %code among their saved grants,
-::  and their source conversation does not grant it. A scheduled run never
-::  holds %code, so both stay active and the schedule still runs. Their saved
-::  grants also hold the families a Tlon conversation is not offered; the run
-::  is still offered them.
+::  A conversation's saved config can still list the retired %code grant, so
+::  a schedule made there after the upgrade saves it. The owner's DM schedule
+::  and reminder carry it and their source conversation no longer does; both
+::  stay active and the schedule still runs. Their saved grants also hold the
+::  families a Tlon conversation is not offered; the run is still offered them.
 ::
-++  test-an-owners-dm-schedule-saved-with-code-and-trimmed-families-stays-active-and-runs-with-them
+++  test-an-owners-dm-schedule-saved-with-retired-code-and-trimmed-families-stays-active-and-runs-with-them
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ::  What the owner's DM turn held when its conversation granted %code, and
+  ::  What the owner's DM turn held when its conversation listed %code, and
   ::  the run configuration a schedule created from it saved.
   =/  held=(list tool-grant:h)
     :~  [%clay ~]  %web  %curl  %skills  %skill-write  %author  %subagents  %peers  %corpus
@@ -1479,15 +1479,15 @@
   ^-  ?
   ?=(^ (find ~[name] names))
 ::  A conversation, and a subagent started from it, stay inside the hand's
-::  ceiling. The hand's ceiling for another actor carries neither %tlon nor
-::  %code (harness-tlon-authority); here the head is given one, and the
-::  owner's conversation none.
+::  ceiling. The hand's ceiling for another actor does not carry %tlon
+::  (harness-tlon-authority); here the head is given one, and the owner's
+::  conversation none.
 ::
 ++  delegated-tools
   |=  [actor=@p address=@t ceiling=(unit (list tool-grant:h))]
   =/  m  (mare ,[parent=(list tool-grant:h) child=(list @t)])
   ^-  form:m
-  =/  granted  `(list tool-grant:h)`~[%subagents %web %tlon %code %workspace]
+  =/  granted  `(list tool-grant:h)`~[%subagents %web %tlon %workspace]
   =/  lanes  (my ~[['source' (tlon-lane actor address ceiling)]])
   =/  parent-state
     |=  name=@t
@@ -1511,18 +1511,18 @@
     |=  grant=tool-grant:h
     (lien parent |=(g=tool-grant:h =(g grant)))
   %+  ex-equal
-    !>  :~  [(holds %tlon) (holds %code) (holds %workspace) (holds %web)]
-            :*  (offers child 'tlon')  (offers child 'run_js')  (offers child 'workspace')
+    !>  :~  [(holds %tlon) (holds %workspace) (holds %web)]
+            :*  (offers child 'tlon')  (offers child 'workspace')
                 (offers child 'web_search')
             ==
         ==
-  !>(~[[held held | &] [held held | &]])
+  !>(~[[held | &] [held | &]])
 ++  guest-ceiling  `(list tool-grant:h)`~[%subagents %web %workspace %tlon-read %tlon-write]
 ++  test-subagent-stays-within-its-parent-conversations-ceiling
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-delegated | ~bus bus-dm `guest-ceiling)
   (ex-delegated | ~bus room `guest-ceiling)
-++  test-owner-and-owner-subagents-keep-tlon-and-code
+++  test-owner-and-owner-subagents-keep-tlon
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-delegated & ~nec owner-dm ~)
   (ex-delegated & ~nec room ~)

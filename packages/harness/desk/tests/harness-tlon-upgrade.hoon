@@ -1,7 +1,7 @@
 ::  Every saved Tlon hand value survives each accepted upgrade path, or
 ::  changes by a named transformation.
-/-  t=harness-tlon
-/+  *test, migrate=harness-tlon-migrate
+/-  t=harness-tlon, h=harness
+/+  *test, migrate=harness-tlon-migrate, p=harness-tlon-policy
 /=  up  /tests/harness-upgrade
 |%
 ::  Historical shapes, each a projection of the populated hand state.
@@ -106,6 +106,27 @@
   (expect-reload !>(populated-8:up) expected-8)
 ++  test-tlon-state-9-reload-keeps-every-field
   (expect-reload !>(populated-9:up) expected-9)
+::  run_js is gone: a saved %code grant is dropped from trusted ships and
+::  lanes, on %8 upgrade and %9 reload alike, so the next policy save passes
+::  its tool check.
+++  test-tlon-reload-drops-saved-code-grants-and-policy-saves-pass
+  =/  code  |=(tools=(list tool-grant:h) (snoc tools %code))
+  =/  saved-8  populated-8:up
+  =.  trusted.policy.saved-8  (~(run by trusted.policy.saved-8) code)
+  =.  lanes.saved-8  (~(run by lanes.saved-8) |=(=lane:t lane(tools (code tools.lane))))
+  =/  loaded-8  (load:migrate !>(saved-8))
+  =/  saved-9  populated-9:up
+  =.  trusted.policy.saved-9  (~(run by trusted.policy.saved-9) code)
+  =.  lanes.saved-9  (~(run by lanes.saved-9) |=(=lane:t lane(tools (code tools.lane))))
+  =/  loaded-9  (load:migrate !>(saved-9))
+  ;:  weld
+      (expect-reload !>(saved-8) expected-8)
+      %+  expect-eq  !>(trusted.policy.loaded-8)
+      !>(trusted:(json-policy:p policy.loaded-8 (policy-json:p policy.loaded-8)))
+      (expect-reload !>(saved-9) expected-9)
+      %+  expect-eq  !>(trusted.policy.loaded-9)
+      !>(trusted:(json-policy:p policy.loaded-9 (policy-json:p policy.loaded-9)))
+  ==
 ::  Only the upgrade to shared sessions drops conversations, so a saved %3,
 ::  %4, %5, %6, %7, %8 or %9 state leaves every route running.
 ++  test-tlon-state-3-to-9-upgrades-drop-no-conversation

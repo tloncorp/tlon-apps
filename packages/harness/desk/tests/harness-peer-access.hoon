@@ -25,6 +25,12 @@
       (expect-eq !>(`[~[%web] ~ 100 ~]) !>((~(got by out) ~nec)))
       (expect-eq !>(~) !>((changes:access new new)))
   ==
+++  test-report-from-a-build-with-run-js-is-kept-without-code
+  =/  report  (current:access `[~[%web %code] ~ 0 ~])
+  ;:  weld
+      (expect-eq !>(`[~[%web] ~ 0 ~]) !>(report))
+      (expect-eq !>(&) !>((valid:access report)))
+  ==
 ++  test-unknown-tool-reports-are-ignored
   =/  known  (remember:access ~ ~nec `[~ ~ 0 ~] ~2024.1.1)
   (expect-eq !>(known) !>((remember:access known ~nec `[~[%invented] ~ 0 ~] ~2024.1.2)))

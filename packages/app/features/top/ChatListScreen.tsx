@@ -25,6 +25,7 @@ import {
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { useScrollToTabTop } from '../../hooks/useScrollToTabTop';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
+import { useUnseenActivityCount } from '../../hooks/useTabBarPins';
 import { reportChatListFirstPaint } from '../../lib/chatListSettleTelemetry';
 import { useFloatingHeaderHeight } from '../../navigation/useFloatingHeaderHeight';
 import type { TopLevelTabParamList } from '../../navigation/types';
@@ -87,6 +88,10 @@ export function ChatListScreenView({
 }) {
   const { navigation, navigateToGroup, navigateToChannel } =
     useRootNavigation();
+  const unseenActivityCount = useUnseenActivityCount();
+  const handlePressActivity = useCallback(() => {
+    navigation.navigate('Activity', undefined, { pop: true });
+  }, [navigation]);
   const [personalInviteOpen, setPersonalInviteOpen] = useState(false);
   const personalInvite = db.personalInviteLink.useValue();
   const { isOpen, setIsOpen } = useGlobalSearch();
@@ -443,6 +448,17 @@ export function ChatListScreenView({
                 },
               ]}
               rightActions={[
+                {
+                  id: 'activity',
+                  icon: 'Notifications',
+                  label: 'Activity',
+                  onPress: handlePressActivity,
+                  testID: 'ActivityHeaderButton',
+                  // Blank, so it is drawn as a dot.
+                  badge: unseenActivityCount > 0 ? ' ' : undefined,
+                  badgeTint: '$blue',
+                  badgeRing: '$background',
+                },
                 {
                   id: 'search',
                   icon: 'Search',

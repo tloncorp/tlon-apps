@@ -45,6 +45,7 @@ export interface ManageChannelsScreenViewProps {
     }>
   ) => Promise<void>;
   createdRoleId?: string;
+  createChannel?: boolean;
 }
 
 export function ChannelItem({
@@ -181,6 +182,7 @@ export function useManageChannelsState({
   deleteNavSection,
   updateGroupNavigation,
   createdRoleId,
+  createChannel,
 }: {
   groupNavSectionsWithChannels: GroupNavSectionWithChannels[];
   updateNavSection: (navSection: db.GroupNavSection) => Promise<void>;
@@ -193,10 +195,13 @@ export function useManageChannelsState({
     }>
   ) => Promise<void>;
   createdRoleId?: string;
+  createChannel?: boolean;
 }) {
   const [editSection, setEditSection] = useState<SortableSection | null>(null);
   const [showAddSection, setShowAddSection] = useState(false);
-  const [showCreateChannel, setShowCreateChannel] = useState(!!createdRoleId);
+  const [showCreateChannel, setShowCreateChannel] = useState(
+    !!createdRoleId || !!createChannel
+  );
   const [showNewMenu, setShowNewMenu] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [sectionMenuSection, setSectionMenuSection] = useState<{
@@ -272,6 +277,7 @@ export function useManageChannelsState({
     handleUpdateSection,
     handleDeleteSection,
     createdRoleId,
+    createChannel,
   };
 }
 
@@ -293,6 +299,7 @@ interface ManageChannelsContextValue {
   handleUpdateSection: (sectionId: string, title: string) => Promise<void>;
   handleDeleteSection: (sectionId: string) => Promise<void>;
   createdRoleId?: string;
+  createChannel?: boolean;
 }
 
 const ManageChannelsContext =
@@ -318,6 +325,7 @@ export function ManageChannelsProvider({
   deleteNavSection,
   updateGroupNavigation,
   createdRoleId,
+  createChannel,
 }: {
   children: React.ReactNode;
   onGoBack: () => void;
@@ -334,6 +342,7 @@ export function ManageChannelsProvider({
     }>
   ) => Promise<void>;
   createdRoleId?: string;
+  createChannel?: boolean;
 }) {
   const state = useManageChannelsState({
     groupNavSectionsWithChannels,
@@ -341,6 +350,7 @@ export function ManageChannelsProvider({
     deleteNavSection,
     updateGroupNavigation,
     createdRoleId,
+    createChannel,
   });
 
   const { bottom } = useSafeAreaInsets();

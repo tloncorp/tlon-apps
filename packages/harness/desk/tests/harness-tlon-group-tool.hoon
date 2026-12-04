@@ -204,4 +204,76 @@
         =(~ (mole |.((manage:policy join ~lux [~lux %test] fixture))))
     ==
   (expect !>(okay))
+::  A pin_channel or unpin_channel call on ~lux/test, a workspace whose main
+::  chat is General, as .our, with the group's blob as given.
+++  pin-request
+  |=  [args=json our=@p blob=(unit @t)]
+  ^-  (unit [body=@t effect=(unit noun)])
+  =/  =bowl:gall  *bowl:gall
+  =.  bowl  bowl(our our, src our, now ~2026.10.1)
+  =/  group  *group:v11:g
+  =.  channels.group
+    %-  my
+    :~  [[%chat ~lux %general] *channel:v11:g]
+        [[%heap ~lux %photos] *channel:v11:g]
+    ==
+  =.  admins.group  (silt `(list @tas)`~[%admin])
+  =.  seats.group
+    %-  my
+    :~  [~nec `seat:v11:g`[(silt `(list @tas)`~[%admin]) ~2026.9.9]]
+        [~bus `seat:v11:g`[~ ~2026.9.9]]
+    ==
+  =.  blob.group  blob
+  =/  attempt  |.((run:~(. tool bowl) args /fixture/1))
+  =/  checked
+    %+  mink  [attempt %9 2 %0 1]
+    |=  [ref=* raw=*]
+    ^-  (unit (unit noun))
+    =/  path  ;;(path raw)
+    =/  has  |=(care=@ta (lien path |=(part=@ta =(care part))))
+    ?:  (has %gd)  ``%groups
+    ?:  |((has %gu) (has %cu))  ``&
+    ?:  (has %v3)  ``(my ~[[[~lux %test] group]])
+    ?:  (has %groups)  ``(my ~[[[~lux %test] *group:v9:g]])
+    ~
+  ?.  ?=(%0 -.checked)  ~
+  `;;([body=@t effect=(unit noun)] product.checked)
+++  pin-args
+  |=  [action=@t channel=@t]
+  ^-  json
+  (pairs:enjs:format ~[['action' %s action] ['channel' %s channel]])
+++  starts
+  |=  [prefix=tape text=@t]
+  =((scag (lent prefix) (trip text)) prefix)
+++  test-an-admin-pins-by-writing-the-blob
+  =/  result  (need (pin-request (pin-args 'pin_channel' 'heap/~lux/photos') ~nec ~))
+  ;:  weld
+      (expect !>((starts "accepted" body.result)))
+      (expect !>(?=(^ effect.result)))
+  ==
+++  test-pins-are-for-admins
+  =/  result  (need (pin-request (pin-args 'pin_channel' 'heap/~lux/photos') ~bus ~))
+  ;:  weld
+      (expect !>((starts "error: only an admin" body.result)))
+      (expect-eq !>(~) !>(effect.result))
+  ==
+++  test-the-main-chat-is-not-a-pin
+  =/  result  (need (pin-request (pin-args 'pin_channel' 'chat/~lux/general') ~nec ~))
+  ;:  weld
+      (expect !>((starts "error: that is the main chat" body.result)))
+      (expect-eq !>(~) !>(effect.result))
+  ==
+++  test-an-unreadable-config-is-left-for-the-app
+  =/  result
+    (need (pin-request (pin-args 'pin_channel' 'heap/~lux/photos') ~nec `'{"version":3}'))
+  ;:  weld
+      (expect !>((starts "error: this workspace" body.result)))
+      (expect-eq !>(~) !>(effect.result))
+  ==
+++  test-unpinning-what-is-not-pinned-changes-nothing
+  =/  result  (need (pin-request (pin-args 'unpin_channel' 'heap/~lux/photos') ~nec ~))
+  ;:  weld
+      (expect !>((starts "ok:" body.result)))
+      (expect-eq !>(~) !>(effect.result))
+  ==
 --

@@ -22,11 +22,13 @@ import { setSessionRole } from './session-roles.js';
 const AGENT_TURN_HOOK_COUNTS: Record<string, number> = {
   before_tool_call: 1,
   after_tool_call: 1,
+  before_agent_reply: 1,
   agent_turn_prepare: 1,
   model_call_started: 1,
+  llm_output: 1,
   agent_end: 1,
   before_prompt_build: 3,
-  heartbeat_prompt_contribution: 1,
+  heartbeat_prompt_contribution: 2,
   session_start: 1,
   session_end: 1,
   reply_payload_sending: 2,
@@ -77,17 +79,22 @@ describe('registerAgentTurnHooks', () => {
     }
   });
 
-  it('tells every heartbeat that its final text reaches the owner and silence is NO_REPLY', () => {
+  it('tells every heartbeat that its final text reaches the owner and silence is NO_REPLY', async () => {
     const { api, registered } = makeApi();
     registerAgentTurnHooks(api as never);
-    const contribution = registered.find(
-      (r) => r.name === 'heartbeat_prompt_contribution'
+    const contributions = await Promise.all(
+      registered
+        .filter((r) => r.name === 'heartbeat_prompt_contribution')
+        .map((r) => r.handler({}, {}))
     );
-    const result = contribution?.handler({}, {}) as { appendContext?: string };
-    expect(result.appendContext).toContain(
-      'delivered to your owner as a Tlon DM'
-    );
-    expect(result.appendContext).toContain('reply exactly NO_REPLY');
+    expect(contributions).toContainEqual({
+      appendContext: expect.stringContaining(
+        'delivered to your owner as a Tlon DM'
+      ),
+    });
+    expect(contributions).toContainEqual({
+      appendContext: expect.stringContaining('reply exactly NO_REPLY'),
+    });
   });
 
   it("cancels core's tool-failure warning only on a heartbeat run's session", async () => {

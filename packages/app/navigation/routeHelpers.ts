@@ -152,9 +152,10 @@ type NestedRouteLike = {
 /**
  * Return whether a Post's preceding root route represents Activity.
  *
- * Narrow layouts keep Activity inside the `MainTabs` route, while desktop
- * exposes Activity directly. Prefer live nested tab state when available;
- * route params are only an initialization fallback.
+ * Activity is its own route on every layout. Older builds kept it as a tab
+ * inside `MainTabs`, and a position saved then can still be restored, so the
+ * tab is recognized too. Prefer live nested tab state when available; route
+ * params are only an initialization fallback.
  */
 export function isActivityBackTarget(route: unknown): boolean {
   if (typeof route !== 'object' || route === null) {
@@ -186,12 +187,10 @@ export function isActivityBackTarget(route: unknown): boolean {
 /**
  * The route a back press returning to Activity should target.
  *
- * Mobile and narrow web keep Activity as a tab, so the target is `MainTabs`
- * itself: the tab navigator still has Activity focused, and naming the tab
- * would write `screen: 'Activity'` onto the `MainTabs` route, where it
- * outlives the trip — it is persisted with the position and, on the next
- * launch, takes precedence over the tab the position actually saved. Desktop
- * exposes Activity as a top-level route, so it is its own target.
+ * Activity is a route of its own, so it is its own target. A position saved
+ * while it was still a tab inside `MainTabs` targets `MainTabs` itself: naming
+ * the tab would write `screen: 'Activity'` onto that route, where it outlives
+ * the trip and, on the next launch, overrides the tab the position saved.
  */
 export function getActivityBackTargetName(
   route: unknown
@@ -281,4 +280,121 @@ export function getDesktopGroupInvitePreviewProps(routeParams: unknown) {
       'previewGroupFromInviteNotification' in routeParams &&
       routeParams.previewGroupFromInviteNotification === true,
   };
+}
+
+type StackRouteLike = { key?: string; name: string; params?: object };
+
+/**
+ * The stack after picking a channel in a workspace's side panel: the panel is
+ * gone, the main chat is underneath, and the channel is on top of it. Routes
+ * that stay keep their keys, so their screens aren't remounted. A workspace
+ * without a chat has nothing underneath, and one pinned to a tab has the tab.
+ */
+export function getProjectChannelStack<R extends StackRouteLike>(
+  routes: readonly R[],
+  {
+    groupId,
+    mainChatId,
+    channelId,
+    mainChatInTab = false,
+  }: {
+    groupId: string;
+    mainChatId: string | undefined;
+    channelId: string;
+    /** A pinned tab shows the main chat, under everything opened from it. */
+    mainChatInTab?: boolean;
+  }
+) {
+  const channelRoute = (id: string) => ({
+    name: 'Channel' as const,
+    params: { channelId: id, groupId },
+  });
+  const tabs = routes.filter((route) => route.name === 'MainTabs');
+  if (mainChatInTab) {
+    return channelId === mainChatId ? tabs : [...tabs, channelRoute(channelId)];
+  }
+  if (!mainChatId) {
+    return [...tabs, channelRoute(channelId)];
+  }
+  const mainChatIndex = routes.findLastIndex(
+    (route) =>
+      route.name === 'Channel' &&
+      (route.params as { channelId?: string } | undefined)?.channelId ===
+        mainChatId
+  );
+  const base =
+    mainChatIndex >= 0
+      ? routes.slice(0, mainChatIndex + 1)
+      : [...tabs, channelRoute(mainChatId)];
+  return channelId === mainChatId ? base : [...base, channelRoute(channelId)];
+}
+
+/** The tab bar's pinned tabs, in order. */
+export const PINNED_TABS = ['PinnedTab1', 'PinnedTab2', 'PinnedTab3'] as const;
+
+type TabRouteLike = {
+  name: string;
+  state?: {
+    index?: number;
+    routes?: ReadonlyArray<{ name: string; params?: object }>;
+  };
+};
+
+/**
+ * .tabs with .params merged into its focused tab's route. A pinned tab that
+ * already shows a channel takes a selected post or draft this way, since
+ * nothing is pushed over it.
+ */
+export function withFocusedTabParams<T extends TabRouteLike>(
+  tabs: T,
+  params: object
+): T {
+  const state = tabs.state;
+  if (!state?.routes) {
+    return tabs;
+  }
+  const index = state.index ?? 0;
+  return {
+    ...tabs,
+    state: {
+      ...state,
+      routes: state.routes.map((route, i) =>
+        i === index
+          ? { ...route, params: { ...route.params, ...params } }
+          : route
+      ),
+    },
+  };
+}
+
+/**
+ * Whether .route is the tab bar with a pinned tab focused: a screen opened
+ * from that tab, such as a thread, returns to it by going back.
+ */
+export function isPinnedTabHost(route: TabRouteLike | undefined): boolean {
+  if (route?.name !== 'MainTabs') {
+    return false;
+  }
+  const focused = route.state?.routes?.[route.state.index ?? 0]?.name;
+  return (PINNED_TABS as readonly string[]).includes(focused ?? '');
+}
+
+/** The pin the focused tab under the stack shows, if a pinned tab is focused. */
+export function focusedTabPin(
+  routes: ReadonlyArray<TabRouteLike>,
+  pins: readonly string[]
+): string | undefined {
+  const tabs = routes.find((route) => route.name === 'MainTabs')?.state;
+  const focused = tabs?.routes?.[tabs.index ?? 0]?.name;
+  const slot = (PINNED_TABS as readonly string[]).indexOf(focused ?? '');
+  return slot >= 0 ? pins[slot] : undefined;
+}
+
+/** Whether a tab's pin shows this workspace's main chat. */
+export function tabShowsWorkspace(
+  pin: string | undefined,
+  groupId: string,
+  mainChatId: string | undefined
+) {
+  return !!pin && (pin === groupId || pin === mainChatId);
 }

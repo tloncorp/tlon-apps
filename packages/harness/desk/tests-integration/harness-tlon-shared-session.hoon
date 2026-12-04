@@ -2,15 +2,16 @@
 ::  scries only; no emitted cards are executed.
 ::  -test /=harness=/tests-integration/harness-tlon-shared-session
 /-  t=harness-tlon, ad=harness-adapter, h=harness, g=groups-ver,
-    a=activity-ver, hh=harness-hand, d=story
+    a=activity-ver, hh=harness-hand, d=story, dv=channels-ver
 /+  *test-agent, continuity=harness-tlon-continuity, policy-lib=harness-tlon-policy,
     hj=harness-json, permissions=harness-tlon-permissions, codec=harness-acp
 /=  adapter  /app/harness-tlon
+/=  channel-read  /tests-integration/harness-tlon-channel-read
 |%
 ++  room  `destination:t`[%channel [%chat ~lux %test] ~]
 ++  room-sid  (identity:continuity room)
 ++  bus-dm  `destination:t`[%dm ~bus ~]
-++  owner-defaults  `(list tool-grant:h)`~[%web %workspace %tlon %code]
+++  owner-defaults  `(list tool-grant:h)`~[%web %workspace %tlon]
 ::  ~nec owns the ship; ~bus is trusted with %web; ~dev may not read the room.
 ::
 ++  fixture
@@ -63,13 +64,20 @@
   |=  [stream=stream:v10:a ledger=state:hh]
   |=  =path
   ^-  (unit vase)
+  =/  native
+    (answer:channel-read (holding:channel-read [%chat ~lux %test] [~lux %test]) path)
+  ?^  native  u.native
   ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
   ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] room-group]]))
   ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
-  ::  Local %channels lacks the channel, so no message is read for its author.
-  ?:  ?=([%gu @ %channels @ %v4 *] path)  `!>(|)
+  ::  Local %channels holds the channel but not the message, so no author
+  ::  is known.
+  ?:  ?=([%gx @ %channels @ %v4 %chat %'~lux' %test %posts *] path)
+    `!>(*paged-posts:v9:dv)
+  ?:  ?=([%gx @ %channels @ %v5 %chat %'~lux' %test %posts *] path)
+    `!>(*paged-posts:v10:dv)
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
   ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(stream)
@@ -209,14 +217,15 @@
   =/  created
     %+  murn  (head-acts caz)
     |=  act=*
-    ?.  ?=([%new *] act)  ~
-    `;;([%new sid=@t config=session-config:h js-timeout=@dr] act)
+    ?.  ?=([%new-with-suffix *] act)  ~
+    `;;([%new-with-suffix sid=@t config=session-config:h suffix=@t] act)
   ?>  ?=([* ~] created)
   ;<  ~  bind:m  (ex-equal !>(sid.i.created) !>(room-sid))
-  ::  A new conversation uses the default model, including later changes.
+  ::  A new conversation uses the default model and live default instructions.
   ;<  ~  bind:m  (ex-equal !>(model.config.i.created) !>(`(unit model-settings:h)`~))
+  ;<  ~  bind:m  (ex-equal !>(system.config.i.created) !>(''))
   ;<  ~  bind:m  (ex-equal !>(tools.config.i.created) !>(owner-defaults))
-  =/  prompt  (trip system.config.i.created)
+  =/  prompt  (trip suffix.i.created)
   (ex-equal !>(?=(^ (find "conversation at chat/~lux/test, shared" prompt))) !>(&))
 ++  test-one-speakers-grant-change-keeps-the-channel-route-and-binding
   %-  eval-mare

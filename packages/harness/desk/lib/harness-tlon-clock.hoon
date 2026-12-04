@@ -27,7 +27,7 @@
   =/  expiry  ?.(enabled.policy.state ~ (next-expiry:ask approvals.state))
   =?  times  ?=(^ expiry)  [u.expiry times]
   =?  times  &(enabled.policy.state !watching.state)  [(add now ~s2) times]
-  =?  times  &(enabled.policy.state |(catching-up.state !=(~ deferred.state)))  [(add now ~s1) times]
+  =?  times  &(enabled.policy.state catching-up.state)  [(add now ~s1) times]
   ?~  times  ~
   =/  earliest=@da
     =/  least  i.times
