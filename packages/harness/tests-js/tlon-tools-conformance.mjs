@@ -16,7 +16,7 @@ const peerCookie = `${row[5]}=${row[6]}`, peer = row[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length), client = new Client()
 const marker = `hand-tools-${randomUUID()}`, channel = marker, failures = [], receipts = [], schedules = []
 let event = 0, defaults, policy, mode = 'unbound', sourceSid, scheduledSid, targetId, held, scheduledRequests = 0, unbound, broadened = false, managed, citeResult, catalog
-const cronTools = ['schedule_once', 'reminder_add', 'cron_add', 'cron_list', 'cron_update', 'cron_remove', 'cron_delete', 'cron_retry'], denials = {}, extra = [], halts = {}
+const cronTools = ['schedule_once', 'reminder_add', 'cron_add', 'cron_list', 'cron_update', 'cron_remove', 'cron_delete', 'cron_retry'], denials = {}, extra = [], halts = {}, lastSteps = []
 // The tools of Clay, skill authoring, peers and the internal workspace, which a Tlon conversation is not offered.
 const trimmedTools = ['list_desk_scopes', 'read_desk_file', 'list_desk_files', 'propose_skill', 'rehearse_skill', 'commit_skill', 'discard_skill',
   'list_peer_access', 'check_peer', 'list_peer_tools', 'call_peer_tool', 'ask_peer', 'workspace']
@@ -105,6 +105,9 @@ const server = createServer(async (req, res) => {
       halts[mode] = (halts[mode] ?? 0) + 1
       if (mode === 'halt-fails') return answer(res, '', [1, 2, 3, 4].map((n) => call(`${mode}-${n}`, 'no_such_tool', {})))
       assert.ok(current.every((m) => !/^(error|rejected)/.test(m.content)), 'current_time must succeed')
+      // The last step's request forbids tools and ends with the note. This model
+      // calls one anyway, so the call is refused and the turn halts.
+      if (body.tool_choice === 'none') lastSteps.push({ at: halts[mode], tools: body.tools.length, note: body.messages.at(-1) })
       return answer(res, '', [call(`${mode}-${halts[mode]}`, 'current_time', {})])
     }
     if (mode === 'catalog') {
@@ -198,11 +201,12 @@ try {
   for (const name of ['tlon', 'curl', 'write_skill', 'run_subagent', 'harness_admin', 'cron_add']) assert.ok(catalog.names.includes(name), `the owner's DM is offered ${name}`)
   assert.equal(catalog.results.length, 2); for (const result of catalog.results) assert.match(result, /not granted/)
   console.log(`PASS the owner's DM is offered ${catalog.names.length} tools (${catalog.bytes} bytes of definitions), none of the trimmed ones, and refuses them by name`)
-  // A turn the loop guard stops, after four refused calls or after 24 steps of
-  // successful calls, has its failure publication posted in the DM. No tool
-  // posts here, so that text is the only bot post after the prompt.
+  // A turn the loop guard stops, after four refused calls or after 48 steps of
+  // successful calls and a last step whose call is refused, has its failure
+  // publication posted in the DM. No tool posts here, so that text is the only
+  // bot post after the prompt.
   const halted = 'I stopped before finishing this. You can ask me to try again in a new message.'
-  for (const [next, requests] of [['halt-fails', 1], ['halt-steps', 24]]) {
+  for (const [next, requests] of [['halt-fails', 1], ['halt-steps', 49]]) {
     mode = next; await send(`${marker}-${mode}`)
     // The bot posts with its profile, so its author is an object.
     const replies = async () => {
@@ -210,12 +214,16 @@ try {
       return writs.filter((m) => prompt && (m.essay.author.ship ?? m.essay.author) === ship && m.essay.sent > prompt.essay.sent)
         .map((m) => m.essay.content.flatMap((v) => v.inline ?? []).filter((i) => typeof i === 'string').join(''))
     }
-    await until(`${mode} halted turn posted a reply`, async () => (await replies()).length, 60000)
+    await until(`${mode} halted turn posted a reply`, async () => (await replies()).length, 120000)
     await sleep(2500)
     assert.deepEqual(await replies(), [halted], `${mode}: the failure publication's text, posted once`)
     assert.equal(halts[mode], requests, `${mode}: provider requests before the halt`)
     console.log(`PASS ${mode} halted after ${requests} requests and posted the failure text`)
   }
+  assert.equal(lastSteps.length, 1, 'one request at the step limit')
+  assert.equal(lastSteps[0].at, 49); assert.ok(lastSteps[0].tools > 0, 'the last step keeps its tools')
+  assert.equal(lastSteps[0].note.role, 'user'); assert.match(lastSteps[0].note.content, /^You have reached the step limit for this turn/)
+  console.log('PASS the 49th request forbade tools, kept them and ended with the note')
   // Only the bot's owner schedules work: it creates, lists, changes and
   // cancels in a DM and a channel mention, and its jobs run and deliver.
   for (const next of ['manage-dm', 'manage-channel']) {

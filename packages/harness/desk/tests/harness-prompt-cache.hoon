@@ -336,9 +336,144 @@
   ==
 ++  test-the-estimate-counts-the-marked-body-the-dispatch-sends
   =/  v  (viewed cfg history)
-  =/  sent  (payload-with-images:hp v %turn ~ ~ ~ ~ &)
+  =/  sent  (payload-with-images:hp v %turn ~ ~ ~ ~ & |)
   ;:  weld
       (expect-eq !>(4) !>((marks sent)))
       (expect-eq !>((met 3 (en:json:html sent))) !>((encoded-bytes:hp v %turn ~ ~)))
+  ==
+::  A request to continue a turn after a tool round, below the step limit,
+::  on each encoding: chat, OpenRouter, Responses, Anthropic and a connected
+::  runner. Their bytes are pinned by hash, as they were before requests at
+::  the step limit existed.
+::
+++  tool-round
+  ^-  (list item:h)
+  :~  [%user 'What time is it?']
+      [%assistant 'Checking.' ~[['call_time' 'current_time' '{}']]]
+      [%tool 'call_time' 'current_time' '12:00 UTC']
+  ==
+++  encodings
+  ^-  (list config:h)
+  =/  cfg=config:h  cfg
+  :~  cfg(url 'https://example.test/v1/chat/completions', model 'custom-model')
+      routed
+      cfg(url 'https://api.openai.com/v1/responses', model 'gpt-6-luna')
+      cfg
+      cfg(url 'connected://laptop')
+  ==
+++  test-a-request-below-the-step-limit-is-unchanged
+  %+  expect-eq
+    !>  ^-  (list @uvH)
+        :~  0v1.09rd5.plhnl.7cpkh.207tj.rg4s8
+            0v7q63f.dljaf.vpbs7.tfb1l.3e4d9
+            0v1.q5o2h.qe048.us3gg.1r6pn.ccogc
+            0v9l8ok.aea00.ded1t.beijl.f0eq8
+            0v5.751gg.i6fpk.tp0jg.lsjon.p595o
+        ==
+  !>((turn encodings |=(=config:h (sham (en:json:html (body config tool-round))))))
+::  A request at a turn's last step, which may not call tools
+::
+++  last-body
+  |=  [=config:h items=(list item:h)]
+  ^-  json
+  (payload-with-images:hp (viewed config items) %turn ~ ~ ~ ~ & &)
+++  without
+  |=  [jon=json key=@t]
+  ^-  json
+  ?>  ?=(%o -.jon)
+  [%o (~(del by p.jon) key)]
+::  .jon with its list .key one entry shorter
+::
+++  shorter
+  |=  [jon=json key=@t]
+  ^-  json
+  (put:w jon key [%a (snip (listed jon key))])
+::  On chat routes, OpenRouter's included, the last step's request is the
+::  request it would be with the no-tool choice added and the note after
+::  everything else; the tools, the cache marks and OpenRouter's reasoning
+::  details stay.
+::
+++  test-a-chat-request-at-the-last-step-forbids-tools-and-ends-with-the-note
+  =/  cfg=config:h  cfg
+  =/  reasoned  (continued:fixture router chat-body:fixture)
+  %-  zing
+  %+  turn
+    ^-  (list [config:h (list item:h)])
+    :~  [cfg(url 'https://example.test/v1/chat/completions', model 'custom-model') tool-round]
+        [routed tool-round]
+        [config.reasoned items.reasoned]
+    ==
+  |=  [=config:h tool-round=(list item:h)]
+  =/  last  (last-body config tool-round)
+  =/  normal  (body config tool-round)
+  ;:  weld
+      (expect-eq !>(`[%s 'none']) !>((get:w last 'tool_choice')))
+      (expect-eq !>((get:w normal 'tools')) !>((get:w last 'tools')))
+      (expect-eq !>((marks normal)) !>((marks last)))
+      %+  expect-eq
+        !>((pairs:enjs:format ~[['role' %s 'user'] ['content' %s last-note:hp]]))
+      !>((rear (listed last 'messages')))
+      (expect-eq !>(normal) !>((shorter (without last 'tool_choice') 'messages')))
+  ==
+::  Responses sends the no-tool choice in place of auto, and the note last,
+::  after an encrypted reasoning item replayed as it was.
+::
+++  test-a-responses-request-at-the-last-step-forbids-tools-and-ends-with-the-note
+  =/  cfg=config:h  cfg
+  =/  config  cfg(url 'https://api.openai.com/v1/responses', model 'gpt-6-luna')
+  =/  items=(list item:h)
+    :~  [%user 'What time is it?']
+        :*  %reasoning  url.config  model.config
+            '[{"type":"reasoning","id":"rs","summary":[],"encrypted_content":"OPAQUE"},{"type":"function_call","call_id":"call_time","name":"current_time","arguments":"{}"}]'
+        ==
+        [%assistant '' ~[['call_time' 'current_time' '{}']]]
+        [%tool 'call_time' 'current_time' '12:00 UTC']
+    ==
+  =/  last  (last-body config items)
+  =/  normal  (body config items)
+  ;:  weld
+      %+  expect-eq  !>('OPAQUE')
+      !>((str:w (snag 1 (listed last 'input')) 'encrypted_content'))
+      (expect-eq !>(`[%s 'auto']) !>((get:w normal 'tool_choice')))
+      (expect-eq !>(`[%s 'none']) !>((get:w last 'tool_choice')))
+      (expect-eq !>((get:w normal 'tools')) !>((get:w last 'tools')))
+      (expect-eq !>((responses-message:hp 'user' last-note:hp)) !>((rear (listed last 'input'))))
+      %+  expect-eq  !>(normal)
+      !>((shorter (put:w last 'tool_choice' [%s 'auto']) 'input'))
+  ==
+::  Anthropic's choice is an object. Its signed thinking is replayed as it
+::  was, the marks stay where they were, and the note joins the tool result
+::  in the last user message.
+::
+++  test-an-anthropic-request-at-the-last-step-keeps-thinking-and-ends-with-the-note
+  =/  items  items:(continued:fixture native native-body:fixture)
+  =/  last  (last-body cfg items)
+  =/  normal  (body cfg items)
+  =/  sent  (listed last 'messages')
+  =/  usual  (listed normal 'messages')
+  =/  final  (listed (rear sent) 'content')
+  ;:  weld
+      %+  expect-eq  !>(`(pairs:enjs:format ~[['type' %s 'none']]))
+      !>((get:w last 'tool_choice'))
+      (expect-eq !>((get:w normal 'tool_choice')) !>(`(unit json)`~))
+      (expect-eq !>((get:w normal 'tools')) !>((get:w last 'tools')))
+      (expect-eq !>((snip usual)) !>((snip sent)))
+      (expect-eq !>((marks normal)) !>((marks last)))
+      (expect-eq !>('user') !>((str:w (rear sent) 'role')))
+      (expect-eq !>((listed (rear usual) 'content')) !>((snip final)))
+      %+  expect-eq
+        !>((pairs:enjs:format ~[['type' %s 'text'] ['text' %s last-note:hp]]))
+      !>((rear final))
+  ==
+::  A connected runner's provider refuses any message but a tool result, so
+::  its request at the last step has the no-tool choice and no note.
+::
+++  test-a-runner-request-at-the-last-step-has-the-choice-and-no-note
+  =/  cfg=config:h  cfg
+  =/  config  cfg(url 'connected://laptop')
+  =/  last  (last-body config tool-round)
+  ;:  weld
+      (expect-eq !>(`[%s 'none']) !>((get:w last 'tool_choice')))
+      (expect-eq !>((body config tool-round)) !>((without last 'tool_choice')))
   ==
 --

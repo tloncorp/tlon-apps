@@ -66,7 +66,8 @@
   ::
   =/  budget  (input-budget:context max-context.config.view)
   =/  next
-    %+  decide:head  view(max-context.config budget)
+    %^  decide:head  view(max-context.config budget)
+      (steps-since-input:head log)
     |=(~ (est-tokens:provider view skills log reference))
   ?.  ?=([~ %turn *] next)  next
   ::  Finish a ready hierarchy group before the next real model turn, never

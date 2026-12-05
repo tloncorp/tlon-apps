@@ -18,7 +18,7 @@
       (expect-eq !>(~[[%assistant message:welcome ~]]) !>(items.view))
       (expect-eq !>(0) !>(next-req.ses))
       (expect-eq !>(~) !>(pending.view))
-      (expect-eq !>(~) !>((decide:hl view |=(~ 0))))
+      (expect-eq !>(~) !>((decide:hl view 0 |=(~ 0))))
   ==
 ++  test-open-is-idempotent-and-deletion-survives-reload
   =/  out  (ensure:welcome (migrate-memory-prefixes:storage *current-state))

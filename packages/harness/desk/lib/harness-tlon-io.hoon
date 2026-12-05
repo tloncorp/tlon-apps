@@ -6,7 +6,8 @@
     ht=harness-tools, publication=harness-tlon-publication,
     hist=harness-tlon-history, onboarding=harness-tlon-onboarding,
     paths=harness-tlon-paths, authors=harness-tlon-author,
-    message=harness-tlon-message-tool, history-read=harness-tlon-history-read
+    message=harness-tlon-message-tool, history-read=harness-tlon-history-read,
+    attachment=harness-tlon-attachment
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
 +$  card  card:agent:gall
@@ -296,7 +297,7 @@
     :*  (rap 3 (scot %p p.id:-.post) '/' (scot %da q.id:-.post) ~)
         (author-ship:authors author)
         sent:+.post
-        (clip:ht (story-to-text:story content:+.post) 800)
+        (clip:ht (text-with-blob:attachment content:+.post blob:+.post) 800)
     ==
       %channel
     ?^  parent.to
@@ -328,7 +329,7 @@
     :*  (scot %da id:-.post)
         (author-ship:authors author)
         sent:+.+.post
-        (clip:ht (story-to-text:story content:+.+.post) 800)
+        (clip:ht (text-with-blob:attachment content:+.+.post blob:+.+.post) 800)
     ==
   ==
 ::

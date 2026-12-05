@@ -9,8 +9,8 @@
 ++  nest  ^-  nest:gv  [%chat ~nec %general]
 ++  fixture
   |=  tools=(list tool-grant:h)
-  ^-  state-8:t
-  =/  s=state-8:t  *state-8:t
+  ^-  state-9:t
+  =/  s=state-9:t  *state-9:t
   %=  s
     owner-initialized  1
     policy             [& `~nec ~ %mentions ~ ~ ~ ~]
