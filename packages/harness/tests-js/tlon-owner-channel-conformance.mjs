@@ -172,7 +172,7 @@ try {
   const receipt = [{ type: 'tlon-agent-intro-request', version: 1, groupId: `${owner.ship}/harness-tests`, clientLocale: `${marker}-setup1` }]
   await post(owner, ['Let\'s get set up.'], JSON.stringify(receipt))
   await until('a setup request in the channel is answered', () => answered('setup1'))
-  assert.ok(inputs.some((input) => input.includes('The owner opens Tlonbot setup') && stepsIn(input).includes('setup1')), 'the setup request reaches the model as setup, from its receipt')
+  assert.ok(inputs.some((input) => input.includes('The owner opens Sato setup') && stepsIn(input).includes('setup1')), 'the setup request reaches the model as setup, from its receipt')
   await post(owner, [{ ship }, ` ${marker}-after1`])
   await until('the next mention after setup is answered', () => answered('after1'))
 

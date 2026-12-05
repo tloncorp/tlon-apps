@@ -496,7 +496,7 @@ function BotRow({
               lineHeight={21}
               color="$primaryText"
             >
-              {botId ? <BotName botId={botId} /> : 'Tlonbot'}
+              {botId ? <BotName botId={botId} /> : 'Sato'}
             </Text>
             <Text
               size="$label/s"
@@ -534,7 +534,7 @@ function BotRow({
 function BotName({ botId }: { botId: string }) {
   const name = useContactName(botId);
   // Until its profile arrives a bot is a ship's name, which says less.
-  return <>{name === botId ? 'Tlonbot' : name}</>;
+  return <>{name === botId ? 'Sato' : name}</>;
 }
 
 function RowChevron() {

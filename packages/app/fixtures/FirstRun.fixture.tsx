@@ -35,8 +35,10 @@ import {
   includedModelName,
 } from '../ui/components/Wayfinding/FirstRun/firstRunModelOptions';
 import {
+  CONTACTS_SERVICE_ID,
   type ServiceAttempt,
   attemptAfterCheck,
+  contactsService,
   selectFeaturedServices,
 } from '../ui/components/Wayfinding/FirstRun/firstRunServices';
 import type { FirstRunSetupStatus } from '../ui/components/Wayfinding/FirstRun/types';
@@ -159,7 +161,10 @@ function ConnectFixture({
   sheet?: boolean;
 }) {
   const rows = rowsFor(connected ? ['google-calendar'] : []);
-  const featured = selectFeaturedServices(CATALOG, rows);
+  const featured = [
+    ...selectFeaturedServices(CATALOG, rows),
+    contactsService(false),
+  ];
   return (
     <Frame>
       <ConnectServicesScreen
@@ -424,7 +429,10 @@ function FlowRun({
 
   const services: FirstRunServicesAdapter = {
     unavailable: settings.noServices,
-    featured: selectFeaturedServices(CATALOG, rows),
+    featured: [
+      ...selectFeaturedServices(CATALOG, rows),
+      contactsService(connected.includes(CONTACTS_SERVICE_ID)),
+    ],
     attempts,
     anyConnected: connected.length > 0,
     busy: false,
