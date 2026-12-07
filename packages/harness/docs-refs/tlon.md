@@ -465,8 +465,10 @@ conversation)` or `on` when both ask for it. While it is on, `/model <id>`
 and `/model <provider>/<id>` refuse a model whose provider, the current one or
 the one named, is not OpenRouter, and a
 conversation whose model is on another provider gets a reply saying that its
-model cannot use zero data retention; switch the model with `/model`, or ask
-the owner to change the privacy setting. `/model default` says when it turns
+model cannot use zero data retention, and that the owner can switch the
+conversation's model with `/model` or change the privacy setting. When
+OpenRouter answers that no provider for the model offers zero data retention,
+the reply says so, with the same advice. `/model default` says when it turns
 off zero data retention a conversation had on itself.
 
 Replies describe provider failures without exposing raw errors publicly.

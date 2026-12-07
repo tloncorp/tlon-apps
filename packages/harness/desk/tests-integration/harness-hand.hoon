@@ -527,7 +527,7 @@
   %+  ex-equal  !>(body.published)
   !>  %+  rap  3
       :~  'Zero data retention is on, and this conversation\'s model cannot use it. '
-          'Switch the model with /model, or ask the owner to change the privacy setting.'
+          'The owner can switch this conversation\'s model with /model or change the privacy setting.'
       ==
 ::  Retry halts the same turn again, but its observation already settled.
 ::

@@ -34,10 +34,10 @@ hands use the same command interpreter; adapters do not implement command logic.
 | Command | Effect |
 | --- | --- |
 | `/help` | List commands and usage. |
-| `/status` | Show provider/model, the count of tool grants the turn can use, recorded token usage and a safe description of the last failure. |
-| `/model` | Show the conversation's provider and model, and whether they are the default. |
-| `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it. |
-| `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
+| `/status` | Show provider/model, the count of tool grants the turn can use, recorded token usage, whether the next request requires zero data retention and whose setting asks for it, and a safe description of the last failure. |
+| `/model` | Show the conversation's provider and model, whether they are the default, and whether the next request requires zero data retention and whose setting asks for it. |
+| `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. |
+| `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the provider named is not OpenRouter. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
 | `/model default` | Use the default provider and model settings, including later changes to them. |
 | `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
 | `/compact` | Summarize older complete exchanges through the configured summary route; retain the recent turn and full transcript. |

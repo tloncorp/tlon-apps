@@ -151,8 +151,8 @@
 ++  test-on-openrouter-a-refused-switch-names-the-openrouter-model
   =/  cfg  on-openrouter
   =/  missing  (select 'openai/gpt-5.6-luna' cfg cfg ~)
-  =/  private  (select 'openai/gpt-5.6-luna' cfg(zdr &) cfg ~['openai'])
-  =/  private-missing  (select 'openai/gpt-5.6-luna' cfg(zdr &) cfg ~)
+  =/  private  (select 'openai/gpt-5.6-luna' cfg(zdr &, fallbacks ~) cfg ~['openai'])
+  =/  private-missing  (select 'openai/gpt-5.6-luna' cfg(zdr &, fallbacks ~) cfg ~)
   =/  zdr-refusal
     %+  rap  3
     :~  'Zero data retention routing requires OpenRouter. '
@@ -176,7 +176,7 @@
   =/  cfg  on-openrouter
   =.  url.cfg  openai-url
   =/  missing  (select 'anthropic/claude-x' cfg cfg ~['openai'])
-  =/  private  (select 'anthropic/claude-x' cfg(zdr &) cfg ~['openai' 'anthropic'])
+  =/  private  (select 'anthropic/claude-x' cfg(zdr &, fallbacks ~) cfg ~['openai' 'anthropic'])
   ;:  weld
       (expect-eq !>(`(unit config:h)`~) !>(config.missing))
       %+  expect-eq
@@ -346,9 +346,9 @@
 ++  test-a-named-provider-without-zdr-is-refused-when-the-default-requires-it
   =/  cfg  on-openrouter
   =/  anthropic  cfg(url anthropic-url, fallbacks ~)
-  =/  switch  (select 'anthropic/claude-x' cfg cfg(zdr &) ~['anthropic'])
-  =/  same  (select 'anthropic/claude-y' anthropic cfg(zdr &) ~['anthropic'])
-  =/  router  (select 'openrouter/vendor/model' anthropic cfg(zdr &) ~['openrouter'])
+  =/  switch  (select 'anthropic/claude-x' cfg cfg(zdr &, fallbacks ~) ~['anthropic'])
+  =/  same  (select 'anthropic/claude-y' anthropic cfg(zdr &, fallbacks ~) ~['anthropic'])
+  =/  router  (select 'openrouter/vendor/model' anthropic cfg(zdr &, fallbacks ~) ~['openrouter'])
   =/  refusal  'Zero data retention routing requires OpenRouter.'
   ;:  weld
       (expect-eq !>(`(unit config:h)`~) !>(config.switch))
@@ -367,8 +367,8 @@
 ++  test-a-bare-model-id-off-openrouter-is-refused-when-the-default-requires-zdr
   =/  cfg  on-openrouter
   =/  anthropic  cfg(url anthropic-url, fallbacks ~)
-  =/  refused  (select 'claude-y' anthropic cfg(zdr &) ~['anthropic'])
-  =/  router  (select 'claude-y' cfg cfg(zdr &) ~)
+  =/  refused  (select 'claude-y' anthropic cfg(zdr &, fallbacks ~) ~['anthropic'])
+  =/  router  (select 'claude-y' cfg cfg(zdr &, fallbacks ~) ~)
   =/  today  (select 'claude-y' anthropic cfg ~['anthropic'])
   ;:  weld
       (expect-eq !>(`(unit config:h)`~) !>(config.refused))
@@ -382,6 +382,7 @@
 ::  retention off, and is unchanged otherwise.
 ++  test-model-default-says-only-when-zdr-turns-off
   =/  cfg=config:h  on-openrouter
+  =.  fallbacks.cfg  ~
   =/  v=view:h  *view:h
   =/  default
     |=  [mine=? theirs=?]
@@ -400,6 +401,7 @@
 ::  retention and whose setting asks for it.
 ++  test-status-and-model-show-zero-data-retention
   =/  cfg=config:h  on-openrouter
+  =.  fallbacks.cfg  ~
   =/  v=view:h  *view:h
   =/  line
     |=  [own=session-config:h theirs=?]

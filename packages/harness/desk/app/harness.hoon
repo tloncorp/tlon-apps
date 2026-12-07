@@ -5809,11 +5809,11 @@
 ::  turn is asked once more on the same route without its images, once
 ::  +images-refused says so. Its text still names them. It is issued as
 ::  any turn request is, so a route that cannot carry the request's privacy
-::  restriction stops it instead.
+::  restriction stops it instead; .routed says whether it was sent.
 ::
 ++  retry-without-images
   |=  [sid=session-id:h =session:h req=@ud]
-  ^-  [cards=(list card) =session:h]
+  ^-  [cards=(list card) =session:h routed=?]
   =/  view  (memory-view sid (replay log.session))
   =/  config  (active:routing view req)
   =/  request-id  next-req.session
@@ -5822,7 +5822,7 @@
   =/  routed=(unit config:h)
     ?.  ?=([[%llm-routed *] *] log.session)  ~
     `config.i.log.session
-  :_  session
+  :_  [session ?=(^ routed)]
   :_  cards
   %:  tell:observe
     bowl  sid  %warn  'harness.inference.images-refused'
@@ -6077,7 +6077,7 @@
     ?^  refused
       =.  unseen  (~(put by unseen) sid u.refused)
       =/  retry  (retry-without-images sid session req)
-      ?.  =(~ pending:(play:hl log.session.retry))
+      ?:  routed.retry
         [cards.retry state(sessions (~(put by sessions) sid session.retry))]
       ::  It stopped: settle the turn as a failed request would be.
       =^  driven  state  (drive-put sid session.retry)

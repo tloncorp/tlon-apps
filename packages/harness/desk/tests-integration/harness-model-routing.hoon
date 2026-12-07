@@ -44,6 +44,19 @@
   |=  c=http-card:renew
   =/  octs  (need body.request.c)
   (need (de:json:html q.octs))
+::  JSON-RPC frames sent to the connection, among the other cards.
+::
+++  frames
+  |=  cards=(list card)
+  ^-  (list json)
+  %+  murn  cards
+  |=  =card
+  ^-  (unit json)
+  ?.  ?=([%pass [%acp %send ~] %agent * %poke %acp-action-1 *] card)  ~
+  =/  [pass=* wire=* agent=* target=* poke=* mark=* data=vase]  card
+  =/  action  !<(action:v1:ac data)
+  ?>  ?=(%send -.action)
+  (de:json:html payload.action)
 ++  fixture
   ^-  current-state
   =/  s  *current-state
@@ -88,7 +101,7 @@
   ;<  ~  bind:m
     %+  ex-equal
       !>((get:j (body backup) 'provider'))
-    !>(`(need (de:json:html '{"zdr":true,"data_collection":"deny"}')))
+    !>(zdr-routing)
   ;<  ~  bind:m  (ex-equal !>(model.config.view) !>('primary'))
   ;<  ~  bind:m  (ex-equal !>((rear items.view)) !>(`item:h`[%assistant 'hello' ~]))
   ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
@@ -130,16 +143,7 @@
   ;<  *  bind:m  (do-load head `!>(waiting))
   ;<  streamed=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response progress])
   ;<  after-stream=state  bind:m  snapshot
-  =/  frames
-    %+  murn  streamed
-    |=  =card
-    ^-  (unit json)
-    ?.  ?=([%pass [%acp %send ~] %agent * %poke %acp-action-1 *] card)  ~
-    =/  [pass=* wire=* agent=* target=* poke=* mark=* data=vase]  card
-    =/  action  !<(action:v1:ac data)
-    ?>  ?=(%send -.action)
-    (de:json:html payload.action)
-  =/  update  (need (get:j (need (get:j (snag 0 frames) 'params')) 'update'))
+  =/  update  (need (get:j (need (get:j (snag 0 (frames streamed)) 'params')) 'update'))
   ;<  saved=current-state  bind:m  get-state
   =/  view  (play:hl log:(~(got by sessions.saved) 'fixture'))
   ?>  ?=(^ pending.view)
@@ -298,7 +302,7 @@
   ;<  plain=@t  bind:m  (stopped-with not-found)
   ;<  ~  bind:m
     %+  ex-equal  !>(policy)
-    !>('Zero data retention is on, and no provider for this conversation\'s model offers it. Switch the model with /model, or ask the owner to change the privacy setting.')
+    !>('Zero data retention is on, and no provider for this conversation\'s model offers it. The owner can switch this conversation\'s model with /model or change the privacy setting.')
   (ex-equal !>(plain) !>(message:(~(got by texts:failure) %model)))
 ++  test-a-data-policy-404-for-zero-data-retention-falls-back
   %-  eval-mare
@@ -439,15 +443,8 @@
   ?>  ?=([[%log [%tell * *] *] ~] refusals)
   =/  data  (malt data.i.refusals)
   =/  terminals
-    %+  murn  (weld retried done)
-    |=  =card
-    ^-  (unit json)
-    ?.  ?=([%pass [%acp %send ~] %agent * %poke %acp-action-1 *] card)  ~
-    =/  [pass=* wire=* agent=* target=* poke=* mark=* data=vase]  card
-    =/  action  !<(action:v1:ac data)
-    ?>  ?=(%send -.action)
-    =/  frame  (need (de:json:html payload.action))
-    ?:(|(?=(^ (get:j frame 'result')) ?=(^ (get:j frame 'error'))) `frame ~)
+    %+  skim  (frames (weld retried done))
+    |=(frame=json |(?=(^ (get:j frame 'result')) ?=(^ (get:j frame 'error'))))
   =/  view  (play:hl log:(~(got by sessions.finished) 'fixture'))
   ;<  ~  bind:m  (ex-equal !>(url.request.first) !>(url.cfg))
   ;<  ~  bind:m  (ex-equal !>((lent (requests retried))) !>(1))
@@ -492,14 +489,7 @@
   =/  view  (play:hl log)
   ::  The prompt's one terminal frame: an error naming why it stopped.
   =/  errors
-    %+  murn  done
-    |=  =card
-    ^-  (unit json)
-    ?.  ?=([%pass [%acp %send ~] %agent * %poke %acp-action-1 *] card)  ~
-    =/  [pass=* wire=* agent=* target=* poke=* mark=* data=vase]  card
-    =/  action  !<(action:v1:ac data)
-    ?>  ?=(%send -.action)
-    (get:j (need (de:json:html payload.action)) 'error')
+    (murn (frames done) |=(frame=json (get:j frame 'error')))
   ;<  ~  bind:m  (ex-equal !>(url.request.first) !>(url.cfg))
   ;<  ~  bind:m  (ex-equal !>((~(has by acp-prompts.before) 'fixture')) !>(&))
   ;<  ~  bind:m  (ex-equal !>((requests done)) !>(~))

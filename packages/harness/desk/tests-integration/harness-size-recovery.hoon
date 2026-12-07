@@ -416,6 +416,43 @@
   ;<  ~  bind:m  (ex-equal !>((model summary)) !>('summary'))
   ;<  ~  bind:m  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
   (ex-equal !>(zdr:(need model:config:(play:hl log))) !>(|))
+::  With the conversation and its summary model both off OpenRouter, /compact
+::  under the default's zero data retention sends nothing and stops with the
+::  privacy refusal; a switch to OpenRouter lets the conversation continue.
+::
+++  test-a-compaction-with-no-openrouter-route-under-zdr-stops-without-sending
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  config
+  =/  anthropic  cfg(url 'https://api.anthropic.com/v1/messages', model 'claude-x', fallbacks ~)
+  =/  s
+    %^  history  anthropic
+      (rap 3 (reap 40 'Earlier question with project detail. '))
+    (rap 3 (reap 40 'Earlier answer with project detail. '))
+  =.  defaults.s  cfg(zdr &)
+  =.  summary-models.s
+    [`cfg(url 'https://api.openai.com/v1/responses', model 'summary', fallbacks ~) ~]
+  =.  provider-keys.s
+    (~(gas by provider-keys.s) ~[['anthropic' 'fixture-anthropic'] ['openai' 'fixture-openai']])
+  =/  refusal  'Zero data retention routing requires OpenRouter. Change the provider or privacy setting.'
+  ;<  *  bind:m  (setup s)
+  ;<  compacting=(list card)  bind:m  (do-send '/compact')
+  ;<  log=(list event:h)  bind:m  get-log
+  =/  view  (play:hl log)
+  ;<  *  bind:m  (do-send '/model openrouter/vendor/model')
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  next  (snag 0 (requests sent))
+  ;<  ~  bind:m  (ex-equal !>((requests compacting)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(?=([[%halted *] *] log)) !>(&))
+  ?>  ?=([[%halted *] *] log)
+  ;<  ~  bind:m  (ex-equal !>(reason.i.log) !>(refusal))
+  ;<  ~  bind:m  (ex-equal !>((counted log %command-completed)) !>(0))
+  ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(kind:(describe:failure reason.i.log)) !>('privacy'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.next) !>(url.cfg))
+  ;<  ~  bind:m  (ex-equal !>((model next)) !>('vendor/model'))
+  (ex-equal !>((get:j (body next) 'provider')) zdr-routing)
 ::  A compaction the owner starts on an idle conversation is not a turn: an
 ::  input sent while it runs starts its own turn on the default in force.
 ::
