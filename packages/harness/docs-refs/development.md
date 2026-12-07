@@ -458,6 +458,12 @@ tool completes in one Gall event, so its measured duration is zero. Timing
 starts are transient across desk reloads. The trace omits unfinished operations
 whose start was lost, and newly dispatched requests can resume the same trace.
 
+An explicit retry after a terminal failure starts a new trace. Automatic
+model fallback and repeated retry requests while a model call is pending
+stay on the current trace. A scheduled retry shares its trace ID with its
+delivery records. If a native retry spans a desk reload, its ID survives,
+but its measured duration starts at the first observation after reload.
+
 ### Practical goal acceptance
 
 `tests-js/work-goal-practical.mjs` gives one supply-planning request to a real

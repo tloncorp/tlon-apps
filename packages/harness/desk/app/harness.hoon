@@ -192,7 +192,7 @@
           (weld cards (queued:observe bowl before-hands hands))
         =^  spans  trace-clocks
           ?:  =(before-sessions sessions)  [~ trace-clocks]
-          (track:observe bowl trace-clocks before-sessions sessions cards)
+          (track:observe bowl trace-clocks before-sessions sessions cards trace-resolver:hc)
         [(dispatch:observe bowl (weld cards spans)) this]
   ::
   ++  on-init
@@ -4628,7 +4628,7 @@
   ?~  result  `state
   =.  references  (~(del by references) sid)
   =.  unseen  (~(del by unseen) sid)
-  =/  observed  (execution:observe bowl sid log.u.current u.result %hand scheduled)
+  =/  observed  (execution:observe bowl sid log.u.current u.result %hand scheduled trace-resolver)
   ::  A silent turn is finished with nothing to publish, and so is a failure
   ::  on a message the bot may leave unanswered. A scheduled run's failure
   ::  is published: retrying the schedule reads it.
@@ -5001,11 +5001,18 @@
   :_  state
   (snoc cards [%give %kick ~[`path`[%session `@ta`sid ~]] ~])
 ::
+++  trace-resolver
+  (resolver-for:observe bowl hands trace-clocks)
 ++  action-retry
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%retry -.action)
   =/  session  (need-session sid.action)
+  =/  view  (play:hl log.session)
+  =/  input  (current-input:admin log.session)
+  =?  trace-clocks  &(?=(^ input) (failed-turn:observe view))
+    =/  run  (retry-turn:observe bowl sid.action u.input revision.view hands)
+    (~(put by trace-clocks) sid.action run)
   =^  recorded  session  (record-all sid.action session ~[[%retried ~]])
   =^  driven  state  (drive-put sid.action session)
   [(weld recorded driven) state]
@@ -6282,7 +6289,7 @@
   |-
   ^-  [(list card) session:h]
   ?~  events  [(flop reversed) session]
-  =.  reversed  (weld (event:observe bowl sid i.events log.session) reversed)
+  =.  reversed  (weld (event:observe bowl sid i.events log.session trace-resolver) reversed)
   %=  $
     events  t.events
     log.session  [i.events log.session]
@@ -6998,7 +7005,7 @@
   ^-  (quip card _state)
   =/  observed
     ?.  changed  ~
-    (native-root:observe bowl sid log:(need-session sid))
+    (native-root:observe bowl sid log:(need-session sid) trace-resolver)
   =^  child-result  state  (settle-sub sid)
   =^  peer-answers  state  (settle-asks sid)
   =^  acp-result  state  (settle-acp sid)
@@ -7032,7 +7039,7 @@
     =/  stop=@t  (acp-stop-reason:wire-codec log.u.found)
     =/  result=json  (pairs:enjs:format ~[['stopReason' %s stop]])
     (acp-result-card:wire-codec connection.u.prompt request-id.u.prompt result)
-  =/  observed  (execution:observe bowl sid log.u.found u.outcome %acp |)
+  =/  observed  (execution:observe bowl sid log.u.found u.outcome %acp | trace-resolver)
   [(weld (snoc updates finish) observed) state]
 ::
 ::

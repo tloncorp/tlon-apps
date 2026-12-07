@@ -60,16 +60,15 @@
   =.  data  [['session' %s (scot %uv (sham sid))] data]
   (local-log bowl level name data)
 ++  event
-  |=  [=bowl:gall sid=@t event=event:h log=(list event:h)]
+  |=  [=bowl:gall sid=@t event=event:h log=(list event:h) resolve=resolver]
   ^-  (list card:agent:gall)
   =/  entry  (summary event)
   ?~  entry  ~
   =/  plain  |.(~[(tell bowl sid level.u.entry name.u.entry data.u.entry)])
   ?.  ?=([%llm-completed @ %stop *] event)  $:plain
-  =/  input  (current-input:admin log)
-  ?~  input  $:plain
-  =/  id  (run-key our.bowl sid id.u.input at.u.input)
-  =/  data  [(trace-field id) data.u.entry]
+  =/  run  (resolve sid log)
+  ?~  run  $:plain
+  =/  data  [(trace-field id.u.run) data.u.entry]
   ~[(tell bowl sid level.u.entry name.u.entry data)]
 ++  run-key
   |=  [our=@p sid=@t id=input-id:h at=@da]
@@ -90,8 +89,60 @@
 ::  Only open work needs a clock. The next admission always starts a new trace.
 +$  attempt  [req=@ud start=@da url=@t model=@t fallback=?]
 +$  tool  [req=@ud start=@da name=@t]
-+$  open-turn  [id=@ at=@da trigger=@tas model=(unit attempt) tools=(map @t tool)]
++$  open-turn  [id=@ origin=@ at=@da trigger=@tas model=(unit attempt) tools=(map @t tool)]
 +$  active  (map @t open-turn)
+::  Resolve the trace from the journal, separately from the original admission
+::  used for authority and transcript replay. Only a retry of settled work
+::  starts a new execution; a retry poke while the request is live is inert.
++$  resolver  $-([@t (list event:h)] (unit open-turn))
+++  resolver-for
+  |=  [=bowl:gall hands=state:hh clocks=active]
+  ^-  resolver
+  |=  [sid=@t log=(list event:h)]
+  =/  input  (current-input:admin log)
+  ?~  input  ~
+  =/  origin  (run-key our.bowl sid id.u.input at.u.input)
+  =/  live  (~(get by clocks) sid)
+  ?:  &(?=(^ live) =(origin origin.u.live))  live
+  =/  retry  (retry-revision log)
+  ?~  retry
+    `[origin origin at.u.input -.source.u.input ~ ~]
+  ::  Native retry markers have no timestamp. After reload, measure from the
+  ::  first observation of this execution; scheduled receipts retain theirs.
+  `(retry-turn bowl sid u.input u.retry hands)
+++  failed-turn
+  |=  view=stored-view:h
+  ?&  ?=(~ pending.view)  =(~ wait.view)
+      |(?=(^ err.view) ?=(^ cancelled.view))
+  ==
+++  retry-revision
+  |=  log=(list event:h)
+  ^-  (unit @ud)
+  ?~  log  ~
+  ?:  ?=(?(%input-received %input-admitted) -.i.log)  ~
+  ?.  ?=(%retried -.i.log)  $(log t.log)
+  ::  A retry poke can join pending work. Recover the latest actual restart
+  ::  from the same reducer that executed it, replaying the journal once.
+  =/  events  (flop `(list event:h)`log)
+  =|  view=stored-view:h
+  =|  retry=(unit @ud)
+  |-
+  ^-  (unit @ud)
+  ?~  events  retry
+  =?  retry  ?=(?(%input-received %input-admitted) -.i.events)  ~
+  =?  retry  &(?=(%retried -.i.events) (failed-turn view))  `revision.view
+  $(events t.events, view (fold:hl i.events view))
+++  retry-turn
+  |=  [=bowl:gall sid=@t input=admitted-input:h revision=@ud hands=state:hh]
+  ^-  open-turn
+  =/  origin  (run-key our.bowl sid id.input at.input)
+  ::  Scheduled retries reserve a fresh, durable publication identity.
+  =/  receipt  (~(get by active.hands) sid)
+  =/  obs  (biff receipt |=(key=input-id:h (~(get by observations.hands) key)))
+  ?:  &(?=(%hand -.source.input) ?=(^ obs) ?=(^ receipt) !=(u.receipt id.input))
+    [(run-key our.bowl sid u.receipt at.u.obs) origin at.u.obs %hand ~ ~]
+  =/  id  (max 1 (end [3 16] (sham [%retry origin revision])))
+  [id origin now.bowl -.source.input ~ ~]
 ++  elapsed
   |=  [start=@da finish=@da]
   (numb:enjs:format (div (mul 1.000 (sub finish start)) ~s1))
@@ -127,7 +178,7 @@
     =/  obs  (~(got by observations.after) id)
     =/  sid  sid:(~(got by bindings.after) binding.obs)
     =/  key  (run-key our.bowl sid id at.obs)
-    (weld (stage bowl sid [key at.obs %hand ~ ~] 'queued' 0 key ~) out)
+    (weld (stage bowl sid [key key at.obs %hand ~ ~] 'queued' 0 key ~) out)
   %+  roll  ~(tap in (~(dif in old) new))
   |=  [id=input-id:h out=_cards]
   =/  retained  (~(get by observations.after) id)
@@ -183,7 +234,7 @@
 ::  Synchronous tools begin and finish in one Gall event and have zero elapsed time.
 ++  track
   |=  $:  =bowl:gall  clocks=active  before=(map @t session:h)  after=(map @t session:h)
-          cards=(list card:agent:gall)
+          cards=(list card:agent:gall)  resolve=resolver
       ==
   ^-  [(list card:agent:gall) active]
   =|  out=(list card:agent:gall)
@@ -204,10 +255,9 @@
     =/  session  (~(get by before) sid.update)
     =?  session  ?=(~ session)  (~(get by after) sid.update)
     ?~  session  clocks
-    =/  input  (current-input:admin log.u.session)
-    ?~  input  clocks
-    =/  id  (run-key our.bowl sid.update id.u.input at.u.input)
-    (~(put by clocks) sid.update [id at.u.input -.source.u.input ~ ~])
+    =/  run  (resolve sid.update log.u.session)
+    ?~  run  clocks
+    (~(put by clocks) sid.update u.run)
   =/  [more=(list card:agent:gall) next=active]
     (advance bowl clocks sid.update event.update)
   $(cards t.cards, clocks next, out (weld (flop more) out))
@@ -216,7 +266,7 @@
   ^-  [(list card:agent:gall) active]
   ?:  ?=(%input-received -.e)
     =/  id  (run-key our.bowl sid id.input.e at.input.e)
-    =/  run=open-turn  [id at.input.e -.source.input.e ~ ~]
+    =/  run=open-turn  [id id at.input.e -.source.input.e ~ ~]
     :-  (stage bowl sid run 'admitted' 1 id ~[['queue_ms' (elapsed at.input.e now.bowl)]])
     (~(put by clocks) sid run)
   =/  prior  (~(get by clocks) sid)
@@ -278,32 +328,32 @@
     ?(%halted %command-completed)  [~ done]
   ==
 ++  native-root
-  |=  [=bowl:gall sid=@t log=(list event:h)]
+  |=  [=bowl:gall sid=@t log=(list event:h) resolve=resolver]
   ^-  (list card:agent:gall)
   ?~  log  ~
   ?.  ?=(?(%llm-completed %llm-failed %halted %compaction-failed %cancelled %command-completed) -.i.log)
     ~
-  =/  input  (current-input:admin log)
-  ?~  input  ~
-  ?:  ?=(?(%acp %hand) -.source.u.input)  ~
+  =/  run  (resolve sid log)
+  ?~  run  ~
+  ?:  ?=(?(%acp %hand) trigger.u.run)  ~
   =/  result  (outcome:hl (play:hl log))
   ?~  result  ~
-  (settled bowl sid log u.input u.result |)
+  (settled bowl sid log u.run u.result |)
 ++  execution
   |=  $:  =bowl:gall  sid=@t  log=(list event:h)
-          result=outcome:h  source=?(%acp %hand)  scheduled=?
+          result=outcome:h  source=?(%acp %hand)  scheduled=?  resolve=resolver
       ==
   ^-  (list card:agent:gall)
-  =/  input  (current-input:admin log)
-  ?~  input  ~
-  ?.  =(source -.source.u.input)  ~
-  (settled bowl sid log u.input result scheduled)
+  =/  run  (resolve sid log)
+  ?~  run  ~
+  ?.  =(source trigger.u.run)  ~
+  (settled bowl sid log u.run result scheduled)
 ++  settled
-  |=  $:  =bowl:gall  sid=@t  log=(list event:h)  input=admitted-input:h
+  |=  $:  =bowl:gall  sid=@t  log=(list event:h)  run=open-turn
           result=outcome:h  scheduled=?
       ==
   ^-  (list card:agent:gall)
-  =/  id  (run-key our.bowl sid id.input at.input)
+  =*  id  id.run
   =/  reason=@t
     ?-  -.result
       %reply  ''
@@ -312,16 +362,16 @@
       %failure  kind:(describe:failure reason.result)
     ==
   =/  data=log-data:l
-    :~  ['trigger' %s ?:(scheduled %scheduled -.source.input)]
+    :~  ['trigger' %s ?:(scheduled %scheduled trigger.run)]
         ['schedule' %s ?:(scheduled (scot %uv (sham sid)) '')]
         ['execution' %s -.result]
         ['reason' %s reason]
-        ['duration_ms' (elapsed at.input now.bowl)]
+        ['duration_ms' (elapsed at.run now.bowl)]
     ==
   =?  data  ?=([[%llm-completed *] *] log)
     [['request' (numb:enjs:format req.i.log)] data]
-  =/  root  (root-span bowl id at.input data)
-  ?.  ?=(?(%acp %hand) -.source.input)  ~[root]
+  =/  root  (root-span bowl id at.run data)
+  ?.  ?=(?(%acp %hand) trigger.run)  ~[root]
   =/  level=volume:l  ?:(=(%failure -.result) %error %info)
   :~  (tell bowl sid level (identified 'harness.run.settled' id) [(trace-field id) data])
       root

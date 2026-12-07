@@ -168,6 +168,39 @@
   |=  ss=(list span:l)
   ?>  ?=([^ ~] ss)
   i.ss
+++  test-retrying-a-terminal-failure-starts-a-new-trace
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (setup fixture)
+  ;<  sent=(list card)  bind:m  (do-send 'Reply')
+  =/  primary  (snag 0 (requests sent))
+  ;<  routed=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
+  =/  backup  (snag 0 (requests routed))
+  ;<  stopped=(list card)  bind:m  (do-arvo wire.backup [%iris %http-response failed])
+  =/  original  (only (named stopped 'harness.turn'))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~m2))))
+  ;<  retry=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
+  =/  resumed  (snag 0 (requests retry))
+  ;<  again=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
+  ;<  ~  bind:m  (ex-equal !>((requests again)) !>(~))
+  ;<  saved=current-state  bind:m  get-state
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s3))))
+  ;<  done=(list card)  bind:m  (do-arvo wire.resumed [%iris %http-response answered])
+  =/  root  (only (named done 'harness.turn'))
+  =/  model  (only (named done 'harness.model.attempt'))
+  ;<  ~  bind:m  (ex-equal !>(=(trace-id.original trace-id.root)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(=(span-id.original span-id.root)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>([trace-id.model parent.model]) !>([trace-id.root `span-id.root]))
+  ;<  ~  bind:m  (ex-equal !>((sub finish.root start.root)) !>(~s3))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([(span-label original 'execution') (span-label root 'execution')])
+    !>([[%s 'failure'] [%s 'reply']])
+  ::  A desk reload between retry and response must recover the same root.
+  ;<  *  bind:m  (do-load head `!>(saved))
+  ;<  after-load=(list card)  bind:m  (do-arvo wire.resumed [%iris %http-response answered])
+  =/  restored  (only (named after-load 'harness.turn'))
+  (ex-equal !>([trace-id.restored span-id.restored]) !>([trace-id.root span-id.root]))
 ++  test-renewal-failure-and-successful-fallback-share-a-root
   %-  eval-mare
   =/  m  (mare ,~)
