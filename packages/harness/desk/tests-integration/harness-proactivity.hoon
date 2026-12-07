@@ -610,6 +610,74 @@
   %+  ex-equal  !>(|)
   !>  %+  lien  ~(val by outbox.hands.after)
       |=(=publication:hh =('The venue comparison is ready.' body.publication))
+++  owner-history-fixture
+  ^-  current-state
+  =/  saved  reviewing
+  %=  saved
+    preferences.proactivity  'Never raise venue quotes.'
+    holds.proactivity  ~[['dm:~nec/1' 'Venue question' 'Ask Friday.' ~2026.3.13]]
+    decisions.proactivity  ~[[t0 %quiet 0v1 ~ 'Nothing new.' 0]]
+  ==
+++  test-an-owner-hand-outage-preserves-the-next-reviews-preferences
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  owner-history-fixture
+  =/  offline
+    |=  =path
+    ?:  ?=([%gu @ %harness-tlon @ %$ ~] path)  `!>(|)
+    (scry path)
+  ;<  skipped=(list card)  bind:m  (start saved offline)
+  ;<  during=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((requests skipped)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(outbox.hands.during) !>(outbox.hands.saved))
+  ;<  ~  bind:m
+    %+  ex-equal  !>([owner preferences holds decisions]:proactivity.during)
+    !>([owner preferences holds decisions]:proactivity.saved)
+  ;<  ~  bind:m
+    (ex-equal !>(skips.counts.proactivity.during) !>((my ~[[%owner-unavailable 1]])))
+  =/  next  (need schedule-wake.during)
+  ;<  ~  bind:m  (ex-equal !>(next) !>((add t0 ~h1)))
+  ;<  ~  bind:m  (set-scry-gate scry)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now next)))
+  ;<  resumed=(list card)  bind:m  (do-arvo /schedules/(scot %da next) [%behn %wake ~])
+  =/  sent  (requests resumed)
+  ?>  ?=([* ~] sent)
+  (ex-equal !>((find-sub:ht preferences.proactivity.saved body.i.sent)) !>(&))
+++  test-a-confirmed-new-owner-reviews-without-the-old-owners-state
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  owner-history-fixture
+  =/  changed
+    |=  =path
+    ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)
+      `!>(`peer-trust:t`[[& `~bus ~ %mentions ~ ~ ~ ~] |])
+    ?:  ?=([%gx @ %harness-tlon @ %proactive-dm %noun ~] path)
+      `!>(`(unit [sid=@t dm=(list message:pv)])``['guest' ~])
+    (scry path)
+  ;<  caz=(list card)  bind:m  (start saved changed)
+  ;<  after=current-state  bind:m  get-state
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  ~  bind:m
+    (ex-equal !>([owner preferences holds decisions]:proactivity.after) !>([`~bus '' ~ ~]))
+  (ex-equal !>((find-sub:ht preferences.proactivity.saved body.i.sent)) !>(|))
+++  test-a-hand-confirming-the-owner-was-removed-clears-review-state
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  removed
+    |=  =path
+    ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)
+      `!>(`peer-trust:t`[[& ~ ~ %mentions ~ ~ ~ ~] |])
+    ?:  ?=([%gx @ %harness-tlon @ %proactive-dm %noun ~] path)
+      `!>(`(unit [sid=@t dm=(list message:pv)])`~)
+    (scry path)
+  ;<  caz=(list card)  bind:m  (start owner-history-fixture removed)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(~))
+  (ex-equal !>([owner preferences holds decisions]:proactivity.after) !>([~ '' ~ ~]))
 ::  A reload happens while the desk's agents load one by one, so a check that
 ::  is due then waits a tick for the Tlon hand instead of reading it.
 ++  test-a-check-due-at-reload-waits-for-the-wake

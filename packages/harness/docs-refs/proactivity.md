@@ -51,7 +51,9 @@ ACP methods, so an authenticated client of the ship can call them too:
 - `harness/proactive` returns `{enabled, preferences}`.
 - `harness/proactive/configure {preferences}` replaces the text and returns
   the same object; empty text clears it. A value that is not a text, or one
-  over the limit, answers error `-32602` and changes nothing.
+  over the limit, answers error `-32602` and changes nothing. A write made
+  while the Tlon hand is unavailable returns `-32603` and preserves the saved
+  preferences.
 
 `/proactive` shows the text. What it means is for the reviewer's wording; the
 desk enforces none of it, and `/proactive off` is the way to stop every
@@ -122,6 +124,7 @@ holds, each counted as a skip by name:
 | `session-in-use` | A conversation from before the upgrade already uses the reserved name `~proactive`. The owner can keep using it, or rename it to let reviews start. |
 | `no-timezone` | The owner has no time zone saved. |
 | `quiet-hours` | It is before 09:00 or from 21:00 on in the owner's time, the hours OpenClaw's heartbeat keeps. The hours are fixed. |
+| `owner-unavailable` | The Tlon hand could not confirm ownership. The check preserves the owner’s preferences and review history and retries on the next hourly wake. |
 | `no-dm` | The Tlon hand has no DM with the owner to read, or that DM has no enabled binding to send through. |
 | `memory-off` | Memory is off for the owner's DM (`/memory off`). |
 | `unchanged` | The packet's hash equals the last accepted review's, no hold is due and that review was under six hours ago. |

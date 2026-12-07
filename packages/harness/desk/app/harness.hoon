@@ -2924,14 +2924,21 @@
   ?&  proactive-live
       |(=(~ schedule-wake) (lte (need schedule-wake) now.bowl))
   ==
+::  Only a live hand can confirm a change or removal of the owner.
+++  proactive-follow
+  ^-  (unit state:pv)
+  =/  hand  (fall (mole |.(live-snapshot:~(. peer-trust bowl))) ~)
+  ?~  hand  ~
+  `(follow:pa proactivity owner.policy.u.hand)
 ++  proactive-check
   ^-  (quip card _state)
   ?.  proactive-live  `state
-  =.  proactivity
-    (follow:pa proactivity (fall (mole |.(owner:~(. peer-trust bowl))) ~))
+  =/  followed  proactive-follow
+  =?  proactivity  ?=(^ followed)  u.followed
   ?:  (gth due.proactivity now.bowl)  `state
   =.  due.proactivity  (add now.bowl every:pa)
   =.  checks.counts.proactivity  +(checks.counts.proactivity)
+  ?~  followed  (proactive-skip %owner-unavailable)
   =^  expired  state  proactive-expire
   =^  cards  state  proactive-review
   [(weld expired cards) state]
@@ -4328,8 +4335,9 @@
   ?.  ?=([~ %s *] supplied)  (acp-fail rpc '-32602' 'Expected {preferences}, a text')
   ?:  (gth (met 3 p.u.supplied) max-preferences:pa)
     (acp-fail rpc '-32602' 'preferences must be at most 8192 bytes')
-  =.  proactivity
-    (follow:pa proactivity (fall (mole |.(owner:~(. peer-trust bowl))) ~))
+  =/  followed  proactive-follow
+  ?~  followed  (acp-fail rpc '-32603' 'Tlon hand unavailable; preferences were not changed')
+  =.  proactivity  u.followed
   =.  preferences.proactivity  p.u.supplied
   (acp-respond rpc ~ proactive-json)
 ::
@@ -4902,8 +4910,9 @@
   |=  [sid=session-id:h input=admitted-input:h arg=@t]
   ^-  [@t _state]
   ?.  (owner-private sid input)  [refused:pa state]
-  =.  proactivity
-    (follow:pa proactivity (fall (mole |.(owner:~(. peer-trust bowl))) ~))
+  =/  followed  proactive-follow
+  ?~  followed  [refused:pa state]
+  =.  proactivity  u.followed
   =/  result  (command:pa proactivity arg now.bowl owner-timezone)
   [body.result state(proactivity st.result)]
 ::  Whether an input's speaker may change its conversation, or with .work

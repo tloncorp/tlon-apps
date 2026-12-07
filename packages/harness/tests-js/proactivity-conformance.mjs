@@ -133,7 +133,8 @@ try {
   assert.ok(JSON.stringify(reviews[0].packet.dm).includes(`${marker}-asked`), 'the packet holds the owner’s DM')
   assert.equal(reviews[0].packet.preferences, preferences, 'the packet holds the owner’s preferences')
   await say('/proactive')
-  const report = await until('/proactive shows the decision', async () => (await fromBot('Proactive messages: on')())[0])
+  const report = await until('/proactive shows the decision', async () =>
+    (await fromBot('Proactive messages: on')()).find((post) => JSON.stringify(post.essay.content).includes(`${marker}-unprompted`)))
   assert.ok(JSON.stringify(report.essay.content).includes('selected'), 'the decision is listed as selected')
   assert.ok(JSON.stringify(report.essay.content).includes(preferences), '/proactive shows the preferences')
   assert.equal((await fromBot(`${marker}-unprompted`)()).length, 2, 'the message is posted once, and quoted once by /proactive')
