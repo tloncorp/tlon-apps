@@ -560,11 +560,14 @@ governing group (`flag` and title from `%channels` `perm.group`), the current
 channel, open sibling channels (restricted siblings with non-empty `readers`
 are omitted entirely), and any matching per-group bot instructions from the
 group's v2 `workspaceConfig` `blob` when the group is hosted by this ship or
-its configured owner and `bot` names this ship. Both channel and DM turns
+its configured owner and `bot` names this ship. Channel and non-owner DM turns
 append a bounded (2,500-byte, 24-hour) summary of recent posted messages from
 other ships in other Tlon conversations whose audience contains the current
-conversation's audience (`reader ⊆ source`; public, unknown, unverified or
-non-admin groups and restricted channels fail closed). Audience checks read
+conversation's audience (`reader ⊆ source`; public, unknown, unverified,
+unloaded or non-admin groups fail closed, and restricted channels compare
+reader-role sets so a narrower channel can read from a wider sibling but not
+vice versa). Owner DMs omit this recent-activity block so unasked third-party
+channel text does not enter owner-authorized turns. Audience checks read
 the bot's local copy of `%groups`, so a ban or role change that has not yet
 arrived is not reflected until it syncs. Sections are composed within the
 head's 12,288-byte turn-reference limit so optional sections never displace the
@@ -586,7 +589,7 @@ gone, restricted or not a chat falls back to the first open chat in the group's
 order; a workspace with no open chat has no rules.
 
 The rules are part of the reference, so they grant nothing. They are at most 1,500
-bytes: the head drops a reference over 8,192 bytes whole, and together with the
+bytes: the head drops a reference over 12,288 bytes whole, and together with the
 recent messages they fit. The two channel lists get whatever room the rest leaves,
 two thirds to the other channels and the rest to the pins, ending with "and N more"
 when they run out. They go to channel and thread conversations that hold the
