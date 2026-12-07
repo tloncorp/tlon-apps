@@ -249,6 +249,34 @@ metadata never prevents a manually entered model name.
 See [context and memory](context-and-memory.md) for compaction, summary models,
 source-linked recall, and request budgets.
 
+### Progress checks
+
+A turn whose own model route is OpenRouter may run past the usual 48 model
+answers. After 47 completed answers, and after 71 once a turn has passed 48, the
+head sends with the turn's next request a check to a decision model, TypeSafe's
+`typesafe/jev-1.14` through OpenRouter's decisions endpoint, asking whether the
+turn is still making progress. A check is sent only while an OpenRouter key is
+set (the hosted slot, a local key or the legacy key); without one, none is sent
+and the turn wraps up at its next checkpoint. It sends a digest of the turn: the request, clipped, and the latest 24 steps'
+assistant text, tool calls and tool results, each clipped and with its
+whitespace collapsed, renumbered from 1. Every check asks for zero data
+retention routing, whatever the conversation's own setting. A digest whose
+encoded text is over 64 KB is not sent. Turns on any other route, including a
+connected runner, send nothing.
+
+The check never holds the turn. If a "continue" answer, with a probability of
+"wrap_up" under one half, is recorded before the head chooses the request at 48
+or 72, the turn may call tools for 24 more answers. Otherwise that request is
+the turn's last step, as for any other turn, and a later answer changes nothing.
+After 96 answers the request is always the last step. What a check granted is
+held in memory: after a reload or a stop and retry, a turn past 48 gets its
+last step next, and a new input starts the count again. A fallback to another provider during the turn does
+not change what it may be granted. Each subagent and scheduled run has its own
+allowance. A check's tokens count toward the
+[token usage](hosting-contract.md#token-usage) report, and its telemetry carries
+the checkpoint, verdict, probability, latency and failure reason, never the
+digest.
+
 ## Tools and authority
 
 Tool grants belong to each conversation. Defaults include broad Clay, HTTP,

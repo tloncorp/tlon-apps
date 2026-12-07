@@ -161,7 +161,7 @@
   |=  log=(list event:h)
   ^-  (unit [kind=@t message=@t])
   =/  v=view:h  *view:h
-  =/  step  (decide:hl v(items items:(play:hl log)) (steps-since-input:hl log) |=(~ 0))
+  =/  step  (decide:hl v(items items:(play:hl log)) (steps-since-input:hl log) fixed-bounds:hl |=(~ 0))
   ?.  ?=([~ %halt *] step)  ~
   `(describe:failure reason.u.step)
 ++  refused  'rejected: tool is not granted for this session'

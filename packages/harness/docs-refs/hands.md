@@ -173,7 +173,9 @@ heard without a mention settles silent or fails. That observation still reaches 
 terminal phase; do not wait for its publication. Kinds are `reply`, `failure`, or
 `cancelled`. Failures expose a generic message, not internal diagnostics. After
 48 assistant turns since its input, a turn is asked once more for a final answer
-without tools, and that answer is its `reply`. A turn the loop guard halts, after
+without tools, and that answer is its `reply`. A turn on OpenRouter may run to 72
+and then 96 turns while a progress check says it is still making progress
+([architecture](architecture.md#progress-checks)). A turn the loop guard halts, after
 four failing tool results in a row or when that final answer calls a tool anyway,
 is a `failure` whose message asks for a new message. On a connected runner the
 final request stops Harness's tools, not the coding agent's own.

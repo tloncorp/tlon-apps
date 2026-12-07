@@ -308,12 +308,12 @@
   (expect-eq !>((lent ids)) !>((lent ~(tap in (silt ids)))))
 ++  test-idle-head-does-not-evaluate-provider-budget
   =/  v  (replay interrupted-tools)
-  (expect-eq !>(`(unit step:h)`~) !>((decide:hl v 0 |=(~ !!))))
+  (expect-eq !>(`(unit step:h)`~) !>((decide:hl v 0 fixed-bounds:hl |=(~ !!))))
 ++  test-head-accepts-an-independent-budget-policy
   =/  v  (replay (slag 1 history))
   =.  max-context.config.v  100
-  =/  small  (decide:hl v 0 |=(~ 0))
-  =/  large  (decide:hl v 0 |=(~ 1.000))
+  =/  small  (decide:hl v 0 fixed-bounds:hl |=(~ 0))
+  =/  large  (decide:hl v 0 fixed-bounds:hl |=(~ 1.000))
   (expect !>(&(?=([~ %turn ~] small) ?=([~ %compact ~] large))))
 ::  The reducer holds a turn's model settings from its first request to its
 ::  answer, stop or fork; a failure stops them applying until the next input.
@@ -472,10 +472,10 @@
 ::
 ++  test-only-the-request-after-the-last-step-forbids-tools
   ;:  weld
-      (expect !>(!(last-step:hl %turn (rounds (dec max-steps:hl)))))
-      (expect !>((last-step:hl %turn (rounds max-steps:hl))))
-      (expect !>(!(last-step:hl %turn (rounds +(max-steps:hl)))))
-      (expect !>(!(last-step:hl %compaction (rounds max-steps:hl))))
+      (expect !>(!(last-step:hl %turn (rounds (dec max-steps:hl)) fixed-bounds:hl)))
+      (expect !>((last-step:hl %turn (rounds max-steps:hl) fixed-bounds:hl)))
+      (expect !>(!(last-step:hl %turn (rounds +(max-steps:hl)) fixed-bounds:hl)))
+      (expect !>(!(last-step:hl %compaction (rounds max-steps:hl) fixed-bounds:hl)))
       %+  expect-eq  !>(0)
       !>((steps-since-input:hl [[%input-admitted [%user 'More.']] (rounds max-steps:hl)]))
   ==

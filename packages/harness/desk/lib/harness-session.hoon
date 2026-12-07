@@ -61,14 +61,25 @@
 ++  next
   |=  [=view:h skills=(map @t skill:h) log=(list event:h) reference=(unit @t)]
   ^-  (unit step:h)
+  (next-within view skills log reference fixed-bounds:head)
+::  As +next, for a turn whose step limits are .bounds.
+::
+++  next-within
+  |=  $:  =view:h  skills=(map @t skill:h)  log=(list event:h)  reference=(unit @t)
+          =bounds:head
+      ==
+  ^-  (unit step:h)
   ::  The current model's window determines the trigger, including after a
   ::  model switch. Idle polls and tool waits never evaluate the lazy estimate.
   ::
   =/  budget  (input-budget:context max-context.config.view)
   =/  next
-    %^  decide:head  view(max-context.config budget)
+    %:  decide:head
+      view(max-context.config budget)
       (steps-since-input:head log)
-    |=(~ (est-tokens:provider view skills log reference))
+      bounds
+      |=(~ (est-tokens:provider view skills log reference))
+    ==
   ?.  ?=([~ %turn *] next)  next
   ::  Finish a ready hierarchy group before the next real model turn, never
   ::  on idle polling. The per-input attempt budget also bounds this work.
@@ -133,10 +144,10 @@
   `(encoded-bytes:provider sent %turn skills reference)
 ::
 ++  inspect
-  |=  [=session:h skills=(map @t skill:h) defaults=config:h]
+  |=  [=session:h skills=(map @t skill:h) defaults=config:h =bounds:head]
   ^-  [revision=@ud =view:h next=(unit step:h)]
   =/  =view:h  (resolve-view (play:head log.session) defaults)
-  [(lent log.session) view (next view skills log.session ~)]
+  [(lent log.session) view (next-within view skills log.session ~ bounds)]
 ::
 ++  branch
   |=  [from=session-id:h =session:h at=@ud]
