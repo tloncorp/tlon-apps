@@ -86,10 +86,10 @@
 ::
 ++  test-payment-card-contains-only-the-request-id
   =/  id  '187d7950-bf80-4667-ad9d-5dd01f84a5da'
-  =/  body  '{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"session_id":"session-1","kind":"payment","request_id":"187d7950-bf80-4667-ad9d-5dd01f84a5da","status":"review","owner_action_required":true,"action":{"url":"https://example.com/private"}}}}'
+  =/  body  '{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"session_id":"session-1","kind":"payment","request_id":"187d7950-bf80-4667-ad9d-5dd01f84a5da","status":"review","expires_at":1788653400000,"owner_action_required":true,"action":{"url":"https://example.com/private"}}}}'
   =/  payment  (wallet-reply:browser `'session-1' body)
   ;:  weld
-    (expect !>(=([id 'review' &] payment)))
+    (expect !>(=([id 'review' & ~2026.9.6..00.10.00] payment)))
     %+  expect-eq
       !>((de:json:html '[{"type":"browser-wallet","version":1,"requestId":"187d7950-bf80-4667-ad9d-5dd01f84a5da"}]'))
     !>((de:json:html (wallet-card:browser id.payment)))
@@ -99,9 +99,9 @@
   =/  body  '{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"kind":"connect","request_id":"187d7950-bf80-4667-ad9d-5dd01f84a5da","status":"pending","owner_action_required":true}}}'
   =/  connected  '{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"status":"connected","provider":"link"}}}'
   ;:  weld
-    (expect !>(=(['187d7950-bf80-4667-ad9d-5dd01f84a5da' 'pending' &] (wallet-reply:browser ~ body))))
-    (expect !>(=(['' 'connected' |] (wallet-reply:browser ~ connected))))
+    (expect !>(=(['187d7950-bf80-4667-ad9d-5dd01f84a5da' 'pending' & 0] (wallet-reply:browser ~ body))))
+    (expect !>(=(['' 'connected' | 0] (wallet-reply:browser ~ connected))))
     (expect !>(=(~ (mole |.((wallet-reply:browser `'session-1' body))))))
-    (expect !>(=(~ (wallet-outcome:browser & 'ready'))))
+    (expect !>(=(~ (wallet-outcome:browser & 'ready' `@da`0 ~2026.9.6))))
   ==
 --

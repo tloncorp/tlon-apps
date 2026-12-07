@@ -1576,7 +1576,7 @@
     ?~  body  (close-browser-entry id uncertain)
     =/  wallet  (mole |.((wallet-reply:browser session u.body)))
     ?~  wallet  (close-browser-entry id uncertain)
-    =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet)
+    =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet expires.u.wallet now.bowl)
     ?^  outcome  (finish-wallet id id.u.wallet u.outcome)
     ?.  owner.u.wallet  (close-browser-entry id uncertain)
     %:  post-browser-entry  id  to.u.lane  [%payment id.u.wallet]
@@ -1587,11 +1587,15 @@
     =/  target  result.phase.u.entry
     =/  retry  cor(browser-entries (~(put by browser-entries) id [(add now.bowl ~s2) [%wait target]]))
     ?:  ?=(%payment -.target)
-      ?~  body  retry
       =/  session  (wallet-session request.receipt)
-      =/  wallet  (mole |.((wallet-reply:browser session u.body)))
-      ?.  &(?=(^ wallet) =(id.target id.u.wallet))  retry
-      =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet)
+      =/  wallet  (mole |.((wallet-reply:browser session (need body))))
+      ?.  &(?=(^ wallet) =(id.target id.u.wallet))
+        ?~  session  retry
+        ?:  (gte now.bowl (purchase-poll-limit at.receipt))
+          (finish-wallet id id.target payment-unconfirmed:browser)
+        ::  Keep the check watchdog armed through an unreadable reply.
+        cor
+      =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet expires.u.wallet now.bowl)
       ?~  outcome  retry
       (finish-wallet id id.target u.outcome)
     ?:  ?&  ?=(%finished -.response)
@@ -1641,6 +1645,13 @@
   ^-  (unit @t)
   ?:  =('browser_connect_wallet' name.call.request)  ~
   `session:(payment-arguments:browser args.call.request)
+::
+++  purchase-poll-limit
+  |=  started=@da
+  ^-  @da
+  ::  The initial lookup takes up to one minute. Kernel allows ten minutes
+  ::  for approval. Use the bound only when status cannot be confirmed.
+  (add started ~m11)
 ::
 ++  wallet-uncertain
   |=  request=tool-request:ad
@@ -1702,10 +1713,15 @@
     (close-browser-entry id (wallet-uncertain request.receipt))
   ?:  ?=(%post -.phase.entry)
     (revoke-browser-entry id phase.entry)
-  ?:  (gte now.bowl (add at.receipt ~m6))
-    (revoke-browser-entry id phase.entry)
-  =/  deadline  (add now.bowl ~s12)
   =/  target  result.phase.entry
+  =/  purchase  =('browser_request_payment' name.call.request.receipt)
+  ?:  &(!purchase (gte now.bowl (add at.receipt ~m6)))
+    (revoke-browser-entry id phase.entry)
+  =/  limit  (purchase-poll-limit at.receipt)
+  ?:  &(purchase ?=(%payment -.target) ?=(%check -.phase.entry) (gte now.bowl limit))
+    (finish-wallet id id.target payment-unconfirmed:browser)
+  =/  deadline  (add now.bowl ~s12)
+  =?  deadline  &(purchase (lth now.bowl limit))  (min deadline limit)
   =/  fetch=(unit request:http)
     ?:  ?=(%form -.target)  `[%'GET' url.target ~[['Accept' 'application/json']] ~]
     =/  configured  browser-server

@@ -1948,6 +1948,8 @@ In the owner's DM, `browser_share` takes a live `session_id` and posts an
 owner can take control and hand it back in the viewer, then ask the bot to
 continue in the DM. The bot uses the same session to inspect the page again.
 
+A purchase approval uses Kernel's `expires_at` deadline, which can be
+shorter than ten minutes when the browser session expires sooner.
 If the initial payment request loses its response, the bot can look up
 `payment_status` by the original key. If the card is missing and the request
 is awaiting review or the key was not found, repeating `browser_request_payment`

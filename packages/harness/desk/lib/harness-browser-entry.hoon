@@ -141,15 +141,20 @@
 ::
 ++  wallet-reply
   |=  [session=(unit @t) body=@t]
-  ^-  [id=@t status=@t owner=?]
+  ^-  [id=@t status=@t owner=? expires=@da]
   =/  details  ?~(session (mcp-details body) (metadata u.session body))
   =/  status  (str:w details 'status')
   ?:  &(?=(~ session) =('connected' status) =('link' (str:w details 'provider')))
-    ['' status |]
+    ['' status | `@da`0]
   ?>  =(?~(session 'connect' 'payment') (str:w details 'kind'))
   =/  id  (str:w details 'request_id')
   ?>  (uuid id)
-  [id status =(`[%b &] (get:w details 'owner_action_required'))]
+  =/  expires=@da
+    ?~  session  `@da`0
+    =/  millis  (num:w details 'expires_at')
+    ?>  &((gth millis 0) (lth millis (bex 53)))
+    (from-unix-ms:chrono:userlib millis)
+  [id status =(`[%b &] (get:w details 'owner_action_required')) expires]
 ::
 ++  wallet-card
   |=  id=@t
@@ -157,8 +162,11 @@
   =/  card  (pairs:enjs:format ~[['type' %s 'browser-wallet'] ['version' %n '1'] ['requestId' %s id]])
   (en:json:html [%a ~[card]])
 ::
+++  payment-unconfirmed
+  'Payment status is uncertain. Check payment_status and inspect the checkout before taking another action.'
+::
 ++  wallet-outcome
-  |=  [connect=? status=@t]
+  |=  [connect=? status=@t expires=@da now=@da]
   ^-  (unit @t)
   ?:  connect
     ?+  status  ~
@@ -168,8 +176,11 @@
       %'failed'  `'The Stripe Link connection failed.'
       %'unknown'  `'The Stripe Link connection outcome is uncertain. Check wallet_status before trying again.'
     ==
-  ?+  status  ~
-    %'ready'  `'The owner approved the reviewed checkout. Check payment_status for the payment source. For Link, fill the approved card fields before submitting. Recheck the order and verify the confirmation.'
+  =/  elapsed=(unit @t)  ?:((gte now expires) `payment-unconfirmed ~)
+  ?+  status  elapsed
+    %'ready'
+      ?^  elapsed  `'The payment approval window ended. Check payment_status and the checkout before continuing.'
+      `'The owner approved the reviewed checkout. Check payment_status for the payment source. For Link, fill the approved card fields before submitting. Recheck the order and verify the confirmation.'
     %'filled'  `'Payment fields were filled. Inspect the page and confirm the order status.'
     %'cancelled'  `'The owner cancelled payment approval.'
     %'expired'  `'Payment approval expired.'

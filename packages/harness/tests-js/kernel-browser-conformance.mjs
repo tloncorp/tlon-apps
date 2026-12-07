@@ -32,7 +32,7 @@ const ownerNote = `gift-${randomUUID()}`
 const purchase = { request_key: marker, merchant_name: 'Fixture Books', page_url: 'https://example.test/checkout',
   amount: 1200, currency: 'usd', order: { items: [{ name: book, quantity: 1, amount: 1200 }], subtotal: 1200 },
   context: 'Approve one copy of The Moonstone from Fixture Books for this simulated order only. No other purchases are requested.' }
-let paymentApproved = false, submitted = false, confirmation
+let paymentApproved = false, paymentExpiresAt, submitted = false, confirmation
 const fixtureHandle = `opaque-${randomUUID()}`, fixtureKey = randomUUID()
 const viewerToken = `fixture.${'A'.repeat(43)}`
 const resultPath = `/credential-result/${viewerToken}`
@@ -238,13 +238,14 @@ function kernel(request) {
     if (name === payment) {
       assert.deepEqual(args, { ...purchase, session_id: fixtureHandle })
       assert.ok(state === 'handed-back' || state === 'payment-found-by-key')
+      if (state === 'handed-back') paymentExpiresAt = Date.now() + 10 * 60_000
       state = state === 'handed-back' ? 'payment-requested' : 'payment-recovered'
     } else if (args.request_key) {
       assert.deepEqual(args, { request_key: purchase.request_key })
       assert.equal(state, 'payment-requested')
       state = 'payment-found-by-key'
     }
-    return reply('Fixture payment status', { kind: 'payment', session_id: fixtureHandle, request_id: paymentId,
+    return reply('Fixture payment status', { kind: 'payment', session_id: fixtureHandle, request_id: paymentId, expires_at: paymentExpiresAt,
       status: paymentApproved ? 'ready' : 'review', owner_action_required: !paymentApproved, payment_source: 'link' })
   }
   if (name === fill) {
