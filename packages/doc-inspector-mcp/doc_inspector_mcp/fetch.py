@@ -139,9 +139,11 @@ def _build_pinned_request(
 ) -> tuple[str, dict[str, str], dict[str, bytes]]:
     parsed = urlparse(url)
     orig_host = parsed.hostname or ""
+    ascii_host = orig_host.encode("idna").decode("ascii")
     pinned_ip = resolved_ips[0]
     ip_host = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
     pinned_netloc = f"{ip_host}:{parsed.port}" if parsed.port else ip_host
+    host_header = f"{ascii_host}:{parsed.port}" if parsed.port else ascii_host
     pinned_url = urlunparse(
         (
             parsed.scheme,
@@ -153,12 +155,13 @@ def _build_pinned_request(
         )
     )
     req_headers = {
-        "Host": parsed.netloc,
+        "Host": host_header,
         "Accept-Encoding": "identity",
+        "Connection": "close",
     }
     req_extensions: dict[str, str] = {}
     if parsed.scheme.lower() == "https":
-        req_extensions["sni_hostname"] = orig_host.encode("idna").decode("ascii")
+        req_extensions["sni_hostname"] = ascii_host
     return pinned_url, req_headers, req_extensions
 
 

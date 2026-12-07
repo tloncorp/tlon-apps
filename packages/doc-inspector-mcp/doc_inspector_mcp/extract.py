@@ -616,32 +616,36 @@ def search_doc(
     pattern = re.compile(re.escape(query), 0 if case_sensitive else re.IGNORECASE)
 
     hits: list[dict[str, Any]] = []
-    total_matches = 0
+    has_more = False
     for section in doc.sections:
         for match in pattern.finditer(section.text):
-            total_matches += 1
-            if len(hits) < limit:
-                idx = match.start()
-                s_start = max(0, idx - SNIPPET_RADIUS)
-                s_end = min(len(section.text), match.end() + SNIPPET_RADIUS)
-                snippet = section.text[s_start:s_end].replace("\r", "")
-                line_num = section.text.count("\n", 0, idx) + 1
-                byte_offset = len(section.text[:idx].encode("utf-8"))
-                hits.append(
-                    {
-                        "section": section.key,
-                        "label": section.label,
-                        "line": line_num,
-                        "offset": byte_offset,
-                        "snippet": snippet,
-                    }
-                )
+            if len(hits) >= limit:
+                has_more = True
+                break
+            idx = match.start()
+            s_start = max(0, idx - SNIPPET_RADIUS)
+            s_end = min(len(section.text), match.end() + SNIPPET_RADIUS)
+            snippet = section.text[s_start:s_end].replace("\r", "")
+            line_num = section.text.count("\n", 0, idx) + 1
+            byte_offset = len(section.text[:idx].encode("utf-8"))
+            hits.append(
+                {
+                    "section": section.key,
+                    "label": section.label,
+                    "line": line_num,
+                    "offset": byte_offset,
+                    "snippet": snippet,
+                }
+            )
+        if has_more:
+            break
 
     return {
         "doc_id": doc.doc_id,
         "filename": doc.filename,
         "query": query,
-        "total_matches": total_matches,
+        "total_matches": len(hits),
+        "has_more_matches": has_more,
         "returned": len(hits),
         "hits": hits,
     }
