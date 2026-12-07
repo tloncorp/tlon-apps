@@ -412,6 +412,11 @@ def _extract_xlsx(path: Path, doc_id: str, url: str, filename: str, content_type
                             warnings.append(
                                 f"Sheet {safe_name!r} capped at first {MAX_XLSX_ROWS} rows."
                             )
+                        if ws.max_column and ws.max_column > MAX_XLSX_COLS:
+                            truncated = True
+                            warnings.append(
+                                f"Sheet {safe_name!r} capped at first {MAX_XLSX_COLS} columns."
+                            )
                     total_bytes += sheet_bytes
                     sections.append(Section(f"sheet:{safe_name}", f"Sheet: {safe_name}", "\n".join(rows_out)))
                     if truncated:
@@ -465,11 +470,16 @@ def _extract_zip(path: Path, doc_id: str, url: str, filename: str, content_type:
 
                 chunks: list[bytes] = []
                 read_so_far = 0
+                is_binary = False
                 limit = min(MAX_ZIP_ENTRY_BYTES, MAX_EXTRACTED_TEXT_BYTES - total_bytes)
                 with zf.open(info, "r") as member:
                     while True:
                         block = member.read(65536)
                         if not block:
+                            break
+                        if read_so_far == 0 and b"\x00" in block[:8192]:
+                            is_binary = True
+                            total_bytes += len(block)
                             break
                         read_so_far += len(block)
                         if read_so_far > limit:
@@ -479,9 +489,9 @@ def _extract_zip(path: Path, doc_id: str, url: str, filename: str, content_type:
                             break
                         chunks.append(block)
 
-                raw = b"".join(chunks)
-                if b"\x00" in raw[:8192]:
+                if is_binary:
                     continue
+                raw = b"".join(chunks)
                 text = raw.decode("utf-8", errors="replace")
                 count = seen_keys.get(display_name, 0) + 1
                 seen_keys[display_name] = count
