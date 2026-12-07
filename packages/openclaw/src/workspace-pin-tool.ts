@@ -6,12 +6,18 @@
  * and `packages/harness/desk/app/harness-tlon.hoon`). Writes `pins` into the
  * group's blob via `%group-action-5`, keeping all other config fields intact.
  */
+import { readFileSync } from 'node:fs';
+import type { SsrFPolicy } from 'openclaw/plugin-sdk/ssrf-runtime';
+
 import {
   extractMetaTitle,
   isRecord,
   stringList,
 } from './monitor/group-channels.js';
+import { locateOwnerShipConfig } from './owner-ship-config.js';
 import { sharedSlot } from './shared-state.js';
+import { authenticate } from './urbit/auth.js';
+import { scryUrbitPath } from './urbit/channel-ops.js';
 import { UrbitHttpError } from './urbit/errors.js';
 import {
   type WorkspaceChannel,
@@ -159,18 +165,80 @@ function textResult(text: string, error = false) {
 }
 
 /**
- * Check whether `nest` is the resolved main chat of any group on the ship.
- * Returns `false` when the Groups desk predates blobs (404 on `/v3/groups`).
+ * Scry `/groups/v3/groups.json` on the owner's ship using the provisioned
+ * `$TLON_SKILL_DIR/ships/<owner>.json` credentials. Returns `undefined` when no
+ * owner config is provisioned (caller may fall back to the bot's ship).
+ */
+export async function scryOwnerShipGroupsV3(
+  ownerShip: string,
+  opts: {
+    env?: NodeJS.ProcessEnv;
+    ssrfPolicy?: SsrFPolicy;
+  } = {}
+): Promise<unknown> {
+  const located = locateOwnerShipConfig(ownerShip, { env: opts.env });
+  if (located.kind !== 'found') return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(located.configPath, 'utf8'));
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(parsed)) return undefined;
+  const baseUrl = typeof parsed.url === 'string' ? parsed.url.trim() : '';
+  if (!baseUrl) return undefined;
+  let cookie = typeof parsed.cookie === 'string' ? parsed.cookie.trim() : '';
+  if (!cookie) {
+    const code = typeof parsed.code === 'string' ? parsed.code.trim() : '';
+    if (!code) return undefined;
+    cookie = await authenticate(baseUrl, code, { ssrfPolicy: opts.ssrfPolicy });
+  }
+  return scryUrbitPath(
+    { baseUrl, cookie, ssrfPolicy: opts.ssrfPolicy },
+    {
+      path: '/groups/v3/groups.json',
+      auditContext: 'tlon-owner-main-chat-check',
+    }
+  );
+}
+
+/**
+ * Check whether `nest` is the resolved main chat of any group on the acting
+ * ship. Returns `false` when the Groups desk predates blobs (404 on
+ * `/v3/groups`).
  */
 export async function isWorkspaceMainChatLive(
   nest: string,
   deps?: {
+    actAs?: 'owner' | 'bot';
+    actingShip?: string;
+    scryOwnerGroupsV3?: (ownerShip: string) => Promise<unknown>;
     getShipApi?: () => WorkspaceShipApi | undefined;
     fallback?: (nest: string) => boolean;
   }
 ): Promise<boolean> {
   const validNest = readWorkspaceNest(nest);
   if (!validNest) return false;
+
+  if (deps?.actAs === 'owner' && deps.actingShip && deps.scryOwnerGroupsV3) {
+    try {
+      const ownerGroups = await deps.scryOwnerGroupsV3(deps.actingShip);
+      if (ownerGroups !== undefined) {
+        const groups = parseV3Groups(ownerGroups, deps.actingShip);
+        for (const { group } of groups) {
+          if (!group.channels.some((ch) => ch.nest === validNest)) continue;
+          if (resolveMainChat(group) === validNest) return true;
+        }
+        return false;
+      }
+    } catch (error) {
+      if (isUnsupportedGroupsError(error)) {
+        return false;
+      }
+      // Fall through to bot ship check on transient owner error.
+    }
+  }
+
   const shipApi = (deps?.getShipApi ?? getWorkspaceShipApi)();
   if (!shipApi) {
     return deps?.fallback ? deps.fallback(validNest) : false;

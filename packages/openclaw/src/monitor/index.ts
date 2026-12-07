@@ -4435,6 +4435,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
       const groupContextSince = groupContextRuntime.beginSnapshot();
       const initData = await fetchInitData(api, runtime, {
         signal: opts.abortSignal,
+        botShip: botShipName,
       });
       // A rejoin whose join fact was missed shows up only here.
       for (const nest of joinedChannels.applySync(

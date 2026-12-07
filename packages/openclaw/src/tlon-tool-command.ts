@@ -1970,7 +1970,10 @@ export type TlonToolExecutorDeps = {
    */
   rejectCredentialFlags?: boolean;
   /** Whether a channel nest is its workspace's main chat (cannot be deleted). */
-  isMainChat?: (nest: string) => Promise<boolean>;
+  isMainChat?: (
+    nest: string,
+    opts?: { actAs: 'owner' | 'bot'; actingShip?: string }
+  ) => Promise<boolean>;
 };
 
 /**
@@ -2180,28 +2183,6 @@ export function createTlonToolExecutor(deps: TlonToolExecutorDeps) {
         return blockedResult(deps, blocked, subcommand);
       }
 
-      if (
-        deps.isMainChat &&
-        subcommand?.toLowerCase() === 'channels' &&
-        args[subIdx + 1]?.toLowerCase() === 'delete'
-      ) {
-        const targetNest = args[subIdx + 2];
-        if (
-          targetNest &&
-          !targetNest.startsWith('-') &&
-          (await deps.isMainChat(targetNest))
-        ) {
-          return blockedResult(
-            deps,
-            {
-              message: MAIN_CHAT_DELETE_REJECTED_MESSAGE,
-              reason: 'main_chat_delete',
-            },
-            subcommand
-          );
-        }
-      }
-
       // Only inspect the option region, not titles or file names that happen
       // to contain the flag. CLI help remains available for these commands.
       const command = args.slice(subIdx);
@@ -2267,6 +2248,33 @@ export function createTlonToolExecutor(deps: TlonToolExecutorDeps) {
       }
       if (guarded) {
         return blockedResult(deps, guarded, subcommand);
+      }
+
+      if (
+        !isHelp &&
+        deps.isMainChat &&
+        command[0]?.toLowerCase() === 'channels' &&
+        command[1]?.toLowerCase() === 'delete'
+      ) {
+        const targetNest = command[2];
+        if (
+          targetNest &&
+          !targetNest.startsWith('-') &&
+          (await deps.isMainChat(targetNest, {
+            actAs: identity.actAs,
+            actingShip:
+              identity.actAs === 'owner' ? identity.ship : deps.botShip,
+          }))
+        ) {
+          return blockedResult(
+            deps,
+            {
+              message: MAIN_CHAT_DELETE_REJECTED_MESSAGE,
+              reason: 'main_chat_delete',
+            },
+            subcommand
+          );
+        }
       }
 
       // Owner-credentialed writes the monitor would see as the owner's own

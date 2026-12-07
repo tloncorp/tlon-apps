@@ -91,7 +91,10 @@ import {
   handleGroupContextBeforePromptBuild,
   isKnownWorkspaceMainChat,
 } from './src/group-context.js';
-import { isWorkspaceMainChatLive } from './src/workspace-pin-tool.js';
+import {
+  isWorkspaceMainChatLive,
+  scryOwnerShipGroupsV3,
+} from './src/workspace-pin-tool.js';
 import {
   registerBudgetHoldHooks,
   registerBudgetRunGuard,
@@ -2493,8 +2496,17 @@ export default defineBundledChannelEntry({
       // Owner sends are recorded under the account whose credentials
       // the tool runs with.
       accountId: account.accountId,
-      isMainChat: (nest) =>
+      isMainChat: (nest, opts) =>
         isWorkspaceMainChatLive(nest, {
+          actAs: opts?.actAs,
+          actingShip: opts?.actingShip,
+          scryOwnerGroupsV3: (ship) =>
+            scryOwnerShipGroupsV3(ship, {
+              env: process.env,
+              ssrfPolicy: account.allowPrivateNetwork
+                ? { allowPrivateNetwork: true }
+                : undefined,
+            }),
           fallback: isKnownWorkspaceMainChat,
         }),
     });

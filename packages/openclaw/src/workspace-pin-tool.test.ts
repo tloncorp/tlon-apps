@@ -169,4 +169,30 @@ describe('workspace-pin-tool', () => {
       pins: [PHOTOS, NOTES],
     });
   });
+
+  it('checks the owner ship when acting as owner for an unjoined workspace', async () => {
+    const botApi = makeShipApi();
+    const ownerMain = 'chat/~owner/home';
+    const scryOwnerGroupsV3 = vi.fn(async () => ({
+      '~owner/private': {
+        meta: { title: 'Private' },
+        blob: null,
+        admins: ['admin'],
+        seats: {},
+        channels: {
+          [ownerMain]: { meta: { title: 'Home' }, readers: [], added: 10 },
+        },
+      },
+    }));
+
+    expect(
+      await isWorkspaceMainChatLive(ownerMain, {
+        actAs: 'owner',
+        actingShip: '~owner',
+        scryOwnerGroupsV3,
+        getShipApi: () => botApi,
+      })
+    ).toBe(true);
+    expect(scryOwnerGroupsV3).toHaveBeenCalledWith('~owner');
+  });
 });

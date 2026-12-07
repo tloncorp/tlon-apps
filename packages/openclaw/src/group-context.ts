@@ -305,11 +305,19 @@ export function createGroupContextRuntime(
       for (const [flag, group] of snapshot) {
         if ((groupFactSeq.get(flag) ?? 0) > since) continue;
         groupFactSeq.set(flag, since);
-        const existingBlob = groups.get(flag)?.blob;
+        const existing = groups.get(flag);
+        const existingBlob = existing?.blob;
         groups.set(flag, {
           ...group,
           ...(group.blob === undefined && existingBlob !== undefined
             ? { blob: existingBlob }
+            : {}),
+          ...(group.botIsAdmin === undefined &&
+          existing?.botIsAdmin !== undefined
+            ? { botIsAdmin: existing.botIsAdmin }
+            : {}),
+          ...(group.botJoined === undefined && existing?.botJoined !== undefined
+            ? { botJoined: existing.botJoined }
             : {}),
           channels: group.channels.map((channel) => ({ ...channel })),
           ...(group.sectionOrder
@@ -332,7 +340,14 @@ export function createGroupContextRuntime(
                   bloc: [...group.roles.bloc],
                 },
               }
-            : {}),
+            : existing?.roles
+              ? {
+                  roles: {
+                    botSects: [...existing.roles.botSects],
+                    bloc: [...existing.roles.bloc],
+                  },
+                }
+              : {}),
         });
       }
     },
