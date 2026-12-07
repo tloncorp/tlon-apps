@@ -100,9 +100,9 @@
     !>((lien emitted |=(c=card ?=([%pass * %agent * %poke %notes-action-1 *] c))))
   !>(|)
 ::  The reload clears the saved wakes and runner streams, then re-arms each
-::  wake from the populated work: the parked runner job, the queued corpus
-::  scope and the pending memory capture. The active schedule is checked a
-::  tick later, once every agent on the desk has loaded.
+::  wake from the populated work: the queued corpus scope and pending memory
+::  capture, plus one-tick wakes for the parked runner job and active schedule
+::  so both run once every agent on the desk has loaded.
 ++  test-reload-keeps-populated-state
   (expect-populated-reload !>(populated:up) expected-current:up)
 ::  A save from before corpus records gained tool names and scope stats
@@ -121,7 +121,7 @@
   =/  now=@da  ~2026.11.15
   =.  registry.runners.e
     (~(run by registry.runners.e) |=(r=runner:runner r(stream ~)))
-  =.  wake.runners.e  `(add now ~s15)
+  =.  wake.runners.e  `+(now)
   =.  schedule-wake.e  `+(now)
   =.  corpus-wake.e  `(add now (div ~s1 10))
   =.  wake.knowledge.e  `(add now ~s1)
