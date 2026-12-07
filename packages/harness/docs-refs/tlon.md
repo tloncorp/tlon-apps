@@ -487,7 +487,10 @@ model cannot use zero data retention, and that the owner can switch the
 conversation's model with `/model` or change the privacy setting. When
 OpenRouter answers that no provider for the model offers zero data retention,
 the reply says so, with the same advice. `/model default` says when it turns
-off zero data retention a conversation had on itself.
+off zero data retention a conversation had on itself. The two forms differ on
+purpose: `/model default` turns off zero data retention a conversation had on
+itself and says so, while `/model default all` leaves such a conversation
+alone and counts it.
 
 Replies describe provider failures without exposing raw errors publicly.
 After 48 model turns without an answer, the model is asked once more to answer
