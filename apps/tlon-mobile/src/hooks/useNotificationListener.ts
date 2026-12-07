@@ -332,8 +332,13 @@ export default function useNotificationListener() {
         // @ts-expect-error - we know we're on mobile and we can't get a "Home" route
         routeStack.push(mainGroupRoute);
       }
-      // Only push the channel if it wasn't already handled by the main group stack
-      if (routeStack[routeStack.length - 1].name !== 'Channel') {
+      // Only push the channel if it wasn't already handled by the main group
+      // stack, which for a project is its main chat rather than this channel.
+      const groupRoute = routeStack[routeStack.length - 1];
+      const groupRouteIsChannel =
+        groupRoute.name === 'Channel' &&
+        (groupRoute.params as { channelId: string }).channelId === channelId;
+      if (!groupRouteIsChannel) {
         const screenName = screenNameFromChannelId(channelId);
         routeStack.push({
           name: screenName,

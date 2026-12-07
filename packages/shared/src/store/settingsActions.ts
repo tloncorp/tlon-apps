@@ -267,6 +267,25 @@ export async function updateContextLensEnabled(value: boolean) {
   }
 }
 
+/** Set what is pinned to the phone's tab bar; false if it couldn't be saved. */
+export async function setTabBarPins(pins: string[]) {
+  const existing = await db.getSettings();
+  const oldValue = existing?.tabBarPins ?? null;
+
+  try {
+    await db.insertSettings({ tabBarPins: pins });
+    await api.setSetting('tabBarPins', pins);
+    return true;
+  } catch (e) {
+    logger.trackError('Error updating tab bar pins', {
+      error: e,
+      severity: AnalyticsSeverity.Medium,
+    });
+    await db.insertSettings({ tabBarPins: oldValue });
+    return false;
+  }
+}
+
 export async function updateShowDeleteMarkers(value: boolean) {
   const existing = await db.getSettings();
   const oldValue = existing?.showDeleteMarkers;

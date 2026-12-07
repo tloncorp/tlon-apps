@@ -1,9 +1,10 @@
+import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AnalyticsEvent, createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useGroupContext } from '../../hooks/useGroupContext';
@@ -22,8 +23,31 @@ type Props = NativeStackScreenProps<RootStackParamList, 'GroupChannels'>;
 
 const logger = createDevLogger('GroupChannelsScreen', false);
 
-export function GroupChannelsScreen({ route }: Props) {
-  return <GroupChannelsScreenContent groupId={route.params.groupId} />;
+export function GroupChannelsScreen({ route, navigation }: Props) {
+  const { groupId } = route.params;
+  const { data: group } = store.useGroup({ id: groupId });
+  const entryChannelId = useMemo(
+    () => logic.getGroupEntryChannel(group)?.id,
+    [group]
+  );
+  const isFocused = useIsFocused();
+
+  // A workspace's channels are in its side panel, so the list is only for a
+  // group with nothing to open yet. Deep links, restored state and the back
+  // stack can still land here, so send those to the channel it opens on.
+  useEffect(() => {
+    if (isFocused && entryChannelId) {
+      navigation.replace('Channel', {
+        channelId: entryChannelId,
+        groupId,
+        disableTransition: true,
+      });
+    }
+  }, [entryChannelId, groupId, isFocused, navigation]);
+
+  return entryChannelId ? null : (
+    <GroupChannelsScreenContent groupId={groupId} />
+  );
 }
 
 export function GroupChannelsScreenContent({

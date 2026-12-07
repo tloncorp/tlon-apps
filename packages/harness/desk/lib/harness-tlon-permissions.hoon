@@ -1,6 +1,7 @@
 ::  One revision-checked conversation policy for native and hosted settings.
 /-  t=harness-tlon, g=groups-ver, c=channels, d=channels-ver
-/+  p=harness-tlon-policy, j=harness-workspace-json, paths=harness-tlon-paths
+/+  p=harness-tlon-policy, j=harness-workspace-json, paths=harness-tlon-paths,
+    membership=harness-tlon-membership
 |%
 ::
 ++  revision
@@ -225,17 +226,34 @@
           ['group' %s title.meta.group]
       ==
     [%a rows]
+  ::  +can-read: whether .who may read .nest, as the channel's own group
+  ::  answers: the group %channels names in the channel's permissions, which
+  ::  must list the channel and give .who a joined seat. The group is asked
+  ::  only once the channel has loaded its first checkpoint; until then its
+  ::  permissions may name a group that does not govern it. Each read is
+  ::  asked for only once the check before it says its source has it: a read
+  ::  of an agent that is not running blocks rather than crashes, and a read
+  ::  of a channel we do not hold crashes.
+  ::
   ++  can-read
     |=  [who=@p nest=nest:g]
     ^-  ?
-    %+  lien  ~(tap by groups)
-    |=  [flag=flag:g group=group:v9:g]
-    ?.  (~(has by channels.group) nest)  |
-    ?~  seat=(~(get by seats.group) who)  |
+    ?.  ?=(?(%chat %diary %heap) p.nest)  |
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  |
+    ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)  |
+    ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v0 nest))  |
+    ?.  %+  loaded:membership  nest
+        .^(v-channels:v10:d %gx v-channels:~(. paths [our now]:bowl))
+      |
+    =/  =perm:v9:d
+      .^(perm:v9:d %gx (channel-permissions:~(. paths [our now]:bowl) nest))
+    ?~  group=(~(get by groups) group.perm)  |
+    ?.  (~(has by channels.u.group) nest)  |
+    ?~  seat=(~(get by seats.u.group) who)  |
     ?:  =(0 joined.u.seat)  |
     =/  native=$-([@p nest:g] ?)
       .^  $-([@p nest:g] ?)  %gx
-        (group-can-read:~(. paths [our now]:bowl) flag)
+        (group-can-read:~(. paths [our now]:bowl) group.perm)
       ==
     (native who nest)
   ::  +can-write: whether our ship may post in .nest. Writers come from our

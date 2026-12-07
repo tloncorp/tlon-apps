@@ -96,6 +96,12 @@ not count toward it. Upgrading a ship moves its earlier single text into
 the same text as before; an earlier text over the limit loads as it was, and
 may then shrink. Each load derives the inherited text from the layers.
 
+A ship whose `AGENTS.md` layer is still an earlier stock default, byte for
+byte, gets the current default on load; a layer that was edited is left alone.
+A conversation or saved configuration that holds its own copy of an earlier
+stock default is a snapshot, not a follower: the load replaces that exact copy
+with the current default once, and later default edits do not reach it.
+
 A layer change, like any change to the defaults, does not rewrite an existing
 conversation, with one exception: a conversation serving a peer ship takes the
 peer base configuration on each ask it accepts, and with no peer base set that

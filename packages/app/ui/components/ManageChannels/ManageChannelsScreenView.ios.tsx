@@ -55,6 +55,7 @@ export function ManageChannelsScreenView({
   updateNavSection,
   updateGroupNavigation,
   createdRoleId,
+  createChannel,
 }: ManageChannelsScreenViewProps) {
   const isWindowNarrow = useIsWindowNarrow();
   const state = useManageChannelsState({
@@ -63,6 +64,7 @@ export function ManageChannelsScreenView({
     deleteNavSection,
     updateGroupNavigation,
     createdRoleId,
+    createChannel,
   });
   const { isEditMode, setIsEditMode } = state;
   const [reorderMode, setReorderMode] = useState<ReorderMode>('channels');

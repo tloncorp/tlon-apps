@@ -70,7 +70,7 @@
       (expect-eq !>('function_call_output') !>((string:j (snag 3 p.input) 'type')))
       (expect-eq !>('call_fixture') !>((string:j (snag 3 p.input) 'call_id')))
       (expect-eq !>(3) !>((lent (transcript:hl log))))
-      (expect-eq !>(`(unit step:h)`[~ [%turn ~]]) !>((decide:hl v |=(~ 1))))
+      (expect-eq !>(`(unit step:h)`[~ [%turn ~]]) !>((decide:hl v 0 |=(~ 1))))
   ==
 ++  test-reasoning-is-not-visible-or-replayed-to-another-route
   =/  v  (replay log)

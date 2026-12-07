@@ -1,0 +1,186 @@
+import type * as db from '@tloncorp/shared/db';
+import * as logic from '@tloncorp/shared/logic';
+import { Icon, Pressable, Text } from '@tloncorp/ui';
+import { type ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
+import { useKeyboardState } from 'react-native-keyboard-controller';
+import { View, XStack, useTheme } from 'tamagui';
+
+import { useProjectChannelMenu } from '../../../hooks/useProjectChannelMenu';
+import { getChannelTypeIcon, useChannelTitle } from '../../utils';
+import {
+  GlassSurface,
+  GlassSurfaceGroup,
+  supportsLiquidGlass,
+} from '../GlassSurface';
+import { HoldMenu } from '../HoldMenu';
+import { floatingChromeMetrics as metrics } from '../conversationScrollChrome';
+
+/** What a channel needs to know about its workspace. */
+export interface ChannelProject {
+  group: db.Group | null | undefined;
+  isMainChat: boolean;
+  /** The main chat's bar: pins, then channels picked when it opened. */
+  barChannels: db.Channel[];
+  /** Absent where there is no side panel, as on desktop. */
+  panel?: { onPress: () => void; hasUnreads: boolean };
+  onPressPin: (channel: db.Channel) => void;
+  onPressAddChannel?: () => void;
+}
+
+/**
+ * A few of the workspace's channels, on the main chat's composer. It steps
+ * aside while the keyboard is up.
+ */
+export function ProjectPinsBar({ project }: { project: ChannelProject }) {
+  const { group, barChannels, panel, onPressPin } = project;
+  const keyboardVisible = useKeyboardState((state) => state.isVisible);
+  const visible = logic.getVisibleProjectPins(barChannels, !!panel);
+  if (visible.length === 0 || keyboardVisible) {
+    return null;
+  }
+
+  return (
+    <GlassSurfaceGroup
+      spacing={metrics.rowGap}
+      style={styles.row}
+      testID="ProjectPins"
+    >
+      {visible.map((channel) => (
+        <ProjectPin
+          key={channel.id}
+          channel={channel}
+          group={group}
+          onPress={onPressPin}
+        />
+      ))}
+    </GlassSurfaceGroup>
+  );
+}
+
+function ProjectPin({
+  channel,
+  group,
+  onPress,
+}: {
+  channel: db.Channel;
+  group: db.Group | null | undefined;
+  onPress: (channel: db.Channel) => void;
+}) {
+  const title = useChannelTitle(channel);
+  const menuItems = useProjectChannelMenu({ channel, group, from: 'pin' });
+  const hasUnreads = (channel.unread?.count ?? 0) > 0;
+  const content = <ProjectPinContent channel={channel} />;
+
+  return (
+    <HoldMenu
+      items={menuItems}
+      align="center"
+      gap={8}
+      menuWidth={262}
+      liftedRadius={PIN_HEIGHT / 2}
+      style={styles.pin}
+      renderLifted={() => <PinSurface>{content}</PinSurface>}
+    >
+      {(openMenu) => (
+        <Pressable
+          onPress={() => onPress(channel)}
+          onLongPress={openMenu}
+          pressStyle={{ opacity: 0.6 }}
+          accessibilityRole="button"
+          accessibilityLabel={
+            hasUnreads ? `${title ?? 'Channel'}, unread` : (title ?? 'Channel')
+          }
+          testID={`ProjectPin-${title}`}
+        >
+          <PinSurface>{content}</PinSurface>
+        </Pressable>
+      )}
+    </HoldMenu>
+  );
+}
+
+/** Liquid Glass like the composer's controls where iOS has it. */
+function PinSurface({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  const glass = supportsLiquidGlass();
+  return (
+    <GlassSurface
+      glassEffectStyle="regular"
+      isInteractive
+      style={[
+        styles.pinSurface,
+        !glass && {
+          backgroundColor: theme.secondaryBackground?.val as string | undefined,
+        },
+      ]}
+    >
+      {children}
+    </GlassSurface>
+  );
+}
+
+function ProjectPinContent({ channel }: { channel: db.Channel }) {
+  const title = useChannelTitle(channel);
+  const hasUnreads = (channel.unread?.count ?? 0) > 0;
+  const notified = channel.unread?.notify ?? false;
+  return (
+    <XStack
+      paddingHorizontal="$m"
+      alignItems="center"
+      justifyContent="center"
+      gap="$s"
+    >
+      <View>
+        <Icon
+          type={getChannelTypeIcon(channel.type)}
+          customSize={[16, 16]}
+          color="$primaryText"
+        />
+        {hasUnreads ? (
+          <View
+            position="absolute"
+            top={-3}
+            right={-3}
+            width={9}
+            height={9}
+            borderRadius={5}
+            borderWidth={1.5}
+            borderColor="$background"
+            backgroundColor={notified ? '$positiveActionText' : '$tertiaryText'}
+          />
+        ) : null}
+      </View>
+      <Text
+        size="$label/m"
+        color="$primaryText"
+        numberOfLines={1}
+        ellipsizeMode="tail"
+        flexShrink={1}
+      >
+        {title}
+      </Text>
+    </XStack>
+  );
+}
+
+const PIN_HEIGHT = 36;
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: metrics.rowGap,
+    paddingHorizontal: metrics.rowPaddingHorizontal,
+    paddingTop: metrics.rowPaddingVertical,
+  },
+  pin: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  pinSurface: {
+    height: PIN_HEIGHT,
+    borderRadius: PIN_HEIGHT / 2,
+    justifyContent: 'center',
+  },
+});

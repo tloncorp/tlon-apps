@@ -37,13 +37,14 @@
 /+  browser=harness-browser-entry
 /+  workspace-plan=harness-tlon-workspace-plan, group-policy=harness-tlon-group-policy,
     conversation-tool=harness-tlon-conversation-tool, group-tool=harness-tlon-group-tool
+/+  project-rule=harness-tlon-project
 /+  automation-lib=harness-tlon-automation
 |%
 +$  card  card:agent:gall
 +$  storage-source  $%([%credentials creds=credentials:s3] [%hosted token=@t config=json])
 --
 %-  agent:dbug
-=|  state-8:t
+=|  state-9:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -204,6 +205,10 @@
     ?:  &(?=([%media @ @ ~] wire) ?=([%iris %http-response *] sign))
       =^  cards  state
         abet:(receive-upload:due (slav %uv i.t.wire) i.t.t.wire client-response.sign)
+      [cards this]
+    ?:  &(?=([%hello @ @ @ ~] wire) ?=([%behn %wake *] sign))
+      =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
+      =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
       [cards this]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
@@ -1707,6 +1712,10 @@
     %+  finish-tool
       id
     'error: another native hook change is pending; inspect it before changing hooks again'
+  ?:  &(=(`[%s 'delete_channel'] action) (deletes-main-chat u.parsed))
+    %+  finish-tool
+      id
+    'rejected: that channel is its workspace\'s main chat, which the app opens on. An admin has to make another chat the main chat in the app before it can be deleted.'
   ?:  |(=(`[%s 'upload_image'] action) =(`[%s 'upload_file'] action))
     ?:  (has:tlon-spec u.parsed 'path')  (start-file-upload id u.parsed)
     (start-upload id u.parsed)
@@ -2529,7 +2538,58 @@
           (lane-live sid (scheduled sid))
       ==
     ~
-  =/  to  to.u.lane
+  =/  reference  (turn-reference sid binding to.u.lane)
+  ?.  ?=(%channel -.to.u.lane)  reference
+  =/  rules  (project-rules nest.to.u.lane u.lane)
+  ?~  rules  reference
+  ?~  reference  rules
+  =/  both  (rap 3 u.rules '\0a\0a' u.reference ~)
+  ::  The head drops a reference over 8,192 bytes whole.
+  ?:((gth (met 3 both) 8.192) reference `both)
+::  +project-rules: the rules of the workspace .nest is in, for a
+::  conversation holding the tool they speak of
+::
+++  project-rules
+  |=  [=nest:dv =lane:t]
+  ^-  (unit @t)
+  ?.  (lien tools.lane |=(grant=tool-grant:h =(%tlon grant)))  ~
+  =/  groups  project-groups
+  ?~  groups  ~
+  =/  found  (find:project-rule our.bowl u.groups nest)
+  ?~(found ~ `(rules:project-rule u.found))
+::  +deletes-main-chat: whether a delete_channel call names its workspace's
+::  main chat. A Groups without blobs has none to protect.
+::
+++  deletes-main-chat
+  |=  args=json
+  ^-  ?
+  ?.  ?=([%o *] args)  |
+  =/  raw  (~(get by p.args) 'channel')
+  ?.  ?=([~ %s *] raw)  |
+  =/  nest  (read-nest:project-rule p.u.raw)
+  ?~  nest  |
+  =/  groups  project-groups
+  ?~  groups  |
+  %+  lien  ~(val by u.groups)
+  |=  =group:v11:gv
+  ?&  (~(has by channels.group) u.nest)
+      =(`u.nest (main-chat:project-rule group))
+  ==
+::  +project-groups: every group with its blob, which Groups reads out from
+::  its third version of the path on. A read it does not serve would crash
+::  the event, so its desk is asked for that version's mark first.
+::
+++  project-groups
+  ^-  (unit groups:v11:gv)
+  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)  ~
+  =/  =desk  .^(desk %gd /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+  ?.  .^(? %cu /(scot %p our.bowl)/[desk]/(scot %da now.bowl)/mar/groups-3/hoon)  ~
+  `.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
+::  +turn-reference: the public material a turn is admitted with
+::
+++  turn-reference
+  |=  [sid=@t binding=@t to=destination:t]
+  ^-  (unit @t)
   ::  Inputs still waiting on this conversation, here or queued in the head
   ::  behind a running turn: their messages are not repeated as history.
   =/  waiting=(list input:t)
@@ -2702,6 +2762,7 @@
   =.  channel-cuts  (channel-cutoffs:continuity owners before updated-policy channel-cuts now.bowl)
   =?  channel-after  !=(response.before response.updated-policy)  now.bowl
   =?  after  !=(enabled.before enabled.updated-policy)  now.bowl
+  =?  deferred  !=(enabled.before enabled.updated-policy)  ~
   ::  The head's ledger only names bindings to disable and running work.
   =/  hands
     ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)  *state:hh
@@ -3300,10 +3361,9 @@
   ?.  =(%claim phase)  cor
   (claimed id p.result)
 ::
-::  A kept refused job counts against its conversation's admission room, and
-::  one full conversation holds the single Activity cursor for all of them.
-::  End the admission now. The notice is sent in this same event, outside the
-::  ledger, so a reload cannot repeat it.
+::  A kept refused job counts against its conversation's admission room and
+::  against the adapter's 64-job limit. End the admission now. The notice is
+::  sent in this same event, outside the ledger, so a reload cannot repeat it.
 ++  refused
   |=  [id=@uv =job:t reason=@t]
   ^+  cor
@@ -3434,13 +3494,18 @@
   ::  Read the native Activity tree directly so recovery work stays bounded.
   =/  =stream:v10:a
     .^(stream:v10:a %gx /(scot %p our.bowl)/activity/(scot %da now.bowl)/v6/all/noun)
-  =/  rows  (newer:activity-read stream activity-through 17)
-  =.  catching-up  (gth (lent rows) 16)
-  =.  rows  (scag 16 rows)
-  =/  engine  cor
+  ::  Cap deferred draining to 8 admissions and 64 inspected rows total per wake,
+  ::  reserving at least 8 rows for the global frontier.
+  =/  drained=[budget=@ud engine=_cor]  (drain-deferred stream 8 64)
+  =/  engine  engine.drained
+  =/  frontier-budget  (add 8 budget.drained)
+  =/  rows  (newer:activity-read stream activity-through.engine +(frontier-budget))
+  =/  frontier-more  (gth (lent rows) frontier-budget)
+  =.  rows  (scag frontier-budget rows)
+  =.  catching-up.engine  frontier-more
   |-
   ^+  engine
-  ?~  rows  engine
+  ?~  rows  engine(catching-up |(catching-up.engine !=(~ deferred.engine)))
   =/  row  i.rows
   ::  A reaction never holds the cursor, admitted or not.
   =/  reaction  (heard-reaction:p our.bowl policy -.event.row actor-owner)
@@ -3448,30 +3513,110 @@
     $(rows t.rows, engine (react:engine(activity-through at.row) at.row u.reaction))
   =/  event  (supported:activity-read event.row)
   ?~  event  $(rows t.rows, engine engine(activity-through at.row))
-  =/  actor  (actor:continuity u.event)
+  ?:  (event-cut:engine at.row u.event)
+    $(rows t.rows, engine engine(activity-through at.row))
+  ::  Leave the global cursor before work we cannot retain across the ship.
+  ::  Per-conversation limits defer only that conversation so others keep moving.
+  =/  room  (activity-room:engine u.event)
+  ?-    -.room
+      %hold  engine(catching-up &)
+      %drop  $(rows t.rows, engine engine(activity-through at.row))
+      %defer
+    =/  existing  (~(get by deferred.engine) to.room)
+    =/  span=[after=@da until=@da]
+      ?~  existing  [activity-through.engine at.row]
+      [after.u.existing at.row]
+    $(rows t.rows, engine engine(activity-through at.row, deferred (~(put by deferred.engine) to.room span)))
+      %room
+    =.  engine  (activity:engine(activity-through at.row) u.event)
+    $(rows t.rows)
+  ==
+::  +drain-deferred: resume deferred conversations in chronological order once
+::  they have room, within the shared per-wake admission and scan budgets
+::
+++  drain-deferred
+  |=  [=stream:v10:a budget=@ud scan=@ud]
+  ^-  [budget=@ud engine=_cor]
+  ?:  =(~ deferred)  [budget cor]
+  =/  entries=(list [to=destination:t span=[after=@da until=@da]])
+    %+  sort  ~(tap by deferred)
+    |=  [[* a=[after=@da until=@da]] [* b=[after=@da until=@da]]]
+    (lth after.a after.b)
+  =/  engine  cor
+  |-
+  ?~  entries  [budget engine]
+  ?:  |(=(0 budget) =(0 scan))  [budget engine]
+  =/  [target=destination:t cursor=@da until=@da]  i.entries
+  ?.  (lane-room:engine target)
+    $(entries t.entries)
+  ?.  global-room:engine
+    [budget engine]
+  =/  rows  (between:activity-read stream cursor until +(scan))
+  =/  scan-more  (gth (lent rows) scan)
+  =.  rows  (scag scan rows)
+  =/  [next-budget=@ud next-scan=@ud done=? next-cursor=@da next-engine=_engine]
+    (drain-lane:engine target cursor rows budget scan)
+  =/  finished  &(done !scan-more)
+  =?  next-engine  finished
+    next-engine(deferred (~(del by deferred.next-engine) target))
+  =?  next-engine  !finished
+    next-engine(deferred (~(put by deferred.next-engine) target [next-cursor until]))
+  $(entries t.entries, budget next-budget, scan next-scan, engine next-engine)
+::  +drain-lane: walk one deferred conversation's slice up to .until,
+::  charging every inspected row against the shared .scan budget
+::
+++  drain-lane
+  |=  [target=destination:t cursor=@da rows=(list row:activity-read) budget=@ud scan=@ud]
+  ^-  [budget=@ud scan=@ud done=? cursor=@da engine=_cor]
+  =/  engine  cor
+  |-
+  ?~  rows  [budget scan & cursor engine]
+  ?:  =(0 budget)  [0 scan | cursor engine]
+  =/  row  i.rows
+  =/  left  (dec scan)
+  =/  event  (supported:activity-read event.row)
+  ?~  event  $(rows t.rows, cursor at.row, scan left)
+  ?:  (event-cut:engine at.row u.event)
+    $(rows t.rows, cursor at.row, scan left)
+  ::  Approval commands are handled only by the global scan and never replayed.
+  ?:  ?=(^ (approval-order:engine u.event))
+    $(rows t.rows, cursor at.row, scan left)
+  =/  heard
+    %:  normalize-heard:p
+      our.bowl  now.bowl  policy.engine  addressed:(introduce:engine u.event)
+      actor-owner:engine  alone-with:engine  attached:engine
+    ==
+  ?.  ?&  ?=(^ heard)
+          =(target to.input.u.heard)
+      ==
+    $(rows t.rows, cursor at.row, scan left)
+  ?:  owner-only.u.heard
+    $(rows t.rows, cursor at.row, scan left)
+  ?.  &(global-room:engine (lane-room:engine target))
+    [budget left | cursor engine]
+  =.  engine  (activity:engine u.event)
+  $(rows t.rows, cursor at.row, budget (dec budget), scan left)
+::  +event-cut: whether .event at .at falls on or before its actor's cutoff
+::
+++  event-cut
+  |=  [at=@da event=incoming-event:v8:a]
+  ^-  ?
+  =/  actor  (actor:continuity event)
   ?:  ?&  ?=(^ actor)
           (sibling:~(. ownership bowl) u.actor)
-          (lte at.row sibling-owner-after.engine)
+          (lte at sibling-owner-after)
       ==
-    $(rows t.rows, engine engine(activity-through at.row))
-  =/  place  (event-place:p u.event)
-  ?:  ?&  ?=(^ actor)
-          %+  lte  at.row
-          ?~  place  (fall (~(get by cuts.engine) u.actor) `@da`0)
-          (speaker-cut:engine u.actor u.place)
-      ==
-    $(rows t.rows, engine engine(activity-through at.row))
-  ::  Leave the cursor before work we cannot retain. A later head fact or
-  ::  bounded catch-up wake can continue without dropping an accepted input.
-  =/  room  (activity-room:engine u.event)
-  ?:  =(%hold room)  engine(catching-up &)
-  ?:  =(%drop room)  $(rows t.rows, engine engine(activity-through at.row))
-  =.  engine  (activity:engine(activity-through at.row) u.event)
-  $(rows t.rows)
+    &
+  =/  place  (event-place:p event)
+  ?&  ?=(^ actor)
+      %+  lte  at
+      ?~  place  (fall (~(get by cuts) u.actor) `@da`0)
+      (speaker-cut u.actor u.place)
+  ==
 ::  +turnless: whether .event is an approval command that starts no turn
 ::
-::    An allow with a message waiting on its request answers it, so it waits
-::    for room as that message would.
+::    An allow with a message waiting on its request answers it, so it holds
+::    the global cursor until that conversation has room.
 ::
 ++  turnless
   |=  event=incoming-event:v8:a
@@ -3480,28 +3625,41 @@
   ?~  order  |
   ?.  ?=(%allow -.order.u.order)  &
   ?=(~ (allow-to event))
+::  +frontier-open: whether a frontier event targeting .to can be admitted now
+::
+++  frontier-open
+  |=  to=destination:t
+  ^-  ?
+  ?&  global-room
+      !(~(has by deferred) to)
+      (lane-room to)
+  ==
 ::  A post heard only by the owner rule never waits for capacity: it is
 ::  dropped, so unmentioned chatter cannot hold the cursor for every other
 ::  conversation.
 ::
 ++  activity-room
   |=  event=incoming-event:v8:a
-  ^-  ?(%room %hold %drop)
+  ^-  $%([%room ~] [%drop ~] [%hold ~] [%defer to=destination:t])
   ::  A full queue does not hold back an approval command that starts no
-  ::  turn.
-  ?:  (turnless event)  %room
+  ::  turn. An allow with a waiting message holds the global cursor until its
+  ::  target has room (or its message is deleted), so it is never replayed or
+  ::  silently dropped on drain and does not wait for unrelated deferred work.
+  ?:  (turnless event)  [%room ~]
+  =/  handed  (allow-to event)
+  ?^  handed
+    ?:  &(global-room (lane-room u.handed))  [%room ~]
+    [%hold ~]
   =/  heard
     %:  normalize-heard:p
       our.bowl  now.bowl  policy  addressed:(introduce event)  actor-owner  alone-with
       attached
     ==
-  ?~  heard  ?:((lth ~(wyt by jobs) 64) %room %hold)
-  ?.  (room to.input.u.heard)  ?:(owner-only.u.heard %drop %hold)
-  ::  An allow hands on the message waiting on its request, which needs room
-  ::  where it goes: past the grant's cutoff, it could not be read again.
-  =/  handed  (allow-to event)
-  ?~  handed  %room
-  ?:((room u.handed) %room %hold)
+  ?~  heard  ?:((lth ~(wyt by jobs) 64) [%room ~] [%hold ~])
+  ?:  owner-only.u.heard
+    ?:((frontier-open to.input.u.heard) [%room ~] [%drop ~])
+  ?.  global-room  [%hold ~]
+  ?:((frontier-open to.input.u.heard) [%room ~] [%defer to.input.u.heard])
 ::  +allow-to: the conversation the owner's allow in .event hands its
 ::  request's waiting message on to, if it acts on a request with one
 ::
@@ -3534,9 +3692,19 @@
   ?~  place  policy(dm-grants (~(put in dm-grants.policy) who))
   =/  ships  (fall (~(get by channel-grants.policy) u.place) ~)
   policy(channel-grants (~(put by channel-grants.policy) u.place (~(put in ships) who)))
-::  +room: whether input to .to fits the head's queues now
+::  +global-room: whether the adapter and head have global capacity for a turn
 ::
-++  room
+++  global-room
+  ^-  ?
+  =/  hands  ledger
+  ::  Cards emitted in this turn have not reached the head yet. Count local
+  ::  admission jobs as reservations as well as the head's waiting work.
+  ?&  (lth ~(wyt by jobs) 64)
+      (lth (add (lent queue.hands) ~(wyt by jobs)) 128)
+  ==
+::  +lane-room: whether input to .to fits its own conversation's queue now
+::
+++  lane-room
   |=  to=destination:t
   ^-  ?
   =/  sid  (fall (~(get by identities) to) (identity:continuity to))
@@ -3551,11 +3719,7 @@
   ::  otherwise creation recovery would enumerate jobs by hash, not arrival.
   ?:  &((gth pending 0) !(route-ready sid))  |
   =/  counts  (queued-counts:hd hands ?~(route '' binding.u.route) sid)
-  ::  Cards emitted in this turn have not reached the head yet. Count local
-  ::  admission jobs as reservations as well as the head's waiting work.
-  ?&  (lth ~(wyt by jobs) 64)
-      (lth (add (lent queue.hands) ~(wyt by jobs)) 128)
-      (lth (add session.counts pending) 8)
+  ?&  (lth (add session.counts pending) 8)
       (lth (add binding.counts pending) 8)
   ==
 ::
@@ -3615,7 +3779,35 @@
 ++  join-group
   |=  =flag:gv
   ^+  cor
-  (emit (join:~(. group-tool bowl) /invite flag))
+  =.  cor  (emit (join:~(. group-tool bowl) /invite flag))
+  (await-hello flag 0)
+::
+::  +await-hello: look again in a while for whether the bot has joined .flag
+::  and its main chat, to say hello there. The join is a request to the host,
+::  so it lands some time after the poke; a host that never answers gets no
+::  hello after +hello-tries looks.
+::
+++  hello-tries  30
+++  await-hello
+  |=  [=flag:gv tries=@ud]
+  ^+  cor
+  =/  =wire  /hello/(scot %p p.flag)/(scot %tas q.flag)/(scot %ud tries)
+  (emit [%pass wire %arvo %b %wait (add now.bowl ~s10)])
+::
+::  +hello-wake: post the hello in .flag's main chat once the bot is in it
+::
+++  hello-wake
+  |=  [=flag:gv tries=@ud]
+  ^+  cor
+  ?.  enabled.policy  cor
+  =/  groups  project-groups
+  =/  main  ?~(groups ~ (greet:project-rule our.bowl flag u.groups))
+  ?~  main
+    ?:  (gte +(tries) hello-tries)  cor
+    (await-hello flag +(tries))
+  =/  =wire  /hello-post/(scot %p p.flag)/(scot %tas q.flag)
+  =/  to=destination:t  [%channel [%chat q.u.main] ~]
+  (emit (publish:messenger wire to hello:project-rule now.bowl ~))
 ::
 ::  +alone-with: whether .who and our ship are the only members of .group
 ::
@@ -3741,7 +3933,7 @@
   ::  Activity keeps a row from before the owner blocked its reactor.
   ?:  (blocked:messenger actor)  cor
   =/  event  (reaction-id:p reaction at)
-  ?.  (room to)  cor
+  ?.  (frontier-open to)  cor
   =/  address  (address:p to)
   =/  run  (reaction-run:denial address notices)
   ?:  capped.run
@@ -4082,7 +4274,8 @@
       %allow
     ?.  (group-invited flag ~)  (group-gone id approval to)
     =/  =wire  /approval-join/[id]/(scot %uv (jam [approval to]))
-    (emit (join:~(. group-tool bowl) wire flag))
+    =.  cor  (emit (join:~(. group-tool bowl) wire flag))
+    (await-hello flag 0)
   ==
 ::  +decline-request: decline a group request's invite for .why, carried out
 ::  once %groups has the decline; at once when no invite is left
