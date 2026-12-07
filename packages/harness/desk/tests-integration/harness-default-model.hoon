@@ -190,7 +190,9 @@
   ;<  ~  bind:m  (ex-equal !>((snag 0 recorded)) !>(own(system 'Session system.', tools ~[%web])))
   ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('chosen'))
   ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('first-backup'))
-  (ex-equal !>((get:j (body primary) 'provider')) !>(~))
+  ::  Its own model stays, but the default's zero data retention reaches it.
+  ;<  ~  bind:m  (ex-equal !>((get:j (body primary) 'provider')) !>(zdr-routing))
+  (ex-equal !>((get:j (body backup) 'provider')) !>(zdr-routing))
 ::
 ++  test-model-default-follows-later-defaults-with-their-fallbacks-and-zdr
   %-  eval-mare
@@ -863,4 +865,163 @@
   ;<  ~  bind:m  (ex-equal !>((result dry)) !>((result real)))
   ;<  ~  bind:m  (ex-equal !>((reset-count dry)) !>(`(unit json)`[~ %n '8']))
   (ex-equal !>(=(sessions.after sessions.before)) !>(|))
+::  Zero data retention is required of a request when the conversation's
+::  settings or the current defaults ask for it, wherever the request is
+::  issued. What the conversation stores does not change.
+::
+++  with-zdr
+  |=  on=?
+  =/  cfg  base
+  (do-poke %harness-action !>(`action:h`[%defaults cfg(zdr on)]))
+++  own-zdr
+  =/  m  (mare ,?)
+  ^-  form:m
+  ;<  view=view:h  bind:m  (get-head 'fixture')
+  (pure:m zdr:(need model.own.view))
+++  first-request
+  |=  text=@t
+  =/  m  (mare ,http-card:renew)
+  ^-  form:m
+  ;<  sent=(list card)  bind:m  (do-send text)
+  (pure:m (snag 0 (requests sent)))
+++  ends
+  |=  c=http-card:renew
+  (do-arvo wire.c [%iris %http-response answers])
+++  test-zdr-turned-on-mid-turn-reaches-the-request-after-a-tool-result
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  [first=http-card:renew second=http-card:renew next=http-card:renew]  bind:m
+    (turn-around (with-zdr &))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body first) 'provider')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((model-sent second)) !>('old'))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body second) 'provider')) !>(zdr-routing))
+  (ex-equal !>((get:j (body next) 'provider')) !>(zdr-routing))
+++  test-a-fallback-after-zdr-was-turned-on-carries-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  primary=http-card:renew  bind:m  (first-request 'Reply with hello')
+  ;<  *  bind:m  (with-zdr &)
+  ;<  retried=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
+  =/  backup  (snag 0 (requests retried))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body primary) 'provider')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('old-backup'))
+  (ex-equal !>((get:j (body backup) 'provider')) !>(zdr-routing))
+::  The default's zero data retention changes no stored setting, a capacity
+::  refresh included, so turning it off again ends it for a conversation
+::  whose own setting is off, from its next turn.
+::
+++  test-zdr-from-the-default-leaves-a-conversations-own-setting-off
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture pinned)
+  =.  zdr.defaults.saved  &
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  loaded=(list card)  bind:m  (do-load head `!>(saved))
+  =/  catalog
+    %+  snag  0
+    %+  murn  loaded
+    |=  c=card
+    ^-  (unit http-card:renew)
+    ?:(?=([%pass [%model-context *] %arvo %i %request *] c) `c ~)
+  ;<  before=?  bind:m  own-zdr
+  ;<  *  bind:m
+    (do-arvo wire.catalog [%iris %http-response (reply '{"data":[{"id":"old","context_length":32000}]}')])
+  ;<  refreshed=view:h  bind:m  (get-head 'fixture')
+  ;<  on=http-card:renew  bind:m  (first-request 'Reply with hello')
+  ;<  *  bind:m  (ends on)
+  ;<  *  bind:m  (with-zdr |)
+  ;<  off=http-card:renew  bind:m  (first-request 'Again')
+  ;<  after=?  bind:m  own-zdr
+  ;<  ~  bind:m  (ex-equal !>(before) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(max-context:(need model.own.refreshed)) !>(32.000))
+  ;<  ~  bind:m  (ex-equal !>(zdr:(need model.own.refreshed)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body on) 'provider')) !>(zdr-routing))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body off) 'provider')) !>(~))
+  (ex-equal !>(after) !>(|))
+::  A conversation that set zero data retention itself keeps it after the
+::  default is turned off.
+::
+++  test-a-conversations-own-zdr-outlasts-the-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  own  pinned
+  ?>  ?=(^ model.own)
+  =.  model.own  `u.model.own(zdr &)
+  =/  saved  (fixture own)
+  =.  zdr.defaults.saved  &
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (with-zdr |)
+  ;<  sent=http-card:renew  bind:m  (first-request 'Reply with hello')
+  ;<  after=?  bind:m  own-zdr
+  ;<  ~  bind:m  (ex-equal !>(after) !>(&))
+  (ex-equal !>((get:j (body sent) 'provider')) !>(zdr-routing))
+::  A conversation on a route that cannot carry zero data retention stops
+::  when the default requires it, unless an OpenRouter fallback can take it.
+::
+++  on-anthropic
+  |=  fallbacks=(list model-choice:h)
+  ^-  session-config:h
+  =/  cfg  base
+  =/  own
+    (pin:hl cfg(url 'https://api.anthropic.com/v1/messages', model 'claude-x', fallbacks fallbacks))
+  own(system 'Session system.', tools ~[%web])
+++  zdr-refusal
+  'Zero data retention routing requires OpenRouter. Change the provider or privacy setting.'
+++  test-a-conversation-off-openrouter-stops-when-the-default-requires-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture (on-anthropic ~))
+  =.  zdr.defaults.saved  &
+  ;<  ~  bind:m  (setup saved)
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  ;<  log=(list event:h)  bind:m  get-log
+  ;<  after=?  bind:m  own-zdr
+  ;<  ~  bind:m  (ex-equal !>((requests sent)) !>(~))
+  ?>  ?=([[%halted *] *] log)
+  ;<  ~  bind:m  (ex-equal !>(reason.i.log) !>(zdr-refusal))
+  (ex-equal !>(after) !>(|))
+++  test-a-conversation-off-openrouter-answers-through-an-openrouter-fallback
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture (on-anthropic ~[['openrouter' 'claude-backup']]))
+  =.  zdr.defaults.saved  &
+  ;<  ~  bind:m  (setup saved)
+  ;<  sent=http-card:renew  bind:m  (first-request 'Reply with hello')
+  ;<  ~  bind:m  (ex-equal !>(url.request.sent) !>(url:base))
+  ;<  ~  bind:m  (ex-equal !>((model-sent sent)) !>('claude-backup'))
+  (ex-equal !>((get:j (body sent) 'provider')) !>(zdr-routing))
+::  /model default says so when it turns zero data retention off.
+::
+++  replies
+  |=  log=(list event:h)
+  ^-  (list @t)
+  %+  murn  log
+  |=(e=event:h ?.(?=(%command-completed -.e) ~ `body.e))
+++  test-model-default-says-when-it-turns-zdr-off
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  own  pinned
+  ?>  ?=(^ model.own)
+  =.  model.own  `u.model.own(zdr &)
+  ;<  ~  bind:m  (setup (fixture own))
+  ;<  *  bind:m  (do-send '/model default')
+  ;<  log=(list event:h)  bind:m  get-log
+  ;<  sent=http-card:renew  bind:m  (first-request 'Reply with hello')
+  =/  expected=(list @t)
+    :~  %+  rap  3
+        :~  'Using the default model, including later changes: openrouter / first'
+            ' Zero data retention is now off here, as in the default.'
+    ==  ==
+  ;<  ~  bind:m  (ex-equal !>((replies log)) !>(expected))
+  (ex-equal !>((get:j (body sent) 'provider')) !>(~))
 --

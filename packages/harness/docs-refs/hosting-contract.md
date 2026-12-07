@@ -111,6 +111,18 @@ its own on its next turn, without rewriting it. A turn is one incoming message
 through every model and tool call to its answer; one in progress finishes on the
 settings it started with.
 
+Zero data retention (`zdr`) in the default model settings is the exception: it
+applies to every conversation's requests, including a conversation with model
+settings of its own. A request requires it when the conversation's settings or
+the current defaults have it on, so turning it on reaches the next request,
+within a turn too. A request already handed over is not recalled: one held for
+a credential renewal, or queued for or claimed by a connected runner. Turning
+it off does not turn it off for a conversation whose own settings have it on,
+or for the rest of a turn that started with it on. While it is on, a
+conversation whose model is not on OpenRouter stops its turns, after trying its
+OpenRouter fallbacks, and the reply says why. Asking another ship's bot does
+not carry the requirement to that ship.
+
 `hosted-soul`, ACP `harness/defaults` and `harness/defaults/configure`
 (`system`) and the Settings editor all read and write the `AGENTS.md` layer.
 `harness/defaults/configure` sets no limit on the layer itself, but answers

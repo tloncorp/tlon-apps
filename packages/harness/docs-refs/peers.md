@@ -66,8 +66,9 @@ peer or trusted ship.
 **Settings → Peers → Owner · full admin** edits the single owner identity shared
 with Tlon, even when Tlon replies are disabled. Owners can use `harness_admin`
 for Harness configuration, credentials, skills, permissions, and conversations.
-The tool routes through the existing ACP administrative handlers. It does not
-grant administration of the Earth host operating system.
+The tool routes through the existing ACP administrative handlers, and its
+calls are validated before dispatch. It does not grant administration of the
+Earth host operating system.
 
 Only authenticated direct owner peer requests and live owner DM lanes gain
 remote administrative provenance. Channel posts, schedules, rehearsal work,

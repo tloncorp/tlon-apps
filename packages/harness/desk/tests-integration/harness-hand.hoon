@@ -444,7 +444,7 @@
   ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`'No matching shared memories.'))
   ;<  log=(list event:h)  bind:m  (say 'dm' '~bus' '/model')
   %+  ex-equal  !>((reply log))
-  !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)' ~))
+  !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)\0aZero data retention: off' ~))
 ::
 ++  test-a-guest-can-read-status-in-a-shared-channel
   %-  eval-mare
@@ -454,7 +454,7 @@
   ;<  log=(list event:h)  bind:m  (say 'room' '~bus' '/status')
   ;<  ~  bind:m  (ex-equal !>(=((reply log) `refused:command)) !>(|))
   ;<  log=(list event:h)  bind:m  (say 'room' '~bus' '/model')
-  (ex-equal !>((reply log)) !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)' ~)))
+  (ex-equal !>((reply log)) !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)\0aZero data retention: off' ~)))
 ::  The fourth refused call halts the turn. Its observation gets one
 ::  terminal failure publication, and a fresh message starts a new turn.
 ::
@@ -489,6 +489,46 @@
   ;<  ~  bind:m  (ex-equal !>(?=(^ pending.current)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((~(get by active.hands.after) 'source')) !>(`next))
   (ex-equal !>((~(got by outbox.hands.after) running)) !>(published))
+::  A conversation on a route that cannot carry zero data retention, when the
+::  default requires it: its turn stops, and Messenger gets the wording that
+::  says why and what to do.
+::
+++  test-a-turn-off-openrouter-under-the-default-zdr-publishes-why-it-stopped
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  running  (input-id:hd 'source' 'running')
+  =/  saved  *current-state
+  =.  saved
+    %=  saved
+      defaults  builtin-config:policy
+      local-mcp-seen  1
+      provider-keys  (my ~[['openrouter' 'fixture-key'] ['anthropic' 'fixture-anthropic']])
+    ==
+  =.  url.defaults.saved  'https://openrouter.ai/api/v1/chat/completions'
+  =.  zdr.defaults.saved  &
+  =/  own
+    (pin:hl defaults.saved(url 'https://api.anthropic.com/v1/messages', model 'claude-x', zdr |))
+  =/  events=(list event:h)
+    ~[[%input-admitted [%user 'Hello.']] [%config-replaced own]]
+  =.  sessions.saved  (my ~[['source' [events 0]]])
+  =.  bindings.hands.saved
+    (my ~[['source' ['fixture' 'source-room' 'source' ~['alice'] &]]])
+  =/  observed  (apply:hd hands.saved [%observe 'source' 'running' 'alice' 'Hello.'] t0)
+  ?>  ?=(%& -.observed)
+  =.  hands.saved  (start:hd db.p.observed 'source' running)
+  ;<  ~  bind:m  (start-with saved)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'source']))
+  ;<  halted=current-state  bind:m  get-state
+  =/  log  log:(~(got by sessions.halted) 'source')
+  =/  published  (~(got by outbox.hands.halted) running)
+  ;<  ~  bind:m  (ex-equal !>(?=([[%halted *] *] log)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(kind.published) !>(%failure))
+  %+  ex-equal  !>(body.published)
+  !>  %+  rap  3
+      :~  'Zero data retention is on, and this conversation\'s model cannot use it. '
+          'The owner can switch this conversation\'s model with /model or change the privacy setting.'
+      ==
 ::  Retry halts the same turn again, but its observation already settled.
 ::
 ++  test-retry-after-loop-guard-halt-does-not-publish-again

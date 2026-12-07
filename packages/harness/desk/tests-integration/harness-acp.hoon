@@ -117,4 +117,52 @@
   ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
   ;<  ~  bind:m  (ex-equal !>((need (get:j (snag 0 replies) 'id'))) !>(`json`~))
   (ex-equal !>(?=(^ (get:j (snag 0 replies) 'result'))) !>(&))
+::
+::  Connection names starting with admin-- are reserved. On one that does
+::  not decode, a request gets an error, a notification nothing, and a
+::  cancellation cancels nothing.
+::
+++  test-reserved-connection-names-are-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  =/  events=(list event:h)
+    :~  [%llm-requested 0 %turn]
+        [%input-admitted [%user 'Pending']]
+        [%config-replaced (pin:hl defaults.saved)]
+    ==
+  =.  sessions.saved  (~(put by sessions.saved) 'alpha' [events 1])
+  =/  =update:v1:ac
+    :*  %messages  'admin--client'  %agent
+        :~  :*  1  t0
+                '{"jsonrpc":"2.0","id":1,"method":"session/new","params":{"name":"beta"}}'
+            ==
+            [2 t0 '{"jsonrpc":"2.0","method":"session/new","params":{"name":"gamma"}}']
+            :*  3  t0
+                '{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"alpha"}}'
+            ==
+            :*  4  t0
+                '{"jsonrpc":"2.0","id":2,"method":"session/cancel","params":{"sessionId":"alpha"}}'
+            ==
+        ==
+    ==
+  ;<  ~                     bind:m  (setup saved)
+  ;<  refused=(list card)   bind:m  (do-update update)
+  ;<  after=current-state         bind:m  get-state
+  =/  replies  (frames refused)
+  ;<  ~  bind:m  (ex-equal !>(sessions.after) !>(sessions.saved))
+  ;<  ~  bind:m  (ex-equal !>((lent replies)) !>(2))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((turn replies |=(reply=json (need (get:j reply 'id')))))
+    !>(`(list json)`~[[%n '1'] [%n '2']])
+  %+  ex-equal
+    !>  %+  turn  replies
+        |=  reply=json
+        (string:j (need (get:j reply 'error')) 'message')
+  !>  ^-  (list @t)
+      :~  'Connection names starting with admin-- are reserved'
+          'Connection names starting with admin-- are reserved'
+      ==
 --

@@ -12,7 +12,9 @@ service ─┘
 
 Each connection has separate, ordered client and agent queues that survive
 reloads. Clients acknowledge consumed frames; Harness acknowledges admitted
-inputs. Connections cannot consume one another's updates.
+inputs. Connections cannot consume one another's updates. Connection ids
+starting with `admin--` are reserved for administrative calls: a request on
+one that does not decode as an administrative call is refused.
 
 Queue admission is bounded by both count and bytes: 1,024 frames and 4 MiB per
 direction on one connection, with 8,192 frames and 16 MiB across all connections.
@@ -34,10 +36,10 @@ hands use the same command interpreter; adapters do not implement command logic.
 | Command | Effect |
 | --- | --- |
 | `/help` | List commands and usage. |
-| `/status` | Show provider/model, the count of tool grants the turn can use, recorded token usage and a safe description of the last failure. |
-| `/model` | Show the conversation's provider and model, and whether they are the default. |
-| `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it. |
-| `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
+| `/status` | Show provider/model, the count of tool grants the turn can use, recorded token usage, whether the next request requires zero data retention and whose setting asks for it, and a safe description of the last failure. |
+| `/model` | Show the conversation's provider and model, whether they are the default, and whether the next request requires zero data retention and whose setting asks for it. |
+| `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. |
+| `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the provider named is not OpenRouter. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
 | `/model default` | Use the default provider and model settings, including later changes to them. |
 | `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
 | `/compact` | Summarize older complete exchanges through the configured summary route; retain the recent turn and full transcript. |
@@ -63,7 +65,12 @@ incoming message through every model and tool call to its answer; it keeps the
 model settings its first answer request used, so a change made while it runs
 takes effect on the next turn. A summary request made before that first
 request, to bring the conversation under its context budget, uses the settings
-in force then.
+in force then. Every model request requires zero data retention when the
+conversation's settings or the current defaults have it on, so while either
+does, `/model <id>` and `/model <provider>/<id>` refuse a model whose provider,
+the current one or the one named, is not OpenRouter. `/model default` says so when it turns off zero data
+retention the conversation had on, and `/status` and `/model` show whether the
+next request requires it and whose setting asks for it.
 
 Snapshots expose selected shared memories as `memory: [{name, body}]`. Edits append
 `memory-set` events (`body: null` forgets) alongside the command reply.
@@ -172,8 +179,9 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/session/configure` — the model fields (`zdr`, `fallbacks`, `url`,
   `model`, `headers`, `max-context`) are optional. A call with `url`, `model`,
   `headers` and `max-context` is complete and taken as written: a missing
-  `zdr` means off and missing `fallbacks` none. A call with only some of them
-  edits the model settings the session uses now (its own, or the defaults'):
+  `zdr` means off and missing `fallbacks` none; the session's requests still
+  require zero data retention while the defaults do. A call with only some of
+  them edits the model settings the session uses now (its own, or the defaults'):
   the fields it leaves out are kept, it may not name another `url`, and
   without `max-context` a different `model` gets the 800,000-token fallback,
   as `/model <id>` does. Either way the session then keeps its own model
