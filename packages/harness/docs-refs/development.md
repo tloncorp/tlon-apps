@@ -458,7 +458,12 @@ tool completes in one Gall event, so its measured duration is zero. Timing
 starts are transient across desk reloads. The trace omits unfinished operations
 whose start was lost, and newly dispatched requests can resume the same trace.
 
-An explicit retry after a terminal failure starts a new trace. Automatic
+A native message sent while a model request or tool call is pending joins
+the active trace. The operation keeps its original start time and parent.
+
+An explicit retry after a terminal failure starts a new trace. A native
+retry of a failed ACP prompt records its own settlement, even after the ACP
+client has received the original failure. Automatic
 model fallback and repeated retry requests while a model call is pending
 stay on the current trace. A scheduled retry shares its trace ID with its
 delivery records. If a native retry spans a desk reload, its ID survives,

@@ -86,7 +86,7 @@
   ^-  card:agent:gall
   =/  report=span:l  [id (root-id id) ~ 'harness.turn' start now.bowl data]
   (~(span logs bowl /telemetry) report)
-::  Only open work needs a clock. The next admission always starts a new trace.
+::  Only open work needs a clock. Its origin tracks the latest joined admission.
 +$  attempt  [req=@ud start=@da url=@t model=@t fallback=?]
 +$  tool  [req=@ud start=@da name=@t]
 +$  open-turn  [id=@ origin=@ at=@da trigger=@tas model=(unit attempt) tools=(map @t tool)]
@@ -104,33 +104,52 @@
   =/  origin  (run-key our.bowl sid id.u.input at.u.input)
   =/  live  (~(get by clocks) sid)
   ?:  &(?=(^ live) =(origin origin.u.live))  live
-  =/  retry  (retry-revision log)
+  =/  [first=(unit admitted-input:h) retry=(unit @ud)]  (trace-admission log)
+  ?~  first  ~
   ?~  retry
-    `[origin origin at.u.input -.source.u.input ~ ~]
+    =/  id  (run-key our.bowl sid id.u.first at.u.first)
+    `[id origin at.u.first -.source.u.first ~ ~]
   ::  Native retry markers have no timestamp. After reload, measure from the
   ::  first observation of this execution; scheduled receipts retain theirs.
-  `(retry-turn bowl sid u.input u.retry hands)
+  =/  run  (retry-turn bowl sid u.first u.retry hands)
+  `run(origin origin)
 ++  failed-turn
   |=  view=stored-view:h
   ?&  ?=(~ pending.view)  =(~ wait.view)
       |(?=(^ err.view) ?=(^ cancelled.view))
   ==
-++  retry-revision
+++  trace-admission
   |=  log=(list event:h)
-  ^-  (unit @ud)
-  ?~  log  ~
-  ?:  ?=(?(%input-received %input-admitted) -.i.log)  ~
-  ?.  ?=(%retried -.i.log)  $(log t.log)
-  ::  A retry poke can join pending work. Recover the latest actual restart
-  ::  from the same reducer that executed it, replaying the journal once.
+  ^-  [(unit admitted-input:h) (unit @ud)]
+  ?~  log  [~ ~]
+  ?:  ?=(%input-admitted -.i.log)  [~ ~]
+  ?.  ?=(?(%retried %input-received) -.i.log)  $(log t.log)
+  ?:  &(?=(%input-received -.i.log) !?=(%poke -.source.input.i.log))
+    [`input.i.log ~]
+  ::  After a clock loss, distinguish an input that joined active work from
+  ::  one that started it, and a pending retry poke from an actual restart.
   =/  events  (flop `(list event:h)`log)
   =|  view=stored-view:h
+  =|  latest=(unit admitted-input:h)
+  =|  first=(unit admitted-input:h)
   =|  retry=(unit @ud)
   |-
-  ^-  (unit @ud)
-  ?~  events  retry
-  =?  retry  ?=(?(%input-received %input-admitted) -.i.events)  ~
-  =?  retry  &(?=(%retried -.i.events) (failed-turn view))  `revision.view
+  ^-  [(unit admitted-input:h) (unit @ud)]
+  ?~  events  [first retry]
+  =.  latest
+    ?+  -.i.events  latest
+      %input-admitted  ~
+      %input-received  `input.i.events
+    ==
+  =/  starts=?
+    ?|  ?=(%input-admitted -.i.events)
+        ?&  ?=(%input-received -.i.events)
+            |(?=(~ first) !?=(%poke -.source.input.i.events) &(?=(~ pending.view) =(~ wait.view)))
+        ==
+    ==
+  =/  restarted=?  &(?=(%retried -.i.events) (failed-turn view))
+  =?  first  |(starts restarted)  latest
+  =?  retry  |(starts restarted)  ?:(restarted `revision.view ~)
   $(events t.events, view (fold:hl i.events view))
 ++  retry-turn
   |=  [=bowl:gall sid=@t input=admitted-input:h revision=@ud hands=state:hh]
@@ -264,12 +283,13 @@
 ++  advance
   |=  [=bowl:gall clocks=active sid=@t e=event:h]
   ^-  [(list card:agent:gall) active]
+  =/  prior  (~(get by clocks) sid)
   ?:  ?=(%input-received -.e)
     =/  id  (run-key our.bowl sid id.input.e at.input.e)
+    ?:  &(?=(^ prior) =(origin.u.prior id))  [~ clocks]
     =/  run=open-turn  [id id at.input.e -.source.input.e ~ ~]
     :-  (stage bowl sid run 'admitted' 1 id ~[['queue_ms' (elapsed at.input.e now.bowl)]])
     (~(put by clocks) sid run)
-  =/  prior  (~(get by clocks) sid)
   ?~  prior  [~ clocks]
   =/  run  u.prior
   =/  done  (~(del by clocks) sid)
@@ -328,14 +348,15 @@
     ?(%halted %command-completed)  [~ done]
   ==
 ++  native-root
-  |=  [=bowl:gall sid=@t log=(list event:h) resolve=resolver]
+  |=  [=bowl:gall sid=@t log=(list event:h) resolve=resolver acp-waiting=?]
   ^-  (list card:agent:gall)
   ?~  log  ~
   ?.  ?=(?(%llm-completed %llm-failed %halted %compaction-failed %cancelled %command-completed) -.i.log)
     ~
   =/  run  (resolve sid log)
   ?~  run  ~
-  ?:  ?=(?(%acp %hand) trigger.u.run)  ~
+  ::  A native retry of a failed ACP prompt has already answered its caller.
+  ?:  |(=(%hand trigger.u.run) &(=(%acp trigger.u.run) acp-waiting))  ~
   =/  result  (outcome:hl (play:hl log))
   ?~  result  ~
   (settled bowl sid log u.run u.result |)

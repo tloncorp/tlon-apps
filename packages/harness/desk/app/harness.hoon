@@ -4797,6 +4797,13 @@
       ==
   =/  =event:h
     (input-event [%poke src.bowl] `src.bowl ~ [%user text.action])
+  ::  Ordinary input during a request or tool wait joins its existing turn.
+  =?  trace-clocks  |(?=(^ pending.view) !=(~ wait.view))
+    =/  run  (trace-resolver sid.action log.session)
+    ?~  run  trace-clocks
+    ?>  ?=(%input-received -.event)
+    =/  origin  (run-key:observe our.bowl sid.action id.input.event at.input.event)
+    (~(put by trace-clocks) sid.action u.run(origin origin))
   =^  driven  state  (admit sid.action session event)
   [(weld stopped driven) state]
 ::
@@ -7081,7 +7088,7 @@
   ^-  (quip card _state)
   =/  observed
     ?.  changed  ~
-    (native-root:observe bowl sid log:(need-session sid) trace-resolver)
+    (native-root:observe bowl sid log:(need-session sid) trace-resolver (~(has by acp-prompts) sid))
   =^  child-result  state  (settle-sub sid)
   =^  peer-answers  state  (settle-asks sid)
   =^  acp-result  state  (settle-acp sid)

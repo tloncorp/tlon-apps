@@ -182,6 +182,31 @@
   |=  ss=(list span:l)
   ?>  ?=([^ ~] ss)
   i.ss
+++  test-input-during-a-request-keeps-its-clock-and-root
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (setup fixture)
+  ;<  sent=(list card)  bind:m  (do-send 'Start')
+  =/  request  (snag 0 (requests sent))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s2))))
+  ;<  joined=(list card)  bind:m  (do-send 'One more detail')
+  ;<  ~  bind:m  (ex-equal !>((requests joined)) !>(~))
+  ;<  saved=current-state  bind:m  get-state
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s3))))
+  ;<  done=(list card)  bind:m  (do-arvo wire.request [%iris %http-response answered])
+  =/  root  (only (named done 'harness.turn'))
+  =/  model  (only (named done 'harness.model.attempt'))
+  ;<  ~  bind:m  (ex-equal !>([trace-id.model parent.model]) !>([trace-id.root `span-id.root]))
+  ;<  ~  bind:m  (ex-equal !>([start.root start.model]) !>([~2026.9.17 ~2026.9.17]))
+  ;<  next=(list card)  bind:m  (do-send 'New turn')
+  =/  fresh  (snag 0 (requests next))
+  ;<  again=(list card)  bind:m  (do-arvo wire.fresh [%iris %http-response answered])
+  =/  later  (only (named again 'harness.turn'))
+  ;<  ~  bind:m  (ex-equal !>(=(trace-id.later trace-id.root)) !>(|))
+  ;<  *  bind:m  (do-load head `!>(saved))
+  ;<  restored=(list card)  bind:m  (do-arvo wire.request [%iris %http-response answered])
+  =/  recovered  (only (named restored 'harness.turn'))
+  (ex-equal !>([trace-id.recovered start.recovered]) !>([trace-id.root start.root]))
 ++  test-retrying-a-terminal-failure-starts-a-new-trace
   %-  eval-mare
   =/  m  (mare ,~)

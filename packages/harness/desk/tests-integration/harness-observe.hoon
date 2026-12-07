@@ -1,5 +1,5 @@
-/-  h=harness, l=logs, *harness-store, renew=harness-oauth
-/+  hl=harness, *test-agent, policy=harness-defaults
+/-  h=harness, ac=acp, l=logs, *harness-store, renew=harness-oauth
+/+  hl=harness, *test-agent, policy=harness-defaults, observe=harness-observe
 /=  head  /app/harness
 |%
 ++  reports
@@ -76,6 +76,50 @@
       ==
   ==
 ::
+++  only-span
+  |=  [cards=(list card) name=@t]
+  =/  spans
+    %+  murn  cards
+    |=  c=card
+    ^-  (unit span:l)
+    ?.  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)  ~
+    =/  span  !<(span:l +127.c)
+    ?:(=(name name.span) `span ~)
+  ?>  ?=([^ ~] spans)
+  i.spans
+++  test-native-retry-settles-a-failed-acp-prompt-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup ~2026.9.17 fallback-fixture)
+  =/  rpc  '{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"fixture","prompt":[{"type":"text","text":"Reply"}]}}'
+  =/  update=update:v1:ac  [%messages 'client' %agent ~[[1 ~2026.9.17 rpc]]]
+  ;<  sent=(list card)  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
+  =/  primary  (snag 0 (requests sent))
+  ;<  routed=(list card)  bind:m  (do-response wire.primary fallback-failed)
+  =/  backup  (snag 0 (requests routed))
+  ;<  stopped=(list card)  bind:m  (do-response wire.backup fallback-failed)
+  =/  responses  |=(cs=(list card) (skim cs |=(c=card ?=([%pass [%acp %send ~] *] c))))
+  ;<  ~  bind:m  (ex-equal !>((gth (lent (responses stopped)) 0)) !>(&))
+  ;<  retry=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
+  =/  request  (snag 0 (requests retry))
+  ;<  done=(list card)  bind:m  (do-response wire.request private-reply)
+  =/  original  (only-span stopped 'harness.turn')
+  =/  root  (only-span done 'harness.turn')
+  =/  child  (only-span done 'harness.model.attempt')
+  ;<  ~  bind:m  (ex-equal !>(=(trace-id.original trace-id.root)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>([trace-id.child parent.child]) !>([trace-id.root `span-id.root]))
+  =/  line  (identified:observe 'harness.run.settled' trace-id.root)
+  =/  records
+    %+  murn  (reports done)
+    |=  a=a-log:l
+    ?.  ?=([%log [%tell @ [[%leaf *] ~]] *] a)  ~
+    ?.  =(line (crip p.i.echo.event.a))  ~
+    =/  data  (my data.a)
+    `[(~(got by data) 'execution') (~(got by data) 'trace_id')]
+  =/  trace  (trace-field:observe trace-id.root)
+  ;<  ~  bind:m  (ex-equal !>(records) !>(`(list [json json])`~[[[%s 'reply'] q.trace]]))
+  (ex-equal !>((responses done)) !>(~))
 ++  test-fallback-logs-once-without-logging-stream-chunks
   ::  A late failure follows the retry; a stream chunk follows the send.
   ;:  weld
@@ -150,9 +194,16 @@
   ;<  saved=vase  bind:m  get-save
   =/  pending  ~(tap by asks:!<(current-state saved))
   ?>  ?=([* ~] pending)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s2))))
+  ;<  *  bind:m  send-private
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s3))))
   ;<  cards=(list card)  bind:m
     %-  (do-as ~nec)
     (do-poke %harness-a2a-0 !>(`a2a:h`[%answer p.i.pending [%& 'Peer reply']]))
+  =/  model  (only-span calls 'harness.model.attempt')
+  =/  tool  (only-span cards 'harness.tool.execution')
+  ;<  ~  bind:m  (ex-equal !>([trace-id.tool parent.tool]) !>([trace-id.model parent.model]))
+  ;<  ~  bind:m  (ex-equal !>((sub finish.tool start.tool)) !>(~s5))
   =/  sources
     %+  murn  (reports cards)
     |=  a=a-log:l
