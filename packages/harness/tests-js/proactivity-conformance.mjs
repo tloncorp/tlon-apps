@@ -122,10 +122,10 @@ try {
   const sent = await until('the selected message reaches the owner’s DM', async () => (await fromBot(`${marker}-unprompted`)())[0])
   assertBotAuthor(sent.essay.author, ship)
   assert.equal(reviews.length, 3, 'one review: a search, a Tlon read, then the decision')
-  for (const name of ['lcm_search', 'web_search', 'http_fetch', 'workspace', 'tlon']) {
+  for (const name of ['lcm_search', 'workspace', 'tlon']) {
     assert.ok(reviews[0].tools.includes(name), `the review is offered ${name}`)
   }
-  for (const name of ['tlon_react', 'tlon_workspace_plan', 'cron_add', 'harness_admin', 'call_mcp_tool', 'run_subagent']) {
+  for (const name of ['web_search', 'http_fetch', 'tlon_react', 'tlon_workspace_plan', 'cron_add', 'harness_admin', 'call_mcp_tool', 'run_subagent']) {
     assert.ok(!reviews[0].tools.includes(name), `the review is not offered ${name}`)
   }
   assert.match(reviews[2].found[0], /^Retained corpus evidence/, 'the search ran')

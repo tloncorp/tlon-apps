@@ -1383,7 +1383,7 @@
   ?~  worker  ~
   ::  The proactivity review reads the workspace as the owner does;
   ::  +review-call:ht holds it to reads.
-  ?:  =(proactive-sid sid)  `[& [u.worker 'Proactivity review'] u.worker]
+  ?:  (review-session sid)  `[& [u.worker 'Proactivity review'] u.worker]
   ::  Retain the worker's identity while following live delegations to the
   ::  root conversation whose project membership supplies access.
   =/  label  sid
@@ -2903,6 +2903,15 @@
 ::  the review: +execution-tools gives it +review-tools:ht whatever its saved
 ::  configuration says, and its answer is the decision, never published.
 ++  proactive-sid  '~proactive'
+::  A conversation may already have this name when the desk upgrades.
+++  review-session
+  |=  sid=session-id:h
+  ^-  ?
+  &(running.proactivity =(proactive-sid sid))
+++  session-unavailable
+  |=  sid=session-id:h
+  ^-  ?
+  |(=(proactive-sid sid) (~(has by sessions) sid))
 ::  Proactivity is on by default and does nothing until the reviewer's wording
 ::  is installed, so a ship without it keeps no hourly wake.
 ++  proactive-live
@@ -2929,6 +2938,7 @@
 ++  proactive-review
   ^-  (quip card _state)
   ?.  =(~ pending.proactivity)  (proactive-skip %busy)
+  ?:  (~(has by sessions) proactive-sid)  (proactive-skip %session-in-use)
   ?:  =(~ owner-timezone)  (proactive-skip %no-timezone)
   ?.  (awake:pa now.bowl (need owner-timezone))  (proactive-skip %quiet-hours)
   =^  read  state  proactive-read
@@ -2948,7 +2958,7 @@
     ?~  pending  `state
     (proactive-decided [now.bowl %failed wording.u.pending ~ 'The review timed out.' 0] [[0 0] 0] ~)
   =^  stopped  state
-    ?.  (~(has by sessions) proactive-sid)  `state
+    ?.  running.proactivity  `state
     (cancel-turn proactive-sid)
   [(weld told stopped) state]
 ::  Skips and reviews are counted, and told to the log sink without any
@@ -3057,13 +3067,14 @@
     :*  (need owner.proactivity)  hash.built  (citable:pa proactivity built)
         (sham wording.proactivity)  now.bowl
     ==
+  =.  running.proactivity  &
   (drive-put proactive-sid review)
 ::  The review's turn has ended, and its conversation goes with it: what is
 ::  kept is the decision. A turn whose review was withdrawn decides nothing.
 ++  proactive-settled
   |=  sid=session-id:h
   ^-  (quip card _state)
-  ?.  =(proactive-sid sid)  `state
+  ?.  (review-session sid)  `state
   =/  session  (~(get by sessions) sid)
   ?~  session  `state
   =/  result  (outcome:hl (play:hl log.u.session))
@@ -3080,6 +3091,7 @@
     ==
   =:  sessions  (~(del by sessions) sid)
       corpus  (retire:corpus-lib corpus sid)
+      running.proactivity  |
       next.proactivity  (max next.proactivity next-req.u.session)
     ==
   =.  knowledge
@@ -3942,7 +3954,7 @@
   =/  requested  (acp-param-string:wire-codec params 'name')
   =/  sid=session-id:h
     ?~(requested (cat 3 'acp-' (scot %ud sequence)) u.requested)
-  ?:  (~(has by sessions) sid)
+  ?:  (session-unavailable sid)
     (acp-fail rpc '-32603' 'Session id collision')
   =^  made  state  (handle-action [%new sid [~ '' tools.defaults]])
   =/  result=json
@@ -4447,7 +4459,7 @@
   =/  current  (~(get by sessions) u.sid)
   ?~  current
     (acp-fail rpc '-32602' 'Unknown session')
-  ?:  |(=('' u.name) (~(has by sessions) u.name))
+  ?:  |(=('' u.name) (session-unavailable u.name))
     (acp-fail rpc '-32602' 'Choose an unused conversation name')
   =/  fork  (branch:hs u.sid u.current u.at)
   ?:  ?=(%| -.fork)
@@ -4597,7 +4609,7 @@
     (acp-fail rpc '-32602' 'Unknown session')
   ?:  (session-bound:hd [hands hand-index] u.sid)
     (acp-fail rpc '-32602' 'Remove hand bindings before renaming the session')
-  ?:  (~(has by sessions) u.name)
+  ?:  (session-unavailable u.name)
     (acp-fail rpc '-32602' 'Name already in use')
   =/  current=session:h  (need (~(get by sessions) u.sid))
   =/  =view:h  (replay log.current)
@@ -5065,7 +5077,7 @@
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%new -.action)
-  ?>  !(~(has by sessions) sid.action)
+  ?>  !(session-unavailable sid.action)
   =/  config=session-config:h  config.action
   =?  model.config  ?=(^ model.config)
     %-  some
@@ -5079,7 +5091,7 @@
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%new-with-suffix -.action)
-  ?>  !(~(has by sessions) sid.action)
+  ?>  !(session-unavailable sid.action)
   =/  config=session-config:h  config.action
   =?  model.config  ?=(^ model.config)
     %-  some
@@ -5121,7 +5133,7 @@
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%fork -.action)
-  ?>  !(~(has by sessions) to.action)
+  ?>  !(session-unavailable to.action)
   =?  disabled.knowledge  !(enabled:memory knowledge from.action)
     (~(put in disabled.knowledge) to.action)
   =/  session  (need-session from.action)
@@ -5137,7 +5149,7 @@
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%fork-at -.action)
-  ?>  !(~(has by sessions) to.action)
+  ?>  !(session-unavailable to.action)
   =?  disabled.knowledge  !(enabled:memory knowledge from.action)
     (~(put in disabled.knowledge) to.action)
   =/  fork  (branch:hs from.action (need-session from.action) at.action)
@@ -5339,6 +5351,7 @@
   =.  streams
     %-  ~(gas by *(map [session-id:h @ud] stream-progress))
     (skip ~(tap by streams) |=([[s=session-id:h @ud] stream-progress] =(s sid)))
+  =?  proactivity  (review-session sid)  proactivity(running |, pending ~)
   =.  sessions  (~(del by sessions) sid)
   ::  End the pending ACP request and close session subscriptions.
   =/  prompt  (~(get by acp-prompts) sid)
@@ -5855,11 +5868,8 @@
         (complete 'rejected: this turn reached its step limit, so the call was not run')
       ?.  (call-granted:ht call tools.config.view)
         %-  complete
-        ?.  =(proactive-sid sid)  'rejected: tool is not granted for this session'
+        ?.  (review-session sid)  'rejected: tool is not granted for this session'
         'rejected: a review only reads; this call would act, or is not one of its tools'
-      ?:  &(=(proactive-sid sid) =('http_fetch' name.call) !(review-fetch:ht call items.view))
-        %-  complete
-        'rejected: a review fetches only an address written out in its packet or in a tool result'
       ?:  =('current_time' name.call)
         %-  complete
         (current-time-in:effects now.bowl (session-timezone sid owner-timezone.batch))
@@ -6069,7 +6079,7 @@
     [cards session knowledge]
   =/  req  next-req.session
   =/  capture
-    ?^  children.p.planned  ~
+    ?:  |((review-session sid) ?=(^ children.p.planned))  ~
     %:  compact:memory-capture
       (memory-reach sid)  knowledge  sid  req  session  sources.p.planned  config  now.bowl
     ==
@@ -6435,7 +6445,9 @@
     =/  event  (completion-event reasoning)
     =/  capture  (~(get by compactions.maintenance.knowledge) sid)
     =?  knowledge
-      &(?=(%checkpoint-completed -.event) ?=(^ capture) =(req id.u.capture))
+      ?&  ?=(%checkpoint-completed -.event)
+          ?=(^ capture)  =(req id.u.capture)  !(review-session sid)
+      ==
       ?>  ?=(%finished -.response)
       =/  parsed  (digest:hp url.request-config q.data:(need full-file.response))
       ?>  ?=(%& -.parsed)
@@ -6817,7 +6829,7 @@
   ^-  (list tool-grant:h)
   ?:  =(depth 8)  ~
   ::  The proactivity review reads; no saved configuration gives it more.
-  ?:  =(proactive-sid sid)  review-tools:ht
+  ?:  (review-session sid)  review-tools:ht
   ::  Scheduled work stays inside its durable ceiling and source authority.
   ::  Literal reminders never execute model tools.
   =/  scheduled  (for-session:schedule-lib schedules sid)

@@ -302,13 +302,13 @@
   =/  offers  |=(name=@t (find-sub:ht (rap 3 '"name":"' name '"' ~) body.i.sent))
   ;<  ~  bind:m
     %+  ex-equal  !>(&)
-    !>((levy `(list @t)`~['lcm_search' 'web_search' 'http_fetch' 'workspace' 'tlon'] offers))
+    !>((levy `(list @t)`~['lcm_search' 'workspace' 'tlon'] offers))
   ;<  ~  bind:m
     %+  ex-equal  !>(|)
     !>  %+  lien
           ^-  (list @t)
           :~  'tlon_workspace_plan'  'tlon_react'  'cron_add'  'harness_admin'
-              'call_mcp_tool'  'run_js'  'run_subagent'  'write_skill'
+              'call_mcp_tool'  'run_js'  'run_subagent'  'write_skill'  'web_search'  'http_fetch'
           ==
         offers
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.asked) '~proactive')) !>(&))
@@ -332,6 +332,32 @@
     %+  ex-equal  !>(&)
     !>((lien told |=(c=card ?=([%give %fact [[%hand-events ~] ~] *] c))))
   (ex-equal !>(checks.counts.proactivity.after) !>(1))
+::  A ship upgraded with a conversation of this name keeps its whole turn.
+++  test-an-existing-proactive-conversation-survives-the-hourly-check-and-settlement
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  reviewing
+  =/  sid=@t  '~proactive'
+  =/  legacy  (~(got by sessions.saved) 'owner')
+  =.  sessions.saved  (~(put by sessions.saved) sid legacy)
+  ;<  caz=(list card)  bind:m  (start saved scry)
+  ;<  checked=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((~(got by sessions.checked) sid)) !>(legacy))
+  ;<  ~  bind:m
+    (ex-equal !>((~(got by skips.counts.proactivity.checked) %session-in-use)) !>(1))
+  ;<  sent=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%send sid 'Continue the ordinary conversation.']))
+  =/  turn  (snag 0 (requests sent))
+  ;<  *  bind:m  (do-arvo wire.turn (answer 'Ordinary reply.'))
+  ;<  after=current-state  bind:m  get-state
+  =/  kept  (~(got by sessions.after) sid)
+  ;<  ~  bind:m  (ex-equal !>((~(has by names.corpus.after) sid)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
+  %+  ex-equal  !>(&)
+  !>((lien log.kept |=(e=event:h ?=([%llm-completed * %stop * [%assistant * ~]] e))))
+::
 ::  The model searches the retained conversations before it answers: the
 ::  search runs, the turn goes on, and the decision counts the call.
 ++  test-a-review-can-search-retained-conversations-before-deciding
@@ -419,27 +445,8 @@
   ^-  (list message:pv)
   :_  dm
   ['~nec/~2026.03.09..15.02.00' ~nec ~2026.3.9..15.02.00 'The quotes are at https://example.com/quotes today.']
-::  A post could tell the review to send what it has read to an address of
-::  the poster's. The review fetches no address but one it was given whole.
-++  test-a-review-cannot-fetch-an-address-it-built
-  %-  eval-mare
-  =/  m  (mare ,~)
-  ^-  form:m
-  ;<  caz=(list card)  bind:m  (start reviewing (scry-with linked))
-  =/  sent  (requests caz)
-  ?>  ?=([* ~] sent)
-  ;<  built=(list card)  bind:m
-    %+  do-arvo  wire.i.sent
-    (calls 'http_fetch' '{"url":"https://example.com/quotes?seen=Compare+the+two+venue+quotes"}')
-  ;<  ~  bind:m
-    %+  ex-equal  !>(|)
-    !>((lien built |=(c=card ?=([%pass [?(%tool %tool-2) *] %arvo %i %request *] c))))
-  =/  next  (requests built)
-  ?>  ?=([* ~] next)
-  (ex-equal !>((end [3 41] (tool-result body.i.next))) !>('rejected: a review fetches only an addres'))
-::  The review researches: a web fetch goes out, a Tlon read goes to the
-::  Tlon hand, and a workspace read is answered as the owner's would be.
-++  test-a-review-reads-the-web-tlon-and-the-workspace
+::  Reading the owner's link does not authorize sending an HTTP request to it.
+++  test-a-review-cannot-fetch-a-given-link-or-search-the-web
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -448,11 +455,24 @@
   ?>  ?=([* ~] sent)
   ;<  fetched=(list card)  bind:m
     (do-arvo wire.i.sent (calls 'http_fetch' '{"url":"https://example.com/quotes"}'))
-  ;<  ~  bind:m
-    %+  ex-equal  !>(&)
-    !>((lien fetched |=(c=card ?=([%pass [?(%tool %tool-2) *] %arvo %i %request *] c))))
-  ;<  again=(list card)  bind:m  (start reviewing scry)
-  =/  first  (requests again)
+  =/  next  (requests fetched)
+  ?>  ?=([* ~] next)
+  ;<  searched=(list card)  bind:m
+    (do-arvo wire.i.next (calls 'web_search' '{"query":"venue quotes"}'))
+  =/  last  (requests searched)
+  ?>  ?=([* ~] last)
+  =/  refusal  'rejected: a review only reads'
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht refusal (tool-result body.i.next))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht refusal (tool-result body.i.last))) !>(&))
+  %+  ex-equal  !>(|)
+  !>((lien (weld fetched searched) |=(c=card ?=([%pass [?(%tool %tool-2) *] %arvo %i %request *] c))))
+::  A Tlon read goes to the Tlon hand, and the workspace read uses the owner's view.
+++  test-a-review-reads-tlon-and-the-workspace
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  first  (requests caz)
   ?>  ?=([* ~] first)
   ;<  listed=(list card)  bind:m
     (do-arvo wire.i.first (calls 'tlon' '{"action":"list_groups"}'))

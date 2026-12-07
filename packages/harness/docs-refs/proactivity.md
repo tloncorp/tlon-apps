@@ -119,6 +119,7 @@ holds, each counted as a skip by name:
 | Skip | Reason |
 | --- | --- |
 | `busy` | A review is still running. One still running ten minutes after it began is recorded as a failed decision and cancelled, and no longer holds the next review. |
+| `session-in-use` | A conversation from before the upgrade already uses the reserved name `~proactive`. The owner can keep using it, or rename it to let reviews start. |
 | `no-timezone` | The owner has no time zone saved. |
 | `quiet-hours` | It is before 09:00 or from 21:00 on in the owner's time, the hours OpenClaw's heartbeat keeps. The hours are fixed. |
 | `no-dm` | The Tlon hand has no DM with the owner to read, or that DM has no enabled binding to send through. |
@@ -142,7 +143,6 @@ they are fixed, whatever the DM or the defaults grant:
 | Tool | Use |
 | --- | --- |
 | `lcm_search`, `lcm_read`, `lcm_expand` | Search and read the ship's retained conversations, every one of them, as an owner's turn can with `%corpus`. |
-| `web_search`, `http_fetch` | Search the web, and read with GET a page whose address the review was given. |
 | `tlon` | Its reading actions, on the ship's own copy of every DM, group DM and channel it has: `history`, `search_history`, `history_around`, `get_message`, `resolve_citation`, `activity_inbox`, `list_dms`, `list_groups`, `get_group`, `list_channels`, `list_members`, `get_channel_permissions`, `list_contacts`, `get_profile` and `help`. |
 | `workspace` | Its reading actions (`tasks`, `task`, `projects`, `project`, `artifacts`, `artifact`, `revisions`, `revision`, `proposals`, `proposal`, `preview`, `audit`, `sessions`, `help`), with the owner's view. |
 | `memory` | `search` and `read`, with the reach of the owner's private conversations. |
@@ -155,17 +155,11 @@ the call is still authorized, so a writing action of `tlon`, `workspace` or
 tools that post workspace cards are not in the request's tool list. The review
 has no MCP tool, because an MCP call does not say whether it writes, and no
 Clay, skill, code, subagent, peer, schedule or administration tool. Memory
-capture does not read the review.
+capture excludes the review, including when its context is compacted.
 
-The packet holds other ships' posts beside the owner's private messages, so a
-post written to steer the model could ask it to request an address that
-carries private text. The review therefore fetches only an address it was
-given: one that stands whole in its packet or in a tool's result, such as a
-link someone posted or a search result, ending where the text's does.
-`+review-fetch` in `lib/harness-tools.hoon` refuses any other, so the review
-cannot fetch an address it built or lengthened. Two things remain: which of
-the addresses a poster supplied gets fetched is visible to them, and a search
-query goes to the configured search provider as in any conversation.
+The packet includes both other ships' posts and private owner messages. The
+reviewer's research tools only read local sources. Web search and HTTP fetch
+are unavailable, including for links supplied by the owner.
 
 An answer is accepted only while proactivity is still on, the wording is the
 one the review ran on, the Tlon hand's owner is the one it ran for, and a

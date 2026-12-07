@@ -53,6 +53,7 @@
   %=  fresh
     owner  owner
     wording  wording.st
+    running  running.st
     next  next.st
     origins  origins.st
     last-task  last-task.st

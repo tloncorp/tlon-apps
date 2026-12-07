@@ -1,4 +1,4 @@
-/-  pv=harness-proactivity, work=harness-workspace, h=harness
+/-  pv=harness-proactivity, work=harness-workspace
 /+  *test, pa=harness-proactivity, ht=harness-tools
 ::  One sample packet and one sample decision, shared with the reviewer's
 ::  evaluations: the desk must keep producing and accepting exactly these.
@@ -242,8 +242,8 @@
     (call-granted:ht ['call' name args] review-tools:ht)
   ;:  weld
     (expect-eq !>(&) !>((may 'lcm_search' '{"query":"venue"}')))
-    (expect-eq !>(&) !>((may 'web_search' '{"query":"venue"}')))
-    (expect-eq !>(&) !>((may 'http_fetch' '{"url":"https://example.com/"}')))
+    (expect-eq !>(|) !>((may 'web_search' '{"query":"venue"}')))
+    (expect-eq !>(|) !>((may 'http_fetch' '{"url":"https://example.com/"}')))
     (expect-eq !>(&) !>((may 'memory' '{"operation":"read","name":"venue"}')))
     (expect-eq !>(|) !>((may 'memory' '{"operation":"save","name":"venue","text":"x"}')))
     (expect-eq !>(|) !>((may 'memory' '{"operation":"forget","name":"venue"}')))
@@ -261,33 +261,6 @@
     (expect-eq !>(|) !>((may 'cron_add' '{}')))
     (expect-eq !>(|) !>((may 'harness_admin' '{"method":"harness/defaults"}')))
     (expect-eq !>(|) !>((may 'run_subagent' '{}')))
-  ==
-::  A review reads other ships' posts beside private text, so it fetches only
-::  an address it was given whole, never one it built or cut from a longer one.
-++  test-a-review-fetches-only-an-address-it-was-given
-  =/  given=(list item:h)
-    :~  [%user '{"text":"See https://example.com/menu?day=2 and https://example.net/a/b."}']
-        [%assistant 'I could try https://example.org/mine' ~]
-        [%tool 'call-1' 'web_search' 'Venues\0ahttps://example.com/list\0aTwo halls.']
-    ==
-  =/  may
-    |=  url=@t
-    %+  review-fetch:ht
-      ['call' 'http_fetch' (en:json:html (pairs:enjs:format ~[['url' s+url]]))]
-    given
-  ;:  weld
-    (expect-eq !>(&) !>((may 'https://example.com/menu?day=2')))
-    (expect-eq !>(&) !>((may 'https://example.com/list')))
-    ::  The sentence's full stop is not part of the address.
-    (expect-eq !>(&) !>((may 'https://example.net/a/b')))
-    (expect-eq !>(|) !>((may 'https://example.com/menu?day=2&note=private')))
-    (expect-eq !>(|) !>((may 'https://example.com/menu')))
-    (expect-eq !>(|) !>((may 'https://example.net/a')))
-    (expect-eq !>(|) !>((may 'https://example.org/mine')))
-    (expect-eq !>(|) !>((may 'https://example.com/other')))
-    (expect-eq !>(|) !>((may 'https://example.com/menu?day=2 and')))
-    (expect-eq !>(|) !>((may '')))
-    (expect-eq !>(|) !>((review-fetch:ht ['call' 'http_fetch' 'not json'] given)))
   ==
 ++  test-an-unchanged-packet-is-skipped-for-six-hours-unless-a-hold-is-due
   =/  st  sample-state

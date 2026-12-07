@@ -3519,14 +3519,14 @@
     $(rows t.rows, engine (react:engine(activity-through at.row) at.row u.reaction))
   =/  event  (supported:activity-read event.row)
   ?~  event  $(rows t.rows, engine engine(activity-through at.row))
-  =.  engine  (proactive-watch:engine u.event)
   ?:  (event-cut:engine at.row u.event)
-    $(rows t.rows, engine engine(activity-through at.row))
+    $(rows t.rows, engine (proactive-watch:engine(activity-through at.row) u.event))
   ::  Leave the global cursor before work we cannot retain across the ship.
   ::  Per-conversation limits defer only that conversation so others keep moving.
   =/  room  (activity-room:engine u.event)
+  ?:  ?=(%hold -.room)  engine(catching-up &)
+  =.  engine  (proactive-watch:engine u.event)
   ?-    -.room
-      %hold  engine(catching-up &)
       %drop  $(rows t.rows, engine engine(activity-through at.row))
       %defer
     =/  existing  (~(get by deferred.engine) to.room)
@@ -3850,6 +3850,7 @@
   ^-  (unit [sid=@t dm=(list message:pv)])
   ?~  owner.policy  ~
   =/  to=destination:t  [%dm u.owner.policy ~]
+  ?.  (available:~(. conversation-tool bowl) to)  ~
   =/  sid  (fall (~(get by identities) to) (identity:continuity to))
   =/  read  (mole |.((dm-review:messenger u.owner.policy)))
   ?~  read  ~

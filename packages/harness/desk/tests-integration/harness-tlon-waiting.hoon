@@ -12,8 +12,8 @@
 ++  message-at  ~2026.10.1..00.00.05
 ++  nest  [%chat ~nec %general]
 ++  fixture
-  ^-  state-8:t
-  =/  s=state-8:t  *state-8:t
+  ^-  state-9:t
+  =/  s=state-9:t  *state-9:t
   %=  s  owner-initialized  1  policy  [& `~nec ~ %mentions ~ ~ ~ ~]  watching  &
     activity-through  ~2026.10.1
   ==
@@ -183,6 +183,21 @@
     (ex-equal !>(open) !>(`(unit @t)``'~nec could you check the venue list?'))
   ;<  ~  bind:m  (ex-equal !>(removed) !>(`(unit @t)`~))
   (ex-equal !>(gone) !>(`(unit @t)`~))
+++  test-an-unopened-owner-dm-skips-the-history-read
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  base  (gate ~nec & & mention ~)
+  ;<  ~  bind:m  watched
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gu @ %chat @ %dm %'~nec' ~] path)  `!>(|)
+    (base path)
+  ;<  *  bind:m  (do-load adapter `!>(fixture))
+  ;<  =cage  bind:m  (got-peek /x/proactive-dm)
+  =/  read  !<((unit [sid=@t dm=(list message:pv)]) q.cage)
+  (ex-equal !>(?=(~ read)) !>(&))
 ::  The owner's DM as the review reads it: a request the owner wrote as a
 ::  reply in a thread is there beside its parent, under its own ID.
 ++  test-an-owner-request-in-a-dm-thread-is-read
@@ -218,6 +233,7 @@
   ;<  ~  bind:m
     %-  set-scry-gate
     |=  =path
+    ?:  ?=([%gu @ %chat @ %dm %'~nec' ~] path)  `!>(&)
     ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %newest %'50' %heavy %chat-paged-writs-4 ~] path)
       `!>(paged-writs)
     (base path)

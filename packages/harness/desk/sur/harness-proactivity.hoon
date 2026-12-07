@@ -43,6 +43,7 @@
       decisions=(list decision)
       holds=(list hold)
       reviewed=(unit [hash=@uvH at=@da])
+      running=$~(| ?)
       pending=(unit pending)
       due=@da
       next=@ud
