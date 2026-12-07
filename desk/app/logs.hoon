@@ -4,6 +4,7 @@
 /+  default-agent, dbug
 /=  ted-posthog    /ted/posthog
 /=  ted-send-otel  /ted/send-otel
+/=  ted-send-span  /ted/send-span
 ::
 /*  commit  %txt  /commit/txt
 ::
@@ -122,6 +123,14 @@
   ^+  cor
   ?>  =(our src):bowl
   ?+    mark  ~|(bad-mark+mark !!)
+      %log-span-1
+    ?~  otel  cor
+    ?~  volume  cor
+    =/  report  !<(span:v1:l vase)
+    =/  fard=(fyrd:khan cage)
+      [q.byk.bowl %send-span noun+!>(`[u.otel sap.bowl report])]
+    (emit %pass /send/otel [%arvo %k %fard fard])
+  ::
       %log-action-1
     =+  !<(=a-log:v1:l vase)
     ?-    -.a-log
