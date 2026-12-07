@@ -189,7 +189,10 @@
           ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] path)
       ==
     `!>(`hand-authority:adapter`[& ~])
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(`(unit @t)`~)
+  ?:  ?|  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)
+          ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)
+      ==
+    `!>(`(unit @t)`~)
   `!>(|)
 ++  load
   |=  [saved=current-state scry=$-(path (unit vase))]
@@ -1974,7 +1977,10 @@
   |=  reference=(unit @t)
   |=  =path
   ^-  (unit vase)
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(reference)
+  ?:  ?|  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)
+          ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)
+      ==
+    `!>(reference)
   (lane-scry path)
 ::  The hand stopped. A read of its reference blocks, which fails the test.
 ::

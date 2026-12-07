@@ -2438,14 +2438,14 @@
   =/  other-page
     (weld other-base /posts/newest/4/outline/channel-posts-4)
   =/  probe
-    |=  [dest=destination:t allowed=@p speaker=(unit @p)]
+    |=  [dest=destination:t allowed=@p queued=(unit @p) path-actor=(unit @p)]
     =/  n  (mare ,?)
     ^-  form:n
     =/  base-state  (with-lane (with-lane fixture ~nec other-dest) allowed dest)
     =/  ledger=state:hh  *state:hh
-    =?  observations.ledger  ?=(^ speaker)
+    =?  observations.ledger  ?=(^ queued)
       %-  my
-      ~[[0v1 ['binding' 'ev-1' (scot %p u.speaker) 'Hi' now %queued]]]
+      ~[[0v1 ['binding' 'ev-1' (scot %p u.queued) 'Hi' now %queued]]]
     =/  scries
       |=  =path
       ^-  (unit vase)
@@ -2461,14 +2461,20 @@
         `!>(*paged-posts:v9:dv)
       ((gate-over ~ ledger) path)
     ;<  *  bind:n  (load-with base-state scries)
-    ;<  =cage  bind:n  (got-peek /x/context/(identity:continuity dest)/binding)
+    =/  peek-path=path
+      ?~  path-actor  /x/context/(identity:continuity dest)/binding
+      /x/context/(identity:continuity dest)/binding/(scot %p u.path-actor)
+    ;<  =cage  bind:n  (got-peek peek-path)
     =/  got  !<((unit @t) q.cage)
     (pure:n &(?=(^ got) ?=(^ (find "Fresh note from bus" (trip u.got)))))
-  ;<  in-owner-dm=?     bind:m  (probe owner-dm ~nec ~)
-  ;<  in-guest-dm=?     bind:m  (probe guest-dm ~bus ~)
-  ;<  in-owner-chan=?   bind:m  (probe room ~nec `~nec)
-  ;<  in-guest-chan=?   bind:m  (probe room ~bus `~bus)
+  ;<  in-owner-dm=?         bind:m  (probe owner-dm ~nec ~ `~nec)
+  ;<  in-guest-dm=?         bind:m  (probe guest-dm ~bus ~ `~bus)
+  ;<  in-owner-chan=?       bind:m  (probe room ~nec `~nec ~)
+  ;<  in-guest-chan=?       bind:m  (probe room ~bus `~bus ~)
+  ::  Context Lens retry: idle queues, actor passed directly in /context path.
+  ;<  in-owner-retry=?      bind:m  (probe room ~nec ~ `~nec)
+  ;<  in-guest-retry=?      bind:m  (probe room ~bus ~ `~bus)
   %+  ex-equal
-    !>([in-owner-dm in-guest-dm in-owner-chan in-guest-chan])
-  !>([| & | &])
+    !>([in-owner-dm in-guest-dm in-owner-chan in-guest-chan in-owner-retry in-guest-retry])
+  !>([| & | & | &])
 --

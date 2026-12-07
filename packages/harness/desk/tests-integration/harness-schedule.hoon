@@ -835,7 +835,10 @@
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)
     =/  found  (~(get by lanes) (snag 5 `(list @ta)`path))
     `!>(?~(found | &(=(~nec actor.u.found) dm.u.found)))
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(`(unit @t)`~)
+  ?:  ?|  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)
+          ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)
+      ==
+    `!>(`(unit @t)`~)
   `!>(|)
 ++  tlon-lane
   |=  [actor=@p address=@t ceiling=(unit (list tool-grant:h))]
