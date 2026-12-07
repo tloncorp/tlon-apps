@@ -44,9 +44,11 @@ import { UserBugReportScreen } from '../features/settings/UserBugReportScreen';
 import ChannelScreen from '../features/top/ChannelScreen';
 import ChannelSearchScreen from '../features/top/ChannelSearchScreen';
 import { ChatDetailsScreen } from '../features/top/ChatDetailsScreen';
+import { ActivityScreen } from '../features/top/ActivityScreen';
 import { ChatVolumeScreen } from '../features/top/ChatVolumeScreen';
 import ContactsScreen from '../features/top/ContactsScreen';
 import { GroupChannelsScreen } from '../features/top/GroupChannelsScreen';
+import { ProjectPanelScreen } from '../features/top/ProjectPanelScreen';
 import MediaViewerScreen from '../features/top/MediaViewerScreen';
 import { BucketFileScreen } from '../features/top/BucketFileScreen';
 import { BucketFolderScreen } from '../features/top/BucketFolderScreen';
@@ -61,7 +63,10 @@ import { GroupSettingsStack } from './GroupSettingsStack';
 import { TopLevelTabNavigator } from './TopLevelTabNavigator';
 import { nativeHeaderPresentationOptions } from './nativeHeaderOptions';
 import type { RootStackParamList } from './types';
-import { mediaViewerScreenOptions } from './utils';
+import {
+  mediaViewerScreenOptions,
+  transparentOverlayScreenOptions,
+} from './utils';
 
 const Root = createNativeStackNavigator<RootStackParamList>();
 // Static options keep the RootStack-owned header mounted before native
@@ -114,6 +119,11 @@ function RootStackContent() {
       <Root.Screen
         name="Contacts"
         component={ContactsScreen}
+        options={nativeHeaderScreenOptions}
+      />
+      <Root.Screen
+        name="Activity"
+        component={ActivityScreen}
         options={nativeHeaderScreenOptions}
       />
 
@@ -174,6 +184,12 @@ function RootStackContent() {
         name="GroupChannels"
         component={GroupChannelsScreen}
         options={nativeHeaderScreenOptions}
+      />
+      <Root.Screen
+        name="ProjectPanel"
+        component={ProjectPanelScreen}
+        // Draws its own slide, over the channel it was opened from.
+        options={transparentOverlayScreenOptions}
       />
       <Root.Screen
         name="MediaViewer"

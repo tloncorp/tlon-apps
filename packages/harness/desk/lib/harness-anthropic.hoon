@@ -8,22 +8,38 @@
   ^-  json
   =/  messages  (need (get:w chat 'messages'))
   ?>  ?=(%a -.messages)
-  =/  system
-    %+  rap  3
-    %+  murn  p.messages
+  =/  instructions
+    (skim p.messages |=(message=json =('system' (str:w message 'role'))))
+  ::  A system message marked for the prompt cache arrives as one text part.
+  ::  Then each system message is its own block, the mark kept on its part,
+  ::  and the blocks' texts join to the string an unmarked request sends.
+  =/  blocks=(list json)
+    %+  turn  instructions
     |=  message=json
-    ?.  =('system' (str:w message 'role'))  ~
-    `(cat 3 (str:w message 'content') '\0a\0a')
+    =/  content  (need (get:w message 'content'))
+    ?.  ?=(%a -.content)
+      %-  pairs:enjs:format
+      ~[['type' %s 'text'] ['text' %s (cat 3 (str:w message 'content') '\0a\0a')]]
+    ?>  ?=([* ~] p.content)
+    (append:w i.p.content 'text' '\0a\0a')
+  =/  system=json
+    ?.  (lien instructions |=(message=json ?=([~ %a *] (get:w message 'content'))))
+      [%s (rap 3 (turn blocks |=(block=json (str:w block 'text'))))]
+    [%a blocks]
   =/  ordinary
     (skim p.messages |=(message=json !=('system' (str:w message 'role'))))
   =/  base=json
     %-  pairs:enjs:format
     :~  ['model' (need (get:w chat 'model'))]
-        ['system' %s system]
+        ['system' system]
         ['messages' %a (group (turn ordinary message))]
         ['max_tokens' (need (get:w chat 'max_tokens'))]
         ['stream' %b &]
     ==
+  =/  cache  (get:w chat 'cache_control')
+  =?  base  ?=(^ cache)  (put:w base 'cache_control' u.cache)
+  =?  base  =(`[%s 'none'] (get:w chat 'tool_choice'))
+    (put:w base 'tool_choice' (pairs:enjs:format ~[['type' %s 'none']]))
   =/  tools  (get:w chat 'tools')
   ?.  ?=([~ %a *] tools)  base
   %^  put:w  base  'tools'
@@ -42,12 +58,12 @@
   ^-  json
   =/  role  (str:w chat 'role')
   =/  content  (get:w chat 'content')
-  ::  A user message with images carries Chat Completions parts; its text
-  ::  parts are already native blocks.
+  ::  A user message with images or PDFs carries Chat Completions parts; its
+  ::  text parts are already native blocks.
   ?:  &(=('user' role) ?=([~ %a *] content))
     %-  pairs:enjs:format
     :~  ['role' %s role]
-        ['content' %a (turn p.u.content image)]
+        ['content' %a (turn p.u.content part)]
     ==
   ::  A matching continuation already contains the exact native block order.
   ?:  ?=([~ %a *] content)
@@ -80,15 +96,23 @@
   :~  ['role' %s ?:(=('tool' role) 'user' role)]
       ['content' %a blocks]
   ==
-++  image
+++  part
   |=  part=json
   ^-  json
-  ?.  =('image_url' (str:w part 'type'))  part
-  =/  url  (str:w (need (get:w part 'image_url')) 'url')
-  %-  pairs:enjs:format
-  :~  ['type' %s 'image']
-      ['source' (pairs:enjs:format ~[['type' %s 'url'] ['url' %s url]])]
-  ==
+  =/  kind  (str:w part 'type')
+  ?:  =('image_url' kind)
+    =/  url  (str:w (need (get:w part 'image_url')) 'url')
+    %-  pairs:enjs:format
+    :~  ['type' %s 'image']
+        ['source' (pairs:enjs:format ~[['type' %s 'url'] ['url' %s url]])]
+    ==
+  ?:  =('file' kind)
+    =/  url  (str:w (need (get:w part 'file')) 'file_data')
+    %-  pairs:enjs:format
+    :~  ['type' %s 'document']
+        ['source' (pairs:enjs:format ~[['type' %s 'url'] ['url' %s url]])]
+    ==
+  part
 ::  Parallel tool results belong to one user message, immediately after the
 ::  assistant's tool-use blocks. Adjacent user context follows those results.
 ::

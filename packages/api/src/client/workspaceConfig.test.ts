@@ -4,6 +4,7 @@ import {
   WorkspaceConfigWriteError,
   parseWorkspaceConfigBlob,
   readWorkspaceConfig,
+  readWorkspaceLayout,
   updateWorkspaceConfigBlob,
 } from './workspaceConfig';
 
@@ -154,5 +155,59 @@ describe('updateWorkspaceConfigBlob', () => {
     expect(() => updateWorkspaceConfigBlob(blob, (config) => config)).toThrow(
       new WorkspaceConfigWriteError(kind as 'newer' | 'foreign')
     );
+  });
+});
+
+describe('readWorkspaceLayout', () => {
+  const blob = (fields: Record<string, unknown>) =>
+    JSON.stringify({ version: 2, ...fields });
+
+  test('reads the main chat and pins', () => {
+    expect(
+      readWorkspaceLayout(
+        blob({
+          mainChat: 'chat/~zod/main',
+          pins: ['notes/~zod/a', 'heap/~zod/b'],
+        })
+      )
+    ).toEqual({
+      mainChat: 'chat/~zod/main',
+      pins: ['notes/~zod/a', 'heap/~zod/b'],
+    });
+  });
+
+  test('is the default without a config', () => {
+    const none = { mainChat: null, pins: [] };
+    expect(readWorkspaceLayout(null)).toEqual(none);
+    expect(readWorkspaceLayout(blob({ instructions: 'Be brief.' }))).toEqual(
+      none
+    );
+    expect(
+      readWorkspaceLayout(
+        JSON.stringify({ version: 3, mainChat: 'chat/~zod/main' })
+      )
+    ).toEqual(none);
+  });
+
+  test('ignores values it cannot use and leaves the rest readable', () => {
+    const bad = blob({
+      mainChat: 7,
+      pins: ['a', 3, '', 'a'],
+      instructions: 'Be brief.',
+    });
+    expect(readWorkspaceLayout(bad)).toEqual({ mainChat: null, pins: ['a'] });
+    expect(readWorkspaceConfig(bad)?.instructions).toBe('Be brief.');
+  });
+
+  test('an update elsewhere keeps the layout, and an empty pin list is dropped', () => {
+    const updated = updateWorkspaceConfigBlob(
+      blob({ mainChat: 'chat/~zod/main', pins: [] }),
+      (config) => ({ ...config, instructions: 'Be brief.' })
+    );
+    expect(JSON.parse(updated!)).toEqual({
+      version: 2,
+      mainChat: 'chat/~zod/main',
+      instructions: 'Be brief.',
+    });
   });
 });

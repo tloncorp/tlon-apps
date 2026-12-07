@@ -4,6 +4,7 @@
     runner=harness-runner
 /=  head  /app/harness
 /=  seed  /tests/harness-runner
+/=  guards  /tests/harness-failure
 |%
 ++  t0  ~2026.10.1
 ++  saved
@@ -170,10 +171,12 @@
   ;<  ~                       bind:m  (restore queued)
   ;<  *                       bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'channel']))
   ;<  stopped-state=current-state   bind:m  get-state
-  ::  Revoking the runner and reloading drops its jobs.
+  ::  Revoking the runner and reloading drops its jobs on the deferred wake,
+  ::  after sibling hands on the desk have loaded.
   =/  revoked  (owner:runner runners.queue-state 'revoke' args:seed t0)
   ?>  ?=(%& -.revoked)
   ;<  *                       bind:m  (do-load head `!>(queue-state(runners db.p.revoked)))
+  ;<  *                       bind:m  (do-arvo /runner-wake/(scot %da +(t0)) [%behn %wake ~])
   ;<  revoke-state=current-state    bind:m  get-state
   ;<  ~  bind:m
     (ex-equal !>(parked:(~(got by jobs.runners.parked-state) attempt.job)) !>(&))
@@ -377,4 +380,37 @@
   ;<  ~  bind:m  (ex-equal !>((code stale)) !>(409))
   ;<  ~  bind:m  (ex-equal !>((code future)) !>(409))
   (ex-equal !>(runners.unchanged) !>(runners.final))
+::  A connected runner's provider takes only its saved history and one tool
+::  result, so a retried request at a turn's last step reaches the runner
+::  with the no-tool choice and without the note: it ends with the result.
+::
+++  test-a-runner-request-at-the-last-step-has-the-choice-and-no-note
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  builtin-config:policy
+  =.  cfg  cfg(url 'connected://laptop', model '', tools ~)
+  =/  last  max-steps:hl
+  =/  log=(list event:h)
+    :*  [%llm-failed last 'Local agent rejected the request (500).']
+        [%llm-routed last cfg]
+        [%llm-requested last %turn]
+        %+  weld  (rounds:guards last 'current_time' 'ok')
+        `(list event:h)`~[[%config-replaced (pin:hl cfg)]]
+    ==
+  =/  initial  saved
+  =.  initial  initial(defaults cfg, sessions (my ~[['channel' [log +(last)]]]))
+  ;<  ~  bind:m  (setup initial)
+  ;<  sent=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'channel']))
+  =/  submits
+    %+  murn  sent
+    |=  c=card
+    ?.  ?=([%pass * %agent * %poke %harness-runner-request *] c)  ~
+    =/  [pass=* wire=* agent=* who=* poke=* mark=* data=vase]  c
+    `!<(request:r data)
+  ?>  ?=([* ~] submits)
+  =/  messages  (need (get:j body.i.submits 'messages'))
+  ?>  ?=(%a -.messages)
+  ;<  ~  bind:m  (ex-equal !>((get:j body.i.submits 'tool_choice')) !>(`(unit json)``[%s 'none']))
+  (ex-equal !>((str:j (rear p.messages) 'role')) !>('tool'))
 --

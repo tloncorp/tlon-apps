@@ -179,6 +179,15 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
   answer, and keeps the model settings its first answer request used (a summary
   request made before it uses the settings in force then). Its instructions and
   tool permissions are its own, copied from the defaults when it starts.
+- Zero data retention in the default model settings applies to every
+  conversation's requests, including one with model settings of its own: a
+  request requires it when the conversation's settings or the current defaults
+  have it on. A request already handed over when it changes is not recalled
+  (one held for a credential renewal, or queued for or claimed by a connected
+  runner). Turning it off does not turn it off for a conversation whose own
+  settings have it on. While it is on, a conversation whose model is not on
+  OpenRouter stops its turns unless an OpenRouter fallback can take them.
+  Asking another ship's bot does not carry the requirement to that ship.
 
 `harness/session/use-default-model` takes `{ "sessionId": "..." }` and removes
 the session's own model settings, so it uses the defaults from then on, without

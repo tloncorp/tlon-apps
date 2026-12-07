@@ -5,8 +5,8 @@
 /=  adapter  /app/harness-tlon
 |%
 ++  fixture
-  ^-  state-8:t
-  =/  s=state-8:t  *state-8:t
+  ^-  state-9:t
+  =/  s=state-9:t  *state-9:t
   s(owner-initialized 1, policy [& `~lux ~ %mentions ~ ~ ~ ~], activity-through ~2026.10.1)
 ::
 ++  head-connected
@@ -39,11 +39,13 @@
     ~
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  head-connected
   =/  params  (policy-json:policy policy.saved(allowed after))
   ;<  configured=(list card)  bind:m
     %+  do-poke  %noun
     !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `params])
-  (pure:m (acceptances loaded) (acceptances configured))
+  (pure:m (acceptances (weld loaded booted)) (acceptances configured))
 ::
 ++  acceptances
   |=  cards=(list card)

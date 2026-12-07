@@ -81,6 +81,10 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
     );
 
     const renderEmptyComponent = useCallback(() => {
+      if (ctx.emptyState && !ctx.isLoadingPosts && !ctx.loadPostsError) {
+        return ctx.emptyState;
+      }
+
       if (
         ctx.suppressEmptyState &&
         !ctx.isLoadingPosts &&
@@ -101,6 +105,7 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
     }, [
       currentUserId,
       ctx.channel,
+      ctx.emptyState,
       ctx.loadPostsError,
       ctx.isLoadingPosts,
       ctx.onPressRetryLoad,

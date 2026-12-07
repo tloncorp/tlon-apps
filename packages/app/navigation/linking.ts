@@ -22,10 +22,10 @@ export const getMobileLinkingConfig = (
             screens: {
               BotChat: 'bot',
               ChatList: 'ChatList',
-              Activity: 'activity',
               Settings: 'settings',
             },
           },
+          Activity: 'activity',
           Contacts: 'contacts',
           DM: {
             path: 'dm/:channelId/:selectedPostId?',
@@ -86,6 +86,10 @@ export const getMobileLinkingConfig = (
             parse: parsePathParams('botShip', 'taskId', 'lensId'),
           },
           Post: postScreenConfig(mode),
+          ProjectPanel: {
+            path: 'group/:groupId/channel/:channelId/panel',
+            parse: parsePathParams('channelId', 'groupId'),
+          },
           MediaViewer: 'media-viewer/:mediaType',
           ChatDetails: {
             path: 'chat-details/:chatType/:chatId',

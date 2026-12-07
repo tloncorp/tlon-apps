@@ -344,6 +344,26 @@ counts toward request estimates, and is excluded from the checkpoint source.
 Compaction capture receives a separate bounded selection of related facts for
 revision-aware deduplication; these are references, not fresh evidence.
 
+Anthropic caches only a prompt prefix that a request marks. A turn's request to
+an Anthropic model, on Anthropic's route or an `anthropic/` model on OpenRouter,
+carries up to four marks with the default 5-minute lifetime: one on the last
+system text (the skills catalog when there is one, else the system prompt); one
+on the last plain text message before the turn's reference, recalled memory and
+latest user message, as far as the next turn's request repeats this one; one
+where the previous turn's request put that mark, so the entry it wrote is read
+however many tool steps the turn took, unless more user messages arrived while
+it ran; and the request's top-level mark, which lets each tool step read what
+the step before wrote. A mark never goes on a tool
+result, a message with tool calls or an empty text. Requests to other models and
+routes carry no marks, nor do summary and memory requests. A cache write costs
+1.25 times the input price and a read about a tenth of it; both count within the
+reported prompt usage. A request still misses the cache from where its prefix
+changes: when its tools change, as they do between speakers with different
+grants in a shared channel; when skills, the model, the route or zero data
+retention routing change; on a tool step after a memory is saved or forgotten in
+that turn; on the turn after an image, which is sent as an image only while its
+message is the latest; and after compaction.
+
 A Tlon turn's reference (recent channel posts, a thread's parent and replies,
 a DM's contact line, the workspace rule in the owner's DM) is added to each
 request the same way and is not journaled in the conversation. The head reads
@@ -396,8 +416,15 @@ revision and provenance, including tombstones. Source authorization still govern
 ### Who sees a fact
 
 A conversation sees a fact when it is the owner's private conversation, when
-the fact was learned in a channel, or when the fact was learned in the same
-place. Where a fact was learned comes from its source conversation's Tlon
+the fact was learned in the same place, or when the fact was learned in a
+channel whose governing `%groups` audience (verified via `%channels` `/v5/v-channels`
+`load.net` and `perm.group`, and the group's native `/channels/can-read` gate) contains this conversation's
+audience (`reader ⊆ source`, checked live through `%harness-tlon`'s
+`/x/visible-channels/<sid>` scry; unknown, unverified, unloaded, public or
+non-admin groups fail closed, and restricted channels compare reader-role sets
+so a narrower channel can read from a wider sibling but not vice versa). Audience checks read the bot's
+local copy of `%groups`, so a ban or role change that has not yet arrived is
+not reflected until it syncs. Where a fact was learned comes from its source conversation's Tlon
 bindings: a channel address, thread included, is that channel, and a `dm/`
 address is its DM partner, thread and route reset included. A source with no
 Tlon binding, with bindings that disagree or with another hand's binding beside
