@@ -419,7 +419,7 @@ def _extract_xlsx(path: Path, doc_id: str, url: str, filename: str, content_type
                             )
                     total_bytes += sheet_bytes
                     sections.append(Section(f"sheet:{safe_name}", f"Sheet: {safe_name}", "\n".join(rows_out)))
-                    if truncated:
+                    if total_bytes >= MAX_EXTRACTED_TEXT_BYTES:
                         break
             finally:
                 wb.close()
@@ -454,6 +454,7 @@ def _extract_zip(path: Path, doc_id: str, url: str, filename: str, content_type:
         with zipfile.ZipFile(path) as zf:
             infos = [info for info in zf.infolist() if not info.is_dir()]
             if len(infos) > MAX_ZIP_ENTRIES:
+                truncated = True
                 warnings.append(f"ZIP contains {len(infos)} files; only first {MAX_ZIP_ENTRIES} listed.")
                 infos = infos[:MAX_ZIP_ENTRIES]
 
