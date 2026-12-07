@@ -61,4 +61,14 @@
         ['failure' %s (scot %uv (sham trace))]
     ==
   (~(tell logs bowl /telemetry) %error ~[leaf+"harness.agent.failed"] data)
+++  reset
+  |=  [=bowl:gall source=?(%command %acp %hosted) reset=@ud zdr=@ud]
+  ^-  card:agent:gall
+  ::  A reset spans every conversation, so it names none.
+  =/  data=log-data:l
+    :~  ['source' %s source]
+        ['conversations_reset' (numb:enjs:format reset)]
+        ['skipped_zdr' (numb:enjs:format zdr)]
+    ==
+  (~(tell logs bowl /telemetry) %info ~[leaf+"harness.models.reset"] data)
 --

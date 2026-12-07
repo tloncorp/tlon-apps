@@ -3250,7 +3250,7 @@
               ?=(^ (~(del by p.args.request) 'dryRun'))
           ==
         [~[(reply (error:hosted-auth 400 'Invalid model reset request.'))] state]
-      =/  done  (reset-models u.dry)
+      =/  done  (reset-models u.dry %hosted)
       =.  state  new.done
       [(snoc cards.done (reply (envelope:hosted-auth 200 (reset-json [reset zdr]:done)))) state]
     ?:  =('settings' action.request)
@@ -3963,7 +3963,7 @@
   =/  dry  (reset-dry-run (fall params [%o ~]))
   ?~  dry
     (acp-fail rpc '-32602' 'Expected dryRun to be a boolean')
-  =/  done  (reset-models u.dry)
+  =/  done  (reset-models u.dry %acp)
   =.  state  new.done
   (acp-respond rpc cards.done (reset-json [reset zdr]:done))
 ::  Whether a reset request's .args ask for a dry run; ~ unless dryRun is
@@ -4467,7 +4467,7 @@
         ~[[%command-completed id.input.event 'model' refused-reset:command]]
       =^  driven  state  (drive-put sid session)
       [:(weld recorded refused driven) state]
-    =/  done  (reset-models u.previewing)
+    =/  done  (reset-models u.previewing %command)
     =.  state  new.done
     =/  answer
       ?:  u.previewing  (preview-reset:command reset.done zdr.done defaults)
@@ -4595,7 +4595,7 @@
   =/  source  source.input
   ?+  -.source  |
     %hand  &(=('tlon' hand.source) (live-hand-input sid source) (session-admin sid))
-    %acp  &(?=(~ (decode:admin client.source)) =(`our.bowl actor.input) direct)
+    %acp  &(!(reserved:admin client.source) =(`our.bowl actor.input) direct)
     %poke  &(=(our.bowl ship.source) =(`our.bowl actor.input) direct)
   ==
 ::  Whether an input's speaker may change its conversation, or with .work
@@ -5995,14 +5995,17 @@
 ::  Nothing is driven: a turn under way keeps the settings it started with.
 ::  Gives how many conversations changed and how many kept their model for
 ::  zero data retention; a .dry run changes nothing and gives the same counts.
+::  An applied reset, even of nothing, is told in telemetry with its .source.
 ::
 ++  reset-models
-  |=  dry=?
+  |=  [dry=? source=?(%command %acp %hosted)]
   ^-  [reset=@ud zdr=@ud cards=(list card) new=_state]
   =|  [reset=@ud zdr=@ud batches=(list (list card))]
   =/  remaining  ~(tap by sessions)
   |-  ^-  [reset=@ud zdr=@ud cards=(list card) new=_state]
-      ?~  remaining  [reset zdr (zing (flop batches)) state]
+      ?~  remaining
+        =?  batches  !dry  [~[(reset:observe bowl source reset zdr)] batches]
+        [reset zdr (zing (flop batches)) state]
       =/  [sid=session-id:h session=session:h]  i.remaining
       =/  own  config:(play:hl log.session)
       ?-  (model-reset sid session own)

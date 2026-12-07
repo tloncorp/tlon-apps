@@ -1,7 +1,8 @@
 ::  A session without model settings of its own uses the defaults' at each
 ::  request; one with them keeps them. The full head runs against fixture
 ::  Iris responses; emitted requests are inspected, never delivered.
-/-  h=harness, hh=harness-hand, c=harness-cron, *harness-store, renew=harness-oauth, ac=acp
+/-  h=harness, hh=harness-hand, c=harness-cron, *harness-store, renew=harness-oauth, ac=acp,
+    hosted=harness-hosted, l=logs
 /+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
     command=harness-command
 /=  head  /app/harness
@@ -669,15 +670,15 @@
   ;<  ~  bind:m  (ex-equal !>(route.direct) !>(`(unit [@ud config:h])`[~ 0 (fill:hl pinned base)]))
   ;<  ~  bind:m  (ex-equal !>([prompt-pinned prompt-suffix]:direct) !>([& `'Place suffix.']))
   (ex-equal !>(total.direct) !>(`usage:h`[7 3]))
-::  A turn waiting on a tool when the reset comes finishes on the model it
-::  started on; the next turn uses the default.
-::
 ::  The body of the command answer that heads .log.
 ++  answer
   |=  log=(list event:h)
   ^-  @t
   ?>  ?=([[%command-completed *] *] log)
   body.i.log
+::  A turn waiting on a tool when the reset comes finishes on the model it
+::  started on; the next turn uses the default.
+::
 ++  test-a-turn-waiting-on-a-tool-during-a-reset-finishes-on-its-model
   %-  eval-mare
   =/  m  (mare ,~)
@@ -865,6 +866,66 @@
   ;<  ~  bind:m  (ex-equal !>((result dry)) !>((result real)))
   ;<  ~  bind:m  (ex-equal !>((reset-count dry)) !>(`(unit json)`[~ %n '8']))
   (ex-equal !>(=(sessions.after sessions.before)) !>(|))
+::  Each applied reset is told in telemetry once, with its counts and where
+::  it came from, even when it changes nothing; a preview or a dry run is
+::  not told.
+::
+++  told-resets
+  |=  cards=(list card)
+  ^-  (list log-data:l)
+  %+  murn  cards
+  |=  c=card
+  ^-  (unit log-data:l)
+  ?.  ?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] c)  ~
+  =/  report  !<(a-log:l +127.c)
+  ?.  ?=([%log [%tell *] *] report)  ~
+  ?.  =(~[leaf+"harness.models.reset"] echo.event.report)  ~
+  `data.report
+++  told
+  |=  [source=@t reset=@t zdr=@t]
+  ^-  (list log-data:l)
+  :~  :~  ['src' %s '~zod']
+          ['source' %s source]
+          ['conversations_reset' %n reset]
+          ['skipped_zdr' %n zdr]
+  ==  ==
+++  do-hosted
+  |=  [id=@t args=@t]
+  %+  do-poke  %harness-hosted
+  !>(`request:hosted`[id 'reset-models' (need (de:json:html args))])
+++  test-an-applied-reset-is-told-once-with-its-counts-and-source
+  ;:  weld
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (setup everyone)
+    ;<  previewed=(list card)  bind:m
+      (do-poke %harness-action !>(`action:h`[%send 'fresh' '/model default all']))
+    ;<  confirmed=(list card)  bind:m
+      (do-poke %harness-action !>(`action:h`[%send 'fresh' '/model default all confirm']))
+    ;<  ~  bind:m  (ex-equal !>((told-resets previewed)) !>(`(list log-data:l)`~))
+    (ex-equal !>((told-resets confirmed)) !>((told 'command' '8' '1')))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (setup everyone)
+    ;<  dry=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{"dryRun":true}')
+    ;<  real=(list card)  bind:m  (do-rpc 2 'harness/models/reset' '{}')
+    ;<  again=(list card)  bind:m  (do-rpc 3 'harness/models/reset' '{}')
+    ;<  ~  bind:m  (ex-equal !>((told-resets dry)) !>(`(list log-data:l)`~))
+    ;<  ~  bind:m  (ex-equal !>((told-resets real)) !>((told 'acp' '8' '1')))
+    (ex-equal !>((told-resets again)) !>((told 'acp' '0' '1')))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (setup everyone)
+    ;<  dry=(list card)  bind:m  (do-hosted 'dry' '{"dryRun":true}')
+    ;<  real=(list card)  bind:m  (do-hosted 'real' '{}')
+    ;<  ~  bind:m  (ex-equal !>((told-resets dry)) !>(`(list log-data:l)`~))
+    (ex-equal !>((told-resets real)) !>((told 'hosted' '8' '1')))
+  ==
 ::  Zero data retention is required of a request when the conversation's
 ::  settings or the current defaults ask for it, wherever the request is
 ::  issued. What the conversation stores does not change.
