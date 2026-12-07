@@ -1539,7 +1539,9 @@
   %+  close-browser-entry  id
   ?:  cancelled
     'Wallet request is closed. Check wallet_status or payment_status before continuing.'
-  (wallet-uncertain request.receipt)
+  ?:  =('browser_connect_wallet' name.call.request.receipt)
+    'Stripe Link cancellation was not confirmed. Check wallet_status before continuing.'
+  'Payment cancellation was not confirmed. Check payment_status with the original request_key before continuing.'
 ::
 ++  browser-response
   |=  [id=@uv deadline=@t response=client-response:iris]
@@ -1612,7 +1614,7 @@
     (prepare-browser-entry id u.configured input)
   ?~  body  (close-browser-entry id 'error: secure form preparation was not confirmed')
   =/  prepared  (mole |.((prepare-reply:browser session.input local.phase.u.entry selected.input u.body)))
-  ?~  prepared  (close-browser-entry id 'error: could not prepare secure entry; inspect the selected fields')
+  ?~  prepared  (close-browser-entry id (prepare-error:browser u.body))
   %:  post-browser-entry  id  to.u.lane  [%form result-url.u.prepared]
     ?:  ?=(%saved -.selected.input)
       'Your bot needs approval to use a saved login. Review it in Messenger.'
@@ -1644,7 +1646,11 @@
   |=  request=tool-request:ad
   ?:  =('browser_connect_wallet' name.call.request)
     'Stripe Link connection was not confirmed. Check wallet_status before trying again.'
-  'Payment request was not confirmed. Check payment_status with the original request_key.'
+  %+  rap  3
+  :~  'Payment request was not confirmed. Check payment_status with the original request_key. '
+      'If the card is missing and status is review or not_found, repeat browser_request_payment '
+      'in the same live session with the same request_key and identical arguments.'
+  ==
 ::
 ++  finish-wallet
   |=  [id=@uv request-id=@t outcome=@t]

@@ -103,7 +103,7 @@
   =/  expected
     ?:  confirmed
       'Wallet request is closed. Check wallet_status or payment_status before continuing.'
-    'Stripe Link connection was not confirmed. Check wallet_status before trying again.'
+    'Stripe Link cancellation was not confirmed. Check wallet_status before continuing.'
   (ex-equal !>(body.receipt) !>(expected))
 ++  test-wallet-cancellation-settles-only-after-kernel-confirms
   (eval-mare (cancel-result &))

@@ -44,6 +44,26 @@
     (expect !>(=(~ (mole |.((session-card:browser 'other-cart' | body))))))
   ==
 ::
+++  test-unsupported-field-offers-live-control-for-the-same-session
+  =/  response
+    |=  [failed=@t code=@t reason=@t]
+    %-  rap
+    :*  3
+        '{"jsonrpc":"2.0","id":1,"result":{"isError":'  failed
+        ',"structuredContent":{"error":{"code":"'  code  '","message":"'  reason  '"}}}}'
+        ~
+    ==
+  =/  generic  'error: could not prepare secure entry; inspect the selected fields'
+  ;:  weld
+    %+  expect-eq
+      !>('error: secure entry supports login and verification fields. Offer browser_share with the same session_id so the owner can enter this field.')
+    !>((prepare-error:browser (response 'true' 'steel_error' 'unsupported_field')))
+    (expect-eq !>(generic) !>((prepare-error:browser (response 'true' 'steel_error' 'other private reason'))))
+    (expect-eq !>(generic) !>((prepare-error:browser (response 'true' 'other' 'unsupported_field'))))
+    (expect-eq !>(generic) !>((prepare-error:browser (response 'false' 'steel_error' 'unsupported_field'))))
+    (expect-eq !>(generic) !>((prepare-error:browser 'invalid response')))
+  ==
+::
 ++  test-private-result-projection
   =/  result  (outcome:browser '{"status":"filled","submitted":false,"private":"synthetic-secret"}')
   %+  expect-eq

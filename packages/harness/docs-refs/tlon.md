@@ -1948,6 +1948,13 @@ In the owner's DM, `browser_share` takes a live `session_id` and posts an
 owner can take control and hand it back in the viewer, then ask the bot to
 continue in the DM. The bot uses the same session to inspect the page again.
 
+If the initial payment request loses its response, the bot can look up
+`payment_status` by the original key. If the card is missing and the request
+is awaiting review or the key was not found, repeating `browser_request_payment`
+with the same live session, key, and arguments lets Harness deliver the card.
+If Kernel rejects a secure-entry field as unsupported, the bot can offer the
+owner the same browser session for manual entry.
+
 For a trusted ship, adding a browser grant preserves its running conversation
 and admission cutoff. Removing the grant still stops its work. Peer access
 reports omit browser grants for ships other than the owner.

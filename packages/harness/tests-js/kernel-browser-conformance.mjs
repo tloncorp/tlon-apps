@@ -93,13 +93,26 @@ const browse = [
   { id: 'share-cart', call: () => tool('share-cart', share, { session_id: sessionId }),
     check: (value) => assert.match(value, /^Open browser card sent/) },
 ]
+const requestCheckoutApproval = (id) => tool(id, requestPayment, {
+  arguments: JSON.stringify({ ...purchase, session_id: sessionId }),
+})
 const checkout = [
   { id: 'inspect-cart', call: () => invoke('inspect-cart', execute, {
     session_id: sessionId, code: "return await page.locator('main').innerText();",
   }), check: (value) => assert.equal(result(value).content[0].text, `${book}: ${ownerNote}`) },
-  { id: 'approve', call: () => tool('approve', requestPayment, {
-    arguments: JSON.stringify({ ...purchase, session_id: sessionId }),
-  }), check: (value) => {
+  { id: 'request-payment', call: () => requestCheckoutApproval('request-payment'),
+    check: (value) => {
+      assert.match(value, /payment_status.*original request_key/)
+      assert.match(value, /browser_request_payment.*same request_key.*identical arguments/)
+    } },
+  { id: 'find-payment', call: invoke('find-payment', walletStatus, { request_key: purchase.request_key }),
+    check: (value) => {
+      const recovered = result(value).structuredContent
+      assert.equal(recovered.request_id, paymentId)
+      assert.equal(recovered.status, 'review')
+      assert.equal(recovered.owner_action_required, true)
+    } },
+  { id: 'approve', call: () => requestCheckoutApproval('approve'), check: (value) => {
     assert.ok(paymentApproved)
     assert.match(value, /approved/)
     assert.ok(value.includes(paymentId))
@@ -221,11 +234,15 @@ function kernel(request) {
   assert.equal(request.method, 'tools/call')
   const { name, arguments: args } = request.params
   const reply = (text, structuredContent) => ({ content: [{ type: 'text', text }], structuredContent })
-  if (name === payment || (name === walletStatus && args.request_id === paymentId)) {
+  if (name === payment || (name === walletStatus && (args.request_id === paymentId || args.request_key === purchase.request_key))) {
     if (name === payment) {
-      assert.equal(state, 'handed-back')
       assert.deepEqual(args, { ...purchase, session_id: fixtureHandle })
-      state = 'payment-requested'
+      assert.ok(state === 'handed-back' || state === 'payment-found-by-key')
+      state = state === 'handed-back' ? 'payment-requested' : 'payment-recovered'
+    } else if (args.request_key) {
+      assert.deepEqual(args, { request_key: purchase.request_key })
+      assert.equal(state, 'payment-requested')
+      state = 'payment-found-by-key'
     }
     return reply('Fixture payment status', { kind: 'payment', session_id: fixtureHandle, request_id: paymentId,
       status: paymentApproved ? 'ready' : 'review', owner_action_required: !paymentApproved, payment_source: 'link' })
@@ -233,7 +250,7 @@ function kernel(request) {
   if (name === fill) {
     assert.ok(paymentApproved)
     assert.equal(args.request_id, paymentId)
-    assert.equal(state, 'payment-requested')
+    assert.equal(state, 'payment-recovered')
     state = 'filled'
     return reply('Fixture payment fields filled', { fill_status: 'completed' })
   }
@@ -341,7 +358,13 @@ const server = createServer(async (req, res) => {
     const body = JSON.parse(raw)
     if (req.url === '/kernel/mcp') {
       assert.ok(req.headers['x-api-key'] === fixtureKey, 'MCP request uses the configured key')
+      const losePaymentReply = body.params.name === payment && state === 'handed-back'
       const envelope = JSON.stringify({ jsonrpc: '2.0', id: body.id, result: kernel(body) })
+      if (losePaymentReply) {
+        // Kernel created the request, but the gateway lost the upstream response.
+        res.writeHead(502)
+        return res.end()
+      }
       if (body.method === 'tools/call') {
         res.setHeader('content-type', 'text/event-stream')
         return res.end(`event: message\ndata: ${envelope}\n\n`)
@@ -407,7 +430,7 @@ async function dmAndWait(actor, isDone) {
       assert.equal(walletResumed, 0)
       walletConnected = true
     }
-    if (actor.startsWith('checkout') && !paymentApproved && state === 'payment-requested') {
+    if (actor.startsWith('checkout') && !paymentApproved && state === 'payment-recovered') {
       const cards = browserCards(replies, 'browser-wallet')
       if (cards.length) {
         assert.deepEqual(cards, [{ type: 'browser-wallet', version: 1, requestId: paymentId }])
@@ -451,11 +474,12 @@ try {
   state = 'handed-back'
   const expectedCalls = ['tools/list', 'tools/list', create, execute, screenshot, screenshot, prepare, execute, prepare]
   assert.deepEqual(calls, expectedCalls)
-  await dmAndWait('checkout: I handed the cart back. Please complete checkout.', `Order confirmed: ${orderNumber}`)
+  const checkoutReplies = await dmAndWait('checkout: I handed the cart back. Please complete checkout.', `Order confirmed: ${orderNumber}`)
+  assert.deepEqual(browserCards(checkoutReplies, 'browser-wallet'), [{ type: 'browser-wallet', version: 1, requestId: paymentId }])
   assert.ok(submitted)
   const paymentCalls = calls.slice(expectedCalls.length)
-  assert.ok(paymentCalls.includes(walletStatus))
-  assert.deepEqual(paymentCalls.filter(name => name !== walletStatus), [execute, payment, fill, execute, execute, release])
+  assert.deepEqual(paymentCalls.slice(0, 4), [execute, payment, walletStatus, payment])
+  assert.deepEqual(paymentCalls.slice(4).filter(name => name !== walletStatus), [fill, execute, execute, release])
   expectedCalls.push(...paymentCalls)
   assert.equal(resumed, 1)
   await dmAndWait('connect', `${marker}-done-released`)

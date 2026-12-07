@@ -9,8 +9,9 @@ Respect explicit limits such as stopping before purchase.
 Ask about unresolved choices. Group missing ordinary checkout details in
 one question where possible, then continue after the answer. Contact email,
 shipping address, and delivery preferences can be filled with ordinary
-browser tools. Use secure entry for a login identifier or private detail.
-Keep card numbers and verification codes out of chat.
+browser tools. Use secure entry for login fields and verification codes.
+For other private fields, offer `browser_share` so the owner can enter the
+value on the live page. Keep card numbers and verification codes out of chat.
 
 ## Choose the payment method
 
@@ -34,10 +35,17 @@ unique `request_key`. Keep the same browser and key for this attempt.
 Harness sends the Messenger card and waits. Use `payment_cancel` to
 abandon an unfilled request.
 
-If the request times out, check `payment_status` by the original key.
-Do not create another request while its state is uncertain. After the
-owner approves, check status by the returned request ID and proceed on
-`ready`. Recheck merchant, items, total, method, and destination against
+If the initial request times out or its result is lost, check `payment_status`
+with the original `request_key`. This lookup reads the receipt. If the owner
+has no card and the status is `review` or the key is `not_found`, repeat
+`browser_request_payment` with the same live `session_id`, the original
+`request_key`, and identical checkout arguments. Kernel reuses any request
+it already created, and Harness can then send the card. If that retry also
+loses its response, check the status and report what is known. After the
+session ends, use the key only to look up the outcome.
+
+After the owner approves, check status by the returned request ID and proceed
+on `ready`. Recheck merchant, items, total, method, and destination against
 the approval. Changed terms require a fresh approval.
 
 For a site-saved method, use the selected method directly. For Link, use

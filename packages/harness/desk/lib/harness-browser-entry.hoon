@@ -94,14 +94,34 @@
   ?>  =(session (str:w details 'session_id'))
   details
 ::
-++  mcp-details
+++  mcp-result
   |=  body=@t
   ^-  json
   =/  reply  (rpc:mcp body)
-  ?>  &(=(`[%n '1'] (get:w reply 'id')) =('2.0' (str:w reply 'jsonrpc')))
-  =/  result  (need (get:w reply 'result'))
+  ?>  =('2.0' (str:w reply 'jsonrpc'))
+  (need (get:w reply 'result'))
+::
+++  mcp-details
+  |=  body=@t
+  ^-  json
+  =/  result  (mcp-result body)
   ?>  !=(`[%b &] (get:w result 'isError'))
   (need (get:w result 'structuredContent'))
+::
+++  prepare-error
+  |=  body=@t
+  ^-  @t
+  =/  unsupported
+    %-  mole
+    |.
+    =/  result  (mcp-result body)
+    ?>  =(`[%b &] (get:w result 'isError'))
+    =/  details  (need (get:w result 'structuredContent'))
+    =/  err  (need (get:w details 'error'))
+    &(=('steel_error' (str:w err 'code')) =('unsupported_field' (str:w err 'message')))
+  ?:  =(`& unsupported)
+    'error: secure entry supports login and verification fields. Offer browser_share with the same session_id so the owner can enter this field.'
+  'error: could not prepare secure entry; inspect the selected fields'
 ::
 ++  approval-required
   |=  [session=@t body=@t]
