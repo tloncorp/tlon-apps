@@ -2474,7 +2474,9 @@
   ::  Context Lens retry: idle queues, actor passed directly in /context path.
   ;<  in-owner-retry=?      bind:m  (probe room ~nec ~ `~nec)
   ;<  in-guest-retry=?      bind:m  (probe room ~bus ~ `~bus)
+  ::  Path actor wins over an owner message queued behind a guest turn.
+  ;<  in-guest-ahead=?      bind:m  (probe room ~bus `~nec `~bus)
   %+  ex-equal
-    !>([in-owner-dm in-guest-dm in-owner-chan in-guest-chan in-owner-retry in-guest-retry])
-  !>([| & | & | &])
+    !>([in-owner-dm in-guest-dm in-owner-chan in-guest-chan in-owner-retry in-guest-retry in-guest-ahead])
+  !>([| & | & | & &])
 --

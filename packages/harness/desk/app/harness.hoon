@@ -4513,15 +4513,10 @@
     ?.  &(?=(%hand -.source) =('tlon' hand.source))  references
     ?^  (for-session:schedule-lib schedules sid)  references
     ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  references
-    =/  actor-seg=(unit @ta)
-      ?^  actor.input.event  `(scot %p u.actor.input.event)
-      (bind (slaw %p actor.source) |=(p=@p (scot %p p)))
-    =/  context-path=path
-      ?~  actor-seg
-        /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/noun
-      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/[u.actor-seg]/noun
     =/  reference
-      .^((unit @t) %gx context-path)
+      .^  (unit @t)  %gx
+        /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/[actor.source]/noun
+      ==
     ?~  reference  references
     ?:  (gth (met 3 u.reference) 12.288)  references
     (~(put by references) sid [id.input.event u.reference])
