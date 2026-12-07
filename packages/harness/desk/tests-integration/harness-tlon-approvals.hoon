@@ -155,6 +155,8 @@
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m  (set-scry-gate (scries events))
   ;<  *  bind:m  (do-load adapter `!>(saved))
+  ;<  ~  bind:m  head-connected
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   head-connected
 ::  Load .saved at .now, then deliver .events through Activity catch-up.
 ::
@@ -1056,10 +1058,12 @@
   ;<  ~  bind:m  (set-scry-gate (scries *stream:v10:a))
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  head-connected
   ;<  woken=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  granted=vase  bind:m  get-save
   ;<  ~  bind:m  (ex-equal !>((open !<(state-9:t granted))) !>(`(set [@p place:t])`~))
-  (ex-equal !>((weld (rsvps loaded) (rsvps woken))) !>(`(list [@p ?])`~[[~dev &] [~dev &]]))
+  (ex-equal !>((weld (rsvps (weld loaded booted)) (rsvps woken))) !>(`(list [@p ?])`~[[~dev &] [~dev &]]))
 ::  Before expiry, only the tool's own cleanup can close the request.
 ::
 ++  test-accepting-an-invitation-before-its-request-expires-closes-it-and-declines-nothing
@@ -2188,7 +2192,8 @@
     %-  jab-bowl
     |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6])))
   ;<  ~  bind:m  (set-scry-gate (scries events))
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(asked))
+  ;<  *  bind:m  (do-load adapter `!>(asked))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  =vase  bind:m  get-save
   =/  s  !<(state-9:t vase)
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:asked))
@@ -2725,7 +2730,8 @@
     %-  jab-bowl
     |=(b=bowl b(wex (~(put by wex.b) [/activity ~zod %activity] [& /v6])))
   ;<  ~  bind:m  (set-scry-gate (scries events))
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(asked))
+  ;<  *  bind:m  (do-load adapter `!>(asked))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   %+  ex-equal  !>((answered caz))
   !>  ^-  (list [@t @t])
   :~  :-  'dm/~nec'

@@ -35,6 +35,9 @@
 /+  paths=harness-tlon-paths
 /+  observe=harness-observe
 /+  lens-codec=harness-tlon-lens
+/+  audience=harness-tlon-audience
+/+  workspace-context=harness-tlon-workspace-context
+/+  recent-context=harness-tlon-recent
 /+  browser=harness-browser-entry
 /+  workspace-plan=harness-tlon-workspace-plan, group-policy=harness-tlon-group-policy,
     conversation-tool=harness-tlon-conversation-tool, group-tool=harness-tlon-group-tool
@@ -60,21 +63,22 @@
   ++  on-init
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
+    ::  Boot runs on a next-tick wake so no peer agent is scried during load.
     =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~], watching |, activity-through now.bowl)
-    =.  state  initialize-owner:cor
-    =^  cards  state  abet:boot:refresh-peers:due
-    [cards this]
+    [[%pass /boot %arvo %b %wait +(now.bowl)]~ this]
   ++  on-save  !>(state)
   ++  on-load
     |=  old=vase
     =.  state  (load:migration old)
-    =.  state  initialize-owner:cor
     =?  watching  !enabled.policy  |
     =/  engine  (retire-dropped:cor (dropped:migration old))
     =^  cards  state
       ::  A saved timestamp is not evidence of a surviving Behn subscription.
-      ::  Maintenance gets fresh actual deadlines.
-      abet:boot:refresh-peers:retire-uploads:reset-wake:engine
+      ::  Maintenance gets fresh local deadlines, and boot runs on a next-tick
+      ::  wake so no peer agent is scried while a desk upgrade is still loading.
+      =/  done  schedule-local:retire-uploads:reset-wake:engine
+      =.  done  (emit:done [%pass /boot %arvo %b %wait +(now.bowl)])
+      [(flop cards.done) state.done]
     [cards this]
   ++  on-poke
     |=  [=mark =vase]
@@ -135,6 +139,10 @@
       ``noun+!>((browser-owner:cor i.t.t.path))
         [%x %context @ @ ~]
       ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path))
+        [%x %visible-channels @ ~]
+      ``noun+!>((visible-channels:cor i.t.t.path))
+        [%u %visible-channels @ ~]
+      ``loob+!>(&)
     ==
   ::
   ++  on-agent
@@ -215,6 +223,10 @@
     ?:  &(?=([%hello @ @ @ ~] wire) ?=([%behn %wake *] sign))
       =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
       =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
+      [cards this]
+    ?:  &(?=([%boot ~] wire) ?=([%behn %wake *] sign))
+      =.  state  initialize-owner:cor
+      =^  cards  state  abet:boot:refresh-peers:cor
       [cards this]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
@@ -926,13 +938,20 @@
   cor(wake ~)
 ::
 ++  schedule
+  (schedule-at &(enabled.policy !head-live) lease-renewal)
+::  +schedule-local: arm maintenance from local state alone, without scrying
+::
+++  schedule-local
+  (schedule-at | ~)
+::
+++  schedule-at
+  |=  [head-retry=? renew=(unit @da)]
   ^+  cor
   ::  Presence leases, tool timeouts and watch recovery need clocks.
   ::  Head invalidations and receipts drive message delivery.
   =/  deadline
-    ?:  &(enabled.policy !head-live)  `(add now.bowl ~s5)
+    ?:  head-retry  `(add now.bowl ~s5)
     (deadline:clock now.bowl state)
-  =/  renew  lease-renewal
   =?  deadline  ?&(?=(^ renew) |(?=(~ deadline) (lth u.renew (need deadline))))
     renew
   ?:  =(deadline wake)  cor
@@ -2533,6 +2552,95 @@
   =/  authority  (speaker-authority sid `speaker)
   &(live.authority ?=(~ ceiling.authority))
 ::
+++  audience-scope
+  ^-  (unit scope:audience)
+  =/  gr=(unit groups:v11:gv)  project-groups
+  ?~  gr  ~
+  ?:  =(~ u.gr)
+    `[u.gr |=(nest:gv ~) |=(flag:gv ~)]
+  =/  read-path  ~(. paths [our now]:bowl)
+  =/  chans=v-channels:v10:dv
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
+    .^(v-channels:v10:dv %gx v-channels:read-path)
+  =/  owner-of
+    |=  =nest:gv
+    ^-  (unit flag:gv)
+    ?.  ?=(?(%chat %diary %heap) p.nest)  ~
+    ?.  (loaded:membership nest chans)  ~
+    =/  chan  (~(get by chans) [p.nest p.q.nest q.q.nest])
+    ?~  chan  ~
+    `group.perm.u.chan
+  =/  gate-of
+    |=  =flag:gv
+    ^-  (unit $-([@p nest:gv] ?))
+    ?.  .^(? %gu (group-exists:read-path flag))  ~
+    `.^($-([@p nest:gv] ?) %gx (group-can-read:read-path flag))
+  `[u.gr owner-of gate-of]
+::
+++  visible-channels
+  |=  sid=@t
+  ^-  (set [@t @p @t])
+  =/  lane  (~(get by lanes) sid)
+  ?~  lane  ~
+  =/  sc  audience-scope
+  ?~  sc  ~
+  (visible-channels:audience our.bowl u.sc (from-destination:audience to.u.lane))
+::
+++  recent-activity
+  |=  [sc=scope:audience reader=surface:audience]
+  ^-  (unit @t)
+  =/  seen=(set surface:audience)  (silt ~[reader])
+  =/  targets=(list surface:audience)  ~
+  =/  all-lanes=(list lane:t)  ~(val by lanes)
+  =.  targets
+    |-
+    ?~  all-lanes  targets
+    ?:  (gte (lent targets) 12)  targets
+    =/  surf  (from-destination:audience to.i.all-lanes)
+    ?:  (~(has in seen) surf)  $(all-lanes t.all-lanes)
+    =.  seen  (~(put in seen) surf)
+    ?.  (audience-contains:audience our.bowl sc reader surf)
+      $(all-lanes t.all-lanes)
+    $(all-lanes t.all-lanes, targets [surf targets])
+  ?~  targets  ~
+  =/  has-chat  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)
+  =/  has-chan  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+  =/  candidates=(list candidate:recent-context)
+    %+  murn  targets
+    |=  surf=surface:audience
+    ^-  (unit candidate:recent-context)
+    ?-  -.surf
+        %dm
+      ?.  has-chat  ~
+      ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/dm/(scot %p who.surf))  ~
+      =/  found  (load:~(. history-read bowl) [%dm who.surf ~] ~ 4)
+      `[surf (murn rows.found |=(r=row:history-page message.r))]
+    ::
+        %channel
+      ?.  has-chan  ~
+      ?.  ?=(?(%chat %diary %heap) p.nest.surf)  ~
+      =/  cnest=nest:dv  [p.nest.surf p.q.nest.surf q.q.nest.surf]
+      ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 cnest))  ~
+      =/  found  (load:~(. history-read bowl) [%channel cnest ~] ~ 4)
+      `[surf (murn rows.found |=(r=row:history-page message.r))]
+    ==
+  (render:recent-context now.bowl our.bowl sc reader candidates nickname:messenger)
+::
+++  join-sections
+  |=  parts=(list (unit @t))
+  ^-  (unit @t)
+  =/  present=(list @t)
+    %+  skim  (murn parts |=(u=(unit @t) u))
+    |=(part=@t (lte (met 3 part) 12.288))
+  ?~  present  ~
+  =/  acc=@t  i.present
+  =/  rest=(list @t)  t.present
+  |-
+  ?~  rest  `acc
+  =/  next=@t  (rap 3 acc '\0a\0a' i.rest ~)
+  ?:  (gth (met 3 next) 12.288)  $(rest t.rest)
+  $(rest t.rest, acc next)
+::
 ++  turn-context
   |=  [sid=@t binding=@t]
   ^-  (unit @t)
@@ -2550,8 +2658,8 @@
   ?~  rules  reference
   ?~  reference  rules
   =/  both  (rap 3 u.rules '\0a\0a' u.reference ~)
-  ::  The head drops a reference over 8,192 bytes whole.
-  ?:((gth (met 3 both) 8.192) reference `both)
+  ::  The head drops a reference over 12,288 bytes whole.
+  ?:((gth (met 3 both) 12.288) reference `both)
 ::  +project-rules: the rules of the workspace .nest is in, for a
 ::  conversation holding the tool they speak of
 ::
@@ -2625,27 +2733,49 @@
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
-    ::  The head reads this when it admits a turn's input, by when the tap's
-    ::  job here may be gone and only the head's queued or running input
-    ::  holds it.
-    ?.  &(?=(~ parent.to) (actor-owner who.to))  contact
-    ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
-            (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
-        ==
-      contact
-    ?~  contact  `rule:workspace-plan
-    `(rap 3 rule:workspace-plan '\0a\0a' u.contact ~)
+    ::  Keep unasked third-party channel text out of owner-authorized DM turns.
+    ?:  (actor-owner who.to)
+      ?.  ?=(~ parent.to)  contact
+      ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
+              (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
+          ==
+        contact
+      (join-sections ~[`rule:workspace-plan contact])
+    =/  sc=(unit scope:audience)  audience-scope
+    =/  recent=(unit @t)
+      ?~  sc  ~
+      (recent-activity u.sc (from-destination:audience to))
+    (join-sections ~[contact recent])
+  =/  owner-speaking=?
+    ?|  (lien waiting |=(=input:t (actor-owner actor.input)))
+        %+  lien  open
+        |=  =observation:hh
+        =/  who  (slaw %p actor.observation)
+        &(?=(^ who) (actor-owner u.who))
+    ==
+  =/  sc=(unit scope:audience)  audience-scope
+  =/  recent=(unit @t)
+    ?:  owner-speaking  ~
+    ?~  sc  ~
+    (recent-activity u.sc (from-destination:audience to))
+  =/  ws=(unit @t)
+    ?~  sc  ~
+    (render:workspace-context our.bowl owner.policy u.sc nest.to)
   ::  A removed channel or parent is an ordinary miss, not a failed scry that
   ::  can prevent the original human input from being admitted by the head.
-  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
-    ~
-  ::  Room for the waiting messages, which the reference leaves out.
-  =/  count  (min 65 (add ?~(parent.to 20 8) ~(wyt in events)))
-  ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
-    ~
-  =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
-  ?~  found  ~
-  (render parent.u.found rows.u.found)
+  =/  base=(unit @t)
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+      ~
+    ::  Room for the waiting messages, which the reference leaves out.
+    =/  count  (min 65 (add ?~(parent.to 20 8) ~(wyt in events)))
+    ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
+      ~
+    =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
+    ?~  found  ~
+    (render parent.u.found rows.u.found)
+  ::  A thread without its native parent has nothing to anchor its replies.
+  ?:  &(?=(^ parent.to) ?=(~ base))  ~
+  (join-sections ~[base ws recent])
 ::
 ++  route-ready
   |=  sid=@t

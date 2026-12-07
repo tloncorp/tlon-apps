@@ -312,7 +312,9 @@ runs, and a closing line in the DM, the conversation that scheduled it.
 ### Group Notes, bulk imports and diary migration
 
 `create_notebook(title, group?, readers?)` creates either a private standalone
-notebook or a native group-linked Notes channel. Group creation requires live
+notebook or a native group-linked Notes channel. In a group channel, a request
+for a notebook defaults to that channel's group unless the user names another
+group or asks for a personal standalone notebook. Group creation requires live
 group-admin authority. `readers` is a JSON-array string of existing group role
 IDs; `[]` means all group members. Native Notes assigns the notebook flag and registers the channel.
 `create_channel(group, title, kind="notes", readers?)` is an alias; omit `name`
@@ -458,6 +460,19 @@ model settings again, including later changes, while preserving instructions,
 history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
+**Zero data retention**, when on in the defaults, applies to every conversation,
+including one whose model was set with `/model`. `/status` and `/model` show
+whether the next request uses it: `off`, `on (default)`, `on (this
+conversation)` or `on` when both ask for it. While it is on, `/model <id>`
+and `/model <provider>/<id>` refuse a model whose provider, the current one or
+the one named, is not OpenRouter, and a
+conversation whose model is on another provider gets a reply saying that its
+model cannot use zero data retention, and that the owner can switch the
+conversation's model with `/model` or change the privacy setting. When
+OpenRouter answers that no provider for the model offers zero data retention,
+the reply says so, with the same advice. `/model default` says when it turns
+off zero data retention a conversation had on itself.
+
 Replies describe provider failures without exposing raw errors publicly.
 After 48 model turns without an answer, the model is asked once more to answer
 from what it has gathered, without tools, and to say what is unfinished; that
@@ -484,8 +499,10 @@ See [work commands](work-control.md).
 ### Shared memory
 
 Relevant durable facts are recalled automatically. A fact learned in a
-channel is seen everywhere; one learned in a DM, only in that DM and the
-owner's DM, except that the owner's general preferences are recalled
+channel is seen in that channel, the owner's DM, and other conversations whose
+`%groups` audience is contained in that channel's audience (unknown or public
+groups and restricted channels fail closed); one learned in a DM stays in that
+DM and the owner's DM, except that the owner's general preferences are recalled
 everywhere. Use `/remember preference Keep replies short.` to save a fact,
 `/memory [query]` to inspect memories, and `/forget preference` to forget one.
 Use `/memory off` for a conversation that should neither recall nor capture
@@ -556,11 +573,31 @@ subagents, schedules and a head Retry get no reference; a Lens retry is a new
 input and gets one. A conversation on a connected runner's route gets none,
 since the runner's provider needs each request to begin with the one before
 it. The snapshot records destination, message
-IDs, ships, timestamps and clipped text. It never reads another actor's Harness
+IDs, ships, timestamps and clipped text (including v1 `file`, `video` and
+`voicememo` transcript lines from each message's `blob`). It never reads another actor's Harness
 log or notes, and it grants no execution authority. Its encoded budget is 6 KB;
 each message has the history reader's 800-byte text limit. A snapshot over
 budget omits its oldest messages. Commands do not retrieve or interpret this
-material. DMs receive no automatic cross-message context.
+material.
+
+Channel turns also carry a workspace context block naming the verified
+governing group (`flag` and title from `%channels` `perm.group`), the current
+channel, open sibling channels (restricted siblings with non-empty `readers`
+are omitted entirely), and any matching per-group bot instructions from the
+group's v2 `workspaceConfig` `blob` when the group is hosted by this ship or
+its configured owner and `bot` names this ship. Channel and non-owner DM turns
+append a bounded (2,500-byte, 24-hour) summary of recent posted messages from
+other ships in other Tlon conversations whose audience contains the current
+conversation's audience (`reader ⊆ source`; public, unknown, unverified,
+unloaded or non-admin groups fail closed, and restricted channels compare
+reader-role sets so a narrower channel can read from a wider sibling but not
+vice versa). Owner-authorized turns (owner DMs and channel turns spoken by the
+owner) omit this recent-activity block so unasked third-party channel text does
+not enter owner-authorized turns. Audience checks read
+the bot's local copy of `%groups`, so a ban or role change that has not yet
+arrived is not reflected until it syncs. Sections are composed within the
+head's 12,288-byte turn-reference limit so optional sections never displace the
+current conversation's history.
 
 In a workspace channel the reference begins with the workspace's rules. Every
 group is a workspace: the app opens it on a main chat and keeps its other channels
@@ -578,7 +615,7 @@ gone, restricted or not a chat falls back to the first open chat in the group's
 order; a workspace with no open chat has no rules.
 
 The rules are part of the reference, so they grant nothing. They are at most 1,500
-bytes: the head drops a reference over 8,192 bytes whole, and together with the
+bytes: the head drops a reference over 12,288 bytes whole, and together with the
 recent messages they fit. The two channel lists get whatever room the rest leaves,
 two thirds to the other channels and the rest to the pins, ending with "and N more"
 when they run out. They go to channel and thread conversations that hold the
@@ -1415,8 +1452,8 @@ approval commands above, with these differences.
   notebook or gallery it stays unposted.
 - A failure on a mention, or on another message the bot answers in a
   channel, is posted there unless only the owner can fix it: an
-  authentication, credits, permission, model, request-format, compaction or
-  unknown failure. When an owner is set, the hand withholds such a notice
+  authentication, credits, permission, model, request-format, compaction,
+  zero data retention or unknown failure. When an owner is set, the hand withholds such a notice
   from the channel, abandons it with the reason "The failure notice was
   withheld from the channel.", and tells the owner by DM:
   `⚠️ A request from ~ship in chat/~host/name failed.` and the failure text,
@@ -1425,11 +1462,12 @@ approval commands above, with these differences.
   until the owner acts, so the owner is told of it at most once per kind for
   the whole bot per six hours: inside that window the same kind in any
   channel or thread is withheld and nobody is told, while another of these
-  kinds is told on its own. For a request-format, compaction or unknown
-  failure the owner is told at most once per channel per fifteen minutes,
-  and a thread shares its channel's window; inside it, a further such
-  failure there is withheld and nobody is told. Neither rule's window holds
-  the other's. Each window counts from the activity entry `failure-notice`
+  kinds is told on its own. For a request-format, compaction, zero data
+  retention or unknown failure the owner is told at most once per channel per
+  fifteen minutes, and a thread shares its channel's window; inside it, a
+  further such failure there is withheld and nobody is told. Neither rule's
+  window holds the other's. Each window counts from the activity entry
+  `failure-notice`
   and lasts only as long as the feed keeps that entry, so on a busy bot it
   can end early. The entry is written when the DM is sent, so a DM that
   Messenger rejects still spends the window; the rejection is logged and
@@ -1818,6 +1856,15 @@ abandons unsent records why in its dispatch entry before the abandonment is sent
 in the same event as any DM to the owner, so recovery sends the abandonment again
 with the same reason and never a second DM. Claimed or uncertain
 ledger records block their destination even if this adapter has no cached entry.
+
+On install (`on-init`) and desk upgrade (`on-load`), `%harness-tlon` performs no
+scries. `on-load` migrates state, retires dropped bindings and in-flight uploads,
+and re-arms local maintenance deadlines (`schedule-local`), while both `on-init`
+and `on-load` emit a next-tick Behn wake (`[%pass /boot %arvo %b %wait +(now.bowl)]`).
+When `/boot` arrives—after all agents on the desk have finished loading—the
+adapter runs owner initialization, peer refresh, DM invitation acceptance,
+subscriptions (`/head`, `/publications`, `/activity`, Steward), liveness sync,
+and Activity catch-up.
 
 Tlon maintenance timers are reserved for presence-lease renewal, tool
 acknowledgement timeouts, Activity subscription recovery, bounded catch-up and
