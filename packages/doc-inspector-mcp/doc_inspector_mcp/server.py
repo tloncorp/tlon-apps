@@ -6,10 +6,14 @@ import asyncio
 import hashlib
 import hmac
 import json
+import multiprocessing
 import os
-from concurrent.futures import ProcessPoolExecutor
-from contextlib import asynccontextmanager
+import pickle
+import sys
+import tempfile
+import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import anyio
@@ -32,13 +36,16 @@ from .extract import (
     read_doc,
     search_doc,
 )
-from .fetch import FetchError, download_url
+from .fetch import FetchError, download_url_async
 
 SERVER_NAME = "doc-inspector-mcp"
 PROTOCOL_VERSION = "2025-03-26"
-MAX_WORKERS = max(1, int(os.getenv("DOC_INSPECTOR_MAX_WORKERS", "2")))
 MAX_CONCURRENCY = max(1, int(os.getenv("DOC_INSPECTOR_MAX_CONCURRENCY", "4")))
 REQUEST_TIMEOUT_SECONDS = float(os.getenv("DOC_INSPECTOR_REQUEST_TIMEOUT_SECONDS", "60"))
+EXTRACT_TIMEOUT_SECONDS = float(os.getenv("DOC_INSPECTOR_EXTRACT_TIMEOUT_SECONDS", "30"))
+WORKER_MAX_MEM_BYTES = int(
+    os.getenv("DOC_INSPECTOR_WORKER_MAX_MEM_BYTES", str(512 * 1024 * 1024))
+)
 MAX_TOOL_RESPONSE_BYTES = max(
     4096, int(os.getenv("DOC_INSPECTOR_MAX_RESPONSE_BYTES", "32768"))
 )
@@ -46,29 +53,95 @@ MAX_ERROR_BYTES = 1024
 
 cache = DocumentCache()
 _worker_limiter = anyio.CapacityLimiter(MAX_CONCURRENCY)
-_pool: ProcessPoolExecutor | None = None
 
 
-def _get_pool() -> ProcessPoolExecutor:
-    global _pool
-    if _pool is None:
-        _pool = ProcessPoolExecutor(max_workers=MAX_WORKERS, max_tasks_per_child=50)
-    return _pool
+def _extract_worker(
+    path_str: str,
+    url: str,
+    filename: str,
+    content_type: str,
+    size: int,
+    out_path_str: str,
+    max_mem_bytes: int,
+) -> None:
+    """Isolated child-process entry point for document extraction."""
+    if sys.platform == "linux" and max_mem_bytes > 0:
+        try:
+            import resource
 
+            resource.setrlimit(resource.RLIMIT_AS, (max_mem_bytes, max_mem_bytes))
+        except (OSError, ValueError):
+            pass
 
-def _shutdown_pool() -> None:
-    global _pool
-    if _pool is not None:
-        _pool.shutdown(wait=False, cancel_futures=True)
-        _pool = None
-
-
-@asynccontextmanager
-async def _lifespan(_app: Starlette):
     try:
-        yield
+        doc = extract_document(Path(path_str), url, filename, content_type, size)
+        payload: tuple[str, Any] = ("ok", doc)
+    except ExtractError as exc:
+        payload = ("err", str(exc))
+    except Exception as exc:
+        payload = ("err", f"failed to extract document: {exc}")
+
+    with open(out_path_str, "wb") as out:
+        pickle.dump(payload, out, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+async def _extract_isolated(
+    path: Path,
+    url: str,
+    filename: str,
+    content_type: str,
+    size: int,
+    *,
+    timeout_seconds: float | None = None,
+    worker_fn: Callable[..., None] = _extract_worker,
+) -> ExtractedDoc:
+    """Run extraction in a killable, memory-bounded child process."""
+    limit = EXTRACT_TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds
+    fd, out_name = tempfile.mkstemp(prefix="doc-inspector-res-")
+    os.close(fd)
+    out_path = Path(out_name)
+
+    ctx = multiprocessing.get_context("spawn")
+    proc = ctx.Process(
+        target=worker_fn,
+        args=(
+            str(path),
+            url,
+            filename,
+            content_type,
+            size,
+            str(out_path),
+            WORKER_MAX_MEM_BYTES,
+        ),
+    )
+    proc.start()
+
+    try:
+        deadline = time.monotonic() + limit
+        while proc.is_alive():
+            if time.monotonic() >= deadline:
+                proc.kill()
+                await anyio.to_thread.run_sync(proc.join, 2.0)
+                raise TimeoutError("document extraction timed out")
+            await asyncio.sleep(0.05)
+
+        await anyio.to_thread.run_sync(proc.join, 1.0)
+        if proc.exitcode != 0 or not out_path.exists() or out_path.stat().st_size == 0:
+            raise ExtractError(
+                "document parser terminated unexpectedly (memory or format limit exceeded)"
+            )
+
+        status, payload = pickle.loads(out_path.read_bytes())
+        if status == "err":
+            raise ExtractError(str(payload))
+        return payload
+    except BaseException:
+        if proc.is_alive():
+            proc.kill()
+            proc.join(2.0)
+        raise
     finally:
-        _shutdown_pool()
+        out_path.unlink(missing_ok=True)
 
 
 @dataclass(frozen=True)
@@ -119,12 +192,9 @@ async def _load_doc(caller_key: str, url: str) -> ExtractedDoc:
     cached = cache.get(caller_key, url)
     if cached is not None:
         return cached
-    downloaded = await anyio.to_thread.run_sync(download_url, url)
+    downloaded = await download_url_async(url)
     try:
-        loop = asyncio.get_running_loop()
-        doc = await loop.run_in_executor(
-            _get_pool(),
-            extract_document,
+        doc = await _extract_isolated(
             downloaded.path,
             url,
             downloaded.filename,
@@ -427,7 +497,6 @@ async def mcp_endpoint(request: Request) -> Response:
 
 
 app = Starlette(
-    lifespan=_lifespan,
     routes=[
         Route("/healthz", healthz, methods=["GET"]),
         Route("/mcp", mcp_endpoint, methods=["POST"]),

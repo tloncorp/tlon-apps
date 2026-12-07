@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import socket
+import time
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -15,6 +18,14 @@ import pytest
 from starlette.testclient import TestClient
 
 from doc_inspector_mcp import extract, fetch, server
+
+
+def _hanging_worker(*_args: Any) -> None:
+    time.sleep(30)
+
+
+def _crashing_worker(*_args: Any) -> None:
+    os._exit(137)
 
 
 def _make_pdf(path: Path, page_count: int = 4) -> Path:
@@ -193,7 +204,7 @@ class TestSSRFValidation:
             seen["host_header"] = request.headers.get("host")
             seen["accept_encoding"] = request.headers.get("accept-encoding")
             seen["sni"] = request.extensions.get("sni_hostname")
-            return httpx.Response(200, content=b"hello", headers={"content-type": "text/plain"})
+            return httpx.Response(200, stream=httpx.ByteStream(b"hello"), headers={"content-type": "text/plain"})
 
         with httpx.Client(transport=httpx.MockTransport(handler)) as client:
             dl = fetch.download_url("https://example.com/hello.txt", client=client)
@@ -201,10 +212,75 @@ class TestSSRFValidation:
                 assert seen["url_host"] == "93.184.216.34"
                 assert seen["host_header"] == "example.com"
                 assert seen["accept_encoding"] == "identity"
-                assert seen["sni"] == b"example.com"
+                assert seen["sni"] == "example.com"
                 assert dl.size == 5
             finally:
                 dl.cleanup()
+
+    def test_rejects_compressed_content_encoding(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            socket,
+            "getaddrinfo",
+            lambda host, port, type=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
+        )
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                content=b"\x1f\x8b\x08\x00fake-gzip",
+                headers={"content-type": "text/plain", "content-encoding": "gzip"},
+            )
+
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            with pytest.raises(fetch.FetchError, match="compressed"):
+                fetch.download_url("https://example.com/bomb.txt", client=client)
+
+    def test_refuses_redirect_to_private_ip(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def fake_dns(host: str, port: int, type: int = 0):
+            ip = "10.0.0.5" if host == "internal.example" else "93.184.216.34"
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))]
+
+        monkeypatch.setattr(socket, "getaddrinfo", fake_dns)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(302, headers={"location": "https://internal.example/secret.pdf"})
+
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            with pytest.raises(fetch.FetchError, match="non-public"):
+                fetch.download_url("https://public.example/start.pdf", client=client)
+
+    def test_async_download_cancels_trickle_stream_at_deadline(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            socket,
+            "getaddrinfo",
+            lambda host, port, type=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
+        )
+
+        class TrickleStream(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                for _ in range(20):
+                    yield b"a" * 10
+                    await asyncio.sleep(0.05)
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, stream=TrickleStream(), headers={"content-type": "text/plain"})
+
+        async def run() -> None:
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                with pytest.raises(fetch.FetchError, match="timed out"):
+                    await fetch.download_url_async(
+                        "https://example.com/slow.txt",
+                        timeout_seconds=0.12,
+                        client=client,
+                    )
+
+        asyncio.run(run())
 
 
 class TestExtractionAndTools:
@@ -411,7 +487,7 @@ class TestMCPEndpoint:
         pdf_path = _make_pdf(tmp_path / "report.pdf")
         calls = {"count": 0}
 
-        def fake_download(url: str) -> fetch.DownloadedFile:
+        async def fake_download(url: str) -> fetch.DownloadedFile:
             calls["count"] += 1
             copy = tmp_path / f"dl-{calls['count']}.pdf"
             copy.write_bytes(pdf_path.read_bytes())
@@ -424,7 +500,7 @@ class TestMCPEndpoint:
             )
 
         monkeypatch.setenv("DOC_INSPECTOR_TOKENS", "token-a,token-b")
-        monkeypatch.setattr(server, "download_url", fake_download)
+        monkeypatch.setattr(server, "download_url_async", fake_download)
         server.cache = extract.DocumentCache()
 
         client = TestClient(server.app)
@@ -467,7 +543,7 @@ class TestMCPEndpoint:
         xlsx_path = _make_xlsx(tmp_path / "fin.xlsx")
         raw_xlsx = xlsx_path.read_bytes()
 
-        def fake_download(url: str) -> fetch.DownloadedFile:
+        async def fake_download(url: str) -> fetch.DownloadedFile:
             # Mirror real download_url: extensionless temporary file.
             extless = tmp_path / "doc-inspector-noext"
             extless.write_bytes(raw_xlsx)
@@ -480,7 +556,7 @@ class TestMCPEndpoint:
             )
 
         monkeypatch.setenv("DOC_INSPECTOR_TOKEN", "tok")
-        monkeypatch.setattr(server, "download_url", fake_download)
+        monkeypatch.setattr(server, "download_url_async", fake_download)
         server.cache = extract.DocumentCache()
 
         client = TestClient(server.app)
@@ -502,7 +578,7 @@ class TestMCPEndpoint:
     def test_corrupt_zip_returns_mcp_tool_error_not_500(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        def fake_download(url: str) -> fetch.DownloadedFile:
+        async def fake_download(url: str) -> fetch.DownloadedFile:
             bad = tmp_path / "doc-inspector-corrupt"
             bad.write_bytes(b"PK\x03\x04corrupt-not-a-valid-zip")
             return fetch.DownloadedFile(
@@ -514,7 +590,7 @@ class TestMCPEndpoint:
             )
 
         monkeypatch.setenv("DOC_INSPECTOR_TOKEN", "tok")
-        monkeypatch.setattr(server, "download_url", fake_download)
+        monkeypatch.setattr(server, "download_url_async", fake_download)
         server.cache = extract.DocumentCache()
 
         client = TestClient(server.app)
@@ -530,3 +606,43 @@ class TestMCPEndpoint:
         )
         assert resp.status_code == 200
         assert resp.json()["result"]["isError"] is True
+
+    def test_killed_or_timed_out_worker_recovers_cleanly(self, tmp_path: Path) -> None:
+        sample = tmp_path / "ok.txt"
+        sample.write_text("hello world", encoding="utf-8")
+
+        async def run() -> None:
+            with pytest.raises(TimeoutError):
+                await server._extract_isolated(
+                    sample,
+                    "https://example.com/hang.txt",
+                    "hang.txt",
+                    "text/plain",
+                    11,
+                    timeout_seconds=0.15,
+                    worker_fn=_hanging_worker,
+                )
+
+            with pytest.raises(extract.ExtractError, match="terminated unexpectedly"):
+                await server._extract_isolated(
+                    sample,
+                    "https://example.com/oom.txt",
+                    "oom.txt",
+                    "text/plain",
+                    11,
+                    timeout_seconds=5.0,
+                    worker_fn=_crashing_worker,
+                )
+
+            # Subsequent normal extraction still succeeds.
+            doc = await server._extract_isolated(
+                sample,
+                "https://example.com/ok.txt",
+                "ok.txt",
+                "text/plain",
+                11,
+                timeout_seconds=10.0,
+            )
+            assert doc.sections[0].text == "hello world"
+
+        asyncio.run(run())
