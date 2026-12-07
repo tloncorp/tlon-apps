@@ -58,9 +58,12 @@ test('Tlon starts listening on install without overriding saved enable choices',
   const init = agent.split('++  on-init\n')[1].split('\n++  on-save')[0]
   assert.match(init, /policy \[& ~ ~ %mentions ~ ~ ~ ~\]/)
   assert.match(agent, /^\s+due  expire-approvals:cor$/m)
-  assert.match(init, /initialize-owner:cor[\s\S]+abet:boot:refresh-peers:due/)
+  assert.match(init, /\[%pass \/boot %arvo %b %wait now\.bowl\]/)
   const reload = agent.split('++  on-load\n')[1].split('\n++  on-poke')[0]
   assert.doesNotMatch(reload, /policy \[|enabled\.policy\s+&/)
+  assert.match(reload, /\[%pass \/boot %arvo %b %wait now\.bowl\]/)
+  const arvo = agent.split('++  on-arvo\n')[1].split('\n++  on-fail')[0]
+  assert.match(arvo, /\[%boot ~\][\s\S]+initialize-owner:cor[\s\S]+abet:boot:refresh-peers:cor/)
   const boot = agent.split('++  boot\n')[1].split('\n++  watch-head')[0]
   assert.match(boot, /\?\.  enabled\.policy  cor/)
   assert.match(boot, /watch-head[\s\S]+%activity\] %watch \/v6/)
