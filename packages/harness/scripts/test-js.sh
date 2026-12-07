@@ -702,6 +702,10 @@ function run_script
   then
     # It waits on three once-a-minute schedules in turn.
     timeout 480 node "$2"
+  elif [ "$1" == "tlon-owner-channel-conformance" ]
+  then
+    # It settles the channel after each owner-listen and rule change in turn.
+    timeout 480 node "$2"
   else
     timeout 300 node "$2"
   fi

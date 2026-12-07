@@ -393,7 +393,7 @@ try {
   await client.call('harness/tlon/configure', { ...after, channels: [elsewhere, off], ownerListen: true, ownerListenMuted: [] })
   await post(owner, [`${marker}-off1 plain owner post`])
   await until('in an off channel the owner hosts the owner is heard without a mention', () => answered('off1'))
-  await post(guest, [{ ship }, ` ${marker}-guest3`])
+  await post(guest, [{ ship }, ` ${marker}-guest3 a mention`])
   await settle('settle5', ['guest3'])
   await unheard('in an off channel the guest is not answered, mention or not', ['guest3'])
   assert.deepEqual(failures, [])
