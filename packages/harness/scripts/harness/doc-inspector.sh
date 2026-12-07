@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Register Document Inspector as an MCP server and install its skill on a local pier.
 set -euo pipefail
 

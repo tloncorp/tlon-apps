@@ -25,6 +25,8 @@ MAX_EXTRACTED_TEXT_BYTES = int(
     os.getenv("DOC_INSPECTOR_MAX_TEXT_BYTES", str(20 * 1024 * 1024))
 )
 MAX_PDF_PAGES = int(os.getenv("DOC_INSPECTOR_MAX_PDF_PAGES", "1000"))
+MAX_XLSX_ROWS = int(os.getenv("DOC_INSPECTOR_MAX_XLSX_ROWS", "50000"))
+MAX_XLSX_COLS = 256
 MAX_OOXML_ENTRIES = 2000
 MAX_OOXML_MEMBER_BYTES = int(
     os.getenv("DOC_INSPECTOR_MAX_OOXML_MEMBER_BYTES", str(50 * 1024 * 1024))
@@ -385,7 +387,10 @@ def _extract_xlsx(path: Path, doc_id: str, url: str, filename: str, content_type
                     ws = wb[sheet_name]
                     rows_out: list[str] = []
                     sheet_bytes = 0
-                    for row in ws.iter_rows(values_only=True):
+                    for row_idx, row in enumerate(
+                        ws.iter_rows(max_row=MAX_XLSX_ROWS, max_col=MAX_XLSX_COLS, values_only=True),
+                        start=1,
+                    ):
                         if all(v is None for v in row):
                             continue
                         line = "\t".join(
@@ -401,6 +406,12 @@ def _extract_xlsx(path: Path, doc_id: str, url: str, filename: str, content_type
                             break
                         rows_out.append(line)
                         sheet_bytes += b
+                    else:
+                        if ws.max_row and ws.max_row > MAX_XLSX_ROWS:
+                            truncated = True
+                            warnings.append(
+                                f"Sheet {safe_name!r} capped at first {MAX_XLSX_ROWS} rows."
+                            )
                     total_bytes += sheet_bytes
                     sections.append(Section(f"sheet:{safe_name}", f"Sheet: {safe_name}", "\n".join(rows_out)))
                     if truncated:
