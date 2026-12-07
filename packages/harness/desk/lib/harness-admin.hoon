@@ -7,10 +7,16 @@
   |=  request=ticket
   ^-  @t
   (cat 3 'admin--' (scot %uv (jam request)))
+::  Connection names starting with admin-- are reserved for +connection;
+::  one that does not decode is refused, never taken for a client.
+++  reserved
+  |=  name=@t
+  ^-  ?
+  =('admin--' (end [3 7] name))
 ++  decode
   |=  name=@t
   ^-  (unit ticket)
-  ?.  &((lte (met 3 name) 4.096) =('admin--' (end [3 7] name)))  ~
+  ?.  &((reserved name) (lte (met 3 name) 4.096))  ~
   =/  raw  (slaw %uv (rsh [3 7] name))
   ?~  raw  ~
   =/  parsed  (mule |.(;;(ticket (cue u.raw))))

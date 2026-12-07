@@ -4,10 +4,10 @@
 /+  *test-agent, policy=harness-tlon-policy
 /=  adapter  /app/harness-tlon
 |%
-+$  outcome  [cards=(list card) replies=(list json) saved=state-8:t]
++$  outcome  [cards=(list card) replies=(list json) saved=state-9:t]
 ++  fixture
-  ^-  state-8:t
-  =/  s=state-8:t  *state-8:t
+  ^-  state-9:t
+  =/  s=state-9:t  *state-9:t
   %=  s  owner-initialized  1  policy  [& `~zod ~ %mentions ~ ~ ~ ~]  activity-through  ~2026.10.1
     error  'Activity recovery failed'
   ==
@@ -26,7 +26,7 @@
   b(wex (~(put by wex.b) [/activity ~zod %activity] sub))
 ::
 ++  run
-  |=  $:  saved=state-8:t
+  |=  $:  saved=state-9:t
           sub=(unit [acked=? path=path])
           event=?(%load %wake %kick %enable %disable %ack %nack)
       ==
@@ -73,7 +73,7 @@
       !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `params])
     ==
   ;<  =vase  bind:m  get-save
-  (pure:m (activity-cards caz) (replies caz) !<(state-8:t vase))
+  (pure:m (activity-cards caz) (replies caz) !<(state-9:t vase))
 ++  replies
   |=  cards=(list card)
   ^-  (list json)
@@ -153,7 +153,7 @@
   ;<  ~  bind:m  (ex-equal !>(activity-through.saved.acked) !>(activity-through.s))
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  connected=vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(watching:!<(state-8:t connected)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(watching:!<(state-9:t connected)) !>(&))
   ;<  kicked=(list card)  bind:m  (do-agent /activity [~zod %activity] [%kick ~])
   (ex-equal !>((activity-cards kicked)) !>(~[watch]))
 ::  A refused watch disconnects the bot until the retry wake watches /v6
@@ -171,7 +171,7 @@
   ;<  ~  bind:m  (ex-equal !>((activity-cards retried)) !>(~[watch]))
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
-  =/  after  !<(state-8:t vase)
+  =/  after  !<(state-9:t vase)
   ;<  ~  bind:m  (ex-equal !>(watching.after) !>(&))
   (ex-equal !>(activity-through.after) !>(activity-through.s))
 ++  test-enable-reuses-watch-and-disable-only-leaves

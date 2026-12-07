@@ -1,7 +1,7 @@
 ::  Native addressing syntax, not a second command interpreter. Only the head
 ::  decides which slash words are commands, after normal social admission.
 /-  d=story, t=harness-tlon
-/+  story=harness-tlon-story, hp=harness-tlon-history-page
+/+  story=harness-tlon-story, utf=harness-text
 |%
 ++  whitespace
   |=(c=@t |(=(c 32) =(c 9) =(c 10) =(c 13)))
@@ -149,7 +149,7 @@
   ^-  @t
   =/  nick=@t
     ?~  name  ''
-    %+  clip-text:hp
+    %+  clip-plain:utf
       %-  crip
       %+  skip  (trip u.name)
       |=(c=@t |((lth c 32) =(c '(') =(c ')') =(c '[') =(c ']')))
