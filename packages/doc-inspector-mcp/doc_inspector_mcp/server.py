@@ -9,6 +9,7 @@ import os
 from dataclasses import dataclass
 from typing import Any, Callable
 
+import anyio
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -34,6 +35,9 @@ SERVER_NAME = "doc-inspector-mcp"
 PROTOCOL_VERSION = "2025-03-26"
 
 cache = DocumentCache()
+_worker_limiter = anyio.CapacityLimiter(
+    max(1, int(os.getenv("DOC_INSPECTOR_MAX_CONCURRENCY", "4")))
+)
 
 
 @dataclass(frozen=True)
@@ -304,7 +308,9 @@ async def mcp_endpoint(request: Request) -> Response:
             return _rpc_error(req_id, -32602, "arguments must be an object")
 
         try:
-            data = TOOLS[name].handler(caller_key, arguments)
+            data = await anyio.to_thread.run_sync(
+                TOOLS[name].handler, caller_key, arguments, limiter=_worker_limiter
+            )
             return _rpc_result(
                 req_id,
                 {

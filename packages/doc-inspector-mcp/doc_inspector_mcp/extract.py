@@ -14,15 +14,27 @@ from pathlib import Path
 from typing import Any
 
 import docx
+from docx.oxml.table import CT_Tbl
+from docx.oxml.text.paragraph import CT_P
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 import fitz  # pymupdf
 import openpyxl
 
 MAX_EXTRACTED_TEXT_BYTES = int(
     os.getenv("DOC_INSPECTOR_MAX_TEXT_BYTES", str(20 * 1024 * 1024))
 )
+MAX_OOXML_ENTRIES = 2000
+MAX_OOXML_MEMBER_BYTES = int(
+    os.getenv("DOC_INSPECTOR_MAX_OOXML_MEMBER_BYTES", str(50 * 1024 * 1024))
+)
+MAX_OOXML_TOTAL_BYTES = int(
+    os.getenv("DOC_INSPECTOR_MAX_OOXML_TOTAL_BYTES", str(150 * 1024 * 1024))
+)
 MAX_ZIP_ENTRIES = 500
 MAX_ZIP_ENTRY_BYTES = 10 * 1024 * 1024
 MAX_OUTLINE_ITEMS = 100
+MAX_META_CHARS = 200
 DEFAULT_READ_BYTES = 8000
 MAX_READ_BYTES = 16000
 MAX_SEARCH_HITS = 30
@@ -48,15 +60,26 @@ class ExtractError(Exception):
     """Raised when a document cannot be parsed or is unsupported."""
 
 
+def _clip_meta(value: str, cap: int = MAX_META_CHARS) -> str:
+    cleaned = " ".join(value.split())
+    if len(cleaned) <= cap:
+        return cleaned
+    return cleaned[: cap - 1] + "…"
+
+
 @dataclass(frozen=True)
 class Section:
     key: str
     label: str
     text: str
+    raw_bytes: bytes = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "raw_bytes", self.text.encode("utf-8"))
 
     @property
     def byte_len(self) -> int:
-        return len(self.text.encode("utf-8"))
+        return len(self.raw_bytes)
 
 
 @dataclass
@@ -70,24 +93,32 @@ class ExtractedDoc:
     sections: list[Section]
     title: str = ""
     outline: list[str] = field(default_factory=list)
+    page_count: int | None = None
     truncated: bool = False
     warnings: list[str] = field(default_factory=list)
+    _combined_bytes: bytes | None = field(default=None, init=False, repr=False, compare=False)
 
     @property
     def total_text_bytes(self) -> int:
         return sum(s.byte_len for s in self.sections)
 
+    def combined_bytes(self) -> bytes:
+        if len(self.sections) == 1:
+            return self.sections[0].raw_bytes
+        if self._combined_bytes is None:
+            parts = [f"--- {s.label} ---\n{s.text}".encode("utf-8") for s in self.sections]
+            self._combined_bytes = b"\n\n".join(parts)
+        return self._combined_bytes
 
-def _utf8_slice(text: str, offset: int, limit: int) -> tuple[str, int | None, int]:
-    """Slice UTF-8 text cleanly on character boundaries."""
-    raw = text.encode("utf-8")
+
+def _utf8_slice_bytes(raw: bytes, offset: int, limit: int) -> tuple[str, int | None, int]:
+    """Slice pre-encoded UTF-8 bytes cleanly on character boundaries."""
     total = len(raw)
     if offset < 0 or offset > total:
         raise ExtractError(f"offset {offset} out of range (0..{total})")
     if offset == total:
         return "", None, total
 
-    # Back up start if caller landed mid-codepoint.
     start = offset
     while start > 0 and (raw[start] & 0xC0) == 0x80:
         start -= 1
@@ -99,6 +130,36 @@ def _utf8_slice(text: str, offset: int, limit: int) -> tuple[str, int | None, in
     chunk = raw[start:end].decode("utf-8", errors="replace")
     next_offset = end if end < total else None
     return chunk, next_offset, total
+
+
+def _utf8_slice(text: str, offset: int, limit: int) -> tuple[str, int | None, int]:
+    return _utf8_slice_bytes(text.encode("utf-8"), offset, limit)
+
+
+def _check_ooxml_archive(path: Path) -> None:
+    """Bound uncompressed member count and sizes before opening DOCX/XLSX."""
+    try:
+        with zipfile.ZipFile(path) as zf:
+            infos = zf.infolist()
+            if len(infos) > MAX_OOXML_ENTRIES:
+                raise ExtractError(
+                    f"Office archive has {len(infos)} entries (limit {MAX_OOXML_ENTRIES})"
+                )
+            total_uncompressed = 0
+            for info in infos:
+                if info.file_size > MAX_OOXML_MEMBER_BYTES:
+                    raise ExtractError(
+                        f"Office archive member exceeds {MAX_OOXML_MEMBER_BYTES} byte uncompressed limit"
+                    )
+                total_uncompressed += info.file_size
+                if total_uncompressed > MAX_OOXML_TOTAL_BYTES:
+                    raise ExtractError(
+                        f"Office archive exceeds {MAX_OOXML_TOTAL_BYTES} byte total uncompressed limit"
+                    )
+    except ExtractError:
+        raise
+    except zipfile.BadZipFile as exc:
+        raise ExtractError(f"invalid Office archive: {exc}") from exc
 
 
 def _detect_format(path: Path, content_type: str, filename: str) -> str:
@@ -139,13 +200,12 @@ def _detect_format(path: Path, content_type: str, filename: str) -> str:
     ) or ext in TEXT_EXTENSIONS:
         return "text"
 
-    # Fallback: treat as text if the first 8 KiB has no NUL bytes.
     with path.open("rb") as f:
         sample = f.read(8192)
     if b"\x00" not in sample:
         return "text"
 
-    raise ExtractError(f"unsupported binary format ({content_type}, {filename})")
+    raise ExtractError(f"unsupported binary format ({content_type}, {_clip_meta(filename, 80)})")
 
 
 def _extract_pdf(path: Path, doc_id: str, url: str, filename: str, content_type: str, size: int) -> ExtractedDoc:
@@ -155,6 +215,7 @@ def _extract_pdf(path: Path, doc_id: str, url: str, filename: str, content_type:
     truncated = False
     total_bytes = 0
     title = ""
+    total_pages = 0
 
     try:
         pdf = fitz.open(path)
@@ -162,11 +223,12 @@ def _extract_pdf(path: Path, doc_id: str, url: str, filename: str, content_type:
         raise ExtractError(f"could not open PDF: {exc}") from exc
 
     with pdf:
+        total_pages = len(pdf)
         meta = pdf.metadata or {}
-        title = (meta.get("title") or "").strip()
+        title = _clip_meta(meta.get("title") or "")
         for level, heading, page_num in pdf.get_toc(simple=True)[:MAX_OUTLINE_ITEMS]:
-            indent = "  " * max(0, level - 1)
-            outline.append(f"{indent}{heading} (p.{page_num})")
+            indent = "  " * min(5, max(0, level - 1))
+            outline.append(f"{indent}{_clip_meta(str(heading), 160)} (p.{page_num})")
 
         for idx, page in enumerate(pdf, start=1):
             text = page.get_text("text") or ""
@@ -178,7 +240,7 @@ def _extract_pdf(path: Path, doc_id: str, url: str, filename: str, content_type:
                     sections.append(Section(f"page:{idx}", f"Page {idx}", text))
                 truncated = True
                 warnings.append(
-                    f"Extracted text capped at {MAX_EXTRACTED_TEXT_BYTES} bytes at page {idx}/{len(pdf)}."
+                    f"Extracted text capped at {MAX_EXTRACTED_TEXT_BYTES} bytes at page {idx}/{total_pages}."
                 )
                 break
             total_bytes += encoded_len
@@ -190,19 +252,21 @@ def _extract_pdf(path: Path, doc_id: str, url: str, filename: str, content_type:
     return ExtractedDoc(
         doc_id=doc_id,
         url=url,
-        filename=filename,
+        filename=_clip_meta(filename),
         format="pdf",
         content_type=content_type,
         source_bytes=size,
         sections=sections,
         title=title,
         outline=outline,
+        page_count=total_pages,
         truncated=truncated,
         warnings=warnings,
     )
 
 
 def _extract_docx(path: Path, doc_id: str, url: str, filename: str, content_type: str, size: int) -> ExtractedDoc:
+    _check_ooxml_archive(path)
     try:
         document = docx.Document(str(path))
     except Exception as exc:
@@ -213,6 +277,7 @@ def _extract_docx(path: Path, doc_id: str, url: str, filename: str, content_type
     total_bytes = 0
     truncated = False
     warnings: list[str] = []
+    table_num = 0
 
     def append_line(line: str) -> bool:
         nonlocal total_bytes, truncated
@@ -224,19 +289,22 @@ def _extract_docx(path: Path, doc_id: str, url: str, filename: str, content_type
         total_bytes += b
         return True
 
-    for para in document.paragraphs:
-        text = para.text.strip()
-        if not text:
-            continue
-        style_name = (para.style.name if para.style else "") or ""
-        if style_name.startswith("Heading") and len(outline) < MAX_OUTLINE_ITEMS:
-            outline.append(text[:160])
-        if not append_line(text):
-            break
-
-    if not truncated:
-        for t_idx, table in enumerate(document.tables, start=1):
-            if not append_line(f"\n[Table {t_idx}]"):
+    # Walk body children in XML order so headings, paragraphs, and tables keep their association.
+    for child in document.element.body.iterchildren():
+        if isinstance(child, CT_P):
+            para = Paragraph(child, document)
+            text = para.text.strip()
+            if not text:
+                continue
+            style_name = (para.style.name if para.style else "") or ""
+            if style_name.startswith("Heading") and len(outline) < MAX_OUTLINE_ITEMS:
+                outline.append(_clip_meta(text, 160))
+            if not append_line(text):
+                break
+        elif isinstance(child, CT_Tbl):
+            table_num += 1
+            table = Table(child, document)
+            if not append_line(f"\n[Table {table_num}]"):
                 break
             for row in table.rows:
                 cells = [cell.text.strip().replace("\n", " ") for cell in row.cells]
@@ -248,12 +316,12 @@ def _extract_docx(path: Path, doc_id: str, url: str, filename: str, content_type
     if truncated:
         warnings.append(f"Extracted text capped at {MAX_EXTRACTED_TEXT_BYTES} bytes.")
 
-    title = (document.core_properties.title or "").strip() if document.core_properties else ""
+    title = _clip_meta(document.core_properties.title or "") if document.core_properties else ""
     body = "\n".join(lines)
     return ExtractedDoc(
         doc_id=doc_id,
         url=url,
-        filename=filename,
+        filename=_clip_meta(filename),
         format="docx",
         content_type=content_type,
         source_bytes=size,
@@ -266,11 +334,7 @@ def _extract_docx(path: Path, doc_id: str, url: str, filename: str, content_type
 
 
 def _extract_xlsx(path: Path, doc_id: str, url: str, filename: str, content_type: str, size: int) -> ExtractedDoc:
-    try:
-        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    except Exception as exc:
-        raise ExtractError(f"could not open XLSX: {exc}") from exc
-
+    _check_ooxml_archive(path)
     sections: list[Section] = []
     outline: list[str] = []
     warnings: list[str] = []
@@ -278,35 +342,47 @@ def _extract_xlsx(path: Path, doc_id: str, url: str, filename: str, content_type
     total_bytes = 0
 
     try:
-        for sheet_name in wb.sheetnames:
-            outline.append(sheet_name)
-            ws = wb[sheet_name]
-            rows_out: list[str] = []
-            sheet_bytes = 0
-            for row in ws.iter_rows(values_only=True):
-                if all(v is None for v in row):
-                    continue
-                line = "\t".join("" if v is None else str(v).replace("\t", " ").replace("\n", " ") for v in row)
-                b = len(line.encode("utf-8")) + 1
-                if total_bytes + sheet_bytes + b > MAX_EXTRACTED_TEXT_BYTES:
-                    truncated = True
-                    warnings.append(
-                        f"Extracted spreadsheet text capped at {MAX_EXTRACTED_TEXT_BYTES} bytes in sheet {sheet_name!r}."
-                    )
-                    break
-                rows_out.append(line)
-                sheet_bytes += b
-            total_bytes += sheet_bytes
-            sections.append(Section(f"sheet:{sheet_name}", f"Sheet: {sheet_name}", "\n".join(rows_out)))
-            if truncated:
-                break
-    finally:
-        wb.close()
+        # Pass an open binary stream so extensionless temp files are accepted by openpyxl.
+        with path.open("rb") as fh:
+            wb = openpyxl.load_workbook(fh, read_only=True, data_only=True)
+            try:
+                for sheet_name in wb.sheetnames:
+                    safe_name = _clip_meta(sheet_name, 160)
+                    outline.append(safe_name)
+                    ws = wb[sheet_name]
+                    rows_out: list[str] = []
+                    sheet_bytes = 0
+                    for row in ws.iter_rows(values_only=True):
+                        if all(v is None for v in row):
+                            continue
+                        line = "\t".join(
+                            "" if v is None else str(v).replace("\t", " ").replace("\n", " ")
+                            for v in row
+                        )
+                        b = len(line.encode("utf-8")) + 1
+                        if total_bytes + sheet_bytes + b > MAX_EXTRACTED_TEXT_BYTES:
+                            truncated = True
+                            warnings.append(
+                                f"Extracted spreadsheet text capped at {MAX_EXTRACTED_TEXT_BYTES} bytes in sheet {safe_name!r}."
+                            )
+                            break
+                        rows_out.append(line)
+                        sheet_bytes += b
+                    total_bytes += sheet_bytes
+                    sections.append(Section(f"sheet:{safe_name}", f"Sheet: {safe_name}", "\n".join(rows_out)))
+                    if truncated:
+                        break
+            finally:
+                wb.close()
+    except ExtractError:
+        raise
+    except Exception as exc:
+        raise ExtractError(f"could not open XLSX: {exc}") from exc
 
     return ExtractedDoc(
         doc_id=doc_id,
         url=url,
-        filename=filename,
+        filename=_clip_meta(filename),
         format="xlsx",
         content_type=content_type,
         source_bytes=size,
@@ -323,60 +399,67 @@ def _extract_zip(path: Path, doc_id: str, url: str, filename: str, content_type:
     warnings: list[str] = []
     truncated = False
     total_bytes = 0
+    seen_keys: dict[str, int] = {}
 
     try:
-        zf = zipfile.ZipFile(path)
-    except zipfile.BadZipFile as exc:
-        raise ExtractError(f"invalid ZIP archive: {exc}") from exc
+        with zipfile.ZipFile(path) as zf:
+            infos = [info for info in zf.infolist() if not info.is_dir()]
+            if len(infos) > MAX_ZIP_ENTRIES:
+                warnings.append(f"ZIP contains {len(infos)} files; only first {MAX_ZIP_ENTRIES} listed.")
+                infos = infos[:MAX_ZIP_ENTRIES]
 
-    with zf:
-        infos = [info for info in zf.infolist() if not info.is_dir()]
-        if len(infos) > MAX_ZIP_ENTRIES:
-            warnings.append(f"ZIP contains {len(infos)} files; only first {MAX_ZIP_ENTRIES} listed.")
-            infos = infos[:MAX_ZIP_ENTRIES]
+            for info in infos:
+                display_name = _clip_meta(info.filename, 160)
+                if len(outline) < MAX_OUTLINE_ITEMS:
+                    outline.append(f"{display_name} ({info.file_size} B)")
+                if info.file_size > MAX_ZIP_ENTRY_BYTES:
+                    warnings.append(f"Skipped {display_name!r}: exceeds {MAX_ZIP_ENTRY_BYTES} byte entry limit.")
+                    continue
+                if total_bytes >= MAX_EXTRACTED_TEXT_BYTES:
+                    truncated = True
+                    continue
 
-        for info in infos:
-            outline.append(f"{info.filename} ({info.file_size} B)")
-            if info.file_size > MAX_ZIP_ENTRY_BYTES:
-                warnings.append(f"Skipped {info.filename!r}: exceeds {MAX_ZIP_ENTRY_BYTES} byte entry limit.")
-                continue
-            if total_bytes >= MAX_EXTRACTED_TEXT_BYTES:
-                truncated = True
-                continue
+                chunks: list[bytes] = []
+                read_so_far = 0
+                limit = min(MAX_ZIP_ENTRY_BYTES, MAX_EXTRACTED_TEXT_BYTES - total_bytes)
+                with zf.open(info, "r") as member:
+                    while True:
+                        block = member.read(65536)
+                        if not block:
+                            break
+                        read_so_far += len(block)
+                        if read_so_far > limit:
+                            truncated = True
+                            chunks.append(block[: max(0, limit - (read_so_far - len(block)))])
+                            warnings.append(f"Entry {display_name!r} truncated at extraction limit.")
+                            break
+                        chunks.append(block)
 
-            # Stream read up to MAX_ZIP_ENTRY_BYTES to guard against spoofed headers / zip bombs.
-            chunks: list[bytes] = []
-            read_so_far = 0
-            limit = min(MAX_ZIP_ENTRY_BYTES, MAX_EXTRACTED_TEXT_BYTES - total_bytes)
-            with zf.open(info, "r") as member:
-                while True:
-                    block = member.read(65536)
-                    if not block:
-                        break
-                    read_so_far += len(block)
-                    if read_so_far > limit:
-                        truncated = True
-                        chunks.append(block[: max(0, limit - (read_so_far - len(block)))])
-                        warnings.append(f"Entry {info.filename!r} truncated at extraction limit.")
-                        break
-                    chunks.append(block)
-
-            raw = b"".join(chunks)
-            if b"\x00" in raw[:8192]:
-                continue  # Skip binary members cleanly.
-            text = raw.decode("utf-8", errors="replace")
-            total_bytes += len(text.encode("utf-8"))
-            sections.append(Section(f"entry:{info.filename}", info.filename, text))
+                raw = b"".join(chunks)
+                if b"\x00" in raw[:8192]:
+                    continue
+                text = raw.decode("utf-8", errors="replace")
+                count = seen_keys.get(display_name, 0) + 1
+                seen_keys[display_name] = count
+                key = f"entry:{display_name}" if count == 1 else f"entry:{display_name}#{count}"
+                label = display_name if count == 1 else f"{display_name} (#{count})"
+                section = Section(key, label, text)
+                total_bytes += section.byte_len
+                sections.append(section)
+    except ExtractError:
+        raise
+    except (zipfile.BadZipFile, RuntimeError, OSError, ValueError) as exc:
+        raise ExtractError(f"could not read ZIP archive: {exc}") from exc
 
     return ExtractedDoc(
         doc_id=doc_id,
         url=url,
-        filename=filename,
+        filename=_clip_meta(filename),
         format="zip",
         content_type=content_type,
         source_bytes=size,
         sections=sections,
-        outline=outline[:MAX_OUTLINE_ITEMS],
+        outline=outline,
         truncated=truncated,
         warnings=warnings,
     )
@@ -398,18 +481,19 @@ def _extract_text(path: Path, doc_id: str, url: str, filename: str, content_type
         if line.startswith("#"):
             m = re.match(r"^(#{1,6})\s+(.+)$", line)
             if m:
-                outline.append(f"{'  ' * (len(m.group(1)) - 1)}{m.group(2).strip()[:160]}")
+                outline.append(f"{'  ' * (len(m.group(1)) - 1)}{_clip_meta(m.group(2), 160)}")
                 if len(outline) >= MAX_OUTLINE_ITEMS:
                     break
 
+    safe_name = _clip_meta(filename)
     return ExtractedDoc(
         doc_id=doc_id,
         url=url,
-        filename=filename,
+        filename=safe_name,
         format="text",
         content_type=content_type,
         source_bytes=size,
-        sections=[Section("body", filename, text)],
+        sections=[Section("body", safe_name, text)],
         outline=outline,
         truncated=truncated,
         warnings=warnings,
@@ -418,16 +502,21 @@ def _extract_text(path: Path, doc_id: str, url: str, filename: str, content_type
 
 def extract_document(path: Path, url: str, filename: str, content_type: str, size: int) -> ExtractedDoc:
     doc_id = hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
-    fmt = _detect_format(path, content_type, filename)
-    if fmt == "pdf":
-        return _extract_pdf(path, doc_id, url, filename, content_type, size)
-    if fmt == "docx":
-        return _extract_docx(path, doc_id, url, filename, content_type, size)
-    if fmt == "xlsx":
-        return _extract_xlsx(path, doc_id, url, filename, content_type, size)
-    if fmt == "zip":
-        return _extract_zip(path, doc_id, url, filename, content_type, size)
-    return _extract_text(path, doc_id, url, filename, content_type, size)
+    try:
+        fmt = _detect_format(path, content_type, filename)
+        if fmt == "pdf":
+            return _extract_pdf(path, doc_id, url, filename, content_type, size)
+        if fmt == "docx":
+            return _extract_docx(path, doc_id, url, filename, content_type, size)
+        if fmt == "xlsx":
+            return _extract_xlsx(path, doc_id, url, filename, content_type, size)
+        if fmt == "zip":
+            return _extract_zip(path, doc_id, url, filename, content_type, size)
+        return _extract_text(path, doc_id, url, filename, content_type, size)
+    except ExtractError:
+        raise
+    except Exception as exc:
+        raise ExtractError(f"failed to extract document: {exc}") from exc
 
 
 def inspect_doc(doc: ExtractedDoc) -> dict[str, Any]:
@@ -449,7 +538,7 @@ def inspect_doc(doc: ExtractedDoc) -> dict[str, Any]:
         "preview": preview,
     }
     if doc.format == "pdf":
-        info["page_count"] = len(doc.sections)
+        info["page_count"] = doc.page_count if doc.page_count is not None else len(doc.sections)
     if doc.title:
         info["title"] = doc.title
     if doc.outline:
@@ -469,21 +558,17 @@ def search_doc(
     if not query or not query.strip():
         raise ExtractError("query must be a non-empty string")
     limit = max(1, min(int(max_hits), MAX_SEARCH_HITS))
-    needle = query if case_sensitive else query.lower()
+    pattern = re.compile(re.escape(query), 0 if case_sensitive else re.IGNORECASE)
 
     hits: list[dict[str, Any]] = []
     total_matches = 0
     for section in doc.sections:
-        haystack = section.text if case_sensitive else section.text.lower()
-        start = 0
-        while True:
-            idx = haystack.find(needle, start)
-            if idx == -1:
-                break
+        for match in pattern.finditer(section.text):
             total_matches += 1
             if len(hits) < limit:
+                idx = match.start()
                 s_start = max(0, idx - SNIPPET_RADIUS)
-                s_end = min(len(section.text), idx + len(query) + SNIPPET_RADIUS)
+                s_end = min(len(section.text), match.end() + SNIPPET_RADIUS)
                 snippet = section.text[s_start:s_end].replace("\r", "")
                 line_num = section.text.count("\n", 0, idx) + 1
                 byte_offset = len(section.text[:idx].encode("utf-8"))
@@ -496,7 +581,6 @@ def search_doc(
                         "snippet": snippet,
                     }
                 )
-            start = idx + max(1, len(needle))
 
     return {
         "doc_id": doc.doc_id,
@@ -527,30 +611,33 @@ def read_doc(
             raise ExtractError(f"unknown section {section!r}; available: {available}")
         selected_label = matched[0].label
         selected_key = matched[0].key
-        combined = matched[0].text
+        raw = matched[0].raw_bytes
     elif page_start is not None or page_end is not None:
         if doc.format != "pdf":
             raise ExtractError("page_start/page_end are only supported for PDF documents")
-        total_pages = len(doc.sections)
+        extracted_pages = len(doc.sections)
+        total_pages = doc.page_count if doc.page_count is not None else extracted_pages
         p_start = max(1, int(page_start or 1))
-        p_end = min(total_pages, int(page_end or p_start))
-        if p_start > total_pages or p_start > p_end:
-            raise ExtractError(f"invalid page range {p_start}..{p_end} (document has {total_pages} pages)")
-        parts = [f"--- {s.label} ---\n{s.text}" for s in doc.sections[p_start - 1 : p_end]]
+        p_end = min(extracted_pages, int(page_end or p_start))
+        if p_start > extracted_pages or p_start > p_end:
+            raise ExtractError(
+                f"invalid page range {p_start}..{page_end or p_start} "
+                f"(extracted {extracted_pages} of {total_pages} pages)"
+            )
+        parts = [f"--- {s.label} ---\n{s.text}".encode("utf-8") for s in doc.sections[p_start - 1 : p_end]]
         selected_key = f"pages:{p_start}-{p_end}"
         selected_label = f"Pages {p_start}-{p_end} of {total_pages}"
-        combined = "\n\n".join(parts)
+        raw = b"\n\n".join(parts)
     else:
         if len(doc.sections) == 1:
             selected_key = doc.sections[0].key
             selected_label = doc.sections[0].label
-            combined = doc.sections[0].text
         else:
             selected_key = "all"
             selected_label = f"All {len(doc.sections)} sections"
-            combined = "\n\n".join(f"--- {s.label} ---\n{s.text}" for s in doc.sections)
+        raw = doc.combined_bytes()
 
-    chunk, next_offset, total_bytes = _utf8_slice(combined, off, cap)
+    chunk, next_offset, total_bytes = _utf8_slice_bytes(raw, off, cap)
     return {
         "doc_id": doc.doc_id,
         "filename": doc.filename,

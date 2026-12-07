@@ -113,6 +113,32 @@ class TestSSRFValidation:
                     client=client,
                 )
 
+    def test_pins_validated_ip_and_preserves_host_and_sni(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            socket,
+            "getaddrinfo",
+            lambda host, port, type=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
+        )
+        seen: dict[str, Any] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen["url_host"] = request.url.host
+            seen["host_header"] = request.headers.get("host")
+            seen["sni"] = request.extensions.get("sni_hostname")
+            return httpx.Response(200, content=b"hello", headers={"content-type": "text/plain"})
+
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            dl = fetch.download_url("https://example.com/hello.txt", client=client)
+            try:
+                assert seen["url_host"] == "93.184.216.34"
+                assert seen["host_header"] == "example.com"
+                assert seen["sni"] == b"example.com"
+                assert dl.size == 5
+            finally:
+                dl.cleanup()
+
 
 class TestExtractionAndTools:
     def test_pdf_inspect_search_and_page_read(self, tmp_path: Path) -> None:
@@ -190,6 +216,76 @@ class TestExtractionAndTools:
             assert page["next_offset"] is not None
             offset = page["next_offset"]
         assert "".join(reassembled) == content
+
+    def test_docx_preserves_interleaved_heading_and_table_order(self, tmp_path: Path) -> None:
+        p = tmp_path / "ordered.docx"
+        d = docx.Document()
+        d.add_heading("Actuals", level=1)
+        t1 = d.add_table(rows=1, cols=2)
+        t1.cell(0, 0).text = "Q1"
+        t1.cell(0, 1).text = "100"
+        d.add_heading("Forecast", level=1)
+        t2 = d.add_table(rows=1, cols=2)
+        t2.cell(0, 0).text = "Q2"
+        t2.cell(0, 1).text = "200"
+        d.save(str(p))
+
+        doc = extract.extract_document(p, "https://example.com/ordered.docx", "ordered.docx", "application/octet-stream", p.stat().st_size)
+        body = doc.sections[0].text
+        assert body.index("Actuals") < body.index("Q1 | 100") < body.index("Forecast") < body.index("Q2 | 200")
+
+    def test_ooxml_expansion_limit_blocks_oversized_archive(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        docx_path = _make_docx(tmp_path / "spec.docx")
+        monkeypatch.setattr(extract, "MAX_OOXML_TOTAL_BYTES", 64)
+        with pytest.raises(extract.ExtractError, match="uncompressed limit"):
+            extract.extract_document(
+                docx_path, "https://example.com/spec.docx", "spec.docx", "application/octet-stream", docx_path.stat().st_size
+            )
+
+    def test_unicode_case_insensitive_search_keeps_exact_offset(self, tmp_path: Path) -> None:
+        text_path = tmp_path / "tr.txt"
+        text_path.write_text("İstanbul\nTotal: 42\n", encoding="utf-8")
+        doc = extract.extract_document(
+            text_path, "https://example.com/tr.txt", "tr.txt", "text/plain", text_path.stat().st_size
+        )
+        found = extract.search_doc(doc, "total")
+        assert found["total_matches"] == 1
+        hit = found["hits"][0]
+        assert hit["line"] == 2
+        sliced = extract.read_doc(doc, offset=hit["offset"], limit=256)
+        assert sliced["text"].startswith("Total: 42")
+
+    def test_zip_disambiguates_duplicate_names_and_caps_long_names(self, tmp_path: Path) -> None:
+        zpath = tmp_path / "dup.zip"
+        long_name = "a" * 500 + ".txt"
+        with zipfile.ZipFile(zpath, "w") as zf:
+            zf.writestr("notes.txt", "first copy")
+            zf.writestr("notes.txt", "second copy")
+            zf.writestr(long_name, "long entry")
+        doc = extract.extract_document(
+            zpath, "https://example.com/dup.zip", "dup.zip", "application/zip", zpath.stat().st_size
+        )
+        found = extract.search_doc(doc, "second copy")
+        assert found["hits"][0]["section"] == "entry:notes.txt#2"
+        second = extract.read_doc(doc, section="entry:notes.txt#2")
+        assert second["text"] == "second copy"
+        info = extract.inspect_doc(doc)
+        assert all(len(s["key"]) <= extract.MAX_META_CHARS + 16 for s in info["sections"])
+
+    def test_pdf_reports_real_page_count_after_truncation(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        pdf_path = _make_pdf(tmp_path / "report.pdf")
+        monkeypatch.setattr(extract, "MAX_EXTRACTED_TEXT_BYTES", 80)
+        doc = extract.extract_document(
+            pdf_path, "https://example.com/report.pdf", "report.pdf", "application/pdf", pdf_path.stat().st_size
+        )
+        info = extract.inspect_doc(doc)
+        assert info["truncated"] is True
+        assert info["page_count"] == 4
+        assert info["section_count"] < 4
 
 
 class TestMCPEndpoint:
@@ -271,3 +367,73 @@ class TestMCPEndpoint:
         assert res3["isError"] is False
         assert "Needle-4" in json.loads(res3["content"][0]["text"])["text"]
         assert calls["count"] == 2
+
+    def test_xlsx_from_extensionless_temp_file_via_mcp(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        xlsx_path = _make_xlsx(tmp_path / "fin.xlsx")
+        raw_xlsx = xlsx_path.read_bytes()
+
+        def fake_download(url: str) -> fetch.DownloadedFile:
+            # Mirror real download_url: extensionless temporary file.
+            extless = tmp_path / "doc-inspector-noext"
+            extless.write_bytes(raw_xlsx)
+            return fetch.DownloadedFile(
+                path=extless,
+                final_url=url,
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                filename="fin.xlsx",
+                size=len(raw_xlsx),
+            )
+
+        monkeypatch.setenv("DOC_INSPECTOR_TOKEN", "tok")
+        monkeypatch.setattr(server, "download_url", fake_download)
+        server.cache = extract.DocumentCache()
+
+        client = TestClient(server.app)
+        resp = client.post(
+            "/mcp",
+            headers={"Authorization": "Bearer tok"},
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "doc_inspect", "arguments": {"url": "https://cdn.example.com/fin.xlsx"}},
+            },
+        )
+        assert resp.status_code == 200
+        result = resp.json()["result"]
+        assert result["isError"] is False
+        assert json.loads(result["content"][0]["text"])["outline"] == ["Summary", "Notes"]
+
+    def test_corrupt_zip_returns_mcp_tool_error_not_500(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        def fake_download(url: str) -> fetch.DownloadedFile:
+            bad = tmp_path / "doc-inspector-corrupt"
+            bad.write_bytes(b"PK\x03\x04corrupt-not-a-valid-zip")
+            return fetch.DownloadedFile(
+                path=bad,
+                final_url=url,
+                content_type="application/zip",
+                filename="bad.zip",
+                size=bad.stat().st_size,
+            )
+
+        monkeypatch.setenv("DOC_INSPECTOR_TOKEN", "tok")
+        monkeypatch.setattr(server, "download_url", fake_download)
+        server.cache = extract.DocumentCache()
+
+        client = TestClient(server.app)
+        resp = client.post(
+            "/mcp",
+            headers={"Authorization": "Bearer tok"},
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "doc_inspect", "arguments": {"url": "https://cdn.example.com/bad.zip"}},
+            },
+        )
+        assert resp.status_code == 200
+        assert resp.json()["result"]["isError"] is True

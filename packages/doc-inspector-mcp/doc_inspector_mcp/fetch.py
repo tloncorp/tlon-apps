@@ -8,7 +8,7 @@ import socket
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, urlunparse
 
 import httpx
 
@@ -142,8 +142,35 @@ def download_url(
 
     try:
         for _hop in range(MAX_REDIRECTS + 1):
-            validate_url(current, allow_http=allow_http, allow_private=allow_private)
-            with http.stream("GET", current) as response:
+            _, resolved_ips = validate_url(
+                current, allow_http=allow_http, allow_private=allow_private
+            )
+            parsed = urlparse(current)
+            orig_host = parsed.hostname or ""
+            pinned_ip = resolved_ips[0]
+            ip_host = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
+            pinned_netloc = f"{ip_host}:{parsed.port}" if parsed.port else ip_host
+            pinned_url = urlunparse(
+                (
+                    parsed.scheme,
+                    pinned_netloc,
+                    parsed.path or "/",
+                    parsed.params,
+                    parsed.query,
+                    "",
+                )
+            )
+            req_headers = {"Host": parsed.netloc}
+            req_extensions: dict[str, bytes] = {}
+            if parsed.scheme.lower() == "https":
+                req_extensions["sni_hostname"] = orig_host.encode("idna")
+
+            with http.stream(
+                "GET",
+                pinned_url,
+                headers=req_headers,
+                extensions=req_extensions,
+            ) as response:
                 if response.status_code in (301, 302, 303, 307, 308):
                     location = response.headers.get("location")
                     if not location:

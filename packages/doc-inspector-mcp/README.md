@@ -38,7 +38,7 @@ docker run --rm -p 8080:8080 -e DOC_INSPECTOR_TOKEN=dev-secret doc-inspector-mcp
 
 ```sh
 printf '{"url":"http://127.0.0.1:8080/mcp","headers":[{"name":"Authorization","value":"Bearer dev-secret"}]}\n' \
-  | packages/harness/scripts/harness/doc-inspector.sh /path/to/pier
+  | CLICK=packages/harness/scripts/click packages/harness/scripts/harness/doc-inspector.sh /path/to/pier
 ```
 
 ## Local tests
