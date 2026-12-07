@@ -161,7 +161,7 @@ try {
   defaults = await client.call('harness/defaults'); policy = (await client.call('harness/tlon')).policy
   await client.call('harness/defaults/configure', { config: { ...defaults, url: `http://127.0.0.1:${server.address().port}/completions`, model: 'fixture', key: '', headers: [], tools: [] } })
   const elsewhere = { channel: `chat/${owner.ship}/elsewhere`, response: 'all', everyone: false }
-  await client.call('harness/tlon/configure', { enabled: true, owner: owner.ship, response: 'mentions', allowed: [guest.ship], channels: [elsewhere], trusted: [] })
+  await client.call('harness/tlon/configure', { enabled: true, owner: owner.ship, response: 'mentions', allowed: [guest.ship], channels: [elsewhere], trusted: [], ownerListen: true, ownerListenMuted: [] })
 
   await post(owner, [`${marker}-owner1 plain owner post`])
   await until('the owner is answered without a mention in a channel it hosts', () => answered('owner1'))

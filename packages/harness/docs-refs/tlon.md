@@ -1356,15 +1356,18 @@ approval commands above, with these differences.
   one and one with a per-place grant stay unanswered, mention or not. A
   scheduled run in such a channel does not run. An `off` channel another ship
   hosts stays off for the owner too.
-- Upgrading to the version with this setting turned the switch on and muted,
-  once, each channel whose own rule was `mentions` or `off`, the channels
-  where a rule had kept the owner rule out before; a rule written later mutes
-  nothing. `harness/tlon/channel/configure` sets or removes one channel's rule
+- Upgrading to the version with this setting turned the switch on, unless the
+  default response was `off`, which had kept the owner rule out everywhere,
+  and muted, once, each channel whose own rule was `mentions` or `off`, the
+  channels where a rule had kept the owner rule out before; a rule written
+  later mutes nothing. `harness/tlon/channel/configure` sets or removes one channel's rule
   and leaves the muted list as it is, and so do the app's bot settings, which
   write a `mentions` rule for each channel they add and turn a removed
-  channel `off`. Changing the switch, or a channel's mute where the bot or the
-  owner hosts it, ends that channel's conversations' running work as a rule
-  change does. A post heard only this way never waits for room: when its
+  channel `off`. A switch or mute change that changes whether the owner is
+  heard unmentioned in a channel the bot or the owner hosts, one not answering
+  `all`, ends that channel's conversations' running work as a rule change
+  does; a switch change also moves every channel's admission cutoff, as a
+  change of the default response does. A post heard only this way never waits for room: when its
   conversation, the admission queue or the hand ledger is full, its
   conversation has a deferred backlog, or its conversation's first route is
   still being set up, it is dropped and Activity reading moves on.
@@ -1509,14 +1512,17 @@ Admission checks each message's speaker, including its native read permission
 in a channel, even when the conversation's route is already set up. Context,
 history and lens sync ask only whether the conversation itself is live: Tlon is
 enabled, its route is ready, any schedule still holds and the channel does not
-have replies turned off.
+have replies turned off, except, for a speaker's turn, in a channel the bot or
+the owner hosts.
 
 Permission changes retire only affected authorization routes. Adding an unrelated
 trusted actor leaves existing conversations, in-flight work, notes, saved model
 settings and schedules alone. Changing the mention requirement or a channel's
-rule affects that channel's routes, not DMs. Where the owner is heard without a
-mention, giving the channel its own rule or removing it is such a change even
-when the rule matches the default. Changing an actor's role or
+rule affects that channel's routes, not DMs; a rule that matches the
+channel's current value changes nothing. Turning owner-listen on or off, or
+muting or unmuting a channel, affects the routes of each channel the bot or
+the owner hosts whose response is not `all` and where it changes whether the
+owner is heard without a mention. Changing an actor's role or
 effective grants retires that actor's DM route; in a channel it keeps the route
 and binding, and cancels only that actor's running and queued work there.
 Grant order alone is not a revocation. Disabling Tlon affects every route.
@@ -1753,7 +1759,10 @@ The save has the effects of any permission change (see
 [Authority and conversation scope](#authority-and-conversation-scope)): a new
 DM grant retires that ship's DM routes; a new channel grant cancels the ship's
 work in that channel; a changed channel rule retires the channel's routes and
-threads and moves the cutoff for every speaker there. A granted ship's earlier
+threads and moves the cutoff for every speaker there. Muting a channel, or
+turning owner-listen off, does the same in each channel the bot or the owner
+hosts, not answering `all`, where the owner was heard without a mention; turning
+owner-listen off also moves every channel's admission cutoff. A granted ship's earlier
 messages are not answered. Pending DM invitations from newly granted ships are
 accepted, and their open approval requests for those places close; group
 invite requests do not. A grant already there does none of this.
