@@ -194,7 +194,8 @@ On a disposable Harness ship with a model and the Tlon hand configured, run
 input is a JSON object with the Kernel MCP `url` and optional `headers` array
 of `{ "name": "...", "value": "..." }` entries for the test bot's endpoint
 credentials. The script installs the Kernel browser skill and its secure-entry
-and payment references as skills available through `read_skill`. It registers
+and payment references as skills available through `read_skill`. Rerun it
+with the same configuration to refresh previously installed skills. It registers
 `kernel-browser` as a separate MCP server. Only turns from the configured
 owner's Messenger DM can discover or call it. Use the direct Kernel HTTP
 endpoint; Messenger handoffs do not support the ship's MCP proxy URL.
@@ -203,6 +204,13 @@ From the configured owner's DM, ask the bot to open a JavaScript-rendered
 test page, click a control, report the changed text, and close the session.
 The skill uses the session handle across the browser calls and reads page
 state through Playwright.
+
+To check general takeover, have the bot build a cart on a test merchant and
+ask to see it. Open the browser card in the owner's DM, take control, and
+change the quantity. Hand control back and ask the bot for the new quantity.
+It should read the changed cart in the same session. For a simulated purchase,
+approve the fixture checkout and check that the bot reports the merchant's
+confirmation number after submitting the reviewed order.
 
 For a canvas or another control that requires coordinates, use
 `kernel_computer_screenshot` and the computer action tools. Harness sends the
@@ -226,11 +234,30 @@ The payment card uses the app's browser service endpoint, set by
 `VITE_BROWSER_SERVICE_ENDPOINT` on web.
 
 Run `just test-js kernel-browser-conformance` from a checkout with a short
-pier path. The test exercises browser navigation, secure entry, Stripe Link
-connection, authorization, and form revocation with a loopback MCP fixture and
-a scripted model. On two already-running disposable ships with fresh Harness
-state, set `SHIP_URL`, `SHIP_COOKIE`, `PEER_URL`, and `PEER_COOKIE` and run
-`node tests-js/kernel-browser-conformance.mjs`.
+pier path. The test opens the bot’s cart from the card in the owner’s DM,
+changes the cart, and checks that the bot sees the change after handback. A
+simulated Link approval lets the bot submit the order once and report the
+merchant’s confirmation number in the DM. The same run covers secure entry,
+Link connection, authorization, and form revocation. It uses two fake ships,
+a loopback MCP fixture, and a scripted model. On two already-running
+disposable ships with fresh Harness state, set `SHIP_URL`, `SHIP_COOKIE`,
+`PEER_URL`, and `PEER_COOKIE` and run `node tests-js/kernel-browser-conformance.mjs`.
+
+For the opt-in model check, run the following from `packages/harness`. It
+uses the owner tools captured by the fake ships, the local Kernel wallet
+schemas, and the Harbor Outfitters test merchant in headless Chromium.
+Start Ollama locally with `gemma4:12b` installed. Supply a Kernel service
+checkout with its dependencies installed, the `tlonbot/tests` directory, and
+a local image built from its `dev/Dockerfile.owner`. The merchant counts
+every submit attempt, including rejected attempts before approval. A passing
+run requires one approved submission and a reply containing the merchant's
+order number. This matters for site-saved cards because the merchant's normal
+submit button is accessible to the browser before the bot requests approval.
+
+```sh
+HARNESS_BROWSER_OWNER_TOOLS=.test-run/js/kernel-browser-owner-tools.json just test-js kernel-browser-conformance
+node tests-js/kernel-browser-provider-smoke.mjs .test-run/js/kernel-browser-owner-tools.json "$KERNEL_DIR" "$TLONBOT_TESTS" "$OWNER_IMAGE"
+```
 
 ## Native tests
 

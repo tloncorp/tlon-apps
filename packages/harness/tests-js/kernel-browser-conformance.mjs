@@ -1,6 +1,7 @@
 // Two local fake ships, a scripted model, and a loopback Kernel MCP fixture.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { text as readText } from 'node:stream/consumers'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -22,7 +23,16 @@ const screenshot = 'kernel_computer_screenshot'
 const prepare = 'browser_session_live_view', secureEntry = 'browser_secure_entry'
 const approveLogin = 'browser_approve_login', requestPayment = 'browser_request_payment'
 const connectWallet = 'browser_connect_wallet', walletConnect = 'wallet_connect', walletStatus = 'payment_status'
-const walletId = randomUUID()
+const share = 'browser_share', payment = 'payment_request', fill = 'browser_fill_payment'
+const walletId = randomUUID(), paymentId = randomUUID()
+const book = 'The Moonstone', orderNumber = randomUUID()
+const viewerPath = `/s/${randomUUID()}.${'C'.repeat(43)}`
+const cart = { items: [], note: '' }
+const ownerNote = `gift-${randomUUID()}`
+const purchase = { request_key: marker, merchant_name: 'Fixture Books', page_url: 'https://example.test/checkout',
+  amount: 1200, currency: 'usd', order: { items: [{ name: book, quantity: 1, amount: 1200 }], subtotal: 1200 },
+  context: 'Approve one copy of The Moonstone from Fixture Books for this simulated order only. No other purchases are requested.' }
+let paymentApproved = false, submitted = false, confirmation
 const fixtureHandle = `opaque-${randomUUID()}`, fixtureKey = randomUUID()
 const viewerToken = `fixture.${'A'.repeat(43)}`
 const resultPath = `/credential-result/${viewerToken}`
@@ -78,8 +88,37 @@ const browse = [
       resumed++
     } },
   { id: 'click', call: () => invoke('click', execute, {
-    session_id: sessionId, code: "await page.getByRole('button', { name: 'Continue' }).click(); return await page.locator('h1').innerText();",
-  }), check: (value) => assert.match(result(value).content[0].text, /Action complete/) },
+    session_id: sessionId, code: "await page.getByRole('button', { name: 'Add The Moonstone to cart' }).click(); return await page.locator('main').innerText();",
+  }), check: (value) => assert.equal(result(value).content[0].text, book) },
+  { id: 'share-cart', call: () => tool('share-cart', share, { session_id: sessionId }),
+    check: (value) => assert.match(value, /^Open browser card sent/) },
+]
+const checkout = [
+  { id: 'inspect-cart', call: () => invoke('inspect-cart', execute, {
+    session_id: sessionId, code: "return await page.locator('main').innerText();",
+  }), check: (value) => assert.equal(result(value).content[0].text, `${book}: ${ownerNote}`) },
+  { id: 'approve', call: () => tool('approve', requestPayment, {
+    arguments: JSON.stringify({ ...purchase, session_id: sessionId }),
+  }), check: (value) => {
+    assert.ok(paymentApproved)
+    assert.match(value, /approved/)
+    assert.ok(value.includes(paymentId))
+  } },
+  { id: 'status', call: invoke('status', walletStatus, { request_id: paymentId }),
+    check: (value) => assert.equal(result(value).structuredContent.status, 'ready') },
+  { id: 'fill', call: invoke('fill', fill, { request_id: paymentId, fields: [
+    { field: 'number', selector: '#number' }, { field: 'expiration', selector: '#expiration', format: 'MM/YY' },
+    { field: 'cvc', selector: '#cvc' },
+  ] }), check: (value) => assert.equal(result(value).structuredContent.fill_status, 'completed') },
+  { id: 'review', call: () => invoke('review', execute, {
+    session_id: sessionId, code: "return await page.locator('main').innerText();",
+  }), check: (value) => assert.equal(result(value).content[0].text, `Fixture Books: ${book}, $12.00`) },
+  { id: 'submit', call: () => invoke('submit', execute, { session_id: sessionId,
+    code: "await page.getByRole('button', { name: 'Place order' }).click(); return await page.locator('h1').innerText();",
+  }), check: (value) => {
+    confirmation = result(value).content[0].text
+    assert.equal(confirmation, `Order confirmed: ${orderNumber}`)
+  } },
   { id: 'release', call: () => invoke('release', release, { session_id: sessionId }),
     check: (value) => assert.equal(result(value).structuredContent.released, true) },
 ]
@@ -88,10 +127,13 @@ function model(body) {
   const user = body.messages.findLastIndex(({ role }) => role === 'user')
   const receipts = new Map(body.messages.slice(user + 1).filter(({ role }) => role === 'tool')
     .map(({ tool_call_id, content }) => [tool_call_id, content]))
-  if (body.messages[user]?.content.includes(`${marker}-owner`)) {
-    const step = browse[receipts.size]
+  const steps = body.messages[user]?.content.includes(`${marker}-owner`) ? browse
+    : body.messages[user]?.content.includes(`${marker}-checkout`) ? checkout : null
+  if (steps) {
+    assert.ok(body.tools.some(({ function: fn }) => fn.name === share), 'The owner can discover browser_share')
+    const step = steps[receipts.size]
     if (receipts.size) {
-      const last = browse[receipts.size - 1]
+      const last = steps[receipts.size - 1]
       last.check(receipts.get(last.id))
     }
     return step ? [typeof step.call === 'function' ? step.call() : step.call] : []
@@ -120,7 +162,7 @@ function model(body) {
   const secondHand = body.messages[user]?.content.includes(`${marker}-second-hand`)
   if (secondHand || body.messages[user]?.content.includes(`${marker}-trusted-browser`)) {
     const names = (body.tools ?? []).map(({ function: fn }) => fn.name)
-    for (const name of [secureEntry, approveLogin, requestPayment, connectWallet]) {
+    for (const name of [share, secureEntry, approveLogin, requestPayment, connectWallet]) {
       assert.ok(!names.includes(name), `${name} is hidden from the model`)
     }
     if (!receipts.size) {
@@ -131,6 +173,7 @@ function model(body) {
         invoke('use-known-session', execute, { session_id: sessionId, code: 'return await page.title();' }),
         invoke('screenshot-known-session', 'kernel_computer_screenshot', { session_id: sessionId }),
         tool('browser-entry', secureEntry, { session_id: sessionId, markers: ['login-password'] }),
+        tool('share-cart', share, { session_id: sessionId }),
         tool('saved-login', approveLogin, { session_id: sessionId, form_id: walletId,
           record: { id: 'fake-record', revision: 1 }, bindings: [{ sourceField: 'password', targetField: 'f0' }] }),
         tool('payment', requestPayment, { arguments: JSON.stringify({ session_id: sessionId, request_key: 'second-hand-test', amount_cents: 100, currency: 'USD' }) }),
@@ -147,7 +190,7 @@ function model(body) {
       assert.match(discovery, /not granted/)
     }
     for (const id of ['browser-list', 'new-session', 'use-known-session', 'screenshot-known-session',
-      'browser-entry', 'saved-login', 'payment', 'connect-wallet']) {
+      'browser-entry', 'share-cart', 'saved-login', 'payment', 'connect-wallet']) {
       assert.match(receipts.get(id), /not granted/)
     }
     if (secondHand) secondHandChecked = true
@@ -178,6 +221,22 @@ function kernel(request) {
   assert.equal(request.method, 'tools/call')
   const { name, arguments: args } = request.params
   const reply = (text, structuredContent) => ({ content: [{ type: 'text', text }], structuredContent })
+  if (name === payment || (name === walletStatus && args.request_id === paymentId)) {
+    if (name === payment) {
+      assert.equal(state, 'handed-back')
+      assert.deepEqual(args, { ...purchase, session_id: fixtureHandle })
+      state = 'payment-requested'
+    }
+    return reply('Fixture payment status', { kind: 'payment', session_id: fixtureHandle, request_id: paymentId,
+      status: paymentApproved ? 'ready' : 'review', owner_action_required: !paymentApproved, payment_source: 'link' })
+  }
+  if (name === fill) {
+    assert.ok(paymentApproved)
+    assert.equal(args.request_id, paymentId)
+    assert.equal(state, 'payment-requested')
+    state = 'filled'
+    return reply('Fixture payment fields filled', { fill_status: 'completed' })
+  }
   if (name === walletConnect || name === walletStatus) {
     assert.deepEqual(args, name === walletConnect ? {} : { request_id: walletId })
     if (name === walletStatus) walletPolls++
@@ -199,6 +258,11 @@ function kernel(request) {
     return { content: [{ type: 'text', text: 'Screenshot captured.' },
       { type: 'image', mimeType: 'image/png', data: 'dGVzdA==' }] }
   }
+  if (name === prepare && !args.action) {
+    assert.equal(state, 'cart-built')
+    assert.deepEqual(args, { session_id: fixtureHandle })
+    return reply('Live browser session', { session_id: fixtureHandle, viewer_url: origin + viewerPath })
+  }
   if (name === prepare) {
     assert.equal(state, revocation ? 'open-for-permission-tests' : 'ready')
     assert.deepEqual(args, {
@@ -214,14 +278,30 @@ function kernel(request) {
     state = 'ready'
     return reply('result: Ready to continue')
   }
-  if (name === execute) {
-    assert.equal(state, 'ready')
-    assert.match(args.code, /\.click\(\)/)
-    state = 'clicked'
-    return reply('result: Action complete')
+  if (name === execute && state === 'ready') {
+    assert.match(args.code, /Add The Moonstone to cart/)
+    cart.items.push(book)
+    state = 'cart-built'
+    return reply(cart.items.join(', '))
+  }
+  if (name === execute && state === 'handed-back') {
+    assert.match(args.code, /innerText/)
+    return reply(`${cart.items.join(', ')}: ${cart.note}`)
+  }
+  if (name === execute && state === 'filled') {
+    assert.match(args.code, /innerText/)
+    state = 'reviewed'
+    return reply(`Fixture Books: ${cart.items.join(', ')}, $12.00`)
+  }
+  if (name === execute && state === 'reviewed') {
+    assert.match(args.code, /Place order/)
+    assert.equal(submitted, false)
+    submitted = true
+    state = 'confirmed'
+    return reply(`Order confirmed: ${orderNumber}`)
   }
   assert.equal(name, release)
-  assert.equal(state, 'clicked')
+  assert.equal(state, 'confirmed')
   state = 'released'
   return reply('Session released', { released: true })
 }
@@ -229,6 +309,11 @@ function kernel(request) {
 const server = createServer(async (req, res) => {
   try {
     res.setHeader('content-type', 'application/json')
+    if (req.url === viewerPath) {
+      assert.equal(req.method, 'GET')
+      assert.equal(state, 'cart-built')
+      return res.end(JSON.stringify(cart))
+    }
     if (req.url === resultPath) {
       assert.equal(req.method, 'GET')
       assert.equal(req.headers['x-api-key'], undefined, 'Result lookup does not forward the MCP key')
@@ -265,12 +350,18 @@ const server = createServer(async (req, res) => {
     }
     assert.equal(req.url, '/completions')
     assert.ok(!raw.includes(fixtureKey), 'The model request does not contain the MCP key')
-    assert.ok(!raw.includes(viewerToken), 'The model request does not contain the viewer capability')
+    assert.ok(!raw.includes(viewerToken) && !raw.includes(viewerPath), 'The model request does not contain a viewer capability')
     assert.ok(!revocation || !raw.includes(revocation.token), 'The model request does not contain the revoked capability')
     assert.ok(!raw.includes(privateResult), 'The model request does not contain private result fields')
     assert.ok(!raw.includes('dGVzdA=='), 'The unsupported model route receives no screenshot pixels')
+    if (process.env.HARNESS_BROWSER_OWNER_TOOLS && !calls.length &&
+        body.messages.findLast(({ role }) => role === 'user')?.content.includes(marker + '-owner')) {
+      await writeFile(process.env.HARNESS_BROWSER_OWNER_TOOLS, JSON.stringify(body.tools))
+    }
     const tool_calls = model(body)
-    const content = tool_calls.length ? '' : `${marker}-done-${state}`
+    const done = body.messages.findLast(({ role }) => role === 'user')?.content.includes(`${marker}-checkout`)
+      ? confirmation : `${marker}-done-${state}`
+    const content = tool_calls.length ? '' : done
     res.end(JSON.stringify({ choices: [{ finish_reason: tool_calls.length ? 'tool_calls' : 'stop',
       message: { role: 'assistant', content, ...(tool_calls.length && { tool_calls }) } }] }))
   } catch (error) {
@@ -281,6 +372,8 @@ const server = createServer(async (req, res) => {
 })
 
 const configure = (servers) => bot.call('harness/mcp/configure', { servers })
+const browserCards = (replies, type) => replies.flatMap(({ essay }) => JSON.parse(essay.blob ?? '[]')).filter(card => card.type === type)
+
 async function dmAndWait(actor, isDone) {
   const sent = Date.now(), author = `~${peer.ship}`, ship = `~${bot.ship}`
   const da = (((BigInt(sent) * (1n << 64n)) / 1000n) + 170141184475152167957503069145530368000n)
@@ -298,9 +391,8 @@ async function dmAndWait(actor, isDone) {
     assert.ok(response.ok, `DM read HTTP ${response.status}`)
     const { writs } = await response.json()
     const replies = Object.values(writs).filter(({ essay }) => authorShip(essay?.author) === ship && essay.sent >= sent)
-    if (actor === 'owner' && !completed && polls > 1) {
-      const cards = replies.flatMap(({ essay }) => JSON.parse(essay.blob ?? '[]'))
-        .filter((card) => card.type === 'browser-secure-entry')
+    if (actor.startsWith('owner') && !completed && polls > 1) {
+      const cards = browserCards(replies, 'browser-secure-entry')
       assert.deepEqual(cards, [{
         type: 'browser-secure-entry', version: 1,
         viewerUrl: `${origin}/s/${viewerToken}?clipboardBridge=true`,
@@ -310,16 +402,22 @@ async function dmAndWait(actor, isDone) {
       completed = true
     }
     if (actor === 'connect' && !walletConnected && walletPolls > 1) {
-      const cards = replies.flatMap(({ essay }) => JSON.parse(essay.blob ?? '[]'))
-        .filter((card) => card.type === 'browser-wallet')
+      const cards = browserCards(replies, 'browser-wallet')
       assert.deepEqual(cards, [{ type: 'browser-wallet', version: 1, requestId: walletId }])
       assert.equal(walletResumed, 0)
       walletConnected = true
     }
+    if (actor.startsWith('checkout') && !paymentApproved && state === 'payment-requested') {
+      const cards = browserCards(replies, 'browser-wallet')
+      if (cards.length) {
+        assert.deepEqual(cards, [{ type: 'browser-wallet', version: 1, requestId: paymentId }])
+        paymentApproved = true
+      }
+    }
     const done = typeof isDone === 'function'
       ? isDone(replies)
       : replies.some(({ essay }) => JSON.stringify(essay.content).includes(isDone))
-    if (done) return
+    if (done) return replies
     await sleep(200)
   }
   throw new Error(`Timed out waiting for ${actor} DM result`)
@@ -341,9 +439,24 @@ try {
   } })
   const policy = { enabled: true, owner: `~${peer.ship}`, trusted: [], response: 'mentions', allowed: [], channels: [] }
   await bot.call('harness/tlon/configure', policy)
-  await dmAndWait('owner', `${marker}-done-released`)
-  const expectedCalls = ['tools/list', 'tools/list', create, execute, screenshot, screenshot, prepare, execute, release]
+  const replies = await dmAndWait('owner: Add The Moonstone to my cart and let me take over that browser.', (rows) =>
+    rows.some(({ essay }) => JSON.stringify(essay.content).includes(`${marker}-done-cart-built`)) && browserCards(rows, 'browser-session').length)
+  const cards = browserCards(replies, 'browser-session')
+  assert.deepEqual(cards, [{ type: 'browser-session', version: 1, viewerUrl: origin + viewerPath }])
+  const opened = await fetch(cards[0].viewerUrl)
+  assert.ok(opened.ok)
+  assert.deepEqual(await opened.json(), { items: [book], note: '' })
+  // Simulate the owner editing this same cart in the viewer and handing it back.
+  cart.note = ownerNote
+  state = 'handed-back'
+  const expectedCalls = ['tools/list', 'tools/list', create, execute, screenshot, screenshot, prepare, execute, prepare]
   assert.deepEqual(calls, expectedCalls)
+  await dmAndWait('checkout: I handed the cart back. Please complete checkout.', `Order confirmed: ${orderNumber}`)
+  assert.ok(submitted)
+  const paymentCalls = calls.slice(expectedCalls.length)
+  assert.ok(paymentCalls.includes(walletStatus))
+  assert.deepEqual(paymentCalls.filter(name => name !== walletStatus), [execute, payment, fill, execute, execute, release])
+  expectedCalls.push(...paymentCalls)
   assert.equal(resumed, 1)
   await dmAndWait('connect', `${marker}-done-released`)
   assert.equal(walletResumed, 1)
@@ -414,7 +527,7 @@ try {
   await dmAndWait('trusted-browser', `${marker}-done-open-for-permission-tests`)
   assert.deepEqual(calls, expectedCalls, 'The non-owner does not reach the browser endpoint')
   assert.deepEqual(failures, [])
-  console.log('PASS owner browser lifecycle, private secure entry, Link connection, second-hand and non-owner denial, and form revocation')
+  console.log('PASS owner cart sharing and handback, checkout confirmation after approval, private secure entry, Link connection, second-hand and non-owner denial, and form revocation')
 } finally {
   try {
     if (previous) {

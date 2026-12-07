@@ -34,6 +34,16 @@
     (expect !>(=(~ (mole |.((result-endpoint:browser untrusted &))))))
   ==
 ::
+++  test-share-card-preserves-the-selected-session-viewer
+  =/  viewer  (cat 3 'https://session-viewer.tlon.network' viewer-path)
+  =/  body
+    (rap 3 '{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"session_id":"cart","viewer_url":"' viewer '","private":"omit"}}}' ~)
+  =/  expected  (rap 3 '[{"type":"browser-session","version":1,"viewerUrl":"' viewer '"}]' ~)
+  ;:  weld
+    (expect-eq !>((de:json:html expected)) !>((de:json:html (session-card:browser 'cart' | body))))
+    (expect !>(=(~ (mole |.((session-card:browser 'other-cart' | body))))))
+  ==
+::
 ++  test-private-result-projection
   =/  result  (outcome:browser '{"status":"filled","submitted":false,"private":"synthetic-secret"}')
   %+  expect-eq

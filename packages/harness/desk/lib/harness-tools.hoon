@@ -223,6 +223,7 @@
     %'list_mcp_tools'  `%mcp
     %'list_mcp_servers'  `%mcp
     %'call_mcp_tool'  `%mcp
+    %'browser_share'  `%mcp
     %'browser_secure_entry'  `%mcp
     %'browser_approve_login'  `%mcp
     %'browser_request_payment'  `%mcp
@@ -304,7 +305,12 @@
 ::
 ++  browser-entry-tool
   |=  name=@t
-  |(=('browser_secure_entry' name) =('browser_approve_login' name) =('browser_request_payment' name) =('browser_connect_wallet' name))
+  ?|  =('browser_share' name)
+      =('browser_secure_entry' name)
+      =('browser_approve_login' name)
+      =('browser_request_payment' name)
+      =('browser_connect_wallet' name)
+  ==
 ::  +tool-defs: schemas for granted tool families
 ::
 ++  tool-defs
@@ -322,7 +328,7 @@
     %+  lien  `(list @t)`~['tlon_search_history' 'tlon_history_page']
     |=(name=@t =(name (def-name def)))
   =?  granted  (mcp-granted 'kernel-browser' tools)
-    (weld granted ~[def-secure-entry def-approve-login def-request-payment def-connect-wallet])
+    (weld granted ~[def-browser-share def-secure-entry def-approve-login def-request-payment def-connect-wallet])
   [%a (weld base granted)]
 ::
 ++  def-name
@@ -865,6 +871,14 @@
       ==
   ==
 ::
+++  def-browser-share
+  %:  fun
+    'browser_share'
+    'Send the owner an Open browser card to view or take control of the current session. Keep it open. After the owner hands back and asks to continue, inspect the same session.'
+    ~[['session_id' (argument 'string' 'Opaque Kernel browser session ID')]]
+    ~['session_id']
+  ==
+::
 ++  def-secure-entry
   ^-  json
   %:  fun
@@ -912,7 +926,7 @@
 ++  def-request-payment
   %^  fun-json
     'browser_request_payment'
-    'Send the owner a Messenger card to review the exact checkout. Discover the Kernel payment_request schema first. Waits for the result. Approval does not submit the order.'
+    'Request owner approval before placing an order with Stripe Link or a method saved on the site. Discover the Kernel payment_request schema first. Sends the exact checkout for review in Messenger and waits for the result.'
   ~[['arguments' 'The payment_request arguments as a JSON object string']]
 ::
 ++  def-connect-wallet

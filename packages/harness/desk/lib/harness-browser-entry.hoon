@@ -7,12 +7,18 @@
 +$  saved-login  [form=@t record=json bindings=json]
 +$  selection  $%([%manual fields=(list json)] [%saved login=saved-login])
 ::
+++  session-id
+  |=  args=json
+  ^-  @t
+  =/  session  (str:w args 'session_id')
+  ?>  &(!=('' session) (lte (met 3 session) 128))
+  session
+::
 ++  arguments
   |=  [name=@t raw=@t]
   ^-  [session=@t selected=selection]
   =/  args  (need (de:json:html raw))
-  =/  session  (str:w args 'session_id')
-  ?>  &(!=('' session) (lte (met 3 session) 128))
+  =/  session  (session-id args)
   ?:  =('browser_approve_login' name)
     =/  form  (str:w args 'form_id')
     ?>  (uuid form)
@@ -196,9 +202,9 @@
   =/  host  (crip (head:en-purl:html p.u.parsed))
   |(=('http://127.0.0.1' host) =('http://127.0.0.1:' (end 3^17 host)))
 ::
-++  result-endpoint
+++  viewer-link
   |=  [viewer=@t local=?]
-  ^-  @t
+  ^-  [url=@t origin=@t token=@t]
   ?>  &((lte (met 3 viewer) 8.192) !(lien (trip viewer) |=(c=@t |((lte c 32) (gte c 127) =(c '#') =(c '@') =(c 92)))))
   =/  parsed  (need (de-purl:html viewer))
   =/  origin  (crip (head:en-purl:html p.parsed))
@@ -212,7 +218,21 @@
   ?>  (gth dot 0)
   =/  signature  (slag +(dot) token)
   ?>  &((levy (scag dot token) token-char) =(43 (lent signature)) (levy signature token-char))
-  (rap 3 origin '/credential-result/' (crip token) ~)
+  [viewer origin (crip token)]
+::
+++  result-endpoint
+  |=  [viewer=@t local=?]
+  ^-  @t
+  =/  link  (viewer-link viewer local)
+  (rap 3 origin.link '/credential-result/' token.link ~)
+::
+++  session-card
+  |=  [session=@t local=? body=@t]
+  ^-  @t
+  =/  details  (metadata session body)
+  =/  link  (viewer-link (str:w details 'viewer_url') local)
+  =/  card  (pairs:enjs:format ~[['type' %s 'browser-session'] ['version' %n '1'] ['viewerUrl' %s url.link]])
+  (en:json:html [%a ~[card]])
 ::
 ++  revoke-request
   |=  result-url=@t

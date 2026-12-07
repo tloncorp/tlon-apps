@@ -1,7 +1,11 @@
 # Kernel Browser payment and checkout
 
 When asked to buy, carry the task through item selection, cart, and checkout
-to approval. Respect explicit limits such as stopping before purchase.
+to approval. For both a site-saved method and Stripe Link, a request to buy
+starts checkout. Before using any control that places the order, call
+`browser_request_payment` and wait for the owner's approval of this exact
+purchase. Selecting a saved card or address does not approve a purchase.
+Respect explicit limits such as stopping before purchase.
 Ask about unresolved choices. Group missing ordinary checkout details in
 one question where possible, then continue after the answer. Contact email,
 shipping address, and delivery preferences can be filled with ordinary
@@ -44,9 +48,11 @@ Correct the mapping with the same request ID. Keep filled fields masked.
 If the fill outcome is unknown, inspect the page before taking another
 action and do not repeat the fill automatically.
 
-Use the observed final-order control once within the reviewed terms.
-After Link fill, use `kernel_secure_form_observe` first. Pass its selected
-numeric index as `control` to `kernel_secure_form_act` with `session_id`.
+Once the site-saved payment is approved or Link has filled the approved
+card fields, use ordinary Playwright or computer tools to recheck the order.
+Keep card fields masked. If the owner asked you to purchase and the terms
+match the approval, use the observed final-order control once. For a
+fill-only request, stop after filling.
 Verify explicit order confirmation and its number before reporting success.
 After uncertain submission, inspect the page or order history without
 resubmitting. If cancelled, expired, or failed, report the result. Ask the

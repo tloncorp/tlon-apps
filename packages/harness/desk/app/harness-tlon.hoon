@@ -1437,18 +1437,24 @@
   |=  [request=tool-request:ad id=@uv]
   ^+  cor
   ?.  ?=(^ (browser-lane request))
-    (finish-tool id 'rejected: secure entry is available only in the owner DM')
+    (finish-tool id 'rejected: browser handoffs are available only in the owner DM')
   ?:  (gte ~(wyt by browser-entries) 8)
-    (finish-tool id 'error: too many pending secure-entry forms')
+    (finish-tool id 'error: too many pending browser handoffs')
   ?:  %+  lien  ~(tap in ~(key by browser-entries))
       |=(key=@uv =(sid.request sid.request:(~(got by tool-receipts) key)))
-    (finish-tool id 'error: this conversation already has a pending secure-entry form')
+    (finish-tool id 'error: this conversation already has a pending browser handoff')
   =/  configured  browser-server
   ?~  configured  (finish-tool id 'error: the Kernel browser server is unavailable')
   ?:  =('urbit://' (end 3^8 url.u.configured))
     %+  finish-tool
       id
     'error: browser handoffs require a direct Kernel HTTP endpoint; the ship MCP proxy is unsupported'
+  ?:  =('browser_share' name.call.request)
+    =/  session  (mole |.((session-id:browser (need (de:json:html args.call.request)))))
+    ?~  session  (finish-tool id 'error: provide the Kernel browser session ID')
+    %:  send-browser-request  id  [%prepare (loopback:browser url.u.configured)]
+      (mcp-request:browser u.configured 'browser_session_live_view' ~[['session_id' %s u.session]])
+    ==
   ?:  =('browser_connect_wallet' name.call.request)
     (send-browser-request id [%payment ~] (mcp-request:browser u.configured 'wallet_connect' ~))
   ?:  =('browser_request_payment' name.call.request)
@@ -1593,6 +1599,9 @@
     =/  outcome  ?~(body ~ (outcome:browser u.body))
     ?^  outcome  (close-browser-entry id u.outcome)
     retry
+  ?:  =('browser_share' name.call.request.receipt)
+    ?>  ?=(%prepare -.phase.u.entry)
+    (share-browser id to.u.lane args.call.request.receipt local.phase.u.entry body)
   =/  input  (arguments:browser name.call.request.receipt args.call.request.receipt)
   ?:  ?=(%authorize -.phase.u.entry)
     ?~  body  (close-browser-entry id 'error: saved-login approval request was not confirmed')
@@ -1609,6 +1618,20 @@
       'Your bot needs approval to use a saved login. Review it in Messenger.'
     'Your bot needs secure input. Open the secure form in Messenger.'
     blob.u.prepared
+  ==
+::
+++  share-browser
+  |=  [id=@uv to=destination:t raw=@t local=? body=(unit @t)]
+  ^+  cor
+  =/  session  (session-id:browser (need (de:json:html raw)))
+  =/  blob  (mole |.((session-card:browser session local (need body))))
+  ?~  blob
+    (close-browser-entry id 'error: could not obtain the Open browser card for this session')
+  =.  browser-entries  (~(del by browser-entries) id)
+  =^  sent  cor  stamp
+  %:  settle-tool  id
+    'Open browser card sent. Wait for the owner to hand back and ask to continue.'
+    (publish:messenger /tlon-tool/(scot %uv id) to 'Open browser' sent `u.blob)
   ==
 ::
 ++  wallet-session
@@ -1666,6 +1689,8 @@
     (emit [%pass (browser-wire id next.entry) %arvo %i %cancel-request ~])
   ?.  authorized  (revoke-browser-entry id phase.entry)
   ?:  ?=(?(%authorize %prepare) -.phase.entry)
+    ?:  =('browser_share' name.call.request.receipt)
+      (close-browser-entry id 'error: Open browser card lookup timed out')
     (close-browser-entry id 'uncertain: secure form preparation timed out; inspect the browser before trying again')
   ?:  ?=(%payment -.phase.entry)
     (close-browser-entry id (wallet-uncertain request.receipt))
@@ -3031,6 +3056,8 @@
     [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %watch /v1/request/(scot %uv id)]
   =/  body
     ?~  p.sign  body.u.receipt
+    ?:  =('browser_share' name.call.request.u.receipt)
+      'failed: Messenger rejected the Open browser card'
     (cat 3 'failed: native Tlon rejected the action; ' (error-text:~(. hook-tool bowl) u.p.sign))
   (finish-tool id body)
 ::
