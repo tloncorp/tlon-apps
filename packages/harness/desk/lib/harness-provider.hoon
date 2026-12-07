@@ -99,14 +99,14 @@
           evidence=(unit @t)  unaddressed=(unit quieted)  reference=(unit @t)
       ==
   ^-  json
-  (payload-with-images view kind skills evidence unaddressed reference &)
+  (payload-with-images view kind skills evidence unaddressed reference & |)
 ::  .show is false for a turn whose images a provider refused: its requests
-::  leave out what +shown would find.
+::  leave out what +shown would find. .last is +last-step:hl.
 ::
 ++  payload-with-images
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
           evidence=(unit @t)  unaddressed=(unit quieted)  reference=(unit @t)
-          show=?
+          show=?  last=?
       ==
   ^-  json
   =.  reference  (carried view kind reference)
@@ -125,10 +125,34 @@
         ==
     ==
   ?:  (responses-route url.config.view)
-    (responses-body view kind skills unaddressed reference show)
-  ?:  (anthropic-route url.config.view)
-    (request:anthropic (request-body view kind skills unaddressed reference show))
-  (request-body view kind skills unaddressed reference show)
+    (wrap-up url.config.view last (responses-body view kind skills unaddressed reference show))
+  =/  chat  (wrap-up url.config.view last (request-body view kind skills unaddressed reference show))
+  ?.  (anthropic-route url.config.view)  chat
+  (request:anthropic chat)
+::  +wrap-up: .body as a turn's last step when .last: its tools stay, so the
+::  prefix a provider caches is unchanged, but none may be called, and a note
+::  after the real input says so. The note is not recorded. A connected
+::  runner's provider takes only its saved history and one tool result, so
+::  its request gets the tool choice alone.
+::
+++  wrap-up
+  |=  [url=@t last=? body=json]
+  ^-  json
+  ?.  last  body
+  =.  body  (put:w body 'tool_choice' [%s 'none'])
+  ?^  (route:runner url)  body
+  =/  responses  (responses-route url)
+  =/  field  ?:(responses 'input' 'messages')
+  =/  messages  (need (get:w body field))
+  ?>  ?=(%a -.messages)
+  =/  note  ?:(responses (responses-message 'user' last-note) (msg-json 'user' last-note))
+  (put:w body field [%a (snoc p.messages note)])
+++  last-note
+  %+  rap  3
+  :~  'You have reached the step limit for this turn and cannot call more tools. '
+      'Write your final answer now from what you have gathered. '
+      'Say plainly what is unfinished or unverified.'
+  ==
 ::  +carried: the reference a request carries, in its estimate as in its
 ::  dispatch. Summaries and memory work get none. Neither does a request on
 ::  a connected runner's route: its provider needs each request to begin

@@ -461,9 +461,12 @@ history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
 Replies describe provider failures without exposing raw errors publicly.
-When the loop guard stops a turn, after four failed tool calls in a row or 24
-model turns without an answer, the reply says the bot stopped and asks for a
-new message. Open the Harness conversation for details. For a `401`, check that conversation's
+After 48 model turns without an answer, the model is asked once more to answer
+from what it has gathered, without tools, and to say what is unfinished; that
+answer is the reply. When the loop guard stops a turn, after four failed tool
+calls in a row or when that final answer calls a tool anyway, the reply says the
+bot stopped and asks for a new message. On a connected runner, the final request
+stops the ship's tools but not the coding agent's own. Open the Harness conversation for details. For a `401`, check that conversation's
 endpoint and credential. Refreshing the page does not retry inference.
 A message whose request is too large for the model and cannot be made to fit
 usually gets one reply saying it was left out; the next message is answered
