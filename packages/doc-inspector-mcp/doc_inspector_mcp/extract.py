@@ -396,7 +396,9 @@ def _extract_xlsx(path: Path, doc_id: str, url: str, filename: str, content_type
                         line = "\t".join(
                             "" if v is None else str(v).replace("\t", " ").replace("\n", " ")
                             for v in row
-                        )
+                        ).rstrip("\t")
+                        if not line:
+                            continue
                         b = len(line.encode("utf-8")) + 1
                         if total_bytes + sheet_bytes + b > MAX_EXTRACTED_TEXT_BYTES:
                             truncated = True
@@ -644,9 +646,8 @@ def search_doc(
         "doc_id": doc.doc_id,
         "filename": doc.filename,
         "query": query,
-        "total_matches": len(hits),
-        "has_more_matches": has_more,
         "returned": len(hits),
+        "has_more_matches": has_more,
         "hits": hits,
     }
 

@@ -178,16 +178,23 @@ class TestSSRFValidation:
             lambda host, port, type=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
         )
 
-        def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(200, content=b"x" * 2048, headers={"content-type": "text/plain"})
+        async def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                stream=httpx.ByteStream(b"x" * 2048),
+                headers={"content-type": "text/plain"},
+            )
 
-        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-            with pytest.raises(fetch.FetchError, match="byte limit"):
-                fetch.download_url(
-                    "https://example.com/big.txt",
-                    max_bytes=1024,
-                    client=client,
-                )
+        async def run() -> None:
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                with pytest.raises(fetch.FetchError, match="byte limit"):
+                    await fetch.download_url_async(
+                        "https://example.com/big.txt",
+                        max_bytes=1024,
+                        client=client,
+                    )
+
+        asyncio.run(run())
 
     def test_pins_validated_ip_and_preserves_host_and_sni(
         self, monkeypatch: pytest.MonkeyPatch
@@ -199,23 +206,30 @@ class TestSSRFValidation:
         )
         seen: dict[str, Any] = {}
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        async def handler(request: httpx.Request) -> httpx.Response:
             seen["url_host"] = request.url.host
             seen["host_header"] = request.headers.get("host")
             seen["accept_encoding"] = request.headers.get("accept-encoding")
             seen["sni"] = request.extensions.get("sni_hostname")
-            return httpx.Response(200, stream=httpx.ByteStream(b"hello"), headers={"content-type": "text/plain"})
+            return httpx.Response(
+                200,
+                stream=httpx.ByteStream(b"hello"),
+                headers={"content-type": "text/plain"},
+            )
 
-        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-            dl = fetch.download_url("https://example.com/hello.txt", client=client)
-            try:
-                assert seen["url_host"] == "93.184.216.34"
-                assert seen["host_header"] == "example.com"
-                assert seen["accept_encoding"] == "identity"
-                assert seen["sni"] == "example.com"
-                assert dl.size == 5
-            finally:
-                dl.cleanup()
+        async def run() -> None:
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                dl = await fetch.download_url_async("https://example.com/hello.txt", client=client)
+                try:
+                    assert seen["url_host"] == "93.184.216.34"
+                    assert seen["host_header"] == "example.com"
+                    assert seen["accept_encoding"] == "identity"
+                    assert seen["sni"] == "example.com"
+                    assert dl.size == 5
+                finally:
+                    dl.cleanup()
+
+        asyncio.run(run())
 
     def test_rejects_compressed_content_encoding(
         self, monkeypatch: pytest.MonkeyPatch
@@ -226,16 +240,19 @@ class TestSSRFValidation:
             lambda host, port, type=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
         )
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        async def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(
                 200,
-                content=b"\x1f\x8b\x08\x00fake-gzip",
+                stream=httpx.ByteStream(b"\x1f\x8b\x08\x00fake-gzip"),
                 headers={"content-type": "text/plain", "content-encoding": "gzip"},
             )
 
-        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-            with pytest.raises(fetch.FetchError, match="compressed"):
-                fetch.download_url("https://example.com/bomb.txt", client=client)
+        async def run() -> None:
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                with pytest.raises(fetch.FetchError, match="compressed"):
+                    await fetch.download_url_async("https://example.com/bomb.txt", client=client)
+
+        asyncio.run(run())
 
     def test_refuses_redirect_to_private_ip(
         self, monkeypatch: pytest.MonkeyPatch
@@ -246,12 +263,15 @@ class TestSSRFValidation:
 
         monkeypatch.setattr(socket, "getaddrinfo", fake_dns)
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        async def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(302, headers={"location": "https://internal.example/secret.pdf"})
 
-        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-            with pytest.raises(fetch.FetchError, match="non-public"):
-                fetch.download_url("https://public.example/start.pdf", client=client)
+        async def run() -> None:
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                with pytest.raises(fetch.FetchError, match="non-public"):
+                    await fetch.download_url_async("https://public.example/start.pdf", client=client)
+
+        asyncio.run(run())
 
     def test_async_download_cancels_trickle_stream_at_deadline(
         self, monkeypatch: pytest.MonkeyPatch
@@ -296,7 +316,8 @@ class TestExtractionAndTools:
         assert any("Deep Dive (p.3)" in item for item in info["outline"])
 
         found = extract.search_doc(doc, "Needle-3")
-        assert found["total_matches"] == 1
+        assert found["returned"] == 1
+        assert found["has_more_matches"] is False
         assert found["hits"][0]["section"] == "page:3"
 
         pages = extract.read_doc(doc, page_start=2, page_end=3)
@@ -314,7 +335,7 @@ class TestExtractionAndTools:
         assert info["title"] == "Design Spec"
         assert "Overview" in info["outline"]
         found = extract.search_doc(doc, "100 MB")
-        assert found["total_matches"] == 1
+        assert found["returned"] == 1
 
     def test_xlsx_extracts_sheets_and_supports_section_read(self, tmp_path: Path) -> None:
         xlsx_path = _make_xlsx(tmp_path / "fin.xlsx")
@@ -325,7 +346,7 @@ class TestExtractionAndTools:
         assert info["format"] == "xlsx"
         assert info["outline"] == ["Summary", "Notes"]
         sheet = extract.read_doc(doc, section="sheet:Notes")
-        assert "Revenue beat forecast" in sheet["text"]
+        assert sheet["text"] == "Author\tComment\n~zod\tRevenue beat forecast"
         assert "42000" not in sheet["text"]
 
     def test_zip_lists_entries_skips_binary_and_reads_member(self, tmp_path: Path) -> None:
@@ -394,7 +415,7 @@ class TestExtractionAndTools:
             text_path, "https://example.com/tr.txt", "tr.txt", "text/plain", text_path.stat().st_size
         )
         found = extract.search_doc(doc, "total")
-        assert found["total_matches"] == 1
+        assert found["returned"] == 1
         hit = found["hits"][0]
         assert hit["line"] == 2
         sliced = extract.read_doc(doc, offset=hit["offset"], limit=256)
@@ -525,14 +546,18 @@ class TestMCPEndpoint:
         assert json.loads(res1["content"][0]["text"])["page_count"] == 4
         assert calls["count"] == 1
 
-        # Second call from same caller hits cache.
-        res2 = rpc("token-a", "doc_search", {"url": url, "query": "Needle-2"})
+        # Second call from same caller hits cache; explicit null optional args are treated as absent.
+        res2 = rpc("token-a", "doc_search", {"url": url, "query": "Needle-2", "max_hits": None})
         assert res2["isError"] is False
         assert json.loads(res2["content"][0]["text"])["hits"][0]["section"] == "page:2"
         assert calls["count"] == 1
 
         # Different token must not share token-a's cache entry.
-        res3 = rpc("token-b", "doc_read", {"url": url, "page_start": 4, "page_end": 4})
+        res3 = rpc(
+            "token-b",
+            "doc_read",
+            {"url": url, "page_start": 4, "page_end": 4, "offset": None, "limit": None},
+        )
         assert res3["isError"] is False
         assert "Needle-4" in json.loads(res3["content"][0]["text"])["text"]
         assert calls["count"] == 2

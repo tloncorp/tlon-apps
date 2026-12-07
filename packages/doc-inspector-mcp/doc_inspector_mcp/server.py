@@ -114,9 +114,12 @@ async def _extract_isolated(
             WORKER_MAX_MEM_BYTES,
         ),
     )
-    proc.start()
-
     try:
+        try:
+            proc.start()
+        except OSError as exc:
+            raise ExtractError(f"failed to start document parser worker: {exc}") from exc
+
         deadline = time.monotonic() + limit
         while proc.is_alive():
             if time.monotonic() >= deadline:
@@ -225,7 +228,7 @@ async def _handle_search(caller_key: str, args: dict[str, Any]) -> dict[str, Any
     query = args.get("query")
     if not isinstance(query, str) or not query.strip():
         raise ExtractError("query is required and must be a non-empty string")
-    max_hits = args.get("max_hits", DEFAULT_SEARCH_HITS)
+    max_hits = DEFAULT_SEARCH_HITS if args.get("max_hits") is None else args["max_hits"]
     case_sensitive = bool(args.get("case_sensitive", False))
     doc = await _load_doc(caller_key, url)
     return await anyio.to_thread.run_sync(
@@ -240,8 +243,8 @@ async def _handle_read(caller_key: str, args: dict[str, Any]) -> dict[str, Any]:
         raise ExtractError("section must be a string")
     page_start = args.get("page_start")
     page_end = args.get("page_end")
-    offset = args.get("offset", 0)
-    limit = args.get("limit", DEFAULT_READ_BYTES)
+    offset = 0 if args.get("offset") is None else args["offset"]
+    limit = DEFAULT_READ_BYTES if args.get("limit") is None else args["limit"]
     doc = await _load_doc(caller_key, url)
     return read_doc(
         doc,

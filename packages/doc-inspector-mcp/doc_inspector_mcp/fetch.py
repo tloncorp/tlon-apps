@@ -7,7 +7,6 @@ import ipaddress
 import os
 import socket
 import tempfile
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urljoin, urlparse, urlunparse
@@ -183,94 +182,6 @@ def _check_response_headers(response: httpx.Response, max_bytes: int) -> None:
             raise FetchError(
                 f"file exceeds {max_bytes} byte limit (declared {declared_bytes} bytes)"
             )
-
-
-def download_url(
-    url: str,
-    *,
-    max_bytes: int = DEFAULT_MAX_BYTES,
-    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
-    allow_http: bool | None = None,
-    allow_private: bool | None = None,
-    client: httpx.Client | None = None,
-) -> DownloadedFile:
-    """Synchronously stream a remote document to a temp file with SSRF and size guards."""
-    current = url
-    deadline = time.monotonic() + timeout_seconds
-    timeout = httpx.Timeout(timeout_seconds, connect=min(10.0, timeout_seconds))
-    owns_client = client is None
-    http = client or httpx.Client(
-        timeout=timeout,
-        follow_redirects=False,
-        trust_env=False,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept-Encoding": "identity",
-        },
-    )
-
-    try:
-        for _hop in range(MAX_REDIRECTS + 1):
-            if time.monotonic() > deadline:
-                raise FetchError("timed out downloading document")
-            _, resolved_ips = validate_url(
-                current, allow_http=allow_http, allow_private=allow_private
-            )
-            pinned_url, req_headers, req_extensions = _build_pinned_request(
-                current, resolved_ips
-            )
-
-            with http.stream(
-                "GET",
-                pinned_url,
-                headers=req_headers,
-                extensions=req_extensions,
-            ) as response:
-                if response.status_code in (301, 302, 303, 307, 308):
-                    location = response.headers.get("location")
-                    if not location:
-                        raise FetchError(f"redirect {response.status_code} missing Location header")
-                    current = urljoin(current, location)
-                    continue
-
-                _check_response_headers(response, max_bytes)
-
-                fd, tmp_name = tempfile.mkstemp(prefix="doc-inspector-")
-                tmp_path = Path(tmp_name)
-                total = 0
-                try:
-                    with os.fdopen(fd, "wb") as out:
-                        for chunk in response.iter_raw(CHUNK_SIZE):
-                            if time.monotonic() > deadline:
-                                raise FetchError("timed out downloading document")
-                            if not chunk:
-                                continue
-                            total += len(chunk)
-                            if total > max_bytes:
-                                raise FetchError(f"file exceeds {max_bytes} byte limit")
-                            out.write(chunk)
-                except BaseException:
-                    tmp_path.unlink(missing_ok=True)
-                    raise
-
-                return DownloadedFile(
-                    path=tmp_path,
-                    final_url=current,
-                    content_type=_base_mime(response.headers.get("content-type")),
-                    filename=_filename_from_url(current),
-                    size=total,
-                )
-
-        raise FetchError(f"too many redirects (max {MAX_REDIRECTS})")
-    except FetchError:
-        raise
-    except httpx.TimeoutException as exc:
-        raise FetchError("timed out downloading document") from exc
-    except httpx.HTTPError as exc:
-        raise FetchError(f"HTTP error downloading document: {exc}") from exc
-    finally:
-        if owns_client:
-            http.close()
 
 
 async def download_url_async(
