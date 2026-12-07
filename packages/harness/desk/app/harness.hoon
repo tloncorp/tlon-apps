@@ -1928,7 +1928,7 @@
   ?:  &(?=(%hand -.source) !(live-hand-input sid source))  ~
   =/  owner=?
     ?-  -.source
-      %acp  &(?=(~ (decode:admin client.source)) =(actor.input `our.bowl) (session-admin sid))
+      %acp  &(!(reserved:admin client.source) =(actor.input `our.bowl) (session-admin sid))
       %poke  &(=(ship.source our.bowl) =(actor.input `our.bowl))
         %hand
       ?:  =('tlon' hand.source)  (session-admin sid)
@@ -2907,7 +2907,7 @@
   ?.  ?=(%input-received -.event)  &
   =/  in=admitted-input:h  input.event
   ?+  -.source.in  |
-    %acp    &(?=(~ (decode:admin client.source.in)) =(`our.bowl actor.in))
+    %acp    &(!(reserved:admin client.source.in) =(`our.bowl actor.in))
     %poke   &(=(our.bowl ship.source.in) =(`our.bowl actor.in))
     %timer  &
   ==
@@ -2934,6 +2934,7 @@
   =.  knowledge  db.ready
   ?~  ready.ready  `state
   =/  [id=@ud job=job:memory-types]  u.ready.ready
+  =.  config.job  (zdr-floor config.job)
   =/  config  (fall lcm.summary-models defaults)
   =?  config  &(zdr.config.job !=('openrouter' (provider-for-url:hp url.config)))  config.job
   =.  config  config(zdr |(zdr.config zdr.config.job))
@@ -3437,6 +3438,11 @@
   =*  method  p.u.method-value
   =/  id  (~(get by p.frame) 'id')
   =/  params  (~(get by p.frame) 'params')
+  ::  Administrative calls alone may use names starting with admin--.
+  ?:  &((reserved:admin connection) ?=(~ (decode:admin connection)))
+    ?~  id  `state
+    =/  refusal  'Connection names starting with admin-- are reserved'
+    [~[(acp-error-card:wire-codec connection u.id '-32600' refusal)] state]
   ::  Cancellation also accepts a notification. Every other method needs
   ::  a request ID before it can read or change state.
   ::
@@ -5268,6 +5274,11 @@
   =/  =ticket:admin  [sid.action next-req.session call-id.action]
   ?.  (admin-current ticket)
     (finish-admin ticket 'rejected: administrative authority is no longer current')
+  =/  name  (connection:admin ticket)
+  ::  An administrative call is validated before dispatch: its name must
+  ::  decode to this ticket.
+  ?.  =(`ticket (decode:admin name))
+    (finish-admin ticket 'rejected: administrative call could not be validated')
   =/  payload
     %-  en:json:html
     %-  pairs:enjs:format
@@ -5276,7 +5287,7 @@
         ['method' %s method.action]
         ['params' params.action]
     ==
-  =^  cards  state  (handle-acp-message (connection:admin ticket) [0 now.bowl payload])
+  =^  cards  state  (handle-acp-message name [0 now.bowl payload])
   :_  state
   %+  snoc  cards
   :*  %pass  /admin-timeout/[sid.action]/(scot %ud generation.ticket)/[call-id.action]  %arvo  %b
@@ -5624,6 +5635,7 @@
     =/  stored  (play:hl log.session)
     ?.  turn  (resolve-view:hs stored defaults)
     (resolve-for-turn:hs stored defaults)
+  =.  config.view  (zdr-floor config.view)
   =/  visible  (skills-visible sid skills)
   ::  Without a chosen summary model, content stays with the conversation's
   ::  own provider rather than moving to the ship's default.
@@ -5725,6 +5737,15 @@
   :_  state
   :-  [%pass `wire`[%llm `@ta`sid (scot %ud req) %compaction ~] %arvo %i %cancel-request ~]
   (weld recorded settled)
+::  A model request requires zero data retention when its configuration or
+::  the current defaults do. Applied where a request is issued, so no setting
+::  a conversation stores changes, and turning the default off leaves alone a
+::  conversation that has it on in its own settings.
+::
+++  zdr-floor
+  |=  =config:h
+  ^-  config:h
+  config(zdr |(zdr.config zdr.defaults))
 ::
 ::  Reserve and record request identity before dispatch. Provider codecs receive
 ::  the request view; this boundary resolves credentials at execution time.
@@ -5732,6 +5753,7 @@
 ++  issue-llm
   |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
   ^-  [(list card) session:h]
+  =.  config.view  (zdr-floor config.view)
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
     =/  fallback  (next-fallback sid view kind config.view reference)
@@ -5766,7 +5788,7 @@
   ^-  (unit [cards=(list card) =session:h])
   =/  view  (memory-view sid (replay log.session))
   =/  reference  ?.(=(%turn kind) ~ (turn-reference sid))
-  =/  config  (active:routing view req)
+  =/  config  (zdr-floor (active:routing view req))
   =/  selected  (next-fallback sid view kind config reference)
   ?~  selected  ~
   =.  config  u.selected
@@ -5798,29 +5820,30 @@
 ::  +retry-without-images: a provider that cannot fetch or read a turn's
 ::  image, or a model that takes none, refuses the whole request, so the
 ::  turn is asked once more on the same route without its images, once
-::  +images-refused says so. Its text still names them.
+::  +images-refused says so. Its text still names them. It is issued as
+::  any turn request is, so a route that cannot carry the request's privacy
+::  restriction stops it instead; .routed says whether it was sent.
 ::
 ++  retry-without-images
   |=  [sid=session-id:h =session:h req=@ud]
-  ^-  [cards=(list card) =session:h]
+  ^-  [cards=(list card) =session:h routed=?]
   =/  view  (memory-view sid (replay log.session))
   =/  config  (active:routing view req)
   =/  request-id  next-req.session
-  =.  next-req.session  +(request-id)
-  =^  cards  session
-    (record-all sid session ~[[%llm-requested request-id %turn] [%llm-routed request-id config]])
-  =.  cards
-    %+  snoc  cards
-    %:  tell:observe
-      bowl  sid  %warn  'harness.inference.images-refused'
-      :~  ['request' (numb:enjs:format req)]
-          ['next_request' (numb:enjs:format request-id)]
-          ['provider' %s (provider-for-url:hp url.config)]
-      ==
+  =^  cards  session  (issue-llm sid session %turn view(config config) (turn-reference sid))
+  ::  A retry that was stopped has no request or route of its own.
+  =/  routed=(unit config:h)
+    ?.  ?=([[%llm-routed *] *] log.session)  ~
+    `config.i.log.session
+  :_  [session ?=(^ routed)]
+  :_  cards
+  %:  tell:observe
+    bowl  sid  %warn  'harness.inference.images-refused'
+    :~  ['request' (numb:enjs:format req)]
+        ['next_request' ?~(routed ~ (numb:enjs:format request-id))]
+        ['provider' %s (provider-for-url:hp url:(fall routed config))]
     ==
-  =/  reference  (turn-reference sid)
-  =/  last  (last-step:hl %turn log.session)
-  [(snoc cards (llm-card sid request-id %turn view(config config) (sham log.session) reference last)) session]
+  ==
 ++  provider-key
   |=  provider=@t
   ^-  @t
@@ -6067,7 +6090,11 @@
     ?^  refused
       =.  unseen  (~(put by unseen) sid u.refused)
       =/  retry  (retry-without-images sid session req)
-      [cards.retry state(sessions (~(put by sessions) sid session.retry))]
+      ?:  routed.retry
+        [cards.retry state(sessions (~(put by sessions) sid session.retry))]
+      ::  It stopped: settle the turn as a failed request would be.
+      =^  driven  state  (drive-put sid session.retry)
+      [(weld cards.retry driven) state]
     ::  No failover after user-visible output, explicit cancellation, or a
     ::  semantic completion. Each attempt gets a fresh fenced request ID.
     ::  A request too large for one model is compacted, not moved to another.

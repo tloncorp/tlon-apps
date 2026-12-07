@@ -1051,7 +1051,7 @@
   ::  An admin ticket binds this request to the head's outstanding call.
   =/  ticket  (decode:admin connection.inbound)
   =/  authorized
-    ?~  ticket  &
+    ?~  ticket  !(reserved:admin connection.inbound)
     ?.  head-live  |
     .^  ?  %gx
       %+  weld  /(scot %p our.bowl)/harness/(scot %da now.bowl)/admin-call
