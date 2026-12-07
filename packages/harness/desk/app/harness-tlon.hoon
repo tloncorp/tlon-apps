@@ -2728,8 +2728,16 @@
       ?~  sc  ~
       (recent-activity u.sc (from-destination:audience to))
     (join-sections ~[contact recent])
+  =/  owner-speaking=?
+    ?|  (lien waiting |=(=input:t (actor-owner actor.input)))
+        %+  lien  open
+        |=  =observation:hh
+        =/  who  (slaw %p actor.observation)
+        &(?=(^ who) (actor-owner u.who))
+    ==
   =/  sc=(unit scope:audience)  audience-scope
   =/  recent=(unit @t)
+    ?:  owner-speaking  ~
     ?~  sc  ~
     (recent-activity u.sc (from-destination:audience to))
   =/  ws=(unit @t)

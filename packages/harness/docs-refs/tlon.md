@@ -569,8 +569,9 @@ other ships in other Tlon conversations whose audience contains the current
 conversation's audience (`reader ⊆ source`; public, unknown, unverified,
 unloaded or non-admin groups fail closed, and restricted channels compare
 reader-role sets so a narrower channel can read from a wider sibling but not
-vice versa). Owner DMs omit this recent-activity block so unasked third-party
-channel text does not enter owner-authorized turns. Audience checks read
+vice versa). Owner-authorized turns (owner DMs and channel turns spoken by the
+owner) omit this recent-activity block so unasked third-party channel text does
+not enter owner-authorized turns. Audience checks read
 the bot's local copy of `%groups`, so a ban or role change that has not yet
 arrived is not reflected until it syncs. Sections are composed within the
 head's 12,288-byte turn-reference limit so optional sections never displace the

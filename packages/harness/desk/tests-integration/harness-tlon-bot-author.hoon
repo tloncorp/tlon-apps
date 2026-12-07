@@ -2391,4 +2391,84 @@
   %+  ex-equal
     !>([(~(has in loaded) [%chat ~nec %general]) (~(has in loaded) [%chat ~nec %notes])])
   !>([& &])
+::  Recent activity from another readable channel is omitted from owner DMs and
+::  owner-spoken channel turns, and included for non-owner DMs and channel turns.
+++  test-recent-activity-excluded-from-owner-turns-and-shown-to-non-owners
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  other-nest=nest:g  [%chat ~nec %notes]
+  =/  other-dest=destination:t  [%channel [%chat ~nec %notes] ~]
+  =/  owner-dm=destination:t  [%dm ~nec ~]
+  =/  guest-dm=destination:t  [%dm ~bus ~]
+  =/  grp=group:v11:g  *group:v11:g
+  =.  privacy.admissions.grp  %private
+  =.  admins.grp  (silt ~[%admin])
+  =.  seats.grp
+    %-  my
+    :~  [~nec [(silt ~[%admin]) ~2026.9.1]]
+        [~zod [(silt ~[%admin]) ~2026.9.1]]
+        [~bus [~ ~2026.9.1]]
+    ==
+  =.  channels.grp
+    %-  my
+    :~  [[%chat ~nec %general] *channel:v11:g]
+        [other-nest *channel:v11:g]
+    ==
+  =/  gr=groups:v11:g  (my ~[[[~nec %home] grp]])
+  =/  make-chan
+    =/  c=v-channel:v10:dv  *v-channel:v10:dv
+    =.  load.net.c  &
+    =.  group.perm.c  [~nec %home]
+    c
+  =/  chans=v-channels:v10:dv
+    %-  my
+    :~  [[%chat ~nec %general] make-chan]
+        [[%chat ~nec %notes] make-chan]
+    ==
+  =/  fresh-post=post-row
+    =/  p=post:v9:dv  *post:v9:dv
+    =.  id.p  message-at
+    =.  author.p  ~bus
+    =.  sent.p  message-at
+    =.  content.p  ~[[%inline ~['Fresh note from bus']]]
+    [message-at %& p]
+  =/  other-base
+    /(scot %p ~zod)/channels/(scot %da now)/v4/chat/(scot %p ~nec)/notes
+  =/  other-page
+    (weld other-base /posts/newest/4/outline/channel-posts-4)
+  =/  probe
+    |=  [dest=destination:t allowed=@p speaker=(unit @p)]
+    =/  n  (mare ,?)
+    ^-  form:n
+    =/  base-state  (with-lane (with-lane fixture ~nec other-dest) allowed dest)
+    =/  ledger=state:hh  *state:hh
+    =?  observations.ledger  ?=(^ speaker)
+      %-  my
+      ~[[0v1 ['binding' 'ev-1' (scot %p u.speaker) 'Hi' now %queued]]]
+    =/  scries
+      |=  =path
+      ^-  (unit vase)
+      ?:  ?=([%gd @ %groups @ %$ ~] path)  `!>(%groups)
+      ?:  ?=([%cu @ %groups @ %mar %groups-3 %hoon ~] path)  `!>(&)
+      ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)  `!>(gr)
+      ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(&)
+      ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)  `!>(chans)
+      ?:  =(path [%gu other-base])  `!>(&)
+      ?:  =(path [%gx other-page])
+        `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ ~[fresh-post]) ~ ~ 0 0])
+      ?:  ?=([%gx @ %channels @ %v4 %chat @ %general %posts %newest *] path)
+        `!>(*paged-posts:v9:dv)
+      ((gate-over ~ ledger) path)
+    ;<  *  bind:n  (load-with base-state scries)
+    ;<  =cage  bind:n  (got-peek /x/context/(identity:continuity dest)/binding)
+    =/  got  !<((unit @t) q.cage)
+    (pure:n &(?=(^ got) ?=(^ (find "Fresh note from bus" (trip u.got)))))
+  ;<  in-owner-dm=?     bind:m  (probe owner-dm ~nec ~)
+  ;<  in-guest-dm=?     bind:m  (probe guest-dm ~bus ~)
+  ;<  in-owner-chan=?   bind:m  (probe room ~nec `~nec)
+  ;<  in-guest-chan=?   bind:m  (probe room ~bus `~bus)
+  %+  ex-equal
+    !>([in-owner-dm in-guest-dm in-owner-chan in-guest-chan])
+  !>([| & | &])
 --
