@@ -95,7 +95,8 @@
     ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
     ?:  ?=([%gx @ %harness @ %defaults %json ~] path)  `!>(defaults)
     ~
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(fixture))
+  ;<  *  bind:m  (do-load adapter `!>(fixture))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  =vase  bind:m  get-save
   (pure:m caz !<(state-9:t vase))
 ++  texts

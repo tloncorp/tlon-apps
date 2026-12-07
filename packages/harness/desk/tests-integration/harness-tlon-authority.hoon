@@ -381,6 +381,8 @@
     ~
   ;<  *  bind:m  (do-load adapter `!>(s))
   ;<  ~  bind:m  head-connected
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  head-connected
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
   (pure:m !<(state-9:t vase))

@@ -59,21 +59,22 @@
   ++  on-init
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
+    ::  Boot runs on a zero-delay wake so no peer agent is scried during load.
     =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~], watching |, activity-through now.bowl)
-    =.  state  initialize-owner:cor
-    =^  cards  state  abet:boot:refresh-peers:due
-    [cards this]
+    [[%pass /boot %arvo %b %wait now.bowl]~ this]
   ++  on-save  !>(state)
   ++  on-load
     |=  old=vase
     =.  state  (load:migration old)
-    =.  state  initialize-owner:cor
     =?  watching  !enabled.policy  |
     =/  engine  (retire-dropped:cor (dropped:migration old))
     =^  cards  state
       ::  A saved timestamp is not evidence of a surviving Behn subscription.
-      ::  Maintenance gets fresh actual deadlines.
-      abet:boot:refresh-peers:retire-uploads:reset-wake:engine
+      ::  Maintenance gets fresh local deadlines, and boot runs on a zero-delay
+      ::  wake so no peer agent is scried while a desk upgrade is still loading.
+      =/  done  schedule-local:retire-uploads:reset-wake:engine
+      =.  done  (emit:done [%pass /boot %arvo %b %wait now.bowl])
+      [(flop cards.done) state.done]
     [cards this]
   ++  on-poke
     |=  [=mark =vase]
@@ -209,6 +210,10 @@
     ?:  &(?=([%hello @ @ @ ~] wire) ?=([%behn %wake *] sign))
       =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
       =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
+      [cards this]
+    ?:  &(?=([%boot ~] wire) ?=([%behn %wake *] sign))
+      =.  state  initialize-owner:cor
+      =^  cards  state  abet:boot:refresh-peers:cor
       [cards this]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
@@ -920,13 +925,20 @@
   cor(wake ~)
 ::
 ++  schedule
+  (schedule-at &(enabled.policy !head-live) lease-renewal)
+::  +schedule-local: arm maintenance from local state alone, without scrying
+::
+++  schedule-local
+  (schedule-at | ~)
+::
+++  schedule-at
+  |=  [head-retry=? renew=(unit @da)]
   ^+  cor
   ::  Presence leases, tool timeouts and watch recovery need clocks.
   ::  Head invalidations and receipts drive message delivery.
   =/  deadline
-    ?:  &(enabled.policy !head-live)  `(add now.bowl ~s5)
+    ?:  head-retry  `(add now.bowl ~s5)
     (deadline:clock now.bowl state)
-  =/  renew  lease-renewal
   =?  deadline  ?&(?=(^ renew) |(?=(~ deadline) (lth u.renew (need deadline))))
     renew
   ?:  =(deadline wake)  cor
@@ -3492,8 +3504,12 @@
   ?.  .^(? %gu /(scot %p our.bowl)/activity/(scot %da now.bowl)/$)  cor(catching-up &)
   =.  activity-through  (max after activity-through)
   ::  Read the native Activity tree directly so recovery work stays bounded.
-  =/  =stream:v10:a
+  =/  got=(unit stream:v10:a)
+    %-  mole
+    |.
     .^(stream:v10:a %gx /(scot %p our.bowl)/activity/(scot %da now.bowl)/v6/all/noun)
+  ?~  got  cor(catching-up &)
+  =/  =stream:v10:a  u.got
   ::  Cap deferred draining to 8 admissions and 64 inspected rows total per wake,
   ::  reserving at least 8 rows for the global frontier.
   =/  drained=[budget=@ud engine=_cor]  (drain-deferred stream 8 64)

@@ -1024,10 +1024,13 @@
     |
   ?.  =('tlon' hand)  &
   ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
-  =<  live
-  .^  hand-authority:adapter  %gx
-    /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/authority/[sid]/[actor]/noun
-  ==
+  =/  got=(unit hand-authority:adapter)
+    %-  mole
+    |.
+    .^  hand-authority:adapter  %gx
+      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/authority/[sid]/[actor]/noun
+    ==
+  ?~(got | live.u.got)
 ++  schedule-adapter-down
   |=  job=schedule:cr
   ^-  ?

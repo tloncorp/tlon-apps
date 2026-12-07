@@ -722,9 +722,10 @@
   ^-  form:m
   ;<  ~  bind:m  (set-scry-gate (quiet-gate db ~))
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(s))
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  *  bind:m  (do-agent /publications [~zod %channels] [%watch-ack ~])
   ;<  acked=(list card)  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
-  (pure:m (weld loaded acked))
+  (pure:m (weld (weld loaded booted) acked))
 ++  test-a-reload-before-the-abandonment-commits-sends-it-again
   %-  eval-mare
   =/  m  (mare ,~)
