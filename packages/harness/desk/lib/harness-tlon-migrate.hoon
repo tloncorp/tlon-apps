@@ -13,6 +13,17 @@
       channels=(map nest:c channel-rule)
   ==
 +$  lane-3  [to=destination epoch=@ud tools=(list tool-grant:h)]
+::  Versions 6 through 9 saved the policy before the owner-listen setting.
++$  policy-6
+  $:  enabled=?
+      owner=(unit @p)
+      trusted=(map @p (list tool-grant:h))
+      response=$~(%mentions response)
+      allowed=(set @p)
+      channels=(map nest:c channel-rule)
+      dm-grants=(set @p)
+      channel-grants=(map nest:c (set @p))
+  ==
 ::  Version 4 added pending browser handoffs ahead of the version 3 fields.
 ::  Its lanes are version 3's.
 +$  browser-result-4  $%([%form url=@t] [%payment id=@t])
@@ -44,7 +55,43 @@
       last-sent=@da
       tool-receipts=(map @uv tool-receipt)
       computing=(map path presence-lease)
-      policy=policy
+      policy=policy-6
+      epoch=@ud
+      after=@da
+      lanes=(map @t lane)
+      jobs=(map @uv job)
+      deliveries=(map @uv delivery)
+      notices=(list notice)
+      next-notice=@ud
+      listeners=(set @t)
+      watching=?
+      wake=(unit @da)
+      error=@t
+  ==
+::  Version 9 added held conversation cursors.
++$  state-9
+  $:  %9
+      deferred=(map destination [after=@da until=@da])
+      =approvals
+      automation=automation
+      browser-entries=(map @uv browser-entry)
+      lens=lens-sync
+      owner-initialized=@ud
+      sibling-moon-owners=$~(| ?)
+      sibling-owner-after=@da
+      activity-through=@da
+      catching-up=$~(| ?)
+      identities=(map destination @t)
+      routes=(map @t route)
+      cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
+      channel-after=@da
+      channel-cuts=(map nest:c @da)
+      uploads=(map @uv upload)
+      last-sent=@da
+      tool-receipts=(map @uv tool-receipt)
+      computing=(map path presence-lease)
+      policy=policy-6
       epoch=@ud
       after=@da
       lanes=(map @t lane)
@@ -79,7 +126,7 @@
       last-sent=@da
       tool-receipts=(map @uv tool-receipt)
       computing=(map path presence-lease)
-      policy=policy
+      policy=policy-6
       epoch=@ud
       after=@da
       lanes=(map @t lane)
@@ -116,7 +163,7 @@
       last-sent=@da
       tool-receipts=(map @uv tool-receipt)
       computing=(map path presence-lease)
-      policy=policy
+      policy=policy-6
       epoch=@ud
       after=@da
       lanes=(map @t lane)
@@ -314,11 +361,12 @@
 ::  Each saved version steps forward one version at a time: a %3 through
 ::  +three-to-four, every %4 through +four-to-five, every %5 through
 ::  +five-to-six, every %6 through +six-to-seven, every %7 through
-::  +seven-to-eight, then every %8 through +eight-to-nine.
+::  +seven-to-eight, every %8 through +eight-to-nine, then every %9
+::  through +nine-to-ten.
 ::
 ++  load
   |=  old=vase
-  ^-  state-9
+  ^-  state-10
   =/  loaded  (load-saved old)
   ::  run_js and its %code grant are gone. A trusted ship's saved grant
   ::  would fail the tool check of every later policy save, and a lane's
@@ -331,8 +379,10 @@
   ==
 ++  load-saved
   |=  old=vase
-  ^-  state-9
+  ^-  state-10
   ?>  ?=(^ q.old)
+  ?:  =(%10 -.q.old)  !<(state-10 old)
+  %-  nine-to-ten
   ?:  =(%9 -.q.old)  !<(state-9 old)
   =/  eight=state-8
     ?:  =(%8 -.q.old)  !<(state-8 old)
@@ -352,7 +402,7 @@
   |=  old=vase
   ^-  (list [sid=@t binding=@t])
   ?>  ?=(^ q.old)
-  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9) -.q.old)  ~
+  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10) -.q.old)  ~
   =/  saved  (two old)
   %+  murn  ~(tap by lanes.saved)
   |=  [sid=@t lane=lane-2]
@@ -486,6 +536,24 @@
   |=  old=state-8
   ^-  state-9
   [%9 ~ +.old]
+::  The owner stays heard where it was: the switch is on, and a channel
+::  whose own rule is %mentions or %off, which kept the owner rule out of
+::  it, is muted. A rule written later mutes nothing.
+::
+++  nine-to-ten
+  |=  old=state-9
+  ^-  state-10
+  =*  saved  policy.old
+  =/  muted=(set nest:c)
+    %-  silt
+    %+  murn  ~(tap by channels.saved)
+    |=  [=nest:c rule=channel-rule]
+    ?:(=(%all response.rule) ~ `nest)
+  =/  =policy
+    :*  enabled.saved  owner.saved  trusted.saved  response.saved  allowed.saved
+        channels.saved  dm-grants.saved  channel-grants.saved  &  muted
+    ==
+  [%10 +:old(policy policy)]
 ::
 ++  zero-to-one
   |=  saved=state-0

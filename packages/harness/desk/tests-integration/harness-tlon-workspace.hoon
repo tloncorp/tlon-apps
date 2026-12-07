@@ -6,7 +6,7 @@
 /+  *test-agent, wp=harness-tlon-workspace-plan, ht=harness-tools
 /=  adapter  /app/harness-tlon
 |%
-+$  outcome  [cards=(list card) saved=state-9:t]
++$  outcome  [cards=(list card) saved=state-10:t]
 ++  now  ~2026.10.1..00.00.10
 ++  card-at  ~2026.10.1..00.00.02
 ++  message-at  ~2026.10.1..00.00.05
@@ -15,9 +15,9 @@
   ^-  plan:wp
   ['Lisbon Trip' 'Planning the May trip' ~[[%chat 'Planning' 'Day by day']] ~]
 ++  fixture
-  ^-  state-9:t
-  =/  s=state-9:t  *state-9:t
-  %=  s  owner-initialized  1  policy  [& `~nec ~ %mentions ~ ~ ~ ~]  watching  &
+  ^-  state-10:t
+  =/  s=state-10:t  *state-10:t
+  %=  s  owner-initialized  1  policy  [& `~nec ~ %mentions ~ ~ ~ ~ & ~]  watching  &
     activity-through  ~2026.10.1
   ==
 ++  dm
@@ -97,7 +97,7 @@
     ~
   ;<  caz=(list card)  bind:m  (do-load adapter `!>(fixture))
   ;<  =vase  bind:m  get-save
-  (pure:m caz !<(state-9:t vase))
+  (pure:m caz !<(state-10:t vase))
 ++  texts
   |=  out=outcome
   ^-  (list @t)

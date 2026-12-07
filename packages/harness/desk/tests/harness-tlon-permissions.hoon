@@ -3,12 +3,14 @@
 |%
 ++  policy
   ^-  policy:t
-  [& `~nec ~ %mentions (silt ~[~bud]) ~ ~ ~]
+  [& `~nec ~ %mentions (silt ~[~bud]) ~ ~ ~ & ~]
 ::  The bot is ~zod, and each snapshot's own owner is its only owner.
 ++  owners
   |=  [before=policy:t after=policy:t]
   ^-  owners:c
   [~zod |=(who=@p =(`who owner.before)) |=(who=@p =(`who owner.after))]
+::  Admission for a ship that owns nothing.
+++  nobody  |=(@p |)
 ++  test-allowed-ships-have-web-without-peer-trust
   ;:  weld
       (expect-eq !>(`(unit (list tool-grant:h))`[~ ~[%web]]) !>((grants:p policy ~bud ~)))
@@ -19,17 +21,36 @@
   =/  policy  policy
   =.  policy  policy(channels (my ~[[[%chat ~nec %test] [%mentions &]]]))
   ;:  weld
-      (expect !>(?=(^ (destination-grants:p policy ~zod [%channel [%chat ~nec %test] ~] ~ |))))
-      (expect !>(?=(~ (destination-grants:p policy ~zod [%dm ~zod ~] ~ |))))
-      (expect !>(?=(~ (destination-grants:p policy ~zod [%channel [%chat ~nec %elsewhere] ~] ~ |))))
+      (expect !>(?=(^ (destination-grants:p ~zod policy ~zod [%channel [%chat ~nec %test] ~] ~ nobody))))
+      (expect !>(?=(~ (destination-grants:p ~zod policy ~zod [%dm ~zod ~] ~ nobody))))
+      (expect !>(?=(~ (destination-grants:p ~zod policy ~zod [%channel [%chat ~nec %elsewhere] ~] ~ nobody))))
   ==
-++  test-off-blocks-owners-and-allowed-ships-in-that-channel
+::  The bot is ~zod and ~nec owns the ship. An %off channel answers the
+::  owner where the bot or the owner hosts it, and nobody else: not a
+::  trusted ship, an allowed one or one with a grant for the channel.
+::
+++  test-off-answers-only-the-owner-and-only-where-hosted
   =/  policy  policy
-  =.  policy  policy(channels (my ~[[[%chat ~nec %test] [%off &]]]))
+  =/  owns  |=(who=@p =(~nec who))
+  =/  off
+    %=  policy
+      trusted  (my ~[[~bus ~[%web]]])
+      channels  (my ~[[[%chat ~nec %test] [%off &]] [[%chat ~zod %test] [%off &]] [[%chat ~wes %test] [%off &]]])
+      channel-grants  (my ~[[[%chat ~nec %test] (silt ~[~dev])]])
+    ==
+  =/  at  |=(host=@p `destination:t`[%channel [%chat host %test] ~])
   ;:  weld
-      (expect !>(?=(~ (destination-grants:p policy ~nec [%channel [%chat ~nec %test] ~] ~ &))))
-      (expect !>(?=(~ (destination-grants:p policy ~bud [%channel [%chat ~nec %test] ~] ~ |))))
-      (expect !>(?=(^ (destination-grants:p policy ~bud [%dm ~bud ~] ~ |))))
+      (expect !>(?=(^ (destination-grants:p ~zod off ~nec (at ~nec) ~ owns))))
+      (expect !>(?=(^ (destination-grants:p ~zod off ~nec (at ~zod) ~ owns))))
+      (expect !>(?=(~ (destination-grants:p ~zod off ~nec (at ~wes) ~ owns))))
+      (expect !>(?=(~ (destination-grants:p ~zod off ~bud (at ~nec) ~ owns))))
+      (expect !>(?=(~ (destination-grants:p ~zod off ~bus (at ~nec) ~ owns))))
+      (expect !>(?=(~ (destination-grants:p ~zod off ~dev (at ~nec) ~ owns))))
+      (expect !>(?=(~ (destination-grants:p ~zod off ~bus (at ~zod) ~ owns))))
+      (expect !>(?=(^ (destination-grants:p ~zod off ~bud [%dm ~bud ~] ~ owns))))
+      ::  Switching owner-listen off or muting the channel changes none of it.
+      =/  quiet  off(owner-listen |, muted (silt ~[[%chat ~nec %test]]))
+      (expect !>(?=(^ (destination-grants:p ~zod quiet ~nec (at ~nec) ~ owns))))
   ==
 ++  test-a-channel-rule-change-resets-that-channel-only
   =/  policy  policy
@@ -169,16 +190,16 @@
   [~zod |=(who=@p =(~nec who)) |=(who=@p =(~nec who))]
 ++  test-a-channel-grant-answers-there-and-nowhere-else
   ;:  weld
-      (expect !>(?=(^ (destination-grants:p placed ~zod room ~ |))))
-      (expect !>(?=(^ (destination-grants:p placed ~zod [%channel [%chat ~nec %test] `~2026.9.1] ~ |))))
-      (expect !>(?=(~ (destination-grants:p placed ~zod [%channel [%chat ~nec %other] ~] ~ |))))
-      (expect !>(?=(~ (destination-grants:p placed ~zod [%dm ~zod ~] ~ |))))
+      (expect !>(?=(^ (destination-grants:p ~zod placed ~zod room ~ nobody))))
+      (expect !>(?=(^ (destination-grants:p ~zod placed ~zod [%channel [%chat ~nec %test] `~2026.9.1] ~ nobody))))
+      (expect !>(?=(~ (destination-grants:p ~zod placed ~zod [%channel [%chat ~nec %other] ~] ~ nobody))))
+      (expect !>(?=(~ (destination-grants:p ~zod placed ~zod [%dm ~zod ~] ~ nobody))))
   ==
 ++  test-a-dm-grant-answers-in-the-dm-and-in-no-channel
   ;:  weld
-      (expect !>(?=(^ (destination-grants:p placed ~bus [%dm ~bus ~] ~ |))))
-      (expect !>(?=(~ (destination-grants:p placed ~bus room ~ |))))
-      (expect !>(?=(~ (destination-grants:p placed ~bus [%channel [%chat ~nec %other] ~] ~ |))))
+      (expect !>(?=(^ (destination-grants:p ~zod placed ~bus [%dm ~bus ~] ~ nobody))))
+      (expect !>(?=(~ (destination-grants:p ~zod placed ~bus room ~ nobody))))
+      (expect !>(?=(~ (destination-grants:p ~zod placed ~bus [%channel [%chat ~nec %other] ~] ~ nobody))))
   ==
 ++  test-a-place-grant-is-not-ship-wide-or-peer-access
   ;:  weld
@@ -192,8 +213,8 @@
   =/  off  placed(channels (my ~[[[%chat ~nec %test] [%off |]]]))
   =/  open  placed(channels (my ~[[[%chat ~nec %test] [%mentions &]]]))
   ;:  weld
-      (expect !>(?=(~ (destination-grants:p off ~zod room ~ |))))
-      (expect !>(?=(^ (destination-grants:p open ~dev room ~ |))))
+      (expect !>(?=(~ (destination-grants:p ~zod off ~zod room ~ nobody))))
+      (expect !>(?=(^ (destination-grants:p ~zod open ~dev room ~ nobody))))
   ==
 ++  test-a-channel-grant-moves-only-that-place-cutoff
   =/  placed  placed
@@ -289,8 +310,8 @@
   =/  last  (add ~marzod 99)
   ;:  weld
       (expect-eq !>(100) !>(~(wyt in allowed.saved)))
-      (expect !>(?=(^ (destination-grants:p saved last [%dm last ~] ~ |))))
-      (expect !>(?=(~ (destination-grants:p saved (add ~marzod 100) [%dm (add ~marzod 100) ~] ~ |))))
+      (expect !>(?=(^ (destination-grants:p ~zod saved last [%dm last ~] ~ nobody))))
+      (expect !>(?=(~ (destination-grants:p ~zod saved (add ~marzod 100) [%dm (add ~marzod 100) ~] ~ nobody))))
   ==
 ++  test-more-than-64-ships-save-through-both-settings-formats
   =/  ships=json  [%a (turn many-ships |=(who=@p [%s (scot %p who)]))]
@@ -381,16 +402,16 @@
   =/  result  (chat-apply:permissions fenced (app-save fenced ~[~nec ~bud ~zod]))
   ?>  ?=(%& -.result)
   ;:  weld
-      (expect !>(?=(^ (destination-grants:p p.result ~zod private ~ |))))
-      (expect !>(?=(^ (destination-grants:p p.result ~zod [%dm ~zod ~] ~ |))))
+      (expect !>(?=(^ (destination-grants:p ~zod p.result ~zod private ~ nobody))))
+      (expect !>(?=(^ (destination-grants:p ~zod p.result ~zod [%dm ~zod ~] ~ nobody))))
       (expect-eq !>(channels:fenced) !>(channels.p.result))
   ==
 ++  test-the-app-removes-a-ship-beside-an-allowlist-rule-it-did-not-touch
   =/  result  (chat-apply:permissions fenced (app-save fenced ~[~nec]))
   ?>  ?=(%& -.result)
   ;:  weld
-      (expect !>(?=(~ (destination-grants:p p.result ~bud private ~ |))))
-      (expect !>(?=(~ (destination-grants:p p.result ~bud [%dm ~bud ~] ~ |))))
+      (expect !>(?=(~ (destination-grants:p ~zod p.result ~bud private ~ nobody))))
+      (expect !>(?=(~ (destination-grants:p ~zod p.result ~bud [%dm ~bud ~] ~ nobody))))
       (expect-eq !>(channels:fenced) !>(channels.p.result))
       ::  As any ship-wide removal does, it moves the ship's cutoff.
       %+  expect-eq  !>((my ~[[~bud ~2026.9.2]]))
@@ -402,10 +423,10 @@
   =/  result  (chat-apply:permissions initial (app-save initial ~[~nec]))
   ?>  ?=(%& -.result)
   ;:  weld
-      (expect !>(?=(^ (destination-grants:p p.result ~bud private ~ |))))
-      (expect !>(?=(~ (destination-grants:p p.result ~bud [%dm ~bud ~] ~ |))))
+      (expect !>(?=(^ (destination-grants:p ~zod p.result ~bud private ~ nobody))))
+      (expect !>(?=(~ (destination-grants:p ~zod p.result ~bud [%dm ~bud ~] ~ nobody))))
       %-  expect  !>
-      ?=(~ (destination-grants:p p.result ~bud [%channel [%chat ~nec %elsewhere] ~] ~ |))
+      ?=(~ (destination-grants:p ~zod p.result ~bud [%channel [%chat ~nec %elsewhere] ~] ~ nobody))
       (expect-eq !>(channel-grants.initial) !>(channel-grants.p.result))
   ==
 ++  test-the-app-adding-a-ship-keeps-trust-and-grants-no-peer-trust
@@ -424,7 +445,7 @@
   =/  result  (chat-apply:permissions fenced body)
   ?>  ?=(%& -.result)
   ;:  weld
-      (expect !>(?=(^ (destination-grants:p p.result ~zod private ~ |))))
+      (expect !>(?=(^ (destination-grants:p ~zod p.result ~zod private ~ nobody))))
       (expect-eq !>(channels:fenced) !>(channels.p.result))
   ==
 ++  test-an-allowlist-rule-with-a-list-of-its-own-is-refused
@@ -453,7 +474,7 @@
       (expect-eq !>(channels.imported) !>(channels.p.result))
       (expect-eq !>(channel-grants.imported) !>(channel-grants.p.result))
       %-  expect  !>
-      ?=(^ (destination-grants:p p.result ~zod [%channel [%chat ~nec %quiet] ~] ~ |))
+      ?=(^ (destination-grants:p ~zod p.result ~zod [%channel [%chat ~nec %quiet] ~] ~ nobody))
   ==
 ::  With no per-place grant a ship-wide change moves the ship's cutoff
 ::  everywhere, as before.
@@ -498,4 +519,58 @@
       (expect !>(!(writable:permissions ~ ~)))
       (expect !>(!(writable:permissions (silt ~[%poster]) ~)))
   ==
+::  ~nec owns the ship; owner-listen is off and one channel is muted.
+::
+++  listening
+  ^-  policy:t
+  =/  listening  policy
+  listening(owner-listen |, muted (silt `(list [?(%chat %diary %heap) @p @tas])`~[[%chat ~nec %test] [%heap ~zod %pics]]))
+++  test-owner-listen-roundtrips-through-policy-json
+  (expect-eq !>(listening) !>((json-policy:p *policy:t (policy-json:p listening))))
+++  test-configure-json-without-owner-listen-keeps-it-and-an-empty-list-clears-the-mutes
+  =/  listening  listening
+  =/  encoded  (policy-json:p policy)
+  ?>  ?=(%o -.encoded)
+  =/  older  [%o (~(del by (~(del by p.encoded) 'ownerListen')) 'ownerListenMuted')]
+  =/  cleared  [%o (~(put by p.encoded) 'ownerListenMuted' [%a ~])]
+  =/  switched  [%o (~(del by (~(put by p.encoded) 'ownerListen' [%b |])) 'ownerListenMuted')]
+  =/  duplicated
+    :-  %o
+    (~(put by p.encoded) 'ownerListenMuted' [%a ~[[%s 'chat/~nec/test'] [%s 'chat/~nec/test']]])
+  ;:  weld
+      (expect-eq !>(listening) !>((json-policy:p listening older)))
+      (expect-eq !>(policy) !>((json-policy:p listening cleared)))
+      (expect-eq !>(listening(owner-listen |)) !>((json-policy:p listening(owner-listen &) switched)))
+      (expect !>(?=(~ (mole |.((json-policy:p listening duplicated))))))
+  ==
+::  Neither settings format shows owner-listen, and saving either, a channel
+::  turned off included, keeps it as saved.
+::
+++  test-settings-saves-keep-owner-listen-and-mutes
+  =/  listening  listening
+  =/  initial  listening(channels (my ~[[[%chat ~nec %test] [%all |]]]))
+  =/  native
+    %-  pairs:enjs:format
+    :~  ['revision' %s (revision:permissions initial 1)]  ['enabled' %b &]
+        ['allowedShips' %a ~[[%s '~bud'] [%s '~zod']]]  ['response' %s 'all']
+        ['channels' %a ~]
+    ==
+  =/  first  (apply:permissions initial 1 native)
+  =/  second  (chat-apply:permissions initial (pairs:enjs:format ~[['channelRules' %o ~]]))
+  ?>  ?=(%& -.first)
+  ?>  ?=(%& -.second)
+  ;:  weld
+      (expect-eq !>([owner-listen muted]:initial) !>([owner-listen muted]:p.first))
+      (expect-eq !>([owner-listen muted]:initial) !>([owner-listen muted]:p.second))
+      (expect-eq !>((chat-view:permissions policy)) !>((chat-view:permissions listening)))
+      (expect-eq !>((shown policy)) !>((shown listening)))
+      ::  The revision covers them, so a save from before a change is refused.
+      (expect !>(!=((revision:permissions policy 1) (revision:permissions listening 1))))
+  ==
+++  shown
+  |=  =policy:t
+  ^-  (map @t json)
+  =/  view  (view:permissions policy 1)
+  ?>  ?=(%o -.view)
+  (~(del by p.view) 'revision')
 --

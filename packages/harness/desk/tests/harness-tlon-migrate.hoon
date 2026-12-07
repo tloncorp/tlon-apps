@@ -1,5 +1,6 @@
-/-  t=harness-tlon, h=harness
-/+  *test, migrate=harness-tlon-migrate, c=harness-tlon-continuity, ask=harness-tlon-approval
+/-  t=harness-tlon, h=harness, a=activity-ver
+/+  *test, migrate=harness-tlon-migrate, c=harness-tlon-continuity, ask=harness-tlon-approval,
+    p=harness-tlon-policy
 |%
 ++  dm-to  `destination:t`[%dm ~bud ~]
 ++  room-to  `destination:t`[%channel [%chat ~lux %test] ~]
@@ -44,7 +45,7 @@
   =/  old  every-field
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%9) !>(-.new))
+      (expect-eq !>(%10) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect-eq !>(*approvals:t) !>(approvals.new))
       (expect-eq !>(lens.old) !>(lens.new))
@@ -67,6 +68,7 @@
         !>(policy.old)
       !>([enabled owner trusted response allowed channels]:policy.new)
       (expect-eq !>([~ ~]) !>([dm-grants channel-grants]:policy.new))
+      (expect-eq !>([& ~]) !>([owner-listen muted]:policy.new))
       (expect-eq !>(epoch.old) !>(epoch.new))
       (expect-eq !>(after.old) !>(after.new))
       (expect-eq !>(`(map @t lane:t)`(my ~[[dm-sid [dm-to 4 ~[%web]]]])) !>(lanes.new))
@@ -161,7 +163,7 @@
   =/  from-zero  (load:migrate !>(zero))
   =/  from-one  (load:migrate !>(one))
   ;:  weld
-      (expect-eq !>(`policy:t`[& `~nec (my ~[[~bud ~[%web]]]) %all ~ ~ ~ ~]) !>(policy.from-zero))
+      (expect-eq !>(`policy:t`[& `~nec (my ~[[~bud ~[%web]]]) %all ~ ~ ~ ~ & ~]) !>(policy.from-zero))
       (expect-eq !>([17 9]) !>([epoch.from-zero next-notice.from-zero]))
       (expect-eq !>((my ~[[dm-to 'retained']])) !>(identities.from-zero))
       (expect-eq !>(18) !>(epoch.from-one))
@@ -176,7 +178,7 @@
   =/  three  (two-to-three:migrate every-field)
   =/  new  (load:migrate !>(three))
   ;:  weld
-      (expect-eq !>(%9) !>(-.new))
+      (expect-eq !>(%10) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect !>(&(?=(^ trusted.policy.three) ?=(^ allowed.policy.three))))
       (expect !>(?=(^ channels.policy.three)))
@@ -199,7 +201,7 @@
     (my ~[[0v1 `browser-entry:t`[~2026.11.2 [%wait [%form 'http://127.0.0.1/credential-result/fixture']]]]])
   =/  new  (load:migrate !>(four))
   ;:  weld
-      (expect-eq !>(%9) !>(-.new))
+      (expect-eq !>(%10) !>(-.new))
       (expect-eq !>(browser-entries.four) !>(browser-entries.new))
       (expect !>(&(?=(^ trusted.policy.four) ?=(^ allowed.policy.four))))
       (expect !>(?=(^ channels.policy.four)))
@@ -226,10 +228,12 @@
   =.  place-cuts.six  (my ~[[[~bus ~] ~2026.1.13]])
   =/  new  (load:migrate !>(six))
   ;:  weld
-      (expect-eq !>(%9) !>(-.new))
+      (expect-eq !>(%10) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect-eq !>(*approvals:t) !>(approvals.new))
-      (expect-eq !>(+.six) !>(+>+.new))
+      (expect-eq !>([& ~]) !>([owner-listen muted]:policy.new))
+      =/  same  new(policy policy.six)
+      (expect-eq !>(+.six) !>(+>+.same))
       (expect-eq !>(~) !>((dropped:migrate !>(six))))
   ==
 ::  The Steward automation and the ship-wide access survive the upgrade
@@ -242,7 +246,7 @@
   =.  names.automation.five  (my ~[[0v1 [`'UTC' ~ `'Brief' ~]]])
   =/  new  (load:migrate !>(five))
   ;:  weld
-      (expect-eq !>(%9) !>(-.new))
+      (expect-eq !>(%10) !>(-.new))
       (expect-eq !>(automation.five) !>(automation.new))
       (expect !>(&(?=(^ trusted.policy.five) ?=(^ allowed.policy.five))))
       (expect !>(?=(^ channels.policy.five)))
@@ -314,7 +318,7 @@
     (my ~[[[~dev ~] 'd0001'] [[~dev room] 'c0001']])
   =/  new  (load:migrate !>(old))
   ;:  weld
-      (expect-eq !>(%9) !>(-.new))
+      (expect-eq !>(%10) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       %+  expect-eq
         !>  ^-  approvals:t
@@ -322,7 +326,8 @@
           (my ~[[[~dev %place ~] 'd0001'] [[~dev %place room] 'c0001']])
         ~
       !>(approvals.new)
-      (expect-eq !>(+>.old) !>(+>+.new))
+      =/  same  new(policy policy.old)
+      (expect-eq !>(+>.old) !>(+>+.same))
   ==
 ::  A card sent on %7 carries the token %7 computed, a hash of the id and
 ::  the stored request; the same request on %8 has the same token.
@@ -343,5 +348,65 @@
       (expect-eq !>(base) !>(now))
       =/  [base=@uv now=@uv]  (token 'c0001')
       (expect-eq !>(base) !>(now))
+  ==
+::  The upgrade to the owner-listen setting turns the switch on and mutes
+::  every channel whose own rule kept the owner rule out of it, %mentions or
+::  %off, and no other; everything else is kept.
+::
+++  test-version-nine-mutes-the-channels-its-rules-kept-the-owner-out-of
+  =/  old  *state-9:migrate
+  =.  channels.policy.old
+    %-  my
+    :~  [[%chat ~lux %quiet] [%mentions |]]
+        [[%chat ~lux %closed] [%off &]]
+        [[%chat ~lux %open] [%all |]]
+    ==
+  =.  owner.policy.old  `~nec
+  =.  epoch.old  7
+  =/  new  (load:migrate !>(old))
+  ;:  weld
+      (expect-eq !>(%10) !>(-.new))
+      (expect !>(owner-listen.policy.new))
+      %+  expect-eq  !>((silt `(list [?(%chat %diary %heap) @p @tas])`~[[%chat ~lux %quiet] [%chat ~lux %closed]]))
+      !>(muted.policy.new)
+      (expect-eq !>(channels.policy.old) !>(channels.policy.new))
+      =/  same  new(policy policy.old)
+      (expect-eq !>(+.old) !>(+.same))
+      ::  Loading again changes nothing.
+      (expect-eq !>(new) !>((load:migrate !>(new))))
+  ==
+::  After the upgrade the bot (~lux) hears its owner (~nec), in channels the
+::  bot hosts, as it did before: a %mentions or %off rule kept the owner out,
+::  so there the owner needs a mention, which an %off channel now answers;
+::  an %all rule or none hears the owner unmentioned. A rule written later
+::  mutes nothing.
+::
+++  test-after-the-upgrade-the-owner-is-heard-where-it-was
+  =/  old  *state-9:migrate
+  =.  owner.policy.old  `~nec
+  =.  channels.policy.old
+    %-  my
+    :~  [[%chat ~lux %quiet] [%mentions |]]
+        [[%chat ~lux %closed] [%off |]]
+        [[%chat ~lux %open] [%all |]]
+    ==
+  =/  new=policy:t  policy:(load:migrate !>(old))
+  =/  in
+    |=  [cfg=policy:t name=@tas mention=?]
+    ^-  (unit ?)
+    =/  event=incoming-event:v8:a
+      :*  %post  [[~nec ~2026.9.4] ~2026.9.4]  [%chat ~lux name]  [~lux name]
+          ~[[%inline ~['hello']]]  mention
+      ==
+    %+  bind
+      (normalize-heard:p ~lux ~2026.9.4 cfg event |=(who=@p =(~nec who)) |=(* |) |=(* `@t`''))
+    tail
+  =/  later  new(channels (~(put by channels.new) [%chat ~lux %bare] [%mentions |]))
+  ;:  weld
+      (expect-eq !>(~[~ `|]) !>(~[(in new %quiet |) (in new %quiet &)]))
+      (expect-eq !>(~[~ `|]) !>(~[(in new %closed |) (in new %closed &)]))
+      (expect-eq !>(~[`| `|]) !>(~[(in new %open |) (in new %open &)]))
+      (expect-eq !>(~[`& `|]) !>(~[(in new %bare |) (in new %bare &)]))
+      (expect-eq !>(`&) !>((in later %bare |)))
   ==
 --
