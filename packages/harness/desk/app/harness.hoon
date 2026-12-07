@@ -6274,7 +6274,31 @@
   |-
   ^-  [(list card) session:h]
   ?~  events  [(flop reversed) session]
-  =.  reversed  (weld (event:observe bowl sid i.events) reversed)
+  =/  told
+    %:  event:observe  bowl  sid  i.events
+      |.
+      ::  An answer being recorded counts itself as a step.
+      =/  steps  (steps-since-input:hl [i.events log.session])
+      ::  A last step that failed or was cancelled has no answer to count, so
+      ::  its record is at the limit when the request it ends was the last step.
+      =/  ended=(unit @ud)
+        ?+  -.i.events  ~
+          %llm-failed  `req.i.events
+          %cancelled   req.i.events
+        ==
+      =/  kind=(unit request-kind:h)
+        ?~  ended  ~
+        =/  log  log.session
+        |-  ^-  (unit request-kind:h)
+        ?~  log  ~
+        ?:  ?=(?(%input-received %input-admitted) -.i.log)  ~
+        ?:  &(?=(%llm-requested -.i.log) =(u.ended req.i.log))  `kind.i.log
+        $(log t.log)
+      :+  steps
+        |((gth steps max-steps:hl) &(=(`%turn kind) =(max-steps:hl steps)))
+      ?=(^ (for-session:schedule-lib schedules sid))
+    ==
+  =.  reversed  (weld told reversed)
   %=  $
     events  t.events
     log.session  [i.events log.session]
