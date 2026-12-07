@@ -2640,8 +2640,8 @@
   ?~  rules  reference
   ?~  reference  rules
   =/  both  (rap 3 u.rules '\0a\0a' u.reference ~)
-  ::  The head drops a reference over 8,192 bytes whole.
-  ?:((gth (met 3 both) 8.192) reference `both)
+  ::  The head drops a reference over 12,288 bytes whole.
+  ?:((gth (met 3 both) 12.288) reference `both)
 ::  +project-rules: the rules of the workspace .nest is in, for a
 ::  conversation holding the tool they speak of
 ::
@@ -2712,24 +2712,26 @@
   =/  render
     |=  [parent=(unit message:history-page) rows=(list row:history-page)]
     (render:public-context to parent rows events nickname:messenger)
-  =/  sc=(unit scope:audience)  audience-scope
-  =/  recent=(unit @t)
-    ?~  sc  ~
-    (recent-activity u.sc (from-destination:audience to))
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
-    ::  The head reads this when it admits a turn's input, by when the tap's
-    ::  job here may be gone and only the head's queued or running input
-    ::  holds it.
-    =/  base=(unit @t)
-      ?.  &(?=(~ parent.to) (actor-owner who.to))  contact
+    ::  Keep unasked third-party channel text out of owner-authorized DM turns.
+    ?:  (actor-owner who.to)
+      ?.  ?=(~ parent.to)  contact
       ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
               (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
           ==
         contact
       (join-sections ~[`rule:workspace-plan contact])
-    (join-sections ~[base recent])
+    =/  sc=(unit scope:audience)  audience-scope
+    =/  recent=(unit @t)
+      ?~  sc  ~
+      (recent-activity u.sc (from-destination:audience to))
+    (join-sections ~[contact recent])
+  =/  sc=(unit scope:audience)  audience-scope
+  =/  recent=(unit @t)
+    ?~  sc  ~
+    (recent-activity u.sc (from-destination:audience to))
   =/  ws=(unit @t)
     ?~  sc  ~
     (render:workspace-context our.bowl owner.policy u.sc nest.to)

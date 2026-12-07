@@ -2297,8 +2297,16 @@
   ;<  ~  bind:m  (set-scry-gate blocked)
   ;<  loaded=(list card)  bind:m  (do-load agent `!>(held))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by waiting.openai-auth.held)) !>(1))
-  ;<  ~  bind:m  (ex-equal !>((lent (model-requests loaded))) !>(1))
-  (ex-equal !>((times loaded window)) !>(0))
+  ;<  ~  bind:m  (ex-equal !>((lent (model-requests loaded))) !>(0))
+  ;<  after-load=current-state  bind:m  get-state
+  ?>  ?=(^ wake.runners.after-load)
+  ;<  woke=(list card)  bind:m
+    (do-arvo /runner-wake/(scot %da u.wake.runners.after-load) [%behn %wake ~])
+  ;<  again=(list card)  bind:m
+    (do-arvo /runner-wake/(scot %da u.wake.runners.after-load) [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((lent (model-requests woke))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((lent (model-requests again))) !>(0))
+  (ex-equal !>((times woke window)) !>(0))
 ::  A turn's held reference is dropped when its input settles, when the
 ::  turn is cancelled and when its conversation is deleted.
 ::
