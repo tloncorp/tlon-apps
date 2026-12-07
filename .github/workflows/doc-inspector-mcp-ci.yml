@@ -1,0 +1,37 @@
+name: Doc Inspector MCP CI
+
+on:
+  pull_request:
+    paths:
+      - "packages/doc-inspector-mcp/**"
+      - ".github/workflows/doc-inspector-mcp-ci.yml"
+  push:
+    branches: [develop]
+    paths:
+      - "packages/doc-inspector-mcp/**"
+      - ".github/workflows/doc-inspector-mcp-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: pytest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/doc-inspector-mcp
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install uv
+        run: pipx install uv==0.7.12
+      - name: Run pytest
+        run: uv run --frozen --python 3.12 --group dev pytest -v
