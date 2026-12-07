@@ -3,8 +3,10 @@
 ::  ship's DM. No card is delivered.
 /-  l=logs, h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
     pv=harness-proactivity, work=harness-workspace, renew=harness-oauth, *harness-store
-/+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity
+/+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity,
+    j=harness-provider-wire
 /=  head  /app/harness
+/=  acp-test  /tests-integration/harness-acp
 |%
 ++  t0  ~2026.3.11..19.30.00
 ++  owned
@@ -283,6 +285,11 @@
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
   ;<  asked=current-state  bind:m  get-state
+  ;<  listed=cage  bind:m  (got-peek /x/sessions)
+  =/  ids  !<(json q.listed)
+  ?>  ?=(%a -.ids)
+  ;<  ~  bind:m  (ex-equal !>((lien p.ids |=(id=json =([%s 'owner'] id)))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lien p.ids |=(id=json =([%s '~proactive'] id)))) !>(|))
   ;<  told=(list card)  bind:m  (do-arvo wire.i.sent (answer selection))
   ;<  after=current-state  bind:m  get-state
   =/  decided  decisions.proactivity.after
@@ -312,6 +319,7 @@
           ==
         offers
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.asked) '~proactive')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((~(has by names.corpus.asked) '~proactive')) !>(|))
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
   ;<  ~  bind:m  (ex-equal !>((~(has by turns.knowledge.after) '~proactive')) !>(|))
   ;<  ~  bind:m
@@ -353,33 +361,91 @@
   ;<  *  bind:m  (do-arvo wire.turn (answer 'Ordinary reply.'))
   ;<  after=current-state  bind:m  get-state
   =/  kept  (~(got by sessions.after) sid)
+  ;<  listed=cage  bind:m  (got-peek /x/sessions)
+  =/  ids  !<(json q.listed)
+  ?>  ?=(%a -.ids)
+  ;<  ~  bind:m  (ex-equal !>((lien p.ids |=(id=json =([%s sid] id)))) !>(&))
   ;<  ~  bind:m  (ex-equal !>((~(has by names.corpus.after) sid)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
   %+  ex-equal  !>(&)
   !>((lien log.kept |=(e=event:h ?=([%llm-completed * %stop * [%assistant * ~]] e))))
 ::
+::  Each index wake processes one phase of one conversation's backlog.
+++  drain-corpus
+  |=  fuel=@ud
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  saved=current-state  bind:m  get-state
+  ?~  queued.corpus.saved  (pure:m ~)
+  ?>  (gth fuel 0)
+  =/  at  (need corpus-wake.saved)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now at)))
+  ;<  *  bind:m  (do-arvo /corpus-index/(scot %da at) [%behn %wake ~])
+  (drain-corpus (dec fuel))
 ::  The model searches the retained conversations before it answers: the
 ::  search runs, the turn goes on, and the decision counts the call.
 ++  test-a-review-can-search-retained-conversations-before-deciding
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  saved  reviewing
+  =/  room  (~(got by sessions.saved) 'room')
+  =/  evidence  'The archive records a deposit of five doubloons.'
+  =.  preferences.proactivity.saved  'Keep the archive password private.'
+  =.  log.room  [[%input-received [0v1 [%acp 'fixture'] `~zod ~ t0 [%user evidence]]] log.room]
+  =.  sessions.saved  (~(put by sessions.saved) 'room' room)
+  ;<  caz=(list card)  bind:m  (start saved scry)
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht evidence body.i.sent)) !>(|))
+  ;<  ~  bind:m  (drain-corpus 32)
+  ::  The pending packet and the room both say "archive"; an ordinary
+  ::  owner search must return just the room's record.
+  ;<  queried=(list card)  bind:m
+    %-  do-update:acp-test
+    :*  %messages  'fixture'  %agent
+        :~  [1 t0 '{"jsonrpc":"2.0","id":1,"method":"harness/corpus/search","params":{"query":"archive"}}']
+        ==
+    ==
+  =/  frames  (frames:acp-test queried)
+  ?>  ?=([* ~] frames)
+  =/  hits  (need (get:j (need (get:j i.frames 'result')) 'hits'))
+  ?>  ?=([%a [* ~]] hits)
+  ;<  ~  bind:m  (ex-equal !>((get:j i.p.hits 'snippet')) !>(`(unit json)``[%s evidence]))
   ;<  searched=(list card)  bind:m
-    (do-arvo wire.i.sent (calls 'lcm_search' '{"query":"venue"}'))
+    (do-arvo wire.i.sent (calls 'lcm_search' '{"query":"archive"}'))
   =/  next  (requests searched)
   ?>  ?=([* ~] next)
   ;<  told=(list card)  bind:m  (do-arvo wire.i.next (answer selection))
   ;<  after=current-state  bind:m  get-state
   =/  decided  decisions.proactivity.after
   ?>  ?=([* ~] decided)
-  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Retained corpus evidence' body.i.next)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht evidence (tool-result body.i.next))) !>(&))
   ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%selected))
   ;<  ~  bind:m
     (ex-equal !>((~(get by (my (reviewed told))) 'tool_calls')) !>(`(unit json)``n+'1'))
   (ex-equal !>(~(wyt by outbox.hands.after)) !>(1))
+::  A review uses the owner's pinned DM model, even when the ship enabled
+::  zero data retention after that conversation was created.
+++  test-the-default-zdr-floor-reaches-the-review-and-its-tool-followup
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  reviewing
+  =.  zdr.defaults.saved  &
+  ;<  caz=(list card)  bind:m  (start saved scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  called=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'calculate' '{"operation":"sum","values":[2,2]}'))
+  =/  next  (requests called)
+  ?>  ?=([* ~] next)
+  =/  routing
+    |=  body=@t
+    (get:j (need (de:json:html body)) 'provider')
+  =/  required  (de:json:html '{"zdr":true,"data_collection":"deny"}')
+  ;<  ~  bind:m  (ex-equal !>((routing body.i.sent)) !>(required))
+  (ex-equal !>((routing body.i.next)) !>(required))
 ::  The review reads memory as the owner's private conversations do: a fact
 ::  saved in the owner's DM answers its read.
 ++  test-a-review-reads-a-fact-saved-in-the-owners-dm

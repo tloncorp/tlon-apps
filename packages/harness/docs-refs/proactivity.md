@@ -134,10 +134,14 @@ holds, each counted as a skip by name:
 
 The review is one turn on the DM's own model and credentials, with the
 reviewer wording as its only instruction and the packet as its one user
-message. It runs in a conversation of its own, `~proactive`, which exists only
-while the review does: nothing in it is published, its final answer is read as
-the decision, and it is then removed, with its entries in the retained corpus
-and memory's bookkeeping. Only the decision is kept.
+message. While the model or a tool is working, Harness keeps the temporary
+`~proactive` session out of conversation lists and the searchable history. When
+the turn ends, Harness records the decision and removes the temporary session.
+
+If the ship defaults require zero data retention, the review inherits that
+requirement even when the DM previously saved it as off. Harness sends
+`provider.zdr: true` and `provider.data_collection: "deny"` on OpenRouter
+requests, including the request after a tool returns.
 
 The turn may call tools before it answers, and the model's requests and tool
 results go back and forth as in any conversation. Its tools only read, and
@@ -145,7 +149,7 @@ they are fixed, whatever the DM or the defaults grant:
 
 | Tool | Use |
 | --- | --- |
-| `lcm_search`, `lcm_read`, `lcm_expand` | Search and read the ship's retained conversations, every one of them, as an owner's turn can with `%corpus`. |
+| `lcm_search`, `lcm_read`, `lcm_expand` | Search and read ordinary retained conversations across the ship, using the scope and event IDs returned by recall. |
 | `tlon` | Its reading actions, on the ship's own copy of every DM, group DM and channel it has: `history`, `search_history`, `history_around`, `get_message`, `resolve_citation`, `activity_inbox`, `list_dms`, `list_groups`, `get_group`, `list_channels`, `list_members`, `get_channel_permissions`, `list_contacts`, `get_profile` and `help`. |
 | `workspace` | Its reading actions (`tasks`, `task`, `projects`, `project`, `artifacts`, `artifact`, `revisions`, `revision`, `proposals`, `proposal`, `preview`, `audit`, `sessions`, `help`), with the owner's view. |
 | `memory` | `search` and `read`, with the reach of the owner's private conversations. |

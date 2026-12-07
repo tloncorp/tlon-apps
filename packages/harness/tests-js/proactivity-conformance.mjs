@@ -23,6 +23,9 @@ const peer = row[5].slice('urbauth-'.length), peerCookie = `${row[5]}=${row[6]}`
 const ship = harnessCookie.split('=')[0].slice('urbauth-'.length)
 const channel = `proactivity-test-${randomUUID()}`
 const marker = `heron-${Date.now()}`, wording = `review-${marker} Reply with the decision JSON.`
+const archiveKey = `venue${randomUUID().slice(0, 8)}`
+const venueFact = `The venue confirmation number is ${randomUUID().slice(0, 8)}.`
+let sourceSession
 const client = new Client()
 const reviews = []
 let event = 0
@@ -81,8 +84,12 @@ const model = createServer(async (req, res) => {
     const packet = JSON.parse(request.messages.find((item) => item.role === 'user' && item.content.startsWith('{')).content)
     const found = request.messages.filter((item) => item.role === 'tool').map((item) => item.content)
     reviews.push({ packet, found, tools: (request.tools ?? []).map((tool) => tool.function.name) })
+    if (!found.length) {
+      const { sessions } = await client.call('session/list')
+      reviews[0].listedDuringReview = sessions.map((session) => session.sessionId)
+    }
     const next = [
-      { name: 'lcm_search', arguments: JSON.stringify({ query: 'heron' }) },
+      { name: 'lcm_search', arguments: JSON.stringify({ query: archiveKey }) },
       { name: 'tlon', arguments: JSON.stringify({ action: 'history', ship: peer }) },
     ][found.length]
     if (next) {
@@ -108,6 +115,12 @@ try {
   // put where it is noon now. Etc zones name their offset with the sign turned.
   const ahead = 12 - new Date().getUTCHours()
   await client.call('harness/timezone/set', { timezone: `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}` })
+  ;({ sessionId: sourceSession } = await client.call('session/new', { name: `${marker}-archive` }))
+  await client.call('session/prompt', { sessionId: sourceSession, prompt: [{ type: 'text', text: `${archiveKey}: ${venueFact}` }] })
+  await until('the separate conversation is indexed', async () => {
+    const { hits } = await client.call('harness/corpus/search', { query: archiveKey })
+    return hits.some((hit) => hit.sessionId === sourceSession && hit.snippet.includes(venueFact))
+  })
   await say(`Reply with exactly ${marker}-asked. Do not use tools.`)
   await until('the owner’s DM is answered', async () => (await fromBot(`${marker}-asked`)()).length)
   // A reply still on its way out would change the packet under the review.
@@ -128,7 +141,13 @@ try {
   for (const name of ['web_search', 'http_fetch', 'tlon_react', 'tlon_workspace_plan', 'cron_add', 'harness_admin', 'call_mcp_tool', 'run_subagent']) {
     assert.ok(!reviews[0].tools.includes(name), `the review is not offered ${name}`)
   }
-  assert.match(reviews[2].found[0], /^Retained corpus evidence/, 'the search ran')
+  const recall = reviews[2].found[0]
+  const { hits } = JSON.parse(recall.slice(recall.indexOf('\n') + 1))
+  assert.ok(!JSON.stringify(reviews[0].packet).includes(venueFact), 'the archived fact is outside the review packet')
+  assert.ok(hits.some((hit) => hit.sessionId === sourceSession && hit.snippet.includes(venueFact)), 'the reviewer retrieved the fact from the separate conversation')
+  assert.ok(!hits.some((hit) => hit.sessionId === '~proactive'), 'recall excludes the review’s own tool call')
+  assert.ok(reviews[0].listedDuringReview.includes(sourceSession), 'ordinary conversations are still listed')
+  assert.ok(!reviews[0].listedDuringReview.includes('~proactive'), 'the running review is hidden from the ordinary list')
   assert.ok(reviews[2].found[1].includes(`${marker}-asked`), 'the Tlon read returned the owner’s DM')
   assert.ok(JSON.stringify(reviews[0].packet.dm).includes(`${marker}-asked`), 'the packet holds the owner’s DM')
   assert.equal(reviews[0].packet.preferences, preferences, 'the packet holds the owner’s preferences')
@@ -144,6 +163,7 @@ try {
   await client.call('harness/timezone/set', { timezone: zone })
   await client.call('harness/tlon/configure', policy)
   await client.call('harness/defaults/configure', { config: { ...defaults, key: '' } })
+  if (sourceSession) await client.call('session/delete', { sessionId: sourceSession })
   await client.close()
   model.closeAllConnections()
   await new Promise((resolve) => model.close(resolve))

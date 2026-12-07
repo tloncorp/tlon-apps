@@ -114,6 +114,7 @@
         =/  before-workspace  workspace
         =/  before-notes  workspace-notes
         =/  before-sessions  sessions
+        =/  before-listed  listed-sessions:hc
         =/  before-hands  hands
         =/  before-schedules  schedules
         =/  before-prompts  prompts
@@ -153,10 +154,11 @@
         =.  cards  (weld cards runner-cards)
         ::  Update projections only from the state changes they depend on.
         ::
-        =?  modified  !=(before-sessions sessions)
-          (update:index before-sessions sessions modified now.bowl)
-        =?  corpus  |(!=(before-sessions sessions) ?=(~ built-at.index.corpus))
-          (sync:corpus-lib corpus sessions)
+        =/  listed  listed-sessions:hc
+        =?  modified  !=(before-listed listed)
+          (update:index before-listed listed modified now.bowl)
+        =?  corpus  |(!=(before-listed listed) ?=(~ built-at.index.corpus))
+          (sync:corpus-lib corpus listed)
         =?  built-at.index.corpus  ?=(~ built-at.index.corpus)  `now.bowl
         =?  workspace-search  |(!initialized.workspace-search !=(before-writes writes.workspace))
           (sync:workspace-index workspace-search before-workspace workspace now.bowl)
@@ -499,7 +501,7 @@
         :^  ~  ~  %json
         !>  ^-  json
             :-  %a
-            %+  turn  ~(tap in ~(key by sessions))
+            %+  turn  ~(tap in ~(key by listed-sessions:hc))
             |=(sid=session-id:h `json`[%s sid])
       ::
           [%x %memory @ ~]
@@ -1399,11 +1401,10 @@
 ++  workspace-authority
   |=  sid=session-id:h
   ^-  (unit authority:work)
+  ::  The review has no corpus identity; +review-call:ht holds it to reads.
+  ?:  (review-session sid)  `[& [0v0 'Proactivity review'] 0v0]
   =/  worker  (~(get by names.corpus) sid)
   ?~  worker  ~
-  ::  The proactivity review reads the workspace as the owner does;
-  ::  +review-call:ht holds it to reads.
-  ?:  (review-session sid)  `[& [u.worker 'Proactivity review'] u.worker]
   ::  Retain the worker's identity while following live delegations to the
   ::  root conversation whose project membership supplies access.
   =/  label  sid
@@ -2928,6 +2929,12 @@
   |=  sid=session-id:h
   ^-  ?
   &(running.proactivity =(proactive-sid sid))
+::  The running review is internal work, so its packet stays out of the
+::  conversation directory and the searchable corpus.
+++  listed-sessions
+  ^+  sessions
+  ?.  running.proactivity  sessions
+  (~(del by sessions) proactive-sid)
 ++  session-unavailable
   |=  sid=session-id:h
   ^-  ?
@@ -3117,7 +3124,6 @@
       completion.usage  (add completion.usage.sum completion.usage.event)
     ==
   =:  sessions  (~(del by sessions) sid)
-      corpus  (retire:corpus-lib corpus sid)
       running.proactivity  |
       next.proactivity  (max next.proactivity next-req.u.session)
     ==
@@ -3548,14 +3554,13 @@
   ?.  ?=([~ %o *] params)  'error: recall arguments must be a JSON object'
   =/  scope  (~(get by names.corpus) sid)
   =/  allowed=(set @uv)
-    ::  Cross-conversation recall requires %corpus plus proven owner provenance
-    ::  (session-admin). Social, webhook, and delegated sessions recall only
-    ::  their own conversation, whatever they are granted.
+    ::  The owner's review can research the corpus without administrative
+    ::  tools. Ordinary cross-conversation recall still needs owner provenance.
     =/  webhook=?
       %+  lien  log.session
       |=(=event:h &(?=(%input-received -.event) ?=(%webhook -.source.input.event)))
     ?:  ?&  (lien tools |=(grant=tool-grant:h =(grant %corpus)))
-            (session-admin sid)
+            |((review-session sid) (session-admin sid))
             !(social-context:hl log.session)
             !webhook
             ?=(~ (delegation:hl log.session))
@@ -3858,7 +3863,7 @@
     %'harness/hand'  (acp-hand rpc)
     %'harness/onboarding/ensure'  (acp-onboarding-ensure rpc)
     %'session/new'  (acp-session-new rpc)
-    %'session/list'  (acp-respond rpc ~ (list-json:index sessions modified))
+    %'session/list'  (acp-respond rpc ~ (list-json:index listed-sessions modified))
     %'session/load'  (acp-session-load rpc)
     %'session/resume'  (acp-session-resume rpc)
     %'session/close'  (acp-session-close rpc)
@@ -3980,7 +3985,7 @@
   ^-  (quip card _state)
   =+  rpc
   =^  sid  -.state  (ensure:onboarding -.state)
-  =/  listed  (list-json:index sessions modified)
+  =/  listed  (list-json:index listed-sessions modified)
   ?>  ?=(%o -.listed)
   =/  result=json
     %-  pairs:enjs:format

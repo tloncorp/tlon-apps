@@ -104,7 +104,8 @@
   ^-  form:m
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (gate who on reader event ~))
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(fixture))
+  ;<  *  bind:m  (do-load adapter `!>(fixture))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   %-  pure:m
   %+  murn  caz
   |=  =card
