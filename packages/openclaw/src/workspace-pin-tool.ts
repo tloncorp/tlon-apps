@@ -15,7 +15,7 @@ import {
   stringList,
 } from './monitor/group-channels.js';
 import { locateOwnerShipConfig } from './owner-ship-config.js';
-import { sharedSlot } from './shared-state.js';
+import { sharedMap, sharedSlot } from './shared-state.js';
 import { authenticate } from './urbit/auth.js';
 import { scryUrbitPath } from './urbit/channel-ops.js';
 import { UrbitHttpError } from './urbit/errors.js';
@@ -32,6 +32,11 @@ import {
 export const MAIN_CHAT_DELETE_REJECTED_MESSAGE =
   "rejected: that channel is its workspace's main chat, which the app opens on. An admin has to make another chat the main chat in the app before it can be deleted.";
 
+export const MAIN_CHAT_DELETE_UNVERIFIED_MESSAGE =
+  "rejected: could not read the acting ship's groups to verify whether that channel is its workspace's main chat; try again once the ship is reachable.";
+
+export type MainChatCheckResult = 'main_chat' | 'not_main_chat' | 'unverified';
+
 export interface WorkspaceShipApi {
   botShip: string;
   /** Scry `/groups/v3/groups.json` (throws UrbitHttpError 404 on older Groups desks). */
@@ -42,8 +47,45 @@ export interface WorkspaceShipApi {
   onBlobUpdated?: (flag: string, blob: string | null) => void;
 }
 
+type PendingBlobWrite = {
+  /** Blobs already superseded by our in-flight poke chain for this group. */
+  seenBlobs: Set<string | null>;
+  /** The latest blob we poked to the ship. */
+  writtenBlob: string | null;
+  /** Epoch ms when `writtenBlob` was poked. */
+  at: number;
+};
+
+const PENDING_BLOB_TTL_MS = 30_000;
+
 const shipApiSlot = sharedSlot<WorkspaceShipApi>('workspace.shipApi');
 const pinQueueSlot = sharedSlot<Promise<void>>('workspace.pinQueue');
+const pendingBlobWrites = sharedMap<string, PendingBlobWrite>(
+  'workspace.pendingBlobWrites'
+);
+
+function resolveBaseBlob(
+  flag: string,
+  scriedBlob: string | null | undefined,
+  now: number
+): string | null | undefined {
+  const pending = pendingBlobWrites.get(flag);
+  if (!pending) return scriedBlob;
+  if (now - pending.at >= PENDING_BLOB_TTL_MS) {
+    pendingBlobWrites.delete(flag);
+    return scriedBlob;
+  }
+  const normalized = scriedBlob ?? null;
+  if (normalized === pending.writtenBlob) {
+    pendingBlobWrites.delete(flag);
+    return scriedBlob;
+  }
+  if (pending.seenBlobs.has(normalized)) {
+    return pending.writtenBlob;
+  }
+  pendingBlobWrites.delete(flag);
+  return scriedBlob;
+}
 
 function serializePinMutation<T>(fn: () => Promise<T>): Promise<T> {
   const previous = pinQueueSlot.get() ?? Promise.resolve();
@@ -204,8 +246,9 @@ export async function scryOwnerShipGroupsV3(
 
 /**
  * Check whether `nest` is the resolved main chat of any group on the acting
- * ship. Returns `false` when the Groups desk predates blobs (404 on
- * `/v3/groups`).
+ * ship. Fails open (`'not_main_chat'`) only when the Groups desk predates blobs
+ * (404 on `/v3/groups`); fails closed (`'unverified'`) when the acting ship's
+ * groups cannot be read and no cached group context covers `nest`.
  */
 export async function isWorkspaceMainChatLive(
   nest: string,
@@ -214,58 +257,68 @@ export async function isWorkspaceMainChatLive(
     actingShip?: string;
     scryOwnerGroupsV3?: (ownerShip: string) => Promise<unknown>;
     getShipApi?: () => WorkspaceShipApi | undefined;
-    fallback?: (nest: string) => boolean;
+    fallback?: (nest: string) => boolean | undefined;
   }
-): Promise<boolean> {
+): Promise<MainChatCheckResult> {
   const validNest = readWorkspaceNest(nest);
-  if (!validNest) return false;
+  if (!validNest) return 'not_main_chat';
 
   if (deps?.actAs === 'owner' && deps.actingShip && deps.scryOwnerGroupsV3) {
     try {
       const ownerGroups = await deps.scryOwnerGroupsV3(deps.actingShip);
-      if (ownerGroups !== undefined) {
-        const groups = parseV3Groups(ownerGroups, deps.actingShip);
-        for (const { group } of groups) {
-          if (!group.channels.some((ch) => ch.nest === validNest)) continue;
-          if (resolveMainChat(group) === validNest) return true;
-        }
-        return false;
+      if (ownerGroups === undefined) {
+        return 'unverified';
       }
+      const groups = parseV3Groups(ownerGroups, deps.actingShip);
+      for (const { group } of groups) {
+        if (!group.channels.some((ch) => ch.nest === validNest)) continue;
+        if (resolveMainChat(group) === validNest) return 'main_chat';
+      }
+      return 'not_main_chat';
     } catch (error) {
       if (isUnsupportedGroupsError(error)) {
-        return false;
+        return 'not_main_chat';
       }
-      // Fall through to bot ship check on transient owner error.
+      return 'unverified';
     }
   }
 
+  const fallbackResult = (): MainChatCheckResult => {
+    const cached = deps?.fallback?.(validNest);
+    if (cached === true) return 'main_chat';
+    if (cached === false) return 'not_main_chat';
+    return 'unverified';
+  };
+
   const shipApi = (deps?.getShipApi ?? getWorkspaceShipApi)();
   if (!shipApi) {
-    return deps?.fallback ? deps.fallback(validNest) : false;
+    return fallbackResult();
   }
   let raw: unknown;
   try {
     raw = await shipApi.scryGroupsV3();
   } catch (error) {
     if (isUnsupportedGroupsError(error)) {
-      return false;
+      return 'not_main_chat';
     }
-    return deps?.fallback ? deps.fallback(validNest) : false;
+    return fallbackResult();
   }
   const groups = parseV3Groups(raw, shipApi.botShip);
   for (const { group } of groups) {
     if (!group.channels.some((ch) => ch.nest === validNest)) continue;
-    if (resolveMainChat(group) === validNest) return true;
+    if (resolveMainChat(group) === validNest) return 'main_chat';
   }
-  return false;
+  return 'not_main_chat';
 }
 
 export function createWorkspacePinToolExecutor(
   pinning: boolean,
   deps?: {
     getShipApi?: () => WorkspaceShipApi | undefined;
+    now?: () => number;
   }
 ) {
+  const now = deps?.now ?? Date.now;
   return async function execute(_id: string, params: unknown) {
     const channelRaw = isRecord(params) ? params.channel : undefined;
     const nest = readWorkspaceNest(channelRaw);
@@ -334,7 +387,8 @@ export function createWorkspacePinToolExecutor(
       }
 
       const liveNests = new Set(group.channels.map((ch) => ch.nest));
-      const next = withWorkspacePin(group.blob, nest, pinning, liveNests);
+      const baseBlob = resolveBaseBlob(flag, group.blob, now());
+      const next = withWorkspacePin(baseBlob, nest, pinning, liveNests);
       switch (next.kind) {
         case 'same':
           return textResult(
@@ -350,7 +404,7 @@ export function createWorkspacePinToolExecutor(
             "error: this workspace's settings are in a form this tool does not write; change its pins in the app",
             true
           );
-        case 'ok':
+        case 'ok': {
           try {
             await shipApi.pokeGroupBlob(flag, next.blob);
           } catch (error) {
@@ -359,12 +413,23 @@ export function createWorkspacePinToolExecutor(
               true
             );
           }
+          const existing = pendingBlobWrites.get(flag);
+          const seenBlobs = new Set<string | null>(existing?.seenBlobs);
+          seenBlobs.add(group.blob ?? null);
+          if (baseBlob !== undefined) seenBlobs.add(baseBlob);
+          seenBlobs.delete(next.blob);
+          pendingBlobWrites.set(flag, {
+            seenBlobs,
+            writtenBlob: next.blob,
+            at: now(),
+          });
           shipApi.onBlobUpdated?.(flag, next.blob);
           return textResult(
             pinning
               ? 'accepted: pinned to the main chat; it shows for everyone who can open it'
               : 'accepted: unpinned from the main chat'
           );
+        }
       }
     });
   };
@@ -374,5 +439,6 @@ export const _testing = {
   clearShipApiSlot: () => {
     shipApiSlot.set(null);
     pinQueueSlot.set(null);
+    pendingBlobWrites.clear();
   },
 };

@@ -408,9 +408,12 @@ export function renderWorkspaceRules(workspace: ResolvedWorkspace): string {
       : WORKSPACE_RULES_LIMIT_BYTES - (fixed + 40);
   const othersRoom = Math.floor((room * 2) / 3);
   const pinsRoom = room - othersRoom;
-  return composeWorkspaceRules(
+  const rendered = composeWorkspaceRules(
     workspace,
     formatPlaceListing(workspace.others, othersRoom),
     formatPlaceListing(workspace.pins, pinsRoom)
   );
+  return byteLength(rendered) <= WORKSPACE_RULES_LIMIT_BYTES
+    ? rendered
+    : clipUtf8(rendered, WORKSPACE_RULES_LIMIT_BYTES);
 }

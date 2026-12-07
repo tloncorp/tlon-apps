@@ -218,6 +218,25 @@ describe('workspace-layout', () => {
       );
       expect(rendered).toContain('more');
     }
+
+    // Even an oversized flag + main chat nest cannot push the block over 1,500 bytes.
+    const longMain = `chat/~sampel-palnet-sampel-palnet/${'a'.repeat(800)}`;
+    const oversized = renderWorkspaceRules(
+      resolveWorkspaceForRules(
+        `~sampel-palnet-sampel-palnet/${'g'.repeat(400)}`,
+        kitchenGroup({
+          botIsAdmin: true,
+          channels: [
+            { nest: longMain, title: 'Main', readers: [] },
+            { nest: QUOTES, title: 'Quotes', readers: [] },
+          ],
+          blob: null,
+        })
+      )!
+    );
+    expect(Buffer.byteLength(oversized, 'utf8')).toBeLessThanOrEqual(
+      WORKSPACE_RULES_LIMIT_BYTES
+    );
   });
 
   it('pins and unpins while preserving other config fields and enforcing limits', () => {

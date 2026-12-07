@@ -121,8 +121,11 @@ export type GroupContextRuntime = {
   handleGroupsUiRoleFact(fact: GroupsUiRoleFact): void;
   /** Apply one `/v3/groups` fact; a `blob` response updates layout/pins. */
   handleGroupsBlobEvent(event: unknown): void;
-  /** Whether `nest` is the resolved main chat of its workspace. */
-  isMainChat(nest: string): boolean;
+  /**
+   * Whether `nest` is the resolved main chat of its workspace, or `undefined`
+   * when no cached group contains `nest`.
+   */
+  isMainChat(nest: string): boolean | undefined;
   /** Record a message seen in a channel; ignored outside known groups. */
   recordMessage(params: {
     nest: string;
@@ -484,9 +487,9 @@ export function createGroupContextRuntime(
     isMainChat(nest) {
       for (const group of groups.values()) {
         if (!group.channels.some((c) => c.nest === nest)) continue;
-        if (resolveMainChat(group) === nest) return true;
+        return resolveMainChat(group) === nest;
       }
-      return false;
+      return undefined;
     },
 
     recordMessage(params) {
@@ -536,8 +539,8 @@ export function handleGroupContextBeforePromptBuild(
   return runtimeSlot.get()?.handleBeforePromptBuild(ctx);
 }
 
-export function isKnownWorkspaceMainChat(nest: string): boolean {
-  return runtimeSlot.get()?.isMainChat(nest) ?? false;
+export function isKnownWorkspaceMainChat(nest: string): boolean | undefined {
+  return runtimeSlot.get()?.isMainChat(nest);
 }
 
 export const _testing = {

@@ -9,7 +9,11 @@ import {
 } from './owner-tool-posts.js';
 import { RESERVED_ONBOARDING_BLOB_TYPES } from './onboarding-blob-types.js';
 import { sharedMap } from './shared-state.js';
-import { MAIN_CHAT_DELETE_REJECTED_MESSAGE } from './workspace-pin-tool.js';
+import {
+  MAIN_CHAT_DELETE_REJECTED_MESSAGE,
+  MAIN_CHAT_DELETE_UNVERIFIED_MESSAGE,
+  type MainChatCheckResult,
+} from './workspace-pin-tool.js';
 import { normalizeShip } from './targets.js';
 import {
   ALLOWED_TLON_COMMANDS as ALLOWED_TLON_SUBCOMMANDS,
@@ -1973,7 +1977,7 @@ export type TlonToolExecutorDeps = {
   isMainChat?: (
     nest: string,
     opts?: { actAs: 'owner' | 'bot'; actingShip?: string }
-  ) => Promise<boolean>;
+  ) => Promise<boolean | MainChatCheckResult>;
 };
 
 /**
@@ -2257,23 +2261,32 @@ export function createTlonToolExecutor(deps: TlonToolExecutorDeps) {
         command[1]?.toLowerCase() === 'delete'
       ) {
         const targetNest = command[2];
-        if (
-          targetNest &&
-          !targetNest.startsWith('-') &&
-          (await deps.isMainChat(targetNest, {
+        if (targetNest && !targetNest.startsWith('-')) {
+          const check = await deps.isMainChat(targetNest, {
             actAs: identity.actAs,
             actingShip:
               identity.actAs === 'owner' ? identity.ship : deps.botShip,
-          }))
-        ) {
-          return blockedResult(
-            deps,
-            {
-              message: MAIN_CHAT_DELETE_REJECTED_MESSAGE,
-              reason: 'main_chat_delete',
-            },
-            subcommand
-          );
+          });
+          if (check === true || check === 'main_chat') {
+            return blockedResult(
+              deps,
+              {
+                message: MAIN_CHAT_DELETE_REJECTED_MESSAGE,
+                reason: 'main_chat_delete',
+              },
+              subcommand
+            );
+          }
+          if (check === 'unverified') {
+            return blockedResult(
+              deps,
+              {
+                message: MAIN_CHAT_DELETE_UNVERIFIED_MESSAGE,
+                reason: 'main_chat_delete',
+              },
+              subcommand
+            );
+          }
         }
       }
 
