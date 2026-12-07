@@ -138,32 +138,62 @@
 ++  asks-again
   ^-  (unit [kind=@t message=@t])
   `['loop-guard' 'I stopped before finishing this. You can ask me to try again in a new message.']
+::  .count tool rounds after one input, newest event first, each answer
+::  calling .name and getting .body back.
+::
 ++  rounds
   |=  [count=@ud name=@t body=@t]
-  ^-  (list item:h)
-  :-  [%user 'Use the tool.']
-  %-  zing
-  %+  turn  (gulf 1 count)
-  |=  n=@ud
+  ^-  (list event:h)
+  =/  log=(list event:h)  ~[[%input-admitted [%user 'Use the tool.']]]
+  =/  n=@ud  0
+  |-  ^-  (list event:h)
+  ?:  =(n count)  log
   =/  id  (scot %ud n)
-  :~  [%assistant '' ~[[id name '{}']]]
-      [%tool id name body]
+  %=  $
+    n  +(n)
+    log
+      :*  [%tool-completed id name body]
+          [%llm-completed n %tool-calls [0 0] [%assistant '' ~[[id name '{}']]]]
+          log
+      ==
   ==
 ++  halted
-  |=  items=(list item:h)
+  |=  log=(list event:h)
   ^-  (unit [kind=@t message=@t])
   =/  v=view:h  *view:h
-  =/  step  (decide:hl v(items items) |=(~ 0))
+  =/  step  (decide:hl v(items items:(play:hl log)) (steps-since-input:hl log) |=(~ 0))
   ?.  ?=([~ %halt *] step)  ~
   `(describe:failure reason.u.step)
+++  refused  'rejected: tool is not granted for this session'
+++  past-limit  'rejected: this turn reached its step limit, so the call was not run'
 ++  test-four-failed-tool-calls-halt-asks-for-a-new-message
-  %+  expect-eq  !>(asks-again)
-  !>((halted (rounds 4 'no_such_tool' 'rejected: tool is not granted for this session')))
+  ;:  weld
+    (expect-eq !>(asks-again) !>((halted (rounds 4 'no_such_tool' refused))))
+    (expect-eq !>(~) !>((halted (rounds 3 'no_such_tool' refused))))
+  ==
 ::  Completed successful rounds, ending on a result with no open call.
 ::
 ++  test-step-limit-halt-asks-for-a-new-message
   %+  expect-eq  !>(asks-again)
-  !>((halted (rounds 24 'current_time' '2026-10-01T00:00:00Z')))
+  !>((halted (rounds +(max-steps:hl) 'current_time' '2026-10-01T00:00:00Z')))
+::  The calls of a turn's last step are refused, and either guard halts it
+::  with the same text: the step guard for one call, the failure guard for
+::  four.
+::
+++  test-calls-made-at-the-last-step-halt-asks-for-a-new-message
+  =/  done  (rounds max-steps:hl 'current_time' '2026-10-01T00:00:00Z')
+  =/  last
+    |=  count=@ud
+    ^-  (list event:h)
+    =/  calls=(list tool-call:h)
+      (turn (gulf 1 count) |=(n=@ud [(cat 3 'last-' (scot %ud n)) 'current_time' '{}']))
+    %+  weld
+      (flop (turn calls |=(c=tool-call:h `event:h`[%tool-completed id.c name.c past-limit])))
+    `(list event:h)`[[%llm-completed 99 %tool-calls [0 0] [%assistant '' calls]] done]
+  ;:  weld
+    (expect-eq !>(asks-again) !>((halted (last 1))))
+    (expect-eq !>(asks-again) !>((halted (last 4))))
+  ==
 ::  Saved sessions keep these reasons; reads describe them again.
 ::
 ++  test-saved-loop-guard-reasons-ask-for-a-new-message

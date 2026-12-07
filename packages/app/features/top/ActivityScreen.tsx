@@ -121,6 +121,7 @@ export function ActivityScreen() {
           onNavigateToContacts={handleNavigateToContacts}
           onInviteFriends={handleInviteFriends}
           scrollRef={scrollRef}
+          onPressBack={navigation.canGoBack() ? navigation.goBack : undefined}
         />
       </View>
     </View>

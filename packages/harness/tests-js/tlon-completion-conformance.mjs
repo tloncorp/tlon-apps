@@ -248,7 +248,12 @@ try {
     const downloaded = await invoke('upload_file', { url: 'https://raw.githubusercontent.com/tloncorp/tlon-apps/938f0c44d693f6f7391cca8107c7b3a40b834a01/README.md' }, 'read')
     assert.equal(downloaded.content_type, 'text/plain'); assert.equal(puts.length, 4)
   }
-  await invoke('delete_channel', { group, channel, confirm: channel })
+  // The group's only chat is its main chat, which the app opens on, so it
+  // can't be deleted; a channel that isn't the main chat can.
+  await invoke('delete_channel', { group, channel, confirm: channel }, 'error')
+  const gallery = `heap/${ship}/${slug}-gallery`
+  await invoke('create_channel', { group, name: `${slug}-gallery`, title: 'Gallery', kind: 'heap' })
+  await invoke('delete_channel', { group, channel: gallery, confirm: gallery })
   await invoke('delete_group', { group, confirm: group }); createdGroup = false
   await invoke('delete_notebook', { notebook, confirm: notebook }, 'saved'); notebook = undefined
   await invoke('leave_club', { club }); club = undefined
