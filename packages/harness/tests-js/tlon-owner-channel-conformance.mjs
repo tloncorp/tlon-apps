@@ -1,6 +1,7 @@
 // ~zod is the bot, the peer (~lux) its owner and the host of TEST_NEST, and the
 // guest (~nec) an allowed ship. The owner is heard without a mention in a
-// channel it hosts while the channel has no rule of its own; a guest is not.
+// channel it hosts while owner-listen is on and the channel is not muted,
+// whatever the channel's rule; a guest is not.
 // A local provider records each turn's input, instructions and quiet line, can hold turns,
 // answers NO_REPLY to the steps it is told to and rejects the requests for
 // others. For a noted step it first writes a status sentence beside a tool
@@ -112,7 +113,7 @@ const onBot = async (step) => Object.values((await scry(bot, `channels/v5/${nest
   .some((p) => JSON.stringify(p?.essay?.content).includes(`${marker}-${step} `))
 const answered = async (step) => Object.values((await scry(owner, `channels/v5/${nest}/posts/newest/64/post`)).posts)
   .some((p) => authorShip(p?.essay?.author) === ship && JSON.stringify(p.essay.content).includes(`${marker}-${step}-ok`))
-const dmAnswered = async (step) => Object.values((await scry(guest, `chat/v4/dm/${ship}/writs/newest/32/light`)).writs || {})
+const dmAnswered = async (step, who = guest) => Object.values((await scry(who, `chat/v4/dm/${ship}/writs/newest/32/light`)).writs || {})
   .some((p) => authorShip(p?.essay?.author) === ship && JSON.stringify(p.essay.content).includes(`${marker}-${step}-ok`))
 // The bot's admitted input for .step, from the events of its conversations.
 async function admitted(step) {
@@ -330,8 +331,9 @@ try {
   // Later turns carry the failed lines in their input; answer them.
   rejected.clear()
 
-  // The one-channel call sets this channel's own rule and nothing else; the
-  // owner then needs a mention there, and the guest keeps its access.
+  // The one-channel call sets this channel's own rule and nothing else, the
+  // muted list included. The rule does not make the owner need a mention,
+  // and the guest keeps its access.
   const before = await client.call('harness/tlon')
   await assert.rejects(client.call('harness/tlon/channel/configure', {
     channel: nest, rule: { response: 'mentions', everyone: false }, expectedRevision: 'stale',
@@ -345,10 +347,55 @@ try {
   const rules = (list) => new Set(list.map((r) => `${r.channel} ${r.response} ${r.everyone}`))
   assert.deepEqual(rules(after.channels), rules([elsewhere, rule]), 'one channel gained its own rule')
   await post(owner, [`${marker}-owner2 plain owner post`])
-  await settle('settle3', ['owner2'])
-  await unheard('with its own mentions rule the owner needs a mention', ['owner2'])
+  await until('with its own mentions rule the owner is still heard without a mention', () => answered('owner2'))
   await post(guest, [{ ship }, ` ${marker}-guest2`])
   await until('the guest is still answered when it mentions the bot', () => answered('guest2'))
+  const ruled = await client.call('harness/tlon')
+  await client.call('harness/tlon/channel/configure', { channel: nest, rule: null, expectedRevision: ruled.revision })
+  assert.deepEqual({ ...(await client.call('harness/tlon')).policy, channels: [] }, { ...ruled.policy, channels: [] }, 'removing the rule changed only channels')
+  await post(owner, [`${marker}-owner4 plain owner post`])
+  await until('with the rule removed the owner is still heard without a mention', () => answered('owner4'))
+
+  // Muting the channel makes the owner need a mention there.
+  await client.call('harness/tlon/configure', { ...after, ownerListenMuted: [nest] })
+  const muted = (await client.call('harness/tlon')).policy
+  assert.deepEqual([muted.ownerListen, muted.ownerListenMuted], [true, [nest]])
+  await post(owner, [`${marker}-muted1 plain owner post`])
+  await settle('settle3', ['muted1'])
+  await unheard('in a muted channel the owner needs a mention, and a mention is answered', ['muted1'])
+  await client.call('harness/tlon/configure', { ...after, ownerListenMuted: [] })
+  await post(owner, [`${marker}-unmuted1 plain owner post`])
+  await until('unmuted, the owner is heard without a mention again', () => answered('unmuted1'))
+
+  // With the switch off the owner needs a mention in every channel; the
+  // owner's DM is still answered. A save that leaves the keys out keeps them.
+  await client.call('harness/tlon/configure', { ...after, ownerListen: false, ownerListenMuted: [] })
+  const { ownerListen, ownerListenMuted, ...kept } = after
+  await client.call('harness/tlon/configure', kept)
+  const switched = (await client.call('harness/tlon')).policy
+  assert.deepEqual([switched.ownerListen, switched.ownerListenMuted], [false, []], 'a save without the keys keeps them')
+  await post(owner, [`${marker}-switch1 plain owner post`])
+  await settle('settle4', ['switch1'])
+  await unheard('with owner-listen off the owner needs a mention', ['switch1'])
+  await dm(owner, `${marker}-dm2 a direct message`)
+  await until('with owner-listen off the owner\'s DM is answered', () => dmAnswered('dm2', owner))
+  // Switching back on hears the owner again, and keeps a channel muted.
+  await client.call('harness/tlon/configure', { ...after, ownerListen: false, ownerListenMuted: [`chat/${owner.ship}/elsewhere`] })
+  await client.call('harness/tlon/configure', { ...after, ownerListen: true, ownerListenMuted: undefined })
+  assert.deepEqual((await client.call('harness/tlon')).policy.ownerListenMuted, [`chat/${owner.ship}/elsewhere`], 'switching on keeps the muted list')
+  await post(owner, [`${marker}-switch2 plain owner post`])
+  await until('switched back on, the owner is heard without a mention', () => answered('switch2'))
+
+  // A channel turned off that the owner hosts answers the owner, with or
+  // without a mention, and its reply is posted there; the guest stays
+  // unanswered even when it mentions the bot.
+  const off = { channel: nest, response: 'off', everyone: true }
+  await client.call('harness/tlon/configure', { ...after, channels: [elsewhere, off], ownerListen: true, ownerListenMuted: [] })
+  await post(owner, [`${marker}-off1 plain owner post`])
+  await until('in an off channel the owner hosts the owner is heard without a mention', () => answered('off1'))
+  await post(guest, [{ ship }, ` ${marker}-guest3`])
+  await settle('settle5', ['guest3'])
+  await unheard('in an off channel the guest is not answered, mention or not', ['guest3'])
   assert.deepEqual(failures, [])
   console.log(JSON.stringify({ ok: true, dropped }))
 } finally {

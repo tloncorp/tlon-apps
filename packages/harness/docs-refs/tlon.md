@@ -1322,8 +1322,7 @@ approval commands above, with these differences.
   as addressed; DMs do not require mentions. Neither does a group whose only
   members are the bot and the speaker: every message in a chat channel there
   is addressed, until someone else joins. Only turning the channel `off`
-  stops this; a `mentions` rule of the channel's own does not, unlike the
-  owner rule below. Notebook and gallery channels keep the mention requirement. A
+  stops this; a `mentions` rule of the channel's own does not. Notebook and gallery channels keep the mention requirement. A
   ship without access is not heard this way and, unlike a mention from it,
   its post opens no approval request. A ship invited when the
   group was made counts as a member before it accepts. The group's members
@@ -1335,21 +1334,37 @@ approval commands above, with these differences.
   requirement off to answer
   every message from allowed actors in channels the ship has joined.
 - The owner is heard without a mention, in the channel and in each of its
-  threads, in a channel that the bot or the owner hosts while the channel has
-  no rule of its own. With sibling moon owners on, a sibling moon counts as the
-  owner, as speaker and as host. Only a post stamped within ten minutes of the
-  bot's clock, either way, is heard this way, so posts from before an upgrade,
-  from downtime or from before a rule was removed are not answered late; a
-  mentioned post is answered whatever its age. Other ships still need a
-  mention there, and a channel another ship hosts is unchanged. Giving the
-  channel its own rule, `mentions` included, turns this off for that channel;
-  `harness/tlon/channel/configure` sets or removes one channel's rule. A
-  per-place grant to another ship there is not a rule of the channel's own:
-  it lets that ship be answered when it mentions the bot, and leaves the
-  owner heard as before. The
-  app's bot settings screen writes a `mentions` rule for each channel it adds,
-  and turns a removed channel `off`, so it cannot return a channel to having no
-  rule. A post heard only this way never waits for room: when its
+  threads, in a channel that the bot or the owner hosts, while the policy's
+  owner-listen switch (`ownerListen`) is on and the channel is not on its
+  muted list (`ownerListenMuted`). With sibling moon owners on, a sibling moon
+  counts as the owner, as speaker and as host. Only a post stamped within ten
+  minutes of the bot's clock, either way, is heard this way, so posts from
+  before an upgrade, from downtime or from before the switch was turned on
+  are not answered late; a mentioned post is answered whatever its age. Other
+  ships still need a mention there, and a channel another ship hosts is
+  unchanged. Turning the switch off makes the owner need a mention in every
+  channel, and muting a channel makes the owner need one there; the owner's
+  DMs are unaffected, and a mention is still answered. Leaving a channel
+  keeps it on the muted list.
+- Owner-listen sits on top of the channel's rule, which still decides
+  whether the bot answers there and whom else it answers, and never turns
+  owner-listen off. In a channel answering `all` the owner is answered as
+  everyone is. In a channel turned `off`, by its own rule or by the default,
+  the bot answers nobody but the owner, and the owner only where the bot or
+  the owner hosts the channel: there the owner is heard as above and the
+  owner's mention is answered, muted or not, while a trusted ship, an allowed
+  one and one with a per-place grant stay unanswered, mention or not. A
+  scheduled run in such a channel does not run. An `off` channel another ship
+  hosts stays off for the owner too.
+- Upgrading to the version with this setting turned the switch on and muted,
+  once, each channel whose own rule was `mentions` or `off`, the channels
+  where a rule had kept the owner rule out before; a rule written later mutes
+  nothing. `harness/tlon/channel/configure` sets or removes one channel's rule
+  and leaves the muted list as it is, and so do the app's bot settings, which
+  write a `mentions` rule for each channel they add and turn a removed
+  channel `off`. Changing the switch, or a channel's mute where the bot or the
+  owner hosts it, ends that channel's conversations' running work as a rule
+  change does. A post heard only this way never waits for room: when its
   conversation, the admission queue or the hand ledger is full, its
   conversation has a deferred backlog, or its conversation's first route is
   still being set up, it is dropped and Activity reading moves on.
@@ -1594,10 +1609,13 @@ These owner-authenticated extensions work from any initialized ACP client:
 
 Per-place grants are `"dmGrants": ["~sampel-sipnup"]` and
 `"channelGrants": [{ "channel": "chat/~sampel-palnet/general", "ships": ["~sampel-sipnup"] }]`.
-The policy that `harness/tlon` reports carries both. A save that omits either
-keeps the saved value; an empty list clears it. The app's bot settings report
-and save the ship-wide list only, and saving them leaves per-place grants
-unchanged. A channel rule they save in `allowlist` mode may carry the
+The [owner-listen](#authority-and-conversation-scope) setting is
+`"ownerListen": true` and
+`"ownerListenMuted": ["chat/~sampel-palnet/general"]`, the channels where the
+owner needs a mention. The policy that `harness/tlon` reports carries all
+four. A save that omits any of them keeps the saved value; an empty list
+clears it. The app's bot settings report and save the ship-wide list only,
+and saving them leaves per-place grants and owner-listen unchanged. A channel rule they save in `allowlist` mode may carry the
 ship-wide list as they loaded it or the new list; a rule with any other list
 is refused.
 
