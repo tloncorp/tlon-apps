@@ -59,9 +59,9 @@
   ++  on-init
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
-    ::  Boot runs on a zero-delay wake so no peer agent is scried during load.
+    ::  Boot runs on a next-tick wake so no peer agent is scried during load.
     =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~], watching |, activity-through now.bowl)
-    [[%pass /boot %arvo %b %wait now.bowl]~ this]
+    [[%pass /boot %arvo %b %wait +(now.bowl)]~ this]
   ++  on-save  !>(state)
   ++  on-load
     |=  old=vase
@@ -70,10 +70,10 @@
     =/  engine  (retire-dropped:cor (dropped:migration old))
     =^  cards  state
       ::  A saved timestamp is not evidence of a surviving Behn subscription.
-      ::  Maintenance gets fresh local deadlines, and boot runs on a zero-delay
+      ::  Maintenance gets fresh local deadlines, and boot runs on a next-tick
       ::  wake so no peer agent is scried while a desk upgrade is still loading.
       =/  done  schedule-local:retire-uploads:reset-wake:engine
-      =.  done  (emit:done [%pass /boot %arvo %b %wait now.bowl])
+      =.  done  (emit:done [%pass /boot %arvo %b %wait +(now.bowl)])
       [(flop cards.done) state.done]
     [cards this]
   ++  on-poke
@@ -3504,12 +3504,8 @@
   ?.  .^(? %gu /(scot %p our.bowl)/activity/(scot %da now.bowl)/$)  cor(catching-up &)
   =.  activity-through  (max after activity-through)
   ::  Read the native Activity tree directly so recovery work stays bounded.
-  =/  got=(unit stream:v10:a)
-    %-  mole
-    |.
+  =/  =stream:v10:a
     .^(stream:v10:a %gx /(scot %p our.bowl)/activity/(scot %da now.bowl)/v6/all/noun)
-  ?~  got  cor(catching-up &)
-  =/  =stream:v10:a  u.got
   ::  Cap deferred draining to 8 admissions and 64 inspected rows total per wake,
   ::  reserving at least 8 rows for the global frontier.
   =/  drained=[budget=@ud engine=_cor]  (drain-deferred stream 8 64)

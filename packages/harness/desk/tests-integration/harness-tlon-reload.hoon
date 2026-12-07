@@ -264,13 +264,13 @@
     %-  set-scry-gate
     |=  =path
     ~|([%scry-during-load path] !!)
-  =/  boot-card=card  [%pass /boot %arvo %b %wait now]
+  =/  boot-card=card  [%pass /boot %arvo %b %wait +(now)]
   ::  on-init emits only the boot deferral and reads nothing.
   ;<  ~  bind:m  forbid
   ;<  init-caz=(list card)  bind:m  (do-init %harness-tlon adapter)
   ;<  init-bowl=bowl  bind:m  get-bowl
   ;<  ~  bind:m
-    (ex-equal !>(init-caz) !>(`(list card)`~[[%pass /boot %arvo %b %wait now.init-bowl]]))
+    (ex-equal !>(init-caz) !>(`(list card)`~[[%pass /boot %arvo %b %wait +(now.init-bowl)]]))
   ::  on-load of an enabled, online hand with Lens and watches reads nothing.
   =/  enabled=state-9:t  *state-9:t
   =.  enabled
