@@ -9,6 +9,7 @@ import {
 } from './owner-tool-posts.js';
 import { RESERVED_ONBOARDING_BLOB_TYPES } from './onboarding-blob-types.js';
 import { sharedMap } from './shared-state.js';
+import { MAIN_CHAT_DELETE_REJECTED_MESSAGE } from './workspace-pin-tool.js';
 import { normalizeShip } from './targets.js';
 import {
   ALLOWED_TLON_COMMANDS as ALLOWED_TLON_SUBCOMMANDS,
@@ -543,7 +544,8 @@ export type BlockedTlonOperation = {
     | 'owner_workspace_unsupported'
     | 'runtime_settings_key'
     | 'reserved_automatic_provision'
-    | 'reserved_provider_configuration';
+    | 'reserved_provider_configuration'
+    | 'main_chat_delete';
   diaryNest?: string;
 };
 
@@ -1967,6 +1969,8 @@ export type TlonToolExecutorDeps = {
    * approval runs as the bot only.
    */
   rejectCredentialFlags?: boolean;
+  /** Whether a channel nest is its workspace's main chat (cannot be deleted). */
+  isMainChat?: (nest: string) => Promise<boolean>;
 };
 
 /**
@@ -2174,6 +2178,28 @@ export function createTlonToolExecutor(deps: TlonToolExecutorDeps) {
           blocked.message += OWNER_DM_SEND_HINT;
         }
         return blockedResult(deps, blocked, subcommand);
+      }
+
+      if (
+        deps.isMainChat &&
+        subcommand?.toLowerCase() === 'channels' &&
+        args[subIdx + 1]?.toLowerCase() === 'delete'
+      ) {
+        const targetNest = args[subIdx + 2];
+        if (
+          targetNest &&
+          !targetNest.startsWith('-') &&
+          (await deps.isMainChat(targetNest))
+        ) {
+          return blockedResult(
+            deps,
+            {
+              message: MAIN_CHAT_DELETE_REJECTED_MESSAGE,
+              reason: 'main_chat_delete',
+            },
+            subcommand
+          );
+        }
       }
 
       // Only inspect the option region, not titles or file names that happen

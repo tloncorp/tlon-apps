@@ -1,0 +1,292 @@
+/**
+ * `tlon_pin_channel` and `tlon_unpin_channel` tools, plus live main-chat
+ * lookup for `channels delete` protection.
+ *
+ * Migrated from %harness (`packages/harness/desk/lib/harness-tlon-group-tool.hoon`
+ * and `packages/harness/desk/app/harness-tlon.hoon`). Writes `pins` into the
+ * group's blob via `%group-action-5`, keeping all other config fields intact.
+ */
+import {
+  extractMetaTitle,
+  isRecord,
+  stringList,
+} from './monitor/group-channels.js';
+import { sharedSlot } from './shared-state.js';
+import { UrbitHttpError } from './urbit/errors.js';
+import {
+  type WorkspaceChannel,
+  type WorkspaceGroup,
+  isGroupAdminShip,
+  parseGroupSections,
+  readWorkspaceNest,
+  resolveMainChat,
+  withWorkspacePin,
+} from './workspace-layout.js';
+
+export const MAIN_CHAT_DELETE_REJECTED_MESSAGE =
+  "rejected: that channel is its workspace's main chat, which the app opens on. An admin has to make another chat the main chat in the app before it can be deleted.";
+
+export interface WorkspaceShipApi {
+  botShip: string;
+  /** Scry `/groups/v3/groups.json` (throws UrbitHttpError 404 on older Groups desks). */
+  scryGroupsV3: () => Promise<unknown>;
+  /** Poke `%groups` with `%group-action-5` `%blob`. */
+  pokeGroupBlob: (flag: string, blob: string | null) => Promise<unknown>;
+  /** Optional local cache notification after a successful blob write. */
+  onBlobUpdated?: (flag: string, blob: string | null) => void;
+}
+
+const shipApiSlot = sharedSlot<WorkspaceShipApi>('workspace.shipApi');
+
+export function publishWorkspaceShipApi(api: WorkspaceShipApi): void {
+  shipApiSlot.set(api);
+}
+
+/** Reference-checked so a replacement monitor's API is never clobbered. */
+export function unpublishWorkspaceShipApi(api: WorkspaceShipApi): void {
+  if (shipApiSlot.get() === api) {
+    shipApiSlot.set(null);
+  }
+}
+
+export function getWorkspaceShipApi(): WorkspaceShipApi | undefined {
+  return shipApiSlot.get() ?? undefined;
+}
+
+export const pinChannelToolMetadata = {
+  name: 'tlon_pin_channel',
+  label: 'Tlon Pin Channel',
+  description:
+    "Pin a channel to its workspace's main chat (shown for everyone who can open it, at most 8 pins). Group host or admin only; never the main chat itself.",
+  promptSnippet:
+    "`tlon_pin_channel`: pin a channel to its workspace's main chat",
+  promptGuidelines: [],
+};
+
+export const unpinChannelToolMetadata = {
+  name: 'tlon_unpin_channel',
+  label: 'Tlon Unpin Channel',
+  description:
+    "Unpin a channel from its workspace's main chat. Group host or admin only.",
+  promptSnippet:
+    "`tlon_unpin_channel`: unpin a channel from its workspace's main chat",
+  promptGuidelines: [],
+};
+
+export const workspacePinToolParameters = {
+  type: 'object',
+  properties: {
+    channel: {
+      type: 'string',
+      description:
+        'Channel ID (nest), e.g. "chat/~host/name", "heap/~host/photos", "notes/~host/log", or "buckets/~host/files".',
+    },
+  },
+  required: ['channel'],
+  additionalProperties: false,
+} as const;
+
+type ParsedV3Group = {
+  flag: string;
+  group: WorkspaceGroup;
+  botRoles: string[];
+  adminRoles: string[];
+};
+
+function parseV3Groups(raw: unknown, botShip: string): ParsedV3Group[] {
+  if (!isRecord(raw)) return [];
+  const out: ParsedV3Group[] = [];
+  for (const [flag, entry] of Object.entries(raw)) {
+    if (!isRecord(entry)) continue;
+    const rawChannels = isRecord(entry.channels) ? entry.channels : {};
+    const channels: WorkspaceChannel[] = Object.entries(rawChannels).map(
+      ([nest, ch]) => ({
+        nest,
+        ...(extractMetaTitle(ch) ? { title: extractMetaTitle(ch) } : {}),
+        readers: stringList(isRecord(ch) ? ch.readers : []),
+        ...(isRecord(ch) && typeof ch.added === 'number'
+          ? { added: ch.added }
+          : {}),
+      })
+    );
+    const seats = isRecord(entry.seats) ? entry.seats : {};
+    const seat = seats[botShip];
+    const botRoles = isRecord(seat) ? stringList(seat.roles) : [];
+    const adminRoles = stringList(entry.admins);
+    const blob =
+      typeof entry.blob === 'string'
+        ? entry.blob
+        : entry.blob === null
+          ? null
+          : undefined;
+    out.push({
+      flag,
+      group: {
+        ...(extractMetaTitle(entry) ? { title: extractMetaTitle(entry) } : {}),
+        ...(blob !== undefined ? { blob } : {}),
+        ...parseGroupSections(entry),
+        channels,
+      },
+      botRoles,
+      adminRoles,
+    });
+  }
+  return out;
+}
+
+function isUnsupportedGroupsError(error: unknown): boolean {
+  return error instanceof UrbitHttpError && error.status === 404;
+}
+
+function textResult(text: string, error = false) {
+  return {
+    content: [{ type: 'text' as const, text }],
+    details: error ? { status: 'error', error: text } : undefined,
+  };
+}
+
+/**
+ * Check whether `nest` is the resolved main chat of any group on the ship.
+ * Returns `false` when the Groups desk predates blobs (404 on `/v3/groups`).
+ */
+export async function isWorkspaceMainChatLive(
+  nest: string,
+  deps?: {
+    getShipApi?: () => WorkspaceShipApi | undefined;
+    fallback?: (nest: string) => boolean;
+  }
+): Promise<boolean> {
+  const validNest = readWorkspaceNest(nest);
+  if (!validNest) return false;
+  const shipApi = (deps?.getShipApi ?? getWorkspaceShipApi)();
+  if (!shipApi) {
+    return deps?.fallback ? deps.fallback(validNest) : false;
+  }
+  let raw: unknown;
+  try {
+    raw = await shipApi.scryGroupsV3();
+  } catch (error) {
+    if (isUnsupportedGroupsError(error)) {
+      return false;
+    }
+    return deps?.fallback ? deps.fallback(validNest) : false;
+  }
+  const groups = parseV3Groups(raw, shipApi.botShip);
+  for (const { group } of groups) {
+    if (!group.channels.some((ch) => ch.nest === validNest)) continue;
+    if (resolveMainChat(group) === validNest) return true;
+  }
+  return false;
+}
+
+export function createWorkspacePinToolExecutor(
+  pinning: boolean,
+  deps?: {
+    getShipApi?: () => WorkspaceShipApi | undefined;
+  }
+) {
+  return async function execute(_id: string, params: unknown) {
+    const channelRaw = isRecord(params) ? params.channel : undefined;
+    const nest = readWorkspaceNest(channelRaw);
+    if (!nest) {
+      return textResult(
+        'error: channel must be a channel ID like chat/~ship/name; use channels groups for it',
+        true
+      );
+    }
+
+    const shipApi = (deps?.getShipApi ?? getWorkspaceShipApi)();
+    if (!shipApi) {
+      return textResult(
+        'error: the Tlon connection is not ready yet; try again shortly',
+        true
+      );
+    }
+
+    let rawGroups: unknown;
+    try {
+      rawGroups = await shipApi.scryGroupsV3();
+    } catch (error) {
+      if (isUnsupportedGroupsError(error)) {
+        return textResult(
+          "error: this ship's Groups predates workspace settings, so its pins can only change in the app",
+          true
+        );
+      }
+      return textResult(
+        `error: could not read groups from ship: ${error instanceof Error ? error.message : String(error)}`,
+        true
+      );
+    }
+
+    const matches = parseV3Groups(rawGroups, shipApi.botShip).filter((entry) =>
+      entry.group.channels.some((ch) => ch.nest === nest)
+    );
+    if (matches.length !== 1) {
+      return textResult(
+        'error: that channel is not in exactly one of your groups; use channels groups for its exact ID',
+        true
+      );
+    }
+
+    const { flag, group, botRoles, adminRoles } = matches[0]!;
+    if (
+      !isGroupAdminShip({
+        botShip: shipApi.botShip,
+        flag,
+        botRoles,
+        adminRoles,
+      })
+    ) {
+      return textResult(
+        `error: only an admin of ${flag} can change its pins`,
+        true
+      );
+    }
+
+    if (pinning && resolveMainChat(group) === nest) {
+      return textResult(
+        'error: that is the main chat; pins are the other channels shown on it',
+        true
+      );
+    }
+
+    const liveNests = new Set(group.channels.map((ch) => ch.nest));
+    const next = withWorkspacePin(group.blob, nest, pinning, liveNests);
+    switch (next.kind) {
+      case 'same':
+        return textResult(
+          pinning ? 'ok: already pinned' : 'ok: was not pinned'
+        );
+      case 'full':
+        return textResult(
+          'error: the main chat already has 8 pins; unpin one first',
+          true
+        );
+      case 'foreign':
+        return textResult(
+          "error: this workspace's settings are in a form this tool does not write; change its pins in the app",
+          true
+        );
+      case 'ok':
+        try {
+          await shipApi.pokeGroupBlob(flag, next.blob);
+        } catch (error) {
+          return textResult(
+            `error: failed to update pins for ${flag}: ${error instanceof Error ? error.message : String(error)}`,
+            true
+          );
+        }
+        shipApi.onBlobUpdated?.(flag, next.blob);
+        return textResult(
+          pinning
+            ? 'accepted: pinned to the main chat; it shows for everyone who can open it'
+            : 'accepted: unpinned from the main chat'
+        );
+    }
+  };
+}
+
+export const _testing = {
+  clearShipApiSlot: () => shipApiSlot.set(null),
+};

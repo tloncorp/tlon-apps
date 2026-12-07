@@ -4537,3 +4537,31 @@ describe('tlon tool telemetry summarizer', () => {
     });
   });
 });
+
+describe('channels delete main chat protection', () => {
+  it('refuses deleting the workspace main chat and allows other channels', async () => {
+    const runCommand = vi.fn(async () => 'Channel deleted.');
+    const execute = createTlonToolExecutor({
+      runCommand,
+      notifyDiaryMigrationDiscovery: vi.fn(async () => true),
+      isMainChat: async (nest) => nest === 'chat/~zod/general',
+    });
+
+    const rejected = await execute('del-main', {
+      command: 'channels delete chat/~zod/general',
+    });
+    expect(rejected.content[0].text).toContain('main chat');
+    expect(rejected.details).toMatchObject({ reason: 'main_chat_delete' });
+    expect(runCommand).not.toHaveBeenCalled();
+
+    const allowed = await execute('del-other', {
+      command: 'channels delete heap/~zod/photos',
+    });
+    expect(allowed.content[0].text).toContain('Channel deleted.');
+    expect(runCommand).toHaveBeenCalledWith([
+      'channels',
+      'delete',
+      'heap/~zod/photos',
+    ]);
+  });
+});

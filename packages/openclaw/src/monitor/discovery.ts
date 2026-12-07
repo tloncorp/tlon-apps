@@ -5,6 +5,7 @@ import {
   parseGroupChannels,
 } from '../group-context.js';
 import type { Foreigns } from '../urbit/foreigns.js';
+import { isGroupAdminShip, parseGroupSections } from '../workspace-layout.js';
 import { formatChangesDate } from './utils.js';
 import { stringList } from './group-channels.js';
 
@@ -95,19 +96,48 @@ export async function fetchInitData(
           if (title) {
             groupNames.set(groupFlag, title);
           }
-          groupContexts.set(groupFlag, {
-            ...(title ? { title } : {}),
-            channels: parseGroupChannels(groupData.channels),
-          });
+          const blob =
+            typeof groupData.blob === 'string'
+              ? groupData.blob
+              : groupData.blob === null
+                ? null
+                : undefined;
+          const parsedSections = parseGroupSections(groupData);
+          let botRoles: { botSects: string[]; bloc: string[] } | undefined;
+          let botIsAdmin: boolean | undefined;
+          let botJoined: boolean | undefined;
           if (options?.botShip) {
             const seat = groupData.seats?.[options.botShip];
+            const bloc = stringList(groupData.admins);
             if (seat && typeof seat === 'object') {
-              groupRoles.set(groupFlag, {
-                botSects: stringList(seat.roles),
-                bloc: stringList(groupData.admins),
+              const botSects = stringList(seat.roles);
+              botRoles = { botSects, bloc };
+              groupRoles.set(groupFlag, botRoles);
+              botJoined =
+                typeof seat.joined === 'number' ? seat.joined > 0 : true;
+              botIsAdmin = isGroupAdminShip({
+                botShip: options.botShip,
+                flag: groupFlag,
+                botRoles: botSects,
+                adminRoles: bloc,
+              });
+            } else {
+              botJoined = false;
+              botIsAdmin = isGroupAdminShip({
+                botShip: options.botShip,
+                flag: groupFlag,
               });
             }
           }
+          groupContexts.set(groupFlag, {
+            ...(title ? { title } : {}),
+            ...(blob !== undefined ? { blob } : {}),
+            ...parsedSections,
+            channels: parseGroupChannels(groupData.channels),
+            ...(botIsAdmin !== undefined ? { botIsAdmin } : {}),
+            ...(botJoined !== undefined ? { botJoined } : {}),
+            ...(botRoles ? { roles: botRoles } : {}),
+          });
           if (groupData.channels) {
             for (const [channelNest, channelData] of Object.entries(
               groupData.channels

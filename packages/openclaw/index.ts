@@ -87,7 +87,11 @@ import {
   onboardingToolBlockReason,
 } from './src/onboarding-tool-boundary.js';
 import { registerGatewayStatusHooks } from './src/gateway-status-registration.js';
-import { handleGroupContextBeforePromptBuild } from './src/group-context.js';
+import {
+  handleGroupContextBeforePromptBuild,
+  isKnownWorkspaceMainChat,
+} from './src/group-context.js';
+import { isWorkspaceMainChatLive } from './src/workspace-pin-tool.js';
 import {
   registerBudgetHoldHooks,
   registerBudgetRunGuard,
@@ -2489,6 +2493,10 @@ export default defineBundledChannelEntry({
       // Owner sends are recorded under the account whose credentials
       // the tool runs with.
       accountId: account.accountId,
+      isMainChat: (nest) =>
+        isWorkspaceMainChatLive(nest, {
+          fallback: isKnownWorkspaceMainChat,
+        }),
     });
 
     // Tool factories receive the active agent workspace, including cron runs.
