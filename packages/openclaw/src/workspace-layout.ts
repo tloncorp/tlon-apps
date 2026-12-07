@@ -14,9 +14,6 @@ export const WORKSPACE_BLOB_LIMIT_BYTES = 65_536;
 export const WORKSPACE_MAX_PINS = 8;
 const TITLE_MAX_BYTES = 40;
 
-export const WORKSPACE_HELLO_TEXT =
-  "Hi everyone, I'm here to help. Mention me in any channel when you need me.";
-
 export interface WorkspaceLayout {
   mainChat: string | null;
   pins: string[];

@@ -305,8 +305,12 @@ export function createGroupContextRuntime(
       for (const [flag, group] of snapshot) {
         if ((groupFactSeq.get(flag) ?? 0) > since) continue;
         groupFactSeq.set(flag, since);
+        const existingBlob = groups.get(flag)?.blob;
         groups.set(flag, {
           ...group,
+          ...(group.blob === undefined && existingBlob !== undefined
+            ? { blob: existingBlob }
+            : {}),
           channels: group.channels.map((channel) => ({ ...channel })),
           ...(group.sectionOrder
             ? { sectionOrder: [...group.sectionOrder] }

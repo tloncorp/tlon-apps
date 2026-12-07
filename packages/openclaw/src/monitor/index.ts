@@ -303,10 +303,6 @@ import {
   parseGroupsUiRoleFact,
 } from './group-channels.js';
 import {
-  type GroupHelloScheduler,
-  createGroupHelloScheduler,
-} from './group-hello.js';
-import {
   type GroupInviteDeps,
   createCatchUpRunner,
   clearErroredMarkers,
@@ -1018,7 +1014,6 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
   let workspaceInstructions: WorkspaceInstructionsRuntime | null = null;
   let groupContext: GroupContextRuntime | null = null;
   let workspaceShipApi: WorkspaceShipApi | null = null;
-  let groupHelloScheduler: GroupHelloScheduler | null = null;
   let roleMentionResolver: RoleMentionResolver | null = null;
   try {
     const computingPresence = createComputingPresenceTracker({ runtime });
@@ -1163,22 +1158,6 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
       },
     };
     publishWorkspaceShipApi(workspaceShipApi);
-    groupHelloScheduler = createGroupHelloScheduler({
-      botShip: botShipName,
-      scryGroupsV3: () => api!.scry('/groups/v3/groups.json'),
-      postHello: (nest, text) =>
-        inApiScope(() =>
-          sendChannelPost({
-            botProfile: getBotProfile(),
-            fromShip: botShipName,
-            nest,
-            story: markdownToStory(text),
-          })
-        ),
-      abortSignal: opts.abortSignal,
-      log: (msg) => runtime.log?.(msg),
-      error: (msg) => runtime.error?.(msg),
-    });
     roleMentionResolver = createRoleMentionResolver({
       channelToGroup,
       refreshChannelGroups,
@@ -2568,7 +2547,6 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
                 runtime.log?.(
                   `[tlon] Joined group ${approval.groupFlag} after approval`
                 );
-                groupHelloScheduler?.schedule(approval.groupFlag);
 
                 setTimeout(async () => {
                   try {
@@ -6946,7 +6924,6 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
                 'join-all': true,
               },
             });
-            groupHelloScheduler?.schedule(groupFlag);
             // A queued card for this flag now points at an invite that is
             // gone (the inviter was allowlisted after it was queued).
             const remaining = pendingApprovals.filter(
@@ -7441,7 +7418,6 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
     if (workspaceShipApi) {
       unpublishWorkspaceShipApi(workspaceShipApi);
     }
-    groupHelloScheduler?.stop();
     if (roleMentionResolver) {
       unpublishRoleMentionResolver(account.accountId, roleMentionResolver);
     }

@@ -128,4 +128,45 @@ describe('workspace-pin-tool', () => {
       await isWorkspaceMainChatLive(GENERAL, { getShipApi: () => oldApi })
     ).toBe(false);
   });
+
+  it('serializes concurrent pin mutations so neither clobbers the other', async () => {
+    const NOTES = 'notes/~lux/notes';
+    let currentBlob: string | null = null;
+    const api: WorkspaceShipApi = {
+      botShip: '~nec',
+      scryGroupsV3: vi.fn(async () => {
+        const snapshot = currentBlob;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return {
+          [FLAG]: {
+            meta: { title: 'Test' },
+            blob: snapshot,
+            admins: ['admin'],
+            seats: { '~nec': { roles: ['admin'], joined: 1700000000000 } },
+            channels: {
+              [GENERAL]: { meta: { title: 'General' }, readers: [], added: 10 },
+              [PHOTOS]: { meta: { title: 'Photos' }, readers: [], added: 20 },
+              [NOTES]: { meta: { title: 'Notes' }, readers: [], added: 30 },
+            },
+          },
+        };
+      }),
+      pokeGroupBlob: vi.fn(async (_flag, blob) => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        currentBlob = blob;
+      }),
+    };
+
+    const pin = createWorkspacePinToolExecutor(true, { getShipApi: () => api });
+    const [r1, r2] = await Promise.all([
+      pin('1', { channel: PHOTOS }),
+      pin('2', { channel: NOTES }),
+    ]);
+    expect(r1.content[0].text).toMatch(/^accepted: pinned/);
+    expect(r2.content[0].text).toMatch(/^accepted: pinned/);
+    expect(JSON.parse(currentBlob!)).toEqual({
+      version: 2,
+      pins: [PHOTOS, NOTES],
+    });
+  });
 });

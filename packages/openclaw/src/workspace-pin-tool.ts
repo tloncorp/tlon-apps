@@ -37,6 +37,19 @@ export interface WorkspaceShipApi {
 }
 
 const shipApiSlot = sharedSlot<WorkspaceShipApi>('workspace.shipApi');
+const pinQueueSlot = sharedSlot<Promise<void>>('workspace.pinQueue');
+
+function serializePinMutation<T>(fn: () => Promise<T>): Promise<T> {
+  const previous = pinQueueSlot.get() ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(fn);
+  pinQueueSlot.set(
+    next.then(
+      () => undefined,
+      () => undefined
+    )
+  );
+  return next;
+}
 
 export function publishWorkspaceShipApi(api: WorkspaceShipApi): void {
   shipApiSlot.set(api);
@@ -203,90 +216,95 @@ export function createWorkspacePinToolExecutor(
       );
     }
 
-    let rawGroups: unknown;
-    try {
-      rawGroups = await shipApi.scryGroupsV3();
-    } catch (error) {
-      if (isUnsupportedGroupsError(error)) {
-        return textResult(
-          "error: this ship's Groups predates workspace settings, so its pins can only change in the app",
-          true
-        );
-      }
-      return textResult(
-        `error: could not read groups from ship: ${error instanceof Error ? error.message : String(error)}`,
-        true
-      );
-    }
-
-    const matches = parseV3Groups(rawGroups, shipApi.botShip).filter((entry) =>
-      entry.group.channels.some((ch) => ch.nest === nest)
-    );
-    if (matches.length !== 1) {
-      return textResult(
-        'error: that channel is not in exactly one of your groups; use channels groups for its exact ID',
-        true
-      );
-    }
-
-    const { flag, group, botRoles, adminRoles } = matches[0]!;
-    if (
-      !isGroupAdminShip({
-        botShip: shipApi.botShip,
-        flag,
-        botRoles,
-        adminRoles,
-      })
-    ) {
-      return textResult(
-        `error: only an admin of ${flag} can change its pins`,
-        true
-      );
-    }
-
-    if (pinning && resolveMainChat(group) === nest) {
-      return textResult(
-        'error: that is the main chat; pins are the other channels shown on it',
-        true
-      );
-    }
-
-    const liveNests = new Set(group.channels.map((ch) => ch.nest));
-    const next = withWorkspacePin(group.blob, nest, pinning, liveNests);
-    switch (next.kind) {
-      case 'same':
-        return textResult(
-          pinning ? 'ok: already pinned' : 'ok: was not pinned'
-        );
-      case 'full':
-        return textResult(
-          'error: the main chat already has 8 pins; unpin one first',
-          true
-        );
-      case 'foreign':
-        return textResult(
-          "error: this workspace's settings are in a form this tool does not write; change its pins in the app",
-          true
-        );
-      case 'ok':
-        try {
-          await shipApi.pokeGroupBlob(flag, next.blob);
-        } catch (error) {
+    return serializePinMutation(async () => {
+      let rawGroups: unknown;
+      try {
+        rawGroups = await shipApi.scryGroupsV3();
+      } catch (error) {
+        if (isUnsupportedGroupsError(error)) {
           return textResult(
-            `error: failed to update pins for ${flag}: ${error instanceof Error ? error.message : String(error)}`,
+            "error: this ship's Groups predates workspace settings, so its pins can only change in the app",
             true
           );
         }
-        shipApi.onBlobUpdated?.(flag, next.blob);
         return textResult(
-          pinning
-            ? 'accepted: pinned to the main chat; it shows for everyone who can open it'
-            : 'accepted: unpinned from the main chat'
+          `error: could not read groups from ship: ${error instanceof Error ? error.message : String(error)}`,
+          true
         );
-    }
+      }
+
+      const matches = parseV3Groups(rawGroups, shipApi.botShip).filter(
+        (entry) => entry.group.channels.some((ch) => ch.nest === nest)
+      );
+      if (matches.length !== 1) {
+        return textResult(
+          'error: that channel is not in exactly one of your groups; use channels groups for its exact ID',
+          true
+        );
+      }
+
+      const { flag, group, botRoles, adminRoles } = matches[0]!;
+      if (
+        !isGroupAdminShip({
+          botShip: shipApi.botShip,
+          flag,
+          botRoles,
+          adminRoles,
+        })
+      ) {
+        return textResult(
+          `error: only an admin of ${flag} can change its pins`,
+          true
+        );
+      }
+
+      if (pinning && resolveMainChat(group) === nest) {
+        return textResult(
+          'error: that is the main chat; pins are the other channels shown on it',
+          true
+        );
+      }
+
+      const liveNests = new Set(group.channels.map((ch) => ch.nest));
+      const next = withWorkspacePin(group.blob, nest, pinning, liveNests);
+      switch (next.kind) {
+        case 'same':
+          return textResult(
+            pinning ? 'ok: already pinned' : 'ok: was not pinned'
+          );
+        case 'full':
+          return textResult(
+            'error: the main chat already has 8 pins; unpin one first',
+            true
+          );
+        case 'foreign':
+          return textResult(
+            "error: this workspace's settings are in a form this tool does not write; change its pins in the app",
+            true
+          );
+        case 'ok':
+          try {
+            await shipApi.pokeGroupBlob(flag, next.blob);
+          } catch (error) {
+            return textResult(
+              `error: failed to update pins for ${flag}: ${error instanceof Error ? error.message : String(error)}`,
+              true
+            );
+          }
+          shipApi.onBlobUpdated?.(flag, next.blob);
+          return textResult(
+            pinning
+              ? 'accepted: pinned to the main chat; it shows for everyone who can open it'
+              : 'accepted: unpinned from the main chat'
+          );
+      }
+    });
   };
 }
 
 export const _testing = {
-  clearShipApiSlot: () => shipApiSlot.set(null),
+  clearShipApiSlot: () => {
+    shipApiSlot.set(null);
+    pinQueueSlot.set(null);
+  },
 };
