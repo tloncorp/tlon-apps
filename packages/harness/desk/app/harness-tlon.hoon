@@ -132,7 +132,9 @@
         [%x %browser-owner @ ~]
       ``noun+!>((browser-owner:cor i.t.t.path))
         [%x %context @ @ ~]
-      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path))
+      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path ~))
+        [%x %context @ @ @ ~]
+      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path (slaw %p i.t.t.t.t.path)))
         [%x %visible-channels @ ~]
       ``noun+!>((visible-channels:cor i.t.t.path))
         [%u %visible-channels @ ~]
@@ -2636,7 +2638,7 @@
   $(rest t.rest, acc next)
 ::
 ++  turn-context
-  |=  [sid=@t binding=@t]
+  |=  [sid=@t binding=@t speaker=(unit @p)]
   ^-  (unit @t)
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
@@ -2646,7 +2648,7 @@
           (lane-live sid (scheduled sid))
       ==
     ~
-  =/  reference  (turn-reference sid binding to.u.lane)
+  =/  reference  (turn-reference sid binding to.u.lane speaker)
   ?.  ?=(%channel -.to.u.lane)  reference
   =/  rules  (project-rules nest.to.u.lane u.lane)
   ?~  rules  reference
@@ -2696,7 +2698,7 @@
 ::  +turn-reference: the public material a turn is admitted with
 ::
 ++  turn-reference
-  |=  [sid=@t binding=@t to=destination:t]
+  |=  [sid=@t binding=@t to=destination:t speaker=(unit @p)]
   ^-  (unit @t)
   ::  Inputs still waiting on this conversation, here or queued in the head
   ::  behind a running turn: their messages are not repeated as history.
@@ -2741,6 +2743,7 @@
       (recent-activity u.sc (from-destination:audience to))
     (join-sections ~[contact recent])
   =/  owner-speaking=?
+    ?^  speaker  (actor-owner u.speaker)
     ?|  (lien waiting |=(=input:t (actor-owner actor.input)))
         %+  lien  open
         |=  =observation:hh

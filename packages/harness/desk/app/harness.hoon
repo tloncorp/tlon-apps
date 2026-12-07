@@ -4515,7 +4515,7 @@
     ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  references
     =/  reference
       .^  (unit @t)  %gx
-        /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/noun
+        /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/[actor.source]/noun
       ==
     ?~  reference  references
     ?:  (gth (met 3 u.reference) 12.288)  references
