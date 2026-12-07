@@ -1664,8 +1664,9 @@ SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt \
 
 Run it at cutover, after OpenClaw stops and Harness starts with the owner set,
 and before the bot is in use: first with `--dry-run`, which saves nothing,
-then, after reading what it prints, without it. A channel the bot has not
-joined is not carried; run the import again after the bot joins it.
+then, after reading what it prints, without it. A grant or rule for a channel
+the bot has not joined is not carried; run the import again after the bot
+joins it.
 
 What it carries:
 
@@ -1677,22 +1678,13 @@ What it carries:
 - A rule whose mode is `open` gives the channel a rule that answers everyone
   (`everyone: true`) at the response the channel has now: its own rule's, or
   else the default.
-- A channel on `ownerListenDisabledChannels` gets the rule
-  `{response: mentions, everyone: false}` when it has no rule of its own and
-  the default response is `mentions`, which turns the
-  [owner rule](#authority-and-conversation-scope) off there. A channel with a
-  rule of its own gets nothing: that rule already turns the owner rule off
-  there, and its response, `all` included, is kept. A channel that is both
-  open and on that list gets one rule, answering everyone at its current
-  response.
-- With `ownerListenEnabled` false and a default of `mentions`, each channel
-  the bot holds that the bot or the owner hosts and that has no rule of its
-  own gets the same mention-only rule. A channel the bot joins later hears the
-  owner without a mention until it has a rule of its own; the script says so.
-  With the hand's `siblingMoonOwners` on, this adds no rule for a channel one
-  of the owner's other moons hosts: such a channel keeps hearing the owner
-  without a mention unless it has a rule of its own, kept or imported. The
-  script says that too.
+- A channel on `ownerListenDisabledChannels` is added to the hand's
+  `ownerListenMuted`, so the owner needs a mention there. The channels already
+  muted stay muted. A channel the bot has not joined, or whose response is
+  `off`, is muted too, and its rule is left as it is.
+- With `ownerListenEnabled` false, the hand's `ownerListen` is turned off, so
+  the owner needs a mention in every channel. When it is true or absent, the
+  hand's switch is left as it is.
 
 A key in `channelRules` must already be a `chat/`, `diary/` or `heap/` nest as
 Harness spells it, since OpenClaw looked rules up by the exact nest. An entry
@@ -1707,12 +1699,13 @@ What it does not carry, each reported with its reason:
 - the owner, the bot itself and a ship on the allowed or trusted list, which
   already have access;
 - a `channelRules` key not spelled as its nest, a notebook (`notes/`), a group,
-  and a channel the moon does not hold;
+  and a channel the moon does not hold; an entry on
+  `ownerListenDisabledChannels` that is not a channel, or is a notebook;
 - every ship of a channel rule whose `allowedShips` is not a list of ship
   names (it is not a list, or holds an entry that is not a string): OpenClaw
   failed on it and answered no one on it;
-- anything for a channel whose response is `off`, by its own rule or the
-  default, which is left as it is;
+- a grant or rule for a channel whose response is `off`, by its own rule or
+  the default, which is left as it is;
 - `defaultAuthorizedShips` other than the owner: OpenClaw answered them in
   channels without a rule, and Harness needs each approved per channel;
 - `groupInviteAllowlist` other than the owner: a group invite from such a ship
@@ -1721,15 +1714,9 @@ What it does not carry, each reported with its reason:
 - `groupChannels`, `autoDiscoverChannels`, the `autoAccept…` settings and
   `ownerShip`, which are not access.
 
-The import never removes a ship from a list, lowers a channel's response or
-clears `everyone`. Only two cases narrow what Harness did before it: the
-mention-only rules above, and an open channel that the bot or the owner hosts,
-with no rule of its own under a default of `mentions`, whose new rule turns the
-owner rule off; that channel's line says the owner now needs a mention there.
-With `siblingMoonOwners` on, the owner's other moons count as owners too, and
-the script cannot tell which hosts those are: the line of such an open channel
-hosted by another ship says the owner may now need a mention there if one of
-the owner's other moons hosts it.
+The import never removes a ship from a list, lowers a channel's response,
+clears `everyone`, unmutes a channel or turns owner-listen on. Only the
+owner-listen settings above narrow what Harness did before it.
 
 What differs after the import:
 
@@ -1749,12 +1736,6 @@ What differs after the import:
   `authorization.channelRules`, `defaultAuthorizedShips`, `ownerListenEnabled`
   and `ownerListenDisabledChannels`, are not seen.
 - Messenger's bot settings do not show per-place grants.
-- A mention-only rule the import wrote appears in Messenger's bot settings as
-  an enabled allowlist channel holding the ship-wide list. Switching such a
-  channel off in the app does not remove the rule: it sets the channel to
-  `off`, which silences everyone there, the owner included. To remove a rule,
-  use `harness/tlon/channel/configure` with the channel, the current
-  `expectedRevision` and `rule: null`.
 
 The script builds the whole policy from the one `harness/tlon` returns, adds
 to it, prints a line for each approval (added, already there, or not carried
@@ -1772,10 +1753,7 @@ The save has the effects of any permission change (see
 [Authority and conversation scope](#authority-and-conversation-scope)): a new
 DM grant retires that ship's DM routes; a new channel grant cancels the ship's
 work in that channel; a changed channel rule retires the channel's routes and
-threads and moves the cutoff for every speaker there. A mention-only rule
-for a channel the owner rule never applied to, one whose host is neither the
-bot nor an owner, changes nothing about who is heard there, so it retires no
-routes and moves no cutoff. A granted ship's earlier
+threads and moves the cutoff for every speaker there. A granted ship's earlier
 messages are not answered. Pending DM invitations from newly granted ships are
 accepted, and their open approval requests for those places close; group
 invite requests do not. A grant already there does none of this.

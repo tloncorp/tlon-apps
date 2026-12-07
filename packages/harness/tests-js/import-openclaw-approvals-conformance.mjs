@@ -29,6 +29,7 @@ const counted = { ship: client.ship, call: (method, params) => {
 const settings = {
   dmAllowlist: [guest, blocked, owner],
   channelRules: JSON.stringify({ [nest]: { mode: 'restricted', allowedShips: [guest, blocked] }, [open]: { mode: 'open' }, [`chat/${bot}/${slug}-missing`]: { allowedShips: [guest] } }),
+  ownerListenEnabled: false,
   ownerListenDisabledChannels: [` CHAT/${bot.toUpperCase()}/${slug}-quiet`],
   defaultAuthorizedShips: [other],
   groupInviteAllowlist: [other, owner],
@@ -70,7 +71,6 @@ async function importing(dryRun = false) {
   assert.ok(!output.includes(cookie.split('=')[1]), 'the import never prints the cookie')
   return { code, output }
 }
-const sorted = (list) => [...list].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
 const line = (output, where, what) => output.split('\n').find((text) => text.startsWith(`- ${where} | ${what} |`))
 
 await client.start()
@@ -78,7 +78,7 @@ try {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   stand = `http://127.0.0.1:${server.address().port}`
   policy = (await status()).policy
-  // The bot's own channels, one open in OpenClaw and one with the owner rule off.
+  // The bot's own channels, one open in OpenClaw and one muted for owner-listen.
   if (!(await scry('groups/v2/groups'))[group]) {
     const response = await fetch(`${base}/spider/groups/group-create-thread/group-create-1/group-ui-2.json`, {
       method: 'POST', headers: { cookie, 'content-type': 'application/json' },
@@ -96,7 +96,7 @@ try {
   }
   assert.ok((await held()).includes(nest), 'the bot holds the owner\'s channel')
 
-  await client.call('harness/tlon/configure', { enabled: true, owner, response: 'mentions', allowed: [], channels: [], trusted: [], dmGrants: [], channelGrants: [] })
+  await client.call('harness/tlon/configure', { enabled: true, owner, response: 'mentions', allowed: [], channels: [], trusted: [], dmGrants: [], channelGrants: [], ownerListen: true, ownerListenMuted: [] })
   blocking = true
   await client.pokeAgent('chat', 'chat-block-ship', { ship: blocked })
   await until(`${blocked} blocked`, isBlocked)
@@ -105,15 +105,15 @@ try {
   const before = await status()
   const dry = await importing(true)
   assert.equal(dry.code, 0)
-  for (const [where, what] of [['DM', guest], [nest, guest], [open, 'open'], [quiet, 'owner listen off']]) assert.match(line(dry.output, where, what), /\| would import/, `${where} ${what}`)
-  assert.match(line(dry.output, open, 'open'), /rule \{response: mentions, everyone: true\}; the owner now needs a mention here$/)
+  for (const [where, what] of [['DM', guest], [nest, guest], [open, 'open'], [quiet, 'owner listen off'], ['all channels', 'owner listen off']]) assert.match(line(dry.output, where, what), /\| would import/, `${where} ${what}`)
+  assert.match(line(dry.output, open, 'open'), /rule \{response: mentions, everyone: true\}$/)
   assert.match(line(dry.output, 'DM', blocked), /\| not carried: blocked/)
   assert.match(line(dry.output, nest, blocked), /\| not carried: blocked/)
   assert.match(line(dry.output, `chat/${bot}/${slug}-missing`, 'allowlist'), /run the import again after it joins/)
   assert.match(line(dry.output, 'defaultAuthorizedShips', other), /\| not carried/)
   assert.match(line(dry.output, 'groupInviteAllowlist', other), /asks the owner/)
   assert.match(dry.output, /^1 pending approval requests are dropped\.$/m)
-  assert.match(dry.output, /^Dry run: would import 4, already there 2, not carried 5, of 11 items\.$/m)
+  assert.match(dry.output, /^Dry run: would import 5, already there 2, not carried 5, of 12 items\.$/m)
   const after = await status()
   assert.equal(after.revision, before.revision, '--dry-run saves nothing')
 
@@ -121,11 +121,12 @@ try {
   const first = await importing()
   assert.equal(first.code, 0)
   assert.equal(configures, 1)
-  assert.match(first.output, /^imported 4, already there 2, not carried 5, of 11 items\.$/m)
+  assert.match(first.output, /^imported 5, already there 2, not carried 5, of 12 items\.$/m)
   const saved = (await status()).policy
   assert.deepEqual(saved.dmGrants, [guest])
   assert.deepEqual(saved.channelGrants, [{ channel: nest, ships: [guest] }])
-  assert.deepEqual(sorted(saved.channels), sorted([{ channel: open, response: 'mentions', everyone: true }, { channel: quiet, response: 'mentions', everyone: false }]))
+  assert.deepEqual(saved.channels, [{ channel: open, response: 'mentions', everyone: true }])
+  assert.deepEqual([saved.ownerListen, saved.ownerListenMuted], [false, [quiet]])
   assert.deepEqual([saved.enabled, saved.owner, saved.response, saved.allowed, saved.trusted], [true, owner, 'mentions', [], []])
   assert.ok(await isBlocked(), 'the import leaves the block as it is')
 
@@ -134,7 +135,7 @@ try {
   const second = await importing()
   assert.equal(second.code, 0)
   assert.equal(configures, 0, 'a second run sends no configure call')
-  assert.match(second.output, /^already there 6, not carried 5, of 11 items\.$/m)
+  assert.match(second.output, /^already there 7, not carried 5, of 12 items\.$/m)
   assert.equal((await status()).revision, revision)
   console.log('import-openclaw-approvals conformance passed')
 } finally {
