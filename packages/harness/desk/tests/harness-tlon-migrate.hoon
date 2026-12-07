@@ -409,4 +409,36 @@
       (expect-eq !>(~[`& `|]) !>(~[(in new %bare |) (in new %bare &)]))
       (expect-eq !>(`&) !>((in later %bare |)))
   ==
+::  The owner rule applied only under a default of %mentions. Under a
+::  default of %off the switch comes over off, so the owner is still not
+::  heard unmentioned in a rule-less channel the bot hosts, though a mention
+::  is now answered there; under %all it comes over on, and the channel's
+::  default admits the owner either way.
+::
+++  test-the-upgrade-keeps-the-switch-off-under-a-default-of-off
+  =/  in
+    |=  [cfg=policy:t mention=?]
+    ^-  (unit ?)
+    =/  event=incoming-event:v8:a
+      :*  %post  [[~nec ~2026.9.4] ~2026.9.4]  [%chat ~lux %bare]  [~lux %bare]
+          ~[[%inline ~['hello']]]  mention
+      ==
+    %+  bind
+      (normalize-heard:p ~lux ~2026.9.4 cfg event |=(who=@p =(~nec who)) |=(* |) |=(* `@t`''))
+    tail
+  =/  upgraded
+    |=  response=?(%off %all)
+    ^-  policy:t
+    =/  old  *state-9:migrate
+    =.  owner.policy.old  `~nec
+    =.  response.policy.old  response
+    policy:(load:migrate !>(old))
+  =/  off  (upgraded %off)
+  =/  all  (upgraded %all)
+  ;:  weld
+      (expect !>(!owner-listen.off))
+      (expect-eq !>(~[~ `|]) !>(~[(in off |) (in off &)]))
+      (expect !>(owner-listen.all))
+      (expect-eq !>(~[`| `|]) !>(~[(in all |) (in all &)]))
+  ==
 --

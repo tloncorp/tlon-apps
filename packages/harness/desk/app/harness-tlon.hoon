@@ -2763,6 +2763,9 @@
   =.  place-cuts
     (place-cutoffs:continuity before updated-policy owners place-cuts now.bowl)
   =.  channel-cuts  (channel-cutoffs:continuity owners before updated-policy channel-cuts now.bowl)
+  ::  A rule-less, unmuted channel the bot or an owner hosts is not named in
+  ::  the policy, so a switch change, like a default change, moves the
+  ::  channel-wide cutoff.
   =?  channel-after
       ?|  !=(response.before response.updated-policy)
           !=(owner-listen.before owner-listen.updated-policy)

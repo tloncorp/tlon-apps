@@ -536,9 +536,11 @@
   |=  old=state-8
   ^-  state-9
   [%9 ~ +.old]
-::  The owner stays heard where it was: the switch is on, and a channel
-::  whose own rule is %mentions or %off, which kept the owner rule out of
-::  it, is muted. A rule written later mutes nothing.
+::  The owner stays heard where it was. The owner rule applied only under a
+::  default of %mentions, and a default of %all hears everyone, so the
+::  switch is on unless the default is %off. A channel whose own rule is
+::  %mentions or %off, which kept the owner rule out of it, is muted. A rule
+::  written later mutes nothing.
 ::
 ++  nine-to-ten
   |=  old=state-9
@@ -551,7 +553,8 @@
     ?:(=(%all response.rule) ~ `nest)
   =/  =policy
     :*  enabled.saved  owner.saved  trusted.saved  response.saved  allowed.saved
-        channels.saved  dm-grants.saved  channel-grants.saved  &  muted
+        channels.saved  dm-grants.saved  channel-grants.saved
+        !=(%off response.saved)  muted
     ==
   [%10 +:old(policy policy)]
 ::

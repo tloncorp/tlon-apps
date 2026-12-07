@@ -223,12 +223,15 @@
   ==
 ::  A channel changes when its effective rule does, or when whether the
 ::  owner is heard there unmentioned does: the switch or the channel's mute,
-::  where the bot or an owner hosts it.
+::  where the bot or an owner hosts it. A channel answering %all admits the
+::  owner by its rule either way.
 ::
 ++  channel-changed
   |=  [=owners before=policy:t after=policy:t nest=nest:c]
   ^-  ?
-  ?|  !=((channel-rule:p before nest) (channel-rule:p after nest))
+  =/  rule  (channel-rule:p after nest)
+  ?:  !=((channel-rule:p before nest) rule)  &
+  ?&  !=(%all response.rule)
       ?!  .=  (owner-channel:p our.owners before nest before.owners)
       (owner-channel:p our.owners after nest after.owners)
   ==

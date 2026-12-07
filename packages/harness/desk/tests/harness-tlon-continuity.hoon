@@ -202,6 +202,24 @@
       (expect-eq !>(~[| | | |]) !>((changed ~lux ruled)))
       (expect-eq !>(~[| | | |]) !>((changed ~nec ruled)))
   ==
+::  A channel answering %all, by its rule or the default, admits the owner
+::  by that, so neither the switch nor its mute changes it.
+::
+++  test-the-switch-and-a-mute-do-not-change-an-all-channel
+  =/  policy  policy
+  =/  gate  (owners policy policy)
+  =/  nest  [%chat ~lux %test]
+  =/  lane=lane:t  [[%channel nest ~] 7 ~[%web]]
+  =/  ruled  policy(channels (my ~[[nest [%all |]]]))
+  =/  open  policy(response %all)
+  =/  cut  |=([b=policy:t a=policy:t] (~(has by (channel-cutoffs:c gate b a ~ ~2026.9.2)) nest))
+  %-  expect  !>
+  %+  levy  `(list policy:t)`~[ruled open]
+  |=  base=policy:t
+  ?&  !(affected:c gate base base(owner-listen |) lane)
+      !(affected:c gate base base(muted (silt ~[nest])) lane)
+      !(cut base base(muted (silt ~[nest])))
+  ==
 ++  test-no-owner-rule-change-for-inherited-all-unchanged-saves-or-other-channels
   =/  nest  [%chat ~lux %test]
   =/  lane=lane:t  [[%channel nest ~] 7 ~[%web]]
