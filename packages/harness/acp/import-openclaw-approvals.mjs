@@ -125,6 +125,9 @@ export function merge({ settings, blocked, held, status }) {
     const target = nestOf(raw.trim())
     if (!target) line(raw, 'owner listen off', 'not carried', ': not a channel')
     else if (target.kind === 'notebook') line(target.nest, 'owner listen off', 'not carried', ': a notebook; Harness has no conversation there')
+    // OpenClaw keeps the name as typed; the hand reads a name only as an
+    // Urbit knot, and one it cannot read would refuse the whole save.
+    else if (!/^[a-z0-9\-.~_]+$/.test(target.nest.split('/')[2])) line(target.nest, 'owner listen off', 'not carried', ': not a channel name; channel names are lowercase')
     else if (muted.has(target.nest)) line(target.nest, 'owner listen off', 'already there')
     else {
       muted.add(target.nest)

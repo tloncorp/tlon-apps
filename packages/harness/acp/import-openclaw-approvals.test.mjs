@@ -62,6 +62,13 @@ test('an opt-out mutes a channel that is off or not joined yet and leaves every 
   assert.ok(result.items.every(({ kind }) => kind === 'add'))
 })
 
+test('an opt-out whose channel name the hand cannot read is not carried, and the rest of the import still saves', () => {
+  const typed = `chat/${owner}/General`
+  const result = merged({ ownerListenDisabledChannels: [typed, garden], dmAllowlist: ['~nec'] })
+  assert.deepEqual(result.policy, policyOf({ ownerListenMuted: [garden], dmGrants: ['~nec'] }))
+  assert.deepEqual(itemOf(result, typed, 'owner listen off'), { where: typed, what: 'owner listen off', kind: 'not carried', detail: ': not a channel name; channel names are lowercase' })
+})
+
 test('ownerListenEnabled false turns owner-listen off, and true or absent never turns it back on', () => {
   const off = merged({ ownerListenEnabled: false })
   assert.deepEqual(off.policy, policyOf({ ownerListen: false }))
