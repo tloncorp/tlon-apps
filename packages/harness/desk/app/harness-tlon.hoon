@@ -232,7 +232,7 @@
   ++  on-fail
     |=  [=term =tang]
     %-  (slog 'harness-tlon: effect failed' tang)
-    :*  ~[(crash:observe bowl term tang)]
+    :*  (dispatch:observe bowl ~[(crash:observe bowl term tang)])
         this(error 'An adapter effect failed; inspect the ship log.')
     ==
   --
@@ -257,7 +257,7 @@
 ::
 ++  abet
   =/  engine  schedule:sync-liveness
-  [(flop cards.engine) state.engine]
+  [(dispatch:observe bowl (flop cards.engine)) state.engine]
 ::  +abet without the liveness sync: only Behn cards, never a Steward poke.
 ::
 ++  rearm
@@ -5419,6 +5419,7 @@
           (cron-lane-live sid.publication)
       ==
     =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed ''])
+    =.  cor  (observe-request hands publication attempt)
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
   ::  Nothing has been sent, so a reply the bot chose not to give, or a
   ::  failure notice it need not give, is abandoned at this attempt. The
@@ -5449,7 +5450,7 @@
         (~(has by records.lens) input.publication)
     ==
     `(pointer:lens-codec our.bowl input.publication blob)
-  %-  emit
+  %-  emit:(observe-request hands publication attempt)
   %:  publish:messenger
     /publish/(scot %uv id)/(scot %ud attempt)
     to.u.lane
@@ -5457,6 +5458,11 @@
     last-sent
     blob
   ==
+++  observe-request
+  |=  [hands=state:hh publication=publication:hh attempt=@ud]
+  ^+  cor
+  =/  input  (~(got by observations.hands) input.publication)
+  (emit (delivery:observe bowl sid.publication input.publication at.input attempt %requested))
 ::  The external values of a claimed delivery being abandoned unsent: a
 ::  publication the bot may leave unsent, and a failure notice withheld from
 ::  a channel for the owner. An ordinary claim's is empty.
