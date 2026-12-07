@@ -1848,6 +1848,15 @@ in the same event as any DM to the owner, so recovery sends the abandonment agai
 with the same reason and never a second DM. Claimed or uncertain
 ledger records block their destination even if this adapter has no cached entry.
 
+On install (`on-init`) and desk upgrade (`on-load`), `%harness-tlon` performs no
+scries. `on-load` migrates state, retires dropped bindings and in-flight uploads,
+and re-arms local maintenance deadlines (`schedule-local`), while both `on-init`
+and `on-load` emit a next-tick Behn wake (`[%pass /boot %arvo %b %wait +(now.bowl)]`).
+When `/boot` arrives—after all agents on the desk have finished loading—the
+adapter runs owner initialization, peer refresh, DM invitation acceptance,
+subscriptions (`/head`, `/publications`, `/activity`, Steward), liveness sync,
+and Activity catch-up.
+
 Tlon maintenance timers are reserved for presence-lease renewal, tool
 acknowledgement timeouts, Activity subscription recovery, bounded catch-up and
 renewing Steward's gateway lease. Schedule deadlines belong to the head's shared

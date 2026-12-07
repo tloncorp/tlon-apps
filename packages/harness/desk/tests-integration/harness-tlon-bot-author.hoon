@@ -231,7 +231,8 @@
     ?:  ?=([%gx @ %harness @ %defaults %json ~] path)  `!>(defaults)
     ~
   ::  Loading an acknowledged Activity watch catches up on the stream.
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(saved))
+  ;<  *  bind:m  (do-load adapter `!>(saved))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  =vase  bind:m  get-save
   (pure:m caz !<(state-9:t vase))
 ++  kinds
@@ -628,8 +629,9 @@
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate scries)
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(saved))
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  head=(list card)  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
-  (pure:m (weld loaded head))
+  (pure:m (weld (weld loaded booted) head))
 ::  The head's hand ledger refuses job .id at .phase.
 ++  refuse
   |=  [phase=?(%bind %observe) id=@uv]
@@ -972,6 +974,7 @@
     (my ~[[guest-dm [~2026.10.1 until-at]] [room [(add ~2026.10.1 ~s1) until-at]]])
   =.  catching-up.loaded  &
   ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s=state-9:t  bind:m  saved
   ::  One catch-up wake: the fresh owner DM at the global frontier is admitted
   ::  immediately, while the shared 64-row scan budget stops after 64 rows on
@@ -1026,6 +1029,7 @@
     ==
   =.  catching-up.loaded  &
   ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s=state-9:t  bind:m  saved
   ::  5 guest-dm + 3 bud-dm = 8 deferred admissions, plus 1 fresh owner DM = 9 total.
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.s)) !>(9))
@@ -1065,6 +1069,7 @@
   =.  deferred.loaded  (my ~[[owner-dm [~2026.10.1 older-at]]])
   =.  catching-up.loaded  &
   ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s1=state-9:t  bind:m  saved
   ::  The 64-row scan stops at 64s before reaching older-at (70s). Although
   ::  owner-dm has zero jobs, newer-at (71s) at the frontier is deferred.
@@ -1123,6 +1128,7 @@
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (react-gate rows1 room-place &))
   ;<  *  bind:m  (do-load adapter `!>(full-room))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
@@ -1147,6 +1153,7 @@
   =/  gap-state  s1(jobs ~, activity-through (add ~2026.10.1 (mul 66 ~s1)), deferred (my ~[[room [~2026.10.1 (add ~2026.10.1 (mul 66 ~s1))]]]))
   ;<  ~  bind:m  (set-scry-gate (react-gate gap-rows room-place &))
   ;<  *  bind:m  (do-load adapter `!>(gap-state))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s-gap=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s-gap) !>(t-while-open))
   ;<  ~  bind:m  (ex-equal !>((~(has by deferred.s-gap) room)) !>(&))
@@ -1157,6 +1164,7 @@
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (react-gate (snoc rows1 [t-fresh (in-channel message-at | ~nec '👍')]) room-place &))
   ;<  *  bind:m  (do-load adapter `!>(s1(jobs ~)))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s2=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(|))
@@ -1197,6 +1205,7 @@
   ::  Wake 1: drain consumes 64 noise rows (room stays deferred with 0 jobs).
   ::  Frontier sees t-owner-front and drops it (neither admitting nor extending until).
   ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s1=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>(t-owner-front))
   ;<  ~  bind:m  (ex-equal !>(jobs.s1) !>(`(map @uv job:t)`~))
@@ -1240,8 +1249,9 @@
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (gate-over ~ ledger))
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(saved))
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  head=(list card)  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
-  (pure:m (weld loaded head))
+  (pure:m (weld (weld loaded booted) head))
 ::  The head applies each request to .ledger.
 ++  apply-all
   |=  [ledger=state:hh acts=(list action:hh)]
@@ -1387,7 +1397,8 @@
     ?:  =(reply-pages (scag (lent reply-pages) t.path))
       `!>(`replies:v9:dv`(gas:on-replies:v9:dv ~ replies))
     ((gate stream &) path)
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(saved))
+  ;<  *  bind:m  (do-load adapter `!>(saved))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  =vase  bind:m  get-save
   (pure:m caz !<(state-9:t vase))
 ++  hand-kinds
@@ -2053,7 +2064,8 @@
   ^-  form:m
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (react-gate rows place &))
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(start))
+  ;<  *  bind:m  (do-load adapter `!>(start))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s=state-9:t  bind:m  saved
   (pure:m caz s)
 ++  inputs
@@ -2172,7 +2184,8 @@
   =/  place  (posted ~[[guest '👍']])
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (react-gate rows place |))
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(allowed-fixture))
+  ;<  *  bind:m  (do-load adapter `!>(allowed-fixture))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s=state-9:t  bind:m  saved
   ;<  ~  bind:m  (passed [caz s] react-at)
   ;<  read=outcome  bind:m  (reacting allowed-fixture rows place)
@@ -2192,7 +2205,8 @@
     ^-  (unit vase)
     ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>((silt ~[guest]))
     (rest path)
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(allowed-fixture))
+  ;<  *  bind:m  (do-load adapter `!>(allowed-fixture))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s=state-9:t  bind:m  saved
   (passed [caz s] react-at)
 ::  The cutoff is judged by when the reaction was added, not by the message.
@@ -2238,6 +2252,7 @@
     ;<  ~  bind:n  watched
     ;<  ~  bind:n  (set-scry-gate scries)
     ;<  *  bind:n  (do-load adapter `!>(start(allowed.policy (silt ~[guest]))))
+    ;<  *  bind:n  (do-arvo /boot [%behn %wake ~])
     ;<  s=state-9:t  bind:n  saved
     ;<  ~  bind:n  (ex-equal !>((kinds [~ s])) !>(`(list @t)`~))
     ;<  ~  bind:n  (ex-equal !>(catching-up.s) !>(&))
