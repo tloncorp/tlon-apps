@@ -1512,8 +1512,9 @@ Admission checks each message's speaker, including its native read permission
 in a channel, even when the conversation's route is already set up. Context,
 history and lens sync ask only whether the conversation itself is live: Tlon is
 enabled, its route is ready, any schedule still holds and the channel does not
-have replies turned off, except, for a speaker's turn, in a channel the bot or
-the owner hosts.
+have replies turned off. In a channel turned off that the bot or the owner
+hosts the conversation stays live for everything but a scheduled run, which
+does not run there.
 
 Permission changes retire only affected authorization routes. Adding an unrelated
 trusted actor leaves existing conversations, in-flight work, notes, saved model
@@ -1706,7 +1707,9 @@ What it does not carry, each reported with its reason:
   already have access;
 - a `channelRules` key not spelled as its nest, a notebook (`notes/`), a group,
   and a channel the moon does not hold; an entry on
-  `ownerListenDisabledChannels` that is not a channel, or is a notebook;
+  `ownerListenDisabledChannels` that is not a channel, is a notebook, or has a
+  channel name the hand cannot read (such as one with capital letters, which
+  OpenClaw keeps as typed);
 - every ship of a channel rule whose `allowedShips` is not a list of ship
   names (it is not a list, or holds an entry that is not a string): OpenClaw
   failed on it and answered no one on it;
