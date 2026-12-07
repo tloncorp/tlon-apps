@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 import docx
-import fitz
 import httpx
 import openpyxl
 import pytest
@@ -18,15 +17,73 @@ from starlette.testclient import TestClient
 from doc_inspector_mcp import extract, fetch, server
 
 
-def _make_pdf(path: Path) -> Path:
-    doc = fitz.open()
-    for i in range(1, 5):
-        page = doc.new_page()
-        page.insert_text((72, 72), f"Chapter {i}\nBody text on page {i}. Needle-{i} is here.")
-    doc.set_metadata({"title": "Quarterly Report"})
-    doc.set_toc([[1, "Chapter 1", 1], [1, "Chapter 2", 2], [2, "Deep Dive", 3]])
-    doc.save(str(path))
-    doc.close()
+def _make_pdf(path: Path, page_count: int = 4) -> Path:
+    """Build a minimal valid multi-page PDF with title metadata and outline."""
+    objs: list[bytes] = []
+
+    def add_obj(body: bytes) -> int:
+        objs.append(body)
+        return len(objs)
+
+    def pdf_esc(s: str) -> str:
+        return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    font_id = add_obj(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    pages_id = add_obj(b"")  # placeholder
+    page_ids: list[int] = []
+    for i in range(1, page_count + 1):
+        stream = (
+            f"BT /F1 12 Tf 72 720 Td "
+            f"({pdf_esc(f'Chapter {i}')}) Tj 0 -16 Td "
+            f"({pdf_esc(f'Body text on page {i}. Needle-{i} is here.')}) Tj ET"
+        ).encode("ascii")
+        content_id = add_obj(
+            f"<< /Length {len(stream)} >>\nstream\n".encode("ascii") + stream + b"\nendstream"
+        )
+        pid = add_obj(
+            f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 612 792] "
+            f"/Resources << /Font << /F1 {font_id} 0 R >> >> /Contents {content_id} 0 R >>".encode("ascii")
+        )
+        page_ids.append(pid)
+
+    kids = " ".join(f"{pid} 0 R" for pid in page_ids)
+    objs[pages_id - 1] = f"<< /Type /Pages /Count {len(page_ids)} /Kids [{kids}] >>".encode("ascii")
+
+    outlines_id = add_obj(b"")  # placeholder
+    toc_titles = [("Chapter 1", 0), ("Chapter 2", min(1, page_count - 1)), ("Deep Dive", min(2, page_count - 1))]
+    outline_ids = [add_obj(b"") for _ in toc_titles]
+    for idx, ((label, p_idx), oid) in enumerate(zip(toc_titles, outline_ids)):
+        prev_part = f" /Prev {outline_ids[idx - 1]} 0 R" if idx > 0 else ""
+        next_part = f" /Next {outline_ids[idx + 1]} 0 R" if idx + 1 < len(outline_ids) else ""
+        objs[oid - 1] = (
+            f"<< /Title ({pdf_esc(label)}) /Parent {outlines_id} 0 R "
+            f"/Dest [{page_ids[p_idx]} 0 R /Fit]{prev_part}{next_part} >>"
+        ).encode("ascii")
+    objs[outlines_id - 1] = (
+        f"<< /Type /Outlines /First {outline_ids[0]} 0 R /Last {outline_ids[-1]} 0 R /Count {len(outline_ids)} >>"
+    ).encode("ascii")
+
+    catalog_id = add_obj(
+        f"<< /Type /Catalog /Pages {pages_id} 0 R /Outlines {outlines_id} 0 R >>".encode("ascii")
+    )
+    info_id = add_obj(b"<< /Title (Quarterly Report) >>")
+
+    buf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for idx, body in enumerate(objs, start=1):
+        offsets.append(len(buf))
+        buf.extend(f"{idx} 0 obj\n".encode("ascii"))
+        buf.extend(body)
+        buf.extend(b"\nendobj\n")
+    xref_pos = len(buf)
+    buf.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets[1:]:
+        buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    buf.extend(
+        f"trailer\n<< /Size {len(objs) + 1} /Root {catalog_id} 0 R /Info {info_id} 0 R >>\n"
+        f"startxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    path.write_bytes(bytes(buf))
     return path
 
 
@@ -78,7 +135,15 @@ class TestSSRFValidation:
 
     @pytest.mark.parametrize(
         "ip",
-        ["127.0.0.1", "10.0.0.5", "172.16.0.1", "192.168.1.1", "169.254.169.254", "::1"],
+        [
+            "127.0.0.1",
+            "10.0.0.5",
+            "100.64.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "::1",
+        ],
     )
     def test_rejects_non_public_resolved_ips(
         self, monkeypatch: pytest.MonkeyPatch, ip: str
@@ -126,6 +191,7 @@ class TestSSRFValidation:
         def handler(request: httpx.Request) -> httpx.Response:
             seen["url_host"] = request.url.host
             seen["host_header"] = request.headers.get("host")
+            seen["accept_encoding"] = request.headers.get("accept-encoding")
             seen["sni"] = request.extensions.get("sni_hostname")
             return httpx.Response(200, content=b"hello", headers={"content-type": "text/plain"})
 
@@ -134,6 +200,7 @@ class TestSSRFValidation:
             try:
                 assert seen["url_host"] == "93.184.216.34"
                 assert seen["host_header"] == "example.com"
+                assert seen["accept_encoding"] == "identity"
                 assert seen["sni"] == b"example.com"
                 assert dl.size == 5
             finally:
@@ -286,6 +353,32 @@ class TestExtractionAndTools:
         assert info["truncated"] is True
         assert info["page_count"] == 4
         assert info["section_count"] < 4
+
+    def test_pdf_enforces_max_pages_cap(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        pdf_path = _make_pdf(tmp_path / "many.pdf", page_count=5)
+        monkeypatch.setattr(extract, "MAX_PDF_PAGES", 2)
+        doc = extract.extract_document(
+            pdf_path, "https://example.com/many.pdf", "many.pdf", "application/pdf", pdf_path.stat().st_size
+        )
+        info = extract.inspect_doc(doc)
+        assert info["truncated"] is True
+        assert info["page_count"] == 5
+        assert info["section_count"] == 2
+
+    def test_serialize_bounded_enforces_total_response_cap(self) -> None:
+        oversized = {
+            "doc_id": "abc",
+            "filename": "huge.zip",
+            "sections": [{"key": f"entry:{i}", "label": "x" * 180, "bytes": 10} for i in range(100)],
+            "outline": ["y" * 180 for _ in range(100)],
+            "preview": "z" * 1500,
+        }
+        serialized = server._serialize_bounded(oversized, max_bytes=4096)
+        assert len(serialized.encode("utf-8")) <= 4096
+        parsed = json.loads(serialized)
+        assert parsed["response_truncated"] is True
 
 
 class TestMCPEndpoint:

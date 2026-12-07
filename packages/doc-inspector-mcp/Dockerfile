@@ -1,15 +1,18 @@
-FROM python:3.12-slim
+FROM python:3.12.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    UV_NO_CACHE=1 \
+    UV_COMPILE_BYTECODE=1 \
+    PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
 
-COPY pyproject.toml ./
+COPY --from=ghcr.io/astral-sh/uv:0.7.12 /uv /usr/local/bin/uv
+COPY pyproject.toml uv.lock ./
 COPY doc_inspector_mcp ./doc_inspector_mcp
 
-RUN pip install --no-cache-dir . \
+RUN uv sync --frozen --no-dev \
     && useradd -r -s /usr/sbin/nologin -M appuser
 
 USER appuser

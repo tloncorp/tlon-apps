@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
 import os
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 import anyio
 from starlette.applications import Starlette
@@ -33,11 +36,39 @@ from .fetch import FetchError, download_url
 
 SERVER_NAME = "doc-inspector-mcp"
 PROTOCOL_VERSION = "2025-03-26"
+MAX_WORKERS = max(1, int(os.getenv("DOC_INSPECTOR_MAX_WORKERS", "2")))
+MAX_CONCURRENCY = max(1, int(os.getenv("DOC_INSPECTOR_MAX_CONCURRENCY", "4")))
+REQUEST_TIMEOUT_SECONDS = float(os.getenv("DOC_INSPECTOR_REQUEST_TIMEOUT_SECONDS", "60"))
+MAX_TOOL_RESPONSE_BYTES = max(
+    4096, int(os.getenv("DOC_INSPECTOR_MAX_RESPONSE_BYTES", "32768"))
+)
+MAX_ERROR_BYTES = 1024
 
 cache = DocumentCache()
-_worker_limiter = anyio.CapacityLimiter(
-    max(1, int(os.getenv("DOC_INSPECTOR_MAX_CONCURRENCY", "4")))
-)
+_worker_limiter = anyio.CapacityLimiter(MAX_CONCURRENCY)
+_pool: ProcessPoolExecutor | None = None
+
+
+def _get_pool() -> ProcessPoolExecutor:
+    global _pool
+    if _pool is None:
+        _pool = ProcessPoolExecutor(max_workers=MAX_WORKERS, max_tasks_per_child=50)
+    return _pool
+
+
+def _shutdown_pool() -> None:
+    global _pool
+    if _pool is not None:
+        _pool.shutdown(wait=False, cancel_futures=True)
+        _pool = None
+
+
+@asynccontextmanager
+async def _lifespan(_app: Starlette):
+    try:
+        yield
+    finally:
+        _shutdown_pool()
 
 
 @dataclass(frozen=True)
@@ -45,7 +76,7 @@ class Tool:
     name: str
     description: str
     input_schema: dict[str, Any]
-    handler: Callable[[str, dict[str, Any]], dict[str, Any]]
+    handler: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
 
     def spec(self) -> dict[str, Any]:
         return {
@@ -84,13 +115,16 @@ def _authenticate(request: Request) -> str | None:
     return None
 
 
-def _load_doc(caller_key: str, url: str) -> ExtractedDoc:
+async def _load_doc(caller_key: str, url: str) -> ExtractedDoc:
     cached = cache.get(caller_key, url)
     if cached is not None:
         return cached
-    downloaded = download_url(url)
+    downloaded = await anyio.to_thread.run_sync(download_url, url)
     try:
-        doc = extract_document(
+        loop = asyncio.get_running_loop()
+        doc = await loop.run_in_executor(
+            _get_pool(),
+            extract_document,
             downloaded.path,
             url,
             downloaded.filename,
@@ -110,24 +144,26 @@ def _require_url(args: dict[str, Any]) -> str:
     return url.strip()
 
 
-def _handle_inspect(caller_key: str, args: dict[str, Any]) -> dict[str, Any]:
+async def _handle_inspect(caller_key: str, args: dict[str, Any]) -> dict[str, Any]:
     url = _require_url(args)
-    doc = _load_doc(caller_key, url)
+    doc = await _load_doc(caller_key, url)
     return inspect_doc(doc)
 
 
-def _handle_search(caller_key: str, args: dict[str, Any]) -> dict[str, Any]:
+async def _handle_search(caller_key: str, args: dict[str, Any]) -> dict[str, Any]:
     url = _require_url(args)
     query = args.get("query")
     if not isinstance(query, str) or not query.strip():
         raise ExtractError("query is required and must be a non-empty string")
     max_hits = args.get("max_hits", DEFAULT_SEARCH_HITS)
     case_sensitive = bool(args.get("case_sensitive", False))
-    doc = _load_doc(caller_key, url)
-    return search_doc(doc, query, max_hits=max_hits, case_sensitive=case_sensitive)
+    doc = await _load_doc(caller_key, url)
+    return await anyio.to_thread.run_sync(
+        lambda: search_doc(doc, query, max_hits=max_hits, case_sensitive=case_sensitive)
+    )
 
 
-def _handle_read(caller_key: str, args: dict[str, Any]) -> dict[str, Any]:
+async def _handle_read(caller_key: str, args: dict[str, Any]) -> dict[str, Any]:
     url = _require_url(args)
     section = args.get("section")
     if section is not None and not isinstance(section, str):
@@ -136,7 +172,7 @@ def _handle_read(caller_key: str, args: dict[str, Any]) -> dict[str, Any]:
     page_end = args.get("page_end")
     offset = args.get("offset", 0)
     limit = args.get("limit", DEFAULT_READ_BYTES)
-    doc = _load_doc(caller_key, url)
+    doc = await _load_doc(caller_key, url)
     return read_doc(
         doc,
         section=section,
@@ -145,6 +181,55 @@ def _handle_read(caller_key: str, args: dict[str, Any]) -> dict[str, Any]:
         offset=offset,
         limit=limit,
     )
+
+
+def _clip_utf8(text: str, max_bytes: int) -> str:
+    raw = text.encode("utf-8")
+    if len(raw) <= max_bytes:
+        return text
+    end = max_bytes
+    while end > 0 and (raw[end] & 0xC0) == 0x80:
+        end -= 1
+    return raw[:end].decode("utf-8", errors="replace")
+
+
+def _serialize_bounded(data: dict[str, Any], max_bytes: int = MAX_TOOL_RESPONSE_BYTES) -> str:
+    """Serialize tool output and guarantee the JSON payload stays <= max_bytes."""
+    encoded = json.dumps(data, ensure_ascii=False)
+    if len(encoded.encode("utf-8")) <= max_bytes:
+        return encoded
+
+    trimmed = dict(data)
+    trimmed["response_truncated"] = True
+
+    for list_field in ("outline", "sections", "hits", "warnings"):
+        if isinstance(trimmed.get(list_field), list):
+            items = list(trimmed[list_field])
+            while items and len(json.dumps(trimmed, ensure_ascii=False).encode("utf-8")) > max_bytes:
+                items = items[: len(items) // 2]
+                trimmed[list_field] = items
+
+    for text_field in ("preview", "text"):
+        if isinstance(trimmed.get(text_field), str):
+            encoded = json.dumps(trimmed, ensure_ascii=False)
+            if len(encoded.encode("utf-8")) > max_bytes:
+                overflow = len(encoded.encode("utf-8")) - max_bytes + 64
+                current_bytes = len(trimmed[text_field].encode("utf-8"))
+                trimmed[text_field] = _clip_utf8(
+                    trimmed[text_field], max(0, current_bytes - overflow)
+                )
+
+    encoded = json.dumps(trimmed, ensure_ascii=False)
+    if len(encoded.encode("utf-8")) <= max_bytes:
+        return encoded
+
+    fallback = {
+        "doc_id": data.get("doc_id", ""),
+        "filename": _clip_utf8(str(data.get("filename", "")), 128),
+        "response_truncated": True,
+        "error": "tool response exceeded maximum size budget",
+    }
+    return json.dumps(fallback, ensure_ascii=False)
 
 
 TOOLS: dict[str, Tool] = {
@@ -308,21 +393,32 @@ async def mcp_endpoint(request: Request) -> Response:
             return _rpc_error(req_id, -32602, "arguments must be an object")
 
         try:
-            data = await anyio.to_thread.run_sync(
-                TOOLS[name].handler, caller_key, arguments, limiter=_worker_limiter
-            )
+            async with _worker_limiter:
+                data = await asyncio.wait_for(
+                    TOOLS[name].handler(caller_key, arguments),
+                    timeout=REQUEST_TIMEOUT_SECONDS,
+                )
             return _rpc_result(
                 req_id,
                 {
-                    "content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}],
+                    "content": [{"type": "text", "text": _serialize_bounded(data)}],
                     "isError": False,
                 },
             )
-        except (FetchError, ExtractError, ValueError, TypeError) as exc:
+        except TimeoutError:
             return _rpc_result(
                 req_id,
                 {
-                    "content": [{"type": "text", "text": f"error: {exc}"}],
+                    "content": [{"type": "text", "text": "error: document request timed out"}],
+                    "isError": True,
+                },
+            )
+        except (FetchError, ExtractError, ValueError, TypeError) as exc:
+            msg = _clip_utf8(f"error: {exc}", MAX_ERROR_BYTES)
+            return _rpc_result(
+                req_id,
+                {
+                    "content": [{"type": "text", "text": msg}],
                     "isError": True,
                 },
             )
@@ -331,9 +427,10 @@ async def mcp_endpoint(request: Request) -> Response:
 
 
 app = Starlette(
+    lifespan=_lifespan,
     routes=[
         Route("/healthz", healthz, methods=["GET"]),
         Route("/mcp", mcp_endpoint, methods=["POST"]),
         Route("/", mcp_endpoint, methods=["POST"]),
-    ]
+    ],
 )

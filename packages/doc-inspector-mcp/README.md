@@ -4,7 +4,7 @@ Stateless Streamable HTTP MCP server for inspecting, searching, and paging large
 
 ## Supported formats
 
-- **PDF** (`pymupdf`): page-indexed text, metadata title, and table of contents.
+- **PDF** (`pypdfium2`, Apache-2.0/BSD): page-indexed text, metadata title, and table of contents.
 - **DOCX** (`python-docx`): paragraphs, headings outline, and tables.
 - **XLSX** (`openpyxl`): per-sheet tab-separated rows.
 - **ZIP**: safe entry listing and text extraction with per-entry and total size limits.

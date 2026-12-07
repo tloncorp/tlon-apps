@@ -18,12 +18,13 @@ from docx.oxml.table import CT_Tbl
 from docx.oxml.text.paragraph import CT_P
 from docx.table import Table
 from docx.text.paragraph import Paragraph
-import fitz  # pymupdf
 import openpyxl
+import pypdfium2 as pdfium
 
 MAX_EXTRACTED_TEXT_BYTES = int(
     os.getenv("DOC_INSPECTOR_MAX_TEXT_BYTES", str(20 * 1024 * 1024))
 )
+MAX_PDF_PAGES = int(os.getenv("DOC_INSPECTOR_MAX_PDF_PAGES", "1000"))
 MAX_OOXML_ENTRIES = 2000
 MAX_OOXML_MEMBER_BYTES = int(
     os.getenv("DOC_INSPECTOR_MAX_OOXML_MEMBER_BYTES", str(50 * 1024 * 1024))
@@ -101,6 +102,16 @@ class ExtractedDoc:
     @property
     def total_text_bytes(self) -> int:
         return sum(s.byte_len for s in self.sections)
+
+    @property
+    def cache_bytes(self) -> int:
+        meta_bytes = (
+            len(self.title.encode("utf-8"))
+            + len(self.filename.encode("utf-8"))
+            + sum(len(item.encode("utf-8")) for item in self.outline)
+            + sum(len(s.key.encode("utf-8")) + len(s.label.encode("utf-8")) for s in self.sections)
+        )
+        return self.total_text_bytes + meta_bytes
 
     def combined_bytes(self) -> bytes:
         if len(self.sections) == 1:
@@ -218,20 +229,40 @@ def _extract_pdf(path: Path, doc_id: str, url: str, filename: str, content_type:
     total_pages = 0
 
     try:
-        pdf = fitz.open(path)
+        pdf = pdfium.PdfDocument(str(path))
     except Exception as exc:
         raise ExtractError(f"could not open PDF: {exc}") from exc
 
-    with pdf:
+    try:
         total_pages = len(pdf)
-        meta = pdf.metadata or {}
-        title = _clip_meta(meta.get("title") or "")
-        for level, heading, page_num in pdf.get_toc(simple=True)[:MAX_OUTLINE_ITEMS]:
-            indent = "  " * min(5, max(0, level - 1))
-            outline.append(f"{indent}{_clip_meta(str(heading), 160)} (p.{page_num})")
+        meta = pdf.get_metadata_dict() or {}
+        title = _clip_meta(str(meta.get("Title") or ""))
+        for item in pdf.get_toc():
+            if len(outline) >= MAX_OUTLINE_ITEMS:
+                break
+            indent = "  " * min(5, max(0, int(item.level)))
+            dest = item.get_dest()
+            page_idx = dest.get_index() if dest is not None else None
+            page_suffix = f" (p.{page_idx + 1})" if page_idx is not None else ""
+            outline.append(f"{indent}{_clip_meta(str(item.get_title() or ''), 160)}{page_suffix}")
 
-        for idx, page in enumerate(pdf, start=1):
-            text = page.get_text("text") or ""
+        page_limit = min(total_pages, MAX_PDF_PAGES)
+        if total_pages > MAX_PDF_PAGES:
+            truncated = True
+            warnings.append(
+                f"PDF has {total_pages} pages; extraction capped at first {MAX_PDF_PAGES} pages."
+            )
+
+        for idx in range(1, page_limit + 1):
+            page = pdf[idx - 1]
+            try:
+                textpage = page.get_textpage()
+                try:
+                    text = textpage.get_text_range() or ""
+                finally:
+                    textpage.close()
+            finally:
+                page.close()
             encoded_len = len(text.encode("utf-8"))
             if total_bytes + encoded_len > MAX_EXTRACTED_TEXT_BYTES:
                 remaining = MAX_EXTRACTED_TEXT_BYTES - total_bytes
@@ -248,6 +279,8 @@ def _extract_pdf(path: Path, doc_id: str, url: str, filename: str, content_type:
 
         if sections and all(not s.text.strip() for s in sections):
             warnings.append("PDF contains no extractable text layer (it may be scanned images).")
+    finally:
+        pdf.close()
 
     return ExtractedDoc(
         doc_id=doc_id,
@@ -672,7 +705,7 @@ class DocumentCache:
         expired = [k for k, (ts, _) in self._entries.items() if now - ts > self._ttl]
         for k in expired:
             _, doc = self._entries.pop(k)
-            self._total_bytes -= doc.total_text_bytes
+            self._total_bytes -= doc.cache_bytes
 
     def get(self, caller_key: str, url: str) -> ExtractedDoc | None:
         key = (caller_key, url)
@@ -692,11 +725,11 @@ class DocumentCache:
             self._evict_expired(now)
             old = self._entries.pop(key, None)
             if old is not None:
-                self._total_bytes -= old[1].total_text_bytes
+                self._total_bytes -= old[1].cache_bytes
             self._entries[key] = (now, doc)
-            self._total_bytes += doc.total_text_bytes
+            self._total_bytes += doc.cache_bytes
             while len(self._entries) > self._max_entries or (
                 self._total_bytes > self._max_bytes and len(self._entries) > 1
             ):
                 _, (_, evicted) = self._entries.popitem(last=False)
-                self._total_bytes -= evicted.total_text_bytes
+                self._total_bytes -= evicted.cache_bytes

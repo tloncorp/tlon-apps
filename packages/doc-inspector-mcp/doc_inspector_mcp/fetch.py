@@ -6,6 +6,7 @@ import ipaddress
 import os
 import socket
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urljoin, urlparse, urlunparse
@@ -47,9 +48,14 @@ def _allow_private() -> bool:
     return os.getenv("DOC_INSPECTOR_ALLOW_PRIVATE", "").lower() in ("1", "true", "yes")
 
 
+_CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
+
+
 def _is_forbidden_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT_NET:
+        return True
     return (
         ip.is_private
         or ip.is_loopback
@@ -132,16 +138,23 @@ def download_url(
 ) -> DownloadedFile:
     """Stream a remote document to a temporary file with SSRF and size guards."""
     current = url
+    deadline = time.monotonic() + timeout_seconds
     timeout = httpx.Timeout(timeout_seconds, connect=min(10.0, timeout_seconds))
     owns_client = client is None
     http = client or httpx.Client(
         timeout=timeout,
         follow_redirects=False,
-        headers={"User-Agent": USER_AGENT},
+        trust_env=False,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept-Encoding": "identity",
+        },
     )
 
     try:
         for _hop in range(MAX_REDIRECTS + 1):
+            if time.monotonic() > deadline:
+                raise FetchError("timed out downloading document")
             _, resolved_ips = validate_url(
                 current, allow_http=allow_http, allow_private=allow_private
             )
@@ -160,7 +173,10 @@ def download_url(
                     "",
                 )
             )
-            req_headers = {"Host": parsed.netloc}
+            req_headers = {
+                "Host": parsed.netloc,
+                "Accept-Encoding": "identity",
+            }
             req_extensions: dict[str, bytes] = {}
             if parsed.scheme.lower() == "https":
                 req_extensions["sni_hostname"] = orig_host.encode("idna")
@@ -198,6 +214,8 @@ def download_url(
                 try:
                     with os.fdopen(fd, "wb") as out:
                         for chunk in response.iter_bytes(CHUNK_SIZE):
+                            if time.monotonic() > deadline:
+                                raise FetchError("timed out downloading document")
                             if not chunk:
                                 continue
                             total += len(chunk)
