@@ -200,19 +200,23 @@ async def _hosted_caller(request: Request, zone: str, verifier: str) -> str | No
     parent = request.headers.get("x-tlon-parent-ship", "")
     moon = request.headers.get("x-tlon-ship", "")
     key = request.headers.get("x-api-key", "")
-    # Only a single DNS label can select a Pioneer in the configured zone.
+    # The parent names a ship on the hosting API.
     if not (re.fullmatch(r"[a-z]{3}|[a-z]{6}(?:-[a-z]{6})?", parent)
             and re.fullmatch(r"[a-z-]{1,60}", moon)
             and re.fullmatch(r"[0-9a-f]{64}", key)):
         return None
-    url = f"https://{parent}-feds.{zone}/v1/verify-moon-key"
+    host = {"internal.tlon.network": "tlon.network",
+            "internal.test.tlon.systems": "internal.test.tlon.systems"}.get(zone)
+    if host is None:
+        raise ValueError("Unknown hosting zone")
+    url = f"https://{host}/v1/tlawn/ships/{parent}/verify-moon-key"
     credential = hmac.new(verifier.encode(), parent.encode(), "sha256").hexdigest()
     _verification_slots.acquire_nowait()
     try:
         async with asyncio.timeout(8), httpx.AsyncClient(trust_env=False, follow_redirects=False) as client:
             async with client.stream(
                 "POST",
-                url, json={"parent": parent, "moon": moon, "key": key},
+                url, json={"moon": moon, "key": key},
                 headers={"Authorization": f"Basic {credential}", "Accept-Encoding": "identity"},
             ) as response:
                 if response.status_code != 200:

@@ -679,7 +679,7 @@ def test_hosted_auth_checks_per_moon_proof(monkeypatch: pytest.MonkeyPatch) -> N
 
     root = hashlib.sha256(b"tlon/doc-inspector-verifier:fixture-token").hexdigest()
     monkeypatch.setenv("DOC_INSPECTOR_VERIFIER_TOKEN", root)
-    monkeypatch.setenv("DOC_INSPECTOR_PIONEER_ZONE", "internal.example")
+    monkeypatch.setenv("DOC_INSPECTOR_PIONEER_ZONE", "internal.test.tlon.systems")
     monkeypatch.setenv("DOC_INSPECTOR_TOKEN", "shared")
     owner = "sampel-palnet"
     codes = {f"pinser-botter-{owner}": "fixture-code", f"latter-bolden-{owner}": "other-code"}
@@ -690,7 +690,7 @@ def test_hosted_auth_checks_per_moon_proof(monkeypatch: pytest.MonkeyPatch) -> N
         return hashlib.sha256(f"tlon/browser-mcp\0{codes[moon]}".encode()).hexdigest()
 
     def verify(req: httpx.Request) -> httpx.Response:
-        assert str(req.url) == f"https://{owner}-feds.internal.example/v1/verify-moon-key"
+        assert str(req.url) == f"https://internal.test.tlon.systems/v1/tlawn/ships/{owner}/verify-moon-key"
         assert req.headers["authorization"] == "Basic eb8b2f68d3692b2ac5c836cc56564b1f910cd6eede63cdcc39f5a7843bd0a8ba"
         body = json.loads(req.content)
         calls.append(body)
