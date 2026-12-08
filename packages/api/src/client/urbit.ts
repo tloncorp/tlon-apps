@@ -1123,7 +1123,8 @@ export async function pokeNoun<T>({ app, mark, noun, signal }: NounPokeParams) {
 }
 
 export async function poke({ app, mark, json }: PokeParams) {
-  logger.log('poke', app, mark, json);
+  const privateReceipt = mark === 'steward-presence-event-1';
+  if (!privateReceipt) logger.log('poke', app, mark, json);
   const trackDuration = createDurationTracker(AnalyticsEvent.Poke, {
     app,
     mark,
@@ -1144,7 +1145,7 @@ export async function poke({ app, mark, json }: PokeParams) {
   const fail = (err: any) => {
     const session = config.session;
     logger.trackError('bad poke', {
-      ...describeError(err),
+      ...(privateReceipt ? {} : describeError(err)),
       app,
       mark,
       // `AuthError: invalid session` carries no status and no session context.

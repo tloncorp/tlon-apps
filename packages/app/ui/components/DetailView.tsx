@@ -90,6 +90,7 @@ export const DetailView = ({
     () =>
       shouldShowThinkingState ? (
         <ThinkingState
+          threadId={post.id}
           conversationId={channel.id}
           channelType={channel.type}
           latestPostId={latestPost?.id}

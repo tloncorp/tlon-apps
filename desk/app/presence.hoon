@@ -37,7 +37,7 @@
 ::TODO  make chat, channels clear %typing whenever we receive a msg?
 ::TODO  discipline
 ::
-/-  *presence, cv=channels-ver, gv=groups-ver, av=activity-ver
+/-  *presence, cv=channels-ver, gv=groups-ver, av=activity-ver, pd=steward-presence
 /+  dbug, verb, logs
 ::
 |%
@@ -270,6 +270,75 @@
            (~(put by tos) topic pes)
   ?:  =(~ tos)  (~(del by places) context)
   (~(put by places) context tos)
+::
+::  +current-display: find the last update before a clear or timeout removes it.
+::
+++  current-display
+  |=  [=places =key]
+  ^-  (unit display)
+  ?.  =(%computing topic.key)  ~
+  =/  topics=(map topic people)  (~(gut by places) context.key ~)
+  =/  entries=people  (~(gut by topics) topic.key ~)
+  ?~  entry=(~(get by entries) ship.key)  ~
+  `+.u.entry
+::
+::  +lens-pulse: recognize the optional correlation fields on native Harness
+::  computing updates. Ordinary presence never consults Steward.
+::
++$  pulse  [id=@t seq=@t]
+++  lens-pulse
+  |=  [=key d=(unit display)]
+  ^-  (unit pulse)
+  ?.  =(%computing topic.key)  ~
+  ?~  d  ~
+  ?~  blob.u.d  ~
+  ?:  (gth (met 3 u.blob.u.d) 65.536)  ~
+  ?~  obj=(de:json:html u.blob.u.d)  ~
+  ?.  ?=(%o -.u.obj)  ~
+  =*  fields  p.u.obj
+  ?.  =(`json`[%s 'tlon.computing-status.v1'] (fall (~(get by fields) 'protocol') ~))  ~
+  ?~  id=(~(get by fields) 'episodeId')  ~
+  ?.  ?=([%s @] u.id)  ~
+  ?:  (gth (met 3 p.u.id) 64)  ~
+  ?~  (slaw %uv p.u.id)  ~
+  ?~  seq=(~(get by fields) 'sequence')  ~
+  ?.  ?=([%n @] u.seq)  ~
+  ?.  (lte (met 3 p.u.seq) 16)  ~
+  ?~  digits=(trip p.u.seq)  ~
+  ?:  =('0' i.digits)  ~
+  ?.  (levy `tape`digits |=(c=@ &((gte c '0') (lte c '9'))))  ~
+  `[p.u.id p.u.seq]
+::
+++  lens-record
+  |=  $:  =bowl:gall  =key  d=(unit display)  source=?(%transport %host)
+          step=@tas  =pulse
+      ==
+  ^-  (list card)
+  =/  who  (scot %p our.bowl)
+  =/  now  (scot %da now.bowl)
+  ?.  .^(? %gu /[who]/steward/[now]/$)  ~
+  =/  des=desk  .^(desk %gd /[who]/steward/[now]/$)
+  ?.  .^(? %cu /[who]/[des]/[now]/mar/steward/presence/event-1/hoon)  ~
+  =/  gate=path  /[who]/steward/[now]/v1/lens/presence
+  =?  gate  =(%host source)  (weld gate /trusted/(scot %p ship.key))
+  ?.  =(`json`[%b &] .^(json %gx (snoc gate %json)))  ~
+  =/  detail=json
+    %-  pairs:enjs:format
+    :~  ['context' %s (spat context.key)]
+        ['sequence' %n seq.pulse]
+        ['text' ?~(d ~ ?~(text.u.d ~ [%s u.text.u.d]))]
+    ==
+  :_  ~
+  :*  %pass  /lens/receipt  %agent  [our.bowl %steward]  %poke
+      %steward-presence-event-1
+      !>(`event:v1:pd`[ship.key id.pulse ~ source step now.bowl detail])
+  ==
+::
+++  received-pulse
+  |=  [=bowl:gall =key d=(unit display) step=@tas]
+  ^-  (list card)
+  ?~  pulse=(lens-pulse key d)  ~
+  (lens-record bowl key d %host step u.pulse)
 ::
 ++  cancel-expire
   |=  [=places key]
@@ -514,7 +583,17 @@
     =;  =cage
       =/  =key     ?-(-.act %set key.act, %clear key.act)
       =/  host=@p  (context-host context.key our.bowl)
-      [[%pass [%context-2 context.key] %agent [host dap.bowl] %poke cage]~ this]
+      =/  wire=^wire  [%context-2 context.key]
+      =/  d=(unit display)  ?:(?=(%set -.act) `display.act ~)
+      =/  publication=(unit pulse)
+        ?.  &(=(ship.key our.bowl) =(sap.bowl /gall/harness-tlon))  ~
+        (lens-pulse key d)
+      ?~  publication
+        [[%pass wire %agent [host dap.bowl] %poke cage]~ this]
+      =/  receipt  (lens-record bowl key d %transport %dispatched u.publication)
+      =?  wire  ?=(^ receipt)  [%lens-dispatch id.u.publication seq.u.publication context.key]
+      :_  this
+      [[%pass wire %agent [host dap.bowl] %poke cage] receipt]
     :-  %presence-command-1
     !>  ^-  command-1
     ?-  -.act
@@ -553,7 +632,9 @@
         (fall timeout.timing.cmd (default-timeout topic.key.cmd))
       ?:  (gth now.bowl end)
         ::TODO  maybe delete existing one at key?
-        [kicks this]
+        :_  this
+        ?.  |(=(~ disclose.cmd) (~(has in disclose.cmd) our.bowl))  kicks
+        (weld kicks (received-pulse bowl key `display.cmd %expired-on-arrival))
       =/  fus=(list card)
         %+  give-update
           (~(del ju subs) context.key.cmd src.bowl)
@@ -566,7 +647,7 @@
         [(weld kicks fus) this]
       ::TODO  send response too?
       :_  this(places (put-presence places +>.cmd))
-      %+  weld  kicks
+      %+  weld  (weld kicks (received-pulse bowl key `display.cmd %applied))
       :+  (give-response %here +>.cmd)
         :+  %pass
           ::TODO  +key-wire
@@ -579,6 +660,7 @@
       :_  this(places (del-presence places key.cmd))
       ;:  weld
         kicks
+        (received-pulse bowl key (current-display places key) %cleared)
         (cancel-expire places key.cmd)
         [(give-response %gone key.cmd)]~
         %+  give-update
@@ -630,6 +712,20 @@
   ^-  (quip card _this)
   ~|  wire=wire
   ?+  wire  ~|(%strange-wire !!)
+      [%lens %receipt ~]
+    ?>  ?=(%poke-ack -.sign)
+    ?~  p.sign  [~ this]
+    [[(tell:log %warn ~['Steward presence receipt rejected'] ~)]~ this]
+  ::
+      [%lens-dispatch @ @ *]
+    ?>  ?=(%poke-ack -.sign)
+    =/  =key  [t.t.t.wire our.bowl %computing]
+    =/  receipts
+      (lens-record bowl key ~ %transport ?~(p.sign %acknowledged %rejected) [i.t.wire i.t.t.wire])
+    ?~  p.sign  [receipts this]
+    :_  this
+    [(fail:log %warn ~['context poke nacked' >[src=src.bowl context=context.key]<] u.p.sign ~) receipts]
+  ::
       [%logs ~]
     ::  acks from pokes we send to the logs agent; nothing to do.
     ::  on nack, slog it so we don't lose the error silently.
@@ -778,8 +874,9 @@
         ?:  (gth now.bowl end)
           ::TODO  maybe delete existing one at key?
           :_  this
-          [(tell:log %dbug ~['context fact: %set already expired' >key.upd<] ~)]~
+          [(tell:log %dbug ~['context fact: %set already expired' >key.upd<] ~) (received-pulse bowl key.upd `display.upd %expired-on-arrival)]
         :_  this(places (put-presence places +.upd))
+        %+  weld  (received-pulse bowl key.upd `display.upd %applied)
         :~  (tell:log %dbug ~['context fact: %set applied' >key.upd< >end<] ~)
             (give-response %here +.upd)
             :+  %pass
@@ -793,6 +890,7 @@
         :_  this(places (del-presence places key.upd))
         ;:  weld
           (cancel-expire places key.upd)
+          (received-pulse bowl key.upd (current-display places key.upd) %cleared)
           :~  (tell:log %dbug ~['context fact: %clear applied' >key.upd<] ~)
               (give-response %gone key.upd)
           ==
@@ -889,8 +987,8 @@
       (fall timeout.u.pre (default-timeout topic))
     ?:  (gth end now.bowl)
       [~ this]
-    =.  places   (del-presence places key)
-    [[(give-response %gone key)]~ this]
+    :_  this(places (del-presence places key))
+    [(give-response %gone key) (received-pulse bowl key `+.u.pre %expired)]
   ==
 ::
 ++  on-fail

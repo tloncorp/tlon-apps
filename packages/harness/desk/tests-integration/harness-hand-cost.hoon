@@ -156,8 +156,8 @@
 ::
 ++  adapter-state
   |=  [n=@ud lensed=?]
-  ^-  state-9:t
-  =/  s=state-9:t  *state-9:t
+  ^-  state-10:t
+  =/  s=state-10:t  *state-10:t
   =/  ks  (gulf 0 (dec n))
   %=  s
     owner-initialized  1
@@ -522,7 +522,7 @@
     %+  timed-step  'cost-crowded-adapter-notification'
     (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-9:t vase))) !>(many))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-10:t vase))) !>(many))
   =/  off  policy:(adapter-state many |)
   ;<  cards=(list card)  bind:m
     %+  timed-step  'cost-crowded-adapter-hand-off'

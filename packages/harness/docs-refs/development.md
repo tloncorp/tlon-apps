@@ -297,7 +297,7 @@ When you add a migration step:
    shapes are `state-1` onward in `sur/harness-store.hoon`, where
    `current-state` names the newest and `any-state` is the union of the
    tagged shapes; the Tlon hand's are `state-0` to `state-8` in
-   `lib/harness-tlon-migrate.hoon` and the current `state-9` in
+   `lib/harness-tlon-migrate.hoon` and the current `state-10` in
    `sur/harness-tlon.hoon`. Each of the head's tagged shapes is written out
    in full and names the frozen types of `sur/harness-ver.hoon`, never the
    live ones: when a type the saved shape embeds changes, add the next

@@ -3,7 +3,11 @@ import {
   analyticsClient,
   EVENT_PRIVACY_MASK,
 } from '@tloncorp/app/utils/posthog.web';
-import { createCompositeLogger, useDebugStore } from '@tloncorp/shared';
+import {
+  createCompositeLogger,
+  setPresenceWebBuild,
+  useDebugStore,
+} from '@tloncorp/shared';
 import { Properties } from 'posthog-js';
 
 import { createSentryErrorLogger } from '../sentry';
@@ -12,6 +16,8 @@ import { log } from './utils';
 export { analyticsClient, EVENT_PRIVACY_MASK };
 
 const sentryLogger = createSentryErrorLogger();
+setPresenceWebBuild(import.meta.env.VITE_GIT_HASH);
+
 useDebugStore.getState().initializeErrorLogger(
   createCompositeLogger({
     posthog: (event, data) =>

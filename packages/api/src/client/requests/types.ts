@@ -21,6 +21,7 @@ export type ExternalDesk = 'base' | 'landscape';
 // registry check), and the request helpers refuse it once the guard is known
 // to be off (not while it is still unresolved).
 export const GUARDS = {
+  deskSupportsPresenceLens: { since: '12.6.0' },
   deskSupportsBuckets: { since: BUCKETS_MIN_GROUPS_VERSION },
   deskServesRosterPages: { since: ROSTER_PAGES_MIN_GROUPS_VERSION },
   deskSupportsAutomations: { since: AUTOMATIONS_MIN_GROUPS_VERSION },

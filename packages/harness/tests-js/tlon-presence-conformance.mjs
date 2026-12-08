@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { Client, cookie } from './lib/ship-client.mjs'
+import { Client, base, cookie } from './lib/ship-client.mjs'
 
 const peerUrl = process.env.PEER_URL
 assert.ok(peerUrl && process.env.PEER_COOKIE, 'Set PEER_URL and PEER_COOKIE')
@@ -15,7 +15,7 @@ const row = (await readFile(process.env.PEER_COOKIE, 'utf8')).split('\n').find((
 const peerCookie = `${row[5]}=${row[6]}`, peer = row[5].slice('urbauth-'.length)
 const ship = cookie.split('=')[0].slice('urbauth-'.length)
 const channel = `presence-test-${randomUUID()}`, client = new Client()
-let event = 0, defaults, policy, sessionId, url
+let event = 0, defaults, policy, previousLens, sessionId, url
 const requests = [], tools = []
 const server = createServer(async (req, res) => {
   if (req.url === '/slow-tool') { tools.push(res); return }
@@ -60,11 +60,14 @@ try {
   url = `http://127.0.0.1:${server.address().port}`
   await client.start()
   defaults = await client.call('harness/defaults')
-  policy = (await client.call('harness/tlon')).policy
+  const initial = await client.call('harness/tlon')
+  policy = initial.policy
+  previousLens = initial.lens
   const config = { url: `${url}/first`, model: 'first-model', key: '', headers: [{ name: 'x-fixture', value: 'first' }],
     system: 'Keep these instructions.', 'max-context': 80000, tools: ['web'] }
   await client.call('harness/defaults/configure', { config })
   await client.call('harness/tlon/configure', { enabled: true, owner: peer, response: 'mentions', allowed: [], channels: [], trusted: [] })
+  await client.call('harness/tlon/lens/configure', { enabled: false, expectedOwner: peer })
   // A DM session from an earlier run keeps its config, including a dead fixture URL.
   for (const existing of (await client.call('harness/tlon')).sessions) {
     await client.call('harness/session/configure', { sessionId: existing, config })
@@ -77,7 +80,8 @@ try {
   ;[sessionId] = (await client.call('harness/tlon')).sessions
   assert.ok(sessionId)
   const firstPresence = await until('peer sees computing', async () => (await presence())?.display.text === 'Thinking...' && await presence())
-  assert.equal(JSON.parse(firstPresence.display.blob).protocol, 'tlon.computing-status.v1')
+  const idleDisplay = { protocol: 'tlon.computing-status.v1', thinking: true, toolCalls: [] }
+  assert.deepEqual(JSON.parse(firstPresence.display.blob), idleDisplay, 'Lens off adds no identifiers')
   assert.equal(firstPresence.timing.timeout, '~s30')
   await until('long-running inference renews its presence lease', async () => {
     const current = await presence()
@@ -134,6 +138,11 @@ try {
   await until('the end of the turn clears computing', async () => !await presence())
   // Until the next turn's first response, the previous turn's text is out of
   // the row.
+  const capability = await fetch(`${base}/~/scry/steward/v1/lens/presence.json`, {
+    headers: { cookie }, signal: AbortSignal.timeout(15000),
+  })
+  const hasHistory = capability.ok && await capability.json() === true
+  if (hasHistory) await client.call('harness/tlon/lens/configure', { enabled: true, expectedOwner: peer })
   const seen = new Set()
   await send('Presence fixture: the next turn')
   await until('the next turn reaches inference and shows thinking', async () => {
@@ -144,13 +153,30 @@ try {
   for (let i = 0; i < 10; i++) { const current = await presence(); if (current) seen.add(current.display.text); await sleep(200) }
   assert.deepEqual([...seen], ['Thinking...'], 'the next turn starts without the previous turn\'s text')
   console.log('PASS the previous turn\'s commentary does not open the next turn')
+  const thinkingBlob = JSON.parse((await presence()).display.blob)
+  if (hasHistory) {
+    const { episodeId, sequence, ...visible } = thinkingBlob
+    assert.match(episodeId, /^0v[0-9a-v.]+$/)
+    assert.ok(Number.isSafeInteger(sequence) && sequence > 0)
+    assert.deepEqual(visible, idleDisplay)
+  } else {
+    assert.deepEqual(thinkingBlob, idleDisplay, 'older Steward delivers the unmodified display')
+  }
   answer(requests[3].res, '', slow('presence-slow-2'))
   await until('second tool starts', () => tools.length === 2)
   const toolPresence = await until('peer sees named tool activity', async () => {
     const current = await presence()
     return current?.display.text === 'Fetching a page' && current
   })
-  assert.deepEqual(JSON.parse(toolPresence.display.blob), exact)
+  const toolBlob = JSON.parse(toolPresence.display.blob)
+  if (hasHistory) {
+    const { episodeId, sequence, ...visible } = toolBlob
+    assert.equal(episodeId, thinkingBlob.episodeId, 'one episode spans the turn')
+    assert.ok(sequence > thinkingBlob.sequence, 'a published change advances its sequence')
+    assert.deepEqual(visible, exact, 'private run IDs never enter the public display')
+  } else {
+    assert.deepEqual(toolBlob, exact)
+  }
   assert.ok(!JSON.stringify(toolPresence).includes(url), 'presence does not expose tool arguments')
   await send('/stop')
   await until('cancellation clears computing', async () => !await presence())
@@ -166,7 +192,10 @@ try {
   assert.ok(!JSON.stringify(await scry(`chat/v4/dm/${ship}/writs/newest/32/light`)).includes(said), 'the commentary is not posted')
   console.log('PASS only final answers are posted')
 } finally {
-  if (policy) await client.call('harness/tlon/configure', policy)
+  if (policy) {
+    await client.call('harness/tlon/configure', policy)
+    await client.call('harness/tlon/lens/configure', { enabled: previousLens.enabled, expectedOwner: policy.owner ?? null })
+  }
   if (defaults) await client.call('harness/defaults/configure', { config: { ...defaults, key: '' } })
   await client.close()
   await poke([{ id: ++event, action: 'delete' }])

@@ -5,7 +5,7 @@
 |%
 ::
 ++  deadline
-  |=  [now=@da state=state-9:t]
+  |=  [now=@da state=state-10:t]
   ^-  (unit @da)
   =/  presence-deadlines=(list @da)
     ?.  enabled.policy.state  ~

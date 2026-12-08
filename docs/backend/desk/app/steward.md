@@ -31,10 +31,11 @@ The app helper core keeps each module's logic in its own sub-core: `le-core` for
 
 ## state model
 
-State is versioned (`state-6` today), defined in the app file; `on-load` migrates older shapes forward one version per step. Cross-cutting config is top level; each module owns its own slice, typed from its own sur file:
+State is versioned (`state-7` today), defined in the app file; `on-load` migrates older shapes forward one version per step. Cross-cutting config is top level; each module owns its own slice, typed from its own sur file:
 
 ```
-state-6 (%6, current)
+state-7 (%7, current)
+  diagnostics state:v1:steward-presence   raw private computing observations by bot and episode
   owner       (unit ship)        shared owner config; ~ = inert
   bots        (set ship)         owner-side trusted lens bots
   lens        state:v1:lens      stored lens run records
@@ -61,11 +62,13 @@ Migrations so far:
 - `%4 → %5`: the prompts module arrives with an empty slice, and the automation slice gains `sweep`, the wake time of its armed cleanup timer. Both sweep times start in the past, so the load's reconcile step arms both sweeps and subscribes the trusted set to the new prompts feed. `state-4` (with its `automation-4` slice) and earlier remain only for `on-load`.
 - `%5 → %6`: the prompts allowlist gains `MEMORY.md`. The shape is unchanged; the tag marks the ships the load refreshes: it kicks the local harness feed, so a harness that stayed connected projects again under the wider allowlist, and re-watches every live mirror, since a `%5` owner dropped every snapshot that carried the file (see [owner-side mirroring](#owner-side-mirroring-1)). `state-5` remains only for `on-load`.
 
+- `%6 → %7` starts the presence diagnostic store empty and preserves existing records.
+
 The automation `tasks` map holds one entry per ship: the **local projection** lives under `our`, written only by accepted `%project` actions, and each **mirrored remote bot** lives under its own ship, written only by facts from the subscription to that bot. The writers are disjoint by key, so the two never collide. Every entry follows the same presence rule: absent until its first projection or snapshot arrives, present (possibly empty) afterward — an empty entry means "synced, zero tasks", an absent one means "never synced". `state-1` is unreleased, so this shape replaced the earlier flat task map in place with no extra state version; `state-0-to-1` is unchanged (it initializes automation from the bunt, which yields an empty map).
 
 `owner` is shared: the lens module sends runs to it, and the gateway module treats its DMs as owner activity worth auto-replying to. `bots` is the owner-side allowlist of ships permitted to fan lens runs in (see the `%entry` gate below); managed via the core `%trust-bot`/`%untrust-bot` pokes.
 
-`on-load` delegates to `load`, which decodes the persisted vase as `versioned-state` and migrates one version per step (`state-0-to-1` through `state-5-to-6`). Automation's migration never auto-subscribes an already-trusted bot set — its mirroring starts only from an explicit `%trust-bot` poke; the `%4 → %5` prompts step does subscribe them, and the `%5 → %6` step kicks the harness feed and re-watches the mirrors already live (see the prompts module). `on-save` always writes the current `state-6` shape. A malformed or unrecognized persisted state fails visibly during decode; it is not replaced with bunt state.
+`on-load` delegates to `load`, which decodes the persisted vase as `versioned-state` and migrates one version per step (`state-0-to-1` through `state-5-to-6`). Automation's migration never auto-subscribes an already-trusted bot set — its mirroring starts only from an explicit `%trust-bot` poke; the `%4 → %5` prompts step does subscribe them, and the `%5 → %6` step kicks the harness feed and re-watches the mirrors already live (see the prompts module). `on-save` always writes the current `state-7` shape. A malformed or unrecognized persisted state fails visibly during decode; it is not replaced with bunt state.
 
 `run` (in `sur/steward/lens.hoon`):
 
@@ -93,6 +96,14 @@ The lens action is a tagged union of three shapes:
 - **`%entry`** `[%entry id=@t payload=json final=?]` — a run record from the gateway. `final=&` marks the run complete; `final=|` is an in-progress milestone that upserts a partial record. A finalized run is never demoted back to partial by a late `final=|` (the late partial is dropped). Oversized payloads (jammed size over 512KB) are dropped to bound loom usage.
 - **`%retry`** `[%retry bot=ship id=@t]` — an owner-initiated request to re-dispatch a failed/aborted run. The symmetric case to `%entry` (bot → owner): retry flows owner → bot. If `bot == our`, the agent emits a `%retry-requested` fact on `/v1/lens` for the local gateway to act on; if `bot != our`, the owner's steward relays a cross-ship `%retry` poke to that bot's steward, which then emits the fact for its own gateway. Retry never mutates stored state — the gateway creates a fresh run and pokes it back via `%entry`.
 - **`%configure`** `[%configure max-runs-per-bot=@ud]` — set the per-ship retention cap (local only); applied to every bot immediately.
+
+### Private computing presence diagnostics
+
+`%steward-presence-event-1` receives `{bot, episode, runs, source, step, at, detail}`. `at` is an Urbit date. The opaque `episode` identifies one continuous period of computing in a conversation. Overlapping runs may share it. Only the harness supplies private Lens run IDs in `runs`. The bot sends its own `harness` and `transport` observations to its configured owner. The owner accepts them from the named, explicitly trusted bot. `host` and `client` observations come from the owner ship's local agents or authenticated devices and stay there. Their `detail` preserves the original status text where the observer reports it.
+
+The authenticated owner can read `/~/scry/steward/v1/lens/presence/<~bot>/<lensId>.json` for `{episodes: [{episode, runs, trimmed, displayTrimmed, events: [{source, step, at, detail}]}]}`. Events appear in receipt order. A client can probe `/~/scry/steward/v1/lens/presence.json` for feature support and `/~/scry/steward/v1/lens/presence/trusted/<~bot>.json` for eligibility. Previous desks lack these paths. Untrusting a bot deletes its raw history and makes the read unavailable. Receipts may arrive before run linkage or after the final Lens entry. Missing observations give no evidence of what the client displayed.
+
+The raw store is independent of the Lens run payload. Each bot retains 128 episodes by last receipt. Each episode retains up to 64 recently reported run IDs and two independent tails in original receipt order, with one stored copy of each observation. Actual `shown` and `hidden` device observations retain up to 256 transitions or 128 KiB. Other observations retain up to 128 entries or 64 KiB. `displayTrimmed` and `trimmed` count discarded display and other observations respectively. Individual writes have an 8 KiB limit. Repeated identical records in the retained window are idempotent.
 
 ### cron runs
 

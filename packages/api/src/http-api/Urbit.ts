@@ -778,7 +778,15 @@ export class Urbit {
         console.log('our name does not match ship name');
         console.log('our:', this.our);
         console.log('ship:', this.nodeId);
-        console.log('messages:', json);
+        // A Lens presence receipt contains the owner's exact on-screen text.
+        console.log(
+          'messages:',
+          json.map((message) =>
+            'mark' in message && message.mark === 'steward-presence-event-1'
+              ? { action: message.action, mark: message.mark }
+              : message
+          )
+        );
         throw new AuthError('invalid session');
       }
 

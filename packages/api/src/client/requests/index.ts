@@ -21,6 +21,7 @@ import {
   trackedPoke,
   trackedPokeNoun,
 } from '../urbit';
+import { getPresenceLensCapability } from '../presenceLensCapability';
 import { activity } from './activity';
 import { base } from './base';
 import { buckets } from './buckets';
@@ -107,6 +108,7 @@ function nameOf(entry: { agent: string; path?: string }) {
 // Read at call time, not when this module loads: a helper can be bound
 // before the capability is known, and tests mock '../urbit' partially.
 const GUARD_FNS: Record<GuardName, () => boolean | null> = {
+  deskSupportsPresenceLens: () => getPresenceLensCapability(),
   deskSupportsBuckets: () => getDeskSupportsBucketsState(),
   deskServesRosterPages: () => getDeskServesRosterPagesState(),
   deskSupportsAutomations: () => getDeskSupportsAutomationsState(),

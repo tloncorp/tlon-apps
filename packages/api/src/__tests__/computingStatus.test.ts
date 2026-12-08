@@ -95,3 +95,25 @@ describe('computingStatus', () => {
     ).toBe('Using tools...');
   });
 });
+
+test('accepts a native episode only with a complete, bounded wire identity', () => {
+  const blob = {
+    protocol: 'tlon.computing-status.v1',
+    thinking: true,
+    toolCalls: [],
+  };
+  const parse = (fields: object) =>
+    parseComputingStatus(JSON.stringify({ ...blob, ...fields }));
+  expect(parse({ episodeId: '0v1.abcde', sequence: 7 })).toMatchObject({
+    episodeId: '0v1.abcde',
+    sequence: 7,
+  });
+  for (const fields of [
+    { episodeId: 'not an episode', sequence: 2 },
+    { episodeId: '0v1.a', sequence: 0 },
+    { episodeId: '0v1.a', sequence: 1.5 },
+    { episodeId: '0v1.a' },
+  ]) {
+    expect(parse(fields)).toEqual(blob);
+  }
+});

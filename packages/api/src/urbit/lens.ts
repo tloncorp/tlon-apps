@@ -44,3 +44,25 @@ export type LensRecentScry = { recent: LensRunEntry[] };
 export type LensCronPageScry = {
   page: { total: number; entries: LensRunEntry[] };
 };
+
+/** Owner-local observation of a native Harness computing episode. */
+export interface ClientPresenceLensEvent {
+  bot: string;
+  episode: string;
+  runs: [];
+  source: 'client';
+  step: 'received' | 'shown' | 'hidden' | 'cleared';
+  at: string;
+  detail: {
+    client: string;
+    seq: number;
+    sequence: number;
+    platform: string;
+    build?: string;
+    surface: 'store' | 'conversation' | 'thread';
+    reason: string;
+    text?: string;
+    view?: string;
+    thread?: string;
+  };
+}

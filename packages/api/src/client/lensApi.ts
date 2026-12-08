@@ -1,4 +1,4 @@
-import { da, parse } from '@urbit/aura';
+import { da, parse, render } from '@urbit/aura';
 
 import { createDevLogger } from '../lib/logger';
 import * as ub from '../urbit';
@@ -8,7 +8,11 @@ import {
   steward,
   subscribeRequest,
 } from './requests';
-import { BadResponseError } from './urbit';
+import {
+  getPresenceLensCapability,
+  rememberPresenceLensCapability,
+} from './presenceLensCapability';
+import { BadResponseError, getClientGeneration } from './urbit';
 
 const logger = createDevLogger('lensApi', false);
 
@@ -154,4 +158,37 @@ function parseReceived(received: string): number {
     logger.log('failed to parse lens received time', received);
     return 0;
   }
+}
+
+export type ClientPresenceReceipt = Omit<
+  ub.ClientPresenceLensEvent,
+  'at' | 'runs' | 'source'
+> & { at: number };
+
+export async function mayRecordPresence(bot: string): Promise<boolean> {
+  const generation = getClientGeneration();
+  let supported = getPresenceLensCapability();
+  if (supported === null) {
+    try {
+      supported = await scryRequest(steward.presenceLensCapability)<boolean>(
+        {}
+      );
+    } catch (error) {
+      if (!(error instanceof BadResponseError && error.status === 404))
+        throw error;
+      supported = false;
+    }
+    rememberPresenceLensCapability(generation, supported);
+  }
+  if (!supported || generation !== getClientGeneration()) return false;
+  return scryRequest(steward.presenceLensTrusted)<boolean>({ bot });
+}
+
+export function recordPresenceReceipt(event: ClientPresenceReceipt) {
+  return pokeRequest(steward.presenceLensEvent)({
+    ...event,
+    at: render('da', da.fromUnix(event.at)),
+    runs: [],
+    source: 'client',
+  });
 }

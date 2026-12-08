@@ -110,6 +110,27 @@ export const steward = {
     mark: 'steward-gateway-action-1',
     since: '12.2.0',
   },
+  presenceLensCapability: {
+    kind: 'scry',
+    agent: 'steward',
+    path: '/v1/lens/presence',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsPresenceLens',
+  },
+  presenceLensTrusted: {
+    kind: 'scry',
+    agent: 'steward',
+    path: '/v1/lens/presence/trusted/{bot}',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsPresenceLens',
+  },
+  presenceLensEvent: {
+    kind: 'poke',
+    agent: 'steward',
+    mark: 'steward-presence-event-1',
+    since: '12.6.0',
+    guardedBy: 'deskSupportsPresenceLens',
+  },
   lensAction: {
     kind: 'poke',
     agent: 'steward',

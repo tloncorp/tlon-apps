@@ -702,6 +702,19 @@ and clear settled or revoked work. A lease deadline renews active presence every
 ten seconds. Leases expire after thirty seconds if the adapter stops. Presence
 is presentation only: it neither admits work nor determines settlement.
 
+When the owner enables Context Lens sync and the local Steward supports
+presence history, each published computing row has an opaque `episodeId`
+and a `sequence` in its display blob. One episode lasts until the row clears,
+even when turns overlap. Only the owner's Lens receives the mapping to those
+runs. The hand records the initial set, changed displays, unchanged renewals
+and the final clear. A contributor can join or leave a row between publishes.
+The hand records that linkage without claiming a new status was sent.
+
+The recorded text is the status sent to Messenger, including intermediate
+tool commentary exactly as displayed. A hand record establishes that the
+hand submitted the status to its local presence agent. Host and client
+observations describe subsequent delivery and display.
+
 ## Images and storage
 
 An image in an incoming message reaches the conversation as text,

@@ -33,7 +33,7 @@
 /+  attachment=harness-tlon-attachment
 /+  paths=harness-tlon-paths
 /+  observe=harness-observe
-/+  lens-codec=harness-tlon-lens
+/+  lens-codec=harness-tlon-lens, pulse=harness-tlon-presence-history
 /+  audience=harness-tlon-audience
 /+  workspace-context=harness-tlon-workspace-context
 /+  recent-context=harness-tlon-recent
@@ -47,7 +47,7 @@
 +$  storage-source  $%([%credentials creds=credentials:s3] [%hosted token=@t config=json])
 --
 %-  agent:dbug
-=|  state-9:t
+=|  state-10:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -68,7 +68,7 @@
   ++  on-save  !>(state)
   ++  on-load
     |=  old=vase
-    =.  state  (load:migration old)
+    =.  state  (load-current:migration old)
     =?  watching  !enabled.policy  |
     =/  engine  (retire-dropped:cor (dropped:migration old))
     =^  cards  state
@@ -147,6 +147,12 @@
       =^  cards  state  abet:(browser-posted:cor (slav %uv i.t.wire) ?=(~ p.sign))
       [cards this]
     ?:  =(/telemetry wire)  `this
+    ::  An audit receipt never drives another presence refresh.
+    ?:  =(/lens/presence wire)
+      ?^  err=?:(?=(%poke-ack -.sign) p.sign ~)
+        %-  (slog 'harness-tlon: Steward presence history refused' u.err)
+        `this
+      `this
     ::  These pokes' acks send nothing on, and a refusal is only logged. A
     ::  failed profile edit retries on the next adapter event. Steward's acks
     ::  must not send Steward anything: Gall hands back the owner's ack
@@ -1206,6 +1212,7 @@
         (emit (fail '-32602' 'Owner changed; reload before enabling Context Lens'))
       ?:  &(-.u.parsed ?=(~ owner.policy))
         (emit (fail '-32602' 'Set an explicit owner before syncing Context Lens'))
+      =?  episodes  !-.u.parsed  ~
       =.  lens  [-.u.parsed owner.policy now.bowl ~ '']
       =.  cor  boot-lens
       (emit (reply status))
@@ -2857,6 +2864,7 @@
   =/  before  policy
   =/  mirrored  projection
   ::  Changing owners never retargets retained private run contents.
+  =?  episodes  !=(owner.updated-policy owner.policy)  ~
   =?  lens  !=(owner.updated-policy owner.policy)  *lens-sync:t
   =/  sibling-change  !=(siblings sibling-moon-owners)
   =/  =owners:continuity
@@ -5060,37 +5068,59 @@
   ^-  index:hh
   .^(index:hh %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/hand-index/noun)
 ::
+++  presence-lens
+  ^-  ?
+  ?.  ?&  enabled.policy  enabled.lens  ?=(^ owner.lens)
+          =(owner.lens owner.policy)  steward-running
+      ==
+    |
+  ::  Older versions of Steward do not serve the capability scry.
+  =/  =desk  .^(desk %gd /(scot %p our.bowl)/steward/(scot %da now.bowl)/$)
+  ?.  .^(? %cu /(scot %p our.bowl)/[desk]/(scot %da now.bowl)/mar/steward/presence/event-1/hoon)
+    |
+  =([%b &] .^(json %gx /(scot %p our.bowl)/steward/(scot %da now.bowl)/v1/lens/presence/json))
+::
 ++  show-presence
-  |=  active=(map path work:presence)
+  |=  [active=(map path work:presence) runs=contributors:pulse]
   ^+  cor
   =^  effects  computing  (sync:presence our.bowl now.bowl computing active)
+  =^  effects  episodes
+    ?:  &(=(~ active) =(~ episodes))  [effects ~]
+    ?.  presence-lens  [effects ~]
+    (capture:pulse our.bowl (need owner.lens) now.bowl effects runs episodes)
   (roll effects |=([effect=card engine=_cor] (emit:engine effect)))
 ::
 ++  sync-presence
   |=  hands=state:hh
   ^+  cor
-  =/  active=(map path work:presence)  ~
-  =.  active
+  =|  row=[active=(map path work:presence) runs=contributors:pulse]
+  =.  row
     %+  roll  ~(tap by jobs)
-    |=  [[id=@uv job=job:t] destinations=_active]
-    ?:  =(%error stage.job)  destinations
-    (merge:presence destinations to.input.job ~)
-  =.  active
+    |=  [[id=@uv job=job:t] acc=_row]
+    ?:  =(%error stage.job)  acc
+    =.  active.acc  (merge:presence active.acc to.input.job ~)
+    =/  route  (~(get by routes) sid.job)
+    ?~  route  acc
+    =/  run  (input-id:hd binding.u.route event.input.job)
+    acc(runs (join:pulse runs.acc (context:presence to.input.job) run))
+  =.  row
     %+  roll  ~(tap by active.hands)
-    |=  [[sid=@t id=@uv] destinations=_active]
+    |=  [[sid=@t id=@uv] acc=_row]
     =/  lane  (~(get by lanes) sid)
-    ?~  lane  destinations
-    ?.  &(enabled.policy (route-ready sid))  destinations
+    ?~  lane  acc
+    ?.  &(enabled.policy (route-ready sid))  acc
     =/  found
       %-  mule
       |.
       .^  [revision=@ud view=view:h next=(unit step:h)]  %gx
         /(scot %p our.bowl)/harness/(scot %da now.bowl)/head/[sid]/noun
       ==
-    ?:  ?=(%| -.found)  destinations
-    %^  merge:presence  destinations  to.u.lane
-    `[sid (names:presence view.p.found) (commentary:presence view.p.found)]
-  (show-presence active)
+    ?:  ?=(%| -.found)  acc
+    =.  active.acc
+      %^  merge:presence  active.acc  to.u.lane
+      `[sid (names:presence view.p.found) (commentary:presence view.p.found)]
+    acc(runs (join:pulse runs.acc (context:presence to.u.lane) id))
+  (show-presence row)
 ::
 ++  maintain
   ^+  cor

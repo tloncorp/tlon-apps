@@ -13,7 +13,7 @@
 /-  s=steward, a=activity, av=activity-ver, c=chat, ch=channels, co=contacts
 /-  cv=chat-ver, chv=channels-ver, st=story
 /-  sl=steward-lens, sg=steward-gateway, sa=steward-automation, sp=steward-prompts
-/-  lg=logs
+/-  lg=logs, pd=steward-presence
 /+  default-agent, verb, dbug, server, logs, utils=channel-utils
 /+  aj=steward-automation-json, pj=steward-prompts-json
 |%
@@ -25,6 +25,16 @@
 ::            pokes cross-ship. explicit and ship-class-agnostic; an empty
 ::            set means only local pokes are accepted.
 ::
++$  state-7
+  $:  %7
+      diagnostics=state:v1:pd
+      owner=(unit ship)
+      bots=(set ship)
+      lens=state:v1:sl
+      gateway=state:v1:sg
+      automation=state:v1:sa
+      prompts=state:v1:sp
+  ==
 +$  state-6
   $:  %6
       owner=(unit ship)
@@ -111,7 +121,7 @@
       active-window=@dr
   ==
 +$  versioned-state
-  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6)
+  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7)
 ::  default cap on first install. conservative against the per-run ceiling:
 ::  3.000 runs * 512KB worst-case = ~1.5GB per bot, while typical runs are far
 ::  smaller. ships wanting more or less can poke %steward-lens-action-1
@@ -119,7 +129,7 @@
 ::
 ++  default-max-runs-per-bot  3.000
 --
-=|  state-6
+=|  state-7
 =*  state  -
 %-  agent:dbug
 %^  verb  |  %warn
@@ -213,7 +223,8 @@
   =?  old  ?=(%3 -.old)  (state-3-to-4 old)
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
-  ?>  ?=(%6 -.old)
+  =?  old  ?=(%6 -.old)  (state-6-to-7 old)
+  ?>  ?=(%7 -.old)
   =.  state  old
   ::  only a %5 owner can have dropped mirror snapshots for carrying
   ::  MEMORY.md: earlier shapes had no mirror, and anything they migrate
@@ -288,6 +299,11 @@
   |=  old=state-5
   ^-  state-6
   [%6 +.old]
+::  %6 -> %7: raw diagnostic records start empty
+++  state-6-to-7
+  |=  old=state-6
+  ^-  state-7
+  [%7 ~ +.old]
 ::  a %0 bot's gateway registered before the liveness claim existed, and
 ::  heartbeats only advertise on an up transition: seed the claim from the
 ::  migrated status, or an already-up gateway stays unknown until its next
@@ -329,6 +345,7 @@
       (po-trust-bot:po-core ship.action)
     ::
       %untrust-bot
+      =.  diagnostics.state  (~(del by diagnostics.state) ship.action)
       =.  bots.state  (~(del in bots.state) ship.action)
       =.  cor  (au-untrust-bot:au-core ship.action)
       (po-untrust-bot:po-core ship.action)
@@ -336,6 +353,9 @@
   ::
   ::  lens module actions. auth is per-variant (each shape expects a
   ::  different src), so it's enforced inside le-poke-action rather than here.
+  ::
+      %steward-presence-event-1
+    (ingest:pd-core !<(event:v1:pd vase))
   ::
       %steward-lens-action-1
     (le-poke-action:le-core !<(action:v1:sl vase))
@@ -453,6 +473,15 @@
   ^-  (unit (unit cage))
   ?+  path  [~ ~]
     [%x %v1 %bots ~]        ``steward-bots-1+!>(bots.state)
+    [%x %v1 %lens %presence ~]  ``json+!>(`json`b+&)
+    [%x %v1 %lens %presence %trusted @ ~]
+      ?.  =(src.bowl our.bowl)  [~ ~]
+      ``json+!>(`json`b+(trusted:pd-core (slav %p i.t.t.t.t.t.path)))
+    [%x %v1 %lens %presence @ @ ~]
+      ?.  =(src.bowl our.bowl)  [~ ~]
+      =/  bot  (slav %p i.t.t.t.t.path)
+      ?.  (trusted:pd-core bot)  [~ ~]
+      ``json+!>((run-json:pd-core bot i.t.t.t.t.t.path))
     [%x %v1 %lens *]        (le-peek:le-core [%v1 t.t.t.path])
     [%x %v1 %gateway *]     (ga-peek:ga-core [%v1 t.t.t.path])
     [%x %v1 %automation *]  (au-peek:au-core [%v1 t.t.t.path])
@@ -870,6 +899,150 @@
     ?.  (jo-is-openclaw bot)  cor
     (jo-log 'owner_group_message_received' id.u.msg our.bowl bot 'group_channel')
   --
+::  |pd-core: private raw presence records, kept outside finalized Lens payloads
+::
+++  pd-core
+  |%
+  ++  trusted
+    |=  bot=@p
+    |(=(bot our.bowl) (~(has in bots.state) bot))
+  ++  ingest
+    |=  evt=event:v1:pd
+    ^+  cor
+    =/  from-bot  ?=(?(%harness %transport) source.evt)
+    ?.  =(src.bowl our.bowl)
+      ?>  &(from-bot =(bot.evt src.bowl) (~(has in bots.state) src.bowl))
+      (store (check evt))
+    ?.  from-bot
+      ?>  (trusted bot.evt)
+      (store (check evt))
+    ?>  =(bot.evt our.bowl)
+    =.  evt  (check evt)
+    ?~  owner.state  cor
+    ?:  =(u.owner.state our.bowl)  (store evt)
+    %-  emit
+    :*  %pass  /lens/presence-fanout
+        %agent  [u.owner.state %steward]
+        %poke  %steward-presence-event-1  !>(evt)
+    ==
+  ++  check
+    |=  evt=event:v1:pd
+    ^+  evt
+    ?>  ?&  !=(0 episode.evt)
+            (lte (met 3 episode.evt) 96)
+            !=(0 step.evt)
+            (lte (met 3 step.evt) 64)
+            (lte (met 3 (jam evt)) 8.192)
+            (lte (lent runs.evt) 64)
+            (levy runs.evt |=(id=@t &((gth id 0) (lte (met 3 id) 96))))
+            |(=(%harness source.evt) =(~ runs.evt))
+        ==
+    evt
+  ++  store
+    |=  evt=event:v1:pd
+    ^+  cor
+    =/  bucket  (~(gut by diagnostics.state) bot.evt *episodes:v1:pd)
+    =/  row  (~(gut by bucket) episode.evt *episode:v1:pd)
+    =/  obs=observation:v1:pd  [source step at detail]:evt
+    =/  incoming  (sy runs.evt)
+    =/  previous  (skip runs.row |=(id=@t (~(has in incoming) id)))
+    =/  runs  (scag 64 (welp ~(tap in incoming) previous))
+    ::  repeats from one source are idempotent; independent devices include
+    ::  their own identifier and sequence in detail.
+    =/  key  (event-id obs)
+    =/  duplicate  (lien events.row |=(e=sample:v1:pd =(id.e key)))
+    ?:  &(duplicate =(runs.row runs))  cor
+    =.  runs.row  runs
+    =.  received.row  now.bowl
+    ?:  duplicate  (put-row bot.evt episode.evt row bucket)
+    =/  visible  &(=(%client source.evt) ?=(?(%shown %hidden) step.evt))
+    =/  sample=sample:v1:pd  [key (met 3 (jam obs)) visible obs]
+    =/  result  (keep-events [sample events.row])
+    =.  trimmed.row  (add trimmed.row raw.result)
+    =.  display-trimmed.row  (add display-trimmed.row display.result)
+    =.  events.row  kept.result
+    (put-row bot.evt episode.evt row bucket)
+  ++  event-id
+    |=  obs=observation:v1:pd
+    ^-  @uv
+    ?.  ?=([%o *] detail.obs)  (sham obs)
+    =*  fields  p.detail.obs
+    ?:  =(%client source.obs)
+      ?~  client=(~(get by fields) 'client')  (sham obs)
+      ?~  seq=(~(get by fields) 'seq')  (sham obs)
+      (sham [source.obs u.client u.seq at.obs])
+    ?~  seq=(~(get by fields) 'sequence')  (sham obs)
+    (sham [source.obs step.obs u.seq])
+  ::  Preserve the owner's display transitions independently. Streaming lease
+  ::  renewals can exhaust a transport window in a few minutes.
+  ++  keep-events
+    |=  events=(list sample:v1:pd)
+    ^-  [raw=@ud display=@ud kept=(list sample:v1:pd)]
+    =/  raw-count  128
+    =/  raw-bytes  65.536
+    =/  display-count  256
+    =/  display-bytes  131.072
+    =/  raw  0
+    =/  display  0
+    =|  kept=(list sample:v1:pd)
+    |-
+    ?~  events  [raw display (flop kept)]
+    =*  e  i.events
+    ?:  display.e
+      ?:  |(=(0 display-count) (gth bytes.e display-bytes))
+        $(events t.events, display +(display), display-count 0)
+      $(events t.events, kept [e kept], display-count (dec display-count), display-bytes (sub display-bytes bytes.e))
+    ?:  |(=(0 raw-count) (gth bytes.e raw-bytes))
+      $(events t.events, raw +(raw), raw-count 0)
+    $(events t.events, kept [e kept], raw-count (dec raw-count), raw-bytes (sub raw-bytes bytes.e))
+  ++  put-row
+    |=  [bot=@p id=@t row=episode:v1:pd bucket=episodes:v1:pd]
+    ^+  cor
+    =.  bucket  (~(put by bucket) id row)
+    ?:  (lte ~(wyt by bucket) 128)
+      cor(diagnostics.state (~(put by diagnostics.state) bot bucket))
+    ::  Bound unsettled episodes too. A client receipt may precede the bot's
+    ::  private mapping to a run, or arrive after that run was finalized.
+    =/  others  (skip ~(tap by bucket) |=([key=@t *] =(key id)))
+    =/  oldest
+      %+  sort  others
+      |=  [a=[@t =episode:v1:pd] b=[@t =episode:v1:pd]]
+      (lth received.episode.a received.episode.b)
+    ?~  oldest  !!
+    =.  bucket  (~(del by bucket) -.i.oldest)
+    cor(diagnostics.state (~(put by diagnostics.state) bot bucket))
+  ++  run-json
+    |=  [bot=@p run=@t]
+    ^-  json
+    =/  bucket  (~(gut by diagnostics.state) bot *episodes:v1:pd)
+    =/  rows
+      %+  skim  ~(tap by bucket)
+      |=  [id=@t row=episode:v1:pd]
+      (lien runs.row |=(rid=@t =(rid run)))
+    %-  frond:enjs:format
+    :-  'episodes'
+    :-  %a
+    %+  turn  rows
+    |=  [id=@t row=episode:v1:pd]
+    %-  pairs:enjs:format
+    :~  ['episode' s+id]
+        ['runs' a+(turn runs.row |=(rid=@t s+rid))]
+        ['trimmed' (numb:enjs:format trimmed.row)]
+        ['displayTrimmed' (numb:enjs:format display-trimmed.row)]
+        ['events' a+(turn (flop events.row) event-json)]
+    ==
+  ++  event-json
+    |=  e=sample:v1:pd
+    =*  obs  data.e
+    ^-  json
+    %-  pairs:enjs:format
+    :~  ['source' s+source.obs]
+        ['step' s+step.obs]
+        ['at' s+(scot %da at.obs)]
+        ['detail' detail.obs]
+    ==
+  --
+::
 ::  |le-core: lens module
 ::
 ++  le-core

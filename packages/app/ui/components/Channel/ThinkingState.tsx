@@ -5,6 +5,7 @@ import { useWindowDimensions } from 'react-native';
 import { AnimatePresence, Spinner, View, XStack } from 'tamagui';
 
 import { ContactAvatar } from '../Avatar';
+import { useThinkingExposure } from './useThinkingExposure';
 import { useThinkingIndicator } from './useThinkingIndicator';
 
 const MAX_VISIBLE_AVATARS = 3;
@@ -19,18 +20,29 @@ export function ThinkingState({
   latestPostId,
   latestPostAuthorId,
   forcedLabel,
+  threadId,
 }: {
   conversationId: string;
   channelType: db.Channel['type'];
   latestPostId?: string;
   latestPostAuthorId?: string;
   forcedLabel?: string;
+  threadId?: string;
 }) {
   const { visible, label, computingState } = useThinkingIndicator({
     conversationId,
     latestPostId,
     latestPostAuthorId,
     forcedLabel,
+  });
+  const exposure = useThinkingExposure({
+    conversationId,
+    computing: computingState,
+    visible,
+    label,
+    forced: Boolean(forcedLabel),
+    surface: threadId ? 'thread' : 'conversation',
+    thread: threadId,
   });
   const { fontScale } = useWindowDimensions();
   // The two-line label must fit at accessibility font scales; the height only
@@ -96,6 +108,8 @@ export function ThinkingState({
           )}
           <Spinner size="small" color="$tertiaryText" />
           <Text
+            ref={exposure.ref}
+            onLayout={exposure.onLayout}
             size="$label/m"
             color="$tertiaryText"
             flexShrink={1}
