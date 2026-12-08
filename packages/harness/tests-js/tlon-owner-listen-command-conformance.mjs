@@ -39,18 +39,26 @@ async function admitted(step) {
   }
   return false
 }
+// Whether the bot has posted an answer in .where since .start. A settings change can
+// end a turn still running, so each step waits for its answer before the next one.
+const answeredIn = async (where, start) => Object.entries((await t.scry(bot, `channels/v5/${where}/posts/newest/64/post`))?.posts || {})
+  .some(([id, found]) => BigInt(id.replaceAll('.', '')) > start && t.words(found) === `${marker}-answer`)
 // An owner's unmentioned post in .where is not heard: its mention after it is, and the
 // post itself never is.
 async function unheard(label, where, step) {
+  const start = t.da(Date.now())
   await post(where, sentText(step), false)
   await post(where, sentText(`mention-${step}`), true)
   await until(`${label}: the owner's later mention is heard`, () => admitted(`mention-${step}`))
   assert.ok(!await admitted(step), `${label}: the unmentioned post was heard`)
+  await until(`${label}: the owner's later mention is answered`, () => answeredIn(where, start))
   console.log(`PASS ${label}`)
 }
 async function heard(label, where, step) {
+  const start = t.da(Date.now())
   await post(where, sentText(step), false)
   await until(label, () => admitted(step))
+  await until(`${label}: and answered`, () => answeredIn(where, start))
 }
 
 try {
@@ -72,7 +80,6 @@ try {
     dmGrants: [], channelGrants: [], ownerListen: true, ownerListenMuted: [],
   })
 
-  const begun = t.da(Date.now())
   await command('/owner-listen all off', 'Global owner-listen is now off.')
   assert.deepEqual([(await status()).policy.ownerListen, (await status()).policy.ownerListenMuted], [false, []])
   await unheard('with owner-listen all off, the owner\'s unmentioned post is not heard', nest, 'off1')
@@ -87,10 +94,6 @@ try {
   await heard('with one channel muted, the owner is heard in another', other, 'other1')
   await unheard('in the muted channel the owner\'s unmentioned post is not heard', nest, 'muted1')
 
-  // The three turns above in TEST_NEST (off1's mention, on1, muted1's mention) have
-  // posted their answers, so none lands among the posts checked below.
-  await until('the earlier turns in the channel have answered', async () => (await t.channelFromBot(begun))
-    .filter((found) => t.words(found) === `${marker}-answer`).length === 3)
   const inChannel = t.da(Date.now())
   // `all off` in capitals, read as the DM's: a later turn's reference of other
   // conversations can quote the owner's DM command, but not this text.
