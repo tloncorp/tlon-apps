@@ -101,10 +101,12 @@ try {
   await post(nest, typed, true)
   await until('the owner\'s /owner-listen in a channel gets a pointer to the DM there', async () => (await t.channelFromBot(inChannel))
     .some((found) => t.words(found) === 'Send /owner-listen in a DM with me.'))
-  assert.ok(!await journaled(typed), 'the channel\'s /owner-listen started a turn')
-  // The conversation's posts are taken in order, so once the owner's next mention is
-  // answered, a reply the head owed the command would already be there.
+  // One conversation's posts are taken in order: once the owner's next mention is
+  // journaled, a turn the command started would be journaled too, and with no such
+  // turn the next answer in the channel is that mention's.
   await post(nest, sentText('after-pointer'), true)
+  await until('the owner\'s next mention in the channel is admitted', () => admitted('after-pointer'))
+  assert.ok(!await journaled(typed), 'the channel\'s /owner-listen started a turn')
   const since = await until('the owner\'s next mention in the channel is answered', async () => {
     const posts = await t.channelFromBot(inChannel)
     return posts.some((found) => t.words(found) === `${marker}-answer`) && posts
