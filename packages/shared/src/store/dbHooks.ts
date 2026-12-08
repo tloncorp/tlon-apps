@@ -622,6 +622,45 @@ export const useGroupUnread = ({ groupId }: { groupId: string }) => {
   });
 };
 
+/** How far back a workspace's Activity screen and chat lines look. */
+export const WORKSPACE_ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Posts from a workspace's channels over the activity window. */
+export const useWorkspaceActivityPosts = (groupId?: string | null) => {
+  const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivityPosts);
+  // Rounded to the hour so the query key holds still between renders.
+  const since =
+    Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS;
+  return useQuery({
+    enabled: !!groupId,
+    queryKey: ['workspaceActivityPosts', depsKey, groupId, since],
+    queryFn: () =>
+      db.getWorkspaceActivityPosts({ groupId: groupId ?? '', since }),
+  });
+};
+
+/** A workspace's posts grouped into activity rows, newest first. */
+export const useWorkspaceActivity = (groupId?: string | null) => {
+  const { data: posts } = useWorkspaceActivityPosts(groupId);
+  const currentUserId = api.getCurrentUserId();
+  return useMemo(
+    () => logic.groupWorkspaceActivity(posts ?? [], { currentUserId }),
+    [posts, currentUserId]
+  );
+};
+
+/** A workspace's channel and thread unread rows. */
+export const useWorkspaceUnreads = (groupId?: string | null) => {
+  const depsKey = useKeyFromQueryDeps(db.getWorkspaceUnreads);
+  const { data } = useQuery({
+    enabled: !!groupId,
+    queryKey: ['workspaceUnreads', depsKey, groupId],
+    queryFn: () => db.getWorkspaceUnreads({ groupId: groupId ?? '' }),
+  });
+  return data ?? null;
+};
+
 export const useJoinedGroupsCount = () => {
   const deps = useKeyFromQueryDeps(db.getJoinedGroupsCount);
   return useQuery({

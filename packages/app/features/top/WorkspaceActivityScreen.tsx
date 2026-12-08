@@ -1,0 +1,111 @@
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import * as logic from '@tloncorp/shared/logic';
+import * as store from '@tloncorp/shared/store';
+import { Text } from '@tloncorp/ui';
+import { useCallback, useMemo, useState } from 'react';
+import { FlatList, ListRenderItemInfo } from 'react-native';
+
+import { useCurrentUserId } from '../../hooks/useCurrentUser';
+import { useOpenWorkspaceActivityRow } from '../../hooks/useOpenWorkspaceActivityRow';
+import type { RootStackParamList } from '../../navigation/types';
+import { ScreenHeader, Tabs, View, YStack, useIsWindowNarrow } from '../../ui';
+import { WorkspaceActivityListItem } from '../../ui/components/Activity/WorkspaceActivityListItem';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'WorkspaceActivity'>;
+type Tab = 'all' | 'mentions';
+
+/** What happened across a workspace's channels over the last week. */
+export function WorkspaceActivityScreen({ route, navigation }: Props) {
+  const { groupId } = route.params;
+  const { data: group } = store.useGroup({ id: groupId });
+  const rows = store.useWorkspaceActivity(groupId);
+  const unreads = store.useWorkspaceUnreads(groupId);
+  const currentUserId = useCurrentUserId();
+  const isWindowNarrow = useIsWindowNarrow();
+  const [tab, setTab] = useState<Tab>('all');
+
+  const channelsById = useMemo(
+    () => new Map((group?.channels ?? []).map((c) => [c.id, c])),
+    [group?.channels]
+  );
+  const shown = useMemo(
+    () =>
+      rows.filter((row) =>
+        tab === 'mentions'
+          ? row.isMention
+          : // Your own messages alone are not news to you.
+            row.authorIds.some((id) => id !== currentUserId)
+      ),
+    [currentUserId, rows, tab]
+  );
+
+  const openRow = useOpenWorkspaceActivityRow();
+  const renderItem = useCallback(
+    ({ item }: ListRenderItemInfo<logic.WorkspaceActivityRow>) => (
+      <WorkspaceActivityListItem
+        row={item}
+        channel={channelsById.get(item.channelId)}
+        group={group ?? undefined}
+        isUnread={
+          !!unreads && logic.isWorkspaceActivityRowUnread(item, unreads)
+        }
+        onPress={openRow}
+      />
+    ),
+    [channelsById, group, openRow, unreads]
+  );
+
+  return (
+    <YStack flex={1} backgroundColor="$background">
+      <ScreenHeader
+        title="Activity"
+        useHorizontalTitleLayout={!isWindowNarrow}
+        backAction={navigation.goBack}
+      />
+      <Tabs>
+        <ActivityTab name="all" title="All" active={tab} onPress={setTab} />
+        <ActivityTab
+          name="mentions"
+          title="Mentions"
+          active={tab}
+          onPress={setTab}
+        />
+      </Tabs>
+      <FlatList
+        data={shown}
+        keyExtractor={(row) => row.key}
+        renderItem={renderItem}
+        contentContainerStyle={{ padding: 4 }}
+        ListEmptyComponent={
+          <View padding="$2xl" alignItems="center">
+            <Text size="$label/m" color="$tertiaryText">
+              {tab === 'mentions'
+                ? 'No mentions in the last week'
+                : 'No activity in the last week'}
+            </Text>
+          </View>
+        }
+      />
+    </YStack>
+  );
+}
+
+function ActivityTab({
+  name,
+  title,
+  active,
+  onPress,
+}: {
+  name: Tab;
+  title: string;
+  active: Tab;
+  onPress: (tab: Tab) => void;
+}) {
+  return (
+    <Tabs.Tab activeTab={active} onTabPress={() => onPress(name)} name={name}>
+      <Tabs.Title cursor="pointer" active={active === name}>
+        {title}
+      </Tabs.Title>
+    </Tabs.Tab>
+  );
+}

@@ -19,6 +19,7 @@ import { usePostCollectionContext } from '../../contexts/postCollection';
 import { EmptyChannelNotice } from '../Channel/EmptyChannelNotice';
 import Scroller, { ScrollAnchor } from '../Channel/Scroller';
 import { ThinkingState } from '../Channel/ThinkingState';
+import { useWorkspaceActivityLines } from '../Channel/WorkspaceActivityLines';
 import { useShouldShowThinkingState } from '../Channel/useShouldShowThinkingState';
 import { IPostCollectionView } from './shared';
 
@@ -59,18 +60,25 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
       ? renderOrderedPosts?.[renderOrderedPosts.length - 1]
       : renderOrderedPosts?.[0];
     const latestPostId = latestPost?.id;
+    const activityLines = useWorkspaceActivityLines(ctx.channel, ctx.posts);
     const listBottomComponent = useMemo(
       () =>
-        shouldShowThinkingState ? (
-          <ThinkingState
-            conversationId={ctx.channel.id}
-            channelType={ctx.channel.type}
-            latestPostId={latestPostId}
-            latestPostAuthorId={latestPost?.authorId}
-            forcedLabel={ctx.pendingThinkingLabel}
-          />
+        activityLines.trailing || shouldShowThinkingState ? (
+          <>
+            {activityLines.trailing}
+            {shouldShowThinkingState ? (
+              <ThinkingState
+                conversationId={ctx.channel.id}
+                channelType={ctx.channel.type}
+                latestPostId={latestPostId}
+                latestPostAuthorId={latestPost?.authorId}
+                forcedLabel={ctx.pendingThinkingLabel}
+              />
+            ) : null}
+          </>
         ) : undefined,
       [
+        activityLines.trailing,
         shouldShowThinkingState,
         ctx.channel.id,
         ctx.channel.type,
@@ -235,6 +243,7 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
         contextLensSelectedPostId={ctx.contextLensSelectedPostId}
         highlightPostId={highlightPostId}
         listBottomComponent={listBottomComponent}
+        itemsBeforePost={activityLines.beforePost}
         contentInsets={ctx.contentInsets}
       />
     );

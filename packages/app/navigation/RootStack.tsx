@@ -48,6 +48,7 @@ import { ChatVolumeScreen } from '../features/top/ChatVolumeScreen';
 import ContactsScreen from '../features/top/ContactsScreen';
 import { GroupChannelsScreen } from '../features/top/GroupChannelsScreen';
 import { ProjectPanelScreen } from '../features/top/ProjectPanelScreen';
+import { WorkspaceActivityScreen } from '../features/top/WorkspaceActivityScreen';
 import MediaViewerScreen from '../features/top/MediaViewerScreen';
 import { BucketFileScreen } from '../features/top/BucketFileScreen';
 import { BucketFolderScreen } from '../features/top/BucketFolderScreen';
@@ -151,6 +152,10 @@ function RootStackContent() {
       <Root.Screen name="DM" component={ChannelScreen} />
       <Root.Screen name="GroupDM" component={ChannelScreen} />
       <Root.Screen name="ChannelSearch" component={ChannelSearchScreen} />
+      <Root.Screen
+        name="WorkspaceActivity"
+        component={WorkspaceActivityScreen}
+      />
       <Root.Screen
         name="ContextLensRuns"
         component={ContextLensRunsScreen}

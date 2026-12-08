@@ -64,6 +64,9 @@ export type RootStackParamList = {
     channelId: string;
     groupId: string;
   };
+  WorkspaceActivity: {
+    groupId: string;
+  };
   ContextLensRuns: {
     channelId?: string;
   };

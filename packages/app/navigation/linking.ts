@@ -90,6 +90,10 @@ export const getMobileLinkingConfig = (
             path: 'group/:groupId/channel/:channelId/panel',
             parse: parsePathParams('channelId', 'groupId'),
           },
+          WorkspaceActivity: {
+            path: 'group/:groupId/activity',
+            parse: parsePathParams('groupId'),
+          },
           MediaViewer: 'media-viewer/:mediaType',
           ChatDetails: {
             path: 'chat-details/:chatType/:chatId',

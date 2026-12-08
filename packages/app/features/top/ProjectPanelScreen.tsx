@@ -196,6 +196,9 @@ function ProjectPanelContent({
   const handlePressSearch = useCallback(() => {
     close(() => navigation.replace('ChannelSearch', { channelId, groupId }));
   }, [channelId, close, groupId, navigation]);
+  const handlePressActivity = useCallback(() => {
+    close(() => navigation.replace('WorkspaceActivity', { groupId }));
+  }, [close, groupId, navigation]);
 
   const handlePressJoin = useCallback(
     (channel: db.Channel) => {
@@ -260,6 +263,7 @@ function ProjectPanelContent({
             : null
         }
         onPressSearch={handlePressSearch}
+        onPressActivity={handlePressActivity}
         onPressInfo={handlePressInfo}
         onPressChannel={handlePressChannel}
         onPressJoin={handlePressJoin}

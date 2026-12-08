@@ -7207,6 +7207,60 @@ export const getThreadUnreadsByChannel = createReadQuery(
   ['threadUnreads']
 );
 
+/** Posts sent in a group's channels since `since`, with authors, oldest first. */
+export const getWorkspaceActivityPosts = createReadQuery(
+  'getWorkspaceActivityPosts',
+  async (
+    { groupId, since }: { groupId: string; since: number },
+    ctx: QueryCtx
+  ) => {
+    const channels = await ctx.db.query.channels.findMany({
+      where: eq($channels.groupId, groupId),
+      columns: { id: true },
+    });
+    if (!channels.length) {
+      return [];
+    }
+    return ctx.db.query.posts.findMany({
+      where: and(
+        inArray(
+          $posts.channelId,
+          channels.map((channel) => channel.id)
+        ),
+        gte($posts.sentAt, since)
+      ),
+      with: { author: true },
+      orderBy: [asc($posts.sentAt)],
+    });
+  },
+  ['posts', 'channels']
+);
+
+/** A group's channel and thread unread rows, for tinting its activity. */
+export const getWorkspaceUnreads = createReadQuery(
+  'getWorkspaceUnreads',
+  async ({ groupId }: { groupId: string }, ctx: QueryCtx) => {
+    const channels = await ctx.db.query.channels.findMany({
+      where: eq($channels.groupId, groupId),
+      columns: { id: true },
+    });
+    const channelIds = channels.map((channel) => channel.id);
+    if (!channelIds.length) {
+      return { channels: [], threads: [] };
+    }
+    const [channelRows, threadRows] = await Promise.all([
+      ctx.db.query.channelUnreads.findMany({
+        where: inArray($channelUnreads.channelId, channelIds),
+      }),
+      ctx.db.query.threadUnreads.findMany({
+        where: inArray($threadUnreads.channelId, channelIds),
+      }),
+    ]);
+    return { channels: channelRows, threads: threadRows };
+  },
+  ['channelUnreads', 'threadUnreads', 'channels']
+);
+
 export const clearThreadUnread = createWriteQuery(
   'clearThreadUnread',
   async (
