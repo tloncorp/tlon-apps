@@ -207,14 +207,12 @@ test.each([403, 500, 503])(
       undefined,
       async () => new Response(null, { status: 204 })
     );
-    (client as any).lastEventId = 1;
-    await client.eventSource();
-    const stream = streams.at(-1)!;
     const waiting = client
       .poke({ app: 'steward', mark: 'steward-presence-event-1', json: {} })
       .catch((e) => e);
+    await client.eventSource();
+    const stream = streams.at(-1)!;
     const failedStream = new SSEBadResponseError('channel unavailable', status);
-    await Promise.resolve();
     stream.options.onerror?.(failedStream);
     expect(await waiting).toBe(failedStream);
     expect(isTransientPresenceReceiptError(failedStream)).toBe(status >= 500);
