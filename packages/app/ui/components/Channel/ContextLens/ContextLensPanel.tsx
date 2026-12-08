@@ -176,7 +176,10 @@ export function ContextLensPanel({
   topInset?: number;
 }) {
   const gatewayConfig = useContextLensGatewayConfig();
-  const [selectedRun, setSelectedRun] = useState<ContextLensEvent | null>(null);
+  const [selectedRun, setSelectedRun] = useState<{
+    event: ContextLensEvent;
+    botShip?: string;
+  } | null>(null);
   const [runHistoryOpen, setRunHistoryOpen] = useState(false);
   const [visibleRunCount, setVisibleRunCount] = useState(8);
   const [lookupResult, setLookupResult] = useState<{
@@ -260,10 +263,16 @@ export function ContextLensPanel({
   // preferred) so the inspector tracks a finalized synced row instead of
   // staying pinned to the stale snapshot captured at selection time. Fall back
   // to the frozen selection if it has aged out of the list.
-  const selectedRunEvent = selectedRun
-    ? (runs.find((event) => event.lens.lensId === selectedRun.lens.lensId) ??
-      selectedRun)
+  const selectedRunId = selectedRun?.event.lens.lensId;
+  const recentBot = selectedRunId
+    ? botShipByLensId.get(selectedRunId)
     : undefined;
+  const selectedRunEvent =
+    selectedRun &&
+    (!selectedRun.botShip || !recentBot || recentBot === selectedRun.botShip)
+      ? (runs.find((event) => event.lens.lensId === selectedRunId) ??
+        selectedRun.event)
+      : selectedRun?.event;
   // prefer the more authoritative of the live event and the synced lookup so a
   // stale in-flight live snapshot can't mask a finalized synced row
   const selectedDetail =
@@ -279,8 +288,13 @@ export function ContextLensPanel({
         : runs[0];
   const candidateId = candidate?.lens.lensId ?? '';
   const ownerBot =
-    (panelMode === 'selected' ? selectedMessage?.botShip : null) ??
+    selectedRun?.botShip ??
+    selectedMessage?.botShip ??
     botShipByLensId.get(candidateId);
+  // Capture the bot once if it first becomes known after a live run is selected.
+  if (selectedRun && !selectedRun.botShip && recentBot) {
+    setSelectedRun({ ...selectedRun, botShip: recentBot });
+  }
   const ownerRun = store.useContextLensRun({
     botShip: ownerBot ?? '',
     lensId: candidateId,
@@ -293,11 +307,23 @@ export function ContextLensPanel({
         .catch(() => {});
     }
   }, [candidateId, ownerBot, panelMode]);
-  const latest = useMemo(
-    () =>
-      withOwnerThinking(candidate, lensFromRunPayload(ownerRun.data?.payload)),
-    [candidate, ownerRun.data]
-  );
+  const ownerPayload =
+    ownerRun.data?.lensId === candidateId && ownerRun.data.botShip === ownerBot
+      ? ownerRun.data.payload
+      : undefined;
+  const latest = useMemo(() => {
+    if (!candidate) return undefined;
+    const lens = lensFromRunPayload(ownerPayload);
+    const progress = lens
+      ? preferred(candidate, {
+          seq: 0,
+          at: lens.updatedAt,
+          phase: 'sync',
+          lens,
+        })
+      : candidate;
+    return withOwnerThinking(progress, lens);
+  }, [candidate, ownerPayload]);
   const eventTrail = latest
     ? events.filter((event) => event.lens.lensId === latest.lens.lensId)
     : [];
@@ -325,7 +351,7 @@ export function ContextLensPanel({
   };
 
   const selectRun = (event: ContextLensEvent) => {
-    setSelectedRun(event);
+    setSelectedRun({ event, botShip: botShipByLensId.get(event.lens.lensId) });
     setRunHistoryOpen(false);
     onClearSelectedMessage?.();
   };
@@ -460,7 +486,7 @@ export function ContextLensPanel({
               </SizableText>
             </XStack>
           ) : null}
-          <CopyRawPayloadButton payload={latest} />
+          <CopyRawPayloadButton payload={ownerPayload ?? latest} />
         </XStack>
       </XStack>
 
@@ -475,7 +501,7 @@ export function ContextLensPanel({
       {panelMode === 'run' ? (
         <InspectingBanner
           label="Inspecting run"
-          value={selectedRun?.lens.lensId ?? ''}
+          value={selectedRunId ?? ''}
           onClear={followLatestRun}
         />
       ) : null}
@@ -502,16 +528,15 @@ export function ContextLensPanel({
             <RunSummary
               lens={latest.lens}
               phase={latest.phase}
-              onRetry={(() => {
-                const lensId = latest.lens.lensId;
-                const botShip =
-                  botShipByLensId.get(lensId) ??
-                  selectedMessage?.botShip ??
-                  null;
-                return botShip
-                  ? () => store.retryLensRun({ botShip, lensId })
-                  : undefined;
-              })()}
+              onRetry={
+                ownerBot
+                  ? () =>
+                      store.retryLensRun({
+                        botShip: ownerBot,
+                        lensId: latest.lens.lensId,
+                      })
+                  : undefined
+              }
             />
           ) : (
             <YStack

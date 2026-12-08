@@ -8,10 +8,8 @@ import { SizableText, XStack } from 'tamagui';
  * invisible; the raw envelope is what makes a run diffable against what the bot
  * actually reported.
  *
- * Takes `unknown` because the two surfaces hold different envelopes — the run
- * screen has the stored `{schemaVersion, lens}` record, the panel has the live
- * gateway event. Renders nothing without a payload, so callers can place it
- * unconditionally.
+ * Both run surfaces copy the stored envelope when available. A gateway-only
+ * panel can copy its live event until the owner's record arrives.
  */
 export function CopyRawPayloadButton({ payload }: { payload: unknown }) {
   const raw = useMemo(
