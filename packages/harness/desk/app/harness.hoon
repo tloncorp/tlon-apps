@@ -1893,6 +1893,20 @@
       ==
     ~
   `body.u.held
+::  +turn-context: the hand's reference .sid's turn carries, with the MCP
+::  servers that .tools, the request's effective grants, let it use. The
+::  list rides text already sent once per input, so it adds no message and
+::  leaves a provider's cached prefix alone; a turn without a reference, or
+::  whose reference has no room for the list, gets none, and its model uses
+::  the server ids already in the conversation or list_mcp_servers. Nothing
+::  is saved.
+::
+++  turn-context
+  |=  [sid=session-id:h tools=(list tool-grant:h)]
+  ^-  (unit @t)
+  =/  reference  (turn-reference sid)
+  ?~  reference  ~
+  (with-servers:hp reference (granted-servers:effects tools))
 ::  +images-refused: whether a provider refused the images of the input
 ::  .sid is running; that turn's later requests go without them.
 ::
@@ -4546,7 +4560,7 @@
         /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/[actor.source]/noun
       ==
     ?~  reference  references
-    ?:  (gth (met 3 u.reference) 12.288)  references
+    ?:  (gth (met 3 u.reference) reference-bytes:hp)  references
     (~(put by references) sid [id.input.event u.reference])
   =?  events  ?=(^ parsed-command)
     =/  view
@@ -5489,7 +5503,7 @@
     =.  sessions  (~(put by sessions) sid session)
     =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
     =.  tools.config.view  (execution-tools sid tools.config.view)
-    =/  reference  (turn-reference sid)
+    =/  reference  (turn-context sid tools.config.view)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
       (next:hs view (skills-visible sid skills) log.session reference)
@@ -5879,7 +5893,9 @@
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
   ^-  (unit [cards=(list card) =session:h])
   =/  view  (memory-view sid (replay log.session))
-  =/  reference  ?.(=(%turn kind) ~ (turn-reference sid))
+  =/  reference
+    ?.  =(%turn kind)  ~
+    (turn-context sid (execution-tools sid tools.config.view))
   =/  config  (zdr-floor (active:routing view req))
   =/  selected  (next-fallback sid view kind config reference)
   ?~  selected  ~
@@ -5888,6 +5904,7 @@
     ?:  =(%turn kind)  view(config config)
     ?~  lcm-plan.view  view(config config)
     (request:lcm-context view u.lcm-plan.view config)
+  =/  progress  (turn-progress sid log.session `req)
   =/  request-id  next-req.session
   =.  next-req.session  +(request-id)
   =^  cards  session
@@ -5896,10 +5913,12 @@
     %+  snoc  cards
     %:  tell:observe
       bowl  sid  %warn  'harness.inference.fallback'
-      :~  ['request' (numb:enjs:format req)]
-          ['next_request' (numb:enjs:format request-id)]
-          ['provider' %s (provider-for-url:hp url.config)]
-      ==
+      %+  weld
+        :~  ['request' (numb:enjs:format req)]
+            ['next_request' (numb:enjs:format request-id)]
+            ['provider' %s (provider-for-url:hp url.config)]
+        ==
+      (progress:observe progress)
     ==
   =/  checkpoint  (sham log.session)
   =?  cards  =(%compaction kind)
@@ -5921,8 +5940,10 @@
   ^-  [cards=(list card) =session:h routed=?]
   =/  view  (memory-view sid (replay log.session))
   =/  config  (active:routing view req)
+  =/  progress  (turn-progress sid log.session `req)
   =/  request-id  next-req.session
-  =^  cards  session  (issue-llm sid session %turn view(config config) (turn-reference sid))
+  =/  reference  (turn-context sid (execution-tools sid tools.config.view))
+  =^  cards  session  (issue-llm sid session %turn view(config config) reference)
   ::  A retry that was stopped has no request or route of its own.
   =/  routed=(unit config:h)
     ?.  ?=([[%llm-routed *] *] log.session)  ~
@@ -5931,10 +5952,12 @@
   :_  cards
   %:  tell:observe
     bowl  sid  %warn  'harness.inference.images-refused'
-    :~  ['request' (numb:enjs:format req)]
-        ['next_request' ?~(routed ~ (numb:enjs:format request-id))]
-        ['provider' %s (provider-for-url:hp url:(fall routed config))]
-    ==
+    %+  weld
+      :~  ['request' (numb:enjs:format req)]
+          ['next_request' ?~(routed ~ (numb:enjs:format request-id))]
+          ['provider' %s (provider-for-url:hp url:(fall routed config))]
+      ==
+    (progress:observe progress)
   ==
 ++  provider-key
   |=  provider=@t
@@ -6372,7 +6395,17 @@
   |-
   ^-  [(list card) session:h]
   ?~  events  [(flop reversed) session]
-  =.  reversed  (weld (event:observe bowl sid i.events log.session trace-resolver) reversed)
+  =/  told
+    %:  event:observe  bowl  sid  i.events  log.session  trace-resolver
+      |.
+      ::  An answer being recorded counts itself as a step.
+      %^  turn-progress  sid  [i.events log.session]
+      ?+  -.i.events  ~
+        %llm-failed  `req.i.events
+        %cancelled   req.i.events
+      ==
+    ==
+  =.  reversed  (weld told reversed)
   %=  $
     events  t.events
     log.session  [i.events log.session]
@@ -6382,6 +6415,26 @@
           %harness-update  !>(`update:h`[%event sid i.events])
       ==
   ==
+::  +turn-progress: what a record about .sid says of its turn, from .log,
+::  newest first: the model answers since the latest admitted input, whether
+::  they passed the step limit, and whether .sid is a schedule's run. A last
+::  step that failed or was cancelled has no answer to count, so a record of
+::  the request .ended is at the limit when that request was the last step.
+::
+++  turn-progress
+  |=  [sid=session-id:h log=(list event:h) ended=(unit @ud)]
+  ^-  [steps=@ud at-limit=? scheduled=?]
+  =/  steps  (steps-since-input:hl log)
+  =/  kind=(unit request-kind:h)
+    ?~  ended  ~
+    |-  ^-  (unit request-kind:h)
+    ?~  log  ~
+    ?:  ?=(?(%input-received %input-admitted) -.i.log)  ~
+    ?:  &(?=(%llm-requested -.i.log) =(u.ended req.i.log))  `kind.i.log
+    $(log t.log)
+  :+  steps
+    |((gth steps max-steps:hl) &(=(`%turn kind) =(max-steps:hl steps)))
+  ?=(^ (for-session:schedule-lib schedules sid))
 ::  +input-event: stamp the common admission envelope at the boundary. The
 ::  identifier is stable data in the event, not an index inferred by a client.
 ::
@@ -7261,10 +7314,14 @@
           ['inputSchema' (need (get:wire-json function 'parameters'))]
       ==
     %-  en:json:html
-    %^  select:tool-catalog
+    ::  A peer's discovery keeps summaries; its callers read definitions
+    ::  by name.
+    %:  select:tool-catalog
       (put:wire-json input 'ship' [%s (scot %p our.bowl)])
       [%a rows]
-    ''
+      ''
+      |
+    ==
   =/  result=(each @t @t)
     ?~(attempted [%| 'Invalid discovery arguments'] [%& u.attempted])
   [~[(peer-rpc-card src [%result id.message result])] state]

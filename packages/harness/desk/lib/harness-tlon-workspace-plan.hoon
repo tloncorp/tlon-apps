@@ -640,7 +640,7 @@
       :~  'Approved: the owner tapped Create on "'
           title.plan
           '". Make it now, exactly as the card listed, and nothing else:\0a'
-          '1. Run list_mcp_servers. If a server acts on your owner\'s account, call its create_group with title "'
+          '1. Check the MCP servers listed in your context, or run list_mcp_servers when none are listed. If a server acts on your owner\'s account, call its create_group with title "'
           title.plan
           '" and description "'
           description.plan
