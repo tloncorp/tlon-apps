@@ -99,6 +99,7 @@ export const DetailView = ({
       ) : undefined,
     [
       shouldShowThinkingState,
+      post.id,
       channel.id,
       channel.type,
       latestPost?.authorId,
