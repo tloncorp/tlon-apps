@@ -1,5 +1,5 @@
 ::  Tool discovery is a bounded index; exact definitions are read by name.
-::  With .inline, a page whose tools all have an inputSchema and whose full
+::  With .inline, a page whose tools all have an inputSchema object and whose full
 ::  definitions fit the page's byte bound carries them instead of summaries, so a small catalog needs no second
 ::  lookup; the page's rows, and so its paging, are the same either way.
 /+  w=harness-provider-wire
@@ -17,10 +17,10 @@
     ?:  =('' name)  (page (slag offset p.tools))
     (skim p.tools |=(tool=json =(name (str:w tool 'name'))))
   =/  rows  (scag (lent selected) (slag offset p.tools))
-  ::  A row without an inputSchema has no definition to call it from.
+  ::  A row without an inputSchema object has no definition to call it from.
   =/  defined=(list json)
     ?.  &(inline =('' name))  ~
-    ?.  (levy rows |=(tool=json ?=(^ (get:w tool 'inputSchema'))))  ~
+    ?.  (levy rows |=(tool=json ?=([~ %o *] (get:w tool 'inputSchema'))))  ~
     (turn rows definition)
   =/  full=?  &(?=(^ defined) (lte (rows-bytes defined) page-bytes))
   =?  selected  full  defined

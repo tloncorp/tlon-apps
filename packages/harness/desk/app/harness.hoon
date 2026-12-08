@@ -1896,9 +1896,10 @@
 ::  +turn-context: the hand's reference .sid's turn carries, with the MCP
 ::  servers that .tools, the request's effective grants, let it use. The
 ::  list rides text already sent once per input, so it adds no message and
-::  leaves a provider's cached prefix alone; a turn without a reference gets
-::  none, and its model uses the server ids already in the conversation or
-::  list_mcp_servers. Nothing is saved.
+::  leaves a provider's cached prefix alone; a turn without a reference, or
+::  whose reference has no room for the list, gets none, and its model uses
+::  the server ids already in the conversation or list_mcp_servers. Nothing
+::  is saved.
 ::
 ++  turn-context
   |=  [sid=session-id:h tools=(list tool-grant:h)]
@@ -4559,7 +4560,7 @@
         /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/[actor.source]/noun
       ==
     ?~  reference  references
-    ?:  (gth (met 3 u.reference) 12.288)  references
+    ?:  (gth (met 3 u.reference) reference-bytes:hp)  references
     (~(put by references) sid [id.input.event u.reference])
   =?  events  ?=(^ parsed-command)
     =/  view

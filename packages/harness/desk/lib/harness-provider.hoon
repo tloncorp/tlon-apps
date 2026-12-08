@@ -164,10 +164,15 @@
   ?.  =(%turn kind)  ~
   ?^  (route:runner url.config.view)  ~
   reference
+::  +reference-bytes: the most a turn's reference may hold. The head keeps
+::  no reference over it, and +with-servers adds no list that would pass it.
+::
+++  reference-bytes  12.288
 ::  +with-servers: a hand's .reference followed by the MCP servers the
 ::  turn's speaker may use, one per line. The reference is already sent once
 ::  per input, so the list adds no message and leaves a provider's cached
-::  prefix alone; with no reference, or no server, the request is as it was.
+::  prefix alone; with no reference, no server, or a list that would take
+::  the reference over +reference-bytes, the request is as it was.
 ::  Ids and names are whatever the owner configured, so each line is a JSON
 ::  object: a newline in a name stays inside its string.
 ::
@@ -185,7 +190,8 @@
     :~  '\0a{"id":'  (en:json:html s+id)
         ',"name":'  (en:json:html s+name)  '}'
     ==
-  `(rap 3 ~[u.reference '\0a\0a' listed])
+  =/  both=@t  (rap 3 ~[u.reference '\0a\0a' listed])
+  ?:((gth (met 3 both) reference-bytes) reference `both)
 ::  +identify: the operating ship heads each turn's instructions. The head
 ::  resolves it at dispatch, like credentials, so no snapshotted config,
 ::  owner edit or conversation text can replace it. Checkpoints keep their

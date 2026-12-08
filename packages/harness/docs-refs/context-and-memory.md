@@ -376,7 +376,8 @@ as it was. The head places it as a user message of its own just before
 recalled memory. After the reference, the same message lists the MCP servers
 the turn's speaker may use, one JSON object with `id` and `name` per line,
 computed for each request from the speaker's current grants and not saved; a
-turn without a reference has no list. The message counts toward the
+turn without a reference, or whose reference and list together would pass the
+reference's 12,288-byte limit, has no list. The message counts toward the
 request estimate as memory does: without
 reported usage it is encoded with the request; with matching reported usage
 the budget's margin covers a change in it. Checkpoint and memory requests carry
