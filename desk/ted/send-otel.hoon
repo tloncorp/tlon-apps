@@ -1,39 +1,8 @@
 ::  send-otel: submit an log event to open telemetry provider
 ::
 /-  spider
-/+  io=strandio, l=logs
+/+  io=strandio, l=logs, ot=log-otel
 ::
-=+  retry=3
-=+  retry-delay=~s5
-=+  endpoint='/v1/logs'
-::
-=>
-|%
-::  +json-val-to-attr: convert json value to otel attribute
-::
-++  json-val-to-attr
-  |=  val=json
-  ^-  json
-  =,  enjs:format
-  ?-  -.val
-    %s  (frond 'stringValue' s+p.val)
-    %n  (frond 'intValue' s+p.val)
-    %b  (frond 'boolValue' b+p.val)
-    %a  (frond 'arrayValue' a+(turn p.val json-val-to-attr))
-    %o  (frond 'kvlistValue' o+(~(run by p.val) json-val-to-attr))
-  ==
-::  +json-obj-to-attrs: convert flattened json object to otel attributes list
-::
-++  json-obj-to-attrs
-  |=  obf=(list (pair @t json))
-  ^-  (list json)
-  %+  turn  obf
-  |=  [key=@t val=json]
-  %-  pairs:enjs:format
-  :~  'key'^s+key
-      'value'^(json-val-to-attr val)
-  ==
---
 =,  strand=strand:spider
 ^-  thread:spider
 ::  args
@@ -62,46 +31,9 @@
 ;<  is-fake=?  bind:m  (scry:io ? %j /fake)
 =,  enjs:format
 ::
-=/  ship-id=json
-  =;  id=@t  s+id
-  ?.  is-fake
-    %+  rsh  [3 1]
-    (scot %p our.bowl)
-  (cat 3 'fake' (scot %p our.bowl))
-=/  timestamp=json
-  :-  %s
-  %-  crip
-  %-  (d-co:co 0)
-  ::  unix nanoseconds
-  (mul (unm:chrono:userlib -.log-item) 1.000.000)
-=/  resource=json
-  %-  frond
-  :-  'attributes'
-  :-  %a 
-  :~  %-  pairs
-      :~  'key'^s+'service.name'
-          'value'^(frond 'stringValue' s+(spat origin))
-      ==
-    ::
-      %-  pairs
-      :~  'key'^s+'service.namespace'
-          'value'^(frond 'stringValue' s+'urbit')
-      ==
-    ::  ship as a resource attribute, so collectors can promote it to a
-    ::  label without relying on k8s pod-label lookup. it stays a log
-    ::  attribute below for backwards compatibility.
-    ::
-      %-  pairs
-      :~  'key'^s+'ship'
-          'value'^(frond 'stringValue' ship-id)
-      ==
-      ::TODO per-agent criticality setting
-      :: %-  pairs
-      :: :~  'key'^'service.criticality'
-      ::     'value'^(frond 'stringValue' s+'medium')
-      :: ==
-    ::
-  ==
+=/  ship-id  (ship-label:ot our.bowl is-fake)
+=/  timestamp  (nanos:ot -.log-item)
+=/  resource  (resource:ot origin ship-id)
 =/  severity-number=json
   =/  =volume:l
     vol.event.log-item
@@ -154,7 +86,7 @@
         ==
     ==
     exception
-    (json-obj-to-attrs log-data)
+    (json-obj-to-attrs:ot log-data)
   ==
 =/  body=json
   ?:  ?=(%fail -.event.log-item)
@@ -200,31 +132,6 @@
           !=('' i.q.q.purl)
       ==
     otel
-  =.  q.purl  (rash endpoint apat:de-purl:html)
+  =.  q.purl  (rash '/v1/logs' apat:de-purl:html)
   (crip (en-purl:html purl))
-=/  =request:http
-  :*  %'POST'
-      request-url
-      ~['content-type'^'application/json']
-      `(as-octs:mimes:html (en:json:html logs))
-  ==
-::  retry loop
-::
-|-
-?:  =(0 retry)
-  (pure:m !>(~))
-;<  ~  bind:m  (send-request:io request)
-;<  =client-response:iris  bind:m  take-client-response:io
-::NOTE  this logic must be adjusted when %iris supports
-::      partial responses
-?>  ?=(%finished -.client-response)
-?:  =(200 status-code.response-header.client-response)
-  (pure:m !>(`client-response))
-=*  status-code  status-code.response-header.client-response
-%-  %-  slog 
-  :-  leaf+"otel request failed: status {<status-code>}"
-  =*  full-file  full-file.client-response
-  ?~  full-file  ~
-  ~[leaf+"otel-response:" `@t`q.data.u.full-file]
-;<  ~  bind:m  (sleep:io retry-delay)
-$(retry (dec retry))
+(post:ot request-url logs)

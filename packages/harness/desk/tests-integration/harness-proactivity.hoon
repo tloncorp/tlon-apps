@@ -1,12 +1,13 @@
 ::  Owner proactivity through the full head, driven by test-agent. ~nec
 ::  owns the bot; 'owner' is their DM, 'room' a channel and 'guest' another
 ::  ship's DM. No card is delivered.
-/-  l=logs, h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
+/-  h=harness, hh=harness-hand, t=harness-tlon, adapter=harness-adapter,
     pv=harness-proactivity, work=harness-workspace, renew=harness-oauth, *harness-store
 /+  *test-agent, policy=harness-defaults, hl=harness, ht=harness-tools, pa=harness-proactivity,
     j=harness-provider-wire
 /=  head  /app/harness
 /=  acp-test  /tests-integration/harness-acp
+/=  observed  /tests/harness-observe
 |%
 ++  t0  ~2026.3.11..19.30.00
 ++  owned
@@ -208,23 +209,32 @@
   ^-  sign-arvo
   =/  message  (pairs:enjs:format ~[['role' %s 'assistant'] ['content' %s text]])
   =/  choice  (pairs:enjs:format ~[['message' message] ['finish_reason' %s 'stop']])
-  =/  body  (en:json:html (pairs:enjs:format ~[['choices' %a ~[choice]]]))
+  (completion choice 23 7)
+++  completion
+  |=  [choice=json prompt=@ud completion=@ud]
+  ^-  sign-arvo
+  =/  usage
+    %-  pairs:enjs:format
+    :~  ['prompt_tokens' (numb:enjs:format prompt)]
+        ['completion_tokens' (numb:enjs:format completion)]
+    ==
+  =/  body  (en:json:html (pairs:enjs:format ~[['choices' %a ~[choice]] ['usage' usage]]))
   [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
-::  The review's own log entry among those of its turn.
+::  Identified log lines include a per-operation suffix.
+++  records
+  |=  [name=@t cards=(list card)]
+  ^-  (list (map @t json))
+  %+  murn  (told:observed cards)
+  |=  [line=@t fields=(map @t json)]
+  ?:(=(name (end [3 (met 3 name)] line)) `fields ~)
+++  record
+  |=  [name=@t cards=(list card)]
+  =/  matching  (records name cards)
+  ?>  ?=([* ~] matching)
+  i.matching
 ++  reviewed
   |=  cards=(list card)
-  ^-  log-data:l
-  =/  found
-    %+  murn  cards
-    |=  c=card
-    ^-  (unit log-data:l)
-    ?.  ?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] c)  ~
-    =/  entry  !<(a-log:l +127.c)
-    ?.  ?=(%log -.entry)  ~
-    ?.  (lien data.entry |=([key=@t *] =('wording' key)))  ~
-    `data.entry
-  ?>  ?=([* ~] found)
-  i.found
+  (record 'harness.proactive.reviewed' cards)
 ::  The newest tool result a model request carries.
 ++  tool-result
   |=  body=@t
@@ -253,8 +263,7 @@
   =/  message
     (pairs:enjs:format ~[['role' %s 'assistant'] ['content' %s ''] ['tool_calls' %a ~[call]]])
   =/  choice  (pairs:enjs:format ~[['message' message] ['finish_reason' %s 'tool_calls']])
-  =/  body  (en:json:html (pairs:enjs:format ~[['choices' %a ~[choice]]]))
-  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+  (completion choice 13 4)
 ::  An Anthropic answer that calls calculate, as +calls does on OpenRouter.
 ++  anthropic-calls
   ^-  sign-arvo
@@ -306,14 +315,14 @@
   ?>  ?=([* ~] decided)
   =/  data  (reviewed told)
   ;<  ~  bind:m
-    %+  ex-equal  !>((turn data |=([key=@t *] key)))
-    !>  ^-  (list @t)
-    :~  'src'  'session'  'outcome'  'wording'  'prompt_tokens'  'completion_tokens'
-        'tool_calls'  'cited'
-    ==
+    %+  ex-equal  !>(~(key by (~(del by data) 'reason')))
+    !>  %-  silt
+        ^-  (list @t)
+        :~  'src'  'session'  'outcome'  'wording'  'prompt_tokens'  'completion_tokens'
+            'tool_calls'  'cited'  'trigger'  'trace_id'  'delivery_trace_id'  'duration_ms'
+        ==
   ;<  ~  bind:m
-    %+  ex-equal  !>((find-sub:ht 'venue' (en:json:html (pairs:enjs:format data))))
-    !>(|)
+    (ex-equal !>((find-sub:ht 'venue' (en:json:html [%o data]))) !>(|))
   ;<  ~  bind:m  (ex-equal !>(wire.i.sent) !>(`wire`[%llm ~.~proactive ~.0 %turn ~]))
   ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Compare the two venue quotes' body.i.sent)) !>(&))
   =/  offers  |=(name=@t (find-sub:ht (rap 3 '"name":"' name '"' ~) body.i.sent))
@@ -350,6 +359,30 @@
     %+  ex-equal  !>(&)
     !>((lien told |=(c=card ?=([%give %fact [[%hand-events ~] ~] *] c))))
   (ex-equal !>(checks.counts.proactivity.after) !>(1))
+++  test-a-selected-review-links-its-execution-to-the-owner-dm-receipt
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  sent=(list card)  bind:m  (start reviewing scry)
+  =/  request  (snag 0 (requests sent))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s4))))
+  ;<  answered=(list card)  bind:m  (do-arvo wire.request (answer selection))
+  =/  data  (reviewed answered)
+  =/  root  (record 'harness.run.settled' answered)
+  ;<  ~  bind:m  (ex-equal !>((~(got by root) 'trigger')) !>(s+'proactive'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'trace_id')) !>((~(got by root) 'trace_id')))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'duration_ms')) !>((numb:enjs:format 4.000)))
+  ;<  after=current-state  bind:m  get-state
+  =/  effect  (snag 0 ~(tap in ~(key by outbox.hands.after)))
+  ;<  *  bind:m
+    (do-poke %harness-hand !>(`request:hh`['claim' [%claim 'tlon' effect 'harness-tlon']]))
+  ;<  receipts=(list card)  bind:m
+    %+  do-poke  %harness-hand
+    !>(`request:hh`['receipt' [%receipt-at 'tlon' effect 'harness-tlon' 1 %delivered 'post']])
+  =/  delivered  (record 'harness.delivery' receipts)
+  ;<  ~  bind:m  (ex-equal !>((~(got by delivered) 'delivery')) !>(s+'delivered'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'delivery_trace_id')) !>((~(got by delivered) 'trace_id')))
+  (ex-equal !>(=((~(got by root) 'trace_id') (~(got by delivered) 'trace_id'))) !>(|))
 ::  A ship upgraded with a conversation of this name keeps its whole turn.
 ++  test-an-existing-proactive-conversation-survives-the-hourly-check-and-settlement
   %-  eval-mare
@@ -433,7 +466,7 @@
   ;<  ~  bind:m  (ex-equal !>((find-sub:ht evidence (tool-result body.i.next))) !>(&))
   ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%selected))
   ;<  ~  bind:m
-    (ex-equal !>((~(get by (my (reviewed told))) 'tool_calls')) !>(`(unit json)``n+'1'))
+    (ex-equal !>((~(get by (reviewed told)) 'tool_calls')) !>(`(unit json)``n+'1'))
   (ex-equal !>(~(wyt by outbox.hands.after)) !>(1))
 ::  A review uses the owner's pinned DM model, even when the ship enabled
 ::  zero data retention after that conversation was created.
@@ -678,6 +711,10 @@
   ;<  caz=(list card)  bind:m  (start asleep scry)
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(~))
+  =/  skipped  (record 'harness.proactive.skipped' caz)
+  ;<  ~  bind:m  (ex-equal !>((~(got by skipped) 'reason')) !>(s+'quiet-hours'))
+  ;<  ~  bind:m  (ex-equal !>((~(has by skipped) 'trace_id')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((records 'harness.proactive.reviewed' caz)) !>(~))
   (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%quiet-hours 1]])))
 ::  A review still running at the next check is recorded as failed and its
 ::  turn is cancelled; the review that follows numbers its request after
@@ -689,25 +726,51 @@
   ;<  caz=(list card)  bind:m  (start reviewing scry)
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
+  ;<  tools=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'calculate' '{"operation":"sum","values":[2,2]}'))
+  =/  waiting  (snag 0 (requests tools))
   ;<  asked=current-state  bind:m  get-state
   =/  wake  (need schedule-wake.asked)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now wake)))
   ;<  later=(list card)  bind:m  (do-arvo /schedules/(scot %da wake) [%behn %wake ~])
   ;<  after=current-state  bind:m  get-state
-  ;<  late=(list card)  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  late=(list card)  bind:m  (do-arvo wire.waiting (answer selection))
   ;<  end=current-state  bind:m  get-state
   =/  decided  decisions.proactivity.after
   ?>  ?=([* ~] decided)
   =/  again  (requests later)
   ?>  ?=([* ~] again)
+  =/  data  (reviewed later)
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'outcome')) !>(s+'failed'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'reason')) !>(s+'timeout'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'prompt_tokens')) !>(n+'13'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'completion_tokens')) !>(n+'4'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'tool_calls')) !>(n+'1'))
+  ;<  ~  bind:m  (ex-equal !>((records 'harness.proactive.reviewed' late)) !>(~))
   ;<  ~  bind:m  (ex-equal !>(outcome.i.decided) !>(%failed))
   ;<  ~  bind:m  (ex-equal !>(reason.i.decided) !>('The review timed out.'))
   ;<  ~  bind:m
     %+  ex-equal  !>(&)
     !>((lien later |=(c=card ?=([%pass [%llm *] %arvo %i %cancel-request *] c))))
-  ;<  ~  bind:m  (ex-equal !>(wire.i.again) !>(`wire`[%llm ~.~proactive ~.1 %turn ~]))
+  ;<  ~  bind:m  (ex-equal !>(wire.i.again) !>(`wire`[%llm ~.~proactive ~.2 %turn ~]))
   ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.end) !>(decided))
-  (ex-equal !>(outbox.hands.end) !>(outbox:hands:reviewing))
+  ;<  ~  bind:m  (ex-equal !>(outbox.hands.end) !>(outbox:hands:reviewing))
+  ;<  finished=(list card)  bind:m  (do-arvo wire.i.again (answer quiet))
+  =/  trace
+    |=  [name=@t cards=(list card)]
+    (~(got by (record name cards)) 'trace_id')
+  =/  expired  (~(got by data) 'trace_id')
+  =/  replacement  (trace 'harness.run.stage.admitted' later)
+  ;<  ~  bind:m  (ex-equal !>(=(expired replacement)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((trace 'harness.model.attempt' tools)) !>(expired))
+  =/  cancelled  (record 'harness.model.attempt' later)
+  ;<  ~  bind:m  (ex-equal !>((~(got by cancelled) 'outcome')) !>(s+'cancelled'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by cancelled) 'trace_id')) !>(expired))
+  ;<  ~  bind:m  (ex-equal !>((trace 'harness.run.settled' later)) !>(expired))
+  ;<  ~  bind:m  (ex-equal !>((trace 'harness.run.stage.waiting_on_model' later)) !>(replacement))
+  ;<  ~  bind:m  (ex-equal !>((trace 'harness.model.attempt' finished)) !>(replacement))
+  ;<  ~  bind:m  (ex-equal !>((trace 'harness.run.settled' finished)) !>(replacement))
+  (ex-equal !>((trace 'harness.proactive.reviewed' finished)) !>(replacement))
 ::  The owner turns proactivity off while the model is working: the answer
 ::  decides nothing and posts nothing, and the conversation is gone.
 ++  test-turning-proactivity-off-mid-review-discards-its-answer
@@ -718,7 +781,12 @@
   =/  sent  (requests caz)
   ?>  ?=([* ~] sent)
   ;<  *  bind:m  (hear 'owner' '~nec' 'off' '/proactive off')
-  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  completed=(list card)  bind:m  (do-arvo wire.i.sent (answer selection))
+  =/  data  (reviewed completed)
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'outcome')) !>(s+'discarded'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'reason')) !>(s+'withdrawn'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'prompt_tokens')) !>(n+'23'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'completion_tokens')) !>(n+'7'))
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
   ;<  ~  bind:m
@@ -959,11 +1027,19 @@
   ?>  ?=([* ~] sent)
   =/  newer  (snoc dm ['~nec/~2026.03.11..19.00.00' ~nec ~2026.3.11..19.00.00 'Never mind.'])
   ;<  ~  bind:m  (set-scry-gate (scry-with newer))
-  ;<  *  bind:m  (do-arvo wire.i.sent (answer selection))
+  ;<  completed=(list card)  bind:m  (do-arvo wire.i.sent (answer selection))
+  =/  data  (reviewed completed)
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'outcome')) !>(s+'discarded'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'reason')) !>(s+'changed'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'prompt_tokens')) !>(n+'23'))
+  ;<  ~  bind:m  (ex-equal !>((~(got by data) 'completion_tokens')) !>(n+'7'))
+  ;<  ~  bind:m  (ex-equal !>((~(has by data) 'delivery_trace_id')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((records 'harness.proactive.skipped' completed)) !>(~))
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(decisions.proactivity.after) !>(~))
   ;<  ~  bind:m  (ex-equal !>(reviewed.proactivity.after) !>(~))
-  (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%changed 1]])))
+  ;<  ~  bind:m  (ex-equal !>(skips.counts.proactivity.after) !>(~))
+  (ex-equal !>(decisions.counts.proactivity.after) !>((my ~[[%discarded 1]])))
 ::  A reply of another shape selects nothing; /proactive shows why.
 ++  test-a-malformed-reply-is-recorded-as-invalid
   %-  eval-mare

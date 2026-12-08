@@ -5,6 +5,7 @@
 /=  head  /app/harness
 /=  fixture  /tests/harness-provider-continuation
 /=  guards  /tests/harness-failure
+/=  observed  /tests/harness-observe
 |%
 ::  Load saved state as ~zod; every scry answers %.n, as the old sandbox did.
 ::
@@ -201,17 +202,27 @@
 ++  to-the-limit
   =/  m  (mare ,http-card:renew)
   ^-  form:m
-  =/  saved=current-state  *current-state
-  =.  saved
-    %=  saved  defaults  limit-config  local-mcp-seen  1  sessions
-        (my ~[['fixture' [limit-log max-steps:hl]]])
-    ==
-  ;<  ~  bind:m  (setup ~2026.12.4 saved)
+  ;<  ~  bind:m  (limit-loaded limit-log max-steps:hl)
   ;<  ran=(list card)  bind:m
     (do-arvo limit-wire [%iris %http-response (chat-reply '' `'last')])
   =/  sent  (requests ran)
   ?>  ?=([* ~] sent)
   (pure:m i.sent)
+::  Load .log, whose next request is .next, as the fixture conversation on
+::  the limit's configuration.
+::
+++  limit-loaded
+  |=  [log=(list event:h) next=@ud]
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved=current-state  *current-state
+  =.  saved
+    %=  saved  defaults  limit-config  local-mcp-seen  1  sessions
+        (my ~[['fixture' [log next]]])
+    ==
+  ;<  ~  bind:m  (setup ~2026.12.4 saved)
+  ::  The logs agent is running, so the telemetry tests see its records.
+  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
 ::  Whether .c is a request at a turn's last step: no tool may be called and
 ::  the note comes last.
 ::
@@ -352,4 +363,165 @@
   ;<  log=(list event:h)  bind:m  fixture-log
   ;<  ~  bind:m  (ex-equal !>((lien log |=(e=event:h ?=(%halted -.e)))) !>(|))
   (ex-equal !>(expected) !>((outcome:hl (play:hl log))))
+::  Telemetry tells a turn that ended past the step limit from any other:
+::  the last step's answer is the 49th, and every record that ends the turn
+::  there says so. A last step that failed or was cancelled is at the limit
+::  with 48 answers; a compaction or a running tool after the 48th is not.
+::  Retry continues the count and a new input starts it again.
+::
+++  test-telemetry-tells-a-turn-that-ended-at-the-step-limit
+  ;:  weld
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  last=http-card:renew  bind:m  to-the-limit
+    ;<  done=(list card)  bind:m
+      (do-arvo wire.last [%iris %http-response (chat-reply 'Here is what I found.' ~)])
+    (ex-equal !>((progress-of:observed 'harness.turn.completed' done)) !>(~[[49 & |]]))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  last=http-card:renew  bind:m  to-the-limit
+    =/  cut=@t
+      'data: {"choices":[{"delta":{"content":"Partial"},"finish_reason":"length"}]}\0a\0adata: [DONE]\0a\0a'
+    ;<  done=(list card)  bind:m
+      %+  do-arvo  wire.last
+      [%iris %http-response [%finished [200 ~] `['text/event-stream' (as-octs:mimes:html cut)]]]
+    =/  records  (told:observed done)
+    ?>  ?=([* ~] records)
+    ;<  ~  bind:m  (ex-equal !>((~(got by fields.i.records) 'stop')) !>(`json`[%s 'length']))
+    (ex-equal !>((progress-of:observed 'harness.turn.completed' done)) !>(~[[49 & |]]))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  last=http-card:renew  bind:m  to-the-limit
+    ;<  halted=(list card)  bind:m
+      (do-arvo wire.last [%iris %http-response (chat-reply '' `'late')])
+    =/  names  (turn (told:observed halted) |=([name=@t *] name))
+    ;<  ~  bind:m  (ex-equal !>(names) !>(`(list @t)`~['harness.turn.halted']))
+    (ex-equal !>((progress-of:observed 'harness.turn.halted' halted)) !>(~[[49 & |]]))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  last=http-card:renew  bind:m  to-the-limit
+    ;<  halted=(list card)  bind:m  (do-arvo wire.last [%iris %http-response four-calls])
+    ;<  log=(list event:h)  bind:m  fixture-log
+    =/  reason  (outcome:hl (play:hl log))
+    ?>  ?=([~ %failure *] reason)
+    =/  guard  'loop guard: 4 tool calls'
+    ;<  ~  bind:m  (ex-equal !>((end [3 (met 3 guard)] reason.u.reason)) !>(guard))
+    (ex-equal !>((progress-of:observed 'harness.turn.halted' halted)) !>(~[[49 & |]]))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  last=http-card:renew  bind:m  to-the-limit
+    =/  down=client-response:iris
+      [%finished [500 ~] `['application/json' (as-octs:mimes:html '{"error":"down"}')]]
+    ;<  failed=(list card)  bind:m  (do-arvo wire.last [%iris %http-response down])
+    ;<  retried=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
+    =/  again  (snag 0 (requests retried))
+    ;<  done=(list card)  bind:m
+      (do-arvo wire.again [%iris %http-response (chat-reply 'Here is what I found.' ~)])
+    ;<  ~  bind:m
+      (ex-equal !>((progress-of:observed 'harness.inference.failed' failed)) !>(~[[48 & |]]))
+    (ex-equal !>((progress-of:observed 'harness.turn.completed' done)) !>(~[[49 & |]]))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  last=http-card:renew  bind:m  to-the-limit
+    ;<  cancelled=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'fixture']))
+    (ex-equal !>((progress-of:observed 'harness.turn.cancelled' cancelled)) !>(~[[48 & |]]))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (limit-loaded limit-log max-steps:hl)
+    ;<  ran=(list card)  bind:m  (do-arvo limit-wire [%iris %http-response fetch-call])
+    ;<  ~  bind:m  (ex-equal !>((requests ran)) !>(~))
+    ;<  cancelled=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'fixture']))
+    (ex-equal !>((progress-of:observed 'harness.turn.cancelled' cancelled)) !>(~[[48 | |]]))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (limit-loaded compacting-log +(max-steps:hl))
+    =/  down=client-response:iris
+      [%finished [500 ~] `['application/json' (as-octs:mimes:html '{"error":"down"}')]]
+    ;<  failed=(list card)  bind:m  (do-arvo compacting-wire [%iris %http-response down])
+    (ex-equal !>((progress-of:observed 'harness.compaction.failed' failed)) !>(~[[48 | |]]))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (limit-loaded compacting-log +(max-steps:hl))
+    ;<  cancelled=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'fixture']))
+    (ex-equal !>((progress-of:observed 'harness.turn.cancelled' cancelled)) !>(~[[48 | |]]))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  last=http-card:renew  bind:m  to-the-limit
+    ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%send 'fixture' 'Also check the date.']))
+    ;<  ran=(list card)  bind:m
+      (do-arvo wire.last [%iris %http-response (chat-reply '' `'after')])
+    =/  next  (snag 0 (requests ran))
+    ;<  done=(list card)  bind:m
+      (do-arvo wire.next [%iris %http-response (chat-reply 'It is the fourth.' ~)])
+    ::  Only conversation records carry progress; the tool's trace span does not.
+    =/  progressed
+      (skim (told:observed ran) |=([* fields=(map @t json)] (~(has by fields) 'steps')))
+    ;<  ~  bind:m  (ex-equal !>(progressed) !>(~))
+    (ex-equal !>((progress-of:observed 'harness.turn.completed' done)) !>(~[[2 | |]]))
+  ==
+::  The 48th answer with a deferred call, so its tool is still running and
+::  no last-step request is in flight.
+::
+++  fetch-call
+  ^-  client-response:iris
+  :*  %finished  [200 ~]  ~  'application/json'
+      %-  as-octs:mimes:html
+      '{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"fetch","type":"function","function":{"name":"http_fetch","arguments":"{\\"url\\":\\"https://example.com\\"}"}}]}}],"usage":{"prompt_tokens":4,"completion_tokens":2}}'
+  ==
+::  48 answers, each with its tool result, and a compaction request in
+::  flight rather than the last step.
+::
+++  compacting-log
+  ^-  (list event:h)
+  :*  [%llm-routed max-steps:hl limit-config]
+      [%llm-requested max-steps:hl %compaction]
+      %+  weld  (rounds:guards max-steps:hl 'current_time' 'ok')
+      `(list event:h)`~[[%config-replaced (pin:hl limit-config)]]
+  ==
+++  compacting-wire
+  ^-  wire
+  [%llm 'fixture' (scot %ud max-steps:hl) %compaction ~]
+::  An answer at the last step with four calls, all refused, so the failed
+::  calls guard is the one that halts the turn.
+::
+++  four-calls
+  ^-  client-response:iris
+  =/  call
+    |=  id=@t
+    %-  pairs:enjs:format
+    :~  ['id' %s id]
+        ['type' %s 'function']
+        ['function' (pairs:enjs:format ~[['name' %s 'current_time'] ['arguments' %s '{}']])]
+    ==
+  =/  message
+    %-  pairs:enjs:format
+    :~  ['role' %s 'assistant']
+        ['content' %s '']
+        ['tool_calls' %a (turn `(list @t)`~['a' 'b' 'c' 'd'] call)]
+    ==
+  =/  reply=json
+    %-  pairs:enjs:format
+    :~  ['choices' %a ~[(pairs:enjs:format ~[['finish_reason' %s 'tool_calls'] ['message' message]])]]
+        ['usage' (pairs:enjs:format ~[['prompt_tokens' (numb:enjs:format 4)] ['completion_tokens' (numb:enjs:format 2)]])]
+    ==
+  [%finished [200 ~] `['application/json' (as-octs:mimes:html (en:json:html reply))]]
 --

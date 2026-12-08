@@ -271,18 +271,31 @@ the desk builds and accepts exactly these.
 The head counts, and `/proactive` shows: owner messages in their private
 conversation, how many of them created a task (one message counts once,
 however many tasks it created), checks, skips by reason and decisions by
-outcome (`selected`, `quiet`, `invalid`, `failed`). `selected` means the
-message was handed to the DM's binding. A replayed message is one
-admission and counts once.
+outcome (`selected`, `quiet`, `invalid`, `failed`, `discarded`). A discarded
+review counts as work and leaves the owner’s decision history and holds
+untouched. `selected` means the message was handed to the DM's binding.
+A replayed message is one admission and counts once.
 
-Through the ship's log sink (`lib/harness-observe.hoon`) the head sends one
-content-free event per skip, `harness.proactive.skipped` with its `reason`,
-and one per decision, `harness.proactive.reviewed` with its `outcome`, the
-`wording` hash, `prompt_tokens` and `completion_tokens` summed over the
-turn's model requests as the provider reported them (0 when it did not),
-`tool_calls`, how many tool calls the turn made, and `cited`, the kinds of item the
-selection and holds cite (`dm`, `send`, `fact`, `task`, `post`). Neither
-carries message text, a task ID or a session name.
+On a ship exporting info-level logs through OTLP, Loki stores the reviewer’s
+events under `service_name="/gall/harness"`. A check that exits before
+starting a review emits `harness.proactive.skipped` with a bounded `reason`.
+A review that runs inference emits `harness.proactive.reviewed`. Its
+`trace_id` joins the decision to `harness.run.settled` with
+`trigger="proactive"` and to the model and tool spans in Tempo.
+
+The review event carries the `outcome`, `duration_ms`, the `wording` hash, reported
+`prompt_tokens` and `completion_tokens` across the review’s model requests,
+`tool_calls`, and `cited` evidence kinds (`dm`, `send`, `fact`, `task`,
+`post`). Discarded reviews and timeouts report the usage known at settlement.
+An outstanding request can consume tokens the provider never reports.
+In Loki, `cited` is structured metadata containing a JSON array such as
+`["dm"]`. The events omit message text, evidence IDs and session names.
+
+A `selected` review also carries `delivery_trace_id`. Look up that value
+as the `trace_id` on `harness.delivery` to see the requested send and its
+receipt. The [run health dashboard](development.md#turn-tracing-and-run-health)
+shows review outcomes and deliveries of selected messages. Choose a time
+range that covers both the selection and its receipt.
 
 ## Source
 

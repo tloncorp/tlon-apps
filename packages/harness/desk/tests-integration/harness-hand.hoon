@@ -189,7 +189,7 @@
           ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] path)
       ==
     `!>(`hand-authority:adapter`[& ~])
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(`(unit @t)`~)
+  ?:  ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)  `!>(`(unit @t)`~)
   `!>(|)
 ++  load
   |=  [saved=current-state scry=$-(path (unit vase))]
@@ -1985,7 +1985,7 @@
   |=  reference=(unit @t)
   |=  =path
   ^-  (unit vase)
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(reference)
+  ?:  ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)  `!>(reference)
   (lane-scry path)
 ::  The hand stopped. A read of its reference blocks, which fails the test.
 ::
@@ -2358,6 +2358,22 @@
   ;<  ~  bind:m  (ex-equal !>((lent (model-requests woke))) !>(1))
   ;<  ~  bind:m  (ex-equal !>((lent (model-requests again))) !>(0))
   (ex-equal !>((times woke window)) !>(0))
+::  Admitting a Tlon hand input passes its actor on the /context read.
+::
+++  test-admit-passes-actor-in-context-read
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  exact-actor
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %harness-tlon @ %context %room @ %'~bus' %noun ~] path)
+      `!>(`window)
+    ?:  ?=([%gx @ %harness-tlon @ %context *] path)  ~
+    (lane-scry path)
+  ;<  ~  bind:m  (load conversations exact-actor)
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  (ex-equal !>((times heard window)) !>(1))
 ::  A turn's held reference is dropped when its input settles, when the
 ::  turn is cancelled and when its conversation is deleted.
 ::
