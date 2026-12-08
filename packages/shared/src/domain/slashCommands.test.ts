@@ -222,9 +222,9 @@ describe('static command lists', () => {
         '/banned',
         '/unban',
         '/revoke',
+        '/owner-listen',
       ].sort()
     );
-    expect(tokens).not.toContain('/owner-listen');
     expect(tokens).not.toContain('/new');
   });
 

@@ -224,6 +224,7 @@ describe('rankSlashCommands', () => {
         '/banned',
         '/unban',
         '/revoke',
+        '/owner-listen',
       ]);
     });
   });
