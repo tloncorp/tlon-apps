@@ -671,3 +671,46 @@ class TestMCPEndpoint:
             assert doc.sections[0].text == "hello world"
 
         asyncio.run(run())
+
+
+def test_hosted_auth_checks_per_moon_proof(monkeypatch: pytest.MonkeyPatch) -> None:
+    import hashlib
+    import hmac
+
+    root = hashlib.sha256(b"tlon/doc-inspector-verifier:fixture-token").hexdigest()
+    monkeypatch.setenv("DOC_INSPECTOR_VERIFIER_TOKEN", root)
+    monkeypatch.setenv("DOC_INSPECTOR_PIONEER_ZONE", "internal.test.tlon.systems")
+    monkeypatch.setenv("DOC_INSPECTOR_TOKEN", "shared")
+    owner = "sampel-palnet"
+    codes = {f"pinser-botter-{owner}": "fixture-code", f"latter-bolden-{owner}": "other-code"}
+    calls = []
+    client_type = httpx.AsyncClient
+
+    def proof(moon: str) -> str:
+        return hashlib.sha256(f"tlon/browser-mcp\0{codes[moon]}".encode()).hexdigest()
+
+    def verify(req: httpx.Request) -> httpx.Response:
+        assert str(req.url) == f"https://internal.test.tlon.systems/v1/tlawn/ships/{owner}/verify-moon-key"
+        assert req.headers["authorization"] == "Basic eb8b2f68d3692b2ac5c836cc56564b1f910cd6eede63cdcc39f5a7843bd0a8ba"
+        body = json.loads(req.content)
+        calls.append(body)
+        if not hmac.compare_digest(body["key"], proof(body["moon"])):
+            return httpx.Response(403)
+        return httpx.Response(200, stream=httpx.ByteStream(json.dumps(
+            {"parent": owner, "moon": body["moon"]},
+        ).encode()))
+
+    monkeypatch.setattr(server.httpx, "AsyncClient", lambda **kw: client_type(transport=httpx.MockTransport(verify), **kw))
+    client = TestClient(server.app)
+    rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    a, b = codes
+    assert proof(a) == "519a5a50d87d394167e839d65e0443fa418926d7d1c2dc8b5bcbbff1ff3b759d"
+    for moon in codes:
+        headers = {"X-Tlon-Parent-Ship": owner, "X-Tlon-Ship": moon, "X-Api-Key": proof(moon)}
+        assert client.post("/mcp", headers=headers, json=rpc).status_code == 200
+    headers = {"X-Tlon-Parent-Ship": owner, "X-Tlon-Ship": b, "X-Api-Key": proof(a)}
+    assert client.post("/mcp", headers=headers, json=rpc).status_code == 401
+    assert client.post("/mcp", headers={"Authorization": "Bearer shared"}, json=rpc).status_code == 401
+    headers["X-Tlon-Parent-Ship"] = "attacker.example"
+    assert client.post("/mcp", headers=headers, json=rpc).status_code == 401
+    assert len(calls) == 3
