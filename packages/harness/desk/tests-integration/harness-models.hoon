@@ -1439,4 +1439,239 @@
   =/  reply  (cat 3 'Could not load models from openai: ' reason)
   ;<  ~  bind:m  (ex-exchange after 'source' '/models openai' reply)
   (ex-reported back "harness.models.catalog-failed" ~['openai' reason])
+::
+::  /model <id> from a hand, checked against the provider's catalog
+::
+++  router-catalog  'https://openrouter.ai/api/v1/models'
+::  The model settings .sid's conversation chose for itself.
+::
+++  chosen
+  |=  [saved=current-state sid=@t]
+  ^-  model-settings:h
+  (need model:config:(play:hl log:(~(got by sessions.saved) sid)))
+::  .who's /model .text in .sid fetches one catalog, from .url, and records
+::  and posts nothing until the catalog answers .response; then the reply.
+::
+++  checking
+  |=  [sid=@t who=@t text=@t url=@t response=client-response:iris]
+  =/  m  (mare ,[reply=@t saved=current-state cards=(list card)])
+  ^-  form:m
+  ;<  before=current-state  bind:m  get-state
+  ;<  asked=(list card)  bind:m  (hear sid who text text)
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  ~  bind:m  (ex-equal !>((starts url.request.r url)) !>(&))
+  ;<  fetching=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    (ex-equal !>(log:(~(got by sessions.fetching) sid)) !>(log:(~(got by sessions.before) sid)))
+  ;<  ~  bind:m  (ex-equal !>((posts fetching sid)) !>((posts before sid)))
+  ;<  back=(list card)  bind:m  (answer-with r response)
+  ;<  after=current-state  bind:m  get-state
+  =/  reply  (fall (last-reply after sid) '')
+  ;<  ~  bind:m  (ex-exchange after sid text reply)
+  (pure:m [reply after back])
+++  catalog-of
+  |=  ids=(list @t)
+  ^-  client-response:iris
+  (finished 200 (rows ids))
+++  test-a-listed-model-id-is-set-and-reported
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  text  '/model openrouter/openai/gpt-5.6-luna'
+  ;<  ~  bind:m  (start fixture)
+  ;<  got=[reply=@t saved=current-state cards=(list card)]  bind:m
+    (checking 'source' 'alice' text router-catalog (catalog-of ~['anthropic/claude-x' 'openai/gpt-5.6-luna']))
+  ;<  ~  bind:m  (ex-equal !>(reply.got) !>('Model set to: openrouter / openai/gpt-5.6-luna'))
+  ;<  ~  bind:m  (ex-equal !>(model:(chosen saved.got 'source')) !>('openai/gpt-5.6-luna'))
+  =/  reported  (skim (reports cards.got) |=([* n=tape *] =(n "harness.models.model-checked")))
+  ;<  ~  bind:m  (ex-equal !>((lent reported)) !>(1))
+  ?>  ?=(^ reported)
+  ;<  ~  bind:m  (ex-equal !>(vol.i.reported) !>(`volume:l`%info))
+  (ex-equal !>((lien data.i.reported |=([* j=json] =(j [%s 'listed'])))) !>(&))
+++  test-an-unlisted-model-id-is-refused-and-the-model-is-unchanged
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  =/  before  (chosen fixture 'source')
+  ;<  got=[reply=@t saved=current-state cards=(list card)]  bind:m
+    (checking 'source' 'alice' '/model gpt-unknown' router-catalog (catalog-of ~['openai/gpt-5.6-luna']))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(reply.got)
+    !>('openrouter has no model gpt-unknown. Send /models openrouter to list its models.')
+  =/  log  log:(~(got by sessions.saved.got) 'source')
+  ;<  ~  bind:m  (ex-equal !>(?=([[%command-completed *] [%input-received *] *] log)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((slag 2 log)) !>(log:(~(got by sessions:fixture) 'source')))
+  (ex-equal !>((chosen saved.got 'source')) !>(before))
+::  OpenRouter's ids keep their vendor, so a name without it is not one.
+::
+++  test-an-openrouter-model-named-without-its-vendor-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  got=[reply=@t saved=current-state cards=(list card)]  bind:m
+    %:  checking  'source'  'alice'  '/model openrouter/gpt-5.6-luna'  router-catalog
+      (catalog-of ~['openai/gpt-5.6-luna'])
+    ==
+  ;<  ~  bind:m
+    %+  ex-equal  !>(reply.got)
+    !>('openrouter has no model gpt-5.6-luna. Send /models openrouter to list its models.')
+  (ex-equal !>((chosen saved.got 'source')) !>((chosen fixture 'source')))
+++  test-a-provider-switch-checks-the-new-providers-catalog
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  got=[reply=@t saved=current-state cards=(list card)]  bind:m
+    (checking 'source' 'alice' '/model openai/gpt-a' openai-catalog (catalog-of ~['gpt-a']))
+  ;<  ~  bind:m  (ex-equal !>(reply.got) !>('Model set to: openai / gpt-a'))
+  ;<  ~  bind:m  (ex-equal !>(url:(chosen saved.got 'source')) !>(openai-url))
+  ;<  refused=[reply=@t saved=current-state cards=(list card)]  bind:m
+    (checking 'source' 'alice' '/model openrouter/gpt-a' router-catalog (catalog-of ~['openai/gpt-a']))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(reply.refused)
+    !>('openrouter has no model gpt-a. Send /models openrouter to list its models.')
+  (ex-equal !>(url:(chosen saved.refused 'source')) !>(openai-url))
+::  A catalog that cannot be read leaves the name unchecked; the change is
+::  made, says so, and the failure is reported.
+::
+++  ex-unchecked-after
+  |=  [response=client-response:iris reason=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  got=[reply=@t saved=current-state cards=(list card)]  bind:m
+    (checking 'source' 'alice' '/model openai/gpt-a' openai-catalog response)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(reply.got)
+    !>  %+  rap  3
+        :~  'Model set to: openai / gpt-a\0a'
+            'The name was not checked: the openai model list did not load ('  reason  ').'
+        ==
+  ;<  ~  bind:m  (ex-equal !>(model:(chosen saved.got 'source')) !>('gpt-a'))
+  (ex-reported cards.got "harness.models.catalog-failed" ~['openai' reason])
+++  test-a-failed-catalog-request-sets-the-model-and-says-it-was-not-checked
+  ;:  weld
+    %-  eval-mare
+    (ex-unchecked-after (finished 500 '{"error":"down"}') 'HTTP 500')
+  ::
+    %-  eval-mare
+    (ex-unchecked-after [%cancel ~] 'the request was cancelled')
+  ::
+    %-  eval-mare
+    (ex-unchecked-after (finished 200 'not json') 'the response was not a model catalog')
+  ==
+++  test-a-custom-endpoint-sets-the-model-at-once-and-says-it-was-not-checked
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start (on-route fixture 'source' custom-url))
+  %:  ex-at-once  'source'  'alice'  'model'  '/model vendor/other'
+    'Model set to: custom / vendor/other\0aThe name was not checked: custom models cannot be listed here.'
+  ==
+++  test-a-current-provider-without-a-credential-sets-the-model-unchecked
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start (keyed (my ~[['openai' 'fixture-openai-key']])))
+  %:  ex-at-once  'source'  'alice'  'model'  '/model gpt-a'
+    'Model set to: openrouter / gpt-a\0aThe name was not checked: openrouter is not connected.'
+  ==
+++  test-the-local-and-acp-clients-set-the-model-at-once-unchecked
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  note  '\0aThe name was not checked: this client cannot check model names.'
+  ;<  ~  bind:m  (start fixture)
+  ;<  local=(list card)  bind:m  (send 'local' '/model openai/gpt-a')
+  ;<  acp=(list card)  bind:m  (prompt 1 'local' '/model openai/gpt-b')
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((requests (weld local acp))) !>(`(list http-card:renew)`~))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((items-of after 'local'))
+    !>  ^-  (list item:h)
+        :~  [%user '/model openai/gpt-a']
+            [%assistant (cat 3 'Model set to: openai / gpt-a' note) ~]
+            [%user '/model openai/gpt-b\0a']
+            [%assistant (cat 3 'Model set to: openai / gpt-b' note) ~]
+        ==
+  (ex-equal !>(model:(chosen after 'local')) !>('gpt-b'))
+++  test-the-speakers-stop-during-the-check-drops-the-change
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'model' '/model openai/gpt-a')
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  *  bind:m  (hear 'source' 'alice' 'stop' '/stop')
+  ;<  back=(list card)  bind:m  (respond r 200 (rows ~['gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((said after 'source')) !>(~['/stop']))
+  ;<  ~  bind:m  (ex-equal !>((chosen after 'source')) !>((chosen fixture 'source')))
+  (ex-equal !>((model-reports back)) !>(~))
+++  test-a-change-whose-speaker-is-no-longer-the-owner-is-dropped
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  asked=(list card)  bind:m  (hear 'room' '~nec' 'model' '/model openai/gpt-a')
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  ~  bind:m  (set-scry-gate (owned-by ~bud))
+  ;<  *  bind:m  (respond r 200 (rows ~['gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((said after 'room')) !>(`(list @t)`~))
+  ;<  ~  bind:m  (ex-equal !>((posts after 'room')) !>(`(list @t)`~))
+  (ex-equal !>((chosen after 'room')) !>((chosen fixture 'room')))
+::  The OpenAI key is removed while its catalog loads: the change is refused
+::  as it would be now, though the catalog lists the model.
+::
+++  test-a-refusal-that-became-true-during-the-check-wins
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'model' '/model openai/gpt-a')
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  fetching=current-state  bind:m  get-state
+  =.  provider-keys.fetching  (~(del by provider-keys.fetching) 'openai')
+  ;<  =agent  bind:m  get-agent
+  ;<  *  bind:m  (do-load agent `!>(fetching))
+  ;<  *  bind:m  (respond r 200 (rows ~['gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  =/  refusal
+    %+  rap  3
+    :~  'Connect this provider before selecting its model: openai. '
+        'If this is an OpenRouter model ID copied from settings, send /model openrouter/openai/gpt-a'
+    ==
+  ;<  ~  bind:m  (ex-exchange after 'source' '/model openai/gpt-a' refusal)
+  (ex-equal !>((chosen after 'source')) !>((chosen fixture 'source')))
+::  The conversation moved to OpenAI while OpenRouter's catalog loaded, so
+::  OpenRouter's verdict does not decide an OpenAI name.
+::
+++  test-a-verdict-for-a-provider-the-conversation-left-does-not-decide
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'model' '/model gpt-a')
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  *  bind:m  (send 'source' '/model openai/gpt-b')
+  ;<  *  bind:m  (respond r 200 (rows ~['openai/gpt-c']))
+  ;<  after=current-state  bind:m  get-state
+  =/  reply
+    'Model set to: openai / gpt-a\0aThe name was not checked: the provider changed while its models loaded.'
+  ;<  ~  bind:m  (ex-exchange after 'source' '/model gpt-a' reply)
+  (ex-equal !>(model:(chosen after 'source')) !>('gpt-a'))
+++  test-model-default-show-and-list-make-no-request
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  default
+    (cat 3 'Using the default model, including later changes: ' (model-label:command default-config))
+  ;<  ~  bind:m  (start fixture)
+  ;<  ~  bind:m  (ex-at-once 'source' 'alice' 'default' '/model default' default)
+  ;<  shown=(list card)  bind:m  (hear 'source' 'alice' 'show' '/model')
+  ;<  listed=(list card)  bind:m  (hear 'source' 'alice' 'list' '/model list')
+  (ex-equal !>((requests (weld shown listed))) !>(`(list http-card:renew)`~))
 --
