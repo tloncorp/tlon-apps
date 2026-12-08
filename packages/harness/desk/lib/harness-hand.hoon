@@ -33,6 +33,15 @@
   |=  event=@t
   ^-  ?
   =(unaddressed-prefix (end [3 (met 3 unaddressed-prefix)] event))
+::  A reaction's event id starts with .reaction-prefix, inside
+::  .unaddressed-prefix: the bot may leave it unanswered too, and the head
+::  tells its model it is a reaction.
+::
+++  reaction-prefix  (cat 3 unaddressed-prefix 'reaction/')
+++  reacted
+  |=  event=@t
+  ^-  ?
+  =(reaction-prefix (end [3 (met 3 reaction-prefix)] event))
 ::  Harness queues a provider's model list, the reply to a /models command,
 ::  under an event id that starts with .models-prefix. Hand ingress refuses
 ::  actions that use it.

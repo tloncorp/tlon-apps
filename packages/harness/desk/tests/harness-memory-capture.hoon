@@ -1,7 +1,13 @@
 /-  m=harness-memory, h=harness, hh=harness-hand
-/+  *test, memory=harness-memory, capture=harness-memory-capture, policy=harness-defaults,
+/+  hs=harness-session, *test, memory=harness-memory, capture=harness-memory-capture, policy=harness-defaults,
     hp=harness-provider, hl=harness
 |%
+::  A replayed view as a request sees it; the logs here record complete
+::  configurations, so no defaults are filled in.
+++  replay
+  |=  log=(list event:h)
+  ^-  view:h
+  (resolve-view:hs (play:hl log) *config:h)
 ++  input
   |=  [id=@uv text=@t]
   ^-  event:h
@@ -13,12 +19,12 @@
       [%llm-routed 0 builtin-config:policy]
       [%llm-requested 0 %turn]
       (input 0v1 'Provisioning requires zero data retention.')
-      [%config-replaced builtin-config:policy]
+      [%config-replaced (pin:hl builtin-config:policy)]
   ==
 ++  queued
   =/  db  (prepare:memory everything:memory *state:m 'first' log:session)
   =.  db  db(enabled.dreaming.maintenance &, due.dreaming.maintenance `~2026.10.7)
-  =.  db  (enqueue:capture db 'first' session (play:hl log:session) ~2026.10.7)
+  =.  db  (enqueue:capture db 'first' session (replay log:session) ~2026.10.7)
   (dream:capture db ~2026.10.7)
 ++  pending
   ^-  pending:m
@@ -29,7 +35,7 @@
   '[{"name":"provisioning-privacy","revision":0,"text":"Provisioning requires zero data retention.","aliases":["privacy"],"general":false,"event":2,"quote":"zero data retention"}]'
 ++  test-completed-turn-is-queued-once-without-changing-the-transcript
   =/  db  queued
-  =/  again  (enqueue:capture db 'first' session (play:hl log:session) ~2026.10.7)
+  =/  again  (enqueue:capture db 'first' session (replay log:session) ~2026.10.7)
   ;:  weld
       (expect-eq !>(db) !>(again))
       (expect-eq !>(1) !>(next.db))
@@ -129,7 +135,7 @@
 ++  test-disabled-turns-advance-the-cursor-without-retaining-capture-jobs
   =/  db  (prepare:memory everything:memory *state:m 'first' log:session)
   =.  db  db(disabled (silt ~['first']))
-  =/  off  (enqueue:capture db 'first' session (play:hl log:session) ~2026.10.7)
+  =/  off  (enqueue:capture db 'first' session (replay log:session) ~2026.10.7)
   ;:  weld
       (expect-eq !>(log:session) !>((~(got by cursors.off) 'first')))
       (expect-eq !>(~) !>(jobs.off))
@@ -160,7 +166,7 @@
         :*  %command-completed  0v0  'memory'
             'Shared memory is off for this conversation and its subagents.'
         ==
-        [%config-replaced builtin-config:policy]
+        [%config-replaced (pin:hl builtin-config:policy)]
     ==
   =/  captured
     (compact:capture everything:memory *state:m 'first' 9 [log 10] ~[1 2 3 4 5 6] builtin-config:policy ~2026.10.7)
@@ -214,7 +220,7 @@
 ++  propose
   |=  [all=? from=@t to=@t]
   ^-  (each state:m @t)
-  =/  =reach:memory  [all to places ~ nobody:memory]
+  =/  =reach:memory  [all to places ~ nobody:memory ?:(all all-channels:memory no-channels:memory)]
   =/  saved
     %:  save:memory
       everything:memory  *state:m  'standup'  0

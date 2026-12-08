@@ -30,7 +30,7 @@
 ++  idle
   |=  cfg=config:h
   ^-  session:h
-  [~[[%config-replaced cfg]] 1]
+  [~[[%config-replaced (pin:hl cfg)]] 1]
 ++  fixture
   ^-  current-state
   =/  saved  *current-state
@@ -82,6 +82,8 @@
   ^-  (unit vase)
   =/  parts=(list @ta)  path
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] parts)  `!>(&)
+  ::  Telemetry is emitted only while the ship's log agent runs.
+  ?:  ?=([%gu @ %logs @ %$ ~] parts)  `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] parts)
     `!>(`peer-trust:t`[[& `owner ~ %mentions ~ ~ ~ ~] |])
   ?:  ?|  ?=([%gx @ %harness-tlon @ %authority @ %noun ~] parts)
@@ -405,7 +407,7 @@
   ;<  ~  bind:m  (ex-at-once 'room' '~nec' 'list' '/model list' want)
   ;<  after=current-state  bind:m  get-state
   %+  ex-equal
-    !>(model:config:(play:hl log:(~(got by sessions.after) 'room')))
+    !>(model:(fill:hl config:(play:hl log:(~(got by sessions.after) 'room')) defaults.after))
   !>(model:default-config)
 ++  test-help-lists-models
   %-  eval-mare
@@ -1067,7 +1069,7 @@
   ;<  r=http-card:renew  bind:m  (one asked)
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%delete 'source']))
   ;<  *  bind:m
-    (do-poke %harness-action !>(`action:h`[%new 'source' default-config ~s30]))
+    (do-poke %harness-action !>(`action:h`[%new 'source' (pin:hl default-config)]))
   ;<  *  bind:m  (respond r 200 (rows ~['gpt-a']))
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) 'source')) !>(&))
@@ -1160,8 +1162,8 @@
   =.  provider-keys.s  (my ~[['openai' 'fixture-openai-key']])
   =.  sessions.s
     %-  my
-    :~  ['source' [~[[%config-replaced defaults.s]] 1]]
-        ['schedule-0v1' [~[[%config-replaced defaults.s]] 2]]
+    :~  ['source' [~[[%config-replaced (pin:hl defaults.s)]] 1]]
+        ['schedule-0v1' [~[[%config-replaced (pin:hl defaults.s)]] 2]]
     ==
   =.  bindings.hands.s
     %-  my

@@ -58,12 +58,15 @@ test('Tlon starts listening on install without overriding saved enable choices',
   const init = agent.split('++  on-init\n')[1].split('\n++  on-save')[0]
   assert.match(init, /policy \[& ~ ~ %mentions ~ ~ ~ ~\]/)
   assert.match(agent, /^\s+due  expire-approvals:cor$/m)
-  assert.match(init, /initialize-owner:cor[\s\S]+abet:boot:refresh-peers:due/)
+  assert.match(init, /\[%pass \/boot %arvo %b %wait \+\(now\.bowl\)\]/)
   const reload = agent.split('++  on-load\n')[1].split('\n++  on-poke')[0]
   assert.doesNotMatch(reload, /policy \[|enabled\.policy\s+&/)
+  assert.match(reload, /\[%pass \/boot %arvo %b %wait \+\(now\.bowl\)\]/)
+  const arvo = agent.split('++  on-arvo\n')[1].split('\n++  on-fail')[0]
+  assert.match(arvo, /\[%boot ~\][\s\S]+initialize-owner:cor[\s\S]+abet:boot:refresh-peers:cor/)
   const boot = agent.split('++  boot\n')[1].split('\n++  watch-head')[0]
   assert.match(boot, /\?\.  enabled\.policy  cor/)
-  assert.match(boot, /watch-head[\s\S]+%activity\] %watch \/v4/)
+  assert.match(boot, /watch-head[\s\S]+%activity\] %watch \/v6/)
 })
 
 test('default native tests do not construct full Gall agents', async () => {
@@ -316,7 +319,10 @@ test('prompt cords escape newlines, not literal backslashes', async () => {
   }
   const adapter = await readFile(new URL('../desk/app/harness-tlon.hoon', import.meta.url), 'utf8')
   const start = adapter.split('++  start-route\n')[1].split('\n++  ')[0]
-  assert.match(start, /system\.config\n\s+'\\0a\\0aThis session is a Tlon conversation '/)
+  assert.match(start, /'This session is a Tlon conversation '/)
+  const session = await readFile(new URL('../desk/lib/harness-session.hoon', import.meta.url), 'utf8')
+  assert.match(session, /\+\+  legacy-hand-marker  '\\0a\\0aThis session is a Tlon conversation '/)
+  assert.match(session, /\(rap 3 a '\\0a\\0a' b ~\)/)
 })
 test('Harness CI triggers on exactly the Tlon files the desk compiles against', async () => {
   const deps = await readFile(new URL('../desk-deps.yaml', import.meta.url), 'utf8')

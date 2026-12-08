@@ -23,7 +23,7 @@
     local-mcp-seen  1
     provider-keys  (my ~[['openrouter' 'fixture-key']])
     sessions  %-  my
-              ~[['first' [~[[%config-replaced cfg]] 0]] ['second' [~[[%config-replaced cfg]] 0]]]
+              ~[['first' [~[[%config-replaced (pin:hl cfg)]] 0]] ['second' [~[[%config-replaced (pin:hl cfg)]] 0]]]
   ==
 ++  response
   |=  text=@t
@@ -167,6 +167,34 @@
   ;<  ~  bind:m
     (ex-equal !>((str:j record 'text')) !>('Provisioning requires privacy.'))
   (ex-equal !>(?=(^ found)) !>(&))
+::  A capture job made with zero data retention off, and a summary model
+::  chosen with it off, still get it when the default requires it by the
+::  time the job runs.
+::
+++  test-capture-carries-zdr-the-default-turned-on-after-the-turn
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  initial  fixture
+  =/  cfg  defaults.initial(zdr |)
+  =.  defaults.initial  cfg
+  =.  summary-models.initial  [`cfg(model 'compaction-fixture') `cfg(model 'lcm-fixture')]
+  =.  sessions.initial
+    (my ~[['first' [~[[%config-replaced (pin:hl cfg)]] 0]] ['second' [~[[%config-replaced (pin:hl cfg)]] 0]]])
+  ;<  ~  bind:m  (setup initial)
+  ;<  [sent=(list card) *]  bind:m  (do-turn 'Provisioning requires privacy.' 'Understood.')
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults cfg(zdr &)]))
+  ;<  working=(list card)  bind:m  do-wake
+  =/  provider
+    |=  c=http-card:renew
+    =/  body  (need (de:json:html q:(need body.request.c)))
+    ?>  ?=(%o -.body)
+    (~(get by p.body) 'provider')
+  =/  extraction  (snag 0 (requests working))
+  ;<  ~  bind:m  (ex-equal !>((snag 3 wire.extraction)) !>(%memory))
+  ;<  ~  bind:m  (ex-equal !>((provider (snag 0 (requests sent)))) !>(`(unit json)`~))
+  %+  ex-equal  !>((provider extraction))
+  !>(`(unit json)`[~ (need (de:json:html '{"zdr":true,"data_collection":"deny"}'))])
 ++  test-reload-timeout-and-late-responses-preserve-the-conversation
   (eval-mare timeout)
 ++  timeout
@@ -216,7 +244,7 @@
   =/  initial  fixture
   =/  cfg  defaults.initial
   =/  log=(list event:h)
-    :~  [%config-replaced cfg]
+    :~  [%config-replaced (pin:hl cfg)]
         :-  %input-received
         :*  0v1  [%poke ~zod]  `~zod  ~  ~2026.10.7
             [%user 'Provisioning requires privacy. Keep this constraint for future projects.']

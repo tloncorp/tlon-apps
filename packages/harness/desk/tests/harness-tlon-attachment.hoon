@@ -168,4 +168,22 @@
     (expect-eq !>('[File: x (1 B)]') !>((at 'https://user:pw@a.example/f')))
     (expect-eq !>('[File: x (1 B) - http://a.example/f]') !>((at 'http://a.example/f')))
   ==
+++  test-text-with-blob-joins-story-and-heard-attachments
+  =/  file
+    %-  pairs:enjs:format
+    :~  ['type' %s 'file']  ['version' %n '1']  ['fileUri' %s 'https://a.example/r.pdf']
+        ['mimeType' %s 'application/pdf']  ['name' %s 'report.pdf']  ['size' %n '1572864']
+    ==
+  =/  line  '[File: report.pdf (application/pdf, 1.5 MB) - https://a.example/r.pdf]'
+  ;:  weld
+    %+  expect-eq
+      !>((rap 3 'See attached\0a' line ~))
+    !>((text-with-blob:attachment ~[[%inline ~['See attached']]] (blob ~[file])))
+    %+  expect-eq
+      !>(line)
+    !>((text-with-blob:attachment ~ (blob ~[file])))
+    %+  expect-eq
+      !>('Plain only')
+    !>((text-with-blob:attachment ~[[%inline ~['Plain only']]] ~))
+  ==
 --

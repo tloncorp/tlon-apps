@@ -181,9 +181,12 @@ scheduled prompt's turn settles silent, or when a Tlon turn on a channel message
 heard without a mention settles silent or fails, or for a `/models <provider>`
 command, whose list is published for its own later `models/` input. That observation still reaches a
 terminal phase; do not wait for its publication. Kinds are `reply`, `failure`, or
-`cancelled`. Failures expose a generic message, not internal diagnostics. A turn
-the loop guard halts, after four failing tool results in a row or 24 assistant
-turns since its input, is a `failure` whose message asks for a new message.
+`cancelled`. Failures expose a generic message, not internal diagnostics. After
+48 assistant turns since its input, a turn is asked once more for a final answer
+without tools, and that answer is its `reply`. A turn the loop guard halts, after
+four failing tool results in a row or when that final answer calls a tool anyway,
+is a `failure` whose message asks for a new message. On a connected runner the
+final request stops Harness's tools, not the coding agent's own.
 
 The outbox is unordered. For chat delivery, match `inputId` to chronological
 session entries and send one publication at a time per destination. Adapters

@@ -32,7 +32,7 @@ fi
 
 # The ship installs both desks from their build output, through /repo.
 echo "Building the desks"
-{ just build && just --justfile mcp/justfile build; } ||
+{ just heavy="${HEAVY:-false}" build && just --justfile mcp/justfile build; } ||
   { echo "Failed to build the desks"; exit 1; }
 build_image || { echo "Failed to build the fake ship image"; exit 1; }
 start_net || { echo "Failed to start container $net"; exit 1; }
@@ -48,6 +48,12 @@ then
   echo "~$ship already has a pier in volume $volume; start it with" \
     "$runtime start $container, or remove its network with just fake-remove"
   exit 1
+fi
+
+if pier_cache_enabled
+then
+  ensure_base_pier "$ship" && seed_pier_from_cache "$ship" ||
+    { echo "Failed to prepare cached base pier for ~$ship"; exit 1; }
 fi
 
 # Fake ships reach each other on default ports derived from their names.

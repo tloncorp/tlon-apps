@@ -13,7 +13,8 @@ type Props = NativeStackScreenProps<
 >;
 
 export function ManageChannelsScreen(props: Props) {
-  const { groupId, fromChatDetails, createdRoleId } = props.route.params;
+  const { groupId, fromChatDetails, createdRoleId, createChannel } =
+    props.route.params;
   const { navigation } = props;
 
   const {
@@ -68,6 +69,7 @@ export function ManageChannelsScreen(props: Props) {
       updateNavSection={updateNavSection}
       updateGroupNavigation={updateGroupNavigation}
       createdRoleId={createdRoleId}
+      createChannel={createChannel}
     />
   );
 }

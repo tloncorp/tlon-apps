@@ -57,6 +57,41 @@
       wake=(unit @da)
       error=@t
   ==
+::  Version 8 added group invite requests and tracked in-flight %groups answers.
++$  state-8
+  $:  %8
+      =approvals
+      automation=automation
+      browser-entries=(map @uv browser-entry)
+      lens=lens-sync
+      owner-initialized=@ud
+      sibling-moon-owners=$~(| ?)
+      sibling-owner-after=@da
+      activity-through=@da
+      catching-up=$~(| ?)
+      identities=(map destination @t)
+      routes=(map @t route)
+      cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
+      channel-after=@da
+      channel-cuts=(map nest:c @da)
+      uploads=(map @uv upload)
+      last-sent=@da
+      tool-receipts=(map @uv tool-receipt)
+      computing=(map path presence-lease)
+      policy=policy
+      epoch=@ud
+      after=@da
+      lanes=(map @t lane)
+      jobs=(map @uv job)
+      deliveries=(map @uv delivery)
+      notices=(list notice)
+      next-notice=@ud
+      listeners=(set @t)
+      watching=?
+      wake=(unit @da)
+      error=@t
+  ==
 ::  Version 7 added approval requests, each for a ship's access in a place.
 +$  approval-7  [who=@p =place at=@da]
 +$  approvals-7  [by-id=(map @t approval-7) by-place=(map [@p place] @t)]
@@ -278,21 +313,37 @@
   ==
 ::  Each saved version steps forward one version at a time: a %3 through
 ::  +three-to-four, every %4 through +four-to-five, every %5 through
-::  +five-to-six, every %6 through +six-to-seven, then every %7 through
-::  +seven-to-eight.
+::  +five-to-six, every %6 through +six-to-seven, every %7 through
+::  +seven-to-eight, then every %8 through +eight-to-nine.
 ::
 ++  load
   |=  old=vase
-  ^-  state-8
+  ^-  state-9
+  =/  loaded  (load-saved old)
+  ::  run_js and its %code grant are gone. A trusted ship's saved grant
+  ::  would fail the tool check of every later policy save, and a lane's
+  ::  would pass to guests now that it is no longer the owner's alone.
+  =/  drop
+    |=(tools=(list tool-grant:h) (skip tools |=(grant=tool-grant:h =(%code grant))))
+  %=  loaded
+    trusted.policy  (~(run by trusted.policy.loaded) drop)
+    lanes  (~(run by lanes.loaded) |=(=lane lane(tools (drop tools.lane))))
+  ==
+++  load-saved
+  |=  old=vase
+  ^-  state-9
   ?>  ?=(^ q.old)
-  ?:  =(%8 -.q.old)  !<(state-8 old)
-  =/  seven=state-7
-    ?:  =(%7 -.q.old)  !<(state-7 old)
-    ?:  =(%6 -.q.old)  (six-to-seven !<(state-6 old))
-    ?:  =(%5 -.q.old)  (six-to-seven (five-to-six !<(state-5 old)))
-    ?:  =(%4 -.q.old)  (six-to-seven (five-to-six (four-to-five !<(state-4 old))))
-    (six-to-seven (five-to-six (four-to-five (three-to-four (three old)))))
-  (seven-to-eight seven)
+  ?:  =(%9 -.q.old)  !<(state-9 old)
+  =/  eight=state-8
+    ?:  =(%8 -.q.old)  !<(state-8 old)
+    =/  seven=state-7
+      ?:  =(%7 -.q.old)  !<(state-7 old)
+      ?:  =(%6 -.q.old)  (six-to-seven !<(state-6 old))
+      ?:  =(%5 -.q.old)  (six-to-seven (five-to-six !<(state-5 old)))
+      ?:  =(%4 -.q.old)  (six-to-seven (five-to-six (four-to-five !<(state-4 old))))
+      (six-to-seven (five-to-six (four-to-five (three-to-four (three old)))))
+    (seven-to-eight seven)
+  (eight-to-nine eight)
 ::  Ready routes of conversations +two-to-three drops. Their bindings may
 ::  still hold queued input, so the caller disables them and fences their
 ::  sessions.
@@ -301,7 +352,7 @@
   |=  old=vase
   ^-  (list [sid=@t binding=@t])
   ?>  ?=(^ q.old)
-  ?:  ?=(?(%3 %4 %5 %6 %7 %8) -.q.old)  ~
+  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9) -.q.old)  ~
   =/  saved  (two old)
   %+  murn  ~(tap by lanes.saved)
   |=  [sid=@t lane=lane-2]
@@ -429,6 +480,12 @@
       |=([[who=@p =place] id=@t] [[who %place place] id])
     ~
   [%8 approvals +>.old]
+::  Held conversation cursors start empty; everything else is kept as saved.
+::
+++  eight-to-nine
+  |=  old=state-8
+  ^-  state-9
+  [%9 ~ +.old]
 ::
 ++  zero-to-one
   |=  saved=state-0

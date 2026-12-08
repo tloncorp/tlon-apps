@@ -56,8 +56,8 @@ Its grant selects tools, model, token budget, and shared skills:
 Unlisted non-owners are refused. Explicit grants and live Tlon trust determine
 access. New requests use current grants; running requests can lose access but
 cannot gain newly added tools. A peer other than the owner is never offered
-`tlon` or `run_js`, and its calls to either are refused; a grant that lists
-`tlon` or `code` for it is accepted and has no effect.
+`tlon`, and its calls to it are refused; a grant that lists `tlon` for it is
+accepted and has no effect.
 A ship cannot be its own peer, even when it is the owner or is listed as a
 peer or trusted ship.
 
@@ -66,8 +66,9 @@ peer or trusted ship.
 **Settings → Peers → Owner · full admin** edits the single owner identity shared
 with Tlon, even when Tlon replies are disabled. Owners can use `harness_admin`
 for Harness configuration, credentials, skills, permissions, and conversations.
-The tool routes through the existing ACP administrative handlers. It does not
-grant administration of the Earth host operating system.
+The tool routes through the existing ACP administrative handlers, and its
+calls are validated before dispatch. It does not grant administration of the
+Earth host operating system.
 
 Only authenticated direct owner peer requests and live owner DM lanes gain
 remote administrative provenance. Channel posts, schedules, rehearsal work,

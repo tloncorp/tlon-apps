@@ -81,13 +81,13 @@ try {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve)); await client.start()
   originals = { defaults: await client.call('harness/defaults'), policy: (await client.call('harness/tlon')).policy }
   const url = `http://127.0.0.1:${server.address().port}`
-  await client.call('harness/defaults/configure', { config: { ...originals.defaults, key: '', url, model: 'fixture', headers: [], tools: [] } })
+  await client.call('harness/defaults/configure', { config: { ...originals.defaults, key: '', url, model: 'fixture', headers: [], 'max-context': 100000, tools: [] } })
 
   // As the owner, the peer changes its DM's memory and model.
   await owner(peer)
   await command(`/memory ${name}`, /No matching shared memories/)
   dm.originalConfig = await client.call('harness/session/config', { sessionId: dm.sid })
-  await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url, model: 'fixture', headers: [], tools: [] } })
+  await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url, model: 'fixture', headers: [], 'max-context': 100000, tools: [] } })
   assert.equal(await command(`/remember ${name} ${marker}-owner`, /Memory saved/), 1)
   assert.equal(await command('/model owner-model', /Model set to: .*owner-model/), 0)
   assert.equal(await model(), 'owner-model')
@@ -97,7 +97,7 @@ try {
   assert.equal(await command('/model openai/owner-model', /Model set to: openai \/ owner-model/), 0)
   assert.equal(await route(), 'https://api.openai.com/v1/responses')
   assert.equal(await command('/models', /Connected providers:.*openai \(current\)/), 0)
-  await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url, model: 'owner-model', headers: [], tools: [] } })
+  await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url, model: 'owner-model', headers: [], 'max-context': 100000, tools: [] } })
   console.log('PASS the owner remembers and changes the model in its DM')
 
   // With only a DM grant, the same commands change nothing.

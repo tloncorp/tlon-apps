@@ -100,18 +100,28 @@
     !>((lien emitted |=(c=card ?=([%pass * %agent * %poke %notes-action-1 *] c))))
   !>(|)
 ::  The reload clears the saved wakes and runner streams, then re-arms each
-::  wake from the populated work: the parked runner job, the queued corpus
-::  scope and the pending memory capture. The active schedule is checked a
-::  tick later, once every agent on the desk has loaded.
+::  wake from the populated work: the queued corpus scope and pending memory
+::  capture, plus one-tick wakes for the parked runner job and active schedule
+::  so both run once every agent on the desk has loaded.
 ++  test-reload-keeps-populated-state
+  (expect-populated-reload !>(populated:up) expected-current:up)
+::  A save from before corpus records gained tool names and scope stats
+::  reloads with its scopes queued for rebuild and every other field intact.
+++  test-the-corpus-update-keeps-populated-state
+  (expect-populated-reload !>(head-4:up) expected-4:up)
+::  A save from before model settings became optional reloads as the
+::  corpus update does, its parked runner job included.
+++  test-the-model-settings-update-keeps-populated-state
+  (expect-populated-reload !>(populated-1:up) expected-4:up)
+++  expect-populated-reload
+  |=  [saved=vase e=current-state]
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  now=@da  ~2026.11.15
-  =/  e  expected-current:up
   =.  registry.runners.e
     (~(run by registry.runners.e) |=(r=runner:runner r(stream ~)))
-  =.  wake.runners.e  `(add now ~s15)
+  =.  wake.runners.e  `+(now)
   =.  schedule-wake.e  `+(now)
   =.  corpus-wake.e  `(add now (div ~s1 10))
   =.  wake.knowledge.e  `(add now ~s1)
@@ -119,7 +129,7 @@
   =.  barrier.knowledge.e  +(barrier.knowledge.e)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
   ;<  ~  bind:m  live-only
-  ;<  *  bind:m  (do-load head `!>(populated:up))
-  ;<  saved=vase  bind:m  get-save
-  (ex-same:up saved !>(e))
+  ;<  *  bind:m  (do-load head `saved)
+  ;<  reloaded=vase  bind:m  get-save
+  (ex-same:up reloaded !>(e))
 --

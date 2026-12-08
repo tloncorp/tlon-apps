@@ -108,7 +108,7 @@
             :*  :~  [%llm-failed 0 'provider error: overloaded_error SYNTHETIC_SECRET']
                     [%llm-requested 0 %turn]
                     [%input-received admission]
-                    [%config-replaced cfg]
+                    [%config-replaced (pin:hl cfg)]
                 ==
                 1
             ==
@@ -117,7 +117,7 @@
   =.  serving.saved  (my ~[['peer--~nec' ~[[~nec 0v1]]]])
   ;<  ~  bind:m  (boot saved ~zod ~zod t0)
   ;<  caz=(list card)  bind:m
-    (do-poke %harness-action !>(`action:h`[%config 'peer--~nec' cfg ~s30]))
+    (do-poke %harness-action !>(`action:h`[%config 'peer--~nec' (pin:hl cfg)]))
   ::  The failure answers poked back to the peer, among the other cards.
   =/  replies
     %+  murn  caz
@@ -151,7 +151,7 @@
   =/  events=(list event:h)
     %-  flop
     ^-  (list event:h)
-    :~  [%config-replaced cfg]
+    :~  [%config-replaced (pin:hl cfg)]
         [%input-received admission]
         [%llm-requested 0 %turn]
         [%llm-completed 0 %tool-calls [10 2] [%assistant '' ~[['1' 'no_such_tool' '{}']]]]
@@ -385,7 +385,7 @@
             :*  :~  [%tool-requested-2 1 'call' name]
                     [%llm-completed 0 %tool-calls [1 1] [%assistant '' ~[call]]]
                     [%input-received [0v1 [%poke ~zod] `~zod ~ t0 [%user 'Pursue the goal']]]
-                    [%config-replaced cfg]
+                    [%config-replaced (pin:hl cfg)]
                 ==
                 1
             ==
@@ -489,14 +489,14 @@
   ;<  ~  bind:m  (ex-equal !>((has i.replies "may still be running")) !>(&))
   ;<  ~  bind:m  (ex-equal !>((has i.replies "Do not resend or reassign")) !>(&))
   (ex-equal !>((has i.replies "Read the home task")) !>(&))
-::  Only the owner holds %tlon, %code and the MCP server named owner. The
-::  Tlon hand reports ~bus as a trusted ship and ~nec holds an explicit grant;
-::  both grants list them, as grants saved before that rule do, beside another
-::  MCP server. ~lux owns the bot unless a test names another owner.
+::  Only the owner holds %tlon and the MCP server named owner. The Tlon hand
+::  reports ~bus as a trusted ship and ~nec holds an explicit grant; both
+::  grants list them, as grants saved before that rule do, beside another MCP
+::  server. ~lux owns the bot unless a test names another owner.
 ::
 ++  guest-grants
   ^-  (list tool-grant:h)
-  ~[%tlon %code %workspace %peers [%mcp 'kernel-browser'] [%mcp 'owner'] [%mcp 'other']]
+  ~[%tlon %workspace %peers [%mcp 'kernel-browser'] [%mcp 'owner'] [%mcp 'other']]
 ++  guest-fixture
   ^-  current-state
   =/  s  (fixture ~nec)
@@ -549,7 +549,7 @@
     :~  [%tool-requested-2 1 'call' name]
         [%llm-completed 0 %tool-calls [1 1] [%assistant '' ~[call]]]
         [%input-received [0v1 [%peer src 0v1] `src `[%peer src 0v1] t0 [%user 'Do the work.']]]
-        [%config-replaced defaults.s(tools guest-grants)]
+        [%config-replaced (pin:hl defaults.s(tools guest-grants))]
     ==
   s
 ++  outstanding
@@ -569,21 +569,21 @@
   ;<  work=(unit tool-authority:adapter)  bind:m  (outstanding src owner 'workspace')
   ;<  tlon=(unit tool-authority:adapter)  bind:m  (outstanding src owner 'tlon')
   =/  granted  ?~(work ~ tools.u.work)
-  ;<  ~  bind:m  (ex-equal !>([src (holds fresh %tlon) (holds fresh %code)]) !>([src held held]))
+  ;<  ~  bind:m  (ex-equal !>([src (holds fresh %tlon)]) !>([src held]))
   ;<  ~  bind:m  (ex-equal !>([src (holds fresh %workspace)]) !>([src &]))
   ::  The owner's grant is the owner's catalog, with no server registered here.
   ;<  ~  bind:m
     ?:  held  (pure:(mare ,~) ~)
     %+  ex-equal  !>([src (holds fresh [%mcp 'owner']) (holds fresh [%mcp 'other'])])
     !>([src | &])
-  ;<  ~  bind:m  (ex-equal !>([src (holds granted %tlon) (holds granted %code)]) !>([src held held]))
+  ;<  ~  bind:m  (ex-equal !>([src (holds granted %tlon)]) !>([src held]))
   ;<  ~  bind:m  (ex-equal !>([src (holds granted %workspace)]) !>([src &]))
   (ex-equal !>([src ?=(^ tlon)]) !>([src held]))
-++  test-peers-other-than-the-owner-are-not-offered-tlon-code-or-the-owner-mcp-server-for-peer-work
+++  test-peers-other-than-the-owner-are-not-offered-tlon-or-the-owner-mcp-server-for-peer-work
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-peer-work ~bus ~lux |)
   (ex-peer-work ~nec ~lux |)
-++  test-owner-keeps-tlon-and-code-for-peer-work
+++  test-owner-keeps-tlon-for-peer-work
   %-  eval-mare
   (ex-peer-work ~nec ~nec &)
 ::  Peer RPC: discovery, a fresh invocation, and the repeat of an invocation
@@ -620,7 +620,6 @@
   =/  sid  (cat 3 'peer-tool--' (scot %p src))
   =/  receipts=(list [[@p ask-id:h] peer-receipt:h])
     :~  [[src 0v9] [t0 'tlon' '{}' sid `[%& 'done']]]
-        [[src 0v8] [t0 'run_js' '{}' sid `[%& 'ran']]]
     ==
   s(peer-receipts (malt receipts))
 ++  ex-rpc
@@ -629,33 +628,25 @@
   ^-  form:m
   =/  refused  `(unit (each @t @t))``[%| 'tool or resource is not granted to your ship']
   ;<  tlon=?  bind:m  (discovered src owner 'tlon')
-  ;<  code=?  bind:m  (discovered src owner 'run_js')
   ;<  work=?  bind:m  (discovered src owner 'workspace')
-  ;<  ~  bind:m  (ex-equal !>([src tlon code work]) !>([src held held &]))
+  ;<  ~  bind:m  (ex-equal !>([src tlon work]) !>([src held &]))
   ;<  [fresh=(unit (each @t @t)) a=current-state]  bind:m
     (rpc-poke guest-fixture src owner [%invoke 0v1 t0 'tlon' '{}'])
-  ;<  [script=(unit (each @t @t)) b=current-state]  bind:m
-    (rpc-poke guest-fixture src owner [%invoke 0v2 t0 'run_js' '{}'])
   ;<  [repeat=(unit (each @t @t)) *]  bind:m
     (rpc-poke (completed src) src owner [%invoke 0v9 t0 'tlon' '{}'])
-  ;<  [rerun=(unit (each @t @t)) *]  bind:m
-    (rpc-poke (completed src) src owner [%invoke 0v8 t0 'run_js' '{}'])
-  ;<  ~  bind:m  (ex-equal !>([src =(refused fresh) =(refused script)]) !>([src !held !held]))
+  ;<  ~  bind:m  (ex-equal !>([src =(refused fresh)]) !>([src !held]))
   ;<  ~  bind:m  (ex-equal !>([src (~(has by peer-receipts.a) [src 0v1])]) !>([src held]))
-  ;<  ~  bind:m  (ex-equal !>([src (~(has by peer-receipts.b) [src 0v2])]) !>([src held]))
   =/  replayed  `(unit (each @t @t))``[%& 'done']
-  =/  reran  `(unit (each @t @t))``[%& 'ran']
-  ;<  ~  bind:m  (ex-equal !>([src repeat]) !>([src ?:(held replayed refused)]))
-  (ex-equal !>([src rerun]) !>([src ?:(held reran refused)]))
-++  test-peers-other-than-the-owner-cannot-discover-invoke-or-replay-tlon-or-code
+  (ex-equal !>([src repeat]) !>([src ?:(held replayed refused)]))
+++  test-peers-other-than-the-owner-cannot-discover-invoke-or-replay-tlon
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-rpc ~bus ~lux |)
   (ex-rpc ~nec ~lux |)
-++  test-owner-discovers-is-admitted-for-and-replays-tlon-and-code-over-rpc
+++  test-owner-discovers-is-admitted-for-and-replays-tlon-over-rpc
   %-  eval-mare
   (ex-rpc ~nec ~nec &)
 ::  Announcements match what is enforced. A grant announced before this rule
-::  still listed %tlon and %code; the next sync corrects it.
+::  still listed %tlon; the next sync corrects it.
 ::
 ++  announced
   |=  [saved=current-state owner=@p]
@@ -689,8 +680,8 @@
           ==
     !>([| | &])
   %+  ex-equal
-    !>([who (holds tools %tlon) (holds tools %code)])
-  !>([who held held])
+    !>([who (holds tools %tlon)])
+  !>([who held])
 ++  test-peers-other-than-the-owner-are-announced-grants-without-owner-only-tools
   %-  eval-mare
   =/  m  (mare ,~)
@@ -710,36 +701,6 @@
   ;<  [sent=(map @p (unit peer-grant:h)) *]  bind:m  (announced s ~lux)
   ;<  ~  bind:m  (ex-announced sent ~bus |)
   (ex-announced sent ~nec |)
-::  A run_js script that was running when its grant stopped counting still
-::  completes when its watchdog fires, so the conversation keeps answering.
-::
-++  finished-js
-  |=  [src=@p owner=@p]
-  =/  m  (mare ,[body=(list @t) waiting=?])
-  ^-  form:m
-  =/  sid  (cat 3 'peer--' (scot %p src))
-  =/  s  (peer-call src 'run_js')
-  =.  jobs.s  (my ~[[%harness-js-fixture [sid 'call' (add t0 ~s30)]]])
-  ;<  ~  bind:m  (trust-boot s ~zod owner)
-  ;<  *  bind:m  (do-arvo /jsdog/harness-js-fixture [%behn %wake ~])
-  ;<  next=current-state  bind:m  saved
-  =/  log  log:(~(got by sessions.next) sid)
-  =/  body
-    %+  murn  log
-    |=(e=event:h ?:(&(?=(%tool-completed -.e) =('call' call-id.e)) `body.e ~))
-  (pure:m [body (~(has in wait:(play:hl log)) 'call')])
-++  test-a-guests-run-js-that-lost-its-grant-completes-and-does-not-wedge
-  %-  eval-mare
-  =/  m  (mare ,~)
-  ^-  form:m
-  ;<  [body=(list @t) waiting=?]  bind:m  (finished-js ~bus ~lux)
-  (ex-equal !>([body waiting]) !>([~['rejected: run_js is no longer authorized'] |]))
-++  test-the-owners-run-js-completes-with-its-result
-  %-  eval-mare
-  =/  m  (mare ,~)
-  ^-  form:m
-  ;<  [body=(list @t) waiting=?]  bind:m  (finished-js ~nec ~nec)
-  (ex-equal !>([body waiting]) !>([~['error: js thread exceeded its time limit'] |]))
 ::  Peer work addressed to this ship is refused before any request is sent,
 ::  whoever owns the bot. ~nec's conversation holds %peers and asks for the
 ::  call; ~bus, a trusted ship, is the granted destination that is sent.
@@ -799,7 +760,6 @@
   ^-  form:m
   ;<  admin=[@t ? ?]  bind:m  (invoked-from-this-ship owner 'harness_admin')
   ;<  tlon=[@t ? ?]  bind:m  (invoked-from-this-ship owner 'tlon')
-  ;<  code=[@t ? ?]  bind:m  (invoked-from-this-ship owner 'run_js')
   ;<  ~  bind:m  (trust-boot guest-fixture ~zod owner)
   ;<  caz=(list card)  bind:m
     (do-poke %harness-a2a-0 !>(`a2a:h`[%ask 0v2 %text 'Do the work.']))
@@ -817,8 +777,8 @@
       !>([owner answers])
     !>([owner `(list [ship a2a:h])`~[[~zod [%answer 0v2 [%| 'no grant for your ship']]]]])
   %+  ex-equal
-    !>([owner admin tlon code asked serving])
-  !>([owner ['harness_admin' & |] ['tlon' & |] ['run_js' & |] | |])
+    !>([owner admin tlon asked serving])
+  !>([owner ['harness_admin' & |] ['tlon' & |] | |])
 ++  test-a-peer-request-from-this-ship-is-refused
   %-  eval-mare
   ;<  ~  bind:(mare ,~)  (ex-from-this-ship ~lux)
@@ -880,18 +840,18 @@
   =/  sid  (cat 3 'peer--' (scot %p src))
   =/  cfg
     %=  defaults.s
-      tools  ~[%code %skills %workspace]
+      tools  ~[%skills %workspace]
       url  'https://openrouter.ai/api/v1/chat/completions'
       key  'fixture-key'
     ==
   =/  input=admitted-input:h
     [0v1 [%peer src 0v1] `src `[%peer src 0v1] t0 [%user 'Do the work.']]
   =.  skills.s  (my ~[['fixture-skill' [skill-desc 'Follow the fixture.']]])
-  =.  sessions.s  (my ~[[sid [~[[%input-received input] [%config-replaced cfg]] 1]]])
+  =.  sessions.s  (my ~[[sid [~[[%input-received input] [%config-replaced (pin:hl cfg)]] 1]]])
   =.  serving.s  (my ~[[sid ~[[src 0v1]]]])
   ;<  ~  bind:m  (trust-boot s ~zod owner)
   ;<  caz=(list card)  bind:m
-    ?.  local  (do-poke %harness-action !>(`action:h`[%config sid cfg ~s30]))
+    ?.  local  (do-poke %harness-action !>(`action:h`[%config sid (pin:hl cfg)]))
     (do-poke %harness-action !>(`action:h`[%send sid 'Continue.']))
   =/  bodies  (llm-bodies caz)
   ;<  ~  bind:m  (ex-equal !>([src (lent bodies)]) !>([src 1]))
@@ -903,9 +863,8 @@
   (pure:m [names i.bodies])
 ++  owner-held
   |=  [names=(list @t) body=@t]
-  ^-  [admin=? code=? skill=?]
-  :+  (lien names |=(name=@t =('harness_admin' name)))
-    (lien names |=(name=@t =('run_js' name)))
+  ^-  [admin=? skill=?]
+  :-  (lien names |=(name=@t =('harness_admin' name)))
   (has body (trip skill-desc))
 ++  test-a-peer-input-from-this-ship-never-holds-the-owners-tools
   %-  eval-mare
@@ -915,7 +874,7 @@
   ;<  self=[(list @t) @t]  bind:m  (next-request ~zod ~zod |)
   %+  ex-equal
     !>([(owner-held owner) (owner-held self)])
-  !>([[& & &] [| | |]])
+  !>([[& &] [| |]])
 ++  test-a-peer-conversation-of-this-ship-never-sees-the-owners-skills
   %-  eval-mare
   =/  m  (mare ,~)

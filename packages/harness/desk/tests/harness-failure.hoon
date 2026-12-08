@@ -138,32 +138,62 @@
 ++  asks-again
   ^-  (unit [kind=@t message=@t])
   `['loop-guard' 'I stopped before finishing this. You can ask me to try again in a new message.']
+::  .count tool rounds after one input, newest event first, each answer
+::  calling .name and getting .body back.
+::
 ++  rounds
   |=  [count=@ud name=@t body=@t]
-  ^-  (list item:h)
-  :-  [%user 'Use the tool.']
-  %-  zing
-  %+  turn  (gulf 1 count)
-  |=  n=@ud
+  ^-  (list event:h)
+  =/  log=(list event:h)  ~[[%input-admitted [%user 'Use the tool.']]]
+  =/  n=@ud  0
+  |-  ^-  (list event:h)
+  ?:  =(n count)  log
   =/  id  (scot %ud n)
-  :~  [%assistant '' ~[[id name '{}']]]
-      [%tool id name body]
+  %=  $
+    n  +(n)
+    log
+      :*  [%tool-completed id name body]
+          [%llm-completed n %tool-calls [0 0] [%assistant '' ~[[id name '{}']]]]
+          log
+      ==
   ==
 ++  halted
-  |=  items=(list item:h)
+  |=  log=(list event:h)
   ^-  (unit [kind=@t message=@t])
   =/  v=view:h  *view:h
-  =/  step  (decide:hl v(items items) |=(~ 0))
+  =/  step  (decide:hl v(items items:(play:hl log)) (steps-since-input:hl log) |=(~ 0))
   ?.  ?=([~ %halt *] step)  ~
   `(describe:failure reason.u.step)
+++  refused  'rejected: tool is not granted for this session'
+++  past-limit  'rejected: this turn reached its step limit, so the call was not run'
 ++  test-four-failed-tool-calls-halt-asks-for-a-new-message
-  %+  expect-eq  !>(asks-again)
-  !>((halted (rounds 4 'no_such_tool' 'rejected: tool is not granted for this session')))
+  ;:  weld
+    (expect-eq !>(asks-again) !>((halted (rounds 4 'no_such_tool' refused))))
+    (expect-eq !>(~) !>((halted (rounds 3 'no_such_tool' refused))))
+  ==
 ::  Completed successful rounds, ending on a result with no open call.
 ::
 ++  test-step-limit-halt-asks-for-a-new-message
   %+  expect-eq  !>(asks-again)
-  !>((halted (rounds 24 'current_time' '2026-10-01T00:00:00Z')))
+  !>((halted (rounds +(max-steps:hl) 'current_time' '2026-10-01T00:00:00Z')))
+::  The calls of a turn's last step are refused, and either guard halts it
+::  with the same text: the step guard for one call, the failure guard for
+::  four.
+::
+++  test-calls-made-at-the-last-step-halt-asks-for-a-new-message
+  =/  done  (rounds max-steps:hl 'current_time' '2026-10-01T00:00:00Z')
+  =/  last
+    |=  count=@ud
+    ^-  (list event:h)
+    =/  calls=(list tool-call:h)
+      (turn (gulf 1 count) |=(n=@ud [(cat 3 'last-' (scot %ud n)) 'current_time' '{}']))
+    %+  weld
+      (flop (turn calls |=(c=tool-call:h `event:h`[%tool-completed id.c name.c past-limit])))
+    `(list event:h)`[[%llm-completed 99 %tool-calls [0 0] [%assistant '' calls]] done]
+  ;:  weld
+    (expect-eq !>(asks-again) !>((halted (last 1))))
+    (expect-eq !>(asks-again) !>((halted (last 4))))
+  ==
 ::  Saved sessions keep these reasons; reads describe them again.
 ::
 ++  test-saved-loop-guard-reasons-ask-for-a-new-message
@@ -185,6 +215,10 @@
       'The request was too large for the model, so this message was left out. Send a new message to continue. If short messages are left out too, a model with a larger context window may be needed.'
       :+  'loop guard: 4 tool calls in a row failed. stopping so you can rethink or ask for help — send a new message to continue.'  'loop-guard'
       'I stopped before finishing this. You can ask me to try again in a new message.'
+      :+  'Zero data retention routing requires OpenRouter. Change the provider or privacy setting.'  'privacy'
+      'Zero data retention is on, and this conversation\'s model cannot use it. The owner can switch this conversation\'s model with /model or change the privacy setting.'
+      :+  'http error 404: {"error":{"message":"No endpoints found matching your data policy (Zero data retention)","code":404}}'  'privacy'
+      'Zero data retention is on, and no provider for this conversation\'s model offers it. The owner can switch this conversation\'s model with /model or change the privacy setting.'
       :+  'http error 401: secret'  'authentication'
       'I could not authenticate with the model provider. The owner needs to update this provider\'s API key or sign in again in Harness settings, then send a new message.'
       :+  'http error 413: too large'  'context'
@@ -222,7 +256,7 @@
 ::
 ++  test-every-public-text-has-the-kind-it-is-described-with
   ;:  weld
-    %+  expect-eq  !>(16)  !>(~(wyt in (silt (turn described |=([* * message=@t] message)))))
+    %+  expect-eq  !>(18)  !>(~(wyt in (silt (turn described |=([* * message=@t] message)))))
     %+  expect-eq
       !>((turn described |=([* kind=@t *] `(unit @t)``kind)))
     !>((turn described |=([* * message=@t] (kind-of:failure message))))
@@ -235,4 +269,33 @@
 ++  test-every-lasting-kind-is-one-only-the-owner-can-fix
   %+  expect-eq  !>(lasting-kinds:failure)
   !>((~(int in lasting-kinds:failure) owner-kinds:failure))
+::  A summary model's refusal names the model after the same reason.
+::
+++  test-a-summary-models-zdr-refusal-has-the-privacy-text
+  %+  expect-eq
+    !>  :-  'privacy'
+        'Zero data retention is on, and this conversation\'s model cannot use it. The owner can switch this conversation\'s model with /model or change the privacy setting.'
+  !>  %-  describe:failure
+      %+  rap  3
+      :~  'Zero data retention routing requires OpenRouter. Change the provider or privacy setting.'
+          ' This applies to the summary model summary, not the conversation\'s own.'
+      ==
+::  OpenRouter's 404 when no provider for the model offers zero data
+::  retention names the privacy setting, not a missing model; another 404
+::  still names the model.
+::
+++  test-a-data-policy-404-for-zero-data-retention-has-the-privacy-text
+  =/  policy
+    %+  rap  3
+    :~  'http error 404: '
+        '{"error":{"message":"No endpoints found matching your data policy (Zero data retention)","code":404}}'
+    ==
+  =/  plain  'http error 404: {"error":{"message":"No endpoints found that support image input","code":404}}'
+  ;:  weld
+    %+  expect-eq
+      !>  :-  'privacy'
+          'Zero data retention is on, and no provider for this conversation\'s model offers it. The owner can switch this conversation\'s model with /model or change the privacy setting.'
+    !>((describe:failure policy))
+    (expect-eq !>('model') !>(kind:(describe:failure plain)))
+  ==
 --

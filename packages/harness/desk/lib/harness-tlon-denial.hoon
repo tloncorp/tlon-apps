@@ -36,15 +36,30 @@
 ++  bot-run
   |=  [address=@t notices=(list notice:t)]
   ^-  [capped=? reported=?]
-  =/  bots=@ud  0
+  (run 'bot-message' 'bot-limit' address notices)
+::  Reactions start at most three turns in a row in one conversation, the
+::  same way: a reaction carries no bot marker, so two bots could otherwise
+::  trade turns by reacting to each other's posts.
+++  reaction-run
+  |=  [address=@t notices=(list notice:t)]
+  ^-  [capped=? reported=?]
+  (run 'reaction' 'reaction-limit' address notices)
+::  +run: whether three .counted entries since the conversation's last
+::  `message` are in the feed, and whether a .limit entry is
+::
+::    Every other kind neither counts nor ends the run.
+++  run
+  |=  [counted=@t limit=@t address=@t notices=(list notice:t)]
+  ^-  [capped=? reported=?]
+  =/  count=@ud  0
   =/  reported=?  |
   |-
-  ?~  notices  [(gte bots 3) reported]
+  ?~  notices  [(gte count 3) reported]
   ?.  =(address address.i.notices)  $(notices t.notices)
-  ?:  =('message' kind.i.notices)  [(gte bots 3) reported]
+  ?:  =('message' kind.i.notices)  [(gte count 3) reported]
   %=  $
     notices  t.notices
-    bots  ?:(=('bot-message' kind.i.notices) +(bots) bots)
-    reported  |(reported =('bot-limit' kind.i.notices))
+    count  ?:(=(counted kind.i.notices) +(count) count)
+    reported  |(reported =(limit kind.i.notices))
   ==
 --

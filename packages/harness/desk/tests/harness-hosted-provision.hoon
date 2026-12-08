@@ -88,7 +88,6 @@
   ;:  weld
       (expect !>((mcp-granted:ht 'local' tools)))
       (expect !>(!(mcp-granted:ht 'off' tools)))
-      (expect !>((tool-granted:ht 'run_js' tools)))
       (expect !>((clay-granted:ht /base/app tools)))
       (expect !>((tool-granted:ht 'write_skill' tools)))
       (expect !>(!(tool-granted:ht 'harness_admin' tools)))

@@ -3,7 +3,7 @@
 ::  -test /=harness=/tests-integration/harness-hand-cost
 /-  h=harness, hh=harness-hand, t=harness-tlon, cr=harness-cron, dv=channels-ver,
     ad=harness-adapter, *harness-store
-/+  *test-agent, tst=test, policy=harness-defaults, hd=harness-hand,
+/+  hl=harness, *test-agent, tst=test, policy=harness-defaults, hd=harness-hand,
     sl=harness-schedule, tp=harness-tlon-policy, si=harness-session-index,
     corpus-lib=harness-corpus, mem=harness-memory
 /=  head  /app/harness
@@ -156,8 +156,8 @@
 ::
 ++  adapter-state
   |=  [n=@ud lensed=?]
-  ^-  state-8:t
-  =/  s=state-8:t  *state-8:t
+  ^-  state-9:t
+  =/  s=state-9:t  *state-9:t
   =/  ks  (gulf 0 (dec n))
   %=  s
     owner-initialized  1
@@ -273,7 +273,7 @@
   =/  events=(list event:h)
     :~  [%llm-requested 0 %turn]
         [%input-admitted [%user 'Running']]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  sessions.saved  (malt (turn (gulf 0 (dec n)) |=(k=@ud [(sid k) [events 1]])))
   saved(hands db, schedules (my ~[[0v7 schedule]]), schedule-wake `(add now ~d1))
@@ -385,7 +385,10 @@
       ==
     `!>(`hand-authority:ad`[& ~])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)  `!>(|)
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(`(unit @t)`~)
+  ?:  ?|  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)
+          ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)
+      ==
+    `!>(`(unit @t)`~)
   `!>(|)
 ::  A live schedule from conversation K, not yet due, with its own run.
 ++  live-schedule
@@ -401,7 +404,7 @@
   |=  [db=state:hh n=@ud jobs=@ud]
   ^-  current-state
   =/  saved  (head-state n db)
-  =/  idle=(list event:h)  ~[[%config-replaced defaults.saved]]
+  =/  idle=(list event:h)  ~[[%config-replaced (pin:hl defaults.saved)]]
   =.  sessions.saved
     %-  ~(gas by sessions.saved)
     (turn (snoc (gulf 1 9) n) |=(k=@ud [(sid k) [idle 1]]))
@@ -519,7 +522,7 @@
     %+  timed-step  'cost-crowded-adapter-notification'
     (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-8:t vase))) !>(many))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-9:t vase))) !>(many))
   =/  off  policy:(adapter-state many |)
   ;<  cards=(list card)  bind:m
     %+  timed-step  'cost-crowded-adapter-hand-off'

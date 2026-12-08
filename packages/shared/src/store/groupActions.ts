@@ -513,11 +513,18 @@ export async function updateGroupBlob(
   }
 }
 
+const workspaceConfigWrites = new Map<string, Promise<unknown>>();
+
 /**
  * Edit a group's workspace config. The merge happens here on the client:
- * `update` sees the freshest blob this client holds and changes only the
- * fields it owns; everything else, unknown keys included, is written back
- * as it was. Two admins editing at once is last-writer-wins.
+ * `update` sees the ship's blob and changes only the fields it owns;
+ * everything else, unknown keys included, is written back as it was. Two
+ * admins editing at once is last-writer-wins.
+ *
+ * The local row is not a safe base. A group fetched before an earlier write
+ * can land after it and put the old blob back until the ship's update
+ * arrives, and merging onto that would erase what was written. Writes to one
+ * group also wait for each other, so each merges onto the one before.
  *
  * Throws WorkspaceConfigWriteError rather than overwrite a blob this client
  * can't interpret.
@@ -527,12 +534,30 @@ export async function updateWorkspaceConfig(
   update: (config: api.WorkspaceConfig) => api.WorkspaceConfig,
   config?: { shouldThrow?: boolean }
 ) {
-  const group = await db.getGroup({ id: groupId });
-  if (!group) {
-    throw new Error(`group ${groupId} not found`);
+  const previous = workspaceConfigWrites.get(groupId);
+  const write = (async () => {
+    await previous?.catch(() => {});
+    const group = await db.getGroup({ id: groupId });
+    if (!group) {
+      throw new Error(`group ${groupId} not found`);
+    }
+    const { blob: shipBlob } = await api.getGroup(groupId);
+    // A desk without blobs omits the field; keep what is stored.
+    const base = shipBlob === undefined ? group.blob : shipBlob;
+    if ((group.blob ?? null) !== (base ?? null)) {
+      await db.updateGroup({ id: groupId, blob: base ?? null });
+    }
+    const blob = api.updateWorkspaceConfigBlob(base, update);
+    await updateGroupBlob(group, blob, config);
+  })();
+  workspaceConfigWrites.set(groupId, write);
+  try {
+    await write;
+  } finally {
+    if (workspaceConfigWrites.get(groupId) === write) {
+      workspaceConfigWrites.delete(groupId);
+    }
   }
-  const blob = api.updateWorkspaceConfigBlob(group.blob, update);
-  await updateGroupBlob(group, blob, config);
 }
 
 export async function deleteGroup(group: db.Group) {

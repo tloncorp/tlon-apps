@@ -172,13 +172,27 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
 - Inputs retain their source, timestamp, and reply route; branches retain their
   branch point.
 - Execution checks current permissions, not just discovered schemas.
-- New conversations copy global defaults; their later settings are independent.
+- A conversation uses the default model settings (endpoint, model, headers,
+  fallback models, zero-data-retention and context size), including later
+  changes to them from its next turn, unless model settings were set in it. A
+  turn is one incoming message through every model and tool call to its
+  answer, and keeps the model settings its first answer request used (a summary
+  request made before it uses the settings in force then). Its instructions and
+  tool permissions are its own, copied from the defaults when it starts.
+- Zero data retention in the default model settings applies to every
+  conversation's requests, including one with model settings of its own: a
+  request requires it when the conversation's settings or the current defaults
+  have it on. A request already handed over when it changes is not recalled
+  (one held for a credential renewal, or queued for or claimed by a connected
+  runner). Turning it off does not turn it off for a conversation whose own
+  settings have it on. While it is on, a conversation whose model is not on
+  OpenRouter stops its turns unless an OpenRouter fallback can take them.
+  Asking another ship's bot does not carry the requirement to that ship.
 
-`harness/session/use-default-model` takes `{ "sessionId": "..." }` and explicitly
-adopts the current default endpoint, model, headers and context budget without
-changing that session's instructions or tool permissions. This is useful for
-clients managing existing conversations after changing defaults. It does not
-retry failed work; submit new input or explicitly retry. React derives context
+`harness/session/use-default-model` takes `{ "sessionId": "..." }` and removes
+the session's own model settings, so it uses the defaults from then on, without
+changing that session's instructions or tool permissions. It does not retry
+failed work; submit new input or explicitly retry. React derives context
 budgets from provider model metadata; the settings do not expose a manual budget
 control. Endpoints without published limits use the 800,000-token fallback.
 

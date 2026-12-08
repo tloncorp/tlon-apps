@@ -26,7 +26,7 @@ try {
   const capped = await client.call('harness/peers/configure', { revision: saved.revision, config: saved.config, grants: saved.grants.map((entry) => entry.ship === ship ? { ...entry, budget: 12345 } : entry) })
   assert.equal(capped.grants.find((entry) => entry.ship === ship).budget, 12345)
   const defaults = await client.call('harness/defaults')
-  const configured = await client.call('harness/peers/configure', { revision: capped.revision, config: { ...defaults, key: 'fixture-not-a-real-key', tools: ['code'] }, grants: capped.grants })
+  const configured = await client.call('harness/peers/configure', { revision: capped.revision, config: { ...defaults, key: 'fixture-not-a-real-key', tools: ['skills'] }, grants: capped.grants })
   assert.equal('key' in configured.config, false)
   assert.deepEqual(configured.config.tools, [])
   const inherited = await client.call('harness/peers/configure', { revision: configured.revision, config: null, grants: capped.grants })

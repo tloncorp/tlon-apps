@@ -82,9 +82,9 @@
     =/  id  (timestamp:spec id)
     ?~  parent.to
       =/  post  (channel-post nest.to id)
-      (make-message:hp (scot %da id) author:+.+.post sent:+.+.post content:+.+.post)
+      (make-message-blob:hp (scot %da id) author:+.+.post sent:+.+.post content:+.+.post blob:+.+.post)
     =/  reply  (channel-reply nest.to u.parent.to id)
-    (make-message:hp (scot %da id) author:+.+.reply sent:+.+.reply content:+.+.reply)
+    (make-message-blob:hp (scot %da id) author:+.+.reply sent:+.+.reply content:+.+.reply blob:+.+.reply)
   ==
 ::
 ++  read

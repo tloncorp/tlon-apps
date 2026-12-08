@@ -124,7 +124,7 @@ export const useGroupContext = ({
   const deleteChannel = useCallback(
     async (channelId: string) => {
       if (group) {
-        store.deleteChannel({ groupId: group.id, channelId });
+        await store.deleteChannel({ groupId: group.id, channelId });
       }
     },
     [group]

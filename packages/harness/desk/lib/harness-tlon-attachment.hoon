@@ -7,7 +7,7 @@
 ::  blob as lines for the model, in the style of the story's [Image: ...].
 /-  t=harness-tlon, dv=channels-ver, meta
 /+  spec=harness-tlon-tool, story=harness-tlon-story, ht=harness-tools,
-    j=harness-workspace-json, ask=harness-tlon-approval,
+    j=harness-workspace-json, input=harness-tlon-input,
     plan=harness-tlon-workspace-plan
 |%
 +$  message  [content=story:v9:dv meta=(unit data:meta) blob=(unit @t)]
@@ -73,6 +73,18 @@
       ['size' %n '-1']
       ?:(=('' u.name) ~ ~[['name' %s u.name]])
   ==
+::
+::  +text-with-blob: a message's story text followed by any heard blob
+::  attachment lines
+::
+++  text-with-blob
+  |=  [content=story:v9:dv blob=(unit @t)]
+  ^-  @t
+  =/  body=@t  (story-to-text:story content)
+  =/  lines=@t  (heard blob)
+  ?:  =('' lines)  body
+  ?:  =('' body)  lines
+  (rap 3 body '\0a' lines ~)
 ::
 ::  +heard: the files, videos and voice memos in a heard message's blob, a
 ::  line each, or '' when it has none
@@ -149,7 +161,7 @@
 ++  one-line
   |=  [text=@t cap=@ud]
   ^-  @t
-  (clip:ht (crip (tufa (shown:ask text))) cap)
+  (clip:ht (crip (tufa (shown:input text))) cap)
 ::  +whole: a JSON number's whole part; ~ when it is negative or not a plain
 ::  decimal
 ::

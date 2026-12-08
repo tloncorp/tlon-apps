@@ -20,6 +20,14 @@
   ?>  ?=([%a ^] messages)
   ?>  =('system' (str:w i.p.messages 'role'))
   (str:w i.p.messages 'content')
+::  An Anthropic turn's system blocks, joined
+::
+++  native-system
+  |=  body=json
+  ^-  @t
+  =/  blocks  (need (get:w body 'system'))
+  ?>  ?=(%a -.blocks)
+  (rap 3 (turn p.blocks |=(block=json (str:w block 'text'))))
 ::
 ++  test-turn-instructions-lead-with-the-operating-ship
   =/  text  system.config:(identify:hp base %turn planet ~ |)
@@ -85,7 +93,7 @@
   ;:  weld
       (expect !>((starts lead (system-text (payload:hp view %turn ~)))))
       (expect !>((starts lead (str:w (payload:hp responses %turn ~) 'instructions'))))
-      (expect !>((starts lead (str:w (payload:hp native %turn ~) 'system'))))
+      (expect !>((starts lead (native-system (payload:hp native %turn ~)))))
   ==
 ++  test-turn-instructions-state-retention-routing
   =/  routed=view:h  base
@@ -143,9 +151,9 @@
   =/  compaction
     (system-text (payload:hp (identify:hp base %compaction planet ~ &) %compaction ~))
   =/  mentioned
-    (system-text (payload-with-capture:hp (identify:hp base %turn planet ~ &) %turn ~ ~ | ~))
+    (system-text (payload-with-capture:hp (identify:hp base %turn planet ~ &) %turn ~ ~ ~ ~))
   =/  unmentioned
-    (system-text (payload-with-capture:hp (identify:hp base %turn planet ~ &) %turn ~ ~ & ~))
+    (system-text (payload-with-capture:hp (identify:hp base %turn planet ~ &) %turn ~ ~ `%message ~))
   ;:  weld
       (expect !>((find-sub:ht (cat 3 'its own policy.\0a\0a' line) first)))
       (expect !>((find-sub:ht (cat 3 line '\0a\0aConfigured instructions.') first)))
@@ -179,7 +187,7 @@
 ::  .recalled and +quiet:hp, as they share one message
 ::
 ++  recalled-and-quiet
-  (rap 3 ~[(reference:memory recalled) '\0a' quiet:hp])
+  (rap 3 ~[(reference:memory recalled) '\0a' (quiet:hp %message)])
 ++  listed
   |=  [body=json key=@t]
   ^-  (list json)
@@ -188,16 +196,25 @@
   p.entries
 ++  encoded
   |=  [=view:h unaddressed=?]
-  (payload-with-capture:hp view %turn ~ ~ unaddressed ~)
+  (payload-with-capture:hp view %turn ~ ~ ?.(unaddressed ~ `%message) ~)
+::  A reaction's turn, with its own line in the same place
+::
+++  reacting
+  |=  =view:h
+  (payload-with-capture:hp view %turn ~ ~ `%reaction ~)
 ++  test-the-quiet-line-is-user-context-before-the-latest-message-in-chat
   =/  =view:h  history
   =/  plain  (listed (encoded view |) 'messages')
+  =/  reaction  (listed (reacting view) 'messages')
   =/  quiet  (listed (encoded view &) 'messages')
   =/  with  (listed (encoded view(memory recalled) |) 'messages')
   =/  both  (listed (encoded view(memory recalled) &) 'messages')
   =/  latest  (dec (lent plain))
   ;:  weld
-      (expect-eq !>((into plain latest (msg-json:hp 'user' quiet:hp))) !>(quiet))
+      (expect-eq !>((into plain latest (msg-json:hp 'user' (quiet:hp %message)))) !>(quiet))
+      %+  expect-eq
+        !>((into plain latest (msg-json:hp 'user' (quiet:hp %reaction))))
+      !>(reaction)
       %+  expect-eq
         !>((snag latest with))
       !>((msg-json:hp 'user' (reference:memory recalled)))
@@ -211,6 +228,7 @@
   =.  url.config.responses  'https://chatgpt.com/backend-api/codex/responses'
   =/  plain  (encoded responses |)
   =/  quiet  (encoded responses &)
+  =/  reaction  (listed (reacting responses) 'input')
   =/  with  (listed (encoded responses(memory recalled) |) 'input')
   =/  both  (listed (encoded responses(memory recalled) &) 'input')
   =/  input  (listed plain 'input')
@@ -218,8 +236,11 @@
   ;:  weld
       (expect-eq !>((str:w plain 'instructions')) !>((str:w quiet 'instructions')))
       %+  expect-eq
-        !>((into input latest (responses-message:hp 'user' quiet:hp)))
+        !>((into input latest (responses-message:hp 'user' (quiet:hp %message))))
       !>((listed quiet 'input'))
+      %+  expect-eq
+        !>((into input latest (responses-message:hp 'user' (quiet:hp %reaction))))
+      !>(reaction)
       %+  expect-eq
         !>((snag latest with))
       !>((responses-message:hp 'user' (reference:memory recalled)))
@@ -245,13 +266,17 @@
   =/  both  (listed (encoded native(memory recalled) &) 'messages')
   =/  plain-messages  (listed plain 'messages')
   =/  quiet-messages  (listed quiet 'messages')
+  =/  reaction-messages  (listed (reacting native) 'messages')
   ;:  weld
-      (expect-eq !>((str:w plain 'system')) !>((str:w quiet 'system')))
+      (expect-eq !>((get:w plain 'system')) !>((get:w quiet 'system')))
       (expect-eq !>((snip plain-messages)) !>((snip quiet-messages)))
       (expect-eq !>('user') !>((str:w (rear quiet-messages) 'role')))
       %+  expect-eq
-        !>([(text-block quiet:hp) (last-blocks plain-messages)])
+        !>([(text-block (quiet:hp %message)) (last-blocks plain-messages)])
       !>((last-blocks quiet-messages))
+      %+  expect-eq
+        !>([(text-block (quiet:hp %reaction)) (last-blocks plain-messages)])
+      !>((last-blocks reaction-messages))
       (expect-eq !>((snip with)) !>((snip both)))
       %+  expect-eq
         !>((snag 0 (last-blocks with)))
@@ -267,7 +292,7 @@
 ++  window  'Recent public channel activity, oldest first. {"messages":[]}'
 ++  carried
   |=  =view:h
-  (payload-with-capture:hp view %turn ~ ~ & `window)
+  (payload-with-capture:hp view %turn ~ ~ `%message `window)
 ++  test-the-reference-precedes-memory-the-quiet-line-and-the-input-in-chat
   =/  =view:h  history
   =.  memory.view  recalled
@@ -356,11 +381,11 @@
   =/  text  "Recent public channel activity"
   ;:  weld
       %-  expect
-      !>(?=(~ (find text (trip (en:json:html (payload-with-capture:hp view %compaction ~ ~ | `window))))))
+      !>(?=(~ (find text (trip (en:json:html (payload-with-capture:hp view %compaction ~ ~ ~ `window))))))
       %-  expect
-      !>(?=(~ (find text (trip (en:json:html (payload-with-capture:hp view %memory ~ ~ | `window))))))
+      !>(?=(~ (find text (trip (en:json:html (payload-with-capture:hp view %memory ~ ~ ~ `window))))))
       %+  expect-eq
-        !>((payload-with-capture:hp view %compaction ~ ~ | `window))
+        !>((payload-with-capture:hp view %compaction ~ ~ ~ `window))
       !>((payload:hp view %compaction ~))
   ==
 ::  A request on a connected runner's route carries no reference: its

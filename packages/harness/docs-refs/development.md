@@ -39,6 +39,7 @@ desk; JavaScript and artifact tests also run without a ship.
 | `just provider SHIP NAME [MODEL]` | Connects a model provider and makes it the default |
 | `just clean` | Removes `desk-out/` |
 | `just distclean` | Also removes `desk-deps/`, `.deps-cache/`, `mcp/`, `.test-run/` and the checkout's fake ship images |
+| `just clean-pier-cache` | Removes the shared cached base-pier volumes used across worktrees |
 
 `install-dev`, `install` and `commit` take a desk mounted in a pier on this machine.
 `push`, `setup` and `provider` take a fake ship, as `~zod`, running in a container;
@@ -131,23 +132,37 @@ removes them, so the full `just test` boots `~zod` twice. Each keeps its results
 `results.txt`, and logs in `.test-run/hoon/` or `.test-run/js/`; `test-js` writes
 each ship's output to `.test-run/js/logs/ship-<ship>.log`.
 
-CI splits `test-js` across runners. `TEST_SHARD=I/N just test-js` runs the Ith of N
+CI splits both `test-hoon` and `test-js` across runners.
+`TEST_SHARD=I/N just test-hoon` runs the Ith of N parts of the full Hoon run on
+a fresh ship: shard 1 runs `native-harness` and `native-mcp`, and every shard
+takes its round-robin share of `desk/tests-integration/*.hoon`.
+`just test-hoon --list` prints what a run or shard would take, without ships.
+`TEST_SHARD=I/N just test-js` runs the Ith of N
 parts of the full run, on fresh ships. With more than one part, the last takes the
 `node --test` files and the scripts restricted to `~lux` and `~nec`, and boots
 `~zod` only for the scripts that need all three ships (`tlon-shared-channel-conformance.mjs`,
-`tlon-owner-channel-conformance.mjs` and the four `tlon-approval-commands-*-conformance.mjs`);
+`tlon-owner-channel-conformance.mjs`, `tlon-deferred-queue-conformance.mjs` and the four `tlon-approval-commands-*-conformance.mjs`);
 the others deal out the `~zod` scripts in turn. A shard takes no PATTERN.
 `just test-js --list` prints what a run would take, as `GROUP NAME` lines, without
 ships; with `TEST_SHARD`, what that shard would take.
 
-With a PATTERN, the ships stay running and each run deploys the working tree:
+Locally (when `CI` is unset), `fake-dev`, `test-hoon` and `test-js` seed fresh
+ships from a shared container volume (`harness-base-piers-<key>`, keyed on the
+fake ship image inputs and `%mcp` commit) holding pre-booted piers with `%mcp`
+installed. Set `HARNESS_PIER_CACHE=0` to boot directly from the pill, or run
+`just clean-pier-cache` to remove cached volumes.
+
+With a PATTERN, the ships stay running and each run deploys only the desks
+whose built output changed:
 `test-hoon` keeps `fake-test-<N>-zod`, its holder `fake-test-<N>` and the volume
 `fake-test-<N>-piers`, and `test-js` keeps `fake-test-js-<N>`. A ship one suite keeps
 is not shared with the other. Without a PATTERN, each suite refuses to start while
 its containers run. `test-js` wipes Harness's agent
 state with `|nuke` before each live script, which sets up what it needs; state in
-other desks stays. `just test --stop` removes the containers and the volume. Use the
-full `just test` before pushing.
+other desks stays. `just test --stop` removes the containers and the volume.
+CI runs the full suites on every push; locally, run the suites and conformance
+scripts a change touches, or `just test-hoon '^(native-harness|native-integration)$'`
+to run every Harness Hoon test on the kept ship.
 
 `scripts/test-js.sh` gives live scripts their variables: the opt-ins, `CONTROLLED_MODEL=1`,
 the ships' piers in `SHIP_PIER` and `PEER_PIER`, which `tests-js/lib/ship-thread.mjs`
@@ -281,8 +296,8 @@ When you add a migration step:
    earlier shapes, and give the new shape the next version tag. The head's
    shapes are `state-1` onward in `sur/harness-store.hoon`, where
    `current-state` names the newest and `any-state` is the union of the
-   tagged shapes; the Tlon hand's are `state-0` to `state-7` in
-   `lib/harness-tlon-migrate.hoon` and the current `state-8` in
+   tagged shapes; the Tlon hand's are `state-0` to `state-8` in
+   `lib/harness-tlon-migrate.hoon` and the current `state-9` in
    `sur/harness-tlon.hoon`. Each of the head's tagged shapes is written out
    in full and names the frozen types of `sur/harness-ver.hoon`, never the
    live ones: when a type the saved shape embeds changes, add the next
@@ -351,6 +366,109 @@ SHIP_URL=http://localhost:8081 SHIP_COOKIE=/path/to/auth-cookie.txt \
 Keep cookie files private, use unique fixtures, and run conflicting settings
 tests separately. Cleanup cannot erase remote messages or retained audit records.
 
+### Turn tracing and run health
+
+Use a dedicated fake ship with the current Groups and Harness desks. Start a
+local OTLP/HTTP collector that exports logs to Loki and spans to Tempo.
+`grafana/otel-lgtm:0.11.16` provides the collector, both stores and Grafana.
+With the collector in the ship's network namespace, configure the ship in Dojo:
+
+```hoon
+:logs &log-action-1 [%set-otel `'http://127.0.0.1:4318/v1/logs']
+```
+
+Run the fixtures from the Harness package in the fake ships' network namespace.
+They use a scripted model on loopback, Loki on port 3100 and Tempo on port 3200.
+Pass the ship URLs, Netscape cookie filenames and bot pier as arguments:
+
+```sh
+node tests-js/turn-tracing.mjs http://127.0.0.1:9090 zod.cookie
+node tests-js/run-health.mjs http://127.0.0.1:9090 zod.cookie http://127.0.0.1:9091 nec.cookie zod
+```
+
+The tracing fixture follows repeated ACP prompts from Loki to distinct Tempo
+traces. It also checks HTTP 402 and 429 responses, two rejected calculations in
+one tool batch and an asynchronous HTTP tool call. The native
+`harness-model-routing` suite feeds the head a 429 and a successful backup
+response, then checks that both attempts have distinct span IDs and share
+the completed turn as their parent. It also covers device-login renewal
+failure followed by a successful backup, and a subagent's failed first attempt.
+
+Harness checks whether the local `%logs` agent is running before sending
+telemetry. Turns can complete while it is stopped. Structured logs identify
+the observing ship in `src`, including when a remote peer answers a tool call.
+With OTLP enabled, the two plain ACP turns in the tracing fixture each sent
+five log requests and two span requests. A Messenger reply in the health
+fixture sent eight log requests and two span requests. Queuing a second
+message added one log request. At the default volume, `%logs` also starts a
+PostHog export for each of those log records.
+
+The health fixture uses a second ship to send messages and exercises scheduled
+prompts, intentional silence and an execution failure. It queues a second DM
+behind a held model response and suspends the Messenger hand to check that a
+settled reply stays visible in the outbox. For another DM it holds the model,
+then suspends Chat. The same trace moves from the model to the outstanding
+send and disappears from the in-flight table when Chat resumes and the hand
+confirms delivery. The fixture prints its time range and a
+timestamp at which the send was still waiting.
+
+Import the dashboard into the local Grafana instance with its `loki` and
+`tempo` data sources:
+
+```sh
+node fixtures/observability/dashboard.mjs |
+  curl --fail-with-body -H 'Content-Type: application/json' \
+    --data-binary @- http://127.0.0.1:3000/api/dashboards/db
+```
+
+The dashboard groups settled interactive turns by result and scheduled model
+prompts by hashed schedule identity. Literal reminders have no model execution.
+Duration includes queue time between admission and settlement. Delivery
+requests and receipts are Loki records with the turn's trace ID. The root
+span in Tempo ends at execution settlement. Intentional silence requests
+zero sends, while a failed execution can deliver a failure notice. The latest
+requested attempt and its most advanced receipt determine delivery status.
+Missing acknowledgements stay
+uncertain. Untracked notices and operator reconciliation are outside this
+measure. Each unhealthy run links to its Tempo trace.
+
+The in-flight table refreshes every five seconds. It shows the oldest open
+turns first, with age measured from input acceptance. A queued hand input,
+a dispatched model request, a tool batch, a reply waiting for the Messenger
+hand, and a send waiting for its receipt each have distinct stages. Use a
+time range that includes the input and its transitions. Stage records appear
+in Loki as the work happens. Tempo receives each span when its operation ends.
+
+For confirmed Messenger replies, the timing table splits the total into time
+queued before execution, time executing and time from settlement to the hand
+receipt. Confirmation records the hand's acknowledgement. Scheduled prompt
+start delay measures the interval from the scheduled due time to admission
+on the ship, including a late wake. It appears once the scheduler admits the
+prompt.
+
+The model attempts panel groups requests by provider, model, route and outcome.
+The first dispatched request is `initial`, including when a candidate was
+skipped before dispatch because it lacked credentials. A 402 appears as
+`credits` and a 429 as `rate-limit`. A request dispatched to a backup model appears
+on the `fallback` route. Retrying without rejected images keeps the original
+route label and records both attempts. Each `harness.model.attempt` and `harness.tool.execution`
+span includes its elapsed time. The tool failures panel counts error returns by
+tool name. Unknown tool names share the label `unknown`. A synchronous Hoon
+tool completes in one Gall event, so its measured duration is zero. Timing
+starts are transient across desk reloads. The trace omits unfinished operations
+whose start was lost, and newly dispatched requests can resume the same trace.
+
+A native message sent while a model request or tool call is pending joins
+the active trace. The operation keeps its original start time and parent.
+
+An explicit retry after a terminal failure starts a new trace. A native
+retry of a failed ACP prompt records its own settlement, even after the ACP
+client has received the original failure. Automatic
+model fallback and repeated retry requests while a model call is pending
+stay on the current trace. A scheduled retry shares its trace ID with its
+delivery records. If a native retry spans a desk reload, its ID survives,
+but its measured duration starts at the first observation after reload.
+
 ### Practical goal acceptance
 
 `tests-js/work-goal-practical.mjs` gives one supply-planning request to a real
@@ -413,7 +531,6 @@ every prose claim.
 | Provider authentication | `openai-auth-conformance.mjs` |
 | Resource grants | `clay-scopes-conformance.mjs`, `mcp-scopes-conformance.mjs`, `rehearsal-conformance.mjs`, `owner-grants-conformance.mjs` |
 | HTTP and search | `fetch-conformance.mjs`, `curl-conformance.mjs`, `searxng-conformance.mjs` |
-| JavaScript | `js-conformance.mjs` |
 | Peer work | `peers-conformance.mjs`, `peer-rpc-conformance.mjs`, `peer-tool-client-conformance.mjs` |
 | Sustained operation | `reliability-soak.mjs` (local-only; application reads by default, bounded synthetic work opt-in) |
 | Tlon | See the [Tlon testing reference](tlon.md#testing) and feature-specific fixtures |
