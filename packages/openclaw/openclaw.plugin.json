@@ -5,7 +5,9 @@
   ],
   "contracts": {
     "tools": [
-      "tlon"
+      "tlon",
+      "tlon_browser_login",
+      "tlon_heartbeat_ledger"
     ]
   },
   "skills": [

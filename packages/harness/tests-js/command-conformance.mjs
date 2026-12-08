@@ -5,6 +5,7 @@ import { text as readText } from 'node:stream/consumers'
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { readFileSync } from 'node:fs'
 import { Client, base, cookie } from './lib/ship-client.mjs'
 import { HandClient } from '../acp/hand-client.mjs'
 
@@ -47,9 +48,12 @@ try {
   await until('ACP command advertisement', () => client.updates.some((u) =>
     u.params?.sessionId === sid && u.params.update.sessionUpdate === 'available_commands_update'))
   const ad = client.updates.find((u) => u.params?.update?.sessionUpdate === 'available_commands_update')
-  assert.deepEqual(ad.params.update.availableCommands.map((c) => c.name), ['help', 'status', 'model', 'context', 'compact', 'memory', 'remember', 'forget', 'work', 'stop'])
+  // Messenger's static Harness list is checked against the same fixture
+  // (packages/shared/src/domain/runtimeCommandContract.test.ts).
+  const fixture = JSON.parse(readFileSync(new URL('../fixtures/commands.json', import.meta.url), 'utf8'))
+  assert.deepEqual(ad.params.update.availableCommands.map((c) => c.name), fixture.map((token) => token.slice(1)))
   for (const [text, reply] of [
-    ['/help', /\/model default/], ['/status', /Recorded tokens: 0 input, 0 output/],
+    ['/help', /\/model default/], ['/status', /Tool grants: [1-9]\d* \(owner turn: saved grants do not limit it\)\nRecorded tokens: 0 input, 0 output/],
     ['/model', /fixture-model/], ['/model vendor\/other', /Model set to:.*vendor\/other/],
     ['/context', /Context estimate: [\d.]+ tokens/], ['/compact later', /Usage: \/compact/],
     [`/memory ${tag}-project`, /No matching shared memories/], [`/remember ${tag}-project Keep it small.`, /Memory saved/],
@@ -71,10 +75,27 @@ try {
   const defaults = await client.call('harness/defaults')
   await prompt(sid, '/model default')
   config = await client.call('harness/session/config', { sessionId: sid })
-  for (const key of ['url', 'model', 'headers', 'max-context']) assert.deepEqual(config[key], defaults[key])
+  // A session that uses the defaults reads without model fields, so sending
+  // the record back with other tools keeps it on the defaults.
+  for (const key of ['zdr', 'fallbacks', 'url', 'model', 'headers', 'max-context']) assert.equal(key in config, false, key)
+  assert.deepEqual(config['model-in-use'], { url: defaults.url, model: defaults.model })
   assert.equal(config.system, 'Keep my instructions.')
   assert.deepEqual(config.tools, [])
-  await client.call('harness/session/configure', { sessionId: sid, config: { ...config, url, key: '' } })
+  await client.call('harness/session/configure', { sessionId: sid, config: { ...config, key: '', tools: ['web'] } })
+  config = await client.call('harness/session/config', { sessionId: sid })
+  assert.equal('model' in config, false)
+  assert.deepEqual(config.tools, ['web'])
+  // A new model alone keeps the rest of the settings in use, as /model does.
+  await client.call('harness/session/configure', { sessionId: sid, config: { ...config, key: '', model: 'partial-model' } })
+  config = await client.call('harness/session/config', { sessionId: sid })
+  assert.equal(config.model, 'partial-model')
+  for (const key of ['url', 'headers', 'fallbacks', 'zdr']) assert.deepEqual(config[key], defaults[key], key)
+  assert.equal(config['max-context'], 800000)
+  await client.call('harness/session/configure', { sessionId: sid, config: {
+    ...config, url, model: 'fixture-model', headers: [], 'max-context': 123456, key: '', tools: [],
+  } })
+  config = await client.call('harness/session/config', { sessionId: sid })
+  assert.equal(config.model, 'fixture-model')
 
   await client.pokeAgent('harness', 'harness-action', { send: { sid, text: '/status' } })
   await until('native command reply', async () => (await snapshot(sid)).entries.at(-1).body.startsWith('Model:'))

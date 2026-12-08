@@ -29,7 +29,7 @@ services:
 
         echo "==> fake ships runtime pin"
         echo "    vere: latest release (see pier-archive.json for the producing vere)"
-        echo "    pier generation: 50"
+        echo "    pier generation: 56"
         echo "    zod code: lidlut-tabwed-pillex-ridrup"
         echo "    ten code: lapseg-nolmel-riswen-hopryc"
         echo "    mug code: ravsut-bolryd-hapsum-pastul"
@@ -130,23 +130,23 @@ services:
         }
 
         zod_archive="$$(artifact \
-          rube-zod50.tgz \
-          https://bootstrap.urbit.org/rube-zod50.tgz \
+          rube-zod56.tgz \
+          https://bootstrap.urbit.org/rube-zod56.tgz \
           md5 \
-          5d21b0c25980cc96a4538aa37e095242 \
-          408945286)"
+          95ea027b1726546c3ba47f2631e23a34 \
+          417449326)"
         ten_archive="$$(artifact \
-          rube-ten50.tgz \
-          https://bootstrap.urbit.org/rube-ten50.tgz \
+          rube-ten56.tgz \
+          https://bootstrap.urbit.org/rube-ten56.tgz \
           md5 \
-          c5886c54f94b2df54627277c20365cf4 \
-          407672837)"
+          cab642ee33b9726fcf17fc794075285f \
+          416270019)"
         mug_archive="$$(artifact \
-          rube-mug50.tgz \
-          https://bootstrap.urbit.org/rube-mug50.tgz \
+          rube-mug56.tgz \
+          https://bootstrap.urbit.org/rube-mug56.tgz \
           md5 \
-          f689a6d934508ac08a68deb06b394c7c \
-          408070713)"
+          a2b4c4bc993568ba6853dcb799bc36eb \
+          416658975)"
 
         if [ ! -d zod ]; then
           echo "==> Extracting zod"

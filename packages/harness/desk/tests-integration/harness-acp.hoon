@@ -7,13 +7,13 @@
 ++  t0  ~2026.10.1
 ::
 ++  fixture
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   saved(defaults builtin-config:policy, local-mcp-seen 1)
 ::  Loading opens the ACP subscription that the frames below arrive on.
 ::
 ++  setup
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -26,10 +26,10 @@
   (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::  JSON-RPC frames sent to the connection, among the other cards.
 ::
 ++  frames
@@ -66,7 +66,7 @@
     ==
   ;<  ~                     bind:m  (setup fixture)
   ;<  admitted=(list card)  bind:m  (do-update update)
-  ;<  saved=state-0         bind:m  get-state
+  ;<  saved=current-state         bind:m  get-state
   =/  replies  (frames admitted)
   ;<  ~                     bind:m  (ex-equal !>((lent replies)) !>(4))
   ;<  replayed=(list card)  bind:m  (do-update update)
@@ -96,7 +96,7 @@
   =/  events=(list event:h)
     :~  [%llm-requested 0 %turn]
         [%input-admitted [%user 'Pending']]
-        [%config-replaced defaults.saved]
+        [%config-replaced (pin:hl defaults.saved)]
     ==
   =.  sessions.saved  (~(put by sessions.saved) 'alpha' [events 1])
   =/  =update:v1:ac
@@ -109,7 +109,7 @@
     ==
   ;<  ~                      bind:m  (setup saved)
   ;<  cancelled=(list card)  bind:m  (do-update update)
-  ;<  after=state-0          bind:m  get-state
+  ;<  after=current-state          bind:m  get-state
   =/  replies  (frames cancelled)
   ;<  ~  bind:m  (ex-equal !>((lent replies)) !>(1))
   =/  view  (play:hl log:(~(got by sessions.after) 'alpha'))
@@ -117,4 +117,52 @@
   ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
   ;<  ~  bind:m  (ex-equal !>((need (get:j (snag 0 replies) 'id'))) !>(`json`~))
   (ex-equal !>(?=(^ (get:j (snag 0 replies) 'result'))) !>(&))
+::
+::  Connection names starting with admin-- are reserved. On one that does
+::  not decode, a request gets an error, a notification nothing, and a
+::  cancellation cancels nothing.
+::
+++  test-reserved-connection-names-are-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  =/  events=(list event:h)
+    :~  [%llm-requested 0 %turn]
+        [%input-admitted [%user 'Pending']]
+        [%config-replaced (pin:hl defaults.saved)]
+    ==
+  =.  sessions.saved  (~(put by sessions.saved) 'alpha' [events 1])
+  =/  =update:v1:ac
+    :*  %messages  'admin--client'  %agent
+        :~  :*  1  t0
+                '{"jsonrpc":"2.0","id":1,"method":"session/new","params":{"name":"beta"}}'
+            ==
+            [2 t0 '{"jsonrpc":"2.0","method":"session/new","params":{"name":"gamma"}}']
+            :*  3  t0
+                '{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"alpha"}}'
+            ==
+            :*  4  t0
+                '{"jsonrpc":"2.0","id":2,"method":"session/cancel","params":{"sessionId":"alpha"}}'
+            ==
+        ==
+    ==
+  ;<  ~                     bind:m  (setup saved)
+  ;<  refused=(list card)   bind:m  (do-update update)
+  ;<  after=current-state         bind:m  get-state
+  =/  replies  (frames refused)
+  ;<  ~  bind:m  (ex-equal !>(sessions.after) !>(sessions.saved))
+  ;<  ~  bind:m  (ex-equal !>((lent replies)) !>(2))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((turn replies |=(reply=json (need (get:j reply 'id')))))
+    !>(`(list json)`~[[%n '1'] [%n '2']])
+  %+  ex-equal
+    !>  %+  turn  replies
+        |=  reply=json
+        (string:j (need (get:j reply 'error')) 'message')
+  !>  ^-  (list @t)
+      :~  'Connection names starting with admin-- are reserved'
+          'Connection names starting with admin-- are reserved'
+      ==
 --

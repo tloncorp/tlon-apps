@@ -1,15 +1,13 @@
 // Test the assembled artifact, not the development mount: leftover files can
 // hide missing dependencies. Run `just build` before this suite.
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { access, readFile, readdir } from 'node:fs/promises'
 
 const desk = new URL('../desk-out/', import.meta.url)
-test('the optional JS executor bundles the expected QuickJS binary', async () => {
-  const wasm = await readFile(new URL('quick-js-emcc.wasm', desk))
-  assert.equal(createHash('sha256').update(wasm).digest('hex'), 'aa83708e03d77e610a576da47eb77ea4b3e0483c88bf9367ed66dc66810f8423')
-  for (const name of ['lib/thread-builder-js.hoon', 'lib/wasm/lia.hoon', 'lib/wasm/parser.hoon', 'lib/wasm/runner/engine.hoon', 'sur/wasm/lia.hoon', 'sur/spider.hoon', 'mar/wasm.hoon']) await access(new URL(name, desk))
+test('the desk ships no WASM runtime', async () => {
+  const files = await readdir(desk, { recursive: true })
+  assert.deepEqual(files.filter((name) => /(^|\/)wasm(\/|\.)|\.wasm$|thread-builder-js/.test(name)), [])
 })
 test('Context Lens includes the versioned Steward protocol, not another agent', async () => {
   await access(new URL('sur/steward/lens.hoon', desk))
@@ -17,6 +15,18 @@ test('Context Lens includes the versioned Steward protocol, not another agent', 
   await access(new URL('lib/harness-run-report.hoon', desk))
   await access(new URL('mar/steward/lens/action-1.hoon', desk))
   await access(new URL('mar/steward/lens/update-1.hoon', desk))
+})
+test('Scheduled Tasks include the versioned Steward automation protocol', async () => {
+  await access(new URL('sur/steward/automation.hoon', desk))
+  await access(new URL('lib/harness-tlon-automation.hoon', desk))
+  await access(new URL('lib/harness-zones.hoon', desk))
+  await access(new URL('mar/steward/automation/action-1.hoon', desk))
+  await access(new URL('mar/steward/automation/dispatch-1.hoon', desk))
+})
+test('the desk reports the package.json version', async () => {
+  const defaults = await readFile(new URL('lib/harness-defaults.hoon', desk), 'utf8')
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(defaults.match(/^\+\+  version  '([^']+)'$/m)?.[1], version)
 })
 test('the distribution declares only the three Harness agents', async () => {
   const bill = await readFile(new URL('desk.bill', desk), 'utf8')

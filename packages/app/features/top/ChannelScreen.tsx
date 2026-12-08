@@ -21,6 +21,7 @@ import React, {
 } from 'react';
 
 import { useChannelNavigation } from '../../hooks/useChannelNavigation';
+import { useChannelProject } from '../../hooks/useChannelProject';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { usePushNotifTapTelemetry } from '../../hooks/usePushNotifTapTelemetry';
@@ -28,7 +29,8 @@ import type {
   ChannelScreenParamList,
   RootStackParamList,
 } from '../../navigation/types';
-import { useRootNavigation } from '../../navigation/utils';
+import { isChannelTab } from '../../navigation/topLevelTabs';
+import { useRootNavigation, useUsesRootStack } from '../../navigation/utils';
 import {
   useOpenScheduledTasks,
   useScheduledTasksEntry,
@@ -41,8 +43,22 @@ import {
   useIsWindowNarrow,
 } from '../../ui';
 import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
+import {
+  ProjectPanelSwipeArea,
+  resetProjectPanelDrag,
+} from '../../ui/components/ProjectPanel';
 import { postCursorFor } from './channelCursor';
 import { shouldAutoLoadOlderPosts } from './channelPagination';
+import {
+  ENOUGH_POSTS_BEFORE_ANCHOR,
+  ENOUGH_POSTS_TO_FILL_SCREEN,
+  countPostsBeforeAnchor,
+  useInitialPostFill,
+} from './useInitialPostFill';
+import {
+  type ChannelUnreadSnapshot,
+  nextChannelUnreadSnapshot,
+} from './channelUnreadSnapshot';
 import { useAgentOnboardingChannel } from './useAgentOnboardingChannel';
 import { useAgentOnboardingFirstEntry } from './useAgentOnboardingFirstEntry';
 import { useRecoverCursorJump } from './useRecoverCursorJump';
@@ -52,7 +68,14 @@ const logger = createDevLogger('ChannelScreen', false);
 type Props = {
   route: RouteProp<
     ChannelScreenParamList,
-    'Channel' | 'DM' | 'GroupDM' | 'ChannelRoot' | 'BotChat'
+    | 'Channel'
+    | 'DM'
+    | 'GroupDM'
+    | 'ChannelRoot'
+    | 'BotChat'
+    | 'PinnedTab1'
+    | 'PinnedTab2'
+    | 'PinnedTab3'
   >;
   navigation: NativeStackNavigationProp<RootStackParamList, 'Channel'>;
 };
@@ -79,9 +102,9 @@ export default function ChannelScreen(props: Props) {
     });
     return () => cancelAnimationFrame(frame);
   }, [disableTransition, props.navigation]);
-  // The bot tab renders this screen directly, where there is nothing to go
-  // back to and no stack of its own to push onto.
-  const isTabRoot = props.route.name === 'BotChat';
+  // The bot's tab and pinned tabs render this screen directly, where there is
+  // nothing to go back to and no stack of its own to push onto.
+  const isTabRoot = isChannelTab(props.route.name);
   const [currentChannelId, setCurrentChannelId] = React.useState(channelId);
 
   useEffect(() => {
@@ -162,6 +185,10 @@ export default function ChannelScreen(props: Props) {
   // than merely unnecessary. Asked once, since it was three spellings of
   // the same question and one of them was missed on the first pass.
   const channelTracksUnreads = channel?.type !== 'buckets';
+  // A channel not created yet (a new DM) or one that keeps no unread state
+  // never runs the posts query, so there is no first read to wait for.
+  const postsQueryNeverRuns =
+    !!channel && (channel.isPendingChannel || !channelTracksUnreads);
 
   useEffect(() => {
     if (channelIsPending || !channelTracksUnreads) {
@@ -188,17 +215,50 @@ export default function ChannelScreen(props: Props) {
     notesActivityCapabilitiesEpoch,
   ]);
 
-  // Snapshot unread state once per focused entry so the divider does not move
-  // as the channel is marked read.
+  // Whether this channel's list has been on screen; a channel that has been
+  // shown keeps its snapshot when it is returned to.
+  const [shownChannelId, setShownChannelId] = React.useState<string | null>(
+    null
+  );
+  const firstScreenShown = shownChannelId === currentChannelId;
+  // The focus effect reads this without restarting when it changes.
+  const firstScreenShownRef = React.useRef(firstScreenShown);
+  useEffect(() => {
+    firstScreenShownRef.current = firstScreenShown;
+  }, [firstScreenShown]);
+  // Snapshot unread state when the channel is entered so the divider does not
+  // move as the channel is marked read; see nextChannelUnreadSnapshot for when
+  // a return to the channel takes a new one.
   const [initialChannelUnreadSnapshot, setInitialChannelUnreadSnapshot] =
-    React.useState<{
-      channelId: string;
-      unread: db.ChannelUnread | null;
-    } | null>(null);
+    React.useState<ChannelUnreadSnapshot | null>(null);
   const [unreadSnapshotIsFresh, setUnreadSnapshotIsFresh] =
     React.useState(false);
   const [clearedCursor, setClearedCursor] = React.useState(false);
   const isFocused = useIsFocused();
+  // The snapshot the list last got ready to display. A channel restored
+  // beneath another screen gets ready while hidden, so this only counts as
+  // shown once the reader is on the channel and this entry's snapshot is
+  // taken: unreads that sync brings in meanwhile still get their own.
+  const [readySnapshot, setReadySnapshot] =
+    React.useState<ChannelUnreadSnapshot | null>(null);
+  const snapshotRef = React.useRef(initialChannelUnreadSnapshot);
+  // A layout effect, so the list's ready callback, a passive effect in a
+  // child, sees the snapshot of the same commit.
+  React.useLayoutEffect(() => {
+    snapshotRef.current = initialChannelUnreadSnapshot;
+  }, [initialChannelUnreadSnapshot]);
+  const handleFirstScreenShown = useCallback(() => {
+    setReadySnapshot(snapshotRef.current);
+  }, []);
+  if (
+    isFocused &&
+    unreadSnapshotIsFresh &&
+    readySnapshot !== null &&
+    readySnapshot === initialChannelUnreadSnapshot &&
+    shownChannelId !== readySnapshot.channelId
+  ) {
+    setShownChannelId(readySnapshot.channelId);
+  }
   useFocusEffect(
     useCallback(() => {
       let isCurrent = true;
@@ -213,10 +273,13 @@ export default function ChannelScreen(props: Props) {
         }
 
         if (isCurrent) {
-          setInitialChannelUnreadSnapshot({
-            channelId: currentChannelId,
-            unread: unread ?? null,
-          });
+          setInitialChannelUnreadSnapshot((previous) =>
+            nextChannelUnreadSnapshot(
+              previous,
+              { channelId: currentChannelId, unread: unread ?? null },
+              { listShown: firstScreenShownRef.current }
+            )
+          );
           setUnreadSnapshotIsFresh(true);
         }
       }
@@ -230,17 +293,72 @@ export default function ChannelScreen(props: Props) {
     }, [currentChannelId])
   );
 
-  const unreadDidInitialize =
-    isFocused &&
-    unreadSnapshotIsFresh &&
+  // A channel restored beneath another screen (a relaunch that comes back
+  // into a thread) mounts without focus, so the focus effect above takes no
+  // snapshot and nothing loads until the reader goes back to it, who then
+  // waits on a spinner. It takes one at mount instead and loads its posts
+  // while hidden; marking read still waits for focus.
+  const hasUnreadSnapshot =
     initialChannelUnreadSnapshot?.channelId === currentChannelId;
   useEffect(() => {
-    if (unreadDidInitialize) {
-      // Keep the retained visit's query mode stable while its replacement
-      // unread snapshot loads, then allow the fresh cursor to take over.
-      setClearedCursor(false);
+    if (isFocused || hasUnreadSnapshot) {
+      return;
     }
-  }, [unreadDidInitialize]);
+    let isCurrent = true;
+    db.getChannelUnread({ channelId: currentChannelId })
+      .catch((error) => {
+        logger.trackError('failed to initialize channel unread', error);
+        return null;
+      })
+      .then((unread) => {
+        if (isCurrent) {
+          setInitialChannelUnreadSnapshot((previous) =>
+            previous?.channelId === currentChannelId
+              ? previous
+              : { channelId: currentChannelId, unread: unread ?? null }
+          );
+        }
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [currentChannelId, hasUnreadSnapshot, isFocused]);
+
+  // Until its first screen is on display, a channel opened with nothing
+  // unread takes a new snapshot when unreads appear. A relaunch that restores
+  // into a chat takes its snapshot before sync has brought in what arrived
+  // while the app was closed, and opened at the end, past all of it.
+  const storedChannelUnread = store.useChannelUnread(
+    firstScreenShown ? null : currentChannelId
+  );
+  if (
+    !firstScreenShown &&
+    isFocused &&
+    unreadSnapshotIsFresh &&
+    storedChannelUnread
+  ) {
+    const retaken = nextChannelUnreadSnapshot(
+      initialChannelUnreadSnapshot,
+      { channelId: currentChannelId, unread: storedChannelUnread },
+      { listShown: false }
+    );
+    if (retaken !== initialChannelUnreadSnapshot) {
+      setInitialChannelUnreadSnapshot(retaken);
+    }
+  }
+
+  // On screen, posts wait for this entry's snapshot; behind another screen,
+  // the snapshot it already has is enough.
+  const canLoadPosts =
+    hasUnreadSnapshot && (unreadSnapshotIsFresh || !isFocused);
+  const unreadDidInitialize =
+    isFocused && unreadSnapshotIsFresh && hasUnreadSnapshot;
+  // A new snapshot brings a new cursor scope. A kept one keeps the reader's
+  // choice to jump to the newest posts, which would otherwise be undone on
+  // every return to the channel.
+  useEffect(() => {
+    setClearedCursor(false);
+  }, [initialChannelUnreadSnapshot]);
   // Retain the prior focused entry's snapshot while its replacement loads.
   // This preserves Channel-local draft state without enabling unread work
   // until the new snapshot is ready.
@@ -257,7 +375,7 @@ export default function ChannelScreen(props: Props) {
     navigateToContextLensRuns,
     navigateToContextLensRun,
   } = useChannelNavigation({ channelId: currentChannelId });
-  const { navigation } = useRootNavigation();
+  const { navigation, navigateToChannel } = useRootNavigation();
   // The owner's own conversation with their bot gets a way into its tasks.
   const scheduledTasks = useScheduledTasksEntry({
     forShip: channel?.type === 'dm' ? channel.id : null,
@@ -341,11 +459,7 @@ export default function ChannelScreen(props: Props) {
     loadOlder,
     isLoading: isLoadingPosts,
   } = store.useChannelPosts({
-    enabled:
-      unreadDidInitialize &&
-      !!channel &&
-      !channel.isPendingChannel &&
-      channelTracksUnreads,
+    enabled: canLoadPosts && !!channel && !postsQueryNeverRuns,
     channelId: currentChannelId,
     count: 30,
     filterDeleted: !includeDeletedPosts,
@@ -404,20 +518,28 @@ export default function ChannelScreen(props: Props) {
     unreadCursor,
   ]);
 
+  const usesCursor = Boolean(cursor && !clearedCursor);
+  const postsBeforeAnchor = useMemo(
+    () => countPostsBeforeAnchor(posts, usesCursor ? cursor : null),
+    [cursor, posts, usesCursor]
+  );
+
   useEffect(() => {
-    // Make sure the initial page can fill the screen; otherwise the visual
-    // start boundary may never move far enough to request another older page.
-    // Likewise, keep going when a page contains only hidden delete markers,
-    // since adding no visible rows will not retrigger the boundary callback.
-    const ENOUGH_POSTS_TO_FILL_SCREEN = 20;
+    // Make sure the initial page can fill the screen, above the post it opens
+    // on too; otherwise the visual start boundary may never move far enough to
+    // request another older page. Likewise, keep going when a page contains
+    // only hidden delete markers, since adding no visible rows will not
+    // retrigger the boundary callback.
     if (
       shouldAutoLoadOlderPosts({
         isFetching: postsQuery.isFetching,
         isError: postsQuery.isError,
         hasNextPage: postsQuery.hasNextPage,
-        unreadDidInitialize,
+        unreadDidInitialize: canLoadPosts,
         postCount: posts?.length,
         minimumPostCount: ENOUGH_POSTS_TO_FILL_SCREEN,
+        postsBeforeAnchor,
+        minimumPostsBeforeAnchor: ENOUGH_POSTS_BEFORE_ANCHOR,
         oldestPageHasOnlyDeletedPosts,
       })
     ) {
@@ -427,9 +549,26 @@ export default function ChannelScreen(props: Props) {
     loadOlder,
     oldestPageHasOnlyDeletedPosts,
     posts,
+    postsBeforeAnchor,
     postsQuery,
-    unreadDidInitialize,
+    canLoadPosts,
   ]);
+
+  // Hold the posts back until that first screenful is in, so the list
+  // positions itself once rather than on pages landing after it is shown.
+  const isInitialFillPending = useInitialPostFill({
+    scopeKey: `${currentChannelId}:${usesCursor ? cursor : 'newest'}`,
+    // Before the first read returns there are no posts to count, as distinct
+    // from a conversation that has none.
+    postCount: postsQueryNeverRuns
+      ? 0
+      : postsQuery.data
+        ? (posts?.length ?? null)
+        : null,
+    postsBeforeAnchor,
+    hasOlderPosts: postsQuery.hasNextPage,
+    hasError: postsQuery.isError,
+  });
 
   const filteredPosts = useMemo(
     () => (includeDeletedPosts ? posts : posts?.filter((p) => !p.isDeleted)),
@@ -522,13 +661,76 @@ export default function ChannelScreen(props: Props) {
     [channel]
   );
 
+  const chatOptionsNavProps = useChatSettingsNavigation();
+  const usesRootStack = useUsesRootStack();
+  const openProjectPanel = useCallback(() => {
+    if (groupId) {
+      navigation.navigate('ProjectPanel', {
+        groupId,
+        channelId: currentChannelId,
+      });
+    }
+  }, [currentChannelId, groupId, navigation]);
+  const handlePressProjectPanel = useCallback(() => {
+    resetProjectPanelDrag();
+    openProjectPanel();
+  }, [openProjectPanel]);
+  const handlePressProjectPin = useCallback(
+    (pinned: db.Channel) => {
+      if (isTabRoot) {
+        navigation.navigate('Channel', {
+          channelId: pinned.id,
+          groupId: pinned.groupId ?? undefined,
+        });
+      } else if (usesRootStack) {
+        // Push rather than navigate: this screen is the same route, and
+        // navigating would change its channel instead of covering it.
+        navigationRef.current.push('Channel', {
+          channelId: pinned.id,
+          groupId: pinned.groupId ?? undefined,
+        });
+      } else {
+        navigateToChannel(pinned);
+      }
+    },
+    [isTabRoot, navigateToChannel, navigation, usesRootStack]
+  );
+  const { onPressManageChannels } = chatOptionsNavProps;
+  const handleAddProjectChannel = useCallback(() => {
+    if (!groupId) {
+      return;
+    }
+    if (!usesRootStack) {
+      onPressManageChannels(groupId);
+      return;
+    }
+    navigationRef.current.navigate('GroupSettings', {
+      state: {
+        routes: [
+          { name: 'ManageChannels', params: { groupId, createChannel: true } },
+        ],
+        index: 0,
+      },
+    });
+  }, [groupId, onPressManageChannels, usesRootStack]);
+  const project = useChannelProject({
+    channel,
+    group,
+    onPressAddChannel: handleAddProjectChannel,
+    // Wide web lists a workspace's channels in its sidebar.
+    onPressPanel: usesRootStack ? handlePressProjectPanel : undefined,
+    onPressPin: handlePressProjectPin,
+  });
+  const isProjectMainChat = project?.isMainChat ?? false;
+
   const handleChatDetailsPressed = useCallback(() => {
     const groupId = channel?.groupId ?? group?.id;
     if (!groupId) return;
 
     const isSingleChannelGroup = group?.channels?.length === 1;
-    // Single-channel groups show group details; multi-channel show channel details
-    if (isSingleChannelGroup) {
+    // Channels that stand for their group show group details; the rest of a
+    // multi-channel group show channel details
+    if (isSingleChannelGroup || isProjectMainChat) {
       navigationRef.current.navigate('ChatDetails', {
         chatType: 'group',
         chatId: groupId,
@@ -541,7 +743,7 @@ export default function ChannelScreen(props: Props) {
         groupId,
       });
     }
-  }, [channel, group, navigationRef]);
+  }, [channel, group, isProjectMainChat, navigationRef]);
 
   const handleGoToDm = useCallback(
     async (participants: string[]) => {
@@ -585,8 +787,6 @@ export default function ChannelScreen(props: Props) {
   );
 
   const canUpload = useCanUpload();
-
-  const chatOptionsNavProps = useChatSettingsNavigation();
 
   const handleGoToUserProfile = useCallback(
     (userId: string) => {
@@ -648,58 +848,65 @@ export default function ChannelScreen(props: Props) {
         canUpload={canUpload}
         uploadAsset={store.uploadAsset}
       >
-        <Channel
-          key={currentChannelId}
-          channel={channel}
-          initialChannelUnread={
-            clearedCursor || cursorPostIsHidden
-              ? undefined
-              : initialChannelUnread
-          }
-          isLoadingPosts={isLoadingPosts}
-          loadPostsError={postsQuery.error}
-          hasNewerPosts={postsQuery.hasPreviousPage}
-          hasOlderPosts={postsQuery.hasNextPage}
-          group={group}
-          groupIsLoading={groupIsLoading}
-          posts={filteredPosts ?? null}
-          selectedPostId={
-            clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
-          }
-          goBack={navigationRef.current.goBack}
-          isTopLevelTab={isTabRoot}
-          suppressEmptyState={agentGroupSetupActive}
-          suppressAnimatedSendScroll={agentGroupSetupActive}
-          pendingThinkingLabel={pendingThinkingLabel}
-          goToPost={navigateToPost}
-          goToMediaViewer={navigateToImage}
-          goToChatDetails={handleChatDetailsPressed}
-          goToSearch={navigateToSearch}
-          goToScheduledTasks={
-            scheduledTasks.visible ? handleGoToScheduledTasks : undefined
-          }
-          goToContextLensRuns={navigateToContextLensRuns}
-          goToContextLensRun={navigateToContextLensRun}
-          goToDm={handleGoToDm}
-          goToUserProfile={handleGoToUserProfile}
-          goToGroupSettings={handleGoToGroupSettings}
-          onLoadNewerPosts={loadNewer}
-          onLoadOlderPosts={loadOlder}
-          onPressRef={navigateToRef}
-          markRead={handleMarkRead}
-          onGroupAction={performGroupAction}
-          storeDraft={storeDraft}
-          clearDraft={clearDraft}
-          getDraft={getDraft}
-          editingPost={editingPost}
-          onPressDelete={handleDeletePost}
-          onPressRetrySend={handleRetrySend}
-          onPressRetryLoad={postsQuery.refetch}
-          setEditingPost={setEditingPost}
-          negotiationMatch={negotiationStatus.matchedOrPending}
-          startDraft={startDraft}
-          onPressScrollToBottom={handleScrollToBottom}
-        />
+        <ProjectPanelSwipeArea
+          onOpen={project?.panel ? openProjectPanel : undefined}
+        >
+          <Channel
+            key={currentChannelId}
+            channel={channel}
+            initialChannelUnread={
+              clearedCursor || cursorPostIsHidden
+                ? undefined
+                : initialChannelUnread
+            }
+            onFirstScreenShown={handleFirstScreenShown}
+            isLoadingPosts={isLoadingPosts || isInitialFillPending}
+            loadPostsError={postsQuery.error}
+            hasNewerPosts={postsQuery.hasPreviousPage}
+            // An older page that failed may never arrive.
+            hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
+            group={group}
+            groupIsLoading={groupIsLoading}
+            posts={isInitialFillPending ? null : (filteredPosts ?? null)}
+            selectedPostId={
+              clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
+            }
+            goBack={navigationRef.current.goBack}
+            isTopLevelTab={isTabRoot}
+            suppressEmptyState={agentGroupSetupActive}
+            suppressAnimatedSendScroll={agentGroupSetupActive}
+            pendingThinkingLabel={pendingThinkingLabel}
+            goToPost={navigateToPost}
+            goToMediaViewer={navigateToImage}
+            goToChatDetails={handleChatDetailsPressed}
+            goToSearch={navigateToSearch}
+            goToScheduledTasks={
+              scheduledTasks.visible ? handleGoToScheduledTasks : undefined
+            }
+            goToContextLensRuns={navigateToContextLensRuns}
+            goToContextLensRun={navigateToContextLensRun}
+            goToDm={handleGoToDm}
+            goToUserProfile={handleGoToUserProfile}
+            goToGroupSettings={handleGoToGroupSettings}
+            onLoadNewerPosts={loadNewer}
+            onLoadOlderPosts={loadOlder}
+            onPressRef={navigateToRef}
+            markRead={handleMarkRead}
+            onGroupAction={performGroupAction}
+            storeDraft={storeDraft}
+            clearDraft={clearDraft}
+            getDraft={getDraft}
+            editingPost={editingPost}
+            onPressDelete={handleDeletePost}
+            onPressRetrySend={handleRetrySend}
+            onPressRetryLoad={postsQuery.refetch}
+            setEditingPost={setEditingPost}
+            negotiationMatch={negotiationStatus.matchedOrPending}
+            startDraft={startDraft}
+            onPressScrollToBottom={handleScrollToBottom}
+            project={project}
+          />
+        </ProjectPanelSwipeArea>
       </AttachmentProvider>
       {!isWindowNarrow && (
         <InviteUsersSheet

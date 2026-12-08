@@ -1,3 +1,6 @@
+import { setHeartbeatSetupReader } from '../heartbeat-evidence.js';
+import { setHeartbeatOwnerMessageReader } from '../heartbeat-skip.js';
+
 import {
   createBrowserContinuationRunner,
   publishBrowserContinuationRunner,
@@ -94,6 +97,7 @@ import {
   onboardingClientDateTimeNote,
   onboardingDmContextNote,
 } from '../onboarding-turn-context.js';
+import { ownerDmWorkspaceNote } from '../workspace-spinoff.js';
 import {
   type PendingNudge,
   clearPendingNudge,
@@ -138,6 +142,7 @@ import {
   getStewardAutomationReconciler,
   isStewardAutomationProjectionEligible,
 } from '../steward-automation-reconciliation.js';
+import { createSubagentPresence } from '../subagent-presence.js';
 import {
   type WorkspaceInstructionsRuntime,
   createWorkspaceInstructionsRuntime,
@@ -158,6 +163,10 @@ import {
   setCronTelemetryReporter,
   setDebugTelemetryReporter,
   setErrorTelemetryReporter,
+  setHeartbeatMessageSentReporter,
+  setHeartbeatRunReporter,
+  setHeartbeatRunEndedReporter,
+  setHeartbeatRunSkippedReporter,
   setMigrationTelemetryReporter,
   setOutboundRouteReporter,
   setReplyOutputReporter,
@@ -316,6 +325,7 @@ import {
   downloadMessageImages,
   formatInboundMediaBody,
   formatBlobAnnotations,
+  hasAttachmentBlob,
   parseBlobData,
 } from './media.js';
 import { createNudgeRunner, shouldStartNudgeRunner } from './nudge-runner.js';
@@ -995,6 +1005,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
   // orphaned. This outer finally catches all of those and runs cleanup
   // unconditionally.
   let stopBrowserContinuations: (() => void) | undefined;
+  let stopSubagentPresence: (() => void) | undefined;
   let workspaceInstructions: WorkspaceInstructionsRuntime | null = null;
   let groupContext: GroupContextRuntime | null = null;
   let roleMentionResolver: RoleMentionResolver | null = null;
@@ -1008,6 +1019,13 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
         warn: (message) => runtime.error?.(message),
       })
     );
+    const subagentPresence = createSubagentPresence({
+      events: core.events,
+      presence: computingPresence,
+      showCommentary: account.showCommentary,
+      warn: (message) => runtime.error?.(message),
+    });
+    stopSubagentPresence = subagentPresence.stop;
     const contextLensConfig = account.contextLens;
     const contextLensEnabled = isContextLensEffectivelyEnabled(
       cfg,
@@ -1165,6 +1183,19 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
     );
     let pendingApprovals: PendingApproval[] = [];
     let currentSettings: TlonSettingsStore = {};
+    let heartbeatSettingsReady = false;
+    setHeartbeatSetupReader(() =>
+      heartbeatSettingsReady && !settingsFeedDown
+        ? currentSettings.bootstrapComplete === true
+        : undefined
+    );
+    // The shadow is set as each owner message is seen; the settings mirror
+    // only catches up after a round trip to the ship.
+    setHeartbeatOwnerMessageReader(() =>
+      heartbeatSettingsReady && !settingsFeedDown
+        ? (getLastOwnerActivity(account.accountId)?.at ?? 0)
+        : undefined
+    );
     let bootstrapCompleteFlight: Promise<void> | undefined;
     const markBootstrapComplete = () => {
       if (currentSettings.bootstrapComplete === true) return Promise.resolve();
@@ -1279,6 +1310,42 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
         ownerShip: currentTelemetryOwnerShip(),
         botShip: botShipName,
       });
+    });
+    setHeartbeatRunReporter((event) => {
+      const ownerShip = currentTelemetryOwnerShip();
+      if (ownerShip)
+        telemetry?.captureHeartbeatRun({
+          ...event,
+          ownerShip,
+          botShip: botShipName,
+        });
+    });
+    setHeartbeatRunEndedReporter((event) => {
+      const ownerShip = currentTelemetryOwnerShip();
+      if (ownerShip)
+        telemetry?.captureHeartbeatRunEnded({
+          ...event,
+          ownerShip,
+          botShip: botShipName,
+        });
+    });
+    setHeartbeatRunSkippedReporter((event) => {
+      const ownerShip = currentTelemetryOwnerShip();
+      if (ownerShip)
+        telemetry?.captureHeartbeatRunSkipped({
+          ...event,
+          ownerShip,
+          botShip: botShipName,
+        });
+    });
+    setHeartbeatMessageSentReporter((event) => {
+      const ownerShip = currentTelemetryOwnerShip();
+      if (ownerShip)
+        telemetry?.captureHeartbeatMessageSent({
+          ...event,
+          ownerShip,
+          botShip: botShipName,
+        });
     });
     setErrorTelemetryReporter((report) => {
       switch (report.kind) {
@@ -1580,6 +1647,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
     try {
       const loadResult = await settingsManager.load();
       currentSettings = loadResult.settings;
+      heartbeatSettingsReady = loadResult.fresh;
 
       // Only seed file config into %settings when the startup snapshot is fresh.
       // On a transient startup scry failure, `load()` preserves the last known
@@ -3571,6 +3639,15 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
           bodyWithAttachments += onboardingClientDateTimeNote(clientDateTime);
         }
       }
+      if (
+        !isGroup &&
+        !params.onboardingDmTarget &&
+        currentSettings.bootstrapComplete !== false &&
+        effectiveOwnerShip &&
+        isOwner(senderShip)
+      ) {
+        bodyWithAttachments += await ownerDmWorkspaceNote(params.blobField);
+      }
 
       const body = core.channel.reply.formatAgentEnvelope({
         channel: 'Tlon',
@@ -3848,6 +3925,9 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
 
       try {
         try {
+          if (presenceConversationId) {
+            subagentPresence.noteTurnStart(runId, presenceConversationId);
+          }
           contextLenses.setStatus(lens.lensId, 'dispatching');
           contextLenses.recordLifecycle(lens.lensId, {
             dispatchStartedAt: Date.now(),
@@ -4137,6 +4217,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
               }),
           });
         } finally {
+          subagentPresence.noteTurnEnd(runId);
           compactionTimeoutObserver.stop();
           stopAgentEventObservation();
           // A tool call can revive a run that deliver already stopped; a turn
@@ -4817,7 +4898,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
           botShipName,
           botNickname ?? undefined
         );
-        const hasBlob = Boolean(content.blob);
+        const hasBlob = hasAttachmentBlob(content.blob);
         if (!rawText.trim() && !hasBlob) {
           return;
         }
@@ -5534,7 +5615,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
           );
         }
 
-        const hasBlob = Boolean(dmContent.blob);
+        const hasBlob = hasAttachmentBlob(dmContent.blob);
         if (!rawText.trim() && !hasBlob) {
           return;
         }
@@ -6190,7 +6271,6 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
                     defaultAgentId: () => defaultCronAgentId(cron, config),
                     config,
                     runtime: core.agent,
-                    stateDir: () => core.state.resolveStateDir(),
                     publish: (phase, lens) =>
                       publishContextLensEvent(phase, lens),
                     logger: { warn: (message) => runtime.error?.(message) },
@@ -6536,6 +6616,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
                         | undefined,
                     },
             });
+            heartbeatSettingsReady = refreshResult.fresh;
             const superseded =
               groupChannelJournal !== undefined &&
               (groupChannelJournal.observationSeq !== seqBefore ||
@@ -7269,6 +7350,12 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
       setReplyOutputReporter(null);
       setSessionTelemetryReporter(null);
       setDebugTelemetryReporter(null);
+      setHeartbeatRunReporter(null);
+      setHeartbeatRunEndedReporter(null);
+      setHeartbeatRunSkippedReporter(null);
+      setHeartbeatSetupReader(null);
+      setHeartbeatOwnerMessageReader(null);
+      setHeartbeatMessageSentReporter(null);
       setErrorTelemetryReporter(null);
       setCronTelemetryReporter(null);
       setMigrationTelemetryReporter(null);
@@ -7283,6 +7370,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
     }
   } finally {
     stopBrowserContinuations?.();
+    stopSubagentPresence?.();
     // Outer finally — covers throws in the long bootstrap region
     // between slot publication (above) and the inner try (which begins
     // after the helper definitions). Anything that throws before the

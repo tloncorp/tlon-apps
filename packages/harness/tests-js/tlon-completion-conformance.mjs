@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Client, cookie, base } from './lib/ship-client.mjs'
+import { assertBotAuthor } from './lib/author.mjs'
 
 const ship = cookie.split('=')[0].slice('urbauth-'.length)
 assert.equal(ship, '~lux', 'This fixture is restricted to the local fake ~lux')
@@ -93,7 +94,9 @@ try {
   await until('member removed', async () => !(await scry('groups/v2/groups'))[group].seats[peer])
 
   const text = `${slug} ${'α👍'.repeat(500)} ending-search-marker`
+  const refused = async (parameters, expected) => assert.equal(await invoke('resolve_citation', parameters, 'error'), expected)
   for (const target of [{ ship: peer }, { channel }]) {
+    let dottedId, plainId, replyCitation
     await invoke(target.ship ? 'send_dm' : 'send_channel', { ...target, text })
     const history = await invoke('history', target, 'read')
     const post = history.messages.find((p) => p.text.startsWith(slug)); assert.ok(post)
@@ -111,6 +114,32 @@ try {
       const [nativeId] = Object.entries(native.posts).find(([, p]) => JSON.stringify(p.essay?.content).includes('ending-search-marker'))
       const cited = await invoke('resolve_citation', { citation: `/1/chan/${channel}/msg/${nativeId}` }, 'read')
       assert.equal(cited.message_id, post.message_id)
+      // Messenger and forward_message write the id in plain decimal.
+      dottedId = nativeId; plainId = nativeId.replaceAll('.', '')
+      const citation = `/1/chan/${channel}/msg/${plainId}`
+      const plain = await invoke('resolve_citation', { citation }, 'read')
+      assert.equal(plain.message_id, post.message_id); assert.equal(plain.author, cited.author); assert.equal(plain.text, cited.text)
+      assert.ok(plain.text.startsWith(`${slug} α👍`) && text.startsWith(plain.text))
+      for (const read of [cited, plain]) { assert.equal(read.channel, channel); assert.equal(read.citation, citation); assert.equal(read.parent, null) }
+      await refused({ citation, offset: String(slug.length + 2) }, 'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out')
+      await refused({ citation, offset: '5.000' }, 'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out')
+      await refused({ citation, offset: '5000' }, 'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out')
+      await refused({ citation: `/1/group/${peer}/absent-${slug}` }, 'error: this ship has not joined that group; join it with join_group, or ask for what it says')
+      await refused({ citation: `/1/chan/notes/${ship}/absent-${slug}/note/1` }, 'error: this ship has not joined that notebook; join it with join_notebook, or ask for what it says')
+      await refused({ citation: `/1/chan/chat/${peer}/absent-${slug}/msg/${plainId}` }, 'error: this ship has not joined that channel; join it with join_channel, or ask for what it says')
+      await refused({ citation: `/1/chan/${channel}/msg/1` }, 'error: that post is not there; it may have been deleted. Ask for another reference or for the text')
+      await refused({ citation: `/1/chan/${channel}` }, 'error: that citation names a whole channel, not a post; read the channel with history')
+      await invoke('forward_message', { channel, message_id: post.message_id, to: channel })
+      const card = await (async () => {
+        for (let i = 0; i < 40; i++) {
+          const found = (await invoke('history', target, 'read')).messages.find((p) => p.text.startsWith('[citation: '))
+          if (found) return found
+          await sleep(250)
+        }
+      })()
+      assert.equal(card?.text, `[citation: ${citation}]`)
+      const forwarded = await invoke('resolve_citation', { citation: card.text }, 'read')
+      assert.equal(forwarded.message_id, post.message_id); assert.equal(forwarded.text, plain.text)
     }
     const around = await invoke('history_around', { ...target, message_id: post.message_id }, 'read')
     assert.ok(around.messages.some((p) => p.message_id === post.message_id))
@@ -121,12 +150,30 @@ try {
     const reply = thread.messages.find((p) => p.text === `${slug} reply`); assert.ok(reply)
     await invoke('edit_message', { ...target, parent: post.message_id, message_id: reply.message_id, text: 'edited reply' }, target.ship ? 'error' : 'accepted')
     if (!target.ship) assert.equal((await invoke('get_message', { ...target, parent: post.message_id, message_id: reply.message_id }, 'read')).text, 'edited reply')
+    if (!target.ship) {
+      const edited = Object.values((await scry(`channels/v5/${channel}/posts/newest/20/post`)).posts).find((p) => JSON.stringify(p.essay?.content).includes(`${slug} edited`))
+      assertBotAuthor(edited.essay.author, ship)
+      assertBotAuthor(Object.values(edited.seal.replies).find((r) => JSON.stringify(r['reply-essay'].content).includes('edited reply'))['reply-essay'].author, ship)
+      const [replyId] = Object.entries(edited.seal.replies).find(([, r]) => JSON.stringify(r['reply-essay'].content).includes('edited reply'))
+      replyCitation = `/1/chan/${channel}/msg/${plainId}/${replyId.replaceAll('.', '')}`
+      for (const citation of [replyCitation, `/1/chan/${channel}/msg/${dottedId}/${replyId}`]) {
+        const cited = await invoke('resolve_citation', { citation }, 'read')
+        assert.equal(cited.message_id, reply.message_id); assert.equal(cited.text, 'edited reply')
+        assert.equal(cited.channel, channel); assert.equal(cited.parent, post.message_id); assert.equal(cited.citation, replyCitation)
+      }
+      assert.equal((await invoke('resolve_citation', { citation: `/1/chan/${channel}/msg/${plainId}` }, 'read')).text, `${slug} edited`)
+    }
     await invoke('history_around', { ...target, parent: post.message_id, message_id: reply.message_id }, 'read')
     await invoke('delete_message', { ...target, parent: post.message_id, message_id: reply.message_id, confirm: reply.message_id })
     await invoke('get_message', { ...target, parent: post.message_id, message_id: reply.message_id }, 'error')
+    if (!target.ship) await refused({ citation: replyCitation }, 'error: that reply is not there; it may have been deleted. Ask for another reference or for the text')
     await invoke('delete_message', { ...target, message_id: post.message_id, confirm: 'wrong' }, 'error')
     await invoke('delete_message', { ...target, message_id: post.message_id, confirm: post.message_id })
     await invoke('get_message', { ...target, message_id: post.message_id }, 'error')
+    if (!target.ship) {
+      await refused({ citation: `/1/chan/${channel}/msg/${plainId}` }, 'error: that post is not there; it may have been deleted. Ask for another reference or for the text')
+      await refused({ citation: replyCitation }, 'error: the post that reply belongs to is not there; it may have been deleted. Ask for another reference or for the text')
+    }
   }
   for (const filter of ['all', 'mentions', 'replies', 'unreads']) await invoke('activity_inbox', { filter }, 'read')
   assert.deepEqual((await invoke('list_groups', { offset: '100' }, 'read')).items, [])
@@ -146,6 +193,9 @@ try {
   assert.equal((await invoke('get_club_message', { club, message_id: clubPost.message_id }, 'read')).text, `${slug} group DM`)
   const clubReply = (await invoke('club_history', { club, parent: clubPost.message_id }, 'read')).messages.find((p) => p.text === 'group DM reply')
   assert.equal((await invoke('get_club_message', { club, parent: clubPost.message_id, message_id: clubReply.message_id }, 'read')).text, 'group DM reply')
+  const clubNative = Object.values((await scry(`chat/v4/club/${club}/writs/newest/20/heavy`)).writs).find((p) => JSON.stringify(p.essay?.content).includes(`${slug} group DM`))
+  assertBotAuthor(clubNative.essay.author, ship)
+  assertBotAuthor(Object.values(clubNative.seal.replies).find((r) => JSON.stringify(r['reply-essay'].content).includes('group DM reply'))['reply-essay'].author, ship)
   await invoke('delete_club_message', { club, parent: clubPost.message_id, message_id: clubReply.message_id, confirm: clubReply.message_id })
   await invoke('delete_club_message', { club, message_id: clubPost.message_id, confirm: clubPost.message_id })
   await invoke('get_club_message', { club, message_id: clubPost.message_id }, 'error')
@@ -163,12 +213,16 @@ try {
   await invoke('edit_note', { notebook, note_id: note.note_id, revision: note.revision, text: '# Revised\nSaved once' }, 'saved')
   await invoke('edit_note', { notebook, note_id: note.note_id, revision: note.revision, text: 'Must not overwrite' }, 'error')
   assert.equal((await invoke('get_note', { notebook, note_id: note.note_id }, 'read')).body.text, '# Revised\nSaved once')
+  const noteCitation = `/1/chan/notes/${notebook}/note/${note.note_id}`
+  assert.equal((await invoke('resolve_citation', { citation: noteCitation }, 'read')).body.text, '# Revised\nSaved once')
+  await refused({ citation: `/1/chan/notes/${notebook}/msg/${note.note_id}` }, 'error: not a supported native reference; pass /1/group/~ship/name, /1/chan/<kind>/~ship/name/msg/<post id>[/<reply id>] or /1/chan/notes/~ship/name/note/<note id>, alone or as the whole [citation: ...] text')
   const revisions = await invoke('note_revisions', { notebook, note_id: note.note_id }, 'read'); assert.ok(revisions.items.length)
   await invoke('restore_note', { notebook, note_id: note.note_id, revision: revisions.items.at(-1).revision }, 'saved')
   await invoke('rename_note', { notebook, note_id: note.note_id, title: 'Renamed note' }, 'saved')
   await invoke('move_note', { notebook, note_id: note.note_id, folder_id: detail.root_folder_id }, 'saved')
   await invoke('delete_note', { notebook, note_id: note.note_id, confirm: 'wrong' }, 'error')
   await invoke('delete_note', { notebook, note_id: note.note_id, confirm: note.note_id }, 'saved')
+  await refused({ citation: noteCitation }, 'error: that note is not there; it may have been deleted. Ask for another reference or for the text')
   await invoke('delete_folder', { notebook, folder_id: folder.folder_id, confirm: folder.folder_id }, 'saved')
 
   const path = '/harness/lib/harness-tlon-tool/hoon'
@@ -180,20 +234,26 @@ try {
   } else {
     originalStorage = { cred: (await scry('storage/credentials'))['storage-update'].credentials, conf: (await scry('storage/configuration'))['storage-update'].configuration }
     await storageSet({ 'set-endpoint': origin(storage), 'set-access-key-id': 'COMPLETIONFIXTURE', 'set-secret-access-key': randomUUID(), 'set-region': 'us-east-1', 'set-current-bucket': slug, 'set-public-url-base': '', 'toggle-service': 'credentials' })
-    await invoke('upload_file', { path }, 'error'); assert.equal(puts.length, 0)
-    await configure(['tlon', { clay: '/harness/lib/harness-tlon-tool/hoon' }])
+    // These are owner turns, which hold all of Clay whatever the saved grant
+    // names, so a path outside it uploads too.
     const upload = await invoke('upload_file', { path }, 'read')
     assert.ok(upload.url.startsWith(origin(storage))); assert.equal(puts.length, 1)
     assert.equal(puts[0].type, 'text/plain'); assert.match(puts[0].data.toString(), /Public Tlon tool contract/)
-    await invoke('upload_file', { path: '/harness/lib/harness-s3/hoon' }, 'error'); assert.equal(puts.length, 1)
-    await invoke('upload_file', { path, url: 'https://example.com/test.txt' }, 'error'); assert.equal(puts.length, 1)
+    await configure(['tlon', { clay: path }])
+    await invoke('upload_file', { path: '/harness/lib/harness-s3/hoon' }, 'read'); assert.equal(puts.length, 2)
+    await invoke('upload_file', { path, url: 'https://example.com/test.txt' }, 'error'); assert.equal(puts.length, 2)
     const source = 'https://www.python.org/static/img/python-logo.png'
     const image = await invoke('upload_image', { url: source }, 'read')
-    assert.equal(image.content_type, 'image/png'); assert.equal(puts.length, 2)
+    assert.equal(image.content_type, 'image/png'); assert.equal(puts.length, 3)
     const downloaded = await invoke('upload_file', { url: 'https://raw.githubusercontent.com/tloncorp/tlon-apps/938f0c44d693f6f7391cca8107c7b3a40b834a01/README.md' }, 'read')
-    assert.equal(downloaded.content_type, 'text/plain'); assert.equal(puts.length, 3)
+    assert.equal(downloaded.content_type, 'text/plain'); assert.equal(puts.length, 4)
   }
-  await invoke('delete_channel', { group, channel, confirm: channel })
+  // The group's only chat is its main chat, which the app opens on, so it
+  // can't be deleted; a channel that isn't the main chat can.
+  await invoke('delete_channel', { group, channel, confirm: channel }, 'error')
+  const gallery = `heap/${ship}/${slug}-gallery`
+  await invoke('create_channel', { group, name: `${slug}-gallery`, title: 'Gallery', kind: 'heap' })
+  await invoke('delete_channel', { group, channel: gallery, confirm: gallery })
   await invoke('delete_group', { group, confirm: group }); createdGroup = false
   await invoke('delete_notebook', { notebook, confirm: notebook }, 'saved'); notebook = undefined
   await invoke('leave_club', { club }); club = undefined

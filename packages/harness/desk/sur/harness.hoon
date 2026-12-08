@@ -12,6 +12,8 @@
 ::  Meaning of a settled turn, independent of the recipient's wire format.
 +$  outcome
   $%  [%reply body=@t]
+      ::  A turn that may stay quiet said nothing; nothing is published.
+      [%silent reason=@t]
       [%failure reason=@t]
       [%cancelled reason=@t]
   ==
@@ -23,6 +25,9 @@
 +$  search-config  [provider=search-provider instance-url=@t]
 +$  search-requests  (map [session-id @t] search-provider)
 +$  usage  [prompt=@ud completion=@ud]
+::  Every model request's tokens in the UTC month that begins at start.
+::  Events carry no time, so the month cannot be recounted from the logs.
++$  month-usage  [start=@da =usage]
 ::  A checkpoint replaces exactly this prefix of the active context. The
 ::  event-log boundary and digest make its sources recoverable without copying
 ::  them into a second store. Command identity is absent for automatic work.
@@ -65,6 +70,34 @@
       max-context=@ud     ::  provider window (catalog or fallback)
       tools=(list tool-grant)
   ==
+::  The model part of a config.
+::
++$  model-settings
+  $:  zdr=$~(| ?)
+      fallbacks=(list model-choice)
+      url=@t
+      model=@t
+      headers=(list [name=@t value=@t])
+      max-context=@ud
+  ==
+::  What a session stores. A session without model settings of its own uses
+::  the defaults' as they are at each request; one with them is pinned,
+::  except that its requests also require zero data retention while the
+::  defaults do.
+::
++$  session-config
+  $:  model=(unit model-settings)
+      system=@t
+      tools=(list tool-grant)
+  ==
+::  The default instructions, as the named files Tlon's System Prompts
+::  screen edits. An empty layer is absent, so equal texts compare equal.
+::
++$  prompt-name
+  $?  %'AGENTS.md'  %'SOUL.md'  %'TOOLS.md'  %'IDENTITY.md'
+      %'USER.md'  %'BOOTSTRAP.md'  %'MEMORY.md'
+  ==
++$  prompts  (map prompt-name @t)
 +$  model-choice  [provider=@t model=@t]
 +$  model-contexts  (map @t [identity=@uvH windows=(map @t @ud)])
 ::  Remote, stateless Streamable HTTP MCP server. Headers are held in
@@ -148,10 +181,14 @@
       at=@da
       =item
   ==
-::  the closed event vocabulary
+::  the closed event vocabulary, over the shape of a recorded configuration
 ::
-+$  event
-  $%  [%config-replaced =config]
++$  event  (event-of session-config)
+++  event-of
+  |$  [settings]
+  $%  [%config-replaced config=settings]
+      [%prompt-pinned pinned=?]
+      [%prompt-suffix suffix=@t]
       [%input-admitted =item]
       [%input-received input=admitted-input]
       ::  Bounded source material captured at admission, never a human command.
@@ -182,10 +219,15 @@
 ::  a session: the log is the state, newest event first
 ::
 +$  session  [log=(list event) next-req=@ud]
-::  derived view, a fold over the log
+::  derived view, a fold over the log. The fold yields the recorded
+::  configuration; readers get it with the defaults filled in, alongside the
+::  session's own record.
 ::
-+$  view
-  $:  =config
++$  stored-view  (view-of session-config)
++$  view  [own=session-config (view-of config)]
+++  view-of
+  |$  [settings]
+  $:  config=settings
       route=(unit [req=@ud =config])
       summary=(unit @t)
       items=(list item)
@@ -203,6 +245,12 @@
       positions=(list @ud)            ::  event address parallel to each item
       lcm=forest:l
       lcm-plan=(unit lcm-plan)
+      ::  the model settings of the turn under way, from its first request
+      turn=(unit model-settings)
+      ::  whether the session's instructions are pinned to config.system
+      prompt-pinned=$~(| ?)
+      ::  session-local instructions appended after live default prompts
+      prompt-suffix=(unit @t)
   ==
 ::  the decider's output
 ::
@@ -215,16 +263,20 @@
 ::  pokes
 ::
 +$  action
-  $%  [%new sid=session-id =config js-timeout=@dr]
+  $%  [%new sid=session-id config=session-config]
+      [%new-with-suffix sid=session-id config=session-config suffix=@t]
+      [%prompt-suffix sid=session-id suffix=@t]
       [%send sid=session-id text=@t]
       [%fork from=session-id to=session-id]
       [%fork-at from=session-id to=session-id at=@ud]
       [%compact sid=session-id]
       [%cancel sid=session-id]
       [%fence sid=session-id]
+      ::  One speaker's revocation: their running turn and waiting inputs only.
+      [%fence-actor sid=session-id actor=@t]
       [%delete sid=session-id]
       [%retry sid=session-id]
-      [%config sid=session-id =config js-timeout=@dr]
+      [%config sid=session-id config=session-config]
       [%timer-set sid=session-id name=@ta in=@dr every=(unit @dr) prompt=@t]
       [%timer-cancel sid=session-id name=@ta]
       [%skill-add name=@t desc=@t body=@t]
@@ -238,6 +290,11 @@
       [%revoke =ship]
       [%peer-config =config]
       [%defaults =config]
+      ::  replace one default-instructions layer; empty text clears it
+      ::
+      [%prompt-set name=prompt-name body=@t]
+      [%timezone-set zone=(unit @t)]
+      [%timezone-default zone=@t]
       [%mcp-config servers=(list [id=mcp-server-id server=mcp-server])]
       ::  internal: session spawning, sent by the agent to itself
       ::
@@ -250,9 +307,6 @@
       [%admin-call sid=session-id call-id=@t method=@t params=json]
       [%local-mcp sid=session-id call-id=@t]
       [%peer-rpc sid=session-id call-id=@t =ship name=(unit @t) args=@t]
-      ::  internal: a run_js tool call, sent by the agent to itself
-      ::
-      [%run-js sid=session-id call-id=@t code=@t]
       ::  internal: a rehearse_skill tool call — spawn a rehearsal child
       ::  session that sees the staged skill, to test it before committing
       ::

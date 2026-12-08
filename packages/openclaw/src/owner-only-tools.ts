@@ -8,6 +8,8 @@
  * `event.error`, the owner "silent failure" notice) keep only its first line,
  * capped at 400 / 200 chars — keep it one line and within the cap below.
  */
+import { HEARTBEAT_LEDGER_TOOL } from './heartbeat-ledger.js';
+
 import type { OpenClawConfig } from 'openclaw/plugin-sdk/core';
 
 import { CRON_TOOL_NAMES } from './cron-tool-args-guard.js';
@@ -78,6 +80,9 @@ export const OWNER_ONLY_TOOLS: ReadonlySet<string> = new Set([
   'tlon_agent_choice',
   'tlon_agent_task_plan',
   'tlon_agent_service_setup',
+  'tlon_workspace_plan',
+  'tlon_workspace_create',
+  'tlon_workspace_link',
   'set_timezone',
   // Core-materialized MCP resource and prompt operations forward to upstreams
   // with the bot's configured auth and are not part of the group tool
@@ -145,6 +150,7 @@ export const NON_OWNER_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
  */
 export const SEALED_HEARTBEAT_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   'tlon',
+  HEARTBEAT_LEDGER_TOOL,
   // Workspace files: the heartbeat's notes, memory and ledger.
   'read',
   'ls',
@@ -155,6 +161,7 @@ export const SEALED_HEARTBEAT_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   'web_search',
   'web_fetch',
   'browser',
+  'tlon_browser_login',
   'memory_search',
   'memory_get',
   // The owner's own MCP connections (list, search, describe, call).
@@ -658,9 +665,10 @@ function toolRuleReason(
   // The hosted browser shares the owner's sessions and saved accounts.
   // Protect all browser operations, including reading an authenticated page.
   if (
-    toolName === 'mcp__call' &&
-    typeof params?.name === 'string' &&
-    params.name.startsWith('browser_')
+    toolName === 'tlon_browser_login' ||
+    (toolName === 'mcp__call' &&
+      typeof params?.name === 'string' &&
+      params.name.startsWith('browser_'))
   ) {
     return formatOwnerOnlyToolBlockReason('browser');
   }

@@ -114,6 +114,25 @@ test('Harness tool result continues the same local ACP prompt over SSE', async t
   assert.equal((await f.frames()).filter(frame => frame.method === 'session/prompt').length, 1)
 })
 
+// Harness's request at a turn's step limit sets tool_choice none; the runner
+// passes it through, so the local agent's further ship-tool call is refused
+// and the turn ends in text.
+test('a step-limit prompt reaches the local agent with tool_choice none', async t => {
+  const f = await fixture(t, { harnessTools: ['current_time', 'calculate'] })
+  const tools = ['current_time', 'calculate'].map(name => ({ type: 'function', function: { name, parameters: { type: 'object' } } }))
+  const messages = [{ role: 'user', content: 'relay-twice' }]
+  await f.start()
+  f.publish(prompt('attempt-1', messages, { tools }))
+  await waitFor(() => f.posts.some(event => event.type === 'complete'))
+  const first = f.posts.find(event => event.type === 'complete').response.choices[0].message
+  f.publish(prompt('attempt-2', [...messages, first, { role: 'tool', tool_call_id: first.tool_calls[0].id, content: 'ship clock result' }], { tools, tool_choice: 'none' }))
+  await waitFor(() => f.posts.filter(event => event.type === 'complete').length === 2)
+  const choice = f.posts.filter(event => event.type === 'complete')[1].response.choices[0]
+  assert.equal(choice.finish_reason, 'stop')
+  assert.match(choice.message.content, /ship clock result/)
+  assert.match(choice.message.content, /not available|unavailable/)
+})
+
 test('cancellation interrupts an active attempt and a stale completion cannot restart it', async t => {
   const f = await fixture(t)
   await f.start()

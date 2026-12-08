@@ -56,6 +56,14 @@ export async function createGroup(page: Page) {
   });
   await page.getByText('Create workspace').click();
 
+  if (await isMobileViewport(page)) {
+    // The root stack opens the new workspace's only channel, not its list.
+    await expect(
+      page.getByTestId('ChannelHeaderTitle').getByText('Untitled workspace')
+    ).toBeVisible({ timeout: 10000 });
+    return;
+  }
+
   try {
     // Wait briefly to see if we're automatically navigated to the group
     await expect(page.getByTestId('ChannelListItem-General')).toBeVisible({
@@ -559,8 +567,10 @@ export async function openInvitePeople(page: Page) {
 }
 
 /**
- * Creates a second channel in a group and navigates to the General channel.
- * Use this to set up a multi-channel group for testing channel-specific behavior.
+ * Creates a second channel in a group, makes it the main chat, and navigates
+ * to the General channel. Use this to set up a multi-channel group for testing
+ * channel-specific behavior: a workspace's main chat stands for the workspace,
+ * so General has to stop being it to act as an ordinary channel.
  *
  * @param page - Playwright page object
  * @param secondChannelName - Name for the second channel to create (defaults to 'Second Channel')
@@ -582,8 +592,17 @@ export async function setupMultiChannelGroup(
   await expect(
     page.getByTestId(`ChannelListItem-${secondChannelName}`)
   ).toBeVisible({ timeout: 10000 });
+  await page
+    .getByTestId(`ChannelListItem-${secondChannelName}`)
+    .click({ button: 'right' });
+  await page.getByText('Set as main chat', { exact: true }).click();
   await page.getByTestId('ChannelListItem-General').click();
   await expect(page.getByTestId('MessageInput')).toBeVisible({ timeout: 5000 });
+  // The main chat is headed by the workspace's name, so General's own title
+  // shows once the new main chat has landed.
+  await expect(
+    page.getByTestId('ChannelHeaderTitle').getByText('General', { exact: true })
+  ).toBeVisible({ timeout: 10000 });
 }
 
 export async function navigateToHomeAndVerifyGroup(
@@ -926,7 +945,9 @@ export async function createChannel(
   });
   await page.getByText('New channel').first().click();
 
-  await expect(page.getByText('Create a new channel')).toBeVisible();
+  await expect(
+    page.getByText('Create a new channel', { exact: true })
+  ).toBeVisible();
 
   await fillFormField(page, 'ChannelTitleInput', title);
 
@@ -939,7 +960,9 @@ export async function createChannel(
   await page.getByText('Create channel').click();
 
   // Wait for the sheet to close
-  await expect(page.getByText('Create a new channel')).not.toBeVisible({
+  await expect(
+    page.getByText('Create a new channel', { exact: true })
+  ).not.toBeVisible({
     timeout: 5000,
   });
 
@@ -2310,13 +2333,12 @@ export async function createDirectMessage(page: Page, contactId: string) {
  * Confirms the "Leave <channel>?" dialog that leaving a chat or channel opens
  */
 export async function confirmLeaveChannel(page: Page) {
+  const dialog = page.getByRole('dialog', { name: /^Leave .+\?$/ });
   await expect(
-    page
-      .getByRole('dialog')
-      .getByText('You will no longer receive updates from this channel.')
+    dialog.getByText('You will no longer receive updates from this channel.')
   ).toBeVisible({ timeout: 5000 });
-  await page.getByRole('dialog').getByText('Leave', { exact: true }).click();
-  await expect(page.getByRole('dialog')).not.toBeVisible({ timeout: 5000 });
+  await dialog.getByText('Leave', { exact: true }).click();
+  await expect(dialog).not.toBeVisible({ timeout: 5000 });
 }
 
 /**

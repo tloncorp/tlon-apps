@@ -12,7 +12,7 @@ conversations and owner settings.
 | Installed release | Clay plus the assembled release artifact | Host records artifact digest, dependency pins and state versions; installation is acknowledged only after agents load |
 | Desired release and rollout phase | Hosting control plane | Separate requested, installed, healthy and rolled-back states |
 | Provider/default configuration | Harness durable state | Use the authenticated configure/read APIs; a submitted request is not acknowledgement |
-| Conversation overrides, grants and scoped notes | Harness and its Tlon policy adapter | Preserve across upgrades; changing hosting defaults does not rewrite them |
+| Conversation overrides, grants and scoped notes | Harness and its Tlon policy adapter | Preserve across upgrades; changing hosting defaults does not rewrite them, but a conversation without a model of its own uses the default model from its next turn |
 | Provider credentials | Harness credential state | Provision through explicit credential operations; status exposes presence/validity, never secret values |
 | Tlon storage credentials and selection | Native Tlon storage | Harness consumes that selection; no duplicate host or Harness storage form |
 | Subscription, invoices and spending entitlement | Billing service | Keep billing facts out of conversation memory; supply an explicit service policy, not forged tool receipts |
@@ -30,30 +30,131 @@ Write configuration through its owning service and read back the result.
 After a timeout, inspect state before retrying. Host defaults are suggestions;
 replacing owner settings requires an explicit operation.
 
-`hosted-provision` accepts a complete `providerKeys` snapshot and optional
-`primary` and `fallbacks` model defaults. `primary` is a `{provider, model}`
-object; `fallbacks` is an ordered list of those objects. The primary selects
-an API-key provider endpoint. OpenRouter defaults enable zero-data-retention
-routing for the primary and fallback chain. Model defaults apply only before
-defaults are initialized. Successful owner model changes through `hosted-settings` also
-mark defaults initialized, so provisioning and restarts preserve that choice.
-Credential snapshots continue to update platform-owned slots independently.
+`hosted-provision` accepts a complete `providerKeys` snapshot, optional
+`primary` and `fallbacks` model defaults, and an optional IANA `timezone`
+default (for example `America/Los_Angeles` or `UTC`). `primary` is a
+`{provider, model}` object; `fallbacks` is an ordered list of those objects.
+The primary selects an API-key provider endpoint. OpenRouter defaults enable
+zero-data-retention routing for the primary and fallback chain. Model defaults
+apply only before defaults are initialized. Successful owner model changes
+through `hosted-settings` also mark defaults initialized, so provisioning and
+restarts preserve that choice. `timezone` initializes the owner timezone only
+while it is unset, so re-provisioning never overwrites an owner choice; invalid
+timezone names fail provisioning with status 400. Credential snapshots continue
+to update platform-owned slots independently. After `%harness` accepts the
+provisioning snapshot, `hosted-provision` also enables Context Lens sync on
+`%harness-tlon` for the current owner (idempotently, preserving existing Lens
+state on re-provision, and leaving Lens off if no owner is set), returning the
+adapter's envelope if that step fails.
 
-## Soul and shared skills
+## Soul, shared skills and owner timezone
 
-Authenticated Spider requests use `POST /spider/harness/json/hosted-soul/json.json`
-and `POST /spider/harness/json/hosted-skills/json.json` with the ship's existing
-Eyre session cookie and a JSON object body. Both return the hosted envelope
+Authenticated Spider requests use `POST /spider/harness/json/hosted-soul/json.json`,
+`POST /spider/harness/json/hosted-skills/json.json`, and
+`POST /spider/harness/json/hosted-timezone/json.json` with the ship's existing
+Eyre session cookie and a JSON object body. All return the hosted envelope
 `{"status":200,"body":...}`; inspect its status as well as the HTTP status.
-The hosted capabilities response advertises `soul: true` and `skills: true`.
-These are owner-authorized configuration operations, not public content APIs.
+The hosted capabilities response advertises `soul: true`, `skills: true`, and
+`timezone: true`. These are owner-authorized configuration operations, not
+public content APIs.
 
-`hosted-soul` exposes the default system instructions as a text body, not a
+`hosted-timezone` reads and updates the owner's IANA timezone. Send `{}` to
+read `{timezone, utcOffset, revision}` (`timezone` and `utcOffset` are `null`
+when unset); send `{timezone, revision}` with an IANA timezone name or `null`
+to set or clear it using the revision just read. Stale revisions return status
+409 and invalid timezone names or unknown fields return status 400. The owner
+timezone can also be read and set over ACP (`harness/timezone`,
+`harness/timezone/set`), through the owner-only `set_timezone` model tool, and
+is initialized automatically from the owner's `clientTimezone` in Messenger's
+onboarding request when unset.
+
+The default system instructions are seven named layers, the files Tlon's System
+Prompts screen edits: `AGENTS.md`, `SOUL.md`, `TOOLS.md`, `IDENTITY.md`,
+`USER.md`, `BOOTSTRAP.md` and `MEMORY.md`. Each is a text; an empty layer is
+not stored. Unpinned conversations — including new and existing Tlon
+conversations — resolve the non-empty layers dynamically at turn time in the
+order `AGENTS.md`, `SOUL.md`, `IDENTITY.md`, `USER.md`, `TOOLS.md`,
+`BOOTSTRAP.md`, with one blank line between layers and nothing else added (so
+a lone layer composes byte for byte), followed by any session-local prompt
+suffix (such as Tlon place framing). Conversations with pinned custom
+instructions (subagents, peers with `peer-base`, or explicit ACP
+`harness/session/configure` prompt edits), as well as legacy non-Tlon ACP
+conversations created before live prompt resolution, keep their own
+instructions across default edits. (Note: connected runner sessions via
+`acp/local-agent-provider.mjs` reject system-message changes with 409 until
+their bridge state is reset.) `MEMORY.md` is never part of that
+text: every conversation inherits it, shared channels and other ships' DMs
+included, and `MEMORY.md` is the owner's private memory. It is stored, read and
+set like the other layers and appears on their scry and feed. `USER.md` is
+inherited, as OpenClaw gives it to group sessions too.
+
+The inherited text is at most 131,072 bytes, the composed layers together.
+A write of a layer, through any surface below, that would make it longer than
+that and longer than it was is refused and changes nothing. `MEMORY.md` does
+not count toward it. Upgrading a ship moves its earlier single text into
+`AGENTS.md`, leaving the other layers empty, so its new conversations inherit
+the same text as before; an earlier text over the limit loads as it was, and
+may then shrink. Each load derives the inherited text from the layers.
+
+A ship whose `AGENTS.md` layer is still an earlier stock default, byte for
+byte, gets the current default on load; a layer that was edited is left alone.
+A conversation or saved configuration that holds its own copy of an earlier
+stock default is a snapshot, not a follower: the load replaces that exact copy
+with the current default once, and later default edits do not reach it.
+
+A layer change, like any change to the defaults, does not rewrite an existing
+conversation, with one exception: a conversation serving a peer ship takes the
+peer base configuration on each ask it accepts, and with no peer base set that
+is the defaults, so it takes the new text on its next ask. A change to the
+default model settings reaches every conversation that has no model settings of
+its own on its next turn, without rewriting it. A turn is one incoming message
+through every model and tool call to its answer; one in progress finishes on the
+settings it started with.
+
+Zero data retention (`zdr`) in the default model settings is the exception: it
+applies to every conversation's requests, including a conversation with model
+settings of its own. A request requires it when the conversation's settings or
+the current defaults have it on, so turning it on reaches the next request,
+within a turn too. A request already handed over is not recalled: one held for
+a credential renewal, or queued for or claimed by a connected runner. Turning
+it off does not turn it off for a conversation whose own settings have it on,
+or for the rest of a turn that started with it on. While it is on, a
+conversation whose model is not on OpenRouter stops its turns, after trying its
+OpenRouter fallbacks, and the reply says why. Asking another ship's bot does
+not carry the requirement to that ship.
+
+`hosted-soul`, ACP `harness/defaults` and `harness/defaults/configure`
+(`system`) and the Settings editor all read and write the `AGENTS.md` layer.
+`harness/defaults/configure` sets no limit on the layer itself, but answers
+error `-32602` when the inherited text would pass its limit. The scry
+`/defaults.json`, which the Tlon hand creates its conversations from, returns
+the composed text in `system` instead.
+
+A same-ship agent reads all seven with the scry `/x/v1/prompts`, which
+returns mark `%harness-prompts-1` (`mar/harness/prompts-1.hoon`): a
+`prompts:harness`, the `(map prompt-name @t)` holding the non-empty layers.
+Scry it as `/v1/prompts/harness-prompts-1`, or `/v1/prompts/noun` for the same
+noun. It sets one with the `%harness-action` poke `[%prompt-set name body]`;
+empty text clears the layer. A name outside the seven, a text over 65,536
+bytes or a set that would pass the limit on the inherited text is refused
+with a nack, as is a `[%defaults config]` poke that would; a set that leaves
+the layer as it was
+changes nothing. To follow changes, it watches `/v1/prompt-events` on
+`%harness`: the new subscriber alone first receives one `%harness-prompts-1`
+fact holding the whole layer map, and after any event that changes a layer,
+whichever surface wrote it, every subscriber receives one fact with the new
+map. Each fact replaces the subscriber's copy; after a kick it watches again
+and replaces its copy from the fresh map that watch gives. A change to the
+map's shape would come as a new mark on a new path version, leaving these as
+they are. Foreign ships cannot read, set or watch the layers.
+
+`hosted-soul` exposes the `AGENTS.md` layer as a text body, not a
 separate filesystem copy. Send `{}` to read `{body, revision}`; send
 `{body, revision}` to replace it using the revision just read. Empty text is
-allowed. The result includes the saved text and revision. This changes the
-instructions inherited by new conversations, not existing conversation
-configurations, provider settings, or tool grants.
+allowed. The result includes the saved text and revision. A text over 65,536
+bytes, or one that would pass the limit on the inherited text, returns status
+400 and changes nothing. A write changes the instructions conversations
+inherit, as above, not provider settings or tool grants.
 
 `hosted-skills` operates on the same shared skills as the Harness skill editor:
 
@@ -83,6 +184,37 @@ The focused live check uses `tests-js/hosted-content-conformance.mjs` with
 it temporarily edits the soul and creates a uniquely named skill, verifies
 read-back and revision conflicts through both HTTP and native ACP, then restores
 the soul and deletes only its test skill. It makes no provider calls.
+
+## Token usage
+
+`POST /spider/harness/json/hosted-token-usage/json.json` with `{}` returns the
+tokens every model request on the ship used in the current UTC month, in the
+hosted envelope. The body has the shape of OpenClaw's gateway report
+(`GET /tlon/token-usage`), so hosting can relay either runtime's to the same
+reader:
+
+```json
+{
+  "updatedAt": 1795996800000,
+  "startDate": "2026-11-01",
+  "endDate": "2026-11-30",
+  "keyAttribution": "unavailable",
+  "totals": { "input": 30, "output": 12, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 42 },
+  "byProvider": []
+}
+```
+
+The month is fixed; the request takes no date range. `startDate` is the first
+day of the month and `endDate` today, both inclusive UTC dates, and `updatedAt`
+is the read's time in Unix milliseconds. The count covers every conversation,
+peer and scheduled ones included, compaction summaries and memory capture,
+whichever credential served them, so it is not usage against an allowance.
+`input` and `output` are the prompt and completion tokens providers reported;
+providers count cached input within the prompt, so the cache fields are zero.
+The count is kept as requests finish, never partial, so there is no
+`cacheStatus`. It starts at zero with each month, and on a ship upgraded
+during a month it counts from the upgrade. The hosted capabilities response
+advertises `tokenUsage: true`.
 
 ## Health and failure
 

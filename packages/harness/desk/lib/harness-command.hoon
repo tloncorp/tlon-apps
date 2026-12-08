@@ -2,8 +2,9 @@
 ::  Only ingress calls this module. Tool output and model-generated text are
 ::  never interpreted as commands. No credentials, I/O or execution authority.
 /-  h=harness
-/+  hp=harness-provider, failure=harness-failure, context=harness-context, memory=harness-memory,
-    policy=harness-defaults
+/+  hl=harness, hp=harness-provider, failure=harness-failure, context=harness-context,
+    memory=harness-memory, policy=harness-defaults, routing=harness-model-routing,
+    auth=harness-auth
 |%
 +$  command  [name=@t arg=@t]
 ++  whitespace
@@ -39,14 +40,32 @@
 ++  stopping
   |=  text=@t
   =(`[name='stop' arg=''] (parse text))
+::  Commands that change the conversation rather than read it: its model,
+::  history, memory or work.
+++  changing
+  |=  parsed=command
+  ^-  ?
+  ?+  name.parsed  |
+    ?(%compact %remember %forget %work)  &
+    %model  !=('' arg.parsed)
+    %memory  |(=('on' arg.parsed) =('off' arg.parsed))
+  ==
+++  refused
+  ^-  @t
+  'Only the owner can change this conversation\'s settings.'
+++  refused-memory
+  ^-  @t
+  'Only the owner can change shared memory.'
 ++  help
   ^-  @t
   %+  rap  3
   :~  '/help — list commands\0a'
       '/status — model, tool grants and token usage\0a'
       '/model — show this conversation\'s model\0a'
-      '/model <id> — change model within the current provider\0a'
-      '/model default — use the default provider and model\0a'
+      '/model <id> — set this conversation\'s model within the current provider\0a'
+      '/model <provider>/<id> — set this conversation\'s provider and model\0a'
+      '/model openrouter/<vendor>/<id> — set an OpenRouter model\0a'
+      '/model default — follow the default provider and model, including later changes\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
       '/memory [query|on|off] — inspect or control shared memory\0a'
@@ -63,7 +82,7 @@
   ^-  @t
   %+  rap  3
   :~  'Context estimate: '
-      (scot %ud (est-tokens:hp view skills log))
+      (scot %ud (est-tokens:hp view skills log ~))
       ?:  ?=(^ (reported-usage:hp log config.view))
         ' tokens (reported usage plus unmeasured context reserve)'
       ' tokens (encoded bytes / 4; no matching usage report)'
@@ -85,24 +104,52 @@
       '\0aCompaction tokens: '  (scot %ud prompt.compact-usage.view)  ' input, '
       (scot %ud completion.compact-usage.view)  ' output'
   ==
+::  .tools are those a turn here would get, which an owner's administrative
+::  turn takes from its own catalog rather than the saved grants in .view.
+++  status-report
+  |=  [view=view:h defaults=config:h tools=(list tool-grant:h) owner=?]
+  ^-  @t
+  %+  rap  3
+  :~  'Model: '  (model-label config.view)
+      '\0a'  (zdr-line own.view defaults)
+      '\0aTool grants: '  (scot %ud (lent tools))
+      ?:(owner ' (owner turn: saved grants do not limit it)' '')
+      '\0aRecorded tokens: '  (scot %ud prompt.total.view)  ' input, '
+      (scot %ud completion.total.view)  ' output'
+      ?~(err.view '' (cat 3 '\0aLast failure: ' (public-message:failure u.err.view)))
+  ==
 ::  Command effects are nouns, not agent actions. The head records these and
 ::  the acknowledgement in one admission; all hands get the same semantics.
 ++  evaluate
-  |=  [parsed=command view=view:h defaults=config:h skills=(map @t skill:h) log=(list event:h)]
+  |=  $:  parsed=command  view=view:h  defaults=config:h  skills=(map @t skill:h)
+          log=(list event:h)  tools=(list tool-grant:h)  owner=?  has-credential=$-(@t ?)
+      ==
   ^-  [events=(list event:h) body=@t]
   |^
     ?:  =('context' name.parsed)
-      [~ ?:(=('' arg.parsed) (context-report view skills log) 'Usage: /context')]
+      [~ ?:(=('' arg.parsed) (context-report view(tools.config tools) skills log) 'Usage: /context')]
+    ?:  =('status' name.parsed)
+      [~ ?:(=('' arg.parsed) (status-report view defaults tools owner) 'Usage: /status')]
     ?:  =('compact' name.parsed)  [~ 'Usage: /compact']
-    =/  result  (run parsed view defaults)
+    =/  result  (run parsed view defaults has-credential)
     [?~(config.result ~ ~[[%config-replaced u.config.result]]) body.result]
   --
 ++  model-label
   |=  config=config:h
   (rap 3 (provider-for-url:hp url.config) ' / ' model.config ~)
+::  Whether the conversation's next request requires zero data retention, and
+::  whose setting asks for it.
+++  zdr-line
+  |=  [own=session-config:h defaults=config:h]
+  ^-  @t
+  =/  mine  ?~(model.own | zdr.u.model.own)
+  %^  cat  3  'Zero data retention: '
+  ?:  &(mine zdr.defaults)  'on'
+  ?:  mine  'on (this conversation)'
+  ?:(zdr.defaults 'on (default)' 'off')
 ++  run
-  |=  [parsed=command view=view:h defaults=config:h]
-  ^-  [config=(unit config:h) body=@t]
+  |=  [parsed=command view=view:h defaults=config:h has-credential=$-(@t ?)]
+  ^-  [config=(unit session-config:h) body=@t]
   ?+  name.parsed  [~ 'Unknown command. Send /help for the available commands.']
     %help  [~ ?:(=('' arg.parsed) help 'Usage: /help')]
       %stop
@@ -112,40 +159,62 @@
         'Usage: /stop'
     ==
   ::
-      %status
-    ?.  =('' arg.parsed)  [~ 'Usage: /status']
-    :-  ~
-    %+  rap  3
-    :~  'Model: '  (model-label config.view)
-        '\0aTool grants: '  (scot %ud (lent tools.config.view))
-        '\0aRecorded tokens: '  (scot %ud prompt.total.view)  ' input, '
-        (scot %ud completion.total.view)  ' output'
-        ?~(err.view '' (cat 3 '\0aLast failure: ' (public-message:failure u.err.view)))
-    ==
-  ::
       %model
-    ?:  =('' arg.parsed)  [~ (cat 3 'Model: ' (model-label config.view))]
-    =/  =config:h  config.view
+    ?:  =('' arg.parsed)
+      :-  ~
+      %+  rap  3
+      :~  'Model: '  (model-label config.view)
+          ?~(model.own.view ' (the default)' ' (set for this conversation)')
+          '\0a'  (zdr-line own.view defaults)
+      ==
     ?:  =('default' arg.parsed)
-      =.  config
-        %=  config
-          url  url.defaults
-          model  model.defaults
-          key  ''
-          headers  headers.defaults
-          max-context  max-context.defaults
+      :-  `own.view(model ~)
+      %+  rap  3
+      :~  'Using the default model, including later changes: '  (model-label defaults)
+          ?.  &(?=(^ model.own.view) zdr.u.model.own.view !zdr.defaults)  ''
+          ' Zero data retention is now off here, as in the default.'
+      ==
+    ::  A change edits the conversation's own choice, starting from the model
+    ::  settings it would use next, never a turn's. The result is its own.
+    =/  =config:h  (fill:hl own.view defaults)
+    =/  chars  (trip arg.parsed)
+    =/  slash  (find "/" chars)
+    =/  provider  ?~(slash '' (crip (scag u.slash chars)))
+    =/  qualified  !=('' (endpoint:routing provider))
+    =/  model
+      ?~  slash  arg.parsed
+      ?:(qualified (crip (slag +(u.slash) chars)) arg.parsed)
+    ?:  |(=('' model) (gth (met 3 model) 256) (lien chars whitespace))
+      [~ 'Usage: /model <model-id>, /model <provider>/<model-id> or /model default']
+    =/  switch  &(qualified !=(provider (provider-for-url:hp url.config)))
+    =/  on-openrouter  =('openrouter' (provider-for-url:hp url.config))
+    =/  hint
+      %^  cat  3
+        'If this is an OpenRouter model ID copied from settings, send /model openrouter/'
+      arg.parsed
+    ::  Requests also require it when the defaults do, so the provider the
+    ::  choice leaves is checked whether or not it changes.
+    =/  resulting  ?:(qualified provider (provider-for-url:hp url.config))
+    ?:  &(|(zdr.config zdr.defaults) !=('openrouter' resulting))
+      =/  refusal  'Zero data retention routing requires OpenRouter.'
+      [~ ?.(on-openrouter refusal (rap 3 refusal ' ' hint ~))]
+    =?  config  switch
+      =/  device  (cat 3 provider '-device')
+      =/  subscription
+        ?&  (has-credential device)
+            |(!=(provider (credential-for-config:auth defaults)) !(has-credential provider))
         ==
-      [`config (cat 3 'Using default model: ' (model-label config))]
-    ?:  |((gth (met 3 arg.parsed) 256) (lien (trip arg.parsed) whitespace))
-      [~ 'Usage: /model <model-id> or /model default']
-    ::  Keep a known context size for the same model. A typed, uncatalogued
-    ::  model gets the same conservative fallback as the settings client.
+      =/  route  (provider-route:routing provider subscription)
+      config(url url.route, headers headers.route, key '')
+    ?:  &(switch !(has-credential (credential-for-config:auth config)))
+      =/  refusal  (cat 3 'Connect this provider before selecting its model: ' provider)
+      [~ ?.(on-openrouter refusal (rap 3 refusal '. ' hint ~))]
     =.  config
       %=  config
-        model  arg.parsed
-        max-context  ?:(=(arg.parsed model.config) max-context.config fallback-context:policy)
+        model  model
+        max-context  ?:(&(!switch =(model model.config)) max-context.config fallback-context:policy)
       ==
-    [`config (cat 3 'Model set to: ' (model-label config))]
+    [`own.view(model `(model-of:hl config)) (cat 3 'Model set to: ' (model-label config))]
   ==
 ++  advertised
   ^-  json
@@ -157,7 +226,9 @@
         ^-  (list [name=@t description=@t hint=@t])
         :~  ['help' 'List conversation commands' '']
             ['status' 'Show model, tool grants and token usage' '']
-            ['model' 'Show or change this conversation\'s model' 'model-id | default']
+            :*  'model'  'Show or change model and provider'
+                'model-id | provider/model-id | openrouter/vendor/model-id | default'
+            ==
             ['context' 'Inspect context budgets and checkpoint usage' '']
             ['compact' 'Summarize older exchanges using the current provider' '']
             ['memory' 'Inspect or control shared memory' '[query|on|off]']

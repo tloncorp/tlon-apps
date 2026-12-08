@@ -15,19 +15,24 @@ import { setSessionRole } from './session-roles.js';
 
 // Hook name -> handlers registered under it. reply_payload_sending carries
 // two: the fallback-notice and the onboarding-surface suppressors.
+// message_sending carries two: the heartbeat tool-warning filter and route
+// telemetry.
 // before_prompt_build carries three: workspace instructions, group context
 // and the model privacy note.
 const AGENT_TURN_HOOK_COUNTS: Record<string, number> = {
   before_tool_call: 1,
   after_tool_call: 1,
+  before_agent_reply: 1,
   agent_turn_prepare: 1,
   model_call_started: 1,
+  llm_output: 1,
   agent_end: 1,
   before_prompt_build: 3,
+  heartbeat_prompt_contribution: 2,
   session_start: 1,
   session_end: 1,
   reply_payload_sending: 2,
-  message_sending: 1,
+  message_sending: 2,
   message_sent: 1,
 };
 const AGENT_TURN_HOOKS = Object.keys(AGENT_TURN_HOOK_COUNTS);
@@ -72,6 +77,57 @@ describe('registerAgentTurnHooks', () => {
     for (const name of AGENT_TURN_HOOKS) {
       expect(counts[name], name).toBe(AGENT_TURN_HOOK_COUNTS[name]);
     }
+  });
+
+  it('tells every heartbeat that its final text reaches the owner and silence is NO_REPLY', async () => {
+    const { api, registered } = makeApi();
+    registerAgentTurnHooks(api as never);
+    const contributions = await Promise.all(
+      registered
+        .filter((r) => r.name === 'heartbeat_prompt_contribution')
+        .map((r) => r.handler({}, {}))
+    );
+    expect(contributions).toContainEqual({
+      appendContext: expect.stringContaining(
+        'delivered to your owner as a Tlon DM'
+      ),
+    });
+    expect(contributions).toContainEqual({
+      appendContext: expect.stringContaining('reply exactly NO_REPLY'),
+    });
+  });
+
+  it("cancels core's tool-failure warning only on a heartbeat run's session", async () => {
+    const { api, registered } = makeApi();
+    registerAgentTurnHooks(api as never);
+    const prepare = registered.find(
+      (r) => r.name === 'agent_turn_prepare'
+    )!.handler;
+    const sending = registered.filter((r) => r.name === 'message_sending');
+    const send = (sessionKey: string, content: string) =>
+      sending.map((r) => r.handler({ to: '~zod', content }, { sessionKey }));
+    const heartbeat = {
+      runId: 'hb-run',
+      sessionKey: 'agent:main:hb-session',
+      trigger: 'heartbeat',
+      inputProvenance: { sourceTool: 'heartbeat' },
+    };
+
+    await prepare({}, heartbeat);
+    expect(send(heartbeat.sessionKey, '⚠️ Grep blocked')).toContainEqual({
+      cancel: true,
+    });
+    expect(send('agent:main:other', '⚠️ Grep blocked')).not.toContainEqual({
+      cancel: true,
+    });
+
+    await prepare(
+      {},
+      { runId: 'dm-run', sessionKey: heartbeat.sessionKey, trigger: 'user' }
+    );
+    expect(send(heartbeat.sessionKey, '⚠️ Grep blocked')).not.toContainEqual({
+      cancel: true,
+    });
   });
 
   it('blocks owner-only tools for a stored non-owner role even before registerFull ran', async () => {

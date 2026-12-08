@@ -101,6 +101,10 @@ development use. A native client can then:
 - scry `/x/snapshot/<session-id>` for the recent transcript window and cursor;
 - scry `/x/head/<session-id>` for a typed noun containing revision, derived
   view, and next decision. Reading this does not execute that decision.
+- scry `/x/v1/prompts`, poke `[%prompt-set name body]` and watch
+  `/v1/prompt-events` for the layers of the default instructions; the scry
+  and the facts carry mark `%harness-prompts-1`. See
+  [Soul and shared skills](hosting-contract.md#soul-and-shared-skills).
 
 HTTP projections of those scries are available at:
 
@@ -154,8 +158,25 @@ grants nothing. The model uses:
 - `list_mcp_tools(server)` to request JSON-RPC `tools/list`;
 - `call_mcp_tool(server, name, arguments)` to request JSON-RPC `tools/call`.
 
+A turn that carries a hand's reference (see
+[context and memory](context-and-memory.md)) also lists, after it, the
+servers `list_mcp_servers` would return for that turn's speaker, one JSON
+object per line (`{"id":…,"name":…}`, so a name cannot add a line). The list
+is computed per request from the speaker's current grants and is not saved.
+A turn without a reference, a speaker with no granted, enabled server, and a
+turn whose reference and list together would pass the reference's
+12,288-byte limit get none.
+
 The model discovers a server's current schema only when needed, keeping remote
-tool catalogs out of every prompt. Headers are sent only to the configured URL.
+tool catalogs out of every prompt. `list_mcp_tools` without `name` returns a
+page of at most 50 tools and 12,000 bytes of summaries (name and a description
+clipped to 160 bytes); when every tool on that page has an `inputSchema` object and
+their full definitions (name, description and `inputSchema`) also fit 12,000
+bytes, it returns those instead,
+and its `hint` says which form it returned. With `name` it returns that one
+tool's full definition. Paging and the 256 KiB bound on a server's catalog are
+the same either way. Peer tool discovery always returns summaries. Headers are
+sent only to the configured URL.
 MCP results return through Iris and become ordinary tool-result events. The
 client supports stateless endpoints, not session negotiation, server-sent
 notifications or OAuth acquisition. A local `%mcp-proxy` also connects through
@@ -168,13 +189,27 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
 - Inputs retain their source, timestamp, and reply route; branches retain their
   branch point.
 - Execution checks current permissions, not just discovered schemas.
-- New conversations copy global defaults; their later settings are independent.
+- A conversation uses the default model settings (endpoint, model, headers,
+  fallback models, zero-data-retention and context size), including later
+  changes to them from its next turn, unless model settings were set in it. A
+  turn is one incoming message through every model and tool call to its
+  answer, and keeps the model settings its first answer request used (a summary
+  request made before it uses the settings in force then). Its instructions and
+  tool permissions are its own, copied from the defaults when it starts.
+- Zero data retention in the default model settings applies to every
+  conversation's requests, including one with model settings of its own: a
+  request requires it when the conversation's settings or the current defaults
+  have it on. A request already handed over when it changes is not recalled
+  (one held for a credential renewal, or queued for or claimed by a connected
+  runner). Turning it off does not turn it off for a conversation whose own
+  settings have it on. While it is on, a conversation whose model is not on
+  OpenRouter stops its turns unless an OpenRouter fallback can take them.
+  Asking another ship's bot does not carry the requirement to that ship.
 
-`harness/session/use-default-model` takes `{ "sessionId": "..." }` and explicitly
-adopts the current default endpoint, model, headers and context budget without
-changing that session's instructions or tool permissions. This is useful for
-clients managing existing conversations after changing defaults. It does not
-retry failed work; submit new input or explicitly retry. React derives context
+`harness/session/use-default-model` takes `{ "sessionId": "..." }` and removes
+the session's own model settings, so it uses the defaults from then on, without
+changing that session's instructions or tool permissions. It does not retry
+failed work; submit new input or explicitly retry. React derives context
 budgets from provider model metadata; the settings do not expose a manual budget
 control. Endpoints without published limits use the 800,000-token fallback.
 

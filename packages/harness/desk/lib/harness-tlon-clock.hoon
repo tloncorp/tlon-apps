@@ -1,10 +1,11 @@
-::  Maintenance and bounded Activity catch-up only. Publication retries never
+::  Maintenance, request expiry and bounded Activity catch-up only. Publication retries never
 ::  create timers: native head invalidations and receipts drive delivery.
 /-  t=harness-tlon
+/+  ask=harness-tlon-approval
 |%
 ::
 ++  deadline
-  |=  [now=@da state=state-2:t]
+  |=  [now=@da state=state-9:t]
   ^-  (unit @da)
   =/  presence-deadlines=(list @da)
     ?.  enabled.policy.state  ~
@@ -12,16 +13,19 @@
     |=  lease=presence-lease:t
     (add at.lease ~s10)
   =/  tool-deadlines=(list @da)
-    %+  murn  ~(val by tool-receipts.state)
-    |=  receipt=tool-receipt:t
-    ?.  =(%sending stage.receipt)  ~
+    %+  murn  ~(tap by tool-receipts.state)
+    |=  [id=@uv receipt=tool-receipt:t]
+    ?.  &(=(%sending stage.receipt) !(~(has by browser-entries.state) id))  ~
     `(add at.receipt ~m1)
   =/  times  (weld presence-deadlines tool-deadlines)
+  =.  times  (weld times (turn ~(val by browser-entries.state) |=(entry=browser-entry:t next.entry)))
   =?  times  &(enabled.policy.state enabled.lens.state)
     %+  weld  times
     %+  murn  ~(val by records.lens.state)
     |=  record=lens-record:t
     next.record
+  =/  expiry  ?.(enabled.policy.state ~ (next-expiry:ask approvals.state))
+  =?  times  ?=(^ expiry)  [u.expiry times]
   =?  times  &(enabled.policy.state !watching.state)  [(add now ~s2) times]
   =?  times  &(enabled.policy.state catching-up.state)  [(add now ~s1) times]
   ?~  times  ~

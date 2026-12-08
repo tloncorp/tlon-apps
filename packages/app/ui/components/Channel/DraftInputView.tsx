@@ -3,6 +3,7 @@ import {
   ComponentProps,
   ComponentPropsWithoutRef,
   PropsWithChildren,
+  ReactNode,
   useEffect,
 } from 'react';
 import { Platform, StyleSheet } from 'react-native';
@@ -40,11 +41,14 @@ export function DraftInputView({
   type,
   bottomChromeClearance,
   onFloatingHeightChange,
+  accessory,
 }: {
   draftInputContext: DraftInputContext;
   type: DraftInputId;
   bottomChromeClearance?: number;
   onFloatingHeightChange?: (height: number) => void;
+  /** Drawn above the input, and moved with it. */
+  accessory?: ReactNode;
 }) {
   const { inputs } = useComponentsKitContext();
   const InputComponent = inputs[type];
@@ -62,6 +66,7 @@ export function DraftInputView({
         bottomChromeClearance={bottomChromeClearance}
         onFloatingHeightChange={onFloatingHeightChange}
       >
+        {accessory}
         {input}
       </ConversationComposerPlacement>
     );

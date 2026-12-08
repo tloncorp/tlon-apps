@@ -1,6 +1,6 @@
 ::  Catalog metadata updates capacity without admitting or retrying model work.
 /-  h=harness, *harness-store, renew=harness-oauth
-/+  *test-agent, policy=harness-defaults, hl=harness, auth=harness-auth, mc=harness-model-context
+/+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, auth=harness-auth, mc=harness-model-context
 /=  head  /app/harness
 |%
 ::  Load the fixture as ~zod; every scry answers %.n, as the old sandbox did.
@@ -14,27 +14,27 @@
   (do-load head `!>(fixture))
 ::
 ++  get-state
-  =/  m  (mare ,state-0)
+  =/  m  (mare ,current-state)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-0 vase))
+  (pure:m !<(current-state vase))
 ::
 ++  fixture
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(url device-url:auth, model 'gpt-6-luna', max-context 80.000)
   =/  failed=(list event:h)
     :~  [%llm-failed 0 'context budget exhausted']
         [%llm-requested 0 %turn]
         [%input-admitted [%user 'Keep the current request']]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   =/  waiting=(list event:h)
     :~  [%llm-routed 0 cfg]
         [%llm-requested 0 %turn]
         [%input-admitted [%user 'Wait for my response']]
-        [%config-replaced cfg]
+        [%config-replaced (pin:hl cfg)]
     ==
   %=  saved
     defaults  cfg(model 'gpt-6-astra', max-context 272.000)
@@ -46,8 +46,8 @@
       %-  my
       :~  ['failed' [failed 1]]
           ['pending' [waiting 1]]
-          ['unknown' [~[[%config-replaced cfg(model 'unknown', max-context 123.456)]] 0]]
-          ['custom' [~[[%config-replaced cfg(url 'https://example.test/responses')]] 0]]
+          ['unknown' [~[[%config-replaced (pin:hl cfg(model 'unknown', max-context 123.456))]] 0]]
+          ['custom' [~[[%config-replaced (pin:hl cfg(url 'https://example.test/responses'))]] 0]]
       ==
   ==
 ++  requests
@@ -69,14 +69,15 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  loaded=(list card)  bind:m  setup
-  ;<  initial=state-0  bind:m  get-state
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%peer-refresh ~]))
+  ;<  initial=current-state  bind:m  get-state
   =/  sent  (requests loaded)
   =/  request  (snag 0 sent)
   ;<  updated=(list card)  bind:m  (do-arvo wire.request [%iris %http-response catalog])
-  ;<  saved=state-0  bind:m  get-state
+  ;<  saved=current-state  bind:m  get-state
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response catalog])
-  ;<  repeated=state-0  bind:m  get-state
-  =/  failed  (play:hl log:(~(got by sessions.saved) 'failed'))
+  ;<  repeated=current-state  bind:m  get-state
+  =/  failed  (resolve-view:hs (play:hl log:(~(got by sessions.saved) 'failed')) defaults.saved)
   =/  pending  (play:hl log:(~(got by sessions.saved) 'pending'))
   ?>  ?&  ?=(^ peer-base.saved)
           ?=(^ compaction.summary-models.saved)
@@ -127,10 +128,11 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  loaded=(list card)  bind:m  setup
-  ;<  initial=state-0  bind:m  get-state
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%peer-refresh ~]))
+  ;<  initial=current-state  bind:m  get-state
   =/  request  (snag 0 (requests loaded))
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response response])
-  ;<  updated=state-0  bind:m  get-state
+  ;<  updated=current-state  bind:m  get-state
   (ex-equal !>(updated) !>(initial))
 ++  test-credential-identity-fences-late-catalog-responses
   %-  eval-mare
@@ -138,15 +140,16 @@
   ^-  form:m
   ;<  loaded=(list card)  bind:m  setup
   =/  request  (snag 0 (requests loaded))
-  ;<  initial=state-0  bind:m  get-state
+  ;<  initial=current-state  bind:m  get-state
   =.  provider-keys.initial
     %+  ~(put by provider-keys.initial)
       'openai-device'
     'replacement-token'
   ;<  =agent  bind:m  get-agent
   ;<  *  bind:m  (do-load agent `!>(initial))
-  ;<  current=state-0  bind:m  get-state
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%peer-refresh ~]))
+  ;<  current=current-state  bind:m  get-state
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response catalog])
-  ;<  updated=state-0  bind:m  get-state
+  ;<  updated=current-state  bind:m  get-state
   (ex-equal !>(updated) !>(current))
 --

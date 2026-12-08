@@ -7,10 +7,16 @@
   |=  request=ticket
   ^-  @t
   (cat 3 'admin--' (scot %uv (jam request)))
+::  Connection names starting with admin-- are reserved for +connection;
+::  one that does not decode is refused, never taken for a client.
+++  reserved
+  |=  name=@t
+  ^-  ?
+  =('admin--' (end [3 7] name))
 ++  decode
   |=  name=@t
   ^-  (unit ticket)
-  ?.  &((lte (met 3 name) 4.096) =('admin--' (end [3 7] name)))  ~
+  ?.  &((reserved name) (lte (met 3 name) 4.096))  ~
   =/  raw  (slaw %uv (rsh [3 7] name))
   ?~  raw  ~
   =/  parsed  (mule |.(;;(ticket (cue u.raw))))
@@ -35,19 +41,22 @@
     ?.  &(=(ship.source our) =(`our actor.u.input))  ~
     `%local
       %peer
-    ?.  &(=(`ship.source owner) =(`ship.source actor.u.input))  ~
+    ?.  &(!=(ship.source our) =(`ship.source owner) =(`ship.source actor.u.input))  ~
     `%peer
       %hand
     =/  actor  (slaw %p actor.source)
     ?.  &(?=(^ actor) =('tlon' hand.source) =(`u.actor owner))  ~
     ::  Public channels and schedules never inherit administrative access.
-    =/  dm  (cat 3 'dm/' (scot %p u.actor))
-    ?.  ?|  =(dm address.source)
-            =((cat 3 dm '/') (end [3 (add 1 (met 3 dm))] address.source))
-        ==
-      ~
+    ?.  =(`u.actor (dm-partner address.source))  ~
     `%tlon
   ==
+++  dm-partner
+  |=  address=@t
+  ^-  (unit @p)
+  ?.  =('dm/' (end [3 3] address))  ~
+  =/  rest=tape  (trip (rsh [3 3] address))
+  =/  slash  (find "/" rest)
+  (slaw %p (crip ?~(slash rest (scag u.slash rest))))
 ++  peer-source
   |=  log=(list event:h)
   ^-  (unit @p)
@@ -72,20 +81,24 @@
       'only perform changes requested by the owner. Never reveal credentials '
       'or private transcripts in public conversations. Parameters are JSON objects '
       'encoded as a string. Empty reads use {}.\0a\0a'
-      'Read methods: harness/defaults, harness/tools, harness/status (provider), '
+      'Read methods: harness/defaults, harness/timezone, harness/tools, harness/status (provider), '
       'harness/peers, harness/peers/remote, harness/mcp/servers, harness/search, '
       'harness/summary-models, harness/skills, harness/skill (name), harness/tlon, '
       'harness/tlon/profile, harness/tlon/contacts, harness/cron, '
       'harness/tlon/work, session/list, harness/session/config (sessionId), '
       'harness/session/snapshot (sessionId), harness/session/history (sessionId, before).\0a\0a'
       'Configuration methods: harness/defaults/configure {config}; '
+      'harness/timezone/set {timezone}; '
       'harness/session/configure {sessionId,config}; '
       'harness/session/use-default-model {sessionId}; '
       'harness/credential/set {provider,key}; harness/mcp/configure {servers}; '
       'harness/search/configure {config}; harness/summary-models/configure {models}; '
       'harness/peers/configure {revision,grants,limits,config}; '
       'harness/peers/reset {ship,revision}; harness/peers/check {ship}; '
-      'harness/tlon/configure {enabled,owner,response,allowed,channels,trusted}; '
+      'harness/tlon/configure {enabled,owner,response,allowed,channels,trusted} replaces the whole policy, except that dmGrants or channelGrants left out keep their saved value; '
+      'harness/tlon/channel/configure {channel,rule,expectedRevision} sets the rule of one channel (chat/~host/name) '
+      '(rule {response,everyone}) or removes it (rule null; rule is required) and keeps everything else, so prefer it '
+      'for a single channel; expectedRevision is the revision harness/tlon returns; '
       'harness/tlon/owner/set {owner,expectedOwner,siblingMoonOwners,expectedSiblingMoonOwners}; '
       'harness/tlon/profile/set (read the profile first); '
       'harness/cron/add {id,binding,actor,kind,args}; '

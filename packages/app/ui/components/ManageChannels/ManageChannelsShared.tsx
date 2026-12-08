@@ -9,6 +9,8 @@ import { View, XStack, YStack } from 'tamagui';
 import { SortableSection } from '../../../hooks/useSortableChannelNav';
 import { getChannelTypeLabel } from '../../utils';
 import { SimpleActionSheet } from '../ActionSheet';
+import { IconMenu } from '../IconMenu';
+import type { IconMenuItem } from '../IconMenu.types';
 import { ListItem } from '../ListItem';
 import { ScreenHeader } from '../ScreenHeader';
 import { CreateChannelSheet } from './CreateChannelSheet';
@@ -43,6 +45,7 @@ export interface ManageChannelsScreenViewProps {
     }>
   ) => Promise<void>;
   createdRoleId?: string;
+  createChannel?: boolean;
 }
 
 export function ChannelItem({
@@ -121,6 +124,7 @@ export function SectionHeader({
   isEditMode,
   dragHandle,
   onOpenMenu,
+  menuItems,
 }: {
   section: SortableSection;
   index: number;
@@ -128,7 +132,14 @@ export function SectionHeader({
   isEditMode?: boolean;
   dragHandle?: React.ReactNode;
   onOpenMenu?: () => void;
+  /** A native menu for the overflow button, in place of `onOpenMenu`. */
+  menuItems?: IconMenuItem[];
 }) {
+  const menuIcon = (
+    <View paddingVertical="$xs">
+      <Icon color="$secondaryText" type="Overflow" size="$m" />
+    </View>
+  );
   return (
     <XStack
       width="100%"
@@ -144,13 +155,19 @@ export function SectionHeader({
         {isDefault ? defaultSectionTitle : section.title}
       </Text>
       <XStack gap="$s" alignItems="center">
-        {!isDefault && !isEditMode && (
+        {!isDefault && !isEditMode && menuItems ? (
+          <IconMenu
+            items={menuItems}
+            accessibilityLabel={`Actions for ${section.title}`}
+            testID="SectionMenuButton"
+          >
+            {menuIcon}
+          </IconMenu>
+        ) : !isDefault && !isEditMode ? (
           <Pressable onPress={onOpenMenu} testID="SectionMenuButton">
-            <View paddingVertical="$xs">
-              <Icon color="$secondaryText" type="Overflow" size="$m" />
-            </View>
+            {menuIcon}
           </Pressable>
-        )}
+        ) : null}
         {isEditMode && dragHandle && (
           <View paddingVertical="$xs">{dragHandle}</View>
         )}
@@ -165,6 +182,7 @@ export function useManageChannelsState({
   deleteNavSection,
   updateGroupNavigation,
   createdRoleId,
+  createChannel,
 }: {
   groupNavSectionsWithChannels: GroupNavSectionWithChannels[];
   updateNavSection: (navSection: db.GroupNavSection) => Promise<void>;
@@ -177,10 +195,13 @@ export function useManageChannelsState({
     }>
   ) => Promise<void>;
   createdRoleId?: string;
+  createChannel?: boolean;
 }) {
   const [editSection, setEditSection] = useState<SortableSection | null>(null);
   const [showAddSection, setShowAddSection] = useState(false);
-  const [showCreateChannel, setShowCreateChannel] = useState(!!createdRoleId);
+  const [showCreateChannel, setShowCreateChannel] = useState(
+    !!createdRoleId || !!createChannel
+  );
   const [showNewMenu, setShowNewMenu] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [sectionMenuSection, setSectionMenuSection] = useState<{
@@ -256,6 +277,7 @@ export function useManageChannelsState({
     handleUpdateSection,
     handleDeleteSection,
     createdRoleId,
+    createChannel,
   };
 }
 
@@ -277,6 +299,7 @@ interface ManageChannelsContextValue {
   handleUpdateSection: (sectionId: string, title: string) => Promise<void>;
   handleDeleteSection: (sectionId: string) => Promise<void>;
   createdRoleId?: string;
+  createChannel?: boolean;
 }
 
 const ManageChannelsContext =
@@ -302,6 +325,7 @@ export function ManageChannelsProvider({
   deleteNavSection,
   updateGroupNavigation,
   createdRoleId,
+  createChannel,
 }: {
   children: React.ReactNode;
   onGoBack: () => void;
@@ -318,6 +342,7 @@ export function ManageChannelsProvider({
     }>
   ) => Promise<void>;
   createdRoleId?: string;
+  createChannel?: boolean;
 }) {
   const state = useManageChannelsState({
     groupNavSectionsWithChannels,
@@ -325,6 +350,7 @@ export function ManageChannelsProvider({
     deleteNavSection,
     updateGroupNavigation,
     createdRoleId,
+    createChannel,
   });
 
   const { bottom } = useSafeAreaInsets();

@@ -1,9 +1,11 @@
 import { useIsFocused } from '@react-navigation/native';
 import {
   ChannelContentConfiguration,
+  getBotUserIdForUser,
   isDmChannelId,
   isGroupDmChannelId,
 } from '@tloncorp/api';
+import { desig } from '@tloncorp/api/lib/urbit';
 import { JSONContent } from '@tloncorp/api/urbit';
 import {
   Attachment,
@@ -33,6 +35,7 @@ import {
   useTheme,
 } from 'tamagui';
 
+import { useBotSettingsDraftStore } from '../../../features/settings/bot/botSettingsDraftStore';
 import { useIsUserActive } from '../../../hooks/useUserActivity';
 import { useTopLevelTabBarClearance } from '../../../navigation/useTopLevelTabBarContentInset';
 import { useRootNavigation } from '../../../navigation/utils';
@@ -55,6 +58,7 @@ import { PostCollectionView } from '../PostCollectionView';
 import SystemNotices, { hasRelevantJoinRequests } from '../SystemNotices';
 import { AgentOnboardingBackTooltip } from '../Wayfinding/Notices';
 import {
+  floatingHeaderCaptionClearance,
   floatingPinnedPostBannerClearance,
   getPostCollectionTopInset,
   useConversationInsets,
@@ -64,6 +68,7 @@ import {
   DraftInputContextProvider,
   DraftInputHandle,
   GalleryDraftType,
+  scrollOnceEnqueued,
 } from '../draftInputs/shared';
 import { PostCollectionHandle } from '../postCollectionViews/shared';
 import {
@@ -78,11 +83,15 @@ import { DraftInputView } from './DraftInputView';
 import { ConversationLayout } from './ConversationLayout';
 import { PinnedPostBanner } from './PinnedPostBanner';
 import { PostView } from './PostView';
+import { ProjectCaption } from './ProjectCaption';
+import { ProjectEmptyChat } from './ProjectEmptyChat';
+import { type ChannelProject, ProjectPinsBar } from './ProjectPinsBar';
 import { ReadOnlyNotice } from './ReadOnlyNotice';
 import {
   findAgentOnboardingOrientationCompletePostId,
   isAgentOnboardingFirstGroupRequestPost,
 } from './postVisibility';
+import { useMarkReadInView } from './useMarkReadInView';
 
 const THREAD_UNREAD_OVERLAY_CHANNEL_TYPES: db.ChannelType[] = [
   'chat',
@@ -279,6 +288,8 @@ function usePrefillDraftFromShareIntent({
 interface ChannelProps {
   channel: db.Channel;
   initialChannelUnread?: db.ChannelUnread | null;
+  /** Called once the list's first screen of posts is on display. */
+  onFirstScreenShown?: () => void;
   selectedPostId?: string | null;
   posts: db.Post[] | null;
   group: db.Group | null;
@@ -325,11 +336,14 @@ interface ChannelProps {
   hasOlderPosts?: boolean;
   startDraft?: boolean;
   onPressScrollToBottom?: () => void;
+  /** Set when the channel is in a project workspace. */
+  project?: ChannelProject;
 }
 
 export function Channel({
   channel,
   initialChannelUnread,
+  onFirstScreenShown,
   posts,
   selectedPostId,
   group,
@@ -369,6 +383,7 @@ export function Channel({
   hasOlderPosts,
   startDraft,
   onPressScrollToBottom,
+  project,
 }: ChannelProps) {
   const [inputShouldBlur, setInputShouldBlur] = useState(false);
   const [groupPreview, setGroupPreview] = useState<db.Group | null>(null);
@@ -508,10 +523,17 @@ export function Channel({
   }, [dmRecipientId, goToUserProfile]);
 
   const dmContact = useContact(dmRecipientId ?? '');
+  const modelRestartShip = useBotSettingsDraftStore(
+    (state) => state.modelRestartShip
+  );
   const isBotDm =
     channel.type === 'dm' &&
     !!dmRecipientId &&
     domain.isBotContact({ id: dmRecipientId, botInfo: dmContact?.botInfo });
+  const botRestarting =
+    isBotDm &&
+    dmRecipientId === getBotUserIdForUser(currentUserId) &&
+    modelRestartShip === desig(currentUserId);
 
   const onPressGroupRef = useCallback((group: db.Group) => {
     setGroupPreview(group);
@@ -568,8 +590,6 @@ export function Channel({
     channel?.unread,
     readCoversThreads ? (threadUnreads ?? []) : null
   );
-  // stamp of the unread we last tried to mark read
-  const lastReadAttemptRef = useRef<string | null>(null);
   const shouldShowPostLoading =
     channel.type !== 'notes' && Boolean(isLoadingPosts);
 
@@ -632,32 +652,14 @@ export function Channel({
     };
   }, []);
 
-  useEffect(() => {
+  useMarkReadInView({
     // Only mark as read when user is actively using the app (not idle)
     // This prevents auto-marking on desktop when user is AFK
-    if (hasUnreadActivity && hasLoaded && inView && isUserActive) {
-      // a failed read rolls the unread back unchanged, which re-runs this
-      // effect; only try again once there is new activity
-      if (currentReadAttemptStamp === lastReadAttemptRef.current) {
-        return;
-      }
-      // add slight delay to allow high priority tasks to hit the sync queue first
-      const timeout = setTimeout(() => {
-        // recorded only once the read is sent, so a re-run that cancels this
-        // timer still gets to schedule its own
-        lastReadAttemptRef.current = currentReadAttemptStamp;
-        markRead();
-      }, 150);
-      return () => clearTimeout(timeout);
-    }
-  }, [
-    hasUnreadActivity,
-    hasLoaded,
+    canMarkRead: hasUnreadActivity && hasLoaded && inView && isUserActive,
     inView,
-    isUserActive,
+    stamp: currentReadAttemptStamp,
     markRead,
-    currentReadAttemptStamp,
-  ]);
+  });
 
   const handleRefPress = useCallback(
     (refChannel: db.Channel, post: db.Post) => {
@@ -781,10 +783,12 @@ export function Channel({
       onPresentationModeChange: setDraftInputPresentationMode,
       sendPostFromDraft: async (draft, options) => {
         setEditingPost?.(undefined);
-        await finalizeAndSendPost(draft, options);
-        if (!draft.isEdit && !options?.scrollHandled) {
-          scrollToNewMessage();
-        }
+        await finalizeAndSendPost(
+          draft,
+          draft.isEdit || options?.scrollHandled
+            ? options
+            : scrollOnceEnqueued(options, scrollToNewMessage)
+        );
       },
       setEditingPost,
       setShouldBlur: setInputShouldBlur,
@@ -878,17 +882,35 @@ export function Channel({
 
   const channelProviderValue = useMemo(() => ({ channel }), [channel]);
 
+  const isProjectMainChat = project?.isMainChat ?? false;
+  const groupTitle = utils.useGroupTitle(group);
+  const projectHasPanel = !!project?.panel;
+  const onPressAddProjectChannel = project?.onPressAddChannel;
+  // Where there is a side nav; a desktop sidebar keeps the usual welcome.
+  const projectEmptyState = useMemo(
+    () =>
+      isProjectMainChat && group && projectHasPanel ? (
+        <ProjectEmptyChat
+          group={group}
+          onPressAddChannel={onPressAddProjectChannel}
+        />
+      ) : undefined,
+    [group, isProjectMainChat, onPressAddProjectChannel, projectHasPanel]
+  );
   const includeJoinRequestNotice = useMemo(() => {
     // we want to avoid duplicating the notice on both the channels list and inline here
 
-    // if group is multi-channel, skip
-    const validGroup = group && (group.channels?.length ?? 0) === 1;
+    // if group is multi-channel, skip, unless it's a project, which shows no
+    // channels list
+    const validGroup =
+      group && ((group.channels?.length ?? 0) === 1 || isProjectMainChat);
 
     // skip web since currently all groups show the channel sidebar
-    const validPlatform = Platform.OS !== 'web';
+    const validPlatform =
+      Platform.OS !== 'web' || (isProjectMainChat && isNarrow);
 
     return validGroup && validPlatform;
-  }, [group]);
+  }, [group, isNarrow, isProjectMainChat]);
 
   const pinnedPostId = logic.getPinnedPostId(channel);
   const dismissedPinnedPostBannerIds =
@@ -918,8 +940,17 @@ export function Channel({
   const shouldRenderPinnedPostBanner =
     shouldShowPinnedPostBanner && !!pinnedPost && !isPinnedPostBannerDismissed;
   const usesFloatingPinnedPostBanner = isChatChannel && supportsLiquidGlass();
-  const shouldReservePinnedPostBannerSpace =
-    usesFloatingPinnedPostBanner && shouldRenderPinnedPostBanner;
+  const projectCaption =
+    project?.panel &&
+    !project.isMainChat &&
+    draftInputPresentationMode !== 'fullscreen'
+      ? groupTitle
+      : null;
+  const captionHeight = projectCaption ? floatingHeaderCaptionClearance : 0;
+  const floatingBannersHeight = usesFloatingPinnedPostBanner
+    ? captionHeight +
+      (shouldRenderPinnedPostBanner ? floatingPinnedPostBannerClearance : 0)
+    : 0;
   const usesBotBauble =
     isBotDm &&
     isNarrow &&
@@ -975,7 +1006,7 @@ export function Channel({
   } = useConversationInsets({
     hasFloatingComposer: false,
     hasTransparentHeader: isChatChannel,
-    hasFloatingPinnedPostBanner: shouldReservePinnedPostBannerSpace,
+    floatingBannersHeight,
   });
   // The bauble replaces the navigation header and floats over the list the
   // same way, so content clears it on every platform.
@@ -987,25 +1018,17 @@ export function Channel({
       usesBotBauble
         ? {
             ...conversationContentInsets,
-            top:
-              botBaubleHeight +
-              (shouldReservePinnedPostBannerSpace
-                ? floatingPinnedPostBannerClearance
-                : 0),
+            top: botBaubleHeight + floatingBannersHeight,
           }
         : conversationContentInsets,
     [
       botBaubleHeight,
       conversationContentInsets,
-      shouldReservePinnedPostBannerSpace,
+      floatingBannersHeight,
       usesBotBauble,
     ]
   );
-  const sharedTopInset =
-    floatingHeaderHeight +
-    (shouldReservePinnedPostBannerSpace
-      ? floatingPinnedPostBannerClearance
-      : 0);
+  const sharedTopInset = floatingHeaderHeight + floatingBannersHeight;
   const shouldRenderJoinRequestNotice =
     !!includeJoinRequestNotice && hasRelevantJoinRequests(group);
   const postCollectionInsets = useMemo(
@@ -1054,6 +1077,7 @@ export function Channel({
                           <BotBaubleHeader
                             channel={channel}
                             botId={dmRecipientId}
+                            restarting={botRestarting}
                             goBack={isTopLevelTab ? undefined : handleGoBack}
                             goToProfile={handleGoToProfile}
                             actions={botBaubleActions}
@@ -1064,6 +1088,7 @@ export function Channel({
                         ) : (
                           <ChannelHeader
                             channel={channel}
+                            botRestarting={botRestarting}
                             group={group}
                             title={title ?? ''}
                             description={''}
@@ -1077,8 +1102,11 @@ export function Channel({
                             goToProfile={handleGoToProfile}
                             goToSearch={goToSearch}
                             goToScheduledTasks={goToScheduledTasks}
+                            isProjectMainChat={isProjectMainChat}
+                            projectPanel={project?.panel}
                             onToggleContextLens={
-                              contextLensAvailable
+                              // The panel has the lens's icon, and a row for it.
+                              contextLensAvailable && !project?.panel
                                 ? isNarrow && goToContextLensRuns
                                   ? goToContextLensRuns
                                   : toggleContextLens
@@ -1108,11 +1136,20 @@ export function Channel({
                             }
                           />
                         ) : null}
+                        {projectCaption ? (
+                          <ProjectCaption
+                            title={projectCaption}
+                            floating={usesFloatingPinnedPostBanner}
+                            floatingHeaderHeight={floatingHeaderHeight}
+                          />
+                        ) : null}
                         {shouldRenderPinnedPostBanner && pinnedPost && (
                           <PinnedPostBanner
                             post={pinnedPost}
                             floating={usesFloatingPinnedPostBanner}
-                            floatingHeaderHeight={floatingHeaderHeight}
+                            floatingHeaderHeight={
+                              floatingHeaderHeight + captionHeight
+                            }
                             onPressPost={goToPost}
                             onDismiss={() => {
                               if (pinnedPostId) {
@@ -1194,6 +1231,7 @@ export function Channel({
                                         hasNewerPosts,
                                         hasOlderPosts,
                                         initialChannelUnread,
+                                        onFirstScreenShown,
                                         isLoadingPosts: shouldShowPostLoading,
                                         loadPostsError,
                                         onPressDelete,
@@ -1204,6 +1242,7 @@ export function Channel({
                                         posts: posts ?? undefined,
                                         pendingThinkingLabel,
                                         suppressEmptyState,
+                                        emptyState: projectEmptyState,
                                         scrollToBottom: onPressScrollToBottom,
                                         selectedPostId,
                                         setEditingPost,
@@ -1226,6 +1265,11 @@ export function Channel({
                                 <DraftInputView
                                   draftInputContext={draftInputContext}
                                   type={draftInputType}
+                                  accessory={
+                                    project?.isMainChat ? (
+                                      <ProjectPinsBar project={project} />
+                                    ) : undefined
+                                  }
                                   bottomChromeClearance={
                                     isTopLevelTab ? tabBarClearance : 0
                                   }

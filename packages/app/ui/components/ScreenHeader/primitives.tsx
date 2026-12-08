@@ -6,9 +6,11 @@ import {
   useIsWindowNarrow,
 } from '@tloncorp/ui';
 import { ComponentProps, PropsWithChildren, forwardRef, useState } from 'react';
+import { Platform } from 'react-native';
 import { ColorTokens, TamaguiElement, View, XStack, styled } from 'tamagui';
 
 import { ActionSheet } from '../ActionSheet';
+import { IconMenu } from '../IconMenu';
 import {
   type ScreenHeaderAction,
   type ScreenHeaderIconName,
@@ -32,10 +34,12 @@ export const HeaderIconButton = styled(Icon, {
 export function HeaderIconBadge({
   value,
   color,
+  ring = '$background',
   testID,
 }: {
   value: number | string;
   color: ColorTokens;
+  ring?: ColorTokens;
   testID?: string;
 }) {
   const label = String(value).trim();
@@ -44,8 +48,10 @@ export function HeaderIconBadge({
       position="absolute"
       top={2}
       right={2}
-      minWidth={label ? 16 : 10}
-      height={label ? 16 : 10}
+      minWidth={label ? 16 : 12}
+      height={label ? 16 : 12}
+      borderWidth={label ? 0 : 2}
+      borderColor={ring}
       paddingHorizontal={label ? 4 : 0}
       borderRadius={8}
       backgroundColor={color}
@@ -198,7 +204,10 @@ export function ScreenHeaderItemElements({
             {action.badge != null && (
               <HeaderIconBadge
                 value={action.badge}
-                color={(action.tint as ColorTokens) ?? '$blue'}
+                color={
+                  ((action.badgeTint ?? action.tint) as ColorTokens) ?? '$blue'
+                }
+                ring={action.badgeRing as ColorTokens | undefined}
                 testID={`${action.testID ?? action.id}-badge`}
               />
             )}
@@ -210,12 +219,44 @@ export function ScreenHeaderItemElements({
 }
 
 function HeaderItemMenu({ action }: { action: ScreenHeaderMenuAction }) {
+  return Platform.OS === 'web' ? (
+    <WebHeaderItemMenu action={action} />
+  ) : (
+    <NativeHeaderItemMenu action={action} />
+  );
+}
+
+// On a phone the header's menu button opens a native menu. (iOS's native
+// header draws its own; this covers Android and the React header.)
+function NativeHeaderItemMenu({ action }: { action: ScreenHeaderMenuAction }) {
+  return (
+    <IconMenu
+      items={action.items.map((item) => ({
+        key: item.id,
+        title: item.label,
+        destructive: item.destructive,
+        onPress: item.onPress,
+      }))}
+      accessibilityLabel={action.label}
+      testID={action.testID ?? action.id}
+    >
+      <HeaderItemMenuTrigger
+        icon={action.icon}
+        pointerEvents="none"
+        accessibilityElementsHidden
+      />
+    </IconMenu>
+  );
+}
+
+function WebHeaderItemMenu({ action }: { action: ScreenHeaderMenuAction }) {
   const [open, setOpen] = useState(false);
   const isWindowNarrow = useIsWindowNarrow();
 
   return (
     <ActionSheet
       mode={isWindowNarrow ? 'sheet' : 'popover'}
+      compact
       modal
       open={open}
       onOpenChange={setOpen}

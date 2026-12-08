@@ -54,6 +54,9 @@ export function useSettingsUsageLabels() {
 
   return {
     storageLabel: isHostedUser ? getStorageLabel(storageInfoQuery) : undefined,
+    storageProgress: isHostedUser
+      ? getStorageProgress(storageInfoQuery)
+      : undefined,
     tokenUsageLabel: showsTokenUsage
       ? getTokenUsageLabel(tokenUsageQuery)
       : undefined,
@@ -78,6 +81,16 @@ export function getStorageLabel(query: {
     return 'None';
   }
   return `${formatStorageSize(query.data.usedBytes)} of ${formatStorageSize(query.data.totalBytes)}`;
+}
+
+export function getStorageProgress(query: {
+  data?: StorageInfo | null;
+  isError: boolean;
+}): number | undefined {
+  if (query.isError || !query.data || query.data.totalBytes === 0) {
+    return undefined;
+  }
+  return Math.min(1, Math.max(0, query.data.usedBytes / query.data.totalBytes));
 }
 
 // formatMemorySize picks the unit ("40mb"); this row writes it as "40 MB".
@@ -119,8 +132,8 @@ export function getTokenUsageLabel(query: {
       : formatCount(totals.totalTokens).text;
   }
   if (query.error) {
-    // 404: hosting predates the endpoint. 409: the bot doesn't run on
-    // OpenClaw, the only runtime that records usage.
+    // 404: hosting predates the endpoint. 409: the bot's runtime, or its
+    // release, records no usage.
     const status =
       query.error instanceof api.HostingError
         ? query.error.details.status

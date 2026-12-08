@@ -1,8 +1,10 @@
 # Companion workflows
 
 A companion is an agent you can reach through the web app, Tlon, or another
-client. Each conversation has its own history; relevant durable facts are
-shared across conversations. Use `/memory off` to opt a conversation out.
+client. Each conversation has its own history; relevant durable facts learned in
+channels are shared across conversations, and those learned in a DM stay
+there and in the owner's DM. The owner's general preferences are the
+exception: recall gives them in every conversation. Use `/memory off` to opt a conversation out.
 
 ## Set up a companion
 
@@ -49,13 +51,15 @@ incoming group-DM messages do not start automatic replies.
 ## Schedule a report or reminder
 
 Ask for a one-time follow-up or a recurring report. Scheduled agents receive a
-brief and permitted tools, not the original transcript. Recurring schedules use UTC.
+brief and permitted tools, not the original transcript. Recurring schedules use UTC
+or a fixed UTC offset that does not follow daylight saving.
 
 Use a literal reminder when the desired output is already known. It needs an
 explicit time offset and destination, but no model or provider credits when due.
 A scheduling acknowledgement confirms the saved job, not delivery of its message.
 
-Use any authorized conversation hand; schedules belong to Harness, not Tlon.
+Use any authorized conversation hand; schedules belong to Harness, not Tlon. On
+Tlon only the bot's owner can schedule; other ships are not offered scheduling.
 Inspect Settings → Schedules for execution, delivery and pause state. Permission
 changes can pause affected schedules; cancellation cannot retract a send already
 dispatched. See [shared scheduling](scheduling.md).
@@ -69,8 +73,8 @@ the ship's hosting; it requires explicit approval.
 
 Channel hooks are persistent Hoon programs, not conversation-local callbacks.
 They can keep acting after Harness work ends or its tool grant is revoked.
-Inspect, stop and remove them explicitly. Neither hook execution nor the
-JavaScript tool provides hard CPU isolation.
+Inspect, stop and remove them explicitly. Hook execution provides no hard CPU
+isolation.
 
 ## Recover without repeating uncertain actions
 

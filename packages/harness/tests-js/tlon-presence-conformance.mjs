@@ -91,43 +91,80 @@ try {
   const prior = await client.call('harness/session/config', { sessionId })
   assert.deepEqual(prior.tools, ['web'], 'owner conversations inherit configured defaults, not the full catalog')
   await client.call('harness/session/configure', { sessionId, config: { ...prior, key: '', tools: ['web'] } })
-  await client.call('harness/defaults/configure', { config: { ...config, url: `${url}/second`, model: 'second-model',
-    headers: [{ name: 'x-fixture', value: 'second' }], system: 'Do not replace the existing session instructions.', tools: [] } })
-  assert.equal((await client.call('harness/session/config', { sessionId })).model, 'first-model', 'defaults are not retroactive')
+  // A DM session from an earlier run has its own model; this one must follow the default.
   await send('/model default')
-  const changed = await until('DM command adopts current model defaults', async () => {
+  await until('DM command makes the conversation follow the default', async () => {
     const current = await client.call('harness/session/config', { sessionId })
-    return current.model === 'second-model' && current
+    return !('model' in current) && current['model-in-use'].model === 'first-model'
   })
-  assert.equal(changed.model, 'second-model')
-  assert.equal(changed.system, prior.system)
+  await client.call('harness/defaults/configure', { config: { ...config, url: `${url}/second`, model: 'second-model',
+    headers: [{ name: 'x-fixture', value: 'second' }], system: 'Updated default instructions for following sessions.', tools: [] } })
+  const changed = await client.call('harness/session/config', { sessionId })
+  assert.equal(changed['model-in-use'].model, 'second-model', 'a changed default reaches a conversation that follows it')
+  assert.equal('model' in changed, false)
+  assert.ok(changed.system.startsWith('Updated default instructions for following sessions.\n\nThis session is a Tlon conversation '),
+    'a changed default prompt reaches an unpinned conversation while keeping its place framing')
   assert.deepEqual(changed.tools, ['web'])
-  console.log('PASS explicit model-default adoption preserves instructions and grants')
+  console.log('PASS a changed default reaches a following conversation, updates its prompt with framing, and keeps its grants')
   await send('Presence fixture: new provider, then a slow tool')
   await until('existing DM uses new inference configuration', () => requests.length === 2)
   assert.equal(requests[1].url, '/second'); assert.equal(requests[1].body.model, 'second-model'); assert.equal(requests[1].header, 'second')
-  answer(requests[1].res, '', [{ id: 'presence-slow', type: 'function', function: { name: 'http_fetch', arguments: JSON.stringify({ url: `${url}/slow-tool` }) } }])
+  // The text beside a tool call is the row's status, cleaned, while the tool
+  // runs and while the next response is pending; it is never posted.
+  const said = `PRESENCE_SAID_${Date.now()}`, shown = `Fetching the fixture page ${said}`
+  const slow = (id) => [{ id, type: 'function', function: { name: 'http_fetch', arguments: JSON.stringify({ url: `${url}/slow-tool` }) } }]
+  const exact = { protocol: 'tlon.computing-status.v1', thinking: true, toolCalls: [{ toolName: 'http_fetch', label: 'Fetching a page' }] }
+  answer(requests[1].res, `  Fetching the fixture\n\tpage ${said} `, slow('presence-slow'))
   await until('tool starts', () => tools.length === 1)
+  const saidPresence = await until('peer sees the commentary while the tool runs', async () => {
+    const current = await presence()
+    return current?.display.text === shown && current
+  })
+  assert.deepEqual(JSON.parse(saidPresence.display.blob), exact)
+  assert.ok(!JSON.stringify(saidPresence).includes(url), 'presence does not expose tool arguments')
+  tools[0].end('SLOW_TOOL_RESULT')
+  await until('the next model response is requested', () => requests.length === 3)
+  await until('the commentary stays while the next response is held', async () => {
+    const current = await presence()
+    return current?.display.text === shown && JSON.parse(current.display.blob).toolCalls.length === 0
+  })
+  const done = `PRESENCE_DONE_${Date.now()}`
+  answer(requests[2].res, done)
+  await until('the final answer is delivered', async () => JSON.stringify(await scry(`chat/v4/dm/${ship}/writs/newest/8/light`)).includes(done))
+  await until('the end of the turn clears computing', async () => !await presence())
+  // Until the next turn's first response, the previous turn's text is out of
+  // the row.
+  const seen = new Set()
+  await send('Presence fixture: the next turn')
+  await until('the next turn reaches inference and shows thinking', async () => {
+    const current = await presence()
+    if (current) seen.add(current.display.text)
+    return requests.length === 4 && current?.display.text === 'Thinking...'
+  })
+  for (let i = 0; i < 10; i++) { const current = await presence(); if (current) seen.add(current.display.text); await sleep(200) }
+  assert.deepEqual([...seen], ['Thinking...'], 'the next turn starts without the previous turn\'s text')
+  console.log('PASS the previous turn\'s commentary does not open the next turn')
+  answer(requests[3].res, '', slow('presence-slow-2'))
+  await until('second tool starts', () => tools.length === 2)
   const toolPresence = await until('peer sees named tool activity', async () => {
     const current = await presence()
     return current?.display.text === 'Fetching a page' && current
   })
-  assert.deepEqual(JSON.parse(toolPresence.display.blob), {
-    protocol: 'tlon.computing-status.v1', thinking: false,
-    toolCalls: [{ toolName: 'http_fetch', label: 'Fetching a page' }],
-  })
+  assert.deepEqual(JSON.parse(toolPresence.display.blob), exact)
   assert.ok(!JSON.stringify(toolPresence).includes(url), 'presence does not expose tool arguments')
   await send('/stop')
   await until('cancellation clears computing', async () => !await presence())
   await until('slash stop acknowledgement reaches the peer', async () => JSON.stringify(await scry(`chat/v4/dm/${ship}/writs/newest/8/light`)).includes('Stopped.'))
-  tools[0].end('LATE_TOOL_RESULT')
+  tools[1].end('LATE_TOOL_RESULT')
   await send('Presence fixture: resume after cancellation')
-  await until('cancelled DM accepts another message', () => requests.length === 3)
+  await until('cancelled DM accepts another message', () => requests.length === 5)
   const marker = `PRESENCE_OK_${Date.now()}`
-  answer(requests[2].res, marker)
+  answer(requests[4].res, marker)
   await until('real response delivered to peer', async () => JSON.stringify(await scry(`chat/v4/dm/${ship}/writs/newest/8/light`)).includes(marker))
   await until('success clears computing', async () => !await presence())
   assert.ok(!(await snapshot()).entries.some((e) => e.body?.includes('LATE_TOOL_RESULT')))
+  assert.ok(!JSON.stringify(await scry(`chat/v4/dm/${ship}/writs/newest/32/light`)).includes(said), 'the commentary is not posted')
+  console.log('PASS only final answers are posted')
 } finally {
   if (policy) await client.call('harness/tlon/configure', policy)
   if (defaults) await client.call('harness/defaults/configure', { config: { ...defaults, key: '' } })

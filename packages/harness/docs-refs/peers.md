@@ -7,7 +7,11 @@ Ames-authenticated ship identity and require permission from both ships.
 
 `ask_peer(ship, prompt, task?)` sends a request to the peer's `%harness` agent
 and returns its answer or error as a tool result. Requests have durable IDs and
-a Behn deadline; replies must come from the addressed ship.
+a Behn deadline; replies must come from the addressed ship. A serving turn
+stopped by the loop guard is answered "Remote work stopped before finishing."
+A turn in a conversation bound to the Tlon hand is not offered `ask_peer` or
+the direct peer tools, whatever its grants. A schedule keeps the tools it saved,
+so one that saved them still has them.
 
 Both ships check their current grants. Removing local trust stops further
 dispatch and rejects later results, but cannot undo accepted remote work.
@@ -51,15 +55,20 @@ Its grant selects tools, model, token budget, and shared skills:
 
 Unlisted non-owners are refused. Explicit grants and live Tlon trust determine
 access. New requests use current grants; running requests can lose access but
-cannot gain newly added tools.
+cannot gain newly added tools. A peer other than the owner is never offered
+`tlon`, and its calls to it are refused; a grant that lists `tlon` for it is
+accepted and has no effect.
+A ship cannot be its own peer, even when it is the owner or is listed as a
+peer or trusted ship.
 
 ## Full-admin ownership
 
 **Settings → Peers → Owner · full admin** edits the single owner identity shared
 with Tlon, even when Tlon replies are disabled. Owners can use `harness_admin`
 for Harness configuration, credentials, skills, permissions, and conversations.
-The tool routes through the existing ACP administrative handlers. It does not
-grant administration of the Earth host operating system.
+The tool routes through the existing ACP administrative handlers, and its
+calls are validated before dispatch. It does not grant administration of the
+Earth host operating system.
 
 Only authenticated direct owner peer requests and live owner DM lanes gain
 remote administrative provenance. Channel posts, schedules, rehearsal work,

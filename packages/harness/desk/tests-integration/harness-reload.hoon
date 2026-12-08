@@ -1,7 +1,8 @@
-/-  *harness-store, hn=harness-notes
+/-  *harness-store, hn=harness-notes, runner=harness-runner
 ::  Opt-in full-agent evaluation: -test /=harness=/tests-integration/harness-reload
 /+  *test-agent, notes=harness-notes
 /=  head  /app/harness
+/=  up  /tests/harness-upgrade
 |%
 ::  Existing agents are live, but their new endpoints are not loaded yet.
 ::  A data scry during reload must fail rather than be silently stubbed.
@@ -22,7 +23,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  caz=(list card)  bind:m  (reload !>(*state-0))
+  ;<  caz=(list card)  bind:m  (reload !>(*current-state))
   (ex-equal !>((lent (watches caz))) !>(1))
 ++  test-reload-reopens-acp-and-leaves-retired-mirror
   %-  eval-mare
@@ -35,7 +36,7 @@
     =.  wex.b  (~(put by wex.b) [/acp/watch ~zod %acp] [& /v1/agent])
     =.  wex.b  (~(put by wex.b) [/harness-grub/sessions ~zod %harness-grub] [& /client/sessions])
     b
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  sessions.saved  (my ~[['peer--~nec' [~ 1]]])
   ;<  caz=(list card)  bind:m  (reload !>(saved))
   ;<  ~  bind:m  (ex-equal !>((lent (watches caz))) !>(1))
@@ -56,7 +57,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  now=@da  ~2026.9.12
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =/  args=json
     %-  pairs:enjs:format
     ~[['title' %s 'Reload fixture'] ['body' %s 'Already dispatched']]
@@ -85,11 +86,11 @@
   =/  emitted=(list card)  (weld loaded acked)
   ;<  ~  bind:m
     %+  ex-equal
-      !>(pending.workspace-notes:!<(state-0 after-load))
+      !>(pending.workspace-notes:!<(current-state after-load))
     !>(pending.workspace-notes.saved)
   ;<  ~  bind:m
     %+  ex-equal
-      !>(pending.workspace-notes:!<(state-0 after-ack))
+      !>(pending.workspace-notes:!<(current-state after-ack))
     !>(pending.workspace-notes.saved)
   ;<  ~  bind:m
     %+  ex-equal
@@ -98,4 +99,37 @@
   %+  ex-equal
     !>((lien emitted |=(c=card ?=([%pass * %agent * %poke %notes-action-1 *] c))))
   !>(|)
+::  The reload clears the saved wakes and runner streams, then re-arms each
+::  wake from the populated work: the queued corpus scope and pending memory
+::  capture, plus one-tick wakes for the parked runner job and active schedule
+::  so both run once every agent on the desk has loaded.
+++  test-reload-keeps-populated-state
+  (expect-populated-reload !>(populated:up) expected-current:up)
+::  A save from before corpus records gained tool names and scope stats
+::  reloads with its scopes queued for rebuild and every other field intact.
+++  test-the-corpus-update-keeps-populated-state
+  (expect-populated-reload !>(head-4:up) expected-4:up)
+::  A save from before model settings became optional reloads as the
+::  corpus update does, its parked runner job included.
+++  test-the-model-settings-update-keeps-populated-state
+  (expect-populated-reload !>(populated-1:up) expected-4:up)
+++  expect-populated-reload
+  |=  [saved=vase e=current-state]
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  now=@da  ~2026.11.15
+  =.  registry.runners.e
+    (~(run by registry.runners.e) |=(r=runner:runner r(stream ~)))
+  =.  wake.runners.e  `+(now)
+  =.  schedule-wake.e  `+(now)
+  =.  corpus-wake.e  `(add now (div ~s1 10))
+  =.  wake.knowledge.e  `(add now ~s1)
+  ::  Every load fences capture and compaction work sent before it.
+  =.  barrier.knowledge.e  +(barrier.knowledge.e)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
+  ;<  ~  bind:m  live-only
+  ;<  *  bind:m  (do-load head `saved)
+  ;<  reloaded=vase  bind:m  get-save
+  (ex-same:up reloaded !>(e))
 --

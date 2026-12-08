@@ -3,34 +3,12 @@
 ::  Callers must authorize tools and record intent before emitting these cards;
 ::  result handlers in the agent fence late receipts before appending events.
 ::  Sync reads return a result noun; async helpers describe cards, not a loop.
-/-  h=harness, spider
-/+  ht=harness-tools, tbjs=thread-builder-js, local-mcp=harness-local-mcp,
-    calculator=harness-calculate, mcp=harness-mcp, pages=harness-pages
+/-  h=harness
+/+  ht=harness-tools, local-mcp=harness-local-mcp,
+    calculator=harness-calculate, mcp=harness-mcp, pages=harness-pages,
+    tz=harness-timezone
 |_  [=bowl:gall mcp-servers=(map mcp-server-id:h mcp-server:h)]
 +$  card  card:agent:gall
-::  +run-js-poke: a run_js tool call becomes a poke to ourselves
-::
-++  run-js-poke
-  |=  [sid=session-id:h generation=@ud call-id=@t code=@t]
-  ^-  card
-  :*  %pass  `wire`[%runjs `@ta`sid `@ta`call-id ~]
-      %agent  [our.bowl dap.bowl]  %poke
-      %harness-effect  !>(`effect:h`[generation [%run-js sid call-id code]])
-  ==
-::  QuickJS/WASM executor. The head owns the job record
-::  and authorizes admission; this binding only builds the Spider effects.
-++  js-cards
-  |=  [tid=@ta code=@t deadline=@da gap=@dr]
-  ^-  (list card)
-  ::  gap arms an in-thread jinx (CPU-time) bound so a non-yielding loop
-  ::  bails mid-event; deadline is the yielding-hang Behn watchdog. gap 0
-  ::  means no limit: no jinx (handled in tbjs) and no watchdog.
-  =/  =shed:khan  (tbjs code gap)
-  =/  args=inline-args:spider  [~ `tid [our.bowl q.byk.bowl da+now.bowl] shed]
-  :+  [%pass `wire`[%jswatch tid ~] %agent [our.bowl %spider] %watch /thread-result/[tid]]
-    [%pass `wire`[%jspoke tid ~] %agent [our.bowl %spider] %poke %spider-inline !>(args)]
-  ?:  =(`@dr`0 gap)  ~
-  ~[[%pass `wire`[%jsdog tid ~] %arvo %b %wait deadline]]
 ::  +rehearse-poke: a rehearse_skill tool call becomes a poke to ourselves
 ::
 ++  rehearse-poke
@@ -76,13 +54,21 @@
         %'list_mcp_servers'
       %-  en:json:html
       :-  %a
-      %+  murn  ~(tap by mcp-servers)
-      |=  [id=mcp-server-id:h server=mcp-server:h]
-      ^-  (unit json)
-      ?.  &(enabled.server (mcp-granted:ht id tools))  ~
-      `(pairs:enjs:format ~[['id' %s id] ['name' %s name.server]])
+      %+  turn  (granted-servers tools)
+      |=  [id=mcp-server-id:h name=@t]
+      (pairs:enjs:format ~[['id' %s id] ['name' %s name]])
     ==
   [%tool-completed id.call name.call body]
+::  +granted-servers: the id and name of each enabled server .tools grants:
+::  what list_mcp_servers answers and what a turn's context lists
+::
+++  granted-servers
+  |=  tools=(list tool-grant:h)
+  ^-  (list [id=mcp-server-id:h name=@t])
+  %+  murn  ~(tap by mcp-servers)
+  |=  [id=mcp-server-id:h server=mcp-server:h]
+  ?.  &(enabled.server (mcp-granted:ht id tools))  ~
+  `[id name.server]
 ::
 ++  current-time
   |=  now=@da
@@ -106,6 +92,39 @@
       ['timezone' %s 'UTC']
       ['unixSeconds' (numb:enjs:format seconds)]
       ['weekday' %s weekday]
+  ==
+::  +current-time-in: include owner local clock when an IANA zone is configured
+::
+++  current-time-in
+  |=  [now=@da zone=(unit @t)]
+  ^-  @t
+  ?~  zone  (current-time now)
+  =/  clk  (clock:tz u.zone now)
+  ?~  clk  (current-time now)
+  =/  =date  (yore now)
+  =/  pad
+    |=  number=@ud
+    ^-  tape
+    ?:  (lth number 10)  "0{(a-co:co number)}"
+    (a-co:co number)
+  =/  utc=@t
+    %-  crip
+    "{(a-co:co y.date)}-{(pad m.date)}-{(pad d.t.date)}T{(pad h.t.date)}:{(pad m.t.date)}:{(pad s.t.date)}Z"
+  =/  seconds  (div (sub now ~1970.1.1) ~s1)
+  =/  weekdays=(list @t)
+    ~['Sunday' 'Monday' 'Tuesday' 'Wednesday' 'Thursday' 'Friday' 'Saturday']
+  =/  utc-weekday  (snag (mod (add (div seconds 86.400) 4) 7) weekdays)
+  %-  en:json:html
+  %-  pairs:enjs:format
+  :~  ['utc' %s utc]
+      ['local' %s local.u.clk]
+      ['date' %s date.u.clk]
+      ['time' %s time.u.clk]
+      ['utcOffset' %s offset.u.clk]
+      ['timezone' %s u.zone]
+      ['weekday' %s weekday.u.clk]
+      ['utcWeekday' %s utc-weekday]
+      ['unixSeconds' (numb:enjs:format seconds)]
   ==
 ::  +read-skill: fetch a skill body from the library
 ::
@@ -185,26 +204,28 @@
   ^-  (unit json)
   =/  method=@t
     ?:(=('list_mcp_tools' name.call) 'tools/list' 'tools/call')
-  =/  params=json
+  =/  params=(unit json)
     ?:  =('list_mcp_tools' name.call)
-      (params:mcp args.call)
+      `(params:mcp args.call)
     =/  tool-name  (tool-str args.call 'name')
     =/  arguments  (tool-str args.call 'arguments')
-    ?~  tool-name  ~
+    ?.  &(?=(^ tool-name) !=('' u.tool-name))  ~
     =/  parsed=(unit json)
       ?~(arguments `(pairs:enjs:format ~) (de:json:html u.arguments))
-    ?~  parsed  ~
+    ?.  ?=([~ %o *] parsed)  ~
+    :-  ~
     %-  pairs:enjs:format
     :~  ['name' %s u.tool-name]
         ['arguments' u.parsed]
     ==
+  ?~  params  ~
   :-  ~
   ^-  json
   %-  pairs:enjs:format
   :~  ['jsonrpc' %s '2.0']
       ['id' (numb:enjs:format 1)]
       ['method' %s method]
-      ['params' params]
+      ['params' u.params]
   ==
 ++  mcp-card
   |=  [sid=session-id:h generation=@ud call=tool-call:h tools=(list tool-grant:h)]

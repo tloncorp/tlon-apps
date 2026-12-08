@@ -2,7 +2,8 @@
 /-  t=harness-tlon, cv=chat-ver, dv=channels-ver
 /+  spec=harness-tlon-tool, hp=harness-tlon-history-page,
     hist=harness-tlon-history, story=harness-tlon-story,
-    conversation=harness-tlon-conversation-tool, paths=harness-tlon-paths
+    conversation=harness-tlon-conversation-tool, paths=harness-tlon-paths,
+    authors=harness-tlon-author
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
 ::
@@ -30,26 +31,41 @@
 ++  channel-post
   |=  [nest=[kind=@tas ship=@p name=@tas] id=@da]
   ^-  post:v10:dv
+  (need (find-post nest id))
+::
+::  +find-post: a joined channel's post, unless it is missing or deleted
+::
+++  find-post
+  |=  [nest=[kind=@tas ship=@p name=@tas] id=@da]
+  ^-  (unit post:v10:dv)
   =/  page=paged-posts:v10:dv
     .^  paged-posts:v10:dv  %gx
       %+  weld  (channel-posts:read-path %v5 nest)
       /older/(scot %ud +(id))/1/outline/channel-posts-5
     ==
   =/  value  (get:on-posts:v10:dv posts.page id)
-  ?>  ?=([~ %& *] value)
-  +.u.value
+  ?.  ?=([~ %& *] value)  ~
+  `+.u.value
 ::
 ++  channel-reply
   |=  [nest=[kind=@tas ship=@p name=@tas] parent=@da id=@da]
   ^-  reply:v10:dv
+  (need (find-reply nest parent id))
+::
+::  +find-reply: a reply, unless it is missing or deleted. The replies read
+::  crashes when the parent post is missing or deleted.
+::
+++  find-reply
+  |=  [nest=[kind=@tas ship=@p name=@tas] parent=@da id=@da]
+  ^-  (unit reply:v10:dv)
   =/  =replies:v10:dv
     .^  replies:v10:dv  %gx
       %+  weld  (channel-replies:read-path %v5 nest parent)
       /older/(scot %ud +(id))/1/channel-replies-5
     ==
   =/  value  (get:on-replies:v10:dv replies id)
-  ?>  ?=([~ %& *] value)
-  +.u.value
+  ?.  ?=([~ %& *] value)  ~
+  `+.u.value
 ::
 ++  get
   |=  args=json
@@ -66,9 +82,9 @@
     =/  id  (timestamp:spec id)
     ?~  parent.to
       =/  post  (channel-post nest.to id)
-      (make-message:hp (scot %da id) author:+.+.post sent:+.+.post content:+.+.post)
+      (make-message-blob:hp (scot %da id) author:+.+.post sent:+.+.post content:+.+.post blob:+.+.post)
     =/  reply  (channel-reply nest.to u.parent.to id)
-    (make-message:hp (scot %da id) author:+.+.reply sent:+.+.reply content:+.+.reply)
+    (make-message-blob:hp (scot %da id) author:+.+.reply sent:+.+.reply content:+.+.reply blob:+.+.reply)
   ==
 ::
 ++  read
@@ -83,11 +99,8 @@
   =/  total  (met 3 text.message)
   ?>  (lte offset total)
   ::  Offsets returned here always land on a UTF-8 boundary.
+  ?>  (boundary:spec text.message offset)
   =/  rest  (rsh [3 offset] text.message)
-  ?>  ?|  =('' rest)
-          (lth (end [3 1] rest) 128)
-          (gte (end [3 1] rest) 192)
-      ==
   =/  chunk  (clip-text:hp rest 2.000)
   =/  next-offset  (add offset (met 3 chunk))
   %-  pairs:enjs:format
@@ -195,11 +208,13 @@
     =/  command=a-channels:v10:dv
       ?~  parent.to
         ?:  delete  [%channel nest.to %post %del id]
-        ?>  =(our.bowl author:+.+.post)
+        ::  The bot's messages carry a bare ship or the bot profile. An edit
+        ::  replaces only the content, so each keeps the author it had.
+        ?>  =(our.bowl (author-ship:authors author:+.+.post))
         [%channel nest.to %post %edit id +.+.post(content content)]
       =/  reply  (channel-reply nest.to u.parent.to id)
       ?:  delete  [%channel nest.to %post %reply u.parent.to %del id]
-      ?>  =(our.bowl author:+.+.reply)
+      ?>  =(our.bowl (author-ship:authors author:+.+.reply))
       [%channel nest.to %post %reply u.parent.to %edit id +.+.reply(content content)]
     [%pass wire %agent [our.bowl %channels] %poke %channel-action-2 !>(command)]
   ==

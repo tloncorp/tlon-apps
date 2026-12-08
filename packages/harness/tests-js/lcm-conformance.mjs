@@ -7,13 +7,13 @@ import { text as readText } from 'node:stream/consumers'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { Client } from './lib/ship-client.mjs'
+import { Client, base, cookie } from './lib/ship-client.mjs'
 import { HandClient } from '../acp/hand-client.mjs'
 
 const client = new Client(), names = [], requests = []
 const tag = `lcmcheck${randomUUID().replaceAll('-', '').slice(0, 10)}`
 const hand = new HandClient(client, { hand: tag, worker: 'fixture' }), bindings = []
-let savedModels, leafCount = 0, branchCount = 0, recall = false
+let savedModels, leafCount = 0, branchCount = 0, recall = false, recallArgs = { query: `${tag} originalneedle` }
 const server = createServer(async (req, res) => {
   const raw = await readText(req)
   const body = JSON.parse(raw)
@@ -30,7 +30,7 @@ const server = createServer(async (req, res) => {
     branchCount++
     message = { role: 'assistant', content: `${tag} hierarchy: Preserve the protocol decision.` }
   } else if (recall && last.role !== 'tool') {
-    message = { role: 'assistant', content: '', tool_calls: [{ id: 'recall', type: 'function', function: { name: 'lcm_search', arguments: JSON.stringify({ query: `${tag} originalneedle` }) } }] }
+    message = { role: 'assistant', content: '', tool_calls: [{ id: 'recall', type: 'function', function: { name: 'lcm_search', arguments: JSON.stringify(recallArgs) } }] }
   } else if (recall) message = { role: 'assistant', content: last.content }
   else message = { role: 'assistant', content: 'Decision and evidence. '.repeat(30) }
   res.writeHead(200, { 'content-type': 'application/json' })
@@ -87,6 +87,27 @@ try {
   assert.ok(leaf.sources.some((r) => r.kind === 'message'))
   assert.ok((await client.call('harness/corpus/read', leaf.sources[0])).body)
 
+  // Gap 1 & 2 end-to-end checks: conversations list, schema, filtered search, range read.
+  const convList = await client.call('harness/corpus/conversations', { limit: 64 })
+  assert.ok(convList.conversations.some((row) => row.sessionId === sid && row.eventCount >= 10), 'conversations list includes seeded session with event count')
+  const schema = await client.call('harness/corpus/schema', { scope: source.scope })
+  assert.equal(schema.scopes, 1)
+  assert.ok(schema.kinds.summary >= 4, 'schema reports summary counts for the scope')
+  assert.ok(schema.kinds.message >= 10, 'schema reports message counts for the scope')
+  assert.ok(schema.fields.includes('actor') && schema.fields.includes('tool'), 'schema lists filterable fields')
+  const filteredSummaries = await client.call('harness/corpus/search', { scope: source.scope, kind: 'summary', limit: 2 })
+  assert.equal(filteredSummaries.hits.length, 2)
+  assert.ok(filteredSummaries.hits.every((row) => row.kind === 'summary' && row.scope === source.scope), 'filtered search returns only matching kind and scope')
+  assert.ok(filteredSummaries.cursor)
+  await assert.rejects(
+    client.call('harness/corpus/search', { scope: source.scope, kind: 'message', cursor: filteredSummaries.cursor, limit: 2 }),
+    /Restart/,
+    'changing filter invalidates cursor'
+  )
+  const rangeRead = await client.call('harness/corpus/read', { scope: source.scope, eventCount: 1, endEventCount: 10 })
+  assert.ok(rangeRead.entries.length >= 2, 'bounded range read returns consecutive indexed events')
+  assert.equal(rangeRead.referenceOnly, true)
+
   const reader = await make('reader')
   recall = true
   await prompt(reader, 'Recall the stored evidence.')
@@ -114,12 +135,43 @@ try {
   await hand.observe(social, { event: 'recall', actor: 'participant', text: 'Recall the stored evidence.' })
   const scopedReply = await until(async () => (await hand.outbox()).find((row) => row.sessionId === social), 'social recall reply')
   await hand.deliver(scopedReply.effectId, async () => 'fixture-local-recall')
+  // An unbound webhook session with %corpus must stay scoped to its own
+  // conversation even for filter-only queries (no query string).
+  const webhook = await make('webhook')
+  await client.call('harness/session/configure', { sessionId: webhook, config: { ...config, tools: ['corpus'] } })
+  recallArgs = { kind: 'message', limit: 16 }
+  const webhookResp = await fetch(`${base}/harness-api/webhook/${encodeURIComponent(webhook)}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ text: 'Enumerate all retained messages.' }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  assert.ok(webhookResp.ok, `webhook POST failed: ${webhookResp.status}`)
+  const webhookReply = await until(async () => {
+    const snap = await snapshot(webhook)
+    const last = snap.entries.at(-1)
+    return last?.role === 'assistant' ? last.body : null
+  }, 'webhook recall reply')
+  assert.ok(!webhookReply.includes(sid), 'webhook session cannot enumerate other conversations via filter-only lcm_search')
+  recallArgs = { query: `${tag} originalneedle` }
   recall = false
   await hand.observe(social, { event: 'evidence', actor: 'participant', text: `${tag} handneedle: source evidence from a non-Tlon hand.` })
   const handReply = await until(async () => (await hand.outbox()).find((row) => row.sessionId === social), 'generic hand evidence reply')
   await hand.deliver(handReply.effectId, async () => 'fixture-local-evidence')
   await drain()
   assert.ok((await search(`${tag} handneedle`)).hits.some((row) => row.sessionId === social), 'Generic hand input enters the shared corpus')
+  const nullParamSearch = await client.call('harness/corpus/search', {
+    query: null, scope: source.scope, after: null, before: null, cursor: '', limit: null,
+  })
+  assert.ok(nullParamSearch.hits.length > 0, 'null/empty optional search params are treated as omitted')
+  const nullOffsetRange = await client.call('harness/corpus/read', {
+    scope: source.scope, eventCount: source.eventCount, endEventCount: source.eventCount, offset: null,
+  })
+  assert.equal(nullOffsetRange.entries.length, 1, 'null offset with endEventCount is treated as omitted')
+  const emptyEndRead = await client.call('harness/corpus/read', {
+    scope: source.scope, eventCount: source.eventCount, endEventCount: '', offset: '',
+  })
+  assert.equal(emptyEndRead.body, original.body, 'empty endEventCount/offset fall back to single-record read')
   const renamed = `${tag}-renamed`
   await client.call('harness/session/rename', { sessionId: sid, name: renamed })
   names[names.indexOf(sid)] = renamed
@@ -130,7 +182,7 @@ try {
   await assert.rejects(client.call('harness/corpus/read', source), /not available|no longer/)
   await client.call('session/new', { name: renamed }); names.push(renamed)
   await assert.rejects(client.call('harness/corpus/read', source), /not available|no longer/)
-  console.log(JSON.stringify({ ok: true, leafCount, branchCount, checks: ['separate routes', 'real hierarchical condensation', 'source expansion', 'retained raw text', 'indexed pagination', 'cursor fences', 'model recall scopes', 'social recall stays local despite corpus grant', 'non-Tlon hand indexing', 'rename identity', 'delete/recreate isolation'] }))
+  console.log(JSON.stringify({ ok: true, leafCount, branchCount, checks: ['separate routes', 'real hierarchical condensation', 'source expansion', 'retained raw text', 'indexed pagination', 'cursor fences', 'filtered search', 'bounded range read', 'conversations list', 'corpus schema', 'model recall scopes', 'social recall stays local despite corpus grant', 'non-Tlon hand indexing', 'rename identity', 'delete/recreate isolation'] }))
 } finally {
   const cleanupErrors = []
   const clean = async (label, action) => {

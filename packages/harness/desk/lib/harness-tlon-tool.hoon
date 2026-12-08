@@ -40,7 +40,7 @@
         'Use exact message_id values from history; parent is the root message_id, including its author for DMs. '
         'History returns up to 20 messages (800 bytes each); search scans up to 64 rows per page. Follow next_cursor even on empty search pages. '
         'Search checks complete message text, including beyond the displayed preview. get_message(ship OR channel,message_id,parent?,offset?) returns the full body in UTF-8-safe chunks; follow next_offset. '
-        'history_around(ship OR channel,message_id,parent?) reads five neighbors on each side. resolve_citation(citation,offset?) follows a native /1/group/... or /1/chan/... citation into already accessible groups, posts, replies or Notes; it does not join anything or read arbitrary desks. '
+        'history_around(ship OR channel,message_id,parent?) reads five neighbors on each side. resolve_citation(citation,offset?) follows a native /1/group/... or /1/chan/... citation into already accessible groups, posts, replies or Notes, and a post or reply it reads names its channel and citation. Pass the path alone or the whole [citation: ...] text from a message; ids may be plain or dot-grouped decimal. It does not join anything or read arbitrary desks. '
         'edit_message(channel,message_id,text,parent?) edits this ship\'s own channel post or reply, preserving metadata. Native Tlon cannot edit DM or group-DM messages. delete_message(ship OR channel,message_id,confirm=message_id,parent?) requires explicit user authorization; native channel moderation permissions apply. accept_dm(ship) and decline_dm(ship) resolve pending DM invitations only. '
         'Cursors belong only to the same destination, parent and query. Reactions require a message in the latest 20 messages of that conversation/thread. '
     ==
@@ -53,7 +53,7 @@
       %'groups'
     %+  rap  3
     :~  'list_contacts; list_groups; get_group(group); '
-        'list_channels(group?) lists one group\'s channels, or with no group every channel in every joined group with its group. create_group(name,title,description?,privacy?,owner?) makes a group this ship hosts. One made for your owner belongs on their ship: before making it, run list_mcp_servers, and when a server acts on your owner\'s account, create it there instead. '
+        'list_channels(group?) lists one group\'s channels, or with no group every channel in every joined group with its group. create_group(name,title,description?,privacy?,owner?) makes a group this ship hosts. One made for your owner belongs on their ship: before making it, check the MCP servers listed in your context (or run list_mcp_servers when none are listed), and when one acts on your owner\'s account, create it there instead. '
         'invite_to_group(group,ship); create_invite_link(group) makes a shareable https://invite.tlon.io link: the first call asks %reel for it and a later call returns it; private and secret groups need the host or an admin. Joining through someone else\'s link is not supported here. join_group(group); leave_group(group); create_channel(group,name,title,description?,kind?). Channel kinds in the app: Chat is chat, Gallery is heap, Notebook is notes. Sections arrange a group\'s channels: list_sections(group); create_section(group,title); rename_section(group,section,title); delete_section(group,section) for an empty section other than default; move_channel(group,channel,section) puts a channel last in another section, and with index (0 first) reorders it within its own; order_sections(group,order) takes every section ID once. Arranging needs the group host or an admin. join_channel(channel) and leave_channel(channel) join or leave one chat or gallery channel without leaving the group. '
         'Groups: list_members(group); update_group(group,title?,description?,image?,cover?); update_channel(group,channel,title?,description?,image?,cover?); image and cover are an http(s) URL or a color. '
         'Metadata updates preserve omitted fields and existing channel permissions; at least one edited field is required. '
@@ -62,6 +62,7 @@
         'A role name does not imply admin privileges. New roles are not admins. promote_member assigns an existing admin-marked role; it never turns an ordinary role into an admin role. '
         'demote_member removes ALL admin-marked roles from that member, preserving ordinary roles; the host cannot be demoted. '
         'Membership: list_group_requests(group); approve_join_request(group,ship); reject_join_request(group,ship); revoke_group_invite(group,ship); set_group_privacy(group,privacy). '
+        'Pins: pin_channel(channel) and unpin_channel(channel) put a channel on its workspace\'s main chat or take it off, at most 8, for everyone who can open it; group host or admin only, and never the main chat itself. '
         'Channel permissions: get_channel_permissions(group,channel); add_channel_readers/remove_channel_readers/add_channel_writers/remove_channel_writers(group,channel,role). Empty reader/writer sets allow all members; removing the last restriction opens access. Adding any reader limits reading to the listed roles, so to let only admins post while everyone reads, add admin as a writer and leave readers empty. '
         'Moderation: kick_member/ban_member/unban_member(group,ship,confirm=ship); delete_group(group,confirm=group); delete_channel(group,channel,confirm=channel); delete_role(group,role,confirm=role). Obtain explicit user authorization first. Deletions may be irreversible. Delete only what the user asked to delete: when it can\'t be found, say so and delete nothing, and a different group, channel or role needs the user to name it before a go-ahead counts. Host protection applies; only the host can delete a group, and admin-marked roles cannot be deleted through this tool. '
         'Invitations to this ship: list_group_invites; request_group_invite(group); accept_group_invite(group); decline_group_invite(group); cancel_group_join(group). '
@@ -82,7 +83,7 @@
     %+  rap  3
     :~
       'Notes (requires native %notes): list_notebooks; list_notebook_invites; get_notebook(notebook); list_notebook_members(notebook,offset?); list_folders/list_notes(notebook); get_note(notebook,note_id,revision?,offset?); note_revisions(notebook,note_id). Member roles are the native owner/editor/viewer map, not proof of current access: group notebooks additionally enforce live group reader permissions, and revoked members can remain in that map. get_notebook includes observed group channel listings/readers. '
-      'create_notebook(title,group?,readers?); rename_notebook(notebook,title); delete_notebook(notebook,confirm=notebook); set_notebook_visibility(notebook,visibility=private|public,confirm=notebook); invite_to_notebook(notebook,ship); join_notebook/leave_notebook/accept_notebook_invite/decline_notebook_invite(notebook). Omitted group creates a private standalone notebook. Supplying group creates a native group-linked Notes channel, with readers as a JSON-array string of exact group role IDs (default [] means all group members); requires group admin authority. Native Notes chooses the notebook/channel name. create_channel(group,title,kind=notes,readers?) is an alias: omit name/description; update_channel can set description later. Creation returns its notebook and channel IDs and group_listing_verified; inspect get_notebook before writing if false. Standalone visibility=public lets anyone join as an editor; obtain explicit sharing authorization. Group notebooks use group readers instead, and standalone visibility changes are rejected for them. '
+      'create_notebook(title,group?,readers?); rename_notebook(notebook,title); delete_notebook(notebook,confirm=notebook); set_notebook_visibility(notebook,visibility=private|public,confirm=notebook); invite_to_notebook(notebook,ship); join_notebook/leave_notebook/accept_notebook_invite/decline_notebook_invite(notebook). In a group channel, a request for a notebook defaults to that channel\'s group (pass its group flag) unless the user names another group or explicitly asks for a personal standalone notebook; report an admin-rights failure rather than silently falling back to standalone. Omitted group creates a private standalone notebook outside every workspace. Supplying group creates a native group-linked Notes channel, with readers as a JSON-array string of exact group role IDs (default [] means all group members); requires group admin authority. Native Notes chooses the notebook/channel name. create_channel(group,title,kind=notes,readers?) is an alias: omit name/description; update_channel can set description later. Creation returns its notebook and channel IDs and group_listing_verified; inspect get_notebook before writing if false. Standalone visibility=public lets anyone join as an editor; obtain explicit sharing authorization. Group notebooks use group readers instead, and standalone visibility changes are rejected for them. '
       'Notes import: plan_notes_import(notebook,folder_id,tree); import_notes(notebook,folder_id,tree,revision,confirm=notebook/folder/folder_id). tree is a JSON-array string: [{"type":"note","title":"Name","text":"Markdown"},{"type":"folder","title":"Folder","children":[...]}]. Flat and nested batches add new items, never overwrite existing items. Max 65536 encoded bytes, 100 total nodes, 8 folder levels; titles 128 bytes and note bodies 16384 bytes. Preview first, then use its revision and confirm for exactly the same payload. Destination changes or a successful prior import invalidate the token. No implicit desktop/file reads. '
       'Diary migration: plan_notes_migration(channel,notebook?,folder_id?); migrate_notes(channel,notebook,folder_id?,revision,confirm,allow_write_widening?). First preview the locally hosted diary; create_notebook using its suggested_title, group and exact readers; then re-plan with the target notebook. Target must be locally hosted in the same group with identical readers. Use the returned revision/confirm; each application imports at most 64 notes or 128KiB, then re-plan until complete=true. Up to 5000 source rows/8MiB converted content; oversized data is rejected, never clipped. write_widening=true means former readers may gain editing rights (including open public groups); proceed only with explicit user consent and allow_write_widening="true". Source and target/permission changes invalidate the plan. Exact previously imported notes are skipped; edited/moved imports or changed source posts conflict and require manual resolution. The original diary, comments, reactions and revision history are retained unchanged, never automatically renamed/deleted; native references become readable links/text, original attribution/timestamps stay in Markdown. Never retry an uncertain batch automatically; inspect/re-plan first. '
       'create_folder(notebook,folder_id,title); rename_folder(notebook,folder_id,title); move_folder(notebook,folder_id,new_parent); delete_folder(notebook,folder_id,recursive?,confirm=folder_id). '
@@ -253,7 +254,7 @@
       ['club' (field 'Exact native group DM 0v ID from list_clubs')]
       :*  'citation'
           %-  field
-          'Exact /1/group/... or /1/chan/... native citation path from message text'
+          'Exact /1/group/... or /1/chan/... native citation path from message text, ids in plain decimal; resolve_citation also takes the whole [citation: ...] text and dot-grouped ids'
       ==
       :*  'parent'
           %-  field
@@ -383,6 +384,26 @@
   |=  args=json
   (number args 'offset' 0)
 ::
+::  +boundary: whether offset, within text, starts a UTF-8 character
+::
+++  boundary
+  |=  [text=@t offset=@ud]
+  ^-  ?
+  =/  rest  (rsh [3 offset] text)
+  ?|  =('' rest)
+      (lth (end [3 1] rest) 128)
+      (gte (end [3 1] rest) 192)
+  ==
+::
+::  +decimal: an id in plain decimal, as native citations write it, or
+::  dot-grouped, as @ud prints it
+::
+++  decimal
+  |=  value=@t
+  ^-  (unit @ud)
+  ?^  plain=(rush value dum:ag)  plain
+  (slaw %ud value)
+::
 ++  directory
   |=  [args=json rows=(list json)]
   ^-  json
@@ -427,6 +448,17 @@
   ?:  (has args 'ship')
     [%dm (ship (required args 'ship' 128)) ?:(=('' parent) ~ `(dm-id parent))]
   [%channel (nest (required args 'channel' 256)) ?:(=('' parent) ~ `(timestamp parent))]
+::
+::  +flag-id and +nest-id: the ID forms list_groups and list_channels print
+::
+++  flag-id
+  |=  flag=[@p @tas]
+  ^-  @t
+  (rap 3 (scot %p -.flag) '/' +.flag ~)
+++  nest-id
+  |=  nest=[@tas @p @tas]
+  ^-  @t
+  (rap 3 -.nest '/' (flag-id +.nest) ~)
 ::
 ++  ship
   |=  value=@t

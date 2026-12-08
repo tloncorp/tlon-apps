@@ -33,11 +33,11 @@
   ==
 ++  test-page-cursors-skip-non-transcript-events
   =/  log=(list event:h)
-    :~  [%config-replaced *config:h]
+    :~  [%config-replaced *session-config:h]
         [%command-completed 0v1 'memory' 'latest']
         [%context-received 0v1 'private context']
         [%input-received [0v1 [%acp 'client'] `~zod ~ ~2026.10.2 [%user '/memory']]]
-        [%config-replaced *config:h]
+        [%config-replaced *session-config:h]
     ==
   =/  rows=(list [@ud (unit input-id:h) item:h])
     ~[[2 `0v1 [%user '/memory']] [4 ~ [%assistant 'latest' ~]]]
@@ -55,7 +55,7 @@
   =/  body  (rap 3 (reap 262.144 'x'))
   =/  log=(list event:h)
     :~  [%command-completed 0v2 'fixture' body]
-        [%config-replaced *config:h]
+        [%config-replaced *session-config:h]
         [%command-completed 0v1 'fixture' 'older']
     ==
   =/  page  (history:hs [log 0] ~)

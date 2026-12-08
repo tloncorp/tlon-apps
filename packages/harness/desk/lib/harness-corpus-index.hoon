@@ -23,6 +23,75 @@
 ++  fuzzy-limit  32
 ++  fuzzy-scan-limit  4.096
 ++  fuzzy-prefix-size  2
+++  max-term-bytes  64
+++  soft-and-max-terms  6
+++  stopwords
+  ^-  (set @t)
+  %-  silt
+  ^-  (list @t)
+  :~  'the'  'and'  'for'  'that'  'this'  'with'  'from'  'have'  'has'
+      'had'  'are'  'was'  'were'  'will'  'would'  'should'  'could'
+      'can'  'not'  'but'  'what'  'when'  'where'  'which'  'how'
+      'into'  'about'  'then'  'than'  'also'  'just'  'only'  'your'
+      'they'  'their'  'them'  'our'  'its'  'you'  'did'  'does'
+      'been'  'being'  'each'  'more'  'most'  'some'  'such'  'very'
+  ==
+::  Split hyphen/underscore-joined tokens into sub-parts so compound IDs like
+::  canary-rollback-drill match both the whole token and individual parts.
+++  split-compound
+  |=  word=@t
+  ^-  (list @t)
+  =/  chars=tape  (trip word)
+  =|  cur=tape
+  =|  parts=(list @t)
+  |-  ^-  (list @t)
+      ?~  chars
+        ?~  cur  parts
+        =/  part=@t  (crip (flop cur))
+        ?:(=(part word) parts [part parts])
+      ?:  |(=('-' i.chars) =('_' i.chars))
+        ?~  cur  $(chars t.chars)
+        =/  part=@t  (crip (flop cur))
+        $(chars t.chars, cur ~, parts ?:(=(part word) parts [part parts]))
+      $(chars t.chars, cur [i.chars cur])
+::  Single-pass corpus indexer: drops stopwords and >64-byte tokens and splits
+::  non-@p hyphen/underscore compounds into sub-parts (without storing both
+::  the compound and its parts). +tokenize stays unchanged for shared callers.
+++  index-terms
+  |=  texts=(list @t)
+  ^-  (set @t)
+  %+  roll  texts
+  |=  [text=@t terms=(set @t)]
+  (index-text text terms)
+++  index-text
+  |=  [text=@t terms=(set @t)]
+  ^-  (set @t)
+  =/  put-term
+    |=  [rev=tape acc=(set @t)]
+    ^-  (set @t)
+    ?~  rev  acc
+    =/  w=@t  (crip (flop rev))
+    ?:  |((gth (met 3 w) max-term-bytes) (~(has in stopwords) w))
+      acc
+    (~(put in acc) w)
+  =/  chars=tape  (trip (lower-text text))
+  =|  word=tape
+  =/  patp=?  |
+  |-  ^-  (set @t)
+      ?~  chars  (put-term word terms)
+      =/  c=@  i.chars
+      ?:  &(!patp |(=('-' c) =('_' c)))
+        $(chars t.chars, word ~, terms (put-term word terms))
+      ?:  (term-char c)
+        =/  next-patp=?  |(patp &(?=(~ word) =('~' c)))
+        $(chars t.chars, word [c word], patp next-patp)
+      $(chars t.chars, word ~, patp |, terms (put-term word terms))
+++  query-needles
+  |=  query=@t
+  ^-  (list @t)
+  =/  kept=(list @t)  ~(tap in (index-terms ~[query]))
+  ?^  kept  kept
+  ~(tap in (tokenize-text query))
 ::  Lowercase ASCII and split text into useful search terms.  Non-ASCII bytes
 ::  are retained as term bytes, so literal UTF-8 searches work even though
 ::  full Unicode case folding is intentionally out of scope for this index.
@@ -77,8 +146,16 @@
 ++  put-document
   |=  [idx=index =ref:gs sent=@da author=@t texts=(list @t)]
   ^-  index
-  =/  doc-terms=(set @t)  (tokenize texts)
-  ?:  =(~ doc-terms)  (remove-document idx ref)
+  (put-document-faceted idx ref sent author texts ~)
+::
+++  put-document-faceted
+  |=  [idx=index =ref:gs sent=@da author=@t texts=(list @t) facets=(list @t)]
+  ^-  index
+  =/  indexed=(set @t)  (index-terms texts)
+  =/  doc-terms=(set @t)
+    ?^  indexed  indexed
+    (tokenize texts)
+  ?:  &(?=(~ doc-terms) ?=(~ facets))  (remove-document idx ref)
   =/  =thread  [scope.ref at.ref]
   =/  thread-live=(map (unit @ud) @ud)
     (fall (~(get by live.idx) thread) *(map (unit @ud) @ud))
@@ -109,6 +186,22 @@
           =/  prefix-terms=(set @t)
             (fall (~(get by prefixes.idx) prefix) *(set @t))
           (~(put by prefixes.idx) prefix (~(put in prefix-terms) term))
+        $(remaining t.remaining)
+  ::  Structured facet keys use a leading ':' that +tokenize never emits, and
+  ::  stay out of +prefixes so fuzzy text expansion never matches metadata.
+  =^  active  idx
+    =/  remaining=(list @t)
+      [(cat 3 ':s:' (scot %uv scope.ref)) facets]
+    |-  ^-  [segment index]
+        ?~  remaining  [active idx]
+        =/  facet=@t  i.remaining
+        =/  posting-tree=posting  (fall (~(get by postings.active) facet) *posting)
+        =.  postings.active
+          (~(put by postings.active) facet (put:on-posting posting-tree [sent id] 0))
+        =/  facet-segments=(set @ud)
+          (fall (~(get by directory.idx) facet) *(set @ud))
+        =?  directory.idx  !(~(has in facet-segments) segment-id)
+          (~(put by directory.idx) facet (~(put in facet-segments) segment-id))
         $(remaining t.remaining)
   ::  Publish the new document ID as the live version of this source part.
   =.  segments.idx  (~(put by segments.idx) segment-id active)
@@ -174,34 +267,136 @@
           allowed=(unit (set scope:gs))
       ==
   ^-  page:gs
+  (search-filtered idx query *search-filter:gs after limit allowed)
+++  search-filtered
+  |=  $:  idx=index
+          query=@t
+          filter=search-filter:gs
+          after=(unit cursor:gs)
+          limit=@ud
+          allowed=(unit (set scope:gs))
+      ==
+  ^-  page:gs
+  page:(search-ranked idx query filter after limit allowed)
+++  search-ranked
+  |=  $:  idx=index
+          query=@t
+          filter=search-filter:gs
+          after=(unit cursor:gs)
+          limit=@ud
+          allowed=(unit (set scope:gs))
+      ==
+  ^-  [page=page:gs relaxed=?]
   ?>  &((lte limit 64) (lte (met 3 query) 512))
-  ?:  =(0 limit)  [~ ~ & live-count.idx built-at.idx]
-  =/  needles=(list @t)  ~(tap in (tokenize-text query))
-  ?~  needles  [~ ~ & live-count.idx built-at.idx]
-  =/  groups=(list (list @t))
+  ?:  =(0 limit)  [[~ ~ & live-count.idx built-at.idx] |]
+  ?:  &(?=(^ allowed) =(~ u.allowed))  [[~ ~ & live-count.idx built-at.idx] |]
+  ?:  &(?=(^ after.filter) ?=(^ before.filter) (gth u.after.filter u.before.filter))
+    [[~ ~ & live-count.idx built-at.idx] |]
+  =/  needles=(list @t)  (query-needles query)
+  =/  has-filter=?
+    ?|  ?=(^ after.filter)  ?=(^ before.filter)
+        ?=(^ actor.filter)  ?=(^ kind.filter)  ?=(^ tool.filter)
+    ==
+  ?:  &(?=(~ needles) !has-filter)  [[~ ~ & live-count.idx built-at.idx] |]
+  =/  term-groups=(list (list @t))
     %+  turn  needles
     |=(needle=@t (candidate-terms idx needle))
+  =/  facet-groups=(list (list @t))  ~
+  =?  facet-groups  ?=(^ kind.filter)
+    [~[(cat 3 ':k:' u.kind.filter)] facet-groups]
+  =?  facet-groups  ?=(^ actor.filter)
+    [~[(cat 3 ':a:' (lower-text u.actor.filter))] facet-groups]
+  =?  facet-groups  ?=(^ tool.filter)
+    [~[(cat 3 ':t:' (lower-text u.tool.filter))] facet-groups]
+  =?  facet-groups  &(?=(^ allowed) =(1 ~(wyt in u.allowed)))
+    =/  only=(list scope:gs)  ~(tap in u.allowed)
+    ?~  only  facet-groups
+    [~[(cat 3 ':s:' (scot %uv i.only))] facet-groups]
+  =/  groups=(list (list @t))  (weld term-groups facet-groups)
+  =?  groups  ?=(~ groups)
+    ~[~[':k:message' ':k:context' ':k:tool' ':k:summary' ':k:note']]
+  =/  strict=page:gs  (run-groups idx groups filter after limit allowed)
+  ?:  ?=(^ hits.strict)  [strict |]
+  ::  Bounded soft-AND fallback: when strict AND yields no matches globally for
+  ::  2..6 query terms, try dropping one query term at a time while keeping all
+  ::  structured filters (actor, kind, tool, time, scope) strictly enforced.
+  =/  term-count=@ud  (lent term-groups)
+  ?.  &((gte term-count 2) (lte term-count soft-and-max-terms))  [strict |]
+  =/  strict-empty=?
+    ?~  after  &
+    =/  probe=page:gs  (run-groups idx groups filter ~ 1 allowed)
+    ?=(~ hits.probe)
+  ?.  strict-empty  [strict |]
+  =/  soft=page:gs  (search-soft idx term-groups facet-groups filter after limit allowed)
+  [soft ?=(^ hits.soft)]
+++  is-relaxed
+  |=  [idx=index query=@t filter=search-filter:gs allowed=(unit (set scope:gs))]
+  ^-  ?
+  relaxed:(search-ranked idx query filter ~ 1 allowed)
+++  run-groups
+  |=  $:  idx=index
+          groups=(list (list @t))
+          filter=search-filter:gs
+          after=(unit cursor:gs)
+          limit=@ud
+          allowed=(unit (set scope:gs))
+      ==
+  ^-  page:gs
   ?:  (lien groups |=(terms=(list @t) =(~ terms)))
     [~ ~ & live-count.idx built-at.idx]
   =/  candidates=(unit (set @ud))  (candidate-segments idx groups)
   ?~  candidates  [~ ~ & live-count.idx built-at.idx]
-  ::  One extra hit tells us whether the caller needs another page.
+  ::  Visit newest segments first. Once a full lookahead page is collected,
+  ::  its oldest cursor becomes a strict lower bound so older segments exit
+  ::  in O(log segment-size) via lot:on-posting without walking any nodes.
   =/  lookahead=@ud  +(limit)
+  =/  ordered=(list @ud)  (sort ~(tap in u.candidates) gth)
   =/  found=(list hit:gs)
-    %+  roll  ~(tap in u.candidates)
+    %+  roll  ordered
     |=  [segment-id=@ud hits=(list hit:gs)]
     =/  segment-data=(unit segment)  (~(get by segments.idx) segment-id)
     ?~  segment-data  hits
+    =/  floor=(unit cursor:gs)
+      ?:  (lth (lent hits) lookahead)  ~
+      `cursor:(rear hits)
     =/  page
       %-  search-segment
       :*  u.segment-data
           live.idx
           groups
           after
+          after.filter
+          before.filter
+          floor
           lookahead
           allowed
       ==
     (merge page hits lookahead)
+  (finish-page idx found limit)
+++  search-soft
+  |=  $:  idx=index
+          term-groups=(list (list @t))
+          facet-groups=(list (list @t))
+          filter=search-filter:gs
+          after=(unit cursor:gs)
+          limit=@ud
+          allowed=(unit (set scope:gs))
+      ==
+  ^-  page:gs
+  =/  lookahead=@ud  +(limit)
+  =/  total=@ud  (lent term-groups)
+  =/  drop=@ud  0
+  =|  found=(list hit:gs)
+  |-  ^-  page:gs
+      ?:  =(drop total)  (finish-page idx found limit)
+      =/  sub-terms=(list (list @t))
+        (weld (scag drop term-groups) (slag +(drop) term-groups))
+      =/  sub-groups=(list (list @t))  (weld sub-terms facet-groups)
+      =/  sub-page=page:gs  (run-groups idx sub-groups filter after lookahead allowed)
+      $(drop +(drop), found (merge-unique hits.sub-page found lookahead))
+++  finish-page
+  |=  [idx=index found=(list hit:gs) limit=@ud]
+  ^-  page:gs
   =/  more=?  (gth (lent found) limit)
   =/  hits=(list hit:gs)  (scag limit found)
   =/  next=(unit cursor:gs)
@@ -217,6 +412,17 @@
   ?:  =(0 left)  ~
   ?~  a  (scag left `(list hit:gs)`b)
   ?~  b  (scag left `(list hit:gs)`a)
+  ?:  (cursor-gth cursor.i.a cursor.i.b)
+    [i.a $(a t.a, left (dec left))]
+  [i.b $(b t.b, left (dec left))]
+++  merge-unique
+  |=  [a=(list hit:gs) b=(list hit:gs) left=@ud]
+  ^-  (list hit:gs)
+  ?:  =(0 left)  ~
+  ?~  a  (scag left `(list hit:gs)`b)
+  ?~  b  (scag left `(list hit:gs)`a)
+  ?:  =(cursor.i.a cursor.i.b)
+    [i.a $(a t.a, b t.b, left (dec left))]
   ?:  (cursor-gth cursor.i.a cursor.i.b)
     [i.a $(a t.a, left (dec left))]
   [i.b $(b t.b, left (dec left))]
@@ -249,6 +455,9 @@
           live=(map thread (map (unit @ud) @ud))
           groups=(list (list @t))
           after=(unit cursor:gs)
+          since=(unit @da)
+          until=(unit @da)
+          floor=(unit cursor:gs)
           max=@ud
           allowed=(unit (set scope:gs))
       ==
@@ -256,15 +465,29 @@
   =/  posting-groups=(list posting)
     %+  turn  groups
     |=  terms=(list @t)
+    ?:  &(?=(^ terms) ?=(~ t.terms))
+      (fall (~(get by postings.seg) i.terms) *posting)
     %+  roll  terms
     |=  [term=@t out=posting]
     =/  posting=(unit posting)  (~(get by postings.seg) term)
     ?~(posting out (uni:on-posting out u.posting))
   ?:  (lien posting-groups |=(posting=posting =(~ posting)))  ~
-  =/  base=posting  (least posting-groups)
-  =?  base  ?=(^ after)
-    (lot:on-posting base ~ after)
-  (collect base posting-groups docs.seg live max allowed)
+  =/  picked=[base=posting others=(list posting)]  (pick-least posting-groups)
+  =/  lo=(unit cursor:gs)
+    =/  since-bound=(unit cursor:gs)  ?~(since ~ `[u.since 0])
+    ?~  since-bound  floor
+    ?~  floor  since-bound
+    ?:((cursor-gth u.floor u.since-bound) floor since-bound)
+  =/  hi=(unit cursor:gs)
+    =/  cap=(unit cursor:gs)  ?~(until ~ `[+(u.until) 0])
+    ?~  after  cap
+    ?~  cap  after
+    ?:((cursor-lte u.after u.cap) after cap)
+  ?:  &(?=(^ lo) ?=(^ hi) (cursor-lte u.hi u.lo))  ~
+  =/  base=posting
+    ?:  |(?=(^ lo) ?=(^ hi))  (lot:on-posting base.picked lo hi)
+    base.picked
+  (collect base others.picked docs.seg live max allowed)
 ::
 ::  Exact terms never expand.  A missing term may expand only inside a small
 ::  two-byte prefix bucket, and only to prefix matches or edit distance one.
@@ -287,7 +510,7 @@
 ++  query-terms
   |=  [idx=index query=@t]
   ^-  (set @t)
-  %+  roll  ~(tap in (tokenize-text query))
+  %+  roll  (query-needles query)
   |=  [needle=@t out=(set @t)]
   (~(uni in out) (silt (candidate-terms idx needle)))
 ::  Exact candidates suppress spelling expansion. This rank is shared by
@@ -295,10 +518,10 @@
 ++  match-rank
   |=  [query=@t terms=(set @t)]
   ^-  @ud
-  ?:  (levy ~(tap in (tokenize-text query)) |=(word=@t (~(has in terms) word)))
+  ?:  (levy (query-needles query) |=(word=@t (~(has in terms) word)))
     0
   1
-::  Locate a whole indexed term, not a substring of an unrelated word.
+::  Locate a whole indexed term or hyphen/underscore sub-part in text.
 ++  first-match
   |=  [text=@t terms=(set @t)]
   ^-  (unit @ud)
@@ -308,7 +531,13 @@
   =/  reversed-word=tape  ~
   |-  ^-  (unit @ud)
       ?:  ?~(remaining & !(term-char i.remaining))
-        ?:  &(?=(^ reversed-word) (~(has in terms) (crip (flop reversed-word))))  `start
+        =/  hit=?
+          ?~  reversed-word  |
+          =/  word=@t  (crip (flop reversed-word))
+          ?|  (~(has in terms) word)
+              (lien (split-compound word) |=(part=@t (~(has in terms) part)))
+          ==
+        ?:  hit  `start
         ?~  remaining  ~
         %=  $
           remaining  t.remaining
@@ -338,7 +567,8 @@
         ?:  &((gte byte 128) (lte byte 191))  $(start +(start))
         start
   =/  snippet  (make-snippet ~[(rsh [3 start] text)])
-  =/  matched  ~(tap in (~(int in terms) (tokenize-text snippet)))
+  =/  matched
+    ~(tap in (~(int in terms) (~(uni in (tokenize-text snippet)) (index-terms ~[snippet]))))
   [?:(=(0 start) snippet (cat 3 '...' snippet)) matched start]
 ::  Walk left-to-right (the reverse of +tap order), stopping at the limit.
 ::  Fuzzy expansion depends on this order; do not materialize the whole set.
@@ -370,11 +600,11 @@
 ++  one-edit
   |=  [source=@t target=@t]
   ^-  ?
+  =/  source-size=@ud  (met 3 source)
+  =/  target-size=@ud  (met 3 target)
+  ?:  (gth (sub (max source-size target-size) (min source-size target-size)) 1)  |
   =/  source-chars=tape  (trip source)
   =/  target-chars=tape  (trip target)
-  =/  source-size=@ud  (lent source-chars)
-  =/  target-size=@ud  (lent target-chars)
-  ?:  (gth (sub (max source-size target-size) (min source-size target-size)) 1)  |
   ?:  =(source-size target-size)  (one-substitution source-chars target-chars |)
   ?:  (gth source-size target-size)  (one-insertion source-chars target-chars |)
   (one-insertion target-chars source-chars |)
@@ -435,7 +665,8 @@
   ?:  =(0 left.state)  state
   =/  =cursor:gs  key.n.branch
   =/  matches=?
-    %+  levy  posting-groups
+    ?~  posting-groups  &
+    %+  levy  `(list posting)`posting-groups
     |=  posting-tree=posting
     (has:on-posting posting-tree cursor)
   =?  state  matches
@@ -457,17 +688,20 @@
   =/  current=(unit @ud)  (~(get by u.thread-live) part.ref)
   ?~(current | =(u.current id))
 ::
-++  least
+++  pick-least
   |=  posting-groups=(list posting)
-  ^-  posting
+  ^-  [base=posting others=(list posting)]
   ?>  ?=(^ posting-groups)
   =/  best=posting  i.posting-groups
+  =/  best-size=@ud  (wyt:on-posting best)
   =/  rest=(list posting)  t.posting-groups
-  |-  ^+  best
-      ?~  rest  best
-      ?:  (lth (wyt:on-posting i.rest) (wyt:on-posting best))
-        $(best i.rest, rest t.rest)
-      $(rest t.rest)
+  =|  others=(list posting)
+  |-  ^-  [base=posting others=(list posting)]
+      ?~  rest  [best others]
+      =/  size=@ud  (wyt:on-posting i.rest)
+      ?:  (lth size best-size)
+        $(best i.rest, best-size size, rest t.rest, others [best others])
+      $(rest t.rest, others [i.rest others])
 ::
 ++  make-snippet
   |=  texts=(list @t)

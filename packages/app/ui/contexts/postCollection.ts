@@ -1,6 +1,6 @@
 import { JSONValue } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
-import { createContext, useContext } from 'react';
+import { type ReactElement, createContext, useContext } from 'react';
 
 import type { ConversationContentInsets } from '../components/conversationInsets';
 import type { MinimalRenderItemType, RenderItemType } from './componentsKits';
@@ -19,6 +19,8 @@ export interface PostCollectionContextValue {
   hasNewerPosts?: boolean;
   hasOlderPosts?: boolean;
   initialChannelUnread?: db.ChannelUnread | null;
+  /** Called once the list's first screen of posts is on display. */
+  onFirstScreenShown?: () => void;
   isLoadingPosts: boolean;
   loadPostsError?: Error | null;
   onPressDelete: (post: db.Post) => void;
@@ -29,6 +31,8 @@ export interface PostCollectionContextValue {
   posts?: db.Post[];
   pendingThinkingLabel?: string;
   suppressEmptyState?: boolean;
+  /** Shown in place of the usual notice when the channel has no posts. */
+  emptyState?: ReactElement;
   scrollToBottom?: () => void;
   selectedPostId?: string | null;
   setEditingPost?: (post: db.Post | undefined) => void;

@@ -1,10 +1,16 @@
 /-  h=harness, m=harness-memory
-/+  *test, capture=harness-memory-capture, memory=harness-memory, json=harness-memory-json,
+/+  hs=harness-session, *test, capture=harness-memory-capture, memory=harness-memory, json=harness-memory-json,
     policy=harness-defaults, hl=harness
 |%
+::  A replayed view as a request sees it; the logs here record complete
+::  configurations, so no defaults are filled in.
+++  replay
+  |=  log=(list event:h)
+  ^-  view:h
+  (resolve-view:hs (play:hl log) *config:h)
 ++  fresh
   ^-  session:h
-  [~[[%config-replaced builtin-config:policy]] 0]
+  [~[[%config-replaced (pin:hl builtin-config:policy)]] 0]
 ++  replies
   |=  [n=@ud sid=@t db=state:m session=session:h body=@t]
   ^-  [db=state:m session=session:h]
@@ -19,8 +25,8 @@
       log  [[%llm-completed id %stop [1 1] [%assistant body ~]] input log.session]
       next-req  id
     ==
-  =.  db  (prepare:memory db sid log.session)
-  =.  db  (enqueue:capture db sid session (play:hl log.session) ~2026.10.9)
+  =.  db  (prepare:memory everything:memory db sid log.session)
+  =.  db  (enqueue:capture db sid session (replay log.session) ~2026.10.9)
   $(n (dec n))
 ++  due
   |=  db=state:m
@@ -47,7 +53,7 @@
   =/  before  (replies 1 'a' *state:m fresh 'Noted.')
   =/  db  db.before
   =/  session  session.before
-  =/  repeated  (enqueue:capture db 'a' session (play:hl log.session) ~2026.10.9)
+  =/  repeated  (enqueue:capture db 'a' session (replay log.session) ~2026.10.9)
   =/  events=(list event:h)
     :~  [%llm-completed 9 %tool-calls [1 1] [%assistant 'Working' ~[['call' 'read_file' '{}']]]]
         [%tool-completed 'call' 'read_file' 'Result']
@@ -62,7 +68,7 @@
       =/  updated  session(log [event log.session])
       %+  weld  checks
       %+  expect-eq  !>(db)
-      !>((enqueue:capture db 'a' updated (play:hl log.updated) ~2026.10.9))
+      !>((enqueue:capture db 'a' updated (replay log.updated) ~2026.10.9))
   ==
 ++  test-scheduled-pass-is-bounded-and-coalesces-downtime
   =/  before  (replies 1 'a' *state:m fresh 'Noted.')
@@ -86,8 +92,8 @@
 ++  test-optout-and-forgetting-invalidate-unsubmitted-evidence
   =/  before  (replies 4 'a' *state:m fresh 'Noted.')
   =/  =source:m  ['a' 0v1 1 ~2026.10.9 '~zod']
-  =/  off  (command:json db.before source 'memory' 'off')
-  =/  on  (command:json db.off source 'memory' 'on')
+  =/  off  (command:json everything:memory db.before source 'memory' 'off')
+  =/  on  (command:json everything:memory db.off source 'memory' 'on')
   =/  after  (replies 1 'a' db.on session.before 'Noted.')
   =/  revoked  db.before(barrier +(barrier.db.before))
   =/  renewed  (replies 1 'a' revoked session.before 'Noted.')
@@ -104,7 +110,7 @@
   =/  ready  (ready:capture db)
   ?>  ?=(^ ready.ready)
   =/  job  job.u.ready.ready
-  =/  pending  (plan:capture db.ready id.u.ready.ready job builtin-config:policy ~2026.10.9)
+  =/  pending  (plan:capture everything:memory db.ready id.u.ready.ready job builtin-config:policy ~2026.10.9)
   =/  finished  (finish:capture db.ready(pending `pending) | 'Done' [10 2])
   ;:  weld
       (expect-eq !>(1) !>(next.db))
@@ -117,10 +123,10 @@
   =/  before  (replies 1 'a' *state:m fresh 'Noted.')
   =/  config  builtin-config:policy
   =/  private
-    session.before(log [[%config-replaced config(zdr &)] log.session.before])
+    session.before(log [[%config-replaced (pin:hl config(zdr &))] log.session.before])
   =/  silent  (replies 1 'a' db.before private '')
   =/  public
-    session.silent(log [[%config-replaced config(zdr |)] log.session.silent])
+    session.silent(log [[%config-replaced (pin:hl config(zdr |))] log.session.silent])
   =/  after  (replies 4 'a' db.silent public 'Noted.')
   =/  db  (due db.after)
   (expect !>(zdr.config:(~(got by jobs.db) 0)))
@@ -128,7 +134,7 @@
   =/  source  (replies 1 'a' *state:m fresh 'Noted.')
   =/  ready  (ready:capture (due db.source))
   ?>  ?=(^ ready.ready)
-  =/  pending  (plan:capture db.ready 0 job.u.ready.ready builtin-config:policy ~2026.10.9)
+  =/  pending  (plan:capture everything:memory db.ready 0 job.u.ready.ready builtin-config:policy ~2026.10.9)
   =/  db  db.ready(enabled.dreaming.maintenance |, pending `pending, jobs ~, head 1)
   =/  finished  (finish:capture db & 'Off' [1 1])
   ;:  weld

@@ -20,7 +20,7 @@
       (expect-eq !>(0) !>((used:peers 0 1.234)))
   ==
 ++  test-trusted-peers-are-unlimited-and-sender-scoped
-  =/  =policy:t  [| `~bud (my ~[[~nec ~[%web]] [~zod ~]]) %mentions ~ ~]
+  =/  =policy:t  [| `~bud (my ~[[~nec ~[%web]] [~zod ~]]) %mentions ~ ~ ~ ~]
   =/  grants  (peer-grants:tlon policy)
   =/  trusted  (need (~(get by grants) ~nec))
   =/  owner  (need (~(get by grants) ~bud))
@@ -33,14 +33,14 @@
       (expect-eq !>(`(set @t)`~) !>(inflows.trusted))
   ==
 ++  test-explicit-peer-limit-overrides-trusted-default
-  =/  =policy:t  [& ~ (my ~[[~nec ~[%web]]]) %mentions ~ ~]
+  =/  =policy:t  [& ~ (my ~[[~nec ~[%web]]]) %mentions ~ ~ ~ ~]
   =/  trusted  (peer-grants:tlon policy)
   =/  grant=peer-grant:h  [~ `'custom-model' 12.345 ~]
   =/  explicit=(map @p peer-grant:h)  (my ~[[~nec grant]])
   =/  effective  (effective:peers explicit trusted ~)
   (expect-eq !>(`grant) !>((~(get by effective) ~nec)))
 ++  test-removing-trust-does-not-leave-an-inherited-grant
-  =/  before=policy:t  [& ~ (my ~[[~nec ~]]) %mentions ~ ~]
+  =/  before=policy:t  [& ~ (my ~[[~nec ~]]) %mentions ~ ~ ~ ~]
   =/  after  before(trusted ~)
   =/  first  (effective:peers ~ (peer-grants:tlon before) ~)
   =/  second  (effective:peers ~ (peer-grants:tlon after) ~)
@@ -50,6 +50,12 @@
   =/  json  [%a ~[(grant-json:peers ~nec grant)]]
   =/  decoded  (json-grants:peers json)
   (expect-eq !>(`grant) !>((~(get by decoded) ~nec)))
+::  The peer grant parser keeps %tlon as sent; only the owner can use it.
+++  test-peer-parser-accepts-and-keeps-tlon-grants
+  =/  decoded
+    %-  json-grants:peers
+    (need (de:json:html '[{"ship":"~nec","tools":["tlon"],"model":null,"budget":0,"inflows":[]}]'))
+  (expect-eq !>(`(list tool-grant:h)`~[%tlon]) !>(tools:(need (~(get by decoded) ~nec))))
 ++  test-zero-limit-is-unlimited
   =/  decoded
     %-  json-grants:peers
@@ -62,6 +68,7 @@
         '[{"ship":"~nec","tools":[],"model":null,"budget":-1,"inflows":[]}]'
         '[{"ship":"~nec","tools":[],"model":null,"budget":0.5,"inflows":[]}]'
         '[{"ship":"~nec","tools":["invented"],"model":null,"budget":0,"inflows":[]}]'
+        '[{"ship":"~nec","tools":["code"],"model":null,"budget":0,"inflows":[]}]'
     ==
   |=  raw=@t
   =/  out  (mule |.((json-grants:peers (need (de:json:html raw)))))
@@ -74,7 +81,7 @@
   (expect-eq !>(`(unit config:h)`~) !>((json-config:peers ~)))
 ++  test-serving-config-never-imports-a-key-or-default-tools
   =/  base=config:h  builtin-config:defaults
-  =/  config  base(key 'fixture-secret', tools ~[%code])
+  =/  config  base(key 'fixture-secret', tools ~[%skills])
   =/  raw  (config-json:hj config)
   ?>  ?=(%o -.raw)
   =/  imported  (json-config:peers [%o (~(put by p.raw) 'key' [%s 'injected-secret'])])

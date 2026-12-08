@@ -1,6 +1,7 @@
 ::  Group administration and invitation workflows: one durable native effect.
 /-  g=groups-ver
-/+  spec=harness-tlon-tool, policy=harness-tlon-group-policy
+/+  spec=harness-tlon-tool, policy=harness-tlon-group-policy,
+    project=harness-tlon-project
 |_  bowl=bowl:gall
 ::
 ++  handles
@@ -32,6 +33,8 @@
         'unban_member'
         'add_channel_readers'
         'remove_channel_readers'
+        'pin_channel'
+        'unpin_channel'
     ==
   (lien actions |=(value=@t =(value action)))
 ::
@@ -50,6 +53,23 @@
 ++  invited
   |=  foreign=foreign:v8:g
   (lien invites.foreign |=(invite=invite:v8:g valid.invite))
+::  +invited-by: whether .foreign holds a pending invite from .who
+::
+++  invited-by
+  |=  [foreign=foreign:v8:g who=@p]
+  (lien invites.foreign |=(invite=invite:v8:g &(valid.invite =(who from.invite))))
+::  +join: join .flag and its channels with the invite on the ship
+::
+++  join
+  |=  [=wire flag=[@p @tas]]
+  ^-  card:agent:gall
+  [%pass wire %agent [our.bowl %groups] %poke %group-join !>([flag &])]
+::  +decline: decline the invites to .flag on the ship
+::
+++  decline
+  |=  [=wire flag=[@p @tas]]
+  ^-  card:agent:gall
+  [%pass wire %agent [our.bowl %groups] %poke %invite-decline !>(flag)]
 ::
 ++  run
   |=  [args=json wire=wire]
@@ -75,6 +95,8 @@
     :~  'error: this ship already has a group named '  (required:spec args 'name' 64)
         '; choose a name no group uses. An existing group is not a stand-in for a new one.'
     ==
+  ?:  |(=('pin_channel' action) =('unpin_channel' action))
+    (pin args wire =('pin_channel' action))
   =/  =card:agent:gall  (command args wire action)
   =/  body
     %+  rap  3
@@ -166,10 +188,77 @@
       [%pass wire %agent [our.bowl %groups] %poke %group-cancel !>(flag)]
     ?>  (invited foreign)
     ?:  =('accept_group_invite' action)
-      [%pass wire %agent [our.bowl %groups] %poke %group-join !>([flag &])]
-    [%pass wire %agent [our.bowl %groups] %poke %invite-decline !>(flag)]
+      (join wire flag)
+    (decline wire flag)
   =/  group  (~(got by groups) flag)
   :*  %pass  wire  %agent  [our.bowl %groups]  %poke  %group-action-4
       !>(`a-groups:v8:g`[%group flag (manage:policy args our.bowl flag group)])
+  ==
+::  +pin: pin a channel to its workspace's main chat, or unpin it, by
+::  rewriting the pins in the group's blob and nothing else. Admins only, as
+::  in the app.
+::
+++  pin
+  |=  [args=json =wire pinning=?]
+  ^-  [body=@t effect=(unit card:agent:gall)]
+  ::  any kind of channel, buckets too; it must be in a group below
+  =/  parsed  (read-nest:project (required:spec args 'channel' 256))
+  ?~  parsed
+    :_  ~
+    'error: channel must be a channel ID like chat/~ship/name; use list_channels for it'
+  =/  =nest:g  u.parsed
+  ?.  blob-writes
+    :_  ~
+    'error: this ship\'s Groups predates workspace settings, so its pins can only change in the app'
+  =/  all
+    .^(groups:v11:g %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
+  =/  listing
+    %+  skim  ~(tap by all)
+    |=([* =group:v11:g] (~(has by channels.group) nest))
+  ?.  ?=([* ~] listing)
+    :_  ~
+    'error: that channel is not in exactly one of your groups; use list_channels for its exact ID'
+  =/  =flag:g  p.i.listing
+  =/  group=group:v11:g  q.i.listing
+  =/  seat  (~(get by seats.group) our.bowl)
+  ?.  ?|  =(our.bowl p.flag)
+          &(?=(^ seat) !=(~ (~(int in roles.u.seat) admins.group)))
+      ==
+    [(rap 3 'error: only an admin of ' (group-id flag) ' can change its pins' ~) ~]
+  ?:  &(pinning =(`nest (main-chat:project group)))
+    :_  ~
+    'error: that is the main chat; pins are the other channels shown on it'
+  =/  next  (with-pin:project blob.group nest pinning `~(key by channels.group))
+  ?-  -.next
+      %same
+    :_  ~
+    ?:(pinning 'ok: already pinned' 'ok: was not pinned')
+  ::
+      %full
+    :_  ~
+    'error: the main chat already has 8 pins; unpin one first'
+  ::
+      %foreign
+    :_  ~
+    'error: this workspace\'s settings are in a form this tool does not write; change its pins in the app'
+  ::
+      %ok
+    :-  ?:  pinning
+          'accepted: pinned to the main chat; it shows for everyone who can open it'
+        'accepted: unpinned from the main chat'
+    :-  ~
+    :*  %pass  wire  %agent  [our.bowl %groups]  %poke  %group-action-5
+        !>(`a-groups:v11:g`[%group flag [%blob blob.next]])
+    ==
+  ==
+::  +blob-writes: whether this ship's Groups takes a blob through the action
+::  version that carries it. Asking an older one would fail the poke.
+::
+++  blob-writes
+  ^-  ?
+  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)  |
+  =/  =desk  .^(desk %gd /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+  ?&  .^(? %cu /(scot %p our.bowl)/[desk]/(scot %da now.bowl)/mar/groups-3/hoon)
+      .^(? %cu /(scot %p our.bowl)/[desk]/(scot %da now.bowl)/mar/group/action-5/hoon)
   ==
 --
