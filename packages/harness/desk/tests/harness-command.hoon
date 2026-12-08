@@ -30,13 +30,20 @@
   |=  [cfg=config:h url=@t headers=(list [name=@t value=@t]) model=@t]
   ^-  config:h
   cfg(url url, headers headers, key '', model model, max-context fallback-context:policy)
-::  /model on a conversation that set .cfg as its own, as the full
-::  configuration its new choice gives.
+::  A record pinned to .cfg's model settings, requiring zero data retention
+::  when .zdr.
+++  pinned
+  |=  [cfg=config:h zdr=?]
+  ^-  session-config:h
+  =/  own  (pin:hl cfg)
+  own(zdr zdr)
+::  /model on a conversation that set .cfg as its own, its zero data
+::  retention included, as the full configuration its new choice gives.
 ++  select
   |=  [arg=@t cfg=config:h defaults=config:h slots=(list @t)]
   ^-  [config=(unit config:h) body=@t]
   =/  v=view:h  *view:h
-  =/  out  (run:cmd ['model' arg] v(own (pin:hl cfg), config cfg) defaults (connected slots))
+  =/  out  (run:cmd ['model' arg] v(own (pinned cfg zdr.cfg), config cfg) defaults (connected slots))
   :_  body.out
   (bind config.out |=(own=session-config:h (fill:hl own cfg(key ''))))
 ++  test-command-whitespace-and-model-path
@@ -56,6 +63,7 @@
   =/  result  (run:cmd parsed *view:h builtin-config:policy disconnected)
   %-  expect
   !>(&(=(~ config.result) =('Unknown command. Send /help for the available commands.' body.result)))
+::  The default's zero data retention is not copied into the choice.
 ++  test-model-command-pins-the-model-in-use-and-keeps-instructions-and-tools
   =/  defaults=config:h  builtin-config:policy
   =.  defaults
@@ -65,7 +73,7 @@
       fallbacks  ~[['openrouter' 'backup']]
       zdr  &
     ==
-  =/  own=session-config:h  [~ 'Keep me' ~[%clay]]
+  =/  own=session-config:h  [~ | 'Keep me' ~[%clay]]
   =/  v=view:h  *view:h
   =/  result
     (run:cmd ['model' 'vendor/other'] v(own own, config (fill:hl own defaults)) defaults disconnected)
@@ -75,7 +83,7 @@
 ::  settings the switch gives; /model default makes it follow again.
 ++  test-a-provider-switch-pins-a-following-conversation
   =/  defaults  on-openrouter
-  =/  own=session-config:h  [~ system.defaults tools.defaults]
+  =/  own=session-config:h  [~ | system.defaults tools.defaults]
   =/  v=view:h  *view:h
   =.  v  v(own own, config (fill:hl own defaults))
   =/  switched-out  (run:cmd ['model' 'openai/gpt-6.1-sol'] v defaults (connected ~['openai']))
@@ -290,12 +298,12 @@
   =/  defaults  cfg(url 'https://example.test/api', model 'new', max-context 123.456)
   =/  v=view:h  *view:h
   =/  result  (run:cmd ['model' 'default'] v(own (pin:hl cfg), config cfg) defaults disconnected)
-  (expect-eq !>(`[~ 'Keep me' ~[%clay]]) !>(config.result))
+  (expect-eq !>(`[~ | 'Keep me' ~[%clay]]) !>(config.result))
 ++  test-model-says-whether-the-conversation-set-it
   =/  cfg=config:h  builtin-config:policy
   =/  v=view:h  *view:h
   =.  config.v  cfg
-  =/  following  (run:cmd ['model' ''] v(own [~ system.cfg tools.cfg]) cfg disconnected)
+  =/  following  (run:cmd ['model' ''] v(own [~ | system.cfg tools.cfg]) cfg disconnected)
   =/  pinned  (run:cmd ['model' ''] v(own (pin:hl cfg)) cfg disconnected)
   ;:  weld
       (expect !>((find-sub:ht '(the default)' body.following)))
@@ -378,24 +386,95 @@
       (expect-eq !>('Model set to: anthropic / claude-y') !>(body.today))
       (expect-eq !>(`anthropic(model 'claude-y', max-context 800.000)) !>(config.today))
   ==
-::  /model default says when it turns the conversation's own zero data
-::  retention off, and is unchanged otherwise.
-++  test-model-default-says-only-when-zdr-turns-off
+::  /model default leaves the conversation's own zero data retention as it
+::  is, whatever the default's.
+++  test-model-default-keeps-the-conversations-zero-data-retention
   =/  cfg=config:h  on-openrouter
   =.  fallbacks.cfg  ~
   =/  v=view:h  *view:h
   =/  default
     |=  [mine=? theirs=?]
-    body:(run:cmd ['model' 'default'] v(own (pin:hl cfg(zdr mine)), config cfg) cfg(zdr theirs) disconnected)
+    (run:cmd ['model' 'default'] v(own (pinned cfg mine), config cfg) cfg(zdr theirs) disconnected)
   =/  plain  'Using the default model, including later changes: openrouter / gpt-6-luna'
-  =/  following
-    body:(run:cmd ['model' 'default'] v(own [~ 'Keep me' ~], config cfg) cfg(zdr |) disconnected)
+  =/  expected
+    |=  mine=?
+    `(unit session-config:h)``[~ mine system.cfg tools.cfg]
   ;:  weld
-      (expect-eq !>((cat 3 plain ' Zero data retention is now off here, as in the default.')) !>((default & |)))
-      (expect-eq !>(plain) !>((default & &)))
-      (expect-eq !>(plain) !>((default | |)))
-      (expect-eq !>(plain) !>((default | &)))
-      (expect-eq !>(plain) !>(following))
+      (expect-eq !>([(expected &) plain]) !>((default & |)))
+      (expect-eq !>([(expected &) plain]) !>((default & &)))
+      (expect-eq !>([(expected |) plain]) !>((default | |)))
+      (expect-eq !>([(expected |) plain]) !>((default | &)))
+  ==
+::  A model choice under a default that requires zero data retention does
+::  not copy it: the conversation's own setting stays off, so the defaults
+::  turning it off leave the conversation's requests without it.
+++  test-a-model-chosen-under-a-private-default-does-not-keep-its-zero-data-retention
+  =/  cfg=config:h  on-openrouter
+  =.  fallbacks.cfg  ~
+  =/  v=view:h  *view:h
+  =/  own=session-config:h  [~ | system.cfg tools.cfg]
+  =/  private  cfg(zdr &)
+  =/  chosen  (need config:(run:cmd ['model' 'vendor/other'] v(own own, config (fill:hl own private)) private disconnected))
+  ;:  weld
+      (expect-eq !>(|) !>(zdr.chosen))
+      (expect-eq !>(&) !>(zdr:(fill:hl chosen private)))
+      (expect-eq !>(|) !>(zdr:(fill:hl chosen cfg(zdr |))))
+  ==
+::  /zdr reads the conversation's own setting. /zdr on sets it when the model
+::  it would use next is on OpenRouter, and changes nothing else; /zdr off
+::  clears it anywhere and says when the default still requires it.
+++  test-zdr-command-sets-the-conversations-own-setting
+  =/  cfg=config:h  on-openrouter
+  =.  fallbacks.cfg  ~
+  =/  v=view:h  *view:h
+  =/  following=session-config:h  [~ | system.cfg tools.cfg]
+  =/  zdr
+    |=  [arg=@t own=session-config:h defaults=config:h]
+    (run:cmd ['zdr' arg] v(own own, config (fill:hl own defaults)) defaults disconnected)
+  =/  on  (zdr 'on' following cfg)
+  =/  pinned-on  (zdr 'on' (pinned cfg |) cfg)
+  =/  off  (zdr 'off' following(zdr &) cfg)
+  =/  off-private  (zdr 'off' following(zdr &) cfg(zdr &))
+  =/  shown  (zdr '' following(zdr &) cfg)
+  =/  bad  (zdr 'maybe' following cfg)
+  ;:  weld
+      (expect-eq !>(`following(zdr &)) !>(config.on))
+      (expect-eq !>('Zero data retention is now on for this conversation.') !>(body.on))
+      (expect-eq !>(`(pinned cfg &)) !>(config.pinned-on))
+      (expect-eq !>(`following) !>(config.off))
+      (expect-eq !>('Zero data retention is now off for this conversation.') !>(body.off))
+      (expect-eq !>(`following) !>(config.off-private))
+      %+  expect-eq
+        !>  %+  rap  3
+            :~  'Zero data retention is now off for this conversation.'
+                ' Requests here still require it, because the default does.'
+            ==
+      !>(body.off-private)
+      (expect-eq !>([~ 'Zero data retention: on (this conversation)']) !>(shown))
+      (expect-eq !>([~ 'Usage: /zdr, /zdr on or /zdr off']) !>(bad))
+  ==
+::  /zdr on is refused when the model the conversation would use next is not
+::  on OpenRouter, its own choice or the default's; /zdr off is not.
+++  test-zdr-on-is-refused-off-openrouter-and-zdr-off-is-not
+  =/  cfg=config:h  on-openrouter
+  =.  fallbacks.cfg  ~
+  =/  anthropic  cfg(url anthropic-url)
+  =/  v=view:h  *view:h
+  =/  zdr
+    |=  [arg=@t own=session-config:h defaults=config:h]
+    (run:cmd ['zdr' arg] v(own own, config (fill:hl own defaults)) defaults disconnected)
+  =/  refusal  [~ 'Zero data retention routing requires OpenRouter.']
+  ;:  weld
+      (expect-eq !>(refusal) !>((zdr 'on' (pinned anthropic |) cfg)))
+      (expect-eq !>(refusal) !>((zdr 'on' [~ | system.cfg tools.cfg] anthropic)))
+      (expect-eq !>(`(pinned anthropic |)) !>(config:(zdr 'off' (pinned anthropic &) cfg)))
+  ==
+::  Only /zdr on and /zdr off change the conversation; bare /zdr reads it.
+++  test-zdr-on-and-off-are-changes-and-bare-zdr-is-not
+  ;:  weld
+      (expect !>((changing:cmd ['zdr' 'on'])))
+      (expect !>((changing:cmd ['zdr' 'off'])))
+      (expect-eq !>(|) !>((changing:cmd ['zdr' ''])))
   ==
 ::  /status and /model say whether the next request requires zero data
 ::  retention and whose setting asks for it.
@@ -412,13 +491,14 @@
     =/  model-lines  (to-wain:format model)
     ?>  =((snag 1 status-lines) (snag 1 model-lines))
     (snag 1 status-lines)
-  =/  following=session-config:h  [~ 'Keep me' ~]
+  =/  following=session-config:h  [~ | 'Keep me' ~]
   ;:  weld
       (expect-eq !>('Zero data retention: off') !>((line following |)))
-      (expect-eq !>('Zero data retention: off') !>((line (pin:hl cfg(zdr |)) |)))
+      (expect-eq !>('Zero data retention: off') !>((line (pinned cfg |) |)))
       (expect-eq !>('Zero data retention: on (default)') !>((line following &)))
-      (expect-eq !>('Zero data retention: on (default)') !>((line (pin:hl cfg(zdr |)) &)))
-      (expect-eq !>('Zero data retention: on (this conversation)') !>((line (pin:hl cfg(zdr &)) |)))
-      (expect-eq !>('Zero data retention: on') !>((line (pin:hl cfg(zdr &)) &)))
+      (expect-eq !>('Zero data retention: on (default)') !>((line (pinned cfg |) &)))
+      (expect-eq !>('Zero data retention: on (this conversation)') !>((line (pinned cfg &) |)))
+      (expect-eq !>('Zero data retention: on') !>((line (pinned cfg &) &)))
+      (expect-eq !>('Zero data retention: on (this conversation)') !>((line following(zdr &) |)))
   ==
 --

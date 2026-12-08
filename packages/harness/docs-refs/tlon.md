@@ -461,8 +461,12 @@ history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
 **Zero data retention**, when on in the defaults, applies to every conversation,
-including one whose model was set with `/model`. `/status` and `/model` show
-whether the next request uses it: `off`, `on (default)`, `on (this
+including one whose model was set with `/model`. A conversation can also
+require it itself: the owner sends `/zdr on` there, refused when the
+conversation's model is not on OpenRouter, and `/zdr off` to stop. Changing
+the conversation's model, `/model default` included, leaves its own setting as
+it is, and choosing a model does not copy the defaults'. `/status`, `/model`
+and `/zdr` show whether the next request uses it: `off`, `on (default)`, `on (this
 conversation)` or `on` when both ask for it. While it is on, `/model <id>`
 and `/model <provider>/<id>` refuse a model whose provider, the current one or
 the one named, is not OpenRouter, and a
@@ -470,8 +474,7 @@ conversation whose model is on another provider gets a reply saying that its
 model cannot use zero data retention, and that the owner can switch the
 conversation's model with `/model` or change the privacy setting. When
 OpenRouter answers that no provider for the model offers zero data retention,
-the reply says so, with the same advice. `/model default` says when it turns
-off zero data retention a conversation had on itself.
+the reply says so, with the same advice.
 
 Replies describe provider failures without exposing raw errors publicly.
 After 48 model turns without an answer, the model is asked once more to answer

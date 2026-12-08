@@ -129,6 +129,7 @@ holds, each counted as a skip by name:
 | `memory-off` | Memory is off for the owner's DM (`/memory off`). |
 | `unchanged` | The packet's hash equals the last accepted review's, no hold is due and that review was under six hours ago. |
 | `runner`, `no-provider`, `too-large` | The DM's model is a local runner, has no credential, or the packet does not fit its input budget. |
+| `zdr` | The review requires zero data retention, because the defaults or a conversation's own setting do, and the DM's model is not on OpenRouter. |
 
 ## Review
 
@@ -139,7 +140,13 @@ message. While the model or a tool is working, Harness keeps the temporary
 the turn ends, Harness records the decision and removes the temporary session.
 
 If the ship defaults require zero data retention, the review inherits that
-requirement even when the DM previously saved it as off. Harness sends
+requirement even when the DM previously saved it as off. The review searches
+every conversation, so it also requires zero data retention when any
+conversation's own setting does, read from that conversation's newest saved
+settings when the check runs. A conversation that had zero data retention on
+in a model it chose before the setting moved apart from the model keeps it on
+after the upgrade; until its owner sends `/zdr off` there, a ship whose DM
+model is not on OpenRouter skips its reviews. Harness sends
 `provider.zdr: true` and `provider.data_collection: "deny"` on OpenRouter
 requests, including the request after a tool returns.
 

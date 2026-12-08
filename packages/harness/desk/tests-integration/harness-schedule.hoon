@@ -1233,6 +1233,14 @@
   |=  own=session-config:h
   =/  m  (mare ,@t)
   ^-  form:m
+  ;<  body=json  bind:m  (first-run-after-a-default-change own)
+  ?>  ?=(%o -.body)
+  (pure:m (so:dejs:format (~(got by p.body) 'model')))
+::  The body of the request the first run dispatches.
+++  first-run-after-a-default-change
+  |=  own=session-config:h
+  =/  m  (mare ,json)
+  ^-  form:m
   =/  args=json
     %-  pairs:enjs:format
     ~[['schedule' %s '0 * * * *'] ['timezone' %s 'UTC'] ['prompt' %s 'Hourly digest']]
@@ -1256,15 +1264,13 @@
   ;<  woken=(list card)  bind:m  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
   =/  sent  (requests woken)
   ?~  sent  $(wakes (dec wakes))
-  =/  body  (need (de:json:html q:(need body.request.i.sent)))
-  ?>  ?=(%o -.body)
-  (pure:m (so:dejs:format (~(got by p.body) 'model')))
+  (pure:m (need (de:json:html q:(need body.request.i.sent))))
 ++  test-a-schedule-from-a-following-conversation-runs-on-the-default-in-force
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  base  builtin-config:defaults
-  ;<  model=@t  bind:m  (run-model-after-a-default-change [~ system.base tools.base])
+  ;<  model=@t  bind:m  (run-model-after-a-default-change [~ | system.base tools.base])
   (ex-equal !>(model) !>('later-default'))
 ++  test-a-schedule-from-a-conversation-with-its-own-model-keeps-it
   %-  eval-mare
@@ -1273,6 +1279,17 @@
   =/  base  builtin-config:defaults
   ;<  model=@t  bind:m  (run-model-after-a-default-change (pin:hl base(model 'own-model')))
   (ex-equal !>(model) !>('own-model'))
+::  A run's conversation copies its source's own zero data retention.
+++  test-a-schedule-run-keeps-its-sources-zero-data-retention
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  base  builtin-config:defaults
+  =/  own  (pin:hl base(url 'https://openrouter.ai/api/v1/chat/completions', model 'own-model'))
+  ;<  body=json  bind:m  (first-run-after-a-default-change own(zdr &))
+  ?>  ?=(%o -.body)
+  %+  ex-equal  !>((~(get by p.body) 'provider'))
+  !>(`(unit json)`[~ (need (de:json:html '{"zdr":true,"data_collection":"deny"}'))])
 ++  test-a-schedule-from-a-tlon-channel-with-no-input-runs-and-survives-its-first-message
   %-  eval-mare
   (survives-first-message room ~bus)

@@ -5048,7 +5048,7 @@
   ::  with its Tlon place framing stored as a prompt suffix.
   =/  config=session-config:h
     =/  full  (json-config:hj [%o (~(put by p.defaults) 'key' [%s ''])])
-    [~ '' tools.full]
+    [~ | '' tools.full]
   =.  tools.config  (lane-tools u.lane tools.config)
   =.  lanes  (~(put by lanes) sid u.lane(tools tools.config))
   =/  place=@t

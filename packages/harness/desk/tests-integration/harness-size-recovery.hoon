@@ -376,7 +376,7 @@
   =/  cfg  config
   =.  zdr.cfg  &
   =/  s  (history cfg (rap 3 (reap 40 'Earlier question with project detail. ')) (rap 3 (reap 40 'Earlier answer with project detail. ')))
-  =/  following=session-config:h  [~ system.cfg tools.cfg]
+  =/  following=session-config:h  [~ | system.cfg tools.cfg]
   =.  sessions.s
     %-  ~(run by sessions.s)
     |=(=session:h session(log (snoc (snip log.session) [%config-replaced following])))
@@ -415,7 +415,33 @@
   ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
   ;<  ~  bind:m  (ex-equal !>((model summary)) !>('summary'))
   ;<  ~  bind:m  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
-  (ex-equal !>(zdr:(need model:config:(play:hl log))) !>(|))
+  (ex-equal !>(zdr:config:(play:hl log)) !>(|))
+::  A conversation that requires zero data retention in its own record gets
+::  it for its compaction, with the default off.
+::
+++  test-a-compaction-of-a-conversation-that-requires-zdr-carries-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  long-history
+  =/  cfg  config
+  =.  summary-models.s  [`cfg(model 'summary') ~]
+  =.  sessions.s
+    %-  ~(run by sessions.s)
+    |=  =session:h
+    %=    session
+        log
+      %+  turn  log.session
+      |=  =event:h
+      ?.  ?=(%config-replaced -.event)  event
+      event(zdr.config &)
+    ==
+  ;<  *  bind:m  (setup s)
+  ;<  compacting=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%compact 'fixture']))
+  =/  summary  (snag 0 (requests compacting))
+  ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
+  ;<  ~  bind:m  (ex-equal !>((model summary)) !>('summary'))
+  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
 ::  With the conversation and its summary model both off OpenRouter, /compact
 ::  under the default's zero data retention sends nothing and stops with the
 ::  privacy refusal; a switch to OpenRouter lets the conversation continue.
@@ -462,7 +488,7 @@
   ^-  form:m
   =/  cfg  config
   =/  s  long-history
-  =/  following=session-config:h  [~ system.cfg tools.cfg]
+  =/  following=session-config:h  [~ | system.cfg tools.cfg]
   =.  sessions.s
     %-  ~(run by sessions.s)
     |=(=session:h session(log (snoc (snip log.session) [%config-replaced following])))

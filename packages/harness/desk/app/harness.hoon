@@ -3083,15 +3083,23 @@
   =/  =config:h  config:(replay log.u.session)
   =.  config  (resolve:model-context config provider-keys model-contexts)
   ?^  (route:runner-lib url.config)  (proactive-skip %runner)
-  ?^  (missing:auth provider-keys config)  (proactive-skip %no-provider)
+  ::  The review searches every conversation, so it requires zero data
+  ::  retention when any of them does.
+  =?  zdr.config  !zdr.config  proactive-private
+  ?^  (missing:auth provider-keys config)
+    ?.  &(zdr.config !=('openrouter' (provider-for-url:hp url.config)))
+      (proactive-skip %no-provider)
+    (proactive-skip %zdr)
   =.  config  config(system wording.proactivity, tools review-tools:ht)
+  =/  own=session-config:h  (pin:hl config)
+  =.  zdr.own  zdr.config
   ::  A timer is the ship's own input, so the turn sees memory as the owner's
   ::  private conversations do.
   =/  review=session:h
     :_  next.proactivity
     :~  (input-event [%timer 'proactive'] ~ ~ [%user (en:json:html body.built)])
         [%prompt-pinned &]
-        [%config-replaced (pin:hl config)]
+        [%config-replaced own]
     ==
   ?:  %+  gth  (estimate:hp (replay log.review) %turn ~ ~)
       (input-budget:context max-context.config)
@@ -3103,6 +3111,19 @@
     ==
   =.  running.proactivity  &
   (drive-put proactive-sid review)
+::  Whether any conversation requires zero data retention in its own newest
+::  settings record. It reads the logs, not the corpus, whose copies lag
+::  until they are indexed.
+++  proactive-private
+  ^-  ?
+  (lien ~(tap by sessions) |=([session-id:h =session:h] (own-zdr log.session)))
+::  Whether the newest settings record in .log requires zero data retention.
+++  own-zdr
+  |=  log=(list event:h)
+  ^-  ?
+  ?~  log  |
+  ?:  ?=(%config-replaced -.i.log)  zdr.config.i.log
+  $(log t.log)
 ::  The review's turn has ended, and its conversation goes with it: what is
 ::  kept is the decision. A turn whose review was withdrawn decides nothing.
 ++  proactive-settled
@@ -3314,7 +3335,8 @@
   =.  knowledge  db.ready
   ?~  ready.ready  `state
   =/  [id=@ud job=job:memory-types]  u.ready.ready
-  =.  config.job  (zdr-floor config.job)
+  =/  source  (~(get by sessions) sid.job)
+  =.  config.job  (zdr-floor ?~(source ~ log.u.source) config.job)
   =/  config  (fall lcm.summary-models defaults)
   =?  config  &(zdr.config.job !=('openrouter' (provider-for-url:hp url.config)))  config.job
   =.  config  config(zdr |(zdr.config zdr.config.job))
@@ -4003,7 +4025,7 @@
     ?~(requested (cat 3 'acp-' (scot %ud sequence)) u.requested)
   ?:  (session-unavailable sid)
     (acp-fail rpc '-32603' 'Session id collision')
-  =^  made  state  (handle-action [%new sid [~ '' tools.defaults]])
+  =^  made  state  (handle-action [%new sid [~ | '' tools.defaults]])
   =/  result=json
     (pairs:enjs:format ~[['sessionId' %s sid]])
   :_  state
@@ -4545,8 +4567,9 @@
   ?.  (~(has by sessions) u.sid)
     (acp-fail rpc '-32602' 'Unknown session')
   ::  A partial edit changes the session's choice, not the turn under way.
-  =/  in-use  (model-of:hl (fill:hl config:(play:hl log:(need-session u.sid)) defaults))
-  =/  decoded  (mule |.((json-session-config:hj u.raw `in-use)))
+  =/  own  config:(play:hl log:(need-session u.sid))
+  =/  in-use  (model-of:hl (fill:hl own defaults))
+  =/  decoded  (mule |.((json-session-config:hj u.raw `in-use `own)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid configuration')
   ::  Credentials belong to the shared provider store, never the transcript.
@@ -6087,7 +6110,7 @@
     =/  stored  (play:hl log.session)
     ?.  turn  (resolve-view:hs stored defaults)
     (resolve-for-turn:hs stored defaults)
-  =.  config.view  (zdr-floor config.view)
+  =.  config.view  (zdr-floor log.session config.view)
   =/  visible  (skills-visible sid skills)
   ::  Without a chosen summary model, content stays with the conversation's
   ::  own provider rather than moving to the ship's default.
@@ -6189,15 +6212,16 @@
   :_  state
   :-  [%pass `wire`[%llm `@ta`sid (scot %ud req) %compaction ~] %arvo %i %cancel-request ~]
   (weld recorded settled)
-::  A model request requires zero data retention when its configuration or
-::  the current defaults do. Applied where a request is issued, so no setting
-::  a conversation stores changes, and turning the default off leaves alone a
-::  conversation that has it on in its own settings.
+::  A model request requires zero data retention when its configuration, the
+::  current defaults or the conversation's own newest settings record (.log)
+::  do. Applied where a request is issued, so a configuration recorded or
+::  captured earlier, a fallback's or a memory job's, still meets a setting
+::  turned on since, and no setting a conversation stores changes.
 ::
 ++  zdr-floor
-  |=  =config:h
+  |=  [log=(list event:h) =config:h]
   ^-  config:h
-  config(zdr |(zdr.config zdr.defaults))
+  config(zdr |(zdr.config zdr.defaults (own-zdr log)))
 ::
 ::  Reserve and record request identity before dispatch. Provider codecs receive
 ::  the request view; this boundary resolves credentials at execution time.
@@ -6205,7 +6229,7 @@
 ++  issue-llm
   |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
   ^-  [(list card) session:h]
-  =.  config.view  (zdr-floor config.view)
+  =.  config.view  (zdr-floor log.session config.view)
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
     =/  fallback  (next-fallback sid view kind config.view reference)
@@ -6240,7 +6264,7 @@
   ^-  (unit [cards=(list card) =session:h])
   =/  view  (memory-view sid (replay log.session))
   =/  reference  ?.(=(%turn kind) ~ (turn-reference sid))
-  =/  config  (zdr-floor (active:routing view req))
+  =/  config  (zdr-floor log.session (active:routing view req))
   =/  selected  (next-fallback sid view kind config reference)
   ?~  selected  ~
   =.  config  u.selected
@@ -7698,9 +7722,9 @@
         ==
         state
     ==
-  =/  config=session-config:h  [~ system.defaults tools]
   =/  session  (fall (~(get by sessions) sid) `session:h`[~ 0])
   =/  view  (replay log.session)
+  =/  config=session-config:h  [~ (peer-zdr sid) system.defaults tools]
   ?:  |(?=(^ pending.view) !=(~ wait.view))
     [~[(peer-rpc-card src [%result id.message [%| 'direct tool conversation is busy']])] state]
   ::  Reserve the receipt and active identity with the tool input. This path
@@ -7883,8 +7907,9 @@
     ::  With no model chosen for peers, the session uses the default model.
     =/  own=session-config:h
       ?:  &(?=(~ peer-base) ?=(~ model.u.grant))
-        [~ system.config tools.config]
+        [~ | system.config tools.config]
       (pin:hl config)
+    =.  zdr.own  (peer-zdr sid)
     =/  init-log=(list event:h)
       ?:  ?=(^ peer-base)
         ~[[%prompt-pinned &] [%config-replaced own]]
@@ -7903,6 +7928,14 @@
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
   ==
+::  A peer's conversation starts with the peer defaults' zero data retention,
+::  and a settings record written for a later request keeps the one it has.
+++  peer-zdr
+  |=  sid=session-id:h
+  ^-  ?
+  =/  found  (~(get by sessions) sid)
+  ?^  found  (own-zdr log.u.found)
+  ?~(peer-base | zdr.u.peer-base)
 ::  A nack or timeout completes the local waiter without retrying remote work.
 ::
 ::

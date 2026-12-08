@@ -113,8 +113,8 @@ settings it started with.
 
 Zero data retention (`zdr`) in the default model settings is the exception: it
 applies to every conversation's requests, including a conversation with model
-settings of its own. A request requires it when the conversation's settings or
-the current defaults have it on, so turning it on reaches the next request,
+settings of its own. A request requires it when the conversation's own setting
+(apart from its model settings; see `/zdr`) or the current defaults have it on, so turning it on reaches the next request,
 within a turn too. A request already handed over is not recalled: one held for
 a credential renewal, or queued for or claimed by a connected runner. Turning
 it off does not turn it off for a conversation whose own settings have it on,

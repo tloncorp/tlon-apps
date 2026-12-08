@@ -41,14 +41,14 @@
   |=  text=@t
   =(`[name='stop' arg=''] (parse text))
 ::  Commands that change the conversation rather than read it: its model,
-::  history, memory or work.
+::  privacy routing, history, memory or work.
 ++  changing
   |=  parsed=command
   ^-  ?
   ?+  name.parsed  |
     ?(%compact %remember %forget %work)  &
     %model  !=('' arg.parsed)
-    %memory  |(=('on' arg.parsed) =('off' arg.parsed))
+    ?(%memory %zdr)  |(=('on' arg.parsed) =('off' arg.parsed))
   ==
 ++  refused
   ^-  @t
@@ -66,6 +66,7 @@
       '/model <provider>/<id> — set this conversation\'s provider and model\0a'
       '/model openrouter/<vendor>/<id> — set an OpenRouter model\0a'
       '/model default — follow the default provider and model, including later changes\0a'
+      '/zdr [on|off] — show or set whether this conversation requires zero data retention routing (OpenRouter only)\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
       '/memory [query|on|off] — inspect or control shared memory\0a'
@@ -143,11 +144,11 @@
 ++  zdr-line
   |=  [own=session-config:h defaults=config:h]
   ^-  @t
-  =/  mine  ?~(model.own | zdr.u.model.own)
   %^  cat  3  'Zero data retention: '
-  ?:  &(mine zdr.defaults)  'on'
-  ?:  mine  'on (this conversation)'
+  ?:  &(zdr.own zdr.defaults)  'on'
+  ?:  zdr.own  'on (this conversation)'
   ?:(zdr.defaults 'on (default)' 'off')
+++  zdr-refusal  'Zero data retention routing requires OpenRouter.'
 ++  run
   |=  [parsed=command view=view:h defaults=config:h has-credential=$-(@t ?)]
   ^-  [config=(unit session-config:h) body=@t]
@@ -170,11 +171,7 @@
       ==
     ?:  =('default' arg.parsed)
       :-  `own.view(model ~)
-      %+  rap  3
-      :~  'Using the default model, including later changes: '  (model-label defaults)
-          ?.  &(?=(^ model.own.view) zdr.u.model.own.view !zdr.defaults)  ''
-          ' Zero data retention is now off here, as in the default.'
-      ==
+      (cat 3 'Using the default model, including later changes: ' (model-label defaults))
     ::  A change edits the conversation's own choice, starting from the model
     ::  settings it would use next, never a turn's. The result is its own.
     =/  =config:h  (fill:hl own.view defaults)
@@ -196,9 +193,8 @@
     ::  Requests also require it when the defaults do, so the provider the
     ::  choice leaves is checked whether or not it changes.
     =/  resulting  ?:(qualified provider (provider-for-url:hp url.config))
-    ?:  &(|(zdr.config zdr.defaults) !=('openrouter' resulting))
-      =/  refusal  'Zero data retention routing requires OpenRouter.'
-      [~ ?.(on-openrouter refusal (rap 3 refusal ' ' hint ~))]
+    ?:  &(zdr.config !=('openrouter' resulting))
+      [~ ?.(on-openrouter zdr-refusal (rap 3 zdr-refusal ' ' hint ~))]
     =?  config  switch
       =/  device  (cat 3 provider '-device')
       =/  subscription
@@ -216,6 +212,20 @@
         max-context  ?:(&(!switch =(model model.config)) max-context.config fallback-context:policy)
       ==
     [`own.view(model `(model-of:hl config)) (cat 3 'Model set to: ' (model-label config))]
+  ::
+      %zdr
+    ?:  =('' arg.parsed)  [~ (zdr-line own.view defaults)]
+    ?:  =('on' arg.parsed)
+      ::  Checked against the model settings the conversation would use next.
+      ?.  =('openrouter' (provider-for-url:hp url:(fill:hl own.view defaults)))
+        [~ zdr-refusal]
+      [`own.view(zdr &) 'Zero data retention is now on for this conversation.']
+    ?.  =('off' arg.parsed)  [~ 'Usage: /zdr, /zdr on or /zdr off']
+    :-  `own.view(zdr |)
+    %+  rap  3
+    :~  'Zero data retention is now off for this conversation.'
+        ?.(zdr.defaults '' ' Requests here still require it, because the default does.')
+    ==
   ==
 ++  advertised
   ^-  json

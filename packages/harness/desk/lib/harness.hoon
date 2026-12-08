@@ -76,24 +76,25 @@
 ++  model-of
   |=  =config:h
   ^-  model-settings:h
-  :*  zdr.config  fallbacks.config  url.config  model.config
-      headers.config  max-context.config
-  ==
-::  A record pinned to the model settings of .config.
+  [fallbacks.config url.config model.config headers.config max-context.config]
+::  A record pinned to the model settings of .config. It does not require
+::  zero data retention: a caller that means a record to keep a conversation's
+::  setting sets it from that conversation's own record.
 ::
 ++  pin
   |=  =config:h
   ^-  session-config:h
-  [`(model-of config) system.config tools.config]
+  [`(model-of config) | system.config tools.config]
 ::  .own as a full configuration: the defaults, with the session's own
-::  instructions and tools, and its own model settings when it has them.
+::  instructions and tools, and its own model settings when it has them. It
+::  requires zero data retention when .own or the defaults do.
 ::
 ++  fill
   |=  [own=session-config:h defaults=config:h]
   ^-  config:h
   =/  chosen  (fall model.own (model-of defaults))
   %=  defaults
-    zdr  zdr.chosen
+    zdr  |(zdr.own zdr.defaults)
     fallbacks  fallbacks.chosen
     url  url.chosen
     model  model.chosen

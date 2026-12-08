@@ -260,6 +260,24 @@
     ==
   ;<  *  bind:m  (do-poke %harness-tool !>(req))
   ^saved
+::  A direct tool call from a peer opens its conversation with the peer
+::  defaults' zero data retention.
+++  test-a-direct-peer-tool-conversation-starts-with-the-peer-defaults-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  (fixture ~nec)
+  =/  peer  builtin-config:defaults
+  =.  peer-base.start  `peer(zdr &)
+  ;<  ~  bind:m  (boot start ~zod ~nec t0)
+  =/  arguments  (call 'task-claim' '{"id":"task","version":1}')
+  ;<  *  bind:m
+    (do-poke %harness-rpc-0 !>(`peer-rpc:h`[%invoke 0v1 t0 'workspace' arguments]))
+  ;<  after=current-state  bind:m  saved
+  =/  records
+    %+  murn  log:(~(got by sessions.after) 'peer-tool--~nec')
+    |=(e=event:h ?.(?=(%config-replaced -.e) ~ `zdr.config.e))
+  (ex-equal !>(records) !>(~[&]))
 ++  test-trusted-peers-claim-and-complete-home-tasks-in-both-directions
   %-  eval-mare
   =/  m  (mare ,~)

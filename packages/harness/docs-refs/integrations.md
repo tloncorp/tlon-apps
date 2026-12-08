@@ -92,7 +92,10 @@ optimistic-display reconciliation; it is not an idempotency key.
 
 Poke `%harness` with mark `%harness-action` and an `action` from
 `desk/sur/harness.hoon`. `%noun` accepts the same noun for convenient Dojo and
-development use. A native client can then:
+development use. In JSON, a `config` action replaces a conversation's whole
+settings and must include `zdr`, its zero data retention; one without it is
+refused. A `new` action may leave `zdr` out, as off. ACP
+`harness/session/configure` keeps `zdr` when it is left out. A native client can then:
 
 - watch `/session/<session-id>` for `%harness-update` facts;
 - scry `/x/sessions` for session ids;
@@ -173,7 +176,7 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
   branch point.
 - Execution checks current permissions, not just discovered schemas.
 - A conversation uses the default model settings (endpoint, model, headers,
-  fallback models, zero-data-retention and context size), including later
+  fallback models and context size), including later
   changes to them from its next turn, unless model settings were set in it. A
   turn is one incoming message through every model and tool call to its
   answer, and keeps the model settings its first answer request used (a summary
@@ -181,8 +184,9 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
   tool permissions are its own, copied from the defaults when it starts.
 - Zero data retention in the default model settings applies to every
   conversation's requests, including one with model settings of its own: a
-  request requires it when the conversation's settings or the current defaults
-  have it on. A request already handed over when it changes is not recalled
+  request requires it when the conversation's own setting or the current
+  defaults have it on. The conversation's setting is apart from its model
+  settings: changing or clearing its model leaves it as it is. A request already handed over when it changes is not recalled
   (one held for a credential renewal, or queued for or claimed by a connected
   runner). Turning it off does not turn it off for a conversation whose own
   settings have it on. While it is on, a conversation whose model is not on

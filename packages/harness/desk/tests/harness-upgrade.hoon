@@ -16,9 +16,15 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-5 with an owner's proactivity.
+::  The head's current saved shape: +head-6 with each settings record's zero
+::  data retention in its own field.
 ++  populated
   ^-  current-state
+  (own-zdr-saved head-6)
+::  The head's shape before zero data retention left the model settings:
+::  +head-5 with an owner's proactivity.
+++  head-6
+  ^-  state-6
   [%6 proactivity +:head-5]
 ::  An owner's proactivity, off because on is the default, with a decision, a
 ::  hold, a review in flight, a task origin and a waiting post.
@@ -48,10 +54,10 @@
 ++  head-5
   ^-  state-5
   =/  p=state-4  head-4
-  =/  scopes=(map scope:cp conversation:cp)
+  =/  scopes=(map scope:cp conversation:corpus:v4:hv)
     %-  ~(run by scopes.corpus.p)
     |=  conv=conversation:corpus:v3:hv
-    ^-  conversation:cp
+    ^-  conversation:corpus:v4:hv
     =/  records=(map @ud record:cp)
       %-  ~(run by records.conv)
       |=  rec=record:corpus:v1:hv
@@ -452,7 +458,7 @@
 ++  expected-4
   ^-  current-state
   =/  e  expected-5
-  =/  migrated  (migrate-corpus:storage corpus:head-4)
+  =/  migrated  (own-zdr-corpus (migrate-corpus:storage corpus:head-4))
   =.  scopes.migrated  (~(run by scopes.migrated) upgrade-conversation)
   e(corpus migrated)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
@@ -510,6 +516,8 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-6-upgrade-moves-zero-data-retention-to-each-record-and-keeps-every-field
+  (expect-reload !>(head-6) expected-current)
 ++  test-state-5-upgrade-starts-empty-proactivity-and-keeps-every-field
   (expect-reload !>(head-5) expected-5)
 ++  test-state-4-upgrade-migrates-corpus-and-keeps-every-field
@@ -957,24 +965,95 @@
     view  view(config (upgrade-session-config config.view))
   ==
 ::  The update to optional model settings, for a save whose recorded
-::  configurations all differ from its defaults: each keeps its own.
+::  configurations all differ from its defaults: each keeps its own, then
+::  with the model settings that held zero data retention.
+++  pin-2
+  |=  =config:h
+  ^-  session-config:h:v2:hv
+  :_  [system.config tools.config]
+  :-  ~
+  :*  zdr.config  fallbacks.config  url.config  model.config
+      headers.config  max-context.config
+  ==
 ++  pin-event
   |=  e=event:h:v1:hv
-  ^-  event:h
-  ?:  ?=(%config-replaced -.e)  e(config (pin:hl config.e))
+  ^-  event:h:v3:hv
+  ?:  ?=(%config-replaced -.e)  e(config (pin-2 config.e))
   e
 ++  pin-job
   |=  job=job:memory:v1:hv
-  ^-  job:memory
+  ^-  job:memory:v3:hv
   job(log (turn log.job pin-event), stop (turn stop.job pin-event))
 ++  pin-pending
   |=  pending=pending:memory:v1:hv
-  ^-  pending:memory
+  ^-  pending:memory:v3:hv
   pending(job (pin-job job.pending))
+::  The update that moved zero data retention to a session's own record: a
+::  record with model settings keeps their value, one without is off.
+++  own-zdr-settings
+  |=  old=session-config:h:v2:hv
+  ^-  session-config:h
+  =/  model  (bind model.old |=(m=model-settings:h:v2:hv `model-settings:h`+.m))
+  [model ?~(model.old | zdr.u.model.old) system.old tools.old]
+++  own-zdr-event
+  |=  e=event:h:v3:hv
+  ^-  event:h
+  ?:  ?=(%config-replaced -.e)  e(config (own-zdr-settings config.e))
+  e
+++  own-zdr-job
+  |=  job=job:memory:v3:hv
+  ^-  job:memory
+  job(log (turn log.job own-zdr-event), stop (turn stop.job own-zdr-event))
+++  own-zdr-conversation
+  |=  c=conversation:corpus:v4:hv
+  ^-  conversation:cp
+  =/  v  view.c
+  %=  c
+    seen  (turn seen.c own-zdr-event)
+    reverse  (turn reverse.c own-zdr-event)
+    forward  (turn forward.c own-zdr-event)
+    incoming  (turn incoming.c own-zdr-event)
+    view
+      :*  (own-zdr-settings config.v)  route.v  summary.v  items.v  pending.v
+          wait.v  total.v  err.v  cancelled.v  origin.v  compaction.v
+          compact-usage.v  compact-attempts.v  memory.v  revision.v
+          positions.v  lcm.v  lcm-plan.v
+          (bind turn.v |=(m=model-settings:h:v2:hv `model-settings:h`+.m))
+          prompt-pinned.v  prompt-suffix.v
+      ==
+  ==
+++  own-zdr-corpus
+  |=  old=state:corpus:v4:hv
+  ^-  state:cp
+  old(scopes (~(run by scopes.old) own-zdr-conversation))
+++  own-zdr-saved
+  |=  old=state-6
+  ^-  current-state
+  =/  k  knowledge.old
+  =/  dreaming  dreaming.maintenance.k
+  =/  knowledge=state:memory
+    %=  k
+      maintenance
+        :-  dreaming(buffered (~(run by buffered.dreaming) own-zdr-job))
+        %-  ~(run by compactions.maintenance.k)
+        |=(p=pending:memory:v3:hv p(job (own-zdr-job job.p)))
+      cursors  (~(run by cursors.k) |=(log=(list event:h:v3:hv) (turn log own-zdr-event)))
+      jobs  (~(run by jobs.k) own-zdr-job)
+      pending  (bind pending.k |=(p=pending:memory:v3:hv p(job (own-zdr-job job.p))))
+    ==
+  %=  old
+    -  %7
+    jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))
+    sessions
+      (~(run by sessions.old) |=(s=session:h:v3:hv `session:h`s(log (turn log.s own-zdr-event))))
+    knowledge  knowledge
+    corpus  (own-zdr-corpus corpus.old)
+  ==
 ::  A runner's request in flight names the log it was dispatched from.
-++  routed  (turn routed-events pin-event)
+++  routed-3  (turn routed-events pin-event)
+++  routed  (turn routed-3 own-zdr-event)
 ++  dispatched-from
-  |=  [=job:runner log=(list event:h)]
+  |=  [=job:runner log=(list *)]
   ^-  job:runner
   job(checkpoint.request (sham log))
 ++  pin-saved
@@ -982,7 +1061,7 @@
   ^-  state-3
   =/  k  knowledge.old
   =/  dreaming  dreaming.maintenance.k
-  =/  knowledge=state:memory
+  =/  knowledge=state:memory:v3:hv
     %=  k
       maintenance
         :-  dreaming(buffered (~(run by buffered.dreaming) pin-job))
@@ -1002,7 +1081,7 @@
       ::  The fixture's conversation has no turn under way.
       view
         =/  v  view.c
-        :*  (pin:hl config.v)  route.v  summary.v  items.v  pending.v  wait.v
+        :*  (pin-2 config.v)  route.v  summary.v  items.v  pending.v  wait.v
             total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
             compact-attempts.v  memory.v  revision.v  positions.v  lcm.v
             lcm-plan.v  ~  |  ~
@@ -1010,9 +1089,9 @@
     ==
   %=  old
     -  %3
-    jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))
+    jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed-3)))
     sessions
-      (~(run by sessions.old) |=(s=session:h:v1:hv `session:h`s(log (turn log.s pin-event))))
+      (~(run by sessions.old) |=(s=session:h:v1:hv `session:h:v3:hv`s(log (turn log.s pin-event))))
     knowledge  knowledge
     corpus  corpus.old(scopes (~(run by scopes.corpus.old) conversation))
   ==

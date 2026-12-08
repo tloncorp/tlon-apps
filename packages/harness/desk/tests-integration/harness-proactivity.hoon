@@ -446,6 +446,44 @@
   =/  required  (de:json:html '{"zdr":true,"data_collection":"deny"}')
   ;<  ~  bind:m  (ex-equal !>((routing body.i.sent)) !>(required))
   (ex-equal !>((routing body.i.next)) !>(required))
+::  The review searches every conversation, so it requires zero data
+::  retention when any conversation's own record does, with the default off.
+::  Off OpenRouter it is skipped before a review conversation exists.
+::
+++  private-room
+  |=  saved=current-state
+  ^-  current-state
+  =/  own=session-config:h  (pin:hl defaults.saved)
+  =.  zdr.own  &
+  saved(sessions (~(put by sessions.saved) 'room' [~[[%config-replaced own]] 1]))
+++  test-a-review-requires-zdr-when-a-conversation-does
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (private-room reviewing)
+  ;<  caz=(list card)  bind:m  (start saved scry)
+  ;<  after=current-state  bind:m  get-state
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  =/  review  config:(play:hl log:(~(got by sessions.after) '~proactive'))
+  =/  required  (de:json:html '{"zdr":true,"data_collection":"deny"}')
+  ;<  ~  bind:m  (ex-equal !>(zdr.review) !>(&))
+  (ex-equal !>((get:j (need (de:json:html body.i.sent)) 'provider')) !>(required))
+++  test-a-review-off-openrouter-is-skipped-when-a-conversation-requires-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (private-room reviewing)
+  =/  anthropic  defaults.saved(url 'https://api.anthropic.com/v1/messages', model 'claude-x')
+  =.  sessions.saved
+    (~(put by sessions.saved) 'owner' [~[[%config-replaced (pin:hl anthropic)]] 1])
+  =.  provider-keys.saved  (~(put by provider-keys.saved) 'anthropic' 'fixture-anthropic')
+  ;<  caz=(list card)  bind:m  (start saved scry)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(running.proactivity.after) !>(|))
+  (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%zdr 1]])))
 ::  The review reads memory as the owner's private conversations do: a fact
 ::  saved in the owner's DM answers its read.
 ++  test-a-review-reads-a-fact-saved-in-the-owners-dm

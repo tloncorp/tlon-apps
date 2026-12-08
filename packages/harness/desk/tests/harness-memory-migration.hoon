@@ -29,7 +29,7 @@
   =/  frozen  frozen(schedules *(map @uv schedule-s0))
   ::  Its model settings were the defaults', so each session now uses them.
   =/  following=session-config:h
-    [~ default-system:policy tools.defaults.old]
+    [~ | default-system:policy tools.defaults.old]
   ;:  weld
       ::  The shape of the logs changes; every other field is kept as it was.
       (expect !>(=(+.old(sessions ~) +>+.frozen(sessions ~))))

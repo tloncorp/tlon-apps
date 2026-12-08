@@ -73,20 +73,20 @@
 ::  The model part of a config.
 ::
 +$  model-settings
-  $:  zdr=$~(| ?)
-      fallbacks=(list model-choice)
+  $:  fallbacks=(list model-choice)
       url=@t
       model=@t
       headers=(list [name=@t value=@t])
       max-context=@ud
   ==
 ::  What a session stores. A session without model settings of its own uses
-::  the defaults' as they are at each request; one with them is pinned,
-::  except that its requests also require zero data retention while the
-::  defaults do.
+::  the defaults' as they are at each request; one with them is pinned. Its
+::  requests require zero data retention when .zdr or the defaults do, so a
+::  change of model leaves .zdr as it is.
 ::
 +$  session-config
   $:  model=(unit model-settings)
+      zdr=$~(| ?)
       system=@t
       tools=(list tool-grant)
   ==

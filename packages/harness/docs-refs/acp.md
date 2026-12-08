@@ -40,7 +40,9 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/model` | Show the conversation's provider and model, whether they are the default, and whether the next request requires zero data retention and whose setting asks for it. |
 | `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. |
 | `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the provider named is not OpenRouter. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
-| `/model default` | Use the default provider and model settings, including later changes to them. |
+| `/model default` | Use the default provider and model settings, including later changes to them. The conversation's zero data retention stays as it is. |
+| `/zdr` | Show whether the next request requires zero data retention and whose setting asks for it. |
+| `/zdr on` / `/zdr off` | Require zero data retention for this conversation, or stop requiring it. `/zdr on` is refused when the model the conversation would use next is not on OpenRouter; `/zdr off` is not. When the defaults require it, `/zdr off` says that requests here still do. |
 | `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
 | `/compact` | Summarize older complete exchanges through the configured summary route; retain the recent turn and full transcript. |
 | `/memory [query]` | Inspect or search the memories this conversation sees. |
@@ -58,9 +60,12 @@ Selecting another model or provider sets the same 800,000-token context fallback
 the settings client, even when the model's own window is known. A later catalog
 response can replace this fallback when capacity is known for the selected model
 and authentication route. `/model <id>` and `/model <provider>/<id>` keep the
-fallback models and zero-data-retention of the model the conversation would use
+fallback models of the model the conversation would use
 next, and `/model <id>` its endpoint and headers too; `/model default` takes all
-of them, and the context limit, from the defaults at each turn. A turn is one
+of them, and the context limit, from the defaults at each turn. Zero data
+retention is the conversation's own setting, apart from its model: `/zdr on`
+and `/zdr off` set it, no model change sets or clears it, and choosing a model
+does not copy the defaults' setting. A turn is one
 incoming message through every model and tool call to its answer; it keeps the
 model settings its first answer request used, so a change made while it runs
 takes effect on the next turn. A summary request made before that first
@@ -68,9 +73,10 @@ request, to bring the conversation under its context budget, uses the settings
 in force then. Every model request requires zero data retention when the
 conversation's settings or the current defaults have it on, so while either
 does, `/model <id>` and `/model <provider>/<id>` refuse a model whose provider,
-the current one or the one named, is not OpenRouter. `/model default` says so when it turns off zero data
-retention the conversation had on, and `/status` and `/model` show whether the
-next request requires it and whose setting asks for it.
+the current one or the one named, is not OpenRouter. `/status`, `/model` and
+`/zdr` show whether the next request requires it and whose setting asks for it.
+Changing the setting changes the conversation, so in a shared conversation only
+those who may change its settings can use `/zdr on` and `/zdr off`.
 
 Snapshots expose selected shared memories as `memory: [{name, body}]`. Edits append
 `memory-set` events (`body: null` forgets) alongside the command reply.
@@ -164,17 +170,27 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/mcp/servers`
 - `harness/mcp/configure`
 - `harness/session/config`
-- `harness/session/configure` — the model fields (`zdr`, `fallbacks`, `url`,
+- `harness/session/configure` — the model fields (`fallbacks`, `url`,
   `model`, `headers`, `max-context`) are optional. A call with `url`, `model`,
-  `headers` and `max-context` is complete and taken as written: a missing
-  `zdr` means off and missing `fallbacks` none; the session's requests still
-  require zero data retention while the defaults do. A call with only some of
+  `headers` and `max-context` is complete and taken as written: missing
+  `fallbacks` means none. `zdr` is the session's own setting, not a model
+  field: a call that leaves it out keeps it, `true` sets it and `false`
+  clears it. A call with only `zdr` changes nothing else: the session keeps its
+  model settings, instructions and grants, and `tools` is not required. The
+  session's requests also require zero data retention while the defaults do.
+  `harness/session/config` always includes `zdr`, the session's own setting,
+  so a record read and sent back does not copy the defaults'. The native
+  `%harness-action` `config` in JSON has no session at hand: it replaces the
+  whole record and must include `zdr`, and one without it is refused; a
+  native `new` may leave `zdr` out, as off. ACP configure keeps `zdr` when it
+  is left out. A call with only some of
   them edits the model settings the session uses now (its own, or the defaults'):
   the fields it leaves out are kept, it may not name another `url`, and
   without `max-context` a different `model` gets the 800,000-token fallback,
   as `/model <id>` does. Either way the session then keeps its own model
-  settings. Without any model field it uses the defaults', and a `key` is
-  refused. `harness/session/config` leaves them out for a session that uses
+  settings. Without any model field it uses the defaults', unless the call
+  gives `zdr`: then it keeps its model settings as they are. A `key` is
+  refused without a model field. `harness/session/config` leaves them out for a session that uses
   the defaults, and names the model in use in `model-in-use: {url, model}`, so
   a record read and sent back keeps the session as it was. During a turn,
   `model-in-use` is the turn's model, and the model fields show the choice the
