@@ -63,7 +63,7 @@ jobs:
       - name: Publish image
         if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
         env:
-          GAR_KEY: ${{ secrets.GCP_SERVICE_KEY }}
+          GAR_KEY: ${{ secrets[inputs.environment == 'prod' && 'PROD_ACTIONS_GCP_SA' || 'TEST_ACTIONS_GCP_SA'] }}
         run: |
           printf '%s' "$GAR_KEY" | docker login us-central1-docker.pkg.dev -u _json_key --password-stdin
           docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:$IMAGE_TAG"
