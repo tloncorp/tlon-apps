@@ -606,9 +606,11 @@
       ['enabled' %b enabled.server]
   ==
 ++  json-mcp-servers
-  =,  dejs:format
   ^-  $-(json (list [id=mcp-server-id:h server=mcp-server:h]))
-  %-  ar
+  (ar:dejs:format json-mcp-server)
+++  json-mcp-server
+  =,  dejs:format
+  ^-  $-(json [id=mcp-server-id:h server=mcp-server:h])
   %-  ot
   :~  id+so
       name+so

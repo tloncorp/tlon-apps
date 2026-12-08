@@ -23,6 +23,29 @@
       (expect !>((mcp-granted:ht 'local' tools.config.out)))
       (expect !>(!(mcp-granted:ht 'off' tools.config.out)))
   ==
+++  test-document-provision-preserves-other-servers-and-grants-inspector
+  =/  inspector=mcp-server:h
+    ['Document Inspector' 'https://docs.test/mcp' ~[['X-Api-Key' 'moon-proof']] &]
+  =/  args
+    %-  need
+    %-  de:json:html
+    '{"providerKeys":{},"docInspector":{"id":"doc-inspector","name":"Document Inspector","url":"https://docs.test/mcp","headers":[{"name":"X-Api-Key","value":"moon-proof"}],"enabled":true}}'
+  =/  old  (~(put by servers) 'doc-inspector' inspector(headers ~))
+  =/  out  (apply:provision builtin-config:defaults ~ old args |)
+  =/  omitted  (need (de:json:html '{"providerKeys":{}}'))
+  =/  again  (apply:provision config.out keys.out servers.out omitted |)
+  ;:  weld
+      (expect-eq !>((~(put by servers) 'doc-inspector' inspector)) !>(servers.out))
+      (expect !>((mcp-granted:ht 'doc-inspector' tools.config.out)))
+      (expect-eq !>(out) !>(again))
+  ==
+++  test-document-provision-cannot-replace-another-server
+  =/  args
+    %-  need
+    %-  de:json:html
+    '{"providerKeys":{},"docInspector":{"id":"local","name":"Other","url":"https://docs.test/mcp","headers":[],"enabled":true}}'
+  =/  tried  (mule |.((apply:provision builtin-config:defaults ~ servers args |)))
+  (expect !>(?=(%| -.tried)))
 ++  test-platform-initializes-primary-and-fallbacks-once
   =/  cfg  builtin-config:defaults
   =/  args

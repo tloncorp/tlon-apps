@@ -20,7 +20,9 @@ Stateless Streamable HTTP MCP server for inspecting, searching, and paging large
 
 | Env var | Default | Purpose |
 |---|---|---|
-| `DOC_INSPECTOR_TOKEN` | *(required)* | Bearer token required on `POST /mcp` (or comma-separated `DOC_INSPECTOR_TOKENS`). Each distinct token gets an isolated cache namespace. |
+| `DOC_INSPECTOR_PIONEER_ZONE` | unset | Hosted Pioneer DNS suffix. Hosted requests use `X-Api-Key`, `X-Tlon-Ship` and `X-Tlon-Parent-Ship`. |
+| `DOC_INSPECTOR_VERIFIER_TOKEN` | unset | Server-only key for authenticating document verification requests to Pioneer. Configure together with the zone. |
+| `DOC_INSPECTOR_TOKEN` | unset | Standalone bearer token for `POST /mcp` (or comma-separated `DOC_INSPECTOR_TOKENS`). Each distinct token gets an isolated cache namespace. |
 | `DOC_INSPECTOR_ALLOW_UNAUTH` | `false` | Set `1` for local unauthenticated development only. **Must stay unset in production.** |
 | `DOC_INSPECTOR_ALLOW_HTTP` | `false` | Allow plaintext `http://` URLs. Disables HTTPS-only check; **must stay unset in production.** |
 | `DOC_INSPECTOR_ALLOW_PRIVATE` | `false` | Allow private/loopback/link-local/CGNAT IPs. Disables SSRF address checks; **must stay unset in production.** |

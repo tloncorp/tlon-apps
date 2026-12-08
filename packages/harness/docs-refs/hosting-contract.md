@@ -34,6 +34,11 @@ replacing owner settings requires an explicit operation.
 `primary` and `fallbacks` model defaults, and an optional IANA `timezone`
 default (for example `America/Los_Angeles` or `UTC`). `primary` is a
 `{provider, model}` object; `fallbacks` is an ordered list of those objects.
+The optional `docInspector` field is an MCP server entry with id
+`doc-inspector` and the same `name`, `url`, `headers`, and `enabled` fields as
+`harness/mcp/configure`. Provisioning replaces this one entry and grants the
+enabled tool in the defaults. Omitting it preserves the registered server.
+
 The primary selects an API-key provider endpoint. OpenRouter defaults enable
 zero-data-retention routing for the primary and fallback chain. Model defaults
 apply only before defaults are initialized. Successful owner model changes

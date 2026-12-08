@@ -2,7 +2,7 @@
 ::  are inspected, never delivered to providers or the installed agent.
 /-  *harness-store, hosted=harness-hosted, ac=acp, renew=harness-oauth
 /+  hl=harness, *test-agent, auth=harness-auth, ha=harness-hosted-auth, defaults=harness-defaults,
-    ht=harness-tools, j=harness-workspace-json, settings=harness-hosted-settings
+    ht=harness-tools, j=harness-workspace-json, settings=harness-hosted-settings, hj=harness-json
 /=  head  /app/harness
 |%
 ::  Load saved state as the owner. Every scry answers %.n; loading opens the
@@ -171,7 +171,12 @@
     %-  need
     %-  de:json:html
     '{"providerKeys":{"openrouter":"platform","brave":"search"},"fallbacks":[{"provider":"openrouter","model":"z-ai/glm-5.3-flash:nitro"}]}'
-  ;<  *  bind:m  (do-hosted 'provision' 'provision' args)
+  =/  inspector
+    %+  mcp-server-json:hj  'doc-inspector'
+    ['Docs' 'https://docs.test/mcp' ~[['X-Api-Key' 'proof']] &]
+  ?>  ?=(%o -.args)
+  =/  hosted  args(p (~(put by p.args) 'docInspector' inspector))
+  ;<  *  bind:m  (do-hosted 'provision' 'provision' hosted)
   ;<  next=current-state  bind:m  get-state
   ;<  ~  bind:m
     (ex-equal !>(fallbacks.defaults.next) !>(~[['openrouter' 'z-ai/glm-5.3-flash:nitro']]))
@@ -194,6 +199,9 @@
     (ex-equal !>((key:auth provider-keys.after 'openai-device')) !>('subscription'))
   ;<  ~  bind:m  (ex-equal !>((key:auth provider-keys.after 'openrouter')) !>('platform'))
   ;<  ~  bind:m  (ex-equal !>((mcp-granted:ht 'local' tools.defaults.after)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((mcp-granted:ht 'doc-inspector' tools.defaults.after)) !>(&))
+  =/  docs  (~(got by mcp-servers.after) 'doc-inspector')
+  ;<  ~  bind:m  (ex-equal !>(headers.docs) !>(~[['X-Api-Key' 'proof']]))
   (ex-equal !>(sessions.after) !>(sessions.saved))
 ::
 ::  Bodies of the LLM requests among the emitted cards.
