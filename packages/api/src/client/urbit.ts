@@ -1150,6 +1150,10 @@ export async function poke({ app, mark, json }: PokeParams) {
     if (activeClient === config.client && config.session?.pendingAuth) {
       await config.session.pendingAuth;
     }
+    if (privateReceipt && sent.session) {
+      abandonIfSwapped(sent.session);
+      if (sent.session.loggingOut) throw new AuthError('Session logged out');
+    }
     sent = captureSendContext(activeClient);
     return activeClient.poke({ app, mark, json });
   };
@@ -1189,8 +1193,9 @@ export async function poke({ app, mark, json }: PokeParams) {
     throw err;
   };
   const retry = async (err: any) => {
-    // scoped (non-singleton) clients own their own auth; don't touch them
-    if (!activeClient || activeClient !== config.client) {
+    // The private receipt queue owns its single retry. Auth recovery or
+    // channel rotation here would send a refused receipt a second time.
+    if (privateReceipt || !activeClient || activeClient !== config.client) {
       return fail(err);
     }
     if (isChannelIdentityMismatch(err)) {

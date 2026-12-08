@@ -482,8 +482,12 @@ export class Urbit {
             resolve();
             return; // everything's good
           } else {
-            const err = new Error('failed to open eventsource');
-            reject(err);
+            reject(
+              new SSEBadResponseError(
+                'failed to open eventsource',
+                response.status
+              )
+            );
           }
         },
         onmessage: (event: EventSourceMessage) => {
@@ -612,6 +616,13 @@ export class Urbit {
             msg: JSON.stringify(error),
             error,
           });
+          // A private receipt awaiting its ack needs the actual HTTP error.
+          // A later ack timeout or channel reset loses the refusal's status.
+          if (!signal.aborted && error instanceof SSEBadResponseError) {
+            this.outstandingPokes.forEach((poke) => {
+              if (poke.privateReceipt) poke.onError?.(error);
+            });
+          }
           if (error instanceof ReapError) {
             this.emit('channel-reaped', { time: Date.now() });
             this.seamlessReset();

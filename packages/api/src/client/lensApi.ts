@@ -1,5 +1,11 @@
 import { da, parse, render } from '@urbit/aura';
 
+import {
+  ChannelPutError,
+  PokeAckTimeoutError,
+  SSEBadResponseError,
+  SSETimeoutError,
+} from '../http-api';
 import { createDevLogger } from '../lib/logger';
 import * as ub from '../urbit';
 import {
@@ -12,7 +18,7 @@ import {
   getPresenceLensCapability,
   rememberPresenceLensCapability,
 } from './presenceLensCapability';
-import { BadResponseError, getClientGeneration } from './urbit';
+import { BadResponseError, TimeoutError, getClientGeneration } from './urbit';
 
 const logger = createDevLogger('lensApi', false);
 
@@ -184,6 +190,33 @@ export async function mayRecordPresence(bot: string): Promise<boolean> {
   }
   if (!supported || generation !== getClientGeneration()) return false;
   return scryRequest(steward.presenceLensTrusted)<boolean>({ bot });
+}
+
+// Gall nacks are strings. Only replay an immutable receipt for a known
+// transport failure; unknown errors may be local validation or a refusal.
+export function isTransientPresenceReceiptError(error: unknown): boolean {
+  if (
+    error instanceof ChannelPutError ||
+    error instanceof SSEBadResponseError ||
+    error instanceof BadResponseError
+  ) {
+    return error.status >= 500 && error.status < 600;
+  }
+  if (
+    error instanceof PokeAckTimeoutError ||
+    error instanceof SSETimeoutError ||
+    error instanceof TimeoutError
+  ) {
+    return true;
+  }
+  // Fetch reports network outages using platform-specific errors with no
+  // HTTP response. TypeErrors can also indicate invalid requests.
+  return (
+    error instanceof TypeError &&
+    /^(?:failed to fetch|fetch failed|load failed|network request failed|network unavailable|networkerror when attempting to fetch resource\.?)$/i.test(
+      error.message
+    )
+  );
 }
 
 export function recordPresenceReceipt(event: ClientPresenceReceipt) {

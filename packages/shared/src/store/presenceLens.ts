@@ -106,8 +106,7 @@ async function flushReceipts() {
           } catch (error) {
             // The owner deduplicates the original client, seq and timestamp.
             // Retry a transport failure once, never after a logout or a refusal.
-            if (error instanceof api.BadResponseError && error.status < 500)
-              continue;
+            if (!api.isTransientPresenceReceiptError(error)) continue;
             await new Promise((resolve) => setTimeout(resolve, 250));
             if (captured === api.getClientGeneration())
               await api.recordPresenceReceipt(event);

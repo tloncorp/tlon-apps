@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as api from '@tloncorp/api';
 import type { PresenceStatus } from '@tloncorp/api';
 
@@ -45,6 +45,10 @@ beforeEach(() => {
   stub.record.mockReset();
   stub.permit.mockReset();
 });
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 test('ordered store/exposure/clear receipts are gated, with exact text only on a shown receipt', async () => {
   stub.permit.mockResolvedValue(true);
   const st = status(1);
@@ -112,12 +116,42 @@ test('retains every renewal timestamp and wire sequence, followed by the actual 
   expect(events.at(-1)?.step).toBe('cleared');
 });
 
-test('a transient failure retries the original idempotent receipt only once', async () => {
+test.each<[string, unknown, number]>([
+  ['Gall nack', 'Poke rejected', 1],
+  ['unsupported desk', new api.DeskUnsupportedError('receipt', '1', 'flag'), 1],
+  ['auth failure', new api.AuthError('invalid session'), 1],
+  ['forbidden', new api.BadResponseError(403, ''), 1],
+  ['rate limited', new api.BadResponseError(429, ''), 1],
+  ['invalid body', new TypeError('Converting circular structure to JSON'), 1],
+  ['unknown failure', new Error('unknown'), 1],
+  ['network outage', new TypeError('Network request failed'), 2],
+  ['server unavailable', new api.BadResponseError(503, ''), 2],
+])('bounds retries for %s', async (_label, error, attempts) => {
+  vi.useFakeTimers();
   stub.permit.mockResolvedValue(true);
-  stub.record.mockRejectedValue(new TypeError('Network unavailable'));
+  stub.record.mockRejectedValue(error);
   observePresenceChange(undefined, status(1), 'set');
-  await vi.waitFor(() => expect(stub.record).toHaveBeenCalledTimes(2));
-  expect(stub.record.mock.calls[1][0]).toBe(stub.record.mock.calls[0][0]);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(stub.record).toHaveBeenCalledTimes(attempts);
+  if (attempts === 2) {
+    expect(stub.record.mock.calls[1][0]).toBe(stub.record.mock.calls[0][0]);
+  }
+});
+
+test('switching accounts during the retry delay discards the original receipt', async () => {
+  vi.useFakeTimers();
+  stub.permit.mockResolvedValue(true);
+  stub.record.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  observePresenceChange(undefined, status(1), 'set');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(stub.record).toHaveBeenCalledTimes(1);
+  ++stub.generation;
+  observePresenceChange(undefined, status(2), 'set');
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(
+    stub.record.mock.calls.map(([event]) => event.detail.sequence)
+  ).toEqual([1, 2]);
+  expect(stub.permit).toHaveBeenCalledTimes(2);
 });
 
 test('a cached status rendered or cleared after changing accounts stays with the original login', async () => {
