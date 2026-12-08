@@ -9,7 +9,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Icon } from '@tloncorp/app/ui';
 
-// The Sato icon draws the mark 17 units wide in its 24-unit box.
+// The Sato icon draws the mark 17 units across its longer side in its
+// 24-unit box.
 const ICON_BOX_PER_MARK = 24 / 17;
 
 const BREATH_MS = 3000;
