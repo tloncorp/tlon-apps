@@ -1893,6 +1893,20 @@
       ==
     ~
   `body.u.held
+::  +turn-context: the hand's reference .sid's turn carries, with the MCP
+::  servers that .tools, the request's effective grants, let it use. The
+::  list rides text already sent once per input, so it adds no message and
+::  leaves a provider's cached prefix alone; a turn without a reference, or
+::  whose reference has no room for the list, gets none, and its model uses
+::  the server ids already in the conversation or list_mcp_servers. Nothing
+::  is saved.
+::
+++  turn-context
+  |=  [sid=session-id:h tools=(list tool-grant:h)]
+  ^-  (unit @t)
+  =/  reference  (turn-reference sid)
+  ?~  reference  ~
+  (with-servers:hp reference (granted-servers:effects tools))
 ::  +images-refused: whether a provider refused the images of the input
 ::  .sid is running; that turn's later requests go without them.
 ::
@@ -4546,7 +4560,7 @@
         /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/[actor.source]/noun
       ==
     ?~  reference  references
-    ?:  (gth (met 3 u.reference) 12.288)  references
+    ?:  (gth (met 3 u.reference) reference-bytes:hp)  references
     (~(put by references) sid [id.input.event u.reference])
   =?  events  ?=(^ parsed-command)
     =/  view
@@ -5489,7 +5503,7 @@
     =.  sessions  (~(put by sessions) sid session)
     =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
     =.  tools.config.view  (execution-tools sid tools.config.view)
-    =/  reference  (turn-reference sid)
+    =/  reference  (turn-context sid tools.config.view)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
       (next:hs view (skills-visible sid skills) log.session reference)
@@ -5879,7 +5893,9 @@
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
   ^-  (unit [cards=(list card) =session:h])
   =/  view  (memory-view sid (replay log.session))
-  =/  reference  ?.(=(%turn kind) ~ (turn-reference sid))
+  =/  reference
+    ?.  =(%turn kind)  ~
+    (turn-context sid (execution-tools sid tools.config.view))
   =/  config  (zdr-floor (active:routing view req))
   =/  selected  (next-fallback sid view kind config reference)
   ?~  selected  ~
@@ -5922,7 +5938,8 @@
   =/  view  (memory-view sid (replay log.session))
   =/  config  (active:routing view req)
   =/  request-id  next-req.session
-  =^  cards  session  (issue-llm sid session %turn view(config config) (turn-reference sid))
+  =/  reference  (turn-context sid (execution-tools sid tools.config.view))
+  =^  cards  session  (issue-llm sid session %turn view(config config) reference)
   ::  A retry that was stopped has no request or route of its own.
   =/  routed=(unit config:h)
     ?.  ?=([[%llm-routed *] *] log.session)  ~
@@ -7261,10 +7278,14 @@
           ['inputSchema' (need (get:wire-json function 'parameters'))]
       ==
     %-  en:json:html
-    %^  select:tool-catalog
+    ::  A peer's discovery keeps summaries; its callers read definitions
+    ::  by name.
+    %:  select:tool-catalog
       (put:wire-json input 'ship' [%s (scot %p our.bowl)])
       [%a rows]
-    ''
+      ''
+      |
+    ==
   =/  result=(each @t @t)
     ?~(attempted [%| 'Invalid discovery arguments'] [%& u.attempted])
   [~[(peer-rpc-card src [%result id.message result])] state]

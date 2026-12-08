@@ -5,8 +5,11 @@ that need a real page. Use Tlon tools for the Messenger app itself.
 
 ## Discover and manage the session
 
-Find `kernel-browser` with `list_mcp_servers`. Use `list_mcp_tools` for
-the catalog and each needed schema. For example, call `call_mcp_tool`
+`kernel-browser` is listed among the MCP servers in your context, or
+`list_mcp_servers` finds it when none are listed. Ask `list_mcp_tools` for
+its tools once, and by name for any schema it did not include; a schema
+already in the conversation can be used again. For example, call
+`call_mcp_tool`
 with `{"server":"kernel-browser","name":"browser_session_create","arguments":"{}"}`.
 Read the JSON-RPC result in the event stream's `data:` line.
 If `kernel_playwright_execute` is absent, report the setup mismatch.

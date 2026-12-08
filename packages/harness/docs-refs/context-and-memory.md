@@ -373,7 +373,12 @@ so it contains nothing posted or edited in the channel afterwards. A desk
 reload in the middle of the turn drops it: the turn's later requests carry
 none, though a request already encoded and waiting on a login renewal is sent
 as it was. The head places it as a user message of its own just before
-recalled memory. It counts toward the request estimate as memory does: without
+recalled memory. After the reference, the same message lists the MCP servers
+the turn's speaker may use, one JSON object with `id` and `name` per line,
+computed for each request from the speaker's current grants and not saved; a
+turn without a reference, or whose reference and list together would pass the
+reference's 12,288-byte limit, has no list. The message counts toward the
+request estimate as memory does: without
 reported usage it is encoded with the request; with matching reported usage
 the budget's margin covers a change in it. Checkpoint and memory requests carry
 none, and neither does any request on a connected runner's route, since its

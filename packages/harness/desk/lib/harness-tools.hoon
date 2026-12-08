@@ -843,11 +843,11 @@
   ^-  (list json)
   :-  %^  fun-json
         'list_mcp_servers'
-        'Discover enabled MCP servers granted to this conversation. Call this first; you do not need the user to supply a server ID.'
+        'List the enabled MCP servers granted to this conversation. They may already be listed in its context; you do not need the user to supply a server ID.'
       ~
   :~  %^  fun-json
         'list_mcp_tools'
-        'Discover tools as names and short descriptions, without schemas. Supply name for a full tool definition before calling it. Follow next using its exact arguments for more tools.'
+        'List a server\'s tools: full definitions when they fit, otherwise names and short descriptions. For summaries, supply name for each tool you need, several lookups in one response. A definition already in this conversation need not be asked for again. Follow next using its exact arguments for more tools.'
       :~  ['server' 'the configured MCP server id']
           ['name' 'optional exact tool name to retrieve its full description and inputSchema']
           ['cursor' 'opaque server page cursor from discovery; omit for the first page']
@@ -856,7 +856,7 @@
     ::
       %:  fun
         'call_mcp_tool'
-        'Call a tool on a configured MCP server. First retrieve its inputSchema with list_mcp_tools using name; do not guess arguments from the summary.'
+        'Call a tool on a configured MCP server with arguments that follow its inputSchema, from a definition in this conversation or from list_mcp_tools; do not guess arguments from a summary.'
         :~  ['server' (argument 'string' 'the configured MCP server id')]
             ['name' (argument 'string' 'the MCP tool name')]
             ['arguments' (argument 'string' 'tool arguments as a JSON object string; defaults to {}')]
