@@ -1146,14 +1146,15 @@ does not read. `all`, `on` and `off` are read in any case. It is read and
 gated as the other approval commands are: only the owner's, only in the
 owner's DM with the bot, as a post or a thread reply, not in a message that
 holds code or a quote, and dropped unanswered from any other ship. In a
-channel it is not passed to the head: a post the bot would answer anyway (a
-mention, a reply to the bot, the owner heard by owner-listen, or any post in
-a channel answering `all`) that is one plain paragraph reading as the
-command, after the bot's mention if any, gets `Send /owner-listen in a DM
-with me.` in the channel, in the same thread, whoever wrote it and whatever
-follows the command's name. It changes nothing and starts no turn. A post the
-bot would not answer gets nothing, and a quoted, code or formatted one is the
-speaker's words, as any such post is.
+channel it is not passed to the head: a post that would otherwise have
+become a turn (a mention, a reply to the bot, the owner heard by
+owner-listen, or any post in a channel answering `all`, past every admission
+check, the bot-to-bot run limit included) that is one plain paragraph
+reading as the command, after the bot's mention if any, gets `Send
+/owner-listen in a DM with me.` in the channel, in the same thread, whoever
+wrote it and whatever follows the command's name. It changes nothing and
+starts no turn. A post that would not have become a turn gets nothing, and a
+quoted, code or formatted one is the speaker's words, as any such post is.
 
 - `/owner-listen all` changes nothing and replies `Global owner-listen: on.`
   or `off.`, then, when channels are muted, `Muted channels:` and one
@@ -2374,7 +2375,10 @@ channels muted, listed and unmuted, a channel unmuted while the switch is
 off, a channel no owner hosts, text outside its grammar, and the command from
 ships that are not the owner, and a channel's heard `/owner-listen` getting
 the pointer to the DM while an unheard one gets nothing and a quoted one is
-admitted as a turn; `desk/tests/harness-tlon-approval.hoon` covers
+admitted as a turn, and
+`desk/tests-integration/harness-tlon-bot-author.hoon` a bot's channel
+`/owner-listen` getting the pointer within the bot-to-bot run limit and none
+past it; `desk/tests/harness-tlon-approval.hoon` covers
 its grammar and that a reply naming a nest holds no mention.
 `tests-js/tlon-owner-listen-command-conformance.mjs` checks on the same three
 ships that the owner's unmentioned post in a channel it hosts is not heard
