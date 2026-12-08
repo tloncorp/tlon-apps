@@ -687,10 +687,10 @@ def test_hosted_auth_checks_per_moon_proof(monkeypatch: pytest.MonkeyPatch) -> N
     client_type = httpx.AsyncClient
 
     def proof(moon: str) -> str:
-        return hashlib.sha256(f"tlon/doc-inspector-mcp\0{owner}\0{moon}\0{codes[moon]}".encode()).hexdigest()
+        return hashlib.sha256(f"tlon/browser-mcp\0{codes[moon]}".encode()).hexdigest()
 
     def verify(req: httpx.Request) -> httpx.Response:
-        assert str(req.url) == f"https://{owner}-feds.internal.example/v1/doc-inspector-verify"
+        assert str(req.url) == f"https://{owner}-feds.internal.example/v1/verify-moon-key"
         assert req.headers["authorization"] == "Basic eb8b2f68d3692b2ac5c836cc56564b1f910cd6eede63cdcc39f5a7843bd0a8ba"
         body = json.loads(req.content)
         calls.append(body)
@@ -704,6 +704,7 @@ def test_hosted_auth_checks_per_moon_proof(monkeypatch: pytest.MonkeyPatch) -> N
     client = TestClient(server.app)
     rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     a, b = codes
+    assert proof(a) == "519a5a50d87d394167e839d65e0443fa418926d7d1c2dc8b5bcbbff1ff3b759d"
     for moon in codes:
         headers = {"X-Tlon-Parent-Ship": owner, "X-Tlon-Ship": moon, "X-Api-Key": proof(moon)}
         assert client.post("/mcp", headers=headers, json=rpc).status_code == 200

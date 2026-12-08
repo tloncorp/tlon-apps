@@ -205,7 +205,7 @@ async def _hosted_caller(request: Request, zone: str, verifier: str) -> str | No
             and re.fullmatch(r"[a-z-]{1,60}", moon)
             and re.fullmatch(r"[0-9a-f]{64}", key)):
         return None
-    url = f"https://{parent}-feds.{zone}/v1/doc-inspector-verify"
+    url = f"https://{parent}-feds.{zone}/v1/verify-moon-key"
     credential = hmac.new(verifier.encode(), parent.encode(), "sha256").hexdigest()
     _verification_slots.acquire_nowait()
     try:
@@ -223,7 +223,7 @@ async def _hosted_caller(request: Request, zone: str, verifier: str) -> str | No
                         return None
                     body.extend(chunk)
         if json.loads(body) == {"parent": parent, "moon": moon}:
-            return hashlib.sha256(key.encode()).hexdigest()
+            return f"{parent}/{moon}/" + hashlib.sha256(key.encode()).hexdigest()
         return None
     finally:
         _verification_slots.release()
