@@ -928,7 +928,8 @@ hand handles no message from its own ship.
   is handled as an invitation whatever that message says: from a ship without
   DM access it is treated as any such invitation is, opening a request when
   the limits allow, and from a ship with DM access the invitation is accepted
-  and that message is not handled.
+  and that message is then read as any later DM is: the owner's command is
+  carried out past the owner's admission cutoff, and anyone else's dropped.
 - A command counts only in the owner's DM with the bot, where the card is,
   as a post or a reply in one of its threads; the reply is posted there,
   outside a turn, like the card, in the same thread. The network
