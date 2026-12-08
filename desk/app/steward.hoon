@@ -36,16 +36,6 @@
       automation=state:v1:sa
       prompts=state:v1:sp
   ==
-+$  state-7
-  $:  %7
-      diagnostics=state:v1:pd
-      owner=(unit ship)
-      bots=(set ship)
-      lens=state:v1:sl
-      gateway=state:v1:sg
-      automation=state:v1:sa
-      prompts=state:v1:sp
-  ==
 +$  state-6
   $:  %6
       owner=(unit ship)
@@ -132,7 +122,7 @@
       active-window=@dr
   ==
 +$  versioned-state
-  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7 state-8)
+  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-8)
 ::  default cap on first install. conservative against the per-run ceiling:
 ::  3.000 runs * 512KB worst-case = ~1.5GB per bot, while typical runs are far
 ::  smaller. ships wanting more or less can poke %steward-lens-action-1
@@ -219,7 +209,7 @@
   ^+  cor
   (emit (fail:log vol echo tang ['event'^s+event extra]))
 ::
-::  +load: progressive migration, one version per step, with cards emitted
+::  +load: progressive migration between saved versions, with cards emitted
 ::  at the version they belong to (the shape of +load in %activity).
 ::
 ++  load
@@ -235,8 +225,7 @@
   =?  old  ?=(%3 -.old)  (state-3-to-4 old)
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
-  =?  old  ?=(%6 -.old)  (state-6-to-7 old)
-  =?  old  ?=(%7 -.old)  [%8 ~ +.old]
+  =?  old  ?=(%6 -.old)  (state-6-to-8 old)
   ?>  ?=(%8 -.old)
   =.  state  old
   =?  cor  before-streams  reserve-field:ts-core
@@ -313,11 +302,11 @@
   |=  old=state-5
   ^-  state-6
   [%6 +.old]
-::  %6 -> %7: raw diagnostic records start empty
-++  state-6-to-7
+::  %6 -> %8: the browser journal and raw diagnostic store start empty.
+++  state-6-to-8
   |=  old=state-6
-  ^-  state-7
-  [%7 ~ +.old]
+  ^-  state-8
+  [%8 ~ ~ +.old]
 ::  a %0 bot's gateway registered before the liveness claim existed, and
 ::  heartbeats only advertise on an up transition: seed the claim from the
 ::  migrated status, or an already-up gateway stays unknown until its next
@@ -512,12 +501,6 @@
   |=  [=wire =sign:agent:gall]
   ^+  cor
   ?+  wire  cor
-      [%lens %presence-fanout ~]
-    ::  an older Steward receipt can settle after upgrade
-    ::  the remote tang may include private display text
-    ?.  ?=([%poke-ack ^] sign)  cor
-    (log-fail %error 'Lens Presence Fan-out Nacked' ~['owner rejected a presence receipt'] ~ ~)
-  ::
       [%lens %send *]
     ?+  -.sign  cor
         %poke-ack

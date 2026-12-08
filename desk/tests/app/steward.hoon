@@ -1754,9 +1754,9 @@
   ;<  ~  bind:m  setup-owner
   ;<  before=state-8  bind:m  got-state
   =/  forged  (parse-json '{"lens":{"thinkingStream":["supplied"],"model":"undertest"}}')
-  =.  runs.lens.before  (~(put by runs.lens.before) [moon 'v7'] [& ~2026.1.1 forged])
-  ;<  *  bind:m  (do-load agent `!>([%7 +>.before]))
-  ;<  after=run:v1:l  bind:m  (stream-entry 'v7')
+  =.  runs.lens.before  (~(put by runs.lens.before) [moon 'v6'] [& ~2026.1.1 forged])
+  ;<  *  bind:m  (do-load agent `!>([%6 +>+.before]))
+  ;<  after=run:v1:l  bind:m  (stream-entry 'v6')
   (ex-equal !>(payload.after) !>((parse-json '{"lens":{"model":"undertest"}}')))
 ::
 ++  test-presence-joins-early-and-late-receipts-to-final-run
@@ -1880,6 +1880,19 @@
   ;<  ~  bind:m  setup-owner
   ;<  before=state-8  bind:m  got-state
   ;<  *  bind:m  (do-load agent `!>([%6 +>+.before]))
+  ;<  after=state-8  bind:m  got-state
+  (ex-equal !>(before) !>(after))
+::
+++  test-current-state-reload-preserves-browser-history
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  *  bind:m  (browser-publication 1 1 ~['r'])
+  ;<  *  bind:m  (browser-label 'web-A' 1 1 1 %shown 'Reading' 'web')
+  ;<  *  bind:m  (lens-replace 'r' & (parse-json '{"lens":{}}'))
+  ;<  before=state-8  bind:m  got-state
+  ;<  *  bind:m  (do-load agent ~)
   ;<  after=state-8  bind:m  got-state
   (ex-equal !>(before) !>(after))
 ::
@@ -3843,23 +3856,6 @@
 ::
 ::  LOG REPORTING
 ::  ==========================================================
-::
-++  test-logs-legacy-presence-fanout-nack-omits-remote-trace
-  %-  eval-mare
-  =/  m  (mare ,~)
-  ^-  form:m
-  ;<  ~  bind:m  setup
-  =/  wire  /lens/presence-fanout
-  =/  why=tang  ~[leaf+"private display text from the owner's reply"]
-  ;<  success=(list card)  bind:m  (do-agent wire [moon %steward] [%poke-ack ~])
-  ;<  ~  bind:m  (%*(. ex-cards drop-logs |) success ~)
-  ;<  failure=(list card)  bind:m  (do-agent wire [moon %steward] [%poke-ack `why])
-  =/  report=a-log:v1:lg
-    :*  %log  [%fail %error ~['owner rejected a presence receipt'] ~]
-        ~[['src' s+(scot %p moon)] ['event' s+'Lens Presence Fan-out Nacked']]
-    ==
-  %+  %*(. ex-cards drop-logs |)  failure
-  ~[(ex-poke /logs [~dev %logs] %log-action-1 !>(report))]
 ::
 ::  a nacked command poke is a fault: it reports as a %fail, which is what
 ::  the crash dashboards count
