@@ -1250,17 +1250,20 @@
   ;<  ~  bind:m  (ex-equal !>((counted log %halted)) !>(0))
   (ex-equal !>((last-item log)) !>(`item:h`[%assistant 'Here is what I found.' ~]))
 ::  A fallback model asked in place of the last step's model gets the last
-::  step's request.
+::  step's request, and the fallback record says the turn is at the limit.
 ::
 ++  test-a-fallback-of-the-last-step-is-the-last-step
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  *  bind:m  (setup near-the-limit)
+  ;<  ~  bind:m  sink-running
   ;<  sent=(list card)  bind:m
     (do-arvo limit-wire [%iris %http-response (last-call 4)])
   ;<  backup=(list card)  bind:m  (respond (snag 0 (requests sent)) unavailable)
   =/  fallback  (snag 0 (requests backup))
   ;<  ~  bind:m  (ex-equal !>((model fallback)) !>('backup'))
+  ;<  ~  bind:m
+    (ex-equal !>((progress-of:observed 'harness.inference.fallback' backup)) !>(~[[48 & |]]))
   (ex-equal !>((is-last fallback)) !>(&))
 --

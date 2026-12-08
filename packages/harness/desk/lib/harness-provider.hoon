@@ -1014,11 +1014,20 @@
             =('response.failed' type)
             =('error' type)
         ==
+      =/  response  (fall (get:w event 'response') ~)
+      =/  details  (get:w response 'incomplete_details')
+      =/  reason  ?.(?=([~ %o *] details) ~ (get:w u.details 'reason'))
+      ::  A content filter's cut is a refusal. Its terminal is not a failure,
+      ::  so the refusal is what the request reports.
+      ?:  &(=('response.incomplete' type) =(`[%s 'content_filter'] reason))
+        collected(terminal `%stop, refused &)
+      ::  An incomplete response is cut off at its output limit when it names
+      ::  that limit or no reason at all; any other reason fails the request.
       =/  stop=stop-reason:h
         ?:  =('response.completed' type)  %stop
-        ?:  =('response.incomplete' type)  %length
+        ?.  =('response.incomplete' type)  %error
+        ?:  |(?=(?(~ [~ ~]) reason) =(`[%s 'max_output_tokens'] reason))  %length
         %error
-      =/  response  (fall (get:w event 'response') ~)
       =/  usage  (get:w response 'usage')
       =?  usage.collected  ?=([~ %o *] usage)
         [(num:w u.usage 'input_tokens') (num:w u.usage 'output_tokens')]

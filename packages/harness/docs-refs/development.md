@@ -403,6 +403,22 @@ fixture sent eight log requests and two span requests. Queuing a second
 message added one log request. At the default volume, `%logs` also starts a
 PostHog export for each of those log records.
 
+The records that describe how a conversation's turn went carry its progress:
+`harness.turn.completed`, `harness.turn.halted`, `harness.turn.cancelled`,
+`harness.inference.failed`, `harness.compaction.failed`,
+`harness.inference.fallback` and `harness.inference.images-refused`. `steps`
+counts the model answers since the latest admitted input, including the
+answer being recorded. `at_limit` is true past the step limit, or when the
+failed or cancelled request was the turn's last step. `scheduled` says whether
+the conversation is a schedule's run; false does not mean a person was
+waiting, since subagent, peer and quiet turns are unscheduled too. An input
+admitted while the last step's request is out starts a new count. Trace
+and delivery records (`harness.run.*`, `harness.model.attempt`,
+`harness.tool.execution`, `harness.schedule.started`, `harness.handoff`,
+`harness.delivery`) and spans do not carry these fields. A completed turn's
+`stop` is `stop`, or `length` for an answer cut off at its output limit with
+no tool calls.
+
 The health fixture uses a second ship to send messages and exercises scheduled
 prompts, intentional silence and an execution failure. It queues a second DM
 behind a held model response and suspends the Messenger hand to check that a

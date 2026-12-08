@@ -5888,6 +5888,7 @@
     ?:  =(%turn kind)  view(config config)
     ?~  lcm-plan.view  view(config config)
     (request:lcm-context view u.lcm-plan.view config)
+  =/  progress  (turn-progress sid log.session `req)
   =/  request-id  next-req.session
   =.  next-req.session  +(request-id)
   =^  cards  session
@@ -5896,10 +5897,12 @@
     %+  snoc  cards
     %:  tell:observe
       bowl  sid  %warn  'harness.inference.fallback'
-      :~  ['request' (numb:enjs:format req)]
-          ['next_request' (numb:enjs:format request-id)]
-          ['provider' %s (provider-for-url:hp url.config)]
-      ==
+      %+  weld
+        :~  ['request' (numb:enjs:format req)]
+            ['next_request' (numb:enjs:format request-id)]
+            ['provider' %s (provider-for-url:hp url.config)]
+        ==
+      (progress:observe progress)
     ==
   =/  checkpoint  (sham log.session)
   =?  cards  =(%compaction kind)
@@ -5921,6 +5924,7 @@
   ^-  [cards=(list card) =session:h routed=?]
   =/  view  (memory-view sid (replay log.session))
   =/  config  (active:routing view req)
+  =/  progress  (turn-progress sid log.session `req)
   =/  request-id  next-req.session
   =^  cards  session  (issue-llm sid session %turn view(config config) (turn-reference sid))
   ::  A retry that was stopped has no request or route of its own.
@@ -5931,10 +5935,12 @@
   :_  cards
   %:  tell:observe
     bowl  sid  %warn  'harness.inference.images-refused'
-    :~  ['request' (numb:enjs:format req)]
-        ['next_request' ?~(routed ~ (numb:enjs:format request-id))]
-        ['provider' %s (provider-for-url:hp url:(fall routed config))]
-    ==
+    %+  weld
+      :~  ['request' (numb:enjs:format req)]
+          ['next_request' ?~(routed ~ (numb:enjs:format request-id))]
+          ['provider' %s (provider-for-url:hp url:(fall routed config))]
+      ==
+    (progress:observe progress)
   ==
 ++  provider-key
   |=  provider=@t
@@ -6376,25 +6382,11 @@
     %:  event:observe  bowl  sid  i.events  log.session  trace-resolver
       |.
       ::  An answer being recorded counts itself as a step.
-      =/  steps  (steps-since-input:hl [i.events log.session])
-      ::  A last step that failed or was cancelled has no answer to count, so
-      ::  its record is at the limit when the request it ends was the last step.
-      =/  ended=(unit @ud)
-        ?+  -.i.events  ~
-          %llm-failed  `req.i.events
-          %cancelled   req.i.events
-        ==
-      =/  kind=(unit request-kind:h)
-        ?~  ended  ~
-        =/  log  log.session
-        |-  ^-  (unit request-kind:h)
-        ?~  log  ~
-        ?:  ?=(?(%input-received %input-admitted) -.i.log)  ~
-        ?:  &(?=(%llm-requested -.i.log) =(u.ended req.i.log))  `kind.i.log
-        $(log t.log)
-      :+  steps
-        |((gth steps max-steps:hl) &(=(`%turn kind) =(max-steps:hl steps)))
-      ?=(^ (for-session:schedule-lib schedules sid))
+      %^  turn-progress  sid  [i.events log.session]
+      ?+  -.i.events  ~
+        %llm-failed  `req.i.events
+        %cancelled   req.i.events
+      ==
     ==
   =.  reversed  (weld told reversed)
   %=  $
@@ -6406,6 +6398,26 @@
           %harness-update  !>(`update:h`[%event sid i.events])
       ==
   ==
+::  +turn-progress: what a record about .sid says of its turn, from .log,
+::  newest first: the model answers since the latest admitted input, whether
+::  they passed the step limit, and whether .sid is a schedule's run. A last
+::  step that failed or was cancelled has no answer to count, so a record of
+::  the request .ended is at the limit when that request was the last step.
+::
+++  turn-progress
+  |=  [sid=session-id:h log=(list event:h) ended=(unit @ud)]
+  ^-  [steps=@ud at-limit=? scheduled=?]
+  =/  steps  (steps-since-input:hl log)
+  =/  kind=(unit request-kind:h)
+    ?~  ended  ~
+    |-  ^-  (unit request-kind:h)
+    ?~  log  ~
+    ?:  ?=(?(%input-received %input-admitted) -.i.log)  ~
+    ?:  &(?=(%llm-requested -.i.log) =(u.ended req.i.log))  `kind.i.log
+    $(log t.log)
+  :+  steps
+    |((gth steps max-steps:hl) &(=(`%turn kind) =(max-steps:hl steps)))
+  ?=(^ (for-session:schedule-lib schedules sid))
 ::  +input-event: stamp the common admission envelope at the boundary. The
 ::  identifier is stable data in the event, not an index inferred by a client.
 ::
