@@ -20,16 +20,16 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
+import { BlurTint, BlurView } from 'expo-blur';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  Easing,
   makeMutable,
   runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScrollView, View, XStack, YStack, useTheme } from 'tamagui';
@@ -50,12 +50,19 @@ import { HoldMenu } from './HoldMenu';
 import { ListItem } from './ListItem';
 import SystemNotices from './SystemNotices';
 
-const PANEL_MAX_WIDTH = 336;
-const PANEL_WIDTH_RATIO = 0.84;
+// Narrow enough that the screen's back button stays clear of the panel's edge.
+const PANEL_MAX_WIDTH = 312;
+const PANEL_WIDTH_RATIO = 0.78;
 const PANEL_RADIUS = 32;
 const PANEL_EDGE = 20;
 const ROW_EDGE = 10;
-const TRANSITION_MS = 240;
+// A spring that settles without overshoot, and starts at the finger's speed
+// when a drag lets go, as iOS sheets do.
+const PANEL_SPRING = {
+  duration: 380,
+  dampingRatio: 1,
+  overshootClamping: true,
+} as const;
 
 // A swipe in a channel opens the panel, which is its own screen, and the
 // finger keeps moving it until it lifts. The two share these.
@@ -141,37 +148,39 @@ export function ProjectPanelFrame({
   const { width: windowWidth } = useWindowDimensions();
   const width = panelWidth(windowWidth);
   const reduceMotion = useReducedMotion();
-  const duration = reduceMotion ? 0 : TRANSITION_MS;
   const theme = useTheme();
   const background = theme.background?.val;
   const isDark = useIsDarkMode();
   // 0 is closed and 1 is open.
   const progress = useSharedValue(0);
 
+  // `velocity` is in panel widths per second, positive toward open.
   const close = useCallback(
-    (then?: () => void) => {
+    (then?: () => void, velocity = 0) => {
       const finish = then ?? onClosed;
-      progress.value = withTiming(
+      if (reduceMotion) {
+        progress.value = 0;
+        finish();
+        return;
+      }
+      progress.value = withSpring(
         0,
-        { duration, easing: Easing.in(Easing.cubic) },
+        { ...PANEL_SPRING, velocity },
         (finished) => {
           if (finished) runOnJS(finish)();
         }
       );
     },
-    [duration, onClosed, progress]
+    [onClosed, progress, reduceMotion]
   );
 
   // Opened by a button, it slides in by itself; opened by a swipe, it follows
   // the finger, then settles open or closed by where and how fast it let go.
   useEffect(() => {
     if (drag.phase.value === DRAG_IDLE) {
-      progress.value = withTiming(1, {
-        duration,
-        easing: Easing.out(Easing.cubic),
-      });
+      progress.value = reduceMotion ? 1 : withSpring(1, PANEL_SPRING);
     }
-  }, [duration, progress]);
+  }, [progress, reduceMotion]);
   useAnimatedReaction(
     () => [drag.phase.value, drag.translationX.value] as const,
     ([phase, translationX]) => {
@@ -189,17 +198,18 @@ export function ProjectPanelFrame({
         const velocityX = drag.velocityX.value;
         const flungOpen = velocityX < -600;
         const flungShut = velocityX > 600;
+        // A leftward fling opens, so the finger's speed carries over negated.
+        const velocity = -velocityX / width;
         if (flungOpen || (reached > 1 / 3 && !flungShut)) {
-          progress.value = withTiming(1, {
-            duration,
-            easing: Easing.out(Easing.cubic),
-          });
+          progress.value = reduceMotion
+            ? 1
+            : withSpring(1, { ...PANEL_SPRING, velocity });
         } else {
-          runOnJS(close)();
+          runOnJS(close)(undefined, velocity);
         }
       }
     },
-    [close, duration, width]
+    [close, reduceMotion, width]
   );
 
   const pan = Gesture.Pan()
@@ -209,10 +219,13 @@ export function ProjectPanelFrame({
       progress.value = Math.min(1, Math.max(0, 1 - translationX / width));
     })
     .onEnd(({ translationX, velocityX }) => {
+      const velocity = -velocityX / width;
       if (translationX > width / 3 || velocityX > 600) {
-        runOnJS(close)();
+        runOnJS(close)(undefined, velocity);
       } else {
-        progress.value = withTiming(1, { duration });
+        progress.value = reduceMotion
+          ? 1
+          : withSpring(1, { ...PANEL_SPRING, velocity });
       }
     });
 
@@ -226,10 +239,25 @@ export function ProjectPanelFrame({
   return (
     <View flex={1} testID="ProjectPanel">
       <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
+        {/* Fading a blur by opacity, as the app's other iOS overlays do;
+            elsewhere the dim alone sets the panel apart. */}
+        {Platform.OS === 'ios' ? (
+          <BlurView
+            style={StyleSheet.absoluteFill}
+            intensity={20}
+            tint={theme.overlayBlurTint?.val as BlurTint}
+          />
+        ) : null}
         <RNPressable
           style={[
             StyleSheet.absoluteFill,
-            isDark ? styles.scrimDark : styles.scrim,
+            Platform.OS === 'ios'
+              ? isDark
+                ? styles.scrimOverBlurDark
+                : styles.scrimOverBlur
+              : isDark
+                ? styles.scrimDark
+                : styles.scrim,
           ]}
           onPress={() => close()}
           accessibilityRole="button"
@@ -700,6 +728,13 @@ const styles = StyleSheet.create({
   // the same color over it would have no edge.
   scrimDark: {
     backgroundColor: 'rgba(0, 0, 0, 0.4)',
+  },
+  // On iOS a blur sits under the dim, so the dim can be lighter.
+  scrimOverBlur: {
+    backgroundColor: 'rgba(26, 24, 24, 0.06)',
+  },
+  scrimOverBlurDark: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
   },
   panel: {
     position: 'absolute',
