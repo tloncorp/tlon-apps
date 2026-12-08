@@ -211,8 +211,7 @@
     ::  choice leaves is checked whether or not it changes.
     =/  resulting  ?:(qualified provider (provider-for-url:hp url.config))
     ?:  &(|(zdr.config zdr.defaults) !=('openrouter' resulting))
-      =/  refusal  'Zero data retention routing requires OpenRouter.'
-      [~ ?.(on-openrouter refusal (rap 3 refusal ' ' hint ~))]
+      [~ ?.(on-openrouter zdr-refusal (rap 3 zdr-refusal ' ' hint ~))]
     =?  config  switch  (provider-config provider config defaults has-credential)
     ?:  &(switch !(has-credential (credential-for-config:auth config)))
       =/  refusal  (cat 3 'Connect this provider before selecting its model: ' provider)
@@ -225,6 +224,7 @@
     [`own.view(model `(model-of:hl config)) (cat 3 'Model set to: ' (model-label config))]
   ==
 ++  listable  `(list @t)`~['anthropic' 'openai' 'openrouter' 'xai']
+++  zdr-refusal  'Zero data retention routing requires OpenRouter.'
 ++  models-usage  'Usage: /models [provider] [page|all]'
 ::  A provider is connected if either its API key or its subscription is.
 ++  connected
@@ -273,6 +273,8 @@
   ?.  (lien listable |=(name=@t =(name provider)))
     :-  %|
     (rap 3 'Unknown provider: ' provider '. Send /models to see the connected providers.' ~)
+  ::  Every line of the list is a model /model would select.
+  ?:  &(|(zdr.config zdr.defaults) !=('openrouter' provider))  [%| zdr-refusal]
   =/  credential
     (credential-for-config:auth (provider-config provider config defaults has-credential))
   ?.  &((connected provider has-credential) (has-credential credential))

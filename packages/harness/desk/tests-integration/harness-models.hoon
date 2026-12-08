@@ -533,6 +533,30 @@
   %:  ex-at-once  'source'  'alice'  'a'  '/models openai'
     'openai is not connected. Send /models to see the connected providers.'
   ==
+::  Zero data retention keeps /model on OpenRouter, so another provider's
+::  list is refused the same way, whether the default or the conversation's
+::  own settings ask for it.
+::
+++  test-with-zero-data-retention-only-openrouter-is-listed
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  =.  zdr.defaults.saved  &
+  ;<  ~  bind:m  (start saved)
+  ;<  ~  bind:m  (ex-at-once 'source' 'alice' 'a' '/models openai' zdr-refusal:command)
+  ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'b' '/models openrouter')
+  ;<  r=http-card:renew  bind:m  (one asked)
+  (ex-equal !>((starts url.request.r 'https://openrouter.ai/')) !>(&))
+++  test-the-conversations-own-zero-data-retention-refuses-the-list
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  =.  sessions.saved
+    (~(put by sessions.saved) 'source' (idle defaults.saved(zdr &)))
+  ;<  ~  bind:m  (start saved)
+  (ex-at-once 'source' 'alice' 'a' '/models openai' zdr-refusal:command)
 ::
 ::  Listing a provider's models through a hand
 ::

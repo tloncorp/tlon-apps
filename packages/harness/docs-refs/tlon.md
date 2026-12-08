@@ -465,7 +465,8 @@ including one whose model was set with `/model`. `/status` and `/model` show
 whether the next request uses it: `off`, `on (default)`, `on (this
 conversation)` or `on` when both ask for it. While it is on, `/model <id>`
 and `/model <provider>/<id>` refuse a model whose provider, the current one or
-the one named, is not OpenRouter, and a
+the one named, is not OpenRouter, `/models <provider>` refuses to list
+another provider's models, and a
 conversation whose model is on another provider gets a reply saying that its
 model cannot use zero data retention, and that the owner can switch the
 conversation's model with `/model` or change the privacy setting. When
