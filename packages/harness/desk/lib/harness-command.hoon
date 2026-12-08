@@ -199,7 +199,7 @@
     =/  model
       ?~  slash  arg.parsed
       ?:(qualified (crip (slag +(u.slash) chars)) arg.parsed)
-    ?:  |(=('' model) (gth (met 3 model) 256) (lien chars whitespace))
+    ?.  (selectable model)
       [~ 'Usage: /model <model-id>, /model <provider>/<model-id> or /model default']
     =/  switch  &(qualified !=(provider (provider-for-url:hp url.config)))
     =/  on-openrouter  =('openrouter' (provider-for-url:hp url.config))
@@ -224,6 +224,11 @@
     [`own.view(model `(model-of:hl config)) (cat 3 'Model set to: ' (model-label config))]
   ==
 ++  listable  `(list @t)`~['anthropic' 'openai' 'openrouter' 'xai']
+::  A model id /model takes: one word of at most 256 bytes.
+++  selectable
+  |=  id=@t
+  ^-  ?
+  !|(=('' id) (gth (met 3 id) 256) (lien (trip id) whitespace))
 ++  zdr-refusal  'Zero data retention routing requires OpenRouter.'
 ++  models-usage  'Usage: /models [provider] [page|all]'
 ::  A provider is connected if either its API key or its subscription is.
@@ -295,11 +300,13 @@
   ?.  (whitespace i.chars)  $(chars t.chars, word [i.chars word])
   $(chars t.chars, word ~, words ?~(word words [(crip (flop word)) words]))
 ::  One page of a catalog's language models, sorted by id, or all of them
-::  for page 0. Each line is what /model takes to select the model.
+::  for page 0. Each line is what /model takes to select the model, so an
+::  id it would not take is left out.
 ++  models-page-size  20
 ++  models-reply
   |=  [provider=@t page=@ud ids=(list @t)]
   ^-  @t
+  =.  ids  (skim ids selectable)
   ?~  ids  (cat 3 provider ' lists no models.')
   =/  lines
     %+  turn  (sort ids aor)

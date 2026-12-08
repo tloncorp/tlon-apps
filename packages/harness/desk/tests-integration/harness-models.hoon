@@ -596,6 +596,20 @@
   ?>  ?=(^ observation)
   ;<  ~  bind:m  (ex-equal !>(binding.u.observation) !>('source'))
   (ex-equal !>((starts event.u.observation 'models/')) !>(&))
+::  Ids the provider returns are text it controls. One /model would not take,
+::  empty, with whitespace or over 256 bytes, is left out rather than offered.
+::
+++  test-an-id-model-would-not-take-is-left-out
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  long  (rap 3 (reap 257 'x'))
+  ;<  ~  bind:m  (start fixture)
+  ;<  got=[reply=(unit @t) saved=current-state cards=(list card)]  bind:m
+    %:  listing  'source'  'alice'  'ask'  '/models openai'
+      (rows ~['gpt-b' '' 'two words' 'with\0anewline' long 'gpt-a'])
+    ==
+  (ex-equal !>(reply.got) !>(`(lines ~['Models from openai:' 'openai/gpt-a' 'openai/gpt-b'])))
 ::  Each line is the string to send to /model: OpenRouter's keep their
 ::  vendor.
 ::
