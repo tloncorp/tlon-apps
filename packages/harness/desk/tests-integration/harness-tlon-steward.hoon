@@ -1,7 +1,7 @@
 ::  Steward's owner and gateway lease do not depend on Lens sync. Steward is
 ::  answered by the fixture's scries; its pokes stay in the fixture.
 /-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, hosted=harness-hosted,
-    steward, steward-gateway, sa=steward-automation
+    steward, steward-gateway, sa=steward-automation, l=logs
 /+  *test-agent
 /=  adapter  /app/harness-tlon
 |%
@@ -37,6 +37,24 @@
 ++  scries
   |=  running=?
   (leased running ~)
+::  A rejected receipt records one local failure. The peer's tang can
+::  contain its private display or original payload.
+++  test-presence-receipt-acks-log-only-a-sanitized-refusal
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~bus | &)
+  ;<  before=vase  bind:m  get-save
+  ;<  ok=(list card)  bind:m  (do-agent /lens/presence [~bus %steward] [%poke-ack ~])
+  ;<  ~  bind:m  (ex-equal !>(ok) !>(~))
+  ;<  caz=(list card)  bind:m
+    (do-agent /lens/presence [~bus %steward] [%poke-ack `~[leaf+"private display from peer"]])
+  =/  event=log-event:l  [%fail %warn ~['Steward rejected Harness presence history'] ~]
+  =/  record=a-log:l  [%log event ~[['src' %s '~bus'] ['event' %s 'Lens Presence Receipt Nacked']]]
+  =/  expected=card  [%pass /telemetry %agent [~zod %logs] %poke %log-action-1 !>(record)]
+  ;<  ~  bind:m  (ex-equal !>(caz) !>(~[expected]))
+  ;<  after=vase  bind:m  get-save
+  (ex-equal before after)
 ::  Steward's gateway status reports a lease until the time given, or down.
 ::
 ++  leased

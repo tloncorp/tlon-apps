@@ -722,6 +722,11 @@ private recipient for that episode and context on the local Tlon hand. A
 delayed acknowledgment after the episode closes or the owner changes can
 therefore have no transport receipt. Ordinary presence delivery continues.
 
+If the owner’s Lens history is empty, look for `Lens Presence Receipt Nacked`
+in the moon’s logs and check whether the owner trusts that moon. The sending
+agent records a refusal with the responding ship’s name and omits the remote
+error trace, which can contain the displayed text.
+
 ## Images and storage
 
 An image in an incoming message reaches the conversation as text,

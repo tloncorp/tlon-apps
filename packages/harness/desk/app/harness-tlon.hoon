@@ -32,7 +32,7 @@
 /+  story=harness-tlon-story, input=harness-tlon-input, authors=harness-tlon-author
 /+  attachment=harness-tlon-attachment
 /+  paths=harness-tlon-paths
-/+  observe=harness-observe
+/+  observe=harness-observe, logs
 /+  lens-codec=harness-tlon-lens, pulse=harness-tlon-presence-history
 /+  audience=harness-tlon-audience
 /+  workspace-context=harness-tlon-workspace-context
@@ -151,10 +151,13 @@
     ?:  =(/telemetry wire)  `this
     ::  An audit receipt never drives another presence refresh.
     ?:  =(/lens/presence wire)
-      ?^  err=?:(?=(%poke-ack -.sign) p.sign ~)
-        %-  (slog 'harness-tlon: Steward presence history refused' u.err)
-        `this
-      `this
+      ?.  ?=([%poke-ack ^] sign)  `this
+      ::  The remote tang can contain the original, private receipt.
+      =/  failed
+        %:  ~(fail logs bowl /telemetry)  %warn  ~['Steward rejected Harness presence history']  ~
+            ~[['event' %s 'Lens Presence Receipt Nacked']]
+        ==
+      [(dispatch:observe bowl ~[failed]) this]
     ::  These pokes' acks send nothing on, and a refusal is only logged. A
     ::  failed profile edit retries on the next adapter event. Steward's acks
     ::  must not send Steward anything: Gall hands back the owner's ack
