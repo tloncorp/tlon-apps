@@ -223,6 +223,17 @@
             (payload:hp v(zdr.config |, url.config 'https://api.openai.com/v1/responses') %turn ~)
           'provider'
   ==
+++  test-hosted-fallback-keeps-the-hosted-route-under-zdr
+  =/  cfg  builtin-config:policy
+  =.  cfg  cfg(zdr &, url basic-url:hp, fallbacks ~[['basic' 'backup']])
+  =/  keys  (my ~[['hosted-basic' 'included'] ['openrouter' 'personal']])
+  =/  fallback  (need (next:routing cfg keys ~))
+  ;:  weld
+      (expect-eq !>(basic-url:hp) !>(url.fallback))
+      (expect-eq !>('backup') !>(model.fallback))
+      (expect !>(zdr.fallback))
+      (expect-eq !>(~) !>((next:routing cfg (~(del by keys) 'hosted-basic') ~)))
+  ==
 ++  test-fallback-consumes-order-and-preserves-privacy-and-authority
   =/  cfg  builtin-config:policy
   =.  zdr.cfg  &

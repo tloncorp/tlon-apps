@@ -272,7 +272,8 @@
   =?  old  ?=(%2 -.old)  (state-2-to-3 old)
   =?  old  ?=(%3 -.old)  (state-3-to-4 old)
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
-  ?>  ?=(%5 -.old)
+  =?  old  ?=(%5 -.old)  [%6 ~ +.old]
+  ?>  ?=(%6 -.old)
   (migrate-memory-prefixes old)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.

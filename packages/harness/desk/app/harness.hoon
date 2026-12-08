@@ -3306,7 +3306,7 @@
       =/  attempted
         %-  mule
         |.
-        (apply:hosted-settings defaults provider-keys args.request)
+        (apply:hosted-settings defaults provider-keys basic-preset args.request)
       ?:  ?=(%| -.attempted)
         [~[(reply (error:hosted-auth 400 'Invalid model settings.'))] state]
       =/  result  p.attempted
@@ -3355,13 +3355,15 @@
           !model-defaults-set
         ==
       =/  zone  (timezone:hosted-provision owner-timezone args.request)
-      [config.out keys.out zone]
+      [out zone]
     ?:  ?=(%| -.attempted)
       [~[(reply (error:hosted-auth 400 'Invalid provisioning settings.'))] state]
-    =.  defaults  -.p.attempted
+    =/  out  -.p.attempted
+    =.  defaults  config.out
     =.  model-defaults-set  &
-    =.  provider-keys  +<.p.attempted
-    =.  owner-timezone  +>.p.attempted
+    =.  provider-keys  keys.out
+    =?  basic-preset  ?=(^ preset.out)  preset.out
+    =.  owner-timezone  +.p.attempted
     :*  %+  snoc
           refresh-model-contexts
         (reply (envelope:hosted-auth 200 (pairs:enjs:format ~[['ready' %b &]])))
@@ -4244,6 +4246,8 @@
   =/  provider=@t  (fall (acp-param-string:wire-codec params 'provider') 'openrouter')
   ?~  key
     (acp-fail rpc '-32602' 'Expected key')
+  ?:  |(=('basic' provider) =('hosted-basic' provider))
+    (acp-fail rpc '-32602' 'Hosting manages the Tlon Default credential')
   =.  provider-keys  (put-key:auth provider-keys provider u.key)
   =?  provider-keys  =('openai-device' provider)
     =/  refresh  (acp-param-string:wire-codec params 'refreshToken')
@@ -4289,6 +4293,10 @@
   =/  url  (acp-param-string:wire-codec params 'url')
   ?.  &(?=(^ provider) ?=(^ url))
     (acp-fail rpc '-32602' 'Expected provider and url')
+  ?:  ?|  =('hosted-basic' u.provider)
+          &(=('basic' u.provider) !=((endpoint:model-context 'basic') `u.url))
+      ==
+    (acp-fail rpc '-32602' 'Invalid Tlon Default catalog route')
   =/  request=@ud  next-model-request
   =.  next-model-request  +(next-model-request)
   =.  model-requests
@@ -6111,11 +6119,11 @@
   ::  A blank session key uses the agent's configured provider credential.
   ::
   =/  credential=@t
-    ?:  !=('' key.config.view)  key.config.view
+    ?:  &(!=(basic-url:hp url.config.view) !=('' key.config.view))  key.config.view
     (provider-key (credential-for-config:auth config.view))
   =/  =request:http
     :*  %'POST'
-        url.config.view
+        (wire-url:hp url.config.view)
         :*  ['content-type' 'application/json']
             (request-headers:auth provider-keys config.view credential)
         ==

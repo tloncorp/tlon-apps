@@ -13,7 +13,7 @@
     %anthropic-device  `'https://api.anthropic.com/v1/models?limit=1000'
     %xai  `'https://api.x.ai/v1/models'
     %xai-device  `xai-models:auth
-    %openrouter  `'https://openrouter.ai/api/v1/models'
+    ?(%basic %openrouter)  `'https://openrouter.ai/api/v1/models'
   ==
 ++  identity
   |=  [keys=(map @t @t) credential=@t]

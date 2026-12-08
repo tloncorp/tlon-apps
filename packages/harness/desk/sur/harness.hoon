@@ -99,6 +99,7 @@
   ==
 +$  prompts  (map prompt-name @t)
 +$  model-choice  [provider=@t model=@t]
++$  hosted-preset  [primary=@t fallbacks=(list model-choice)]
 +$  model-contexts  (map @t [identity=@uvH windows=(map @t @ud)])
 ::  Remote, stateless Streamable HTTP MCP server. Headers are held in
 ::  agent state and copied only onto requests to this exact endpoint.

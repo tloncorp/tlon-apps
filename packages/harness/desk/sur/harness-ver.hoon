@@ -885,4 +885,11 @@
       ==
     --
   --
+++  v5
+  |%
+  ++  h
+    |%
+    +$  hosted-preset  [primary=@t fallbacks=(list model-choice:h:v1)]
+    --
+  --
 --

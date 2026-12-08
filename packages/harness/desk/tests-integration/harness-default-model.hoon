@@ -1,7 +1,7 @@
 ::  A session without model settings of its own uses the defaults' at each
 ::  request; one with them keeps them. The full head runs against fixture
 ::  Iris responses; emitted requests are inspected, never delivered.
-/-  h=harness, *harness-store, renew=harness-oauth, ac=acp
+/-  h=harness, *harness-store, renew=harness-oauth, ac=acp, hosted=harness-hosted
 /+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json
 /=  head  /app/harness
 |%
@@ -157,6 +157,35 @@
   ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('second'))
   ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('second-backup'))
   (ex-equal !>((get:j (body primary) 'provider')) !>(zdr-routing))
+::
+++  provision-basic
+  |=  model=@t
+  =/  preset
+    %-  pairs:enjs:format
+    :~  ['providerKeys' (pairs:enjs:format ~[['basic' %s 'included'] ['openrouter' %s 'personal']])]
+        ['primary' (pairs:enjs:format ~[['provider' %s 'basic'] ['model' %s model]])]
+        ['fallbacks' %a ~[(pairs:enjs:format ~[['provider' %s 'basic'] ['model' %s 'backup']])]]
+    ==
+  (do-poke %harness-hosted !>(`request:hosted`['fixture' 'provision' preset]))
+++  test-hosted-default-rotates-and-uses-the-included-key-for-both-attempts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  *  bind:m  (provision-basic 'first')
+  ;<  *  bind:m  (do-load head ~)
+  ;<  *  bind:m  (provision-basic 'rotated')
+  ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
+  ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('rotated'))
+  ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('backup'))
+  %+  ex-equal
+    !>  %+  levy  `(list http-card:renew)`~[primary backup]
+        |=  c=http-card:renew
+        ?&  =(url.request.c 'https://openrouter.ai/api/v1/chat/completions')
+            %+  lien  header-list.request.c
+            |=([name=@t value=@t] &(=('authorization' name) =('Bearer included' value)))
+        ==
+  !>(&)
 ::
 ++  test-an-unpinned-session-keeps-its-own-instructions-and-tools
   %-  eval-mare

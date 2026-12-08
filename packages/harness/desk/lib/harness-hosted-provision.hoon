@@ -7,24 +7,34 @@
   |=  $:  config=config:h  keys=(map @t @t)  servers=(map mcp-server-id:h mcp-server:h)  args=json
           initialize=?
       ==
-  ^-  [config=config:h keys=(map @t @t)]
+  ^-  [config=config:h keys=(map @t @t) preset=(unit hosted-preset:h)]
   =/  supplied  (need (get:j args 'providerKeys'))
   =/  primary  (get:j args 'primary')
-  =?  config  &(initialize ?=(^ primary))
-    =/  choice  (snag 0 (parse:routing [%a ~[u.primary]]))
+  =/  choice  (bind primary |=(entry=json (snag 0 (parse:routing [%a ~[entry]]))))
+  =/  chain  (bind (get:j args 'fallbacks') parse:routing)
+  =/  preset=(unit hosted-preset:h)
+    ?~  choice  ~
+    ?.  =('basic' provider.u.choice)  ~
+    =/  fallbacks  (fall chain ~)
+    ?>  (levy fallbacks |=(entry=model-choice:h =('basic' provider.entry)))
+    `[model.u.choice fallbacks]
+  =.  config
+    ?^  preset
+      ?.  |(initialize =((endpoint:routing 'basic') url.config))  config
+      (select config(zdr |(initialize zdr.config)) u.preset)
+    ?.  initialize  config
+    =.  fallbacks.config  (fall chain fallbacks.config)
+    ?~  choice  config
     %*  .  config
-      url  (endpoint:routing provider.choice)
-      model  model.choice
-      zdr  =('openrouter' provider.choice)
+      url  (endpoint:routing provider.u.choice)
+      model  model.u.choice
+      zdr  =('openrouter' provider.u.choice)
       key  ''
       headers  ~
       max-context  fallback-context:policy
     ==
-  =/  fallbacks  (get:j args 'fallbacks')
-  =?  config  &(initialize ?=(^ fallbacks))
-    config(fallbacks (parse:routing u.fallbacks))
   ?>  ?=(%o -.supplied)
-  =/  names=(list @t)  ~['openai' 'anthropic' 'xai' 'openrouter' 'brave']
+  =/  names=(list @t)  ~['openai' 'anthropic' 'xai' 'openrouter' 'basic' 'brave']
   =/  valid
     %+  levy  ~(tap by p.supplied)
     |=  [name=@t value=json]
@@ -49,7 +59,21 @@
     |=  id=@t
     `tool-grant:h`[%mcp id]
   =.  tools.config  ~(tap in (~(uni in (silt tools.config)) (silt grants)))
-  [config keys]
+  [config keys preset]
+++  select
+  |=  [config=config:h preset=hosted-preset:h]
+  ^-  config:h
+  =/  url  (endpoint:routing 'basic')
+  %*  .  config
+    url  url
+    model  primary.preset
+    fallbacks  fallbacks.preset
+    key  ''
+    headers  ~
+    max-context
+      ?:  &(=(url url.config) =(primary.preset model.config))  max-context.config
+      fallback-context:policy
+  ==
 ::  Initialize the owner timezone once; re-provisioning preserves owner choices.
 ++  timezone
   |=  [current=(unit @t) args=json]

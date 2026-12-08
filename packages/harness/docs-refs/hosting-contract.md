@@ -34,11 +34,21 @@ replacing owner settings requires an explicit operation.
 `primary` and `fallbacks` model defaults, and an optional IANA `timezone`
 default (for example `America/Los_Angeles` or `UTC`). `primary` is a
 `{provider, model}` object; `fallbacks` is an ordered list of those objects.
-The primary selects an API-key provider endpoint. OpenRouter defaults enable
-zero-data-retention routing for the primary and fallback chain. Model defaults
-apply only before defaults are initialized. Successful owner model changes
-through `hosted-settings` also mark defaults initialized, so provisioning and
-restarts preserve that choice. `timezone` initializes the owner timezone only
+When the capabilities response includes `tlonDefault: true`, send the included credential
+as `providerKeys.basic` and the personal OpenRouter credential as
+`providerKeys.openrouter`. To publish the managed preset, send `basic` as the
+provider for its primary and each fallback, with the actual OpenRouter model
+IDs. Both routes support zero data retention.
+
+A new ship uses the provisioned primary. A ship following Tlon Default takes
+the current preset on provisioning. A ship with an explicit selection keeps
+that selection, even when its model matches the preset. An owner can switch
+back by writing `provider: "basic"`, `model: "default"`, and `auth: "basic"`
+to `hosted-settings` with the current revision. The settings response reports
+`basicAvailable` and the resolved `defaultModels`. The host manages the
+included key separately from the owner’s editable API keys.
+
+`timezone` initializes the owner timezone only
 while it is unset, so re-provisioning never overwrites an owner choice; invalid
 timezone names fail provisioning with status 400. Credential snapshots continue
 to update platform-owned slots independently. After `%harness` accepts the

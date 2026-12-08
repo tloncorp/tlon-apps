@@ -16,10 +16,11 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-4 with corpus records holding
-::  tool names and conversations holding per-scope stats.
 ++  populated
   ^-  current-state
+  [%6 `['primary' ~[['basic' 'backup']]] +:head-5]
+++  head-5
+  ^-  state-5
   =/  p=state-4  head-4
   =/  scopes=(map scope:cp conversation:cp)
     %-  ~(run by scopes.corpus.p)
@@ -422,7 +423,7 @@
   =/  e  expected-current
   =/  migrated  (migrate-corpus:storage corpus:head-4)
   =.  scopes.migrated  (~(run by scopes.migrated) upgrade-conversation)
-  e(corpus migrated)
+  e(corpus migrated, basic-preset ~)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
 ++  expected-0
@@ -478,6 +479,9 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-5-upgrade-preserves-saved-selections
+  =/  expected  expected-current
+  (expect-reload !>(head-5) expected(basic-preset ~))
 ++  test-state-4-upgrade-migrates-corpus-and-keeps-every-field
   (expect-reload !>(head-4) expected-4)
 ++  test-state-3-upgrade-drops-run-js-jobs-limits-and-code-grants-and-keeps-every-field
