@@ -1240,8 +1240,10 @@ approval commands above, with these differences.
   there as a message's author would: it is the owner, is on a ship-wide list,
   has a grant for the place, or reads a channel that answers every reader,
   and in a channel a reactor other than an owner needs native read
-  permission; a channel with replies
-  off answers nobody. A ship without access starts nothing, records no
+  permission. In a channel with replies off a reaction is no mention: it
+  starts a turn only from the owner where the owner is heard there without
+  one (below), and from nobody while the switch is off or the channel is
+  muted. A ship without access starts nothing, records no
   `permission-denied` entry and opens no approval request. The reaction must
   be newer than a message's cutoffs there, judged by when Activity added it;
   the ten-minute limit on messages heard without a mention does not apply,

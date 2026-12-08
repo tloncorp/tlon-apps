@@ -356,6 +356,13 @@
   ::  A DM's partner must be the reactor, not an asserted third party.
   ?:  &(?=(%dm -.to.u.item) !=(who.to.u.item actor.u.item))  ~
   ?~  (destination-grants our policy actor.u.item to.u.item ~ owner-test)  ~
+  ::  A reaction is no mention, so in an %off channel it is heard only from
+  ::  an owner heard there without one.
+  ?:  ?&  ?=(%channel -.to.u.item)
+          =(%off response:(channel-rule policy nest.to.u.item))
+          !(owner-channel our policy nest.to.u.item owner-test)
+      ==
+    ~
   item
 ::  +reaction-id: the hand's name for one reaction, added at .at
 ::
