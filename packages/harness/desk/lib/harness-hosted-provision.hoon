@@ -1,13 +1,13 @@
 ::  A complete platform key snapshot replaces only platform-owned slots.
 /-  h=harness
 /+  ht=harness-tools, j=harness-workspace-json, routing=harness-model-routing,
-    policy=harness-defaults, tz=harness-timezone, hj=harness-json
+    policy=harness-defaults, tz=harness-timezone
 |%
 ++  apply
   |=  $:  config=config:h  keys=(map @t @t)  servers=(map mcp-server-id:h mcp-server:h)  args=json
           initialize=?
       ==
-  ^-  [config=config:h keys=(map @t @t) servers=(map mcp-server-id:h mcp-server:h)]
+  ^-  [config=config:h keys=(map @t @t)]
   =/  supplied  (need (get:j args 'providerKeys'))
   =/  primary  (get:j args 'primary')
   =?  config  &(initialize ?=(^ primary))
@@ -44,17 +44,12 @@
     ?~  value  $(remaining t.remaining, keys (~(del by keys) slot))
     ?>  ?=(%s -.u.value)
     $(remaining t.remaining, keys (~(put by keys) slot p.u.value))
-  =/  inspector  (get:j args 'docInspector')
-  =?  servers  ?=(^ inspector)
-    =/  entry  (json-mcp-server:hj u.inspector)
-    ?>  =('doc-inspector' id.entry)
-    (~(put by servers) id.entry server.entry)
   =/  grants
     %+  turn  (enabled-mcp:ht servers)
     |=  id=@t
     `tool-grant:h`[%mcp id]
   =.  tools.config  ~(tap in (~(uni in (silt tools.config)) (silt grants)))
-  [config keys servers]
+  [config keys]
 ::  Initialize the owner timezone once; re-provisioning preserves owner choices.
 ++  timezone
   |=  [current=(unit @t) args=json]

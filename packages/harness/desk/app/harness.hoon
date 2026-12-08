@@ -3355,15 +3355,13 @@
           !model-defaults-set
         ==
       =/  zone  (timezone:hosted-provision owner-timezone args.request)
-      [out zone]
+      [config.out keys.out zone]
     ?:  ?=(%| -.attempted)
       [~[(reply (error:hosted-auth 400 'Invalid provisioning settings.'))] state]
-    =/  out  -.p.attempted
-    =.  defaults  config.out
+    =.  defaults  -.p.attempted
     =.  model-defaults-set  &
-    =.  provider-keys  keys.out
-    =.  mcp-servers  servers.out
-    =.  owner-timezone  +.p.attempted
+    =.  provider-keys  +<.p.attempted
+    =.  owner-timezone  +>.p.attempted
     :*  %+  snoc
           refresh-model-contexts
         (reply (envelope:hosted-auth 200 (pairs:enjs:format ~[['ready' %b &]])))
