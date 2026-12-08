@@ -1190,6 +1190,21 @@
     `[(address:policy-lib [%dm p.act ~]) (story-to-text:story content.essay.q.q.act)]
   =/  act  ;;([%channel =nest:dv %post %add [=memo:v9:dv *]] q.q.cage)
   `[(address:policy-lib [%channel nest.act ~]) (story-to-text:story content.memo.act)]
+::  Whether a reply to an approval command in a DM mentions a ship.
+::
+++  mentions
+  |=  caz=(list card)
+  ^-  ?
+  %+  lien  caz
+  |=  c=card
+  ?.  ?=([%pass [%approval-reply @ ~] %agent * %poke %chat-dm-action-2 *] c)  |
+  =/  act  !<(action:dm:v7:cv q.cage.task.q.c)
+  ?.  ?=(%add -.q.q.act)  |
+  %+  lien  content.essay.q.q.act
+  |=  =verse:v9:dv
+  ?&  ?=(%inline -.verse)
+      (lien p.verse |=(=inline:v9:dv ?=([%ship *] inline)))
+  ==
 ::  The native blocks or unblocks, by .mark, asked of %chat: their wires and
 ::  ships
 ::
@@ -3049,8 +3064,7 @@
     %+  ex-equal  !>((turn ~(val by jobs.s) |=(=job:t actor.input.job)))
     !>(`(list @p)`~[~nec])
   (ex-equal !>((kinds s 'permission-denied')) !>(1))
-::  The owner's approval commands in a channel, /revoke included, are each
-::  an ordinary message, admitted as a turn.
+::  The owner's approval commands in a channel, /revoke included, are each an ordinary message, admitted as a turn.
 ::
 ++  test-the-owners-approval-commands-in-a-channel-are-ordinary-messages
   %-  eval-mare
@@ -3808,4 +3822,183 @@
     ==
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~dev])))
   (ex-equal !>((admitted s)) !>(`(list [@p destination:t @t])`~))
+::
+::  /owner-listen: in the owner's DM, the owner reads and sets the switch
+::  and a channel's mute
+::
+++  owned-nest  `nest:dv`[%chat ~nec %home]
+++  bot-nest  `nest:dv`[%chat ~zod %own]
+::  The switch is read, turned off and read again; each reply goes to the
+::  owner's DM and no turn starts.
+::
+++  test-owner-listen-all-sets-the-switch-and-answers-in-the-owners-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) s=state-10:t]  bind:m
+    %^  admit  fixture  later
+    :~  [told (said ~nec '/owner-listen all' told)]
+        [(add told ~s1) (said ~nec '/owner-listen ALL off' (add told ~s1))]
+        [(add told ~s2) (said ~nec '/owner-listen all' (add told ~s2))]
+    ==
+  ;<  ~  bind:m  (ex-equal !>(owner-listen.policy.s) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(policy.s) !>(%*(. policy:fixture owner-listen |)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((answered caz))
+    !>  ^-  (list [@t @t])
+    :~  ['dm/~nec' 'Global owner-listen: on.']
+        ['dm/~nec' 'Global owner-listen is now off.']
+        ['dm/~nec' 'Global owner-listen: off.']
+    ==
+  ;<  ~  bind:m  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
+  (ex-equal !>((turned caz)) !>(|))
+::  Channels are muted, listed and turned back on whoever hosts them: an
+::  owner's, the bot's own and ~lux's.
+::
+++  test-owner-listen-mutes-and-unmutes-a-channel
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) s=state-10:t]  bind:m
+    %^  admit  fixture  later
+    :~  [told (said ~nec '/owner-listen chat/~nec/home off' told)]
+        [(add told ~s1) (said ~nec '/owner-listen chat/~zod/own Off' (add told ~s1))]
+        [(add told ~s2) (said ~nec '/owner-listen all' (add told ~s2))]
+        [(add told ~s3) (said ~nec '/owner-listen chat/~nec/home on' (add told ~s3))]
+        [(add told ~s4) (said ~nec '/owner-listen chat/~zod/own' (add told ~s4))]
+        [(add told ~s5) (said ~nec '/owner-listen chat/~lux/test off' (add told ~s5))]
+        [(add told ~s6) (said ~nec '/owner-listen chat/~lux/test on' (add told ~s6))]
+    ==
+  ;<  ~  bind:m  (ex-equal !>(muted.policy.s) !>((silt ~[bot-nest])))
+  ;<  ~  bind:m  (ex-equal !>(owner-listen.policy.s) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((answered caz))
+    !>  ^-  (list [@t @t])
+    :~  ['dm/~nec' 'Owner-listen is off in chat/~nec/home.']
+        ['dm/~nec' 'Owner-listen is off in chat/~zod/own.']
+        ['dm/~nec' 'Global owner-listen: on.\0aOff in:\0a• chat/~nec/home\0a• chat/~zod/own']
+        ['dm/~nec' 'Owner-listen is on in chat/~nec/home.']
+        ['dm/~nec' 'Owner-listen is off in chat/~zod/own.']
+        ['dm/~nec' 'Owner-listen is off in chat/~lux/test.']
+        ['dm/~nec' 'Owner-listen is on in chat/~lux/test.']
+    ==
+  ::  A host inside a nest stays text, as /owner-listen reads it back.
+  ;<  ~  bind:m  (ex-equal !>((mentions caz)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
+  (ex-equal !>((turned caz)) !>(|))
+::  With the switch off, turning a muted channel on changes nothing, and
+::  the reply says the switch is off and how to turn it on.
+::
+++  test-a-channel-turned-on-while-the-switch-is-off-stays-muted-and-says-so
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  =.  owner-listen.policy.saved  |
+  =.  muted.policy.saved  (silt ~[owned-nest])
+  ;<  [caz=(list card) s=state-10:t]  bind:m
+    %^  admit  saved  later
+    :~  [told (said ~nec '/owner-listen chat/~nec/home on' told)]
+        [(add told ~s1) (said ~nec '/owner-listen chat/~nec/home' (add told ~s1))]
+    ==
+  ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy.saved))
+  %+  ex-equal  !>((answered caz))
+  !>  ^-  (list [@t @t])
+  :~  ['dm/~nec' 'Owner-listen is off for all channels. Send /owner-listen all on first.']
+      ['dm/~nec' 'Owner-listen is off for all channels.']
+  ==
+::  With the switch off, turning a channel off still mutes it, so it stays
+::  unheard once the switch is turned back on.
+::
+++  test-a-channel-turned-off-while-the-switch-is-off-is-muted
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  =.  owner-listen.policy.saved  |
+  ;<  [caz=(list card) s=state-10:t]  bind:m
+    %^  admit  saved  later
+    ~[[told (said ~nec '/owner-listen chat/~nec/home off' told)]]
+  ;<  ~  bind:m  (ex-equal !>(owner-listen.policy.s) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(muted.policy.s) !>((silt ~[owned-nest])))
+  %+  ex-equal  !>((answered caz))
+  !>(`(list [@t @t])`~[['dm/~nec' 'Owner-listen is off in chat/~nec/home.']])
+::  Text outside the grammar, OpenClaw's own forms included, changes
+::  nothing and gets the usage reply.
+::
+++  test-owner-listen-outside-its-grammar-gets-the-usage-reply
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) s=state-10:t]  bind:m
+    %^  admit  fixture  later
+    :~  [told (said ~nec '/owner-listen' told)]
+        [(add told ~s1) (said ~nec '/owner-listen off all' (add told ~s1))]
+        [(add told ~s2) (said ~nec '/owner-listen off chat/~nec/home' (add told ~s2))]
+        [(add told ~s3) (said ~nec '/owner-listen dm off' (add told ~s3))]
+    ==
+  ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy:fixture))
+  ;<  ~  bind:m  (ex-equal !>((turned caz)) !>(|))
+  %+  ex-equal  !>((answered caz))
+  !>  ^-  (list [@t @t])
+  =/  usage  'Usage: /owner-listen <channel-nest|all> [on|off]'
+  :~  ['dm/~nec' usage]
+      ['dm/~nec' usage]
+      ['dm/~nec' usage]
+      ['dm/~nec' usage]
+  ==
+::  ~bus has DM access, ~ryd is trusted, ~wes has no access: each one's
+::  /owner-listen is dropped as their /allow is.
+::
+++  test-an-owner-listen-from-a-ship-that-is-not-the-owner-changes-nothing-and-gets-no-reply
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  =.  trusted.policy.saved  (my ~[[~ryd ~[%web]]])
+  ;<  [caz=(list card) s=state-10:t]  bind:m
+    %^  admit  saved  later
+    :~  [told (said ~bus '/owner-listen all off' told)]
+        [(add told ~s1) (said ~ryd '/owner-listen chat/~nec/home off' (add told ~s1))]
+        [(add told ~s2) (said ~wes '/owner-listen all' (add told ~s2))]
+    ==
+  ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy.saved))
+  ;<  ~  bind:m  (ex-equal !>((answered caz)) !>(`(list [@t @t])`~))
+  ;<  ~  bind:m  (ex-equal !>((kinds s 'permission-denied')) !>(0))
+  ;<  ~  bind:m  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
+  (ex-equal !>((turned caz)) !>(|))
+::  A heard /owner-listen in a channel, the owner's or an allowed ship's,
+::  gets a pointer to the DM in the channel, changes nothing and starts no
+::  turn. An unheard one gets nothing, and a quoted one is the speaker's
+::  words, admitted as a turn.
+::
+++  test-owner-listen-in-a-channel-points-to-the-dm-and-changes-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  =.  allowed.policy.saved  (silt ~[~bus])
+  =/  quoted=incoming-event:v8:a
+    =/  at  (add told ~s3)
+    :*  %post  [[~nec at] at]  room-nest  [~lux %test]
+        ~[[%inline ~[[%ship ~zod] ' ' [%blockquote ~['/owner-listen all off']]]]]
+        &
+    ==
+  ;<  [caz=(list card) s=state-10:t]  bind:m
+    %^  admit  saved  later
+    :~  [told (addressed ~nec room-nest '/owner-listen all off' told)]
+        [(add told ~s1) (addressed ~bus room-nest '/owner-listen chat/~nec/home off' (add told ~s1))]
+        :-  (add told ~s2)
+        [%post [[~bus (add told ~s2)] (add told ~s2)] room-nest [~lux %test] ~[[%inline ~['/owner-listen all off']]] |]
+        [(add told ~s3) quoted]
+    ==
+  ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy.saved))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((answered caz))
+    !>  ^-  (list [@t @t])
+    :~  ['chat/~lux/test' 'Send /owner-listen in a DM with me.']
+        ['chat/~lux/test' 'Send /owner-listen in a DM with me.']
+    ==
+  %+  ex-equal  !>((turn ~(val by jobs.s) |=(=job:t actor.input.job)))
+  !>(`(list @p)`~[~nec])
 --

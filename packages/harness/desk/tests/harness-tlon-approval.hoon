@@ -364,4 +364,84 @@
               ?=(?(%ship %break) -.inline)
           ==
   ==
+::  The target comes first and the action second, and nothing else is the
+::  command: OpenClaw's swapped and listing forms are not read, nor is a DM.
+::  `all`, `on` and `off` are read in any case.
+::
+++  test-owner-listen-is-read-target-first
+  =/  room=nest:c  [%chat ~lux %test]
+  ;:  weld
+      (expect-eq !>(`[%owner-listen `[%all ~]]) !>((read-order:ask '/owner-listen all')))
+      (expect-eq !>(`[%owner-listen `[%all `&]]) !>((read-order:ask '/owner-listen all on')))
+      (expect-eq !>(`[%owner-listen `[%all `|]]) !>((read-order:ask ' /owner-listen ALL Off ')))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen all  off')))
+      %+  expect-eq  !>(`[%owner-listen `[room ~]])
+      !>((read-order:ask '/owner-listen chat/~lux/test'))
+      %+  expect-eq  !>(`[%owner-listen `[room `&]])
+      !>((read-order:ask '/owner-listen chat/~lux/test on'))
+      %+  expect-eq  !>(`[%owner-listen `[room `|]])
+      !>((read-order:ask '/owner-listen chat/~lux/test OFF'))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen')))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen all on now')))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen all maybe')))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen list')))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen status')))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen on all')))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen off chat/~lux/test')))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen on')))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen dm')))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen dm off')))
+      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen chat/~lux off')))
+  ==
+::  The switch's lines are OpenClaw's; the muted channels follow the
+::  switch's line, sorted, each nest as /owner-listen reads it back. A
+::  channel's reply says whether the owner is heard there and never says
+::  off after on.
+::
+++  test-the-owner-listen-replies
+  =/  room=nest:c  [%chat ~lux %test]
+  =/  text  |=(reply=story:d (story-to-text:story reply))
+  =/  on  'Owner-listen is on in chat/~lux/test.'
+  =/  off  'Owner-listen is off in chat/~lux/test.'
+  =/  global  'Owner-listen is off for all channels.'
+  ;:  weld
+      (expect-eq !>('Global owner-listen: on.') !>((text (listening:ask & ~))))
+      (expect-eq !>('Global owner-listen: off.') !>((text (listening:ask | ~))))
+      %+  expect-eq
+        !>('Global owner-listen: on.\0aOff in:\0a• chat/~lux/b\0a• heap/~lux/a')
+      !>((text (listening:ask & (silt `(list nest:c)`~[[%heap ~lux %a] [%chat ~lux %b]]))))
+      (expect-eq !>('Global owner-listen is now on.') !>((listen-set:ask &)))
+      (expect-eq !>('Global owner-listen is now off.') !>((listen-set:ask |)))
+      ::  <nest> on, under the switch on and then off
+      (expect-eq !>(on) !>((text (channel-listening:ask room `& & &))))
+      %+  expect-eq
+        !>('Owner-listen is off for all channels. Send /owner-listen all on first.')
+      !>((text (channel-listening:ask room `& | |)))
+      ::  <nest> off, whatever the switch
+      (expect-eq !>(off) !>((text (channel-listening:ask room `| & |))))
+      (expect-eq !>(off) !>((text (channel-listening:ask room `| | |))))
+      ::  <nest>: heard, muted under the switch on, and the switch off
+      (expect-eq !>(on) !>((text (channel-listening:ask room ~ & &))))
+      (expect-eq !>(off) !>((text (channel-listening:ask room ~ & |))))
+      (expect-eq !>(global) !>((text (channel-listening:ask room ~ | |))))
+      %+  expect-eq  !>('Usage: /owner-listen <channel-nest|all> [on|off]')
+      !>(listen-usage:ask)
+  ==
+::  A reply that names a nest names its host as text, as /owner-listen
+::  reads it back, never as a mention a client could show by nickname.
+::
+++  test-the-owner-listen-replies-name-a-nest-without-a-mention
+  =/  room=nest:c  [%chat ~lux %test]
+  =/  mentionless
+    |=  =story:d
+    ^-  ?
+    %+  levy  story
+    |=  =verse:d
+    ?.  ?=(%inline -.verse)  |
+    (levy p.verse |=(=inline:d |(?=(@ inline) ?=(%break -.inline))))
+  ;:  weld
+      (expect-eq !>(&) !>((mentionless (listening:ask & (silt ~[room])))))
+      (expect-eq !>(&) !>((mentionless (channel-listening:ask room `& & &))))
+      (expect-eq !>(&) !>((mentionless (channel-listening:ask room `| & |))))
+  ==
 --

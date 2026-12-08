@@ -4147,6 +4147,12 @@
   ?:  (lte (posted-at:continuity event) cutoff)  cor
   ::  A ready route does not recheck native read permission on its own.
   ?~  (speaker-grants actor.u.input to.u.input ~)  cor
+  ::  A hand command given only in the owner's DM is not the head's to
+  ::  answer: in a channel it gets a pointer to the DM, outside a turn, and
+  ::  changes nothing, whoever wrote it.
+  =/  parsed  ?.(?=(%channel -.to.u.input) ~ (parse:command text.u.input))
+  ?:  &(?=(^ parsed) (~(has in dm-only:ask) name.u.parsed))
+    (answer-story to.u.input (dm-pointer:ask name.u.parsed))
   =/  [sid=@t generation=@ud]  (lane-for to.u.input)
   ?:  (~(has by jobs) (sham [generation u.input]))  cor
   ?:  (gte ~(wyt by jobs) 64)  cor(error 'Admission queue full; inspect Tlon pending work.')
@@ -4468,6 +4474,23 @@
   ?:  ?=(%revoke -.order)
     ?~  target.order  (answer-order to revoke-usage:ask)
     (revoke who.u.target.order where.u.target.order to)
+  ?:  ?=(%owner-listen -.order)
+    ?~  act.order  (answer-order to listen-usage:ask)
+    =/  [what=$@(%all nest:dv) set=(unit ?)]  u.act.order
+    ::  A settings save that changes the same fields moves the same cutoffs
+    ::  and ends the same work.
+    ?@  what
+      ?~  set  (answer-story to (listening:ask [owner-listen muted]:policy))
+      =.  cor  (configure policy(owner-listen u.set) sibling-moon-owners)
+      (answer-order to (listen-set:ask u.set))
+    ::  While the switch is off, turning a channel on would change nothing
+    ::  the owner can see, so it is left muted.
+    =?  cor  &(?=(^ set) |(!u.set owner-listen.policy))
+      =/  muted  ?:(u.set (~(del in muted.policy) what) (~(put in muted.policy) what))
+      (configure policy(muted muted) sibling-moon-owners)
+    %-  answer-story
+    :-  to
+    (channel-listening:ask what set owner-listen.policy (owner-channel:p policy what))
   ::  Among several, a bare command could act on a request the owner did
   ::  not mean, so it lists them instead.
   ?:  &(?=(~ id.order) (gth ~(wyt by by-id.live) 1))
