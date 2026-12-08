@@ -751,7 +751,12 @@
       [%lens %receipt ~]
     ?>  ?=(%poke-ack -.sign)
     ?~  p.sign  [~ this]
-    [[(tell:log %warn ~['Steward presence receipt rejected'] ~)]~ this]
+    ::  the remote tang can quote the private display text from the poke
+    :_  this
+    :~  %:  fail:log  %warn  ~['Steward presence receipt rejected']  ~
+            ~[['event' %s 'Lens Presence Receipt Nacked']]
+        ==
+    ==
   ::
       [%lens-dispatch @ @ *]
     ?>  ?=(%poke-ack -.sign)

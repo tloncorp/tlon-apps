@@ -204,6 +204,22 @@
   ;<  caz=(list card)  bind:m  (do-agent w [~zod dap] %poke-ack ~)
   (ex-cards caz ~[(ex-receipt k %transport %acknowledged t0 ~)])
 ::
+++  test-owner-receipt-ack-and-nack
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  caz=(list card)  bind:m  (do-agent /lens/receipt [~bus %steward] %poke-ack ~)
+  ;<  ~  bind:m  (ex-cards-with-logs caz ~)
+  ;<  caz=(list card)  bind:m
+    (do-agent /lens/receipt [~bus %steward] %poke-ack `~[leaf+"Reading the CSV"])
+  =/  failure=a-log:l
+    :+  %log
+      [%fail %warn ~['Steward presence receipt rejected'] ~]
+    ~[['src' %s '~bus'] ['event' %s 'Lens Presence Receipt Nacked']]
+  %+  ex-cards-with-logs  caz
+  ~[(ex-poke /logs [~zod %logs] %log-action-1 !>(failure))]
+::
 ++  test-unbound-transport-preserves-public-dispatch-and-drops-late-acks
   %-  eval-mare
   =/  m  (mare ,~)

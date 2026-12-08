@@ -512,6 +512,12 @@
   |=  [=wire =sign:agent:gall]
   ^+  cor
   ?+  wire  cor
+      [%lens %presence-fanout ~]
+    ::  an older Steward receipt can settle after upgrade
+    ::  the remote tang may include private display text
+    ?.  ?=([%poke-ack ^] sign)  cor
+    (log-fail %error 'Lens Presence Fan-out Nacked' ~['owner rejected a presence receipt'] ~ ~)
+  ::
       [%lens %send *]
     ?+  -.sign  cor
         %poke-ack

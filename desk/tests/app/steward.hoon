@@ -3844,6 +3844,23 @@
 ::  LOG REPORTING
 ::  ==========================================================
 ::
+++  test-logs-legacy-presence-fanout-nack-omits-remote-trace
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  wire  /lens/presence-fanout
+  =/  why=tang  ~[leaf+"private display text from the owner's reply"]
+  ;<  success=(list card)  bind:m  (do-agent wire [moon %steward] [%poke-ack ~])
+  ;<  ~  bind:m  (%*(. ex-cards drop-logs |) success ~)
+  ;<  failure=(list card)  bind:m  (do-agent wire [moon %steward] [%poke-ack `why])
+  =/  report=a-log:v1:lg
+    :*  %log  [%fail %error ~['owner rejected a presence receipt'] ~]
+        ~[['src' s+(scot %p moon)] ['event' s+'Lens Presence Fan-out Nacked']]
+    ==
+  %+  %*(. ex-cards drop-logs |)  failure
+  ~[(ex-poke /logs [~dev %logs] %log-action-1 !>(report))]
+::
 ::  a nacked command poke is a fault: it reports as a %fail, which is what
 ::  the crash dashboards count
 ::

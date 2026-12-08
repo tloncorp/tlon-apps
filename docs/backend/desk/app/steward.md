@@ -113,6 +113,8 @@ The normal Lens feed publishes revisions when observations arrive after a run en
 
 The authenticated owner can read `/~/scry/steward/v1/lens/presence/<~bot>/<lensId>.json` for `{episodes: [{episode, runs, trimmed, displayTrimmed, events: [{source, step, at, detail}]}]}`. Events appear in receipt order. A client can probe `/~/scry/steward/v1/lens/presence.json` for feature support and `/~/scry/steward/v1/lens/presence/trusted/<~bot>.json` for eligibility. Previous desks lack these paths. Untrusting a bot deletes its raw history and makes the read unavailable. Receipts may arrive before run linkage or after the final Lens entry. Missing observations give no evidence of what the client displayed.
 
+If the history is empty, check the sender’s `%logs` for `Lens Presence Receipt Nacked`. It records that Steward rejected the receipt and identifies the responding ship. An acknowledgment for the older Steward forwarding route reports `Lens Presence Fan-out Nacked`. Both events omit the remote trace, which can contain the private Thinking text.
+
 In a DM, the moon is its own presence context host. A `transport/acknowledged` event means that host accepted the poke. A `transport/dm-fact-emitted` event means the resulting Gall fact named the peer’s subscription path. `transport/dm-no-fact` means the moon generated no fact for that peer. On the owner’s ship, `host/applied` records the incoming status. On a device, `client/received` records the store update and `client/shown` records the text when the Thinking row is visible.
 
 To reconstruct one browser session for a run, pass the scry response to:
@@ -565,6 +567,7 @@ Every automation event carries `flow: steward-automation`, and each one names th
 | `HTTP Error` | `%info` | owner | `status`, `detail` |
 | `Mirror Watch Nacked` | `%error` fail | owner | `bot` |
 | `Lens Fan-out Nacked`, `Lens Retry Nacked` | `%error` fail | bot, owner | — |
+| `Lens Presence Fan-out Nacked` | `%error` fail | bot | `src` (responding ship) |
 | `Lens Payload Oversized` | `%warn` | owner | `ship` |
 | `Activity Watch Nacked`, `Gateway DM Send Failed`, `Gateway Liveness Nacked` | `%error` fail | any | — |
 | `Gateway Lease Expired` | `%warn` | bot | — |
