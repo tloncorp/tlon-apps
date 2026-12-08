@@ -1626,7 +1626,10 @@ Per-place grants are `"dmGrants": ["~sampel-sipnup"]` and
 The [owner-listen](#authority-and-conversation-scope) setting is
 `"ownerListen": true` and
 `"ownerListenMuted": ["chat/~sampel-palnet/general"]`, the channels where the
-owner needs a mention. The policy that `harness/tlon` reports carries all
+owner is not heard without a mention by owner-listen; the switch off removes
+owner-listen everywhere. Either leaves the channel's response rule in effect:
+a channel answering `all`, and a `mentions` channel in a group of only the
+owner and the bot, still answer the owner unmentioned. The policy that `harness/tlon` reports carries all
 four. A save that omits any of them keeps the saved value; an empty list
 clears it. The app's bot settings report and save the ship-wide list only,
 and saving them leaves per-place grants and owner-listen unchanged. A channel rule they save in `allowlist` mode may carry the
@@ -1693,11 +1696,13 @@ What it carries:
   (`everyone: true`) at the response the channel has now: its own rule's, or
   else the default.
 - A channel on `ownerListenDisabledChannels` is added to the hand's
-  `ownerListenMuted`, so the owner needs a mention there. The channels already
+  `ownerListenMuted`, which removes owner-listen there and leaves the
+  channel's response rule in effect, as above. The channels already
   muted stay muted. A channel the bot has not joined, or whose response is
   `off`, is muted too, and its rule is left as it is.
-- With `ownerListenEnabled` false, the hand's `ownerListen` is turned off, so
-  the owner needs a mention in every channel. When it is true or absent, the
+- With `ownerListenEnabled` false, the hand's `ownerListen` is turned off,
+  which removes owner-listen in every channel and leaves each channel's
+  response rule in effect. When it is true or absent, the
   hand's switch is left as it is.
 - On a desk from before the owner-listen setting, whose `harness/tlon` policy
   has no `ownerListen`, neither of the two above is carried or sent; each is
@@ -2375,8 +2380,10 @@ shows as the bot's status and clears with nothing posted, whether the turn then
 answers `NO_REPLY` or fails, that both turns' system message asks for that
 sentence and the conversation's saved instructions do not, and that
 `harness/tlon/channel/configure` with a
-`mentions` rule changes only that channel, after which the owner needs a mention
-and the guest is still answered. It restores defaults and policy; messages remain.
+`mentions` rule changes only that channel, after which the owner is still
+heard without a mention and the guest is still answered, and that muting the
+channel or turning the switch off makes the owner need a mention there while a
+mention and the owner's DM are still answered. It restores defaults and policy; messages remain.
 
 `tests-js/tlon-deferred-queue-conformance.mjs` runs on the same three ships:
 with the model held, the guest sends 12 mentions in `TEST_NEST` so the head's

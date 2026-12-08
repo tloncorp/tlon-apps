@@ -123,7 +123,7 @@ export function merge({ settings, blocked, held, status }) {
   }
 
   // The plugin trims the list's entries and lowercases their prefix and host.
-  // Muting only makes the owner need a mention, so unlike a grant it is
+  // Muting only removes owner-listen, so unlike a grant it is
   // carried for a channel that is off or not joined yet, as OpenClaw kept it.
   for (const raw of strings(settings.ownerListenDisabledChannels)) {
     const target = nestOf(raw.trim())
