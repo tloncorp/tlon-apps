@@ -4,7 +4,7 @@
 ::  are accepted only on our subscription to the local activity agent.
 /-  t=harness-tlon, h=harness, hh=harness-hand, ad=harness-adapter,
     a=activity-ver, dv=channels-ver, gv=groups-ver, ac=acp, cr=harness-cron
-/-  notes
+/-  notes, pr=presence
 /-  hooks
 /-  hosted=harness-hosted
 /-  steward, steward-gateway, steward-lens, sa=steward-automation
@@ -176,7 +176,12 @@
       =^  cards  state  rearm:cor
       [cards this]
     ?:  =(/steward/configure wire)
-      ?~  error=?:(?=(%poke-ack -.sign) p.sign ~)  `this
+      ?.  ?=(%poke-ack -.sign)  `this
+      ?~  error=p.sign
+        ::  The owner scry may have disagreed at opt-in, before this poke landed.
+        ?.  &(?=(^ computing) =(~ episodes) presence-lens:cor)  `this
+        =/  engine  refresh-lens-presence:cor
+        [(dispatch:observe bowl (flop cards.engine)) this(state state.engine)]
       ::  Lens's Retry sync sends the owner again, so only Lens shows the refusal.
       ?.  &(enabled.lens =(owner.lens owner.policy))
         %-  (slog 'harness-tlon: steward owner refused' u.error)
@@ -1217,9 +1222,8 @@
         (emit (fail '-32602' 'Owner changed; reload before enabling Context Lens'))
       ?:  &(-.u.parsed ?=(~ owner.policy))
         (emit (fail '-32602' 'Set an explicit owner before syncing Context Lens'))
-      =?  episodes  !-.u.parsed  ~
       =.  lens  [-.u.parsed owner.policy now.bowl ~ '']
-      =.  cor  boot-lens
+      =.  cor  refresh-lens-presence:boot-lens
       (emit (reply status))
         %'harness/tlon/lens/retry'
       ?.  &(enabled.lens =(owner.lens owner.policy))
@@ -1326,7 +1330,7 @@
     [(envelope:permissions 200 (pairs:enjs:format ~[['ready' %b &] ['lens' %b |]])) cor]
   =?  lens  !=(owner.lens owner.policy)
     [& owner.policy now.bowl ~ '']
-  =.  cor  boot-lens
+  =.  cor  refresh-lens-presence:boot-lens
   [(envelope:permissions 200 (pairs:enjs:format ~[['ready' %b &] ['lens' %b enabled.lens]])) cor]
 ::
 ++  permission-request
@@ -2869,7 +2873,6 @@
   =/  before  policy
   =/  mirrored  projection
   ::  Changing owners never retargets retained private run contents.
-  =?  episodes  !=(owner.updated-policy owner.policy)  ~
   =?  lens  !=(owner.updated-policy owner.policy)  *lens-sync:t
   =/  sibling-change  !=(siblings sibling-moon-owners)
   =/  =owners:continuity
@@ -5102,6 +5105,21 @@
   =.  computing  renewed.result
   =.  episodes  tracked.result
   (roll effects.result |=([effect=card engine=_cor] (emit:engine effect)))
+::
+++  refresh-lens-presence
+  ^+  cor
+  ?~  computing  cor
+  ?:  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)
+    (sync-presence ledger)
+  ::  Without the head, leave public leases to expire. A tagged row whose
+  ::  consent has ended can be withdrawn without assuming its work is live.
+  ?:  |(=(~ episodes) presence-lens)  cor
+  %+  roll  ~(tap by episodes)
+  |=  [[target=path ep=presence-episode:t] engine=_cor]
+  =.  episodes.engine  (~(del by episodes.engine) target)
+  =.  computing.engine  (~(del by computing.engine) target)
+  =/  action=action-1:pr  [%clear target our.bowl %computing]
+  (emit:engine [%pass /presence %agent [our.bowl %presence] %poke %presence-action-1 !>(action)])
 ::
 ++  sync-presence
   |=  hands=state:hh

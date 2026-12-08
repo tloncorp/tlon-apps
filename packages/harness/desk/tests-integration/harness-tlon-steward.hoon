@@ -1,8 +1,8 @@
 ::  Steward's owner and gateway lease do not depend on Lens sync. Steward is
 ::  answered by the fixture's scries; its pokes stay in the fixture.
 /-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, hosted=harness-hosted,
-    steward, steward-gateway, sa=steward-automation, l=logs
-/+  *test-agent
+    steward, steward-gateway, sa=steward-automation, l=logs, pr=presence, pd=steward-presence
+/+  *test-agent, hd=harness-hand
 /=  adapter  /app/harness-tlon
 |%
 ++  saved
@@ -336,9 +336,134 @@
   ;<  caz=(list card)  bind:m  (set-owner `~bud `~nec)
   ;<  ~  bind:m  (ex-equal !>((leases caz)) !>(1))
   (ex-equal !>((owners caz)) !>(~[~bud]))
+::  The Steward capability and owner can change independently of the hand.
+++  presence-scries
+  |=  [head=? capable=? confirmed=@p]
+  |=  p=path
+  ^-  (unit vase)
+  ?:  ?=([%gu @ %harness @ %$ ~] p)  `!>(head)
+  ?:  ?=([%gd @ %steward @ %$ ~] p)  `!>(%groups)
+  ?:  ?=([%cu @ %groups @ *] p)  `!>(capable)
+  ?:  ?=([%gx @ %steward @ %v1 %lens %presence %owner @ %json ~] p)
+    `!>(`json`[%b =((scot %p confirmed) (snag 8 `path`p))])
+  ((scries &) p)
+::
+++  active-lease
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m  (set-scry-gate (presence-scries & & ~nec))
+  ;<  old=vase  bind:m  get-save
+  =/  s  !<(state-10:t old)
+  =/  j=job:t  [[~ten 'event' [%dm ~ten ~] 'hello'] 'sid' %observe '']
+  =.  s
+    %=  s
+      allowed.policy  (silt ~[~ten])
+      computing  (~(put by computing.s) /dm/~ten [~2026.10.1..00.00.10 ~])
+      jobs  (~(put by jobs.s) 0v1 j)
+      routes  (~(put by routes.s) 'sid' ['binding' %ready])
+    ==
+  ;<  *  bind:m  (do-load adapter `!>(s))
+  (pure:m ~)
+::
+++  lens-toggle
+  |=  [owner=@p on=?]
+  =/  args=json  (pairs:enjs:format ~[['enabled' %b on] ['expectedOwner' %s (scot %p owner)]])
+  (do-poke %noun !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/lens/configure' `args]))
+::
+++  check-publication
+  |=  [caz=(list card) owner=(unit @p) withdrawn=?]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  saved=vase  bind:m  get-save
+  =/  s  !<(state-10:t saved)
+  =/  ep  (~(get by episodes.s) /dm/~ten)
+  =/  sent
+    %+  murn  caz
+    |=  c=card
+    ^-  (unit action-1:pr)
+    ?.  ?=([%pass * %agent [@ %presence] %poke %presence-action-1 *] c)  ~
+    `!<(action-1:pr q.cage.task.q.c)
+  =/  receipts
+    %+  murn  caz
+    |=  c=card
+    ^-  (unit [ship event:v1:pd])
+    ?.  ?=([%pass * %agent [@ %steward] %poke %steward-presence-event-1 *] c)  ~
+    `[ship.q.c !<(event:v1:pd q.cage.task.q.c)]
+  ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(1))
+  =/  a  (snag 0 sent)
+  ?:  withdrawn
+    ;<  ~  bind:m  (ex-equal !>(a) !>(`action-1:pr`[%clear /dm/~ten ~zod %computing]))
+    (ex-equal !>([ep receipts]) !>([~ ~]))
+  ?>  ?=(%set -.a)
+  ;<  ~  bind:m  (ex-equal !>([key.a text.display.a]) !>([[/dm/~ten ~zod %computing] `'Thinking...']))
+  =/  blob  (need (de:json:html (need blob.display.a)))
+  ?>  ?=(%o -.blob)
+  =/  tag  (~(get by p.blob) 'episodeId')
+  ?~  owner
+    (ex-equal !>([ep receipts tag (~(get by p.blob) 'sequence') (~(get by p.blob) 'membershipSequence')]) !>([~ ~ ~ ~ ~]))
+  ?>  ?=(^ ep)
+  ;<  ~  bind:m  (ex-equal !>([tag (~(get by p.blob) 'sequence')]) !>([`[%s id.u.ep] `[%n '1']]))
+  ;<  ~  bind:m  (ex-equal !>((lent receipts)) !>(1))
+  =/  [to=ship evt=event:v1:pd]  (snag 0 receipts)
+  ?>  ?=(%o -.detail.evt)
+  %-  ex-equal
+  :-  !>([to owner.u.ep episode.evt runs.evt step.evt (~(got by p.detail.evt) 'recipient')])
+  !>([u.owner u.owner id.u.ep ~[(scot %uv (input-id:hd 'binding' 'event'))] %set [%s (scot %p u.owner)]])
+::
+++  test-lens-toggle-republishes-an-active-lease-immediately
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  active-lease
+  ;<  on=(list card)  bind:m  (lens-toggle ~nec &)
+  ;<  ~  bind:m  (check-publication on `~nec |)
+  ;<  first=vase  bind:m  get-save
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  off=(list card)  bind:m  (lens-toggle ~nec |)
+  ;<  ~  bind:m  (check-publication off ~ |)
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  again=(list card)  bind:m  (lens-toggle ~nec &)
+  ;<  ~  bind:m  (check-publication again `~nec |)
+  ;<  second=vase  bind:m  get-save
+  =/  ids  |=(v=vase id:(~(got by episodes:!<(state-10:t v)) /dm/~ten))
+  (ex-equal !>(!=((ids first) (ids second))) !>(&))
+::
+++  test-owner-change-withdraws-the-episode-before-new-owner-consent
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  active-lease
+  ;<  on=(list card)  bind:m  (lens-toggle ~nec &)
+  ;<  ~  bind:m  (check-publication on `~nec |)
+  ;<  ~  bind:m  (wait ~s1)
+  ;<  swapped=(list card)  bind:m  (set-owner `~bud `~nec)
+  ;<  ~  bind:m  (check-publication swapped ~ |)
+  ;<  *  bind:m
+    (do-poke %harness-hosted !>(`request:hosted`['prov' 'provision' [%o ~]]))
+  ;<  s=vase  bind:m  get-save
+  ;<  ~  bind:m  (ex-equal !>(episodes:!<(state-10:t s)) !>(~))
+  ;<  ~  bind:m  (set-scry-gate (presence-scries & & ~bud))
+  ;<  ack=(list card)  bind:m  (do-agent /steward/configure [~zod %steward] [%poke-ack ~])
+  (check-publication ack `~bud |)
+::
+++  test-lens-consent-with-an-offline-head-or-older-steward
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  active-lease
+  ;<  *  bind:m  (lens-toggle ~nec &)
+  ;<  ~  bind:m  (set-scry-gate (presence-scries & | ~nec))
+  ;<  old=(list card)  bind:m  (lens-toggle ~nec &)
+  ;<  ~  bind:m  (check-publication old ~ |)
+  ;<  ~  bind:m  (set-scry-gate (presence-scries & & ~nec))
+  ;<  *  bind:m  (lens-toggle ~nec &)
+  ;<  ~  bind:m  (set-scry-gate (presence-scries | & ~nec))
+  ;<  off=(list card)  bind:m  (lens-toggle ~nec |)
+  (check-publication off ~ &)
+::
 ::  Hosted provisioning enables Context Lens sync for the current owner once,
 ::  and preserves existing Lens state on re-provision.
-::
 ++  test-hosted-provision-enables-lens-sync-for-the-owner
   %-  eval-mare
   =/  m  (mare ,~)

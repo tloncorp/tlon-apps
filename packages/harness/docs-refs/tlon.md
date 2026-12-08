@@ -705,12 +705,16 @@ is presentation only: it neither admits work nor determines settlement.
 When the owner enables Context Lens sync and the local Steward confirms the
 same configured owner, each published computing row has an opaque `episodeId`, a
 `sequence`, and a `membershipSequence` in its display blob. One episode lasts
-until the row clears, even when turns overlap. A contributor joining or leaving
-immediately publishes a new sequence, including when its text stays the same.
+while the row stays active under the same owner’s consent, including overlapping
+turns. A contributor joining or leaving immediately publishes a new sequence,
+including when its text stays the same.
 `membershipSequence` identifies the most recent contributor change and stays
 stable across lease renewals and display-only changes. The hand sends each
 publication's set of runs directly to that owner’s Steward. It records the final
-clear with the preceding membership.
+clear with the preceding membership. Turning sync off or changing owners
+immediately withdraws the old episode from active rows. Enabling sync starts a new episode
+once the local Steward confirms that owner. If the head is offline on opt-out,
+the hand clears the previously tagged row without extending its lease.
 
 The recorded text is the status sent to Messenger, including intermediate
 tool commentary exactly as displayed. A hand record establishes that the
