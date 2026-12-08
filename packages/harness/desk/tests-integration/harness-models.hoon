@@ -1567,17 +1567,25 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (start (on-route fixture 'source' custom-url))
-  %:  ex-at-once  'source'  'alice'  'model'  '/model vendor/other'
-    'Model set to: custom / vendor/other\0aThe name was not checked: custom models cannot be listed here.'
-  ==
+  ;<  ~  bind:m
+    %:  ex-at-once  'source'  'alice'  'model'  '/model vendor/other'
+      'Model set to: custom / vendor/other\0aThe name was not checked: custom models cannot be listed here.'
+    ==
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(url:(chosen after 'source')) !>(custom-url))
+  (ex-equal !>(model:(chosen after 'source')) !>('vendor/other'))
 ++  test-a-current-provider-without-a-credential-sets-the-model-unchecked
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (start (keyed (my ~[['openai' 'fixture-openai-key']])))
-  %:  ex-at-once  'source'  'alice'  'model'  '/model gpt-a'
-    'Model set to: openrouter / gpt-a\0aThe name was not checked: openrouter is not connected.'
-  ==
+  ;<  ~  bind:m
+    %:  ex-at-once  'source'  'alice'  'model'  '/model gpt-a'
+      'Model set to: openrouter / gpt-a\0aThe name was not checked: openrouter is not connected.'
+    ==
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(url:(chosen after 'source')) !>(router-url))
+  (ex-equal !>(model:(chosen after 'source')) !>('gpt-a'))
 ++  test-the-local-and-acp-clients-set-the-model-at-once-unchecked
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1585,6 +1593,9 @@
   =/  note  '\0aThe name was not checked: this client cannot check model names.'
   ;<  ~  bind:m  (start fixture)
   ;<  local=(list card)  bind:m  (send 'local' '/model openai/gpt-a')
+  ;<  set=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(model:(chosen set 'local')) !>('gpt-a'))
+  ;<  ~  bind:m  (ex-equal !>(url:(chosen set 'local')) !>(openai-url))
   ;<  acp=(list card)  bind:m  (prompt 1 'local' '/model openai/gpt-b')
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((requests (weld local acp))) !>(`(list http-card:renew)`~))

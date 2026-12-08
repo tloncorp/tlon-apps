@@ -94,8 +94,9 @@ try {
   // A connected OpenAI key, so a refused switch below is the owner rule's.
   openaiKey = true
   await client.call('harness/credential/set', { provider: 'openai', key: 'fixture-not-a-real-key' })
-  // The fixture key cannot read OpenAI's catalog, so the name is set unchecked.
-  assert.equal(await command('/model openai/owner-model', /Model set to: openai \/ owner-model.*The name was not checked: the openai model list did not load/), 0)
+  // On OpenAI a hand's /model would fetch OpenAI's own catalog, so the route
+  // is set directly; /model owner-model above covers the owner's command.
+  await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url: 'https://api.openai.com/v1/responses', model: 'owner-model', headers: [], 'max-context': 100000, tools: [] } })
   assert.equal(await route(), 'https://api.openai.com/v1/responses')
   assert.equal(await command('/models', /Connected providers:.*openai \(current\)/), 0)
   await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url, model: 'owner-model', headers: [], 'max-context': 100000, tools: [] } })
