@@ -45,6 +45,9 @@
 |%
 +$  card  card:agent:gall
 +$  storage-source  $%([%credentials creds=credentials:s3] [%hosted token=@t config=json])
+::  $cited: a citation of a channel post, or with .parent a reply
+::
++$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
 =|  state-9:t
@@ -132,9 +135,13 @@
         [%x %browser-owner @ ~]
       ``noun+!>((browser-owner:cor i.t.t.path))
         [%x %context @ @ ~]
-      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path ~))
+      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path ~ ~))
         [%x %context @ @ @ ~]
-      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path (slaw %p i.t.t.t.t.path)))
+      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path (slaw %p i.t.t.t.t.path) ~))
+      ::  The fourth segment is the hand event being admitted, whole.
+        [%x %context @ @ @ @ ~]
+      =/  speaker  (slaw %p i.t.t.t.t.path)
+      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path speaker `i.t.t.t.t.t.path))
         [%x %visible-channels @ ~]
       ``noun+!>((visible-channels:cor i.t.t.path))
         [%u %visible-channels @ ~]
@@ -2638,7 +2645,7 @@
   $(rest t.rest, acc next)
 ::
 ++  turn-context
-  |=  [sid=@t binding=@t speaker=(unit @p)]
+  |=  [sid=@t binding=@t speaker=(unit @p) event=(unit @t)]
   ^-  (unit @t)
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
@@ -2648,7 +2655,7 @@
           (lane-live sid (scheduled sid))
       ==
     ~
-  =/  reference  (turn-reference sid binding to.u.lane speaker)
+  =/  reference  (turn-reference sid binding to.u.lane speaker event)
   ?.  ?=(%channel -.to.u.lane)  reference
   =/  rules  (project-rules nest.to.u.lane u.lane)
   ?~  rules  reference
@@ -2697,8 +2704,10 @@
   `.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
 ::  +turn-reference: the public material a turn is admitted with
 ::
+::    .event is the hand event being admitted, when the head names it: the
+::    posts its message cites are quoted for .speaker.
 ++  turn-reference
-  |=  [sid=@t binding=@t to=destination:t speaker=(unit @p)]
+  |=  [sid=@t binding=@t to=destination:t speaker=(unit @p) event=(unit @t)]
   ^-  (unit @t)
   ::  Inputs still waiting on this conversation, here or queued in the head
   ::  behind a running turn: their messages are not repeated as history.
@@ -2726,22 +2735,27 @@
   =/  render
     |=  [parent=(unit message:history-page) rows=(list row:history-page)]
     (render:public-context to parent rows events nickname:messenger)
+  =/  quoted=(unit @t)
+    ?~  speaker  ~
+    =/  text  (admitted-text event waiting open)
+    ?~  text  ~
+    (quoted-posts u.speaker u.text)
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
     ::  Keep unasked third-party channel text out of owner-authorized DM turns.
     ?:  (actor-owner who.to)
-      ?.  ?=(~ parent.to)  contact
+      ?.  ?=(~ parent.to)  (join-sections ~[contact quoted])
       ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
               (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
           ==
-        contact
-      (join-sections ~[`rule:workspace-plan contact])
+        (join-sections ~[contact quoted])
+      (join-sections ~[`rule:workspace-plan contact quoted])
     =/  sc=(unit scope:audience)  audience-scope
     =/  recent=(unit @t)
       ?~  sc  ~
       (recent-activity u.sc (from-destination:audience to))
-    (join-sections ~[contact recent])
+    (join-sections ~[contact quoted recent])
   =/  owner-speaking=?
     ?^  speaker  (actor-owner u.speaker)
     ?|  (lien waiting |=(=input:t (actor-owner actor.input)))
@@ -2772,7 +2786,71 @@
     (render parent.u.found rows.u.found)
   ::  A thread without its native parent has nothing to anchor its replies.
   ?:  &(?=(^ parent.to) ?=(~ base))  ~
-  (join-sections ~[base ws recent])
+  ::  A thread's base goes first, so that it is never the section left out.
+  ?^  parent.to  (join-sections ~[base quoted ws recent])
+  (join-sections ~[quoted base ws recent])
+::  +admitted-text: the text of the message .event names, while it waits
+::  here or in the head, when the bot was addressed
+::
+::    a message heard without a mention, a reaction and a Lens retry give
+::    none, and the event is matched whole.
+++  admitted-text
+  |=  [event=(unit @t) waiting=(list input:t) open=(list observation:hh)]
+  ^-  (unit @t)
+  ?~  event  ~
+  ?:  (unaddressed:hd u.event)  ~
+  ?:  (lens-retried:hd u.event)  ~
+  =/  job  (skim waiting |=(=input:t =(u.event event.input)))
+  ?^  job  `text.i.job
+  =/  seen  (skim open |=(=observation:hh =(u.event event.observation)))
+  ?~  seen  ~
+  `text.i.seen
+::  +quoted-posts: the posts the first three citations in .text name, as a
+::  reference section, for those .who may read
+::
+++  quoted-posts
+  |=  [who=@p text=@t]
+  ^-  (unit @t)
+  =/  found=(list cited)  (murn (citations:public-context text) cited-post)
+  ?~  found  ~
+  (quotes:public-context (murn found |=(=cited (quote-of who cited))))
+::  +cited-post: the post or reply in a chat, notebook or gallery channel
+::  that .raw names, read by the resolve_citation parser
+::
+++  cited-post
+  |=  raw=@t
+  ^-  (unit cited)
+  ::  The text is the sender's; a citation the parser refuses stays text.
+  %-  biff  :_  same
+  %-  mole
+  |.
+  ^-  (unit cited)
+  =/  parsed  (citation-arguments:~(. operations bowl) (frond:enjs:format 'citation' [%s raw]))
+  ?.  ?=(%& -.parsed)  ~
+  ?.  =('get_message' (required:tlon-spec p.parsed 'action' 32))  ~
+  =/  to  (destination:tlon-spec p.parsed)
+  ?.  ?=(%channel -.to)  ~
+  =/  id  (timestamp:tlon-spec (required:tlon-spec p.parsed 'message_id' 256))
+  `[raw nest.to parent.to id]
+::  +quote-of: .cited as a quote, when .who may read its channel, it is
+::  still there and the owner has not blocked its author
+::
+::    the message is read only after the channel's read check passes.
+++  quote-of
+  |=  [who=@p =cited]
+  ^-  (unit quote:public-context)
+  ?.  (native-read who chan.cited)  ~
+  =/  to=destination:t  [%channel chan.cited parent.cited]
+  =/  found  (exact:~(. history-read bowl) to (fall parent.cited id.cited) id.cited)
+  ?~  found  ~
+  ?.  live.u.found  ~
+  =/  author  (author-ship:authors author.u.found)
+  ?:  (blocked:messenger author)  ~
+  :-  ~
+  :^    raw.cited
+      (label:input author (nickname:messenger author))
+    (address:p to(parent ~))
+  content.u.found
 ::
 ++  route-ready
   |=  sid=@t
@@ -5390,7 +5468,7 @@
   %^  hand
     %lens-retry
     u.parsed
-  [%observe binding.u.observation (cat 3 'lens-retry/' id) actor.u.observation text.u.observation]
+  [%observe binding.u.observation (cat 3 lens-retry-prefix:hd id) actor.u.observation text.u.observation]
 ::
 ++  claimed
   |=  [id=@uv result=json]
@@ -5510,7 +5588,7 @@
       ?=(^ observation)
       ?=(^ (slaw %p actor.u.observation))
       !(unaddressed:hd event.u.observation)
-      !=('lens-retry/' (end [3 (met 3 'lens-retry/')] event.u.observation))
+      !(lens-retried:hd event.u.observation)
       ?=(^ owner.policy)
       ?=(^ class)
       (~(has in owner-kinds:failure) u.class)

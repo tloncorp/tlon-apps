@@ -3805,4 +3805,111 @@
     ==
   ;<  ~  bind:m  (ex-equal !>((channel-ships s room-nest)) !>((silt ~[~dev])))
   (ex-equal !>((admitted s)) !>(`(list [@p destination:t @t])`~))
+::  Quotes for an allowed message. ~dev's waiting DM cites a post, and the
+::  owner allows it. The reference is read for the actor and event of the
+::  input the adapter hands the head. ~lux/staff seats only ~nec and governs
+::  .staff-nest; ~lux/lore seats only ~dev and governs .lore-nest.
+::
+++  staff-nest  `nest:dv`[%chat ~lux %staff]
+++  lore-nest  `nest:dv`[%chat ~lux %lore]
+++  cited-at  ~2026.9.9..11.00.00
+++  seating
+  |=  [chan=nest:dv who=@p]
+  ^-  group:v9:g
+  =/  group  *group:v9:g
+  =.  seats.group  (my ~[[who `seat:v9:g`[~ ~2026.9.9]]])
+  group(channels (my ~[[chan *channel:v9:g]]))
+::  As +holding, with staff and lore held, each group's read gate admitting
+::  the ships it seats, and lore holding ~nec's post at .cited-at. A read
+::  of a message in staff blocks the test.
+::
+++  quote-scries
+  |=  [events=stream:v10:a page=paged-writs:v7:cv]
+  |=  =path
+  ^-  (unit vase)
+  =/  held=native:channel-read
+    =/  n  channel-state
+    n(held (~(gas by held.n) ~[[staff-nest [~lux %staff]] [lore-nest [~lux %lore]]]))
+  =/  native  (answer:channel-read held path)
+  ?^  native  u.native
+  =/  groups=(map flag:g group:v9:g)
+    %-  my
+    :~  [[~lux %test] room-group]
+        [[~lux %staff] (seating staff-nest ~nec)]
+        [[~lux %lore] (seating lore-nest ~dev)]
+    ==
+  ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>(groups)
+  ?:  ?=([%gx @ %groups @ %v2 %groups @ @ %channels %can-read %noun ~] path)
+    =/  =flag:g  [(slav %p i.t.t.t.t.t.t.path) i.t.t.t.t.t.t.t.path]
+    =/  seats  seats:(~(got by groups) flag)
+    `!>(|=([who=@p *] (~(has by seats) who)))
+  ?:  ?=([%gx @ %harness @ %hand-index %noun ~] path)  `!>((reindex:hd *state:hh))
+  ?:  ?=([%gd @ %groups @ %$ ~] path)  `!>(%groups)
+  ?:  ?=([%cu @ %groups @ %mar %groups-3 %hoon ~] path)  `!>(|)
+  ?:  ?=([%gx @ %channels @ %v4 %chat %'~lux' %staff *] path)  ~
+  ?:  ?=([%gx @ %channels @ %v4 %chat %'~lux' %lore %posts %older @ %'1' %outline %channel-posts-4 ~] path)
+    =/  p=post:v9:dv  *post:v9:dv
+    =/  row=[@da (may:v9:dv post:v9:dv)]
+      [cited-at %& p(id cited-at, author ~nec, sent cited-at, content ~[[%inline ~['the lore words']]])]
+    `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ ~[row]) ~ ~ 0 0])
+  ((holding events page ~) path)
+::  The observations among .caz the adapter hands the head
+::
+++  handed
+  |=  caz=(list card)
+  ^-  (list [binding=@t event=@t actor=@t text=@t])
+  %+  murn  caz
+  |=  c=card
+  ?.  ?=([%pass * %agent [@ %harness] %poke %harness-hand *] c)  ~
+  =/  act  act:;;(request:hh q.q.cage.task.q.c)
+  ?.  ?=(%observe -.act)  ~
+  `+.act
+::  ~dev's waiting DM cites ~nec's post in .cite; the owner allows it. The
+::  reference read for the input handed to the head, with its actor and
+::  event, while the head has bound it and not yet taken it
+::
+++  allowed-reference
+  |=  cite=nest:dv
+  =/  m  (mare ,(unit @t))
+  ^-  form:m
+  =/  text
+    (rap 3 '[citation: /1/chan/chat/~lux/' name.cite '/msg/' (crip (a-co:co cited-at)) ']' ~)
+  =/  page  (dm-page ~[[one-at text &]])
+  =/  events  (stream ~[[told (said ~nec '/allow d0001' told)]])
+  ;<  ~  bind:m  (boot asked later events)
+  ;<  ~  bind:m  (set-scry-gate (quote-scries events page))
+  ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
+  ;<  =vase  bind:m  get-save
+  =/  s  !<(state-9:t vase)
+  =/  jobs  ~(tap by jobs.s)
+  ?>  ?=([* ~] jobs)
+  =/  [id=@uv =job:t]  i.jobs
+  =/  epoch  (scot %ud epoch:(~(got by lanes.s) sid.job))
+  =/  done=sign:agent:gall  [%fact %noun !>(`(each json @t)`[%& ~])]
+  ;<  *  bind:m  (do-agent /route/[sid.job]/[epoch]/create [~zod %harness] [%poke-ack ~])
+  ;<  caz=(list card)  bind:m  (do-agent /hand/bind/(scot %uv id) [~zod %harness] done)
+  =/  seen  (handed caz)
+  ?>  ?=([* ~] seen)
+  =/  [binding=@t event=@t actor=@t *]  i.seen
+  ;<  =cage  bind:m  (got-peek /x/context/[sid.job]/[binding]/[actor]/[event])
+  (pure:m !<((unit @t) q.cage))
+++  quotes-any
+  |=  reference=(unit @t)
+  ^-  ?
+  ?~  reference  |
+  ?=(^ (find "Posts the current speaker quoted." (trip u.reference)))
+::  Staff is readable by the owner who allowed the message, not by ~dev,
+::  who sent it: no quote. Lore is readable by ~dev, whatever the owner's
+::  seat: the quote is shown.
+::
+++  test-an-allowed-message-is-quoted-for-its-sender-not-the-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  staff=(unit @t)  bind:m  (allowed-reference staff-nest)
+  ;<  lore=(unit @t)  bind:m  (allowed-reference lore-nest)
+  ?>  ?=(^ lore)
+  %+  ex-equal
+    !>([(quotes-any staff) (quotes-any lore) ?=(^ (find "the lore words" (trip u.lore)))])
+  !>([| & &])
 --

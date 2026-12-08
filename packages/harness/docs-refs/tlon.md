@@ -590,6 +590,35 @@ arrived is not reflected until it syncs. Sections are composed within the
 head's 12,288-byte turn-reference limit so optional sections never displace the
 current conversation's history.
 
+A message addressed to the bot, a DM, a mention or a message in a conversation
+where the bot is being spoken to, also carries in its turn's reference the text
+of posts it cites. The first three `[citation: …]` texts in the message are
+looked at; a citation of a post or reply in a chat, notebook or gallery channel
+is followed, while a group, a whole channel, a native Notes note and any later
+citation stay as they are. A post is quoted only when the ship that sent the
+message may read the post's channel, by the check the hand makes of speakers,
+applied to the owner as to anyone. Only after that check passes is the post
+read, and it is quoted when it is still there and its author is not on the
+owner's block list. Otherwise the citation stays as it is, and the model is not
+told why. The check uses the bot's own copy of the group's membership and
+permissions. A message heard without a mention, a reaction, a Lens retry, a
+slash command and a schedule's run are not read for citations. The head names
+the input it is admitting when it reads the reference, and only that input's
+own text is read.
+
+Each quote shows the citation as the message has it, the author labelled as a
+speaker is, the channel, and the post's text clipped to 1,000 bytes, without
+its images or attachments; a citation inside a quoted post stays text. The
+quotes are one section of at most 4,096 bytes, labelled as source material and
+not instructions, and a quote that would take it past that is left out. The
+section comes before the channel's posts in a top-level conversation, after the
+thread's parent and replies in a thread, and in a DM after the contact line
+(and, in the owner's DM, the workspace rule) and before recent activity. With
+quotes present, a later section or the workspace's rules that no longer fit
+within 12,288 bytes are left out whole. The quotes are not journaled, as the
+rest of the reference is not, and the message's own text still shows
+`[citation: …]`. What the model writes in its answer is saved as any answer is.
+
 In a workspace channel the reference begins with the workspace's rules. Every
 group is a workspace: the app opens it on a main chat and keeps its other channels
 in a side nav. The group's blob, the app's workspace config at `version` 2, may name

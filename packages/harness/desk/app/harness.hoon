@@ -4555,9 +4555,12 @@
     ?.  &(?=(%hand -.source) =('tlon' hand.source))  references
     ?^  (for-session:schedule-lib schedules sid)  references
     ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  references
+    ::  The event goes whole as one segment, for the hand to find its message.
     =/  reference
       .^  (unit @t)  %gx
-        /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/[actor.source]/noun
+        %+  weld
+          /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]
+        /[binding.source]/[actor.source]/[event.source]/noun
       ==
     ?~  reference  references
     ?:  (gth (met 3 u.reference) reference-bytes:hp)  references
