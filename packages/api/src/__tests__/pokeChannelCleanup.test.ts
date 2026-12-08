@@ -82,3 +82,53 @@ test('a late old-channel PUT preserves the replacement poke acknowledgement hand
   await vi.advanceTimersByTimeAsync(30000);
   expect(await second).toBe(1);
 });
+
+test('private receipt nacks and presence diffs reach consumers without logging status text', async () => {
+  const client = new Urbit(
+    'http://example.test',
+    undefined,
+    undefined,
+    async () => new Response(null, { status: 204 })
+  );
+  const text = 'Synthetic private status';
+  const facts = vi.fn();
+  const received = vi.fn();
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    client.verbose = true;
+    client.on('fact', facts);
+    (client as any).lastEventId = 1;
+    await client.eventSource();
+    const nack = client
+      .poke({
+        app: 'steward',
+        mark: 'steward-presence-event-1',
+        json: { detail: { text } },
+      })
+      .catch((err) => err);
+    const send = (id: string, data: unknown) =>
+      streams[0].options.onmessage?.({
+        id,
+        event: '',
+        data: JSON.stringify(data),
+      });
+    send('1', { id: 2, response: 'poke', err: text });
+    expect(await nack).toBe('Poke rejected');
+    send('2', { id: 2, response: 'poke', err: text }); // late copy
+    const subscription = await client.subscribe({
+      app: 'presence',
+      path: '/v1/updates',
+      event: received,
+    });
+    send('3', { id: subscription, response: 'diff', json: { text } });
+    expect(received).toHaveBeenCalledWith({ text }, 'json', subscription);
+    expect(facts).toHaveBeenCalledTimes(3);
+    expect(
+      JSON.stringify([facts.mock.calls, error.mock.calls, log.mock.calls])
+    ).not.toContain(text);
+  } finally {
+    log.mockRestore();
+    error.mockRestore();
+  }
+});

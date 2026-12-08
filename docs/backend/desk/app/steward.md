@@ -103,6 +103,14 @@ The lens action is a tagged union of three shapes:
 
 The authenticated owner can read `/~/scry/steward/v1/lens/presence/<~bot>/<lensId>.json` for `{episodes: [{episode, runs, trimmed, displayTrimmed, events: [{source, step, at, detail}]}]}`. Events appear in receipt order. A client can probe `/~/scry/steward/v1/lens/presence.json` for feature support and `/~/scry/steward/v1/lens/presence/trusted/<~bot>.json` for eligibility. Previous desks lack these paths. Untrusting a bot deletes its raw history and makes the read unavailable. Receipts may arrive before run linkage or after the final Lens entry. Missing observations give no evidence of what the client displayed.
 
+In a DM, the moon is its own presence context host. A `transport/acknowledged` event means that host accepted the poke. A `transport/dm-fact-emitted` event means the resulting Gall fact named the peer’s subscription path. `transport/dm-no-fact` means the moon generated no fact for that peer. On the owner’s ship, `host/applied` records the incoming status. On a device, `client/received` records the store update and `client/shown` records the text when the Thinking row is visible.
+
+To reconstruct one browser session for a run, pass the scry response to:
+
+```sh
+jq --arg client "$client" '[.episodes[].events[] | select(.source == "client" and .detail.client == $client and (.step == "shown" or .step == "hidden"))] | sort_by(.detail.seq) | .[] | {at, step, text: .detail.text}'
+```
+
 The raw store is independent of the Lens run payload. Each bot retains 128 episodes by last receipt. Each episode retains up to 64 recently reported run IDs and two independent tails in original receipt order, with one stored copy of each observation. Actual `shown` and `hidden` device observations retain up to 256 transitions or 128 KiB. Other observations retain up to 128 entries or 64 KiB. `displayTrimmed` and `trimmed` count discarded display and other observations respectively. Individual writes have an 8 KiB limit. Repeated identical records in the retained window are idempotent.
 
 ### cron runs

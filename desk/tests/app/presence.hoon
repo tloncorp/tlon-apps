@@ -107,10 +107,11 @@
   ;<  caz=(list card)  bind:m  do-wake
   (ex-cards caz ~)
 ::
+++  tracked-text  `@t`'Reading the CSV'
 ++  tracked-display
   ^-  display:p
   :-  ~
-  :-  `'Reading the CSV'
+  :-  `tracked-text
   `'{"protocol":"tlon.computing-status.v1","episodeId":"0v1","sequence":1}'
 ::
 ++  lens-scry
@@ -150,7 +151,7 @@
   ;<  caz=(list card)  bind:m  do-tracked-fact
   ;<  ~  bind:m
     %+  ex-cards  caz
-    :~  (ex-receipt key-ours %host %applied t0 text.tracked-display)
+    :~  (ex-receipt key-ours %host %applied t0 `tracked-text)
         (ex-fact ~[/v1] %presence-response-1 !>(`response-1:p`[%here key-ours [t0 ~] tracked-display]))
         (ex-arvo expire-wire [%b %wait (add t0 ~m1)])
     ==
@@ -160,10 +161,10 @@
   ;<  ~  bind:m
     %+  ex-cards  caz
     :~  (ex-fact ~[/v1] %presence-response-1 !>(`response-1:p`[%gone key-ours]))
-        (ex-receipt key-ours %host %expired late text.tracked-display)
+        (ex-receipt key-ours %host %expired late `tracked-text)
     ==
   ;<  caz=(list card)  bind:m  do-tracked-fact
-  (ex-cards caz ~[(ex-receipt key-ours %host %expired-on-arrival late text.tracked-display)])
+  (ex-cards caz ~[(ex-receipt key-ours %host %expired-on-arrival late `tracked-text)])
 ::
 ++  test-subscriber-requires-trust-to-record
   %-  eval-mare
@@ -191,10 +192,39 @@
   ;<  ~  bind:m
     %+  ex-cards  caz
     :~  (ex-poke w [~zod dap] %presence-command-1 !>(`command-1:p`[%set ~ k [t0 ~] tracked-display]))
-        (ex-receipt k %transport %dispatched t0 text.tracked-display)
+        (ex-receipt k %transport %dispatched t0 `tracked-text)
     ==
   ;<  caz=(list card)  bind:m  (do-agent w [~zod dap] %poke-ack ~)
   (ex-cards caz ~[(ex-receipt k %transport %acknowledged t0 ~)])
+::
+++  test-dm-fact-emission-follows-peer-subscription
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (set-scry-gate (lens-scry &))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(sap /gall/presence)))
+  =/  k=key:p  [/dm/~ten ~zod %computing]
+  =/  timing=timing:p  [t0 `~s30]
+  =/  command  !>(`command-1:p`[%set ~ k timing tracked-display])
+  =/  local=(list $-(card tang))
+    :~  (ex-receipt k %host %applied t0 `tracked-text)
+        (ex-fact ~[/v1] %presence-response-1 !>(`response-1:p`[%here k timing tracked-display]))
+        (ex-arvo /expire/~zod/computing/dm/~ten [%b %wait (add t0 ~s30)])
+    ==
+  ;<  caz=(list card)  bind:m  (do-poke %presence-command-1 command)
+  ;<  ~  bind:m
+    (ex-cards caz (snoc local (ex-receipt k %transport %dm-no-fact t0 `tracked-text)))
+  ;<  ~  bind:m  (set-src ~ten)
+  ;<  *  bind:m  (do-watch /context/~ten/dm/~ten)
+  ;<  ~  bind:m  (set-src ~zod)
+  ;<  caz=(list card)  bind:m  (do-poke %presence-command-1 command)
+  %+  ex-cards  caz
+  %+  weld  local
+  ^-  (list $-(card tang))
+  :~  (ex-fact ~[/context/~ten/dm/~ten] %presence-update-1 !>(`update-1:p`[%set k timing tracked-display]))
+      (ex-receipt k %transport %dm-fact-emitted t0 `tracked-text)
+  ==
 ::
 ++  test-state-2-resub
   %-  eval-mare

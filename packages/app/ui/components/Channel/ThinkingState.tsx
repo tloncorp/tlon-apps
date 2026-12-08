@@ -35,7 +35,7 @@ export function ThinkingState({
     latestPostAuthorId,
     forcedLabel,
   });
-  const exposure = useThinkingExposure({
+  const { ref: exposureRef, onLayout: measureExposure } = useThinkingExposure({
     conversationId,
     computing: computingState,
     visible,
@@ -108,8 +108,8 @@ export function ThinkingState({
           )}
           <Spinner size="small" color="$tertiaryText" />
           <Text
-            ref={exposure.ref}
-            onLayout={exposure.onLayout}
+            ref={exposureRef}
+            onLayout={measureExposure}
             size="$label/m"
             color="$tertiaryText"
             flexShrink={1}

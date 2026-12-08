@@ -16,7 +16,11 @@ import {
   scryRequest,
   subscribeRequest,
 } from './requests';
-import { BadResponseError, getCurrentUserId } from './urbit';
+import {
+  BadResponseError,
+  getClientGeneration,
+  getCurrentUserId,
+} from './urbit';
 
 const logger = createDevLogger('presenceApi', false);
 
@@ -189,6 +193,7 @@ export const clearPresenceContext = async (context: string) => {
 export const subscribeToPresenceUpdates = async (
   handler: (event: PresenceEvent) => void
 ) => {
+  const generation = getClientGeneration();
   try {
     await scryRequest(presence.init)<ub.PresenceResponse>({});
   } catch (error) {
@@ -201,11 +206,14 @@ export const subscribeToPresenceUpdates = async (
     throw error;
   }
 
+  if (generation !== getClientGeneration()) return null;
   return subscribeRequest(presence.updates)<ub.PresenceResponse>(
     {},
     (event) => {
-      logger.log('raw presence event', event);
-      handler(toPresenceEvent(event));
+      if (generation !== getClientGeneration()) return;
+      const update = toPresenceEvent(event);
+      logger.log('presence event', update.type);
+      handler(update);
     }
   );
 };

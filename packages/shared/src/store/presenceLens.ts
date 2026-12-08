@@ -10,6 +10,10 @@ export type PresenceEpisode = {
   generation: number;
 };
 
+// A rerender or delayed clear may occur after account replacement. Keep the
+// generation that first observed this normalized status in the subscription.
+const statusGenerations = new WeakMap<PresenceStatus, number>();
+
 export function getPresenceEpisode(
   state?: PresenceStatus,
   parsed?: api.ComputingStatus | null
@@ -19,14 +23,18 @@ export function getPresenceEpisode(
     parsed === undefined
       ? api.parseComputingStatus(state.display.blob)
       : parsed;
-  return status?.episodeId && status.sequence
-    ? {
-        bot: state.key.ship,
-        episode: status.episodeId,
-        sequence: status.sequence,
-        generation: api.getClientGeneration(),
-      }
-    : null;
+  if (!status?.episodeId || !status.sequence) return null;
+  let captured = statusGenerations.get(state);
+  if (captured === undefined) {
+    captured = api.getClientGeneration();
+    statusGenerations.set(state, captured);
+  }
+  return {
+    bot: state.key.ship,
+    episode: status.episodeId,
+    sequence: status.sequence,
+    generation: captured,
+  };
 }
 
 type Observation = {
@@ -122,6 +130,7 @@ export function observePresenceChange(
   const same =
     before &&
     after &&
+    before.generation === after.generation &&
     before.episode === after.episode &&
     before.bot === after.bot;
   if (before && !same) {

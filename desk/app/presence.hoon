@@ -367,6 +367,25 @@
     |=(s=ship `path`[%context (scot %p s) context.key])
   [%give %fact paz %presence-update-1 !>(upd)]~
 ::
+::  A DM's context host is the moon itself. Its local poke ack cannot
+::  establish that it emitted a fact on the peer's subscription path.
+::
+++  dm-fanout-receipt
+  |=  [=bowl:gall =key d=display updates=(list card)]
+  ^-  (list card)
+  ?.  ?&  =(ship.key our.bowl)
+          =(sap.bowl /gall/presence)
+          ?=([%dm @ ~] context.key)
+      ==
+    ~
+  ?~  publication=(lens-pulse key `d)  ~
+  =/  target=path  [%context i.t.context.key context.key]
+  =/  emitted=?
+    ?~  updates  |
+    ?.  ?=([%give %fact *] i.updates)  |
+    (lien paths.p.i.updates |=(p=path =(p target)))
+  (lens-record bowl key `d %transport ?:(emitted %dm-fact-emitted %dm-no-fact) u.publication)
+::
 ++  revalidate
   ::  subscribers are only checked when they subscribe. before fanning out
   ::  to .context, kick and forget any that may no longer participate in
@@ -639,6 +658,7 @@
         %+  give-update
           (~(del ju subs) context.key.cmd src.bowl)
         [disclose.cmd %set +>.cmd]
+      =.  fus  (weld fus (dm-fanout-receipt bowl key display.cmd fus))
       ::  an empty disclose means public, which includes ourselves.
       ::  without this, the host's own client never sees presence
       ::  for contexts it hosts.

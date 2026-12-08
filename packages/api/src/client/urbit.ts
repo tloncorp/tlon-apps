@@ -815,9 +815,10 @@ export async function subscribe<T>(
       app: endpoint.app,
       path: endpoint.path,
       event: (event: any, mark: string, id?: number) => {
+        const debugEvent = endpoint.app === 'presence' ? { mark } : event;
         logger.debug(
           `got subscription event on ${printEndpoint(endpoint)}:`,
-          event
+          debugEvent
         );
 
         // first check if anything is watching the subscription for
@@ -831,11 +832,14 @@ export async function subscribe<T>(
         if (endpointWatchers) {
           endpointWatchers.forEach((watcher) => {
             if (watcher.predicate(event, mark)) {
-              logger.debug(`watcher ${watcher.id} predicate met`, event);
+              logger.debug(`watcher ${watcher.id} predicate met`, debugEvent);
               watcher.resolve();
               endpointWatchers.delete(watcher.id);
             } else {
-              logger.debug(`watcher ${watcher.id} predicate failed`, event);
+              logger.debug(
+                `watcher ${watcher.id} predicate failed`,
+                debugEvent
+              );
             }
           });
         }

@@ -1,13 +1,6 @@
 import { NavigationContext } from '@react-navigation/native';
 import { observePresence, type PresenceEpisode } from '@tloncorp/shared';
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Dimensions, Keyboard, Platform } from 'react-native';
 
 import type { TamaguiTextElement } from 'tamagui';
@@ -65,15 +58,7 @@ export function useThinkingExposure({
   const current =
     computing?.ships.flatMap((ship) => (ship.episode ? [ship.episode] : [])) ??
     [];
-  // A clear can leave "Thinking..." displayed briefly until a reply arrives.
-  const episodes =
-    computing || !visible || held.current?.conversationId !== conversationId
-      ? current
-      : held.current.episodes;
-  const active = visible && episodes.length > 0;
-  useLayoutEffect(() => {
-    held.current = visible ? { conversationId, episodes } : null;
-  });
+  const active = visible && (current.length > 0 || !computing);
 
   useEffect(() => {
     if (!active || !ref.current) {
@@ -106,7 +91,8 @@ export function useThinkingExposure({
     };
     const measureNative = () => {
       if (!live || !viewport) return;
-      const ticket = ++measurement;
+      measurement += 1;
+      const ticket = measurement;
       viewport.measure((top, bottom) => {
         const node = ref.current;
         if (!node || !('measureInWindow' in node)) return;
@@ -190,6 +176,12 @@ export function useThinkingExposure({
   }, [active, conversationId, thread, navigation, viewport]);
 
   useEffect(() => {
+    // A clear can leave "Thinking..." displayed briefly until a reply arrives.
+    const episodes =
+      computing || !visible || held.current?.conversationId !== conversationId
+        ? current
+        : held.current.episodes;
+    held.current = visible ? { conversationId, episodes } : null;
     const next = new Map<string, Display>();
     if (active && exposed && navigation?.isFocused()) {
       for (const episode of episodes) {
@@ -233,7 +225,7 @@ export function useThinkingExposure({
         });
       displayed.current.clear();
     },
-    []
+    [view]
   );
   const onLayout = useCallback(() => refresh.current?.(), []);
   return { ref, onLayout };

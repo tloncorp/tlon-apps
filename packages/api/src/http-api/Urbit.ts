@@ -31,6 +31,7 @@ import {
 import { hexString, unpackJamBytes } from './utils';
 
 const logger = createDevLogger('UrbitHttpApi', false);
+type PendingPoke = PokeHandlers & { privateReceipt?: boolean };
 const DEFAULT_POKE_ACK_TIMEOUT = 30000;
 const SPIN_RESPONSE_TIMEOUT_MS = 25000;
 const isBrowser =
@@ -111,7 +112,7 @@ export class Urbit {
    * removed after calling the success or failure function.
    */
 
-  private outstandingPokes: Map<number, PokeHandlers> = new Map();
+  private outstandingPokes: Map<number, PendingPoke> = new Map();
 
   /**
    * A registry of requestId to subscription functions.
@@ -486,16 +487,8 @@ export class Urbit {
           }
         },
         onmessage: (event: EventSourceMessage) => {
-          if (this.verbose) {
-            console.log('Received SSE: ', event);
-          }
           if (!event.id) return;
           const eventId = parseInt(event.id, 10);
-          this.emit('fact', {
-            id: eventId,
-            data: event.data,
-            time: Date.now(),
-          });
           if (eventId <= this.lastHeardEventId) {
             if (this.verbose) {
               console.log('dropping old or out-of-order event', {
@@ -505,6 +498,38 @@ export class Urbit {
             }
             return;
           }
+          let data = event.data ? JSON.parse(event.data) : null;
+          // A nack can quote the private receipt. Strip it before debug facts,
+          // verbose console output, error callbacks, or an expired poke's late ack.
+          const poke =
+            data?.response === 'poke'
+              ? this.outstandingPokes.get(data.id)
+              : undefined;
+          const hideNack =
+            data?.response === 'poke' &&
+            'err' in data &&
+            (!poke || poke.privateReceipt);
+          if (hideNack) {
+            data = { id: data.id, response: 'poke', err: 'Poke rejected' };
+          }
+          // Raw presence subscription data can carry the same display text.
+          const presenceDiff =
+            data?.response === 'diff' &&
+            (data.mark?.startsWith('presence-') ||
+              this.outstandingSubscriptions.get(data.id)?.app === 'presence');
+          const debugData = presenceDiff
+            ? { id: data.id, response: data.response, mark: data.mark }
+            : data;
+          const logged =
+            hideNack || presenceDiff
+              ? { ...event, data: JSON.stringify(debugData) }
+              : event;
+          if (this.verbose) console.log('Received SSE: ', logged);
+          this.emit('fact', {
+            id: eventId,
+            data: logged.data,
+            time: Date.now(),
+          });
           this.lastHeardEventId = eventId;
           this.emit('id-update', { lastHeard: this.lastHeardEventId });
           if (eventId - this.lastAcknowledgedEventId > 20) {
@@ -514,11 +539,9 @@ export class Urbit {
             this.ack(eventId).catch(() => {});
           }
 
-          if (event.data && JSON.parse(event.data)) {
-            const data: any = JSON.parse(event.data);
-
+          if (data) {
             if (this.verbose) {
-              console.log(`received data`, data);
+              console.log('received data', debugData);
             }
 
             if (
@@ -574,7 +597,7 @@ export class Urbit {
               }
             } else if (this.verbose) {
               console.log([...this.outstandingSubscriptions.keys()]);
-              console.log('Unrecognized response', data);
+              console.log('Unrecognized response', debugData);
             }
           }
         },
@@ -980,7 +1003,8 @@ export class Urbit {
           this.outstandingPokes.delete(message.id);
         }
       };
-      const entry: PokeHandlers = {
+      const entry: PendingPoke = {
+        privateReceipt: mark === 'steward-presence-event-1',
         onSuccess: () => {
           cleanup();
           onSuccess();

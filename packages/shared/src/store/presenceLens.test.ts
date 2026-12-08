@@ -2,7 +2,11 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import * as api from '@tloncorp/api';
 import type { PresenceStatus } from '@tloncorp/api';
 
-import { observePresence, observePresenceChange } from './presenceLens';
+import {
+  getPresenceEpisode,
+  observePresence,
+  observePresenceChange,
+} from './presenceLens';
 
 const stub = vi.hoisted(() => ({
   generation: 1,
@@ -114,4 +118,21 @@ test('a transient failure retries the original idempotent receipt only once', as
   observePresenceChange(undefined, status(1), 'set');
   await vi.waitFor(() => expect(stub.record).toHaveBeenCalledTimes(2));
   expect(stub.record.mock.calls[1][0]).toBe(stub.record.mock.calls[0][0]);
+});
+
+test('a cached status rendered or cleared after changing accounts stays with the original login', async () => {
+  stub.permit.mockResolvedValue(true);
+  const cached = status(1);
+  observePresenceChange(undefined, cached, 'set');
+  await vi.waitFor(() => expect(stub.record).toHaveBeenCalledTimes(1));
+  ++stub.generation;
+  observePresence(getPresenceEpisode(cached)!, {
+    step: 'shown',
+    surface: 'conversation',
+    reason: 'computing',
+    text: 'Old login',
+  });
+  observePresenceChange(cached, undefined, 'clear');
+  await Promise.resolve();
+  expect(stub.record).toHaveBeenCalledTimes(1);
 });
