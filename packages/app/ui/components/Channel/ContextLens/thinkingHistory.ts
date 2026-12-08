@@ -10,7 +10,7 @@ type Shown = Extract<ContextLensThinkingEntry, { step: 'shown' }>;
 type Session = { client: string; entries: Shown[] };
 
 export const thinkingTruncationNotice =
-  'Some Thinking updates were omitted to stay within the storage limit.';
+  'Some thinking updates may have been omitted to stay within the storage limit.';
 
 /** A browser's capture order remains meaningful even if its clock changes or
  * its receipts reach Steward out of order. Distinct visits can show equal text. */

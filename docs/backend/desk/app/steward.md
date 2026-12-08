@@ -31,10 +31,10 @@ The app helper core keeps each module's logic in its own sub-core: `le-core` for
 
 ## state model
 
-State is versioned (`state-8` today), defined in the app file; `on-load` migrates previously released shapes to the current version. Cross-cutting config is top level; each module owns its own slice, typed from its own sur file:
+Steward defines its current state as `state-9` in the app file. `on-load` migrates previously released shapes. Cross-cutting config lives at the top level, and each module types its own slice from its sur file.
 
 ```
-state-8 (%8, current)
+state-9 (%9, current)
   journals    browser observations and the run membership of each publication
   diagnostics state:v1:steward-presence   raw private computing observations by bot and episode
   owner       (unit ship)        shared owner config; ~ = inert
@@ -63,13 +63,13 @@ Migrations so far:
 - `%4 → %5`: the prompts module arrives with an empty slice, and the automation slice gains `sweep`, the wake time of its armed cleanup timer. Both sweep times start in the past, so the load's reconcile step arms both sweeps and subscribes the trusted set to the new prompts feed. `state-4` (with its `automation-4` slice) and earlier remain only for `on-load`.
 - `%5 → %6`: the prompts allowlist gains `MEMORY.md`. The shape is unchanged; the tag marks the ships the load refreshes: it kicks the local harness feed, so a harness that stayed connected projects again under the wider allowlist, and re-watches every live mirror, since a `%5` owner dropped every snapshot that carried the file (see [owner-side mirroring](#owner-side-mirroring-1)). `state-5` remains only for `on-load`.
 
-- `%6 → %8` preserves the existing modules and initializes the browser journal and raw presence diagnostics. An early PR preview used `%7` for a different layout. Keeping `%8` lets the current preview reload its saved transcripts. Steward removes any previously supplied `thinkingStream` on migration so that the field contains only observations recorded by the owner.
+- `%6 → %9` preserves the existing modules, initializes the browser journal and raw presence diagnostics, and removes any supplier-provided stream or truncation flag. The `%8 → %9` preview migration retains owner-recorded text under the new limit and rebuilds the bounded journal. An intermediate, unreleased `%7` shape has no migration.
 
 The automation `tasks` map holds one entry per ship: the **local projection** lives under `our`, written only by accepted `%project` actions, and each **mirrored remote bot** lives under its own ship, written only by facts from the subscription to that bot. The writers are disjoint by key, so the two never collide. Every entry follows the same presence rule: absent until its first projection or snapshot arrives, present (possibly empty) afterward — an empty entry means "synced, zero tasks", an absent one means "never synced". `state-1` is unreleased, so this shape replaced the earlier flat task map in place with no extra state version; `state-0-to-1` is unchanged (it initializes automation from the bunt, which yields an empty map).
 
 `owner` is shared: the lens module sends runs to it, and the gateway module treats its DMs as owner activity worth auto-replying to. `bots` is the owner-side allowlist of ships permitted to fan lens runs in (see the `%entry` gate below); managed via the core `%trust-bot`/`%untrust-bot` pokes.
 
-`on-load` delegates to `load`, which decodes the persisted vase as `versioned-state` and applies the historical migrations through `state-5-to-6`, then `state-6-to-8`. Automation's migration never auto-subscribes an already-trusted bot set — its mirroring starts only from an explicit `%trust-bot` poke; the `%4 → %5` prompts step does subscribe them, and the `%5 → %6` step kicks the harness feed and re-watches the mirrors already live (see the prompts module). `on-save` always writes the current `state-8` shape. A malformed or unrecognized persisted state fails visibly during decode; it is not replaced with bunt state.
+`on-load` delegates to `load`, which decodes the persisted vase as `versioned-state` and applies the historical migrations. Automation mirroring starts on an explicit `%trust-bot` poke. The `%4 → %5` prompts step subscribes existing trusted bots, and `%5 → %6` refreshes the harness feed and re-watches the live mirrors (see the prompts module). `on-save` writes `state-9`. A malformed or unrecognized persisted state fails visibly during decode.
 
 `run` (in `sur/steward/lens.hoon`):
 
@@ -94,7 +94,7 @@ A self-owned bot (`owner` equal to `our`) is stored directly during send with no
 
 The lens action is a tagged union of three shapes:
 
-- **`%entry`** `[%entry id=@t payload=json final=?]` — a run record from the gateway. `final=&` marks the run complete; `final=|` is an in-progress milestone that upserts a partial record. A finalized run is never demoted back to partial by a late `final=|` (the late partial is dropped). Oversized payloads (jammed size over 512KB) are dropped to bound loom usage.
+- **`%entry`** `[%entry id=@t payload=json final=?]` carries a run record from the gateway. `final=&` marks the run complete. `final=|` upserts an in-progress milestone. Steward drops late partials on a finalized run and drops incoming gateway payloads whose jammed size exceeds 512 KiB.
 - **`%retry`** `[%retry bot=ship id=@t]` — an owner-initiated request to re-dispatch a failed/aborted run. The symmetric case to `%entry` (bot → owner): retry flows owner → bot. If `bot == our`, the agent emits a `%retry-requested` fact on `/v1/lens` for the local gateway to act on; if `bot != our`, the owner's steward relays a cross-ship `%retry` poke to that bot's steward, which then emits the fact for its own gateway. Retry never mutates stored state — the gateway creates a fresh run and pokes it back via `%entry`.
 - **`%configure`** `[%configure max-runs-per-bot=@ud]` — set the per-ship retention cap (local only); applied to every bot immediately.
 
@@ -104,7 +104,11 @@ Open a run in Context Lens and look for **Thinking shown in chat**. The inspecto
 
 When an owner's browser reports a visible Thinking row, Steward appends its exact label to the stored run. The field includes each session’s capture sequence and timestamp, as well as hide events. A page that was in the background contributes its next observation when the row returns to view. Each publication carries a sequence identifying the group of runs active at that point, so a run joining later can acquire its own observation of a still-visible label.
 
-The normal Lens feed publishes revisions when observations arrive after a run ends. The run stays complete. The stream remains with its Lens entry when short-lived raw diagnostics roll over, and removing trust for the bot removes its stored stream. Prior to a run arriving, Steward keeps at most 128 unattached episodes per bot. Historic runs without browser observations have no stream.
+The stored payload, including the original run and its transcript, can use up to **1 MiB (1,048,576 jammed bytes)**. The number of transitions that fit depends on the run and the labels. When the payload overflows, Steward retains the newest whole transitions that fit and sets `thinkingStreamTruncated: true` beside the stream. Context Lens shows an omission notice even if no label survived. Both fields belong to the owner.
+
+The normal Lens feed publishes revisions when observations arrive after a run ends. The run stays complete. The stream remains with its Lens entry when the shorter raw history rolls over. Removing trust removes both the stream and its truncation flag for that bot.
+
+While receipts wait for their run or for the moon to identify which runs were active, Steward holds up to 128 recent episodes per bot. Each episode can hold 1 MiB of undelivered observations and the most recent 128 membership changes. Linked runs keep their own copies after this temporary history rolls over. Steward tracks recently discarded history so it can flag a run that links late. A link arriving after both the observations and the loss record have expired can leave an unmarked gap.
 
 ### Private computing presence diagnostics
 
@@ -113,6 +117,8 @@ The normal Lens feed publishes revisions when observations arrive after a run en
 The authenticated owner can read `/~/scry/steward/v1/lens/presence/<~bot>/<lensId>.json` for `{episodes: [{episode, runs, trimmed, displayTrimmed, events: [{source, step, at, detail}]}]}`. Events appear in receipt order. A client can probe `/~/scry/steward/v1/lens/presence.json` for feature support and `/~/scry/steward/v1/lens/presence/trusted/<~bot>.json` for eligibility. Previous desks lack these paths. Untrusting a bot deletes its raw history and makes the read unavailable. Receipts may arrive before run linkage or after the final Lens entry. Missing observations give no evidence of what the client displayed.
 
 If the history is empty, check the sender’s `%logs` for `Lens Presence Receipt Nacked`. The sending `%harness-tlon` or `%presence` agent records the refusal and the responding ship. It omits the remote trace, which can contain the private Thinking text.
+
+The app stops sending a receipt after a refusal. For a recognized network failure, timeout or HTTP 5xx, it retries the same receipt once if the original login is still active.
 
 `transport/dispatched` identifies the publication the moon sent. All presence commands for a conversation travel on the same ordered Gall wire. Gall returns a success or failure on that wire without a publication ID, so the moon logs the acknowledgment against the conversation.
 
@@ -542,8 +548,8 @@ With no entries at all the exact JSON shape is `{}`. Task values use the support
 
 ## lifecycle and invariants
 
-- `on-init` creates `state-8`, subscribes to `%activity /v5`, `%chat /v4`, and `%channels /v4`, seeds the default lens retention cap, and leaves automation and prompts empty. There is no lens prune timer (retention is count-only, enforced on insert/configure).
-- `on-load` migrates older saved states through version 6 and then directly to version 8. The version 0 migration seeds bot liveness. The version 5 migration refreshes the harness and prompts watches. On entering version 8, Steward reserves the stream field for locally observed browser text and republishes any older record that supplied that field itself. `on-save` writes `state-8`.
+- `on-init` creates `state-9`, subscribes to `%activity /v5`, `%chat /v4`, and `%channels /v4`, seeds the default Lens retention cap, and leaves automation and prompts empty. Lens enforces run retention on insert and configure.
+- `on-load` migrates released states through version 6 to version 9. The version 0 migration seeds bot liveness. The version 5 migration refreshes the harness and prompts watches. Version 8 preview ships preserve their owner-recorded browser history when upgrading to version 9.
 - `on-init` and every load end in `reconcile`, which restores what state cannot carry. A suspended agent's due Behn wakes are dropped, a crashed sweep discards its own re-arm, and a mirror watch can be lost to a nack or a kick that never arrived. So `reconcile` re-emits the Eyre binding for `/steward`; re-watches any missing `%activity`, `%chat` or `%channels` subscription; re-arms each module's sweep whose recorded wake has passed; and re-watches every trusted bot's automation and prompts feed whose wire is missing, except a prompts bot whose retry is still ahead. Each step acts only on what is missing, so a load with everything live emits just the Eyre binding. This is also how the upgrade into `%5` arms both sweeps and subscribes the trusted set to the prompts feed.
 - Wires: lens send on `/lens/send/[owner-p]/[id-t]`, lens retry relay on `/lens/retry/[bot-p]/[id-t]`, the gateway lease timer on `/gateway/lease-check`, gateway auto-reply/notice DM sends on `/gateway/dm/send`, liveness publication to `%contacts` on `/gateway/liveness`, journey observations on `/journey/chat` and `/journey/channels`, journey log pokes on `/journey/logs`, the owner-side automation watches on `/automation/tasks/[bot-p]`, the automation sweep on `/automation/cleanup/[wake-da]`, and for prompts the owner-side mirror watches on `/prompts/files/[bot-p]`, their retry timers on `/prompts/rewatch/[bot-p]/[wake-da]`, the per-request owner → bot legs on `/prompts/req/[bot-p]/[uv]/{watch,poke,wake}`, and the sweep on `/prompts/cleanup/[wake-da]`. A sweep or retry wake whose time does not match the one recorded in state is stale and ignored. Everything arriving on an automation or prompts mirror wire is applied only for the ship in the wire (facts naming other ships are ignored). The activity and journey subscriptions are re-watched on `%kick`; an automation watch is re-watched on `%kick` iff its bot is still trusted. Poke/DM nacks are logged and ignored (Ames retries); a nacked automation watch is logged and re-sent on the next load or `%trust-bot` re-poke, while a nacked prompts mirror watch is retried on a backoff (see [owner-side mirroring](#owner-side-mirroring-1)). A kicked prompts request watch re-subscribes while its bot is still managed.
 - `on-watch` auth is per-path: lens and gateway paths require `=(src our)`; `/v1/automation/tasks` and `/v1/prompts/files` also admit the configured owner, the two `/v1/*/request/<owner>/<uv>` paths admit only that owner, and the harness and local request paths are local only. Rejection is a crash (watch nack). Lens run and diagnostic-history scries also check the caller ship. Core, gateway, and automation pokes are local only; lens applies its per-action source rules to admit trusted bot runs and owner relays.

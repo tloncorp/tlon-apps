@@ -25,9 +25,20 @@
 ::            pokes cross-ship. explicit and ship-class-agnostic; an empty
 ::            set means only local pokes are accepted.
 ::
++$  state-9
+  $:  %9
+      journals=journals:ts
+      diagnostics=state:v1:pd
+      owner=(unit ship)
+      bots=(set ship)
+      lens=state:v1:sl
+      gateway=state:v1:sg
+      automation=state:v1:sa
+      prompts=state:v1:sp
+  ==
 +$  state-8
   $:  %8
-      journals=journals:ts
+      journals=journals-8:ts
       diagnostics=state:v1:pd
       owner=(unit ship)
       bots=(set ship)
@@ -122,15 +133,16 @@
       active-window=@dr
   ==
 +$  versioned-state
-  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-8)
+  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-8 state-9)
 ::  default cap on first install. conservative against the per-run ceiling:
-::  3.000 runs * 512KB worst-case = ~1.5GB per bot, while typical runs are far
-::  smaller. ships wanting more or less can poke %steward-lens-action-1
+::  3.000 canonical payloads at 1 MiB each total about 3 GiB per bot,
+::  before staging, held streams and noun overhead. Most runs are far
+::  smaller. Ships wanting more or less can poke %steward-lens-action-1
 ::  %configure.
 ::
 ++  default-max-runs-per-bot  3.000
 --
-=|  state-8
+=|  state-9
 =*  state  -
 %-  agent:dbug
 %^  verb  |  %warn
@@ -217,7 +229,7 @@
   ^+  cor
   =+  !<(old=versioned-state vase)
   =/  from-5  ?=(%5 -.old)
-  =/  before-streams  !?=(%8 -.old)
+  =/  before-streams  !?=(?(%8 %9) -.old)
   =?  cor  ?=(%0 -.old)  (seed-migrated-liveness old)
   =?  old  ?=(%0 -.old)  (state-0-to-1 old)
   =?  old  ?=(%1 -.old)  (state-1-to-2 old)
@@ -225,10 +237,14 @@
   =?  old  ?=(%3 -.old)  (state-3-to-4 old)
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
-  =?  old  ?=(%6 -.old)  (state-6-to-8 old)
-  ?>  ?=(%8 -.old)
+  =?  old  ?=(%6 -.old)  `state-9`[%9 ~ ~ +.old]
+  ?:  ?=(%8 -.old)
+    =.  state  [%9 ~ +>.old]
+    =.  cor  (upgrade:ts-core journals.old)
+    reconcile
+  ?>  ?=(%9 -.old)
   =.  state  old
-  =?  cor  before-streams  reserve-field:ts-core
+  =?  cor  before-streams  (scrub:ts-core ~ |)
   ::  only a %5 owner can have dropped mirror snapshots for carrying
   ::  MEMORY.md: earlier shapes had no mirror, and anything they migrate
   ::  into is subscribed fresh by +reconcile
@@ -302,11 +318,6 @@
   |=  old=state-5
   ^-  state-6
   [%6 +.old]
-::  %6 -> %8: the browser journal and raw diagnostic store start empty.
-++  state-6-to-8
-  |=  old=state-6
-  ^-  state-8
-  [%8 ~ ~ +.old]
 ::  a %0 bot's gateway registered before the liveness claim existed, and
 ::  heartbeats only advertise on an up transition: seed the claim from the
 ::  migrated status, or an already-up gateway stays unknown until its next
@@ -1063,14 +1074,18 @@
     |=  evt=event:v1:pd
     ^+  cor
     =/  j  (~(gut by journals.state) bot.evt *journal:ts)
-    =/  page  (~(gut by pages.j) episode.evt *page:ts)
-    =|  changed=(set @t)
+    =/  pg  (~(gut by pages.j) episode.evt *page:ts)
+    =.  touched.pg  now.bowl
+    =/  retired  (~(get by retired.j) episode.evt)
+    =?  lost.pg  ?=(^ retired)  lost.u.retired
     ?:  =(%client source.evt)
       ?~  l=(transition:ts episode.evt step.evt at.evt detail.evt)  cor
-      ?:  (~(has by lines.page) id.u.l)  cor
-      =.  lines.page  (~(put by lines.page) id.u.l u.l)
-      =.  changed  (owners:ts page u.l)
-      (save bot.evt episode.evt page j changed)
+      ?:  (~(has by lines.pg) id.u.l)  cor
+      ?:  &(?=(^ floor.pg) (lte (fall revision.u.l publication.u.l) u.floor.pg))
+        (save bot.evt episode.evt pg(lost (note-gap:ts lost.pg u.l)) j ~)
+      =.  lines.pg  (~(put by lines.pg) id.u.l u.l)
+      =.  bytes.pg  (add bytes.pg (met 3 (jam u.l)))
+      (save bot.evt episode.evt pg j (owners:ts pg u.l))
     ?.  ?&  =(%harness source.evt)
             ?=(?(%set %renew %update %clear) step.evt)
             ?=([%o *] detail.evt)
@@ -1083,72 +1098,132 @@
     ?.  |(=(~ epoch-json) ?=(^ epoch))  cor
     =/  start  (fall epoch u.published)
     ?:  (gth start u.published)  cor
-    =/  previous  (~(get by members.page) start)
     =/  who  (sy runs.evt)
-    ?^  previous
-      ::  A replay cannot redefine which runs owned an already published group.
-      ?.  =(who runs.u.previous)  cor
-      ?:  (lte u.published last.u.previous)  cor
-      =.  members.page  (~(put by members.page) start [u.published who])
-      ::  Only an older browser awaiting a newly confirmed physical sequence
-      ::  could have gained a row on an ordinary lease renewal.
-      =?  changed
-        %+  lien  ~(val by lines.page)
-        |=  l=line:ts
-        &(?=(~ revision.l) (gth publication.l last.u.previous) (lte publication.l u.published))
-      who
-      (save bot.evt episode.evt page j changed)
-    =.  members.page  (~(put by members.page) start [u.published who])
-    =.  runs.page  (~(uni in runs.page) who)
-    =.  index.j
-      %+  roll  ~(tap in who)
-      |=  [id=@t idx=_index.j]
-      (~(put ju idx) id episode.evt)
-    (save bot.evt episode.evt page j who)
+    ?:  &(?=(^ floor.pg) (lte start u.floor.pg))
+      ::  A retired interval cannot be reopened by a late or conflicting replay.
+      ?.  (overlaps:ts lost.pg start u.published)  cor
+      =.  losses.j  (roll runs.evt |=([id=@t m=_losses.j] (remember:ts m id now.bowl)))
+      (save bot.evt episode.evt pg j who)
+    =/  m  (~(get by members.pg) start)
+    ?:  &(?=(^ m) |(!=(who runs.u.m) (lte u.published last.u.m)))  cor
+    =.  members.pg  (~(put by members.pg) start [u.published who])
+    (save bot.evt episode.evt pg j who)
+  ++  recorded
+    |=  [bot=ship id=@t]
+    ?~  r=(~(get by runs.lens.state) [bot id])  |
+    (writable:ts payload.u.r)
+  ::  Merge only owner-authored history into the new supplier base.
+  ++  apply-page
+    |=  [payload=json pg=page:ts id=@t lost=?]
+    ^-  json
+    =/  h  (history:ts payload)
+    =/  fresh  (matches:ts pg id)
+    ?:  &(=(~ fresh) |(!lost truncated.h))  payload
+    =/  merged  (merged:ts rows.h fresh)
+    ?:  &(=(merged rows.h) |(!lost truncated.h))  payload
+    (project:ts payload merged |(truncated.h lost))
   ++  save
-    |=  [bot=ship episode=@t page=page:ts j=journal:ts changed=(set @t)]
+    |=  [bot=ship ep=@t pg=page:ts j=journal:ts changed=(set @t)]
     ^+  cor
-    =/  existed  (~(has by pages.j) episode)
-    =.  pages.j  (~(put by pages.j) episode page)
-    ?:  &(existed !(~(has by pending.j) episode))
-      =.  journals.state  (~(put by journals.state) bot j)
-      (refresh bot changed)
-    =/  retained  (lien ~(tap in runs.page) |=(id=@t (~(has by runs.lens.state) [bot id])))
-    =.  pending.j
-      ?:  retained  (~(del by pending.j) episode)
-      (~(put by pending.j) episode now.bowl)
-    =.  j  (limit-pending episode j)
-    =.  journals.state  (~(put by journals.state) bot j)
-    (refresh bot changed)
-  ++  limit-pending
-    |=  [current=@t j=journal:ts]
-    ^+  j
-    ?:  (lte ~(wyt by pending.j) 128)  j
-    =/  other  (skip ~(tap by pending.j) |=([id=@t *] =(id current)))
-    =/  oldest  (sort other |=([a=[@t @da] b=[@t @da]] (lth +.a +.b)))
+    =/  result=[j=journal:ts engine=_cor]
+      %+  roll  ~(tap in changed)
+      |=  [id=@t acc=[j=_j eng=_cor]]
+      =/  lost  |((incomplete:ts pg id) (~(has by losses.j.acc) id))
+      ?.  (recorded:ts-core:eng.acc bot id)
+        ?.  lost  acc
+        acc(losses.j (remember:ts losses.j.acc id now.bowl))
+      =/  r  (~(got by runs.lens.state.eng.acc) [bot id])
+      =/  data  (apply-page payload.r pg id lost)
+      =.  losses.j.acc  (~(del by losses.j.acc) id)
+      ?:  =(data payload.r)  acc
+      =.  r  r(payload data, received (new-time:ts now.bowl received.r))
+      acc(eng (publish:ts-core:eng.acc bot id r))
+    =.  j  j.result
+    =.  cor  engine.result
+    =?  pg  &(!=(~ changed) !=(~ lines.pg))  (settle bot pg)
+    =/  bounded  (bound-page bot pg j)
+    =.  pg  -.bounded
+    =.  j  +.bounded
+    =.  pages.j  (~(put by pages.j) ep pg)
+    =.  retired.j  (~(del by retired.j) ep)
+    ?:  (lte ~(wyt by pages.j) episode-limit:ts)
+      cor(journals.state (~(put by journals.state) bot j))
+    =/  others  (skip ~(tap by pages.j) |=([id=@t *] =(id ep)))
+    =/  oldest
+      %+  sort  others
+      |=  [a=[@t page:ts] b=[@t page:ts]]
+      (lth touched.+.a touched.+.b)
     ?~  oldest  !!
-    (forget-page j -.i.oldest)
-  ++  forget-page
-    |=  [j=journal:ts ep=@t]
+    =/  [key=@t old=page:ts]  i.oldest
+    =.  j  (drop-lines bot old j ~(val by lines.old))
+    =.  lost.old
+      %+  roll  ~(val by lines.old)
+      |=  [l=line:ts g=_lost.old]
+      ?:(=(~ (owners:ts old l)) (note-gap:ts g l) g)
+    =?  retired.j  ?=(^ lost.old)  (~(put by retired.j) key [now.bowl lost.old])
+    =?  retired.j  (gth ~(wyt by retired.j) loss-limit:ts)
+      =/  records  ~(tap by retired.j)
+      =/  ordered  (sort records |=([a=[@t @da gap:ts] b=[@t @da gap:ts]] (lth +<.a +<.b)))
+      ?~  ordered  !!
+      (~(del by retired.j) -.i.ordered)
+    =.  pages.j  (~(del by pages.j) key)
+    cor(journals.state (~(put by journals.state) bot j))
+  ::  Once all member runs have a copy, their bounded canonical records
+  ::  own the row.  The staging journal is only for outstanding deliveries.
+  ++  settle
+    |=  [bot=ship pg=page:ts]
+    ^+  pg
+    %+  roll  ~(val by lines.pg)
+    |=  [l=line:ts acc=_pg]
+    =/  who  (owners:ts pg l)
+    ?.  &(!=(~ who) (levy ~(tap in who) |=(id=@t (recorded bot id))))  acc
+    acc(lines (~(del by lines.acc) id.l), bytes (sub bytes.acc (met 3 (jam l))))
+  ++  drop-lines
+    |=  [bot=ship pg=page:ts j=journal:ts dropped=(list line:ts)]
     ^+  j
-    =/  page  (~(got by pages.j) ep)
-    =.  index.j
-      %+  roll  ~(tap in runs.page)
-      |=  [id=@t idx=_index.j]
-      (~(del ju idx) id ep)
-    j(pages (~(del by pages.j) ep), pending (~(del by pending.j) ep))
-  ++  refresh
-    |=  [bot=ship ids=(set @t)]
-    ^+  cor
-    =/  j  (~(gut by journals.state) bot *journal:ts)
-    %+  roll  ~(tap in ids)
-    |=  [id=@t engine=_cor]
-    ?~  run=(~(get by runs.lens.state.engine) [bot id])  engine
-    =/  payload  (project:ts payload.u.run (stream:ts j id))
-    ?:  =(payload payload.u.run)  engine
-    =.  payload.u.run  payload
-    =.  received.u.run  (new-time:ts now.bowl received.u.run)
-    (publish:ts-core:engine bot id u.run)
+    %+  roll  dropped
+    |=  [l=line:ts acc=_j]
+    =.  losses.acc
+      %+  roll  ~(tap in (owners:ts pg l))
+      |=  [id=@t m=_losses.acc]
+      ?:  (recorded bot id)  m
+      (remember:ts m id now.bowl)
+    acc
+  ++  bound-page
+    |=  [bot=ship pg=page:ts j=journal:ts]
+    ^-  [page:ts journal:ts]
+    ?:  &((lte ~(wyt by members.pg) member-limit:ts) (lte bytes.pg staging-limit:ts))
+      [pg j]
+    =/  epochs  (sort ~(tap in ~(key by members.pg)) gth)
+    =/  stale  (slag member-limit:ts epochs)
+    =?  floor.pg  ?=(^ stale)  `(max (fall floor.pg 0) i.stale)
+    =/  dropped
+      %+  skim  ~(val by lines.pg)
+      |=  l=line:ts
+      &(?=(^ floor.pg) (lte (fall revision.l publication.l) u.floor.pg))
+    =/  remaining  bytes.pg
+    =/  more=(list line:ts)
+      ?:  (lte remaining staging-limit:ts)  ~
+      =/  ordered  (sort ~(val by lines.pg) earlier:ts)
+      =|  out=(list line:ts)
+      |-
+      ?~  ordered  out
+      ?:  (lte remaining staging-limit:ts)  out
+      $(remaining (sub remaining (met 3 (jam i.ordered))), out [i.ordered out], ordered t.ordered)
+    =.  dropped  (weld dropped more)
+    =.  j  (drop-lines bot pg j dropped)
+    =.  lost.pg
+      %+  roll  dropped
+      |=  [l=line:ts g=_lost.pg]
+      ?:(=(~ (owners:ts pg l)) (note-gap:ts g l) g)
+    =.  pg
+      %+  roll  dropped
+      |=  [l=line:ts acc=_pg]
+      ?.  (~(has by lines.acc) id.l)  acc
+      acc(lines (~(del by lines.acc) id.l), bytes (sub bytes.acc (met 3 (jam l))))
+    =.  members.pg
+      (roll stale |=([start=@ud acc=_members.pg] (~(del by acc) start)))
+    [pg j]
   ++  publish
     |=  [bot=ship id=@t run=run:v1:sl]
     ^+  cor
@@ -1159,51 +1234,87 @@
         !>(`update:v1:sl`[%entry [bot id] run])
     ==
   ++  attach
+    |=  [bot=ship id=@t data=json previous=(unit run:v1:sl)]
+    ^-  json
+    =/  j  (~(gut by journals.state) bot *journal:ts)
+    =/  old  (~(gut by held.j) id ?~(previous `json`~ payload.u.previous))
+    =/  h  (history:ts old)
+    =.  data  (project:ts data rows.h |(truncated.h (~(has by losses.j) id)))
+    %+  roll  ~(val by pages.j)
+    |=  [pg=page:ts acc=_data]
+    ?.  &(!=(~ lines.pg) (includes:ts pg id))  acc
+    =/  fresh  (matches:ts pg id)
+    ?~  fresh  acc
+    =/  prior  (history:ts acc)
+    (project:ts acc (merged:ts rows.prior fresh) truncated.prior)
+  ++  after-entry
     |=  [bot=ship id=@t]
     ^+  cor
     ?~  j=(~(get by journals.state) bot)  cor
-    =/  eps  (~(get ju index.u.j) id)
-    =.  pending.u.j
-      %+  roll  ~(tap in eps)
-      |=  [ep=@t m=_pending.u.j]
-      (~(del by m) ep)
+    ?.  (recorded bot id)  cor
+    =.  losses.u.j  (~(del by losses.u.j) id)
+    =.  held.u.j  (~(del by held.u.j) id)
+    =.  pages.u.j
+      %-  ~(run by pages.u.j)
+      |=  pg=page:ts
+      ?.  &(!=(~ lines.pg) (includes:ts pg id))  pg
+      (settle bot pg)
     cor(journals.state (~(put by journals.state) bot u.j))
   ++  prune
     |=  [bot=ship id=@t]
     ^+  cor
     ?~  j=(~(get by journals.state) bot)  cor
-    =/  eps  (~(get ju index.u.j) id)
-    =.  u.j
-      %+  roll  ~(tap in eps)
-      |=  [ep=@t acc=_u.j]
-      =/  page  (~(got by pages.acc) ep)
-      =.  runs.page  (~(del in runs.page) id)
-      ?:  =(~ runs.page)  (forget-page acc ep)
-      =.  members.page
-        %-  ~(run by members.page)
+    =.  losses.u.j  (~(del by losses.u.j) id)
+    =.  held.u.j  (~(del by held.u.j) id)
+    =.  pages.u.j
+      %-  ~(run by pages.u.j)
+      |=  pg=page:ts
+      ?.  (includes:ts pg id)  pg
+      =.  members.pg
+        %-  ~(run by members.pg)
         |=(m=membership:ts m(runs (~(del in runs.m) id)))
-      =.  pages.acc  (~(put by pages.acc) ep page)
-      ?:  (lien ~(tap in runs.page) |=(r=@t (~(has by runs.lens.state) [bot r])))  acc
-      (limit-pending ep acc(pending (~(put by pending.acc) ep now.bowl)))
-    =.  index.u.j  (~(del by index.u.j) id)
+      pg
     cor(journals.state (~(put by journals.state) bot u.j))
-  ++  reserve-field
-    ::  Older stewards treated the entire payload as supplier-authored.
-    ::  Reserve this field for owner receipts before any historical reads.
+  ++  scrub
+    |=  [target=(unit ship) keep=?]
     ^+  cor
     %+  roll  ~(tap by runs.lens.state)
     |=  [[[bot=ship id=@t] r=run:v1:sl] engine=_cor]
-    =/  clean  (project:ts payload.r ~)
-    ?:  =(payload.r clean)  engine
-    =.  payload.r  clean
-    =.  received.r  (new-time:ts now.bowl received.r)
+    ?:  &(?=(^ target) !=(u.target bot))  engine
+    =/  h  (history:ts payload.r)
+    =/  data  (project:ts payload.r ?:(keep rows.h ~) |)
+    ?:  =(payload.r data)  engine
+    =.  r  r(payload data, received (new-time:ts now.bowl received.r))
     (publish:ts-core:engine bot id r)
+  ++  upgrade
+    |=  old=journals-8:ts
+    ^+  cor
+    ::  Version 8 reserved thinkingStream but allowed suppliers to write
+    ::  thinkingStreamTruncated. Only the owner's rows survive migration.
+    =.  cor  (scrub ~ &)
+    %+  roll  ~(tap by old)
+    |=  [[bot=ship j=journal-8:ts] eng=_cor]
+    =/  bucket  (~(gut by diagnostics.state.eng) bot *episodes:v1:pd)
+    =/  ordered
+      %+  turn  ~(tap by pages.j)
+      |=  [ep=@t prev=page-8:ts]
+      =/  seen  (~(gut by pending.j) ep *@da)
+      =/  raw  (~(get by bucket) ep)
+      =?  seen  ?=(^ raw)  (max seen received.u.raw)
+      =.  seen  (roll ~(val by lines.prev) |=([l=line:ts acc=_seen] (max at.l acc)))
+      [seen ep prev]
+    =.  ordered  (sort ordered |=([a=[@da @t page-8:ts] b=[@da @t page-8:ts]] (lth -.a -.b)))
+    %+  roll  ordered
+    |=  [[seen=@da ep=@t prev=page-8:ts] acc=_eng]
+    =/  pg=page:ts  [seen ~ ~ 0 members.prev lines.prev]
+    =.  bytes.pg  (roll ~(val by lines.pg) |=([l=line:ts n=@ud] (add n (met 3 (jam l)))))
+    =/  current  (~(gut by journals.state.acc) bot *journal:ts)
+    (save:ts-core:acc bot ep pg current runs.prev)
   ++  untrust
     |=  bot=ship
     ^+  cor
-    ?~  j=(~(get by journals.state) bot)  cor
     =.  journals.state  (~(del by journals.state) bot)
-    (refresh bot ~(key by index.u.j))
+    (scrub `bot |)
   --
 ::
 ::  |le-core: lens module
@@ -1384,11 +1495,18 @@
     =/  prev  (~(get by runs.lens.state) [bot id])
     ?:  &(?=(^ prev) complete.u.prev !final)
       cor
-    =/  j  (~(gut by journals.state) bot *journal:ts)
-    =.  payload  (project:ts payload (stream:ts j id))
+    ::  An opaque replacement cannot carry owner fields. Temporarily keep
+    ::  only its predecessor's bounded stream until an object arrives again.
+    =?  cor  &(!(writable:ts payload) ?=(^ prev))
+      =/  h  (history:ts payload.u.prev)
+      ?:  &(=(~ rows.h) !truncated.h)  cor
+      =/  j  (~(gut by journals.state) bot *journal:ts)
+      =.  held.j  (~(put by held.j) id (project:ts [%o ~] rows.h truncated.h))
+      cor(journals.state (~(put by journals.state) bot j))
+    =.  payload  (attach:ts-core bot id payload prev)
     =/  received  ?~(prev now.bowl (new-time:ts now.bowl received.u.prev))
     =.  cor  (publish:ts-core bot id [final received payload])
-    =.  cor  (attach:ts-core bot id)
+    =.  cor  (after-entry:ts-core bot id)
     (le-prune bot)
   ::
   ::  trim a single bot's records to .max-runs-per-bot, dropping the oldest
