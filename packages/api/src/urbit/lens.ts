@@ -57,6 +57,7 @@ export interface ClientPresenceLensEvent {
     client: string;
     seq: number;
     sequence: number;
+    membershipSequence?: number;
     platform: string;
     build?: string;
     surface: 'store' | 'conversation' | 'thread';

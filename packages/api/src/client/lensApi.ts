@@ -127,6 +127,7 @@ export const retryLensRun = ({
 export const subscribeToLensUpdates = async (
   handler: (runs: LensRun[]) => void
 ) => {
+  const generation = getClientGeneration();
   // Older ships don't have the %steward agent; probe with a scry so a missing
   // agent skips the subscription instead of wedging sync.
   try {
@@ -141,8 +142,9 @@ export const subscribeToLensUpdates = async (
     throw error;
   }
 
+  if (generation !== getClientGeneration()) return null;
   return subscribeRequest(steward.lensFeed)<ub.LensUpdate>({}, (event) => {
-    logger.log('raw lens event', event);
+    if (generation !== getClientGeneration()) return;
     // /v1/lens carries %entry (a stored run, for us) and %retry-requested
     // (for the bot's own gateway); only the former concerns the client.
     if ('entry' in event) {

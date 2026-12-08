@@ -59,9 +59,13 @@ const viewport = {
 function Row({
   label,
   nativeRun = true,
+  membershipSequence,
+  sequence = 2,
 }: {
   label: string;
   nativeRun?: boolean;
+  membershipSequence?: number;
+  sequence?: number;
 }) {
   const computing = nativeRun
     ? {
@@ -71,7 +75,7 @@ function Row({
             label,
             toolCalls: [],
             activeToolCalls: [],
-            episode,
+            episode: { ...episode, sequence, membershipSequence },
           },
         ],
         label,
@@ -89,10 +93,20 @@ function Row({
   });
   return <div ref={ref as React.Ref<HTMLDivElement>} />;
 }
-const tree = (label: string, nativeRun = true) => (
+const tree = (
+  label: string,
+  nativeRun = true,
+  membershipSequence?: number,
+  sequence?: number
+) => (
   <NavigationContext.Provider value={navigation as never}>
     <PresenceViewport.Provider value={viewport}>
-      <Row label={label} nativeRun={nativeRun} />
+      <Row
+        label={label}
+        nativeRun={nativeRun}
+        membershipSequence={membershipSequence}
+        sequence={sequence}
+      />
     </PresenceViewport.Provider>
   </NavigationContext.Provider>
 );
@@ -179,6 +193,20 @@ test('records the exact label sequence only while the browser footer is exposed'
     ['shown', 'hidden-tab text', 'computing'],
     ['shown', 'Thinking...', 'reply-hold'],
   ]);
+});
+
+test('records an unchanged visible label when another run joins, but ordinary renewals stay silent', () => {
+  mount('Reading');
+  act(() => renderer!.update(tree('Reading', true, 1, 2)));
+  act(() => intersect(true));
+  act(() => renderer!.update(tree('Reading', true, 1, 3)));
+  act(() => renderer!.update(tree('Reading', true, 4, 4)));
+  act(() => renderer!.update(tree('Reading', true, 4, 5)));
+  expect(events()).toEqual([
+    ['shown', 'Reading', 'computing'],
+    ['shown', 'Reading', 'membership-change'],
+  ]);
+  expect(mocks.report.mock.calls.map(([ep]) => ep.sequence)).toEqual([2, 4]);
 });
 
 test('does not record an onboarding-only row', () => {

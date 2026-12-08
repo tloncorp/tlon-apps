@@ -28,7 +28,7 @@ import {
   Thread,
   headers,
 } from './types';
-import { hexString, unpackJamBytes } from './utils';
+import { hexString, isPrivateSubscription, unpackJamBytes } from './utils';
 
 const logger = createDevLogger('UrbitHttpApi', false);
 type PendingPoke = PokeHandlers & { privateReceipt?: boolean };
@@ -512,16 +512,20 @@ export class Urbit {
           if (hideNack) {
             data = { id: data.id, response: 'poke', err: 'Poke rejected' };
           }
-          // Raw presence subscription data can carry the same display text.
-          const presenceDiff =
+          const subscription = this.outstandingSubscriptions.get(data?.id);
+          const privateDiff =
             data?.response === 'diff' &&
-            (data.mark?.startsWith('presence-') ||
-              this.outstandingSubscriptions.get(data.id)?.app === 'presence');
-          const debugData = presenceDiff
+            (!subscription ||
+              isPrivateSubscription(
+                subscription.app,
+                subscription.path,
+                data.mark
+              ));
+          const debugData = privateDiff
             ? { id: data.id, response: data.response, mark: data.mark }
             : data;
           const logged =
-            hideNack || presenceDiff
+            hideNack || privateDiff
               ? { ...event, data: JSON.stringify(debugData) }
               : event;
           if (this.verbose) console.log('Received SSE: ', logged);

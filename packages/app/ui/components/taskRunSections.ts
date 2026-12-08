@@ -12,6 +12,10 @@ import {
   toolRunFact,
   triggerFacts,
 } from './Channel/ContextLens/runFacts';
+import {
+  thinkingSessions,
+  thinkingTime,
+} from './Channel/ContextLens/thinkingHistory';
 import type {
   ContextLens,
   ContextLensOutput,
@@ -281,6 +285,16 @@ export function taskRunDetailSections({
           : []),
       ],
     },
+    ...thinkingSessions(lens.thinkingStream).map(({ client, entries }) => ({
+      key: `thinking-${client}`,
+      title: `Thinking shown in chat · Browser session ${client}`,
+      rows: entries.map((entry) => ({
+        key: String(entry.seq),
+        title: entry.text,
+        subtitle: thinkingTime(entry.at),
+        expanded: true,
+      })),
+    })),
     {
       key: 'context',
       title: 'Context',

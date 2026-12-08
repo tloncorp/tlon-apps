@@ -108,6 +108,15 @@ test('accepts a native episode only with a complete, bounded wire identity', () 
     episodeId: '0v1.abcde',
     sequence: 7,
   });
+  const publication = { episodeId: '0v1.abcde', sequence: 7 };
+  expect(
+    parse({ ...publication, membershipSequence: 4 })?.membershipSequence
+  ).toBe(4);
+  for (const invalid of [0, -1, 8, 1.5, '4']) {
+    expect(parse({ ...publication, membershipSequence: invalid })).toEqual(
+      parse(publication)
+    );
+  }
   for (const fields of [
     { episodeId: 'not an episode', sequence: 2 },
     { episodeId: '0v1.a', sequence: 0 },

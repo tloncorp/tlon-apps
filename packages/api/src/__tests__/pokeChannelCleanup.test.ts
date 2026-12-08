@@ -123,7 +123,17 @@ test('private receipt nacks and presence diffs reach consumers without logging s
     });
     send('3', { id: subscription, response: 'diff', json: { text } });
     expect(received).toHaveBeenCalledWith({ text }, 'json', subscription);
-    expect(facts).toHaveBeenCalledTimes(3);
+    const lens = await client.subscribe({
+      app: 'steward',
+      path: '/v1/lens',
+      event: received,
+    });
+    const entry = { payload: { lens: { thinkingStream: [{ text }] } } };
+    send('4', { id: lens, response: 'diff', json: { entry } });
+    expect(received).toHaveBeenCalledWith({ entry }, 'json', lens);
+    // A final diff can arrive after the subscription has been removed.
+    send('5', { id: 100, response: 'diff', json: { entry } });
+    expect(facts).toHaveBeenCalledTimes(5);
     expect(
       JSON.stringify([facts.mock.calls, error.mock.calls, log.mock.calls])
     ).not.toContain(text);

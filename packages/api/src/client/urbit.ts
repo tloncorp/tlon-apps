@@ -15,6 +15,7 @@ import {
   Thread,
   Urbit,
 } from '../http-api';
+import { isPrivateSubscription } from '../http-api/utils';
 import { createDevLogger, escapeLog, runIfDev } from '../lib/logger';
 import { preSig } from '../lib/urbit';
 import { AnalyticsEvent } from '../types/analytics';
@@ -815,7 +816,13 @@ export async function subscribe<T>(
       app: endpoint.app,
       path: endpoint.path,
       event: (event: any, mark: string, id?: number) => {
-        const debugEvent = endpoint.app === 'presence' ? { mark } : event;
+        const debugEvent = isPrivateSubscription(
+          endpoint.app,
+          endpoint.path,
+          mark
+        )
+          ? { mark }
+          : event;
         logger.debug(
           `got subscription event on ${printEndpoint(endpoint)}:`,
           debugEvent

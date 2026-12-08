@@ -7,6 +7,7 @@ export type PresenceEpisode = {
   bot: string;
   episode: string;
   sequence: number;
+  membershipSequence?: number;
   generation: number;
 };
 
@@ -33,6 +34,7 @@ export function getPresenceEpisode(
     bot: state.key.ship,
     episode: status.episodeId,
     sequence: status.sequence,
+    membershipSequence: status.membershipSequence,
     generation: captured,
   };
 }
@@ -61,7 +63,6 @@ export function observePresence(
   if (episode.generation !== current) return;
   if (current !== generation) {
     generation = current;
-    seq = 0;
     pending.length = 0;
     permissions.clear();
   }
@@ -77,6 +78,7 @@ export function observePresence(
       ...getPresenceClientInfo(),
       seq: order,
       sequence: episode.sequence,
+      membershipSequence: episode.membershipSequence,
       ...detail,
     },
   });

@@ -4,6 +4,7 @@ import { Icon, Pressable } from '@tloncorp/ui';
 import { useMemo, useState } from 'react';
 import { SizableText, XStack, YStack } from 'tamagui';
 
+import { ThinkingStream } from './ThinkingStream';
 import {
   TONE_COLORS,
   formatWallTime,
@@ -72,6 +73,8 @@ export function RunInspector({
           <PreviewText value={lens.triggerDetails.preview} />
         ) : null}
       </InspectorSection>
+
+      <ThinkingStream stream={lens.thinkingStream} />
 
       <InspectorSection title="Context">
         <Metric

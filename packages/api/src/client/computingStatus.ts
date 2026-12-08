@@ -14,6 +14,7 @@ export interface ComputingToolCall {
 export interface ComputingStatus {
   episodeId?: string;
   sequence?: number;
+  membershipSequence?: number;
   protocol: typeof COMPUTING_STATUS_PROTOCOL;
   thinking: boolean;
   toolCalls: ComputingToolCall[];
@@ -93,6 +94,7 @@ export const parseComputingStatus = (
     const value = JSON.parse(blob) as {
       episodeId?: unknown;
       sequence?: unknown;
+      membershipSequence?: unknown;
       protocol?: unknown;
       thinking?: unknown;
       toolCalls?: unknown;
@@ -134,6 +136,14 @@ export const parseComputingStatus = (
     ) {
       status.episodeId = value.episodeId;
       status.sequence = value.sequence;
+      if (
+        typeof value.membershipSequence === 'number' &&
+        Number.isSafeInteger(value.membershipSequence) &&
+        value.membershipSequence > 0 &&
+        value.membershipSequence <= value.sequence
+      ) {
+        status.membershipSequence = value.membershipSequence;
+      }
     }
     return status;
   } catch {

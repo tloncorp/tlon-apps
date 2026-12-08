@@ -25,8 +25,7 @@ export function ScheduledTaskRunScreen({ navigation, route }: Props) {
     // type a timer id differently.
     let cancelWait: (() => void) | undefined;
     setResolving(true);
-    // db-first, then the owner ship; caching the result re-renders the
-    // query below, as do the run's later updates on the lens feed
+    // The owner ship's record and later lens updates refresh the query below.
     const look = async () => {
       const attempts = starting ? STARTING_ATTEMPTS : 1;
       for (let attempt = 1; attempt <= attempts; attempt += 1) {

@@ -463,6 +463,32 @@ describe('taskRunDetailSections', () => {
   const section = (result: ReturnType<typeof sections>, key: string) =>
     result.find((candidate) => candidate.key === key)!;
 
+  test('shows the scheduled run’s recorded browser text in full', () => {
+    const text = 'Reading…\n  Checking rows';
+    const result = sections(
+      run({
+        thinkingStream: [
+          {
+            client: 'tab',
+            seq: 1,
+            episode: '0v1',
+            sequence: 2,
+            surface: 'conversation',
+            at: '~2026.12.8..15.20.01',
+            step: 'shown',
+            text,
+          },
+        ],
+      })
+    );
+    expect(section(result, 'thinking-tab').rows).toMatchObject([
+      { title: text, subtitle: '15:20:01.000 UTC', expanded: true },
+    ]);
+    expect(sections(run()).some((item) => item.key === 'thinking-tab')).toBe(
+      false
+    );
+  });
+
   test('leads with the output, its outcome and where it went', () => {
     const posted = run({
       cron: {

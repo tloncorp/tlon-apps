@@ -200,14 +200,25 @@ export function useThinkingExposure({
         });
     }
     for (const [key, row] of next) {
-      if (displayed.current.get(key)?.label !== row.label) {
+      const previous = displayed.current.get(key);
+      const changedLabel = previous?.label !== row.label;
+      const changedMembership =
+        row.episode.membershipSequence !== undefined &&
+        row.episode.membershipSequence !== previous?.episode.membershipSequence;
+      if (changedLabel || changedMembership) {
         observePresence(row.episode, {
           step: 'shown',
           surface,
           text: row.label,
           view,
           thread,
-          reason: forced ? 'forced' : computing ? 'computing' : 'reply-hold',
+          reason: !changedLabel
+            ? 'membership-change'
+            : forced
+              ? 'forced'
+              : computing
+                ? 'computing'
+                : 'reply-hold',
         });
       }
     }

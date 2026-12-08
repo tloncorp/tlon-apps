@@ -67,6 +67,8 @@ export type ContextLens = {
     runs?: ContextLensToolRun[];
   };
   outputs?: ContextLensOutput[];
+  /** Display transitions observed by browser sessions on the owner's ship. */
+  thinkingStream?: ContextLensThinkingEntry[];
   lifecycle: {
     queuedMs: number;
     durationMs: number | null;
@@ -124,6 +126,21 @@ export type ContextLensToolRun = {
   resultSummary?: string;
   error?: string;
 };
+
+export type ContextLensThinkingEntry = {
+  at: string;
+  episode: string;
+  client: string;
+  seq: number;
+  sequence: number;
+  membershipSequence?: number;
+  surface: string;
+  view?: string;
+  thread?: string;
+  reason?: string;
+  platform?: string;
+  build?: string;
+} & ({ step: 'shown'; text: string } | { step: 'hidden' });
 
 export type ContextLensOutput = {
   messageId: string;

@@ -18,6 +18,7 @@ import { RunSummary } from './RunSummary';
 import { RunTimeline, buildRunTimeline } from './RunTimeline';
 import { TONE_COLORS } from './format';
 import { fetchContextLensRun } from './gatewayClient';
+import { withOwnerThinking } from './thinkingHistory';
 import {
   type ContextLens,
   type ContextLensEvent,
@@ -270,12 +271,33 @@ export function ContextLensPanel({
       ? preferred(selectedEvent, selectedLookupEvent)
       : (selectedEvent ?? selectedLookupEvent);
   const panelMode = selectedRun ? 'run' : selectedMessage ? 'selected' : 'live';
-  const latest =
+  const candidate =
     panelMode === 'run'
       ? selectedRunEvent
       : panelMode === 'selected'
         ? selectedDetail
         : runs[0];
+  const candidateId = candidate?.lens.lensId ?? '';
+  const ownerBot =
+    (panelMode === 'selected' ? selectedMessage?.botShip : null) ??
+    botShipByLensId.get(candidateId);
+  const ownerRun = store.useContextLensRun({
+    botShip: ownerBot ?? '',
+    lensId: candidateId,
+  });
+  useEffect(() => {
+    // Message selection already refreshes the exact run in its lookup below.
+    if (panelMode !== 'selected' && ownerBot && candidateId) {
+      void store
+        .ensureContextLensRun({ botShip: ownerBot, lensId: candidateId })
+        .catch(() => {});
+    }
+  }, [candidateId, ownerBot, panelMode]);
+  const latest = useMemo(
+    () =>
+      withOwnerThinking(candidate, lensFromRunPayload(ownerRun.data?.payload)),
+    [candidate, ownerRun.data]
+  );
   const eventTrail = latest
     ? events.filter((event) => event.lens.lensId === latest.lens.lensId)
     : [];
@@ -308,14 +330,13 @@ export function ContextLensPanel({
     onClearSelectedMessage?.();
   };
 
+  const selectedEventIsFinal =
+    selectedEvent && FINAL_STATUSES.has(selectedEvent.lens.status);
   useEffect(() => {
-    // Skip the db-first lookup only when there's no selection, or the live
-    // event is already final (authoritative). A non-final live event must not
-    // suppress the lookup, or a missed terminal SSE event would pin the panel
-    // to a stale in-flight snapshot instead of the finalized synced row.
+    // A final gateway event can precede owner-local browser receipts.
     if (
       !selectedMessage ||
-      (selectedEvent && FINAL_STATUSES.has(selectedEvent.lens.status))
+      (!selectedMessage.botShip && selectedEventIsFinal)
     ) {
       setLookupResult(null);
       setLookupStatus('idle');
@@ -373,7 +394,12 @@ export function ContextLensPanel({
     return () => {
       controller.abort();
     };
-  }, [gatewayConfig, selectedEvent, selectedMessage, selectedMessageKey]);
+  }, [
+    gatewayConfig,
+    selectedEventIsFinal,
+    selectedMessage,
+    selectedMessageKey,
+  ]);
 
   return (
     <YStack
