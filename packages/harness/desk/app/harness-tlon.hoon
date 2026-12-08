@@ -138,7 +138,9 @@
         [%x %browser-owner @ ~]
       ``noun+!>((browser-owner:cor i.t.t.path))
         [%x %context @ @ ~]
-      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path))
+      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path ~))
+        [%x %context @ @ @ ~]
+      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path (slaw %p i.t.t.t.t.path)))
         [%x %visible-channels @ ~]
       ``noun+!>((visible-channels:cor i.t.t.path))
         [%u %visible-channels @ ~]
@@ -236,7 +238,7 @@
   ++  on-fail
     |=  [=term =tang]
     %-  (slog 'harness-tlon: effect failed' tang)
-    :*  ~[(crash:observe bowl term tang)]
+    :*  (dispatch:observe bowl ~[(crash:observe bowl term tang)])
         this(error 'An adapter effect failed; inspect the ship log.')
     ==
   --
@@ -261,7 +263,7 @@
 ::
 ++  abet
   =/  engine  schedule:sync-liveness
-  [(flop cards.engine) state.engine]
+  [(dispatch:observe bowl (flop cards.engine)) state.engine]
 ::  +abet without the liveness sync: only Behn cards, never a Steward poke.
 ::
 ++  rearm
@@ -2642,7 +2644,7 @@
   $(rest t.rest, acc next)
 ::
 ++  turn-context
-  |=  [sid=@t binding=@t]
+  |=  [sid=@t binding=@t speaker=(unit @p)]
   ^-  (unit @t)
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
@@ -2652,7 +2654,7 @@
           (lane-live sid (scheduled sid))
       ==
     ~
-  =/  reference  (turn-reference sid binding to.u.lane)
+  =/  reference  (turn-reference sid binding to.u.lane speaker)
   ?.  ?=(%channel -.to.u.lane)  reference
   =/  rules  (project-rules nest.to.u.lane u.lane)
   ?~  rules  reference
@@ -2702,7 +2704,7 @@
 ::  +turn-reference: the public material a turn is admitted with
 ::
 ++  turn-reference
-  |=  [sid=@t binding=@t to=destination:t]
+  |=  [sid=@t binding=@t to=destination:t speaker=(unit @p)]
   ^-  (unit @t)
   ::  Inputs still waiting on this conversation, here or queued in the head
   ::  behind a running turn: their messages are not repeated as history.
@@ -2747,6 +2749,7 @@
       (recent-activity u.sc (from-destination:audience to))
     (join-sections ~[contact recent])
   =/  owner-speaking=?
+    ?^  speaker  (actor-owner u.speaker)
     ?|  (lien waiting |=(=input:t (actor-owner actor.input)))
         %+  lien  open
         |=  =observation:hh
@@ -5523,6 +5526,7 @@
           (cron-lane-live sid.publication)
       ==
     =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed ''])
+    =.  cor  (observe-request hands publication attempt)
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
   ::  Nothing has been sent, so a reply the bot chose not to give, or a
   ::  failure notice it need not give, is abandoned at this attempt. The
@@ -5553,7 +5557,7 @@
         (~(has by records.lens) input.publication)
     ==
     `(pointer:lens-codec our.bowl input.publication blob)
-  %-  emit
+  %-  emit:(observe-request hands publication attempt)
   %:  publish:messenger
     /publish/(scot %uv id)/(scot %ud attempt)
     to.u.lane
@@ -5561,6 +5565,11 @@
     last-sent
     blob
   ==
+++  observe-request
+  |=  [hands=state:hh publication=publication:hh attempt=@ud]
+  ^+  cor
+  =/  input  (~(got by observations.hands) input.publication)
+  (emit (delivery:observe bowl sid.publication input.publication at.input attempt %requested))
 ::  The external values of a claimed delivery being abandoned unsent: a
 ::  publication the bot may leave unsent, and a failure notice withheld from
 ::  a channel for the owner. An ordinary claim's is empty.

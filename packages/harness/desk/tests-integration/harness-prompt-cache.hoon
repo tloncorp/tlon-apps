@@ -94,17 +94,17 @@
   c(url native, model 'claude-sonnet-4-6', tools ~, key '')
 ::  One channel turn with a reference, recalled memory and the quiet line,
 ::  then, after midnight, the next turn with another reference and no quiet
-::  line. The second request repeats the first's tools, system and every
-::  message up to its history mark: nothing in that prefix changes from turn
-::  to turn, at any layer, or the marks would only add cost.
+::  line, the channel granted an MCP server when .server. The two requests.
 ::
-++  test-the-marked-prefix-reappears-in-the-next-turn-after-midnight
-  %-  eval-mare
-  =/  m  (mare ,~)
+++  midnight
+  |=  server=?
+  =/  m  (mare ,[one=[=wire url=@t body=json] two=[=wire url=@t body=json]])
   ^-  form:m
   =/  cfg  defaults:conversations:hand
   =.  cfg  cfg(url native, model 'claude-sonnet-4-6')
+  =?  tools.cfg  server  (snoc tools.cfg [%mcp 'fixture'])
   =/  saved  owned:hand
+  =?  mcp-servers.saved  server  (my ~[['fixture' ['Fixture' 'https://example.test/mcp' ~ &]]])
   =.  sessions.saved
     %+  ~(put by sessions.saved)  'room'
     (~(got by sessions:(chatted:hand cfg '~nec: The release is on Friday.' 'Noted.')) 'room')
@@ -118,7 +118,16 @@
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add t0:hand ~d1.m5))))
   ;<  ~  bind:m  (set-scry-gate (context-scry:hand `later:hand))
   ;<  next=(list card)  bind:m  (hear:hand 'room' '~nec' '0v3' '~nec: what comes next?')
-  =/  two  (request-of next)
+  (pure:m [one (request-of next)])
+::  The second request of +midnight repeats the first's tools, system and
+::  every message up to its history mark: nothing in that prefix changes
+::  from turn to turn, at any layer, or the marks would only add cost.
+::
+++  test-the-marked-prefix-reappears-in-the-next-turn-after-midnight
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [one=[=wire url=@t body=json] two=[=wire url=@t body=json]]  bind:m  (midnight |)
   =/  earlier  (messages body.one)
   =/  later  (messages body.two)
   =/  boundary  (marked-at:cache earlier)
@@ -149,6 +158,60 @@
     !>((unmarked:cache [%a (scag prefix later)]))
   ::  The next turn's previous boundary is the first turn's mark.
   (ex-equal !>(`(list @ud)`~[i.boundary (add 2 i.boundary)]) !>((marked-at:cache later)))
+::  With a server, each turn's reference carries the list, after the
+::  history mark; the marks fall where they do without one, and the system
+::  text is the same.
+::
+++  test-a-reference-with-a-server-list-keeps-the-history-marks
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [one=[=wire url=@t body=json] two=[=wire url=@t body=json]]  bind:m  (midnight &)
+  ;<  [bare=[=wire url=@t body=json] next=[=wire url=@t body=json]]  bind:m  (midnight |)
+  =/  earlier  (messages body.one)
+  =/  boundary  (marked-at:cache earlier)
+  ?>  ?=([@ ~] boundary)
+  =/  entry  '{\\"id\\":\\"fixture\\",\\"name\\":\\"Fixture\\"}'
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>  :*  (holds body.one entry)
+              (holds body.two entry)
+              (holds [%a (scag +(i.boundary) earlier)] entry)
+          ==
+    !>([& & |])
+  ;<  ~  bind:m  (ex-equal !>((get:w body.one 'system')) !>((get:w body.bare 'system')))
+  %+  ex-equal
+    !>([(marked-at:cache earlier) (marked-at:cache (messages body.two))])
+  !>([(marked-at:cache (messages body.bare)) (marked-at:cache (messages body.next))])
+::  Two turns of a local conversation, granted the fixture server when
+::  .server
+::
+++  two-turns
+  |=  server=?
+  =/  m  (mare ,[one=json two=json])
+  ^-  form:m
+  =/  granted=config:h  cfg
+  =?  tools.granted  server  ~[[%mcp 'fixture']]
+  =/  saved  (local granted ~)
+  =?  mcp-servers.saved  server  (my ~[['fixture' ['Fixture' 'https://example.test/mcp' ~ &]]])
+  ;<  ~  bind:m  (setup saved)
+  ;<  first=(list card)  bind:m  (send 'First?')
+  =/  one  (request-of first)
+  ;<  *  bind:m  (do-arvo wire.one (native-answer 'One.'))
+  ;<  second=(list card)  bind:m  (send 'Second?')
+  (pure:m [body.one body:(request-of second)])
+::  A local conversation has no reference, so a server changes nothing in
+::  its requests but the tools they offer.
+::
+++  test-a-server-without-a-reference-leaves-requests-unchanged
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [one=json two=json]  bind:m  (two-turns &)
+  ;<  [bare-one=json bare-two=json]  bind:m  (two-turns |)
+  %+  ex-equal
+    !>([(untooled:cache one) (untooled:cache two)])
+  !>([(untooled:cache bare-one) (untooled:cache bare-two)])
 ::  A tool step repeats the step before it and adds to it; a new user turn
 ::  then carries the signed continuation unmarked and repeats the turn.
 ::
