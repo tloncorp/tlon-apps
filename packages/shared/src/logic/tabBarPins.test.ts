@@ -10,8 +10,8 @@ import {
 
 describe('tab bar pins', () => {
   test('the bot tab takes a slot', () => {
-    expect(getTabBarPinSlots(true)).toBe(2);
-    expect(getTabBarPinSlots(false)).toBe(3);
+    expect(getTabBarPinSlots(true)).toBe(1);
+    expect(getTabBarPinSlots(false)).toBe(2);
   });
 
   test('tells groups from channels', () => {

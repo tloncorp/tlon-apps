@@ -1,8 +1,10 @@
 // Groups and channels a person pins to the phone's tab bar. The list is a
-// personal setting, synced through %settings as `tabBarPins`, and holds up
-// to three; with the bot's tab there is room for two of them.
+// personal setting, synced through %settings as `tabBarPins`. iOS shows five
+// tabs; Workspaces, Activity and Settings take three, leaving two for pins,
+// or one beside the bot's tab. A list saved when there was more room keeps
+// its extra pins, past the slots shown.
 
-export const MAX_TAB_BAR_PINS = 3;
+export const MAX_TAB_BAR_PINS = 2;
 
 /** How many pinned tabs fit beside the others. */
 export function getTabBarPinSlots(hasBotTab: boolean) {

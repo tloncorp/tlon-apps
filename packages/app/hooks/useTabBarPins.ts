@@ -18,7 +18,7 @@ export function useShownTabBarPins(): string[] {
 
 /**
  * Unseen activity outside the tabs that badge themselves: the bot's DM and
- * whatever is pinned. Workspaces and its Activity bell show this.
+ * whatever is pinned. The Activity tab shows this.
  */
 export function useUnseenActivityCount() {
   const botDm = useBotDmTab();
