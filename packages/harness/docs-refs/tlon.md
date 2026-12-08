@@ -1522,9 +1522,8 @@ Admission checks each message's speaker, including its native read permission
 in a channel, even when the conversation's route is already set up. Context,
 history and lens sync ask only whether the conversation itself is live: Tlon is
 enabled, its route is ready, any schedule still holds and the channel does not
-have replies turned off. In a channel turned off that the bot or the owner
-hosts the conversation stays live for everything but a scheduled run, which
-does not run there.
+have replies turned off, unless the bot or the owner hosts it. There the
+conversation stays live, a scheduled run's included.
 
 Permission changes retire only affected authorization routes. Adding an unrelated
 trusted actor leaves existing conversations, in-flight work, notes, saved model
@@ -2111,7 +2110,7 @@ its id, must fit the head's 128-byte limit.
   the head session with the conversation's tools and binds it, and the job
   is created in that binding. The owner's DM can always be opened while the
   hand is on. A channel can be opened when the bot's replies there are not
-  off and the bot can post in it: it hosts the channel, or it has joined the
+  off, or the bot or the owner hosts it, and the bot can post in it: it hosts the channel, or it has joined the
   channel and the channel's group, is not banned there, and is an admin there, or the channel
   has no writer roles, or one of its roles is a writer, as the group's
   can-write scry answers. Otherwise the create answers `invalid`

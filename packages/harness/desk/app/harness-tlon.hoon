@@ -577,7 +577,7 @@
     `(cat 3 'the bot cannot reply in the DM with ' where)
   ::
       %channel
-    ?:  =(%off response:(channel-rule:p policy nest.to))
+    ?.  (lane-open to)
       `(rap 3 'the bot\'s replies are off in ' where '; turn them on in its Tlon settings' ~)
     ?:  =(`& (mole |.((can-write:~(. directory:permissions bowl) nest.to))))  ~
     `(rap 3 'the bot cannot post in ' where '; add it to the channel with permission to write' ~)
@@ -2427,21 +2427,21 @@
   ^-  ?
   =/  lane  (~(get by lanes) ?~(job sid sid.u.job))
   ?~  lane  |
-  ?&  (lane-open u.lane)
+  ?&  (lane-open to.u.lane)
       (route-ready-for sid job)
       (cron-lane-live-for sid job)
   ==
-::  Whether a lane's destination may run at all, ready route or not.
+::  Whether a destination may run at all, ready route or not.
 ::  An %off channel the bot or an owner hosts still runs an owner's turn,
 ::  a scheduled one included, as +speaker-grants decides.
 ::
 ++  lane-open
-  |=  lane=lane:t
+  |=  to=destination:t
   ^-  ?
   ?&  enabled.policy
-      ?|  ?=(%dm -.to.lane)
-          !=(%off response:(channel-rule:p policy nest.to.lane))
-          (hosted:p our.bowl nest.to.lane actor-owner)
+      ?|  ?=(%dm -.to)
+          !=(%off response:(channel-rule:p policy nest.to))
+          (hosted:p our.bowl nest.to actor-owner)
       ==
   ==
 ::  A session's saved tools. A channel's are the owner's Defaults, whoever
@@ -4798,7 +4798,7 @@
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
   ?.  &(?=(^ lane) ?=(^ route))  cor
-  ?.  (lane-open u.lane)  cor
+  ?.  (lane-open to.u.lane)  cor
   ?:  &(?=(%dm -.to.u.lane) ?=(~ (speaker-grants who.to.u.lane to.u.lane ~)))  cor
   ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)
     (route-error sid 'Head unavailable; authorization setup will resume on reconnect.')

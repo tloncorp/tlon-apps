@@ -947,15 +947,16 @@
     (ex-equal !>((requests caz)) !>(`(list action:c)`~[(brief-add 0v9 owner-dm)]))
   ;<  caz=(list card)  bind:m  (head-result 0v9 [%& ~])
   (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[[0v9 %created '0v9']]))
-::  A channel the bot cannot post in, or where its replies are off, is not
-::  opened; the create says why.
+::  A channel the bot cannot post in, or whose replies are off where
+::  neither the bot nor an owner hosts it, is not opened; the create says
+::  why.
 ::
 ++  test-a-create-for-a-channel-the-bot-cannot-post-in-is-invalid-and-opens-nothing
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  muted  unopened
-  =.  channels.policy.muted  (my ~[[[%chat ~zod %general] [%off |]]])
+  =.  channels.policy.muted  (my ~[[[%chat ~bus %general] [%off |]]])
   =/  refused
     |=  [to=@t message=tape]
     =/  m  (mare ,~)
@@ -972,8 +973,23 @@
   ;<  =vase  bind:m  get-save
   ;<  ~  bind:m  (ex-equal !>(identities:!<(state-10:t vase)) !>(~))
   ;<  *  bind:m  (boot-from muted & &)
-  %+  refused  'chat/~zod/general'
-  "the bot's replies are off in chat/~zod/general; turn them on in its Tlon settings"
+  %+  refused  'chat/~bus/general'
+  "the bot's replies are off in chat/~bus/general; turn them on in its Tlon settings"
+::  An %off channel the bot hosts still answers the owner, a schedule's run
+::  included, so a create there opens it as in any other channel.
+::
+++  test-a-create-for-an-off-channel-the-bot-hosts-opens-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  off  unopened
+  =.  channels.policy.off  (my ~[[[%chat ~zod %general] [%off |]]])
+  ;<  *  bind:m  (boot-from off & &)
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 (brief 'chat/~zod/general'))
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~))
+  =/  created  (head-acts caz)
+  ?>  ?=([[%new-with-suffix *] ~] created)
+  (ex-equal !>(sid.i.created) !>((sid-of hosted)))
 ::
 ::  ~zod holds a seat, joined at .joined, in ~bus's group with
 ::  chat/~bus/general, whose writers are empty; .write is what groups'
