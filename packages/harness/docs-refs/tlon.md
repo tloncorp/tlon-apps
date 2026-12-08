@@ -1344,8 +1344,10 @@ approval commands above, with these differences.
   before an upgrade, from downtime or from before the switch was turned on
   are not answered late; a mentioned post is answered whatever its age. Other
   ships still need a mention there, and a channel another ship hosts is
-  unchanged. Turning the switch off makes the owner need a mention in every
-  channel, and muting a channel makes the owner need one there; the owner's
+  unchanged. Turning the switch off removes this everywhere, and muting a
+  channel removes it there. The owner is still answered without a mention
+  in a channel answering `all` and, in a `mentions` channel, in a group of
+  only the owner and the bot. The owner's
   DMs are unaffected, and a mention is still answered. Leaving a channel
   keeps it on the muted list.
 - Owner-listen sits on top of the channel's rule, which still decides
