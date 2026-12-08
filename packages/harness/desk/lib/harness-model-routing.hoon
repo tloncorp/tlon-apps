@@ -12,6 +12,19 @@
   ?:  =('anthropic' name)  'https://api.anthropic.com/v1/messages'
   ?:  =('xai' name)  'https://api.x.ai/v1/chat/completions'
   ''
+::  An explicit OpenRouter model leaves the managed preset and its fallbacks.
+++  personal-model
+  |=  [settings=model-settings:h model=@t has-key=?]
+  ^-  (each model-settings:h @t)
+  ?.  has-key  [%| 'Connect this provider before selecting its model: openrouter']
+  :-  %&
+  %=  settings
+    url  openrouter-url:provider
+    model  model
+    headers  ~
+    fallbacks  ~
+    max-context  fallback-context:policy
+  ==
 ++  provider-route
   |=  [provider=@t subscription=?]
   ^-  [url=@t headers=(list [name=@t value=@t])]

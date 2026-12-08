@@ -4595,6 +4595,20 @@
     (acp-fail rpc '-32602' 'Invalid configuration')
   ::  Credentials belong to the shared provider store, never the transcript.
   =/  [key=@t config=session-config:h]  p.decoded
+  =/  explicit-basic
+    ?&  ?=(^ model.config)
+        =(basic-url:hp url.u.model.config)
+        ?=(^ (get:workspace-json u.raw 'model'))
+    ==
+  =/  choice=(each (unit model-settings:h) @t)
+    ?.  explicit-basic  [%.y model.config]
+    =/  pinned  (need model.config)
+    =/  selected
+      (personal-model:routing pinned model.pinned |(!=('' key) !=('' (provider-key 'openrouter'))))
+    ?:  ?=(%| -.selected)  selected
+    [%.y `p.selected]
+  ?:  ?=(%| -.choice)  (acp-fail rpc '-32602' p.choice)
+  =.  model.config  p.choice
   =?  provider-keys  &(!=('' key) ?=(^ model.config))
     (put-key:auth provider-keys (credential-for-url:auth url.u.model.config) key)
   =/  current-view=view:h  (replay log:(need-session u.sid))

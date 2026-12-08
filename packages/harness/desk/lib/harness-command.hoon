@@ -191,7 +191,11 @@
     ?:  =('basic' provider)
       [~ 'Tlon Default uses the model selected by hosting.']
     =/  was-basic  =(basic-url:hp url.config)
-    =?  provider  &(was-basic !qualified)  'openrouter'
+    ?:  &(was-basic |(!qualified =('openrouter' provider)))
+      =/  choice  (personal-model:routing (model-of:hl config) model (has-credential 'openrouter'))
+      ?:  ?=(%| -.choice)  [~ p.choice]
+      =/  own  own.view(model `p.choice)
+      [`own (cat 3 'Model set to: ' (model-label (fill:hl own defaults)))]
     =/  switch  |(was-basic &(qualified !=(provider (provider-for-url:hp url.config))))
     =/  on-openrouter  =('openrouter' (provider-for-url:hp url.config))
     =/  hint

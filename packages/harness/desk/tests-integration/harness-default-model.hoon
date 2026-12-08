@@ -187,6 +187,44 @@
         ==
   !>(&)
 ::
+++  choose-session-model
+  (do-rpc 1 'harness/session/configure' '{"sessionId":"fixture","config":{"model":"chosen","tools":[]}}')
+++  test-acp-model-choice-uses-personal-openrouter-and-drops-managed-fallbacks
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  ;<  ~  bind:m  (setup saved(provider-keys ~))
+  ;<  *  bind:m  (provision-basic 'managed')
+  ;<  *  bind:m  choose-session-model
+  ;<  view=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(fallbacks.config.view) !>(~))
+  ;<  cards=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  req  (snag 0 (requests cards))
+  ;<  ~  bind:m  (ex-equal !>((model-sent req)) !>('chosen'))
+  %+  ex-equal
+    !>  %+  lien  header-list.request.req
+        |=([name=@t value=@t] &(=('authorization' name) =('Bearer personal' value)))
+  !>(&)
+::
+++  test-acp-model-choice-requires-a-personal-key-on-tlon-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  ;<  ~  bind:m  (setup saved(provider-keys ~))
+  =/  args
+    %-  need
+    %-  de:json:html
+    '{"providerKeys":{"basic":"included"},"primary":{"provider":"basic","model":"managed"}}'
+  ;<  *  bind:m  (do-poke %harness-hosted !>(`request:hosted`['fixture' 'provision' args]))
+  ;<  refused=(list card)  bind:m  choose-session-model
+  ;<  view=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(own.view) !>(following))
+  %+  ex-equal
+    !>((string:j (result-error refused) 'message'))
+  !>('Connect this provider before selecting its model: openrouter')
+::
 ++  test-an-unpinned-session-keeps-its-own-instructions-and-tools
   %-  eval-mare
   =/  m  (mare ,~)
