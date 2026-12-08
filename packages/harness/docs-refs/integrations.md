@@ -158,8 +158,24 @@ grants nothing. The model uses:
 - `list_mcp_tools(server)` to request JSON-RPC `tools/list`;
 - `call_mcp_tool(server, name, arguments)` to request JSON-RPC `tools/call`.
 
+A turn that carries a hand's reference (see
+[context and memory](context-and-memory.md)) also lists, after it, the
+servers `list_mcp_servers` would return for that turn's speaker, one JSON
+object per line (`{"id":…,"name":…}`, so a name cannot add a line). The list
+is computed per request from the speaker's current grants and is not saved.
+A turn without a reference, and a speaker with no granted, enabled server,
+get none.
+
 The model discovers a server's current schema only when needed, keeping remote
-tool catalogs out of every prompt. Headers are sent only to the configured URL.
+tool catalogs out of every prompt. `list_mcp_tools` without `name` returns a
+page of at most 50 tools and 12,000 bytes of summaries (name and a description
+clipped to 160 bytes); when every tool on that page has an `inputSchema` and
+their full definitions (name, description and `inputSchema`) also fit 12,000
+bytes, it returns those instead,
+and its `hint` says which form it returned. With `name` it returns that one
+tool's full definition. Paging and the 256 KiB bound on a server's catalog are
+the same either way. Peer tool discovery always returns summaries. Headers are
+sent only to the configured URL.
 MCP results return through Iris and become ordinary tool-result events. The
 client supports stateless endpoints, not session negotiation, server-sent
 notifications or OAuth acquisition. A local `%mcp-proxy` also connects through

@@ -54,13 +54,21 @@
         %'list_mcp_servers'
       %-  en:json:html
       :-  %a
-      %+  murn  ~(tap by mcp-servers)
-      |=  [id=mcp-server-id:h server=mcp-server:h]
-      ^-  (unit json)
-      ?.  &(enabled.server (mcp-granted:ht id tools))  ~
-      `(pairs:enjs:format ~[['id' %s id] ['name' %s name.server]])
+      %+  turn  (granted-servers tools)
+      |=  [id=mcp-server-id:h name=@t]
+      (pairs:enjs:format ~[['id' %s id] ['name' %s name]])
     ==
   [%tool-completed id.call name.call body]
+::  +granted-servers: the id and name of each enabled server .tools grants:
+::  what list_mcp_servers answers and what a turn's context lists
+::
+++  granted-servers
+  |=  tools=(list tool-grant:h)
+  ^-  (list [id=mcp-server-id:h name=@t])
+  %+  murn  ~(tap by mcp-servers)
+  |=  [id=mcp-server-id:h server=mcp-server:h]
+  ?.  &(enabled.server (mcp-granted:ht id tools))  ~
+  `[id name.server]
 ::
 ++  current-time
   |=  now=@da

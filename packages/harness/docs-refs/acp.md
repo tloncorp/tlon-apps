@@ -339,7 +339,8 @@ permissions to existing conversations or trusted Tlon actors.
 
 With a named MCP grant such as `{"mcp":"calendar"}`,
 `list_mcp_servers` discovers granted, enabled IDs and names without exposing
-URLs or headers. The bot uses `list_mcp_tools` and `call_mcp_tool` with those IDs.
+URLs or headers. A turn with a hand's reference also lists them; an ACP
+session's turns carry none. The bot uses `list_mcp_tools` and `call_mcp_tool` with those IDs.
 Discovery reads the current registry on demand; registering a server alone
 does not grant access. See [MCP configuration](integrations.md#mcp-client-configuration).
 

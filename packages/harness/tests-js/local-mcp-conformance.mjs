@@ -1,7 +1,11 @@
 // Exercise the installed aggregate MCP proxy through Harness. A deterministic
 // provider follows its discovery schemas and invokes the real ship-identity
-// tool. EXPECT_MCP_UPSTREAM also checks a configured upstream's catalog/schema;
-// it never executes that upstream's tools or changes its configuration.
+// tool. A local session's requests list no servers, so the walk starts with
+// list_mcp_servers; the proxy's small catalog comes back as full
+// definitions, and the provider still looks each tool up by name, as saved
+// prompts may. EXPECT_MCP_UPSTREAM also checks a configured upstream's
+// catalog/schema; it never executes that upstream's tools or changes its
+// configuration.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -43,6 +47,8 @@ const provider = createServer(async (req, res) => {
     requests++
     assert.ok(requests <= expectedRequests, 'No retry loop')
     assert.ok(body.tools.some(row => row.function.name === 'list_mcp_tools'))
+    // A local session has no hand reference, so its requests list no servers.
+    assert.ok(!body.messages.some(row => String(row.content).includes('MCP servers you can use, one JSON object per line:')), 'No message lists servers')
     const allReceipts = body.messages.filter(row => row.role === 'tool')
     const schemas = allReceipts.filter(row => row.tool_call_id.startsWith('schema-'))
     const receipts = allReceipts.filter(row => !row.tool_call_id.startsWith('schema-'))
@@ -56,7 +62,7 @@ const provider = createServer(async (req, res) => {
     } else if (receipts.length === 2) {
       const tools = result(receipts[1]).tools
       assert.deepEqual(tools.map(row => row.name).sort(), ['call', 'describe', 'list_upstreams', 'search'])
-      assert.ok(tools.every(row => row.description && !row.inputSchema), 'Discovery returns summaries without schemas')
+      assert.ok(tools.every(row => row.description && row.inputSchema?.type === 'object'), 'A small catalog is listed with full definitions')
       if (!schemas.length) {
         calls = tools.map(row => tool(`schema-${row.name}`, 'list_mcp_tools', { server: serverId, name: row.name }))
       } else {
