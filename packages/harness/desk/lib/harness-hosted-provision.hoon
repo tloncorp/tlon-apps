@@ -1,7 +1,7 @@
 ::  A complete platform key snapshot replaces only platform-owned slots.
 /-  h=harness
 /+  ht=harness-tools, j=harness-workspace-json, routing=harness-model-routing,
-    policy=harness-defaults, tz=harness-timezone
+    policy=harness-defaults, tz=harness-timezone, auth=harness-auth
 |%
 ++  apply
   |=  $:  config=config:h  keys=(map @t @t)  servers=(map mcp-server-id:h mcp-server:h)  args=json
@@ -54,6 +54,8 @@
     ?~  value  $(remaining t.remaining, keys (~(del by keys) slot))
     ?>  ?=(%s -.u.value)
     $(remaining t.remaining, keys (~(put by keys) slot p.u.value))
+  ?:  &(=((endpoint:routing 'basic') url.config) =('' (key:auth keys 'basic')))
+    !!
   =/  grants
     %+  turn  (enabled-mcp:ht servers)
     |=  id=@t

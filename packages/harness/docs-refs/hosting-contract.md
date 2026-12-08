@@ -35,7 +35,10 @@ replacing owner settings requires an explicit operation.
 default (for example `America/Los_Angeles` or `UTC`). `primary` is a
 `{provider, model}` object; `fallbacks` is an ordered list of those objects.
 Read `hosted-capabilities` and `hosted-settings` before choosing the key slots.
-Each snapshot removes omitted platform keys. An OpenRouter route uses the
+If the resulting default is Tlon Default, the snapshot must include a nonempty
+`providerKeys.basic`. A missing or empty key in that case returns 400 and preserves the
+existing credentials, model selection, and preset.
+Each accepted snapshot removes omitted platform keys. An OpenRouter route uses the
 OpenRouter slot even when the global selection is Tlon Default.
 
 If the host has only the included OpenRouter credential and settings report
