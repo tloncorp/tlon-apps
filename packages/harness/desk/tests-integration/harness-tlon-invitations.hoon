@@ -39,11 +39,13 @@
     ~
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  head-connected
   =/  params  (policy-json:policy policy.saved(allowed after))
   ;<  configured=(list card)  bind:m
     %+  do-poke  %noun
     !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `params])
-  (pure:m (acceptances loaded) (acceptances configured))
+  (pure:m (acceptances (weld loaded booted)) (acceptances configured))
 ::
 ++  acceptances
   |=  cards=(list card)

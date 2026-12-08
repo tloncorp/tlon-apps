@@ -1,7 +1,7 @@
 ::  Full adapter, synthetic scries only; no emitted cards are executed.
 ::  -test /=harness=/tests-integration/harness-tlon-authority
 /-  t=harness-tlon, c=harness-cron, ad=harness-adapter, h=harness, g=groups-ver,
-    a=activity-ver, hh=harness-hand, dv=channels-ver
+    a=activity-ver, hh=harness-hand, ac=acp, dv=channels-ver
 /+  *test-agent
 /=  adapter  /app/harness-tlon
 /=  channel-read  /tests-integration/harness-tlon-channel-read
@@ -46,12 +46,18 @@
   (peek-with saved job allowed /x/settings/[sid]/(scot %p who))
 ++  peek-with
   |=  [saved=state-10:t job=(unit schedule:c) allowed=? peek=path]
-  %^  peek-through  saved  peek
+  (peek-through saved peek (fixture-scries job allowed))
+::  The scries a fixture load answers, with .job the cron session and
+::  .allowed the cron authority.
+::
+++  fixture-scries
+  |=  [job=(unit schedule:c) allowed=?]
   |=  =path
   ^-  (unit vase)
   =/  native  (answer:channel-read room-held path)
   ?^  native  u.native
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+  ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
   ::  ~bus has joined the group of chat/~lux/test and may read it; ~dev
   ::  may not.
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
@@ -68,13 +74,18 @@
   |=  [saved=state-10:t peek=path scries=$-(path (unit vase))]
   =/  m  (mare ,vase)
   ^-  form:m
+  ;<  ~  bind:m  (load-through saved scries)
+  ;<  =cage  bind:m  (got-peek peek)
+  (pure:m q.cage)
+++  load-through
+  |=  [saved=state-10:t scries=$-(path (unit vase))]
+  =/  m  (mare ,~)
+  ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.9.10))
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m  (set-scry-gate scries)
   ;<  *  bind:m  (do-load adapter `!>(saved))
-  ;<  ~  bind:m  head-connected
-  ;<  =cage  bind:m  (got-peek peek)
-  (pure:m q.cage)
+  head-connected
 ::  The bot holds chat/~lux/test, which names ~lux/test in its permissions.
 ::
 ++  room-held  (holding:channel-read [%chat ~lux %test] [~lux %test])
@@ -361,6 +372,7 @@
     ?^  native  u.native
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+  ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
     ?:  ?=([%gu @ %groups @ ?(~ [%$ ~])] path)  `!>(&)
     ?:  =(path /gu/~zod/groups/(scot %da now)/groups/(scot %p who)/den)  `!>(&)
@@ -380,6 +392,8 @@
     ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)
     ~
   ;<  *  bind:m  (do-load adapter `!>(s))
+  ;<  ~  bind:m  head-connected
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  head-connected
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
@@ -471,6 +485,47 @@
   %+  equal
     !>(`hand-authority:ad`[& `~[%web %tlon-read %tlon-write]])
   (read-as s 'source' ~ & | `~bus)
+::
+::  Connection names starting with admin-- are reserved: a request on one
+::  that does not decode is not authorized, while the same request on a
+::  client's name is answered.
+::
+++  test-reserved-connection-names-are-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  sent
+    |=  cards=(list card)
+    ^-  (list json)
+    %+  murn  cards
+    |=  =card
+    ^-  (unit json)
+    ?.  ?=([%pass [%acp %send ~] %agent * %poke %acp-action-1 *] card)  ~
+    =/  [pass=* wire=* agent=* target=* poke=* mark=* data=vase]  card
+    =/  action  !<(action:v1:ac data)
+    ?>  ?=(%send -.action)
+    (de:json:html payload.action)
+  =/  ask
+    |=  connection=@t
+    =/  m  (mare ,(list json))
+    ^-  form:m
+    ;<  ~  bind:m  (load-through fixture (fixture-scries ~ &))
+    ;<  caz=(list card)  bind:m
+      (do-poke %noun !>(`request:ad`[connection [%n '1'] 'harness/tlon/owner' ~]))
+    (pure:m (sent caz))
+  ;<  client=(list json)  bind:m  (ask 'fixture')
+  ;<  reserved=(list json)  bind:m  (ask 'admin--client')
+  ;<  ~  bind:m  (ex-equal !>((lent client)) !>(1))
+  =/  answered  (snag 0 client)
+  ?>  ?=(%o -.answered)
+  ;<  ~  bind:m  (ex-equal !>((~(has by p.answered) 'result')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lent reserved)) !>(1))
+  =/  reply  (snag 0 reserved)
+  ?>  ?=(%o -.reply)
+  =/  error  (~(got by p.reply) 'error')
+  ?>  ?=(%o -.error)
+  %+  ex-equal  !>((~(get by p.error) 'message'))
+  !>(`(unit json)``[%s 'Administrative authority is no longer current'])
 ::  Whether a ship other than the owner may read a channel is asked of the
 ::  channel's own group, the one %channels names in its permissions. Each
 ::  case reads ~bus's authority in chat/~lux/test, where ~bus is trusted.
@@ -519,6 +574,7 @@
     =/  admitted  (~(gut by readers.w) flag ~)
     `!>(|=([who=@p *] (~(has in admitted) who)))
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+  ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)

@@ -97,6 +97,12 @@
   ?^  read  u.read
   ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(up.native)
   ?.  up.native  ~
+  ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)
+    ?.  has.native  `!>(`v-channels:v10:dv`~)
+    =/  chan=v-channel:v10:dv  *v-channel:v10:dv
+    =.  load.net.chan  &
+    =.  group.perm.chan  [~nec %home]
+    `!>(`v-channels:v10:dv`(my ~[[[%chat ~nec %general] chan]]))
   ?:  =(path [%gu base])  `!>(has.native)
   ?.  has.native  ~
   =/  page  /posts/older/(scot %ud +(top.native))/1/outline/channel-posts-4
@@ -138,6 +144,11 @@
   ?^  read  u.read
   ?:  =(path [%gu (scot %p ~zod) %channels (scot %da now) %$ ~])  `!>(&)
   ?:  =(path [%gu base])  `!>(&)
+  ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)
+    =/  chan=v-channel:v10:dv  *v-channel:v10:dv
+    =.  load.net.chan  &
+    =.  group.perm.chan  [~nec %home]
+    `!>(`v-channels:v10:dv`(my ~[[[%chat ~nec %general] chan]]))
   (blob-read [& & now ~ ~] path)
 ++  defaults
   ^-  json
@@ -205,6 +216,9 @@
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ::  No group is read on its own, so no speaker is alone with the bot.
     ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
+    ?:  ?=([%gd @ %groups @ %$ ~] path)  `!>(%groups)
+    ?:  ?=([%cu @ %groups @ %mar %groups-3 %hoon ~] path)  `!>(&)
+    ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)  `!>(*groups:v11:g)
     ?:  =(%$ (rear path))  `!>(&)
     ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
     ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>(`(set @p)`~)
@@ -217,7 +231,8 @@
     ?:  ?=([%gx @ %harness @ %defaults %json ~] path)  `!>(defaults)
     ~
   ::  Loading an acknowledged Activity watch catches up on the stream.
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(saved))
+  ;<  *  bind:m  (do-load adapter `!>(saved))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  =vase  bind:m  get-save
   (pure:m caz !<(state-10:t vase))
 ++  kinds
@@ -581,6 +596,9 @@
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([@p *] member))
   ::  No group is read on its own, so no speaker is alone with the bot.
   ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(|)
+  ?:  ?=([%gd @ %groups @ %$ ~] path)  `!>(%groups)
+  ?:  ?=([%cu @ %groups @ %mar %groups-3 %hoon ~] path)  `!>(&)
+  ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)  `!>(*groups:v11:g)
   ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>((my ~[[[~nec %home] (group guest)]]))
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
@@ -611,8 +629,9 @@
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate scries)
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(saved))
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  head=(list card)  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
-  (pure:m (weld loaded head))
+  (pure:m (weld (weld loaded booted) head))
 ::  The head's hand ledger refuses job .id at .phase.
 ++  refuse
   |=  [phase=?(%bind %observe) id=@uv]
@@ -955,6 +974,7 @@
     (my ~[[guest-dm [~2026.10.1 until-at]] [room [(add ~2026.10.1 ~s1) until-at]]])
   =.  catching-up.loaded  &
   ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s=state-10:t  bind:m  saved
   ::  One catch-up wake: the fresh owner DM at the global frontier is admitted
   ::  immediately, while the shared 64-row scan budget stops after 64 rows on
@@ -1009,6 +1029,7 @@
     ==
   =.  catching-up.loaded  &
   ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s=state-10:t  bind:m  saved
   ::  5 guest-dm + 3 bud-dm = 8 deferred admissions, plus 1 fresh owner DM = 9 total.
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.s)) !>(9))
@@ -1048,6 +1069,7 @@
   =.  deferred.loaded  (my ~[[owner-dm [~2026.10.1 older-at]]])
   =.  catching-up.loaded  &
   ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s1=state-10:t  bind:m  saved
   ::  The 64-row scan stops at 64s before reaching older-at (70s). Although
   ::  owner-dm has zero jobs, newer-at (71s) at the frontier is deferred.
@@ -1106,6 +1128,7 @@
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (react-gate rows1 room-place &))
   ;<  *  bind:m  (do-load adapter `!>(full-room))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  *  bind:m  (do-arvo /poll [%behn %wake ~])
@@ -1130,6 +1153,7 @@
   =/  gap-state  s1(jobs ~, activity-through (add ~2026.10.1 (mul 66 ~s1)), deferred (my ~[[room [~2026.10.1 (add ~2026.10.1 (mul 66 ~s1))]]]))
   ;<  ~  bind:m  (set-scry-gate (react-gate gap-rows room-place &))
   ;<  *  bind:m  (do-load adapter `!>(gap-state))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s-gap=state-10:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s-gap) !>(t-while-open))
   ;<  ~  bind:m  (ex-equal !>((~(has by deferred.s-gap) room)) !>(&))
@@ -1140,6 +1164,7 @@
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (react-gate (snoc rows1 [t-fresh (in-channel message-at | ~nec '👍')]) room-place &))
   ;<  *  bind:m  (do-load adapter `!>(s1(jobs ~)))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s2=state-10:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(deferred.s2) !>(`(map destination:t [after=@da until=@da])`~))
   ;<  ~  bind:m  (ex-equal !>(catching-up.s2) !>(|))
@@ -1180,6 +1205,7 @@
   ::  Wake 1: drain consumes 64 noise rows (room stays deferred with 0 jobs).
   ::  Frontier sees t-owner-front and drops it (neither admitting nor extending until).
   ;<  *  bind:m  (do-load adapter `!>(loaded))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s1=state-10:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(activity-through.s1) !>(t-owner-front))
   ;<  ~  bind:m  (ex-equal !>(jobs.s1) !>(`(map @uv job:t)`~))
@@ -1223,8 +1249,9 @@
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (gate-over ~ ledger))
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(saved))
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  head=(list card)  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
-  (pure:m (weld loaded head))
+  (pure:m (weld (weld loaded booted) head))
 ::  The head applies each request to .ledger.
 ++  apply-all
   |=  [ledger=state:hh acts=(list action:hh)]
@@ -1370,7 +1397,8 @@
     ?:  =(reply-pages (scag (lent reply-pages) t.path))
       `!>(`replies:v9:dv`(gas:on-replies:v9:dv ~ replies))
     ((gate stream &) path)
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(saved))
+  ;<  *  bind:m  (do-load adapter `!>(saved))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  =vase  bind:m  get-save
   (pure:m caz !<(state-10:t vase))
 ++  hand-kinds
@@ -2050,7 +2078,8 @@
   ^-  form:m
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (react-gate rows place &))
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(start))
+  ;<  *  bind:m  (do-load adapter `!>(start))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s=state-10:t  bind:m  saved
   (pure:m caz s)
 ++  inputs
@@ -2169,7 +2198,8 @@
   =/  place  (posted ~[[guest '👍']])
   ;<  ~  bind:m  watched
   ;<  ~  bind:m  (set-scry-gate (react-gate rows place |))
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(allowed-fixture))
+  ;<  *  bind:m  (do-load adapter `!>(allowed-fixture))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s=state-10:t  bind:m  saved
   ;<  ~  bind:m  (passed [caz s] react-at)
   ;<  read=outcome  bind:m  (reacting allowed-fixture rows place)
@@ -2189,7 +2219,8 @@
     ^-  (unit vase)
     ?:  ?=([%gx @ %chat @ %blocked %ships ~] path)  `!>((silt ~[guest]))
     (rest path)
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(allowed-fixture))
+  ;<  *  bind:m  (do-load adapter `!>(allowed-fixture))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  s=state-10:t  bind:m  saved
   (passed [caz s] react-at)
 ::  The cutoff is judged by when the reaction was added, not by the message.
@@ -2235,6 +2266,7 @@
     ;<  ~  bind:n  watched
     ;<  ~  bind:n  (set-scry-gate scries)
     ;<  *  bind:n  (do-load adapter `!>(start(allowed.policy (silt ~[guest]))))
+    ;<  *  bind:n  (do-arvo /boot [%behn %wake ~])
     ;<  s=state-10:t  bind:n  saved
     ;<  ~  bind:n  (ex-equal !>((kinds [~ s])) !>(`(list @t)`~))
     ;<  ~  bind:n  (ex-equal !>(catching-up.s) !>(&))
@@ -2331,4 +2363,149 @@
   ;<  reset=outcome  bind:m
     (reacting (noted ~['message' 'reaction' 'reaction' 'reaction']) rows (posted thumbs))
   (ex-equal !>((scag 1 (kinds reset))) !>(`(list @t)`~['reaction']))
+::  A channel whose first checkpoint has not arrived (load.net = |) is excluded
+::  from visible-channels even when its local perm.group names the group.
+++  test-unloaded-channel-is-excluded-from-visible-channels
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  other-nest=nest:g  [%chat ~nec %notes]
+  =/  grp=group:v11:g  *group:v11:g
+  =.  privacy.admissions.grp  %private
+  =.  admins.grp  (silt ~[%admin])
+  =.  seats.grp
+    %-  my
+    :~  [~nec [(silt ~[%admin]) ~2026.9.1]]
+        [~zod [(silt ~[%admin]) ~2026.9.1]]
+    ==
+  =.  channels.grp
+    %-  my
+    :~  [[%chat ~nec %general] *channel:v11:g]
+        [other-nest *channel:v11:g]
+    ==
+  =/  gr=groups:v11:g  (my ~[[[~nec %home] grp]])
+  =/  make-chan
+    |=  loaded=?
+    =/  c=v-channel:v10:dv  *v-channel:v10:dv
+    =.  load.net.c  loaded
+    =.  group.perm.c  [~nec %home]
+    c
+  =/  probe
+    |=  other-loaded=?
+    =/  n  (mare ,(set [@t @p @t]))
+    ^-  form:n
+    =/  chans=v-channels:v10:dv
+      %-  my
+      :~  [[%chat ~nec %general] (make-chan &)]
+          [[%chat ~nec %notes] (make-chan other-loaded)]
+      ==
+    =/  scries
+      |=  =path
+      ^-  (unit vase)
+      ?:  ?=([%gd @ %groups @ %$ ~] path)  `!>(%groups)
+      ?:  ?=([%cu @ %groups @ %mar %groups-3 %hoon ~] path)  `!>(&)
+      ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)  `!>(gr)
+      ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(&)
+      ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)  `!>(chans)
+      ((gate-over ~ *state:hh) path)
+    ;<  *  bind:n  (load-with (with-lane fixture ~nec room) scries)
+    ;<  =cage  bind:n  (got-peek /x/visible-channels/(identity:continuity room))
+    (pure:n !<((set [@t @p @t]) q.cage))
+  ;<  unloaded=(set [@t @p @t])  bind:m  (probe |)
+  ;<  loaded=(set [@t @p @t])    bind:m  (probe &)
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>([(~(has in unloaded) [%chat ~nec %general]) (~(has in unloaded) [%chat ~nec %notes])])
+    !>([& |])
+  %+  ex-equal
+    !>([(~(has in loaded) [%chat ~nec %general]) (~(has in loaded) [%chat ~nec %notes])])
+  !>([& &])
+::  Recent activity from another readable channel is omitted from owner DMs and
+::  owner-spoken channel turns, and included for non-owner DMs and channel turns.
+++  test-recent-activity-excluded-from-owner-turns-and-shown-to-non-owners
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  other-nest=nest:g  [%chat ~nec %notes]
+  =/  other-dest=destination:t  [%channel [%chat ~nec %notes] ~]
+  =/  owner-dm=destination:t  [%dm ~nec ~]
+  =/  guest-dm=destination:t  [%dm ~bus ~]
+  =/  grp=group:v11:g  *group:v11:g
+  =.  privacy.admissions.grp  %private
+  =.  admins.grp  (silt ~[%admin])
+  =.  seats.grp
+    %-  my
+    :~  [~nec [(silt ~[%admin]) ~2026.9.1]]
+        [~zod [(silt ~[%admin]) ~2026.9.1]]
+        [~bus [~ ~2026.9.1]]
+    ==
+  =.  channels.grp
+    %-  my
+    :~  [[%chat ~nec %general] *channel:v11:g]
+        [other-nest *channel:v11:g]
+    ==
+  =/  gr=groups:v11:g  (my ~[[[~nec %home] grp]])
+  =/  make-chan
+    =/  c=v-channel:v10:dv  *v-channel:v10:dv
+    =.  load.net.c  &
+    =.  group.perm.c  [~nec %home]
+    c
+  =/  chans=v-channels:v10:dv
+    %-  my
+    :~  [[%chat ~nec %general] make-chan]
+        [[%chat ~nec %notes] make-chan]
+    ==
+  =/  fresh-post=post-row
+    =/  p=post:v9:dv  *post:v9:dv
+    =.  id.p  message-at
+    =.  author.p  ~bus
+    =.  sent.p  message-at
+    =.  content.p  ~[[%inline ~['Fresh note from bus']]]
+    [message-at %& p]
+  =/  other-base
+    /(scot %p ~zod)/channels/(scot %da now)/v4/chat/(scot %p ~nec)/notes
+  =/  other-page
+    (weld other-base /posts/newest/4/outline/channel-posts-4)
+  =/  probe
+    |=  [dest=destination:t allowed=@p queued=(unit @p) path-actor=(unit @p)]
+    =/  n  (mare ,?)
+    ^-  form:n
+    =/  base-state  (with-lane (with-lane fixture ~nec other-dest) allowed dest)
+    =/  ledger=state:hh  *state:hh
+    =?  observations.ledger  ?=(^ queued)
+      %-  my
+      ~[[0v1 ['binding' 'ev-1' (scot %p u.queued) 'Hi' now %queued]]]
+    =/  scries
+      |=  =path
+      ^-  (unit vase)
+      ?:  ?=([%gd @ %groups @ %$ ~] path)  `!>(%groups)
+      ?:  ?=([%cu @ %groups @ %mar %groups-3 %hoon ~] path)  `!>(&)
+      ?:  ?=([%gx @ %groups @ %v3 %groups %noun ~] path)  `!>(gr)
+      ?:  ?=([%gu @ %groups @ %groups @ @ ~] path)  `!>(&)
+      ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)  `!>(chans)
+      ?:  =(path [%gu other-base])  `!>(&)
+      ?:  =(path [%gx other-page])
+        `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ ~[fresh-post]) ~ ~ 0 0])
+      ?:  ?=([%gx @ %channels @ %v4 %chat @ %general %posts %newest *] path)
+        `!>(*paged-posts:v9:dv)
+      ((gate-over ~ ledger) path)
+    ;<  *  bind:n  (load-with base-state scries)
+    =/  peek-path=path
+      ?~  path-actor  /x/context/(identity:continuity dest)/binding
+      /x/context/(identity:continuity dest)/binding/(scot %p u.path-actor)
+    ;<  =cage  bind:n  (got-peek peek-path)
+    =/  got  !<((unit @t) q.cage)
+    (pure:n &(?=(^ got) ?=(^ (find "Fresh note from bus" (trip u.got)))))
+  ;<  in-owner-dm=?         bind:m  (probe owner-dm ~nec ~ `~nec)
+  ;<  in-guest-dm=?         bind:m  (probe guest-dm ~bus ~ `~bus)
+  ;<  in-owner-chan=?       bind:m  (probe room ~nec `~nec ~)
+  ;<  in-guest-chan=?       bind:m  (probe room ~bus `~bus ~)
+  ::  Context Lens retry: idle queues, actor passed directly in /context path.
+  ;<  in-owner-retry=?      bind:m  (probe room ~nec ~ `~nec)
+  ;<  in-guest-retry=?      bind:m  (probe room ~bus ~ `~bus)
+  ::  Path actor wins over an owner message queued behind a guest turn.
+  ;<  in-guest-ahead=?      bind:m  (probe room ~bus `~nec `~bus)
+  %+  ex-equal
+    !>([in-owner-dm in-guest-dm in-owner-chan in-guest-chan in-owner-retry in-guest-retry in-guest-ahead])
+  !>([| & | & | & &])
 --

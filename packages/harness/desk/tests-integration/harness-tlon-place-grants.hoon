@@ -109,6 +109,8 @@
   ;<  ~  bind:m  (set-scry-gate (scries (stream events)))
   ;<  *  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  head-connected
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
   (pure:m caz !<(state-10:t vase))
@@ -145,6 +147,8 @@
   ;<  ~  bind:m  (set-scry-gate (scries *stream:v10:a))
   ;<  *  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  head-connected
   ;<  caz=(list card)  bind:m
     %^  do-agent  /publications  [~zod %channels]
     [%fact %channel-response-4 !>(`r-channels:v9:dv`[nest %leave ~])]
@@ -165,6 +169,7 @@
     ?:  ?=([%gx @ %harness *] path)  ~
     ((scries *stream:v10:a) path)
   ;<  *  bind:m  (do-load adapter `!>(saved))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  caz=(list card)  bind:m
     %^  do-agent  /publications  [~zod %channels]
     [%fact %channel-response-4 !>(`r-channels:v9:dv`[nest %leave ~])]

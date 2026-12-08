@@ -63,7 +63,8 @@
       ==
     ==
   ;<  ~  bind:m  (set-scry-gate (scries-left running lease left))
-  (do-load adapter `!>(saved))
+  ;<  *  bind:m  (do-load adapter `!>(saved))
+  (do-arvo /boot [%behn %wake ~])
 ::
 ++  dispatch-ack
   (do-agent /steward/dispatch [~zod %steward] [%watch-ack ~])
@@ -320,7 +321,8 @@
   ;<  caz=(list card)  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
   ;<  ~  bind:m  (ex-equal !>((projections caz)) !>(none))
   ;<  =vase  bind:m  get-save
-  ;<  caz=(list card)  bind:m  (do-load adapter `vase)
+  ;<  *  bind:m  (do-load adapter `vase)
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  (ex-equal !>((projections caz)) !>(none))
   ::  A kick and a new watch project again, still without a read.
   ;<  caz=(list card)  bind:m  (do-agent /steward/dispatch [~zod %steward] [%kick ~])
@@ -340,7 +342,8 @@
   ;<  *  bind:m  schedule-watch
   ;<  =vase  bind:m  get-save
   ;<  ~  bind:m  (set-scry-gate (scries-left & | ~))
-  ;<  caz=(list card)  bind:m  (do-load adapter `vase)
+  ;<  *  bind:m  (do-load adapter `vase)
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  (ex-equal !>((lent (leases caz))) !>(1))
   ;<  ~  bind:m  (ex-equal !>((lent (projections caz))) !>(0))
   ;<  held=?  bind:m  held-status
@@ -410,7 +413,8 @@
   ;<  ~  bind:m  (ex-equal !>(held) !>(|))
   ::  A reload asks once more, and its refusal again sends nothing.
   ;<  =vase  bind:m  get-save
-  ;<  caz=(list card)  bind:m  (do-load adapter `vase)
+  ;<  *  bind:m  (do-load adapter `vase)
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  (ex-equal !>((watches caz)) !>(`(list wire)`~[/steward/dispatch]))
   ;<  ~  bind:m  (ex-equal !>((projections caz)) !>(`(list (list identified-task:v1:sa))`~))
   ;<  caz=(list card)  bind:m  (do-agent /steward/dispatch [~zod %steward] refusal)
@@ -440,7 +444,8 @@
       ==
     ==
   ;<  ~  bind:m  (set-scry-gate (scries-left & | ~))
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(old))
+  ;<  *  bind:m  (do-load adapter `!>(old))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  (ex-equal !>((lent (configures caz))) !>(1))
   ;<  ~  bind:m  (ex-equal !>((lent (leases caz))) !>(1))
   ;<  ~  bind:m

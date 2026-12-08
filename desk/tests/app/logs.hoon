@@ -40,4 +40,25 @@
   %+  ex-equal
     !>((~(nest ut p.q.args.fard) | p.q.args.p.q.card))
   !>(&)
+++  test-span-uses-configured-collector
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  *  bind:m  (jab-bowl |=(b=bowl b(sap /gall/test)))
+  ;<  =bowl:gall  bind:m  get-bowl
+  =/  report=span:v1:l  [0x1 0x2 `0x3 'test.operation' now.bowl now.bowl ~]
+  =/  poke  log-span-1+!>(report)
+  ;<  before=(list card)  bind:m  (do-poke poke)
+  ;<  ~  bind:m  (ex-equal !>(before) !>(~))
+  =/  url  'http://collector/v1/logs'
+  ;<  *  bind:m  (do-poke log-action-1+!>(`a-log:l`[%set-otel `url]))
+  ;<  cards=(list card)  bind:m  (do-poke poke)
+  ?>  ?=([[%pass [%send %otel ~] %arvo %k %fard *] ~] cards)
+  =/  [* name=@ args=cage]  p.q.i.cards
+  ;<  ~  bind:m  (ex-equal !>(name) !>(%send-span))
+  =/  decoded  (need !<((unit [@t path span:v1:l]) q.args))
+  ;<  ~  bind:m  (ex-equal !>(decoded) !>([url `path`/gall/test report]))
+  ;<  *  bind:m  (do-poke log-action-1+!>(`a-log:l`[%set-volume ~]))
+  ;<  muted=(list card)  bind:m  (do-poke poke)
+  (ex-equal !>(muted) !>(~))
 --

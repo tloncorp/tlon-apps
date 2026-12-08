@@ -220,7 +220,7 @@
 ++  propose
   |=  [all=? from=@t to=@t]
   ^-  (each state:m @t)
-  =/  =reach:memory  [all to places ~ nobody:memory]
+  =/  =reach:memory  [all to places ~ nobody:memory ?:(all all-channels:memory no-channels:memory)]
   =/  saved
     %:  save:memory
       everything:memory  *state:m  'standup'  0

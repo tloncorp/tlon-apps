@@ -66,7 +66,7 @@
   ;<  ~  bind:m  (head-sub head)
   ;<  caz=(list card)  bind:m
     ?-  event
-      %load     (pure:n loaded)
+      %load     (do-arvo /boot [%behn %wake ~])
       %kick     (do-agent /activity [~zod %activity] [%kick ~])
       %recover  (do-agent /activity [~zod %activity] [%watch-ack ~])
       %nack     (do-agent /claims [~zod %contacts] [%poke-ack `~])

@@ -253,11 +253,61 @@
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our (add parent (bex 32)), now first)))
   ;<  ~  bind:m  (set-scry-gate |=(p=path ?:(?=([%j *] p) `!>(parent) `!>(|))))
   ;<  *  bind:m  (do-load adapter `!>(unowned:up))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  once=vase  bind:m  get-save
   ;<  ~  bind:m  (ex-same:up once !>(e))
   =.  e  e(owner.policy ~)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add first ~d1))))
   ;<  *  bind:m  (do-load adapter `!>(e))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  twice=vase  bind:m  get-save
   (ex-same:up twice !>(e))
+::  Loading or initializing the adapter defers boot to a zero-delay timer and
+::  performs no scries.
+::
+++  test-load-defers-boot-and-reads-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  now=@da  ~2026.9.6
+  =/  parent=@p  ~sampel-palnet
+  =/  forbid
+    %-  set-scry-gate
+    |=  =path
+    ~|([%scry-during-load path] !!)
+  =/  boot-card=card  [%pass /boot %arvo %b %wait +(now)]
+  ::  on-init emits only the boot deferral and reads nothing.
+  ;<  ~  bind:m  forbid
+  ;<  init-caz=(list card)  bind:m  (do-init %harness-tlon adapter)
+  ;<  init-bowl=bowl  bind:m  get-bowl
+  ;<  ~  bind:m
+    (ex-equal !>(init-caz) !>(`(list card)`~[[%pass /boot %arvo %b %wait +(now.init-bowl)]]))
+  ::  on-load of an enabled, online hand with Lens and watches reads nothing.
+  =/  enabled=state-9:t  *state-9:t
+  =.  enabled
+    %=  enabled
+      owner-initialized  1
+      policy  [& `~zod ~ %mentions ~ ~ ~ ~]
+      watching  &
+      activity-through  ~2026.9.5
+      lens  [& `~zod ~2026.9.5 ~ '']
+    ==
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=  b=bowl
+    %=  b  wex
+      %-  ~(gas by wex.b)
+      :~  [[/head ~zod %harness] [& /hand-events]]
+          [[/activity ~zod %activity] [& /v6]]
+      ==
+    ==
+  ;<  ~  bind:m  forbid
+  ;<  load-caz=(list card)  bind:m  (do-load adapter `!>(enabled))
+  ;<  ~  bind:m  (ex-equal !>((lien load-caz |=(c=card =(c boot-card)))) !>(&))
+  ::  on-load of an unowned moon defers owner initialization too.
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our (add parent (bex 32)), src (add parent (bex 32)), now now))
+  ;<  ~  bind:m  forbid
+  ;<  moon-caz=(list card)  bind:m  (do-load adapter `!>(unowned:up))
+  (ex-equal !>((lien moon-caz |=(c=card =(c boot-card)))) !>(&))
 --

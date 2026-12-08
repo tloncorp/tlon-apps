@@ -31,7 +31,8 @@
       ==
     ==
   ;<  ~  bind:m  (set-scry-gate (scries running))
-  (do-load adapter `!>((saved owner lens)))
+  ;<  *  bind:m  (do-load adapter `!>((saved owner lens)))
+  (do-arvo /boot [%behn %wake ~])
 ::
 ++  scries
   |=  running=?
@@ -172,7 +173,8 @@
   ^-  form:m
   ;<  caz=(list card)  bind:m  (boot `~nec | &)
   ;<  ~  bind:m  (ex-equal !>((gateway caz)) !>([1 0]))
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>((saved `~nec |)))
+  ;<  *  bind:m  (do-load adapter `!>((saved `~nec |)))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  (ex-equal !>((gateway caz)) !>([0 0]))
   ;<  caz=(list card)  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
   (ex-equal !>((gateway caz)) !>([0 0]))

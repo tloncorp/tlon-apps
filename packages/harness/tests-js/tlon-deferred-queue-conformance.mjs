@@ -34,7 +34,7 @@ const failures = [], requestedSteps = [], held = []
 let event = 0, holding = () => false, defaults, policy
 
 const words = (content) => typeof content === 'string' ? content : JSON.stringify(content ?? '')
-const reference = /^(Recent public channel activity, oldest first\.|Public thread reference\.)/
+const reference = /^(Recent public channel activity, oldest first\.|Public thread reference\.|\[Recent activity in other Tlon conversations|\[Tlon workspace context|Contact reference:|\[?Workspace rule,)/
 const stepsIn = (text) => [...text.matchAll(new RegExp(`${marker}-(\\w+)`, 'g'))].map((m) => m[1])
 
 const server = createServer(async (req, res) => {

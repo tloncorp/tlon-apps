@@ -76,6 +76,17 @@
       (expect-eq !>(`ticket) !>((decode:admin (connection:admin ticket))))
       (expect-eq !>(~) !>((decode:admin 'ordinary-client')))
   ==
+++  test-connection-names-starting-with-admin-are-reserved
+  =/  long  (connection:admin [(crip (reap 3.000 'a')) 3 'call'])
+  ;:  weld
+      (expect-eq !>(&) !>((reserved:admin (connection:admin ['session' 3 'call']))))
+      (expect-eq !>(&) !>((reserved:admin long)))
+      (expect-eq !>(~) !>((decode:admin long)))
+      (expect-eq !>(&) !>((reserved:admin 'admin--client')))
+      (expect-eq !>(~) !>((decode:admin 'admin--client')))
+      (expect-eq !>(|) !>((reserved:admin 'ordinary-client')))
+      (expect-eq !>(|) !>((reserved:admin 'admin-client')))
+  ==
 ++  provenance
   |=  log=(list event:h)
   [(origin:admin log ~zod `~nec) (peer-source:admin log) (source-actor:admin log)]
