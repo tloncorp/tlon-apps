@@ -595,6 +595,37 @@
   ;<  ~  bind:m  (sent [room 'cron/0v1/~2026.10.1' %reply ''] `(run-of %reminder))
   ;<  ~  bind:m  (sent [room 'work-reply/0v1' %reply 'NO_REPLY'] ~)
   (sent [room 'lens-retry/0v1' %reply 'NO_REPLY'] ~)
+::  No schedule posts in a channel whose replies are %off, even one its
+::  owner (~lux) hosts and may still speak in: neither a literal reminder,
+::  which makes no model request, nor a prompt's reply. A %mentions channel
+::  still gets both.
+::
+++  test-no-scheduled-post-reaches-an-off-channel-the-owner-hosts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  hosted  (quiet-saved room)
+  =.  owner.policy.hosted  `~lux
+  =/  ruled
+    |=  =response:t
+    hosted(channels.policy (my ~[[[%chat ~lux %test] [response |]]]))
+  =/  run
+    |=  [=response:t kind=?(%prompt %reminder)]
+    =/  n  (mare ,claimed)
+    ^-  form:n
+    =/  =said  [room 'cron/0v1/~2026.10.1' %reply 'Stand up']
+    =/  job  (run-of kind)
+    ;<  [* out=claimed]  bind:n
+      (claim-at (ruled response) quiet-now (pending-ledger said &) 0v1 `job(actor '~lux'))
+    (pure:n out)
+  ;<  off-reminder=claimed  bind:m  (run %off %reminder)
+  ;<  off-prompt=claimed  bind:m  (run %off %prompt)
+  ;<  ~  bind:m  (ex-equal !>(sent.off-reminder) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(sent.off-prompt) !>(|))
+  ;<  mentions-reminder=claimed  bind:m  (run %mentions %reminder)
+  ;<  ~  bind:m  (ex-sent mentions-reminder)
+  ;<  mentions-prompt=claimed  bind:m  (run %mentions %prompt)
+  (ex-sent mentions-prompt)
 ::  A failure notice for a channel message heard without a mention is left
 ::  unsent whatever its text, with its own reason.
 ::

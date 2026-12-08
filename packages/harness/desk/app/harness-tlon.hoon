@@ -2666,9 +2666,11 @@
   ^-  ?
   =/  job  (scheduled sid.publication)
   ?^  job
-    ?&  (route-ready-for sid.publication job)
-        =(run-sid.u.job binding.publication)
-        (cron-lane-live-for sid.publication job)
+    ::  The schedule's source authority holds in an %off channel the bot or
+    ::  an owner hosts, where an owner's own turn runs; +lane-live keeps a
+    ::  scheduled post, a literal reminder's too, out of it.
+    ?&  =(run-sid.u.job binding.publication)
+        (lane-live sid.publication job)
     ==
   =/  route  (~(get by routes) sid.publication)
   ?&  ?=(^ route)
