@@ -9,6 +9,9 @@ import type {
 type Shown = Extract<ContextLensThinkingEntry, { step: 'shown' }>;
 type Session = { client: string; entries: Shown[] };
 
+export const thinkingTruncationNotice =
+  'Some Thinking updates were omitted to stay within the storage limit.';
+
 /** A browser's capture order remains meaningful even if its clock changes or
  * its receipts reach Steward out of order. Distinct visits can show equal text. */
 export function thinkingSessions(
@@ -72,8 +75,16 @@ export function withOwnerThinking(
   stored: ContextLens | null
 ) {
   if (!event) return undefined;
-  const stream =
-    stored?.lensId === event.lens.lensId ? stored.thinkingStream : undefined;
-  if (event.lens.thinkingStream === stream) return event;
-  return { ...event, lens: { ...event.lens, thinkingStream: stream } };
+  const owner = stored?.lensId === event.lens.lensId ? stored : null;
+  const thinkingStream = owner?.thinkingStream;
+  const thinkingStreamTruncated = owner?.thinkingStreamTruncated;
+  if (
+    event.lens.thinkingStream === thinkingStream &&
+    event.lens.thinkingStreamTruncated === thinkingStreamTruncated
+  )
+    return event;
+  return {
+    ...event,
+    lens: { ...event.lens, thinkingStream, thinkingStreamTruncated },
+  };
 }

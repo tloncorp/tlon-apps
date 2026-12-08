@@ -57,7 +57,9 @@ export function ContextLensRunSheet({
   );
   const loading = runQuery.isLoading || (resolving && !lens);
 
-  const Content = lens?.thinkingStream?.length
+  const showThinking =
+    !!lens?.thinkingStream?.length || !!lens?.thinkingStreamTruncated;
+  const Content = showThinking
     ? ActionSheet.ScrollableContent
     : ActionSheet.Content;
   return (
@@ -104,9 +106,12 @@ export function ContextLensRunSheet({
             </YStack>
           )}
         </ActionSheet.ContentBlock>
-        {lens?.thinkingStream?.length ? (
+        {lens && showThinking ? (
           <ActionSheet.ContentBlock>
-            <ThinkingStream stream={lens.thinkingStream} />
+            <ThinkingStream
+              stream={lens.thinkingStream}
+              truncated={lens.thinkingStreamTruncated}
+            />
           </ActionSheet.ContentBlock>
         ) : null}
         {lens && botShip && lensId && onExpand ? (

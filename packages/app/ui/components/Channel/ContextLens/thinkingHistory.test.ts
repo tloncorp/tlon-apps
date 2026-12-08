@@ -109,4 +109,13 @@ test('a later owner projection augments a final live snapshot, including when th
     withOwnerThinking(unsolicited, read('other', stream))?.lens.thinkingStream
   ).toBeUndefined();
   expect(withOwnerThinking(live, read('one'))).toBe(live);
+  const marked = { ...live.lens, thinkingStreamTruncated: true };
+  expect(withOwnerThinking(live, marked)?.lens.thinkingStreamTruncated).toBe(
+    true
+  );
+  const unconfirmed = { ...live, lens: marked };
+  expect(withOwnerThinking(unconfirmed, marked)).toBe(unconfirmed);
+  expect(
+    withOwnerThinking(unconfirmed, read('other'))?.lens.thinkingStreamTruncated
+  ).toBeUndefined();
 });

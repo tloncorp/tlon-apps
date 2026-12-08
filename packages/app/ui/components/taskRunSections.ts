@@ -15,6 +15,7 @@ import {
 import {
   thinkingSessions,
   thinkingTime,
+  thinkingTruncationNotice,
 } from './Channel/ContextLens/thinkingHistory';
 import type {
   ContextLens,
@@ -285,6 +286,14 @@ export function taskRunDetailSections({
           : []),
       ],
     },
+    ...(lens.thinkingStreamTruncated
+      ? [
+          {
+            key: 'thinking-retention',
+            rows: [{ key: 'notice', title: thinkingTruncationNotice }],
+          },
+        ]
+      : []),
     ...thinkingSessions(lens.thinkingStream).map(({ client, entries }) => ({
       key: `thinking-${client}`,
       title: `Thinking shown in chat · Browser session ${client}`,

@@ -69,6 +69,7 @@ export type ContextLens = {
   outputs?: ContextLensOutput[];
   /** Display transitions observed by browser sessions on the owner's ship. */
   thinkingStream?: ContextLensThinkingEntry[];
+  thinkingStreamTruncated?: boolean;
   lifecycle: {
     queuedMs: number;
     durationMs: number | null;

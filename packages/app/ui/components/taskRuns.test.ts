@@ -489,6 +489,14 @@ describe('taskRunDetailSections', () => {
     );
   });
 
+  test('shows the storage limit notice even when no browser label survived', () => {
+    const result = sections(run({ thinkingStreamTruncated: true }));
+    expect(section(result, 'thinking-retention').rows[0].title).toContain(
+      'omitted'
+    );
+    expect(section(sections(run()), 'thinking-retention')).toBeUndefined();
+  });
+
   test('leads with the output, its outcome and where it went', () => {
     const posted = run({
       cron: {

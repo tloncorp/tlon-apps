@@ -2,18 +2,29 @@ import { useMemo } from 'react';
 import { SizableText, YStack } from 'tamagui';
 
 import { InspectorSection } from './primitives';
-import { thinkingSessions, thinkingTime } from './thinkingHistory';
+import {
+  thinkingSessions,
+  thinkingTime,
+  thinkingTruncationNotice,
+} from './thinkingHistory';
 import type { ContextLensThinkingEntry } from './types';
 
 export function ThinkingStream({
   stream,
+  truncated,
 }: {
   stream?: ContextLensThinkingEntry[];
+  truncated?: boolean;
 }) {
   const sessions = useMemo(() => thinkingSessions(stream), [stream]);
-  if (!sessions.length) return null;
+  if (!sessions.length && !truncated) return null;
   return (
     <InspectorSection title="Thinking shown in chat">
+      {truncated && (
+        <SizableText size="$s" color="$secondaryText">
+          {thinkingTruncationNotice}
+        </SizableText>
+      )}
       {sessions.map(({ client, entries }) => (
         <YStack key={client} gap="$s" minWidth={0}>
           <SizableText size="$s" color="$secondaryText" selectable>

@@ -74,7 +74,10 @@ export function RunInspector({
         ) : null}
       </InspectorSection>
 
-      <ThinkingStream stream={lens.thinkingStream} />
+      <ThinkingStream
+        stream={lens.thinkingStream}
+        truncated={lens.thinkingStreamTruncated}
+      />
 
       <InspectorSection title="Context">
         <Metric
