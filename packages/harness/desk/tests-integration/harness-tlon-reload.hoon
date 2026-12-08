@@ -283,11 +283,11 @@
   ;<  ~  bind:m
     (ex-equal !>(init-caz) !>(`(list card)`~[[%pass /boot %arvo %b %wait +(now.init-bowl)]]))
   ::  on-load of an enabled, online hand with Lens and watches reads nothing.
-  =/  enabled=state-9:t  *state-9:t
+  =/  enabled=state-10:t  *state-10:t
   =.  enabled
     %=  enabled
       owner-initialized  1
-      policy  [& `~zod ~ %mentions ~ ~ ~ ~]
+      policy  [& `~zod ~ %mentions ~ ~ ~ ~ & ~]
       watching  &
       activity-through  ~2026.9.5
       lens  [& `~zod ~2026.9.5 ~ '']
