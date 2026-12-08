@@ -257,6 +257,24 @@
   ;<  ~  bind:m  (ex-equal !>((fenced caz room-sid)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((~(get by routes.s) 'dm')) !>(`['binding-dm' %ready]))
   (ex-equal !>((disabled caz 'binding-dm')) !>(|))
+::  Turning a channel the owner (~lux) hosts %off still resets it, though
+::  the owner may go on speaking there: its route is withdrawn and its
+::  binding disabled, so the head pauses a schedule set there before, whose
+::  source binding is no longer enabled, until the owner sets it again.
+::
+++  test-a-schedule-set-before-a-hosted-channel-was-turned-off-stays-paused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  ready
+  =.  owner.policy.start  `~lux
+  =/  next  policy.start
+  =.  channels.next  (my ~[[[%chat ~lux %test] [%off |]]])
+  ;<  [caz=(list card) s=state-10:t]  bind:m  (configure start next)
+  ;<  ~  bind:m  (ex-equal !>((~(has by lanes.s) room-sid)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((~(has by routes.s) room-sid)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((disabled caz 'binding-room')) !>(&))
+  (ex-equal !>((fenced caz room-sid)) !>(&))
 ++  test-disabling-tlon-resets-every-route
   %-  eval-mare
   =/  m  (mare ,~)

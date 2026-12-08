@@ -296,6 +296,26 @@
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.next) 0v1)) !>(%active))
   ;<  ~  bind:m  (ex-equal !>(tools:(~(got by schedules.next) 0v1)) !>(~[%web]))
   (ex-equal !>(state:(~(got by schedules.revoked) 0v1)) !>(%paused))
+::  A hand withdraws a conversation by disabling its binding, as the Tlon
+::  hand does when a channel is turned off. A schedule made there pauses
+::  and stays paused, though the conversation may later bind again.
+::
+++  test-a-schedule-whose-source-binding-is-disabled-pauses
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 job]])
+  ;<  ~  bind:m  (setup s)
+  ;<  next=current-state  bind:m  get-state
+  =.  bindings.hands.next
+    (~(put by bindings.hands.next) 'source-binding' ['fixture-chat' 'room' 'source' ~['alice'] |])
+  ;<  *  bind:m  (reload next)
+  ;<  paused=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.next) 0v1)) !>(%active))
+  %+  ex-equal
+    !>([state reason]:(~(got by schedules.paused) 0v1))
+  !>([%paused 'Source hand or conversation authority changed; explicit rescheduling is required'])
 ++  test-edit-is-versioned-and-delete-retains-history
   %-  eval-mare
   =/  m  (mare ,~)

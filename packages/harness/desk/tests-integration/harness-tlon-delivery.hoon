@@ -595,37 +595,34 @@
   ;<  ~  bind:m  (sent [room 'cron/0v1/~2026.10.1' %reply ''] `(run-of %reminder))
   ;<  ~  bind:m  (sent [room 'work-reply/0v1' %reply 'NO_REPLY'] ~)
   (sent [room 'lens-retry/0v1' %reply 'NO_REPLY'] ~)
-::  No schedule posts in a channel whose replies are %off, even one its
-::  owner (~lux) hosts and may still speak in: neither a literal reminder,
-::  which makes no model request, nor a prompt's reply. A %mentions channel
-::  still gets both.
+::  In a channel whose replies are %off, the owner's schedule posts where
+::  the owner hosts it (~lux): a prompt's reply and a literal reminder,
+::  which makes no model request. Where another ship hosts it, the owner
+::  (~nec) is not answered there, so neither is sent.
 ::
-++  test-no-scheduled-post-reaches-an-off-channel-the-owner-hosts
+++  test-the-owners-schedule-posts-in-an-off-channel-only-where-hosted
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  hosted  (quiet-saved room)
-  =.  owner.policy.hosted  `~lux
-  =/  ruled
-    |=  =response:t
-    hosted(channels.policy (my ~[[[%chat ~lux %test] [response |]]]))
   =/  run
-    |=  [=response:t kind=?(%prompt %reminder)]
+    |=  [who=@p kind=?(%prompt %reminder)]
     =/  n  (mare ,claimed)
     ^-  form:n
+    =/  s  (quiet-saved room)
+    =.  policy.s  policy.s(owner `who, channels (my ~[[[%chat ~lux %test] [%off |]]]))
     =/  =said  [room 'cron/0v1/~2026.10.1' %reply 'Stand up']
     =/  job  (run-of kind)
     ;<  [* out=claimed]  bind:n
-      (claim-at (ruled response) quiet-now (pending-ledger said &) 0v1 `job(actor '~lux'))
+      (claim-at s quiet-now (pending-ledger said &) 0v1 `job(actor (scot %p who)))
     (pure:n out)
-  ;<  off-reminder=claimed  bind:m  (run %off %reminder)
-  ;<  off-prompt=claimed  bind:m  (run %off %prompt)
-  ;<  ~  bind:m  (ex-equal !>(sent.off-reminder) !>(|))
-  ;<  ~  bind:m  (ex-equal !>(sent.off-prompt) !>(|))
-  ;<  mentions-reminder=claimed  bind:m  (run %mentions %reminder)
-  ;<  ~  bind:m  (ex-sent mentions-reminder)
-  ;<  mentions-prompt=claimed  bind:m  (run %mentions %prompt)
-  (ex-sent mentions-prompt)
+  ;<  hosted-reminder=claimed  bind:m  (run ~lux %reminder)
+  ;<  ~  bind:m  (ex-sent hosted-reminder)
+  ;<  hosted-prompt=claimed  bind:m  (run ~lux %prompt)
+  ;<  ~  bind:m  (ex-sent hosted-prompt)
+  ;<  elsewhere-reminder=claimed  bind:m  (run ~nec %reminder)
+  ;<  elsewhere-prompt=claimed  bind:m  (run ~nec %prompt)
+  ;<  ~  bind:m  (ex-equal !>(sent.elsewhere-reminder) !>(|))
+  (ex-equal !>(sent.elsewhere-prompt) !>(|))
 ::  A failure notice for a channel message heard without a mention is left
 ::  unsent whatever its text, with its own reason.
 ::

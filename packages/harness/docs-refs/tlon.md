@@ -1357,10 +1357,12 @@ approval commands above, with these differences.
   the bot answers nobody but the owner, and the owner only where the bot or
   the owner hosts the channel: there the owner is heard as above and the
   owner's mention is answered, muted or not, while a trusted ship, an allowed
-  one and one with a per-place grant stay unanswered, mention or not. No
-  schedule posts in such a channel: neither a scheduled run's reply nor a
-  literal reminder is sent. An `off` channel another ship
-  hosts stays off for the owner too.
+  one and one with a per-place grant stay unanswered, mention or not. The
+  owner's scheduled task or literal reminder runs and posts there too, as
+  the owner's own turn. An `off` channel another ship hosts stays off for
+  the owner too: nothing runs or posts there. Turning a channel `off` still
+  resets its conversation, so a schedule set there before is paused until
+  the owner sets it again.
 - Upgrading to the version with this setting turned the switch on, unless the
   default response was `off`, which had kept the owner rule out everywhere,
   and muted, once, each channel whose own rule was `mentions` or `off`, the

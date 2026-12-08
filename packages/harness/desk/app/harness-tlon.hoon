@@ -2427,21 +2427,21 @@
   ^-  ?
   =/  lane  (~(get by lanes) ?~(job sid sid.u.job))
   ?~  lane  |
-  ?&  (lane-open u.lane ?=(^ job))
+  ?&  (lane-open u.lane)
       (route-ready-for sid job)
       (cron-lane-live-for sid job)
   ==
 ::  Whether a lane's destination may run at all, ready route or not.
 ::  An %off channel the bot or an owner hosts still runs an owner's turn,
-::  as +speaker-grants decides, but no scheduled run.
+::  a scheduled one included, as +speaker-grants decides.
 ::
 ++  lane-open
-  |=  [lane=lane:t scheduled=?]
+  |=  lane=lane:t
   ^-  ?
   ?&  enabled.policy
       ?|  ?=(%dm -.to.lane)
           !=(%off response:(channel-rule:p policy nest.to.lane))
-          &(!scheduled (hosted:p our.bowl nest.to.lane actor-owner))
+          (hosted:p our.bowl nest.to.lane actor-owner)
       ==
   ==
 ::  A session's saved tools. A channel's are the owner's Defaults, whoever
@@ -2666,11 +2666,9 @@
   ^-  ?
   =/  job  (scheduled sid.publication)
   ?^  job
-    ::  The schedule's source authority holds in an %off channel the bot or
-    ::  an owner hosts, where an owner's own turn runs; +lane-live keeps a
-    ::  scheduled post, a literal reminder's too, out of it.
-    ?&  =(run-sid.u.job binding.publication)
-        (lane-live sid.publication job)
+    ?&  (route-ready-for sid.publication job)
+        =(run-sid.u.job binding.publication)
+        (cron-lane-live-for sid.publication job)
     ==
   =/  route  (~(get by routes) sid.publication)
   ?&  ?=(^ route)
@@ -4800,7 +4798,7 @@
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
   ?.  &(?=(^ lane) ?=(^ route))  cor
-  ?.  (lane-open u.lane |)  cor
+  ?.  (lane-open u.lane)  cor
   ?:  &(?=(%dm -.to.u.lane) ?=(~ (speaker-grants who.to.u.lane to.u.lane ~)))  cor
   ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)
     (route-error sid 'Head unavailable; authorization setup will resume on reconnect.')
