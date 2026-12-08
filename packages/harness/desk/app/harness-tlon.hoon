@@ -4159,14 +4159,17 @@
   ?:  &(=(`& bot) capped.run)
     ?:  reported.run  cor
     (note 'bot-limit' actor.u.input (address:p to.u.input) event.u.input)
+  =/  kind  ?:(=(`& bot) 'bot-message' 'message')
   ::  A hand command given only in the owner's DM is not the head's to
   ::  answer: in a channel, a post that would have become a job gets a
   ::  pointer to the DM instead, outside a turn, and changes nothing,
   ::  whoever wrote it. The cursor admits each post once, so it gets one.
+  ::  It is noted as the job would have been, so it counts in a bot run.
   =/  parsed  ?.(?=(%channel -.to.u.input) ~ (parse:command text.u.input))
   ?:  &(?=(^ parsed) (~(has in dm-only:ask) name.u.parsed))
+    =.  cor  (note kind actor.u.input (address:p to.u.input) event.u.input)
     (answer-story to.u.input (dm-pointer:ask name.u.parsed))
-  (enqueue ?:(=(`& bot) 'bot-message' 'message') u.input)
+  (enqueue kind u.input)
 ::  +enqueue: make .input a job, noted in the feed as .kind, and bind it or
 ::  set its conversation's route up
 ::

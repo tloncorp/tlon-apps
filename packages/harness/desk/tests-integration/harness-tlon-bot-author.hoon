@@ -1535,9 +1535,23 @@
     ==
   ;<  ~  bind:m
     %+  ex-equal  !>((kinds out))
-    !>(`(list @t)`~['bot-message' 'bot-message'])
+    !>(`(list @t)`~['bot-message' 'bot-message' 'bot-message'])
   ;<  ~  bind:m  (ex-equal !>((pointers cards.out)) !>(1))
   (ex-equal !>(~(wyt by jobs.saved.out)) !>(2))
+::  A pointer counts in a bot run as an admitted bot message does, so a
+::  bot's repeated /owner-listen stops being answered at the limit.
+::
+++  test-a-bots-repeated-channel-owner-listen-stops-being-answered-at-the-limit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  out=outcome  bind:m
+    (catch-up bot-room (turn (gulf 3 6) command-row) (bot-posts (gulf 3 6)) ~)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((kinds out))
+    !>(`(list @t)`~['bot-limit' 'bot-message' 'bot-message' 'bot-message'])
+  ;<  ~  bind:m  (ex-equal !>((pointers cards.out)) !>(3))
+  (ex-equal !>(~(wyt by jobs.saved.out)) !>(0))
 ::  Route setup. The head runs and refuses a step of a conversation's
 ::  setup, or is stopped while it waits.
 ::
