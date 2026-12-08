@@ -57,8 +57,10 @@
   ;<  ~  bind:m  head-connected
   ;<  caz=(list card)  bind:m
     ?-  event
-      %load  (pure:n loaded)
-      %kick  (do-agent /activity [~zod %activity] [%kick ~])
+      %load  (do-arvo /boot [%behn %wake ~])
+        %kick
+      ;<  *  bind:n  (do-arvo /boot [%behn %wake ~])
+      (do-agent /activity [~zod %activity] [%kick ~])
       %ack   (do-agent /activity [~zod %activity] [%watch-ack ~])
       %nack  (do-agent /activity [~zod %activity] [%watch-ack `~[leaf+"refused"]])
         %wake

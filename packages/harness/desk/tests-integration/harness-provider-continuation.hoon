@@ -213,12 +213,16 @@
 ::
 ++  limit-loaded
   |=  [log=(list event:h) next=@ud]
+  =/  m  (mare ,~)
+  ^-  form:m
   =/  saved=current-state  *current-state
   =.  saved
     %=  saved  defaults  limit-config  local-mcp-seen  1  sessions
         (my ~[['fixture' [log next]]])
     ==
-  (setup ~2026.12.4 saved)
+  ;<  ~  bind:m  (setup ~2026.12.4 saved)
+  ::  The logs agent is running, so the telemetry tests see its records.
+  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
 ::  Whether .c is a request at a turn's last step: no tool may be called and
 ::  the note comes last.
 ::
@@ -468,7 +472,10 @@
     =/  next  (snag 0 (requests ran))
     ;<  done=(list card)  bind:m
       (do-arvo wire.next [%iris %http-response (chat-reply 'It is the fourth.' ~)])
-    ;<  ~  bind:m  (ex-equal !>((told:observed ran)) !>(~))
+    ::  Only conversation records carry progress; the tool's trace span does not.
+    =/  progressed
+      (skim (told:observed ran) |=([* fields=(map @t json)] (~(has by fields) 'steps')))
+    ;<  ~  bind:m  (ex-equal !>(progressed) !>(~))
     (ex-equal !>((progress-of:observed 'harness.turn.completed' done)) !>(~[[2 | |]]))
   ==
 ::  The 48th answer with a deferred call, so its tool is still running and

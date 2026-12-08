@@ -17,6 +17,10 @@
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.9.17)))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
   (do-load head `!>(saved))
+::  The logs agent is running, so the head emits telemetry.
+::
+++  sink-running
+  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
 ::
 ++  get-state
   =/  m  (mare ,current-state)
@@ -618,6 +622,7 @@
     =/  m  (mare ,~)
     ^-  form:m
     ;<  *  bind:m  (setup long-history)
+    ;<  ~  bind:m  sink-running
     ;<  sent=(list card)  bind:m  (do-send 'Add one and two')
     ;<  called=(list card)  bind:m  (respond (snag 0 (requests sent)) tool-call)
     ;<  compacting=(list card)  bind:m  (respond (snag 0 (requests called)) too-large)
@@ -634,6 +639,7 @@
     =/  m  (mare ,~)
     ^-  form:m
     ;<  *  bind:m  (setup long-history)
+    ;<  ~  bind:m  sink-running
     ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
     ;<  compacting=(list card)  bind:m  (respond (snag 0 (requests sent)) too-large)
     ;<  failed=(list card)  bind:m

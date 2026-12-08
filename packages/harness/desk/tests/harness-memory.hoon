@@ -105,8 +105,8 @@
     ==
   |=(=binding:hh =(sid sid.binding))
 ++  test-an-owner-save-onto-a-channel-fact-makes-it-private-and-says-so
-  =/  channel  `reach:mem`[| 'chan' places ~ nobody:mem]
-  =/  owner  `reach:mem`[& 'owner-dm' places ~ nobody:mem]
+  =/  channel  `reach:mem`[| 'chan' places ~ nobody:mem no-channels:mem]
+  =/  owner  `reach:mem`[& 'owner-dm' places ~ nobody:mem all-channels:mem]
   =/  in-channel=source:m  ['chan' 0v1 1 ~2026.10.7 '~nec']
   =/  in-dm=source:m  ['owner-dm' 0v2 1 ~2026.10.8 '~ten']
   =/  shared  (command:api channel *state:m in-channel 'remember' 'standup Standup is at nine.')
