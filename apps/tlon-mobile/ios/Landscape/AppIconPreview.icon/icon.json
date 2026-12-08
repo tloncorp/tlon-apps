@@ -32,10 +32,10 @@
               "value" : true
             }
           ],
-          "image-name" : "sato-mark.svg",
-          "name" : "sato-mark",
+          "image-name" : "sato-flower.svg",
+          "name" : "sato-flower",
           "position" : {
-            "scale" : 0.5900000000000001,
+            "scale" : 0.78,
             "translation-in-points" : [
               0,
               0
