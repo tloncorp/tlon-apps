@@ -3,6 +3,7 @@ import * as logic from '@tloncorp/shared/logic';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
 import { type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
+import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { View, XStack, useTheme } from 'tamagui';
 
@@ -31,6 +32,10 @@ export interface ChannelProject {
 /**
  * A few of the workspace's channels, on the main chat's composer. It steps
  * aside while the keyboard is up.
+ *
+ * The row scrolls sideways, and gives under a drag even when every pin fits.
+ * Gesture handler's scroll view claims the drag natively, so a swipe along the
+ * row does not also pull in the panel or go back.
  */
 export function ProjectPinsBar({ project }: { project: ChannelProject }) {
   const { group, barChannels, panel, onPressPin } = project;
@@ -41,20 +46,26 @@ export function ProjectPinsBar({ project }: { project: ChannelProject }) {
   }
 
   return (
-    <GlassSurfaceGroup
-      spacing={metrics.rowGap}
-      style={styles.row}
+    <GHScrollView
+      horizontal
+      alwaysBounceHorizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      style={styles.scroller}
+      contentContainerStyle={styles.scrollContent}
       testID="ProjectPins"
     >
-      {visible.map((channel) => (
-        <ProjectPin
-          key={channel.id}
-          channel={channel}
-          group={group}
-          onPress={onPressPin}
-        />
-      ))}
-    </GlassSurfaceGroup>
+      <GlassSurfaceGroup spacing={metrics.rowGap} style={styles.row}>
+        {visible.map((channel) => (
+          <ProjectPin
+            key={channel.id}
+            channel={channel}
+            group={group}
+            onPress={onPressPin}
+          />
+        ))}
+      </GlassSurfaceGroup>
+    </GHScrollView>
   );
 }
 
@@ -166,17 +177,24 @@ function ProjectPinContent({ channel }: { channel: db.Channel }) {
 
 const PIN_HEIGHT = 36;
 
+const PIN_MAX_WIDTH = 220;
+
 const styles = StyleSheet.create({
+  scroller: {
+    flexGrow: 0,
+  },
+  scrollContent: {
+    paddingHorizontal: metrics.rowPaddingHorizontal,
+    paddingTop: metrics.rowPaddingVertical,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: metrics.rowGap,
-    paddingHorizontal: metrics.rowPaddingHorizontal,
-    paddingTop: metrics.rowPaddingVertical,
   },
   pin: {
-    flexShrink: 1,
-    minWidth: 0,
+    flexShrink: 0,
+    maxWidth: PIN_MAX_WIDTH,
   },
   pinSurface: {
     height: PIN_HEIGHT,

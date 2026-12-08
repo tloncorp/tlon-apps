@@ -54,7 +54,8 @@ export function NotebookInput({
           : [
               {
                 id: 'notebook-new',
-                text: 'New',
+                icon: 'Add',
+                label: 'New',
                 onPress: handleAdd,
                 testID: 'AddNotebookPost',
               },

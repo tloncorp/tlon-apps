@@ -265,7 +265,6 @@ export interface ProjectPanelProps {
   botId?: string;
   canEditInstructions: boolean;
   showContextLens: boolean;
-  onPressClose: () => void;
   onPressInfo: () => void;
   onPressChannel: (channel: db.Channel) => void;
   onPressJoin: (channel: db.Channel) => void;
@@ -287,7 +286,6 @@ export function ProjectPanel({
   botId,
   canEditInstructions,
   showContextLens,
-  onPressClose,
   onPressInfo,
   onPressChannel,
   onPressJoin,
@@ -341,16 +339,22 @@ export function ProjectPanel({
             membersLayout="compact"
           />
           <YStack flex={1} minWidth={0}>
-            <Text
-              size="$label/xl"
-              marginTop={0}
-              marginBottom={0}
-              lineHeight={22}
-              color="$primaryText"
-              numberOfLines={1}
-            >
-              {title}
-            </Text>
+            {/* The caret says the title opens the workspace's info, as it
+                does on a channel's header. */}
+            <XStack alignItems="center" gap="$xs" minWidth={0}>
+              <Text
+                size="$label/xl"
+                marginTop={0}
+                marginBottom={0}
+                lineHeight={22}
+                color="$primaryText"
+                numberOfLines={1}
+                flexShrink={1}
+              >
+                {title}
+              </Text>
+              <Icon type="ChevronDown" color="$primaryText" size="$s" />
+            </XStack>
             <Text
               size="$label/s"
               marginTop={0}
@@ -359,8 +363,7 @@ export function ProjectPanel({
               color="$tertiaryText"
               numberOfLines={1}
             >
-              {memberCount === 1 ? '1 person' : `${memberCount} people`} · Info
-              and settings
+              {memberCount === 1 ? '1 person' : `${memberCount} people`}
             </Text>
           </YStack>
         </Pressable>
@@ -372,18 +375,14 @@ export function ProjectPanel({
             accessibilityLabel="Edit channels"
             testID="ProjectPanelEditChannels"
           >
-            <Icon type="EditList" customSize={[20, 20]} color="$primaryText" />
+            {/* The size of a header's icons, as on the screen beneath. */}
+            <Icon
+              type="EditList"
+              customSize={['$3xl', '$2xl']}
+              color="$primaryText"
+            />
           </Pressable>
         ) : null}
-        <Pressable
-          hitSlop={12}
-          onPress={onPressClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          testID="ProjectPanelClose"
-        >
-          <Icon type="Close" customSize={[20, 20]} color="$primaryText" />
-        </Pressable>
       </XStack>
       {group.joinStatus === 'joining' ? (
         <YStack flex={1} justifyContent="center" alignItems="center">
@@ -392,10 +391,8 @@ export function ProjectPanel({
       ) : (
         <ScrollView
           flex={1}
-          // Rows sit at the bottom, where a thumb reaches them.
           contentContainerStyle={{
             flexGrow: 1,
-            justifyContent: 'flex-end',
             paddingBottom:
               canEditInstructions || showContextLens ? 8 : insets.bottom + 8,
           }}
@@ -420,7 +417,9 @@ export function ProjectPanel({
             />
           ))}
           {canEditChannels ? (
-            <View style={styles.row}>
+            // Channels read from the top; New channel stays at the bottom,
+            // where a thumb reaches it.
+            <View style={styles.row} marginTop="auto">
               <PanelRow
                 icon="Add"
                 title="New channel"

@@ -83,6 +83,9 @@ export function RootStack() {
   );
 }
 
+// Quick, so a channel picked in the panel reads as replacing the one there.
+const CHANNEL_FADE_MS = 200;
+
 function RootStackContent() {
   const isDarkMode = useIsDarkMode();
 
@@ -142,10 +145,13 @@ function RootStackContent() {
           const params = route.params;
           const disableTransition =
             params && 'disableTransition' in params && params.disableTransition;
+          const fadeIn = params && 'fadeIn' in params && params.fadeIn;
 
-          return {
-            animation: disableTransition ? 'none' : 'default',
-          };
+          return disableTransition
+            ? { animation: 'none' }
+            : fadeIn
+              ? { animation: 'fade', animationDuration: CHANNEL_FADE_MS }
+              : { animation: 'default' };
         }}
       />
       <Root.Screen name="DM" component={ChannelScreen} />

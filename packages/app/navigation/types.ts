@@ -27,6 +27,8 @@ export type TopLevelTabParamList = {
 export type ChannelRouteParams = {
   channelId: string;
   disableTransition?: boolean;
+  /** Fades in instead of sliding; cleared once it has. */
+  fadeIn?: boolean;
   groupId?: string;
   selectedPostId?: string | null;
   startDraft?: boolean;

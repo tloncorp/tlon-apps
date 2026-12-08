@@ -15,6 +15,7 @@ import { useShownTabBarPins } from '../../hooks/useTabBarPins';
 import {
   focusedTabPin,
   getProjectChannelStack,
+  withFadeInTop,
   tabShowsWorkspace,
 } from '../../navigation/routeHelpers';
 import type { RootStackParamList } from '../../navigation/types';
@@ -115,16 +116,19 @@ function ProjectPanelContent({
         // A pinned tab can show the main chat under everything opened from
         // it, even when the panel was opened from a channel above the tab.
         reset(
-          getProjectChannelStack(routes, {
-            groupId,
-            mainChatId,
-            channelId: channel.id,
-            mainChatInTab: tabShowsWorkspace(
-              focusedTabPin(routes, pins),
+          withFadeInTop(
+            getProjectChannelStack(routes, {
               groupId,
-              mainChatId
-            ),
-          })
+              mainChatId,
+              channelId: channel.id,
+              mainChatInTab: tabShowsWorkspace(
+                focusedTabPin(routes, pins),
+                groupId,
+                mainChatId
+              ),
+            }),
+            routes
+          )
         );
       });
     },
@@ -246,7 +250,6 @@ function ProjectPanelContent({
         botId={botId}
         canEditInstructions={supportsInstructions}
         showContextLens={contextLensAvailable}
-        onPressClose={() => close()}
         onPressInfo={handlePressInfo}
         onPressChannel={handlePressChannel}
         onPressJoin={handlePressJoin}

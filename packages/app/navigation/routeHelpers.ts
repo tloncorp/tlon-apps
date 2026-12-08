@@ -329,6 +329,25 @@ export function getProjectChannelStack<R extends StackRouteLike>(
   return channelId === mainChatId ? base : [...base, channelRoute(channelId)];
 }
 
+/**
+ * Has a channel picked in the panel fade in over the one it replaces, rather
+ * than slide in as though it were deeper. Only a channel the stack adds: one
+ * already open beneath, revealed by the reset, keeps its own transitions.
+ */
+export function withFadeInTop<R extends StackRouteLike>(
+  stack: readonly R[],
+  before: readonly StackRouteLike[]
+): R[] {
+  const top = stack.at(-1);
+  if (!top || top.name !== 'Channel' || before.includes(top)) {
+    return [...stack];
+  }
+  return [
+    ...stack.slice(0, -1),
+    { ...top, params: { ...top.params, fadeIn: true } },
+  ];
+}
+
 /** The tab bar's pinned tabs, in order. */
 export const PINNED_TABS = ['PinnedTab1', 'PinnedTab2', 'PinnedTab3'] as const;
 
