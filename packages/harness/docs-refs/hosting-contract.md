@@ -34,11 +34,22 @@ replacing owner settings requires an explicit operation.
 `primary` and `fallbacks` model defaults, and an optional IANA `timezone`
 default (for example `America/Los_Angeles` or `UTC`). `primary` is a
 `{provider, model}` object; `fallbacks` is an ordered list of those objects.
-When the capabilities response includes `tlonDefault: true`, send the included credential
-as `providerKeys.basic` and the personal OpenRouter credential as
-`providerKeys.openrouter`. To publish the managed preset, send `basic` as the
-provider for its primary and each fallback, with the actual OpenRouter model
-IDs. Both routes support zero data retention.
+Read `hosted-capabilities` and `hosted-settings` before choosing the key slots.
+Each snapshot removes omitted platform keys. An OpenRouter route uses the
+OpenRouter slot even when the global selection is Tlon Default.
+
+If the host has only the included OpenRouter credential and settings report
+`apiKeys.openrouter: true` with `basicAvailable` false or absent, keep sending
+the included credential as `providerKeys.openrouter` and the preset models
+with provider `openrouter`. Keep that slot provisioned until the routes that
+depend on it, including pinned conversations and fallbacks, are migrated.
+The global selection alone cannot establish that the slot is unused.
+
+Otherwise, on a desk advertising `tlonDefault: true`, send the included
+credential as `providerKeys.basic` and any personal OpenRouter credential as
+`providerKeys.openrouter`. Publish the managed primary and each fallback
+with provider `basic` and their actual OpenRouter model IDs. Both routes
+support zero data retention.
 
 A new ship uses the provisioned primary. A ship following Tlon Default takes
 the current preset on provisioning. A ship with an explicit selection keeps
