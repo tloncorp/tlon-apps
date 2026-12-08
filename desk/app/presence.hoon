@@ -618,17 +618,14 @@
     =;  =cage
       =/  =key     ?-(-.act %set key.act, %clear key.act)
       =/  host=@p  (context-host context.key our.bowl)
-      =/  wire=^wire  [%context-2 context.key]
       =/  d=(unit display)  ?:(?=(%set -.act) `display.act ~)
-      =/  publication=(unit pulse)
+      =/  receipts=(list card)
         ?.  &(=(ship.key our.bowl) =(sap.bowl /gall/harness-tlon))  ~
-        (lens-pulse key d)
-      ?~  publication
-        [[%pass wire %agent [host dap.bowl] %poke cage]~ this]
-      =/  receipt  (lens-record bowl key d %transport %dispatched u.publication)
-      =?  wire  ?=(^ receipt)  [%lens-dispatch id.u.publication seq.u.publication context.key]
+        ?~  publication=(lens-pulse key d)  ~
+        (lens-record bowl key d %transport %dispatched u.publication)
+      ::  keep every command on the same wire so Ames preserves context order
       :_  this
-      [[%pass wire %agent [host dap.bowl] %poke cage] receipt]
+      [[%pass [%context-2 context.key] %agent [host dap.bowl] %poke cage] receipts]
     :-  %presence-command-1
     !>  ^-  command-1
     ?-  -.act
@@ -758,15 +755,6 @@
         ==
     ==
   ::
-      [%lens-dispatch @ @ *]
-    ?>  ?=(%poke-ack -.sign)
-    =/  =key  [t.t.t.wire our.bowl %computing]
-    =/  receipts
-      (lens-record bowl key ~ %transport ?~(p.sign %acknowledged %rejected) [i.t.wire i.t.t.wire])
-    ?~  p.sign  [receipts this]
-    :_  this
-    [(fail:log %warn ~['context poke nacked' >[src=src.bowl context=context.key]<] u.p.sign ~) receipts]
-  ::
       [%logs ~]
     ::  acks from pokes we send to the logs agent; nothing to do.
     ::  on nack, slog it so we don't lose the error silently.
@@ -837,9 +825,9 @@
       ?~  p.sign
         :_  this
         [(tell:log %dbug ~['context poke acked' >src.bowl< >context<] ~)]~
-      %-  (slog (rap 3 dap.bowl ': poke-nacked by ' (scot %p src.bowl) ~) u.p.sign)
+      ::  a shared flow's nack may quote the display from any command on it
       :_  this
-      [(fail:log %warn ~['context poke nacked' >[src=src.bowl context=context]<] u.p.sign ~)]~
+      [(fail:log %warn ~['context poke nacked' >[src=src.bowl context=context]<] ~ ~)]~
     ::
         %kick
       ::  resubscribe after brief wait, prevent hot-looping

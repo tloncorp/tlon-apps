@@ -114,7 +114,9 @@ The authenticated owner can read `/~/scry/steward/v1/lens/presence/<~bot>/<lensI
 
 If the history is empty, check the sender’s `%logs` for `Lens Presence Receipt Nacked`. The sending `%harness-tlon` or `%presence` agent records the refusal and the responding ship. It omits the remote trace, which can contain the private Thinking text.
 
-In a DM, the moon is its own presence context host. A `transport/acknowledged` event means that host accepted the poke. A `transport/dm-fact-emitted` event means the resulting Gall fact named the peer’s subscription path. `transport/dm-no-fact` means the moon generated no fact for that peer. On the owner’s ship, `host/applied` records the incoming status. On a device, `client/received` records the store update and `client/shown` records the text when the Thinking row is visible.
+`transport/dispatched` identifies the publication the moon sent. All presence commands for a conversation travel on the same ordered Gall wire. Gall returns a success or failure on that wire without a publication ID, so the moon logs the acknowledgment against the conversation.
+
+In a DM, the moon hosts presence. `transport/dm-fact-emitted` means its outgoing Gall fact named the peer’s subscription path. `transport/dm-no-fact` means the moon generated no fact for that peer. On the owner’s ship, `host/applied` records the incoming status. On a device, `client/received` records the store update and `client/shown` records the text when the Thinking row is visible.
 
 To reconstruct one browser session for a run, pass the scry response to:
 
