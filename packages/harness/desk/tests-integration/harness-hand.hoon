@@ -189,7 +189,7 @@
           ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] path)
       ==
     `!>(`hand-authority:adapter`[& ~])
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(`(unit @t)`~)
+  ?:  ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)  `!>(`(unit @t)`~)
   `!>(|)
 ++  load
   |=  [saved=current-state scry=$-(path (unit vase))]
@@ -444,7 +444,7 @@
   ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`'No matching shared memories.'))
   ;<  log=(list event:h)  bind:m  (say 'dm' '~bus' '/model')
   %+  ex-equal  !>((reply log))
-  !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)' ~))
+  !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)\0aZero data retention: off' ~))
 ::
 ++  test-a-guest-can-read-status-in-a-shared-channel
   %-  eval-mare
@@ -454,7 +454,7 @@
   ;<  log=(list event:h)  bind:m  (say 'room' '~bus' '/status')
   ;<  ~  bind:m  (ex-equal !>(=((reply log) `refused:command)) !>(|))
   ;<  log=(list event:h)  bind:m  (say 'room' '~bus' '/model')
-  (ex-equal !>((reply log)) !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)' ~)))
+  (ex-equal !>((reply log)) !>(`(rap 3 'Model: ' (model-label:command defaults.start) ' (set for this conversation)\0aZero data retention: off' ~)))
 ::  The fourth refused call halts the turn. Its observation gets one
 ::  terminal failure publication, and a fresh message starts a new turn.
 ::
@@ -489,6 +489,46 @@
   ;<  ~  bind:m  (ex-equal !>(?=(^ pending.current)) !>(&))
   ;<  ~  bind:m  (ex-equal !>((~(get by active.hands.after) 'source')) !>(`next))
   (ex-equal !>((~(got by outbox.hands.after) running)) !>(published))
+::  A conversation on a route that cannot carry zero data retention, when the
+::  default requires it: its turn stops, and Messenger gets the wording that
+::  says why and what to do.
+::
+++  test-a-turn-off-openrouter-under-the-default-zdr-publishes-why-it-stopped
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  running  (input-id:hd 'source' 'running')
+  =/  saved  *current-state
+  =.  saved
+    %=  saved
+      defaults  builtin-config:policy
+      local-mcp-seen  1
+      provider-keys  (my ~[['openrouter' 'fixture-key'] ['anthropic' 'fixture-anthropic']])
+    ==
+  =.  url.defaults.saved  'https://openrouter.ai/api/v1/chat/completions'
+  =.  zdr.defaults.saved  &
+  =/  own
+    (pin:hl defaults.saved(url 'https://api.anthropic.com/v1/messages', model 'claude-x', zdr |))
+  =/  events=(list event:h)
+    ~[[%input-admitted [%user 'Hello.']] [%config-replaced own]]
+  =.  sessions.saved  (my ~[['source' [events 0]]])
+  =.  bindings.hands.saved
+    (my ~[['source' ['fixture' 'source-room' 'source' ~['alice'] &]]])
+  =/  observed  (apply:hd hands.saved [%observe 'source' 'running' 'alice' 'Hello.'] t0)
+  ?>  ?=(%& -.observed)
+  =.  hands.saved  (start:hd db.p.observed 'source' running)
+  ;<  ~  bind:m  (start-with saved)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'source']))
+  ;<  halted=current-state  bind:m  get-state
+  =/  log  log:(~(got by sessions.halted) 'source')
+  =/  published  (~(got by outbox.hands.halted) running)
+  ;<  ~  bind:m  (ex-equal !>(?=([[%halted *] *] log)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(kind.published) !>(%failure))
+  %+  ex-equal  !>(body.published)
+  !>  %+  rap  3
+      :~  'Zero data retention is on, and this conversation\'s model cannot use it. '
+          'The owner can switch this conversation\'s model with /model or change the privacy setting.'
+      ==
 ::  Retry halts the same turn again, but its observation already settled.
 ::
 ++  test-retry-after-loop-guard-halt-does-not-publish-again
@@ -746,6 +786,10 @@
   =/  parts=(list @ta)  path
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] parts)
     `!>(=('owner' i.t.t.t.t.t.parts))
+  ?:  ?=([%gu @ %harness-tlon @ %visible-channels @ ~] parts)
+    `!>(&)
+  ?:  ?=([%gx @ %harness-tlon @ %visible-channels @ %noun ~] parts)
+    `!>((silt `(list [@t @p @t])`?:(=('dm' i.t.t.t.t.t.parts) ~[['chat' ~lux 'test']] ~)))
   (settings-scry path)
 ++  hear
   |=  [sid=@t who=@t event=@t text=@t]
@@ -1930,7 +1974,7 @@
   |=  reference=(unit @t)
   |=  =path
   ^-  (unit vase)
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(reference)
+  ?:  ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)  `!>(reference)
   (lane-scry path)
 ::  The hand stopped. A read of its reference blocks, which fails the test.
 ::
@@ -2003,9 +2047,9 @@
   =/  sized
     |=  bytes=@ud
     (rap 3 (weld ~[window] (reap (sub bytes (met 3 window)) 'x')))
-  ;<  ~  bind:m  (load conversations (context-scry `(sized 8.192)))
+  ;<  ~  bind:m  (load conversations (context-scry `(sized 12.288)))
   ;<  fits=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
-  ;<  ~  bind:m  (load conversations (context-scry `(sized 8.193)))
+  ;<  ~  bind:m  (load conversations (context-scry `(sized 12.289)))
   ;<  over=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
   (ex-equal !>([(times fits window) (times over window)]) !>([1 0]))
 ++  test-a-stopped-hand-leaves-the-reference-out
@@ -2293,8 +2337,32 @@
   ;<  ~  bind:m  (set-scry-gate blocked)
   ;<  loaded=(list card)  bind:m  (do-load agent `!>(held))
   ;<  ~  bind:m  (ex-equal !>(~(wyt by waiting.openai-auth.held)) !>(1))
-  ;<  ~  bind:m  (ex-equal !>((lent (model-requests loaded))) !>(1))
-  (ex-equal !>((times loaded window)) !>(0))
+  ;<  ~  bind:m  (ex-equal !>((lent (model-requests loaded))) !>(0))
+  ;<  after-load=current-state  bind:m  get-state
+  ?>  ?=(^ wake.runners.after-load)
+  ;<  woke=(list card)  bind:m
+    (do-arvo /runner-wake/(scot %da u.wake.runners.after-load) [%behn %wake ~])
+  ;<  again=(list card)  bind:m
+    (do-arvo /runner-wake/(scot %da u.wake.runners.after-load) [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((lent (model-requests woke))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((lent (model-requests again))) !>(0))
+  (ex-equal !>((times woke window)) !>(0))
+::  Admitting a Tlon hand input passes its actor on the /context read.
+::
+++  test-admit-passes-actor-in-context-read
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  exact-actor
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %harness-tlon @ %context %room @ %'~bus' %noun ~] path)
+      `!>(`window)
+    ?:  ?=([%gx @ %harness-tlon @ %context *] path)  ~
+    (lane-scry path)
+  ;<  ~  bind:m  (load conversations exact-actor)
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
+  (ex-equal !>((times heard window)) !>(1))
 ::  A turn's held reference is dropped when its input settles, when the
 ::  turn is cancelled and when its conversation is deleted.
 ::

@@ -100,7 +100,7 @@ const server = createServer(async (req, res) => {
     const found = body.messages.filter((m) => m.role === 'user' && m.content.startsWith('Public thread reference.'))
     assert.equal(found.length, 1, 'public native context is supplied once, without asking for a history tool')
     const reference = found[0]
-    const snapshot = JSON.parse(reference.content.slice(reference.content.indexOf('\n') + 1))
+    const snapshot = JSON.parse(reference.content.split('\n')[1])
     assert.ok(snapshot.destination.includes(nest))
     assert.ok(snapshot.messages.length >= 2 && snapshot.messages.length <= 9)
     assert.ok(snapshot.messages.some((m) => m.text.includes(`${marker}-channel-parent`)))
@@ -187,7 +187,7 @@ try {
         const found = users.filter((m) => m.content.startsWith('Recent public channel activity'))
         assert.equal(found.length, 1, `the request for ${text} carries one window`)
         const reference = found[0].content
-        return { input, messages: JSON.parse(reference.slice(reference.indexOf('\n') + 1)).messages, body: reference }
+        return { input, messages: JSON.parse(reference.split('\n')[1]).messages, body: reference }
       }
     })
   }

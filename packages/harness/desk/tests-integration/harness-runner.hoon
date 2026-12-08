@@ -171,10 +171,12 @@
   ;<  ~                       bind:m  (restore queued)
   ;<  *                       bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'channel']))
   ;<  stopped-state=current-state   bind:m  get-state
-  ::  Revoking the runner and reloading drops its jobs.
+  ::  Revoking the runner and reloading drops its jobs on the deferred wake,
+  ::  after sibling hands on the desk have loaded.
   =/  revoked  (owner:runner runners.queue-state 'revoke' args:seed t0)
   ?>  ?=(%& -.revoked)
   ;<  *                       bind:m  (do-load head `!>(queue-state(runners db.p.revoked)))
+  ;<  *                       bind:m  (do-arvo /runner-wake/(scot %da +(t0)) [%behn %wake ~])
   ;<  revoke-state=current-state    bind:m  get-state
   ;<  ~  bind:m
     (ex-equal !>(parked:(~(got by jobs.runners.parked-state) attempt.job)) !>(&))

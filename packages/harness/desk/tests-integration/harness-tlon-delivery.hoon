@@ -487,11 +487,19 @@
     %+  ex-equal  !>((receipts caz))
     !>(`(list action:hh)`~[[%claim 'tlon' 0v2 'harness-tlon']])
   =/  [taken=state:hh claim=(each json @t)]  (applied db [%claim 'tlon' 0v2 'harness-tlon'])
-  ;<  ~  bind:m  (set-scry-gate (quiet-gate taken ~))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gu @ %logs @ %$ ~] path)  `!>(|)
+    ((quiet-gate taken ~) path)
   ;<  ~  bind:m  connected
   ;<  sent=(list card)  bind:m  (hand-result /hand/claim/0v2 claim)
   ;<  s=state-9:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((published sent)) !>(&))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien sent |=(c=card ?=([%pass * %agent [@ %logs] *] c))))
+    !>(|)
   (ex-equal !>(~(key by deliveries.s)) !>((silt ~[0v2])))
 ::
 ++  test-an-unaddressed-channel-reply-of-no-reply-or-nothing-is-left-unsent
@@ -722,9 +730,10 @@
   ^-  form:m
   ;<  ~  bind:m  (set-scry-gate (quiet-gate db ~))
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(s))
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  *  bind:m  (do-agent /publications [~zod %channels] [%watch-ack ~])
   ;<  acked=(list card)  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
-  (pure:m (weld loaded acked))
+  (pure:m (weld (weld loaded booted) acked))
 ++  test-a-reload-before-the-abandonment-commits-sends-it-again
   %-  eval-mare
   =/  m  (mare ,~)
@@ -869,6 +878,18 @@
     (ex-withheld out 0v1 ~[[~nec (told-in 'chat/~lux/test' provider-error) quiet-now]])
   %+  ex-equal  !>((owner-notes saved.out))
   !>(~[[quiet-now 'failure-notice' ~nec 'chat/~lux/test' (scot %uv 0v1)]])
+::  A turn stopped for zero data retention is told to the owner as an
+::  unknown failure was, in that channel's window, not a lasting kind's.
+::
+++  test-a-zero-data-retention-failure-on-a-mention-is-withheld-and-the-owner-told
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [* out=claimed]  bind:m  (claim-said [room '0v1' %failure (text-of %zdr)] ~)
+  ;<  ~  bind:m
+    (ex-withheld out 0v1 ~[[~nec (told-in 'chat/~lux/test' (text-of %zdr)) quiet-now]])
+  %+  ex-equal  !>((owner-notes saved.out))
+  !>(~[[quiet-now 'failure-notice' ~nec 'chat/~lux/test' (scot %uv 0v1)]])
 ::  Each kind only the owner can fix is withheld; every other kind is posted.
 ::
 ++  test-only-failures-only-the-owner-can-fix-leave-the-channel
@@ -876,7 +897,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  moved=(list @tas)
-    ~[%authentication %credits %permission %model %request %compaction %unknown]
+    ~[%authentication %credits %permission %model %request %compaction %zdr %zdr-policy %unknown]
   =/  kept=(list @tas)
     :~  %left-out  %loop-guard  %too-large  %rate-limit  %budget  %timeout
         %unavailable  %renewal  %response
