@@ -1018,7 +1018,7 @@
           wait.v  total.v  err.v  cancelled.v  origin.v  compaction.v
           compact-usage.v  compact-attempts.v  memory.v  revision.v
           positions.v  lcm.v  lcm-plan.v
-          (bind turn.v |=(m=model-settings:h:v2:hv `model-settings:h`+.m))
+          (bind turn.v |=(m=model-settings:h:v2:hv [zdr.m `model-settings:h`+.m]))
           prompt-pinned.v  prompt-suffix.v
       ==
   ==

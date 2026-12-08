@@ -108,7 +108,7 @@
         ?>  (gth fuel 0)
         $(db (work:corpus db 32 65.536), fuel (dec fuel))
   =/  cached  (~(got by scopes.rebuilt) 0v1)
-  =/  expected  `(model-of:hl routed(url 'https://api.openai.com/v1/responses'))
+  =/  expected  `[zdr (model-of:hl routed(url 'https://api.openai.com/v1/responses'))]
   =/  expected-2=(unit model-settings:h:v2:hv)
     :-  ~
     :*  zdr  ~[['openrouter' 'backup']]  'https://api.openai.com/v1/responses'
@@ -178,7 +178,7 @@
       ==
     jobs.knowledge  (my ~[[1 job]])
     cursors.knowledge  (my ~[['history' history-6]])
-    scopes.corpus  (my ~[[0v1 conversation]])
+    scopes.corpus  (my ~[[0v1 conversation] [0v2 conversation(sid 'other', turn.view `(model-2 | 'turn'))]])
   ==
 ++  test-zero-data-retention-moves-to-each-records-own-setting
   =/  loaded  (load:storage !>(saved-6))
@@ -199,6 +199,8 @@
       (expect-eq !>(history-7) !>(reverse.cached))
       %+  expect-eq  !>(`session-config:h`[`(model-7 'earlier') & 'Own.' ~[%web]])
       !>(config.view.cached)
-      (expect-eq !>(`(model-7 'turn')) !>(turn.view.cached))
+      (expect-eq !>(`[& (model-7 'turn')]) !>(turn.view.cached))
+      %+  expect-eq  !>(`[| (model-7 'turn')])
+      !>(turn.view:(~(got by scopes.corpus.loaded) 0v2))
   ==
 --

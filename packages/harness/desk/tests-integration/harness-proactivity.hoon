@@ -255,6 +255,16 @@
   =/  choice  (pairs:enjs:format ~[['message' message] ['finish_reason' %s 'tool_calls']])
   =/  body  (en:json:html (pairs:enjs:format ~[['choices' %a ~[choice]]]))
   [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+::  An Anthropic answer that calls calculate, as +calls does on OpenRouter.
+++  anthropic-calls
+  ^-  sign-arvo
+  =/  body
+    %+  rap  3
+    :~  '{"type":"message","role":"assistant","content":[{"type":"tool_use",'
+        '"id":"call-1","name":"calculate","input":{"operation":"sum","values":[2,2]}}],'
+        '"stop_reason":"tool_use","usage":{"input_tokens":4,"output_tokens":1}}'
+    ==
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
 ++  selection
   ^-  @t
   %-  en:json:html
@@ -484,6 +494,63 @@
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
   ;<  ~  bind:m  (ex-equal !>(running.proactivity.after) !>(|))
   (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%zdr 1]])))
+::  A conversation that turns zero data retention on while a review runs makes
+::  the review's next request require it. Off OpenRouter, no request goes out
+::  without it.
+::
+++  turn-room-private
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  before=current-state  bind:m  get-state
+  =/  own=session-config:h  config:(play:hl log:(~(got by sessions.before) 'room'))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%config 'room' own(zdr &)]))
+  (pure:m ~)
+++  test-a-running-review-requires-zdr-once-a-conversation-does
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  ~  bind:m  turn-room-private
+  ;<  called=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'calculate' '{"operation":"sum","values":[2,2]}'))
+  =/  next  (requests called)
+  ?>  ?=([* ~] next)
+  =/  routing
+    |=  body=@t
+    (get:j (need (de:json:html body)) 'provider')
+  =/  required  (de:json:html '{"zdr":true,"data_collection":"deny"}')
+  ;<  ~  bind:m  (ex-equal !>((routing body.i.sent)) !>(~))
+  (ex-equal !>((routing body.i.next)) !>(required))
+++  test-a-running-review-off-openrouter-sends-nothing-once-a-conversation-requires-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  reviewing
+  =/  anthropic  defaults.saved(url 'https://api.anthropic.com/v1/messages', model 'claude-x', fallbacks ~)
+  =.  sessions.saved
+    (~(put by sessions.saved) 'owner' [~[[%config-replaced (pin:hl anthropic)]] 1])
+  =.  provider-keys.saved  (~(put by provider-keys.saved) 'anthropic' 'fixture-anthropic')
+  ;<  caz=(list card)  bind:m  (start saved scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  ~  bind:m  turn-room-private
+  ;<  called=(list card)  bind:m  (do-arvo wire.i.sent anthropic-calls)
+  ::  The review's conversation is gone once it settles, so the tool's result
+  ::  is read from the events it published.
+  =/  tool-ran
+    %+  lien  called
+    |=  =card
+    ?.  ?=([%give %fact [[%session %'~proactive' ~] ~] %harness-update *] card)  |
+    =/  =update:h  !<(update:h q.cage.p.card)
+    ?=([%event * %tool-completed * %'calculate' *] update)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(tool-ran) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((requests called)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(running.proactivity.after) !>(|))
+  %+  ex-equal  !>((turn decisions.proactivity.after |=(=decision:pv outcome.decision)))
+  !>(`(list outcome:pv)`~[%failed])
 ::  The review reads memory as the owner's private conversations do: a fact
 ::  saved in the owner's DM answers its read.
 ++  test-a-review-reads-a-fact-saved-in-the-owners-dm

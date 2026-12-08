@@ -245,8 +245,9 @@
       positions=(list @ud)            ::  event address parallel to each item
       lcm=forest:l
       lcm-plan=(unit lcm-plan)
-      ::  the model settings of the turn under way, from its first request
-      turn=(unit model-settings)
+      ::  the model settings of the turn under way, from its first request,
+      ::  and whether that request required zero data retention
+      turn=(unit [zdr=? =model-settings])
       ::  whether the session's instructions are pinned to config.system
       prompt-pinned=$~(| ?)
       ::  session-local instructions appended after live default prompts

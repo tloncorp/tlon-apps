@@ -3336,7 +3336,7 @@
   ?~  ready.ready  `state
   =/  [id=@ud job=job:memory-types]  u.ready.ready
   =/  source  (~(get by sessions) sid.job)
-  =.  config.job  (zdr-floor ?~(source ~ log.u.source) config.job)
+  =.  config.job  (zdr-floor sid.job ?~(source ~ log.u.source) config.job)
   =/  config  (fall lcm.summary-models defaults)
   =?  config  &(zdr.config.job !=('openrouter' (provider-for-url:hp url.config)))  config.job
   =.  config  config(zdr |(zdr.config zdr.config.job))
@@ -5885,7 +5885,7 @@
       ::  the settings that answer was routed with, its privacy routing too.
       =/  answered
         %^  resolve-with:hs  projection  defaults
-        (bind route.projection |=([@ud =config:h] (model-of:hl config)))
+        (bind route.projection |=([@ud =config:h] [zdr.config (model-of:hl config)]))
       =.  knowledge
         (enqueue:memory-capture knowledge sid session answered now.bowl)
       [cards session skills staged search-requests knowledge owner-timezone]
@@ -6110,7 +6110,7 @@
     =/  stored  (play:hl log.session)
     ?.  turn  (resolve-view:hs stored defaults)
     (resolve-for-turn:hs stored defaults)
-  =.  config.view  (zdr-floor log.session config.view)
+  =.  config.view  (zdr-floor sid log.session config.view)
   =/  visible  (skills-visible sid skills)
   ::  Without a chosen summary model, content stays with the conversation's
   ::  own provider rather than moving to the ship's default.
@@ -6214,14 +6214,21 @@
   (weld recorded settled)
 ::  A model request requires zero data retention when its configuration, the
 ::  current defaults or the conversation's own newest settings record (.log)
-::  do. Applied where a request is issued, so a configuration recorded or
-::  captured earlier, a fallback's or a memory job's, still meets a setting
-::  turned on since, and no setting a conversation stores changes.
+::  do, and a running review's when any conversation does. Applied where a
+::  request is issued, so a configuration recorded or captured earlier, a
+::  fallback's or a memory job's, still meets a setting turned on since, and
+::  no setting a conversation stores changes.
 ::
 ++  zdr-floor
-  |=  [log=(list event:h) =config:h]
+  |=  [sid=session-id:h log=(list event:h) =config:h]
   ^-  config:h
-  config(zdr |(zdr.config zdr.defaults (own-zdr log)))
+  =/  required
+    ?|  zdr.config
+        zdr.defaults
+        (own-zdr log)
+        &((review-session sid) proactive-private)
+    ==
+  config(zdr required)
 ::
 ::  Reserve and record request identity before dispatch. Provider codecs receive
 ::  the request view; this boundary resolves credentials at execution time.
@@ -6229,7 +6236,7 @@
 ++  issue-llm
   |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
   ^-  [(list card) session:h]
-  =.  config.view  (zdr-floor log.session config.view)
+  =.  config.view  (zdr-floor sid log.session config.view)
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
     =/  fallback  (next-fallback sid view kind config.view reference)
@@ -6264,7 +6271,7 @@
   ^-  (unit [cards=(list card) =session:h])
   =/  view  (memory-view sid (replay log.session))
   =/  reference  ?.(=(%turn kind) ~ (turn-reference sid))
-  =/  config  (zdr-floor log.session (active:routing view req))
+  =/  config  (zdr-floor sid log.session (active:routing view req))
   =/  selected  (next-fallback sid view kind config reference)
   ?~  selected  ~
   =.  config  u.selected

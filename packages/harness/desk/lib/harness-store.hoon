@@ -94,7 +94,9 @@
       %=  view
         config  (migrate-session-config config.view)
         route  route
-        turn  (bind turn.view |=(m=model-settings:h m(url (migrate-url url.m))))
+        turn
+          %+  bind  turn.view
+          |=([zdr=? m=model-settings:h] [zdr m(url (migrate-url url.m))])
       ==
   ==
 ++  memory-migration-system
@@ -315,7 +317,8 @@
         :*  (settings-6-to-7 config.v)  route.v  summary.v  items.v  pending.v
             wait.v  total.v  err.v  cancelled.v  origin.v  compaction.v
             compact-usage.v  compact-attempts.v  memory.v  revision.v
-            positions.v  lcm.v  lcm-plan.v  (bind turn.v model-6-to-7)
+            positions.v  lcm.v  lcm-plan.v
+            (bind turn.v |=(m=model-settings:h:v2:hv [zdr.m (model-6-to-7 m)]))
             prompt-pinned.v  prompt-suffix.v
         ==
     ==
@@ -447,20 +450,14 @@
   ^-  session-config:h:v2:hv
   [`(model-of-2 config) system.config tools.config]
 ::  The turn under way after .events, oldest first, as a view folded at that
-::  update held it: the fold's turn, with the zero data retention of the
-::  request that began it.
+::  update held it, its zero data retention inside its model settings.
 ++  turn-2
   |=  events=(list event:h:v2:hv)
-  =|  view=stored-view:h
-  =/  zdr=?  |
-  |-  ^-  (unit model-settings:h:v2:hv)
-  ?~  events
-    (bind turn.view |=(m=model-settings:h `model-settings:h:v2:hv`[zdr m]))
-  =/  event  (migrate-event (event-6-to-7 i.events))
-  =/  next  (fold:hl event view)
-  =?  zdr  &(?=(~ turn.view) ?=(^ turn.next) ?=(%llm-routed -.event))
-    zdr.config.event
-  $(events t.events, view next)
+  ^-  (unit model-settings:h:v2:hv)
+  =/  view=stored-view:h
+    (roll (turn events |=(e=event:h:v2:hv (migrate-event (event-6-to-7 e)))) fold:hl)
+  %+  bind  turn.view
+  |=([zdr=? m=model-settings:h] `model-settings:h:v2:hv`[zdr m])
 ::  Live prompt resolution adds prompt-pinned and prompt-suffix to the cached
 ::  corpus view; existing sessions keep their logs unchanged and inherit live
 ::  defaults dynamically via resolve-view.

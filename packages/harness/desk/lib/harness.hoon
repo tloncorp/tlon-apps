@@ -153,7 +153,7 @@
     ::
       %llm-routed
     =?  turn.view  &(?=(~ turn.view) =(pending.view `[req.event %turn]))
-      `(model-of config.event)
+      `[zdr.config.event (model-of config.event)]
     view(route `[req.event config.event])
       %llm-reasoning
     ?.  =(pending.view `[req.event %turn])  view

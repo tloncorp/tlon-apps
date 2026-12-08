@@ -949,7 +949,8 @@
     --
   --
 ::  The types of state-7. A session's own record says whether it requires
-::  zero data retention, and its model settings no longer do. The rest are
+::  zero data retention, and its model settings no longer do; the cached
+::  view's turn holds that of its first request beside them. The rest are
 ::  those of the versions before it.
 ++  v6
   |%
@@ -1015,7 +1016,7 @@
           positions=(list @ud)
           lcm=forest:l:v1
           lcm-plan=(unit lcm-plan:h:v1)
-          turn=(unit model-settings)
+          turn=(unit [zdr=? =model-settings])
           prompt-pinned=$~(| ?)
           prompt-suffix=(unit @t)
       ==
