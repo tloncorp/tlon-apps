@@ -4747,7 +4747,7 @@
   ?>  ?=(%user -.item.input.event)
   ::  An entry Harness did not build, such as one a hand queued before the
   ::  prefix was reserved, is dropped like a list its speaker may not see.
-  =/  asked=(unit @t)
+  =/  asked=(unit [provider=@t page=@ud])
     =/  parts=(unit (list @t))
       %+  rush  (rsh [3 (met 3 models-prefix:hd)] event.source.input.event)
       (more fas (cook crip (plus ;~(less fas prn))))
@@ -4758,16 +4758,21 @@
     ?.  (lien listable:command |=(name=@t =(name provider)))  ~
     =/  page  (rush (snag 2 u.parts) dem)
     ?~  page  ~
-    `(models-command:command provider u.page)
+    `[provider u.page]
   ?~  asked  (settle-silent sid)
   ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
+  =/  command  (models-command:command provider.u.asked page.u.asked)
   =/  events=(list event:h)
-    :~  [%input-received input.event(item [%user u.asked])]
+    :~  [%input-received input.event(item [%user command])]
         [%command-completed id.input.event 'models' body.item.input.event]
     ==
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
-  [(weld recorded driven) state]
+  =/  delivered
+    %^  tell:observe  bowl  sid
+    :+  %info  'harness.models.delivered'
+    [['provider' %s provider.u.asked] ['page' %n (scot %ud page.u.asked)] ~]
+  [:(weld recorded driven ~[delivered]) state]
 ++  models-reserved  'The models/ event prefix is reserved for Harness'
 ::  End the hand's active input in .sid with nothing recorded or published.
 ::

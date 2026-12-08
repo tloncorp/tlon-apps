@@ -595,7 +595,12 @@
   ;<  ~  bind:m  (ex-equal !>(?=(^ observation)) !>(&))
   ?>  ?=(^ observation)
   ;<  ~  bind:m  (ex-equal !>(binding.u.observation) !>('source'))
-  (ex-equal !>((starts event.u.observation 'models/')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((starts event.u.observation 'models/')) !>(&))
+  =/  reported  (skim (reports cards.got) |=([* n=tape *] =(n "harness.models.delivered")))
+  ;<  ~  bind:m  (ex-equal !>((lent reported)) !>(1))
+  ?>  ?=(^ reported)
+  ;<  ~  bind:m  (ex-equal !>(vol.i.reported) !>(`volume:l`%info))
+  (ex-equal !>((lien data.i.reported |=([* j=json] =(j [%s 'openai'])))) !>(&))
 ::  Ids the provider returns are text it controls. One /model would not take,
 ::  empty, with whitespace or over 256 bytes, is left out rather than offered.
 ::
