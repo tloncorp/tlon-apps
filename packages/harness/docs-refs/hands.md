@@ -132,7 +132,7 @@ to the first claim generation.
 
 The pair `(binding, source event id)` determines `inputId`. Event ids that
 start with `models/` are reserved: Harness queues a `/models <provider>`
-list under one, and `observe` or `notify` with such an id is refused, through
+list, or the catalog's verdict on a `/model <id>` name, under one, and `observe` or `notify` with such an id is refused, through
 the RPC and the `%harness-hand` poke alike. Repeating an
 identical observation returns its status; changing its actor or text is an
 error. Use the source's durable message id, not a fresh UUID on each retry.
@@ -161,11 +161,12 @@ revokes one speaker the same way: their running turn, the subagent sessions it
 delegated to, and their queued observations, leaving timers, configuration and other speakers' work alone. `%fence`
 still fences the whole session and its descendants.
 
-A `/models <provider>` list is fetched outside the queue. A `/stop` that
-comes after the command drops the list when the catalog returns, if it is
-the owner's on the Tlon hand, an ACP client's or the local UI's, or on
-another hand the same speaker's. Once queued, the list is cancelled with the
-other queued inputs; once recorded, it is published as any command reply.
+A `/models <provider>` list, and the catalog that checks a `/model <id>`
+name, are fetched outside the queue. A `/stop` that comes after the command
+drops the list or the model change when the catalog returns, if it is the
+owner's on the Tlon hand, an ACP client's or the local UI's, or on another
+hand the same speaker's. Once queued, either is cancelled with the other
+queued inputs; once recorded, it is published as any command reply.
 
 Native hands watch `%harness` at `/hand-events` for `%noun` `%changed` facts.
 Read the ledger on each notification; facts contain no transcript or provider
@@ -179,7 +180,7 @@ Publications carry `version`, `effectId`, `inputId`, `binding`, `hand`, `address
 observation, with `effectId = inputId`, except that nothing is published when a
 scheduled prompt's turn settles silent, or when a Tlon turn on a channel message
 heard without a mention settles silent or fails, or for a `/models <provider>`
-command, whose list is published for its own later `models/` input. That observation still reaches a
+command or a checked `/model <id>`, whose reply is published for its own later `models/` input. That observation still reaches a
 terminal phase; do not wait for its publication. Kinds are `reply`, `failure`, or
 `cancelled`. Failures expose a generic message, not internal diagnostics. After
 48 assistant turns since its input, a turn is asked once more for a final answer

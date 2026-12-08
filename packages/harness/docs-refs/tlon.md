@@ -1598,8 +1598,9 @@ writ id, **not** its local activity timestamp. Styled input retains text, links,
 ship mentions, code, lists and image descriptions. Replies translate Markdown
 paragraphs, emphasis, headings, quotes, links, standalone images and fenced code into Story. This is
 a small codec, not a complete CommonMark renderer; unsupported syntax remains text. A
-`/models` list is not translated: its lines are posted as plain text, since
-the model ids in it come from the provider.
+`/models` list, or the reply to a `/model` checked against the catalog, is not
+translated: its lines are posted as plain text, since the model ids in it come
+from the provider or the speaker.
 
 The first DM is an invitation rather than a post notification, and Chat sends no
 notifications for later messages in a DM until the invitation is accepted. After

@@ -38,8 +38,8 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/help` | List commands and usage. |
 | `/status` | Show provider/model, the count of tool grants the turn can use, recorded token usage, whether the next request requires zero data retention and whose setting asks for it, and a safe description of the last failure. |
 | `/model` | Show the conversation's provider and model, whether they are the default, and whether the next request requires zero data retention and whose setting asks for it. |
-| `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. |
-| `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the provider named is not OpenRouter. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
+| `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. From a hand, refused when the provider's catalog does not list the id. |
+| `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the provider named is not OpenRouter. From a hand, refused when that provider's catalog does not list the id. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
 | `/model default` | Use the default provider and model settings, including later changes to them. |
 | `/models` | List the connected providers, marking the conversation's current one. `/model list` is the same. |
 | `/models <provider> [page\|all]` | List the provider's models as the `<provider>/<id>` strings `/model` takes, sorted by id, 20 per page (pages 1 to 1,000,000), or all of them in one reply. Refused while zero data retention is on and the provider named is not OpenRouter, as `/model` would refuse its models. The catalog is the one selecting the provider would use. Only conversation hands can deliver the list; an ACP prompt or the local UI gets a refusal and can use `harness/provider/models`. |
@@ -54,8 +54,17 @@ hands use the same command interpreter; adapters do not implement command logic.
 
 Only `/compact` calls a model. Work management requires current owner or scoped
 workspace authority; the other commands require no tool grant. Model changes retain
-the conversation's instructions, history and tool permissions. A typed model
-name is not an access check; the provider may reject it on the next real prompt.
+the conversation's instructions, history and tool permissions. From a hand,
+`/model <id>` and `/model <provider>/<id>` first fetch the catalog
+`/models <provider>` would list for the provider they select, and refuse an id
+it does not list, leaving the model unchanged:
+`openrouter has no model gpt-5.6-luna. Send /models openrouter to list its models.`
+The change is made unchecked, and its reply adds a line saying so and why, when
+that catalog cannot be read, when the provider's models cannot be listed here
+(a custom endpoint), when the provider is not connected, or when the command
+comes from an ACP prompt or the local UI, which cannot wait for the catalog. A
+listed id is not an access check; the provider may still reject it on the next
+real prompt.
 Selecting another model or provider sets the same 800,000-token context fallback as
 the settings client, even when the model's own window is known. A later catalog
 response can replace this fallback when capacity is known for the selected model
@@ -94,7 +103,11 @@ records its acknowledgement in `checkpoint-completed`, following the frozen
 `lcm-planned` event. A hand's `/models <provider>` input records nothing and
 settles with no publication; when the catalog returns, its list or failure
 joins the hand's queue as a new input, recorded as the `/models` command and
-its `command-completed` reply once the conversation is idle. The
+its `command-completed` reply once the conversation is idle. A hand's checked
+`/model` input does the same with the catalog's verdict on the name. Once the
+conversation is idle, the command is evaluated again as it would be then, so a
+refusal that has become true wins, and the change is recorded with its
+`/model` command and reply. The
 conversation is not held while the catalog is fetched. Replies appear in the shared transcript and ordinary
 ACP/hand output. Summary usage is included in cumulative usage and separately
 reported as `compactionUsage`; failed summaries retain the prior context and do
