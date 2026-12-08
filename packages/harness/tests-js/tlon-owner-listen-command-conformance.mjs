@@ -5,8 +5,8 @@
 // `/owner-listen all on` it is heard again; with `/owner-listen <TEST_NEST> off` it is
 // not heard in TEST_NEST but is in the second channel. Each command is answered in the
 // DM, the saved setting is read back from harness/tlon, and no command reaches the
-// model. The owner's mentioned /owner-listen in TEST_NEST only gets a pointer to the DM
-// there. Restores policy and defaults. Leaves the fixture messages and the replies.
+// model. Last, the owner's mentioned /owner-listen in TEST_NEST gets only a pointer to
+// the DM there, before the answer to its next mention, and changes nothing. Restores policy and defaults. Leaves the fixture messages and the replies.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { approvalShips } from './lib/approval-ships.mjs'
@@ -72,14 +72,7 @@ try {
     dmGrants: [], channelGrants: [], ownerListen: true, ownerListenMuted: [],
   })
 
-  const inChannel = t.da(Date.now())
-  await post(nest, '/owner-listen all off', true)
-  await until('the owner\'s /owner-listen in a channel gets a pointer to the DM there', async () => (await t.channelFromBot(inChannel))
-    .some((found) => t.words(found) === 'Send /owner-listen in a DM with me.'))
-  assert.equal((await status()).policy.ownerListen, true, 'the channel\'s /owner-listen changed the switch')
-  assert.ok(!t.seen('/owner-listen all off'), 'the channel\'s /owner-listen reached the model')
-  assert.ok(!(await t.channelFromBot(inChannel)).some((found) => t.words(found).startsWith('Unknown command')), 'the head answered the channel\'s /owner-listen')
-
+  const begun = t.da(Date.now())
   await command('/owner-listen all off', 'Global owner-listen is now off.')
   assert.deepEqual([(await status()).policy.ownerListen, (await status()).policy.ownerListenMuted], [false, []])
   await unheard('with owner-listen all off, the owner\'s unmentioned post is not heard', nest, 'off1')
@@ -93,6 +86,31 @@ try {
   assert.deepEqual([muted.ownerListen, muted.ownerListenMuted], [true, [nest]])
   await heard('with one channel muted, the owner is heard in another', other, 'other1')
   await unheard('in the muted channel the owner\'s unmentioned post is not heard', nest, 'muted1')
+
+  // The three turns above in TEST_NEST (off1's mention, on1, muted1's mention) have
+  // posted their answers, so none lands among the posts checked below.
+  await until('the earlier turns in the channel have answered', async () => (await t.channelFromBot(begun))
+    .filter((found) => t.words(found) === `${marker}-answer`).length === 3)
+  const inChannel = t.da(Date.now())
+  // `all off` in capitals, read as the DM's: a later turn's reference of other
+  // conversations can quote the owner's DM command, but not this text.
+  const typed = '/owner-listen ALL OFF'
+  await post(nest, typed, true)
+  await until('the owner\'s /owner-listen in a channel gets a pointer to the DM there', async () => (await t.channelFromBot(inChannel))
+    .some((found) => t.words(found) === 'Send /owner-listen in a DM with me.'))
+  // The follow-up's turn sees the command in its reference, so this is checked first.
+  assert.ok(!t.seen(typed), 'the channel\'s /owner-listen reached the model')
+  // The conversation's posts are taken in order, so once the owner's next mention is
+  // answered, a reply the head owed the command would already be there.
+  await post(nest, sentText('after-pointer'), true)
+  const since = await until('the owner\'s next mention in the channel is answered', async () => {
+    const posts = await t.channelFromBot(inChannel)
+    return posts.some((found) => t.words(found) === `${marker}-answer`) && posts
+  })
+  assert.deepEqual(since.sort((a, b) => (BigInt(a.seal.id.replaceAll('.', '')) < BigInt(b.seal.id.replaceAll('.', '')) ? -1 : 1)).map(t.words),
+    ['Send /owner-listen in a DM with me.', `${marker}-answer`], 'the bot posted more than the pointer for the channel\'s /owner-listen')
+  const unchanged = (await status()).policy
+  assert.deepEqual([unchanged.ownerListen, unchanged.ownerListenMuted], [true, [nest]], 'the channel\'s /owner-listen changed the setting')
 } finally {
   await t.stop()
 }
