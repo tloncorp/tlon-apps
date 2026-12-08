@@ -15,7 +15,7 @@
 /-  sl=steward-lens, sg=steward-gateway, sa=steward-automation, sp=steward-prompts
 /-  lg=logs, pd=steward-presence
 /+  default-agent, verb, dbug, server, logs, utils=channel-utils
-/+  aj=steward-automation-json, pj=steward-prompts-json
+/+  aj=steward-automation-json, pj=steward-prompts-json, ts=steward-thinking-stream
 |%
 +$  card  card:agent:gall
 ::  state is versioned; +on-load migrates older shapes forward.
@@ -25,6 +25,17 @@
 ::            pokes cross-ship. explicit and ship-class-agnostic; an empty
 ::            set means only local pokes are accepted.
 ::
++$  state-8
+  $:  %8
+      journals=journals:ts
+      diagnostics=state:v1:pd
+      owner=(unit ship)
+      bots=(set ship)
+      lens=state:v1:sl
+      gateway=state:v1:sg
+      automation=state:v1:sa
+      prompts=state:v1:sp
+  ==
 +$  state-7
   $:  %7
       diagnostics=state:v1:pd
@@ -121,7 +132,7 @@
       active-window=@dr
   ==
 +$  versioned-state
-  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7)
+  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7 state-8)
 ::  default cap on first install. conservative against the per-run ceiling:
 ::  3.000 runs * 512KB worst-case = ~1.5GB per bot, while typical runs are far
 ::  smaller. ships wanting more or less can poke %steward-lens-action-1
@@ -129,7 +140,7 @@
 ::
 ++  default-max-runs-per-bot  3.000
 --
-=|  state-7
+=|  state-8
 =*  state  -
 %-  agent:dbug
 %^  verb  |  %warn
@@ -216,6 +227,7 @@
   ^+  cor
   =+  !<(old=versioned-state vase)
   =/  from-5  ?=(%5 -.old)
+  =/  before-streams  !?=(%8 -.old)
   =?  cor  ?=(%0 -.old)  (seed-migrated-liveness old)
   =?  old  ?=(%0 -.old)  (state-0-to-1 old)
   =?  old  ?=(%1 -.old)  (state-1-to-2 old)
@@ -224,8 +236,10 @@
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
   =?  old  ?=(%6 -.old)  (state-6-to-7 old)
-  ?>  ?=(%7 -.old)
+  =?  old  ?=(%7 -.old)  [%8 ~ +.old]
+  ?>  ?=(%8 -.old)
   =.  state  old
+  =?  cor  before-streams  reserve-field:ts-core
   ::  only a %5 owner can have dropped mirror snapshots for carrying
   ::  MEMORY.md: earlier shapes had no mirror, and anything they migrate
   ::  into is subscribed fresh by +reconcile
@@ -345,6 +359,7 @@
       (po-trust-bot:po-core ship.action)
     ::
       %untrust-bot
+      =.  cor  (untrust:ts-core ship.action)
       =.  diagnostics.state  (~(del by diagnostics.state) ship.action)
       =.  bots.state  (~(del in bots.state) ship.action)
       =.  cor  (au-untrust-bot:au-core ship.action)
@@ -474,6 +489,9 @@
   ?+  path  [~ ~]
     [%x %v1 %bots ~]        ``steward-bots-1+!>(bots.state)
     [%x %v1 %lens %presence ~]  ``json+!>(`json`b+&)
+    [%x %v1 %lens %presence %owner @ ~]
+      ?.  =(src.bowl our.bowl)  [~ ~]
+      ``json+!>(`json`b+=(owner.state `(slav %p i.t.t.t.t.t.path)))
     [%x %v1 %lens %presence %trusted @ ~]
       ?.  =(src.bowl our.bowl)  [~ ~]
       ``json+!>(`json`b+(trusted:pd-core (slav %p i.t.t.t.t.t.path)))
@@ -482,7 +500,9 @@
       =/  bot  (slav %p i.t.t.t.t.path)
       ?.  (trusted:pd-core bot)  [~ ~]
       ``json+!>((run-json:pd-core bot i.t.t.t.t.t.path))
-    [%x %v1 %lens *]        (le-peek:le-core [%v1 t.t.t.path])
+    [%x %v1 %lens *]
+      ?.  =(src.bowl our.bowl)  [~ ~]
+      (le-peek:le-core [%v1 t.t.t.path])
     [%x %v1 %gateway *]     (ga-peek:ga-core [%v1 t.t.t.path])
     [%x %v1 %automation *]  (au-peek:au-core [%v1 t.t.t.path])
     [%x %v1 %prompts *]     (po-peek:po-core [%v1 t.t.t.path])
@@ -910,21 +930,22 @@
     |=  evt=event:v1:pd
     ^+  cor
     =/  from-bot  ?=(?(%harness %transport) source.evt)
+    =/  recipient=(unit json)
+      ?.  ?=([%o *] detail.evt)  ~
+      (~(get by p.detail.evt) 'recipient')
+    =/  here  `json`[%s (scot %p our.bowl)]
     ?.  =(src.bowl our.bowl)
       ?>  &(from-bot =(bot.evt src.bowl) (~(has in bots.state) src.bowl))
+      ?:  &(?=(^ recipient) !=(u.recipient here))  cor
       (store (check evt))
     ?.  from-bot
       ?>  (trusted bot.evt)
       (store (check evt))
     ?>  =(bot.evt our.bowl)
-    =.  evt  (check evt)
-    ?~  owner.state  cor
-    ?:  =(u.owner.state our.bowl)  (store evt)
-    %-  emit
-    :*  %pass  /lens/presence-fanout
-        %agent  [u.owner.state %steward]
-        %poke  %steward-presence-event-1  !>(evt)
-    ==
+    ::  All new producers send directly to the intended owner. A stale local
+    ::  receipt cannot be forwarded to a newly configured owner.
+    ?.  &(=(owner.state `our.bowl) =(recipient `here))  cor
+    (store (check evt))
   ++  check
     |=  evt=event:v1:pd
     ^+  evt
@@ -941,6 +962,7 @@
   ++  store
     |=  evt=event:v1:pd
     ^+  cor
+    =.  cor  (observe:ts-core evt)
     =/  bucket  (~(gut by diagnostics.state) bot.evt *episodes:v1:pd)
     =/  row  (~(gut by bucket) episode.evt *episode:v1:pd)
     =/  obs=observation:v1:pd  [source step at detail]:evt
@@ -1041,6 +1063,158 @@
         ['at' s+(scot %da at.obs)]
         ['detail' detail.obs]
     ==
+  --
+::
+::  Owner-side display history follows Lens retention, independently of the
+::  short diagnostic tail. Local browser receipts and private hand mappings
+::  may arrive in either order, before or after a finalized run.
+++  ts-core
+  |%
+  ++  observe
+    |=  evt=event:v1:pd
+    ^+  cor
+    =/  j  (~(gut by journals.state) bot.evt *journal:ts)
+    =/  page  (~(gut by pages.j) episode.evt *page:ts)
+    =|  changed=(set @t)
+    ?:  =(%client source.evt)
+      ?~  l=(transition:ts episode.evt step.evt at.evt detail.evt)  cor
+      ?:  (~(has by lines.page) id.u.l)  cor
+      =.  lines.page  (~(put by lines.page) id.u.l u.l)
+      =.  changed  (owners:ts page u.l)
+      (save bot.evt episode.evt page j changed)
+    ?.  ?&  =(%harness source.evt)
+            ?=(?(%set %renew %update %clear) step.evt)
+            ?=([%o *] detail.evt)
+        ==
+      cor
+    =*  d  p.detail.evt
+    ?~  published=(number:ts (fall (~(get by d) 'sequence') ~))  cor
+    =/  epoch-json  (fall (~(get by d) 'membershipSequence') ~)
+    =/  epoch  (number:ts epoch-json)
+    ?.  |(=(~ epoch-json) ?=(^ epoch))  cor
+    =/  start  (fall epoch u.published)
+    ?:  (gth start u.published)  cor
+    =/  previous  (~(get by members.page) start)
+    =/  who  (sy runs.evt)
+    ?^  previous
+      ::  A replay cannot redefine which runs owned an already published group.
+      ?.  =(who runs.u.previous)  cor
+      ?:  (lte u.published last.u.previous)  cor
+      =.  members.page  (~(put by members.page) start [u.published who])
+      ::  Only an older browser awaiting a newly confirmed physical sequence
+      ::  could have gained a row on an ordinary lease renewal.
+      =?  changed
+        %+  lien  ~(val by lines.page)
+        |=  l=line:ts
+        &(?=(~ revision.l) (gth publication.l last.u.previous) (lte publication.l u.published))
+      who
+      (save bot.evt episode.evt page j changed)
+    =.  members.page  (~(put by members.page) start [u.published who])
+    =.  runs.page  (~(uni in runs.page) who)
+    =.  index.j
+      %+  roll  ~(tap in who)
+      |=  [id=@t idx=_index.j]
+      (~(put ju idx) id episode.evt)
+    (save bot.evt episode.evt page j who)
+  ++  save
+    |=  [bot=ship episode=@t page=page:ts j=journal:ts changed=(set @t)]
+    ^+  cor
+    =/  existed  (~(has by pages.j) episode)
+    =.  pages.j  (~(put by pages.j) episode page)
+    ?:  &(existed !(~(has by pending.j) episode))
+      =.  journals.state  (~(put by journals.state) bot j)
+      (refresh bot changed)
+    =/  retained  (lien ~(tap in runs.page) |=(id=@t (~(has by runs.lens.state) [bot id])))
+    =.  pending.j
+      ?:  retained  (~(del by pending.j) episode)
+      (~(put by pending.j) episode now.bowl)
+    =.  j  (limit-pending episode j)
+    =.  journals.state  (~(put by journals.state) bot j)
+    (refresh bot changed)
+  ++  limit-pending
+    |=  [current=@t j=journal:ts]
+    ^+  j
+    ?:  (lte ~(wyt by pending.j) 128)  j
+    =/  other  (skip ~(tap by pending.j) |=([id=@t *] =(id current)))
+    =/  oldest  (sort other |=([a=[@t @da] b=[@t @da]] (lth +.a +.b)))
+    ?~  oldest  !!
+    (forget-page j -.i.oldest)
+  ++  forget-page
+    |=  [j=journal:ts ep=@t]
+    ^+  j
+    =/  page  (~(got by pages.j) ep)
+    =.  index.j
+      %+  roll  ~(tap in runs.page)
+      |=  [id=@t idx=_index.j]
+      (~(del ju idx) id ep)
+    j(pages (~(del by pages.j) ep), pending (~(del by pending.j) ep))
+  ++  refresh
+    |=  [bot=ship ids=(set @t)]
+    ^+  cor
+    =/  j  (~(gut by journals.state) bot *journal:ts)
+    %+  roll  ~(tap in ids)
+    |=  [id=@t engine=_cor]
+    ?~  run=(~(get by runs.lens.state.engine) [bot id])  engine
+    =/  payload  (project:ts payload.u.run (stream:ts j id))
+    ?:  =(payload payload.u.run)  engine
+    =.  payload.u.run  payload
+    =.  received.u.run  (new-time:ts now.bowl received.u.run)
+    (publish:ts-core:engine bot id u.run)
+  ++  publish
+    |=  [bot=ship id=@t run=run:v1:sl]
+    ^+  cor
+    =.  runs.lens.state  (~(put by runs.lens.state) [bot id] run)
+    %+  give  %fact
+    :*  ~[/v1/lens]
+        %steward-lens-update-1
+        !>(`update:v1:sl`[%entry [bot id] run])
+    ==
+  ++  attach
+    |=  [bot=ship id=@t]
+    ^+  cor
+    ?~  j=(~(get by journals.state) bot)  cor
+    =/  eps  (~(get ju index.u.j) id)
+    =.  pending.u.j
+      %+  roll  ~(tap in eps)
+      |=  [ep=@t m=_pending.u.j]
+      (~(del by m) ep)
+    cor(journals.state (~(put by journals.state) bot u.j))
+  ++  prune
+    |=  [bot=ship id=@t]
+    ^+  cor
+    ?~  j=(~(get by journals.state) bot)  cor
+    =/  eps  (~(get ju index.u.j) id)
+    =.  u.j
+      %+  roll  ~(tap in eps)
+      |=  [ep=@t acc=_u.j]
+      =/  page  (~(got by pages.acc) ep)
+      =.  runs.page  (~(del in runs.page) id)
+      ?:  =(~ runs.page)  (forget-page acc ep)
+      =.  members.page
+        %-  ~(run by members.page)
+        |=(m=membership:ts m(runs (~(del in runs.m) id)))
+      =.  pages.acc  (~(put by pages.acc) ep page)
+      ?:  (lien ~(tap in runs.page) |=(r=@t (~(has by runs.lens.state) [bot r])))  acc
+      (limit-pending ep acc(pending (~(put by pending.acc) ep now.bowl)))
+    =.  index.u.j  (~(del by index.u.j) id)
+    cor(journals.state (~(put by journals.state) bot u.j))
+  ++  reserve-field
+    ::  Older stewards treated the entire payload as supplier-authored.
+    ::  Reserve this field for owner receipts before any historical reads.
+    ^+  cor
+    %+  roll  ~(tap by runs.lens.state)
+    |=  [[[bot=ship id=@t] r=run:v1:sl] engine=_cor]
+    =/  clean  (project:ts payload.r ~)
+    ?:  =(payload.r clean)  engine
+    =.  payload.r  clean
+    =.  received.r  (new-time:ts now.bowl received.r)
+    (publish:ts-core:engine bot id r)
+  ++  untrust
+    |=  bot=ship
+    ^+  cor
+    ?~  j=(~(get by journals.state) bot)  cor
+    =.  journals.state  (~(del by journals.state) bot)
+    (refresh bot ~(key by index.u.j))
   --
 ::
 ::  |le-core: lens module
@@ -1221,14 +1395,12 @@
     =/  prev  (~(get by runs.lens.state) [bot id])
     ?:  &(?=(^ prev) complete.u.prev !final)
       cor
-    =/  =run:v1:sl  [final now.bowl payload]
-    =.  runs.lens.state  (~(put by runs.lens.state) [bot id] run)
-    =.  cor  (le-prune bot)
-    %+  give  %fact
-    :*  ~[/v1/lens]
-        %steward-lens-update-1
-        !>(`update:v1:sl`[%entry [bot id] run])
-    ==
+    =/  j  (~(gut by journals.state) bot *journal:ts)
+    =.  payload  (project:ts payload (stream:ts j id))
+    =/  received  ?~(prev now.bowl (new-time:ts now.bowl received.u.prev))
+    =.  cor  (publish:ts-core bot id [final received payload])
+    =.  cor  (attach:ts-core bot id)
+    (le-prune bot)
   ::
   ::  trim a single bot's records to .max-runs-per-bot, dropping the oldest
   ::  by .received first. invoked on every insert and on %configure.
@@ -1251,6 +1423,7 @@
     =/  keys  (turn to-drop |=([k=[bot=ship =id:v1:sl] *] k))
     |-  ^+  cor
     ?~  keys  cor
+    =.  cor  (prune:ts-core i.keys)
     =.  runs.lens.state  (~(del by runs.lens.state) i.keys)
     $(keys t.keys)
   ::

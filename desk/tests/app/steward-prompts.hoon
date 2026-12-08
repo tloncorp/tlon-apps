@@ -2,12 +2,14 @@
 ::
 /-  s=steward, pr=steward-prompts, au=steward-automation, l=steward-lens, g=steward-gateway
 /-  pd=steward-presence
+/+  ts=steward-thinking-stream
 /+  *test-agent, pj=steward-prompts-json
 /=  agent  /app/steward
 /=  names-mark  /mar/steward/prompts/names-1
 |%
-+$  state-7
-  $:  %7
++$  state-8
+  $:  %8
+      journals=journals:ts
       diagnostics=state:v1:pd
       owner=(unit ship)
       bots=(set ship)
@@ -58,10 +60,10 @@
   ;<  ~  bind:m  (trust peer)
   (pure:m ~)
 ++  got-state
-  =/  m  (mare ,state-7)
+  =/  m  (mare ,state-8)
   ^-  form:m
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  (pure:m !<(state-7 !<(vase q.res)))
+  (pure:m !<(state-8 !<(vase q.res)))
 ++  rid  ^-  request-id:v1:pr  `@uv`0x1234.5678
 ++  edit-set  ^-  edit:v1:pr  [%set 'SOUL.md' 'new text']
 ++  updated  ^-  outcome:v1:pr  [%updated 'SOUL.md']
@@ -99,7 +101,7 @@
 ++  do-cleanup-wake
   =/  m  (mare ,(list card))
   ^-  form:m
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (do-arvo /prompts/cleanup/(scot %da sweep.prompts.st) [%behn %wake ~])
 ++  response-fact
   |=  body=response-body:v1:pr
@@ -153,7 +155,7 @@
   |=  bot=ship
   =/  m  (mare ,(list card))
   ^-  form:m
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   =/  wake=@da  wake:(~(got by rewatch.prompts.st) bot)
   (do-arvo /prompts/rewatch/(scot %p bot)/(scot %da wake) [%behn %wake ~])
 ++  do-bot-sign
@@ -167,17 +169,17 @@
 ++  got-request
   =/  m  (mare ,incoming-request:v1:pr)
   ^-  form:m
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (pure:m (~(got by requests.prompts.st) rid))
 ++  got-requests
   =/  m  (mare ,requests:v1:pr)
   ^-  form:m
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (pure:m requests.prompts.st)
 ++  got-pending
   =/  m  (mare ,pending:v1:pr)
   ^-  form:m
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (pure:m pending.prompts.st)
 ++  advance-clock
   |=  by=@dr
@@ -472,7 +474,7 @@
           !>(`update:v1:pr`[%files (my ~[[~dev files]])])
       ==
     (ex-http 'eyre-1' 200 'application/json' '{"projected":true}')
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>((~(get by files.prompts.st) ~dev)) !>(`files))
 ::
 ::  an invalid projection is a 400, not the poke's crash, and stores nothing
@@ -496,7 +498,7 @@
     (do-http 'eyre-3' (http-request & %'GET' project-url ~))
   ;<  ~  bind:m
     (ex-cards caz (ex-http 'eyre-3' 405 'text/plain' 'method not allowed'))
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>(files.prompts.st) !>(*(map ship prompts:v1:pr)))
 ::
 ::  a cross-site form can send only text/plain, urlencoded or multipart, so
@@ -850,7 +852,7 @@
   ^-  form:m
   ;<  ~  bind:m  setup
   ;<  *  bind:m  (project *prompts:v1:pr)
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>((~(get by files.prompts.st) ~dev)) !>(`*prompts:v1:pr))
 ::
 ++  test-project-replaces-and-unchanged-is-silent
@@ -864,7 +866,7 @@
   ;<  caz=(list card)  bind:m  (project *prompts:v1:pr)
   ;<  ~  bind:m
     (ex-cards caz ~[(ex-fact ~[/v1/prompts/files] %steward-prompts-update-1 !>(`update:v1:pr`[%del ~dev 'SOUL.md']))])
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>((~(get by files.prompts.st) ~dev)) !>(`*prompts:v1:pr))
 ::
 ++  test-project-is-local-only
@@ -907,7 +909,7 @@
     %+  ex-cards  caz
     %+  weld  ~[(ex-update [%set ~dev 'MEMORY.md' 'more'])]
     (ex-http 'eyre-1' 200 'application/json' '{"projected":true}')
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>((~(get by files.prompts.st) ~dev)) !>(`more))
 ::
 ::  the names scry is how a harness learns what this desk accepts before
@@ -945,7 +947,7 @@
   ;<  *  bind:m  (do-watch harness-path)
   ;<  *  bind:m  ((do-as peer) (do-command edit-set))
   ;<  *  bind:m  (do-finalize updated)
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>((~(got by files.prompts.st) ~dev)) !>(files))
 ::
 ++  test-mirror-applies-only-wire-ship
@@ -957,7 +959,7 @@
     (do-poke %steward-action-1 !>(`action:v1:s`[%trust-bot peer]))
   ;<  *  bind:m  (bot-update [%files (my ~[[peer files] [~zod files]])])
   ;<  *  bind:m  (bot-update [%set ~zod 'SOUL.md' 'forged'])
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>(files.prompts.st) !>((my ~[[peer files]])))
 ::
 ++  test-untrust-removes-mirror-and-ignores-late-fact
@@ -978,7 +980,7 @@
       [%fact %steward-prompts-update-1 !>(`update:v1:pr`[%files (my ~[[peer files]])])]
     ==
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>(files.prompts.st) !>(*(map ship prompts:v1:pr)))
 ::
 ++  files-path  ^-  path  /v1/prompts/files
@@ -1070,7 +1072,7 @@
   ;<  ~  bind:m  (ex-cards caz ~[(ex-update [%del peer 'USER.md'])])
   ;<  caz=(list card)  bind:m  (bot-update [%files ~])
   ;<  ~  bind:m  (ex-cards caz ~[(ex-update [%gone peer])])
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>(files.prompts.st) !>(*(map ship prompts:v1:pr)))
 ::
 ::  a %gone from the bot passes through like the other deltas
@@ -1091,7 +1093,7 @@
   ;<  ~  bind:m  setup-owner
   ;<  *  bind:m  (bot-update [%files (my ~[[peer files]])])
   ;<  caz=(list card)  bind:m  (untrust peer)
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   ;<  ~  bind:m
     (ex-equal !>((~(has by files.prompts.st) peer)) !>(|))
   %+  ex-cards  caz
@@ -1134,7 +1136,7 @@
   ;<  *  bind:m  (bot-update [%files (my ~[[peer files]])])
   ;<  caz=(list card)  bind:m  (bot-update [%set peer '../secret' 'x'])
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>(files.prompts.st) !>((my ~[[peer files]])))
 ::
 ::  a mirrored snapshot or delta carrying MEMORY.md is accepted and
@@ -1151,7 +1153,7 @@
     (ex-cards caz ~[(ex-update [%files (my ~[[peer with-memory]])])])
   ;<  caz=(list card)  bind:m  (bot-update [%set peer 'MEMORY.md' 'more'])
   ;<  ~  bind:m  (ex-cards caz ~[(ex-update [%set peer 'MEMORY.md' 'more'])])
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   %+  ex-equal  !>((~(get by files.prompts.st) peer))
   !>(`(~(put by with-memory) 'MEMORY.md' 'more'))
 ::
@@ -1229,7 +1231,7 @@
   =/  old
     [%1 `peer (sy ~[~zod]) *state:v1:l +:*state:v1:g]
   ;<  *  bind:m  (do-load agent `!>(old))
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   ;<  ~  bind:m  (ex-equal !>(owner.st) !>(`peer))
   ;<  ~  bind:m  (ex-equal !>(bots.st) !>((sy ~[~zod])))
   ::  the slice arrives empty; only its sweep is armed
@@ -1242,10 +1244,10 @@
   ^-  form:m
   ;<  ~  bind:m  setup
   ;<  *  bind:m  (project files)
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   ;<  caz=(list card)  bind:m  (do-load agent `!>(st))
   ;<  ~  bind:m  (ex-cards caz ~[ex-eyre-connect])
-  ;<  after=state-7  bind:m  got-state
+  ;<  after=state-8  bind:m  got-state
   (ex-equal !>(st) !>(after))
 ::
 ++  test-finalize-rejects-pending
@@ -1355,7 +1357,7 @@
   ;<  caz=(list card)  bind:m
     (do-bot-sign peer [%watch-ack `~[leaf+"denied"]])
   ;<  ~  bind:m  (ex-cards caz ~[(ex-rewatch-timer peer (add ~2024.1.1 ~m1))])
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>((~(get by files.prompts.st) peer)) !>(`files))
 ::
 ::  the upgrade race: the owner reached the prompts module first, so the
@@ -1382,7 +1384,7 @@
   ;<  caz=(list card)  bind:m  (do-rewatch-wake peer)
   ;<  ~  bind:m  (ex-cards caz ~[(ex-files-watch peer)])
   ;<  *  bind:m  (do-bot-sign peer [%watch-ack ~])
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>(rewatch.prompts.st) !>(*(map ship [attempt=@ud wake=@da])))
 ::
 ::  an untrusted bot is never retried, and a retry that fires after an
@@ -1399,7 +1401,7 @@
   ;<  ~  bind:m  (advance-clock ~m1)
   ;<  caz=(list card)  bind:m  (do-rewatch-wake-at peer (add ~2024.1.1 ~m1))
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>(rewatch.prompts.st) !>(*(map ship [attempt=@ud wake=@da])))
 ::
 ::  a %trust-bot re-poke during the backoff watches again, and that
@@ -1557,8 +1559,8 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  st=state-7  bind:m  got-state
-  ;<  caz=(list card)  bind:m  (do-load agent `!>([%5 +>.st]))
+  ;<  st=state-8  bind:m  got-state
+  ;<  caz=(list card)  bind:m  (do-load agent `!>([%5 +>+.st]))
   ;<  ~  bind:m
     %+  ex-cards  caz
     :~  (ex-card %give %kick ~[harness-path] ~)
@@ -1566,11 +1568,11 @@
         (ex-files-watch peer)
         ex-eyre-connect
     ==
-  ;<  after=state-7  bind:m  got-state
+  ;<  after=state-8  bind:m  got-state
   ;<  ~  bind:m  (ex-equal !>(after) !>(st))
   ;<  *  bind:m  (do-bot-sign peer [%watch-ack `~[leaf+"denied"]])
-  ;<  st=state-7  bind:m  got-state
-  ;<  caz=(list card)  bind:m  (do-load agent `!>([%5 +>.st]))
+  ;<  st=state-8  bind:m  got-state
+  ;<  caz=(list card)  bind:m  (do-load agent `!>([%5 +>+.st]))
   (ex-cards caz ~[(ex-card %give %kick ~[harness-path] ~) ex-eyre-connect])
 ::
 ::  upgrading into %5 must subscribe the bots already trusted: prompt
@@ -1596,7 +1598,7 @@
         (ex-cleanup-timer ~2024.1.1)
         (ex-files-watch peer)
     ==
-  ;<  st=state-7  bind:m  got-state
+  ;<  st=state-8  bind:m  got-state
   (ex-equal !>(bots.st) !>((sy ~[peer ~dev])))
 ::
 ::  a kick on the per-request watch while the edit is in flight re-watches,
