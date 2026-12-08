@@ -235,14 +235,15 @@
   ^-  form:m
   =/  parent=@p  ~sampel-palnet
   =/  first=@da  ~2026.9.6
-  =/  e  unowned:up
+  =/  old=state-9:t  unowned:up
+  =/  e=state-10:t  [%10 ~ +.old]
   =.  e  e(owner-initialized 1, owner.policy `parent, cuts (my ~[[parent first]]))
   ::  A disabled hand is not watching.
   =.  watching.e  |
   ::  Jael names the moon's parent; every other scry answers %.n, as above.
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our (add parent (bex 32)), now first)))
   ;<  ~  bind:m  (set-scry-gate |=(p=path ?:(?=([%j *] p) `!>(parent) `!>(|))))
-  ;<  *  bind:m  (do-load adapter `!>(unowned:up))
+  ;<  *  bind:m  (do-load adapter `!>(old))
   ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  once=vase  bind:m  get-save
   ;<  ~  bind:m  (ex-same:up once !>(e))
