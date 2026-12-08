@@ -122,6 +122,12 @@
   ?+  path  ~
     [%gu @ %steward @ %$ ~]  `!>(&)
     [%gd @ %steward @ %$ ~]  `!>(`desk`%groups)
+    [%gu @ %harness-tlon @ %$ ~]  `!>(&)
+    [%gd @ %harness-tlon @ %$ ~]  `!>(`desk`%harness)
+    [%cu @ %harness @ %mar %harness %presence %owner %hoon ~]  `!>(&)
+    [%gx @ %harness-tlon @ %presence-owner @ %dm @ %harness-presence-owner ~]
+      ?>  =(/presence-owner/0v1/dm/~ten/harness-presence-owner (slag 4 `(list @ta)`path))
+      `!>(`(unit @p)``~bus)
     [%cu @ %groups @ %mar %steward %presence %event-1 %hoon ~]  `!>(&)
     [%gx @ %steward @ %v1 %lens %presence %trusted @ %json ~]
       `!>(`json`[%b allowed])
@@ -133,13 +139,14 @@
 ::
 ++  ex-receipt
   |=  [=key:p source=origin:v1:pd step=@tas at=@da shown=(unit @t)]
-  =/  detail=json
-    %-  pairs:enjs:format
+  =/  fields=(list [@t json])
     :~  ['context' %s (spat context.key)]
         ['sequence' %n '1']
         ['text' ?~(shown ~ [%s u.shown])]
     ==
-  %^  ex-poke  /lens/receipt  [~zod %steward]
+  =?  fields  =(%transport source)  [['recipient' %s '~bus'] fields]
+  =/  detail  (pairs:enjs:format fields)
+  %^  ex-poke  /lens/receipt  [?:(=(%transport source) ~bus ~zod) %steward]
   [%steward-presence-event-1 !>(`event:v1:pd`[ship.key '0v1' ~ source step at detail])]
 ::
 ++  test-subscriber-records-applied-and-expiration
@@ -196,6 +203,32 @@
     ==
   ;<  caz=(list card)  bind:m  (do-agent w [~zod dap] %poke-ack ~)
   (ex-cards caz ~[(ex-receipt k %transport %acknowledged t0 ~)])
+::
+++  test-unbound-transport-preserves-public-dispatch-and-drops-late-acks
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(sap /gall/harness-tlon)))
+  =/  k=key:p  [/dm/~ten ~zod %computing]
+  =/  poke  (do-poke %presence-action-1 !>(`action-1:p`[%set ~ k ~ tracked-display]))
+  =/  plain  (ex-poke /context-2/dm/~ten [~zod dap] %presence-command-1 !>(`command-1:p`[%set ~ k [t0 ~] tracked-display]))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%cu @ %harness @ %mar %harness %presence %owner %hoon ~] path)  `!>(|)
+    ((lens-scry &) path)
+  ;<  caz=(list card)  bind:m  poke
+  ;<  ~  bind:m  (ex-cards caz ~[plain])
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %harness-tlon @ %presence-owner *] path)  `!>(`(unit @p)`~)
+    ((lens-scry &) path)
+  ;<  caz=(list card)  bind:m  poke
+  ;<  ~  bind:m  (ex-cards caz ~[plain])
+  ;<  caz=(list card)  bind:m  (do-agent /lens-dispatch/0v1/1/dm/~ten [~zod dap] %poke-ack ~)
+  (ex-cards caz ~)
 ::
 ++  test-dm-fact-emission-follows-peer-subscription
   %-  eval-mare

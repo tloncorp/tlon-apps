@@ -309,6 +309,17 @@
   ?.  (levy `tape`digits |=(c=@ &((gte c '0') (lte c '9'))))  ~
   `[p.u.id p.u.seq]
 ::
+++  transport-recipient
+  |=  [=bowl:gall =key id=@t]
+  ^-  (unit @p)
+  =/  who  (scot %p our.bowl)
+  =/  now  (scot %da now.bowl)
+  ?.  .^(? %gu /[who]/harness-tlon/[now]/$)  ~
+  =/  des=desk  .^(desk %gd /[who]/harness-tlon/[now]/$)
+  ?.  .^(? %cu /[who]/[des]/[now]/mar/harness/presence/owner/hoon)  ~
+  =/  query  (weld /[who]/harness-tlon/[now]/presence-owner/[id] context.key)
+  .^((unit @p) %gx (snoc query %harness-presence-owner))
+::
 ++  lens-record
   |=  $:  =bowl:gall  =key  d=(unit display)  source=?(%transport %host)
           step=@tas  =pulse
@@ -322,14 +333,19 @@
   =/  gate=path  /[who]/steward/[now]/v1/lens/presence
   =?  gate  =(%host source)  (weld gate /trusted/(scot %p ship.key))
   ?.  =(`json`[%b &] .^(json %gx (snoc gate %json)))  ~
-  =/  detail=json
-    %-  pairs:enjs:format
+  =/  recipient=(unit @p)
+    ?:  =(%host source)  `our.bowl
+    (transport-recipient bowl key id.pulse)
+  ?~  recipient  ~
+  =/  fields=(list [@t json])
     :~  ['context' %s (spat context.key)]
         ['sequence' %n seq.pulse]
         ['text' ?~(d ~ ?~(text.u.d ~ [%s u.text.u.d]))]
     ==
+  =?  fields  =(%transport source)  [['recipient' %s (scot %p u.recipient)] fields]
+  =/  detail  (pairs:enjs:format fields)
   :_  ~
-  :*  %pass  /lens/receipt  %agent  [our.bowl %steward]  %poke
+  :*  %pass  /lens/receipt  %agent  [u.recipient %steward]  %poke
       %steward-presence-event-1
       !>(`event:v1:pd`[ship.key id.pulse ~ source step now.bowl detail])
   ==

@@ -115,6 +115,8 @@
     ?+  path  (on-peek:def path)
       [%x %state ~]  ``noun+!>(state)
       [%x %status ~]  ``json+!>(status:cor)
+      [%x %presence-owner @ *]
+        ``harness-presence-owner+!>((presence-owner:cor i.t.t.path t.t.t.path))
       ::  Trust consumers must not render cron jobs or read head ledgers.
       [%x %peer-trust ~]  ``noun+!>([policy sibling-moon-owners])
         [%x %authority @ ~]
@@ -5078,17 +5080,25 @@
   =/  =desk  .^(desk %gd /(scot %p our.bowl)/steward/(scot %da now.bowl)/$)
   ?.  .^(? %cu /(scot %p our.bowl)/[desk]/(scot %da now.bowl)/mar/steward/presence/event-1/hoon)
     |
-  =([%b &] .^(json %gx /(scot %p our.bowl)/steward/(scot %da now.bowl)/v1/lens/presence/json))
+  (owner-consent:pulse our.bowl now.bowl desk (need owner.lens))
+::
+++  presence-owner
+  |=  [episode=@t target=path]
+  ^-  (unit @p)
+  ?~  ep=(~(get by episodes) target)  ~
+  ?.  &(=(id.u.ep episode) =(`owner.u.ep owner.lens))  ~
+  ?:(presence-lens owner.lens ~)
 ::
 ++  show-presence
   |=  [active=(map path work:presence) runs=contributors:pulse]
   ^+  cor
-  =^  effects  computing  (sync:presence our.bowl now.bowl computing active)
-  =^  effects  episodes
-    ?:  &(=(~ active) =(~ episodes))  [effects ~]
-    ?.  presence-lens  [effects ~]
-    (capture:pulse our.bowl (need owner.lens) now.bowl effects runs episodes)
-  (roll effects |=([effect=card engine=_cor] (emit:engine effect)))
+  =/  owner=(unit @p)
+    ?:  &(=(~ active) =(~ episodes))  ~
+    ?:(presence-lens owner.lens ~)
+  =/  result  (reconcile:pulse our.bowl now.bowl owner active runs computing episodes)
+  =.  computing  renewed.result
+  =.  episodes  tracked.result
+  (roll effects.result |=([effect=card engine=_cor] (emit:engine effect)))
 ::
 ++  sync-presence
   |=  hands=state:hh

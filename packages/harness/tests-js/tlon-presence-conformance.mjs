@@ -138,7 +138,7 @@ try {
   await until('the end of the turn clears computing', async () => !await presence())
   // Until the next turn's first response, the previous turn's text is out of
   // the row.
-  const capability = await fetch(`${base}/~/scry/steward/v1/lens/presence.json`, {
+  const capability = await fetch(`${base}/~/scry/steward/v1/lens/presence/owner/${peer}.json`, {
     headers: { cookie }, signal: AbortSignal.timeout(15000),
   })
   const hasHistory = capability.ok && await capability.json() === true
@@ -155,9 +155,10 @@ try {
   console.log('PASS the previous turn\'s commentary does not open the next turn')
   const thinkingBlob = JSON.parse((await presence()).display.blob)
   if (hasHistory) {
-    const { episodeId, sequence, ...visible } = thinkingBlob
+    const { episodeId, sequence, membershipSequence, ...visible } = thinkingBlob
     assert.match(episodeId, /^0v[0-9a-v.]+$/)
     assert.ok(Number.isSafeInteger(sequence) && sequence > 0)
+    assert.ok(Number.isSafeInteger(membershipSequence) && membershipSequence > 0 && membershipSequence <= sequence)
     assert.deepEqual(visible, idleDisplay)
   } else {
     assert.deepEqual(thinkingBlob, idleDisplay, 'older Steward delivers the unmodified display')
@@ -170,9 +171,10 @@ try {
   })
   const toolBlob = JSON.parse(toolPresence.display.blob)
   if (hasHistory) {
-    const { episodeId, sequence, ...visible } = toolBlob
+    const { episodeId, sequence, membershipSequence, ...visible } = toolBlob
     assert.equal(episodeId, thinkingBlob.episodeId, 'one episode spans the turn')
     assert.ok(sequence > thinkingBlob.sequence, 'a published change advances its sequence')
+    assert.equal(membershipSequence, thinkingBlob.membershipSequence, 'a display update keeps the same contributors')
     assert.deepEqual(visible, exact, 'private run IDs never enter the public display')
   } else {
     assert.deepEqual(toolBlob, exact)

@@ -702,18 +702,25 @@ and clear settled or revoked work. A lease deadline renews active presence every
 ten seconds. Leases expire after thirty seconds if the adapter stops. Presence
 is presentation only: it neither admits work nor determines settlement.
 
-When the owner enables Context Lens sync and the local Steward supports
-presence history, each published computing row has an opaque `episodeId`
-and a `sequence` in its display blob. One episode lasts until the row clears,
-even when turns overlap. Only the owner's Lens receives the mapping to those
-runs. The hand records the initial set, changed displays, unchanged renewals
-and the final clear. A contributor can join or leave a row between publishes.
-The hand records that linkage without claiming a new status was sent.
+When the owner enables Context Lens sync and the local Steward confirms the
+same configured owner, each published computing row has an opaque `episodeId`, a
+`sequence`, and a `membershipSequence` in its display blob. One episode lasts
+until the row clears, even when turns overlap. A contributor joining or leaving
+immediately publishes a new sequence, including when its text stays the same.
+`membershipSequence` identifies the most recent contributor change and stays
+stable across lease renewals and display-only changes. The hand sends each
+publication's set of runs directly to that owner’s Steward. It records the final
+clear with the preceding membership.
 
 The recorded text is the status sent to Messenger, including intermediate
 tool commentary exactly as displayed. A hand record establishes that the
 hand submitted the status to its local presence agent. Host and client
 observations describe subsequent delivery and display.
+
+Before sending a transport receipt, the moon’s presence agent looks up the
+private recipient for that episode and context on the local Tlon hand. A
+delayed acknowledgment after the episode closes or the owner changes can
+therefore have no transport receipt. Ordinary presence delivery continues.
 
 ## Images and storage
 
