@@ -1,7 +1,7 @@
 ::  Versioned, bounded native reads for one already-authorized destination.
 /-  t=harness-tlon, cv=chat-ver, dv=channels-ver
 /+  hp=harness-tlon-history-page, hist=harness-tlon-history,
-    paths=harness-tlon-paths
+    paths=harness-tlon-paths, story=harness-tlon-story
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
 ++  load
@@ -147,4 +147,41 @@
       /older/(scot %ud +(at))/1/[mode]/chat-paged-writs-4
     ==
   (get:on:writs:v7:cv writs.page at)
+::  The current text of one channel post or reply, or ~ when local
+::  %channels lacks it or it was deleted. Reads as +bot-author does.
+++  channel-text
+  |=  [nest=nest:dv id=@da parent=(unit @da)]
+  ^-  (unit @t)
+  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
+  ?.  .^(? %gu (channel:read-path %v4 nest))  ~
+  =/  top=@da  (fall parent id)
+  =/  page=paged-posts:v9:dv
+    .^  paged-posts:v9:dv  %gx
+      %+  weld  (channel-posts:read-path %v4 nest)
+      /older/(scot %ud +(top))/1/outline/channel-posts-4
+    ==
+  =/  post  (get:on-posts:v9:dv posts.page top)
+  ?.  ?=([~ %& *] post)  ~
+  ?~  parent  `(story-to-text:story content:+.+.+.u.post)
+  =/  =replies:v9:dv
+    .^  replies:v9:dv  %gx
+      %+  weld  (channel-replies:read-path %v4 nest u.parent)
+      /older/(scot %ud +(id))/1/channel-replies-4
+    ==
+  =/  reply  (get:on-replies:v9:dv replies id)
+  ?.  ?=([~ %& *] reply)  ~
+  `(story-to-text:story content:+.+.+.u.reply)
+::  The current text of one group DM post or reply, or ~ when deleted. A
+::  reply is found by its server time in its parent's thread.
+++  club-text
+  |=  [club=@uv id=[@p @da] parent=(unit [@p @da]) at=@da]
+  ^-  (unit @t)
+  =/  post=(may:v7:cv writ:v7:cv)
+    .^((may:v7:cv writ:v7:cv) %gx (club-post:read-path club (fall parent id)))
+  ?:  ?=(%| -.post)  ~
+  ?~  parent  `(story-to-text:story content:+.+.post)
+  =/  thread  ((on @da (may:v7:cv reply:v7:cv)) lte)
+  =/  reply  (get:thread replies:+.post at)
+  ?.  ?=([~ %& *] reply)  ~
+  `(story-to-text:story content:+.+.u.reply)
 --
