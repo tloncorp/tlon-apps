@@ -12,6 +12,9 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Client, cookie as harnessCookie, base as harnessUrl } from './lib/ship-client.mjs'
+import { turnSpans } from './lib/turn-spans.mjs'
+import { instant, rows } from './lib/loki.mjs'
+import { queries } from '../fixtures/observability/dashboard.mjs'
 import { thread } from './lib/ship-thread.mjs'
 import { authorShip, assertBotAuthor } from './lib/author.mjs'
 
@@ -25,7 +28,11 @@ const channel = `proactivity-test-${randomUUID()}`
 const marker = `heron-${Date.now()}`, wording = `review-${marker} Reply with the decision JSON.`
 const archiveKey = `venue${randomUUID().slice(0, 8)}`
 const venueFact = `The venue confirmation number is ${randomUUID().slice(0, 8)}.`
-let sourceSession
+// With %logs pointed at the local collector, exercise a selected, discarded
+// or skipped review and query the same panels an operator sees.
+const traceOutcome = process.env.PROACTIVE_TRACE_OUTCOME
+if (traceOutcome) assert.ok(['selected', 'discarded', 'skipped'].includes(traceOutcome))
+let releaseDecision, sourceSession
 const client = new Client()
 const reviews = []
 let event = 0
@@ -96,6 +103,7 @@ const model = createServer(async (req, res) => {
       message.content = ''
       message.tool_calls = [{ id: `read-${found.length}`, type: 'function', function: next }]
     } else {
+      if (traceOutcome) await new Promise(resolve => { releaseDecision = resolve })
       const cited = packet.dm.items.find((item) => item.from === 'owner')
       message.content = JSON.stringify({
         select: { text: `${marker}-unprompted`, cites: [cited.id], timing: 'The fixture always selects.' },
@@ -104,7 +112,10 @@ const model = createServer(async (req, res) => {
     }
   }
   res.setHeader('content-type', 'application/json')
-  res.end(JSON.stringify({ choices: [{ finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message }] }))
+  res.end(JSON.stringify({
+    choices: [{ finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message }],
+    usage: { prompt_tokens: 30, completion_tokens: 7 },
+  }))
 })
 try {
   await new Promise((resolve) => model.listen(0, '127.0.0.1', resolve))
@@ -131,9 +142,59 @@ try {
   await assert.rejects(client.call('harness/proactive/configure', { preferences: 'x'.repeat(8193) }), /at most 8192 bytes/)
   assert.deepEqual(await client.call('harness/proactive/configure', { preferences }), { enabled: true, preferences })
   assert.deepEqual(await client.call('harness/proactive'), { enabled: true, preferences }, 'the preferences read back')
+  await exerciseReview(preferences)
+} finally {
+  await install('')
+  await client.call('harness/timezone/set', { timezone: zone })
+  await client.call('harness/tlon/configure', policy)
+  await client.call('harness/defaults/configure', { config: { ...defaults, key: '' } })
+  if (sourceSession) await client.call('session/delete', { sessionId: sourceSession })
+  await client.close()
+  model.closeAllConnections()
+  await new Promise((resolve) => model.close(resolve))
+  await fetch(`${peerUrl}/~/channel/${channel}`, { method: 'PUT', headers: { cookie: peerCookie, 'content-type': 'application/json' }, body: JSON.stringify([{ id: ++event, action: 'delete' }]) })
+}
+
+async function exerciseReview(preferences) {
+  if (traceOutcome === 'skipped') {
+    await client.call('harness/timezone/set', { timezone: null })
+    const start = Date.now()
+    await install(wording)
+    const skip = await until('the skip before inference in Loki', async () =>
+      (await rows('{service_name="/gall/harness"} |= "harness.proactive.skipped"', start))[0])
+    assert.equal(skip.reason, 'no-timezone')
+    assert.equal(reviews.length, 0)
+    assert.deepEqual(await instant(queries.proactive, start), [])
+    return
+  }
+  const start = Date.now()
   await install(wording)
-  const sent = await until('the selected message reaches the owner’s DM', async () => (await fromBot(`${marker}-unprompted`)())[0])
-  assertBotAuthor(sent.essay.author, ship)
+  if (traceOutcome) {
+    await until('the reviewer is awaiting its final model response', () => releaseDecision)
+    try {
+      const active = await until('the reviewer is visible in flight', async () =>
+        (await instant(queries.inFlight, start)).find(row => row.stage === 'waiting_on_model'))
+      if (traceOutcome === 'discarded') {
+        const update = `The venue is confirmed now. ${marker}-resolved`
+        await say(update)
+        await until('the new owner message arrives in the bot’s DM', async () => {
+          const { writs } = await scry(`chat/v4/dm/${peer}/writs/newest/8/light`, true)
+          return Object.values(writs).some(post => authorShip(post.essay.author) === peer
+            && JSON.stringify(post.essay.content).includes(update))
+        })
+      }
+      releaseDecision()
+      await checkTelemetry(start, active.trace_id)
+    } finally {
+      releaseDecision()
+    }
+  }
+  if (traceOutcome !== 'discarded') {
+    const sent = await until('the selected message reaches the owner’s DM', async () => (await fromBot(`${marker}-unprompted`)())[0])
+    assertBotAuthor(sent.essay.author, ship)
+  } else {
+    assert.equal((await fromBot(`${marker}-unprompted`)()).length, 0, 'a discarded review sends nothing')
+  }
   assert.equal(reviews.length, 3, 'one review: a search, a Tlon read, then the decision')
   for (const name of ['lcm_search', 'workspace', 'tlon']) {
     assert.ok(reviews[0].tools.includes(name), `the review is offered ${name}`)
@@ -151,21 +212,52 @@ try {
   assert.ok(reviews[2].found[1].includes(`${marker}-asked`), 'the Tlon read returned the owner’s DM')
   assert.ok(JSON.stringify(reviews[0].packet.dm).includes(`${marker}-asked`), 'the packet holds the owner’s DM')
   assert.equal(reviews[0].packet.preferences, preferences, 'the packet holds the owner’s preferences')
-  await say('/proactive')
-  const report = await until('/proactive shows the decision', async () =>
-    (await fromBot('Proactive messages: on')()).find((post) => JSON.stringify(post.essay.content).includes(`${marker}-unprompted`)))
-  assert.ok(JSON.stringify(report.essay.content).includes('selected'), 'the decision is listed as selected')
-  assert.ok(JSON.stringify(report.essay.content).includes(preferences), '/proactive shows the preferences')
-  assert.equal((await fromBot(`${marker}-unprompted`)()).length, 2, 'the message is posted once, and quoted once by /proactive')
-  assert.equal(reviews.length, 3, 'no second review within the hour')
-} finally {
-  await install('')
-  await client.call('harness/timezone/set', { timezone: zone })
-  await client.call('harness/tlon/configure', policy)
-  await client.call('harness/defaults/configure', { config: { ...defaults, key: '' } })
-  if (sourceSession) await client.call('session/delete', { sessionId: sourceSession })
-  await client.close()
-  model.closeAllConnections()
-  await new Promise((resolve) => model.close(resolve))
-  await fetch(`${peerUrl}/~/channel/${channel}`, { method: 'PUT', headers: { cookie: peerCookie, 'content-type': 'application/json' }, body: JSON.stringify([{ id: ++event, action: 'delete' }]) })
+  if (traceOutcome !== 'discarded') {
+    await say('/proactive')
+    const report = await until('/proactive shows the decision', async () =>
+      (await fromBot('Proactive messages: on')()).find((post) => JSON.stringify(post.essay.content).includes(`${marker}-unprompted`)))
+    assert.ok(JSON.stringify(report.essay.content).includes('selected'), 'the decision is listed as selected')
+    assert.ok(JSON.stringify(report.essay.content).includes(preferences), '/proactive shows the preferences')
+    assert.equal((await fromBot(`${marker}-unprompted`)()).length, 2, 'the message is posted once, and quoted once by /proactive')
+    assert.equal(reviews.length, 3, 'no second review within the hour')
+  }
+}
+
+async function checkTelemetry(start, traceId) {
+  const review = await until('the proactive decision in Loki', async () =>
+    (await rows(`{service_name="/gall/harness"} |= "harness.proactive.reviewed" | trace_id="${traceId}"`, start))[0])
+  assert.match(traceId, /^[a-f0-9]{32}$/)
+  assert.equal(review.trigger, 'proactive')
+  assert.equal(review.outcome, traceOutcome)
+  assert.match(review.wording, /^0v/)
+  assert.deepEqual([review.prompt_tokens, review.completion_tokens, review.tool_calls], ['90', '21', '2'])
+  assert.ok(Number(review.duration_ms) > 0)
+  assert.deepEqual(JSON.parse(review.cited), traceOutcome === 'selected' ? ['dm'] : [])
+  const settled = await until('the reviewer settlement sharing its trace', async () =>
+    (await rows(`{service_name="/gall/harness"} |= "harness.run.settled" | trace_id="${traceId}"`, start))[0])
+  assert.equal(settled.trigger, 'proactive')
+  await until('settlement clears the reviewer from in-flight turns', async () =>
+    !(await instant(queries.inFlight, start)).some(row => row.trace_id === traceId))
+  assert.equal((await instant(queries.proactive, start)).find(row => row.outcome === traceOutcome)?.value, 1)
+  const { root, children } = await until('the review trace and its five child spans', () => turnSpans(traceId, 5))
+  assert.equal(children.filter(span => span.name === 'harness.model.attempt').length, 3)
+  assert.equal(children.filter(span => span.name === 'harness.tool.execution').length, 2)
+  const records = [review, settled, root, ...children]
+  if (traceOutcome === 'selected') {
+    assert.match(review.delivery_trace_id, /^[a-f0-9]{32}$/)
+    assert.notEqual(review.delivery_trace_id, traceId)
+    const delivered = await until('the Messenger receipt sharing the selection’s delivery trace', async () =>
+      (await rows(`{service_name=~"/gall/harness(-tlon)?"} |= "harness.delivery" | trace_id="${review.delivery_trace_id}"`, start))
+        .find(row => row.delivery === 'delivered'))
+    records.push(delivered)
+    assert.equal((await instant(queries.proactiveDelivery, start)).find(row => row.outcome === 'Confirmed')?.value, 1)
+  } else {
+    assert.equal(review.reason, 'changed')
+    assert.equal(review.delivery_trace_id, undefined)
+    assert.ok((await instant(queries.proactiveDelivery, start)).every(row => row.value === 0))
+  }
+  const citedId = reviews[0].packet.dm.items.find(item => item.from === 'owner').id
+  for (const secret of [marker, sourceSession, citedId, venueFact, archiveKey, 'A fixture selection.', 'The fixture always selects.']) {
+    assert.ok(!JSON.stringify(records).includes(secret), 'telemetry excludes private review and message content')
+  }
 }

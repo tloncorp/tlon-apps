@@ -59,6 +59,7 @@
 /+  pa=harness-proactivity, text=harness-text
 |%
 +$  card  card:agent:gall
++$  review-work  [id=@ at=@da wording=@uvH =usage:h calls=@ud]
 +$  browser-screen
   [input-id=input-id:h call-id=@t server=@uvH mime=@t data=@t]
 +$  acp-request
@@ -2947,6 +2948,7 @@
 ::  the review: +execution-tools gives it +review-tools:ht whatever its saved
 ::  configuration says, and its answer is the decision, never published.
 ++  proactive-sid  '~proactive'
+++  review-timeout  'The review timed out.'
 ::  A conversation may already have this name when the desk upgrades.
 ++  review-session
   |=  sid=session-id:h
@@ -3010,14 +3012,8 @@
   ^-  (quip card _state)
   =/  pending  pending.proactivity
   ?:  &(?=(^ pending) (gth (add at.u.pending ~m10) now.bowl))  `state
-  =.  pending.proactivity  ~
-  =^  told  state
-    ?~  pending  `state
-    (proactive-decided [now.bowl %failed wording.u.pending ~ 'The review timed out.' 0] [[0 0] 0] ~)
-  =^  stopped  state
-    ?.  running.proactivity  `state
-    (cancel-turn proactive-sid)
-  [(weld told stopped) state]
+  ?.  running.proactivity  `state
+  (cancel-turn proactive-sid review-timeout)
 ::  Skips and reviews are counted, and told to the log sink without any
 ::  message text, task ID or session name.
 ++  proactive-skip
@@ -3026,7 +3022,7 @@
   :-  ~[(tell:observe bowl proactive-sid %info 'harness.proactive.skipped' ~[['reason' %s reason]])]
   state(skips.counts.proactivity (bump:pa skips.counts.proactivity reason))
 ++  proactive-decided
-  |=  [=decision:pv spent=[=usage:h calls=@ud] holds=(list hold:pv)]
+  |=  [=decision:pv work=review-work holds=(list hold:pv) delivery=(unit @) reason=@tas]
   ^-  (quip card _state)
   =.  proactivity
     (record:pa proactivity decision ?:(?=(?(%selected %quiet) outcome.decision) `holds ~))
@@ -3038,17 +3034,30 @@
     %-  silt
     %+  turn  items
     |=(item=@t (crip (scag (fall (find ":" (trip item)) 0) (trip item))))
-  :_  state
-  :~  %:  tell:observe  bowl  proactive-sid  %info  'harness.proactive.reviewed'
-          :~  ['outcome' %s outcome.decision]
-              ['wording' %s (scot %uv wording.decision)]
-              ['prompt_tokens' (numb:enjs:format prompt.usage.spent)]
-              ['completion_tokens' (numb:enjs:format completion.usage.spent)]
-              ['tool_calls' (numb:enjs:format calls.spent)]
-              ['cited' %a (turn cited |=(kind=@t s+kind))]
-          ==
-      ==
-  ==
+  :-  ~[(proactive-reviewed outcome.decision reason work cited delivery)]
+  state
+++  proactive-discard
+  |=  [reason=@tas work=review-work]
+  ^-  (quip card _state)
+  :-  ~[(proactive-reviewed %discarded reason work ~ ~)]
+  state(decisions.counts.proactivity (bump:pa decisions.counts.proactivity %discarded))
+++  proactive-reviewed
+  |=  [outcome=@tas reason=@tas work=review-work cited=(list @t) delivery=(unit @)]
+  ^-  card
+  =/  data=(list (pair @t json))
+    :~  (trace-field:observe id.work)
+        ['trigger' %s %proactive]
+        ['duration_ms' (elapsed:observe at.work now.bowl)]
+        ['outcome' %s outcome]
+        ['wording' %s (scot %uv wording.work)]
+        ['prompt_tokens' (numb:enjs:format prompt.usage.work)]
+        ['completion_tokens' (numb:enjs:format completion.usage.work)]
+        ['tool_calls' (numb:enjs:format calls.work)]
+        ['cited' %a (turn cited |=(kind=@t s+kind))]
+    ==
+  =?  data  !=(%$ reason)  [['reason' %s reason] data]
+  =?  data  ?=(^ delivery)  [['delivery_trace_id' q:(trace-field:observe u.delivery)] data]
+  (tell:observe bowl proactive-sid %info 'harness.proactive.reviewed' data)
 ::  The packet's evidence, read in this event: the owner's DM and its
 ::  outstanding sends, the facts their DM sees, tasks with an origin, and
 ::  the waiting posts the owner may still read. A post that cannot be read
@@ -3125,7 +3134,10 @@
         (sham wording.proactivity)  now.bowl
     ==
   =.  running.proactivity  &
-  (drive-put proactive-sid review)
+  =/  run  (need (trace-resolver proactive-sid log.review))
+  =^  driven  state  (drive-put proactive-sid review)
+  :-  (weld (stage:observe bowl proactive-sid run 'admitted' 1 id.run ~) driven)
+  state
 ::  The review's turn has ended, and its conversation goes with it: what is
 ::  kept is the decision. A turn whose review was withdrawn decides nothing.
 ++  proactive-settled
@@ -3141,11 +3153,13 @@
     %+  roll  log.u.session
     |=  [=event:h sum=[=usage:h calls=@ud]]
     ?:  ?=(%tool-completed -.event)  sum(calls +(calls.sum))
-    ?.  ?=(%llm-completed -.event)  sum
-    %=  sum
-      prompt.usage  (add prompt.usage.sum prompt.usage.event)
-      completion.usage  (add completion.usage.sum completion.usage.event)
-    ==
+    sum(usage (add-usage:hl usage.sum (event-usage:token-ledger event)))
+  =/  run  (need (trace-resolver sid log.u.session))
+  =/  pending  pending.proactivity
+  =/  wording=@uvH
+    ?^  pending  wording.u.pending
+    (sham system.config:(play:hl log.u.session))
+  =/  work=review-work  [id.run at.run wording spent]
   =:  sessions  (~(del by sessions) sid)
       running.proactivity  |
       next.proactivity  (max next.proactivity next-req.u.session)
@@ -3157,18 +3171,19 @@
       buffered.dreaming.maintenance  (~(del by buffered.dreaming.maintenance.knowledge) sid)
     ==
   =/  kick=card  [%give %kick ~[`path`[%session `@ta`sid ~]] ~]
-  =/  pending  pending.proactivity
-  ?~  pending  [~[kick] state]
   =.  pending.proactivity  ~
   =^  told  state
-    ?:  ?=(%reply -.u.result)  (proactive-answer u.pending body.u.result spent)
+    ?~  pending  (proactive-discard %withdrawn work)
+    ?:  ?=(%reply -.u.result)  (proactive-answer u.pending body.u.result work)
+    ?:  &(?=(%cancelled -.u.result) =(review-timeout reason.u.result))
+      (proactive-decided [now.bowl %failed wording ~ review-timeout 0] work ~ ~ %timeout)
     =/  why=@t
       ?-  -.u.result
         %silent  'The review gave no answer.'
         %cancelled  'The review was cancelled.'
         %failure  (cat 3 'The review failed: ' (clip:ht reason.u.result 256))
       ==
-    (proactive-decided [now.bowl %failed wording.u.pending ~ why 0] spent ~)
+    (proactive-decided [now.bowl %failed wording ~ why 0] work ~ ~ -.u.result)
   [[kick told] state]
 ::  An answer is accepted only while proactivity is on, the wording and the
 ::  owner are still the ones the review ran for, and the evidence is what it
@@ -3178,32 +3193,32 @@
 ::  An invalid answer leaves the last review standing, so a task that
 ::  changed since then is still shown to the next one.
 ++  proactive-answer
-  |=  [pending=pending:pv body=@t spent=[=usage:h calls=@ud]]
+  |=  [pending=pending:pv body=@t work=review-work]
   ^-  (quip card _state)
   ?.  ?&  on.proactivity
           =((sham wording.proactivity) wording.pending)
           =((mole |.(owner:~(. peer-trust bowl))) ``owner.pending)
       ==
-    (proactive-skip %dropped)
+    (proactive-discard %dropped work)
   =^  read  state  proactive-read
-  ?.  &(?=(^ read) =(hash.built.u.read hash.pending))  (proactive-skip %changed)
+  ?.  &(?=(^ read) =(hash.built.u.read hash.pending))  (proactive-discard %changed work)
   =/  reply  (decide:pa body ids.pending now.bowl)
   ?:  ?=(%| -.reply)
-    (proactive-decided [now.bowl %invalid wording.pending ~ p.reply 0] spent ~)
+    (proactive-decided [now.bowl %invalid wording.pending ~ p.reply 0] work ~ ~ %$)
   ::  The message is handed to the hand ledger before the decision is
   ::  recorded, so one the ledger refuses is a failed review.
-  =/  sent=[result=(each json @t) cards=(list card) new=_state]
+  =/  sent=[result=(each (unit @) @t) cards=(list card) new=_state]
     ?~  select.p.reply  [[%& ~] ~ state]
     (proactive-send sid.u.read text.u.select.p.reply)
   =.  state  new.sent
   ?:  ?=(%| -.result.sent)
     =/  why  (cat 3 'The message could not be sent: ' p.result.sent)
-    (proactive-decided [now.bowl %failed wording.pending ~ why 0] spent ~)
+    (proactive-decided [now.bowl %failed wording.pending ~ why 0] work ~ ~ %delivery)
   =/  =decision:pv
     :*  now.bowl  ?~(select.p.reply %quiet %selected)  wording.pending
         select.p.reply  reason.p.reply  dropped.p.reply
     ==
-  =^  told  state  (proactive-decided decision spent holds.p.reply)
+  =^  told  state  (proactive-decided decision work holds.p.reply p.result.sent %$)
   =.  reviewed.proactivity  `[hash.built.u.read now.bowl]
   =^  next  state  proactive-read
   =?  reviewed.proactivity  ?=(^ next)  `[hash.built.u.next now.bowl]
@@ -3228,13 +3243,16 @@
 ::  turn runs.
 ++  proactive-send
   |=  [sid=session-id:h text=@t]
-  ^-  [result=(each json @t) cards=(list card) new=_state]
+  ^-  [result=(each (unit @) @t) cards=(list card) new=_state]
   =/  binding  (proactive-binding sid)
   ?~  binding  [[%| 'The DM with the owner is not connected.'] ~ state]
-  %-  hand-call
-  :*  %notify  u.binding  (cat 3 'proactive/' (scot %da now.bowl))
-      (scot %p (need owner.proactivity))  text
-  ==
+  =/  event  (cat 3 'proactive/' (scot %da now.bowl))
+  =/  [result=(each json @t) cards=(list card) new=_state]
+    (hand-call [%notify u.binding event (scot %p (need owner.proactivity)) text])
+  ?:  ?=(%| -.result)  [result cards new]
+  =/  input  (input-id:hd u.binding event)
+  =/  at  at:(~(got by observations.hands.new) input)
+  [[%& `(run-key:observe our.bowl sid input at)] cards new]
 ++  memory-view
   |=  [sid=session-id:h view=view:h]
   ^-  view:h
@@ -5325,7 +5343,7 @@
   =:  hands  db.cancelled
       hand-index  index.cancelled
     ==
-  (cancel-turn sid.action)
+  (cancel-turn sid.action 'cancelled by client')
 ::  One speaker's stop or revocation: their running turn, the subagents it
 ::  started, and their waiting inputs. Other speakers' work, timers and
 ::  configuration stay.
@@ -5339,13 +5357,13 @@
       hand-index  index.cancelled
     ==
   ?.  =(`actor (hand-speaker sid))  `state
-  (cancel-turn sid)
+  (cancel-turn sid 'cancelled by client')
 ::  Waiting inputs are the caller's to cancel first; settling pumps the next.
 ::  The turn's subagents end with it, so none is left working for a later
 ::  turn, whoever speaks in it.
 ::
 ++  cancel-turn
-  |=  sid=session-id:h
+  |=  [sid=session-id:h reason=@t]
   ^-  (quip card _state)
   =/  session  (need-session sid)
   =/  view  (replay log.session)
@@ -5378,7 +5396,7 @@
     ==
   =/  request=(unit @ud)  ?~(pending.view ~ `req.u.pending.view)
   =/  =event:h
-    [%cancelled request wait.view 'cancelled by client']
+    [%cancelled request wait.view reason]
   =.  streams
     %-  ~(gas by *(map [session-id:h @ud] stream-progress))
     (skip ~(tap by streams) |=([[s=session-id:h @ud] stream-progress] =(s sid)))
@@ -5400,6 +5418,7 @@
   ::  then find no waiter. Forks are independent copies and remain intact.
   =/  sid  sid.action
   ?.  (~(has by sessions) sid)  `state
+  =/  review=?  (review-session sid)
   ::  Stop work before dropping history. Hand receipts outlive the view;
   ::  deletion never retries or pretends to recall an external send.
   =^  stopped  state
@@ -5462,7 +5481,8 @@
     %-  ~(gas by *(map [session-id:h @ud] stream-progress))
     (skip ~(tap by streams) |=([[s=session-id:h @ud] stream-progress] =(s sid)))
   =?  proactivity  (review-session sid)  proactivity(running |, pending ~)
-  =.  trace-clocks  (~(del by trace-clocks) sid)
+  ::  The review's cancellation fact still needs its clock to close the span.
+  =?  trace-clocks  !review  (~(del by trace-clocks) sid)
   =.  sessions  (~(del by sessions) sid)
   ::  End the pending ACP request and close session subscriptions.
   =/  prompt  (~(get by acp-prompts) sid)
@@ -5475,7 +5495,12 @@
   (snoc cards [%give %kick ~[`path`[%session `@ta`sid ~]] ~])
 ::
 ++  trace-resolver
-  (resolver-for:observe bowl hands trace-clocks)
+  ^-  resolver:observe
+  |=  [sid=@t log=(list event:h)]
+  =/  run  ((resolver-for:observe bowl hands trace-clocks) sid log)
+  ?~  run  ~
+  ?.  (review-session sid)  run
+  `u.run(trigger %proactive)
 ++  action-retry
   |=  action=action:h
   ^-  (quip card _state)
