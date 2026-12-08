@@ -29,8 +29,19 @@ describe('tab bar pins', () => {
     expect(withTabBarPin(['a', 'b'], 'c', 2, 'a')).toEqual(['c', 'b']);
   });
 
-  test('pins beyond the shown slots give way', () => {
-    expect(withTabBarPin(['a', 'b', 'c'], 'd', 2, 'b')).toEqual(['a', 'd']);
+  test('keeps pins past the shown slots', () => {
+    expect(withTabBarPin(['a', 'b', 'c'], 'd', 2, 'b')).toEqual([
+      'a',
+      'd',
+      'c',
+    ]);
+    expect(withTabBarPin(['a', 'b'], 'c', 1, 'a')).toEqual(['c', 'b']);
+    expect(withoutTabBarPin(['a', 'b'], 'a')).toEqual(['b']);
+  });
+
+  test('a hidden pin moves into a free slot', () => {
+    expect(withTabBarPin(['a', 'b', 'c'], 'c', 3)).toEqual(['a', 'b', 'c']);
+    expect(withTabBarPin(['a', 'b'], 'b', 1, 'a')).toEqual(['b']);
   });
 
   test('unpins', () => {

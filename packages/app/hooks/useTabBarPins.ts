@@ -101,10 +101,12 @@ export function useTabBarPinToggle(
   id: string | undefined,
   { title }: { title: string }
 ): { title: string; action: () => void } | null {
-  const { data: pins } = store.useTabBarPins();
+  const { data } = store.useTabBarPins();
   const botDm = useBotDmTab();
   const slots = logic.getTabBarPinSlots(botDm.enabled);
-  const shown = useMemo(() => (pins ?? []).slice(0, slots), [pins, slots]);
+  // Changes go to the whole saved list, so pins past the shown slots survive.
+  const pins = useMemo(() => data ?? [], [data]);
+  const shown = useMemo(() => pins.slice(0, slots), [pins, slots]);
   const isPinned = !!id && shown.includes(id);
 
   const save = useCallback(async (next: string[]) => {
@@ -119,7 +121,7 @@ export function useTabBarPinToggle(
       return;
     }
     try {
-      await save(logic.withTabBarPin(shown, id, slots));
+      await save(logic.withTabBarPin(pins, id, slots));
     } catch (error) {
       if (!(error instanceof logic.TabBarFullError)) {
         throw error;
@@ -128,7 +130,7 @@ export function useTabBarPinToggle(
       const replaceButtons = shown.map((pin, index) => ({
         text: titles[index],
         onPress: () => {
-          void save(logic.withTabBarPin(shown, id, slots, pin));
+          void save(logic.withTabBarPin(pins, id, slots, pin));
         },
       }));
       // Android shows at most three buttons, so with three pins Cancel would
@@ -144,7 +146,7 @@ export function useTabBarPinToggle(
         { cancelable: true }
       );
     }
-  }, [id, save, shown, slots, title]);
+  }, [id, pins, save, shown, slots, title]);
 
   return useMemo(() => {
     if (!id || Platform.OS === 'web') {
@@ -153,10 +155,10 @@ export function useTabBarPinToggle(
     return isPinned
       ? {
           title: 'Remove from tab bar',
-          action: () => void save(logic.withoutTabBarPin(shown, id)),
+          action: () => void save(logic.withoutTabBarPin(pins, id)),
         }
       : { title: 'Add to tab bar', action: () => void add() };
-  }, [add, id, isPinned, save, shown]);
+  }, [add, id, isPinned, pins, save]);
 }
 
 async function getPinTitle(id: string) {
