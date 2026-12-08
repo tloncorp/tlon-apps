@@ -328,6 +328,25 @@
   %+  ex-equal
     !>(?>(?=(%checkpoint-completed -.i.checkpoint) summary.i.checkpoint))
   !>('Provision privately.')
+++  test-a-review-compacts-without-capturing-shared-memory
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  initial  compaction-fixture
+  =/  sid=@t  '~proactive'
+  =.  sessions.initial  (my ~[[sid (~(got by sessions.initial) 'first')]])
+  =.  running.proactivity.initial  &
+  ;<  ~  bind:m  (setup initial)
+  ;<  started=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%compact sid]))
+  =/  request  (snag 0 (requests started))
+  ;<  dispatched=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    (ex-equal !>(compactions.maintenance.knowledge.dispatched) !>(~))
+  ;<  *  bind:m  (do-reply wire.request (compact-answer compact-facts))
+  ;<  after=current-state  bind:m  get-state
+  (ex-equal !>(records.knowledge.after) !>(records.knowledge.initial))
+::
 ++  test-compaction-captures-original-evidence-in-one-request-with-dreaming-off
   (eval-mare (compact-case 'on' compact-facts 1))
 ++  test-invalid-memory-proposals-do-not-discard-a-valid-checkpoint

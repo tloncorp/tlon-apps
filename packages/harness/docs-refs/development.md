@@ -386,6 +386,15 @@ node tests-js/turn-tracing.mjs http://127.0.0.1:9090 zod.cookie
 node tests-js/run-health.mjs http://127.0.0.1:9090 zod.cookie http://127.0.0.1:9091 nec.cookie zod
 ```
 
+With that exporter configured on the JS test ship, the proactivity fixture
+can also query Loki and Tempo. Run each case in its own time window:
+
+```sh
+for outcome in selected discarded skipped; do
+  PROACTIVE_TRACE_OUTCOME="$outcome" just test-js '^proactivity-conformance$' || exit 1
+done
+```
+
 The tracing fixture follows repeated ACP prompts from Loki to distinct Tempo
 traces. It also checks HTTP 402 and 429 responses, two rejected calculations in
 one tool batch and an asynchronous HTTP tool call. The native
@@ -439,6 +448,9 @@ node fixtures/observability/dashboard.mjs |
 
 The dashboard groups settled interactive turns by result and scheduled model
 prompts by hashed schedule identity. Literal reminders have no model execution.
+Owner proactivity reviews have their own outcome and delivery panels. The
+review trace ends when the model turn settles. A selected review’s
+`delivery_trace_id` joins it to the hand ledger’s receipt for the DM.
 Duration includes queue time between admission and settlement. Delivery
 requests and receipts are Loki records with the turn's trace ID. The root
 span in Tempo ends at execution settlement. Intentional silence requests
