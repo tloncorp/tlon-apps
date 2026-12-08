@@ -1374,7 +1374,10 @@ approval commands above, with these differences.
   heard unmentioned in a channel the bot or the owner hosts, one not answering
   `all`, ends that channel's conversations' running work as a rule change
   does; a switch change also moves every channel's admission cutoff, as a
-  change of the default response does. A post heard only this way never waits for room: when its
+  change of the default response does. In an `off` channel, a change of
+  whether the bot or an owner hosts it, such as turning sibling moon owners
+  off for a channel a sibling moon hosts, ends its running work too,
+  whatever the switch and mute say. A post heard only this way never waits for room: when its
   conversation, the admission queue or the hand ledger is full, its
   conversation has a deferred backlog, or its conversation's first route is
   still being set up, it is dropped and Activity reading moves on.
@@ -1530,7 +1533,8 @@ rule affects that channel's routes, not DMs; a rule that matches the
 channel's current value changes nothing. Turning owner-listen on or off, or
 muting or unmuting a channel, affects the routes of each channel the bot or
 the owner hosts whose response is not `all` and where it changes whether the
-owner is heard without a mention. Changing an actor's role or
+owner is heard without a mention, and so does a change of whether the bot or
+an owner hosts a channel whose response is `off`. Changing an actor's role or
 effective grants retires that actor's DM route; in a channel it keeps the route
 and binding, and cancels only that actor's running and queued work there.
 Grant order alone is not a revocation. Disabling Tlon affects every route.

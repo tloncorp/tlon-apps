@@ -202,6 +202,35 @@
       (expect-eq !>(~[| | | |]) !>((changed ~lux ruled)))
       (expect-eq !>(~[| | | |]) !>((changed ~nec ruled)))
   ==
+::  In an %off channel the owner's mention is answered only where the bot
+::  or an owner hosts it, so turning sibling moon owners off or on is a
+::  change in a muted %off channel a sibling moon hosts. It is none in a
+::  muted %mentions channel there, where the owner needs a mention either
+::  way, nor in an %off channel another ship hosts.
+::
+++  test-a-host-change-is-a-change-in-an-off-channel-only
+  =/  policy  policy
+  =/  sibling=@p  `@p`0x2.0000.0000
+  =/  without  |=(who=@p =(~lux who))
+  =/  with  |=(who=@p |(=(~lux who) =(sibling who)))
+  =/  changed
+    |=  [host=@p =response:t]
+    =/  nest  [%chat host %test]
+    =/  ruled  policy(channels (my ~[[nest [response |]]]), muted (silt ~[nest]))
+    =/  lane=lane:t  [[%channel nest ~] 7 ~[%web]]
+    =/  cut
+      |=  =owners:c
+      (~(has by (channel-cutoffs:c owners ruled ruled ~ ~2026.9.2)) nest)
+    :~  (affected:c [~zod with without] ruled ruled lane)
+        (affected:c [~zod without with] ruled ruled lane)
+        (cut [~zod with without])
+        (cut [~zod without with])
+    ==
+  ;:  weld
+      (expect-eq !>(~[& & & &]) !>((changed sibling %off)))
+      (expect-eq !>(~[| | | |]) !>((changed sibling %mentions)))
+      (expect-eq !>(~[| | | |]) !>((changed ~nec %off)))
+  ==
 ::  A channel answering %all, by its rule or the default, admits the owner
 ::  by that, so neither the switch nor its mute changes it.
 ::

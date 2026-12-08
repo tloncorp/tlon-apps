@@ -224,13 +224,20 @@
 ::  A channel changes when its effective rule does, or when whether the
 ::  owner is heard there unmentioned does: the switch or the channel's mute,
 ::  where the bot or an owner hosts it. A channel answering %all admits the
-::  owner by its rule either way.
+::  owner by its rule either way. An %off channel answers the owner's
+::  mention only where it is hosted, so a change of host there is a change
+::  whatever the switch and mute say.
 ::
 ++  channel-changed
   |=  [=owners before=policy:t after=policy:t nest=nest:c]
   ^-  ?
   =/  rule  (channel-rule:p after nest)
   ?:  !=((channel-rule:p before nest) rule)  &
+  ?:  ?&  =(%off response.rule)
+          ?!  .=  (hosted:p our.owners nest before.owners)
+          (hosted:p our.owners nest after.owners)
+      ==
+    &
   ?&  !=(%all response.rule)
       ?!  .=  (owner-channel:p our.owners before nest before.owners)
       (owner-channel:p our.owners after nest after.owners)
