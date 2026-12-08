@@ -89,7 +89,13 @@ export const ChatList = React.memo(function ChatListComponent({
     () => buildChatListFlashListProps({ data: rest, disableScrollAnchoring }),
     [rest, disableScrollAnchoring]
   );
-  const listItems: ChatListItemData[] = flashListProps.data;
+  // A search that misses still has its section's header; count only chats,
+  // so the empty content shows rather than a header over nothing.
+  const showEmpty =
+    !!emptyContent &&
+    pinned.length === 0 &&
+    !flashListProps.data.some((item) => !isSectionHeader(item));
+  const listItems: ChatListItemData[] = showEmpty ? [] : flashListProps.data;
 
   const { open } = useChatOptions();
   const handleLongPress = useCallback(
@@ -278,6 +284,7 @@ export const ChatList = React.memo(function ChatListComponent({
           : undefined
       }
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode={hasSearch ? 'on-drag' : undefined}
       onLoad={handleLoad}
       testID={scrollerTestID}
       maintainVisibleContentPosition={
