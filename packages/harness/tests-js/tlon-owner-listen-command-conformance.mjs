@@ -1,0 +1,98 @@
+// The owner turns owner-listen off and on from its DM with the bot, on three real
+// ships: the bot, the peer as its owner and host of TEST_NEST and of a second channel
+// in its group, and the guest, unused. With `/owner-listen all off` the owner's
+// unmentioned post in TEST_NEST is not heard, while its mention is; with
+// `/owner-listen all on` it is heard again; with `/owner-listen <TEST_NEST> off` it is
+// not heard in TEST_NEST but is in the second channel. Each command is answered in the
+// DM, the saved setting is read back from harness/tlon, and no command reaches the
+// model. The owner's mentioned /owner-listen in TEST_NEST only gets a pointer to the DM
+// there. Restores policy and defaults. Leaves the fixture messages and the replies.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { approvalShips } from './lib/approval-ships.mjs'
+
+const marker = `listen-${randomUUID().slice(0, 8)}`
+const t = await approvalShips(marker)
+const { bot, peer: owner, nest, until, status } = t
+const sentText = (label) => `${marker}-${label}`
+const group = `${owner.ship}/harness-tests`
+const otherName = 'harness-tests-listen'
+const other = `chat/${owner.ship}/${otherName}`
+// An owner's post in .where, mentioning the bot or not.
+const post = (where, text, mention) => t.poke(owner, 'channels', 'channel-action-1', { channel: { nest: where, action: { post: { add: {
+  content: [{ inline: [...(mention ? [{ ship: bot.ship }, ' '] : []), text] }], author: owner.ship, sent: Date.now(), kind: '/chat', meta: null, blob: null,
+} } } } })
+// The owner's command in its DM with the bot, and the bot's reply there.
+async function command(text, reply) {
+  const start = t.da(Date.now())
+  await t.dm(owner, bot, text)
+  await until(`the owner's ${text} is answered in its DM`, async () => (await t.dmFromBot(owner, start))
+    .some((found) => t.words(found) === reply))
+  assert.ok(!t.seen(text), `the owner's ${text} reached the model`)
+}
+// Whether the bot admitted .step's post as a turn's input. A turn's reference repeats
+// earlier posts, heard or not, but is not journaled, so only heard posts are found.
+async function admitted(step) {
+  for (const sid of (await status()).sessions) {
+    const events = await t.scry(bot, `harness/events/${sid}`)
+    if (events?.some((e) => e.type === 'input' && e.source?.kind === 'hand' && JSON.stringify(e.item).includes(sentText(step)))) return true
+  }
+  return false
+}
+// An owner's unmentioned post in .where is not heard: its mention after it is, and the
+// post itself never is.
+async function unheard(label, where, step) {
+  await post(where, sentText(step), false)
+  await post(where, sentText(`mention-${step}`), true)
+  await until(`${label}: the owner's later mention is heard`, () => admitted(`mention-${step}`))
+  assert.ok(!await admitted(step), `${label}: the unmentioned post was heard`)
+  console.log(`PASS ${label}`)
+}
+async function heard(label, where, step) {
+  await post(where, sentText(step), false)
+  await until(label, () => admitted(step))
+}
+
+try {
+  await t.start()
+  const hosted = async () => (await t.scry(owner, 'groups/v2/groups'))[group]
+  if (!(await hosted())?.channels?.[other]) {
+    await t.poke(owner, 'channels', 'channel-action-2', { create: {
+      kind: 'chat', name: otherName, group, title: 'Harness owner-listen tests', description: '', meta: null, readers: [], writers: [],
+    } })
+    await until('the second channel is created', async () => (await hosted())?.channels?.[other])
+  }
+  const joined = async () => Object.hasOwn(await t.scry(bot, 'channels/v4/channels'), other)
+  if (!await joined()) {
+    await t.poke(bot, 'channels', 'channel-action-2', { channel: { nest: other, action: { join: group } } })
+    await until('the bot joins the second channel', joined)
+  }
+  await t.client.call('harness/tlon/configure', {
+    enabled: true, owner: owner.ship, response: 'mentions', allowed: [], channels: [], trusted: [],
+    dmGrants: [], channelGrants: [], ownerListen: true, ownerListenMuted: [],
+  })
+
+  const inChannel = t.da(Date.now())
+  await post(nest, '/owner-listen all off', true)
+  await until('the owner\'s /owner-listen in a channel gets a pointer to the DM there', async () => (await t.channelFromBot(inChannel))
+    .some((found) => t.words(found) === 'Send /owner-listen in a DM with me.'))
+  assert.equal((await status()).policy.ownerListen, true, 'the channel\'s /owner-listen changed the switch')
+  assert.ok(!t.seen('/owner-listen all off'), 'the channel\'s /owner-listen reached the model')
+  assert.ok(!(await t.channelFromBot(inChannel)).some((found) => t.words(found).startsWith('Unknown command')), 'the head answered the channel\'s /owner-listen')
+
+  await command('/owner-listen all off', 'Global owner-listen is now off.')
+  assert.deepEqual([(await status()).policy.ownerListen, (await status()).policy.ownerListenMuted], [false, []])
+  await unheard('with owner-listen all off, the owner\'s unmentioned post is not heard', nest, 'off1')
+
+  await command('/owner-listen all on', 'Global owner-listen is now on.')
+  assert.equal((await status()).policy.ownerListen, true)
+  await heard('with owner-listen all on, the owner\'s unmentioned post is heard', nest, 'on1')
+
+  await command(`/owner-listen ${nest} off`, `Owner-listen is off in ${nest}.`)
+  const muted = (await status()).policy
+  assert.deepEqual([muted.ownerListen, muted.ownerListenMuted], [true, [nest]])
+  await heard('with one channel muted, the owner is heard in another', other, 'other1')
+  await unheard('in the muted channel the owner\'s unmentioned post is not heard', nest, 'muted1')
+} finally {
+  await t.stop()
+}
