@@ -293,6 +293,8 @@ export interface ProjectPanelProps {
   botId?: string;
   canEditInstructions: boolean;
   showContextLens: boolean;
+  /** The conversation underneath, when it can be searched. */
+  searchChannel?: db.Channel | null;
   onPressInfo: () => void;
   onPressChannel: (channel: db.Channel) => void;
   onPressJoin: (channel: db.Channel) => void;
@@ -301,6 +303,7 @@ export interface ProjectPanelProps {
   onPressJoinRequests: () => void;
   onPressInstructions: () => void;
   onPressContextLens: () => void;
+  onPressSearch?: () => void;
 }
 
 export function ProjectPanel({
@@ -314,6 +317,7 @@ export function ProjectPanel({
   botId,
   canEditInstructions,
   showContextLens,
+  searchChannel,
   onPressInfo,
   onPressChannel,
   onPressJoin,
@@ -322,6 +326,7 @@ export function ProjectPanel({
   onPressJoinRequests,
   onPressInstructions,
   onPressContextLens,
+  onPressSearch,
 }: ProjectPanelProps) {
   const insets = useSafeAreaInsets();
   const title = useGroupTitle(group);
@@ -429,6 +434,19 @@ export function ProjectPanel({
             group={group}
             onViewRequests={onPressJoinRequests}
           />
+          {searchChannel && onPressSearch ? (
+            // Search lives here rather than in the header, which then has room
+            // for the workspace's full name.
+            <PanelSearchRow
+              channel={searchChannel}
+              workspaceTitle={
+                searchChannel.id === mainChat?.id
+                  ? (title ?? undefined)
+                  : undefined
+              }
+              onPress={onPressSearch}
+            />
+          ) : null}
           {mainChat ? renderChannel(mainChat) : null}
           {sections.map((section) => (
             <Fragment key={section.id}>
@@ -634,6 +652,29 @@ function PanelRow({
       </Text>
       {end}
     </Pressable>
+  );
+}
+
+function PanelSearchRow({
+  channel,
+  workspaceTitle,
+  onPress,
+}: {
+  channel: db.Channel;
+  /** The main chat is searched under the workspace's name. */
+  workspaceTitle?: string;
+  onPress: () => void;
+}) {
+  const channelTitle = useChannelTitle(channel) ?? '';
+  return (
+    <View style={styles.row}>
+      <PanelRow
+        icon="Search"
+        title={`Search ${workspaceTitle ?? channelTitle}`}
+        onPress={onPress}
+        testID="ProjectPanelSearch"
+      />
+    </View>
   );
 }
 

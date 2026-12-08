@@ -1,4 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { isChatChannel } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
@@ -192,6 +193,9 @@ function ProjectPanelContent({
   const handlePressContextLens = useCallback(() => {
     close(() => navigation.replace('ContextLensRuns', { channelId }));
   }, [channelId, close, navigation]);
+  const handlePressSearch = useCallback(() => {
+    close(() => navigation.replace('ChannelSearch', { channelId, groupId }));
+  }, [channelId, close, groupId, navigation]);
 
   const handlePressJoin = useCallback(
     (channel: db.Channel) => {
@@ -250,6 +254,12 @@ function ProjectPanelContent({
         botId={botId}
         canEditInstructions={supportsInstructions}
         showContextLens={contextLensAvailable}
+        searchChannel={
+          currentChannel && isChatChannel(currentChannel)
+            ? currentChannel
+            : null
+        }
+        onPressSearch={handlePressSearch}
         onPressInfo={handlePressInfo}
         onPressChannel={handlePressChannel}
         onPressJoin={handlePressJoin}

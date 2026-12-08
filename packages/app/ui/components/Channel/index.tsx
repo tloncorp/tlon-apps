@@ -1117,7 +1117,8 @@ export function Channel({
                             }
                             contextLensActive={contextLensActive}
                             showSpinner={showHeaderLoading}
-                            showSearchButton={isChatChannel}
+                            // A workspace's panel has the search row.
+                            showSearchButton={isChatChannel && !project?.panel}
                           />
                         )}
                         {showOnboardingBackTooltip && inView ? (
