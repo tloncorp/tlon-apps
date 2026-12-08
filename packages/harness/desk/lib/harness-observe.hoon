@@ -1,5 +1,6 @@
 ::  Sparse operational events through the ship's existing Groups log sink.
 ::  Completed turn spans use the timestamp in the most recent admission.
+::  The head counts the current turn's answers once per record it emits.
 /-  h=harness, l=logs, hh=harness-hand
 /+  logs, failure=harness-failure, admin=harness-admin, hp=harness-provider,
     hl=harness, ht=harness-tools, j=harness-workspace-json, hd=harness-hand
@@ -9,7 +10,12 @@
   ^-  (unit [level=volume:l name=@t data=log-data:l])
   ?+  -.event  ~
       %llm-completed
-    ?.  =(%stop stop.event)  ~
+    ::  An answer cut off at its output limit with no call settles the turn
+    ::  as a clean stop does; one with calls continues it.
+    ?.  ?|  =(%stop stop.event)
+            &(=(%length stop.event) ?=([%assistant * ~] item.event))
+        ==
+      ~
     ::  Usage belongs to this final request, not the preceding tool rounds.
     :-  ~
     :*  %info
@@ -17,6 +23,7 @@
         :~  ['request' (numb:enjs:format req.event)]
             ['prompt_tokens' (numb:enjs:format prompt.usage.event)]
             ['completion_tokens' (numb:enjs:format completion.usage.event)]
+            ['stop' %s stop.event]
         ==
     ==
       %llm-failed
@@ -59,16 +66,30 @@
   ::  Session names can contain user text; only a correlation hash leaves.
   =.  data  [['session' %s (scot %uv (sham sid))] data]
   (local-log bowl level name data)
+::  +progress: what every conversation record carries about its turn: model
+::  answers since the latest admitted input, whether they passed the step
+::  limit, and whether the conversation is a schedule's run.
+::
+++  progress
+  |=  [steps=@ud at-limit=? scheduled=?]
+  ^-  log-data:l
+  :~  ['steps' (numb:enjs:format steps)]
+      ['at_limit' %b at-limit]
+      ['scheduled' %b scheduled]
+  ==
+::  .facts is forced only for an event that is recorded, since it reads the
+::  log and the schedules.
+::
 ++  event
-  |=  [=bowl:gall sid=@t event=event:h log=(list event:h) resolve=resolver]
+  |=  $:  =bowl:gall  sid=@t  event=event:h  log=(list event:h)  resolve=resolver
+          facts=(trap [steps=@ud at-limit=? scheduled=?])
+      ==
   ^-  (list card:agent:gall)
   =/  entry  (summary event)
   ?~  entry  ~
-  =/  plain  |.(~[(tell bowl sid level.u.entry name.u.entry data.u.entry)])
-  ?.  ?=([%llm-completed @ %stop *] event)  $:plain
-  =/  run  (resolve sid log)
-  ?~  run  $:plain
-  =/  data  [(trace-field id.u.run) data.u.entry]
+  =/  data  (weld data.u.entry (progress $:facts))
+  =/  run  ?.(?=(%llm-completed -.event) ~ (resolve sid log))
+  =?  data  ?=(^ run)  [(trace-field id.u.run) data]
   ~[(tell bowl sid level.u.entry name.u.entry data)]
 ++  run-key
   |=  [our=@p sid=@t id=input-id:h at=@da]
