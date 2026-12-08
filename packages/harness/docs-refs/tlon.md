@@ -2386,7 +2386,7 @@ after `/owner-listen all off` and is after `all on`, and that `<nest> off`
 mutes that channel while another the owner hosts still hears it, and that
 the owner's mentioned `/owner-listen all off` in the channel gets the pointer
 there and nothing else before the answer to its next mention, changes
-nothing and reaches no model.
+nothing and starts no turn.
 `tests-js/tlon-approval-commands-revoke-conformance.mjs` checks
 on the same three ships that the owner's `/revoke` in its DM takes a guest's
 settings grant in the channel and is answered in the DM, without reaching

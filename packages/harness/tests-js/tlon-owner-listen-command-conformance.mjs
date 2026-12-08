@@ -4,9 +4,10 @@
 // unmentioned post in TEST_NEST is not heard, while its mention is; with
 // `/owner-listen all on` it is heard again; with `/owner-listen <TEST_NEST> off` it is
 // not heard in TEST_NEST but is in the second channel. Each command is answered in the
-// DM, the saved setting is read back from harness/tlon, and no command reaches the
-// model. Last, the owner's mentioned /owner-listen in TEST_NEST gets only a pointer to
-// the DM there, before the answer to its next mention, and changes nothing. Restores policy and defaults. Leaves the fixture messages and the replies.
+// DM, the saved setting is read back from harness/tlon, and no command starts a turn.
+// Last, the owner's mentioned /owner-listen in TEST_NEST gets only a pointer to the DM
+// there, before the answer to its next mention, and changes nothing. Restores policy
+// and defaults. Leaves the fixture messages and the replies.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { approvalShips } from './lib/approval-ships.mjs'
@@ -28,17 +29,18 @@ async function command(text, reply) {
   await t.dm(owner, bot, text)
   await until(`the owner's ${text} is answered in its DM`, async () => (await t.dmFromBot(owner, start))
     .some((found) => t.words(found) === reply))
-  assert.ok(!t.seen(text), `the owner's ${text} reached the model`)
+  assert.ok(!await journaled(text), `the owner's ${text} started a turn`)
 }
-// Whether the bot admitted .step's post as a turn's input. A turn's reference repeats
-// earlier posts, heard or not, but is not journaled, so only heard posts are found.
-async function admitted(step) {
+// Whether the bot admitted .text as a turn's input. A model request can quote earlier
+// posts, heard or not, in a turn's reference; only a turn's own input is journaled.
+async function journaled(text) {
   for (const sid of (await status()).sessions) {
     const events = await t.scry(bot, `harness/events/${sid}`)
-    if (events?.some((e) => e.type === 'input' && e.source?.kind === 'hand' && JSON.stringify(e.item).includes(sentText(step)))) return true
+    if (events?.some((e) => e.type === 'input' && e.source?.kind === 'hand' && JSON.stringify(e.item).includes(text))) return true
   }
   return false
 }
+const admitted = (step) => journaled(sentText(step))
 // Whether the bot has posted an answer in .where since .start. A settings change can
 // end a turn still running, so each step waits for its answer before the next one.
 const answeredIn = async (where, start) => Object.entries((await t.scry(bot, `channels/v5/${where}/posts/newest/64/post`))?.posts || {})
@@ -95,14 +97,11 @@ try {
   await unheard('in the muted channel the owner\'s unmentioned post is not heard', nest, 'muted1')
 
   const inChannel = t.da(Date.now())
-  // `all off` in capitals, read as the DM's: a later turn's reference of other
-  // conversations can quote the owner's DM command, but not this text.
-  const typed = '/owner-listen ALL OFF'
+  const typed = '/owner-listen all off'
   await post(nest, typed, true)
   await until('the owner\'s /owner-listen in a channel gets a pointer to the DM there', async () => (await t.channelFromBot(inChannel))
     .some((found) => t.words(found) === 'Send /owner-listen in a DM with me.'))
-  // The follow-up's turn sees the command in its reference, so this is checked first.
-  assert.ok(!t.seen(typed), 'the channel\'s /owner-listen reached the model')
+  assert.ok(!await journaled(typed), 'the channel\'s /owner-listen started a turn')
   // The conversation's posts are taken in order, so once the owner's next mention is
   // answered, a reply the head owed the command would already be there.
   await post(nest, sentText('after-pointer'), true)
