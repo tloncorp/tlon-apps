@@ -1695,6 +1695,9 @@ What it carries:
 - With `ownerListenEnabled` false, the hand's `ownerListen` is turned off, so
   the owner needs a mention in every channel. When it is true or absent, the
   hand's switch is left as it is.
+- On a desk from before the owner-listen setting, whose `harness/tlon` policy
+  has no `ownerListen`, neither of the two above is carried or sent; each is
+  reported as not carried, and the rest of the import is saved.
 
 A key in `channelRules` must already be a `chat/`, `diary/` or `heap/` nest as
 Harness spells it, since OpenClaw looked rules up by the exact nest. An entry

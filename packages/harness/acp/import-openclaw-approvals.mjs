@@ -46,6 +46,10 @@ export function merge({ settings, blocked, held, status }) {
   const channels = new Map(base.channels.map(({ channel, response, everyone }) => [channel, { response, everyone }]))
   const dmGrants = [...base.dmGrants]
   const channelGrants = new Map(base.channelGrants.map(({ channel, ships }) => [channel, [...ships]]))
+  // A desk from before the setting ignores its fields, so a save would
+  // report a change it never made.
+  const listens = 'ownerListen' in base
+  const unlistened = ': the desk has no owner-listen setting; update it and run the import again'
   const muted = new Set(base.ownerListenMuted)
   const everywhere = new Set([...base.allowed, ...base.trusted.map(({ ship }) => ship)])
   const blocks = new Set(blocked)
@@ -128,13 +132,17 @@ export function merge({ settings, blocked, held, status }) {
     // OpenClaw keeps the name as typed; the hand reads a name only as an
     // Urbit knot, and one it cannot read would refuse the whole save.
     else if (!/^[a-z0-9\-.~_]+$/.test(target.nest.split('/')[2])) line(target.nest, 'owner listen off', 'not carried', ': not a channel name; channel names are lowercase')
+    else if (!listens) line(target.nest, 'owner listen off', 'not carried', unlistened)
     else if (muted.has(target.nest)) line(target.nest, 'owner listen off', 'already there')
     else {
       muted.add(target.nest)
       line(target.nest, 'owner listen off', 'add')
     }
   }
-  if (settings.ownerListenEnabled === false) line('all channels', 'owner listen off', base.ownerListen === false ? 'already there' : 'add')
+  if (settings.ownerListenEnabled === false) {
+    if (!listens) line('all channels', 'owner listen off', 'not carried', unlistened)
+    else line('all channels', 'owner listen off', base.ownerListen === false ? 'already there' : 'add')
+  }
 
   for (const raw of strings(settings.defaultAuthorizedShips)) {
     const ship = grantee('defaultAuthorizedShips', raw)
@@ -152,8 +160,8 @@ export function merge({ settings, blocked, held, status }) {
     channels: [...channels].map(([channel, rule]) => ({ channel, ...rule })),
     dmGrants,
     channelGrants: [...channelGrants].map(([channel, ships]) => ({ channel, ships })),
-    ownerListenMuted: [...muted],
-    ...(settings.ownerListenEnabled === false && { ownerListen: false }),
+    ...(listens && { ownerListenMuted: [...muted] }),
+    ...(listens && settings.ownerListenEnabled === false && { ownerListen: false }),
   }
   return { policy, items, notes, rules: channels.size }
 }

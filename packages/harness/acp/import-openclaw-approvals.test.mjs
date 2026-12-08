@@ -325,6 +325,20 @@ test('a disabled or ownerless hand, or more rules than the hand holds, refuses b
   assert.match(output, new RegExp(`needs ${maxRules + 1} channel rules`))
 })
 
+test('against a desk without the owner-listen setting, its opt-outs are not carried or sent and the rest is imported', async (t) => {
+  const ship = fakeShip(t, { bucket: settingsOf({ dmAllowlist: ['~nec'], ownerListenDisabledChannels: [garden], ownerListenEnabled: false }) })
+  delete ship.state.policy.ownerListen
+  delete ship.state.policy.ownerListenMuted
+  const { code, output } = await ship.importing()
+  assert.equal(code, 0)
+  assert.equal(ship.configures(), 1)
+  assert.ok(ship.state.configured.every((params) => !('ownerListen' in params) && !('ownerListenMuted' in params)))
+  assert.deepEqual(ship.state.policy.dmGrants, ['~nec'])
+  assert.match(output, new RegExp(`^- ${garden} \\| owner listen off \\| not carried: the desk has no owner-listen setting`, 'm'))
+  assert.match(output, /^- all channels \| owner listen off \| not carried: the desk has no owner-listen setting/m)
+  assert.match(output, /^imported 1, not carried 2, of 3 items\.$/m)
+})
+
 test('the only option is --dry-run', () => {
   assert.deepEqual(options([]), { dryRun: false })
   assert.deepEqual(options(['--dry-run']), { dryRun: true })
