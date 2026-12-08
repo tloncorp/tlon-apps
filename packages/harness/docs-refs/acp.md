@@ -63,8 +63,10 @@ The change is made unchecked, and its reply adds a line saying so and why, when
 that catalog cannot be read, when the provider's models cannot be listed here
 (a custom endpoint), when the id is for the conversation's current provider
 and that provider is not connected (a switch to an unconnected provider is
-still refused), or when the command comes from an ACP prompt or the local UI,
-which cannot wait for the catalog. A listed id is not an access check; the
+still refused), when the conversation's provider changed while the catalog
+loaded, so that the change now selects another provider than the one asked, or
+when the command comes from an ACP prompt or the local UI, which cannot wait
+for the catalog. A listed id is not an access check; the
 provider may still reject it on the next real prompt.
 Selecting another model or provider sets the same 800,000-token context fallback as
 the settings client, even when the model's own window is known. A later catalog
