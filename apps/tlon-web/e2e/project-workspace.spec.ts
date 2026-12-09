@@ -22,6 +22,23 @@ async function closePanel(page: Page) {
   await expect(page.getByTestId('ProjectPanelInfo')).not.toBeVisible();
 }
 
+test('wide web shows workspace channels in the sidebar without composer pins', async ({
+  zodPage: page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await helpers.createGroup(page);
+  await helpers.openGroupSettings(page);
+  await page.getByTestId('GroupChannels').getByText('Channels').click();
+  await helpers.createChannel(page, 'Flooring');
+
+  await page.getByTestId('ChannelListItem-General').click();
+  await expect(headerTitle(page, 'Untitled workspace')).toBeVisible();
+  await expect(page.getByTestId('ChannelListItem-Flooring')).toBeVisible();
+  await expect(page.getByTestId('ProjectPins')).toHaveCount(0);
+});
+
 test('a workspace opens on its main chat, with its channels in a panel and pins', async ({
   zodPage: page,
 }) => {
