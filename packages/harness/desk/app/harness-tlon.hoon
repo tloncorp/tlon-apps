@@ -4140,6 +4140,10 @@
 ::  The owner's setup request, read from its receipt, and the event as
 ::  admitted: a channel setup request counts as addressed to the bot.
 ::
+::    The app posts the request with empty text; before Sept 2026 it said
+::    "Let's get set up.". Empty text would be dropped as nothing to answer,
+::    so the admitted request carries that line, which the prompt replaces.
+::
 ++  introduce
   |=  event=incoming-event:v8:a
   ^-  [introduction=(unit [prompt=@t timezone=(unit @t)]) addressed=incoming-event:v8:a]
@@ -4149,12 +4153,17 @@
     =/  text=@t
       ?:  ?=(%dm-post -.event)  (story-to-text:story content.event)
       (text:input our.bowl content.event)
-    ?.  =('Let\'s get set up.' text)  ~
+    ?.  |(=('' text) =(setup-line text))  ~
     =/  found  (mole |.((onboarding-data:messenger event)))
     ?~(found ~ u.found)
   :-  introduction
-  ?.  &(?=(^ introduction) ?=(%post -.event))  event
-  event(mention &)
+  ?~  introduction  event
+  =/  line  ~[[%inline ~[setup-line]]]
+  ?:  ?=(%post -.event)  event(mention &, content line)
+  ?:  ?=(%dm-post -.event)  event(content line)
+  event
+::
+++  setup-line  'Let\'s get set up.'
 ::
 ++  admit-message
   |=  event=incoming-event:v8:a
