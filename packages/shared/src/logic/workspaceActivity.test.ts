@@ -86,6 +86,25 @@ describe('groupWorkspaceActivity', () => {
     expect(rows.find((row) => !row.isMention)?.posts).toHaveLength(2);
   });
 
+  test('a mention flag from the database wins over the content', () => {
+    const rows = groupWorkspaceActivity(
+      [
+        { ...post({ sentAt: 0 }), mentionsViewer: true },
+        {
+          ...post({
+            sentAt: MIN,
+            content: [
+              { inline: [{ ship: ME }] },
+            ] as unknown as db.Post['content'],
+          }),
+          mentionsViewer: false,
+        },
+      ],
+      { currentUserId: ME }
+    );
+    expect(rows.map((row) => row.isMention)).toEqual([false, true]);
+  });
+
   test('my own mention of myself is ordinary chatter', () => {
     const rows = groupWorkspaceActivity(
       [

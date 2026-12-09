@@ -47,15 +47,17 @@ export function useWorkspaceActivityLines(
   const rows = store.useWorkspaceActivity(isMainChat ? channel.groupId : null);
   const now = useLineClock(rows, channel.id);
 
-  const lines = useMemo(
-    () =>
-      isMainChat
-        ? logic.getWorkspaceActivityLines(rows, {
-            now,
-            mainChatId: channel.id,
-          })
-        : [],
-    [channel.id, isMainChat, now, rows]
+  const lines = useUnchangedLines(
+    useMemo(
+      () =>
+        isMainChat
+          ? logic.getWorkspaceActivityLines(rows, {
+              now,
+              mainChatId: channel.id,
+            })
+          : [],
+      [channel.id, isMainChat, now, rows]
+    )
   );
 
   const channelsById = useMemo(
@@ -105,6 +107,32 @@ export function useWorkspaceActivityLines(
     lines,
     posts,
   ]);
+}
+
+/**
+ * The lines from the last render when they would show the same thing. The
+ * rows are rebuilt after every post in the workspace, but a new message
+ * elsewhere rarely changes a line, and new line objects would make the chat
+ * redraw every message on screen.
+ */
+function useUnchangedLines(lines: Row[]) {
+  const signature = lines
+    .map((row) =>
+      [
+        row.key,
+        row.posts.length,
+        row.firstAt,
+        row.lastAt,
+        row.authorIds.join(','),
+      ].join(':')
+    )
+    .join('|');
+  const [kept, setKept] = useState({ signature, lines });
+  if (kept.signature !== signature) {
+    setKept({ signature, lines });
+    return lines;
+  }
+  return kept.lines;
 }
 
 /**

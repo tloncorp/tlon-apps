@@ -56,6 +56,7 @@ import { alias } from 'drizzle-orm/sqlite-core';
 
 import { trackEvent } from '../analytics';
 import { createDevLogger } from '../debug';
+import type { WorkspaceActivityPost } from '../logic/workspaceActivity';
 import * as domain from '../domain';
 import { reduceUrls } from '../errorReporting';
 import {
@@ -7207,13 +7208,26 @@ export const getThreadUnreadsByChannel = createReadQuery(
   ['threadUnreads']
 );
 
-/** Posts sent in a group's joined channels since `since`, with authors, oldest first. */
+/** The preview an activity row shows is two lines; this is plenty for that. */
+const WORKSPACE_ACTIVITY_PREVIEW_CHARS = 200;
+
+/**
+ * The posts a group's Activity screen and main chat lines are built from:
+ * those sent in its joined channels since `since`, oldest first. It runs
+ * again after any post is written anywhere, so it reads only the columns the
+ * rows use, checks for mentions of `currentUserId` in SQL rather than
+ * returning every post's content, and shortens the preview text.
+ */
 export const getWorkspaceActivityPosts = createReadQuery(
   'getWorkspaceActivityPosts',
   async (
-    { groupId, since }: { groupId: string; since: number },
+    {
+      groupId,
+      since,
+      currentUserId,
+    }: { groupId: string; since: number; currentUserId: string | null },
     ctx: QueryCtx
-  ) => {
+  ): Promise<WorkspaceActivityPost[]> => {
     const channels = await ctx.db.query.channels.findMany({
       where: and(
         eq($channels.groupId, groupId),
@@ -7224,17 +7238,44 @@ export const getWorkspaceActivityPosts = createReadQuery(
     if (!channels.length) {
       return [];
     }
-    return ctx.db.query.posts.findMany({
-      where: and(
-        inArray(
-          $posts.channelId,
-          channels.map((channel) => channel.id)
-        ),
-        gte($posts.sentAt, since)
-      ),
-      with: { author: true },
-      orderBy: [asc($posts.sentAt)],
-    });
+    // The same test as logic.postMentions: a mention of the user, or @all,
+    // which is stored as a `sect` of null.
+    const mentionsViewer = currentUserId
+      ? sql<boolean>`(instr(${$posts.content}, ${`"ship":"${currentUserId}"`}) > 0 OR instr(${$posts.content}, '"sect":null') > 0)`.mapWith(
+          Boolean
+        )
+      : sql<boolean>`0`.mapWith(Boolean);
+    return ctx.db
+      .select({
+        id: $posts.id,
+        channelId: $posts.channelId,
+        parentId: $posts.parentId,
+        type: $posts.type,
+        authorId: $posts.authorId,
+        sentAt: $posts.sentAt,
+        receivedAt: $posts.receivedAt,
+        title: $posts.title,
+        textContent: sql<
+          string | null
+        >`substr(${$posts.textContent}, 1, ${WORKSPACE_ACTIVITY_PREVIEW_CHARS})`,
+        mentionsViewer,
+      })
+      .from($posts)
+      .where(
+        and(
+          inArray(
+            $posts.channelId,
+            channels.map((channel) => channel.id)
+          ),
+          gte($posts.sentAt, since),
+          inArray($posts.type, ['chat', 'reply', 'block', 'note']),
+          or(isNull($posts.isDeleted), eq($posts.isDeleted, false)),
+          or(isNull($posts.hidden), eq($posts.hidden, false)),
+          or(isNull($posts.isSequenceStub), eq($posts.isSequenceStub, false)),
+          or(isNull($posts.deliveryStatus), ne($posts.deliveryStatus, 'failed'))
+        )
+      )
+      .orderBy(asc($posts.sentAt));
   },
   ['posts', 'channels']
 );

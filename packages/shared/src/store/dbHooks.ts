@@ -629,14 +629,25 @@ const HOUR_MS = 60 * 60 * 1000;
 /** Posts from a workspace's channels over the activity window. */
 export const useWorkspaceActivityPosts = (groupId?: string | null) => {
   const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivityPosts);
+  const currentUserId = api.getCurrentUserId();
   // Rounded to the hour so the query key holds still between renders.
   const since =
     Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS;
   return useQuery({
     enabled: !!groupId,
-    queryKey: ['workspaceActivityPosts', depsKey, groupId, since],
+    queryKey: [
+      'workspaceActivityPosts',
+      depsKey,
+      groupId,
+      since,
+      currentUserId,
+    ],
     queryFn: () =>
-      db.getWorkspaceActivityPosts({ groupId: groupId ?? '', since }),
+      db.getWorkspaceActivityPosts({
+        groupId: groupId ?? '',
+        since,
+        currentUserId,
+      }),
   });
 };
 

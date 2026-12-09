@@ -17,6 +17,30 @@ export const LINE_MIN_GALLERY_POSTS = 3;
 
 export type WorkspaceActivityKind = 'messages' | 'replies' | 'posts' | 'notes';
 
+/**
+ * What activity rows need from a post. The database query returns only these
+ * fields, with `mentionsViewer` worked out in SQL; full posts work too, and
+ * are checked for mentions from their content.
+ */
+export type WorkspaceActivityPost = Pick<
+  db.Post,
+  | 'id'
+  | 'channelId'
+  | 'parentId'
+  | 'type'
+  | 'authorId'
+  | 'sentAt'
+  | 'receivedAt'
+  | 'title'
+  | 'textContent'
+> &
+  Partial<
+    Pick<
+      db.Post,
+      'content' | 'isDeleted' | 'hidden' | 'isSequenceStub' | 'deliveryStatus'
+    >
+  > & { mentionsViewer?: boolean };
+
 export interface WorkspaceActivityRow {
   /** Stable while the row grows: channel, thread and first post. */
   key: string;
@@ -25,7 +49,7 @@ export interface WorkspaceActivityRow {
   parentId: string | null;
   kind: WorkspaceActivityKind;
   /** Oldest first. */
-  posts: db.Post[];
+  posts: WorkspaceActivityPost[];
   /** Everyone who posted, the most recent first. */
   authorIds: string[];
   firstAt: number;
@@ -36,7 +60,7 @@ export interface WorkspaceActivityRow {
   isMention: boolean;
 }
 
-function kindOf(post: db.Post): WorkspaceActivityKind | null {
+function kindOf(post: WorkspaceActivityPost): WorkspaceActivityKind | null {
   switch (post.type) {
     case 'chat':
       return 'messages';
@@ -51,7 +75,7 @@ function kindOf(post: db.Post): WorkspaceActivityKind | null {
   }
 }
 
-function isCountable(post: db.Post) {
+function isCountable(post: WorkspaceActivityPost) {
   return (
     !post.isDeleted &&
     !post.hidden &&
@@ -64,7 +88,10 @@ function isCountable(post: db.Post) {
  * Whether a post's content mentions `userId`, by name or through an @all
  * mention (stored as a `sect` of null).
  */
-export function postMentions(post: db.Post, userId: string | null | undefined) {
+export function postMentions(
+  post: Pick<db.Post, 'content'>,
+  userId: string | null | undefined
+) {
   if (!userId || !post.content) {
     return false;
   }
@@ -82,7 +109,11 @@ function withNewestAuthor(authorIds: string[], authorId: string) {
     : [authorId, ...authorIds.filter((id) => id !== authorId)];
 }
 
-function makeRow(post: db.Post, kind: WorkspaceActivityKind, quietMs: number) {
+function makeRow(
+  post: WorkspaceActivityPost,
+  kind: WorkspaceActivityKind,
+  quietMs: number
+) {
   const parentId = post.type === 'reply' ? (post.parentId ?? null) : null;
   return {
     key: `${post.channelId}:${parentId ?? ''}:${post.id}`,
@@ -103,7 +134,7 @@ function makeRow(post: db.Post, kind: WorkspaceActivityKind, quietMs: number) {
  * and thread; a gap of `quietMs` or more starts a new row.
  */
 export function groupWorkspaceActivity(
-  posts: db.Post[],
+  posts: WorkspaceActivityPost[],
   {
     currentUserId,
     quietMs = WORKSPACE_ACTIVITY_QUIET_MS,
@@ -119,7 +150,9 @@ export function groupWorkspaceActivity(
     if (!kind) {
       continue;
     }
-    if (post.authorId !== currentUserId && postMentions(post, currentUserId)) {
+    const mentionsViewer =
+      post.mentionsViewer ?? postMentions(post, currentUserId);
+    if (post.authorId !== currentUserId && mentionsViewer) {
       rows.push({ ...makeRow(post, kind, quietMs), isMention: true });
       continue;
     }
