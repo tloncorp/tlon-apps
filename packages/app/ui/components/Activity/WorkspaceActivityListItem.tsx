@@ -5,7 +5,6 @@ import React, { useCallback } from 'react';
 import { XStack, YStack } from 'tamagui';
 
 import { useChannelTitle } from '../../utils';
-import { ChannelAvatar, ContactAvatar } from '../Avatar';
 import { UnreadDot } from '../UnreadDot';
 import {
   ActivitySummaryContent,
@@ -21,13 +20,11 @@ export const WorkspaceActivityListItem = React.memo(
   function WorkspaceActivityListItem({
     row,
     channel,
-    group,
     isUnread,
     onPress,
   }: {
     row: logic.WorkspaceActivityRow;
     channel: db.Channel | undefined;
-    group: db.Group | undefined;
     isUnread: boolean;
     onPress: (row: logic.WorkspaceActivityRow, channel: db.Channel) => void;
   }) {
@@ -51,17 +48,9 @@ export const WorkspaceActivityListItem = React.memo(
         onPress={handlePress}
         testID="WorkspaceActivityRow"
       >
-        <ContactAvatar
-          size="$3.5xl"
-          innerSigilSize={16}
-          contactId={newest.authorId}
-        />
         <ActivitySummaryContent>
           <XStack alignItems="center" gap="$s">
             {isUnread ? <UnreadDot /> : null}
-            {channel && group ? (
-              <ChannelAvatar size="$xl" model={{ ...channel, group }} />
-            ) : null}
             <Text
               size="$label/m"
               color="$tertiaryText"

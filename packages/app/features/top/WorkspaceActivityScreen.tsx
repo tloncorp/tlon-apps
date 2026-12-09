@@ -45,14 +45,13 @@ export function WorkspaceActivityScreen({ route, navigation }: Props) {
       <WorkspaceActivityListItem
         row={item}
         channel={channelsById.get(item.channelId)}
-        group={group ?? undefined}
         isUnread={
           !!unreads && logic.isWorkspaceActivityRowUnread(item, unreads)
         }
         onPress={openRow}
       />
     ),
-    [channelsById, group, openRow, unreads]
+    [channelsById, openRow, unreads]
   );
 
   return (
