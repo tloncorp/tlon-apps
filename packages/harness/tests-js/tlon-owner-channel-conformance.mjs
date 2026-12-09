@@ -1,7 +1,7 @@
 // ~zod is the bot, the peer (~lux) its owner and the host of TEST_NEST, and the
 // guest (~nec) an allowed ship. The owner is heard without a mention in a
-// channel it hosts while owner-listen is on and the channel is not muted,
-// whatever the channel's rule; a guest is not.
+// channel while owner-listen is on and the channel is not muted, whatever the
+// channel's rule; a guest is not.
 // A local provider records each turn's input, instructions and quiet line, can hold turns,
 // answers NO_REPLY to the steps it is told to and rejects the requests for
 // others. For a noted step it first writes a status sentence beside a tool
@@ -164,7 +164,7 @@ try {
   await client.call('harness/tlon/configure', { enabled: true, owner: owner.ship, response: 'mentions', allowed: [guest.ship], channels: [elsewhere], trusted: [], ownerListen: true, ownerListenMuted: [] })
 
   await post(owner, [`${marker}-owner1 plain owner post`])
-  await until('the owner is answered without a mention in a channel it hosts', () => answered('owner1'))
+  await until('the owner is answered without a mention in the channel', () => answered('owner1'))
   assert.ok(inputs.some((input) => input.includes(`${owner.ship}: ${marker}-owner1`)), 'the owner\'s post reaches the model with its speaker')
   assert.ok(inputs.every((input, i) => !stepsIn(input).includes('owner1') || !stepsIn(references[i]).includes('owner1')), 'the owner\'s post is not repeated in its own reference')
 
@@ -386,13 +386,13 @@ try {
   await post(owner, [`${marker}-switch2 plain owner post`])
   await until('switched back on, the owner is heard without a mention', () => answered('switch2'))
 
-  // A channel turned off that the owner hosts answers the owner, with or
+  // A channel turned off answers the owner, with or
   // without a mention, and its reply is posted there; the guest stays
   // unanswered even when it mentions the bot.
   const off = { channel: nest, response: 'off', everyone: true }
   await client.call('harness/tlon/configure', { ...after, channels: [elsewhere, off], ownerListen: true, ownerListenMuted: [] })
   await post(owner, [`${marker}-off1 plain owner post`])
-  await until('in an off channel the owner hosts the owner is heard without a mention', () => answered('off1'))
+  await until('in an off channel the owner is heard without a mention', () => answered('off1'))
   await post(guest, [{ ship }, ` ${marker}-guest3 a mention`])
   await settle('settle5', ['guest3'])
   await unheard('in an off channel the guest is not answered even when it mentions the bot', ['guest3'])
