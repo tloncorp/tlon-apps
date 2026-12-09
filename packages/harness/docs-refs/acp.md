@@ -173,7 +173,10 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   the fields it leaves out are kept, it may not name another `url`, and
   without `max-context` a different `model` gets the 800,000-token fallback,
   as `/model <id>` does. Either way the session then keeps its own model
-  settings. Without any model field it uses the defaults', and a `key` is
+  settings. Choosing a model on the Tlon Default route switches the session
+  to personal OpenRouter, clears the managed fallbacks, and requires an
+  OpenRouter key. If the key is missing, the edit fails and the session keeps
+  its previous settings. Without any model field it uses the defaults', and a `key` is
   refused. `harness/session/config` leaves them out for a session that uses
   the defaults, and names the model in use in `model-in-use: {url, model}`, so
   a record read and sent back keeps the session as it was. During a turn,

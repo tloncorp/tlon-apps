@@ -1,7 +1,8 @@
 ::  Capability catalog: tool families, their schemas and grant checks.
 ::  Schemas advertise tools; +tool-granted remains the dispatch authority.
 /-  h=harness
-/+  curl=harness-curl, tlon=harness-tlon-tool, text=harness-text
+/+  curl=harness-curl, tlon=harness-tlon-tool, text=harness-text,
+    workspace-json=harness-workspace-json
 |%
 ::  +find-sub: does needle occur in haystack?
 ::
@@ -115,6 +116,36 @@
   %+  skim  tools
   |=  tool=tool-grant:h
   |(=(%skills tool) ?=([%clay *] tool))
+::  The proactivity review researches and never acts. Its grant is this list
+::  whatever the DM or the defaults grant, and %review holds every call to
+::  +review-call. MCP is left out: its calls do not say whether they write.
+++  review-tools
+  ^-  (list tool-grant:h)
+  ~[%review %corpus %workspace %tlon]
+::  +review-call: whether a review may make .call: a tool that only reads,
+::  or a reading action of a tool that also writes.
+++  review-call
+  |=  call=tool-call:h
+  ^-  ?
+  =/  reads=(list @t)
+    :~  'calculate'  'current_time'  'lcm_search'  'lcm_read'  'lcm_expand'
+    ==
+  ?:  (lien reads |=(name=@t =(name name.call)))  &
+  =/  parsed  (de:json:html args.call)
+  ?.  ?=([~ %o *] parsed)  |
+  =/  chosen  (~(get by p.u.parsed) ?:(=('memory' name.call) 'operation' 'action'))
+  ?.  ?=([~ %s *] chosen)  |
+  ?:  =('memory' name.call)  |(=('search' p.u.chosen) =('read' p.u.chosen))
+  ?:  =('workspace' name.call)  (is-read:workspace-json p.u.chosen)
+  ?.  =('tlon' name.call)  |
+  %+  lien
+    ^-  (list @t)
+    :~  'help'  'history'  'search_history'  'history_around'  'get_message'
+        'resolve_citation'  'activity_inbox'  'list_dms'  'list_groups'  'get_group'
+        'list_channels'  'list_members'  'get_channel_permissions'  'list_contacts'
+        'get_profile'
+    ==
+  |=(name=@t =(name p.u.chosen))
 ++  scope-clay
   |=  tools=(list tool-grant:h)
   ^-  (list tool-grant:h)
@@ -272,6 +303,7 @@
   |=  [call=tool-call:h tools=(list tool-grant:h)]
   ^-  ?
   ?.  (tool-granted name.call tools)  |
+  ?:  &((lien tools |=(tool=tool-grant:h =(%review tool))) !(review-call call))  |
   ?:  (browser-entry-tool name.call)  (mcp-granted 'kernel-browser' tools)
   ?:  |(=('read_desk_file' name.call) =('list_desk_files' name.call))
     =/  parsed  (de:json:html args.call)
@@ -323,6 +355,9 @@
     |=(name=@t =(name (def-name def)))
   =?  granted  (mcp-granted 'kernel-browser' tools)
     (weld granted ~[def-secure-entry def-approve-login def-request-payment def-connect-wallet])
+  ::  A review only reads, so the tools that post workspace cards are not listed.
+  =?  granted  (lien tools |=(tool=tool-grant:h =(%review tool)))
+    (skip granted |=(def=json =('tlon_workspace_' (end [3 15] (def-name def)))))
   [%a (weld base granted)]
 ::
 ++  def-name
