@@ -1,0 +1,372 @@
+::  steward deputy: a trusted bot's commands, relayed to its owner and
+::  run there as the owner
+::
+/-  s=steward, d=steward-deputy
+/-  av=activity-ver, gv=groups-ver, chv=channels-ver
+/+  *test-agent
+/=  agent  /app/steward
+|%
+::  the other ship in every two-party test: the bot when ~dev is the
+::  owner, and the owner when ~dev is the bot
+::
+++  peer  ^-  ship  ~bus
+++  setup
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~dev, src ~dev)))
+  ;<  *  bind:m  (do-init %steward agent)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now ~2024.1.1)))
+  ;<  *  bind:m  (do-load agent ~)
+  (pure:m ~)
+++  configure
+  |=  owner=ship
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m
+    (do-poke %steward-action-1 !>(`action:v1:s`[%configure owner]))
+  (pure:m ~)
+++  trust
+  |=  bot=ship
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m
+    (do-poke %steward-action-1 !>(`action:v1:s`[%trust-bot bot]))
+  (pure:m ~)
+++  untrust
+  |=  bot=ship
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m
+    (do-poke %steward-action-1 !>(`action:v1:s`[%untrust-bot bot]))
+  (pure:m ~)
+::  a bot whose owner is +peer
+::
+++  setup-bot
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  (configure peer)
+::  an owner that trusts +peer
+::
+++  setup-owner
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  (trust peer)
+::
+++  cid  ^-  id:v1:d  `@uv`0x1234.5678
+++  why  ^-  tang  ~[leaf+"refused"]
+++  chat  ^-  source:v10:av  [%group ~dev %club]
+++  read  ^-  command:v1:d  [%read chat]
+++  new-group
+  ^-  create-group:v8:gv
+  :*  %club
+      ['Club' 'A group the bot made' '' '']
+      %secret
+      [~ ~]
+      (~(put ju *(jug ship role-id:gv)) peer %admin)
+  ==
+++  new-channel
+  ^-  create-channel:v10:chv
+  [%chat %general [~dev %club] 'General' '' ~ ~ ~]
+++  scry-groups
+  |=  known=?
+  |=  =path
+  ^-  (unit vase)
+  ?+  path  ~
+    [%gu @ %groups @ %$ ~]  `!>(&)
+    [%gu @ %groups @ %groups @ @ ~]  `!>(known)
+  ==
+++  command-wire  ^-  wire  /deputy/command/(scot %uv cid)
+++  run-wire  ^-  wire  /deputy/run/(scot %p peer)/(scot %uv cid)
+++  answer-path  ^-  path  /v1/deputy/(scot %uv cid)
+::
+++  do-action
+  |=  [owner=ship =command:v1:d]
+  (do-poke %steward-deputy-action-1 !>(`action:v1:d`[%run cid owner command]))
+++  do-command
+  |=  =command:v1:d
+  (do-poke %steward-deputy-command-1 !>(`request:v1:d`[cid command]))
+++  do-response
+  |=  =result:v1:d
+  (do-poke %steward-deputy-response-1 !>(`response:v1:d`[cid result]))
+::  the harness is handed its answer, and the path is closed
+::
+++  ex-answer
+  |=  =result:v1:d
+  ^-  (list $-(card tang))
+  :~  %^  ex-fact  ~[answer-path]  %steward-deputy-response-1
+      !>(`response:v1:d`[cid result])
+      (ex-card %give %kick ~[answer-path] ~)
+  ==
+::  a command reaches exactly one local agent, as one poke
+::
+++  ex-run
+  |=  [dap=term =mark =vase]
+  ^-  (list $-(card tang))
+  ~[(ex-poke run-wire [~dev dap] mark vase)]
+::  the bot is sent the answer to its command
+::
+++  ex-reply
+  |=  =result:v1:d
+  ^-  (list $-(card tang))
+  :~  %^  ex-poke  /deputy/response  [peer %steward]
+      [%steward-deputy-response-1 !>(`response:v1:d`[cid result])]
+  ==
+::
+::  bot side
+::
+++  test-deputy-action-relays-the-command-to-the-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  ;<  caz=(list card)  bind:m  (do-action peer read)
+  %+  ex-cards  caz
+  :~  %^  ex-poke  command-wire  [peer %steward]
+      [%steward-deputy-command-1 !>(`request:v1:d`[cid read])]
+  ==
+::
+++  test-deputy-action-from-another-ship-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  %-  ex-fail
+  %-  (do-as ~zod)
+  (do-action peer read)
+::  the configured owner is no more entitled to the local action than
+::  any other ship
+::
+++  test-deputy-action-from-the-owner-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  %-  ex-fail
+  %-  (do-as peer)
+  (do-action peer read)
+::
+::  the harness names the owner it built the command for, and a steward
+::  configured for another ship must not run it there
+::
+++  test-deputy-action-for-another-owner-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  (ex-fail (do-action ~zod read))
+::
+++  test-deputy-action-without-an-owner-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  (ex-fail (do-action peer read))
+::  the owner's steward taking the command is not the command's answer
+::
+++  test-deputy-relay-ack-answers-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  ;<  *  bind:m  (do-action peer read)
+  ;<  caz=(list card)  bind:m
+    (do-agent command-wire [peer %steward] %poke-ack ~)
+  (ex-cards caz ~)
+::
+++  test-deputy-relay-nack-answers-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  ;<  *  bind:m  (do-action peer read)
+  ;<  caz=(list card)  bind:m
+    (do-agent command-wire [peer %steward] %poke-ack `why)
+  (ex-cards caz (ex-answer %refused why))
+::
+++  test-deputy-owner-response-reaches-the-harness
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  ;<  caz=(list card)  bind:m  ((do-as peer) (do-response %done ~))
+  (ex-cards caz (ex-answer %done ~))
+::
+++  test-deputy-owner-failure-reaches-the-harness
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  ;<  caz=(list card)  bind:m  ((do-as peer) (do-response %failed why))
+  (ex-cards caz (ex-answer %failed why))
+::
+++  test-deputy-response-from-a-ship-other-than-the-owner-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  %-  ex-fail
+  %-  (do-as ~zod)
+  (do-response %done ~)
+::
+++  test-deputy-response-without-an-owner-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  %-  ex-fail
+  %-  (do-as peer)
+  (do-response %done ~)
+::
+++  test-deputy-answer-path-is-local-only
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  ;<  caz=(list card)  bind:m  (do-watch answer-path)
+  ;<  ~  bind:m  (ex-cards caz ~)
+  %-  ex-fail
+  %-  (do-as peer)
+  (do-watch answer-path)
+::
+::  owner side
+::
+++  test-deputy-command-from-an-untrusted-ship-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  %-  ex-fail
+  %-  (do-as peer)
+  (do-command read)
+::
+++  test-deputy-command-after-untrust-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (untrust peer)
+  %-  ex-fail
+  %-  (do-as peer)
+  (do-command read)
+::
+++  test-deputy-read-marks-the-source-read-as-the-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  caz=(list card)  bind:m  ((do-as peer) (do-command read))
+  %+  ex-cards  caz
+  %^  ex-run  %activity  %activity-action-2
+  !>(`action:v10:av`[%read chat %all ~ &])
+::
+++  test-deputy-adjust-sets-the-owners-notification-levels
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  volume=(unit volume-map:v10:av)  `mute:v10:av
+  ;<  ~  bind:m  setup-owner
+  ;<  caz=(list card)  bind:m  ((do-as peer) (do-command %adjust chat volume))
+  %+  ex-cards  caz
+  %^  ex-run  %activity  %activity-action-2
+  !>(`action:v10:av`[%adjust chat volume])
+::
+++  test-deputy-create-group-makes-a-group-the-owner-hosts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  caz=(list card)  bind:m
+    ((do-as peer) (do-command %create-group new-group))
+  %+  ex-cards  caz
+  %^  ex-run  %groups  %group-command
+  !>(`c-groups:v11:gv`[%create new-group])
+::
+++  test-deputy-delete-group-deletes-a-group-the-owner-hosts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  caz=(list card)  bind:m
+    ((do-as peer) (do-command %delete-group ~dev %club))
+  %+  ex-cards  caz
+  %^  ex-run  %groups  %group-command
+  !>(`c-groups:v11:gv`[%group [~dev %club] %delete ~])
+::
+++  test-deputy-delete-group-hosted-elsewhere-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  %-  ex-fail
+  %-  (do-as peer)
+  (do-command %delete-group ~zod %club)
+::
+++  test-deputy-create-channel-makes-a-channel-the-owner-hosts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  caz=(list card)  bind:m
+    ((do-as peer) (do-command %create-channel new-channel))
+  %+  ex-cards  caz
+  %^  ex-run  %channels  %channel-action-2
+  !>(`a-channels:v10:chv`[%create new-channel])
+::
+++  test-deputy-create-channel-in-an-unknown-group-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups |))
+  %-  ex-fail
+  ((do-as peer) (do-command %create-channel new-channel))
+::
+++  test-deputy-agent-ack-is-answered-done
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  *  bind:m  ((do-as peer) (do-command read))
+  ;<  caz=(list card)  bind:m
+    (do-agent run-wire [~dev %activity] %poke-ack ~)
+  (ex-cards caz (ex-reply %done ~))
+::
+++  test-deputy-agent-nack-is-answered-failed
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  *  bind:m  ((do-as peer) (do-command read))
+  ;<  caz=(list card)  bind:m
+    (do-agent run-wire [~dev %groups] %poke-ack `why)
+  (ex-cards caz (ex-reply %failed why))
+::
+::  a ship that is its own bot
+::
+::  the relay and its answer loop back through gall: the command arrives
+::  from this ship, which needs no trust in itself, and so does the answer
+::
+++  test-deputy-self-owned-bot-commands-itself
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (configure ~dev)
+  ;<  caz=(list card)  bind:m  (do-action ~dev read)
+  ;<  ~  bind:m
+    %+  ex-cards  caz
+    :~  %^  ex-poke  command-wire  [~dev %steward]
+        [%steward-deputy-command-1 !>(`request:v1:d`[cid read])]
+    ==
+  ;<  caz=(list card)  bind:m  (do-command read)
+  ;<  ~  bind:m
+    %+  ex-cards  caz
+    :~  %^  ex-poke  /deputy/run/(scot %p ~dev)/(scot %uv cid)  [~dev %activity]
+        [%activity-action-2 !>(`action:v10:av`[%read chat %all ~ &])]
+    ==
+  ;<  caz=(list card)  bind:m  (do-response %done ~)
+  (ex-cards caz (ex-answer %done ~))
+--

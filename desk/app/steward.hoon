@@ -7,12 +7,14 @@
 ::    like lens data can be scried locally by the owner.
 ::
 ::    modules keep their own sur
-::    (sur/steward/{lens,gateway,automation,prompts}.hoon) and mark families;
+::    (sur/steward/{lens,gateway,automation,prompts,deputy}.hoon) and mark
+::    families;
 ::    %steward-action-1 carries only cross-cutting config (the shared owner).
 ::
 /-  s=steward, a=activity, av=activity-ver, c=chat, ch=channels, co=contacts
-/-  cv=chat-ver, chv=channels-ver, st=story
+/-  cv=chat-ver, chv=channels-ver, gv=groups-ver, st=story
 /-  sl=steward-lens, sg=steward-gateway, sa=steward-automation, sp=steward-prompts
+/-  sd=steward-deputy
 /-  lg=logs
 /+  default-agent, verb, dbug, server, logs, utils=channel-utils
 /+  aj=steward-automation-json, pj=steward-prompts-json
@@ -364,6 +366,19 @@
       %steward-prompts-command-1
     (po-poke-command:po-core !<(c-prompts:v1:sp vase))
   ::
+  ::  deputy module: the local harness's request (bot side), a trusted
+  ::  bot's command (owner side) and the owner's answer (bot side). each
+  ::  expects a different src, enforced in de-core
+  ::
+      %steward-deputy-action-1
+    (de-poke-action:de-core !<(action:v1:sd vase))
+  ::
+      %steward-deputy-command-1
+    (de-poke-command:de-core !<(request:v1:sd vase))
+  ::
+      %steward-deputy-response-1
+    (de-poke-response:de-core !<(response:v1:sd vase))
+  ::
   ::  the HTTP surface for both modules. this is also the auth check:
   ::  eyre pokes as our ship only for a session logged in as us. a guest
   ::  session pokes as its own made-up ship and crashes here (eyre answers
@@ -446,6 +461,12 @@
             =(src.bowl u.owner.state)
         ==
     (po-watch-bot-request:po-core (slav %uv i.t.t.t.t.path))
+  ::
+  ::  the harness's answer to one deputy command (bot side): local only
+  ::
+      [%v1 %deputy @ ~]
+    ?>  =(src.bowl our.bowl)
+    cor
   ==
 ::
 ++  peek
@@ -580,6 +601,27 @@
       [%prompts %req @ @ %poke ~]
     %-  po-handle-req-poke-sign:po-core
     [(slav %p i.t.t.wire) (slav %uv i.t.t.t.wire) sign]
+  ::
+  ::  a command relayed to the owner (bot side): wire carries the id
+  ::
+      [%deputy %command @ ~]
+    (de-handle-command-sign:de-core (slav %uv i.t.t.wire) sign)
+  ::
+  ::  a trusted bot's command at a local agent (owner side): wire
+  ::  carries bot and id
+  ::
+      [%deputy %run @ @ ~]
+    %-  de-handle-run-sign:de-core
+    [(slav %p i.t.t.wire) (slav %uv i.t.t.t.wire) sign]
+  ::
+      [%deputy %response ~]
+    ?+  -.sign  cor
+        %poke-ack
+      ?~  p.sign  cor
+      %:  de-fail:de-core  %error  'Response Nacked'
+          ~['bot refused the answer to its command']  u.p.sign  ~
+      ==
+    ==
   ==
 ::
 ++  arvo
@@ -1461,6 +1503,183 @@
     =.  cor
       (ga-send-dm sender 'Your Tlon bot is offline right now, so replies are paused. I\'ll let you know when I\'m back. 🛰️')
     (ga-give-update [%auto-reply sender now.bowl])
+  --
+::  |de-core: deputy module
+::
+++  de-core
+  |%
+  ++  de-tell
+    |=  [vol=volume:v1:lg event=@t =echo:v1:lg extra=log-data:v1:lg]
+    ^+  cor
+    (log-tell vol event echo ['flow'^s+'steward-deputy' extra])
+  ++  de-fail
+    |=  [vol=volume:v1:lg event=@t =echo:v1:lg =tang extra=log-data:v1:lg]
+    ^+  cor
+    (log-fail vol event echo tang ['flow'^s+'steward-deputy' extra])
+  ++  de-log-props
+    |=  [=id:v1:sd key=@t who=ship]
+    ^-  log-data:v1:lg
+    ~['commandId'^s+(scot %uv id) key^s+(scot %p who)]
+  ++  de-path
+    |=  =id:v1:sd
+    ^-  path
+    /v1/deputy/(scot %uv id)
+  ::
+  ::  bot side
+  ::
+  ::  +de-poke-action: relay the local harness's command to the owner
+  ::
+  ::    the owner is always poked, and gall loops the poke back when the
+  ::    owner is this ship. with no owner, or an owner other than the one
+  ::    the harness built the command for, there is nobody to act for, and
+  ::    the crash tells the harness so.
+  ::
+  ++  de-poke-action
+    |=  =action:v1:sd
+    ^+  cor
+    ?>  =(src.bowl our.bowl)
+    =/  own  owner.state
+    ?>  ?=(^ own)
+    ?-  -.action
+        %run
+      ?>  =(owner.action u.own)
+      =.  cor
+        %:  de-tell  %dbug  'Command Relayed'
+            ~['relaying command to the owner']
+            (de-log-props id.action 'owner' u.own)
+        ==
+      %-  emit
+      :*  %pass  /deputy/command/(scot %uv id.action)
+          %agent  [u.own %steward]
+          %poke  %steward-deputy-command-1
+          !>(`request:v1:sd`[id command]:action)
+      ==
+    ==
+  ::  +de-handle-command-sign: the owner's steward took or refused a command
+  ::
+  ::    a refusal is the command's answer. an ack is not: the answer
+  ::    follows as a poke once the owner's agent has acked.
+  ::
+  ++  de-handle-command-sign
+    |=  [=id:v1:sd =sign:agent:gall]
+    ^+  cor
+    ?.  ?=(%poke-ack -.sign)  cor
+    ?~  p.sign  cor
+    =.  cor
+      %:  de-fail  %warn  'Command Refused'
+          ~['the owner refused the command']  u.p.sign
+          ~['commandId'^s+(scot %uv id)]
+      ==
+    (de-give-response id %refused u.p.sign)
+  ::  +de-poke-response: the owner's answer to a command
+  ::
+  ::    only the configured owner may answer, or any ship could settle a
+  ::    command the owner never ran.
+  ::
+  ++  de-poke-response
+    |=  =response:v1:sd
+    ^+  cor
+    =/  own  owner.state
+    ?>  ?&(?=(^ own) =(src.bowl u.own))
+    (de-give-response response)
+  ::  +de-give-response: hand the harness its answer and close the path
+  ::
+  ::    a harness no longer watching has given the command up, and the
+  ::    answer is dropped.
+  ::
+  ++  de-give-response
+    |=  =response:v1:sd
+    ^+  cor
+    =/  paths=(list path)  ~[(de-path id.response)]
+    =.  cor  (give %fact paths %steward-deputy-response-1 !>(response))
+    (give %kick paths ~)
+  ::
+  ::  owner side
+  ::
+  ::  +de-poke-command: run a trusted bot's command as this ship
+  ::
+  ::    only a ship in the trusted-bots set is obeyed, or this ship when
+  ::    it is its own bot. every command is logged with the bot that sent
+  ::    it.
+  ::
+  ++  de-poke-command
+    |=  [=id:v1:sd =command:v1:sd]
+    ^+  cor
+    ?>  |(=(src.bowl our.bowl) (~(has in bots.state) src.bowl))
+    =.  cor
+      %:  de-tell  %info  'Command Run'
+          ~[(cat 3 'running a bot\'s command: ' -.command)]
+          ['command'^s+-.command (de-log-props id 'bot' src.bowl)]
+      ==
+    %-  emit
+    :*  %pass  /deputy/run/(scot %p src.bowl)/(scot %uv id)
+        %agent  (de-task command)
+    ==
+  ::  +de-task: a command as the local poke that carries it out
+  ::
+  ::    groups are made and deleted by the group server's own command, so
+  ::    its ack says the work is done. a channel has no such poke: %channels
+  ::    acks, keeps the channel and only then asks %channels-server, which
+  ::    refuses one whose group is missing. that case is refused here first.
+  ::
+  ++  de-task
+    |=  =command:v1:sd
+    ^-  [dock task:agent:gall]
+    ?-  -.command
+        %read
+      :-  [our.bowl %activity]
+      :+  %poke  %activity-action-2
+      !>(`action:v10:av`[%read source.command %all ~ &])
+    ::
+        %adjust
+      :-  [our.bowl %activity]
+      :+  %poke  %activity-action-2
+      !>(`action:v10:av`[%adjust source.command volume.command])
+    ::
+        %create-group
+      :-  [our.bowl %groups]
+      :+  %poke  %group-command
+      !>(`c-groups:v11:gv`[%create create-group.command])
+    ::
+        %delete-group
+      ?>  =(p.flag.command our.bowl)
+      :-  [our.bowl %groups]
+      :+  %poke  %group-command
+      !>(`c-groups:v11:gv`[%group flag.command %delete ~])
+    ::
+        %create-channel
+      ?>  (de-has-group group.create-channel.command)
+      :-  [our.bowl %channels]
+      :+  %poke  %channel-action-2
+      !>(`a-channels:v10:chv`[%create create-channel.command])
+    ==
+  ::  +de-has-group: does this ship know the group?
+  ::
+  ++  de-has-group
+    |=  =flag:gv
+    ^-  ?
+    =/  base=path  /(scot %p our.bowl)/groups/(scot %da now.bowl)
+    ?&  .^(? %gu (weld base /$))
+        .^(? %gu (weld base /groups/(scot %p p.flag)/[q.flag]))
+    ==
+  ::  +de-handle-run-sign: the local agent's ack is the command's answer
+  ::
+  ++  de-handle-run-sign
+    |=  [bot=ship =id:v1:sd =sign:agent:gall]
+    ^+  cor
+    ?.  ?=(%poke-ack -.sign)  cor
+    =?  cor  ?=(^ p.sign)
+      %:  de-fail  %warn  'Command Failed'
+          ~['a local agent refused a bot\'s command']  u.p.sign
+          (de-log-props id 'bot' bot)
+      ==
+    =/  =result:v1:sd  ?~(p.sign [%done ~] [%failed u.p.sign])
+    %-  emit
+    :*  %pass  /deputy/response
+        %agent  [bot %steward]
+        %poke  %steward-deputy-response-1
+        !>(`response:v1:sd`[id result])
+    ==
   --
 ::  |au-core: automation module
 ::
