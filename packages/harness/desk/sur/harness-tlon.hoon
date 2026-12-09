@@ -13,8 +13,8 @@
       channels=(map nest:c channel-rule)
       dm-grants=(set @p)
       channel-grants=(map nest:c (set @p))
-      ::  whether an owner is heard without a mention in a channel the bot
-      ::  or an owner hosts, and the channels where the owner is not
+      ::  whether an owner is heard without a mention in a channel, and the
+      ::  channels where the owner is not
       owner-listen=$~(& ?)
       muted=(set nest:c)
   ==

@@ -1410,7 +1410,8 @@ approval commands above, with these differences.
   default response was `off`, which had kept the owner rule out everywhere,
   and muted, once, the channels where the owner rule had been kept out
   before: each channel whose own rule was `mentions` or `off`, and, when the
-  hand first booted after the upgrade, each channel the bot had joined that
+  hand first booted after the upgrade (or, if `%channels` was not running
+  then, at the first minute it was), each channel the bot had joined that
   neither the bot nor an owner hosted, sibling moons counting as owners
   where the hand counted them then. A rule written or a channel joined later
   mutes nothing, and a new install mutes no channel. `harness/tlon/channel/configure` sets or removes one channel's rule
@@ -1807,9 +1808,11 @@ What differs after the import:
   and `ownerListenDisabledChannels`, are not seen.
 - Messenger's bot settings do not show per-place grants.
 - OpenClaw heard the owner without a mention only in a group the owner or
-  the bot hosts. Harness hears the owner in every channel that is not muted,
-  so the import mutes only the channels on `ownerListenDisabledChannels`;
-  the others can be muted through `ownerListenMuted`.
+  the bot hosts. Harness, with owner-listen on, hears the owner in every
+  channel that is not muted, so the import mutes only the channels on
+  `ownerListenDisabledChannels`; the others can be muted through
+  `ownerListenMuted`. With `ownerListenEnabled` false the import turns
+  owner-listen off, and no channel hears the owner through it.
 
 The script builds the whole policy from the one `harness/tlon` returns, adds
 to it, prints a line for each approval (added, already there, or not carried
