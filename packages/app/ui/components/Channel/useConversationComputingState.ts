@@ -4,7 +4,11 @@ import {
   getComputingStatusText,
   parseComputingStatus,
 } from '@tloncorp/api';
-import { useConversationPresence } from '@tloncorp/shared';
+import {
+  getPresenceEpisode,
+  type PresenceEpisode,
+  useConversationPresence,
+} from '@tloncorp/shared';
 import { useMemo } from 'react';
 
 import { useCalm, useContactIndex } from '../../contexts/appDataContext';
@@ -12,6 +16,7 @@ import { resolveContactNameProps } from '../contactNameResolver';
 
 export type ShipComputingState = {
   ship: string;
+  episode?: PresenceEpisode;
   label: string;
   /** Tool calls to list beside the label; one that repeats it is dropped. */
   toolCalls: ComputingToolCall[];
@@ -48,7 +53,16 @@ export function readComputingStatus(
     return activeToolCalls.length > 1 || toolCall.label !== label;
   });
 
-  return { ship: status.key.ship, label, toolCalls, activeToolCalls };
+  const episode = parsedStatus?.episodeId
+    ? getPresenceEpisode(status, parsedStatus)
+    : null;
+  return {
+    ship: status.key.ship,
+    label,
+    toolCalls,
+    activeToolCalls,
+    ...(episode ? { episode } : {}),
+  };
 }
 
 export function useConversationComputingState(conversationId: string) {

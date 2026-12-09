@@ -26,8 +26,7 @@ export function ContextLensRunScreen(props: Props) {
   useEffect(() => {
     let cancelled = false;
     setResolving(true);
-    // db-first; scries the owner ship's %steward agent on a local miss
-    // and caches the result, which re-renders the query below
+    // Show the cached run while Steward supplies any newer browser observations.
     store.ensureContextLensRun({ botShip, lensId }).finally(() => {
       if (!cancelled) {
         setResolving(false);

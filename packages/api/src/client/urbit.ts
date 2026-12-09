@@ -15,6 +15,7 @@ import {
   Thread,
   Urbit,
 } from '../http-api';
+import { isPrivateSubscription } from '../http-api/utils';
 import { createDevLogger, escapeLog, runIfDev } from '../lib/logger';
 import { preSig } from '../lib/urbit';
 import { AnalyticsEvent } from '../types/analytics';
@@ -815,9 +816,16 @@ export async function subscribe<T>(
       app: endpoint.app,
       path: endpoint.path,
       event: (event: any, mark: string, id?: number) => {
+        const debugEvent = isPrivateSubscription(
+          endpoint.app,
+          endpoint.path,
+          mark
+        )
+          ? { mark }
+          : event;
         logger.debug(
           `got subscription event on ${printEndpoint(endpoint)}:`,
-          event
+          debugEvent
         );
 
         // first check if anything is watching the subscription for
@@ -831,11 +839,14 @@ export async function subscribe<T>(
         if (endpointWatchers) {
           endpointWatchers.forEach((watcher) => {
             if (watcher.predicate(event, mark)) {
-              logger.debug(`watcher ${watcher.id} predicate met`, event);
+              logger.debug(`watcher ${watcher.id} predicate met`, debugEvent);
               watcher.resolve();
               endpointWatchers.delete(watcher.id);
             } else {
-              logger.debug(`watcher ${watcher.id} predicate failed`, event);
+              logger.debug(
+                `watcher ${watcher.id} predicate failed`,
+                debugEvent
+              );
             }
           });
         }
@@ -1123,7 +1134,8 @@ export async function pokeNoun<T>({ app, mark, noun, signal }: NounPokeParams) {
 }
 
 export async function poke({ app, mark, json }: PokeParams) {
-  logger.log('poke', app, mark, json);
+  const privateReceipt = mark === 'steward-presence-event-1';
+  if (!privateReceipt) logger.log('poke', app, mark, json);
   const trackDuration = createDurationTracker(AnalyticsEvent.Poke, {
     app,
     mark,
@@ -1138,13 +1150,17 @@ export async function poke({ app, mark, json }: PokeParams) {
     if (activeClient === config.client && config.session?.pendingAuth) {
       await config.session.pendingAuth;
     }
+    if (privateReceipt && sent.session) {
+      abandonIfSwapped(sent.session);
+      if (sent.session.loggingOut) throw new AuthError('Session logged out');
+    }
     sent = captureSendContext(activeClient);
     return activeClient.poke({ app, mark, json });
   };
   const fail = (err: any) => {
     const session = config.session;
     logger.trackError('bad poke', {
-      ...describeError(err),
+      ...(privateReceipt ? {} : describeError(err)),
       app,
       mark,
       // `AuthError: invalid session` carries no status and no session context.
@@ -1177,8 +1193,9 @@ export async function poke({ app, mark, json }: PokeParams) {
     throw err;
   };
   const retry = async (err: any) => {
-    // scoped (non-singleton) clients own their own auth; don't touch them
-    if (!activeClient || activeClient !== config.client) {
+    // The private receipt queue owns its single retry. Auth recovery or
+    // channel rotation here would send a refused receipt a second time.
+    if (privateReceipt || !activeClient || activeClient !== config.client) {
       return fail(err);
     }
     if (isChannelIdentityMismatch(err)) {

@@ -711,6 +711,36 @@ and clear settled or revoked work. A lease deadline renews active presence every
 ten seconds. Leases expire after thirty seconds if the adapter stops. Presence
 is presentation only: it neither admits work nor determines settlement.
 
+When the owner enables Context Lens sync and the local Steward confirms the
+same configured owner, each published computing row has an opaque `episodeId`, a
+`sequence`, and a `membershipSequence` in its display blob. One episode lasts
+while the row stays active under the same owner’s consent, including overlapping
+turns. A contributor joining or leaving immediately publishes a new sequence,
+including when its text stays the same.
+`membershipSequence` identifies the most recent contributor change and stays
+stable across lease renewals and display-only changes. The hand sends each
+publication's set of runs directly to that owner’s Steward. It records the final
+clear with the preceding membership. Turning sync off or changing owners
+immediately withdraws the old episode from active rows. Enabling sync starts a new episode
+once the local Steward confirms that owner. If the head is offline on opt-out,
+the hand clears the previously tagged row without extending its lease.
+
+The recorded text is the status sent to Messenger, including intermediate
+tool commentary exactly as displayed. A hand record establishes that the
+hand submitted the status to its local presence agent. Host and client
+observations describe subsequent delivery and display.
+
+Before sending a transport receipt, the moon’s presence agent looks up the
+private recipient for that episode and context on the local Tlon hand. Each
+dispatch receipt identifies its publication. Updates, renewals and clears
+share one ordered wire per context. Gall acknowledgments identify the
+context. The owner’s ship and browser can report the specific update each saw.
+
+If the owner’s Lens history is empty, look for `Lens Presence Receipt Nacked`
+in the moon’s logs and check whether the owner trusts that moon. The sending
+agent records a refusal with the responding ship’s name and omits the remote
+error trace, which can contain the displayed text.
+
 ## Images and storage
 
 An image in an incoming message reaches the conversation as text,

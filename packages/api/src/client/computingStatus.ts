@@ -12,6 +12,9 @@ export interface ComputingToolCall {
 }
 
 export interface ComputingStatus {
+  episodeId?: string;
+  sequence?: number;
+  membershipSequence?: number;
   protocol: typeof COMPUTING_STATUS_PROTOCOL;
   thinking: boolean;
   toolCalls: ComputingToolCall[];
@@ -89,6 +92,9 @@ export const parseComputingStatus = (
 
   try {
     const value = JSON.parse(blob) as {
+      episodeId?: unknown;
+      sequence?: unknown;
+      membershipSequence?: unknown;
       protocol?: unknown;
       thinking?: unknown;
       toolCalls?: unknown;
@@ -102,7 +108,7 @@ export const parseComputingStatus = (
       return null;
     }
 
-    return createComputingStatus({
+    const status = createComputingStatus({
       thinking: value.thinking,
       toolCalls: value.toolCalls.flatMap((toolCall) => {
         if (!toolCall || typeof toolCall !== 'object') {
@@ -120,6 +126,26 @@ export const parseComputingStatus = (
         ];
       }),
     });
+    if (
+      typeof value.episodeId === 'string' &&
+      /^0v[0-9a-v]+(?:\.[0-9a-v]+)*$/.test(value.episodeId) &&
+      value.episodeId.length <= 96 &&
+      typeof value.sequence === 'number' &&
+      Number.isSafeInteger(value.sequence) &&
+      value.sequence > 0
+    ) {
+      status.episodeId = value.episodeId;
+      status.sequence = value.sequence;
+      if (
+        typeof value.membershipSequence === 'number' &&
+        Number.isSafeInteger(value.membershipSequence) &&
+        value.membershipSequence > 0 &&
+        value.membershipSequence <= value.sequence
+      ) {
+        status.membershipSequence = value.membershipSequence;
+      }
+    }
+    return status;
   } catch {
     return null;
   }

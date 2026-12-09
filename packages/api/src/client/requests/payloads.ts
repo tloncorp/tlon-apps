@@ -55,6 +55,7 @@ export interface PokePayloads {
   'settings-event': ub.SettingsEvent['settings-event'];
   'steward-action-1': ub.StewardConfigure;
   'steward-gateway-action-1': ub.StewardGatewayAction;
+  'steward-presence-event-1': ub.ClientPresenceLensEvent;
   'steward-lens-action-1': { retry: { bot: string; id: string } };
   'ui-action': { pins: Pins };
   'ui-add-contact-suggestions': string[];

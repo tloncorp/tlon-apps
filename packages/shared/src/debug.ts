@@ -14,6 +14,15 @@ const jsContextId = Math.random().toString(36).slice(2, 10);
 const BREADCRUMB_LIMIT = 100;
 
 let _buildInfo: string | null = null;
+let presenceWebBuild: string | undefined;
+export function setPresenceWebBuild(build: string | undefined) {
+  presenceWebBuild = build;
+}
+export function getPresenceClientInfo() {
+  const platform = _buildInfo?.split(':')[0] ?? 'web';
+  const build = _buildInfo ?? presenceWebBuild;
+  return { client: jsContextId, platform, ...(build ? { build } : {}) };
+}
 export function setDebugBuildInfo(info: string) {
   _buildInfo = info;
 }

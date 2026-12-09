@@ -6,8 +6,8 @@ import { createDevLogger } from '../debug';
 const logger = createDevLogger('lensActions', false);
 
 /**
- * Resolve a lens run db-first: return the locally synced row if present,
- * otherwise scry the owner ship's %steward agent (lens module) and cache the result.
+ * Opening an entry refreshes the owner's canonical copy. A finalized run can
+ * still receive a browser observation while a client is offline.
  */
 export async function ensureContextLensRun({
   botShip,
@@ -16,24 +16,18 @@ export async function ensureContextLensRun({
   botShip: string;
   lensId: string;
 }): Promise<db.ContextLensRun | null> {
-  const existing = await db.getContextLensRun({ botShip, lensId });
-  if (existing) {
-    return existing;
-  }
-
+  const generation = api.getClientGeneration();
   try {
     const run = await api.getLensRun(botShip, lensId);
-    if (!run) {
-      return null;
-    }
-    await db.insertContextLensRuns([run]);
-    return run;
-  } catch (error) {
-    // covers ships without the %steward agent as well as transient failures;
-    // callers treat null as "run unavailable"
-    logger.log('lens run scry failed', botShip, lensId, error);
-    return null;
+    if (generation !== api.getClientGeneration()) return null;
+    if (run) await db.insertContextLensRuns([run]);
+  } catch {
+    // The local inspector remains usable while disconnected or on older desks.
+    logger.log('lens run refresh unavailable', botShip, lensId);
   }
+  if (generation !== api.getClientGeneration()) return null;
+  // A newer feed revision may have arrived while the snapshot was in flight.
+  return db.getContextLensRun({ botShip, lensId });
 }
 
 /** How many of a scheduled task's runs one fetch brings in. */

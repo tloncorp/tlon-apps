@@ -316,6 +316,13 @@
 ::  +five-to-six, every %6 through +six-to-seven, every %7 through
 ::  +seven-to-eight, then every %8 through +eight-to-nine.
 ::
+++  load-current
+  |=  old=vase
+  ^-  state-10
+  ?>  ?=(^ q.old)
+  ?:  =(%10 -.q.old)  !<(state-10 old)
+  [%10 ~ +:(load old)]
+::
 ++  load
   |=  old=vase
   ^-  state-9
@@ -352,7 +359,7 @@
   |=  old=vase
   ^-  (list [sid=@t binding=@t])
   ?>  ?=(^ q.old)
-  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9) -.q.old)  ~
+  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10) -.q.old)  ~
   =/  saved  (two old)
   %+  murn  ~(tap by lanes.saved)
   |=  [sid=@t lane=lane-2]

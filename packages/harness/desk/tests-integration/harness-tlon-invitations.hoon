@@ -5,8 +5,8 @@
 /=  adapter  /app/harness-tlon
 |%
 ++  fixture
-  ^-  state-9:t
-  =/  s=state-9:t  *state-9:t
+  ^-  state-10:t
+  =/  s=state-10:t  *state-10:t
   s(owner-initialized 1, policy [& `~lux ~ %mentions ~ ~ ~ ~], activity-through ~2026.10.1)
 ::
 ++  head-connected

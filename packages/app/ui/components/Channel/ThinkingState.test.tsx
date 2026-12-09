@@ -18,6 +18,10 @@ const mocks = vi.hoisted(() => ({
   fontScale: 1,
 }));
 
+vi.mock('./useThinkingExposure', () => ({
+  useThinkingExposure: () => ({ ref: null }),
+}));
+
 vi.mock('./useConversationComputingState', () => ({
   useConversationComputingState: () => mocks.computing,
 }));

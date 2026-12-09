@@ -4,7 +4,7 @@
 ::  are accepted only on our subscription to the local activity agent.
 /-  t=harness-tlon, h=harness, hh=harness-hand, ad=harness-adapter,
     a=activity-ver, dv=channels-ver, gv=groups-ver, ac=acp, cr=harness-cron
-/-  notes
+/-  notes, pr=presence
 /-  hooks
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
@@ -33,8 +33,8 @@
 /+  story=harness-tlon-story, input=harness-tlon-input, authors=harness-tlon-author
 /+  attachment=harness-tlon-attachment
 /+  paths=harness-tlon-paths
-/+  observe=harness-observe
-/+  lens-codec=harness-tlon-lens
+/+  observe=harness-observe, logs
+/+  lens-codec=harness-tlon-lens, pulse=harness-tlon-presence-history
 /+  audience=harness-tlon-audience
 /+  workspace-context=harness-tlon-workspace-context
 /+  recent-context=harness-tlon-recent
@@ -48,7 +48,7 @@
 +$  storage-source  $%([%credentials creds=credentials:s3] [%hosted token=@t config=json])
 --
 %-  agent:dbug
-=|  state-9:t
+=|  state-10:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -69,7 +69,7 @@
   ++  on-save  !>(state)
   ++  on-load
     |=  old=vase
-    =.  state  (load:migration old)
+    =.  state  (load-current:migration old)
     =?  watching  !enabled.policy  |
     =/  engine  (retire-dropped:cor (dropped:migration old))
     =^  cards  state
@@ -116,6 +116,8 @@
     ?+  path  (on-peek:def path)
       [%x %state ~]  ``noun+!>(state)
       [%x %status ~]  ``json+!>(status:cor)
+      [%x %presence-owner @ *]
+        ``harness-presence-owner+!>((presence-owner:cor i.t.t.path t.t.t.path))
       ::  Trust consumers must not render cron jobs or read head ledgers.
       [%x %peer-trust ~]  ``noun+!>([policy sibling-moon-owners])
         [%x %authority @ ~]
@@ -153,6 +155,15 @@
       =^  cards  state  abet:(browser-posted:cor (slav %uv i.t.wire) ?=(~ p.sign))
       [cards this]
     ?:  =(/telemetry wire)  `this
+    ::  An audit receipt never drives another presence refresh.
+    ?:  =(/lens/presence wire)
+      ?.  ?=([%poke-ack ^] sign)  `this
+      ::  The remote tang can contain the original, private receipt.
+      =/  failed
+        %:  ~(fail logs bowl /telemetry)  %warn  ~['Steward rejected Harness presence history']  ~
+            ~[['event' %s 'Lens Presence Receipt Nacked']]
+        ==
+      [(dispatch:observe bowl ~[failed]) this]
     ::  These pokes' acks send nothing on, and a refusal is only logged. A
     ::  failed profile edit retries on the next adapter event. Steward's acks
     ::  must not send Steward anything: Gall hands back the owner's ack
@@ -171,7 +182,12 @@
       =^  cards  state  rearm:cor
       [cards this]
     ?:  =(/steward/configure wire)
-      ?~  error=?:(?=(%poke-ack -.sign) p.sign ~)  `this
+      ?.  ?=(%poke-ack -.sign)  `this
+      ?~  error=p.sign
+        ::  The owner scry may have disagreed at opt-in, before this poke landed.
+        ?.  &(?=(^ computing) =(~ episodes) presence-lens:cor)  `this
+        =/  engine  refresh-lens-presence:cor
+        [(dispatch:observe bowl (flop cards.engine)) this(state state.engine)]
       ::  Lens's Retry sync sends the owner again, so only Lens shows the refusal.
       ?.  &(enabled.lens =(owner.lens owner.policy))
         %-  (slog 'harness-tlon: steward owner refused' u.error)
@@ -1213,7 +1229,7 @@
       ?:  &(-.u.parsed ?=(~ owner.policy))
         (emit (fail '-32602' 'Set an explicit owner before syncing Context Lens'))
       =.  lens  [-.u.parsed owner.policy now.bowl ~ '']
-      =.  cor  boot-lens
+      =.  cor  refresh-lens-presence:boot-lens
       (emit (reply status))
         %'harness/tlon/lens/retry'
       ?.  &(enabled.lens =(owner.lens owner.policy))
@@ -1320,7 +1336,7 @@
     [(envelope:permissions 200 (pairs:enjs:format ~[['ready' %b &] ['lens' %b |]])) cor]
   =?  lens  !=(owner.lens owner.policy)
     [& owner.policy now.bowl ~ '']
-  =.  cor  boot-lens
+  =.  cor  refresh-lens-presence:boot-lens
   [(envelope:permissions 200 (pairs:enjs:format ~[['ready' %b &] ['lens' %b enabled.lens]])) cor]
 ::
 ++  permission-request
@@ -5167,37 +5183,82 @@
   ^-  index:hh
   .^(index:hh %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/hand-index/noun)
 ::
+++  presence-lens
+  ^-  ?
+  ?.  ?&  enabled.policy  enabled.lens  ?=(^ owner.lens)
+          =(owner.lens owner.policy)  steward-running
+      ==
+    |
+  ::  Older versions of Steward do not serve the capability scry.
+  =/  =desk  .^(desk %gd /(scot %p our.bowl)/steward/(scot %da now.bowl)/$)
+  ?.  .^(? %cu /(scot %p our.bowl)/[desk]/(scot %da now.bowl)/mar/steward/presence/event-1/hoon)
+    |
+  (owner-consent:pulse our.bowl now.bowl desk (need owner.lens))
+::
+++  presence-owner
+  |=  [episode=@t target=path]
+  ^-  (unit @p)
+  ?~  ep=(~(get by episodes) target)  ~
+  ?.  &(=(id.u.ep episode) =(`owner.u.ep owner.lens))  ~
+  ?:(presence-lens owner.lens ~)
+::
 ++  show-presence
-  |=  active=(map path work:presence)
+  |=  [active=(map path work:presence) runs=contributors:pulse]
   ^+  cor
-  =^  effects  computing  (sync:presence our.bowl now.bowl computing active)
-  (roll effects |=([effect=card engine=_cor] (emit:engine effect)))
+  =/  owner=(unit @p)
+    ?:  &(=(~ active) =(~ episodes))  ~
+    ?:(presence-lens owner.lens ~)
+  =/  result  (reconcile:pulse our.bowl now.bowl owner active runs computing episodes)
+  =.  computing  renewed.result
+  =.  episodes  tracked.result
+  (roll effects.result |=([effect=card engine=_cor] (emit:engine effect)))
+::
+++  refresh-lens-presence
+  ^+  cor
+  ?~  computing  cor
+  ?:  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)
+    (sync-presence ledger)
+  ::  Without the head, leave public leases to expire. A tagged row whose
+  ::  consent has ended can be withdrawn without assuming its work is live.
+  ?:  |(=(~ episodes) presence-lens)  cor
+  %+  roll  ~(tap by episodes)
+  |=  [[target=path ep=presence-episode:t] engine=_cor]
+  =.  episodes.engine  (~(del by episodes.engine) target)
+  =.  computing.engine  (~(del by computing.engine) target)
+  =/  action=action-1:pr  [%clear target our.bowl %computing]
+  (emit:engine [%pass /presence %agent [our.bowl %presence] %poke %presence-action-1 !>(action)])
 ::
 ++  sync-presence
   |=  hands=state:hh
   ^+  cor
-  =/  active=(map path work:presence)  ~
-  =.  active
+  =|  row=[active=(map path work:presence) runs=contributors:pulse]
+  =.  row
     %+  roll  ~(tap by jobs)
-    |=  [[id=@uv job=job:t] destinations=_active]
-    ?:  =(%error stage.job)  destinations
-    (merge:presence destinations to.input.job ~)
-  =.  active
+    |=  [[id=@uv job=job:t] acc=_row]
+    ?:  =(%error stage.job)  acc
+    =.  active.acc  (merge:presence active.acc to.input.job ~)
+    =/  route  (~(get by routes) sid.job)
+    ?~  route  acc
+    =/  run  (input-id:hd binding.u.route event.input.job)
+    acc(runs (join:pulse runs.acc (context:presence to.input.job) run))
+  =.  row
     %+  roll  ~(tap by active.hands)
-    |=  [[sid=@t id=@uv] destinations=_active]
+    |=  [[sid=@t id=@uv] acc=_row]
     =/  lane  (~(get by lanes) sid)
-    ?~  lane  destinations
-    ?.  &(enabled.policy (route-ready sid))  destinations
+    ?~  lane  acc
+    ?.  &(enabled.policy (route-ready sid))  acc
     =/  found
       %-  mule
       |.
       .^  [revision=@ud view=view:h next=(unit step:h)]  %gx
         /(scot %p our.bowl)/harness/(scot %da now.bowl)/head/[sid]/noun
       ==
-    ?:  ?=(%| -.found)  destinations
-    %^  merge:presence  destinations  to.u.lane
-    `[sid (names:presence view.p.found) (commentary:presence view.p.found)]
-  (show-presence active)
+    ?:  ?=(%| -.found)  acc
+    =.  active.acc
+      %^  merge:presence  active.acc  to.u.lane
+      `[sid (names:presence view.p.found) (commentary:presence view.p.found)]
+    acc(runs (join:pulse runs.acc (context:presence to.u.lane) id))
+  (show-presence row)
 ::
 ++  maintain
   ^+  cor

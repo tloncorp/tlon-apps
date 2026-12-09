@@ -2,6 +2,21 @@ import { Noun, cue_bytes } from '@urbit/nockjs';
 
 import { jamBytes } from './nounEncoding';
 
+// These subscription bodies contain owner-visible text. Deliver the body to
+// its subscriber while keeping it out of the SDK's general diagnostics.
+export function isPrivateSubscription(
+  app?: string,
+  path?: string,
+  mark?: string
+) {
+  return (
+    app === 'presence' ||
+    (app === 'steward' && path === '/v1/lens') ||
+    mark?.startsWith('presence-') === true ||
+    mark?.startsWith('steward-lens-') === true
+  );
+}
+
 export function camelize(str: string) {
   return str
     .replace(/\s(.)/g, function ($1: string) {

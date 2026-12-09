@@ -8,6 +8,7 @@ import { ContactAvatar } from '../../Avatar';
 import { ContactName } from '../../ContactNameV2';
 import { ListItem } from '../../ListItem';
 import { RunSummary } from './RunSummary';
+import { ThinkingStream } from './ThinkingStream';
 import { getContextLensStamp } from './lensPost';
 import { lensFromRunPayload } from './types';
 
@@ -56,6 +57,11 @@ export function ContextLensRunSheet({
   );
   const loading = runQuery.isLoading || (resolving && !lens);
 
+  const showThinking =
+    !!lens?.thinkingStream?.length || !!lens?.thinkingStreamTruncated;
+  const Content = showThinking
+    ? ActionSheet.ScrollableContent
+    : ActionSheet.Content;
   return (
     <ActionSheet open={open} onOpenChange={onOpenChange} modal>
       <ActionSheet.Header leadingIcon={!!botShip}>
@@ -69,7 +75,7 @@ export function ContextLensRunSheet({
           ) : null}
         </ActionSheet.ActionContent>
       </ActionSheet.Header>
-      <ActionSheet.Content>
+      <Content>
         <ActionSheet.ContentBlock paddingTop={0} paddingBottom={0}>
           {lens ? (
             <RunSummary
@@ -100,6 +106,14 @@ export function ContextLensRunSheet({
             </YStack>
           )}
         </ActionSheet.ContentBlock>
+        {lens && showThinking ? (
+          <ActionSheet.ContentBlock>
+            <ThinkingStream
+              stream={lens.thinkingStream}
+              truncated={lens.thinkingStreamTruncated}
+            />
+          </ActionSheet.ContentBlock>
+        ) : null}
         {lens && botShip && lensId && onExpand ? (
           <ActionSheet.ActionGroup accent="neutral">
             <ActionSheet.Action
@@ -115,7 +129,7 @@ export function ContextLensRunSheet({
             />
           </ActionSheet.ActionGroup>
         ) : null}
-      </ActionSheet.Content>
+      </Content>
     </ActionSheet>
   );
 }

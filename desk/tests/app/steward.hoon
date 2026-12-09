@@ -5,15 +5,20 @@
 /-  cv=chat-ver, st=story, c=contacts
 /-  chv=channels-ver, gv=groups-ver
 /-  lg=logs
+/-  pd=steward-presence
+/+  ts=steward-thinking-stream
 /+  *test-agent, aj=steward-automation-json
+/=  presence-mark  /mar/steward/presence/event-1
 /=  agent  /app/steward
 |%
 ++  dap  %steward
-::  state-6 mirrors the current agent state. Persisted shapes below support
+::  state-9 mirrors the current agent state. Persisted shapes below support
 ::  the on-load migration tests. `bots` is the owner-side trusted set.
 ::
-+$  state-6
-  $:  %6
++$  state-9
+  $:  %9
+      journals=journals:ts
+      diagnostics=state:v1:pd
       owner=(unit ship)
       bots=(set ship)
       lens=state:v1:l
@@ -450,16 +455,16 @@
 ++  moon-tasks-wire  ^-  wire  /automation/tasks/(scot %p moon)
 ::
 ++  got-state
-  =/  m  (mare ,state-6)
+  =/  m  (mare ,state-9)
   ^-  form:m
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  (pure:m !<(state-6 !<(vase q.res)))
+  (pure:m !<(state-9 !<(vase q.res)))
 ::
 ::  the local projection: the local ship's entry, read as empty while
 ::  the harness has never projected
 ::
 ++  local-automation-tasks
-  |=  st=state-6
+  |=  st=state-9
   ^-  tasks:v1:au
   (~(gut by tasks.automation.st) ~dev *tasks:v1:au)
 ::
@@ -612,12 +617,12 @@
 ::  the released %1 shape of the current state: everything but automation
 ::
 ++  as-released-state
-  |=  current=state-6
+  |=  current=state-9
   ^-  state-1
   [%1 owner.current bots.current lens.current +.gateway.current]
 ::
 ++  assert-migrated-state
-  |=  [old=state-1 current=state-6]
+  |=  [old=state-1 current=state-9]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (ex-equal !>(owner.current) !>(owner.old))
@@ -637,7 +642,7 @@
   ;<  ~  bind:m  setup
   ;<  ~  bind:m  populate-released-slices
   ;<  before-res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  before=state-6  !<(state-6 !<(vase q.before-res))
+  =/  before=state-9  !<(state-9 !<(vase q.before-res))
   =/  old=state-1  (as-released-state before)
   ;<  caz=(list card)  bind:m  (do-load agent `!>(old))
   ::  +moon is already subscribed from the populate step, so the migration
@@ -650,7 +655,7 @@
         (ex-prompts-cleanup-timer ~2024.1.1)
     ==
   ;<  after-res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  after=state-6  !<(state-6 !<(vase q.after-res))
+  =/  after=state-9  !<(state-9 !<(vase q.after-res))
   (assert-migrated-state old after)
 ::
 ++  test-migration-persists-through-current-save-load
@@ -661,11 +666,11 @@
   ;<  ~  bind:m  populate-released-slices
   ;<  before-res=cage  bind:m  (got-peek /x/dbug/state)
   =/  old=state-1
-    (as-released-state !<(state-6 !<(vase q.before-res)))
+    (as-released-state !<(state-9 !<(vase q.before-res)))
   ;<  *  bind:m  (do-load agent `!>(old))
   ;<  *  bind:m  (do-load agent ~)
   ;<  after-res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  after=state-6  !<(state-6 !<(vase q.after-res))
+  =/  after=state-9  !<(state-9 !<(vase q.after-res))
   (assert-migrated-state old after)
 ::
 ::  reloading a current state rebinds eyre and nothing else: the sweep
@@ -686,10 +691,10 @@
   ;<  ~  bind:m  setup
   ;<  ~  bind:m  populate-released-slices
   ;<  before-res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  before=state-6  !<(state-6 !<(vase q.before-res))
+  =/  before=state-9  !<(state-9 !<(vase q.before-res))
   ;<  ~  bind:m  (ex-fail (do-load agent `!>([%0 'malformed'])))
   ;<  after-res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  after=state-6  !<(state-6 !<(vase q.after-res))
+  =/  after=state-9  !<(state-9 !<(vase q.after-res))
   (ex-equal !>(after) !>(before))
 ::
 ::  ==========================================================
@@ -704,13 +709,13 @@
   =/  task-b=task:v1:au  (automation-task 'Task B')
   ;<  ~  bind:m  setup
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m
     (ex-equal !>(tasks.automation.st) !>(*(map ship tasks:v1:au)))
   ;<  ~  bind:m
     (project-automation ~[['task-a' task-a] ['task-b' task-b]])
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   =/  expected=(map @t task:v1:au)
     %-  ~(gas by *(map @t task:v1:au))
     ~[['task-a' task-a] ['task-b' task-b]]
@@ -728,20 +733,20 @@
   ;<  ~  bind:m  (project-automation both)
   ;<  ~  bind:m  (project-automation both)
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   =/  expected=(map @t task:v1:au)
     %-  ~(gas by *(map @t task:v1:au))
     both
   ;<  ~  bind:m  (ex-equal !>((local-automation-tasks st)) !>(expected))
   ;<  ~  bind:m  (project-automation ~[['task-b' task-b]])
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   =/  expected=(map @t task:v1:au)
     (~(put by *(map @t task:v1:au)) 'task-b' task-b)
   ;<  ~  bind:m  (ex-equal !>((local-automation-tasks st)) !>(expected))
   ;<  ~  bind:m  (project-automation ~)
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ::  a projected-empty entry still exists; +got proves its presence
   (ex-equal !>((~(got by tasks.automation.st) ~dev)) !>(*tasks:v1:au))
 ::
@@ -757,7 +762,7 @@
   ;<  ~  bind:m
     (ex-fail (project-automation ~[['duplicate' task-a] ['duplicate' task-b]]))
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   =/  expected=(map @t task:v1:au)
     (~(put by *(map @t task:v1:au)) 'task-a' task-a)
   (ex-equal !>((local-automation-tasks st)) !>(expected))
@@ -775,7 +780,7 @@
     %-  (do-as ~zod)
     (project-automation-json trace-project-json)
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   =/  expected=(map @t task:v1:au)
     (~(put by *(map @t task:v1:au)) 'task-a' task-a)
   (ex-equal !>((local-automation-tasks st)) !>(expected))
@@ -905,7 +910,7 @@
   ;<  caz=(list card)  bind:m
     (do-project ~[['task-a' task-a2] ['task-c' task-c]])
   ;<  ~  bind:m  (ex-cards caz (ex-delta-facts ~dev old new))
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((local-automation-tasks st)) !>(new))
 ::
 ::  an equal %project emits no facts and leaves state identical
@@ -917,10 +922,10 @@
   =/  task-a=task:v1:au  (automation-task 'Task A')
   ;<  ~  bind:m  setup
   ;<  ~  bind:m  (project-automation ~[['task-a' task-a]])
-  ;<  before=state-6  bind:m  got-state
+  ;<  before=state-9  bind:m  got-state
   ;<  caz=(list card)  bind:m  (do-project ~[['task-a' task-a]])
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  after=state-6  bind:m  got-state
+  ;<  after=state-9  bind:m  got-state
   (ex-equal !>(after) !>(before))
 ::
 ::  the first accepted %project creates the local entry, which is
@@ -948,7 +953,7 @@
   ;<  caz=(list card)  bind:m  (do-project ~)
   ;<  ~  bind:m
     (ex-cards caz ~[(ex-tasks-fact %tasks (ship-tasks-of ~[[~dev *tasks:v1:au]]))])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((~(got by tasks.automation.st) ~dev)) !>(*tasks:v1:au))
 ::
 ::  watch auth: the configured owner is admitted cross-ship and gets the
@@ -1070,7 +1075,7 @@
     (do-poke %steward-action-1 !>(`action:v1:s`[%trust-bot moon]))
   ;<  ~  bind:m
     (ex-cards caz ~[ex-moon-automation-watch ex-moon-prompts-watch])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((~(has by tasks.automation.st) moon)) !>(|))
 ::
 ::  re-poking %trust-bot while the subscription is live in wex does not
@@ -1115,7 +1120,7 @@
   ;<  caz=(list card)  bind:m
     (do-poke %steward-action-1 !>(`action:v1:s`[%trust-bot ~dev]))
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   ;<  ~  bind:m
     (ex-equal !>((local-automation-tasks st)) !>((task-map-of ~[['task-a' task-a]])))
   ;<  b=bowl  bind:m  get-bowl
@@ -1143,7 +1148,7 @@
         (ex-tasks-fact %gone moon)
         ex-moon-prompts-leave
     ==
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((~(has by tasks.automation.st) moon)) !>(|))
 ::
 ::  untrust before the first snapshot: leave, but no entry was ever
@@ -1159,7 +1164,7 @@
     (do-poke %steward-action-1 !>(`action:v1:s`[%untrust-bot moon]))
   ;<  ~  bind:m
     (ex-cards caz ~[ex-moon-automation-leave ex-moon-prompts-leave])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((~(has by tasks.automation.st) moon)) !>(|))
 ::
 ::  untrusting the local ship is an automation no-op: no leave, no
@@ -1175,7 +1180,7 @@
   ;<  caz=(list card)  bind:m
     (do-poke %steward-action-1 !>(`action:v1:s`[%untrust-bot ~dev]))
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((local-automation-tasks st)) !>((task-map-of ~[['task-a' task-a]])))
 ::
 ::  a snapshot fact creates the entry (announced to subscribers as a
@@ -1198,13 +1203,13 @@
     (give-moon-update %tasks (ship-tasks-of ~[[moon initial]]))
   ;<  ~  bind:m
     (ex-cards caz ~[(ex-tasks-fact %tasks (ship-tasks-of ~[[moon initial]]))])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   ;<  ~  bind:m
     (ex-equal !>((~(got by tasks.automation.st) moon)) !>(initial))
   ;<  caz=(list card)  bind:m
     (give-moon-update %tasks (ship-tasks-of ~[[moon replaced]]))
   ;<  ~  bind:m  (ex-cards caz (ex-delta-facts moon initial replaced))
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((~(got by tasks.automation.st) moon)) !>(replaced))
 ::
 ::  an unchanged snapshot produces no client facts
@@ -1243,7 +1248,7 @@
     (ex-cards caz ~[(ex-tasks-fact %set moon 'task-a' task-a2)])
   ;<  caz=(list card)  bind:m  (give-moon-update %del moon 'task-a')
   ;<  ~  bind:m  (ex-cards caz ~[(ex-tasks-fact %del moon 'task-a')])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   %+  ex-equal
     !>((~(got by tasks.automation.st) moon))
   !>((task-map-of ~[['task-b' task-b]]))
@@ -1261,7 +1266,7 @@
   ;<  *  bind:m  (give-moon-update %tasks (ship-tasks-of ~[[moon tasks]]))
   ;<  caz=(list card)  bind:m  (give-moon-update %del moon 'missing')
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((~(got by tasks.automation.st) moon)) !>(tasks))
 ::
 ::  a delta for a bot with no mirror entry (no snapshot yet) is ignored
@@ -1287,7 +1292,7 @@
   ;<  ~  bind:m  (ex-cards caz ~)
   ;<  caz=(list card)  bind:m  (give-moon-update %del moon 'task-a')
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((~(has by tasks.automation.st) moon)) !>(|))
 ::
 ::  a kick while the bot is still trusted resubscribes, and the fresh
@@ -1307,7 +1312,7 @@
   ;<  caz=(list card)  bind:m  (do-moon-tasks-sign %kick ~)
   ;<  ~  bind:m  (ex-cards caz ~[ex-moon-automation-watch])
   ;<  *  bind:m  (give-moon-update %tasks (ship-tasks-of ~[[moon repaired]]))
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((~(got by tasks.automation.st) moon)) !>(repaired))
 ::
 ::  a kick for a no-longer-trusted bot does not resubscribe. the leave
@@ -1348,7 +1353,7 @@
   ;<  caz=(list card)  bind:m
     (do-moon-tasks-sign %watch-ack `~[leaf+"denied"])
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((~(got by tasks.automation.st) moon)) !>(tasks))
 ::
 ::  a snapshot lacking the bot's entry deletes it — the wiped-bot
@@ -1366,7 +1371,7 @@
   ;<  caz=(list card)  bind:m
     (give-moon-update %tasks *(map ship tasks:v1:au))
   ;<  ~  bind:m  (ex-cards caz ~[(ex-tasks-fact %gone moon)])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((~(has by tasks.automation.st) moon)) !>(|))
 ::
 ::  a %gone fact naming the wire bot deletes its entry and re-emits
@@ -1382,7 +1387,7 @@
   ;<  *  bind:m  (give-moon-update %tasks (ship-tasks-of ~[[moon tasks]]))
   ;<  caz=(list card)  bind:m  (give-moon-update %gone moon)
   ;<  ~  bind:m  (ex-cards caz ~[(ex-tasks-fact %gone moon)])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((~(has by tasks.automation.st) moon)) !>(|))
 ::
 ::  content attributed to any ship other than the wire bot is ignored:
@@ -1404,7 +1409,7 @@
   ;<  ~  bind:m  (ex-cards caz ~)
   ;<  caz=(list card)  bind:m  (give-moon-update %gone ~zod)
   ;<  ~  bind:m  (ex-cards caz ~)
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   ;<  ~  bind:m
     (ex-equal !>((~(got by tasks.automation.st) moon)) !>(tasks))
   (ex-equal !>((~(has by tasks.automation.st) ~zod)) !>(|))
@@ -1426,7 +1431,7 @@
     (give-moon-update %tasks (ship-tasks-of ~[[moon moon-tasks] [~zod zod-tasks]]))
   ;<  ~  bind:m
     (ex-cards caz ~[(ex-tasks-fact %tasks (ship-tasks-of ~[[moon moon-tasks]]))])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   ;<  ~  bind:m
     (ex-equal !>((~(got by tasks.automation.st) moon)) !>(moon-tasks))
   (ex-equal !>((~(has by tasks.automation.st) ~zod)) !>(|))
@@ -1572,7 +1577,7 @@
     (do-poke %steward-action-1 !>(`action:v1:s`[%configure ~bus]))
   ;<  ~  bind:m  (ex-cards caz ~)
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   (ex-equal !>(owner.st) !>(`(unit ship)``~bus))
 ::
 ::  a completely foreign ship (not ourselves) must crash the local-only
@@ -1600,6 +1605,432 @@
   (do-poke %steward-action-1 !>(`action:v1:s`[%configure ~bus]))
 ::
 ::  a lens run from an untrusted ship crashes the %entry gate
+::
+++  presence-event
+  |=  [bot=@p kind=origin:v1:pd phase=@tas runs=(list @t) detail=json]
+  ^-  event:v1:pd
+  [bot 'episode-1' runs kind phase ~2026.12.8 detail]
+::
+++  browser-publication
+  |=  [pub=@ud epoch=@ud runs=(list @t)]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  detail
+    %-  pairs:enjs:format
+    ~[['sequence' (numb:enjs:format pub)] ['membershipSequence' (numb:enjs:format epoch)]]
+  %-  (do-as moon)
+  (do-poke %steward-presence-event-1 !>((presence-event moon %harness %update runs detail)))
+::
+++  browser-label
+  |=  [client=@t seq=@ud pub=@ud epoch=@ud step=@tas text=@t platform=@t]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  detail
+    %-  pairs:enjs:format
+    :~  ['client' s+client]  ['seq' (numb:enjs:format seq)]
+        ['sequence' (numb:enjs:format pub)]
+        ['membershipSequence' (numb:enjs:format epoch)]
+        ['surface' s+'conversation']  ['platform' s+platform]  ['text' s+text]
+    ==
+  (do-poke %steward-presence-event-1 !>((presence-event moon %client step ~ detail)))
+::
+++  lens-replace
+  |=  [run=@t final=? data=json]
+  %-  (do-as moon)
+  (do-poke %steward-lens-action-1 !>(`action:v1:l`[%entry run data final]))
+::
+++  stream-entry
+  |=  run=@t
+  =/  m  (mare ,run:v1:l)
+  ^-  form:m
+  ;<  rec=cage  bind:m  (got-peek /x/v1/lens/run/(scot %p moon)/[run])
+  =/  upd  !<(update:v1:l q.rec)
+  ?>  ?=(%entry -.upd)
+  (pure:m run.entry.upd)
+::
+++  thinking-rows
+  |=  data=json
+  ^-  (list json)
+  ?>  ?=([%o *] data)
+  =/  lens  (~(gut by p.data) 'lens' data)
+  ?>  ?=([%o *] lens)
+  =/  stream  (~(gut by p.lens) 'thinkingStream' `json`[%a ~])
+  ?>  ?=([%a *] stream)
+  p.stream
+::
+++  field
+  |=  [row=json key=@t]
+  ?>  ?=([%o *] row)
+  (~(gut by p.row) key `json`~)
+::
+++  many-browser-labels
+  |=  n=@ud
+  =/  m  (mare ,~)
+  ^-  form:m
+  ?~  n  (pure:m ~)
+  ;<  *  bind:m  (browser-label 'browser-A' n 1 1 %shown (scot %ud n) 'web')
+  $(n (dec n))
+::
+++  test-thinking-stream-outlives-raw-ring-and-remote-replacements
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  =/  input  (parse-json '{"schemaVersion":1,"lens":{"toolCalls":[],"thinkingStream":["spoof"]}}')
+  ::  All 257 rows arrive before both the private binding and the first run.
+  ;<  ~  bind:m  (many-browser-labels 257)
+  ;<  pre=state-9  bind:m  got-state
+  =/  pending  (~(got by (~(got by diagnostics.pre) moon)) 'episode-1')
+  ;<  ~  bind:m  (ex-equal !>((gth display-trimmed.pending 0)) !>(&))
+  ;<  *  bind:m  (browser-publication 1 1 ~['r'])
+  ;<  *  bind:m  (lens-replace 'r' | input)
+  ;<  first=run:v1:l  bind:m  (stream-entry 'r')
+  =/  rows  (thinking-rows payload.first)
+  ;<  ~  bind:m  (ex-equal !>((lent rows)) !>(257))
+  ;<  ~  bind:m  (ex-equal !>((field (snag 0 rows) 'text')) !>(s+'1'))
+  ;<  ~  bind:m  (ex-equal !>((field (snag 256 rows) 'text')) !>(s+'257'))
+  ;<  *  bind:m  (lens-replace 'r' & input)
+  ;<  old=run:v1:l  bind:m  (stream-entry 'r')
+  ::  Replayed row #257 fell out of the raw ring. Duplicate late finals and
+  ::  older partials also cannot erase or append to the owner's transcript.
+  ;<  *  bind:m  (browser-label 'browser-A' 257 1 1 %shown '257' 'web')
+  ;<  *  bind:m  (lens-replace 'r' | (parse-json '{}'))
+  ;<  final=run:v1:l  bind:m  (stream-entry 'r')
+  ;<  ~  bind:m  (ex-equal !>(old) !>(final))
+  ;<  updated=(list card)  bind:m  (browser-label 'browser-A' 258 1 1 %hidden '' 'web')
+  ;<  last=run:v1:l  bind:m  (stream-entry 'r')
+  ;<  ~  bind:m  (ex-equal !>(complete.last) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((gth received.last received.old)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lent (thinking-rows payload.last))) !>(258))
+  ;<  ~  bind:m
+    %+  ex-cards  updated
+    ~[(ex-fact ~[/v1/lens] %steward-lens-update-1 !>(`update:v1:l`[%entry [moon 'r'] last]))]
+  ;<  *  bind:m  (lens-replace 'r' & input)
+  ;<  final=run:v1:l  bind:m  (stream-entry 'r')
+  ;<  ~  bind:m  (ex-equal !>(payload.final) !>(payload.last))
+  ;<  *  bind:m  (do-poke %steward-action-1 !>(`action:v1:s`[%untrust-bot moon]))
+  ;<  scrubbed=run:v1:l  bind:m  (stream-entry 'r')
+  ;<  ~  bind:m  (ex-equal !>((thinking-rows payload.scrubbed)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((gth received.scrubbed received.final)) !>(&))
+  ;<  *  bind:m  (do-poke %steward-action-1 !>(`action:v1:s`[%trust-bot moon]))
+  ;<  *  bind:m  (lens-replace 'r' & input)
+  ;<  after=run:v1:l  bind:m  (stream-entry 'r')
+  (ex-equal !>((thinking-rows payload.after)) !>(~))
+::
+++  test-thinking-stream-associates-each-display-with-its-own-publication
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ::  A final direct payload and a native envelope, one already finalized.
+  ;<  *  bind:m  (lens-replace 'a' & (parse-json '{"runKind":"conversation"}'))
+  ;<  *  bind:m  (lens-replace 'b' | (parse-json '{"lens":{"kind":"conversation"}}'))
+  ;<  *  bind:m  (browser-label 'first' 1 1 1 %shown 'Only A' 'web')
+  ;<  *  bind:m  (browser-label 'second' 1 9 7 %shown 'Shared' 'web')
+  ;<  *  bind:m  (browser-label 'first' 2 11 11 %shown 'Only B' 'web')
+  ;<  *  bind:m  (browser-label 'phone' 1 1 1 %shown 'Phone only' 'ios')
+  ::  Private receipts arrive out of presentation order. The browser
+  ::  legitimately observed sequence 9 before its sender receipt arrived.
+  ;<  *  bind:m  (browser-publication 11 11 ~['b'])
+  ;<  *  bind:m  (browser-publication 1 1 ~['a'])
+  ;<  *  bind:m  (browser-publication 7 7 ~['a' 'b'])
+  ;<  *  bind:m  (browser-publication 9 7 ~['a' 'b'])
+  ;<  *  bind:m  (browser-label 'second' 1 9 7 %shown 'Shared' 'web')
+  ;<  a=run:v1:l  bind:m  (stream-entry 'a')
+  ;<  b=run:v1:l  bind:m  (stream-entry 'b')
+  =/  texts  |=(rows=(list json) (sy (turn rows |=(row=json (field row 'text')))))
+  ;<  ~  bind:m  (ex-equal !>((texts (thinking-rows payload.a))) !>((sy `(list json)`~[s+'Only A' s+'Shared'])))
+  ;<  ~  bind:m  (ex-equal !>((texts (thinking-rows payload.b))) !>((sy `(list json)`~[s+'Only B' s+'Shared'])))
+  ;<  ~  bind:m  (ex-equal !>((lent (thinking-rows payload.b))) !>(2))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl:gall b(src moon)))
+  ;<  direct=(unit (unit cage))  bind:m  (get-peek /x/v1/lens/run/(scot %p moon)/a)
+  ;<  recent=(unit (unit cage))  bind:m  (get-peek /x/v1/lens/recent)
+  (ex-equal !>([direct recent]) !>([[~ ~] [~ ~]]))
+::
+::  Previous preview ships can have arbitrarily large pending pages. Keep
+::  the newest lines, remember loss until the actual run arrives, and leave
+::  unrelated later membership intervals alone.
+++  test-thinking-budget-upgrades-early-page-and-keeps-late-web-label
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  st=state-9  bind:m  got-state
+  =/  pad  (rap 3 (reap 2.000 '猫'))
+  =/  pg=page-8:ts  *page-8:ts
+  =.  lines.pg
+    =/  n  180
+    =|  acc=(map @uv line:ts)
+    |-
+    ?~  n  acc
+    =/  text  (cat 3 pad (scot %ud n))
+    =/  d  (pairs:enjs:format ~[['platform' s+'web'] ['surface' s+'thread'] ['client' s+'web-A'] ['seq' (numb:enjs:format n)] ['sequence' n+'9'] ['membershipSequence' n+'9'] ['text' s+text]])
+    =/  l  (need (transition:ts 'episode-1' %shown ~2026.12.8 d))
+    $(n (dec n), acc (~(put by acc) id.l l))
+  =/  j=journal-8:ts  [(~(put by *(map @t page-8:ts)) 'episode-1' pg) ~ ~]
+  =/  old=journals-8:ts  (~(put by *journals-8:ts) moon j)
+  ;<  *  bind:m  (do-load agent `!>([%8 old +>.st]))
+  ;<  converted=state-9  bind:m  got-state
+  =/  converted-j  (~(got by journals.converted) moon)
+  =/  pending  (~(got by pages.converted-j) 'episode-1')
+  ;<  ~  bind:m  (ex-equal !>([(lte bytes.pending staging-limit:ts) ?=(^ lost.pending)]) !>([& &]))
+  ;<  *  bind:m  (browser-publication 9 9 ~['r'])
+  ;<  *  bind:m  (lens-replace 'r' & (parse-json '{"lens":{"name":"preserved"}}'))
+  ;<  r=run:v1:l  bind:m  (stream-entry 'r')
+  =/  h  (history:ts payload.r)
+  ;<  ~  bind:m  (ex-equal !>([truncated.h (lth (lent rows.h) 180) (gth (lent rows.h) 1) (lte (met 3 (jam payload.r)) payload-limit:ts)]) !>([& & & &]))
+  ;<  ~  bind:m  (ex-equal !>((field (rear rows.h) 'text')) !>(s+(cat 3 pad '180')))
+  ;<  *  bind:m  (browser-publication 10 10 ~['s'])
+  ;<  *  bind:m  (lens-replace 's' & (parse-json '{}'))
+  ;<  other=run:v1:l  bind:m  (stream-entry 's')
+  ;<  ~  bind:m  (ex-equal !>((history:ts payload.other)) !>([`(list json)`~ |]))
+  ;<  *  bind:m  (browser-label 'web-Z' 181 9 9 %shown 'late 猫' 'web')
+  ;<  later=run:v1:l  bind:m  (stream-entry 'r')
+  =/  h  (history:ts payload.later)
+  ;<  ~  bind:m  (ex-equal !>([complete.later truncated.h (field (rear rows.h) 'text')]) !>([& & s+'late 猫']))
+  ;<  *  bind:m  (do-load agent ~)
+  ;<  *  bind:m  (lens-replace 'r' & (parse-json '{"lens":{"name":"replaced","thinkingStreamTruncated":false}}'))
+  ;<  replay=run:v1:l  bind:m  (stream-entry 'r')
+  (ex-equal !>((history:ts payload.replay)) !>(h))
+::
+++  test-thinking-budget-jammed-byte-boundaries
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  base  (parse-json '{"lens":{"model":"preserved"}}')
+  =/  rows
+    |=  n=@ud
+    ^-  (list json)
+    ~[[%s `@t`(lsh [3 n] '猫')] s+'newest 猫']
+  =/  size  |=(r=(list json) (met 3 (jam (write-stream:ts base r |))))
+  ::  Calibrate the atom against the complete jammed envelope, covering
+  ::  its JSON map, stream key, list cells and backreferences.
+  =/  n  (sub (mul 2 payload-limit:ts) (size (rows payload-limit:ts)))
+  =/  below  (rows (dec n))
+  =/  exact  (rows n)
+  =/  above  (rows +(n))
+  ;<  ~  bind:m  (ex-equal !>([(size below) (size exact) (size above)]) !>([1.048.575 1.048.576 1.048.577]))
+  ;<  ~  bind:m  (ex-equal !>((project:ts base below |)) !>((write-stream:ts base below |)))
+  ;<  ~  bind:m  (ex-equal !>((project:ts base exact |)) !>((write-stream:ts base exact |)))
+  =/  clipped  (project:ts base above |)
+  (ex-equal !>(clipped) !>((write-stream:ts base ~[s+'newest 猫'] &)))
+::
+++  test-thinking-budget-retires-epochs-and-unlinked-episodes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  st=state-9  bind:m  got-state
+  =/  d  (parse-json '{"platform":"web","surface":"thread","client":"A","seq":1,"sequence":1,"text":"early"}')
+  =/  initial  (need (transition:ts 'episode-1' %shown ~2026.1.1 d))
+  =/  early=page-8:ts  [~ ~ (~(put by *(map @uv line:ts)) id.initial initial)]
+  =/  j=journal-8:ts  [(~(put by *(map @t page-8:ts)) 'episode-1' early) ~ ~]
+  =/  spans=(map @ud membership:ts)
+    =/  n  129
+    =|  acc=(map @ud membership:ts)
+    |-
+    ?~  n  acc
+    $(n (dec n), acc (~(put by acc) n [n (sy ~['shared'])]))
+  =.  j
+    =/  n  128
+    |-
+    ?~  n  j
+    =/  ep  (scot %ud n)
+    =/  pg=page-8:ts  [(sy ~['shared']) ?:(=(n 1) spans ~) ~]
+    =.  pages.j  (~(put by pages.j) ep pg)
+    =.  pending.j  (~(put by pending.j) ep (add ~2026.1.2 n))
+    $(n (dec n))
+  =/  old  (~(put by *journals-8:ts) moon j)
+  ;<  *  bind:m  (do-load agent `!>([%8 old +>.st]))
+  ;<  after=state-9  bind:m  got-state
+  =/  journal  (~(got by journals.after) moon)
+  =/  pg  (~(got by pages.journal) '1')
+  ;<  ~  bind:m  (ex-equal !>([~(wyt by pages.journal) ~(wyt by members.pg) floor.pg]) !>([128 128 `1]))
+  ;<  ~  bind:m  (ex-equal !>((~(has by retired.journal) 'episode-1')) !>(&))
+  ;<  *  bind:m  (browser-publication 2 2 ~['later'])
+  ;<  *  bind:m  (lens-replace 'later' & (parse-json '{}'))
+  ;<  complete=run:v1:l  bind:m  (stream-entry 'later')
+  ;<  ~  bind:m  (ex-equal !>((history:ts payload.complete)) !>([`(list json)`~ |]))
+  ;<  *  bind:m  (browser-publication 1 1 ~['early'])
+  ;<  *  bind:m  (lens-replace 'early' & (parse-json '{}'))
+  ;<  partial=run:v1:l  bind:m  (stream-entry 'early')
+  (ex-equal !>((history:ts payload.partial)) !>([`(list json)`~ &]))
+::
+++  test-thinking-budget-v8-marker-and-opaque-replacement
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  *  bind:m  (browser-publication 1 1 ~['r'])
+  ;<  *  bind:m  (lens-replace 'r' & (parse-json '{"kind":"direct"}'))
+  ;<  *  bind:m  (browser-label 'browser' 1 1 1 %shown 'Before migration' 'web')
+  ;<  st=state-9  bind:m  got-state
+  =/  r  (~(got by runs.lens.st) [moon 'r'])
+  =/  h  (history:ts payload.r)
+  =.  payload.r  (write-stream:ts payload.r rows.h &)
+  =.  runs.lens.st  (~(put by runs.lens.st) [moon 'r'] r)
+  ;<  *  bind:m  (do-load agent `!>([%8 *journals-8:ts +>.st]))
+  ;<  converted=run:v1:l  bind:m  (stream-entry 'r')
+  ;<  ~  bind:m  (ex-equal !>((history:ts payload.converted)) !>(h))
+  ;<  *  bind:m  (lens-replace 'r' & s+'opaque')
+  ;<  opaque=run:v1:l  bind:m  (stream-entry 'r')
+  ;<  ~  bind:m  (ex-equal !>(payload.opaque) !>(s+'opaque'))
+  ;<  *  bind:m  (do-load agent ~)
+  ;<  *  bind:m  (lens-replace 'r' & (parse-json '{"kind":"restored","thinkingStreamTruncated":true}'))
+  ;<  restored=run:v1:l  bind:m  (stream-entry 'r')
+  ;<  ~  bind:m  (ex-equal !>((history:ts payload.restored)) !>(h))
+  ;<  *  bind:m  (do-poke %steward-action-1 !>(`action:v1:s`[%untrust-bot moon]))
+  ;<  clean=run:v1:l  bind:m  (stream-entry 'r')
+  (ex-equal !>(payload.clean) !>((parse-json '{"kind":"restored"}')))
+::
+++  test-thinking-stream-reserved-field-migrates-owner-data
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  before=state-9  bind:m  got-state
+  =/  forged  (parse-json '{"lens":{"thinkingStream":["supplied"],"model":"undertest"}}')
+  =.  runs.lens.before  (~(put by runs.lens.before) [moon 'v6'] [& ~2026.1.1 forged])
+  ;<  *  bind:m  (do-load agent `!>([%6 +>+.before]))
+  ;<  after=run:v1:l  bind:m  (stream-entry 'v6')
+  (ex-equal !>(payload.after) !>((parse-json '{"lens":{"model":"undertest"}}')))
+::
+++  test-presence-joins-early-and-late-receipts-to-final-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  =/  shown  (presence-event moon %client %shown ~ s+'Original tool commentary')
+  =/  issued  (presence-event moon %harness %set ~['run-1' 'run-2'] s+'Original tool commentary')
+  =/  accepted  (presence-event moon %host %accepted ~ s+'Original tool commentary')
+  ;<  *  bind:m  (do-poke %steward-presence-event-1 !>(shown))
+  ;<  *  bind:m  ((do-as moon) (do-poke %steward-presence-event-1 !>(issued)))
+  ;<  *  bind:m
+    %-  (do-as moon)
+    (do-poke %steward-lens-action-1 !>(`action:v1:l`[%entry 'run-1' payload &]))
+  ;<  *  bind:m  (do-poke %steward-presence-event-1 !>(accepted))
+  ;<  *  bind:m  (do-poke %steward-presence-event-1 !>(accepted))
+  ;<  one=cage  bind:m  (got-peek /x/v1/lens/presence/(scot %p moon)/run-1)
+  ;<  two=cage  bind:m  (got-peek /x/v1/lens/presence/(scot %p moon)/run-2)
+  ;<  ~  bind:m  (ex-equal q.one q.two)
+  =/  body  !<(json q.one)
+  ?>  ?=([%o *] body)
+  =/  episodes  (~(got by p.body) 'episodes')
+  ?>  ?=([%a ^ ~] episodes)
+  =/  one-row  i.p.episodes
+  ?>  ?=([%o *] one-row)
+  =/  raw  (~(got by p.one-row) 'events')
+  ?>  ?=([%a *] raw)
+  ;<  ~  bind:m  (ex-equal !>((lent p.raw)) !>(3))
+  ;<  st=state-9  bind:m  got-state
+  =/  bucket  (~(got by diagnostics.st) moon)
+  =/  row  (~(got by bucket) 'episode-1')
+  ;<  ~  bind:m  (ex-equal !>((lent events.row)) !>(3))
+  =/  events=(list observation:v1:pd)  (turn (flop events.row) |=(e=sample:v1:pd data.e))
+  ;<  ~  bind:m  (ex-equal !>(events) !>(~[[source step at detail]:shown [source step at detail]:issued [source step at detail]:accepted]))
+  =/  saved  (~(got by runs.lens.st) [moon 'run-1'])
+  ;<  ~  bind:m  (ex-equal !>(complete.saved) !>(&))
+  (ex-equal !>(trimmed.row) !>(0))
+::
+++  test-presence-rejects-impersonation-and-foreign-device-receipts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  =/  spoof  (presence-event ~zod %harness %set ~['r'] ~)
+  =/  foreign  (presence-event moon %client %shown ~ ~)
+  =/  unauthorized  (presence-event moon %host %accepted ~['r'] ~)
+  ;<  ~  bind:m  (ex-fail ((do-as ~zod) (do-poke %steward-presence-event-1 !>(spoof))))
+  ;<  ~  bind:m  (ex-fail ((do-as moon) (do-poke %steward-presence-event-1 !>(spoof))))
+  ;<  ~  bind:m  (ex-fail ((do-as moon) (do-poke %steward-presence-event-1 !>(foreign))))
+  ;<  ~  bind:m  (ex-fail (do-poke %steward-presence-event-1 !>(unauthorized)))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl:gall b(src moon)))
+  ;<  read=(unit (unit cage))  bind:m  (get-peek /x/v1/lens/presence/(scot %p moon)/r)
+  ;<  trust=(unit (unit cage))  bind:m  (get-peek /x/v1/lens/presence/trusted/(scot %p moon))
+  (ex-equal !>([read trust]) !>([[~ ~] [~ ~]]))
+::
+++  test-presence-local-producer-cannot-follow-owner-reconfiguration
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (configure ~bus)
+  =/  bound  (presence-event ~dev %harness %set ~['r'] (parse-json '{"recipient":"~dev","sequence":1}'))
+  =/  old  (presence-event ~dev %transport %dispatch ~ ~)
+  ;<  a=(list card)  bind:m  (do-poke %steward-presence-event-1 !>(bound))
+  ;<  b=(list card)  bind:m  (do-poke %steward-presence-event-1 !>(old))
+  ;<  ~  bind:m  (ex-cards (welp a b) ~)
+  ;<  pre=state-9  bind:m  got-state
+  ;<  ~  bind:m  (ex-equal !>(diagnostics.pre) !>(~))
+  ;<  ~  bind:m  (configure ~dev)
+  ;<  *  bind:m  (do-poke %steward-presence-event-1 !>(bound))
+  ;<  post=state-9  bind:m  got-state
+  (ex-equal !>((~(has by diagnostics.post) ~dev)) !>(&))
+::
+++  presence-renewals
+  |=  count=@ud
+  =/  m  (mare ,~)
+  ^-  form:m
+  ?~  count  (pure:m ~)
+  =/  detail  (frond:enjs:format 'sequence' (numb:enjs:format count))
+  =/  evt  (presence-event moon %transport %renew ~ detail)
+  ;<  *  bind:m  ((do-as moon) (do-poke %steward-presence-event-1 !>(evt)))
+  $(count (dec count))
+::
+++  test-presence-heartbeats-preserve-shown-history-and-untrust-purges
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  =/  shown  (presence-event moon %client %shown ~ s+'The original commentary')
+  =/  issued  (presence-event moon %harness %set ~['r'] ~)
+  ;<  *  bind:m  (do-poke %steward-presence-event-1 !>(shown))
+  ;<  *  bind:m  ((do-as moon) (do-poke %steward-presence-event-1 !>(issued)))
+  ;<  ~  bind:m  (presence-renewals 129)
+  ;<  st=state-9  bind:m  got-state
+  =/  row  (~(got by (~(got by diagnostics.st) moon)) 'episode-1')
+  ;<  ~  bind:m  (ex-equal !>([trimmed display-trimmed]:row) !>([2 0]))
+  ;<  ~  bind:m  (ex-equal !>((lent events.row)) !>(129))
+  =/  oldest  (snag 128 events.row)
+  ;<  ~  bind:m  (ex-equal !>(detail.data.oldest) !>(s+'The original commentary'))
+  ;<  *  bind:m  (do-poke %steward-action-1 !>(`action:v1:s`[%untrust-bot moon]))
+  ;<  path-read=(unit (unit cage))  bind:m  (get-peek /x/v1/lens/presence/(scot %p moon)/r)
+  ;<  ~  bind:m  (ex-equal !>(path-read) !>([~ ~]))
+  ;<  after=state-9  bind:m  got-state
+  (ex-equal !>((~(has by diagnostics.after) moon)) !>(|))
+::
+++  test-presence-json-input
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  evt  (presence-event ~dev %client %shown ~ s+'Checking...')
+  =/  encoded
+    %-  parse-json
+    '{"bot":"~dev","episode":"episode-1","runs":[],"source":"client","step":"shown","at":"~2026.12.8","detail":"Checking..."}'
+  (ex-equal !>((json:grab:~(. presence-mark evt) encoded)) !>(evt))
+::
+++  test-presence-state-6-migration
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  before=state-9  bind:m  got-state
+  ;<  *  bind:m  (do-load agent `!>([%6 +>+.before]))
+  ;<  after=state-9  bind:m  got-state
+  (ex-equal !>(before) !>(after))
+::
+++  test-current-state-reload-preserves-browser-history
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  *  bind:m  (browser-publication 1 1 ~['r'])
+  ;<  *  bind:m  (browser-label 'web-A' 1 1 1 %shown 'Reading' 'web')
+  ;<  *  bind:m  (lens-replace 'r' & (parse-json '{"lens":{}}'))
+  ;<  before=state-9  bind:m  got-state
+  ;<  *  bind:m  (do-load agent ~)
+  ;<  after=state-9  bind:m  got-state
+  (ex-equal !>(before) !>(after))
 ::
 ++  test-lens-from-foreign-ship-crashes
   %-  eval-mare
@@ -1835,7 +2266,7 @@
   ;<  *  bind:m
     (do-poke %steward-lens-action-1 !>(`action:v1:l`[%configure 1]))
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   (ex-equal !>(~(wyt by runs.lens.st)) !>(1))
 ::
 ::  /x/v1/lens/since/[da] returns entries with received >= cutoff, newest
@@ -2052,8 +2483,8 @@
         (ex-prompts-cleanup-timer ~2000.1.1)
     ==
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
-  ;<  ~  bind:m  (ex-equal !>(-.st) !>(%6))
+  =/  st  !<(state-9 !<(vase q.res))
+  ;<  ~  bind:m  (ex-equal !>(-.st) !>(%9))
   ;<  ~  bind:m
     (ex-equal !>(max-runs-per-bot.lens.st) !>(`@ud`3.000))
   (ex-equal !>(tasks.automation.st) !>(*(map ship tasks:v1:au)))
@@ -2098,7 +2529,7 @@
   ^-  form:m
   ;<  ~  bind:m  setup-gateway
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(active-window.gateway.st) !>(~m5))
   (ex-equal !>(reply-cooldown.gateway.st) !>(~m5))
 ::
@@ -2159,7 +2590,7 @@
   ;<  *  bind:m  (status-messages |)
   ;<  caz=(list card)  bind:m  (do-agent (make-dm-fact ~bus ~2024.1.1))
   ;<  ~  bind:m  (ex-cards caz ~[(ex-fact-paths ~[/v1/gateway])])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   ;<  ~  bind:m  (ex-equal !>(last-owner-msg.gateway.st) !>(~2024.1.1))
   ;<  ~  bind:m  (ex-equal !>(last-auto-reply.gateway.st) !>(~))
   ;<  ~  bind:m  (ex-equal !>(last-auto-reply-to.gateway.st) !>(~))
@@ -2186,7 +2617,7 @@
     (do-poke %steward-gateway-action-1 !>(`action:v1:g`[%gateway-stop 'boot-1' 'model-change']))
   ;<  ~  bind:m
     (ex-cards caz ~[(ex-arvo /gateway/lease-check %b %rest lease) (liveness-poke |) (ex-fact-paths ~[/v1/gateway])])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   ;<  ~  bind:m  (ex-equal !>(status.gateway.st) !>(%down))
   ;<  ~  bind:m  (ex-equal !>(notify-on-start.gateway.st) !>(|))
   ;<  caz=(list card)  bind:m
@@ -2197,7 +2628,7 @@
   ;<  caz=(list card)  bind:m  (do-arvo /gateway/lease-check [%behn %wake ~])
   ;<  ~  bind:m
     (ex-cards caz ~[(liveness-poke |) (ex-fact-paths ~[/v1/gateway])])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>(status.gateway.st) !>(%down))
 ::
 ++  test-gw-disabling-clears-owner-notice-latch
@@ -2223,7 +2654,7 @@
   ;<  ~  bind:m  setup
   ;<  ~  bind:m  populate-released-slices
   ;<  ~  bind:m  (project-automation ~[['task' (automation-task 'Saved task')]])
-  ;<  before=state-6  bind:m  got-state
+  ;<  before=state-9  bind:m  got-state
   =/  old=state-2
     :*  %2
       owner.before
@@ -2243,7 +2674,7 @@
         (ex-cleanup-timer ~2024.1.1)
         (ex-prompts-cleanup-timer ~2024.1.1)
     ==
-  ;<  after=state-6  bind:m  got-state
+  ;<  after=state-9  bind:m  got-state
   (ex-equal !>(after) !>(before))
 ::
 ::  %4 was the last shape before the prompts module: every populated slice
@@ -2257,7 +2688,7 @@
   ;<  ~  bind:m  setup
   ;<  ~  bind:m  populate-released-slices
   ;<  ~  bind:m  (project-automation ~[['task' (automation-task 'Saved task')]])
-  ;<  before=state-6  bind:m  got-state
+  ;<  before=state-9  bind:m  got-state
   =/  old=state-4
     :*  %4
         owner.before
@@ -2273,7 +2704,7 @@
         (ex-cleanup-timer ~2024.1.1)
         (ex-prompts-cleanup-timer ~2024.1.1)
     ==
-  ;<  after=state-6  bind:m  got-state
+  ;<  after=state-9  bind:m  got-state
   (ex-equal !>(after) !>(before))
 ::
 ::  %3 → %4 widens every stored task: the new fields start empty and the
@@ -2286,7 +2717,7 @@
   ;<  ~  bind:m  setup
   ;<  ~  bind:m  populate-released-slices
   ;<  ~  bind:m  (project-automation ~[['task' (automation-task 'Saved task')]])
-  ;<  before=state-6  bind:m  got-state
+  ;<  before=state-9  bind:m  got-state
   =/  old=state-3
     :*  %3
         owner.before
@@ -2305,7 +2736,7 @@
         (ex-cleanup-timer ~2024.1.1)
         (ex-prompts-cleanup-timer ~2024.1.1)
     ==
-  ;<  after=state-6  bind:m  got-state
+  ;<  after=state-9  bind:m  got-state
   ;<  ~  bind:m  (ex-equal !>(after) !>(before))
   =/  widened  (~(got by (~(got by tasks.automation.after) ~dev)) 'task')
   ;<  ~  bind:m  (ex-equal !>(delivery.widened) !>(*(unit delivery:v1:au)))
@@ -2326,7 +2757,7 @@
         (ex-fact-paths ~[/v1/gateway])
     ==
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(status.gateway.st) !>(%up))
   (ex-equal !>(lease-until.gateway.st) !>(`lease-time))
 ::
@@ -2344,7 +2775,7 @@
   ;<  *  bind:m
     (do-poke %steward-gateway-action-1 !>(`action:v1:g`[%gateway-heartbeat 'boot-1' new-lease]))
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(status.gateway.st) !>(%up))
   ;<  ~  bind:m  (ex-equal !>(pending-restart.gateway.st) !>(|))
   (ex-equal !>(lease-until.gateway.st) !>(`new-lease))
@@ -2360,7 +2791,7 @@
   ;<  *  bind:m
     (do-poke %steward-gateway-action-1 !>(`action:v1:g`[%gateway-stop 'boot-1' 'test']))
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(status.gateway.st) !>(%down))
   (ex-equal !>(pending-restart.gateway.st) !>(&))
 ::
@@ -2379,7 +2810,7 @@
     (do-poke %steward-gateway-action-1 !>(`action:v1:g`[%gateway-stop 'boot-old' 'model-change']))
   ;<  ~  bind:m  (ex-cards caz ~)
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(status.gateway.st) !>(%up))
   ;<  ~  bind:m  (ex-equal !>(boot-id.gateway.st) !>(`'boot-1'))
   ;<  ~  bind:m  (ex-equal !>(notify-on-start.gateway.st) !>(|))
@@ -2399,7 +2830,7 @@
   ;<  *  bind:m
     (do-poke %steward-gateway-action-1 !>(`action:v1:g`[%gateway-heartbeat 'boot-1' new-lease]))
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(status.gateway.st) !>(%down))
   ;<  ~  bind:m  (ex-equal !>(boot-id.gateway.st) !>(~))
   (ex-equal !>(pending-restart.gateway.st) !>(&))
@@ -2415,7 +2846,7 @@
   ;<  ~  bind:m  (wait ~s91)
   ;<  *  bind:m  (do-arvo /gateway/lease-check [%behn %wake ~])
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(status.gateway.st) !>(%down))
   (ex-equal !>(pending-restart.gateway.st) !>(&))
 ::
@@ -2468,7 +2899,7 @@
   ;<  caz=(list card)  bind:m  (do-agent (make-dm-fact ~dev ~2024.1.1))
   ;<  ~  bind:m  (ex-cards caz ~)
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(last-owner-msg.gateway.st) !>(*@da))
   (ex-equal !>(last-interaction.gateway.st) !>(*@da))
 ::
@@ -2520,13 +2951,13 @@
   ;<  *  bind:m
     (do-poke %steward-gateway-action-1 !>(`action:v1:g`[%gateway-stop 'boot-1' 'test']))
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(pending-restart.gateway.st) !>(&))
   =/  lease-time-2  (add ~2024.1.1 ~m4)
   ;<  *  bind:m
     (do-poke %steward-gateway-action-1 !>(`action:v1:g`[%gateway-start 'boot-2' lease-time-2]))
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(status.gateway.st) !>(%up))
   (ex-equal !>(pending-restart.gateway.st) !>(|))
 ::
@@ -2588,7 +3019,7 @@
 ++  do-cleanup-wake
   =/  m  (mare ,(list card))
   ^-  form:m
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   %+  do-arvo  /automation/cleanup/(scot %da sweep.automation.st)
   [%behn %wake ~]
 ++  response-fact
@@ -2634,17 +3065,17 @@
 ++  got-request
   =/  m  (mare ,incoming-request:v1:au)
   ^-  form:m
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (pure:m (~(got by requests.automation.st) rid))
 ++  got-requests
   =/  m  (mare ,requests:v1:au)
   ^-  form:m
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (pure:m requests.automation.st)
 ++  got-pending
   =/  m  (mare ,pending:v1:au)
   ^-  form:m
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (pure:m pending.automation.st)
 ++  advance-clock
   |=  by=@dr
@@ -3208,7 +3639,7 @@
     %-  (do-as ~bus)
     (do-command edit-create)
   ;<  *  bind:m  (do-finalize created)
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>((local-automation-tasks st)) !>((task-map-of ~[['task-a' task-a]])))
 ::
 ::  a self-owned bot: the owner still pokes the bot (itself); gall would
@@ -3261,7 +3692,7 @@
     (ex-cards caz ~[(ex-local-response started) (ex-req-leave ~dev)])
   ;<  req=incoming-request:v1:au  bind:m  got-request
   ;<  ~  bind:m  (ex-equal !>(result.req) !>(`started))
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   (ex-equal !>(tasks.automation.st) !>(*(map ship tasks:v1:au)))
 ::
 ::  ----------------------------------------------------------
@@ -3523,7 +3954,7 @@
   =/  task-a=task:v1:au  (automation-task 'Task A')
   ;<  ~  bind:m  setup
   ;<  ~  bind:m  (project-automation ~[['task-a' task-a]])
-  ;<  st=state-6  bind:m  got-state
+  ;<  st=state-9  bind:m  got-state
   ;<  caz=(list card)  bind:m
     (do-http 'eyre-1' (http-request & %'GET' tasks-url ~))
   %+  ex-cards  caz
@@ -3669,7 +4100,7 @@
         (ex-fact-paths ~[/v1/gateway])
     ==
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(notify-on-start.gateway.st) !>(&))
   (ex-equal !>(pending-restart.gateway.st) !>(&))
 ::
@@ -3693,7 +4124,7 @@
         (ex-fact-paths ~[/v1/gateway])
     ==
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   (ex-equal !>(notify-on-start.gateway.st) !>(|))
 ::
 ::  the start after an owner-initiated stop sends ✅ without owner activity
@@ -3723,7 +4154,7 @@
         (ex-fact-paths ~[/v1/gateway])
     ==
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(notify-on-start.gateway.st) !>(|))
   (ex-equal !>(pending-restart.gateway.st) !>(|))
 ::
@@ -3752,7 +4183,7 @@
         (ex-fact-paths ~[/v1/gateway])
     ==
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   (ex-equal !>(notify-on-start.gateway.st) !>(|))
 ::
 ::  regression guard for today's generic notices: a recently active owner
@@ -3917,7 +4348,7 @@
         ex-moon-prompts-watch
     ==
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   ;<  ~  bind:m  (ex-equal !>(owner.st) !>(`(unit ship)``~bus))
   ;<  ~  bind:m  (ex-equal !>((~(has in bots.st) moon)) !>(&))
   ;<  ~  bind:m  (ex-equal !>(notify-on-start.gateway.st) !>(|))
@@ -4030,7 +4461,7 @@
         (ex-fact-paths ~[/v1/gateway])
     ==
   ;<  res=cage  bind:m  (got-peek /x/dbug/state)
-  =/  st  !<(state-6 !<(vase q.res))
+  =/  st  !<(state-9 !<(vase q.res))
   (ex-equal !>(last-interaction.gateway.st) !>(*@da))
 ::
 ::  a reply in one of the bot's own threads counts even without a mention

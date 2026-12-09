@@ -18,6 +18,7 @@ import { RunSummary } from './RunSummary';
 import { RunTimeline, buildRunTimeline } from './RunTimeline';
 import { TONE_COLORS } from './format';
 import { fetchContextLensRun } from './gatewayClient';
+import { withOwnerThinking } from './thinkingHistory';
 import {
   type ContextLens,
   type ContextLensEvent,
@@ -175,7 +176,10 @@ export function ContextLensPanel({
   topInset?: number;
 }) {
   const gatewayConfig = useContextLensGatewayConfig();
-  const [selectedRun, setSelectedRun] = useState<ContextLensEvent | null>(null);
+  const [selectedRun, setSelectedRun] = useState<{
+    event: ContextLensEvent;
+    botShip?: string;
+  } | null>(null);
   const [runHistoryOpen, setRunHistoryOpen] = useState(false);
   const [visibleRunCount, setVisibleRunCount] = useState(8);
   const [lookupResult, setLookupResult] = useState<{
@@ -259,10 +263,16 @@ export function ContextLensPanel({
   // preferred) so the inspector tracks a finalized synced row instead of
   // staying pinned to the stale snapshot captured at selection time. Fall back
   // to the frozen selection if it has aged out of the list.
-  const selectedRunEvent = selectedRun
-    ? (runs.find((event) => event.lens.lensId === selectedRun.lens.lensId) ??
-      selectedRun)
+  const selectedRunId = selectedRun?.event.lens.lensId;
+  const recentBot = selectedRunId
+    ? botShipByLensId.get(selectedRunId)
     : undefined;
+  const selectedRunEvent =
+    selectedRun &&
+    (!selectedRun.botShip || !recentBot || recentBot === selectedRun.botShip)
+      ? (runs.find((event) => event.lens.lensId === selectedRunId) ??
+        selectedRun.event)
+      : selectedRun?.event;
   // prefer the more authoritative of the live event and the synced lookup so a
   // stale in-flight live snapshot can't mask a finalized synced row
   const selectedDetail =
@@ -270,12 +280,50 @@ export function ContextLensPanel({
       ? preferred(selectedEvent, selectedLookupEvent)
       : (selectedEvent ?? selectedLookupEvent);
   const panelMode = selectedRun ? 'run' : selectedMessage ? 'selected' : 'live';
-  const latest =
+  const candidate =
     panelMode === 'run'
       ? selectedRunEvent
       : panelMode === 'selected'
         ? selectedDetail
         : runs[0];
+  const candidateId = candidate?.lens.lensId ?? '';
+  const ownerBot =
+    selectedRun?.botShip ??
+    selectedMessage?.botShip ??
+    botShipByLensId.get(candidateId);
+  // Capture the bot once if it first becomes known after a live run is selected.
+  if (selectedRun && !selectedRun.botShip && recentBot) {
+    setSelectedRun({ ...selectedRun, botShip: recentBot });
+  }
+  const ownerRun = store.useContextLensRun({
+    botShip: ownerBot ?? '',
+    lensId: candidateId,
+  });
+  useEffect(() => {
+    // Message selection already refreshes the exact run in its lookup below.
+    if (panelMode !== 'selected' && ownerBot && candidateId) {
+      void store
+        .ensureContextLensRun({ botShip: ownerBot, lensId: candidateId })
+        .catch(() => {});
+    }
+  }, [candidateId, ownerBot, panelMode]);
+  const ownerPayload =
+    ownerRun.data?.lensId === candidateId && ownerRun.data.botShip === ownerBot
+      ? ownerRun.data.payload
+      : undefined;
+  const latest = useMemo(() => {
+    if (!candidate) return undefined;
+    const lens = lensFromRunPayload(ownerPayload);
+    const progress = lens
+      ? preferred(candidate, {
+          seq: 0,
+          at: lens.updatedAt,
+          phase: 'sync',
+          lens,
+        })
+      : candidate;
+    return withOwnerThinking(progress, lens);
+  }, [candidate, ownerPayload]);
   const eventTrail = latest
     ? events.filter((event) => event.lens.lensId === latest.lens.lensId)
     : [];
@@ -303,19 +351,18 @@ export function ContextLensPanel({
   };
 
   const selectRun = (event: ContextLensEvent) => {
-    setSelectedRun(event);
+    setSelectedRun({ event, botShip: botShipByLensId.get(event.lens.lensId) });
     setRunHistoryOpen(false);
     onClearSelectedMessage?.();
   };
 
+  const selectedEventIsFinal =
+    selectedEvent && FINAL_STATUSES.has(selectedEvent.lens.status);
   useEffect(() => {
-    // Skip the db-first lookup only when there's no selection, or the live
-    // event is already final (authoritative). A non-final live event must not
-    // suppress the lookup, or a missed terminal SSE event would pin the panel
-    // to a stale in-flight snapshot instead of the finalized synced row.
+    // A final gateway event can precede owner-local browser receipts.
     if (
       !selectedMessage ||
-      (selectedEvent && FINAL_STATUSES.has(selectedEvent.lens.status))
+      (!selectedMessage.botShip && selectedEventIsFinal)
     ) {
       setLookupResult(null);
       setLookupStatus('idle');
@@ -373,7 +420,12 @@ export function ContextLensPanel({
     return () => {
       controller.abort();
     };
-  }, [gatewayConfig, selectedEvent, selectedMessage, selectedMessageKey]);
+  }, [
+    gatewayConfig,
+    selectedEventIsFinal,
+    selectedMessage,
+    selectedMessageKey,
+  ]);
 
   return (
     <YStack
@@ -434,7 +486,7 @@ export function ContextLensPanel({
               </SizableText>
             </XStack>
           ) : null}
-          <CopyRawPayloadButton payload={latest} />
+          <CopyRawPayloadButton payload={ownerPayload ?? latest} />
         </XStack>
       </XStack>
 
@@ -449,7 +501,7 @@ export function ContextLensPanel({
       {panelMode === 'run' ? (
         <InspectingBanner
           label="Inspecting run"
-          value={selectedRun?.lens.lensId ?? ''}
+          value={selectedRunId ?? ''}
           onClear={followLatestRun}
         />
       ) : null}
@@ -476,16 +528,15 @@ export function ContextLensPanel({
             <RunSummary
               lens={latest.lens}
               phase={latest.phase}
-              onRetry={(() => {
-                const lensId = latest.lens.lensId;
-                const botShip =
-                  botShipByLensId.get(lensId) ??
-                  selectedMessage?.botShip ??
-                  null;
-                return botShip
-                  ? () => store.retryLensRun({ botShip, lensId })
-                  : undefined;
-              })()}
+              onRetry={
+                ownerBot
+                  ? () =>
+                      store.retryLensRun({
+                        botShip: ownerBot,
+                        lensId: latest.lens.lensId,
+                      })
+                  : undefined
+              }
             />
           ) : (
             <YStack

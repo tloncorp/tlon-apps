@@ -1654,6 +1654,27 @@ describe('bad poke diagnostics', () => {
   const channelIdMintedSecondsAgo = (seconds: number) =>
     `${Math.floor(now.getTime() / 1000) - seconds}-abc123`;
 
+  test('an owner-local presence receipt never copies a text-bearing nack into diagnostics', async () => {
+    const { trackError } = stubLogger();
+    const text = 'private UI commentary';
+    const client = fakeClient({ poke: vi.fn().mockRejectedValue(text) });
+    internalConfigureClient({
+      shipName: '~zod',
+      shipUrl: 'http://example.test',
+      getCode: vi.fn(async () => 'code'),
+      client: client as any,
+    });
+    await expect(
+      poke({
+        app: 'steward',
+        mark: 'steward-presence-event-1',
+        json: { detail: { text } },
+      })
+    ).rejects.toBe(text);
+    expect(trackError).toHaveBeenCalled();
+    expect(JSON.stringify(trackError.mock.calls)).not.toContain(text);
+  });
+
   test('an invalid-session poke reports the session state it failed in', async () => {
     // REACT-NATIVE-83: `AuthError: invalid session` carries no status, so the
     // capture has to say for itself whether we were ever authenticated and

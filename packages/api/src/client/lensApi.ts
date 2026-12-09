@@ -1,5 +1,11 @@
-import { da, parse } from '@urbit/aura';
+import { da, parse, render } from '@urbit/aura';
 
+import {
+  ChannelPutError,
+  PokeAckTimeoutError,
+  SSEBadResponseError,
+  SSETimeoutError,
+} from '../http-api';
 import { createDevLogger } from '../lib/logger';
 import * as ub from '../urbit';
 import {
@@ -8,7 +14,11 @@ import {
   steward,
   subscribeRequest,
 } from './requests';
-import { BadResponseError } from './urbit';
+import {
+  getPresenceLensCapability,
+  rememberPresenceLensCapability,
+} from './presenceLensCapability';
+import { BadResponseError, TimeoutError, getClientGeneration } from './urbit';
 
 const logger = createDevLogger('lensApi', false);
 
@@ -123,6 +133,7 @@ export const retryLensRun = ({
 export const subscribeToLensUpdates = async (
   handler: (runs: LensRun[]) => void
 ) => {
+  const generation = getClientGeneration();
   // Older ships don't have the %steward agent; probe with a scry so a missing
   // agent skips the subscription instead of wedging sync.
   try {
@@ -137,8 +148,9 @@ export const subscribeToLensUpdates = async (
     throw error;
   }
 
+  if (generation !== getClientGeneration()) return null;
   return subscribeRequest(steward.lensFeed)<ub.LensUpdate>({}, (event) => {
-    logger.log('raw lens event', event);
+    if (generation !== getClientGeneration()) return;
     // /v1/lens carries %entry (a stored run, for us) and %retry-requested
     // (for the bot's own gateway); only the former concerns the client.
     if ('entry' in event) {
@@ -154,4 +166,64 @@ function parseReceived(received: string): number {
     logger.log('failed to parse lens received time', received);
     return 0;
   }
+}
+
+export type ClientPresenceReceipt = Omit<
+  ub.ClientPresenceLensEvent,
+  'at' | 'runs' | 'source'
+> & { at: number };
+
+export async function mayRecordPresence(bot: string): Promise<boolean> {
+  const generation = getClientGeneration();
+  let supported = getPresenceLensCapability();
+  if (supported === null) {
+    try {
+      supported = await scryRequest(steward.presenceLensCapability)<boolean>(
+        {}
+      );
+    } catch (error) {
+      if (!(error instanceof BadResponseError && error.status === 404))
+        throw error;
+      supported = false;
+    }
+    rememberPresenceLensCapability(generation, supported);
+  }
+  if (!supported || generation !== getClientGeneration()) return false;
+  return scryRequest(steward.presenceLensTrusted)<boolean>({ bot });
+}
+
+// Gall nacks are strings. Only replay an immutable receipt for a known
+// transport failure; unknown errors may be local validation or a refusal.
+export function isTransientPresenceReceiptError(error: unknown): boolean {
+  if (
+    error instanceof ChannelPutError ||
+    error instanceof SSEBadResponseError ||
+    error instanceof BadResponseError
+  ) {
+    return error.status >= 500 && error.status < 600;
+  }
+  if (
+    error instanceof PokeAckTimeoutError ||
+    error instanceof SSETimeoutError ||
+    error instanceof TimeoutError
+  ) {
+    return true;
+  }
+  // Fetch reports network outages using platform-specific errors with no
+  // HTTP response. TypeErrors can also indicate invalid requests.
+  return (
+    error instanceof TypeError &&
+    /^(?:failed to fetch|fetch failed|load failed|network request failed|network unavailable|networkerror when attempting to fetch resource\.?)$/i.test(
+      error.message
+    )
+  );
+}
+
+export function recordPresenceReceipt(event: ClientPresenceReceipt) {
+  return pokeRequest(steward.presenceLensEvent)({
+    ...event,
+    at: render('da', da.fromUnix(event.at)),
+    runs: [],
+    source: 'client',
+  });
 }

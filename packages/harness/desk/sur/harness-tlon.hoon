@@ -142,4 +142,9 @@
       wake=(unit @da)
       error=@t
   ==
+::  An optional owner Lens episode follows the actual lifetime of a computing
+::  row. The public membership sequence is the last publication that changed
+::  its contributors. Their identities travel only to the owner's Steward.
++$  presence-episode  [owner=@p id=@t seq=@ud membership=@ud runs=(set @t) display-hash=@uvH]
++$  state-10  [%10 episodes=(map path presence-episode) _+:*state-9]
 --

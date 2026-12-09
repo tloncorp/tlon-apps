@@ -58,6 +58,7 @@ tlon:
     - sur/steward/automation.hoon
     - sur/steward/gateway.hoon
     - sur/steward/lens.hoon
+    - sur/steward/presence.hoon
     - sur/story.hoon
     # JSON codecs
     - lib/channel-json.hoon

@@ -22,6 +22,7 @@ import {
   useSharedValue,
 } from 'react-native-reanimated';
 
+import { PresenceViewport } from '../presenceViewport';
 import { flattenViewStyle } from '../../../utils/flattenViewStyle';
 
 import {
@@ -1193,11 +1194,25 @@ const ConversationPostListAttempt = React.forwardRef<
       hasNewerPosts,
       anchorTarget.anchorPosition === 'end'
     );
+    const [measurePresence, setMeasurePresence] = React.useState<
+      (() => void) | null
+    >(null);
+    const observeScroll = React.useCallback(
+      (position: Parameters<typeof onScrollPositionChange>[0]) => {
+        if (docked) onScrollPositionChange(position);
+        measurePresence?.();
+      },
+      [docked, onScrollPositionChange, measurePresence]
+    );
     const { onScroll: handleScroll, isAtBottom: isWithinBottomThreshold } =
       useScrollDirectionTracker({
         atBottomThreshold: onScrolledToBottomThreshold,
         bottomAtEnd: true,
-        onScrollPositionChange: docked ? onScrollPositionChange : undefined,
+        onScrollPositionChange: measurePresence
+          ? observeScroll
+          : docked
+            ? onScrollPositionChange
+            : undefined,
       });
     // LegendList recalculates this when scrolling, content, or row measurements
     // change. React Native onScroll can retain an intermediate value while the
@@ -1544,6 +1559,34 @@ const ConversationPostListAttempt = React.forwardRef<
       [markUserScrolled, runNotedScroll, scrollToConversationEnd]
     );
 
+    const presenceViewport = React.useMemo(
+      () => ({
+        subscribe(redraw: () => void) {
+          setMeasurePresence(() => redraw);
+          return () =>
+            setMeasurePresence((current) =>
+              current === redraw ? null : current
+            );
+        },
+        measure(done: (top: number, bottom: number) => void) {
+          if (isListHidden) {
+            done(0, 0);
+            return;
+          }
+          const scroll =
+            listRef.current?.getNativeScrollRef() as ScrollViewInstance | null;
+          const native = scroll?.getNativeScrollRef?.() ?? scroll;
+          if (!native?.measureInWindow) {
+            done(0, 0);
+            return;
+          }
+          native.measureInWindow((_x, y, _width, height) =>
+            done(y + contentInsets.top, y + height - getBottomCover())
+          );
+        },
+      }),
+      [isListHidden, contentInsets.top, getBottomCover]
+    );
     const list = (
       <ConversationList<PostWithNeighbors>
         ref={listRef}
@@ -1590,7 +1633,13 @@ const ConversationPostListAttempt = React.forwardRef<
         maintainVisibleContentPosition={maintainVisibleContentPosition}
         ListEmptyComponent={renderEmptyComponent}
         ListHeaderComponent={listHeaderComponent}
-        ListFooterComponent={listBottomComponent}
+        ListFooterComponent={
+          listBottomComponent && (
+            <PresenceViewport.Provider value={presenceViewport}>
+              {listBottomComponent}
+            </PresenceViewport.Provider>
+          )
+        }
         contentContainerStyle={listContentStyle}
         {...(docked
           ? {

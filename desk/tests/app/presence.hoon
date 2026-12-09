@@ -15,7 +15,7 @@
 ::    participant checks on the host's ship: a context watch by a ship
 ::    that cannot read the channel is rejected, with a hint saying why.
 ::
-/-  p=presence, gv=groups-ver, cv=channels-ver, l=logs
+/-  p=presence, gv=groups-ver, cv=channels-ver, l=logs, pd=steward-presence
 /+  *test-agent
 /=  agent  /app/presence
 |%
@@ -106,6 +106,235 @@
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add t0 ~m5))))
   ;<  caz=(list card)  bind:m  do-wake
   (ex-cards caz ~)
+::
+++  tracked-text  `@t`'Reading the CSV'
+++  tracked-display
+  ^-  display:p
+  :-  ~
+  :-  `tracked-text
+  `'{"protocol":"tlon.computing-status.v1","episodeId":"0v1","sequence":1}'
+::
+++  lens-scry
+  |=  allowed=?
+  ^-  scry
+  |=  =path
+  ^-  (unit vase)
+  ?+  path  ~
+    [%gu @ %steward @ %$ ~]  `!>(&)
+    [%gd @ %steward @ %$ ~]  `!>(`desk`%groups)
+    [%gu @ %harness-tlon @ %$ ~]  `!>(&)
+    [%gd @ %harness-tlon @ %$ ~]  `!>(`desk`%harness)
+    [%cu @ %harness @ %mar %harness %presence %owner %hoon ~]  `!>(&)
+    [%gx @ %harness-tlon @ %presence-owner @ %dm @ %harness-presence-owner ~]
+      ?>  =(/presence-owner/0v1/dm/~ten/harness-presence-owner (slag 4 `(list @ta)`path))
+      `!>(`(unit @p)``~bus)
+    [%gx @ %harness-tlon @ %presence-owner @ %channel @ @ @ %harness-presence-owner ~]
+      ?>  =(/presence-owner/0v1/channel/chat/~ten/general/harness-presence-owner (slag 4 `(list @ta)`path))
+      `!>(`(unit @p)``~bus)
+    [%cu @ %groups @ %mar %steward %presence %event-1 %hoon ~]  `!>(&)
+    [%gx @ %steward @ %v1 %lens %presence %trusted @ %json ~]
+      `!>(`json`[%b allowed])
+    [%gx @ %steward @ %v1 %lens %presence %json ~]  `!>(`json`[%b &])
+  ==
+::
+++  do-tracked-fact
+  (do-agent sub-wire [host dap] %fact %presence-update-1 !>(`update-1:p`[%set key-theirs [t0 ~] tracked-display]))
+::
+++  ex-receipt
+  |=  [=key:p source=origin:v1:pd step=@tas at=@da shown=(unit @t) sequence=@ud]
+  =/  fields=(list [@t json])
+    :~  ['context' %s (spat context.key)]
+        ['sequence' %n (scot %ud sequence)]
+        ['text' ?~(shown ~ [%s u.shown])]
+    ==
+  =?  fields  =(%transport source)  [['recipient' %s '~bus'] fields]
+  =/  detail  (pairs:enjs:format fields)
+  %^  ex-poke  /lens/receipt  [?:(=(%transport source) ~bus ~zod) %steward]
+  [%steward-presence-event-1 !>(`event:v1:pd`[ship.key '0v1' ~ source step at detail])]
+::
+++  test-subscriber-records-applied-and-expiration
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (set-scry-gate (lens-scry &))
+  ;<  caz=(list card)  bind:m  do-tracked-fact
+  ;<  ~  bind:m
+    %+  ex-cards  caz
+    :~  (ex-receipt key-ours %host %applied t0 `tracked-text 1)
+        (ex-fact ~[/v1] %presence-response-1 !>(`response-1:p`[%here key-ours [t0 ~] tracked-display]))
+        (ex-arvo expire-wire [%b %wait (add t0 ~m1)])
+    ==
+  =/  late  (add t0 ~m2)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now late)))
+  ;<  caz=(list card)  bind:m  do-wake
+  ;<  ~  bind:m
+    %+  ex-cards  caz
+    :~  (ex-fact ~[/v1] %presence-response-1 !>(`response-1:p`[%gone key-ours]))
+        (ex-receipt key-ours %host %expired late `tracked-text 1)
+    ==
+  ;<  caz=(list card)  bind:m  do-tracked-fact
+  (ex-cards caz ~[(ex-receipt key-ours %host %expired-on-arrival late `tracked-text 1)])
+::
+++  test-subscriber-requires-trust-to-record
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (set-scry-gate (lens-scry |))
+  ;<  caz=(list card)  bind:m  do-tracked-fact
+  %+  ex-cards  caz
+  :~  (ex-fact ~[/v1] %presence-response-1 !>(`response-1:p`[%here key-ours [t0 ~] tracked-display]))
+      (ex-arvo expire-wire [%b %wait (add t0 ~m1)])
+  ==
+::
+::  Every public command for a channel must share its host wire, even
+::  while private dispatch receipts distinguish individual publications.
+::
+++  test-remote-channel-command-wire-order
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (set-scry-gate (lens-scry &))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(sap /gall/harness-tlon)))
+  =/  k=key:p  [chan-context ~zod %computing]
+  =/  updates=(list [sequence=@ud label=@t])
+    :~  [0 'Thinking...']
+        [1 tracked-text]
+        [2 'Checking the PDF']
+        [0 'Thinking...']
+        [3 'Checking the PDF']
+    ==
+  |-
+  ?~  updates
+    ;<  caz=(list card)  bind:m  (do-poke %presence-action-1 !>(`action-1:p`[%clear k]))
+    ;<  ~  bind:m
+      (ex-cards caz ~[(ex-poke chan-wire [host dap] %presence-command-1 !>(`command-1:p`[%clear k]))])
+    ::  The context wire also carries earlier, untraced commands.  Gall
+    ::  returns only a result, so neither result can identify a publication.
+    ::
+    ;<  caz=(list card)  bind:m  (do-agent chan-wire [host dap] %poke-ack ~)
+    ;<  ~  bind:m  (ex-cards-with-logs caz ~[(ex-log %tell %dbug 'context poke acked')])
+    ;<  caz=(list card)  bind:m
+      (do-agent chan-wire [host dap] %poke-ack `~[leaf+"private publication text"])
+    =/  failure=a-log:l
+      :+  %log
+        [%fail %warn ~['context poke nacked' >[src=host context=chan-context]<] ~]
+      ~[['src' %s (scot %p host)]]
+    (ex-cards-with-logs caz ~[(ex-poke /logs [~zod %logs] %log-action-1 !>(failure))])
+  =/  blob=(unit @t)
+    ?:  =(0 sequence.i.updates)  ~
+    %-  some
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['protocol' %s 'tlon.computing-status.v1']
+        ['episodeId' %s '0v1']
+        ['sequence' %n (scot %ud sequence.i.updates)]
+    ==
+  ;<  =bowl  bind:m  get-bowl
+  =/  d=display:p  [~ `label.i.updates blob]
+  ;<  caz=(list card)  bind:m
+    (do-poke %presence-action-1 !>(`action-1:p`[%set ~ k ~ d]))
+  =/  command  (ex-poke chan-wire [host dap] %presence-command-1 !>(`command-1:p`[%set ~ k [now.bowl ~] d]))
+  ;<  ~  bind:m
+    %+  ex-cards  caz
+    ?~  blob  ~[command]
+    ~[command (ex-receipt k %transport %dispatched now.bowl `label.i.updates sequence.i.updates)]
+  ;<  ~  bind:m  (wait ~s10)
+  $(updates t.updates)
+::
+++  test-harness-dm-dispatch
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (set-scry-gate (lens-scry &))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(sap /gall/harness-tlon)))
+  =/  k=key:p  [/dm/(scot %p host) ~zod %computing]
+  =/  w=wire  [%context-2 context.k]
+  ;<  caz=(list card)  bind:m
+    (do-poke %presence-action-1 !>(`action-1:p`[%set ~ k ~ tracked-display]))
+  ;<  ~  bind:m
+    %+  ex-cards  caz
+    :~  (ex-poke w [~zod dap] %presence-command-1 !>(`command-1:p`[%set ~ k [t0 ~] tracked-display]))
+        (ex-receipt k %transport %dispatched t0 `tracked-text 1)
+    ==
+  ;<  caz=(list card)  bind:m  (do-agent w [~zod dap] %poke-ack ~)
+  (ex-cards-with-logs caz ~[(ex-log %tell %dbug 'context poke acked')])
+::
+++  test-owner-receipt-ack-and-nack
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  caz=(list card)  bind:m  (do-agent /lens/receipt [~bus %steward] %poke-ack ~)
+  ;<  ~  bind:m  (ex-cards-with-logs caz ~)
+  ;<  caz=(list card)  bind:m
+    (do-agent /lens/receipt [~bus %steward] %poke-ack `~[leaf+"Reading the CSV"])
+  =/  failure=a-log:l
+    :+  %log
+      [%fail %warn ~['Steward presence receipt rejected'] ~]
+    ~[['src' %s '~bus'] ['event' %s 'Lens Presence Receipt Nacked']]
+  %+  ex-cards-with-logs  caz
+  ~[(ex-poke /logs [~zod %logs] %log-action-1 !>(failure))]
+::
+++  test-unbound-transport-preserves-public-dispatch
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(sap /gall/harness-tlon)))
+  =/  k=key:p  [/dm/~ten ~zod %computing]
+  =/  poke  (do-poke %presence-action-1 !>(`action-1:p`[%set ~ k ~ tracked-display]))
+  =/  plain  (ex-poke /context-2/dm/~ten [~zod dap] %presence-command-1 !>(`command-1:p`[%set ~ k [t0 ~] tracked-display]))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%cu @ %harness @ %mar %harness %presence %owner %hoon ~] path)  `!>(|)
+    ((lens-scry &) path)
+  ;<  caz=(list card)  bind:m  poke
+  ;<  ~  bind:m  (ex-cards caz ~[plain])
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %harness-tlon @ %presence-owner *] path)  `!>(`(unit @p)`~)
+    ((lens-scry &) path)
+  ;<  caz=(list card)  bind:m  poke
+  ;<  ~  bind:m  (ex-cards caz ~[plain])
+  ;<  ~  bind:m  (set-scry-gate (lens-scry &))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(sap /gall/other)))
+  ;<  caz=(list card)  bind:m  poke
+  (ex-cards caz ~[plain])
+::
+++  test-dm-fact-emission-follows-peer-subscription
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (set-scry-gate (lens-scry &))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(sap /gall/presence)))
+  =/  k=key:p  [/dm/~ten ~zod %computing]
+  =/  timing=timing:p  [t0 `~s30]
+  =/  command  !>(`command-1:p`[%set ~ k timing tracked-display])
+  =/  local=(list $-(card tang))
+    :~  (ex-receipt k %host %applied t0 `tracked-text 1)
+        (ex-fact ~[/v1] %presence-response-1 !>(`response-1:p`[%here k timing tracked-display]))
+        (ex-arvo /expire/~zod/computing/dm/~ten [%b %wait (add t0 ~s30)])
+    ==
+  ;<  caz=(list card)  bind:m  (do-poke %presence-command-1 command)
+  ;<  ~  bind:m
+    (ex-cards caz (snoc local (ex-receipt k %transport %dm-no-fact t0 `tracked-text 1)))
+  ;<  ~  bind:m  (set-src ~ten)
+  ;<  *  bind:m  (do-watch /context/~ten/dm/~ten)
+  ;<  ~  bind:m  (set-src ~zod)
+  ;<  caz=(list card)  bind:m  (do-poke %presence-command-1 command)
+  %+  ex-cards  caz
+  %+  weld  local
+  ^-  (list $-(card tang))
+  :~  (ex-fact ~[/context/~ten/dm/~ten] %presence-update-1 !>(`update-1:p`[%set k timing tracked-display]))
+      (ex-receipt k %transport %dm-fact-emitted t0 `tracked-text 1)
+  ==
 ::
 ++  test-state-2-resub
   %-  eval-mare

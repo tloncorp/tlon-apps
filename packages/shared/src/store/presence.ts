@@ -3,6 +3,7 @@ import type { PresenceKey } from '@tloncorp/api/urbit';
 import { useMemo, useSyncExternalStore } from 'react';
 
 import { createDevLogger } from '../debug';
+import { observePresenceChange } from './presenceLens';
 
 type PresenceStatusesByKey = Record<string, PresenceStatus>;
 export type PresenceStatusesByContext = Record<string, PresenceStatusesByKey>;
@@ -182,7 +183,41 @@ function setPresenceState(nextState: PresenceStatusesByContext) {
 
 export function handlePresenceEvent(event: PresenceEvent) {
   logger.log('handling presence event', summarizePresenceEvent(event));
-  setPresenceState(reducePresenceState(presenceStatusesByContext, event));
+  const before = presenceStatusesByContext;
+  const next = reducePresenceState(before, event);
+  if (event.type === 'init') {
+    observeSnapshotChange(before, next, 'init');
+  } else {
+    const context =
+      event.type === 'set' ? event.state.contextId : event.contextId;
+    const key = event.type === 'set' ? event.state.key : event.key;
+    if (context && key.topic === 'computing') {
+      const id = toPresenceKeyId(key);
+      observePresenceChange(
+        before[context]?.[id],
+        next[context]?.[id],
+        event.type
+      );
+    }
+  }
+  setPresenceState(next);
+}
+
+function observeSnapshotChange(
+  before: PresenceStatusesByContext,
+  after: PresenceStatusesByContext,
+  reason: string
+) {
+  for (const context of new Set([
+    ...Object.keys(before),
+    ...Object.keys(after),
+  ])) {
+    const old = before[context] ?? {};
+    const next = after[context] ?? {};
+    for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
+      observePresenceChange(old[key], next[key], reason);
+    }
+  }
 }
 
 export function clearPresenceState() {

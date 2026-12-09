@@ -23,6 +23,11 @@ export * from './contactActions';
 export * from './clientActions';
 export * from './lure';
 export * from './presence';
+export {
+  getPresenceEpisode,
+  observePresence,
+  type PresenceEpisode,
+} from './presenceLens';
 export * from './inviteActions';
 export * from './hostingActions';
 export * from './lanyardActions';
