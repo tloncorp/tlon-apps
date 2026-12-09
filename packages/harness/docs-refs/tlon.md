@@ -106,15 +106,22 @@ the owner instead, on the owner's ship: `mark_read`, `mute`, `unmute`,
 `create_notebook` and `create_bucket`. Any other action, or any other `account` value, is an
 error. The hand asks this ship's `%steward` to relay the command: it watches
 `/v1/deputy/<id>`, pokes `%steward-deputy-action-1` once that watch is
-acked, and reports the one `%steward-deputy-response-1` answer. The poke
-names the hand's owner, and a Steward configured for another owner takes
-nothing, so a command built for one ship never runs on another. The owner's
+acked, and reports the one `%steward-deputy-response-1` answer. The watch's
+wire and the poke name the owner the call was built for: if the hand's owner
+has changed by the time the watch is acked, nothing is sent and the call
+reports `rejected:`, and a Steward configured for another owner takes nothing,
+so a command built for one ship never runs on another. The owner's
 Steward runs a command only for a bot it trusts
 (`:steward &steward-action-1 [%trust-bot ~bot]` on the owner's ship, which
-hosting runs for hosted bots) and only on a current Tlon desk; otherwise the
-call reports `rejected:` and nothing changes, as it does for a channel in a
-group the owner's ship does not have, or a notebook or bucket in a group it
-does not host. A command the owner's agent
+hosting runs for hosted bots), and a command about a group only for a group
+the owner's ship hosts and has. Otherwise it answers with a refusal, the call
+reports `rejected:` with the reason, and nothing changes. That result is
+final: it tells the model not to do the same thing by another route, an MCP
+server included, so revoking trust is not worked around. An owner's ship
+whose desk predates the command does not answer at all; that, and this ship's
+own Steward predating the path, report `unavailable:`, the only result after
+which the model is pointed at an MCP server that acts on the owner's account.
+A command the owner's agent
 refuses reports `failed:` with its error. `accepted:` means the owner's
 agent finished the action, except for `create_channel`: the owner's ship has
 then only taken the request, since its channel host checks the group after
@@ -123,14 +130,16 @@ exists on the owner's ship by then and a bucket once `%buckets` has answered,
 whose refusal is the `failed:` error; either reaches this ship afterwards,
 through the group. Nothing is
 sent when the hand has no owner, the owner is this ship, Steward is not
-running, or this ship's Steward cannot take the command. An answer not seen
+running, or this ship's Steward cannot take the command (`failed:` when it
+nacks the poke, as for an owner that differs from its own). An answer not seen
 within one minute becomes `uncertain:`; the owner's ship may be offline, and
 the call is not repeated automatically.
 
 On the owner path, `create_group` seats this ship as an admin of the group
 the owner hosts and is refused together with `owner` or for a name this ship
 already sees the owner using. `delete_group` (with `confirm`) and
-`create_channel` (chat, diary or heap) take only groups the owner hosts.
+`create_channel` (chat, diary or heap) take only groups the owner hosts, which
+the owner's Steward checks again.
 `create_notebook`, which needs `group` here, and `create_bucket` take only
 groups the owner hosts that this ship is in, and only roles those groups have.
 Chats are still named through what this ship can see: DMs by ship or club,
@@ -311,9 +320,10 @@ it needs them. A card older than that is no longer known.
 - `tlon_workspace_create(proposal_id, group?)` runs only for a card the owner
   tapped **Create** on. Called with the card alone it returns the steps: make
   the group with `create_group` and `account: "owner"`, so the owner's ship
-  hosts it with this ship as an admin; when that is refused, through the MCP
-  server that acts on the owner's account, or with `create_group` and `owner`
-  when no such server is granted; then its channels. Called again with the new
+  hosts it with this ship as an admin; stop when that is `rejected:`; only
+  when it is `unavailable:`, make it through the MCP server that acts on the
+  owner's account, or with `create_group` and `owner` when no such server is
+  granted; then its channels. Called again with the new
   `group`, it requires that group to carry the card's title, to have no
   member, pending or invited ship or token for anyone but the owner and this
   ship, to belong to no other card, to make

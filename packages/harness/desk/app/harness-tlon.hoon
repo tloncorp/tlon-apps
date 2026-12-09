@@ -796,6 +796,7 @@
   (head /peer-access/refresh [%peer-refresh ~])
 ::
 ++  emit  |=(effect=card cor(cards [effect cards]))
+++  emil  |=(effects=(list card) cor(cards (weld (flop effects) cards)))
 ::
 ++  boot
   ^+  cor
@@ -1390,7 +1391,7 @@
   =?  engine  (hook-pending:engine body.receipt)
     (emit:engine [%pass /tlon-hooks/(scot %uv id) %agent [our.bowl %channels-server] %leave ~])
   =?  engine  (owner-pending:engine body.receipt)
-    (emit:engine [%pass /tlon-owner/(scot %uv id) %agent [our.bowl %steward] %leave ~])
+    (emil:engine (owner-leave id))
   =.  tool-receipts.engine
     (~(put by tool-receipts.engine) id receipt(stage %uncertain, body body))
   (emit:engine [%give %fact ~[/tools/(scot %uv id)] %noun !>(body)])
@@ -1796,7 +1797,22 @@
   =/  receipt  (~(got by tool-receipts) id)
   =.  tool-receipts
     (~(put by tool-receipts) id receipt(body 'pending: subscribing for your owner\'s answer'))
-  (emit [%pass /tlon-owner/(scot %uv id) %agent [our.bowl %steward] %watch /v1/deputy/(scot %uv id)])
+  %-  emit
+  :*  %pass  /tlon-owner/(scot %p u.owner.policy)/(scot %uv id)
+      %agent  [our.bowl %steward]  %watch  /v1/deputy/(scot %uv id)
+  ==
+::  +owner-leave: stop waiting for the owner's answer to call .id. The
+::  wire names the owner the call was built for, who may no longer be the
+::  owner, so it is found among the watches.
+::
+++  owner-leave
+  |=  id=@uv
+  ^-  (list card)
+  %+  murn  ~(tap in ~(key by wex.bowl))
+  |=  [=wire =ship =term]
+  ?.  ?=([%tlon-owner @ @ ~] wire)  ~
+  ?.  =((scot %uv id) i.t.t.wire)  ~
+  `[%pass wire %agent [our.bowl %steward] %leave ~]
 ::
 ++  tool-conversation
   |=  [request=tool-request:ad id=@uv]
@@ -3063,7 +3079,7 @@
     [%workspace @ ~]  (agent-workspace wire sign)
     [%tlon-hooks @ ~]  (agent-tlon-hooks wire sign)
     [%tlon-hook-poke @ ~]  (agent-tlon-hook-poke wire sign)
-    [%tlon-owner @ ~]  (agent-tlon-owner wire sign)
+    [%tlon-owner @ @ ~]  (agent-tlon-owner wire sign)
     [%tlon-owner-poke @ ~]  (agent-tlon-owner-poke wire sign)
     [%tlon-notes-migration @ ~]  (agent-tlon-notes-migration wire sign)
     [%tlon-notes @ ~]  (agent-tlon-notes wire sign)
@@ -3277,8 +3293,9 @@
 ++  agent-tlon-owner
   |=  [=wire =sign:agent:gall]
   ^+  cor
-  ?>  ?=([%tlon-owner @ ~] wire)
-  =/  id=@uv  (slav %uv i.t.wire)
+  ?>  ?=([%tlon-owner @ @ ~] wire)
+  =/  owner=@p  (slav %p i.t.wire)
+  =/  id=@uv  (slav %uv i.t.t.wire)
   =/  receipt  (~(get by tool-receipts) id)
   ?~  receipt  cor
   ?.  =(%sending stage.u.receipt)  cor
@@ -3293,7 +3310,7 @@
     ?^  p.sign
       %+  finish-tool
         id
-      'failed: this ship\'s Tlon cannot act on your owner\'s account yet; no command was sent'
+      'unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.'
     ::  The watch is acked before the command goes; recheck the outstanding call.
     =/  authority  (tool-authority request.u.receipt)
     ?.  ?&  ?=(^ authority)
@@ -3301,7 +3318,11 @@
         ==
       =.  cor  (emit leave)
       (finish-tool id 'rejected: tool authority was revoked before dispatch; no command was sent')
-    =/  built  (mole |.((run:~(. owner-tool bowl) args (need owner.policy))))
+    ::  The call was built for the owner in the wire, and runs for no other.
+    ?.  =(`owner owner.policy)
+      =.  cor  (emit leave)
+      (finish-tool id 'rejected: this ship\'s owner changed before dispatch; no command was sent')
+    =/  built  (mole |.((run:~(. owner-tool bowl) args owner)))
     =/  command=(unit command:v1:deputy)
       ?~  built  ~
       ?:  ?=(%| -.u.built)  ~
@@ -3316,7 +3337,7 @@
     %-  emit
     :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
         %steward-deputy-action-1
-        !>(`action:v1:deputy`[%run id (need owner.policy) u.command])
+        !>(`action:v1:deputy`[%run id owner u.command])
     ==
   ?.  ?=(%fact -.sign)  cor
   ?.  ?&  =('pending: awaiting your owner\'s ship' body.u.receipt)
@@ -3341,7 +3362,14 @@
     (error-text:~(. hook-tool bowl) tang.result.response)
   ::
       %refused
-    'rejected: your owner\'s ship refused the command and nothing was changed. It obeys only a bot it trusts, needs a current Tlon, and makes a channel only in a group it has, a notebook or bucket only in one it hosts.'
+    %+  rap  3
+    :~  'rejected: your owner\'s ship refused the command and nothing was changed: '
+        (error-text:~(. hook-tool bowl) tang.result.response)
+        '. This is final: do not attempt it another way, an MCP server included.'
+    ==
+  ::
+      %unsupported
+    'unavailable: your owner\'s ship runs a Tlon that cannot take this command, and nothing was changed. An MCP server granted to act on your owner\'s account may do it instead.'
   ==
 ::  +agent-tlon-owner-poke: Steward refused to send the command
 ::
@@ -3355,7 +3383,7 @@
   =/  receipt  (~(get by tool-receipts) id)
   ?~  receipt  cor
   ?.  =(%sending stage.u.receipt)  cor
-  =.  cor  (emit [%pass /tlon-owner/(scot %uv id) %agent [our.bowl %steward] %leave ~])
+  =.  cor  (emil (owner-leave id))
   %+  finish-tool
     id
   'failed: this ship\'s Steward did not take the command; it needs a current Tlon and the same owner as this hand. No command was sent'

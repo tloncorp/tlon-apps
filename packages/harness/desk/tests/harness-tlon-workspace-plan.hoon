@@ -319,6 +319,13 @@
       !>((turn commands |=(command=a-group:v8:g -.command)))
       (expect-eq !>(~) !>((arrange:wp sample settled nests)))
   ==
+++  test-brief-stops-on-a-refusal-and-uses-a-server-only-when-unavailable
+  =/  brief  (brief:wp 'workspace-plan-ab' ~nec sample)
+  %-  expect
+  !>  ?&  (find-sub:ht 'starts with "rejected:", your owner\'s ship refused: stop, make nothing by any other route' brief)
+          (find-sub:ht 'Only if it starts with "unavailable:", check the MCP servers' brief)
+          !(find-sub:ht 'Only if that is refused' brief)
+      ==
 ++  test-brief-and-result-carry-the-card-not-the-models-memory
   =/  brief  (brief:wp 'workspace-plan-ab' ~nec sample)
   =/  nests=(list nest:wp)  ~[[%chat ~zod %trip] [%heap ~zod %places] [%notes ~zod %notes]]

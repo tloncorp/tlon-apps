@@ -427,14 +427,14 @@
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  *  bind:m  (ask `~nec & args)
-  (do-agent /tlon-owner/(scot %uv (call-id args)) [~zod %steward] [%watch-ack ~])
+  (do-agent /tlon-owner/~nec/(scot %uv (call-id args)) [~zod %steward] [%watch-ack ~])
 ++  answer
   |=  [args=@t =result:v1:deputy]
   =/  m  (mare ,(list card))
   ^-  form:m
   =/  id  (call-id args)
   =/  =cage  [%steward-deputy-response-1 !>(`response:v1:deputy`[id result])]
-  (do-agent /tlon-owner/(scot %uv id) [~zod %steward] [%fact cage])
+  (do-agent /tlon-owner/~nec/(scot %uv id) [~zod %steward] [%fact cage])
 ::  The tool results among the cards.
 ::
 ++  bodies
@@ -465,7 +465,7 @@
 ++  leave
   |=  args=@t
   ^-  card
-  [%pass /tlon-owner/(scot %uv (call-id args)) %agent [~zod %steward] %leave ~]
+  [%pass /tlon-owner/~nec/(scot %uv (call-id args)) %agent [~zod %steward] %leave ~]
 ::
 ++  test-nothing-goes-to-the-owner-before-the-answer-watch-is-acked
   %-  eval-mare
@@ -475,10 +475,10 @@
   ;<  caz=(list card)  bind:m  (ask `~nec & read-dm)
   ;<  ~  bind:m
     %+  ex-equal  !>((owner-cards caz))
-    !>(`(list card)`~[[%pass /tlon-owner/(scot %uv id) %agent [~zod %steward] %watch /v1/deputy/(scot %uv id)]])
+    !>(`(list card)`~[[%pass /tlon-owner/~nec/(scot %uv id) %agent [~zod %steward] %watch /v1/deputy/(scot %uv id)]])
   ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(`(list @t)`~))
   ;<  caz=(list card)  bind:m
-    (do-agent /tlon-owner/(scot %uv id) [~zod %steward] [%watch-ack ~])
+    (do-agent /tlon-owner/~nec/(scot %uv id) [~zod %steward] [%watch-ack ~])
   (ex-equal !>((commands caz)) !>(`(list action:v1:deputy)`~[[%run id ~nec [%read [%dm %ship ~bus]]]]))
 ::
 ++  test-an-owner-command-is-reported-as-the-owner-ships
@@ -507,8 +507,39 @@
     !>(`(list @t)`~['failed: your owner\'s Tlon rejected the action; no such chat'])
   %+  ex-equal  !>((bodies refused))
   !>  ^-  (list @t)
-  :~  'rejected: your owner\'s ship refused the command and nothing was changed. It obeys only a bot it trusts, needs a current Tlon, and makes a channel only in a group it has, a notebook or bucket only in one it hosts.'
+  :~  'rejected: your owner\'s ship refused the command and nothing was changed: untrusted. This is final: do not attempt it another way, an MCP server included.'
   ==
+::
+++  test-an-owner-or-a-steward-too-old-for-the-command-is-unavailable-not-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (sent read-dm)
+  ;<  owner=(list card)  bind:m  (answer read-dm [%unsupported ~[leaf+"no mark"]])
+  ;<  *  bind:m  (ask `~nec & read-dm)
+  =/  nack=sign:agent:gall  [%watch-ack `~[leaf+"no path"]]
+  ;<  local=(list card)  bind:m
+    (do-agent /tlon-owner/~nec/(scot %uv (call-id read-dm)) [~zod %steward] nack)
+  ;<  ~  bind:m  (ex-equal !>((commands local)) !>(`(list action:v1:deputy)`~))
+  %+  ex-equal  !>((turn ~[owner local] bodies))
+  !>  ^-  (list (list @t))
+  :~  ~['unavailable: your owner\'s ship runs a Tlon that cannot take this command, and nothing was changed. An MCP server granted to act on your owner\'s account may do it instead.']
+      ~['unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.']
+  ==
+::
+++  test-an-owner-changed-before-the-watch-is-acked-gets-no-command
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  id  (call-id read-dm)
+  ;<  *  bind:m  (ask `~nec & read-dm)
+  ;<  *  bind:m  (set-owner `~bud `~nec)
+  ;<  caz=(list card)  bind:m
+    (do-agent /tlon-owner/~nec/(scot %uv id) [~zod %steward] [%watch-ack ~])
+  ;<  ~  bind:m  (ex-equal !>((commands caz)) !>(`(list action:v1:deputy)`~))
+  ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(~[(leave read-dm)]))
+  %+  ex-equal  !>((bodies caz))
+  !>(`(list @t)`~['rejected: this ship\'s owner changed before dispatch; no command was sent'])
 ::
 ++  test-an-owner-command-without-an-owner-or-steward-sends-nothing
   %-  eval-mare

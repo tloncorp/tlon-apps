@@ -644,7 +644,7 @@
           title.plan
           '", description "'
           description.plan
-          '" and account "owner", so the workspace is on your owner\'s ship with you as an admin. Only if that is refused, check the MCP servers listed in your context, or run list_mcp_servers when none are listed: if a server acts on your owner\'s account, call its create_group with that title and description, and only when no such server is granted call the tlon tool\'s create_group without account and with owner '
+          '" and account "owner", so the workspace is on your owner\'s ship with you as an admin. If the result starts with "rejected:", your owner\'s ship refused: stop, make nothing by any other route and tell your owner. Only if it starts with "unavailable:", check the MCP servers listed in your context, or run list_mcp_servers when none are listed: if a server acts on your owner\'s account, call its create_group with that title and description, and only when no such server is granted call the tlon tool\'s create_group without account and with owner '
           (scot %p owner)
           '.\0a2. Its first channel is the chat "'
           title.i.channels.plan
