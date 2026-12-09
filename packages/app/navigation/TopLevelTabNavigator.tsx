@@ -104,6 +104,7 @@ function ReactTopLevelTabBar({ state, navigation }: BottomTabBarProps) {
 
 export function TopLevelTabNavigator() {
   const botDm = useBotDmTab();
+  const botDmChannelId = botDm.enabled ? botDm.channelId : undefined;
   // Above the lazy tabs, as on native: BotChat is the initial tab, so the
   // Workspaces screen — the consumer's old home — never mounts on a fresh account.
   useAgentOnboardingLandingConsumer();
@@ -115,9 +116,11 @@ export function TopLevelTabNavigator() {
   // synced yet — so the tab is absent, ChatList wins, and focus stays there
   // once the tab appears. Claim it the first time it becomes available.
   useEffect(() => {
-    if (!botDm.enabled || focusedBotTab.current) {
+    if (!botDmChannelId || focusedBotTab.current) {
       return;
     }
+    // The tab can open without a press: as the initial route, or claimed here.
+    void ensureBotDmChannel(botDmChannelId);
     // Claim only while the user is still where the cold start left them —
     // MainTabs with the initial ChatList tab showing and nothing asked of it.
     // If the DM syncs after they have opened Settings or another root screen,
@@ -133,7 +136,7 @@ export function TopLevelTabNavigator() {
       route.name,
       route.params
     );
-  }, [botDm.enabled, navigation]);
+  }, [botDmChannelId, navigation]);
 
   return (
     <Tabs.Navigator

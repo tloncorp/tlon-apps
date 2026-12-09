@@ -45,10 +45,10 @@ export function useBotDmTab(): BotDmTab {
 }
 
 /**
- * Gives the bot DM a row before the user opens it. Leave chat deletes the row,
- * but the entry points stay while the ship trusts the bot, and ChannelScreen
- * renders nothing without one. Like opening any other DM, this creates a
- * pending row when there is none.
+ * Gives the bot DM a row before it opens. Leave chat deletes the row, but the
+ * entry points stay while the ship trusts the bot, and ChannelScreen renders
+ * nothing without one. Like opening any other DM, this creates a pending row
+ * when there is none; the real DM replaces it when it syncs.
  */
 export async function ensureBotDmChannel(channelId: string) {
   try {
