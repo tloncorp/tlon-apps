@@ -60,7 +60,10 @@ function isCountable(post: db.Post) {
   );
 }
 
-/** Whether a post's content mentions `userId`. */
+/**
+ * Whether a post's content mentions `userId`, by name or through an @all
+ * mention (stored as a `sect` of null).
+ */
 export function postMentions(post: db.Post, userId: string | null | undefined) {
   if (!userId || !post.content) {
     return false;
@@ -69,7 +72,7 @@ export function postMentions(post: db.Post, userId: string | null | undefined) {
     typeof post.content === 'string'
       ? post.content
       : JSON.stringify(post.content);
-  return text.includes(`"ship":"${userId}"`);
+  return text.includes(`"ship":"${userId}"`) || text.includes('"sect":null');
 }
 
 function newestAuthorsFirst(posts: db.Post[]) {

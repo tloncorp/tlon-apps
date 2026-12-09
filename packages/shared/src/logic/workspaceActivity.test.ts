@@ -205,6 +205,19 @@ describe('postMentions', () => {
     ).toBe(true);
     expect(postMentions(post({ sentAt: 0, content: '[]' }), ME)).toBe(false);
   });
+
+  test('an @all mention counts, a role mention does not', () => {
+    const mention = (sect: string | null) =>
+      postMentions(
+        post({
+          sentAt: 0,
+          content: [{ inline: [{ sect }] }] as unknown as db.Post['content'],
+        }),
+        ME
+      );
+    expect(mention(null)).toBe(true);
+    expect(mention('admin')).toBe(false);
+  });
 });
 
 describe('isWorkspaceActivityRowUnread', () => {
