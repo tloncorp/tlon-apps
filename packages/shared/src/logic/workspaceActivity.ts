@@ -1,3 +1,4 @@
+import type { StretchItem } from '@tloncorp/api';
 import type * as db from '@tloncorp/api/types/models';
 
 // A workspace's activity, grouped the way its Activity screen and the system
@@ -41,6 +42,14 @@ export type WorkspaceActivityPost = Pick<
     >
   > & { mentionsViewer?: boolean };
 
+export interface WorkspaceActivityNewest {
+  id: string;
+  textContent: string | null;
+  title: string | null;
+  sentAt: number;
+  receivedAt: number;
+}
+
 export interface WorkspaceActivityRow {
   /** Stable while the row grows: channel, thread and first post. */
   key: string;
@@ -48,8 +57,12 @@ export interface WorkspaceActivityRow {
   /** The thread's parent post, for replies. */
   parentId: string | null;
   kind: WorkspaceActivityKind;
-  /** Oldest first. */
-  posts: WorkspaceActivityPost[];
+  /** How many posts the row holds. */
+  count: number;
+  /** Where the row starts, for opening it. */
+  firstPostId: string;
+  /** The latest post, for the row's preview and its unread state. */
+  newest: WorkspaceActivityNewest;
   /** Everyone who posted, the most recent first. */
   authorIds: string[];
   firstAt: number;
@@ -109,6 +122,16 @@ function withNewestAuthor(authorIds: string[], authorId: string) {
     : [authorId, ...authorIds.filter((id) => id !== authorId)];
 }
 
+function newestOf(post: WorkspaceActivityPost): WorkspaceActivityNewest {
+  return {
+    id: post.id,
+    textContent: post.textContent ?? null,
+    title: post.title ?? null,
+    sentAt: post.sentAt,
+    receivedAt: post.receivedAt ?? post.sentAt,
+  };
+}
+
 function makeRow(
   post: WorkspaceActivityPost,
   kind: WorkspaceActivityKind,
@@ -120,7 +143,9 @@ function makeRow(
     channelId: post.channelId,
     parentId,
     kind,
-    posts: [post],
+    count: 1,
+    firstPostId: post.id,
+    newest: newestOf(post),
     authorIds: [post.authorId],
     firstAt: post.sentAt,
     lastAt: post.sentAt,
@@ -176,11 +201,12 @@ export function extendWorkspaceActivity(
     const index = latest.get(streamKey);
     if (index !== undefined && post.sentAt - rows[index].lastAt < quietMs) {
       if (!ownRows.has(index)) {
-        rows[index] = { ...rows[index], posts: [...rows[index].posts] };
+        rows[index] = { ...rows[index] };
         ownRows.add(index);
       }
       const row = rows[index];
-      row.posts.push(post);
+      row.count += 1;
+      row.newest = newestOf(post);
       row.lastAt = post.sentAt;
       row.closesAt = post.sentAt + quietMs;
       row.authorIds = withNewestAuthor(row.authorIds, post.authorId);
@@ -211,6 +237,66 @@ export function groupWorkspaceActivity(
   return extendWorkspaceActivity(null, posts, options).newestFirst;
 }
 
+/** The row kind for a channel's posts, or replies in one of its threads. */
+function kindOfChannel(
+  channelId: string,
+  parentId: string | null
+): WorkspaceActivityKind {
+  if (parentId) {
+    return 'replies';
+  }
+  if (channelId.startsWith('heap/')) {
+    return 'posts';
+  }
+  if (channelId.startsWith('diary/')) {
+    return 'notes';
+  }
+  return 'messages';
+}
+
+/**
+ * A row from an item %stretches keeps on the ship. A stretch closes at
+ * `item.at`; a mention was sent then.
+ */
+export function rowFromStretchItem(
+  item: Pick<
+    StretchItem,
+    | 'id'
+    | 'at'
+    | 'isMention'
+    | 'channelId'
+    | 'parentId'
+    | 'firstPostId'
+    | 'lastPostId'
+    | 'count'
+    | 'authorIds'
+    | 'firstAt'
+    | 'lastAt'
+    | 'previewText'
+  >
+): WorkspaceActivityRow {
+  return {
+    key: item.id,
+    channelId: item.channelId,
+    parentId: item.parentId ?? null,
+    kind: kindOfChannel(item.channelId, item.parentId ?? null),
+    count: item.count,
+    firstPostId: item.firstPostId,
+    newest: {
+      id: item.lastPostId,
+      textContent: item.previewText ?? null,
+      title: null,
+      sentAt: item.lastAt,
+      receivedAt: item.lastAt,
+    },
+    authorIds: item.authorIds,
+    firstAt: item.firstAt,
+    lastAt: item.lastAt,
+    closesAt: item.at,
+    isMention: item.isMention,
+  };
+}
+
 /** Whether a row is busy enough to be shown as a line in the main chat. */
 export function isLineWorthy(row: WorkspaceActivityRow) {
   if (row.isMention) {
@@ -220,11 +306,11 @@ export function isLineWorthy(row: WorkspaceActivityRow) {
     case 'messages':
     case 'replies':
       return (
-        row.posts.length >= LINE_MIN_MESSAGES &&
+        row.count >= LINE_MIN_MESSAGES &&
         row.authorIds.length >= LINE_MIN_PEOPLE
       );
     case 'posts':
-      return row.posts.length >= LINE_MIN_GALLERY_POSTS;
+      return row.count >= LINE_MIN_GALLERY_POSTS;
     case 'notes':
       return true;
   }
@@ -303,8 +389,7 @@ export function isWorkspaceActivityRowUnread(
     threads: (UnreadMark & { threadId: string | null })[];
   }
 ) {
-  const newest = row.posts[row.posts.length - 1];
-  const arrivedAt = newest.receivedAt ?? newest.sentAt;
+  const arrivedAt = row.newest.receivedAt;
   const mark = row.parentId
     ? unreads.threads.find(
         (thread) =>

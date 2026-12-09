@@ -80,12 +80,13 @@ test('a newer post joins its open row and leaves the others alone', async () => 
   const after = await load();
 
   const grown = after.find((row) => row.channelId === a.channelId)!;
-  expect(grown.posts.map((p) => p.sentAt)).toEqual([
-    since + MIN,
-    since + 3 * MIN,
-  ]);
+  expect(grown).toMatchObject({
+    count: 2,
+    firstAt: since + MIN,
+    lastAt: since + 3 * MIN,
+  });
   expect(grown.authorIds).toEqual(['~bus', '~ten']);
-  expect(a.posts).toHaveLength(1);
+  expect(a.count).toBe(1);
   expect(after.find((row) => row.channelId === b.channelId)).toBe(b);
 });
 
@@ -94,7 +95,7 @@ test('a newer post after a quiet gap starts a row', async () => {
   await db.insertChannelPosts({ posts: [post(0, since + MIN)] });
   await load();
   await db.insertChannelPosts({ posts: [post(0, since + 30 * MIN)] });
-  expect((await load()).map((row) => row.posts.length)).toEqual([1, 1]);
+  expect((await load()).map((row) => row.count)).toEqual([1, 1]);
 });
 
 test('an older post arriving late regroups the rows', async () => {
@@ -107,7 +108,7 @@ test('an older post arriving late regroups the rows', async () => {
   await db.insertChannelPosts({ posts: [post(0, since + 13 * MIN)] });
   const rows = await load();
   expect(rows).toHaveLength(1);
-  expect(rows[0].posts).toHaveLength(3);
+  expect(rows[0].count).toBe(3);
 });
 
 test('deleting and editing older posts show up', async () => {
@@ -124,7 +125,7 @@ test('deleting and editing older posts show up', async () => {
   const rows = await load();
   expect(rows).toHaveLength(2);
   expect(
-    rows.find((row) => row.channelId === edited.channelId)?.posts[0]
+    rows.find((row) => row.channelId === edited.channelId)?.newest
   ).toMatchObject({ textContent: 'changed later on' });
 });
 
@@ -132,10 +133,10 @@ test('an edit that keeps the length still updates the preview', async () => {
   const { post, load } = await setupWorkspace();
   const edited = post(0, since + MIN, { textContent: 'hello' });
   await db.insertChannelPosts({ posts: [edited] });
-  expect((await load())[0].posts[0].textContent).toBe('hello');
+  expect((await load())[0].newest.textContent).toBe('hello');
 
   await db.updatePost({ id: edited.id, textContent: 'world' });
-  expect((await load())[0].posts[0].textContent).toBe('world');
+  expect((await load())[0].newest.textContent).toBe('world');
 });
 
 test('an edit that keeps the length still moves a mention', async () => {

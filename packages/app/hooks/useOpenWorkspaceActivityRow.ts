@@ -12,7 +12,7 @@ export function useOpenWorkspaceActivityRow() {
   const { navigateToChannel, navigateToPost } = useRootNavigation();
   return useCallback(
     async (row: logic.WorkspaceActivityRow, channel: db.Channel) => {
-      const firstPostId = row.posts[0].id;
+      const firstPostId = row.firstPostId;
       if (row.parentId) {
         // A reply can be stored before its parent. The post screen loads a
         // missing parent itself, and group channels need no author for that.

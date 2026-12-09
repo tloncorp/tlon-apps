@@ -81,6 +81,7 @@ import {
   botReplyFeedback as $botReplyFeedback,
   channelReaders as $channelReaders,
   channelUnreads as $channelUnreads,
+  workspaceActivityItems as $workspaceActivityItems,
   bucketEntries as $bucketEntries,
   bucketUploads as $bucketUploads,
   buckets as $buckets,
@@ -127,6 +128,7 @@ import {
   ChangesResult,
   Channel,
   ChannelUnread,
+  WorkspaceActivityItem,
   Chat,
   ChatMember,
   ClientMeta,
@@ -7430,6 +7432,68 @@ export const getWorkspaceActivitySummary = createReadQuery(
     };
   },
   ['posts', 'channels']
+);
+
+/** Stores items from %stretches, replacing earlier copies of each. */
+export const upsertWorkspaceActivityItems = createWriteQuery(
+  'upsertWorkspaceActivityItems',
+  async (items: WorkspaceActivityItem[], ctx: QueryCtx) => {
+    if (!items.length) {
+      return;
+    }
+    await ctx.db
+      .insert($workspaceActivityItems)
+      .values(items)
+      .onConflictDoUpdate({
+        target: $workspaceActivityItems.id,
+        set: conflictUpdateSetAll($workspaceActivityItems),
+      });
+  },
+  ['workspaceActivityItems']
+);
+
+/**
+ * Replaces a group's open stretches, those due to close after `now`, with
+ * the ship's current list. A stretch that joined another on the ship keeps no
+ * stale copy here.
+ */
+export const replaceOpenWorkspaceActivity = createWriteQuery(
+  'replaceOpenWorkspaceActivity',
+  async (
+    {
+      groupId,
+      now,
+      items,
+    }: { groupId: string; now: number; items: WorkspaceActivityItem[] },
+    ctx: QueryCtx
+  ) => {
+    await withTransactionCtx(ctx, async (txCtx) => {
+      await txCtx.db
+        .delete($workspaceActivityItems)
+        .where(
+          and(
+            eq($workspaceActivityItems.groupId, groupId),
+            gt($workspaceActivityItems.at, now)
+          )
+        );
+      if (items.length) {
+        await upsertWorkspaceActivityItems(items, txCtx);
+      }
+    });
+  },
+  ['workspaceActivityItems']
+);
+
+/** A group's %stretches items, newest first. */
+export const getWorkspaceActivityItems = createReadQuery(
+  'getWorkspaceActivityItems',
+  async ({ groupId }: { groupId: string }, ctx: QueryCtx) => {
+    return ctx.db.query.workspaceActivityItems.findMany({
+      where: eq($workspaceActivityItems.groupId, groupId),
+      orderBy: [desc($workspaceActivityItems.at)],
+    });
+  },
+  ['workspaceActivityItems']
 );
 
 /** A group's joined channel and thread unread rows, for tinting its activity. */

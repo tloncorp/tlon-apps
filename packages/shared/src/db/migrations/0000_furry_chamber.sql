@@ -594,4 +594,21 @@ CREATE TABLE `volume_settings` (
 	`level` text NOT NULL
 );
 --> statement-breakpoint
-CREATE INDEX `volume_settings_item_id_index` ON `volume_settings` (`item_id`);
+CREATE INDEX `volume_settings_item_id_index` ON `volume_settings` (`item_id`);--> statement-breakpoint
+CREATE TABLE `workspace_activity_items` (
+	`id` text PRIMARY KEY NOT NULL,
+	`group_id` text NOT NULL,
+	`at` integer NOT NULL,
+	`is_mention` integer NOT NULL,
+	`channel_id` text NOT NULL,
+	`parent_id` text,
+	`first_post_id` text NOT NULL,
+	`last_post_id` text NOT NULL,
+	`count` integer NOT NULL,
+	`author_ids` text NOT NULL,
+	`first_at` integer NOT NULL,
+	`last_at` integer NOT NULL,
+	`preview_text` text
+);
+--> statement-breakpoint
+CREATE INDEX `workspace_activity_items_group_at` ON `workspace_activity_items` (`group_id`,`at`);

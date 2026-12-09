@@ -3,7 +3,7 @@ import type * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { Text } from '@tloncorp/ui';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, ListRenderItemInfo } from 'react-native';
 
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
@@ -15,7 +15,10 @@ import { WorkspaceActivityListItem } from '../../ui/components/Activity/Workspac
 type Props = NativeStackScreenProps<RootStackParamList, 'WorkspaceActivity'>;
 type Tab = 'all' | 'mentions';
 
-/** What happened across a workspace's channels over the last week. */
+/**
+ * What happened across a workspace's channels: as far back as the ship keeps
+ * it on a desk that runs %stretches, otherwise over the last week.
+ */
 export function WorkspaceActivityScreen({ route, navigation }: Props) {
   const { groupId } = route.params;
   const { data: group } = store.useGroup({ id: groupId });
@@ -24,6 +27,8 @@ export function WorkspaceActivityScreen({ route, navigation }: Props) {
   const currentUserId = useCurrentUserId();
   const isWindowNarrow = useIsWindowNarrow();
   const [tab, setTab] = useState<Tab>('all');
+  const fromShip = store.useDeskSupportsStretches();
+  const loadOlder = useLoadOlder(groupId, rows, fromShip);
 
   const channelsById = useMemo(
     () => new Map((group?.channels ?? []).map((c) => [c.id, c])),
@@ -82,18 +87,57 @@ export function WorkspaceActivityScreen({ route, navigation }: Props) {
         keyExtractor={(row) => row.key}
         renderItem={renderItem}
         contentContainerStyle={{ padding: 4 }}
+        onEndReached={loadOlder}
+        onEndReachedThreshold={0.5}
         ListEmptyComponent={
           <View padding="$2xl" alignItems="center">
             <Text size="$label/m" color="$tertiaryText">
               {tab === 'mentions'
-                ? 'No mentions in the last week'
-                : 'No activity in the last week'}
+                ? fromShip
+                  ? 'No mentions yet'
+                  : 'No mentions in the last week'
+                : fromShip
+                  ? 'No activity yet'
+                  : 'No activity in the last week'}
             </Text>
           </View>
         }
       />
     </YStack>
   );
+}
+
+/**
+ * Loads the next page of older activity from the ship as the list nears its
+ * end, until a page comes back short.
+ */
+function useLoadOlder(
+  groupId: string,
+  rows: logic.WorkspaceActivityRow[],
+  fromShip: boolean
+) {
+  const [exhausted, setExhausted] = useState(false);
+  const loading = useRef(false);
+  return useCallback(() => {
+    if (!fromShip || exhausted || loading.current || !rows.length) {
+      return;
+    }
+    const before = Math.min(...rows.map((row) => row.closesAt));
+    loading.current = true;
+    store
+      .syncOlderWorkspaceActivity(groupId, before)
+      .then((count) => {
+        if (count < store.STRETCHES_PAGE_SIZE) {
+          setExhausted(true);
+        }
+      })
+      .catch(() => {
+        // The next scroll to the end tries again.
+      })
+      .finally(() => {
+        loading.current = false;
+      });
+  }, [exhausted, fromShip, groupId, rows]);
 }
 
 function ActivityTab({

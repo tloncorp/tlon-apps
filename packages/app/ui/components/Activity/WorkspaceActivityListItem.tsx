@@ -28,7 +28,7 @@ export const WorkspaceActivityListItem = React.memo(
     isUnread: boolean;
     onPress: (row: logic.WorkspaceActivityRow, channel: db.Channel) => void;
   }) {
-    const newest = row.posts[row.posts.length - 1];
+    const newest = row.newest;
     const channelTitle = useChannelTitle(channel ?? null) ?? '';
     const title = row.parentId ? `${channelTitle} · Thread` : channelTitle;
     const handlePress = useCallback(() => {
@@ -84,7 +84,7 @@ export const WorkspaceActivityListItem = React.memo(
 );
 
 function RowSummary({ row }: { row: logic.WorkspaceActivityRow }) {
-  const count = row.posts.length;
+  const count = row.count;
   if (row.isMention) {
     return (
       <SummaryText>
