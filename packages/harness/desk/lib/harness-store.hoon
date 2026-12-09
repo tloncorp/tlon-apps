@@ -269,6 +269,7 @@
   ^-  current-state
   =/  old=any-state
     ?:  ?=([%0 *] q.saved)  (envelope-0 saved)
+    ?:  ?=([%6 *] q.saved)  (envelope-6 saved)
     !<(any-state saved)
   =?  old  ?=(%0 -.old)  (state-0-to-1 old)
   =?  old  ?=(%1 -.old)  (state-1-to-2 old)
@@ -276,26 +277,27 @@
   =?  old  ?=(%3 -.old)  (state-3-to-4 old)
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
-  =?  old  ?=(%6 -.old)  (state-6-to-7 old)
-  ?>  ?=(%7 -.old)
+  =?  old  ?=(%6 -.old)  [%7 ~ +.old]
+  =?  old  ?=(%7 -.old)  (state-7-to-8 old)
+  ?>  ?=(%8 -.old)
   (migrate-memory-prefixes old)
 ::  A conversation's zero data retention leaves its model settings for its
 ::  own record. Each settings record is converted by itself, so a log keeps
 ::  the value it had at each point.
-++  state-6-to-7
-  |=  old=state-6
-  ^-  state-7
-  =/  relog  |=(log=(list event:h:v3:hv) (turn log event-6-to-7))
+++  state-7-to-8
+  |=  old=state-7
+  ^-  state-8
+  =/  relog  |=(log=(list event:h:v3:hv) (turn log event-7-to-8))
   =/  rejob
     |=  old=job:memory:v3:hv
-    ^-  job:memory:v6:hv
+    ^-  job:memory:v7:hv
     old(log (relog log.old), stop (relog stop.old))
   =/  repend
     |=  old=pending:memory:v3:hv
-    ^-  pending:memory:v6:hv
+    ^-  pending:memory:v7:hv
     old(job (rejob job.old))
   =/  k  knowledge.old
-  =/  knowledge=state:memory:v6:hv
+  =/  knowledge=state:memory:v7:hv
     %=  k
       maintenance
         :-  dreaming.maintenance.k(buffered (~(run by buffered.dreaming.maintenance.k) rejob))
@@ -306,7 +308,7 @@
     ==
   =/  rescope
     |=  old=conversation:corpus:v4:hv
-    ^-  conversation:corpus:v6:hv
+    ^-  conversation:corpus:v7:hv
     =/  v  view.old
     %=  old
       seen  (relog seen.old)
@@ -314,46 +316,56 @@
       forward  (relog forward.old)
       incoming  (relog incoming.old)
       view
-        :*  (settings-6-to-7 config.v)  route.v  summary.v  items.v  pending.v
+        :*  (settings-7-to-8 config.v)  route.v  summary.v  items.v  pending.v
             wait.v  total.v  err.v  cancelled.v  origin.v  compaction.v
             compact-usage.v  compact-attempts.v  memory.v  revision.v
             positions.v  lcm.v  lcm-plan.v
-            (bind turn.v |=(m=model-settings:h:v2:hv [zdr.m (model-6-to-7 m)]))
+            (bind turn.v |=(m=model-settings:h:v2:hv [zdr.m (model-7-to-8 m)]))
             prompt-pinned.v  prompt-suffix.v
         ==
     ==
   =/  sessions
     %-  ~(run by sessions.old)
-    |=(s=session:h:v3:hv `session:h:v6:hv`s(log (relog log.s)))
+    |=(s=session:h:v3:hv `session:h:v7:hv`s(log (relog log.s)))
   =.  jobs.runners.old
     %^  rehash  jobs.runners.old
       (~(run by sessions.old) |=(s=session:h:v3:hv log.s))
-    (~(run by sessions) |=(s=session:h:v6:hv log.s))
+    (~(run by sessions) |=(s=session:h:v7:hv log.s))
   %=  old
-    -  %7
+    -  %8
     sessions  sessions
     knowledge  knowledge
     corpus  corpus.old(scopes (~(run by scopes.corpus.old) rescope))
   ==
-++  event-6-to-7
+++  event-7-to-8
   |=  e=event:h:v3:hv
-  ^-  event:h:v6:hv
+  ^-  event:h:v7:hv
   ?.  ?=(%config-replaced -.e)  e
-  e(config (settings-6-to-7 config.e))
+  e(config (settings-7-to-8 config.e))
 ::  A record with model settings requires zero data retention when they did;
 ::  one without does not.
-++  settings-6-to-7
+++  settings-7-to-8
   |=  old=session-config:h:v2:hv
-  ^-  session-config:h:v6:hv
-  :*  (bind model.old model-6-to-7)
+  ^-  session-config:h:v7:hv
+  :*  (bind model.old model-7-to-8)
       ?~(model.old | zdr.u.model.old)
       system.old
       tools.old
   ==
-++  model-6-to-7
+++  model-7-to-8
   |=  old=model-settings:h:v2:hv
-  ^-  model-settings:h:v6:hv
+  ^-  model-settings:h:v7:hv
   +.old
+::  Both deployed tag-6 envelopes share the state-5 tail. The leading field
+::  holds either owner proactivity or the hosted model preset.
+++  envelope-6
+  |=  saved=vase
+  ^-  state-7
+  =/  standard  (mole |.(!<(state-6 saved)))
+  ?^  standard  [%7 ~ +.u.standard]
+  =/  shape  [%6 *(unit hosted-preset:h:v6:hv) +:*state-5]
+  =/  hosted  !<(_shape saved)
+  [%7 +<.hosted *state:pv +>.hosted]
 ::  Owner proactivity starts as a new ship's does: on, with no
 ::  wording, task origins or counts.
 ++  state-5-to-6
@@ -455,7 +467,7 @@
   |=  events=(list event:h:v2:hv)
   ^-  (unit model-settings:h:v2:hv)
   =/  view=stored-view:h
-    (roll (turn events |=(e=event:h:v2:hv (migrate-event (event-6-to-7 e)))) fold:hl)
+    (roll (turn events |=(e=event:h:v2:hv (migrate-event (event-7-to-8 e)))) fold:hl)
   %+  bind  turn.view
   |=([zdr=? m=model-settings:h] `model-settings:h:v2:hv`[zdr m])
 ::  Live prompt resolution adds prompt-pinned and prompt-suffix to the cached

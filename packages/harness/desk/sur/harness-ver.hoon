@@ -948,11 +948,18 @@
       ==
     --
   --
-::  The types of state-7. A session's own record says whether it requires
+++  v6
+  |%
+  ++  h
+    |%
+    +$  hosted-preset  [primary=@t fallbacks=(list model-choice:h:v1)]
+    --
+  --
+::  The types of state-8. A session's own record says whether it requires
 ::  zero data retention, and its model settings no longer do; the cached
 ::  view's turn holds that of its first request beside them. The rest are
 ::  those of the versions before it.
-++  v6
+++  v7
   |%
   ++  h
     |%

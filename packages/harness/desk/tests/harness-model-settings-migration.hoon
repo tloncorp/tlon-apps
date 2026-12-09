@@ -129,7 +129,7 @@
   |=  [zdr=? model=@t]
   ^-  model-settings:h:v2:hv
   [zdr ~ openrouter model ~ 64.000]
-++  model-7
+++  model-8
   |=  model=@t
   ^-  model-settings:h
   [~ openrouter model ~ 64.000]
@@ -137,7 +137,7 @@
   |=  model=(unit model-settings:h:v2:hv)
   ^-  event:h:v3:hv
   [%config-replaced model 'Own.' ~[%web]]
-++  record-7
+++  record-8
   |=  [model=(unit model-settings:h) zdr=?]
   ^-  event:h
   [%config-replaced model zdr 'Own.' ~[%web]]
@@ -148,11 +148,11 @@
       [%input-admitted [%user 'Hi']]
       (record-6 `(model-2 & 'earlier'))
   ==
-++  history-7
+++  history-8
   ^-  (list event:h)
-  :~  (record-7 `(model-7 'later') |)
+  :~  (record-8 `(model-8 'later') |)
       [%input-admitted [%user 'Hi']]
-      (record-7 `(model-7 'earlier') &)
+      (record-8 `(model-8 'earlier') &)
   ==
 ++  saved-6
   ^-  state-6
@@ -185,22 +185,22 @@
   =/  job  (~(got by jobs.knowledge.loaded) 1)
   =/  cached  (~(got by scopes.corpus.loaded) 0v1)
   ;:  weld
-      %+  expect-eq  !>(~[(record-7 `(model-7 'private') &)])
+      %+  expect-eq  !>(~[(record-8 `(model-8 'private') &)])
       !>(log:(~(got by sessions.loaded) 'private'))
-      %+  expect-eq  !>(~[(record-7 `(model-7 'pinned') |)])
+      %+  expect-eq  !>(~[(record-8 `(model-8 'pinned') |)])
       !>(log:(~(got by sessions.loaded) 'pinned'))
-      %+  expect-eq  !>(~[(record-7 ~ |)])
+      %+  expect-eq  !>(~[(record-8 ~ |)])
       !>(log:(~(got by sessions.loaded) 'unpinned'))
-      (expect-eq !>(history-7) !>(log:(~(got by sessions.loaded) 'history')))
-      (expect-eq !>(history-7) !>(log.job))
-      (expect-eq !>(~[(record-7 `(model-7 'private') &)]) !>(stop.job))
-      (expect-eq !>(history-7) !>((~(got by cursors.knowledge.loaded) 'history')))
-      (expect-eq !>(history-7) !>(seen.cached))
-      (expect-eq !>(history-7) !>(reverse.cached))
-      %+  expect-eq  !>(`session-config:h`[`(model-7 'earlier') & 'Own.' ~[%web]])
+      (expect-eq !>(history-8) !>(log:(~(got by sessions.loaded) 'history')))
+      (expect-eq !>(history-8) !>(log.job))
+      (expect-eq !>(~[(record-8 `(model-8 'private') &)]) !>(stop.job))
+      (expect-eq !>(history-8) !>((~(got by cursors.knowledge.loaded) 'history')))
+      (expect-eq !>(history-8) !>(seen.cached))
+      (expect-eq !>(history-8) !>(reverse.cached))
+      %+  expect-eq  !>(`session-config:h`[`(model-8 'earlier') & 'Own.' ~[%web]])
       !>(config.view.cached)
-      (expect-eq !>(`[& (model-7 'turn')]) !>(turn.view.cached))
-      %+  expect-eq  !>(`[| (model-7 'turn')])
+      (expect-eq !>(`[& (model-8 'turn')]) !>(turn.view.cached))
+      %+  expect-eq  !>(`[| (model-8 'turn')])
       !>(turn.view:(~(got by scopes.corpus.loaded) 0v2))
   ==
 --

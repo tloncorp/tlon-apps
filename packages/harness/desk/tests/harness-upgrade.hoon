@@ -16,13 +16,17 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-6 with each settings record's zero
+::  The head's current saved shape: +head-7 with each settings record's zero
 ::  data retention in its own field.
 ++  populated
   ^-  current-state
-  (own-zdr-saved head-6)
-::  The head's shape before zero data retention left the model settings:
-::  +head-5 with an owner's proactivity.
+  (own-zdr-saved head-7)
+::  The head's shape before zero data retention left the model settings: a
+::  configured managed preset and populated owner proactivity.
+++  head-7
+  ^-  state-7
+  [%7 `['primary' ~[['basic' 'backup']]] +:head-6]
+::  The tag-6 shape: +head-5 with an owner's proactivity.
 ++  head-6
   ^-  state-6
   [%6 proactivity +:head-5]
@@ -452,7 +456,7 @@
 ++  expected-5
   ^-  current-state
   =/  e  expected-current
-  e(proactivity *state:pv)
+  e(proactivity *state:pv, basic-preset ~)
 ::  Corpus records gained tool names and conversations gained per-scope stats;
 ::  migrated scopes are queued for bounded incremental rebuild.
 ++  expected-4
@@ -516,8 +520,51 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
-++  test-state-6-upgrade-moves-zero-data-retention-to-each-record-and-keeps-every-field
-  (expect-reload !>(head-6) expected-current)
+++  test-state-7-upgrade-moves-zero-data-retention-to-each-record-and-keeps-every-field
+  (expect-reload !>(head-7) expected-current)
+::  A tag-7 save with a managed preset and three sessions: pinned with zero
+::  data retention, pinned without it, and following the default.
+++  test-state-7-upgrade-keeps-the-managed-preset-and-each-sessions-setting
+  =/  record
+    |=  model=(unit model-settings:h:v2:hv)
+    ^-  event:h:v3:hv
+    [%config-replaced model 'Own.' ~[%web]]
+  =/  pinned
+    |=  zdr=?
+    ^-  model-settings:h:v2:hv
+    [zdr ~ 'https://openrouter.ai/api/v1/chat/completions' 'model' ~ 1.000]
+  =/  saved=state-7  *state-7
+  =.  saved
+    %=  saved
+      basic-preset  `['primary' ~[['basic' 'backup']]]
+      sessions
+        %-  my
+        :~  ['on' [~[(record `(pinned &))] 0]]
+            ['off' [~[(record `(pinned |))] 0]]
+            ['default' [~[(record ~)] 0]]
+        ==
+    ==
+  =/  loaded  (load:storage !>(saved))
+  =/  own
+    |=  [model=(unit model-settings:h) zdr=?]
+    ^-  (list event:h)
+    ~[[%config-replaced model zdr 'Own.' ~[%web]]]
+  =/  model=model-settings:h
+    [~ 'https://openrouter.ai/api/v1/chat/completions' 'model' ~ 1.000]
+  ;:  weld
+      (expect-eq !>(%8) !>(-.loaded))
+      (expect-eq !>(basic-preset.saved) !>(basic-preset.loaded))
+      (expect-eq !>((own `model &)) !>(log:(~(got by sessions.loaded) 'on')))
+      (expect-eq !>((own `model |)) !>(log:(~(got by sessions.loaded) 'off')))
+      (expect-eq !>((own ~ |)) !>(log:(~(got by sessions.loaded) 'default')))
+  ==
+++  test-state-6-upgrade-preserves-owner-proactivity
+  =/  e  expected-current
+  (expect-reload !>(head-6) e(basic-preset ~))
+++  test-hosted-state-6-upgrade-preserves-managed-preset
+  =/  e  expected-current
+  =/  saved  [%6 basic-preset.e +:head-5]
+  (expect-reload !>(saved) e(proactivity *state:pv))
 ++  test-state-5-upgrade-starts-empty-proactivity-and-keeps-every-field
   (expect-reload !>(head-5) expected-5)
 ++  test-state-4-upgrade-migrates-corpus-and-keeps-every-field
@@ -1027,7 +1074,7 @@
   ^-  state:cp
   old(scopes (~(run by scopes.old) own-zdr-conversation))
 ++  own-zdr-saved
-  |=  old=state-6
+  |=  old=state-7
   ^-  current-state
   =/  k  knowledge.old
   =/  dreaming  dreaming.maintenance.k
@@ -1042,7 +1089,7 @@
       pending  (bind pending.k |=(p=pending:memory:v3:hv p(job (own-zdr-job job.p))))
     ==
   %=  old
-    -  %7
+    -  %8
     jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))
     sessions
       (~(run by sessions.old) |=(s=session:h:v3:hv `session:h`s(log (turn log.s own-zdr-event))))

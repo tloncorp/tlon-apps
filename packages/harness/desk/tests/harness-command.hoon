@@ -95,6 +95,17 @@
       !>(model.chosen)
       (expect-eq !>(`own) !>(config.back))
   ==
+++  test-an-explicit-openrouter-model-leaves-the-hosted-preset
+  =/  cfg  on-openrouter
+  =.  cfg  cfg(url 'tlon://default', fallbacks ~[['basic' 'backup']])
+  =/  out  (select 'openrouter/vendor/model' cfg cfg ~['openrouter' 'basic'])
+  =/  selected  (need config.out)
+  ;:  weld
+      (expect-eq !>(openrouter-url) !>(url.selected))
+      (expect-eq !>('vendor/model') !>(model.selected))
+      (expect-eq !>(~) !>(fallbacks.selected))
+      (expect-eq !>(~) !>(config:(select 'vendor/model' cfg cfg ~['basic'])))
+  ==
 ++  test-qualified-model-switches-to-openai-subscription
   =/  cfg=config:h  builtin-config:policy
   =.  cfg  cfg(key 'router-only', headers ~[['x-provider' 'router-only']])
