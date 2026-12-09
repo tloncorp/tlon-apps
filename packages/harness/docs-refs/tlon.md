@@ -100,10 +100,10 @@ Only the owner can use it; current-chat tools do not imply it. A ship other
 than the owner, in a Tlon conversation or as a peer, is never offered it, and
 granting it `tlon` has no effect.
 
-The tool acts as this ship. With `account: "owner"`, seven actions act as
+The tool acts as this ship. With `account: "owner"`, nine actions act as
 the owner instead, on the owner's ship: `mark_read`, `mute`, `unmute`,
-`set_notification_level`, `create_group`, `delete_group` and
-`create_channel`. Any other action, or any other `account` value, is an
+`set_notification_level`, `create_group`, `delete_group`, `create_channel`,
+`create_notebook` and `create_bucket`. Any other action, or any other `account` value, is an
 error. The hand asks this ship's `%steward` to relay the command: it watches
 `/v1/deputy/<id>`, pokes `%steward-deputy-action-1` once that watch is
 acked, and reports the one `%steward-deputy-response-1` answer. The poke
@@ -113,11 +113,15 @@ Steward runs a command only for a bot it trusts
 (`:steward &steward-action-1 [%trust-bot ~bot]` on the owner's ship, which
 hosting runs for hosted bots) and only on a current Tlon desk; otherwise the
 call reports `rejected:` and nothing changes, as it does for a channel in a
-group the owner's ship does not have. A command the owner's agent
+group the owner's ship does not have, or a notebook or bucket in a group it
+does not host. A command the owner's agent
 refuses reports `failed:` with its error. `accepted:` means the owner's
 agent finished the action, except for `create_channel`: the owner's ship has
 then only taken the request, since its channel host checks the group after
-the ack, and the result says to confirm with `list_channels`. Nothing is
+the ack, and the result says to confirm with `list_channels`. A notebook
+exists on the owner's ship by then and a bucket once `%buckets` has answered,
+whose refusal is the `failed:` error; either reaches this ship afterwards,
+through the group. Nothing is
 sent when the hand has no owner, the owner is this ship, Steward is not
 running, or this ship's Steward cannot take the command. An answer not seen
 within one minute becomes `uncertain:`; the owner's ship may be offline, and
@@ -127,6 +131,8 @@ On the owner path, `create_group` seats this ship as an admin of the group
 the owner hosts and is refused together with `owner` or for a name this ship
 already sees the owner using. `delete_group` (with `confirm`) and
 `create_channel` (chat, diary or heap) take only groups the owner hosts.
+`create_notebook`, which needs `group` here, and `create_bucket` take only
+groups the owner hosts that this ship is in, and only roles those groups have.
 Chats are still named through what this ship can see: DMs by ship or club,
 groups and channels among the groups this ship is in, or `scope`.
 

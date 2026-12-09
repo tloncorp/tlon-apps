@@ -101,14 +101,14 @@
         'error: your owner already has a group named taken; choose a name no group uses. An existing group is not a stand-in for a new one.'
   !>((run ~[['account' %s 'owner'] ['action' %s 'create_group'] ['name' %s 'taken'] ['title' %s 'Taken']]))
 ::
-++  test-account-takes-only-owner-and-only-seven-actions
+++  test-account-takes-only-owner-and-only-nine-actions
   ;:  weld
     %+  expect-eq
       !>((refused 'error: account takes only owner, for your owner\'s Tlon account; omit it to act as this ship'))
     !>((run ~[['account' %s 'me'] ['action' %s 'mark_read'] ['scope' %s 'all']]))
   ::
     %+  expect-eq
-      !>((refused 'error: account=owner works only with mark_read, mute, unmute, set_notification_level, create_group, delete_group and create_channel'))
+      !>((refused 'error: account=owner works only with mark_read, mute, unmute, set_notification_level, create_group, delete_group, create_channel, create_notebook and create_bucket'))
     !>((run ~[['account' %s 'owner'] ['action' %s 'send_dm'] ['ship' %s '~bus'] ['text' %s 'hi']]))
   ==
 ::
@@ -127,7 +127,7 @@
 ++  test-notes-and-foreign-groups-get-no-owner-channel
   ;:  weld
     %+  expect-eq
-      !>((refused 'error: a notes channel cannot be made on your owner\'s ship; use chat, diary or heap'))
+      !>((refused 'error: create_channel makes no notes channel on your owner\'s ship; use create_notebook with account=owner and the group'))
     !>  %-  run
     :~  ['account' %s 'owner']  ['action' %s 'create_channel']  ['group' %s '~nec/taken']
         ['title' %s 'Book']  ['kind' %s 'notes']
@@ -137,6 +137,59 @@
     !>  %-  run
     :~  ['account' %s 'owner']  ['action' %s 'create_channel']  ['group' %s '~lux/test']
         ['name' %s 'plans']  ['title' %s 'Plans']
+    ==
+  ==
+::
+++  test-owner-notebooks-and-buckets-become-owner-commands
+  ;:  weld
+    %+  expect-eq
+      !>  %+  built  [%create-notebook 'Plans' [~nec %taken] ~]
+          'the notebook is on your owner\'s ship; once this ship has it, list_channels on the group shows it as a notes channel, whose ID names the notebook'
+    !>  %-  run
+    :~  ['account' %s 'owner']  ['action' %s 'create_notebook']
+        ['group' %s '~nec/taken']  ['title' %s 'Plans']
+    ==
+  ::
+    %+  expect-eq
+      !>  %+  built  [%create-bucket %files 'Files' [~nec %taken] ~ ~]
+          'the bucket is on your owner\'s ship; list_buckets shows it once this ship has it'
+    !>  %-  run
+    :~  ['account' %s 'owner']  ['action' %s 'create_bucket']  ['group' %s '~nec/taken']
+        ['name' %s 'files']  ['title' %s 'Files']
+    ==
+  ==
+::
+++  test-an-owner-notebook-or-bucket-needs-a-group-the-owner-hosts
+  ;:  weld
+    %+  expect-eq
+      !>((refused 'error: with account=owner a notebook needs group, one your owner\'s ship hosts; omit account for a notebook of this ship\'s own'))
+    !>((run ~[['account' %s 'owner'] ['action' %s 'create_notebook'] ['title' %s 'Plans']]))
+  ::
+    %+  expect-eq  !>(~)
+    !>  %-  run
+    :~  ['account' %s 'owner']  ['action' %s 'create_notebook']
+        ['group' %s '~lux/test']  ['title' %s 'Plans']
+    ==
+  ::
+    %+  expect-eq  !>(~)
+    !>  %-  run
+    :~  ['account' %s 'owner']  ['action' %s 'create_bucket']  ['group' %s '~lux/test']
+        ['name' %s 'files']  ['title' %s 'Files']
+    ==
+  ==
+::
+++  test-an-owner-notebook-or-bucket-takes-only-the-groups-roles
+  ;:  weld
+    %+  expect-eq  !>(~)
+    !>  %-  run
+    :~  ['account' %s 'owner']  ['action' %s 'create_notebook']  ['group' %s '~nec/taken']
+        ['title' %s 'Plans']  ['readers' %s '["editors"]']
+    ==
+  ::
+    %+  expect-eq  !>(~)
+    !>  %-  run
+    :~  ['account' %s 'owner']  ['action' %s 'create_bucket']  ['group' %s '~nec/taken']
+        ['name' %s 'files']  ['title' %s 'Files']  ['writers' %s '["editors"]']
     ==
   ==
 --

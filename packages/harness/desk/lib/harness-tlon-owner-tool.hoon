@@ -2,7 +2,8 @@
 ::  them as the owner. Chats are named through what this ship can see.
 /-  a=activity-ver, deputy=steward-deputy
 /+  spec=harness-tlon-tool, activity=harness-tlon-activity-tool,
-    group-tool=harness-tlon-group-tool, policy=harness-tlon-group-policy
+    group-tool=harness-tlon-group-tool, policy=harness-tlon-group-policy,
+    notes-tool=harness-tlon-notes-tool, bucket-tool=harness-tlon-bucket-tool
 |_  bowl=bowl:gall
 ::
 ++  handles
@@ -15,6 +16,8 @@
         'create_group'
         'delete_group'
         'create_channel'
+        'create_notebook'
+        'create_bucket'
     ==
   (lien actions |=(value=@t =(value action)))
 ::  +run: the command .args ask of .owner's ship and what its success
@@ -27,11 +30,13 @@
     |+'error: account takes only owner, for your owner\'s Tlon account; omit it to act as this ship'
   =/  action  (required:spec args 'action' 32)
   ?.  (handles action)
-    |+'error: account=owner works only with mark_read, mute, unmute, set_notification_level, create_group, delete_group and create_channel'
+    |+'error: account=owner works only with mark_read, mute, unmute, set_notification_level, create_group, delete_group, create_channel, create_notebook and create_bucket'
   ?:  &(=('create_group' action) (has:spec args 'owner'))
     |+'error: omit owner with account=owner; the group is made on your owner\'s ship, with you as an admin'
   ?:  &(=('create_channel' action) =('notes' (string:spec args 'kind' '' 16)))
-    |+'error: a notes channel cannot be made on your owner\'s ship; use chat, diary or heap'
+    |+'error: create_channel makes no notes channel on your owner\'s ship; use create_notebook with account=owner and the group'
+  ?:  &(=('create_notebook' action) !(has:spec args 'group'))
+    |+'error: with account=owner a notebook needs group, one your owner\'s ship hosts; omit account for a notebook of this ship\'s own'
   ::  The policy refuses a taken name outright; say why, as the group tool does.
   ?:  ?&  =('create_group' action)
           (~(has by groups:~(. group-tool bowl)) [owner (slug:spec (required:spec args 'name' 64))])
@@ -58,6 +63,25 @@
     =/  flag  (flag:spec (required:spec args 'group' 256))
     ?>  =(owner -.flag)
     [%create-channel (channel:policy args flag)]
+  ?:  =('create_notebook' action)
+    =/  flag  (flag:spec (required:spec args 'group' 256))
+    ?>  =(owner -.flag)
+    =/  group  (~(got by groups:~(. group-tool bowl)) flag)
+    =/  readers  (readers:~(. notes-tool bowl) args)
+    ?>  (levy ~(tap in readers) |=(role=@tas (~(has by roles.group) role)))
+    [%create-notebook (required:spec args 'title' 128) flag readers]
+  ?:  =('create_bucket' action)
+    =/  flag  (flag:spec (required:spec args 'group' 256))
+    ?>  =(owner -.flag)
+    =/  group  (~(got by groups:~(. group-tool bowl)) flag)
+    =/  roles  roles:~(. bucket-tool bowl)
+    :*  %create-bucket
+        (slug:spec (required:spec args 'name' 63))
+        (required:spec args 'title' 128)
+        flag
+        (need (roles (string:spec args 'readers' '[]' 4.096) group))
+        (need (roles (string:spec args 'writers' '[]' 4.096) group))
+    ==
   =/  act=action:v10:a  -:(command:~(. activity bowl) args action)
   ?+  -.act  !!
     %read  [%read +<.act]
@@ -66,6 +90,7 @@
 ::  +done: what a success reports, from .args alone: the answer comes after
 ::  this ship's view of the chats and groups may have changed. A channel is
 ::  only requested: the owner's channel host checks its group after the ack.
+::  A notebook and a bucket exist by then, and reach this ship afterwards.
 ::
 ++  done
   |=  args=json
@@ -76,6 +101,10 @@
   ?:  =('delete_group' action)  'your owner\'s group is deleted'
   ?:  =('create_channel' action)
     'your owner\'s ship is making the channel, which exists only once list_channels shows it in the group; say it was requested, not that it exists, until then'
+  ?:  =('create_notebook' action)
+    'the notebook is on your owner\'s ship; once this ship has it, list_channels on the group shows it as a notes channel, whose ID names the notebook'
+  ?:  =('create_bucket' action)
+    'the bucket is on your owner\'s ship; list_buckets shows it once this ship has it'
   =/  scope  (string:spec args 'scope' '' 8)
   ?:  =('mark_read' action)
     ?:  =('all' scope)  'every chat on your owner\'s account is marked read'

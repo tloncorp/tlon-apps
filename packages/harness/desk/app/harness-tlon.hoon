@@ -3341,7 +3341,7 @@
     (error-text:~(. hook-tool bowl) tang.result.response)
   ::
       %refused
-    'rejected: your owner\'s ship refused the command and nothing was changed. It obeys only a bot it trusts, needs a current Tlon, and makes a channel only in a group it has.'
+    'rejected: your owner\'s ship refused the command and nothing was changed. It obeys only a bot it trusts, needs a current Tlon, and makes a channel only in a group it has, a notebook or bucket only in one it hosts.'
   ==
 ::  +agent-tlon-owner-poke: Steward refused to send the command
 ::

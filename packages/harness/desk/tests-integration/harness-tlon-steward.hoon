@@ -507,7 +507,7 @@
     !>(`(list @t)`~['failed: your owner\'s Tlon rejected the action; no such chat'])
   %+  ex-equal  !>((bodies refused))
   !>  ^-  (list @t)
-  :~  'rejected: your owner\'s ship refused the command and nothing was changed. It obeys only a bot it trusts, needs a current Tlon, and makes a channel only in a group it has.'
+  :~  'rejected: your owner\'s ship refused the command and nothing was changed. It obeys only a bot it trusts, needs a current Tlon, and makes a channel only in a group it has, a notebook or bucket only in one it hosts.'
   ==
 ::
 ++  test-an-owner-command-without-an-owner-or-steward-sends-nothing

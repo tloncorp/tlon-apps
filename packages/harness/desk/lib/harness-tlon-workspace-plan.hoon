@@ -651,7 +651,7 @@
           '". A group an MCP server made already has one chat; leave it, it is renamed for you. A group the tlon tool made has none, so create that chat first.'
       ==
       ?~  rest  ~
-      :-  ' Then create these in this order, the way the group was made: with the tlon tool\'s create_channel and account "owner" (never for notes), with the same server\'s create_channel, or with the tlon tool\'s create_channel alone:'
+      :-  ' Then create these in this order, the way the group was made: with the tlon tool\'s create_channel and account "owner" (a kind notes row takes create_notebook with account "owner", the group and that title instead), with the same server\'s create_channel, or with the tlon tool\'s create_channel alone:'
       rest
       :~  '\0a3. Call tlon_workspace_create again with proposal_id "'
           id
