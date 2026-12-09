@@ -44,7 +44,6 @@ import { UserBugReportScreen } from '../features/settings/UserBugReportScreen';
 import ChannelScreen from '../features/top/ChannelScreen';
 import ChannelSearchScreen from '../features/top/ChannelSearchScreen';
 import { ChatDetailsScreen } from '../features/top/ChatDetailsScreen';
-import { ActivityScreen } from '../features/top/ActivityScreen';
 import { ChatVolumeScreen } from '../features/top/ChatVolumeScreen';
 import ContactsScreen from '../features/top/ContactsScreen';
 import { GroupChannelsScreen } from '../features/top/GroupChannelsScreen';
@@ -82,6 +81,9 @@ export function RootStack() {
     </BrowserCredentialHandoffProvider>
   );
 }
+
+// Quick, so a channel picked in the panel reads as replacing the one there.
+const CHANNEL_FADE_MS = 200;
 
 function RootStackContent() {
   const isDarkMode = useIsDarkMode();
@@ -121,11 +123,6 @@ function RootStackContent() {
         component={ContactsScreen}
         options={nativeHeaderScreenOptions}
       />
-      <Root.Screen
-        name="Activity"
-        component={ActivityScreen}
-        options={nativeHeaderScreenOptions}
-      />
 
       {/* individual screens */}
       <Root.Screen
@@ -142,10 +139,13 @@ function RootStackContent() {
           const params = route.params;
           const disableTransition =
             params && 'disableTransition' in params && params.disableTransition;
+          const fadeIn = params && 'fadeIn' in params && params.fadeIn;
 
-          return {
-            animation: disableTransition ? 'none' : 'default',
-          };
+          return disableTransition
+            ? { animation: 'none' }
+            : fadeIn
+              ? { animation: 'fade', animationDuration: CHANNEL_FADE_MS }
+              : { animation: 'default' };
         }}
       />
       <Root.Screen name="DM" component={ChannelScreen} />

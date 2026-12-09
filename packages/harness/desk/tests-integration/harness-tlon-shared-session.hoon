@@ -83,6 +83,7 @@
   ?:  ?=([%gx @ %activity @ %v6 %all %noun ~] path)  `!>(stream)
   ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(ledger)
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
+  ?:  ?=([%gx @ %harness @ %proactive-owner %noun ~] path)  `!>(`(unit @p)`~)
   ?:  ?=([%gx @ %harness @ %defaults %json ~] path)
     `!>((config-json:hj %*(. *config:h tools owner-defaults)))
   ~
@@ -99,6 +100,8 @@
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m  (set-scry-gate (scries stream hands))
   ;<  *  bind:m  (do-load adapter `!>(saved))
+  ;<  ~  bind:m  head-connected
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  head-connected
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
@@ -337,6 +340,8 @@
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m  (set-scry-gate (scries *stream:v10:a hands))
   ;<  *  bind:m  (do-load adapter `!>(saved))
+  ;<  ~  bind:m  head-connected
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  head-connected
   =/  params
     %-  pairs:enjs:format

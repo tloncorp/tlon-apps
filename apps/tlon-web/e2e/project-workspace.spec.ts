@@ -9,7 +9,17 @@ const headerTitle = (page: Page, title: string) =>
 async function openPanel(page: Page) {
   // Covered screens stay in the DOM, so the last button is the top screen's.
   await page.getByTestId('ProjectPanelButton').last().click();
-  await expect(page.getByTestId('ProjectPanelClose')).toBeVisible();
+  await expect(page.getByTestId('ProjectPanelInfo')).toBeVisible();
+}
+
+// The panel has no close button; a tap on the dimmed screen beside it closes
+// it, as a swipe does on a phone.
+async function closePanel(page: Page) {
+  await page
+    .getByTestId('ProjectPanelScrim')
+    .last()
+    .click({ position: { x: 16, y: 400 } });
+  await expect(page.getByTestId('ProjectPanelInfo')).not.toBeVisible();
 }
 
 test('a workspace opens on its main chat, with its channels in a panel and pins', async ({
@@ -58,8 +68,7 @@ test('a workspace opens on its main chat, with its channels in a panel and pins'
     .click({ button: 'right' });
   await page.getByTestId('HoldMenuItem-Pin to main chat').click();
   await expect(page.getByTestId('HoldMenuDim')).not.toBeVisible();
-  await page.getByTestId('ProjectPanelClose').click();
-  await expect(page.getByTestId('ProjectPanelClose')).not.toBeVisible();
+  await closePanel(page);
   await page.getByTestId('ProjectPin-Flooring').last().click();
   await expect(headerTitle(page, 'Flooring')).toBeVisible();
 

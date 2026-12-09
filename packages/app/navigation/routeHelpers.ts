@@ -152,10 +152,9 @@ type NestedRouteLike = {
 /**
  * Return whether a Post's preceding root route represents Activity.
  *
- * Activity is its own route on every layout. Older builds kept it as a tab
- * inside `MainTabs`, and a position saved then can still be restored, so the
- * tab is recognized too. Prefer live nested tab state when available; route
- * params are only an initialization fallback.
+ * Narrow layouts keep Activity inside the `MainTabs` route, while desktop
+ * exposes Activity directly. Prefer live nested tab state when available;
+ * route params are only an initialization fallback.
  */
 export function isActivityBackTarget(route: unknown): boolean {
   if (typeof route !== 'object' || route === null) {
@@ -187,10 +186,12 @@ export function isActivityBackTarget(route: unknown): boolean {
 /**
  * The route a back press returning to Activity should target.
  *
- * Activity is a route of its own, so it is its own target. A position saved
- * while it was still a tab inside `MainTabs` targets `MainTabs` itself: naming
- * the tab would write `screen: 'Activity'` onto that route, where it outlives
- * the trip and, on the next launch, overrides the tab the position saved.
+ * Mobile and narrow web keep Activity as a tab, so the target is `MainTabs`
+ * itself: the tab navigator still has Activity focused, and naming the tab
+ * would write `screen: 'Activity'` onto the `MainTabs` route, where it
+ * outlives the trip — it is persisted with the position and, on the next
+ * launch, takes precedence over the tab the position actually saved. Desktop
+ * exposes Activity as a top-level route, so it is its own target.
  */
 export function getActivityBackTargetName(
   route: unknown
@@ -327,6 +328,25 @@ export function getProjectChannelStack<R extends StackRouteLike>(
       ? routes.slice(0, mainChatIndex + 1)
       : [...tabs, channelRoute(mainChatId)];
   return channelId === mainChatId ? base : [...base, channelRoute(channelId)];
+}
+
+/**
+ * Has a channel picked in the panel fade in over the one it replaces, rather
+ * than slide in as though it were deeper. Only a channel the stack adds: one
+ * already open beneath, revealed by the reset, keeps its own transitions.
+ */
+export function withFadeInTop<R extends StackRouteLike>(
+  stack: readonly R[],
+  before: readonly StackRouteLike[]
+): R[] {
+  const top = stack.at(-1);
+  if (!top || top.name !== 'Channel' || before.includes(top)) {
+    return [...stack];
+  }
+  return [
+    ...stack.slice(0, -1),
+    { ...top, params: { ...top.params, fadeIn: true } },
+  ];
 }
 
 /** The tab bar's pinned tabs, in order. */

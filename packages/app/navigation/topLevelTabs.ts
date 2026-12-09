@@ -14,6 +14,10 @@ export const TOP_LEVEL_TABS = {
     title: 'Workspaces',
     analyticsLabel: 'Workspaces',
   },
+  Activity: {
+    title: 'Activity',
+    analyticsLabel: 'Activity',
+  },
   PinnedTab1: {
     title: 'Pinned',
     analyticsLabel: 'Pinned',

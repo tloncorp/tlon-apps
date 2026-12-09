@@ -14,6 +14,7 @@
 /-  hosted-types=harness-hosted
 /-  hn=harness-notes, native-notes=notes
 /-  memory-types=harness-memory, corpus-types=harness-corpus
+/-  pv=harness-proactivity
 /+  hl=harness, hs=harness-session, hd=harness-hand,
     hp=harness-provider, auth=harness-auth,
     oauth=harness-oauth, search=harness-search, ht=harness-tools,
@@ -55,8 +56,10 @@
 /+  memory=harness-memory, memory-capture=harness-memory-capture, memory-json=harness-memory-json
 /+  memory-browser=harness-memory-browser
 /+  tz=harness-timezone
+/+  pa=harness-proactivity, text=harness-text
 |%
 +$  card  card:agent:gall
++$  review-work  [id=@ at=@da wording=@uvH =usage:h calls=@ud]
 +$  browser-screen
   [input-id=input-id:h call-id=@t server=@uvH mime=@t data=@t]
 +$  acp-request
@@ -77,9 +80,9 @@
       knowledge=state:memory-types
       owner-timezone=(unit @t)
   ==
-::  The hand index, browser frames, running Tlon turns' references and the
-::  inputs whose images a provider refused are transient; +on-save keeps
-::  only the current-state.
+::  The hand index, browser frames, running Tlon turns' references, inputs
+::  whose images a provider refused and trace clocks are transient.
+::  +on-save keeps only the current-state.
 ::
 +$  live-state
   $:  current-state
@@ -87,6 +90,7 @@
       browser-images=(map session-id:h browser-screen)
       references=(map session-id:h [id=input-id:h body=@t])
       unseen=(map session-id:h input-id:h)
+      trace-clocks=active:observe
   ==
 --
 %-  agent:dbug
@@ -104,7 +108,7 @@
       ::  update read indexes, then notify subscribers of durable changes.
       ::  This alias adds no arms to Gall's fixed agent interface.
       finish-event
-        |=  result=(quip card _this)
+        |=  [settle-live=? result=(quip card _this)]
         ^-  (quip card _this)
         =*  updated  +.result
         =/  saved=live-state  state.updated
@@ -112,6 +116,7 @@
         =/  before-workspace  workspace
         =/  before-notes  workspace-notes
         =/  before-sessions  sessions
+        =/  before-listed  listed-sessions:hc
         =/  before-hands  hands
         =/  before-schedules  schedules
         =/  before-prompts  prompts
@@ -120,34 +125,42 @@
         =.  state  saved
         =?  writes.workspace  &(!=(before-notes workspace-notes) =(before-writes writes.workspace))
           +(writes.workspace)
-        =/  out  (filter:oauth -.result openai-auth provider-keys now.bowl 'openai')
-        =^  cards  state  (accept-auth:hc out 'openai')
-        =/  out  (filter:oauth cards xai-auth provider-keys now.bowl 'xai')
-        =^  cards  state  (accept-auth:hc out 'xai')
+        =^  cards  state
+          ?.  settle-live  [-.result state]
+          =/  out  (filter:oauth -.result openai-auth provider-keys now.bowl 'openai')
+          =^  c1  state  (accept-auth:hc out 'openai')
+          =/  out  (filter:oauth c1 xai-auth provider-keys now.bowl 'xai')
+          (accept-auth:hc out 'xai')
         ::  Schedules and runners may add work after credential renewal.
         ::
         =^  scheduled  state
           ::  Reads and transport acknowledgements cannot invalidate schedules.
           ::  Keep live effect authorization separate from maintenance cadence.
-          ?.  %:  maintenance-needed:schedule-lib
-                schedules
-                schedule-wake
-                now.bowl
-                !=(before-scheduler schedule-inputs:hc)
+          ?.  ?|  %:  maintenance-needed:schedule-lib
+                    schedules
+                    schedule-wake
+                    now.bowl
+                    !=(before-scheduler schedule-inputs:hc)
+                  ==
+                  proactive-due:hc
               ==
             `state
           =^  started  state  poll-schedules:hc
+          =^  reviewing  state  proactive-check:hc
           =^  waking  state  wake-schedules:hc
-          [(weld started waking) state]
+          [:(weld started reviewing waking) state]
         =.  cards  (weld cards scheduled)
-        =^  runner-cards  state  runner-maintain:hc
+        =^  runner-cards  state
+          ?.  settle-live  `state
+          runner-maintain:hc
         =.  cards  (weld cards runner-cards)
         ::  Update projections only from the state changes they depend on.
         ::
-        =?  modified  !=(before-sessions sessions)
-          (update:index before-sessions sessions modified now.bowl)
-        =?  corpus  |(!=(before-sessions sessions) ?=(~ built-at.index.corpus))
-          (sync:corpus-lib corpus sessions)
+        =/  listed  listed-sessions:hc
+        =?  modified  !=(before-listed listed)
+          (update:index before-listed listed modified now.bowl)
+        =?  corpus  |(!=(before-listed listed) ?=(~ built-at.index.corpus))
+          (sync:corpus-lib corpus listed)
         =?  built-at.index.corpus  ?=(~ built-at.index.corpus)  `now.bowl
         =?  workspace-search  |(!initialized.workspace-search !=(before-writes writes.workspace))
           (sync:workspace-index workspace-search before-workspace workspace now.bowl)
@@ -187,7 +200,12 @@
           =/  revision=json
             (pairs:enjs:format ~[['revision' (numb:enjs:format writes.workspace)]])
           (snoc cards [%give %fact ~[/workspace-events] %json !>(revision)])
-        [cards this]
+        =?  cards  !=(queue.before-hands queue.hands)
+          (weld cards (queued:observe bowl before-hands hands))
+        =^  spans  trace-clocks
+          ?:  =(before-sessions sessions)  [~ trace-clocks]
+          (track:observe bowl trace-clocks before-sessions sessions cards trace-resolver:hc)
+        [(dispatch:observe bowl (weld cards spans)) this]
   ::
   ++  on-init
     ^-  (quip card _this)
@@ -215,7 +233,10 @@
     ::  not have reloaded yet: Gall reloads the desk's agents one by one.
     ::  When upkeep is due, wake one tick later, after every agent has loaded.
     =/  upkeep=(unit @da)
-      ?.  (maintenance-needed:schedule-lib schedules.new ~ now.bowl |)  ~
+      ?.  ?|  (maintenance-needed:schedule-lib schedules.new ~ now.bowl |)
+              &(on.proactivity.new !=('' wording.proactivity.new))
+          ==
+        ~
       `+(now.bowl)
     =.  -.state  new(corpus-wake ~, schedule-wake upkeep)
     ::  Work sent to a summary model before this load may carry facts the
@@ -223,12 +244,24 @@
     =.  barrier.knowledge  +(barrier.knowledge)
     =.  hand-index  (reindex:hd hands)
     =.  browser-images  ~
+    =.  trace-clocks  ~
     =.  references  ~
     =.  unseen  ~
     =.  wake.knowledge  ~
+    ::  Credential expiry and runner maintenance can settle queued work, which
+    ::  reads hands; defer both one tick like schedule upkeep.
+    =/  runner-upkeep=(unit @da)
+      ?.  ?|  ?=(^ jobs.runners.new)
+              ?=(^ active.openai-auth.new)
+              ?=(^ waiting.openai-auth.new)
+              ?=(^ active.xai-auth.new)
+              ?=(^ waiting.xai-auth.new)
+          ==
+        ~
+      `+(now.bowl)
     =.  runners
-      runners(wake ~, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
-    %-  finish-event
+      runners(wake runner-upkeep, registry (~(run by registry.runners) |=(r=runner:runner-types r(stream ~))))
+    %+  finish-event  |
     ^-  (quip card _this)
     :_  this
     =/  base=(list card)
@@ -250,6 +283,11 @@
     =?  base  ?=(^ wake.knowledge.new)
       %+  snoc  base
       [%pass /memory-work/(scot %da u.wake.knowledge.new) %arvo %b %rest u.wake.knowledge.new]
+    =?  base  ?=(^ wake.runners.new)
+      %+  snoc  base
+      [%pass /runner-wake/(scot %da u.wake.runners.new) %arvo %b %rest u.wake.runners.new]
+    =?  base  ?=(^ runner-upkeep)
+      (snoc base [%pass /runner-wake/(scot %da u.runner-upkeep) %arvo %b %wait u.runner-upkeep])
     =.  base
       (weld base (close-streams:runner-lib runners.new))
     =.  base  (weld base refresh-model-contexts:hc)
@@ -287,7 +325,7 @@
     ?^  client-read
       =^  cards  state  (serve-project-read:hc eyre-id.u.client-read req.u.client-read)
       [cards this]
-    %-  finish-event
+    %+  finish-event  &
     ^-  (quip card _this)
     |^
       ?+  mark  owner-request
@@ -438,6 +476,8 @@
         ``noun+!>(workspace)
           [%x %v1 %prompts ~]
         ``harness-prompts-1+!>(`prompts:h`prompts)
+          [%x %proactive-owner ~]
+        ``noun+!>(`(unit @p)`?.(proactive-live:hc ~ owner.proactivity))
           [%x %cron ~]
         ``json+!>((list-json:schedule-lib schedules [hands hand-index] ~))
           [%x %cron-session @ ~]
@@ -469,7 +509,7 @@
         :^  ~  ~  %json
         !>  ^-  json
             :-  %a
-            %+  turn  ~(tap in ~(key by sessions))
+            %+  turn  ~(tap in ~(key by listed-sessions:hc))
             |=(sid=session-id:h `json`[%s sid])
       ::
           [%x %memory @ ~]
@@ -583,7 +623,7 @@
     |=  [=wire =sign:agent:gall]
     ::  Logging is best-effort; even a missing sink must not feed back into work.
     ?:  =(/telemetry wire)  `this
-    %-  finish-event
+    %+  finish-event  &
     ^-  (quip card _this)
     |^
       ?+  wire  acp-sign
@@ -759,7 +799,7 @@
   ::
   ++  on-arvo
     |=  [=wire sign=sign-arvo]
-    %-  finish-event
+    %+  finish-event  &
     ^-  (quip card _this)
     |^
       ?+  wire  auth-response
@@ -930,7 +970,7 @@
   ::
   ++  on-fail
     |=  [=term =tang]
-    [~[(crash:observe bowl term tang)] this]
+    [(dispatch:observe bowl ~[(crash:observe bowl term tang)]) this]
   --
 ::  Stateful lifecycle. Keep state replacement and emitted cards together:
 ::  splitting this into independently driving adapters would create two owners.
@@ -1369,6 +1409,8 @@
 ++  workspace-authority
   |=  sid=session-id:h
   ^-  (unit authority:work)
+  ::  The review has no corpus identity; +review-call:ht holds it to reads.
+  ?:  (review-session sid)  `[& [0v0 'Proactivity review'] 0v0]
   =/  worker  (~(get by names.corpus) sid)
   ?~  worker  ~
   ::  Retain the worker's identity while following live delegations to the
@@ -1506,7 +1548,36 @@
   ^-  [result=(each json @t) new=_state]
   =/  applied  (apply:workspace-lib workspace who change now.bowl)
   ?:  ?=(%| -.applied)  [[%| p.applied] state]
+  ::  A task's origin lives and dies with it: a new task under a reused ID
+  ::  has none until its creator records one.
+  =?  origins.proactivity  ?=(?(%task-create %task-delete) -.change)
+    (~(del by origins.proactivity) id.change)
   [[%& (result:workspace-json p.applied who change)] state(workspace p.applied)]
+::  A task created for the owner's own message in their private
+::  conversation remembers that message, whether or not proactivity is on.
+::
+++  note-origins
+  |=  [sid=session-id:h before=(map @t task:work)]
+  ^+  state
+  =/  created=(list @t)
+    %+  murn  ~(tap by tasks.workspace)
+    |=  [id=@t =task:work]
+    ?:((~(has by before) id) ~ `id)
+  ?~  created  state
+  =/  input  (work-origin sid)
+  ?~  input  state
+  ?.  (owner-private sid u.input)  state
+  =/  =origin:pv
+    :+  id.u.input  at.u.input
+    ?.(?=(%user -.item.u.input) '' (clip:text body.item.u.input 300))
+  =.  origins.proactivity
+    (~(gas by origins.proactivity) (turn `(list @t)`created |=(id=@t [id origin])))
+  ::  One message counts once, however many tasks it creates.
+  ?:  =(`id.u.input last-task.proactivity)  state
+  %=  state
+    last-task.proactivity  `id.u.input
+    tasks.counts.proactivity  +(tasks.counts.proactivity)
+  ==
 ::
 ++  workspace-acp
   |=  [connection=@t id=json params=(unit json)]
@@ -1866,6 +1937,20 @@
       ==
     ~
   `body.u.held
+::  +turn-context: the hand's reference .sid's turn carries, with the MCP
+::  servers that .tools, the request's effective grants, let it use. The
+::  list rides text already sent once per input, so it adds no message and
+::  leaves a provider's cached prefix alone; a turn without a reference, or
+::  whose reference has no room for the list, gets none, and its model uses
+::  the server ids already in the conversation or list_mcp_servers. Nothing
+::  is saved.
+::
+++  turn-context
+  |=  [sid=session-id:h tools=(list tool-grant:h)]
+  ^-  (unit @t)
+  =/  reference  (turn-reference sid)
+  ?~  reference  ~
+  (with-servers:hp reference (granted-servers:effects tools))
 ::  +images-refused: whether a provider refused the images of the input
 ::  .sid is running; that turn's later requests go without them.
 ::
@@ -1925,7 +2010,7 @@
   ?:  &(?=(%hand -.source) !(live-hand-input sid source))  ~
   =/  owner=?
     ?-  -.source
-      %acp  &(?=(~ (decode:admin client.source)) =(actor.input `our.bowl) (session-admin sid))
+      %acp  &(!(reserved:admin client.source) =(actor.input `our.bowl) (session-admin sid))
       %poke  &(=(ship.source our.bowl) =(actor.input `our.bowl))
         %hand
       ?:  =('tlon' hand.source)  (session-admin sid)
@@ -2209,12 +2294,16 @@
       ==
     handled
   ?:  (bookkeeping-action:workspace-json action)
-    %:  workspace-request
-      u.who
-      action
-      args
-      (cat 3 'w-' (crip (a-co:co (sham [sid u.input action args]))))
-    ==
+    =/  before  tasks.workspace
+    =/  handled
+      %:  workspace-request
+        u.who
+        action
+        args
+        (cat 3 'w-' (crip (a-co:co (sham [sid u.input action args]))))
+      ==
+    =.  state  new.handled
+    [result.handled (note-origins sid before)]
   ?.  (permitted:work-control action)  [[%| 'Unsupported work action.'] state]
   ::  Protected changes bind a preview to the current source and read set.
   ::  Checking the action here does not persist its hypothetical mutation.
@@ -2642,6 +2731,7 @@
   ^-  (quip card _state)
   =/  authority  (hand-tool-authority sid.request generation.request id.call.request)
   =/  who  (workspace-authority sid.request)
+  =/  before  tasks.workspace
   =/  handled=[result=(each json @t) new=_state]
     ?.  &(?=(^ authority) =(call.request call.u.authority) ?=(^ who))
       [[%| 'No current authorized workspace request'] state]
@@ -2681,6 +2771,7 @@
   ::  and its tool receipt in this same Gall event, so revocation cannot land
   ::  between reading private material and admitting it into the transcript.
   =.  state  new.handled
+  =.  state  (note-origins sid.request before)
   =^  cards  state  (finish-hand-tool sid.request generation.request id.call.request body)
   [(snoc cards [%give %kick ~[/tools/(scot %uv (sham request))] ~]) state]
 ::
@@ -2736,7 +2827,9 @@
 ++  schedule-inputs
   ::  Local invalidation only: never perform trust scries to decide whether
   ::  maintenance is needed. Peer refresh publishes changes in announced-access.
-  [schedules sessions hands rehearsals peers peer-limits announced-access tools.defaults]
+  :*  schedules  sessions  hands  rehearsals  peers  peer-limits  announced-access
+      tools.defaults  proactive-live  due.proactivity
+  ==
 ++  poll-schedules
   ^-  (quip card _state)
   =/  pending  ~(tap by schedules)
@@ -2777,6 +2870,8 @@
     =^  stopped  state
       (stop-schedule id (~(got by schedules) id) %paused p.result.admitted)
     $(pending t.pending, cards :(weld cards cards.admitted stopped))
+  =?  cards  =(%prompt kind.job)
+    [(schedule-start:observe bowl run-sid.job input next.job) cards]
   $(pending t.pending, cards (weld cards cards.admitted))
 ::  Keep one wake for the earliest runnable schedule. Busy or overdue jobs
 ::  wait briefly so polling cannot spin while their hand finishes a turn.
@@ -2792,6 +2887,9 @@
     ?:  |((lte next.job now.bowl) (busy:schedule-lib (job-value:schedule-lib job) [hands hand-index]))
       (max next.job (add now.bowl ~s30))
     next.job
+  ::  Owner proactivity's hourly check shares this wake.
+  =?  times  proactive-live
+    [(max due.proactivity (add now.bowl ~s30)) times]
   =/  deadline=(unit @da)
     ?~  times  ~
     =/  earliest  i.times
@@ -2843,6 +2941,318 @@
   |=  log=(list event:h)
   ^-  view:h
   (resolve-view:hs (play:hl log) defaults)
+::  Owner proactivity. A review is one turn on a packet built in one event;
+::  the one message it may select goes to the owner's DM.
+::
+::  The turn runs in a conversation of this name, which lasts only as long as
+::  the review: +execution-tools gives it +review-tools:ht whatever its saved
+::  configuration says, and its answer is the decision, never published.
+++  proactive-sid  '~proactive'
+++  review-timeout  'The review timed out.'
+::  A conversation may already have this name when the desk upgrades.
+++  review-session
+  |=  sid=session-id:h
+  ^-  ?
+  &(running.proactivity =(proactive-sid sid))
+::  The running review is internal work, so its packet stays out of the
+::  conversation directory and the searchable corpus.
+++  listed-sessions
+  ^+  sessions
+  ?.  running.proactivity  sessions
+  (~(del by sessions) proactive-sid)
+++  session-unavailable
+  |=  sid=session-id:h
+  ^-  ?
+  |(=(proactive-sid sid) (~(has by sessions) sid))
+::  Proactivity is on by default and does nothing until the reviewer's wording
+::  is installed, so a ship without it keeps no hourly wake.
+++  proactive-live
+  ^-  ?
+  &(on.proactivity !=('' wording.proactivity))
+::  A check waits for the armed wake, as schedule upkeep does: a reload arms
+::  one a tick ahead, so no check reads a hand that has not reloaded yet.
+++  proactive-due
+  ^-  ?
+  ?&  proactive-live
+      |(=(~ schedule-wake) (lte (need schedule-wake) now.bowl))
+  ==
+::  Only a live hand can confirm a change or removal of the owner.
+++  proactive-follow
+  ^-  (unit state:pv)
+  =/  hand  (fall (mole |.(live-snapshot:~(. peer-trust bowl))) ~)
+  ?~  hand  ~
+  `(follow:pa proactivity owner.policy.u.hand)
+++  proactive-check
+  ^-  (quip card _state)
+  ?.  proactive-live  `state
+  =/  followed  proactive-follow
+  =?  proactivity  ?=(^ followed)  u.followed
+  ?:  (gth due.proactivity now.bowl)  `state
+  =.  due.proactivity  (add now.bowl every:pa)
+  =.  checks.counts.proactivity  +(checks.counts.proactivity)
+  ?~  followed  (proactive-skip %owner-unavailable)
+  =^  expired  state  proactive-expire
+  =^  cards  state  proactive-review
+  [(weld expired cards) state]
+++  proactive-review
+  ^-  (quip card _state)
+  ?.  =(~ pending.proactivity)  (proactive-skip %busy)
+  ?:  (~(has by sessions) proactive-sid)  (proactive-skip %session-in-use)
+  ?:  =(~ owner-timezone)  (proactive-skip %no-timezone)
+  ?.  (awake:pa now.bowl (need owner-timezone))  (proactive-skip %quiet-hours)
+  =^  read  state  proactive-read
+  ?~  read  (proactive-skip %no-dm)
+  ?~  (proactive-binding sid.u.read)  (proactive-skip %no-dm)
+  ?.  (enabled:memory knowledge sid.u.read)  (proactive-skip %memory-off)
+  ?:  (unchanged:pa proactivity hash.built.u.read now.bowl)  (proactive-skip %unchanged)
+  (proactive-request sid.u.read built.u.read)
+::  A review still running at a later check stops holding the next one. Its
+::  turn is cancelled, as is one whose review was withdrawn while it ran.
+++  proactive-expire
+  ^-  (quip card _state)
+  =/  pending  pending.proactivity
+  ?:  &(?=(^ pending) (gth (add at.u.pending ~m10) now.bowl))  `state
+  ?.  running.proactivity  `state
+  (cancel-turn proactive-sid review-timeout)
+::  Skips and reviews are counted, and told to the log sink without any
+::  message text, task ID or session name.
+++  proactive-skip
+  |=  reason=@tas
+  ^-  (quip card _state)
+  :-  ~[(tell:observe bowl proactive-sid %info 'harness.proactive.skipped' ~[['reason' %s reason]])]
+  state(skips.counts.proactivity (bump:pa skips.counts.proactivity reason))
+++  proactive-decided
+  |=  [=decision:pv work=review-work holds=(list hold:pv) delivery=(unit @) reason=@tas]
+  ^-  (quip card _state)
+  =.  proactivity
+    (record:pa proactivity decision ?:(?=(?(%selected %quiet) outcome.decision) `holds ~))
+  =/  cited=(list @t)
+    =/  items=(list @t)
+      %+  weld  ?~(select.decision ~ cites.u.select.decision)
+      (turn holds |=(=hold:pv item.hold))
+    %~  tap  in
+    %-  silt
+    %+  turn  items
+    |=(item=@t (crip (scag (fall (find ":" (trip item)) 0) (trip item))))
+  :-  ~[(proactive-reviewed outcome.decision reason work cited delivery)]
+  state
+++  proactive-discard
+  |=  [reason=@tas work=review-work]
+  ^-  (quip card _state)
+  :-  ~[(proactive-reviewed %discarded reason work ~ ~)]
+  state(decisions.counts.proactivity (bump:pa decisions.counts.proactivity %discarded))
+++  proactive-reviewed
+  |=  [outcome=@tas reason=@tas work=review-work cited=(list @t) delivery=(unit @)]
+  ^-  card
+  =/  data=(list (pair @t json))
+    :~  (trace-field:observe id.work)
+        ['trigger' %s %proactive]
+        ['duration_ms' (elapsed:observe at.work now.bowl)]
+        ['outcome' %s outcome]
+        ['wording' %s (scot %uv wording.work)]
+        ['prompt_tokens' (numb:enjs:format prompt.usage.work)]
+        ['completion_tokens' (numb:enjs:format completion.usage.work)]
+        ['tool_calls' (numb:enjs:format calls.work)]
+        ['cited' %a (turn cited |=(kind=@t s+kind))]
+    ==
+  =?  data  !=(%$ reason)  [['reason' %s reason] data]
+  =?  data  ?=(^ delivery)  [['delivery_trace_id' q:(trace-field:observe u.delivery)] data]
+  (tell:observe bowl proactive-sid %info 'harness.proactive.reviewed' data)
+::  The packet's evidence, read in this event: the owner's DM and its
+::  outstanding sends, the facts their DM sees, tasks with an origin, and
+::  the waiting posts the owner may still read. A post that cannot be read
+::  any more leaves the waiting list.
+++  proactive-read
+  ^-  [(unit [sid=session-id:h =built:pa]) _state]
+  ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  [~ state]
+  =/  hand  /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)
+  =/  dm
+    %+  fall
+      (mole |.(.^((unit [sid=@t dm=(list message:pv)]) %gx (weld hand /proactive-dm/noun))))
+    ~
+  ?~  dm  [~ state]
+  =/  read=(list [=waiting:pv body=@t])
+    %+  murn  (fresh:pa waiting.proactivity now.bowl)
+    |=  =waiting:pv
+    =/  path  (weld hand /proactive-post/(scot %uv (jam waiting))/noun)
+    =/  body  (fall (mole |.(.^((unit @t) %gx path))) ~)
+    ?~(body ~ `[waiting u.body])
+  =.  waiting.proactivity  (turn read head)
+  =/  reach  (memory-reach sid.u.dm)
+  =/  =inputs:pa
+    :*  our.bowl
+        now.bowl
+        owner-timezone
+        dm.u.dm
+        %+  murn  ~(tap by outbox.hands)
+        |=  [id=input-id:h =publication:hh]
+        ?.  ?&  =(sid.u.dm sid.publication)
+                ?=(?(%pending %claimed %uncertain) status.publication)
+            ==
+          ~
+        `[id body.publication]
+        %+  murn  ~(tap by records.knowledge)
+        |=  [name=@t =record:memory-types]
+        ?~  body.value.record  ~
+        ?.  (sees:memory reach source.value.record)  ~
+        `[name u.body.value.record at.source.value.record]
+        %+  murn  ~(tap by origins.proactivity)
+        |=  [id=@t =origin:pv]
+        =/  task  (~(get by tasks.workspace) id)
+        ?~(task ~ `[id u.task origin])
+        read
+    ==
+  [`[sid.u.dm (packet:pa proactivity inputs)] state]
+::  One review turn, on the DM's own model and credentials. Only one is in
+::  flight; its packet's hash decides whether its answer is accepted. Request
+::  numbers carry on from the last review, so a late response to an earlier
+::  one matches nothing here.
+++  proactive-request
+  |=  [sid=session-id:h =built:pa]
+  ^-  (quip card _state)
+  =/  session  (~(get by sessions) sid)
+  ?~  session  (proactive-skip %no-dm)
+  =/  =config:h  config:(replay log.u.session)
+  =.  config  (resolve:model-context config provider-keys model-contexts)
+  ?^  (route:runner-lib url.config)  (proactive-skip %runner)
+  ?^  (missing:auth provider-keys config)  (proactive-skip %no-provider)
+  =.  config  config(system wording.proactivity, tools review-tools:ht)
+  ::  A timer is the ship's own input, so the turn sees memory as the owner's
+  ::  private conversations do.
+  =/  review=session:h
+    :_  next.proactivity
+    :~  (input-event [%timer 'proactive'] ~ ~ [%user (en:json:html body.built)])
+        [%prompt-pinned &]
+        [%config-replaced (pin:hl config)]
+    ==
+  ?:  %+  gth  (estimate:hp (replay log.review) %turn ~ ~)
+      (input-budget:context max-context.config)
+    (proactive-skip %too-large)
+  =.  pending.proactivity
+    :-  ~
+    :*  (need owner.proactivity)  hash.built  (citable:pa proactivity built)
+        (sham wording.proactivity)  now.bowl
+    ==
+  =.  running.proactivity  &
+  =/  run  (need (trace-resolver proactive-sid log.review))
+  =^  driven  state  (drive-put proactive-sid review)
+  :-  (weld (stage:observe bowl proactive-sid run 'admitted' 1 id.run ~) driven)
+  state
+::  The review's turn has ended, and its conversation goes with it: what is
+::  kept is the decision. A turn whose review was withdrawn decides nothing.
+++  proactive-settled
+  |=  sid=session-id:h
+  ^-  (quip card _state)
+  ?.  (review-session sid)  `state
+  =/  session  (~(get by sessions) sid)
+  ?~  session  `state
+  =/  result  (outcome:hl (play:hl log.u.session))
+  ?~  result  `state
+  ::  What the turn used: tokens over its model requests, and its tool calls.
+  =/  spent
+    %+  roll  log.u.session
+    |=  [=event:h sum=[=usage:h calls=@ud]]
+    ?:  ?=(%tool-completed -.event)  sum(calls +(calls.sum))
+    sum(usage (add-usage:hl usage.sum (event-usage:token-ledger event)))
+  =/  run  (need (trace-resolver sid log.u.session))
+  =/  pending  pending.proactivity
+  =/  wording=@uvH
+    ?^  pending  wording.u.pending
+    (sham system.config:(play:hl log.u.session))
+  =/  work=review-work  [id.run at.run wording spent]
+  =:  sessions  (~(del by sessions) sid)
+      running.proactivity  |
+      next.proactivity  (max next.proactivity next-req.u.session)
+    ==
+  =.  knowledge
+    %=  knowledge
+      turns  (~(del by turns.knowledge) sid)
+      cursors  (~(del by cursors.knowledge) sid)
+      buffered.dreaming.maintenance  (~(del by buffered.dreaming.maintenance.knowledge) sid)
+    ==
+  =/  kick=card  [%give %kick ~[`path`[%session `@ta`sid ~]] ~]
+  =.  pending.proactivity  ~
+  =^  told  state
+    ?~  pending  (proactive-discard %withdrawn work)
+    ?:  ?=(%reply -.u.result)  (proactive-answer u.pending body.u.result work)
+    ?:  &(?=(%cancelled -.u.result) =(review-timeout reason.u.result))
+      (proactive-decided [now.bowl %failed wording ~ review-timeout 0] work ~ ~ %timeout)
+    =/  why=@t
+      ?-  -.u.result
+        %silent  'The review gave no answer.'
+        %cancelled  'The review was cancelled.'
+        %failure  (cat 3 'The review failed: ' (clip:ht reason.u.result 256))
+      ==
+    (proactive-decided [now.bowl %failed wording ~ why 0] work ~ ~ -.u.result)
+  [[kick told] state]
+::  An answer is accepted only while proactivity is on, the wording and the
+::  owner are still the ones the review ran for, and the evidence is what it
+::  was built from; otherwise the next check reviews again. The owner is read
+::  from the hand, since the stored one follows only at a check. The stored
+::  hash is the one the next check would build.
+::  An invalid answer leaves the last review standing, so a task that
+::  changed since then is still shown to the next one.
+++  proactive-answer
+  |=  [pending=pending:pv body=@t work=review-work]
+  ^-  (quip card _state)
+  ?.  ?&  on.proactivity
+          =((sham wording.proactivity) wording.pending)
+          =((mole |.(owner:~(. peer-trust bowl))) ``owner.pending)
+      ==
+    (proactive-discard %dropped work)
+  =^  read  state  proactive-read
+  ?.  &(?=(^ read) =(hash.built.u.read hash.pending))  (proactive-discard %changed work)
+  =/  reply  (decide:pa body ids.pending now.bowl)
+  ?:  ?=(%| -.reply)
+    (proactive-decided [now.bowl %invalid wording.pending ~ p.reply 0] work ~ ~ %$)
+  ::  The message is handed to the hand ledger before the decision is
+  ::  recorded, so one the ledger refuses is a failed review.
+  =/  sent=[result=(each (unit @) @t) cards=(list card) new=_state]
+    ?~  select.p.reply  [[%& ~] ~ state]
+    (proactive-send sid.u.read text.u.select.p.reply)
+  =.  state  new.sent
+  ?:  ?=(%| -.result.sent)
+    =/  why  (cat 3 'The message could not be sent: ' p.result.sent)
+    (proactive-decided [now.bowl %failed wording.pending ~ why 0] work ~ ~ %delivery)
+  =/  =decision:pv
+    :*  now.bowl  ?~(select.p.reply %quiet %selected)  wording.pending
+        select.p.reply  reason.p.reply  dropped.p.reply
+    ==
+  =^  told  state  (proactive-decided decision work holds.p.reply p.result.sent %$)
+  =.  reviewed.proactivity  `[hash.built.u.read now.bowl]
+  =^  next  state  proactive-read
+  =?  reviewed.proactivity  ?=(^ next)  `[hash.built.u.next now.bowl]
+  [(weld cards.sent told) state]
+::  The owner's DM binding: the enabled Tlon binding of that conversation
+::  which admits the owner.
+++  proactive-binding
+  |=  sid=session-id:h
+  ^-  (unit @t)
+  =/  owner  owner.proactivity
+  ?~  owner  ~
+  =/  found
+    %+  skim  (session-bindings:hd [hands hand-index] sid)
+    |=  [id=@t config=binding:hh]
+    ?&  =('tlon' hand.config)
+        enabled.config
+        (actor-allowed:hd actors.config (scot %p u.owner))
+    ==
+  ?~(found ~ `id.i.found)
+::  A selected message goes to the owner's DM as a literal notification,
+::  the way a reminder does: the hand ledger delivers it once, and no model
+::  turn runs.
+++  proactive-send
+  |=  [sid=session-id:h text=@t]
+  ^-  [result=(each (unit @) @t) cards=(list card) new=_state]
+  =/  binding  (proactive-binding sid)
+  ?~  binding  [[%| 'The DM with the owner is not connected.'] ~ state]
+  =/  event  (cat 3 'proactive/' (scot %da now.bowl))
+  =/  [result=(each json @t) cards=(list card) new=_state]
+    (hand-call [%notify u.binding event (scot %p (need owner.proactivity)) text])
+  ?:  ?=(%| -.result)  [result cards new]
+  =/  input  (input-id:hd u.binding event)
+  =/  at  at:(~(got by observations.hands.new) input)
+  [[%& `(run-key:observe our.bowl sid input at)] cards new]
 ++  memory-view
   |=  [sid=session-id:h view=view:h]
   ^-  view:h
@@ -2873,25 +3283,39 @@
   =/  left=@ud  8
   |-  ^-  reach:memory
   =/  session  (~(get by sessions) sid)
-  =/  narrow=reach:memory  [| sid lookup owner owns]
+  =/  narrow=reach:memory  [| sid lookup owner owns no-channels:memory]
   ?:  |(?=(~ session) =(0 left) (~(has by rehearsals) sid))  narrow
   =/  parent  (delegation:hl log.u.session)
   ?^  parent
     ?:  rehearsal.u.parent  narrow
     $(sid parent.u.parent, left (dec left))
-  :_  +.narrow
   ::  Only an unambiguous Tlon DM asks the adapter; any other binding, or
   ::  bindings that disagree, is never private. An unbound session is private
   ::  only when every input in it is the owner's own.
   =/  bound  (lookup sid)
   =/  at=(unit place:memory)  (fall bound ~)
-  ?:  ?=([~ %dm *] at)
-    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
-    %+  fall
-      (mole |.(.^(? %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/admin/[sid]/noun)))
-    |
-  ?:  ?=(^ bound)  |
-  (owner-history log.u.session)
+  =/  is-all=?
+    ?:  ?=([~ %dm *] at)
+      ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
+      %+  fall
+        (mole |.(.^(? %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/admin/[sid]/noun)))
+      |
+    ?:  ?=(^ bound)  |
+    (owner-history log.u.session)
+  ?:  is-all
+    [& sid lookup owner owns all-channels:memory]
+  =/  allowed=(set [@t @p @t])
+    ?.  ?=(^ at)  ~
+    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  ~
+    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/visible-channels/[sid])  ~
+    .^  (set [@t @p @t])  %gx
+      /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/visible-channels/[sid]/noun
+    ==
+  =/  can-see
+    |=  p=place:memory
+    ^-  ?
+    &(?=(%channel -.p) (~(has in allowed) [kind.p host.p name.p]))
+  [| sid lookup owner owns can-see]
 ::  +owner-history: every input was the owner's own on this ship: a local ACP
 ::  or poke prompt, or a timer, which only the ship sets. Hand, peer and
 ::  webhook text is from outside; work input has no proof of its requester.
@@ -2904,7 +3328,7 @@
   ?.  ?=(%input-received -.event)  &
   =/  in=admitted-input:h  input.event
   ?+  -.source.in  |
-    %acp    &(?=(~ (decode:admin client.source.in)) =(`our.bowl actor.in))
+    %acp    &(!(reserved:admin client.source.in) =(`our.bowl actor.in))
     %poke   &(=(our.bowl ship.source.in) =(`our.bowl actor.in))
     %timer  &
   ==
@@ -2931,6 +3355,7 @@
   =.  knowledge  db.ready
   ?~  ready.ready  `state
   =/  [id=@ud job=job:memory-types]  u.ready.ready
+  =.  config.job  (zdr-floor config.job)
   =/  config  (fall lcm.summary-models defaults)
   =?  config  &(zdr.config.job !=('openrouter' (provider-for-url:hp url.config)))  config.job
   =.  config  config(zdr |(zdr.config zdr.config.job))
@@ -3170,14 +3595,13 @@
   ?.  ?=([~ %o *] params)  'error: recall arguments must be a JSON object'
   =/  scope  (~(get by names.corpus) sid)
   =/  allowed=(set @uv)
-    ::  Cross-conversation recall requires %corpus plus proven owner provenance
-    ::  (session-admin). Social, webhook, and delegated sessions recall only
-    ::  their own conversation, whatever they are granted.
+    ::  The owner's review can research the corpus without administrative
+    ::  tools. Ordinary cross-conversation recall still needs owner provenance.
     =/  webhook=?
       %+  lien  log.session
       |=(=event:h &(?=(%input-received -.event) ?=(%webhook -.source.input.event)))
     ?:  ?&  (lien tools |=(grant=tool-grant:h =(grant %corpus)))
-            (session-admin sid)
+            |((review-session sid) (session-admin sid))
             !(social-context:hl log.session)
             !webhook
             ?=(~ (delegation:hl log.session))
@@ -3248,7 +3672,7 @@
       =/  attempted
         %-  mule
         |.
-        (apply:hosted-settings defaults provider-keys args.request)
+        (apply:hosted-settings defaults provider-keys basic-preset args.request)
       ?:  ?=(%| -.attempted)
         [~[(reply (error:hosted-auth 400 'Invalid model settings.'))] state]
       =/  result  p.attempted
@@ -3297,13 +3721,15 @@
           !model-defaults-set
         ==
       =/  zone  (timezone:hosted-provision owner-timezone args.request)
-      [config.out keys.out zone]
+      [out zone]
     ?:  ?=(%| -.attempted)
       [~[(reply (error:hosted-auth 400 'Invalid provisioning settings.'))] state]
-    =.  defaults  -.p.attempted
+    =/  out  -.p.attempted
+    =.  defaults  config.out
     =.  model-defaults-set  &
-    =.  provider-keys  +<.p.attempted
-    =.  owner-timezone  +>.p.attempted
+    =.  provider-keys  keys.out
+    =?  basic-preset  ?=(^ preset.out)  preset.out
+    =.  owner-timezone  +.p.attempted
     :*  %+  snoc
           refresh-model-contexts
         (reply (envelope:hosted-auth 200 (pairs:enjs:format ~[['ready' %b &]])))
@@ -3372,7 +3798,8 @@
   =/  fallback  (try-fallback sid session request-id kind)
   ?^  fallback
     =.  sessions  (~(put by sessions) sid session.u.fallback)
-    $(failed t.failed, cards (weld cards cards.u.fallback))
+    =/  observed  (end-attempt sid request-id 'authentication')
+    $(failed t.failed, cards :(weld cards observed cards.u.fallback))
   =/  =event:h
     ?:  =(%compaction i.t.t.t.wire)  [%compaction-failed request-id message [0 0]]
     [%llm-failed request-id message]
@@ -3434,6 +3861,11 @@
   =*  method  p.u.method-value
   =/  id  (~(get by p.frame) 'id')
   =/  params  (~(get by p.frame) 'params')
+  ::  Administrative calls alone may use names starting with admin--.
+  ?:  &((reserved:admin connection) ?=(~ (decode:admin connection)))
+    ?~  id  `state
+    =/  refusal  'Connection names starting with admin-- are reserved'
+    [~[(acp-error-card:wire-codec connection u.id '-32600' refusal)] state]
   ::  Cancellation also accepts a notification. Every other method needs
   ::  a request ID before it can read or change state.
   ::
@@ -3475,7 +3907,7 @@
     %'harness/hand'  (acp-hand rpc)
     %'harness/onboarding/ensure'  (acp-onboarding-ensure rpc)
     %'session/new'  (acp-session-new rpc)
-    %'session/list'  (acp-respond rpc ~ (list-json:index sessions modified))
+    %'session/list'  (acp-respond rpc ~ (list-json:index listed-sessions modified))
     %'session/load'  (acp-session-load rpc)
     %'session/resume'  (acp-session-resume rpc)
     %'session/close'  (acp-session-close rpc)
@@ -3487,6 +3919,8 @@
     %'harness/defaults'  (acp-respond rpc ~ (config-json:hj editable-defaults))
     %'harness/timezone'  (acp-respond rpc ~ timezone-json)
     %'harness/timezone/set'  (acp-timezone-set rpc)
+    %'harness/proactive'  (acp-respond rpc ~ proactive-json)
+    %'harness/proactive/configure'  (acp-proactive-configure rpc)
     %'harness/peers'  (acp-respond rpc ~ peer-settings)
     %'harness/peers/remote'  (acp-respond rpc ~ (list-json:peer-access remote-access))
     %'harness/peers/check'  (acp-peers-check rpc)
@@ -3595,7 +4029,7 @@
   ^-  (quip card _state)
   =+  rpc
   =^  sid  -.state  (ensure:onboarding -.state)
-  =/  listed  (list-json:index sessions modified)
+  =/  listed  (list-json:index listed-sessions modified)
   ?>  ?=(%o -.listed)
   =/  result=json
     %-  pairs:enjs:format
@@ -3611,7 +4045,7 @@
   =/  requested  (acp-param-string:wire-codec params 'name')
   =/  sid=session-id:h
     ?~(requested (cat 3 'acp-' (scot %ud sequence)) u.requested)
-  ?:  (~(has by sessions) sid)
+  ?:  (session-unavailable sid)
     (acp-fail rpc '-32603' 'Session id collision')
   =^  made  state  (handle-action [%new sid [~ '' tools.defaults]])
   =/  result=json
@@ -3967,6 +4401,30 @@
   =^  cards  state  (handle-action [%timezone-set `p.u.supplied])
   (acp-respond rpc cards timezone-json)
 ::
+++  proactive-json
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['enabled' b+on.proactivity]
+      ['preferences' s+preferences.proactivity]
+  ==
+::  The owner's preferences for unprompted messages, in their words. Only
+::  the hourly review reads them.
+++  acp-proactive-configure
+  |=  rpc=acp-request
+  ^-  (quip card _state)
+  =+  rpc
+  =/  supplied=(unit json)
+    ?.  ?=([~ %o *] params)  ~
+    (~(get by p.u.params) 'preferences')
+  ?.  ?=([~ %s *] supplied)  (acp-fail rpc '-32602' 'Expected {preferences}, a text')
+  ?:  (gth (met 3 p.u.supplied) max-preferences:pa)
+    (acp-fail rpc '-32602' 'preferences must be at most 8192 bytes')
+  =/  followed  proactive-follow
+  ?~  followed  (acp-fail rpc '-32603' 'Tlon hand unavailable; preferences were not changed')
+  =.  proactivity  u.followed
+  =.  preferences.proactivity  p.u.supplied
+  (acp-respond rpc ~ proactive-json)
+::
 ++  acp-mcp-servers
   |=  rpc=acp-request
   ^-  (quip card _state)
@@ -4093,7 +4551,7 @@
   =/  current  (~(get by sessions) u.sid)
   ?~  current
     (acp-fail rpc '-32602' 'Unknown session')
-  ?:  |(=('' u.name) (~(has by sessions) u.name))
+  ?:  |(=('' u.name) (session-unavailable u.name))
     (acp-fail rpc '-32602' 'Choose an unused conversation name')
   =/  fork  (branch:hs u.sid u.current u.at)
   ?:  ?=(%| -.fork)
@@ -4137,6 +4595,20 @@
     (acp-fail rpc '-32602' 'Invalid configuration')
   ::  Credentials belong to the shared provider store, never the transcript.
   =/  [key=@t config=session-config:h]  p.decoded
+  =/  explicit-basic
+    ?&  ?=(^ model.config)
+        =(basic-url:hp url.u.model.config)
+        ?=(^ (get:workspace-json u.raw 'model'))
+    ==
+  =/  choice=(each (unit model-settings:h) @t)
+    ?.  explicit-basic  [%.y model.config]
+    =/  pinned  (need model.config)
+    =/  selected
+      (personal-model:routing pinned model.pinned |(!=('' key) !=('' (provider-key 'openrouter'))))
+    ?:  ?=(%| -.selected)  selected
+    [%.y `p.selected]
+  ?:  ?=(%| -.choice)  (acp-fail rpc '-32602' p.choice)
+  =.  model.config  p.choice
   =?  provider-keys  &(!=('' key) ?=(^ model.config))
     (put-key:auth provider-keys (credential-for-url:auth url.u.model.config) key)
   =/  current-view=view:h  (replay log:(need-session u.sid))
@@ -4180,6 +4652,8 @@
   =/  provider=@t  (fall (acp-param-string:wire-codec params 'provider') 'openrouter')
   ?~  key
     (acp-fail rpc '-32602' 'Expected key')
+  ?:  |(=('basic' provider) =('hosted-basic' provider))
+    (acp-fail rpc '-32602' 'Hosting manages the Tlon Default credential')
   =.  provider-keys  (put-key:auth provider-keys provider u.key)
   =?  provider-keys  =('openai-device' provider)
     =/  refresh  (acp-param-string:wire-codec params 'refreshToken')
@@ -4225,6 +4699,10 @@
   =/  url  (acp-param-string:wire-codec params 'url')
   ?.  &(?=(^ provider) ?=(^ url))
     (acp-fail rpc '-32602' 'Expected provider and url')
+  ?:  ?|  =('hosted-basic' u.provider)
+          &(=('basic' u.provider) !=((endpoint:model-context 'basic') `u.url))
+      ==
+    (acp-fail rpc '-32602' 'Invalid Tlon Default catalog route')
   =/  request=@ud  next-model-request
   =.  next-model-request  +(next-model-request)
   =.  model-requests
@@ -4243,7 +4721,7 @@
     (acp-fail rpc '-32602' 'Unknown session')
   ?:  (session-bound:hd [hands hand-index] u.sid)
     (acp-fail rpc '-32602' 'Remove hand bindings before renaming the session')
-  ?:  (~(has by sessions) u.name)
+  ?:  (session-unavailable u.name)
     (acp-fail rpc '-32602' 'Name already in use')
   =/  current=session:h  (need (~(get by sessions) u.sid))
   =/  =view:h  (replay log.current)
@@ -4366,9 +4844,27 @@
       %observe  `sid:(need (~(get by bindings.hands) binding.action))
       %enable  `sid:(need (~(get by bindings.hands) id.action))
     ==
-  ?~  sid  [[%& result.p.accepted] ~ state]
+  ?~  sid
+    [[%& result.p.accepted] (observe-hand-action action before) state]
   =^  cards  state  (hand-pump u.sid)
   [[%& result.p.accepted] (weld stopped cards) state]
+++  observe-hand-action
+  |=  [action=action:hh before=state:hh]
+  ^-  (list card)
+  =/  changed=(unit input-id:h)
+    ?+  -.action  ~
+      %retry  `effect.action
+      %resolve  `effect.action
+      %receipt  `effect.action
+    ==
+  ?^  changed  (handoff:observe bowl hands u.changed)
+  ?.  ?=(%receipt-at -.action)  ~
+  =/  old  (~(got by outbox.before) effect.action)
+  ?:  =(status.old status.action)  ~
+  =/  input  (~(got by observations.hands) input.old)
+  ?.  =(['tlon' 'harness-tlon'] [hand.action worker.action])
+    (handoff:observe bowl hands effect.action)
+  ~[(delivery:observe bowl sid.old input.old at.input attempt.action status.action)]
 ::  Admit queued work only at a session boundary. Immediate admission and
 ::  pumping share one event; its state commits before external effects run.
 ++  hand-pump
@@ -4408,6 +4904,8 @@
   =.  browser-images  (~(del by browser-images) sid)
   =.  references  (~(del by references) sid)
   =.  unseen  (~(del by unseen) sid)
+  =?  messages.counts.proactivity  (owner-private sid input.event)
+    +(messages.counts.proactivity)
   =/  parsed-command  (parse:command body.item.input.event)
   ?:  ?&  ?=(^ parsed-command)
           (changing:command u.parsed-command)
@@ -4432,6 +4930,8 @@
     =/  result
       (command:memory-json reach knowledge source name.u.parsed-command arg.u.parsed-command)
     =.  knowledge  db.result
+    =?  proactivity  &(=('forget' name.u.parsed-command) ?=(^ edit.result))
+      (clear:pa proactivity)
     =/  edits=(list event:h)
       ?~  edit.result  ~
       ~[[%memory-set name.u.edit.result body.u.edit.result]]
@@ -4457,6 +4957,12 @@
       (record-all sid (need-session sid) ~[[%command-completed id.input.event 'work' body]])
     =^  driven  state  (drive-put sid session)
     [:(weld recorded cards.handled completed driven) state]
+  ?:  &(?=(^ parsed-command) =('proactive' name.u.parsed-command))
+    =^  body  state  (proactive-command sid input.event arg.u.parsed-command)
+    =^  recorded  session
+      (record-all sid session ~[event [%command-completed id.input.event 'proactive' body]])
+    =^  driven  state  (drive-put sid session)
+    [(weld recorded driven) state]
   ?:  =(`['compact' ''] parsed-command)
     =^  recorded  session  (record-all sid session ~[event])
     =/  compacted  (start-compaction sid session `id.input.event |)
@@ -4473,12 +4979,15 @@
     ?.  &(?=(%hand -.source) =('tlon' hand.source))  references
     ?^  (for-session:schedule-lib schedules sid)  references
     ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  references
+    ::  The event goes whole as one segment, for the hand to find its message.
     =/  reference
       .^  (unit @t)  %gx
-        /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/noun
+        %+  weld
+          /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]
+        /[binding.source]/[actor.source]/[event.source]/noun
       ==
     ?~  reference  references
-    ?:  (gth (met 3 u.reference) 8.192)  references
+    ?:  (gth (met 3 u.reference) reference-bytes:hp)  references
     (~(put by references) sid [id.input.event u.reference])
   =?  events  ?=(^ parsed-command)
     =/  view
@@ -4506,6 +5015,31 @@
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
+::  Whether an input is the owner's own, in their private conversation:
+::  their Tlon DM with this bot or one of its threads.
+::
+++  owner-private
+  |=  [sid=session-id:h input=admitted-input:h]
+  ^-  ?
+  =/  source  source.input
+  ?.  &(?=(%hand -.source) =('tlon' hand.source))  |
+  =/  owner=(unit @p)  (fall (mole |.(owner:~(. peer-trust bowl))) ~)
+  ?.  &(?=(^ owner) =(owner (slaw %p actor.source)))  |
+  ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
+  %+  fall
+    (mole |.(.^(? %gx /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/admin/[sid]/noun)))
+  |
+::  /proactive answers only the owner in their private conversation.
+::
+++  proactive-command
+  |=  [sid=session-id:h input=admitted-input:h arg=@t]
+  ^-  [@t _state]
+  ?.  (owner-private sid input)  [refused:pa state]
+  =/  followed  proactive-follow
+  ?~  followed  [refused:pa state]
+  =.  proactivity  u.followed
+  =/  result  (command:pa proactivity arg now.bowl owner-timezone)
+  [body.result state(proactivity st.result)]
 ::  Whether an input's speaker may change its conversation, or with .work
 ::  use /work in it. The Tlon hand decides for its speakers, since only it
 ::  knows who owns a conversation; local, peer and scheduled input may.
@@ -4595,10 +5129,12 @@
   =/  current  (~(get by sessions) sid)
   ?~  current  `state
   =/  unmentioned  (unmentioned-turn sid)
-  =/  result  (outcome-for:hl |((quiet-turn sid) unmentioned) log.u.current)
+  =/  scheduled  (quiet-turn sid)
+  =/  result  (outcome-for:hl |(scheduled unmentioned) log.u.current)
   ?~  result  `state
   =.  references  (~(del by references) sid)
   =.  unseen  (~(del by unseen) sid)
+  =/  observed  (execution:observe bowl sid log.u.current u.result %hand scheduled trace-resolver)
   ::  A silent turn is finished with nothing to publish, and so is a failure
   ::  on a message the bot may leave unanswered. A scheduled run's failure
   ::  is published: retrying the schedule reads it.
@@ -4609,7 +5145,8 @@
     =:  hands  db.finished
         hand-index  index.finished
       ==
-    (hand-pump sid)
+    =^  pumped  state  (hand-pump sid)
+    [(weld observed pumped) state]
   ::  Public hands receive a safe failure description, not private diagnostics.
   =/  body=@t
     ?-  -.u.result
@@ -4622,10 +5159,12 @@
       %reply  body.u.result
     ==
   =/  finished  (finish-indexed:hd [hands hand-index] sid -.u.result body)
+  =.  observed  (weld observed (handoff:observe bowl db.finished u.id))
   =:  hands  db.finished
       hand-index  index.finished
     ==
-  (hand-pump sid)
+  =^  pumped  state  (hand-pump sid)
+  [(weld observed pumped) state]
 ::
 ::  Native commands converge here, including commands decoded from ACP.
 ::  Changes to a session and its runtime bookkeeping commit in one Gall event.
@@ -4662,6 +5201,8 @@
     %prompt-set  (action-prompt-set action)
     %timezone-set  (action-timezone-set action)
     %timezone-default  (action-timezone-default action)
+    %proactive-wording  (action-proactive-wording action)
+    %proactive-note  `state(proactivity (noted:pa proactivity note.action now.bowl))
     %mcp-config  (action-mcp-config action)
     %ask-peer  (action-ask-peer action)
     %peer-refresh  (action-peer-refresh action)
@@ -4675,7 +5216,7 @@
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%new -.action)
-  ?>  !(~(has by sessions) sid.action)
+  ?>  !(session-unavailable sid.action)
   =/  config=session-config:h  config.action
   =?  model.config  ?=(^ model.config)
     %-  some
@@ -4689,7 +5230,7 @@
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%new-with-suffix -.action)
-  ?>  !(~(has by sessions) sid.action)
+  ?>  !(session-unavailable sid.action)
   =/  config=session-config:h  config.action
   =?  model.config  ?=(^ model.config)
     %-  some
@@ -4724,6 +5265,13 @@
       ==
   =/  =event:h
     (input-event [%poke src.bowl] `src.bowl ~ [%user text.action])
+  ::  Ordinary input during a request or tool wait joins its existing turn.
+  =?  trace-clocks  |(?=(^ pending.view) !=(~ wait.view))
+    =/  run  (trace-resolver sid.action log.session)
+    ?~  run  trace-clocks
+    ?>  ?=(%input-received -.event)
+    =/  origin  (run-key:observe our.bowl sid.action id.input.event at.input.event)
+    (~(put by trace-clocks) sid.action u.run(origin origin))
   =^  driven  state  (admit sid.action session event)
   [(weld stopped driven) state]
 ::
@@ -4731,7 +5279,7 @@
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%fork -.action)
-  ?>  !(~(has by sessions) to.action)
+  ?>  !(session-unavailable to.action)
   =?  disabled.knowledge  !(enabled:memory knowledge from.action)
     (~(put in disabled.knowledge) to.action)
   =/  session  (need-session from.action)
@@ -4747,7 +5295,7 @@
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%fork-at -.action)
-  ?>  !(~(has by sessions) to.action)
+  ?>  !(session-unavailable to.action)
   =?  disabled.knowledge  !(enabled:memory knowledge from.action)
     (~(put in disabled.knowledge) to.action)
   =/  fork  (branch:hs from.action (need-session from.action) at.action)
@@ -4820,7 +5368,7 @@
   =:  hands  db.cancelled
       hand-index  index.cancelled
     ==
-  (cancel-turn sid.action)
+  (cancel-turn sid.action 'cancelled by client')
 ::  One speaker's stop or revocation: their running turn, the subagents it
 ::  started, and their waiting inputs. Other speakers' work, timers and
 ::  configuration stay.
@@ -4834,13 +5382,13 @@
       hand-index  index.cancelled
     ==
   ?.  =(`actor (hand-speaker sid))  `state
-  (cancel-turn sid)
+  (cancel-turn sid 'cancelled by client')
 ::  Waiting inputs are the caller's to cancel first; settling pumps the next.
 ::  The turn's subagents end with it, so none is left working for a later
 ::  turn, whoever speaks in it.
 ::
 ++  cancel-turn
-  |=  sid=session-id:h
+  |=  [sid=session-id:h reason=@t]
   ^-  (quip card _state)
   =/  session  (need-session sid)
   =/  view  (replay log.session)
@@ -4873,16 +5421,17 @@
     ==
   =/  request=(unit @ud)  ?~(pending.view ~ `req.u.pending.view)
   =/  =event:h
-    [%cancelled request wait.view 'cancelled by client']
+    [%cancelled request wait.view reason]
   =.  streams
     %-  ~(gas by *(map [session-id:h @ud] stream-progress))
     (skip ~(tap by streams) |=([[s=session-id:h @ud] stream-progress] =(s sid)))
+  =/  was-running  |(?=(^ pending.view) !=(~ wait.view))
   =^  cards  session  (record-all sid session ~[event])
   =.  sessions  (~(put by sessions) sid session)
   =^  auxiliary  state  (withdraw-auxiliary sid)
   ::  Cancellation owes a terminal result to every kind of waiter, including
   ::  a parent session or peer. Use the same boundary as normal completion.
-  =^  settled  state  (settle sid)
+  =^  settled  state  (settle sid was-running)
   =^  descendants  state  (fence-descendants sid)
   [:(weld cards withdrawn auxiliary settled descendants) state]
 ::
@@ -4894,6 +5443,7 @@
   ::  then find no waiter. Forks are independent copies and remain intact.
   =/  sid  sid.action
   ?.  (~(has by sessions) sid)  `state
+  =/  review=?  (review-session sid)
   ::  Stop work before dropping history. Hand receipts outlive the view;
   ::  deletion never retries or pretends to recall an external send.
   =^  stopped  state
@@ -4902,6 +5452,12 @@
   =^  fenced  state  (handle-action [%fence sid])
   =.  stopped  (weld stopped fenced)
   =/  detached  (detach-session-indexed:hd [hands hand-index] sid now.bowl)
+  =.  stopped
+    %+  roll  ~(tap in (~(dif in open.hand-index) open.index.detached))
+    |=  [id=input-id:h cards=_stopped]
+    =/  pub  (~(get by outbox.db.detached) id)
+    ?.  &(?=(^ pub) =(%abandoned status.u.pub))  cards
+    (weld (handoff:observe bowl db.detached id) cards)
   =:  hands  db.detached
       hand-index  index.detached
     ==
@@ -4949,6 +5505,9 @@
   =.  streams
     %-  ~(gas by *(map [session-id:h @ud] stream-progress))
     (skip ~(tap by streams) |=([[s=session-id:h @ud] stream-progress] =(s sid)))
+  =?  proactivity  (review-session sid)  proactivity(running |, pending ~)
+  ::  The review's cancellation fact still needs its clock to close the span.
+  =?  trace-clocks  !review  (~(del by trace-clocks) sid)
   =.  sessions  (~(del by sessions) sid)
   ::  End the pending ACP request and close session subscriptions.
   =/  prompt  (~(get by acp-prompts) sid)
@@ -4960,11 +5519,23 @@
   :_  state
   (snoc cards [%give %kick ~[`path`[%session `@ta`sid ~]] ~])
 ::
+++  trace-resolver
+  ^-  resolver:observe
+  |=  [sid=@t log=(list event:h)]
+  =/  run  ((resolver-for:observe bowl hands trace-clocks) sid log)
+  ?~  run  ~
+  ?.  (review-session sid)  run
+  `u.run(trigger %proactive)
 ++  action-retry
   |=  action=action:h
   ^-  (quip card _state)
   ?>  ?=(%retry -.action)
   =/  session  (need-session sid.action)
+  =/  view  (play:hl log.session)
+  =/  input  (current-input:admin log.session)
+  =?  trace-clocks  &(?=(^ input) (failed-turn:observe view))
+    =/  run  (retry-turn:observe bowl sid.action u.input revision.view hands)
+    (~(put by trace-clocks) sid.action run)
   =^  recorded  session  (record-all sid.action session ~[[%retried ~]])
   =^  driven  state  (drive-put sid.action session)
   [(weld recorded driven) state]
@@ -5185,6 +5756,13 @@
   ?>  (lte (met 3 body.action) prompt-limit:policy)
   ?>  (prompt-fits:policy prompts name.action body.action)
   `(set-prompt name.action body.action)
+::  The reviewer's wording is stored like a layer but never composed.
+++  action-proactive-wording
+  |=  action=action:h
+  ^-  (quip card _state)
+  ?>  ?=(%proactive-wording -.action)
+  ?>  (lte (met 3 body.action) prompt-limit:policy)
+  `state(wording.proactivity body.action)
 ::  The single-text surfaces (Settings, harness/defaults and hosted-soul) read
 ::  and write the AGENTS.md layer; new conversations copy the composition.
 ++  editable-defaults
@@ -5265,6 +5843,11 @@
   =/  =ticket:admin  [sid.action next-req.session call-id.action]
   ?.  (admin-current ticket)
     (finish-admin ticket 'rejected: administrative authority is no longer current')
+  =/  name  (connection:admin ticket)
+  ::  An administrative call is validated before dispatch: its name must
+  ::  decode to this ticket.
+  ?.  =(`ticket (decode:admin name))
+    (finish-admin ticket 'rejected: administrative call could not be validated')
   =/  payload
     %-  en:json:html
     %-  pairs:enjs:format
@@ -5273,7 +5856,7 @@
         ['method' %s method.action]
         ['params' params.action]
     ==
-  =^  cards  state  (handle-acp-message (connection:admin ticket) [0 now.bowl payload])
+  =^  cards  state  (handle-acp-message name [0 now.bowl payload])
   :_  state
   %+  snoc  cards
   :*  %pass  /admin-timeout/[sid.action]/(scot %ud generation.ticket)/[call-id.action]  %arvo  %b
@@ -5389,7 +5972,7 @@
     =.  sessions  (~(put by sessions) sid session)
     =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
     =.  tools.config.view  (execution-tools sid tools.config.view)
-    =/  reference  (turn-reference sid)
+    =/  reference  (turn-context sid tools.config.view)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
       (next:hs view (skills-visible sid skills) log.session reference)
@@ -5452,7 +6035,9 @@
       ?:  (gth since max-steps:hl)
         (complete 'rejected: this turn reached its step limit, so the call was not run')
       ?.  (call-granted:ht call tools.config.view)
-        (complete 'rejected: tool is not granted for this session')
+        %-  complete
+        ?.  (review-session sid)  'rejected: tool is not granted for this session'
+        'rejected: a review only reads; this call would act, or is not one of its tools'
       ?:  =('current_time' name.call)
         %-  complete
         (current-time-in:effects now.bowl (session-timezone sid owner-timezone.batch))
@@ -5621,6 +6206,7 @@
     =/  stored  (play:hl log.session)
     ?.  turn  (resolve-view:hs stored defaults)
     (resolve-for-turn:hs stored defaults)
+  =.  config.view  (zdr-floor config.view)
   =/  visible  (skills-visible sid skills)
   ::  Without a chosen summary model, content stays with the conversation's
   ::  own provider rather than moving to the ship's default.
@@ -5662,7 +6248,7 @@
     [cards session knowledge]
   =/  req  next-req.session
   =/  capture
-    ?^  children.p.planned  ~
+    ?:  |((review-session sid) ?=(^ children.p.planned))  ~
     %:  compact:memory-capture
       (memory-reach sid)  knowledge  sid  req  session  sources.p.planned  config  now.bowl
     ==
@@ -5722,6 +6308,15 @@
   :_  state
   :-  [%pass `wire`[%llm `@ta`sid (scot %ud req) %compaction ~] %arvo %i %cancel-request ~]
   (weld recorded settled)
+::  A model request requires zero data retention when its configuration or
+::  the current defaults do. Applied where a request is issued, so no setting
+::  a conversation stores changes, and turning the default off leaves alone a
+::  conversation that has it on in its own settings.
+::
+++  zdr-floor
+  |=  =config:h
+  ^-  config:h
+  config(zdr |(zdr.config zdr.defaults))
 ::
 ::  Reserve and record request identity before dispatch. Provider codecs receive
 ::  the request view; this boundary resolves credentials at execution time.
@@ -5729,6 +6324,7 @@
 ++  issue-llm
   |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
   ^-  [(list card) session:h]
+  =.  config.view  (zdr-floor config.view)
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
     =/  fallback  (next-fallback sid view kind config.view reference)
@@ -5758,12 +6354,20 @@
       (input-budget:context max-context.u.selected)
     $(config u.selected)
   selected
+++  end-attempt
+  |=  [sid=session-id:h req=@ud outcome=@t]
+  ^-  (list card)
+  =/  run  (~(get by trace-clocks) sid)
+  ?~  run  ~
+  (model-end:observe bowl sid u.run req outcome)
 ++  try-fallback
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
   ^-  (unit [cards=(list card) =session:h])
   =/  view  (memory-view sid (replay log.session))
-  =/  reference  ?.(=(%turn kind) ~ (turn-reference sid))
-  =/  config  (active:routing view req)
+  =/  reference
+    ?.  =(%turn kind)  ~
+    (turn-context sid (execution-tools sid tools.config.view))
+  =/  config  (zdr-floor (active:routing view req))
   =/  selected  (next-fallback sid view kind config reference)
   ?~  selected  ~
   =.  config  u.selected
@@ -5771,6 +6375,7 @@
     ?:  =(%turn kind)  view(config config)
     ?~  lcm-plan.view  view(config config)
     (request:lcm-context view u.lcm-plan.view config)
+  =/  progress  (turn-progress sid log.session `req)
   =/  request-id  next-req.session
   =.  next-req.session  +(request-id)
   =^  cards  session
@@ -5779,10 +6384,12 @@
     %+  snoc  cards
     %:  tell:observe
       bowl  sid  %warn  'harness.inference.fallback'
-      :~  ['request' (numb:enjs:format req)]
-          ['next_request' (numb:enjs:format request-id)]
-          ['provider' %s (provider-for-url:hp url.config)]
-      ==
+      %+  weld
+        :~  ['request' (numb:enjs:format req)]
+            ['next_request' (numb:enjs:format request-id)]
+            ['provider' %s (provider-for-url:hp url.config)]
+        ==
+      (progress:observe progress)
     ==
   =/  checkpoint  (sham log.session)
   =?  cards  =(%compaction kind)
@@ -5795,29 +6402,34 @@
 ::  +retry-without-images: a provider that cannot fetch or read a turn's
 ::  image, or a model that takes none, refuses the whole request, so the
 ::  turn is asked once more on the same route without its images, once
-::  +images-refused says so. Its text still names them.
+::  +images-refused says so. Its text still names them. It is issued as
+::  any turn request is, so a route that cannot carry the request's privacy
+::  restriction stops it instead; .routed says whether it was sent.
 ::
 ++  retry-without-images
   |=  [sid=session-id:h =session:h req=@ud]
-  ^-  [cards=(list card) =session:h]
+  ^-  [cards=(list card) =session:h routed=?]
   =/  view  (memory-view sid (replay log.session))
   =/  config  (active:routing view req)
+  =/  progress  (turn-progress sid log.session `req)
   =/  request-id  next-req.session
-  =.  next-req.session  +(request-id)
-  =^  cards  session
-    (record-all sid session ~[[%llm-requested request-id %turn] [%llm-routed request-id config]])
-  =.  cards
-    %+  snoc  cards
-    %:  tell:observe
-      bowl  sid  %warn  'harness.inference.images-refused'
+  =/  reference  (turn-context sid (execution-tools sid tools.config.view))
+  =^  cards  session  (issue-llm sid session %turn view(config config) reference)
+  ::  A retry that was stopped has no request or route of its own.
+  =/  routed=(unit config:h)
+    ?.  ?=([[%llm-routed *] *] log.session)  ~
+    `config.i.log.session
+  :_  [session ?=(^ routed)]
+  :_  cards
+  %:  tell:observe
+    bowl  sid  %warn  'harness.inference.images-refused'
+    %+  weld
       :~  ['request' (numb:enjs:format req)]
-          ['next_request' (numb:enjs:format request-id)]
-          ['provider' %s (provider-for-url:hp url.config)]
+          ['next_request' ?~(routed ~ (numb:enjs:format request-id))]
+          ['provider' %s (provider-for-url:hp url:(fall routed config))]
       ==
-    ==
-  =/  reference  (turn-reference sid)
-  =/  last  (last-step:hl %turn log.session)
-  [(snoc cards (llm-card sid request-id %turn view(config config) (sham log.session) reference last)) session]
+    (progress:observe progress)
+  ==
 ++  provider-key
   |=  provider=@t
   ^-  @t
@@ -5970,11 +6582,11 @@
   ::  A blank session key uses the agent's configured provider credential.
   ::
   =/  credential=@t
-    ?:  !=('' key.config.view)  key.config.view
+    ?:  &(!=(basic-url:hp url.config.view) !=('' key.config.view))  key.config.view
     (provider-key (credential-for-config:auth config.view))
   =/  =request:http
     :*  %'POST'
-        url.config.view
+        (wire-url:hp url.config.view)
         :*  ['content-type' 'application/json']
             (request-headers:auth provider-keys config.view credential)
         ==
@@ -6028,7 +6640,9 @@
     =/  event  (completion-event reasoning)
     =/  capture  (~(get by compactions.maintenance.knowledge) sid)
     =?  knowledge
-      &(?=(%checkpoint-completed -.event) ?=(^ capture) =(req id.u.capture))
+      ?&  ?=(%checkpoint-completed -.event)
+          ?=(^ capture)  =(req id.u.capture)  !(review-session sid)
+      ==
       ?>  ?=(%finished -.response)
       =/  parsed  (digest:hp url.request-config q.data:(need full-file.response))
       ?>  ?=(%& -.parsed)
@@ -6061,15 +6675,13 @@
         ~
       =/  input  (work-origin sid)
       ?~(input ~ `id.u.input)
-    ?^  refused
-      =.  unseen  (~(put by unseen) sid u.refused)
-      =/  retry  (retry-without-images sid session req)
-      [cards.retry state(sessions (~(put by sessions) sid session.retry))]
+    =?  unseen  ?=(^ refused)  (~(put by unseen) sid u.refused)
     ::  No failover after user-visible output, explicit cancellation, or a
     ::  semantic completion. Each attempt gets a fresh fenced request ID.
     ::  A request too large for one model is compacted, not moved to another.
     ::  A quiet turn's empty answer is its answer, which settles silent.
-    =/  fallback
+    =/  retry=(unit [cards=(list card) =session:h routed=?])
+      ?^  refused  `(retry-without-images sid session req)
       ?.  ?&  ?=(%llm-failed -.event)
               !(oversized:failure err.event)
               !&(=(%turn kind) |((quiet-turn sid) (unmentioned-turn sid)) =(empty-answer:hl err.event))
@@ -6078,9 +6690,18 @@
               |(?=(~ streamed) =(0 sent.u.streamed))
           ==
         ~
-      (try-fallback sid session req kind)
-    ?^  fallback
-      [cards.u.fallback state(sessions (~(put by sessions) sid session.u.fallback))]
+      =/  fallback  (try-fallback sid session req kind)
+      ?~  fallback  ~
+      `[cards.u.fallback session.u.fallback &]
+    ?^  retry
+      ?>  ?=(%llm-failed -.event)
+      =/  observed  (end-attempt sid req kind:(describe:failure err.event))
+      =/  cards  (weld observed cards.u.retry)
+      ?:  routed.u.retry
+        [cards state(sessions (~(put by sessions) sid session.u.retry))]
+      ::  An image retry stopped by the route's privacy policy still settles.
+      =^  driven  state  (drive-put sid session.u.retry)
+      [(weld cards driven) state]
     =/  recover=?
       ?&  =(%turn kind)
           ?=(%llm-failed -.event)
@@ -6247,7 +6868,17 @@
   |-
   ^-  [(list card) session:h]
   ?~  events  [(flop reversed) session]
-  =.  reversed  (weld (event:observe bowl sid i.events) reversed)
+  =/  told
+    %:  event:observe  bowl  sid  i.events  log.session  trace-resolver
+      |.
+      ::  An answer being recorded counts itself as a step.
+      %^  turn-progress  sid  [i.events log.session]
+      ?+  -.i.events  ~
+        %llm-failed  `req.i.events
+        %cancelled   req.i.events
+      ==
+    ==
+  =.  reversed  (weld told reversed)
   %=  $
     events  t.events
     log.session  [i.events log.session]
@@ -6257,6 +6888,26 @@
           %harness-update  !>(`update:h`[%event sid i.events])
       ==
   ==
+::  +turn-progress: what a record about .sid says of its turn, from .log,
+::  newest first: the model answers since the latest admitted input, whether
+::  they passed the step limit, and whether .sid is a schedule's run. A last
+::  step that failed or was cancelled has no answer to count, so a record of
+::  the request .ended is at the limit when that request was the last step.
+::
+++  turn-progress
+  |=  [sid=session-id:h log=(list event:h) ended=(unit @ud)]
+  ^-  [steps=@ud at-limit=? scheduled=?]
+  =/  steps  (steps-since-input:hl log)
+  =/  kind=(unit request-kind:h)
+    ?~  ended  ~
+    |-  ^-  (unit request-kind:h)
+    ?~  log  ~
+    ?:  ?=(?(%input-received %input-admitted) -.i.log)  ~
+    ?:  &(?=(%llm-requested -.i.log) =(u.ended req.i.log))  `kind.i.log
+    $(log t.log)
+  :+  steps
+    |((gth steps max-steps:hl) &(=(`%turn kind) =(max-steps:hl steps)))
+  ?=(^ (for-session:schedule-lib schedules sid))
 ::  +input-event: stamp the common admission envelope at the boundary. The
 ::  identifier is stable data in the event, not an index inferred by a client.
 ::
@@ -6409,6 +7060,8 @@
   |-
   ^-  (list tool-grant:h)
   ?:  =(depth 8)  ~
+  ::  The proactivity review reads; no saved configuration gives it more.
+  ?:  (review-session sid)  review-tools:ht
   ::  Scheduled work stays inside its durable ceiling and source authority.
   ::  Literal reminders never execute model tools.
   =/  scheduled  (for-session:schedule-lib schedules sid)
@@ -6946,25 +7599,31 @@
   =.  search-requests  search-requests.result
   =.  knowledge  knowledge.result
   =.  owner-timezone  owner-timezone.result
+  =/  old  (~(get by sessions) sid)
+  =/  changed  ?~(old & !=(log.u.old log.session.result))
   =.  sessions  (~(put by sessions) sid session.result)
   =?  browser-images  (~(has by browser-images) sid)
     =/  view  (replay log.session.result)
     ?:  |(?=(^ pending.view) !=(~ wait.view))  browser-images
     (~(del by browser-images) sid)
-  =^  settled  state  (settle sid)
+  =^  settled  state  (settle sid changed)
   [(weld cards.result settled) state]
 ::  Deliver terminal results to the session's callers. Each settlement commits
 ::  its own bookkeeping before the next one reads state.
 ::
 ++  settle
-  |=  sid=session-id:h
+  |=  [sid=session-id:h changed=?]
   ^-  (quip card _state)
+  =/  observed
+    ?.  changed  ~
+    (native-root:observe bowl sid log:(need-session sid) trace-resolver (~(has by acp-prompts) sid))
   =^  child-result  state  (settle-sub sid)
   =^  peer-answers  state  (settle-asks sid)
   =^  acp-result  state  (settle-acp sid)
   =^  hand-result  state  (settle-hands sid)
   =^  tool-result  state  (settle-peer-tool sid)
-  [:(weld child-result peer-answers acp-result hand-result tool-result) state]
+  =^  review-result  state  (proactive-settled sid)
+  [:(weld observed child-result peer-answers acp-result hand-result tool-result review-result) state]
 ::
 ::
 ++  settle-acp
@@ -6992,7 +7651,8 @@
     =/  stop=@t  (acp-stop-reason:wire-codec log.u.found)
     =/  result=json  (pairs:enjs:format ~[['stopReason' %s stop]])
     (acp-result-card:wire-codec connection.u.prompt request-id.u.prompt result)
-  [(snoc updates finish) state]
+  =/  observed  (execution:observe bowl sid log.u.found u.outcome %acp | trace-resolver)
+  [(weld (snoc updates finish) observed) state]
 ::
 ::
 ++  settle-sub
@@ -7130,10 +7790,14 @@
           ['inputSchema' (need (get:wire-json function 'parameters'))]
       ==
     %-  en:json:html
-    %^  select:tool-catalog
+    ::  A peer's discovery keeps summaries; its callers read definitions
+    ::  by name.
+    %:  select:tool-catalog
       (put:wire-json input 'ship' [%s (scot %p our.bowl)])
       [%a rows]
-    ''
+      ''
+      |
+    ==
   =/  result=(each @t @t)
     ?~(attempted [%| 'Invalid discovery arguments'] [%& u.attempted])
   [~[(peer-rpc-card src [%result id.message result])] state]

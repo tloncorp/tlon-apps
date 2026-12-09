@@ -1,9 +1,9 @@
 ::  Full-agent persistence and timer checks; emitted cards are never executed.
 ::  -test /=harness=/tests-integration/harness-schedule
 /-  c=harness-cron, hh=harness-hand, h=harness, ac=acp, renew=harness-oauth,
-    adapter=harness-adapter, t=harness-tlon, *harness-store
+    adapter=harness-adapter, t=harness-tlon, l=logs, *harness-store
 /+  *test-agent, schedule=harness-schedule, defaults=harness-defaults, hl=harness,
-    tools=harness-tools, auth=harness-auth, hd=harness-hand
+    tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe
 /=  head  /app/harness
 |%
 ++  t0  ~2026.9.9
@@ -513,6 +513,7 @@
   =/  s  failed-fixture
   =/  =request:c  ['retry' [%retry 0v1 0v9]]
   ;<  ~                      bind:m  (setup s)
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
   ;<  retried=(list card)    bind:m  (do-poke %harness-cron !>(request))
   ;<  next=current-state           bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((lent (requests retried))) !>(1))
@@ -526,10 +527,20 @@
             'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Deployment is healthy."}]}}\0a\0adata: {"type":"response.completed","response":{"usage":{"input_tokens":30,"output_tokens":5}}}\0a\0a'
         ==
     ==
-  ;<  *                bind:m  (do-arvo wire.http [%iris %http-response success])
+  ;<  done=(list card)       bind:m  (do-arvo wire.http [%iris %http-response success])
   ;<  final=current-state    bind:m  get-state
   =/  j  (~(got by schedules.final) 0v1)
   =/  publication  (~(got by outbox.hands.final) (need last.j))
+  =/  obs  (~(got by observations.hands.final) input.publication)
+  =/  id  (run-key:observe ~zod run-sid.j input.publication at.obs)
+  =/  spans
+    %+  murn  done
+    |=  c=card
+    ^-  (unit span:l)
+    ?.  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)  ~
+    `!<(span:l +127.c)
+  ;<  ~  bind:m  (ex-equal !>((lent spans)) !>(2))
+  ;<  ~  bind:m  (ex-equal !>((levy spans |=(s=span:l =(trace-id.s id)))) !>(&))
   ;<  *                bind:m  (do-arvo wire.http [%iris %http-response success])
   ;<  repeated=current-state  bind:m  get-state
   ;<  ~  bind:m
@@ -835,7 +846,10 @@
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)
     =/  found  (~(get by lanes) (snag 5 `(list @ta)`path))
     `!>(?~(found | &(=(~nec actor.u.found) dm.u.found)))
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(`(unit @t)`~)
+  ?:  ?|  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)
+          ?=([%gx @ %harness-tlon @ %context @ @ @ @ %noun ~] path)
+      ==
+    `!>(`(unit @t)`~)
   `!>(|)
 ++  tlon-lane
   |=  [actor=@p address=@t ceiling=(unit (list tool-grant:h))]

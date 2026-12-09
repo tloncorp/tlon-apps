@@ -82,6 +82,32 @@
   ;<  ~  bind:m  (ex-equal !>(model.defaults.retained) !>('owner-model'))
   (ex-equal !>((key:auth provider-keys.retained 'openrouter')) !>('owner-key'))
 ::
+++  test-provision-rejects-removing-the-active-tlon-default-key
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup ~2026.9.21 *current-state)
+  =/  initial
+    %-  need
+    %-  de:json:html
+    '{"providerKeys":{"basic":"included","openrouter":"personal"},"primary":{"provider":"basic","model":"main"}}'
+  ;<  *  bind:m  (do-hosted 'initial' 'provision' initial)
+  ;<  before=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(url.defaults.before) !>('tlon://default'))
+  =/  snapshot
+    %-  need
+    %-  de:json:html
+    '{"providerKeys":{"openrouter":"replacement"},"primary":{"provider":"openrouter","model":"other"}}'
+  ;<  cards=(list card)  bind:m  (do-hosted 'snapshot' 'provision' snapshot)
+  =/  response  (snag 0 cards)
+  ?>  ?=([%give %fact * %json *] response)
+  =/  body  !<(json q.cage.p.response)
+  ;<  ~  bind:m  (ex-equal !>(body) !>((error:ha 400 'Invalid provisioning settings.')))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(defaults.after) !>(defaults.before))
+  ;<  ~  bind:m  (ex-equal !>(basic-preset.after) !>(basic-preset.before))
+  (ex-equal !>(provider-keys.after) !>(provider-keys.before))
+::
 ++  test-credential-cleanup-survives-reload
   %-  eval-mare
   =/  m  (mare ,~)

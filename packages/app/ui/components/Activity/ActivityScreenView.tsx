@@ -40,7 +40,6 @@ export function ActivityScreenView({
   onNavigateToContacts,
   onInviteFriends,
   scrollRef,
-  onPressBack,
 }: {
   isFocused: boolean;
   goToChannel: (channel: db.Channel, selectedPostId?: string) => void;
@@ -55,7 +54,6 @@ export function ActivityScreenView({
   onNavigateToContacts?: () => void;
   onInviteFriends?: () => void;
   scrollRef?: React.RefObject<FlatList | null>;
-  onPressBack?: () => void;
 }) {
   const { data: activitySeenMarker } = store.useActivitySeenMarker();
   const [activeTab, setActiveTab] = useState<db.ActivityBucket>('all');
@@ -277,7 +275,6 @@ export function ActivityScreenView({
       onNavigateToContacts={onNavigateToContacts}
       onInviteFriends={onInviteFriends}
       scrollRef={scrollRef}
-      onPressBack={onPressBack}
     />
   );
 }
@@ -301,7 +298,6 @@ export function ActivityScreenContent({
   onNavigateToContacts,
   onInviteFriends,
   scrollRef,
-  onPressBack,
 }: {
   activeTab: db.ActivityBucket;
   onPressTab: (tab: db.ActivityBucket) => void;
@@ -321,7 +317,6 @@ export function ActivityScreenContent({
   onNavigateToContacts?: () => void;
   onInviteFriends?: () => void;
   scrollRef?: React.RefObject<FlatList | null>;
-  onPressBack?: () => void;
 }) {
   const bottomContentInset = useTopLevelTabBarContentInset();
   const [selectedGroup, setSelectedGroup] = useState<db.Group | null>(null);
@@ -410,7 +405,6 @@ export function ActivityScreenContent({
       <View flex={1}>
         <ScreenHeader
           title="Activity"
-          backAction={onPressBack}
           subtitle={subtitle}
           loadingSubtitle={loadingSubtitle}
           rightActions={activityHeaderActions}

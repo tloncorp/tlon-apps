@@ -7,6 +7,7 @@
 /-  notes
 /-  hooks
 /-  hosted=harness-hosted
+/-  pv=harness-proactivity, chat=chat-ver, d=story
 /-  steward, steward-gateway, steward-lens, sa=steward-automation
 /+  default-agent, dbug, p=harness-tlon-policy,
     continuity=harness-tlon-continuity, io=harness-tlon-io,
@@ -34,6 +35,9 @@
 /+  paths=harness-tlon-paths
 /+  observe=harness-observe
 /+  lens-codec=harness-tlon-lens
+/+  audience=harness-tlon-audience
+/+  workspace-context=harness-tlon-workspace-context
+/+  recent-context=harness-tlon-recent
 /+  browser=harness-browser-entry
 /+  workspace-plan=harness-tlon-workspace-plan, group-policy=harness-tlon-group-policy,
     conversation-tool=harness-tlon-conversation-tool, group-tool=harness-tlon-group-tool
@@ -42,6 +46,9 @@
 |%
 +$  card  card:agent:gall
 +$  storage-source  $%([%credentials creds=credentials:s3] [%hosted token=@t config=json])
+::  $cited: a citation of a channel post, or with .parent a reply
+::
++$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
 =|  state-9:t
@@ -59,21 +66,22 @@
   ++  on-init
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
+    ::  Boot runs on a next-tick wake so no peer agent is scried during load.
     =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~], watching |, activity-through now.bowl)
-    =.  state  initialize-owner:cor
-    =^  cards  state  abet:boot:refresh-peers:due
-    [cards this]
+    [[%pass /boot %arvo %b %wait +(now.bowl)]~ this]
   ++  on-save  !>(state)
   ++  on-load
     |=  old=vase
     =.  state  (load:migration old)
-    =.  state  initialize-owner:cor
     =?  watching  !enabled.policy  |
     =/  engine  (retire-dropped:cor (dropped:migration old))
     =^  cards  state
       ::  A saved timestamp is not evidence of a surviving Behn subscription.
-      ::  Maintenance gets fresh actual deadlines.
-      abet:boot:refresh-peers:retire-uploads:reset-wake:engine
+      ::  Maintenance gets fresh local deadlines, and boot runs on a next-tick
+      ::  wake so no peer agent is scried while a desk upgrade is still loading.
+      =/  done  schedule-local:retire-uploads:reset-wake:engine
+      =.  done  (emit:done [%pass /boot %arvo %b %wait +(now.bowl)])
+      [(flop cards.done) state.done]
     [cards this]
   ++  on-poke
     |=  [=mark =vase]
@@ -125,10 +133,21 @@
       ``noun+!>(`?`?~(speaker | (speaker-configures:cor i.t.t.path u.speaker work)))
         [%x %admin @ ~]
       ``noun+!>((owner-lane:cor i.t.t.path))
+        [%x %proactive-dm ~]
+      ``noun+!>(`(unit [sid=@t dm=(list message:pv)])`proactive-dm:cor)
+        [%x %proactive-post @ ~]
+      =/  =waiting:pv  ;;(waiting:pv (cue (slav %uv i.t.t.path)))
+      ``noun+!>(`(unit @t)`(proactive-post:cor waiting))
         [%x %browser-owner @ ~]
       ``noun+!>((browser-owner:cor i.t.t.path))
-        [%x %context @ @ ~]
-      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path))
+      ::  The fourth segment is the hand event being admitted, whole.
+        [%x %context @ @ @ @ ~]
+      =/  speaker  (slaw %p i.t.t.t.t.path)
+      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path speaker `i.t.t.t.t.t.path))
+        [%x %visible-channels @ ~]
+      ``noun+!>((visible-channels:cor i.t.t.path))
+        [%u %visible-channels @ ~]
+      ``loob+!>(&)
     ==
   ::
   ++  on-agent
@@ -210,6 +229,10 @@
       =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
       =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
       [cards this]
+    ?:  &(?=([%boot ~] wire) ?=([%behn %wake *] sign))
+      =.  state  initialize-owner:cor
+      =^  cards  state  abet:boot:refresh-peers:cor
+      [cards this]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
     =^  cards  state  abet:maintain:due
@@ -218,7 +241,7 @@
   ++  on-fail
     |=  [=term =tang]
     %-  (slog 'harness-tlon: effect failed' tang)
-    :*  ~[(crash:observe bowl term tang)]
+    :*  (dispatch:observe bowl ~[(crash:observe bowl term tang)])
         this(error 'An adapter effect failed; inspect the ship log.')
     ==
   --
@@ -243,7 +266,7 @@
 ::
 ++  abet
   =/  engine  schedule:sync-liveness
-  [(flop cards.engine) state.engine]
+  [(dispatch:observe bowl (flop cards.engine)) state.engine]
 ::  +abet without the liveness sync: only Behn cards, never a Steward poke.
 ::
 ++  rearm
@@ -920,13 +943,20 @@
   cor(wake ~)
 ::
 ++  schedule
+  (schedule-at &(enabled.policy !head-live) lease-renewal)
+::  +schedule-local: arm maintenance from local state alone, without scrying
+::
+++  schedule-local
+  (schedule-at | ~)
+::
+++  schedule-at
+  |=  [head-retry=? renew=(unit @da)]
   ^+  cor
   ::  Presence leases, tool timeouts and watch recovery need clocks.
   ::  Head invalidations and receipts drive message delivery.
   =/  deadline
-    ?:  &(enabled.policy !head-live)  `(add now.bowl ~s5)
+    ?:  head-retry  `(add now.bowl ~s5)
     (deadline:clock now.bowl state)
-  =/  renew  lease-renewal
   =?  deadline  ?&(?=(^ renew) |(?=(~ deadline) (lth u.renew (need deadline))))
     renew
   ?:  =(deadline wake)  cor
@@ -1039,7 +1069,7 @@
   ::  An admin ticket binds this request to the head's outstanding call.
   =/  ticket  (decode:admin connection.inbound)
   =/  authorized
-    ?~  ticket  &
+    ?~  ticket  !(reserved:admin connection.inbound)
     ?.  head-live  |
     .^  ?  %gx
       %+  weld  /(scot %p our.bowl)/harness/(scot %da now.bowl)/admin-call
@@ -2574,8 +2604,97 @@
   =/  authority  (speaker-authority sid `speaker)
   &(live.authority ?=(~ ceiling.authority))
 ::
+++  audience-scope
+  ^-  (unit scope:audience)
+  =/  gr=(unit groups:v11:gv)  project-groups
+  ?~  gr  ~
+  ?:  =(~ u.gr)
+    `[u.gr |=(nest:gv ~) |=(flag:gv ~)]
+  =/  read-path  ~(. paths [our now]:bowl)
+  =/  chans=v-channels:v10:dv
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
+    .^(v-channels:v10:dv %gx v-channels:read-path)
+  =/  owner-of
+    |=  =nest:gv
+    ^-  (unit flag:gv)
+    ?.  ?=(?(%chat %diary %heap) p.nest)  ~
+    ?.  (loaded:membership nest chans)  ~
+    =/  chan  (~(get by chans) [p.nest p.q.nest q.q.nest])
+    ?~  chan  ~
+    `group.perm.u.chan
+  =/  gate-of
+    |=  =flag:gv
+    ^-  (unit $-([@p nest:gv] ?))
+    ?.  .^(? %gu (group-exists:read-path flag))  ~
+    `.^($-([@p nest:gv] ?) %gx (group-can-read:read-path flag))
+  `[u.gr owner-of gate-of]
+::
+++  visible-channels
+  |=  sid=@t
+  ^-  (set [@t @p @t])
+  =/  lane  (~(get by lanes) sid)
+  ?~  lane  ~
+  =/  sc  audience-scope
+  ?~  sc  ~
+  (visible-channels:audience our.bowl u.sc (from-destination:audience to.u.lane))
+::
+++  recent-activity
+  |=  [sc=scope:audience reader=surface:audience]
+  ^-  (unit @t)
+  =/  seen=(set surface:audience)  (silt ~[reader])
+  =/  targets=(list surface:audience)  ~
+  =/  all-lanes=(list lane:t)  ~(val by lanes)
+  =.  targets
+    |-
+    ?~  all-lanes  targets
+    ?:  (gte (lent targets) 12)  targets
+    =/  surf  (from-destination:audience to.i.all-lanes)
+    ?:  (~(has in seen) surf)  $(all-lanes t.all-lanes)
+    =.  seen  (~(put in seen) surf)
+    ?.  (audience-contains:audience our.bowl sc reader surf)
+      $(all-lanes t.all-lanes)
+    $(all-lanes t.all-lanes, targets [surf targets])
+  ?~  targets  ~
+  =/  has-chat  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)
+  =/  has-chan  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+  =/  candidates=(list candidate:recent-context)
+    %+  murn  targets
+    |=  surf=surface:audience
+    ^-  (unit candidate:recent-context)
+    ?-  -.surf
+        %dm
+      ?.  has-chat  ~
+      ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/dm/(scot %p who.surf))  ~
+      =/  found  (load:~(. history-read bowl) [%dm who.surf ~] ~ 4)
+      `[surf (murn rows.found |=(r=row:history-page message.r))]
+    ::
+        %channel
+      ?.  has-chan  ~
+      ?.  ?=(?(%chat %diary %heap) p.nest.surf)  ~
+      =/  cnest=nest:dv  [p.nest.surf p.q.nest.surf q.q.nest.surf]
+      ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 cnest))  ~
+      =/  found  (load:~(. history-read bowl) [%channel cnest ~] ~ 4)
+      `[surf (murn rows.found |=(r=row:history-page message.r))]
+    ==
+  (render:recent-context now.bowl our.bowl sc reader candidates nickname:messenger)
+::
+++  join-sections
+  |=  parts=(list (unit @t))
+  ^-  (unit @t)
+  =/  present=(list @t)
+    %+  skim  (murn parts |=(u=(unit @t) u))
+    |=(part=@t (lte (met 3 part) 12.288))
+  ?~  present  ~
+  =/  acc=@t  i.present
+  =/  rest=(list @t)  t.present
+  |-
+  ?~  rest  `acc
+  =/  next=@t  (rap 3 acc '\0a\0a' i.rest ~)
+  ?:  (gth (met 3 next) 12.288)  $(rest t.rest)
+  $(rest t.rest, acc next)
+::
 ++  turn-context
-  |=  [sid=@t binding=@t]
+  |=  [sid=@t binding=@t speaker=(unit @p) event=(unit @t)]
   ^-  (unit @t)
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
@@ -2585,14 +2704,14 @@
           (lane-live sid (scheduled sid))
       ==
     ~
-  =/  reference  (turn-reference sid binding to.u.lane)
+  =/  reference  (turn-reference sid binding to.u.lane speaker event)
   ?.  ?=(%channel -.to.u.lane)  reference
   =/  rules  (project-rules nest.to.u.lane u.lane)
   ?~  rules  reference
   ?~  reference  rules
   =/  both  (rap 3 u.rules '\0a\0a' u.reference ~)
-  ::  The head drops a reference over 8,192 bytes whole.
-  ?:((gth (met 3 both) 8.192) reference `both)
+  ::  The head drops a reference over 12,288 bytes whole.
+  ?:((gth (met 3 both) 12.288) reference `both)
 ::  +project-rules: the rules of the workspace .nest is in, for a
 ::  conversation holding the tool they speak of
 ::
@@ -2634,8 +2753,10 @@
   `.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
 ::  +turn-reference: the public material a turn is admitted with
 ::
+::    .event is the hand event being admitted, when the head names it: the
+::    posts its message cites are quoted for .speaker.
 ++  turn-reference
-  |=  [sid=@t binding=@t to=destination:t]
+  |=  [sid=@t binding=@t to=destination:t speaker=(unit @p) event=(unit @t)]
   ^-  (unit @t)
   ::  Inputs still waiting on this conversation, here or queued in the head
   ::  behind a running turn: their messages are not repeated as history.
@@ -2663,30 +2784,123 @@
   =/  render
     |=  [parent=(unit message:history-page) rows=(list row:history-page)]
     (render:public-context to parent rows events nickname:messenger)
+  =/  quoted=(unit @t)
+    ?~  speaker  ~
+    =/  text  (admitted-text event waiting open)
+    ?~  text  ~
+    (quoted-posts u.speaker u.text)
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
-    ::  The head reads this when it admits a turn's input, by when the tap's
-    ::  job here may be gone and only the head's queued or running input
-    ::  holds it.
-    ?.  &(?=(~ parent.to) (actor-owner who.to))  contact
-    ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
-            (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
-        ==
-      contact
-    ?~  contact  `rule:workspace-plan
-    `(rap 3 rule:workspace-plan '\0a\0a' u.contact ~)
+    ::  Recent channel activity stays out of owner-authorized DM turns; posts
+    ::  the owner cited are let in on purpose.
+    ?:  (actor-owner who.to)
+      ?.  ?=(~ parent.to)  (join-sections ~[contact quoted])
+      ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
+              (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
+          ==
+        (join-sections ~[contact quoted])
+      (join-sections ~[`rule:workspace-plan contact quoted])
+    =/  sc=(unit scope:audience)  audience-scope
+    =/  recent=(unit @t)
+      ?~  sc  ~
+      (recent-activity u.sc (from-destination:audience to))
+    (join-sections ~[contact quoted recent])
+  =/  owner-speaking=?
+    ?^  speaker  (actor-owner u.speaker)
+    ?|  (lien waiting |=(=input:t (actor-owner actor.input)))
+        %+  lien  open
+        |=  =observation:hh
+        =/  who  (slaw %p actor.observation)
+        &(?=(^ who) (actor-owner u.who))
+    ==
+  =/  sc=(unit scope:audience)  audience-scope
+  =/  recent=(unit @t)
+    ?:  owner-speaking  ~
+    ?~  sc  ~
+    (recent-activity u.sc (from-destination:audience to))
+  =/  ws=(unit @t)
+    ?~  sc  ~
+    (render:workspace-context our.bowl owner.policy u.sc nest.to)
   ::  A removed channel or parent is an ordinary miss, not a failed scry that
   ::  can prevent the original human input from being admitted by the head.
-  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
-    ~
-  ::  Room for the waiting messages, which the reference leaves out.
-  =/  count  (min 65 (add ?~(parent.to 20 8) ~(wyt in events)))
-  ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
-    ~
-  =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
+  =/  base=(unit @t)
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+      ~
+    ::  Room for the waiting messages, which the reference leaves out.
+    =/  count  (min 65 (add ?~(parent.to 20 8) ~(wyt in events)))
+    ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
+      ~
+    =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
+    ?~  found  ~
+    (render parent.u.found rows.u.found)
+  ::  A thread without its native parent has nothing to anchor its replies.
+  ?:  &(?=(^ parent.to) ?=(~ base))  ~
+  ::  A thread's base goes first, so that it is never the section left out.
+  ?^  parent.to  (join-sections ~[base quoted ws recent])
+  (join-sections ~[quoted base ws recent])
+::  +admitted-text: the text of the message .event names, while it waits
+::  here or in the head, when the bot was addressed
+::
+::    a message heard without a mention, a reaction and a Lens retry give
+::    none, and the event is matched whole.
+++  admitted-text
+  |=  [event=(unit @t) waiting=(list input:t) open=(list observation:hh)]
+  ^-  (unit @t)
+  ?~  event  ~
+  ?:  (unaddressed:hd u.event)  ~
+  ?:  (lens-retried:hd u.event)  ~
+  =/  job  (skim waiting |=(=input:t =(u.event event.input)))
+  ?^  job  `text.i.job
+  =/  seen  (skim open |=(=observation:hh =(u.event event.observation)))
+  ?~  seen  ~
+  `text.i.seen
+::  +quoted-posts: the posts the first ten citations in .text name, as a
+::  reference section, for those .who may read
+::
+++  quoted-posts
+  |=  [who=@p text=@t]
+  ^-  (unit @t)
+  =/  found=(list cited)  (murn (citations:public-context text) cited-post)
   ?~  found  ~
-  (render parent.u.found rows.u.found)
+  (quotes:public-context (murn found |=(=cited (quote-of who cited))))
+::  +cited-post: the post or reply in a chat, notebook or gallery channel
+::  that .raw names, read by the resolve_citation parser
+::
+++  cited-post
+  |=  raw=@t
+  ^-  (unit cited)
+  ::  The text is the sender's; a citation the parser refuses stays text.
+  %-  biff  :_  same
+  %-  mole
+  |.
+  ^-  (unit cited)
+  =/  parsed  (citation-arguments:~(. operations bowl) (frond:enjs:format 'citation' [%s raw]))
+  ?.  ?=(%& -.parsed)  ~
+  ?.  =('get_message' (required:tlon-spec p.parsed 'action' 32))  ~
+  =/  to  (destination:tlon-spec p.parsed)
+  ?.  ?=(%channel -.to)  ~
+  =/  id  (timestamp:tlon-spec (required:tlon-spec p.parsed 'message_id' 256))
+  `[raw nest.to parent.to id]
+::  +quote-of: .cited as a quote, when .who may read its channel, it is
+::  still there and the owner has not blocked its author
+::
+::    the message is read only after the channel's read check passes.
+++  quote-of
+  |=  [who=@p =cited]
+  ^-  (unit quote:public-context)
+  ?.  (native-read who chan.cited)  ~
+  =/  to=destination:t  [%channel chan.cited parent.cited]
+  =/  found  (exact:~(. history-read bowl) to (fall parent.cited id.cited) id.cited)
+  ?~  found  ~
+  ?.  live.u.found  ~
+  =/  author  (author-ship:authors author.u.found)
+  ?:  (blocked:messenger author)  ~
+  :-  ~
+  :^    raw.cited
+      (label:input author (nickname:messenger author))
+    (address:p to(parent ~))
+  content.u.found
 ::
 ++  route-ready
   |=  sid=@t
@@ -3563,12 +3777,13 @@
   =/  event  (supported:activity-read event.row)
   ?~  event  $(rows t.rows, engine engine(activity-through at.row))
   ?:  (event-cut:engine at.row u.event)
-    $(rows t.rows, engine engine(activity-through at.row))
+    $(rows t.rows, engine (proactive-watch:engine(activity-through at.row) u.event))
   ::  Leave the global cursor before work we cannot retain across the ship.
   ::  Per-conversation limits defer only that conversation so others keep moving.
   =/  room  (activity-room:engine u.event)
+  ?:  ?=(%hold -.room)  engine(catching-up &)
+  =.  engine  (proactive-watch:engine u.event)
   ?-    -.room
-      %hold  engine(catching-up &)
       %drop  $(rows t.rows, engine engine(activity-through at.row))
       %defer
     =/  existing  (~(get by deferred.engine) to.room)
@@ -3822,6 +4037,106 @@
     ?~  (place-grants p.whom.event ~)  cor
     (accept-invitation p.whom.event)
   (admit-message event)
+::
+::  Owner proactivity notes posts that may be waiting on the
+::  owner: another ship names the owner or replies to the owner's post, in
+::  a channel the owner can read or a group DM the owner is in. The owner's
+::  own post answers what waits for them there. Nothing is noted while
+::  it is off, and no text is kept.
+::
+++  proactive-watch
+  |=  event=incoming-event:v8:a
+  ^+  cor
+  ?~  owner.policy  cor
+  =*  owner  u.owner.policy
+  =/  found=(unit [=place:pv =key:pv parent=(unit key:pv) content=story:d])
+    ?+  -.event  ~
+      %post  `[[%channel channel.event] key.event ~ content.event]
+      %reply  `[[%channel channel.event] key.event `parent.event content.event]
+        %dm-post
+      ?.  ?=(%club -.whom.event)  ~
+      `[[%club p.whom.event] key.event ~ content.event]
+        %dm-reply
+      ?.  ?=(%club -.whom.event)  ~
+      `[[%club p.whom.event] key.event `parent.event content.event]
+    ==
+  ?~  found  cor
+  =*  post  u.found
+  =/  author  p.id.key.post
+  ?:  =(our.bowl author)  cor
+  ?:  =(owner author)
+    ?.  (proactive-on owner)  cor
+    (head /proactive [%proactive-note %answered owner place.post parent.post])
+  =/  kind=(unit ?(%mention %reply))
+    ?:  (names:input owner content.post)  `%mention
+    ?:  &(?=(^ parent.post) =(owner p.id.u.parent.post))  `%reply
+    ~
+  ?~  kind  cor
+  ?.  (proactive-on owner)  cor
+  ?.  (proactive-member owner place.post)  cor
+  (head /proactive [%proactive-note %waiting owner place.post key.post parent.post now.bowl u.kind])
+::  Whether the head's owner proactivity is on for .owner.
+++  proactive-on
+  |=  owner=@p
+  ^-  ?
+  ?.  head-live  |
+  =/  on
+    %-  mole
+    |.(.^((unit @p) %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/proactive-owner/noun))
+  =(on ``owner)
+::  Whether .owner can read a channel now, or is in a group DM.
+++  proactive-member
+  |=  [owner=@p =place:pv]
+  ^-  ?
+  ?-  -.place
+    %channel  (native-read owner ;;(nest:dv nest.place))
+      %club
+    =/  clubs
+      %-  mole
+      |.
+      .^  (map id:club:v7:chat crew:club:v7:chat)  %gx
+        /(scot %p our.bowl)/chat/(scot %da now.bowl)/clubs/noun
+      ==
+    ?~  clubs  |
+    =/  crew  (~(get by u.clubs) id.place)
+    &(?=(^ crew) (~(has in team.u.crew) owner))
+  ==
+::  The owner's DM for a review: its conversation and its newest messages
+::  and thread replies, both sides, from the ship's own copy.
+++  proactive-dm
+  ^-  (unit [sid=@t dm=(list message:pv)])
+  ?~  owner.policy  ~
+  =/  to=destination:t  [%dm u.owner.policy ~]
+  ?.  (available:~(. conversation-tool bowl) to)  ~
+  =/  sid  (fall (~(get by identities) to) (identity:continuity to))
+  =/  read  (mole |.((dm-review:messenger u.owner.policy)))
+  ?~  read  ~
+  `[sid u.read]
+::  A noted post's current text, if the owner may still read it there and
+::  it was not deleted.
+++  proactive-post
+  |=  =waiting:pv
+  ^-  (unit @t)
+  ?.  (proactive-member owner.waiting place.waiting)  ~
+  =/  found
+    %-  mole
+    |.
+    ?-  -.place.waiting
+        %channel
+      %:  channel-text:~(. history-read bowl)
+        ;;(nest:dv nest.place.waiting)
+        time.key.waiting
+        (bind parent.waiting |=(=key:pv time.key))
+      ==
+        %club
+      %:  club-text:~(. history-read bowl)
+        id.place.waiting
+        id.key.waiting
+        (bind parent.waiting |=(=key:pv id.key))
+        time.key.waiting
+      ==
+    ==
+  (fall found ~)
 ::
 ::  +join-group: join .flag and its channels with the invite on the ship
 ::
@@ -5306,7 +5621,7 @@
   %^  hand
     %lens-retry
     u.parsed
-  [%observe binding.u.observation (cat 3 'lens-retry/' id) actor.u.observation text.u.observation]
+  [%observe binding.u.observation (cat 3 lens-retry-prefix:hd id) actor.u.observation text.u.observation]
 ::
 ++  claimed
   |=  [id=@uv result=json]
@@ -5335,6 +5650,7 @@
           (cron-lane-live sid.publication)
       ==
     =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed ''])
+    =.  cor  (observe-request hands publication attempt)
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
   ::  Nothing has been sent, so a reply the bot chose not to give, or a
   ::  failure notice it need not give, is abandoned at this attempt. The
@@ -5365,7 +5681,7 @@
         (~(has by records.lens) input.publication)
     ==
     `(pointer:lens-codec our.bowl input.publication blob)
-  %-  emit
+  %-  emit:(observe-request hands publication attempt)
   %:  publish:messenger
     /publish/(scot %uv id)/(scot %ud attempt)
     to.u.lane
@@ -5373,6 +5689,11 @@
     last-sent
     blob
   ==
+++  observe-request
+  |=  [hands=state:hh publication=publication:hh attempt=@ud]
+  ^+  cor
+  =/  input  (~(got by observations.hands) input.publication)
+  (emit (delivery:observe bowl sid.publication input.publication at.input attempt %requested))
 ::  The external values of a claimed delivery being abandoned unsent: a
 ::  publication the bot may leave unsent, and a failure notice withheld from
 ::  a channel for the owner. An ordinary claim's is empty.
@@ -5420,7 +5741,7 @@
       ?=(^ observation)
       ?=(^ (slaw %p actor.u.observation))
       !(unaddressed:hd event.u.observation)
-      !=('lens-retry/' (end [3 (met 3 'lens-retry/')] event.u.observation))
+      !(lens-retried:hd event.u.observation)
       ?=(^ owner.policy)
       ?=(^ class)
       (~(has in owner-kinds:failure) u.class)

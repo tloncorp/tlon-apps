@@ -4,7 +4,7 @@
 ::    replayed into a view, from which a decider plans the next step.
 ::    provider codecs translate their wire formats into these nouns.
 ::
-/-  l=harness-lcm
+/-  l=harness-lcm, pv=harness-proactivity
 |%
 +$  session-id  @t
 +$  request-kind  ?(%turn %compaction %memory)
@@ -81,7 +81,9 @@
       max-context=@ud
   ==
 ::  What a session stores. A session without model settings of its own uses
-::  the defaults' as they are at each request; one with them is pinned.
+::  the defaults' as they are at each request; one with them is pinned,
+::  except that its requests also require zero data retention while the
+::  defaults do.
 ::
 +$  session-config
   $:  model=(unit model-settings)
@@ -97,6 +99,7 @@
   ==
 +$  prompts  (map prompt-name @t)
 +$  model-choice  [provider=@t model=@t]
++$  hosted-preset  [primary=@t fallbacks=(list model-choice)]
 +$  model-contexts  (map @t [identity=@uvH windows=(map @t @ud)])
 ::  Remote, stateless Streamable HTTP MCP server. Headers are held in
 ::  agent state and copied only onto requests to this exact endpoint.
@@ -293,6 +296,13 @@
       [%prompt-set name=prompt-name body=@t]
       [%timezone-set zone=(unit @t)]
       [%timezone-default zone=@t]
+      ::  replace the owner proactivity reviewer's wording, which is never
+      ::  composed into a conversation; empty text removes it
+      ::
+      [%proactive-wording body=@t]
+      ::  internal: what the Tlon hand noticed for owner proactivity
+      ::
+      [%proactive-note =note:pv]
       [%mcp-config servers=(list [id=mcp-server-id server=mcp-server])]
       ::  internal: session spawning, sent by the agent to itself
       ::

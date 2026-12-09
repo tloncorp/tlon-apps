@@ -7,10 +7,16 @@
   |=  request=ticket
   ^-  @t
   (cat 3 'admin--' (scot %uv (jam request)))
+::  Connection names starting with admin-- are reserved for +connection;
+::  one that does not decode is refused, never taken for a client.
+++  reserved
+  |=  name=@t
+  ^-  ?
+  =('admin--' (end [3 7] name))
 ++  decode
   |=  name=@t
   ^-  (unit ticket)
-  ?.  &((lte (met 3 name) 4.096) =('admin--' (end [3 7] name)))  ~
+  ?.  &((reserved name) (lte (met 3 name) 4.096))  ~
   =/  raw  (slaw %uv (rsh [3 7] name))
   ?~  raw  ~
   =/  parsed  (mule |.(;;(ticket (cue u.raw))))
@@ -75,7 +81,7 @@
       'only perform changes requested by the owner. Never reveal credentials '
       'or private transcripts in public conversations. Parameters are JSON objects '
       'encoded as a string. Empty reads use {}.\0a\0a'
-      'Read methods: harness/defaults, harness/timezone, harness/tools, harness/status (provider), '
+      'Read methods: harness/defaults, harness/timezone, harness/proactive, harness/tools, harness/status (provider), '
       'harness/peers, harness/peers/remote, harness/mcp/servers, harness/search, '
       'harness/summary-models, harness/skills, harness/skill (name), harness/tlon, '
       'harness/tlon/profile, harness/tlon/contacts, harness/cron, '
@@ -83,6 +89,7 @@
       'harness/session/snapshot (sessionId), harness/session/history (sessionId, before).\0a\0a'
       'Configuration methods: harness/defaults/configure {config}; '
       'harness/timezone/set {timezone}; '
+      'harness/proactive/configure {preferences} replaces what the owner wants from unprompted messages (what to bring, what never to raise, when), read by the hourly review only; read harness/proactive first and write it only when the owner asks, in their words; '
       'harness/session/configure {sessionId,config}; '
       'harness/session/use-default-model {sessionId}; '
       'harness/credential/set {provider,key}; harness/mcp/configure {servers}; '

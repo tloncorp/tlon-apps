@@ -72,6 +72,7 @@
       '/remember <name> <text> — save or replace a shared memory\0a'
       '/forget <name> — forget a memory (source history is retained)\0a'
       '/work — manage projects, tasks and artifact review in this conversation\0a'
+      '/proactive [on|off] — in your DM with the bot: turn its unprompted messages off and on, or read what it decided\0a'
       '/stop — cancel current and queued work\0a\0a'
       'Only /compact calls a model (to summarize history). '
       'Only /stop interrupts active work. '
@@ -107,10 +108,11 @@
 ::  .tools are those a turn here would get, which an owner's administrative
 ::  turn takes from its own catalog rather than the saved grants in .view.
 ++  status-report
-  |=  [view=view:h tools=(list tool-grant:h) owner=?]
+  |=  [view=view:h defaults=config:h tools=(list tool-grant:h) owner=?]
   ^-  @t
   %+  rap  3
   :~  'Model: '  (model-label config.view)
+      '\0a'  (zdr-line own.view defaults)
       '\0aTool grants: '  (scot %ud (lent tools))
       ?:(owner ' (owner turn: saved grants do not limit it)' '')
       '\0aRecorded tokens: '  (scot %ud prompt.total.view)  ' input, '
@@ -128,14 +130,25 @@
     ?:  =('context' name.parsed)
       [~ ?:(=('' arg.parsed) (context-report view(tools.config tools) skills log) 'Usage: /context')]
     ?:  =('status' name.parsed)
-      [~ ?:(=('' arg.parsed) (status-report view tools owner) 'Usage: /status')]
+      [~ ?:(=('' arg.parsed) (status-report view defaults tools owner) 'Usage: /status')]
     ?:  =('compact' name.parsed)  [~ 'Usage: /compact']
     =/  result  (run parsed view defaults has-credential)
     [?~(config.result ~ ~[[%config-replaced u.config.result]]) body.result]
   --
 ++  model-label
   |=  config=config:h
-  (rap 3 (provider-for-url:hp url.config) ' / ' model.config ~)
+  =/  name  ?:(=(basic-url:hp url.config) 'Tlon Default' (provider-for-url:hp url.config))
+  (rap 3 name ' / ' model.config ~)
+::  Whether the conversation's next request requires zero data retention, and
+::  whose setting asks for it.
+++  zdr-line
+  |=  [own=session-config:h defaults=config:h]
+  ^-  @t
+  =/  mine  ?~(model.own | zdr.u.model.own)
+  %^  cat  3  'Zero data retention: '
+  ?:  &(mine zdr.defaults)  'on'
+  ?:  mine  'on (this conversation)'
+  ?:(zdr.defaults 'on (default)' 'off')
 ++  run
   |=  [parsed=command view=view:h defaults=config:h has-credential=$-(@t ?)]
   ^-  [config=(unit session-config:h) body=@t]
@@ -154,10 +167,15 @@
       %+  rap  3
       :~  'Model: '  (model-label config.view)
           ?~(model.own.view ' (the default)' ' (set for this conversation)')
+          '\0a'  (zdr-line own.view defaults)
       ==
     ?:  =('default' arg.parsed)
       :-  `own.view(model ~)
-      (cat 3 'Using the default model, including later changes: ' (model-label defaults))
+      %+  rap  3
+      :~  'Using the default model, including later changes: '  (model-label defaults)
+          ?.  &(?=(^ model.own.view) zdr.u.model.own.view !zdr.defaults)  ''
+          ' Zero data retention is now off here, as in the default.'
+      ==
     ::  A change edits the conversation's own choice, starting from the model
     ::  settings it would use next, never a turn's. The result is its own.
     =/  =config:h  (fill:hl own.view defaults)
@@ -170,13 +188,24 @@
       ?:(qualified (crip (slag +(u.slash) chars)) arg.parsed)
     ?:  |(=('' model) (gth (met 3 model) 256) (lien chars whitespace))
       [~ 'Usage: /model <model-id>, /model <provider>/<model-id> or /model default']
-    =/  switch  &(qualified !=(provider (provider-for-url:hp url.config)))
+    ?:  =('basic' provider)
+      [~ 'Tlon Default uses the model selected by hosting.']
+    =/  was-basic  =(basic-url:hp url.config)
+    ?:  &(was-basic |(!qualified =('openrouter' provider)))
+      =/  choice  (personal-model:routing (model-of:hl config) model (has-credential 'openrouter'))
+      ?:  ?=(%| -.choice)  [~ p.choice]
+      =/  own  own.view(model `p.choice)
+      [`own (cat 3 'Model set to: ' (model-label (fill:hl own defaults)))]
+    =/  switch  |(was-basic &(qualified !=(provider (provider-for-url:hp url.config))))
     =/  on-openrouter  =('openrouter' (provider-for-url:hp url.config))
     =/  hint
       %^  cat  3
         'If this is an OpenRouter model ID copied from settings, send /model openrouter/'
       arg.parsed
-    ?:  &(switch zdr.config !=('openrouter' provider))
+    ::  Requests also require it when the defaults do, so the provider the
+    ::  choice leaves is checked whether or not it changes.
+    =/  resulting  ?:(qualified provider (provider-for-url:hp url.config))
+    ?:  &(|(zdr.config zdr.defaults) !=('openrouter' resulting))
       =/  refusal  'Zero data retention routing requires OpenRouter.'
       [~ ?.(on-openrouter refusal (rap 3 refusal ' ' hint ~))]
     =?  config  switch
@@ -186,6 +215,7 @@
             |(!=(provider (credential-for-config:auth defaults)) !(has-credential provider))
         ==
       =/  route  (provider-route:routing provider subscription)
+      =?  fallbacks.config  was-basic  ~
       config(url url.route, headers headers.route, key '')
     ?:  &(switch !(has-credential (credential-for-config:auth config)))
       =/  refusal  (cat 3 'Connect this provider before selecting its model: ' provider)

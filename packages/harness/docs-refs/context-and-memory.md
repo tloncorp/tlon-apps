@@ -267,6 +267,8 @@ opt-outs apply to both capture paths.
   conversation sees.
 - `/remember project Keep the deployment read-only.` saves or corrects a fact.
 - `/forget project` removes a fact from recall and fences older capture jobs.
+  It also clears the decisions and holds of the
+  [owner proactivity](proactivity.md).
 - `/memory off` disables recall and capture for this conversation and its
   descendants; `/memory on` removes this conversation's opt-out.
 - The `memory` tool supports search, read, save and forget. Changes require the
@@ -373,7 +375,12 @@ so it contains nothing posted or edited in the channel afterwards. A desk
 reload in the middle of the turn drops it: the turn's later requests carry
 none, though a request already encoded and waiting on a login renewal is sent
 as it was. The head places it as a user message of its own just before
-recalled memory. It counts toward the request estimate as memory does: without
+recalled memory. After the reference, the same message lists the MCP servers
+the turn's speaker may use, one JSON object with `id` and `name` per line,
+computed for each request from the speaker's current grants and not saved; a
+turn without a reference, or whose reference and list together would pass the
+reference's 12,288-byte limit, has no list. The message counts toward the
+request estimate as memory does: without
 reported usage it is encoded with the request; with matching reported usage
 the budget's margin covers a change in it. Checkpoint and memory requests carry
 none, and neither does any request on a connected runner's route, since its
@@ -416,8 +423,15 @@ revision and provenance, including tombstones. Source authorization still govern
 ### Who sees a fact
 
 A conversation sees a fact when it is the owner's private conversation, when
-the fact was learned in a channel, or when the fact was learned in the same
-place. Where a fact was learned comes from its source conversation's Tlon
+the fact was learned in the same place, or when the fact was learned in a
+channel whose governing `%groups` audience (verified via `%channels` `/v5/v-channels`
+`load.net` and `perm.group`, and the group's native `/channels/can-read` gate) contains this conversation's
+audience (`reader ⊆ source`, checked live through `%harness-tlon`'s
+`/x/visible-channels/<sid>` scry; unknown, unverified, unloaded, public or
+non-admin groups fail closed, and restricted channels compare reader-role sets
+so a narrower channel can read from a wider sibling but not vice versa). Audience checks read the bot's
+local copy of `%groups`, so a ban or role change that has not yet arrived is
+not reflected until it syncs. Where a fact was learned comes from its source conversation's Tlon
 bindings: a channel address, thread included, is that channel, and a `dm/`
 address is its DM partner, thread and route reset included. A source with no
 Tlon binding, with bindings that disagree or with another hand's binding beside

@@ -3,7 +3,8 @@ import * as db from '@tloncorp/shared/db';
 import { Pressable, Text } from '@tloncorp/ui';
 import { isEqual } from 'lodash';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { getTokenValue } from 'tamagui';
+import { Platform } from 'react-native';
+import { View, getTokenValue } from 'tamagui';
 
 import { SectionedChatData } from '../../hooks/useFilteredChats';
 import { usePinnedChatOrdering } from '../../hooks/usePinnedChatOrdering';
@@ -13,6 +14,7 @@ import {
   ChatListItem,
   InteractableChatListItem,
   SectionListHeader,
+  TextInput,
   useChatOptions,
 } from '../../ui';
 import {
@@ -29,6 +31,15 @@ import { SortablePinnedChats } from './SortablePinnedChats';
 export type { ChatListItemData } from './ChatList.helpers';
 export { getChatKey, getItemType, isSectionHeader } from './ChatList.helpers';
 
+/** A search field above the list, scrolled out of sight until pulled down. */
+export interface ChatListPullDownSearch {
+  query: string;
+  onQueryChange: (query: string) => void;
+  onPressClear: () => void;
+}
+
+const SEARCH_ROW_HEIGHT = 52;
+
 export const ChatList = React.memo(function ChatListComponent({
   data,
   allPinnedChats,
@@ -37,6 +48,8 @@ export const ChatList = React.memo(function ChatListComponent({
   disableScrollAnchoring,
   scrollerTestID,
   scrollRef,
+  search,
+  emptyContent,
 }: {
   data: SectionedChatData;
   // Full unfiltered pinned set (for filtered-tab full-order reconstruction). If
@@ -47,6 +60,9 @@ export const ChatList = React.memo(function ChatListComponent({
   disableScrollAnchoring?: boolean;
   scrollerTestID?: string;
   scrollRef?: React.RefObject<FlashListRef<ChatListItemData> | null>;
+  search?: ChatListPullDownSearch;
+  /** Shown in place of rows when there are none, as for a search that misses. */
+  emptyContent?: React.ReactNode;
 }) {
   const bottomContentInset = useTopLevelTabBarContentInset();
   // The pinned section renders as the FlashList ListHeaderComponent (sortable),
@@ -73,7 +89,13 @@ export const ChatList = React.memo(function ChatListComponent({
     () => buildChatListFlashListProps({ data: rest, disableScrollAnchoring }),
     [rest, disableScrollAnchoring]
   );
-  const listItems: ChatListItemData[] = flashListProps.data;
+  // A search that misses still has its section's header; count only chats,
+  // so the empty content shows rather than a header over nothing.
+  const showEmpty =
+    !!emptyContent &&
+    pinned.length === 0 &&
+    !flashListProps.data.some((item) => !isSectionHeader(item));
+  const listItems: ChatListItemData[] = showEmpty ? [] : flashListProps.data;
 
   const { open } = useChatOptions();
   const handleLongPress = useCallback(
@@ -88,10 +110,25 @@ export const ChatList = React.memo(function ChatListComponent({
   // removed the use of useStyle here because it was causing FlashList to
   // peg the CPU and freeze the app on web
   // see: https://github.com/Shopify/flash-list/pull/852
+  const contentPadding = getTokenValue('$l', 'size');
   const contentContainerStyle = {
-    padding: getTokenValue('$l', 'size'),
+    padding: contentPadding,
     paddingBottom: bottomContentInset,
   };
+  // The list opens scrolled just past the search field, which a pull down
+  // brings into view, as in the platform's own lists.
+  const searchOffset = search ? contentPadding + SEARCH_ROW_HEIGHT : 0;
+  const hasSearch = !!search;
+  const handleLoad = useCallback(() => {
+    // iOS starts there through `contentOffset`; Android ignores that prop.
+    if (hasSearch && Platform.OS === 'android') {
+      scrollRef?.current?.scrollToOffset({
+        offset: searchOffset,
+        animated: false,
+      });
+    }
+    onLoad?.();
+  }, [hasSearch, onLoad, scrollRef, searchOffset]);
 
   const listItemHoverStyle = useMemo(
     () => ({ backgroundColor: '$secondaryBackground' }),
@@ -197,6 +234,38 @@ export const ChatList = React.memo(function ChatListComponent({
     );
   }, [pinned, isSortMode, sortableItems, handleReorder, renderChat]);
 
+  const query = search?.query;
+  const onQueryChange = search?.onQueryChange;
+  const onPressClear = search?.onPressClear;
+  const listHeader = useMemo(() => {
+    if (query === undefined || !onQueryChange || !onPressClear) {
+      return pinnedHeader;
+    }
+    return (
+      <>
+        <View height={SEARCH_ROW_HEIGHT} justifyContent="flex-start">
+          <TextInput
+            icon="Search"
+            placeholder="Search"
+            value={query}
+            onChangeText={onQueryChange}
+            spellCheck={false}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            testID="ChatListSearchInput"
+            rightControls={
+              query !== '' ? (
+                <TextInput.InnerButton label="Clear" onPress={onPressClear} />
+              ) : undefined
+            }
+          />
+        </View>
+        {pinnedHeader}
+      </>
+    );
+  }, [onPressClear, onQueryChange, pinnedHeader, query]);
+
   useRenderCount('ChatList');
 
   return (
@@ -207,8 +276,16 @@ export const ChatList = React.memo(function ChatListComponent({
       keyExtractor={getChatKey}
       renderItem={renderItem}
       getItemType={getItemType}
-      ListHeaderComponent={pinnedHeader}
-      onLoad={onLoad ? () => onLoad() : undefined}
+      ListHeaderComponent={listHeader}
+      ListEmptyComponent={emptyContent ? <>{emptyContent}</> : undefined}
+      contentOffset={
+        hasSearch && Platform.OS === 'ios'
+          ? { x: 0, y: searchOffset }
+          : undefined
+      }
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode={hasSearch ? 'on-drag' : undefined}
+      onLoad={handleLoad}
       testID={scrollerTestID}
       maintainVisibleContentPosition={
         flashListProps.maintainVisibleContentPosition

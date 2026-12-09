@@ -385,7 +385,10 @@
       ==
     `!>(`hand-authority:ad`[& ~])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)  `!>(|)
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(`(unit @t)`~)
+  ?:  ?|  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)
+          ?=([%gx @ %harness-tlon @ %context @ @ @ @ %noun ~] path)
+      ==
+    `!>(`(unit @t)`~)
   `!>(|)
 ::  A live schedule from conversation K, not yet due, with its own run.
 ++  live-schedule

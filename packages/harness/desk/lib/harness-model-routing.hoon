@@ -6,11 +6,25 @@
 |%
 ++  endpoint
   |=  name=@t
-  ?:  =('openrouter' name)  'https://openrouter.ai/api/v1/chat/completions'
+  ?:  =('basic' name)  basic-url:provider
+  ?:  =('openrouter' name)  openrouter-url:provider
   ?:  =('openai' name)  'https://api.openai.com/v1/responses'
   ?:  =('anthropic' name)  'https://api.anthropic.com/v1/messages'
   ?:  =('xai' name)  'https://api.x.ai/v1/chat/completions'
   ''
+::  An explicit OpenRouter model leaves the managed preset and its fallbacks.
+++  personal-model
+  |=  [settings=model-settings:h model=@t has-key=?]
+  ^-  (each model-settings:h @t)
+  ?.  has-key  [%| 'Connect this provider before selecting its model: openrouter']
+  :-  %&
+  %=  settings
+    url  openrouter-url:provider
+    model  model
+    headers  ~
+    fallbacks  ~
+    max-context  fallback-context:policy
+  ==
 ++  provider-route
   |=  [provider=@t subscription=?]
   ^-  [url=@t headers=(list [name=@t value=@t])]
@@ -42,7 +56,7 @@
   =/  remaining=config:h  config(fallbacks t.fallbacks.config)
   =/  url  (endpoint provider.choice)
   ?:  ?|  =('' url)
-          &(zdr.config !=('openrouter' provider.choice))
+          &(zdr.config !=('openrouter' (provider-for-url:provider url)))
           &(=(url url.config) =(model.choice model.config))
       ==
     $(config remaining)

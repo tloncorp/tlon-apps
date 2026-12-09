@@ -87,8 +87,8 @@ type FurnishParams = {
 };
 
 /**
- * Establish an agent group with the chat and notes destinations its recurring
- * task onboarding needs.
+ * Establish an agent group with its chat, the bot's place in it and the
+ * request that starts the bot's onboarding.
  */
 export async function ensureAgentGroupFurnished(
   params: FurnishParams = {}
@@ -272,8 +272,8 @@ async function createOrResumeAgentGroup({
     }
 
     if (completedPendingGroup) {
-      // The intro request is written only after the notebook exists. If it is
-      // already durable, this marker survived a crash between that post and
+      // The intro request is the last step of furnishing. If it is already
+      // durable, this marker survived a crash between that post and
       // the local clear; treating it as unfinished would reopen a completed
       // onboarding instead of creating the group the user asked for now.
       await db.pendingAgentGroupCreation.setValue((current) =>
@@ -388,7 +388,7 @@ async function finishAgentGroupFurnishing({
 }
 
 async function finishAgentGroupFurnishingOnce({
-  initialGroup,
+  initialGroup: group,
   chatChannel,
   agentShipId,
   hostedShipId,
@@ -404,17 +404,9 @@ async function finishAgentGroupFurnishingOnce({
   removeProvisionedPin: boolean;
   campaignEligible: boolean;
 }): Promise<AgentGroupFurnishing> {
-  if (removeProvisionedPin) await unpinProvisionedGroup(initialGroup.id);
-  // Every explicit agent group can receive a typed recurring-task plan, not
-  // only the hosted first group. Provisioning requires exactly one durable
-  // Notes destination, so finish it before the bot can offer confirmation.
-  const notebook = await ensureAgentGroupNotebook(initialGroup.id);
-  const group = notebook
-    ? ((await db.getGroup({ id: initialGroup.id })) ?? {
-        ...initialGroup,
-        channels: [...(initialGroup.channels ?? []), notebook],
-      })
-    : initialGroup;
+  if (removeProvisionedPin) await unpinProvisionedGroup(group.id);
+  // A new workspace starts with its chat alone. The notebook a recurring-task
+  // plan posts into is made when the owner confirms that plan.
 
   // The request goes where the user is. First-run onboarding happens in the
   // bot DM, so its request goes there — and, since a DM's nest names no group,
@@ -442,7 +434,6 @@ async function finishAgentGroupFurnishingOnce({
   logger.trackEvent('Agent Group Furnish Core Completed', {
     groupId: group.id,
     chatChannelId: chatChannel.id,
-    notebookNest: notebook?.id ?? null,
   });
 
   const standing = reconcileAgentStandingUntilReady({
