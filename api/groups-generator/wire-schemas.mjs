@@ -52,6 +52,10 @@ export function wireSchemas() {
     string;
   schemas.AdmissionRequest.required = ['requestedAt', 'note'];
   schemas.Foreign.properties.invites = nullable(array(ref('ForeignInvite')));
+  schemas.ForeignV10 = structuredClone(schemas.Foreign);
+  schemas.ForeignV10.properties.progress = nullable({
+    anyOf: [ref('Progress'), { const: 'leave' }],
+  });
   omit(schemas.ForeignInvite, 'time');
   schemas.ForeignInvite.properties.note = nullable(ref('Story'));
   schemas.GroupPreview.required.push('time');
@@ -80,6 +84,10 @@ export function wireSchemas() {
   variant('GroupSectionAction', 'move-nest')['move-nest'].properties.idx =
     string;
   variant('GroupResponseSeat', 'add').add = object({ seat: ref('Seat') });
+  for (const field of ['add-ships', 'del-ships', 'add-ranks', 'del-ranks']) {
+    const ban = variant('GroupResponseBan', field);
+    ban[field] = object({ [field]: ban[field] });
+  }
   variant('GroupResponseToken', 'del').del = object({ token: string });
   variant('GroupResponseSection', 'set').set = object({ set: array(string) });
   return { schemas, payloads: pokes.properties };

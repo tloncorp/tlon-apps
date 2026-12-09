@@ -212,13 +212,13 @@ for (const [path, ...details] of [
     '/v2/foreigns',
     'listForeignGroups',
     'Read foreign group records',
-    ref('Foreigns'),
+    { type: 'object', additionalProperties: ref('ForeignV10') },
   ],
   [
     '/v2/foreigns/{host}/{name}',
     'getForeignGroup',
     'Read a foreign group record',
-    ref('Foreign'),
+    ref('ForeignV10'),
   ],
   [
     group + '/seats/ships',
