@@ -1,6 +1,6 @@
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
-import { Pressable, Text } from '@tloncorp/ui';
+import { Text } from '@tloncorp/ui';
 import React, { useCallback } from 'react';
 import { XStack, YStack } from 'tamagui';
 
@@ -42,51 +42,54 @@ export const WorkspaceActivityListItem = React.memo(
     const preview = newest.textContent || newest.title || '';
 
     return (
-      <Pressable onPress={handlePress} testID="WorkspaceActivityRow">
-        <ActivitySummaryFrame
-          backgroundColor={isUnread ? '$positiveBackground' : 'unset'}
-          pressStyle={{ backgroundColor: '$secondaryBackground' }}
-        >
-          <ContactAvatar
-            size="$3.5xl"
-            innerSigilSize={16}
-            contactId={newest.authorId}
-          />
-          <ActivitySummaryContent>
-            <XStack alignItems="center" gap="$s">
-              {isUnread ? <UnreadDot /> : null}
-              {channel && group ? (
-                <ChannelAvatar size="$xl" model={{ ...channel, group }} />
-              ) : null}
+      // The frame takes the press itself: its pressStyle makes it the touch
+      // responder on native, so a wrapping Pressable would never see the tap.
+      <ActivitySummaryFrame
+        backgroundColor={isUnread ? '$positiveBackground' : 'unset'}
+        pressStyle={{ backgroundColor: '$secondaryBackground' }}
+        cursor="pointer"
+        onPress={handlePress}
+        testID="WorkspaceActivityRow"
+      >
+        <ContactAvatar
+          size="$3.5xl"
+          innerSigilSize={16}
+          contactId={newest.authorId}
+        />
+        <ActivitySummaryContent>
+          <XStack alignItems="center" gap="$s">
+            {isUnread ? <UnreadDot /> : null}
+            {channel && group ? (
+              <ChannelAvatar size="$xl" model={{ ...channel, group }} />
+            ) : null}
+            <Text
+              size="$label/m"
+              color="$tertiaryText"
+              numberOfLines={1}
+              flexShrink={1}
+            >
+              {title}
+            </Text>
+            <Text size="$label/m" color="$tertiaryText" flexShrink={0}>
+              {logic.makePrettyRelativeDate(new Date(row.lastAt))} ·{' '}
+              {logic.makePrettyTime(new Date(row.lastAt))}
+            </Text>
+          </XStack>
+          <YStack>
+            <RowSummary row={row} />
+            {preview ? (
               <Text
                 size="$label/m"
-                color="$tertiaryText"
-                numberOfLines={1}
-                flexShrink={1}
+                color="$secondaryText"
+                numberOfLines={2}
+                trimmed={false}
               >
-                {title}
+                {preview}
               </Text>
-              <Text size="$label/m" color="$tertiaryText" flexShrink={0}>
-                {logic.makePrettyRelativeDate(new Date(row.lastAt))} ·{' '}
-                {logic.makePrettyTime(new Date(row.lastAt))}
-              </Text>
-            </XStack>
-            <YStack>
-              <RowSummary row={row} />
-              {preview ? (
-                <Text
-                  size="$label/m"
-                  color="$secondaryText"
-                  numberOfLines={2}
-                  trimmed={false}
-                >
-                  {preview}
-                </Text>
-              ) : null}
-            </YStack>
-          </ActivitySummaryContent>
-        </ActivitySummaryFrame>
-      </Pressable>
+            ) : null}
+          </YStack>
+        </ActivitySummaryContent>
+      </ActivitySummaryFrame>
     );
   }
 );

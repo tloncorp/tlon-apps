@@ -151,7 +151,7 @@ function WorkspaceActivityLineGroup({
     <YStack paddingVertical="$l" gap="$l" alignItems="center">
       {lines.length > 1 && (
         <Text size="$label/s" color="$tertiaryText">
-          Since {formatClock(since)}
+          {`Since ${formatClock(since)}`}
         </Text>
       )}
       {lines.map((row) => (
