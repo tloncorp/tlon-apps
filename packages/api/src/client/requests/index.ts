@@ -9,6 +9,7 @@ import {
   getDeskSupportsTaskRunsState,
   getDeskSupportsStewardBotsState,
   getDeskKeepsDiscoveryCursorState,
+  getDeskSupportsStretchesState,
   poke,
   pokeNoun,
   request,
@@ -35,6 +36,7 @@ import { presence } from './presence';
 import { reel } from './reel';
 import type { PayloadOf } from './payloads';
 import { steward } from './steward';
+import { stretches } from './stretches';
 import {
   GUARDS,
   type GuardName,
@@ -61,6 +63,7 @@ export {
   presence,
   reel,
   steward,
+  stretches,
 };
 
 // Every request the client makes of a desk. The registry check enumerates
@@ -79,6 +82,7 @@ export const REGISTRY = {
   reel,
   base,
   buckets,
+  stretches,
 } as const;
 
 type Values<T> = T[keyof T];
@@ -114,6 +118,7 @@ const GUARD_FNS: Record<GuardName, () => boolean | null> = {
   deskSupportsTaskRuns: () => getDeskSupportsTaskRunsState(),
   deskSupportsStewardBots: () => getDeskSupportsStewardBotsState(),
   deskKeepsDiscoveryCursor: () => getDeskKeepsDiscoveryCursorState(),
+  deskSupportsStretches: () => getDeskSupportsStretchesState(),
 };
 
 // Refuses a guarded request before anything is sent once its capability is

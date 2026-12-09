@@ -95,3 +95,11 @@ export const STEWARD_BOTS_MIN_GROUPS_VERSION = '12.5.0';
 // their `since`. Must move in lockstep with desk/desk.docket-0's version if
 // the release number changes.
 export const DISCOVERY_CURSOR_MIN_GROUPS_VERSION = '12.6.0';
+
+// The first %groups release with %stretches, which keeps each group's
+// activity as stretches on the ship (docs/backend/desk/app/stretches.md).
+// Below it, the client groups workspace activity from its own posts. It must
+// name the release that actually ships %stretches. Guarded registry entries
+// name it as their `since`. Must move in lockstep with desk/desk.docket-0's
+// version if the release number changes.
+export const STRETCHES_MIN_GROUPS_VERSION = '12.6.0';
