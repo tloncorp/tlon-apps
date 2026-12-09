@@ -21,6 +21,8 @@ Substitute the observed locator and repeat for each input. Keep the
 returned markers. Use `{"name":"tlon-mark:<marker>"}` to select a marked
 input for `browser_login`. Use just the marker for `browser_secure_entry`.
 If a marker fails to match, inspect and mark the current inputs again.
+If Kernel reports `unsupported_field`, offer `browser_share` for the same
+session so the owner can enter that value directly. Keep it out of chat.
 
 ## Saved login or manual entry
 

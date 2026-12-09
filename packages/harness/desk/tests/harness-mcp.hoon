@@ -36,6 +36,9 @@
   %-  expect
   !>  ?&  (call-granted:ht list-login tools)
           !(call-granted:ht raw-login tools)
+          !(call-granted:ht ['a' 'call_mcp_tool' '{"server":"kernel-browser","name":"browser_session_live_view"}'] tools)
+          (call-granted:ht ['a' 'browser_share' '{}'] tools)
+          !(call-granted:ht ['a' 'browser_share' '{}'] ~[[%mcp 'other']])
           !(call-granted:ht raw-payment tools)
           !(call-granted:ht raw-wallet tools)
           (call-granted:ht ['a' 'browser_approve_login' '{}'] tools)
