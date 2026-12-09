@@ -1154,23 +1154,25 @@ check, the bot-to-bot run limit included) that is one plain paragraph
 reading as the command, after the bot's mention if any, gets `Send
 /owner-listen in a DM with me.` in the channel, in the same thread, whoever
 wrote it and whatever follows the command's name. It changes nothing and
-starts no turn. A post that would not have become a turn gets nothing, and a
-quoted, code or formatted one is the speaker's words, as any such post is.
+starts no turn. Any other post is handled as it would be without the
+command, and a quoted, code or formatted one is the speaker's words, as any
+such post is.
 
 - `/owner-listen all` changes nothing and replies `Global owner-listen: on.`
-  or `off.`, then, when channels are muted, `Muted channels:` and one
+  or `off.`, then, when channels are muted, `Off in:` and one
   `• <nest>` line each, sorted.
 - `/owner-listen all on` and `all off` set the switch and reply `Global
   owner-listen is now on.` or `off.`
-- `/owner-listen <nest>` changes nothing; `<nest> off` mutes the channel and
-  `<nest> on` unmutes it. Each replies with the channel's state:
-  `Owner-listen for <nest>: on (active).`, `off (channel is muted).` or
-  `off (global is off).`, and `<nest> on` while the switch is off replies
-  `Owner-listen for <nest>: off (global is off; channel mute cleared). Run
-  /owner-listen all on to enable it.`
-- A channel that neither the bot nor an owner hosts changes nothing and gets
-  `<nest> is not an owned channel (host is not the owner or bot).
-  Owner-listen only applies in owned channels.`
+- `/owner-listen <nest> off` mutes the channel and replies `Owner-listen is
+  off in <nest>.`, whatever the switch.
+- `/owner-listen <nest> on` unmutes the channel and replies `Owner-listen is
+  on in <nest>.` While the switch is off it changes nothing and replies
+  `Owner-listen is off for all channels. Send /owner-listen all on first.`
+- `/owner-listen <nest>` changes nothing and replies from the switch and the
+  muted list alone, for any nest, joined or not: `Owner-listen is off for all
+  channels.` while the switch is off, and otherwise `Owner-listen is off in
+  <nest>.` when the nest is muted and `Owner-listen is on in <nest>.` when it
+  is not.
 - The bare command, `dm` and any other text after the command get `Usage:
   /owner-listen <channel-nest|all> [on|off]`.
 - A change is a settings save of the switch or the muted list, with the same
@@ -1854,8 +1856,8 @@ What differs after the import:
 - OpenClaw heard the owner without a mention only in a group the owner or
   the bot hosts. Harness, with owner-listen on, hears the owner in every
   channel that is not muted, so the import mutes only the channels on
-  `ownerListenDisabledChannels`; the others can be muted through
-  `ownerListenMuted`. With `ownerListenEnabled` false the import turns
+  `ownerListenDisabledChannels`; the owner can mute the others with
+  `/owner-listen`. With `ownerListenEnabled` false the import turns
   owner-listen off, and no channel hears the owner through it.
 
 The script builds the whole policy from the one `harness/tlon` returns, adds
@@ -2371,20 +2373,20 @@ ship's work cancelled in that place only; a full queue in the owner's DM and
 a full adapter queue not holding it back; a channel open to everyone; a ship
 with access everywhere, one with no grant there or anywhere, and no ship or
 place; the command from ships that are not the owner; and a revoked ship's
-new request. For `/owner-listen` it covers the switch read and set, owned
-channels muted, listed and unmuted, a channel unmuted while the switch is
-off, a channel no owner hosts, text outside its grammar, and the command from
+new request. For `/owner-listen` it covers the switch read and set,
+channels muted, listed and unmuted whoever hosts them, a channel turned on
+while the switch is off, text outside its grammar, and the command from
 ships that are not the owner, and a channel's heard `/owner-listen` getting
 the pointer to the DM while an unheard one gets nothing and a quoted one is
 admitted as a turn, and
 `desk/tests-integration/harness-tlon-bot-author.hoon` a bot's channel
 `/owner-listen` getting the pointer within the bot-to-bot run limit and none
 past it; `desk/tests/harness-tlon-approval.hoon` covers
-its grammar and that a reply naming a nest holds no mention.
+its grammar, each reply, and that a reply naming a nest holds no mention.
 `tests-js/tlon-owner-listen-command-conformance.mjs` checks on the same three
-ships that the owner's unmentioned post in a channel it hosts is not heard
+ships that the owner's unmentioned post in a channel is not heard
 after `/owner-listen all off` and is after `all on`, and that `<nest> off`
-mutes that channel while another the owner hosts still hears it, and that
+mutes that channel while another still hears it, and that
 the owner's mentioned `/owner-listen all off` in the channel gets the pointer
 there and nothing else before the answer to its next mention, changes
 nothing and starts no turn.
