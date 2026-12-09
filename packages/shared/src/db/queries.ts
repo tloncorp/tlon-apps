@@ -7207,7 +7207,7 @@ export const getThreadUnreadsByChannel = createReadQuery(
   ['threadUnreads']
 );
 
-/** Posts sent in a group's channels since `since`, with authors, oldest first. */
+/** Posts sent in a group's joined channels since `since`, with authors, oldest first. */
 export const getWorkspaceActivityPosts = createReadQuery(
   'getWorkspaceActivityPosts',
   async (
@@ -7215,7 +7215,10 @@ export const getWorkspaceActivityPosts = createReadQuery(
     ctx: QueryCtx
   ) => {
     const channels = await ctx.db.query.channels.findMany({
-      where: eq($channels.groupId, groupId),
+      where: and(
+        eq($channels.groupId, groupId),
+        eq($channels.currentUserIsMember, true)
+      ),
       columns: { id: true },
     });
     if (!channels.length) {
@@ -7236,12 +7239,15 @@ export const getWorkspaceActivityPosts = createReadQuery(
   ['posts', 'channels']
 );
 
-/** A group's channel and thread unread rows, for tinting its activity. */
+/** A group's joined channel and thread unread rows, for tinting its activity. */
 export const getWorkspaceUnreads = createReadQuery(
   'getWorkspaceUnreads',
   async ({ groupId }: { groupId: string }, ctx: QueryCtx) => {
     const channels = await ctx.db.query.channels.findMany({
-      where: eq($channels.groupId, groupId),
+      where: and(
+        eq($channels.groupId, groupId),
+        eq($channels.currentUserIsMember, true)
+      ),
       columns: { id: true },
     });
     const channelIds = channels.map((channel) => channel.id);

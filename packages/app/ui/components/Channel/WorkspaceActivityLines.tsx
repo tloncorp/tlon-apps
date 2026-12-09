@@ -88,21 +88,23 @@ export function useWorkspaceActivityLines(
 }
 
 /**
- * The time lines are judged at. It moves when a busy row is due to close, so
- * its line appears without waiting for the next post.
+ * The time lines are judged at. It moves each time a busy row is due to close,
+ * so every line appears without waiting for the next post.
  */
 function useLineClock(rows: Row[], mainChatId: string) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const current = Date.now();
-    setNow(current);
-    const nextClose = rows.reduce(
+    const pending = rows.filter(
+      (row) => row.channelId !== mainChatId && logic.isLineWorthy(row)
+    );
+    if (pending.some((row) => row.closesAt > now && row.closesAt <= current)) {
+      setNow(current);
+      return;
+    }
+    const nextClose = pending.reduce(
       (soonest, row) =>
-        row.channelId !== mainChatId &&
-        row.closesAt > current &&
-        logic.isLineWorthy(row)
-          ? Math.min(soonest, row.closesAt)
-          : soonest,
+        row.closesAt > current ? Math.min(soonest, row.closesAt) : soonest,
       Infinity
     );
     if (nextClose === Infinity) {
@@ -113,7 +115,7 @@ function useLineClock(rows: Row[], mainChatId: string) {
       nextClose - current + 1000
     );
     return () => clearTimeout(timer);
-  }, [mainChatId, rows]);
+  }, [mainChatId, now, rows]);
   return now;
 }
 

@@ -179,8 +179,8 @@ export function getWorkspaceActivityLines(
 
 /**
  * Places lines among a chat's posts. Each line goes before the first post sent
- * after it appeared; lines newer than every post come back as `trailing`.
- * `posts` may be in either order.
+ * after it appeared; lines newer than every post, or every line when the chat
+ * has no posts, come back as `trailing`. `posts` may be in either order.
  */
 export function placeWorkspaceActivityLines(
   lines: WorkspaceActivityRow[],
@@ -191,8 +191,11 @@ export function placeWorkspaceActivityLines(
 } {
   const ascending = [...posts].sort((a, b) => a.sentAt - b.sentAt);
   const beforePost = new Map<string, WorkspaceActivityRow[]>();
+  if (!ascending.length) {
+    return { beforePost, trailing: [...lines] };
+  }
   const trailing: WorkspaceActivityRow[] = [];
-  const oldest = ascending[0]?.sentAt ?? Infinity;
+  const oldest = ascending[0].sentAt;
   for (const line of lines) {
     // A line older than the loaded posts belongs to history not on screen.
     if (line.closesAt < oldest) {

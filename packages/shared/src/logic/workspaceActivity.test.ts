@@ -186,6 +186,12 @@ describe('placeWorkspaceActivityLines', () => {
     expect(placed.beforePost.size).toBe(0);
     expect(placed.trailing).toEqual([]);
   });
+
+  test('every line trails an empty chat', () => {
+    const placed = placeWorkspaceActivityLines([line], []);
+    expect(placed.beforePost.size).toBe(0);
+    expect(placed.trailing).toEqual([line]);
+  });
 });
 
 describe('postMentions', () => {
