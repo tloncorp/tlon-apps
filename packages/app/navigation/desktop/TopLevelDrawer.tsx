@@ -10,7 +10,7 @@ import { useCallback, useRef, useState } from 'react';
 import { getVariableValue, useTheme } from 'tamagui';
 
 import { GlobalSearch } from '../../features/chat-list/GlobalSearch';
-import { useBotDmTab } from '../../hooks/useBotDmTab';
+import { ensureBotDmChannel, useBotDmTab } from '../../hooks/useBotDmTab';
 import useBrowserNotifications from '../../hooks/useBrowserNotifications';
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import {
@@ -127,11 +127,12 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
             sigilContactId={botContact?.id}
             isActive={isBotDmActive}
             hasUnreads={botDmHasUnread}
-            onPress={() => {
+            onPress={async () => {
               if (!isBotDmActive) {
                 trackTopLevelTabSelection('BotChat');
               }
               saveHomeState();
+              await ensureBotDmChannel(botDm.channelId);
               props.navigation.navigate(
                 getDesktopChannelRoute('Messages', botDm.channelId)
               );

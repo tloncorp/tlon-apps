@@ -1,9 +1,13 @@
 import { getBotUserIdForUser, getCurrentUserIsHosted } from '@tloncorp/api';
+import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
+import * as store from '@tloncorp/shared/store';
 import { Platform } from 'react-native';
 
 import { useShipHasHostedBot } from '../utils/botSettings';
 import { useCurrentUserId } from './useCurrentUser';
+
+const logger = createDevLogger('useBotDmTab', false);
 
 export type BotDmTab =
   | { enabled: false; isLoading: boolean }
@@ -38,4 +42,18 @@ export function useBotDmTab(): BotDmTab {
   }
 
   return { enabled: true, isLoading: false, channelId };
+}
+
+/**
+ * Gives the bot DM a row before the user opens it. Leave chat deletes the row,
+ * but the entry points stay while the ship trusts the bot, and ChannelScreen
+ * renders nothing without one. Like opening any other DM, this creates a
+ * pending row when there is none.
+ */
+export async function ensureBotDmChannel(channelId: string) {
+  try {
+    await store.upsertDmChannel({ participants: [channelId] });
+  } catch (error) {
+    logger.trackError('Failed to create the bot DM channel', error);
+  }
 }

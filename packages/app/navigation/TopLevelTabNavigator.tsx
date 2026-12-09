@@ -12,7 +12,7 @@ import ChannelScreen from '../features/top/ChannelScreen';
 import ChatListScreen from '../features/top/ChatListScreen';
 import { useAgentOnboardingLandingConsumer } from '../features/top/useAgentOnboardingLandingConsumer';
 import { useAgentOnboardingInviteConsumer } from '../features/top/useAgentOnboardingInviteConsumer';
-import { useBotDmTab } from '../hooks/useBotDmTab';
+import { ensureBotDmChannel, useBotDmTab } from '../hooks/useBotDmTab';
 import { useUnseenActivityCount } from '../hooks/useTabBarPins';
 import { NavBar, NavIcon } from '../ui/components/NavBar';
 import { useContact } from '../ui/contexts/appDataContext';
@@ -77,7 +77,12 @@ function ReactTopLevelTabBar({ state, navigation }: BottomTabBarProps) {
           sigilContactId={botContact?.id}
           isActive={activeRouteName === 'BotChat'}
           hasUnreads={botDmHasUnread}
-          onPress={() => pressTab('BotChat')}
+          onPress={async () => {
+            if (botDm.enabled) {
+              await ensureBotDmChannel(botDm.channelId);
+            }
+            pressTab('BotChat');
+          }}
         />
       )}
       <NavIcon
