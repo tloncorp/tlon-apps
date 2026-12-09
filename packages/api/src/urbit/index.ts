@@ -35,6 +35,7 @@ export * from './lanyard';
 export * from './metagrab';
 export * from './meta';
 export * from './presence';
+export * from './stretches';
 export * from './stewardAutomation';
 export * from './stewardGateway';
 export * from './lens';
