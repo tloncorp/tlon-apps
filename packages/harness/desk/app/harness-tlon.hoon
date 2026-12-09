@@ -76,8 +76,11 @@
       ::  A saved timestamp is not evidence of a surviving Behn subscription.
       ::  Maintenance gets fresh local deadlines, and boot runs on a next-tick
       ::  wake so no peer agent is scried while a desk upgrade is still loading.
+      ::  An upgrade from before the owner-listen setting also mutes, at boot,
+      ::  the channels another ship hosts.
       =/  done  schedule-local:retire-uploads:reset-wake:engine
-      =.  done  (emit:done [%pass /boot %arvo %b %wait +(now.bowl)])
+      =/  =wire  ?:((upgraded:migration old) /boot/foreign /boot)
+      =.  done  (emit:done [%pass wire %arvo %b %wait +(now.bowl)])
       [(flop cards.done) state.done]
     [cards this]
   ++  on-poke
@@ -226,8 +229,9 @@
       =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
       =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
       [cards this]
-    ?:  &(?=([%boot ~] wire) ?=([%behn %wake *] sign))
+    ?:  &(?=([%boot ?(~ [%foreign ~])] wire) ?=([%behn %wake *] sign))
       =.  state  initialize-owner:cor
+      =?  state  ?=([%boot %foreign ~] wire)  mute-foreign:cor
       =^  cards  state  abet:boot:refresh-peers:cor
       [cards this]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
@@ -259,6 +263,22 @@
   =.  policy  policy(owner explicit.seeded)
   ?~  owner.policy  state
   state(cuts (~(put by cuts) u.owner.policy now.bowl))
+::  +mute-foreign: mute each joined channel that neither the bot nor an
+::  owner hosts
+::
+::    Before the owner-listen setting the owner was heard unmentioned only
+::    in a channel the bot or an owner hosts, so an upgraded bot keeps the
+::    owner unheard in the others. A channel joined later is not muted.
+::
+++  mute-foreign
+  ^+  state
+  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  state
+  =/  joined=v-channels:v9:dv
+    .^(v-channels:v9:dv %gx /(scot %p our.bowl)/channels/(scot %da now.bowl)/v4/v-channels/noun)
+  =/  foreign=(list nest:dv)
+    %+  skip  ~(tap in ~(key by joined))
+    |=(=nest:dv |(=(our.bowl ship.nest) (actor-owner ship.nest)))
+  state(muted.policy (~(gas in muted.policy) foreign))
 ::  +abet: schedule maintenance and return the cards in dispatch order
 ::
 ++  abet

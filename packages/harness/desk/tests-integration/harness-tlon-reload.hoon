@@ -1,6 +1,6 @@
 ::  Opt-in: -test /=harness=/tests-integration/harness-tlon-reload
 ::  Keep full-agent construction out of the default 2 GB loom unit suite.
-/-  t=harness-tlon, hh=harness-hand
+/-  t=harness-tlon, hh=harness-hand, dv=channels-ver
 /+  *test-agent, migrate=harness-tlon-migrate
 /=  adapter  /app/harness-tlon
 /=  up  /tests/harness-upgrade
@@ -309,5 +309,56 @@
   ;<  ~  bind:m  (set-bowl %*(. *bowl our (add parent (bex 32)), src (add parent (bex 32)), now now))
   ;<  ~  bind:m  forbid
   ;<  moon-caz=(list card)  bind:m  (do-load adapter `!>(unowned:up))
-  (ex-equal !>((lien moon-caz |=(c=card =(c boot-card)))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lien moon-caz |=(c=card =(c boot-card)))) !>(&))
+  ::  on-load of a state from before 10 defers its channel mutes to boot.
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
+  ;<  ~  bind:m  forbid
+  ;<  nine-caz=(list card)  bind:m  (do-load adapter `!>(*state-9:migrate))
+  =/  foreign-card=card  [%pass /boot/foreign %arvo %b %wait +(now)]
+  (ex-equal !>((lien nine-caz |=(c=card =(c foreign-card)))) !>(&))
+::  The bot ~zod has joined a channel it hosts, one its owner ~nec hosts and
+::  one ~bus hosts. Boot answers %channels' joined channels and %.n to
+::  everything else.
+::
+++  joined
+  ^-  (list nest:dv)
+  ~[[%chat ~zod %mine] [%chat ~nec %home] [%chat ~bus %away]]
+++  muted-at-boot
+  |=  [=wire saved=(unit vase)]
+  =/  m  (mare ,(set nest:dv))
+  ^-  form:m
+  =/  now=@da  ~2026.9.6
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gu @ %channels @ %$ ~] path)  `!>(&)
+    ?:  ?=([%gx @ %channels @ %v4 %v-channels %noun ~] path)
+      `!>(`v-channels:v9:dv`(malt (turn joined |=(=nest:dv [nest *v-channel:v9:dv]))))
+    `!>(|)
+  ;<  *  bind:m  ?~(saved (do-init %harness-tlon adapter) (do-load adapter saved))
+  ;<  *  bind:m  (do-arvo wire [%behn %wake ~])
+  ;<  =vase  bind:m  get-save
+  (pure:m muted.policy:!<(state-10:t vase))
+::  An upgrade from before state 10 mutes, at boot, each joined channel that
+::  neither the bot nor an owner hosts, besides the channels whose own rule
+::  kept the owner out. A fresh install and a load of state 10 mute nothing.
+::
+++  test-an-upgrade-mutes-the-channels-another-ship-hosts-and-nothing-else-does
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  old  *state-9:migrate
+  =.  old  old(owner-initialized 1, enabled.policy |, owner.policy `~nec)
+  =.  channels.policy.old  (my ~[[[%chat ~zod %quiet] [%mentions |]]])
+  ;<  upgraded=(set nest:dv)  bind:m  (muted-at-boot /boot/foreign `!>(old))
+  ;<  ~  bind:m
+    (ex-equal !>(upgraded) !>((silt `(list nest:dv)`~[[%chat ~bus %away] [%chat ~zod %quiet]])))
+  ;<  fresh=(set nest:dv)  bind:m  (muted-at-boot /boot ~)
+  ;<  ~  bind:m  (ex-equal !>(fresh) !>(`(set nest:dv)`~))
+  =/  ten  *state-10:t
+  =.  ten  ten(owner-initialized 1, policy [| `~nec ~ %mentions ~ ~ ~ ~ & ~])
+  ;<  loaded=(set nest:dv)  bind:m  (muted-at-boot /boot `!>(ten))
+  (ex-equal !>(loaded) !>(`(set nest:dv)`~))
 --

@@ -377,6 +377,15 @@
     trusted.policy  (~(run by trusted.policy.loaded) drop)
     lanes  (~(run by lanes.loaded) |=(=lane lane(tools (drop tools.lane))))
   ==
+::  +upgraded: whether .old is from before state 10, whose upgrade the hand
+::  completes at boot by muting the channels another ship hosts
+::
+++  upgraded
+  |=  old=vase
+  ^-  ?
+  ?>  ?=(^ q.old)
+  !=(%10 -.q.old)
+::
 ++  load-saved
   |=  old=vase
   ^-  state-10
@@ -540,7 +549,9 @@
 ::  default of %mentions, and a default of %all hears everyone, so the
 ::  switch is on unless the default is %off. A channel whose own rule is
 ::  %mentions or %off, which kept the owner rule out of it, is muted. A rule
-::  written later mutes nothing.
+::  written later mutes nothing. The owner rule also applied only where the
+::  bot or an owner hosts the channel; the hand mutes the other channels at
+::  boot, when it can read which it has joined.
 ::
 ++  nine-to-ten
   |=  old=state-9
