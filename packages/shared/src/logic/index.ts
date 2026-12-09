@@ -17,6 +17,7 @@ export * from './projectWorkspace';
 export * from './workspaceActivity';
 export * from './tabBarPins';
 export * from './discoveryCursorSupport';
+export * from './stretchesSupport';
 export * from './notesActivitySupport';
 export * from './notesPublish';
 export * from './notesPermissionsCompat';

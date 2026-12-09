@@ -25,6 +25,7 @@ import {
   deskVersionSupportsTaskRuns,
   deskVersionSupportsStewardBots,
   deskVersionKeepsDiscoveryCursor,
+  deskVersionSupportsStretches,
   activityVersionSupportsReactions,
   classifyDeskVersion,
 } from '../../logic';
@@ -694,6 +695,9 @@ export const syncAppInfo = async (
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(appInfo?.groupsVersion)
   );
+  api.setDeskSupportsStretches(
+    deskVersionSupportsStretches(appInfo?.groupsVersion)
+  );
   // Awaited so the App Info screen and the notes-search gate see it promptly.
   // The capability flags don't depend on it landing: what protects those is
   // the in-memory version recorded above.
@@ -741,6 +745,7 @@ export const syncReactionSupport = async () => {
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(groupsVersion)
   );
+  api.setDeskSupportsStretches(deskVersionSupportsStretches(groupsVersion));
 };
 
 export const syncVolumeSettings = async (ctx?: SyncCtx) => {
@@ -1311,6 +1316,16 @@ export const syncLensRuns = async (ctx?: SyncCtx) => {
     await db.insertContextLensRuns(runs);
   }
 };
+
+export async function handleStretchesEvent(
+  event: api.StretchesEvent,
+  ctx: QueryCtx
+) {
+  if (event.type !== 'item') {
+    return;
+  }
+  await db.upsertWorkspaceActivityItems([event.item], ctx);
+}
 
 async function handleLanyardUpdate(update: api.LanyardUpdate) {
   logger.log('received lanyard update', update.type);
@@ -3226,6 +3241,12 @@ export const setupLowPrioritySubscriptions = async (ctx?: SyncCtx) => {
       api.subscribeToLanyardUpdates(handleLanyardUpdate),
       api.subscribeToSettings(createHandler(handleSettingsUpdate)),
       lensSubscription,
+      // Only desks that run %stretches: watching it elsewhere is nacked.
+      // Screens fetch what they show when they open, so a desk upgraded
+      // mid-session only misses live updates until the next start.
+      api.getDeskSupportsStretchesState()
+        ? api.subscribeToStretches(createHandler(handleStretchesEvent))
+        : null,
     ]);
 
     // Backfill, not subscription. Callers read this function's result as

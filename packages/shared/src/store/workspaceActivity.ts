@@ -1,5 +1,8 @@
+import * as api from '@tloncorp/api';
+
 import * as db from '../db';
 import * as logic from '../logic';
+import { SyncPriority, syncQueue } from './syncQueue';
 
 interface Loaded {
   since: number;
@@ -36,7 +39,7 @@ function rowsStillMatch(
 ) {
   const byId = new Map(previews.map((preview) => [preview.id, preview]));
   const shown = grouping.rows.every((row) => {
-    const newest = row.posts[row.posts.length - 1];
+    const newest = row.newest;
     const preview = byId.get(newest.id);
     return (
       !!preview &&
@@ -46,7 +49,7 @@ function rowsStillMatch(
   });
   const heldMentions = grouping.rows
     .filter((row) => row.isMention)
-    .map((row) => row.posts[0].id)
+    .map((row) => row.firstPostId)
     .sort();
   return shown && heldMentions.join('\n') === mentionIds.join('\n');
 }
@@ -80,9 +83,7 @@ export async function loadWorkspaceActivity({
     since,
     upTo: held?.latestSentAt ?? 0,
     currentUserId,
-    previewIds:
-      held?.grouping.rows.map((row) => row.posts[row.posts.length - 1].id) ??
-      [],
+    previewIds: held?.grouping.rows.map((row) => row.newest.id) ?? [],
   });
   const channelIds = summary.channelIds.join(',');
   // Rows that still hold for every post up to the last read.
@@ -133,4 +134,59 @@ export async function loadWorkspaceActivity({
     grouping,
   });
   return grouping.newestFirst;
+}
+
+// The rest reads a group's activity from %stretches, on desks that run it.
+// Items go to the database, and screens read them back from there.
+
+/** How many of a group's newest items its Activity screen loads at first. */
+export const STRETCHES_PAGE_SIZE = 100;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A group's newest items and its open stretches. */
+export async function syncWorkspaceActivity(groupId: string) {
+  const now = Date.now();
+  const [feed, open] = await syncQueue.add(
+    'syncWorkspaceActivity',
+    { priority: SyncPriority.Medium },
+    () =>
+      Promise.all([
+        api.getStretchesFeed(groupId, {
+          count: STRETCHES_PAGE_SIZE,
+          before: now + DAY_MS,
+        }),
+        api.getOpenStretches(groupId),
+      ])
+  );
+  await db.upsertWorkspaceActivityItems(feed);
+  await db.replaceOpenWorkspaceActivity({ groupId, now, items: open });
+}
+
+/** The page of items filed before `before`. Resolves to how many came back. */
+export async function syncOlderWorkspaceActivity(
+  groupId: string,
+  before: number
+) {
+  const page = await syncQueue.add(
+    'syncOlderWorkspaceActivity',
+    { priority: SyncPriority.Medium },
+    () => api.getStretchesFeed(groupId, { count: STRETCHES_PAGE_SIZE, before })
+  );
+  await db.upsertWorkspaceActivityItems(page);
+  return page.length;
+}
+
+/** The items filed while the main chat's loaded history was written. */
+export async function syncWorkspaceActivityRange(
+  groupId: string,
+  from: number,
+  to: number
+) {
+  const items = await syncQueue.add(
+    'syncWorkspaceActivityRange',
+    { priority: SyncPriority.Low },
+    () => api.getStretchesRange(groupId, { from, to })
+  );
+  await db.upsertWorkspaceActivityItems(items);
 }

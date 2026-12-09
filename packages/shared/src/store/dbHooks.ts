@@ -13,7 +13,11 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as db from '../db';
 import { GroupedChats } from '../db/types';
 import * as logic from '../logic';
-import { loadWorkspaceActivity } from './workspaceActivity';
+import { createDevLogger } from '../debug';
+import {
+  loadWorkspaceActivity,
+  syncWorkspaceActivity,
+} from './workspaceActivity';
 import {
   type UnseenActivityExclusions,
   countUnseenActivity,
@@ -627,20 +631,54 @@ export const useGroupUnread = ({ groupId }: { groupId: string }) => {
 export const WORKSPACE_ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
-/** A workspace's activity rows over the last week, newest first. */
+const activityLogger = createDevLogger('workspaceActivity', false);
+
+/** Whether this ship runs %stretches, once sync start has said. */
+export const useDeskSupportsStretches = () =>
+  useSyncExternalStore(
+    api.onDeskSupportsStretchesChange,
+    api.getDeskSupportsStretchesState
+  ) === true;
+
+/**
+ * A workspace's activity rows, newest first. On a desk that runs %stretches
+ * they come from the ship, which keeps them for good; otherwise the app
+ * groups the last week of posts it has itself.
+ */
 export const useWorkspaceActivity = (groupId?: string | null) => {
-  const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivitySummary);
+  const fromShip = useDeskSupportsStretches();
+  const localKey = useKeyFromQueryDeps(db.getWorkspaceActivitySummary);
+  const shipKey = useKeyFromQueryDeps(db.getWorkspaceActivityItems);
   const currentUserId = api.getCurrentUserId();
   // Rounded to the hour so the query key holds still between renders.
   const since =
     Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS;
-  const { data } = useQuery({
-    enabled: !!groupId,
-    queryKey: ['workspaceActivity', depsKey, groupId, since, currentUserId],
+  const local = useQuery({
+    enabled: !!groupId && !fromShip,
+    queryKey: ['workspaceActivity', localKey, groupId, since, currentUserId],
     queryFn: () =>
       loadWorkspaceActivity({ groupId: groupId ?? '', since, currentUserId }),
   });
-  return data ?? noWorkspaceActivity;
+
+  useEffect(() => {
+    if (!groupId || !fromShip) {
+      return;
+    }
+    syncWorkspaceActivity(groupId).catch((error) =>
+      activityLogger.trackError('workspace activity: sync failed', { error })
+    );
+  }, [fromShip, groupId]);
+
+  const ship = useQuery({
+    enabled: !!groupId && fromShip,
+    queryKey: ['workspaceActivityItems', shipKey, groupId],
+    queryFn: async () =>
+      (await db.getWorkspaceActivityItems({ groupId: groupId ?? '' }))
+        .map(logic.rowFromStretchItem)
+        .sort((a, b) => b.lastAt - a.lastAt),
+  });
+
+  return (fromShip ? ship.data : local.data) ?? noWorkspaceActivity;
 };
 
 const noWorkspaceActivity: logic.WorkspaceActivityRow[] = [];
