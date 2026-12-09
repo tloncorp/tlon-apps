@@ -13,6 +13,7 @@ import {
   tabShowsWorkspace,
   withFadeInTop,
   isActivityBackTarget,
+  isWorkspaceActivityBackTarget,
   isPinnedTabHost,
   withFocusedTabParams,
 } from './routeHelpers';
@@ -303,6 +304,23 @@ describe('isActivityBackTarget', () => {
   test('rejects unrelated routes and malformed state', () => {
     expect(isActivityBackTarget({ name: 'Channel' })).toBe(false);
     expect(isActivityBackTarget(null)).toBe(false);
+  });
+});
+
+describe('isWorkspaceActivityBackTarget', () => {
+  test('recognizes a workspace Activity route', () => {
+    expect(
+      isWorkspaceActivityBackTarget({
+        name: 'WorkspaceActivity',
+        params: { groupId: '~zod/test' },
+      })
+    ).toBe(true);
+  });
+
+  test('rejects global Activity and other routes', () => {
+    expect(isWorkspaceActivityBackTarget({ name: 'Activity' })).toBe(false);
+    expect(isWorkspaceActivityBackTarget({ name: 'Channel' })).toBe(false);
+    expect(isWorkspaceActivityBackTarget(null)).toBe(false);
   });
 });
 

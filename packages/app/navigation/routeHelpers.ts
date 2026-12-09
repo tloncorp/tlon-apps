@@ -150,6 +150,18 @@ type NestedRouteLike = {
 };
 
 /**
+ * Return whether a Post's preceding root route is a workspace's Activity
+ * screen, which back returns to by popping the Post.
+ */
+export function isWorkspaceActivityBackTarget(route: unknown): boolean {
+  return (
+    typeof route === 'object' &&
+    route !== null &&
+    (route as NestedRouteLike).name === 'WorkspaceActivity'
+  );
+}
+
+/**
  * Return whether a Post's preceding root route represents Activity.
  *
  * Narrow layouts keep Activity inside the `MainTabs` route, while desktop

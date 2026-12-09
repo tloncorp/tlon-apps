@@ -27,6 +27,7 @@ import {
   getDesktopGroupInviteRoute,
   getDesktopPostRoute,
   isActivityBackTarget,
+  isWorkspaceActivityBackTarget,
   screenNameFromChannelId,
   tabShowsWorkspace,
   withFocusedTabParams,
@@ -396,6 +397,11 @@ export function useNavigateBackFromPost() {
       const previousRouteParams = previousRoute?.params as
         | { channelId?: string }
         | undefined;
+      if (isWorkspaceActivityBackTarget(previousRoute)) {
+        // Opened from a workspace's activity list: return to it as left.
+        navigation.goBack();
+        return;
+      }
       const lastScreenWasActivity = isActivityBackTarget(previousRoute);
       // @ts-expect-error - ChannelRoot is fine here.
       const lastScreenWasChannel = previousRoute?.name === 'ChannelRoot';
