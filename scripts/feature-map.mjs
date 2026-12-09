@@ -15,8 +15,9 @@
 //            build and a newer one: the work list for bringing the map up to it
 //   next     print the tag of a store build newer than the recorded one, if
 //            there is one
-//   publish  write the copy bots read from the map; with --app, first record
-//            that the map now describes that build
+//   publish  write the copies bots read: OpenClaw's from the map, and the
+//            whole guide as the Harness desk holds it; with --app, first
+//            record that the map now describes that build
 //
 // See docs/feature-map/README.md for the entry format and the release steps.
 import { execFileSync } from 'node:child_process';
@@ -27,6 +28,23 @@ import { fileURLToPath } from 'node:url';
 export const MAP_DIR = 'docs/feature-map';
 export const SKILL_DIR = 'packages/openclaw/skills/tlon-product-guide';
 export const PUBLISHED_DIR = `${SKILL_DIR}/references`;
+// The Harness desk ships the whole guide, which read_skill reads from Clay.
+// `publish` writes that copy from SKILL_DIR. The guide's catalog description
+// is a constant in HARNESS_GUIDE_LIB, which the tests compare with SKILL.md's.
+export const HARNESS_GUIDE_DIR =
+  'packages/harness/desk/skills/tlon-product-guide';
+export const HARNESS_GUIDE_LIB =
+  'packages/harness/desk/lib/harness-tlon-guide.hoon';
+const GUIDE_NAME = 'tlon-product-guide';
+// The most a Harness skill's description may hold.
+const DESCRIPTION_LIMIT = 1024;
+// Put before the entry skill's text on Harness: the guide names its files by
+// path, and the `tlon` skill and its CLI, which there are read_skill names
+// and a tool.
+const HARNESS_ADAPTER =
+  `Each file this guide names is read with read_skill: call it with "${GUIDE_NAME}/" ` +
+  `followed by the file's path, for example "${GUIDE_NAME}/references/index.md". ` +
+  'Where the guide says to use the `tlon` skill and its CLI, use the `tlon` tool.';
 const IGNORE_FILE = `${MAP_DIR}/surface-ignore.txt`;
 const FLAG_WORDS_FILE = `${MAP_DIR}/flag-words.txt`;
 const QUESTIONS_DIR = `${MAP_DIR}/questions`;
@@ -660,7 +678,92 @@ export function publishedFiles(mapFiles, flagsOn) {
 }
 
 /**
- * Write the copy bots read. With `app`, the map is first checked against that
+ * The longest run of whole leading sentences that fits in `limit` bytes, so a
+ * catalog keeps the description's own opening rather than a cut-off clause,
+ * and the sentences left out.
+ */
+export function fitDescription(text, limit = DESCRIPTION_LIMIT) {
+  const sentences = text
+    .match(/[^.!?]+[.!?]+(\s+|$)/g)
+    ?.map((s) => s.trim()) ?? [text];
+  const kept = [];
+  let i = 0;
+  for (; i < sentences.length; i++) {
+    if (Buffer.byteLength([...kept, sentences[i]].join(' ')) > limit) break;
+    kept.push(sentences[i]);
+  }
+  return { description: kept.join(' '), trimmed: sentences.slice(i) };
+}
+
+/** SKILL.md's one-line `description` and the text after its header. */
+export function skillParts(text) {
+  const header = /^---\n([\s\S]*?)\n---\n?/.exec(text);
+  if (!header) throw new Error(`${GUIDE_NAME}'s SKILL.md has no header`);
+  const line = /^description: (.*)$/m.exec(header[1]);
+  if (!line || /^["'|>]/.test(line[1])) {
+    throw new Error(
+      `${GUIDE_NAME}'s SKILL.md needs a plain one-line description`
+    );
+  }
+  return { description: line[1], body: text.slice(header[0].length) };
+}
+
+/**
+ * The guide as the Harness desk holds it, from the guide's files (path
+ * relative to its directory → text). Clay names a file by lowercase terms and
+ * a mark, and the desk has a mark for `txt`, not `md`: SKILL.md becomes
+ * skill.txt, given the Harness adapter and whatever its description had no
+ * room for in the catalog, and every other `<path>.md` becomes `<path>.txt`.
+ */
+export function harnessGuide(files) {
+  const out = new Map();
+  const term = /^[a-z][a-z0-9-]*$/;
+  for (const [file, text] of [...files].sort(([a], [b]) =>
+    a.localeCompare(b)
+  )) {
+    if (file === 'SKILL.md') {
+      const { description, body } = skillParts(text);
+      const { trimmed } = fitDescription(description);
+      const parts = [
+        HARNESS_ADAPTER,
+        trimmed.length ? `Also use this guide for: ${trimmed.join(' ')}` : '',
+        body.trim(),
+      ];
+      out.set('skill.txt', `${parts.filter(Boolean).join('\n\n')}\n`);
+      continue;
+    }
+    const segments = file.replace(/\.md$/, '').split('/');
+    if (!file.endsWith('.md') || !segments.every((part) => term.test(part))) {
+      throw new Error(
+        `${file}: the Harness desk can only hold a guide file named in ` +
+          'lowercase letters, digits and hyphens, ending .md'
+      );
+    }
+    out.set(`${segments.join('/')}.txt`, text);
+  }
+  return out;
+}
+
+/** Every file under `dir`, by its path relative to `dir`. */
+function readTree(dir) {
+  const files = new Map();
+  for (const entry of fs.readdirSync(dir, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (!entry.isFile()) continue;
+    const full = path.join(entry.parentPath, entry.name);
+    files.set(
+      path.relative(dir, full).split(path.sep).join('/'),
+      fs.readFileSync(full, 'utf8')
+    );
+  }
+  return files;
+}
+
+/**
+ * Write the copies bots read: OpenClaw's references from the map, then the
+ * Harness desk's copy of the whole guide. With `app`, the map is first checked against that
  * build and, if it holds, the build is recorded as the one the map describes.
  * Nothing is written unless the map passes its check: a published copy that
  * quotes a label the build does not have is worse than a stale one.
@@ -706,6 +809,13 @@ export function publish(root, app) {
     fs.writeFileSync(path.join(outDir, name), renderPublished(file, entries));
   }
   fs.writeFileSync(path.join(outDir, INDEX_FILE), renderIndex(published));
+  const deskDir = path.join(root, HARNESS_GUIDE_DIR);
+  const deskFiles = harnessGuide(readTree(path.join(root, SKILL_DIR)));
+  fs.rmSync(deskDir, { recursive: true, force: true });
+  for (const [name, text] of deskFiles) {
+    fs.mkdirSync(path.dirname(path.join(deskDir, name)), { recursive: true });
+    fs.writeFileSync(path.join(deskDir, name), text);
+  }
   if (app) {
     fs.writeFileSync(
       path.join(root, RELEASE_FILE),
