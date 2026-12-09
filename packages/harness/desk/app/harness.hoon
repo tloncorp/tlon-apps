@@ -217,7 +217,7 @@
     :~  [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
         [%pass /eyre/connect %arvo %e %connect [~ /harness/runners] dap.bowl]
         [%pass /eyre/connect %arvo %e %connect [~ /harness-project] dap.bowl]
-        :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action
+        :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action-1
             !>(`action:h`[%peer-refresh ~])
         ==
         acp-open-card:wire-codec
@@ -266,7 +266,7 @@
     :_  this
     =/  base=(list card)
       ::  Refresh after reload, when the adapter can expose its updated trust.
-      :~  :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action
+      :~  :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action-1
               !>(`action:h`[%peer-refresh ~])
           ==
           [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
@@ -402,16 +402,19 @@
       ==
     ++  owner-action
       ?+  mark  (on-poke:def mark vase)
-          %harness-action
+          %harness-action-1
         ?>  =(src.bowl our.bowl)
         =/  action  !<(action:h vase)
         ?.  (dispatch-current:hc ~ action)  `this
         =^  cards  state  (handle-action:hc action)
         [cards this]
       ::
-          %noun
+      ::  A sender typed with the current action sends a vase that does not
+      ::  nest in the published one, even for a variant both carry alike, so
+      ::  the noun is read.
+          ?(%harness-action %noun)
         ?>  =(src.bowl our.bowl)
-        =/  action  ;;(action:h q.vase)
+        =/  action  (current-action:hc ;;(action-0:h q.vase))
         ?.  (dispatch-current:hc ~ action)  `this
         =^  cards  state  (handle-action:hc action)
         [cards this]
@@ -5164,6 +5167,23 @@
   =^  pumped  state  (hand-pump sid)
   [(weld observed pumped) state]
 ::
+::  A published action as the current one. A settings record with model
+::  settings requires zero data retention when they did; one without keeps
+::  the conversation's own setting, and a new conversation's is off.
+::
+++  current-action
+  |=  action=action-0:h
+  ^-  action:h
+  ?+    -.action  action
+      %new  action(config (settings-6-to-7:storage config.action))
+      %new-with-suffix  action(config (settings-6-to-7:storage config.action))
+  ::
+      %config
+    =/  config  (settings-6-to-7:storage config.action)
+    =/  session  (~(get by sessions) sid.action)
+    =?  zdr.config  ?=(~ model.config)  ?~(session | (own-zdr log.u.session))
+    action(config config)
+  ==
 ::  Native commands converge here, including commands decoded from ACP.
 ::  Changes to a session and its runtime bookkeeping commit in one Gall event.
 ++  handle-action

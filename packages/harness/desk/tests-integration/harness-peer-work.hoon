@@ -117,7 +117,7 @@
   =.  serving.saved  (my ~[['peer--~nec' ~[[~nec 0v1]]]])
   ;<  ~  bind:m  (boot saved ~zod ~zod t0)
   ;<  caz=(list card)  bind:m
-    (do-poke %harness-action !>(`action:h`[%config 'peer--~nec' (pin:hl cfg)]))
+    (do-poke %harness-action-1 !>(`action:h`[%config 'peer--~nec' (pin:hl cfg)]))
   ::  The failure answers poked back to the peer, among the other cards.
   =/  replies
     %+  murn  caz
@@ -869,7 +869,7 @@
   =.  serving.s  (my ~[[sid ~[[src 0v1]]]])
   ;<  ~  bind:m  (trust-boot s ~zod owner)
   ;<  caz=(list card)  bind:m
-    ?.  local  (do-poke %harness-action !>(`action:h`[%config sid (pin:hl cfg)]))
+    ?.  local  (do-poke %harness-action-1 !>(`action:h`[%config sid (pin:hl cfg)]))
     (do-poke %harness-action !>(`action:h`[%send sid 'Continue.']))
   =/  bodies  (llm-bodies caz)
   ;<  ~  bind:m  (ex-equal !>([src (lent bodies)]) !>([src 1]))

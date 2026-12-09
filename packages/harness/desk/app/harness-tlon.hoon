@@ -965,7 +965,7 @@
 ++  head
   |=  [wire=wire act=action:h]
   ^+  cor
-  (emit [%pass wire %agent [our.bowl %harness] %poke %harness-action !>(act)])
+  (emit [%pass wire %agent [our.bowl %harness] %poke %harness-action-1 !>(act)])
 ::
 ++  hand
   |=  [phase=term id=@uv act=action:hh]

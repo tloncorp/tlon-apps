@@ -458,22 +458,9 @@
   ^-  action:h
   =,  dejs:format
   =/  duration  (cu |=(seconds=@ud `@dr`(mul seconds ~s1)) ni)
-  ::  Without the session at hand, a model change names every model field.
-  ::  A record replacing a conversation's settings must state zdr; a new
-  ::  conversation's may leave it out, as off.
-  =/  session-record
-    |=  replacing=?
-    |=  object=json
-    ^-  [session-id:h session-config:h]
-    ?>  ?=(%o -.object)
-    ?>  |(!replacing (~(has by p.object) 'zdr'))
-    =/  [key=@t config=session-config:h]  (json-session-config object ~ ~)
-    ::  These actions carry no credential; harness/credential/set does.
-    ?>  =('' key)
-    [(so:dejs:format (~(got by p.object) 'sid')) config]
   %.  input
   %-  of
-  :~  new+(session-record |)
+  :~  new+(json-session-record |)
       send+(ot ~[sid+so text+so])
       fork+(ot ~[from+so to+so])
       fork-at+(ot ~[from+so to+so at+ni])
@@ -481,7 +468,7 @@
       cancel+(ot ~[sid+so])
       delete+(ot ~[sid+so])
       retry+(ot ~[sid+so])
-      config+(session-record &)
+      config+(json-session-record &)
       timer-set+(ot ~[sid+so name+(su sym) in+duration every+(mu duration) prompt+so])
       timer-cancel+(ot ~[sid+so name+(su sym)])
       skill-add+(ot ~[name+so desc+so body+so])
@@ -490,6 +477,53 @@
       commit-skill+(ot ~[name+so])
       discard-skill+(ot ~[name+so])
   ==
+::  Without the session at hand, a model change names every model field.
+::  A record replacing a conversation's settings must state zdr; a new
+::  conversation's may leave it out, as off.
+::
+++  json-session-record
+  |=  replacing=?
+  |=  object=json
+  ^-  [session-id:h session-config:h]
+  ?>  ?=(%o -.object)
+  ?>  |(!replacing (~(has by p.object) 'zdr'))
+  =/  [key=@t config=session-config:h]  (json-session-config object ~ ~)
+  ::  These actions carry no credential; harness/credential/set does.
+  ?>  =('' key)
+  [(so:dejs:format (~(got by p.object) 'sid')) config]
+::  Pokes from JSON on the published %harness-action mark. Its settings
+::  records hold zero data retention in their model settings: a record
+::  with no model field follows the defaults' model and carries none, and
+::  one that names zdr without a model field is refused.
+::
+++  json-action-0
+  |=  input=json
+  ^-  action-0:h
+  ?.  ?=([%o [[?(%new %config) *] ~ ~]] input)
+    =/  act  (json-action input)
+    ?<  ?=(?(%new %new-with-suffix %config) -.act)
+    act
+  =/  object  q.n.p.input
+  ?>  ?=(%o -.object)
+  ?:  ?&  (~(has by p.object) 'zdr')
+          !(lien model-fields |=(field=@t (~(has by p.object) field)))
+      ==
+    ~|  '%harness-action takes zdr only in a complete model record; set the zero data retention of a conversation with %harness-action-1, ACP harness/session/configure or /zdr.'
+    !!
+  =/  [sid=session-id:h config=session-config:h]  ((json-session-record |) object)
+  =/  published
+    :+  (bind model.config |=(model=model-settings:h [zdr.config model]))
+      system.config
+    tools.config
+  ?-  p.n.p.input
+    %new     [%new sid published]
+    %config  [%config sid published]
+  ==
+::  The fields of a session record that choose its model.
+::
+++  model-fields
+  ^-  (list @t)
+  ~['fallbacks' 'url' 'model' 'headers' 'max-context']
 ::
 ++  json-config
   |=  input=json
@@ -545,9 +579,7 @@
     ''
   =/  tools=(list tool-grant:h)  ((ar json-grant) (~(got by p.input) 'tools'))
   =/  own  [system tools]
-  =/  pinned
-    %+  lien  `(list @t)`~['fallbacks' 'url' 'model' 'headers' 'max-context']
-    |=(field=@t (~(has by p.input) field))
+  =/  pinned  (lien model-fields |=(field=@t (~(has by p.input) field)))
   ?.  pinned
     ?>  =('' key)
     ::  A privacy change is not a request to follow the defaults' model.

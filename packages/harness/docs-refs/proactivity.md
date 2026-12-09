@@ -95,7 +95,7 @@ its place, its thread, its ID, when it was noted and whether it is a mention
 or a reply. It holds no text. Role and everyone mentions, the bot's own
 mentions and places the bot has not joined are not noted.
 
-The hand sends each note to the head with the `%harness-action` poke
+The hand sends each note to the head with the `%harness-action-1` poke
 `[%proactive-note note]`, and asks the head whether proactivity is on and has
 its wording with the scry `/x/proactive-owner`. The head keeps a note only
 while it is on for that owner, at most 50, newest first, for seven days. A note comes off when

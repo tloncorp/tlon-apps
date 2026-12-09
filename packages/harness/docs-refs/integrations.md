@@ -90,12 +90,28 @@ optimistic-display reconciliation; it is not an idempotency key.
 
 ## Native Gall integration
 
-Poke `%harness` with mark `%harness-action` and an `action` from
-`desk/sur/harness.hoon`. `%noun` accepts the same noun for convenient Dojo and
-development use. In JSON, a `config` action replaces a conversation's whole
-settings and must include `zdr`, its zero data retention; one without it is
-refused. A `new` action may leave `zdr` out, as off. ACP
-`harness/session/configure` keeps `zdr` when it is left out. A native client can then:
+Poke `%harness` with mark `%harness-action-1` and an `action` from
+`desk/sur/harness.hoon`. In JSON, a `config` action replaces a conversation's
+whole settings and must include `zdr`, its own zero data retention; one
+without it is refused. A `new` action may leave `zdr` out, as off. ACP
+`harness/session/configure` keeps `zdr` when it is left out.
+
+The published mark `%harness-action` takes an `action-0`, and `%noun` accepts
+the same noun for convenient Dojo and development use. Every action is the
+same on both marks except `new`, `new-with-suffix` and `config`, whose settings
+record holds `zdr` inside its model settings. A `config` with model settings
+sets the conversation's zero data retention to theirs; one without keeps the
+conversation's own setting. A `new` without model settings starts with it off.
+In JSON on `%harness-action`, `zdr` belongs to a complete model record (`url`,
+`model`, `headers` and `max-context`), and a record that names `zdr` without a
+model field is refused. The head writes `zdr` in every settings record it
+reports, so a record read back and edited is sent with `%harness-action-1`.
+A conversation's own zero data retention is set with `%harness-action-1`, ACP
+`harness/session/configure` or `/zdr`. Send a current-shape `new`,
+`new-with-suffix` or `config` only with `%harness-action-1`: `%harness-action`
+reads it in the published shape.
+
+A native client can then:
 
 - watch `/session/<session-id>` for `%harness-update` facts;
 - scry `/x/sessions` for session ids;

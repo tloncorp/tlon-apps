@@ -37,7 +37,7 @@
   =/  saved=current-state  *current-state
   =.  saved  saved(welcome-seen 1, defaults builtin-config:policy)
   ;<  ~  bind:m  (setup ~2026.9.14 saved)
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' (pin:hl defaults.saved)]))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>(`action:h`[%new 'owner' (pin:hl defaults.saved)]))
   ;<  before=current-state  bind:m  get-state
   ;<  noted=(list card)  bind:m
     (do-send 'owner' '/work task-create {"id":"note","title":"Check the forecast"}')

@@ -4,7 +4,7 @@
 ::    replayed into a view, from which a decider plans the next step.
 ::    provider codecs translate their wire formats into these nouns.
 ::
-/-  l=harness-lcm, pv=harness-proactivity
+/-  l=harness-lcm, pv=harness-proactivity, hv=harness-ver
 |%
 +$  session-id  @t
 +$  request-kind  ?(%turn %compaction %memory)
@@ -319,6 +319,18 @@
       ::  session that sees the staged skill, to test it before committing
       ::
       [%rehearse sid=session-id call-id=@t name=@t input=@t]
+  ==
+::  The published %harness-action poke: .action, with the settings records
+::  of %new, %new-with-suffix and %config in their published shape, whose
+::  zero data retention is part of the model settings. %harness-action-1
+::  carries .action. The excluded variants come last, so a clam tests the
+::  three published ones first.
+::
++$  action-0
+  $%  [%new sid=session-id config=session-config:h:v2:hv]
+      [%new-with-suffix sid=session-id config=session-config:h:v2:hv suffix=@t]
+      [%config sid=session-id config=session-config:h:v2:hv]
+      $<(?(%new %new-with-suffix %config) action)
   ==
 ::  Generation-fenced internal dispatch. Legacy action pokes remain readable.
 +$  effect  [generation=@ud act=action]

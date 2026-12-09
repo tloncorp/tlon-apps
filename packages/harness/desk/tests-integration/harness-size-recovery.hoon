@@ -1124,7 +1124,7 @@
   ;<  log=(list event:h)  bind:m  get-log
   =/  items  items:(play:hl log)
   ;<  configured=(list card)  bind:m
-    %+  do-poke  %harness-action
+    %+  do-poke  %harness-action-1
     !>(`action:h`[%config 'fixture' (pin:hl cfg(max-context 1.000.000))])
   ;<  retried=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
   =/  again  (snag 0 (requests retried))

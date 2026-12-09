@@ -180,9 +180,11 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   session's requests also require zero data retention while the defaults do.
   `harness/session/config` always includes `zdr`, the session's own setting,
   so a record read and sent back does not copy the defaults'. The native
-  `%harness-action` `config` in JSON has no session at hand: it replaces the
+  `%harness-action-1` `config` in JSON has no session at hand: it replaces the
   whole record and must include `zdr`, and one without it is refused; a
-  native `new` may leave `zdr` out, as off. ACP configure keeps `zdr` when it
+  native `new` may leave `zdr` out, as off. The published `%harness-action`
+  takes `zdr` only in a complete model record and refuses a record that names
+  it without a model field. ACP configure keeps `zdr` when it
   is left out. A call with only some of
   them edits the model settings the session uses now (its own, or the defaults'):
   the fields it leaves out are kept, it may not name another `url`, and

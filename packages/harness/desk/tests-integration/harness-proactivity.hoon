@@ -536,7 +536,7 @@
   ^-  form:m
   ;<  before=current-state  bind:m  get-state
   =/  own=session-config:h  config:(play:hl log:(~(got by sessions.before) 'room'))
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%config 'room' own(zdr &)]))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>(`action:h`[%config 'room' own(zdr &)]))
   (pure:m ~)
 ++  test-a-running-review-requires-zdr-once-a-conversation-does
   %-  eval-mare

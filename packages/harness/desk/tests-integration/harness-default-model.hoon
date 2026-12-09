@@ -780,9 +780,9 @@
   ;<  ~  bind:m  (ex-equal !>((get:j (body primary) 'provider')) !>(~))
   ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('old-backup'))
   (ex-equal !>((get:j (body backup) 'provider')) !>(zdr-routing))
-::  The native JSON action replaces a conversation's whole record, so its
-::  %config must state zdr and is refused without it; a %new may leave it
-::  out, as off.
+::  The %harness-action-1 JSON action replaces a conversation's whole
+::  record, so its %config must state zdr and is refused without it; a %new
+::  may leave it out, as off.
 ++  native
   |=  [tag=@t sid=@t zdr=(unit ?)]
   ^-  json
@@ -798,19 +798,194 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (setup (fixture following))
-  ;<  *  bind:m  (do-poke %harness-action !>((json-action:hj (native 'config' 'fixture' `&))))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>((json-action:hj (native 'config' 'fixture' `&))))
   ;<  on=view:h  bind:m  (get-head 'fixture')
   =/  refused  (mule |.((json-action:hj (native 'config' 'fixture' ~))))
   ;<  kept=view:h  bind:m  (get-head 'fixture')
-  ;<  *  bind:m  (do-poke %harness-action !>((json-action:hj (native 'config' 'fixture' `|))))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>((json-action:hj (native 'config' 'fixture' `|))))
   ;<  off=view:h  bind:m  (get-head 'fixture')
-  ;<  *  bind:m  (do-poke %harness-action !>((json-action:hj (native 'new' 'fresh' ~))))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>((json-action:hj (native 'new' 'fresh' ~))))
   ;<  fresh=view:h  bind:m  (get-head 'fresh')
   ;<  ~  bind:m  (ex-equal !>(zdr.own.on) !>(&))
   ;<  ~  bind:m  (ex-equal !>(-.refused) !>(%|))
   ;<  ~  bind:m  (ex-equal !>(zdr.own.kept) !>(&))
   ;<  ~  bind:m  (ex-equal !>(zdr.own.off) !>(|))
   (ex-equal !>(zdr.own.fresh) !>(|))
+::  The published %harness-action keeps its published records: zero data
+::  retention travels inside model settings, a record without them keeps a
+::  conversation's own setting, and a new conversation without them starts
+::  with it off.
+::
+++  owning
+  ^-  session-config:h
+  =/  own  following
+  own(zdr &)
+++  pin  (need model:pinned)
+::  The settings record the head reports for 'fixture'.
+++  reported
+  =/  m  (mare ,(map @t json))
+  ^-  form:m
+  ;<  read=(list card)  bind:m  (do-rpc 1 'harness/session/config' '{"sessionId":"fixture"}')
+  =/  record  (result read)
+  ?>  ?=(%o -.record)
+  (pure:m p.record)
+::  .fields as the JSON action .tag for 'fixture'.
+++  as-action
+  |=  [tag=@t fields=(map @t json)]
+  ^-  json
+  (frond:enjs:format tag [%o (~(put by fields) 'sid' [%s 'fixture'])])
+::  A JSON action .tag for .sid with instructions, grants and .extra.
+++  record
+  |=  [tag=@t sid=@t extra=(list [@t json])]
+  ^-  json
+  %+  frond:enjs:format  tag
+  %-  pairs:enjs:format
+  %+  weld
+    ^-  (list [@t json])
+    :~  ['sid' %s sid]
+        ['system' %s 'Session system.']
+        ['tools' [%a ~[[%s 'web']]]]
+    ==
+  extra
+++  complete
+  ^-  (list [@t json])
+  :~  ['url' %s url:pin]
+      ['model' %s 'chosen']
+      ['headers' %a ~]
+      ['max-context' (numb:enjs:format 1.000)]
+  ==
+++  test-a-published-record-without-zdr-keeps-the-conversations-own-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture owning))
+  ;<  fields=(map @t json)  bind:m  reported
+  ::  As the published encoder wrote it for a conversation without a model
+  ::  of its own: no zdr.
+  =.  fields  (~(put by (~(del by fields) 'zdr')) 'system' [%s 'Edited system.'])
+  ;<  *  bind:m  (do-poke %harness-action !>((json-action-0:hj (as-action 'config' fields))))
+  ;<  after=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(system.own.after) !>('Edited system.'))
+  ;<  ~  bind:m  (ex-equal !>(model.own.after) !>(`(unit model-settings:h)`~))
+  (ex-equal !>(zdr.own.after) !>(&))
+++  test-a-published-config-noun-keeps-own-zdr-without-a-pin-and-takes-a-pins
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture owning))
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action-0:h`[%config 'fixture' [~ 'Edited system.' ~[%web]]]))
+  ;<  kept=view:h  bind:m  (get-head 'fixture')
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action-0:h`[%config 'fixture' [`[| pin] 'Edited system.' ~[%web]]]))
+  ;<  moved=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>([system model zdr]:own.kept) !>(['Edited system.' ~ &]))
+  (ex-equal !>([model zdr]:own.moved) !>([`pin |]))
+++  test-a-published-new-takes-its-pins-zdr-and-is-off-without-one
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action-0:h`[%new 'pinned' [`[& pin] 'S.' ~]]))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action-0:h`[%new 'plain' [~ 'S.' ~]]))
+  =/  pinned-json  (record 'new' 'pinned-json' [['zdr' %b &] complete])
+  ;<  *  bind:m  (do-poke %harness-action !>((json-action-0:hj pinned-json)))
+  ;<  *  bind:m  (do-poke %harness-action !>((json-action-0:hj (record 'new' 'plain-json' ~))))
+  ;<  a=view:h  bind:m  (get-head 'pinned')
+  ;<  b=view:h  bind:m  (get-head 'plain')
+  ;<  c=view:h  bind:m  (get-head 'pinned-json')
+  ;<  d=view:h  bind:m  (get-head 'plain-json')
+  =/  views=(list view:h)  ~[a b c d]
+  ;<  ~  bind:m
+    (ex-equal !>((turn views |=(v=view:h zdr.own.v))) !>(`(list ?)`~[& | & |]))
+  (ex-equal !>((turn views |=(v=view:h ?=(^ model.own.v)))) !>(`(list ?)`~[& | & |]))
+::  A %noun poke reads the published shape too, %new-with-suffix included.
+++  test-the-noun-ingress-and-new-with-suffix-take-the-published-shape
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture owning))
+  ;<  *  bind:m  (do-poke %noun !>(`action-0:h`[%config 'fixture' [~ 'Edited system.' ~[%web]]]))
+  ;<  *  bind:m
+    %+  do-poke  %noun
+    !>(`action-0:h`[%new-with-suffix 'suffixed' [`[& pin] '' ~] 'Suffix.'])
+  ;<  kept=view:h  bind:m  (get-head 'fixture')
+  ;<  suffixed=view:h  bind:m  (get-head 'suffixed')
+  ;<  ~  bind:m  (ex-equal !>([system zdr]:own.kept) !>(['Edited system.' &]))
+  ;<  ~  bind:m  (ex-equal !>(prompt-suffix.suffixed) !>(`(unit @t)``'Suffix.'))
+  (ex-equal !>([model zdr]:own.suffixed) !>([`pin &]))
+++  test-a-published-complete-pin-is-taken-and-a-partial-one-or-a-key-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  taken  (json-action-0:hj (record 'config' 'fixture' complete))
+  =/  partial  (mule |.((json-action-0:hj (record 'config' 'fixture' ~[['model' %s 'chosen']]))))
+  =/  keyed
+    (mule |.((json-action-0:hj (record 'config' 'fixture' [['key' %s 'secret'] complete]))))
+  =/  chosen=model-settings:h  [~ url:pin 'chosen' ~ 1.000]
+  ;<  ~  bind:m
+    (ex-equal !>(taken) !>(`action-0:h`[%config 'fixture' [`[| chosen] 'Session system.' ~[%web]]]))
+  ;<  ~  bind:m  (ex-equal !>(-.partial) !>(%|))
+  (ex-equal !>(-.keyed) !>(%|))
+::  A record that names zdr with no model field is refused on the published
+::  mark, whatever zdr says, and the conversation is unchanged; the same
+::  record is taken on %harness-action-1.
+++  test-a-published-record-naming-zdr-without-a-model-field-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture owning))
+  ;<  fields=(map @t json)  bind:m  reported
+  =.  fields  (~(put by fields) 'system' [%s 'Edited system.'])
+  =/  refused
+    %+  turn  `(list json)`~[[%b &] [%b |] [%s 'x']]
+    |=  zdr=json
+    -:(mule |.((json-action-0:hj (as-action 'config' (~(put by fields) 'zdr' zdr)))))
+  ;<  kept=view:h  bind:m  (get-head 'fixture')
+  ;<  *  bind:m  (do-poke %harness-action-1 !>((json-action:hj (as-action 'config' fields))))
+  ;<  taken=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>((get:j [%o fields] 'zdr')) !>(`(unit json)``[%b &]))
+  ;<  ~  bind:m  (ex-equal !>(refused) !>(`(list ?(%& %|))`~[%| %| %|]))
+  ;<  ~  bind:m  (ex-equal !>([system zdr]:own.kept) !>(['Session system.' &]))
+  (ex-equal !>([system zdr]:own.taken) !>(['Edited system.' &]))
+::  A pinned record as the head reports it, sent back on %harness-action-1,
+::  leaves the conversation's own record as it was.
+++  test-a-reported-record-sent-back-on-the-current-mark-is-unchanged
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  own  pinned
+  ;<  ~  bind:m  (setup (fixture own(zdr &)))
+  ;<  before=view:h  bind:m  (get-head 'fixture')
+  ;<  fields=(map @t json)  bind:m  reported
+  ;<  *  bind:m  (do-poke %harness-action-1 !>((json-action:hj (as-action 'config' fields))))
+  ;<  after=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.after) !>(&))
+  (ex-equal !>(own.after) !>(own.before))
+::  A published pin with zdr off cannot take a request below the ship's
+::  default, which still requires it.
+++  test-a-published-pin-without-zdr-still-meets-a-private-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  zdr.defaults.saved  &
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action-0:h`[%config 'fixture' [`[| pin] 'Session system.' ~]]))
+  ;<  sent=http-card:renew  bind:m  (first-request 'Reply with hello')
+  ;<  after=?  bind:m  own-zdr
+  ;<  ~  bind:m  (ex-equal !>(after) !>(|))
+  (ex-equal !>((get:j (body sent) 'provider')) !>(zdr-routing))
+::  A variant both marks carry alike, in a vase typed as the current action,
+::  is handled on the published mark.
+++  test-an-action-typed-as-the-current-one-is-read-on-the-published-mark
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  sent=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%send 'fixture' 'Hello']))
+  (ex-equal !>((lent (requests sent))) !>(1))
 ++  test-a-record-read-under-a-private-default-sent-back-stays-off
   %-  eval-mare
   =/  m  (mare ,~)
