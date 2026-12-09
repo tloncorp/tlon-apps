@@ -2,6 +2,7 @@ import { FlashList, ListRenderItem } from '@shopify/flash-list';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import {
+  Pressable,
   SectionListHeader,
   Text,
   pluralize,
@@ -28,6 +29,7 @@ import { useGroupTitle, useIsAdmin } from '../utils/channelUtils';
 import { getGroupMemberCount } from '../utils/groupUtils';
 import { Badge } from './Badge';
 import { GroupAvatar } from './GroupAvatar';
+import { ListItem } from './ListItem';
 import { CreateChannelSheet } from './ManageChannels/CreateChannelSheet';
 import { ScreenHeader } from './ScreenHeader';
 import SystemNotices from './SystemNotices';
@@ -50,6 +52,8 @@ type GroupChannelsScreenViewProps = {
   onBackPressed: () => void;
   onGoToGroupMembers: () => void;
   onPressManageChannels: (groupId: string, fromChatDetails?: boolean) => void;
+  /** Opens the workspace's Activity screen; no row is shown without it. */
+  onPressActivity?: () => void;
 };
 
 export const GroupChannelsScreenView = React.memo(
@@ -61,6 +65,7 @@ export const GroupChannelsScreenView = React.memo(
     onBackPressed,
     onGoToGroupMembers,
     onPressManageChannels,
+    onPressActivity,
   }: GroupChannelsScreenViewProps) {
     useRenderCount('GroupChannelsScreenView');
     const [showCreateChannel, setShowCreateChannel] = useState(false);
@@ -310,6 +315,21 @@ export const GroupChannelsScreenView = React.memo(
                     onViewRequests={onGoToGroupMembers}
                     horizontalInset={false}
                   />
+                  {onPressActivity ? (
+                    <Pressable
+                      borderRadius="$xl"
+                      onPress={onPressActivity}
+                      hoverStyle={{ backgroundColor: '$secondaryBackground' }}
+                      testID="GroupChannelsActivity"
+                    >
+                      <ListItem>
+                        <ListItem.SystemIcon icon="Notifications" />
+                        <ListItem.MainContent>
+                          <ListItem.Title>Activity</ListItem.Title>
+                        </ListItem.MainContent>
+                      </ListItem>
+                    </Pressable>
+                  ) : null}
                 </YStack>
               }
               ListHeaderComponentStyle={{

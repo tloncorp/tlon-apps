@@ -28,6 +28,7 @@ import PostScreen from '../../features/top/PostScreen';
 import { BotPromptFileScreen } from '../../features/settings/BotPromptFileScreen';
 import { BotPromptFilesScreen } from '../../features/settings/BotPromptFilesScreen';
 import { UserProfileScreen } from '../../features/top/UserProfileScreen';
+import { WorkspaceActivityScreen } from '../../features/top/WorkspaceActivityScreen';
 import { ScheduledTaskEditorScreen } from '../../features/automations/ScheduledTaskEditorScreen';
 import { ScheduledTaskRunScreen } from '../../features/automations/ScheduledTaskRunScreen';
 import { ScheduledTaskRunsScreen } from '../../features/automations/ScheduledTaskRunsScreen';
@@ -224,6 +225,10 @@ function ChannelStack(
         <ChannelStackNavigator.Screen
           name="ChannelSearch"
           component={ChannelSearchScreen}
+        />
+        <ChannelStackNavigator.Screen
+          name="WorkspaceActivity"
+          component={WorkspaceActivityScreen}
         />
         <ChannelStackNavigator.Screen
           name="Post"

@@ -43,6 +43,30 @@ export function getDesktopChannelRoute(
   } as const;
 }
 
+/**
+ * Build the desktop route to a workspace's Activity screen. It opens over the
+ * workspace's main chat, which back returns to.
+ */
+export function getDesktopWorkspaceActivityRoute(
+  groupId: string,
+  mainChatId: string
+) {
+  return {
+    name: 'Home',
+    params: {
+      screen: 'Channel',
+      pop: true,
+      params: {
+        channelId: mainChatId,
+        groupId,
+        screen: 'WorkspaceActivity',
+        initial: false,
+        params: { groupId },
+      },
+    },
+  } as const;
+}
+
 export function getDesktopGroupRoute(groupId: string) {
   return {
     name: 'Home',

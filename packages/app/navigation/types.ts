@@ -373,6 +373,7 @@ export type ChannelStackParamList = {
   EditProfile: RootStackParamList['EditProfile'];
   ChannelMembers: RootStackParamList['ChannelMembers'];
   ChannelMeta: RootStackParamList['ChannelMeta'];
+  WorkspaceActivity: RootStackParamList['WorkspaceActivity'];
 };
 
 export type DesktopChannelStackParamList = Pick<
@@ -398,6 +399,7 @@ export type DesktopChannelStackParamList = Pick<
   | 'ChannelMeta'
   | 'ChannelTemplate'
   | 'InviteUsers'
+  | 'WorkspaceActivity'
 > & { ChannelRoot: RootStackParamList['Channel'] };
 
 export type GroupSettingsStackParamList = {

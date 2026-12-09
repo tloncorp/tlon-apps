@@ -8,6 +8,7 @@ import {
   getDesktopGroupInvitePreviewProps,
   getDesktopGroupInviteRoute,
   getDesktopPostRoute,
+  getDesktopWorkspaceActivityRoute,
   focusedTabPin,
   getProjectChannelStack,
   tabShowsWorkspace,
@@ -189,6 +190,24 @@ describe('getActiveTopLevelDrawerRouteName', () => {
       },
     ]);
     expect(getActiveTopLevelDrawerRouteName(chain)).toBeUndefined();
+  });
+});
+
+describe('getDesktopWorkspaceActivityRoute', () => {
+  test('opens Activity over the main chat in the Home channel stack', () => {
+    const route = getDesktopWorkspaceActivityRoute(
+      '~zod/kitchen',
+      'chat/~zod/main'
+    );
+    expect(route.name).toBe('Home');
+    expect(route.params.screen).toBe('Channel');
+    expect(route.params.params).toMatchObject({
+      channelId: 'chat/~zod/main',
+      groupId: '~zod/kitchen',
+      screen: 'WorkspaceActivity',
+      initial: false,
+      params: { groupId: '~zod/kitchen' },
+    });
   });
 });
 

@@ -26,6 +26,7 @@ import {
   getDesktopGroupEntryRoute,
   getDesktopGroupInviteRoute,
   getDesktopPostRoute,
+  getDesktopWorkspaceActivityRoute,
   isActivityBackTarget,
   isWorkspaceActivityBackTarget,
   screenNameFromChannelId,
@@ -301,6 +302,28 @@ function useResetToGroupInvite() {
       reset([getDesktopGroupInviteRoute(groupId)]);
     }
   };
+}
+
+/**
+ * Opens a workspace's Activity screen: on the root stack directly, and on wide
+ * web over the workspace's main chat.
+ */
+export function useNavigateToWorkspaceActivity() {
+  const usesRootStack = useUsesRootStack();
+  const navigation = useNavigation();
+
+  return useCallback(
+    (groupId: string, mainChatId: string) => {
+      if (usesRootStack) {
+        navigation.navigate('WorkspaceActivity', { groupId });
+        return;
+      }
+      navigation.navigate(
+        getDesktopWorkspaceActivityRoute(groupId, mainChatId)
+      );
+    },
+    [navigation, usesRootStack]
+  );
 }
 
 function useNavigateToChannel() {
