@@ -1,10 +1,10 @@
-import type * as G from "../../packages/api/src/urbit/groups";
-import type * as N from "../../packages/api/src/urbit/negotiation";
-import type { PokePayloads } from "../../packages/api/src/client/requests/payloads";
-import type { groups } from "../../packages/api/src/client/requests/groups";
+import type * as G from '../../packages/api/src/urbit/groups';
+import type * as N from '../../packages/api/src/urbit/negotiation';
+import type { PokePayloads } from '../../packages/api/src/client/requests/payloads';
+import type { groups } from '../../packages/api/src/client/requests/groups';
 
 type Entry = (typeof groups)[keyof typeof groups];
-type Mark = Extract<Entry, { kind: "poke" }>["mark"] | "ui-action";
+type Mark = Extract<Entry, { kind: 'poke' }>['mark'] | 'ui-action';
 
 // Export the reachable schema graph, including each registered poke's payload.
 export interface GroupsContract {

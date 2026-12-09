@@ -1,29 +1,29 @@
-import { createGenerator } from "ts-json-schema-generator";
+import { createGenerator } from 'ts-json-schema-generator';
 
-export const ref = (name) => ({ $ref: "#/components/schemas/" + name });
-export const string = { type: "string" };
-export const array = (items) => ({ type: "array", items });
+export const ref = (name) => ({ $ref: '#/components/schemas/' + name });
+export const string = { type: 'string' };
+export const array = (items) => ({ type: 'array', items });
 export const object = (properties) => ({
-  type: "object",
+  type: 'object',
   properties,
   required: Object.keys(properties),
   additionalProperties: false,
 });
-const nullable = (schema) => ({ anyOf: [schema, { type: "null" }] });
+const nullable = (schema) => ({ anyOf: [schema, { type: 'null' }] });
 
 export function wireSchemas() {
-  const type = "GroupsContract";
+  const type = 'GroupsContract';
   const generated = createGenerator({
-    path: "wire.ts",
-    tsconfig: "tsconfig.json",
+    path: 'wire.ts',
+    tsconfig: 'tsconfig.json',
     type,
     skipTypeCheck: true,
   }).createSchema(type);
   const schemas = JSON.parse(
     JSON.stringify(generated.definitions).replaceAll(
-      "#/definitions/",
-      "#/components/schemas/",
-    ),
+      '#/definitions/',
+      '#/components/schemas/'
+    )
   );
   const { pokes } = schemas[type].properties;
   delete schemas[type];
@@ -40,47 +40,47 @@ export function wireSchemas() {
   }
   const group = schemas.GroupV11;
   schemas.GroupUiV11 = structuredClone(group);
-  schemas.GroupUiV11.required.push("member-count", "blob");
+  schemas.GroupUiV11.required.push('member-count', 'blob');
   schemas.GroupUiV9 = structuredClone(schemas.GroupUiV11);
-  omit(schemas.GroupUiV9, "blob");
-  omit(group, "member-count");
-  omit(group, "init");
-  group.required.push("blob");
+  omit(schemas.GroupUiV9, 'blob');
+  omit(group, 'member-count');
+  omit(group, 'init');
+  group.required.push('blob');
 
-  omit(schemas.Admissions, "referrals");
+  omit(schemas.Admissions, 'referrals');
   schemas.Admissions.properties.invited.additionalProperties.properties.at =
     string;
-  schemas.AdmissionRequest.required = ["requestedAt", "note"];
-  schemas.Foreign.properties.invites = nullable(array(ref("ForeignInvite")));
-  omit(schemas.ForeignInvite, "time");
-  schemas.ForeignInvite.properties.note = nullable(ref("Story"));
-  schemas.GroupPreview.required.push("time");
+  schemas.AdmissionRequest.required = ['requestedAt', 'note'];
+  schemas.Foreign.properties.invites = nullable(array(ref('ForeignInvite')));
+  omit(schemas.ForeignInvite, 'time');
+  schemas.ForeignInvite.properties.note = nullable(ref('Story'));
+  schemas.GroupPreview.required.push('time');
 
   const claimScheme = (limited) => ({
     oneOf: [
-      object({ forever: { type: "null" } }),
+      object({ forever: { type: 'null' } }),
       object({ limited }),
       object({ personal: string }),
     ],
   });
-  schemas.ClaimScheme = claimScheme({ type: "integer", minimum: 0 });
+  schemas.ClaimScheme = claimScheme({ type: 'integer', minimum: 0 });
   schemas.ClaimSchemeInput = claimScheme(string);
   schemas.TokenMeta.properties.expiry = string;
   schemas.GroupTokenAddAction.properties.expiry = nullable(string);
-  schemas.GroupTokenAddAction.properties.scheme = ref("ClaimSchemeInput");
-  for (const field of ["add", "edit"]) {
-    variant("GroupPendingAction", field)[field] = object({
+  schemas.GroupTokenAddAction.properties.scheme = ref('ClaimSchemeInput');
+  for (const field of ['add', 'edit']) {
+    variant('GroupPendingAction', field)[field] = object({
       roles: array(string),
     });
   }
   schemas.GroupSectionAction.anyOf = schemas.GroupSectionAction.anyOf.filter(
-    (entry) => !("set" in entry.properties),
+    (entry) => !('set' in entry.properties)
   );
-  variant("GroupSectionAction", "move").move = string;
-  variant("GroupSectionAction", "move-nest")["move-nest"].properties.idx =
+  variant('GroupSectionAction', 'move').move = string;
+  variant('GroupSectionAction', 'move-nest')['move-nest'].properties.idx =
     string;
-  variant("GroupResponseSeat", "add").add = object({ seat: ref("Seat") });
-  variant("GroupResponseToken", "del").del = object({ token: string });
-  variant("GroupResponseSection", "set").set = object({ set: array(string) });
+  variant('GroupResponseSeat', 'add').add = object({ seat: ref('Seat') });
+  variant('GroupResponseToken', 'del').del = object({ token: string });
+  variant('GroupResponseSection', 'set').set = object({ set: array(string) });
   return { schemas, payloads: pokes.properties };
 }
