@@ -140,10 +140,6 @@
       ``noun+!>(`(unit @t)`(proactive-post:cor waiting))
         [%x %browser-owner @ ~]
       ``noun+!>((browser-owner:cor i.t.t.path))
-        [%x %context @ @ ~]
-      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path ~ ~))
-        [%x %context @ @ @ ~]
-      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path (slaw %p i.t.t.t.t.path) ~))
       ::  The fourth segment is the hand event being admitted, whole.
         [%x %context @ @ @ @ ~]
       =/  speaker  (slaw %p i.t.t.t.t.path)
@@ -2749,7 +2745,8 @@
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
-    ::  Keep unasked third-party channel text out of owner-authorized DM turns.
+    ::  Recent channel activity stays out of owner-authorized DM turns; posts
+    ::  the owner cited are let in on purpose.
     ?:  (actor-owner who.to)
       ?.  ?=(~ parent.to)  (join-sections ~[contact quoted])
       ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
@@ -2811,7 +2808,7 @@
   =/  seen  (skim open |=(=observation:hh =(u.event event.observation)))
   ?~  seen  ~
   `text.i.seen
-::  +quoted-posts: the posts the first three citations in .text name, as a
+::  +quoted-posts: the posts the first ten citations in .text name, as a
 ::  reference section, for those .who may read
 ::
 ++  quoted-posts

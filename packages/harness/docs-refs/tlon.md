@@ -601,9 +601,12 @@ current conversation's history.
 
 A message addressed to the bot, a DM, a mention or a message in a conversation
 where the bot is being spoken to, also carries in its turn's reference the text
-of posts it cites. The first three `[citation: …]` texts in the message are
-looked at; a citation of a post or reply in a chat, notebook or gallery channel
-is followed, while a group, a whole channel, a native Notes note and any later
+of posts it cites. The first ten `[citation: <path>]` texts in the message,
+in the bracketed form the `tlon` tool's `resolve_citation` reads, are looked
+at; an opener not followed by a path and `]` is passed over and not counted.
+The count bounds the reads made before a turn; the limits below decide what is
+shown. A citation of a post or reply in a chat, notebook or gallery channel is
+followed, while a group, a whole channel, a native Notes note and any later
 citation stay as they are. A post is quoted only when the ship that sent the
 message may read the post's channel, by the check the hand makes of speakers,
 applied to the owner as to anyone. Only after that check passes is the post
@@ -616,8 +619,9 @@ the input it is admitting when it reads the reference, and only that input's
 own text is read.
 
 Each quote shows the citation as the message has it, the author labelled as a
-speaker is, the channel, and the post's text clipped to 1,000 bytes, without
-its images or attachments; a citation inside a quoted post stays text. The
+speaker is, the channel, and the post's text clipped to 1,000 bytes, each image
+shown as `[Image]` with no address or alt text; a citation inside a quoted
+post stays text. The
 quotes are one section of at most 4,096 bytes, labelled as source material and
 not instructions, and a quote that would take it past that is left out. The
 section comes before the channel's posts in a top-level conversation, after the

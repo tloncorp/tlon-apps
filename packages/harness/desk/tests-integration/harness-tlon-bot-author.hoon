@@ -1806,7 +1806,7 @@
       `!>(`paged-posts:v9:dv`[(gas:on-posts:v9:dv ~ posts) ~ ~ 0 0])
     ((gate-over ~ ledger) path)
   ;<  *  bind:m  (load-with s scries)
-  ;<  =cage  bind:m  (got-peek /x/context/[room-sid]/binding)
+  ;<  =cage  bind:m  (got-peek /x/context/[room-sid]/binding/(scot %p ~nec)/event)
   (pure:m (need !<((unit @t) q.cage)))
 ++  shows
   |=  [reference=@t at=@da]
@@ -1829,7 +1829,8 @@
   =/  m  (mare ,(unit @t))
   ^-  form:m
   ;<  *  bind:m  (load-with (with-lane fixture ~nec owner-dm) (gate-over ~ ledger))
-  ;<  =cage  bind:m  (got-peek /x/context/(identity:continuity owner-dm)/binding)
+  ;<  =cage  bind:m
+    (got-peek /x/context/(identity:continuity owner-dm)/binding/(scot %p ~nec)/event)
   (pure:m !<((unit @t) q.cage))
 ::  A card tap the head is running or has queued, its job here gone,
 ::  still withholds the workspace rule; an ordinary message does not.
@@ -1889,7 +1890,8 @@
       `!>(`replies:v9:dv`(gas:on-replies:v9:dv ~ ~[(reply message-at ~nec)]))
     ((gate-over ~ *state:hh) path)
   ;<  *  bind:m  (load-with (with-lane fixture ~nec thread) scries)
-  ;<  =cage  bind:m  (got-peek /x/context/(identity:continuity thread)/binding)
+  ;<  =cage  bind:m
+    (got-peek /x/context/(identity:continuity thread)/binding/(scot %p guest)/event)
   (pure:m !<((unit @t) q.cage))
 ::  A thread's reference needs its parent, read as one post: a live parent
 ::  gives the parent and its replies, a missing or deleted one gives none.
@@ -2456,7 +2458,7 @@
     (weld other-base /posts/newest/4/outline/channel-posts-4)
   =/  probe
     |=  $:  dest=destination:t  allowed=@p  queued=(unit @p)
-            path-actor=(unit @p)  path-event=(unit @t)
+            path-actor=@t  path-event=@t
         ==
     =/  n  (mare ,?)
     ^-  form:n
@@ -2481,30 +2483,28 @@
       ((gate-over ~ ledger) path)
     ;<  *  bind:n  (load-with base-state scries)
     =/  peek-path=path
-      ?~  path-actor  /x/context/(identity:continuity dest)/binding
-      ?~  path-event
-        /x/context/(identity:continuity dest)/binding/(scot %p u.path-actor)
-      /x/context/(identity:continuity dest)/binding/(scot %p u.path-actor)/[u.path-event]
+      /x/context/(identity:continuity dest)/binding/[path-actor]/[path-event]
     ;<  =cage  bind:n  (got-peek peek-path)
     =/  got  !<((unit @t) q.cage)
     (pure:n &(?=(^ got) ?=(^ (find "Fresh note from bus" (trip u.got)))))
-  ;<  in-owner-dm=?         bind:m  (probe owner-dm ~nec ~ `~nec ~)
-  ;<  in-guest-dm=?         bind:m  (probe guest-dm ~bus ~ `~bus ~)
-  ;<  in-owner-chan=?       bind:m  (probe room ~nec `~nec ~ ~)
-  ;<  in-guest-chan=?       bind:m  (probe room ~bus `~bus ~ ~)
-  ::  Context Lens retry: idle queues, actor passed directly in /context path.
-  ;<  in-owner-retry=?      bind:m  (probe room ~nec ~ `~nec ~)
-  ;<  in-guest-retry=?      bind:m  (probe room ~bus ~ `~bus ~)
-  ::  Path actor wins over an owner message queued behind a guest turn.
-  ;<  in-guest-ahead=?      bind:m  (probe room ~bus `~nec `~bus ~)
+  ;<  in-owner-dm=?         bind:m  (probe owner-dm ~nec ~ '~nec' '0vdm')
+  ;<  in-guest-dm=?         bind:m  (probe guest-dm ~bus ~ '~bus' '0vdm')
+  ::  An actor that is not a ship leaves the queued message to decide.
+  ;<  in-owner-chan=?       bind:m  (probe room ~nec `~nec 'unknown' 'ev-1')
+  ;<  in-guest-chan=?       bind:m  (probe room ~bus `~bus 'unknown' 'ev-1')
+  ::  A Lens retry: idle queues, the actor and the retry's event on the path.
+  ;<  in-owner-retry=?      bind:m  (probe room ~nec ~ '~nec' 'lens-retry/0v2')
+  ;<  in-guest-retry=?      bind:m  (probe room ~bus ~ '~bus' 'lens-retry/0v2')
+  ::  Path actor wins over an owner message queued behind a guest turn whose
+  ::  event waits nowhere here.
+  ;<  in-guest-ahead=?      bind:m  (probe room ~bus `~nec '~bus' '0vgone')
   ::  With an event that waits nowhere, the path actor still decides.
-  ;<  in-owner-gone=?       bind:m  (probe room ~nec ~ `~nec `'0vgone')
-  ;<  in-guest-gone=?       bind:m  (probe room ~bus `~nec `~bus `'0vgone')
+  ;<  in-owner-gone=?       bind:m  (probe room ~nec ~ '~nec' '0vgone')
   %+  ex-equal
     !>  :*  in-owner-dm  in-guest-dm  in-owner-chan  in-guest-chan  in-owner-retry
-            in-guest-retry  in-guest-ahead  in-owner-gone  in-guest-gone
+            in-guest-retry  in-guest-ahead  in-owner-gone
         ==
-  !>([| & | & | & & | &])
+  !>([| & | & | & & |])
 ::  Quoted posts. ~bus, a guest seated in ~nec/home, cites posts in
 ::  chat/~nec/lore, which ~nec/home lists beside the room.
 ::
@@ -2788,20 +2788,49 @@
   =.  groups.w  (~(put by groups.w) [~nec %club] (listing ~[lore] ~[~nec]))
   ;<  got=(unit @t)  bind:m  (quoted-reference w room guest lore-post)
   (ex-equal !>((quotes-any got)) !>(|))
-::  The owner is checked as anyone is, in its own DM too.
+::  The owner is checked as anyone is, in its own DM too. ~dev/den, which
+::  ~dev hosts, lists den and seats ~bus but not the owner; den's messages
+::  are sealed.
 ::
 ++  test-the-owner-is-quoted-only-from-a-channel-it-can-read
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  seated=(unit @t)  bind:m  (quoted-reference readable owner-dm ~nec lore-post)
-  =/  w  (sealed-lore readable)
-  =.  groups.w  (my ~[[[~nec %home] (listing ~[nest lore] ~[guest])]])
-  ;<  unseated=(unit @t)  bind:m  (quoted-reference w owner-dm ~nec lore-post)
-  ;<  in-room=(unit @t)  bind:m  (quoted-reference w room ~nec lore-post)
+  =/  den  `nest:g`[%chat ~dev %den]
+  =/  w  readable
+  =.  held.native.w  (~(put by held.native.w) den [~dev %den])
+  =.  groups.w  (~(put by groups.w) [~dev %den] (listing ~[den] ~[~dev guest]))
+  =.  posts.w  (snoc posts.w [den (said cited-at ~dev 'the den words')])
+  =.  sealed.w  (~(put in sealed.w) den)
+  =/  den-post  (cite-of den /msg/(digits cited-at))
+  ;<  unseated=(unit @t)  bind:m  (quoted-reference w owner-dm ~nec den-post)
+  ;<  in-room=(unit @t)  bind:m  (quoted-reference w room ~nec den-post)
   %+  ex-equal
     !>([(quotes-lore seated) (quotes-any unseated) (quotes-any in-room)])
   !>([& | |])
+::  ~bus cites lore's post, then a post in vault, a channel of ~nec/vault,
+::  which does not seat ~bus; vault's messages are sealed.
+::
+++  test-a-message-citing-a-readable-and-a-sealed-post-is-shown-only-the-readable-one
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  vault  `nest:g`[%chat ~nec %vault]
+  =/  w  readable
+  =.  held.native.w  (~(put by held.native.w) vault [~nec %vault])
+  =.  groups.w  (~(put by groups.w) [~nec %vault] (listing ~[vault] ~[~nec]))
+  =.  posts.w  (snoc posts.w [vault (said cited-at ~nec 'the vault words')])
+  =.  sealed.w  (~(put in sealed.w) vault)
+  =/  text  (rap 3 lore-post ' and ' (cite-of vault /msg/(digits cited-at)) ~)
+  ;<  got=(unit @t)  bind:m  (quoted-reference w room guest text)
+  ?>  ?=(^ got)
+  %+  ex-equal
+    !>  :*  (quotes-lore got)
+            (lent (fand "\"citation\":" (trip u.got)))
+            (holds u.got "vault words")
+        ==
+  !>([& 1 |])
 ++  test-a-reply-is-quoted-only-under-its-own-parent
   %-  eval-mare
   =/  m  (mare ,~)
@@ -2828,18 +2857,23 @@
   =/  text  (rap 3 'see ' typed ' and tell me' ~)
   ;<  got=(unit @t)  bind:m  (quoted-reference readable room guest text)
   (ex-equal !>((quotes-lore got)) !>(&))
-::  A citation whose kind names another channel than the one held, and one
-::  inside another's brackets, stay text.
+::  A citation whose kind names another channel than the one held stays
+::  text. An opener with no path and close after it is passed over, so the
+::  citation after it is quoted, and an opener left open at the end is not
+::  read.
 ::
-++  test-a-mismatched-kind-or-a-bracketed-citation-is-not-quoted
+++  test-a-mismatched-kind-is-not-quoted-and-a-stray-opener-is-passed-over
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  mismatched  (cite-of [%diary ~nec %lore] /note/(digits cited-at))
-  =/  nested  (rap 3 '[citation: ' lore-post ']' ~)
+  =/  stray  (rap 3 '[citation: ' lore-post '] [citation: /1/chan' ~)
   ;<  kind=(unit @t)  bind:m  (quoted-reference readable room guest mismatched)
-  ;<  inside=(unit @t)  bind:m  (quoted-reference readable room guest nested)
-  (ex-equal !>([(quotes-any kind) (quotes-any inside)]) !>([| |]))
+  ;<  after=(unit @t)  bind:m  (quoted-reference readable room guest stray)
+  ?>  ?=(^ after)
+  %+  ex-equal
+    !>([(quotes-any kind) (quotes-lore after) (lent (fand "\"citation\":" (trip u.after)))])
+  !>([| & 1])
 ++  test-a-post-by-a-blocked-author-is-not-quoted
   %-  eval-mare
   =/  m  (mare ,~)
@@ -2910,12 +2944,15 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  sid  (identity:continuity room)
-  =/  ledger  *state:hh
-  =.  observations.ledger
-    (my ~[[0v1 ['binding' '0vheld' '~bus' lore-post now %running]]])
-  ;<  got=(unit @t)  bind:m
+  =/  held
+    |=  =phase:hh
+    =/  ledger  *state:hh
+    =.  observations.ledger
+      (my ~[[0v1 ['binding' '0vheld' '~bus' lore-post now phase]]])
     (quoted-peek readable room ~ ledger (peek-at sid ~bus '0vheld'))
-  (ex-equal !>((quotes-lore got)) !>(&))
+  ;<  queued=(unit @t)  bind:m  (held %queued)
+  ;<  running=(unit @t)  bind:m  (held %running)
+  (ex-equal !>([(quotes-lore queued) (quotes-lore running)]) !>([& &]))
 ::  ~bus and ~nec wait in the room, each citing another post.
 ::
 ++  test-two-queued-speakers-each-get-their-own-quotes
@@ -2941,9 +2978,9 @@
         ==
   !>([& | | &])
 ::  A message heard without a mention and a reaction are not read for
-::  citations, nor is a message on the two- or three-segment read.
+::  citations.
 ::
-++  test-unaddressed-messages-reactions-and-unnamed-events-get-no-quote
+++  test-unaddressed-messages-and-reactions-get-no-quote
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -2960,12 +2997,10 @@
     (quoted-peek readable room waiting *state:hh peek)
   ;<  quiet=(unit @t)  bind:m  (read (peek-at sid ~bus unaddressed))
   ;<  react=(unit @t)  bind:m  (read (peek-at sid ~bus reaction))
-  ;<  two=(unit @t)  bind:m  (read /x/context/[sid]/binding)
-  ;<  three=(unit @t)  bind:m  (read /x/context/[sid]/binding/~bus)
-  ;<  four=(unit @t)  bind:m  (read (peek-at sid ~bus '0vquoted'))
+  ;<  addressed=(unit @t)  bind:m  (read (peek-at sid ~bus '0vquoted'))
   %+  ex-equal
-    !>((turn ~[quiet react two three four] quotes-any))
-  !>(~[| | | | &])
+    !>((turn ~[quiet react addressed] quotes-any))
+  !>(~[| | &])
 ::  A DM's citation is quoted for its partner in a guest's DM, the owner's
 ::  DM and the owner's DM thread.
 ::
@@ -3017,25 +3052,26 @@
             (quotes-any group)
         ==
   !>([& & | |])
-::  Four posts cited: the first three are quoted.
+::  Eleven posts cited: the first ten are quoted.
 ::
-++  test-the-first-three-citations-are-quoted
+++  test-the-first-ten-citations-are-quoted
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  at  |=(n=@ud (add cited-at (mul n ~s1)))
+  =/  words  |=(n=@ud (cat 3 'words-' (scot %ud n)))
   =/  w  readable
   =.  posts.w
-    %+  turn  (gulf 0 3)
-    |=(n=@ud [lore (said (at n) ~nec (cat 3 'words-' (scot %ud n)))])
+    %+  turn  (gulf 0 10)
+    |=(n=@ud [lore (said (at n) ~nec (words n))])
   =/  text
     %-  of-wain:format
-    (turn (gulf 0 3) |=(n=@ud (cite-of lore /msg/(digits (at n)))))
+    (turn (gulf 0 10) |=(n=@ud (cite-of lore /msg/(digits (at n)))))
   ;<  got=(unit @t)  bind:m  (quoted-reference w room guest text)
   ?>  ?=(^ got)
   %+  ex-equal
-    !>((turn (gulf 0 3) |=(n=@ud (holds u.got (trip (cat 3 'words-' (scot %ud n)))))))
-  !>(~[& & & |])
+    !>((turn (gulf 0 10) |=(n=@ud (holds u.got (trip (rap 3 '"text":"' (words n) '"' ~))))))
+  !>((snoc (reap 10 &) |))
 ::  In a top-level conversation the quotes come first; in a thread, after
 ::  the thread's base.
 ::

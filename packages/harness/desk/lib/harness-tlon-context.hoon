@@ -77,30 +77,37 @@
           ['messages' %a messages]
       ==
   ==
-::  +citations: the first three native references .text shows, each as
-::  its whole [citation: ...] text
+::  +citations: the first ten native references .text shows, each as its
+::  whole [citation: <path>] text
 ::
+::    the form is the bracketed one story-to-text writes and the
+::    resolve_citation parser reads. an opener not followed by a path and
+::    a close is passed over and not counted. the count bounds the reads
+::    made before a turn; the quote section's own limits decide what shows.
 ++  citations
   |=  text=@t
   ^-  (list @t)
+  =/  opener  '[citation: '
+  =/  form  ;~(plug (jest opener) stap (just ']'))
   =/  rest=tape  (trip text)
   =|  found=(list @t)
   |-
-  ?:  =(3 (lent found))  (flop found)
-  =/  at  (find "[citation: " rest)
+  ?:  =(10 (lent found))  (flop found)
+  =/  at  (find (trip opener) rest)
   ?~  at  (flop found)
   =.  rest  (slag u.at rest)
-  =/  close  (find "]" rest)
-  ?~  close  (flop found)
+  =/  read  (form [1 1] rest)
+  ?~  q.read  $(rest (slag (met 3 opener) rest))
+  =/  after=tape  q.q.u.q.read
   %=  $
-    found  [(crip (scag +(u.close) rest)) found]
-    rest  (slag +(u.close) rest)
+    found  [(crip (scag (sub (lent rest) (lent after)) rest)) found]
+    rest  after
   ==
 ::  +quotes: the reference section for the posts the current speaker cited
 ::
-::    each post's text is clipped to 1,000 bytes and shows no images. a
-::    quote that would take the section over 4,096 bytes is left out. unit
-::    when no quote is left.
+::    each post's text is clipped to 1,000 bytes and an image shows as
+::    [Image]. a quote that would take the section over 4,096 bytes is left
+::    out. unit when no quote is left.
 ++  quotes
   |=  found=(list quote)
   ^-  (unit @t)
@@ -125,9 +132,13 @@
 ++  quote-json
   |=  =quote
   ^-  json
+  ::  An image keeps its place but not its address or alt text, which are
+  ::  the poster's.
   =/  shown=story:v9:dv
-    %+  skip  content.quote
-    |=(=verse:v9:dv ?=([%block %image *] verse))
+    %+  turn  content.quote
+    |=  =verse:v9:dv
+    ?.  ?=([%block %image *] verse)  verse
+    [%inline ~['[Image]']]
   =/  text  (story-to-text:story shown)
   %-  pairs:enjs:format
   :~  ['citation' %s citation.quote]
