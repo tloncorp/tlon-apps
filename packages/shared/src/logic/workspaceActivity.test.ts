@@ -121,6 +121,17 @@ describe('groupWorkspaceActivity', () => {
     ]);
     expect(rows[0].authorIds).toEqual(['~a', '~b']);
   });
+
+  test('a returning author moves to the front without dropping others', () => {
+    const rows = groupWorkspaceActivity([
+      post({ sentAt: 0, authorId: '~a' }),
+      post({ sentAt: MIN, authorId: '~b' }),
+      post({ sentAt: 2 * MIN, authorId: '~c' }),
+      post({ sentAt: 3 * MIN, authorId: '~b' }),
+      post({ sentAt: 4 * MIN, authorId: '~b' }),
+    ]);
+    expect(rows[0].authorIds).toEqual(['~b', '~c', '~a']);
+  });
 });
 
 describe('isLineWorthy', () => {

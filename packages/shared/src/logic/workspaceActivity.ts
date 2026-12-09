@@ -75,14 +75,11 @@ export function postMentions(post: db.Post, userId: string | null | undefined) {
   return text.includes(`"ship":"${userId}"`) || text.includes('"sect":null');
 }
 
-function newestAuthorsFirst(posts: db.Post[]) {
-  const ids: string[] = [];
-  for (let i = posts.length - 1; i >= 0; i--) {
-    if (!ids.includes(posts[i].authorId)) {
-      ids.push(posts[i].authorId);
-    }
-  }
-  return ids;
+/** A row's authors, newest first, after `authorId` posts again. */
+function withNewestAuthor(authorIds: string[], authorId: string) {
+  return authorIds[0] === authorId
+    ? authorIds
+    : [authorId, ...authorIds.filter((id) => id !== authorId)];
 }
 
 function makeRow(post: db.Post, kind: WorkspaceActivityKind, quietMs: number) {
@@ -134,7 +131,7 @@ export function groupWorkspaceActivity(
       row.posts.push(post);
       row.lastAt = post.sentAt;
       row.closesAt = post.sentAt + quietMs;
-      row.authorIds = newestAuthorsFirst(row.posts);
+      row.authorIds = withNewestAuthor(row.authorIds, post.authorId);
       continue;
     }
     const next = makeRow(post, kind, quietMs);
