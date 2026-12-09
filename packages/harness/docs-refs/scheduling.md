@@ -137,6 +137,9 @@ or cancelled jobs whose work is settled. An unfired cancellation's unused run
 budget does not prevent clearing. Run conversations, observations and delivery
 receipts remain; clearing disables the run binding and strips its tool grants.
 
+The head's one schedule wake also carries owner proactivity's hourly check
+while it is on and has its wording; see [owner proactivity](proactivity.md).
+
 ## Importing OpenClaw scheduled tasks
 
 When Harness replaces an OpenClaw bot on the same moon,

@@ -5,7 +5,7 @@
     memory=harness-memory, runner=harness-runner, oauth=harness-oauth,
     hosted=harness-hosted, work=harness-workspace, wc=harness-work-control,
     pc=harness-project-client, ws=harness-workspace-search, hn=harness-notes,
-    t=harness-tlon, ac=acp, hv=harness-ver
+    t=harness-tlon, ac=acp, hv=harness-ver, pv=harness-proactivity
 /+  *test, hl=harness, ta=test-agent, storage=harness-store, mt=harness-tlon-migrate, policy=harness-defaults,
     mem=harness-memory, index=harness-memory-index, login=harness-oauth
 |%
@@ -16,10 +16,40 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-4 with corpus records holding
-::  tool names and conversations holding per-scope stats.
+::  A configured managed preset and populated owner proactivity.
 ++  populated
   ^-  current-state
+  [%7 `['primary' ~[['basic' 'backup']]] +:head-6]
+++  head-6
+  ^-  state-6
+  [%6 proactivity +:head-5]
+::  An owner's proactivity, off because on is the default, with a decision, a
+::  hold, a review in flight, a task origin and a waiting post.
+++  proactivity
+  ^-  state:pv
+  :*  |
+      `~nec
+      'Reviewer wording.'
+      'Mornings only.'
+      ~[[~2026.11.2 %selected 0v5a `['Draft is ready.' ~['task:t1/0v5b'] 'Due tomorrow.'] 'Ready.' 1]]
+      ~[['task:t1/0v5b' 'The draft comparison' 'Check Friday.' ~2026.11.6]]
+      `[0v5c ~2026.11.2]
+      &
+      `[~nec 0v5d (sy ~['task:t1/0v5b']) 0v5e ~2026.11.3]
+      ::  Not yet due, so a reload of this state starts no review.
+      ~2027.1.4
+      4
+      (my ~[['t1' [0v5b ~2026.11.1 'Compare the two drafts.']]])
+      `0v5b
+      :~  :*  ~nec  [%club 0v5f]  [[~bus ~2026.11.1] ~2026.11.1]
+              `[[~nec ~2026.10.31] ~2026.10.31]  ~2026.11.1  %reply
+      ==  ==
+      [5 2 7 (my ~[[%unchanged 3]]) (my ~[[%selected 1]])]
+  ==
+::  The head's shape before owner proactivity: +head-4 with corpus records
+::  holding tool names and conversations holding per-scope stats.
+++  head-5
+  ^-  state-5
   =/  p=state-4  head-4
   =/  scopes=(map scope:cp conversation:cp)
     %-  ~(run by scopes.corpus.p)
@@ -415,11 +445,16 @@
   =.  summary-models.e
     [(bind compaction.summary-models.e upgrade-config) (bind lcm.summary-models.e upgrade-config)]
   e
+::  Proactivity starts on, as it is by default, and empty.
+++  expected-5
+  ^-  current-state
+  =/  e  expected-current
+  e(proactivity *state:pv, basic-preset ~)
 ::  Corpus records gained tool names and conversations gained per-scope stats;
 ::  migrated scopes are queued for bounded incremental rebuild.
 ++  expected-4
   ^-  current-state
-  =/  e  expected-current
+  =/  e  expected-5
   =/  migrated  (migrate-corpus:storage corpus:head-4)
   =.  scopes.migrated  (~(run by scopes.migrated) upgrade-conversation)
   e(corpus migrated)
@@ -478,6 +513,15 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-6-upgrade-preserves-owner-proactivity
+  =/  e  expected-current
+  (expect-reload !>(head-6) e(basic-preset ~))
+++  test-hosted-state-6-upgrade-preserves-managed-preset
+  =/  e  expected-current
+  =/  saved  [%6 basic-preset.e +:head-5]
+  (expect-reload !>(saved) e(proactivity *state:pv))
+++  test-state-5-upgrade-starts-empty-proactivity-and-keeps-every-field
+  (expect-reload !>(head-5) expected-5)
 ++  test-state-4-upgrade-migrates-corpus-and-keeps-every-field
   (expect-reload !>(head-4) expected-4)
 ++  test-state-3-upgrade-drops-run-js-jobs-limits-and-code-grants-and-keeps-every-field
