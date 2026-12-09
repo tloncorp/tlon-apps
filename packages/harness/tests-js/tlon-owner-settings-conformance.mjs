@@ -89,7 +89,7 @@ try {
   dm.originalConfig = await client.call('harness/session/config', { sessionId: dm.sid })
   await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url, model: 'fixture', headers: [], 'max-context': 100000, tools: [] } })
   assert.equal(await command(`/remember ${name} ${marker}-owner`, /Memory saved/), 1)
-  assert.equal(await command('/model owner-model', /Model set to: .*owner-model.*The name was not checked: custom models cannot be listed here\./), 0)
+  assert.equal(await command('/model owner-model', /Model set to: .*owner-model.*The model name was not checked: custom models cannot be listed here\./), 0)
   assert.equal(await model(), 'owner-model')
   // On OpenAI a hand's /model would fetch OpenAI's own catalog, so the route
   // is set directly; /model owner-model above covers the owner's command.

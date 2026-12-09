@@ -271,7 +271,7 @@
   [%& credential]
 ++  unchecked
   |=  reason=@t
-  (rap 3 '\0aThe name was not checked: ' reason '.' ~)
+  (rap 3 '\0aThe model name was not checked: ' reason '.' ~)
 ++  catalog-failed
   |=  [provider=@t reason=@t]
   (rap 3 'the ' provider ' model list did not load (' reason ')' ~)

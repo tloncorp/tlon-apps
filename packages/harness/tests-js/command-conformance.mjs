@@ -56,7 +56,7 @@ try {
   // The fixture provider is a custom URL; /model list answers as /models and
   // keeps the model.
   const providers = /^custom \(current, its models cannot be listed\)\n/
-  const unchecked = (model) => new RegExp(`^Model set to: custom / ${model}\nThe name was not checked: custom models cannot be listed here\\.$`)
+  const unchecked = (model) => new RegExp(`^Model set to: custom / ${model}\nThe model name was not checked: custom models cannot be listed here\\.$`)
   assert.equal((await prompt(sid, '/model list')).stopReason, 'end_turn')
   assert.match((await snapshot(sid)).entries.at(-1).body, providers)
   assert.equal((await client.call('harness/session/config', { sessionId: sid })).model, 'fixture-model')

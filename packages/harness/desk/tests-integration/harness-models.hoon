@@ -1547,7 +1547,7 @@
     %+  ex-equal  !>(reply.got)
     !>  %+  rap  3
         :~  'Model set to: openai / gpt-a\0a'
-            'The name was not checked: the openai model list did not load ('  reason  ').'
+            'The model name was not checked: the openai model list did not load ('  reason  ').'
         ==
   ;<  ~  bind:m  (ex-equal !>(model:(chosen saved.got 'source')) !>('gpt-a'))
   (ex-reported cards.got "harness.models.catalog-failed" ~['openai' reason])
@@ -1569,7 +1569,7 @@
   ;<  ~  bind:m  (start (on-route fixture 'source' custom-url))
   ;<  ~  bind:m
     %:  ex-at-once  'source'  'alice'  'model'  '/model vendor/other'
-      'Model set to: custom / vendor/other\0aThe name was not checked: custom models cannot be listed here.'
+      'Model set to: custom / vendor/other\0aThe model name was not checked: custom models cannot be listed here.'
     ==
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(url:(chosen after 'source')) !>(custom-url))
@@ -1581,7 +1581,7 @@
   ;<  ~  bind:m  (start (keyed (my ~[['openai' 'fixture-openai-key']])))
   ;<  ~  bind:m
     %:  ex-at-once  'source'  'alice'  'model'  '/model gpt-a'
-      'Model set to: openrouter / gpt-a\0aThe name was not checked: openrouter is not connected.'
+      'Model set to: openrouter / gpt-a\0aThe model name was not checked: openrouter is not connected.'
     ==
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>(url:(chosen after 'source')) !>(router-url))
@@ -1590,7 +1590,7 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  note  '\0aThe name was not checked: this client cannot check model names.'
+  =/  note  '\0aThe model name was not checked: this client cannot check model names.'
   ;<  ~  bind:m  (start fixture)
   ;<  local=(list card)  bind:m  (send 'local' '/model openai/gpt-a')
   ;<  set=current-state  bind:m  get-state
@@ -1671,7 +1671,7 @@
   ;<  *  bind:m  (respond r 200 (rows ~['openai/gpt-c']))
   ;<  after=current-state  bind:m  get-state
   =/  reply
-    'Model set to: openai / gpt-a\0aThe name was not checked: the provider changed while its models loaded.'
+    'Model set to: openai / gpt-a\0aThe model name was not checked: the provider changed while its models loaded.'
   ;<  ~  bind:m  (ex-exchange after 'source' '/model gpt-a' reply)
   (ex-equal !>(model:(chosen after 'source')) !>('gpt-a'))
 ++  test-model-default-show-and-list-make-no-request
