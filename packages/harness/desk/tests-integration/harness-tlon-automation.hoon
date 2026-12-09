@@ -974,20 +974,22 @@
   ;<  =vase  bind:m  get-save
   (ex-equal !>(identities:!<(state-10:t vase)) !>(~))
 ::  An %off channel still answers the owner, a schedule's run included, so
-::  a create there opens it as in any other channel.
+::  a create there opens it as in any other channel, also where a third
+::  ship hosts it.
 ::
 ++  test-a-create-for-an-off-channel-opens-it
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  off  unopened
-  =.  channels.policy.off  (my ~[[[%chat ~zod %general] [%off |]]])
+  =.  channels.policy.off  (my ~[[[%chat ~bus %general] [%off |]]])
   ;<  *  bind:m  (boot-from off & &)
-  ;<  caz=(list card)  bind:m  (dispatch 0v9 (brief 'chat/~zod/general'))
+  ;<  ~  bind:m  (set-scry-gate (member-of ~2026.1.1 `[| ~]))
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 (brief 'chat/~bus/general'))
   ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~))
   =/  created  (head-acts caz)
   ?>  ?=([[%new-with-suffix *] ~] created)
-  (ex-equal !>(sid.i.created) !>((sid-of hosted)))
+  (ex-equal !>(sid.i.created) !>((sid-of [%channel [%chat ~bus %general] ~])))
 ::
 ::  ~zod holds a seat, joined at .joined, in ~bus's group with
 ::  chat/~bus/general, whose writers are empty; .write is what groups'
