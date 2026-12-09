@@ -304,6 +304,7 @@ export interface ProjectPanelProps {
   onPressInstructions: () => void;
   onPressContextLens: () => void;
   onPressSearch?: () => void;
+  onPressActivity?: () => void;
 }
 
 export function ProjectPanel({
@@ -327,6 +328,7 @@ export function ProjectPanel({
   onPressInstructions,
   onPressContextLens,
   onPressSearch,
+  onPressActivity,
 }: ProjectPanelProps) {
   const insets = useSafeAreaInsets();
   const title = useGroupTitle(group);
@@ -446,6 +448,16 @@ export function ProjectPanel({
               }
               onPress={onPressSearch}
             />
+          ) : null}
+          {onPressActivity ? (
+            <View style={styles.row}>
+              <PanelRow
+                icon="Notifications"
+                title="Activity"
+                onPress={onPressActivity}
+                testID="ProjectPanelActivity"
+              />
+            </View>
           ) : null}
           {mainChat ? renderChannel(mainChat) : null}
           {sections.map((section) => (

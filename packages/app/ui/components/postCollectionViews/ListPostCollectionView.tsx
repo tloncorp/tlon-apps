@@ -19,6 +19,7 @@ import { usePostCollectionContext } from '../../contexts/postCollection';
 import { EmptyChannelNotice } from '../Channel/EmptyChannelNotice';
 import Scroller, { ScrollAnchor } from '../Channel/Scroller';
 import { ThinkingState } from '../Channel/ThinkingState';
+import { useWorkspaceActivityLines } from '../Channel/WorkspaceActivityLines';
 import { useShouldShowThinkingState } from '../Channel/useShouldShowThinkingState';
 import { IPostCollectionView } from './shared';
 
@@ -59,18 +60,32 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
       ? renderOrderedPosts?.[renderOrderedPosts.length - 1]
       : renderOrderedPosts?.[0];
     const latestPostId = latestPost?.id;
+    const activityLines = useWorkspaceActivityLines(ctx.channel, ctx.posts, {
+      hasOlderPosts: ctx.hasOlderPosts,
+    });
+    // Lines newer than every loaded post only belong at the bottom once the
+    // newest page is loaded; otherwise they would sit inside older history.
+    const trailingActivityLines = ctx.hasNewerPosts
+      ? null
+      : activityLines.trailing;
     const listBottomComponent = useMemo(
       () =>
-        shouldShowThinkingState ? (
-          <ThinkingState
-            conversationId={ctx.channel.id}
-            channelType={ctx.channel.type}
-            latestPostId={latestPostId}
-            latestPostAuthorId={latestPost?.authorId}
-            forcedLabel={ctx.pendingThinkingLabel}
-          />
+        trailingActivityLines || shouldShowThinkingState ? (
+          <>
+            {trailingActivityLines}
+            {shouldShowThinkingState ? (
+              <ThinkingState
+                conversationId={ctx.channel.id}
+                channelType={ctx.channel.type}
+                latestPostId={latestPostId}
+                latestPostAuthorId={latestPost?.authorId}
+                forcedLabel={ctx.pendingThinkingLabel}
+              />
+            ) : null}
+          </>
         ) : undefined,
       [
+        trailingActivityLines,
         shouldShowThinkingState,
         ctx.channel.id,
         ctx.channel.type,
@@ -235,6 +250,7 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
         contextLensSelectedPostId={ctx.contextLensSelectedPostId}
         highlightPostId={highlightPostId}
         listBottomComponent={listBottomComponent}
+        itemsBeforePost={activityLines.beforePost}
         contentInsets={ctx.contentInsets}
       />
     );

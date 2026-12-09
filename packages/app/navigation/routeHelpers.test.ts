@@ -8,11 +8,13 @@ import {
   getDesktopGroupInvitePreviewProps,
   getDesktopGroupInviteRoute,
   getDesktopPostRoute,
+  getDesktopWorkspaceActivityRoute,
   focusedTabPin,
   getProjectChannelStack,
   tabShowsWorkspace,
   withFadeInTop,
   isActivityBackTarget,
+  isWorkspaceActivityBackTarget,
   isPinnedTabHost,
   withFocusedTabParams,
 } from './routeHelpers';
@@ -191,6 +193,24 @@ describe('getActiveTopLevelDrawerRouteName', () => {
   });
 });
 
+describe('getDesktopWorkspaceActivityRoute', () => {
+  test('opens Activity over the main chat in the Home channel stack', () => {
+    const route = getDesktopWorkspaceActivityRoute(
+      '~zod/kitchen',
+      'chat/~zod/main'
+    );
+    expect(route.name).toBe('Home');
+    expect(route.params.screen).toBe('Channel');
+    expect(route.params.params).toMatchObject({
+      channelId: 'chat/~zod/main',
+      groupId: '~zod/kitchen',
+      screen: 'WorkspaceActivity',
+      initial: false,
+      params: { groupId: '~zod/kitchen' },
+    });
+  });
+});
+
 describe('getDesktopPostRoute', () => {
   const base = {
     postId: '~author/123.456',
@@ -303,6 +323,23 @@ describe('isActivityBackTarget', () => {
   test('rejects unrelated routes and malformed state', () => {
     expect(isActivityBackTarget({ name: 'Channel' })).toBe(false);
     expect(isActivityBackTarget(null)).toBe(false);
+  });
+});
+
+describe('isWorkspaceActivityBackTarget', () => {
+  test('recognizes a workspace Activity route', () => {
+    expect(
+      isWorkspaceActivityBackTarget({
+        name: 'WorkspaceActivity',
+        params: { groupId: '~zod/test' },
+      })
+    ).toBe(true);
+  });
+
+  test('rejects global Activity and other routes', () => {
+    expect(isWorkspaceActivityBackTarget({ name: 'Activity' })).toBe(false);
+    expect(isWorkspaceActivityBackTarget({ name: 'Channel' })).toBe(false);
+    expect(isWorkspaceActivityBackTarget(null)).toBe(false);
   });
 });
 
