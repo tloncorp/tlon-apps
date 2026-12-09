@@ -41,6 +41,36 @@ nickname and avatar, so other bots and the app know a bot wrote it. The app
 still shows the name and avatar from the Contacts profile, and adds a bot
 badge. Older messages with a bare-ship author keep it.
 
+## Tlon instructions and the product guide
+
+A turn of a Tlon conversation whose tools include Skills gets two things the
+head adds as it sends the request, saved nowhere: a paragraph after the
+conversation's instructions, before a scheduled run's line on staying quiet,
+and an entry for Tlon's product guide in the skills catalog. The paragraph
+says the bot runs in Tlon Messenger as its owner's agent, how to catch someone
+up, and to read the guide before answering about Tlon, Tlon Messenger, Urbit
+or the bot itself. It is `+tlon-paragraph` in `desk/lib/harness-provider.hoon`.
+Those are the owner's turns, those of a ship the owner granted skills to, and
+a schedule's run with skills. A guest's turn without skills, a subagent, a
+rehearsal, a peer conversation, the proactivity review and conversations
+outside Tlon get neither, and checkpoint and memory requests never carry them.
+Both are the same on every turn that has them, so they leave a provider's
+cached prompt prefix as it was; in a shared channel a speaker without skills
+has other tools anyway. They reach conversations that already exist.
+
+The guide is in the desk, under `desk/skills/tlon-product-guide/`, written by
+`node scripts/feature-map.mjs publish` from
+`packages/openclaw/skills/tlon-product-guide/`; nothing is installed among the
+shared skills. On those turns `read_skill` reads `tlon-product-guide` as the
+guide's `skill.txt`, and a name the guide gives one of its files,
+`tlon-product-guide/<path>.md`, as `<path>.txt` beneath it, from the agent's
+own desk. A path segment that is not a lowercase term, or a file that is not
+there, answers as an unknown skill does, and nothing outside that directory is
+read. A visible skill with the same name is listed and read instead. Only the
+entry is in the catalog; its description is `description` in
+`desk/lib/harness-tlon-guide.hoon`, which the feature map's tests keep equal to
+the one in the guide's `SKILL.md`.
+
 ## Context Lens
 
 Open **Context Lens** in a Harness conversation to inspect its runs. Each input

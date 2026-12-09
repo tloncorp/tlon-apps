@@ -47,7 +47,7 @@
   =/  servers=(map mcp-server-id:h mcp-server:h)
     (my ~[['a' ['Allowed' 'https://a.example' ~ &]] ['b' ['Not granted' 'https://b.example' ~ &]]])
   =/  run  ~(. effects [*bowl:gall servers])
-  =/  out  (run-tool:run ['call' 'list_mcp_servers' '{}'] ~ ~[[%mcp 'a']])
+  =/  out  (run-tool:run ['call' 'list_mcp_servers' '{}'] ~ ~[[%mcp 'a']] |)
   ?>  ?=(%tool-completed -.out)
   (expect-eq !>((de:json:html '[{"id":"a","name":"Allowed"}]')) !>((de:json:html body.out)))
 --

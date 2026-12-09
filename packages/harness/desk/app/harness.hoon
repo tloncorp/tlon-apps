@@ -1031,6 +1031,20 @@
   |=  sid=session-id:h
   ^-  ?
   (session-hand:hd [hands hand-index] sid 'tlon')
+::  +guide-due: whether a request of .sid gets +with-guide:hp's paragraph and
+::  catalog entry, and its turn's read_skill the guide's desk files: a turn
+::  of a Tlon conversation whose effective .tools include %skills. That is
+::  the owner, a ship granted skills, and a schedule's run with them; not a
+::  subagent, a rehearsal, a peer or the proactivity review, which have no
+::  Tlon binding of their own.
+::
+++  guide-due
+  |=  [sid=session-id:h kind=request-kind:h tools=(list tool-grant:h)]
+  ^-  ?
+  ?&  =(%turn kind)
+      (lien tools |=(grant=tool-grant:h =(%skills grant)))
+      (session-tlon sid)
+  ==
 ::  The general rule for any hand: no ceiling, or one that grants %cron. The
 ::  Tlon hand never puts %cron in a ceiling, so on Tlon only a conversation
 ::  with no ceiling, the owner's, may schedule.
@@ -3125,7 +3139,7 @@
         [%prompt-pinned &]
         [%config-replaced (pin:hl config)]
     ==
-  ?:  %+  gth  (estimate:hp (replay log.review) %turn ~ ~)
+  ?:  %+  gth  (estimate:hp (replay log.review) %turn ~ ~ |)
       (input-budget:context max-context.config)
     (proactive-skip %too-large)
   =.  pending.proactivity
@@ -3370,7 +3384,7 @@
   =/  missing  (missing:auth provider-keys config)
   ?^  missing  (memory-finished & 'Memory capture provider is unavailable.' [0 0])
   =/  request  (request:memory-capture reach knowledge plan)
-  ?:  (gth (estimate:hp request %memory ~ ~) (input-budget:context max-context.config))
+  ?:  (gth (estimate:hp request %memory ~ ~ |) (input-budget:context max-context.config))
     (memory-finished | 'Memory evidence exceeds the summary model input budget.' [0 0])
   [~[(llm-card sid.job id %memory request (sham plan) ~ |)] state]
 ++  memory-finished
@@ -5973,9 +5987,10 @@
     =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
     =.  tools.config.view  (execution-tools sid tools.config.view)
     =/  reference  (turn-context sid tools.config.view)
+    =/  guide  (guide-due sid %turn tools.config.view)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
-      (next:hs view (skills-visible sid skills) log.session reference)
+      (next:hs view (skills-visible sid skills) log.session reference guide)
     ?~  decision
       ::  A capture job is made for the turn that just answered, so it keeps
       ::  the settings that answer was routed with, its privacy routing too.
@@ -5988,7 +6003,7 @@
     ?-  -.u.decision
         %tools
       =/  batch
-        (roll calls.u.decision (execute-tool view (steps-since-input:hl log.session)))
+        (roll calls.u.decision (execute-tool view (steps-since-input:hl log.session) guide))
       =.  skills  skills.batch
       =.  staged  staged.batch
       =.  search-requests  search-requests.batch
@@ -6015,9 +6030,10 @@
     ==
   ::  Synchronous calls complete here. Deferred calls record their request
   ::  identity and return cards; their results enter through another event.
+  ::  .guide is +guide-due for the turn.
   ::
   ++  execute-tool
-    |=  [=view:h since=@ud]
+    |=  [=view:h since=@ud guide=?]
     |:  [ call=*tool-call:h
           batch=[ events=*(list event:h)
                   cards=*(list card)
@@ -6095,7 +6111,7 @@
         %=  batch
           events
             %+  snoc  events.batch
-            (run-tool:effects call (skills-visible sid skills.batch) tools.config.view)
+            (run-tool:effects call (skills-visible sid skills.batch) tools.config.view guide)
         ==
       ?~  u.async  (complete 'error: bad tool arguments')
       (defer ~[u.u.async])
@@ -6220,7 +6236,7 @@
   =/  planned
     %:  plan:lcm-context
       view  (lent log.session)  input  leaf  branch
-      |=(candidate=view:h (estimate:hp candidate %compaction visible ~))
+      |=(candidate=view:h (estimate:hp candidate %compaction visible ~ |))
     ==
   ?:  ?=(%| -.planned)
     =/  =event:h
@@ -6350,7 +6366,10 @@
   ::  Check each selected model's capacity before dispatch, including when
   ::  missing primary credentials start failover without an HTTP response.
   ?:  %+  gth
-        (estimate:hp candidate kind (skills-visible sid skills) reference)
+        %:  estimate:hp
+          candidate  kind  (skills-visible sid skills)  reference
+          (guide-due sid kind (execution-tools sid tools.config.candidate))
+        ==
       (input-budget:context max-context.u.selected)
     $(config u.selected)
   selected
@@ -6554,6 +6573,9 @@
         ==
       ==
     ==
+  =^  listed  view
+    %^  with-guide:hp  view  (skills-visible sid skills)
+    (guide-due sid kind (execution-tools sid tools.config.view))
   ::  A scheduled run is told how to stay quiet in its instructions. Its
   ::  instructions were fixed when the schedule was made, so the head adds
   ::  this at dispatch, as it does the ship's identity; every turn of the
@@ -6566,7 +6588,7 @@
       ?.  &(?=(^ capture) =(%compaction kind) =(req id.u.capture))  ~
       `(request-data:memory-capture (memory-reach sid) knowledge u.capture)
     %:  payload-with-images:hp
-      view  kind  (skills-visible sid skills)  evidence  unaddressed  reference
+      view  kind  listed  evidence  unaddressed  reference
       !(images-refused sid)  last
     ==
   =?  payload  =(%turn kind)

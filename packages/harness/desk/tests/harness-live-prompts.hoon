@@ -63,7 +63,7 @@
   %-  expect
   !>  ?&  ?=(^ (reported-usage:hp log config.v1))
           =(~ (reported-usage:hp log config.v2))
-          =((estimate:hp v2 %turn ~ ~) (est-tokens:hp v2 ~ log ~))
+          =((estimate:hp v2 %turn ~ ~ |) (est-tokens:hp v2 ~ log ~ |))
       ==
 ++  test-subagent-custom-prompt-stays-pinned-across-default-edits
   =/  log=(list event:h)
@@ -118,8 +118,8 @@
   =/  resolved  (resolve-view:hs (play:hl log) defaults)
   =/  live-tools=(list tool-grant:h)  ~[%web %tlon %skills %corpus %subagents]
   =/  drive-view  resolved(tools.config live-tools)
-  =/  expected-est  (est-tokens:hp drive-view ~ log ~)
-  =/  saved-est  (est-tokens:hp resolved ~ log ~)
+  =/  expected-est  (est-tokens:hp drive-view ~ log ~ |)
+  =/  saved-est  (est-tokens:hp resolved ~ log ~ |)
   =/  result
     (evaluate:cmd ['context' ''] resolved defaults ~ log live-tools & |=(@t |))
   %-  expect

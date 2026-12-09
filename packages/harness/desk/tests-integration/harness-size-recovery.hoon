@@ -535,8 +535,8 @@
   =/  view  (resolve-view:hs (play:hl compacted) *config:h)
   =/  saved  (sub (size rejected) (size (snag 0 (requests retried))))
   =/  reference  (rap 3 (reap (mul 2 saved) 'r'))
-  ;<  ~  bind:m  (ex-equal !>((next:hs view ~ compacted ~)) !>(`(unit step:h)`[~ %turn ~]))
-  (ex-equal !>((next:hs view ~ compacted `reference)) !>(`(unit step:h)`[~ %turn ~]))
+  ;<  ~  bind:m  (ex-equal !>((next:hs view ~ compacted ~ |)) !>(`(unit step:h)`[~ %turn ~]))
+  (ex-equal !>((next:hs view ~ compacted `reference |)) !>(`(unit step:h)`[~ %turn ~]))
 ::  A first exchange of 120 bytes leaves the summary no room: framed as a
 ::  checkpoint, any valid summary makes the request larger.
 ::

@@ -6,7 +6,7 @@
 /-  h=harness
 /+  ht=harness-tools, local-mcp=harness-local-mcp,
     calculator=harness-calculate, mcp=harness-mcp, pages=harness-pages,
-    tz=harness-timezone
+    tz=harness-timezone, tg=harness-tlon-guide
 |_  [=bowl:gall mcp-servers=(map mcp-server-id:h mcp-server:h)]
 +$  card  card:agent:gall
 ::  +rehearse-poke: a rehearse_skill tool call becomes a poke to ourselves
@@ -30,9 +30,10 @@
   [%pass `wire`[%timer `@ta`sid name ~] %arvo %b %rest at]
 ::  Synchronous tools return their completion event immediately.
 ::  The supplied skill library includes earlier writes in the same batch.
+::  .guide is the head's +guide-due for the turn.
 ::
 ++  run-tool
-  |=  [call=tool-call:h skills=(map @t skill:h) tools=(list tool-grant:h)]
+  |=  [call=tool-call:h skills=(map @t skill:h) tools=(list tool-grant:h) guide=?]
   ^-  event:h
   ?.  (call-granted:ht call tools)
     [%tool-completed id.call name.call 'rejected: tool or path is not granted for this session']
@@ -42,7 +43,7 @@
       %'current_time'  (current-time now.bowl)
       %'read_desk_file'  (read-desk-file args.call)
       %'list_desk_files'  (list-desk-files args.call)
-      %'read_skill'  (read-skill args.call skills)
+      %'read_skill'  (read-skill args.call skills guide)
         %'list_desk_scopes'
       %-  en:json:html
       :-  %a
@@ -126,16 +127,47 @@
       ['utcWeekday' %s utc-weekday]
       ['unixSeconds' (numb:enjs:format seconds)]
   ==
-::  +read-skill: fetch a skill body from the library
+::  +read-skill: a skill in .skills by name. With .guide, a name it lacks
+::  may be one of the product guide's files in this desk, as +guide-file
+::  maps it; one that is not there is missing like any other.
 ::
 ++  read-skill
-  |=  [args=@t skills=(map @t skill:h)]
+  |=  [args=@t skills=(map @t skill:h) guide=?]
   ^-  @t
   =/  name  (tool-str args 'name')
   ?~  name  'error: bad name argument'
   =/  skill  (~(get by skills) u.name)
-  ?~  skill  (cat 3 'error: no such skill: ' u.name)
-  body.u.skill
+  ?^  skill  body.u.skill
+  =/  missing  (cat 3 'error: no such skill: ' u.name)
+  ?.  guide  missing
+  =/  file  (guide-file u.name)
+  ?~  file  missing
+  =/  at=path  (weld /(scot %p our.bowl)/[q.byk.bowl]/(scot %da now.bowl) u.file)
+  =/  body
+    %-  mole
+    |.
+    ?.  .^(? %cu at)  ~
+    `(clay-text:ht %txt .^(noun %cq at))
+  ?~(body missing (fall u.body missing))
+::  +guide-file: the desk file under +root:tg that a guide skill name reads:
+::  skill.txt for the guide itself, and for a name the guide gives a file,
+::  tlon-product-guide/<path>.md, <path>.txt. Every segment of <path> must
+::  be a term, so no other name, and no file outside +root:tg, is read.
+::
+++  guide-file
+  |=  name=@t
+  ^-  (unit path)
+  ?:  =(name name:tg)  `(weld root:tg /skill/txt)
+  =/  prefix  (cat 3 name:tg '/')
+  =/  start  (met 3 prefix)
+  ?.  =(prefix (end [3 start] name))  ~
+  =/  rest  (rsh [3 start] name)
+  =/  size  (met 3 rest)
+  ?.  &((gth size 3) =('.md' (rsh [3 (sub size 3)] rest)))  ~
+  =/  segments  (rush (end [3 (sub size 3)] rest) (more fas sym))
+  ?~  segments  ~
+  ?~  u.segments  ~
+  `(weld root:tg (snoc `path`u.segments %txt))
 ::  +tool-str: pull a string field out of tool-call arguments
 ::
 ++  tool-str

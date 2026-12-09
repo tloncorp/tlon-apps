@@ -3,7 +3,8 @@
 ::  with it; a small catalog's tools come back as definitions.
 /-  h=harness, *harness-store, adapter=harness-adapter, hh=harness-hand,
     renew=harness-oauth
-/+  *test-agent, policy=harness-defaults, hl=harness, w=harness-provider-wire, mcp=harness-mcp
+/+  *test-agent, policy=harness-defaults, hl=harness, w=harness-provider-wire, mcp=harness-mcp,
+    hp=harness-provider
 /=  head  /app/harness
 /=  fixture  /tests/harness-mcp-discovery
 /=  hand  /tests-integration/harness-hand
@@ -234,7 +235,9 @@
   ^-  ?
   (holds (rap 3 (sent-texts body)) (rap 3 ~['{"id":"' id '","name":"' name '"}']))
 ::  In a channel each speaker's reference carries the servers they may use;
-::  the system text is the same for all of them and lists none.
+::  the system text lists none. It is the same for speakers without skills;
+::  the owner's also has the Tlon paragraph and the product guide's catalog
+::  entry, which a turn with skills gets.
 ::
 ++  test-each-speaker-in-a-channel-is-listed-the-servers-they-may-use
   %-  eval-mare
@@ -249,14 +252,16 @@
   ?>  &(?=([* * *] owner-texts) ?=([* * *] guest-texts) ?=([* * *] other-texts))
   ;<  ~  bind:m
     %+  ex-equal
-      !>  :*  =((system-of owner) (system-of guest))
-              =((system-of owner) (system-of other))
+      !>  :*  =((system-of guest) (system-of other))
+              (holds (system-of owner) tlon-paragraph:hp)
+              (holds (system-of guest) tlon-paragraph:hp)
               (holds (system-of owner) lead)
+              (holds (system-of guest) lead)
               (leads owner)
               (leads guest)
               (leads other)
           ==
-    !>([& & | 1 1 0])
+    !>([& & | | | 1 1 0])
   ;<  ~  bind:m
     %+  ex-equal
       !>  :*  (holds i.t.owner-texts (rap 3 posts '\0a\0a' lead ~))

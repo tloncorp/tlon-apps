@@ -112,6 +112,19 @@ included, and `MEMORY.md` is the owner's private memory. It is stored, read and
 set like the other layers and appears on their scry and feed. `USER.md` is
 inherited, as OpenClaw gives it to group sessions too.
 
+A turn's request carries more than that text, added by the head as it sends
+the request and saved nowhere: the ship's identity and the line naming the
+model and its retention routing before it, the owner's timezone in the owner's
+private conversations, and, on a turn of a Tlon conversation whose tools
+include Skills, a paragraph on working as the owner's agent in Tlon Messenger
+after it, with Tlon's product guide in the skills catalog (see
+[Tlon instructions and the product guide](tlon.md#tlon-instructions-and-the-product-guide)).
+The layers stay as they are, so a stock `AGENTS.md` keeps taking default
+updates. Because the paragraph is added as the request is sent, a desk update
+that adds or changes it changes the system message of an existing Tlon
+conversation's next request, which a connected runner refuses as it does any
+instruction change (see the note above).
+
 The inherited text is at most 131,072 bytes, the composed layers together.
 A write of a layer, through any surface below, that would make it longer than
 that and longer than it was is refused and changes nothing. `MEMORY.md` does
@@ -190,6 +203,10 @@ inherit, as above, not provider settings or tool grants.
 | `{"name":"example"}` | `{name, desc, body, revision}`, or status 404 |
 | `{"name":"example","desc":"Purpose","body":"Instructions","revision":""}` | Creates an absent skill and returns its full saved record |
 | `{name, desc, body, revision}` | Replaces that skill using its current revision and returns its full saved record |
+
+Tlon's product guide, which the desk ships, is not one of these skills: `{}`
+does not list it, and a saved skill named `tlon-product-guide` is read in its
+place.
 
 Writes require a revision. A stale revision returns status 409 without changing
 content; read again before retrying. An empty revision creates a skill only if

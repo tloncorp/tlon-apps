@@ -409,9 +409,9 @@
   =/  counts
     |=  [=view:h reference=(unit @t)]
     ^-  [@ud @ud @ud]
-    :+  (estimate:hp view %turn ~ reference)
-      (encoded-bytes:hp view %turn ~ reference)
-    (est-tokens:hp view ~ ~ reference)
+    :+  (estimate:hp view %turn ~ reference |)
+      (encoded-bytes:hp view %turn ~ reference |)
+    (est-tokens:hp view ~ ~ reference |)
   =/  runner  view(url.config 'connected://laptop')
   ;:  weld
       (expect-eq !>((counts runner ~)) !>((counts runner `window)))

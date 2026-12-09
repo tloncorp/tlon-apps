@@ -82,10 +82,12 @@
 ++  test-forged-path-is-denied-before-any-scry
   =/  run  ~(. effects [*bowl:gall *(map mcp-server-id:h mcp-server:h)])
   =/  out
-    %^  run-tool:run
+    %:  run-tool:run
       ['call' 'read_desk_file' '{"path":"/base/private/hoon"}']
       ~
-    ~[[%clay /harness/lib]]
+      ~[[%clay /harness/lib]]
+      |
+    ==
   ?>  ?=(%tool-completed -.out)
   (expect-eq !>('rejected: tool or path is not granted for this session') !>(body.out))
 ++  test-rehearsal-preserves-only-inherited-clay-prefixes

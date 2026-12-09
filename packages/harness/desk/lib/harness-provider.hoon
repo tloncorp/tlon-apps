@@ -5,7 +5,7 @@
 /+  hl=harness, ht=harness-tools, failure=harness-failure,
     context=harness-context, memory=harness-memory, capture=harness-memory-capture,
     w=harness-provider-wire, anthropic=harness-anthropic, text=harness-text
-/+  runner=harness-runner
+/+  runner=harness-runner, tg=harness-tlon-guide
 |%
 +$  model-info  [id=@t context=(unit @ud)]
 ::  Reported prompt usage anchors the active context. Unmeasured items reserve
@@ -13,12 +13,15 @@
 ::  hand's reference are already in that report, so they aren't counted
 ::  again; if they've changed since, only the budget's margin covers the
 ::  difference. Only an unmeasured context uses the full encoding estimate.
+::  .guide is +with-guide's, as the request will be sent.
 ::
 ++  est-tokens
-  |=  [=view:h skills=(map @t skill:h) log=(list event:h) reference=(unit @t)]
+  |=  $:  =view:h  skills=(map @t skill:h)  log=(list event:h)
+          reference=(unit @t)  guide=?
+      ==
   ^-  @ud
   =/  measured  (reported-usage log config.view)
-  ?~  measured  (estimate view %turn skills reference)
+  ?~  measured  (estimate view %turn skills reference guide)
   =/  additions
     =/  items  items.view
     =/  positions  positions.view
@@ -27,8 +30,8 @@
         ?~  positions  items
         ?:  (gth i.positions at.u.measured)  items
         $(items t.items, positions t.positions)
-  =/  overhead  (encoded-bytes view(items ~, summary ~) %turn skills reference)
-  =/  encoded  (encoded-bytes view(items additions, summary ~) %turn skills reference)
+  =/  overhead  (encoded-bytes view(items ~, summary ~) %turn skills reference guide)
+  =/  encoded  (encoded-bytes view(items additions, summary ~) %turn skills reference guide)
   =/  growth  (sub encoded (min encoded overhead))
   (add prompt.usage.u.measured (max completion.usage.u.measured growth))
 ::  Read one successful turn and its matching dispatch boundary. Checkpoint
@@ -76,12 +79,16 @@
   =/  cap  (output-budget:context window)
   ?:(=(%memory kind) (min 1.024 cap) cap)
 ::
+::  .guide is whether the request gets +with-guide's additions, which the
+::  head adds at dispatch.
+::
 ++  estimate
-  |=  [=view:h kind=request-kind:h skills=(map @t skill:h) reference=(unit @t)]
-  (div (add 3 (encoded-bytes view kind skills reference)) 4)
+  |=  [=view:h kind=request-kind:h skills=(map @t skill:h) reference=(unit @t) guide=?]
+  (div (add 3 (encoded-bytes view kind skills reference guide)) 4)
 ++  encoded-bytes
-  |=  [=view:h kind=request-kind:h skills=(map @t skill:h) reference=(unit @t)]
-  (met 3 (en:json:html (payload-with-capture view kind skills ~ ~ reference)))
+  |=  [=view:h kind=request-kind:h skills=(map @t skill:h) reference=(unit @t) guide=?]
+  =^  listed  view  (with-guide view skills guide)
+  (met 3 (en:json:html (payload-with-capture view kind listed ~ ~ reference)))
 ::
 ++  payload
   |=  [=view:h kind=request-kind:h skills=(map @t skill:h)]
@@ -196,8 +203,8 @@
 ::  resolves it at dispatch, like credentials, so no snapshotted config,
 ::  owner edit or conversation text can replace it. Checkpoints keep their
 ::  fixed instruction, which local runners match by prefix. Estimates omit
-::  this block and +quiet, together under two kilobytes; the context margin
-::  absorbs them.
+::  this block and +quiet, together under two kilobytes, which the context
+::  margin absorbs; they count +with-guide's additions, which are larger.
 ::
 ++  identify
   |=  [=view:h kind=request-kind:h our=@p parent=(unit @p) status=?]
@@ -215,6 +222,53 @@
         ?.(status '' (cat 3 status-line '\0a\0a'))
     ==
   view(system.config (cat 3 identity system.config.view))
+::  +with-guide: a request the head marks with .guide, a turn of a Tlon
+::  conversation that can read skills, ends its instructions with
+::  +tlon-paragraph and lists Tlon's product guide in its skills catalog,
+::  unless a skill of that name is already in .skills. The guide's files
+::  are in the desk, read with read_skill, and only its entry is listed.
+::  Both are the same on every turn that has them, so a provider's cached
+::  prefix is unaffected; neither is saved.
+::
+++  with-guide
+  |=  [=view:h skills=(map @t skill:h) guide=?]
+  ^-  [listed=(map @t skill:h) =view:h]
+  ?.  guide  [skills view]
+  :-  ?:  (~(has by skills) name:tg)  skills
+      (~(put by skills) name:tg [description:tg ''])
+  =*  system  system.config.view
+  view(system.config ?:(=('' system) tlon-paragraph (rap 3 ~[system '\0a\0a' tlon-paragraph])))
+::  +tlon-paragraph: how to work as the owner's agent in Tlon Messenger,
+::  and when to read the product guide
+::
+++  tlon-paragraph
+  %+  rap  3
+  :~  'You run in Tlon Messenger as your owner\'s agent. Tlon\'s website is '
+      'https://tlon.io; addresses ending in tlon.network are where Tlon hosts '
+      'ships, not its site. Asked to catch someone up ("did I miss anything", '
+      '"what\'s new"), report what other people posted in their groups and '
+      'chats: check the activity inbox and unreads, then the newest page of '
+      'each channel\'s history. Don\'t page further back or search with '
+      'filler words; that is enough to summarize. This conversation isn\'t '
+      'news to them and your own earlier replies aren\'t events; when the '
+      'tools show nothing new, say so plainly. When someone asks about Tlon, '
+      'Tlon Messenger, Urbit or you (what you can do, how you differ from '
+      'other assistants, who can see their messages, where their data lives, '
+      'what the AI company keeps or trains on, connecting other apps), read '
+      'the tlon-product-guide skill itself first, even when you think you '
+      'know: it says how to answer each kind of question and which page '
+      'holds the answer. Then read that page (what you can do and how you '
+      'compare are in tlon-product-guide/product/tlonbot.md, privacy and what '
+      'Tlon keeps in tlon-product-guide/product/privacy-and-hosting.md) and '
+      'answer as the guide says: asked what you can do, lead with what you '
+      'do inside Tlon Messenger, not generic assistant skills; asked how you '
+      'compare with another assistant, lead with ownership and say what it '
+      'means, as the guide does. Asked what the AI company keeps or trains '
+      'on, give both sides even when the question names only one: Tlon\'s, '
+      'from the guide\'s privacy page, and the provider\'s, which depends on '
+      'the model and on zero data retention, with whether that is on from '
+      'the line at the top of these instructions.'
+  ==
 ::  +with-timezone: state the owner's configured IANA timezone on inference turns
 ::  so the model knows it immediately and reads local time from current_time.
 ::
