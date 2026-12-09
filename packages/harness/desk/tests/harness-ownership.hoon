@@ -114,8 +114,8 @@
       (expect-eq !>([`%tlon ~ `~nec]) !>((provenance ~[hand peer])))
   ==
 ::  With the real ownership gate, the owner rule hears a sibling moon as the
-::  speaker, and treats a channel it hosts as the owner's, only while sibling
-::  moons count as owners. Every ship here has ~nec as its sponsor.
+::  speaker only while sibling moons count as owners. The explicit owner is
+::  heard whoever hosts the channel. Every ship here has ~nec as its sponsor.
 ::
 ++  heard-as
   |=  [siblings=? speaker=@p host=@p]
@@ -141,12 +141,12 @@
   =/  sibling=@p  `@p`0x2.0000.0000
   %-  expect
   !>  ?&  (heard-as & sibling ~nec)  !(heard-as | sibling ~nec)
-          (heard-as & ~nec sibling)  !(heard-as | ~nec sibling)
+          (heard-as & ~nec sibling)  (heard-as | ~nec sibling)
       ==
-::  Under the switch and the mute a sibling moon still counts as the owner
-::  and as the owner's host only while sibling moons count as owners: it is
-::  the one ship heard unmentioned in an %off channel the owner hosts, and
-::  the switch or a mute makes it need a mention as the owner would.
+::  A sibling moon counts as the owner only while sibling moons count as
+::  owners: it is then heard unmentioned in an %off channel, and the switch
+::  makes it need a mention as the owner would. The switch or a mute makes
+::  the owner need a mention in a channel a sibling hosts.
 ::
 ++  test-a-sibling-moon-follows-the-switch-the-mute-and-off-as-the-owner
   =/  sibling=@p  `@p`0x2.0000.0000
