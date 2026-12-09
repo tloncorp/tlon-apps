@@ -56,7 +56,8 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
           canEditChannels={isAdmin}
           canEditInstructions={isAdmin}
           showContextLens={false}
-          onPressClose={noop}
+          searchChannel={main}
+          onPressSearch={noop}
           onPressInfo={noop}
           onPressChannel={noop}
           onPressJoin={noop}

@@ -1,4 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { isChatChannel } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
@@ -15,6 +16,7 @@ import { useShownTabBarPins } from '../../hooks/useTabBarPins';
 import {
   focusedTabPin,
   getProjectChannelStack,
+  withFadeInTop,
   tabShowsWorkspace,
 } from '../../navigation/routeHelpers';
 import type { RootStackParamList } from '../../navigation/types';
@@ -115,16 +117,19 @@ function ProjectPanelContent({
         // A pinned tab can show the main chat under everything opened from
         // it, even when the panel was opened from a channel above the tab.
         reset(
-          getProjectChannelStack(routes, {
-            groupId,
-            mainChatId,
-            channelId: channel.id,
-            mainChatInTab: tabShowsWorkspace(
-              focusedTabPin(routes, pins),
+          withFadeInTop(
+            getProjectChannelStack(routes, {
               groupId,
-              mainChatId
-            ),
-          })
+              mainChatId,
+              channelId: channel.id,
+              mainChatInTab: tabShowsWorkspace(
+                focusedTabPin(routes, pins),
+                groupId,
+                mainChatId
+              ),
+            }),
+            routes
+          )
         );
       });
     },
@@ -188,6 +193,9 @@ function ProjectPanelContent({
   const handlePressContextLens = useCallback(() => {
     close(() => navigation.replace('ContextLensRuns', { channelId }));
   }, [channelId, close, navigation]);
+  const handlePressSearch = useCallback(() => {
+    close(() => navigation.replace('ChannelSearch', { channelId, groupId }));
+  }, [channelId, close, groupId, navigation]);
 
   const handlePressJoin = useCallback(
     (channel: db.Channel) => {
@@ -246,7 +254,12 @@ function ProjectPanelContent({
         botId={botId}
         canEditInstructions={supportsInstructions}
         showContextLens={contextLensAvailable}
-        onPressClose={() => close()}
+        searchChannel={
+          currentChannel && isChatChannel(currentChannel)
+            ? currentChannel
+            : null
+        }
+        onPressSearch={handlePressSearch}
         onPressInfo={handlePressInfo}
         onPressChannel={handlePressChannel}
         onPressJoin={handlePressJoin}

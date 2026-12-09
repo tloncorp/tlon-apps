@@ -11,6 +11,7 @@ import {
   focusedTabPin,
   getProjectChannelStack,
   tabShowsWorkspace,
+  withFadeInTop,
   isActivityBackTarget,
   isPinnedTabHost,
   withFocusedTabParams,
@@ -513,5 +514,35 @@ describe('pinned tabs under the stack', () => {
     expect(withFocusedTabParams({ name: 'MainTabs' }, {})).toEqual({
       name: 'MainTabs',
     });
+  });
+});
+
+describe('withFadeInTop', () => {
+  const tabs = { key: 'tabs', name: 'MainTabs' };
+  const main = {
+    key: 'main',
+    name: 'Channel',
+    params: { channelId: 'chat/~zod/main' },
+  };
+  const panel = { key: 'panel', name: 'ProjectPanel' };
+
+  test('fades in a channel the stack adds', () => {
+    const added = { name: 'Channel', params: { channelId: 'chat/~zod/talk' } };
+    expect(withFadeInTop([tabs, main, added], [tabs, main, panel])).toEqual([
+      tabs,
+      main,
+      {
+        name: 'Channel',
+        params: { channelId: 'chat/~zod/talk', fadeIn: true },
+      },
+    ]);
+  });
+
+  test('leaves a channel that was already open beneath', () => {
+    expect(withFadeInTop([tabs, main], [tabs, main, panel])).toEqual([
+      tabs,
+      main,
+    ]);
+    expect(withFadeInTop([tabs], [tabs, main, panel])).toEqual([tabs]);
   });
 });

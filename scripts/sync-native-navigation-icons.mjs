@@ -28,6 +28,7 @@ const tabIcons = [
   ['SmushStar.svg', 'tab-bot'],
   ['Home.svg', 'tab-home'],
   ['HomeFilled.svg', 'tab-home-filled'],
+  ['Notifications.svg', 'tab-activity'],
   ['Settings.svg', 'tab-settings'],
   // A channel pinned to the tab bar shows its kind.
   ['ChannelTalk.svg', 'tab-channel-chat'],
