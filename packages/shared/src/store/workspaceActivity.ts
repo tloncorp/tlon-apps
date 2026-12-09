@@ -26,6 +26,32 @@ function sameSummary(
 }
 
 /**
+ * Whether the rows still show what the posts say: each row's preview, from
+ * its newest post, and which posts are mentions of the viewer.
+ */
+function rowsStillMatch(
+  grouping: logic.WorkspaceActivityGrouping,
+  previews: db.WorkspaceActivityPreview[],
+  mentionIds: string[]
+) {
+  const byId = new Map(previews.map((preview) => [preview.id, preview]));
+  const shown = grouping.rows.every((row) => {
+    const newest = row.posts[row.posts.length - 1];
+    const preview = byId.get(newest.id);
+    return (
+      !!preview &&
+      preview.textContent === (newest.textContent ?? null) &&
+      preview.title === (newest.title ?? null)
+    );
+  });
+  const heldMentions = grouping.rows
+    .filter((row) => row.isMention)
+    .map((row) => row.posts[0].id)
+    .sort();
+  return shown && heldMentions.join('\n') === mentionIds.join('\n');
+}
+
+/**
  * A workspace's activity rows over posts sent since `since`, newest first.
  *
  * This runs after every post written anywhere in the app, and reading a busy
@@ -33,7 +59,9 @@ function sameSummary(
  * a summary of those posts. When nothing in the workspace changed it returns
  * the rows it already has, and when the only change is newer posts it reads
  * just those and adds them. Anything else, such as an edit, a deletion or
- * older posts arriving, reads the whole week again.
+ * older posts arriving, reads the whole week again. Edits are caught by
+ * comparing what the rows show (previews and mentions) with the posts, since
+ * an edit can leave every count and length as it was.
  */
 export async function loadWorkspaceActivity({
   groupId,
@@ -46,15 +74,24 @@ export async function loadWorkspaceActivity({
 }): Promise<logic.WorkspaceActivityRow[]> {
   const key = `${groupId}|${currentUserId ?? ''}`;
   const previous = loaded.get(key);
+  const held = previous?.since === since ? previous : null;
   const summary = await db.getWorkspaceActivitySummary({
     groupId,
     since,
-    upTo: previous?.latestSentAt ?? 0,
+    upTo: held?.latestSentAt ?? 0,
+    currentUserId,
+    previewIds:
+      held?.grouping.rows.map((row) => row.posts[row.posts.length - 1].id) ??
+      [],
   });
   const channelIds = summary.channelIds.join(',');
+  // Rows that still hold for every post up to the last read.
   const reusable =
-    previous?.since === since && previous.channelIds === channelIds
-      ? previous
+    held &&
+    held.channelIds === channelIds &&
+    sameSummary(summary.upTo, held.summary) &&
+    rowsStillMatch(held.grouping, summary.previews, summary.mentionIdsUpTo)
+      ? held
       : null;
 
   if (reusable && sameSummary(summary.all, reusable.summary)) {
@@ -65,7 +102,7 @@ export async function loadWorkspaceActivity({
   // rows always match the summary stored with them.
   const until = summary.latestSentAt ?? 0;
   let grouping: logic.WorkspaceActivityGrouping;
-  if (reusable && sameSummary(summary.upTo, reusable.summary)) {
+  if (reusable) {
     const newer = await db.getWorkspaceActivityPosts({
       groupId,
       since,

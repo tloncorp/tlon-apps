@@ -127,3 +127,28 @@ test('deleting and editing older posts show up', async () => {
     rows.find((row) => row.channelId === edited.channelId)?.posts[0]
   ).toMatchObject({ textContent: 'changed later on' });
 });
+
+test('an edit that keeps the length still updates the preview', async () => {
+  const { post, load } = await setupWorkspace();
+  const edited = post(0, since + MIN, { textContent: 'hello' });
+  await db.insertChannelPosts({ posts: [edited] });
+  expect((await load())[0].posts[0].textContent).toBe('hello');
+
+  await db.updatePost({ id: edited.id, textContent: 'world' });
+  expect((await load())[0].posts[0].textContent).toBe('world');
+});
+
+test('an edit that keeps the length still moves a mention', async () => {
+  const { post, load } = await setupWorkspace();
+  const edited = post(0, since + MIN, {
+    content: [{ inline: [{ ship: '~nec' }] }],
+  });
+  await db.insertChannelPosts({ posts: [edited] });
+  expect((await load())[0].isMention).toBe(false);
+
+  await db.updatePost({
+    id: edited.id,
+    content: [{ inline: [{ ship: me }] }],
+  });
+  expect((await load())[0].isMention).toBe(true);
+});

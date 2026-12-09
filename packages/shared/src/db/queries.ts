@@ -7210,6 +7210,9 @@ export const getThreadUnreadsByChannel = createReadQuery(
 
 /** The preview an activity row shows is two lines; this is plenty for that. */
 const WORKSPACE_ACTIVITY_PREVIEW_CHARS = 200;
+const workspaceActivityPreviewText = sql<
+  string | null
+>`substr(${$posts.textContent}, 1, ${WORKSPACE_ACTIVITY_PREVIEW_CHARS})`;
 
 async function getJoinedChannelIds(groupId: string, ctx: QueryCtx) {
   const channels = await ctx.db.query.channels.findMany({
@@ -7233,6 +7236,18 @@ function workspaceActivityPostsWhere(channelIds: string[], since: number) {
     or(isNull($posts.isSequenceStub), eq($posts.isSequenceStub, false)),
     or(isNull($posts.deliveryStatus), ne($posts.deliveryStatus, 'failed'))
   );
+}
+
+/**
+ * Whether a post mentions `currentUserId`: the same test as
+ * logic.postMentions, by name or through @all, stored as a `sect` of null.
+ */
+function mentionsViewerSql(currentUserId: string | null) {
+  return currentUserId
+    ? sql<boolean>`(instr(${$posts.content}, ${`"ship":"${currentUserId}"`}) > 0 OR instr(${$posts.content}, '"sect":null') > 0)`.mapWith(
+        Boolean
+      )
+    : sql<boolean>`0`.mapWith(Boolean);
 }
 
 /**
@@ -7264,13 +7279,7 @@ export const getWorkspaceActivityPosts = createReadQuery(
     if (!channelIds.length) {
       return [];
     }
-    // The same test as logic.postMentions: a mention of the user, or @all,
-    // which is stored as a `sect` of null.
-    const mentionsViewer = currentUserId
-      ? sql<boolean>`(instr(${$posts.content}, ${`"ship":"${currentUserId}"`}) > 0 OR instr(${$posts.content}, '"sect":null') > 0)`.mapWith(
-          Boolean
-        )
-      : sql<boolean>`0`.mapWith(Boolean);
+    const mentionsViewer = mentionsViewerSql(currentUserId);
     return ctx.db
       .select({
         id: $posts.id,
@@ -7281,9 +7290,7 @@ export const getWorkspaceActivityPosts = createReadQuery(
         sentAt: $posts.sentAt,
         receivedAt: $posts.receivedAt,
         title: $posts.title,
-        textContent: sql<
-          string | null
-        >`substr(${$posts.textContent}, 1, ${WORKSPACE_ACTIVITY_PREVIEW_CHARS})`,
+        textContent: workspaceActivityPreviewText,
         mentionsViewer,
       })
       .from($posts)
@@ -7304,8 +7311,15 @@ export interface WorkspaceActivityPostsSummary {
   count: number;
   /** Sent times, as offsets from `since` so the sum stays exact. */
   sentSum: number;
-  /** Text and title lengths, which move when a post is edited. */
+  /** Text and title lengths, which move when most edits change a post. */
   textLength: number;
+}
+
+/** The part of a post an activity row shows as its preview. */
+export interface WorkspaceActivityPreview {
+  id: string;
+  textContent: string | null;
+  title: string | null;
 }
 
 /**
@@ -7314,17 +7328,41 @@ export interface WorkspaceActivityPostsSummary {
  * where reading the posts costs far more, so a caller holding posts up to
  * `upTo` can tell whether anything changed, and whether the change is only
  * newer posts.
+ *
+ * Counts and lengths miss an edit that keeps a post's length, so for a
+ * caller holding rows this also reads exactly what those rows show from
+ * post content: the previews of `previewIds` (each row's newest post), and
+ * which posts up to `upTo` mention `currentUserId`.
  */
 export const getWorkspaceActivitySummary = createReadQuery(
   'getWorkspaceActivitySummary',
   async (
-    { groupId, since, upTo }: { groupId: string; since: number; upTo: number },
+    {
+      groupId,
+      since,
+      upTo,
+      currentUserId,
+      previewIds,
+    }: {
+      groupId: string;
+      since: number;
+      upTo: number;
+      currentUserId: string | null;
+      previewIds: string[];
+    },
     ctx: QueryCtx
   ) => {
     const channelIds = await getJoinedChannelIds(groupId, ctx);
     const empty = { count: 0, sentSum: 0, textLength: 0 };
     if (!channelIds.length) {
-      return { channelIds, all: empty, upTo: empty, latestSentAt: null };
+      return {
+        channelIds,
+        all: empty,
+        upTo: empty,
+        latestSentAt: null,
+        previews: [],
+        mentionIdsUpTo: [],
+      };
     }
     const sentOffset = sql`(${$posts.sentAt} - ${since})`;
     const textLength = sql`(length(coalesce(${$posts.textContent}, '')) + length(coalesce(${$posts.title}, '')))`;
@@ -7345,8 +7383,39 @@ export const getWorkspaceActivitySummary = createReadQuery(
       })
       .from($posts)
       .where(workspaceActivityPostsWhere(channelIds, since));
+    const [previews, mentions] = previewIds.length
+      ? await Promise.all([
+          ctx.db
+            .select({
+              id: $posts.id,
+              textContent: workspaceActivityPreviewText,
+              title: $posts.title,
+            })
+            .from($posts)
+            // One JSON parameter, however many rows there are.
+            .where(
+              sql`${$posts.id} IN (SELECT value FROM json_each(${JSON.stringify(previewIds)}))`
+            ),
+          currentUserId
+            ? ctx.db
+                .select({ id: $posts.id })
+                .from($posts)
+                .where(
+                  and(
+                    workspaceActivityPostsWhere(channelIds, since),
+                    lte($posts.sentAt, upTo),
+                    ne($posts.authorId, currentUserId),
+                    mentionsViewerSql(currentUserId)
+                  )
+                )
+                .orderBy(asc($posts.id))
+            : [],
+        ])
+      : [[], []];
     return {
       channelIds,
+      previews: previews as WorkspaceActivityPreview[],
+      mentionIdsUpTo: mentions.map((post) => post.id),
       all: {
         count: row?.count ?? 0,
         sentSum: row?.sentSum ?? 0,
