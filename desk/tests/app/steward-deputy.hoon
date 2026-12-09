@@ -2,7 +2,7 @@
 ::  run there as the owner
 ::
 /-  s=steward, d=steward-deputy
-/-  av=activity-ver, gv=groups-ver, chv=channels-ver
+/-  av=activity-ver, gv=groups-ver, chv=channels-ver, n=notes, b=buckets
 /+  *test-agent
 /=  agent  /app/steward
 |%
@@ -69,6 +69,10 @@
 ++  new-channel
   ^-  create-channel:v10:chv
   [%chat %general [~dev %club] 'General' '' ~ ~ ~]
+++  notebook  ^-  command:v1:d  [%create-notebook 'Plans' [~dev %club] ~]
+++  bucket
+  ^-  command:v1:d
+  [%create-bucket %files 'Files' [~dev %club] ~ (sy %admin ~)]
 ++  scry-groups
   |=  known=?
   |=  =path
@@ -79,6 +83,7 @@
   ==
 ++  command-wire  ^-  wire  /deputy/command/(scot %uv cid)
 ++  run-wire  ^-  wire  /deputy/run/(scot %p peer)/(scot %uv cid)
+++  bucket-wire  ^-  wire  /deputy/bucket/(scot %p peer)/(scot %uv cid)
 ++  answer-path  ^-  path  /v1/deputy/(scot %uv cid)
 ::
 ++  do-action
@@ -113,6 +118,15 @@
   :~  %^  ex-poke  /deputy/response  [peer %steward]
       [%steward-deputy-response-1 !>(`response:v1:d`[cid result])]
   ==
+::  %buckets answers one request on the path every local request shares
+::
+++  do-bucket-answer
+  |=  [rid=request-id:b body=response-body:b]
+  %^  do-agent  bucket-wire  [~dev %buckets]
+  [%fact %buckets-req-response-1 !>(`req-response:b`[rid body])]
+++  ex-leave
+  ^-  $-(card tang)
+  (ex-task bucket-wire [~dev %buckets] %leave ~)
 ::
 ::  bot side
 ::
@@ -323,6 +337,123 @@
   ;<  ~  bind:m  (set-scry-gate (scry-groups |))
   %-  ex-fail
   ((do-as peer) (do-command %create-channel new-channel))
+::
+++  test-deputy-create-notebook-makes-a-notebook-in-the-owners-group
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  caz=(list card)  bind:m  ((do-as peer) (do-command notebook))
+  %+  ex-cards  caz
+  %^  ex-run  %notes  %notes-action-1
+  !>(`action:v1:n`[cid %create-group-notebook 'Plans' [~dev %club] ~])
+::
+++  test-deputy-create-notebook-in-an-unknown-group-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups |))
+  (ex-fail ((do-as peer) (do-command notebook)))
+::
+++  test-deputy-create-notebook-in-a-group-hosted-elsewhere-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  %-  ex-fail
+  ((do-as peer) (do-command %create-notebook 'Plans' [~zod %club] ~))
+::
+++  test-deputy-create-bucket-listens-then-asks-buckets
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  caz=(list card)  bind:m  ((do-as peer) (do-command bucket))
+  %+  ex-cards  caz
+  :~  (ex-task bucket-wire [~dev %buckets] %watch /v1/requests)
+      %^  ex-poke  bucket-wire  [~dev %buckets]
+      :-  %buckets-action-1
+      !>  ^-  command:b
+      [cid %create %files 'Files' [~dev %club] ~ (sy %admin ~)]
+  ==
+::
+++  test-deputy-create-bucket-in-a-group-hosted-elsewhere-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  %-  ex-fail
+  %-  (do-as peer)
+  (do-command %create-bucket %files 'Files' [~zod %club] ~ ~)
+::
+++  test-deputy-bucket-ack-answers-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  *  bind:m  ((do-as peer) (do-command bucket))
+  ;<  caz=(list card)  bind:m
+    (do-agent bucket-wire [~dev %buckets] %poke-ack ~)
+  (ex-cards caz ~)
+::
+++  test-deputy-bucket-nack-is-answered-failed
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  *  bind:m  ((do-as peer) (do-command bucket))
+  ;<  caz=(list card)  bind:m
+    (do-agent bucket-wire [~dev %buckets] %poke-ack `why)
+  (ex-cards caz [ex-leave (ex-reply %failed why)])
+::
+++  test-deputy-bucket-made-is-answered-done
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  *  bind:m  ((do-as peer) (do-command bucket))
+  ;<  caz=(list card)  bind:m  (do-bucket-answer cid %ok ~)
+  (ex-cards caz [ex-leave (ex-reply %done ~)])
+::
+++  test-deputy-bucket-refused-is-answered-failed
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  *  bind:m  ((do-as peer) (do-command bucket))
+  ;<  caz=(list card)  bind:m
+    (do-bucket-answer cid %error %invalid-input 'that bucket name is taken')
+  %+  ex-cards  caz
+  [ex-leave (ex-reply %failed ~['that bucket name is taken'])]
+::
+++  test-deputy-bucket-answer-to-another-request-is-ignored
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  *  bind:m  ((do-as peer) (do-command bucket))
+  ;<  caz=(list card)  bind:m  (do-bucket-answer `@uv`0x99 %ok ~)
+  (ex-cards caz ~)
+::
+++  test-deputy-bucket-pending-answer-is-not-the-last
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  *  bind:m  ((do-as peer) (do-command bucket))
+  ;<  caz=(list card)  bind:m  (do-bucket-answer cid %pending ~)
+  (ex-cards caz ~)
 ::
 ++  test-deputy-agent-ack-is-answered-done
   %-  eval-mare

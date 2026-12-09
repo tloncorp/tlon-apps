@@ -15,6 +15,8 @@
 ::    %create-group: make a group the owner hosts
 ::    %delete-group: delete a group the owner hosts
 ::    %create-channel: make a channel the owner hosts
+::    %create-notebook: make a notebook in a group the owner hosts
+::    %create-bucket: make a bucket in a group the owner hosts
 ::
 +$  command
   $%  [%read =source:v10:av]
@@ -22,6 +24,14 @@
       [%create-group =create-group:v8:gv]
       [%delete-group =flag:gv]
       [%create-channel =create-channel:v10:cv]
+      [%create-notebook title=@t group=flag:gv readers=(set @tas)]
+      $:  %create-bucket
+          name=@tas
+          title=@t
+          group=flag:gv
+          readers=(set @tas)
+          writers=(set @tas)
+      ==
   ==
 ::  $action: bot-side request from the local harness. local only.
 ::
@@ -38,8 +48,8 @@
 +$  request  [=id =command]
 ::  $result: how a command ended.
 ::
-::    %done: the owner's agent took the poke
-::    %failed: the owner's agent refused the poke
+::    %done: the owner's agent took the command
+::    %failed: the owner's agent refused the command
 ::    %refused: the owner's steward refused the command, so no agent was
 ::              poked: this ship is not one of its trusted bots, or its
 ::              desk predates the command

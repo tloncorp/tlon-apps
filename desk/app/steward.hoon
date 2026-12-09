@@ -14,7 +14,7 @@
 /-  s=steward, a=activity, av=activity-ver, c=chat, ch=channels, co=contacts
 /-  cv=chat-ver, chv=channels-ver, gv=groups-ver, st=story
 /-  sl=steward-lens, sg=steward-gateway, sa=steward-automation, sp=steward-prompts
-/-  sd=steward-deputy
+/-  sd=steward-deputy, n=notes, b=buckets
 /-  lg=logs
 /+  default-agent, verb, dbug, server, logs, utils=channel-utils
 /+  aj=steward-automation-json, pj=steward-prompts-json
@@ -612,6 +612,13 @@
   ::
       [%deputy %run @ @ ~]
     %-  de-handle-run-sign:de-core
+    [(slav %p i.t.t.wire) (slav %uv i.t.t.t.wire) sign]
+  ::
+  ::  a trusted bot's bucket at %buckets (owner side), which answers on
+  ::  a subscription: wire carries bot and id
+  ::
+      [%deputy %bucket @ @ ~]
+    %-  de-handle-bucket-sign:de-core
     [(slav %p i.t.t.wire) (slav %uv i.t.t.t.wire) sign]
   ::
       [%deputy %response ~]
@@ -1611,19 +1618,30 @@
           ~[(cat 3 'running a bot\'s command: ' -.command)]
           ['command'^s+-.command (de-log-props id 'bot' src.bowl)]
       ==
-    %-  emit
-    :*  %pass  /deputy/run/(scot %p src.bowl)/(scot %uv id)
-        %agent  (de-task command)
-    ==
+    ?.  ?=(%create-bucket -.command)
+      %-  emit
+      :*  %pass  /deputy/run/(scot %p src.bowl)/(scot %uv id)
+          %agent  (de-task id command)
+      ==
+    ::  %buckets acks a create it goes on to refuse, and says which on its
+    ::  request path. listen there first: both cards are local, so the
+    ::  watch is in place before the poke runs.
+    ::
+    =/  =wire  /deputy/bucket/(scot %p src.bowl)/(scot %uv id)
+    =.  cor  (emit %pass wire %agent [our.bowl %buckets] %watch /v1/requests)
+    (emit %pass wire %agent (de-task id command))
   ::  +de-task: a command as the local poke that carries it out
   ::
   ::    groups are made and deleted by the group server's own command, so
   ::    its ack says the work is done. a channel has no such poke: %channels
   ::    acks, keeps the channel and only then asks %channels-server, which
   ::    refuses one whose group is missing. that case is refused here first.
+  ::    %notes makes a notebook as it takes the poke, then lists it in the
+  ::    group. a notebook and a bucket go only in a group this ship hosts,
+  ::    and their requests carry the command's id.
   ::
   ++  de-task
-    |=  =command:v1:sd
+    |=  [=id:v1:sd =command:v1:sd]
     ^-  [dock task:agent:gall]
     ?-  -.command
         %read
@@ -1652,6 +1670,20 @@
       :-  [our.bowl %channels]
       :+  %poke  %channel-action-2
       !>(`a-channels:v10:chv`[%create create-channel.command])
+    ::
+        %create-notebook
+      ?>  (de-hosts-group group.command)
+      :-  [our.bowl %notes]
+      :+  %poke  %notes-action-1
+      !>  ^-  action:v1:n
+      [id %create-group-notebook [title group readers]:command]
+    ::
+        %create-bucket
+      ?>  (de-hosts-group group.command)
+      :-  [our.bowl %buckets]
+      :+  %poke  %buckets-action-1
+      !>  ^-  command:b
+      [id %create [name title group readers writers]:command]
     ==
   ::  +de-has-group: does this ship know the group?
   ::
@@ -1662,18 +1694,64 @@
     ?&  .^(? %gu (weld base /$))
         .^(? %gu (weld base /groups/(scot %p p.flag)/[q.flag]))
     ==
+  ::  +de-hosts-group: is the group one this ship hosts?
+  ::
+  ++  de-hosts-group
+    |=  =flag:gv
+    ^-  ?
+    &(=(p.flag our.bowl) (de-has-group flag))
   ::  +de-handle-run-sign: the local agent's ack is the command's answer
   ::
   ++  de-handle-run-sign
     |=  [bot=ship =id:v1:sd =sign:agent:gall]
     ^+  cor
     ?.  ?=(%poke-ack -.sign)  cor
-    =?  cor  ?=(^ p.sign)
-      %:  de-fail  %warn  'Command Failed'
-          ~['a local agent refused a bot\'s command']  u.p.sign
+    (de-answer bot id ?~(p.sign [%done ~] [%failed u.p.sign]))
+  ::  +de-handle-bucket-sign: %buckets' answer to a bot's bucket
+  ::
+  ::    the request path carries every local request's answer, so only the
+  ::    one with this command's id ends it. a %pending answer is not the
+  ::    last. a kick is not followed: the bot reports no answer.
+  ::
+  ++  de-handle-bucket-sign
+    |=  [bot=ship =id:v1:sd =sign:agent:gall]
+    ^+  cor
+    =/  leave=card
+      :*  %pass  /deputy/bucket/(scot %p bot)/(scot %uv id)
+          %agent  [our.bowl %buckets]  %leave  ~
+      ==
+    ?+    -.sign  cor
+        %watch-ack
+      ?~  p.sign  cor
+      %:  de-fail  %warn  'Bucket Watch Nacked'
+          ~['could not listen for a bucket\'s answer']  u.p.sign
           (de-log-props id 'bot' bot)
       ==
-    =/  =result:v1:sd  ?~(p.sign [%done ~] [%failed u.p.sign])
+    ::
+        %poke-ack
+      ?~  p.sign  cor
+      =.  cor  (emit leave)
+      (de-answer bot id %failed u.p.sign)
+    ::
+        %fact
+      ?.  =(%buckets-req-response-1 p.cage.sign)  cor
+      =+  !<(res=req-response:b q.cage.sign)
+      ?.  =(id request-id.res)  cor
+      ?:  ?=(%pending -.body.res)  cor
+      =.  cor  (emit leave)
+      ?.  ?=(%error -.body.res)  (de-answer bot id %done ~)
+      (de-answer bot id %failed ~[message.body.res])
+    ==
+  ::  +de-answer: send a bot the answer to its command
+  ::
+  ++  de-answer
+    |=  [bot=ship =id:v1:sd =result:v1:sd]
+    ^+  cor
+    =?  cor  ?=(%failed -.result)
+      %:  de-fail  %warn  'Command Failed'
+          ~['a local agent refused a bot\'s command']  tang.result
+          (de-log-props id 'bot' bot)
+      ==
     %-  emit
     :*  %pass  /deputy/response
         %agent  [bot %steward]
