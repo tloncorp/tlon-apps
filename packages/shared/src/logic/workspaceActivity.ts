@@ -129,22 +129,36 @@ function makeRow(
   } satisfies WorkspaceActivityRow;
 }
 
+/** Activity rows, kept so that later posts can be added to them. */
+export interface WorkspaceActivityGrouping {
+  /** Rows in the order they started. */
+  rows: WorkspaceActivityRow[];
+  /** Each channel's or thread's latest row, by its place in `rows`. */
+  latest: Map<string, number>;
+  /** The rows newest first, as the Activity screen lists them. */
+  newestFirst: WorkspaceActivityRow[];
+}
+
 /**
- * Groups posts into activity rows, newest row first. Rows are keyed by channel
- * and thread; a gap of `quietMs` or more starts a new row.
+ * Adds posts to a grouping, or starts one. The posts must all be newer than
+ * those already grouped. Rows the posts don't touch are kept as they were, so
+ * screens showing them have nothing to redraw.
  */
-export function groupWorkspaceActivity(
+export function extendWorkspaceActivity(
+  grouping: WorkspaceActivityGrouping | null,
   posts: WorkspaceActivityPost[],
   {
     currentUserId,
     quietMs = WORKSPACE_ACTIVITY_QUIET_MS,
   }: { currentUserId?: string | null; quietMs?: number } = {}
-): WorkspaceActivityRow[] {
+): WorkspaceActivityGrouping {
   const sorted = posts
     .filter(isCountable)
     .sort((a, b) => a.sentAt - b.sentAt || a.id.localeCompare(b.id));
-  const rows: WorkspaceActivityRow[] = [];
-  const open = new Map<string, WorkspaceActivityRow>();
+  const rows = grouping ? [...grouping.rows] : [];
+  const latest = new Map(grouping?.latest);
+  // Rows this call made or copied, and so may change in place.
+  const ownRows = new Set<number>();
   for (const post of sorted) {
     const kind = kindOf(post);
     if (!kind) {
@@ -159,19 +173,42 @@ export function groupWorkspaceActivity(
     const streamKey = `${post.channelId}:${
       post.type === 'reply' ? (post.parentId ?? '') : ''
     }`;
-    const row = open.get(streamKey);
-    if (row && post.sentAt - row.lastAt < quietMs) {
+    const index = latest.get(streamKey);
+    if (index !== undefined && post.sentAt - rows[index].lastAt < quietMs) {
+      if (!ownRows.has(index)) {
+        rows[index] = { ...rows[index], posts: [...rows[index].posts] };
+        ownRows.add(index);
+      }
+      const row = rows[index];
       row.posts.push(post);
       row.lastAt = post.sentAt;
       row.closesAt = post.sentAt + quietMs;
       row.authorIds = withNewestAuthor(row.authorIds, post.authorId);
       continue;
     }
-    const next = makeRow(post, kind, quietMs);
-    rows.push(next);
-    open.set(streamKey, next);
+    rows.push(makeRow(post, kind, quietMs));
+    latest.set(streamKey, rows.length - 1);
+    ownRows.add(rows.length - 1);
   }
-  return rows.sort((a, b) => b.lastAt - a.lastAt);
+  if (grouping && !sorted.length) {
+    return grouping;
+  }
+  return {
+    rows,
+    latest,
+    newestFirst: [...rows].sort((a, b) => b.lastAt - a.lastAt),
+  };
+}
+
+/**
+ * Groups posts into activity rows, newest row first. Rows are keyed by channel
+ * and thread; a gap of `quietMs` or more starts a new row.
+ */
+export function groupWorkspaceActivity(
+  posts: WorkspaceActivityPost[],
+  options: { currentUserId?: string | null; quietMs?: number } = {}
+): WorkspaceActivityRow[] {
+  return extendWorkspaceActivity(null, posts, options).newestFirst;
 }
 
 /** Whether a row is busy enough to be shown as a line in the main chat. */

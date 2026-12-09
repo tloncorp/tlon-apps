@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as db from '../db';
 import { GroupedChats } from '../db/types';
 import * as logic from '../logic';
+import { loadWorkspaceActivity } from './workspaceActivity';
 import {
   type UnseenActivityExclusions,
   countUnseenActivity,
@@ -626,40 +627,23 @@ export const useGroupUnread = ({ groupId }: { groupId: string }) => {
 export const WORKSPACE_ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
-/** Posts from a workspace's channels over the activity window. */
-export const useWorkspaceActivityPosts = (groupId?: string | null) => {
-  const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivityPosts);
+/** A workspace's activity rows over the last week, newest first. */
+export const useWorkspaceActivity = (groupId?: string | null) => {
+  const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivitySummary);
   const currentUserId = api.getCurrentUserId();
   // Rounded to the hour so the query key holds still between renders.
   const since =
     Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS;
-  return useQuery({
+  const { data } = useQuery({
     enabled: !!groupId,
-    queryKey: [
-      'workspaceActivityPosts',
-      depsKey,
-      groupId,
-      since,
-      currentUserId,
-    ],
+    queryKey: ['workspaceActivity', depsKey, groupId, since, currentUserId],
     queryFn: () =>
-      db.getWorkspaceActivityPosts({
-        groupId: groupId ?? '',
-        since,
-        currentUserId,
-      }),
+      loadWorkspaceActivity({ groupId: groupId ?? '', since, currentUserId }),
   });
+  return data ?? noWorkspaceActivity;
 };
 
-/** A workspace's posts grouped into activity rows, newest first. */
-export const useWorkspaceActivity = (groupId?: string | null) => {
-  const { data: posts } = useWorkspaceActivityPosts(groupId);
-  const currentUserId = api.getCurrentUserId();
-  return useMemo(
-    () => logic.groupWorkspaceActivity(posts ?? [], { currentUserId }),
-    [posts, currentUserId]
-  );
-};
+const noWorkspaceActivity: logic.WorkspaceActivityRow[] = [];
 
 /** A workspace's channel and thread unread rows. */
 export const useWorkspaceUnreads = (groupId?: string | null) => {

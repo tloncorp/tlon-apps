@@ -7211,12 +7211,36 @@ export const getThreadUnreadsByChannel = createReadQuery(
 /** The preview an activity row shows is two lines; this is plenty for that. */
 const WORKSPACE_ACTIVITY_PREVIEW_CHARS = 200;
 
+async function getJoinedChannelIds(groupId: string, ctx: QueryCtx) {
+  const channels = await ctx.db.query.channels.findMany({
+    where: and(
+      eq($channels.groupId, groupId),
+      eq($channels.currentUserIsMember, true)
+    ),
+    columns: { id: true },
+  });
+  return channels.map((channel) => channel.id);
+}
+
+/** The posts workspace activity counts, the same rule as its grouping uses. */
+function workspaceActivityPostsWhere(channelIds: string[], since: number) {
+  return and(
+    inArray($posts.channelId, channelIds),
+    gte($posts.sentAt, since),
+    inArray($posts.type, ['chat', 'reply', 'block', 'note']),
+    or(isNull($posts.isDeleted), eq($posts.isDeleted, false)),
+    or(isNull($posts.hidden), eq($posts.hidden, false)),
+    or(isNull($posts.isSequenceStub), eq($posts.isSequenceStub, false)),
+    or(isNull($posts.deliveryStatus), ne($posts.deliveryStatus, 'failed'))
+  );
+}
+
 /**
  * The posts a group's Activity screen and main chat lines are built from:
- * those sent in its joined channels since `since`, oldest first. It runs
- * again after any post is written anywhere, so it reads only the columns the
- * rows use, checks for mentions of `currentUserId` in SQL rather than
- * returning every post's content, and shortens the preview text.
+ * those sent in its joined channels since `since`, oldest first, optionally
+ * only those sent after `after` and up to `until`. Only the columns the rows use are read; mentions of
+ * `currentUserId` are found in SQL rather than by returning every post's
+ * content, and the preview text is shortened.
  */
 export const getWorkspaceActivityPosts = createReadQuery(
   'getWorkspaceActivityPosts',
@@ -7224,18 +7248,20 @@ export const getWorkspaceActivityPosts = createReadQuery(
     {
       groupId,
       since,
+      after,
+      until,
       currentUserId,
-    }: { groupId: string; since: number; currentUserId: string | null },
+    }: {
+      groupId: string;
+      since: number;
+      after?: number;
+      until?: number;
+      currentUserId: string | null;
+    },
     ctx: QueryCtx
   ): Promise<WorkspaceActivityPost[]> => {
-    const channels = await ctx.db.query.channels.findMany({
-      where: and(
-        eq($channels.groupId, groupId),
-        eq($channels.currentUserIsMember, true)
-      ),
-      columns: { id: true },
-    });
-    if (!channels.length) {
+    const channelIds = await getJoinedChannelIds(groupId, ctx);
+    if (!channelIds.length) {
       return [];
     }
     // The same test as logic.postMentions: a mention of the user, or @all,
@@ -7263,19 +7289,76 @@ export const getWorkspaceActivityPosts = createReadQuery(
       .from($posts)
       .where(
         and(
-          inArray(
-            $posts.channelId,
-            channels.map((channel) => channel.id)
-          ),
-          gte($posts.sentAt, since),
-          inArray($posts.type, ['chat', 'reply', 'block', 'note']),
-          or(isNull($posts.isDeleted), eq($posts.isDeleted, false)),
-          or(isNull($posts.hidden), eq($posts.hidden, false)),
-          or(isNull($posts.isSequenceStub), eq($posts.isSequenceStub, false)),
-          or(isNull($posts.deliveryStatus), ne($posts.deliveryStatus, 'failed'))
+          workspaceActivityPostsWhere(channelIds, since),
+          after === undefined ? undefined : gt($posts.sentAt, after),
+          until === undefined ? undefined : lte($posts.sentAt, until)
         )
       )
-      .orderBy(asc($posts.sentAt));
+      .orderBy(asc($posts.sentAt), asc($posts.id));
+  },
+  ['posts', 'channels']
+);
+
+/** A cheap description of a set of posts that changes when the set does. */
+export interface WorkspaceActivityPostsSummary {
+  count: number;
+  /** Sent times, as offsets from `since` so the sum stays exact. */
+  sentSum: number;
+  /** Text and title lengths, which move when a post is edited. */
+  textLength: number;
+}
+
+/**
+ * Summaries of the posts getWorkspaceActivityPosts would return: all of
+ * them, and those sent up to `upTo`. Reading these costs a few milliseconds
+ * where reading the posts costs far more, so a caller holding posts up to
+ * `upTo` can tell whether anything changed, and whether the change is only
+ * newer posts.
+ */
+export const getWorkspaceActivitySummary = createReadQuery(
+  'getWorkspaceActivitySummary',
+  async (
+    { groupId, since, upTo }: { groupId: string; since: number; upTo: number },
+    ctx: QueryCtx
+  ) => {
+    const channelIds = await getJoinedChannelIds(groupId, ctx);
+    const empty = { count: 0, sentSum: 0, textLength: 0 };
+    if (!channelIds.length) {
+      return { channelIds, all: empty, upTo: empty, latestSentAt: null };
+    }
+    const sentOffset = sql`(${$posts.sentAt} - ${since})`;
+    const textLength = sql`(length(coalesce(${$posts.textContent}, '')) + length(coalesce(${$posts.title}, '')))`;
+    const before = sql`FILTER (WHERE ${$posts.sentAt} <= ${upTo})`;
+    const [row] = await ctx.db
+      .select({
+        count: sql<number>`count(*)`.mapWith(Number),
+        sentSum: sql<number>`total(${sentOffset})`.mapWith(Number),
+        textLength: sql<number>`total(${textLength})`.mapWith(Number),
+        latestSentAt: sql<number | null>`max(${$posts.sentAt})`,
+        countUpTo: sql<number>`count(*) ${before}`.mapWith(Number),
+        sentSumUpTo: sql<number>`total(${sentOffset}) ${before}`.mapWith(
+          Number
+        ),
+        textLengthUpTo: sql<number>`total(${textLength}) ${before}`.mapWith(
+          Number
+        ),
+      })
+      .from($posts)
+      .where(workspaceActivityPostsWhere(channelIds, since));
+    return {
+      channelIds,
+      all: {
+        count: row?.count ?? 0,
+        sentSum: row?.sentSum ?? 0,
+        textLength: row?.textLength ?? 0,
+      },
+      upTo: {
+        count: row?.countUpTo ?? 0,
+        sentSum: row?.sentSumUpTo ?? 0,
+        textLength: row?.textLengthUpTo ?? 0,
+      },
+      latestSentAt: row?.latestSentAt ?? null,
+    };
   },
   ['posts', 'channels']
 );
@@ -7284,14 +7367,7 @@ export const getWorkspaceActivityPosts = createReadQuery(
 export const getWorkspaceUnreads = createReadQuery(
   'getWorkspaceUnreads',
   async ({ groupId }: { groupId: string }, ctx: QueryCtx) => {
-    const channels = await ctx.db.query.channels.findMany({
-      where: and(
-        eq($channels.groupId, groupId),
-        eq($channels.currentUserIsMember, true)
-      ),
-      columns: { id: true },
-    });
-    const channelIds = channels.map((channel) => channel.id);
+    const channelIds = await getJoinedChannelIds(groupId, ctx);
     if (!channelIds.length) {
       return { channels: [], threads: [] };
     }
