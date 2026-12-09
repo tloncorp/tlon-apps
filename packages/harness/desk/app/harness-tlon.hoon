@@ -597,8 +597,6 @@
     `(cat 3 'the bot cannot reply in the DM with ' where)
   ::
       %channel
-    ?.  (lane-open to)
-      `(rap 3 'the bot\'s replies are off in ' where '; turn them on in its Tlon settings' ~)
     ?:  =(`& (mole |.((can-write:~(. directory:permissions bowl) nest.to))))  ~
     `(rap 3 'the bot cannot post in ' where '; add it to the channel with permission to write' ~)
   ==
@@ -2425,7 +2423,7 @@
 ++  place-access
   |=  [who=@p =place:t]
   ^-  ?
-  ?=(^ (destination-grants:p our.bowl policy who (place-to:p who place) ~ actor-owner))
+  ?=(^ (destination-grants:p policy who (place-to:p who place) ~ actor-owner))
 ::  +speaker-cut: an actor's admission cutoff in one place
 ::
 ++  speaker-cut
@@ -2440,7 +2438,7 @@
   =/  owner  (actor-owner who)
   ::  Non-owner channel grants also require current native membership.
   ?:  &(!owner ?=(%channel -.to) !(native-read who nest.to))  ~
-  (destination-grants:p our.bowl policy who to owner-tools actor-owner)
+  (destination-grants:p policy who to owner-tools actor-owner)
 ::  +native-read: whether .who may read .nest by its group's permissions
 ::
 ++  native-read
@@ -2454,22 +2452,9 @@
   ^-  ?
   =/  lane  (~(get by lanes) ?~(job sid sid.u.job))
   ?~  lane  |
-  ?&  (lane-open to.u.lane)
+  ?&  enabled.policy
       (route-ready-for sid job)
       (cron-lane-live-for sid job)
-  ==
-::  Whether a destination may run at all, ready route or not.
-::  An %off channel the bot or an owner hosts still runs an owner's turn,
-::  a scheduled one included, as +speaker-grants decides.
-::
-++  lane-open
-  |=  to=destination:t
-  ^-  ?
-  ?&  enabled.policy
-      ?|  ?=(%dm -.to)
-          !=(%off response:(channel-rule:p policy nest.to))
-          (hosted:p our.bowl nest.to actor-owner)
-      ==
   ==
 ::  A session's saved tools. A channel's are the owner's Defaults, whoever
 ::  spoke first; each turn's speaker ceiling narrows them. A DM's are its
@@ -2869,8 +2854,7 @@
   =?  lens  !=(owner.updated-policy owner.policy)  *lens-sync:t
   =/  sibling-change  !=(siblings sibling-moon-owners)
   =/  =owners:continuity
-    :+  our.bowl
-      |=(who=@p (owner:~(. ownership bowl) owner.before sibling-moon-owners who))
+    :-  |=(who=@p (owner:~(. ownership bowl) owner.before sibling-moon-owners who))
     |=(who=@p (owner:~(. ownership bowl) owner.updated-policy siblings who))
   ::  A per-place change reaches that speaker in that place alone, and only
   ::  when it changes what admission decides there.
@@ -2885,7 +2869,7 @@
     %-  silt
     %+  murn  ~(tap by lanes)
     |=  [sid=@t lane=lane:t]
-    ?.  ?|  (affected:continuity owners before updated-policy lane)
+    ?.  ?|  (affected:continuity before updated-policy lane)
             &(?=(%dm -.to.lane) (~(has in replaced) [who.to.lane ~]))
             ?&  sibling-change
                 ?=(%dm -.to.lane)
@@ -2901,10 +2885,9 @@
   =.  cuts  (cutoffs:continuity before updated-policy identities speakers cuts now.bowl)
   =.  place-cuts
     (place-cutoffs:continuity before updated-policy owners place-cuts now.bowl)
-  =.  channel-cuts  (channel-cutoffs:continuity owners before updated-policy channel-cuts now.bowl)
-  ::  A rule-less, unmuted channel the bot or an owner hosts is not named in
-  ::  the policy, so a switch change, like a default change, moves the
-  ::  channel-wide cutoff.
+  =.  channel-cuts  (channel-cutoffs:continuity before updated-policy channel-cuts now.bowl)
+  ::  A rule-less, unmuted channel is not named in the policy, so a switch
+  ::  change, like a default change, moves the channel-wide cutoff.
   =?  channel-after
       ?|  !=(response.before response.updated-policy)
           !=(owner-listen.before owner-listen.updated-policy)
@@ -5038,7 +5021,7 @@
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
   ?.  &(?=(^ lane) ?=(^ route))  cor
-  ?.  (lane-open to.u.lane)  cor
+  ?.  enabled.policy  cor
   ?:  &(?=(%dm -.to.u.lane) ?=(~ (speaker-grants who.to.u.lane to.u.lane ~)))  cor
   ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)
     (route-error sid 'Head unavailable; authorization setup will resume on reconnect.')

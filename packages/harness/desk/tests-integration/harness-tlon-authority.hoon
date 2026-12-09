@@ -284,7 +284,8 @@
   ;<  ~  bind:m  (equal !>(|) (read s 'thread' ~ & &))
   (equal !>(&) (read s 'dm' ~ & &))
 ::  Context and lens sync ask whether the conversation runs, not whether the
-::  actor that opened it is still granted.
+::  actor that opened it is still granted. A channel turned %off still runs,
+::  since it answers the owner.
 ::
 ++  test-lane-stays-live-for-context-and-lens-when-no-speaker-is-known
   %-  eval-mare
@@ -295,7 +296,7 @@
   ;<  ~  bind:m  (equal !>(floor) (read s 'room' ~ & |))
   ;<  ~  bind:m  (equal !>(`hand-authority:ad`[| ~]) (read-as s 'room' ~ & | `~dev))
   =/  closed  s(channels.policy (my ~[[[%chat ~lux %test] [%off |]]]))
-  ;<  ~  bind:m  (equal !>(`hand-authority:ad`[| ~]) (read closed 'room' ~ & |))
+  ;<  ~  bind:m  (equal !>(floor) (read closed 'room' ~ & |))
   ;<  ~  bind:m  (equal !>(`hand-authority:ad`[| ~]) (read s(enabled.policy |) 'room' ~ & |))
   (equal !>(`hand-authority:ad`[| ~]) (read s(routes ~) 'room' ~ & |))
 ++  test-scheduled-run-ceiling-follows-the-asked-speaker
@@ -422,7 +423,8 @@
     group(seats (~(gas by *(map ship seat:v9:g)) (turn ships |=(=ship [ship *seat:v9:g]))))
   =/  soon  ~2026.9.9..12.05.00
   ;<  pair=state-10:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec]))
-  ;<  crowd=state-10:t  bind:m  (post ~nec | soon (seated ~[~zod ~nec ~bus]))
+  ::  The owner would be heard in a crowd by owner-listen, so a guest speaks.
+  ;<  crowd=state-10:t  bind:m  (post ~bus | soon (seated ~[~zod ~nec ~bus]))
   ;<  late=state-10:t  bind:m  (post ~nec | ~2026.9.10 (seated ~[~zod ~nec]))
   ::  ~bus is not the owner.
   ;<  guest=state-10:t  bind:m  (post ~bus | soon (seated ~[~zod ~bus]))

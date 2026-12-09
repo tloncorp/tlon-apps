@@ -256,11 +256,11 @@
     (claim-with ~zod ~bus policy cuts place-cuts *@da ~2026.9.30..02.00.00)
   ;<  ~  bind:n  (ex-equal !>(stale) !>([| failed]))
   (ex-equal !>(fresh) !>([& `(list action:hh)`~]))
-::  In chat/~lux/test, turned %off, the owner's reply is published where
-::  the owner (~lux) hosts the channel, and a trusted ship's (~bus) is not.
-::  Where another ship hosts it, the owner's (~nec) is not published either.
+::  In chat/~lux/test, turned %off, the owner's reply is published, whether
+::  the owner (~lux) hosts the channel or another ship does for the owner
+::  ~nec, and a trusted ship's (~bus) is not.
 ::
-++  test-in-an-off-channel-only-a-hosting-owners-reply-is-published
+++  test-in-an-off-channel-only-an-owners-reply-is-published
   %-  eval-mare
   =/  n  (mare ,~)
   ^-  form:n
@@ -277,7 +277,7 @@
   ;<  ~  bind:n  (ex-equal !>(owner) !>([& `(list action:hh)`~]))
   ;<  ~  bind:n  (ex-equal !>(muted) !>([& `(list action:hh)`~]))
   ;<  ~  bind:n  (ex-equal !>(trusted) !>([| failed]))
-  (ex-equal !>(elsewhere) !>([| failed]))
+  (ex-equal !>(elsewhere) !>([& `(list action:hh)`~]))
 ++  test-an-accepted-observe-posts-no-notice
   %-  eval-mare
   =/  m  (mare ,~)
@@ -603,12 +603,11 @@
   ;<  ~  bind:m  (sent [room 'cron/0v1/~2026.10.1' %reply ''] `(run-of %reminder))
   ;<  ~  bind:m  (sent [room 'work-reply/0v1' %reply 'NO_REPLY'] ~)
   (sent [room 'lens-retry/0v1' %reply 'NO_REPLY'] ~)
-::  In a channel whose replies are %off, the owner's schedule posts where
-::  the owner hosts it (~lux): a prompt's reply and a literal reminder,
-::  which makes no model request. Where another ship hosts it, the owner
-::  (~nec) is not answered there, so neither is sent.
+::  In a channel whose replies are %off, the owner's schedule posts there,
+::  whether the owner hosts it (~lux) or not (~nec): a prompt's reply and a
+::  literal reminder, which makes no model request.
 ::
-++  test-the-owners-schedule-posts-in-an-off-channel-only-where-hosted
+++  test-the-owners-schedule-posts-in-an-off-channel
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -628,9 +627,9 @@
   ;<  hosted-prompt=claimed  bind:m  (run ~lux %prompt)
   ;<  ~  bind:m  (ex-sent hosted-prompt)
   ;<  elsewhere-reminder=claimed  bind:m  (run ~nec %reminder)
+  ;<  ~  bind:m  (ex-sent elsewhere-reminder)
   ;<  elsewhere-prompt=claimed  bind:m  (run ~nec %prompt)
-  ;<  ~  bind:m  (ex-equal !>(sent.elsewhere-reminder) !>(|))
-  (ex-equal !>(sent.elsewhere-prompt) !>(|))
+  (ex-sent elsewhere-prompt)
 ::  A failure notice for a channel message heard without a mention is left
 ::  unsent whatever its text, with its own reason.
 ::

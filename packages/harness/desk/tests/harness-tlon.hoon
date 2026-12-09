@@ -516,9 +516,9 @@
   !>  ?&  =(~ (normalize:p ~lux ~2026.9.4 policy evt))
           ?=(^ (normalize:p ~lux ~2026.9.4 policy evt(mention &)))
       ==
-::  The owner (~zod) is heard without a mention in a channel the bot (~lux)
-::  or the owner hosts, while owner-listen is on and the channel is not
-::  muted, and the post is within ten minutes of the bot's clock.
+::  The owner (~zod) is heard without a mention in a channel, the bot being
+::  ~lux, while owner-listen is on and the channel is not muted, and the
+::  post is within ten minutes of the bot's clock.
 ::
 ++  heard
   |=  [cfg=policy:t now=@da event=incoming-event:v8:a]
@@ -585,7 +585,7 @@
         !>('~zod: listen\0a[Voice memo (12s) - https://a.example/m.m4a]')
       !>(text.input.heard)
   ==
-++  test-owner-unmentioned-in-an-owner-hosted-channel-is-admitted
+++  test-owner-unmentioned-in-a-channel-is-admitted
   =/  plain  (heard policy ~2026.9.4 (said ~zod ~zod |))
   =/  mentioned  (heard policy ~2026.9.4 (said ~zod ~zod &))
   ?~  plain  (expect !>(|))
@@ -655,10 +655,6 @@
       (expect !>(!owner-only.u.alone))
       (expect !>(!(unaddressed:hd event.input.u.alone)))
   ==
-++  test-owner-unmentioned-in-a-bot-hosted-channel-is-admitted
-  (expect !>(?=(^ (heard policy ~2026.9.4 (said ~lux ~zod |)))))
-++  test-owner-unmentioned-in-a-channel-another-ship-hosts-is-dropped
-  (expect !>(?=(~ (heard policy ~2026.9.4 (said ~nec ~zod |)))))
 ++  test-a-rule-no-longer-mutes-the-owner
   =/  policy  policy
   =/  cfg  policy(channels (my ~[[[%chat ~zod %test] [%mentions |]]]))
@@ -687,13 +683,12 @@
       (expect !>(?=([~ * %.n] (heard cfg ~2026.9.4 (dm ~zod)))))
   ==
 ::  An %off channel, by its own rule or the default, answers the owner and
-::  nobody else where the bot or the owner hosts it: the owner is heard
-::  unmentioned as the switch and the mute say, and its mention is answered
-::  even where muted. ~nec is trusted, ~bus allowed and ~dev granted the
-::  channel. One hosted by another ship stays off for the owner too, and
-::  being alone with the bot there addresses nobody.
+::  nobody else, whoever hosts it: the owner is heard unmentioned as the
+::  switch and the mute say, and its mention is answered even where muted.
+::  ~nec is trusted, ~bus allowed and ~dev granted the channel. Being alone
+::  with the bot there addresses nobody.
 ::
-++  test-an-off-channel-hears-only-the-owner-where-the-bot-or-the-owner-hosts-it
+++  test-an-off-channel-hears-only-the-owner
   =/  policy  policy
   =/  ruled
     %=  policy
@@ -715,7 +710,7 @@
   =/  owner
     |=  cfg=policy:t
     :~  (heard cfg ~2026.9.4 (said ~zod ~zod |))
-        (heard cfg ~2026.9.4 (said ~lux ~zod |))
+        (heard cfg ~2026.9.4 (said ~nec ~zod |))
         (heard cfg ~2026.9.4 (said ~zod ~zod &))
         (heard cfg ~2026.9.4 (said ~nec ~zod &))
     ==
@@ -724,10 +719,10 @@
     (turn found |=(one=(unit [input=input:t owner-only=?]) (bind one tail)))
   =/  muted  ruled(muted (silt ~[[%chat ~zod %test]]))
   ;:  weld
-      (expect-eq !>(~[`& `& `| ~]) !>((admitted (owner ruled))))
-      (expect-eq !>(~[`& `& `| ~]) !>((admitted (owner inherited))))
-      (expect-eq !>(~[~ `& `| ~]) !>((admitted (owner muted))))
-      (expect-eq !>(~[~ ~ `| ~]) !>((admitted (owner ruled(owner-listen |)))))
+      (expect-eq !>(~[`& `& `| `|]) !>((admitted (owner ruled))))
+      (expect-eq !>(~[`& `& `| `|]) !>((admitted (owner inherited))))
+      (expect-eq !>(~[~ `& `| `|]) !>((admitted (owner muted))))
+      (expect-eq !>(~[~ ~ `| `|]) !>((admitted (owner ruled(owner-listen |)))))
       (expect !>((silent ruled)))
       (expect !>((silent inherited)))
       %-  expect  !>
@@ -755,8 +750,8 @@
 ::  Whether the owner's recent post is heard, and if so whether only the
 ::  owner rule admitted it, for each response, host, switch, mute and
 ::  mention. A row is ~ when the post is dropped, else the owner-only flag.
-::  The rows run host (the owner, then a third ship), switch (on, off),
-::  mute (no, yes), mention (no, yes). Each response is tried as the
+::  The rows run host (the owner, then a third ship, which change nothing),
+::  switch (on, off), mute (no, yes), mention (no, yes). Each response is tried as the
 ::  channel's own rule, open to everyone or not, and as the default.
 ::
 ++  test-owner-admission-truth-table
@@ -778,12 +773,9 @@
     ==
   =/  mentions=(list (unit ?))
     :~  `&  `|  ~  `|  ~  `|  ~  `|
-        ~  `|  ~  `|  ~  `|  ~  `|
+        `&  `|  ~  `|  ~  `|  ~  `|
     ==
-  =/  off=(list (unit ?))
-    :~  `&  `|  ~  `|  ~  `|  ~  `|
-        ~  ~  ~  ~  ~  ~  ~  ~
-    ==
+  =/  off  mentions
   %-  zing
   %+  turn  `(list ?(%rule %open-rule %default))`~[%rule %open-rule %default]
   |=  mode=?(%rule %open-rule %default)
@@ -1045,7 +1037,6 @@
           ?=(~ (reacting policy (on-channel %heap ~lux ~ ~zod)))
           ?=(~ (reacting policy (on-channel %chat ~lux ~ ~dev)))
           ?=(~ (reacting policy (on-dm [%ship ~dev] ~lux ~ ~dev)))
-          ?=(~ (reacting off (on-channel %chat ~lux ~ ~zod)))
           ::  The owner's DM, but ~nec's reaction: not its partner's.
           ?=(~ (reacting policy (on-dm [%ship ~zod] ~lux ~ ~nec)))
           ?=(^ (reacting policy (on-dm [%ship ~nec] ~lux ~ ~nec)))
@@ -1053,13 +1044,13 @@
           ?=(^ (reacting policy (on-channel %chat ~lux ~ [~zod `'Zod' ~])))
       ==
 ::  In an %off channel only an owner heard there without a mention is heard
-::  reacting: here ~nec, the owner, hosts .room. A mute or the switch off
-::  keeps the reaction out there; in a %mentions channel neither does.
+::  reacting. A mute or the switch off keeps the reaction out there; in a
+::  %mentions channel neither does.
 ::
 ++  test-an-owner-reaction-in-an-off-channel-is-heard-only-under-owner-listen
   =/  policy  policy
-  =/  off  policy(owner `~nec, channels (my ~[[room [%off |]]]))
-  =/  event  (on-channel %chat ~lux ~ ~nec)
+  =/  off  policy(channels (my ~[[room [%off |]]]))
+  =/  event  (on-channel %chat ~lux ~ ~zod)
   %-  expect
   !>  ?&  ?=(^ (reacting off event))
           ?=(~ (reacting off(muted (silt ~[room])) event))

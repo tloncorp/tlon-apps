@@ -108,14 +108,14 @@
   ?.  enabled.policy  ~
   ?:((placed policy actor place) `~[%web] ~)
 ::
-::  +destination-grants: what .actor is granted at .to, given the bot .our
-::  and who owns the ship
+::  +destination-grants: what .actor is granted at .to, given who owns the
+::  ship
 ::
-::    An %off channel answers an owner alone, and only where the bot or an
-::    owner hosts it; trust and per-place grants pass nobody else there.
+::    An %off channel answers an owner alone; trust and per-place grants
+::    pass nobody else there.
 ::
 ++  destination-grants
-  |=  $:  our=@p  policy=policy:t  actor=@p  to=destination:t
+  |=  $:  policy=policy:t  actor=@p  to=destination:t
           owner-tools=(list tool-grant:h)  owner-test=$-(@p ?)
       ==
   ^-  (unit (list tool-grant:h))
@@ -125,7 +125,7 @@
   ?:  ?=(%dm -.to)  grant
   =/  rule  (channel-rule policy nest.to)
   ?:  =(%off response.rule)
-    ?:(&(owner (hosted our nest.to owner-test)) grant ~)
+    ?:(owner grant ~)
   ?^  grant  grant
   ?:(everyone.rule `~[%web] ~)
 ::
@@ -195,25 +195,16 @@
   |=  [our=@p now=@da policy=policy:t event=incoming-event:v8:a owner-test=$-(@p ?)]
   ^-  (unit input:t)
   (bind (normalize-heard our now policy event owner-test |=(* |) |=(* `@t`'')) head)
-::  +hosted: whether the bot or an owner hosts .nest
-::
-++  hosted
-  |=  [our=@p =nest:c owner-test=$-(@p ?)]
-  ^-  ?
-  |(=(our ship.nest) (owner-test ship.nest))
 ::  +owner-channel: whether an owner is heard without a mention in .nest
 ::
-::    The switch and the muted channels decide it, in a channel the bot or
-::    an owner hosts. The channel's rule does not: it decides whether the
-::    bot answers there at all and whom else it answers.
+::    The switch and the muted channels decide it. The channel's rule does
+::    not: it decides whether the bot answers there at all and whom else it
+::    answers.
 ::
 ++  owner-channel
-  |=  [our=@p policy=policy:t nest=nest:c owner-test=$-(@p ?)]
+  |=  [policy=policy:t nest=nest:c]
   ^-  ?
-  ?&  owner-listen.policy
-      !(~(has in muted.policy) nest)
-      (hosted our nest owner-test)
-  ==
+  &(owner-listen.policy !(~(has in muted.policy) nest))
 ::  The admitted input, and whether only the owner rule admitted it.
 ::  .alone-test says whether a speaker and our ship are a group's only
 ::  members; it is asked only about a speaker the channel admits.
@@ -259,7 +250,7 @@
     ==
   ?~  item  ~
   ?:  =(actor.u.item our)  ~
-  ?~  (destination-grants our policy actor.u.item to.u.item ~ owner-test)  ~
+  ?~  (destination-grants policy actor.u.item to.u.item ~ owner-test)  ~
   ::  A DM is always addressed, so no response mode applies to it.
   =/  response=response:t
     ?:(?=(%dm -.to.u.item) %all response:(channel-rule policy nest.to.u.item))
@@ -286,7 +277,7 @@
   =/  owner-heard=?
     ?&  ?=(%channel -.to.u.item)
         (owner-test actor.u.item)
-        (owner-channel our policy nest.to.u.item owner-test)
+        (owner-channel policy nest.to.u.item)
         recent
     ==
   ?:  &(unaddressed !owner-heard)  ~
@@ -355,12 +346,12 @@
   ?:  =(our actor.u.item)  ~
   ::  A DM's partner must be the reactor, not an asserted third party.
   ?:  &(?=(%dm -.to.u.item) !=(who.to.u.item actor.u.item))  ~
-  ?~  (destination-grants our policy actor.u.item to.u.item ~ owner-test)  ~
+  ?~  (destination-grants policy actor.u.item to.u.item ~ owner-test)  ~
   ::  A reaction is no mention, so in an %off channel it is heard only from
   ::  an owner heard there without one.
   ?:  ?&  ?=(%channel -.to.u.item)
           =(%off response:(channel-rule policy nest.to.u.item))
-          !(owner-channel our policy nest.to.u.item owner-test)
+          !(owner-channel policy nest.to.u.item)
       ==
     ~
   item
