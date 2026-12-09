@@ -110,6 +110,19 @@
   |=  [dap=term =mark =vase]
   ^-  (list $-(card tang))
   ~[(ex-poke run-wire [~dev dap] mark vase)]
+::  why the owner's steward refuses a command before any agent is poked
+::
+++  foreign  ^-  tang  ~['this ship does not host that group']
+++  missing  ^-  tang  ~['this ship has no such group']
+::  a ship that is not a trusted bot is told so, on a wire of its own
+::
+++  ex-denial
+  ^-  (list $-(card tang))
+  :~  %^  ex-poke  /deputy/denial  [peer %steward]
+      :-  %steward-deputy-response-1
+      !>  ^-  response:v1:d
+      [cid %refused ~['this ship does not trust the sender as its bot']]
+  ==
 ::  the bot is sent the answer to its command
 ::
 ++  ex-reply
@@ -189,7 +202,7 @@
     (do-agent command-wire [peer %steward] %poke-ack ~)
   (ex-cards caz ~)
 ::
-++  test-deputy-relay-nack-answers-refused
+++  test-deputy-relay-nack-answers-unsupported
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -197,7 +210,7 @@
   ;<  *  bind:m  (do-action peer read)
   ;<  caz=(list card)  bind:m
     (do-agent command-wire [peer %steward] %poke-ack `why)
-  (ex-cards caz (ex-answer %refused why))
+  (ex-cards caz (ex-answer %unsupported why))
 ::
 ++  test-deputy-owner-response-reaches-the-harness
   %-  eval-mare
@@ -246,24 +259,32 @@
 ::
 ::  owner side
 ::
-++  test-deputy-command-from-an-untrusted-ship-is-refused
+++  test-deputy-command-from-an-untrusted-ship-is-answered-refused
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup
-  %-  ex-fail
-  %-  (do-as peer)
-  (do-command read)
+  ;<  caz=(list card)  bind:m  ((do-as peer) (do-command read))
+  (ex-cards caz ex-denial)
 ::
-++  test-deputy-command-after-untrust-is-refused
+++  test-deputy-command-after-untrust-is-answered-refused
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
   ;<  ~  bind:m  (untrust peer)
-  %-  ex-fail
-  %-  (do-as peer)
-  (do-command read)
+  ;<  caz=(list card)  bind:m  ((do-as peer) (do-command read))
+  (ex-cards caz ex-denial)
+::
+++  test-deputy-nack-of-a-denial-is-not-followed
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  *  bind:m  ((do-as peer) (do-command read))
+  ;<  caz=(list card)  bind:m
+    (do-agent /deputy/denial [peer %steward] %poke-ack `why)
+  (ex-cards caz ~)
 ::
 ++  test-deputy-read-marks-the-source-read-as-the-owner
   %-  eval-mare
@@ -302,20 +323,22 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
   ;<  caz=(list card)  bind:m
     ((do-as peer) (do-command %delete-group ~dev %club))
   %+  ex-cards  caz
   %^  ex-run  %groups  %group-command
   !>(`c-groups:v11:gv`[%group [~dev %club] %delete ~])
 ::
-++  test-deputy-delete-group-hosted-elsewhere-is-refused
+++  test-deputy-delete-group-hosted-elsewhere-is-answered-refused
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  %-  ex-fail
-  %-  (do-as peer)
-  (do-command %delete-group ~zod %club)
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  caz=(list card)  bind:m
+    ((do-as peer) (do-command %delete-group ~zod %club))
+  (ex-cards caz (ex-reply %refused foreign))
 ::
 ++  test-deputy-create-channel-makes-a-channel-the-owner-hosts
   %-  eval-mare
@@ -329,14 +352,27 @@
   %^  ex-run  %channels  %channel-action-2
   !>(`a-channels:v10:chv`[%create new-channel])
 ::
-++  test-deputy-create-channel-in-an-unknown-group-is-refused
+++  test-deputy-create-channel-in-an-unknown-group-is-answered-refused
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
   ;<  ~  bind:m  (set-scry-gate (scry-groups |))
-  %-  ex-fail
-  ((do-as peer) (do-command %create-channel new-channel))
+  ;<  caz=(list card)  bind:m
+    ((do-as peer) (do-command %create-channel new-channel))
+  (ex-cards caz (ex-reply %refused missing))
+::
+++  test-deputy-create-channel-in-a-group-hosted-elsewhere-is-answered-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  =/  channel  new-channel
+  ;<  caz=(list card)  bind:m
+    %-  (do-as peer)
+    (do-command %create-channel channel(group [~zod %club]))
+  (ex-cards caz (ex-reply %refused foreign))
 ::
 ++  test-deputy-create-notebook-makes-a-notebook-in-the-owners-group
   %-  eval-mare
@@ -349,22 +385,24 @@
   %^  ex-run  %notes  %notes-action-1
   !>(`action:v1:n`[cid %create-group-notebook 'Plans' [~dev %club] ~])
 ::
-++  test-deputy-create-notebook-in-an-unknown-group-is-refused
+++  test-deputy-create-notebook-in-an-unknown-group-is-answered-refused
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
   ;<  ~  bind:m  (set-scry-gate (scry-groups |))
-  (ex-fail ((do-as peer) (do-command notebook)))
+  ;<  caz=(list card)  bind:m  ((do-as peer) (do-command notebook))
+  (ex-cards caz (ex-reply %refused missing))
 ::
-++  test-deputy-create-notebook-in-a-group-hosted-elsewhere-is-refused
+++  test-deputy-create-notebook-in-a-group-hosted-elsewhere-is-answered-refused
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
   ;<  ~  bind:m  (set-scry-gate (scry-groups &))
-  %-  ex-fail
-  ((do-as peer) (do-command %create-notebook 'Plans' [~zod %club] ~))
+  ;<  caz=(list card)  bind:m
+    ((do-as peer) (do-command %create-notebook 'Plans' [~zod %club] ~))
+  (ex-cards caz (ex-reply %refused foreign))
 ::
 ++  test-deputy-create-bucket-listens-then-asks-buckets
   %-  eval-mare
@@ -381,15 +419,16 @@
       [cid %create %files 'Files' [~dev %club] ~ (sy %admin ~)]
   ==
 ::
-++  test-deputy-create-bucket-in-a-group-hosted-elsewhere-is-refused
+++  test-deputy-create-bucket-in-a-group-hosted-elsewhere-is-answered-refused
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
   ;<  ~  bind:m  (set-scry-gate (scry-groups &))
-  %-  ex-fail
-  %-  (do-as peer)
-  (do-command %create-bucket %files 'Files' [~zod %club] ~ ~)
+  ;<  caz=(list card)  bind:m
+    %-  (do-as peer)
+    (do-command %create-bucket %files 'Files' [~zod %club] ~ ~)
+  (ex-cards caz (ex-reply %refused foreign))
 ::
 ++  test-deputy-bucket-ack-answers-nothing
   %-  eval-mare

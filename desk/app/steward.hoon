@@ -621,6 +621,9 @@
     %-  de-handle-bucket-sign:de-core
     [(slav %p i.t.t.wire) (slav %uv i.t.t.t.wire) sign]
   ::
+      [%deputy %denial ~]
+    cor
+  ::
       [%deputy %response ~]
     ?+  -.sign  cor
         %poke-ack
@@ -1562,10 +1565,11 @@
           !>(`request:v1:sd`[id command]:action)
       ==
     ==
-  ::  +de-handle-command-sign: the owner's steward took or refused a command
+  ::  +de-handle-command-sign: the owner's steward took a command or did not
   ::
-  ::    a refusal is the command's answer. an ack is not: the answer
-  ::    follows as a poke once the owner's agent has acked.
+  ::    an ack is not the answer, which follows as a poke: a refusal from
+  ::    the owner's steward, or its agent's ack. a nack is: an owner that
+  ::    knows the command acks it, so this one's desk predates it.
   ::
   ++  de-handle-command-sign
     |=  [=id:v1:sd =sign:agent:gall]
@@ -1573,11 +1577,11 @@
     ?.  ?=(%poke-ack -.sign)  cor
     ?~  p.sign  cor
     =.  cor
-      %:  de-fail  %warn  'Command Refused'
-          ~['the owner refused the command']  u.p.sign
+      %:  de-fail  %warn  'Command Nacked'
+          ~['the owner did not take the command']  u.p.sign
           ~['commandId'^s+(scot %uv id)]
       ==
-    (de-give-response id %refused u.p.sign)
+    (de-give-response id %unsupported u.p.sign)
   ::  +de-poke-response: the owner's answer to a command
   ::
   ::    only the configured owner may answer, or any ship could settle a
@@ -1606,13 +1610,31 @@
   ::  +de-poke-command: run a trusted bot's command as this ship
   ::
   ::    only a ship in the trusted-bots set is obeyed, or this ship when
-  ::    it is its own bot. every command is logged with the bot that sent
-  ::    it.
+  ::    it is its own bot. a command this ship will not run is acked and
+  ::    answered %refused, which tells the bot it was understood and turned
+  ::    down, where a nack says only that it was not taken. every command
+  ::    run is logged with the bot that sent it.
   ::
   ++  de-poke-command
     |=  [=id:v1:sd =command:v1:sd]
     ^+  cor
-    ?>  |(=(src.bowl our.bowl) (~(has in bots.state) src.bowl))
+    ?.  |(=(src.bowl our.bowl) (~(has in bots.state) src.bowl))
+      =.  cor
+        %:  de-tell  %info  'Command Denied'
+            ~['refusing a command from a ship that is not a trusted bot']
+            ['command'^s+-.command (de-log-props id 'bot' src.bowl)]
+        ==
+      ::  any ship can earn this answer, so its nack is not followed
+      ::
+      %-  emit
+      :*  %pass  /deputy/denial
+          %agent  [src.bowl %steward]
+          %poke  %steward-deputy-response-1
+          !>  ^-  response:v1:sd
+          [id %refused ~['this ship does not trust the sender as its bot']]
+      ==
+    ?^  bar=(de-bar command)
+      (de-answer src.bowl id %refused ~[u.bar])
     =.  cor
       %:  de-tell  %info  'Command Run'
           ~[(cat 3 'running a bot\'s command: ' -.command)]
@@ -1634,11 +1656,9 @@
   ::
   ::    groups are made and deleted by the group server's own command, so
   ::    its ack says the work is done. a channel has no such poke: %channels
-  ::    acks, keeps the channel and only then asks %channels-server, which
-  ::    refuses one whose group is missing. that case is refused here first.
-  ::    %notes makes a notebook as it takes the poke, then lists it in the
-  ::    group. a notebook and a bucket go only in a group this ship hosts,
-  ::    and their requests carry the command's id.
+  ::    acks, keeps the channel and only then asks %channels-server. %notes
+  ::    makes a notebook as it takes the poke, then lists it in the group.
+  ::    a notebook's and a bucket's requests carry the command's id.
   ::
   ++  de-task
     |=  [=id:v1:sd =command:v1:sd]
@@ -1660,46 +1680,52 @@
       !>(`c-groups:v11:gv`[%create create-group.command])
     ::
         %delete-group
-      ?>  =(p.flag.command our.bowl)
       :-  [our.bowl %groups]
       :+  %poke  %group-command
       !>(`c-groups:v11:gv`[%group flag.command %delete ~])
     ::
         %create-channel
-      ?>  (de-has-group group.create-channel.command)
       :-  [our.bowl %channels]
       :+  %poke  %channel-action-2
       !>(`a-channels:v10:chv`[%create create-channel.command])
     ::
         %create-notebook
-      ?>  (de-hosts-group group.command)
       :-  [our.bowl %notes]
       :+  %poke  %notes-action-1
       !>  ^-  action:v1:n
       [id %create-group-notebook [title group readers]:command]
     ::
         %create-bucket
-      ?>  (de-hosts-group group.command)
       :-  [our.bowl %buckets]
       :+  %poke  %buckets-action-1
       !>  ^-  command:b
       [id %create [name title group readers writers]:command]
     ==
-  ::  +de-has-group: does this ship know the group?
+  ::  +de-bar: why a command is refused before any agent is poked, if it is
   ::
-  ++  de-has-group
-    |=  =flag:gv
-    ^-  ?
+  ::    a command that names a group takes only one this ship hosts and
+  ::    has. a group hosted elsewhere is not the owner's to change through
+  ::    a bot, whatever its seat there, and %channels would keep a channel
+  ::    whose group is missing.
+  ::
+  ++  de-bar
+    |=  =command:v1:sd
+    ^-  (unit @t)
+    =/  group=(unit flag:gv)
+      ?+  -.command  ~
+        %delete-group     `flag.command
+        %create-channel   `group.create-channel.command
+        %create-notebook  `group.command
+        %create-bucket    `group.command
+      ==
+    ?~  group  ~
+    ?.  =(p.u.group our.bowl)  `'this ship does not host that group'
     =/  base=path  /(scot %p our.bowl)/groups/(scot %da now.bowl)
-    ?&  .^(? %gu (weld base /$))
-        .^(? %gu (weld base /groups/(scot %p p.flag)/[q.flag]))
-    ==
-  ::  +de-hosts-group: is the group one this ship hosts?
-  ::
-  ++  de-hosts-group
-    |=  =flag:gv
-    ^-  ?
-    &(=(p.flag our.bowl) (de-has-group flag))
+    ?:  ?&  .^(? %gu (weld base /$))
+            .^(? %gu (weld base /groups/(scot %p p.u.group)/[q.u.group]))
+        ==
+      ~
+    `'this ship has no such group'
   ::  +de-handle-run-sign: the local agent's ack is the command's answer
   ::
   ++  de-handle-run-sign
@@ -1750,6 +1776,11 @@
     =?  cor  ?=(%failed -.result)
       %:  de-fail  %warn  'Command Failed'
           ~['a local agent refused a bot\'s command']  tang.result
+          (de-log-props id 'bot' bot)
+      ==
+    =?  cor  ?=(%refused -.result)
+      %:  de-tell  %info  'Command Barred'
+          ~['refusing a bot\'s command about a group this ship does not host or have']
           (de-log-props id 'bot' bot)
       ==
     %-  emit

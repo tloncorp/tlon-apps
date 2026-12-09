@@ -51,13 +51,16 @@
 ::    %done: the owner's agent took the command
 ::    %failed: the owner's agent refused the command
 ::    %refused: the owner's steward refused the command, so no agent was
-::              poked: this ship is not one of its trusted bots, or its
-::              desk predates the command
+::              poked: this ship is not one of its trusted bots, or the
+::              command names a group the owner does not host
+::    %unsupported: the owner's steward did not take the command at all:
+::                  its desk predates the module or the command
 ::
 +$  result
   $%  [%done ~]
       [%failed =tang]
       [%refused =tang]
+      [%unsupported =tang]
   ==
 ::  $response: the answer to one command, sent owner to bot and facted
 ::  to the harness
