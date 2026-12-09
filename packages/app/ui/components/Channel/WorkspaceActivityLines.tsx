@@ -12,10 +12,12 @@ import React, {
 import { XStack, YStack } from 'tamagui';
 
 import { useOpenWorkspaceActivityRow } from '../../../hooks/useOpenWorkspaceActivityRow';
+import { useCurrentUserId } from '../../contexts/appDataContext';
 import { useProjectMainChat } from '../../../hooks/useProjectWorkspace';
 import { getChannelTypeIcon } from '../../utils/channelUtils';
 import { ContactAvatar } from '../Avatar';
 import { ContactName } from '../ContactNameV2';
+import { isVisibleChannelPost } from './postVisibility';
 
 type Row = logic.WorkspaceActivityRow;
 
@@ -27,7 +29,8 @@ export interface ActivityLinesBeforePost {
 
 /**
  * The system lines a workspace's main chat shows for busy stretches in its
- * other channels, placed among `posts`. Other chats get nothing.
+ * other channels, placed among the `posts` the chat shows. Other chats get
+ * nothing.
  */
 export function useWorkspaceActivityLines(
   channel: db.Channel,
@@ -37,6 +40,7 @@ export function useWorkspaceActivityLines(
   trailing: ReactElement | null;
 } {
   const { data: group } = store.useGroup({ id: channel.groupId ?? '' });
+  const currentUserId = useCurrentUserId();
   const mainChat = useProjectMainChat(group);
   const isMainChat = !!mainChat && mainChat.id === channel.id;
   const rows = store.useWorkspaceActivity(isMainChat ? channel.groupId : null);
@@ -62,7 +66,12 @@ export function useWorkspaceActivityLines(
     if (!lines.length || !posts) {
       return { beforePost: undefined, trailing: null };
     }
-    const placed = logic.placeWorkspaceActivityLines(lines, posts);
+    // Placed against the posts the scroller renders, so no line is attached
+    // to a hidden post.
+    const visiblePosts = posts.filter((post) =>
+      isVisibleChannelPost(post, currentUserId, channel.id, group?.hostUserId)
+    );
+    const placed = logic.placeWorkspaceActivityLines(lines, visiblePosts);
     const beforePost = new Map<string, ActivityLinesBeforePost>();
     placed.beforePost.forEach((group, postId) => {
       beforePost.set(postId, {
@@ -84,7 +93,14 @@ export function useWorkspaceActivityLines(
         />
       ) : null,
     };
-  }, [channelsById, lines, posts]);
+  }, [
+    channel.id,
+    channelsById,
+    currentUserId,
+    group?.hostUserId,
+    lines,
+    posts,
+  ]);
 }
 
 /**

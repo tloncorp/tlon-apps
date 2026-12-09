@@ -14,12 +14,15 @@ export function useOpenWorkspaceActivityRow() {
     async (row: logic.WorkspaceActivityRow, channel: db.Channel) => {
       const firstPostId = row.posts[0].id;
       if (row.parentId) {
-        const parent = await db.getPost({ postId: row.parentId });
-        if (parent) {
-          navigateToPost(parent, { selectedPostId: firstPostId });
-          return;
-        }
-        navigateToChannel(channel, row.parentId);
+        // A reply can be stored before its parent. The post screen loads a
+        // missing parent itself, and group channels need no author for that.
+        const parent = (await db.getPost({ postId: row.parentId })) ?? {
+          id: row.parentId,
+          authorId: '',
+          channelId: channel.id,
+          groupId: channel.groupId,
+        };
+        navigateToPost(parent, { selectedPostId: firstPostId });
         return;
       }
       navigateToChannel(channel, firstPostId);

@@ -61,11 +61,16 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
       : renderOrderedPosts?.[0];
     const latestPostId = latestPost?.id;
     const activityLines = useWorkspaceActivityLines(ctx.channel, ctx.posts);
+    // Lines newer than every loaded post only belong at the bottom once the
+    // newest page is loaded; otherwise they would sit inside older history.
+    const trailingActivityLines = ctx.hasNewerPosts
+      ? null
+      : activityLines.trailing;
     const listBottomComponent = useMemo(
       () =>
-        activityLines.trailing || shouldShowThinkingState ? (
+        trailingActivityLines || shouldShowThinkingState ? (
           <>
-            {activityLines.trailing}
+            {trailingActivityLines}
             {shouldShowThinkingState ? (
               <ThinkingState
                 conversationId={ctx.channel.id}
@@ -78,7 +83,7 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
           </>
         ) : undefined,
       [
-        activityLines.trailing,
+        trailingActivityLines,
         shouldShowThinkingState,
         ctx.channel.id,
         ctx.channel.type,

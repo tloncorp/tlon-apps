@@ -348,7 +348,10 @@ export function useNavigateToPost() {
   const { lastOpenTab } = useGlobalSearch();
 
   return useCallback(
-    (post: db.Post, options?: { selectedPostId?: string | null }) => {
+    (
+      post: Pick<db.Post, 'id' | 'authorId' | 'channelId' | 'groupId'>,
+      options?: { selectedPostId?: string | null }
+    ) => {
       const postParams = {
         postId: post.id,
         authorId: post.authorId,
