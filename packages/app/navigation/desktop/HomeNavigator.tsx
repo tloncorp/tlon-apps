@@ -194,6 +194,11 @@ function ChannelStack(
   >
 ) {
   const channelParams = channelRouteParams(props.route.params);
+  // A linked workspace Activity URL carries its workspace on the channel.
+  const workspaceActivityParams =
+    channelParams && 'groupId' in channelParams && channelParams.groupId
+      ? { groupId: channelParams.groupId }
+      : undefined;
   const navKey = () => {
     const channelId = String(channelParams?.channelId ?? 'none');
     const selectedPostId =
@@ -229,6 +234,7 @@ function ChannelStack(
         <ChannelStackNavigator.Screen
           name="WorkspaceActivity"
           component={WorkspaceActivityScreen}
+          initialParams={workspaceActivityParams}
         />
         <ChannelStackNavigator.Screen
           name="Post"
