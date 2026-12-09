@@ -325,6 +325,7 @@
   =/  result  (created:wp sample [~zod %trip] nests &)
   %-  expect
   !>  ?&  (find-sub:ht 'create_group with title "Lisbon Trip"' brief)
+          (find-sub:ht '" and account "owner", so the workspace is on your owner\'s ship' brief)
           (find-sub:ht 'title "Places", kind heap, description "Three spots"' brief)
           (find-sub:ht 'title "Notes", kind notes, and no description' brief)
           (find-sub:ht 'proposal_id "workspace-plan-ab" and group' brief)

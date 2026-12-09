@@ -8,7 +8,7 @@
 /-  hooks
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
-/-  steward, steward-gateway, steward-lens, sa=steward-automation
+/-  steward, steward-gateway, steward-lens, sa=steward-automation, deputy=steward-deputy
 /+  default-agent, dbug, p=harness-tlon-policy,
     continuity=harness-tlon-continuity, io=harness-tlon-io,
     publication=harness-tlon-publication, profile=harness-tlon-profile,
@@ -23,7 +23,7 @@
 /+  operations=harness-tlon-operations, denial=harness-tlon-denial,
     ask=harness-tlon-approval
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
-/+  hook-tool=harness-tlon-hook-tool
+/+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
 /+  command=harness-command
 /+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
@@ -1380,6 +1380,8 @@
       'uncertain: native hook result was not observed; inspect the hook before retrying and do not automatically repeat this action'
     ?:  (notes-pending body.receipt)
       'uncertain: native Notes result was not observed; inspect/re-plan before retrying and do not automatically repeat this action'
+    ?:  (owner-pending body.receipt)
+      'uncertain: your owner\'s ship did not answer; it may be offline. Do not automatically repeat this action'
     'uncertain: Messenger acknowledgement was not observed; do not automatically repeat this action'
   =?  engine  =('pending: awaiting native Notes result' body.receipt)
     (emit:engine [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %leave ~])
@@ -1387,6 +1389,8 @@
     (emit:engine [%pass /tlon-notes-migration/(scot %uv id) %agent [our.bowl %notes] %leave ~])
   =?  engine  (hook-pending:engine body.receipt)
     (emit:engine [%pass /tlon-hooks/(scot %uv id) %agent [our.bowl %channels-server] %leave ~])
+  =?  engine  (owner-pending:engine body.receipt)
+    (emit:engine [%pass /tlon-owner/(scot %uv id) %agent [our.bowl %steward] %leave ~])
   =.  tool-receipts.engine
     (~(put by tool-receipts.engine) id receipt(stage %uncertain, body body))
   (emit:engine [%give %fact ~[/tools/(scot %uv id)] %noun !>(body)])
@@ -1401,6 +1405,12 @@
   |=  body=@t
   ?|  =('pending: awaiting native Notes result' body)
       =('pending: verifying native Notes affiliation' body)
+  ==
+::
+++  owner-pending
+  |=  body=@t
+  ?|  =('pending: subscribing for your owner\'s answer' body)
+      =('pending: awaiting your owner\'s ship' body)
   ==
 ::
 ++  tool
@@ -1716,6 +1726,7 @@
   ^+  cor
   =/  parsed  (de:json:html args.call.request)
   ?.  ?=([~ %o *] parsed)  (finish-tool id 'error: expected Tlon arguments object')
+  ?:  (has:tlon-spec u.parsed 'account')  (tool-owner id u.parsed)
   =/  action  (~(get by p.u.parsed) 'action')
   ?:  ?&  ?=([~ %s *] action)
           ?|  (mutates:~(. notes-tool bowl) p.u.action)
@@ -1764,6 +1775,28 @@
   =?  cor  =(`[%s 'accept_dm'] action)
     (accepted (ship:tlon-spec (required:tlon-spec u.parsed 'ship' 128)))
   (emit u.effect.u.built)
+::  +tool-owner: run a command on the owner's ship through Steward. The
+::  answer comes on a watch, so the watch is acked before the command goes.
+::
+++  tool-owner
+  |=  [id=@uv args=json]
+  ^+  cor
+  ?~  owner.policy
+    (finish-tool id 'error: this ship has no owner, so account=owner has no account to act on')
+  ?:  =(our.bowl u.owner.policy)
+    (finish-tool id 'error: your owner is this ship; omit account to act on its account')
+  ?.  steward-running
+    (finish-tool id 'error: native %steward is not running on this ship, so it cannot act on your owner\'s account')
+  =/  built  (mole |.((run:~(. owner-tool bowl) args u.owner.policy)))
+  ?~  built
+    %+  finish-tool
+      id
+    'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
+  ?:  ?=(%| -.u.built)  (finish-tool id p.u.built)
+  =/  receipt  (~(got by tool-receipts) id)
+  =.  tool-receipts
+    (~(put by tool-receipts) id receipt(body 'pending: subscribing for your owner\'s answer'))
+  (emit [%pass /tlon-owner/(scot %uv id) %agent [our.bowl %steward] %watch /v1/deputy/(scot %uv id)])
 ::
 ++  tool-conversation
   |=  [request=tool-request:ad id=@uv]
@@ -3030,6 +3063,8 @@
     [%workspace @ ~]  (agent-workspace wire sign)
     [%tlon-hooks @ ~]  (agent-tlon-hooks wire sign)
     [%tlon-hook-poke @ ~]  (agent-tlon-hook-poke wire sign)
+    [%tlon-owner @ ~]  (agent-tlon-owner wire sign)
+    [%tlon-owner-poke @ ~]  (agent-tlon-owner-poke wire sign)
     [%tlon-notes-migration @ ~]  (agent-tlon-notes-migration wire sign)
     [%tlon-notes @ ~]  (agent-tlon-notes wire sign)
     [%profile @ @ ~]  (agent-profile wire sign)
@@ -3236,6 +3271,94 @@
   %+  finish-tool
     id
   'failed: native Tlon rejected the hook change; inspect get_hook before retrying'
+::  +agent-tlon-owner: Steward's answer from the owner's ship. The command
+::  goes once the watch is acked, so the answer has somewhere to land.
+::
+++  agent-tlon-owner
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%tlon-owner @ ~] wire)
+  =/  id=@uv  (slav %uv i.t.wire)
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  =(%sending stage.u.receipt)  cor
+  =/  leave=card  [%pass wire %agent [our.bowl %steward] %leave ~]
+  ?:  ?=(%kick -.sign)
+    %+  finish-tool
+      id
+    'uncertain: the wait for your owner\'s answer closed; ask your owner what changed and do not automatically repeat this action'
+  =/  args  (need (de:json:html args.call.request.u.receipt))
+  ?:  ?=(%watch-ack -.sign)
+    ?.  =('pending: subscribing for your owner\'s answer' body.u.receipt)  cor
+    ?^  p.sign
+      %+  finish-tool
+        id
+      'failed: this ship\'s Tlon cannot act on your owner\'s account yet; no command was sent'
+    ::  The watch is acked before the command goes; recheck the outstanding call.
+    =/  authority  (tool-authority request.u.receipt)
+    ?.  ?&  ?=(^ authority)
+            =(call.request.u.receipt call.u.authority)
+        ==
+      =.  cor  (emit leave)
+      (finish-tool id 'rejected: tool authority was revoked before dispatch; no command was sent')
+    =/  built  (mole |.((run:~(. owner-tool bowl) args (need owner.policy))))
+    =/  command=(unit command:v1:deputy)
+      ?~  built  ~
+      ?:  ?=(%| -.u.built)  ~
+      `-.p.u.built
+    ?~  command
+      =.  cor  (emit leave)
+      %+  finish-tool
+        id
+      'failed: your owner or the command\'s native state changed before dispatch; no command was sent'
+    =.  tool-receipts
+      (~(put by tool-receipts) id u.receipt(body 'pending: awaiting your owner\'s ship'))
+    %-  emit
+    :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
+        %steward-deputy-action-1
+        !>(`action:v1:deputy`[%run id (need owner.policy) u.command])
+    ==
+  ?.  ?=(%fact -.sign)  cor
+  ?.  ?&  =('pending: awaiting your owner\'s ship' body.u.receipt)
+          =(%steward-deputy-response-1 p.cage.sign)
+      ==
+    cor
+  =/  =response:v1:deputy  !<(response:v1:deputy q.cage.sign)
+  ?.  =(id id.response)  cor
+  =.  cor  (emit leave)
+  =/  action  (required:tlon-spec args 'action' 32)
+  %+  finish-tool  id
+  ?-  -.result.response
+      %done
+    %+  rap  3
+    :~  'accepted: your owner\'s ship acknowledged '  action  '; '
+        (done:~(. owner-tool bowl) args)
+    ==
+  ::
+      %failed
+    %^  cat  3
+      'failed: your owner\'s Tlon rejected the action; '
+    (error-text:~(. hook-tool bowl) tang.result.response)
+  ::
+      %refused
+    'rejected: your owner\'s ship refused the command and nothing was changed. It obeys only a bot it trusts, needs a current Tlon, and makes a channel only in a group it has.'
+  ==
+::  +agent-tlon-owner-poke: Steward refused to send the command
+::
+++  agent-tlon-owner-poke
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%tlon-owner-poke @ ~] wire)
+  ?.  ?=(%poke-ack -.sign)  cor
+  ?~  p.sign  cor
+  =/  id=@uv  (slav %uv i.t.wire)
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  =(%sending stage.u.receipt)  cor
+  =.  cor  (emit [%pass /tlon-owner/(scot %uv id) %agent [our.bowl %steward] %leave ~])
+  %+  finish-tool
+    id
+  'failed: this ship\'s Steward did not take the command; it needs a current Tlon and the same owner as this hand. No command was sent'
 ::
 ++  agent-tlon-notes-migration
   |=  [=wire =sign:agent:gall]

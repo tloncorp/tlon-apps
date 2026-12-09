@@ -640,18 +640,18 @@
       :~  'Approved: the owner tapped Create on "'
           title.plan
           '". Make it now, exactly as the card listed, and nothing else:\0a'
-          '1. Check the MCP servers listed in your context, or run list_mcp_servers when none are listed. If a server acts on your owner\'s account, call its create_group with title "'
+          '1. Call the tlon tool\'s create_group with title "'
           title.plan
-          '" and description "'
+          '", description "'
           description.plan
-          '", so the workspace is on their ship. Only when no such server is granted, use the tlon tool\'s create_group with owner '
+          '" and account "owner", so the workspace is on your owner\'s ship with you as an admin. Only if that is refused, check the MCP servers listed in your context, or run list_mcp_servers when none are listed: if a server acts on your owner\'s account, call its create_group with that title and description, and only when no such server is granted call the tlon tool\'s create_group without account and with owner '
           (scot %p owner)
           '.\0a2. Its first channel is the chat "'
           title.i.channels.plan
-          '". A group that server made already has one chat; leave it, it is renamed for you. A group the tlon tool made has none, so create that chat first.'
+          '". A group an MCP server made already has one chat; leave it, it is renamed for you. A group the tlon tool made has none, so create that chat first.'
       ==
       ?~  rest  ~
-      :-  ' Then create these with the same server\'s create_channel (or the tlon tool\'s), in this order:'
+      :-  ' Then create these in this order, the way the group was made: with the tlon tool\'s create_channel and account "owner" (never for notes), with the same server\'s create_channel, or with the tlon tool\'s create_channel alone:'
       rest
       :~  '\0a3. Call tlon_workspace_create again with proposal_id "'
           id

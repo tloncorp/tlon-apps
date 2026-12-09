@@ -1,7 +1,9 @@
-::  Steward's owner and gateway lease do not depend on Lens sync. Steward is
+::  Steward's owner and gateway lease do not depend on Lens sync, and the
+::  tlon tool's account=owner commands go through Steward. Steward is
 ::  answered by the fixture's scries; its pokes stay in the fixture.
 /-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, hosted=harness-hosted,
-    steward, steward-gateway, sa=steward-automation
+    h=harness, a=activity-ver, steward, steward-gateway, sa=steward-automation,
+    deputy=steward-deputy
 /+  *test-agent
 /=  adapter  /app/harness-tlon
 |%
@@ -393,4 +395,183 @@
   ;<  saved=vase  bind:m  get-save
   =/  lens-state=lens-sync:t  lens:!<(state-9:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([& `~bud]))
+::
+++  read-dm  '{"action":"mark_read","ship":"~bus","account":"owner"}'
+++  call
+  |=  args=@t
+  ^-  tool-call:h
+  ['call-1' 'tlon' args]
+++  call-id
+  |=  args=@t
+  ^-  @uv
+  (sham `tool-request:ad`['sid' 0 (call args)])
+::  +ask: the hand, booted as in +boot, runs an authorized tlon call with
+::  .args, and returns its cards
+::
+++  ask
+  |=  [owner=(unit @p) running=? args=@t]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  *  bind:m  (boot owner | running)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %harness @ %tool-call *] path)
+      `!>(`(unit tool-authority:ad)``[(call args) ~])
+    ((scries running) path)
+  (do-poke %harness-tool !>(`tool-request:ad`['sid' 0 (call args)]))
+::  +sent: .args asked of ~nec's ship, with Steward's watch acked
+::
+++  sent
+  |=  args=@t
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  ;<  *  bind:m  (ask `~nec & args)
+  (do-agent /tlon-owner/(scot %uv (call-id args)) [~zod %steward] [%watch-ack ~])
+++  answer
+  |=  [args=@t =result:v1:deputy]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  id  (call-id args)
+  =/  =cage  [%steward-deputy-response-1 !>(`response:v1:deputy`[id result])]
+  (do-agent /tlon-owner/(scot %uv id) [~zod %steward] [%fact cage])
+::  The tool results among the cards.
+::
+++  bodies
+  |=  cards=(list card)
+  ^-  (list @t)
+  %+  murn  cards
+  |=  =card
+  ?.  ?=([%give %fact [[%tools *] ~] %noun *] card)  ~
+  `;;(@t q.q.cage.p.card)
+::  The commands the cards ask Steward to run on the owner's ship.
+::
+++  commands
+  |=  cards=(list card)
+  ^-  (list action:v1:deputy)
+  %+  murn  cards
+  |=  =card
+  ^-  (unit action:v1:deputy)
+  ?.  ?=([%pass [%tlon-owner-poke @ ~] %agent [@ %steward] %poke %steward-deputy-action-1 *] card)
+    ~
+  =/  [* * * * * * data=vase]  card
+  `!<(action:v1:deputy data)
+::  The cards on the owner path's wires.
+::
+++  owner-cards
+  |=  cards=(list card)
+  ^-  (list card)
+  (skim cards |=(=card ?=([%pass [?(%tlon-owner %tlon-owner-poke) *] *] card)))
+++  leave
+  |=  args=@t
+  ^-  card
+  [%pass /tlon-owner/(scot %uv (call-id args)) %agent [~zod %steward] %leave ~]
+::
+++  test-nothing-goes-to-the-owner-before-the-answer-watch-is-acked
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  id  (call-id read-dm)
+  ;<  caz=(list card)  bind:m  (ask `~nec & read-dm)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((owner-cards caz))
+    !>(`(list card)`~[[%pass /tlon-owner/(scot %uv id) %agent [~zod %steward] %watch /v1/deputy/(scot %uv id)]])
+  ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(`(list @t)`~))
+  ;<  caz=(list card)  bind:m
+    (do-agent /tlon-owner/(scot %uv id) [~zod %steward] [%watch-ack ~])
+  (ex-equal !>((commands caz)) !>(`(list action:v1:deputy)`~[[%run id ~nec [%read [%dm %ship ~bus]]]]))
+::
+++  test-an-owner-command-is-reported-as-the-owner-ships
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (sent read-dm)
+  ;<  caz=(list card)  bind:m  (answer read-dm [%done ~])
+  ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(~[(leave read-dm)]))
+  %+  ex-equal  !>((bodies caz))
+  !>  ^-  (list @t)
+  :~  %-  crip
+      "accepted: your owner's ship acknowledged mark_read; that chat is marked read on your owner's account"
+  ==
+::
+++  test-a-failed-or-refused-owner-command-is-never-accepted
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (sent read-dm)
+  ;<  failed=(list card)  bind:m  (answer read-dm [%failed ~[leaf+"no such chat"]])
+  ;<  *  bind:m  (sent read-dm)
+  ;<  refused=(list card)  bind:m  (answer read-dm [%refused ~[leaf+"untrusted"]])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((bodies failed))
+    !>(`(list @t)`~['failed: your owner\'s Tlon rejected the action; no such chat'])
+  %+  ex-equal  !>((bodies refused))
+  !>  ^-  (list @t)
+  :~  'rejected: your owner\'s ship refused the command and nothing was changed. It obeys only a bot it trusts, needs a current Tlon, and makes a channel only in a group it has.'
+  ==
+::
+++  test-an-owner-command-without-an-owner-or-steward-sends-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ownerless=(list card)  bind:m  (ask ~ & read-dm)
+  ;<  own=(list card)  bind:m  (ask `~zod & read-dm)
+  ;<  stopped=(list card)  bind:m  (ask `~nec | read-dm)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((turn ~[ownerless own stopped] owner-cards))
+    !>(`(list (list card))`~[~ ~ ~])
+  %+  ex-equal  !>((turn ~[ownerless own stopped] bodies))
+  !>  ^-  (list (list @t))
+  :~  ~['error: this ship has no owner, so account=owner has no account to act on']
+      ~['error: your owner is this ship; omit account to act on its account']
+      ~['error: native %steward is not running on this ship, so it cannot act on your owner\'s account']
+  ==
+::
+++  test-an-unanswered-owner-command-is-uncertain-after-a-minute-and-leaves
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (sent read-dm)
+  ;<  ~  bind:m  (wait ~s59)
+  ;<  caz=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(`(list @t)`~))
+  ;<  ~  bind:m  (wait ~s2)
+  ;<  caz=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
+  ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(~[(leave read-dm)]))
+  %+  ex-equal  !>((bodies caz))
+  !>  ^-  (list @t)
+  :~  'uncertain: your owner\'s ship did not answer; it may be offline. Do not automatically repeat this action'
+  ==
+::
+++  test-a-steward-that-will-not-take-the-command-fails-it-unsent
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (sent read-dm)
+  =/  nack=sign:agent:gall  [%poke-ack `~[leaf+"no owner"]]
+  ;<  caz=(list card)  bind:m
+    (do-agent /tlon-owner-poke/(scot %uv (call-id read-dm)) [~zod %steward] nack)
+  ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(~[(leave read-dm)]))
+  %+  ex-equal  !>((bodies caz))
+  !>  ^-  (list @t)
+  :~  'failed: this ship\'s Steward did not take the command; it needs a current Tlon and the same owner as this hand. No command was sent'
+  ==
+::
+++  test-a-tlon-call-without-account-still-pokes-the-local-agent
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args  '{"action":"mark_read","ship":"~bus"}'
+  ;<  caz=(list card)  bind:m  (ask `~nec & args)
+  ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(`(list card)`~))
+  =/  local
+    %+  murn  caz
+    |=  =card
+    ^-  (unit [wire action:v10:a])
+    ?.  ?=([%pass * %agent [@ %activity] %poke %activity-action-2 *] card)  ~
+    =/  [* =wire * * * * data=vase]  card
+    `[wire !<(action:v10:a data)]
+  %+  ex-equal  !>(local)
+  !>  ^-  (list [wire action:v10:a])
+  ~[[/tlon-tool/(scot %uv (call-id args)) [%read [%dm %ship ~bus] [%all ~ &]]]]
 --

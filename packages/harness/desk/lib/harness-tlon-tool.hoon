@@ -53,7 +53,7 @@
       %'groups'
     %+  rap  3
     :~  'list_contacts; list_groups; get_group(group); '
-        'list_channels(group?) lists one group\'s channels, or with no group every channel in every joined group with its group. create_group(name,title,description?,privacy?,owner?) makes a group this ship hosts. One made for your owner belongs on their ship: before making it, check the MCP servers listed in your context (or run list_mcp_servers when none are listed), and when one acts on your owner\'s account, create it there instead. '
+        'list_channels(group?) lists one group\'s channels, or with no group every channel in every joined group with its group. create_group(name,title,description?,privacy?,owner?) makes a group this ship hosts. One made for your owner belongs on their ship, so pass account=owner, which makes it there with you as an admin; create_channel and delete_group take account=owner too, for groups your owner hosts. If account=owner is refused, check the MCP servers listed in your context (or run list_mcp_servers when none are listed), and when one acts on your owner\'s account, create the group there instead. '
         'invite_to_group(group,ship); create_invite_link(group) makes a shareable https://invite.tlon.io link: the first call asks %reel for it and a later call returns it; private and secret groups need the host or an admin. Joining through someone else\'s link is not supported here. join_group(group); leave_group(group); create_channel(group,name,title,description?,kind?). Channel kinds in the app: Chat is chat, Gallery is heap, Notebook is notes. Sections arrange a group\'s channels: list_sections(group); create_section(group,title); rename_section(group,section,title); delete_section(group,section) for an empty section other than default; move_channel(group,channel,section) puts a channel last in another section, and with index (0 first) reorders it within its own; order_sections(group,order) takes every section ID once. Arranging needs the group host or an admin. join_channel(channel) and leave_channel(channel) join or leave one chat or gallery channel without leaving the group. '
         'Groups: list_members(group); update_group(group,title?,description?,image?,cover?); update_channel(group,channel,title?,description?,image?,cover?); image and cover are an http(s) URL or a color. '
         'Metadata updates preserve omitted fields and existing channel permissions; at least one edited field is required. '
@@ -75,7 +75,7 @@
       %'inbox'
     %+  rap  3
     :~
-      'Inbox: activity_inbox(filter=all|mentions|replies|unreads,cursor?,offset?). Read state and notifications act on this ship\'s own account, not on another ship\'s: mark_read(ship OR club OR group OR channel, or scope=all) marks a chat, or every chat, read; it cannot be undone, so use it only on request. get_notification_levels(offset?) lists the app-wide base level and per-chat overrides. mute(ship OR club OR group OR channel) silences a DM, group DM or channel (hush) or a group (soft: only mentions and replies); unmute(...) returns it to the inherited level. set_notification_level(ship OR club OR group OR channel, level=loud|medium|soft|hush|default) sets one chat; DMs take medium, hush or default. set_notification_level(scope=base, level=medium|soft|hush) sets the app-wide level. Clearing unreads is mark_read, not a level change. Notes channel levels are not supported. '
+      'Inbox: activity_inbox(filter=all|mentions|replies|unreads,cursor?,offset?). Read state and notifications act on this ship\'s own account unless you pass account=owner, which acts on your owner\'s; "for me" from your owner means account=owner. mark_read(ship OR club OR group OR channel, or scope=all) marks a chat, or every chat, read; it cannot be undone, so use it only on request. get_notification_levels(offset?) lists the app-wide base level and per-chat overrides. mute(ship OR club OR group OR channel) silences a DM, group DM or channel (hush) or a group (soft: only mentions and replies); unmute(...) returns it to the inherited level. set_notification_level(ship OR club OR group OR channel, level=loud|medium|soft|hush|default) sets one chat; DMs take medium, hush or default. set_notification_level(scope=base, level=medium|soft|hush) sets the app-wide level. Clearing unreads is mark_read, not a level change. Notes channel levels are not supported. '
       'Group DMs: list_clubs; get_club(club); create_club(ship); invite_to_club(club,ship); accept_club_invite/decline_club_invite/leave_club(club); send_club(club,text,parent?); club_history(club,parent?,cursor?); search_club_history(club,query,parent?,cursor?). Club IDs are native 0v values; parent IDs include the author. send_club is for separate messages, never duplicating an automatically delivered final reply. '
       'get_club_message(club,message_id,parent?,offset?) reads a complete group-DM post or reply in chunks. delete_club_message(club,message_id,parent?,confirm=message_id) deletes only this ship\'s own message after explicit user authorization. '
     ==
@@ -155,6 +155,10 @@
   ^-  (list [@t json])
   :~  ['action' (field 'Action name; use help for the full contract')]
       ['topic' (field 'Help topic from the index; omit to list topics')]
+      :*  'account'
+          %-  field
+          'owner: run mark_read, mute, unmute, set_notification_level, create_group, delete_group or create_channel on your owner\'s account instead of this ship\'s; omit otherwise'
+      ==
       :*  'ship'
           %-  field
           'Full Urbit ship name, e.g. ~sampel-palnet; recipient for send_dm or invite_to_group'
@@ -190,7 +194,7 @@
       ==
       :*  'owner'
           %-  field
-          'create_group only: explicit requester ship to invite and make a Tlon group admin; does not transfer hosting or Harness ownership, and this ship still hosts the group'
+          'create_group only: explicit requester ship to invite and make a Tlon group admin; does not transfer hosting or Harness ownership, and this ship still hosts the group. For a group your owner\'s ship hosts, pass account=owner instead'
       ==
       :*  'role'
           %-  field
