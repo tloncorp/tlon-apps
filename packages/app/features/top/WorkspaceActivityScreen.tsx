@@ -1,4 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { Text } from '@tloncorp/ui';
@@ -6,8 +7,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { FlatList, ListRenderItemInfo } from 'react-native';
 
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
-import { useOpenWorkspaceActivityRow } from '../../hooks/useOpenWorkspaceActivityRow';
 import type { RootStackParamList } from '../../navigation/types';
+import { useRootNavigation } from '../../navigation/utils';
 import { ScreenHeader, Tabs, View, YStack, useIsWindowNarrow } from '../../ui';
 import { WorkspaceActivityListItem } from '../../ui/components/Activity/WorkspaceActivityListItem';
 
@@ -39,7 +40,13 @@ export function WorkspaceActivityScreen({ route, navigation }: Props) {
     [currentUserId, rows, tab]
   );
 
-  const openRow = useOpenWorkspaceActivityRow();
+  const { navigateToChannel } = useRootNavigation();
+  // A row opens its channel the way the channel list does, thread rows too.
+  const openRow = useCallback(
+    (_row: logic.WorkspaceActivityRow, channel: db.Channel) =>
+      navigateToChannel(channel),
+    [navigateToChannel]
+  );
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<logic.WorkspaceActivityRow>) => (
       <WorkspaceActivityListItem
