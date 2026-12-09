@@ -552,8 +552,7 @@
 ::  leaves out, may not name another endpoint, and keeps the context size
 ::  only for the same model, as /model does. Without .in-use a call must be
 ::  complete. With no model field the session uses the defaults' model
-::  settings and takes no key, unless the call gives zdr: then it keeps
-::  .current's model settings. zdr is not a model field: left out, it keeps
+::  settings and takes no key. zdr is not a model field: left out, it keeps
 ::  .current's setting, or is off without .current, and a call with only zdr
 ::  keeps the rest of .current as it is.
 ::
@@ -582,9 +581,7 @@
   =/  pinned  (lien model-fields |=(field=@t (~(has by p.input) field)))
   ?.  pinned
     ?>  =('' key)
-    ::  A privacy change is not a request to follow the defaults' model.
-    =/  model  ?:(&(?=(^ raw-zdr) ?=(^ current)) model.u.current ~)
-    [key `session-config:h`[model zdr own]]
+    [key `session-config:h`[~ zdr own]]
   =/  url  (given 'url')
   =/  complete
     (levy `(list @t)`~['url' 'model' 'headers' 'max-context'] |=(f=@t (~(has by p.input) f)))

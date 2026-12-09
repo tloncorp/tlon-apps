@@ -467,9 +467,11 @@ conversation's model is not on OpenRouter, and `/zdr off` to stop. Changing
 the conversation's model, `/model default` included, leaves its own setting as
 it is, and choosing a model does not copy the defaults'. `/status`, `/model`
 and `/zdr` show whether the next request uses it: `off`, `on (default)`, `on (this
-conversation)` or `on` when both ask for it. While it is on, `/model <id>`
-and `/model <provider>/<id>` refuse a model whose provider, the current one or
-the one named, is not OpenRouter, and a
+conversation)`, `on (its source)` for a schedule's run, subagent or peer
+conversation whose source requires it, or `on` when the conversation and the
+defaults both ask for it. While it is on, `/model <id>`,
+`/model <provider>/<id>` and `/model default` refuse a model whose provider
+is not OpenRouter, and a
 conversation whose model is on another provider gets a reply saying that its
 model cannot use zero data retention, and that the owner can switch the
 conversation's model with `/model` or change the privacy setting. When

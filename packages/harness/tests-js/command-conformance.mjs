@@ -87,6 +87,14 @@ try {
   config = await client.call('harness/session/config', { sessionId: sid })
   assert.equal('model' in config, false)
   assert.deepEqual(config.tools, ['web'])
+  // That record names zdr, which is not a model field, so sending it back
+  // after a model was chosen returns the session to the defaults.
+  const following = config
+  await prompt(sid, '/model vendor/again')
+  assert.equal((await client.call('harness/session/config', { sessionId: sid })).model, 'vendor/again')
+  await client.call('harness/session/configure', { sessionId: sid, config: { ...following, key: '' } })
+  config = await client.call('harness/session/config', { sessionId: sid })
+  assert.equal('model' in config, false)
   // A new model alone keeps the rest of the settings in use, as /model does.
   await client.call('harness/session/configure', { sessionId: sid, config: { ...config, key: '', model: 'partial-model' } })
   config = await client.call('harness/session/config', { sessionId: sid })

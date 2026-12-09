@@ -260,24 +260,41 @@
     ==
   ;<  *  bind:m  (do-poke %harness-tool !>(req))
   ^saved
-::  A direct tool call from a peer opens its conversation with the peer
-::  defaults' zero data retention.
-++  test-a-direct-peer-tool-conversation-starts-with-the-peer-defaults-zdr
+::  A direct tool call from a peer opens its conversation with its own zero
+::  data retention off. The conversation follows the peer defaults' at each
+::  request: with them on, a request off OpenRouter stops with the privacy
+::  refusal; with them off, it goes out.
+++  test-a-direct-peer-tool-conversation-follows-the-peer-defaults-zdr
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  start  (fixture ~nec)
   =/  peer  builtin-config:defaults
   =.  peer-base.start  `peer(zdr &)
-  ;<  ~  bind:m  (boot start ~zod ~nec t0)
-  =/  arguments  (call 'task-claim' '{"id":"task","version":1}')
-  ;<  *  bind:m
-    (do-poke %harness-rpc-0 !>(`peer-rpc:h`[%invoke 0v1 t0 'workspace' arguments]))
-  ;<  after=current-state  bind:m  saved
+  ;<  after=current-state  bind:m
+    (receive start ~zod ~nec 0v1 'task-claim' '{"id":"task","version":1}' |)
+  =/  sid  'peer-tool--~nec'
   =/  records
-    %+  murn  log:(~(got by sessions.after) 'peer-tool--~nec')
+    %+  murn  log:(~(got by sessions.after) sid)
     |=(e=event:h ?.(?=(%config-replaced -.e) ~ `zdr.config.e))
-  (ex-equal !>(records) !>(~[&]))
+  =/  requests
+    |=  cards=(list card)
+    %+  skim  cards
+    |=(c=card ?=([%pass [%llm *] %arvo %i %request *] c))
+  =/  prompt  !>(`action:h`[%send sid 'Report back.'])
+  ;<  ~  bind:m  (boot after ~zod ~zod t0)
+  ;<  private=(list card)  bind:m  (do-poke %harness-action prompt)
+  ;<  stopped=current-state  bind:m  saved
+  =/  log  log:(~(got by sessions.stopped) sid)
+  ;<  ~  bind:m  (boot after(peer-base `peer) ~zod ~zod t0)
+  ;<  plain=(list card)  bind:m  (do-poke %harness-action prompt)
+  ;<  ~  bind:m  (ex-equal !>(records) !>(~[|]))
+  ;<  ~  bind:m  (ex-equal !>((requests private)) !>(~))
+  ?>  ?=([[%halted *] *] log)
+  ;<  ~  bind:m
+    %+  ex-equal  !>(reason.i.log)
+    !>('Zero data retention routing requires OpenRouter. Change the provider or privacy setting.')
+  (ex-equal !>((lent (requests plain))) !>(1))
 ++  test-trusted-peers-claim-and-complete-home-tasks-in-both-directions
   %-  eval-mare
   =/  m  (mare ,~)

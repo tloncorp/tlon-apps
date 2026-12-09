@@ -459,11 +459,27 @@
   e(proactivity *state:pv, basic-preset ~)
 ::  Corpus records gained tool names and conversations gained per-scope stats;
 ::  migrated scopes are queued for bounded incremental rebuild.
+::  The queue holds both scopes, the index is marked built a moment after it
+::  was, and each scope keeps its seen events, which it also reads back.
 ++  expected-4
   ^-  current-state
   =/  e  expected-5
-  =/  migrated  (own-zdr-corpus (migrate-corpus:storage corpus:head-4))
-  =.  scopes.migrated  (~(run by scopes.migrated) upgrade-conversation)
+  =/  scope
+    |=  [sid=@t old=conversation:corpus:v1:hv]
+    ^-  conversation:cp
+    =/  seen  (turn (turn (turn seen.old pin-event) own-zdr-event) upgrade-event)
+    =/  fresh  *conversation:cp
+    fresh(sid sid, seen seen, reverse seen)
+  =/  migrated=state:cp  *state:cp
+  =.  migrated
+    %=  migrated
+      names  (my ~[['alpha' 0v1a] ['beta' 0v1e]])
+      next  0v1b
+      built-at.index  `+(~2026.10.29)
+      scopes  (my ~[[0v1a (scope 'alpha' conversation)] [0v1e (scope 'beta' beta-conversation)]])
+      back  ~[0v1e 0v1a]
+      queued  (sy ~[0v1a 0v1e])
+    ==
   e(corpus migrated)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
@@ -653,7 +669,7 @@
       (expect-eq !>(~[new new]) !>((event-systems log)))
       (expect-eq !>(new) !>(system.config.view.conv))
       (expect-eq !>(~[new]) !>((event-systems seen.conv)))
-      (expect-eq !>(~[new]) !>((event-systems log.job)))
+      (expect-eq !>(~[new new]) !>((event-systems log.job)))
       (expect-eq !>(names.corpus.p) !>(names.corpus.loaded))
       (expect-eq !>(index.corpus.p) !>(index.corpus.loaded))
       (expect-eq !>(~(key by scopes.corpus.p)) !>(~(key by scopes.corpus.loaded)))
@@ -1165,12 +1181,20 @@
       64.000
       ~[%skills [%mcp 'docs'] [%clay /notes]]
   ==
+::  The same, not requiring zero data retention. Each place a load converts
+::  settings records holds one, so a conversion that turned every record on
+::  is caught.
+++  legacy-off
+  |=  [model=@t url=@t system=@t]
+  ^-  config:h
+  =/  c  (legacy-config model url system)
+  c(zdr |)
 ::  A session routed to a connected runner. The parked runner job's checkpoint
 ::  names the log as it was saved; every load that rewrites the log must keep
 ::  the job naming it, or the turn in flight is cancelled.
 ++  runner-config
   ^-  config:h
-  (legacy-config 'session' 'connected://laptop' legacy-memory-system)
+  (legacy-off 'session' 'connected://laptop' legacy-memory-system)
 ++  routed-events
   ^-  (list event:h:v1:hv)
   :~  [%llm-routed 2 (legacy-config 'routed' openai-legacy peer-tools-system)]
@@ -1193,7 +1217,9 @@
   ^-  job:memory:v1:hv
   :*  sid
       input
-      ~[[%config-replaced (legacy-config (cat 3 sid '-log') openai-legacy peer-tools-system)]]
+      :~  [%config-replaced (legacy-config (cat 3 sid '-log') openai-legacy peer-tools-system)]
+          [%config-replaced (legacy-off (cat 3 sid '-older') openai-legacy peer-tools-system)]
+      ==
       ~[[%llm-routed at (legacy-config (cat 3 sid '-stop') anthropic-legacy 'Job stop system.')]]
       at
       (add ~2026.10.20 (mul ~h1 at))
@@ -1432,8 +1458,8 @@
           2
           `~2026.10.29
       ==
-      (my ~[['alpha' 0v1a]])
-      (my ~[[0v1a conversation]])
+      (my ~[['alpha' 0v1a] ['beta' 0v1e]])
+      (my ~[[0v1a conversation] [0v1e beta-conversation]])
       0v1b
       ~[0v1a]
       ~[0v1c]
@@ -1449,8 +1475,8 @@
   :*  'alpha'
       ~[[%config-replaced (legacy-config 'seen' openai-legacy peer-tools-system)]]
       ~[[%config-replaced (legacy-config 'reverse' openai-legacy 'Reverse system.')]]
-      ~[[%config-replaced (legacy-config 'forward' anthropic-legacy 'Forward system.')]]
-      ~[[%config-replaced (legacy-config 'incoming' openai-legacy 'Incoming system.')]]
+      ~[[%config-replaced (legacy-off 'forward' anthropic-legacy 'Forward system.')]]
+      ~[[%config-replaced (legacy-off 'incoming' openai-legacy 'Incoming system.')]]
       :*  (legacy-config 'view' openai-legacy peer-tools-system)
           `[3 (legacy-config 'route' anthropic-legacy 'Route system.')]
           `'Summary'
@@ -1480,6 +1506,12 @@
       (my ~[[1 [%note 'user' 'Record body' `[%poke ~nec] ~2026.10.30 'alice']]])
       4
   ==
+::  A second conversation, whose record does not require zero data retention.
+++  beta-conversation
+  ^-  conversation:corpus:v1:hv
+  =/  c  conversation
+  =/  off  (legacy-config 'beta-seen' openai-legacy 'Beta system.')
+  c(sid 'beta', seen ~[[%config-replaced off(zdr |)]])
 ++  hand-publication
   ^-  publication:hh
   :*  0v3a  'web-1'  'web'  'https://hook.example'  'alpha'  %failure  'Reply body'

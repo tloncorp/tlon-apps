@@ -40,9 +40,9 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/model` | Show the conversation's provider and model, whether they are the default, and whether the next request requires zero data retention and whose setting asks for it. |
 | `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. |
 | `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the provider named is not OpenRouter. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
-| `/model default` | Use the default provider and model settings, including later changes to them. The conversation's zero data retention stays as it is. |
+| `/model default` | Use the default provider and model settings, including later changes to them. The conversation's zero data retention stays as it is. Refused while zero data retention is on and the default provider is not OpenRouter. |
 | `/zdr` | Show whether the next request requires zero data retention and whose setting asks for it. |
-| `/zdr on` / `/zdr off` | Require zero data retention for this conversation, or stop requiring it. `/zdr on` is refused when the model the conversation would use next is not on OpenRouter; `/zdr off` is not. When the defaults require it, `/zdr off` says that requests here still do. |
+| `/zdr on` / `/zdr off` | Require zero data retention for this conversation, or stop requiring it. `/zdr on` is refused when the model the conversation would use next is not on OpenRouter; `/zdr off` is not. When the defaults or the conversation's source require it, `/zdr off` says that requests here still do. |
 | `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
 | `/compact` | Summarize older complete exchanges through the configured summary route; retain the recent turn and full transcript. |
 | `/memory [query]` | Inspect or search the memories this conversation sees. |
@@ -71,10 +71,25 @@ model settings its first answer request used, so a change made while it runs
 takes effect on the next turn. A summary request made before that first
 request, to bring the conversation under its context budget, uses the settings
 in force then. Every model request requires zero data retention when the
-conversation's settings or the current defaults have it on, so while either
-does, `/model <id>` and `/model <provider>/<id>` refuse a model whose provider,
-the current one or the one named, is not OpenRouter. `/status`, `/model` and
-`/zdr` show whether the next request requires it and whose setting asks for it.
+conversation's settings, the current defaults or the conversation's source have
+it on, so while any does, `/model <id>`, `/model <provider>/<id>` and
+`/model default` refuse a model whose provider is not OpenRouter. `/status`,
+`/model` and `/zdr` show whether the next request requires it and whose setting
+asks for it: `on (this conversation)`, `on (default)`, `on (its source)`, or
+`on` when the conversation and the defaults both do.
+
+A conversation's source is where its work comes from. A conversation that a
+peer's request opened follows the peer defaults' zero data retention, read at
+each request. A schedule's run follows its source conversation while its
+schedule exists, and a subagent or rehearsal follows its parent; each source
+counts by its own setting or, in turn, its own source. A run and a peer
+conversation start with their own setting off; a subagent and a rehearsal
+start with their parent's. A fork, including a fork at a point, is
+independent: it keeps the setting it copied and follows nothing. A rename
+keeps the conversation and its source. When the requirement rises on a
+conversation whose model is not on OpenRouter, the request goes to an
+OpenRouter fallback when there is one; otherwise it fails as other privacy
+refusals do, and a peer receives the public failure text.
 Changing the setting changes the conversation, so in a shared conversation only
 those who may change its settings can use `/zdr on` and `/zdr off`.
 
@@ -193,9 +208,10 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   settings. Choosing a model on the Tlon Default route switches the session
   to personal OpenRouter, clears the managed fallbacks, and requires an
   OpenRouter key. If the key is missing, the edit fails and the session keeps
-  its previous settings. Without any model field it uses the defaults', unless the call
-  gives `zdr`: then it keeps its model settings as they are. A `key` is
-  refused without a model field. `harness/session/config` leaves them out for a session that uses
+  its previous settings. Without any model field it uses the defaults', and
+  `zdr` is as the call gives it, or kept when left out. Only a call with `zdr`
+  alone keeps the session's model settings. A `key` is refused without a model
+  field. `harness/session/config` leaves them out for a session that uses
   the defaults, and names the model in use in `model-in-use: {url, model}`, so
   a record read and sent back keeps the session as it was. During a turn,
   `model-in-use` is the turn's model, and the model fields show the choice the

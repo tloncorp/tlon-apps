@@ -28,6 +28,26 @@
     ?:  ?=(%rehearsal -.source)  `[parent.source call-id.source &]
     $(log t.log)
   $(log t.log)
+::  Where a conversation's own work comes from, read from its newest event
+::  back to a fork: what lies before a fork was copied from the conversation
+::  it was forked from. Either a peer's request is among those inputs, or
+::  the newest subagent or rehearsal input names a parent.
+::
+++  provenance
+  |=  log=(list event:h)
+  ^-  [peer=? parent=(unit session-id:h)]
+  =/  parent=(unit session-id:h)  ~
+  |-
+  ^-  [peer=? parent=(unit session-id:h)]
+  ?~  log  [| parent]
+  ?:  ?=(%forked -.i.log)  [| parent]
+  ?.  ?=(%input-received -.i.log)  $(log t.log)
+  =*  source  source.input.i.log
+  ?:  ?=(%peer -.source)  [& parent]
+  ?^  parent  $(log t.log)
+  ?:  ?=(%subagent -.source)  $(log t.log, parent `parent.source)
+  ?:  ?=(%rehearsal -.source)  $(log t.log, parent `parent.source)
+  $(log t.log)
 ++  delegated-id
   |=  [parent=session-id:h call-id=@t rehearsal=? generation=(unit @ud)]
   ^-  session-id:h

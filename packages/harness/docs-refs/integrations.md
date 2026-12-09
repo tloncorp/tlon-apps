@@ -217,8 +217,9 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
   tool permissions are its own, copied from the defaults when it starts.
 - Zero data retention in the default model settings applies to every
   conversation's requests, including one with model settings of its own: a
-  request requires it when the conversation's own setting or the current
-  defaults have it on. The conversation's setting is apart from its model
+  request requires it when the conversation's own setting, its source's (a
+  peer conversation's peer defaults, a schedule run's source conversation, a
+  subagent's or rehearsal's parent) or the current defaults have it on. The conversation's setting is apart from its model
   settings: changing or clearing its model leaves it as it is. A request already handed over when it changes is not recalled
   (one held for a credential renewal, or queued for or claimed by a connected
   runner). Turning it off does not turn it off for a conversation whose own

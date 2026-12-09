@@ -527,6 +527,97 @@
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
   ;<  ~  bind:m  (ex-equal !>(running.proactivity.after) !>(|))
   (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%zdr 1]])))
+::  A live peer conversation under peer defaults that require zero data
+::  retention makes the review require it.
+++  peer-room
+  |=  saved=current-state
+  ^-  current-state
+  =/  input=admitted-input:h
+    [0v1 [%peer ~bus 0v1] `~bus `[%peer ~bus 0v1] t0 [%user 'Do the work.']]
+  =/  own=session-config:h  (pin:hl defaults.saved)
+  =/  peer  defaults.saved
+  %=  saved
+    peer-base  `peer(zdr &)
+    sessions
+      %+  ~(put by sessions.saved)  'peer--~bus'
+      [~[[%input-received input] [%config-replaced own]] 1]
+  ==
+++  test-a-review-requires-zdr-when-a-peer-conversation-follows-peer-defaults-that-do
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start (peer-room reviewing) scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  =/  required  (de:json:html '{"zdr":true,"data_collection":"deny"}')
+  (ex-equal !>((get:j (need (de:json:html body.i.sent)) 'provider')) !>(required))
+::  While reviews skip with zdr, /proactive names what requires it: the
+::  default setting, the peer defaults, or the conversations whose own
+::  setting does.
+::
+++  off-openrouter
+  |=  saved=current-state
+  ^-  current-state
+  =/  anthropic  defaults.saved(url 'https://api.anthropic.com/v1/messages', model 'claude-x', fallbacks ~)
+  =.  sessions.saved
+    (~(put by sessions.saved) 'owner' [~[[%config-replaced (pin:hl anthropic)]] 1])
+  saved(provider-keys (~(put by provider-keys.saved) 'anthropic' 'fixture-anthropic'))
+::  Proactivity on, as it is by default, with reviewer wording installed, so
+::  an hourly check would run.
+++  worded
+  |=  saved=current-state
+  ^-  current-state
+  saved(wording.proactivity 'Review the packet.')
+++  proactive-report
+  |=  saved=current-state
+  =/  m  (mare ,@t)
+  ^-  form:m
+  ;<  ~  bind:m  (load saved)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'report' '/proactive')
+  ;<  after=current-state  bind:m  get-state
+  (pure:m (reply after 'owner'))
+++  test-proactive-names-the-default-setting-when-it-requires-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (worded (off-openrouter owned))
+  =.  zdr.defaults.saved  &
+  ;<  shown=@t  bind:m  (proactive-report saved)
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'required by the default setting.' shown)) !>(&))
+  (ex-equal !>((find-sub:ht '/zdr off' shown)) !>(|))
+++  test-proactive-names-the-peer-defaults-when-a-peer-conversation-follows-them
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  shown=@t  bind:m  (proactive-report (worded (off-openrouter (peer-room owned))))
+  =/  named  'required by the peer defaults, which the peer settings change.'
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht named shown)) !>(&))
+  (ex-equal !>((find-sub:ht 'peer--~bus' shown)) !>(|))
+++  test-proactive-names-the-conversations-whose-own-setting-requires-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  shown=@t  bind:m  (proactive-report (worded (off-openrouter (private-room owned))))
+  ;<  ~  bind:m
+    (ex-equal !>((find-sub:ht 'required by the conversation room, where /zdr off' shown)) !>(&))
+  ;<  on=@t  bind:m  (proactive-report (worded (private-room owned)))
+  (ex-equal !>((find-sub:ht 'Reviews cannot run while' on)) !>(|))
+::  No check runs while proactivity is off or has no reviewer wording, so
+::  /proactive does not say that reviews skip.
+++  test-proactive-names-no-zdr-cause-when-no-check-would-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  blocked  (worded (off-openrouter (private-room owned)))
+  =/  off  blocked
+  =.  on.proactivity.off  |
+  =/  bare  blocked
+  =.  wording.proactivity.bare  ''
+  ;<  stopped=@t  bind:m  (proactive-report off)
+  ;<  unworded=@t  bind:m  (proactive-report bare)
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Proactive messages: off' stopped)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Reviews cannot run while' stopped)) !>(|))
+  (ex-equal !>((find-sub:ht 'Reviews cannot run while' unworded)) !>(|))
 ::  A conversation that turns zero data retention on while a review runs makes
 ::  the review's next request require it. Off OpenRouter, no request goes out
 ::  without it.

@@ -1196,6 +1196,9 @@
   ::  from its source. Literal reminders have no model tools.
   =.  schedules  (~(put by schedules) id.action job)
   =.  tools.config  ?:(=(%reminder kind.job) ~ (scheduled-tools:ht grants))
+  ::  The run follows its source's zero data retention through +source-zdr,
+  ::  so it is not copied.
+  =.  zdr.config  |
   =/  scheduled-block=@t
     %:  rap
       3
@@ -3115,15 +3118,11 @@
   ^-  (quip card _state)
   =/  session  (~(get by sessions) sid)
   ?~  session  (proactive-skip %no-dm)
-  =/  =config:h  config:(replay log.u.session)
-  =.  config  (resolve:model-context config provider-keys model-contexts)
-  ?^  (route:runner-lib url.config)  (proactive-skip %runner)
-  ::  The review searches every conversation, so it requires zero data
-  ::  retention when any of them does.
-  =?  zdr.config  !zdr.config  proactive-private
+  =/  prepared  (proactive-config log.u.session)
+  ?:  ?=(%| -.prepared)  (proactive-skip p.prepared)
+  =/  =config:h  p.prepared
   ?^  (missing:auth provider-keys config)
-    ?.  &(zdr.config !=('openrouter' (provider-for-url:hp url.config)))
-      (proactive-skip %no-provider)
+    ?.  (proactive-zdr-blocked config)  (proactive-skip %no-provider)
     (proactive-skip %zdr)
   =.  config  config(system wording.proactivity, tools review-tools:ht)
   =/  own=session-config:h  (pin:hl config)
@@ -3149,12 +3148,30 @@
   =^  driven  state  (drive-put proactive-sid review)
   :-  (weld (stage:observe bowl proactive-sid run 'admitted' 1 id.run ~) driven)
   state
-::  Whether any conversation requires zero data retention in its own newest
-::  settings record. It reads the logs, not the corpus, whose copies lag
-::  until they are indexed.
+::  The review's configuration: the DM's own model and credentials, from its
+::  log, or %runner when that is a local runner. The review searches every
+::  conversation, so it requires zero data retention when any of them does.
+++  proactive-config
+  |=  log=(list event:h)
+  ^-  (each config:h @tas)
+  =/  =config:h  config:(replay log)
+  =.  config  (resolve:model-context config provider-keys model-contexts)
+  ?^  (route:runner-lib url.config)  [%| %runner]
+  =?  zdr.config  !zdr.config  proactive-private
+  [%& config]
+::  Whether the review's configuration requires zero data retention on a
+::  model that is not on OpenRouter, which skips the review with %zdr.
+++  proactive-zdr-blocked
+  |=  =config:h
+  ^-  ?
+  &(zdr.config !=('openrouter' (provider-for-url:hp url.config)))
+::  Whether any conversation requires zero data retention, by its own newest
+::  settings record or its source. It reads the logs, not the corpus, whose
+::  copies lag until they are indexed.
 ++  proactive-private
   ^-  ?
-  (lien ~(tap by sessions) |=([session-id:h =session:h] (own-zdr log.session)))
+  %+  lien  ~(tap by sessions)
+  |=([sid=session-id:h =session:h] |((own-zdr log.session) (source-zdr sid log.session)))
 ::  Whether the newest settings record in .log requires zero data retention.
 ++  own-zdr
   |=  log=(list event:h)
@@ -5030,6 +5047,7 @@
         log.session
         tools
         owner
+        (source-zdr sid log.session)
         |=(slot=@t !=('' (provider-key slot)))
       ==
     %+  snoc
@@ -5062,7 +5080,42 @@
   ?~  followed  [refused:pa state]
   =.  proactivity  u.followed
   =/  result  (command:pa proactivity arg now.bowl owner-timezone)
-  [body.result state(proactivity st.result)]
+  =/  cause  ?.(&(=('' arg) proactive-live) ~ proactive-zdr-cause)
+  =/  body  ?~(cause body.result (cat 3 body.result (zdr-blocked:pa u.cause)))
+  [body state(proactivity st.result)]
+::  What keeps reviews from running for zero data retention, as /proactive
+::  names it while proactivity is live: the review's configuration (+proactive-config) requires zero data
+::  retention on a model that is not on OpenRouter. The causes are the
+::  default setting, the peer defaults when a peer conversation exists, and
+::  the conversations whose own newest settings record requires it. A
+::  conversation that requires it only through its source is not named; its
+::  source or the peer defaults are.
+::
+++  proactive-zdr-cause
+  ^-  (unit zdr-cause:pa)
+  =/  hand  /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)
+  =/  dm
+    %+  fall
+      (mole |.(.^((unit [sid=@t dm=(list message:pv)]) %gx (weld hand /proactive-dm/noun))))
+    ~
+  ?~  dm  ~
+  =/  session  (~(get by sessions) sid.u.dm)
+  ?~  session  ~
+  =/  prepared  (proactive-config log.u.session)
+  ?:  ?=(%| -.prepared)  ~
+  ?.  (proactive-zdr-blocked p.prepared)  ~
+  =/  live  (skip ~(tap by sessions) |=([sid=session-id:h *] (review-session sid)))
+  =/  peers=?
+    ?&  ?=(^ peer-base)
+        zdr.u.peer-base
+        (lien live |=([session-id:h =session:h] peer:(provenance:hl log.session)))
+    ==
+  =/  own=(list @t)
+    %+  sort
+      (murn live |=([sid=session-id:h =session:h] ?.((own-zdr log.session) ~ `sid)))
+    aor
+  ?:  &(!zdr.defaults !peers ?=(~ own))  ~
+  `[zdr.defaults peers own]
 ::  Whether an input's speaker may change its conversation, or with .work
 ::  use /work in it. The Tlon hand decides for its speakers, since only it
 ::  knows who owns a conversation; local, peer and scheduled input may.
@@ -6349,11 +6402,11 @@
   :-  [%pass `wire`[%llm `@ta`sid (scot %ud req) %compaction ~] %arvo %i %cancel-request ~]
   (weld recorded settled)
 ::  A model request requires zero data retention when its configuration, the
-::  current defaults or the conversation's own newest settings record (.log)
-::  do, and a running review's when any conversation does. Applied where a
-::  request is issued, so a configuration recorded or captured earlier, a
-::  fallback's or a memory job's, still meets a setting turned on since, and
-::  no setting a conversation stores changes.
+::  current defaults, the conversation's own newest settings record (.log)
+::  or its source (+source-zdr) do, and a running review's when any
+::  conversation does. Applied where a request is issued, so a configuration
+::  recorded or captured earlier, a fallback's or a memory job's, still meets
+::  a setting turned on since, and no setting a conversation stores changes.
 ::
 ++  zdr-floor
   |=  [sid=session-id:h log=(list event:h) =config:h]
@@ -6362,9 +6415,35 @@
     ?|  zdr.config
         zdr.defaults
         (own-zdr log)
+        (source-zdr sid log)
         &((review-session sid) proactive-private)
     ==
   config(zdr required)
+::  Whether a conversation's requests require zero data retention because
+::  its source does. A peer conversation, told by a peer's request in its
+::  log and not by its name, follows the peer defaults. A schedule's run
+::  follows its source conversation while the schedule exists, and a
+::  subagent or rehearsal its parent: each by the source's own newest
+::  settings record or, in turn, its own source. A fork is independent of
+::  the conversation it was forked from. The walk stops at eight
+::  conversations, and a source that is gone does not require it.
+::
+++  source-zdr
+  |=  [sid=session-id:h log=(list event:h)]
+  ^-  ?
+  =/  depth=@ud  0
+  |-
+  ^-  ?
+  ?:  =(depth 8)  |
+  =/  from  (provenance:hl log)
+  ?:  peer.from  ?~(peer-base | zdr.u.peer-base)
+  =/  job  (for-session:schedule-lib schedules sid)
+  =/  next=(unit session-id:h)  ?^(job `sid.u.job parent.from)
+  ?~  next  |
+  =/  found  (~(get by sessions) u.next)
+  ?~  found  |
+  ?:  (own-zdr log.u.found)  &
+  $(sid u.next, log log.u.found, depth +(depth))
 ::
 ::  Reserve and record request identity before dispatch. Provider codecs receive
 ::  the request view; this boundary resolves credentials at execution time.
@@ -8129,14 +8208,14 @@
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
   ==
-::  A peer's conversation starts with the peer defaults' zero data retention,
-::  and a settings record written for a later request keeps the one it has.
+::  A peer's conversation starts with its own zero data retention off, since
+::  it follows the peer defaults' through +source-zdr, and a settings record
+::  written for a later request keeps the one it has.
 ++  peer-zdr
   |=  sid=session-id:h
   ^-  ?
   =/  found  (~(get by sessions) sid)
-  ?^  found  (own-zdr log.u.found)
-  ?~(peer-base | zdr.u.peer-base)
+  ?~(found | (own-zdr log.u.found))
 ::  A nack or timeout completes the local waiter without retrying remote work.
 ::
 ::
