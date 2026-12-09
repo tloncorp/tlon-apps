@@ -172,4 +172,16 @@
       %+  expect-eq  !>((cat 3 (scot %p comet) (cat 3 ': ' fits)))
       !>((attribute:input comet `(fil 3 60 'n') to.u.formatted text.u.formatted))
   ==
+++  test-a-ship-is-named-anywhere-in-a-paragraph-or-header
+  =/  nested=story:d
+    ~[[%inline ~['Ask ' [%bold ~[[%ship ~nec]]] ' first.']]]
+  =/  header=story:d
+    ~[[%block [%header %h2 ~[[%ship ~nec]]]]]
+  =/  other=story:d
+    ~[[%inline ~[[%ship ~bus] ' and ~nec in plain text']]]
+  ;:  weld
+      (expect !>((names:input ~nec nested)))
+      (expect !>((names:input ~nec header)))
+      (expect !>(!(names:input ~nec other)))
+  ==
 --

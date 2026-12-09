@@ -2,7 +2,7 @@
 ::  current one.
 /-  *harness-store, cron=harness-cron, hv=harness-ver
 /-  h=harness, c=harness-corpus
-/-  runner=harness-runner, memory=harness-memory
+/-  runner=harness-runner, memory=harness-memory, pv=harness-proactivity
 /+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index,
     hl=harness, corpus-lib=harness-corpus
 |%
@@ -272,8 +272,15 @@
   =?  old  ?=(%2 -.old)  (state-2-to-3 old)
   =?  old  ?=(%3 -.old)  (state-3-to-4 old)
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
-  ?>  ?=(%5 -.old)
+  =?  old  ?=(%5 -.old)  (state-5-to-6 old)
+  ?>  ?=(%6 -.old)
   (migrate-memory-prefixes old)
+::  Owner proactivity starts as a new ship's does: on, with no
+::  wording, task origins or counts.
+++  state-5-to-6
+  |=  old=state-5
+  ^-  state-6
+  [%6 *state:pv +.old]
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
 ++  state-0-to-1

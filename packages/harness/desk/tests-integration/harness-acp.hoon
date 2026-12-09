@@ -49,6 +49,51 @@
   %+  skim  cards
   |=(=card ?=([%pass [%acp %ack ~] %agent * %poke %acp-action-1 *] card))
 ::
+++  test-a-client-cannot-create-the-reserved-review-session
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup fixture)
+  ;<  admitted=(list card)  bind:m
+    %-  do-update
+    :*  %messages  'fixture'  %agent
+        :~  [1 t0 '{"jsonrpc":"2.0","id":1,"method":"session/new","params":{"name":"~proactive"}}']
+        ==
+    ==
+  ;<  saved=current-state  bind:m  get-state
+  =/  replies  (frames admitted)
+  ?>  ?=([* ~] replies)
+  ;<  ~  bind:m  (ex-equal !>(?=(^ (get:j i.replies 'error'))) !>(&))
+  (ex-equal !>((~(has by sessions.saved) '~proactive')) !>(|))
+::
+++  test-a-preferences-write-during-a-hand-outage-preserves-the-owners-state
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  =.  proactivity.saved
+    %=  proactivity.saved
+      owner  `~nec
+      preferences  'Never raise venue quotes.'
+      decisions  ~[[t0 %quiet 0v1 ~ 'Nothing new.' 0]]
+    ==
+  ;<  ~  bind:m  (setup saved)
+  ;<  refused=(list card)  bind:m
+    %-  do-update
+    :*  %messages  'fixture'  %agent
+        :~  :*  1  t0
+                '{"jsonrpc":"2.0","id":1,"method":"harness/proactive/configure","params":{"preferences":"Bring venue quotes."}}'
+            ==
+        ==
+    ==
+  ;<  after=current-state  bind:m  get-state
+  =/  replies  (frames refused)
+  ?>  ?=([* ~] replies)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((need (get:j (need (get:j i.replies 'error')) 'code')))
+    !>(`json`[%n '-32603'])
+  (ex-equal !>(proactivity.after) !>(proactivity.saved))
+::
 ++  test-batch-admits-requests-in-order-and-ignores-replay
   %-  eval-mare
   =/  m  (mare ,~)

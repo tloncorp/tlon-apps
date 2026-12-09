@@ -11,6 +11,13 @@ on:
       - "packages/doc-inspector-mcp/**"
       - ".github/workflows/doc-inspector-mcp-ci.yml"
   workflow_dispatch:
+    inputs:
+      environment:
+        description: Artifact Registry environment
+        type: choice
+        options: [test, prod]
+        default: test
+        required: true
 
 permissions:
   contents: read
@@ -35,3 +42,30 @@ jobs:
         run: pipx install uv==0.7.12
       - name: Run pytest
         run: uv run --frozen --python 3.12 --group dev pytest -v
+
+  image:
+    name: Build Doc Inspector image
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PROJECT_ID: ${{ inputs.environment == 'prod' && 'prod-f0181862' || 'test-61eb624c' }}
+      IMAGE_TAG: ${{ inputs.environment == 'prod' && 'release' || 'develop' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: |
+          image="us-central1-docker.pkg.dev/${PROJECT_ID}/images/doc-inspector-mcp"
+          docker build --platform linux/amd64 --tag "$image:$GITHUB_SHA" packages/doc-inspector-mcp
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Publish image
+        if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+        env:
+          GAR_KEY: ${{ secrets[inputs.environment == 'prod' && 'PROD_ACTIONS_GCP_SA' || 'TEST_ACTIONS_GCP_SA'] }}
+        run: |
+          printf '%s' "$GAR_KEY" | docker login us-central1-docker.pkg.dev -u _json_key --password-stdin
+          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:$IMAGE_TAG"
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:$IMAGE_TAG"

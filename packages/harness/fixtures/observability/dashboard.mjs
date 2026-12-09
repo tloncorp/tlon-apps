@@ -5,6 +5,10 @@ const executions = '{service_name="/gall/harness"} |= "harness.run.settled"'
 const deliveries = '{service_name=~"/gall/harness(-tlon)?"} |= "harness.delivery"'
 const requested = `sum by (trace_id) (count_over_time(${deliveries} | delivery="requested" [$__range]))`
 const states = `((max_over_time(${deliveries} | keep trace_id, delivery_rank | unwrap delivery_rank | __error__="" [$__range]) by (trace_id)) % 4) and on (trace_id) (${requested})`
+const reviews = '{service_name="/gall/harness"} |= "harness.proactive.reviewed"'
+// The review trace describes inference. The literal DM has its own ledger trace.
+const selectedSends = `sum by (trace_id) (count_over_time(${reviews} | outcome="selected" | delivery_trace_id!="" | label_format trace_id=delivery_trace_id [$__range]))`
+const selectedStates = `(${states}) and on (trace_id) (${selectedSends})`
 function settledAt(filter = '') {
   return `max_over_time(${executions} ${filter} | label_format settled_ms="{{ __timestamp__ | unixEpochMillis }}" | unwrap settled_ms | __error__="" [$__range]) by (trace_id, execution, trigger, schedule, reason)`
 }
@@ -52,8 +56,15 @@ export const queries = {
   scheduleLag: maximum('{service_name="/gall/harness"} |= "harness.schedule.started"', 'lateness_ms', 'schedule, trace_id'),
   attempts: 'sum by (provider, model, route, outcome) (count_over_time({service_name="/gall/harness"} |= "harness.model.attempt" [$__range]))',
   toolFailures: 'sum by (tool) (count_over_time({service_name="/gall/harness"} |= "harness.tool.execution" | outcome="error" [$__range]))',
-  interactive: `sum by (trigger, execution) (count_over_time(${executions} | trigger!="scheduled" [$__range]))`,
+  interactive: `sum by (trigger, execution) (count_over_time(${executions} | trigger=~"acp|hand" [$__range]))`,
   scheduled: `sum by (schedule, execution) (count_over_time(${executions} | trigger="scheduled" [$__range]))`,
+  proactive: `sum by (outcome) (count_over_time(${reviews} [$__range]))`,
+  proactiveDelivery: [
+    ['Confirmed', `(${selectedStates}) == 3`],
+    ['Failed', `(${selectedStates}) == 2`],
+    ['Uncertain', `(${selectedStates}) < 2`],
+    ['No request observed', `(${selectedSends}) unless on (trace_id) (${requested})`],
+  ].map(([name, expr]) => named(`count(${expr}) or vector(0)`, 'outcome', name)).join(' or on (outcome) '),
   delivery: [
     ['Confirmed', '== 3'],
     ['Failed', '== 2'],
@@ -140,6 +151,10 @@ export const dashboard = {
       [['tool', 'Tool'], ['Value #A', 'Failures']]),
     table(10, 'Time to confirmed Messenger reply', 'Admission through the hand receipt for each confirmed reply. Delivery includes the handoff after execution settles.', 0, 35, 24, 8, queries.confirmedTime,
       [['trace_id', 'Trace ID'], ['phase', 'Phase'], ['Value #A', 'Duration']], timingOptions('Duration')),
+    table(11, 'Proactive review outcomes', 'Reviews that ran inference, including discarded results. A selected message has entered the delivery ledger.', 0, 43, 12, 6, queries.proactive,
+      [['outcome', 'Outcome'], ['Value #A', 'Reviews']]),
+    table(12, 'Delivery of selected proactive messages', 'DMs selected within the time window, joined to their latest observed Messenger receipt. Include the selection and receipt in the time range.', 12, 43, 12, 6, queries.proactiveDelivery,
+      [['outcome', 'Outcome'], ['Value #A', 'Messages']]),
   ],
 }
 

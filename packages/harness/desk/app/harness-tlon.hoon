@@ -7,6 +7,7 @@
 /-  notes
 /-  hooks
 /-  hosted=harness-hosted
+/-  pv=harness-proactivity, chat=chat-ver, d=story
 /-  steward, steward-gateway, steward-lens, sa=steward-automation
 /+  default-agent, dbug, p=harness-tlon-policy,
     continuity=harness-tlon-continuity, io=harness-tlon-io,
@@ -129,6 +130,11 @@
       ``noun+!>(`?`?~(speaker | (speaker-configures:cor i.t.t.path u.speaker work)))
         [%x %admin @ ~]
       ``noun+!>((owner-lane:cor i.t.t.path))
+        [%x %proactive-dm ~]
+      ``noun+!>(`(unit [sid=@t dm=(list message:pv)])`proactive-dm:cor)
+        [%x %proactive-post @ ~]
+      =/  =waiting:pv  ;;(waiting:pv (cue (slav %uv i.t.t.path)))
+      ``noun+!>(`(unit @t)`(proactive-post:cor waiting))
         [%x %browser-owner @ ~]
       ``noun+!>((browser-owner:cor i.t.t.path))
         [%x %context @ @ ~]
@@ -3657,12 +3663,13 @@
   =/  event  (supported:activity-read event.row)
   ?~  event  $(rows t.rows, engine engine(activity-through at.row))
   ?:  (event-cut:engine at.row u.event)
-    $(rows t.rows, engine engine(activity-through at.row))
+    $(rows t.rows, engine (proactive-watch:engine(activity-through at.row) u.event))
   ::  Leave the global cursor before work we cannot retain across the ship.
   ::  Per-conversation limits defer only that conversation so others keep moving.
   =/  room  (activity-room:engine u.event)
+  ?:  ?=(%hold -.room)  engine(catching-up &)
+  =.  engine  (proactive-watch:engine u.event)
   ?-    -.room
-      %hold  engine(catching-up &)
       %drop  $(rows t.rows, engine engine(activity-through at.row))
       %defer
     =/  existing  (~(get by deferred.engine) to.room)
@@ -3916,6 +3923,106 @@
     ?~  (place-grants p.whom.event ~)  cor
     (accept-invitation p.whom.event)
   (admit-message event)
+::
+::  Owner proactivity notes posts that may be waiting on the
+::  owner: another ship names the owner or replies to the owner's post, in
+::  a channel the owner can read or a group DM the owner is in. The owner's
+::  own post answers what waits for them there. Nothing is noted while
+::  it is off, and no text is kept.
+::
+++  proactive-watch
+  |=  event=incoming-event:v8:a
+  ^+  cor
+  ?~  owner.policy  cor
+  =*  owner  u.owner.policy
+  =/  found=(unit [=place:pv =key:pv parent=(unit key:pv) content=story:d])
+    ?+  -.event  ~
+      %post  `[[%channel channel.event] key.event ~ content.event]
+      %reply  `[[%channel channel.event] key.event `parent.event content.event]
+        %dm-post
+      ?.  ?=(%club -.whom.event)  ~
+      `[[%club p.whom.event] key.event ~ content.event]
+        %dm-reply
+      ?.  ?=(%club -.whom.event)  ~
+      `[[%club p.whom.event] key.event `parent.event content.event]
+    ==
+  ?~  found  cor
+  =*  post  u.found
+  =/  author  p.id.key.post
+  ?:  =(our.bowl author)  cor
+  ?:  =(owner author)
+    ?.  (proactive-on owner)  cor
+    (head /proactive [%proactive-note %answered owner place.post parent.post])
+  =/  kind=(unit ?(%mention %reply))
+    ?:  (names:input owner content.post)  `%mention
+    ?:  &(?=(^ parent.post) =(owner p.id.u.parent.post))  `%reply
+    ~
+  ?~  kind  cor
+  ?.  (proactive-on owner)  cor
+  ?.  (proactive-member owner place.post)  cor
+  (head /proactive [%proactive-note %waiting owner place.post key.post parent.post now.bowl u.kind])
+::  Whether the head's owner proactivity is on for .owner.
+++  proactive-on
+  |=  owner=@p
+  ^-  ?
+  ?.  head-live  |
+  =/  on
+    %-  mole
+    |.(.^((unit @p) %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/proactive-owner/noun))
+  =(on ``owner)
+::  Whether .owner can read a channel now, or is in a group DM.
+++  proactive-member
+  |=  [owner=@p =place:pv]
+  ^-  ?
+  ?-  -.place
+    %channel  (native-read owner ;;(nest:dv nest.place))
+      %club
+    =/  clubs
+      %-  mole
+      |.
+      .^  (map id:club:v7:chat crew:club:v7:chat)  %gx
+        /(scot %p our.bowl)/chat/(scot %da now.bowl)/clubs/noun
+      ==
+    ?~  clubs  |
+    =/  crew  (~(get by u.clubs) id.place)
+    &(?=(^ crew) (~(has in team.u.crew) owner))
+  ==
+::  The owner's DM for a review: its conversation and its newest messages
+::  and thread replies, both sides, from the ship's own copy.
+++  proactive-dm
+  ^-  (unit [sid=@t dm=(list message:pv)])
+  ?~  owner.policy  ~
+  =/  to=destination:t  [%dm u.owner.policy ~]
+  ?.  (available:~(. conversation-tool bowl) to)  ~
+  =/  sid  (fall (~(get by identities) to) (identity:continuity to))
+  =/  read  (mole |.((dm-review:messenger u.owner.policy)))
+  ?~  read  ~
+  `[sid u.read]
+::  A noted post's current text, if the owner may still read it there and
+::  it was not deleted.
+++  proactive-post
+  |=  =waiting:pv
+  ^-  (unit @t)
+  ?.  (proactive-member owner.waiting place.waiting)  ~
+  =/  found
+    %-  mole
+    |.
+    ?-  -.place.waiting
+        %channel
+      %:  channel-text:~(. history-read bowl)
+        ;;(nest:dv nest.place.waiting)
+        time.key.waiting
+        (bind parent.waiting |=(=key:pv time.key))
+      ==
+        %club
+      %:  club-text:~(. history-read bowl)
+        id.place.waiting
+        id.key.waiting
+        (bind parent.waiting |=(=key:pv id.key))
+        time.key.waiting
+      ==
+    ==
+  (fall found ~)
 ::
 ::  +join-group: join .flag and its channels with the invite on the ship
 ::

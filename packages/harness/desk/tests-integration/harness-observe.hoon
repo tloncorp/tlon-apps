@@ -1,6 +1,7 @@
-/-  h=harness, ac=acp, l=logs, *harness-store, renew=harness-oauth
+/-  h=harness, ac=acp, l=logs, *harness-store, renew=harness-oauth, c=harness-cron
 /+  hl=harness, *test-agent, policy=harness-defaults, observe=harness-observe
 /=  head  /app/harness
+/=  observed  /tests/harness-observe
 |%
 ++  reports
   |=  cards=(list card)
@@ -242,4 +243,37 @@
 ++  fallback-failed
   ^-  client-response:iris
   [%finished [429 ~] `['application/json' (as-octs:mimes:html '{"error":"limited"}')]]
+::  A completed turn's record carries exactly these fields, with the logs
+::  library's source ship, the hashed session and the trace ahead of them,
+::  and says whether the conversation is a schedule's run. The schedule is
+::  paused, so loading starts no run of it.
+::
+++  test-a-completed-turn-reports-its-steps-and-whether-it-is-scheduled
+  =/  case
+    |=  scheduled=?
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    =/  saved  fallback-fixture
+    =/  job=schedule:c  *schedule:c
+    =.  job  job(run-sid 'fixture', state %paused, next ~2100.1.1)
+    =?  schedules.saved  scheduled  (my ~[[0v1 job]])
+    ;<  ~  bind:m  (setup ~2026.9.17 saved)
+    ;<  sent=(list card)  bind:m  send-private
+    ;<  completed=(list card)  bind:m
+      (do-response wire:(snag 0 (requests sent)) private-reply)
+    =/  records
+      (skim (told:observed completed) |=([name=@t *] =('harness.turn.completed' name)))
+    ?>  ?=([* ~] records)
+    ;<  ~  bind:m
+      %+  ex-equal
+        !>  ~(tap in ~(key by fields.i.records))
+      !>  %~  tap  in
+          %-  silt
+          ^-  (list @t)
+          :~  'src'  'session'  'trace_id'  'request'  'prompt_tokens'
+              'completion_tokens'  'stop'  'steps'  'at_limit'  'scheduled'
+          ==
+    (ex-equal !>((progress-of:observed 'harness.turn.completed' completed)) !>(~[[1 | scheduled]]))
+  (weld (case |) (case &))
 --

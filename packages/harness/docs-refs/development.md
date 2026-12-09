@@ -386,6 +386,15 @@ node tests-js/turn-tracing.mjs http://127.0.0.1:9090 zod.cookie
 node tests-js/run-health.mjs http://127.0.0.1:9090 zod.cookie http://127.0.0.1:9091 nec.cookie zod
 ```
 
+With that exporter configured on the JS test ship, the proactivity fixture
+can also query Loki and Tempo. Run each case in its own time window:
+
+```sh
+for outcome in selected discarded skipped; do
+  PROACTIVE_TRACE_OUTCOME="$outcome" just test-js '^proactivity-conformance$' || exit 1
+done
+```
+
 The tracing fixture follows repeated ACP prompts from Loki to distinct Tempo
 traces. It also checks HTTP 402 and 429 responses, two rejected calculations in
 one tool batch and an asynchronous HTTP tool call. The native
@@ -402,6 +411,22 @@ five log requests and two span requests. A Messenger reply in the health
 fixture sent eight log requests and two span requests. Queuing a second
 message added one log request. At the default volume, `%logs` also starts a
 PostHog export for each of those log records.
+
+The records that describe how a conversation's turn went carry its progress:
+`harness.turn.completed`, `harness.turn.halted`, `harness.turn.cancelled`,
+`harness.inference.failed`, `harness.compaction.failed`,
+`harness.inference.fallback` and `harness.inference.images-refused`. `steps`
+counts the model answers since the latest admitted input, including the
+answer being recorded. `at_limit` is true past the step limit, or when the
+failed or cancelled request was the turn's last step. `scheduled` says whether
+the conversation is a schedule's run; false does not mean a person was
+waiting, since subagent, peer and quiet turns are unscheduled too. An input
+admitted while the last step's request is out starts a new count. Trace
+and delivery records (`harness.run.*`, `harness.model.attempt`,
+`harness.tool.execution`, `harness.schedule.started`, `harness.handoff`,
+`harness.delivery`) and spans do not carry these fields. A completed turn's
+`stop` is `stop`, or `length` for an answer cut off at its output limit with
+no tool calls.
 
 The health fixture uses a second ship to send messages and exercises scheduled
 prompts, intentional silence and an execution failure. It queues a second DM
@@ -423,6 +448,9 @@ node fixtures/observability/dashboard.mjs |
 
 The dashboard groups settled interactive turns by result and scheduled model
 prompts by hashed schedule identity. Literal reminders have no model execution.
+Owner proactivity reviews have their own outcome and delivery panels. The
+review trace ends when the model turn settles. A selected review’s
+`delivery_trace_id` joins it to the hand ledger’s receipt for the DM.
 Duration includes queue time between admission and settlement. Delivery
 requests and receipts are Loki records with the turn's trace ID. The root
 span in Tempo ends at execution settlement. Intentional silence requests

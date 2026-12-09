@@ -91,8 +91,8 @@
 ::  message that did not mention it or for a reaction; +quiet tells the
 ::  model so in the line for that kind.
 ::  .reference is a hand's source material for the turn, read when its
-::  input was admitted and not journaled; +carried decides whether the
-::  request has it.
+::  input was admitted, and the MCP servers +with-servers lists; neither is
+::  journaled, and +carried decides whether the request has them.
 ::
 ++  payload-with-capture
   |=  $:  =view:h  kind=request-kind:h  skills=(map @t skill:h)
@@ -164,6 +164,34 @@
   ?.  =(%turn kind)  ~
   ?^  (route:runner url.config.view)  ~
   reference
+::  +reference-bytes: the most a turn's reference may hold. The head keeps
+::  no reference over it, and +with-servers adds no list that would pass it.
+::
+++  reference-bytes  12.288
+::  +with-servers: a hand's .reference followed by the MCP servers the
+::  turn's speaker may use, one per line. The reference is already sent once
+::  per input, so the list adds no message and leaves a provider's cached
+::  prefix alone; with no reference, no server, or a list that would take
+::  the reference over +reference-bytes, the request is as it was.
+::  Ids and names are whatever the owner configured, so each line is a JSON
+::  object: a newline in a name stays inside its string.
+::
+++  with-servers
+  |=  [reference=(unit @t) servers=(list [id=@t name=@t])]
+  ^-  (unit @t)
+  ?~  reference  ~
+  ?~  servers  reference
+  =/  listed=@t
+    %+  rap  3
+    :-  'MCP servers you can use, one JSON object per line:'
+    %+  turn  servers
+    |=  [id=@t name=@t]
+    %+  rap  3
+    :~  '\0a{"id":'  (en:json:html s+id)
+        ',"name":'  (en:json:html s+name)  '}'
+    ==
+  =/  both=@t  (rap 3 ~[u.reference '\0a\0a' listed])
+  ?:((gth (met 3 both) reference-bytes) reference `both)
 ::  +identify: the operating ship heads each turn's instructions. The head
 ::  resolves it at dispatch, like credentials, so no snapshotted config,
 ::  owner edit or conversation text can replace it. Checkpoints keep their
@@ -1014,11 +1042,20 @@
             =('response.failed' type)
             =('error' type)
         ==
+      =/  response  (fall (get:w event 'response') ~)
+      =/  details  (get:w response 'incomplete_details')
+      =/  reason  ?.(?=([~ %o *] details) ~ (get:w u.details 'reason'))
+      ::  A content filter's cut is a refusal. Its terminal is not a failure,
+      ::  so the refusal is what the request reports.
+      ?:  &(=('response.incomplete' type) =(`[%s 'content_filter'] reason))
+        collected(terminal `%stop, refused &)
+      ::  An incomplete response is cut off at its output limit when it names
+      ::  that limit or no reason at all; any other reason fails the request.
       =/  stop=stop-reason:h
         ?:  =('response.completed' type)  %stop
-        ?:  =('response.incomplete' type)  %length
+        ?.  =('response.incomplete' type)  %error
+        ?:  |(?=(?(~ [~ ~]) reason) =(`[%s 'max_output_tokens'] reason))  %length
         %error
-      =/  response  (fall (get:w event 'response') ~)
       =/  usage  (get:w response 'usage')
       =?  usage.collected  ?=([~ %o *] usage)
         [(num:w u.usage 'input_tokens') (num:w u.usage 'output_tokens')]
