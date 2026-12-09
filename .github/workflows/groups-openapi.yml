@@ -1,0 +1,51 @@
+name: Groups OpenAPI
+
+on:
+  pull_request:
+    paths: &inputs
+      - '.github/workflows/groups-openapi.yml'
+      - 'api/groups-generator/**'
+      - 'packages/api/src/**'
+      - 'desk/desk.docket-0'
+      - 'desk/app/groups*.hoon'
+      - 'desk/lib/groups*.hoon'
+      - 'desk/lib/negotiate.hoon'
+      - 'desk/lib/story-json.hoon'
+      - 'desk/mar/**'
+      - 'desk/sur/**'
+      - 'desk/ted/group/**'
+  push:
+    branches: [develop]
+    paths: *inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.22.3
+      - name: Generate and validate
+        working-directory: api/groups-generator
+        run: |
+          npm ci --ignore-scripts
+          npm run generate
+      - name: Upload OpenAPI document
+        id: spec
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: groups-openapi
+          path: api/groups.openapi.json
+          if-no-files-found: error
+      - name: Link the spec in the run summary
+        env:
+          ARTIFACT_URL: ${{ steps.spec.outputs.artifact-url }}
+        run: echo "[Download the Groups OpenAPI spec]($ARTIFACT_URL)" >> "$GITHUB_STEP_SUMMARY"
