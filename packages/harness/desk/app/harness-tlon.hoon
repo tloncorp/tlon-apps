@@ -231,8 +231,12 @@
       [cards this]
     ?:  &(?=([%boot ?(~ [%foreign ~])] wire) ?=([%behn %wake *] sign))
       =.  state  initialize-owner:cor
-      =?  state  ?=([%boot %foreign ~] wire)  mute-foreign:cor
-      =^  cards  state  abet:boot:refresh-peers:cor
+      =/  engine  refresh-peers:cor
+      =?  engine  ?=([%boot %foreign ~] wire)  mute-foreign:engine
+      =^  cards  state  abet:boot:engine
+      [cards this]
+    ?:  &(?=([%boot %mute ~] wire) ?=([%behn %wake *] sign))
+      =^  cards  state  abet:mute-foreign:cor
       [cards this]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
@@ -269,16 +273,23 @@
 ::    Before the owner-listen setting the owner was heard unmentioned only
 ::    in a channel the bot or an owner hosts, so an upgraded bot keeps the
 ::    owner unheard in the others. A channel joined later is not muted.
+::    While %channels is not running the mutes wait for it on /boot/mute,
+::    a wake that does nothing else.
 ::
 ++  mute-foreign
-  ^+  state
-  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  state
-  =/  joined=v-channels:v9:dv
-    .^(v-channels:v9:dv %gx /(scot %p our.bowl)/channels/(scot %da now.bowl)/v4/v-channels/noun)
+  ^+  cor
+  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+    (emit [%pass /boot/mute %arvo %b %wait (add now.bowl ~m1)])
+  =/  joined=v-channels:v10:dv
+    .^(v-channels:v10:dv %gx v-channels:~(. paths [our now]:bowl))
   =/  foreign=(list nest:dv)
     %+  skip  ~(tap in ~(key by joined))
-    |=(=nest:dv |(=(our.bowl ship.nest) (actor-owner ship.nest)))
-  state(muted.policy (~(gas in muted.policy) foreign))
+    |=  =nest:dv
+    ?|  !(loaded:membership nest joined)
+        =(our.bowl ship.nest)
+        (actor-owner ship.nest)
+    ==
+  cor(muted.policy (~(gas in muted.policy) foreign))
 ::  +abet: schedule maintenance and return the cards in dispatch order
 ::
 ++  abet
