@@ -75,13 +75,11 @@ export function BucketsHeaderActions({
   canEdit,
   onNew,
   onSearch,
-  primaryActionVariant = 'text',
   showSearch = true,
 }: {
   canEdit: boolean;
   onNew: () => void;
   onSearch: () => void;
-  primaryActionVariant?: 'icon' | 'text';
   showSearch?: boolean;
 }) {
   return (
@@ -96,20 +94,13 @@ export function BucketsHeaderActions({
           type="Search"
         />
       ) : null}
-      {canEdit && primaryActionVariant === 'icon' ? (
+      {canEdit ? (
         <ScreenHeader.IconButton
           aria-label="New"
           onPress={onNew}
           testID="BucketsNewHeaderAction"
           type="Add"
         />
-      ) : canEdit ? (
-        <ScreenHeader.TextButton
-          onPress={onNew}
-          testID="BucketsNewHeaderAction"
-        >
-          New
-        </ScreenHeader.TextButton>
       ) : null}
     </>
   );

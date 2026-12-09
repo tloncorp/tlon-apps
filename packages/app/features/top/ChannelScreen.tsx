@@ -84,6 +84,7 @@ export default function ChannelScreen(props: Props) {
   const {
     channelId,
     disableTransition,
+    fadeIn,
     selectedPostId,
     startDraft,
     groupId: routeGroupId,
@@ -102,6 +103,14 @@ export default function ChannelScreen(props: Props) {
     });
     return () => cancelAnimationFrame(frame);
   }, [disableTransition, props.navigation]);
+  // The fade is for arriving; once it is done, back slides as usual. Cleared
+  // only then, as options changed mid-transition can change the transition.
+  useEffect(() => {
+    if (!fadeIn) return;
+    return props.navigation.addListener('transitionEnd', () => {
+      props.navigation.setParams({ fadeIn: undefined });
+    });
+  }, [fadeIn, props.navigation]);
   // The bot's tab and pinned tabs render this screen directly, where there is
   // nothing to go back to and no stack of its own to push onto.
   const isTabRoot = isChannelTab(props.route.name);

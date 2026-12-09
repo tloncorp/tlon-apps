@@ -193,7 +193,7 @@
   |=  $:  =bowl:gall  sid=@t  run=open-turn  name=@t  rank=@ud  operation=@  data=log-data:l
       ==
   ^-  (list card:agent:gall)
-  ?.  ?=(?(%acp %hand) trigger.run)  ~
+  ?.  ?=(?(%acp %hand %proactive) trigger.run)  ~
   =.  data
     %+  weld
       :~  (trace-field id.run)  ['trigger' %s trigger.run]  ['stage' %s name]
@@ -285,15 +285,20 @@
   =/  update  !<(update:h q.cage.p.i.cards)
   ::  After a reload the admission is durable, but an interrupted clock is gone.
   ::  A fresh dispatch can still attach to the original turn.
-  =?  clocks
-    ?&  ?|  ?=(%llm-routed -.event.update)
-            ?=([%llm-completed @ %tool-calls *] event.update)
-        ==
-        !(~(has by clocks) sid.update)
+  =/  request=(unit @ud)
+    ?+  -.event.update  ~
+      %llm-routed  `req.event.update
+      %llm-completed  ?:(=(%tool-calls stop.event.update) `req.event.update ~)
     ==
-    ::  A freshly spawned child already has an admission in its initial log.
+  =?  clocks  &(?=(^ request) !(~(has by clocks) sid.update))
+    ::  A review may expire and be replaced at the same name in one event.
+    ::  Resolve a fresh request against the journal which allocated its ID.
     =/  session  (~(get by before) sid.update)
-    =?  session  ?=(~ session)  (~(get by after) sid.update)
+    =/  current  (~(get by after) sid.update)
+    =?  session  ?&  ?=(^ current)
+                     |(?=(~ session) (gte (need request) next-req.u.session))
+                 ==
+      current
     ?~  session  clocks
     =/  run  (resolve sid.update log.u.session)
     ?~  run  clocks
@@ -413,7 +418,7 @@
   =?  data  ?=([[%llm-completed *] *] log)
     [['request' (numb:enjs:format req.i.log)] data]
   =/  root  (root-span bowl id at.run data)
-  ?.  ?=(?(%acp %hand) trigger.run)  ~[root]
+  ?.  ?=(?(%acp %hand %proactive) trigger.run)  ~[root]
   =/  level=volume:l  ?:(=(%failure -.result) %error %info)
   :~  (tell bowl sid level (identified 'harness.run.settled' id) [(trace-field id) data])
       root

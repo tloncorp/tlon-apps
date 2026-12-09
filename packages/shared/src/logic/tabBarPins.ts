@@ -1,8 +1,10 @@
 // Groups and channels a person pins to the phone's tab bar. The list is a
-// personal setting, synced through %settings as `tabBarPins`, and holds up
-// to three; with the bot's tab there is room for two of them.
+// personal setting, synced through %settings as `tabBarPins`. iOS shows five
+// tabs; Workspaces, Activity and Settings take three, leaving two for pins,
+// or one beside the bot's tab. A list saved when there was more room keeps
+// its extra pins, past the slots shown.
 
-export const MAX_TAB_BAR_PINS = 3;
+export const MAX_TAB_BAR_PINS = 2;
 
 /** How many pinned tabs fit beside the others. */
 export function getTabBarPinSlots(hasBotTab: boolean) {
@@ -22,8 +24,9 @@ export class TabBarFullError extends Error {
 }
 
 /**
- * Pin to the end of the bar. When the shown slots are full, `replaceId` takes
- * the place of a pin; without one, it throws TabBarFullError.
+ * Pin to the end of the shown slots. When they are full, `replaceId` takes the
+ * place of a shown pin; without one, it throws TabBarFullError. Pins past the
+ * shown slots are kept, after the new one.
  */
 export function withTabBarPin(
   pins: readonly string[],
@@ -31,19 +34,19 @@ export function withTabBarPin(
   slots: number,
   replaceId?: string
 ): string[] {
-  const shown = pins.slice(0, slots).filter((pin) => pin !== id);
-  if (replaceId) {
-    const index = shown.indexOf(replaceId);
-    if (index >= 0) {
-      return shown.map((pin) => (pin === replaceId ? id : pin));
-    }
+  const rest = pins.filter((pin) => pin !== id);
+  const shown = rest.slice(0, slots);
+  const hidden = rest.slice(slots);
+  if (replaceId && shown.includes(replaceId)) {
+    return [...shown.map((pin) => (pin === replaceId ? id : pin)), ...hidden];
   }
   if (shown.length >= slots) {
     throw new TabBarFullError();
   }
-  return [...shown, id];
+  return [...shown, id, ...hidden];
 }
 
+/** Unpin, keeping every other pin, shown or not. */
 export function withoutTabBarPin(pins: readonly string[], id: string) {
   return pins.filter((pin) => pin !== id);
 }

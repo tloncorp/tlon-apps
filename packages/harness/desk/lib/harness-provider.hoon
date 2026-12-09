@@ -1183,11 +1183,16 @@
   ?:  ?=([%s *] u.value)  (rush p.u.value dem)
   ~
 ::
+::  Tlon Default and personal OpenRouter routes use the same wire protocol.
+++  basic-url  'tlon://default'
+++  openrouter-url  'https://openrouter.ai/api/v1/chat/completions'
+++  wire-url
+  |=(url=@t ?:(=(basic-url url) openrouter-url url))
 ++  provider-for-url
   |=  url=@t
   ^-  @t
   ?:  =('connected://' (end [3 12] url))  'connected'
-  ?:  =('https://openrouter.ai/api/v1/chat/completions' url)  'openrouter'
+  ?:  =(openrouter-url (wire-url url))  'openrouter'
   ?:  =('https://api.openai.com/v1/responses' url)  'openai'
   ?:  =('https://chatgpt.com/backend-api/codex/responses' url)  'openai'
   ?:  (anthropic-route url)  'anthropic'

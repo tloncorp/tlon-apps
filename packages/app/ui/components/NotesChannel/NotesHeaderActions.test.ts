@@ -37,13 +37,6 @@ describe('notes header actions', () => {
     }
     expect(onNew).toHaveBeenCalledOnce();
     expect(onSearch).toHaveBeenCalledOnce();
-    expect(actions[1]).toMatchObject({ text: 'New' });
-    expect(
-      createNotesHeaderActions({
-        canEdit: true,
-        onNew,
-        primaryActionVariant: 'icon',
-      })[1]
-    ).toMatchObject({ icon: 'Add', label: 'New' });
+    expect(actions[1]).toMatchObject({ icon: 'Add', label: 'New' });
   });
 });

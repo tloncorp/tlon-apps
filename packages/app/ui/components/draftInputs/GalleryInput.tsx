@@ -358,7 +358,8 @@ export function GalleryInput({
           : [
               {
                 id: 'gallery-new',
-                text: 'New',
+                icon: 'Add',
+                label: 'New',
                 onPress: handleAdd,
                 testID: 'AddGalleryPost',
               },
