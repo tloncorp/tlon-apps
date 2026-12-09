@@ -80,7 +80,14 @@ export function useWorkspaceActivityLines(
     const beforePost = new Map<string, ActivityLinesBeforePost>();
     placed.beforePost.forEach((group, postId) => {
       beforePost.set(postId, {
-        key: group.map((row) => row.key).join('|'),
+        // The scroller redraws a line only when this changes, so it carries
+        // what the line shows besides its row: the channel's title.
+        key: group
+          .map(
+            (row) =>
+              `${row.key}@${channelsById.get(row.channelId)?.title ?? ''}`
+          )
+          .join('|'),
         element: (
           <WorkspaceActivityLineGroup
             lines={group}
