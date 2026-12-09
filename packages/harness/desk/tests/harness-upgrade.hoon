@@ -16,9 +16,12 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-5 with an owner's proactivity.
+::  A configured managed preset and populated owner proactivity.
 ++  populated
   ^-  current-state
+  [%7 `['primary' ~[['basic' 'backup']]] +:head-6]
+++  head-6
+  ^-  state-6
   [%6 proactivity +:head-5]
 ::  An owner's proactivity, off because on is the default, with a decision, a
 ::  hold, a review in flight, a task origin and a waiting post.
@@ -446,7 +449,7 @@
 ++  expected-5
   ^-  current-state
   =/  e  expected-current
-  e(proactivity *state:pv)
+  e(proactivity *state:pv, basic-preset ~)
 ::  Corpus records gained tool names and conversations gained per-scope stats;
 ::  migrated scopes are queued for bounded incremental rebuild.
 ++  expected-4
@@ -510,6 +513,13 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-6-upgrade-preserves-owner-proactivity
+  =/  e  expected-current
+  (expect-reload !>(head-6) e(basic-preset ~))
+++  test-hosted-state-6-upgrade-preserves-managed-preset
+  =/  e  expected-current
+  =/  saved  [%6 basic-preset.e +:head-5]
+  (expect-reload !>(saved) e(proactivity *state:pv))
 ++  test-state-5-upgrade-starts-empty-proactivity-and-keeps-every-field
   (expect-reload !>(head-5) expected-5)
 ++  test-state-4-upgrade-migrates-corpus-and-keeps-every-field
