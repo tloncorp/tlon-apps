@@ -321,10 +321,11 @@
     ?:  plain.u.item  text.u.item
     (attribute:input actor.u.item ~ to.u.item text.u.item)
   ::  The adapter may leave a channel message heard without a mention
-  ::  unanswered; its event id is how the adapter and the head tell.
+  ::  unanswered; its event id is how the adapter and the head tell, and
+  ::  how Context Lens tells one the owner rule alone let in.
   =/  id=@t  (event-id to.u.item key.u.item)
   =?  id  &(?=(%channel -.to.u.item) !addressed.u.item)
-    (cat 3 unaddressed-prefix:hd id)
+    (cat 3 ?:(unaddressed owner-prefix:hd unaddressed-prefix:hd) id)
   `[[actor.u.item id to.u.item text] unaddressed]
 ::  +heard-reaction: a reaction to a message of ours, if the reactor has
 ::  access where the message is

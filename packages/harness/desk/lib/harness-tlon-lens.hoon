@@ -1,6 +1,6 @@
 ::  Tlon addressing and pointer metadata around the shared run projection.
 /-  t=harness-tlon, hh=harness-hand
-/+  report=harness-run-report, policy=harness-tlon-policy
+/+  report=harness-run-report, policy=harness-tlon-policy, hd=harness-hand
 |%
 ++  payload
   |=  [base=json to=destination:t observation=observation:hh now=@da]
@@ -12,7 +12,10 @@
       %dm  (scot %p who.to)
       %channel  (address:policy [%channel nest.to ~])
     ==
-  =/  trigger  ?:(?=(%dm -.to) 'dm' 'unknown')
+  =/  owner-listen=?  (owner-listened:hd event.observation)
+  =/  trigger
+    ?:  ?=(%dm -.to)  'dm'
+    ?:(owner-listen 'owner-listen' 'unknown')
   =/  details
     %-  pairs:enjs:format
     :~  ['type' %s trigger]
@@ -25,7 +28,7 @@
     ==
   =/  fields=(list [key=@t value=json])
     :~  ['chatType' `json`[%s kind]]
-        ['runKind' `json`[%s 'conversation']]
+        ['runKind' `json`[%s ?:(owner-listen 'owner_listen' 'conversation')]]
         ['trigger' `json`[%s trigger]]
         ['triggerDetails' details]
         ['updatedAt' (stamp:report now)]

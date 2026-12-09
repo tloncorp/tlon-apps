@@ -49,11 +49,21 @@
   |=  event=@t
   ^-  ?
   =(lens-retry-prefix (end [3 (met 3 lens-retry-prefix)] event))
-::  +message-event: .event without .unaddressed-prefix
+::  An owner's channel message heard without a mention only by the owner
+::  rule starts with .owner-prefix, inside .unaddressed-prefix: its run is
+::  reported as owner-listen.
+::
+++  owner-prefix  (cat 3 unaddressed-prefix 'owner/')
+++  owner-listened
+  |=  event=@t
+  ^-  ?
+  =(owner-prefix (end [3 (met 3 owner-prefix)] event))
+::  +message-event: .event without .owner-prefix or .unaddressed-prefix
 ::
 ++  message-event
   |=  event=@t
   ^-  @t
+  ?:  (owner-listened event)  (rsh [3 (met 3 owner-prefix)] event)
   ?.  (unaddressed event)  event
   (rsh [3 (met 3 unaddressed-prefix)] event)
 ::

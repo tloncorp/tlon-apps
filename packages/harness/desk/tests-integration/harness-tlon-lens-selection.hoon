@@ -1,7 +1,7 @@
 ::  The adapter's Lens window, through the real agent: which observations it
 ::  keeps Lens records for after a head invalidation.
 ::  -test /=harness=/tests-integration/harness-tlon-lens-selection
-/-  h=harness, hh=harness-hand, t=harness-tlon, cr=harness-cron
+/-  h=harness, hh=harness-hand, t=harness-tlon, cr=harness-cron, steward-lens
 /+  *test-agent, hd=harness-hand
 /=  adapter  /app/harness-tlon
 |%
@@ -211,4 +211,41 @@
     ((scry db) path)
   ;<  kept=(set input-id:h)  bind:m  invalidate
   (ex-equal !>((~(has in kept) cancelled)) !>(|))
+::  A run for an owner's post the owner rule alone let in reaches Steward
+::  as owner-listen; one for any other unmentioned post stays a conversation.
+::
+++  test-an-owner-listen-run-reaches-steward-as-owner-listen
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  listened  (cat 3 owner-prefix:hd (scot %da t0))
+  =/  heard  (cat 3 unaddressed-prefix:hd (scot %da (add t0 ~s1)))
+  =/  db  (observe *state:hh 'room' ~)
+  =.  observations.db
+    %-  my
+    :~  [(input-id:hd 'room' listened) ['room' listened speaker 'text' t0 %completed]]
+        :-  (input-id:hd 'room' heard)
+        ['room' heard speaker 'text' (add t0 ~s1) %completed]
+    ==
+  ;<  ~  bind:m  (start db ~['room'])
+  ;<  caz=(list card)  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
+  =/  kinds=(map @t @t)
+    %-  ~(gas by *(map @t @t))
+    %+  murn  caz
+    |=  =card
+    ^-  (unit [@t @t])
+    ?.  ?=([%pass * %agent [%~nec %steward] %poke %steward-lens-action-1 *] card)  ~
+    =/  =action:v1:steward-lens  !<(action:v1:steward-lens q.cage.task.q.card)
+    ?.  ?=(%entry -.action)  ~
+    ?.  ?=([%o *] payload.action)  ~
+    =/  lens  (~(got by p.payload.action) 'lens')
+    ?.  ?=([%o *] lens)  ~
+    =/  kind  (~(got by p.lens) 'runKind')
+    ?.  ?=([%s *] kind)  ~
+    `[id.action p.kind]
+  %+  ex-equal  !>(kinds)
+  !>  %-  my
+      :~  [(scot %uv (input-id:hd 'room' listened)) 'owner_listen']
+          [(scot %uv (input-id:hd 'room' heard)) 'conversation']
+      ==
 --
