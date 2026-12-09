@@ -60,7 +60,9 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
       ? renderOrderedPosts?.[renderOrderedPosts.length - 1]
       : renderOrderedPosts?.[0];
     const latestPostId = latestPost?.id;
-    const activityLines = useWorkspaceActivityLines(ctx.channel, ctx.posts);
+    const activityLines = useWorkspaceActivityLines(ctx.channel, ctx.posts, {
+      hasOlderPosts: ctx.hasOlderPosts,
+    });
     // Lines newer than every loaded post only belong at the bottom once the
     // newest page is loaded; otherwise they would sit inside older history.
     const trailingActivityLines = ctx.hasNewerPosts

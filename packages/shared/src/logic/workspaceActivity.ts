@@ -183,11 +183,14 @@ export function getWorkspaceActivityLines(
 /**
  * Places lines among a chat's posts. Each line goes before the first post sent
  * after it appeared; lines newer than every post, or every line when the chat
- * has no posts, come back as `trailing`. `posts` may be in either order.
+ * has no posts, come back as `trailing`. Lines older than the loaded posts are
+ * left out while `hasOlderPosts` (unloaded history) remains, and otherwise go
+ * before the first post. `posts` may be in either order.
  */
 export function placeWorkspaceActivityLines(
   lines: WorkspaceActivityRow[],
-  posts: Pick<db.Post, 'id' | 'sentAt'>[]
+  posts: Pick<db.Post, 'id' | 'sentAt'>[],
+  { hasOlderPosts = true }: { hasOlderPosts?: boolean } = {}
 ): {
   beforePost: Map<string, WorkspaceActivityRow[]>;
   trailing: WorkspaceActivityRow[];
@@ -201,7 +204,7 @@ export function placeWorkspaceActivityLines(
   const oldest = ascending[0].sentAt;
   for (const line of lines) {
     // A line older than the loaded posts belongs to history not on screen.
-    if (line.closesAt < oldest) {
+    if (hasOlderPosts && line.closesAt < oldest) {
       continue;
     }
     const next = ascending.find((post) => post.sentAt >= line.closesAt);

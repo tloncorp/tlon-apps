@@ -34,7 +34,8 @@ export interface ActivityLinesBeforePost {
  */
 export function useWorkspaceActivityLines(
   channel: db.Channel,
-  posts: db.Post[] | null | undefined
+  posts: db.Post[] | null | undefined,
+  { hasOlderPosts }: { hasOlderPosts?: boolean } = {}
 ): {
   beforePost: Map<string, ActivityLinesBeforePost> | undefined;
   trailing: ReactElement | null;
@@ -71,7 +72,9 @@ export function useWorkspaceActivityLines(
     const visiblePosts = posts.filter((post) =>
       isVisibleChannelPost(post, currentUserId, channel.id, group?.hostUserId)
     );
-    const placed = logic.placeWorkspaceActivityLines(lines, visiblePosts);
+    const placed = logic.placeWorkspaceActivityLines(lines, visiblePosts, {
+      hasOlderPosts: hasOlderPosts ?? true,
+    });
     const beforePost = new Map<string, ActivityLinesBeforePost>();
     placed.beforePost.forEach((group, postId) => {
       beforePost.set(postId, {
@@ -98,6 +101,7 @@ export function useWorkspaceActivityLines(
     channelsById,
     currentUserId,
     group?.hostUserId,
+    hasOlderPosts,
     lines,
     posts,
   ]);

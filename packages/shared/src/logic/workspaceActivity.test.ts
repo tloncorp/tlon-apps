@@ -187,6 +187,15 @@ describe('placeWorkspaceActivityLines', () => {
     expect(placed.trailing).toEqual([]);
   });
 
+  test('with all history loaded, an older line goes before the first post', () => {
+    const first = { id: 'first', sentAt: line.closesAt + 1000 * MIN };
+    const placed = placeWorkspaceActivityLines([line], [first], {
+      hasOlderPosts: false,
+    });
+    expect(placed.beforePost.get('first')).toEqual([line]);
+    expect(placed.trailing).toEqual([]);
+  });
+
   test('every line trails an empty chat', () => {
     const placed = placeWorkspaceActivityLines([line], []);
     expect(placed.beforePost.size).toBe(0);
