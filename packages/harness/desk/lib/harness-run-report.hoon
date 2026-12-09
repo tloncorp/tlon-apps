@@ -36,12 +36,14 @@
 ++  read
   |=  [silent=? =session:h id=input-id:h defaults=config:h]
   ^-  (unit json)
-  ::  The next admission closes this run's event span. Later configuration
-  ::  and replies cannot change an earlier run's context or tool results.
+  ::  The next admission or context reset closes this run's event span. Later
+  ::  configuration and replies cannot change an earlier run's context or
+  ::  tool results.
   =/  end  log.session
   =/  events  log.session
   |-  ^-  (unit json)
       ?~  events  ~
+      ?:  ?=(%context-reset -.i.events)  $(end t.events, events t.events)
       ?.  ?=(%input-received -.i.events)  $(events t.events)
       ?.  =(id id.input.i.events)  $(end t.events, events t.events)
       =/  span  (scag (sub (lent end) (lent t.events)) end)

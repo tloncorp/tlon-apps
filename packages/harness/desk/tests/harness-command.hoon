@@ -586,4 +586,35 @@
   =/  own  (pinned anthropic |)
   %+  expect-eq  !>([~ 'Zero data retention routing requires OpenRouter.'])
   !>((run:cmd ['zdr' 'on'] v(own own, config (fill:hl own cfg)) cfg | disconnected))
+::  /new resets the context and changes the conversation, so only a
+::  speaker who may change it can use it. An argument is a usage error
+::  that resets nothing. Help and the advertised list name it after /compact.
+++  test-new-resets-the-context-and-takes-no-argument
+  =/  evaluate
+    |=  text=@t
+    %:  evaluate:cmd
+      (need (parse:cmd text))  *view:h  builtin-config:policy  ~  ~  ~  |  |
+      disconnected
+    ==
+  =/  ad  advertised:cmd
+  ?>  ?=(%o -.ad)
+  =/  listed  (~(got by p.ad) 'availableCommands')
+  ?>  ?=(%a -.listed)
+  =/  names
+    %+  turn  p.listed
+    |=(command=json ?>(?=(%o -.command) (~(got by p.command) 'name')))
+  ;:  weld
+      %+  expect-eq  !>([`(list event:h)`~[[%context-reset ~]] 'New session started.'])
+      !>((evaluate '/new'))
+      (expect-eq !>([`(list event:h)`~ 'Usage: /new']) !>((evaluate '/new extra')))
+      (expect !>((changing:cmd ['new' ''])))
+      (expect !>((changing:cmd ['new' 'extra'])))
+      (expect !>(?=(^ (find "/new" (trip help:cmd)))))
+      %+  expect-eq
+        !>  ^-  (list json)
+            :~  s+'help'  s+'status'  s+'model'  s+'context'  s+'compact'  s+'new'
+                s+'memory'  s+'remember'  s+'forget'  s+'work'  s+'stop'
+            ==
+      !>(names)
+  ==
 --

@@ -168,4 +168,23 @@
   =/  v  (replay history)
   =/  body  (rap 3 (reap 8.000 'x'))
   (expect-eq !>((est-tokens:hp v ~ history ~)) !>((est-tokens:hp v ~ history `body)))
+::  A turn before /new measured context the requests after it do not carry,
+::  so the estimate after the reset uses no usage from before it.
+::
+++  test-the-estimate-after-a-context-reset-uses-no-usage-from-before-it
+  =/  settled=(list event:h)
+    :*  [%llm-completed 2 %stop [900.146 367] [%assistant 'Read.' ~]]
+        (slag 2 history)
+    ==
+  =/  new=(list event:h)
+    :~  [%command-completed 0v2 'new' 'New session started.']
+        [%input-received [0v2 [%acp 'owner'] ~ ~ ~2026.10.2 [%user '/new']]]
+    ==
+  =/  log=(list event:h)  (weld new `(list event:h)`[[%context-reset ~] settled])
+  =/  v  (replay log)
+  ;:  weld
+      (expect !>(?=(^ (reported-usage:hp (weld new settled) config))))
+      (expect-eq !>(~) !>((reported-usage:hp log config)))
+      (expect !>((lth (est-tokens:hp v ~ log ~) 10.000)))
+  ==
 --

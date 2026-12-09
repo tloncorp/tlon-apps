@@ -1,6 +1,6 @@
 /-  h=harness
 /+  *test, hl=harness, hs=harness-session, hp=harness-provider, hj=harness-json,
-    ctx=harness-context
+    ctx=harness-context, lcm=harness-lcm
 /=  guards  /tests/harness-failure
 |%
 ::  A replayed view as a request sees it; the logs here record complete
@@ -478,5 +478,106 @@
       (expect !>(!(last-step:hl %compaction (rounds max-steps:hl))))
       %+  expect-eq  !>(0)
       !>((steps-since-input:hl [[%input-admitted [%user 'More.']] (rounds max-steps:hl)]))
+  ==
+::  A settled exchange with a summary, a pinned prompt and suffix, a fork
+::  origin and a failed request, newest first.
+::
+++  before-reset
+  ^-  (list event:h)
+  =/  cfg  *config:h
+  =.  cfg  cfg(url 'https://example.test/v1/chat/completions', model 'kept-model', system 'Kept.')
+  %-  flop
+  ^-  (list event:h)
+  :~  [%config-replaced (pin:hl cfg)]
+      [%prompt-pinned &]
+      [%prompt-suffix 'Kept suffix.']
+      [%forked 'parent' 1 ~ ~]
+      [%input-received [0v1 [%acp 'owner'] ~ ~ ~2026.10.2 [%user 'Earlier question']]]
+      [%llm-requested 0 %turn]
+      [%llm-routed 0 cfg]
+      [%llm-completed 0 %stop [10 5] [%assistant 'Earlier answer' ~]]
+      [%compaction-completed 1 'Earlier summary']
+      [%input-received [0v2 [%acp 'owner'] ~ ~ ~2026.10.2 [%user 'Failed question']]]
+      [%llm-requested 2 %turn]
+      [%llm-routed 2 cfg]
+      [%llm-failed 2 'provider unavailable']
+  ==
+::  A context reset clears what the next request would carry and keeps the
+::  settings, route, usage, selected memories, lineage and prompt fields.
+::  Its LCM nodes stay, with no roots to render.
+::
+++  test-a-context-reset-clears-the-context-and-keeps-the-settings
+  =/  before  (play:hl before-reset)
+  =/  after  (play:hl [[%context-reset ~] before-reset])
+  ;:  weld
+      (expect !>(?=(^ summary.before)))
+      (expect !>(?=(^ items.before)))
+      (expect !>(?=(^ err.before)))
+      (expect !>(?=(^ roots.lcm.before)))
+      (expect !>(?=(^ turn.before)))
+      %+  expect-eq
+        !>  %=  before
+              summary  ~
+              items  ~
+              positions  ~
+              pending  ~
+              wait  ~
+              err  ~
+              cancelled  ~
+              compaction  ~
+              lcm-plan  ~
+              turn  ~
+              compact-attempts  0
+              roots.lcm  ~
+              revision  +(revision.before)
+            ==
+      !>(after)
+      (expect-eq !>(~) !>((render:lcm lcm.after)))
+  ==
+::  A checkpoint planned before a reset and answered after it is dropped:
+::  the reset leaves no compaction pending for it to complete.
+::
+++  test-a-checkpoint-answered-after-a-context-reset-changes-nothing
+  =/  before  (rounds 4)
+  =/  planned  (replay before)
+  =.  max-context.config.planned  1.000.000
+  =/  plan  (plan:ctx planned (lent before) ~ |=(view:h 1))
+  ?>  ?=(%& -.plan)
+  =/  waiting=(list event:h)  [[%compaction-planned 999 p.plan] before]
+  =/  result=event:h  [%checkpoint-completed 999 'Summary' [3 1] ~]
+  =/  reset  (play:hl [[%context-reset ~] waiting])
+  ;:  weld
+      (expect-eq !>(`'Summary') !>(summary:(play:hl [result waiting])))
+      %+  expect-eq  !>(reset(revision +(revision.reset)))
+      !>((play:hl [result [%context-reset ~] waiting]))
+  ==
+::  A fork before the reset has the earlier exchange as context; a fork
+::  after it has only the /new exchange.
+::
+++  test-a-fork-before-a-context-reset-keeps-the-earlier-context
+  =/  log=(list event:h)
+    %-  flop
+    ^-  (list event:h)
+    :~  [%config-replaced *session-config:h]
+        [%input-received [0v1 [%acp 'owner'] ~ ~ ~2026.10.2 [%user 'Earlier question']]]
+        [%llm-requested 0 %turn]
+        [%llm-completed 0 %stop [10 5] [%assistant 'Earlier answer' ~]]
+        [%context-reset ~]
+        [%input-received [0v2 [%acp 'owner'] ~ ~ ~2026.10.2 [%user '/new']]]
+        [%command-completed 0v2 'new' 'New session started.']
+    ==
+  =/  items
+    |=  at=@ud
+    ^-  (list item:h)
+    =/  fork  (branch:hs 'source' [log 1] at)
+    ?>  ?=(%& -.fork)
+    items:(play:hl log.p.fork)
+  ;:  weld
+      %+  expect-eq
+        !>(`(list item:h)`~[[%user 'Earlier question'] [%assistant 'Earlier answer' ~]])
+      !>((items 4))
+      %+  expect-eq
+        !>(`(list item:h)`~[[%user '/new'] [%assistant 'New session started.' ~]])
+      !>((items 7))
   ==
 --

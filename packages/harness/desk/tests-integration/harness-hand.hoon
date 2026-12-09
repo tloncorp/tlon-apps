@@ -3065,4 +3065,170 @@
   =/  replied  (reply log:(~(got by sessions.after) 'room'))
   %+  ex-equal  !>(replied)
   !>(`'Active projects\0a\0aNo active projects.\0a\0aCreate project: /work project-new')
+::  .owned with an exchange and a checkpoint in the owner's DM and in the
+::  shared channel, each with its own model settings, zero data retention,
+::  a tool grant and a schedule. The channel's memory is off.
+::
+++  histories
+  ^-  current-state
+  =/  saved  owned
+  =/  cfg  defaults.saved
+  =/  own  (pin:hl cfg(model 'own-model'))
+  =.  own  own(zdr &, tools ~[%web])
+  =/  history
+    |=  [sid=@t address=@t]
+    ^-  session:h
+    :_  1
+    %-  flop
+    ^-  (list event:h)
+    :~  [%config-replaced own]
+        :-  %input-received
+        :*  0v1  [%hand sid 'tlon' address '0v1' '~nec']  `~nec  `[%hand sid]  t0
+            [%user 'The earlier-marker question.']
+        ==
+        [%llm-requested 0 %turn]
+        [%llm-routed 0 cfg]
+        [%llm-completed 0 %stop [1 1] [%assistant 'The earlier-marker answer.' ~]]
+        [%compaction-completed 1 'The summary-marker checkpoint.']
+    ==
+  =/  plan
+    |=  [id=@uv sid=@t =binding:hh]
+    =/  args
+      %-  pairs:enjs:format
+      :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Check status']
+          ['runs' %s '2']
+      ==
+    [id (create:schedule [%add id sid '~nec' %prompt args] binding ~ t0)]
+  =.  sessions.saved
+    %-  ~(gas by sessions.saved)
+    :~  ['room' (history 'room' 'chat/~lux/test')]
+        ['owner' (history 'owner' 'dm/~nec')]
+    ==
+  =.  schedules.saved
+    %-  my
+    :~  (plan 0v1 'room' (~(got by bindings.hands.saved) 'room'))
+        (plan 0v2 'owner' (~(got by bindings.hands.saved) 'owner'))
+    ==
+  saved(disabled.knowledge (~(put in disabled.knowledge.saved) 'room'))
+++  marked
+  |=  [messages=(list [role=@t text=@t]) marker=tape]
+  ^-  ?
+  (lien messages |=([role=@t text=@t] ?=(^ (find marker (trip text)))))
+::  The owner's /new in .sid records a reset before its input and replies
+::  without a model request. The next request carries only the /new exchange
+::  and the new message. The settings, schedules, memory switch and saved
+::  memory are unchanged, and the earlier messages stay in the transcript.
+::
+++  ex-new-session
+  |=  sid=@t
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  histories
+  =/  earlier  log:(~(got by sessions.start) sid)
+  ;<  ~  bind:m  (load start lane-scry)
+  ;<  reset=(list card)  bind:m  (hear sid '~nec' 'new' '/new')
+  ;<  after=current-state  bind:m  get-state
+  ;<  next=(list card)  bind:m  (hear sid '~nec' 'next' 'The next-marker question.')
+  =/  log  log:(~(got by sessions.after) sid)
+  =/  before  (play:hl earlier)
+  =/  now  (play:hl log)
+  =/  messages  (request-messages next)
+  =/  exchange
+    (skim messages |=([role=@t text=@t] |(=('user' role) =('assistant' role))))
+  ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`'New session started.'))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>(?=([[%command-completed *] [%input-received *] [%context-reset ~] *] log))
+  ;<  ~  bind:m  (ex-equal !>((slag 3 log)) !>(earlier))
+  ;<  ~  bind:m  (ex-equal !>((model-requests reset)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(model.config.now) !>(model.config.before))
+  ;<  ~  bind:m  (ex-equal !>(zdr.config.now) !>(zdr.config.before))
+  ;<  ~  bind:m  (ex-equal !>(tools.config.now) !>(tools.config.before))
+  ;<  ~  bind:m  (ex-equal !>(schedules.after) !>(schedules.start))
+  ;<  ~  bind:m  (ex-equal !>(disabled.knowledge.after) !>(disabled.knowledge.start))
+  ;<  ~  bind:m  (ex-equal !>(records.knowledge.after) !>(records.knowledge.start))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>((lien (transcript:hl log) |=([* * =item:h] =([%user 'The earlier-marker question.'] item))))
+  ;<  ~  bind:m  (ex-equal !>((marked messages "earlier-marker")) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((marked messages "summary-marker")) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((marked messages "Historical checkpoint")) !>(|))
+  =/  answers  (skim messages |=([role=@t *] =('assistant' role)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(answers)
+    !>(`(list [role=@t text=@t])`~[['assistant' 'New session started.']])
+  ;<  ~  bind:m  (ex-equal !>((marked (scag 1 exchange) "/new")) !>(&))
+  (ex-equal !>((marked (scag 1 (flop exchange)) "next-marker")) !>(&))
+::
+++  test-the-owners-new-starts-a-new-session-in-their-dm
+  (eval-mare (ex-new-session 'owner'))
+::
+++  test-the-owners-new-starts-a-new-session-in-a-shared-channel
+  (eval-mare (ex-new-session 'room'))
+::  /new changes the conversation, so a guest in a channel and a DM partner
+::  who is not the owner are refused, and nothing is reset.
+::
+++  test-a-guest-or-a-dm-partner-cannot-start-a-new-session
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (ex-refused 'room' '~bus' '/new')
+  (ex-refused 'dm' '~bus' '/new')
+::  Only a bare /new resets: with an argument the owner gets its usage line
+::  and the log gains only the input and that reply.
+::
+++  test-new-with-an-argument-answers-its-usage-and-resets-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  conversations
+  =/  before  log:(~(got by sessions.start) 'room')
+  ;<  log=(list event:h)  bind:m  (say 'room' '~nec' '/new extra')
+  ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`'Usage: /new'))
+  (ex-equal !>((slag 2 log)) !>(before))
+::  After an earlier checkpoint, /context reports one before /new and none
+::  after it.
+::
+++  test-context-reports-no-checkpoint-after-new
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  checkpoint
+    |=  log=(list event:h)
+    ^-  tape
+    =/  body  (trip (need (reply log)))
+    =/  at  (need (find "Checkpoint: " body))
+    (scag 12 (slag (add at 12) body))
+  ;<  ~  bind:m  (load histories lane-scry)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'context-before' '/context')
+  ;<  before=current-state  bind:m  get-state
+  ;<  *  bind:m  (hear 'owner' '~nec' 'new' '/new')
+  ;<  *  bind:m  (hear 'owner' '~nec' 'context-after' '/context')
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    (ex-equal !>((checkpoint log:(~(got by sessions.before) 'owner'))) !>("present; sou"))
+  (ex-equal !>((checkpoint log:(~(got by sessions.after) 'owner'))) !>("none\0aSelecte"))
+::  A /new that arrives during a turn waits for it: the turn's answer is
+::  recorded first, then the reset, its input and its reply.
+::
+++  test-a-new-during-a-turn-takes-effect-after-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load histories lane-scry)
+  ;<  running=(list card)  bind:m  (hear 'owner' '~nec' 'ask' 'The running-marker question.')
+  ;<  queued=(list card)  bind:m  (hear 'owner' '~nec' 'new' '/new')
+  ;<  waiting=current-state  bind:m  get-state
+  ;<  *  bind:m
+    (do-arvo wire:(snag 0 (model-requests running)) (answer 'The running-marker answer.' ~))
+  ;<  after=current-state  bind:m  get-state
+  =/  reset  |=(=event:h ?=(%context-reset -.event))
+  =/  log  log:(~(got by sessions.after) 'owner')
+  ;<  ~  bind:m  (ex-equal !>((model-requests queued)) !>(~))
+  ;<  ~  bind:m
+    (ex-equal !>((lien log:(~(got by sessions.waiting) 'owner') reset)) !>(|))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(&)
+    !>(?=([[%command-completed *] [%input-received *] [%context-reset ~] [%llm-completed *] *] log))
+  (ex-equal !>((reply log)) !>(`'New session started.'))
 --

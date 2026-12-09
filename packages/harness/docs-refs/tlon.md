@@ -1502,7 +1502,7 @@ approval commands above, with these differences.
   a channel. Another speaker, a DM's partner included, may still use `/help`,
   `/status`, `/context`, `/model` and `/memory` with no argument or a query,
   and `/stop` for their own work, but `/model` with an argument, `/compact`,
-  `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
+  `/new`, `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner
   keeps it, under their own Workspace permissions. The head asks the adapter

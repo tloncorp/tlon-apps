@@ -190,6 +190,26 @@
     ::  A halt ends the turn: a compaction started after it is not the turn's.
     ::
     %halted  view(pending ~, err `reason.event, turn ~)
+    ::  A reset starts the context over. Settings, the route, usage counts,
+    ::  the selected memories and lineage are not context and stay.
+    ::  Its LCM nodes stay so lcm_expand can still read them; with no roots,
+    ::  none is rendered or grouped again.
+    ::
+      %context-reset
+    %=  view
+      summary  ~
+      items  ~
+      positions  ~
+      pending  ~
+      wait  ~
+      err  ~
+      cancelled  ~
+      compaction  ~
+      lcm-plan  ~
+      turn  ~
+      compact-attempts  0
+      roots.lcm  ~
+    ==
       %forked
     %=  view
       turn  ~
