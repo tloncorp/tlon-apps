@@ -80,3 +80,34 @@ test('a workspace Activity thread row opens the thread', async ({
   await helpers.navigateBack(zodPage);
   await expect(row).toBeVisible();
 });
+
+test('a direct mention shows on the workspace Activity Mentions tab', async ({
+  zodSetup,
+  tenSetup,
+}) => {
+  test.setTimeout(180_000);
+  const zodPage = zodSetup.page;
+  const tenPage = tenSetup.page;
+
+  await helpers.createGroup(zodPage);
+  await helpers.inviteMembersToGroup(zodPage, ['ten']);
+  await helpers.acceptGroupInvite(tenPage, '~ten, ~zod');
+
+  await helpers.sendMentionMessage(tenPage, {
+    inputText: 'can you sign off on these @zod',
+    suggestionTestId: '~zod-contact',
+    selectedMentionTestId: 'SelectedMention-~zod',
+    expectedInputText: /^can you sign off on these [@~]zod$/,
+    expectedPostText: /sign off on these\s+~zod/i,
+    expectedMentionInline: { ship: '~zod' },
+    postMentionTestId: 'PostMention-~zod',
+  });
+
+  await zodPage.getByTestId('GroupChannelsActivity').click();
+  await zodPage.getByText('Mentions', { exact: true }).click();
+  await expect(
+    zodPage
+      .getByTestId('WorkspaceActivityRow')
+      .filter({ hasText: 'can you sign off on these' })
+  ).toBeVisible({ timeout: 20000 });
+});
