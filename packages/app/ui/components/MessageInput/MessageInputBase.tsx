@@ -175,6 +175,7 @@ export const MessageInputContainer = memo(
       <View position="absolute" bottom="$l" right="$l">
         {disableSend ? null : (
           <FloatingActionButton
+            accessibilityLabel={isEditing ? 'Save changes' : 'Send message'}
             onPress={isEditing && onPressEdit ? onPressEdit : onPressSend}
             icon={
               <Icon
@@ -191,6 +192,10 @@ export const MessageInputContainer = memo(
           preset="secondary"
           disabled={disableSend}
           loading={isSending}
+          render={Platform.OS === 'web' ? 'button' : undefined}
+          accessibilityRole="button"
+          accessibilityLabel={isEditing ? 'Save changes' : 'Send message'}
+          aria-label={isEditing ? 'Save changes' : 'Send message'}
           testID="MessageInputSendButton"
           onPress={isEditing ? onPressEdit : onPressSend}
           icon={

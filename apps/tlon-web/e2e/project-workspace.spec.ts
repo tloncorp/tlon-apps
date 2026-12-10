@@ -69,6 +69,22 @@ test('a workspace opens on its main chat, with its channels in a panel and pins'
   // The main chat stays put, and the new channel shows in its pins because it
   // was just added.
   await expect(page.getByTestId('ProjectPin-Flooring').last()).toBeVisible();
+  const pin = page.getByTestId('ProjectPin-Flooring').last();
+  await expect
+    .poll(() =>
+      pin.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const row = element
+          .closest('[data-testid="ProjectPins"]')
+          ?.getBoundingClientRect();
+        return (
+          row != null &&
+          bounds.top >= row.top - 1 &&
+          bounds.bottom <= row.bottom + 1
+        );
+      })
+    )
+    .toBe(true);
 
   // So does one picked from the panel.
   await openPanel(page);

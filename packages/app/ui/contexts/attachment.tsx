@@ -21,9 +21,9 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { Alert } from 'react-native';
 import { isWeb } from 'tamagui';
 
+import { showAttachmentError } from '../utils/showAttachmentError';
 import { canAddAttachment } from './attachmentRules';
 
 export type AttachmentState = {
@@ -335,7 +335,7 @@ export const AttachmentProvider = ({
   const handleAddAttachment = useCallback((attachment: Attachment) => {
     const next = addAttachmentToState(stateRef.current, attachment);
     if (next.errorMessage) {
-      Alert.alert('Unable to attach', next.errorMessage);
+      showAttachmentError(next.errorMessage);
     }
     stateRef.current = next.attachments;
     setState(next.attachments);

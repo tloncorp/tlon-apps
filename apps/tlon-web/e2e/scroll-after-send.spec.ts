@@ -35,6 +35,13 @@ test.describe('Scroll to new message after sending', () => {
     const messageElement = page.getByText('Filler message 24');
     await messageElement.hover();
 
+    // Moving less than one viewport away already disables following new posts.
+    await page.mouse.wheel(0, -220);
+    await expect(messageElement).not.toBeInViewport();
+    await page.getByTestId('ScrollToBottomButton').click({ timeout: 5000 });
+    await expect(messageElement).toBeInViewport();
+    await messageElement.hover();
+
     // Scroll up aggressively to reach oldest messages (use many iterations)
     for (let i = 0; i < 30; i++) {
       await page.mouse.wheel(0, -500);

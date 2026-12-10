@@ -175,3 +175,44 @@ test('a dismissed trigger stays dismissed after an edit before it', () => {
 
   expect(result.isMentionModeActive).toBe(false);
 });
+
+test('deleting a trigger before an existing tag keeps its offsets', () => {
+  const original = 'see ~sampel-palnet please';
+  const mention = { start: 4, end: 18, id: option.id, display: option.title };
+  act(() => result.setMentions([mention]));
+  act(() => result.handleMention(original, '@' + original, 1));
+  act(() => result.handleMention('@' + original, original, 0));
+  expect(result.mentions).toEqual([mention]);
+});
+
+test('an undo restores the ID of an edited tag, but ordinary pasted text does not', () => {
+  const original = '👋 @Ada';
+  const mark = { id: '~zod', display: '@Ada', start: 3, end: 7 };
+  act(() => result.setMentions([mark]));
+  act(() => result.handleMention(original, '👋 @Ad', 6));
+  expect(result.mentions).toEqual([]);
+  act(() => result.handleMention('👋 @Ad', original, 7, true));
+  expect(result.mentions).toEqual([mark]);
+  act(() => result.handleMention(original, '👋 @Ad', 6));
+  act(() => result.handleMention('👋 @Ad', original, 7));
+  expect(result.mentions).toEqual([]);
+  act(() => result.handleMention(original, '👋 @Ad', 6));
+  act(() => result.handleMention('👋 @Ad', original, 7, true));
+  expect(result.mentions).toEqual([]);
+});
+
+test('replacing a query in a sentence keeps one separator and checks the caret', () => {
+  const draft = 'Hi @sa tomorrow';
+  act(() => result.handleMention('', draft, 6));
+  expect(
+    result.handleSelectMention(option, draft, draft.length)
+  ).toBeUndefined();
+  let selection;
+  act(() => {
+    selection = result.handleSelectMention(option, draft, 6);
+  });
+  expect(selection).toEqual({
+    text: 'Hi ~sampel-palnet tomorrow',
+    cursorPosition: 18,
+  });
+});

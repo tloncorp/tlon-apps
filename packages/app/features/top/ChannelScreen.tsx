@@ -10,7 +10,6 @@ import {
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { useCanUpload } from '@tloncorp/shared/store';
 import React, {
   useCallback,
   useEffect,
@@ -19,6 +18,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { isWeb } from 'tamagui';
 
 import { useChannelNavigation } from '../../hooks/useChannelNavigation';
 import { useChannelProject } from '../../hooks/useChannelProject';
@@ -36,12 +36,12 @@ import {
   useScheduledTasksEntry,
 } from '../automations/useScheduledTasksEntry';
 import {
-  AttachmentProvider,
   Channel,
   ChatOptionsProvider,
   InviteUsersSheet,
   useIsWindowNarrow,
 } from '../../ui';
+import { ScopedAttachmentProvider } from '../../ui/contexts/attachment';
 import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
 import {
   ProjectPanelSwipeArea,
@@ -632,6 +632,7 @@ export default function ChannelScreen(props: Props) {
 
       if (post.deliveryStatus === 'failed') {
         await store.retrySendPost({
+          isWeb,
           channel,
           post,
         });
@@ -795,8 +796,6 @@ export default function ChannelScreen(props: Props) {
     [isWindowNarrow, navigation]
   );
 
-  const canUpload = useCanUpload();
-
   const handleGoToUserProfile = useCallback(
     (userId: string) => {
       navigationRef.current.navigate('UserProfile', {
@@ -852,11 +851,7 @@ export default function ChannelScreen(props: Props) {
       {...chatOptionsNavProps}
       onPressInvite={handlePressInvite}
     >
-      <AttachmentProvider
-        key={currentChannelId}
-        canUpload={canUpload}
-        uploadAsset={store.uploadAsset}
-      >
+      <ScopedAttachmentProvider key={currentChannelId} id={currentChannelId}>
         <ProjectPanelSwipeArea
           onOpen={project?.panel ? openProjectPanel : undefined}
         >
@@ -916,7 +911,7 @@ export default function ChannelScreen(props: Props) {
             project={project}
           />
         </ProjectPanelSwipeArea>
-      </AttachmentProvider>
+      </ScopedAttachmentProvider>
       {!isWindowNarrow && (
         <InviteUsersSheet
           open={inviteSheetGroup !== null}
