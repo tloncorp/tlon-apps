@@ -6,7 +6,8 @@
 /-  h=harness
 /+  ht=harness-tools, local-mcp=harness-local-mcp,
     calculator=harness-calculate, mcp=harness-mcp, pages=harness-pages,
-    tz=harness-timezone, tg=harness-tlon-guide
+    tz=harness-timezone, tg=harness-tlon-guide, command=harness-command,
+    ask=harness-tlon-approval
 |_  [=bowl:gall mcp-servers=(map mcp-server-id:h mcp-server:h)]
 +$  card  card:agent:gall
 ::  +rehearse-poke: a rehearse_skill tool call becomes a poke to ourselves
@@ -129,7 +130,8 @@
   ==
 ::  +read-skill: a skill in .skills by name. With .guide, a name it lacks
 ::  may be one of the product guide's files in this desk, as +guide-file
-::  maps it; one that is not there is missing like any other.
+::  maps it; one that is not there is missing like any other. The guide's
+::  page on the bot, read from the desk, ends with +bot-commands.
 ::
 ++  read-skill
   |=  [args=@t skills=(map @t skill:h) guide=?]
@@ -148,7 +150,32 @@
     |.
     ?.  .^(? %cu at)  ~
     `(clay-text:ht %txt .^(noun %cq at))
-  ?~(body missing (fall u.body missing))
+  =/  text=(unit @t)  ?~(body ~ u.body)
+  ?~  text  missing
+  ?.  =(bot-page u.name)  u.text
+  (rap 3 ~[u.text '\0a' bot-commands])
+::  +bot-page: the guide's page on the bot, which names OpenClaw's commands
+::
+++  bot-page  (cat 3 name:tg '/product/tlonbot.md')
+::  +bot-commands: the commands this bot has, from the text /help prints and
+::  the approval commands the Tlon hand reads, so the page's reader tells
+::  people about these and not the ones the page names
+::
+++  bot-commands
+  ^-  @t
+  %+  rap  3
+  :~  '## Commands on this bot\0a\0a'
+      'The slash commands this page lists are the OpenClaw runtime\'s; this '
+      'bot runs Harness and has the commands below, so tell people only about '
+      'these.\0a\0a'
+      help:command
+      '\0a\0aThe owner\'s approval commands, which count only in their DM '
+      'with the bot:\0a'
+      %+  rap  3
+      %+  turn  orders:ask
+      |=  [name=@tas args=@t does=@t]
+      (rap 3 ~['/' name ?:(=('' args) '' (cat 3 ' ' args)) ' — ' does '\0a'])
+  ==
 ::  +guide-file: the desk file under +root:tg that a guide skill name reads:
 ::  skill.txt for the guide itself, and for a name the guide gives a file,
 ::  tlon-product-guide/<path>.md, <path>.txt. Every segment of <path> must

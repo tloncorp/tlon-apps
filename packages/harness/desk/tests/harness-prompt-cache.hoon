@@ -339,7 +339,7 @@
   =/  sent  (payload-with-images:hp v %turn ~ ~ ~ ~ & |)
   ;:  weld
       (expect-eq !>(4) !>((marks sent)))
-      (expect-eq !>((met 3 (en:json:html sent))) !>((encoded-bytes:hp v %turn ~ ~ |)))
+      (expect-eq !>((met 3 (en:json:html sent))) !>((encoded-bytes:hp v %turn ~ ~ %none)))
   ==
 ::  A request to continue a turn after a tool round, below the step limit,
 ::  on each encoding: chat, OpenRouter, Responses, Anthropic and a connected

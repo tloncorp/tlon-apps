@@ -56,7 +56,13 @@ rehearsal, a peer conversation, the proactivity review and conversations
 outside Tlon get neither, and checkpoint and memory requests never carry them.
 Both are the same on every turn that has them, so they leave a provider's
 cached prompt prefix as it was; in a shared channel a speaker without skills
-has other tools anyway. They reach conversations that already exist.
+has other tools anyway. They reach conversations that already exist. In the
+owner's private conversations, those that get the owner's timezone, the
+paragraph catches someone up from the activity inbox and every channel's
+newest page; in any other it reports only what was posted in that channel or
+thread, from its own history, and reads the inbox or other chats only when the
+owner names one, since the summary and what it reads stay where others in the
+conversation see them.
 
 The guide is in the desk, under `desk/skills/tlon-product-guide/`, written by
 `node scripts/feature-map.mjs publish` from
@@ -66,7 +72,12 @@ guide's `skill.txt`, and a name the guide gives one of its files,
 `tlon-product-guide/<path>.md`, as `<path>.txt` beneath it, from the agent's
 own desk. A path segment that is not a lowercase term, or a file that is not
 there, answers as an unknown skill does, and nothing outside that directory is
-read. A visible skill with the same name is listed and read instead. Only the
+read. A visible skill with the same name is listed and read instead. Read
+from the desk, `tlon-product-guide/product/tlonbot.md`, which names OpenClaw's
+slash commands, ends with a section listing this bot's: the text `/help`
+prints and the owner's approval commands (`+orders` in
+`desk/lib/harness-tlon-approval.hoon`); the guide's entry tells the model that
+a slash command not in that list does not exist here. Only the
 entry is in the catalog; its description is `description` in
 `desk/lib/harness-tlon-guide.hoon`, which the feature map's tests keep equal to
 the one in the guide's `SKILL.md`.

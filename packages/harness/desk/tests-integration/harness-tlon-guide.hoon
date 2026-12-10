@@ -43,11 +43,13 @@
     :~  ['b-owner-dm' ['tlon' 'dm/~nec' 'owner-dm' ~['~nec'] &]]
         ['b-guest-dm' ['tlon' 'dm/~bus' 'guest-dm' ~['~bus'] &]]
         ['b-owner-hand' ['custom' 'room/owner' 'owner-hand' ~['~nec'] &]]
+        ['b-channel' ['tlon' 'chat/~zod/room' 'channel' ~['~nec' '~bus'] &]]
     ==
   s
 ++  owner-dm  ^-  input-source:h  [%hand 'b-owner-dm' 'tlon' 'dm/~nec' 'ev1' '~nec']
 ++  guest-dm  ^-  input-source:h  [%hand 'b-guest-dm' 'tlon' 'dm/~bus' 'ev1' '~bus']
 ++  owner-hand  ^-  input-source:h  [%hand 'b-owner-hand' 'custom' 'room/owner' 'ev1' '~nec']
+++  channel  ^-  input-source:h  [%hand 'b-channel' 'tlon' 'chat/~zod/room' 'ev1' '~nec']
 ++  read-call
   |=  [id=@t name=@t]
   ^-  tool-call:h
@@ -138,13 +140,19 @@
   |=  file=path
   ^-  @t
   (crip (spud (weld /cq/(scot %p ~zod)/harness/(scot %da t0) (weld root:tg file))))
+::  Which form of the paragraph a request's instructions end with, if any,
+::  and whether its catalog lists the guide
+::
 ++  carries-guide
   |=  sent=http-card:renew
-  ^-  [paragraph=? listed=?]
+  ^-  [paragraph=guide:hp listed=?]
   =/  texts  (systems sent)
   ?>  ?=(^ texts)
-  :-  (has (rap 3 ~['Fixture instructions.\0a\0a' tlon-paragraph:hp]) i.texts)
-  (lien t.texts |=(text=@t (has guide-line text)))
+  =/  ends  |=(private=? (has (rap 3 ~['Fixture instructions.\0a\0a' (tlon-paragraph:hp private)]) i.texts))
+  :_  (lien t.texts |=(text=@t (has guide-line text)))
+  ?:  (ends &)  %private
+  ?:  (ends |)  %shared
+  %none
 ::  A model's answer that reads one of the guide's files
 ::
 ++  reading
@@ -185,7 +193,7 @@
   =.  sessions.s  (my ~[['owner-dm' (asking owner-dm ~nec ~[%web %tlon])]])
   ;<  [read=@t sent=http-card:renew]  bind:m  (run s 'owner-dm')
   ;<  ~  bind:m  (ex-equal !>(read) !>((read-at /skill/txt)))
-  ;<  ~  bind:m  (ex-equal !>((carries-guide sent)) !>([& &]))
+  ;<  ~  bind:m  (ex-equal !>((carries-guide sent)) !>([%private &]))
   ;<  caz=(list card)  bind:m
     (do-arvo wire.sent [%iris %http-response (reading 'tlon-product-guide/references/index.md')])
   ;<  results=(list @t)  bind:m  (tool-results 'owner-dm')
@@ -194,7 +202,8 @@
   ?>  ?=([* ~] next)
   (ex-equal !>((systems i.next)) !>((systems sent)))
 ::  A guest's DM is a Tlon conversation too: with skills granted it gets the
-::  guide, and without them neither the paragraph nor the catalog entry.
+::  guide, with the paragraph's shared form as it is not the owner's, and
+::  without them neither the paragraph nor the catalog entry.
 ::
 ++  test-a-tlon-turn-gets-the-guide-only-with-skills
   %-  eval-mare
@@ -204,12 +213,12 @@
   =.  sessions.granted  (my ~[['guest-dm' (asking guest-dm ~bus ~[%web %tlon %skills])]])
   ;<  [read=@t sent=http-card:renew]  bind:m  (run granted 'guest-dm')
   ;<  ~  bind:m  (ex-equal !>(read) !>((read-at /skill/txt)))
-  ;<  ~  bind:m  (ex-equal !>((carries-guide sent)) !>([& &]))
+  ;<  ~  bind:m  (ex-equal !>((carries-guide sent)) !>([%shared &]))
   =/  ungranted  base-state
   =.  sessions.ungranted  (my ~[['guest-dm' (asking guest-dm ~bus ~[%web %tlon])]])
   ;<  [read=@t sent=http-card:renew]  bind:m  (run ungranted 'guest-dm')
   ;<  ~  bind:m  (ex-equal !>((has 'not granted' read)) !>(&))
-  (ex-equal !>((carries-guide sent)) !>([| |]))
+  (ex-equal !>((carries-guide sent)) !>([%none |]))
 ::  The owner's conversation through another hand can read skills, but it is
 ::  not a Tlon conversation: no paragraph, no entry, and no desk read.
 ::
@@ -222,7 +231,25 @@
   ;<  [read=@t sent=http-card:renew]  bind:m  (run s 'owner-hand')
   ;<  ~  bind:m  (ex-equal !>(read) !>('error: no such skill: tlon-product-guide'))
   ;<  ~  bind:m  (ex-equal !>((has 'library of skills' (rap 3 (systems sent)))) !>(|))
-  (ex-equal !>((carries-guide sent)) !>([| |]))
+  (ex-equal !>((carries-guide sent)) !>([%none |]))
+::  The same question from the owner in their DM and in a channel others
+::  share: the DM's paragraph catches up from the owner's groups and chats,
+::  the channel's from that channel alone.
+::
+++  test-the-owner-s-question-in-a-shared-channel-gets-the-shared-form
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  base-state
+  =.  sessions.s
+    %-  my
+    :~  ['owner-dm' (asking owner-dm ~nec ~[%web %tlon %skills])]
+        ['channel' (asking channel ~nec ~[%web %tlon %skills])]
+    ==
+  ;<  [@t dm=http-card:renew]  bind:m  (run s 'owner-dm')
+  ;<  [@t room=http-card:renew]  bind:m  (run s 'channel')
+  ;<  ~  bind:m  (ex-equal !>((carries-guide dm)) !>([%private &]))
+  (ex-equal !>((carries-guide room)) !>([%shared &]))
 ::  A checkpoint of the owner's DM has neither.
 ::
 ++  test-a-tlon-checkpoint-gets-no-guide

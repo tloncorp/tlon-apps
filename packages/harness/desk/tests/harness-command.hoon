@@ -347,7 +347,7 @@
   =/  branch  (branch:hs 'fixture' [log 0] 3)
   =/  projected  (event-json:hj i.log)
   %-  expect
-  !>  ?&  =(~ (next:hs (resolve-view:hs v builtin-config:policy) ~ log ~ |))
+  !>  ?&  =(~ (next:hs (resolve-view:hs v builtin-config:policy) ~ log ~ %none))
           =([0 0] total.v)  =(2 (lent (transcript:hl log)))
           ?=([~ %reply *] (outcome:hl v))  ?=(%& -.branch)  ?=(%o -.projected)
       ==

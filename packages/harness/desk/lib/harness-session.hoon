@@ -56,12 +56,11 @@
 ::  Keep provider byte accounting out of the semantic reducer. This gate is
 ::  evaluated only if replay says inference can run, preserving cheap polls.
 ::  .reference is the request's transient source material, counted as the
-::  request will carry it, and .guide whether it gets +with-guide:provider's
-::  additions.
+::  request will carry it, and .guide its +with-guide:provider additions.
 ::
 ++  next
   |=  $:  =view:h  skills=(map @t skill:h)  log=(list event:h)
-          reference=(unit @t)  guide=?
+          reference=(unit @t)  guide=guide:provider
       ==
   ^-  (unit step:h)
   ::  The current model's window determines the trigger, including after a
@@ -114,7 +113,7 @@
 ::
 ++  rejected-size
   |=  $:  =view:h  skills=(map @t skill:h)  log=(list event:h)
-          reference=(unit @t)  guide=?
+          reference=(unit @t)  guide=guide:provider
       ==
   ^-  (unit @ud)
   =/  found  (refused log)
@@ -141,7 +140,7 @@
   |=  [=session:h skills=(map @t skill:h) defaults=config:h]
   ^-  [revision=@ud =view:h next=(unit step:h)]
   =/  =view:h  (resolve-view (play:head log.session) defaults)
-  [(lent log.session) view (next view skills log.session ~ |)]
+  [(lent log.session) view (next view skills log.session ~ %none)]
 ::
 ++  branch
   |=  [from=session-id:h =session:h at=@ud]

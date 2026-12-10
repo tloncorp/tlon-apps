@@ -1045,6 +1045,15 @@
       (lien tools |=(grant=tool-grant:h =(%skills grant)))
       (session-tlon sid)
   ==
+::  +guide-form: what +with-guide:hp adds to a request of .sid: nothing
+::  unless +guide-due, and otherwise the paragraph's form for the owner's
+::  private conversations, as +session-private tells them, or for others.
+::
+++  guide-form
+  |=  [sid=session-id:h kind=request-kind:h tools=(list tool-grant:h)]
+  ^-  guide:hp
+  ?.  (guide-due sid kind tools)  %none
+  ?:((session-private sid) %private %shared)
 ::  The general rule for any hand: no ceiling, or one that grants %cron. The
 ::  Tlon hand never puts %cron in a ceiling, so on Tlon only a conversation
 ::  with no ceiling, the owner's, may schedule.
@@ -3139,7 +3148,7 @@
         [%prompt-pinned &]
         [%config-replaced (pin:hl config)]
     ==
-  ?:  %+  gth  (estimate:hp (replay log.review) %turn ~ ~ |)
+  ?:  %+  gth  (estimate:hp (replay log.review) %turn ~ ~ %none)
       (input-budget:context max-context.config)
     (proactive-skip %too-large)
   =.  pending.proactivity
@@ -3384,7 +3393,7 @@
   =/  missing  (missing:auth provider-keys config)
   ?^  missing  (memory-finished & 'Memory capture provider is unavailable.' [0 0])
   =/  request  (request:memory-capture reach knowledge plan)
-  ?:  (gth (estimate:hp request %memory ~ ~ |) (input-budget:context max-context.config))
+  ?:  (gth (estimate:hp request %memory ~ ~ %none) (input-budget:context max-context.config))
     (memory-finished | 'Memory evidence exceeds the summary model input budget.' [0 0])
   [~[(llm-card sid.job id %memory request (sham plan) ~ |)] state]
 ++  memory-finished
@@ -5987,7 +5996,7 @@
     =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
     =.  tools.config.view  (execution-tools sid tools.config.view)
     =/  reference  (turn-context sid tools.config.view)
-    =/  guide  (guide-due sid %turn tools.config.view)
+    =/  guide  (guide-form sid %turn tools.config.view)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
       (next:hs view (skills-visible sid skills) log.session reference guide)
@@ -6003,7 +6012,8 @@
     ?-  -.u.decision
         %tools
       =/  batch
-        (roll calls.u.decision (execute-tool view (steps-since-input:hl log.session) guide))
+        %+  roll  calls.u.decision
+        (execute-tool view (steps-since-input:hl log.session) !=(%none guide))
       =.  skills  skills.batch
       =.  staged  staged.batch
       =.  search-requests  search-requests.batch
@@ -6236,7 +6246,7 @@
   =/  planned
     %:  plan:lcm-context
       view  (lent log.session)  input  leaf  branch
-      |=(candidate=view:h (estimate:hp candidate %compaction visible ~ |))
+      |=(candidate=view:h (estimate:hp candidate %compaction visible ~ %none))
     ==
   ?:  ?=(%| -.planned)
     =/  =event:h
@@ -6368,7 +6378,7 @@
   ?:  %+  gth
         %:  estimate:hp
           candidate  kind  (skills-visible sid skills)  reference
-          (guide-due sid kind (execution-tools sid tools.config.candidate))
+          (guide-form sid kind (execution-tools sid tools.config.candidate))
         ==
       (input-budget:context max-context.u.selected)
     $(config u.selected)
@@ -6575,7 +6585,7 @@
     ==
   =^  listed  view
     %^  with-guide:hp  view  (skills-visible sid skills)
-    (guide-due sid kind (execution-tools sid tools.config.view))
+    (guide-form sid kind (execution-tools sid tools.config.view))
   ::  A scheduled run is told how to stay quiet in its instructions. Its
   ::  instructions were fixed when the schedule was made, so the head adds
   ::  this at dispatch, as it does the ship's identity; every turn of the
@@ -7230,12 +7240,19 @@
   |=  [sid=session-id:h zone=(unit @t)]
   ^-  (unit @t)
   ?~  zone  ~
+  ?.((session-private sid) ~ zone)
+::  +session-private: whether .sid is one of the owner's private
+::  conversations, as +session-timezone counts them
+::
+++  session-private
+  |=  sid=session-id:h
+  ^-  ?
   =/  depth=@ud  0
   |-
-  ^-  (unit @t)
-  ?:  (gte depth 8)  ~
+  ^-  ?
+  ?:  (gte depth 8)  |
   =/  session  (~(get by sessions) sid)
-  ?~  session  ~
+  ?~  session  |
   =/  parent  (delegation:hl log.u.session)
   ?^  parent  $(sid parent.u.parent, depth +(depth))
   =/  job  (for-session:schedule-lib schedules sid)
@@ -7243,24 +7260,22 @@
   =/  peer  (peer-source:admin log.u.session)
   =?  peer  &(?=(~ peer) =('peer--' (end [3 6] sid)))
     (slaw %p (rsh [3 6] sid))
-  ?^  peer  ?:((is-owner u.peer) zone ~)
+  ?^  peer  (is-owner u.peer)
   =/  bound=(list binding:hh)
     (turn (session-bindings:hd [hands hand-index] sid) |=([@t =binding:hh] binding))
   ?:  !=(~ bound)
-    ?:((levy bound private-binding) zone ~)
+    (levy bound private-binding)
   =/  input  (current-input:admin log.u.session)
-  ?~  input  zone
-  ?.  ?=(%hand -.source.u.input)  zone
-  ?:  %:  private-binding
-        :*  hand.source.u.input
-            address.source.u.input
-            sid
-            ~[actor.source.u.input]
-            &
-        ==
-      ==
-    zone
-  ~
+  ?~  input  &
+  ?.  ?=(%hand -.source.u.input)  &
+  %:  private-binding
+    :*  hand.source.u.input
+        address.source.u.input
+        sid
+        ~[actor.source.u.input]
+        &
+    ==
+  ==
 ::
 ++  private-binding
   |=  binding=binding:hh

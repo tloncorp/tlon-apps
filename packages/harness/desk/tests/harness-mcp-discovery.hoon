@@ -337,7 +337,7 @@
       %+  expect-eq
         !>(`(list @t)`~['First?' 'One.' 'Second?' 'Two.' (need listed) 'Third?'])
       !>((slag (sub at 6) all))
-      (expect-eq !>((met 3 (en:json:html sent))) !>((encoded-bytes:hp v %turn ~ listed |)))
+      (expect-eq !>((met 3 (en:json:html sent))) !>((encoded-bytes:hp v %turn ~ listed %none)))
       %+  expect-eq  !>(1)
       !>((occurrences (en:json:html sent) 'MCP servers you can use'))
       %+  expect-eq
