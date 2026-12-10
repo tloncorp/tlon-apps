@@ -20,7 +20,6 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, getVariableValue, useTheme } from 'tamagui';
 
-import { useAttachmentContext } from '../../contexts/attachment';
 import { useComponentsKitContext } from '../../contexts/componentsKits';
 import {
   useConversationComposerHeight,
@@ -54,9 +53,8 @@ export function DraftInputView({
 }) {
   const { inputs } = useComponentsKitContext();
   const InputComponent = inputs[type];
-  const { preparingEdit } = useAttachmentContext();
 
-  if (InputComponent && !preparingEdit) {
+  if (InputComponent) {
     const input = (
       <DraftInputContextProvider value={draftInputContext}>
         <InputComponent draftInputContext={draftInputContext} />

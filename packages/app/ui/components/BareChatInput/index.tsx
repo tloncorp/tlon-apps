@@ -1305,7 +1305,9 @@ function BareChatInput(
       const referenceVersion = referenceEdits.current.version;
       const generation = draftReadGeneration.current;
       bareChatInputLogger.log('setting initial content');
-      getDraft()
+      // An edit hydrates from the post even if the ordinary draft read is slow.
+      const initialDraft = editingPost ? Promise.resolve(null) : getDraft();
+      initialDraft
         .then((draft) => {
           if (
             cancelled ||

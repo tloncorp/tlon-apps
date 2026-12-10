@@ -146,6 +146,7 @@ const GalleryDraftInput = memo(function GalleryDraftInput({
   shouldBlur,
   storeDraft,
 }: GalleryDraftInputProps) {
+  const { preparingEdit } = useAttachmentContext();
   const configuration = useMemo(
     () =>
       channel.contentConfiguration == null
@@ -188,7 +189,7 @@ const GalleryDraftInput = memo(function GalleryDraftInput({
     ]
   );
 
-  return (
+  return preparingEdit ? null : (
     <DraftInputView
       draftInputContext={draftInputContext}
       type={DraftInputId.gallery}

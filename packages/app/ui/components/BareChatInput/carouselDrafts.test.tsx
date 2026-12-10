@@ -449,7 +449,7 @@ test('file drops go to the owning carousel post', async () => {
   ]);
 });
 
-test('editing a reply does not hydrate or overwrite neighboring reply drafts', async () => {
+test('edit previews and drops share a scope while the reader and ordinary drafts survive', async () => {
   const neighborDraft = {
     type: 'doc',
     content: [
@@ -477,12 +477,18 @@ test('editing a reply does not hydrate or overwrite neighboring reply drafts', a
     'DetailView' as React.ElementType
   )[0];
   const ordinary = attachmentState(0);
-  act(() => ordinary.addAttachment(otherReference));
+  act(() => {
+    ordinary.addAttachment(otherReference);
+  });
+  const delayedRead = vi.fn(() => new Promise<null>(() => {}));
+  mocks.deferredRead = delayedRead;
   await act(async () => renderer.update(carouselScreen(editingPost)));
   expect(
     renderer.root.findAllByType('DetailView' as React.ElementType)[0]
   ).toBe(reader);
   expect(mocks.hydrateEditPost).toHaveBeenCalledTimes(1);
+  expect(delayedRead).not.toHaveBeenCalled();
+  mocks.deferredRead = null;
   expect(attachmentState(0).attachments).toEqual([reference]);
   expect(attachmentState(1).attachments).toEqual([otherReference]);
   expect(mocks.drafts.get('second')).toMatchObject(neighborDraft);
