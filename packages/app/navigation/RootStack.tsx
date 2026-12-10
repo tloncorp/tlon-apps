@@ -187,7 +187,11 @@ function RootStackContent() {
         component={GroupChannelsScreen}
         options={nativeHeaderScreenOptions}
       />
-      <Root.Screen name="ProjectPanel" component={ProjectPanelScreen} />
+      <Root.Screen
+        name="ProjectPanel"
+        component={ProjectPanelScreen}
+        options={nativeHeaderScreenOptions}
+      />
       <Root.Screen
         name="MediaViewer"
         component={MediaViewerScreen}

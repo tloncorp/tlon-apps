@@ -36,19 +36,14 @@ import { ScrollView, View, XStack, YStack, useTheme } from 'tamagui';
 
 import { useIsDarkMode } from '../../hooks/useDarkMode';
 import { useProjectChannelMenu } from '../../hooks/useProjectChannelMenu';
-import {
-  getChannelTypeIcon,
-  getGroupMemberCount,
-  useChannelTitle,
-  useGroupTitle,
-} from '../utils';
+import { getChannelTypeIcon, useChannelTitle, useGroupTitle } from '../utils';
 import { ContactAvatar } from './Avatar';
 import { Badge } from './Badge';
 import { useContactName } from './ContactNameV2';
 import { GroupAvatar } from './GroupAvatar';
 import { HoldMenu } from './HoldMenu';
 import { ListItem } from './ListItem';
-import { HeaderBackButton } from './ScreenHeader/primitives';
+import { ScreenHeader } from './ScreenHeader';
 import SystemNotices from './SystemNotices';
 
 // Narrow enough that the screen's back button stays clear of the panel's edge.
@@ -336,7 +331,6 @@ export function ProjectPanel({
 }: ProjectPanelProps) {
   const insets = useSafeAreaInsets();
   const title = useGroupTitle(group);
-  const memberCount = getGroupMemberCount(group);
 
   const renderChannel = (channel: db.Channel) => (
     <PanelChannelRow
@@ -351,83 +345,28 @@ export function ProjectPanel({
   );
 
   return (
-    <YStack flex={1} backgroundColor="$background" paddingTop={insets.top}>
-      <YStack marginHorizontal={ROW_EDGE} marginBottom="$xl">
-        {/* Back, then the workspace, in one row the height of a screen
-            header, so they line up with the icons on the screen beneath. */}
-        <XStack
-          height="$4xl"
-          marginBottom="$m"
-          paddingHorizontal="$m"
-          alignItems="center"
-          gap={10}
-        >
-          <HeaderBackButton onPress={onPressBack} />
-          <Pressable
-            flex={1}
-            minWidth={0}
-            flexDirection="row"
-            alignItems="center"
-            gap={10}
-            onPress={onPressInfo}
-            accessibilityRole="button"
-            testID="ProjectPanelInfo"
-          >
-            <GroupAvatar
-              model={group}
-              // Not a named small size, which draws faces loose at 24.
-              size="custom"
-              width={32}
-              height={32}
-              borderRadius="$xs"
-              membersLayout="compact"
-            />
-            <YStack flex={1} minWidth={0}>
-              {/* The caret says the title opens the workspace's info, as it
-                does on a channel's header. */}
-              <XStack alignItems="center" gap="$xs" minWidth={0}>
-                <Text
-                  size="$label/xl"
-                  marginTop={0}
-                  marginBottom={0}
-                  lineHeight={22}
-                  color="$primaryText"
-                  numberOfLines={1}
-                  flexShrink={1}
-                >
-                  {title}
-                </Text>
-                <Icon type="ChevronDown" color="$primaryText" size="$s" />
-              </XStack>
-              <Text
-                size="$label/s"
-                marginTop={0}
-                marginBottom={0}
-                fontSize={13}
-                color="$tertiaryText"
-                numberOfLines={1}
-              >
-                {memberCount === 1 ? '1 person' : `${memberCount} people`}
-              </Text>
-            </YStack>
-          </Pressable>
-          {canEditChannels ? (
-            <Pressable
-              hitSlop={12}
-              onPress={onPressEditChannels}
-              accessibilityRole="button"
-              accessibilityLabel="Edit channels"
-              testID="ProjectPanelEditChannels"
-            >
-              {/* The size of a header's icons, as on the screen beneath. */}
-              <Icon
-                type="EditList"
-                customSize={['$3xl', '$2xl']}
-                color="$primaryText"
-              />
-            </Pressable>
-          ) : null}
-        </XStack>
+    <YStack flex={1} backgroundColor="$background">
+      {/* The same header as the workspace's chat, so the page reads as a
+          step into it. */}
+      <ScreenHeader
+        title={title ?? undefined}
+        titleIcon={<GroupAvatar model={group} size="$2xl" />}
+        testID="ProjectPanelInfo"
+        onTitlePress={onPressInfo}
+        backAction={onPressBack}
+        rightActions={[
+          {
+            id: 'edit-channels',
+            icon: 'EditList',
+            label: 'Edit channels',
+            onPress: onPressEditChannels,
+            testID: 'ProjectPanelEditChannels',
+            visible: canEditChannels,
+          },
+        ]}
+        placement="navigation"
+      />
+      <YStack marginHorizontal={ROW_EDGE} marginTop="$s" marginBottom="$xl">
         {canEditInstructions || showContextLens ? (
           <BotRow
             botId={botId}
