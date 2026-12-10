@@ -12,7 +12,7 @@
       %-  pairs:enjs:format
       :~  ['name' %s 'curl']
           :*  'description'  %s
-              'Make an HTTPS request to a public host with explicit method, headers and body. Can write to external services. No credentials are supplied automatically. No automatic retries; an interrupted mutation may already have succeeded. Redirects are returned, not followed. Returns status, headers and bounded body text. Native HTTP client, not a shell command.'
+              'Make an HTTPS request to a DNS hostname with explicit method, headers and body. Can write to external services. No credentials are supplied automatically. No automatic retries; an interrupted mutation may already have succeeded. Redirects are returned, not followed. Returns status, headers and bounded body text. Native HTTP client, not a shell command.'
           ==
           :-  'parameters'
           %-  pairs:enjs:format
@@ -23,7 +23,7 @@
               :~  :*  'url'
                       %+  field
                         'string'
-                      'HTTPS URL whose host is a public DNS name, up to 8192 bytes.'
+                      'HTTPS URL whose host is a DNS name, up to 8192 bytes.'
                   ==
                   :*  'method'
                       %+  field
@@ -73,7 +73,7 @@
   ==
 ::  +request-card: the card for a curl call, or the error it completes with
 ::
-::    A fake ship skips the destination checks and keeps the redirect budget.
+::    A fake ship skips the host, scheme and port checks.
 ::
 ++  request-card
   |=  [fake=? sid=session-id:h generation=@ud call=tool-call:h]
@@ -108,7 +108,7 @@
     ~(tap by p.u.raw)
   ?:  (gth (lent headers) 128)  bad
   ?.  (levy headers valid-header)  bad
-  ?:  &(!fake (lien headers |=([key=@t *] (refused-header:destination key))))
+  ?:  (lien headers |=([key=@t *] (refused-header:destination key)))
     |+header-refusal:destination
   =/  =header-list:http
     %+  turn  headers
@@ -131,7 +131,7 @@
     (slaw %ud p.u.redirects)
   ?~  count  bad
   ?:  (gth u.count 20)  bad
-  ?:  &(!fake (gth u.count 0))  |+redirect-refusal:destination
+  ?:  (gth u.count 0)  |+redirect-refusal:destination
   =/  =request:http  [verb p.u.url header-list data]
   :-  %&
   :*  %pass

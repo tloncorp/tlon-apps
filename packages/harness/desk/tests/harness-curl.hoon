@@ -16,19 +16,19 @@
   =/  expected=(each card:agent:gall @t)
     &+[%pass /tool-2/s/7/call %arvo %i %request [%'GET' 'http://127.0.0.1/private' ~ ~] [0 0]]
   (expect-eq !>(expected) !>((request '{"url":"http://127.0.0.1/private"}')))
-++  test-curl-explicit-mutation-headers-body-and-redirects
+++  test-curl-explicit-mutation-headers-and-body
   =/  expected=(each card:agent:gall @t)
     :-  %&
     :*  %pass  /tool-2/s/7/call  %arvo  %i  %request
         :*  %'PATCH'  'https://example.com/'  ~[['Authorization' 'Bearer explicit']]
             `(as-octs:mimes:html 'payload')
         ==
-        [2 0]
+        [0 0]
     ==
   %+  expect-eq
     !>(expected)
   !>  %-  request
-      '{"url":"https://example.com/","method":"PATCH","headers":{"Authorization":"Bearer explicit"},"body":"payload","redirects":2}'
+      '{"url":"https://example.com/","method":"PATCH","headers":{"Authorization":"Bearer explicit"},"body":"payload"}'
 ++  test-curl-all-native-methods
   =/  methods=(list @t)  ~['GET' 'HEAD' 'POST' 'PUT' 'PATCH' 'DELETE' 'OPTIONS' 'TRACE' 'CONNECT']
   =/  valid=?

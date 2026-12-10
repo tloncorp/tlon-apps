@@ -595,8 +595,9 @@ every prose claim.
 Script filenames in the table are under `tests-js/`; native and browser tests
 show their own paths.
 
-A fake ship does not apply the destination checks of `curl` and `http_fetch`, so
-the HTTP conformance scripts can reach their local fixture servers.
+A fake ship does not apply the host, scheme and port checks of `curl` and
+`http_fetch`, so the HTTP conformance scripts can reach their local fixture
+servers.
 
 See [sustained operation and recovery](reliability.md) for workload bounds,
 fault coverage, interrupted-run evidence and the separate cold-start/restart

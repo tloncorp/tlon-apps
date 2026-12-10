@@ -80,7 +80,7 @@
       'https://example.com/x?k=a%7fb'
   ==
 ::
-++  test-curl-takes-https-urls-with-public-dns-hosts
+++  test-curl-takes-https-urls-with-dns-hosts
   %+  expect-eq  !>(~)
   !>  %^  curl-misses  |
         :~  'https://example.com'
@@ -98,25 +98,31 @@
             (weld parsed-hosts unparsed-hosts)
         ==
       curl-refusal
-++  test-curl-refuses-a-redirect-budget
+++  test-every-ship-refuses-a-curl-redirect-budget
   ;:  weld
     %+  expect-eq
       !>(|+redirect-refusal:destination)
     !>((curl-call | '{"url":"https://example.com/","redirects":1}'))
   ::
     %+  expect-eq
+      !>(|+redirect-refusal:destination)
+    !>((curl-call & '{"url":"https://example.com/","redirects":1}'))
+  ::
+    %+  expect-eq
       !>((curl-card 'https://example.com/'))
     !>((curl-call | '{"url":"https://example.com/","redirects":0}'))
   ==
-++  test-curl-refuses-the-listed-headers-in-any-case
+++  test-every-ship-refuses-the-listed-curl-headers-in-any-case
   %+  expect-eq
     !>  :~  |+header-refusal:destination
+            |+header-refusal:destination
             |+header-refusal:destination
         ==
   !>  :~  (curl-call | '{"url":"https://example.com/","headers":{"metadata-FLAVOR":"x"}}')
           (curl-call | '{"url":"https://example.com/","headers":{"X-Google-Metadata-REQUEST":"x"}}')
+          (curl-call & '{"url":"https://example.com/","headers":{"Metadata-Flavor":"x"}}')
       ==
-++  test-http-fetch-takes-https-and-http-on-port-80-with-public-dns-hosts
+++  test-http-fetch-takes-https-and-http-on-port-80-with-dns-hosts
   %+  expect-eq  !>(~)
   !>  %^  fetch-misses  |
         :~  'https://example.com'
@@ -126,6 +132,24 @@
             'http://example.com:80/'
         ==
       fetch-card
+::  The parse keeps the top-level label first.
+++  test-both-tools-take-an-xn-top-level-label
+  ;:  weld
+    %+  expect-eq
+      !>((some `host:eyre`[%& ~['xn--p1ai' 'xn--e1afmkfd']]))
+    !>((bind (de-purl:html 'https://xn--e1afmkfd.xn--p1ai/') |=(=purl:eyre r.p.purl)))
+  ::
+    %+  expect-eq  !>(~)
+    !>((curl-misses | ~['https://xn--e1afmkfd.xn--p1ai/'] curl-card))
+  ::
+    %+  expect-eq  !>(~)
+    !>  %^  fetch-misses  |
+          :~  'https://xn--e1afmkfd.xn--p1ai/'
+              'http://xn--e1afmkfd.xn--p1ai/'
+              'http://xn--e1afmkfd.xn--p1ai:80/'
+          ==
+        fetch-card
+  ==
 ++  test-http-fetch-refuses-other-ports-and-hosts
   %+  expect-eq  !>(~)
   !>  %^  fetch-misses  |
@@ -144,18 +168,6 @@
     !>  %^  fetch-misses  &
           ['http://example.com:8443/' parsed-hosts]
         fetch-card
-  ::
-    %+  expect-eq
-      !>  :~  &+[%pass /tool-2/s/7/call %arvo %i %request [%'GET' 'https://example.com/' ~ ~] [1 0]]
-              :-  %&
-              :*  %pass  /tool-2/s/7/call  %arvo  %i  %request
-                  [%'GET' 'https://example.com/' ~[['Metadata-Flavor' 'x']] ~]
-                  [0 0]
-              ==
-          ==
-    !>  :~  (curl-call & '{"url":"https://example.com/","redirects":1}')
-            (curl-call & '{"url":"https://example.com/","headers":{"Metadata-Flavor":"x"}}')
-        ==
   ==
 ::  A fake ship still refuses a URL that does not parse.
 ++  test-a-fake-ship-refuses-urls-that-do-not-parse

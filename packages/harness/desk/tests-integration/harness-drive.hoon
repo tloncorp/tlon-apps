@@ -114,14 +114,14 @@
     ?=([%pass * %arvo %i %request *] card)
   (pure:m completed requests)
 ::
-++  test-a-real-ship-sends-http-tools-only-to-public-hosts
+++  test-a-real-ship-sends-http-tools-only-to-dns-names
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  calls=(list tool-call:h)
     :~  ['local' 'curl' '{"url":"https://printer.local/"}']
         ['plain' 'http_fetch' '{"url":"http://example.com:8443/"}']
-        ['public' 'curl' '{"url":"https://example.com/"}']
+        ['named' 'curl' '{"url":"https://example.com/"}']
     ==
   ;<  [completed=(list [id=@t body=@t]) requests=(list card)]  bind:m
     (http-batch calls |)
@@ -129,13 +129,13 @@
     %+  ex-equal
       !>(completed)
     !>  ^-  (list [id=@t body=@t])
-        :~  ['local' 'error: curl takes an https:// URL whose host is a public DNS name; IP addresses, local or reserved names, and credentials in the URL are not accepted']
-            ['plain' 'error: http_fetch takes an https:// URL, or http:// on port 80, whose host is a public DNS name; IP addresses, local or reserved names, and credentials in the URL are not accepted']
+        :~  ['local' 'error: curl takes an https:// URL whose host is a DNS name; IP addresses, local or reserved names, and credentials in the URL are not accepted']
+            ['plain' 'error: http_fetch takes an https:// URL, or http:// on port 80, whose host is a DNS name; IP addresses, local or reserved names, and credentials in the URL are not accepted']
         ==
   %+  ex-equal
     !>(requests)
   !>  ^-  (list card)
-      :~  :*  %pass  /tool-2/batch/7/public  %arvo  %i  %request
+      :~  :*  %pass  /tool-2/batch/7/named  %arvo  %i  %request
               [%'GET' 'https://example.com/' ~ ~]
               [0 0]
       ==  ==

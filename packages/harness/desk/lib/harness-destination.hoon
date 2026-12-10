@@ -9,10 +9,10 @@
   ^-  @t
   ?-    tool
       %curl
-    'error: curl takes an https:// URL whose host is a public DNS name; IP addresses, local or reserved names, and credentials in the URL are not accepted'
+    'error: curl takes an https:// URL whose host is a DNS name; IP addresses, local or reserved names, and credentials in the URL are not accepted'
   ::
       %http-fetch
-    'error: http_fetch takes an https:// URL, or http:// on port 80, whose host is a public DNS name; IP addresses, local or reserved names, and credentials in the URL are not accepted'
+    'error: http_fetch takes an https:// URL, or http:// on port 80, whose host is a DNS name; IP addresses, local or reserved names, and credentials in the URL are not accepted'
   ==
 ++  control-refusal  'error: the URL\'s path or query holds a control character'
 ++  redirect-refusal  'error: curl does not follow redirects; request the Location URL yourself'
@@ -24,18 +24,18 @@
   |=  [=tool fake=? url=@t]
   ^-  (unit @t)
   =/  parsed  (de-purl:html url)
-  ?.  |(fake (public tool url parsed))  `(refusal tool)
+  ?.  |(fake (named tool url parsed))  `(refusal tool)
   ?~  parsed  ~
   ?:  (control u.parsed)  `control-refusal
   ::  The parse drops a decoded zero byte, so look for its escape instead.
   ?^  (find "%00" (trip url))  `control-refusal
   ~
-::  +public: .url names a public DNS host by a scheme and port .tool takes
+::  +named: .url names a DNS host by a scheme and port .tool takes
 ::
 ::    The parse keeps the host's labels with the top-level label first. The
 ::    authority as written must equal the one the parse writes back.
 ::
-++  public
+++  named
   |=  [=tool url=@t parsed=(unit purl:eyre)]
   ^-  ?
   ?~  parsed  |
@@ -45,7 +45,10 @@
   ?.  (gte (lent labels) 2)  |
   ?.  (levy labels dns-label)  |
   ?~  labels  |
-  ?.  (levy (trip i.labels) |=(c=@t &((gte c 'a') (lte c 'z'))))  |
+  ?.  ?|  (levy (trip i.labels) |=(c=@t &((gte c 'a') (lte c 'z'))))
+          =('xn--' (end [3 4] i.labels))
+      ==
+    |
   ?:  (reserved i.labels)  |
   ?.  ?-  tool
         %curl  p.hart

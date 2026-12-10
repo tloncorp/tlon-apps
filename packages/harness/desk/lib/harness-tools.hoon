@@ -523,7 +523,7 @@
   :_  ~
   %^  fun-json
     'http_fetch'
-    'Read a URL with GET: https://, or http:// on port 80, whose host is a public DNS name. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests.'
+    'Read a URL with GET: https://, or http:// on port 80, whose host is a DNS name. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests.'
   ~[['url' 'the HTTP(S) URL to fetch, up to 8192 bytes']]
 ::
 ++  defs-workspace
