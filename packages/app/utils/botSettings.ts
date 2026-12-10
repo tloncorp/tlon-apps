@@ -30,11 +30,10 @@ export function useOwnBot(currentUserId: string) {
     db.stewardBots.useStorageItem();
   const { value: hostingBotEnabled, isLoading: hostingLoading } =
     db.hostingBotEnabled.useStorageItem();
-  const shipTrustsBot = bots.some((bot) =>
-    api.isBotUserIdForUser(bot, currentUserId)
-  );
   return {
-    hasBot: shipTrustsBot || (isHostedUser && hostingBotEnabled),
+    hasBot:
+      shipHasHostedBot(bots, currentUserId) ||
+      (isHostedUser && hostingBotEnabled),
     isLoading: botsLoading || (isHostedUser && hostingLoading),
   };
 }

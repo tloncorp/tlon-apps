@@ -3,7 +3,6 @@ import {
   type NativeStackScreenProps,
   createNativeStackNavigator,
 } from '@react-navigation/native-stack';
-import { getCurrentUserIsHosted } from '@tloncorp/api';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
@@ -76,7 +75,6 @@ export function BotNavigator({
 }: DrawerScreenProps<RootDrawerParamList, 'BotChat'>) {
   const currentUserId = useCurrentUserId();
   const botDm = useBotDmTab();
-  const isHostedUser = getCurrentUserIsHosted();
   const session = store.useCurrentSession();
   const channelId = botDm.enabled ? botDm.channelId : undefined;
   const sessionReady = session?.phase === 'ready';
@@ -88,10 +86,6 @@ export function BotNavigator({
   }, [channelId]);
 
   useEffect(() => {
-    if (!isHostedUser) {
-      navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
-      return;
-    }
     if (channelId || botDm.isLoading || !sessionReady) {
       return;
     }
@@ -115,14 +109,7 @@ export function BotNavigator({
     return () => {
       cancelled = true;
     };
-  }, [
-    botDm.isLoading,
-    channelId,
-    currentUserId,
-    isHostedUser,
-    navigation,
-    sessionReady,
-  ]);
+  }, [botDm.isLoading, channelId, currentUserId, navigation, sessionReady]);
 
   if (!channelId) {
     return null;
