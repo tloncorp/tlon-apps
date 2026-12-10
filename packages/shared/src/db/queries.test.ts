@@ -1587,18 +1587,19 @@ test('getWorkspaceActivityPosts reads the countable posts of joined channels', a
     posts: [
       post('mention', {
         sentAt: refDate + 1,
-        content: [{ inline: ['hi ', { ship: '~zod' }] }],
+        // Stringified, as ingest and sends store content.
+        content: JSON.stringify([{ inline: ['hi ', { ship: '~zod' }] }]),
       }),
       post('everyone', {
         type: 'reply',
         parentId: 'mention',
         sentAt: refDate + 2,
-        content: [{ inline: [{ sect: null }, ' look'] }],
+        content: JSON.stringify([{ inline: [{ sect: null }, ' look'] }]),
       }),
       post('long', {
         sentAt: refDate + 3,
         textContent: 'x'.repeat(300),
-        content: [{ inline: ['x'.repeat(300)] }],
+        content: JSON.stringify([{ inline: ['x'.repeat(300)] }]),
       }),
       post('deleted', { isDeleted: true }),
       post('failed', { deliveryStatus: 'failed' }),

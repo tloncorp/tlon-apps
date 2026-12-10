@@ -7244,10 +7244,19 @@ function workspaceActivityPostsWhere(channelIds: string[], since: number) {
  */
 function mentionsViewerSql(currentUserId: string | null) {
   return currentUserId
-    ? sql<boolean>`(instr(${$posts.content}, ${`"ship":"${currentUserId}"`}) > 0 OR instr(${$posts.content}, '"sect":null') > 0)`.mapWith(
+    ? sql<boolean>`(instr(${$posts.content}, ${asStoredContent(`"ship":"${currentUserId}"`)}) > 0 OR instr(${$posts.content}, ${asStoredContent('"sect":null')}) > 0)`.mapWith(
         Boolean
       )
     : sql<boolean>`0`.mapWith(Boolean);
+}
+
+/**
+ * How `text` appears in a post's stored content. Posts are written with their
+ * story already stringified into a JSON column, so the column holds a JSON
+ * string and the story's quotes are escaped.
+ */
+function asStoredContent(text: string) {
+  return JSON.stringify(text).slice(1, -1);
 }
 
 /**

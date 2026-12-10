@@ -7,7 +7,7 @@ import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { Text } from '@tloncorp/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Platform } from 'react-native';
+import { Keyboard } from 'react-native';
 import { YStack, getTokenValue } from 'tamagui';
 
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
@@ -56,10 +56,6 @@ import {
 } from './groupInvitePreview';
 
 const logger = createDevLogger('ChatListScreen', false);
-
-// Phones search by pulling the list down, as their own lists do; the web
-// keeps the header's search button.
-const pullDownSearch = Platform.OS !== 'web';
 
 // Workspaces always shows the combined DM + group list. The filter is kept as
 // a named constant because analytics and `useFilteredChats` still take a tab.
@@ -400,14 +396,6 @@ export function ChatListScreenView({
     activeTab: COMBINED_CHAT_TAB,
     listFilter,
   });
-  const pullDownSearchModel = useMemo(
-    () => ({
-      query: searchQuery,
-      onQueryChange: setSearchQuery,
-      onPressClear: handlePressClear,
-    }),
-    [handlePressClear, searchQuery]
-  );
   const handleChatListLoad = useCallback(() => {
     if (chats) {
       reportChatListFirstPaint();
@@ -433,8 +421,6 @@ export function ChatListScreenView({
                   icon: 'Search',
                   label: 'Search',
                   onPress: handleSearchInputToggled,
-                  // On a phone the list pulls down to search instead.
-                  visible: !pullDownSearch,
                 },
                 {
                   id: 'add-chat',
@@ -460,37 +446,14 @@ export function ChatListScreenView({
                     activeFilter={listFilter}
                     onPressFilter={handlePressFilter}
                   />
-                  {pullDownSearch ? null : (
-                    <ChatListSearch
-                      query={searchQuery}
-                      onQueryChange={setSearchQuery}
-                      isOpen={showSearchInput}
-                      onPressClear={handlePressClear}
-                      onPressClose={handlePressClose}
-                    />
-                  )}
-                  {pullDownSearch ? (
-                    // Stays mounted through a search that misses, so the field
-                    // in it keeps focus.
-                    <ChatList
-                      data={displayData}
-                      allPinnedChats={resolvedChats.pinned}
-                      onPressItem={onPressChat}
-                      onLoad={handleChatListLoad}
-                      scrollRef={chatListRef}
-                      search={pullDownSearchModel}
-                      emptyContent={
-                        searchQuery !== '' ? (
-                          <SearchResultsEmpty
-                            query={searchQuery}
-                            activeFilter={listFilter}
-                            onPressClear={handlePressClear}
-                            onPressTryAll={handlePressTryAll}
-                          />
-                        ) : undefined
-                      }
-                    />
-                  ) : searchQuery !== '' && !displayData[0]?.data.length ? (
+                  <ChatListSearch
+                    query={searchQuery}
+                    onQueryChange={setSearchQuery}
+                    isOpen={showSearchInput}
+                    onPressClear={handlePressClear}
+                    onPressClose={handlePressClose}
+                  />
+                  {searchQuery !== '' && !displayData[0]?.data.length ? (
                     <SearchResultsEmpty
                       query={searchQuery}
                       activeFilter={listFilter}
