@@ -48,7 +48,7 @@ import { useContactName } from './ContactNameV2';
 import { GroupAvatar } from './GroupAvatar';
 import { HoldMenu } from './HoldMenu';
 import { ListItem } from './ListItem';
-import { ScreenHeader } from './ScreenHeader';
+import { HeaderBackButton } from './ScreenHeader/primitives';
 import SystemNotices from './SystemNotices';
 
 // Narrow enough that the screen's back button stays clear of the panel's edge.
@@ -351,15 +351,18 @@ export function ProjectPanel({
   );
 
   return (
-    <YStack flex={1} backgroundColor="$background">
-      <ScreenHeader backAction={onPressBack} />
+    <YStack flex={1} backgroundColor="$background" paddingTop={insets.top}>
       <YStack marginHorizontal={ROW_EDGE} marginBottom="$xl">
+        {/* Back, then the workspace, in one row the height of a screen
+            header, so they line up with the icons on the screen beneath. */}
         <XStack
-          paddingHorizontal="$l"
-          paddingVertical="$l"
+          height="$4xl"
+          marginBottom="$m"
+          paddingHorizontal="$m"
           alignItems="center"
           gap={10}
         >
+          <HeaderBackButton onPress={onPressBack} />
           <Pressable
             flex={1}
             minWidth={0}
