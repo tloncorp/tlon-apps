@@ -1,0 +1,55 @@
+import UIKit
+
+/// Images in messages: loaded when a row that shows one is drawn, decoded off
+/// the main thread, and kept with their pixel sizes. A post that did not give
+/// an image's size gets it from here once the image has loaded.
+final class MessageImageStore {
+    /// Called on the main thread when an image arrives. `sizeWasUnknown` is true
+    /// when rows laid out before it arrived guessed its size.
+    var onLoad: ((_ src: String, _ sizeWasUnknown: Bool) -> Void)?
+
+    private var images: [String: UIImage] = [:]
+    private var sizes: [String: CGSize] = [:]
+    private var loading: Set<String> = []
+    private var failed: Set<String> = []
+    /// Sources whose size a layout asked for before it was known.
+    private var sizeRequested: Set<String> = []
+
+    /// The image, or nil while it loads; asking starts the load.
+    func image(_ src: String) -> UIImage? {
+        if let image = images[src] { return image }
+        load(src)
+        return nil
+    }
+
+    /// The image's size in pixels, once it has loaded.
+    func pixelSize(_ src: String) -> CGSize? {
+        if let size = sizes[src] { return size }
+        sizeRequested.insert(src)
+        return nil
+    }
+
+    private func load(_ src: String) {
+        guard !loading.contains(src), !failed.contains(src), let url = URL(string: src) else { return }
+        loading.insert(src)
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            let decoded = data.flatMap { UIImage(data: $0) }
+            let prepared = decoded?.preparingForDisplay() ?? decoded
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.loading.remove(src)
+                guard let prepared else {
+                    self.failed.insert(src)
+                    return
+                }
+                self.images[src] = prepared
+                self.sizes[src] = CGSize(
+                    width: prepared.size.width * prepared.scale,
+                    height: prepared.size.height * prepared.scale
+                )
+                let wasUnknown = self.sizeRequested.remove(src) != nil
+                self.onLoad?(src, wasUnknown)
+            }
+        }.resume()
+    }
+}

@@ -120,6 +120,13 @@ final class MessageListCell: UICollectionViewCell {
     }
 
     private var identity: String?
+    /// Images, as layers over the drawn row, because that is how expo-image
+    /// shows them: a CALayer scales the bitmap and rounds its corners, and
+    /// redrawing it through CoreGraphics filters it differently.
+    private var imageLayers: [CALayer] = []
+    private var imageItems: [RowDrawItem] = []
+    private weak var images: MessageImageStore?
+    private var placeholder: UIColor = .secondarySystemBackground
 
     /// `identity` changes whenever the drawing would, so a row that comes back
     /// unchanged after an update is not drawn again.
@@ -128,18 +135,65 @@ final class MessageListCell: UICollectionViewCell {
         offset: CGFloat,
         identity: String,
         background: UIColor,
-        avatars: MessageAvatarStore
+        avatars: MessageAvatarStore,
+        images: MessageImageStore,
+        placeholder: UIColor
     ) {
         let identity = "\(identity):\(offset)"
         guard identity != self.identity else { return }
         self.identity = identity
+        self.images = images
+        self.placeholder = placeholder
         rowView.backgroundColor = background
         rowView.avatars = avatars
-        rowView.items = layout.drawItems(offset: offset, scale: UIScreen.main.scale)
+        let items = layout.drawItems(offset: offset, scale: UIScreen.main.scale)
+        rowView.items = items.filter { !$0.isImage }
+        imageItems = items.filter(\.isImage)
+        updateImageLayers()
     }
 
-    /// Avatars change when an image arrives.
+    /// An avatar or an image arrived.
     func redraw() {
         rowView.setNeedsDisplay()
+        updateImageLayers()
+    }
+
+    private func updateImageLayers() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        while imageLayers.count < imageItems.count {
+            let layer = CALayer()
+            layer.masksToBounds = true
+            layer.contentsGravity = .resizeAspect
+            contentView.layer.addSublayer(layer)
+            imageLayers.append(layer)
+        }
+        for (index, layer) in imageLayers.enumerated() {
+            guard index < imageItems.count, case let .image(src, radius) = imageItems[index].content else {
+                layer.isHidden = true
+                continue
+            }
+            let item = imageItems[index]
+            layer.isHidden = false
+            layer.frame = item.frame
+            layer.cornerRadius = min(radius, item.frame.width / 2, item.frame.height / 2)
+            if let image = images?.image(src) {
+                layer.contents = image.cgImage
+                layer.contentsScale = image.scale
+                layer.backgroundColor = nil
+            } else {
+                // Filled while it loads, so it reads as an image on its way.
+                layer.contents = nil
+                layer.backgroundColor = placeholder.cgColor
+            }
+        }
+    }
+}
+
+extension RowDrawItem {
+    var isImage: Bool {
+        if case .image = content { return true }
+        return false
     }
 }

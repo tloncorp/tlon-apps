@@ -25,6 +25,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private let collectionView: UICollectionView
     private let measurer = MessageRowMeasurer()
     private let avatars = MessageAvatarStore()
+    private let images = MessageImageStore()
     private var pendingStyle: MessageListStyle?
 
     private var rows: [MessageRow] = []
@@ -62,6 +63,18 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.register(MessageListCell.self, forCellWithReuseIdentifier: MessageListCell.reuseIdentifier)
+        measurer.images = images
+        images.onLoad = { [weak self] src, sizeWasUnknown in
+            guard let self else { return }
+            if sizeWasUnknown {
+                // Rows that guessed its size are laid out again, keeping the
+                // reader's place.
+                measurer.imageSizeArrived(src)
+                update(reason: "images") {}
+            } else {
+                collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.redraw() }
+            }
+        }
         avatars.onChange = { [weak self] in
             self?.collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.redraw() }
         }
@@ -172,7 +185,8 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
         let width = bounds.width
         var timings: [String: Double] = [:]
-        if width != measuredWidth || layouts.count != rows.count || reason == "rows" {
+        measurer.windowSize = window?.bounds.size ?? UIScreen.main.bounds.size
+        if width != measuredWidth || layouts.count != rows.count || reason == "rows" || reason == "images" {
             measuredWidth = width
             var mark = CACurrentMediaTime()
             indexByKey = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($1.key, $0) })
@@ -453,9 +467,12 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         cell.configure(
             layouts[indexPath.item],
             offset: layout.offset(at: indexPath.item),
-            identity: "\(row.key):\(row.hash):\(measuredWidth):\(themeGeneration)",
+            // A row laid out again (an image's size arrived) is a new layout.
+            identity: "\(row.key):\(ObjectIdentifier(layouts[indexPath.item].root)):\(themeGeneration)",
             background: theme.background,
-            avatars: avatars
+            avatars: avatars,
+            images: images,
+            placeholder: theme.secondaryBackground
         )
         return cell
     }

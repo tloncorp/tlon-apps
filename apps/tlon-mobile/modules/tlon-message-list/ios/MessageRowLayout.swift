@@ -13,6 +13,7 @@ final class RowNode {
         case box(fill: UIColor?, radius: CGFloat, border: UIColor? = nil, borderWidth: CGFloat = 0, clips: Bool = false)
         case bottomBorder(UIColor)
         case avatar(authorId: String, radius: CGFloat, small: Bool = false)
+        case image(src: String, radius: CGFloat)
         /// A border drawn inside the frame, as a View's borderWidth is.
         case ring(UIColor, width: CGFloat, radius: CGFloat)
         case icon(MessageIcon, UIColor)
@@ -80,11 +81,31 @@ final class MessageRowMeasurer {
     private(set) var misses = 0
     let scale = UIScreen.main.scale
 
+    var images: MessageImageStore?
+    /// The window's size: an image may take up to a share of its height.
+    var windowSize: CGSize = UIScreen.main.bounds.size {
+        didSet {
+            if windowSize != oldValue { cache.removeAll() }
+        }
+    }
+
+    /// Rows laid out with a guessed image size, by image source.
+    private var rowsAwaitingImage: [String: Set<String>] = [:]
+    private var measuringKey = ""
+
+    /// Lays out again the rows that guessed this image's size.
+    func imageSizeArrived(_ src: String) {
+        for key in rowsAwaitingImage.removeValue(forKey: src) ?? [] {
+            cache.removeValue(forKey: key)
+        }
+    }
+
     func layout(for row: MessageRow, width: CGFloat) -> MessageRowLayout {
         if let entry = cache[row.key], entry.hash == row.hash, entry.width == width {
             return entry.layout
         }
         misses += 1
+        measuringKey = row.key
         let layout = measure(row, width: width)
         cache[row.key] = CacheEntry(hash: row.hash, width: width, layout: layout)
         return layout
@@ -464,6 +485,59 @@ final class MessageRowMeasurer {
                 height: space.l * 2 + trimmedHeight(text, style.body),
                 children: [content]
             )
+        case "header":
+            // HeaderText: bold at the level's size, with the font's own line
+            // height and no trimming.
+            let size: CGFloat = [24, 20, 16, 14, 12, 10][max(0, min(5, (block.level ?? 1) - 1))]
+            let text = RNText(
+                attributedText(block.runs ?? [], style: style, base: .header(size: size)),
+                maxWidth: innerWidth,
+                scale: scale
+            )
+            content = RowNode(y: space.l, width: innerWidth, height: text.size.height, content: .text(text))
+            return RowNode(width: width, height: space.l * 2 + text.size.height, children: [content])
+        case "blockquote":
+            // BlockquoteBlock: a 2pt border just left of a $l indent, the quote
+            // in $tertiaryText.
+            let text = RNText(
+                attributedText(block.runs ?? [], style: style, base: .body(color: theme.tertiaryText)),
+                maxWidth: max(0, innerWidth - space.l),
+                scale: scale
+            )
+            let height = trimmedHeight(text, style.body)
+            let quote = trimmed(text, style: style.body, x: space.l, y: 0)
+            quote.width = max(0, innerWidth - space.l)
+            content = RowNode(
+                y: space.l,
+                width: innerWidth,
+                height: height,
+                children: [
+                    RowNode(x: -2, width: 2, height: height, content: .box(fill: theme.border, radius: 1)),
+                    quote,
+                ]
+            )
+            return RowNode(width: width, height: space.l * 2 + height, children: [content])
+        case "list":
+            content = block.list.map { listNode($0, width: innerWidth, indentChildren: false, style: style) }
+                ?? placeholder("List", width: innerWidth, style: style)
+        case "rule":
+            content = RowNode(width: innerWidth, height: 1, content: .bottomBorder(theme.border))
+        case "bigEmoji":
+            let text = RNText(
+                NSAttributedString(string: block.text ?? "", attributes: style.emojiL.attributes(color: theme.primaryText)),
+                maxWidth: innerWidth,
+                scale: scale
+            )
+            content = trimmed(text, style: style.emojiL, x: 0, y: 0)
+            content.width = innerWidth
+            content.y = space.l - style.emojiL.trimTop
+            return RowNode(
+                width: width,
+                height: space.l * 2 + trimmedHeight(text, style.emojiL),
+                children: [content]
+            )
+        case "image":
+            content = imageNode(block, columnWidth: innerWidth, style: style)
         case "code":
             content = codeBlock(block.runs ?? [], width: min(innerWidth, style.refMaxWidth), style: style)
         default:
@@ -471,6 +545,79 @@ final class MessageRowMeasurer {
         }
         content.y = space.l
         return RowNode(width: width, height: space.l * 2 + content.height, children: [content])
+    }
+
+    /// ImageBlock in a conversation: as wide as the column but no wider than
+    /// the image's own pixels, at its ratio (4:3 until an image with no stated
+    /// size loads), narrowed when it would be taller than the window's cap
+    /// (imageSizing.ts).
+    private func imageNode(_ block: MessageRow.Block, columnWidth: CGFloat, style: MessageListStyle) -> RowNode {
+        let src = block.src ?? ""
+        var pixels: CGSize?
+        if let width = block.width, let height = block.height, width > 0, height > 0 {
+            pixels = CGSize(width: width, height: height)
+        } else if let loaded = images?.pixelSize(src) {
+            pixels = loaded
+        } else {
+            rowsAwaitingImage[src, default: []].insert(measuringKey)
+        }
+        let aspect = pixels.map { $0.width / $0.height } ?? 4 / 3
+        var width = min(columnWidth, pixels?.width ?? columnWidth)
+        let maxHeight = windowSize.height * style.imageMaxWindowHeightFraction
+        if let pixels, maxHeight > 0, min(windowSize.width, pixels.width) / aspect > maxHeight {
+            width = min(columnWidth, maxHeight * aspect, pixels.width)
+        }
+        return RowNode(
+            width: width,
+            height: width / aspect,
+            content: .image(src: src, radius: style.radius.s)
+        )
+    }
+
+    /// ListNode: the level's own line, then a row per item: its marker, $m,
+    /// and the item's own level. Untrimmed body text throughout.
+    private func listNode(
+        _ list: MessageRow.List,
+        width: CGFloat,
+        indentChildren: Bool,
+        style: MessageListStyle
+    ) -> RowNode {
+        let space = style.space
+        var children: [RowNode] = []
+        var y: CGFloat = 0
+        if let runs = list.runs {
+            let text = RNText(attributedText(runs, style: style), maxWidth: width, scale: scale)
+            children.append(RowNode(width: width, height: text.size.height, content: .text(text)))
+            y = text.size.height
+        }
+        for item in list.items {
+            let indent = indentChildren ? space.xl : 0
+            var rowChildren: [RowNode] = []
+            var x = indent
+            var height: CGFloat = 0
+            if let marker = item.marker {
+                let text = RNText(
+                    NSAttributedString(string: marker, attributes: style.body.attributes(color: theme.primaryText)),
+                    maxWidth: width,
+                    scale: scale
+                )
+                rowChildren.append(RowNode(x: x, width: text.size.width, height: text.size.height, content: .text(text)))
+                x += text.size.width + space.m
+                height = text.size.height
+            }
+            let sublist = listNode(
+                item.list,
+                width: max(0, width - x),
+                indentChildren: item.marker == nil,
+                style: style
+            )
+            sublist.x = x
+            rowChildren.append(sublist)
+            height = max(height, sublist.height)
+            children.append(RowNode(y: y, width: width, height: height, children: rowChildren))
+            y += height
+        }
+        return RowNode(width: width, height: y, children: children)
     }
 
     /// CodeBlock: a bordered frame with a "Code" / "Copy" header, and the code
@@ -628,7 +775,16 @@ final class MessageRowMeasurer {
 
     /// InlineRenderer's styles: bold, italic, strikethrough, CodeText, links
     /// and MentionText.
-    private func attributedText(_ runs: [MessageRow.Run], style: MessageListStyle) -> NSAttributedString {
+    private enum TextBase {
+        case body(color: UIColor?)
+        case header(size: CGFloat)
+    }
+
+    private func attributedText(
+        _ runs: [MessageRow.Run],
+        style: MessageListStyle,
+        base: TextBase = .body(color: nil)
+    ) -> NSAttributedString {
         let result = NSMutableAttributedString()
         for run in runs {
             var attributes: [NSAttributedString.Key: Any]
@@ -636,11 +792,21 @@ final class MessageRowMeasurer {
                 attributes = style.monoM.attributes(color: theme.primaryText)
                 attributes[.backgroundColor] = theme.secondaryBackground
             } else {
-                attributes = style.body.attributes(
-                    color: theme.primaryText,
-                    weight: run.bold == true ? .bold : nil,
-                    italic: run.italic == true
-                )
+                switch base {
+                case let .body(color):
+                    attributes = style.body.attributes(
+                        color: run.quiet == true ? theme.tertiaryText : color ?? theme.primaryText,
+                        weight: run.bold == true ? .bold : nil,
+                        italic: run.italic == true
+                    )
+                case let .header(size):
+                    // Only a size, a weight and a colour: no line height or
+                    // letter spacing.
+                    attributes = [
+                        .font: RNFont.font(family: nil, size: size, weight: .bold, italic: run.italic == true),
+                        .foregroundColor: run.quiet == true ? theme.tertiaryText : theme.primaryText,
+                    ]
+                }
             }
             if run.strike == true {
                 attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
@@ -819,6 +985,9 @@ final class MessageRowView: UIView {
             context.setLineWidth(width)
             context.setStrokeColor(color.cgColor)
             context.strokePath()
+        case .image:
+            // Shown as layers by MessageListCell.
+            break
         case let .icon(icon, color):
             icon.draw(in: frame, color: color, context: context)
         }

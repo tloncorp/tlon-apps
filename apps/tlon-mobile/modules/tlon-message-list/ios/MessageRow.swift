@@ -41,12 +41,31 @@ struct MessageRow: Decodable {
         let mention: String?
         /// Syntax colour, for code runs.
         let color: String?
+        /// In $tertiaryText.
+        let quiet: Bool?
+    }
+
+    /// A list level: its own line, then its items.
+    final class List: Decodable {
+        struct Item: Decodable {
+            let marker: String?
+            let list: List
+        }
+
+        let runs: [Run]?
+        let items: [Item]
     }
 
     struct Block: Decodable {
         let type: String
         let runs: [Run]?
         let label: String?
+        let level: Int?
+        let text: String?
+        let list: List?
+        let src: String?
+        let width: CGFloat?
+        let height: CGFloat?
     }
 
     let key: String
@@ -107,6 +126,7 @@ struct MessageListStyle: Decodable {
     let labelM: TextStyle
     let label2xl: TextStyle
     let monoM: TextStyle
+    let emojiL: TextStyle
     let space: Space
     let radius: Radius
     let avatarSize: CGFloat
@@ -117,6 +137,7 @@ struct MessageListStyle: Decodable {
     let buttonHeight: CGFloat
     let iconSize: CGFloat
     let refMaxWidth: CGFloat
+    let imageMaxWindowHeightFraction: CGFloat
 }
 
 /// Colours named as in the Tamagui theme.
