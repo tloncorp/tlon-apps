@@ -111,12 +111,13 @@ describe.each([
     act(() => {
       renderer = create(render());
     });
-    const sendButton = renderer.root.findByType('Button' as never);
+    const buttonType = platform === 'web' ? 'button' : ('Button' as never);
+    const sendButton = renderer.root.findByType(buttonType);
     const draft = renderer.root.findByType('input');
     for (const floating of [false, true, false]) {
       state.floating = floating;
       act(() => renderer.update(render()));
-      expect(renderer.root.findByType('Button' as never)).toBe(sendButton);
+      expect(renderer.root.findByType(buttonType)).toBe(sendButton);
       expect(renderer.root.findByType('input')).toBe(draft);
       expect(draft.props.value).toBe('Keep this draft');
       expect(inputMounts).toBe(1);
@@ -132,7 +133,12 @@ describe.each([
         ).toHaveLength(0);
       }
     }
-    act(() => sendButton.props.onPress());
+    if (platform === 'web') {
+      expect(sendButton.props['aria-label']).toBe('Send message');
+      act(() => sendButton.props.onClick());
+    } else {
+      act(() => sendButton.props.onPress());
+    }
     expect(state.send).toHaveBeenCalledOnce();
   });
 
@@ -141,8 +147,14 @@ describe.each([
       renderer = create(render(true));
     });
     expect(renderer.root.findAllByType('Button' as never)).toHaveLength(0);
-    const button = renderer.root.findByType('FloatingActionButton' as never);
-    act(() => button.props.onPress());
+    const visual = renderer.root.findByType('FloatingActionButton' as never);
+    if (platform === 'web') {
+      const button = renderer.root.findByType('button');
+      expect(button.props['aria-label']).toBe('Send message');
+      act(() => button.props.onClick());
+    } else {
+      act(() => visual.props.onPress());
+    }
     expect(state.send).toHaveBeenCalledOnce();
   });
 });

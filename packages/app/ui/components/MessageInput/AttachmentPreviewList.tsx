@@ -9,6 +9,7 @@ import { ScrollView, Spinner, View, XStack, YStack } from 'tamagui';
 
 import { useAttachmentContext } from '../../contexts/attachment';
 import { ContentReferenceLoader } from '../ContentReference';
+import { ComposerAction } from './ComposerAction';
 
 const logger = createDevLogger('AttachmentPreviewList', false);
 
@@ -339,24 +340,21 @@ const RemoveAttachmentButton = ({
     removeAttachment(attachment);
   }, [removeAttachment, attachment]);
   return (
-    <Pressable
-      accessible
-      accessibilityLabel="Remove attachment"
-      accessibilityRole="button"
-      width="$xl"
-      height="$xl"
-      borderColor="$border"
-      backgroundColor={'$background'}
-      alignItems="center"
-      justifyContent="center"
-      borderRadius="$xs"
-      position="absolute"
-      top="$s"
-      right="$s"
-      onPress={handlePress}
-    >
-      <Icon size="$s" type="Close" />
-    </Pressable>
+    <View position="absolute" top="$s" right="$s">
+      <ComposerAction label="Remove attachment" onPress={handlePress}>
+        <Pressable
+          width="$xl"
+          height="$xl"
+          borderColor="$border"
+          backgroundColor={'$background'}
+          alignItems="center"
+          justifyContent="center"
+          borderRadius="$xs"
+        >
+          <Icon size="$s" type="Close" />
+        </Pressable>
+      </ComposerAction>
+    </View>
   );
 };
 

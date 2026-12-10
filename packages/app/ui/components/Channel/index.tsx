@@ -683,7 +683,7 @@ export function Channel({
     [onPressRef, posts, channel]
   );
 
-  const { clearAttachments } = useAttachmentContext();
+  const { clearAttachments, preparingEdit } = useAttachmentContext();
 
   const handleImageDrop = useCallback(
     async (uploadIntents: Attachment.UploadIntent[]) => {
@@ -1262,7 +1262,7 @@ export function Channel({
 
                               {readOnlyNoticeType ? (
                                 <ReadOnlyNotice type={readOnlyNoticeType} />
-                              ) : draftInputType ? (
+                              ) : draftInputType && !preparingEdit ? (
                                 <DraftInputView
                                   draftInputContext={draftInputContext}
                                   type={draftInputType}

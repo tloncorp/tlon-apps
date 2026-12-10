@@ -119,12 +119,14 @@ export const GroupChannelsScreenView = React.memo(
 
     const listSectionTitleColor = getVariableValue(useTheme().secondaryText);
     const isWindowNarrow = useIsWindowNarrow();
+    const hasChannels =
+      (group?.channels?.length ?? 0) > 0 || unjoinedChannels.length > 0;
     const screenScrollProps = useScreenScrollProps({
-      enabled: (group?.channels?.length ?? 0) > 0,
+      enabled: hasChannels,
     });
 
     const listItems: ChannelListData[] = useMemo(() => {
-      if (!group || !group.channels || group.channels.length === 0) {
+      if (!group?.channels) {
         return [];
       }
 
@@ -287,17 +289,15 @@ export const GroupChannelsScreenView = React.memo(
           ]}
           placement="navigation"
         />
-        {isPersonalGroup &&
-          group &&
-          (!group.channels || group.channels.length === 0) && (
-            <WayfindingNotice.GroupChannels group={group} />
-          )}
+        {isPersonalGroup && group && !hasChannels && (
+          <WayfindingNotice.GroupChannels group={group} />
+        )}
         {group && group.joinStatus === 'joining' ? (
           // Show loading spinner while group is syncing
           <YStack flex={1} justifyContent="center" alignItems="center">
             <LoadingSpinner />
           </YStack>
-        ) : group && group.channels && group.channels.length > 0 ? (
+        ) : group?.channels && hasChannels ? (
           <YStack flex={1} minHeight={0}>
             <FlashList
               data={listItems}
