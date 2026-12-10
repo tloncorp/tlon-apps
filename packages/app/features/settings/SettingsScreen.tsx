@@ -19,10 +19,7 @@ import { SettingsScreenView, View, openTlonWebApp } from '../../ui';
 import { PersonalInviteSheet } from '../../ui/components/PersonalInviteSheet';
 import ProfileStatusSheet from '../../ui/components/ProfileStatusSheet';
 import { useSettingsListSurfaces } from '../../ui/components/SettingsList';
-import {
-  openExternalBotSettings,
-  useShipHasHostedBot,
-} from '../../utils/botSettings';
+import { openExternalBotSettings, useOwnBot } from '../../utils/botSettings';
 import {
   BotSettingsApplyBar,
   BotSettingsNavigate,
@@ -40,14 +37,9 @@ export default function SettingsScreen() {
   const handleLogout = useHandleLogout({ resetDb });
   const currentUserId = useCurrentUserId();
   const hasHostedAuth = useHasHostedAuth();
-  const hostingBotEnabled = db.hostingBotEnabled.useValue();
-  const isHostedUser = getCurrentUserIsHosted();
   const hostingSession = useHostingSession();
-  const shipHasHostedBot = useShipHasHostedBot(currentUserId);
-  const botEnabled =
-    Platform.OS === 'web'
-      ? isHostedUser && shipHasHostedBot
-      : isHostedUser && hostingBotEnabled;
+  const isHostedUser = getCurrentUserIsHosted();
+  const { hasBot: botEnabled } = useOwnBot(currentUserId);
   // Web has no inline bot settings — its row opens the hosted page instead. And
   // the bot queries retry on an interval until they succeed, so mounting them
   // without a usable hosting session would poll forever rather than surface
