@@ -1141,7 +1141,7 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
 `/owner-listen <nest|all> [on|off]` reads and sets
 [owner-listen](#authority-and-conversation-scope): the switch, with `all`, or
 the owner's choice for one channel, with its nest written as
-`chat/~host/name`. The target
+`chat/~host/name`, `diary/~host/name` or `heap/~host/name`. The target
 always comes first and the action second, one space apart; this is not
 OpenClaw's grammar, whose `/owner-listen on all`, `list` and `status` forms it
 does not read. `all`, `on` and `off` are read in any case. It is read and
