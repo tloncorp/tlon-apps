@@ -141,14 +141,14 @@ test('an edit that keeps the length still updates the preview', async () => {
 test('an edit that keeps the length still moves a mention', async () => {
   const { post, load } = await setupWorkspace();
   const edited = post(0, since + MIN, {
-    content: [{ inline: [{ ship: '~nec' }] }],
+    content: JSON.stringify([{ inline: [{ ship: '~nec' }] }]),
   });
   await db.insertChannelPosts({ posts: [edited] });
   expect((await load())[0].isMention).toBe(false);
 
   await db.updatePost({
     id: edited.id,
-    content: [{ inline: [{ ship: me }] }],
+    content: JSON.stringify([{ inline: [{ ship: me }] }]),
   });
   expect((await load())[0].isMention).toBe(true);
 });
