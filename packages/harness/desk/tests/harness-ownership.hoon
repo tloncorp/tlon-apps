@@ -114,8 +114,8 @@
       (expect-eq !>([`%tlon ~ `~nec]) !>((provenance ~[hand peer])))
   ==
 ::  With the real ownership gate, the owner rule hears a sibling moon as the
-::  speaker only while sibling moons count as owners. The explicit owner is
-::  heard whoever hosts the channel. Every ship here has ~nec as its sponsor.
+::  speaker, and treats a channel it hosts as the owner's, only while sibling
+::  moons count as owners. Every ship here has ~nec as its sponsor.
 ::
 ++  heard-as
   |=  [siblings=? speaker=@p host=@p]
@@ -141,22 +141,23 @@
   =/  sibling=@p  `@p`0x2.0000.0000
   %-  expect
   !>  ?&  (heard-as & sibling ~nec)  !(heard-as | sibling ~nec)
-          (heard-as & ~nec sibling)  (heard-as | ~nec sibling)
+          (heard-as & ~nec sibling)  !(heard-as | ~nec sibling)
       ==
-::  A sibling moon counts as the owner only while sibling moons count as
-::  owners: it is then heard unmentioned in an %off channel, and the switch
-::  makes it need a mention as the owner would. The switch or a mute makes
-::  the owner need a mention in a channel a sibling hosts.
+::  Under the switch and the owner's choice a sibling moon still counts as
+::  the owner and as the owner's host only while sibling moons count as
+::  owners: it is the one ship heard unmentioned in an %off channel the
+::  owner hosts, and the switch or a choice of off makes it need a mention
+::  as the owner would.
 ::
-++  test-a-sibling-moon-follows-the-switch-the-mute-and-off-as-the-owner
+++  test-a-sibling-moon-follows-the-switch-a-choice-and-off-as-the-owner
   =/  sibling=@p  `@p`0x2.0000.0000
   =/  off  |=(=policy:t policy(channels (my ~[[[%chat ~nec %test] [%off |]]])))
   =/  switched  |=(=policy:t policy(owner-listen |))
-  =/  muted  |=(=policy:t policy(muted (silt ~[[%chat sibling %test]])))
+  =/  unheard  |=(=policy:t policy(heard (my ~[[[%chat sibling %test] |]])))
   %-  expect
   !>  ?&  (heard-under & sibling ~nec off)  !(heard-under | sibling ~nec off)
           !(heard-under & sibling ~nec switched)
           !(heard-under & ~nec sibling switched)
-          !(heard-under & ~nec sibling muted)
+          !(heard-under & ~nec sibling unheard)
       ==
 --

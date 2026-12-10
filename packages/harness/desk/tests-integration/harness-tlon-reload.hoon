@@ -1,6 +1,6 @@
 ::  Opt-in: -test /=harness=/tests-integration/harness-tlon-reload
 ::  Keep full-agent construction out of the default 2 GB loom unit suite.
-/-  t=harness-tlon, hh=harness-hand, dv=channels-ver
+/-  t=harness-tlon, hh=harness-hand
 /+  *test-agent, migrate=harness-tlon-migrate
 /=  adapter  /app/harness-tlon
 /=  up  /tests/harness-upgrade
@@ -157,8 +157,8 @@
 ::  send's timeout. The hand is disabled, so no other deadline applies.
 ++  test-reload-keeps-populated-state
   (expect-populated-reload !>(populated-10:up) populated-10:up)
-::  A populated %9 keeps every field, with the switch on and its %off
-::  channel muted.
+::  A populated %9 keeps every field, with the switch on and owner-listen
+::  off in its %off channel.
 ::
 ++  test-version-nine-upgrade-keeps-populated-state
   =/  e  populated-10:up
@@ -309,97 +309,5 @@
   ;<  ~  bind:m  (set-bowl %*(. *bowl our (add parent (bex 32)), src (add parent (bex 32)), now now))
   ;<  ~  bind:m  forbid
   ;<  moon-caz=(list card)  bind:m  (do-load adapter `!>(unowned:up))
-  ;<  ~  bind:m  (ex-equal !>((lien moon-caz |=(c=card =(c boot-card)))) !>(&))
-  ::  on-load of a state from before 10 defers its channel mutes to boot.
-  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
-  ;<  ~  bind:m  forbid
-  ;<  nine-caz=(list card)  bind:m  (do-load adapter `!>(*state-9:migrate))
-  =/  foreign-card=card  [%pass /boot/foreign %arvo %b %wait +(now)]
-  (ex-equal !>((lien nine-caz |=(c=card =(c foreign-card)))) !>(&))
-::  The bot ~zod has joined a channel it hosts, one its owner ~nec hosts and
-::  one ~bus hosts, and holds a stub of ~bus's %stub from a denied first join.
-::  Boot answers %channels' channels, whether %channels and %harness run as
-::  .running says, and %.n to everything else.
-::
-++  joined
-  ^-  v-channels:v10:dv
-  =/  live  *v-channel:v10:dv
-  =.  load.net.live  &
-  %-  my
-  :~  [[%chat ~zod %mine] live]
-      [[%chat ~nec %home] live]
-      [[%chat ~bus %away] live]
-      [[%chat ~bus %stub] *v-channel:v10:dv]
-  ==
-++  boot-scry
-  |=  running=?
-  |=  =path
-  ^-  (unit vase)
-  ?:  ?=([%gu @ ?(%channels %harness) @ %$ ~] path)  `!>(running)
-  ?:  ?=([%gx @ %channels @ %v5 %v-channels %noun ~] path)  `!>(joined)
-  `!>(|)
-++  muted-now
-  =/  m  (mare ,(set nest:dv))
-  ^-  form:m
-  ;<  =vase  bind:m  get-save
-  (pure:m muted.policy:!<(state-10:t vase))
-++  muted-at-boot
-  |=  [=wire saved=(unit vase)]
-  =/  m  (mare ,(set nest:dv))
-  ^-  form:m
-  =/  now=@da  ~2026.9.6
-  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
-  ;<  ~  bind:m  (set-scry-gate (boot-scry &))
-  ;<  *  bind:m  ?~(saved (do-init %harness-tlon adapter) (do-load adapter saved))
-  ;<  *  bind:m  (do-arvo wire [%behn %wake ~])
-  muted-now
-::  An upgrade from before state 10 mutes, at boot, each joined channel that
-::  neither the bot nor an owner hosts, besides the channels whose own rule
-::  kept the owner out. A stub left by a denied join is not muted. A fresh
-::  install and a load of state 10 mute nothing.
-::
-++  test-an-upgrade-mutes-the-channels-another-ship-hosts-and-nothing-else-does
-  %-  eval-mare
-  =/  m  (mare ,~)
-  ^-  form:m
-  =/  old  *state-9:migrate
-  =.  old  old(owner-initialized 1, enabled.policy |, owner.policy `~nec)
-  =.  channels.policy.old  (my ~[[[%chat ~zod %quiet] [%mentions |]]])
-  ;<  upgraded=(set nest:dv)  bind:m  (muted-at-boot /boot/foreign `!>(old))
-  ;<  ~  bind:m
-    (ex-equal !>(upgraded) !>((silt `(list nest:dv)`~[[%chat ~bus %away] [%chat ~zod %quiet]])))
-  ;<  fresh=(set nest:dv)  bind:m  (muted-at-boot /boot ~)
-  ;<  ~  bind:m  (ex-equal !>(fresh) !>(`(set nest:dv)`~))
-  =/  ten  *state-10:t
-  =.  ten  ten(owner-initialized 1, policy [| `~nec ~ %mentions ~ ~ ~ ~ & ~])
-  ;<  loaded=(set nest:dv)  bind:m  (muted-at-boot /boot `!>(ten))
-  (ex-equal !>(loaded) !>(`(set nest:dv)`~))
-::  With %channels not running at the upgrade's boot, the mutes wait a
-::  minute on /boot/mute and are made at the first such wake where it runs.
-::  That wake repeats none of boot: it refreshes no peers.
-::
-++  test-an-upgrade-mutes-once-channels-runs
-  %-  eval-mare
-  =/  m  (mare ,~)
-  ^-  form:m
-  =/  now=@da  ~2026.9.6
-  =/  old  *state-9:migrate
-  =.  old  old(owner-initialized 1, enabled.policy |, owner.policy `~nec)
-  =/  again=card  [%pass /boot/mute %arvo %b %wait (add now ~m1)]
-  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
-  ;<  ~  bind:m  (set-scry-gate (boot-scry |))
-  ;<  *  bind:m  (do-load adapter `!>(old))
-  ;<  boot-caz=(list card)  bind:m  (do-arvo /boot/foreign [%behn %wake ~])
-  ;<  ~  bind:m  (ex-equal !>((lien boot-caz |=(c=card =(c again)))) !>(&))
-  ;<  before=(set nest:dv)  bind:m  muted-now
-  ;<  ~  bind:m  (ex-equal !>(before) !>(`(set nest:dv)`~))
-  ;<  ~  bind:m  (set-scry-gate (boot-scry &))
-  ;<  mute-caz=(list card)  bind:m  (do-arvo /boot/mute [%behn %wake ~])
-  ;<  ~  bind:m
-    %+  ex-equal  !>(|)
-    !>  %+  lien  mute-caz
-        |=  c=card
-        |(=(c again) ?=([%pass [%peer-access *] *] c))
-  ;<  after=(set nest:dv)  bind:m  muted-now
-  (ex-equal !>(after) !>((silt `(list nest:dv)`~[[%chat ~bus %away]])))
+  (ex-equal !>((lien moon-caz |=(c=card =(c boot-card)))) !>(&))
 --

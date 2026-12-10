@@ -2276,8 +2276,8 @@
     %+  ex-equal  !>((turn ~(val by jobs.s) |=(=job:t actor.input.job)))
     !>(`(list @p)`~[~nec])
   (ex-equal !>((kinds s 'permission-denied')) !>(1))
-::  .home-nest, which the owner hosts, has no rule of its own, so the owner
-::  is heard there without a mention: admitted as a turn, with no request or
+::  The owner hosts .home-nest, which has no rule of its own, so the owner is
+::  heard there without a mention: admitted as a turn, with no request or
 ::  card, and the open requests unchanged.
 ::
 ++  home-nest  `nest:dv`[%chat ~nec %home]

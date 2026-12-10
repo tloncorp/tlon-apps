@@ -13,10 +13,11 @@
       channels=(map nest:c channel-rule)
       dm-grants=(set @p)
       channel-grants=(map nest:c (set @p))
-      ::  whether an owner is heard without a mention in a channel, and the
-      ::  channels where the owner is not
+      ::  whether an owner is heard without a mention in channels, and the
+      ::  owner's own choice per channel; without one, an owner is heard
+      ::  where the bot or an owner hosts the channel
       owner-listen=$~(& ?)
-      muted=(set nest:c)
+      heard=(map nest:c ?)
   ==
 ::  $place: where a per-place grant applies; ~ is the ship's DM with the bot
 ::

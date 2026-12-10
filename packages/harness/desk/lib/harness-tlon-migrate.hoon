@@ -377,15 +377,6 @@
     trusted.policy  (~(run by trusted.policy.loaded) drop)
     lanes  (~(run by lanes.loaded) |=(=lane lane(tools (drop tools.lane))))
   ==
-::  +upgraded: whether .old is from before state 10, whose upgrade the hand
-::  completes at boot by muting the channels another ship hosts
-::
-++  upgraded
-  |=  old=vase
-  ^-  ?
-  ?>  ?=(^ q.old)
-  !=(%10 -.q.old)
-::
 ++  load-saved
   |=  old=vase
   ^-  state-10
@@ -548,24 +539,22 @@
 ::  The owner stays heard where it was. The owner rule applied only under a
 ::  default of %mentions, and a default of %all hears everyone, so the
 ::  switch is on unless the default is %off. A channel whose own rule is
-::  %mentions or %off, which kept the owner rule out of it, is muted. A rule
-::  written later mutes nothing. The owner rule also applied only where the
-::  bot or an owner hosts the channel; the hand mutes the other channels at
-::  boot, when it can read which it has joined.
+::  %mentions or %off, which kept the owner rule out of it, gets the
+::  owner's choice of off. A rule written later chooses nothing.
 ::
 ++  nine-to-ten
   |=  old=state-9
   ^-  state-10
   =*  saved  policy.old
-  =/  muted=(set nest:c)
-    %-  silt
+  =/  heard=(map nest:c ?)
+    %-  malt
     %+  murn  ~(tap by channels.saved)
     |=  [=nest:c rule=channel-rule]
-    ?:(=(%all response.rule) ~ `nest)
+    ?:(=(%all response.rule) ~ `[nest |])
   =/  =policy
     :*  enabled.saved  owner.saved  trusted.saved  response.saved  allowed.saved
         channels.saved  dm-grants.saved  channel-grants.saved
-        !=(%off response.saved)  muted
+        !=(%off response.saved)  heard
     ==
   [%10 +:old(policy policy)]
 ::

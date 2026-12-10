@@ -179,7 +179,7 @@
   =/  =policy:t
     :*  enabled.saved  owner.saved  trusted.saved  response.saved  allowed.saved
         channels.saved  dm-grants.saved  channel-grants.saved
-        |  (sy ~[[%chat ~bus %general]])
+        |  (my ~[[[%chat ~bus %general] |]])
     ==
   [%10 +:p(policy policy)]
 ::  The hand's last shape before the owner-listen setting.

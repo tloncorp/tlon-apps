@@ -30,12 +30,14 @@
 ++  policy
   ^-  policy:t
   [& `~lux (my ~[[~bud ~[%web]]]) %mentions ~ ~ ~ ~ & ~]
-::  Each snapshot's own owner is its only owner.
+::  The bot is ~zod, and each snapshot's own owner is its only owner.
 ++  owners
   |=  [before=policy:t after=policy:t]
   ^-  owners:c
-  [|=(who=@p =(`who owner.before)) |=(who=@p =(`who owner.after))]
-++  affected  affected:c
+  [~zod |=(who=@p =(`who owner.before)) |=(who=@p =(`who owner.after))]
+++  affected
+  |=  [before=policy:t after=policy:t lane=lane:t]
+  (affected:c (owners before after) before after lane)
 ++  dm
   ^-  lane:t
   [[%dm ~bud ~] 7 ~[%web]]
@@ -163,52 +165,98 @@
     (cat 3 (rap 3 (rsh 3^1 (scot %p ~bud)) '-' 'dm' '-' scope ~) '-stable')
   (expect-eq !>(old) !>((identity:c to)))
 ::  Whether the owner is heard unmentioned in a channel follows the switch
-::  and the channel's mute, whoever hosts it, so changing either is a change
-::  there and nowhere else. A rule of the channel's own with the value it
-::  already had is no change.
+::  and the owner's choice there, and without one whether the bot, the owner
+::  or (as the gate decides) a sibling moon hosts it. Changing either is a
+::  change where it changes that, and nowhere else. A rule of the channel's
+::  own with the value it already had is no change.
 ::
-++  test-the-switch-and-a-mute-change-an-owner-heard-channel-and-a-same-rule-does-not
+++  test-the-switch-and-a-choice-change-an-owner-heard-channel-and-a-same-rule-does-not
   =/  policy  policy
+  =/  sibling=@p  `@p`0x2.0000.0000
+  =/  gate=owners:c
+    =/  owned  |=(who=@p |(=(~lux who) =(sibling who)))
+    [~zod owned owned]
   =/  changed
     |=  [host=@p change=$-(nest:ch policy:t)]
     =/  nest  [%chat host %test]
     =/  next  (change nest)
     =/  lane=lane:t  [[%channel nest ~] 7 ~[%web]]
-    =/  cut  |=([b=policy:t a=policy:t] (~(has by (channel-cutoffs:c b a ~ ~2026.9.2)) nest))
-    :~  (affected policy next lane)
-        (affected next policy lane)
+    =/  cut  |=([b=policy:t a=policy:t] (~(has by (channel-cutoffs:c gate b a ~ ~2026.9.2)) nest))
+    :~  (affected:c gate policy next lane)
+        (affected:c gate next policy lane)
         (cut policy next)
         (cut next policy)
     ==
-  =/  muted  |=(=nest:ch policy(muted (silt ~[nest])))
+  =/  off  |=(=nest:ch policy(heard (my ~[[nest |]])))
+  =/  on  |=(=nest:ch policy(heard (my ~[[nest &]])))
   =/  ruled  |=(=nest:ch policy(channels (my ~[[nest [%mentions |]]])))
   ::  The switch reaches every channel at once; the adapter moves its
   ::  channel-wide cutoff for it.
   =/  switched  |=(* policy(owner-listen |))
   ;:  weld
-      (expect-eq !>(~[& & & &]) !>((changed ~lux muted)))
-      (expect-eq !>(~[& & & &]) !>((changed ~nec muted)))
+      (expect-eq !>(~[& & & &]) !>((changed ~lux off)))
+      (expect-eq !>(~[& & & &]) !>((changed ~zod off)))
+      (expect-eq !>(~[& & & &]) !>((changed sibling off)))
+      (expect-eq !>(~[| | | |]) !>((changed ~nec off)))
+      (expect-eq !>(~[| | | |]) !>((changed ~lux on)))
+      (expect-eq !>(~[& & & &]) !>((changed ~nec on)))
       (expect-eq !>(~[& & | |]) !>((changed ~lux switched)))
-      (expect-eq !>(~[& & | |]) !>((changed ~nec switched)))
+      (expect-eq !>(~[& & | |]) !>((changed sibling switched)))
+      (expect-eq !>(~[| | | |]) !>((changed ~nec switched)))
       (expect-eq !>(~[| | | |]) !>((changed ~lux ruled)))
       (expect-eq !>(~[| | | |]) !>((changed ~nec ruled)))
   ==
-::  A channel answering %all, by its rule or the default, admits the owner
-::  by that, so neither the switch nor its mute changes it.
+::  Turning sibling moon owners off or on changes who hosts a sibling moon's
+::  channel. Without a choice there, that changes whether the owner is
+::  heard unmentioned, so it is a change. With the owner's choice it is a
+::  change only in an %off channel, which answers the owner's mention where
+::  the bot or an owner hosts it, and with the choice of on, wherever it
+::  is. It is none in an %off channel another ship hosts.
 ::
-++  test-the-switch-and-a-mute-do-not-change-an-all-channel
+++  test-a-host-change-is-a-change-where-it-changes-what-the-owner-gets
   =/  policy  policy
+  =/  sibling=@p  `@p`0x2.0000.0000
+  =/  without  |=(who=@p =(~lux who))
+  =/  with  |=(who=@p |(=(~lux who) =(sibling who)))
+  =/  changed
+    |=  [host=@p =response:t choice=(unit ?)]
+    =/  nest  [%chat host %test]
+    =/  ruled  policy(channels (my ~[[nest [response |]]]))
+    =?  heard.ruled  ?=(^ choice)  (my ~[[nest u.choice]])
+    =/  lane=lane:t  [[%channel nest ~] 7 ~[%web]]
+    =/  cut
+      |=  =owners:c
+      (~(has by (channel-cutoffs:c owners ruled ruled ~ ~2026.9.2)) nest)
+    :~  (affected:c [~zod with without] ruled ruled lane)
+        (affected:c [~zod without with] ruled ruled lane)
+        (cut [~zod with without])
+        (cut [~zod without with])
+    ==
+  ;:  weld
+      (expect-eq !>(~[& & & &]) !>((changed sibling %mentions ~)))
+      (expect-eq !>(~[& & & &]) !>((changed sibling %off `|)))
+      (expect-eq !>(~[| | | |]) !>((changed sibling %off `&)))
+      (expect-eq !>(~[| | | |]) !>((changed sibling %mentions `|)))
+      (expect-eq !>(~[| | | |]) !>((changed sibling %mentions `&)))
+      (expect-eq !>(~[| | | |]) !>((changed ~nec %off ~)))
+  ==
+::  A channel answering %all, by its rule or the default, admits the owner
+::  by that, so neither the switch nor the owner's choice there changes it.
+::
+++  test-the-switch-and-a-choice-do-not-change-an-all-channel
+  =/  policy  policy
+  =/  gate  (owners policy policy)
   =/  nest  [%chat ~lux %test]
   =/  lane=lane:t  [[%channel nest ~] 7 ~[%web]]
   =/  ruled  policy(channels (my ~[[nest [%all |]]]))
   =/  open  policy(response %all)
-  =/  cut  |=([b=policy:t a=policy:t] (~(has by (channel-cutoffs:c b a ~ ~2026.9.2)) nest))
+  =/  cut  |=([b=policy:t a=policy:t] (~(has by (channel-cutoffs:c gate b a ~ ~2026.9.2)) nest))
   %-  expect  !>
   %+  levy  `(list policy:t)`~[ruled open]
   |=  base=policy:t
-  ?&  !(affected base base(owner-listen |) lane)
-      !(affected base base(muted (silt ~[nest])) lane)
-      !(cut base base(muted (silt ~[nest])))
+  ?&  !(affected:c gate base base(owner-listen |) lane)
+      !(affected:c gate base base(heard (my ~[[nest |]])) lane)
+      !(cut base base(heard (my ~[[nest |]])))
   ==
 ++  test-no-owner-rule-change-for-inherited-all-unchanged-saves-or-other-channels
   =/  nest  [%chat ~lux %test]
@@ -217,12 +265,13 @@
   =/  open  policy(response %all)
   =/  ruled  policy(channels (my ~[[nest [%mentions |]]]))
   =/  elsewhere  policy(channels (my ~[[[%chat ~lux %other] [%mentions |]]]))
+  =/  gate  (owners policy policy)
   ;:  weld
-      (expect !>(!(affected open open(channels (my ~[[nest [%all |]]])) lane)))
-      (expect !>(!(affected ruled ruled lane)))
-      (expect !>(!(affected policy policy lane)))
-      (expect !>(!(affected policy elsewhere lane)))
-      (expect !>(!(~(has by (channel-cutoffs:c policy elsewhere ~ ~2026.9.2)) nest)))
+      (expect !>(!(affected:c gate open open(channels (my ~[[nest [%all |]]])) lane)))
+      (expect !>(!(affected:c gate ruled ruled lane)))
+      (expect !>(!(affected:c gate policy policy lane)))
+      (expect !>(!(affected:c gate policy elsewhere lane)))
+      (expect !>(!(~(has by (channel-cutoffs:c gate policy elsewhere ~ ~2026.9.2)) nest)))
   ==
 ::  A per-place grant and a channel's own rule are separate changes: a grant
 ::  for another ship in an owner-heard channel changes neither the channel
@@ -237,10 +286,10 @@
   =/  ruled  granted(channels (my ~[[nest [%mentions &]]]))
   =/  gate  (owners policy policy)
   ;:  weld
-      (expect !>(!(affected policy granted lane)))
-      (expect !>(!(~(has by (channel-cutoffs:c policy granted ~ ~2026.9.2)) nest)))
+      (expect !>(!(affected:c gate policy granted lane)))
+      (expect !>(!(~(has by (channel-cutoffs:c gate policy granted ~ ~2026.9.2)) nest)))
       (expect !>((place-changed:c policy granted gate ~nec `nest)))
-      (expect !>((affected granted ruled lane)))
+      (expect !>((affected:c gate granted ruled lane)))
       (expect !>(!(place-changed:c granted ruled gate ~nec `nest)))
   ==
 --

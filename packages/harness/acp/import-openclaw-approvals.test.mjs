@@ -13,7 +13,9 @@ const bot = '~sampel-sipnup', owner = '~sampel-palnet'
 const lounge = `chat/${bot}/lounge`, garden = `chat/${owner}/garden`, club = 'chat/~marzod/club'
 const changed = 'Permissions changed; reload Tlon settings before saving.'
 
-const policyOf = (policy = {}) => ({ enabled: true, owner, response: 'mentions', allowed: [], channels: [], dmGrants: [], channelGrants: [], trusted: [], ownerListen: true, ownerListenMuted: [], ...policy })
+const policyOf = (policy = {}) => ({ enabled: true, owner, response: 'mentions', allowed: [], channels: [], dmGrants: [], channelGrants: [], trusted: [], ownerListen: true, ownerListenChannels: {}, ...policy })
+// Owner-listen turned off in each of .nests.
+const offIn = (...nests) => Object.fromEntries(nests.map((nest) => [nest, false]))
 // Settings as %settings holds them on a real ship: channelRules is JSON text.
 const settingsOf = ({ channelRules, ...rest } = {}) => ({ ...(channelRules ? { channelRules: JSON.stringify(channelRules) } : {}), ...rest })
 const merged = (settings, { policy, blocked = [], held = [lounge, garden, club] } = {}) =>
@@ -41,31 +43,31 @@ test('an open channel answers everyone at the response it has now', () => {
   assert.deepEqual(ruleOf(merged(open, { policy: { response: 'all' } }), club), rule(club, 'all', true))
 })
 
-test('an owner-listen opt-out mutes the channel as the plugin spelled it after trimming, and writes no rule', () => {
+test('an owner-listen opt-out turns it off in the channel as the plugin spelled it after trimming, and writes no rule', () => {
   const result = merged({ ownerListenDisabledChannels: [` CHAT/${owner.toUpperCase()}/garden `] })
-  assert.deepEqual(result.policy, policyOf({ ownerListenMuted: [garden] }))
+  assert.deepEqual(result.policy, policyOf({ ownerListenChannels: offIn(garden) }))
   assert.equal(itemOf(result, garden, 'owner listen off').kind, 'add')
 })
 
-test('muting keeps every channel the bot already mutes and reports one already muted as already there', () => {
-  const result = merged({ ownerListenDisabledChannels: [lounge, garden] }, { policy: { ownerListenMuted: [club, lounge] } })
-  assert.deepEqual(result.policy.ownerListenMuted, [club, lounge, garden])
+test('an opt-out keeps every choice already saved, reports one already off as already there and turns off one chosen on', () => {
+  const result = merged({ ownerListenDisabledChannels: [lounge, garden] }, { policy: { ownerListenChannels: { [club]: true, [lounge]: false, [garden]: true } } })
+  assert.deepEqual(result.policy.ownerListenChannels, { [club]: true, ...offIn(lounge, garden) })
   assert.deepEqual([lounge, garden].map((nest) => itemOf(result, nest, 'owner listen off').kind), ['already there', 'add'])
 })
 
-test('an opt-out mutes a channel that is off or not joined yet and leaves every channel rule as it is', () => {
+test('an opt-out turns owner-listen off in a channel that is off or not joined yet and leaves every channel rule as it is', () => {
   const absent = `chat/${owner}/elsewhere`
   const channels = [rule(garden, 'off'), rule(club, 'all')]
   const result = merged({ ownerListenDisabledChannels: [garden, club, absent] }, { policy: { channels } })
   assert.deepEqual(result.policy.channels, channels)
-  assert.deepEqual(result.policy.ownerListenMuted, [garden, club, absent])
+  assert.deepEqual(result.policy.ownerListenChannels, offIn(garden, club, absent))
   assert.ok(result.items.every(({ kind }) => kind === 'add'))
 })
 
 test('an opt-out whose channel name the hand cannot read is not carried, and the rest of the import still saves', () => {
   const typed = `chat/${owner}/General`
   const result = merged({ ownerListenDisabledChannels: [typed, garden], dmAllowlist: ['~nec'] })
-  assert.deepEqual(result.policy, policyOf({ ownerListenMuted: [garden], dmGrants: ['~nec'] }))
+  assert.deepEqual(result.policy, policyOf({ ownerListenChannels: offIn(garden), dmGrants: ['~nec'] }))
   assert.deepEqual(itemOf(result, typed, 'owner listen off'), { where: typed, what: 'owner listen off', kind: 'not carried', detail: ': not a channel name; channel names are lowercase' })
 })
 
@@ -81,12 +83,12 @@ test('ownerListenEnabled false turns owner-listen off, and true or absent never 
   }
 })
 
-test('a channel both open and muted gets a rule answering everyone at its response and stays muted, and an off or everyone channel keeps its rule', () => {
+test('a channel both open and opted out gets a rule answering everyone at its response and owner-listen off, and an off or everyone channel keeps its rule', () => {
   const both = { channelRules: { [garden]: { mode: 'open' } }, ownerListenDisabledChannels: [garden] }
   assert.deepEqual(merged(both, { policy: { response: 'all' } }).policy.channels, [rule(garden, 'all', true)])
   assert.deepEqual(merged(both, { policy: { channels: [rule(garden, 'all')] } }).policy.channels, [rule(garden, 'all', true)])
   const mentions = merged(both)
-  assert.deepEqual([mentions.policy.channels, mentions.policy.ownerListenMuted], [[rule(garden, 'mentions', true)], [garden]])
+  assert.deepEqual([mentions.policy.channels, mentions.policy.ownerListenChannels], [[rule(garden, 'mentions', true)], offIn(garden)])
   assert.equal(itemOf(mentions, garden, 'open').detail, ': rule {response: mentions, everyone: true}')
   for (const policy of [{ channels: [rule(garden, 'off')] }, { response: 'off' }, { channels: [rule(garden, 'mentions', true)] }]) {
     const result = merged(both, { policy })
@@ -105,7 +107,7 @@ test('a rule without allowedShips grants nothing and names the defaults it used;
 test('a channel rule applies only under its exact nest, while an opt-out is canonicalized first', () => {
   const spelled = `CHAT/${owner}/garden`
   const result = merged({ channelRules: { [spelled]: { mode: 'open' } }, ownerListenDisabledChannels: [spelled] })
-  assert.deepEqual([result.policy.channels, result.policy.ownerListenMuted], [[], [garden]])
+  assert.deepEqual([result.policy.channels, result.policy.ownerListenChannels], [[], offIn(garden)])
   assert.equal(itemOf(result, spelled, 'open').kind, 'not carried')
 })
 
@@ -198,7 +200,7 @@ function fakeShip(t, { policy = {}, bucket = settingsOf({ dmAllowlist: ['~nec'] 
     if (expectedRevision !== undefined && expectedRevision !== `0v${state.revision}`) throw new Error(changed)
     if (['enabled', 'owner', 'response', 'allowed', 'channels', 'trusted'].some((field) => !(field in next))) throw new Error('Invalid owner, trusted ships or tools')
     if (expectedOwner !== undefined && expectedOwner !== state.policy.owner) throw new Error('Owner changed; reload Tlon settings. Use the ownership endpoint to change administrators.')
-    const kept = ['dmGrants', 'channelGrants', 'ownerListen', 'ownerListenMuted'].map((field) => [field, next[field] ?? state.policy[field]])
+    const kept = ['dmGrants', 'channelGrants', 'ownerListen', 'ownerListenChannels'].map((field) => [field, next[field] ?? state.policy[field]])
     state.policy = { ...next, ...Object.fromEntries(kept) }
     state.revision++
     return status()
@@ -237,7 +239,7 @@ test('the save sends every base field as read, the merged collections, expectedR
     enabled: true, owner, response: 'mentions', allowed: ['~wes'], trusted: [{ ship: '~ten', tools: [{ clay: '/harness/lib' }, 'web'] }],
     channels: [rule(lounge, 'all'), rule(garden, 'mentions', true)], dmGrants: ['~dev', '~nec'],
     channelGrants: [{ channel: lounge, ships: ['~dev'] }, { channel: club, ships: ['~lux', '~nec'] }],
-    ownerListen: true, ownerListenMuted: [], expectedRevision: '0v1', expectedOwner: owner,
+    ownerListen: true, ownerListenChannels: {}, expectedRevision: '0v1', expectedOwner: owner,
   }])
 })
 
@@ -268,7 +270,7 @@ test('a dry run writes nothing, and a second run sends no save', async (t) => {
   assert.match(dry.output, /^Dry run: would import 5, of 5 items\.$/m)
   assert.equal((await ship.importing()).code, 0)
   assert.equal(ship.configures(), 1)
-  assert.deepEqual([ship.state.policy.ownerListen, ship.state.policy.ownerListenMuted], [false, [lounge]])
+  assert.deepEqual([ship.state.policy.ownerListen, ship.state.policy.ownerListenChannels], [false, offIn(lounge)])
   const again = await ship.importing()
   assert.equal(again.code, 0)
   assert.equal(ship.configures(), 1, 'a second run sends no configure call')
@@ -328,11 +330,11 @@ test('a disabled or ownerless hand, or more rules than the hand holds, refuses b
 test('against a desk without the owner-listen setting, its opt-outs are not carried or sent and the rest is imported', async (t) => {
   const ship = fakeShip(t, { bucket: settingsOf({ dmAllowlist: ['~nec'], ownerListenDisabledChannels: [garden], ownerListenEnabled: false }) })
   delete ship.state.policy.ownerListen
-  delete ship.state.policy.ownerListenMuted
+  delete ship.state.policy.ownerListenChannels
   const { code, output } = await ship.importing()
   assert.equal(code, 0)
   assert.equal(ship.configures(), 1)
-  assert.ok(ship.state.configured.every((params) => !('ownerListen' in params) && !('ownerListenMuted' in params)))
+  assert.ok(ship.state.configured.every((params) => !('ownerListen' in params) && !('ownerListenChannels' in params)))
   assert.deepEqual(ship.state.policy.dmGrants, ['~nec'])
   assert.match(output, new RegExp(`^- ${garden} \\| owner listen off \\| not carried: the desk has no owner-listen setting`, 'm'))
   assert.match(output, /^- all channels \| owner listen off \| not carried: the desk has no owner-listen setting/m)

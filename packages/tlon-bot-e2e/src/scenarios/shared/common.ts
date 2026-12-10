@@ -82,13 +82,13 @@ const HARNESS_SKIPS = {
   ownerListenOff:
     'These scenarios set ownerListenEnabled in %settings; the Harness driver has no hook for its ownerListen setting yet (TLON-7127).',
   ownerListenMute:
-    'These scenarios set ownerListenDisabledChannels in %settings; the Harness driver has no hook for its ownerListenMuted setting yet (TLON-7127).',
+    'These scenarios set ownerListenDisabledChannels in %settings; the Harness driver has no hook for its ownerListenChannels setting yet (TLON-7127).',
   ownerListenCommand:
     'These scenarios set and read ownerListenEnabled in %settings; the Harness driver has no hook for its ownerListen setting yet (TLON-7127).',
   migrate:
     'Harness has no /migrate command; diary migration is a tlon tool workflow.',
   threadFollow:
-    'Harness hears the owner unmentioned in every thread of a channel, so it answers the unparticipated-thread control.',
+    'Harness hears the owner unmentioned in every thread of a channel the owner hosts, so it answers the unparticipated-thread control.',
   sse: 'Harness runs on the bot ship and holds no SSE connection to it.',
   nudge: 'Harness sends no nudge or re-engagement messages.',
 };

@@ -76,11 +76,8 @@
       ::  A saved timestamp is not evidence of a surviving Behn subscription.
       ::  Maintenance gets fresh local deadlines, and boot runs on a next-tick
       ::  wake so no peer agent is scried while a desk upgrade is still loading.
-      ::  An upgrade from before the owner-listen setting also mutes, at boot,
-      ::  the channels another ship hosts.
       =/  done  schedule-local:retire-uploads:reset-wake:engine
-      =/  =wire  ?:((upgraded:migration old) /boot/foreign /boot)
-      =.  done  (emit:done [%pass wire %arvo %b %wait +(now.bowl)])
+      =.  done  (emit:done [%pass /boot %arvo %b %wait +(now.bowl)])
       [(flop cards.done) state.done]
     [cards this]
   ++  on-poke
@@ -229,14 +226,9 @@
       =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
       =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
       [cards this]
-    ?:  &(?=([%boot ?(~ [%foreign ~])] wire) ?=([%behn %wake *] sign))
+    ?:  &(?=([%boot ~] wire) ?=([%behn %wake *] sign))
       =.  state  initialize-owner:cor
-      =/  engine  refresh-peers:cor
-      =?  engine  ?=([%boot %foreign ~] wire)  mute-foreign:engine
-      =^  cards  state  abet:boot:engine
-      [cards this]
-    ?:  &(?=([%boot %mute ~] wire) ?=([%behn %wake *] sign))
-      =^  cards  state  abet:mute-foreign:cor
+      =^  cards  state  abet:boot:refresh-peers:cor
       [cards this]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
@@ -267,29 +259,6 @@
   =.  policy  policy(owner explicit.seeded)
   ?~  owner.policy  state
   state(cuts (~(put by cuts) u.owner.policy now.bowl))
-::  +mute-foreign: mute each joined channel that neither the bot nor an
-::  owner hosts
-::
-::    Before the owner-listen setting the owner was heard unmentioned only
-::    in a channel the bot or an owner hosts, so an upgraded bot keeps the
-::    owner unheard in the others. A channel joined later is not muted.
-::    While %channels is not running the mutes wait for it on /boot/mute,
-::    a wake that does nothing else.
-::
-++  mute-foreign
-  ^+  cor
-  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
-    (emit [%pass /boot/mute %arvo %b %wait (add now.bowl ~m1)])
-  =/  joined=v-channels:v10:dv
-    .^(v-channels:v10:dv %gx v-channels:~(. paths [our now]:bowl))
-  =/  foreign=(list nest:dv)
-    %+  skip  ~(tap in ~(key by joined))
-    |=  =nest:dv
-    ?|  !(loaded:membership nest joined)
-        =(our.bowl ship.nest)
-        (actor-owner ship.nest)
-    ==
-  cor(muted.policy (~(gas in muted.policy) foreign))
 ::  +abet: schedule maintenance and return the cards in dispatch order
 ::
 ++  abet
@@ -628,6 +597,8 @@
     `(cat 3 'the bot cannot reply in the DM with ' where)
   ::
       %channel
+    ?.  (lane-open to)
+      `(rap 3 'the bot\'s replies are off in ' where '; turn them on in its Tlon settings' ~)
     ?:  =(`& (mole |.((can-write:~(. directory:permissions bowl) nest.to))))  ~
     `(rap 3 'the bot cannot post in ' where '; add it to the channel with permission to write' ~)
   ==
@@ -2454,7 +2425,7 @@
 ++  place-access
   |=  [who=@p =place:t]
   ^-  ?
-  ?=(^ (destination-grants:p policy who (place-to:p who place) ~ actor-owner))
+  ?=(^ (destination-grants:p our.bowl policy who (place-to:p who place) ~ actor-owner))
 ::  +speaker-cut: an actor's admission cutoff in one place
 ::
 ++  speaker-cut
@@ -2469,7 +2440,7 @@
   =/  owner  (actor-owner who)
   ::  Non-owner channel grants also require current native membership.
   ?:  &(!owner ?=(%channel -.to) !(native-read who nest.to))  ~
-  (destination-grants:p policy who to owner-tools actor-owner)
+  (destination-grants:p our.bowl policy who to owner-tools actor-owner)
 ::  +native-read: whether .who may read .nest by its group's permissions
 ::
 ++  native-read
@@ -2483,9 +2454,23 @@
   ^-  ?
   =/  lane  (~(get by lanes) ?~(job sid sid.u.job))
   ?~  lane  |
-  ?&  enabled.policy
+  ?&  (lane-open to.u.lane)
       (route-ready-for sid job)
       (cron-lane-live-for sid job)
+  ==
+::  Whether a destination may run at all, ready route or not.
+::  An %off channel still runs an owner's turn, a scheduled one included,
+::  where +owner-answered says it answers the owner, as +speaker-grants
+::  decides.
+::
+++  lane-open
+  |=  to=destination:t
+  ^-  ?
+  ?&  enabled.policy
+      ?|  ?=(%dm -.to)
+          !=(%off response:(channel-rule:p policy nest.to))
+          (owner-answered:p our.bowl policy nest.to actor-owner)
+      ==
   ==
 ::  A session's saved tools. A channel's are the owner's Defaults, whoever
 ::  spoke first; each turn's speaker ceiling narrows them. A DM's are its
@@ -2885,7 +2870,8 @@
   =?  lens  !=(owner.updated-policy owner.policy)  *lens-sync:t
   =/  sibling-change  !=(siblings sibling-moon-owners)
   =/  =owners:continuity
-    :-  |=(who=@p (owner:~(. ownership bowl) owner.before sibling-moon-owners who))
+    :+  our.bowl
+      |=(who=@p (owner:~(. ownership bowl) owner.before sibling-moon-owners who))
     |=(who=@p (owner:~(. ownership bowl) owner.updated-policy siblings who))
   ::  A per-place change reaches that speaker in that place alone, and only
   ::  when it changes what admission decides there.
@@ -2900,7 +2886,7 @@
     %-  silt
     %+  murn  ~(tap by lanes)
     |=  [sid=@t lane=lane:t]
-    ?.  ?|  (affected:continuity before updated-policy lane)
+    ?.  ?|  (affected:continuity owners before updated-policy lane)
             &(?=(%dm -.to.lane) (~(has in replaced) [who.to.lane ~]))
             ?&  sibling-change
                 ?=(%dm -.to.lane)
@@ -2916,9 +2902,10 @@
   =.  cuts  (cutoffs:continuity before updated-policy identities speakers cuts now.bowl)
   =.  place-cuts
     (place-cutoffs:continuity before updated-policy owners place-cuts now.bowl)
-  =.  channel-cuts  (channel-cutoffs:continuity before updated-policy channel-cuts now.bowl)
-  ::  A rule-less, unmuted channel is not named in the policy, so a switch
-  ::  change, like a default change, moves the channel-wide cutoff.
+  =.  channel-cuts  (channel-cutoffs:continuity owners before updated-policy channel-cuts now.bowl)
+  ::  A channel with no rule and no owner-listen choice is not named in the
+  ::  policy, so a switch change, like a default change, moves the
+  ::  channel-wide cutoff.
   =?  channel-after
       ?|  !=(response.before response.updated-policy)
           !=(owner-listen.before owner-listen.updated-policy)
@@ -5079,7 +5066,7 @@
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
   ?.  &(?=(^ lane) ?=(^ route))  cor
-  ?.  enabled.policy  cor
+  ?.  (lane-open to.u.lane)  cor
   ?:  &(?=(%dm -.to.u.lane) ?=(~ (speaker-grants who.to.u.lane to.u.lane ~)))  cor
   ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)
     (route-error sid 'Head unavailable; authorization setup will resume on reconnect.')

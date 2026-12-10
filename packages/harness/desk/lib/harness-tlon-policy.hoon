@@ -108,14 +108,14 @@
   ?.  enabled.policy  ~
   ?:((placed policy actor place) `~[%web] ~)
 ::
-::  +destination-grants: what .actor is granted at .to, given who owns the
-::  ship
+::  +destination-grants: what .actor is granted at .to, given the bot .our
+::  and who owns the ship
 ::
-::    An %off channel answers an owner alone; trust and per-place grants
-::    pass nobody else there.
+::    An %off channel answers an owner alone, and only as +owner-answered
+::    says; trust and per-place grants pass nobody else there.
 ::
 ++  destination-grants
-  |=  $:  policy=policy:t  actor=@p  to=destination:t
+  |=  $:  our=@p  policy=policy:t  actor=@p  to=destination:t
           owner-tools=(list tool-grant:h)  owner-test=$-(@p ?)
       ==
   ^-  (unit (list tool-grant:h))
@@ -125,7 +125,7 @@
   ?:  ?=(%dm -.to)  grant
   =/  rule  (channel-rule policy nest.to)
   ?:  =(%off response.rule)
-    ?:(owner grant ~)
+    ?:(&(owner (owner-answered our policy nest.to owner-test)) grant ~)
   ?^  grant  grant
   ?:(everyone.rule `~[%web] ~)
 ::
@@ -195,16 +195,35 @@
   |=  [our=@p now=@da policy=policy:t event=incoming-event:v8:a owner-test=$-(@p ?)]
   ^-  (unit input:t)
   (bind (normalize-heard our now policy event owner-test |=(* |) |=(* `@t`'')) head)
+::  +hosted: whether the bot or an owner hosts .nest
+::
+++  hosted
+  |=  [our=@p =nest:c owner-test=$-(@p ?)]
+  ^-  ?
+  |(=(our ship.nest) (owner-test ship.nest))
 ::  +owner-channel: whether an owner is heard without a mention in .nest
 ::
-::    The switch and the muted channels decide it. The channel's rule does
-::    not: it decides whether the bot answers there at all and whom else it
-::    answers.
+::    The switch decides it, then the owner's choice for the channel, then
+::    the host: another ship's channel needs the owner's choice, since its
+::    host reports who wrote each post and could pass one off as the
+::    owner's. The channel's rule does not decide it: it decides whether the
+::    bot answers there at all and whom else it answers.
 ::
 ++  owner-channel
-  |=  [policy=policy:t nest=nest:c]
+  |=  [our=@p policy=policy:t nest=nest:c owner-test=$-(@p ?)]
   ^-  ?
-  &(owner-listen.policy !(~(has in muted.policy) nest))
+  ?&  owner-listen.policy
+      (fall (~(get by heard.policy) nest) (hosted our nest owner-test))
+  ==
+::  +owner-answered: whether an %off channel answers an owner in .nest
+::
+::    It does where the bot or an owner hosts the channel, and in another
+::    ship's channel only while the owner is heard there without a mention.
+::
+++  owner-answered
+  |=  [our=@p policy=policy:t nest=nest:c owner-test=$-(@p ?)]
+  ^-  ?
+  |((hosted our nest owner-test) (owner-channel our policy nest owner-test))
 ::  The admitted input, and whether only the owner rule admitted it.
 ::  .alone-test says whether a speaker and our ship are a group's only
 ::  members; it is asked only about a speaker the channel admits.
@@ -250,7 +269,7 @@
     ==
   ?~  item  ~
   ?:  =(actor.u.item our)  ~
-  ?~  (destination-grants policy actor.u.item to.u.item ~ owner-test)  ~
+  ?~  (destination-grants our policy actor.u.item to.u.item ~ owner-test)  ~
   ::  A DM is always addressed, so no response mode applies to it.
   =/  response=response:t
     ?:(?=(%dm -.to.u.item) %all response:(channel-rule policy nest.to.u.item))
@@ -277,7 +296,7 @@
   =/  owner-heard=?
     ?&  ?=(%channel -.to.u.item)
         (owner-test actor.u.item)
-        (owner-channel policy nest.to.u.item)
+        (owner-channel our policy nest.to.u.item owner-test)
         recent
     ==
   ?:  &(unaddressed !owner-heard)  ~
@@ -346,12 +365,12 @@
   ?:  =(our actor.u.item)  ~
   ::  A DM's partner must be the reactor, not an asserted third party.
   ?:  &(?=(%dm -.to.u.item) !=(who.to.u.item actor.u.item))  ~
-  ?~  (destination-grants policy actor.u.item to.u.item ~ owner-test)  ~
+  ?~  (destination-grants our policy actor.u.item to.u.item ~ owner-test)  ~
   ::  A reaction is no mention, so in an %off channel it is heard only from
   ::  an owner heard there without one.
   ?:  ?&  ?=(%channel -.to.u.item)
           =(%off response:(channel-rule policy nest.to.u.item))
-          !(owner-channel policy nest.to.u.item)
+          !(owner-channel our policy nest.to.u.item owner-test)
       ==
     ~
   item
@@ -408,8 +427,11 @@
       ['channels' (channels-json channels.policy)]
       ['dmGrants' (ships-json dm-grants.policy)]
       ['ownerListen' %b owner-listen.policy]
-      :-  'ownerListenMuted'
-      [%a (turn ~(tap in muted.policy) |=(=nest:c [%s (address [%channel nest ~])]))]
+      :-  'ownerListenChannels'
+      :-  %o
+      %-  malt
+      %+  turn  ~(tap by heard.policy)
+      |=([=nest:c on=?] [(address [%channel nest ~]) %b on])
       :-  'channelGrants'
       :-  %a
       %+  turn  ~(tap by channel-grants.policy)
@@ -491,14 +513,15 @@
   %+  murn  ~(tap by grants)
   |=  [nest=nest:c ships=(set @p)]
   ?:(=(~ ships) ~ `[nest ships])
-::  +json-muted: channel addresses, each once
+::  +json-heard: owner-listen per channel address, each channel once
 ::
-++  json-muted
+++  json-heard
   |=  encoded=json
-  ^-  (set nest:c)
-  =/  nests  (turn ((ar:dejs:format so:dejs:format) encoded) json-nest)
-  ?>  =(~(wyt in (silt nests)) (lent nests))
-  (silt nests)
+  ^-  (map nest:c ?)
+  =/  rows  ~(tap by ((om:dejs:format bo:dejs:format) encoded))
+  =/  heard  (malt (turn rows |=([channel=@t on=?] [(json-nest channel) on])))
+  ?>  =(~(wyt by heard) (lent rows))
+  heard
 ::
 ::  +json-policy: a saved policy; omitted per-place grants and owner-listen
 ::  settings keep their prior value
@@ -530,7 +553,7 @@
   =/  dm-grants  (~(get by p.encoded) 'dmGrants')
   =/  channel-grants  (~(get by p.encoded) 'channelGrants')
   =/  owner-listen  (~(get by p.encoded) 'ownerListen')
-  =/  muted  (~(get by p.encoded) 'ownerListenMuted')
+  =/  heard  (~(get by p.encoded) 'ownerListenChannels')
   =/  =policy:t
     :*  enabled.parsed
         owner.parsed
@@ -541,7 +564,7 @@
         ?~(dm-grants dm-grants.prior (json-ships u.dm-grants))
         ?~(channel-grants channel-grants.prior (json-channel-grants u.channel-grants))
         ?~(owner-listen owner-listen.prior (bo:dejs:format u.owner-listen))
-        ?~(muted muted.prior (json-muted u.muted))
+        ?~(heard heard.prior (json-heard u.heard))
     ==
   ?>  (lte ~(wyt by trusted.policy) 64)
   ?>  =(~(wyt by trusted.policy) (lent trusted.parsed))

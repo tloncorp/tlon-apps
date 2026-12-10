@@ -33,7 +33,7 @@
 ++  expected-10
   ^-  state-10:t
   populated-10:up
-::  The switch is on, and the %off channel is muted.
+::  The switch is on, and owner-listen is off in the %off channel.
 ++  expected-9
   ^-  state-10:t
   =/  e  expected-10
@@ -83,7 +83,7 @@
 ++  expected-0
   ^-  state-10:t
   =/  e  expected-1
-  e(channel-cuts ~, allowed.policy ~, channels.policy ~, muted.policy ~)
+  e(channel-cuts ~, allowed.policy ~, channels.policy ~, heard.policy ~)
 ++  expected-0-mentions
   ^-  state-10:t
   =/  e  expected-0
@@ -109,7 +109,7 @@
   (expect-reload !>(populated-7:up) expected-7)
 ++  test-tlon-state-8-upgrade-keeps-every-field-with-no-held-conversations
   (expect-reload !>(populated-8:up) expected-8)
-++  test-tlon-state-9-upgrade-keeps-every-field-and-mutes-ruled-channels
+++  test-tlon-state-9-upgrade-keeps-every-field-and-turns-owner-listen-off-in-ruled-channels
   (expect-reload !>(populated-9:up) expected-9)
 ++  test-tlon-state-10-reload-keeps-every-field
   (expect-reload !>(populated-10:up) expected-10)
