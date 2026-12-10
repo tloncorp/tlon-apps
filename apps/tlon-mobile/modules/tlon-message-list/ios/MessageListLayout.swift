@@ -105,17 +105,8 @@ final class MessageListLayout: UICollectionViewLayout {
 final class MessageListCell: UICollectionViewCell {
     static let reuseIdentifier = "MessageListCell"
 
-    let rowView = MessageRowView()
-
     override init(frame: CGRect) {
         super.init(frame: frame)
-        rowView.frame = contentView.bounds
-        rowView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        // Clear, so images can sit under the drawing and badges and labels
-        // over them.
-        rowView.isOpaque = false
-        rowView.backgroundColor = .clear
-        contentView.addSubview(rowView)
     }
 
     @available(*, unavailable)
@@ -124,10 +115,15 @@ final class MessageListCell: UICollectionViewCell {
     }
 
     private var identity: String?
-    /// Images, as layers under the drawn row, because that is how expo-image
-    /// shows them: a CALayer scales the bitmap and rounds its corners, and
-    /// redrawing it through CoreGraphics filters it differently.
-    private var imageLayers: [CALayer] = []
+    /// The row's drawing, cut at each image: what is drawn before an image in
+    /// the row goes under it, what comes after goes over it, as the React
+    /// views it replaces stack. Clear, so the images and the cell's background
+    /// show through.
+    private var segmentViews: [MessageRowView] = []
+    /// Images, as layers between the drawing's segments, because that is how
+    /// expo-image shows them: a CALayer scales the bitmap and rounds its
+    /// corners, and redrawing it through CoreGraphics filters it differently.
+    private var imageViews: [UIView] = []
     private var imageItems: [RowDrawItem] = []
     private weak var images: MessageImageStore?
     private var placeholder: UIColor = .secondarySystemBackground
@@ -149,16 +145,53 @@ final class MessageListCell: UICollectionViewCell {
         self.images = images
         self.placeholder = placeholder
         contentView.backgroundColor = background
-        rowView.avatars = avatars
-        let items = layout.drawItems(offset: offset, scale: UIScreen.main.scale)
-        rowView.items = items.filter { !$0.isImage }
-        imageItems = items.filter(\.isImage)
+
+        var segments: [[RowDrawItem]] = [[]]
+        imageItems = []
+        for item in layout.drawItems(offset: offset, scale: UIScreen.main.scale) {
+            if item.isImage {
+                imageItems.append(item)
+                segments.append([])
+            } else {
+                segments[segments.count - 1].append(item)
+            }
+        }
+        while segmentViews.count < segments.count {
+            let view = MessageRowView()
+            view.isOpaque = false
+            view.backgroundColor = .clear
+            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            contentView.addSubview(view)
+            segmentViews.append(view)
+        }
+        while imageViews.count < imageItems.count {
+            let view = UIView()
+            view.isUserInteractionEnabled = false
+            view.layer.masksToBounds = true
+            contentView.addSubview(view)
+            imageViews.append(view)
+        }
+        for (index, view) in segmentViews.enumerated() {
+            view.isHidden = index >= segments.count
+            view.frame = contentView.bounds
+            view.avatars = avatars
+            view.items = index < segments.count ? segments[index] : []
+        }
+        // Stack them in drawing order.
+        for index in segments.indices {
+            contentView.bringSubviewToFront(segmentViews[index])
+            if index < imageItems.count {
+                contentView.bringSubviewToFront(imageViews[index])
+            }
+        }
         updateImageLayers()
     }
 
     /// An avatar or an image arrived.
     func redraw() {
-        rowView.setNeedsDisplay()
+        for view in segmentViews where !view.isHidden {
+            view.setNeedsDisplay()
+        }
         updateImageLayers()
     }
 
@@ -166,21 +199,15 @@ final class MessageListCell: UICollectionViewCell {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        while imageLayers.count < imageItems.count {
-            let layer = CALayer()
-            layer.masksToBounds = true
-            layer.contentsGravity = .resizeAspect
-            contentView.layer.insertSublayer(layer, below: rowView.layer)
-            imageLayers.append(layer)
-        }
-        for (index, layer) in imageLayers.enumerated() {
+        for (index, view) in imageViews.enumerated() {
             guard index < imageItems.count, case let .image(src, radius, cover) = imageItems[index].content else {
-                layer.isHidden = true
+                view.isHidden = true
                 continue
             }
             let item = imageItems[index]
-            layer.isHidden = false
-            layer.frame = item.frame
+            let layer = view.layer
+            view.isHidden = false
+            view.frame = item.frame
             layer.cornerRadius = min(radius, item.frame.width / 2, item.frame.height / 2)
             layer.contentsGravity = cover ? .resizeAspectFill : .resizeAspect
             if let image = images?.image(src) {
