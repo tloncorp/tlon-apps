@@ -1,7 +1,6 @@
 import {
   appendToPostBlob,
   getChannelPosts,
-  getBotUserIdForUser,
   type PostBlobDataEntryA2UISelection,
   type PostBlobDataEntryAgentProvision,
 } from '@tloncorp/api';
@@ -151,6 +150,7 @@ export function StaticChatMessage({
   const creditRequests = db.creditIncreaseRequested.useStorageItem();
   const { data: group } = useGroup({ id: post.groupId ?? '' });
   const groupAgents = db.agentGroupAgents.useValue();
+  const { botId: ownBotId } = store.useOwnBot(currentUserId);
   // A newly delivered post can arrive one render before its denormalized
   // `groupId`. The surrounding channel is authoritative for that relationship.
   const resolvedPostGroupId =
@@ -209,7 +209,7 @@ export function StaticChatMessage({
   // surrounding group to bind an agent action to, authorship is the binding:
   // only this user's own bot can drive their onboarding.
   const postIsFromOwnBot =
-    post.authorId === getBotUserIdForUser(currentUserId) ||
+    (ownBotId !== null && post.authorId === ownBotId) ||
     Boolean(AGENT_SHIP_OVERRIDE && post.authorId === AGENT_SHIP_OVERRIDE);
   const canUseAgentProviderControls =
     postIsFromOwnBot ||

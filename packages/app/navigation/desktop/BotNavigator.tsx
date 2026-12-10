@@ -3,7 +3,7 @@ import {
   type NativeStackScreenProps,
   createNativeStackNavigator,
 } from '@react-navigation/native-stack';
-import { createDevLogger } from '@tloncorp/shared';
+import { createDevLogger, ownBotFromTrusted } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { type ComponentProps, useEffect } from 'react';
@@ -24,7 +24,6 @@ import PostScreen from '../../features/top/PostScreen';
 import { UserProfileScreen } from '../../features/top/UserProfileScreen';
 import { ensureBotDmChannel, useBotDmTab } from '../../hooks/useBotDmTab';
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
-import { shipHasHostedBot } from '../../utils/botSettings';
 import {
   DesktopBotStackParamList,
   RootDrawerParamList,
@@ -96,7 +95,7 @@ export function BotNavigator({
     void db.stewardBots
       .getValue(true)
       .then((bots) => {
-        if (!cancelled && !shipHasHostedBot(bots, currentUserId)) {
+        if (!cancelled && !ownBotFromTrusted(bots, currentUserId)) {
           navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
         }
       })

@@ -36,7 +36,6 @@ import {
   useIsWindowNarrow,
 } from '../../ui';
 import { useSheetBottomInset } from '../../ui/hooks/useSheetBottomInset';
-import { useOwnBot } from '../../utils/botSettings';
 import { GroupTitleInputSheet } from '../groups/GroupTitleInputSheet';
 import {
   GroupType,
@@ -572,7 +571,7 @@ function TypeSelectionContent({
   onSelectType: (type: ChatType) => void;
 }) {
   const isWindowNarrow = useIsWindowNarrow();
-  const { hasBot: hasAgent } = useOwnBot(useCurrentUserId());
+  const { hasBot: hasAgent } = store.useOwnBot(useCurrentUserId());
   const hasAvailableAgent = Boolean(AGENT_SHIP_OVERRIDE) || hasAgent;
   const actions = useMemo(
     () => createTypeActions(onSelectType, hasAvailableAgent),

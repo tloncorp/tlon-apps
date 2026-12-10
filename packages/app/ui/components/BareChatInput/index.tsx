@@ -4,7 +4,6 @@ import {
   type BareChannelPath,
   channelToContentReference,
   findBareChannelPaths,
-  getBotUserIdForUser,
   getCurrentUserId,
   isReferenceBoundary,
   replaceBareChannelPath,
@@ -1476,6 +1475,7 @@ function BareChatInput(
     setShouldBlur(true);
   }, [setShouldBlur]);
 
+  const { botId: ownBotId } = store.useOwnBot(getCurrentUserId());
   const handleFocus = useCallback(() => {
     // dismiss wayfinding tooltip if needed
     if (logic.isPersonalChatChannel(channelId)) {
@@ -1487,13 +1487,13 @@ function BareChatInput(
     // The user's own bot DM only, matching `useShowBotMentionWayfinding`:
     // focusing another user's Tlonbot must not dismiss a coach mark that has
     // not been seen.
-    if (channelId === getBotUserIdForUser(getCurrentUserId())) {
+    if (ownBotId !== null && channelId === ownBotId) {
       db.wayfindingProgress.setValue((prev) => ({
         ...prev,
         tappedHomeGroupHint: true,
       }));
     }
-  }, [channelId]);
+  }, [channelId, ownBotId]);
 
   const handleKeyPress = useCallback(
     (e: any) => {

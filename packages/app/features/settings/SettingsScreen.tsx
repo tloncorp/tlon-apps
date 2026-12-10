@@ -19,7 +19,7 @@ import { SettingsScreenView, View, openTlonWebApp } from '../../ui';
 import { PersonalInviteSheet } from '../../ui/components/PersonalInviteSheet';
 import ProfileStatusSheet from '../../ui/components/ProfileStatusSheet';
 import { useSettingsListSurfaces } from '../../ui/components/SettingsList';
-import { openExternalBotSettings, useOwnBot } from '../../utils/botSettings';
+import { openExternalBotSettings } from '../../utils/botSettings';
 import {
   BotSettingsApplyBar,
   BotSettingsNavigate,
@@ -39,7 +39,7 @@ export default function SettingsScreen() {
   const hasHostedAuth = useHasHostedAuth();
   const hostingSession = useHostingSession();
   const isHostedUser = getCurrentUserIsHosted();
-  const { hasBot: botEnabled } = useOwnBot(currentUserId);
+  const { hasBot: botEnabled, hasHostedBot } = store.useOwnBot(currentUserId);
   // Web has no inline bot settings — its row opens the hosted page instead. And
   // the bot queries retry on an interval until they succeed, so mounting them
   // without a usable hosting session would poll forever rather than surface
@@ -48,7 +48,7 @@ export default function SettingsScreen() {
   // the first frame instead of pushing the list down a moment later; a session
   // that turns out missing or expired takes it away again.
   const showsInlineBotSettings =
-    botEnabled &&
+    hasHostedBot &&
     Platform.OS !== 'web' &&
     (hostingSession === 'valid' || hostingSession === 'checking');
 
@@ -159,7 +159,7 @@ export default function SettingsScreen() {
     onNotificationSettingsPressed: onPushNotifPressed,
     onBlockedUsersPressed,
     onManageAccountPressed,
-    onBotSettingsPressed,
+    onBotSettingsPressed: hasHostedBot ? onBotSettingsPressed : undefined,
     onScheduledTasksPressed: scheduledTasks.visible
       ? onScheduledTasksPressed
       : undefined,

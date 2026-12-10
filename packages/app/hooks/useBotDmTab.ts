@@ -1,8 +1,6 @@
-import { getBotUserIdForUser } from '@tloncorp/api';
 import { createDevLogger } from '@tloncorp/shared';
 import * as store from '@tloncorp/shared/store';
 
-import { useOwnBot } from '../utils/botSettings';
 import { useCurrentUserId } from './useCurrentUser';
 
 const logger = createDevLogger('useBotDmTab', false);
@@ -20,21 +18,20 @@ export type BotDmTab =
  * lands in it before the row has synced — a tab registered only once the row
  * arrives would leave that landing with no screen to reach. A DM's channel id
  * is the other party's id, so the bot's user id addresses the conversation
- * directly.
+ * directly, whatever ship runs it.
  *
  * `isLoading` is true while the bot flags are still loading and `enabled` is
  * only their default; a screen that must target the tab waits on it.
  */
 export function useBotDmTab(): BotDmTab {
   const currentUserId = useCurrentUserId();
-  const { hasBot, isLoading } = useOwnBot(currentUserId);
-  const channelId = getBotUserIdForUser(currentUserId);
+  const { botId, isLoading } = store.useOwnBot(currentUserId);
 
-  if (!hasBot || !channelId) {
+  if (!botId) {
     return { enabled: false, isLoading };
   }
 
-  return { enabled: true, isLoading: false, channelId };
+  return { enabled: true, isLoading: false, channelId: botId };
 }
 
 /**
