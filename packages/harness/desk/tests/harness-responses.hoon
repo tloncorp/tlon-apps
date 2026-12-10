@@ -70,7 +70,7 @@
       (expect-eq !>('function_call_output') !>((string:j (snag 3 p.input) 'type')))
       (expect-eq !>('call_fixture') !>((string:j (snag 3 p.input) 'call_id')))
       (expect-eq !>(3) !>((lent (transcript:hl log))))
-      (expect-eq !>(`(unit step:h)`[~ [%turn ~]]) !>((decide:hl v |=(~ 1))))
+      (expect-eq !>(`(unit step:h)`[~ [%turn ~]]) !>((decide:hl v 0 |=(~ 1))))
   ==
 ++  test-reasoning-is-not-visible-or-replayed-to-another-route
   =/  v  (replay log)
@@ -163,4 +163,43 @@
   %+  expect-eq
     !>('provider error: {"code":"credit_balance_exhausted","message":"No credits remaining"}')
   !>(p.out)
+::  An incomplete response after a partial message, giving .details first
+::  among the response's fields.
+::
+++  incomplete
+  |=  details=@t
+  ^-  @t
+  %+  rap  3
+  :~  'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Partial"}]}}\0a\0a'
+      'data: {"type":"response.incomplete","response":{'  details
+      '"usage":{"input_tokens":10,"output_tokens":20}}}\0a\0a'
+  ==
+++  cut-off
+  (parse-responses-sse:hp (incomplete ''))
+::  The same partial answer is a length stop when the output limit cut it
+::  off, and a refusal when a content filter did.
+::
+++  test-an-incomplete-response-is-a-length-stop-only-at-the-output-limit
+  =/  limited
+    (parse-responses-sse:hp (incomplete '"incomplete_details":{"reason":"max_output_tokens"},'))
+  =/  filtered
+    (parse-responses-sse:hp (incomplete '"incomplete_details":{"reason":"content_filter"},'))
+  ;:  weld
+    (expect-eq !>(`_cut-off`[%& %length [10 20] [%assistant 'Partial' ~]]) !>(limited))
+    (expect-eq !>(`_cut-off`[%| refused:hp]) !>(filtered))
+  ==
+::  A reason Harness does not know fails the request; a response that gives
+::  none is read as cut off at the output limit, as before.
+::
+++  test-an-incomplete-response-with-another-reason-fails
+  =/  other
+    (parse-responses-sse:hp (incomplete '"incomplete_details":{"reason":"server_overloaded"},'))
+  =/  null
+    (parse-responses-sse:hp (incomplete '"incomplete_details":null,'))
+  =/  length  `_cut-off`[%& %length [10 20] [%assistant 'Partial' ~]]
+  ;:  weld
+    (expect-eq !>(`_cut-off`[%| 'provider response failed']) !>(other))
+    (expect-eq !>(length) !>(cut-off))
+    (expect-eq !>(length) !>(null))
+  ==
 --

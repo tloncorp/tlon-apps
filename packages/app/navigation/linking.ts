@@ -86,6 +86,14 @@ export const getMobileLinkingConfig = (
             parse: parsePathParams('botShip', 'taskId', 'lensId'),
           },
           Post: postScreenConfig(mode),
+          ProjectPanel: {
+            path: 'group/:groupId/channel/:channelId/panel',
+            parse: parsePathParams('channelId', 'groupId'),
+          },
+          WorkspaceActivity: {
+            path: 'group/:groupId/activity',
+            parse: parsePathParams('groupId'),
+          },
           MediaViewer: 'media-viewer/:mediaType',
           ChatDetails: {
             path: 'chat-details/:chatType/:chatId',
@@ -200,6 +208,11 @@ export const getDesktopLinkingConfig = (
                     parse: parsePathParams('channelId'),
                     exact: true,
                   },
+                  // Opened over the workspace's main chat, which is the
+                  // channel in the path.
+                  // Over the workspace's main chat, the channel in the path;
+                  // its groupId reaches the screen through initialParams.
+                  WorkspaceActivity: 'activity',
                   GroupSettings: {},
                   ChannelSearch: {},
                   NotesDetail: {

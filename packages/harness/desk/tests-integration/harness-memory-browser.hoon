@@ -1,7 +1,7 @@
 ::  Owner ACP memory management through the full head; cards stay local.
-/-  *harness-store, ac=acp, m=harness-memory
+/-  *harness-store, h=harness, ac=acp, m=harness-memory
 /+  *test-agent, j=harness-provider-wire, admin=harness-admin, mem=harness-memory,
-    policy=harness-defaults
+    policy=harness-defaults, hl=harness
 /=  head  /app/harness
 |%
 ++  response
@@ -62,20 +62,22 @@
   ?>  ?=(%& -.seeded)
   saved(knowledge p.seeded)
 ::
+++  memory-params
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['name' %s 'project']  ['revision' %s '1']
+      ['text' %s 'Use concrete examples.']  ['actor' %s '~nec']
+      ['sessionId' %s 'forged']
+  ==
+::
 ++  exercise
   |=  [connection=@t operation=@t]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~                bind:m  (setup ~2026.10.7 memory-fixture)
   ;<  before=current-state   bind:m  get-state
-  =/  params
-    %-  pairs:enjs:format
-    :~  ['name' %s 'project']  ['revision' %s '1']
-        ['text' %s 'Use concrete examples.']  ['actor' %s '~nec']
-        ['sessionId' %s 'forged']
-    ==
   ;<  caz=(list card)  bind:m
-    (do-frame connection (cat 3 'harness/memory/' operation) params)
+    (do-frame connection (cat 3 'harness/memory/' operation) memory-params)
   ;<  after=current-state    bind:m  get-state
   =/  reply  (response caz)
   =/  denied  ?=(^ (decode:admin connection))
@@ -209,4 +211,169 @@
   ;<  ~  bind:mm  (ex-equal !>(buffered.dreaming.maintenance.knowledge.after) !>(~))
   ;<  ~  bind:mm  (ex-equal !>((~(has by jobs.knowledge.after) 0)) !>(&))
   (ex-equal !>(?=(^ wake.knowledge.after)) !>(&))
+::
+::  An administrative call through the head's tool dispatch: conversation
+::  .sid makes call .call-id with the parameters +exercise uses, and the
+::  head's own request is delivered. Returns that delivery's cards, the state
+::  before and after it, and the connection name of the call.
+::
+++  admin-save
+  |=  [sid=@t call-id=@t]
+  =/  m  (mare ,[caz=(list card) before=current-state after=current-state name=@t])
+  ^-  form:m
+  ;<  ~  bind:m  (setup ~2026.10.7 memory-fixture)
+  =/  cfg  builtin-config:policy
+  =.  cfg  cfg(url 'https://openrouter.ai/api/v1/chat/completions', key 'fixture-key')
+  ;<  *  bind:m  (do-poke %harness-action-1 !>(`action:h`[%new sid (pin:hl cfg)]))
+  ;<  asked=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%send sid 'Save the plan.']))
+  =/  args
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  ['method' %s 'harness/memory/save']
+        ['params' %s (en:json:html memory-params)]
+    ==
+  ;<  called=(list card)  bind:m
+    (do-arvo (snag 0 (model-wires asked)) (answer call-id 'harness_admin' args))
+  =/  request=vase  (snag 0 (self-pokes called %harness-effect))
+  ;<  before=current-state  bind:m  get-state
+  ;<  caz=(list card)  bind:m  (do-poke %harness-effect request)
+  ;<  after=current-state  bind:m  get-state
+  =/  =ticket:admin  [sid next-req:(~(got by sessions.before) sid) call-id]
+  (pure:m caz before after (connection:admin ticket))
+::  Wires of the provider requests among .cards.
+::
+++  model-wires
+  |=  cards=(list card)
+  ^-  (list wire)
+  %+  murn  cards
+  |=  c=card
+  ^-  (unit wire)
+  ?.  ?=([%pass [%llm *] %arvo %i %request *] c)  ~
+  `p.c
+::  Vases of the pokes with .mark the head sends itself among .cards.
+::
+++  self-pokes
+  |=  [cards=(list card) mark=@tas]
+  ^-  (list vase)
+  %+  murn  cards
+  |=  c=card
+  ^-  (unit vase)
+  ?.  ?=([%pass * %agent * %poke @ *] c)  ~
+  ?.  =(mark p.cage.task.q.c)  ~
+  `q.cage.task.q.c
+::  A chat completion that asks for one tool call.
+::
+++  answer
+  |=  [id=@t name=@t args=@t]
+  ^-  sign-arvo
+  =/  call
+    %-  pairs:enjs:format
+    :~  ['id' %s id]  ['type' %s 'function']
+        ['function' (pairs:enjs:format ~[['name' %s name] ['arguments' %s args]])]
+    ==
+  =/  message
+    %-  pairs:enjs:format
+    ~[['role' %s 'assistant'] ['content' %s ''] ['tool_calls' %a ~[call]]]
+  =/  body
+    %-  en:json:html
+    %-  pairs:enjs:format
+    :~  :+  'choices'  %a
+        ~[(pairs:enjs:format ~[['message' message] ['finish_reason' %s 'tool_calls']])]
+    ==
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+::  Bodies of .call-id's completions in .sid's log.
+::
+++  completions
+  |=  [saved=current-state sid=@t call-id=@t]
+  ^-  (list @t)
+  %+  murn  log:(~(got by sessions.saved) sid)
+  |=  =event:h
+  ^-  (unit @t)
+  ?.  &(?=(%tool-completed -.event) =(call-id call-id.event))  ~
+  `body.event
+++  admin-timer
+  |=  cards=(list card)
+  ^-  ?
+  (lien cards |=(c=card ?=([%pass [%admin-timeout *] *] c)))
+::  Rejected administrative calls settle once without effects.
+::
+++  ex-unvalidated-admin-call
+  |=  [sid=@t call-id=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) before=current-state after=current-state name=@t]  bind:m
+    (admin-save sid call-id)
+  ;<  ~  bind:m  (ex-equal !>((gth (met 3 name) 4.096)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((decode:admin name)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(knowledge.after) !>(knowledge.before))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((completions after sid call-id))
+    !>(`(list @t)`~['rejected: administrative call could not be validated'])
+  ;<  ~  bind:m  (ex-equal !>((admin-timer caz)) !>(|))
+  (ex-equal !>(?=(^ (model-wires caz))) !>(&))
+::
+++  test-administrative-calls-keep-their-provenance
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ::  The same request from a client changes memory.
+  ;<  ~  bind:m  (exercise 'memory-owner-fixture' 'save')
+  ;<  ~  bind:m  (ex-unvalidated-admin-call (crip (reap 3.000 'a')) 'call')
+  (ex-unvalidated-admin-call 'owner' (crip (reap 3.000 'c')))
+::  A call whose connection name decodes reaches the method, which answers
+::  as it does any administrative call, and its result completes the call.
+::
+++  test-administrative-calls-run-and-return-their-result
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) before=current-state after=current-state name=@t]  bind:m
+    (admin-save 'owner' 'call')
+  ;<  ~  bind:m  (ex-equal !>(?=(^ (decode:admin name))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((admin-timer caz)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((completions after 'owner' 'call')) !>(`(list @t)`~))
+  =/  results  (self-pokes caz %harness-admin-result)
+  ;<  ~  bind:m  (ex-equal !>((lent results)) !>(1))
+  ;<  answered=(list card)  bind:m  (do-poke %harness-admin-result (snag 0 results))
+  ;<  final=current-state  bind:m  get-state
+  =/  done  (completions final 'owner' 'call')
+  ;<  ~  bind:m  (ex-equal !>((lent done)) !>(1))
+  ;<  ~  bind:m
+    (ex-equal !>(?=(^ (find "Memory management is owner-only." (trip (snag 0 done))))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(knowledge.final) !>(knowledge.before))
+  (ex-equal !>(?=(^ (model-wires answered))) !>(&))
+::
+::  Conversation 'held' holds an earlier local input from .client; the owner
+::  then searches it for the fixture's fact, saved in another conversation.
+::  Returns whether the fact is shown, as it is only in the owner's private
+::  conversations.
+::
+++  held-search
+  |=  client=@t
+  =/  m  (mare ,?)
+  ^-  form:m
+  =/  saved  memory-fixture
+  =/  =event:h
+    [%input-received [0v2 [%acp client] `~zod ~ ~2026.10.7 [%user 'Hello']]]
+  =.  sessions.saved
+    %+  ~(put by sessions.saved)  'held'
+    [~[event [%config-replaced (pin:hl defaults.saved)]] 0]
+  ;<  ~  bind:m  (setup ~2026.10.7 saved)
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action:h`[%send 'held' '/memory project']))
+  ;<  after=current-state  bind:m  get-state
+  =/  replies
+    %+  murn  log:(~(got by sessions.after) 'held')
+    |=(=event:h ?.(?=(%command-completed -.event) ~ `body.event))
+  ?>  ?=([@ ~] replies)
+  (pure:m ?=(^ (find "Keep the plan clear." (trip i.replies))))
+::
+++  test-recorded-input-preserves-memory-scope
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  client=?  bind:m  (held-search 'harness-web-1')
+  ;<  reserved=?  bind:m  (held-search 'admin--client')
+  (ex-equal !>([client reserved]) !>([& |]))
 --

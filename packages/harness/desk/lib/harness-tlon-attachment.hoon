@@ -74,6 +74,18 @@
       ?:(=('' u.name) ~ ~[['name' %s u.name]])
   ==
 ::
+::  +text-with-blob: a message's story text followed by any heard blob
+::  attachment lines
+::
+++  text-with-blob
+  |=  [content=story:v9:dv blob=(unit @t)]
+  ^-  @t
+  =/  body=@t  (story-to-text:story content)
+  =/  lines=@t  (heard blob)
+  ?:  =('' lines)  body
+  ?:  =('' body)  lines
+  (rap 3 body '\0a' lines ~)
+::
 ::  +heard: the files, videos and voice memos in a heard message's blob, a
 ::  line each, or '' when it has none
 ::

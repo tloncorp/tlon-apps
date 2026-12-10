@@ -90,9 +90,28 @@ optimistic-display reconciliation; it is not an idempotency key.
 
 ## Native Gall integration
 
-Poke `%harness` with mark `%harness-action` and an `action` from
-`desk/sur/harness.hoon`. `%noun` accepts the same noun for convenient Dojo and
-development use. A native client can then:
+Poke `%harness` with mark `%harness-action-1` and an `action` from
+`desk/sur/harness.hoon`. In JSON, a `config` action replaces a conversation's
+whole settings and must include `zdr`, its own zero data retention; one
+without it is refused. A `new` action may leave `zdr` out, as off. ACP
+`harness/session/configure` keeps `zdr` when it is left out.
+
+The published mark `%harness-action` takes an `action-0`, and `%noun` accepts
+the same noun for convenient Dojo and development use. Every action is the
+same on both marks except `new`, `new-with-suffix` and `config`, whose settings
+record holds `zdr` inside its model settings. A `config` with model settings
+sets the conversation's zero data retention to theirs; one without keeps the
+conversation's own setting. A `new` without model settings starts with it off.
+In JSON on `%harness-action`, `zdr` belongs to a complete model record (`url`,
+`model`, `headers` and `max-context`), and a record that names `zdr` without a
+model field is refused. The head writes `zdr` in every settings record it
+reports, so a record read back and edited is sent with `%harness-action-1`.
+A conversation's own zero data retention is set with `%harness-action-1`, ACP
+`harness/session/configure` or `/zdr`. Send a current-shape `new`,
+`new-with-suffix` or `config` only with `%harness-action-1`: `%harness-action`
+reads it in the published shape.
+
+A native client can then:
 
 - watch `/session/<session-id>` for `%harness-update` facts;
 - scry `/x/sessions` for session ids;
@@ -158,8 +177,25 @@ grants nothing. The model uses:
 - `list_mcp_tools(server)` to request JSON-RPC `tools/list`;
 - `call_mcp_tool(server, name, arguments)` to request JSON-RPC `tools/call`.
 
+A turn that carries a hand's reference (see
+[context and memory](context-and-memory.md)) also lists, after it, the
+servers `list_mcp_servers` would return for that turn's speaker, one JSON
+object per line (`{"id":…,"name":…}`, so a name cannot add a line). The list
+is computed per request from the speaker's current grants and is not saved.
+A turn without a reference, a speaker with no granted, enabled server, and a
+turn whose reference and list together would pass the reference's
+12,288-byte limit get none.
+
 The model discovers a server's current schema only when needed, keeping remote
-tool catalogs out of every prompt. Headers are sent only to the configured URL.
+tool catalogs out of every prompt. `list_mcp_tools` without `name` returns a
+page of at most 50 tools and 12,000 bytes of summaries (name and a description
+clipped to 160 bytes); when every tool on that page has an `inputSchema` object and
+their full definitions (name, description and `inputSchema`) also fit 12,000
+bytes, it returns those instead,
+and its `hint` says which form it returned. With `name` it returns that one
+tool's full definition. Paging and the 256 KiB bound on a server's catalog are
+the same either way. Peer tool discovery always returns summaries. Headers are
+sent only to the configured URL.
 MCP results return through Iris and become ordinary tool-result events. The
 client supports stateless endpoints, not session negotiation, server-sent
 notifications or OAuth acquisition. A local `%mcp-proxy` also connects through
@@ -173,12 +209,23 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
   branch point.
 - Execution checks current permissions, not just discovered schemas.
 - A conversation uses the default model settings (endpoint, model, headers,
-  fallback models, zero-data-retention and context size), including later
+  fallback models and context size), including later
   changes to them from its next turn, unless model settings were set in it. A
   turn is one incoming message through every model and tool call to its
   answer, and keeps the model settings its first answer request used (a summary
   request made before it uses the settings in force then). Its instructions and
   tool permissions are its own, copied from the defaults when it starts.
+- Zero data retention in the default model settings applies to every
+  conversation's requests, including one with model settings of its own: a
+  request requires it when the conversation's own setting, its source's (a
+  peer conversation's peer defaults, a schedule run's source conversation, a
+  subagent's or rehearsal's parent) or the current defaults have it on. The conversation's setting is apart from its model
+  settings: changing or clearing its model leaves it as it is. A request already handed over when it changes is not recalled
+  (one held for a credential renewal, or queued for or claimed by a connected
+  runner). Turning it off does not turn it off for a conversation whose own
+  settings have it on. While it is on, a conversation whose model is not on
+  OpenRouter stops its turns unless an OpenRouter fallback can take them.
+  Asking another ship's bot does not carry the requirement to that ship.
 
 `harness/session/use-default-model` takes `{ "sessionId": "..." }` and removes
 the session's own model settings, so it uses the defaults from then on, without

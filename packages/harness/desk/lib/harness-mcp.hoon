@@ -1,5 +1,6 @@
-::  Bounded MCP discovery. Catalogs contain summaries; a named lookup retains
-::  the complete tool definition. No catalog cache or additional authority.
+::  Bounded MCP discovery. Catalogs contain full definitions when a page of
+::  them fits its bound and summaries otherwise; a named lookup retains the
+::  complete tool definition. No catalog cache or additional authority.
 /+  w=harness-provider-wire, catalog-lib=harness-tool-catalog
 |%
 ++  params
@@ -27,7 +28,7 @@
   =/  result  (need (get:w reply 'result'))
   =/  tools  (need (get:w result 'tools'))
   ?>  ?=(%a -.tools)
-  (put:w reply 'result' (select:catalog-lib input tools (str:w result 'nextCursor')))
+  (put:w reply 'result' (select:catalog-lib input tools (str:w result 'nextCursor') &))
 ::
 ++  rpc
   |=  body=@t

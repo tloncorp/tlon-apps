@@ -20,6 +20,14 @@
   ?>  ?=([%a ^] messages)
   ?>  =('system' (str:w i.p.messages 'role'))
   (str:w i.p.messages 'content')
+::  An Anthropic turn's system blocks, joined
+::
+++  native-system
+  |=  body=json
+  ^-  @t
+  =/  blocks  (need (get:w body 'system'))
+  ?>  ?=(%a -.blocks)
+  (rap 3 (turn p.blocks |=(block=json (str:w block 'text'))))
 ::
 ++  test-turn-instructions-lead-with-the-operating-ship
   =/  text  system.config:(identify:hp base %turn planet ~ |)
@@ -85,7 +93,7 @@
   ;:  weld
       (expect !>((starts lead (system-text (payload:hp view %turn ~)))))
       (expect !>((starts lead (str:w (payload:hp responses %turn ~) 'instructions'))))
-      (expect !>((starts lead (str:w (payload:hp native %turn ~) 'system'))))
+      (expect !>((starts lead (native-system (payload:hp native %turn ~)))))
   ==
 ++  test-turn-instructions-state-retention-routing
   =/  routed=view:h  base
@@ -260,7 +268,7 @@
   =/  quiet-messages  (listed quiet 'messages')
   =/  reaction-messages  (listed (reacting native) 'messages')
   ;:  weld
-      (expect-eq !>((str:w plain 'system')) !>((str:w quiet 'system')))
+      (expect-eq !>((get:w plain 'system')) !>((get:w quiet 'system')))
       (expect-eq !>((snip plain-messages)) !>((snip quiet-messages)))
       (expect-eq !>('user') !>((str:w (rear quiet-messages) 'role')))
       %+  expect-eq

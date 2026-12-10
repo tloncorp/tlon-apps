@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "295ce84f-ac8e-40c1-b3c4-01a01b8a71bd",
+  "id": "1ec3101f-f35f-4a95-a60b-efa64d17679f",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "activity_event_contact_group_pins": {
@@ -3739,6 +3739,13 @@
         "show_delete_markers": {
           "name": "show_delete_markers",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tab_bar_pins": {
+          "name": "tab_bar_pins",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

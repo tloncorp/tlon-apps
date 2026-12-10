@@ -28,6 +28,28 @@
     ?:  ?=(%rehearsal -.source)  `[parent.source call-id.source &]
     $(log t.log)
   $(log t.log)
+::  Where a conversation's own work comes from, read from its newest event
+::  back to a fork: what lies before a fork was copied from the conversation
+::  it was forked from, and a fork starts with what that conversation
+::  required but does not follow it afterward. Either a peer's request is
+::  among those inputs, or the newest subagent or rehearsal input names a
+::  parent.
+::
+++  provenance
+  |=  log=(list event:h)
+  ^-  [peer=? parent=(unit session-id:h)]
+  =/  parent=(unit session-id:h)  ~
+  |-
+  ^-  [peer=? parent=(unit session-id:h)]
+  ?~  log  [| parent]
+  ?:  ?=(%forked -.i.log)  [| parent]
+  ?.  ?=(%input-received -.i.log)  $(log t.log)
+  =*  source  source.input.i.log
+  ?:  ?=(%peer -.source)  [& parent]
+  ?^  parent  $(log t.log)
+  ?:  ?=(%subagent -.source)  $(log t.log, parent `parent.source)
+  ?:  ?=(%rehearsal -.source)  $(log t.log, parent `parent.source)
+  $(log t.log)
 ++  delegated-id
   |=  [parent=session-id:h call-id=@t rehearsal=? generation=(unit @ud)]
   ^-  session-id:h
@@ -76,24 +98,25 @@
 ++  model-of
   |=  =config:h
   ^-  model-settings:h
-  :*  zdr.config  fallbacks.config  url.config  model.config
-      headers.config  max-context.config
-  ==
-::  A record pinned to the model settings of .config.
+  [fallbacks.config url.config model.config headers.config max-context.config]
+::  A record pinned to the model settings of .config. It does not require
+::  zero data retention: a caller that means a record to keep a conversation's
+::  setting sets it from that conversation's own record.
 ::
 ++  pin
   |=  =config:h
   ^-  session-config:h
-  [`(model-of config) system.config tools.config]
+  [`(model-of config) | system.config tools.config]
 ::  .own as a full configuration: the defaults, with the session's own
-::  instructions and tools, and its own model settings when it has them.
+::  instructions and tools, and its own model settings when it has them. It
+::  requires zero data retention when .own or the defaults do.
 ::
 ++  fill
   |=  [own=session-config:h defaults=config:h]
   ^-  config:h
   =/  chosen  (fall model.own (model-of defaults))
   %=  defaults
-    zdr  zdr.chosen
+    zdr  |(zdr.own zdr.defaults)
     fallbacks  fallbacks.chosen
     url  url.chosen
     model  model.chosen
@@ -152,7 +175,7 @@
     ::
       %llm-routed
     =?  turn.view  &(?=(~ turn.view) =(pending.view `[req.event %turn]))
-      `(model-of config.event)
+      `[zdr.config.event (model-of config.event)]
     view(route `[req.event config.event])
       %llm-reasoning
     ?.  =(pending.view `[req.event %turn])  view
@@ -616,9 +639,10 @@
 ::  Consecutive failing tool results before halting.
 ::
 ++  max-fails  4
-::  Assistant turns since the last input before halting.
+::  Assistant turns since the last input. The request after the last of them
+::  asks for a final answer without tools; a turn past that halts.
 ::
-++  max-steps  24
+++  max-steps  48
 ::  Both guards' halt reasons start with this; +describe recognizes them by it.
 ::
 ++  loop-guard  'loop guard: '
@@ -654,26 +678,32 @@
         ?.  (is-error body.i.reversed)  count
         $(reversed t.reversed, count +(count))
       ==
-::  +steps-since-input: assistant turns since the last admitted input
-::  (a %user item; tool results do not count as input)
+::  +steps-since-input: model answers recorded in .log (newest first) since
+::  the last admitted input. It reads the log, not the context, because a
+::  checkpoint replaces earlier answers in the context with a summary.
 ::
 ++  steps-since-input
-  |=  items=(list item:h)
+  |=  log=(list event:h)
   ^-  @ud
-  =/  reversed  (flop items)
   =|  count=@ud
   |-  ^-  @ud
-      ?~  reversed  count
-      ?:  ?=(%user -.i.reversed)  count
-      ?:  ?=(%assistant -.i.reversed)  $(reversed t.reversed, count +(count))
-      $(reversed t.reversed)
-::  +decide: what happens next; ~ means idle.
+      ?~  log  count
+      ?:  ?=(?(%input-received %input-admitted) -.i.log)  count
+      $(log t.log, count ?:(?=(%llm-completed -.i.log) +(count) count))
+::  +last-step: whether a request of .kind is a turn's last step, which may
+::  not call tools
+::
+++  last-step
+  |=  [kind=request-kind:h log=(list event:h)]
+  ^-  ?
+  &(=(%turn kind) =(max-steps (steps-since-input log)))
+::  +decide: what happens next; ~ means idle. .since is +steps-since-input.
 ::  The caller supplies a pure budget estimate. It is lazy so idle sessions
 ::  and outstanding tool work need not build a provider request just to decide
 ::  that nothing can run. A different encoding can supply a different estimate.
 ::
 ++  decide
-  |=  [=view:h budget=$-(~ @ud)]
+  |=  [=view:h since=@ud budget=$-(~ @ud)]
   ^-  (unit step:h)
   ?^  cancelled.view  ~
   ?^  pending.view  ~
@@ -704,8 +734,7 @@
         ' tool calls in a row failed. stopping so you can rethink or '
         'ask for help — send a new message to continue.'
     ==
-  =/  since  (steps-since-input items.view)
-  ?:  (gte since max-steps)
+  ?:  (gth since max-steps)
     :-  ~
     :-  %halt
     %+  rap  3

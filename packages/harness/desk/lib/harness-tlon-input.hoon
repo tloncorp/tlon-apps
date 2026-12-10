@@ -1,7 +1,7 @@
 ::  Native addressing syntax, not a second command interpreter. Only the head
 ::  decides which slash words are commands, after normal social admission.
 /-  d=story, t=harness-tlon
-/+  story=harness-tlon-story, hp=harness-tlon-history-page
+/+  story=harness-tlon-story, utf=harness-text
 |%
 ++  whitespace
   |=(c=@t |(=(c 32) =(c 9) =(c 10) =(c 13)))
@@ -47,6 +47,26 @@
     ?:  (levy (trip i.inlines) whitespace)  $(inlines t.inlines)
     (levy t.inlines |=(v=inline:d ?=(@ v)))
   &(=([%ship our] i.inlines) (levy t.inlines |=(v=inline:d ?=(@ v))))
+::  +names: whether .content names .who as a ship mention anywhere in its
+::  paragraphs or headers.
+++  names
+  |=  [who=@p content=story:d]
+  ^-  ?
+  %+  lien  content
+  |=  =verse:d
+  ?:  ?=(%inline -.verse)  (names-in who p.verse)
+  ?.  ?=(%header -.p.verse)  |
+  (names-in who q.p.verse)
+++  names-in
+  |=  [who=@p inlines=(list inline:d)]
+  ^-  ?
+  %+  lien  inlines
+  |=  =inline:d
+  ?@  inline  |
+  ?+  -.inline  |
+    %ship  =(who p.inline)
+    ?(%italics %bold %strike %blockquote)  (names-in who p.inline)
+  ==
 ::  +shown: the characters of .text as a client shows them, on one line
 ::
 ::    A line break, a line or paragraph separator, another control
@@ -129,7 +149,7 @@
   ^-  @t
   =/  nick=@t
     ?~  name  ''
-    %+  clip-text:hp
+    %+  clip-plain:utf
       %-  crip
       %+  skip  (trip u.name)
       |=(c=@t |((lth c 32) =(c '(') =(c ')') =(c '[') =(c ']')))

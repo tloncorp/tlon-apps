@@ -885,4 +885,214 @@
       ==
     --
   --
+::  The types state-6 adds: owner proactivity.
+++  v5
+  |%
+  ++  pv
+    |%
+    +$  hold  [item=@t what=@t reason=@t check=@da]
+    +$  select  [text=@t cites=(list @t) timing=@t]
+    +$  outcome  ?(%selected %quiet %invalid %failed)
+    +$  decision
+      $:  at=@da
+          =outcome
+          wording=@uvH
+          select=(unit select)
+          reason=@t
+          dropped=@ud
+      ==
+    +$  origin  [input=@uv sent=@da text=@t]
+    +$  pending
+      $:  owner=@p
+          hash=@uvH
+          ids=(set @t)
+          wording=@uvH
+          at=@da
+      ==
+    +$  counts
+      $:  messages=@ud
+          tasks=@ud
+          checks=@ud
+          skips=(map @tas @ud)
+          decisions=(map @tas @ud)
+      ==
+    +$  state
+      $:  on=$~(& ?)
+          owner=(unit @p)
+          wording=@t
+          preferences=@t
+          decisions=(list decision)
+          holds=(list hold)
+          reviewed=(unit [hash=@uvH at=@da])
+          running=$~(| ?)
+          pending=(unit pending)
+          due=@da
+          next=@ud
+          origins=(map @t origin)
+          last-task=(unit @uv)
+          waiting=(list waiting)
+          =counts
+      ==
+    +$  key  [id=[p=@p q=@da] time=@da]
+    +$  place
+      $%  [%channel nest=[kind=@tas ship=@p name=@tas]]
+          [%club id=@uv]
+      ==
+    +$  waiting
+      $:  owner=@p
+          =place
+          =key
+          parent=(unit key)
+          at=@da
+          kind=?(%mention %reply)
+      ==
+    --
+  --
+++  v6
+  |%
+  ++  h
+    |%
+    +$  hosted-preset  [primary=@t fallbacks=(list model-choice:h:v1)]
+    --
+  --
+::  The types of state-8. A session's own record says whether it requires
+::  zero data retention, and its model settings no longer do; the cached
+::  view's turn holds that of its first request beside them. The rest are
+::  those of the versions before it.
+++  v7
+  |%
+  ++  h
+    |%
+    +$  model-settings
+      $:  fallbacks=(list model-choice:h:v1)
+          url=@t
+          model=@t
+          headers=(list [name=@t value=@t])
+          max-context=@ud
+      ==
+    +$  session-config
+      $:  model=(unit model-settings)
+          zdr=$~(| ?)
+          system=@t
+          tools=(list tool-grant:h:v1)
+      ==
+    +$  event
+      $%  [%config-replaced config=session-config]
+          [%prompt-pinned pinned=?]
+          [%prompt-suffix suffix=@t]
+          [%input-admitted =item:h:v1]
+          [%input-received input=admitted-input:h:v1]
+          [%context-received input-id=input-id:h:v1 body=@t]
+          [%command-completed input-id=input-id:h:v1 name=@t body=@t]
+          [%memory-set name=@t body=(unit @t)]
+          [%llm-requested req=@ud kind=request-kind:h:v1]
+          [%llm-routed req=@ud =config:h:v1]
+          [%llm-completed req=@ud stop=stop-reason:h:v1 =usage:h:v1 =item:h:v1]
+          [%llm-reasoning req=@ud url=@t model=@t data=@t]
+          [%llm-failed req=@ud err=@t]
+          [%tool-requested call-id=@t name=@t]
+          [%tool-requested-2 generation=@ud call-id=@t name=@t]
+          [%tool-completed call-id=@t name=@t body=@t]
+          [%compaction-completed req=@ud summary=@t]
+          [%compaction-planned req=@ud plan=compaction-plan:h:v1]
+          [%lcm-planned req=@ud plan=lcm-plan:h:v1]
+          [%checkpoint-completed req=@ud summary=@t =usage:h:v1 reply=(unit [input-id=input-id:h:v1 body=@t])]
+          [%compaction-failed req=@ud err=@t =usage:h:v1]
+          [%cancelled req=(unit @ud) calls=(set @t) reason=@t]
+          [%forked from=session-id:h:v1 at=@ud req=(unit @ud) calls=(set @t)]
+          [%retried ~]
+          [%halted reason=@t]
+      ==
+    +$  session  [log=(list event) next-req=@ud]
+    +$  view
+      $:  config=session-config
+          route=(unit [req=@ud =config:h:v1])
+          summary=(unit @t)
+          items=(list item:h:v1)
+          pending=(unit [req=@ud kind=request-kind:h:v1])
+          wait=(set @t)
+          total=usage:h:v1
+          err=(unit @t)
+          cancelled=(unit @t)
+          origin=(unit [from=session-id:h:v1 at=@ud])
+          compaction=(unit compaction-plan:h:v1)
+          compact-usage=usage:h:v1
+          compact-attempts=@ud
+          memory=(map @t @t)
+          revision=@ud
+          positions=(list @ud)
+          lcm=forest:l:v1
+          lcm-plan=(unit lcm-plan:h:v1)
+          turn=(unit [zdr=? =model-settings])
+          prompt-pinned=$~(| ?)
+          prompt-suffix=(unit @t)
+      ==
+    --
+  ++  corpus
+    |%
+    +$  conversation
+      $:  sid=session-id:h:v1
+          seen=(list event:h)
+          reverse=(list event:h)
+          forward=(list event:h)
+          incoming=(list event:h)
+          view=view:h
+          source=(unit input-source:h:v1)
+          sent=@da
+          author=@t
+          records=(map @ud record:corpus:v4)
+          count=@ud
+          stats=scope-stats:corpus:v4
+      ==
+    +$  state
+      $:  index=index:corpus:v1
+          names=(map session-id:h:v1 scope:corpus:v1)
+          scopes=(map scope:corpus:v1 conversation)
+          next=@uv
+          front=(list scope:corpus:v1)
+          back=(list scope:corpus:v1)
+          queued=(set scope:corpus:v1)
+          count=@ud
+      ==
+    --
+  ++  memory
+    |%
+    +$  job
+      $:  sid=@t
+          input=@uv
+          log=(list event:h)
+          stop=(list event:h)
+          at=@ud
+          sent=@da
+          barrier=@ud
+          config=config:h:v1
+          evidence=(list evidence:memory:v1)
+          bytes=@ud
+          attempts=@ud
+      ==
+    +$  pending
+      [id=@ud =job config=config:h:v1 barrier=@ud deadline=@da bases=(map @t @ud)]
+    +$  dreaming
+      [enabled=$~(| ?) due=(unit @da) buffered=(map @t job) last=(unit @da) changes=@ud]
+    +$  state
+      $:  maintenance=[dreaming=dreaming compactions=(map @t pending)]
+          records=(map @t record:memory:v1)
+          index=(map @t bucket:memory:v1)
+          general=(map @t (list @t))
+          revision=@ud
+          barrier=@ud
+          disabled=(set @t)
+          turns=(map @t selection:memory:v1)
+          cursors=(map @t (list event:h))
+          jobs=(map @ud job)
+          queued=(map @t @ud)
+          head=@ud
+          next=@ud
+          pending=(unit pending)
+          wake=(unit @da)
+          usage=usage:h:v1
+          status=@t
+      ==
+    --
+  --
 --

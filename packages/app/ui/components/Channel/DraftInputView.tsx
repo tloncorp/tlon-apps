@@ -3,6 +3,7 @@ import {
   ComponentProps,
   ComponentPropsWithoutRef,
   PropsWithChildren,
+  ReactNode,
   useEffect,
 } from 'react';
 import { Platform, StyleSheet } from 'react-native';
@@ -23,6 +24,7 @@ import { useComponentsKitContext } from '../../contexts/componentsKits';
 import {
   useConversationComposerHeight,
   useConversationScrollToBottomControl,
+  useConversationScrollViewNativeID,
 } from '../../contexts/scroll';
 import { ScrollEdgeElementContainer } from '../ScrollEdgeElementContainer';
 import { floatingScrollControlClearance } from '../conversationScrollChrome';
@@ -40,11 +42,14 @@ export function DraftInputView({
   type,
   bottomChromeClearance,
   onFloatingHeightChange,
+  accessory,
 }: {
   draftInputContext: DraftInputContext;
   type: DraftInputId;
   bottomChromeClearance?: number;
   onFloatingHeightChange?: (height: number) => void;
+  /** Drawn above the input, and moved with it. */
+  accessory?: ReactNode;
 }) {
   const { inputs } = useComponentsKitContext();
   const InputComponent = inputs[type];
@@ -62,6 +67,7 @@ export function DraftInputView({
         bottomChromeClearance={bottomChromeClearance}
         onFloatingHeightChange={onFloatingHeightChange}
       >
+        {accessory}
         {input}
       </ConversationComposerPlacement>
     );
@@ -146,6 +152,7 @@ export function ConversationComposerPlacement({
   const collapsibleInset = composerBottomInset - insets.bottom;
   const theme = useTheme();
   const scrollToBottomControl = useConversationScrollToBottomControl();
+  const scrollViewNativeID = useConversationScrollViewNativeID();
   const { report: reportConversationComposerHeight } =
     useConversationComposerHeight();
   const content = contentProps ? (
@@ -194,10 +201,13 @@ export function ConversationComposerPlacement({
         offset={{ closed: 0, opened: composerBottomInset }}
         style={styles.floatingInput}
       >
-        {/* Preserve hit testing around glass controls, but leave this moving
-            host unbound: UIKit's edge effect retains the keyboard-open extent. */}
+        {/* Bound to the conversation's scroll view so UIKit fades the messages
+            passing under the composer; unbound, the bottom fade is gone. The
+            native container detaches while the keyboard hides and reattaches
+            once it has, so the fade doesn't keep the keyboard-open extent. */}
         <ScrollEdgeElementContainer
           edge="bottom"
+          scrollViewNativeID={scrollViewNativeID}
           style={[
             { paddingBottom: composerBottomInset },
             Platform.OS === 'android'

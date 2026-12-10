@@ -28,5 +28,14 @@
       [%set-volume vol=(unit volume)]
       [%set-otel url=(unit @t)]
   ==
++$  span
+  $:  trace-id=@ux
+      span-id=@ux
+      parent=(unit @ux)
+      name=@t
+      start=@da
+      finish=@da
+      data=log-data
+  ==
 ++  v1  .
 --

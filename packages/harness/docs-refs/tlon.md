@@ -49,7 +49,12 @@ tool arguments and results, the reply, and hand delivery receipts. Reads do not
 start inference. Provider reasoning, transport headers, and configured API keys
 are excluded. Previews and lists are bounded; the full journal remains on ship.
 The journal does not record per-tool or dispatch timestamps, so those timings
-are unknown rather than estimated. Dynamic tool and skill catalogs are not
+are unknown rather than estimated. A run's completion time and duration come
+from the receipt that settled its publication (delivered, failed or
+abandoned); a run with no settled publication has neither. A delivered reply
+counts as one delivered message, and the Tlon record lists it as an output
+keyed by the bot ship and the `@ud` of the post's id: a DM's send stamp, or a
+channel's host-confirmed stamp. Dynamic tool and skill catalogs are not
 reconstructed from today's configuration.
 
 To show these records in the owner's native Tlon Context Lens:
@@ -167,6 +172,8 @@ The same grant also covers:
   `add_channel_readers`, `remove_channel_readers`, `add_channel_writers`,
   `remove_channel_writers`. An empty restriction set means all group members;
   removing its final role opens access.
+- Pins: `pin_channel` and `unpin_channel` put a channel on its workspace's main
+  chat or take it off (see below).
 - Moderation: kick, ban/unban, and delete groups, channels or ordinary roles.
   Destructive calls require `confirm` to repeat the exact target ID after user
   authorization. The host is protected, only the host can delete a group, and
@@ -310,7 +317,9 @@ runs, and a closing line in the DM, the conversation that scheduled it.
 ### Group Notes, bulk imports and diary migration
 
 `create_notebook(title, group?, readers?)` creates either a private standalone
-notebook or a native group-linked Notes channel. Group creation requires live
+notebook or a native group-linked Notes channel. In a group channel, a request
+for a notebook defaults to that channel's group unless the user names another
+group or asks for a personal standalone notebook. Group creation requires live
 group-admin authority. `readers` is a JSON-array string of existing group role
 IDs; `[]` means all group members. Native Notes assigns the notebook flag and registers the channel.
 `create_channel(group, title, kind="notes", readers?)` is an alias; omit `name`
@@ -456,10 +465,31 @@ model settings again, including later changes, while preserving instructions,
 history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
+**Zero data retention**, when on in the defaults, applies to every conversation,
+including one whose model was set with `/model`. A conversation can also
+require it itself: the owner sends `/zdr on` there, refused when the
+conversation's model is not on OpenRouter, and `/zdr off` to stop. Changing
+the conversation's model, `/model default` included, leaves its own setting as
+it is, and choosing a model does not copy the defaults'. `/status`, `/model`
+and `/zdr` show whether the next request uses it: `off`, `on (default)`, `on (this
+conversation)`, `on (its source)` for a schedule's run, subagent or peer
+conversation whose source requires it, or `on` when the conversation and the
+defaults both ask for it. While it is on, `/model <id>`,
+`/model <provider>/<id>` and `/model default` refuse a model whose provider
+is not OpenRouter, and a
+conversation whose model is on another provider gets a reply saying that its
+model cannot use zero data retention, and that the owner can switch the
+conversation's model with `/model` or change the privacy setting. When
+OpenRouter answers that no provider for the model offers zero data retention,
+the reply says so, with the same advice.
+
 Replies describe provider failures without exposing raw errors publicly.
-When the loop guard stops a turn, after four failed tool calls in a row or 24
-model turns without an answer, the reply says the bot stopped and asks for a
-new message. Open the Harness conversation for details. For a `401`, check that conversation's
+After 48 model turns without an answer, the model is asked once more to answer
+from what it has gathered, without tools, and to say what is unfinished; that
+answer is the reply. When the loop guard stops a turn, after four failed tool
+calls in a row or when that final answer calls a tool anyway, the reply says the
+bot stopped and asks for a new message. On a connected runner, the final request
+stops the ship's tools but not the coding agent's own. Open the Harness conversation for details. For a `401`, check that conversation's
 endpoint and credential. Refreshing the page does not retry inference.
 A message whose request is too large for the model and cannot be made to fit
 usually gets one reply saying it was left out; the next message is answered
@@ -479,8 +509,10 @@ See [work commands](work-control.md).
 ### Shared memory
 
 Relevant durable facts are recalled automatically. A fact learned in a
-channel is seen everywhere; one learned in a DM, only in that DM and the
-owner's DM, except that the owner's general preferences are recalled
+channel is seen in that channel, the owner's DM, and other conversations whose
+`%groups` audience is contained in that channel's audience (unknown or public
+groups and restricted channels fail closed); one learned in a DM stays in that
+DM and the owner's DM, except that the owner's general preferences are recalled
 everywhere. Use `/remember preference Keep replies short.` to save a fact,
 `/memory [query]` to inspect memories, and `/forget preference` to forget one.
 Use `/memory off` for a conversation that should neither recall nor capture
@@ -506,6 +538,15 @@ Memories retain their source actor. A save from the owner's DM onto a channel
 fact makes it private, and the reply says so. They survive compaction and
 reloads. Forgetting leaves historical copies. See
 [who sees a fact](context-and-memory.md#who-sees-a-fact).
+
+### Owner proactivity
+
+Unless they send `/proactive off` in their DM, the owner's DM is reviewed
+hourly once the reviewer wording is installed. For it the hand notes, without
+text, posts in joined channels and group DMs that name the owner or reply to
+the owner's post, and reads the newest DM messages and those posts back for
+the head. The one message a review may select is delivered to that DM as a
+literal notification. See [owner proactivity](proactivity.md).
 
 ### One companion, scoped conversations
 
@@ -542,11 +583,109 @@ subagents, schedules and a head Retry get no reference; a Lens retry is a new
 input and gets one. A conversation on a connected runner's route gets none,
 since the runner's provider needs each request to begin with the one before
 it. The snapshot records destination, message
-IDs, ships, timestamps and clipped text. It never reads another actor's Harness
+IDs, ships, timestamps and clipped text (including v1 `file`, `video` and
+`voicememo` transcript lines from each message's `blob`). It never reads another actor's Harness
 log or notes, and it grants no execution authority. Its encoded budget is 6 KB;
 each message has the history reader's 800-byte text limit. A snapshot over
 budget omits its oldest messages. Commands do not retrieve or interpret this
-material. DMs receive no automatic cross-message context.
+material.
+
+Channel turns also carry a workspace context block naming the verified
+governing group (`flag` and title from `%channels` `perm.group`), the current
+channel, open sibling channels (restricted siblings with non-empty `readers`
+are omitted entirely), and any matching per-group bot instructions from the
+group's v2 `workspaceConfig` `blob` when the group is hosted by this ship or
+its configured owner and `bot` names this ship. In a group hosted by this
+ship or its owner whose title is still a placeholder (empty, the app's
+`My agent workspace`, or a hosting default such as `Home` or
+`~ship's Group`), the block also carries a note from the hand asking the
+model to rename the group with `update_group` once the user says what it is
+for, and never to rename a title a person chose; the note stops once the
+title changes. Channel and non-owner DM turns
+append a bounded (2,500-byte, 24-hour) summary of recent posted messages from
+other ships in other Tlon conversations whose audience contains the current
+conversation's audience (`reader ⊆ source`; public, unknown, unverified,
+unloaded or non-admin groups fail closed, and restricted channels compare
+reader-role sets so a narrower channel can read from a wider sibling but not
+vice versa). Owner-authorized turns (owner DMs and channel turns spoken by the
+owner) omit this recent-activity block so unasked third-party channel text does
+not enter owner-authorized turns. Audience checks read
+the bot's local copy of `%groups`, so a ban or role change that has not yet
+arrived is not reflected until it syncs. Sections are composed within the
+head's 12,288-byte turn-reference limit so optional sections never displace the
+current conversation's history.
+
+A message addressed to the bot, a DM, a mention or a message in a conversation
+where the bot is being spoken to, also carries in its turn's reference the text
+of posts it cites. The first ten `[citation: <path>]` texts in the message,
+in the bracketed form the `tlon` tool's `resolve_citation` reads, are looked
+at; an opener not followed by a path and `]` is passed over and not counted.
+The count bounds the reads made before a turn; the limits below decide what is
+shown. A citation of a post or reply in a chat, notebook or gallery channel is
+followed, while a group, a whole channel, a native Notes note and any later
+citation stay as they are. A post is quoted only when the ship that sent the
+message may read the post's channel, by the check the hand makes of speakers,
+applied to the owner as to anyone. Only after that check passes is the post
+read, and it is quoted when it is still there and its author is not on the
+owner's block list. Otherwise the citation stays as it is, and the model is not
+told why. The check uses the bot's own copy of the group's membership and
+permissions. A message heard without a mention, a reaction, a Lens retry, a
+slash command and a schedule's run are not read for citations. The head names
+the input it is admitting when it reads the reference, and only that input's
+own text is read.
+
+Each quote shows the citation as the message has it, the author labelled as a
+speaker is, the channel, and the post's text clipped to 1,000 bytes, each image
+shown as `[Image]` with no address or alt text; a citation inside a quoted
+post stays text. The
+quotes are one section of at most 4,096 bytes, labelled as source material and
+not instructions, and a quote that would take it past that is left out. The
+section comes before the channel's posts in a top-level conversation, after the
+thread's parent and replies in a thread, and in a DM after the contact line
+(and, in the owner's DM, the workspace rule) and before recent activity. With
+quotes present, a later section or the workspace's rules that no longer fit
+within 12,288 bytes are left out whole. The quotes are not journaled, as the
+rest of the reference is not, and the message's own text still shows
+`[citation: …]`. What the model writes in its answer is saved as any answer is.
+
+In a workspace channel the reference begins with the workspace's rules. Every
+group is a workspace: the app opens it on a main chat and keeps its other channels
+in a side nav. The group's blob, the app's workspace config at `version` 2, may name
+the main chat (`mainChat`) and the channels pinned to it (`pins`); without one the
+defaults hold. The rules name the group, its main chat, its other channels and its
+pins, and say when to use another channel. They depend on the bot's role: an admin
+makes a channel whenever one would help and says so (a notebook for logs and dense
+reference, a gallery for media, a bucket for files, a chat for a side
+conversation), and pins what people keep coming back to with `pin_channel`; any
+other member only suggests a channel. The wording is the hand's own. Channel titles are
+quoted and called data, at most 40 bytes each, and channels with reader roles are
+never named, in a restricted channel either. A main chat the config names that is
+gone, restricted or not a chat falls back to the first open chat in the group's
+order; a workspace with no open chat has no rules.
+
+The rules are part of the reference, so they grant nothing. They are at most 1,500
+bytes: the head drops a reference over 12,288 bytes whole, and together with the
+recent messages they fit. The two channel lists get whatever room the rest leaves,
+two thirds to the other channels and the rest to the pins, ending with "and N more"
+when they run out. They go to channel and thread conversations that hold the
+Tlon grant, and say that only the owner can have the bot post elsewhere or make a
+channel. A group the bot has not joined, a channel two groups list, or a blob over
+64 KB or one that cannot be read gives the defaults. A Groups desk from before the
+blob gives no rules; it is checked for the mark of the read that carries the blob,
+since asking such a Groups for that read would crash the event.
+
+`pin_channel(channel)` and `unpin_channel(channel)` change a workspace's pins, which
+everyone who can open the channel sees on the main chat. They need the group host
+or an admin, as in the app, refuse the main chat itself, and stop at 8 pins. They
+rewrite only `pins` in the blob and keep every other field; a blob this code
+cannot read (another version, not an object, over 64 KB) is left for the app. The
+write is a `%blob` group action under the `group-action-5` mark, so a Groups desk
+without that mark gets an error instead.
+
+`delete_channel` refuses a workspace's main chat: the one the config names while it
+is still a chat in the group, else the group's oldest chat, as the app picks it. An admin makes
+another chat the main chat in the app first. A Groups desk from before the blob has
+no main chat to protect.
 
 A ship that has a Contacts nickname is shown with it, as `~ship (Nickname)`:
 in the prefix that names a channel message's speaker, and as the author of each
@@ -906,9 +1045,9 @@ hand handles no message from its own ship.
   catch-up finds that message first and carries out an `/allow` only when
   the conversation the message is admitted to (a thread reply's thread, for
   one) has room in the head's queues, eight inputs per conversation and 128
-  across the head, as it admits a message only then, and otherwise waits
-  before it and tries again. An `/allow` with nothing to hand on does not
-  wait. If the ship wrote several times,
+  across the head, as it admits a message only then, and otherwise holds the
+  global cursor before it and tries again. An `/allow` with nothing to hand on
+  does not wait. If the ship wrote several times,
   only the newest is answered; if the newest was deleted, is too long for
   the bot to take, or is itself an approval command, which is the owner's alone, or the bot has left the
   channel, or the ship is blocked on Tlon since it wrote, nothing is. A grant made by a settings save, `/reject`
@@ -1035,11 +1174,15 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
   it holds a message that would start a turn: the owner's command is carried
   out at once when the owner's DM's queue is full, and when the adapter's
   64 jobs are, provided it is the next Activity event. An approval command
-  behind another message still waits for that message, which catch-up does
-  not pass. `/allow` with a message waiting on its request is the
-  exception: it answers that message, which a full queue would refuse
-  behind the cutoff the grant moves, so it waits for room as that message
-  would. An `/allow` with nothing to hand on passes like the others.
+  behind a global hold still waits for that hold, which catch-up does not
+  pass; a command in a conversation deferred on its own per-conversation limit
+  runs at once without waiting for that conversation's deferred messages,
+  and approval commands are never replayed when a deferred conversation drains.
+  `/allow` with a message waiting on its request is the exception: it answers
+  that message, which a full queue would refuse behind the cutoff the grant
+  moves, so it holds the global cursor until that conversation has room (or
+  until the waiting message is gone, when it runs as an `/allow` with nothing
+  to hand on). An `/allow` with nothing to hand on passes like the others.
 
 An invitation to a group from a ship that is not the owner and is on neither
 ship-wide list opens a group invite request, as OpenClaw's does, instead of
@@ -1215,8 +1358,9 @@ approval commands above, with these differences.
   in a row in one conversation without writing gets no turn for the fourth.
   Like a run of bots' messages, it is read from the 128-entry feed. A
   reaction never waits for room: when its conversation, the admission queue
-  or the hand ledger is full, or its conversation's first route is still
-  being set up, it is dropped and Activity reading moves on.
+  or the hand ledger is full, its conversation has deferred messages, or its
+  conversation's first route is still being set up, it is dropped and Activity
+  reading moves on.
 - A per-place grant lets a ship that is on neither ship-wide list (trusted
   or allowed) talk to the bot in one place: its DM with the bot, or one
   channel, which includes that channel's threads. There it gives the same as
@@ -1229,7 +1373,10 @@ approval commands above, with these differences.
   channels; it is not answered in any place it holds no grant for. A channel
   with replies off still answers nobody, an open
   channel still answers every reader, and in a channel the ship also needs
-  native read permission. When the bot leaves a channel or loses it (it
+  native read permission, which the channel's own group gives: the group
+  `%channels` names in the channel's permissions, once the channel has loaded
+  its first checkpoint. When the bot leaves a
+  channel or loses it (it
   leaves or is kicked from the group, or the channel or group is deleted),
   every grant for that channel is removed, so joining again finds none; an
   open request there stays (see above). The
@@ -1256,11 +1403,12 @@ approval commands above, with these differences.
   after its text, such as `[File: report.pdf (application/pdf, 1.5 MB) -
   https://…]`, `[Video: clip.mp4 (video/mp4, 12s) - https://…]` and
   `[Voice memo (12s): "transcript" - https://…]`, so a voice memo or file
-  sent alone is answered. Activity does not carry them: once a message is
-  heard, the hand reads the post's blob at its exact ID, and a channel
-  post's or reply's only while it is live and by the event's author. Only
-  `file`, `video` and `voicememo` v1 entries add lines, at most eight;
-  the metadata stamp every app message carries, cards, Lens pointers and
+  sent alone is answered. History, thread, search and message reads append
+  the same attachment lines from each message's blob. Activity does not carry
+  them: once a message is heard, the hand reads the post's blob at its exact
+  ID, and a channel post's or reply's only while it is live and by the event's
+  author. Only `file`, `video` and `voicememo` v1 entries add lines, at most
+  eight; the metadata stamp every app message carries, cards, Lens pointers and
   every other entry add nothing, and an attachment never makes a message
   heard. Each field is put on one line and cut short, and a URL is shown
   only when it is http(s) without credentials. A channel message with an
@@ -1297,9 +1445,9 @@ approval commands above, with these differences.
   app's bot settings screen writes a `mentions` rule for each channel it adds,
   and turns a removed channel `off`, so it cannot return a channel to having no
   rule. A post heard only this way never waits for room: when its
-  conversation, the admission queue or the hand ledger is full, or its
-  conversation's first route is still being set up, it is dropped and Activity
-  reading moves on.
+  conversation, the admission queue or the hand ledger is full, its
+  conversation has a deferred backlog, or its conversation's first route is
+  still being set up, it is dropped and Activity reading moves on.
 - A channel message heard without a mention, by the owner rule or in a
   channel whose rule is `all`, may be left unanswered, and so may a reaction,
   in a channel or a DM. A chat message from
@@ -1353,8 +1501,8 @@ approval commands above, with these differences.
   notebook or gallery it stays unposted.
 - A failure on a mention, or on another message the bot answers in a
   channel, is posted there unless only the owner can fix it: an
-  authentication, credits, permission, model, request-format, compaction or
-  unknown failure. When an owner is set, the hand withholds such a notice
+  authentication, credits, permission, model, request-format, compaction,
+  zero data retention or unknown failure. When an owner is set, the hand withholds such a notice
   from the channel, abandons it with the reason "The failure notice was
   withheld from the channel.", and tells the owner by DM:
   `⚠️ A request from ~ship in chat/~host/name failed.` and the failure text,
@@ -1363,11 +1511,12 @@ approval commands above, with these differences.
   until the owner acts, so the owner is told of it at most once per kind for
   the whole bot per six hours: inside that window the same kind in any
   channel or thread is withheld and nobody is told, while another of these
-  kinds is told on its own. For a request-format, compaction or unknown
-  failure the owner is told at most once per channel per fifteen minutes,
-  and a thread shares its channel's window; inside it, a further such
-  failure there is withheld and nobody is told. Neither rule's window holds
-  the other's. Each window counts from the activity entry `failure-notice`
+  kinds is told on its own. For a request-format, compaction, zero data
+  retention or unknown failure the owner is told at most once per channel per
+  fifteen minutes, and a thread shares its channel's window; inside it, a
+  further such failure there is withheld and nobody is told. Neither rule's
+  window holds the other's. Each window counts from the activity entry
+  `failure-notice`
   and lasts only as long as the feed keeps that entry, so on a busy bot it
   can end early. The entry is written when the DM is sent, so a DM that
   Messenger rejects still spends the window; the rejection is logged and
@@ -1544,7 +1693,9 @@ Per-place grants are `"dmGrants": ["~sampel-sipnup"]` and
 The policy that `harness/tlon` reports carries both. A save that omits either
 keeps the saved value; an empty list clears it. The app's bot settings report
 and save the ship-wide list only, and saving them leaves per-place grants
-unchanged.
+unchanged. A channel rule they save in `allowlist` mode may carry the
+ship-wide list as they loaded it or the new list; a rule with any other list
+is refused.
 
 Activity notifications contain `sequence`, `kind`, `actor`, `address`, and `event`.
 An admitted message's `kind` is `message`, or `bot-message` when its author has
@@ -1676,6 +1827,12 @@ What differs after the import:
   `authorization.channelRules`, `defaultAuthorizedShips`, `ownerListenEnabled`
   and `ownerListenDisabledChannels`, are not seen.
 - Messenger's bot settings do not show per-place grants.
+- A mention-only rule the import wrote appears in Messenger's bot settings as
+  an enabled allowlist channel holding the ship-wide list. Switching such a
+  channel off in the app does not remove the rule: it sets the channel to
+  `off`, which silences everyone there, the owner included. To remove a rule,
+  use `harness/tlon/channel/configure` with the channel, the current
+  `expectedRevision` and `rule: null`.
 
 The script builds the whole policy from the one `harness/tlon` returns, adds
 to it, prints a line for each approval (added, already there, or not carried
@@ -1749,6 +1906,15 @@ in the same event as any DM to the owner, so recovery sends the abandonment agai
 with the same reason and never a second DM. Claimed or uncertain
 ledger records block their destination even if this adapter has no cached entry.
 
+On install (`on-init`) and desk upgrade (`on-load`), `%harness-tlon` performs no
+scries. `on-load` migrates state, retires dropped bindings and in-flight uploads,
+and re-arms local maintenance deadlines (`schedule-local`), while both `on-init`
+and `on-load` emit a next-tick Behn wake (`[%pass /boot %arvo %b %wait +(now.bowl)]`).
+When `/boot` arrives—after all agents on the desk have finished loading—the
+adapter runs owner initialization, peer refresh, DM invitation acceptance,
+subscriptions (`/head`, `/publications`, `/activity`, Steward), liveness sync,
+and Activity catch-up.
+
 Tlon maintenance timers are reserved for presence-lease renewal, tool
 acknowledgement timeouts, Activity subscription recovery, bounded catch-up and
 renewing Steward's gateway lease. Schedule deadlines belong to the head's shared
@@ -1759,27 +1925,45 @@ and Steward runs. Status exposes `deliveryMode: "events"`, `headConnected`,
 Messenger), and nullable `maintenanceWake` and `leaseRenewal`; `connected`
 continues to describe the Activity subscription.
 
-Activity catch-up uses a durable native ingestion-time cursor. Each turn walks
-at most 16 selected events plus one lookahead in the current native ordered
-tree; it does not serialize or convert the whole feed. Recovery starts on
-reconnection, then uses bounded wakes only while behind. It pauses before
-advancing past an input when the adapter or head waiting queue lacks room,
-counting in-flight admissions as reservations. Current actor/channel cutoffs,
-mentions and grants still apply. The normal source-event identity prevents
-re-admission across restart; quoted messages and new nonconversational Activity
-variants do not acquire command authority.
+Activity catch-up uses a durable native ingestion-time cursor
+(`activityThrough`) plus per-conversation deferred ranges. Each wake is
+bounded in the current native ordered tree without serializing or converting
+the whole feed: it drains deferred conversations first (at most 8 admissions
+and 64 inspected rows shared across all deferred conversations), then walks the
+global frontier for the remaining budget (at least 8 and at most 16 frontier
+rows, plus one lookahead). Recovery starts on reconnection, then uses bounded
+wakes only while behind or while any conversation is deferred. Catch-up pauses
+the global cursor when the adapter's 64-job limit or the head's 128-input queue
+limit lacks room (counting in-flight admissions as reservations), or for an
+`/allow` with a waiting message whose target conversation lacks room. When a
+single conversation lacks room on its own limit (8 waiting turns, or its first
+route still being set up), catch-up records a deferred range for that
+conversation (from before its first deferred event through its latest deferred
+event) and advances the global cursor past it so other conversations keep
+reading without delay. Further messages for that deferred conversation extend
+its range, are skipped by the global walk, and are drained in chronological
+order once that conversation has room; its entry retires as soon as draining
+passes its latest deferred event, without scanning unrelated events past it.
+Deferred addressed messages that still qualify when drained are admitted in
+order without loss or duplication (reactions, posts heard only by the owner
+rule, and messages excluded by later cutoffs or revocations are dropped, and
+approval commands are never replayed). Current
+actor/channel cutoffs, mentions and grants still apply. The normal source-event
+identity prevents re-admission across restart; quoted messages and new
+nonconversational Activity variants do not acquire command authority.
 
 The cursor recovers events still retained by native Activity, not deleted or
 expired native history. Initial activation sets an admission cutoff rather
 than answering all historical messages. When the hand ledger refuses a
 message's binding or observation, the adapter ends that admission in the same
-event, so a conversation the ledger cannot accept does not hold the cursor for
-the others. When the head refuses a step of a conversation's route setup, its
-waiting messages end the same way and the conversation's route is dropped, so
-its next message starts a new setup. A setup waiting on a stopped head resumes
-on reconnection instead, and a create the head refuses because the session
-already exists restarts the setup while the messages wait. `activityThrough` and `catchingUp` expose the checkpoint and whether
-more work remains.
+event, so refused messages do not wedge that conversation's queue or exhaust
+the adapter's 64-job limit. When the head refuses a step of a conversation's
+route setup, its waiting messages end the same way and the conversation's route
+is dropped, so its next message starts a new setup. A setup waiting on a
+stopped head resumes on reconnection instead, and a create the head refuses
+because the session already exists restarts the setup while the messages wait.
+`activityThrough` exposes the global checkpoint, and `catchingUp` reports
+whether more frontier or deferred work remains.
 
 ### Upgrading to shared channel conversations
 
@@ -1852,17 +2036,32 @@ takes no applications, marks, desk bill or frontend from that desk.
 Current-chat tools require a live Tlon binding and an outstanding head request.
 They are unavailable to unrelated browser sessions or unbound children.
 
-Kernel browser discovery, browser actions, and Messenger handoffs for secure
-input, Vault logins, and payments require a turn from the configured owner's
-DM. Harness checks the turn's input against the live Messenger binding and
+Kernel browser discovery, browser actions, and Messenger handoffs for live
+viewing, secure input, Vault logins, and payments require a turn from the
+configured owner's DM. Harness checks the turn's input against the live Messenger binding and
 owner. If that authority ends while a secure form is pending, Harness asks
 Kernel to revoke it, including when policy changes while the head is offline.
 Harness also revokes known forms when posting fails or a handoff times out,
 and cancels known wallet requests through `payment_cancel`. An in-progress fill
 or an unconfirmed revocation leaves the outcome uncertain. Pending handoffs
 are saved in adapter state, from version 4 on, so a desk reload can continue
-checking the outcome or revoke the form. Browser handoffs require a direct Kernel HTTP
-endpoint; registration through the ship's MCP proxy is unsupported.
+checking the outcome or revoke the form. Browser handoffs require a direct
+Kernel HTTP endpoint.
+
+In the owner's DM, `browser_share` takes a live `session_id` and posts an
+**Open browser** card. Its receipt confirms Messenger accepted the card. The
+owner can take control and hand it back in the viewer, then ask the bot to
+continue in the DM. The bot uses the same session to inspect the page again.
+
+A purchase approval uses Kernel's `expires_at` deadline, which can be
+shorter than ten minutes when the browser session expires sooner.
+If the initial payment request loses its response, the bot can look up
+`payment_status` by the original key. If the card is missing and the request
+is awaiting review or the key was not found, repeating `browser_request_payment`
+with the same live session, key, and arguments lets Harness deliver the card.
+If Kernel rejects a secure-entry field as unsupported, the bot can offer the
+owner the same browser session for manual entry.
+
 For a trusted ship, adding a browser grant preserves its running conversation
 and admission cutoff. Removing the grant still stops its work. Peer access
 reports omit browser grants for ships other than the owner.
@@ -2280,6 +2479,15 @@ sentence and the conversation's saved instructions do not, and that
 `harness/tlon/channel/configure` with a
 `mentions` rule changes only that channel, after which the owner needs a mention
 and the guest is still answered. It restores defaults and policy; messages remain.
+
+`tests-js/tlon-deferred-queue-conformance.mjs` runs on the same three ships:
+with the model held, the guest sends 12 mentions in `TEST_NEST` so the head's
+8-input per-conversation queue fills and overflows into `deferred`; while
+`TEST_NEST` is still held, the owner sends a DM and a mention in a second
+channel (both answered without waiting) and the guest sends 2 more mentions in
+`TEST_NEST`; after releasing the model, all 14 mentions are answered once each
+in posted order and `catchingUp` returns to `false`. It restores defaults and
+policy; messages remain.
 
 `tests-js/tlon-owner-settings-conformance.mjs` checks on two ships that the
 peer, while it owns the bot, saves a memory and changes the model in its DM,

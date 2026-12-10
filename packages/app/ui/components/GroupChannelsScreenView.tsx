@@ -2,6 +2,7 @@ import { FlashList, ListRenderItem } from '@shopify/flash-list';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import {
+  Pressable,
   SectionListHeader,
   Text,
   pluralize,
@@ -28,6 +29,7 @@ import { useGroupTitle, useIsAdmin } from '../utils/channelUtils';
 import { getGroupMemberCount } from '../utils/groupUtils';
 import { Badge } from './Badge';
 import { GroupAvatar } from './GroupAvatar';
+import { ListItem } from './ListItem';
 import { CreateChannelSheet } from './ManageChannels/CreateChannelSheet';
 import { ScreenHeader } from './ScreenHeader';
 import SystemNotices from './SystemNotices';
@@ -50,6 +52,8 @@ type GroupChannelsScreenViewProps = {
   onBackPressed: () => void;
   onGoToGroupMembers: () => void;
   onPressManageChannels: (groupId: string, fromChatDetails?: boolean) => void;
+  /** Opens the workspace's Activity screen; no row is shown without it. */
+  onPressActivity?: () => void;
 };
 
 export const GroupChannelsScreenView = React.memo(
@@ -61,6 +65,7 @@ export const GroupChannelsScreenView = React.memo(
     onBackPressed,
     onGoToGroupMembers,
     onPressManageChannels,
+    onPressActivity,
   }: GroupChannelsScreenViewProps) {
     useRenderCount('GroupChannelsScreenView');
     const [showCreateChannel, setShowCreateChannel] = useState(false);
@@ -114,85 +119,37 @@ export const GroupChannelsScreenView = React.memo(
 
     const listSectionTitleColor = getVariableValue(useTheme().secondaryText);
     const isWindowNarrow = useIsWindowNarrow();
+    const hasChannels =
+      (group?.channels?.length ?? 0) > 0 || unjoinedChannels.length > 0;
     const screenScrollProps = useScreenScrollProps({
-      enabled: (group?.channels?.length ?? 0) > 0,
+      enabled: hasChannels,
     });
 
+    const { mainChat, sections } = useMemo(
+      () => logic.getProjectNavSections(group, sortBy),
+      [group, sortBy]
+    );
+
     const listItems: ChannelListData[] = useMemo(() => {
-      if (!group || !group.channels || group.channels.length === 0) {
+      if (!group?.channels) {
         return [];
       }
 
       const result: ChannelListData[] = [];
 
-      // Add regular channels - either by section or by recency
-      if (sortBy === 'recency') {
-        // Sort channels by recency: whichever is newer of the latest post
-        // or the activity summary's recency — non-post activity (e.g. a
-        // note in a notebook channel, which never has posts) also counts
-        const channelsSortedByRecency = [...group.channels].sort((a, b) => {
-          const aRecency = Math.max(
-            a.lastPostAt ?? 0,
-            a.unread?.updatedAt ?? 0
-          );
-          const bRecency = Math.max(
-            b.lastPostAt ?? 0,
-            b.unread?.updatedAt ?? 0
-          );
-          return bRecency - aRecency;
+      // Keep the workspace's main chat directly below Activity, ahead of any
+      // section headers.
+      if (mainChat) {
+        result.push(mainChat);
+      }
+
+      for (const section of sections) {
+        result.push({
+          type: 'sectionHeader',
+          title: section.title,
+          id: `section-${section.id}`,
         });
-
-        if (channelsSortedByRecency.length > 0) {
-          result.push({
-            type: 'sectionHeader',
-            title: 'Recent Channels',
-            id: 'recent-channels',
-          });
-          result.push(...channelsSortedByRecency);
-        }
-      } else {
-        // Add sections
-        group.navSections?.forEach((section) => {
-          const sectionChannels = group.channels?.filter((c) =>
-            section.channels?.some((sc) => sc.channelId === c.id)
-          );
-
-          if (sectionChannels && sectionChannels.length > 0) {
-            result.push({
-              type: 'sectionHeader',
-              title: section.title ?? '',
-              id: `section-${section.id}`,
-            });
-            // Sort section channels by their index within the section
-            const sortedSectionChannels = [...sectionChannels].sort((a, b) => {
-              const aIndex =
-                section.channels?.find((c) => c.channelId === a.id)
-                  ?.channelIndex ?? 0;
-              const bIndex =
-                section.channels?.find((c) => c.channelId === b.id)
-                  ?.channelIndex ?? 0;
-              return aIndex - bIndex;
-            });
-            result.push(...sortedSectionChannels);
-          }
-        });
-
-        // Add ungrouped channels
-        const unGroupedChannels = group.channels.filter(
-          (c) =>
-            !group.navSections?.some((s) =>
-              s.channels?.some((sc) => sc.channelId === c.id)
-            )
-        );
-
-        if (unGroupedChannels.length > 0) {
-          result.push({
-            type: 'sectionHeader',
-            title: 'All Channels',
-            id: 'all-channels',
-          });
-          result.push(...unGroupedChannels);
-        }
+        result.push(...section.channels);
       }
 
       // Add unjoined channels section
@@ -206,7 +163,7 @@ export const GroupChannelsScreenView = React.memo(
       }
 
       return result;
-    }, [group, unjoinedChannels, sortBy]);
+    }, [group?.channels, mainChat, sections, unjoinedChannels]);
 
     const renderItem: ListRenderItem<ChannelListData> = useCallback(
       ({ item }) => {
@@ -282,17 +239,15 @@ export const GroupChannelsScreenView = React.memo(
           ]}
           placement="navigation"
         />
-        {isPersonalGroup &&
-          group &&
-          (!group.channels || group.channels.length === 0) && (
-            <WayfindingNotice.GroupChannels group={group} />
-          )}
+        {isPersonalGroup && group && !hasChannels && (
+          <WayfindingNotice.GroupChannels group={group} />
+        )}
         {group && group.joinStatus === 'joining' ? (
           // Show loading spinner while group is syncing
           <YStack flex={1} justifyContent="center" alignItems="center">
             <LoadingSpinner />
           </YStack>
-        ) : group && group.channels && group.channels.length > 0 ? (
+        ) : group?.channels && hasChannels ? (
           <YStack flex={1} minHeight={0}>
             <FlashList
               data={listItems}
@@ -310,6 +265,21 @@ export const GroupChannelsScreenView = React.memo(
                     onViewRequests={onGoToGroupMembers}
                     horizontalInset={false}
                   />
+                  {onPressActivity ? (
+                    <Pressable
+                      borderRadius="$xl"
+                      onPress={onPressActivity}
+                      hoverStyle={{ backgroundColor: '$secondaryBackground' }}
+                      testID="GroupChannelsActivity"
+                    >
+                      <ListItem>
+                        <ListItem.SystemIcon icon="Notifications" />
+                        <ListItem.MainContent>
+                          <ListItem.Title>Activity</ListItem.Title>
+                        </ListItem.MainContent>
+                      </ListItem>
+                    </Pressable>
+                  ) : null}
                 </YStack>
               }
               ListHeaderComponentStyle={{

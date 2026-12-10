@@ -136,6 +136,7 @@ function getBucket(key: string): string {
     case 'webAppSplashDismissed':
     case 'mobileAppPromoDismissed':
     case 'contextLensEnabled':
+    case 'tabBarPins':
       return 'groups';
     case 'disableAvatars':
     case 'disableNicknames':
@@ -261,6 +262,11 @@ export const toClientSettings = (
     // uncached backend value.
     contextLensEnabled: settings.desk.groups?.contextLensEnabled,
     showDeleteMarkers: settings.desk.display?.showDeleteMarkers ?? false,
+    tabBarPins: Array.isArray(settings.desk.groups?.tabBarPins)
+      ? settings.desk.groups.tabBarPins.filter(
+          (pin): pin is string => typeof pin === 'string'
+        )
+      : [],
   };
 };
 

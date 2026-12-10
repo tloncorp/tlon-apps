@@ -109,6 +109,93 @@
         !>(plain)
       !>((rear (messages (payload:hp latest(url.config 'connected://runner') %turn ~))))
   ==
+++  test-pdf-files-find-pdfs-by-mime-or-extension-and-ignore-others
+  =/  url  'https://storage.example.com/~zod/2026.12.2/blob123'
+  =/  pdf-url  'https://storage.example.com/~zod/2026.12.2/report.PDF?sig=1'
+  =/  by-mime  (rap 3 '[File: report (application/pdf, 1.5 MB) - ' url ']' ~)
+  =/  mime-only  (rap 3 '[File: doc (application/pdf) - ' url ']' ~)
+  =/  by-name  (rap 3 '[File: report.pdf (2 MB) - ' url ']' ~)
+  =/  by-url  (rap 3 '[File: file - ' pdf-url ']' ~)
+  =/  wrong-mime  (rap 3 '[File: fake.pdf (text/plain, 1 KB) - ' pdf-url ']' ~)
+  =/  other  (rap 3 '[File: notes.txt (text/plain, 2 KB) - ' url ']' ~)
+  ;:  weld
+      (expect-eq !>(`(list [@t @t])`~[['report' url]]) !>((pdf-files:hp by-mime)))
+      (expect-eq !>(`(list [@t @t])`~[['doc' url]]) !>((pdf-files:hp mime-only)))
+      (expect-eq !>(`(list [@t @t])`~[['report.pdf' url]]) !>((pdf-files:hp by-name)))
+      (expect-eq !>(`(list [@t @t])`~[['file' pdf-url]]) !>((pdf-files:hp by-url)))
+      (expect-eq !>(`(list [@t @t])`~) !>((pdf-files:hp wrong-mime)))
+      (expect-eq !>(`(list [@t @t])`~) !>((pdf-files:hp other)))
+  ==
+++  test-pdf-files-reject-unsafe-urls-and-cap-at-four
+  =/  good  'https://storage.example.com/report.pdf'
+  =/  marker  (rap 3 '[File: report.pdf (application/pdf) - ' good ']' ~)
+  =/  refused=(list @t)
+    :~  '[File: report.pdf (application/pdf) - http://storage.example.com/report.pdf]'
+        '[File: report.pdf (application/pdf) - https://user:secret@storage.example.com/report.pdf]'
+        '[File: report.pdf (application/pdf) - https://report.pdf]'
+        '[File: report.pdf (application/pdf) - https://storage.example.com/my report.pdf]'
+        '[File: bad\0aline (application/pdf) - https://storage.example.com/report.pdf]'
+        '[File: report.pdf (application/pdf)]'
+    ==
+  =/  five=@t  (rap 3 (reap 5 marker))
+  =/  four=(list [@t @t])  (reap 4 ['report.pdf' good])
+  =/  checks=(list tang)
+    %+  turn  refused
+    |=  body=@t
+    (expect-eq !>(`(list [@t @t])`~) !>((pdf-files:hp body)))
+  (zing [(expect-eq !>(four) !>((pdf-files:hp five))) checks])
+++  test-message-documents-require-a-route-that-takes-them
+  =/  cfg  config:vision
+  =/  chat  cfg(url 'https://models.example.com/v1/chat/completions')
+  ;:  weld
+      (expect !>((documents-in-messages:hp cfg)))
+      (expect !>((documents-in-messages:hp cfg(url 'https://api.anthropic.com/v1/messages'))))
+      (expect !>((documents-in-messages:hp cfg(url 'https://api.openai.com/v1/responses'))))
+      %-  expect
+      !>((documents-in-messages:hp cfg(url 'https://chatgpt.com/backend-api/codex/responses')))
+      (expect !>(!(documents-in-messages:hp chat)))
+      (expect !>(!(documents-in-messages:hp cfg(url 'connected://runner'))))
+      %-  expect
+      !>(!(documents-in-messages:hp cfg(url 'https://cli-chat-proxy.grok.com/v1/responses')))
+  ==
+++  test-chat-responses-and-anthropic-turns-show-answered-message-pdfs
+  =/  pdf  'https://storage.example.com/~zod/2026.12.2/report.pdf'
+  =/  text  (rap 3 'Summarize\0a[File: report.pdf (application/pdf, 2 MB) - ' pdf ']' ~)
+  =/  openrouter  vision
+  =.  items.openrouter  ~[[%user text]]
+  =/  expected-chat
+    %-  need
+    %-  de:json:html
+    %+  rap  3
+    :~  '{"role":"user","content":[{"type":"text","text":"Summarize\\n[File: report.pdf (application/pdf, 2 MB) - '
+        pdf  ']"},{"type":"file","file":{"filename":"report.pdf","file_data":"'  pdf  '"}}]}'
+    ==
+  =/  responses  openrouter(url.config 'https://api.openai.com/v1/responses')
+  =/  responses-input  (need (get:j (payload:hp responses %turn ~) 'input'))
+  ?>  ?=(%a -.responses-input)
+  =/  expected-responses
+    %-  need
+    %-  de:json:html
+    %+  rap  3
+    :~  '{"role":"user","content":[{"type":"input_text","text":"Summarize\\n[File: report.pdf (application/pdf, 2 MB) - '
+        pdf  ']"},{"type":"input_file","file_url":"'  pdf  '"}]}'
+    ==
+  =/  anthropic  openrouter(url.config 'https://api.anthropic.com/v1/messages')
+  =/  expected-anthropic
+    %-  need
+    %-  de:json:html
+    %+  rap  3
+    :~  '{"role":"user","content":[{"type":"text","text":"Summarize\\n[File: report.pdf (application/pdf, 2 MB) - '
+        pdf  ']"},{"type":"document","source":{"type":"url","url":"'  pdf  '"}}]}'
+    ==
+  ;:  weld
+      (expect-eq !>(expected-chat) !>((rear (messages (payload:hp openrouter %turn ~)))))
+      (expect-eq !>(expected-responses) !>((rear p.responses-input)))
+      (expect-eq !>(expected-anthropic) !>((rear (messages (payload:hp anthropic %turn ~)))))
+      (expect !>((carries-images:hp openrouter %turn)))
+      (expect !>((carries-images:hp responses %turn)))
+      (expect !>((carries-images:hp anthropic %turn)))
+  ==
 ++  test-tool-result-images-require-the-verified-model-and-route
   =/  cfg  builtin-config:policy
   =.  model.cfg  'deepseek/deepseek-v4.1-flash-1017'
@@ -135,6 +222,17 @@
       !>  %+  get:j
             (payload:hp v(zdr.config |, url.config 'https://api.openai.com/v1/responses') %turn ~)
           'provider'
+  ==
+++  test-hosted-fallback-keeps-the-hosted-route-under-zdr
+  =/  cfg  builtin-config:policy
+  =.  cfg  cfg(zdr &, url basic-url:hp, fallbacks ~[['basic' 'backup']])
+  =/  keys  (my ~[['hosted-basic' 'included'] ['openrouter' 'personal']])
+  =/  fallback  (need (next:routing cfg keys ~))
+  ;:  weld
+      (expect-eq !>(basic-url:hp) !>(url.fallback))
+      (expect-eq !>('backup') !>(model.fallback))
+      (expect !>(zdr.fallback))
+      (expect-eq !>(~) !>((next:routing cfg (~(del by keys) 'hosted-basic') ~)))
   ==
 ++  test-fallback-consumes-order-and-preserves-privacy-and-authority
   =/  cfg  builtin-config:policy

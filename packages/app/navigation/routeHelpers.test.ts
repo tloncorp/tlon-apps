@@ -8,7 +8,15 @@ import {
   getDesktopGroupInvitePreviewProps,
   getDesktopGroupInviteRoute,
   getDesktopPostRoute,
+  getDesktopWorkspaceActivityRoute,
+  focusedTabPin,
+  getProjectChannelStack,
+  tabShowsWorkspace,
+  withFadeInTop,
   isActivityBackTarget,
+  isWorkspaceActivityBackTarget,
+  isPinnedTabHost,
+  withFocusedTabParams,
 } from './routeHelpers';
 
 describe('getDesktopGroupEntryRoute', () => {
@@ -185,6 +193,24 @@ describe('getActiveTopLevelDrawerRouteName', () => {
   });
 });
 
+describe('getDesktopWorkspaceActivityRoute', () => {
+  test('opens Activity over the main chat in the Home channel stack', () => {
+    const route = getDesktopWorkspaceActivityRoute(
+      '~zod/kitchen',
+      'chat/~zod/main'
+    );
+    expect(route.name).toBe('Home');
+    expect(route.params.screen).toBe('Channel');
+    expect(route.params.params).toMatchObject({
+      channelId: 'chat/~zod/main',
+      groupId: '~zod/kitchen',
+      screen: 'WorkspaceActivity',
+      initial: false,
+      params: { groupId: '~zod/kitchen' },
+    });
+  });
+});
+
 describe('getDesktopPostRoute', () => {
   const base = {
     postId: '~author/123.456',
@@ -300,6 +326,23 @@ describe('isActivityBackTarget', () => {
   });
 });
 
+describe('isWorkspaceActivityBackTarget', () => {
+  test('recognizes a workspace Activity route', () => {
+    expect(
+      isWorkspaceActivityBackTarget({
+        name: 'WorkspaceActivity',
+        params: { groupId: '~zod/test' },
+      })
+    ).toBe(true);
+  });
+
+  test('rejects global Activity and other routes', () => {
+    expect(isWorkspaceActivityBackTarget({ name: 'Activity' })).toBe(false);
+    expect(isWorkspaceActivityBackTarget({ name: 'Channel' })).toBe(false);
+    expect(isWorkspaceActivityBackTarget(null)).toBe(false);
+  });
+});
+
 describe('getActivityBackTargetName', () => {
   test('targets MainTabs itself when Activity is the tab beneath', () => {
     // Not `{ screen: 'Activity' }`: that param would stay on the MainTabs
@@ -364,5 +407,179 @@ describe('getDesktopGroupInvitePreviewProps', () => {
       previewGroupFromInviteNotification: false,
     });
     expect(getDesktopGroupInvitePreviewProps(undefined)).toBeNull();
+  });
+});
+
+describe('getProjectChannelStack', () => {
+  const groupId = '~zod/kitchen';
+  const mainChatId = 'chat/~zod/main';
+  const channel = (channelId: string, key?: string) => ({
+    key,
+    name: 'Channel',
+    params: { channelId, groupId },
+  });
+  const tabs = { key: 'tabs', name: 'MainTabs' };
+  const panel = { key: 'panel', name: 'ProjectPanel', params: { groupId } };
+  const target = 'notes/~zod/quotes';
+
+  test('opens over a pinned tab that shows the main chat', () => {
+    const routes = [tabs, channel('heap/~zod/ideas', 'ideas'), panel];
+    const inTab = { groupId, mainChatId, mainChatInTab: true };
+    expect(
+      getProjectChannelStack(routes, { ...inTab, channelId: target })
+    ).toEqual([
+      tabs,
+      { name: 'Channel', params: { channelId: target, groupId } },
+    ]);
+    // Picking the main chat goes back to the tab rather than copying it.
+    expect(
+      getProjectChannelStack(routes, { ...inTab, channelId: mainChatId })
+    ).toEqual([tabs]);
+  });
+
+  test('puts the channel over the main chat in place of the panel', () => {
+    const routes = [tabs, channel(mainChatId, 'main'), panel];
+    expect(
+      getProjectChannelStack(routes, { groupId, mainChatId, channelId: target })
+    ).toEqual([
+      tabs,
+      channel(mainChatId, 'main'),
+      { name: 'Channel', params: { channelId: target, groupId } },
+    ]);
+  });
+
+  test('replaces a channel that was already over the main chat', () => {
+    const routes = [
+      tabs,
+      channel(mainChatId, 'main'),
+      channel('heap/~zod/ideas', 'ideas'),
+      panel,
+    ];
+    expect(
+      getProjectChannelStack(routes, { groupId, mainChatId, channelId: target })
+    ).toEqual([
+      tabs,
+      channel(mainChatId, 'main'),
+      { name: 'Channel', params: { channelId: target, groupId } },
+    ]);
+  });
+
+  test('returns to the main chat without another copy of it', () => {
+    const routes = [tabs, channel(mainChatId, 'main'), channel(target), panel];
+    expect(
+      getProjectChannelStack(routes, {
+        groupId,
+        mainChatId,
+        channelId: mainChatId,
+      })
+    ).toEqual([tabs, channel(mainChatId, 'main')]);
+  });
+
+  test('adds the main chat when the panel was opened without one', () => {
+    const routes = [tabs, channel('heap/~zod/ideas', 'ideas'), panel];
+    expect(
+      getProjectChannelStack(routes, { groupId, mainChatId, channelId: target })
+    ).toEqual([
+      tabs,
+      { name: 'Channel', params: { channelId: mainChatId, groupId } },
+      { name: 'Channel', params: { channelId: target, groupId } },
+    ]);
+  });
+});
+
+describe('pinned tabs under the stack', () => {
+  const pins = ['~zod/kitchen', 'notes/~zod/quotes'];
+  const withTab = (name: string) => [
+    {
+      name: 'MainTabs',
+      state: { index: 1, routes: [{ name: 'ChatList' }, { name }] },
+    },
+    { name: 'Channel' },
+  ];
+
+  test('reads the pin of the focused pinned tab', () => {
+    expect(focusedTabPin(withTab('PinnedTab1'), pins)).toBe('~zod/kitchen');
+    expect(focusedTabPin(withTab('PinnedTab2'), pins)).toBe(
+      'notes/~zod/quotes'
+    );
+    expect(focusedTabPin(withTab('Settings'), pins)).toBeUndefined();
+    expect(focusedTabPin([{ name: 'Channel' }], pins)).toBeUndefined();
+  });
+
+  test('a tab shows the workspace when it pins it or its main chat', () => {
+    const main = 'chat/~zod/general';
+    expect(tabShowsWorkspace('~zod/kitchen', '~zod/kitchen', main)).toBe(true);
+    expect(tabShowsWorkspace(main, '~zod/kitchen', main)).toBe(true);
+    expect(tabShowsWorkspace('notes/~zod/quotes', '~zod/kitchen', main)).toBe(
+      false
+    );
+    expect(tabShowsWorkspace(undefined, '~zod/kitchen', main)).toBe(false);
+  });
+
+  test('knows a pinned tab underneath a thread', () => {
+    expect(isPinnedTabHost(withTab('PinnedTab2')[0])).toBe(true);
+    expect(isPinnedTabHost(withTab('Settings')[0])).toBe(false);
+    expect(isPinnedTabHost({ name: 'Channel' })).toBe(false);
+    expect(isPinnedTabHost(undefined)).toBe(false);
+  });
+
+  test('hands a selected post to the focused tab only', () => {
+    const tabs = {
+      name: 'MainTabs',
+      state: {
+        index: 1,
+        routes: [
+          { name: 'ChatList' },
+          { name: 'PinnedTab1', params: { startDraft: false } },
+        ],
+      },
+    };
+    expect(withFocusedTabParams(tabs, { selectedPostId: '170' })).toEqual({
+      name: 'MainTabs',
+      state: {
+        index: 1,
+        routes: [
+          { name: 'ChatList' },
+          {
+            name: 'PinnedTab1',
+            params: { startDraft: false, selectedPostId: '170' },
+          },
+        ],
+      },
+    });
+    expect(tabs.state.routes[1].params).toEqual({ startDraft: false });
+    expect(withFocusedTabParams({ name: 'MainTabs' }, {})).toEqual({
+      name: 'MainTabs',
+    });
+  });
+});
+
+describe('withFadeInTop', () => {
+  const tabs = { key: 'tabs', name: 'MainTabs' };
+  const main = {
+    key: 'main',
+    name: 'Channel',
+    params: { channelId: 'chat/~zod/main' },
+  };
+  const panel = { key: 'panel', name: 'ProjectPanel' };
+
+  test('fades in a channel the stack adds', () => {
+    const added = { name: 'Channel', params: { channelId: 'chat/~zod/talk' } };
+    expect(withFadeInTop([tabs, main, added], [tabs, main, panel])).toEqual([
+      tabs,
+      main,
+      {
+        name: 'Channel',
+        params: { channelId: 'chat/~zod/talk', fadeIn: true },
+      },
+    ]);
+  });
+
+  test('leaves a channel that was already open beneath', () => {
+    expect(withFadeInTop([tabs, main], [tabs, main, panel])).toEqual([
+      tabs,
+      main,
+    ]);
+    expect(withFadeInTop([tabs], [tabs, main, panel])).toEqual([tabs]);
   });
 });

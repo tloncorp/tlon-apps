@@ -1,3 +1,9 @@
+import type {
+  HeartbeatRunEnded,
+  HeartbeatRunSkipped,
+} from './heartbeat-run.js';
+import type { HeartbeatLedgerReceipt } from './heartbeat-ledger.js';
+
 import type { CampaignEvent } from './monitor/campaign/runner.js';
 import { createHash } from 'node:crypto';
 
@@ -106,6 +112,18 @@ export type ToolUsageSummary = {
   tlonSummaryKeys: string[];
   tlonChannelKinds: TlonChannelKind[];
   tlonUpdateFields: TlonProfileUpdateField[];
+};
+
+export type TlonHeartbeatRunEvent = HeartbeatLedgerReceipt & {
+  ownerShip: string;
+  botShip: string;
+};
+
+export type HeartbeatMessageSent = { messageId: string; runId: string };
+
+export type TlonHeartbeatMessageSentEvent = HeartbeatMessageSent & {
+  ownerShip: string;
+  botShip: string;
 };
 
 export type TlonHeartbeatNudgeEvent = {
@@ -650,6 +668,7 @@ export type TlonHarnessDebugEvent = TlonHarnessDebugSnapshotFields & {
 };
 
 export type TlonPluginErrorSource =
+  | 'heartbeat_ledger'
   | 'auth'
   | 're_auth'
   | 'gateway_status_activation'
@@ -734,6 +753,14 @@ export interface TlonTelemetryClient {
   ): void;
   captureGatewayConnected(event: TlonGatewayConnectedEvent): void;
   startReply(params: TlonReplyTelemetryStart): TlonReplyTelemetrySession;
+  captureHeartbeatRun(event: TlonHeartbeatRunEvent): void;
+  captureHeartbeatRunEnded(
+    event: HeartbeatRunEnded & { ownerShip: string; botShip: string }
+  ): void;
+  captureHeartbeatRunSkipped(
+    event: HeartbeatRunSkipped & { ownerShip: string; botShip: string }
+  ): void;
+  captureHeartbeatMessageSent(event: TlonHeartbeatMessageSentEvent): void;
   captureHeartbeatNudge(event: TlonHeartbeatNudgeEvent): void;
   captureHeartbeatReengagement(event: TlonHeartbeatReengagementEvent): void;
   captureSessionLifecycle(event: TlonSessionLifecycleEvent): void;
@@ -2455,6 +2482,60 @@ class PostHogTlonTelemetry implements TlonTelemetryClient {
     return true;
   }
 
+  captureHeartbeatRun(event: TlonHeartbeatRunEvent): void {
+    if (!this.ensureIdentified(event.ownerShip, event.botShip)) return;
+    this.client.capture({
+      distinctId: event.ownerShip,
+      event: 'TlonBot Heartbeat Run',
+      properties: this.properties({
+        ownerShip: event.ownerShip,
+        botShip: event.botShip,
+        selected: event.selected,
+        held: event.held,
+        silenced: event.silenced,
+        confirmedDeliveries: event.confirmedDeliveries,
+        liveRecords: event.liveRecords,
+        rotated: event.rotated,
+      }),
+    });
+  }
+
+  captureHeartbeatRunEnded(
+    event: HeartbeatRunEnded & { ownerShip: string; botShip: string }
+  ): void {
+    if (!this.ensureIdentified(event.ownerShip, event.botShip)) return;
+    this.client.capture({
+      distinctId: event.ownerShip,
+      event: 'TlonBot Heartbeat Run Ended',
+      properties: this.properties(event),
+    });
+  }
+
+  captureHeartbeatRunSkipped(
+    event: HeartbeatRunSkipped & { ownerShip: string; botShip: string }
+  ): void {
+    if (!this.ensureIdentified(event.ownerShip, event.botShip)) return;
+    this.client.capture({
+      distinctId: event.ownerShip,
+      event: 'TlonBot Heartbeat Run Skipped',
+      properties: this.properties(event),
+    });
+  }
+
+  captureHeartbeatMessageSent(event: TlonHeartbeatMessageSentEvent): void {
+    if (!this.ensureIdentified(event.ownerShip, event.botShip)) return;
+    this.client.capture({
+      distinctId: event.ownerShip,
+      event: 'TlonBot Heartbeat Message Sent',
+      properties: this.properties({
+        ownerShip: event.ownerShip,
+        botShip: event.botShip,
+        messageId: event.messageId,
+        runId: event.runId,
+      }),
+    });
+  }
+
   captureHeartbeatNudge(event: TlonHeartbeatNudgeEvent): void {
     if (!this.ensureIdentified(event.ownerShip, event.botShip)) {
       return;
@@ -2761,6 +2842,62 @@ const replyOutputReporterSlot = sharedSlot<ReplyOutputReporter>(
 const sessionTelemetryReporterSlot = sharedSlot<SessionTelemetryReporter>(
   'telemetry.sessionTelemetryReporter'
 );
+const heartbeatRunReporterSlot = sharedSlot<
+  (event: HeartbeatLedgerReceipt) => void
+>('telemetry.heartbeatRunReporter');
+
+export function setHeartbeatRunReporter(
+  reporter: ((event: HeartbeatLedgerReceipt) => void) | null
+): void {
+  heartbeatRunReporterSlot.set(reporter);
+}
+
+export function reportHeartbeatRun(event: HeartbeatLedgerReceipt): void {
+  heartbeatRunReporterSlot.get()?.(event);
+}
+
+const heartbeatRunEndedReporterSlot = sharedSlot<
+  (event: HeartbeatRunEnded) => void
+>('telemetry.heartbeatRunEndedReporter');
+
+export function setHeartbeatRunEndedReporter(
+  reporter: ((event: HeartbeatRunEnded) => void) | null
+): void {
+  heartbeatRunEndedReporterSlot.set(reporter);
+}
+
+export function reportHeartbeatRunEnded(event: HeartbeatRunEnded): void {
+  heartbeatRunEndedReporterSlot.get()?.(event);
+}
+
+const heartbeatRunSkippedReporterSlot = sharedSlot<
+  (event: HeartbeatRunSkipped) => void
+>('telemetry.heartbeatRunSkippedReporter');
+
+export function setHeartbeatRunSkippedReporter(
+  reporter: ((event: HeartbeatRunSkipped) => void) | null
+): void {
+  heartbeatRunSkippedReporterSlot.set(reporter);
+}
+
+export function reportHeartbeatRunSkipped(event: HeartbeatRunSkipped): void {
+  heartbeatRunSkippedReporterSlot.get()?.(event);
+}
+
+const heartbeatMessageSentReporterSlot = sharedSlot<
+  (event: HeartbeatMessageSent) => void
+>('telemetry.heartbeatMessageSentReporter');
+
+export function setHeartbeatMessageSentReporter(
+  reporter: ((event: HeartbeatMessageSent) => void) | null
+): void {
+  heartbeatMessageSentReporterSlot.set(reporter);
+}
+
+export function reportHeartbeatMessageSent(event: HeartbeatMessageSent): void {
+  heartbeatMessageSentReporterSlot.get()?.(event);
+}
+
 const errorTelemetryReporterSlot = sharedSlot<ErrorTelemetryReporter>(
   'telemetry.errorTelemetryReporter'
 );

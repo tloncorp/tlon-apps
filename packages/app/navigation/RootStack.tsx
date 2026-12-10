@@ -47,6 +47,8 @@ import { ChatDetailsScreen } from '../features/top/ChatDetailsScreen';
 import { ChatVolumeScreen } from '../features/top/ChatVolumeScreen';
 import ContactsScreen from '../features/top/ContactsScreen';
 import { GroupChannelsScreen } from '../features/top/GroupChannelsScreen';
+import { ProjectPanelScreen } from '../features/top/ProjectPanelScreen';
+import { WorkspaceActivityScreen } from '../features/top/WorkspaceActivityScreen';
 import MediaViewerScreen from '../features/top/MediaViewerScreen';
 import { BucketFileScreen } from '../features/top/BucketFileScreen';
 import { BucketFolderScreen } from '../features/top/BucketFolderScreen';
@@ -61,7 +63,10 @@ import { GroupSettingsStack } from './GroupSettingsStack';
 import { TopLevelTabNavigator } from './TopLevelTabNavigator';
 import { nativeHeaderPresentationOptions } from './nativeHeaderOptions';
 import type { RootStackParamList } from './types';
-import { mediaViewerScreenOptions } from './utils';
+import {
+  mediaViewerScreenOptions,
+  transparentOverlayScreenOptions,
+} from './utils';
 
 const Root = createNativeStackNavigator<RootStackParamList>();
 // Static options keep the RootStack-owned header mounted before native
@@ -77,6 +82,9 @@ export function RootStack() {
     </BrowserCredentialHandoffProvider>
   );
 }
+
+// Quick, so a channel picked in the panel reads as replacing the one there.
+const CHANNEL_FADE_MS = 200;
 
 function RootStackContent() {
   const isDarkMode = useIsDarkMode();
@@ -132,15 +140,22 @@ function RootStackContent() {
           const params = route.params;
           const disableTransition =
             params && 'disableTransition' in params && params.disableTransition;
+          const fadeIn = params && 'fadeIn' in params && params.fadeIn;
 
-          return {
-            animation: disableTransition ? 'none' : 'default',
-          };
+          return disableTransition
+            ? { animation: 'none' }
+            : fadeIn
+              ? { animation: 'fade', animationDuration: CHANNEL_FADE_MS }
+              : { animation: 'default' };
         }}
       />
       <Root.Screen name="DM" component={ChannelScreen} />
       <Root.Screen name="GroupDM" component={ChannelScreen} />
       <Root.Screen name="ChannelSearch" component={ChannelSearchScreen} />
+      <Root.Screen
+        name="WorkspaceActivity"
+        component={WorkspaceActivityScreen}
+      />
       <Root.Screen
         name="ContextLensRuns"
         component={ContextLensRunsScreen}
@@ -174,6 +189,12 @@ function RootStackContent() {
         name="GroupChannels"
         component={GroupChannelsScreen}
         options={nativeHeaderScreenOptions}
+      />
+      <Root.Screen
+        name="ProjectPanel"
+        component={ProjectPanelScreen}
+        // Draws its own slide, over the channel it was opened from.
+        options={transparentOverlayScreenOptions}
       />
       <Root.Screen
         name="MediaViewer"

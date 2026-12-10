@@ -32,7 +32,7 @@
   =/  m  (mare ,(list contact:ct))
   =/  n  (mare ,(list card))
   ^-  form:m
-  =/  saved=state-8:t  *state-8:t
+  =/  saved=state-9:t  *state-9:t
   =.  saved
     %=  saved  owner-initialized  1  policy  [enabled `~zod ~ %mentions ~ ~ ~ ~]  watching  &
       activity-through  ~2026.10.1
@@ -66,7 +66,7 @@
   ;<  ~  bind:m  (head-sub head)
   ;<  caz=(list card)  bind:m
     ?-  event
-      %load     (pure:n loaded)
+      %load     (do-arvo /boot [%behn %wake ~])
       %kick     (do-agent /activity [~zod %activity] [%kick ~])
       %recover  (do-agent /activity [~zod %activity] [%watch-ack ~])
       %nack     (do-agent /claims [~zod %contacts] [%poke-ack `~])

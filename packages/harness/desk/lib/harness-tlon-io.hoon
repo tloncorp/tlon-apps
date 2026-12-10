@@ -1,12 +1,13 @@
 ::  Messenger effects and contact projection. Only this module knows which
 ::  public Gall marks a DM, channel post, or invitation needs.
 /-  t=harness-tlon, dv=channels-ver, cv=chat-ver,
-    ct=contacts, a=activity-ver, mt=meta
+    ct=contacts, a=activity-ver, mt=meta, d=story
 /+  story=harness-tlon-story, profile=harness-tlon-profile,
     ht=harness-tools, publication=harness-tlon-publication,
     hist=harness-tlon-history, onboarding=harness-tlon-onboarding,
     paths=harness-tlon-paths, authors=harness-tlon-author,
-    message=harness-tlon-message-tool, history-read=harness-tlon-history-read
+    message=harness-tlon-message-tool, history-read=harness-tlon-history-read,
+    attachment=harness-tlon-attachment
 |_  bowl=bowl:gall
 +*  read-path  ~(. paths [our now]:bowl)
 +$  card  card:agent:gall
@@ -296,7 +297,7 @@
     :*  (rap 3 (scot %p p.id:-.post) '/' (scot %da q.id:-.post) ~)
         (author-ship:authors author)
         sent:+.post
-        (clip:ht (story-to-text:story content:+.post) 800)
+        (clip:ht (text-with-blob:attachment content:+.post blob:+.post) 800)
     ==
       %channel
     ?^  parent.to
@@ -328,10 +329,43 @@
     :*  (scot %da id:-.post)
         (author-ship:authors author)
         sent:+.+.post
-        (clip:ht (story-to-text:story content:+.+.post) 800)
+        (clip:ht (text-with-blob:attachment content:+.+.post blob:+.+.post) 800)
     ==
   ==
 ::
+::  +dm-review: a DM's newest 50 top-level messages and the newest five
+::  replies in each of their threads, both sides. A reply's ID follows its
+::  parent's.
+::
+++  dm-review
+  |=  who=@p
+  ^-  (list [id=@t author=@p sent=@da text=@t])
+  =/  page=paged-writs:v7:cv
+    .^  paged-writs:v7:cv  %gx
+      (weld (dm-writs:read-path who) /newest/50/heavy/chat-paged-writs-4)
+    ==
+  =/  message
+    |=  [id=@t author=author:v7:cv sent=@da content=story:d]
+    [id (author-ship:authors author) sent (clip:ht (story-to-text:story content) 800)]
+  %-  zing
+  %+  turn  (tap:on:writs:v7:cv writs.page)
+  |=  [time=@da item=(may:v7:cv writ:v7:cv)]
+  ^-  (list [id=@t author=@p sent=@da text=@t])
+  ?.  ?=(%& -.item)  ~
+  =/  post  +.item
+  =/  parent  (dm-id:hist id:-.post)
+  :-  (message parent author:+.post sent:+.post content:+.post)
+  %+  murn  (top:dm-replies:hist replies:-.post 5)
+  |=  [at=@da value=(may:v7:cv reply:v7:cv)]
+  ?:  ?=(%| -.value)  ~
+  =/  reply  +.value
+  :-  ~
+  %:  message
+    (rap 3 parent '/' (dm-id:hist id:-.reply) ~)
+    author:+.reply
+    sent:+.reply
+    content:+.reply
+  ==
 ++  history-json
   |=  to=destination:t
   ^-  json

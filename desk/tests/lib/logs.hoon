@@ -1,5 +1,5 @@
 /-  l=logs
-/+  *test, logs
+/+  *test, logs, ot=log-otel
 |%
 ::  a groups nack as gall delivers it: wire label, spans, the error tag,
 ::  a commit marker, a stdlib span
@@ -136,4 +136,46 @@
   %+  expect-eq
     !>  `(unit [fp=@t sig=@t exact=@t])`~
     !>  (fingerprint:logs /gall/groups [%tell %warn ~[leaf+"hello"]])
+++  test-span-encodes-the-collector-request
+  =/  nested  (need (de:json:html '{"steps":[true,1.5,-3,null]}'))
+  =/  s=span:v1:l
+    [0x1 0x2 `0x3 'test.operation' ~1970.1.1 ~1970.1.1..00.00.01 ~[['meta' nested]]]
+  =/  req  (span-export:ot 'https://collector/proxy/v1/logs' /gall/test s+'test-ship' s)
+  =/  expected
+    %-  need
+    %-  de:json:html
+    '''
+    {"resourceSpans":[{
+      "resource":{"attributes":[
+        {"key":"service.name","value":{"stringValue":"/gall/test"}},
+        {"key":"service.namespace","value":{"stringValue":"urbit"}},
+        {"key":"ship","value":{"stringValue":"test-ship"}}]},
+      "scopeSpans":[{"spans":[{
+        "traceId":"00000000000000000000000000000001",
+        "spanId":"0000000000000002","parentSpanId":"0000000000000003",
+        "name":"test.operation","kind":1,
+        "startTimeUnixNano":"0","endTimeUnixNano":"1000000000",
+        "attributes":[{"key":"meta","value":{"kvlistValue":{"values":[
+          {"key":"steps","value":{"arrayValue":{"values":[
+            {"boolValue":true},{"doubleValue":1.5},{"intValue":"-3"},{}]}}}]}}}]
+      }]}]}]}
+    '''
+  ;:  weld
+    (expect-eq !>('https://collector/proxy/v1/traces') !>(url.req))
+    (expect-eq !>(expected) !>(payload.req))
+  ==
+++  test-otel-integers-preserve-precision-at-int64-limits
+  =/  value  |=(n=@t (json-val-to-attr:ot n+n))
+  =,  enjs:format
+  ;:  weld
+    %+  expect-eq
+      !>((frond 'intValue' s+'-9223372036854775808'))
+    !>((value '-9223372036854775808'))
+    %+  expect-eq
+      !>((frond 'intValue' s+'9223372036854775807'))
+    !>((value '9223372036854775807'))
+    %+  expect-eq
+      !>((frond 'stringValue' s+'9223372036854775808'))
+    !>((value '9223372036854775808'))
+  ==
 --

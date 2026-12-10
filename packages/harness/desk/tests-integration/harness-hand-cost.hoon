@@ -156,8 +156,8 @@
 ::
 ++  adapter-state
   |=  [n=@ud lensed=?]
-  ^-  state-8:t
-  =/  s=state-8:t  *state-8:t
+  ^-  state-9:t
+  =/  s=state-9:t  *state-9:t
   =/  ks  (gulf 0 (dec n))
   %=  s
     owner-initialized  1
@@ -225,7 +225,7 @@
   %+  murn  cards
   |=  =card
   ^-  (unit action:h)
-  ?.  ?=([%pass * %agent * %poke %harness-action *] card)  ~
+  ?.  ?=([%pass * %agent * %poke %harness-action-1 *] card)  ~
   =/  [pass=* wire=* agent=* who=* poke=* mark=* data=vase]  card
   `!<(action:h data)
 ++  proof
@@ -385,7 +385,10 @@
       ==
     `!>(`hand-authority:ad`[& ~])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)  `!>(|)
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(`(unit @t)`~)
+  ?:  ?|  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)
+          ?=([%gx @ %harness-tlon @ %context @ @ @ @ %noun ~] path)
+      ==
+    `!>(`(unit @t)`~)
   `!>(|)
 ::  A live schedule from conversation K, not yet due, with its own run.
 ++  live-schedule
@@ -519,7 +522,7 @@
     %+  timed-step  'cost-crowded-adapter-notification'
     (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-8:t vase))) !>(many))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by routes:!<(state-9:t vase))) !>(many))
   =/  off  policy:(adapter-state many |)
   ;<  cards=(list card)  bind:m
     %+  timed-step  'cost-crowded-adapter-hand-off'

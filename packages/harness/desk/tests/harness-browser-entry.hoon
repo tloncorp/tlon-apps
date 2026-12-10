@@ -34,6 +34,36 @@
     (expect !>(=(~ (mole |.((result-endpoint:browser untrusted &))))))
   ==
 ::
+++  test-share-card-preserves-the-selected-session-viewer
+  =/  viewer  (cat 3 'https://session-viewer.tlon.network' viewer-path)
+  =/  body
+    (rap 3 '{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"session_id":"cart","viewer_url":"' viewer '","private":"omit"}}}' ~)
+  =/  expected  (rap 3 '[{"type":"browser-session","version":1,"viewerUrl":"' viewer '"}]' ~)
+  ;:  weld
+    (expect-eq !>((de:json:html expected)) !>((de:json:html (session-card:browser 'cart' | body))))
+    (expect !>(=(~ (mole |.((session-card:browser 'other-cart' | body))))))
+  ==
+::
+++  test-unsupported-field-offers-live-control-for-the-same-session
+  =/  response
+    |=  [failed=@t code=@t reason=@t]
+    %-  rap
+    :*  3
+        '{"jsonrpc":"2.0","id":1,"result":{"isError":'  failed
+        ',"structuredContent":{"error":{"code":"'  code  '","message":"'  reason  '"}}}}'
+        ~
+    ==
+  =/  generic  'error: could not prepare secure entry; inspect the selected fields'
+  ;:  weld
+    %+  expect-eq
+      !>('error: secure entry supports login and verification fields. Offer browser_share with the same session_id so the owner can enter this field.')
+    !>((prepare-error:browser (response 'true' 'steel_error' 'unsupported_field')))
+    (expect-eq !>(generic) !>((prepare-error:browser (response 'true' 'steel_error' 'other private reason'))))
+    (expect-eq !>(generic) !>((prepare-error:browser (response 'true' 'other' 'unsupported_field'))))
+    (expect-eq !>(generic) !>((prepare-error:browser (response 'false' 'steel_error' 'unsupported_field'))))
+    (expect-eq !>(generic) !>((prepare-error:browser 'invalid response')))
+  ==
+::
 ++  test-private-result-projection
   =/  result  (outcome:browser '{"status":"filled","submitted":false,"private":"synthetic-secret"}')
   %+  expect-eq
@@ -56,10 +86,10 @@
 ::
 ++  test-payment-card-contains-only-the-request-id
   =/  id  '187d7950-bf80-4667-ad9d-5dd01f84a5da'
-  =/  body  '{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"session_id":"session-1","kind":"payment","request_id":"187d7950-bf80-4667-ad9d-5dd01f84a5da","status":"review","owner_action_required":true,"action":{"url":"https://example.com/private"}}}}'
+  =/  body  '{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"session_id":"session-1","kind":"payment","request_id":"187d7950-bf80-4667-ad9d-5dd01f84a5da","status":"review","expires_at":1788653400000,"owner_action_required":true,"action":{"url":"https://example.com/private"}}}}'
   =/  payment  (wallet-reply:browser `'session-1' body)
   ;:  weld
-    (expect !>(=([id 'review' &] payment)))
+    (expect !>(=([id 'review' & ~2026.9.6..00.10.00] payment)))
     %+  expect-eq
       !>((de:json:html '[{"type":"browser-wallet","version":1,"requestId":"187d7950-bf80-4667-ad9d-5dd01f84a5da"}]'))
     !>((de:json:html (wallet-card:browser id.payment)))
@@ -69,9 +99,9 @@
   =/  body  '{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"kind":"connect","request_id":"187d7950-bf80-4667-ad9d-5dd01f84a5da","status":"pending","owner_action_required":true}}}'
   =/  connected  '{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"status":"connected","provider":"link"}}}'
   ;:  weld
-    (expect !>(=(['187d7950-bf80-4667-ad9d-5dd01f84a5da' 'pending' &] (wallet-reply:browser ~ body))))
-    (expect !>(=(['' 'connected' |] (wallet-reply:browser ~ connected))))
+    (expect !>(=(['187d7950-bf80-4667-ad9d-5dd01f84a5da' 'pending' & 0] (wallet-reply:browser ~ body))))
+    (expect !>(=(['' 'connected' | 0] (wallet-reply:browser ~ connected))))
     (expect !>(=(~ (mole |.((wallet-reply:browser `'session-1' body))))))
-    (expect !>(=(~ (wallet-outcome:browser & 'ready'))))
+    (expect !>(=(~ (wallet-outcome:browser & 'ready' `@da`0 ~2026.9.6))))
   ==
 --

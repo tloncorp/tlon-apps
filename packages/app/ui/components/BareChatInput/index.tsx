@@ -1,3 +1,5 @@
+import { findChatInputLinks } from '@tloncorp/api/client/content-helpers';
+import { NavigationContext } from '@react-navigation/native';
 import {
   type BareChannelPath,
   channelToContentReference,
@@ -33,9 +35,11 @@ import {
 } from '@tloncorp/ui';
 import {
   type ForwardedRef,
+  type RefObject,
   ReactElement,
   forwardRef,
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -66,7 +70,7 @@ import { useAttachmentContext } from '../../contexts/attachment';
 import { canAddAttachment } from '../../contexts/attachmentRules';
 import { useConversationComposerHeight } from '../../contexts/scroll';
 import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
-import { getVideoPreviewData } from '../../utils/videoPreviewData';
+import { prepareWebAttachments } from '../../utils/prepareWebAttachments';
 import { MentionController } from '../MentionPopup';
 import { DEFAULT_MESSAGE_INPUT_HEIGHT } from '../MessageInput';
 import { AttachmentPreviewList } from '../MessageInput/AttachmentPreviewList';
@@ -124,78 +128,62 @@ function useMaxInputHeight(maxInputHeightBasic: number) {
     : maxInputHeightBasic;
 }
 
-function usePasteHandler(addAttachment: (attachment: Attachment) => void) {
-  const { runAttachmentTask } = useAttachmentContext();
-  // For now, we only check to make sure we're on web,
-  // we don't check if the input is focused. This allows users to paste
-  // images before they select the input. We may want to change this behavior
-  // if this feels weird, but it feels like a nice quality of life improvement.
-  // We can do this because there is only ever one input on the screen at a time,
-  // unlike the old app where you could have both the main chat input and the
-  // thread input on screen at the same time.
+function previewUrls(text: string) {
+  const urlRegex = /(https?:\/\/[^\s]+)/g;
+  // Strip backtick code spans/blocks (including unclosed ones) before
+  // scanning for URLs so that URLs inside code fences are not turned into
+  // link attachments. Triple-backtick alternation is listed first so that
+  // ``` is not accidentally consumed by the single-backtick branch.
+  const textOutsideCodeBlocks = text.replace(
+    /```[\s\S]*?(?:```|$)|`[^`]*(?:`|$)/g,
+    ''
+  );
+  let previewText = textOutsideCodeBlocks;
+  if (previewText.includes('](')) {
+    for (const { start, end } of findChatInputLinks(previewText).reverse()) {
+      previewText = previewText.slice(0, start) + ' ' + previewText.slice(end);
+    }
+  }
+  const matches = previewText.match(urlRegex) || [];
+
+  // Normalize URLs (remove hash) and deduplicate
+  return [...new Set(matches.map(normalizePreviewUrl))];
+}
+
+function usePasteHandler(inputRef: RefObject<TextInputInstance | null>) {
+  const navigation = useContext(NavigationContext);
+  const { attachAssets, canUpload, runAttachmentTask } = useAttachmentContext();
   useEffect(() => {
-    if (!isWeb) return;
+    if (!isWeb || !canUpload) return;
 
-    const handlePaste = async (e: ClipboardEvent) => {
-      const items = Array.from(e.clipboardData?.items || []);
-      const media = items.find(
-        (item) => item.type.includes('image') || item.type.includes('video')
-      );
+    const handlePaste = (event: ClipboardEvent) => {
+      // Stacked routes keep their composers mounted. Only the active route
+      // may accept a background paste, and other editors own their own paste.
+      if (navigation && !navigation.isFocused()) return;
+      const target = event.target;
+      if (
+        target &&
+        target instanceof HTMLElement &&
+        target !== (inputRef.current as unknown as HTMLElement) &&
+        target.closest(
+          'input, textarea, [contenteditable="true"], [role="dialog"], dialog'
+        )
+      )
+        return;
 
-      if (!media) return;
+      const files = Array.from(event.clipboardData?.items ?? [])
+        .filter((item) => /^(image|video)\//.test(item.type))
+        .map((item) => item.getAsFile())
+        .filter((file): file is File => file != null);
+      if (!files.length) return;
 
-      const file = media.getAsFile();
-      if (!file) return;
-
-      await runAttachmentTask(async () => {
-        if (media.type.includes('image')) {
-          const uri = URL.createObjectURL(file);
-          const img = new Image();
-
-          await new Promise<void>((resolve) => {
-            img.onload = () => {
-              addAttachment({
-                type: 'image',
-                file: {
-                  uri,
-                  height: img.height,
-                  width: img.width,
-                  mimeType: file.type || undefined,
-                  fileSize: file.size,
-                },
-              });
-              resolve();
-            };
-            img.onerror = () => {
-              URL.revokeObjectURL(uri);
-              resolve();
-            };
-
-            img.src = uri;
-          });
-          return;
-        }
-
-        if (media.type.includes('video')) {
-          const previewData = await getVideoPreviewData({ file });
-          addAttachment({
-            type: 'video',
-            localFile: file,
-            size: file.size,
-            mimeType: file.type,
-            name: file.name,
-            width: previewData.width,
-            height: previewData.height,
-            duration: previewData.duration,
-            posterUri: previewData.posterUri,
-          });
-        }
+      return runAttachmentTask(async () => {
+        attachAssets(await prepareWebAttachments(files));
       });
     };
-
     document.addEventListener('paste', handlePaste);
     return () => document.removeEventListener('paste', handlePaste);
-  }, [addAttachment, runAttachmentTask]);
+  }, [attachAssets, canUpload, inputRef, navigation, runAttachmentTask]);
 }
 
 interface Decoration {
@@ -448,6 +436,8 @@ function BareChatInput(
     mentions,
     validOptions,
     mentionSearchText,
+    mentionCaret,
+    waitingForMentionCandidates,
     isMentionModeActive,
     hasMentionCandidates,
     setMentions,
@@ -518,7 +508,7 @@ function BareChatInput(
     null
   );
 
-  usePasteHandler(addAttachment);
+  usePasteHandler(inputRef);
 
   const [linkMetaLoading, setLinkMetaLoading] = useState(false);
   // Track current input session to cancel stale link previews
@@ -688,11 +678,30 @@ function BareChatInput(
     return typeof selectionStart === 'number' ? selectionStart : undefined;
   }, []);
 
+  const webHistoryEdit = useRef(false);
+  const pendingMentionCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (pendingMentionCaret.current === null) return;
+    const caret = pendingMentionCaret.current;
+    pendingMentionCaret.current = null;
+    (
+      inputRef.current as unknown as HTMLTextAreaElement | null
+    )?.setSelectionRange(caret, caret);
+  });
+
   const handleSelectionChange = useCallback(
     (event: TextInputSelectionChangeEvent) => {
-      nativeSelectionRef.current = event.nativeEvent.selection.end;
+      const { start, end } = event.nativeEvent.selection;
+      nativeSelectionRef.current = end;
+      if (
+        isWeb &&
+        isMentionModeActive &&
+        (start !== end || end !== mentionCaret)
+      ) {
+        handleMentionSoftDismiss();
+      }
     },
-    []
+    [isMentionModeActive, mentionCaret, handleMentionSoftDismiss]
   );
 
   const handlePasteFiles = useCallback(
@@ -711,6 +720,8 @@ function BareChatInput(
       pendingAutocorrectSendRef.current = null;
 
       const oldText = controlledText;
+      const historyEdit = webHistoryEdit.current;
+      webHistoryEdit.current = false;
 
       bareChatInputLogger.log('text change', newText);
 
@@ -732,7 +743,7 @@ function BareChatInput(
             : undefined;
         controlledTextRef.current = textWithoutRefs;
         setControlledText(textWithoutRefs);
-        handleMention(oldText, textWithoutRefs, adjustedCursorPos);
+        handleMention(oldText, textWithoutRefs, adjustedCursorPos, historyEdit);
         handleSlashCommandInput(textWithoutRefs, adjustedCursorPos);
         if (textWithoutRefs !== newText) {
           syncNativeText(textWithoutRefs);
@@ -753,7 +764,7 @@ function BareChatInput(
         const cursorPos = getWebSelectionStart();
         controlledTextRef.current = newText;
         setControlledText(newText);
-        handleMention(oldText, newText, cursorPos);
+        handleMention(oldText, newText, cursorPos, historyEdit);
         handleSlashCommandInput(newText, cursorPos);
       }
 
@@ -774,13 +785,18 @@ function BareChatInput(
 
   const onMentionSelect = useCallback(
     (option: MentionOption) => {
-      const selectionResult = handleSelectMention(option, controlledText);
+      const selectionResult = handleSelectMention(
+        option,
+        controlledText,
+        getWebSelectionStart()
+      );
 
       if (!selectionResult) {
         return;
       }
 
       textEditVersion.current += 1;
+      if (isWeb) pendingMentionCaret.current = selectionResult.cursorPosition;
       setControlledText(selectionResult.text);
 
       // Force focus back to input after mention selection.
@@ -797,7 +813,7 @@ function BareChatInput(
         });
       }
     },
-    [handleSelectMention, controlledText]
+    [handleSelectMention, controlledText, getWebSelectionStart]
   );
 
   const onSlashCommandSelect = useCallback(
@@ -941,7 +957,7 @@ function BareChatInput(
         );
       }
 
-      const draftClear = clearComposerDraft();
+      const draftClear = isEdit ? undefined : clearComposerDraft();
       controlledTextRef.current = '';
       setControlledText('');
       setMentions([]);
@@ -1063,11 +1079,11 @@ function BareChatInput(
 
   const handleEdit = useCallback(async () => {
     Keyboard.dismiss();
-    if (!editingPost) {
+    if (!editingPost || disableSend) {
       return;
     }
     submit(true);
-  }, [submit, editingPost]);
+  }, [submit, editingPost, disableSend]);
 
   // Handle autofocus
   useEffect(() => {
@@ -1088,19 +1104,7 @@ function BareChatInput(
   // Sync link attachments with URLs in text
   // This effect watches for URL changes and updates link previews accordingly
   useEffect(() => {
-    const urlRegex = /(https?:\/\/[^\s]+)/g;
-    // Strip backtick code spans/blocks (including unclosed ones) before
-    // scanning for URLs so that URLs inside code fences are not turned into
-    // link attachments. Triple-backtick alternation is listed first so that
-    // ``` is not accidentally consumed by the single-backtick branch.
-    const textOutsideCodeBlocks = debouncedText.replace(
-      /```[\s\S]*?(?:```|$)|`[^`]*(?:`|$)/g,
-      ''
-    );
-    const matches = textOutsideCodeBlocks.match(urlRegex) || [];
-
-    // Normalize URLs (remove hash) and deduplicate
-    const currentUrls = [...new Set(matches.map(normalizePreviewUrl))];
+    const currentUrls = previewUrls(debouncedText);
 
     const prevUrls = prevUrlsRef.current;
     const linksByUrl = new Map(
@@ -1132,7 +1136,10 @@ function BareChatInput(
         addedUrls.map((url) =>
           store.getLinkMetaWithFallback(url).then((linkMetadata) => {
             // Check if this request is still valid
-            if (currentSession !== inputSessionRef.current) {
+            if (
+              currentSession !== inputSessionRef.current ||
+              !previewUrls(controlledTextRef.current).includes(url)
+            ) {
               bareChatInputLogger.log('ignoring stale link metadata', {
                 url,
               });
@@ -1229,7 +1236,8 @@ function BareChatInput(
       restoreText: boolean,
       referenceVersion: number
     ) => {
-      const { text, mentions } = contentToTextAndMentions(draft ?? {});
+      const { text, mentions } =
+        draft?.editor ?? contentToTextAndMentions(draft ?? {});
       if (restoreText) {
         setControlledText(text);
         setMentions(mentions);
@@ -1297,7 +1305,9 @@ function BareChatInput(
       const referenceVersion = referenceEdits.current.version;
       const generation = draftReadGeneration.current;
       bareChatInputLogger.log('setting initial content');
-      getDraft()
+      // An edit hydrates from the post even if the ordinary draft read is slow.
+      const initialDraft = editingPost ? Promise.resolve(null) : getDraft();
+      initialDraft
         .then((draft) => {
           if (
             cancelled ||
@@ -1415,7 +1425,6 @@ function BareChatInput(
     inputSessionRef.current += 1;
     setLinkMetaLoading(false);
 
-    void clearComposerDraft();
     setEditingPost?.(undefined);
     setControlledText('');
     clearAttachments();
@@ -1425,7 +1434,6 @@ function BareChatInput(
     setMentions([]);
   }, [
     setEditingPost,
-    clearComposerDraft,
     clearAttachments,
     initialHeight,
     resetMentionMode,
@@ -1490,7 +1498,7 @@ function BareChatInput(
   const handleKeyPress = useCallback(
     (e: any) => {
       const keyEvent = e.nativeEvent as unknown as KeyboardEvent;
-      if (!isWeb) return;
+      if (!isWeb || keyEvent.isComposing || keyEvent.keyCode === 229) return;
 
       if (
         (keyEvent.metaKey || keyEvent.ctrlKey) &&
@@ -1508,7 +1516,7 @@ function BareChatInput(
           slashCommandRef.current?.handleSlashCommandKey(keyEvent.key);
           return;
         }
-        if (isMentionModeActive) {
+        if (isMentionModeActive && hasMentionCandidates) {
           e.preventDefault();
           mentionRef.current?.handleMentionKey(keyEvent.key);
           return;
@@ -1534,7 +1542,9 @@ function BareChatInput(
           slashCommandRef.current?.handleSlashCommandKey('Enter');
         } else if (isMentionModeActive && hasMentionCandidates) {
           mentionRef.current?.handleMentionKey('Enter');
-        } else if (editingPost) {
+        } else if (isMentionModeActive && waitingForMentionCandidates) {
+          return;
+        } else if (editingPost && !disableSend) {
           handleEdit();
         } else if (!disableSend) {
           handleSend();
@@ -1548,6 +1558,7 @@ function BareChatInput(
       handleMentionEscape,
       handleSlashCommandEscape,
       hasMentionCandidates,
+      waitingForMentionCandidates,
       hasSlashCommandCandidates,
       editingPost,
       disableSend,
@@ -1618,8 +1629,19 @@ function BareChatInput(
             ref={inputRef}
             value={isWeb ? controlledText : undefined}
             onChangeText={handleTextChange}
-            onSelectionChange={isWeb ? undefined : handleSelectionChange}
-            onChange={isWeb ? adjustTextInputSize : undefined}
+            onSelectionChange={handleSelectionChange}
+            onChange={
+              isWeb
+                ? (event) => {
+                    const { inputType } =
+                      event.nativeEvent as unknown as InputEvent;
+                    webHistoryEdit.current =
+                      inputType === 'historyUndo' ||
+                      inputType === 'historyRedo';
+                    adjustTextInputSize(event);
+                  }
+                : undefined
+            }
             onLayout={isWeb ? adjustTextInputSize : undefined}
             onBlur={handleBlur}
             onFocus={handleFocus}
@@ -1702,4 +1724,14 @@ function BareChatInput(
   );
 }
 
-export default forwardRef(BareChatInput);
+const Composer = forwardRef(BareChatInput);
+
+export default forwardRef<DraftInputHandle, MessageInputProps>(
+  function ChatComposer(props, ref) {
+    const { preparingEdit } = useAttachmentContext();
+    if (preparingEdit) return null;
+    return (
+      <Composer key={props.editingPost?.id ?? 'draft'} {...props} ref={ref} />
+    );
+  }
+);

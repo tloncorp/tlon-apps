@@ -52,7 +52,7 @@
   =.  active-channels.group  (~(put in active-channels.group) [%chat ~nec %main])
   (expect-eq !>(`(list nest:g)`~) !>((missing:membership ~lux group readable)))
 ++  test-uninitialized-native-stubs-are-not-confirmed-subscriptions
-  =/  channel=v-channel:v9:dv  *v-channel:v9:dv
+  =/  channel=v-channel:v10:dv  *v-channel:v10:dv
   =/  active  (silt ~[`nest:g`[%chat ~nec %main]])
   ;:  weld
       %+  expect-eq

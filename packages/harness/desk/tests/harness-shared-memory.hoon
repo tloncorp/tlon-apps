@@ -141,10 +141,10 @@
       ['tlon' 'dm/~bus' 'bus-dm' ~['~bus'] &]
       ['tlon' 'dm/~ten' 'schedule-x' ~['~ten'] &]
   ==
-++  owner  `reach:mem`[& 'owner-dm' (lookup-of bindings) ~ nobody:mem]
-++  channel  `reach:mem`[| 'chan' (lookup-of bindings) ~ nobody:mem]
-++  nec  `reach:mem`[| 'nec-dm' (lookup-of bindings) ~ nobody:mem]
-++  bus  `reach:mem`[| 'bus-dm' (lookup-of bindings) ~ nobody:mem]
+++  owner  `reach:mem`[& 'owner-dm' (lookup-of bindings) ~ nobody:mem all-channels:mem]
+++  channel  `reach:mem`[| 'chan' (lookup-of bindings) ~ nobody:mem no-channels:mem]
+++  nec  `reach:mem`[| 'nec-dm' (lookup-of bindings) ~ nobody:mem |=(p=place:mem =(p [%channel 'chat' ~zod 'general']))]
+++  bus  `reach:mem`[| 'bus-dm' (lookup-of bindings) ~ nobody:mem no-channels:mem]
 ++  learned
   |=  [sid=@t body=@t]
   ^-  value:m
@@ -218,7 +218,7 @@
       (expect-eq !>(`~) !>((lookup 'both')))
       (expect-eq !>(`~) !>((lookup 'other-hand')))
       (expect-eq !>(`~) !>((lookup 'mixed')))
-      (expect-eq !>(~) !>((where:mem [| '' lookup ~ nobody:mem] '')))
+      (expect-eq !>(~) !>((where:mem [| '' lookup ~ nobody:mem no-channels:mem] '')))
   ==
 ++  test-a-conversation-sees-private-facts-only-when-it-is-the-owners
   =/  db  places-fixture
@@ -231,7 +231,7 @@
       (expect-eq !>((silt ~['imported' 'owner-note' 'team-note' 'nec-note'])) !>((sees owner)))
       (expect-eq !>((silt ~['team-note'])) !>((sees channel)))
       (expect-eq !>((silt ~['team-note' 'nec-note'])) !>((sees nec)))
-      (expect-eq !>((silt ~['team-note'])) !>((sees bus)))
+      (expect-eq !>(~) !>((sees bus)))
   ==
 ++  test-recall-chooses-only-facts-the-conversation-sees
   =/  db  places-fixture
@@ -240,7 +240,7 @@
       (expect-eq !>((silt ~['imported' 'owner-note' 'team-note' 'nec-note'])) !>((chosen owner)))
       (expect-eq !>((silt ~['team-note'])) !>((chosen channel)))
       (expect-eq !>((silt ~['team-note' 'nec-note'])) !>((chosen nec)))
-      (expect-eq !>((silt ~['team-note'])) !>((chosen bus)))
+      (expect-eq !>(~) !>((chosen bus)))
   ==
 ++  test-unseen-general-preferences-are-not-recalled
   =/  v  (learned 'owner-dm' 'Call the owner by first name.')
@@ -273,7 +273,7 @@
       (expect-eq !>((silt ~['team-note'])) !>((search channel db '')))
       (expect-eq !>((silt ~['team-note' 'nec-note'])) !>((search nec db '')))
       (expect-eq !>((silt ~['team-note'])) !>((search channel db 'falcon')))
-      (expect-eq !>((silt ~['team-note'])) !>((search bus db 'falcon')))
+      (expect-eq !>(~) !>((search bus db 'falcon')))
       (expect-eq !>(~) !>((search channel db 'owner-note')))
       (expect-eq !>(~) !>((search bus db 'nec-note')))
       (expect-eq !>((silt ~['nec-note'])) !>((search nec db 'nec-note')))
@@ -293,7 +293,8 @@
       (expect-eq !>(absent) !>((read channel 'owner-note')))
       (expect-eq !>(absent) !>((read bus 'nec-note')))
       (expect !>(=(%& -:(read nec 'nec-note'))))
-      (expect !>(=(%& -:(read bus 'team-note'))))
+      (expect !>(=(%& -:(read nec 'team-note'))))
+      (expect-eq !>(absent) !>((read bus 'team-note')))
   ==
 ::  A live fact, an explicit note and a tombstone, all learned in the
 ::  owner's DM.
@@ -329,7 +330,7 @@
   ==
 ++  test-a-schedule-to-the-owners-dm-sees-that-dm-and-not-imports
   =/  db  places-fixture
-  =/  schedule  `reach:mem`[| 'schedule-x' (lookup-of bindings) ~ nobody:mem]
+  =/  schedule  `reach:mem`[| 'schedule-x' (lookup-of bindings) ~ nobody:mem no-channels:mem]
   ;:  weld
       (expect !>((seen:mem schedule db 'owner-note')))
       (expect !>(!(seen:mem schedule db 'imported')))
@@ -339,7 +340,7 @@
 ::
 ++  test-a-subagent-of-a-dm-sees-that-dms-facts
   =/  db  places-fixture
-  =/  subagent  `reach:mem`[| 'nec-dm' (lookup-of bindings) ~ nobody:mem]
+  =/  subagent  `reach:mem`[| 'nec-dm' (lookup-of bindings) ~ nobody:mem no-channels:mem]
   ;:  weld
       (expect !>((seen:mem subagent db 'nec-note')))
       (expect !>(!(seen:mem subagent db 'owner-note')))
@@ -417,8 +418,8 @@
 ++  test-the-owners-preferences-from-each-source-reach-every-conversation
   =/  sources=(list [sid=@t actor=@t])
     ~[['' '~zod'] ['owner-dm' '~ten'] ['local' '~zod']]
-  =/  subagent  `reach:mem`[| 'nec-dm' (lookup-of bindings) ~ nobody:mem]
-  =/  schedule  `reach:mem`[| 'schedule-x' (lookup-of bindings) ~ nobody:mem]
+  =/  subagent  `reach:mem`[| 'nec-dm' (lookup-of bindings) ~ nobody:mem no-channels:mem]
+  =/  schedule  `reach:mem`[| 'schedule-x' (lookup-of bindings) ~ nobody:mem no-channels:mem]
   %-  zing
   %+  turn  sources
   |=  [sid=@t actor=@t]
@@ -570,7 +571,7 @@
 ::
 ++  test-a-conversation-can-change-a-fact-learned-in-its-own-place
   =/  db  places-fixture
-  =/  thread  `reach:mem`[| 'chan-thread' (lookup-of bindings) ~ nobody:mem]
+  =/  thread  `reach:mem`[| 'chan-thread' (lookup-of bindings) ~ nobody:mem no-channels:mem]
   =/  in-dm  (learned 'nec-dm' 'The falcon budget is settled.')
   =/  in-thread  (learned 'chan-thread' 'The falcon team meets on Tuesday.')
   ;:  weld

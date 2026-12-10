@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import * as helpers from './helpers';
 import { test } from './test-fixtures';
 
-test('Back from a newly created channel opens the workspace channel list on narrow screens', async ({
+test('Back from a newly created channel opens the main chat on narrow screens', async ({
   zodPage: page,
 }) => {
   // Narrow before navigating: crossing the breakpoint swaps the desktop
@@ -24,11 +24,22 @@ test('Back from a newly created channel opens the workspace channel list on narr
   ).toBeVisible({ timeout: 10000 });
 
   await helpers.navigateBack(page);
-  await expect(page.getByTestId('GroupChannelsHeaderTrigger')).toBeVisible();
+  // The main chat is headed by the workspace's name.
   await expect(
-    page.getByTestId('ChannelListItem-New channel landing')
+    page
+      .getByTestId('ChannelHeaderTitle')
+      .getByText('Untitled workspace')
+      .last()
   ).toBeVisible();
+  await expect(
+    page.getByTestId('GroupChannelsHeaderTrigger')
+  ).not.toBeVisible();
   await expect(page.getByText('New', { exact: true })).not.toBeVisible();
+
+  // Cleanup starts from home: widening the window over a workspace reopens
+  // it on desktop, where cleanup can't find Home.
+  await helpers.navigateBack(page);
+  await expect(page.getByTestId('CreateChatSheetTrigger')).toBeVisible();
 });
 
 test('should handle channel management operations', async ({ zodPage }) => {

@@ -13,7 +13,11 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as db from '../db';
 import { GroupedChats } from '../db/types';
 import * as logic from '../logic';
-import { countUnseenActivity } from './activityBadges';
+import { loadWorkspaceActivity } from './workspaceActivity';
+import {
+  type UnseenActivityExclusions,
+  countUnseenActivity,
+} from './activityBadges';
 import { getBotReplyFeedbackQueryKey } from './botReplyFeedback';
 import { hasCustomS3Creds, hasHostingUploadCreds } from './storage';
 import { syncChannelPreivews, syncPostReference } from './sync';
@@ -278,7 +282,6 @@ export const useMentionCandidates = ({
   return useQuery({
     queryKey: ['mentionCandidates', deps, chatId, query],
     queryFn: () => db.getMentionCandidates({ chatId, query }),
-    placeholderData: (previousData) => previousData ?? [],
     enabled,
   });
 };
@@ -347,7 +350,8 @@ export const useActivityIsEmpty = () => {
  */
 export const useUnreadUnseenActivityCount = ({
   excludeChannelId,
-}: { excludeChannelId?: string | null } = {}) => {
+  excludeIds,
+}: UnseenActivityExclusions = {}) => {
   const depsKey = useKeyFromQueryDeps(db.getUnreadUnseenActivityEvents);
   const { data: seenMarker } = useActivitySeenMarker();
   const { data: meaningfulUnseenActivity } = useQuery({
@@ -356,7 +360,10 @@ export const useUnreadUnseenActivityCount = ({
       db.getUnreadUnseenActivityEvents({ seenMarker: seenMarker ?? Infinity }),
   });
 
-  return countUnseenActivity(meaningfulUnseenActivity, { excludeChannelId });
+  return countUnseenActivity(meaningfulUnseenActivity, {
+    excludeChannelId,
+    excludeIds,
+  });
 };
 
 export const useHaveUnreadUnseenActivity = () =>
@@ -610,7 +617,42 @@ export const useGroupUnread = ({ groupId }: { groupId: string }) => {
       useKeyFromQueryDeps(db.getGroupUnread, { groupId: groupId }),
     ],
     queryFn: async () => db.getGroupUnread({ groupId: groupId }),
+    // An empty slot, such as a tab bar pin that isn't a group, asks for ''.
+    enabled: !!groupId,
   });
+};
+
+/** How far back a workspace's Activity screen and chat lines look. */
+export const WORKSPACE_ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** A workspace's activity rows over the last week, newest first. */
+export const useWorkspaceActivity = (groupId?: string | null) => {
+  const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivitySummary);
+  const currentUserId = api.getCurrentUserId();
+  // Rounded to the hour so the query key holds still between renders.
+  const since =
+    Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS;
+  const { data } = useQuery({
+    enabled: !!groupId,
+    queryKey: ['workspaceActivity', depsKey, groupId, since, currentUserId],
+    queryFn: () =>
+      loadWorkspaceActivity({ groupId: groupId ?? '', since, currentUserId }),
+  });
+  return data ?? noWorkspaceActivity;
+};
+
+const noWorkspaceActivity: logic.WorkspaceActivityRow[] = [];
+
+/** A workspace's channel and thread unread rows. */
+export const useWorkspaceUnreads = (groupId?: string | null) => {
+  const depsKey = useKeyFromQueryDeps(db.getWorkspaceUnreads);
+  const { data } = useQuery({
+    enabled: !!groupId,
+    queryKey: ['workspaceUnreads', depsKey, groupId],
+    queryFn: () => db.getWorkspaceUnreads({ groupId: groupId ?? '' }),
+  });
+  return data ?? null;
 };
 
 export const useJoinedGroupsCount = () => {
@@ -1220,6 +1262,18 @@ export const useContextLensEnabled = () => {
     queryFn: async () => {
       const settings = await db.getSettings();
       return settings?.contextLensEnabled ?? false;
+    },
+  });
+};
+
+/** Groups and channels pinned to the phone's tab bar, in order. */
+export const useTabBarPins = () => {
+  const deps = useKeyFromQueryDeps(db.getSettings);
+  return useQuery({
+    queryKey: ['tabBarPins', deps],
+    queryFn: async () => {
+      const settings = await db.getSettings();
+      return Array.isArray(settings?.tabBarPins) ? settings.tabBarPins : [];
     },
   });
 };

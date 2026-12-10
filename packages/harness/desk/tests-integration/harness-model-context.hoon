@@ -69,6 +69,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  loaded=(list card)  bind:m  setup
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%peer-refresh ~]))
   ;<  initial=current-state  bind:m  get-state
   =/  sent  (requests loaded)
   =/  request  (snag 0 sent)
@@ -127,6 +128,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  loaded=(list card)  bind:m  setup
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%peer-refresh ~]))
   ;<  initial=current-state  bind:m  get-state
   =/  request  (snag 0 (requests loaded))
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response response])
@@ -145,6 +147,7 @@
     'replacement-token'
   ;<  =agent  bind:m  get-agent
   ;<  *  bind:m  (do-load agent `!>(initial))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%peer-refresh ~]))
   ;<  current=current-state  bind:m  get-state
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response catalog])
   ;<  updated=current-state  bind:m  get-state

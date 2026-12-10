@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildNativeHeaderItem } from './nativeActions';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+vi.mock('react-native-gesture-handler', () => ({
+  Gesture: {},
+  GestureDetector: () => null,
+}));
 vi.mock('tamagui', () => ({ useTheme: vi.fn() }));
 vi.mock('./primitives', () => ({ ScreenHeaderItemElements: () => null }));
 
@@ -75,6 +79,24 @@ describe('native header actions', () => {
     });
     expect(item).toMatchObject({ type: 'custom' });
     expect((item as { element?: unknown }).element).toBeTruthy();
+  });
+
+  it('hosts a React button for a dot, which the native badge cannot draw', () => {
+    (Platform as { Version?: number }).Version = 26;
+    expect(
+      buildNativeHeaderItem({
+        id: 'panel',
+        icon: 'RightSidebar',
+        label: 'Panel',
+        onPress: vi.fn(),
+        badge: ' ',
+        tint: '#000000',
+        badgeTint: '#0000ff',
+      })
+    ).toMatchObject({
+      type: 'custom',
+      element: { props: { tint: '#000000', badgeTint: '#0000ff' } },
+    });
   });
 
   it('leaves an unbadged button native on any iOS', () => {

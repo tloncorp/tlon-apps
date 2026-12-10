@@ -4,7 +4,17 @@
  * `activity_events`.
  */
 export type UnseenActivityRow = {
-  activity_events?: { id?: string | null; channelId?: string | null } | null;
+  activity_events?: {
+    id?: string | null;
+    channelId?: string | null;
+    groupId?: string | null;
+  } | null;
+};
+
+export type UnseenActivityExclusions = {
+  excludeChannelId?: string | null;
+  /** Channels and groups pinned to tabs that badge themselves. */
+  excludeIds?: readonly string[];
 };
 
 /**
@@ -22,14 +32,21 @@ export type UnseenActivityRow = {
  */
 export function countUnseenActivity(
   rows: readonly UnseenActivityRow[] | null | undefined,
-  { excludeChannelId }: { excludeChannelId?: string | null } = {}
+  { excludeChannelId, excludeIds = [] }: UnseenActivityExclusions = {}
 ): number {
   if (!rows?.length) return 0;
+  const excluded = new Set(excludeIds);
+  if (excludeChannelId) excluded.add(excludeChannelId);
   const ids = new Set<string>();
   let withoutId = 0;
   for (const row of rows) {
     const event = row.activity_events;
-    if (excludeChannelId && event?.channelId === excludeChannelId) continue;
+    if (
+      (event?.channelId && excluded.has(event.channelId)) ||
+      (event?.groupId && excluded.has(event.groupId))
+    ) {
+      continue;
+    }
     if (event?.id) ids.add(event.id);
     else withoutId += 1;
   }
