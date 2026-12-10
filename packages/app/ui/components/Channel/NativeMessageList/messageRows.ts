@@ -9,7 +9,9 @@ import {
   makePrettyTime,
 } from '@tloncorp/shared/logic';
 
-import { getNativeEmoji, makeSigil } from '@tloncorp/ui';
+import { isValidUrl } from '@tloncorp/api/lib/utils';
+import { formatMemorySize } from '@tloncorp/shared/utils';
+import { FilePreview, getNativeEmoji, makeSigil } from '@tloncorp/ui';
 import { formatDistanceToNow } from 'date-fns';
 
 import {
@@ -54,6 +56,25 @@ export type NativeMessageBlock =
   | { type: 'code'; runs: HighlightedCodeRun[] }
   /** Width and height are the image's pixels, 0 when the post did not say. */
   | { type: 'image'; src: string; width: number; height: number }
+  /** LinkBlock: a card with the domain, an optional picture and the page's details. */
+  | {
+      type: 'link';
+      domain: string;
+      /** False when the URL does not parse; the card then shows it as text. */
+      valid: boolean;
+      siteName: string;
+      title: string;
+      description: string | null;
+      image: string | null;
+    }
+  /** FileUploadPreview. */
+  | {
+      type: 'file';
+      name: string;
+      size: string | null;
+      ext: string | null;
+      uploading: boolean;
+    }
   | { type: 'placeholder'; label: string };
 
 /** A list level as ListBlock draws it: its own line, then its items. */
@@ -354,6 +375,10 @@ function toNativeBlock(
       return { type: 'list', list: toNativeList(block.list, resolveName) };
     case 'rule':
       return { type: 'rule' };
+    case 'link':
+      return toNativeLink(block);
+    case 'file':
+      return toNativeFile(block.file);
     case 'image':
       return {
         type: 'image',
@@ -371,6 +396,43 @@ function toNativeBlock(
     default:
       return { type: 'placeholder', label: placeholderLabel(block) };
   }
+}
+
+function toNativeLink(
+  block: Extract<BlockData, { type: 'link' }>
+): NativeMessageBlock {
+  const valid = isValidUrl(block.url);
+  const domain = valid ? new URL(block.url).hostname : block.url;
+  return {
+    type: 'link',
+    domain,
+    valid,
+    siteName: block.siteName || domain,
+    title: block.title || block.url,
+    description: block.description || null,
+    image: block.previewImageUrl || null,
+  };
+}
+
+function toNativeFile(
+  file: Extract<BlockData, { type: 'file' }>['file']
+): NativeMessageBlock {
+  const extension = FilePreview.fileExtensionFrom({
+    filename: file.name,
+    mimeType: file.mimeType,
+    uri: file.fileUri,
+  });
+  return {
+    type: 'file',
+    name: file.name ?? '',
+    size: file.size < 0 ? null : formatMemorySize(file.size),
+    // FilePreview shows the extension only when it is short.
+    ext: extension && extension.length <= 4 ? extension.toUpperCase() : null,
+    uploading:
+      file.fileUri == null ||
+      file.fileUri.startsWith('file://') ||
+      file.fileUri.startsWith('blob:'),
+  };
 }
 
 function toNativeList(

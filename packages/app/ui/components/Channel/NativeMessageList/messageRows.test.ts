@@ -26,6 +26,7 @@ vi.mock('@tloncorp/ui', () => ({
   Text: 'Text',
   makeSigil: () => '<svg/>',
   getNativeEmoji: (value: string) => value,
+  FilePreview: { fileExtensionFrom: () => 'pdf' },
 }));
 
 const DAY = Date.UTC(2026, 0, 15, 15, 0, 0);
@@ -293,5 +294,27 @@ describe('buildNativeMessageRows', () => {
       width: 0,
       height: 0,
     });
+  });
+
+  it('describes link previews by domain, falling back to it for the site name', () => {
+    const [row] = buildNativeMessageRows(
+      [
+        post('1', '~zod', DAY, [
+          { block: { link: { url: 'https://tlon.io/a', meta: {} } } },
+          { block: { link: { url: 'not a url', meta: {} } } },
+        ]),
+      ],
+      { resolveName, currentUserId }
+    );
+    expect(row.blocks[0]).toEqual({
+      type: 'link',
+      domain: 'tlon.io',
+      valid: true,
+      siteName: 'tlon.io',
+      title: 'https://tlon.io/a',
+      description: null,
+      image: null,
+    });
+    expect(row.blocks[1]).toMatchObject({ type: 'link', valid: false });
   });
 });

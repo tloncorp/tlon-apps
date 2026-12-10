@@ -6,8 +6,8 @@ import {
   useMemo,
   useRef,
 } from 'react';
-import { TlonText, mobileTypeStyles } from '@tloncorp/ui';
-import { type NativeSyntheticEvent, StyleSheet } from 'react-native';
+import { FILE_PREVIEW_ICON, TlonText, mobileTypeStyles } from '@tloncorp/ui';
+import { Image, type NativeSyntheticEvent, StyleSheet } from 'react-native';
 import { getConfig, getFontSize, getTokens, useTheme } from 'tamagui';
 
 import {
@@ -77,7 +77,9 @@ function buildNativeStyle() {
   const { space, radius, size } = getTokens();
   return {
     body: nativeTextStyle('$body'),
+    labelS: nativeTextStyle('$label/s'),
     labelM: nativeTextStyle('$label/m'),
+    labelXl: nativeTextStyle('$label/xl'),
     label2xl: nativeTextStyle('$label/2xl'),
     monoM: nativeTextStyle('$mono/m'),
     emojiL: nativeTextStyle('$emoji/l'),
@@ -111,6 +113,7 @@ function buildNativeStyle() {
     iconSize: size.l.val,
     refMaxWidth: CHAT_REF_LIKE_MAX_WIDTH,
     imageMaxWindowHeightFraction: CHAT_IMAGE_MAX_WINDOW_HEIGHT_FRACTION,
+    fileIconUri: Image.resolveAssetSource(FILE_PREVIEW_ICON)?.uri ?? null,
   };
 }
 

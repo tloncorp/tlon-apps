@@ -1,4 +1,5 @@
 import type * as db from '@tloncorp/shared/db';
+import { appendFileUploadToPostBlob } from '@tloncorp/shared/logic';
 import { da, render } from '@urbit/aura';
 import type { PropsWithChildren } from 'react';
 import { useCallback, useMemo } from 'react';
@@ -220,6 +221,57 @@ const imageSpecs: Spec[] = [
   },
 ];
 
+// Link previews and an attached file.
+const attachmentSpecs: Spec[] = [
+  {
+    author: 1,
+    minute: 2600,
+    story: [
+      {
+        block: {
+          link: {
+            url: 'https://tlon.io/blog/native-lists',
+            meta: {
+              title: 'Native lists, drawn natively',
+              description:
+                'How the conversation list keeps your place while history loads above it.',
+              siteName: 'Tlon',
+              previewImageUrl: landscapePng,
+            },
+          },
+        },
+      },
+    ],
+  },
+  {
+    author: 2,
+    minute: 2601,
+    story: [
+      {
+        block: {
+          link: {
+            url: 'https://example.com/a/page',
+            meta: { title: 'A page with no picture' },
+          },
+        },
+      },
+    ],
+  },
+  {
+    author: 0,
+    minute: 2602,
+    story: [text('The notes from the call.')],
+    extra: {
+      blob: appendFileUploadToPostBlob('', {
+        fileUri: 'https://example.com/notes.pdf',
+        name: 'Call notes, December.pdf',
+        mimeType: 'application/pdf',
+        size: 248_000,
+      }),
+    },
+  },
+];
+
 const reaction = (contactId: string, value: string) => ({
   contactId,
   postId: '',
@@ -317,6 +369,7 @@ const screens: {
   { posts: [...auxiliarySpecs, ...filler(2100)].map(makePost) },
   { posts: [...textBlockSpecs, ...filler(2300)].map(makePost) },
   { posts: [...imageSpecs, ...filler(2500)].map(makePost) },
+  { posts: [...attachmentSpecs, ...filler(2700)].map(makePost) },
 ];
 
 // Chat messages read the current user, so the fixture signs in as a fixture
