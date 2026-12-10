@@ -1197,12 +1197,10 @@ export const useShowChatInputWayfinding = (channelId: string) => {
 
 export const useShowBotMentionWayfinding = (channelId: string) => {
   const wayfindingProgress = db.wayfindingProgress.useValue();
-  const currentUserId = api.getCurrentUserId();
   // The user's own bot only: another user's Tlonbot is a bot-shaped DM too,
   // and the coach mark speaks of "your Tlonbot".
-  const isCorrectChan = useMemo(() => {
-    return channelId === api.getBotUserIdForUser(currentUserId);
-  }, [channelId, currentUserId]);
+  const { botId } = useOwnBot(api.getCurrentUserId());
+  const isCorrectChan = botId !== null && channelId === botId;
 
   return isCorrectChan && !wayfindingProgress.tappedHomeGroupHint;
 };
@@ -1332,3 +1330,34 @@ export const usePendingPostsInChannel = (channelId: string) => {
   const pendingPosts = logic.useOptimizedQueryResults(data);
   return pendingPosts ?? [];
 };
+
+/**
+ * The user's own bot, as `botId`. The ship's %steward trust names it on every
+ * platform, without a Hosting session and whoever runs it. Hosting's flag also
+ * counts: Hosting sign-in and onboarding write it before the steward bots
+ * first sync, and it is the only signal on desks without steward bots.
+ *
+ * `hasHostedBot` is whether that bot is the one Hosting runs, the only one
+ * Hosting's own settings (model, subscription, usage) can manage.
+ * `isLoading` is true while either stored value is still being read.
+ */
+export function useOwnBot(currentUserId: string) {
+  const isHostedUser = api.getCurrentUserIsHosted();
+  const { value: trustedBots, isLoading: botsLoading } =
+    db.stewardBots.useStorageItem();
+  const { value: hostingBotEnabled, isLoading: hostingLoading } =
+    db.hostingBotEnabled.useStorageItem();
+  const hostedBotId = api.getBotUserIdForUser(currentUserId);
+  const botId = useMemo(
+    () =>
+      logic.ownBotFromTrusted(trustedBots, currentUserId) ??
+      (isHostedUser && hostingBotEnabled && hostedBotId ? hostedBotId : null),
+    [currentUserId, hostedBotId, hostingBotEnabled, isHostedUser, trustedBots]
+  );
+  return {
+    botId,
+    hasBot: botId !== null,
+    hasHostedBot: botId !== null && botId === hostedBotId,
+    isLoading: botsLoading || (isHostedUser && hostingLoading),
+  };
+}
