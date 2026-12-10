@@ -1696,6 +1696,94 @@
     'Model set to: openai / gpt-a\0aThe model name was not checked: the provider changed while its models loaded.'
   ;<  ~  bind:m  (ex-exchange after 'source' '/model gpt-a' reply)
   (ex-equal !>(model:(chosen after 'source')) !>('gpt-a'))
+::  Two /model commands in flight: the newest one that changes the model wins.
+::
+++  first-model  '/model openrouter/openai/gpt-a'
+++  second-model  '/model openai/gpt-b'
+::  .who's .first-model in .sid fetches a catalog; a second later .later
+::  says .second there. The first catalog request, and what the second sent.
+::
+++  then-later
+  |=  [sid=@t who=@t later=@t second=@t]
+  =/  m  (mare ,[r=http-card:renew sent=(list card)])
+  ^-  form:m
+  ;<  asked=(list card)  bind:m  (hear sid who 'first' first-model)
+  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  ~  bind:m  (jab-bowl |=(=bowl bowl(now (add now.bowl ~s1))))
+  ;<  sent=(list card)  bind:m  (hear sid later 'second' second)
+  (pure:m [r sent])
+::  Both catalogs answer, the second command's first when .reverse; only the
+::  second command is recorded, replied to and applied.
+::
+++  ex-second-wins
+  |=  reverse=?
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  got=[r=http-card:renew sent=(list card)]  bind:m
+    (then-later 'source' 'alice' 'alice' second-model)
+  ;<  r=http-card:renew  bind:m  (one sent.got)
+  =/  a=[http-card:renew client-response:iris]  [r.got (catalog-of ~['openai/gpt-a'])]
+  =/  b=[http-card:renew client-response:iris]  [r (catalog-of ~['gpt-b'])]
+  =/  order  ?:(reverse [b a] [a b])
+  ;<  *  bind:m  (answer-with -.order)
+  ;<  *  bind:m  (answer-with +.order)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((said after 'source')) !>(~[second-model]))
+  ;<  ~  bind:m  (ex-equal !>((posts after 'source')) !>(~['Model set to: openai / gpt-b']))
+  =/  log  log:(~(got by sessions.after) 'source')
+  ;<  ~  bind:m
+    %+  ex-equal  !>((lent (skim log |=(e=event:h ?=(%config-replaced -.e)))))
+    !>(2)
+  ;<  ~  bind:m  (ex-equal !>(model:(chosen after 'source')) !>('gpt-b'))
+  (ex-equal !>(url:(chosen after 'source')) !>(openai-url))
+++  test-a-model-check-answered-after-a-newer-ones-is-dropped
+  (eval-mare (ex-second-wins &))
+::  When the first catalog answers, the second command has already been
+::  heard, so the first change is dropped though its answer came first.
+::
+++  test-a-model-check-answered-first-is-dropped-for-a-newer-command
+  (eval-mare (ex-second-wins |))
+::  .second, from .later, is answered at once with .reply; the first change
+::  is then made when its catalog answers, as no newer command changed the
+::  model.
+::
+++  ex-first-stands
+  |=  [sid=@t who=@t later=@t second=@t reply=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  got=[r=http-card:renew sent=(list card)]  bind:m  (then-later sid who later second)
+  ;<  ~  bind:m  (ex-equal !>((requests sent.got)) !>(`(list http-card:renew)`~))
+  ;<  heard=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-exchange heard sid second reply)
+  ;<  *  bind:m  (answer-with r.got (catalog-of ~['openai/gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-exchange after sid first-model 'Model set to: openrouter / openai/gpt-a')
+  (ex-equal !>(model:(chosen after sid)) !>('openai/gpt-a'))
+++  test-a-newer-model-from-a-speaker-who-is-not-the-owner-does-not-drop-the-change
+  (eval-mare (ex-first-stands 'room' '~nec' '~bud' second-model refusal))
+++  test-a-newer-refused-model-does-not-drop-the-change
+  %-  eval-mare
+  %:  ex-first-stands  'source'  'alice'  'alice'  '/model xai/grok-a'
+    %+  rap  3
+    :~  'Connect this provider before selecting its model: xai. '
+        'If this is an OpenRouter model ID copied from settings, send /model openrouter/xai/grok-a'
+    ==
+  ==
+++  test-a-newer-model-default-drops-the-change
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  got=[r=http-card:renew sent=(list card)]  bind:m
+    (then-later 'source' 'alice' 'alice' '/model default')
+  ;<  *  bind:m  (answer-with r.got (catalog-of ~['openai/gpt-a']))
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((said after 'source')) !>(~['/model default']))
+  %+  ex-equal
+    !>(model:config:(play:hl log:(~(got by sessions.after) 'source')))
+  !>(`(unit model-settings:h)`~)
 ++  test-model-default-show-and-list-make-no-request
   %-  eval-mare
   =/  m  (mare ,~)
