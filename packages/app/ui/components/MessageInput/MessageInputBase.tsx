@@ -39,6 +39,7 @@ import {
 } from '../conversationScrollChrome';
 import { type DraftSendOptions, GalleryDraftType } from '../draftInputs/shared';
 import AttachmentButton from './AttachmentButton';
+import { ComposerAction } from './ComposerAction';
 import InputMentionPopup from './InputMentionPopup';
 import InputSlashCommandPopup from './InputSlashCommandPopup';
 
@@ -171,44 +172,48 @@ export const MessageInputContainer = memo(
     };
 
     const separateGlassSend = usesIOSGlass && !floatingActionButton;
+    const sendLabel = isEditing ? 'Save changes' : 'Send message';
+    const send = isEditing && onPressEdit ? onPressEdit : onPressSend;
     const sendAction = floatingActionButton ? (
       <View position="absolute" bottom="$l" right="$l">
         {disableSend ? null : (
-          <FloatingActionButton
-            accessibilityLabel={isEditing ? 'Save changes' : 'Send message'}
-            onPress={isEditing && onPressEdit ? onPressEdit : onPressSend}
-            icon={
-              <Icon
-                color={sendError ? 'red' : undefined}
-                type={sendError ? 'Refresh' : 'ArrowUp'}
-              />
-            }
-          />
+          <ComposerAction label={sendLabel} onPress={send} disabled={isSending}>
+            <FloatingActionButton
+              onPress={send}
+              icon={
+                <Icon
+                  color={sendError ? 'red' : undefined}
+                  type={sendError ? 'Refresh' : 'ArrowUp'}
+                />
+              }
+            />
+          </ComposerAction>
         )}
       </View>
     ) : (
       <MessageInputChromeSendAction>
-        <MessageInputChromeButton
-          preset="secondary"
-          disabled={disableSend}
-          loading={isSending}
-          render={Platform.OS === 'web' ? 'button' : undefined}
-          accessibilityRole="button"
-          accessibilityLabel={isEditing ? 'Save changes' : 'Send message'}
-          aria-label={isEditing ? 'Save changes' : 'Send message'}
+        <ComposerAction
+          label={sendLabel}
+          onPress={send}
+          disabled={disableSend || isSending}
           testID="MessageInputSendButton"
-          onPress={isEditing ? onPressEdit : onPressSend}
-          icon={
-            isEditing ? (
-              'Checkmark'
-            ) : (
-              <Icon
-                color={sendError ? '$negativeActionText' : undefined}
-                type="ArrowUp"
-              />
-            )
-          }
-        />
+        >
+          <MessageInputChromeButton
+            preset="secondary"
+            disabled={disableSend}
+            loading={isSending}
+            icon={
+              isEditing ? (
+                'Checkmark'
+              ) : (
+                <Icon
+                  color={sendError ? '$negativeActionText' : undefined}
+                  type="ArrowUp"
+                />
+              )
+            }
+          />
+        </ComposerAction>
       </MessageInputChromeSendAction>
     );
 

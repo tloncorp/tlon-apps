@@ -7,6 +7,7 @@ import { showAttachmentError } from '../../utils/showAttachmentError';
 import { pickFile } from '../../../utils/filepicker';
 import { useAttachmentContext } from '../../contexts/attachment';
 import AttachmentSheet from '../AttachmentSheet';
+import { ComposerAction } from './ComposerAction';
 
 export default function AttachmentButton({
   setShouldBlur,
@@ -39,14 +40,9 @@ export default function AttachmentButton({
 
   return (
     <>
-      <Button
-        render="button"
-        accessibilityRole="button"
-        aria-label="Add attachment"
-        preset="secondary"
-        icon="Add"
-        onPress={handlePress}
-      />
+      <ComposerAction label="Add attachment" onPress={handlePress}>
+        <Button preset="secondary" icon="Add" />
+      </ComposerAction>
       <AttachmentSheet
         isOpen={showInputSelector}
         onOpenChange={setShowInputSelector}
