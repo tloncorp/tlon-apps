@@ -3400,7 +3400,7 @@
   =.  config.job  (zdr-floor sid.job ?~(source ~ log.u.source) config.job)
   =/  config  (fall lcm.summary-models defaults)
   =?  config  &(zdr.config.job !=('openrouter' (provider-for-url:hp url.config)))  config.job
-  =.  config  config(zdr |(zdr.config zdr.config.job))
+  =.  config  (expand-fallbacks:routing config(zdr |(zdr.config zdr.config.job)) basic-preset)
   =?  config  !=(0 attempts.job)
     (fall (next:routing config provider-keys model-contexts) config)
   =.  config  (resolve:model-context config provider-keys model-contexts)
@@ -3767,13 +3767,26 @@
     ?:  ?=(%| -.attempted)
       [~[(reply (error:hosted-auth 400 'Invalid provisioning settings.'))] state]
     =/  out  -.p.attempted
+    =/  previous  (provider-key 'openrouter')
+    =/  previous-basic  (key:auth provider-keys 'basic')
     =.  defaults  config.out
     =.  model-defaults-set  &
     =.  provider-keys  keys.out
     =?  basic-preset  ?=(^ preset.out)  preset.out
     =.  owner-timezone  +.p.attempted
+    =^  updated  state
+      ?~  preset.out  `state
+      =/  included  (key:auth provider-keys 'basic')
+      ?:  =('' included)  `state
+      =/  managed
+        ?|  =(previous included)
+            &(!=('' previous-basic) =(previous previous-basic))
+            =((provider-key 'openrouter') included)
+        ==
+      %-  update-model-configs
+      |=(c=config:h (reconcile:hosted-provision c u.preset.out included managed))
     :*  %+  snoc
-          refresh-model-contexts
+          (weld updated refresh-model-contexts)
         (reply (envelope:hosted-auth 200 (pairs:enjs:format ~[['ready' %b &]])))
         state
     ==
@@ -6336,7 +6349,7 @@
       [%halted (cat 3 'context budget: ' p.planned)]
     =^  cards  session  (record-all sid session ~[event])
     [cards session knowledge]
-  =/  config  ?~(children.p.planned leaf branch)
+  =/  config  (expand-fallbacks:routing ?~(children.p.planned leaf branch) basic-preset)
   =/  missing  (missing:auth provider-keys config)
   ?^  missing
     =/  chosen  ?~(children.p.planned compaction.summary-models lcm.summary-models)
@@ -6473,6 +6486,7 @@
   |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
   ^-  [(list card) session:h]
   =.  config.view  (zdr-floor sid log.session config.view)
+  =.  config.view  (expand-fallbacks:routing config.view basic-preset)
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
     =/  fallback  (next-fallback sid view kind config.view reference)
@@ -6620,12 +6634,17 @@
     ~&  [%harness-model-context-unavailable credential]
     `state
   =.  model-contexts  (remember:model-context model-contexts provider-keys credential u.windows)
-  =/  apply  |=(config=config:h (resolve:model-context config provider-keys model-contexts))
+  %-  update-model-configs
+  |=(config=config:h (resolve:model-context config provider-keys model-contexts))
+::
+++  update-model-configs
+  |=  apply=$-(config:h config:h)
+  ^-  (quip card _state)
   =.  defaults  (apply defaults)
   =.  peer-base  (bind peer-base apply)
   =.  compaction.summary-models  (bind compaction.summary-models apply)
   =.  lcm.summary-models  (bind lcm.summary-models apply)
-  ::  Record capacity changes without retrying failed work or touching an
+  ::  Record model changes without retrying failed work or touching an
   ::  in-flight request's frozen route, source coverage or decoder.
   =|  cards=(list card)
   =/  remaining  ~(tap by sessions)
