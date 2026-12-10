@@ -6,9 +6,12 @@
 +$  trust  peer-trust:t
 ++  snapshot
   ^-  trust
+  (fall live-snapshot [[| ~ ~ %mentions ~ ~ ~ ~] |])
+++  live-snapshot
+  ^-  (unit trust)
   =/  base  /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)
-  ?.  .^(? %gu (weld base /$))  [[| ~ ~ %mentions ~ ~ ~ ~] |]
-  .^(trust %gx (weld base /peer-trust/noun))
+  ?.  .^(? %gu (weld base /$))  ~
+  `.^(trust %gx (weld base /peer-trust/noun))
 ++  grants-from
   |=  current=trust
   ^-  (map @p peer-grant:h)

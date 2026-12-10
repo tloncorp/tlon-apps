@@ -386,7 +386,7 @@
     `!>(`hand-authority:ad`[& ~])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)  `!>(|)
   ?:  ?|  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)
-          ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)
+          ?=([%gx @ %harness-tlon @ %context @ @ @ @ %noun ~] path)
       ==
     `!>(`(unit @t)`~)
   `!>(|)

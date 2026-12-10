@@ -1,9 +1,10 @@
 ::  Run the complete head against fixture Iris responses; no network effects
 ::  are delivered. Assert the actual emitted requests, not just configuration.
-/-  h=harness, *harness-store, renew=harness-oauth, ac=acp, l=logs
+/-  h=harness, *harness-store, renew=harness-oauth, ac=acp, l=logs, c=harness-cron
 /+  hs=harness-session, *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json,
     failure=harness-failure
 /=  head  /app/harness
+/=  observed  /tests/harness-observe
 |%
 ::  Load saved state as ~zod with the local telemetry sink running.
 ::  Produces the load's cards.
@@ -406,6 +407,24 @@
   ;<  ~  bind:m  (ex-equal !>(pending.view) !>(~))
   ::  The next message's images are shown again.
   (ex-equal !>((shows (snag 0 (requests next)))) !>(&))
+::  The refusal record says how far the turn had come and that the
+::  conversation is a schedule's run. The schedule is paused, so loading
+::  starts no run of it.
+::
+++  test-an-image-refusal-on-a-schedules-run-reports-its-progress
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (vision &)
+  =/  job=schedule:c  *schedule:c
+  =.  schedules.s  (my ~[[0v1 job(run-sid 'fixture', state %paused, next ~2100.1.1)]])
+  ;<  *  bind:m  (setup s)
+  ;<  sent=(list card)  bind:m  (do-send hotdog)
+  ;<  retried=(list card)  bind:m
+    (do-arvo wire:(snag 0 (requests sent)) [%iris %http-response unfetchable])
+  %+  ex-equal
+    !>((progress-of:observed 'harness.inference.images-refused' retried))
+  !>(~[[0 | &]])
 ::  OpenRouter's answer when no endpoint of the model takes image input.
 ::
 ++  no-image-input

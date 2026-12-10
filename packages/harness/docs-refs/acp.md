@@ -179,7 +179,10 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   the fields it leaves out are kept, it may not name another `url`, and
   without `max-context` a different `model` gets the 800,000-token fallback,
   as `/model <id>` does. Either way the session then keeps its own model
-  settings. Without any model field it uses the defaults', and a `key` is
+  settings. Choosing a model on the Tlon Default route switches the session
+  to personal OpenRouter, clears the managed fallbacks, and requires an
+  OpenRouter key. If the key is missing, the edit fails and the session keeps
+  its previous settings. Without any model field it uses the defaults', and a `key` is
   refused. `harness/session/config` leaves them out for a session that uses
   the defaults, and names the model in use in `model-in-use: {url, model}`, so
   a record read and sent back keeps the session as it was. During a turn,
@@ -345,7 +348,8 @@ permissions to existing conversations or trusted Tlon actors.
 
 With a named MCP grant such as `{"mcp":"calendar"}`,
 `list_mcp_servers` discovers granted, enabled IDs and names without exposing
-URLs or headers. The bot uses `list_mcp_tools` and `call_mcp_tool` with those IDs.
+URLs or headers. A turn with a hand's reference also lists them; an ACP
+session's turns carry none. The bot uses `list_mcp_tools` and `call_mcp_tool` with those IDs.
 Discovery reads the current registry on demand; registering a server alone
 does not grant access. See [MCP configuration](integrations.md#mcp-client-configuration).
 

@@ -530,6 +530,15 @@ fact makes it private, and the reply says so. They survive compaction and
 reloads. Forgetting leaves historical copies. See
 [who sees a fact](context-and-memory.md#who-sees-a-fact).
 
+### Owner proactivity
+
+Unless they send `/proactive off` in their DM, the owner's DM is reviewed
+hourly once the reviewer wording is installed. For it the hand notes, without
+text, posts in joined channels and group DMs that name the owner or reply to
+the owner's post, and reads the newest DM messages and those posts back for
+the head. The one message a review may select is delivered to that DM as a
+literal notification. See [owner proactivity](proactivity.md).
+
 ### One companion, scoped conversations
 
 The ship is the companion's identity. Contacts supplies its name and avatar;
@@ -590,6 +599,39 @@ the bot's local copy of `%groups`, so a ban or role change that has not yet
 arrived is not reflected until it syncs. Sections are composed within the
 head's 12,288-byte turn-reference limit so optional sections never displace the
 current conversation's history.
+
+A message addressed to the bot, a DM, a mention or a message in a conversation
+where the bot is being spoken to, also carries in its turn's reference the text
+of posts it cites. The first ten `[citation: <path>]` texts in the message,
+in the bracketed form the `tlon` tool's `resolve_citation` reads, are looked
+at; an opener not followed by a path and `]` is passed over and not counted.
+The count bounds the reads made before a turn; the limits below decide what is
+shown. A citation of a post or reply in a chat, notebook or gallery channel is
+followed, while a group, a whole channel, a native Notes note and any later
+citation stay as they are. A post is quoted only when the ship that sent the
+message may read the post's channel, by the check the hand makes of speakers,
+applied to the owner as to anyone. Only after that check passes is the post
+read, and it is quoted when it is still there and its author is not on the
+owner's block list. Otherwise the citation stays as it is, and the model is not
+told why. The check uses the bot's own copy of the group's membership and
+permissions. A message heard without a mention, a reaction, a Lens retry, a
+slash command and a schedule's run are not read for citations. The head names
+the input it is admitting when it reads the reference, and only that input's
+own text is read.
+
+Each quote shows the citation as the message has it, the author labelled as a
+speaker is, the channel, and the post's text clipped to 1,000 bytes, each image
+shown as `[Image]` with no address or alt text; a citation inside a quoted
+post stays text. The
+quotes are one section of at most 4,096 bytes, labelled as source material and
+not instructions, and a quote that would take it past that is left out. The
+section comes before the channel's posts in a top-level conversation, after the
+thread's parent and replies in a thread, and in a DM after the contact line
+(and, in the owner's DM, the workspace rule) and before recent activity. With
+quotes present, a later section or the workspace's rules that no longer fit
+within 12,288 bytes are left out whole. The quotes are not journaled, as the
+rest of the reference is not, and the message's own text still shows
+`[citation: …]`. What the model writes in its answer is saved as any answer is.
 
 In a workspace channel the reference begins with the workspace's rules. Every
 group is a workspace: the app opens it on a main chat and keeps its other channels
@@ -1982,17 +2024,32 @@ takes no applications, marks, desk bill or frontend from that desk.
 Current-chat tools require a live Tlon binding and an outstanding head request.
 They are unavailable to unrelated browser sessions or unbound children.
 
-Kernel browser discovery, browser actions, and Messenger handoffs for secure
-input, Vault logins, and payments require a turn from the configured owner's
-DM. Harness checks the turn's input against the live Messenger binding and
+Kernel browser discovery, browser actions, and Messenger handoffs for live
+viewing, secure input, Vault logins, and payments require a turn from the
+configured owner's DM. Harness checks the turn's input against the live Messenger binding and
 owner. If that authority ends while a secure form is pending, Harness asks
 Kernel to revoke it, including when policy changes while the head is offline.
 Harness also revokes known forms when posting fails or a handoff times out,
 and cancels known wallet requests through `payment_cancel`. An in-progress fill
 or an unconfirmed revocation leaves the outcome uncertain. Pending handoffs
 are saved in adapter state, from version 4 on, so a desk reload can continue
-checking the outcome or revoke the form. Browser handoffs require a direct Kernel HTTP
-endpoint; registration through the ship's MCP proxy is unsupported.
+checking the outcome or revoke the form. Browser handoffs require a direct
+Kernel HTTP endpoint.
+
+In the owner's DM, `browser_share` takes a live `session_id` and posts an
+**Open browser** card. Its receipt confirms Messenger accepted the card. The
+owner can take control and hand it back in the viewer, then ask the bot to
+continue in the DM. The bot uses the same session to inspect the page again.
+
+A purchase approval uses Kernel's `expires_at` deadline, which can be
+shorter than ten minutes when the browser session expires sooner.
+If the initial payment request loses its response, the bot can look up
+`payment_status` by the original key. If the card is missing and the request
+is awaiting review or the key was not found, repeating `browser_request_payment`
+with the same live session, key, and arguments lets Harness deliver the card.
+If Kernel rejects a secure-entry field as unsupported, the bot can offer the
+owner the same browser session for manual entry.
+
 For a trusted ship, adding a browser grant preserves its running conversation
 and admission cutoff. Removing the grant still stops its work. Peer access
 reports omit browser grants for ships other than the owner.

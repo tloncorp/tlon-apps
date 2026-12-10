@@ -5,6 +5,7 @@
   =/  events=(list event:h)
     :~  [%llm-requested 1 %turn]
         [%llm-completed 1 %tool-calls [100 20] [%assistant 'private' ~[['c' 'calculate' '{}']]]]
+        [%llm-completed 1 %length [100 20] [%assistant 'private' ~[['c' 'calculate' '{}']]]]
         [%llm-reasoning 1 'private-url' 'model' 'private reasoning']
         [%tool-requested-2 1 'c' 'calculate']
         [%tool-completed 'c' 'calculate' 'private output']
@@ -12,7 +13,10 @@
         [%checkpoint-completed 1 'private summary' [100 20] ~]
     ==
   (expect !>((levy events |=(e=event:h =(~ (summary:observe e))))))
-++  test-completion-has-only-numeric-request-usage
+::  Apart from numbers, a completion carries only its stop reason, a term
+::  from a closed set; no answer text.
+::
+++  test-completion-has-only-request-usage-and-stop-reason
   =/  out  (need (summary:observe [%llm-completed 1 %stop [100 20] [%assistant 'PRIVATE_REPLY' ~]]))
   ;:  weld
       (expect-eq !>(%info) !>(level.out))
@@ -22,6 +26,26 @@
             :~  ['request' %n '1']
                 ['prompt_tokens' %n '100']
                 ['completion_tokens' %n '20']
+                ['stop' %s 'stop']
+            ==
+      !>(data.out)
+      %-  expect
+      !>(!(contains:failure (en:json:html (pairs:enjs:format data.out)) 'PRIVATE_REPLY'))
+  ==
+::  An answer cut off at its output limit with no call settles the turn, so
+::  it is a completion too, told apart by its stop reason.
+::
+++  test-a-cut-off-answer-without-calls-completes-the-turn
+  =/  out  (need (summary:observe [%llm-completed 1 %length [100 20] [%assistant 'PRIVATE_REPLY' ~]]))
+  ;:  weld
+      (expect-eq !>(%info) !>(level.out))
+      (expect-eq !>('harness.turn.completed') !>(name.out))
+      %+  expect-eq
+        !>  ^-  log-data:l
+            :~  ['request' %n '1']
+                ['prompt_tokens' %n '100']
+                ['completion_tokens' %n '20']
+                ['stop' %s 'length']
             ==
       !>(data.out)
   ==
@@ -37,7 +61,10 @@
 ++  test-card-uses-shared-sink-without-private-session-name
   =/  =bowl:gall  *bowl:gall
   =.  bowl  bowl(our ~zod)
-  =/  cards  (event:observe bowl 'PRIVATE_SESSION' [%llm-failed 1 'PRIVATE_KEY'] ~ (resolver-for:observe bowl *state:hh ~))
+  =/  cards
+    %:  event:observe  bowl  'PRIVATE_SESSION'  [%llm-failed 1 'PRIVATE_KEY']
+      ~  (resolver-for:observe bowl *state:hh ~)  |.([1 | |])
+    ==
   =/  card  (snag 0 cards)
   ?>  ?=([%pass [%telemetry ~] %agent [@ %logs] %poke %log-action-1 *] card)
   =/  action  !<(a-log:l +127.card)
@@ -103,6 +130,64 @@
       (expect !>(=([%s 'unknown'] (~(got by data) 'tool'))))
       (expect !>(=([%s 'error'] (~(got by data) 'outcome'))))
   ==
+::  Every record a conversation emits says how many answers its turn has
+::  had, whether they passed the step limit, and whether it is a schedule's
+::  run. The count is not read for an event that emits nothing.
+::
+++  test-every-record-carries-the-turns-progress
+  =/  records=(list event:h)
+    :~  [%llm-completed 1 %stop [100 20] [%assistant 'private' ~]]
+        [%llm-completed 1 %length [100 20] [%assistant 'private' ~]]
+        [%llm-failed 1 'private']
+        [%compaction-failed 1 'private' [0 0]]
+        [%halted 'private']
+        [%cancelled ~ ~ 'private']
+    ==
+  =/  last
+    %+  turn  records
+    |=  =event:h
+    (turn (told (record event |.([49 & &]))) progress)
+  =/  short
+    %+  turn  records
+    |=  =event:h
+    (turn (told (record event |.([48 | |]))) progress)
+  ;:  weld
+      (expect-eq !>((reap (lent records) ~[[49 & &]])) !>(last))
+      (expect-eq !>((reap (lent records) ~[[48 | |]])) !>(short))
+      (expect-eq !>(~) !>((record [%llm-requested 1 %turn] |.(!!))))
+  ==
+::  The cards .event emits in a conversation with no trace.
+::
+++  record
+  |=  [=event:h facts=(trap [steps=@ud at-limit=? scheduled=?])]
+  ^-  (list card:agent:gall)
+  (event:observe *bowl:gall 'fixture' event ~ (resolver-for:observe *bowl:gall *state:hh ~) facts)
+::  The telemetry records in .cards: each one's name and fields.
+::
+++  told
+  |=  cards=(list card:agent:gall)
+  ^-  (list [name=@t fields=(map @t json)])
+  %+  murn  cards
+  |=  c=card:agent:gall
+  ^-  (unit [name=@t fields=(map @t json)])
+  ?.  ?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] c)  ~
+  =/  action  !<(a-log:l +127.c)
+  ?.  ?=([%log [%tell * [%leaf *] ~] *] action)  ~
+  `[(crip p.i.echo.event.action) (malt data.action)]
+::  The step count, limit flag and schedule flag of each record named .name.
+::
+++  progress-of
+  |=  [name=@t cards=(list card:agent:gall)]
+  ^-  (list [steps=@ud at-limit=? scheduled=?])
+  (turn (skim (told cards) |=([record=@t *] =(name record))) progress)
+++  progress
+  |=  [name=@t fields=(map @t json)]
+  ^-  [steps=@ud at-limit=? scheduled=?]
+  =/  steps  (~(got by fields) 'steps')
+  =/  at-limit  (~(got by fields) 'at_limit')
+  =/  scheduled  (~(got by fields) 'scheduled')
+  ?>  &(?=(%n -.steps) ?=(%b -.at-limit) ?=(%b -.scheduled))
+  [(rash p.steps dem) p.at-limit p.scheduled]
 ++  test-crashes-export-no-stack-or-payload
   =/  card  (crash:observe *bowl:gall %poke ~[leaf+"PRIVATE_CREDENTIAL"])
   ?>  ?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] card)
