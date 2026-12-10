@@ -5392,7 +5392,9 @@
   =/  request=(unit @ud)  ?~(pending.view ~ `req.u.pending.view)
   =/  =event:h
     [%forked from.action (lent log.session) request wait.view]
-  =^  cards  session  (record-all to.action session ~[event])
+  =^  cards  session
+    %^  record-all  to.action  session
+    [event (fork-zdr from.action log.session log.session)]
   :-  cards
   state(sessions (~(put by sessions) to.action session))
 ::
@@ -5403,14 +5405,16 @@
   ?>  !(session-unavailable to.action)
   =?  disabled.knowledge  !(enabled:memory knowledge from.action)
     (~(put in disabled.knowledge) to.action)
-  =/  fork  (branch:hs from.action (need-session from.action) at.action)
+  =/  original  (need-session from.action)
+  =/  fork  (branch:hs from.action original at.action)
   ?>  ?=(%& -.fork)
   =/  session  p.fork
   ?>  ?=(^ log.session)
   ::  Branching supplies its own fork event. Publish that event once while
   ::  keeping the selected history and request counter intact.
   =/  [cards=(list card) child=session:h]
-    (record-all to.action [t.log.session next-req.session] ~[i.log.session])
+    %^  record-all  to.action  [t.log.session next-req.session]
+    [i.log.session (fork-zdr from.action log.original t.log.session)]
   =.  sessions  (~(put by sessions) to.action child)
   [cards state]
 ::
@@ -6436,9 +6440,10 @@
 ::  log and not by its name, follows the peer defaults. A schedule's run
 ::  follows its source conversation while the schedule exists, and a
 ::  subagent or rehearsal its parent: each by the source's own newest
-::  settings record or, in turn, its own source. A fork is independent of
-::  the conversation it was forked from. The walk stops at eight
-::  conversations, and a source that is gone does not require it.
+::  settings record or, in turn, its own source. A fork starts with what
+::  the conversation it was forked from required (+fork-zdr) and is
+::  independent of it afterward. The walk stops at eight conversations, and
+::  a source that is gone does not require it.
 ::
 ++  source-zdr
   |=  [sid=session-id:h log=(list event:h)]
@@ -6456,6 +6461,19 @@
   ?~  found  |
   ?:  (own-zdr log.u.found)  &
   $(sid u.next, log log.u.found, depth +(depth))
+::  The settings record a fork starts with, to follow its fork event: the
+::  copied history's own settings with zero data retention on, when the
+::  conversation .from (.original) requires it now, by its own setting or
+::  its source, and the copied history's own setting is off. The settings
+::  stay unresolved, so no model is pinned.
+::
+++  fork-zdr
+  |=  [from=session-id:h original=(list event:h) copied=(list event:h)]
+  ^-  (list event:h)
+  ?:  (own-zdr copied)  ~
+  ?.  |((own-zdr original) (source-zdr from original))  ~
+  =/  own  config:(play:hl copied)
+  ~[[%config-replaced own(zdr &)]]
 ::
 ::  Reserve and record request identity before dispatch. Provider codecs receive
 ::  the request view; this boundary resolves credentials at execution time.

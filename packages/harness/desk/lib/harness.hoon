@@ -30,8 +30,10 @@
   $(log t.log)
 ::  Where a conversation's own work comes from, read from its newest event
 ::  back to a fork: what lies before a fork was copied from the conversation
-::  it was forked from. Either a peer's request is among those inputs, or
-::  the newest subagent or rehearsal input names a parent.
+::  it was forked from, and a fork starts with what that conversation
+::  required but does not follow it afterward. Either a peer's request is
+::  among those inputs, or the newest subagent or rehearsal input names a
+::  parent.
 ::
 ++  provenance
   |=  log=(list event:h)
