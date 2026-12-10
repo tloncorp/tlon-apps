@@ -3854,8 +3854,9 @@
   (ex-equal !>((turned caz)) !>(|))
 ::  A channel without a choice reports the default by its host: off in
 ::  ~lux's, on in another of the owner's. The owner turns a channel off or
-::  on whoever hosts it: an owner's, the bot's own and ~lux's. The status
-::  lists only the owner's choices, off and then on.
+::  on whoever hosts it: an owner's, the bot's own and ~lux's. A choice of
+::  on where the owner hosts the channel, the default there, is stored too.
+::  The status lists only the owner's choices, off and then on.
 ::
 ++  test-owner-listen-sets-and-lists-the-owners-choices
   %-  eval-mare
@@ -3867,14 +3868,18 @@
         [(add told ~s1) (said ~nec '/owner-listen chat/~nec/home off' (add told ~s1))]
         [(add told ~s2) (said ~nec '/owner-listen chat/~zod/own Off' (add told ~s2))]
         [(add told ~s3) (said ~nec '/owner-listen chat/~lux/test on' (add told ~s3))]
-        [(add told ~s4) (said ~nec '/owner-listen all' (add told ~s4))]
-        [(add told ~s5) (said ~nec '/owner-listen chat/~nec/home on' (add told ~s5))]
-        [(add told ~s6) (said ~nec '/owner-listen chat/~zod/own' (add told ~s6))]
-        [(add told ~s7) (said ~nec '/owner-listen chat/~nec/else' (add told ~s7))]
+        [(add told ~s4) (said ~nec '/owner-listen chat/~nec/kept on' (add told ~s4))]
+        [(add told ~s5) (said ~nec '/owner-listen all' (add told ~s5))]
+        [(add told ~s6) (said ~nec '/owner-listen chat/~nec/home on' (add told ~s6))]
+        [(add told ~s7) (said ~nec '/owner-listen chat/~zod/own' (add told ~s7))]
+        [(add told ~s8) (said ~nec '/owner-listen chat/~nec/else' (add told ~s8))]
     ==
   ;<  ~  bind:m
     %+  ex-equal  !>(heard.policy.s)
-    !>((my `(list [p=nest:dv q=?])`~[[owned-nest &] [bot-nest |] [[%chat ~lux %test] &]]))
+    !>  %-  my
+        ^-  (list [p=nest:dv q=?])
+        :~  [owned-nest &]  [bot-nest |]  [[%chat ~lux %test] &]  [[%chat ~nec %kept] &]
+        ==
   ;<  ~  bind:m  (ex-equal !>(owner-listen.policy.s) !>(&))
   ;<  ~  bind:m
     %+  ex-equal  !>((answered caz))
@@ -3883,8 +3888,13 @@
         ['dm/~nec' 'Owner-listen is off in chat/~nec/home.']
         ['dm/~nec' 'Owner-listen is off in chat/~zod/own.']
         ['dm/~nec' 'Owner-listen is on in chat/~lux/test.']
+        ['dm/~nec' 'Owner-listen is on in chat/~nec/kept.']
         :-  'dm/~nec'
-        'Global owner-listen: on.\0aOff in:\0a• chat/~nec/home\0a• chat/~zod/own\0aOn in:\0a• chat/~lux/test'
+        %-  crip
+        ;:  weld
+          "Global owner-listen: on.\0aOff in:\0a• chat/~nec/home\0a• chat/~zod/own"
+          "\0aOn in:\0a• chat/~lux/test\0a• chat/~nec/kept"
+        ==
         ['dm/~nec' 'Owner-listen is on in chat/~nec/home.']
         ['dm/~nec' 'Owner-listen is off in chat/~zod/own.']
         ['dm/~nec' 'Owner-listen is on in chat/~nec/else.']
@@ -3976,8 +3986,9 @@
   (ex-equal !>((turned caz)) !>(|))
 ::  A heard /owner-listen in a channel, the owner's or an allowed ship's,
 ::  gets a pointer to the DM in the channel, changes nothing and starts no
-::  turn. An unheard one gets nothing, and a quoted one is the speaker's
-::  words, admitted as a turn.
+::  turn, the owner's unmentioned one heard by owner-listen included. An
+::  unheard one gets nothing, and a quoted one is the speaker's words,
+::  admitted as a turn.
 ::
 ++  test-owner-listen-in-a-channel-points-to-the-dm-and-changes-nothing
   %-  eval-mare
@@ -3985,8 +3996,9 @@
   ^-  form:m
   =/  saved  fixture
   =.  allowed.policy.saved  (silt ~[~bus])
+  =.  heard.policy.saved  (my ~[[room-nest &]])
   =/  quoted=incoming-event:v8:a
-    =/  at  (add told ~s3)
+    =/  at  (add told ~s4)
     :*  %post  [[~nec at] at]  room-nest  [~lux %test]
         ~[[%inline ~[[%ship ~zod] ' ' [%blockquote ~['/owner-listen all off']]]]]
         &
@@ -3997,13 +4009,16 @@
         [(add told ~s1) (addressed ~bus room-nest '/owner-listen chat/~nec/home off' (add told ~s1))]
         :-  (add told ~s2)
         [%post [[~bus (add told ~s2)] (add told ~s2)] room-nest [~lux %test] ~[[%inline ~['/owner-listen all off']]] |]
-        [(add told ~s3) quoted]
+        :-  (add told ~s3)
+        [%post [[~nec (add told ~s3)] (add told ~s3)] room-nest [~lux %test] ~[[%inline ~['/owner-listen all off']]] |]
+        [(add told ~s4) quoted]
     ==
   ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy.saved))
   ;<  ~  bind:m
     %+  ex-equal  !>((answered caz))
     !>  ^-  (list [@t @t])
     :~  ['chat/~lux/test' 'Send /owner-listen in a DM with me.']
+        ['chat/~lux/test' 'Send /owner-listen in a DM with me.']
         ['chat/~lux/test' 'Send /owner-listen in a DM with me.']
     ==
   %+  ex-equal  !>((turn ~(val by jobs.s) |=(=job:t actor.input.job)))
