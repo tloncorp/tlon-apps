@@ -4,6 +4,9 @@ import {
   createNativeStackNavigator,
 } from '@react-navigation/native-stack';
 import { getCurrentUserIsHosted } from '@tloncorp/api';
+import { createDevLogger } from '@tloncorp/shared';
+import * as db from '@tloncorp/shared/db';
+import * as store from '@tloncorp/shared/store';
 import { type ComponentProps, useEffect } from 'react';
 
 import { ScheduledTaskEditorScreen } from '../../features/automations/ScheduledTaskEditorScreen';
@@ -21,12 +24,16 @@ import MediaViewerScreen from '../../features/top/MediaViewerScreen';
 import PostScreen from '../../features/top/PostScreen';
 import { UserProfileScreen } from '../../features/top/UserProfileScreen';
 import { ensureBotDmChannel, useBotDmTab } from '../../hooks/useBotDmTab';
+import { useCurrentUserId } from '../../hooks/useCurrentUser';
+import { shipHasHostedBot } from '../../utils/botSettings';
 import {
   DesktopBotStackParamList,
   RootDrawerParamList,
   RootStackParamList,
 } from '../types';
 import { mediaViewerScreenOptions } from '../utils';
+
+const logger = createDevLogger('BotNavigator', false);
 
 const BotStackNavigator =
   createNativeStackNavigator<DesktopBotStackParamList>();
@@ -67,9 +74,12 @@ export function BotNavigator({
   route,
   navigation,
 }: DrawerScreenProps<RootDrawerParamList, 'BotChat'>) {
+  const currentUserId = useCurrentUserId();
   const botDm = useBotDmTab();
   const isHostedUser = getCurrentUserIsHosted();
+  const session = store.useCurrentSession();
   const channelId = botDm.enabled ? botDm.channelId : undefined;
+  const sessionReady = session?.phase === 'ready';
 
   useEffect(() => {
     if (channelId) {
@@ -80,8 +90,39 @@ export function BotNavigator({
   useEffect(() => {
     if (!isHostedUser) {
       navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
+      return;
     }
-  }, [isHostedUser, navigation]);
+    if (channelId || botDm.isLoading || !sessionReady) {
+      return;
+    }
+    // Low-priority sync writes stewardBots before marking the session ready,
+    // while query invalidation resolves asynchronously; read behind the write
+    // lock so a bot-enabled cold load is never bounced before its refetch.
+    let cancelled = false;
+    void db.stewardBots
+      .getValue(true)
+      .then((bots) => {
+        if (!cancelled && !shipHasHostedBot(bots, currentUserId)) {
+          navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
+        }
+      })
+      .catch((error) => {
+        logger.trackError(
+          'Failed to check steward bots for BotChat redirect',
+          error
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    botDm.isLoading,
+    channelId,
+    currentUserId,
+    isHostedUser,
+    navigation,
+    sessionReady,
+  ]);
 
   if (!channelId) {
     return null;
