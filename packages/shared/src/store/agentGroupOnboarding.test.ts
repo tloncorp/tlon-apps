@@ -602,8 +602,23 @@ describe('getOwnAgentShipId', () => {
     );
   });
 
+  it('names the bot the ship trusts without asking Hosting', async () => {
+    const db = await import('../db');
+    vi.spyOn(api, 'getCurrentUserId').mockReturnValue('~sampel-palnet');
+    vi.spyOn(db.stewardBots, 'getValue').mockResolvedValue([
+      '~other-bot-sampel-palnet',
+      '~pinser-botter-sampel-palnet',
+    ]);
+    vi.spyOn(db.hostingBotEnabled, 'getValue').mockResolvedValue(false);
+    vi.spyOn(db.hostedUserNodeId, 'getValue').mockResolvedValue('');
+    const getTlawnMoon = vi.spyOn(api, 'getTlawnMoon');
+    expect(await getOwnAgentShipId()).toBe('~pinser-botter-sampel-palnet');
+    expect(getTlawnMoon).not.toHaveBeenCalled();
+  });
+
   it('leaves the bot out when the owner has none', async () => {
     const db = await import('../db');
+    vi.spyOn(db.stewardBots, 'getValue').mockResolvedValue([]);
     vi.spyOn(db.hostingBotEnabled, 'getValue').mockResolvedValue(false);
     vi.spyOn(db.hostedUserNodeId, 'getValue').mockResolvedValue('~zod');
     expect(await getOwnAgentShipId()).toBeNull();
@@ -611,6 +626,7 @@ describe('getOwnAgentShipId', () => {
 
   it('leaves the bot out when finding it takes too long', async () => {
     const db = await import('../db');
+    vi.spyOn(db.stewardBots, 'getValue').mockResolvedValue([]);
     vi.spyOn(db.hostingBotEnabled, 'getValue').mockResolvedValue(true);
     vi.spyOn(db.hostedUserNodeId, 'getValue').mockResolvedValue('~zod');
     vi.spyOn(api, 'getTlawnMoon').mockReturnValue(new Promise(() => {}));

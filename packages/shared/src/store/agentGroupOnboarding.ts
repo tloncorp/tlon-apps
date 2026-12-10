@@ -932,10 +932,24 @@ async function resolveAgent(explicit?: string): Promise<{
   if (explicit) {
     return { agentShipId: api.preSig(explicit), hostedShipId: null };
   }
-  const [enabled, hostedShipId] = await Promise.all([
+  const [trustedBots, enabled, hostedShipId] = await Promise.all([
+    db.stewardBots.getValue(),
     db.hostingBotEnabled.getValue(),
     db.hostedUserNodeId.getValue(),
   ]);
+  // The ship trusts the owner's bot in %steward, so it names the bot without
+  // a Hosting session. Hosting stays the source for desks without steward
+  // bots.
+  const ownerId = api.getCurrentUserId();
+  const trustedBot = trustedBots.find((bot) =>
+    api.isBotUserIdForUser(bot, ownerId)
+  );
+  if (trustedBot) {
+    return {
+      agentShipId: api.preSig(trustedBot),
+      hostedShipId: hostedShipId || null,
+    };
+  }
   if (!enabled || !hostedShipId) {
     return { agentShipId: null, hostedShipId: null };
   }
