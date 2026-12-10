@@ -63,6 +63,13 @@
 ++  configurable-tools
   ^-  (list term)
   (skip all-tools |=(family=term ?=(?(%tlon-read %tlon-write %cron %admin) family)))
+++  browser-skills
+  ^-  (map @t skill:h)
+  %-  my
+  :~  ['kernel-browser' ['Read before using Kernel to browse or share a live browser.' '']]
+      ['kernel-browser-secure-entry' ['Read for site login, saved credentials, or private form fields.' '']]
+      ['kernel-browser-payments' ['Read for browser checkout and payment approval.' '']]
+  ==
 ++  owner-tools
   |=  servers=(map mcp-server-id:h mcp-server:h)
   ^-  (list tool-grant:h)

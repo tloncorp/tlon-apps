@@ -100,6 +100,12 @@
       (expect-eq !>(0) !>((occurrences guide-line body)))
       (expect-eq !>(1) !>((occurrences '- tlon-product-guide: My own guide.\0a' body)))
   ==
+++  test-an-installed-browser-skill-keeps-its-catalog-entry
+  =/  own  (my ~[['kernel-browser' ['My browser instructions.' 'Mine.']]])
+  =/  v=view:h  base
+  =.  tools.config.v  ~[%skills [%mcp 'kernel-browser']]
+  %+  expect-eq  !>(1)
+  !>((occurrences '- kernel-browser: My browser instructions.\0a' (sent v own %private)))
 ++  test-the-estimate-counts-the-paragraph-and-the-catalog-entry
   ;:  weld
       %+  expect-eq
