@@ -106,7 +106,10 @@ turn's budget. Items added after that request reserve one token per encoded byte
 at least the reported completion usage. Current instructions, tools and memory are
 already in that report, so they aren't counted again. If they grow before the next
 request, only the budget's margin covers the difference, and a provider can reject a
-request that no longer fits. The count comes from the matching request's route,
+request that no longer fits. The estimate counts the Tlon paragraph and the
+product guide's catalog entry on the turns that carry them, as it counts the
+instructions; the identity, timezone and quiet lines the head adds as it sends
+a request are left to the margin. The count comes from the matching request's route,
 not cumulative session usage. A checkpoint or a different provider/model
 invalidates the measurement. Without a matching report, the codec uses rounded
 bytes/4, not exact tokenization. Summary requests use that encoding estimate for

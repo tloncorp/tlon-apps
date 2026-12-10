@@ -59,6 +59,10 @@ Tools depend on the conversation's permissions. `current_time` is always availab
 | Corpus | Conversation recall; cross-conversation access for permitted owner sessions |
 | Tlon | Ship-wide social, content, administration, and publishing tools |
 
+The desk also ships Tlon's product guide. A Tlon conversation's turn with
+Skills reads it with `read_skill` and sees only its entry in the skills
+catalog; see [Tlon instructions and the product guide](tlon.md#tlon-instructions-and-the-product-guide).
+
 Defaults enable broad ship, web, and Tlon access. Configure MCP servers
 separately. A Tlon conversation's turns are not offered Clay, skill
 authoring, Peers or the internal Workspace tool, whatever its grants, and a
