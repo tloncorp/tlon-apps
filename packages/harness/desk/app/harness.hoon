@@ -4822,6 +4822,7 @@
       ==
     (settle-silent sid)
   ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
+  ?:  (model-superseded sid (replay log.session) u.original)  (settle-silent sid)
   =/  change
     (change-model:command arg.u.parsed (replay log.session) defaults credential-saved)
   =/  verdict=@t
@@ -4854,6 +4855,30 @@
     :+  %info  'harness.models.model-checked'
     [['provider' %s provider.asked] ['verdict' %s verdict] ~]
   [:(weld recorded driven ~[checked]) state]
+::  Whether .sid heard a /model command after .original that changes its
+::  model: from a speaker who may change it, and not refused against .view.
+::  A pending /model records nothing, so its observation's time orders it.
+::
+++  model-superseded
+  |=  [sid=session-id:h =view:h original=observation:hh]
+  ^-  ?
+  %-  ~(any by observations.hands)
+  |=  newer=observation:hh
+  ?.  (gth at.newer at.original)  |
+  =/  config  (~(get by bindings.hands) binding.newer)
+  ?~  config  |
+  ?.  =(sid sid.u.config)  |
+  =/  parsed  (parse:command text.newer)
+  ?~  parsed  |
+  ?.  ?|  =(['model' 'default'] u.parsed)
+          ?&  (choosing:command u.parsed)
+              =(%& -:(change-model:command arg.u.parsed view defaults credential-saved))
+          ==
+      ==
+    |
+  %^  speaker-configures  sid
+    [%hand binding.newer hand.u.config address.u.config event.newer actor.newer]
+  |
 ++  models-reserved  'The models/ event prefix is reserved for Harness'
 ::  End the hand's active input in .sid with nothing recorded or published.
 ::
