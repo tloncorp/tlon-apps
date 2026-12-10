@@ -53,8 +53,8 @@ are unknown rather than estimated. A run's completion time and duration come
 from the receipt that settled its publication (delivered, failed or
 abandoned); a run with no settled publication has neither. A delivered reply
 counts as one delivered message, and the Tlon record lists it as an output
-keyed by the bot ship and the `@ud` of its send stamp, as Messenger keys the
-post. Dynamic tool and skill catalogs are not
+keyed by the bot ship and the `@ud` of the post's id: a DM's send stamp, or a
+channel's host-confirmed stamp. Dynamic tool and skill catalogs are not
 reconstructed from today's configuration.
 
 To show these records in the owner's native Tlon Context Lens:

@@ -10,7 +10,7 @@
 ++  test-owner-envelope-retains-the-shared-run-content
   =/  base  (pairs:enjs:format ~[['lensId' %s '0v1'] ['context' %s 'private context']])
   =/  =observation:hh  ['binding' 'event' '~bud' 'Question' ~2026.10.2 %completed]
-  =/  envelope  (payload:lens base [%dm ~bud ~] observation ~2026.10.2)
+  =/  envelope  (payload:lens ~nec base [%dm ~bud ~] observation ~2026.10.2)
   =/  report  (field envelope 'lens')
   ;:  weld
       (expect-eq !>(`json`[%n '1']) !>((field envelope 'schemaVersion')))
@@ -22,7 +22,7 @@
 ::  A delivered reply is an output keyed as Messenger keys the post, by the
 ::  bot ship and the @ud of its send stamp; an undelivered one is none.
 ::
-++  test-a-delivered-reply-is-an-output-keyed-by-its-send-stamp
+++  test-a-delivered-dm-reply-is-an-output-keyed-by-its-send-stamp
   =/  delivery
     %-  pairs:enjs:format
     :~  ['status' %s 'delivered']
@@ -35,7 +35,7 @@
         ['delivery' delivery]
     ==
   =/  =observation:hh  ['binding' 'event' '~bud' 'Question' ~2026.10.2 %completed]
-  =/  report  (field (payload:lens base [%dm ~bud ~] observation ~2026.10.2) 'lens')
+  =/  report  (field (payload:lens ~nec base [%dm ~bud ~] observation ~2026.10.2) 'lens')
   =/  outputs  (field report 'outputs')
   ?>  ?=([%a ^ ~] outputs)
   =/  output  i.p.outputs
@@ -46,7 +46,7 @@
         %-  pairs:enjs:format
         ~[['status' %s 'abandoned'] ['messageId' %s 'no-reply']]
     ==
-  =/  none  (field (payload:lens unsent [%dm ~bud ~] observation ~2026.10.2) 'lens')
+  =/  none  (field (payload:lens ~nec unsent [%dm ~bud ~] observation ~2026.10.2) 'lens')
   ;:  weld
       %+  expect-eq
         !>(`json`[%s (rap 3 '~nec/' (scot %ud ~2026.10.2..00.00.05) ~)])
@@ -55,6 +55,32 @@
       (expect-eq !>(`json`[%s 'dm']) !>((field output 'kind')))
       (expect-eq !>(`json`[%s 'Answer']) !>((field output 'preview')))
       (expect-eq !>(`json`[%a ~]) !>((field none 'outputs')))
+  ==
+::
+::  A channel reply is delivered when the host confirms it, under the
+::  channel's address and the host's stamp, which keys the post.
+::
+++  test-a-confirmed-channel-reply-is-an-output-keyed-by-its-host-stamp
+  =/  delivery
+    %-  pairs:enjs:format
+    :~  ['status' %s 'delivered']
+        ['messageId' %s 'chat/~bud/general/~2026.10.2..00.00.07']
+    ==
+  =/  base
+    %-  pairs:enjs:format
+    :~  ['lensId' %s '0v1']
+        ['reply' %s 'Answer']
+        ['delivery' delivery]
+    ==
+  =/  =observation:hh  ['binding' 'event' '~bud' 'Question' ~2026.10.2 %completed]
+  =/  to=destination:t  [%channel [%chat ~bud %general] ~]
+  =/  outputs  (field (field (payload:lens ~nec base to observation ~2026.10.2) 'lens') 'outputs')
+  ?>  ?=([%a ^ ~] outputs)
+  ;:  weld
+      %+  expect-eq
+        !>(`json`[%s (rap 3 '~nec/' (scot %ud ~2026.10.2..00.00.07) ~)])
+      !>((field i.p.outputs 'messageId'))
+      (expect-eq !>(`json`[%s 'channel']) !>((field i.p.outputs 'kind')))
   ==
 ::
 ++  test-pointer-contains-only-identity-and-preserves-work-controls
