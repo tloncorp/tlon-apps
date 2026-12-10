@@ -66,10 +66,7 @@ import {
   useWindowDimensions,
 } from 'tamagui';
 
-import {
-  AttachmentProvider,
-  useAttachmentContext,
-} from '../../contexts/attachment';
+import { useAttachmentContext } from '../../contexts/attachment';
 import { canAddAttachment } from '../../contexts/attachmentRules';
 import { useConversationComposerHeight } from '../../contexts/scroll';
 import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
@@ -1729,20 +1726,10 @@ const Composer = forwardRef(BareChatInput);
 
 export default forwardRef<DraftInputHandle, MessageInputProps>(
   function ChatComposer(props, ref) {
-    const { canUpload } = useAttachmentContext();
-    // A post edit owns its own previews. Exiting it remounts the ordinary
-    // composer against its existing draft and attachments.
-    if (props.editingPost) {
-      return (
-        <AttachmentProvider
-          key={props.editingPost.id}
-          canUpload={canUpload}
-          uploadAsset={store.uploadAsset}
-        >
-          <Composer {...props} ref={ref} />
-        </AttachmentProvider>
-      );
-    }
-    return <Composer {...props} ref={ref} />;
+    const { preparingEdit } = useAttachmentContext();
+    if (preparingEdit) return null;
+    return (
+      <Composer key={props.editingPost?.id ?? 'draft'} {...props} ref={ref} />
+    );
   }
 );

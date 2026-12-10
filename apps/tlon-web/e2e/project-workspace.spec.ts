@@ -22,7 +22,7 @@ async function closePanel(page: Page) {
   await expect(page.getByTestId('ProjectPanelInfo')).not.toBeVisible();
 }
 
-test('wide web shows workspace channels in the sidebar without composer pins', async ({
+test('wide web lists workspace channels in the sidebar and preserves drafts across channel switches', async ({
   zodPage: page,
 }) => {
   test.setTimeout(120_000);
@@ -37,6 +37,37 @@ test('wide web shows workspace channels in the sidebar without composer pins', a
   await expect(headerTitle(page, 'Untitled workspace')).toBeVisible();
   await expect(page.getByTestId('ChannelListItem-Flooring')).toBeVisible();
   await expect(page.getByTestId('ProjectPins')).toHaveCount(0);
+
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  const draft = '  **First** and **second**\n```';
+  const filename = 'floor-plan.txt';
+  const file = page.getByText(filename, { exact: true });
+  const remove = page.getByRole('button', { name: 'Remove attachment' });
+  await composer.fill(draft);
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Add attachment' }).click(),
+  ]);
+  await chooser.setFiles({
+    name: filename,
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Floor plan draft'),
+  });
+  await expect(file).toBeVisible();
+
+  await page.getByTestId('ChannelListItem-Flooring').click();
+  await expect(headerTitle(page, 'Flooring')).toBeVisible();
+  await expect(composer).toHaveValue('');
+  await expect(file).not.toBeVisible();
+  await expect(remove).toHaveCount(0);
+
+  await page.getByTestId('ChannelListItem-General').click();
+  await expect(headerTitle(page, 'Untitled workspace')).toBeVisible();
+  await expect(composer).toHaveValue(draft);
+  await expect(file).toBeVisible();
+  await expect(remove).toHaveCount(1);
+  await remove.click();
+  await composer.fill('');
 });
 
 test('a workspace opens on its main chat, with its channels in a panel and pins', async ({

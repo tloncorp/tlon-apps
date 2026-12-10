@@ -472,11 +472,34 @@ test('editing a reply does not hydrate or overwrite neighboring reply drafts', a
     parentId: 'first',
     content: '[]',
   };
-  await mountCarousel(editingPost);
+  await mountCarousel();
+  const reader = renderer.root.findAllByType(
+    'DetailView' as React.ElementType
+  )[0];
+  const ordinary = attachmentState(0);
+  act(() => ordinary.addAttachment(otherReference));
+  await act(async () => renderer.update(carouselScreen(editingPost)));
+  expect(
+    renderer.root.findAllByType('DetailView' as React.ElementType)[0]
+  ).toBe(reader);
   expect(mocks.hydrateEditPost).toHaveBeenCalledTimes(1);
   expect(attachmentState(0).attachments).toEqual([reference]);
   expect(attachmentState(1).attachments).toEqual([otherReference]);
   expect(mocks.drafts.get('second')).toMatchObject(neighborDraft);
+  const file = {
+    type: 'image',
+    asset: { uri: 'file:///edited.png', width: 10, height: 10 },
+  };
+  act(() =>
+    renderer.root
+      .findAllByType('FileDrop' as React.ElementType)[0]
+      .props.onAssetsDropped([file])
+  );
+  const editedAttachments = attachmentState(0).attachments;
+  expect(editedAttachments).toEqual([
+    reference,
+    expect.objectContaining({ type: 'image', file: file.asset }),
+  ]);
   await act(async () => {
     await composer(0).props.onPressEdit();
     await vi.advanceTimersByTimeAsync(250);
@@ -485,10 +508,15 @@ test('editing a reply does not hydrate or overwrite neighboring reply drafts', a
     expect.objectContaining({
       isEdit: true,
       editTargetPostId: 'reply',
-      attachments: [reference],
+      attachments: editedAttachments,
     }),
     expect.anything()
   );
+  await act(async () => renderer.update(carouselScreen()));
+  expect(
+    renderer.root.findAllByType('DetailView' as React.ElementType)[0]
+  ).toBe(reader);
+  expect(attachmentState(0).attachments).toEqual([otherReference]);
   expect(attachmentState(1).attachments).toEqual([otherReference]);
   expect(mocks.drafts.get('second')).toMatchObject(neighborDraft);
 });
