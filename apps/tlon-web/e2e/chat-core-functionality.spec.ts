@@ -114,6 +114,16 @@ test('should test comprehensive chat functionality', async ({
   await expect(composer).toHaveValue('composing');
   await composer.fill('');
 
+  // Cancelling an edit from the keyboard brings back the unsent draft
+  await composer.fill('unsent draft');
+  await helpers.longPressMessage(zodPage, 'Edited message');
+  await zodPage.getByText('Edit message').click();
+  await expect(composer).toHaveValue(/^Edited message\s*$/);
+  await zodPage.getByRole('button', { name: 'Cancel editing' }).focus();
+  await zodPage.keyboard.press('Enter');
+  await expect(composer).toHaveValue('unsent draft');
+  await composer.fill('');
+
   // Mention a user in a message
   await helpers.sendMentionMessage(zodPage, {
     inputText: 'mentioning @ten',

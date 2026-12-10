@@ -248,21 +248,24 @@ export const MessageInputContainer = memo(
           <MessageInputChromeRow onHeightChange={handleInputHeightChange}>
             {goBack ? (
               <MessageInputChromeAction>
-                <MessageInputChromeButton
-                  preset="secondary"
-                  icon="ChevronLeft"
-                  onPress={goBack}
-                />
+                <ComposerAction label="Go back" onPress={goBack}>
+                  <MessageInputChromeButton
+                    preset="secondary"
+                    icon="ChevronLeft"
+                  />
+                </ComposerAction>
               </MessageInputChromeAction>
             ) : null}
 
             {isEditing ? (
               <MessageInputChromeAction>
-                <MessageInputChromeButton
-                  preset="secondary"
-                  icon="Close"
+                <ComposerAction
+                  label="Cancel editing"
                   onPress={cancelEditing}
-                />
+                  testID="MessageInputCancelEditButton"
+                >
+                  <MessageInputChromeButton preset="secondary" icon="Close" />
+                </ComposerAction>
               </MessageInputChromeAction>
             ) : null}
             {canUpload && showAttachmentButton ? (
