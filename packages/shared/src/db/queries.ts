@@ -1358,7 +1358,19 @@ export const getMentionCandidates = createReadQuery(
     if (!(query = query.trim())) return [];
 
     const idSearchTerm = `~${query.toLowerCase()}%`;
-    const searchTerm = `%${query.toLowerCase()}%`;
+    // SQLite LIKE only folds ASCII. GLOB character classes let a nickname
+    // match either case of a Unicode letter without changing stored names.
+    const nicknamePattern = Array.from(query, (char) => {
+      if ('[*?'.includes(char)) return `[${char}]`;
+      const lower = char.toLowerCase();
+      const upper = char.toUpperCase();
+      return lower !== upper &&
+        [...lower].length === 1 &&
+        [...upper].length === 1
+        ? `[${lower}${upper}]`
+        : char;
+    }).join('');
+    const nicknameMatch = sql`${$contacts.nickname} GLOB ${`*${nicknamePattern}*`}`;
 
     const $candidates = ctx.db
       .select({
@@ -1377,9 +1389,9 @@ export const getMentionCandidates = createReadQuery(
         // Within each match type: channel members > contacts > others
         priority: sql<number>`
           CASE 
-            WHEN LOWER(COALESCE(${$contacts.nickname}, '')) LIKE ${searchTerm} AND ${$chatMembers.chatId} = ${chatId} THEN 1
-            WHEN LOWER(COALESCE(${$contacts.nickname}, '')) LIKE ${searchTerm} AND ${$contacts.isContact} = true THEN 2
-            WHEN LOWER(COALESCE(${$contacts.nickname}, '')) LIKE ${searchTerm} THEN 3
+            WHEN ${nicknameMatch} AND ${$chatMembers.chatId} = ${chatId} THEN 1
+            WHEN ${nicknameMatch} AND ${$contacts.isContact} = true THEN 2
+            WHEN ${nicknameMatch} THEN 3
             WHEN ${$chatMembers.chatId} = ${chatId} THEN 4
             WHEN ${$contacts.isContact} = true THEN 5
             ELSE 6
@@ -1400,7 +1412,7 @@ export const getMentionCandidates = createReadQuery(
           or(
             sql`${$chatMembers.contactId} LIKE ${idSearchTerm}`,
             sql`${$contacts.id} LIKE ${idSearchTerm}`,
-            sql`COALESCE(${$contacts.nickname}, '') LIKE ${searchTerm}`
+            nicknameMatch
           ),
           or(isNull($contacts.isBlocked), eq($contacts.isBlocked, false))
         )
@@ -6438,6 +6450,7 @@ export const getPersonalGroup = createReadQuery(
     'channels',
     'groupJoinRequests',
     'groupMemberBans',
+    'groupNavSections',
     'groupNavSectionChannels',
     'groupRoles',
   ]
@@ -6459,6 +6472,7 @@ export const getBotHomeGroup = createReadQuery(
     'channels',
     'groupJoinRequests',
     'groupMemberBans',
+    'groupNavSections',
     'groupNavSectionChannels',
     'groupRoles',
   ]
@@ -6523,6 +6537,7 @@ export const getGroup = createReadQuery(
     'channels',
     'groupJoinRequests',
     'groupMemberBans',
+    'groupNavSections',
     'groupNavSectionChannels',
     'groupRoles',
   ]

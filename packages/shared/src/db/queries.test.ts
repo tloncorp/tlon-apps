@@ -247,6 +247,16 @@ test('full group payload reconciles stale duplicate nav-section memberships', as
 
 // Rows land in the table in the order this device learned of them, such as
 // a section made here after the rest, which needn't be their saved order.
+test('group readers refresh when a navigation section changes', () => {
+  for (const query of [
+    queries.getGroup,
+    queries.getPersonalGroup,
+    queries.getBotHomeGroup,
+  ]) {
+    expect(query.meta.tableDependencies).toContain('groupNavSections');
+  }
+});
+
 test('getGroup returns nav sections in their saved order', async () => {
   const groupId = '~bus/section-order-test';
   const section = (sectionId: string, sectionIndex: number) => ({
@@ -4680,4 +4690,15 @@ test('a left group channel stays unjoined when its activity is reset', async () 
   await expect(queries.getChannel({ id: joinedChatId })).resolves.toMatchObject(
     { currentUserIsMember: true }
   );
+});
+
+test('getMentionCandidates matches Unicode nickname prefixes in either case', async () => {
+  await queries.upsertContact({ id: '~zod', peerNickname: 'Élodie' });
+  for (const query of ['éLo', 'Élo']) {
+    const candidates = await queries.getMentionCandidates({
+      chatId: '~nec',
+      query,
+    });
+    expect(candidates.map((contact) => contact.id)).toContain('~zod');
+  }
 });
