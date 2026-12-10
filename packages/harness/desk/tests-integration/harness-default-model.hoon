@@ -1115,9 +1115,20 @@
   ;<  after=?  bind:m  own-zdr
   ;<  ~  bind:m  (ex-equal !>((get:j record 'zdr')) !>(`(unit json)``[%b |]))
   (ex-equal !>(after) !>(|))
+::  The events recorded on .sid above its fork event, newest first.
+++  above-fork
+  |=  [saved=current-state sid=@t]
+  ^-  (list event:h)
+  =/  log  log:(~(got by sessions.saved) sid)
+  |-  ^-  (list event:h)
+  ?~  log  ~
+  ?:  ?=(%forked -.i.log)  ~
+  [i.log $(log t.log)]
 ::  A conversation's own zero data retention comes with its settings record:
-::  a fork, a fork at a point (as of that point), a rename, a subagent and a
-::  rehearsal carry it.
+::  a fork, a fork at a point, a rename, a subagent and a rehearsal carry it.
+::  A fork at a point from before the setting was turned on starts with it on,
+::  as the conversation requires it when forked; a fork whose copied history
+::  has it on records nothing more.
 ::
 ++  private-history
   ^-  (list event:h)
@@ -1140,11 +1151,18 @@
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork 'fixture' 'copy']))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork-at 'fixture' 'before' 3]))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork-at 'fixture' 'after' 6]))
+  ;<  forked=current-state  bind:m  get-state
   ;<  *  bind:m  (do-rpc 1 'harness/session/rename' '{"sessionId":"copy","name":"renamed"}')
   ;<  before=view:h  bind:m  (get-head 'before')
   ;<  after=view:h  bind:m  (get-head 'after')
   ;<  renamed=view:h  bind:m  (get-head 'renamed')
-  ;<  ~  bind:m  (ex-equal !>(zdr.own.before) !>(|))
+  =/  own  following
+  ;<  ~  bind:m
+    %+  ex-equal  !>((above-fork forked 'before'))
+    !>(`(list event:h)`~[[%config-replaced own(zdr &)]])
+  ;<  ~  bind:m  (ex-equal !>((above-fork forked 'after')) !>(`(list event:h)`~))
+  ;<  ~  bind:m  (ex-equal !>((above-fork forked 'copy')) !>(`(list event:h)`~))
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.before) !>(&))
   ;<  ~  bind:m  (ex-equal !>(zdr.own.after) !>(&))
   (ex-equal !>(zdr.own.renamed) !>(&))
 ++  delegating
@@ -1261,8 +1279,9 @@
   ;<  ~  bind:m  (ex-equal !>(zdr.own.child) !>(|))
   (ex-equal !>((get:j (body (snag 0 (requests retried))) 'provider')) !>(zdr-routing))
 ::  The child of a peer conversation follows the peer defaults through it. A
-::  fork of a subagent is independent and does not follow the subagent's
-::  parent, and a conversation that names itself as its parent is answered.
+::  fork of a subagent starts with what the subagent required and does not
+::  follow the subagent's parent afterward, and a conversation that names
+::  itself as its parent is answered.
 ++  delegated
   |=  [sid=@t parent=@t]
   ^-  [@t session:h]
@@ -1295,15 +1314,62 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  own  pinned
-  =/  saved  (fixture own(zdr &))
+  =/  saved  (fixture pinned)
   =.  sessions.saved  (~(gas by sessions.saved) ~[(delegated 'child' 'fixture')])
   ;<  ~  bind:m  (setup saved)
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork 'child' 'copy']))
+  ;<  forked=current-state  bind:m  get-state
+  ;<  *  bind:m
+    (do-rpc 1 'harness/session/configure' '{"sessionId":"fixture","config":{"zdr":true}}')
   ;<  child=http-card:renew  bind:m  (sent-to 'child')
   ;<  copy=http-card:renew  bind:m  (sent-to 'copy')
+  ;<  ~  bind:m  (ex-equal !>((above-fork forked 'copy')) !>(`(list event:h)`~))
   ;<  ~  bind:m  (ex-equal !>((get:j (body child) 'provider')) !>(zdr-routing))
   (ex-equal !>((get:j (body copy) 'provider')) !>(~))
+::  A fork of a peer conversation starts with the zero data retention the
+::  peer defaults require of it, recorded above its fork event in the copied
+::  history's own settings; a fork at a point over ACP does the same with the
+::  settings as of that point. Each keeps it after the peer defaults turn it
+::  off.
+++  peer-history
+  ^-  (list event:h)
+  =/  own  following
+  =/  input=admitted-input:h
+    [0v1 [%peer ~nec 0v1] `~nec `[%peer ~nec 0v1] t0 [%user 'Do the work.']]
+  :~  [%config-replaced own(system 'Later system.')]
+      [%command-completed 0v1 'help' 'Help.']
+      [%input-received input]
+      [%config-replaced own]
+  ==
+++  test-a-fork-of-a-peer-conversation-starts-with-what-it-required
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =/  peer  base
+  =.  peer-base.saved  `peer(zdr &)
+  =.  sessions.saved  (~(put by sessions.saved) 'peer--~nec' [peer-history 1])
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork 'peer--~nec' 'copy']))
+  ;<  forked=(list card)  bind:m
+    (do-rpc 1 'harness/session/fork' '{"sessionId":"peer--~nec","name":"branch","eventCount":3}')
+  ;<  made=current-state  bind:m  get-state
+  ;<  *  bind:m  (peer-config |)
+  ;<  original=http-card:renew  bind:m  (sent-to 'peer--~nec')
+  ;<  copy=http-card:renew  bind:m  (sent-to 'copy')
+  ;<  branch=http-card:renew  bind:m  (sent-to 'branch')
+  =/  own  following
+  ;<  ~  bind:m
+    (ex-equal !>((result forked)) !>((pairs:enjs:format ~[['sessionId' %s 'branch']])))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((above-fork made 'copy'))
+    !>(`(list event:h)`~[[%config-replaced own(system 'Later system.', zdr &)]])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((above-fork made 'branch'))
+    !>(`(list event:h)`~[[%config-replaced own(zdr &)]])
+  ;<  ~  bind:m  (ex-equal !>((get:j (body original) 'provider')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body copy) 'provider')) !>(zdr-routing))
+  (ex-equal !>((get:j (body branch) 'provider')) !>(zdr-routing))
 ++  test-a-conversation-that-names-itself-as-its-parent-is-answered
   %-  eval-mare
   =/  m  (mare ,~)

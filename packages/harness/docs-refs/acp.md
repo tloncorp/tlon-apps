@@ -84,8 +84,10 @@ each request. A schedule's run follows its source conversation while its
 schedule exists, and a subagent or rehearsal follows its parent; each source
 counts by its own setting or, in turn, its own source. A run and a peer
 conversation start with their own setting off; a subagent and a rehearsal
-start with their parent's. A fork, including a fork at a point, is
-independent: it keeps the setting it copied and follows nothing. A rename
+start with their parent's. A fork, including a fork at a point, keeps the
+setting it copied, and starts with it on when the conversation it was forked
+from requires it then, by its own setting or its source; after that it is
+independent and follows nothing. A rename
 keeps the conversation and its source. When the requirement rises on a
 conversation whose model is not on OpenRouter, the request goes to an
 OpenRouter fallback when there is one; otherwise it fails as other privacy
