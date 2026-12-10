@@ -44,16 +44,23 @@ test('wide web lists workspace channels in the sidebar and preserves drafts acro
   const file = page.getByText(filename, { exact: true });
   const remove = page.getByRole('button', { name: 'Remove attachment' });
   await composer.fill(draft);
-  const [chooser] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'Add attachment' }).click(),
-  ]);
-  await chooser.setFiles({
-    name: filename,
-    mimeType: 'text/plain',
-    buffer: Buffer.from('Floor plan draft'),
-  });
-  await expect(file).toBeVisible();
+  const storageConfigured =
+    !!process.env.E2E_S3_ENDPOINT &&
+    !!process.env.E2E_S3_ACCESS_KEY_ID &&
+    !!process.env.E2E_S3_SECRET_ACCESS_KEY &&
+    !!process.env.E2E_S3_BUCKET_NAME;
+  if (storageConfigured) {
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: 'Add attachment' }).click(),
+    ]);
+    await chooser.setFiles({
+      name: filename,
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Floor plan draft'),
+    });
+    await expect(file).toBeVisible();
+  }
 
   await page.getByTestId('ChannelListItem-Flooring').click();
   await expect(headerTitle(page, 'Flooring')).toBeVisible();
@@ -64,9 +71,11 @@ test('wide web lists workspace channels in the sidebar and preserves drafts acro
   await page.getByTestId('ChannelListItem-General').click();
   await expect(headerTitle(page, 'Untitled workspace')).toBeVisible();
   await expect(composer).toHaveValue(draft);
-  await expect(file).toBeVisible();
-  await expect(remove).toHaveCount(1);
-  await remove.click();
+  if (storageConfigured) {
+    await expect(file).toBeVisible();
+    await expect(remove).toHaveCount(1);
+    await remove.click();
+  }
   await composer.fill('');
 });
 

@@ -8,6 +8,13 @@ import { test } from './test-fixtures';
 test('pasting images in a thread leaves the channel composer empty', async ({
   zodPage: page,
 }) => {
+  test.skip(
+    !process.env.E2E_S3_ENDPOINT ||
+      !process.env.E2E_S3_ACCESS_KEY_ID ||
+      !process.env.E2E_S3_SECRET_ACCESS_KEY ||
+      !process.env.E2E_S3_BUCKET_NAME,
+    'Requires upload storage on the test ship to send image replies'
+  );
   await helpers.createGroup(page);
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   const add = page.getByRole('button', { name: 'Add attachment' });
@@ -54,6 +61,9 @@ test('pasting images in a thread leaves the channel composer empty', async ({
     page.getByText('Two images in this thread', { exact: true }).last()
   ).toBeVisible();
   await helpers.navigateBack(page);
-  await expect(page.getByPlaceholder('Message', { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder('Message', { exact: true })).toHaveValue(
+    ''
+  );
   await expect(remove).toHaveCount(0);
+  await expect(send).toBeDisabled();
 });
