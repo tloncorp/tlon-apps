@@ -856,6 +856,8 @@ export default function ChannelScreen(props: Props) {
     >
       <ScopedAttachmentProvider key={currentChannelId} id={currentChannelId}>
         <EditingAttachmentProvider postId={editingPost?.id}>
+          {/* A leftward swipe pushes the channels page, as the header button
+              does; it comes in on its own once pushed. */}
           <ProjectPanelSwipeArea
             onOpen={project?.panel ? openProjectPanel : undefined}
           >
