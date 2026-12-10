@@ -111,6 +111,10 @@ final class MessageListCell: UICollectionViewCell {
         super.init(frame: frame)
         rowView.frame = contentView.bounds
         rowView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        // Clear, so images can sit under the drawing and badges and labels
+        // over them.
+        rowView.isOpaque = false
+        rowView.backgroundColor = .clear
         contentView.addSubview(rowView)
     }
 
@@ -120,7 +124,7 @@ final class MessageListCell: UICollectionViewCell {
     }
 
     private var identity: String?
-    /// Images, as layers over the drawn row, because that is how expo-image
+    /// Images, as layers under the drawn row, because that is how expo-image
     /// shows them: a CALayer scales the bitmap and rounds its corners, and
     /// redrawing it through CoreGraphics filters it differently.
     private var imageLayers: [CALayer] = []
@@ -144,9 +148,8 @@ final class MessageListCell: UICollectionViewCell {
         self.identity = identity
         self.images = images
         self.placeholder = placeholder
-        rowView.backgroundColor = background
+        contentView.backgroundColor = background
         rowView.avatars = avatars
-        rowView.images = images
         let items = layout.drawItems(offset: offset, scale: UIScreen.main.scale)
         rowView.items = items.filter { !$0.isImage }
         imageItems = items.filter(\.isImage)
@@ -167,11 +170,11 @@ final class MessageListCell: UICollectionViewCell {
             let layer = CALayer()
             layer.masksToBounds = true
             layer.contentsGravity = .resizeAspect
-            contentView.layer.addSublayer(layer)
+            contentView.layer.insertSublayer(layer, below: rowView.layer)
             imageLayers.append(layer)
         }
         for (index, layer) in imageLayers.enumerated() {
-            guard index < imageItems.count, case let .image(src, radius, cover, _) = imageItems[index].content else {
+            guard index < imageItems.count, case let .image(src, radius, cover) = imageItems[index].content else {
                 layer.isHidden = true
                 continue
             }
@@ -195,7 +198,7 @@ final class MessageListCell: UICollectionViewCell {
 
 extension RowDrawItem {
     var isImage: Bool {
-        if case let .image(_, _, _, inRow) = content { return !inRow }
+        if case .image = content { return true }
         return false
     }
 }

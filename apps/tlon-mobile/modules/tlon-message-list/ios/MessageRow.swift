@@ -78,6 +78,11 @@ struct MessageRow: Decodable {
         let size: String?
         let ext: String?
         let uploading: Bool?
+        // Voice memos and videos.
+        let duration: String?
+        let waveform: [CGFloat]?
+        let transcription: String?
+        let poster: String?
     }
 
     let key: String
@@ -154,6 +159,8 @@ struct MessageListStyle: Decodable {
     let imageMaxWindowHeightFraction: CGFloat
     /// FilePreview's file icon.
     let fileIconUri: String?
+    /// The $mediaScrim colour, under badges on media.
+    let mediaScrim: String
 }
 
 /// Colours named as in the Tamagui theme.

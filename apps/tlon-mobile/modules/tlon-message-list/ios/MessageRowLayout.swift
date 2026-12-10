@@ -13,9 +13,11 @@ final class RowNode {
         case box(fill: UIColor?, radius: CGFloat, border: UIColor? = nil, borderWidth: CGFloat = 0, clips: Bool = false)
         case bottomBorder(UIColor)
         case avatar(authorId: String, radius: CGFloat, small: Bool = false)
-        /// `inRow`: drawn with the row's text, for an image that text sits on.
-        /// Others are layers over the row, as expo-image shows them.
-        case image(src: String, radius: CGFloat, cover: Bool = false, inRow: Bool = false)
+        /// Shown as layers under the row's drawing, as expo-image shows them.
+        case image(src: String, radius: CGFloat, cover: Bool = false)
+        /// Waveform candles, in the node's own unrounded coordinates (a Skia
+        /// canvas draws them, not Yoga).
+        case candles([CGRect], UIColor)
         /// A border drawn inside the frame, as a View's borderWidth is.
         case ring(UIColor, width: CGFloat, radius: CGFloat)
         case icon(MessageIcon, UIColor)
@@ -544,6 +546,10 @@ final class MessageRowMeasurer {
             content = linkCard(block, width: min(innerWidth, style.refMaxWidth), style: style)
         case "file":
             content = fileCard(block, width: min(innerWidth, style.refMaxWidth), style: style)
+        case "voicememo":
+            content = voiceMemo(block, width: min(innerWidth, style.refMaxWidth), style: style)
+        case "video":
+            content = video(block, columnWidth: innerWidth, style: style)
         case "code":
             content = codeBlock(block.runs ?? [], width: min(innerWidth, style.refMaxWidth), style: style)
         default:
@@ -707,6 +713,8 @@ final class MessageRowMeasurer {
         icon: MessageIcon?,
         title: String,
         action: Bool,
+        trailingIcon: MessageIcon? = nil,
+        centered: Bool = false,
         style: MessageListStyle,
         body: (_ innerWidth: CGFloat) -> RowNode
     ) -> RowNode {
@@ -723,12 +731,19 @@ final class MessageRowMeasurer {
         let titleHeight = max(icon == nil ? 0 : iconSize, trimmedHeight(titleText, style.labelM))
         // ReferenceActionIcon: 15pt, with -1pt margins above and below.
         let actionSize: CGFloat = 15
-        let contentHeight = max(titleHeight, action ? actionSize - 2 : 0)
+        let contentHeight = max(
+            titleHeight,
+            action ? actionSize - 2 : 0,
+            trailingIcon == nil ? 0 : iconSize
+        )
+        // The title row is stretched to the header's height unless the header
+        // centres its children (VoiceMemoBlock's does).
+        let rowHeight = centered ? titleHeight : contentHeight
         var titleChildren: [RowNode] = []
         var titleX: CGFloat = 0
         if let icon {
             titleChildren.append(RowNode(
-                y: (contentHeight - iconSize) / 2,
+                y: (rowHeight - iconSize) / 2,
                 width: iconSize,
                 height: iconSize,
                 content: .icon(icon, theme.tertiaryText)
@@ -739,15 +754,24 @@ final class MessageRowMeasurer {
             titleText,
             style: style.labelM,
             x: titleX,
-            y: (contentHeight - trimmedHeight(titleText, style.labelM)) / 2
+            y: (rowHeight - trimmedHeight(titleText, style.labelM)) / 2
         ))
         var headerChildren = [RowNode(
             x: space.l,
-            y: space.l,
+            y: space.l + (contentHeight - rowHeight) / 2,
             width: titleX + titleText.size.width,
-            height: contentHeight,
+            height: rowHeight,
             children: titleChildren
         )]
+        if let trailingIcon {
+            headerChildren.append(RowNode(
+                x: innerWidth - space.l - iconSize,
+                y: space.l + (contentHeight - iconSize) / 2,
+                width: iconSize,
+                height: iconSize,
+                content: .icon(trailingIcon, theme.primaryText)
+            ))
+        }
         if action {
             headerChildren.append(RowNode(
                 x: innerWidth - space.l - actionSize,
@@ -875,7 +899,7 @@ final class MessageRowMeasurer {
                 iconChildren.append(RowNode(
                     width: iconSize,
                     height: iconSize,
-                    content: .image(src: uri, radius: 0, inRow: true)
+                    content: .image(src: uri, radius: 0)
                 ))
             }
             if let ext = block.ext {
@@ -942,6 +966,189 @@ final class MessageRowMeasurer {
             )
             return RowNode(width: inner, height: space.l * 2 + rowHeight, children: [row])
         }
+    }
+
+    /// VoiceMemoBlock before it is played: the play button, the waveform and
+    /// the duration, and the transcription on one line with "See more".
+    private func voiceMemo(_ block: MessageRow.Block, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        return referenceFrame(
+            width: width,
+            icon: nil,
+            title: "Voice Memo",
+            action: false,
+            trailingIcon: .wave,
+            centered: true,
+            style: style
+        ) { inner in
+            let contentWidth = inner - space.l * 2
+            // The play button: $4xl square on $background, Icon at its default
+            // size ($3xl frame, $2xl icon).
+            let button = style.space.xxxxl
+            let iconFrame: CGFloat = 32
+            let iconSize: CGFloat = 24
+            var playerChildren = [RowNode(
+                width: button,
+                height: button,
+                content: .box(fill: self.theme.background, radius: 8),
+                children: [RowNode(
+                    x: (button - iconFrame) / 2 + (iconFrame - iconSize) / 2,
+                    y: (button - iconFrame) / 2 + (iconFrame - iconSize) / 2,
+                    width: iconSize,
+                    height: iconSize,
+                    content: .icon(.play, self.theme.primaryText)
+                )]
+            )]
+            let waveX = button + space.xl
+            let lineWidth = contentWidth - waveX
+            var waveWidth = lineWidth
+            let waveHeight: CGFloat = 22
+            var durationNode: RowNode?
+            if let duration = block.duration {
+                let text = RNText(
+                    NSAttributedString(string: duration, attributes: style.labelS.attributes(color: self.theme.secondaryText)),
+                    maxWidth: lineWidth,
+                    scale: self.scale
+                )
+                waveWidth = lineWidth - 9 - text.size.width
+                durationNode = self.trimmed(
+                    text,
+                    style: style.labelS,
+                    x: waveWidth + 9,
+                    y: (waveHeight - self.trimmedHeight(text, style.labelS)) / 2
+                )
+            }
+            var lineChildren = [RowNode(
+                width: waveWidth,
+                height: waveHeight,
+                content: .candles(self.candles(block.waveform ?? [], width: waveWidth, height: waveHeight), self.theme.tertiaryText)
+            )]
+            if let durationNode { lineChildren.append(durationNode) }
+            playerChildren.append(RowNode(
+                x: waveX,
+                y: (button - waveHeight) / 2,
+                width: lineWidth,
+                height: waveHeight,
+                children: lineChildren
+            ))
+            var children = [RowNode(x: space.l, y: space.l, width: contentWidth, height: button, children: playerChildren)]
+            var height = space.l + button
+            if let transcription = block.transcription {
+                let more = RNText(
+                    NSAttributedString(string: "See more", attributes: style.labelM.attributes(color: self.theme.tertiaryText)),
+                    maxWidth: contentWidth,
+                    scale: self.scale
+                )
+                let textWidth = contentWidth - space.s - more.size.width
+                let text = RNText(
+                    NSAttributedString(string: transcription, attributes: style.labelM.attributes(color: self.theme.primaryText)),
+                    maxWidth: textWidth,
+                    maxLines: 1,
+                    scale: self.scale
+                )
+                let first = self.trimmed(text, style: style.labelM, x: 0, y: 0)
+                first.width = textWidth
+                // Aligned on their baselines, which for two lines of the same
+                // style puts both at the top, the row keeping the space below.
+                // Measured from develop's layout: the row's height is the
+                // text's without its top trim, rounded up to the pixel.
+                let lineHeight = ceil((text.size.height - style.labelM.trimTop) * self.scale) / self.scale
+                children.append(RowNode(
+                    x: space.l,
+                    y: height + space.l,
+                    width: contentWidth,
+                    height: lineHeight,
+                    children: [first, self.trimmed(more, style: style.labelM, x: textWidth + space.s, y: 0)]
+                ))
+                height += space.l + lineHeight
+            }
+            return RowNode(width: inner, height: height + space.l, children: children)
+        }
+    }
+
+    /// Waveform's candles: 3pt wide, 1pt apart, as many as fit, centred
+    /// vertically and at least 5pt tall; short memos are padded out.
+    private func candles(_ values: [CGFloat], width: CGFloat, height: CGFloat) -> [CGRect] {
+        let candleWidth: CGFloat = 3
+        let step = candleWidth + 1
+        let count = Int(floor(width / step))
+        var shown: [CGFloat?] = values
+        if values.count < count {
+            shown += [CGFloat?](repeating: nil, count: count - values.count)
+        } else if values.count > count, count > 0 {
+            // simplifyWaveform: averages over equal buckets.
+            let bucket = CGFloat(values.count) / CGFloat(count)
+            shown = (0 ..< count).map { index in
+                let start = Int(floor(CGFloat(index) * bucket))
+                let end = Int(floor(CGFloat(index + 1) * bucket))
+                let slice = values[start ..< max(start + 1, end)]
+                return slice.reduce(0, +) / CGFloat(slice.count)
+            }
+        }
+        let maximum = values.max() ?? 0
+        return shown.enumerated().map { index, value in
+            let ratio = value.map { maximum == 0 ? 1 : $0 / maximum } ?? 0
+            let candleHeight = max(5, height * ratio)
+            return CGRect(x: CGFloat(index) * step, y: (height - candleHeight) / 2, width: candleWidth, height: candleHeight)
+        }
+    }
+
+    /// VideoPreview: the poster at the video's ratio (square when unknown), no
+    /// wider than the video, with a play badge and the duration over it.
+    private func video(_ block: MessageRow.Block, columnWidth: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let known = (block.width ?? 0) > 0 && (block.height ?? 0) > 0
+        let aspect = known ? block.width! / block.height! : 1
+        let width = known ? min(columnWidth, block.width!) : columnWidth
+        let height = width / aspect
+        let scrim = UIColor(cssString: style.mediaScrim) ?? UIColor(white: 0, alpha: 0.5)
+        var children: [RowNode] = []
+        if let poster = block.poster {
+            children.append(RowNode(width: width, height: height, content: .image(src: poster, radius: style.radius.m)))
+        }
+        let badge = space.xxxxl
+        let playSize = style.avatarSize
+        children.append(RowNode(
+            x: (width - badge) / 2,
+            y: (height - badge) / 2,
+            width: badge,
+            height: badge,
+            content: .box(fill: scrim, radius: badge / 2),
+            children: [RowNode(
+                x: (badge - playSize) / 2,
+                y: (badge - playSize) / 2,
+                width: playSize,
+                height: playSize,
+                content: .icon(.play, .white)
+            )]
+        ))
+        if let duration = block.duration {
+            // A Text with only a size and a weight: untrimmed.
+            let text = RNText(
+                NSAttributedString(string: duration, attributes: [
+                    .font: RNFont.font(family: nil, size: 14, weight: .medium, italic: false),
+                    .foregroundColor: UIColor.white,
+                ]),
+                maxWidth: width,
+                scale: scale
+            )
+            let badgeWidth = text.size.width + space.s * 2
+            let badgeHeight = text.size.height + space.xxs * 2
+            children.append(RowNode(
+                x: width - 8 - badgeWidth,
+                y: height - 8 - badgeHeight,
+                width: badgeWidth,
+                height: badgeHeight,
+                content: .box(fill: scrim, radius: style.radius.s),
+                children: [RowNode(x: space.s, y: space.xxs, width: text.size.width, height: text.size.height, content: .text(text))]
+            ))
+        }
+        return RowNode(
+            width: width,
+            height: height,
+            content: block.poster == nil ? .box(fill: theme.secondaryBackground, radius: style.radius.m) : .none,
+            children: children
+        )
     }
 
     /// Blocks the list does not draw yet.
@@ -1177,7 +1384,6 @@ final class MessageRowView: UIView {
     }
 
     weak var avatars: MessageAvatarStore?
-    weak var images: MessageImageStore?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1236,17 +1442,16 @@ final class MessageRowView: UIView {
             context.setLineWidth(width)
             context.setStrokeColor(color.cgColor)
             context.strokePath()
-        case let .image(src, _, _, inRow):
-            // contentFit="contain"; the others are layers in MessageListCell.
-            guard inRow, let image = images?.image(src) else { break }
-            let ratio = min(frame.width / image.size.width, frame.height / image.size.height)
-            let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
-            image.draw(in: CGRect(
-                x: frame.midX - size.width / 2,
-                y: frame.midY - size.height / 2,
-                width: size.width,
-                height: size.height
-            ))
+        case .image:
+            // Layers in MessageListCell.
+            break
+        case let .candles(rects, color):
+            context.setFillColor(color.cgColor)
+            for rect in rects {
+                let candle = rect.offsetBy(dx: frame.minX, dy: frame.minY)
+                context.addPath(circularRoundedRect(candle, radius: candle.width / 2))
+            }
+            context.fillPath()
         case let .icon(icon, color):
             icon.draw(in: frame, color: color, context: context)
         }
@@ -1289,9 +1494,12 @@ enum MessageIcon {
     case link
     case channelNote
     case arrowRef
+    case play
+    case wave
 
     func draw(in frame: CGRect, color: UIColor, context: CGContext) {
-        let unit = frame.width / 24
+        // Wave.svg is drawn on a 14pt grid, the others on 24pt.
+        let unit = frame.width / (self == .wave ? 14 : 24)
         let point = { (x: CGFloat, y: CGFloat) in CGPoint(x: frame.minX + x * unit, y: frame.minY + y * unit) }
         let path = CGMutablePath()
         // Path data in the icon's 24×24 space.
@@ -1302,6 +1510,7 @@ enum MessageIcon {
         }
         var lineWidth: CGFloat = 1.6
         var lineJoin: CGLineJoin = .round
+        var filled = false
         switch self {
         case .placeholder:
             path.addPath(circularRoundedRect(
@@ -1329,6 +1538,12 @@ enum MessageIcon {
                     + "C4.8 8.65916 5.03179 8.09959 5.44437 7.68701L9.68701 3.44437Z"
             )
             lineJoin = .miter
+        case .play:
+            svg("M8 7L17 12L8 17V7Z")
+            filled = true
+        case .wave:
+            svg("M0.6 5.475V7.725M3.6 0.6V12.6M6.6 4.35V8.85M9.6 2.1V11.1M12.6 5.1V8.1")
+            lineWidth = 1.2
         case .arrowRef:
             svg("M20 4H8M20 4V16M20 4L4 20")
             lineWidth = 2.2
@@ -1342,6 +1557,11 @@ enum MessageIcon {
             path.addCurve(to: point(4, 14.5), control1: point(6.01472, 10), control2: point(4, 12.0147))
             path.addCurve(to: point(8.5, 19), control1: point(4, 16.9853), control2: point(6.01472, 19))
             path.addLine(to: point(10.5, 19))
+        }
+        if filled {
+            context.addPath(path)
+            context.setFillColor(color.cgColor)
+            context.fillPath()
         }
         context.addPath(path)
         context.setStrokeColor(color.cgColor)
