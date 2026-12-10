@@ -1290,6 +1290,18 @@ export const syncPushNotificationsSetting = async (ctx?: SyncCtx) => {
   await db.pushNotificationSettings.setValue(setting);
 };
 
+// %steward pushes nothing when its trusted bots change, so sync start reads
+// them each time.
+export const syncStewardBots = async (ctx?: SyncCtx) => {
+  if (!api.getDeskSupportsStewardBotsState()) {
+    return;
+  }
+  const bots = await syncQueue.add('stewardBots', ctx, () =>
+    api.getStewardBots()
+  );
+  await db.stewardBots.setValue(bots);
+};
+
 export async function handleLensUpdate(runs: api.LensRun[]) {
   logger.log('received lens update', runs.length);
   await db.insertContextLensRuns(runs);
@@ -3091,6 +3103,9 @@ export const syncStart = async (
         priority: syncStartPriority.low + 1,
       }).then(() =>
         logger.crumb(`finished syncing push notifications setting`)
+      ),
+      syncStewardBots({ priority: syncStartPriority.low + 1 }).then(() =>
+        logger.crumb(`finished syncing steward bots`)
       ),
       syncSystemContacts({ priority: syncStartPriority.low + 1 }).then(() => {
         logger.crumb(`finished syncing system contacts`);

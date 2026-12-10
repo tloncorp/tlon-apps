@@ -4,7 +4,7 @@
 /-  h=harness, c=harness-corpus
 /-  runner=harness-runner, memory=harness-memory, pv=harness-proactivity
 /+  mem=harness-memory, policy=harness-defaults, index=harness-memory-index,
-    hl=harness, corpus-lib=harness-corpus
+    hl=harness
 |%
 ++  load
   |=  saved=vase
@@ -51,11 +51,12 @@
 ::  A connected runner's request names the log it was dispatched from by its
 ::  hash. When a load rewrites that log, the request names the rewritten one,
 ::  so a turn in flight stays valid. Rewrites map each event to one event.
+::  Logs are read as nouns, so a step can pass a log of any saved version.
 ::
 ++  rehash
   |=  $:  jobs=(map @t job:runner)
           before=(map session-id:h (list *))
-          after=(map session-id:h (list event:h))
+          after=(map session-id:h (list *))
       ==
   ^-  (map @t job:runner)
   %-  ~(run by jobs)
@@ -70,11 +71,11 @@
 ::  The log from a request's dispatch, as a connected runner names it.
 ::
 ++  dispatched
-  |=  [req=@ud log=(list event:h)]
-  ^-  (list event:h)
+  |=  [req=@ud log=(list *)]
+  ^-  (list *)
   ?~  log  ~
-  ?:  ?=(%cancelled -.i.log)  ~
-  ?:  &(?=(%llm-routed -.i.log) =(req req.i.log))  log
+  ?:  ?=([%cancelled *] i.log)  ~
+  ?:  &(?=([%llm-routed @ud *] i.log) =(req +<.i.log))  log
   $(log t.log)
 ++  migrate-memory-job
   |=  job=job:memory
@@ -93,7 +94,9 @@
       %=  view
         config  (migrate-session-config config.view)
         route  route
-        turn  (bind turn.view |=(m=model-settings:h m(url (migrate-url url.m))))
+        turn
+          %+  bind  turn.view
+          |=([zdr=? m=model-settings:h] [zdr m(url (migrate-url url.m))])
       ==
   ==
 ++  memory-migration-system
@@ -275,8 +278,84 @@
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
   =?  old  ?=(%6 -.old)  [%7 ~ +.old]
-  ?>  ?=(%7 -.old)
+  =?  old  ?=(%7 -.old)  (state-7-to-8 old)
+  ?>  ?=(%8 -.old)
   (migrate-memory-prefixes old)
+::  A conversation's zero data retention leaves its model settings for its
+::  own record. Each settings record is converted by itself, so a log keeps
+::  the value it had at each point.
+++  state-7-to-8
+  |=  old=state-7
+  ^-  state-8
+  =/  relog  |=(log=(list event:h:v3:hv) (turn log event-7-to-8))
+  =/  rejob
+    |=  old=job:memory:v3:hv
+    ^-  job:memory:v7:hv
+    old(log (relog log.old), stop (relog stop.old))
+  =/  repend
+    |=  old=pending:memory:v3:hv
+    ^-  pending:memory:v7:hv
+    old(job (rejob job.old))
+  =/  k  knowledge.old
+  =/  knowledge=state:memory:v7:hv
+    %=  k
+      maintenance
+        :-  dreaming.maintenance.k(buffered (~(run by buffered.dreaming.maintenance.k) rejob))
+        (~(run by compactions.maintenance.k) repend)
+      cursors  (~(run by cursors.k) relog)
+      jobs  (~(run by jobs.k) rejob)
+      pending  (bind pending.k repend)
+    ==
+  =/  rescope
+    |=  old=conversation:corpus:v4:hv
+    ^-  conversation:corpus:v7:hv
+    =/  v  view.old
+    %=  old
+      seen  (relog seen.old)
+      reverse  (relog reverse.old)
+      forward  (relog forward.old)
+      incoming  (relog incoming.old)
+      view
+        :*  (settings-7-to-8 config.v)  route.v  summary.v  items.v  pending.v
+            wait.v  total.v  err.v  cancelled.v  origin.v  compaction.v
+            compact-usage.v  compact-attempts.v  memory.v  revision.v
+            positions.v  lcm.v  lcm-plan.v
+            (bind turn.v |=(m=model-settings:h:v2:hv [zdr.m (model-7-to-8 m)]))
+            prompt-pinned.v  prompt-suffix.v
+        ==
+    ==
+  =/  sessions
+    %-  ~(run by sessions.old)
+    |=(s=session:h:v3:hv `session:h:v7:hv`s(log (relog log.s)))
+  =.  jobs.runners.old
+    %^  rehash  jobs.runners.old
+      (~(run by sessions.old) |=(s=session:h:v3:hv log.s))
+    (~(run by sessions) |=(s=session:h:v7:hv log.s))
+  %=  old
+    -  %8
+    sessions  sessions
+    knowledge  knowledge
+    corpus  corpus.old(scopes (~(run by scopes.corpus.old) rescope))
+  ==
+++  event-7-to-8
+  |=  e=event:h:v3:hv
+  ^-  event:h:v7:hv
+  ?.  ?=(%config-replaced -.e)  e
+  e(config (settings-7-to-8 config.e))
+::  A record with model settings requires zero data retention when they did;
+::  one without does not.
+++  settings-7-to-8
+  |=  old=session-config:h:v2:hv
+  ^-  session-config:h:v7:hv
+  :*  (bind model.old model-7-to-8)
+      ?~(model.old | zdr.u.model.old)
+      system.old
+      tools.old
+  ==
+++  model-7-to-8
+  |=  old=model-settings:h:v2:hv
+  ^-  model-settings:h:v7:hv
+  +.old
 ::  Both deployed tag-6 envelopes share the state-5 tail. The leading field
 ::  holds either owner proactivity or the hosted model preset.
 ++  envelope-6
@@ -307,13 +386,13 @@
 ++  state-1-to-2
   |=  old=state-1
   ^-  state-2
-  =/  default  (model-of:hl (migrate-config defaults.old))
+  =/  default  (model-of-2 (migrate-config defaults.old))
   =/  settle
-    |=  cfg=config:h
-    ^-  session-config:h
+    |=  cfg=config:h:v1:hv
+    ^-  session-config:h:v2:hv
     =.  cfg  (migrate-config cfg)
-    ?:  =(default (model-of:hl cfg))  [~ system.cfg tools.cfg]
-    (pin:hl cfg)
+    ?:  =(default (model-of-2 cfg))  [~ system.cfg tools.cfg]
+    (pin-2 cfg)
   =/  event
     |=  e=event:h:v1:hv
     ^-  event:h:v2:hv
@@ -350,14 +429,10 @@
         =/  v  view.old
         ::  A turn the cached view had under way, from the events it folded,
         ::  as this load upgrades them.
-        =/  folded=stored-view:h
-          %+  roll
-            (scag revision.v (flop (turn (relog seen.old) migrate-event)))
-          fold:hl
         :*  (settle config.v)  route.v  summary.v  items.v  pending.v  wait.v
             total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
             compact-attempts.v  memory.v  revision.v  positions.v  lcm.v
-            lcm-plan.v  turn.folded
+            lcm-plan.v  (turn-2 (scag revision.v (flop (relog seen.old))))
         ==
     ==
   =/  sessions
@@ -366,13 +441,35 @@
   =.  jobs.runners.old
     %^  rehash  jobs.runners.old
       (~(run by sessions.old) |=(s=session:h:v1:hv log.s))
-    (~(run by sessions) |=(s=session:h:v2:hv `(list event:h)`log.s))
+    (~(run by sessions) |=(s=session:h:v2:hv log.s))
   %=  old
     -  %2
     sessions  sessions
     knowledge  knowledge
     corpus  corpus.old(scopes (~(run by scopes.corpus.old) rescope))
   ==
+::  +model-of and +pin as they were at that update, when model settings
+::  held zero data retention, so a configuration that differs from the
+::  defaults only by it stays pinned.
+++  model-of-2
+  |=  =config:h:v1:hv
+  ^-  model-settings:h:v2:hv
+  :*  zdr.config  fallbacks.config  url.config  model.config
+      headers.config  max-context.config
+  ==
+++  pin-2
+  |=  =config:h:v1:hv
+  ^-  session-config:h:v2:hv
+  [`(model-of-2 config) system.config tools.config]
+::  The turn under way after .events, oldest first, as a view folded at that
+::  update held it, its zero data retention inside its model settings.
+++  turn-2
+  |=  events=(list event:h:v2:hv)
+  ^-  (unit model-settings:h:v2:hv)
+  =/  view=stored-view:h
+    (roll (turn events |=(e=event:h:v2:hv (migrate-event (event-7-to-8 e)))) fold:hl)
+  %+  bind  turn.view
+  |=([zdr=? m=model-settings:h] `model-settings:h:v2:hv`[zdr m])
 ::  Live prompt resolution adds prompt-pinned and prompt-suffix to the cached
 ::  corpus view; existing sessions keep their logs unchanged and inherit live
 ::  defaults dynamically via resolve-view.
@@ -436,21 +533,25 @@
     -  %5
     corpus  (migrate-corpus corpus.old)
   ==
+::  Each conversation starts again from its log and is queued for indexing,
+::  as the corpus's rebuild did at that update.
 ++  migrate-corpus
   |=  old=state:corpus:v3:hv
-  ^-  state:c
-  ?:  =(~ scopes.old)
-    [*index:c names.old ~ next.old ~ ~ ~ 0]
-  =/  converted=(map scope:c conversation:c)
-    %-  ~(run by scopes.old)
-    |=  conv=conversation:corpus:v3:hv
-    ^-  conversation:c
-    =/  fresh  *conversation:c
-    fresh(sid sid.conv, seen seen.conv)
-  =/  db=state:c
-    [*index:c names.old converted next.old ~ ~ ~ 0]
-  =/  epoch=@da  +((fall built-at.index.old ~2000.1.1))
-  (rebuild:corpus-lib db epoch)
+  ^-  state:corpus:v4:hv
+  =|  db=state:corpus:v4:hv
+  =.  names.db  names.old
+  =.  next.db  next.old
+  ?:  =(~ scopes.old)  db
+  =.  built-at.index.db  `+((fall built-at.index.old ~2000.1.1))
+  =/  collect
+    |=  [[scope=scope:corpus:v1:hv conv=conversation:corpus:v3:hv] db=state:corpus:v4:hv]
+    =/  fresh  *conversation:corpus:v4:hv
+    %=  db
+      scopes  (~(put by scopes.db) scope fresh(sid sid.conv, seen seen.conv, reverse seen.conv))
+      back  [scope back.db]
+      queued  (~(put in queued.db) scope)
+    ==
+  (roll ~(tap by scopes.old) collect(db db))
 ::  Many shapes were saved under %0, told apart only by their fields. This
 ::  brings any of them to the last, state-0.
 ++  envelope-0

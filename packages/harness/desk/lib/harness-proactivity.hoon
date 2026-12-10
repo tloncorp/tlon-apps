@@ -21,6 +21,10 @@
   ==
 +$  built  [body=json hash=@uvH ids=(set @t)]
 +$  reply  [select=(unit select:pv) holds=(list hold:pv) dropped=@ud reason=@t]
+::  What requires the review's zero data retention, as the head finds it:
+::  the default setting, the peer defaults, and the conversations whose own
+::  setting does.
++$  zdr-cause  [default=? peers=? names=(list @t)]
 ::  Byte caps per packet section. Each keeps its newest entries.
 ++  dm-cap  24.000
 ++  sends-cap  4.000
@@ -175,6 +179,38 @@
       (cat 3 ' Reason: ' reason.decision)
       ?:  =(0 dropped.decision)  ''
       (rap 3 ' (' (scot %ud dropped.decision) ' holds dropped)' ~)
+  ==
+::
+::  +zdr-blocked: the line /proactive adds while proactivity is live and the
+::  review's configuration requires zero data retention on a model that is
+::  not on OpenRouter, naming what requires it, at most five conversations,
+::  and how to clear each.
+++  zdr-blocked
+  |=  cause=zdr-cause
+  ^-  @t
+  =/  shown  (scag 5 names.cause)
+  =/  rest  (sub (lent names.cause) (lent shown))
+  =/  parts=(list @t)
+    %+  weld
+      %+  weld
+        ?.  default.cause  ~
+        ~['the default setting']
+      ?.  peers.cause  ~
+      ~['the peer defaults, which the peer settings change']
+    ?~  shown  ~
+    :_  ~
+    %+  rap  3
+    :~  ?~(t.shown 'the conversation ' 'the conversations ')
+        (rap 3 (join ', ' shown))
+        ?:(=(0 rest) '' (rap 3 ' and ' (scot %ud rest) ' more' ~))
+        ', where /zdr off turns it off (or harness/session/configure with'
+        ' only zdr, for one that cannot be messaged)'
+    ==
+  %+  rap  3
+  :~  '\0aReviews cannot run while they require zero data retention and this'
+      ' DM\'s model is not on OpenRouter. It is required by '
+      (rap 3 (join '; ' parts))
+      '. Putting this DM\'s model on OpenRouter also lets reviews run.'
   ==
 ::
 ::  +clock: UTC now and the owner's local date, weekday and time.

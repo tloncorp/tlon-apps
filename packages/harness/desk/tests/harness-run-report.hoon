@@ -204,7 +204,7 @@
   =/  session=session:h
     :-  %-  flop
         ^-  (list event:h)
-        :~  [%config-replaced [~ '' ~[%tlon]]]
+        :~  [%config-replaced [~ | '' ~[%tlon]]]
             [%prompt-suffix suffix]
             [%input-received [0v1 [%acp 'owner'] ~ ~ ~2026.10.2 [%user 'Dispatched']]]
             [%llm-requested 1 %turn]

@@ -26,7 +26,7 @@ import type { ScreenHeaderMenuActionItem } from '../../ui/components/ScreenHeade
 import { useIsOwnedBot } from '../../ui/components/BotSystemPrompts';
 import {
   openExternalBotSettings,
-  useHasExpectedBotDm,
+  useShipHasHostedBot,
 } from '../../utils/botSettings';
 import { useProfileActions } from './useProfileActions';
 import { useShipConnectionStatus } from './useShipConnectionStatus';
@@ -149,12 +149,9 @@ export function UserProfileScreen({ route, navigation }: Props) {
   );
 
   const isHostedUser = isWeb ? getCurrentUserIsHostedSafely() : false;
-  const hasExpectedBotDm = useHasExpectedBotDm(
-    currentUserId,
-    isWeb && isHostedUser
-  );
+  const shipHasHostedBot = useShipHasHostedBot(currentUserId);
   const shouldShowBotSettingsProfileAction = isWeb
-    ? isHostedUser && hasExpectedBotDm && isOwnBotProfile
+    ? isHostedUser && shipHasHostedBot && isOwnBotProfile
     : isOwnBotProfile;
 
   const handlePressBotSettings = useCallback(() => {

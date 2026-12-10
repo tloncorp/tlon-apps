@@ -47,11 +47,15 @@
   ?:  =('' system.config.stored)  default-system
   system.config.stored
 ++  resolve-with
-  |=  [stored=stored-view:h defaults=config:h turn=(unit model-settings:h)]
+  |=  [stored=stored-view:h defaults=config:h turn=(unit [zdr=? =model-settings:h])]
   ^-  view:h
   =/  own  config.stored
-  =/  filled=config:h  (fill:head own(model ?^(turn turn model.own)) defaults)
+  =/  model  ?~(turn model.own `model-settings.u.turn)
+  =/  filled=config:h  (fill:head own(model model) defaults)
   =.  system.filled  (resolve-system stored system.defaults)
+  ::  A turn under way keeps the zero data retention its first request was
+  ::  routed with, after the defaults stop requiring it.
+  =?  zdr.filled  ?=(^ turn)  |(zdr.filled zdr.u.turn)
   [own stored(config filled)]
 ::  Keep provider byte accounting out of the semantic reducer. This gate is
 ::  evaluated only if replay says inference can run, preserving cheap polls.
