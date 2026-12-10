@@ -413,7 +413,15 @@ export function renderWorkspaceRules(workspace: ResolvedWorkspace): string {
     formatPlaceListing(workspace.others, othersRoom),
     formatPlaceListing(workspace.pins, pinsRoom)
   );
-  return byteLength(rendered) <= WORKSPACE_RULES_LIMIT_BYTES
-    ? rendered
-    : clipUtf8(rendered, WORKSPACE_RULES_LIMIT_BYTES);
+  if (byteLength(rendered) <= WORKSPACE_RULES_LIMIT_BYTES) {
+    return rendered;
+  }
+  const withoutLists = composeWorkspaceRules(
+    workspace,
+    workspace.others.length === 0 ? 'none' : 'omitted',
+    workspace.pins.length === 0 ? 'none' : 'omitted'
+  );
+  return byteLength(withoutLists) <= WORKSPACE_RULES_LIMIT_BYTES
+    ? withoutLists
+    : '';
 }

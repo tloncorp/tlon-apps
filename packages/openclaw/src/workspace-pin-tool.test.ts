@@ -18,11 +18,14 @@ function makeShipApi(
     blob?: string | null;
     scryError?: unknown;
     pokeError?: unknown;
+    persistBlob?: boolean;
   } = {}
 ): WorkspaceShipApi & {
   pokes: Array<{ flag: string; blob: string | null }>;
 } {
   const pokes: Array<{ flag: string; blob: string | null }> = [];
+  let currentBlob: string | null = opts.blob ?? null;
+  const persistBlob = opts.persistBlob ?? true;
   return {
     botShip: opts.botShip ?? '~nec',
     pokes,
@@ -31,7 +34,7 @@ function makeShipApi(
       return {
         [FLAG]: {
           meta: { title: 'Test' },
-          blob: opts.blob ?? null,
+          blob: currentBlob,
           admins: ['admin'],
           seats: {
             '~nec': { roles: ['admin'], joined: 1700000000000 },
@@ -47,6 +50,7 @@ function makeShipApi(
     pokeGroupBlob: vi.fn(async (flag, blob) => {
       if (opts.pokeError) throw opts.pokeError;
       pokes.push({ flag, blob });
+      if (persistBlob) currentBlob = blob;
     }),
   };
 }
@@ -167,7 +171,7 @@ describe('workspace-pin-tool', () => {
       })
     ).toBe('not_main_chat');
 
-    // Bot read error with no cached context fails closed; cached context decides when present.
+    // Bot read error always fails closed unless cached context confirms it's a main chat.
     const failingBotApi = makeShipApi({
       scryError: new UrbitHttpError({ operation: 'scry', status: 500 }),
     });
@@ -179,15 +183,9 @@ describe('workspace-pin-tool', () => {
     expect(
       await isWorkspaceMainChatLive(PHOTOS, {
         getShipApi: () => failingBotApi,
-        fallback: () => undefined,
-      })
-    ).toBe('unverified');
-    expect(
-      await isWorkspaceMainChatLive(PHOTOS, {
-        getShipApi: () => failingBotApi,
         fallback: () => false,
       })
-    ).toBe('not_main_chat');
+    ).toBe('unverified');
     expect(
       await isWorkspaceMainChatLive(GENERAL, {
         getShipApi: () => failingBotApi,
@@ -196,68 +194,86 @@ describe('workspace-pin-tool', () => {
     ).toBe('main_chat');
   });
 
-  it('preserves back-to-back pins on a remote-hosted group before host echo arrives', async () => {
+  it('waits for host echo before releasing the pin queue and reports unconfirmed writes', async () => {
     const NOTES = 'notes/~lux/notes';
     const FILES = 'buckets/~lux/files';
-    // Simulate a remote host: poke resolves before the local ship's scry updates.
+    // Simulate a remote host: poke acks immediately, and local scry reflects
+    // the new blob only after two poll ticks.
     let localBlob: string | null = null;
+    let pendingEcho: string | null = null;
+    let pollsBeforeEcho = 0;
     const pokes: Array<string | null> = [];
     let clock = 1_000;
     const api: WorkspaceShipApi = {
       botShip: '~nec',
-      scryGroupsV3: vi.fn(async () => ({
-        [FLAG]: {
-          meta: { title: 'Test' },
-          blob: localBlob,
-          admins: ['admin'],
-          seats: { '~nec': { roles: ['admin'], joined: 1700000000000 } },
-          channels: {
-            [GENERAL]: { meta: { title: 'General' }, readers: [], added: 10 },
-            [PHOTOS]: { meta: { title: 'Photos' }, readers: [], added: 20 },
-            [NOTES]: { meta: { title: 'Notes' }, readers: [], added: 30 },
-            [FILES]: { meta: { title: 'Files' }, readers: [], added: 40 },
+      scryGroupsV3: vi.fn(async () => {
+        if (pendingEcho !== null) {
+          if (pollsBeforeEcho <= 0) {
+            localBlob = pendingEcho;
+            pendingEcho = null;
+          } else {
+            pollsBeforeEcho -= 1;
+          }
+        }
+        return {
+          [FLAG]: {
+            meta: { title: 'Test' },
+            blob: localBlob,
+            admins: ['admin'],
+            seats: { '~nec': { roles: ['admin'], joined: 1700000000000 } },
+            channels: {
+              [GENERAL]: { meta: { title: 'General' }, readers: [], added: 10 },
+              [PHOTOS]: { meta: { title: 'Photos' }, readers: [], added: 20 },
+              [NOTES]: { meta: { title: 'Notes' }, readers: [], added: 30 },
+              [FILES]: { meta: { title: 'Files' }, readers: [], added: 40 },
+            },
           },
-        },
-      })),
+        };
+      }),
       pokeGroupBlob: vi.fn(async (_flag, blob) => {
         pokes.push(blob);
+        pendingEcho = blob;
+        pollsBeforeEcho = 2;
       }),
     };
 
     const pin = createWorkspacePinToolExecutor(true, {
       getShipApi: () => api,
       now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      confirmTimeoutMs: 1_000,
+      confirmPollIntervalMs: 100,
     });
 
-    // 1st pin: local ship still has null after poke acks.
-    expect((await pin('1', { channel: PHOTOS })).content[0].text).toMatch(
-      /^accepted: pinned/
-    );
-    // 2nd pin: local ship STILL has null, must build on 1st pin's blob.
-    expect((await pin('2', { channel: NOTES })).content[0].text).toMatch(
-      /^accepted: pinned/
-    );
-    // Host echoes the 1st blob asynchronously while the 2nd is still in flight.
-    localBlob = pokes[0]!;
-    // 3rd pin: sees superseded 1st blob, must still build on 2nd pin's blob.
-    expect((await pin('3', { channel: FILES })).content[0].text).toMatch(
-      /^accepted: pinned/
-    );
-
-    expect(JSON.parse(pokes[2]!)).toEqual({
+    const [r1, r2, r3] = await Promise.all([
+      pin('1', { channel: PHOTOS }),
+      pin('2', { channel: NOTES }),
+      pin('3', { channel: FILES }),
+    ]);
+    expect(r1.content[0].text).toMatch(/^accepted: pinned/);
+    expect(r2.content[0].text).toMatch(/^accepted: pinned/);
+    expect(r3.content[0].text).toMatch(/^accepted: pinned/);
+    expect(JSON.parse(localBlob!)).toEqual({
       version: 2,
       pins: [PHOTOS, NOTES, FILES],
     });
 
-    // An unrelated edit from the app supersedes the pending write.
-    localBlob = JSON.stringify({ version: 2, pins: [FILES] });
-    const unpin = createWorkspacePinToolExecutor(false, {
-      getShipApi: () => api,
+    // If the host never echoes the write within the timeout, report unconfirmed.
+    const droppedApi = makeShipApi({ persistBlob: false });
+    const pinDropped = createWorkspacePinToolExecutor(true, {
+      getShipApi: () => droppedApi,
       now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      confirmTimeoutMs: 250,
+      confirmPollIntervalMs: 100,
     });
-    expect((await unpin('4', { channel: NOTES })).content[0].text).toBe(
-      'ok: was not pinned'
-    );
+    const unconfirmed = await pinDropped('4', { channel: PHOTOS });
+    expect(unconfirmed.content[0].text).toContain('not confirmed');
+    expect(unconfirmed.details).toMatchObject({ status: 'error' });
   });
 
   it('serializes concurrent pin mutations so neither clobbers the other', async () => {

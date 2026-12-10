@@ -219,7 +219,8 @@ describe('workspace-layout', () => {
       expect(rendered).toContain('more');
     }
 
-    // Even an oversized flag + main chat nest cannot push the block over 1,500 bytes.
+    // When the fixed header/identifiers alone exceed 1,500 bytes, drop the
+    // whole block rather than clipping instructions mid-sentence.
     const longMain = `chat/~sampel-palnet-sampel-palnet/${'a'.repeat(800)}`;
     const oversized = renderWorkspaceRules(
       resolveWorkspaceForRules(
@@ -234,9 +235,7 @@ describe('workspace-layout', () => {
         })
       )!
     );
-    expect(Buffer.byteLength(oversized, 'utf8')).toBeLessThanOrEqual(
-      WORKSPACE_RULES_LIMIT_BYTES
-    );
+    expect(oversized).toBe('');
   });
 
   it('pins and unpins while preserving other config fields and enforcing limits', () => {

@@ -15,7 +15,7 @@ import {
   stringList,
 } from './monitor/group-channels.js';
 import { locateOwnerShipConfig } from './owner-ship-config.js';
-import { sharedMap, sharedSlot } from './shared-state.js';
+import { sharedSlot } from './shared-state.js';
 import { authenticate } from './urbit/auth.js';
 import { scryUrbitPath } from './urbit/channel-ops.js';
 import { UrbitHttpError } from './urbit/errors.js';
@@ -47,44 +47,40 @@ export interface WorkspaceShipApi {
   onBlobUpdated?: (flag: string, blob: string | null) => void;
 }
 
-type PendingBlobWrite = {
-  /** Blobs already superseded by our in-flight poke chain for this group. */
-  seenBlobs: Set<string | null>;
-  /** The latest blob we poked to the ship. */
-  writtenBlob: string | null;
-  /** Epoch ms when `writtenBlob` was poked. */
-  at: number;
-};
-
-const PENDING_BLOB_TTL_MS = 30_000;
+const DEFAULT_CONFIRM_TIMEOUT_MS = 5_000;
+const DEFAULT_CONFIRM_POLL_INTERVAL_MS = 200;
 
 const shipApiSlot = sharedSlot<WorkspaceShipApi>('workspace.shipApi');
 const pinQueueSlot = sharedSlot<Promise<void>>('workspace.pinQueue');
-const pendingBlobWrites = sharedMap<string, PendingBlobWrite>(
-  'workspace.pendingBlobWrites'
-);
 
-function resolveBaseBlob(
+async function waitForBlobConfirmation(
+  shipApi: WorkspaceShipApi,
   flag: string,
-  scriedBlob: string | null | undefined,
-  now: number
-): string | null | undefined {
-  const pending = pendingBlobWrites.get(flag);
-  if (!pending) return scriedBlob;
-  if (now - pending.at >= PENDING_BLOB_TTL_MS) {
-    pendingBlobWrites.delete(flag);
-    return scriedBlob;
+  expectedBlob: string | null,
+  opts: {
+    timeoutMs: number;
+    pollIntervalMs: number;
+    now: () => number;
+    sleep: (ms: number) => Promise<void>;
   }
-  const normalized = scriedBlob ?? null;
-  if (normalized === pending.writtenBlob) {
-    pendingBlobWrites.delete(flag);
-    return scriedBlob;
+): Promise<boolean> {
+  const deadline = opts.now() + opts.timeoutMs;
+  while (true) {
+    try {
+      const raw = await shipApi.scryGroupsV3();
+      const entry = parseV3Groups(raw, shipApi.botShip).find(
+        (g) => g.flag === flag
+      );
+      if (entry && (entry.group.blob ?? null) === expectedBlob) {
+        return true;
+      }
+    } catch {
+      // Retry until deadline on transient scry error.
+    }
+    const remaining = deadline - opts.now();
+    if (remaining <= 0) return false;
+    await opts.sleep(Math.min(opts.pollIntervalMs, remaining));
   }
-  if (pending.seenBlobs.has(normalized)) {
-    return pending.writtenBlob;
-  }
-  pendingBlobWrites.delete(flag);
-  return scriedBlob;
 }
 
 function serializePinMutation<T>(fn: () => Promise<T>): Promise<T> {
@@ -247,8 +243,8 @@ export async function scryOwnerShipGroupsV3(
 /**
  * Check whether `nest` is the resolved main chat of any group on the acting
  * ship. Fails open (`'not_main_chat'`) only when the Groups desk predates blobs
- * (404 on `/v3/groups`); fails closed (`'unverified'`) when the acting ship's
- * groups cannot be read and no cached group context covers `nest`.
+ * (404 on `/v3/groups`); fails closed (`'unverified'`) whenever the live read
+ * fails, except when cached group context already knows `nest` is a main chat.
  */
 export async function isWorkspaceMainChatLive(
   nest: string,
@@ -257,7 +253,7 @@ export async function isWorkspaceMainChatLive(
     actingShip?: string;
     scryOwnerGroupsV3?: (ownerShip: string) => Promise<unknown>;
     getShipApi?: () => WorkspaceShipApi | undefined;
-    fallback?: (nest: string) => boolean | undefined;
+    fallback?: (nest: string) => boolean;
   }
 ): Promise<MainChatCheckResult> {
   const validNest = readWorkspaceNest(nest);
@@ -283,12 +279,8 @@ export async function isWorkspaceMainChatLive(
     }
   }
 
-  const fallbackResult = (): MainChatCheckResult => {
-    const cached = deps?.fallback?.(validNest);
-    if (cached === true) return 'main_chat';
-    if (cached === false) return 'not_main_chat';
-    return 'unverified';
-  };
+  const fallbackResult = (): MainChatCheckResult =>
+    deps?.fallback?.(validNest) ? 'main_chat' : 'unverified';
 
   const shipApi = (deps?.getShipApi ?? getWorkspaceShipApi)();
   if (!shipApi) {
@@ -316,9 +308,18 @@ export function createWorkspacePinToolExecutor(
   deps?: {
     getShipApi?: () => WorkspaceShipApi | undefined;
     now?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+    confirmTimeoutMs?: number;
+    confirmPollIntervalMs?: number;
   }
 ) {
   const now = deps?.now ?? Date.now;
+  const sleep =
+    deps?.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const confirmTimeoutMs = deps?.confirmTimeoutMs ?? DEFAULT_CONFIRM_TIMEOUT_MS;
+  const confirmPollIntervalMs =
+    deps?.confirmPollIntervalMs ?? DEFAULT_CONFIRM_POLL_INTERVAL_MS;
   return async function execute(_id: string, params: unknown) {
     const channelRaw = isRecord(params) ? params.channel : undefined;
     const nest = readWorkspaceNest(channelRaw);
@@ -387,8 +388,7 @@ export function createWorkspacePinToolExecutor(
       }
 
       const liveNests = new Set(group.channels.map((ch) => ch.nest));
-      const baseBlob = resolveBaseBlob(flag, group.blob, now());
-      const next = withWorkspacePin(baseBlob, nest, pinning, liveNests);
+      const next = withWorkspacePin(group.blob, nest, pinning, liveNests);
       switch (next.kind) {
         case 'same':
           return textResult(
@@ -413,16 +413,25 @@ export function createWorkspacePinToolExecutor(
               true
             );
           }
-          const existing = pendingBlobWrites.get(flag);
-          const seenBlobs = new Set<string | null>(existing?.seenBlobs);
-          seenBlobs.add(group.blob ?? null);
-          if (baseBlob !== undefined) seenBlobs.add(baseBlob);
-          seenBlobs.delete(next.blob);
-          pendingBlobWrites.set(flag, {
-            seenBlobs,
-            writtenBlob: next.blob,
-            at: now(),
-          });
+          const confirmed = await waitForBlobConfirmation(
+            shipApi,
+            flag,
+            next.blob,
+            {
+              timeoutMs: confirmTimeoutMs,
+              pollIntervalMs: confirmPollIntervalMs,
+              now,
+              sleep,
+            }
+          );
+          if (!confirmed) {
+            return textResult(
+              pinning
+                ? 'error: pin request was sent, but the update was not confirmed on the ship in time; check the workspace and retry if needed'
+                : 'error: unpin request was sent, but the update was not confirmed on the ship in time; check the workspace and retry if needed',
+              true
+            );
+          }
           shipApi.onBlobUpdated?.(flag, next.blob);
           return textResult(
             pinning
@@ -439,6 +448,5 @@ export const _testing = {
   clearShipApiSlot: () => {
     shipApiSlot.set(null);
     pinQueueSlot.set(null);
-    pendingBlobWrites.clear();
   },
 };
