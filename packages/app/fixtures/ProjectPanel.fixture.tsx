@@ -52,6 +52,7 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
           available={
             isAdmin ? [] : [channel('chat/~zod/offtopic', 'Off topic')]
           }
+          currentChannelId={main.id}
           pinnedChannelIds={new Set([talk.id, reading.id])}
           canEditChannels={isAdmin}
           canEditInstructions={isAdmin}

@@ -204,6 +204,7 @@ function ProjectPanelContent({
         mainChat={mainChat}
         sections={sections}
         available={unjoinedChannels ?? []}
+        currentChannelId={channelId}
         pinnedChannelIds={pinnedChannelIds}
         canEditChannels={
           isAdmin && hostStatus.complete && hostStatus.status === 'yes'
