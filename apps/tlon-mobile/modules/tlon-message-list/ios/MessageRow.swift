@@ -5,6 +5,30 @@ struct MessageRow: Decodable {
     struct Author: Decodable {
         let name: String
         let time: String
+        let edited: Bool?
+    }
+
+    struct Notice: Decodable {
+        let label: String
+        let action: String?
+    }
+
+    struct Reaction: Decodable {
+        let value: String
+        let count: Int
+        let mine: Bool?
+    }
+
+    struct Summary: Decodable {
+        struct Replies: Decodable {
+            let label: String
+            let time: String
+            let contactIds: [String]
+        }
+
+        let replies: Replies?
+        let edited: Bool?
+        let failed: String?
     }
 
     struct Run: Decodable {
@@ -15,12 +39,13 @@ struct MessageRow: Decodable {
         let code: Bool?
         let link: String?
         let mention: String?
+        /// Syntax colour, for code runs.
+        let color: String?
     }
 
     struct Block: Decodable {
         let type: String
         let runs: [Run]?
-        let text: String?
         let label: String?
     }
 
@@ -31,29 +56,163 @@ struct MessageRow: Decodable {
     let dayDivider: String?
     let unreadDivider: String?
     let startsBlock: Bool
+    let notice: Notice?
     let blocks: [Block]
+    let reactions: [Reaction]?
+    let summary: Summary?
+    let delivery: String?
 }
 
+// Mirrors NativeAvatar in messageRows.ts.
+struct MessageAvatar: Decodable, Equatable {
+    let background: String
+    let sigil: String?
+    let smallSigil: String?
+    let image: String?
+}
+
+/// The type ramp and tokens from the design system, as NativeMessageList.ios.tsx
+/// sends them.
+struct MessageListStyle: Decodable {
+    struct TextStyle: Decodable {
+        let fontSize: CGFloat
+        let lineHeight: CGFloat
+        let letterSpacing: CGFloat
+        let fontWeight: String
+        let fontFamily: String?
+        let trimTop: CGFloat
+        let trimBottom: CGFloat
+    }
+
+    struct Space: Decodable {
+        let xxs: CGFloat
+        let xs: CGFloat
+        let s: CGFloat
+        let m: CGFloat
+        let l: CGFloat
+        let xl: CGFloat
+        let xxxxl: CGFloat
+    }
+
+    struct Radius: Decodable {
+        let xxs: CGFloat
+        let xs: CGFloat
+        let s: CGFloat
+        let m: CGFloat
+        let l: CGFloat
+        let xxl: CGFloat
+    }
+
+    let body: TextStyle
+    let labelM: TextStyle
+    let label2xl: TextStyle
+    let monoM: TextStyle
+    let space: Space
+    let radius: Radius
+    let avatarSize: CGFloat
+    let smallAvatarSize: CGFloat
+    let reactionHeight: CGFloat
+    let emojiFontSize: CGFloat
+    let emojiLineHeight: CGFloat
+    let buttonHeight: CGFloat
+    let iconSize: CGFloat
+    let refMaxWidth: CGFloat
+}
+
+/// Colours named as in the Tamagui theme.
 struct MessageListTheme {
     var background: UIColor = .systemBackground
-    var text: UIColor = .label
-    var secondaryText: UIColor = .secondaryLabel
-    var border: UIColor = .separator
-    var positive: UIColor = .systemGreen
-    var positiveText: UIColor = .systemBackground
-    var link: UIColor = .link
     var secondaryBackground: UIColor = .secondarySystemBackground
+    var primaryText: UIColor = .label
+    var secondaryText: UIColor = .secondaryLabel
+    var tertiaryText: UIColor = .tertiaryLabel
+    var border: UIColor = .separator
+    var positiveActionText: UIColor = .link
+    var positiveBackground: UIColor = .secondarySystemBackground
+    var negativeActionText: UIColor = .systemRed
 
     init() {}
 
     init(_ record: MessageListThemeRecord) {
         if let value = record.background { background = value }
-        if let value = record.text { text = value }
-        if let value = record.secondaryText { secondaryText = value }
-        if let value = record.border { border = value }
-        if let value = record.positive { positive = value }
-        if let value = record.positiveText { positiveText = value }
-        if let value = record.link { link = value }
         if let value = record.secondaryBackground { secondaryBackground = value }
+        if let value = record.primaryText { primaryText = value }
+        if let value = record.secondaryText { secondaryText = value }
+        if let value = record.tertiaryText { tertiaryText = value }
+        if let value = record.border { border = value }
+        if let value = record.positiveActionText { positiveActionText = value }
+        if let value = record.positiveBackground { positiveBackground = value }
+        if let value = record.negativeActionText { negativeActionText = value }
+    }
+}
+
+extension UIColor {
+    /// Parses the colour strings JS sends: `#rgb`, `#rrggbb`, `#rrggbbaa`,
+    /// `rgb()`/`rgba()`, `hsl()`/`hsla()`, `black` and `white`.
+    convenience init?(cssString value: String) {
+        let string = value.trimmingCharacters(in: .whitespaces).lowercased()
+        if string.hasPrefix("#") {
+            var hex = String(string.dropFirst())
+            if hex.count == 3 {
+                hex = hex.map { "\($0)\($0)" }.joined()
+            }
+            guard hex.count == 6 || hex.count == 8, let number = UInt64(hex, radix: 16) else { return nil }
+            let hasAlpha = hex.count == 8
+            let r = CGFloat((number >> (hasAlpha ? 24 : 16)) & 0xFF) / 255
+            let g = CGFloat((number >> (hasAlpha ? 16 : 8)) & 0xFF) / 255
+            let b = CGFloat((number >> (hasAlpha ? 8 : 0)) & 0xFF) / 255
+            let a = hasAlpha ? CGFloat(number & 0xFF) / 255 : 1
+            self.init(red: r, green: g, blue: b, alpha: a)
+            return
+        }
+        guard let open = string.firstIndex(of: "("), string.hasSuffix(")") else {
+            switch string {
+            case "black": self.init(white: 0, alpha: 1)
+            case "white": self.init(white: 1, alpha: 1)
+            default: return nil
+            }
+            return
+        }
+        let name = string[..<open]
+        let parts = string[string.index(after: open) ..< string.index(before: string.endIndex)]
+            .split(whereSeparator: { $0 == "," || $0 == " " || $0 == "/" })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        func number(_ index: Int, scale: CGFloat) -> CGFloat? {
+            guard index < parts.count else { return nil }
+            let part = parts[index]
+            if part.hasSuffix("%") {
+                return Double(part.dropLast()).map { CGFloat($0) / 100 }
+            }
+            return Double(part).map { CGFloat($0) / scale }
+        }
+        let alpha = number(3, scale: 1) ?? 1
+        if name.hasPrefix("rgb") {
+            guard let r = number(0, scale: 255), let g = number(1, scale: 255), let b = number(2, scale: 255) else {
+                return nil
+            }
+            self.init(red: r, green: g, blue: b, alpha: alpha)
+        } else if name.hasPrefix("hsl") {
+            guard let h = number(0, scale: 360), let s = number(1, scale: 100), let l = number(2, scale: 100) else {
+                return nil
+            }
+            // HSL to RGB, as CSS defines it.
+            let c = (1 - abs(2 * l - 1)) * s
+            let hp = (h * 6).truncatingRemainder(dividingBy: 6)
+            let x = c * (1 - abs(hp.truncatingRemainder(dividingBy: 2) - 1))
+            let (r1, g1, b1): (CGFloat, CGFloat, CGFloat)
+            switch hp {
+            case 0 ..< 1: (r1, g1, b1) = (c, x, 0)
+            case 1 ..< 2: (r1, g1, b1) = (x, c, 0)
+            case 2 ..< 3: (r1, g1, b1) = (0, c, x)
+            case 3 ..< 4: (r1, g1, b1) = (0, x, c)
+            case 4 ..< 5: (r1, g1, b1) = (x, 0, c)
+            default: (r1, g1, b1) = (c, 0, x)
+            }
+            let m = l - c / 2
+            self.init(red: r1 + m, green: g1 + m, blue: b1 + m, alpha: alpha)
+        } else {
+            return nil
+        }
     }
 }

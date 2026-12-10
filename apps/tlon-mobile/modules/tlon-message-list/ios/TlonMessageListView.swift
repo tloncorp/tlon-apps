@@ -24,6 +24,8 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private let layout = MessageListLayout()
     private let collectionView: UICollectionView
     private let measurer = MessageRowMeasurer()
+    private let avatars = MessageAvatarStore()
+    private var pendingStyle: MessageListStyle?
 
     private var rows: [MessageRow] = []
     private var indexByKey: [String: Int] = [:]
@@ -60,6 +62,9 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.register(MessageListCell.self, forCellWithReuseIdentifier: MessageListCell.reuseIdentifier)
+        avatars.onChange = { [weak self] in
+            self?.collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.redraw() }
+        }
         // Hidden until it has been placed where it opens.
         collectionView.alpha = 0
         addSubview(collectionView)
@@ -83,14 +88,34 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         }
     }
 
+    func setAvatarsJson(_ json: String) {
+        avatars.setJson(json)
+        collectionView.visibleCells.forEach { ($0 as? MessageListCell)?.redraw() }
+    }
+
+    func setStyleJson(_ json: String) {
+        do {
+            pendingStyle = try JSONDecoder().decode(MessageListStyle.self, from: Data(json.utf8))
+        } catch {
+            log.error("TlonMessageList: could not decode style: \(error)")
+        }
+    }
+
     func commitProps() {
         let newRows = pendingRows
         pendingRows = nil
         update(reason: newRows != nil ? "rows" : "props") {
+            if let pendingStyle {
+                self.pendingStyle = nil
+                measurer.style = pendingStyle
+                themeGeneration += 1
+                measuredWidth = -1
+            }
             if themeChanged {
                 themeChanged = false
                 themeGeneration += 1
                 measurer.theme = theme
+                avatars.placeholderColor = theme.secondaryBackground
                 collectionView.backgroundColor = theme.background
                 backgroundColor = theme.background
                 measuredWidth = -1
@@ -427,8 +452,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         let row = rows[indexPath.item]
         cell.configure(
             layouts[indexPath.item],
+            offset: layout.offset(at: indexPath.item),
             identity: "\(row.key):\(row.hash):\(measuredWidth):\(themeGeneration)",
-            background: theme.background
+            background: theme.background,
+            avatars: avatars
         )
         return cell
     }

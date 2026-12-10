@@ -3,11 +3,17 @@ import UIKit
 /// Stacks rows top to bottom from heights the list already knows exactly.
 /// A conversation shorter than the screen sits at the bottom, against the
 /// composer, as chats do.
+///
+/// Heights are kept unrounded and each row is placed at its rounded top, as
+/// Yoga places the views of a React list; `offset(at:)` is how far the
+/// unrounded top sits below that, for rounding inside the row.
 final class MessageListLayout: UICollectionViewLayout {
     private(set) var heights: [CGFloat] = []
+    /// Unrounded tops.
     private var tops: [CGFloat] = []
     private var totalHeight: CGFloat = 0
     private(set) var leadingSpace: CGFloat = 0
+    private let scale = UIScreen.main.scale
 
     func setHeights(_ heights: [CGFloat]) {
         self.heights = heights
@@ -18,8 +24,12 @@ final class MessageListLayout: UICollectionViewLayout {
             tops.append(y)
             y += height
         }
-        totalHeight = y
+        totalHeight = PixelGrid.round(y, scale: scale, text: false)
         invalidateLayout()
+    }
+
+    func offset(at index: Int) -> CGFloat {
+        tops[index] - PixelGrid.round(tops[index], scale: scale, text: false)
     }
 
     override func prepare() {
@@ -27,7 +37,7 @@ final class MessageListLayout: UICollectionViewLayout {
         guard let collectionView else { return }
         let insets = collectionView.adjustedContentInset
         let visibleHeight = collectionView.bounds.height - insets.top - insets.bottom
-        leadingSpace = max(0, visibleHeight - totalHeight)
+        leadingSpace = PixelGrid.round(max(0, visibleHeight - totalHeight), scale: scale, text: false)
     }
 
     override var collectionViewContentSize: CGSize {
@@ -35,11 +45,13 @@ final class MessageListLayout: UICollectionViewLayout {
     }
 
     func frame(at index: Int) -> CGRect {
-        CGRect(
+        let top = PixelGrid.round(tops[index], scale: scale, text: false)
+        let bottom = PixelGrid.round(tops[index] + heights[index], scale: scale, text: false)
+        return CGRect(
             x: 0,
-            y: leadingSpace + tops[index],
+            y: leadingSpace + top,
             width: collectionView?.bounds.width ?? 0,
-            height: heights[index]
+            height: bottom - top
         )
     }
 
@@ -111,10 +123,23 @@ final class MessageListCell: UICollectionViewCell {
 
     /// `identity` changes whenever the drawing would, so a row that comes back
     /// unchanged after an update is not drawn again.
-    func configure(_ layout: MessageRowLayout, identity: String, background: UIColor) {
+    func configure(
+        _ layout: MessageRowLayout,
+        offset: CGFloat,
+        identity: String,
+        background: UIColor,
+        avatars: MessageAvatarStore
+    ) {
+        let identity = "\(identity):\(offset)"
         guard identity != self.identity else { return }
         self.identity = identity
         rowView.backgroundColor = background
-        rowView.rowLayout = layout
+        rowView.avatars = avatars
+        rowView.items = layout.drawItems(offset: offset, scale: UIScreen.main.scale)
+    }
+
+    /// Avatars change when an image arrives.
+    func redraw() {
+        rowView.setNeedsDisplay()
     }
 }

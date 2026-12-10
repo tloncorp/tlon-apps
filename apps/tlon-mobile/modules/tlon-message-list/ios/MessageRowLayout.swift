@@ -1,34 +1,72 @@
 import UIKit
 
-/// Everything a row draws, already positioned. The height is exact, because the
-/// same attributed strings and rectangles are used to measure and to draw, so
-/// the list never has to guess a row's height and correct it later.
-struct MessageRowLayout {
-    enum Item {
-        case text(NSAttributedString, CGRect)
-        case box(CGRect, fill: UIColor?, stroke: UIColor?, radius: CGFloat)
+/// A row's boxes, laid out the way Yoga lays out the React row it replaces
+/// (Scroller's ScrollerItem, ChatMessage, ChannelDivider, CodeBlock,
+/// PostErrorMessage): positions are kept unrounded and relative to the parent,
+/// and only rounded to the pixel grid when the row is placed, as Yoga's
+/// roundLayoutResultsToPixelGrid does. The height is exact, so the list never
+/// guesses a row's height and corrects it later.
+final class RowNode {
+    enum Content {
+        case none
+        case text(RNText, inset: CGPoint = .zero)
+        case box(fill: UIColor?, radius: CGFloat, border: UIColor? = nil, borderWidth: CGFloat = 0, clips: Bool = false)
+        case bottomBorder(UIColor)
+        case avatar(authorId: String, radius: CGFloat, small: Bool = false)
+        /// A border drawn inside the frame, as a View's borderWidth is.
+        case ring(UIColor, width: CGFloat, radius: CGFloat)
+        case icon(MessageIcon, UIColor)
     }
 
-    let height: CGFloat
-    let items: [Item]
+    var x: CGFloat
+    var y: CGFloat
+    var width: CGFloat
+    var height: CGFloat
+    let content: Content
+    var children: [RowNode]
+
+    var isText: Bool {
+        if case .text = content { return true }
+        return false
+    }
+
+    init(
+        x: CGFloat = 0,
+        y: CGFloat = 0,
+        width: CGFloat,
+        height: CGFloat,
+        content: Content = .none,
+        children: [RowNode] = []
+    ) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.content = content
+        self.children = children
+    }
 }
 
-private enum Metrics {
-    static let sideInset: CGFloat = 16
-    static let rowVerticalPadding: CGFloat = 2
-    static let blockGap: CGFloat = 12
-    static let dividerVerticalPadding: CGFloat = 16
-    static let pillHorizontalPadding: CGFloat = 12
-    static let pillVerticalPadding: CGFloat = 4
-    static let authorGap: CGFloat = 4
-    static let contentGap: CGFloat = 8
-    static let codePadding: CGFloat = 10
-    static let placeholderPadding: CGFloat = 8
-    static let cornerRadius: CGFloat = 8
+/// A measured row: its unrounded height, and the boxes to round once the row's
+/// place in the list is known.
+struct MessageRowLayout {
+    let height: CGFloat
+    let root: RowNode
+}
+
+/// One thing to draw, at its rounded frame in the row's coordinates.
+struct RowDrawItem {
+    let frame: CGRect
+    let content: RowNode.Content
+    let clip: CGRect?
 }
 
 final class MessageRowMeasurer {
     var theme = MessageListTheme() {
+        didSet { cache.removeAll() }
+    }
+
+    var style: MessageListStyle? {
         didSet { cache.removeAll() }
     }
 
@@ -40,7 +78,7 @@ final class MessageRowMeasurer {
 
     private var cache: [String: CacheEntry] = [:]
     private(set) var misses = 0
-    private let scale = UIScreen.main.scale
+    let scale = UIScreen.main.scale
 
     func layout(for row: MessageRow, width: CGFloat) -> MessageRowLayout {
         if let entry = cache[row.key], entry.hash == row.hash, entry.width == width {
@@ -58,196 +96,671 @@ final class MessageRowMeasurer {
         }
     }
 
-    // MARK: - Measuring
+    // MARK: - Building the boxes
 
-    private func measure(_ row: MessageRow, width: CGFloat) -> MessageRowLayout {
-        var items: [MessageRowLayout.Item] = []
-        var y = Metrics.rowVerticalPadding + (row.startsBlock ? Metrics.blockGap : 0)
-        let contentWidth = max(0, width - Metrics.sideInset * 2)
+    private func measure(_ row: MessageRow, width listWidth: CGFloat) -> MessageRowLayout {
+        guard let style else {
+            return MessageRowLayout(height: 0, root: RowNode(width: listWidth, height: 0))
+        }
+        let space = style.space
+        // The list's content has $m of padding on each side.
+        let width = max(0, listWidth - space.m * 2)
+        var children: [RowNode] = []
+        var y: CGFloat = 0
 
+        func stack(_ node: RowNode) {
+            node.y = y
+            y += node.height
+            children.append(node)
+        }
+
+        if row.startsBlock {
+            stack(RowNode(width: width, height: space.m))
+        }
         if let label = row.unreadDivider ?? row.dayDivider {
-            let isUnread = row.unreadDivider != nil
-            let text = NSAttributedString(
-                string: label,
-                attributes: textAttributes(
-                    font: .systemFont(ofSize: 14),
-                    lineHeight: 20,
-                    color: isUnread ? theme.positiveText : theme.secondaryText
-                )
-            )
-            let textSize = size(of: text, width: contentWidth - Metrics.pillHorizontalPadding * 2, lines: 1)
-            let pill = CGRect(
-                x: snap((width - textSize.width) / 2 - Metrics.pillHorizontalPadding),
-                y: y + Metrics.dividerVerticalPadding,
-                width: snap(textSize.width + Metrics.pillHorizontalPadding * 2),
-                height: textSize.height + Metrics.pillVerticalPadding * 2
-            )
-            items.append(.box(
-                pill,
-                fill: isUnread ? theme.positive : theme.border,
-                stroke: nil,
-                radius: pill.height / 2
-            ))
-            items.append(.text(text, CGRect(
-                x: pill.minX + Metrics.pillHorizontalPadding,
-                y: pill.minY + Metrics.pillVerticalPadding,
-                width: textSize.width,
-                height: textSize.height
-            )))
-            y = pill.maxY + Metrics.dividerVerticalPadding
+            stack(divider(label, isUnread: row.unreadDivider != nil, width: width, style: style))
+            stack(RowNode(width: width, height: space.m))
+        }
+        if let notice = row.notice {
+            stack(self.notice(notice, width: width, style: style))
+        } else {
+            stack(message(row, width: width, style: style))
         }
 
-        if let author = row.author {
-            let line = NSMutableAttributedString(
-                string: author.name,
-                attributes: textAttributes(
-                    font: .systemFont(ofSize: 14, weight: .semibold),
-                    lineHeight: 20,
-                    color: theme.text
-                )
-            )
-            if !author.time.isEmpty {
-                line.append(NSAttributedString(
-                    string: "  " + author.time,
-                    attributes: textAttributes(
-                        font: .systemFont(ofSize: 12),
-                        lineHeight: 20,
-                        color: theme.secondaryText
-                    )
-                ))
-            }
-            let lineSize = size(of: line, width: contentWidth, lines: 1)
-            items.append(.text(line, CGRect(x: Metrics.sideInset, y: y, width: contentWidth, height: lineSize.height)))
-            y += lineSize.height + Metrics.authorGap
-        }
-
-        for (index, block) in row.blocks.enumerated() {
-            if index > 0 {
-                y += Metrics.contentGap
-            }
-            switch block.type {
-            case "text":
-                let text = attributedText(block.runs ?? [])
-                let textHeight = size(of: text, width: contentWidth, lines: 0).height
-                items.append(.text(text, CGRect(x: Metrics.sideInset, y: y, width: contentWidth, height: textHeight)))
-                y += textHeight
-            case "code":
-                let innerWidth = contentWidth - Metrics.codePadding * 2
-                let text = NSAttributedString(
-                    string: block.text ?? "",
-                    attributes: textAttributes(
-                        font: .monospacedSystemFont(ofSize: 14, weight: .regular),
-                        lineHeight: 20,
-                        color: theme.text
-                    )
-                )
-                let textHeight = size(of: text, width: innerWidth, lines: 0).height
-                let box = CGRect(x: Metrics.sideInset, y: y, width: contentWidth, height: textHeight + Metrics.codePadding * 2)
-                items.append(.box(box, fill: theme.secondaryBackground, stroke: nil, radius: Metrics.cornerRadius))
-                items.append(.text(text, box.insetBy(dx: Metrics.codePadding, dy: Metrics.codePadding)))
-                y = box.maxY
-            default:
-                let innerWidth = contentWidth - Metrics.placeholderPadding * 2
-                let text = NSAttributedString(
-                    string: block.label ?? "",
-                    attributes: textAttributes(
-                        font: .italicSystemFont(ofSize: 14),
-                        lineHeight: 20,
-                        color: theme.secondaryText
-                    )
-                )
-                let textHeight = size(of: text, width: innerWidth, lines: 1).height
-                let box = CGRect(x: Metrics.sideInset, y: y, width: contentWidth, height: textHeight + Metrics.placeholderPadding * 2)
-                items.append(.box(box, fill: nil, stroke: theme.border, radius: Metrics.cornerRadius))
-                items.append(.text(text, box.insetBy(dx: Metrics.placeholderPadding, dy: Metrics.placeholderPadding)))
-                y = box.maxY
-            }
-        }
-
-        return MessageRowLayout(height: snap(y + Metrics.rowVerticalPadding), items: items)
+        let root = RowNode(x: space.m, width: width, height: y, children: children)
+        return MessageRowLayout(height: y, root: root)
     }
 
-    private func attributedText(_ runs: [MessageRow.Run]) -> NSAttributedString {
+    /// ChannelDivider: a centred pill in a row with $l above and below.
+    private func divider(_ label: String, isUnread: Bool, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let textStyle = style.labelM
+        let text = RNText(
+            NSAttributedString(
+                string: label,
+                attributes: textStyle.attributes(color: isUnread ? theme.background : theme.secondaryText)
+            ),
+            maxWidth: max(0, width - space.m * 2),
+            scale: scale
+        )
+        let pillWidth = text.size.width + space.m * 2
+        let pillHeight = space.s * 2 + trimmedHeight(text, textStyle)
+        let pill = RowNode(
+            x: (width - pillWidth) / 2,
+            y: space.l,
+            width: pillWidth,
+            height: pillHeight,
+            content: .box(fill: isUnread ? theme.positiveActionText : theme.border, radius: style.radius.xxl),
+            children: [trimmed(text, style: textStyle, x: space.m, y: space.s)]
+        )
+        return RowNode(width: width, height: space.l * 2 + pillHeight, children: [pill])
+    }
+
+    /// StaticChatMessage: the author row, then the content indented by $4xl.
+    private func message(_ row: MessageRow, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        var children: [RowNode] = []
+        var y: CGFloat = 0
+        if let author = row.author {
+            let authorRow = authorRow(author, authorId: row.authorId, width: width, style: style)
+            children.append(authorRow)
+            y = authorRow.height
+        }
+        let contentWidth = width - space.xxxxl
+        var blocks: [RowNode] = []
+        var blockY: CGFloat = 0
+        for block in row.blocks {
+            let node = self.block(block, width: contentWidth, style: style)
+            node.y = blockY
+            blockY += node.height
+            blocks.append(node)
+        }
+        children.append(RowNode(
+            y: y,
+            width: width,
+            height: blockY,
+            children: [RowNode(x: space.xxxxl, width: contentWidth, height: blockY, children: blocks)]
+        ))
+        y += blockY
+        if let reactions = row.reactions, !reactions.isEmpty {
+            let node = reactionsRow(reactions, width: width, style: style)
+            node.y = y
+            y += node.height
+            children.append(node)
+        }
+        if let summary = row.summary {
+            let node = summaryRow(summary, width: width, style: style)
+            node.y = y
+            y += node.height
+            children.append(node)
+        }
+        if let delivery = row.delivery {
+            // Absolutely placed at the top right, over everything else.
+            children.append(deliveryStatus(delivery, width: width, style: style))
+        }
+        return RowNode(width: width, height: y, children: children)
+    }
+
+    /// ReactionsDisplay: wrapping chips of emoji and count, under the content.
+    private func reactionsRow(_ reactions: [MessageRow.Reaction], width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let available = width - space.xxxxl
+        let chipHeight = style.reactionHeight
+        let innerHeight = chipHeight - space.xs * 2
+        var chips: [RowNode] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowWidth: CGFloat = 0
+        for reaction in reactions {
+            let emojiParagraph = NSMutableParagraphStyle()
+            emojiParagraph.minimumLineHeight = style.emojiLineHeight
+            emojiParagraph.maximumLineHeight = style.emojiLineHeight
+            let emoji = RNText(
+                NSAttributedString(string: reaction.value, attributes: [
+                    .font: RNFont.font(family: nil, size: style.emojiFontSize, weight: .regular, italic: false),
+                    .foregroundColor: theme.primaryText,
+                    .kern: 0,
+                    .paragraphStyle: emojiParagraph,
+                ]),
+                maxWidth: available,
+                scale: scale
+            )
+            var chipChildren = [RowNode(
+                x: space.s,
+                y: space.xs + (innerHeight - emoji.size.height) / 2,
+                width: emoji.size.width,
+                height: emoji.size.height,
+                content: .text(emoji)
+            )]
+            var chipWidth = space.s + emoji.size.width + space.s
+            if reaction.count > 0 {
+                let count = RNText(
+                    NSAttributedString(string: "\(reaction.count)", attributes: style.labelM.attributes(color: theme.primaryText)),
+                    maxWidth: available,
+                    scale: scale
+                )
+                chipChildren.append(trimmed(
+                    count,
+                    style: style.labelM,
+                    x: chipWidth,
+                    y: space.xs + (innerHeight - trimmedHeight(count, style.labelM)) / 2
+                ))
+                chipWidth += count.size.width + space.s
+            }
+            if x > 0, x + chipWidth > available {
+                x = 0
+                y += chipHeight + space.xs
+            }
+            chips.append(RowNode(
+                x: x,
+                y: y,
+                width: chipWidth,
+                height: chipHeight,
+                content: .box(
+                    fill: reaction.mine == true ? theme.positiveBackground : theme.secondaryBackground,
+                    radius: style.radius.m
+                ),
+                children: chipChildren
+            ))
+            rowWidth = max(rowWidth, x + chipWidth)
+            x += chipWidth + space.xs
+        }
+        let chipsHeight = y + chipHeight
+        let wrap = RowNode(x: space.xxxxl, width: rowWidth, height: chipsHeight, children: chips)
+        return RowNode(width: width, height: chipsHeight + space.l, children: [wrap])
+    }
+
+    /// ChatMessageReplySummary: a failed send, who replied, how many and when,
+    /// and "Edited", in a line under the content.
+    private func summaryRow(_ summary: MessageRow.Summary, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let available = width - space.xxxxl
+        var items: [RowNode] = []
+        func label(_ string: String, color: UIColor, paddingTop: CGFloat = 0) -> RowNode {
+            let text = RNText(
+                NSAttributedString(string: string, attributes: style.labelM.attributes(color: color)),
+                maxWidth: available,
+                maxLines: 1,
+                scale: scale
+            )
+            let height = paddingTop + trimmedHeight(text, style.labelM)
+            return RowNode(
+                width: text.size.width,
+                height: height,
+                children: [trimmed(text, style: style.labelM, x: 0, y: paddingTop)]
+            )
+        }
+        if let failed = summary.failed {
+            let text = label(failed, color: theme.negativeActionText)
+            let icon = style.iconSize
+            let height = max(icon, text.height)
+            text.x = icon + space.xs
+            text.y = (height - text.height) / 2
+            items.append(RowNode(
+                width: icon + space.xs + text.width,
+                height: height,
+                children: [
+                    RowNode(y: (height - icon) / 2, width: icon, height: icon, content: .icon(.redo, theme.negativeActionText)),
+                    text,
+                ]
+            ))
+        }
+        if let replies = summary.replies {
+            // AvatarPreviewStack: 2pt background-coloured rings that overlap
+            // by $m, with their -2pt margins taken off every side.
+            let avatar = style.smallAvatarSize
+            let ring: CGFloat = 2
+            let frame = avatar + ring * 2
+            var stack: [RowNode] = []
+            var x: CGFloat = 0
+            for (index, contactId) in replies.contactIds.enumerated() {
+                stack.append(RowNode(
+                    x: x - ring,
+                    y: -ring,
+                    width: frame,
+                    height: frame,
+                    content: .ring(theme.background, width: ring, radius: style.radius.xxs),
+                    children: [RowNode(
+                        x: ring,
+                        y: ring,
+                        width: avatar,
+                        height: avatar,
+                        content: .avatar(authorId: contactId, radius: style.radius.xxs, small: true)
+                    )]
+                ))
+                let isLast = index == replies.contactIds.count - 1
+                x += frame - ring + (isLast ? 0 : -space.m)
+            }
+            items.append(RowNode(width: x, height: frame - ring * 2, children: stack))
+            items.append(label(replies.label, color: theme.primaryText))
+            items.append(label(replies.time, color: theme.tertiaryText, paddingTop: 1))
+        }
+        if summary.edited == true {
+            items.append(label("Edited", color: theme.tertiaryText, paddingTop: 1))
+        }
+        let height = items.map(\.height).max() ?? 0
+        var x: CGFloat = 0
+        for item in items {
+            item.x = x
+            item.y = (height - item.height) / 2
+            x += item.width + space.m
+        }
+        let line = RowNode(x: space.xxxxl, width: max(0, x - space.m), height: height, children: items)
+        return RowNode(width: width, height: height + space.l, children: [line])
+    }
+
+    /// ChatMessageDeliveryStatus: two chevrons at the message's top right,
+    /// pale until the ship has the message.
+    private func deliveryStatus(_ status: String, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let size = style.avatarSize
+        let chevron = style.smallAvatarSize
+        let first = status == "enqueued" ? theme.tertiaryText : theme.primaryText
+        let second = status == "pending" || status == "enqueued" ? theme.tertiaryText : theme.primaryText
+        return RowNode(
+            x: width - style.space.l - size,
+            y: style.space.m,
+            width: size,
+            height: size,
+            children: [
+                RowNode(x: 2, y: 4, width: chevron, height: chevron, content: .icon(.chevronRight, first)),
+                RowNode(x: 8, y: 4, width: chevron, height: chevron, content: .icon(.chevronRight, second)),
+            ]
+        )
+    }
+
+    /// ChatAuthorRow: the avatar, then the name and the time, centred on it.
+    private func authorRow(
+        _ author: MessageRow.Author,
+        authorId: String,
+        width: CGFloat,
+        style: MessageListStyle
+    ) -> RowNode {
+        let space = style.space
+        let avatarSize = style.avatarSize
+        let innerX = space.l + avatarSize + space.l
+        let innerWidth = max(0, width - innerX - space.l)
+
+        // The name gives way to the time and the edited label: 55% at most.
+        let name = RNText(
+            NSAttributedString(string: author.name, attributes: style.label2xl.attributes(color: theme.primaryText)),
+            maxWidth: author.edited == true ? innerWidth * 0.55 : innerWidth,
+            maxLines: 1,
+            scale: scale
+        )
+        let nameHeight = trimmedHeight(name, style.label2xl)
+        var innerHeight = nameHeight
+        var timeWrap: RowNode?
+        if !author.time.isEmpty {
+            let time = RNText(
+                NSAttributedString(string: author.time, attributes: style.labelM.attributes(color: theme.secondaryText)),
+                maxWidth: innerWidth,
+                maxLines: 1,
+                scale: scale
+            )
+            // SentTimeText has $xs of padding above it.
+            let wrapHeight = space.xs + trimmedHeight(time, style.labelM)
+            timeWrap = RowNode(
+                x: name.size.width + space.l,
+                width: time.size.width,
+                height: wrapHeight,
+                children: [trimmed(time, style: style.labelM, x: 0, y: space.xs)]
+            )
+            innerHeight = max(innerHeight, wrapHeight)
+        }
+        var editedWrap: RowNode?
+        if author.edited == true {
+            let edited = RNText(
+                NSAttributedString(string: "Edited", attributes: style.labelM.attributes(color: theme.secondaryText)),
+                maxWidth: innerWidth,
+                maxLines: 1,
+                scale: scale
+            )
+            let wrapHeight = space.xs + trimmedHeight(edited, style.labelM)
+            editedWrap = RowNode(
+                x: (timeWrap.map { $0.x + $0.width } ?? name.size.width) + space.l,
+                width: edited.size.width,
+                height: wrapHeight,
+                children: [trimmed(edited, style: style.labelM, x: 0, y: space.xs)]
+            )
+            innerHeight = max(innerHeight, wrapHeight)
+        }
+        var innerChildren = [trimmed(name, style: style.label2xl, x: 0, y: (innerHeight - nameHeight) / 2)]
+        for wrap in [timeWrap, editedWrap].compactMap({ $0 }) {
+            wrap.y = (innerHeight - wrap.height) / 2
+            innerChildren.append(wrap)
+        }
+
+        let lineHeight = max(avatarSize, innerHeight)
+        let avatar = RowNode(
+            x: space.l,
+            y: space.l + (lineHeight - avatarSize) / 2,
+            width: avatarSize,
+            height: avatarSize,
+            content: .avatar(authorId: authorId, radius: style.radius.xs)
+        )
+        let inner = RowNode(
+            x: innerX,
+            y: space.l + (lineHeight - innerHeight) / 2,
+            width: innerWidth,
+            height: innerHeight,
+            children: innerChildren
+        )
+        return RowNode(width: width, height: space.l + lineHeight + space.xxs, children: [avatar, inner])
+    }
+
+    /// A content block in its wrapper: $l above and below, $l on the right.
+    private func block(_ block: MessageRow.Block, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let innerWidth = max(0, width - space.l)
+        let content: RowNode
+        switch block.type {
+        case "text":
+            let text = RNText(attributedText(block.runs ?? [], style: style), maxWidth: innerWidth, scale: scale)
+            content = trimmed(text, style: style.body, x: 0, y: space.l)
+            // Stretched across the column, as a Text in a View is.
+            content.width = innerWidth
+            return RowNode(
+                width: width,
+                height: space.l * 2 + trimmedHeight(text, style.body),
+                children: [content]
+            )
+        case "code":
+            content = codeBlock(block.runs ?? [], width: min(innerWidth, style.refMaxWidth), style: style)
+        default:
+            content = placeholder(block.label ?? "", width: min(innerWidth, style.refMaxWidth), style: style)
+        }
+        content.y = space.l
+        return RowNode(width: width, height: space.l * 2 + content.height, children: [content])
+    }
+
+    /// CodeBlock: a bordered frame with a "Code" / "Copy" header, and the code
+    /// below it, unwrapped.
+    private func codeBlock(_ runs: [MessageRow.Run], width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let border: CGFloat = 1
+        let innerWidth = width - border * 2
+        let titleAttributes = style.labelM.attributes(color: theme.tertiaryText)
+        let title = RNText(NSAttributedString(string: "Code", attributes: titleAttributes), maxWidth: innerWidth, scale: scale)
+        let copy = RNText(NSAttributedString(string: "Copy", attributes: titleAttributes), maxWidth: innerWidth, scale: scale)
+        let titleHeight = trimmedHeight(title, style.labelM)
+        let headerHeight = space.l * 2 + titleHeight + border
+        let header = RowNode(
+            x: border,
+            y: border,
+            width: innerWidth,
+            height: headerHeight,
+            content: .bottomBorder(theme.border),
+            children: [
+                RowNode(
+                    x: space.l,
+                    y: space.l,
+                    width: title.size.width,
+                    height: titleHeight,
+                    children: [trimmed(title, style: style.labelM, x: 0, y: 0)]
+                ),
+                trimmed(copy, style: style.labelM, x: innerWidth - space.l - copy.size.width, y: space.l),
+            ]
+        )
+
+        let code = NSMutableAttributedString()
+        for run in runs {
+            let color = run.color.flatMap { UIColor(cssString: $0) } ?? theme.primaryText
+            code.append(NSAttributedString(
+                string: run.text,
+                attributes: style.monoM.attributes(
+                    color: color,
+                    weight: run.bold == true ? .bold : nil,
+                    italic: run.italic == true
+                )
+            ))
+        }
+        // In a horizontal scroll view, so measured without a width limit, and
+        // drawn inside the Text's own $l padding.
+        let codeText = RNText(code, maxWidth: .greatestFiniteMagnitude, scale: scale)
+        let codeTextHeight = codeText.size.height + space.l * 2
+        let codeHeight = codeTextHeight - style.monoM.trimTop - style.monoM.trimBottom
+        let body = RowNode(
+            x: border,
+            y: border + headerHeight,
+            width: innerWidth,
+            height: codeHeight,
+            children: [
+                RowNode(
+                    y: -style.monoM.trimTop,
+                    width: codeText.size.width + space.l * 2,
+                    height: codeTextHeight,
+                    content: .text(codeText, inset: CGPoint(x: space.l, y: space.l))
+                ),
+            ]
+        )
+        return RowNode(
+            width: width,
+            height: border + headerHeight + codeHeight + border,
+            content: .box(
+                fill: theme.secondaryBackground,
+                radius: style.radius.s,
+                border: theme.border,
+                borderWidth: border,
+                clips: true
+            ),
+            children: [header, body]
+        )
+    }
+
+    /// Blocks the list does not draw yet.
+    private func placeholder(_ label: String, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let text = RNText(
+            NSAttributedString(string: label, attributes: style.labelM.attributes(color: theme.tertiaryText)),
+            maxWidth: max(0, width - space.l * 2),
+            maxLines: 1,
+            scale: scale
+        )
+        return RowNode(
+            width: width,
+            height: space.l * 2 + trimmedHeight(text, style.labelM),
+            content: .box(fill: theme.secondaryBackground, radius: style.radius.s, border: theme.border, borderWidth: 1),
+            children: [trimmed(text, style: style.labelM, x: space.l, y: space.l)]
+        )
+    }
+
+    /// PostErrorMessage, in place of a deleted, hidden or blocked message:
+    /// the icon and the label, then any button, centred with $xl above and below.
+    private func notice(_ notice: MessageRow.Notice, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let icon = style.iconSize
+        let text = RNText(
+            NSAttributedString(string: notice.label, attributes: style.labelM.attributes(color: theme.tertiaryText)),
+            maxWidth: width,
+            scale: scale
+        )
+        let textHeight = trimmedHeight(text, style.labelM)
+        let groupHeight = max(icon, textHeight)
+        let group = RowNode(
+            width: icon + space.s + text.size.width,
+            height: groupHeight,
+            children: [
+                // The XStack stretches its children: the label sits at its top.
+                RowNode(width: icon, height: icon, content: .icon(.placeholder, theme.tertiaryText)),
+                trimmed(text, style: style.labelM, x: icon + space.s, y: 0),
+            ]
+        )
+        var items = [group]
+        if let action = notice.action {
+            var attributes = style.labelM.attributes(color: theme.primaryText)
+            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+            let label = RNText(NSAttributedString(string: action, attributes: attributes), maxWidth: width, scale: scale)
+            let labelHeight = trimmedHeight(label, style.labelM)
+            let buttonHeight = style.buttonHeight
+            items.append(RowNode(
+                width: space.xs * 2 + label.size.width,
+                height: buttonHeight,
+                children: [trimmed(
+                    label,
+                    style: style.labelM,
+                    x: space.xs,
+                    y: space.xs + (buttonHeight - space.xs * 2 - labelHeight) / 2
+                )]
+            ))
+        }
+        let height = items.map(\.height).max() ?? 0
+        let totalWidth = items.map(\.width).reduce(0, +) + space.s * CGFloat(items.count - 1)
+        var x = (width - totalWidth) / 2
+        for item in items {
+            item.x = x
+            item.y = space.xl + (height - item.height) / 2
+            x += item.width + space.s
+        }
+        return RowNode(width: width, height: space.xl * 2 + height, children: items)
+    }
+
+    // MARK: - Text
+
+    /// A text node with Text's `trimmed` margins: its box starts `y` down, and
+    /// the text sits `trimTop` above that.
+    private func trimmed(_ text: RNText, style: MessageListStyle.TextStyle, x: CGFloat, y: CGFloat) -> RowNode {
+        RowNode(x: x, y: y - style.trimTop, width: text.size.width, height: text.size.height, content: .text(text))
+    }
+
+    private func trimmedHeight(_ text: RNText, _ style: MessageListStyle.TextStyle) -> CGFloat {
+        text.size.height - style.trimTop - style.trimBottom
+    }
+
+    /// InlineRenderer's styles: bold, italic, strikethrough, CodeText, links
+    /// and MentionText.
+    private func attributedText(_ runs: [MessageRow.Run], style: MessageListStyle) -> NSAttributedString {
         let result = NSMutableAttributedString()
         for run in runs {
-            var traits: UIFontDescriptor.SymbolicTraits = []
-            if run.bold == true { traits.insert(.traitBold) }
-            if run.italic == true { traits.insert(.traitItalic) }
-            var font: UIFont = run.code == true
-                ? .monospacedSystemFont(ofSize: 15, weight: .regular)
-                : .systemFont(ofSize: 17)
-            if !traits.isEmpty, let descriptor = font.fontDescriptor.withSymbolicTraits(traits) {
-                font = UIFont(descriptor: descriptor, size: font.pointSize)
+            var attributes: [NSAttributedString.Key: Any]
+            if run.code == true {
+                attributes = style.monoM.attributes(color: theme.primaryText)
+                attributes[.backgroundColor] = theme.secondaryBackground
+            } else {
+                attributes = style.body.attributes(
+                    color: theme.primaryText,
+                    weight: run.bold == true ? .bold : nil,
+                    italic: run.italic == true
+                )
             }
-            var attributes = textAttributes(font: font, lineHeight: 24, color: theme.text)
             if run.strike == true {
                 attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
             }
-            if run.code == true {
-                attributes[.backgroundColor] = theme.secondaryBackground
-            }
             if run.link != nil {
-                attributes[.foregroundColor] = theme.link
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
             }
             if run.mention != nil {
-                attributes[.foregroundColor] = theme.positive
-                if run.bold != true, let descriptor = font.fontDescriptor.withSymbolicTraits(.traitBold) {
-                    attributes[.font] = UIFont(descriptor: descriptor, size: font.pointSize)
-                }
+                attributes[.foregroundColor] = theme.positiveActionText
+                attributes[.backgroundColor] = theme.positiveBackground
             }
             result.append(NSAttributedString(string: run.text, attributes: attributes))
         }
         return result
     }
+}
 
-    private func textAttributes(font: UIFont, lineHeight: CGFloat, color: UIColor) -> [NSAttributedString.Key: Any] {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = lineHeight
-        paragraph.maximumLineHeight = lineHeight
-        paragraph.lineBreakMode = .byWordWrapping
-        return [
-            .font: font,
-            .foregroundColor: color,
-            .paragraphStyle: paragraph,
-            // Centres the glyphs in the fixed line height, as React Native does.
-            .baselineOffset: (lineHeight - font.lineHeight) / 4,
-        ]
-    }
+// MARK: - Rounding
 
-    private func size(of text: NSAttributedString, width: CGFloat, lines: Int) -> CGSize {
-        guard text.length > 0, width > 0 else { return .zero }
-        let rect: CGRect
-        if lines == 1 {
-            rect = text.boundingRect(
-                with: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin],
-                context: nil
+extension MessageRowLayout {
+    /// Rounds the boxes for a row whose unrounded top sits `offset` below the
+    /// rounded top it is drawn at, as Yoga's roundLayoutResultsToPixelGrid
+    /// does: each position is rounded relative to its parent (down, for text),
+    /// and each size from its unrounded absolute edges.
+    func drawItems(offset: CGFloat, scale: CGFloat) -> [RowDrawItem] {
+        var items: [RowDrawItem] = []
+        let origin = CGPoint(x: PixelGrid.round(root.x, scale: scale, text: false), y: 0)
+        for child in root.children {
+            emit(
+                child,
+                parentUnrounded: CGPoint(x: root.x, y: offset),
+                parentRounded: origin,
+                clip: nil,
+                scale: scale,
+                into: &items
             )
-            return CGSize(width: min(ceilToPixel(rect.width), width), height: ceilToPixel(rect.height))
         }
-        rect = text.boundingRect(
-            with: CGSize(width: width, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin],
-            context: nil
+        return items
+    }
+
+    private func emit(
+        _ node: RowNode,
+        parentUnrounded: CGPoint,
+        parentRounded: CGPoint,
+        clip: CGRect?,
+        scale: CGFloat,
+        into items: inout [RowDrawItem]
+    ) {
+        let text = node.isText
+        let unrounded = CGPoint(x: parentUnrounded.x + node.x, y: parentUnrounded.y + node.y)
+        let origin = CGPoint(
+            x: parentRounded.x + PixelGrid.round(node.x, scale: scale, text: text),
+            y: parentRounded.y + PixelGrid.round(node.y, scale: scale, text: text)
         )
-        return CGSize(width: ceilToPixel(rect.width), height: ceilToPixel(rect.height))
-    }
-
-    private func ceilToPixel(_ value: CGFloat) -> CGFloat {
-        ceil(value * scale) / scale
-    }
-
-    private func snap(_ value: CGFloat) -> CGFloat {
-        (value * scale).rounded() / scale
+        let size = CGSize(
+            width: PixelGrid.roundSize(start: unrounded.x, length: node.width, scale: scale, text: text),
+            height: PixelGrid.roundSize(start: unrounded.y, length: node.height, scale: scale, text: text)
+        )
+        let frame = CGRect(origin: origin, size: size)
+        var childClip = clip
+        switch node.content {
+        case .none:
+            break
+        case let .box(_, _, _, borderWidth, clips):
+            items.append(RowDrawItem(frame: frame, content: node.content, clip: clip))
+            if clips {
+                childClip = frame.insetBy(dx: borderWidth, dy: borderWidth)
+            }
+        default:
+            items.append(RowDrawItem(frame: frame, content: node.content, clip: clip))
+        }
+        for child in node.children {
+            emit(child, parentUnrounded: unrounded, parentRounded: origin, clip: childClip, scale: scale, into: &items)
+        }
     }
 }
 
+enum PixelGrid {
+    /// Yoga's roundValueToPixelGrid.
+    static func round(_ value: CGFloat, scale: CGFloat, forceCeil: Bool = false, forceFloor: Bool = false) -> CGFloat {
+        var scaled = Double(value * scale)
+        var fraction = scaled.truncatingRemainder(dividingBy: 1)
+        if fraction < 0 { fraction += 1 }
+        if abs(fraction) < 0.0001 {
+            scaled -= fraction
+        } else if abs(fraction - 1) < 0.0001 {
+            scaled = scaled - fraction + 1
+        } else if forceCeil {
+            scaled = scaled - fraction + 1
+        } else if forceFloor {
+            scaled -= fraction
+        } else {
+            scaled = scaled - fraction + (fraction > 0.5 || abs(fraction - 0.5) < 0.0001 ? 1 : 0)
+        }
+        return CGFloat(scaled) / scale
+    }
+
+    /// Positions: text rounds down, everything else to the nearest pixel.
+    static func round(_ value: CGFloat, scale: CGFloat, text: Bool) -> CGFloat {
+        round(value, scale: scale, forceFloor: text)
+    }
+
+    /// Sizes, from the unrounded absolute edges, as Yoga sets them.
+    static func roundSize(start: CGFloat, length: CGFloat, scale: CGFloat, text: Bool) -> CGFloat {
+        let scaledLength = Double(length * scale)
+        let fractional = abs(scaledLength.rounded() - scaledLength) >= 0.0001
+        let end = round(start + length, scale: scale, forceCeil: text && fractional, forceFloor: text && !fractional)
+        return end - round(start, scale: scale, forceFloor: text)
+    }
+}
+
+// MARK: - Drawing
+
 /// Draws a row's items. One draw call per row keeps scrolling cheap.
 final class MessageRowView: UIView {
-    var rowLayout: MessageRowLayout? {
+    var items: [RowDrawItem] = [] {
         didSet { setNeedsDisplay() }
     }
+
+    weak var avatars: MessageAvatarStore?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -261,25 +774,133 @@ final class MessageRowView: UIView {
     }
 
     override func draw(_ rect: CGRect) {
-        guard let rowLayout, let context = UIGraphicsGetCurrentContext() else { return }
-        for item in rowLayout.items {
-            switch item {
-            case let .box(frame, fill, stroke, radius):
-                guard frame.intersects(rect) else { continue }
-                let path = UIBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), cornerRadius: radius)
-                if let fill {
-                    context.setFillColor(fill.cgColor)
-                    path.fill()
-                }
-                if let stroke {
-                    context.setStrokeColor(stroke.cgColor)
-                    path.lineWidth = 1
-                    path.stroke()
-                }
-            case let .text(text, frame):
-                guard frame.intersects(rect) else { continue }
-                text.draw(with: frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        for item in items {
+            guard item.frame.intersects(rect) else { continue }
+            context.saveGState()
+            if let clip = item.clip {
+                context.clip(to: clip)
             }
+            draw(item, in: context)
+            context.restoreGState()
         }
     }
+
+    private func draw(_ item: RowDrawItem, in context: CGContext) {
+        let frame = item.frame
+        switch item.content {
+        case .none:
+            break
+        case let .text(text, inset):
+            text.draw(at: CGPoint(x: frame.minX + inset.x, y: frame.minY + inset.y))
+        case let .box(fill, radius, border, borderWidth, _):
+            // As a CALayer draws its background and border inside its bounds.
+            if let fill {
+                context.addPath(circularRoundedRect(frame, radius: radius))
+                context.setFillColor(fill.cgColor)
+                context.fillPath()
+            }
+            if let border, borderWidth > 0 {
+                let inset = frame.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
+                context.addPath(circularRoundedRect(inset, radius: max(0, radius - borderWidth / 2)))
+                context.setLineWidth(borderWidth)
+                context.setStrokeColor(border.cgColor)
+                context.strokePath()
+            }
+        case let .bottomBorder(color):
+            context.setFillColor(color.cgColor)
+            context.fill(CGRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1))
+        case let .avatar(authorId, radius, small):
+            guard let look = avatars?.look(for: authorId, small: small) else { break }
+            drawAvatar(look, in: frame, radius: radius, context: context)
+        case let .ring(color, width, radius):
+            let inset = frame.insetBy(dx: width / 2, dy: width / 2)
+            context.addPath(circularRoundedRect(inset, radius: max(0, radius - width / 2)))
+            context.setLineWidth(width)
+            context.setStrokeColor(color.cgColor)
+            context.strokePath()
+        case let .icon(icon, color):
+            icon.draw(in: frame, color: color, context: context)
+        }
+    }
+
+    private func drawAvatar(_ look: MessageAvatarStore.Look, in frame: CGRect, radius: CGFloat, context: CGContext) {
+        context.addPath(circularRoundedRect(frame, radius: radius))
+        context.clip()
+        if let background = look.background {
+            context.setFillColor(background.cgColor)
+            context.fill(frame)
+        }
+        if let image = look.image {
+            // expo-image's `contentFit="cover"`.
+            let ratio = max(frame.width / image.size.width, frame.height / image.size.height)
+            let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
+            image.draw(in: CGRect(
+                x: frame.midX - size.width / 2,
+                y: frame.midY - size.height / 2,
+                width: size.width,
+                height: size.height
+            ))
+        } else if let sigil = look.sigil {
+            // Centred, as the avatar frame centres the sigil's view.
+            let scale = UIScreen.main.scale
+            sigil.draw(at: CGPoint(
+                x: frame.minX + PixelGrid.round((frame.width - sigil.size.width) / 2, scale: scale, text: false),
+                y: frame.minY + PixelGrid.round((frame.height - sigil.size.height) / 2, scale: scale, text: false)
+            ))
+        }
+    }
+}
+
+/// Icons from packages/ui/src/assets/icons, drawn from their 24×24 SVGs with
+/// the stroke colour Icon gives them.
+enum MessageIcon {
+    case placeholder
+    case chevronRight
+    case redo
+
+    func draw(in frame: CGRect, color: UIColor, context: CGContext) {
+        let unit = frame.width / 24
+        let point = { (x: CGFloat, y: CGFloat) in CGPoint(x: frame.minX + x * unit, y: frame.minY + y * unit) }
+        let path = CGMutablePath()
+        switch self {
+        case .placeholder:
+            path.addPath(circularRoundedRect(
+                CGRect(x: frame.minX + 2.8 * unit, y: frame.minY + 2.8 * unit, width: 18.4 * unit, height: 18.4 * unit),
+                radius: 3.2 * unit
+            ))
+            for corner in [(16.0, 8.0), (8.0, 8.0), (8.0, 16.0), (16.0, 16.0)] {
+                path.move(to: point(12, 12))
+                path.addLine(to: point(corner.0, corner.1))
+            }
+        case .chevronRight:
+            path.move(to: point(9, 5))
+            path.addLine(to: point(16, 12))
+            path.addLine(to: point(9, 19))
+        case .redo:
+            path.move(to: point(20, 10))
+            path.addLine(to: point(15, 5))
+            path.move(to: point(20, 10))
+            path.addLine(to: point(15, 15))
+            path.move(to: point(20, 10))
+            path.addLine(to: point(8.5, 10))
+            path.addCurve(to: point(4, 14.5), control1: point(6.01472, 10), control2: point(4, 12.0147))
+            path.addCurve(to: point(8.5, 19), control1: point(4, 16.9853), control2: point(6.01472, 19))
+            path.addLine(to: point(10.5, 19))
+        }
+        context.addPath(path)
+        context.setStrokeColor(color.cgColor)
+        context.setLineWidth(1.6 * unit)
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        context.strokePath()
+    }
+}
+
+/// A rectangle with circular corners, as a CALayer's default `cornerCurve`
+/// and SVG's `rx` draw them, with the radius clamped to half the shorter side.
+/// (UIBezierPath's rounded rectangles use continuous corners instead.)
+func circularRoundedRect(_ rect: CGRect, radius: CGFloat) -> CGPath {
+    let radius = max(0, min(radius, rect.width / 2, rect.height / 2))
+    return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
 }

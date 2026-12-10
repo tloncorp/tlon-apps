@@ -19,6 +19,15 @@ public class TlonMessageListModule: Module {
                 view.setRowsJson(json)
             }
 
+            Prop("avatarsJson") { (view, json: String) in
+                view.setAvatarsJson(json)
+            }
+
+            // The type ramp and tokens, from the design system.
+            Prop("styleJson") { (view, json: String) in
+                view.setStyleJson(json)
+            }
+
             Prop("theme") { (view, theme: MessageListThemeRecord) in
                 view.theme = MessageListTheme(theme)
             }
@@ -66,13 +75,14 @@ public class TlonMessageListModule: Module {
 
 struct MessageListThemeRecord: Record {
     @Field var background: UIColor? = nil
-    @Field var text: UIColor? = nil
-    @Field var secondaryText: UIColor? = nil
-    @Field var border: UIColor? = nil
-    @Field var positive: UIColor? = nil
-    @Field var positiveText: UIColor? = nil
-    @Field var link: UIColor? = nil
     @Field var secondaryBackground: UIColor? = nil
+    @Field var primaryText: UIColor? = nil
+    @Field var secondaryText: UIColor? = nil
+    @Field var tertiaryText: UIColor? = nil
+    @Field var border: UIColor? = nil
+    @Field var positiveActionText: UIColor? = nil
+    @Field var positiveBackground: UIColor? = nil
+    @Field var negativeActionText: UIColor? = nil
 }
 
 struct MessageListAnchorRecord: Record {
