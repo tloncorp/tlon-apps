@@ -348,11 +348,10 @@ export function ProjectPanel({
   );
 
   return (
-    <YStack flex={1} paddingTop={Math.max(insets.top - 4, 16)}>
+    <YStack flex={1} paddingTop={Math.max(insets.top, 16) + 16}>
       <XStack
         paddingHorizontal={PANEL_EDGE}
-        paddingTop="$xs"
-        paddingBottom="$l"
+        paddingBottom="$xl"
         alignItems="center"
         gap={10}
       >
@@ -525,7 +524,7 @@ function BotRow({
     // channel.
     <YStack
       marginHorizontal={ROW_EDGE}
-      marginBottom="$m"
+      marginBottom="$l"
       borderWidth={1}
       borderColor="$border"
       borderRadius={BOT_CARD_RADIUS}
