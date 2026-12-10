@@ -6176,12 +6176,18 @@
         :*  %pass  `wire`[%tool-2 `@ta`sid (scot %ud next-req.session) `@ta`id.call ~]
             %arvo  %i  %request  p.request  [0 0]
         ==
+      ?:  |(=('http_fetch' name.call) =('curl' name.call))
+        ::  A fake ship skips the destination checks.
+        =/  fake  .^(? %j /(scot %p our.bowl)/fake/(scot %da now.bowl))
+        =/  built=(each card @t)
+          ?:  =('curl' name.call)  (request-card:curl:ht fake sid next-req.session call)
+          (fetch-card:effects fake sid next-req.session call)
+        ?:  ?=(%| -.built)  (complete p.built)
+        (defer ~[p.built])
       ::  The outer unit identifies an asynchronous tool. The inner unit
       ::  distinguishes a valid request card from invalid arguments.
       ::
       =/  async=(unit (unit card))
-        ?:  =('http_fetch' name.call)  `(fetch-card:effects sid next-req.session call)
-        ?:  =('curl' name.call)  `(request-card:curl:ht sid next-req.session call)
         ?:  |(=('list_mcp_tools' name.call) =('call_mcp_tool' name.call))
           `(mcp-card:effects sid next-req.session call tools.config.view)
         ?:  =('run_subagent' name.call)  `(spawn-card:effects sid next-req.session call)

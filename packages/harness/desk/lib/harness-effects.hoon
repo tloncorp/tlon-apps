@@ -6,7 +6,7 @@
 /-  h=harness
 /+  ht=harness-tools, local-mcp=harness-local-mcp,
     calculator=harness-calculate, mcp=harness-mcp, pages=harness-pages,
-    tz=harness-timezone
+    tz=harness-timezone, destination=harness-destination
 |_  [=bowl:gall mcp-servers=(map mcp-server-id:h mcp-server:h)]
 +$  card  card:agent:gall
 ::  +rehearse-poke: a rehearse_skill tool call becomes a poke to ourselves
@@ -255,31 +255,36 @@
   :*  %pass  `wire`[%tool-2 `@ta`sid (scot %ud generation) `@ta`id.call ~]
       %arvo  %i  %request  request  *outbound-config:iris
   ==
-::  +fetch-card: an http_fetch tool call becomes an iris request
+::  +fetch-card: an http_fetch tool call becomes an iris request, or the
+::  error it completes with. A fake ship skips the destination checks.
 ::
 ++  fetch-card
-  |=  [sid=session-id:h generation=@ud call=tool-call:h]
-  ^-  (unit card)
+  |=  [fake=? sid=session-id:h generation=@ud call=tool-call:h]
+  ^-  (each card @t)
+  =/  bad  |+'error: bad tool arguments'
   =/  parsed  (de:json:html args.call)
-  ?~  parsed  ~
-  ?.  ?=([%o *] u.parsed)  ~
+  ?~  parsed  bad
+  ?.  ?=([%o *] u.parsed)  bad
   =/  url  (~(get by p.u.parsed) 'url')
-  ?.  ?=([~ %s *] url)  ~
+  ?.  ?=([~ %s *] url)  bad
   ?.  ?&  (lte (met 3 p.u.url) 8.192)
           |(=('http://' (end [3 7] p.u.url)) =('https://' (end [3 8] p.u.url)))
       ==
-    ~
+    bad
   =/  forbidden
     %+  lien  (trip p.u.url)
     |=  char=@t
-    |((lte char 32) (gte char 127) =(char '#') =(char '@') =(char 92))
-  ?:  forbidden  ~
-  ?~  (de-purl:html p.u.url)  ~
+    |((lte char 32) (gte char 127) =(char '#') =(char 92))
+  ?:  forbidden  bad
+  =/  refused  (check:destination %http-fetch fake p.u.url)
+  ?^  refused  |+u.refused
+  ?:  (lien (trip p.u.url) |=(char=@t =(char '@')))  bad
+  ?~  (de-purl:html p.u.url)  bad
   =/  method  (~(get by p.u.parsed) 'method')
-  ?:  &(?=(^ method) !=([%s 'GET'] u.method))  ~
-  ?:  (~(has by p.u.parsed) 'body')  ~
+  ?:  &(?=(^ method) !=([%s 'GET'] u.method))  bad
+  ?:  (~(has by p.u.parsed) 'body')  bad
   =/  =request:http  [%'GET' p.u.url ~ ~]
-  :-  ~
+  :-  %&
   :*  %pass  `wire`[%tool-2 `@ta`sid (scot %ud generation) `@ta`id.call ~]
       %arvo  %i  %request  request  [0 0]
   ==
