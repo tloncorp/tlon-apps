@@ -1,4 +1,4 @@
-import type { Link as MarkdownLink } from 'mdast';
+import type { Link as MarkdownLink, Nodes, Parent } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { toMarkdown } from 'mdast-util-to-markdown';
 import isURL from 'validator/lib/isURL.js';
@@ -24,7 +24,6 @@ import {
   pathToCite,
 } from '../urbit';
 import { A2UI } from './a2ui';
-import { visitAll } from './markdown/astUtils';
 import {
   PostBlobDataEntryBrowserWalletSchema,
   PostBlobDataEntryBrowserSessionSchema,
@@ -192,28 +191,53 @@ interface Line {
 export function findChatInputLinks(text: string): InlineRange[] {
   if (!text.includes('](')) return [];
   const links: InlineRange[] = [];
-  visitAll<MarkdownLink>(fromMarkdown(text), 'link', (link) => {
-    if (
-      !link.position ||
-      !link.children.every((child) => child.type === 'text')
-    )
+  // Emphasis wrapping only the link joins its range, so the delimiters are
+  // not left behind as standalone words for processLine to misread.
+  const walk = (
+    node: Nodes,
+    outer?: Nodes,
+    marks: NonNullable<JSONContent['marks']> = []
+  ) => {
+    if (node.type === 'link') {
+      const link = node as MarkdownLink;
+      const range = (outer ?? link).position;
+      if (
+        !range ||
+        text[link.position!.start.offset!] !== '[' ||
+        !/^(https?:\/\/|mailto:)/i.test(link.url) ||
+        !link.children.every((child) => child.type === 'text')
+      )
+        return;
+      links.push({
+        start: range.start.offset!,
+        end: range.end.offset!,
+        node: {
+          type: 'text',
+          text: link.children
+            .map((child) => (child.type === 'text' ? child.value : ''))
+            .join(''),
+          marks: [...marks, { type: 'link', attrs: { href: link.url } }],
+        },
+      });
       return;
-    const start = link.position.start.offset!;
-    const end = link.position.end.offset!;
-    if (text[start] !== '[' || !/^(https?:\/\/|mailto:)/i.test(link.url))
-      return;
-    links.push({
-      start,
-      end,
-      node: {
-        type: 'text',
-        text: link.children
-          .map((child) => (child.type === 'text' ? child.value : ''))
-          .join(''),
-        marks: [{ type: 'link', attrs: { href: link.url } }],
-      },
-    });
-  });
+    }
+    if (!('children' in node)) return;
+    const children = (node as Parent).children as Nodes[];
+    const mark =
+      node.type === 'strong'
+        ? 'bold'
+        : node.type === 'emphasis'
+          ? 'italics'
+          : null;
+    for (const child of children) {
+      if (mark && children.length === 1) {
+        walk(child, outer ?? node, [...marks, { type: mark }]);
+      } else {
+        walk(child);
+      }
+    }
+  };
+  walk(fromMarkdown(text));
   return links;
 }
 
@@ -282,7 +306,16 @@ const processLine = (line: Line): JSONContent => {
   segments.forEach((node) => {
     const marks = [];
     if (node.type === 'inline') {
-      parsedContent.push(node.node);
+      // A link inside a longer bold or italic run keeps the active formatting.
+      const active = [
+        ...(isBolding ? [{ type: 'bold' }] : []),
+        ...(isItalicizing ? [{ type: 'italics' }] : []),
+      ];
+      parsedContent.push(
+        active.length && node.node.type === 'text'
+          ? { ...node.node, marks: [...active, ...(node.node.marks ?? [])] }
+          : node.node
+      );
       return;
     }
     let word = node.text;

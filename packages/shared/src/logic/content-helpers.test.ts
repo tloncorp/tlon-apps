@@ -470,3 +470,47 @@ test('editing the caption around a labeled link retains its destination', () => 
     textAndMentionsToContent(text + ' here', []).content?.[0].content
   ).toContainEqual(link);
 });
+
+test.each([
+  ['bold', '**'],
+  ['italics', '*'],
+])('editing around a %s labeled link keeps its formatting', (mark) => {
+  const href = 'https://example.com';
+  const { text } = contentToTextAndMentions({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: 'notes',
+            marks: [{ type: mark }, { type: 'link', attrs: { href } }],
+          },
+          { type: 'text', text: ' after' },
+        ],
+      },
+    ],
+  });
+  const content = textAndMentionsToContent(text, []).content?.[0].content;
+  expect(content?.find((node) => node.text === 'notes')?.marks).toEqual(
+    expect.arrayContaining([{ type: mark }, { type: 'link', attrs: { href } }])
+  );
+  expect(content?.find((node) => node.text?.includes('after'))?.marks).toBe(
+    undefined
+  );
+});
+
+test('a labeled link inside a longer bold run stays bold', () => {
+  const content = textAndMentionsToContent(
+    '**see [notes](https://example.com) now** later',
+    []
+  ).content?.[0].content;
+  expect(content?.find((node) => node.text === 'notes')?.marks).toEqual([
+    { type: 'bold' },
+    { type: 'link', attrs: { href: 'https://example.com' } },
+  ]);
+  expect(content?.find((node) => node.text?.includes('later'))?.marks).toBe(
+    undefined
+  );
+});
