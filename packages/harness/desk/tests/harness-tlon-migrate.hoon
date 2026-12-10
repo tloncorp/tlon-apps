@@ -68,7 +68,7 @@
         !>(policy.old)
       !>([enabled owner trusted response allowed channels]:policy.new)
       (expect-eq !>([~ ~]) !>([dm-grants channel-grants]:policy.new))
-      (expect-eq !>([& ~]) !>([owner-listen muted]:policy.new))
+      (expect-eq !>([& ~]) !>([owner-listen heard]:policy.new))
       (expect-eq !>(epoch.old) !>(epoch.new))
       (expect-eq !>(after.old) !>(after.new))
       (expect-eq !>(`(map @t lane:t)`(my ~[[dm-sid [dm-to 4 ~[%web]]]])) !>(lanes.new))
@@ -231,7 +231,7 @@
       (expect-eq !>(%10) !>(-.new))
       (expect-eq !>(~) !>(deferred.new))
       (expect-eq !>(*approvals:t) !>(approvals.new))
-      (expect-eq !>([& ~]) !>([owner-listen muted]:policy.new))
+      (expect-eq !>([& ~]) !>([owner-listen heard]:policy.new))
       =/  same  new(policy policy.six)
       (expect-eq !>(+.six) !>(+>+.same))
       (expect-eq !>(~) !>((dropped:migrate !>(six))))
@@ -349,11 +349,12 @@
       =/  [base=@uv now=@uv]  (token 'c0001')
       (expect-eq !>(base) !>(now))
   ==
-::  The upgrade to the owner-listen setting turns the switch on and mutes
-::  every channel whose own rule kept the owner rule out of it, %mentions or
-::  %off, and no other; everything else is kept.
+::  The upgrade to the owner-listen setting turns the switch on and stores
+::  the owner's choice of off for every channel whose own rule kept the
+::  owner rule out of it, %mentions or %off, and no other; everything else
+::  is kept.
 ::
-++  test-version-nine-mutes-the-channels-its-rules-kept-the-owner-out-of
+++  test-version-nine-turns-owner-listen-off-where-its-rules-kept-the-owner-out
   =/  old  *state-9:migrate
   =.  channels.policy.old
     %-  my
@@ -367,8 +368,9 @@
   ;:  weld
       (expect-eq !>(%10) !>(-.new))
       (expect !>(owner-listen.policy.new))
-      %+  expect-eq  !>((silt `(list [?(%chat %diary %heap) @p @tas])`~[[%chat ~lux %quiet] [%chat ~lux %closed]]))
-      !>(muted.policy.new)
+      %+  expect-eq
+        !>((my `(list [p=[?(%chat %diary %heap) @p @tas] q=?])`~[[[%chat ~lux %quiet] |] [[%chat ~lux %closed] |]]))
+      !>(heard.policy.new)
       (expect-eq !>(channels.policy.old) !>(channels.policy.new))
       =/  same  new(policy policy.old)
       (expect-eq !>(+.old) !>(+.same))
@@ -379,7 +381,7 @@
 ::  bot hosts, as it did before: a %mentions or %off rule kept the owner out,
 ::  so there the owner needs a mention, which an %off channel now answers;
 ::  an %all rule or none hears the owner unmentioned. A rule written later
-::  mutes nothing.
+::  turns nothing off.
 ::
 ++  test-after-the-upgrade-the-owner-is-heard-where-it-was
   =/  old  *state-9:migrate

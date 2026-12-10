@@ -952,12 +952,16 @@
     (ex-equal !>((requests caz)) !>(`(list action:c)`~[(brief-add 0v9 owner-dm)]))
   ;<  caz=(list card)  bind:m  (head-result 0v9 [%& ~])
   (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[[0v9 %created '0v9']]))
-::  A channel the bot cannot post in is not opened; the create says why.
+::  A channel the bot cannot post in, or whose replies are off where
+::  neither the bot nor an owner hosts it and owner-listen is not on there,
+::  is not opened; the create says why.
 ::
 ++  test-a-create-for-a-channel-the-bot-cannot-post-in-is-invalid-and-opens-nothing
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
+  =/  closed  unopened
+  =.  channels.policy.closed  (my ~[[[%chat ~bus %general] [%off |]]])
   =/  refused
     |=  [to=@t message=tape]
     =/  m  (mare ,~)
@@ -972,17 +976,35 @@
     %+  refused  'chat/~bus/general'
     "the bot cannot post in chat/~bus/general; add it to the channel with permission to write"
   ;<  =vase  bind:m  get-save
-  (ex-equal !>(identities:!<(state-10:t vase)) !>(~))
-::  An %off channel still answers the owner, a schedule's run included, so
-::  a create there opens it as in any other channel, also where a third
-::  ship hosts it.
+  ;<  ~  bind:m  (ex-equal !>(identities:!<(state-10:t vase)) !>(~))
+  ;<  *  bind:m  (boot-from closed & &)
+  %+  refused  'chat/~bus/general'
+  "the bot's replies are off in chat/~bus/general; turn them on in its Tlon settings"
+::  An %off channel the bot hosts still answers the owner, a schedule's run
+::  included, so a create there opens it as in any other channel.
 ::
-++  test-a-create-for-an-off-channel-opens-it
+++  test-a-create-for-an-off-channel-the-bot-hosts-opens-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  off  unopened
+  =.  channels.policy.off  (my ~[[[%chat ~zod %general] [%off |]]])
+  ;<  *  bind:m  (boot-from off & &)
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 (brief 'chat/~zod/general'))
+  ;<  ~  bind:m  (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~))
+  =/  created  (head-acts caz)
+  ?>  ?=([[%new-with-suffix *] ~] created)
+  (ex-equal !>(sid.i.created) !>((sid-of hosted)))
+::  An %off channel another ship hosts answers the owner, a schedule's run
+::  included, while owner-listen is on there, so a create there opens it.
+::
+++  test-a-create-for-an-off-channel-the-owner-hears-opens-it
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  off  unopened
   =.  channels.policy.off  (my ~[[[%chat ~bus %general] [%off |]]])
+  =.  heard.policy.off  (my ~[[[%chat ~bus %general] &]])
   ;<  *  bind:m  (boot-from off & &)
   ;<  ~  bind:m  (set-scry-gate (member-of ~2026.1.1 `[| ~]))
   ;<  caz=(list card)  bind:m  (dispatch 0v9 (brief 'chat/~bus/general'))

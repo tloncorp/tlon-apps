@@ -516,9 +516,10 @@
   !>  ?&  =(~ (normalize:p ~lux ~2026.9.4 policy evt))
           ?=(^ (normalize:p ~lux ~2026.9.4 policy evt(mention &)))
       ==
-::  The owner (~zod) is heard without a mention in a channel, the bot being
-::  ~lux, while owner-listen is on and the channel is not muted, and the
-::  post is within ten minutes of the bot's clock.
+::  The owner (~zod) is heard without a mention in a channel the bot (~lux)
+::  or the owner hosts, while owner-listen is on and the owner has not
+::  chosen it off there, and the post is within ten minutes of the bot's
+::  clock.
 ::
 ++  heard
   |=  [cfg=policy:t now=@da event=incoming-event:v8:a]
@@ -585,7 +586,7 @@
         !>('~zod: listen\0a[Voice memo (12s) - https://a.example/m.m4a]')
       !>(text.input.heard)
   ==
-++  test-owner-unmentioned-in-a-channel-is-admitted
+++  test-owner-unmentioned-in-an-owner-hosted-channel-is-admitted
   =/  plain  (heard policy ~2026.9.4 (said ~zod ~zod |))
   =/  mentioned  (heard policy ~2026.9.4 (said ~zod ~zod &))
   ?~  plain  (expect !>(|))
@@ -655,7 +656,22 @@
       (expect !>(!owner-only.u.alone))
       (expect !>(!(unaddressed:hd event.input.u.alone)))
   ==
-++  test-a-rule-no-longer-mutes-the-owner
+++  test-owner-unmentioned-in-a-bot-hosted-channel-is-admitted
+  (expect !>(?=(^ (heard policy ~2026.9.4 (said ~lux ~zod |)))))
+++  test-owner-unmentioned-in-a-channel-another-ship-hosts-is-dropped
+  (expect !>(?=(~ (heard policy ~2026.9.4 (said ~nec ~zod |)))))
+::  The owner's choice of on hears the owner unmentioned in a channel
+::  another ship hosts, and only while the switch is on.
+::
+++  test-choosing-owner-listen-on-hears-the-owner-where-another-ship-hosts
+  =/  policy  policy
+  =/  cfg  policy(heard (my ~[[[%chat ~nec %test] &]]))
+  ;:  weld
+      (expect !>(?=([~ * %.y] (heard cfg ~2026.9.4 (said ~nec ~zod |)))))
+      (expect !>(?=(~ (heard cfg(owner-listen |) ~2026.9.4 (said ~nec ~zod |)))))
+      (expect !>(?=(~ (heard cfg ~2026.9.4 (said ~nec ~bud |)))))
+  ==
+++  test-a-rule-does-not-make-the-owner-need-a-mention
   =/  policy  policy
   =/  cfg  policy(channels (my ~[[[%chat ~zod %test] [%mentions |]]]))
   =/  plain  (heard cfg ~2026.9.4 (said ~zod ~zod |))
@@ -664,9 +680,9 @@
       (expect !>(owner-only.u.plain))
       (expect !>(?=([~ * %.n] (heard cfg ~2026.9.4 (said ~zod ~zod &)))))
   ==
-++  test-muting-a-channel-makes-the-owner-need-a-mention-there
+++  test-choosing-owner-listen-off-makes-the-owner-need-a-mention-there
   =/  policy  policy
-  =/  cfg  policy(muted (silt ~[[%chat ~zod %test]]))
+  =/  cfg  policy(heard (my ~[[[%chat ~zod %test] |]]))
   ;:  weld
       (expect !>(?=(~ (heard cfg ~2026.9.4 (said ~zod ~zod |)))))
       (expect !>(?=([~ * %.n] (heard cfg ~2026.9.4 (said ~zod ~zod &)))))
@@ -683,12 +699,14 @@
       (expect !>(?=([~ * %.n] (heard cfg ~2026.9.4 (dm ~zod)))))
   ==
 ::  An %off channel, by its own rule or the default, answers the owner and
-::  nobody else, whoever hosts it: the owner is heard unmentioned as the
-::  switch and the mute say, and its mention is answered even where muted.
-::  ~nec is trusted, ~bus allowed and ~dev granted the channel. Being alone
-::  with the bot there addresses nobody.
+::  nobody else where the bot or the owner hosts it: the owner is heard
+::  unmentioned as owner-listen says there, and its mention is answered
+::  even where it is off. ~nec is trusted, ~bus allowed and ~dev granted the
+::  channel. One hosted by another ship stays off for the owner too unless
+::  owner-listen is on there, and being alone with the bot there addresses
+::  nobody.
 ::
-++  test-an-off-channel-hears-only-the-owner
+++  test-an-off-channel-hears-only-the-owner-where-hosted-or-owner-listen-is-on
   =/  policy  policy
   =/  ruled
     %=  policy
@@ -706,76 +724,88 @@
     ?&  ?=(~ (heard cfg ~2026.9.4 (said ~zod who |)))
         ?=(~ (heard cfg ~2026.9.4 (said ~zod who &)))
         ?=(~ (heard cfg ~2026.9.4 (said ~lux who &)))
+        ?=(~ (heard cfg ~2026.9.4 (said ~nec who &)))
     ==
   =/  owner
     |=  cfg=policy:t
     :~  (heard cfg ~2026.9.4 (said ~zod ~zod |))
-        (heard cfg ~2026.9.4 (said ~nec ~zod |))
+        (heard cfg ~2026.9.4 (said ~lux ~zod |))
         (heard cfg ~2026.9.4 (said ~zod ~zod &))
         (heard cfg ~2026.9.4 (said ~nec ~zod &))
     ==
   =/  admitted
     |=  found=(list (unit [input=input:t owner-only=?]))
     (turn found |=(one=(unit [input=input:t owner-only=?]) (bind one tail)))
-  =/  muted  ruled(muted (silt ~[[%chat ~zod %test]]))
+  =/  unheard  ruled(heard (my ~[[[%chat ~zod %test] |]]))
+  =/  chosen  ruled(heard (my ~[[[%chat ~nec %test] &]]))
   ;:  weld
-      (expect-eq !>(~[`& `& `| `|]) !>((admitted (owner ruled))))
-      (expect-eq !>(~[`& `& `| `|]) !>((admitted (owner inherited))))
-      (expect-eq !>(~[~ `& `| `|]) !>((admitted (owner muted))))
-      (expect-eq !>(~[~ ~ `| `|]) !>((admitted (owner ruled(owner-listen |)))))
+      (expect-eq !>(~[`& `& `| ~]) !>((admitted (owner ruled))))
+      (expect-eq !>(~[`& `& `| ~]) !>((admitted (owner inherited))))
+      (expect-eq !>(~[~ `& `| ~]) !>((admitted (owner unheard))))
+      (expect-eq !>(~[~ ~ `| ~]) !>((admitted (owner ruled(owner-listen |)))))
+      (expect-eq !>(~[`& `& `| `|]) !>((admitted (owner chosen))))
+      (expect-eq !>(~[~ ~ `| ~]) !>((admitted (owner chosen(owner-listen |)))))
       (expect !>((silent ruled)))
       (expect !>((silent inherited)))
+      (expect !>((silent chosen)))
       %-  expect  !>
       ?=  [~ * %.y]
       (normalize-heard:p ~lux ~2026.9.4 ruled (said ~zod ~zod |) owns pair |=(* `@t`''))
       %-  expect  !>
       ?=  ~
-      (normalize-heard:p ~lux ~2026.9.4 muted (said ~zod ~zod |) owns pair |=(* `@t`''))
+      (normalize-heard:p ~lux ~2026.9.4 unheard (said ~zod ~zod |) owns pair |=(* `@t`''))
   ==
 ::  The owner's recent post in a channel .host hosts, under .response as
-::  the channel's own rule (open to everyone or not) or as the default.
+::  the channel's own rule (open to everyone or not) or as the default, with
+::  the owner's .choice of owner-listen there, if any.
 ::
 ++  owner-row
   |=  $:  =response:t  mode=?(%rule %open-rule %default)
-          host=@p  switch=?  mute=?  mention=?
+          host=@p  switch=?  choice=(unit ?)  mention=?
       ==
   ^-  (unit ?)
   =/  =nest:dv  [%chat host %test]
   =/  cfg=policy:t  policy
   =.  owner-listen.cfg  switch
-  =?  muted.cfg  mute  (silt ~[nest])
+  =?  heard.cfg  ?=(^ choice)  (my ~[[nest u.choice]])
   =?  response.cfg  ?=(%default mode)  response
   =?  channels.cfg  !?=(%default mode)  (my ~[[nest [response ?=(%open-rule mode)]]])
   (bind (heard cfg ~2026.9.4 (said host ~zod mention)) tail)
 ::  Whether the owner's recent post is heard, and if so whether only the
-::  owner rule admitted it, for each response, host, switch, mute and
+::  owner rule admitted it, for each response, host, switch, choice and
 ::  mention. A row is ~ when the post is dropped, else the owner-only flag.
-::  The rows run host (the owner, then a third ship, which change nothing),
-::  switch (on, off), mute (no, yes), mention (no, yes). Each response is tried as the
-::  channel's own rule, open to everyone or not, and as the default.
+::  The rows run host (the owner, then a third ship), switch (on, off),
+::  choice (none, on, off), mention (no, yes). Each response is tried as
+::  the channel's own rule, open to everyone or not, and as the default.
 ::
 ++  test-owner-admission-truth-table
-  =/  combos=(list [host=@p switch=? mute=? mention=?])
-    :~  [~zod & | |]  [~zod & | &]  [~zod & & |]  [~zod & & &]
-        [~zod | | |]  [~zod | | &]  [~zod | & |]  [~zod | & &]
-        [~nec & | |]  [~nec & | &]  [~nec & & |]  [~nec & & &]
-        [~nec | | |]  [~nec | | &]  [~nec | & |]  [~nec | & &]
+  =/  combos=(list [host=@p switch=? choice=(unit ?) mention=?])
+    :~  [~zod & ~ |]  [~zod & ~ &]  [~zod & `& |]  [~zod & `& &]  [~zod & `| |]  [~zod & `| &]
+        [~zod | ~ |]  [~zod | ~ &]  [~zod | `& |]  [~zod | `& &]  [~zod | `| |]  [~zod | `| &]
+        [~nec & ~ |]  [~nec & ~ &]  [~nec & `& |]  [~nec & `& &]  [~nec & `| |]  [~nec & `| &]
+        [~nec | ~ |]  [~nec | ~ &]  [~nec | `& |]  [~nec | `& &]  [~nec | `| |]  [~nec | `| &]
     ==
   =/  rows
     |=  [=response:t mode=?(%rule %open-rule %default)]
     ^-  (list (unit ?))
     %+  turn  combos
-    |=  [host=@p switch=? mute=? mention=?]
-    (owner-row response mode host switch mute mention)
-  =/  all=(list (unit ?))
-    :~  `|  `|  `|  `|  `|  `|  `|  `|
-        `|  `|  `|  `|  `|  `|  `|  `|
-    ==
+    |=  [host=@p switch=? choice=(unit ?) mention=?]
+    (owner-row response mode host switch choice mention)
+  =/  all=(list (unit ?))  (reap 24 `(unit ?)``|)
   =/  mentions=(list (unit ?))
-    :~  `&  `|  ~  `|  ~  `|  ~  `|
-        `&  `|  ~  `|  ~  `|  ~  `|
+    :~  `&  `|  `&  `|  ~  `|
+        ~  `|  ~  `|  ~  `|
+        ~  `|  `&  `|  ~  `|
+        ~  `|  ~  `|  ~  `|
     ==
-  =/  off  mentions
+  ::  A third ship's %off channel answers the owner only where the owner
+  ::  chose owner-listen on there, and only while the switch is on.
+  =/  off=(list (unit ?))
+    :~  `&  `|  `&  `|  ~  `|
+        ~  `|  ~  `|  ~  `|
+        ~  ~  `&  `|  ~  ~
+        ~  ~  ~  ~  ~  ~
+    ==
   %-  zing
   %+  turn  `(list ?(%rule %open-rule %default))`~[%rule %open-rule %default]
   |=  mode=?(%rule %open-rule %default)
@@ -785,15 +815,15 @@
       (expect-eq !>(off) !>((rows %off mode)))
   ==
 ::  Another ship needs a mention in a %mentions channel the owner hosts,
-::  whatever the switch and the mute: a trusted ship (~nec), an allowed one
+::  whatever owner-listen says: a trusted ship (~nec), an allowed one
 ::  (~bus) and one granted the channel (~dev).
 ::
-++  test-other-ships-need-a-mention-whatever-the-switch-and-mute
+++  test-other-ships-need-a-mention-whatever-owner-listen-says
   =/  policy  policy
   =/  nest=nest:dv  [%chat ~zod %test]
   =/  base  policy(allowed (silt ~[~bus]), channel-grants (my ~[[nest (silt ~[~dev])]]))
   %-  expect  !>
-  %+  levy  `(list policy:t)`~[base base(owner-listen |) base(muted (silt ~[nest]))]
+  %+  levy  `(list policy:t)`~[base base(owner-listen |) base(heard (my ~[[nest |]]))]
   |=  cfg=policy:t
   %+  levy  `(list @p)`~[~nec ~bus ~dev]
   |=  who=@p
@@ -801,8 +831,9 @@
       ?=([~ * %.n] (heard cfg ~2026.9.4 (said ~zod who &)))
   ==
 ::  A reply under the bot's own post is addressed wherever a mention is,
-::  a muted %off channel the owner hosts included. One under another ship's
-::  post is not: muted, it is dropped; unmuted, only the owner rule hears it.
+::  an %off channel the owner hosts with owner-listen off included. One
+::  under another ship's post is not: with owner-listen off it is dropped;
+::  on, only the owner rule hears it.
 ::
 ++  test-an-owner-reply-under-the-bots-post-is-addressed-and-under-anothers-is-not
   =/  policy  policy
@@ -814,13 +845,13 @@
         nest  [~zod %test]  ~[[%inline ~['hello']]]  |
     ==
   =/  off  policy(channels (my ~[[nest [%off |]]]))
-  =/  muted  off(muted (silt ~[nest]))
+  =/  unheard  off(heard (my ~[[nest |]]))
   ;:  weld
-      (expect !>(?=([~ * %.n] (heard muted ~2026.9.4 (under ~lux)))))
-      (expect !>(?=([~ * %.n] (heard muted(owner-listen |) ~2026.9.4 (under ~lux)))))
-      (expect !>(?=(~ (heard muted ~2026.9.4 (under ~nec)))))
+      (expect !>(?=([~ * %.n] (heard unheard ~2026.9.4 (under ~lux)))))
+      (expect !>(?=([~ * %.n] (heard unheard(owner-listen |) ~2026.9.4 (under ~lux)))))
+      (expect !>(?=(~ (heard unheard ~2026.9.4 (under ~nec)))))
       (expect !>(?=([~ * %.y] (heard off ~2026.9.4 (under ~nec)))))
-      (expect !>(?=(~ (heard policy(muted (silt ~[nest])) ~2026.9.4 (under ~nec)))))
+      (expect !>(?=(~ (heard policy(heard (my ~[[nest |]])) ~2026.9.4 (under ~nec)))))
   ==
 ::  The ten-minute window bounds what only the owner rule hears in an %off
 ::  channel as in a %mentions one; a mention of any age is not bounded.
@@ -839,7 +870,7 @@
           ?=([~ * %.n] (heard off ~2026.9.3 (said ~zod ~zod &)))
       ==
 ::  Alone with the bot in a group, the owner's recent chat post is
-::  addressed in a %mentions channel even muted or with the switch off; in
+::  addressed in a %mentions channel even with owner-listen off; in
 ::  an %off channel it is not, so there only the owner rule can hear it.
 ::
 ++  test-alone-with-the-bot-addresses-in-a-mentions-channel-and-not-in-an-off-one
@@ -853,22 +884,22 @@
   =/  ruled  policy(channels (my ~[[nest [%mentions |]]]))
   =/  off  policy(channels (my ~[[nest [%off |]]]))
   ;:  weld
-      (expect !>(?=([~ * %.n] (alone ruled(muted (silt ~[nest]))))))
+      (expect !>(?=([~ * %.n] (alone ruled(heard (my ~[[nest |]]))))))
       (expect !>(?=([~ * %.n] (alone ruled(owner-listen |)))))
-      (expect !>(?=([~ * %.n] (alone policy(muted (silt ~[nest]), response %mentions)))))
+      (expect !>(?=([~ * %.n] (alone policy(heard (my ~[[nest |]]), response %mentions)))))
       (expect !>(?=([~ * %.y] (alone off))))
-      (expect !>(?=(~ (alone off(muted (silt ~[nest]))))))
+      (expect !>(?=(~ (alone off(heard (my ~[[nest |]]))))))
       (expect !>(?=(~ (alone off(owner-listen |)))))
   ==
-++  test-the-owners-dm-is-answered-whatever-the-switch-and-mute
+++  test-the-owners-dm-is-answered-whatever-owner-listen-says
   =/  policy  policy
-  =/  cfg  policy(owner-listen |, muted (silt ~[[%chat ~zod %test]]), response %off)
+  =/  cfg  policy(owner-listen |, heard (my ~[[[%chat ~zod %test] |]]), response %off)
   %-  expect
   !>  ?&  ?=([~ * %.n] (heard cfg ~2026.9.4 (dm ~zod)))
-          ?=([~ * %.n] (heard policy(muted (silt ~[[%chat ~zod %test]])) ~2026.9.4 (dm ~zod)))
+          ?=([~ * %.n] (heard policy(heard (my ~[[[%chat ~zod %test] |]])) ~2026.9.4 (dm ~zod)))
       ==
 ::  A notebook or gallery the owner hosts hears the owner unmentioned as a
-::  chat channel does, by the switch and the mute.
+::  chat channel does, by the switch and the owner's choice.
 ::
 ++  test-the-owner-rule-applies-to-notebooks-and-galleries
   =/  policy  policy
@@ -880,7 +911,7 @@
       (expect !>(?=([~ * %.y] (in policy %diary))))
       (expect !>(?=([~ * %.y] (in policy %heap))))
       (expect !>(?=(~ (in policy(owner-listen |) %diary))))
-      (expect !>(?=(~ (in policy(muted (silt ~[[%heap ~zod %test]])) %heap))))
+      (expect !>(?=(~ (in policy(heard (my ~[[[%heap ~zod %test] |]])) %heap))))
   ==
 ++  test-the-owner-rule-does-not-pass-a-disabled-policy
   =/  policy  policy
@@ -1037,6 +1068,7 @@
           ?=(~ (reacting policy (on-channel %heap ~lux ~ ~zod)))
           ?=(~ (reacting policy (on-channel %chat ~lux ~ ~dev)))
           ?=(~ (reacting policy (on-dm [%ship ~dev] ~lux ~ ~dev)))
+          ?=(~ (reacting off (on-channel %chat ~lux ~ ~zod)))
           ::  The owner's DM, but ~nec's reaction: not its partner's.
           ?=(~ (reacting policy (on-dm [%ship ~zod] ~lux ~ ~nec)))
           ?=(^ (reacting policy (on-dm [%ship ~nec] ~lux ~ ~nec)))
@@ -1044,18 +1076,19 @@
           ?=(^ (reacting policy (on-channel %chat ~lux ~ [~zod `'Zod' ~])))
       ==
 ::  In an %off channel only an owner heard there without a mention is heard
-::  reacting. A mute or the switch off keeps the reaction out there; in a
-::  %mentions channel neither does.
+::  reacting: here ~nec, the owner, hosts .room. Owner-listen off there or
+::  the switch off keeps the reaction out; in a %mentions channel neither
+::  does.
 ::
 ++  test-an-owner-reaction-in-an-off-channel-is-heard-only-under-owner-listen
   =/  policy  policy
-  =/  off  policy(channels (my ~[[room [%off |]]]))
-  =/  event  (on-channel %chat ~lux ~ ~zod)
+  =/  off  policy(owner `~nec, channels (my ~[[room [%off |]]]))
+  =/  event  (on-channel %chat ~lux ~ ~nec)
   %-  expect
   !>  ?&  ?=(^ (reacting off event))
-          ?=(~ (reacting off(muted (silt ~[room])) event))
+          ?=(~ (reacting off(heard (my ~[[room |]])) event))
           ?=(~ (reacting off(owner-listen |) event))
-          ?=(^ (reacting off(channels ~, muted (silt ~[room])) event))
+          ?=(^ (reacting off(channels ~, heard (my ~[[room |]])) event))
       ==
 ++  test-a-reactions-text-is-no-command-and-forges-no-line
   =/  text
