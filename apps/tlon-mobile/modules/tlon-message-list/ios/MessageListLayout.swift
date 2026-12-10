@@ -146,6 +146,7 @@ final class MessageListCell: UICollectionViewCell {
         self.placeholder = placeholder
         rowView.backgroundColor = background
         rowView.avatars = avatars
+        rowView.images = images
         let items = layout.drawItems(offset: offset, scale: UIScreen.main.scale)
         rowView.items = items.filter { !$0.isImage }
         imageItems = items.filter(\.isImage)
@@ -170,7 +171,7 @@ final class MessageListCell: UICollectionViewCell {
             imageLayers.append(layer)
         }
         for (index, layer) in imageLayers.enumerated() {
-            guard index < imageItems.count, case let .image(src, radius) = imageItems[index].content else {
+            guard index < imageItems.count, case let .image(src, radius, cover, _) = imageItems[index].content else {
                 layer.isHidden = true
                 continue
             }
@@ -178,6 +179,7 @@ final class MessageListCell: UICollectionViewCell {
             layer.isHidden = false
             layer.frame = item.frame
             layer.cornerRadius = min(radius, item.frame.width / 2, item.frame.height / 2)
+            layer.contentsGravity = cover ? .resizeAspectFill : .resizeAspect
             if let image = images?.image(src) {
                 layer.contents = image.cgImage
                 layer.contentsScale = image.scale
@@ -193,7 +195,7 @@ final class MessageListCell: UICollectionViewCell {
 
 extension RowDrawItem {
     var isImage: Bool {
-        if case .image = content { return true }
+        if case let .image(_, _, _, inRow) = content { return !inRow }
         return false
     }
 }

@@ -12,12 +12,18 @@ final class RNText {
     private let layoutManager: NSLayoutManager
     private let container: NSTextContainer
 
-    init(_ text: NSAttributedString, maxWidth: CGFloat, maxLines: Int = 0, scale: CGFloat) {
+    init(
+        _ text: NSAttributedString,
+        maxWidth: CGFloat,
+        maxLines: Int = 0,
+        truncation: NSLineBreakMode = .byTruncatingTail,
+        scale: CGFloat
+    ) {
         let storage = NSTextStorage(attributedString: text)
         RNText.applyBaselineOffset(storage)
         let container = NSTextContainer(size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
-        container.lineBreakMode = maxLines > 0 ? .byTruncatingTail : .byClipping
+        container.lineBreakMode = maxLines > 0 ? truncation : .byClipping
         container.maximumNumberOfLines = maxLines
         let layoutManager = NSLayoutManager()
         layoutManager.usesFontLeading = false

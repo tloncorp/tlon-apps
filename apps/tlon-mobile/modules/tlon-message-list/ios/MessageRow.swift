@@ -66,6 +66,18 @@ struct MessageRow: Decodable {
         let src: String?
         let width: CGFloat?
         let height: CGFloat?
+        // Links.
+        let domain: String?
+        let valid: Bool?
+        let siteName: String?
+        let title: String?
+        let description: String?
+        let image: String?
+        // Files.
+        let name: String?
+        let size: String?
+        let ext: String?
+        let uploading: Bool?
     }
 
     let key: String
@@ -123,7 +135,9 @@ struct MessageListStyle: Decodable {
     }
 
     let body: TextStyle
+    let labelS: TextStyle
     let labelM: TextStyle
+    let labelXl: TextStyle
     let label2xl: TextStyle
     let monoM: TextStyle
     let emojiL: TextStyle
@@ -138,6 +152,8 @@ struct MessageListStyle: Decodable {
     let iconSize: CGFloat
     let refMaxWidth: CGFloat
     let imageMaxWindowHeightFraction: CGFloat
+    /// FilePreview's file icon.
+    let fileIconUri: String?
 }
 
 /// Colours named as in the Tamagui theme.

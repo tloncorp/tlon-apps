@@ -13,7 +13,9 @@ final class RowNode {
         case box(fill: UIColor?, radius: CGFloat, border: UIColor? = nil, borderWidth: CGFloat = 0, clips: Bool = false)
         case bottomBorder(UIColor)
         case avatar(authorId: String, radius: CGFloat, small: Bool = false)
-        case image(src: String, radius: CGFloat)
+        /// `inRow`: drawn with the row's text, for an image that text sits on.
+        /// Others are layers over the row, as expo-image shows them.
+        case image(src: String, radius: CGFloat, cover: Bool = false, inRow: Bool = false)
         /// A border drawn inside the frame, as a View's borderWidth is.
         case ring(UIColor, width: CGFloat, radius: CGFloat)
         case icon(MessageIcon, UIColor)
@@ -538,6 +540,10 @@ final class MessageRowMeasurer {
             )
         case "image":
             content = imageNode(block, columnWidth: innerWidth, style: style)
+        case "link":
+            content = linkCard(block, width: min(innerWidth, style.refMaxWidth), style: style)
+        case "file":
+            content = fileCard(block, width: min(innerWidth, style.refMaxWidth), style: style)
         case "code":
             content = codeBlock(block.runs ?? [], width: min(innerWidth, style.refMaxWidth), style: style)
         default:
@@ -692,6 +698,250 @@ final class MessageRowMeasurer {
             ),
             children: [header, body]
         )
+    }
+
+    /// Reference.Frame with its header: an icon and a title on the left, the
+    /// action arrow on the right, a border under it; then the body.
+    private func referenceFrame(
+        width: CGFloat,
+        icon: MessageIcon?,
+        title: String,
+        action: Bool,
+        style: MessageListStyle,
+        body: (_ innerWidth: CGFloat) -> RowNode
+    ) -> RowNode {
+        let space = style.space
+        let border: CGFloat = 1
+        let innerWidth = width - border * 2
+        let titleText = RNText(
+            NSAttributedString(string: title, attributes: style.labelM.attributes(color: theme.tertiaryText)),
+            maxWidth: innerWidth,
+            maxLines: 1,
+            scale: scale
+        )
+        let iconSize = style.iconSize
+        let titleHeight = max(icon == nil ? 0 : iconSize, trimmedHeight(titleText, style.labelM))
+        // ReferenceActionIcon: 15pt, with -1pt margins above and below.
+        let actionSize: CGFloat = 15
+        let contentHeight = max(titleHeight, action ? actionSize - 2 : 0)
+        var titleChildren: [RowNode] = []
+        var titleX: CGFloat = 0
+        if let icon {
+            titleChildren.append(RowNode(
+                y: (contentHeight - iconSize) / 2,
+                width: iconSize,
+                height: iconSize,
+                content: .icon(icon, theme.tertiaryText)
+            ))
+            titleX = iconSize + space.s
+        }
+        titleChildren.append(trimmed(
+            titleText,
+            style: style.labelM,
+            x: titleX,
+            y: (contentHeight - trimmedHeight(titleText, style.labelM)) / 2
+        ))
+        var headerChildren = [RowNode(
+            x: space.l,
+            y: space.l,
+            width: titleX + titleText.size.width,
+            height: contentHeight,
+            children: titleChildren
+        )]
+        if action {
+            headerChildren.append(RowNode(
+                x: innerWidth - space.l - actionSize,
+                y: space.l - 1,
+                width: actionSize,
+                height: actionSize,
+                content: .icon(.arrowRef, theme.tertiaryText)
+            ))
+        }
+        let headerHeight = space.l * 2 + contentHeight + border
+        let header = RowNode(
+            x: border,
+            y: border,
+            width: innerWidth,
+            height: headerHeight,
+            content: .bottomBorder(theme.border),
+            children: headerChildren
+        )
+        let bodyNode = body(innerWidth)
+        bodyNode.x = border
+        bodyNode.y = border + headerHeight
+        return RowNode(
+            width: width,
+            height: border + headerHeight + bodyNode.height + border,
+            content: .box(
+                fill: theme.secondaryBackground,
+                radius: style.radius.s,
+                border: theme.border,
+                borderWidth: border,
+                clips: true
+            ),
+            children: [header, bodyNode]
+        )
+    }
+
+    /// LinkBlock: the domain in the header; the picture at 2:1, then the site,
+    /// the title on one line and the description.
+    private func linkCard(_ block: MessageRow.Block, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        guard block.valid == true else {
+            return referenceFrame(width: width, icon: .link, title: "Invalid URL", action: false, style: style) { inner in
+                let text = RNText(
+                    NSAttributedString(
+                        string: block.domain ?? "",
+                        attributes: style.labelM.attributes(color: self.theme.secondaryText)
+                    ),
+                    maxWidth: inner - space.xl * 2,
+                    scale: self.scale
+                )
+                return RowNode(
+                    width: inner,
+                    height: space.xl * 2 + self.trimmedHeight(text, style.labelM),
+                    children: [self.trimmed(text, style: style.labelM, x: space.xl, y: space.xl)]
+                )
+            }
+        }
+        return referenceFrame(width: width, icon: .link, title: block.domain ?? "", action: false, style: style) { inner in
+            var children: [RowNode] = []
+            var y: CGFloat = 0
+            if let image = block.image {
+                let height = inner / 2
+                children.append(RowNode(width: inner, height: height, content: .image(src: image, radius: 0, cover: true)))
+                y = height
+            }
+            let textWidth = inner - space.xl * 2
+            // The site name is a Text with only a weight: React Native's default
+            // 14pt, the font's own line height, untrimmed.
+            let site = RNText(
+                NSAttributedString(string: block.siteName ?? "", attributes: [
+                    .font: RNFont.font(family: nil, size: 14, weight: .medium, italic: false),
+                    .foregroundColor: self.theme.secondaryText,
+                ]),
+                maxWidth: textWidth,
+                scale: self.scale
+            )
+            let title = RNText(
+                NSAttributedString(
+                    string: block.title ?? "",
+                    attributes: style.labelM.attributes(color: self.theme.primaryText)
+                ),
+                maxWidth: textWidth,
+                maxLines: 1,
+                scale: self.scale
+            )
+            var details = [
+                RowNode(width: textWidth, height: site.size.height, content: .text(site)),
+                self.trimmed(title, style: style.labelM, x: 0, y: site.size.height + space.s),
+            ]
+            details[1].width = textWidth
+            var detailsHeight = site.size.height + space.s + self.trimmedHeight(title, style.labelM)
+            if let description = block.description {
+                let text = RNText(
+                    NSAttributedString(
+                        string: description,
+                        attributes: style.labelS.attributes(color: self.theme.secondaryText)
+                    ),
+                    maxWidth: textWidth,
+                    scale: self.scale
+                )
+                let node = self.trimmed(text, style: style.labelS, x: 0, y: detailsHeight + space.xl)
+                node.width = textWidth
+                details.append(node)
+                detailsHeight += space.xl + self.trimmedHeight(text, style.labelS)
+            }
+            children.append(RowNode(
+                x: space.xl,
+                y: y + space.xl,
+                width: textWidth,
+                height: detailsHeight,
+                children: details
+            ))
+            return RowNode(width: inner, height: y + space.xl * 2 + detailsHeight, children: children)
+        }
+    }
+
+    /// FileUploadPreview: the file icon with its extension, then the name on
+    /// one line and the size.
+    private func fileCard(_ block: MessageRow.Block, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        return referenceFrame(width: width, icon: .channelNote, title: "File Upload", action: true, style: style) { inner in
+            // FilePreview at size m.
+            let iconSize: CGFloat = 47
+            var iconChildren: [RowNode] = []
+            if let uri = style.fileIconUri {
+                iconChildren.append(RowNode(
+                    width: iconSize,
+                    height: iconSize,
+                    content: .image(src: uri, radius: 0, inRow: true)
+                ))
+            }
+            if let ext = block.ext {
+                let label = RNText(
+                    NSAttributedString(string: ext, attributes: [
+                        .font: RNFont.font(family: nil, size: 10, weight: .medium, italic: false),
+                        .foregroundColor: self.theme.tertiaryText,
+                        .kern: -0.5,
+                    ]),
+                    maxWidth: iconSize,
+                    scale: self.scale
+                )
+                iconChildren.append(RowNode(
+                    x: (iconSize - label.size.width) / 2,
+                    y: iconSize - 8 - label.size.height,
+                    width: label.size.width,
+                    height: label.size.height,
+                    content: .text(label)
+                ))
+            }
+            let textX = iconSize + space.m
+            let textWidth = max(0, inner - space.l * 2 - textX)
+            let name = RNText(
+                NSAttributedString(
+                    string: block.name ?? "",
+                    attributes: style.labelXl.attributes(color: self.theme.primaryText)
+                ),
+                maxWidth: textWidth,
+                maxLines: 1,
+                truncation: .byTruncatingMiddle,
+                scale: self.scale
+            )
+            var texts = [self.trimmed(name, style: style.labelXl, x: 0, y: 0)]
+            texts[0].width = textWidth
+            var textsHeight = self.trimmedHeight(name, style.labelXl)
+            if let size = block.size {
+                let text = RNText(
+                    NSAttributedString(string: size, attributes: style.labelM.attributes(color: self.theme.secondaryText)),
+                    maxWidth: textWidth,
+                    scale: self.scale
+                )
+                let node = self.trimmed(text, style: style.labelM, x: 0, y: textsHeight + space.xl)
+                node.width = textWidth
+                texts.append(node)
+                textsHeight += space.xl + self.trimmedHeight(text, style.labelM)
+            }
+            let rowHeight = max(iconSize, textsHeight)
+            let row = RowNode(
+                x: space.l,
+                y: space.l,
+                width: inner - space.l * 2,
+                height: rowHeight,
+                children: [
+                    RowNode(width: iconSize, height: iconSize, children: iconChildren),
+                    // Centred in the row, as the YStack's justifyContent puts it.
+                    RowNode(
+                        x: textX,
+                        y: (rowHeight - textsHeight) / 2,
+                        width: textWidth,
+                        height: textsHeight,
+                        children: texts
+                    ),
+                ]
+            )
+            return RowNode(width: inner, height: space.l * 2 + rowHeight, children: [row])
+        }
     }
 
     /// Blocks the list does not draw yet.
@@ -927,6 +1177,7 @@ final class MessageRowView: UIView {
     }
 
     weak var avatars: MessageAvatarStore?
+    weak var images: MessageImageStore?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -985,9 +1236,17 @@ final class MessageRowView: UIView {
             context.setLineWidth(width)
             context.setStrokeColor(color.cgColor)
             context.strokePath()
-        case .image:
-            // Shown as layers by MessageListCell.
-            break
+        case let .image(src, _, _, inRow):
+            // contentFit="contain"; the others are layers in MessageListCell.
+            guard inRow, let image = images?.image(src) else { break }
+            let ratio = min(frame.width / image.size.width, frame.height / image.size.height)
+            let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
+            image.draw(in: CGRect(
+                x: frame.midX - size.width / 2,
+                y: frame.midY - size.height / 2,
+                width: size.width,
+                height: size.height
+            ))
         case let .icon(icon, color):
             icon.draw(in: frame, color: color, context: context)
         }
@@ -1027,11 +1286,22 @@ enum MessageIcon {
     case placeholder
     case chevronRight
     case redo
+    case link
+    case channelNote
+    case arrowRef
 
     func draw(in frame: CGRect, color: UIColor, context: CGContext) {
         let unit = frame.width / 24
         let point = { (x: CGFloat, y: CGFloat) in CGPoint(x: frame.minX + x * unit, y: frame.minY + y * unit) }
         let path = CGMutablePath()
+        // Path data in the icon's 24×24 space.
+        let svg = { (data: String) in
+            let local = CGMutablePath()
+            SigilSVG.addPathData(data, to: local)
+            path.addPath(local, transform: CGAffineTransform(translationX: frame.minX, y: frame.minY).scaledBy(x: unit, y: unit))
+        }
+        var lineWidth: CGFloat = 1.6
+        var lineJoin: CGLineJoin = .round
         switch self {
         case .placeholder:
             path.addPath(circularRoundedRect(
@@ -1046,6 +1316,22 @@ enum MessageIcon {
             path.move(to: point(9, 5))
             path.addLine(to: point(16, 12))
             path.addLine(to: point(9, 19))
+        case .link:
+            svg(
+                "M11 5V5C13.2091 2.79086 16.7909 2.79086 19 5V5C21.2091 7.20914 21.2091 10.7909 19 13V13"
+                    + "M13 19V19C10.7909 21.2091 7.20914 21.2091 5 19V19C2.79086 16.7909 2.79086 13.2091 5 11V11"
+                    + "M14 10L9.5 14.5"
+            )
+        case .channelNote:
+            svg(
+                "M9.68701 3.44437C10.0996 3.03179 10.6592 2.8 11.2426 2.8H12H17C18.215 2.8 19.2 3.78497 19.2 5"
+                    + "V19C19.2 20.215 18.215 21.2 17 21.2H7C5.78497 21.2 4.8 20.215 4.8 19V10V9.24264"
+                    + "C4.8 8.65916 5.03179 8.09959 5.44437 7.68701L9.68701 3.44437Z"
+            )
+            lineJoin = .miter
+        case .arrowRef:
+            svg("M20 4H8M20 4V16M20 4L4 20")
+            lineWidth = 2.2
         case .redo:
             path.move(to: point(20, 10))
             path.addLine(to: point(15, 5))
@@ -1059,9 +1345,9 @@ enum MessageIcon {
         }
         context.addPath(path)
         context.setStrokeColor(color.cgColor)
-        context.setLineWidth(1.6 * unit)
+        context.setLineWidth(lineWidth * unit)
         context.setLineCap(.round)
-        context.setLineJoin(.round)
+        context.setLineJoin(lineJoin)
         context.strokePath()
     }
 }
