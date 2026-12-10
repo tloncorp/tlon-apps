@@ -1267,7 +1267,8 @@ export function Channel({
                                   draftInputContext={draftInputContext}
                                   type={draftInputType}
                                   accessory={
-                                    project?.isMainChat ? (
+                                    project?.isMainChat &&
+                                    (Platform.OS !== 'web' || isNarrow) ? (
                                       <ProjectPinsBar project={project} />
                                     ) : undefined
                                   }
