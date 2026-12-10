@@ -3,8 +3,8 @@
 ::  answered by the fixture's scries; its pokes stay in the fixture.
 /-  t=harness-tlon, ad=harness-adapter, hh=harness-hand, hosted=harness-hosted,
     h=harness, a=activity-ver, steward, steward-gateway, sa=steward-automation,
-    deputy=steward-deputy
-/+  *test-agent
+    deputy=steward-deputy, cv=chat-ver, gv=groups-ver
+/+  *test-agent, oc=harness-tlon-owner-confirm
 /=  adapter  /app/harness-tlon
 |%
 ++  saved
@@ -420,6 +420,32 @@
       `!>(`(unit tool-authority:ad)``[(call args) ~])
     ((scries running) path)
   (do-poke %harness-tool !>(`tool-request:ad`['sid' 0 (call args)]))
+::  +ask-in: +ask for ~nec, whose DM with this ship holds .posts
+::
+++  ask-in
+  |=  [posts=(list [at=@da who=@p text=@t blob=(unit @t)]) args=@t]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  page=paged-writs:v7:cv
+    :_  [~ ~ 0 0]
+    %+  gas:on:writs:v7:cv  ~
+    %+  turn  posts
+    |=  [at=@da who=@p text=@t blob=(unit @t)]
+    =/  w  *writ:v7:cv
+    =/  essay  +.w
+    =/  seal  -.w
+    :+  at  %&
+    [seal(id [who at], time at) essay(content ~[[%inline ~[text]]], author who, sent at, blob blob)]
+  ;<  *  bind:m  (boot `~nec | &)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ?:  ?=([%gx @ %harness @ %tool-call *] path)
+      `!>(`(unit tool-authority:ad)``[(call args) ~])
+    ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %newest *] path)  `!>(page)
+    ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>(*groups:v9:gv)
+    ((scries &) path)
+  (do-poke %harness-tool !>(`tool-request:ad`['sid' 0 (call args)]))
 ::  +sent: .args asked of ~nec's ship, with Steward's watch acked
 ::
 ++  sent
@@ -525,6 +551,91 @@
   !>  ^-  (list (list @t))
   :~  ~['unavailable: your owner\'s ship runs a Tlon that cannot take this command, and nothing was changed. An MCP server granted to act on your owner\'s account may do it instead.']
       ~['unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.']
+  ==
+::
+++  delete-trip
+  '{"action":"delete_group","account":"owner","group":"~nec/trip","confirm":"~nec/trip"}'
+++  trip-card
+  ^-  [at=@da who=@p text=@t blob=(unit @t)]
+  :^  ~2026.10.1..00.00.02  ~zod  'Delete the group?'
+  `(blob:oc 'group-delete-0123456789ab' [~nec %trip] 'Trip')
+++  trip-tap
+  |=  [who=@p component=@t]
+  ^-  [at=@da who=@p text=@t blob=(unit @t)]
+  :^  ~2026.10.1..00.00.05  who  'Delete the "Trip" group'
+  :-  ~
+  %-  en:json:html
+  :-  %a
+  :~  %-  pairs:enjs:format
+      :~  ['type' %s 'tlon-a2ui-selection']
+          ['version' %n '1']
+          ['surfaceId' %s 'group-delete-0123456789ab']
+          ['componentId' %s component]
+      ==
+  ==
+::  The cards posted to the owner's DM as the call's own effect.
+::
+++  posted
+  |=  cards=(list card)
+  ^-  (list card)
+  %+  skim  cards
+  |=  =card
+  ?=([%pass [%tlon-tool @ ~] %agent [@ %chat] %poke *] card)
+::
+++  test-an-owner-group-is-not-deleted-on-the-models-confirm-alone
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  id  (call-id delete-trip)
+  ;<  caz=(list card)  bind:m  (ask-in ~ delete-trip)
+  ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(`(list card)`~))
+  ;<  ~  bind:m  (ex-equal !>((lent (posted caz))) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(`(list @t)`~))
+  ;<  caz=(list card)  bind:m
+    (do-agent /tlon-tool/(scot %uv id) [~zod %chat] [%poke-ack ~])
+  ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(`(list card)`~))
+  %+  ex-equal  !>((bodies caz))
+  !>  ^-  (list @t)
+  :~  'Posted a card in your DM with your owner asking whether to delete ~nec/trip. Nothing is deleted: only their tap on Delete allows it, and you will be told when they tap. Say in one line that the card is waiting, and do not call delete_group again before then.'
+  ==
+::
+++  test-an-owner-group-is-deleted-once-the-owner-tapped-delete-on-its-card
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  id  (call-id delete-trip)
+  ;<  caz=(list card)  bind:m
+    (ask-in ~[trip-card (trip-tap ~nec 'delete')] delete-trip)
+  ;<  ~  bind:m  (ex-equal !>((lent (posted caz))) !>(0))
+  ;<  ~  bind:m  (ex-equal !>((lent (owner-cards caz))) !>(1))
+  ;<  caz=(list card)  bind:m
+    (do-agent /tlon-owner/~nec/(scot %uv id) [~zod %steward] [%watch-ack ~])
+  %+  ex-equal  !>((commands caz))
+  !>(`(list action:v1:deputy)`~[[%run id ~nec %delete-group ~nec %trip]])
+::
+++  test-typed-words-a-keep-tap-or-another-ships-receipt-delete-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  typed  [~2026.10.1..00.00.05 ~nec 'Delete the "Trip" group' ~]
+  ;<  words=(list card)  bind:m  (ask-in ~[trip-card typed] delete-trip)
+  ;<  other=(list card)  bind:m
+    (ask-in ~[trip-card (trip-tap ~zod 'delete')] delete-trip)
+  ;<  kept=(list card)  bind:m
+    (ask-in ~[trip-card (trip-tap ~nec 'keep')] delete-trip)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((zing (turn ~[words other kept] owner-cards)))
+    !>(`(list card)`~)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((zing (turn ~[words other kept] posted)))
+    !>(`(list card)`~)
+  =/  waiting
+    'waiting: a card in your DM with your owner already asks about ~nec/trip, and nothing is deleted until they tap Delete on it. Do not call delete_group again before you are told they did.'
+  %+  ex-equal  !>((turn ~[words other kept] bodies))
+  !>  ^-  (list (list @t))
+  :~  ~[waiting]
+      ~[waiting]
+      ~['rejected: your owner tapped Keep on the card about ~nec/trip. Nothing was deleted; do not ask again unless they ask you to.']
   ==
 ::
 ++  test-a-command-that-reached-the-owner-late-is-expired-not-uncertain

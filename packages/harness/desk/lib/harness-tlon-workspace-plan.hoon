@@ -288,9 +288,33 @@
 ++  tap
   |=  blob=(unit @t)
   ^-  (unit [id=@t create=?])
+  =/  found  (pick blob prefix)
+  ?~  found  ~
+  ?:  =('create' component.u.found)  `[surface.u.found &]
+  ?:  =('edit' component.u.found)  `[surface.u.found |]
+  ~
+::  +pick: the component the app's one selection receipt in .blob names,
+::  on a surface whose id starts with .start
+::
+++  pick
+  |=  [blob=(unit @t) start=@t]
+  ^-  (unit [surface=@t component=@t])
   ?~  blob  ~
   ?:  (gth (met 3 u.blob) 8.192)  ~
-  =/  found  (mole |.((murn (entries u.blob) selection)))
+  =/  found
+    %-  mole
+    |.
+    %+  murn  (entries u.blob)
+    |=  entry=json
+    ^-  (unit [surface=@t component=@t])
+    ?.  ?=(%o -.entry)  ~
+    ?.  =(`[%s 'tlon-a2ui-selection'] (~(get by p.entry) 'type'))  ~
+    =/  surface  (~(get by p.entry) 'surfaceId')
+    =/  component  (~(get by p.entry) 'componentId')
+    ?.  &(?=([~ %s *] surface) ?=([~ %s *] component))  ~
+    ?.  =(start (end [3 (met 3 start)] p.u.surface))  ~
+    ?:  (gth (met 3 p.u.surface) 64)  ~
+    `[p.u.surface p.u.component]
   ?.  ?=([~ [* ~]] found)  ~
   `i.u.found
 ::
@@ -301,19 +325,6 @@
   ?>  ?=(%a -.parsed)
   p.parsed
 ::
-++  selection
-  |=  entry=json
-  ^-  (unit [id=@t create=?])
-  ?.  ?=(%o -.entry)  ~
-  ?.  =(`[%s 'tlon-a2ui-selection'] (~(get by p.entry) 'type'))  ~
-  =/  surface  (~(get by p.entry) 'surfaceId')
-  =/  component  (~(get by p.entry) 'componentId')
-  ?.  &(?=([~ %s *] surface) ?=([~ %s *] component))  ~
-  ?.  =(prefix (end [3 (met 3 prefix)] p.u.surface))  ~
-  ?:  (gth (met 3 p.u.surface) 64)  ~
-  ?:  =('create' p.u.component)  `[p.u.surface &]
-  ?:  =('edit' p.u.component)  `[p.u.surface |]
-  ~
 ::  +card: the workspace card a bot post carries, read back from its blob
 ::
 ++  card
@@ -322,30 +333,8 @@
   ?~  blob  ~
   %-  mole
   |.
-  =/  entry
-    %+  skip  (entries u.blob)
-    |=(e=json !=(`[%s 'a2ui'] ?>(?=(%o -.e) (~(get by p.e) 'type'))))
-  ?>  ?=([* ~] entry)
-  ?>  ?=(%o -.i.entry)
-  =/  messages  (~(got by p.i.entry) 'messages')
-  ?>  ?=([%a * * ~] messages)
-  =/  update  i.t.p.messages
-  ?>  ?=(%o -.update)
-  =/  body  (~(got by p.update) 'updateComponents')
-  ?>  ?=(%o -.body)
-  =/  id  (~(got by p.body) 'surfaceId')
-  ?>  ?=(%s -.id)
-  ?>  =(prefix (end [3 (met 3 prefix)] p.id))
-  =/  components  (~(got by p.body) 'components')
-  ?>  ?=(%a -.components)
-  =/  by-id
-    %-  malt
-    %+  turn  p.components
-    |=  c=json
-    ?>  ?=(%o -.c)
-    =/  key  (~(got by p.c) 'id')
-    ?>  ?=(%s -.key)
-    [p.key p.c]
+  =/  [id=@t by-id=(map @t (map @t json))]  (drawn u.blob)
+  ?>  =(prefix (end [3 (met 3 prefix)] id))
   =/  field
     |=  [key=@t name=@t]
     ^-  @t
@@ -366,10 +355,39 @@
     :-  [kind (field key 'text') (field (cat 3 key '-purpose') 'text')]
     $(index +(index))
   ?>  ?=(^ channels)
-  :-  p.id
+  :-  id
   :^  (field 'title' 'text')  (field 'description' 'text')  channels
   ?.  (~(has by by-id) 'task')  ~
   `[(field 'task' 'text') (field 'task-description' 'text')]
+::  +drawn: the one surface an a2ui blob draws: its id and its components
+::  by id. Crashes on any other blob.
+::
+++  drawn
+  |=  blob=@t
+  ^-  [id=@t parts=(map @t (map @t json))]
+  =/  entry
+    %+  skip  (entries blob)
+    |=(e=json !=(`[%s 'a2ui'] ?>(?=(%o -.e) (~(get by p.e) 'type'))))
+  ?>  ?=([* ~] entry)
+  ?>  ?=(%o -.i.entry)
+  =/  messages  (~(got by p.i.entry) 'messages')
+  ?>  ?=([%a * * ~] messages)
+  =/  update  i.t.p.messages
+  ?>  ?=(%o -.update)
+  =/  body  (~(got by p.update) 'updateComponents')
+  ?>  ?=(%o -.body)
+  =/  id  (~(got by p.body) 'surfaceId')
+  ?>  ?=(%s -.id)
+  =/  components  (~(got by p.body) 'components')
+  ?>  ?=(%a -.components)
+  :-  p.id
+  %-  malt
+  %+  turn  p.components
+  |=  c=json
+  ?>  ?=(%o -.c)
+  =/  key  (~(got by p.c) 'id')
+  ?>  ?=(%s -.key)
+  [p.key p.c]
 ::  +marker: the blob that marks a post as one Create made, by key
 ::
 ++  marker

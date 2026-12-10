@@ -1,0 +1,156 @@
+/+  *test, oc=harness-tlon-owner-confirm, wp=harness-tlon-workspace-plan,
+    ht=harness-tools
+|%
+::  ~zod is the bot, ~nec its owner; the card asks about ~nec's group trip.
+::
+++  trip  ^-  [@p @tas]  [~nec %trip]
+++  key  'group-delete-0123456789ab'
+++  later  'group-delete-ba9876543210'
+++  at  |=(second=@ud `@da`(add ~2026.10.1 (mul second ~s1)))
+++  asked
+  |=  [second=@ud id=@t flag=[@p @tas]]
+  ^-  post:wp
+  [(at second) ~zod 'Delete the group?' `(blob:oc id flag 'Lisbon Trip')]
+++  receipt
+  |=  [surface=@t component=@t]
+  ^-  (unit @t)
+  :-  ~
+  %-  en:json:html
+  :-  %a
+  :~  %-  pairs:enjs:format
+      :~  ['type' %s 'tlon-a2ui-selection']
+          ['version' %n '1']
+          ['surfaceId' %s surface]
+          ['componentId' %s component]
+      ==
+  ==
+++  tapped
+  |=  [second=@ud who=@p id=@t component=@t]
+  ^-  post:wp
+  [(at second) who 'Delete the "Lisbon Trip" group' (receipt id component)]
+++  review
+  |=  [posts=(list post:wp) second=@ud]
+  (review:oc posts ~zod ~nec trip (at second))
+::
+++  test-a-card-reads-back-as-the-group-it-asks-about
+  ;:  weld
+    %+  expect-eq
+      !>(`(unit [@t [@p @tas]])``[key trip])
+    !>((card:oc `(blob:oc key trip 'Lisbon Trip')))
+  ::
+    %-  expect
+    !>  ?&  =(~ (card:oc ~))
+            =(~ (card:oc `'not json'))
+            =(~ (card:oc `(blob:wp 'workspace-plan-ab' ['T' 'D' ~[[%chat 'C' 'P']] ~])))
+        ==
+  ==
+::
+++  test-the-card-names-the-group-and-marks-delete-destructive
+  =/  card  (blob:oc key trip 'Lisbon Trip')
+  %-  expect
+  !>  ?&  (find-sub:ht '~nec/trip' card)
+          (find-sub:ht 'Delete the \\"Lisbon Trip\\" group' card)
+          (find-sub:ht 'Keep the \\"Lisbon Trip\\" group' card)
+          (find-sub:ht '"tone":"destructive"' card)
+          (find-sub:ht 'cannot be undone' card)
+      ==
+::
+++  test-only-a-selection-receipt-on-a-delete-card-is-a-tap
+  ;:  weld
+    %+  expect-eq
+      !>(`(unit [@t ?])``[key &])
+    !>((tap:oc (receipt key 'delete')))
+  ::
+    %+  expect-eq
+      !>(`(unit [@t ?])``[key |])
+    !>((tap:oc (receipt key 'keep')))
+  ::
+    %-  expect
+    !>  ?&  =(~ (tap:oc ~))
+            =(~ (tap:oc (receipt 'workspace-plan-ab' 'delete')))
+            =(~ (tap:oc (receipt key 'create')))
+            (worded:oc 'Delete the "Lisbon Trip" group')
+            (worded:oc 'Keep the "Lisbon Trip" group')
+            !(worded:oc 'Delete the Lisbon Trip group')
+            !(worded:oc 'Create the "Lisbon Trip" workspace')
+        ==
+  ==
+::
+++  test-a-deletion-is-allowed-only-by-the-owners-tap-on-that-groups-card
+  ;:  weld
+    %+  expect-eq  !>(%none)  !>((review ~ 5))
+    %+  expect-eq  !>(%waiting)  !>((review ~[(asked 1 key trip)] 5))
+    %+  expect-eq  !>(%allowed)
+    !>((review ~[(asked 1 key trip) (tapped 3 ~nec key 'delete')] 5))
+  ::  the same words typed, with no receipt
+  ::
+    %+  expect-eq  !>(%waiting)
+    !>  %+  review
+          ~[(asked 1 key trip) [(at 3) ~nec 'Delete the "Lisbon Trip" group' ~]]
+        5
+  ::  a receipt in a post the owner did not write
+  ::
+    %+  expect-eq  !>(%waiting)
+    !>((review ~[(asked 1 key trip) (tapped 3 ~zod key 'delete')] 5))
+    %+  expect-eq  !>(%waiting)
+    !>((review ~[(asked 1 key trip) (tapped 3 ~bus key 'delete')] 5))
+  ::  a card the bot did not post
+  ::
+    %+  expect-eq  !>(%none)
+    !>  %+  review
+          :~  [(at 1) ~nec 'Delete the group?' `(blob:oc key trip 'Lisbon Trip')]
+              (tapped 3 ~nec key 'delete')
+          ==
+        5
+  ::  a tap on a card about another group
+  ::
+    %+  expect-eq  !>(%none)
+    !>((review ~[(asked 1 key [~nec %other]) (tapped 3 ~nec key 'delete')] 5))
+  ==
+::
+++  test-the-owners-last-tap-on-the-newest-card-decides
+  ;:  weld
+    %+  expect-eq  !>(%kept)
+    !>((review ~[(asked 1 key trip) (tapped 3 ~nec key 'keep')] 5))
+  ::
+    %+  expect-eq  !>(%kept)
+    !>  %+  review
+          ~[(asked 1 key trip) (tapped 3 ~nec key 'delete') (tapped 4 ~nec key 'keep')]
+        5
+  ::
+    %+  expect-eq  !>(%allowed)
+    !>  %+  review
+          ~[(asked 1 key trip) (tapped 3 ~nec key 'keep') (tapped 4 ~nec key 'delete')]
+        5
+  ::  a newer card about the group replaces the one that was tapped
+  ::
+    %+  expect-eq  !>(%waiting)
+    !>  %+  review
+          ~[(asked 1 key trip) (tapped 3 ~nec key 'delete') (asked 4 later trip)]
+        5
+  ==
+::
+++  test-a-tap-and-an-unanswered-card-stop-counting-after-ten-minutes
+  =/  answered  ~[(asked 1 key trip) (tapped 3 ~nec key 'delete')]
+  ;:  weld
+    %+  expect-eq  !>(%allowed)  !>((review answered 603))
+    %+  expect-eq  !>(%none)  !>((review answered 604))
+    %+  expect-eq  !>(%waiting)  !>((review ~[(asked 1 key trip)] 601))
+    %+  expect-eq  !>(%none)  !>((review ~[(asked 1 key trip)] 602))
+    %+  expect-eq  !>(%none)
+    !>((review ~[(asked 1 key trip) (tapped 3 ~nec key 'keep')] 604))
+  ==
+::
+++  test-a-tap-is-noted-with-the-call-it-allows-or-forbids
+  =/  posts  ~[(asked 1 key trip)]
+  =/  replaced  ~[(asked 1 key trip) (asked 2 later trip)]
+  %-  expect
+  !>  ?&  %+  find-sub:ht
+            'tapped Delete for the group ~nec/trip. Call the tlon tool now with action "delete_group", account "owner", group "~nec/trip" and confirm "~nec/trip"'
+          (note:oc posts ~zod key &)
+          (find-sub:ht 'tapped Keep for the group ~nec/trip. Delete nothing' (note:oc posts ~zod key |))
+          (find-sub:ht 'no longer known to you' (note:oc ~ ~zod key &))
+          (find-sub:ht 'a newer card replaced. Delete nothing' (note:oc replaced ~zod key &))
+          !(find-sub:ht 'delete_group' (note:oc replaced ~zod key &))
+      ==
+--

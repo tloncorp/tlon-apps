@@ -24,6 +24,7 @@
     ask=harness-tlon-approval
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
 /+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
+/+  owner-confirm=harness-tlon-owner-confirm
 /+  command=harness-command
 /+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
@@ -1794,12 +1795,56 @@
       id
     'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
   ?:  ?=(%| -.u.built)  (finish-tool id p.u.built)
+  ::  A group is deleted only on the owner's tap, read from their DM: the
+  ::  call's own confirm is the model's, and text it read may have written it.
+  =/  =command:v1:deputy  -.p.u.built
+  =/  held=(unit [flag=[@p @tas] =standing:owner-confirm])
+    ?.  ?=(%delete-group -.command)  ~
+    =/  posts  (mole |.((dm-recent:messenger u.owner.policy)))
+    :+  ~  flag.command
+    ?~  posts  %none
+    (review:owner-confirm u.posts our.bowl u.owner.policy flag.command now.bowl)
+  ?:  &(?=(^ held) !=(%allowed standing.u.held))
+    (owner-ask id u.owner.policy u.held)
   =/  receipt  (~(got by tool-receipts) id)
   =.  tool-receipts
     (~(put by tool-receipts) id receipt(body 'pending: subscribing for your owner\'s answer'))
   %-  emit
   :*  %pass  /tlon-owner/(scot %p u.owner.policy)/(scot %uv id)
       %agent  [our.bowl %steward]  %watch  /v1/deputy/(scot %uv id)
+  ==
+::  +owner-ask: answer a deletion the owner has not allowed, with a card in
+::  their DM when none is asking
+::
+++  owner-ask
+  |=  [id=@uv owner=@p flag=[@p @tas] held=standing:owner-confirm]
+  ^+  cor
+  ?<  ?=(%allowed held)
+  =/  name  (flag-id:tlon-spec flag)
+  ?:  ?=(%kept held)
+    %+  finish-tool  id
+    (rap 3 'rejected: your owner tapped Keep on the card about ' name '. Nothing was deleted; do not ask again unless they ask you to.' ~)
+  ?:  ?=(%waiting held)
+    %+  finish-tool  id
+    (rap 3 'waiting: a card in your DM with your owner already asks about ' name ', and nothing is deleted until they tap Delete on it. Do not call delete_group again before you are told they did.' ~)
+  =/  known  (mole |.(groups:~(. operations bowl)))
+  =/  group  ?~(known ~ (~(get by u.known) flag))
+  =/  title  ?~(group name title.meta.u.group)
+  =/  key=@t  (cat 3 prefix:owner-confirm (crip ((x-co:co 12) (end [3 6] id))))
+  =^  sent  cor  stamp
+  %^    settle-tool
+      id
+    %+  rap  3
+    :~  'Posted a card in your DM with your owner asking whether to delete '
+        name
+        '. Nothing is deleted: only their tap on Delete allows it, and you will be told when they tap. Say in one line that the card is waiting, and do not call delete_group again before then.'
+    ==
+  %:  publish:messenger
+    /tlon-tool/(scot %uv id)
+    [%dm owner ~]
+    (fallback:owner-confirm flag title)
+    sent
+    `(blob:owner-confirm key flag title)
   ==
 ::  +owner-leave: stop waiting for the owner's answer to call .id. The
 ::  wire names the owner the call was built for, who may no longer be the
@@ -4272,6 +4317,20 @@
       ?~  posts  ~
       (review:workspace-plan u.posts our.bowl actor.u.input id.u.tapped)
     (cat 3 text.u.input (note:workspace-plan id.u.tapped create.u.tapped card))
+  ::  So is a tap on the card that asks whether to delete a group.
+  =/  answered=(unit [id=@t delete=?])
+    ?.  ?&  ?=(%dm-post -.event)
+            (actor-owner actor.u.input)
+            (worded:owner-confirm text.u.input)
+        ==
+      ~
+    =/  blob  (mole |.((event-blob:messenger event)))
+    ?~(blob ~ (tap:owner-confirm u.blob))
+  =?  text.u.input  ?=(^ answered)
+    =/  posts  (mole |.((dm-recent:messenger actor.u.input)))
+    %+  cat  3
+    :-  text.u.input
+    (note:owner-confirm ?~(posts ~ u.posts) our.bowl u.answered)
   ::  All applicable authority cutoffs precede admission and identity updates.
   =/  cutoff  ?^(floor u.floor (admission-cutoff actor.u.input to.u.input))
   ?:  (lte (posted-at:continuity event) cutoff)  cor

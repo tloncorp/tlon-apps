@@ -154,6 +154,24 @@ already sees the owner using. `delete_group` (with `confirm`) and
 the owner's Steward checks again.
 `create_notebook`, which needs `group` here, and `create_bucket` take only
 groups the owner hosts that this ship is in, and only roles those groups have.
+
+`delete_group` on the owner path runs only on the owner's own tap. `confirm`
+is written by the model in the call it guards, so a turn steered by text the
+owner did not write (a channel post, a cited post, a fetched page) could fill
+it in, and with `account: "owner"` that would reach every group the owner
+hosts. The first call sends nothing to the owner's ship: it posts a card in
+the owner's DM naming the group, with **Keep** and **Delete** buttons, and
+tells the model the card is waiting. A tap is the owner's DM post carrying
+the app's `tlon-a2ui-selection` receipt for that card; the same words typed
+are not a tap, and neither is a receipt in a post the owner did not write.
+When one arrives the hand tells the model which group was tapped and what to
+call, and the second `delete_group` goes to the owner's ship only if the
+newest card about that group has the owner's **Delete** as its last tap, made
+in the last ten minutes. Before that it reports `waiting:` and posts no second
+card; after **Keep** it reports `rejected:`. Nothing about a card is saved:
+the hand reads the newest 100 posts of the DM each time, as it does for
+workspace cards. The ten minutes let a call that got no answer be sent again,
+and keep an old tap from deleting a later group of the same name.
 Chats are still named through what this ship can see: DMs by ship or club,
 groups and channels among the groups this ship is in, or `scope`.
 

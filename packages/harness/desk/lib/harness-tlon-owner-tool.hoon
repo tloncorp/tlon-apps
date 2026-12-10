@@ -116,7 +116,7 @@
   =/  action  (required:spec args 'action' 32)
   ?:  =('create_group' action)
     'the group is on your owner\'s ship, with you invited as an admin'
-  ?:  =('delete_group' action)  'your owner\'s group is deleted'
+  ?:  =('delete_group' action)  'your owner\'s group is deleted, as they confirmed on the card'
   ?:  =('create_channel' action)
     'your owner\'s ship is making the channel, which exists only once list_channels shows it in the group; say it was requested, not that it exists, until then'
   ?:  =('create_notebook' action)

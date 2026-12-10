@@ -72,7 +72,7 @@
     !>((run ~[['account' %s 'owner'] ['action' %s 'create_group'] ['name' %s 'trip'] ['title' %s 'Trip']]))
   ::
     %+  expect-eq
-      !>((built [%delete-group [~nec %taken]] 'your owner\'s group is deleted'))
+      !>((built [%delete-group [~nec %taken]] 'your owner\'s group is deleted, as they confirmed on the card'))
     !>  %-  run
     :~  ['account' %s 'owner']  ['action' %s 'delete_group']
         ['group' %s '~nec/taken']  ['confirm' %s '~nec/taken']
