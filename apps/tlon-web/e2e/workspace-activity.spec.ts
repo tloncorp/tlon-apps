@@ -40,3 +40,43 @@ test('workspace Activity lists another member’s message and opens its channel'
   await expect(zodPage.getByTestId('WorkspaceActivityRow')).not.toBeVisible();
   await expect(zodPage.getByTestId('MessageInput')).toBeVisible();
 });
+
+test('a workspace Activity thread row opens the thread', async ({
+  zodSetup,
+  tenSetup,
+}) => {
+  test.setTimeout(180_000);
+  const zodPage = zodSetup.page;
+  const tenPage = tenSetup.page;
+  const parent = 'Ten starts a thread for the activity check';
+  const reply = 'Ten replies in the activity thread';
+
+  await helpers.createGroup(zodPage);
+  await helpers.inviteMembersToGroup(zodPage, ['ten']);
+  await helpers.acceptGroupInvite(tenPage, '~ten, ~zod');
+
+  // ~ten lands on the workspace's main chat, posts and replies in a thread.
+  await helpers.sendMessage(tenPage, parent);
+  await helpers.startThread(tenPage, parent);
+  await helpers.sendThreadReply(tenPage, reply);
+
+  await zodPage.getByTestId('GroupChannelsActivity').click();
+  const row = zodPage
+    .getByTestId('WorkspaceActivityRow')
+    .filter({ hasText: reply });
+  await expect(row).toBeVisible({ timeout: 20000 });
+  await expect(row).toContainText('Thread');
+
+  // The row opens the thread itself, with the reply and its input.
+  await row.click();
+  await expect(zodPage.getByRole('textbox', { name: 'Reply' })).toBeVisible({
+    timeout: 10000,
+  });
+  await expect(
+    zodPage.getByTestId('Post').getByText(reply, { exact: true })
+  ).toBeVisible();
+
+  // Back from the thread returns to Activity.
+  await helpers.navigateBack(zodPage);
+  await expect(row).toBeVisible();
+});
