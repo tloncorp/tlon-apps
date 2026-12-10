@@ -605,5 +605,15 @@ per-tool call counts, filter/range-read usage, and latency. `--phase=1|2` (or
 `EVAL_URL` and `EVAL_MODEL` / `EVAL_MODELS` (or `SMOKE_URL` and `SMOKE_MODEL`)
 select one or more evaluation models.
 
+`tests-js/interdependent-eval.mjs` is an opt-in MemoryArena-style multi-session
+evaluation (not run in CI) spanning 6 sequential fresh Harness sessions per domain
+(`bundled_kit`, `group_planning`, `progressive_triage`) against stateful local MCP
+environment tools, where later sessions depend on earlier sessions' actual decisions
+and accumulated constraints across causal depths `L0`–`L4`. It compares `log_only`
+(`/memory off`), `log_plus_memory`, and `log_plus_dreaming` on Task Success Rate (`SR`),
+Progress Score (`PS`), soft Progress Score (`sPS`), causal depth decay, tool calls, and latency;
+`--self-test` verifies the environments and metrics offline, and `--dry-run` drives
+a ship with a local deterministic completions server.
+
 Measure index construction separately from queries, recording workload,
 hardware, and runtime. See [development](development.md) for test safety.

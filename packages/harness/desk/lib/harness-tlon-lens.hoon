@@ -3,7 +3,7 @@
 /+  report=harness-run-report, policy=harness-tlon-policy
 |%
 ++  payload
-  |=  [base=json to=destination:t observation=observation:hh now=@da]
+  |=  [bot=@p base=json to=destination:t observation=observation:hh now=@da]
   ^-  json
   ?>  ?=(%o -.base)
   =/  kind=@t  ?:(?=(%dm -.to) 'dm' 'channel')
@@ -29,6 +29,7 @@
         ['trigger' `json`[%s trigger]]
         ['triggerDetails' details]
         ['updatedAt' (stamp:report now)]
+        ['outputs' (outputs bot base kind conversation)]
     ==
   =.  p.base
     |-  ^-  (map @t json)
@@ -36,6 +37,41 @@
         $(fields t.fields, p.base (~(put by p.base) key.i.fields value.i.fields))
   ::
   (pairs:enjs:format ~[['schemaVersion' %n '1'] ['lens' base]])
+::  The delivered reply, keyed as the client keys the bot's post: the bot
+::  ship and the @ud of the post's id.
+::
+++  outputs
+  |=  [bot=@p base=json kind=@t conversation=@t]
+  ^-  json
+  ?>  ?=(%o -.base)
+  =/  delivery  (~(get by p.base) 'delivery')
+  ?.  ?=([~ %o *] delivery)  [%a ~]
+  ?.  =(`[%s 'delivered'] (~(get by p.u.delivery) 'status'))  [%a ~]
+  =/  external  (~(get by p.u.delivery) 'messageId')
+  ?.  ?=([~ %s *] external)  [%a ~]
+  =/  id  (post-id p.u.external)
+  ?~  id  [%a ~]
+  =/  reply  (~(get by p.base) 'reply')
+  :-  %a
+  :_  ~
+  %-  pairs:enjs:format
+  :~  ['messageId' %s (rap 3 (scot %p bot) '/' (scot %ud u.id) ~)]
+      ['conversationId' %s conversation]
+      ['kind' %s kind]
+      ['sentAt' (stamp:report u.id)]
+      ['preview' ?.(?=([~ %s *] reply) ~ [%s (preview:report [%assistant p.u.reply ~])])]
+  ==
+::
+::  A delivered external value ends in the post's id: a DM's acknowledged
+::  ~bot/<send stamp>, or a channel's host-confirmed <address>/<host stamp>.
+::
+++  post-id
+  |=  external=@t
+  ^-  (unit @da)
+  =/  backward  (flop (trip external))
+  =/  cut  (find "/" backward)
+  ?~  cut  ~
+  (slaw %da (crip (flop (scag u.cut backward))))
 ::
 ++  pointer
   |=  [bot=@p id=@uv blob=(unit @t)]

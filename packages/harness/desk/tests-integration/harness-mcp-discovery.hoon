@@ -253,8 +253,8 @@
   ;<  ~  bind:m
     %+  ex-equal
       !>  :*  =((system-of guest) (system-of other))
-              (holds (system-of owner) tlon-paragraph:hp)
-              (holds (system-of guest) tlon-paragraph:hp)
+              (holds (system-of owner) (tlon-paragraph:hp |))
+              (holds (system-of guest) (tlon-paragraph:hp |))
               (holds (system-of owner) lead)
               (holds (system-of guest) lead)
               (leads owner)

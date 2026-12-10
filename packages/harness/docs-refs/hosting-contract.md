@@ -27,8 +27,8 @@ references/presence flags in that record, not plaintext. Unknown contract
 versions require explicit negotiation; they must not be silently normalized.
 
 Write configuration through its owning service and read back the result.
-After a timeout, inspect state before retrying. Host defaults are suggestions;
-replacing owner settings requires an explicit operation.
+After a timeout, inspect state before retrying. Solaris selects the model
+preset for requests that use the included credential.
 
 `hosted-provision` accepts a complete `providerKeys` snapshot, optional
 `primary` and `fallbacks` model defaults, and an optional IANA `timezone`
@@ -41,7 +41,8 @@ existing credentials, model selection, and preset.
 Each accepted snapshot removes omitted platform keys. An OpenRouter route uses the
 OpenRouter slot even when the global selection is Tlon Default.
 
-If the host has only the included OpenRouter credential and settings report
+On desks without `tlonDefaultByCredential`, if the host has only the included
+OpenRouter credential and settings report
 `apiKeys.openrouter: true` with `basicAvailable` false or absent, keep sending
 the included credential as `providerKeys.openrouter` and the preset models
 with provider `openrouter`. Keep that slot provisioned until the routes that
@@ -54,9 +55,20 @@ credential as `providerKeys.basic` and any personal OpenRouter credential as
 with provider `basic` and their actual OpenRouter model IDs. Both routes
 support zero data retention.
 
+On desks advertising `tlonDefaultByCredential`, always send the separate keys.
+Harness compares the effective OpenRouter credential with the included key on
+the moon. A matching default or pinned conversation follows the provisioned
+primary and fallbacks, including subsequent rotations. A personal OpenRouter
+key takes precedence over its hosted slot.
+
+A personal primary can include `{"provider":"basic","model":"default"}` in its
+ordered fallbacks. This counts as one choice in settings. At dispatch Harness
+expands it in place to the current Solaris primary and its backups. Retries use
+the ordered routes recorded for that request.
+
 A new ship uses the provisioned primary. A ship following Tlon Default takes
-the current preset on provisioning. A ship with an explicit selection keeps
-that selection, even when its model matches the preset. An owner can switch
+the current preset on provisioning. A ship using its own credential keeps
+its selection. An owner can switch
 back by writing `provider: "basic"`, `model: "default"`, and `auth: "basic"`
 to `hosted-settings` with the current revision. The settings response reports
 `basicAvailable` and the resolved `defaultModels`. The host manages the
@@ -150,8 +162,9 @@ settings it started with.
 
 Zero data retention (`zdr`) in the default model settings is the exception: it
 applies to every conversation's requests, including a conversation with model
-settings of its own. A request requires it when the conversation's settings or
-the current defaults have it on, so turning it on reaches the next request,
+settings of its own. A request requires it when the conversation's own setting
+(apart from its model settings; see `/zdr`), its source's (see
+[ACP commands](acp.md)) or the current defaults have it on, so turning it on reaches the next request,
 within a turn too. A request already handed over is not recalled: one held for
 a credential renewal, or queued for or claimed by a connected runner. Turning
 it off does not turn it off for a conversation whose own settings have it on,

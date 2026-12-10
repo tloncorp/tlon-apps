@@ -1,4 +1,4 @@
-Each file this guide names is read with read_skill: call it with "tlon-product-guide/" followed by the file's path, for example "tlon-product-guide/references/index.md". Where the guide says to use the `tlon` skill and its CLI, use the `tlon` tool.
+Each file this guide names is read with read_skill: call it with "tlon-product-guide/" followed by the file's path, for example "tlon-product-guide/references/index.md". Where the guide says to use the `tlon` skill and its CLI, use the `tlon` tool. The slash commands this bot has are listed at the end of "tlon-product-guide/product/tlonbot.md"; a slash command a page names that is not in that list does not exist on this bot. There is no /migrate on this bot: to migrate a Bulletin to a Notebook, use plan_notes_migration, show the owner its preview, and run migrate_notes only after they confirm.
 
 Also use this guide for: A how-to question that names no other app (unread counts, notifications, chats, photos, settings) is about Tlon Messenger, so read this before answering from general knowledge of phones.
 

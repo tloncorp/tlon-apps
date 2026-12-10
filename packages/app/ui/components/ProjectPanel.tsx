@@ -20,16 +20,16 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
+import { BlurTint, BlurView } from 'expo-blur';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  Easing,
   makeMutable,
   runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScrollView, View, XStack, YStack, useTheme } from 'tamagui';
@@ -50,12 +50,20 @@ import { HoldMenu } from './HoldMenu';
 import { ListItem } from './ListItem';
 import SystemNotices from './SystemNotices';
 
-const PANEL_MAX_WIDTH = 336;
-const PANEL_WIDTH_RATIO = 0.84;
+// Narrow enough that the screen's back button stays clear of the panel's edge.
+const PANEL_MAX_WIDTH = 312;
+const PANEL_WIDTH_RATIO = 0.78;
 const PANEL_RADIUS = 32;
 const PANEL_EDGE = 20;
 const ROW_EDGE = 10;
-const TRANSITION_MS = 240;
+const CARD_RADIUS = 16;
+// A spring that settles without overshoot, and starts at the finger's speed
+// when a drag lets go, as iOS sheets do.
+const PANEL_SPRING = {
+  duration: 380,
+  dampingRatio: 1,
+  overshootClamping: true,
+} as const;
 
 // A swipe in a channel opens the panel, which is its own screen, and the
 // finger keeps moving it until it lifts. The two share these.
@@ -141,37 +149,39 @@ export function ProjectPanelFrame({
   const { width: windowWidth } = useWindowDimensions();
   const width = panelWidth(windowWidth);
   const reduceMotion = useReducedMotion();
-  const duration = reduceMotion ? 0 : TRANSITION_MS;
   const theme = useTheme();
   const background = theme.background?.val;
   const isDark = useIsDarkMode();
   // 0 is closed and 1 is open.
   const progress = useSharedValue(0);
 
+  // `velocity` is in panel widths per second, positive toward open.
   const close = useCallback(
-    (then?: () => void) => {
+    (then?: () => void, velocity = 0) => {
       const finish = then ?? onClosed;
-      progress.value = withTiming(
+      if (reduceMotion) {
+        progress.value = 0;
+        finish();
+        return;
+      }
+      progress.value = withSpring(
         0,
-        { duration, easing: Easing.in(Easing.cubic) },
+        { ...PANEL_SPRING, velocity },
         (finished) => {
           if (finished) runOnJS(finish)();
         }
       );
     },
-    [duration, onClosed, progress]
+    [onClosed, progress, reduceMotion]
   );
 
   // Opened by a button, it slides in by itself; opened by a swipe, it follows
   // the finger, then settles open or closed by where and how fast it let go.
   useEffect(() => {
     if (drag.phase.value === DRAG_IDLE) {
-      progress.value = withTiming(1, {
-        duration,
-        easing: Easing.out(Easing.cubic),
-      });
+      progress.value = reduceMotion ? 1 : withSpring(1, PANEL_SPRING);
     }
-  }, [duration, progress]);
+  }, [progress, reduceMotion]);
   useAnimatedReaction(
     () => [drag.phase.value, drag.translationX.value] as const,
     ([phase, translationX]) => {
@@ -189,17 +199,18 @@ export function ProjectPanelFrame({
         const velocityX = drag.velocityX.value;
         const flungOpen = velocityX < -600;
         const flungShut = velocityX > 600;
+        // A leftward fling opens, so the finger's speed carries over negated.
+        const velocity = -velocityX / width;
         if (flungOpen || (reached > 1 / 3 && !flungShut)) {
-          progress.value = withTiming(1, {
-            duration,
-            easing: Easing.out(Easing.cubic),
-          });
+          progress.value = reduceMotion
+            ? 1
+            : withSpring(1, { ...PANEL_SPRING, velocity });
         } else {
-          runOnJS(close)();
+          runOnJS(close)(undefined, velocity);
         }
       }
     },
-    [close, duration, width]
+    [close, reduceMotion, width]
   );
 
   const pan = Gesture.Pan()
@@ -209,10 +220,13 @@ export function ProjectPanelFrame({
       progress.value = Math.min(1, Math.max(0, 1 - translationX / width));
     })
     .onEnd(({ translationX, velocityX }) => {
+      const velocity = -velocityX / width;
       if (translationX > width / 3 || velocityX > 600) {
-        runOnJS(close)();
+        runOnJS(close)(undefined, velocity);
       } else {
-        progress.value = withTiming(1, { duration });
+        progress.value = reduceMotion
+          ? 1
+          : withSpring(1, { ...PANEL_SPRING, velocity });
       }
     });
 
@@ -226,10 +240,25 @@ export function ProjectPanelFrame({
   return (
     <View flex={1} testID="ProjectPanel">
       <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
+        {/* Fading a blur by opacity, as the app's other iOS overlays do;
+            elsewhere the dim alone sets the panel apart. */}
+        {Platform.OS === 'ios' ? (
+          <BlurView
+            style={StyleSheet.absoluteFill}
+            intensity={20}
+            tint={theme.overlayBlurTint?.val as BlurTint}
+          />
+        ) : null}
         <RNPressable
           style={[
             StyleSheet.absoluteFill,
-            isDark ? styles.scrimDark : styles.scrim,
+            Platform.OS === 'ios'
+              ? isDark
+                ? styles.scrimOverBlurDark
+                : styles.scrimOverBlur
+              : isDark
+                ? styles.scrimDark
+                : styles.scrim,
           ]}
           onPress={() => close()}
           accessibilityRole="button"
@@ -265,7 +294,8 @@ export interface ProjectPanelProps {
   botId?: string;
   canEditInstructions: boolean;
   showContextLens: boolean;
-  onPressClose: () => void;
+  /** The conversation underneath, when it can be searched. */
+  searchChannel?: db.Channel | null;
   onPressInfo: () => void;
   onPressChannel: (channel: db.Channel) => void;
   onPressJoin: (channel: db.Channel) => void;
@@ -274,6 +304,8 @@ export interface ProjectPanelProps {
   onPressJoinRequests: () => void;
   onPressInstructions: () => void;
   onPressContextLens: () => void;
+  onPressSearch?: () => void;
+  onPressActivity?: () => void;
 }
 
 export function ProjectPanel({
@@ -287,7 +319,7 @@ export function ProjectPanel({
   botId,
   canEditInstructions,
   showContextLens,
-  onPressClose,
+  searchChannel,
   onPressInfo,
   onPressChannel,
   onPressJoin,
@@ -296,6 +328,8 @@ export function ProjectPanel({
   onPressJoinRequests,
   onPressInstructions,
   onPressContextLens,
+  onPressSearch,
+  onPressActivity,
 }: ProjectPanelProps) {
   const insets = useSafeAreaInsets();
   const title = useGroupTitle(group);
@@ -314,77 +348,94 @@ export function ProjectPanel({
   );
 
   return (
-    <YStack flex={1} paddingTop={Math.max(insets.top - 4, 16)}>
-      <XStack
-        paddingHorizontal={PANEL_EDGE}
-        paddingBottom={6}
-        alignItems="center"
-        gap={10}
-      >
-        <Pressable
-          flex={1}
-          minWidth={0}
-          flexDirection="row"
+    <YStack flex={1} paddingTop={Math.max(insets.top, 16) + 8}>
+      <YStack marginHorizontal={ROW_EDGE} marginBottom="$xl">
+        <XStack
+          paddingHorizontal="$l"
+          paddingVertical="$l"
           alignItems="center"
           gap={10}
-          onPress={onPressInfo}
-          accessibilityRole="button"
-          testID="ProjectPanelInfo"
         >
-          <GroupAvatar
-            model={group}
-            // Not a named small size, which draws faces loose at 24.
-            size="custom"
-            width={32}
-            height={32}
-            borderRadius="$xs"
-            membersLayout="compact"
-          />
-          <YStack flex={1} minWidth={0}>
-            <Text
-              size="$label/xl"
-              marginTop={0}
-              marginBottom={0}
-              lineHeight={22}
-              color="$primaryText"
-              numberOfLines={1}
-            >
-              {title}
-            </Text>
-            <Text
-              size="$label/s"
-              marginTop={0}
-              marginBottom={0}
-              fontSize={13}
-              color="$tertiaryText"
-              numberOfLines={1}
-            >
-              {memberCount === 1 ? '1 person' : `${memberCount} people`} · Info
-              and settings
-            </Text>
-          </YStack>
-        </Pressable>
-        {canEditChannels ? (
           <Pressable
-            hitSlop={12}
-            onPress={onPressEditChannels}
+            flex={1}
+            minWidth={0}
+            flexDirection="row"
+            alignItems="center"
+            gap={10}
+            onPress={onPressInfo}
             accessibilityRole="button"
-            accessibilityLabel="Edit channels"
-            testID="ProjectPanelEditChannels"
+            testID="ProjectPanelInfo"
           >
-            <Icon type="EditList" customSize={[20, 20]} color="$primaryText" />
+            <GroupAvatar
+              model={group}
+              // Not a named small size, which draws faces loose at 24.
+              size="custom"
+              width={32}
+              height={32}
+              borderRadius="$xs"
+              membersLayout="compact"
+            />
+            <YStack flex={1} minWidth={0}>
+              {/* The caret says the title opens the workspace's info, as it
+                does on a channel's header. */}
+              <XStack alignItems="center" gap="$xs" minWidth={0}>
+                <Text
+                  size="$label/xl"
+                  marginTop={0}
+                  marginBottom={0}
+                  lineHeight={22}
+                  color="$primaryText"
+                  numberOfLines={1}
+                  flexShrink={1}
+                >
+                  {title}
+                </Text>
+                <Icon type="ChevronDown" color="$primaryText" size="$s" />
+              </XStack>
+              <Text
+                size="$label/s"
+                marginTop={0}
+                marginBottom={0}
+                fontSize={13}
+                color="$tertiaryText"
+                numberOfLines={1}
+              >
+                {memberCount === 1 ? '1 person' : `${memberCount} people`}
+              </Text>
+            </YStack>
           </Pressable>
+          {canEditChannels ? (
+            <Pressable
+              hitSlop={12}
+              onPress={onPressEditChannels}
+              accessibilityRole="button"
+              accessibilityLabel="Edit channels"
+              testID="ProjectPanelEditChannels"
+            >
+              {/* The size of a header's icons, as on the screen beneath. */}
+              <Icon
+                type="EditList"
+                customSize={['$3xl', '$2xl']}
+                color="$primaryText"
+              />
+            </Pressable>
+          ) : null}
+        </XStack>
+        {canEditInstructions || showContextLens ? (
+          <BotRow
+            botId={botId}
+            label={canEditInstructions ? 'instructions' : 'context lens'}
+            onPress={
+              canEditInstructions ? onPressInstructions : onPressContextLens
+            }
+            onPressContextLens={
+              canEditInstructions && showContextLens
+                ? onPressContextLens
+                : undefined
+            }
+          />
         ) : null}
-        <Pressable
-          hitSlop={12}
-          onPress={onPressClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          testID="ProjectPanelClose"
-        >
-          <Icon type="Close" customSize={[20, 20]} color="$primaryText" />
-        </Pressable>
-      </XStack>
+      </YStack>
       {group.joinStatus === 'joining' ? (
         <YStack flex={1} justifyContent="center" alignItems="center">
           <LoadingSpinner />
@@ -392,18 +443,30 @@ export function ProjectPanel({
       ) : (
         <ScrollView
           flex={1}
-          // Rows sit at the bottom, where a thumb reaches them.
           contentContainerStyle={{
             flexGrow: 1,
-            justifyContent: 'flex-end',
-            paddingBottom:
-              canEditInstructions || showContextLens ? 8 : insets.bottom + 8,
+            paddingBottom: insets.bottom + 8,
           }}
         >
           <SystemNotices.ConnectedJoinRequestNotice
             group={group}
             onViewRequests={onPressJoinRequests}
           />
+          {searchChannel && onPressSearch ? (
+            // Search lives here rather than in the header, which then has room
+            // for the workspace's full name.
+            <PanelSearchRow onPress={onPressSearch} />
+          ) : null}
+          {onPressActivity ? (
+            <View style={styles.row}>
+              <PanelRow
+                icon="Notifications"
+                title="Activity"
+                onPress={onPressActivity}
+                testID="ProjectPanelActivity"
+              />
+            </View>
+          ) : null}
           {mainChat ? renderChannel(mainChat) : null}
           {sections.map((section) => (
             <Fragment key={section.id}>
@@ -420,7 +483,9 @@ export function ProjectPanel({
             />
           ))}
           {canEditChannels ? (
-            <View style={styles.row}>
+            // Channels read from the top; New channel stays at the bottom,
+            // where a thumb reaches it.
+            <View style={styles.row} marginTop="auto">
               <PanelRow
                 icon="Add"
                 title="New channel"
@@ -431,103 +496,70 @@ export function ProjectPanel({
           ) : null}
         </ScrollView>
       )}
-      {canEditInstructions || showContextLens ? (
-        <BotRow
-          botId={botId}
-          subtitle={
-            canEditInstructions ? `Instructions for ${title}` : 'Context lens'
-          }
-          onPress={
-            canEditInstructions ? onPressInstructions : onPressContextLens
-          }
-          onPressContextLens={
-            canEditInstructions && showContextLens
-              ? onPressContextLens
-              : undefined
-          }
-        />
-      ) : null}
     </YStack>
   );
 }
 
+/**
+ * The workspace's bot, under its name: its instructions, or its context lens
+ * for a member who can't edit them.
+ */
 function BotRow({
   botId,
-  subtitle,
+  label,
   onPress,
   onPressContextLens,
 }: {
   botId?: string;
-  subtitle: string;
+  label: string;
   onPress: () => void;
+  /** A second button, beside the instructions, where both apply. */
   onPressContextLens?: () => void;
 }) {
-  const insets = useSafeAreaInsets();
   return (
-    <YStack
-      borderTopWidth={1}
-      borderTopColor="$border"
-      paddingTop="$m"
-      paddingBottom={Math.max(insets.bottom - 4, 8)}
-    >
-      <XStack alignItems="center" marginHorizontal={ROW_EDGE}>
-        <Pressable
-          flex={1}
-          minWidth={0}
-          height={52}
-          paddingHorizontal={ROW_EDGE}
-          flexDirection="row"
-          alignItems="center"
-          gap="$l"
-          onPress={onPress}
-          accessibilityRole="button"
-          testID="ProjectPanelBot"
-        >
+    <XStack alignItems="center">
+      <Pressable
+        flex={1}
+        minWidth={0}
+        height={44}
+        paddingHorizontal="$l"
+        flexDirection="row"
+        alignItems="center"
+        gap={10}
+        borderRadius={CARD_RADIUS}
+        onPress={onPress}
+        accessibilityRole="button"
+        testID="ProjectPanelBot"
+      >
+        {/* As wide as the workspace's picture above, so the names line up. */}
+        <View width={32} alignItems="center">
           {botId ? (
             <ContactAvatar contactId={botId} size="$2xl" />
           ) : (
             <Icon type="SmushStar" customSize={[24, 24]} color="$primaryText" />
           )}
-          <YStack flex={1} minWidth={0}>
-            <Text
-              size="$label/l"
-              marginTop={0}
-              marginBottom={0}
-              lineHeight={21}
-              color="$primaryText"
-            >
-              {botId ? <BotName botId={botId} /> : 'Tlonbot'}
-            </Text>
-            <Text
-              size="$label/s"
-              marginTop={0}
-              marginBottom={0}
-              fontSize={13}
-              color="$tertiaryText"
-              numberOfLines={1}
-            >
-              {subtitle}
-            </Text>
-          </YStack>
-          {onPressContextLens ? null : <RowChevron />}
+        </View>
+        <Text size="$label/l" color="$primaryText" flex={1} numberOfLines={1}>
+          {botId ? <BotName botId={botId} /> : 'Tlonbot'} {label}
+        </Text>
+        {onPressContextLens ? null : <RowChevron />}
+      </Pressable>
+      {onPressContextLens ? (
+        <Pressable
+          padding={ROW_EDGE}
+          onPress={onPressContextLens}
+          accessibilityRole="button"
+          accessibilityLabel="Context lens"
+          testID="ProjectPanelContextLens"
+        >
+          <Icon
+            type="RightSidebar"
+            customSize={[20, 20]}
+            color="$secondaryText"
+          />
         </Pressable>
-        {onPressContextLens ? (
-          <Pressable
-            padding={ROW_EDGE}
-            onPress={onPressContextLens}
-            accessibilityRole="button"
-            accessibilityLabel="Context lens"
-            testID="ProjectPanelContextLens"
-          >
-            <Icon
-              type="RightSidebar"
-              customSize={[20, 20]}
-              color="$secondaryText"
-            />
-          </Pressable>
-        ) : null}
-      </XStack>
-    </YStack>
+      ) : null}
+    </XStack>
   );
 }
 
@@ -607,6 +639,19 @@ function PanelRow({
       </Text>
       {end}
     </Pressable>
+  );
+}
+
+function PanelSearchRow({ onPress }: { onPress: () => void }) {
+  return (
+    <View style={styles.row}>
+      <PanelRow
+        icon="Search"
+        title="Search"
+        onPress={onPress}
+        testID="ProjectPanelSearch"
+      />
+    </View>
   );
 }
 
@@ -701,6 +746,13 @@ const styles = StyleSheet.create({
   // the same color over it would have no edge.
   scrimDark: {
     backgroundColor: 'rgba(0, 0, 0, 0.4)',
+  },
+  // On iOS a blur sits under the dim, so the dim can be lighter.
+  scrimOverBlur: {
+    backgroundColor: 'rgba(26, 24, 24, 0.06)',
+  },
+  scrimOverBlurDark: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
   },
   panel: {
     position: 'absolute',

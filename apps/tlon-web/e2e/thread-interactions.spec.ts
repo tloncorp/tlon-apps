@@ -67,6 +67,20 @@ test('should test comprehensive thread interactions', async ({ zodPage }) => {
   // Verify the edited message is visible
   await expect(page.getByText('Edited reply', { exact: true })).toBeVisible();
 
-  // Navigate back to the main channel
+  const replyId = await page
+    .getByText('Edited reply', { exact: true })
+    .evaluate(
+      (element) =>
+        element.closest<HTMLElement>('[data-postid]')!.dataset.postid!
+    );
   await helpers.navigateBack(page);
+  await page.getByTestId('channel-search').click();
+  await page.getByPlaceholder(/^Search /).fill('Edited reply');
+  await page
+    .getByTestId('Post')
+    .getByText('Edited reply', { exact: true })
+    .click();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get('selectedPostId') === replyId
+  );
 });

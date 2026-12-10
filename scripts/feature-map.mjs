@@ -40,11 +40,18 @@ const GUIDE_NAME = 'tlon-product-guide';
 const DESCRIPTION_LIMIT = 1024;
 // Put before the entry skill's text on Harness: the guide names its files by
 // path, and the `tlon` skill and its CLI, which there are read_skill names
-// and a tool.
+// and a tool. It also names OpenClaw's slash commands, so this says where the
+// bot's own are: the desk appends them to the product page on the bot when it
+// serves it.
 const HARNESS_ADAPTER =
   `Each file this guide names is read with read_skill: call it with "${GUIDE_NAME}/" ` +
   `followed by the file's path, for example "${GUIDE_NAME}/references/index.md". ` +
-  'Where the guide says to use the `tlon` skill and its CLI, use the `tlon` tool.';
+  'Where the guide says to use the `tlon` skill and its CLI, use the `tlon` tool. ' +
+  `The slash commands this bot has are listed at the end of "${GUIDE_NAME}/product/tlonbot.md"; ` +
+  'a slash command a page names that is not in that list does not exist on this bot. ' +
+  'There is no /migrate on this bot: to migrate a Bulletin to a Notebook, use ' +
+  'plan_notes_migration, show the owner its preview, and run migrate_notes only ' +
+  'after they confirm.';
 const IGNORE_FILE = `${MAP_DIR}/surface-ignore.txt`;
 const FLAG_WORDS_FILE = `${MAP_DIR}/flag-words.txt`;
 const QUESTIONS_DIR = `${MAP_DIR}/questions`;

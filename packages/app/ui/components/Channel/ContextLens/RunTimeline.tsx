@@ -2,15 +2,18 @@ import { SizableText, View, XStack, YStack } from 'tamagui';
 
 import {
   type LensTone,
-  TONE_COLORS,
+  contextCountLabel,
+  deliverySummary,
   formatDuration,
+  formatWallTime,
+  modelLabel,
   formatToolName,
   pluralize,
   statusLabel,
   statusTone,
-  summarizeContext,
   summarizeToolEvents,
 } from './format';
+import { ToneDot } from './primitives';
 import { type ContextLensEvent, FINAL_STATUSES } from './types';
 
 export type TimelineRow = {
@@ -32,10 +35,8 @@ export function buildRunTimeline(
     {
       key: 'context',
       title: 'Assembled context',
-      detail: summarizeContext(lens),
-      meta: events.find((event) => event.phase === 'created')
-        ? 'created'
-        : 'ready',
+      detail: contextCountLabel(lens),
+      meta: '',
       tone: 'neutral',
     },
   ];
@@ -53,23 +54,24 @@ export function buildRunTimeline(
           : null,
       ]
         .filter(Boolean)
-        .join(' / '),
-      meta: 'queue',
+        .join(' · '),
+      meta: '',
       tone: 'warning',
     });
   }
 
-  const modelEvent = events.find((event) => event.phase === 'model_selected');
+  // A synced record carries no event trail, so a recorded model counts as
+  // selected even without its model_selected event.
+  const model = modelLabel(lens);
+  const modelSelected =
+    events.some((event) => event.phase === 'model_selected') || model !== null;
   rows.push({
     key: 'model',
-    title: modelEvent ? 'Selected model' : 'Model pending',
-    detail:
-      lens.provider || lens.model
-        ? [lens.provider, lens.model].filter(Boolean).join(' / ')
-        : 'waiting for provider',
-    meta: modelEvent ? `#${modelEvent.seq}` : 'pending',
-    tone: modelEvent ? 'neutral' : 'warning',
-    active: !modelEvent && !FINAL_STATUSES.has(lens.status),
+    title: modelSelected ? 'Selected model' : 'Waiting for model',
+    detail: model ?? 'waiting for provider',
+    meta: '',
+    tone: modelSelected ? 'neutral' : 'warning',
+    active: !modelSelected && !FINAL_STATUSES.has(lens.status),
   });
 
   const tools = summarizeToolEvents(events, lens);
@@ -81,7 +83,7 @@ export function buildRunTimeline(
           ? `Using ${formatToolName(tools.latest)}`
           : 'Used tools',
       detail: `${tools.summary} · ${pluralize(tools.total, 'call')}`,
-      meta: 'tools',
+      meta: '',
       tone: lens.status === 'tool_running' ? 'neutral' : 'positive',
       active: lens.status === 'tool_running',
     });
@@ -105,11 +107,8 @@ export function buildRunTimeline(
       detail:
         (lens.status === 'error' || lens.status === 'aborted') && lens.error
           ? lens.error
-          : [
-              pluralize(lens.lifecycle.deliveredMessageCount, 'message'),
-              formatDuration(lens.lifecycle.durationMs),
-            ].join(' / '),
-      meta: latest.phase,
+          : deliverySummary(lens).join(' · '),
+      meta: lens.updatedAt ? formatWallTime(lens.updatedAt) : '',
       tone: statusTone(lens.status),
       active: lens.status === 'delivering',
     });
@@ -118,7 +117,7 @@ export function buildRunTimeline(
       key: 'live',
       title: statusLabel(lens.status),
       detail: `running for ${formatDuration(now - lens.createdAt)}`,
-      meta: latest.phase,
+      meta: '',
       tone: statusTone(lens.status),
       active: true,
     });
@@ -132,15 +131,7 @@ export function RunTimeline({ rows }: { rows: TimelineRow[] }) {
     return null;
   }
   return (
-    <YStack gap="$s">
-      <SizableText
-        size="$s"
-        color="$tertiaryText"
-        textTransform="uppercase"
-        letterSpacing={0}
-      >
-        Run timeline
-      </SizableText>
+    <YStack>
       {rows.map((row, index) => (
         <TimelineItem
           key={row.key}
@@ -155,39 +146,45 @@ export function RunTimeline({ rows }: { rows: TimelineRow[] }) {
 function TimelineItem({ row, isLast }: { row: TimelineRow; isLast: boolean }) {
   return (
     <XStack gap="$s" alignItems="stretch">
-      <YStack alignItems="center" width={14}>
-        <View
-          width={7}
-          height={7}
-          borderRadius={999}
-          marginTop={10}
-          backgroundColor={TONE_COLORS[row.tone]}
-        />
+      <YStack alignItems="center" width={10}>
+        <View marginTop={6}>
+          <ToneDot tone={row.tone} size={row.active ? 9 : 7} />
+        </View>
         {!isLast ? (
           <View flex={1} width={1} marginTop="$2xs" backgroundColor="$border" />
         ) : null}
       </YStack>
       <YStack
         flex={1}
+        minWidth={0}
         gap="$2xs"
-        borderWidth={1}
-        borderColor={row.active ? '$activeBorder' : '$border'}
-        borderRadius="$s"
-        paddingHorizontal="$s"
-        paddingVertical="$xs"
-        backgroundColor={row.active ? '$secondaryBackground' : 'unset'}
+        paddingBottom={isLast ? 0 : '$m'}
       >
-        <XStack alignItems="center" justifyContent="space-between" gap="$s">
-          <SizableText size="$s" color="$primaryText" flex={1}>
+        <XStack alignItems="baseline" justifyContent="space-between" gap="$s">
+          <SizableText
+            size="$s"
+            color="$primaryText"
+            fontWeight={row.active ? '500' : undefined}
+            flex={1}
+          >
             {row.title}
           </SizableText>
-          <SizableText size="$s" color="$tertiaryText">
-            {row.meta}
-          </SizableText>
+          {row.meta ? (
+            <SizableText size="$s" color="$tertiaryText" flexShrink={0}>
+              {row.meta}
+            </SizableText>
+          ) : null}
         </XStack>
-        <SizableText size="$s" color="$secondaryText">
-          {row.detail}
-        </SizableText>
+        {row.detail ? (
+          <SizableText
+            size="$s"
+            color="$secondaryText"
+            numberOfLines={2}
+            ellipsizeMode="middle"
+          >
+            {row.detail}
+          </SizableText>
+        ) : null}
       </YStack>
     </XStack>
   );

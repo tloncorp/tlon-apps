@@ -22,10 +22,10 @@ export const getMobileLinkingConfig = (
             screens: {
               BotChat: 'bot',
               ChatList: 'ChatList',
+              Activity: 'activity',
               Settings: 'settings',
             },
           },
-          Activity: 'activity',
           Contacts: 'contacts',
           DM: {
             path: 'dm/:channelId/:selectedPostId?',
@@ -89,6 +89,10 @@ export const getMobileLinkingConfig = (
           ProjectPanel: {
             path: 'group/:groupId/channel/:channelId/panel',
             parse: parsePathParams('channelId', 'groupId'),
+          },
+          WorkspaceActivity: {
+            path: 'group/:groupId/activity',
+            parse: parsePathParams('groupId'),
           },
           MediaViewer: 'media-viewer/:mediaType',
           ChatDetails: {
@@ -204,6 +208,11 @@ export const getDesktopLinkingConfig = (
                     parse: parsePathParams('channelId'),
                     exact: true,
                   },
+                  // Opened over the workspace's main chat, which is the
+                  // channel in the path.
+                  // Over the workspace's main chat, the channel in the path;
+                  // its groupId reaches the screen through initialParams.
+                  WorkspaceActivity: 'activity',
                   GroupSettings: {},
                   ChannelSearch: {},
                   NotesDetail: {

@@ -1247,6 +1247,20 @@
   |=  own=session-config:h
   =/  m  (mare ,@t)
   ^-  form:m
+  ;<  body=json  bind:m  (first-run-after-a-default-change own)
+  ?>  ?=(%o -.body)
+  (pure:m (so:dejs:format (~(got by p.body) 'model')))
+::  The body of the request the first run dispatches.
+++  first-run-after-a-default-change
+  |=  own=session-config:h
+  =/  later  builtin-config:defaults
+  (first-run own [%defaults later(model 'later-default')])
+::  The body of the request the first run dispatches, from a source whose
+::  record is .own when the schedule is added, after .change.
+++  first-run
+  |=  [own=session-config:h change=action:h]
+  =/  m  (mare ,json)
+  ^-  form:m
   =/  args=json
     %-  pairs:enjs:format
     ~[['schedule' %s '0 * * * *'] ['timezone' %s 'UTC'] ['prompt' %s 'Hourly digest']]
@@ -1258,8 +1272,7 @@
   ;<  ~  bind:m  (tlon-setup s (my ~[['source' (tlon-lane ~nec room ~)]]))
   ;<  added=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['fresh' add]))
   ?>  ?=([~ %& *] (cron-result added))
-  =/  later  builtin-config:defaults
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults later(model 'later-default')]))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>(change))
   ::  Loading wakes a tick later for upkeep; the job's own wake follows.
   =/  wakes=@ud  3
   |-  ^-  form:m
@@ -1270,15 +1283,13 @@
   ;<  woken=(list card)  bind:m  (do-arvo /schedules/(scot %da at) [%behn %wake ~])
   =/  sent  (requests woken)
   ?~  sent  $(wakes (dec wakes))
-  =/  body  (need (de:json:html q:(need body.request.i.sent)))
-  ?>  ?=(%o -.body)
-  (pure:m (so:dejs:format (~(got by p.body) 'model')))
+  (pure:m (need (de:json:html q:(need body.request.i.sent))))
 ++  test-a-schedule-from-a-following-conversation-runs-on-the-default-in-force
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  base  builtin-config:defaults
-  ;<  model=@t  bind:m  (run-model-after-a-default-change [~ system.base tools.base])
+  ;<  model=@t  bind:m  (run-model-after-a-default-change [~ | system.base tools.base])
   (ex-equal !>(model) !>('later-default'))
 ++  test-a-schedule-from-a-conversation-with-its-own-model-keeps-it
   %-  eval-mare
@@ -1287,6 +1298,123 @@
   =/  base  builtin-config:defaults
   ;<  model=@t  bind:m  (run-model-after-a-default-change (pin:hl base(model 'own-model')))
   (ex-equal !>(model) !>('own-model'))
+::  A run follows its source conversation's zero data retention while its
+::  schedule exists, as the source has it when the run's request is issued.
+::  The run's own record does not copy it.
+++  on-openrouter
+  ^-  session-config:h
+  =/  base  builtin-config:defaults
+  (pin:hl base(url 'https://openrouter.ai/api/v1/chat/completions', model 'own-model'))
+++  zdr-routing
+  ^-  (unit json)
+  `(need (de:json:html '{"zdr":true,"data_collection":"deny"}'))
+++  provider-of
+  |=  body=json
+  ^-  (unit json)
+  ?>  ?=(%o -.body)
+  (~(get by p.body) 'provider')
+++  test-a-schedule-run-follows-its-sources-zero-data-retention-without-copying-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  own  on-openrouter
+  ;<  body=json  bind:m  (first-run own(zdr &) [%config 'source' own(zdr &)])
+  ;<  after=current-state  bind:m  get-state
+  =/  run  run-sid:(~(got by schedules.after) 0v1)
+  =/  records
+    %+  murn  log:(~(got by sessions.after) run)
+    |=(e=event:h ?.(?=(%config-replaced -.e) ~ `zdr.config.e))
+  ;<  ~  bind:m  (ex-equal !>(records) !>(~[|]))
+  (ex-equal !>((provider-of body)) !>(zdr-routing))
+++  test-a-schedule-run-requires-zero-data-retention-its-source-turned-on-after-it-was-added
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  own  on-openrouter
+  ;<  body=json  bind:m  (first-run own [%config 'source' own(zdr &)])
+  (ex-equal !>((provider-of body)) !>(zdr-routing))
+++  test-a-schedule-run-stops-requiring-zero-data-retention-its-source-turned-off
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  own  on-openrouter
+  ;<  body=json  bind:m  (first-run own(zdr &) [%config 'source' own])
+  (ex-equal !>((provider-of body)) !>(~))
+::  A rehearsal started from a run follows the run's source in turn.
+++  test-a-rehearsal-from-a-schedule-run-follows-the-runs-source
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =/  own  on-openrouter
+  =/  sid  'rehearse--schedule-0v1--1--call-1'
+  =/  input=admitted-input:h
+    [0v1 [%rehearsal 'schedule-0v1' 'call-1' 'draft'] ~ ~ t0 [%user 'Try it']]
+  =.  schedules.s  (my ~[[0v1 job]])
+  =.  provider-keys.s  (my ~[['openrouter' 'fixture-key']])
+  =.  sessions.s
+    %-  my
+    :~  ['source' [~[[%config-replaced own(zdr &)]] 1]]
+        ['schedule-0v1' [~[[%config-replaced own]] 1]]
+        [sid [~[[%input-received input] [%config-replaced own]] 1]]
+    ==
+  ;<  ~  bind:m  (setup s)
+  ;<  sent=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%send sid 'Again']))
+  =/  request  (snag 0 (requests sent))
+  (ex-equal !>((provider-of (need (de:json:html q:(need body.request.request))))) !>(zdr-routing))
+::  A fork and a fork at a point of a schedule's run start with the zero data
+::  retention the run's source requires, recorded above the fork event, and
+::  keep it after the source turns it off. A fork at a point of that fork,
+::  from below its fork event, starts with it too, as the fork requires it.
+++  provider-sent
+  |=  sid=@t
+  =/  m  (mare ,(unit json))
+  ^-  form:m
+  ;<  sent=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%send sid 'Again']))
+  =/  request  (snag 0 (requests sent))
+  (pure:m (provider-of (need (de:json:html q:(need body.request.request)))))
+++  above-fork
+  |=  [s=current-state sid=@t]
+  ^-  (list event:h)
+  =/  log  log:(~(got by sessions.s) sid)
+  |-  ^-  (list event:h)
+  ?~  log  ~
+  ?:  ?=(%forked -.i.log)  ~
+  [i.log $(log t.log)]
+++  test-forks-of-a-schedule-run-start-with-what-its-source-required
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =/  own  on-openrouter
+  =/  input=admitted-input:h  [0v1 [%poke ~zod] `~zod ~ t0 [%user 'Check status']]
+  =/  run=(list event:h)
+    :~  [%command-completed 0v1 'help' 'Help.']
+        [%input-received input]
+        [%config-replaced own]
+    ==
+  =.  schedules.s  (my ~[[0v1 job]])
+  =.  provider-keys.s  (my ~[['openrouter' 'fixture-key']])
+  =.  sessions.s
+    (my ~[['source' [~[[%config-replaced own(zdr &)]] 1]] ['schedule-0v1' [run 1]]])
+  ;<  ~  bind:m  (setup s)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork 'schedule-0v1' 'copy']))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork-at 'schedule-0v1' 'branch' 3]))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork-at 'copy' 'nested' 3]))
+  ;<  made=current-state  bind:m  get-state
+  ;<  *  bind:m  (do-poke %harness-action-1 !>(`action:h`[%config 'source' own]))
+  ;<  from-run=(unit json)  bind:m  (provider-sent 'schedule-0v1')
+  ;<  from-copy=(unit json)  bind:m  (provider-sent 'copy')
+  ;<  from-branch=(unit json)  bind:m  (provider-sent 'branch')
+  ;<  from-nested=(unit json)  bind:m  (provider-sent 'nested')
+  =/  record=(list event:h)  ~[[%config-replaced own(zdr &)]]
+  ;<  ~  bind:m  (ex-equal !>((above-fork made 'copy')) !>(record))
+  ;<  ~  bind:m  (ex-equal !>((above-fork made 'branch')) !>(record))
+  ;<  ~  bind:m  (ex-equal !>((above-fork made 'nested')) !>(record))
+  ;<  ~  bind:m  (ex-equal !>(from-run) !>(`(unit json)`~))
+  ;<  ~  bind:m  (ex-equal !>(from-copy) !>(zdr-routing))
+  ;<  ~  bind:m  (ex-equal !>(from-branch) !>(zdr-routing))
+  (ex-equal !>(from-nested) !>(zdr-routing))
 ++  test-a-schedule-from-a-tlon-channel-with-no-input-runs-and-survives-its-first-message
   %-  eval-mare
   (survives-first-message room ~bus)

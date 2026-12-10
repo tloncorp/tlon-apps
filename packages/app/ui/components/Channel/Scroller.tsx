@@ -122,6 +122,7 @@ const Scroller = forwardRef(
       onPressScrollToBottom,
       listHeaderComponent,
       listBottomComponent,
+      itemsBeforePost,
       highlightPostId,
       onGoToBotRun,
       onOpenContextLens,
@@ -165,6 +166,8 @@ const Scroller = forwardRef(
       onPressScrollToBottom?: () => void;
       listHeaderComponent?: React.ReactElement;
       listBottomComponent?: React.ReactElement;
+      /** Content drawn above a post, by post id, such as activity lines. */
+      itemsBeforePost?: Map<string, { key: string; element: ReactElement }>;
       highlightPostId?: string | null;
       onGoToBotRun?: (params: { botShip: string; lensId: string }) => void;
       onOpenContextLens?: (post: db.Post) => void;
@@ -354,6 +357,7 @@ const Scroller = forwardRef(
           (previous.type === 'chat' || previous.type === 'reply') &&
           (previous.authorId !== post.authorId || isFirstPostOfDay);
         const isFirstUnread = post.id === firstUnreadId;
+        const before = itemsBeforePost?.get(post.id);
         // The post a conversation opens on always names its author. It can be
         // the oldest one loaded, with the post before it still to arrive, and
         // a heading that came and went with that post would resize the row
@@ -367,7 +371,8 @@ const Scroller = forwardRef(
           previous?.type === 'notice' ||
           previous?.isDeleted === true ||
           isFirstPostOfDay ||
-          isOpeningPost;
+          isOpeningPost ||
+          before != null;
         const isSelected =
           (anchor?.type === 'selected' && anchor.postId === post.id) ||
           highlightPostId === post.id ||
@@ -381,6 +386,8 @@ const Scroller = forwardRef(
             isSelected={isSelected}
             showUnreadDivider={showDividers && isFirstUnread}
             showDayDivider={showDividers && isFirstPostOfDay}
+            beforeContent={before?.element}
+            beforeContentKey={before?.key}
             showAuthor={showAuthor}
             isFirstPostOfBlock={isFirstPostOfBlock}
             displayDebugMode={debugMessageJson}
@@ -422,6 +429,7 @@ const Scroller = forwardRef(
         highlightPostId,
         contextLensSelectedPostId,
         firstUnreadId,
+        itemsBeforePost,
         renderItem,
         unreadCount,
         showReplies,
@@ -893,6 +901,7 @@ const BaseScrollerItem = ({
   index,
   showUnreadDivider,
   showDayDivider,
+  beforeContent,
   showAuthor,
   Component,
   unreadCount,
@@ -923,6 +932,8 @@ const BaseScrollerItem = ({
   showUnreadDivider: boolean;
   showAuthor: boolean;
   showDayDivider: boolean;
+  beforeContent?: ReactElement;
+  beforeContentKey?: string;
   item: db.Post;
   index: number;
   Component: RenderItemType;
@@ -1034,6 +1045,7 @@ const BaseScrollerItem = ({
     >
       {isFirstPostOfBlock && <PostBlockSeparator />}
       {divider}
+      {beforeContent}
       <PressableMessage
         ref={messageRef}
         isActive={activeMessage?.id === post.id}
@@ -1077,6 +1089,7 @@ const ScrollerItem = React.memo(BaseScrollerItem, (prev, next) => {
     prev.showAuthor === next.showAuthor &&
     prev.showDayDivider === next.showDayDivider &&
     prev.showUnreadDivider === next.showUnreadDivider &&
+    prev.beforeContentKey === next.beforeContentKey &&
     prev.unreadCount === next.unreadCount &&
     prev.isFirstPostOfBlock === next.isFirstPostOfBlock &&
     prev.a2uiActionCompletion?.sentMessageText ===

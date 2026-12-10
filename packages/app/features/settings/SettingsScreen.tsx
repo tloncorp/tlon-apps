@@ -1,5 +1,9 @@
 import { getCurrentUserIsHosted } from '@tloncorp/api';
-import { useMutableRef } from '@tloncorp/shared';
+import {
+  AnalyticsEvent,
+  createDevLogger,
+  useMutableRef,
+} from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { triggerHaptic } from '@tloncorp/ui';
@@ -12,11 +16,12 @@ import { useResetDb } from '../../hooks/useResetDb';
 import { useNavigation } from '../../navigation/utils';
 import { useScheduledTasksEntry } from '../automations/useScheduledTasksEntry';
 import { SettingsScreenView, View, openTlonWebApp } from '../../ui';
+import { PersonalInviteSheet } from '../../ui/components/PersonalInviteSheet';
 import ProfileStatusSheet from '../../ui/components/ProfileStatusSheet';
 import { useSettingsListSurfaces } from '../../ui/components/SettingsList';
 import {
   openExternalBotSettings,
-  useHasExpectedBotDm,
+  useShipHasHostedBot,
 } from '../../utils/botSettings';
 import {
   BotSettingsApplyBar,
@@ -28,6 +33,8 @@ import { useHostingSession } from './bot/useHostingSession';
 import { useSettingsRowLabels } from './useSettingsRowLabels';
 import { useSettingsUsageLabels } from './useSettingsUsageLabels';
 
+const logger = createDevLogger('SettingsScreen', false);
+
 export default function SettingsScreen() {
   const resetDb = useResetDb();
   const handleLogout = useHandleLogout({ resetDb });
@@ -36,13 +43,10 @@ export default function SettingsScreen() {
   const hostingBotEnabled = db.hostingBotEnabled.useValue();
   const isHostedUser = getCurrentUserIsHosted();
   const hostingSession = useHostingSession();
-  const hasExpectedBotDm = useHasExpectedBotDm(
-    currentUserId,
-    Platform.OS === 'web' && isHostedUser
-  );
+  const shipHasHostedBot = useShipHasHostedBot(currentUserId);
   const botEnabled =
     Platform.OS === 'web'
-      ? isHostedUser && hasExpectedBotDm
+      ? isHostedUser && shipHasHostedBot
       : isHostedUser && hostingBotEnabled;
   // Web has no inline bot settings — its row opens the hosted page instead. And
   // the bot queries retry on an interval until they succeed, so mounting them
@@ -66,6 +70,8 @@ export default function SettingsScreen() {
   const { page: settingsPage } = useSettingsListSurfaces();
   const navigationRef = useMutableRef(useNavigation());
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
+  const personalInvite = db.personalInviteLink.useValue();
+  const [inviteSheetOpen, setInviteSheetOpen] = useState(false);
   const { themeLabel, notificationsLabel } = useSettingsRowLabels();
   const { storageLabel, storageProgress, tokenUsageLabel } =
     useSettingsUsageLabels();
@@ -129,6 +135,20 @@ export default function SettingsScreen() {
     setStatusSheetOpen(true);
   }, []);
 
+  const onInvitePressed = useCallback(() => {
+    logger.trackEvent(AnalyticsEvent.PersonalInvitePressed);
+    db.hasViewedPersonalInvite.setValue(true);
+    setInviteSheetOpen(true);
+  }, []);
+
+  const onInviteFriends = useCallback(() => {
+    setInviteSheetOpen(false);
+    triggerHaptic('baseButtonClick');
+    setTimeout(() => {
+      navigationRef.current.navigate('InviteSystemContacts');
+    }, 200);
+  }, [navigationRef]);
+
   const onContactsPressed = useCallback(() => {
     navigationRef.current.navigate('Contacts', undefined, { pop: true });
   }, [navigationRef]);
@@ -158,6 +178,7 @@ export default function SettingsScreen() {
     onPrivacyPressed,
     onProfilePressed,
     onProfileLongPressed,
+    onInvitePressed: personalInvite ? onInvitePressed : undefined,
     onContactsPressed,
     onWebAppPressed: isHostedUser ? openTlonWebApp : undefined,
     botEnabled,
@@ -175,6 +196,11 @@ export default function SettingsScreen() {
       ) : (
         <SettingsScreenView {...viewProps} />
       )}
+      <PersonalInviteSheet
+        open={inviteSheetOpen}
+        onOpenChange={() => setInviteSheetOpen(false)}
+        onPressInviteFriends={onInviteFriends}
+      />
       {statusSheetOpen && (
         <ProfileStatusSheet
           open

@@ -10,6 +10,7 @@ import { useCallback, useRef, useState } from 'react';
 import { getVariableValue, useTheme } from 'tamagui';
 
 import { GlobalSearch } from '../../features/chat-list/GlobalSearch';
+import { ensureBotDmChannel, useBotDmTab } from '../../hooks/useBotDmTab';
 import useBrowserNotifications from '../../hooks/useBrowserNotifications';
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import {
@@ -22,6 +23,9 @@ import {
   useWebAppUpdate,
 } from '../../ui';
 import { PersonalInviteSheet } from '../../ui/components/PersonalInviteSheet';
+import { useContact } from '../../ui/contexts/appDataContext';
+import { getDesktopChannelRoute } from '../routeHelpers';
+import { trackTopLevelTabSelection } from '../topLevelTabs';
 import { RootDrawerParamList } from '../types';
 import { useRootNavigation } from '../utils';
 import { ActivityNavigator } from './ActivityNavigator';
@@ -32,8 +36,29 @@ import { SettingsNavigator } from './SettingsNavigator';
 
 const Drawer = createDrawerNavigator<RootDrawerParamList>();
 
+// The channel open in the Messages tab, when that tab is focused.
+function getFocusedMessagesChannelId(
+  state: DrawerContentComponentProps['state']
+) {
+  const route = state.routes[state.index];
+  if (route?.name !== 'Messages' || !route.state) {
+    return undefined;
+  }
+  const focused = route.state.routes[route.state.index ?? 0];
+  return (focused?.params as { channelId?: string } | undefined)?.channelId;
+}
+
 const DrawerContent = (props: DrawerContentComponentProps) => {
   const userId = useCurrentUserId();
+  const botDm = useBotDmTab();
+  const botDmHasUnread = store.useChannelHasUnread(
+    botDm.enabled ? botDm.channelId : undefined
+  );
+  // A DM's channel id is the other party's id, so this is the bot's contact.
+  const botContact = useContact(botDm.enabled ? botDm.channelId : '');
+  const isBotDmActive =
+    botDm.enabled &&
+    getFocusedMessagesChannelId(props.state) === botDm.channelId;
   // const { data: baseUnread } = store.useBaseUnread();
   const haveUnreadUnseenActivity = store.useHaveUnreadUnseenActivity();
   const { webAppNeedsUpdate, triggerWebAppUpdate } = useWebAppUpdate();
@@ -95,6 +120,26 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
   return (
     <YStack flex={1} paddingVertical="$l">
       <YStack gap="$xl" alignItems="center">
+        {botDm.enabled && (
+          <NavIcon
+            type="SmushStar"
+            imageUrl={botContact?.avatarImage ?? undefined}
+            sigilContactId={botContact?.id}
+            isActive={isBotDmActive}
+            hasUnreads={botDmHasUnread}
+            onPress={async () => {
+              if (!isBotDmActive) {
+                trackTopLevelTabSelection('BotChat');
+              }
+              saveHomeState();
+              await ensureBotDmChannel(botDm.channelId);
+              props.navigation.navigate(
+                getDesktopChannelRoute('Messages', botDm.channelId)
+              );
+            }}
+            testID="BotNavIcon"
+          />
+        )}
         <NavIcon
           type="Home"
           activeType="HomeFilled"
@@ -111,7 +156,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         <NavIcon
           type="Messages"
           activeType="MessagesFilled"
-          isActive={isRouteActive('Messages')}
+          isActive={isRouteActive('Messages') && !isBotDmActive}
           shouldShowUnreads={false}
           onPress={() => {
             trackTabSelection('Messages');

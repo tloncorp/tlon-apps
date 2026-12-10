@@ -41,14 +41,14 @@
   |=  text=@t
   =(`[name='stop' arg=''] (parse text))
 ::  Commands that change the conversation rather than read it: its model,
-::  history, memory or work.
+::  privacy routing, history, memory or work.
 ++  changing
   |=  parsed=command
   ^-  ?
   ?+  name.parsed  |
     ?(%compact %remember %forget %work)  &
     %model  !=('' arg.parsed)
-    %memory  |(=('on' arg.parsed) =('off' arg.parsed))
+    ?(%memory %zdr)  |(=('on' arg.parsed) =('off' arg.parsed))
   ==
 ++  refused
   ^-  @t
@@ -66,6 +66,7 @@
       '/model <provider>/<id> — set this conversation\'s provider and model\0a'
       '/model openrouter/<vendor>/<id> — set an OpenRouter model\0a'
       '/model default — follow the default provider and model, including later changes\0a'
+      '/zdr [on|off] — show or set whether this conversation requires zero data retention routing (OpenRouter only)\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
       '/memory [query|on|off] — inspect or control shared memory\0a'
@@ -83,7 +84,7 @@
   ^-  @t
   %+  rap  3
   :~  'Context estimate: '
-      (scot %ud (est-tokens:hp view skills log ~ |))
+      (scot %ud (est-tokens:hp view skills log ~ %none))
       ?:  ?=(^ (reported-usage:hp log config.view))
         ' tokens (reported usage plus unmeasured context reserve)'
       ' tokens (encoded bytes / 4; no matching usage report)'
@@ -108,11 +109,11 @@
 ::  .tools are those a turn here would get, which an owner's administrative
 ::  turn takes from its own catalog rather than the saved grants in .view.
 ++  status-report
-  |=  [view=view:h defaults=config:h tools=(list tool-grant:h) owner=?]
+  |=  [view=view:h defaults=config:h tools=(list tool-grant:h) owner=? source=?]
   ^-  @t
   %+  rap  3
   :~  'Model: '  (model-label config.view)
-      '\0a'  (zdr-line own.view defaults)
+      '\0a'  (zdr-line own.view defaults source)
       '\0aTool grants: '  (scot %ud (lent tools))
       ?:(owner ' (owner turn: saved grants do not limit it)' '')
       '\0aRecorded tokens: '  (scot %ud prompt.total.view)  ' input, '
@@ -121,18 +122,21 @@
   ==
 ::  Command effects are nouns, not agent actions. The head records these and
 ::  the acknowledgement in one admission; all hands get the same semantics.
+::  .source says whether the conversation's source requires zero data
+::  retention, which the conversation's own settings do not hold.
 ++  evaluate
   |=  $:  parsed=command  view=view:h  defaults=config:h  skills=(map @t skill:h)
-          log=(list event:h)  tools=(list tool-grant:h)  owner=?  has-credential=$-(@t ?)
+          log=(list event:h)  tools=(list tool-grant:h)  owner=?  source=?
+          has-credential=$-(@t ?)
       ==
   ^-  [events=(list event:h) body=@t]
   |^
     ?:  =('context' name.parsed)
       [~ ?:(=('' arg.parsed) (context-report view(tools.config tools) skills log) 'Usage: /context')]
     ?:  =('status' name.parsed)
-      [~ ?:(=('' arg.parsed) (status-report view defaults tools owner) 'Usage: /status')]
+      [~ ?:(=('' arg.parsed) (status-report view defaults tools owner source) 'Usage: /status')]
     ?:  =('compact' name.parsed)  [~ 'Usage: /compact']
-    =/  result  (run parsed view defaults has-credential)
+    =/  result  (run parsed view defaults source has-credential)
     [?~(config.result ~ ~[[%config-replaced u.config.result]]) body.result]
   --
 ++  model-label
@@ -142,15 +146,16 @@
 ::  Whether the conversation's next request requires zero data retention, and
 ::  whose setting asks for it.
 ++  zdr-line
-  |=  [own=session-config:h defaults=config:h]
+  |=  [own=session-config:h defaults=config:h source=?]
   ^-  @t
-  =/  mine  ?~(model.own | zdr.u.model.own)
   %^  cat  3  'Zero data retention: '
-  ?:  &(mine zdr.defaults)  'on'
-  ?:  mine  'on (this conversation)'
-  ?:(zdr.defaults 'on (default)' 'off')
+  ?:  &(zdr.own zdr.defaults)  'on'
+  ?:  zdr.own  'on (this conversation)'
+  ?:  zdr.defaults  'on (default)'
+  ?:(source 'on (its source)' 'off')
+++  zdr-refusal  'Zero data retention routing requires OpenRouter.'
 ++  run
-  |=  [parsed=command view=view:h defaults=config:h has-credential=$-(@t ?)]
+  |=  [parsed=command view=view:h defaults=config:h source=? has-credential=$-(@t ?)]
   ^-  [config=(unit session-config:h) body=@t]
   ?+  name.parsed  [~ 'Unknown command. Send /help for the available commands.']
     %help  [~ ?:(=('' arg.parsed) help 'Usage: /help')]
@@ -167,18 +172,19 @@
       %+  rap  3
       :~  'Model: '  (model-label config.view)
           ?~(model.own.view ' (the default)' ' (set for this conversation)')
-          '\0a'  (zdr-line own.view defaults)
+          '\0a'  (zdr-line own.view defaults source)
       ==
     ?:  =('default' arg.parsed)
+      ?:  ?&  |(zdr.own.view zdr.defaults source)
+              !=('openrouter' (provider-for-url:hp url.defaults))
+          ==
+        [~ zdr-refusal]
       :-  `own.view(model ~)
-      %+  rap  3
-      :~  'Using the default model, including later changes: '  (model-label defaults)
-          ?.  &(?=(^ model.own.view) zdr.u.model.own.view !zdr.defaults)  ''
-          ' Zero data retention is now off here, as in the default.'
-      ==
+      (cat 3 'Using the default model, including later changes: ' (model-label defaults))
     ::  A change edits the conversation's own choice, starting from the model
     ::  settings it would use next, never a turn's. The result is its own.
     =/  =config:h  (fill:hl own.view defaults)
+    =?  zdr.config  source  &
     =/  chars  (trip arg.parsed)
     =/  slash  (find "/" chars)
     =/  provider  ?~(slash '' (crip (scag u.slash chars)))
@@ -205,9 +211,8 @@
     ::  Requests also require it when the defaults do, so the provider the
     ::  choice leaves is checked whether or not it changes.
     =/  resulting  ?:(qualified provider (provider-for-url:hp url.config))
-    ?:  &(|(zdr.config zdr.defaults) !=('openrouter' resulting))
-      =/  refusal  'Zero data retention routing requires OpenRouter.'
-      [~ ?.(on-openrouter refusal (rap 3 refusal ' ' hint ~))]
+    ?:  &(zdr.config !=('openrouter' resulting))
+      [~ ?.(on-openrouter zdr-refusal (rap 3 zdr-refusal ' ' hint ~))]
     =?  config  switch
       =/  device  (cat 3 provider '-device')
       =/  subscription
@@ -226,6 +231,21 @@
         max-context  ?:(&(!switch =(model model.config)) max-context.config fallback-context:policy)
       ==
     [`own.view(model `(model-of:hl config)) (cat 3 'Model set to: ' (model-label config))]
+  ::
+      %zdr
+    ?:  =('' arg.parsed)  [~ (zdr-line own.view defaults source)]
+    ?:  =('on' arg.parsed)
+      ::  Checked against the model settings the conversation would use next.
+      ?.  =('openrouter' (provider-for-url:hp url:(fill:hl own.view defaults)))
+        [~ zdr-refusal]
+      [`own.view(zdr &) 'Zero data retention is now on for this conversation.']
+    ?.  =('off' arg.parsed)  [~ 'Usage: /zdr, /zdr on or /zdr off']
+    :-  `own.view(zdr |)
+    %+  rap  3
+    :~  'Zero data retention is now off for this conversation.'
+        ?:  zdr.defaults  ' Requests here still require it, because the default does.'
+        ?.(source '' ' Requests here still require it, because its source does.')
+    ==
   ==
 ++  advertised
   ^-  json

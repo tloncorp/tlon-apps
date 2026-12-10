@@ -2,7 +2,7 @@
 ::  request; one with them keeps them. The full head runs against fixture
 ::  Iris responses; emitted requests are inspected, never delivered.
 /-  h=harness, *harness-store, renew=harness-oauth, ac=acp, hosted=harness-hosted
-/+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json
+/+  *test-agent, policy=harness-defaults, hl=harness, j=harness-workspace-json, hj=harness-json
 /=  head  /app/harness
 |%
 ++  t0  ~2026.9.17
@@ -116,7 +116,7 @@
   ==
 ++  following
   ^-  session-config:h
-  [~ 'Session system.' ~[%web]]
+  [~ | 'Session system.' ~[%web]]
 ++  pinned
   ^-  session-config:h
   =/  cfg  base
@@ -160,9 +160,12 @@
 ::
 ++  provision-basic
   |=  model=@t
+  (provision-preset model ~[['basic' %s 'included'] ['openrouter' %s 'personal']])
+++  provision-preset
+  |=  [model=@t keys=(list [@t json])]
   =/  preset
     %-  pairs:enjs:format
-    :~  ['providerKeys' (pairs:enjs:format ~[['basic' %s 'included'] ['openrouter' %s 'personal']])]
+    :~  ['providerKeys' (pairs:enjs:format keys)]
         ['primary' (pairs:enjs:format ~[['provider' %s 'basic'] ['model' %s model]])]
         ['fallbacks' %a ~[(pairs:enjs:format ~[['provider' %s 'basic'] ['model' %s 'backup']])]]
     ==
@@ -186,6 +189,70 @@
             |=([name=@t value=@t] &(=('authorization' name) =('Bearer included' value)))
         ==
   !>(&)
+::
+++  test-personal-primary-tries-the-whole-managed-preset-before-the-next-fallback
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  model-defaults-set.saved  &
+  =.  url.defaults.saved  'https://api.openai.com/v1/responses'
+  =.  fallbacks.defaults.saved  ~[['openrouter' 'included-model'] ['xai' 'last']]
+  =.  provider-keys.saved
+    (my ~[['openai' 'personal'] ['hosted-openrouter' 'included'] ['xai' 'other']])
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (provision-basic 'managed')
+  ;<  *  bind:m  (provision-basic 'rotated')
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  primary  (snag 0 (requests sent))
+  ;<  *  bind:m  (provision-basic 'next-turn')
+  ;<  retried=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
+  =/  first  (snag 0 (requests retried))
+  ;<  second=(list card)  bind:m  (do-arvo wire.first [%iris %http-response failed])
+  =/  backup  (snag 0 (requests second))
+  ;<  third=(list card)  bind:m  (do-arvo wire.backup [%iris %http-response failed])
+  =/  last  (snag 0 (requests third))
+  %+  ex-equal
+    !>((turn `(list http-card:renew)`~[primary first backup last] model-sent))
+  !>(`(list @t)`~['first' 'rotated' 'backup' 'last'])
+::
+++  test-included-openrouter-credential-moves-the-default-and-a-pin-to-the-preset
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture pinned)
+  =.  model-defaults-set.saved  &
+  =.  provider-keys.saved  (my ~[['hosted-openrouter' 'included']])
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (provision-preset 'first' ~[['basic' %s 'included']])
+  ;<  initial=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(url.defaults.initial) !>('tlon://default'))
+  ;<  before=(list event:h)  bind:m  get-log
+  ;<  *  bind:m  (provision-preset 'first' ~[['basic' %s 'included']])
+  ;<  after=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (ex-equal !>(after) !>(before))
+  ;<  *  bind:m  (provision-basic 'rotated')
+  ;<  view=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(system.config.view) !>('Session system.'))
+  ;<  ~  bind:m  (ex-equal !>(tools.config.view) !>(`(list tool-grant:h)`~[%web]))
+  ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
+  ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('rotated'))
+  (ex-equal !>((model-sent backup)) !>('backup'))
+::
+++  test-personal-openrouter-override-keeps-the-default-and-pin
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture pinned)
+  =.  model-defaults-set.saved  &
+  =.  provider-keys.saved  (~(put by provider-keys.saved) 'hosted-openrouter' 'included')
+  ;<  ~  bind:m  (setup saved)
+  ;<  before=(list event:h)  bind:m  get-log
+  ;<  *  bind:m  (provision-preset 'managed' ~[['basic' %s 'included']])
+  ;<  current=current-state  bind:m  get-state
+  ;<  after=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (ex-equal !>(after) !>(before))
+  (ex-equal !>((model-of:hl defaults.current)) !>((model-of:hl defaults.saved)))
 ::
 ++  choose-session-model
   (do-rpc 1 'harness/session/configure' '{"sessionId":"fixture","config":{"model":"chosen","tools":[]}}')
@@ -346,19 +413,18 @@
   ;<  ~  bind:m  (ex-equal !>(?=(^ (get:j (result-error refused) 'code'))) !>(&))
   ;<  ~  bind:m  (ex-equal !>(own.unchanged) !>(following))
   =/  expected=model-settings:h
-    [| ~ 'https://other.example/v1/chat/completions' 'other-model' ~ 64.000]
+    [~ 'https://other.example/v1/chat/completions' 'other-model' ~ 64.000]
   (ex-equal !>(model.own.configured) !>(`(unit model-settings:h)`[~ expected]))
 ::  A complete call is taken as written, as before model fields could be
-::  left out: leaving out fallbacks and zdr clears them, even for the same
-::  endpoint.
+::  left out: leaving out fallbacks clears them, even for the same endpoint.
+::  zdr is not a model field, so leaving it out keeps the session's own.
 ::
 ++  test-a-complete-configure-call-that-leaves-out-fallbacks-clears-them
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  own  pinned
-  ?>  ?=(^ model.own)
-  =.  model.own  `u.model.own(zdr &)
+  =.  zdr.own  &
   ;<  ~  bind:m  (setup (fixture own))
   =/  config
     %-  pairs:enjs:format
@@ -373,7 +439,8 @@
     (en:json:html (pairs:enjs:format ~[['sessionId' %s 'fixture'] ['config' config]]))
   ;<  *  bind:m  (do-rpc 1 'harness/session/configure' params)
   ;<  configured=view:h  bind:m  (get-head 'fixture')
-  =/  expected=model-settings:h  [| ~ url:base 'old' ~ 64.000]
+  =/  expected=model-settings:h  [~ url:base 'old' ~ 64.000]
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.configured) !>(&))
   (ex-equal !>(model.own.configured) !>(`(unit model-settings:h)`[~ expected]))
 ::  A turn is one input through every model and tool call to its answer.
 ::  The first model call fixes the model settings for all of them.
@@ -583,7 +650,7 @@
   =/  m  (mare ,?)
   ^-  form:m
   ;<  view=view:h  bind:m  (get-head 'fixture')
-  (pure:m zdr:(need model.own.view))
+  (pure:m zdr.own.view)
 ++  first-request
   |=  text=@t
   =/  m  (mare ,http-card:renew)
@@ -604,6 +671,21 @@
   ;<  ~  bind:m  (ex-equal !>((model-sent second)) !>('old'))
   ;<  ~  bind:m  (ex-equal !>((get:j (body second) 'provider')) !>(zdr-routing))
   (ex-equal !>((get:j (body next) 'provider')) !>(zdr-routing))
+::  A turn that started while the default required zero data retention
+::  keeps it after the default is turned off: the request after a tool result
+::  still requires it, and the next turn does not.
+++  test-a-turn-started-under-a-private-default-keeps-zdr-when-it-is-turned-off
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  zdr.defaults.saved  &
+  ;<  ~  bind:m  (setup saved)
+  ;<  [first=http-card:renew second=http-card:renew next=http-card:renew]  bind:m
+    (turn-around (with-zdr |))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body first) 'provider')) !>(zdr-routing))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body second) 'provider')) !>(zdr-routing))
+  (ex-equal !>((get:j (body next) 'provider')) !>(~))
 ++  test-a-fallback-after-zdr-was-turned-on-carries-it
   %-  eval-mare
   =/  m  (mare ,~)
@@ -646,7 +728,7 @@
   ;<  after=?  bind:m  own-zdr
   ;<  ~  bind:m  (ex-equal !>(before) !>(|))
   ;<  ~  bind:m  (ex-equal !>(max-context:(need model.own.refreshed)) !>(32.000))
-  ;<  ~  bind:m  (ex-equal !>(zdr:(need model.own.refreshed)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.refreshed) !>(|))
   ;<  ~  bind:m  (ex-equal !>((get:j (body on) 'provider')) !>(zdr-routing))
   ;<  ~  bind:m  (ex-equal !>((get:j (body off) 'provider')) !>(~))
   (ex-equal !>(after) !>(|))
@@ -658,8 +740,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  own  pinned
-  ?>  ?=(^ model.own)
-  =.  model.own  `u.model.own(zdr &)
+  =.  zdr.own  &
   =/  saved  (fixture own)
   =.  zdr.defaults.saved  &
   ;<  ~  bind:m  (setup saved)
@@ -668,6 +749,20 @@
   ;<  after=?  bind:m  own-zdr
   ;<  ~  bind:m  (ex-equal !>(after) !>(&))
   (ex-equal !>((get:j (body sent) 'provider')) !>(zdr-routing))
+::  A conversation that requires zero data retention itself gets it for its
+::  fallback too, with the default off.
+::
+++  test-a-conversations-own-zdr-reaches-its-fallback
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  own  pinned
+  =.  zdr.own  &
+  ;<  ~  bind:m  (setup (fixture own))
+  ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
+  ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('old-backup'))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body primary) 'provider')) !>(zdr-routing))
+  (ex-equal !>((get:j (body backup) 'provider')) !>(zdr-routing))
 ::  A conversation on a route that cannot carry zero data retention stops
 ::  when the default requires it, unless an OpenRouter fallback can take it.
 ::
@@ -705,29 +800,650 @@
   ;<  ~  bind:m  (ex-equal !>(url.request.sent) !>(url:base))
   ;<  ~  bind:m  (ex-equal !>((model-sent sent)) !>('claude-backup'))
   (ex-equal !>((get:j (body sent) 'provider')) !>(zdr-routing))
-::  /model default says so when it turns zero data retention off.
+::  ACP configure and the native action take zdr on a conversation that is
+::  not on OpenRouter; its next turn then stops with the privacy refusal.
+++  test-zdr-set-off-openrouter-is-taken-and-the-next-turn-stops
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  anthropic  (on-anthropic ~)
+  =/  saved  (fixture anthropic)
+  =.  provider-keys.saved  (~(put by provider-keys.saved) 'anthropic' 'fixture-anthropic')
+  =/  stops
+    =/  m  (mare ,?)
+    ^-  form:m
+    ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+    ;<  log=(list event:h)  bind:m  get-log
+    ;<  own=?  bind:m  own-zdr
+    %-  pure:m
+    ?&  own
+        =(~ (requests sent))
+        ?=([[%halted *] *] log)
+        ?>(?=([[%halted *] *] log) =(reason.i.log zdr-refusal))
+    ==
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m
+    (do-rpc 1 'harness/session/configure' (configure-params (pairs:enjs:format ~[['zdr' %b &]])))
+  ;<  by-acp=?  bind:m  stops
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (do-poke %harness-action-1 !>(`action:h`[%config 'fixture' anthropic(zdr &)]))
+  ;<  by-action=?  bind:m  stops
+  ;<  ~  bind:m  (ex-equal !>(by-acp) !>(&))
+  (ex-equal !>(by-action) !>(&))
+::  After the upgrade, a conversation saved without a model of its own still
+::  requires zero data retention when the defaults do: the request is
+::  checked, not the stored record.
+++  test-an-upgraded-conversation-without-a-model-meets-a-private-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  old=state-7  *state-7
+  =/  private  base
+  =.  old
+    %=  old
+      defaults  private(zdr &)
+      local-mcp-seen  1
+      welcome-seen  1
+      provider-keys  (my ~[['openrouter' 'fixture-key']])
+      sessions  (my ~[['fixture' [~[[%config-replaced [~ 'Session system.' ~[%web]]]] 0]]])
+    ==
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  *  bind:m  (do-load head `!>(old))
+  ;<  sent=http-card:renew  bind:m  (first-request 'Reply with hello')
+  ;<  after=?  bind:m  own-zdr
+  ;<  ~  bind:m  (ex-equal !>(after) !>(|))
+  (ex-equal !>((get:j (body sent) 'provider')) !>(zdr-routing))
+::  A conversation's own zero data retention is apart from its model:
+::  /model default, /model <id> and ACP use-default-model each leave it on,
+::  and a model chosen under a default that requires it does not keep it.
 ::
 ++  replies
   |=  log=(list event:h)
   ^-  (list @t)
   %+  murn  log
   |=(e=event:h ?.(?=(%command-completed -.e) ~ `body.e))
-++  test-model-default-says-when-it-turns-zdr-off
+++  test-a-model-change-keeps-the-conversations-own-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  *  bind:m  (do-send '/zdr on')
+  ;<  *  bind:m  (do-send '/model default')
+  ;<  log=(list event:h)  bind:m  get-log
+  ;<  defaulted=http-card:renew  bind:m  (first-request 'Reply with hello')
+  ;<  *  bind:m  (ends defaulted)
+  ;<  *  bind:m  (do-send '/model chosen')
+  ;<  chosen=http-card:renew  bind:m  (first-request 'Again')
+  ;<  *  bind:m  (ends chosen)
+  ;<  *  bind:m  (do-rpc 1 'harness/session/use-default-model' '{"sessionId":"fixture"}')
+  ;<  unpinned=http-card:renew  bind:m  (first-request 'Once more')
+  ;<  after=?  bind:m  own-zdr
+  =/  expected=(list @t)
+    :~  'Using the default model, including later changes: openrouter / first'
+        'Zero data retention is now on for this conversation.'
+    ==
+  ;<  ~  bind:m  (ex-equal !>((replies log)) !>(expected))
+  ;<  ~  bind:m  (ex-equal !>((model-sent chosen)) !>('chosen'))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body defaulted) 'provider')) !>(zdr-routing))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body chosen) 'provider')) !>(zdr-routing))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body unpinned) 'provider')) !>(zdr-routing))
+  (ex-equal !>(after) !>(&))
+++  test-a-model-chosen-under-a-private-default-stops-requiring-it-with-the-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  zdr.defaults.saved  &
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (do-send '/model chosen')
+  ;<  *  bind:m  (with-zdr |)
+  ;<  sent=http-card:renew  bind:m  (first-request 'Reply with hello')
+  ;<  after=?  bind:m  own-zdr
+  ;<  ~  bind:m  (ex-equal !>((model-sent sent)) !>('chosen'))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body sent) 'provider')) !>(~))
+  (ex-equal !>(after) !>(|))
+::  ACP configure: zdr alone changes only the conversation's own setting,
+::  pinned or not, and false clears it. A record read while only the default
+::  requires it, sent back, leaves the conversation's own setting off.
+::
+++  configure-params
+  |=  config=json
+  (en:json:html (pairs:enjs:format ~[['sessionId' %s 'fixture'] ['config' config]]))
+++  test-configure-with-only-zdr-keeps-the-model-instructions-and-grants
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  on  (configure-params (pairs:enjs:format ~[['zdr' %b &]]))
+  =/  off  (configure-params (pairs:enjs:format ~[['zdr' %b |]]))
+  =/  unpinned=session-config:h  following
+  =/  pin=session-config:h  pinned
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  *  bind:m  (do-rpc 1 'harness/session/configure' on)
+  ;<  following-on=view:h  bind:m  (get-head 'fixture')
+  ;<  *  bind:m  (do-rpc 2 'harness/session/configure' off)
+  ;<  following-off=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  *  bind:m  (do-rpc 3 'harness/session/configure' on)
+  ;<  pinned-on=view:h  bind:m  (get-head 'fixture')
+  ;<  *  bind:m  (do-rpc 4 'harness/session/configure' off)
+  ;<  pinned-off=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(own.following-on) !>(unpinned(zdr &)))
+  ;<  ~  bind:m  (ex-equal !>(own.following-off) !>(unpinned))
+  ;<  ~  bind:m  (ex-equal !>(own.pinned-on) !>(pin(zdr &)))
+  (ex-equal !>(own.pinned-off) !>(pin))
+::  A record read from a conversation that follows the default, sent back
+::  after a model was chosen there, returns it to the defaults' model: zdr
+::  is not a model field. Its zero data retention is as the record gives it.
+++  test-a-record-read-while-following-the-default-sent-back-follows-it-again
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  own  following
+  ;<  ~  bind:m  (setup (fixture own(zdr &)))
+  ;<  read=(list card)  bind:m  (do-rpc 1 'harness/session/config' '{"sessionId":"fixture"}')
+  =/  record  (result read)
+  ;<  *  bind:m  (do-send '/model chosen')
+  ;<  chosen=view:h  bind:m  (get-head 'fixture')
+  ;<  *  bind:m  (do-rpc 2 'harness/session/configure' (configure-params record))
+  ;<  restored=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>((get:j record 'zdr')) !>(`(unit json)``[%b &]))
+  ;<  ~  bind:m  (ex-equal !>(?=(^ model.own.chosen)) !>(&))
+  (ex-equal !>(own.restored) !>(own(zdr &)))
+::  A request routed before the conversation's own zero data retention was
+::  turned on: its fallback still requires it.
+++  test-a-fallback-meets-zdr-turned-on-while-its-request-was-out
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture pinned))
+  ;<  primary=http-card:renew  bind:m  (first-request 'Reply with hello')
+  ;<  *  bind:m
+    (do-rpc 1 'harness/session/configure' (configure-params (pairs:enjs:format ~[['zdr' %b &]])))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
+  =/  backup  (snag 0 (requests retried))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body primary) 'provider')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('old-backup'))
+  (ex-equal !>((get:j (body backup) 'provider')) !>(zdr-routing))
+::  The %harness-action-1 JSON action replaces a conversation's whole
+::  record, so its %config must state zdr and is refused without it; a %new
+::  may leave it out, as off.
+++  native
+  |=  [tag=@t sid=@t zdr=(unit ?)]
+  ^-  json
+  =/  fields=(list [@t json])
+    :~  ['sid' %s sid]
+        ['system' %s 'Session system.']
+        ['tools' [%a ~[[%s 'web']]]]
+    ==
+  =?  fields  ?=(^ zdr)  [['zdr' %b u.zdr] fields]
+  (frond:enjs:format tag (pairs:enjs:format fields))
+++  test-a-native-config-must-state-zdr-and-a-native-new-may-leave-it-out
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>((json-action:hj (native 'config' 'fixture' `&))))
+  ;<  on=view:h  bind:m  (get-head 'fixture')
+  =/  refused  (mule |.((json-action:hj (native 'config' 'fixture' ~))))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>((json-action:hj (native 'config' 'fixture' `|))))
+  ;<  off=view:h  bind:m  (get-head 'fixture')
+  ;<  *  bind:m  (do-poke %harness-action-1 !>((json-action:hj (native 'new' 'fresh' ~))))
+  ;<  fresh=view:h  bind:m  (get-head 'fresh')
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.on) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(-.refused) !>(%|))
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.off) !>(|))
+  (ex-equal !>(zdr.own.fresh) !>(|))
+::  The published %harness-action keeps its published records: zero data
+::  retention travels inside model settings, a record without them keeps a
+::  conversation's own setting, and a new conversation without them starts
+::  with it off.
+::
+++  owning
+  ^-  session-config:h
+  =/  own  following
+  own(zdr &)
+++  pin  (need model:pinned)
+::  The settings record the head reports for 'fixture'.
+++  reported
+  =/  m  (mare ,(map @t json))
+  ^-  form:m
+  ;<  read=(list card)  bind:m  (do-rpc 1 'harness/session/config' '{"sessionId":"fixture"}')
+  =/  record  (result read)
+  ?>  ?=(%o -.record)
+  (pure:m p.record)
+::  .fields as the JSON action .tag for 'fixture'.
+++  as-action
+  |=  [tag=@t fields=(map @t json)]
+  ^-  json
+  (frond:enjs:format tag [%o (~(put by fields) 'sid' [%s 'fixture'])])
+::  A JSON action .tag for .sid with instructions, grants and .extra.
+++  record
+  |=  [tag=@t sid=@t extra=(list [@t json])]
+  ^-  json
+  %+  frond:enjs:format  tag
+  %-  pairs:enjs:format
+  %+  weld
+    ^-  (list [@t json])
+    :~  ['sid' %s sid]
+        ['system' %s 'Session system.']
+        ['tools' [%a ~[[%s 'web']]]]
+    ==
+  extra
+++  complete
+  ^-  (list [@t json])
+  :~  ['url' %s url:pin]
+      ['model' %s 'chosen']
+      ['headers' %a ~]
+      ['max-context' (numb:enjs:format 1.000)]
+  ==
+++  test-a-published-record-without-zdr-keeps-the-conversations-own-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture owning))
+  ;<  fields=(map @t json)  bind:m  reported
+  ::  As the published encoder wrote it for a conversation without a model
+  ::  of its own: no zdr.
+  =.  fields  (~(put by (~(del by fields) 'zdr')) 'system' [%s 'Edited system.'])
+  ;<  *  bind:m  (do-poke %harness-action !>((json-action-0:hj (as-action 'config' fields))))
+  ;<  after=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(system.own.after) !>('Edited system.'))
+  ;<  ~  bind:m  (ex-equal !>(model.own.after) !>(`(unit model-settings:h)`~))
+  (ex-equal !>(zdr.own.after) !>(&))
+++  test-a-published-config-noun-keeps-own-zdr-without-a-pin-and-takes-a-pins
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture owning))
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action-0:h`[%config 'fixture' [~ 'Edited system.' ~[%web]]]))
+  ;<  kept=view:h  bind:m  (get-head 'fixture')
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action-0:h`[%config 'fixture' [`[| pin] 'Edited system.' ~[%web]]]))
+  ;<  moved=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>([system model zdr]:own.kept) !>(['Edited system.' ~ &]))
+  (ex-equal !>([model zdr]:own.moved) !>([`pin |]))
+++  test-a-published-new-takes-its-pins-zdr-and-is-off-without-one
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action-0:h`[%new 'pinned' [`[& pin] 'S.' ~]]))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action-0:h`[%new 'plain' [~ 'S.' ~]]))
+  =/  pinned-json  (record 'new' 'pinned-json' [['zdr' %b &] complete])
+  ;<  *  bind:m  (do-poke %harness-action !>((json-action-0:hj pinned-json)))
+  ;<  *  bind:m  (do-poke %harness-action !>((json-action-0:hj (record 'new' 'plain-json' ~))))
+  ;<  a=view:h  bind:m  (get-head 'pinned')
+  ;<  b=view:h  bind:m  (get-head 'plain')
+  ;<  c=view:h  bind:m  (get-head 'pinned-json')
+  ;<  d=view:h  bind:m  (get-head 'plain-json')
+  =/  views=(list view:h)  ~[a b c d]
+  ;<  ~  bind:m
+    (ex-equal !>((turn views |=(v=view:h zdr.own.v))) !>(`(list ?)`~[& | & |]))
+  (ex-equal !>((turn views |=(v=view:h ?=(^ model.own.v)))) !>(`(list ?)`~[& | & |]))
+::  A %noun poke reads the published shape too, %new-with-suffix included.
+++  test-the-noun-ingress-and-new-with-suffix-take-the-published-shape
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture owning))
+  ;<  *  bind:m  (do-poke %noun !>(`action-0:h`[%config 'fixture' [~ 'Edited system.' ~[%web]]]))
+  ;<  *  bind:m
+    %+  do-poke  %noun
+    !>(`action-0:h`[%new-with-suffix 'suffixed' [`[& pin] '' ~] 'Suffix.'])
+  ;<  kept=view:h  bind:m  (get-head 'fixture')
+  ;<  suffixed=view:h  bind:m  (get-head 'suffixed')
+  ;<  ~  bind:m  (ex-equal !>([system zdr]:own.kept) !>(['Edited system.' &]))
+  ;<  ~  bind:m  (ex-equal !>(prompt-suffix.suffixed) !>(`(unit @t)``'Suffix.'))
+  (ex-equal !>([model zdr]:own.suffixed) !>([`pin &]))
+++  test-a-published-complete-pin-is-taken-and-a-partial-one-or-a-key-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  taken  (json-action-0:hj (record 'config' 'fixture' complete))
+  =/  partial  (mule |.((json-action-0:hj (record 'config' 'fixture' ~[['model' %s 'chosen']]))))
+  =/  keyed
+    (mule |.((json-action-0:hj (record 'config' 'fixture' [['key' %s 'secret'] complete]))))
+  =/  chosen=model-settings:h  [~ url:pin 'chosen' ~ 1.000]
+  ;<  ~  bind:m
+    (ex-equal !>(taken) !>(`action-0:h`[%config 'fixture' [`[| chosen] 'Session system.' ~[%web]]]))
+  ;<  ~  bind:m  (ex-equal !>(-.partial) !>(%|))
+  (ex-equal !>(-.keyed) !>(%|))
+::  A record that names zdr with no model field is refused on the published
+::  mark, whatever zdr says, and the conversation is unchanged; the same
+::  record is taken on %harness-action-1.
+++  test-a-published-record-naming-zdr-without-a-model-field-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture owning))
+  ;<  fields=(map @t json)  bind:m  reported
+  =.  fields  (~(put by fields) 'system' [%s 'Edited system.'])
+  =/  refused
+    %+  turn  `(list json)`~[[%b &] [%b |] [%s 'x']]
+    |=  zdr=json
+    -:(mule |.((json-action-0:hj (as-action 'config' (~(put by fields) 'zdr' zdr)))))
+  ;<  kept=view:h  bind:m  (get-head 'fixture')
+  ;<  *  bind:m  (do-poke %harness-action-1 !>((json-action:hj (as-action 'config' fields))))
+  ;<  taken=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>((get:j [%o fields] 'zdr')) !>(`(unit json)``[%b &]))
+  ;<  ~  bind:m  (ex-equal !>(refused) !>(`(list ?(%& %|))`~[%| %| %|]))
+  ;<  ~  bind:m  (ex-equal !>([system zdr]:own.kept) !>(['Session system.' &]))
+  (ex-equal !>([system zdr]:own.taken) !>(['Edited system.' &]))
+::  A pinned record as the head reports it, sent back on %harness-action-1,
+::  leaves the conversation's own record as it was.
+++  test-a-reported-record-sent-back-on-the-current-mark-is-unchanged
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  own  pinned
-  ?>  ?=(^ model.own)
-  =.  model.own  `u.model.own(zdr &)
-  ;<  ~  bind:m  (setup (fixture own))
-  ;<  *  bind:m  (do-send '/model default')
-  ;<  log=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (setup (fixture own(zdr &)))
+  ;<  before=view:h  bind:m  (get-head 'fixture')
+  ;<  fields=(map @t json)  bind:m  reported
+  ;<  *  bind:m  (do-poke %harness-action-1 !>((json-action:hj (as-action 'config' fields))))
+  ;<  after=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.after) !>(&))
+  (ex-equal !>(own.after) !>(own.before))
+::  A published pin with zdr off cannot take a request below the ship's
+::  default, which still requires it.
+++  test-a-published-pin-without-zdr-still-meets-a-private-default
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  zdr.defaults.saved  &
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m
+    (do-poke %harness-action !>(`action-0:h`[%config 'fixture' [`[| pin] 'Session system.' ~]]))
   ;<  sent=http-card:renew  bind:m  (first-request 'Reply with hello')
-  =/  expected=(list @t)
-    :~  %+  rap  3
-        :~  'Using the default model, including later changes: openrouter / first'
-            ' Zero data retention is now off here, as in the default.'
-    ==  ==
-  ;<  ~  bind:m  (ex-equal !>((replies log)) !>(expected))
+  ;<  after=?  bind:m  own-zdr
+  ;<  ~  bind:m  (ex-equal !>(after) !>(|))
+  (ex-equal !>((get:j (body sent) 'provider')) !>(zdr-routing))
+::  A variant both marks carry alike, in a vase typed as the current action,
+::  is handled on the published mark.
+++  test-an-action-typed-as-the-current-one-is-read-on-the-published-mark
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup (fixture following))
+  ;<  sent=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%send 'fixture' 'Hello']))
+  (ex-equal !>((lent (requests sent))) !>(1))
+++  test-a-record-read-under-a-private-default-sent-back-stays-off
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  zdr.defaults.saved  &
+  ;<  ~  bind:m  (setup saved)
+  ;<  read=(list card)  bind:m  (do-rpc 1 'harness/session/config' '{"sessionId":"fixture"}')
+  =/  record  (result read)
+  ;<  *  bind:m  (do-rpc 2 'harness/session/configure' (configure-params record))
+  ;<  after=?  bind:m  own-zdr
+  ;<  ~  bind:m  (ex-equal !>((get:j record 'zdr')) !>(`(unit json)``[%b |]))
+  (ex-equal !>(after) !>(|))
+::  The events recorded on .sid above its fork event, newest first.
+++  above-fork
+  |=  [saved=current-state sid=@t]
+  ^-  (list event:h)
+  =/  log  log:(~(got by sessions.saved) sid)
+  |-  ^-  (list event:h)
+  ?~  log  ~
+  ?:  ?=(%forked -.i.log)  ~
+  [i.log $(log t.log)]
+::  A conversation's own zero data retention comes with its settings record:
+::  a fork, a fork at a point, a rename, a subagent and a rehearsal carry it.
+::  A fork at a point from before the setting was turned on starts with it on,
+::  as the conversation requires it when forked; a fork whose copied history
+::  has it on records nothing more.
+::
+++  private-history
+  ^-  (list event:h)
+  =/  own  following
+  =/  hello=event:h  [%input-received [0v1 [%poke ~zod] `~zod ~ t0 [%user 'Hello']]]
+  =/  again=event:h  [%input-received [0v2 [%poke ~zod] `~zod ~ t0 [%user 'Again']]]
+  :~  [%command-completed 0v2 'help' 'Help.']
+      again
+      [%config-replaced own(zdr &)]
+      [%command-completed 0v1 'help' 'Help.']
+      hello
+      [%config-replaced own]
+  ==
+++  test-forks-and-a-rename-carry-the-conversations-own-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  ;<  ~  bind:m  (setup saved(sessions (my ~[['fixture' [private-history 0]]])))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork 'fixture' 'copy']))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork-at 'fixture' 'before' 3]))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork-at 'fixture' 'after' 6]))
+  ;<  forked=current-state  bind:m  get-state
+  ;<  *  bind:m  (do-rpc 1 'harness/session/rename' '{"sessionId":"copy","name":"renamed"}')
+  ;<  before=view:h  bind:m  (get-head 'before')
+  ;<  after=view:h  bind:m  (get-head 'after')
+  ;<  renamed=view:h  bind:m  (get-head 'renamed')
+  =/  own  following
+  ;<  ~  bind:m
+    %+  ex-equal  !>((above-fork forked 'before'))
+    !>(`(list event:h)`~[[%config-replaced own(zdr &)]])
+  ;<  ~  bind:m  (ex-equal !>((above-fork forked 'after')) !>(`(list event:h)`~))
+  ;<  ~  bind:m  (ex-equal !>((above-fork forked 'copy')) !>(`(list event:h)`~))
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.before) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.after) !>(&))
+  (ex-equal !>(zdr.own.renamed) !>(&))
+++  delegating
+  |=  [call=tool-call:h own=session-config:h]
+  ^-  (list event:h)
+  :~  [%tool-requested id.call name.call]
+      [%llm-completed 0 %tool-calls [0 0] [%assistant '' ~[call]]]
+      [%llm-requested 0 %turn]
+      [%input-received [0v1 [%poke ~zod] `~zod ~ t0 [%user 'Delegate this.']]]
+      [%config-replaced own]
+  ==
+++  test-a-subagent-and-a-rehearsal-carry-the-parents-own-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  own  following
+  =/  sub
+    (delegating ['call-1' 'run_subagent' '{"prompt":"Do it"}'] own(zdr &, tools ~[%subagents %web]))
+  =/  author
+    (delegating ['call-2' 'rehearse_skill' '{"name":"draft","input":"Try it"}'] own(zdr &, tools ~[%author %web]))
+  =/  saved  (fixture following)
+  =.  sessions.saved  (my ~[['fixture' [sub 1]] ['author' [author 1]]])
+  =.  staged.saved  (my ~[['draft' ['Draft skill' 'Draft body.']]])
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%spawn 'fixture' 'call-1' 'Do it' ~]))
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%rehearse 'author' 'call-2' 'draft' 'Try it']))
+  ;<  child=view:h  bind:m  (get-head 'fixture--1--call-1')
+  ;<  rehearsal=view:h  bind:m  (get-head 'rehearse--author--1--call-2')
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.child) !>(&))
+  (ex-equal !>(zdr.own.rehearsal) !>(&))
+::  A peer's conversation follows the peer defaults' zero data retention at
+::  each request, both ways, and its own record starts off. The record
+::  written for each later ask keeps the conversation's own, so a change the
+::  owner made there stands.
+::
+++  peer-config
+  |=  zdr=?
+  =/  peer  base
+  (do-poke %harness-action !>(`action:h`[%peer-config peer(zdr zdr)]))
+::  .who asks, and the answer ends the turn. Gives the ask's request.
+++  peer-ask
+  |=  [who=@p id=@uv]
+  =/  m  (mare ,http-card:renew)
+  ^-  form:m
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(src who)))
+  ;<  asked=(list card)  bind:m  (do-poke %harness-a2a-0 !>(`a2a:h`[%ask id %text 'Do the work.']))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(src ~zod)))
+  =/  sent  (snag 0 (requests asked))
+  ;<  *  bind:m  (ends sent)
+  (pure:m sent)
+++  peer-records
+  |=  [saved=current-state sid=@t]
+  ^-  (list ?)
+  %+  murn  log:(~(got by sessions.saved) sid)
+  |=(e=event:h ?.(?=(%config-replaced -.e) ~ `zdr.config.e))
+++  test-a-peer-conversation-follows-the-peer-defaults-zdr-and-keeps-its-own
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  peers.saved  (my ~[[~nec [~[%workspace] ~ 0 ~]]])
+  =.  peer-base.saved  `base
+  ;<  ~  bind:m  (setup saved)
+  ;<  off=http-card:renew  bind:m  (peer-ask ~nec 0v1)
+  ;<  *  bind:m  (peer-config &)
+  ;<  on=http-card:renew  bind:m  (peer-ask ~nec 0v2)
+  ;<  following=view:h  bind:m  (get-head 'peer--~nec')
+  ;<  *  bind:m  (peer-config |)
+  ;<  again=http-card:renew  bind:m  (peer-ask ~nec 0v3)
+  ;<  *  bind:m
+    (do-rpc 1 'harness/session/configure' '{"sessionId":"peer--~nec","config":{"zdr":true}}')
+  ;<  own=http-card:renew  bind:m  (peer-ask ~nec 0v4)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((get:j (body off) 'provider')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body on) 'provider')) !>(zdr-routing))
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.following) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body again) 'provider')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body own) 'provider')) !>(zdr-routing))
+  (ex-equal !>((peer-records after 'peer--~nec')) !>(~[& & | | |]))
+::  A conversation is a peer's by the requests in its log, not by its name:
+::  one the owner made under a peer conversation's name does not follow the
+::  peer defaults.
+++  test-an-owner-made-conversation-with-a-peer-name-does-not-follow-the-peer-defaults
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =/  peer  base
+  =.  peer-base.saved  `peer(zdr &)
+  =.  sessions.saved  (~(put by sessions.saved) 'peer--~nec' [~[[%config-replaced following]] 0])
+  ;<  ~  bind:m  (setup saved)
+  ;<  sent=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%send 'peer--~nec' 'Reply with hello']))
+  (ex-equal !>((get:j (body (snag 0 (requests sent))) 'provider')) !>(~))
+::  A subagent follows its parent's zero data retention: turned on in the
+::  parent after the spawn, it reaches the child's next request.
+++  test-a-subagent-follows-zdr-its-parent-turned-on-after-the-spawn
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  own  pinned
+  =/  sub  (delegating ['call-1' 'run_subagent' '{"prompt":"Do it"}'] own(tools ~[%subagents %web]))
+  =/  saved  (fixture following)
+  =.  sessions.saved  (my ~[['fixture' [sub 1]]])
+  ;<  ~  bind:m  (setup saved)
+  ;<  spawned=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%spawn 'fixture' 'call-1' 'Do it' ~]))
+  =/  primary  (snag 0 (requests spawned))
+  ;<  *  bind:m
+    (do-rpc 1 'harness/session/configure' (configure-params (pairs:enjs:format ~[['zdr' %b &]])))
+  ;<  retried=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
+  ;<  child=view:h  bind:m  (get-head 'fixture--1--call-1')
+  ;<  ~  bind:m  (ex-equal !>((get:j (body primary) 'provider')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.child) !>(|))
+  (ex-equal !>((get:j (body (snag 0 (requests retried))) 'provider')) !>(zdr-routing))
+::  The child of a peer conversation follows the peer defaults through it. A
+::  fork of a subagent starts with what the subagent required and does not
+::  follow the subagent's parent afterward, and a conversation that names
+::  itself as its parent is answered.
+++  delegated
+  |=  [sid=@t parent=@t]
+  ^-  [@t session:h]
+  =/  input=admitted-input:h
+    [0v2 [%subagent parent 'call-1'] ~ `[%session parent 'call-1'] t0 [%user 'Do it']]
+  [sid [~[[%input-received input] [%config-replaced pinned]] 1]]
+++  peer-asked
+  ^-  [@t session:h]
+  =/  input=admitted-input:h
+    [0v1 [%peer ~nec 0v1] `~nec `[%peer ~nec 0v1] t0 [%user 'Do the work.']]
+  ['peer--~nec' [~[[%input-received input] [%config-replaced pinned]] 1]]
+++  sent-to
+  |=  sid=@t
+  =/  m  (mare ,http-card:renew)
+  ^-  form:m
+  ;<  sent=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%send sid 'Again']))
+  (pure:m (snag 0 (requests sent)))
+++  test-a-subagent-of-a-peer-conversation-follows-the-peer-defaults
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =/  peer  base
+  =.  peer-base.saved  `peer(zdr &)
+  =.  sessions.saved  (my ~[peer-asked (delegated 'peer--~nec--call-1' 'peer--~nec')])
+  ;<  ~  bind:m  (setup saved)
+  ;<  sent=http-card:renew  bind:m  (sent-to 'peer--~nec--call-1')
+  (ex-equal !>((get:j (body sent) 'provider')) !>(zdr-routing))
+++  test-a-fork-of-a-subagent-does-not-follow-the-subagents-parent
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture pinned)
+  =.  sessions.saved  (~(gas by sessions.saved) ~[(delegated 'child' 'fixture')])
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork 'child' 'copy']))
+  ;<  forked=current-state  bind:m  get-state
+  ;<  *  bind:m
+    (do-rpc 1 'harness/session/configure' '{"sessionId":"fixture","config":{"zdr":true}}')
+  ;<  child=http-card:renew  bind:m  (sent-to 'child')
+  ;<  copy=http-card:renew  bind:m  (sent-to 'copy')
+  ;<  ~  bind:m  (ex-equal !>((above-fork forked 'copy')) !>(`(list event:h)`~))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body child) 'provider')) !>(zdr-routing))
+  (ex-equal !>((get:j (body copy) 'provider')) !>(~))
+::  A fork of a peer conversation starts with the zero data retention the
+::  peer defaults require of it, recorded above its fork event in the copied
+::  history's own settings; a fork at a point over ACP does the same with the
+::  settings as of that point. Each keeps it after the peer defaults turn it
+::  off.
+++  peer-history
+  ^-  (list event:h)
+  =/  own  following
+  =/  input=admitted-input:h
+    [0v1 [%peer ~nec 0v1] `~nec `[%peer ~nec 0v1] t0 [%user 'Do the work.']]
+  :~  [%config-replaced own(system 'Later system.')]
+      [%command-completed 0v1 'help' 'Help.']
+      [%input-received input]
+      [%config-replaced own]
+  ==
+++  test-a-fork-of-a-peer-conversation-starts-with-what-it-required
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =/  peer  base
+  =.  peer-base.saved  `peer(zdr &)
+  =.  sessions.saved  (~(put by sessions.saved) 'peer--~nec' [peer-history 1])
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%fork 'peer--~nec' 'copy']))
+  ;<  forked=(list card)  bind:m
+    (do-rpc 1 'harness/session/fork' '{"sessionId":"peer--~nec","name":"branch","eventCount":3}')
+  ;<  made=current-state  bind:m  get-state
+  ;<  *  bind:m  (peer-config |)
+  ;<  original=http-card:renew  bind:m  (sent-to 'peer--~nec')
+  ;<  copy=http-card:renew  bind:m  (sent-to 'copy')
+  ;<  branch=http-card:renew  bind:m  (sent-to 'branch')
+  =/  own  following
+  ;<  ~  bind:m
+    (ex-equal !>((result forked)) !>((pairs:enjs:format ~[['sessionId' %s 'branch']])))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((above-fork made 'copy'))
+    !>(`(list event:h)`~[[%config-replaced own(system 'Later system.', zdr &)]])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((above-fork made 'branch'))
+    !>(`(list event:h)`~[[%config-replaced own(zdr &)]])
+  ;<  ~  bind:m  (ex-equal !>((get:j (body original) 'provider')) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body copy) 'provider')) !>(zdr-routing))
+  (ex-equal !>((get:j (body branch) 'provider')) !>(zdr-routing))
+++  test-a-conversation-that-names-itself-as-its-parent-is-answered
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  sessions.saved  (my ~[(delegated 'fixture' 'fixture')])
+  ;<  ~  bind:m  (setup saved)
+  ;<  sent=http-card:renew  bind:m  (sent-to 'fixture')
   (ex-equal !>((get:j (body sent) 'provider')) !>(~))
 --
