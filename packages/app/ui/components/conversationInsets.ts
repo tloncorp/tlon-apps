@@ -27,12 +27,10 @@ export const floatingPinnedPostBannerClearance =
 export const floatingHeaderCaptionClearance = 28;
 export const unobscuredConversationBottomGap = 8;
 /**
- * Between a composer and the tab bar below it. With the composer's own
- * padding it comes to the same space as above the input when pins sit there.
+ * Below a workspace's pins. With the composer's 8pt padding it leaves 9pt to
+ * the input, as the tab bar's clearance and that padding leave below it.
  */
-export const composerTabBarGap = 3;
-/** Below a workspace's pins, so they sit as far above the input. */
-export const composerPinsGap = 5;
+export const composerPinsGap = 1;
 
 export function getPostCollectionTopInset({
   contentTopInset,

@@ -20,8 +20,6 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { YStack } from 'tamagui';
 
-import { composerTabBarGap } from '../conversationInsets';
-
 const DockedConversationContext = createContext(false);
 const ConversationBottomInsetContext = createContext<number | null>(null);
 const ComposerLayoutContext = createContext({
@@ -40,9 +38,7 @@ export function useConversationBottomInset(bottomChromeClearance = 0) {
   const { bottom } = useSafeAreaInsets();
   return (
     inset ??
-    (bottomChromeClearance
-      ? Math.max(bottom, bottomChromeClearance + composerTabBarGap)
-      : bottom)
+    (bottomChromeClearance ? Math.max(bottom, bottomChromeClearance) : bottom)
   );
 }
 
