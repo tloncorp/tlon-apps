@@ -41,6 +41,55 @@ nickname and avatar, so other bots and the app know a bot wrote it. The app
 still shows the name and avatar from the Contacts profile, and adds a bot
 badge. Older messages with a bare-ship author keep it.
 
+## Kernel browser skills
+
+With Kernel browser access, the owner's DM also lists `kernel-browser`,
+`kernel-browser-secure-entry` and `kernel-browser-payments`. The desk ships
+their instructions from `packages/harness/skills/`, so a desk update refreshes
+them on existing moons. As with the product guide, an installed skill of the
+same name takes precedence.
+
+## Tlon instructions and the product guide
+
+A turn of a Tlon conversation whose tools include Skills gets two things the
+head adds as it sends the request, saved nowhere: a paragraph after the
+conversation's instructions, before a scheduled run's line on staying quiet,
+and an entry for Tlon's product guide in the skills catalog. The paragraph
+says the bot runs in Tlon Messenger as its owner's agent, how to catch someone
+up, and to read the guide before answering about Tlon, Tlon Messenger, Urbit
+or the bot itself. It is `+tlon-paragraph` in `desk/lib/harness-provider.hoon`.
+Those are the owner's turns, those of a ship the owner granted skills to, and
+a schedule's run with skills. A guest's turn without skills, a subagent, a
+rehearsal, a peer conversation, the proactivity review and conversations
+outside Tlon get neither, and checkpoint and memory requests never carry them.
+Both are the same on every turn that has them, so they leave a provider's
+cached prompt prefix as it was; in a shared channel a speaker without skills
+has other tools anyway. They reach conversations that already exist. In the
+owner's private conversations, those that get the owner's timezone, the
+paragraph catches someone up from the activity inbox and every channel's
+newest page; in any other it reports only what was posted in that channel or
+thread, from its own history, and reads the inbox or other chats only when the
+owner names one, since the summary and what it reads stay where others in the
+conversation see them.
+
+The guide is in the desk, under `desk/skills/tlon-product-guide/`, written by
+`node scripts/feature-map.mjs publish` from
+`packages/openclaw/skills/tlon-product-guide/`; nothing is installed among the
+shared skills. On those turns `read_skill` reads `tlon-product-guide` as the
+guide's `skill.txt`, and a name the guide gives one of its files,
+`tlon-product-guide/<path>.md`, as `<path>.txt` beneath it, from the agent's
+own desk. A path segment that is not a lowercase term, or a file that is not
+there, answers as an unknown skill does, and nothing outside that directory is
+read. A visible skill with the same name is listed and read instead. Read
+from the desk, `tlon-product-guide/product/tlonbot.md`, which names OpenClaw's
+slash commands, ends with a section listing this bot's: the text `/help`
+prints and the owner's approval commands (`+orders` in
+`desk/lib/harness-tlon-approval.hoon`); the guide's entry tells the model that
+a slash command not in that list does not exist here. Only the
+entry is in the catalog; its description is `description` in
+`desk/lib/harness-tlon-guide.hoon`, which the feature map's tests keep equal to
+the one in the guide's `SKILL.md`.
+
 ## Context Lens
 
 Open **Context Lens** in a Harness conversation to inspect its runs. Each input

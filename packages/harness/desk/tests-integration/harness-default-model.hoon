@@ -160,9 +160,12 @@
 ::
 ++  provision-basic
   |=  model=@t
+  (provision-preset model ~[['basic' %s 'included'] ['openrouter' %s 'personal']])
+++  provision-preset
+  |=  [model=@t keys=(list [@t json])]
   =/  preset
     %-  pairs:enjs:format
-    :~  ['providerKeys' (pairs:enjs:format ~[['basic' %s 'included'] ['openrouter' %s 'personal']])]
+    :~  ['providerKeys' (pairs:enjs:format keys)]
         ['primary' (pairs:enjs:format ~[['provider' %s 'basic'] ['model' %s model]])]
         ['fallbacks' %a ~[(pairs:enjs:format ~[['provider' %s 'basic'] ['model' %s 'backup']])]]
     ==
@@ -186,6 +189,70 @@
             |=([name=@t value=@t] &(=('authorization' name) =('Bearer included' value)))
         ==
   !>(&)
+::
+++  test-personal-primary-tries-the-whole-managed-preset-before-the-next-fallback
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  model-defaults-set.saved  &
+  =.  url.defaults.saved  'https://api.openai.com/v1/responses'
+  =.  fallbacks.defaults.saved  ~[['openrouter' 'included-model'] ['xai' 'last']]
+  =.  provider-keys.saved
+    (my ~[['openai' 'personal'] ['hosted-openrouter' 'included'] ['xai' 'other']])
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (provision-basic 'managed')
+  ;<  *  bind:m  (provision-basic 'rotated')
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  primary  (snag 0 (requests sent))
+  ;<  *  bind:m  (provision-basic 'next-turn')
+  ;<  retried=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
+  =/  first  (snag 0 (requests retried))
+  ;<  second=(list card)  bind:m  (do-arvo wire.first [%iris %http-response failed])
+  =/  backup  (snag 0 (requests second))
+  ;<  third=(list card)  bind:m  (do-arvo wire.backup [%iris %http-response failed])
+  =/  last  (snag 0 (requests third))
+  %+  ex-equal
+    !>((turn `(list http-card:renew)`~[primary first backup last] model-sent))
+  !>(`(list @t)`~['first' 'rotated' 'backup' 'last'])
+::
+++  test-included-openrouter-credential-moves-the-default-and-a-pin-to-the-preset
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture pinned)
+  =.  model-defaults-set.saved  &
+  =.  provider-keys.saved  (my ~[['hosted-openrouter' 'included']])
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (provision-preset 'first' ~[['basic' %s 'included']])
+  ;<  initial=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(url.defaults.initial) !>('tlon://default'))
+  ;<  before=(list event:h)  bind:m  get-log
+  ;<  *  bind:m  (provision-preset 'first' ~[['basic' %s 'included']])
+  ;<  after=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (ex-equal !>(after) !>(before))
+  ;<  *  bind:m  (provision-basic 'rotated')
+  ;<  view=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(system.config.view) !>('Session system.'))
+  ;<  ~  bind:m  (ex-equal !>(tools.config.view) !>(`(list tool-grant:h)`~[%web]))
+  ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
+  ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('rotated'))
+  (ex-equal !>((model-sent backup)) !>('backup'))
+::
+++  test-personal-openrouter-override-keeps-the-default-and-pin
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture pinned)
+  =.  model-defaults-set.saved  &
+  =.  provider-keys.saved  (~(put by provider-keys.saved) 'hosted-openrouter' 'included')
+  ;<  ~  bind:m  (setup saved)
+  ;<  before=(list event:h)  bind:m  get-log
+  ;<  *  bind:m  (provision-preset 'managed' ~[['basic' %s 'included']])
+  ;<  current=current-state  bind:m  get-state
+  ;<  after=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (ex-equal !>(after) !>(before))
+  (ex-equal !>((model-of:hl defaults.current)) !>((model-of:hl defaults.saved)))
 ::
 ++  choose-session-model
   (do-rpc 1 'harness/session/configure' '{"sessionId":"fixture","config":{"model":"chosen","tools":[]}}')

@@ -26,10 +26,12 @@
   =.  now.bowl  ~2026.9.6..02.30.09
   =/  executor  ~(. effects [bowl ~])
   =/  event
-    %^  run-tool:executor
+    %:  run-tool:executor
       ['clock' 'current_time' '{"timezone":"made-up","now":"1900-01-01"}']
       ~
-    ~
+      ~
+      |
+    ==
   ?>  ?=(%tool-completed -.event)
   =/  result  (need (de:json:html body.event))
   ?>  ?=(%o -.result)

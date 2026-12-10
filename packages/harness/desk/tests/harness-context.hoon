@@ -22,7 +22,7 @@
   ==
 ++  planned
   ^-  compaction-plan:h
-  =/  p  (plan:ctx fixture 10 ~ |=(v=view:h (estimate:hp v %compaction ~ ~)))
+  =/  p  (plan:ctx fixture 10 ~ |=(v=view:h (estimate:hp v %compaction ~ ~ %none)))
   ?>  ?=(%& -.p)
   p.p
 ++  test-output-and-margin-are-reserved
@@ -46,9 +46,9 @@
         ==
     ==
   %-  expect
-  !>  ?&  ?=([~ %turn ~] (next:hs v ~ ~ ~))
-          ?=([~ %compact ~] (next:hs v(max-context.config 60.000) ~ ~ ~))
-          ?=([~ %compact ~] (next:hs v(max-context.config 60.000, compact-attempts 1) ~ ~ ~))
+  !>  ?&  ?=([~ %turn ~] (next:hs v ~ ~ ~ %none))
+          ?=([~ %compact ~] (next:hs v(max-context.config 60.000) ~ ~ ~ %none))
+          ?=([~ %compact ~] (next:hs v(max-context.config 60.000, compact-attempts 1) ~ ~ ~ %none))
       ==
 ++  test-plan-protects-recent-exchange-and-current-input
   =/  p  planned
@@ -88,10 +88,10 @@
         [%tool 'a' 'http_fetch' evidence]  [%assistant '' ~[['b' 'http_fetch' '{}']]]
         [%tool 'b' 'http_fetch' evidence]  [%user 'Additional constraint']
     ==
-  =/  result  (plan:ctx v 20 ~ |=(candidate=view:h (estimate:hp candidate %compaction ~ ~)))
+  =/  result  (plan:ctx v 20 ~ |=(candidate=view:h (estimate:hp candidate %compaction ~ ~ %none)))
   ?>  ?=(%& -.result)
   ;:  weld
-      (expect !>(?=([~ %compact ~] (next:hs v ~ ~ ~))))
+      (expect !>(?=([~ %compact ~] (next:hs v ~ ~ ~ %none))))
       (expect-eq !>(3) !>(count.p.result))
       (expect-eq !>(`(list @ud)`~[0]) !>((preserved-input:ctx items.v count.p.result)))
   ==
@@ -107,7 +107,7 @@
 ++  test-irreducible-input-does-not-proceed-over-budget
   =/  v  fixture
   =.  v  v(items ~[[%user 'huge']], max-context.config 1)
-  =/  next  (next:hs v ~ ~ ~)
+  =/  next  (next:hs v ~ ~ ~ %none)
   =/  result  (plan:ctx v 10 ~ |=(view:h 999.999))
   (expect !>(&(?=([~ %compact ~] next) ?=(%| -.result))))
 ++  test-attempt-limit-is-finite
@@ -178,7 +178,7 @@
     ==
   =/  v  (replay log)
   %-  expect
-  !>  ?&  =(`item:h`[%user 'new input'] (rear items.v))  ?=([~ %turn ~] (next:hs v ~ log ~))
+  !>  ?&  =(`item:h`[%user 'new input'] (rear items.v))  ?=([~ %turn ~] (next:hs v ~ log ~ %none))
           =(7 (lent (transcript:hl log)))
       ==
 ++  test-replay-rejects-changed-source-coverage
@@ -193,7 +193,7 @@
   =/  v  (replay [[%compaction-failed 0 'failed' [12 3]] history])
   %-  expect
   !>  ?&  =(items.before items.v)  =(~ summary.v)  =([12 3] compact-usage.v)  =(`'failed' err.v)
-          =(~ pending.v)  =(~ (next:hs v ~ ~ ~))
+          =(~ pending.v)  =(~ (next:hs v ~ ~ ~ %none))
       ==
 ++  test-legacy-reduction-counts-the-selected-prior-summary
   =/  v  fixture
@@ -215,7 +215,7 @@
   =/  v  fixture
   =.  url.config.v  'https://chatgpt.com/backend-api/codex/responses'
   =/  encoded  (en:json:html (payload:hp v %turn ~))
-  (expect-eq !>((div (add 3 (met 3 encoded)) 4)) !>((est-tokens:hp v ~ ~ ~)))
+  (expect-eq !>((div (add 3 (met 3 encoded)) 4)) !>((est-tokens:hp v ~ ~ ~ %none)))
 ++  test-responses-requires-terminal-event-and-accounts-usage
   =/  item=@t
     'data: {"type":"response.output_item.done","item":{"type":"message","content":[{"text":"Small"}]}}\0a\0a'
@@ -266,7 +266,7 @@
   !>  ?&  =(items.v (weld answered `(list item:h)`~[[%user left-out:hl] [%user 'Short']]))
           =(positions.v ~[2 3 4 8])
           =(~ err.v)
-          ?=([~ %turn ~] (next:hs v ~ log ~))
+          ?=([~ %turn ~] (next:hs v ~ log ~ %none))
           (lien log |=(=event:h =(event [%input-received (input 0v2 'HUGE paste')])))
           %+  lien  (transcript:hl log)
           |=([@ud input-id=(unit @uv) =item:h] =(item [%user 'HUGE paste']))

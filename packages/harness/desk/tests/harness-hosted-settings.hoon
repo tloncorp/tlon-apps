@@ -29,6 +29,25 @@
       (expect-eq !>('selected-model') !>(model.config.result))
       (expect-eq !>('') !>(key.config.result))
   ==
+++  test-personal-model-edit-retains-and-round-trips-the-managed-fallback
+  =/  cfg=config:h  config
+  =.  cfg  cfg(url device-url:auth, fallbacks ~[['basic' 'default']])
+  =/  keys  (my ~[['openai-device' 'subscription'] ['hosted-basic' 'included']])
+  =/  preset=(unit hosted-preset:h)  `['one' ~[['basic' 'two']]]
+  =/  input  (args (revision:settings cfg) 'subscription')
+  =/  updated  (apply:settings cfg keys preset input)
+  =/  data  (need (get:j response.updated 'body'))
+  =/  edit  (args (revision:settings config.updated) 'subscription')
+  ?>  ?=(%o -.edit)
+  =.  p.edit  (~(put by p.edit) 'fallbacks' (need (get:j data 'fallbacks')))
+  =/  saved  (apply:settings config.updated keys preset edit)
+  ;:  weld
+      (expect-eq !>(200) !>((number:j response.updated 'status' 0)))
+      (expect-eq !>('selected-model') !>(model.config.updated))
+      (expect-eq !>(fallbacks.cfg) !>(fallbacks.config.updated))
+      (expect-eq !>(200) !>((number:j response.saved 'status' 0)))
+      (expect-eq !>(config.updated) !>(config.saved))
+  ==
 ++  test-subscription-model-edit-after-context-discovery
   =/  cfg=config:h  config
   =/  keys  (my ~[['openai-device' 'SUBSCRIPTION']])

@@ -89,6 +89,28 @@ export function isAtColdStartPosition(state: NavigationSnapshot): boolean {
 }
 
 /**
+ * Whether desktop wide-web is still where a cold start left it: on `Home`
+ * showing the untouched `ChatList` empty state, with no deep link, tab
+ * switch, or invite preview asked of it.
+ */
+export function isAtDesktopColdStartPosition(
+  state: NavigationSnapshot
+): boolean {
+  const focusedTab = state?.routes[state.index];
+  if (focusedTab?.name !== 'Home') return false;
+  if ((focusedTab.params as { screen?: string } | undefined)?.screen) {
+    return false;
+  }
+  const homeDrawer = focusedTab.state;
+  const focusedScreen = homeDrawer?.routes?.[homeDrawer.index ?? 0];
+  if (!focusedScreen) return true;
+  return (
+    focusedScreen.name === 'ChatList' &&
+    !hasDestinationParams(focusedScreen.params)
+  );
+}
+
+/**
  * Whether a restored position that named the bot tab is still waiting for it.
  * The tab is absent from the navigator while the hosted-bot flag loads, and
  * rehydration drops a route whose screen is not registered — so a restore that
