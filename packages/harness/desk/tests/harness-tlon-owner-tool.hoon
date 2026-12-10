@@ -178,6 +178,38 @@
     ==
   ==
 ::
+++  test-an-owner-notebook-or-bucket-in-a-group-not-joined-yet-says-so
+  =/  unjoined
+    'error: this ship has not joined that group, so nothing was sent. One your owner\'s ship just made takes a moment to arrive: try again shortly, or check the ID with list_groups'
+  ;:  weld
+    %+  expect-eq  !>((refused unjoined))
+    !>  %-  run
+    :~  ['account' %s 'owner']  ['action' %s 'create_notebook']
+        ['group' %s '~nec/fresh']  ['title' %s 'Plans']
+    ==
+  ::
+    %+  expect-eq  !>((refused unjoined))
+    !>  %-  run
+    :~  ['account' %s 'owner']  ['action' %s 'create_bucket']  ['group' %s '~nec/fresh']
+        ['name' %s 'files']  ['title' %s 'Files']
+    ==
+  ==
+::
+++  test-the-owners-own-name-is-not-a-dm-on-the-owners-ship
+  =/  mirrored
+    'error: with account=owner, ship is the other side of a DM as your owner sees it. Their DM with you is ship=~zod; pass that for this chat'
+  ;:  weld
+    %+  expect-eq  !>((refused mirrored))
+    !>((run ~[['account' %s 'owner'] ['action' %s 'mute'] ['ship' %s '~nec']]))
+  ::
+    %+  expect-eq  !>((refused mirrored))
+    !>((run ~[['account' %s 'owner'] ['action' %s 'mark_read'] ['ship' %s '~nec']]))
+  ::
+    %+  expect-eq
+      !>((built [%read [%dm %ship ~zod]] 'that chat is marked read on your owner\'s account'))
+    !>((run ~[['account' %s 'owner'] ['action' %s 'mark_read'] ['ship' %s '~zod']]))
+  ==
+::
 ++  test-an-owner-notebook-or-bucket-takes-only-the-groups-roles
   ;:  weld
     %+  expect-eq  !>(~)

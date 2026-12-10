@@ -37,6 +37,24 @@
     |+'error: create_channel makes no notes channel on your owner\'s ship; use create_notebook with account=owner and the group'
   ?:  &(=('create_notebook' action) !(has:spec args 'group'))
     |+'error: with account=owner a notebook needs group, one your owner\'s ship hosts; omit account for a notebook of this ship\'s own'
+  ::  A DM is named by its other side. On the owner's ship the owner's name
+  ::  is their DM with themselves, which %activity would skip as unknown.
+  ?:  =(`owner (mole |.((ship:spec (required:spec args 'ship' 128)))))
+    :-  %|
+    %+  rap  3
+    :~  'error: with account=owner, ship is the other side of a DM as your owner sees it. Their DM with you is ship='
+        (scot %p our.bowl)
+        '; pass that for this chat'
+    ==
+  ::  The roles a notebook or bucket names are checked against this ship's
+  ::  copy of the group, which trails a group the owner's ship just made.
+  =/  group  (mole |.((flag:spec (required:spec args 'group' 256))))
+  ?:  ?&  |(=('create_notebook' action) =('create_bucket' action))
+          ?=(^ group)
+          =(owner -.u.group)
+          !(~(has by groups:~(. group-tool bowl)) u.group)
+      ==
+    |+'error: this ship has not joined that group, so nothing was sent. One your owner\'s ship just made takes a moment to arrive: try again shortly, or check the ID with list_groups'
   ::  The policy refuses a taken name outright; say why, as the group tool does.
   ?:  ?&  =('create_group' action)
           (~(has by groups:~(. group-tool bowl)) [owner (slug:spec (required:spec args 'name' 64))])

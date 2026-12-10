@@ -104,7 +104,12 @@ The tool acts as this ship. With `account: "owner"`, nine actions act as
 the owner instead, on the owner's ship: `mark_read`, `mute`, `unmute`,
 `set_notification_level`, `create_group`, `delete_group`, `create_channel`,
 `create_notebook` and `create_bucket`. Any other action, or any other `account` value, is an
-error. The hand asks this ship's `%steward` to relay the command: it watches
+error. A chat is named as the owner sees it: a DM by its other side, so the
+owner's own name is refused with the name to pass for their DM with this ship,
+which is this ship's. A notebook or bucket in a group this ship has not joined
+yet is refused with a hint to try again, since its roles are checked against
+this ship's copy of the group, which trails a group the owner's ship just
+made. The hand asks this ship's `%steward` to relay the command: it watches
 `/v1/deputy/<id>`, pokes `%steward-deputy-action-1` once that watch is
 acked, and reports the one `%steward-deputy-response-1` answer. The watch's
 wire and the poke name the owner the call was built for: if the hand's owner
@@ -115,7 +120,8 @@ Steward runs a command only for a bot it trusts
 (`:steward &steward-action-1 [%trust-bot ~bot]` on the owner's ship, which
 hosting runs for hosted bots), and a command about a group only for a group
 the owner's ship hosts and has. Otherwise it answers with a refusal, the call
-reports `rejected:` with the reason, and nothing changes. That result is
+reports `rejected:` with the reason, which names the owner's ship, and nothing
+changes. That result is
 final: it tells the model not to do the same thing by another route, an MCP
 server included, so revoking trust is not worked around. An owner's ship
 whose desk predates the command does not answer at all; that, and this ship's
