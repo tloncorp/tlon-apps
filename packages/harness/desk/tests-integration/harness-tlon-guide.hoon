@@ -22,6 +22,8 @@
     `!>(`hand-authority:adapter`[& ~])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)
     `!>(=('owner-dm' i.t.t.t.t.t.path))
+  ?:  ?=([%gx @ %harness-tlon @ %browser-owner %owner-dm %noun ~] path)
+    `!>(`(unit [@t @t @t])`[~ 'b-owner-dm' 'dm/~nec' '~nec'])
   ?:  ?=([%cu *] path)  `!>(&)
   ?:  ?=([%cq *] path)  `!>(`wain`~[(crip (spud path))])
   `!>(|)
@@ -193,6 +195,31 @@
   =/  next  (requests caz)
   ?>  ?=([* ~] next)
   (ex-equal !>((systems i.next)) !>((systems sent)))
+++  test-browser-skills-follow-the-owner-dm-browser-grant
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  base-state
+  =.  mcp-servers.s  (my ~[['kernel-browser' ['Kernel' 'https://kernel.test/mcp' ~ &]]])
+  =.  sessions.s
+    %-  my
+    :~  ['owner-dm' (asking owner-dm ~nec ~[%skills])]
+        ['guest-dm' (asking guest-dm ~bus ~[%skills])]
+    ==
+  =/  name  'kernel-browser-secure-entry'
+  ;<  [read=@t sent=http-card:renew]  bind:m  (run s 'owner-dm')
+  =/  catalog  (rap 3 (systems sent))
+  ;<  ~  bind:m  (ex-equal !>((has '- kernel-browser: ' catalog)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((has '- kernel-browser-secure-entry: ' catalog)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((has '- kernel-browser-payments: ' catalog)) !>(&))
+  ;<  caz=(list card)  bind:m  (do-arvo wire.sent [%iris %http-response (reading name)])
+  ;<  results=(list @t)  bind:m  (tool-results 'owner-dm')
+  ;<  ~  bind:m  (ex-equal !>((has '/skills/kernel-browser-secure-entry/txt' (rear results))) !>(&))
+  ;<  [other=@t guest=http-card:renew]  bind:m  (run s 'guest-dm')
+  ;<  ~  bind:m  (ex-equal !>((has '- kernel-browser' (rap 3 (systems guest)))) !>(|))
+  ;<  caz=(list card)  bind:m  (do-arvo wire.guest [%iris %http-response (reading name)])
+  ;<  results=(list @t)  bind:m  (tool-results 'guest-dm')
+  (ex-equal !>((rear results)) !>((cat 3 'error: no such skill: ' name)))
 ::  A guest's DM is a Tlon conversation too: with skills granted it gets the
 ::  guide, and without them neither the paragraph nor the catalog entry.
 ::

@@ -193,8 +193,8 @@ On a disposable Harness ship with a model and the Tlon hand configured, run
 `scripts/harness/browser.sh PIER < kernel-mcp.json` from this directory. The
 input is a JSON object with the Kernel MCP `url` and optional `headers` array
 of `{ "name": "...", "value": "..." }` entries for the test bot's endpoint
-credentials. The script installs the Kernel browser skill and its secure-entry
-and payment references as skills available through `read_skill`. It registers
+credentials. The desk supplies the Kernel browser, secure-entry and payment skills.
+The script registers
 `kernel-browser` as a separate MCP server. Only turns from the configured
 owner's Messenger DM can discover or call it. Use the direct Kernel HTTP
 endpoint; Messenger handoffs do not support the ship's MCP proxy URL.

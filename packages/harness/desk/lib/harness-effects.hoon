@@ -43,7 +43,7 @@
       %'current_time'  (current-time now.bowl)
       %'read_desk_file'  (read-desk-file args.call)
       %'list_desk_files'  (list-desk-files args.call)
-      %'read_skill'  (read-skill args.call skills guide)
+      %'read_skill'  (read-skill args.call skills tools guide)
         %'list_desk_scopes'
       %-  en:json:html
       :-  %a
@@ -128,11 +128,11 @@
       ['unixSeconds' (numb:enjs:format seconds)]
   ==
 ::  +read-skill: a skill in .skills by name. With .guide, a name it lacks
-::  may be one of the product guide's files in this desk, as +guide-file
-::  maps it; one that is not there is missing like any other.
+::  may resolve to the product guide or a browser skill on this desk.
+::  Browser skills follow the same effective grant as the browser tools.
 ::
 ++  read-skill
-  |=  [args=@t skills=(map @t skill:h) guide=?]
+  |=  [args=@t skills=(map @t skill:h) tools=(list tool-grant:h) guide=?]
   ^-  @t
   =/  name  (tool-str args 'name')
   ?~  name  'error: bad name argument'
@@ -140,7 +140,10 @@
   ?^  skill  body.u.skill
   =/  missing  (cat 3 'error: no such skill: ' u.name)
   ?.  guide  missing
-  =/  file  (guide-file u.name)
+  =/  file=(unit path)
+    ?:  &((mcp-granted:ht 'kernel-browser' tools) (~(has by browser-skills:ht) u.name))
+      `/skills/[`@ta`u.name]/txt
+    (guide-file u.name)
   ?~  file  missing
   =/  at=path  (weld /(scot %p our.bowl)/[q.byk.bowl]/(scot %da now.bowl) u.file)
   =/  body

@@ -227,13 +227,15 @@
 ::  +tlon-paragraph and lists Tlon's product guide in its skills catalog,
 ::  unless a skill of that name is already in .skills. The guide's files
 ::  are in the desk, read with read_skill, and only its entry is listed.
-::  Both are the same on every turn that has them, so a provider's cached
-::  prefix is unaffected; neither is saved.
+::  A turn granted Kernel also lists the browser skills from the desk.
+::  Installed entries take precedence over each built-in.
 ::
 ++  with-guide
   |=  [=view:h skills=(map @t skill:h) guide=?]
   ^-  [listed=(map @t skill:h) =view:h]
   ?.  guide  [skills view]
+  =?  skills  (mcp-granted:ht 'kernel-browser' tools.config.view)
+    (~(uni by browser-skills:ht) skills)
   :-  ?:  (~(has by skills) name:tg)  skills
       (~(put by skills) name:tg [description:tg ''])
   =*  system  system.config.view

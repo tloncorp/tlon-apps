@@ -41,6 +41,14 @@ nickname and avatar, so other bots and the app know a bot wrote it. The app
 still shows the name and avatar from the Contacts profile, and adds a bot
 badge. Older messages with a bare-ship author keep it.
 
+## Kernel browser skills
+
+With Kernel browser access, the owner's DM also lists `kernel-browser`,
+`kernel-browser-secure-entry` and `kernel-browser-payments`. The desk ships
+their instructions from `packages/harness/skills/`, so a desk update refreshes
+them on existing moons. As with the product guide, an installed skill of the
+same name takes precedence.
+
 ## Tlon instructions and the product guide
 
 A turn of a Tlon conversation whose tools include Skills gets two things the
