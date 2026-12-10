@@ -311,6 +311,32 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
     // MARK: - Commands
 
+    private var benchmark: MessageListBenchmark?
+
+    func runScrollBenchmark(
+        speed: CGFloat,
+        duration: CFTimeInterval,
+        completion: @escaping ([String: Any]) -> Void
+    ) {
+        isOpening = false
+        benchmark?.cancel()
+        let benchmark = MessageListBenchmark(
+            scrollView: collectionView,
+            speed: speed,
+            duration: duration,
+            offsetRange: { [weak self] in
+                guard let self else { return 0 ... 0 }
+                return minOffsetY ... maxOffsetY
+            },
+            completion: { [weak self] result in
+                self?.benchmark = nil
+                completion(result)
+            }
+        )
+        self.benchmark = benchmark
+        benchmark.run()
+    }
+
     func scrollToEnd(animated: Bool) {
         isOpening = false
         collectionView.setContentOffset(CGPoint(x: 0, y: maxOffsetY), animated: animated)

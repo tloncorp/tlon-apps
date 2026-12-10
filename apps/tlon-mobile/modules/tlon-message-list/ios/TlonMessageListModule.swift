@@ -51,6 +51,15 @@ public class TlonMessageListModule: Module {
                 (view: TlonMessageListView, key: String, position: String, animated: Bool) -> Bool in
                 view.scrollToKey(key, centered: position == "center", animated: animated)
             }.runOnQueue(.main)
+
+            // Diagnostics: scrolls at a steady speed (points per second, negative
+            // towards older messages) and resolves with frame timing.
+            AsyncFunction("runScrollBenchmark") {
+                (view: TlonMessageListView, speed: Double, durationMs: Double, promise: Promise) in
+                view.runScrollBenchmark(speed: CGFloat(speed), duration: durationMs / 1000) {
+                    promise.resolve($0)
+                }
+            }.runOnQueue(.main)
         }
     }
 }

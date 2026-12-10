@@ -80,6 +80,12 @@ export const NativeMessageList = forwardRef<
       scrollToKey: (key, position, animated) =>
         nativeRef.current?.scrollToKey(key, position, animated) ??
         Promise.resolve(false),
+      runScrollBenchmark: (speed, durationMs) => {
+        if (!nativeRef.current) {
+          return Promise.reject(new Error('Native message list not mounted'));
+        }
+        return nativeRef.current.runScrollBenchmark(speed, durationMs);
+      },
     }),
     []
   );

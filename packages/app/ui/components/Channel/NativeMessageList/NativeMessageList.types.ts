@@ -48,4 +48,22 @@ export type NativeMessageListHandle = {
     position: 'top' | 'center',
     animated: boolean
   ) => Promise<boolean>;
+  /**
+   * Diagnostics: scrolls at a steady speed (points per second, negative
+   * towards older messages) and resolves with frame timing.
+   */
+  runScrollBenchmark: (
+    speed: number,
+    durationMs: number
+  ) => Promise<NativeMessageListScrollBenchmark>;
+};
+
+export type NativeMessageListScrollBenchmark = {
+  frames: number;
+  lateFrames: number;
+  missedFrames: number;
+  worstFrameMs: number;
+  framesAtEdge: number;
+  distance: number;
+  refreshRate: number;
 };
