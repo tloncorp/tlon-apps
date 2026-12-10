@@ -39,8 +39,8 @@
   =/  escaped=story:d  ~[[%inline ~[[%ship ~lux] ' //remember project no']]]
   (expect !>(&(=(~ (parse:cmd (text:input ~lux path))) =(~ (parse:cmd (text:input ~lux escaped))))))
 ++  test-address-normalization-never-grants-social-admission
-  ::  Muting the channel keeps the owner rule out of this.
-  =/  =policy:t  [& `~nec ~ %mentions ~ ~ ~ ~ & (silt ~[[%chat ~nec %test]])]
+  ::  Owner-listen off in the channel keeps the owner rule out of this.
+  =/  =policy:t  [& `~nec ~ %mentions ~ ~ ~ ~ & (malt ~[[[%chat ~nec %test] |]])]
   =/  event=$>(%post incoming-event:v8:a)
     :*  %post  [[~nec ~2026.9.6] ~2026.9.6]  [%chat ~nec %test]  [~nec %test]
         ~[[%inline ~[[%ship ~lux] ' /memory']]]  |

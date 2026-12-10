@@ -789,7 +789,8 @@ where granted, read messages by every author.
   place: it is on neither ship-wide list and has no grant for the place. A
   channel post that does not mention the bot opens nothing, even in a channel
   that answers every message. An open channel answers every reader, so it opens
-  none, and a channel with replies off answers nobody, so it opens none either.
+  none, and a channel with replies off answers nobody but the owner, so it opens
+  none either.
 - A request is for one ship in one place: the ship's DM with the bot, or one
   channel with its threads. A later message from that ship in that place joins
   the open request, and nothing more is sent. The same ship in another place
@@ -1375,7 +1376,7 @@ approval commands above, with these differences.
   or has a grant for that place. Each grant covers only its own place, and a
   ship can hold several at once, for example a DM grant and grants for two
   channels; it is not answered in any place it holds no grant for. A channel
-  with replies off still answers nobody, an open
+  with replies off still answers nobody but the owner, an open
   channel still answers every reader, and in a channel the ship also needs
   native read permission, which the channel's own group gives: the group
   `%channels` names in the channel's permissions, once the channel has loaded
@@ -2234,7 +2235,8 @@ its id, must fit the head's 128-byte limit.
   the head session with the conversation's tools and binds it, and the job
   is created in that binding. The owner's DM can always be opened while the
   hand is on. A channel can be opened when the bot's replies there are not
-  off, or the bot or the owner hosts it, and the bot can post in it: it hosts the channel, or it has joined the
+  off, or the bot or the owner hosts it, or the owner is heard there without a
+  mention, and the bot can post in it: it hosts the channel, or it has joined the
   channel and the channel's group, is not banned there, and is an admin there, or the channel
   has no writer roles, or one of its roles is a writer, as the group's
   can-write scry answers. Otherwise the create answers `invalid`
@@ -2526,8 +2528,8 @@ answers `NO_REPLY` or fails, that both turns' system message asks for that
 sentence and the conversation's saved instructions do not, and that
 `harness/tlon/channel/configure` with a
 `mentions` rule changes only that channel, after which the owner is still
-heard without a mention and the guest is still answered, and that muting the
-channel or turning the switch off makes the owner need a mention there while a
+heard without a mention and the guest is still answered, and that choosing off
+for the channel or turning the switch off makes the owner need a mention there while a
 mention and the owner's DM are still answered. It restores defaults and policy; messages remain.
 
 `tests-js/tlon-deferred-queue-conformance.mjs` runs on the same three ships:
