@@ -276,8 +276,8 @@
   |=  [provider=@t reason=@t]
   (rap 3 'the ' provider ' model list did not load (' reason ')' ~)
 ++  unlisted
-  |=  [provider=@t model=@t]
-  (rap 3 provider ' has no model ' model '. Send /models ' provider ' to list its models.' ~)
+  |=  provider=@t
+  (rap 3 '\0aThe model name is not in the ' provider ' model list.' ~)
 ++  listable  `(list @t)`~['anthropic' 'openai' 'openrouter' 'xai']
 ::  A model id /model takes: one word of at most 256 bytes.
 ++  selectable

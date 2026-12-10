@@ -4836,7 +4836,7 @@
       (cat 3 set (unchecked:command 'the provider changed while its models loaded'))
     ?-  slot.asked
       %listed  [`own.p.change set]
-      %unlisted  [~ (unlisted:command provider.asked model.p.change)]
+      %unlisted  [`own.p.change (cat 3 set (unlisted:command provider.asked))]
     ::
         %unchecked
       :-  `own.p.change
