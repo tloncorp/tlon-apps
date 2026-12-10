@@ -1,7 +1,7 @@
 ::  The Kernel MCP result carries the private viewer capability. Only the
 ::  Messenger card and the service's result request receive that capability.
 /-  h=harness
-/+  w=harness-provider-wire, media=harness-tlon-media, mcp=harness-mcp
+/+  w=harness-provider-wire, destination=harness-destination, mcp=harness-mcp
 |%
 +$  prepared  [blob=@t result-url=@t]
 +$  saved-login  [form=@t record=json bindings=json]
@@ -294,7 +294,7 @@
   ?~  dot  |
   ?.  |(=(".tlon.network" (slag u.dot host)) =(".test.tlon.systems" (slag u.dot host)))  |
   =/  label  (crip (scag u.dot host))
-  ?.  (dns-label:media label)  |
+  ?.  (dns-label:destination label)  |
   |(=('browser-session' label) =('session-viewer' label) &((gth u.dot 16) =('browser-session-' (end 3^16 label))))
 ::
 ++  outcome
