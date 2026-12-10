@@ -38,6 +38,76 @@ test('wide web lists workspace channels in the sidebar and preserves drafts acro
   await expect(page.getByTestId('ChannelListItem-Flooring')).toBeVisible();
   await expect(page.getByTestId('ProjectPins')).toHaveCount(0);
 
+  const sidebarOrder = () =>
+    page.evaluate(() => {
+      const testIds = [
+        'GroupChannelsActivity',
+        'ChannelListItem-General',
+        'ChannelListItem-Flooring',
+      ];
+      return testIds
+        .map((id) => ({
+          id,
+          top:
+            document
+              .querySelector(`[data-testid="${id}"]`)
+              ?.getBoundingClientRect().top ?? -1,
+        }))
+        .sort((a, b) => a.top - b.top)
+        .map((entry) => entry.id);
+    });
+
+  // The workspace's main chat sits directly below Activity in the sidebar.
+  await expect
+    .poll(sidebarOrder)
+    .toEqual([
+      'GroupChannelsActivity',
+      'ChannelListItem-General',
+      'ChannelListItem-Flooring',
+    ]);
+
+  // Wide web keeps Set as main chat and omits mobile pin-bar and tab-bar options.
+  await page.getByTestId('ChannelListItem-Flooring').click({ button: 'right' });
+  await expect(
+    page.getByText('Set as main chat', { exact: true })
+  ).toBeVisible();
+  await expect(page.getByText('Pin to main chat', { exact: true })).toHaveCount(
+    0
+  );
+  await expect(
+    page.getByText('Unpin from main chat', { exact: true })
+  ).toHaveCount(0);
+  await expect(
+    page.getByText('Move to front of main chat pins', { exact: true })
+  ).toHaveCount(0);
+  await expect(page.getByText('Add to tab bar', { exact: true })).toHaveCount(
+    0
+  );
+  await expect(
+    page.getByText('Remove from tab bar', { exact: true })
+  ).toHaveCount(0);
+
+  // Making Flooring the main chat moves it directly below Activity.
+  await page.getByText('Set as main chat', { exact: true }).click();
+  await expect
+    .poll(sidebarOrder)
+    .toEqual([
+      'GroupChannelsActivity',
+      'ChannelListItem-Flooring',
+      'ChannelListItem-General',
+    ]);
+
+  // Restore General as the main chat before checking draft preservation.
+  await page.getByTestId('ChannelListItem-General').click({ button: 'right' });
+  await page.getByText('Set as main chat', { exact: true }).click();
+  await expect
+    .poll(sidebarOrder)
+    .toEqual([
+      'GroupChannelsActivity',
+      'ChannelListItem-General',
+      'ChannelListItem-Flooring',
+    ]);
+
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
   const draft = '  **First** and **second**\n```';
   const filename = 'floor-plan.txt';
