@@ -259,8 +259,8 @@
 ++  model-set
   |=  =config:h
   (cat 3 'Model set to: ' (model-label config))
-::  The credential whose catalog lists the models a change may select, or
-::  why its name cannot be checked.
+::  The credential whose catalog a change's model name is checked against,
+::  or why the name cannot be checked.
 ++  catalog-for
   |=  [change=model-change has-credential=$-(@t ?)]
   ^-  (each @t @t)
