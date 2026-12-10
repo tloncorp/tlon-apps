@@ -6,6 +6,7 @@ import {
   type NativeReferenceData,
   buildNativeMessageRows,
   createNativeMessageRowCache,
+  nativeRowContactIds,
 } from './messageRows';
 
 vi.hoisted(() => {
@@ -344,16 +345,17 @@ describe('buildNativeMessageRows', () => {
     const loading = build();
     expect(loading[0].blocks[0]).toEqual({
       type: 'reference',
-      label: 'Chat Post',
-      icon: 'chat',
-      body: { kind: 'skeleton', message: 'Loading remote content...' },
+      header: { label: 'Chat Post', icon: 'chat' },
+      skeleton: { message: 'Loading remote content...' },
     });
     expect(build()[0]).toBe(loading[0]);
 
-    data = { status: 'post', post: quoted };
+    data = { status: 'post', post: quoted, isLoading: false, isError: false };
     const loaded = build();
-    expect(loaded[0].blocks[0]).toMatchObject({
-      body: {
+    expect(loaded[0].blocks[0]).toEqual({
+      type: 'reference',
+      header: { label: 'Chat Post', icon: 'chat' },
+      content: {
         kind: 'post',
         authorId: '~bus',
         author: '~BUS',
@@ -382,13 +384,63 @@ describe('buildNativeMessageRows', () => {
       {
         resolveName,
         currentUserId,
-        lookupReference: () => ({ status: 'post', post: quoted }),
+        lookupReference: () => ({
+          status: 'post',
+          post: quoted,
+          isLoading: false,
+          isError: false,
+        }),
       }
     );
     expect(row.blocks[0]).toMatchObject({
-      label: 'Gallery Post',
-      icon: 'gallery',
-      body: { blocks: [{ type: 'empty' }, { type: 'text' }] },
+      header: { label: 'Gallery Post', icon: 'gallery' },
+      content: { blocks: [{ type: 'empty' }, { type: 'text' }] },
     });
+  });
+
+  it('shows a skeleton under a reference as Reference does', () => {
+    const item = {
+      icon: {
+        image: null,
+        fallback: { kind: 'faces' as const, contactIds: ['~nec', '~bud'] },
+      },
+      title: 'Tlon Local',
+      subtitle: 'Building',
+    };
+    const story = [
+      { block: { cite: { group: '~bus/tlon' } } },
+      { block: { cite: { chan: { nest: 'chat/~bus/gone', where: '/' } } } },
+      { block: { cite: { desk: { flag: '~zod/diary', where: '~zod' } } } },
+    ];
+    const [row] = buildNativeMessageRows([post('1', '~zod', DAY, story)], {
+      resolveName,
+      currentUserId,
+      lookupReference: (reference) =>
+        reference.referenceType === 'group'
+          ? { status: 'group', item, isLoading: false, isError: true }
+          : { status: 'channel', item: null, title: 'gone', isLoading: false },
+    });
+    expect(row.blocks).toEqual([
+      {
+        type: 'reference',
+        header: { label: 'Workspace', icon: 'group' },
+        content: { kind: 'listItem', ...item },
+        skeleton: { message: 'Content not available', error: true },
+      },
+      {
+        type: 'reference',
+        header: { label: 'Channel', icon: 'chat' },
+        skeleton: { message: 'gone', error: true },
+      },
+      {
+        type: 'reference',
+        header: null,
+        skeleton: {
+          message: 'App references are not yet supported',
+          error: true,
+        },
+      },
+    ]);
+    expect([...nativeRowContactIds([row])]).toEqual(['~zod', '~nec', '~bud']);
   });
 });

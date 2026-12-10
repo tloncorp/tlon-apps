@@ -16,6 +16,7 @@ import {
   buildNativeAvatar,
   buildNativeMessageRows,
   createNativeMessageRowCache,
+  nativeRowContactIds,
   useNativeReferences,
 } from '../ui/components/Channel/NativeMessageList';
 import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
@@ -26,7 +27,12 @@ import { ShipProvider } from '../contexts/ship';
 import { ContentReferenceLoaderProvider } from '../ui/components/ContentReference/ContentReference';
 import { FixtureWrapper } from './FixtureWrapper';
 import { block, inline } from './contentHelpers';
-import { createFakePost } from './fakeData';
+import {
+  createFakePost,
+  group,
+  groupWithNoColorOrImage,
+  tlonLocalIntros,
+} from './fakeData';
 import {
   landscapePng,
   smallPng,
@@ -358,6 +364,14 @@ const quotedPost = makePost({
   ],
 });
 const MISSING_POST_ID = '170.141.184.507.000.000.000.000';
+const quotedImagePost = makePost({
+  author: 0,
+  minute: 2960,
+  story: [
+    block.image({ src: tallPng, width: 300, height: 1200, alt: '' }),
+    text('A tall picture.'),
+  ],
+});
 
 const cite = (postId: string) => ({
   block: { cite: { chan: { nest: QUOTED_CHANNEL, where: `/msg/${postId}` } } },
@@ -371,6 +385,104 @@ const referenceSpecs: Spec[] = [
     story: [cite(quotedPost.id), text('Look at this.')],
   },
   { author: 2, minute: 3001, story: [cite(MISSING_POST_ID)] },
+  { author: 1, minute: 3002, story: [cite(quotedImagePost.id)] },
+];
+
+// Workspaces and channels the Cosmos database is seeded with.
+const groupCite = (groupId: string) => ({
+  block: { cite: { group: groupId } },
+});
+const channelCite = (nest: string) => ({
+  block: { cite: { chan: { nest, where: '/' } } },
+});
+
+const groupSpecs: Spec[] = [
+  { author: 0, minute: 3200, story: [groupCite(group.id)] },
+  { author: 1, minute: 3201, story: [groupCite(groupWithNoColorOrImage.id)] },
+  { author: 2, minute: 3202, story: [channelCite(tlonLocalIntros.id)] },
+];
+
+// A notebook post and a note, quoted, and an app reference.
+const NOTEBOOK_CHANNEL = 'diary/~sampel-palnet/journal';
+const notebookPost = createFakePost(
+  'note',
+  JSON.stringify([
+    text(
+      'A notebook post long enough to wrap. It goes on for a while, so the quote has to cut it off after six lines of body text, which is what develop does with notebook posts it quotes. Here is one more sentence to be sure, and then another, so the last line ends in an ellipsis.'
+    ),
+  ]),
+  undefined,
+  {
+    id: render('ud', da.fromUnix(BASE_TIME - 86_400_000)),
+    authorId: contacts[1].id,
+    author: contacts[1],
+    channelId: NOTEBOOK_CHANNEL,
+    title: 'A notebook post',
+  }
+);
+const NOTES_CHANNEL = 'notes/~sampel-palnet/handbook';
+const NOTE_ID = '12';
+
+const notebookSpecs: Spec[] = [
+  {
+    author: 0,
+    minute: 3400,
+    story: [
+      {
+        block: {
+          cite: {
+            chan: { nest: NOTEBOOK_CHANNEL, where: `/note/${notebookPost.id}` },
+          },
+        },
+      },
+    ],
+  },
+  {
+    author: 1,
+    minute: 3401,
+    story: [
+      {
+        block: {
+          cite: { chan: { nest: NOTES_CHANNEL, where: `/note/${NOTE_ID}` } },
+        },
+      },
+    ],
+  },
+  {
+    author: 2,
+    minute: 3402,
+    story: [
+      { block: { cite: { desk: { flag: '~zod/diary', where: '~zod' } } } },
+    ],
+  },
+];
+
+// Quoted gallery posts: an image post shows only its images; a text post
+// shows its blocks.
+const GALLERY_CHANNEL = 'heap/~sampel-palnet/pics';
+const galleryPost = (minutesAgo: number, story: unknown[]) =>
+  createFakePost('block', JSON.stringify(story), undefined, {
+    id: render('ud', da.fromUnix(BASE_TIME - minutesAgo * 60_000)),
+    authorId: contacts[2].id,
+    author: contacts[2],
+    channelId: GALLERY_CHANNEL,
+  });
+const galleryImagePost = galleryPost(30, [
+  block.image({ src: landscapePng, width: 600, height: 400, alt: '' }),
+  text('A caption, left out of the quote.'),
+]);
+const galleryTextPost = galleryPost(20, [
+  text('A gallery post that is only text.'),
+]);
+const galleryCite = (postId: string) => ({
+  block: {
+    cite: { chan: { nest: GALLERY_CHANNEL, where: `/curio/${postId}` } },
+  },
+});
+
+const gallerySpecs: Spec[] = [
+  { author: 0, minute: 3600, story: [galleryCite(galleryImagePost.id)] },
+  { author: 1, minute: 3601, story: [galleryCite(galleryTextPost.id)] },
 ];
 
 const reaction = (contactId: string, value: string) => ({
@@ -473,12 +585,58 @@ const screens: {
   { posts: [...attachmentSpecs, ...filler(2700)].map(makePost) },
   { posts: [...mediaSpecs, ...filler(2900)].map(makePost) },
   { posts: [...referenceSpecs, ...filler(3100)].map(makePost) },
+  { posts: [...groupSpecs, ...filler(3300)].map(makePost) },
+  { posts: [...notebookSpecs, ...filler(3500)].map(makePost) },
+  { posts: [...gallerySpecs, ...filler(3700)].map(makePost) },
 ];
 
-// What the quotes resolve to, for both renderers: develop's reads React
-// Query's cache, which is seeded here; the native one is handed the same.
-queryClient.setQueryData(['post', quotedPost.id, 'reference'], quotedPost);
-queryClient.setQueryData(['post', MISSING_POST_ID, 'reference'], null);
+// What the references resolve to, for both renderers: develop's read React
+// Query's cache, and the native ones run the same hooks. Seeded as a screen
+// mounts, since unobserved queries are dropped after a few minutes.
+function seedReferences() {
+  // Dated ahead, so neither renderer goes to the network for them.
+  const fresh = { updatedAt: Date.now() + 365 * 86_400_000 };
+  queryClient.setQueryData(
+    ['post', quotedPost.id, 'reference'],
+    quotedPost,
+    fresh
+  );
+  queryClient.setQueryData(['post', MISSING_POST_ID, 'reference'], null, fresh);
+  queryClient.setQueryData(
+    ['post', quotedImagePost.id, 'reference'],
+    quotedImagePost,
+    fresh
+  );
+  for (const post of [galleryImagePost, galleryTextPost]) {
+    queryClient.setQueryData(['post', post.id, 'reference'], post, fresh);
+  }
+  // useGroupPreview fetches a preview while the local group loads, and offline
+  // that fails and shows an error under the group; key as it keys them (its
+  // dependency set hashes as {}).
+  for (const seeded of [group, groupWithNoColorOrImage]) {
+    queryClient.setQueryData([['groupPreview', seeded.id], {}], seeded, fresh);
+  }
+  queryClient.setQueryData(
+    ['post', notebookPost.id, 'reference'],
+    notebookPost,
+    fresh
+  );
+  queryClient.setQueryData(
+    ['noteReference', NOTES_CHANNEL, NOTE_ID],
+    {
+      host: '~sampel-palnet',
+      flagName: 'handbook',
+      id: Number(NOTE_ID),
+      title: 'Onboarding checklist',
+      snippet:
+        '# Onboarding checklist\n\nEverything a new teammate needs in their **first week**, from accounts to the people to meet.',
+      author: contacts[2].id,
+      updatedAt: BASE_TIME,
+      notebookTitle: 'Handbook',
+    },
+    fresh
+  );
+}
 
 // Chat messages read the current user, so the fixture signs in as a fixture
 // ship, as the A2UI fixtures do.
@@ -486,6 +644,7 @@ function CompareWrapper({
   children,
   dark = false,
 }: PropsWithChildren<{ dark?: boolean }>) {
+  useState(seedReferences);
   return (
     <ShipProvider
       initialShipInfo={{
@@ -591,15 +750,15 @@ function NativeRows({ screen }: { screen: number }) {
   const avatars = useMemo(
     () =>
       Object.fromEntries(
-        contacts.map((contact) => [
-          contact.id,
-          buildNativeAvatar(contact.id, contact, {
+        [...nativeRowContactIds(rows)].map((id) => [
+          id,
+          buildNativeAvatar(id, contactsById.get(id), {
             themeName,
             disableAvatars: false,
           }),
         ])
       ),
-    [themeName]
+    [rows, contactsById, themeName]
   );
   return (
     <>

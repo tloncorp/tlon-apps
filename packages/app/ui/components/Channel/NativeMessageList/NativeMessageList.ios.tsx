@@ -79,8 +79,10 @@ function buildNativeStyle() {
     body: nativeTextStyle('$body'),
     labelS: nativeTextStyle('$label/s'),
     labelM: nativeTextStyle('$label/m'),
+    labelL: nativeTextStyle('$label/l'),
     labelXl: nativeTextStyle('$label/xl'),
     label2xl: nativeTextStyle('$label/2xl'),
+    label3xl: nativeTextStyle('$label/3xl'),
     monoM: nativeTextStyle('$mono/m'),
     emojiL: nativeTextStyle('$emoji/l'),
     space: {

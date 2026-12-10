@@ -99,44 +99,115 @@ export type NativeMessageBlock =
       ext: string | null;
       uploading: boolean;
     }
-  /** A reference to a post, channel, workspace or note, as ContentReference draws it. */
+  /**
+   * A reference to a post, channel, workspace or note, as ContentReference
+   * draws it: the header, what it resolved to, then any skeleton, in that
+   * order. With no header it is a lone skeleton (an app reference).
+   */
   | {
       type: 'reference';
-      label: string;
-      icon: NativeReferenceIcon;
-      body: NativeReferenceBody;
+      header: { label: string; icon: NativeReferenceIcon } | null;
+      content?: NativeReferenceContent;
+      skeleton?: NativeReferenceSkeleton;
     }
   /** A wrapper with nothing in it, as a reference inside a reference leaves. */
   | { type: 'empty' }
   | { type: 'placeholder'; label: string };
 
-/** The icon in a reference's header, named as in typeMeta. */
-export type NativeReferenceIcon = 'chat' | 'gallery' | 'notebook' | 'group';
+/** An icon in a reference's header, named for the Icon it stands for. */
+export type NativeReferenceIcon =
+  | 'chat'
+  | 'gallery'
+  | 'notebook'
+  | 'group'
+  | 'face'
+  | 'bulletin'
+  | 'folder';
+
+/** ReferenceSkeleton, in a frame of its own; `error` adds its icon. */
+export type NativeReferenceSkeleton = { message: string; error?: true };
 
 /** What a reference shows under its header. */
-export type NativeReferenceBody =
-  /** ReferenceSkeleton, in a frame of its own; `error` adds its icon. */
-  | { kind: 'skeleton'; message: string; error?: true }
+export type NativeReferenceContent =
   /** ChatReferenceContent: the author's line, then the post's own blocks. */
   | {
       kind: 'post';
       authorId: string;
       author: string;
       blocks: NativeMessageBlock[];
+    }
+  /**
+   * GalleryContentRenderer, large and embedded: a post's images alone if it
+   * has any, else its blocks in the gallery's wider wrappers.
+   */
+  | { kind: 'gallery'; blocks: NativeMessageBlock[] }
+  /** A workspace or channel as a ListItem: its icon, title and subtitle. */
+  | ({ kind: 'listItem' } & NativeListItem)
+  /**
+   * NoteReferenceContent and NotesSaidReferenceContent: the title, the
+   * author's line, then six lines of text or the note's snippet.
+   */
+  | {
+      kind: 'notebook';
+      title: string | null;
+      authorId: string;
+      author: string;
+      text?: string;
+      blocks?: NativeMessageBlock[];
     };
+
+export type NativeListItem = {
+  icon: NativeGroupIcon;
+  title: string;
+  subtitle: string | null;
+};
+
+/**
+ * A workspace's or channel's icon, as GroupAvatar and ChannelAvatar choose
+ * it: the image when there is one, over the fallback shown if it fails.
+ */
+export type NativeGroupIcon = {
+  image: string | null;
+  fallback:
+    | { kind: 'faces'; contactIds: string[] }
+    | { kind: 'text'; text: string; background: string; color: string };
+};
 
 type ReferenceBlockData = Extract<BlockData, { type: 'reference' }>;
 
 /**
- * What a reference resolved to, as the loaders in ContentReference see it.
+ * What a reference's loader saw, as the loaders in ContentReference see it.
  * Each state is one object for as long as it lasts, so rows can tell whether
  * a reference they drew has changed by identity.
  */
 export type NativeReferenceData =
+  /** Before its loader has reported. */
   | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'missing' }
-  | { status: 'post'; post: db.Post };
+  | {
+      status: 'post';
+      post: db.Post | null;
+      isLoading: boolean;
+      isError: boolean;
+    }
+  | {
+      status: 'group';
+      item: NativeListItem | null;
+      isLoading: boolean;
+      isError: boolean;
+    }
+  | {
+      status: 'channel';
+      item: NativeListItem | null;
+      /** Shown in the skeleton when the channel can't be found. */
+      title: string;
+      isLoading: boolean;
+    }
+  | {
+      status: 'note';
+      note: { title: string; author: string; snippet: BlockData[] } | null;
+      isLoading: boolean;
+      isError: boolean;
+    };
 
 export const LOADING_REFERENCE: NativeReferenceData = { status: 'loading' };
 
@@ -449,6 +520,13 @@ function toNativeBlocks(
   return blocks.map((block) => toNativeBlock(block, context));
 }
 
+function toNativeContentBlocks(
+  blocks: BlockData[],
+  context: BlockContext
+): NativeMessageBlock[] {
+  return blocks.map((block) => toNativeBlock(block, context));
+}
+
 function toNativeBlock(
   block: BlockData,
   context: BlockContext
@@ -528,45 +606,217 @@ const REFERENCE_HEADERS: Record<
   notebook: { label: 'Notebook Post', icon: 'notebook' },
   chat: { label: 'Chat Post', icon: 'chat' },
   group: { label: 'Workspace', icon: 'group' },
+  notes: { label: 'Note', icon: 'notebook' },
 };
+
+// getChannelTypeIcon, for a channel link's header.
+const CHANNEL_TYPE_ICONS: Record<string, NativeReferenceIcon> = {
+  dm: 'face',
+  groupDm: 'face',
+  chat: 'chat',
+  notebook: 'bulletin',
+  notes: 'notebook',
+  gallery: 'gallery',
+  buckets: 'folder',
+};
+
+// What Reference shows under its children while loading, on an error, or
+// with no data.
+const LOADING_SKELETON: NativeReferenceSkeleton = {
+  message: 'Loading remote content...',
+};
+const ERROR_SKELETON: NativeReferenceSkeleton = {
+  message: 'Content not available',
+  error: true,
+};
+const MISSING_SKELETON: NativeReferenceSkeleton = {
+  message: 'Content not available',
+};
+
+function referenceSkeleton({
+  isLoading,
+  isError,
+  hasData,
+}: {
+  isLoading: boolean;
+  isError: boolean;
+  hasData: boolean;
+}) {
+  return isLoading
+    ? LOADING_SKELETON
+    : isError
+      ? ERROR_SKELETON
+      : !hasData
+        ? MISSING_SKELETON
+        : undefined;
+}
 
 function toNativeReference(
   reference: ReferenceBlockData,
   context: BlockContext
 ): NativeMessageBlock {
-  if (reference.referenceType !== 'channel') {
-    return { type: 'placeholder', label: 'Reference' };
+  if (reference.referenceType === 'app') {
+    return {
+      type: 'reference',
+      header: null,
+      skeleton: {
+        message: 'App references are not yet supported',
+        error: true,
+      },
+    };
   }
-  const header =
-    REFERENCE_HEADERS[getChannelType(reference.channelId)] ??
-    REFERENCE_HEADERS.chat;
   const data = context.lookupReference(reference);
-  const body: NativeReferenceBody =
-    data.status === 'post'
-      ? {
-          kind: 'post',
-          authorId: data.post.authorId,
-          author: context.resolveName(data.post.authorId, data.post.author),
-          blocks: toNativeBlocks(data.post, { ...context, nested: true }),
-        }
-      : referenceSkeleton(data);
-  return { type: 'reference', ...header, body };
+  const loading = data.status === 'loading';
+  switch (reference.referenceType) {
+    case 'channel': {
+      const header =
+        REFERENCE_HEADERS[getChannelType(reference.channelId)] ??
+        REFERENCE_HEADERS.chat;
+      const post = data.status === 'post' ? data.post : null;
+      return withoutUndefined({
+        type: 'reference',
+        header,
+        content: post ? postContent(post, context) : undefined,
+        skeleton: referenceSkeleton({
+          isLoading: loading || (data.status === 'post' && data.isLoading),
+          isError: data.status === 'post' && data.isError,
+          hasData: !!post,
+        }),
+      });
+    }
+    case 'group': {
+      const item = data.status === 'group' ? data.item : null;
+      return withoutUndefined({
+        type: 'reference',
+        header: REFERENCE_HEADERS.group,
+        content: item ? { kind: 'listItem', ...item } : undefined,
+        skeleton: referenceSkeleton({
+          isLoading: loading || (data.status === 'group' && data.isLoading),
+          isError: data.status === 'group' && data.isError,
+          hasData: !!item,
+        }),
+      });
+    }
+    case 'channelLink': {
+      // ChannelLinkReference always has data; it shows its own skeleton,
+      // with the channel's name, when the channel can't be found.
+      const isLoading =
+        loading || (data.status === 'channel' && data.isLoading);
+      const item = data.status === 'channel' ? data.item : null;
+      return withoutUndefined({
+        type: 'reference',
+        header: {
+          label: 'Channel',
+          icon:
+            CHANNEL_TYPE_ICONS[getChannelType(reference.channelId)] ?? 'chat',
+        },
+        content: item ? { kind: 'listItem', ...item } : undefined,
+        skeleton: isLoading
+          ? LOADING_SKELETON
+          : item || data.status !== 'channel'
+            ? undefined
+            : { message: data.title, error: true },
+      });
+    }
+    case 'note': {
+      const note = data.status === 'note' ? data.note : null;
+      return withoutUndefined({
+        type: 'reference',
+        header: REFERENCE_HEADERS.notes,
+        content: note
+          ? {
+              kind: 'notebook',
+              title: note.title || null,
+              authorId: note.author,
+              author: context.resolveName(note.author),
+              blocks: toNativeContentBlocks(note.snippet, {
+                ...context,
+                nested: true,
+              }),
+            }
+          : undefined,
+        skeleton: referenceSkeleton({
+          isLoading: loading || (data.status === 'note' && data.isLoading),
+          isError: data.status === 'note' && data.isError,
+          hasData: !!note,
+        }),
+      });
+    }
+  }
 }
 
-// The skeleton Reference shows while it loads, fails or finds nothing.
-function referenceSkeleton(data: NativeReferenceData): NativeReferenceBody {
-  switch (data.status) {
-    case 'loading':
-      return { kind: 'skeleton', message: 'Loading remote content...' };
-    case 'error':
-      return {
-        kind: 'skeleton',
-        message: 'Content not available',
-        error: true,
-      };
-    default:
-      return { kind: 'skeleton', message: 'Content not available' };
+// PostReference's content for each kind of post.
+function postContent(
+  post: db.Post,
+  context: BlockContext
+): NativeReferenceContent {
+  const author = context.resolveName(post.authorId, post.author);
+  if (post.type === 'block') {
+    let blocks: BlockData[];
+    try {
+      blocks = convertContent(post.content, post.blob ?? undefined);
+    } catch (e) {
+      console.error('Failed to convert post content:', e);
+      blocks = [];
+    }
+    const images = blocks.filter((block) => block.type === 'image');
+    return {
+      kind: 'gallery',
+      blocks: toNativeContentBlocks(images.length ? images : blocks, {
+        ...context,
+        nested: true,
+      }),
+    };
   }
+  if (post.type === 'note') {
+    return {
+      kind: 'notebook',
+      title: post.title || null,
+      authorId: post.authorId,
+      author,
+      text: post.textContent ?? '',
+    };
+  }
+  return {
+    kind: 'post',
+    authorId: post.authorId,
+    author,
+    blocks: toNativeBlocks(post, { ...context, nested: true }),
+  };
+}
+
+// Optional fields are left out rather than sent as undefined.
+function withoutUndefined<T extends object>(value: T): T {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, field]) => field !== undefined)
+  ) as T;
+}
+
+/** Every contact a row draws an avatar for, so the list can be sent them. */
+export function nativeRowContactIds(rows: NativeMessageRow[]): Set<string> {
+  const ids = new Set<string>();
+  const visit = (blocks: NativeMessageBlock[]) => {
+    for (const block of blocks) {
+      if (block.type !== 'reference' || !block.content) continue;
+      const content = block.content;
+      if (content.kind === 'post') {
+        ids.add(content.authorId);
+        visit(content.blocks);
+      } else if (content.kind === 'notebook') {
+        ids.add(content.authorId);
+      } else if (content.kind === 'gallery') {
+        visit(content.blocks);
+      } else if (content.icon.fallback.kind === 'faces') {
+        content.icon.fallback.contactIds.forEach((id) => ids.add(id));
+      }
+    }
+  };
+  for (const row of rows) {
+    ids.add(row.authorId);
+    row.summary?.replies?.contactIds.forEach((id) => ids.add(id));
+    visit(row.blocks);
+  }
+  return ids;
 }
 
 function toNativeLink(
