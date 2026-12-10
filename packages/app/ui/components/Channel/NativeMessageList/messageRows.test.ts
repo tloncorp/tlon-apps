@@ -1,7 +1,20 @@
 import type * as db from '@tloncorp/shared/db';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { buildNativeMessageRows } from './messageRows';
+import {
+  buildNativeMessageRows,
+  createNativeMessageRowCache,
+} from './messageRows';
+
+vi.hoisted(() => {
+  Object.assign(globalThis, { __DEV__: false });
+});
+
+vi.mock('@tloncorp/ui', () => ({
+  Text: 'Text',
+  makeSigil: () => '<svg/>',
+  getNativeEmoji: (value: string) => value,
+}));
 
 const DAY = Date.UTC(2026, 0, 15, 15, 0, 0);
 
@@ -20,6 +33,7 @@ function post(id: string, authorId: string, at: number, story: unknown[]) {
 
 const text = (value: string) => ({ inline: [value] });
 const resolveName = (id: string) => id.toUpperCase();
+const currentUserId = '~zod';
 
 describe('buildNativeMessageRows', () => {
   it('holds back the oldest post so shown rows do not change when its page lands', () => {
@@ -30,11 +44,12 @@ describe('buildNativeMessageRows', () => {
     ];
     const before = buildNativeMessageRows(page, {
       resolveName,
+      currentUserId,
       hasOlderPosts: true,
     });
     const after = buildNativeMessageRows(
       [post('1', '~zod', DAY, [text('a')]), ...page],
-      { resolveName, hasOlderPosts: true }
+      { resolveName, currentUserId, hasOlderPosts: true }
     );
     expect(before.map((row) => row.key)).toEqual(['3', '4']);
     expect(before[0].author).toBeNull();
@@ -48,7 +63,7 @@ describe('buildNativeMessageRows', () => {
         post('1', '~zod', DAY, [text('a')]),
         post('2', '~zod', DAY + 1000, [text('b')]),
       ],
-      { resolveName, hasOlderPosts: true, anchorPostId: '1' }
+      { resolveName, currentUserId, hasOlderPosts: true, anchorPostId: '1' }
     );
     expect(rows.map((row) => row.key)).toEqual(['1', '2']);
   });
@@ -60,7 +75,7 @@ describe('buildNativeMessageRows', () => {
         post('2', '~zod', DAY + 1000, [text('b')]),
         post('3', '~bus', DAY + 2000, [text('c')]),
       ],
-      { resolveName }
+      { resolveName, currentUserId }
     );
     expect(rows.map((row) => row.author?.name ?? null)).toEqual([
       '~ZOD',
@@ -88,7 +103,7 @@ describe('buildNativeMessageRows', () => {
           },
         ]),
       ],
-      { resolveName }
+      { resolveName, currentUserId }
     );
     expect(row.blocks).toEqual([
       {
@@ -111,7 +126,7 @@ describe('buildNativeMessageRows', () => {
         post('1', '~zod', DAY, [text('a')]),
         post('2', '~bus', DAY + 1, [text('b')]),
       ],
-      { resolveName, firstUnreadId: '2', unreadCount: 1 }
+      { resolveName, currentUserId, firstUnreadId: '2', unreadCount: 1 }
     );
     expect(rows[1].unreadDivider).toMatch(/ • 1 new message$/);
     expect(rows[1].dayDivider).toBeNull();
@@ -122,8 +137,99 @@ describe('buildNativeMessageRows', () => {
     const build = (body: string) =>
       buildNativeMessageRows([post('1', '~zod', DAY, [text(body)])], {
         resolveName,
+        currentUserId,
       })[0].hash;
     expect(build('a')).toBe(build('a'));
     expect(build('a')).not.toBe(build('b'));
+  });
+
+  it('reuses cached rows until the post, its neighbour or the options change', () => {
+    const cache = createNativeMessageRowCache();
+    const a = post('1', '~zod', DAY, [text('a')]);
+    const b = post('2', '~zod', DAY + 1000, [text('b')]);
+    const first = buildNativeMessageRows([a, b], {
+      resolveName,
+      currentUserId,
+      cache,
+    });
+    const again = buildNativeMessageRows([a, b], {
+      resolveName,
+      currentUserId,
+      cache,
+    });
+    expect(again[0]).toBe(first[0]);
+    expect(again[1]).toBe(first[1]);
+
+    const edited = { ...a, content: JSON.stringify([text('a2')]) };
+    const afterEdit = buildNativeMessageRows([edited, b], {
+      resolveName,
+      currentUserId,
+      cache,
+    });
+    expect(afterEdit[0]).not.toBe(first[0]);
+    expect(afterEdit[1]).not.toBe(first[1]);
+
+    const unread = buildNativeMessageRows([edited, b], {
+      resolveName,
+      currentUserId,
+      cache,
+      firstUnreadId: '2',
+    });
+    expect(unread[1].unreadDivider).not.toBeNull();
+  });
+
+  it('marks my reaction and summarises replies and edits under a message', () => {
+    const [row] = buildNativeMessageRows(
+      [
+        {
+          ...post('1', '~bus', DAY, [text('a')]),
+          reactions: [
+            { contactId: '~zod', postId: '1', value: '👍' },
+            { contactId: '~bus', postId: '1', value: '👍' },
+            { contactId: '~bus', postId: '1', value: '❤️' },
+          ],
+          replyCount: 2,
+          replyTime: DAY + 1000,
+          replyContactIds: ['~bus'],
+        },
+      ],
+      { resolveName, currentUserId }
+    );
+    expect(row.reactions).toEqual([
+      { value: '👍', count: 2, mine: true },
+      { value: '❤️', count: 1 },
+    ]);
+    expect(row.summary?.replies).toMatchObject({
+      label: '2 replies',
+      contactIds: ['~bus'],
+    });
+    expect(row.summary?.edited).toBeUndefined();
+  });
+
+  it('puts "Edited" on the author line when there is one, under the message when not', () => {
+    const rows = buildNativeMessageRows(
+      [
+        { ...post('1', '~zod', DAY, [text('a')]), isEdited: true },
+        { ...post('2', '~zod', DAY + 1000, [text('b')]), isEdited: true },
+      ],
+      { resolveName, currentUserId }
+    );
+    expect(rows[0].author?.edited).toBe(true);
+    expect(rows[0].summary).toBeUndefined();
+    expect(rows[1].author).toBeNull();
+    expect(rows[1].summary?.edited).toBe(true);
+  });
+
+  it('shows a hidden message as a notice, without its author or content', () => {
+    const [row] = buildNativeMessageRows(
+      [{ ...post('1', '~zod', DAY, [text('secret')]), hidden: true }],
+      { resolveName, currentUserId }
+    );
+    expect(row.notice).toEqual({
+      label: 'Message hidden or flagged.',
+      action: 'Show anyway',
+    });
+    expect(row.author).toBeNull();
+    expect(row.blocks).toEqual([]);
   });
 });

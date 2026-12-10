@@ -1,4 +1,4 @@
-import type { NativeMessageRow } from './messageRows';
+import type { NativeAvatar, NativeMessageRow } from './messageRows';
 
 export type NativeMessageListLayoutReport = {
   reason: string;
@@ -29,6 +29,8 @@ export type NativeMessageListVisibleRows = {
 export type NativeMessageListProps = {
   /** Oldest first. */
   rows: NativeMessageRow[];
+  /** By contact id, for the authors in `rows`. */
+  avatars?: Record<string, NativeAvatar>;
   /** The row a chat opens on; it opens at the end without one. */
   initialAnchor?: { key: string; position: 'top' | 'center' } | null;
   topInset?: number;

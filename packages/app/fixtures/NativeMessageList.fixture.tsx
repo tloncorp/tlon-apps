@@ -11,13 +11,16 @@ import {
 } from 'react-native';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useThemeName } from 'tamagui';
 
 import {
   NativeMessageList,
   type NativeMessageListHandle,
   type NativeMessageListLayoutReport,
   type NativeMessageListScrollBenchmark,
+  buildNativeAvatar,
   buildNativeMessageRows,
+  createNativeMessageRowCache,
   isNativeMessageListAvailable,
 } from '../ui/components/Channel/NativeMessageList';
 import { resolveContactNameProps } from '../ui/components/contactNameResolver';
@@ -182,28 +185,59 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
     []
   );
 
-  const rows = useMemo(() => {
-    const start = performance.now();
-    const built = buildNativeMessageRows(
+  const themeName = useThemeName();
+  const avatars = useMemo(
+    () =>
+      Object.fromEntries(
+        initialContacts.map((contact) => [
+          contact.id,
+          buildNativeAvatar(contact.id, contact, {
+            themeName,
+            disableAvatars: false,
+          }),
+        ])
+      ),
+    [themeName]
+  );
+
+  const [rowCache] = useState(createNativeMessageRowCache);
+  const resolveName = useCallback(
+    (contactId: string, contact?: db.Contact | null) =>
+      resolveContactNameProps({
+        contact: contact ?? contactsById.get(contactId),
+        contactId,
+        calmDisableNicknames: false,
+      }).children,
+    [contactsById]
+  );
+  const shownPosts = useMemo(
+    () =>
       posts.map((post) =>
         grown.has(post.id) ? { ...post, content: contentFor(0, true) } : post
       ),
-      {
-        firstUnreadId,
-        unreadCount,
-        anchorPostId: anchorKey,
-        hasOlderPosts: numberOfPost(posts[0]) > OLDEST_POST,
-        resolveName: (contactId, contact) =>
-          resolveContactNameProps({
-            contact: contact ?? contactsById.get(contactId),
-            contactId,
-            calmDisableNicknames: false,
-          }).children,
-      }
-    );
+    [posts, grown]
+  );
+  const rows = useMemo(() => {
+    const start = performance.now();
+    const built = buildNativeMessageRows(shownPosts, {
+      firstUnreadId,
+      unreadCount,
+      anchorPostId: anchorKey,
+      hasOlderPosts: numberOfPost(shownPosts[0]) > OLDEST_POST,
+      resolveName,
+      currentUserId: ME,
+      cache: rowCache,
+    });
     buildRowsMs.current = performance.now() - start;
     return built;
-  }, [posts, grown, firstUnreadId, unreadCount, anchorKey, contactsById]);
+  }, [
+    shownPosts,
+    firstUnreadId,
+    unreadCount,
+    anchorKey,
+    resolveName,
+    rowCache,
+  ]);
 
   const initialAnchor = useMemo(
     () =>
@@ -341,6 +375,7 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
       <NativeMessageList
         ref={listRef}
         rows={rows}
+        avatars={avatars}
         initialAnchor={initialAnchor}
         topInset={topInset}
         bottomInset={composerHeight}

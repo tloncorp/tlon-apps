@@ -8,6 +8,18 @@ import {
   makePrettyTime,
 } from '@tloncorp/shared/logic';
 
+import { getNativeEmoji, makeSigil } from '@tloncorp/ui';
+import { formatDistanceToNow } from 'date-fns';
+
+import {
+  adjustColorContrastForTheme,
+  getContrastingColor,
+} from '../../../utils/colorUtils';
+import { computeReactionDetails } from '../../../utils/postUtils';
+import {
+  type HighlightedCodeRun,
+  highlightCodeRuns,
+} from '../../HighlightedCode';
 import { getHeldBackPost, getPostRowPlacement } from '../postRowPlacement';
 
 /**
@@ -30,7 +42,7 @@ export type NativeTextRun = {
  */
 export type NativeMessageBlock =
   | { type: 'text'; runs: NativeTextRun[] }
-  | { type: 'code'; text: string }
+  | { type: 'code'; runs: HighlightedCodeRun[] }
   | { type: 'placeholder'; label: string };
 
 export type NativeMessageRow = {
@@ -39,12 +51,41 @@ export type NativeMessageRow = {
   hash: string;
   authorId: string;
   /** Present only on the first message of an author's run. */
-  author: { name: string; time: string } | null;
+  author: { name: string; time: string; edited?: true } | null;
   dayDivider: string | null;
   unreadDivider: string | null;
   /** Extra space above a row that starts a new author's run. */
   startsBlock: boolean;
+  /**
+   * Drawn in place of the message: it was deleted, hidden or sent by a
+   * blocked author. `action` is the button beside the label.
+   */
+  notice?: { label: string; action?: string };
   blocks: NativeMessageBlock[];
+  reactions?: { value: string; count: number; mine?: true }[];
+  /** The line under a message: its replies, an edit, a failed send. */
+  summary?: {
+    replies?: { label: string; time: string; contactIds: string[] };
+    edited?: true;
+    failed?: string;
+  };
+  /** The ticks at the top right while a message is on its way. */
+  delivery?: Exclude<db.PostDeliveryStatus, 'failed'>;
+};
+
+/**
+ * How an author's avatar is drawn, keyed by contact id and sent once rather
+ * than with every row. Colours are final, already adjusted for the theme.
+ */
+export type NativeAvatar = {
+  background: string;
+  /**
+   * Sigil SVGs, drawn when there is no image or it cannot load: one for the
+   * author line's avatar and a smaller one for reply summaries.
+   */
+  sigil: string | null;
+  smallSigil: string | null;
+  image: string | null;
 };
 
 export type BuildMessageRowsOptions = {
@@ -55,22 +96,38 @@ export type BuildMessageRowsOptions = {
   hasOlderPosts?: boolean;
   showDividers?: boolean;
   resolveName: (contactId: string, contact?: db.Contact | null) => string;
+  currentUserId: string;
+  /** Show reply counts under messages; off inside a thread. */
+  showReplies?: boolean;
+  isAuthorBlocked?: (authorId: string) => boolean;
+  /**
+   * Rows from earlier builds, reused while the post, the post before it and
+   * these options are unchanged. Keep one per list; pass a stable `resolveName`.
+   */
+  cache?: NativeMessageRowCache;
 };
+
+export type NativeMessageRowCache = WeakMap<
+  db.Post,
+  {
+    previous: db.Post | null;
+    options: BuildMessageRowsOptions;
+    row: NativeMessageRow;
+  }
+>;
+
+export function createNativeMessageRowCache(): NativeMessageRowCache {
+  return new WeakMap();
+}
 
 /**
  * Turns posts, oldest first, into the rows the native message list draws.
  */
 export function buildNativeMessageRows(
   posts: db.Post[],
-  {
-    firstUnreadId,
-    unreadCount,
-    anchorPostId,
-    hasOlderPosts = false,
-    showDividers = true,
-    resolveName,
-  }: BuildMessageRowsOptions
+  options: BuildMessageRowsOptions
 ): NativeMessageRow[] {
+  const { firstUnreadId, anchorPostId, hasOlderPosts = false, cache } = options;
   const heldBack = getHeldBackPost({
     posts,
     hasOlderPosts,
@@ -80,37 +137,148 @@ export function buildNativeMessageRows(
   const shown = heldBack ? posts.slice(1) : posts;
   return shown.map((post, index) => {
     const previous = index > 0 ? shown[index - 1] : heldBack;
-    const placement = getPostRowPlacement({
-      post,
-      previous,
-      firstUnreadId,
-      anchorPostId,
-    });
-    const showUnread = showDividers && placement.isFirstUnread;
-    const showDay = showDividers && placement.isFirstPostOfDay;
-    const row: Omit<NativeMessageRow, 'hash'> = {
-      key: post.id,
-      authorId: post.authorId,
-      author: placement.showAuthor
-        ? {
-            name: resolveName(post.authorId, post.author),
-            time: post.sentAt ? makePrettyTime(new Date(post.sentAt)) : '',
-          }
-        : null,
-      dayDivider:
-        showDay && !showUnread
-          ? makePrettyDay(new Date(post.receivedAt))
-          : null,
-      unreadDivider: showUnread
-        ? unreadDividerLabel(post, unreadCount ?? 0, placement.isFirstPostOfDay)
-        : null,
-      startsBlock: placement.isFirstPostOfBlock,
-      blocks: post.isDeleted
-        ? [{ type: 'placeholder', label: 'Message deleted' }]
-        : toNativeBlocks(post, resolveName),
-    };
-    return { ...row, hash: hashString(JSON.stringify(row)) };
+    const cached = cache?.get(post);
+    if (
+      cached &&
+      cached.previous === previous &&
+      sameRowOptions(cached.options, options)
+    ) {
+      return cached.row;
+    }
+    const row = buildRow(post, previous, options);
+    cache?.set(post, { previous, options, row });
+    return row;
   });
+}
+
+function sameRowOptions(
+  a: BuildMessageRowsOptions,
+  b: BuildMessageRowsOptions
+) {
+  return (
+    a.firstUnreadId === b.firstUnreadId &&
+    a.unreadCount === b.unreadCount &&
+    a.anchorPostId === b.anchorPostId &&
+    a.showDividers === b.showDividers &&
+    a.showReplies === b.showReplies &&
+    a.currentUserId === b.currentUserId &&
+    a.isAuthorBlocked === b.isAuthorBlocked &&
+    a.resolveName === b.resolveName
+  );
+}
+
+function buildRow(
+  post: db.Post,
+  previous: db.Post | null,
+  {
+    firstUnreadId,
+    unreadCount,
+    anchorPostId,
+    showDividers = true,
+    showReplies = true,
+    currentUserId,
+    isAuthorBlocked,
+    resolveName,
+  }: BuildMessageRowsOptions
+): NativeMessageRow {
+  const placement = getPostRowPlacement({
+    post,
+    previous,
+    firstUnreadId,
+    anchorPostId,
+  });
+  const showUnread = showDividers && placement.isFirstUnread;
+  const showDay = showDividers && placement.isFirstPostOfDay;
+  const notice = moderationNotice(post, isAuthorBlocked);
+  // Notices and notes stand in for the whole message, author line included.
+  const showAuthor = placement.showAuthor && !notice && post.type !== 'notice';
+  const row: Omit<NativeMessageRow, 'hash'> = {
+    key: post.id,
+    authorId: post.authorId,
+    author: showAuthor
+      ? {
+          name: resolveName(post.authorId, post.author),
+          time: post.sentAt ? makePrettyTime(new Date(post.sentAt)) : '',
+          ...(post.isEdited ? { edited: true as const } : {}),
+        }
+      : null,
+    dayDivider:
+      showDay && !showUnread ? makePrettyDay(new Date(post.receivedAt)) : null,
+    unreadDivider: showUnread
+      ? unreadDividerLabel(post, unreadCount ?? 0, placement.isFirstPostOfDay)
+      : null,
+    startsBlock: placement.isFirstPostOfBlock,
+    ...(notice ? { notice } : {}),
+    blocks: notice ? [] : toNativeBlocks(post, resolveName),
+    ...(notice
+      ? {}
+      : auxiliary(post, { showAuthor, showReplies, currentUserId })),
+  };
+  return { ...row, hash: hashString(JSON.stringify(row)) };
+}
+
+// As PostModeration chooses what to show in place of a message.
+function moderationNotice(
+  post: db.Post,
+  isAuthorBlocked: BuildMessageRowsOptions['isAuthorBlocked']
+): NativeMessageRow['notice'] {
+  if (post.isDeleted) {
+    return { label: 'Message deleted' };
+  }
+  if (post.hidden) {
+    return { label: 'Message hidden or flagged.', action: 'Show anyway' };
+  }
+  if (isAuthorBlocked?.(post.authorId)) {
+    return { label: 'Message from a blocked user.', action: 'Show anyway' };
+  }
+  return undefined;
+}
+
+// As StaticChatMessage shows reactions, the reply summary and delivery.
+function auxiliary(
+  post: db.Post,
+  {
+    showAuthor,
+    showReplies,
+    currentUserId,
+  }: { showAuthor: boolean; showReplies: boolean; currentUserId: string }
+): Pick<NativeMessageRow, 'reactions' | 'summary' | 'delivery'> {
+  const result: Pick<NativeMessageRow, 'reactions' | 'summary' | 'delivery'> =
+    {};
+  if (post.reactions?.length) {
+    const details = computeReactionDetails(post.reactions, currentUserId);
+    result.reactions = details.list.map((reaction) => ({
+      value: getNativeEmoji(reaction.value) || '❓',
+      count: reaction.count,
+      ...(reaction.value === details.self.value ? { mine: true as const } : {}),
+    }));
+  }
+  const { replyCount, replyTime, replyContactIds } = post;
+  const summary: NonNullable<NativeMessageRow['summary']> = {};
+  if (showReplies && replyCount && replyTime && replyContactIds) {
+    summary.replies = {
+      label: `${replyCount} ${replyCount > 1 ? 'replies' : 'reply'}`,
+      time: `${formatDistanceToNow(replyTime)} ago`,
+      contactIds: replyContactIds,
+    };
+  }
+  if (!showAuthor && post.isEdited) {
+    summary.edited = true;
+  }
+  if (
+    post.deliveryStatus === 'failed' ||
+    post.editStatus === 'failed' ||
+    post.deleteStatus === 'failed'
+  ) {
+    summary.failed = 'Send failed, tap to retry';
+  }
+  if (Object.keys(summary).length > 0) {
+    result.summary = summary;
+  }
+  if (post.deliveryStatus && post.deliveryStatus !== 'failed') {
+    result.delivery = post.deliveryStatus;
+  }
+  return result;
 }
 
 // Matches ChannelDivider's label.
@@ -159,7 +327,10 @@ function toNativeBlock(
     case 'bigEmoji':
       return { type: 'text', runs: [{ text: block.emoji }] };
     case 'code':
-      return { type: 'code', text: block.content };
+      return {
+        type: 'code',
+        runs: highlightCodeRuns(block.content, block.lang),
+      };
     default:
       return { type: 'placeholder', label: placeholderLabel(block) };
   }
@@ -248,4 +419,40 @@ function hashString(value: string) {
     hash = Math.imul(hash, 0x01000193);
   }
   return (hash >>> 0).toString(36);
+}
+
+// ContactAvatar's sizes: $2xl (24pt, a 16pt sigil) on the author line and
+// $xl (16pt, a 12pt sigil) in reply summaries.
+const SIGIL_SIZE = 16;
+const SMALL_SIGIL_SIZE = 12;
+
+/** As ContactAvatar and SigilAvatar choose an author's image and colours. */
+export function buildNativeAvatar(
+  contactId: string,
+  contact: db.Contact | null | undefined,
+  { themeName, disableAvatars }: { themeName: string; disableAvatars: boolean }
+): NativeAvatar {
+  const background = adjustColorContrastForTheme(
+    contact?.color || '#000000',
+    themeName === 'dark' ? 'dark' : 'light'
+  );
+  const image = contact?.avatarImage;
+  // Planets and larger only; longer ids have no sigil.
+  const sigil = (size: number) =>
+    contactId.length <= 14
+      ? makeSigil({
+          point: contactId,
+          detail: 'none',
+          size,
+          space: 'none',
+          foreground: getContrastingColor(background),
+          background,
+        })
+      : null;
+  return {
+    background,
+    sigil: sigil(SIGIL_SIZE),
+    smallSigil: sigil(SMALL_SIGIL_SIZE),
+    image: image && !disableAvatars && !image.endsWith('.svg') ? image : null,
+  };
 }

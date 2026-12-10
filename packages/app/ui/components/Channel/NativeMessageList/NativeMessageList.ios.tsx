@@ -6,8 +6,11 @@ import {
   useMemo,
   useRef,
 } from 'react';
+import { TlonText, mobileTypeStyles } from '@tloncorp/ui';
 import { type NativeSyntheticEvent, StyleSheet } from 'react-native';
-import { useTheme } from 'tamagui';
+import { getConfig, getFontSize, getTokens, useTheme } from 'tamagui';
+
+import { CHAT_REF_LIKE_MAX_WIDTH } from '../../../../constants';
 
 import type {
   NativeMessageListHandle,
@@ -16,22 +19,103 @@ import type {
   NativeMessageListVisibleRows,
 } from './NativeMessageList.types';
 
+// Named as in the Tamagui theme.
 type NativeTheme = {
   background: string;
-  text: string;
-  secondaryText: string;
-  border: string;
-  positive: string;
-  positiveText: string;
-  link: string;
   secondaryBackground: string;
+  primaryText: string;
+  secondaryText: string;
+  tertiaryText: string;
+  border: string;
+  positiveActionText: string;
+  positiveBackground: string;
+  negativeActionText: string;
 };
+
+type TypeSize = keyof typeof mobileTypeStyles;
+
+type NativeTextStyle = {
+  fontSize: number;
+  lineHeight: number;
+  letterSpacing: number;
+  fontWeight: string;
+  fontFamily: string | null;
+  /** Taken off the top and bottom of the line box, as Text's `trimmed` does. */
+  trimTop: number;
+  trimBottom: number;
+};
+
+function nativeTextStyle(size: TypeSize): NativeTextStyle {
+  const style: (typeof mobileTypeStyles)[TypeSize] & { fontFamily?: string } =
+    mobileTypeStyles[size];
+  const trim = TlonText.trimSettings[size];
+  const family = style.fontFamily
+    ? getConfig().fonts[style.fontFamily.replace('$', '')]?.family
+    : null;
+  if (family != null && typeof family !== 'string') {
+    throw new Error(`Font family for ${size} is not a plain name`);
+  }
+  return {
+    fontSize: style.fontSize,
+    lineHeight: style.lineHeight,
+    letterSpacing: style.letterSpacing,
+    fontWeight: 'fontWeight' in style ? style.fontWeight : '400',
+    fontFamily: family ?? null,
+    trimTop: -trim.marginTop,
+    trimBottom: -trim.marginBottom,
+  };
+}
+
+/**
+ * The type ramp and tokens the rows are drawn with, taken from the design
+ * system rather than copied into native code. Fixed for the app's lifetime.
+ */
+function buildNativeStyle() {
+  const { space, radius, size } = getTokens();
+  return {
+    body: nativeTextStyle('$body'),
+    labelM: nativeTextStyle('$label/m'),
+    label2xl: nativeTextStyle('$label/2xl'),
+    monoM: nativeTextStyle('$mono/m'),
+    space: {
+      xxs: space['2xs'].val,
+      xs: space.xs.val,
+      s: space.s.val,
+      m: space.m.val,
+      l: space.l.val,
+      xl: space.xl.val,
+      xxxxl: space['4xl'].val,
+    },
+    radius: {
+      xxs: radius['2xs'].val,
+      xs: radius.xs.val,
+      s: radius.s.val,
+      m: radius.m.val,
+      l: radius.l.val,
+      xxl: radius['2xl'].val,
+    },
+    avatarSize: size['2xl'].val,
+    smallAvatarSize: size.xl.val,
+    // ReactionsDisplay's chips: $3xl tall, emoji at font size $s with
+    // SizableEmoji's extra 4pt of line height.
+    reactionHeight: size['3xl'].val,
+    emojiFontSize: getFontSize('$s'),
+    emojiLineHeight: getFontSize('$s') + 4,
+    // Button.Frame's height (packages/ui/src/components/Button.tsx).
+    buttonHeight: 56,
+    // Icon's `$s` size draws at the `$l` size token.
+    iconSize: size.l.val,
+    refMaxWidth: CHAT_REF_LIKE_MAX_WIDTH,
+  };
+}
 
 type NativeProps = {
   // The view manager exposes scrollToEnd and scrollToKey on its ref.
   ref?: Ref<NativeMessageListHandle>;
   style: object;
   rowsJson: string;
+  avatarsJson: string;
+  styleJson: string;
   theme: NativeTheme;
   topInset: number;
   bottomInset: number;
@@ -60,6 +144,7 @@ export const NativeMessageList = forwardRef<
 >(function NativeMessageList(
   {
     rows,
+    avatars,
     initialAnchor = null,
     topInset = 0,
     bottomInset = 0,
@@ -91,18 +176,21 @@ export const NativeMessageList = forwardRef<
   );
 
   const rowsJson = useMemo(() => JSON.stringify(rows), [rows]);
+  const avatarsJson = useMemo(() => JSON.stringify(avatars ?? {}), [avatars]);
+  const styleJson = useMemo(() => JSON.stringify(buildNativeStyle()), []);
 
   const tamaguiTheme = useTheme();
   const theme = useMemo<NativeTheme>(
     () => ({
       background: tamaguiTheme.background.val,
-      text: tamaguiTheme.primaryText.val,
-      secondaryText: tamaguiTheme.secondaryText.val,
-      border: tamaguiTheme.border.val,
-      positive: tamaguiTheme.positiveActionText.val,
-      positiveText: tamaguiTheme.background.val,
-      link: tamaguiTheme.positiveActionText.val,
       secondaryBackground: tamaguiTheme.secondaryBackground.val,
+      primaryText: tamaguiTheme.primaryText.val,
+      secondaryText: tamaguiTheme.secondaryText.val,
+      tertiaryText: tamaguiTheme.tertiaryText.val,
+      border: tamaguiTheme.border.val,
+      positiveActionText: tamaguiTheme.positiveActionText.val,
+      positiveBackground: tamaguiTheme.positiveBackground.val,
+      negativeActionText: tamaguiTheme.negativeActionText.val,
     }),
     [tamaguiTheme]
   );
@@ -112,6 +200,8 @@ export const NativeMessageList = forwardRef<
       ref={nativeRef}
       style={styles.list}
       rowsJson={rowsJson}
+      avatarsJson={avatarsJson}
+      styleJson={styleJson}
       theme={theme}
       topInset={topInset}
       bottomInset={bottomInset}

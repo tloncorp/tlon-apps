@@ -1,0 +1,378 @@
+import type * as db from '@tloncorp/shared/db';
+import { da, render } from '@urbit/aura';
+import type { PropsWithChildren } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getTokens, useThemeName } from 'tamagui';
+
+import { ChannelDivider, ChatMessage, ScrollView, Theme, View } from '../ui';
+import {
+  NativeMessageList,
+  buildNativeAvatar,
+  buildNativeMessageRows,
+} from '../ui/components/Channel/NativeMessageList';
+import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
+import { getPostRowPlacement } from '../ui/components/Channel/postRowPlacement';
+import { resolveContactNameProps } from '../ui/components/contactNameResolver';
+import { NowPlayingProvider } from '../ui/contexts/nowPlaying';
+import { ShipProvider } from '../contexts/ship';
+import { FixtureWrapper } from './FixtureWrapper';
+import { block, inline } from './contentHelpers';
+import { createFakePost } from './fakeData';
+
+/**
+ * The same messages drawn by the React rows the app uses today and by the
+ * native message list, at the same place on screen, for screenshot overlays.
+ */
+
+const BASE_TIME = Date.UTC(2026, 0, 15, 15, 0, 0);
+
+const contacts: db.Contact[] = [
+  { id: '~palfun-foslup', color: '#48BC2B' },
+  { id: '~sampel-palnet', nickname: 'brian', color: '#2B6EBC' },
+  { id: '~zod', nickname: 'Dan', color: '#BC2B8E' },
+];
+
+type Spec = {
+  author: number;
+  minute: number;
+  story: unknown[];
+  extra?: Partial<db.Post>;
+};
+
+const text = (...inlines: unknown[]) => ({ inline: inlines });
+
+const specs: Spec[] = [
+  {
+    author: 0,
+    minute: 0,
+    story: [text('Sounds good, see you then.')],
+  },
+  {
+    author: 0,
+    minute: 1,
+    story: [
+      text(
+        'Some ',
+        inline.bold('bold'),
+        ', ',
+        inline.italics('italic'),
+        ', ',
+        inline.strikethrough('struck'),
+        ' and ',
+        inline.inlineCode('inline code'),
+        ' in one line.'
+      ),
+    ],
+  },
+  {
+    author: 1,
+    minute: 2,
+    story: [
+      text(
+        'Here is the longer version. We looked at three ways of doing it and the second one is the only one that keeps the old clients working while the new ones roll out.'
+      ),
+    ],
+  },
+  {
+    author: 1,
+    minute: 3,
+    story: [
+      text(
+        'Link: ',
+        inline.link('https://tlon.io', 'tlon.io'),
+        ' and a mention of ',
+        inline.ship('~palfun-foslup'),
+        '.'
+      ),
+    ],
+  },
+  {
+    author: 2,
+    minute: 4,
+    story: [block.code('const value = compute(0);\nreturn value * 2;', 'ts')],
+  },
+  {
+    author: 2,
+    minute: 5,
+    story: [text('Two paragraphs.'), text('The second one, after a gap.')],
+  },
+  {
+    author: 0,
+    minute: 1500,
+    story: [text('Next day, first message.')],
+  },
+  {
+    author: 0,
+    minute: 1501,
+    story: [text('Deleted below.')],
+  },
+  {
+    author: 0,
+    minute: 1502,
+    story: [text('gone')],
+    extra: { isDeleted: true },
+  },
+  {
+    author: 1,
+    minute: 1503,
+    story: [text('After a deleted message.')],
+  },
+];
+
+const reaction = (contactId: string, value: string) => ({
+  contactId,
+  postId: '',
+  value,
+});
+
+// Reactions, replies, edits, delivery and moderation: the rows under a message.
+const auxiliarySpecs: Spec[] = [
+  {
+    author: 0,
+    minute: 2000,
+    story: [text('Reactions, one of them mine.')],
+    extra: {
+      reactions: [
+        reaction('~sampel-palnet', '❤️'),
+        reaction('~zod', '❤️'),
+        reaction('~sampel-palnet', '👍'),
+      ],
+    },
+  },
+  {
+    author: 1,
+    minute: 2001,
+    story: [text('A message with replies.')],
+    extra: {
+      replyCount: 3,
+      replyContactIds: ['~palfun-foslup', '~zod'],
+      replyTime: BASE_TIME + 2003 * 60_000,
+    },
+  },
+  {
+    author: 1,
+    minute: 2002,
+    story: [text('Edited, without an author line.')],
+    extra: { isEdited: true },
+  },
+  {
+    author: 2,
+    minute: 2003,
+    story: [text('Edited, with an author line.')],
+    extra: { isEdited: true },
+  },
+  {
+    author: 2,
+    minute: 2004,
+    story: [text('Sent, waiting for the ship.')],
+    extra: { deliveryStatus: 'pending' },
+  },
+  {
+    author: 0,
+    minute: 2005,
+    story: [text('Hidden')],
+    extra: { hidden: true },
+  },
+];
+
+function makePost(spec: Spec): db.Post {
+  const sentAt = BASE_TIME + spec.minute * 60_000;
+  const author = contacts[spec.author];
+  return createFakePost('chat', JSON.stringify(spec.story), undefined, {
+    id: render('ud', da.fromUnix(sentAt)),
+    authorId: author.id,
+    author,
+    sentAt,
+    receivedAt: sentAt,
+    reactions: [],
+    replyCount: 0,
+    replyTime: null,
+    replyContactIds: [],
+    ...spec.extra,
+  });
+}
+
+// Below each screen's messages, so neither list is shorter than the screen
+// (the native one would then sit against the bottom, as a short chat does).
+const filler = (minute: number): Spec[] =>
+  Array.from({ length: 6 }, (_, i) => ({
+    author: i % 3,
+    minute: minute + i,
+    story: [text('Filler below the compared messages.')],
+  }));
+
+/** Each screen's messages fit on one phone screen, for a single capture. */
+const screens: {
+  posts: db.Post[];
+  firstUnreadId?: string;
+  unreadCount?: number;
+}[] = [
+  {
+    posts: [...specs.slice(0, 6), ...filler(10)].map(makePost),
+    firstUnreadId: makePost(specs[3]).id,
+    unreadCount: 7,
+  },
+  { posts: [...specs.slice(5), ...filler(1600)].map(makePost) },
+  { posts: [...auxiliarySpecs, ...filler(2100)].map(makePost) },
+];
+
+// Chat messages read the current user, so the fixture signs in as a fixture
+// ship, as the A2UI fixtures do.
+function CompareWrapper({
+  children,
+  dark = false,
+}: PropsWithChildren<{ dark?: boolean }>) {
+  return (
+    <ShipProvider
+      initialShipInfo={{
+        authType: 'hosted',
+        ship: 'zod',
+        shipUrl: 'https://zod.test',
+        authCookie: 'fixture',
+        needsSplashSequence: false,
+      }}
+    >
+      <FixtureWrapper fillWidth fillHeight contacts={contacts}>
+        <Theme name={dark ? 'dark' : 'light'}>
+          <View flex={1} backgroundColor="$background">
+            <NowPlayingProvider>{children}</NowPlayingProvider>
+          </View>
+        </Theme>
+      </FixtureWrapper>
+    </ShipProvider>
+  );
+}
+
+function useTopInset() {
+  return useSafeAreaInsets().top + 8;
+}
+
+function ReactRows({ screen }: { screen: number }) {
+  const top = useTopInset();
+  const { posts, firstUnreadId, unreadCount } = screens[screen];
+  return (
+    <ScrollView
+      flex={1}
+      contentContainerStyle={{
+        paddingTop: top,
+        paddingHorizontal: getTokens().space.m.val,
+      }}
+    >
+      {posts.map((post, index) => {
+        const placement = getPostRowPlacement({
+          post,
+          previous: posts[index - 1] ?? null,
+          firstUnreadId,
+        });
+        // As Scroller's ScrollerItem lays a row out.
+        const divider = placement.isFirstUnread ? (
+          <ChannelDivider
+            post={post}
+            unreadCount={unreadCount ?? 0}
+            isFirstPostOfDay={placement.isFirstPostOfDay}
+          />
+        ) : placement.isFirstPostOfDay ? (
+          <ChannelDivider unreadCount={0} post={post} />
+        ) : null;
+        return (
+          <View key={post.id} width="100%">
+            {placement.isFirstPostOfBlock && <PostBlockSeparator />}
+            {divider}
+            {divider && <PostBlockSeparator />}
+            <ChatMessage
+              post={post}
+              showAuthor={placement.showAuthor}
+              showReplies
+            />
+          </View>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+function NativeRows({ screen }: { screen: number }) {
+  const top = useTopInset();
+  const { posts, firstUnreadId, unreadCount } = screens[screen];
+  const contactsById = useMemo(
+    () => new Map(contacts.map((c) => [c.id, c])),
+    []
+  );
+  const resolveName = useCallback(
+    (contactId: string, contact?: db.Contact | null) =>
+      resolveContactNameProps({
+        contact: contact ?? contactsById.get(contactId),
+        contactId,
+        calmDisableNicknames: false,
+      }).children,
+    [contactsById]
+  );
+  const rows = useMemo(
+    () =>
+      buildNativeMessageRows(posts, {
+        firstUnreadId,
+        unreadCount,
+        resolveName,
+        currentUserId: '~zod',
+      }),
+    [posts, firstUnreadId, unreadCount, resolveName]
+  );
+  const themeName = useThemeName();
+  const avatars = useMemo(
+    () =>
+      Object.fromEntries(
+        contacts.map((contact) => [
+          contact.id,
+          buildNativeAvatar(contact.id, contact, {
+            themeName,
+            disableAvatars: false,
+          }),
+        ])
+      ),
+    [themeName]
+  );
+  return (
+    <NativeMessageList
+      rows={rows}
+      avatars={avatars}
+      topInset={top}
+      bottomInset={0}
+      initialAnchor={{ key: posts[0].id, position: 'top' }}
+    />
+  );
+}
+
+function ReactFixture({ screen, dark }: { screen: number; dark?: boolean }) {
+  return (
+    <CompareWrapper dark={dark}>
+      <ReactRows screen={screen} />
+    </CompareWrapper>
+  );
+}
+
+function NativeFixture({ screen, dark }: { screen: number; dark?: boolean }) {
+  return (
+    <CompareWrapper dark={dark}>
+      <NativeRows screen={screen} />
+    </CompareWrapper>
+  );
+}
+
+export default Object.fromEntries(
+  screens.flatMap((_, screen) =>
+    [false, true].flatMap((dark) => {
+      const suffix = `${screen + 1}${dark ? 'Dark' : ''}`;
+      return [
+        [
+          `react${suffix}`,
+          <ReactFixture key="r" screen={screen} dark={dark} />,
+        ],
+        [
+          `native${suffix}`,
+          <NativeFixture key="n" screen={screen} dark={dark} />,
+        ],
+      ];
+    })
+  )
+);
