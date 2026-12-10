@@ -56,6 +56,7 @@ const PANEL_WIDTH_RATIO = 0.78;
 const PANEL_RADIUS = 32;
 const PANEL_EDGE = 20;
 const ROW_EDGE = 10;
+const BOT_CARD_RADIUS = 16;
 // A spring that settles without overshoot, and starts at the finger's speed
 // when a drag lets go, as iOS sheets do.
 const PANEL_SPRING = {
@@ -520,18 +521,22 @@ function BotRow({
   onPressContextLens?: () => void;
 }) {
   return (
+    // Outlined, not filled: a gray fill is how the panel marks the open
+    // channel.
     <YStack
-      borderTopWidth={1}
-      borderBottomWidth={1}
+      marginHorizontal={ROW_EDGE}
+      marginBottom="$m"
+      borderWidth={1}
       borderColor="$border"
-      paddingVertical="$xs"
+      borderRadius={BOT_CARD_RADIUS}
     >
-      <XStack alignItems="center" marginHorizontal={ROW_EDGE}>
+      <XStack alignItems="center">
         <Pressable
           flex={1}
           minWidth={0}
-          height={52}
-          paddingHorizontal={ROW_EDGE}
+          height={60}
+          paddingHorizontal="$l"
+          borderRadius={BOT_CARD_RADIUS}
           flexDirection="row"
           alignItems="center"
           gap="$l"
