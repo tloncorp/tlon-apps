@@ -190,6 +190,12 @@ const PIN_MAX_WIDTH = 220;
 const styles = StyleSheet.create({
   scroller: {
     flexGrow: 0,
+    // A scroll view clips by default, and iOS then fades the conversation
+    // under the composer as if the whole row were one solid block, leaving a
+    // hard line across its top. Unclipped, the fade follows the pins. The row
+    // spans the screen, so pins scrolled off still end at its edges. Web
+    // needs the clip to scroll at all.
+    ...(Platform.OS === 'ios' ? { overflow: 'visible' as const } : null),
   },
   scrollContent: {
     // In line with the input: the web composer has its own padding.
