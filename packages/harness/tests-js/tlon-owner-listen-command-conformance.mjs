@@ -79,11 +79,11 @@ try {
   }
   await t.client.call('harness/tlon/configure', {
     enabled: true, owner: owner.ship, response: 'mentions', allowed: [], channels: [], trusted: [],
-    dmGrants: [], channelGrants: [], ownerListen: true, ownerListenMuted: [],
+    dmGrants: [], channelGrants: [], ownerListen: true, ownerListenChannels: {},
   })
 
   await command('/owner-listen all off', 'Global owner-listen is now off.')
-  assert.deepEqual([(await status()).policy.ownerListen, (await status()).policy.ownerListenMuted], [false, []])
+  assert.deepEqual([(await status()).policy.ownerListen, (await status()).policy.ownerListenChannels], [false, {}])
   await unheard('with owner-listen all off, the owner\'s unmentioned post is not heard', nest, 'off1')
 
   await command('/owner-listen all on', 'Global owner-listen is now on.')
@@ -91,10 +91,10 @@ try {
   await heard('with owner-listen all on, the owner\'s unmentioned post is heard', nest, 'on1')
 
   await command(`/owner-listen ${nest} off`, `Owner-listen is off in ${nest}.`)
-  const muted = (await status()).policy
-  assert.deepEqual([muted.ownerListen, muted.ownerListenMuted], [true, [nest]])
-  await heard('with one channel muted, the owner is heard in another', other, 'other1')
-  await unheard('in the muted channel the owner\'s unmentioned post is not heard', nest, 'muted1')
+  const quiet = (await status()).policy
+  assert.deepEqual([quiet.ownerListen, quiet.ownerListenChannels], [true, { [nest]: false }])
+  await heard('with owner-listen off in one channel, the owner is heard in another', other, 'other1')
+  await unheard('in the channel turned off the owner\'s unmentioned post is not heard', nest, 'quiet1')
 
   const inChannel = t.da(Date.now())
   const typed = '/owner-listen all off'
@@ -114,7 +114,7 @@ try {
   assert.deepEqual(since.sort((a, b) => (BigInt(a.seal.id.replaceAll('.', '')) < BigInt(b.seal.id.replaceAll('.', '')) ? -1 : 1)).map(t.words),
     ['Send /owner-listen in a DM with me.', `${marker}-answer`], 'the bot posted more than the pointer for the channel\'s /owner-listen')
   const unchanged = (await status()).policy
-  assert.deepEqual([unchanged.ownerListen, unchanged.ownerListenMuted], [true, [nest]], 'the channel\'s /owner-listen changed the setting')
+  assert.deepEqual([unchanged.ownerListen, unchanged.ownerListenChannels], [true, { [nest]: false }], 'the channel\'s /owner-listen changed the setting')
 } finally {
   await t.stop()
 }
