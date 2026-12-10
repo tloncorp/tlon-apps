@@ -63,7 +63,18 @@ struct MessageRowLayout {
 struct RowDrawItem {
     let frame: CGRect
     let content: RowNode.Content
-    let clip: CGRect?
+    let clip: RowClip?
+}
+
+/// What a box with `overflow: hidden` clips its children to: its inside, with
+/// its corners rounded by its radius less its border.
+struct RowClip {
+    let rect: CGRect
+    let radius: CGFloat
+
+    var path: CGPath {
+        circularRoundedRect(rect, radius: radius)
+    }
 }
 
 final class MessageRowMeasurer {
@@ -473,20 +484,22 @@ final class MessageRowMeasurer {
         return RowNode(width: width, height: space.l + lineHeight + space.xxs, children: [avatar, inner])
     }
 
-    /// A content block in its wrapper: $l above and below, $l on the right.
-    private func block(_ block: MessageRow.Block, width: CGFloat, style: MessageListStyle) -> RowNode {
+    /// A content block in its wrapper: $l (or `padding`) above, below and on
+    /// the right; the caller places its left edge.
+    private func block(_ block: MessageRow.Block, width: CGFloat, style: MessageListStyle, padding: CGFloat? = nil) -> RowNode {
         let space = style.space
-        let innerWidth = max(0, width - space.l)
+        let pad = padding ?? space.l
+        let innerWidth = max(0, width - pad)
         let content: RowNode
         switch block.type {
         case "text":
             let text = RNText(attributedText(block.runs ?? [], style: style), maxWidth: innerWidth, scale: scale)
-            content = trimmed(text, style: style.body, x: 0, y: space.l)
+            content = trimmed(text, style: style.body, x: 0, y: pad)
             // Stretched across the column, as a Text in a View is.
             content.width = innerWidth
             return RowNode(
                 width: width,
-                height: space.l * 2 + trimmedHeight(text, style.body),
+                height: pad * 2 + trimmedHeight(text, style.body),
                 children: [content]
             )
         case "header":
@@ -498,8 +511,8 @@ final class MessageRowMeasurer {
                 maxWidth: innerWidth,
                 scale: scale
             )
-            content = RowNode(y: space.l, width: innerWidth, height: text.size.height, content: .text(text))
-            return RowNode(width: width, height: space.l * 2 + text.size.height, children: [content])
+            content = RowNode(y: pad, width: innerWidth, height: text.size.height, content: .text(text))
+            return RowNode(width: width, height: pad * 2 + text.size.height, children: [content])
         case "blockquote":
             // BlockquoteBlock: a 2pt border just left of a $l indent, the quote
             // in $tertiaryText.
@@ -512,7 +525,7 @@ final class MessageRowMeasurer {
             let quote = trimmed(text, style: style.body, x: space.l, y: 0)
             quote.width = max(0, innerWidth - space.l)
             content = RowNode(
-                y: space.l,
+                y: pad,
                 width: innerWidth,
                 height: height,
                 children: [
@@ -520,7 +533,7 @@ final class MessageRowMeasurer {
                     quote,
                 ]
             )
-            return RowNode(width: width, height: space.l * 2 + height, children: [content])
+            return RowNode(width: width, height: pad * 2 + height, children: [content])
         case "list":
             content = block.list.map { listNode($0, width: innerWidth, indentChildren: false, style: style) }
                 ?? placeholder("List", width: innerWidth, style: style)
@@ -534,10 +547,10 @@ final class MessageRowMeasurer {
             )
             content = trimmed(text, style: style.emojiL, x: 0, y: 0)
             content.width = innerWidth
-            content.y = space.l - style.emojiL.trimTop
+            content.y = pad - style.emojiL.trimTop
             return RowNode(
                 width: width,
-                height: space.l * 2 + trimmedHeight(text, style.emojiL),
+                height: pad * 2 + trimmedHeight(text, style.emojiL),
                 children: [content]
             )
         case "image":
@@ -559,8 +572,8 @@ final class MessageRowMeasurer {
         default:
             content = placeholder(block.label ?? "", width: min(innerWidth, style.refMaxWidth), style: style)
         }
-        content.y = space.l
-        return RowNode(width: width, height: space.l * 2 + content.height, children: [content])
+        content.y = pad
+        return RowNode(width: width, height: pad * 2 + content.height, children: [content])
     }
 
     /// ImageBlock in a conversation: as wide as the column but no wider than
@@ -569,14 +582,7 @@ final class MessageRowMeasurer {
     /// (imageSizing.ts).
     private func imageNode(_ block: MessageRow.Block, columnWidth: CGFloat, style: MessageListStyle) -> RowNode {
         let src = block.src ?? ""
-        var pixels: CGSize?
-        if let width = block.width, let height = block.height, width > 0, height > 0 {
-            pixels = CGSize(width: width, height: height)
-        } else if let loaded = images?.pixelSize(src) {
-            pixels = loaded
-        } else {
-            rowsAwaitingImage[src, default: []].insert(measuringKey)
-        }
+        let pixels = imagePixels(block)
         let aspect = pixels.map { $0.width / $0.height } ?? 4 / 3
         var width = min(columnWidth, pixels?.width ?? columnWidth)
         let maxHeight = windowSize.height * style.imageMaxWindowHeightFraction
@@ -588,6 +594,20 @@ final class MessageRowMeasurer {
             height: width / aspect,
             content: .image(src: src, radius: style.radius.s)
         )
+    }
+
+    /// An image's size in pixels: as the post gives it, else as loaded. While
+    /// neither is known the row is noted, to be measured again once it is.
+    private func imagePixels(_ block: MessageRow.Block) -> CGSize? {
+        let src = block.src ?? ""
+        if let width = block.width, let height = block.height, width > 0, height > 0 {
+            return CGSize(width: width, height: height)
+        }
+        if let loaded = images?.pixelSize(src) {
+            return loaded
+        }
+        rowsAwaitingImage[src, default: []].insert(measuringKey)
+        return nil
     }
 
     /// ListNode: the level's own line, then a row per item: its marker, $m,
@@ -811,76 +831,310 @@ final class MessageRowMeasurer {
         )
     }
 
-    /// ContentReference: the kind of thing referred to in the header, then
-    /// what it resolved to, or a skeleton while it loads or when it can't.
+    /// ContentReference: the kind of thing referred to in the header, what it
+    /// resolved to, then any skeleton. With no header, a lone skeleton.
     private func reference(_ block: MessageRow.Block, width: CGFloat, style: MessageListStyle) -> RowNode {
-        let icon: MessageIcon = switch block.icon {
-        case "gallery": .channelGalleries
-        case "notebook": .channelNotebooks
-        case "group": .discover
-        default: .channelTalk
+        guard let header = block.header else {
+            return block.skeleton.map { referenceSkeleton($0, width: width, style: style) }
+                ?? RowNode(width: width, height: 0)
         }
-        return referenceFrame(width: width, icon: icon, title: block.label ?? "", action: true, style: style) { innerWidth in
-            guard let body = block.body else {
-                return RowNode(width: innerWidth, height: 0)
+        return referenceFrame(
+            width: width,
+            icon: MessageIcon(referenceIcon: header.icon),
+            title: header.label,
+            action: true,
+            style: style
+        ) { innerWidth in
+            var children: [RowNode] = []
+            var y: CGFloat = 0
+            if let content = block.content {
+                let node: RowNode = switch content.kind {
+                case "post": self.referencedPost(content, width: innerWidth, style: style)
+                case "listItem": self.listItem(content, width: innerWidth, style: style)
+                case "gallery": self.galleryContent(content.blocks ?? [], width: innerWidth, style: style)
+                default: self.notebookContent(content, width: innerWidth, style: style)
+                }
+                y += node.height
+                children.append(node)
             }
-            switch body.kind {
-            case "post":
-                return referencedPost(body, width: innerWidth, style: style)
-            default:
-                return referenceSkeleton(body, width: innerWidth, style: style)
+            if let skeleton = block.skeleton {
+                let node = self.referenceSkeleton(skeleton, width: innerWidth, style: style)
+                node.y = y
+                y += node.height
+                children.append(node)
             }
+            return RowNode(width: innerWidth, height: y, children: children)
         }
     }
 
     /// ChatReferenceContent: PostReferenceAuthor ($l around it, $2xs below),
-    /// then the post's blocks with the default renderer's wrapper, which pads
-    /// all four sides by $l.
-    private func referencedPost(_ body: MessageRow.ReferenceBody, width: CGFloat, style: MessageListStyle) -> RowNode {
+    /// then the post's blocks.
+    private func referencedPost(_ content: MessageRow.ReferenceContent, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let author = referenceAuthor(content, width: width - space.l * 2, style: style)
+        author.x = space.l
+        author.y = space.l
+        let blocks = contentBlocks(content.blocks ?? [], width: width, style: style)
+        blocks.y = space.l + author.height + space.xxs
+        return RowNode(width: width, height: blocks.y + blocks.height, children: [author, blocks])
+    }
+
+    /// PostReferenceAuthor: the author's small avatar and name, $m apart.
+    private func referenceAuthor(_ content: MessageRow.ReferenceContent, width: CGFloat, style: MessageListStyle) -> RowNode {
         let space = style.space
         let avatarSize = style.smallAvatarSize
         let name = RNText(
-            NSAttributedString(string: body.author ?? "", attributes: style.labelM.attributes(color: theme.tertiaryText)),
-            maxWidth: max(0, width - space.l * 2 - avatarSize - space.m),
+            NSAttributedString(string: content.author ?? "", attributes: style.labelM.attributes(color: theme.tertiaryText)),
+            maxWidth: max(0, width - avatarSize - space.m),
             maxLines: 1,
             scale: scale
         )
         let nameHeight = trimmedHeight(name, style.labelM)
-        let lineHeight = max(avatarSize, nameHeight)
-        let author = RowNode(
+        let height = max(avatarSize, nameHeight)
+        return RowNode(
             width: width,
-            height: space.l + lineHeight + space.xxs,
+            height: height,
             children: [
                 RowNode(
-                    x: space.l,
-                    y: space.l + (lineHeight - avatarSize) / 2,
+                    y: (height - avatarSize) / 2,
                     width: avatarSize,
                     height: avatarSize,
-                    content: .avatar(authorId: body.authorId ?? "", radius: style.radius.xxs, small: true)
+                    content: .avatar(authorId: content.authorId ?? "", radius: style.radius.xxs, small: true)
                 ),
-                trimmed(name, style: style.labelM, x: space.l + avatarSize + space.m, y: space.l + (lineHeight - nameHeight) / 2),
+                trimmed(name, style: style.labelM, x: avatarSize + space.m, y: (height - nameHeight) / 2),
             ]
         )
-        var children = [author]
-        var y = author.height
-        for block in body.blocks ?? [] {
-            let node = self.block(block, width: width - space.l, style: style)
-            let wrapper = RowNode(x: 0, y: y, width: width, height: node.height, children: [node])
-            node.x = space.l
+    }
+
+    /// Blocks inside a reference, with the default renderer's wrapper: $l on
+    /// all four sides.
+    private func contentBlocks(_ blocks: [MessageRow.Block], width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        var children: [RowNode] = []
+        var y: CGFloat = 0
+        for block in blocks {
+            let node: RowNode
+            if block.type == "image" {
+                // ImageBlock inside a reference, in the default wrapper.
+                let image = referenceImage(block, width: width - space.l * 2, radius: style.radius.s)
+                image.x = space.l
+                image.y = space.l
+                node = RowNode(width: width, height: image.height + space.l * 2, children: [image])
+            } else {
+                node = self.block(block, width: width - space.l, style: style)
+                node.x = space.l
+            }
+            children.append(RowNode(y: y, width: width, height: node.height, children: [node]))
             y += node.height
-            children.append(wrapper)
         }
         return RowNode(width: width, height: y, children: children)
     }
 
+    /// GalleryContentRenderer, large and embedded: images edge to edge, other
+    /// blocks with $2xl around them.
+    private func galleryContent(_ blocks: [MessageRow.Block], width: CGFloat, style: MessageListStyle) -> RowNode {
+        let pad: CGFloat = 24
+        var children: [RowNode] = []
+        var y: CGFloat = 0
+        for block in blocks {
+            let node: RowNode
+            switch block.type {
+            case "image":
+                node = referenceImage(block, width: width, radius: 0)
+            case "empty":
+                node = RowNode(width: width, height: 0)
+            default:
+                node = self.block(block, width: width - pad, style: style, padding: pad)
+                node.x = pad
+            }
+            children.append(RowNode(y: y, width: width, height: node.height, children: [node]))
+            y += node.height
+        }
+        return RowNode(width: width, height: y, children: children)
+    }
+
+    /// ImageBlock inside a reference: as wide as the column but no wider than
+    /// the image's pixels, at its ratio; past 250pt tall it is 250pt and as
+    /// narrow as the ratio makes it, at the left.
+    private func referenceImage(_ block: MessageRow.Block, width columnWidth: CGFloat, radius: CGFloat) -> RowNode {
+        let src = block.src ?? ""
+        let pixels = imagePixels(block)
+        let aspect = pixels.map { $0.width / $0.height } ?? 4 / 3
+        var width = min(columnWidth, pixels?.width ?? columnWidth)
+        var height = width / aspect
+        if height > 250 {
+            height = 250
+            width = height * aspect
+        }
+        return RowNode(width: width, height: height, content: .image(src: src, radius: radius))
+    }
+
+    /// NoteReferenceContent and NotesSaidReferenceContent: $l around, $m
+    /// between the title, the author's line, and six lines of text or the
+    /// note's snippet (no taller than 200pt).
+    private func notebookContent(_ content: MessageRow.ReferenceContent, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let innerWidth = width - space.l * 2
+        // Texts sit straight in the column, as in develop's tree, so they
+        // round to the pixel grid as its do.
+        var children: [RowNode] = []
+        var y = space.l
+        func place(_ node: RowNode, height: CGFloat) {
+            if children.isEmpty == false { y += space.m }
+            node.x += space.l
+            node.y += y
+            y += height
+            children.append(node)
+        }
+        func text(_ string: String, _ textStyle: MessageListStyle.TextStyle, color: UIColor, maxLines: Int = 0) {
+            let text = RNText(
+                NSAttributedString(string: string, attributes: textStyle.attributes(color: color)),
+                maxWidth: innerWidth,
+                maxLines: maxLines,
+                scale: scale
+            )
+            let node = trimmed(text, style: textStyle, x: 0, y: 0)
+            node.width = innerWidth
+            place(node, height: trimmedHeight(text, textStyle))
+        }
+        if let title = content.title {
+            text(title, style.label3xl, color: theme.primaryText)
+        }
+        let author = referenceAuthor(content, width: innerWidth, style: style)
+        place(author, height: author.height)
+        if let body = content.text {
+            text(body, style.body, color: theme.primaryText, maxLines: 6)
+        } else if let blocks = content.blocks {
+            let node = contentBlocks(blocks, width: innerWidth, style: style)
+            let height = min(node.height, 200)
+            place(
+                RowNode(width: innerWidth, height: height, content: .box(fill: nil, radius: 0, clips: true), children: [node]),
+                height: height
+            )
+        }
+        return RowNode(width: width, height: y + space.l, children: children)
+    }
+
+    /// A workspace or channel as ListItem draws it in a reference: $l around,
+    /// the 48pt icon, $m, then the title and subtitle spaced around its height.
+    private func listItem(_ content: MessageRow.ReferenceContent, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let iconSize: CGFloat = 48
+        let mainX = space.l + iconSize + space.m
+        let mainWidth = max(0, width - mainX - space.l)
+        let title = RNText(
+            NSAttributedString(string: content.title ?? "", attributes: style.labelL.attributes(color: theme.primaryText)),
+            maxWidth: mainWidth,
+            maxLines: 1,
+            scale: scale
+        )
+        // ListItemTitle has 1pt of padding under it.
+        var texts = [(title, style.labelL, CGFloat(1))]
+        if let subtitle = content.subtitle {
+            let text = RNText(
+                NSAttributedString(string: subtitle, attributes: style.labelM.attributes(color: theme.tertiaryText)),
+                maxWidth: mainWidth,
+                maxLines: 1,
+                scale: scale
+            )
+            texts.append((text, style.labelM, 0))
+        }
+        // justifyContent space-around, in a column as tall as the icon.
+        let heights = texts.map { trimmedHeight($0.0, $0.1) + $0.2 }
+        let gap = (iconSize - heights.reduce(0, +)) / CGFloat(texts.count)
+        var y = gap / 2
+        var mainChildren: [RowNode] = []
+        for (index, (text, textStyle, _)) in texts.enumerated() {
+            let node = trimmed(text, style: textStyle, x: 0, y: y)
+            node.width = mainWidth
+            mainChildren.append(node)
+            y += heights[index] + gap
+        }
+        var children: [RowNode] = []
+        if let icon = content.icon {
+            children.append(groupIcon(icon, size: iconSize, style: style))
+        }
+        children.append(RowNode(x: mainX, y: space.l, width: mainWidth, height: iconSize, children: mainChildren))
+        return RowNode(width: width, height: space.l * 2 + iconSize, children: children)
+    }
+
+    /// GroupAvatar and ChannelAvatar: the fallback, under the image if there
+    /// is one (hidden if it fails to load).
+    private func groupIcon(_ icon: MessageRow.GroupIcon, size: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let radius = style.radius.s
+        let fallback = icon.fallback
+        var children: [RowNode] = []
+        let fill: UIColor
+        if fallback.kind == "faces" {
+            // FacePile's grid: up to four 16pt faces, two a row, $xs apart,
+            // centred on the secondary background.
+            fill = theme.secondaryBackground
+            let ids = Array((fallback.contactIds ?? []).prefix(4))
+            let face = style.smallAvatarSize
+            let rows = stride(from: 0, to: ids.count, by: 2).map { Array(ids[$0 ..< min($0 + 2, ids.count)]) }
+            let gridWidth = rows.map { CGFloat($0.count) * face + CGFloat($0.count - 1) * space.xs }.max() ?? 0
+            let gridHeight = CGFloat(rows.count) * face + CGFloat(max(0, rows.count - 1)) * space.xs
+            var faces: [RowNode] = []
+            for (rowIndex, row) in rows.enumerated() {
+                for (column, id) in row.enumerated() {
+                    faces.append(RowNode(
+                        x: CGFloat(column) * (face + space.xs),
+                        y: CGFloat(rowIndex) * (face + space.xs),
+                        width: face,
+                        height: face,
+                        content: .avatar(authorId: id, radius: style.radius.xxs, small: true)
+                    ))
+                }
+            }
+            children.append(RowNode(
+                x: (size - gridWidth) / 2,
+                y: (size - gridHeight) / 2,
+                width: gridWidth,
+                height: gridHeight,
+                children: faces
+            ))
+        } else {
+            // TextAvatar: the first letter at 16pt, centred.
+            fill = fallback.background.flatMap { UIColor(cssString: $0) } ?? theme.secondaryBackground
+            let color = fallback.color.flatMap { UIColor(cssString: $0) } ?? theme.primaryText
+            let text = RNText(
+                NSAttributedString(string: fallback.text ?? "", attributes: [
+                    .font: RNFont.font(family: nil, size: 16, weight: .regular, italic: false),
+                    .foregroundColor: color,
+                ]),
+                maxWidth: size,
+                scale: scale
+            )
+            children.append(RowNode(
+                x: (size - text.size.width) / 2,
+                y: (size - text.size.height) / 2,
+                width: text.size.width,
+                height: text.size.height,
+                content: .text(text)
+            ))
+        }
+        if let image = icon.image {
+            children.append(RowNode(width: size, height: size, content: .image(src: image, radius: radius, cover: true)))
+        }
+        return RowNode(
+            x: space.l,
+            y: space.l,
+            width: size,
+            height: size,
+            content: .box(fill: fill, radius: radius, clips: true),
+            children: children
+        )
+    }
+
     /// ReferenceSkeleton: its own bordered frame, the message centred in it,
-    /// under the placeholder icon when loading failed.
-    private func referenceSkeleton(_ body: MessageRow.ReferenceBody, width: CGFloat, style: MessageListStyle) -> RowNode {
+    /// under the placeholder icon when it is an error.
+    private func referenceSkeleton(_ skeleton: MessageRow.ReferenceSkeleton, width: CGFloat, style: MessageListStyle) -> RowNode {
         let space = style.space
         let border: CGFloat = 1
         let innerWidth = width - border * 2
         let text = RNText(
-            NSAttributedString(string: body.message ?? "", attributes: style.labelM.attributes(color: theme.tertiaryText)),
+            NSAttributedString(string: skeleton.message, attributes: style.labelM.attributes(color: theme.tertiaryText)),
             maxWidth: max(0, innerWidth - space.l * 2),
             scale: scale
         )
@@ -888,7 +1142,7 @@ final class MessageRowMeasurer {
         var columnChildren: [RowNode] = []
         var columnHeight = textHeight
         var columnWidth = text.size.width
-        if body.error == true {
+        if skeleton.error == true {
             // customSize [24, 17]: the square icon fits the box's height.
             let iconWidth: CGFloat = 24
             let iconHeight: CGFloat = 17
@@ -896,15 +1150,16 @@ final class MessageRowMeasurer {
             columnChildren.append(RowNode(
                 x: (columnWidth - iconWidth) / 2,
                 width: iconWidth,
-                height: iconHeight,
+                height: iconWidth,
                 children: [RowNode(
                     x: (iconWidth - iconHeight) / 2,
+                    y: (iconWidth - iconHeight) / 2,
                     width: iconHeight,
                     height: iconHeight,
                     content: .icon(.placeholder, theme.tertiaryText)
                 )]
             ))
-            columnHeight += iconHeight + space.l
+            columnHeight += iconWidth + space.l
         }
         columnChildren.append(trimmed(
             text,
@@ -1434,7 +1689,7 @@ extension MessageRowLayout {
         _ node: RowNode,
         parentUnrounded: CGPoint,
         parentRounded: CGPoint,
-        clip: CGRect?,
+        clip: RowClip?,
         scale: CGFloat,
         into items: inout [RowDrawItem]
     ) {
@@ -1453,10 +1708,13 @@ extension MessageRowLayout {
         switch node.content {
         case .none:
             break
-        case let .box(_, _, _, borderWidth, clips):
+        case let .box(_, radius, _, borderWidth, clips):
             items.append(RowDrawItem(frame: frame, content: node.content, clip: clip))
             if clips {
-                childClip = frame.insetBy(dx: borderWidth, dy: borderWidth)
+                childClip = RowClip(
+                    rect: frame.insetBy(dx: borderWidth, dy: borderWidth),
+                    radius: max(0, radius - borderWidth)
+                )
             }
         default:
             items.append(RowDrawItem(frame: frame, content: node.content, clip: clip))
@@ -1528,7 +1786,8 @@ final class MessageRowView: UIView {
             guard item.frame.intersects(rect) else { continue }
             context.saveGState()
             if let clip = item.clip {
-                context.clip(to: clip)
+                context.addPath(clip.path)
+                context.clip()
             }
             draw(item, in: context)
             context.restoreGState()
@@ -1626,6 +1885,22 @@ enum MessageIcon {
     case channelGalleries
     case channelNotebooks
     case discover
+    case face
+    case bulletin
+    case folder
+
+    /// The icons a reference's header names (NativeReferenceIcon).
+    init(referenceIcon name: String) {
+        switch name {
+        case "gallery": self = .channelGalleries
+        case "notebook": self = .channelNotebooks
+        case "group": self = .discover
+        case "face": self = .face
+        case "bulletin": self = .bulletin
+        case "folder": self = .folder
+        default: self = .channelTalk
+        }
+    }
 
     func draw(in frame: CGRect, color: UIColor, context: CGContext) {
         // Wave.svg is drawn on a 14pt grid, the others on 24pt.
@@ -1728,6 +2003,29 @@ enum MessageIcon {
                 path.move(to: point(3, y))
                 path.addLine(to: point(7, y))
             }
+        case .face:
+            svg("M16 10V7M8 10V7M16 16.0002C14 18 10 18 8 16")
+        case .folder:
+            svg(
+                "M3 6C3 4.89543 3.89543 4 5 4H7.72987C8.22555 4 8.70357 4.18407 9.07124 4.51651L9.92876 5.29189"
+                    + "C10.2964 5.62433 10.7744 5.8084 11.2701 5.8084H19C20.1046 5.8084 21 6.70383 21 7.8084V8V18"
+                    + "C21 19.1046 20.1046 20 19 20H12H5C3.89543 20 3 19.1046 3 18V8V6Z"
+                    + "M5.77222 9.12042L18.5107 9.12042"
+            )
+            lineJoin = .miter
+        case .bulletin:
+            svg(
+                "M12 3.13928H5C3.89543 3.13928 3 4.03471 3 5.13928V7.56964V18.8607C3 19.9653 3.89543 20.8607 5 20.8607"
+                    + "H12H19C20.1046 20.8607 21 19.9653 21 18.8607V7.56964V5.13928C21 4.03471 20.1046 3.13928 19 3.13928H12Z"
+                    + "M6.8021 16.9651L17.4423 16.993"
+            )
+            // The SVG strokes the inner rectangle at twice the width inside a
+            // mask of itself: a border of the usual width, inside it.
+            path.addPath(circularRoundedRect(
+                CGRect(x: frame.minX + 6.8 * unit, y: frame.minY + 6.8 * unit, width: 10.4 * unit, height: 6.4 * unit),
+                radius: 0.2 * unit
+            ))
+            lineJoin = .miter
         case .discover:
             path.addEllipse(in: CGRect(x: frame.minX + 3 * unit, y: frame.minY + 3 * unit, width: 18 * unit, height: 18 * unit))
             svgFill(

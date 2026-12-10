@@ -124,6 +124,8 @@ final class MessageListCell: UICollectionViewCell {
     /// expo-image shows them: a CALayer scales the bitmap and rounds its
     /// corners, and redrawing it through CoreGraphics filters it differently.
     private var imageViews: [UIView] = []
+    /// Each image's clip, from the frame it sits in.
+    private var imageClipViews: [UIView] = []
     private var imageItems: [RowDrawItem] = []
     private weak var images: MessageImageStore?
     private var placeholder: UIColor = .secondarySystemBackground
@@ -165,10 +167,14 @@ final class MessageListCell: UICollectionViewCell {
             segmentViews.append(view)
         }
         while imageViews.count < imageItems.count {
+            let clip = UIView()
+            clip.isUserInteractionEnabled = false
+            clip.layer.masksToBounds = true
             let view = UIView()
-            view.isUserInteractionEnabled = false
             view.layer.masksToBounds = true
-            contentView.addSubview(view)
+            clip.addSubview(view)
+            contentView.addSubview(clip)
+            imageClipViews.append(clip)
             imageViews.append(view)
         }
         for (index, view) in segmentViews.enumerated() {
@@ -181,7 +187,7 @@ final class MessageListCell: UICollectionViewCell {
         for index in segments.indices {
             contentView.bringSubviewToFront(segmentViews[index])
             if index < imageItems.count {
-                contentView.bringSubviewToFront(imageViews[index])
+                contentView.bringSubviewToFront(imageClipViews[index])
             }
         }
         updateImageLayers()
@@ -200,14 +206,18 @@ final class MessageListCell: UICollectionViewCell {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         for (index, view) in imageViews.enumerated() {
+            let clip = imageClipViews[index]
             guard index < imageItems.count, case let .image(src, radius, cover) = imageItems[index].content else {
-                view.isHidden = true
+                clip.isHidden = true
                 continue
             }
             let item = imageItems[index]
             let layer = view.layer
-            view.isHidden = false
-            view.frame = item.frame
+            clip.isHidden = images?.hasFailed(src) == true
+            let clipRect = item.clip?.rect ?? item.frame
+            clip.frame = clipRect
+            clip.layer.cornerRadius = item.clip?.radius ?? 0
+            view.frame = item.frame.offsetBy(dx: -clipRect.minX, dy: -clipRect.minY)
             layer.cornerRadius = min(radius, item.frame.width / 2, item.frame.height / 2)
             layer.contentsGravity = cover ? .resizeAspectFill : .resizeAspect
             if let image = images?.image(src) {

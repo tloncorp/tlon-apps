@@ -4,7 +4,7 @@ import UIKit
 /// the main thread, and kept with their pixel sizes. A post that did not give
 /// an image's size gets it from here once the image has loaded.
 final class MessageImageStore {
-    /// Called on the main thread when an image arrives. `sizeWasUnknown` is true
+    /// Called on the main thread when an image arrives or fails. `sizeWasUnknown` is true
     /// when rows laid out before it arrived guessed its size.
     var onLoad: ((_ src: String, _ sizeWasUnknown: Bool) -> Void)?
 
@@ -20,6 +20,11 @@ final class MessageImageStore {
         if let image = images[src] { return image }
         load(src)
         return nil
+    }
+
+    /// The image could not be loaded; what it covers shows instead.
+    func hasFailed(_ src: String) -> Bool {
+        failed.contains(src)
     }
 
     /// The image's size in pixels, once it has loaded.
@@ -40,6 +45,7 @@ final class MessageImageStore {
                 self.loading.remove(src)
                 guard let prepared else {
                     self.failed.insert(src)
+                    self.onLoad?(src, false)
                     return
                 }
                 self.images[src] = prepared

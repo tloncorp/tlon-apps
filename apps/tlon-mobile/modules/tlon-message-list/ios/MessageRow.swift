@@ -84,20 +84,48 @@ struct MessageRow: Decodable {
         let transcription: String?
         let poster: String?
         // References.
-        let icon: String?
-        let body: ReferenceBody?
+        let header: ReferenceHeader?
+        let content: ReferenceContent?
+        let skeleton: ReferenceSkeleton?
     }
 
-    /// What a reference shows under its header (NativeReferenceBody).
-    struct ReferenceBody: Decodable {
-        let kind: String
-        // Skeletons.
-        let message: String?
+    struct ReferenceHeader: Decodable {
+        let label: String
+        let icon: String
+    }
+
+    /// NativeReferenceSkeleton.
+    struct ReferenceSkeleton: Decodable {
+        let message: String
         let error: Bool?
-        // Posts.
+    }
+
+    /// What a reference shows under its header (NativeReferenceContent).
+    struct ReferenceContent: Decodable {
+        let kind: String
+        // Posts, notebook posts and notes.
         let authorId: String?
         let author: String?
         let blocks: [Block]?
+        let title: String?
+        let text: String?
+        // List items.
+        let icon: GroupIcon?
+        let subtitle: String?
+    }
+
+    /// NativeGroupIcon.
+    struct GroupIcon: Decodable {
+        struct Fallback: Decodable {
+            let kind: String
+            let contactIds: [String]?
+            let text: String?
+            let background: String?
+            let color: String?
+        }
+
+        let image: String?
+        let fallback: Fallback
     }
 
     let key: String
@@ -157,8 +185,10 @@ struct MessageListStyle: Decodable {
     let body: TextStyle
     let labelS: TextStyle
     let labelM: TextStyle
+    let labelL: TextStyle
     let labelXl: TextStyle
     let label2xl: TextStyle
+    let label3xl: TextStyle
     let monoM: TextStyle
     let emojiL: TextStyle
     let space: Space
