@@ -4598,9 +4598,7 @@
       ?~  set  (answer-story to (listening:ask [owner-listen heard]:policy))
       =.  cor  (configure policy(owner-listen u.set) sibling-moon-owners)
       (answer-order to (listen-set:ask u.set))
-    ::  While the switch is off, turning a channel on would change nothing
-    ::  the owner can see, so it is left as it is.
-    =?  cor  &(?=(^ set) |(!u.set owner-listen.policy))
+    =?  cor  ?=(^ set)
       (configure policy(heard (~(put by heard.policy) what u.set)) sibling-moon-owners)
     %-  answer-story
     :-  to

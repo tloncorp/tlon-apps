@@ -1205,8 +1205,9 @@ such post is.
   the switch.
 - `/owner-listen <nest> on` stores the choice of on for the channel, whoever
   hosts it, and replies `Owner-listen is on in <nest>.` While the switch is
-  off it changes nothing and replies `Owner-listen is off for all channels.
-  Send /owner-listen all on first.`
+  off the choice is stored too, and takes effect once the switch is on; the
+  reply is `Owner-listen is on in <nest>, but off for all channels. Send
+  /owner-listen all on.`
 - `/owner-listen <nest>` changes nothing and replies with whether owner-listen
   is on there, for any nest, joined or not: `Owner-listen is off for all
   channels.` while the switch is off, and otherwise `Owner-listen is on in

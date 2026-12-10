@@ -426,7 +426,7 @@
       ::  <nest> on, under the switch on and then off
       (expect-eq !>(on) !>((text (channel-listening:ask room `& & &))))
       %+  expect-eq
-        !>('Owner-listen is off for all channels. Send /owner-listen all on first.')
+        !>  'Owner-listen is on in chat/~lux/test, but off for all channels. Send /owner-listen all on.'
       !>((text (channel-listening:ask room `& | |)))
       ::  <nest> off, whatever the switch
       (expect-eq !>(off) !>((text (channel-listening:ask room `| & |))))
@@ -453,6 +453,7 @@
   ;:  weld
       (expect-eq !>(&) !>((mentionless (listening:ask & (my ~[[room |] [[%chat ~wes %c] &]])))))
       (expect-eq !>(&) !>((mentionless (channel-listening:ask room `& & &))))
+      (expect-eq !>(&) !>((mentionless (channel-listening:ask room `& | |))))
       (expect-eq !>(&) !>((mentionless (channel-listening:ask room `| & |))))
   ==
 --

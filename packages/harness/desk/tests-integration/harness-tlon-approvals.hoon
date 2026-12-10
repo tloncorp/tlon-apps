@@ -3903,26 +3903,39 @@
   ;<  ~  bind:m  (ex-equal !>((mentions caz)) !>(|))
   ;<  ~  bind:m  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
   (ex-equal !>((turned caz)) !>(|))
-::  With the switch off, turning a channel on changes nothing, and the
-::  reply says the switch is off and how to turn it on.
+::  With the switch off, turning a channel on is stored, and the reply says
+::  the switch is off and how to turn it on. The owner is heard there once
+::  the switch is on.
 ::
-++  test-a-channel-turned-on-while-the-switch-is-off-stays-off-and-says-so
+++  test-a-channel-turned-on-while-the-switch-is-off-is-stored-and-says-so
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  saved  fixture
   =.  owner-listen.policy.saved  |
   =.  heard.policy.saved  (my ~[[owned-nest |]])
+  =/  room=nest:dv  [%chat ~lux %test]
   ;<  [caz=(list card) s=state-10:t]  bind:m
     %^  admit  saved  later
     :~  [told (said ~nec '/owner-listen chat/~nec/home on' told)]
-        [(add told ~s1) (said ~nec '/owner-listen chat/~nec/home' (add told ~s1))]
+        [(add told ~s1) (said ~nec '/owner-listen chat/~lux/test on' (add told ~s1))]
+        [(add told ~s2) (said ~nec '/owner-listen chat/~lux/test' (add told ~s2))]
+        [(add told ~s3) (said ~nec '/owner-listen all on' (add told ~s3))]
+        [(add told ~s4) (said ~nec '/owner-listen chat/~lux/test' (add told ~s4))]
     ==
-  ;<  ~  bind:m  (ex-equal !>(policy.s) !>(policy.saved))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(heard.policy.s)
+    !>((my `(list [p=nest:dv q=?])`~[[owned-nest &] [room &]]))
+  ;<  ~  bind:m  (ex-equal !>(owner-listen.policy.s) !>(&))
   %+  ex-equal  !>((answered caz))
   !>  ^-  (list [@t @t])
-  :~  ['dm/~nec' 'Owner-listen is off for all channels. Send /owner-listen all on first.']
+  :~  :-  'dm/~nec'
+      'Owner-listen is on in chat/~nec/home, but off for all channels. Send /owner-listen all on.'
+      :-  'dm/~nec'
+      'Owner-listen is on in chat/~lux/test, but off for all channels. Send /owner-listen all on.'
       ['dm/~nec' 'Owner-listen is off for all channels.']
+      ['dm/~nec' 'Global owner-listen is now on.']
+      ['dm/~nec' 'Owner-listen is on in chat/~lux/test.']
   ==
 ::  With the switch off, turning a channel off is still stored, so it stays
 ::  unheard once the switch is turned back on.

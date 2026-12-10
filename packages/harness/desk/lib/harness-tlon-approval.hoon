@@ -627,19 +627,19 @@
 ::  .set, if any, carried out, under the switch .global: whether the owner
 ::  is .heard there
 ::
-::    It never says off after on: with the switch off, `on` changes nothing
-::    and says the switch is off.
+::    It never says off after on: with the switch off, `on` is stored and
+::    the reply says what turns the switch on.
 ::
 ++  channel-listening
   |=  [=nest:c set=(unit ?) global=? heard=?]
   ^-  story:d
-  =/  at  |=(state=@t (rap 3 'Owner-listen is ' state ' in ' (place-text `nest) '.' ~))
+  =/  at  |=([state=@t end=@t] (rap 3 'Owner-listen is ' state ' in ' (place-text `nest) end ~))
   =/  line=@t
-    ?:  =(`| set)  (at 'off')
-    ?:  heard  (at 'on')
-    ?:  global  (at 'off')
+    ?:  =(`| set)  (at 'off' '.')
+    ?:  heard  (at 'on' '.')
+    ?:  global  (at 'off' '.')
     ?.  =(`& set)  'Owner-listen is off for all channels.'
-    'Owner-listen is off for all channels. Send /owner-listen all on first.'
+    (at 'on' ', but off for all channels. Send /owner-listen all on.')
   (paragraphs:story ~[~[line]])
 ::  +unbanned: OpenClaw's replies to /unban of .who: once %chat has the
 ::  unblock, when .who was not blocked, and when %chat refuses the unblock

@@ -193,7 +193,18 @@
   ::  The switch reaches every channel at once; the adapter moves its
   ::  channel-wide cutoff for it.
   =/  switched  |=(* policy(owner-listen |))
+  ::  While the switch is off a choice changes nothing, whoever hosts the
+  ::  channel.
+  =/  still
+    |=  [host=@p choice=?]
+    =/  nest=nest:ch  [%chat host %test]
+    =/  quiet  policy(owner-listen |)
+    =/  next  quiet(heard (my ~[[nest choice]]))
+    ?|  (affected:c gate quiet next [[%channel nest ~] 7 ~[%web]])
+        (~(has by (channel-cutoffs:c gate quiet next ~ ~2026.9.2)) nest)
+    ==
   ;:  weld
+      (expect-eq !>(~[| | | |]) !>(~[(still ~nec &) (still ~nec |) (still ~lux &) (still ~lux |)]))
       (expect-eq !>(~[& & & &]) !>((changed ~lux off)))
       (expect-eq !>(~[& & & &]) !>((changed ~zod off)))
       (expect-eq !>(~[& & & &]) !>((changed sibling off)))
