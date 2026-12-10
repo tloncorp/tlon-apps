@@ -196,7 +196,10 @@ export function ChannelHeader({
   /** A project's main chat is headed by the workspace, not the channel. */
   isProjectMainChat?: boolean;
   /** Opens a project's side panel; its badge marks unread channels. */
-  projectPanel?: { onPress: () => void; hasUnreads: boolean };
+  projectPanel?: {
+    onPress: () => void;
+    unreads: 'notify' | 'quiet' | null;
+  };
   botRestarting?: boolean;
   showSpinner?: boolean;
   loadingSubtitle?: string | null;
@@ -490,9 +493,13 @@ export function ChannelHeader({
       onPress: projectPanel?.onPress,
       testID: 'ProjectPanelButton',
       // Blank, so it is drawn as a dot.
-      badge: projectPanel?.hasUnreads ? ' ' : undefined,
-      tint: projectPanel?.hasUnreads ? '$primaryText' : undefined,
-      badgeTint: '$positiveActionText',
+      badge: projectPanel?.unreads ? ' ' : undefined,
+      tint: projectPanel?.unreads ? '$primaryText' : undefined,
+      // Gray unless a channel notifies, as the channels' own dots are.
+      badgeTint:
+        projectPanel?.unreads === 'notify'
+          ? '$positiveActionText'
+          : '$tertiaryText',
       badgeRing: '$background',
       visible: !!projectPanel,
     },

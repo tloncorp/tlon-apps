@@ -81,7 +81,7 @@ function PinsFixture({ count }: { count: number }) {
             group: fakeGroup,
             isMainChat: true,
             barChannels: [talk, reading, organizers, photos].slice(0, count),
-            panel: { onPress: noop, hasUnreads: false },
+            panel: { onPress: noop, unreads: null },
             onPressPin: noop,
           }}
         />
