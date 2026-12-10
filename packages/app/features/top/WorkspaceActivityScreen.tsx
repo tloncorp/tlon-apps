@@ -2,9 +2,13 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
-import { Text } from '@tloncorp/ui';
+import { SectionListHeader, Text } from '@tloncorp/ui';
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, ListRenderItemInfo } from 'react-native';
+import {
+  SectionList,
+  SectionListData,
+  SectionListRenderItemInfo,
+} from 'react-native';
 
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import { useOpenWorkspaceActivityRow } from '../../hooks/useOpenWorkspaceActivityRow';
@@ -50,8 +54,11 @@ export function WorkspaceActivityScreen({ route, navigation }: Props) {
       row.parentId ? openActivityRow(row, channel) : navigateToChannel(channel),
     [navigateToChannel, openActivityRow]
   );
+  const sections = useMemo(() => groupRowsByDay(shown), [shown]);
   const renderItem = useCallback(
-    ({ item }: ListRenderItemInfo<logic.WorkspaceActivityRow>) => (
+    ({
+      item,
+    }: SectionListRenderItemInfo<logic.WorkspaceActivityRow, DaySection>) => (
       <WorkspaceActivityListItem
         row={item}
         channel={channelsById.get(item.channelId)}
@@ -80,10 +87,12 @@ export function WorkspaceActivityScreen({ route, navigation }: Props) {
           onPress={setTab}
         />
       </Tabs>
-      <FlatList
-        data={shown}
+      <SectionList
+        sections={sections}
         keyExtractor={(row) => row.key}
         renderItem={renderItem}
+        renderSectionHeader={renderDayHeader}
+        stickySectionHeadersEnabled={false}
         contentContainerStyle={{ padding: 4 }}
         ListEmptyComponent={
           <View padding="$2xl" alignItems="center">
@@ -96,6 +105,35 @@ export function WorkspaceActivityScreen({ route, navigation }: Props) {
         }
       />
     </YStack>
+  );
+}
+
+type DaySection = { day: string; data: logic.WorkspaceActivityRow[] };
+
+/** Rows come newest first, so each day's rows are already together. */
+function groupRowsByDay(rows: logic.WorkspaceActivityRow[]): DaySection[] {
+  const sections: DaySection[] = [];
+  for (const row of rows) {
+    const day = logic.makePrettyDayAndTime(new Date(row.lastAt)).day;
+    const last = sections[sections.length - 1];
+    if (last?.day === day) {
+      last.data.push(row);
+    } else {
+      sections.push({ day, data: [row] });
+    }
+  }
+  return sections;
+}
+
+function renderDayHeader({
+  section,
+}: {
+  section: SectionListData<logic.WorkspaceActivityRow, DaySection>;
+}) {
+  return (
+    <SectionListHeader paddingTop="$l">
+      <SectionListHeader.Text>{section.day}</SectionListHeader.Text>
+    </SectionListHeader>
   );
 }
 
