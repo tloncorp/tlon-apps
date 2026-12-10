@@ -350,7 +350,8 @@ export function ProjectPanel({
     <YStack flex={1} paddingTop={Math.max(insets.top - 4, 16)}>
       <XStack
         paddingHorizontal={PANEL_EDGE}
-        paddingBottom={6}
+        paddingTop="$xs"
+        paddingBottom="$l"
         alignItems="center"
         gap={10}
       >
@@ -520,9 +521,10 @@ function BotRow({
 }) {
   return (
     <YStack
+      borderTopWidth={1}
       borderBottomWidth={1}
-      borderBottomColor="$border"
-      paddingBottom="$s"
+      borderColor="$border"
+      paddingVertical="$xs"
     >
       <XStack alignItems="center" marginHorizontal={ROW_EDGE}>
         <Pressable
