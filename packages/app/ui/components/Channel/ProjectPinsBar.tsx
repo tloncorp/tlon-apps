@@ -2,11 +2,12 @@ import type * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
 import { type ReactNode } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { Platform, ScrollView, StyleSheet } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
-import { View, XStack, useTheme } from 'tamagui';
+import { View, XStack, getTokenValue, useTheme } from 'tamagui';
 
 import { useProjectChannelMenu } from '../../../hooks/useProjectChannelMenu';
+import { useConversationScrollToBottomControl } from '../../contexts/scroll';
 import { getChannelTypeIcon, useChannelTitle } from '../../utils';
 import {
   GlassSurface,
@@ -30,7 +31,9 @@ export interface ChannelProject {
 
 /**
  * A few of the workspace's channels, on the main chat's composer. It steps
- * aside while the keyboard is up.
+ * aside while the keyboard is up, and on iOS while the scroll-to-bottom
+ * button shows: the composer makes room for that button above the input,
+ * which would leave a gap between the pins and the input.
  *
  * The row scrolls sideways, and gives under a drag even when every pin fits.
  * UIKit's own scroll view claims a sideways drag before the panel's swipe
@@ -40,8 +43,14 @@ export interface ChannelProject {
 export function ProjectPinsBar({ project }: { project: ChannelProject }) {
   const { group, barChannels, panel, onPressPin } = project;
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
+  const scrollControlVisible =
+    useConversationScrollToBottomControl()?.visible ?? false;
   const visible = logic.getVisibleProjectPins(barChannels, !!panel);
-  if (visible.length === 0 || keyboardVisible) {
+  if (
+    visible.length === 0 ||
+    keyboardVisible ||
+    (supportsLiquidGlass() && scrollControlVisible)
+  ) {
     return null;
   }
 
@@ -184,7 +193,11 @@ const styles = StyleSheet.create({
     flexGrow: 0,
   },
   scrollContent: {
-    paddingHorizontal: metrics.rowPaddingHorizontal,
+    // In line with the input: the web composer has its own padding.
+    paddingHorizontal:
+      Platform.OS === 'web'
+        ? getTokenValue('$xl', 'space')
+        : metrics.rowPaddingHorizontal,
     paddingTop: metrics.rowPaddingVertical,
   },
   row: {
