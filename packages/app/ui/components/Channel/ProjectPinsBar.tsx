@@ -1,5 +1,4 @@
 import type * as db from '@tloncorp/shared/db';
-import * as logic from '@tloncorp/shared/logic';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
 import { type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet } from 'react-native';
@@ -41,13 +40,12 @@ export interface ChannelProject {
  * neither opens a pin nor pulls in the panel.
  */
 export function ProjectPinsBar({ project }: { project: ChannelProject }) {
-  const { group, barChannels, panel, onPressPin } = project;
+  const { group, barChannels, onPressPin } = project;
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
   const scrollControlVisible =
     useConversationScrollToBottomControl()?.visible ?? false;
-  const visible = logic.getVisibleProjectPins(barChannels, !!panel);
   if (
-    visible.length === 0 ||
+    barChannels.length === 0 ||
     keyboardVisible ||
     (supportsLiquidGlass() && scrollControlVisible)
   ) {
@@ -65,7 +63,7 @@ export function ProjectPinsBar({ project }: { project: ChannelProject }) {
       testID="ProjectPins"
     >
       <GlassSurfaceGroup spacing={metrics.rowGap} style={styles.row}>
-        {visible.map((channel) => (
+        {barChannels.map((channel) => (
           <ProjectPin
             key={channel.id}
             channel={channel}

@@ -129,7 +129,7 @@ export function getProjectAutoPins(
 /**
  * The main chat's bar: an admin's pins as they are now. With nothing pinned,
  * the channels picked when the chat opened that still exist and haven't
- * become the main chat since.
+ * become the main chat since. At most eight either way; the bar scrolls.
  */
 export function getProjectBarChannels(
   group: ProjectGroup | null | undefined,
@@ -143,21 +143,12 @@ export function getProjectBarChannels(
   const byId = new Map(
     (group?.channels ?? []).map((channel) => [channel.id, channel])
   );
-  return autoPinIds.flatMap((id) => {
-    const channel = byId.get(id);
-    return channel && id !== mainChatId ? [channel] : [];
-  });
-}
-
-const NARROW_BAR_PINS = 3;
-const WIDE_BAR_PINS = 5;
-
-/** The bar's channels that it has room for, fewer where there's a panel. */
-export function getVisibleProjectPins(
-  barChannels: db.Channel[],
-  hasPanel: boolean
-): db.Channel[] {
-  return barChannels.slice(0, hasPanel ? NARROW_BAR_PINS : WIDE_BAR_PINS);
+  return autoPinIds
+    .flatMap((id) => {
+      const channel = byId.get(id);
+      return channel && id !== mainChatId ? [channel] : [];
+    })
+    .slice(0, MAX_PROJECT_PINS);
 }
 
 /** Whether any channel but the ones already showing their unreads has some. */

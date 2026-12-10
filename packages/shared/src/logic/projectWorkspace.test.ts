@@ -9,7 +9,6 @@ import {
   getProjectNavSections,
   getProjectMainChat,
   getProjectPinnedChannels,
-  getVisibleProjectPins,
   projectHasUnreads,
   withMainChat,
   withProjectPin,
@@ -119,21 +118,31 @@ describe('getProjectPinnedChannels', () => {
   });
 });
 
-test('an unread on a pin the bar has no room for still counts', () => {
+test('an unread on a channel off the bar still counts', () => {
   const unread = (one: db.Channel) =>
     ({ ...one, unread: { count: 2 } }) as db.Channel;
   const fourth = channel('chat/~zod/fourth');
-  const pins = [talk, notes, photos, fourth];
-  const shown = getVisibleProjectPins(pins, true).map(({ id }) => id);
+  const shown = [talk.id, notes.id, photos.id];
 
-  expect(shown).toEqual([talk.id, notes.id, photos.id]);
-  expect(getVisibleProjectPins(pins, false)).toEqual(pins);
   expect(
     projectHasUnreads({ channels: [main, unread(talk), fourth] }, shown)
   ).toBe(false);
   expect(
     projectHasUnreads({ channels: [main, talk, unread(fourth)] }, shown)
   ).toBe(true);
+});
+
+test('the bar holds at most eight picked channels', () => {
+  const many = Array.from({ length: 12 }, (_, index) =>
+    channel(`chat/~zod/c${index}`)
+  );
+  const group = project({}, [main, ...many]);
+  expect(
+    getProjectBarChannels(
+      group,
+      many.map(({ id }) => id)
+    )
+  ).toHaveLength(MAX_PROJECT_PINS);
 });
 
 describe('auto pins', () => {
