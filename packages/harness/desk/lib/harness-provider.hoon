@@ -270,7 +270,8 @@
       'the line at the top of these instructions.'
   ==
 ::  +with-timezone: state the owner's configured IANA timezone on inference turns
-::  so the model knows it immediately and reads local time from current_time.
+::  so the model knows it immediately, applies it to the owner's times without
+::  asking, and reads local time from current_time.
 ::
 ++  with-timezone
   |=  [=view:h kind=request-kind:h zone=(unit @t)]
@@ -280,7 +281,9 @@
   =/  note=@t
     %+  rap  3
     :~  'The owner\'s timezone is '  u.zone
-        '. Use current_time for the current local date, time and UTC offset.\0a\0a'
+        '. Use it for the times they give without asking, and state the zone '
+        'and its UTC offset when you confirm one. Use current_time for the '
+        'current local date, time and UTC offset.\0a\0a'
     ==
   view(system.config (cat 3 note system.config.view))
 ::  +status-line: the instruction that asks the model for the sentence the

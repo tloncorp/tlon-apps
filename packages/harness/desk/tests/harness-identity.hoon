@@ -425,6 +425,10 @@
   ;:  weld
       %-  expect
       !>((find-sub:ht 'The owner\'s timezone is America/Los_Angeles.' system.config.set-turn))
+      %-  expect
+      !>  %+  find-sub:ht
+            'Use it for the times they give without asking, and state the zone and its UTC offset when you confirm one.'
+          system.config.set-turn
       (expect-eq !>(base) !>(unset-turn))
       (expect-eq !>(base) !>(compact))
       (expect !>((starts 'Your Urbit ship is ~sampel-palnet.' system.config.full)))
