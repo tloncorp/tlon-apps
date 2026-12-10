@@ -7,6 +7,7 @@ import type { MinimalRenderItemType, RenderItemType } from './componentsKits';
 
 export interface PostCollectionContextValue {
   contentInsets?: ConversationContentInsets;
+  contentMaxWidth?: number;
   channel: db.Channel;
   collectionConfiguration?: Record<string, JSONValue>;
   editingPost?: db.Post;

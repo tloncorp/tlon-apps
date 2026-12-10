@@ -81,6 +81,7 @@ type Props = {
     | 'PinnedTab3'
   >;
   navigation: NativeStackNavigationProp<RootStackParamList, 'Channel'>;
+  contentMaxWidth?: number;
 };
 
 export default function ChannelScreen(props: Props) {
@@ -913,6 +914,7 @@ export default function ChannelScreen(props: Props) {
               startDraft={startDraft}
               onPressScrollToBottom={handleScrollToBottom}
               project={project}
+              contentMaxWidth={props.contentMaxWidth}
             />
           </ProjectPanelSwipeArea>
         </EditingAttachmentProvider>

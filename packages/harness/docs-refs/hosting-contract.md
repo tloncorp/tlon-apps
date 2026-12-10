@@ -27,8 +27,8 @@ references/presence flags in that record, not plaintext. Unknown contract
 versions require explicit negotiation; they must not be silently normalized.
 
 Write configuration through its owning service and read back the result.
-After a timeout, inspect state before retrying. Host defaults are suggestions;
-replacing owner settings requires an explicit operation.
+After a timeout, inspect state before retrying. Solaris selects the model
+preset for requests that use the included credential.
 
 `hosted-provision` accepts a complete `providerKeys` snapshot, optional
 `primary` and `fallbacks` model defaults, and an optional IANA `timezone`
@@ -41,7 +41,8 @@ existing credentials, model selection, and preset.
 Each accepted snapshot removes omitted platform keys. An OpenRouter route uses the
 OpenRouter slot even when the global selection is Tlon Default.
 
-If the host has only the included OpenRouter credential and settings report
+On desks without `tlonDefaultByCredential`, if the host has only the included
+OpenRouter credential and settings report
 `apiKeys.openrouter: true` with `basicAvailable` false or absent, keep sending
 the included credential as `providerKeys.openrouter` and the preset models
 with provider `openrouter`. Keep that slot provisioned until the routes that
@@ -54,9 +55,20 @@ credential as `providerKeys.basic` and any personal OpenRouter credential as
 with provider `basic` and their actual OpenRouter model IDs. Both routes
 support zero data retention.
 
+On desks advertising `tlonDefaultByCredential`, always send the separate keys.
+Harness compares the effective OpenRouter credential with the included key on
+the moon. A matching default or pinned conversation follows the provisioned
+primary and fallbacks, including subsequent rotations. A personal OpenRouter
+key takes precedence over its hosted slot.
+
+A personal primary can include `{"provider":"basic","model":"default"}` in its
+ordered fallbacks. This counts as one choice in settings. At dispatch Harness
+expands it in place to the current Solaris primary and its backups. Retries use
+the ordered routes recorded for that request.
+
 A new ship uses the provisioned primary. A ship following Tlon Default takes
-the current preset on provisioning. A ship with an explicit selection keeps
-that selection, even when its model matches the preset. An owner can switch
+the current preset on provisioning. A ship using its own credential keeps
+its selection. An owner can switch
 back by writing `provider: "basic"`, `model: "default"`, and `auth: "basic"`
 to `hosted-settings` with the current revision. The settings response reports
 `basicAvailable` and the resolved `defaultModels`. The host manages the
@@ -111,6 +123,19 @@ text: every conversation inherits it, shared channels and other ships' DMs
 included, and `MEMORY.md` is the owner's private memory. It is stored, read and
 set like the other layers and appears on their scry and feed. `USER.md` is
 inherited, as OpenClaw gives it to group sessions too.
+
+A turn's request carries more than that text, added by the head as it sends
+the request and saved nowhere: the ship's identity and the line naming the
+model and its retention routing before it, the owner's timezone in the owner's
+private conversations, and, on a turn of a Tlon conversation whose tools
+include Skills, a paragraph on working as the owner's agent in Tlon Messenger
+after it, with Tlon's product guide in the skills catalog (see
+[Tlon instructions and the product guide](tlon.md#tlon-instructions-and-the-product-guide)).
+The layers stay as they are, so a stock `AGENTS.md` keeps taking default
+updates. Because the paragraph is added as the request is sent, a desk update
+that adds or changes it changes the system message of an existing Tlon
+conversation's next request, which a connected runner refuses as it does any
+instruction change (see the note above).
 
 The inherited text is at most 131,072 bytes, the composed layers together.
 A write of a layer, through any surface below, that would make it longer than
@@ -191,6 +216,10 @@ inherit, as above, not provider settings or tool grants.
 | `{"name":"example"}` | `{name, desc, body, revision}`, or status 404 |
 | `{"name":"example","desc":"Purpose","body":"Instructions","revision":""}` | Creates an absent skill and returns its full saved record |
 | `{name, desc, body, revision}` | Replaces that skill using its current revision and returns its full saved record |
+
+Tlon's product guide, which the desk ships, is not one of these skills: `{}`
+does not list it, and a saved skill named `tlon-product-guide` is read in its
+place.
 
 Writes require a revision. A stale revision returns status 409 without changing
 content; read again before retrying. An empty revision creates a skill only if

@@ -230,7 +230,7 @@
   =/  owner  (need (context owner-grants))
   =/  guest  (need (context guest-grants))
   =/  out
-    (run-tool:~(. effects [*bowl:gall servers]) ['call' 'list_mcp_servers' '{}'] ~ guest-grants)
+    (run-tool:~(. effects [*bowl:gall servers]) ['call' 'list_mcp_servers' '{}'] ~ guest-grants |)
   ?>  ?=(%tool-completed -.out)
   =/  listed  body.out
   ;:  weld
@@ -337,7 +337,7 @@
       %+  expect-eq
         !>(`(list @t)`~['First?' 'One.' 'Second?' 'Two.' (need listed) 'Third?'])
       !>((slag (sub at 6) all))
-      (expect-eq !>((met 3 (en:json:html sent))) !>((encoded-bytes:hp v %turn ~ listed)))
+      (expect-eq !>((met 3 (en:json:html sent))) !>((encoded-bytes:hp v %turn ~ listed %none)))
       %+  expect-eq  !>(1)
       !>((occurrences (en:json:html sent) 'MCP servers you can use'))
       %+  expect-eq
