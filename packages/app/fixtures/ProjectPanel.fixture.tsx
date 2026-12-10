@@ -37,6 +37,7 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
     <AppDataContextProvider currentUserId="~nibset-napwyn">
       <FixtureWrapper fillWidth fillHeight backgroundColor="$background">
         <ProjectPanel
+          onPressBack={() => {}}
           group={fakeGroup}
           mainChat={main}
           sections={[
@@ -51,7 +52,6 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
           available={
             isAdmin ? [] : [channel('chat/~zod/offtopic', 'Off topic')]
           }
-          currentChannelId={main.id}
           pinnedChannelIds={new Set([talk.id, reading.id])}
           canEditChannels={isAdmin}
           canEditInstructions={isAdmin}
