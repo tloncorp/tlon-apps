@@ -14,6 +14,7 @@ import {
 } from './shared';
 
 const FORCE_MANUAL_SCROLL_ANCHORING: boolean = false;
+const isWithinAnchorDistance = (distance: number) => distance < 100;
 const IS_FIREFOX = navigator.userAgent.includes('Firefox');
 
 export const PostList: PostListComponent = React.forwardRef(
@@ -115,24 +116,27 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
       ),
 
       getAnchorItem: React.useCallback(() => {
-        // TODO: theoretically we could use `getMinVisibleIndex` here, but in
-        // practice, it does not get updated quickly enough at initial load.
-        // Instead, do a manual search for the first fully visible item.
-        const items = Array.from(
-          scrollerContentContainerRef.current!.firstElementChild!.children,
-          (x) => x as HTMLElement
-        );
-        items.sort((a, b) => a.offsetTop - b.offsetTop);
-        const minFullyVisible = items.find(
-          (x) => x.offsetTop >= scrollerRef.current!.scrollTop
-        );
-        if (minFullyVisible == null) {
-          return null;
+        const scroller = scrollerRef.current!;
+        const container =
+          scrollerContentContainerRef.current!.firstElementChild!;
+        const rows = container.children;
+        // Rows are rendered in visual order. Find the row crossing the top
+        // without scanning the entire loaded history on every scroll.
+        let low = 0;
+        let high = rows.length;
+        const top = scroller.getBoundingClientRect().top;
+        while (low < high) {
+          const middle = (low + high) >>> 1;
+          if (rows[middle].getBoundingClientRect().bottom <= top) {
+            low = middle + 1;
+          } else {
+            high = middle;
+          }
         }
-        return {
-          offset: minFullyVisible.offsetTop,
-          key: minFullyVisible.dataset.postid!,
-        };
+        const item = rows[low] as HTMLElement | undefined;
+        return item?.dataset.postid
+          ? { key: item.dataset.postid, offset: item.offsetTop }
+          : null;
       }, []),
     });
 
@@ -150,9 +154,9 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
     const [insideScrolledToBottomBoundary] = useScrollBoundary(
       scrollerRef.current,
       {
-        isNearBoundary: withinViewportRatioOfBoundary(
-          onScrolledToBottomThreshold
-        ),
+        isNearBoundary: anchorToEnd
+          ? isWithinAnchorDistance
+          : withinViewportRatioOfBoundary(onScrolledToBottomThreshold),
         side: 'bottom',
       }
     );
@@ -443,6 +447,9 @@ class ManualScrollAnchorCoordinator<ContentKey, ItemKey> {
     this.resizeObserver = resizeObserver;
 
     this.updateAnchorItem();
+    this.scroller.addEventListener('scroll', this.updateAnchorItem, {
+      passive: true,
+    });
   }
 
   uninstall() {
@@ -450,12 +457,13 @@ class ManualScrollAnchorCoordinator<ContentKey, ItemKey> {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;
     }
+    this.scroller.removeEventListener('scroll', this.updateAnchorItem);
     this.previousKey = null;
   }
 
-  private updateAnchorItem(): void {
+  private updateAnchorItem = () => {
     this.anchorItem = this.getAnchorItem();
-  }
+  };
 
   private checkAndApplyScrollOffset() {
     const previousKey = this.previousKey;
@@ -560,23 +568,17 @@ function useStickToAnchorEdge({
   scrollerContentsKey,
   scrollerRef,
   disable,
-  maxDistanceForAnchor = 100,
 }: {
   anchorToEnd: boolean;
   /** This value must change when the scroll height of the scroller changes */
   scrollerContentsKey: unknown;
   scrollerRef: React.RefObject<HTMLDivElement | null>;
   disable: boolean;
-  /** If the distance from viewport boundary to scroll boundary is less than this, perform sticking */
-  maxDistanceForAnchor?: number;
 }) {
   const shouldStickToAnchorRef = useRef(false);
 
   const [isAtAnchor] = useScrollBoundary(scrollerRef.current, {
-    isNearBoundary: React.useCallback(
-      (distance: number) => distance < maxDistanceForAnchor,
-      [maxDistanceForAnchor]
-    ),
+    isNearBoundary: isWithinAnchorDistance,
     side: anchorToEnd ? 'bottom' : 'top',
   });
 
@@ -627,18 +629,50 @@ function useScrollToAnchorOnMount({
     if (!anchor?.postId || !needsInitialScrollRef.current) {
       return;
     }
+    const scroller = scrollerRef.current;
+    const cancelPendingAnchor = () => {
+      needsInitialScrollRef.current = false;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        [
+          'ArrowUp',
+          'ArrowDown',
+          'PageUp',
+          'PageDown',
+          'Home',
+          'End',
+          ' ',
+        ].includes(event.key)
+      ) {
+        cancelPendingAnchor();
+      }
+    };
+    const onScrollbarPress = (event: PointerEvent) => {
+      if (event.target === scroller) cancelPendingAnchor();
+    };
     timeoutRef.current = setTimeout(() => {
       if (needsInitialScrollRef.current) {
-        // Unblock Scroller loading behavior so more content can load
-        // (which may bring in the anchor post), but do NOT abandon the
-        // anchor — the contentKey-driven retry will keep looking.
+        // Keep looking for the target until the reader takes over scrolling.
+        scroller?.addEventListener('wheel', cancelPendingAnchor, {
+          passive: true,
+        });
+        scroller?.addEventListener('touchmove', cancelPendingAnchor, {
+          passive: true,
+        });
+        scroller?.addEventListener('pointerdown', onScrollbarPress);
+        scroller?.addEventListener('keydown', onKeyDown);
         onScrollCompleted?.();
       }
     }, 5000);
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      scroller?.removeEventListener('wheel', cancelPendingAnchor);
+      scroller?.removeEventListener('touchmove', cancelPendingAnchor);
+      scroller?.removeEventListener('pointerdown', onScrollbarPress);
+      scroller?.removeEventListener('keydown', onKeyDown);
     };
-  }, [anchor?.postId, initializationKey, onScrollCompleted]);
+  }, [anchor?.postId, initializationKey, onScrollCompleted, scrollerRef]);
 
   // Main scroll effect — re-runs when contentKey changes (as new posts render)
   useLayoutEffect(() => {

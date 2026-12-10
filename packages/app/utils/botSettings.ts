@@ -4,12 +4,16 @@ import { Linking, Platform } from 'react-native';
 
 export const BOT_SETTINGS_URL = 'https://tlon.network/tlonbot';
 
+export function shipHasHostedBot(bots: string[], currentUserId: string) {
+  return bots.some((bot) => api.isBotUserIdForUser(bot, currentUserId));
+}
+
 // Whether the user's own ship trusts their hosted bot moon. Hosting keeps that
 // trust in step with whether the bot is enabled, so web, which may have no
 // Hosting session to ask, reads it from the ship.
 export function useShipHasHostedBot(currentUserId: string) {
   const bots = db.stewardBots.useValue();
-  return bots.some((bot) => api.isBotUserIdForUser(bot, currentUserId));
+  return shipHasHostedBot(bots, currentUserId);
 }
 
 export function openExternalBotSettings() {

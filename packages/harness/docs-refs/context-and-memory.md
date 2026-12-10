@@ -106,7 +106,10 @@ turn's budget. Items added after that request reserve one token per encoded byte
 at least the reported completion usage. Current instructions, tools and memory are
 already in that report, so they aren't counted again. If they grow before the next
 request, only the budget's margin covers the difference, and a provider can reject a
-request that no longer fits. The count comes from the matching request's route,
+request that no longer fits. The estimate counts the Tlon paragraph and the
+product guide's catalog entry on the turns that carry them, as it counts the
+instructions; the identity, timezone and quiet lines the head adds as it sends
+a request are left to the margin. The count comes from the matching request's route,
 not cumulative session usage. A checkpoint or a different provider/model
 invalidates the measurement. Without a matching report, the codec uses rounded
 bytes/4, not exact tokenization. Summary requests use that encoding estimate for
@@ -601,6 +604,16 @@ per-tool call counts, filter/range-read usage, and latency. `--phase=1|2` (or
 `EVAL_PHASE`) switches between Phase 1 baseline and Phase 2 prompts; optional
 `EVAL_URL` and `EVAL_MODEL` / `EVAL_MODELS` (or `SMOKE_URL` and `SMOKE_MODEL`)
 select one or more evaluation models.
+
+`tests-js/interdependent-eval.mjs` is an opt-in MemoryArena-style multi-session
+evaluation (not run in CI) spanning 6 sequential fresh Harness sessions per domain
+(`bundled_kit`, `group_planning`, `progressive_triage`) against stateful local MCP
+environment tools, where later sessions depend on earlier sessions' actual decisions
+and accumulated constraints across causal depths `L0`–`L4`. It compares `log_only`
+(`/memory off`), `log_plus_memory`, and `log_plus_dreaming` on Task Success Rate (`SR`),
+Progress Score (`PS`), soft Progress Score (`sPS`), causal depth decay, tool calls, and latency;
+`--self-test` verifies the environments and metrics offline, and `--dry-run` drives
+a ship with a local deterministic completions server.
 
 Measure index construction separately from queries, recording workload,
 hardware, and runtime. See [development](development.md) for test safety.

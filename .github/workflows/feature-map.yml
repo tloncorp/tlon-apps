@@ -3,10 +3,11 @@ name: Feature Map
 # The product guide's feature map (docs/feature-map) describes the app at one
 # store build, recorded in docs/feature-map/release.json. It is brought up to
 # date once per build, not on every change to develop, so app changes do not
-# run this: only a change to the map, its script or the guide does.
+# run this: only a change to the map, its script or the guide does, including
+# the Harness desk's copy of the guide and its catalog description.
 #
-# It checks the map against that build's source, and that the copy bots read
-# is what `publish` writes from the map. See docs/feature-map/README.md.
+# It checks the map against that build's source, and that the copies bots read
+# are what `publish` writes. See docs/feature-map/README.md.
 
 on:
   pull_request:
@@ -15,6 +16,8 @@ on:
       - "docs/feature-map/**"
       - "scripts/feature-map*"
       - "packages/openclaw/skills/tlon-product-guide/**"
+      - "packages/harness/desk/skills/tlon-product-guide/**"
+      - "packages/harness/desk/lib/harness-tlon-guide.hoon"
       - ".github/workflows/feature-map.yml"
 
 permissions:
@@ -56,15 +59,17 @@ jobs:
             node scripts/feature-map.mjs labels "$f" --ref HEAD
           done
 
-      # `publish` rewrites the copy from the map. Any difference means the copy
-      # was edited by hand, or the map changed without being published.
-      - name: Check the copy bots read is the one the map publishes
+      # `publish` rewrites OpenClaw's copy from the map, and the Harness desk's
+      # from the guide. Any difference means a copy was edited by hand, or the
+      # map or the guide changed without being published.
+      - name: Check the copies bots read are the ones publish writes
         run: |
           node scripts/feature-map.mjs publish
-          changed=$(git status --porcelain -- packages/openclaw/skills/tlon-product-guide)
+          copies="packages/openclaw/skills/tlon-product-guide packages/harness/desk/skills/tlon-product-guide"
+          changed=$(git status --porcelain -- $copies)
           if [ -n "$changed" ]; then
-            echo "::error::The copy bots read does not match the map. Run: node scripts/feature-map.mjs publish"
+            echo "::error::The copies bots read do not match what publish writes. Run: node scripts/feature-map.mjs publish"
             echo "$changed"
-            git diff -- packages/openclaw/skills/tlon-product-guide
+            git diff -- $copies
             exit 1
           fi

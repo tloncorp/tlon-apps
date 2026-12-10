@@ -7,6 +7,7 @@ import {
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { useCallback, useEffect } from 'react';
+import { isWeb } from 'tamagui';
 
 import { useChannelNavigation } from '../../hooks/useChannelNavigation';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
@@ -136,6 +137,7 @@ function PostScreenContent({
         throw new Error('Tried to retry send before channel loaded');
       }
       await store.retrySendPost({
+        isWeb,
         channel,
         post,
       });

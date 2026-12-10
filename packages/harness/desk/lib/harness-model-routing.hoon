@@ -48,6 +48,20 @@
     [name model]
   ?>  =((lent models) (lent ~(tap in (silt models))))
   models
+++  managed-fallback  `model-choice:h`['basic' 'default']
+::  Freeze the selected preset in the request alongside the other routes.
+++  expand-fallbacks
+  |=  [config=config:h preset=(unit hosted-preset:h)]
+  ^-  config:h
+  =.  fallbacks.config
+    %-  zing
+    %+  turn  fallbacks.config
+    |=  choice=model-choice:h
+    ^-  (list model-choice:h)
+    ?.  =(choice managed-fallback)  ~[choice]
+    ?~  preset  ~
+    [['basic' primary.u.preset] fallbacks.u.preset]
+  config
 ++  next
   |=  [config=config:h keys=(map @t @t) catalogs=model-contexts:h]
   ^-  (unit config:h)
