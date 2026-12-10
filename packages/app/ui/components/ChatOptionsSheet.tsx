@@ -722,6 +722,8 @@ export function ChannelOptionsSheetContent({
   onPressNotifications: () => void;
   onOpenChange: (open: boolean, clearChat?: boolean) => void;
 }) {
+  const isWindowNarrow = useIsWindowNarrow();
+  const isWideWeb = isWeb && !isWindowNarrow;
   const {
     group,
     onPressChatDetails,
@@ -734,9 +736,16 @@ export function ChannelOptionsSheetContent({
   } = useChatOptions();
   const { data: hooksPreview } = store.useChannelHooksPreview(channel.id);
   const projectPinActions = useProjectPinActions({ channel, group });
+  const visibleProjectActions = useMemo(
+    () =>
+      isWideWeb
+        ? projectPinActions.filter((action) => action.id === 'setMainChat')
+        : projectPinActions,
+    [isWideWeb, projectPinActions]
+  );
   const channelTitle = utils.useChannelTitle(channel) ?? 'this channel';
   const tabBarToggle = useTabBarPinToggle(
-    channel.groupId ? channel.id : undefined,
+    channel.groupId && !isWideWeb ? channel.id : undefined,
     { title: channelTitle }
   );
 
@@ -806,7 +815,7 @@ export function ChannelOptionsSheetContent({
             endIcon: 'Home',
             action: wrappedAction.bind(null, tabBarToggle.action),
           },
-          ...projectPinActions.map(({ id, title, icon, action }) => ({
+          ...visibleProjectActions.map(({ id, title, icon, action }) => ({
             // Beside the home list's own Pin, this needs saying in full.
             title:
               id === 'moveToFront' ? 'Move to front of main chat pins' : title,
@@ -892,7 +901,7 @@ export function ChannelOptionsSheetContent({
       wrappedAction,
       togglePinned,
       tabBarToggle,
-      projectPinActions,
+      visibleProjectActions,
       canMarkRead,
       markChannelRead,
       onPressChannelMeta,
