@@ -3,21 +3,16 @@ import { isChatChannel } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import { useGroupContext } from '../../hooks/useGroupContext';
-import {
-  useProjectBotId,
-  useProjectMainChat,
-} from '../../hooks/useProjectWorkspace';
+import { useProjectMainChat } from '../../hooks/useProjectWorkspace';
 import type { RootStackParamList } from '../../navigation/types';
 import { useRootNavigation } from '../../navigation/utils';
 import { ChatOptionsProvider, useIsAdmin } from '../../ui';
-import { useContextLensController } from '../../ui/components/Channel/ContextLens';
 import { ProjectPanel } from '../../ui/components/ProjectPanel';
-import { WorkspaceInstructionsSheet } from '../../ui/components/WorkspaceInstructionsSheet';
 import { useShipConnectionStatus } from './useShipConnectionStatus';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProjectPanel'>;
@@ -68,18 +63,8 @@ function ProjectPanelContent({
   const hostStatus = useShipConnectionStatus(group?.hostUserId ?? '', {
     enabled: !!group,
   });
-  // As in workspace info: bots honor instructions only in groups their owner
-  // hosts, so only the host gets the editor.
-  const supportsInstructions =
-    store.useDeskSupportsStewardBots() === true &&
-    group?.hostUserId === currentUserId;
-  const [instructionsOpen, setInstructionsOpen] = useState(false);
-  const botId = useProjectBotId(group);
 
   const { data: currentChannel } = store.useChannel({ id: channelId });
-  const { contextLensAvailable } = useContextLensController({
-    channel: currentChannel ?? undefined,
-  });
 
   const sortBy = db.channelSortPreference.useValue();
   const { sections } = useMemo(
@@ -144,9 +129,6 @@ function ProjectPanelContent({
       },
     });
   }, [groupId, navigation]);
-  const handlePressContextLens = useCallback(() => {
-    navigation.navigate('ContextLensRuns', { channelId });
-  }, [channelId, navigation]);
   const handlePressSearch = useCallback(() => {
     navigation.navigate('ChannelSearch', { channelId, groupId });
   }, [channelId, groupId, navigation]);
@@ -209,9 +191,6 @@ function ProjectPanelContent({
         canEditChannels={
           isAdmin && hostStatus.complete && hostStatus.status === 'yes'
         }
-        botId={botId}
-        canEditInstructions={supportsInstructions}
-        showContextLens={contextLensAvailable}
         searchChannel={
           currentChannel && isChatChannel(currentChannel)
             ? currentChannel
@@ -225,15 +204,7 @@ function ProjectPanelContent({
         onPressAdd={() => openManageChannels(true)}
         onPressEditChannels={() => openManageChannels(false)}
         onPressJoinRequests={handlePressJoinRequests}
-        onPressInstructions={() => setInstructionsOpen(true)}
-        onPressContextLens={handlePressContextLens}
       />
-      {instructionsOpen ? (
-        <WorkspaceInstructionsSheet
-          group={group}
-          onClose={() => setInstructionsOpen(false)}
-        />
-      ) : null}
     </ChatOptionsProvider>
   );
 }

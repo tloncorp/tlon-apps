@@ -55,8 +55,6 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
           currentChannelId={main.id}
           pinnedChannelIds={new Set([talk.id, reading.id])}
           canEditChannels={isAdmin}
-          canEditInstructions={isAdmin}
-          showContextLens={false}
           searchChannel={main}
           onPressSearch={noop}
           onPressInfo={noop}
@@ -65,8 +63,6 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
           onPressAdd={noop}
           onPressEditChannels={noop}
           onPressJoinRequests={noop}
-          onPressInstructions={noop}
-          onPressContextLens={noop}
         />
       </FixtureWrapper>
     </AppDataContextProvider>

@@ -37,9 +37,7 @@ import { ScrollView, View, XStack, YStack, useTheme } from 'tamagui';
 import { useIsDarkMode } from '../../hooks/useDarkMode';
 import { useProjectChannelMenu } from '../../hooks/useProjectChannelMenu';
 import { getChannelTypeIcon, useChannelTitle, useGroupTitle } from '../utils';
-import { ContactAvatar } from './Avatar';
 import { Badge } from './Badge';
-import { useContactName } from './ContactNameV2';
 import { GroupAvatar } from './GroupAvatar';
 import { HoldMenu } from './HoldMenu';
 import { ListItem } from './ListItem';
@@ -52,7 +50,6 @@ const PANEL_WIDTH_RATIO = 0.78;
 const PANEL_RADIUS = 32;
 const PANEL_EDGE = 20;
 const ROW_EDGE = 10;
-const CARD_RADIUS = 16;
 // A spring that settles without overshoot, and starts at the finger's speed
 // when a drag lets go, as iOS sheets do.
 const PANEL_SPRING = {
@@ -288,9 +285,6 @@ export interface ProjectPanelProps {
   pinnedChannelIds: ReadonlySet<string>;
   canEditChannels: boolean;
   /** The bot in the workspace, if it can be told apart. */
-  botId?: string;
-  canEditInstructions: boolean;
-  showContextLens: boolean;
   /** The conversation underneath, when it can be searched. */
   searchChannel?: db.Channel | null;
   onPressInfo: () => void;
@@ -299,8 +293,6 @@ export interface ProjectPanelProps {
   onPressAdd: () => void;
   onPressEditChannels: () => void;
   onPressJoinRequests: () => void;
-  onPressInstructions: () => void;
-  onPressContextLens: () => void;
   onPressSearch?: () => void;
   onPressActivity?: () => void;
 }
@@ -314,9 +306,6 @@ export function ProjectPanel({
   currentChannelId,
   pinnedChannelIds,
   canEditChannels,
-  botId,
-  canEditInstructions,
-  showContextLens,
   searchChannel,
   onPressInfo,
   onPressChannel,
@@ -324,8 +313,6 @@ export function ProjectPanel({
   onPressAdd,
   onPressEditChannels,
   onPressJoinRequests,
-  onPressInstructions,
-  onPressContextLens,
   onPressSearch,
   onPressActivity,
 }: ProjectPanelProps) {
@@ -366,22 +353,6 @@ export function ProjectPanel({
         ]}
         placement="navigation"
       />
-      <YStack marginHorizontal={ROW_EDGE} marginTop="$s" marginBottom="$xl">
-        {canEditInstructions || showContextLens ? (
-          <BotRow
-            botId={botId}
-            label={canEditInstructions ? 'instructions' : 'context lens'}
-            onPress={
-              canEditInstructions ? onPressInstructions : onPressContextLens
-            }
-            onPressContextLens={
-              canEditInstructions && showContextLens
-                ? onPressContextLens
-                : undefined
-            }
-          />
-        ) : null}
-      </YStack>
       {group.joinStatus === 'joining' ? (
         <YStack flex={1} justifyContent="center" alignItems="center">
           <LoadingSpinner />
@@ -391,6 +362,7 @@ export function ProjectPanel({
           flex={1}
           contentContainerStyle={{
             flexGrow: 1,
+            paddingTop: 8,
             paddingBottom: insets.bottom + 8,
           }}
         >
@@ -443,81 +415,6 @@ export function ProjectPanel({
         </ScrollView>
       )}
     </YStack>
-  );
-}
-
-/**
- * The workspace's bot, under its name: its instructions, or its context lens
- * for a member who can't edit them.
- */
-function BotRow({
-  botId,
-  label,
-  onPress,
-  onPressContextLens,
-}: {
-  botId?: string;
-  label: string;
-  onPress: () => void;
-  /** A second button, beside the instructions, where both apply. */
-  onPressContextLens?: () => void;
-}) {
-  return (
-    <XStack alignItems="center">
-      <Pressable
-        flex={1}
-        minWidth={0}
-        height={44}
-        paddingHorizontal="$l"
-        flexDirection="row"
-        alignItems="center"
-        gap={10}
-        borderRadius={CARD_RADIUS}
-        onPress={onPress}
-        accessibilityRole="button"
-        testID="ProjectPanelBot"
-      >
-        {/* As wide as the workspace's picture above, so the names line up. */}
-        <View width={32} alignItems="center">
-          {botId ? (
-            <ContactAvatar contactId={botId} size="$2xl" />
-          ) : (
-            <Icon type="SmushStar" customSize={[24, 24]} color="$primaryText" />
-          )}
-        </View>
-        <Text size="$label/l" color="$primaryText" flex={1} numberOfLines={1}>
-          {botId ? <BotName botId={botId} /> : 'Tlonbot'} {label}
-        </Text>
-        {onPressContextLens ? null : <RowChevron />}
-      </Pressable>
-      {onPressContextLens ? (
-        <Pressable
-          padding={ROW_EDGE}
-          onPress={onPressContextLens}
-          accessibilityRole="button"
-          accessibilityLabel="Context lens"
-          testID="ProjectPanelContextLens"
-        >
-          <Icon
-            type="RightSidebar"
-            customSize={[20, 20]}
-            color="$secondaryText"
-          />
-        </Pressable>
-      ) : null}
-    </XStack>
-  );
-}
-
-function BotName({ botId }: { botId: string }) {
-  const name = useContactName(botId);
-  // Until its profile arrives a bot is a ship's name, which says less.
-  return <>{name === botId ? 'Tlonbot' : name}</>;
-}
-
-function RowChevron() {
-  return (
-    <Icon type="ChevronRight" customSize={[16, 16]} color="$tertiaryText" />
   );
 }
 
