@@ -3824,7 +3824,7 @@
   (ex-equal !>((admitted s)) !>(`(list [@p destination:t @t])`~))
 ::
 ::  /owner-listen: in the owner's DM, the owner reads and sets the switch
-::  and a channel's mute
+::  and its choice for a channel
 ::
 ++  owned-nest  `nest:dv`[%chat ~nec %home]
 ++  bot-nest  `nest:dv`[%chat ~zod %own]
@@ -3852,50 +3852,57 @@
     ==
   ;<  ~  bind:m  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
   (ex-equal !>((turned caz)) !>(|))
-::  Channels are muted, listed and turned back on whoever hosts them: an
-::  owner's, the bot's own and ~lux's.
+::  A channel without a choice reports the default by its host: off in
+::  ~lux's, on in another of the owner's. The owner turns a channel off or
+::  on whoever hosts it: an owner's, the bot's own and ~lux's. The status
+::  lists only the owner's choices, off and then on.
 ::
-++  test-owner-listen-mutes-and-unmutes-a-channel
+++  test-owner-listen-sets-and-lists-the-owners-choices
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  [caz=(list card) s=state-10:t]  bind:m
     %^  admit  fixture  later
-    :~  [told (said ~nec '/owner-listen chat/~nec/home off' told)]
-        [(add told ~s1) (said ~nec '/owner-listen chat/~zod/own Off' (add told ~s1))]
-        [(add told ~s2) (said ~nec '/owner-listen all' (add told ~s2))]
-        [(add told ~s3) (said ~nec '/owner-listen chat/~nec/home on' (add told ~s3))]
-        [(add told ~s4) (said ~nec '/owner-listen chat/~zod/own' (add told ~s4))]
-        [(add told ~s5) (said ~nec '/owner-listen chat/~lux/test off' (add told ~s5))]
-        [(add told ~s6) (said ~nec '/owner-listen chat/~lux/test on' (add told ~s6))]
+    :~  [told (said ~nec '/owner-listen chat/~lux/test' told)]
+        [(add told ~s1) (said ~nec '/owner-listen chat/~nec/home off' (add told ~s1))]
+        [(add told ~s2) (said ~nec '/owner-listen chat/~zod/own Off' (add told ~s2))]
+        [(add told ~s3) (said ~nec '/owner-listen chat/~lux/test on' (add told ~s3))]
+        [(add told ~s4) (said ~nec '/owner-listen all' (add told ~s4))]
+        [(add told ~s5) (said ~nec '/owner-listen chat/~nec/home on' (add told ~s5))]
+        [(add told ~s6) (said ~nec '/owner-listen chat/~zod/own' (add told ~s6))]
+        [(add told ~s7) (said ~nec '/owner-listen chat/~nec/else' (add told ~s7))]
     ==
-  ;<  ~  bind:m  (ex-equal !>(muted.policy.s) !>((silt ~[bot-nest])))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(heard.policy.s)
+    !>((my `(list [p=nest:dv q=?])`~[[owned-nest &] [bot-nest |] [[%chat ~lux %test] &]]))
   ;<  ~  bind:m  (ex-equal !>(owner-listen.policy.s) !>(&))
   ;<  ~  bind:m
     %+  ex-equal  !>((answered caz))
     !>  ^-  (list [@t @t])
-    :~  ['dm/~nec' 'Owner-listen is off in chat/~nec/home.']
+    :~  ['dm/~nec' 'Owner-listen is off in chat/~lux/test.']
+        ['dm/~nec' 'Owner-listen is off in chat/~nec/home.']
         ['dm/~nec' 'Owner-listen is off in chat/~zod/own.']
-        ['dm/~nec' 'Global owner-listen: on.\0aOff in:\0a• chat/~nec/home\0a• chat/~zod/own']
+        ['dm/~nec' 'Owner-listen is on in chat/~lux/test.']
+        :-  'dm/~nec'
+        'Global owner-listen: on.\0aOff in:\0a• chat/~nec/home\0a• chat/~zod/own\0aOn in:\0a• chat/~lux/test'
         ['dm/~nec' 'Owner-listen is on in chat/~nec/home.']
         ['dm/~nec' 'Owner-listen is off in chat/~zod/own.']
-        ['dm/~nec' 'Owner-listen is off in chat/~lux/test.']
-        ['dm/~nec' 'Owner-listen is on in chat/~lux/test.']
+        ['dm/~nec' 'Owner-listen is on in chat/~nec/else.']
     ==
   ::  A host inside a nest stays text, as /owner-listen reads it back.
   ;<  ~  bind:m  (ex-equal !>((mentions caz)) !>(|))
   ;<  ~  bind:m  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
   (ex-equal !>((turned caz)) !>(|))
-::  With the switch off, turning a muted channel on changes nothing, and
-::  the reply says the switch is off and how to turn it on.
+::  With the switch off, turning a channel on changes nothing, and the
+::  reply says the switch is off and how to turn it on.
 ::
-++  test-a-channel-turned-on-while-the-switch-is-off-stays-muted-and-says-so
+++  test-a-channel-turned-on-while-the-switch-is-off-stays-off-and-says-so
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  saved  fixture
   =.  owner-listen.policy.saved  |
-  =.  muted.policy.saved  (silt ~[owned-nest])
+  =.  heard.policy.saved  (my ~[[owned-nest |]])
   ;<  [caz=(list card) s=state-10:t]  bind:m
     %^  admit  saved  later
     :~  [told (said ~nec '/owner-listen chat/~nec/home on' told)]
@@ -3907,10 +3914,10 @@
   :~  ['dm/~nec' 'Owner-listen is off for all channels. Send /owner-listen all on first.']
       ['dm/~nec' 'Owner-listen is off for all channels.']
   ==
-::  With the switch off, turning a channel off still mutes it, so it stays
+::  With the switch off, turning a channel off is still stored, so it stays
 ::  unheard once the switch is turned back on.
 ::
-++  test-a-channel-turned-off-while-the-switch-is-off-is-muted
+++  test-a-channel-turned-off-while-the-switch-is-off-is-stored
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -3920,7 +3927,7 @@
     %^  admit  saved  later
     ~[[told (said ~nec '/owner-listen chat/~nec/home off' told)]]
   ;<  ~  bind:m  (ex-equal !>(owner-listen.policy.s) !>(|))
-  ;<  ~  bind:m  (ex-equal !>(muted.policy.s) !>((silt ~[owned-nest])))
+  ;<  ~  bind:m  (ex-equal !>(heard.policy.s) !>((my ~[[owned-nest |]])))
   %+  ex-equal  !>((answered caz))
   !>(`(list [@t @t])`~[['dm/~nec' 'Owner-listen is off in chat/~nec/home.']])
 ::  Text outside the grammar, OpenClaw's own forms included, changes

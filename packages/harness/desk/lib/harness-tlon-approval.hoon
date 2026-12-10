@@ -587,28 +587,35 @@
 ::  +listen-usage: the reply to /owner-listen with text it does not read
 ::
 ++  listen-usage  'Usage: /owner-listen <channel-nest|all> [on|off]'
-::  +listening: OpenClaw's reply to /owner-listen all, then the muted
-::  channels, each by its nest
+::  +listening: OpenClaw's reply to /owner-listen all, then the channels
+::  the owner chose off and those it chose on, each by its nest
 ::
-::    Each nest is plain text, as /owner-listen reads it back.
+::    Only the owner's choices are listed: a channel without one follows
+::    its host. Each nest is plain text, as /owner-listen reads it back.
 ::
 ++  listening
-  |=  [on=? muted=(set nest:c)]
+  |=  [on=? heard=(map nest:c ?)]
   ^-  story:d
   =/  switch  (rap 3 'Global owner-listen: ' ?:(on 'on' 'off') '.' ~)
-  ?:  =(~ muted)  (paragraphs:story ~[~[switch]])
-  =/  nests=(list @t)
-    (sort (turn ~(tap in muted) |=(=nest:c (place-text `nest))) aor)
+  =/  section
+    |=  [title=@t chosen=?]
+    ^-  (list inline:d)
+    =/  nests=(list @t)
+      %+  sort
+        %+  murn  ~(tap by heard)
+        |=([=nest:c choice=?] ?.(=(chosen choice) ~ `(place-text `nest)))
+      aor
+    ?~  nests  ~
+    :+  [%break ~]  title
+    %-  zing
+    %+  turn  `(list @t)`nests
+    |=  nest=@t
+    ^-  (list inline:d)
+    ~[[%break ~] (cat 3 '• ' nest)]
   %-  paragraphs:story
   :_  ~
   ^-  (list inline:d)
-  :+  switch  [%break ~]
-  :-  'Off in:'
-  %-  zing
-  %+  turn  nests
-  |=  nest=@t
-  ^-  (list inline:d)
-  ~[[%break ~] (cat 3 '• ' nest)]
+  [switch (weld (section 'Off in:' |) (section 'On in:' &))]
 ::  +listen-set: OpenClaw's reply once /owner-listen all on or off is
 ::  carried out
 ::

@@ -393,8 +393,9 @@
       (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen dm off')))
       (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen chat/~lux off')))
   ==
-::  The switch's lines are OpenClaw's; the muted channels follow the
-::  switch's line, sorted, each nest as /owner-listen reads it back. A
+::  The switch's lines are OpenClaw's; the channels the owner chose off,
+::  then those it chose on, follow the switch's line, sorted, each nest as
+::  /owner-listen reads it back, and a section with none is left out. A
 ::  channel's reply says whether the owner is heard there and never says
 ::  off after on.
 ::
@@ -409,7 +410,13 @@
       (expect-eq !>('Global owner-listen: off.') !>((text (listening:ask | ~))))
       %+  expect-eq
         !>('Global owner-listen: on.\0aOff in:\0a• chat/~lux/b\0a• heap/~lux/a')
-      !>((text (listening:ask & (silt `(list nest:c)`~[[%heap ~lux %a] [%chat ~lux %b]]))))
+      !>((text (listening:ask & (my `(list [p=nest:c q=?])`~[[[%heap ~lux %a] |] [[%chat ~lux %b] |]]))))
+      %+  expect-eq
+        !>('Global owner-listen: off.\0aOn in:\0a• chat/~wes/c')
+      !>((text (listening:ask | (my `(list [p=nest:c q=?])`~[[[%chat ~wes %c] &]]))))
+      %+  expect-eq
+        !>('Global owner-listen: on.\0aOff in:\0a• chat/~lux/b\0aOn in:\0a• chat/~wes/c')
+      !>((text (listening:ask & (my `(list [p=nest:c q=?])`~[[[%chat ~wes %c] &] [[%chat ~lux %b] |]]))))
       (expect-eq !>('Global owner-listen is now on.') !>((listen-set:ask &)))
       (expect-eq !>('Global owner-listen is now off.') !>((listen-set:ask |)))
       ::  <nest> on, under the switch on and then off
@@ -420,7 +427,7 @@
       ::  <nest> off, whatever the switch
       (expect-eq !>(off) !>((text (channel-listening:ask room `| & |))))
       (expect-eq !>(off) !>((text (channel-listening:ask room `| | |))))
-      ::  <nest>: heard, muted under the switch on, and the switch off
+      ::  <nest>: heard, unheard under the switch on, and the switch off
       (expect-eq !>(on) !>((text (channel-listening:ask room ~ & &))))
       (expect-eq !>(off) !>((text (channel-listening:ask room ~ & |))))
       (expect-eq !>(global) !>((text (channel-listening:ask room ~ | |))))
@@ -440,7 +447,7 @@
     ?.  ?=(%inline -.verse)  |
     (levy p.verse |=(=inline:d |(?=(@ inline) ?=(%break -.inline))))
   ;:  weld
-      (expect-eq !>(&) !>((mentionless (listening:ask & (silt ~[room])))))
+      (expect-eq !>(&) !>((mentionless (listening:ask & (my ~[[room |] [[%chat ~wes %c] &]])))))
       (expect-eq !>(&) !>((mentionless (channel-listening:ask room `& & &))))
       (expect-eq !>(&) !>((mentionless (channel-listening:ask room `| & |))))
   ==

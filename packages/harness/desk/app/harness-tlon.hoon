@@ -4471,17 +4471,19 @@
     ::  A settings save that changes the same fields moves the same cutoffs
     ::  and ends the same work.
     ?@  what
-      ?~  set  (answer-story to (listening:ask [owner-listen muted]:policy))
+      ?~  set  (answer-story to (listening:ask [owner-listen heard]:policy))
       =.  cor  (configure policy(owner-listen u.set) sibling-moon-owners)
       (answer-order to (listen-set:ask u.set))
     ::  While the switch is off, turning a channel on would change nothing
-    ::  the owner can see, so it is left muted.
+    ::  the owner can see, so it is left as it is.
     =?  cor  &(?=(^ set) |(!u.set owner-listen.policy))
-      =/  muted  ?:(u.set (~(del in muted.policy) what) (~(put in muted.policy) what))
-      (configure policy(muted muted) sibling-moon-owners)
+      (configure policy(heard (~(put by heard.policy) what u.set)) sibling-moon-owners)
     %-  answer-story
     :-  to
-    (channel-listening:ask what set owner-listen.policy (owner-channel:p policy what))
+    %:  channel-listening:ask
+      what  set  owner-listen.policy
+      (owner-channel:p our.bowl policy what actor-owner)
+    ==
   ::  Among several, a bare command could act on a request the owner did
   ::  not mean, so it lists them instead.
   ?:  &(?=(~ id.order) (gth ~(wyt by by-id.live) 1))
