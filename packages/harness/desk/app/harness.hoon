@@ -4006,7 +4006,8 @@
     %'harness/peers/configure'  (acp-peers-configure rpc)
     %'harness/summary-models'  (acp-respond rpc ~ (models-json:corpus-json summary-models))
     %'harness/summary-models/configure'  (acp-summary-models-configure rpc)
-    ?(%'harness/memory/dreaming' %'harness/memory/dreaming/configure')  (acp-dreaming rpc)
+    $?(%'harness/memory/dreaming' %'harness/memory/dreaming/configure' %'harness/memory/dreaming/run')
+      (acp-dreaming rpc)
       $?  %'harness/memory/list'  %'harness/memory/read'
           %'harness/memory/save'  %'harness/memory/forget'
       ==
@@ -4371,6 +4372,12 @@
     =?  jobs.knowledge  !p.u.enabled  ~
     =?  queued.knowledge  !p.u.enabled  ~
     =?  head.knowledge  !p.u.enabled  next.knowledge
+    state
+  ?:  &(!enabled.dreaming.maintenance.knowledge =('harness/memory/dreaming/run' method.rpc))
+    (acp-fail rpc '-32602' 'Dreaming is disabled.')
+  =?  state  =('harness/memory/dreaming/run' method.rpc)
+    =.  due.dreaming.maintenance.knowledge  `now.bowl
+    =.  knowledge  (dream:memory-capture knowledge now.bowl)
     state
   =^  cancelled  state
     ?:  ?|  !=('harness/memory/dreaming/configure' method.rpc)

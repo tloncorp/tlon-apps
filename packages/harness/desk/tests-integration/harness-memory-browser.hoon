@@ -179,6 +179,38 @@
   (eval-mare (dreaming-case (connection:admin ['model' 1 'tool']) | [%b &]))
 ++  test-model-admin-cannot-enable-dreaming
   (eval-mare (dreaming-case (connection:admin ['model' 1 'tool']) & [%b &]))
+++  test-dreaming-run-flushes-buffered-jobs-for-owner-only
+  =/  mm  (mare ,~)
+  %-  eval-mare
+  ^-  form:mm
+  ::  Disabled dreaming refuses run.
+  ;<  ~               bind:mm  (setup ~2026.10.9 (dreaming-fixture | [%b |]))
+  ;<  caz-off=(list card)  bind:mm  (do-frame 'owner' 'harness/memory/dreaming/run' [%o ~])
+  =/  reply-off  (response caz-off)
+  ;<  ~  bind:mm  (ex-equal !>(?=(^ (get:j reply-off 'error'))) !>(&))
+  ::  Enabled dreaming with a buffered job: model-admin is rejected; owner flushes it.
+  =/  ready=current-state  (dreaming-fixture | [%b |])
+  =/  job=job:m  *job:m
+  =.  job  job(sid 'first', sent ~2026.10.9, barrier 1, config builtin-config:policy)
+  =.  ready
+    %=  ready
+      enabled.dreaming.maintenance.knowledge  &
+      due.dreaming.maintenance.knowledge  `~2026.10.10
+      buffered.dreaming.maintenance.knowledge  (my ~[['first' job]])
+    ==
+  ;<  ~               bind:mm  (setup ~2026.10.9 ready)
+  ;<  caz-admin=(list card)  bind:mm
+    (do-frame (connection:admin ['model' 1 'tool']) 'harness/memory/dreaming/run' [%o ~])
+  =/  reply-admin  (response caz-admin)
+  ;<  ~  bind:mm  (ex-equal !>(?=(^ (get:j reply-admin 'error'))) !>(&))
+  ;<  caz-run=(list card)  bind:mm  (do-frame 'owner' 'harness/memory/dreaming/run' [%o ~])
+  ;<  after=current-state  bind:mm  get-state
+  =/  reply-run  (response caz-run)
+  =/  res  (need (get:j reply-run 'result'))
+  ;<  ~  bind:mm  (ex-equal !>((get:j res 'running')) !>(`[%b &]))
+  ;<  ~  bind:mm  (ex-equal !>(buffered.dreaming.maintenance.knowledge.after) !>(~))
+  ;<  ~  bind:mm  (ex-equal !>((~(has by jobs.knowledge.after) 0)) !>(&))
+  (ex-equal !>(?=(^ wake.knowledge.after)) !>(&))
 ::
 ::  An administrative call through the head's tool dispatch: conversation
 ::  .sid makes call .call-id with the parameters +exercise uses, and the
