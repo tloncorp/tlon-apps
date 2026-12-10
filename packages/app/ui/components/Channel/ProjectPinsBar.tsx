@@ -14,6 +14,7 @@ import {
   supportsLiquidGlass,
 } from '../GlassSurface';
 import { HoldMenu } from '../HoldMenu';
+import { composerPinsGap } from '../conversationInsets';
 import { floatingChromeMetrics as metrics } from '../conversationScrollChrome';
 
 /** What a channel needs to know about its workspace. */
@@ -197,6 +198,7 @@ const styles = StyleSheet.create({
         ? getTokenValue('$xl', 'space')
         : metrics.rowPaddingHorizontal,
     paddingTop: metrics.rowPaddingVertical,
+    paddingBottom: composerPinsGap,
   },
   row: {
     flexDirection: 'row',

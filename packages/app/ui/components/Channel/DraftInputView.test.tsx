@@ -288,24 +288,24 @@ describe.each(['ios', 'android'] as const)('%s', (platform) => {
     });
     const padding = () =>
       findComposer().findByType('View' as never).props.paddingBottom;
-    expect(padding()).toBe(92);
+    expect(padding()).toBe(87);
     expectKeyboardClearance(0);
     emit('onStart', 300);
     expectKeyboardClearance(0);
     emit('onMove', 150);
-    expectKeyboardClearance(104);
+    expectKeyboardClearance(106.5);
     emit('onEnd', 300);
-    expectKeyboardClearance(208);
+    expectKeyboardClearance(213);
     act(() => layout.setFloating(true));
     expect(composerStyle().position).toBe('absolute');
-    expect(padding()).toBe(92);
-    expectKeyboardClearance(208);
+    expect(padding()).toBe(87);
+    expectKeyboardClearance(213);
     emit('onInteractive', 150);
-    expectKeyboardClearance(104);
+    expectKeyboardClearance(106.5);
     emit('onEnd', 0);
     expectKeyboardClearance(0);
     act(() => layout.setFloating(false));
-    expect(padding()).toBe(92);
+    expect(padding()).toBe(87);
   });
 
   describe.each([
@@ -416,7 +416,7 @@ describe('floating composer bottom clearance', () => {
   });
 
   it('clears the tab bar and its gap when one does', () => {
-    expect(paddingBottomFor(84)).toBe(92);
+    expect(paddingBottomFor(84)).toBe(87);
   });
 
   it('keeps its padding while the keyboard is open', () => {
@@ -424,7 +424,7 @@ describe('floating composer bottom clearance', () => {
     // keyboard visibility — doing so jumps the composer mid-animation.
     keyboard.visible = true;
     try {
-      expect(paddingBottomFor(84)).toBe(92);
+      expect(paddingBottomFor(84)).toBe(87);
     } finally {
       keyboard.visible = false;
     }
@@ -445,8 +445,8 @@ describe('floating composer bottom clearance', () => {
         .props.onLayout({ nativeEvent: { layout: { height: 140 } } });
     });
 
-    // 92pt of padding, of which the 34pt home indicator still counts.
-    expect(composer.reports.at(-1)).toEqual([140, 58]);
+    // 87pt of padding, of which the 34pt home indicator still counts.
+    expect(composer.reports.at(-1)).toEqual([140, 53]);
   });
 
   it('does not stack the safe area on top of the clearance', () => {
