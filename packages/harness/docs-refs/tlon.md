@@ -1140,7 +1140,8 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
 
 `/owner-listen <nest|all> [on|off]` reads and sets
 [owner-listen](#authority-and-conversation-scope): the switch, with `all`, or
-one channel's mute, with its nest written as `chat/~host/name`. The target
+the owner's choice for one channel, with its nest written as
+`chat/~host/name`. The target
 always comes first and the action second, one space apart; this is not
 OpenClaw's grammar, whose `/owner-listen on all`, `list` and `status` forms it
 does not read. `all`, `on` and `off` are read in any case. It is read and
@@ -1159,23 +1160,28 @@ command, and a quoted, code or formatted one is the speaker's words, as any
 such post is.
 
 - `/owner-listen all` changes nothing and replies `Global owner-listen: on.`
-  or `off.`, then, when channels are muted, `Off in:` and one
-  `• <nest>` line each, sorted.
+  or `off.`, then the owner's choices only: `Off in:` and one `• <nest>`
+  line for each channel chosen off, then `On in:` and one line for each
+  channel chosen on, each sorted. A section with no channel is left out; a
+  channel without a choice, which follows its host, is not listed.
 - `/owner-listen all on` and `all off` set the switch and reply `Global
   owner-listen is now on.` or `off.`
-- `/owner-listen <nest> off` mutes the channel and replies `Owner-listen is
-  off in <nest>.`, whatever the switch.
-- `/owner-listen <nest> on` unmutes the channel and replies `Owner-listen is
-  on in <nest>.` While the switch is off it changes nothing and replies
-  `Owner-listen is off for all channels. Send /owner-listen all on first.`
-- `/owner-listen <nest>` changes nothing and replies from the switch and the
-  muted list alone, for any nest, joined or not: `Owner-listen is off for all
-  channels.` while the switch is off, and otherwise `Owner-listen is off in
-  <nest>.` when the nest is muted and `Owner-listen is on in <nest>.` when it
-  is not.
+- `/owner-listen <nest> off` stores the choice of off for the channel,
+  whoever hosts it, and replies `Owner-listen is off in <nest>.`, whatever
+  the switch.
+- `/owner-listen <nest> on` stores the choice of on for the channel, whoever
+  hosts it, and replies `Owner-listen is on in <nest>.` While the switch is
+  off it changes nothing and replies `Owner-listen is off for all channels.
+  Send /owner-listen all on first.`
+- `/owner-listen <nest>` changes nothing and replies with whether owner-listen
+  is on there, for any nest, joined or not: `Owner-listen is off for all
+  channels.` while the switch is off, and otherwise `Owner-listen is on in
+  <nest>.` or `Owner-listen is off in <nest>.`, by the owner's choice or,
+  without one, by the host, so a channel another ship hosts with no choice
+  is off.
 - The bare command, `dm` and any other text after the command get `Usage:
   /owner-listen <channel-nest|all> [on|off]`.
-- A change is a settings save of the switch or the muted list, with the same
+- A change is a settings save of the switch or the owner's choices, with the same
   cutoffs and cancellation; setting the value already set is answered as a
   change. A nest in a reply is plain text, as the command reads it back. It
   records nothing in the activity feed, as a settings save does not.
@@ -2387,8 +2393,9 @@ ship's work cancelled in that place only; a full queue in the owner's DM and
 a full adapter queue not holding it back; a channel open to everyone; a ship
 with access everywhere, one with no grant there or anywhere, and no ship or
 place; the command from ships that are not the owner; and a revoked ship's
-new request. For `/owner-listen` it covers the switch read and set,
-channels muted, listed and unmuted whoever hosts them, a channel turned on
+new request. For `/owner-listen` it covers the switch read and set, a
+channel's state by its host without a choice, choices of off and on stored
+and listed whoever hosts the channel, a channel turned on
 while the switch is off, text outside its grammar, and the command from
 ships that are not the owner, and a channel's heard `/owner-listen` getting
 the pointer to the DM while an unheard one gets nothing and a quoted one is
@@ -2400,7 +2407,7 @@ its grammar, each reply, and that a reply naming a nest holds no mention.
 `tests-js/tlon-owner-listen-command-conformance.mjs` checks on the same three
 ships that the owner's unmentioned post in a channel is not heard
 after `/owner-listen all off` and is after `all on`, and that `<nest> off`
-mutes that channel while another still hears it, and that
+turns owner-listen off in that channel while another still hears it, and that
 the owner's mentioned `/owner-listen all off` in the channel gets the pointer
 there and nothing else before the answer to its next mention, changes
 nothing and starts no turn.
