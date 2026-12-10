@@ -152,7 +152,9 @@ const extractNestedRouteDesktop = (state: any) => {
 
   if (
     nestedRoute &&
-    (nestedRoute.name === 'Home' || nestedRoute.name === 'Messages')
+    (nestedRoute.name === 'BotChat' ||
+      nestedRoute.name === 'Home' ||
+      nestedRoute.name === 'Messages')
   ) {
     return nestedRoute.state?.routes[nestedRoute.state?.index || 0] || null;
   }

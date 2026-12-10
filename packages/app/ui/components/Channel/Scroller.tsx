@@ -128,6 +128,7 @@ const Scroller = forwardRef(
       onOpenContextLens,
       contextLensSelectedPostId,
       contentInsets = { top: 0, bottom: 0 },
+      contentMaxWidth,
       onReadyToDisplay,
     }: {
       anchor?: ScrollAnchor | null;
@@ -173,6 +174,7 @@ const Scroller = forwardRef(
       onOpenContextLens?: (post: db.Post) => void;
       contextLensSelectedPostId?: string | null;
       contentInsets?: ConversationContentInsets;
+      contentMaxWidth?: number;
       /** Called each time the list has positioned its posts and shows them. */
       onReadyToDisplay?: () => void;
     },
@@ -480,12 +482,20 @@ const Scroller = forwardRef(
         : getTokens().space.m.val;
     const contentContainerStyle = useStyle(
       useMemo(() => {
+        const constrainedWidth = contentMaxWidth
+          ? ({
+              width: '100%',
+              maxWidth: contentMaxWidth,
+              alignSelf: 'center',
+            } as const)
+          : undefined;
         if (!visiblePosts?.length) {
           if (
             collectionLayoutType === 'comfy-list-top-to-bottom' ||
             collectionLayoutType === 'grid'
           ) {
             return {
+              ...constrainedWidth,
               flexGrow: 1,
               paddingTop: rootVerticalPadding + contentInsets.top,
               paddingBottom:
@@ -502,11 +512,13 @@ const Scroller = forwardRef(
           // rests in place at offset 0 with no scroll range to drift into.
           if (listOwnsComposerInset && listFrameHeight != null) {
             return {
+              ...constrainedWidth,
               minHeight: Math.max(0, listFrameHeight - contentInsets.bottom),
               paddingTop: contentInsets.top,
             };
           }
           return {
+            ...constrainedWidth,
             flexGrow: 1,
             paddingTop: contentInsets.top,
             paddingBottom: scrollContentBottomInset,
@@ -516,6 +528,7 @@ const Scroller = forwardRef(
         switch (collectionLayoutType) {
           case 'compact-list-bottom-to-top': {
             return {
+              ...constrainedWidth,
               paddingHorizontal: '$m',
               paddingTop: contentInsets.top,
               paddingBottom: scrollContentBottomInset,
@@ -524,6 +537,7 @@ const Scroller = forwardRef(
 
           case 'comfy-list-top-to-bottom': {
             return {
+              ...constrainedWidth,
               paddingHorizontal: '$m',
               gap: '$l',
               paddingTop: rootVerticalPadding + contentInsets.top,
@@ -536,6 +550,7 @@ const Scroller = forwardRef(
 
           case 'grid': {
             return {
+              ...constrainedWidth,
               paddingHorizontal: '$m',
               gap: '$l',
               paddingTop: rootVerticalPadding + contentInsets.top,
@@ -552,6 +567,7 @@ const Scroller = forwardRef(
         collectionLayoutType,
         contentInsets.bottom,
         contentInsets.top,
+        contentMaxWidth,
         listFrameHeight,
         listOwnsComposerInset,
         rootVerticalPadding,
@@ -792,19 +808,27 @@ const Scroller = forwardRef(
           <View
             position="absolute"
             bottom={scrollButtonBottom}
-            left={Platform.OS === 'web' ? undefined : 0}
-            right={Platform.OS === 'web' ? '$l' : 0}
-            alignItems={Platform.OS === 'web' ? undefined : 'center'}
-            pointerEvents={showScrollButton ? 'box-none' : 'none'}
+            left={0}
+            right={0}
+            alignItems="center"
+            pointerEvents="box-none"
             zIndex={1000}
           >
-            <Animated.View style={keyboardLiftStyle}>
-              <ConversationScrollToBottomButton
-                loading={Boolean(isLoading && hasPressedGoToBottom)}
-                onPress={pressedGoToBottom}
-                visible={showScrollButton}
-              />
-            </Animated.View>
+            <View
+              width="100%"
+              maxWidth={Platform.OS === 'web' ? contentMaxWidth : undefined}
+              alignItems={Platform.OS === 'web' ? 'flex-end' : 'center'}
+              paddingRight={Platform.OS === 'web' ? '$l' : 0}
+              pointerEvents={showScrollButton ? 'box-none' : 'none'}
+            >
+              <Animated.View style={keyboardLiftStyle}>
+                <ConversationScrollToBottomButton
+                  loading={Boolean(isLoading && hasPressedGoToBottom)}
+                  onPress={pressedGoToBottom}
+                  visible={showScrollButton}
+                />
+              </Animated.View>
+            </View>
           </View>
         )}
         {showsDiagnosticsTimecode ? <ScrollDiagnosticsTimecode /> : null}
