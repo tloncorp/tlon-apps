@@ -8,7 +8,7 @@ import {
   makePrettyTime,
 } from '@tloncorp/shared/logic';
 
-import { getPostRowPlacement } from '../postRowPlacement';
+import { getHeldBackPost, getPostRowPlacement } from '../postRowPlacement';
 
 /**
  * A run of text with one style. Optional fields are left out rather than set
@@ -51,6 +51,8 @@ export type BuildMessageRowsOptions = {
   firstUnreadId?: string | null;
   unreadCount?: number | null;
   anchorPostId?: string | null;
+  /** Older posts remain to load, so the oldest given is held back. */
+  hasOlderPosts?: boolean;
   showDividers?: boolean;
   resolveName: (contactId: string, contact?: db.Contact | null) => string;
 };
@@ -64,12 +66,20 @@ export function buildNativeMessageRows(
     firstUnreadId,
     unreadCount,
     anchorPostId,
+    hasOlderPosts = false,
     showDividers = true,
     resolveName,
   }: BuildMessageRowsOptions
 ): NativeMessageRow[] {
-  return posts.map((post, index) => {
-    const previous = index > 0 ? posts[index - 1] : null;
+  const heldBack = getHeldBackPost({
+    posts,
+    hasOlderPosts,
+    anchorPostId,
+    firstUnreadId,
+  });
+  const shown = heldBack ? posts.slice(1) : posts;
+  return shown.map((post, index) => {
+    const previous = index > 0 ? shown[index - 1] : heldBack;
     const placement = getPostRowPlacement({
       post,
       previous,

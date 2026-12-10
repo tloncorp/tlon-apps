@@ -22,6 +22,37 @@ const text = (value: string) => ({ inline: [value] });
 const resolveName = (id: string) => id.toUpperCase();
 
 describe('buildNativeMessageRows', () => {
+  it('holds back the oldest post so shown rows do not change when its page lands', () => {
+    const page = [
+      post('2', '~zod', DAY + 1000, [text('b')]),
+      post('3', '~zod', DAY + 2000, [text('c')]),
+      post('4', '~bus', DAY + 3000, [text('d')]),
+    ];
+    const before = buildNativeMessageRows(page, {
+      resolveName,
+      hasOlderPosts: true,
+    });
+    const after = buildNativeMessageRows(
+      [post('1', '~zod', DAY, [text('a')]), ...page],
+      { resolveName, hasOlderPosts: true }
+    );
+    expect(before.map((row) => row.key)).toEqual(['3', '4']);
+    expect(before[0].author).toBeNull();
+    expect(after.map((row) => row.key)).toEqual(['2', '3', '4']);
+    expect(after.slice(1)).toEqual(before);
+  });
+
+  it('shows the oldest post when it is the one the conversation opens on', () => {
+    const rows = buildNativeMessageRows(
+      [
+        post('1', '~zod', DAY, [text('a')]),
+        post('2', '~zod', DAY + 1000, [text('b')]),
+      ],
+      { resolveName, hasOlderPosts: true, anchorPostId: '1' }
+    );
+    expect(rows.map((row) => row.key)).toEqual(['1', '2']);
+  });
+
   it('names the author once per run and starts a block on a new author', () => {
     const rows = buildNativeMessageRows(
       [

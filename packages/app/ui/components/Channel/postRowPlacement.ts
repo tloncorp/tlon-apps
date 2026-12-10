@@ -56,3 +56,33 @@ export function getPostRowPlacement({
     hasContentBefore;
   return { isFirstPostOfDay, isFirstPostOfBlock, isFirstUnread, showAuthor };
 }
+
+/**
+ * A message's date line, author heading and spacing depend on the message
+ * before it. The oldest loaded one has nothing to compare with, so it shows
+ * all of them, then drops what it does not need once the page before it
+ * arrives: a row on screen changing height. So while a conversation has older
+ * history to load, its oldest loaded message is kept back as the one the next
+ * message is compared with, and is shown when its own page arrives. The post a
+ * conversation opens on is never kept back.
+ */
+export function getHeldBackPost({
+  posts,
+  hasOlderPosts,
+  anchorPostId,
+  firstUnreadId,
+}: {
+  posts: db.Post[] | null | undefined;
+  hasOlderPosts: boolean | undefined;
+  anchorPostId?: string | null;
+  firstUnreadId?: string | null;
+}): db.Post | null {
+  const oldest = posts?.[0];
+  return hasOlderPosts &&
+    oldest &&
+    posts.length > 1 &&
+    oldest.id !== anchorPostId &&
+    oldest.id !== firstUnreadId
+    ? oldest
+    : null;
+}

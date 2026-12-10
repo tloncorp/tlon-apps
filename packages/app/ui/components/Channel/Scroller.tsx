@@ -59,7 +59,7 @@ import { EmojiPickerSheet } from '../Emoji';
 import { supportsLiquidGlass } from '../GlassSurface';
 import { ConversationScrollToBottomButton } from '../conversationScrollChrome';
 import { ChannelDivider } from './ChannelDivider';
-import { getPostRowPlacement } from './postRowPlacement';
+import { getHeldBackPost, getPostRowPlacement } from './postRowPlacement';
 import {
   useConversationComposerLayout,
   useConversationKeyboardLiftStyle,
@@ -304,23 +304,15 @@ const Scroller = forwardRef(
       [channel.id, currentUserId, group?.hostUserId, posts]
     );
 
-    // A message's date line, author heading and spacing depend on the message
-    // before it. The oldest loaded one has nothing to compare with, so it
-    // shows all of them, then drops what it does not need once the page
-    // before it arrives: a row on screen changing height. So while a native
-    // conversation has older history to load, its oldest loaded message is
-    // kept back as the one the next message is compared with, and is shown
-    // when its own page arrives.
-    const oldestLoadedPost = visiblePosts?.[0];
     const heldBackPost =
       Platform.OS !== 'web' &&
-      usesConversationPostList({ collectionLayoutType }) &&
-      hasOlderPosts &&
-      oldestLoadedPost &&
-      visiblePosts.length > 1 &&
-      oldestLoadedPost.id !== anchor?.postId &&
-      oldestLoadedPost.id !== firstUnreadId
-        ? oldestLoadedPost
+      usesConversationPostList({ collectionLayoutType })
+        ? getHeldBackPost({
+            posts: visiblePosts,
+            hasOlderPosts,
+            anchorPostId: anchor?.postId,
+            firstUnreadId,
+          })
         : null;
     const shownPosts = useMemo(
       () => (heldBackPost ? visiblePosts?.slice(1) : visiblePosts),

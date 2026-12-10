@@ -142,6 +142,12 @@ type BenchOptions = {
   onResult: (result: BenchResult) => void;
 };
 
+function numberOfPost(post: db.Post | undefined) {
+  return Math.round(
+    ((post?.sentAt ?? BASE_TIME) - BASE_TIME) / POST_INTERVAL_MS
+  );
+}
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
@@ -186,6 +192,7 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
         firstUnreadId,
         unreadCount,
         anchorPostId: anchorKey,
+        hasOlderPosts: numberOfPost(posts[0]) > OLDEST_POST,
         resolveName: (contactId, contact) =>
           resolveContactNameProps({
             contact: contact ?? contactsById.get(contactId),
@@ -210,10 +217,7 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
   );
 
   const loadOlder = useCallback(() => {
-    const oldest = Math.round(
-      ((postsRef.current[0]?.sentAt ?? BASE_TIME) - BASE_TIME) /
-        POST_INTERVAL_MS
-    );
+    const oldest = numberOfPost(postsRef.current[0]);
     if (loadingOlder.current || oldest <= OLDEST_POST) return;
     loadingOlder.current = true;
     setTimeout(() => {
@@ -358,7 +362,7 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
           />
         </ScrollView>
         <Text style={styles.report} numberOfLines={3} testID="LayoutReport">
-          {`rows ${posts.length} · shifts ${shifts}\n`}
+          {`rows ${rows.length} · shifts ${shifts}\n`}
           {reports
             .slice(0, 2)
             .map(
