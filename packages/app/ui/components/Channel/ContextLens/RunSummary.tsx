@@ -1,27 +1,24 @@
 import { Pressable } from '@tloncorp/ui';
 import { useState } from 'react';
-import { SizableText, View, XStack, YStack } from 'tamagui';
+import { SizableText, XStack, YStack } from 'tamagui';
 
 import {
-  TONE_COLORS,
   canRetryLens,
   formatWallTime,
-  runMetrics,
+  runSummaryMetrics,
   statusLabel,
   statusTone,
 } from './format';
-import { Metric } from './primitives';
+import { Metric, ToneDot } from './primitives';
 import { type ContextLens } from './types';
 
 const RETRY_COOLDOWN_MS = 5000;
 
 export function RunSummary({
   lens,
-  phase,
   onRetry,
 }: {
   lens: ContextLens;
-  phase?: string;
   onRetry?: () => Promise<void> | void;
 }) {
   const [retrying, setRetrying] = useState(false);
@@ -45,13 +42,8 @@ export function RunSummary({
     >
       <XStack alignItems="center" justifyContent="space-between">
         <XStack alignItems="center" gap="$s">
-          <View
-            width={9}
-            height={9}
-            borderRadius={999}
-            backgroundColor={TONE_COLORS[statusTone(lens.status)]}
-          />
-          <SizableText size="$l" color="$primaryText">
+          <ToneDot tone={statusTone(lens.status)} size={9} />
+          <SizableText size="$l" color="$primaryText" fontWeight="500">
             {statusLabel(lens.status)}
           </SizableText>
           {showRetry ? (
@@ -74,10 +66,23 @@ export function RunSummary({
             </Pressable>
           ) : null}
         </XStack>
-        <SizableText size="$s" color="$secondaryText">
-          {phase ?? formatWallTime(lens.updatedAt)}
+        <SizableText size="$s" color="$tertiaryText">
+          {formatWallTime(lens.updatedAt ?? lens.createdAt)}
         </SizableText>
       </XStack>
+
+      {lens.triggerDetails?.preview ? (
+        <YStack gap="$2xs">
+          <SizableText size="$s" color="$tertiaryText">
+            {lens.triggerDetails.authorShip
+              ? `From ${lens.triggerDetails.authorShip}`
+              : 'Trigger'}
+          </SizableText>
+          <SizableText size="$m" color="$primaryText" numberOfLines={3}>
+            {lens.triggerDetails.preview}
+          </SizableText>
+        </YStack>
+      ) : null}
 
       <RunMetrics lens={lens} />
 
@@ -90,11 +95,11 @@ export function RunSummary({
   );
 }
 
-/** What a run took in and did: context, tools, writes, model, runtime. */
+/** The facts that identify a run: model, duration, tools, context. */
 export function RunMetrics({ lens }: { lens: ContextLens }) {
   return (
-    <YStack gap="$s">
-      {runMetrics(lens).map((metric) => (
+    <YStack gap="$xs">
+      {runSummaryMetrics(lens).map((metric) => (
         <Metric key={metric.label} label={metric.label} value={metric.value} />
       ))}
     </YStack>

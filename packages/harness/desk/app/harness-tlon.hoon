@@ -5546,7 +5546,7 @@
         /(scot %p our.bowl)/harness/(scot %da now.bowl)/run/[sid]/(scot %uv id)/noun
       ==
     ?~  base  engine
-    =/  payload  (payload:lens-codec u.base to.u.lane observation now.bowl)
+    =/  payload  (payload:lens-codec our.bowl u.base to.u.lane observation now.bowl)
     ::  A silent run, or a failure on a message the bot may leave
     ::  unanswered, has no publication to wait for.
     =/  final=?
