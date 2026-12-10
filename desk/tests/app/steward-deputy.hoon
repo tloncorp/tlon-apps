@@ -115,16 +115,16 @@
   ~[(ex-poke run-wire [~dev dap] mark vase)]
 ::  why the owner's steward refuses a command before any agent is poked
 ::
-++  foreign  ^-  tang  ~['this ship does not host that group']
-++  missing  ^-  tang  ~['this ship has no such group']
+++  foreign  ^-  tang  ~['~dev does not host that group']
+++  missing  ^-  tang  ~['~dev has no such group']
 ::  a ship that is not a trusted bot is told so, on a wire of its own
 ::
-++  ex-denial
+++  ex-denial  (ex-denied peer '~dev does not trust ~bus as its bot')
+++  ex-denied
+  |=  [who=ship reason=@t]
   ^-  (list $-(card tang))
-  :~  %^  ex-poke  /deputy/denial  [peer %steward]
-      :-  %steward-deputy-response-1
-      !>  ^-  response:v1:d
-      [cid %refused ~['this ship does not trust the sender as its bot']]
+  :~  %^  ex-poke  /deputy/denial  [who %steward]
+      [%steward-deputy-response-1 !>(`response:v1:d`[cid %refused ~[reason]])]
   ==
 ::  the bot is sent the answer to its command
 ::
@@ -571,4 +571,21 @@
     ==
   ;<  caz=(list card)  bind:m  (do-response %done ~)
   (ex-cards caz (ex-answer %done ~))
+::  a ship owned by another is not its own bot, and has nobody to answer
+::
+++  test-deputy-local-command-on-a-ship-with-another-owner-is-not-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  ;<  caz=(list card)  bind:m  (do-command read)
+  (ex-cards caz (ex-denied ~dev '~dev does not trust ~dev as its bot'))
+::
+++  test-deputy-local-command-on-a-ship-with-no-owner-is-not-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  caz=(list card)  bind:m  (do-command read)
+  (ex-cards caz (ex-denied ~dev '~dev does not trust ~dev as its bot'))
 --

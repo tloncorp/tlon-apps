@@ -1610,7 +1610,9 @@
   ::  +de-poke-command: run a trusted bot's command as this ship
   ::
   ::    only a ship in the trusted-bots set is obeyed, or this ship when
-  ::    it is its own bot. a command this ship will not run is acked and
+  ::    it is its own bot: its own owner. a local poke on a ship owned by
+  ::    another would otherwise run, with nobody to take the answer. a
+  ::    command this ship will not run is acked and
   ::    answered %refused, which tells the bot it was understood and turned
   ::    down, where a nack says only that it was not taken. one that took
   ::    longer than +de-shelf to arrive is answered %expired: ames holds a
@@ -1621,7 +1623,9 @@
   ++  de-poke-command
     |=  [=id:v1:sd sent=@da =command:v1:sd]
     ^+  cor
-    ?.  |(=(src.bowl our.bowl) (~(has in bots.state) src.bowl))
+    ?.  ?|  (~(has in bots.state) src.bowl)
+            &(=(src.bowl our.bowl) =(`our.bowl owner.state))
+        ==
       =.  cor
         %:  de-tell  %info  'Command Denied'
             ~['refusing a command from a ship that is not a trusted bot']
@@ -1634,7 +1638,12 @@
           %agent  [src.bowl %steward]
           %poke  %steward-deputy-response-1
           !>  ^-  response:v1:sd
-          [id %refused ~['this ship does not trust the sender as its bot']]
+          :+  id  %refused
+          :_  ~
+          %+  rap  3
+          :~  (scot %p our.bowl)  ' does not trust '
+              (scot %p src.bowl)  ' as its bot'
+          ==
       ==
     ?:  (gth now.bowl (add sent de-shelf))
       (de-answer src.bowl id %expired ~)
@@ -1730,13 +1739,14 @@
         %create-bucket    `group.command
       ==
     ?~  group  ~
-    ?.  =(p.u.group our.bowl)  `'this ship does not host that group'
+    =/  who=@t  (scot %p our.bowl)
+    ?.  =(p.u.group our.bowl)  `(cat 3 who ' does not host that group')
     =/  base=path  /(scot %p our.bowl)/groups/(scot %da now.bowl)
     ?:  ?&  .^(? %gu (weld base /$))
             .^(? %gu (weld base /groups/(scot %p p.u.group)/[q.u.group]))
         ==
       ~
-    `'this ship has no such group'
+    `(cat 3 who ' has no such group')
   ::  +de-handle-run-sign: the local agent's ack is the command's answer
   ::
   ++  de-handle-run-sign
