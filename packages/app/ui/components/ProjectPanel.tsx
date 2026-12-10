@@ -419,6 +419,22 @@ export function ProjectPanel({
           </Pressable>
         ) : null}
       </XStack>
+      {canEditInstructions || showContextLens ? (
+        <BotRow
+          botId={botId}
+          subtitle={
+            canEditInstructions ? `Instructions for ${title}` : 'Context lens'
+          }
+          onPress={
+            canEditInstructions ? onPressInstructions : onPressContextLens
+          }
+          onPressContextLens={
+            canEditInstructions && showContextLens
+              ? onPressContextLens
+              : undefined
+          }
+        />
+      ) : null}
       {group.joinStatus === 'joining' ? (
         <YStack flex={1} justifyContent="center" alignItems="center">
           <LoadingSpinner />
@@ -428,8 +444,7 @@ export function ProjectPanel({
           flex={1}
           contentContainerStyle={{
             flexGrow: 1,
-            paddingBottom:
-              canEditInstructions || showContextLens ? 8 : insets.bottom + 8,
+            paddingBottom: insets.bottom + 8,
           }}
         >
           <SystemNotices.ConnectedJoinRequestNotice
@@ -488,22 +503,6 @@ export function ProjectPanel({
           ) : null}
         </ScrollView>
       )}
-      {canEditInstructions || showContextLens ? (
-        <BotRow
-          botId={botId}
-          subtitle={
-            canEditInstructions ? `Instructions for ${title}` : 'Context lens'
-          }
-          onPress={
-            canEditInstructions ? onPressInstructions : onPressContextLens
-          }
-          onPressContextLens={
-            canEditInstructions && showContextLens
-              ? onPressContextLens
-              : undefined
-          }
-        />
-      ) : null}
     </YStack>
   );
 }
@@ -519,13 +518,11 @@ function BotRow({
   onPress: () => void;
   onPressContextLens?: () => void;
 }) {
-  const insets = useSafeAreaInsets();
   return (
     <YStack
-      borderTopWidth={1}
-      borderTopColor="$border"
-      paddingTop="$m"
-      paddingBottom={Math.max(insets.bottom - 4, 8)}
+      borderBottomWidth={1}
+      borderBottomColor="$border"
+      paddingBottom="$s"
     >
       <XStack alignItems="center" marginHorizontal={ROW_EDGE}>
         <Pressable
