@@ -349,15 +349,7 @@ export function ProjectPanel({
 
   return (
     <YStack flex={1} paddingTop={Math.max(insets.top, 16) + 8}>
-      {/* The workspace and its bot, together in one card. Outlined, not
-          filled: a gray fill is how the panel marks the open channel. */}
-      <YStack
-        marginHorizontal={ROW_EDGE}
-        marginBottom="$l"
-        borderWidth={1}
-        borderColor="$border"
-        borderRadius={CARD_RADIUS}
-      >
+      <YStack marginHorizontal={ROW_EDGE} marginBottom="$xl">
         <XStack
           paddingHorizontal="$l"
           paddingVertical="$l"
@@ -430,25 +422,18 @@ export function ProjectPanel({
           ) : null}
         </XStack>
         {canEditInstructions || showContextLens ? (
-          <>
-            <View height={1} marginHorizontal="$l" backgroundColor="$border" />
-            <BotRow
-              botId={botId}
-              subtitle={
-                canEditInstructions
-                  ? `Instructions for ${title}`
-                  : 'Context lens'
-              }
-              onPress={
-                canEditInstructions ? onPressInstructions : onPressContextLens
-              }
-              onPressContextLens={
-                canEditInstructions && showContextLens
-                  ? onPressContextLens
-                  : undefined
-              }
-            />
-          </>
+          <BotRow
+            botId={botId}
+            label={canEditInstructions ? 'instructions' : 'context lens'}
+            onPress={
+              canEditInstructions ? onPressInstructions : onPressContextLens
+            }
+            onPressContextLens={
+              canEditInstructions && showContextLens
+                ? onPressContextLens
+                : undefined
+            }
+          />
         ) : null}
       </YStack>
       {group.joinStatus === 'joining' ? (
@@ -515,86 +500,66 @@ export function ProjectPanel({
   );
 }
 
+/**
+ * The workspace's bot, under its name: its instructions, or its context lens
+ * for a member who can't edit them.
+ */
 function BotRow({
   botId,
-  subtitle,
+  label,
   onPress,
   onPressContextLens,
 }: {
   botId?: string;
-  subtitle: string;
+  label: string;
   onPress: () => void;
+  /** A second button, beside the instructions, where both apply. */
   onPressContextLens?: () => void;
 }) {
   return (
-    <YStack>
-      <XStack alignItems="center">
-        <Pressable
-          flex={1}
-          minWidth={0}
-          height={60}
-          paddingHorizontal="$l"
-          borderBottomLeftRadius={CARD_RADIUS}
-          borderBottomRightRadius={CARD_RADIUS}
-          flexDirection="row"
-          alignItems="center"
-          gap={10}
-          onPress={onPress}
-          accessibilityRole="button"
-          testID="ProjectPanelBot"
-        >
-          {/* As wide as the workspace's picture above, so the names line up. */}
+    <XStack alignItems="center">
+      <Pressable
+        flex={1}
+        minWidth={0}
+        height={44}
+        paddingHorizontal="$l"
+        flexDirection="row"
+        alignItems="center"
+        gap={10}
+        borderRadius={CARD_RADIUS}
+        onPress={onPress}
+        accessibilityRole="button"
+        testID="ProjectPanelBot"
+      >
+        {/* As wide as the workspace's picture above, so the names line up. */}
+        <View width={32} alignItems="center">
           {botId ? (
-            <ContactAvatar contactId={botId} size="$3xl" />
+            <ContactAvatar contactId={botId} size="$2xl" />
           ) : (
-            <View width={32} alignItems="center">
-              <Icon
-                type="SmushStar"
-                customSize={[24, 24]}
-                color="$primaryText"
-              />
-            </View>
+            <Icon type="SmushStar" customSize={[24, 24]} color="$primaryText" />
           )}
-          <YStack flex={1} minWidth={0}>
-            <Text
-              size="$label/l"
-              marginTop={0}
-              marginBottom={0}
-              lineHeight={21}
-              color="$primaryText"
-            >
-              {botId ? <BotName botId={botId} /> : 'Tlonbot'}
-            </Text>
-            <Text
-              size="$label/s"
-              marginTop={0}
-              marginBottom={0}
-              fontSize={13}
-              color="$tertiaryText"
-              numberOfLines={1}
-            >
-              {subtitle}
-            </Text>
-          </YStack>
-          {onPressContextLens ? null : <RowChevron />}
+        </View>
+        <Text size="$label/l" color="$primaryText" flex={1} numberOfLines={1}>
+          {botId ? <BotName botId={botId} /> : 'Tlonbot'} {label}
+        </Text>
+        {onPressContextLens ? null : <RowChevron />}
+      </Pressable>
+      {onPressContextLens ? (
+        <Pressable
+          padding={ROW_EDGE}
+          onPress={onPressContextLens}
+          accessibilityRole="button"
+          accessibilityLabel="Context lens"
+          testID="ProjectPanelContextLens"
+        >
+          <Icon
+            type="RightSidebar"
+            customSize={[20, 20]}
+            color="$secondaryText"
+          />
         </Pressable>
-        {onPressContextLens ? (
-          <Pressable
-            padding={ROW_EDGE}
-            onPress={onPressContextLens}
-            accessibilityRole="button"
-            accessibilityLabel="Context lens"
-            testID="ProjectPanelContextLens"
-          >
-            <Icon
-              type="RightSidebar"
-              customSize={[20, 20]}
-              color="$secondaryText"
-            />
-          </Pressable>
-        ) : null}
-      </XStack>
-    </YStack>
+      ) : null}
+    </XStack>
   );
 }
 
