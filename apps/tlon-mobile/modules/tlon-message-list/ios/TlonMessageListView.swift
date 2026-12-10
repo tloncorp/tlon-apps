@@ -1,0 +1,414 @@
+import ExpoModulesCore
+import UIKit
+
+/// A conversation list drawn natively. It keeps the reader's place itself:
+/// every change to the rows, the insets or the keyboard is applied together
+/// with the scroll offset that holds the same message at the same spot on
+/// screen, in one pass on the main thread, so nothing on screen moves unless
+/// the reader moves it.
+final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollectionViewDelegate {
+    let onStartReached = EventDispatcher()
+    let onEndReached = EventDispatcher()
+    let onVisibleRowsChange = EventDispatcher()
+    let onPressRow = EventDispatcher()
+    let onLayoutReport = EventDispatcher()
+
+    var theme = MessageListTheme() {
+        didSet { themeChanged = true }
+    }
+
+    var topInset: CGFloat = 0
+    var bottomInset: CGFloat = 0
+    var initialAnchor: MessageListAnchor?
+
+    private let layout = MessageListLayout()
+    private let collectionView: UICollectionView
+    private let measurer = MessageRowMeasurer()
+
+    private var rows: [MessageRow] = []
+    private var indexByKey: [String: Int] = [:]
+    private var layouts: [MessageRowLayout] = []
+    private var pendingRows: [MessageRow]?
+    private var decodeMs: Double = 0
+    private var themeChanged = false
+    private var themeGeneration = 0
+    private var measuredWidth: CGFloat = -1
+    private var hasPlaced = false
+    /// The anchor the list last opened on, and whether the reader has not yet
+    /// moved it since. Until they do, a resize puts that post back in place.
+    private var placedAnchor: MessageListAnchor?
+    private var isOpening = false
+    private var keyboardOverlap: CGFloat = 0
+    private var lastVisible: [String: Any]?
+    private var isUpdating = false
+    private var startReachedRowCount = -1
+    private var endReachedRowCount = -1
+
+    private enum Anchor {
+        case end
+        /// Rows on screen with their distance from the top of the scroll view.
+        /// The first that survives a change is held in place.
+        case rows([(key: String, top: CGFloat)])
+    }
+
+    required init(appContext: AppContext? = nil) {
+        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        super.init(appContext: appContext)
+        collectionView.contentInsetAdjustmentBehavior = .never
+        collectionView.alwaysBounceVertical = true
+        collectionView.keyboardDismissMode = .interactive
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.register(MessageListCell.self, forCellWithReuseIdentifier: MessageListCell.reuseIdentifier)
+        // Hidden until it has been placed where it opens.
+        collectionView.alpha = 0
+        addSubview(collectionView)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(keyboardWillChangeFrame(_:)),
+            name: UIResponder.keyboardWillChangeFrameNotification,
+            object: nil
+        )
+    }
+
+    // MARK: - Props
+
+    func setRowsJson(_ json: String) {
+        let start = CACurrentMediaTime()
+        defer { decodeMs = (CACurrentMediaTime() - start) * 1000 }
+        do {
+            pendingRows = try JSONDecoder().decode([MessageRow].self, from: Data(json.utf8))
+        } catch {
+            log.error("TlonMessageList: could not decode rows: \(error)")
+        }
+    }
+
+    func commitProps() {
+        let newRows = pendingRows
+        pendingRows = nil
+        update(reason: newRows != nil ? "rows" : "props") {
+            if themeChanged {
+                themeChanged = false
+                themeGeneration += 1
+                measurer.theme = theme
+                collectionView.backgroundColor = theme.background
+                backgroundColor = theme.background
+                measuredWidth = -1
+            }
+            if let newRows {
+                // A set of rows with nothing in common with the last is another
+                // conversation: open it afresh rather than hold the old place.
+                let isNewConversation = !rows.isEmpty && !newRows.isEmpty
+                    && !newRows.contains { indexByKey[$0.key] != nil }
+                rows = newRows
+                if isNewConversation {
+                    resetPlacement()
+                }
+            }
+            if hasPlaced, let initialAnchor, initialAnchor != placedAnchor {
+                resetPlacement()
+            }
+        }
+    }
+
+    private func resetPlacement() {
+        hasPlaced = false
+        isOpening = false
+        collectionView.alpha = 0
+        startReachedRowCount = -1
+        endReachedRowCount = -1
+        lastVisible = nil
+    }
+
+    // MARK: - Layout
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard collectionView.frame != bounds else { return }
+        update(reason: "resize") {
+            collectionView.frame = bounds
+        }
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        update(reason: "safeArea") {}
+    }
+
+    /// Applies a change and puts back the reader's place in the same pass.
+    private func update(reason: String, _ change: () -> Void) {
+        let start = CACurrentMediaTime()
+        let wasDecelerating = collectionView.isDecelerating
+        let anchor = hasPlaced ? captureAnchor() : nil
+        isUpdating = true
+        defer { isUpdating = false }
+        change()
+        guard bounds.width > 0 else { return }
+
+        let width = bounds.width
+        var timings: [String: Double] = [:]
+        if width != measuredWidth || layouts.count != rows.count || reason == "rows" {
+            measuredWidth = width
+            var mark = CACurrentMediaTime()
+            indexByKey = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($1.key, $0) })
+            let missesBefore = measurer.misses
+            layouts = rows.map { measurer.layout(for: $0, width: width) }
+            measurer.retainOnly(Set(indexByKey.keys))
+            timings["measureMs"] = (CACurrentMediaTime() - mark) * 1000
+            timings["measured"] = Double(measurer.misses - missesBefore)
+            mark = CACurrentMediaTime()
+            layout.setHeights(layouts.map(\.height))
+            collectionView.reloadData()
+            timings["reloadMs"] = (CACurrentMediaTime() - mark) * 1000
+        }
+        let layoutStart = CACurrentMediaTime()
+        applyInsets()
+        layout.invalidateLayout()
+        collectionView.layoutIfNeeded()
+        timings["layoutMs"] = (CACurrentMediaTime() - layoutStart) * 1000
+
+        var shift: CGFloat?
+        var anchorKey: String?
+        if hasPlaced, isOpening, reason != "rows",
+           let placedAnchor, let index = indexByKey[placedAnchor.key]
+        {
+            setOffsetY(offset(toShow: index, centered: placedAnchor.centered))
+            (anchorKey, shift) = (placedAnchor.key, 0)
+        } else if hasPlaced {
+            (anchorKey, shift) = restore(anchor)
+        } else {
+            placeInitially()
+        }
+        timings["decodeMs"] = reason == "rows" ? decodeMs : 0
+        timings["deceleratingBefore"] = wasDecelerating ? 1 : 0
+        timings["deceleratingAfter"] = collectionView.isDecelerating ? 1 : 0
+        report(reason: reason, anchorKey: anchorKey, shift: shift, start: start, extra: timings)
+        isUpdating = false
+        scrollStateChanged()
+    }
+
+    private func applyInsets() {
+        let insets = UIEdgeInsets(
+            top: topInset,
+            left: 0,
+            bottom: bottomInset + max(safeAreaInsets.bottom, keyboardOverlap),
+            right: 0
+        )
+        if collectionView.contentInset != insets {
+            collectionView.contentInset = insets
+            collectionView.verticalScrollIndicatorInsets = insets
+        }
+    }
+
+    private var minOffsetY: CGFloat {
+        -collectionView.adjustedContentInset.top
+    }
+
+    private var maxOffsetY: CGFloat {
+        let insets = collectionView.adjustedContentInset
+        return max(minOffsetY, layout.collectionViewContentSize.height + insets.bottom - collectionView.bounds.height)
+    }
+
+    private var isAtEnd: Bool {
+        collectionView.contentOffset.y >= maxOffsetY - 2
+    }
+
+    private func clamp(_ y: CGFloat) -> CGFloat {
+        min(max(y, minOffsetY), maxOffsetY)
+    }
+
+    private func setOffsetY(_ y: CGFloat) {
+        let current = collectionView.contentOffset
+        if current.y != y {
+            collectionView.contentOffset = CGPoint(x: current.x, y: y)
+        }
+    }
+
+    private func captureAnchor() -> Anchor? {
+        guard !rows.isEmpty, layout.heights.count == rows.count else { return nil }
+        if isAtEnd {
+            return .end
+        }
+        let offsetY = collectionView.contentOffset.y
+        let visibleTop = offsetY + collectionView.adjustedContentInset.top
+        guard let first = layout.firstIndex(below: visibleTop) else { return .end }
+        let last = min(rows.count, first + 12)
+        return .rows((first ..< last).map { index in
+            (key: rows[index].key, top: layout.frame(at: index).minY - offsetY)
+        })
+    }
+
+    private func restore(_ anchor: Anchor?) -> (String?, CGFloat?) {
+        switch anchor {
+        case .none:
+            return (nil, nil)
+        case .end:
+            setOffsetY(maxOffsetY)
+            return (nil, 0)
+        case let .rows(candidates):
+            for candidate in candidates {
+                guard let index = indexByKey[candidate.key] else { continue }
+                let target = layout.frame(at: index).minY - candidate.top
+                let offset = clamp(target)
+                setOffsetY(offset)
+                return (candidate.key, target - offset)
+            }
+            setOffsetY(clamp(collectionView.contentOffset.y))
+            return (nil, nil)
+        }
+    }
+
+    private func placeInitially() {
+        guard !rows.isEmpty else { return }
+        let target: CGFloat
+        if let initialAnchor {
+            // Wait for the rows that contain the post the chat opens on.
+            guard let index = indexByKey[initialAnchor.key] else { return }
+            target = offset(toShow: index, centered: initialAnchor.centered)
+        } else {
+            target = maxOffsetY
+        }
+        setOffsetY(target)
+        hasPlaced = true
+        placedAnchor = initialAnchor
+        isOpening = true
+        collectionView.alpha = 1
+    }
+
+    private func offset(toShow index: Int, centered: Bool) -> CGFloat {
+        let frame = layout.frame(at: index)
+        let insets = collectionView.adjustedContentInset
+        let visibleHeight = collectionView.bounds.height - insets.top - insets.bottom
+        let y = centered
+            ? frame.midY - insets.top - visibleHeight / 2
+            : frame.minY - insets.top
+        return clamp(y)
+    }
+
+    // MARK: - Keyboard
+
+    @objc private func keyboardWillChangeFrame(_ notification: Notification) {
+        guard let window,
+              let info = notification.userInfo,
+              let endFrame = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+        else { return }
+        let keyboardInWindow = window.convert(endFrame, from: window.screen.coordinateSpace)
+        let frameInWindow = convert(bounds, to: window)
+        let overlap = max(0, frameInWindow.maxY - keyboardInWindow.minY)
+        guard overlap != keyboardOverlap else { return }
+        let duration = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+        let curve = info[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
+        UIView.animate(
+            withDuration: duration,
+            delay: 0,
+            options: [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState]
+        ) {
+            self.update(reason: "keyboard") {
+                self.keyboardOverlap = overlap
+            }
+        }
+    }
+
+    // MARK: - Commands
+
+    func scrollToEnd(animated: Bool) {
+        isOpening = false
+        collectionView.setContentOffset(CGPoint(x: 0, y: maxOffsetY), animated: animated)
+    }
+
+    func scrollToKey(_ key: String, centered: Bool, animated: Bool) -> Bool {
+        guard let index = indexByKey[key] else { return false }
+        isOpening = false
+        collectionView.setContentOffset(
+            CGPoint(x: 0, y: offset(toShow: index, centered: centered)),
+            animated: animated
+        )
+        return true
+    }
+
+    // MARK: - Events
+
+    func scrollViewWillBeginDragging(_: UIScrollView) {
+        isOpening = false
+    }
+
+    func scrollViewDidScroll(_: UIScrollView) {
+        scrollStateChanged()
+    }
+
+    private func scrollStateChanged() {
+        guard hasPlaced, !isUpdating, !rows.isEmpty else { return }
+        let offsetY = collectionView.contentOffset.y
+        let threshold = collectionView.bounds.height * 1.5
+        if offsetY - minOffsetY < threshold, startReachedRowCount != rows.count {
+            startReachedRowCount = rows.count
+            onStartReached([:])
+        }
+        if maxOffsetY - offsetY < threshold, endReachedRowCount != rows.count {
+            endReachedRowCount = rows.count
+            onEndReached([:])
+        }
+
+        let insets = collectionView.adjustedContentInset
+        let first = layout.firstIndex(below: offsetY + insets.top) ?? 0
+        let last = layout.firstIndex(below: offsetY + collectionView.bounds.height - insets.bottom - 0.5)
+            ?? rows.count - 1
+        let visible: [String: Any] = [
+            "firstKey": rows[first].key,
+            "lastKey": rows[last].key,
+            "isAtEnd": isAtEnd,
+        ]
+        if lastVisible.map({ NSDictionary(dictionary: $0).isEqual(to: visible) }) != true {
+            lastVisible = visible
+            onVisibleRowsChange(visible)
+        }
+    }
+
+    private func report(
+        reason: String,
+        anchorKey: String?,
+        shift: CGFloat?,
+        start: CFTimeInterval,
+        extra: [String: Double]
+    ) {
+        var payload: [String: Any] = [
+            "reason": reason,
+            "rows": rows.count,
+            "placed": hasPlaced,
+            "atEnd": isAtEnd,
+            "contentHeight": layout.collectionViewContentSize.height,
+            "ms": (CACurrentMediaTime() - start) * 1000,
+        ]
+        for (key, value) in extra {
+            payload[key] = value
+        }
+        if let anchorKey { payload["anchorKey"] = anchorKey }
+        if let shift { payload["shift"] = shift }
+        onLayoutReport(payload)
+    }
+
+    // MARK: - Collection view
+
+    func collectionView(_: UICollectionView, numberOfItemsInSection _: Int) -> Int {
+        layouts.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(
+            withReuseIdentifier: MessageListCell.reuseIdentifier,
+            for: indexPath
+        ) as! MessageListCell
+        let row = rows[indexPath.item]
+        cell.configure(
+            layouts[indexPath.item],
+            identity: "\(row.key):\(row.hash):\(measuredWidth):\(themeGeneration)",
+            background: theme.background
+        )
+        return cell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        collectionView.deselectItem(at: indexPath, animated: false)
+        onPressRow(["key": rows[indexPath.item].key])
+    }
+}
