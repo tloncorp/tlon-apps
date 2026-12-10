@@ -162,12 +162,14 @@ Every command that names a group (all but `%read`, `%adjust` and `%create-group`
 ### command loop
 
 1. The harness on the bot watches `/v1/deputy/<uv>` on its own `%steward`, then pokes it `%steward-deputy-action-1` `[%run id owner command]`. The id is the harness's, and `owner` is the ship the harness built the command for.
-2. The bot's `%steward` pokes the configured owner's `%steward` with `%steward-deputy-command-1` `[id command]` on wire `/deputy/command/<uv>`. The action crashes with no owner configured, or when `owner` is not the configured owner: the harness keeps its own owner setting, and a command built for one ship must not run on another.
-3. The owner's `%steward` runs the command only for a ship in `bots`, or for itself when it is its own bot, and a command that names a group only for a group it hosts and has. Otherwise it acks the command and answers `[%refused tang]` with the reason, poking no agent: to a trusted bot on `/deputy/response`, and to any other ship on `/deputy/denial`, whose nack is not followed since any ship can earn that answer. Else it pokes the local agent on wire `/deputy/run/<bot-p>/<uv>`. A bucket instead uses wire `/deputy/bucket/<bot-p>/<uv>` for two cards in one event: a watch of `%buckets`' `/v1/requests`, then the poke. Both are local, so the watch is in place before the poke runs.
+2. The bot's `%steward` pokes the configured owner's `%steward` with `%steward-deputy-command-1` `[id sent command]` on wire `/deputy/command/<uv>`, where `sent` is its own `now`. The action crashes with no owner configured, or when `owner` is not the configured owner: the harness keeps its own owner setting, and a command built for one ship must not run on another.
+3. The owner's `%steward` runs the command only for a ship in `bots`, or for itself when it is its own bot, and a command that names a group only for a group it hosts and has. A command from a trusted bot that arrives more than 45 seconds after `sent` is acked and answered `[%expired ~]`. Otherwise it acks the command and answers `[%refused tang]` with the reason, poking no agent: to a trusted bot on `/deputy/response`, and to any other ship on `/deputy/denial`, whose nack is not followed since any ship can earn that answer. Else it pokes the local agent on wire `/deputy/run/<bot-p>/<uv>`. A bucket instead uses wire `/deputy/bucket/<bot-p>/<uv>` for two cards in one event: a watch of `%buckets`' `/v1/requests`, then the poke. Both are local, so the watch is in place before the poke runs.
 4. That agent's ack is the command's answer. `%activity` and the group server finish the work before they ack, so `[%done ~]` means it is done. `%channels` does not: it acks a `%create-channel` and then asks `%channels-server`, which still refuses a channel in a group the owner cannot administer, so `[%done ~]` there means only that the request was taken. `%notes` makes a notebook as it takes the poke, so its ack means the notebook exists; it lists the notebook in the group afterwards, with a poke of its own. `%buckets` is the exception to the rule: it acks a create it goes on to refuse and reports either outcome as a `%buckets-req-response-1` fact on `/v1/requests`, the path every local request shares. So for a bucket the answer is the fact carrying the command's id: `%error` is `[%failed ~[message]]`, anything else but `%pending` is `[%done ~]`, and the watch is left once it arrives. A nacked bucket poke is `[%failed tang]` as for any agent; a positive ack answers nothing. The owner's `%steward` pokes the bot's `%steward` with `%steward-deputy-response-1` `[id result]` on wire `/deputy/response`: `[%done ~]` for a positive ack, `[%failed tang]` for a nack.
 5. The bot's `%steward` accepts a response only from its configured owner, gives it as one fact on `/v1/deputy/<uv>`, and kicks the path.
 
 The owner's ack of step 2 is not an answer: a refusal or the local agent's ack follows as a poke. Its nack is: the bot's `%steward` answers `[%unsupported tang]` on the path itself. An owner that knows the command acks it even to refuse it, so a nack means its desk predates the module or the command. The harness treats the two differently: `%refused` is the owner's ship turning the bot down and is final, while `%unsupported` leaves other routes to the owner's account open.
+
+Ames holds a poke for a ship it cannot reach and delivers it when the ship is back, so without the limit a `%read` sent before an outage would also mark read whatever arrived during it. The 45 seconds are shorter than the minute the harness waits, so a command it has reported as unanswered is not run afterwards. The two ships' clocks are compared, and a difference between them moves the limit by that much.
 
 Nothing is stored on either ship, so nothing is retried or replayed. A harness that is not watching when the answer arrives has given the command up, and the answer is dropped. An owner that is offline answers when it returns; the harness decides how long to wait.
 
@@ -490,7 +492,7 @@ Crashes when no owner is configured, or when `owner` is not it.
 The bot → owner leg. Noun only. Any ship's command is acked; one from a ship outside `bots` is answered `[%refused tang]` and runs nothing.
 
 ```
-[=id =command]
+[=id sent=@da =command]
 ```
 
 ### `%steward-deputy-response-1` (deputy, `response`) — `src == owner`
@@ -498,7 +500,7 @@ The bot → owner leg. Noun only. Any ship's command is acked; one from a ship o
 The owner → bot leg, and the fact the harness receives. Noun only.
 
 ```
-[=id =result]        result is [%done ~], [%failed =tang], [%refused =tang] or [%unsupported =tang]
+[=id =result]        result is [%done ~], [%failed =tang], [%refused =tang], [%unsupported =tang] or [%expired ~]
 ```
 
 ### `%handle-http-request` — Eyre
@@ -614,7 +616,7 @@ The two expiries are the ones worth alerting on. `Request Expired` means a clien
 
 Prompts sends these events with `flow: steward-prompts`: `Mirror Watch Nacked` (owner, a `%fail` at `%info`, with `bot` and the nack's trace), `Mirror Fact Rejected` (owner, `%warn`, with `bot` and `update`), `Request Expired` (owner, `%warn`, with `requestId` and `bot`), `Command Expired` (bot, `%warn`, with `requestId` and `requester`), and `HTTP Error` (`%info`, with `status` and `detail`, on owner and bot). Its two expiries mean the same as automation's. `Request Expired` fires only when the bot was unreachable for two hours, since a reachable bot closes an unanswered request itself. Unknown-route requests are answered by the shared dispatcher and log `HTTP Error` at `%dbug`, under no flow.
 
-Deputy sends these events with `flow: steward-deputy`, each with `commandId`: `Command Relayed` (bot, `%dbug`, with `owner`), `Command Nacked` (bot, a `%fail` at `%warn`, with the owner's nack), `Command Run` (owner, `%info`, with `bot` and `command`, the command's tag), `Command Denied` (owner, `%info`, with `bot` and `command`, for a ship that is not a trusted bot), `Command Barred` (owner, `%info`, with `bot`, for a group this ship does not host or have), `Command Failed` (owner, a `%fail` at `%warn`, with `bot` and the local agent's nack or `%buckets`' error), `Bucket Watch Nacked` (owner, a `%fail` at `%warn`, with `bot`) and `Response Nacked` (owner, a `%fail` at `%error`). `Command Run` is the record of what a bot did as the owner.
+Deputy sends these events with `flow: steward-deputy`, each with `commandId`: `Command Relayed` (bot, `%dbug`, with `owner`), `Command Nacked` (bot, a `%fail` at `%warn`, with the owner's nack), `Command Run` (owner, `%info`, with `bot` and `command`, the command's tag), `Command Denied` (owner, `%info`, with `bot` and `command`, for a ship that is not a trusted bot), `Command Barred` (owner, `%info`, with `bot`, for a group this ship does not host or have), `Command Expired` (owner, `%info`, with `bot`, for a command that arrived too late), `Command Failed` (owner, a `%fail` at `%warn`, with `bot` and the local agent's nack or `%buckets`' error), `Bucket Watch Nacked` (owner, a `%fail` at `%warn`, with `bot`) and `Response Nacked` (owner, a `%fail` at `%error`). `Command Run` is the record of what a bot did as the owner.
 
 The plugin reports its own side to PostHog through `reportTelemetryError`: `steward_automation_edit` with `finalize_abandoned` (the answer never reached the bot, so the request is stranded), `apply_failed` (the cron service could not apply the edit) and `cron_unavailable`; `steward_automation_projection` with `projection_failed` / `projection_exhausted` (the mirror is going stale) and one event per cron job dropped from a snapshot.
 

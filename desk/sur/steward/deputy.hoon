@@ -43,9 +43,12 @@
 +$  action
   $%  [%run =id owner=ship =command]
   ==
-::  $request: a command on its way from a bot to its owner
+::  $request: a command on its way from a bot to its owner, with the
+::  bot's time as it left. the owner drops one that arrives too long
+::  after, so a command the harness gave up on does not run once an
+::  unreachable owner is back.
 ::
-+$  request  [=id =command]
++$  request  [=id sent=@da =command]
 ::  $result: how a command ended.
 ::
 ::    %done: the owner's agent took the command
@@ -55,12 +58,15 @@
 ::              command names a group the owner does not host
 ::    %unsupported: the owner's steward did not take the command at all:
 ::                  its desk predates the module or the command
+::    %expired: the command reached the owner's steward too long after
+::              the bot sent it, and no agent was poked
 ::
 +$  result
   $%  [%done ~]
       [%failed =tang]
       [%refused =tang]
       [%unsupported =tang]
+      [%expired ~]
   ==
 ::  $response: the answer to one command, sent owner to bot and facted
 ::  to the harness

@@ -91,7 +91,10 @@
   (do-poke %steward-deputy-action-1 !>(`action:v1:d`[%run cid owner command]))
 ++  do-command
   |=  =command:v1:d
-  (do-poke %steward-deputy-command-1 !>(`request:v1:d`[cid command]))
+  (do-command-sent ~2024.1.1 command)
+++  do-command-sent
+  |=  [sent=@da =command:v1:d]
+  (do-poke %steward-deputy-command-1 !>(`request:v1:d`[cid sent command]))
 ++  do-response
   |=  =result:v1:d
   (do-poke %steward-deputy-response-1 !>(`response:v1:d`[cid result]))
@@ -151,7 +154,7 @@
   ;<  caz=(list card)  bind:m  (do-action peer read)
   %+  ex-cards  caz
   :~  %^  ex-poke  command-wire  [peer %steward]
-      [%steward-deputy-command-1 !>(`request:v1:d`[cid read])]
+      [%steward-deputy-command-1 !>(`request:v1:d`[cid ~2024.1.1 read])]
   ==
 ::
 ++  test-deputy-action-from-another-ship-is-refused
@@ -285,6 +288,35 @@
   ;<  caz=(list card)  bind:m
     (do-agent /deputy/denial [peer %steward] %poke-ack `why)
   (ex-cards caz ~)
+::
+++  test-deputy-command-that-arrives-late-is-answered-expired-and-not-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  caz=(list card)  bind:m
+    ((do-as peer) (do-command-sent (sub ~2024.1.1 ~s46) read))
+  (ex-cards caz (ex-reply %expired ~))
+::
+++  test-deputy-command-that-arrives-within-the-shelf-is-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  caz=(list card)  bind:m
+    ((do-as peer) (do-command-sent (sub ~2024.1.1 ~s45) read))
+  %+  ex-cards  caz
+  %^  ex-run  %activity  %activity-action-2
+  !>(`action:v10:av`[%read chat %all ~ &])
+::
+++  test-deputy-late-command-from-an-untrusted-ship-is-answered-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  caz=(list card)  bind:m
+    ((do-as peer) (do-command-sent (sub ~2024.1.1 ~m5) read))
+  (ex-cards caz ex-denial)
 ::
 ++  test-deputy-read-marks-the-source-read-as-the-owner
   %-  eval-mare
@@ -529,7 +561,7 @@
   ;<  ~  bind:m
     %+  ex-cards  caz
     :~  %^  ex-poke  command-wire  [~dev %steward]
-        [%steward-deputy-command-1 !>(`request:v1:d`[cid read])]
+        [%steward-deputy-command-1 !>(`request:v1:d`[cid ~2024.1.1 read])]
     ==
   ;<  caz=(list card)  bind:m  (do-command read)
   ;<  ~  bind:m

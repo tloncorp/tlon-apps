@@ -1562,7 +1562,7 @@
       :*  %pass  /deputy/command/(scot %uv id.action)
           %agent  [u.own %steward]
           %poke  %steward-deputy-command-1
-          !>(`request:v1:sd`[id command]:action)
+          !>(`request:v1:sd`[id.action now.bowl command.action])
       ==
     ==
   ::  +de-handle-command-sign: the owner's steward took a command or did not
@@ -1612,11 +1612,14 @@
   ::    only a ship in the trusted-bots set is obeyed, or this ship when
   ::    it is its own bot. a command this ship will not run is acked and
   ::    answered %refused, which tells the bot it was understood and turned
-  ::    down, where a nack says only that it was not taken. every command
-  ::    run is logged with the bot that sent it.
+  ::    down, where a nack says only that it was not taken. one that took
+  ::    longer than +de-shelf to arrive is answered %expired: ames holds a
+  ::    poke for an unreachable ship, and the bot's harness has by then
+  ::    told its model that nothing is known to have happened. every
+  ::    command run is logged with the bot that sent it.
   ::
   ++  de-poke-command
-    |=  [=id:v1:sd =command:v1:sd]
+    |=  [=id:v1:sd sent=@da =command:v1:sd]
     ^+  cor
     ?.  |(=(src.bowl our.bowl) (~(has in bots.state) src.bowl))
       =.  cor
@@ -1633,6 +1636,8 @@
           !>  ^-  response:v1:sd
           [id %refused ~['this ship does not trust the sender as its bot']]
       ==
+    ?:  (gth now.bowl (add sent de-shelf))
+      (de-answer src.bowl id %expired ~)
     ?^  bar=(de-bar command)
       (de-answer src.bowl id %refused ~[u.bar])
     =.  cor
@@ -1652,6 +1657,12 @@
     =/  =wire  /deputy/bucket/(scot %p src.bowl)/(scot %uv id)
     =.  cor  (emit %pass wire %agent [our.bowl %buckets] %watch /v1/requests)
     (emit %pass wire %agent (de-task id command))
+  ::  +de-shelf: how long after a bot sent a command it is still run
+  ::
+  ::    shorter than the minute the harness waits for an answer, so a
+  ::    command it has given up on is not run afterwards.
+  ::
+  ++  de-shelf  ~s45
   ::  +de-task: a command as the local poke that carries it out
   ::
   ::    groups are made and deleted by the group server's own command, so
@@ -1781,6 +1792,11 @@
     =?  cor  ?=(%refused -.result)
       %:  de-tell  %info  'Command Barred'
           ~['refusing a bot\'s command about a group this ship does not host or have']
+          (de-log-props id 'bot' bot)
+      ==
+    =?  cor  ?=(%expired -.result)
+      %:  de-tell  %info  'Command Expired'
+          ~['dropping a bot\'s command that arrived too long after it was sent']
           (de-log-props id 'bot' bot)
       ==
     %-  emit
