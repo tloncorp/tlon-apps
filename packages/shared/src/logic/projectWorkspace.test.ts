@@ -161,6 +161,7 @@ describe('auto pins', () => {
       muted,
     ]);
     expect(getProjectAutoPins(group, now)).toEqual([
+      photos.id,
       'chat/~zod/newer',
       notes.id,
       'chat/~zod/busy',
@@ -175,8 +176,15 @@ describe('auto pins', () => {
     ).toEqual([notes.id]);
   });
 
-  test('the bar keeps what was picked, behind pins made since', () => {
+  test('pins replace what was picked', () => {
     const group = project({ pins: [notes.id] }, [main, talk, notes, photos]);
+    expect(
+      getProjectBarChannels(group, [photos.id, talk.id]).map(({ id }) => id)
+    ).toEqual([notes.id]);
+  });
+
+  test('without pins the bar keeps what was picked that still exists', () => {
+    const group = project({}, [main, talk, notes, photos]);
     expect(
       getProjectBarChannels(group, [notes.id, talk.id, 'chat/~zod/gone']).map(
         ({ id }) => id

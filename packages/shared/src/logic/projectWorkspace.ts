@@ -97,7 +97,7 @@ export function getProjectPinnedChannels(
 const NEW_CHANNEL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * The channels to fill the main chat's bar with after an admin's pins: ones
+ * The channels to fill the main chat's bar with when nothing is pinned: ones
  * added in the last week, newest first, then the rest by how recently anything
  * happened in them. Muted ones are left out. Computed once when the chat
  * opens, so the bar doesn't reshuffle under a reader.
@@ -109,13 +109,10 @@ export function getProjectAutoPins(
   if (!group) {
     return [];
   }
-  const skip = new Set([
-    getProjectMainChat(group)?.id,
-    ...getProjectPinnedChannels(group).map((channel) => channel.id),
-  ]);
+  const mainChatId = getProjectMainChat(group)?.id;
   const candidates = (group.channels ?? []).filter(
     (channel) =>
-      !skip.has(channel.id) &&
+      channel.id !== mainChatId &&
       !isMuted(channel.volumeSettings?.level, 'channel')
   );
   const isNew = (channel: db.Channel) =>
@@ -130,27 +127,26 @@ export function getProjectAutoPins(
 }
 
 /**
- * The main chat's bar: an admin's pins as they are now, then the channels
- * picked when the chat opened that still exist, aren't pinned since, and
- * haven't become the main chat since.
+ * The main chat's bar: an admin's pins as they are now. With nothing pinned,
+ * the channels picked when the chat opened that still exist and haven't
+ * become the main chat since.
  */
 export function getProjectBarChannels(
   group: ProjectGroup | null | undefined,
   autoPinIds: readonly string[]
 ): db.Channel[] {
   const pinned = getProjectPinnedChannels(group);
-  const taken = new Set([
-    getProjectMainChat(group)?.id,
-    ...pinned.map((channel) => channel.id),
-  ]);
+  if (pinned.length > 0) {
+    return pinned;
+  }
+  const mainChatId = getProjectMainChat(group)?.id;
   const byId = new Map(
     (group?.channels ?? []).map((channel) => [channel.id, channel])
   );
-  const auto = autoPinIds.flatMap((id) => {
+  return autoPinIds.flatMap((id) => {
     const channel = byId.get(id);
-    return channel && !taken.has(id) ? [channel] : [];
+    return channel && id !== mainChatId ? [channel] : [];
   });
-  return [...pinned, ...auto];
 }
 
 const NARROW_BAR_PINS = 3;
