@@ -266,6 +266,7 @@
   ^-  current-state
   =/  old=any-state
     ?:  ?=([%0 *] q.saved)  (envelope-0 saved)
+    ?:  ?=([%6 *] q.saved)  (envelope-6 saved)
     !<(any-state saved)
   =?  old  ?=(%0 -.old)  (state-0-to-1 old)
   =?  old  ?=(%1 -.old)  (state-1-to-2 old)
@@ -273,8 +274,19 @@
   =?  old  ?=(%3 -.old)  (state-3-to-4 old)
   =?  old  ?=(%4 -.old)  (state-4-to-5 old)
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
-  ?>  ?=(%6 -.old)
+  =?  old  ?=(%6 -.old)  [%7 ~ +.old]
+  ?>  ?=(%7 -.old)
   (migrate-memory-prefixes old)
+::  Both deployed tag-6 envelopes share the state-5 tail. The leading field
+::  holds either owner proactivity or the hosted model preset.
+++  envelope-6
+  |=  saved=vase
+  ^-  state-7
+  =/  standard  (mole |.(!<(state-6 saved)))
+  ?^  standard  [%7 ~ +.u.standard]
+  =/  shape  [%6 *(unit hosted-preset:h:v6:hv) +:*state-5]
+  =/  hosted  !<(_shape saved)
+  [%7 +<.hosted *state:pv +>.hosted]
 ::  Owner proactivity starts as a new ship's does: on, with no
 ::  wording, task origins or counts.
 ++  state-5-to-6

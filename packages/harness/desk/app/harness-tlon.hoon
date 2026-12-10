@@ -46,6 +46,9 @@
 |%
 +$  card  card:agent:gall
 +$  storage-source  $%([%credentials creds=credentials:s3] [%hosted token=@t config=json])
+::  $cited: a citation of a channel post, or with .parent a reply
+::
++$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
 =|  state-10:t
@@ -137,10 +140,10 @@
       ``noun+!>(`(unit @t)`(proactive-post:cor waiting))
         [%x %browser-owner @ ~]
       ``noun+!>((browser-owner:cor i.t.t.path))
-        [%x %context @ @ ~]
-      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path ~))
-        [%x %context @ @ @ ~]
-      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path (slaw %p i.t.t.t.t.path)))
+      ::  The fourth segment is the hand event being admitted, whole.
+        [%x %context @ @ @ @ ~]
+      =/  speaker  (slaw %p i.t.t.t.t.path)
+      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path speaker `i.t.t.t.t.t.path))
         [%x %visible-channels @ ~]
       ``noun+!>((visible-channels:cor i.t.t.path))
         [%u %visible-channels @ ~]
@@ -1464,18 +1467,24 @@
   |=  [request=tool-request:ad id=@uv]
   ^+  cor
   ?.  ?=(^ (browser-lane request))
-    (finish-tool id 'rejected: secure entry is available only in the owner DM')
+    (finish-tool id 'rejected: browser handoffs are available only in the owner DM')
   ?:  (gte ~(wyt by browser-entries) 8)
-    (finish-tool id 'error: too many pending secure-entry forms')
+    (finish-tool id 'error: too many pending browser handoffs')
   ?:  %+  lien  ~(tap in ~(key by browser-entries))
       |=(key=@uv =(sid.request sid.request:(~(got by tool-receipts) key)))
-    (finish-tool id 'error: this conversation already has a pending secure-entry form')
+    (finish-tool id 'error: this conversation already has a pending browser handoff')
   =/  configured  browser-server
   ?~  configured  (finish-tool id 'error: the Kernel browser server is unavailable')
   ?:  =('urbit://' (end 3^8 url.u.configured))
     %+  finish-tool
       id
     'error: browser handoffs require a direct Kernel HTTP endpoint; the ship MCP proxy is unsupported'
+  ?:  =('browser_share' name.call.request)
+    =/  session  (mole |.((session-id:browser (need (de:json:html args.call.request)))))
+    ?~  session  (finish-tool id 'error: provide the Kernel browser session ID')
+    %:  send-browser-request  id  [%prepare (loopback:browser url.u.configured)]
+      (mcp-request:browser u.configured 'browser_session_live_view' ~[['session_id' %s u.session]])
+    ==
   ?:  =('browser_connect_wallet' name.call.request)
     (send-browser-request id [%payment ~] (mcp-request:browser u.configured 'wallet_connect' ~))
   ?:  =('browser_request_payment' name.call.request)
@@ -1560,7 +1569,9 @@
   %+  close-browser-entry  id
   ?:  cancelled
     'Wallet request is closed. Check wallet_status or payment_status before continuing.'
-  (wallet-uncertain request.receipt)
+  ?:  =('browser_connect_wallet' name.call.request.receipt)
+    'Stripe Link cancellation was not confirmed. Check wallet_status before continuing.'
+  'Payment cancellation was not confirmed. Check payment_status with the original request_key before continuing.'
 ::
 ++  browser-response
   |=  [id=@uv deadline=@t response=client-response:iris]
@@ -1595,7 +1606,7 @@
     ?~  body  (close-browser-entry id uncertain)
     =/  wallet  (mole |.((wallet-reply:browser session u.body)))
     ?~  wallet  (close-browser-entry id uncertain)
-    =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet)
+    =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet expires.u.wallet now.bowl)
     ?^  outcome  (finish-wallet id id.u.wallet u.outcome)
     ?.  owner.u.wallet  (close-browser-entry id uncertain)
     %:  post-browser-entry  id  to.u.lane  [%payment id.u.wallet]
@@ -1606,11 +1617,15 @@
     =/  target  result.phase.u.entry
     =/  retry  cor(browser-entries (~(put by browser-entries) id [(add now.bowl ~s2) [%wait target]]))
     ?:  ?=(%payment -.target)
-      ?~  body  retry
       =/  session  (wallet-session request.receipt)
-      =/  wallet  (mole |.((wallet-reply:browser session u.body)))
-      ?.  &(?=(^ wallet) =(id.target id.u.wallet))  retry
-      =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet)
+      =/  wallet  (mole |.((wallet-reply:browser session (need body))))
+      ?.  &(?=(^ wallet) =(id.target id.u.wallet))
+        ?~  session  retry
+        ?:  (gte now.bowl (purchase-poll-limit at.receipt))
+          (finish-wallet id id.target payment-unconfirmed:browser)
+        ::  Keep the check watchdog armed through an unreadable reply.
+        cor
+      =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet expires.u.wallet now.bowl)
       ?~  outcome  retry
       (finish-wallet id id.target u.outcome)
     ?:  ?&  ?=(%finished -.response)
@@ -1620,6 +1635,9 @@
     =/  outcome  ?~(body ~ (outcome:browser u.body))
     ?^  outcome  (close-browser-entry id u.outcome)
     retry
+  ?:  =('browser_share' name.call.request.receipt)
+    ?>  ?=(%prepare -.phase.u.entry)
+    (share-browser id to.u.lane args.call.request.receipt local.phase.u.entry body)
   =/  input  (arguments:browser name.call.request.receipt args.call.request.receipt)
   ?:  ?=(%authorize -.phase.u.entry)
     ?~  body  (close-browser-entry id 'error: saved-login approval request was not confirmed')
@@ -1630,12 +1648,26 @@
     (prepare-browser-entry id u.configured input)
   ?~  body  (close-browser-entry id 'error: secure form preparation was not confirmed')
   =/  prepared  (mole |.((prepare-reply:browser session.input local.phase.u.entry selected.input u.body)))
-  ?~  prepared  (close-browser-entry id 'error: could not prepare secure entry; inspect the selected fields')
+  ?~  prepared  (close-browser-entry id (prepare-error:browser u.body))
   %:  post-browser-entry  id  to.u.lane  [%form result-url.u.prepared]
     ?:  ?=(%saved -.selected.input)
       'Your bot needs approval to use a saved login. Review it in Messenger.'
     'Your bot needs secure input. Open the secure form in Messenger.'
     blob.u.prepared
+  ==
+::
+++  share-browser
+  |=  [id=@uv to=destination:t raw=@t local=? body=(unit @t)]
+  ^+  cor
+  =/  session  (session-id:browser (need (de:json:html raw)))
+  =/  blob  (mole |.((session-card:browser session local (need body))))
+  ?~  blob
+    (close-browser-entry id 'error: could not obtain the Open browser card for this session')
+  =.  browser-entries  (~(del by browser-entries) id)
+  =^  sent  cor  stamp
+  %:  settle-tool  id
+    'Open browser card sent. Wait for the owner to hand back and ask to continue.'
+    (publish:messenger /tlon-tool/(scot %uv id) to 'Open browser' sent `u.blob)
   ==
 ::
 ++  wallet-session
@@ -1644,11 +1676,22 @@
   ?:  =('browser_connect_wallet' name.call.request)  ~
   `session:(payment-arguments:browser args.call.request)
 ::
+++  purchase-poll-limit
+  |=  started=@da
+  ^-  @da
+  ::  The initial lookup takes up to one minute. Kernel allows ten minutes
+  ::  for approval. Use the bound only when status cannot be confirmed.
+  (add started ~m11)
+::
 ++  wallet-uncertain
   |=  request=tool-request:ad
   ?:  =('browser_connect_wallet' name.call.request)
     'Stripe Link connection was not confirmed. Check wallet_status before trying again.'
-  'Payment request was not confirmed. Check payment_status with the original request_key.'
+  %+  rap  3
+  :~  'Payment request was not confirmed. Check payment_status with the original request_key. '
+      'If the card is missing and status is review or not_found, repeat browser_request_payment '
+      'in the same live session with the same request_key and identical arguments.'
+  ==
 ::
 ++  finish-wallet
   |=  [id=@uv request-id=@t outcome=@t]
@@ -1693,15 +1736,22 @@
     (emit [%pass (browser-wire id next.entry) %arvo %i %cancel-request ~])
   ?.  authorized  (revoke-browser-entry id phase.entry)
   ?:  ?=(?(%authorize %prepare) -.phase.entry)
+    ?:  =('browser_share' name.call.request.receipt)
+      (close-browser-entry id 'error: Open browser card lookup timed out')
     (close-browser-entry id 'uncertain: secure form preparation timed out; inspect the browser before trying again')
   ?:  ?=(%payment -.phase.entry)
     (close-browser-entry id (wallet-uncertain request.receipt))
   ?:  ?=(%post -.phase.entry)
     (revoke-browser-entry id phase.entry)
-  ?:  (gte now.bowl (add at.receipt ~m6))
-    (revoke-browser-entry id phase.entry)
-  =/  deadline  (add now.bowl ~s12)
   =/  target  result.phase.entry
+  =/  purchase  =('browser_request_payment' name.call.request.receipt)
+  ?:  &(!purchase (gte now.bowl (add at.receipt ~m6)))
+    (revoke-browser-entry id phase.entry)
+  =/  limit  (purchase-poll-limit at.receipt)
+  ?:  &(purchase ?=(%payment -.target) ?=(%check -.phase.entry) (gte now.bowl limit))
+    (finish-wallet id id.target payment-unconfirmed:browser)
+  =/  deadline  (add now.bowl ~s12)
+  =?  deadline  &(purchase (lth now.bowl limit))  (min deadline limit)
   =/  fetch=(unit request:http)
     ?:  ?=(%form -.target)  `[%'GET' url.target ~[['Accept' 'application/json']] ~]
     =/  configured  browser-server
@@ -2648,7 +2698,7 @@
   $(rest t.rest, acc next)
 ::
 ++  turn-context
-  |=  [sid=@t binding=@t speaker=(unit @p)]
+  |=  [sid=@t binding=@t speaker=(unit @p) event=(unit @t)]
   ^-  (unit @t)
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
@@ -2658,7 +2708,7 @@
           (lane-live sid (scheduled sid))
       ==
     ~
-  =/  reference  (turn-reference sid binding to.u.lane speaker)
+  =/  reference  (turn-reference sid binding to.u.lane speaker event)
   ?.  ?=(%channel -.to.u.lane)  reference
   =/  rules  (project-rules nest.to.u.lane u.lane)
   ?~  rules  reference
@@ -2707,8 +2757,10 @@
   `.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
 ::  +turn-reference: the public material a turn is admitted with
 ::
+::    .event is the hand event being admitted, when the head names it: the
+::    posts its message cites are quoted for .speaker.
 ++  turn-reference
-  |=  [sid=@t binding=@t to=destination:t speaker=(unit @p)]
+  |=  [sid=@t binding=@t to=destination:t speaker=(unit @p) event=(unit @t)]
   ^-  (unit @t)
   ::  Inputs still waiting on this conversation, here or queued in the head
   ::  behind a running turn: their messages are not repeated as history.
@@ -2736,22 +2788,28 @@
   =/  render
     |=  [parent=(unit message:history-page) rows=(list row:history-page)]
     (render:public-context to parent rows events nickname:messenger)
+  =/  quoted=(unit @t)
+    ?~  speaker  ~
+    =/  text  (admitted-text event waiting open)
+    ?~  text  ~
+    (quoted-posts u.speaker u.text)
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
-    ::  Keep unasked third-party channel text out of owner-authorized DM turns.
+    ::  Recent channel activity stays out of owner-authorized DM turns; posts
+    ::  the owner cited are let in on purpose.
     ?:  (actor-owner who.to)
-      ?.  ?=(~ parent.to)  contact
+      ?.  ?=(~ parent.to)  (join-sections ~[contact quoted])
       ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
               (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
           ==
-        contact
-      (join-sections ~[`rule:workspace-plan contact])
+        (join-sections ~[contact quoted])
+      (join-sections ~[`rule:workspace-plan contact quoted])
     =/  sc=(unit scope:audience)  audience-scope
     =/  recent=(unit @t)
       ?~  sc  ~
       (recent-activity u.sc (from-destination:audience to))
-    (join-sections ~[contact recent])
+    (join-sections ~[contact quoted recent])
   =/  owner-speaking=?
     ?^  speaker  (actor-owner u.speaker)
     ?|  (lien waiting |=(=input:t (actor-owner actor.input)))
@@ -2782,7 +2840,71 @@
     (render parent.u.found rows.u.found)
   ::  A thread without its native parent has nothing to anchor its replies.
   ?:  &(?=(^ parent.to) ?=(~ base))  ~
-  (join-sections ~[base ws recent])
+  ::  A thread's base goes first, so that it is never the section left out.
+  ?^  parent.to  (join-sections ~[base quoted ws recent])
+  (join-sections ~[quoted base ws recent])
+::  +admitted-text: the text of the message .event names, while it waits
+::  here or in the head, when the bot was addressed
+::
+::    a message heard without a mention, a reaction and a Lens retry give
+::    none, and the event is matched whole.
+++  admitted-text
+  |=  [event=(unit @t) waiting=(list input:t) open=(list observation:hh)]
+  ^-  (unit @t)
+  ?~  event  ~
+  ?:  (unaddressed:hd u.event)  ~
+  ?:  (lens-retried:hd u.event)  ~
+  =/  job  (skim waiting |=(=input:t =(u.event event.input)))
+  ?^  job  `text.i.job
+  =/  seen  (skim open |=(=observation:hh =(u.event event.observation)))
+  ?~  seen  ~
+  `text.i.seen
+::  +quoted-posts: the posts the first ten citations in .text name, as a
+::  reference section, for those .who may read
+::
+++  quoted-posts
+  |=  [who=@p text=@t]
+  ^-  (unit @t)
+  =/  found=(list cited)  (murn (citations:public-context text) cited-post)
+  ?~  found  ~
+  (quotes:public-context (murn found |=(=cited (quote-of who cited))))
+::  +cited-post: the post or reply in a chat, notebook or gallery channel
+::  that .raw names, read by the resolve_citation parser
+::
+++  cited-post
+  |=  raw=@t
+  ^-  (unit cited)
+  ::  The text is the sender's; a citation the parser refuses stays text.
+  %-  biff  :_  same
+  %-  mole
+  |.
+  ^-  (unit cited)
+  =/  parsed  (citation-arguments:~(. operations bowl) (frond:enjs:format 'citation' [%s raw]))
+  ?.  ?=(%& -.parsed)  ~
+  ?.  =('get_message' (required:tlon-spec p.parsed 'action' 32))  ~
+  =/  to  (destination:tlon-spec p.parsed)
+  ?.  ?=(%channel -.to)  ~
+  =/  id  (timestamp:tlon-spec (required:tlon-spec p.parsed 'message_id' 256))
+  `[raw nest.to parent.to id]
+::  +quote-of: .cited as a quote, when .who may read its channel, it is
+::  still there and the owner has not blocked its author
+::
+::    the message is read only after the channel's read check passes.
+++  quote-of
+  |=  [who=@p =cited]
+  ^-  (unit quote:public-context)
+  ?.  (native-read who chan.cited)  ~
+  =/  to=destination:t  [%channel chan.cited parent.cited]
+  =/  found  (exact:~(. history-read bowl) to (fall parent.cited id.cited) id.cited)
+  ?~  found  ~
+  ?.  live.u.found  ~
+  =/  author  (author-ship:authors author.u.found)
+  ?:  (blocked:messenger author)  ~
+  :-  ~
+  :^    raw.cited
+      (label:input author (nickname:messenger author))
+    (address:p to(parent ~))
+  content.u.found
 ::
 ++  route-ready
   |=  sid=@t
@@ -3181,6 +3303,8 @@
     [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %watch /v1/request/(scot %uv id)]
   =/  body
     ?~  p.sign  body.u.receipt
+    ?:  =('browser_share' name.call.request.u.receipt)
+      'failed: Messenger rejected the Open browser card'
     (cat 3 'failed: native Tlon rejected the action; ' (error-text:~(. hook-tool bowl) u.p.sign))
   (finish-tool id body)
 ::
@@ -5537,7 +5661,7 @@
   %^  hand
     %lens-retry
     u.parsed
-  [%observe binding.u.observation (cat 3 'lens-retry/' id) actor.u.observation text.u.observation]
+  [%observe binding.u.observation (cat 3 lens-retry-prefix:hd id) actor.u.observation text.u.observation]
 ::
 ++  claimed
   |=  [id=@uv result=json]
@@ -5657,7 +5781,7 @@
       ?=(^ observation)
       ?=(^ (slaw %p actor.u.observation))
       !(unaddressed:hd event.u.observation)
-      !=('lens-retry/' (end [3 (met 3 'lens-retry/')] event.u.observation))
+      !(lens-retried:hd event.u.observation)
       ?=(^ owner.policy)
       ?=(^ class)
       (~(has in owner-kinds:failure) u.class)

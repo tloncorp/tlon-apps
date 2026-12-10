@@ -172,7 +172,7 @@
   |=  reference=(unit @t)
   |=  =path
   ^-  (unit vase)
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)  `!>(reference)
+  ?:  ?=([%gx @ %harness-tlon @ %context @ @ @ @ %noun ~] path)  `!>(reference)
   (speaker-scry path)
 ++  speaker-scry
   |=  =path

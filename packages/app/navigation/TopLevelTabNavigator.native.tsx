@@ -6,6 +6,7 @@ import { LoadingSpinner } from '@tloncorp/ui';
 import { View, getTokenValue, useTheme } from 'tamagui';
 
 import SettingsScreen from '../features/settings/SettingsScreen';
+import { ActivityScreen } from '../features/top/ActivityScreen';
 import ChannelScreen from '../features/top/ChannelScreen';
 import { PinnedTabScreen } from '../features/top/PinnedTabScreen';
 import ChatListScreen from '../features/top/ChatListScreen';
@@ -41,7 +42,7 @@ import { BotTabIconSpec, useBotTabIcon } from './useBotTabIcon';
 
 const Tabs = createNativeBottomTabNavigator<TopLevelTabParamList>();
 
-type TabIconName = 'bot' | 'workspaces' | 'settings';
+type TabIconName = 'bot' | 'workspaces' | 'activity' | 'settings';
 
 const tabIcons = {
   bot: {
@@ -51,6 +52,10 @@ const tabIcons = {
   workspaces: {
     regular: require('./assets/tab-home.png'),
     selected: require('./assets/tab-home-filled.png'),
+  },
+  activity: {
+    regular: require('./assets/tab-activity.png'),
+    selected: require('./assets/tab-activity.png'),
   },
   settings: {
     regular: require('./assets/tab-settings.png'),
@@ -197,7 +202,7 @@ export function TopLevelTabNavigator() {
     usePinnedTab(pins[1]),
     usePinnedTab(pins[2]),
   ];
-  // Activity lives behind a bell on Workspaces, so Workspaces carries its dot.
+  // What the Activity tab badges: the bot's DM and pinned tabs badge their own.
   const unseenActivityCount = useUnseenActivityCount();
   // A blank native badge draws as a small dot beneath the tab's icon — our
   // react-native-screens patch; iOS before 26 keeps UIKit's corner pill.
@@ -323,8 +328,6 @@ export function TopLevelTabNavigator() {
         options={{
           title: TOP_LEVEL_TABS.ChatList.title,
           tabBarIcon: ({ focused }) => tabIcon('workspaces', focused),
-          tabBarBadge: dot(unseenActivityCount > 0),
-          tabBarBadgeStyle,
         }}
       />
       {PINNED_TABS.slice(0, pins.length).map((name, index) => {
@@ -343,6 +346,16 @@ export function TopLevelTabNavigator() {
           />
         );
       })}
+      <Tabs.Screen
+        name="Activity"
+        component={ActivityScreen}
+        options={{
+          title: TOP_LEVEL_TABS.Activity.title,
+          tabBarIcon: ({ focused }) => tabIcon('activity', focused),
+          tabBarBadge: dot(unseenActivityCount > 0),
+          tabBarBadgeStyle,
+        }}
+      />
       <Tabs.Screen
         name="Settings"
         component={SettingsScreen}

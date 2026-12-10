@@ -7,7 +7,7 @@ import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { Text } from '@tloncorp/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard } from 'react-native';
+import { Keyboard, Platform } from 'react-native';
 import { YStack, getTokenValue } from 'tamagui';
 
 import { TLON_EMPLOYEE_GROUP } from '../../constants';
@@ -25,7 +25,6 @@ import {
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { useScrollToTabTop } from '../../hooks/useScrollToTabTop';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
-import { useUnseenActivityCount } from '../../hooks/useTabBarPins';
 import { reportChatListFirstPaint } from '../../lib/chatListSettleTelemetry';
 import { useFloatingHeaderHeight } from '../../navigation/useFloatingHeaderHeight';
 import type { TopLevelTabParamList } from '../../navigation/types';
@@ -36,11 +35,9 @@ import {
   GroupPreviewSheet,
   LoadingSpinner,
   NavigationProvider,
-  PersonalInviteSheet,
   Pressable,
   ScreenHeader,
   View,
-  triggerHaptic,
   useGlobalSearch,
   useIsWindowNarrow,
 } from '../../ui';
@@ -59,6 +56,10 @@ import {
 } from './groupInvitePreview';
 
 const logger = createDevLogger('ChatListScreen', false);
+
+// Phones search by pulling the list down, as their own lists do; the web
+// keeps the header's search button.
+const pullDownSearch = Platform.OS !== 'web';
 
 // Workspaces always shows the combined DM + group list. The filter is kept as
 // a named constant because analytics and `useFilteredChats` still take a tab.
@@ -88,12 +89,6 @@ export function ChatListScreenView({
 }) {
   const { navigation, navigateToGroup, navigateToChannel } =
     useRootNavigation();
-  const unseenActivityCount = useUnseenActivityCount();
-  const handlePressActivity = useCallback(() => {
-    navigation.navigate('Activity', undefined, { pop: true });
-  }, [navigation]);
-  const [personalInviteOpen, setPersonalInviteOpen] = useState(false);
-  const personalInvite = db.personalInviteLink.useValue();
   const { isOpen, setIsOpen } = useGlobalSearch();
   const chatListRef = useScrollToTabTop<FlashListRef<ChatListItemData>>();
 
@@ -123,14 +118,6 @@ export function ChatListScreenView({
   }
 
   const { performGroupAction } = useGroupActions();
-
-  const handleInviteFriends = useCallback(() => {
-    setPersonalInviteOpen(false);
-    triggerHaptic('baseButtonClick');
-    setTimeout(() => {
-      navigation.navigate('InviteSystemContacts');
-    }, 200);
-  }, [navigation]);
 
   const handlePressInvite = useCallback(
     (groupId: string) => {
@@ -371,12 +358,6 @@ export function ChatListScreenView({
     [performGroupAction]
   );
 
-  const handlePersonalInvitePress = useCallback(() => {
-    logger.trackEvent(AnalyticsEvent.PersonalInvitePressed);
-    db.hasViewedPersonalInvite.setValue(true);
-    setPersonalInviteOpen(true);
-  }, []);
-
   const handlePressClear = useCallback(() => {
     setSearchQuery('');
   }, [setSearchQuery]);
@@ -419,6 +400,14 @@ export function ChatListScreenView({
     activeTab: COMBINED_CHAT_TAB,
     listFilter,
   });
+  const pullDownSearchModel = useMemo(
+    () => ({
+      query: searchQuery,
+      onQueryChange: setSearchQuery,
+      onPressClear: handlePressClear,
+    }),
+    [handlePressClear, searchQuery]
+  );
   const handleChatListLoad = useCallback(() => {
     if (chats) {
       reportChatListFirstPaint();
@@ -438,32 +427,14 @@ export function ChatListScreenView({
               subtitle={syncSubtitle}
               loadingSubtitle={loadingSubtitle}
               showSubtitle={true}
-              leftActions={[
-                {
-                  id: 'invite-people',
-                  icon: 'AddPerson',
-                  label: 'Invite people',
-                  onPress: handlePersonalInvitePress,
-                  visible: !!personalInvite,
-                },
-              ]}
               rightActions={[
-                {
-                  id: 'activity',
-                  icon: 'Notifications',
-                  label: 'Activity',
-                  onPress: handlePressActivity,
-                  testID: 'ActivityHeaderButton',
-                  // Blank, so it is drawn as a dot.
-                  badge: unseenActivityCount > 0 ? ' ' : undefined,
-                  badgeTint: '$blue',
-                  badgeRing: '$background',
-                },
                 {
                   id: 'search',
                   icon: 'Search',
                   label: 'Search',
                   onPress: handleSearchInputToggled,
+                  // On a phone the list pulls down to search instead.
+                  visible: !pullDownSearch,
                 },
                 {
                   id: 'add-chat',
@@ -489,14 +460,37 @@ export function ChatListScreenView({
                     activeFilter={listFilter}
                     onPressFilter={handlePressFilter}
                   />
-                  <ChatListSearch
-                    query={searchQuery}
-                    onQueryChange={setSearchQuery}
-                    isOpen={showSearchInput}
-                    onPressClear={handlePressClear}
-                    onPressClose={handlePressClose}
-                  />
-                  {searchQuery !== '' && !displayData[0]?.data.length ? (
+                  {pullDownSearch ? null : (
+                    <ChatListSearch
+                      query={searchQuery}
+                      onQueryChange={setSearchQuery}
+                      isOpen={showSearchInput}
+                      onPressClear={handlePressClear}
+                      onPressClose={handlePressClose}
+                    />
+                  )}
+                  {pullDownSearch ? (
+                    // Stays mounted through a search that misses, so the field
+                    // in it keeps focus.
+                    <ChatList
+                      data={displayData}
+                      allPinnedChats={resolvedChats.pinned}
+                      onPressItem={onPressChat}
+                      onLoad={handleChatListLoad}
+                      scrollRef={chatListRef}
+                      search={pullDownSearchModel}
+                      emptyContent={
+                        searchQuery !== '' ? (
+                          <SearchResultsEmpty
+                            query={searchQuery}
+                            activeFilter={listFilter}
+                            onPressClear={handlePressClear}
+                            onPressTryAll={handlePressTryAll}
+                          />
+                        ) : undefined
+                      }
+                    />
+                  ) : searchQuery !== '' && !displayData[0]?.data.length ? (
                     <SearchResultsEmpty
                       query={searchQuery}
                       activeFilter={listFilter}
@@ -551,11 +545,6 @@ export function ChatListScreenView({
       </ChatOptionsProvider>
 
       <CreateChatSheet ref={createChatSheetRef} />
-      <PersonalInviteSheet
-        open={personalInviteOpen}
-        onOpenChange={() => setPersonalInviteOpen(false)}
-        onPressInviteFriends={handleInviteFriends}
-      />
     </>
   );
 }

@@ -189,7 +189,7 @@
           ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] path)
       ==
     `!>(`hand-authority:adapter`[& ~])
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)  `!>(`(unit @t)`~)
+  ?:  ?=([%gx @ %harness-tlon @ %context @ @ @ @ %noun ~] path)  `!>(`(unit @t)`~)
   `!>(|)
 ++  load
   |=  [saved=current-state scry=$-(path (unit vase))]
@@ -1974,7 +1974,7 @@
   |=  reference=(unit @t)
   |=  =path
   ^-  (unit vase)
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)  `!>(reference)
+  ?:  ?=([%gx @ %harness-tlon @ %context @ @ @ @ %noun ~] path)  `!>(reference)
   (lane-scry path)
 ::  The hand stopped. A read of its reference blocks, which fails the test.
 ::
@@ -2347,22 +2347,73 @@
   ;<  ~  bind:m  (ex-equal !>((lent (model-requests woke))) !>(1))
   ;<  ~  bind:m  (ex-equal !>((lent (model-requests again))) !>(0))
   (ex-equal !>((times woke window)) !>(0))
-::  Admitting a Tlon hand input passes its actor on the /context read.
+::  Admitting a Tlon hand input passes its actor and its whole event, as
+::  one segment, on the /context read.
 ::
-++  test-admit-passes-actor-in-context-read
+++  test-admit-passes-actor-and-event-in-context-read
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  exact-actor
+  =/  exact
+    |=  event=@t
     |=  =path
     ^-  (unit vase)
-    ?:  ?=([%gx @ %harness-tlon @ %context %room @ %'~bus' %noun ~] path)
+    ?:  ?=([%gx @ %harness-tlon @ %context %room @ %'~bus' @ %noun ~] path)
+      ?.  =(event i.t.t.t.t.t.t.t.t.path)  ~
       `!>(`window)
     ?:  ?=([%gx @ %harness-tlon @ %context *] path)  ~
     (lane-scry path)
-  ;<  ~  bind:m  (load conversations exact-actor)
+  ;<  ~  bind:m  (load conversations (exact '0v2'))
   ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' 'Hello')
-  (ex-equal !>((times heard window)) !>(1))
+  ;<  ~  bind:m  (load conversations (exact 'unaddressed/0v3'))
+  ;<  unaddressed=(list card)  bind:m  (hear 'room' '~bus' 'unaddressed/0v3' 'Hello')
+  (ex-equal !>([(times heard window) (times unaddressed window)]) !>([1 1]))
+::  The hand quotes the posts a message cites in that input's reference
+::  only: its saved text and the log hold neither the quote nor anything
+::  new, and the next turn's request has no quote.
+::
+++  test-quotes-are-sent-with-their-own-turn-and-not-saved
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  quote  'Posts the current speaker quoted. quote-marker'
+  =/  citing  'Look: [citation: /1/chan/chat/~lux/lore/msg/1]'
+  =/  by-event
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %harness-tlon @ %context %room @ %'~bus' @ %noun ~] path)
+      `!>(`(unit @t)`?:(=('0v2' i.t.t.t.t.t.t.t.t.path) `quote `window))
+    ?:  ?=([%gx @ %harness-tlon @ %context *] path)  ~
+    (lane-scry path)
+  ;<  ~  bind:m  (load conversations by-event)
+  ;<  heard=(list card)  bind:m  (hear 'room' '~bus' '0v2' citing)
+  ;<  *  bind:m  (do-arvo wire:(snag 0 (model-requests heard)) (answer 'Done.' ~))
+  ;<  later=(list card)  bind:m  (hear 'room' '~bus' '0v3' 'And now?')
+  ;<  after=current-state  bind:m  get-state
+  =/  log  log:(~(got by sessions.after) 'room')
+  =/  saved
+    %+  lien  log
+    |=  =event:h
+    ?&  ?=(%input-received -.event)
+        =([%user citing] item.input.event)
+    ==
+  ;<  ~  bind:m  (ex-equal !>([(times heard quote) (times later quote)]) !>([1 0]))
+  ;<  ~  bind:m  (ex-equal !>((times later window)) !>(1))
+  (ex-equal !>([saved (journaled log quote)]) !>([& |]))
+::  A slash command answered in the turn's place reads no reference: a read
+::  of one blocks.
+::
+++  test-a-slash-command-reads-no-reference
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations blocked)
+  ;<  *  bind:m  (hear 'room' '~nec' '0v2' '/status')
+  ;<  after=current-state  bind:m  get-state
+  %+  ex-equal
+    !>  %+  lien  log:(~(got by sessions.after) 'room')
+        |=(=event:h &(?=(%command-completed -.event) =('status' name.event)))
+  !>(&)
 ::  A turn's held reference is dropped when its input settles, when the
 ::  turn is cancelled and when its conversation is deleted.
 ::

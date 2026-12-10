@@ -2,7 +2,7 @@
 /-  h=harness
 /+  auth=harness-auth, provider=harness-provider, hosted=harness-hosted-auth,
     j=harness-workspace-json
-/+  routing=harness-model-routing
+/+  routing=harness-model-routing, provision=harness-hosted-provision
 |%
 ::
 ++  revision
@@ -13,7 +13,8 @@
   [url.config model.config headers.config zdr.config fallbacks.config]
 ::
 ++  view
-  |=  [config=config:h keys=(map @t @t)]
+  |=  [config=config:h keys=(map @t @t) preset=(unit hosted-preset:h)]
+  =/  basic  =('basic' (credential-for-config:auth config))
   =/  configured
     %+  turn  `(list @t)`~['openai' 'anthropic' 'xai' 'openrouter']
     |=  name=@t
@@ -22,26 +23,32 @@
     %-  ~(has in (silt ~['openai-device' 'anthropic-device' 'xai-device']))
     (credential-for-config:auth config)
   =/  fallbacks
-    %+  turn  fallbacks.config
+    %+  turn  ?:(basic ~ fallbacks.config)
     |=  choice=model-choice:h
     (pairs:enjs:format ~[['provider' %s provider.choice] ['model' %s model.choice]])
-  %+  envelope:hosted  200
-  %-  pairs:enjs:format
-  :~  ['revision' %s (revision config)]
-      ['provider' %s (provider-for-url:provider url.config)]
-      ['model' %s model.config]
-      ['zdr' %b zdr.config]
-      ['fallbacks' %a fallbacks]
-      ['apiKeys' (pairs:enjs:format configured)]
-      ['auth' %s ?:(subscription 'subscription' 'api-key')]
-  ==
+  =/  fields=(list [@t json])
+    :~  ['revision' %s (revision config)]
+        ['provider' %s ?:(basic 'basic' (provider-for-url:provider url.config))]
+        ['model' %s ?:(basic 'default' model.config)]
+        ['zdr' %b zdr.config]
+        ['fallbacks' %a fallbacks]
+        ['apiKeys' (pairs:enjs:format configured)]
+        ['basicAvailable' %b &(?=(^ preset) !=('' (key:auth keys 'basic')))]
+        ['auth' %s ?:(basic 'basic' ?:(subscription 'subscription' 'api-key'))]
+    ==
+  =?  fields  ?=(^ preset)
+    =/  models  (turn fallbacks.u.preset |=(choice=model-choice:h `json`[%s model.choice]))
+    =/  resolved
+      (pairs:enjs:format ~[['primaryModel' %s primary.u.preset] ['fallbackModels' %a models]])
+    [['defaultModels' resolved] fields]
+  (envelope:hosted 200 (pairs:enjs:format fields))
 ::
 ++  apply
-  |=  [config=config:h keys=(map @t @t) args=json]
+  |=  [config=config:h keys=(map @t @t) preset=(unit hosted-preset:h) args=json]
   ^-  [config=config:h keys=(map @t @t) response=json]
   =/  invalid  [config keys (error:hosted 400 'Invalid model settings.')]
   ?>  ?=(%o -.args)
-  ?:  =(~ p.args)  [config keys (view config keys)]
+  ?:  =(~ p.args)  [config keys (view config keys preset)]
   ::  Unknown fields fail closed: callers must not mistake ignored settings
   ::  for applied configuration.
   =/  supported
@@ -62,11 +69,23 @@
     =/  token  (string:j args 'apiKey')
     ?.  (lte (met 3 token) 8.192)  invalid
     =.  keys  (put-key:auth keys provider token)
-    [config keys (view config keys)]
+    [config keys (view config keys preset)]
   =/  model  (string:j args 'model')
   =/  method  (string:j args 'auth')
   =/  privacy  (get:j args 'zdr')
   ?.  |(?=(~ privacy) ?=([~ %b *] privacy))  invalid
+  =/  chain  (get:j args 'fallbacks')
+  ?:  =('basic' provider)
+    ?.  ?&  =('default' model)  =('basic' method)
+            ?=(~ (get:j args 'apiKey'))
+            |(?=(~ chain) =(`json`[%a ~] u.chain))
+        ==
+      invalid
+    ?:  |(?=(~ preset) =('' (key:auth keys 'basic')))
+      [config keys (error:hosted 409 'Tlon Default is unavailable.')]
+    =/  selected  (select:provision config u.preset)
+    =?  zdr.selected  ?=(^ privacy)  (boolean:j args 'zdr' zdr.config)
+    [selected keys (view selected keys preset)]
   =/  zdr=?  ?:(?=(~ privacy) | (boolean:j args 'zdr' |))
   ?:  &(zdr !=('openrouter' provider))
     [config keys (error:hosted 400 'Zero data retention routing requires OpenRouter.')]
@@ -86,8 +105,10 @@
       headers  headers.route
       zdr  zdr
     ==
-  =/  chain  (get:j args 'fallbacks')
+  =?  fallbacks.selected  =('basic' (credential-for-config:auth config))  ~
   =?  fallbacks.selected  ?=(^ chain)  (parse:routing u.chain)
+  ?:  (lien fallbacks.selected |=(choice=model-choice:h =('basic' provider.choice)))
+    invalid
   ?:  &(zdr (lien fallbacks.selected |=(choice=model-choice:h !=('openrouter' provider.choice))))
     [config keys (error:hosted 400 'Zero data retention requires OpenRouter fallbacks.')]
   =/  supplied  (get:j args 'apiKey')
@@ -95,10 +116,10 @@
     ?>  ?=(%s -.u.supplied)
     ?.  &(=('api-key' method) (lte (met 3 p.u.supplied) 8.192))  invalid
     =.  keys  (put-key:auth keys provider p.u.supplied)
-    [selected keys (view selected keys)]
+    [selected keys (view selected keys preset)]
   ?:  =('' (key:auth keys (credential-for-config:auth selected)))
     [config keys (error:hosted 409 'Connect this provider before selecting its model.')]
-  [selected keys (view selected keys)]
+  [selected keys (view selected keys preset)]
 ::
 ++  models
   |=  [config=config:h keys=(map @t @t) args=json]
@@ -119,7 +140,8 @@
   =/  name  (string:j i.choices 'provider')
   =/  current  (provider-for-url:provider url.config)
   =/  method
-    ?:  =(name current)
+    ?:  =('basic' name)  'basic'
+    ?:  &(=(name current) !=('basic' (credential-for-config:auth config)))
       ?:(=(name (credential-for-config:auth config)) 'api-key' 'subscription')
     ?:  !=('' (key:auth keys name))  'api-key'
     'subscription'
@@ -128,7 +150,7 @@
       ['provider' %s name]
       ['model' %s (string:j i.choices 'model')]
       ['auth' %s method]
-      ['zdr' %b (boolean:j i.p.entries 'zdr' |)]
+      ['zdr' %b (boolean:j i.p.entries 'zdr' &(=('basic' name) zdr.config))]
       ['fallbacks' %a t.choices]
   ==
 --
