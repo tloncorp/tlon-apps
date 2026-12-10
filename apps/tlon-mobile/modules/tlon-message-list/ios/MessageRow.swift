@@ -83,6 +83,21 @@ struct MessageRow: Decodable {
         let waveform: [CGFloat]?
         let transcription: String?
         let poster: String?
+        // References.
+        let icon: String?
+        let body: ReferenceBody?
+    }
+
+    /// What a reference shows under its header (NativeReferenceBody).
+    struct ReferenceBody: Decodable {
+        let kind: String
+        // Skeletons.
+        let message: String?
+        let error: Bool?
+        // Posts.
+        let authorId: String?
+        let author: String?
+        let blocks: [Block]?
     }
 
     let key: String

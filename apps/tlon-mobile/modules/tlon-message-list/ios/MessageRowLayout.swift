@@ -552,6 +552,10 @@ final class MessageRowMeasurer {
             content = video(block, columnWidth: innerWidth, style: style)
         case "code":
             content = codeBlock(block.runs ?? [], width: min(innerWidth, style.refMaxWidth), style: style)
+        case "reference":
+            content = reference(block, width: min(innerWidth, style.refMaxWidth), style: style)
+        case "empty":
+            content = RowNode(width: innerWidth, height: 0)
         default:
             content = placeholder(block.label ?? "", width: min(innerWidth, style.refMaxWidth), style: style)
         }
@@ -804,6 +808,128 @@ final class MessageRowMeasurer {
                 clips: true
             ),
             children: [header, bodyNode]
+        )
+    }
+
+    /// ContentReference: the kind of thing referred to in the header, then
+    /// what it resolved to, or a skeleton while it loads or when it can't.
+    private func reference(_ block: MessageRow.Block, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let icon: MessageIcon = switch block.icon {
+        case "gallery": .channelGalleries
+        case "notebook": .channelNotebooks
+        case "group": .discover
+        default: .channelTalk
+        }
+        return referenceFrame(width: width, icon: icon, title: block.label ?? "", action: true, style: style) { innerWidth in
+            guard let body = block.body else {
+                return RowNode(width: innerWidth, height: 0)
+            }
+            switch body.kind {
+            case "post":
+                return referencedPost(body, width: innerWidth, style: style)
+            default:
+                return referenceSkeleton(body, width: innerWidth, style: style)
+            }
+        }
+    }
+
+    /// ChatReferenceContent: PostReferenceAuthor ($l around it, $2xs below),
+    /// then the post's blocks with the default renderer's wrapper, which pads
+    /// all four sides by $l.
+    private func referencedPost(_ body: MessageRow.ReferenceBody, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let avatarSize = style.smallAvatarSize
+        let name = RNText(
+            NSAttributedString(string: body.author ?? "", attributes: style.labelM.attributes(color: theme.tertiaryText)),
+            maxWidth: max(0, width - space.l * 2 - avatarSize - space.m),
+            maxLines: 1,
+            scale: scale
+        )
+        let nameHeight = trimmedHeight(name, style.labelM)
+        let lineHeight = max(avatarSize, nameHeight)
+        let author = RowNode(
+            width: width,
+            height: space.l + lineHeight + space.xxs,
+            children: [
+                RowNode(
+                    x: space.l,
+                    y: space.l + (lineHeight - avatarSize) / 2,
+                    width: avatarSize,
+                    height: avatarSize,
+                    content: .avatar(authorId: body.authorId ?? "", radius: style.radius.xxs, small: true)
+                ),
+                trimmed(name, style: style.labelM, x: space.l + avatarSize + space.m, y: space.l + (lineHeight - nameHeight) / 2),
+            ]
+        )
+        var children = [author]
+        var y = author.height
+        for block in body.blocks ?? [] {
+            let node = self.block(block, width: width - space.l, style: style)
+            let wrapper = RowNode(x: 0, y: y, width: width, height: node.height, children: [node])
+            node.x = space.l
+            y += node.height
+            children.append(wrapper)
+        }
+        return RowNode(width: width, height: y, children: children)
+    }
+
+    /// ReferenceSkeleton: its own bordered frame, the message centred in it,
+    /// under the placeholder icon when loading failed.
+    private func referenceSkeleton(_ body: MessageRow.ReferenceBody, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let border: CGFloat = 1
+        let innerWidth = width - border * 2
+        let text = RNText(
+            NSAttributedString(string: body.message ?? "", attributes: style.labelM.attributes(color: theme.tertiaryText)),
+            maxWidth: max(0, innerWidth - space.l * 2),
+            scale: scale
+        )
+        let textHeight = trimmedHeight(text, style.labelM)
+        var columnChildren: [RowNode] = []
+        var columnHeight = textHeight
+        var columnWidth = text.size.width
+        if body.error == true {
+            // customSize [24, 17]: the square icon fits the box's height.
+            let iconWidth: CGFloat = 24
+            let iconHeight: CGFloat = 17
+            columnWidth = max(columnWidth, iconWidth)
+            columnChildren.append(RowNode(
+                x: (columnWidth - iconWidth) / 2,
+                width: iconWidth,
+                height: iconHeight,
+                children: [RowNode(
+                    x: (iconWidth - iconHeight) / 2,
+                    width: iconHeight,
+                    height: iconHeight,
+                    content: .icon(.placeholder, theme.tertiaryText)
+                )]
+            ))
+            columnHeight += iconHeight + space.l
+        }
+        columnChildren.append(trimmed(
+            text,
+            style: style.labelM,
+            x: (columnWidth - text.size.width) / 2,
+            y: columnHeight - textHeight
+        ))
+        let column = RowNode(
+            x: border + space.l + (innerWidth - space.l * 2 - columnWidth) / 2,
+            y: border + space.l,
+            width: columnWidth,
+            height: columnHeight,
+            children: columnChildren
+        )
+        return RowNode(
+            width: width,
+            height: border * 2 + space.l * 2 + columnHeight,
+            content: .box(
+                fill: theme.secondaryBackground,
+                radius: style.radius.s,
+                border: theme.border,
+                borderWidth: border,
+                clips: true
+            ),
+            children: [column]
         )
     }
 
@@ -1496,17 +1622,30 @@ enum MessageIcon {
     case arrowRef
     case play
     case wave
+    case channelTalk
+    case channelGalleries
+    case channelNotebooks
+    case discover
 
     func draw(in frame: CGRect, color: UIColor, context: CGContext) {
         // Wave.svg is drawn on a 14pt grid, the others on 24pt.
         let unit = frame.width / (self == .wave ? 14 : 24)
         let point = { (x: CGFloat, y: CGFloat) in CGPoint(x: frame.minX + x * unit, y: frame.minY + y * unit) }
         let path = CGMutablePath()
+        // Shapes the SVG fills rather than strokes.
+        let fills = CGMutablePath()
+        var fillRule: CGPathFillRule = .winding
+        let transform = CGAffineTransform(translationX: frame.minX, y: frame.minY).scaledBy(x: unit, y: unit)
         // Path data in the icon's 24×24 space.
         let svg = { (data: String) in
             let local = CGMutablePath()
             SigilSVG.addPathData(data, to: local)
-            path.addPath(local, transform: CGAffineTransform(translationX: frame.minX, y: frame.minY).scaledBy(x: unit, y: unit))
+            path.addPath(local, transform: transform)
+        }
+        let svgFill = { (data: String) in
+            let local = CGMutablePath()
+            SigilSVG.addPathData(data, to: local)
+            fills.addPath(local, transform: transform)
         }
         var lineWidth: CGFloat = 1.6
         var lineJoin: CGLineJoin = .round
@@ -1557,18 +1696,75 @@ enum MessageIcon {
             path.addCurve(to: point(4, 14.5), control1: point(6.01472, 10), control2: point(4, 12.0147))
             path.addCurve(to: point(8.5, 19), control1: point(4, 16.9853), control2: point(6.01472, 19))
             path.addLine(to: point(10.5, 19))
+        case .channelTalk:
+            svgFill(
+                "M12.9363 18.9622L12.8715 18.1649C12.7458 18.1751 12.6244 18.2149 12.5171 18.2809L12.9363 18.9622Z"
+                    + "M8.97581 18.5847L9.74503 18.8044C9.86622 18.3803 9.62118 17.938 9.19728 17.8159L8.97581 18.5847Z"
+                    + "M8 22L7.23078 21.7802C7.1401 22.0976 7.25365 22.4381 7.51667 22.6375C7.77968 22.8369 8.13817 22.8543 8.41928 22.6813L8 22Z"
+                    + "M20.2 11C20.2 15.041 17.0867 17.8219 12.8715 18.1649L13.0012 19.7596C17.8471 19.3653 21.8 16.0609 21.8 11H20.2Z"
+                    + "M12 3.8C16.6509 3.8 20.2 6.69471 20.2 11H21.8C21.8 5.58508 17.2902 2.2 12 2.2V3.8Z"
+                    + "M3.8 11C3.8 6.69471 7.3491 3.8 12 3.8V2.2C6.70977 2.2 2.2 5.58508 2.2 11H3.8Z"
+                    + "M9.19728 17.8159C6.00302 16.8957 3.8 14.4131 3.8 11H2.2C2.2 15.2324 4.98274 18.2668 8.75434 19.3534L9.19728 17.8159Z"
+                    + "M8.76922 22.2198L9.74503 18.8044L8.2066 18.3649L7.23078 21.7802L8.76922 22.2198Z"
+                    + "M12.5171 18.2809L7.58072 21.3187L8.41928 22.6813L13.3556 19.6436L12.5171 18.2809Z"
+            )
+        case .channelGalleries:
+            svgFill(
+                "M7.0164 15H5C3.34315 15 2 13.6569 2 12V5C2 3.34315 3.34315 2 5 2H12C13.6569 2 15 3.34315 15 5V7.0164"
+                    + "C18.909 7.27369 22 10.5259 22 14.5C22 18.6421 18.6421 22 14.5 22C10.5259 22 7.27369 18.909 7.0164 15Z"
+                    + "M13.4 7.0801V7.0164V5C13.4 4.2268 12.7732 3.6 12 3.6H5C4.2268 3.6 3.6 4.2268 3.6 5V12"
+                    + "C3.6 12.7732 4.2268 13.4 5 13.4H7.0164H7.0801C7.55947 10.1384 10.1384 7.55947 13.4 7.0801Z"
+                    + "M20.4 14.5C20.4 17.7585 17.7585 20.4 14.5 20.4C11.2415 20.4 8.6 17.7585 8.6 14.5"
+                    + "C8.6 11.2415 11.2415 8.6 14.5 8.6C17.7552 8.6 20.3947 11.2363 20.4 14.4903"
+                    + "C20.4 14.4935 20.4 14.4968 20.4 14.5Z"
+            )
+            fillRule = .evenOdd
+        case .channelNotebooks:
+            path.addPath(circularRoundedRect(
+                CGRect(x: frame.minX + 4.8 * unit, y: frame.minY + 2.8 * unit, width: 15.4 * unit, height: 18.4 * unit),
+                radius: 2.2 * unit
+            ))
+            for y in [7.0, 12.0, 17.0] {
+                path.move(to: point(3, y))
+                path.addLine(to: point(7, y))
+            }
+        case .discover:
+            path.addEllipse(in: CGRect(x: frame.minX + 3 * unit, y: frame.minY + 3 * unit, width: 18 * unit, height: 18 * unit))
+            svgFill(
+                "M15.971 7.61739C16.2388 7.45671 16.5433 7.76119 16.3826 8.02899L13.2886 13.1857"
+                    + "C13.2633 13.2279 13.2279 13.2633 13.1857 13.2886L8.02899 16.3826"
+                    + "C7.76119 16.5433 7.45671 16.2388 7.61739 15.971L10.7114 10.8143"
+                    + "C10.7367 10.7721 10.7721 10.7367 10.8143 10.7114L15.971 7.61739Z"
+            )
+            fillRule = .evenOdd
+        }
+        if !fills.isEmpty {
+            context.addPath(fills)
+            context.setFillColor(color.cgColor)
+            context.fillPath(using: fillRule)
         }
         if filled {
             context.addPath(path)
             context.setFillColor(color.cgColor)
             context.fillPath()
         }
-        context.addPath(path)
+        guard !path.isEmpty else { return }
+        context.saveGState()
         context.setStrokeColor(color.cgColor)
         context.setLineWidth(lineWidth * unit)
         context.setLineCap(.round)
         context.setLineJoin(lineJoin)
+        if !filled {
+            // react-native-svg strokes a path with no fill inside a clip to
+            // its own stroked outline (RNSVGRenderable's renderLayerTo), which
+            // applies the edges' antialiasing twice: its strokes look thinner.
+            context.addPath(path)
+            context.replacePathWithStrokedPath()
+            context.clip()
+        }
+        context.addPath(path)
         context.strokePath()
+        context.restoreGState()
     }
 }
 
