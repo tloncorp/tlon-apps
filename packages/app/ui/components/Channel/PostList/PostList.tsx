@@ -653,12 +653,14 @@ function useInitialConversationScroll({
   isInitialAnchorReady,
   isLoading,
   itemCount,
+  listRef,
   onInitialScrollCompleted,
 }: {
   anchorTarget: ReturnType<typeof useConversationAnchorTarget>;
   isInitialAnchorReady: boolean;
   isLoading: boolean;
   itemCount: number;
+  listRef: React.RefObject<LegendListRef | null>;
   onInitialScrollCompleted?: () => void;
 }) {
   const attemptIsActiveRef = React.useRef(true);
@@ -706,10 +708,34 @@ function useInitialConversationScroll({
     settleAnchorPosition,
   ]);
 
-  // LegendList has no settled-layout callback: onLoad fires before its
-  // next-frame buffer expansion, so wait through two layout opportunities
-  // before applying the exact target from measured row sizes.
   const scheduleInitialScroll = React.useCallback(() => {
+    if (didStartInitialScrollRef.current) {
+      return;
+    }
+    if (
+      Platform.OS === 'android' &&
+      isInitialAnchorReady &&
+      anchorPosition === 'end'
+    ) {
+      // onLoad fires after LegendList lays out the cells and finishes its
+      // initial scroll. A second scroll to the same end delays first paint.
+      const state = listRef.current?.getState();
+      if (
+        state &&
+        state.scrollLength > 0 &&
+        state.contentLength > 0 &&
+        Math.abs(
+          Math.max(0, state.contentLength - state.scrollLength) - state.scroll
+        ) <= 1
+      ) {
+        didStartInitialScrollRef.current = true;
+        appliedAnchorPositionRef.current = 'end';
+        finishInitialScroll();
+        return;
+      }
+    }
+    // Unread and selected posts can move as the initial buffer expands.
+    // Give those rows two layout opportunities before exact positioning.
     if (initialScrollFrameRef.current !== undefined) {
       cancelAnimationFrame(initialScrollFrameRef.current);
     }
@@ -719,7 +745,14 @@ function useInitialConversationScroll({
         completeInitialScroll();
       });
     });
-  }, [completeInitialScroll]);
+  }, [
+    anchorPosition,
+    appliedAnchorPositionRef,
+    completeInitialScroll,
+    finishInitialScroll,
+    isInitialAnchorReady,
+    listRef,
+  ]);
 
   React.useLayoutEffect(() => {
     attemptIsActiveRef.current = true;
@@ -1134,6 +1167,7 @@ const ConversationPostListAttempt = React.forwardRef<
       isInitialAnchorReady,
       isLoading,
       itemCount: postsWithNeighbors.length,
+      listRef,
       onInitialScrollCompleted,
     });
     const followsViewportEnd = React.useRef(false);

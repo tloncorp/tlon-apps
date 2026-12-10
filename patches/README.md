@@ -450,7 +450,7 @@ Local patch:
 `patches/@legendapp__list@3.3.3.patch`
 
 The patch carries two fixes to how a programmatic scroll is completed, one to
-how the content size reaches the screen, one to which row anchors size
+how the content size reaches the screen, two to row placement after size
 corrections, and a prop that holds the end padding.
 
 Upstream: none of these has an upstream issue or PR yet. Each was found and
@@ -563,6 +563,17 @@ composer onto two or more lines: on a screen recording the rows rise once, by
 the message less the lines the composer gave back.
 
 Remove when upstream can hold its end alignment across a resize.
+
+### 6. A measured row moves all later rows in a single-column list
+
+During a fling, measuring a post taller than the viewport could move the
+next few rows and leave the rest at their old offsets. Reversing direction
+then showed those messages on top of the tall post. A pending size change
+now bypasses the cached viewport and recomputes offsets from the first
+changed row through the end. Ordinary scroll events retain the bounded loop.
+
+Remove when upstream's single-column layout passes the tall-row fling
+regression in `legendListScrollFallback.test.ts` for both native bundles.
 
 ## react-native-reanimated@4.7.1
 

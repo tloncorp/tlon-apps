@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationViewport } from '../ConversationViewport';
+import type { ScrollAnchor } from '../scrollerTypes';
 import { PostList } from './PostList';
 
 const state = vi.hoisted(() => ({
@@ -205,10 +206,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderList() {
+function renderList(anchor: ScrollAnchor | null = null) {
   return (
     <PostList
-      anchor={null}
+      anchor={anchor}
       anchorToEnd
       channel={{ id: 'chat' } as never}
       collectionLayoutType="compact-list-bottom-to-top"
@@ -238,6 +239,42 @@ function tick() {
   frames.clear();
   act(() => callbacks.forEach((callback) => callback(0)));
 }
+
+describe('opening a cached Android conversation at the end', () => {
+  it('reveals aligned messages on load without a second scroll', () => {
+    state.platform = 'android';
+    mount();
+    expect(state.listProps.style).toContainEqual({ opacity: 0 });
+    act(() => (state.listProps.onLoad as () => void)());
+    expect(state.listProps.style).not.toContainEqual({ opacity: 0 });
+    expect(state.nativeScrolls).toEqual([]);
+  });
+
+  it('waits for exact positioning when the rows are still above the end', async () => {
+    state.platform = 'android';
+    state.geometry.scroll -= 100;
+    mount();
+    act(() => (state.listProps.onLoad as () => void)());
+    expect(state.listProps.style).toContainEqual({ opacity: 0 });
+    tick();
+    await act(async () => tick());
+    expect(state.nativeScrolls).toHaveLength(1);
+    expect(state.listProps.style).not.toContainEqual({ opacity: 0 });
+  });
+
+  it.each(['unread', 'selected'] as const)(
+    'keeps an explicit %s anchor hidden until its own positioning finishes',
+    (type) => {
+      state.platform = 'android';
+      act(() => {
+        renderer = create(renderList({ type, postId: 'post' }));
+      });
+      act(() => (state.listProps.onLoad as () => void)());
+      expect(state.listProps.style).toContainEqual({ opacity: 0 });
+      expect(state.nativeScrolls).toEqual([]);
+    }
+  );
+});
 
 describe('conversation composer and keyboard insets', () => {
   it('collapses tab clearance with the keyboard and preserves it across a send', () => {
