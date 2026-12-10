@@ -1034,6 +1034,29 @@
   |=  sid=session-id:h
   ^-  ?
   (session-hand:hd [hands hand-index] sid 'tlon')
+::  +guide-due: whether a request of .sid gets +with-guide:hp's paragraph and
+::  catalog entry, and its turn's read_skill the guide's desk files: a turn
+::  of a Tlon conversation whose effective .tools include %skills. That is
+::  the owner, a ship granted skills, and a schedule's run with them; not a
+::  subagent, a rehearsal, a peer or the proactivity review, which have no
+::  Tlon binding of their own.
+::
+++  guide-due
+  |=  [sid=session-id:h kind=request-kind:h tools=(list tool-grant:h)]
+  ^-  ?
+  ?&  =(%turn kind)
+      (lien tools |=(grant=tool-grant:h =(%skills grant)))
+      (session-tlon sid)
+  ==
+::  +guide-form: what +with-guide:hp adds to a request of .sid: nothing
+::  unless +guide-due, and otherwise the paragraph's form for the owner's
+::  private conversations, as +session-private tells them, or for others.
+::
+++  guide-form
+  |=  [sid=session-id:h kind=request-kind:h tools=(list tool-grant:h)]
+  ^-  guide:hp
+  ?.  (guide-due sid kind tools)  %none
+  ?:((session-private sid) %private %shared)
 ::  The general rule for any hand: no ceiling, or one that grants %cron. The
 ::  Tlon hand never puts %cron in a ceiling, so on Tlon only a conversation
 ::  with no ceiling, the owner's, may schedule.
@@ -3135,7 +3158,7 @@
         [%prompt-pinned &]
         [%config-replaced own]
     ==
-  ?:  %+  gth  (estimate:hp (replay log.review) %turn ~ ~)
+  ?:  %+  gth  (estimate:hp (replay log.review) %turn ~ ~ %none)
       (input-budget:context max-context.config)
     (proactive-skip %too-large)
   =.  pending.proactivity
@@ -3400,7 +3423,7 @@
   =.  config.job  (zdr-floor sid.job ?~(source ~ log.u.source) config.job)
   =/  config  (fall lcm.summary-models defaults)
   =?  config  &(zdr.config.job !=('openrouter' (provider-for-url:hp url.config)))  config.job
-  =.  config  config(zdr |(zdr.config zdr.config.job))
+  =.  config  (expand-fallbacks:routing config(zdr |(zdr.config zdr.config.job)) basic-preset)
   =?  config  !=(0 attempts.job)
     (fall (next:routing config provider-keys model-contexts) config)
   =.  config  (resolve:model-context config provider-keys model-contexts)
@@ -3412,7 +3435,7 @@
   =/  missing  (missing:auth provider-keys config)
   ?^  missing  (memory-finished & 'Memory capture provider is unavailable.' [0 0])
   =/  request  (request:memory-capture reach knowledge plan)
-  ?:  (gth (estimate:hp request %memory ~ ~) (input-budget:context max-context.config))
+  ?:  (gth (estimate:hp request %memory ~ ~ %none) (input-budget:context max-context.config))
     (memory-finished | 'Memory evidence exceeds the summary model input budget.' [0 0])
   [~[(llm-card sid.job id %memory request (sham plan) ~ |)] state]
 ++  memory-finished
@@ -3767,13 +3790,26 @@
     ?:  ?=(%| -.attempted)
       [~[(reply (error:hosted-auth 400 'Invalid provisioning settings.'))] state]
     =/  out  -.p.attempted
+    =/  previous  (provider-key 'openrouter')
+    =/  previous-basic  (key:auth provider-keys 'basic')
     =.  defaults  config.out
     =.  model-defaults-set  &
     =.  provider-keys  keys.out
     =?  basic-preset  ?=(^ preset.out)  preset.out
     =.  owner-timezone  +.p.attempted
+    =^  updated  state
+      ?~  preset.out  `state
+      =/  included  (key:auth provider-keys 'basic')
+      ?:  =('' included)  `state
+      =/  managed
+        ?|  =(previous included)
+            &(!=('' previous-basic) =(previous previous-basic))
+            =((provider-key 'openrouter') included)
+        ==
+      %-  update-model-configs
+      |=(c=config:h (reconcile:hosted-provision c u.preset.out included managed))
     :*  %+  snoc
-          refresh-model-contexts
+          (weld updated refresh-model-contexts)
         (reply (envelope:hosted-auth 200 (pairs:enjs:format ~[['ready' %b &]])))
         state
     ==
@@ -3970,7 +4006,8 @@
     %'harness/peers/configure'  (acp-peers-configure rpc)
     %'harness/summary-models'  (acp-respond rpc ~ (models-json:corpus-json summary-models))
     %'harness/summary-models/configure'  (acp-summary-models-configure rpc)
-    ?(%'harness/memory/dreaming' %'harness/memory/dreaming/configure')  (acp-dreaming rpc)
+    $?(%'harness/memory/dreaming' %'harness/memory/dreaming/configure' %'harness/memory/dreaming/run')
+      (acp-dreaming rpc)
       $?  %'harness/memory/list'  %'harness/memory/read'
           %'harness/memory/save'  %'harness/memory/forget'
       ==
@@ -4335,6 +4372,12 @@
     =?  jobs.knowledge  !p.u.enabled  ~
     =?  queued.knowledge  !p.u.enabled  ~
     =?  head.knowledge  !p.u.enabled  next.knowledge
+    state
+  ?:  &(!enabled.dreaming.maintenance.knowledge =('harness/memory/dreaming/run' method.rpc))
+    (acp-fail rpc '-32602' 'Dreaming is disabled.')
+  =?  state  =('harness/memory/dreaming/run' method.rpc)
+    =.  due.dreaming.maintenance.knowledge  `now.bowl
+    =.  knowledge  (dream:memory-capture knowledge now.bowl)
     state
   =^  cancelled  state
     ?:  ?|  !=('harness/memory/dreaming/configure' method.rpc)
@@ -5034,9 +5077,12 @@
     ?.  &(?=(%hand -.source) =('tlon' hand.source))  references
     ?^  (for-session:schedule-lib schedules sid)  references
     ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  references
+    ::  The event goes whole as one segment, for the hand to find its message.
     =/  reference
       .^  (unit @t)  %gx
-        /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]/[binding.source]/[actor.source]/noun
+        %+  weld
+          /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/context/[sid]
+        /[binding.source]/[actor.source]/[event.source]/noun
       ==
     ?~  reference  references
     ?:  (gth (met 3 u.reference) reference-bytes:hp)  references
@@ -6082,9 +6128,10 @@
     =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
     =.  tools.config.view  (execution-tools sid tools.config.view)
     =/  reference  (turn-context sid tools.config.view)
+    =/  guide  (guide-form sid %turn tools.config.view)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
-      (next:hs view (skills-visible sid skills) log.session reference)
+      (next:hs view (skills-visible sid skills) log.session reference guide)
     ?~  decision
       ::  A capture job is made for the turn that just answered, so it keeps
       ::  the settings that answer was routed with, its privacy routing too.
@@ -6097,7 +6144,8 @@
     ?-  -.u.decision
         %tools
       =/  batch
-        (roll calls.u.decision (execute-tool view (steps-since-input:hl log.session)))
+        %+  roll  calls.u.decision
+        (execute-tool view (steps-since-input:hl log.session) !=(%none guide))
       =.  skills  skills.batch
       =.  staged  staged.batch
       =.  search-requests  search-requests.batch
@@ -6124,9 +6172,10 @@
     ==
   ::  Synchronous calls complete here. Deferred calls record their request
   ::  identity and return cards; their results enter through another event.
+  ::  .guide is +guide-due for the turn.
   ::
   ++  execute-tool
-    |=  [=view:h since=@ud]
+    |=  [=view:h since=@ud guide=?]
     |:  [ call=*tool-call:h
           batch=[ events=*(list event:h)
                   cards=*(list card)
@@ -6204,7 +6253,7 @@
         %=  batch
           events
             %+  snoc  events.batch
-            (run-tool:effects call (skills-visible sid skills.batch) tools.config.view)
+            (run-tool:effects call (skills-visible sid skills.batch) tools.config.view guide)
         ==
       ?~  u.async  (complete 'error: bad tool arguments')
       (defer ~[u.u.async])
@@ -6329,7 +6378,7 @@
   =/  planned
     %:  plan:lcm-context
       view  (lent log.session)  input  leaf  branch
-      |=(candidate=view:h (estimate:hp candidate %compaction visible ~))
+      |=(candidate=view:h (estimate:hp candidate %compaction visible ~ %none))
     ==
   ?:  ?=(%| -.planned)
     =/  =event:h
@@ -6345,7 +6394,7 @@
       [%halted (cat 3 'context budget: ' p.planned)]
     =^  cards  session  (record-all sid session ~[event])
     [cards session knowledge]
-  =/  config  ?~(children.p.planned leaf branch)
+  =/  config  (expand-fallbacks:routing ?~(children.p.planned leaf branch) basic-preset)
   =/  missing  (missing:auth provider-keys config)
   ?^  missing
     =/  chosen  ?~(children.p.planned compaction.summary-models lcm.summary-models)
@@ -6482,6 +6531,7 @@
   |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
   ^-  [(list card) session:h]
   =.  config.view  (zdr-floor sid log.session config.view)
+  =.  config.view  (expand-fallbacks:routing config.view basic-preset)
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
     =/  fallback  (next-fallback sid view kind config.view reference)
@@ -6507,7 +6557,10 @@
   ::  Check each selected model's capacity before dispatch, including when
   ::  missing primary credentials start failover without an HTTP response.
   ?:  %+  gth
-        (estimate:hp candidate kind (skills-visible sid skills) reference)
+        %:  estimate:hp
+          candidate  kind  (skills-visible sid skills)  reference
+          (guide-form sid kind (execution-tools sid tools.config.candidate))
+        ==
       (input-budget:context max-context.u.selected)
     $(config u.selected)
   selected
@@ -6629,12 +6682,17 @@
     ~&  [%harness-model-context-unavailable credential]
     `state
   =.  model-contexts  (remember:model-context model-contexts provider-keys credential u.windows)
-  =/  apply  |=(config=config:h (resolve:model-context config provider-keys model-contexts))
+  %-  update-model-configs
+  |=(config=config:h (resolve:model-context config provider-keys model-contexts))
+::
+++  update-model-configs
+  |=  apply=$-(config:h config:h)
+  ^-  (quip card _state)
   =.  defaults  (apply defaults)
   =.  peer-base  (bind peer-base apply)
   =.  compaction.summary-models  (bind compaction.summary-models apply)
   =.  lcm.summary-models  (bind lcm.summary-models apply)
-  ::  Record capacity changes without retrying failed work or touching an
+  ::  Record model changes without retrying failed work or touching an
   ::  in-flight request's frozen route, source coverage or decoder.
   =|  cards=(list card)
   =/  remaining  ~(tap by sessions)
@@ -6711,6 +6769,9 @@
         ==
       ==
     ==
+  =^  listed  view
+    %^  with-guide:hp  view  (skills-visible sid skills)
+    (guide-form sid kind (execution-tools sid tools.config.view))
   ::  A scheduled run is told how to stay quiet in its instructions. Its
   ::  instructions were fixed when the schedule was made, so the head adds
   ::  this at dispatch, as it does the ship's identity; every turn of the
@@ -6723,7 +6784,7 @@
       ?.  &(?=(^ capture) =(%compaction kind) =(req id.u.capture))  ~
       `(request-data:memory-capture (memory-reach sid) knowledge u.capture)
     %:  payload-with-images:hp
-      view  kind  (skills-visible sid skills)  evidence  unaddressed  reference
+      view  kind  listed  evidence  unaddressed  reference
       !(images-refused sid)  last
     ==
   =?  payload  =(%turn kind)
@@ -7365,12 +7426,19 @@
   |=  [sid=session-id:h zone=(unit @t)]
   ^-  (unit @t)
   ?~  zone  ~
+  ?.((session-private sid) ~ zone)
+::  +session-private: whether .sid is one of the owner's private
+::  conversations, as +session-timezone counts them
+::
+++  session-private
+  |=  sid=session-id:h
+  ^-  ?
   =/  depth=@ud  0
   |-
-  ^-  (unit @t)
-  ?:  (gte depth 8)  ~
+  ^-  ?
+  ?:  (gte depth 8)  |
   =/  session  (~(get by sessions) sid)
-  ?~  session  ~
+  ?~  session  |
   =/  parent  (delegation:hl log.u.session)
   ?^  parent  $(sid parent.u.parent, depth +(depth))
   =/  job  (for-session:schedule-lib schedules sid)
@@ -7378,24 +7446,22 @@
   =/  peer  (peer-source:admin log.u.session)
   =?  peer  &(?=(~ peer) =('peer--' (end [3 6] sid)))
     (slaw %p (rsh [3 6] sid))
-  ?^  peer  ?:((is-owner u.peer) zone ~)
+  ?^  peer  (is-owner u.peer)
   =/  bound=(list binding:hh)
     (turn (session-bindings:hd [hands hand-index] sid) |=([@t =binding:hh] binding))
   ?:  !=(~ bound)
-    ?:((levy bound private-binding) zone ~)
+    (levy bound private-binding)
   =/  input  (current-input:admin log.u.session)
-  ?~  input  zone
-  ?.  ?=(%hand -.source.u.input)  zone
-  ?:  %:  private-binding
-        :*  hand.source.u.input
-            address.source.u.input
-            sid
-            ~[actor.source.u.input]
-            &
-        ==
-      ==
-    zone
-  ~
+  ?~  input  &
+  ?.  ?=(%hand -.source.u.input)  &
+  %:  private-binding
+    :*  hand.source.u.input
+        address.source.u.input
+        sid
+        ~[actor.source.u.input]
+        &
+    ==
+  ==
 ::
 ++  private-binding
   |=  binding=binding:hh

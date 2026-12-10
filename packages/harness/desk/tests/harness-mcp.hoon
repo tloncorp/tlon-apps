@@ -36,6 +36,9 @@
   %-  expect
   !>  ?&  (call-granted:ht list-login tools)
           !(call-granted:ht raw-login tools)
+          !(call-granted:ht ['a' 'call_mcp_tool' '{"server":"kernel-browser","name":"browser_session_live_view"}'] tools)
+          (call-granted:ht ['a' 'browser_share' '{}'] tools)
+          !(call-granted:ht ['a' 'browser_share' '{}'] ~[[%mcp 'other']])
           !(call-granted:ht raw-payment tools)
           !(call-granted:ht raw-wallet tools)
           (call-granted:ht ['a' 'browser_approve_login' '{}'] tools)
@@ -47,7 +50,7 @@
   =/  servers=(map mcp-server-id:h mcp-server:h)
     (my ~[['a' ['Allowed' 'https://a.example' ~ &]] ['b' ['Not granted' 'https://b.example' ~ &]]])
   =/  run  ~(. effects [*bowl:gall servers])
-  =/  out  (run-tool:run ['call' 'list_mcp_servers' '{}'] ~ ~[[%mcp 'a']])
+  =/  out  (run-tool:run ['call' 'list_mcp_servers' '{}'] ~ ~[[%mcp 'a']] |)
   ?>  ?=(%tool-completed -.out)
   (expect-eq !>((de:json:html '[{"id":"a","name":"Allowed"}]')) !>((de:json:html body.out)))
 --

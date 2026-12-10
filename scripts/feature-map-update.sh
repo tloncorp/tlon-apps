@@ -77,6 +77,8 @@ if [ "$base" != "origin/develop" ] && [ "$check_remote" = 1 ]; then
 fi
 
 guide=packages/openclaw/skills/tlon-product-guide
+# The Harness desk's copy of the guide, which `publish` also writes.
+desk_guide=packages/harness/desk/skills/tlon-product-guide
 map=docs/feature-map
 
 model=${FEATURE_MAP_MODEL:-claude-haiku-5-5}
@@ -180,12 +182,12 @@ echo "updating the map from $old to $target on $branch"
 
 node scripts/feature-map.mjs affected --since "$old_commit" --until "$target" > "$work/worklist.md"
 
-# A fingerprint of the guide's folder exactly as `git add` would stage it:
+# A fingerprint of the guide's folders exactly as `git add` would stage them:
 # every file's content and mode, and a link as a link.
 guide_state() {
   local index tree
   index=$(mktemp -u)
-  GIT_INDEX_FILE="$index" git add -A -- "$guide"
+  GIT_INDEX_FILE="$index" git add -A -- "$guide" "$desk_guide"
   tree=$(GIT_INDEX_FILE="$index" git write-tree)
   rm -f "$index"
   printf '%s\n' "$tree"
@@ -221,28 +223,28 @@ run_agent() {
   done
 
   # The agent has write access to the checkout. Hold it to the map: no
-  # commits, nothing outside the map, and nothing in the guide's folder, which
-  # holds the bot's own instructions. Only `publish` writes there.
+  # commits, nothing outside the map, and nothing in the guide's folders,
+  # which hold the bots' own instructions. Only `publish` writes there.
   if [ "$(git rev-parse HEAD)" != "$base_commit" ]; then
     echo "the agent made commits; it must only edit files" >&2
     exit 1
   fi
   local stray
-  stray=$(git status --porcelain | cut -c4- | grep -v -E "^($map/|$guide/)" || true)
+  stray=$(git status --porcelain | cut -c4- | grep -v -E "^($map/|$guide/|$desk_guide/)" || true)
   if [ -n "$stray" ]; then
     echo "the agent changed files outside the map:" >&2
     echo "$stray" >&2
     exit 1
   fi
   if [ "$(guide_state)" != "$guide_before" ]; then
-    echo "the agent changed files under $guide; only publish may" >&2
-    git status --short -- "$guide" >&2
+    echo "the agent changed files under $guide or $desk_guide; only publish may" >&2
+    git status --short -- "$guide" "$desk_guide" >&2
     exit 1
   fi
   # `publish` copies what the map's files contain. A link in the map would
   # make it copy some other file on this machine into what gets pushed.
   local links
-  links=$(find "$map" "$guide" -type l)
+  links=$(find "$map" "$guide" "$desk_guide" -type l)
   if [ -n "$links" ]; then
     echo "the agent created symbolic links:" >&2
     echo "$links" >&2
@@ -260,7 +262,7 @@ node --test scripts/feature-map.test.mjs > /dev/null
 checked=$(node scripts/feature-map.mjs check | tail -n 1)
 
 title="product guide: describe $target"
-git add -A -- "$map" "$guide"
+git add -A -- "$map" "$guide" "$desk_guide"
 git commit --quiet -m "$title"
 
 body="$work/body.md"
@@ -299,7 +301,7 @@ $1
   - [ ] Notifications
   - [x] Other: what Tlonbot tells people about the app. No app code changes.
 
-Hosted internal bots pick up the guide on the next tlonbot **Deploy Internal Ring** run.
+Hosted internal bots pick up the guide on the next tlonbot **Deploy Internal Ring** run. Harness bots get it with the next deploy of the Harness desk.
 
 ## Rollback plan
 

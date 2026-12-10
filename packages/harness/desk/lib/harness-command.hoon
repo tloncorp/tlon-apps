@@ -85,7 +85,7 @@
   ^-  @t
   %+  rap  3
   :~  'Context estimate: '
-      (scot %ud (est-tokens:hp view skills log ~))
+      (scot %ud (est-tokens:hp view skills log ~ %none))
       ?:  ?=(^ (reported-usage:hp log config.view))
         ' tokens (reported usage plus unmeasured context reserve)'
       ' tokens (encoded bytes / 4; no matching usage report)'

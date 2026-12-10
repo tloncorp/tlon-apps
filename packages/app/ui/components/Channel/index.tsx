@@ -338,6 +338,8 @@ interface ChannelProps {
   onPressScrollToBottom?: () => void;
   /** Set when the channel is in a project workspace. */
   project?: ChannelProject;
+  /** Optional max width for centered message list and composer content. */
+  contentMaxWidth?: number;
 }
 
 export function Channel({
@@ -350,6 +352,7 @@ export function Channel({
   groupIsLoading,
   goBack,
   isTopLevelTab,
+  contentMaxWidth,
   suppressEmptyState,
   suppressAnimatedSendScroll,
   pendingThinkingLabel,
@@ -683,7 +686,7 @@ export function Channel({
     [onPressRef, posts, channel]
   );
 
-  const { clearAttachments } = useAttachmentContext();
+  const { clearAttachments, preparingEdit } = useAttachmentContext();
 
   const handleImageDrop = useCallback(
     async (uploadIntents: Attachment.UploadIntent[]) => {
@@ -1117,7 +1120,8 @@ export function Channel({
                             }
                             contextLensActive={contextLensActive}
                             showSpinner={showHeaderLoading}
-                            showSearchButton={isChatChannel}
+                            // A workspace's panel has the search row.
+                            showSearchButton={isChatChannel && !project?.panel}
                           />
                         )}
                         {showOnboardingBackTooltip && inView ? (
@@ -1198,6 +1202,7 @@ export function Channel({
                                     <PostCollectionContext.Provider
                                       value={{
                                         contentInsets: postCollectionInsets,
+                                        contentMaxWidth,
                                         channel,
                                         collectionConfiguration:
                                           channel.contentConfiguration == null
@@ -1261,19 +1266,42 @@ export function Channel({
 
                               {readOnlyNoticeType ? (
                                 <ReadOnlyNotice type={readOnlyNoticeType} />
-                              ) : draftInputType ? (
-                                <DraftInputView
-                                  draftInputContext={draftInputContext}
-                                  type={draftInputType}
-                                  accessory={
-                                    project?.isMainChat ? (
-                                      <ProjectPinsBar project={project} />
-                                    ) : undefined
-                                  }
-                                  bottomChromeClearance={
-                                    isTopLevelTab ? tabBarClearance : 0
-                                  }
-                                />
+                              ) : draftInputType && !preparingEdit ? (
+                                contentMaxWidth ? (
+                                  <View
+                                    width="100%"
+                                    maxWidth={contentMaxWidth}
+                                    alignSelf="center"
+                                  >
+                                    <DraftInputView
+                                      draftInputContext={draftInputContext}
+                                      type={draftInputType}
+                                      accessory={
+                                        project?.isMainChat &&
+                                        (Platform.OS !== 'web' || isNarrow) ? (
+                                          <ProjectPinsBar project={project} />
+                                        ) : undefined
+                                      }
+                                      bottomChromeClearance={
+                                        isTopLevelTab ? tabBarClearance : 0
+                                      }
+                                    />
+                                  </View>
+                                ) : (
+                                  <DraftInputView
+                                    draftInputContext={draftInputContext}
+                                    type={draftInputType}
+                                    accessory={
+                                      project?.isMainChat &&
+                                      (Platform.OS !== 'web' || isNarrow) ? (
+                                        <ProjectPinsBar project={project} />
+                                      ) : undefined
+                                    }
+                                    bottomChromeClearance={
+                                      isTopLevelTab ? tabBarClearance : 0
+                                    }
+                                  />
+                                )
                               ) : null}
 
                               {channel.isDmInvite && (

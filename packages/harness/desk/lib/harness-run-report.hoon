@@ -121,6 +121,7 @@
           ['dispatchStartedAt' ~]
           ['completedAt' ~]
           ['durationMs' ~]
+          ['deliveredMessageCount' (numb:enjs:format 0)]
       ==
       :-  'reply'
       =/  outcome  (outcome:head view)
@@ -260,9 +261,44 @@
         ==
     ==
   =.  p.base  (~(put by p.base) 'delivery' delivery)
+  ::  The journal has no clock past admission, so a run's end is the receipt
+  ::  that settled its publication.
+  =/  settled  (settled-at receipt)
+  =?  p.base  ?=(^ settled)
+    %+  ~(put by p.base)  'lifecycle'
+    %:  settle
+      (~(got by p.base) 'lifecycle')
+      (~(got by p.base) 'createdAt')
+      u.settled
+      ?=(%delivered status.receipt)
+    ==
   ?:  ?=(?(%pending %claimed %uncertain) status.receipt)
     [%o (~(put by p.base) 'status' [%s 'delivering'])]
   base
+::
+++  settled-at
+  |=  publication=publication:hh
+  ^-  (unit @da)
+  ?.  ?=(?(%delivered %failed %abandoned) status.publication)  ~
+  =/  found
+    %+  skim  receipts.publication
+    |=(item=receipt:hh =(status.item status.publication))
+  ?~  found  ~
+  `at.i.found
+::
+++  settle
+  |=  [lifecycle=json created=json at=@da delivered=?]
+  ^-  json
+  =/  completed  (stamp at)
+  ?>  &(?=(%o -.lifecycle) ?=(%n -.created) ?=(%n -.completed))
+  =/  start=@ud  (rash p.created dem)
+  =/  end=@ud  (rash p.completed dem)
+  :-  %o
+  %-  ~(gas by p.lifecycle)
+  :~  ['completedAt' completed]
+      ['durationMs' (numb:enjs:format (sub (max start end) start))]
+      ['deliveredMessageCount' (numb:enjs:format ?:(delivered 1 0))]
+  ==
 ::
 ++  preview
   |=  it=item:h

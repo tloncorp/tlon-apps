@@ -8,14 +8,16 @@ import { useIsWindowNarrow } from '@tloncorp/ui';
 import { useEffect, useRef } from 'react';
 
 import SettingsScreen from '../features/settings/SettingsScreen';
+import { ActivityScreen } from '../features/top/ActivityScreen';
 import ChannelScreen from '../features/top/ChannelScreen';
 import ChatListScreen from '../features/top/ChatListScreen';
 import { useAgentOnboardingLandingConsumer } from '../features/top/useAgentOnboardingLandingConsumer';
 import { useAgentOnboardingInviteConsumer } from '../features/top/useAgentOnboardingInviteConsumer';
-import { useBotDmTab } from '../hooks/useBotDmTab';
+import { ensureBotDmChannel, useBotDmTab } from '../hooks/useBotDmTab';
 import { useUnseenActivityCount } from '../hooks/useTabBarPins';
 import { NavBar, NavIcon } from '../ui/components/NavBar';
 import { useContact } from '../ui/contexts/appDataContext';
+import { useAllowInitialBotClaim } from './initialBotClaim';
 import {
   TopLevelTabName,
   getTopLevelTabRoute,
@@ -29,7 +31,7 @@ const Tabs = createBottomTabNavigator<TopLevelTabParamList>();
 function ReactTopLevelTabBar({ state, navigation }: BottomTabBarProps) {
   const isWindowNarrow = useIsWindowNarrow();
   // Hooks stay above the early return below. The bot DM badges its own tab;
-  // Workspaces, home of the Activity bell, badges what happens everywhere else.
+  // Activity badges what happens everywhere else.
   const botDm = useBotDmTab();
   const botDmHasUnread = store.useChannelHasUnread(
     botDm.enabled ? botDm.channelId : undefined
@@ -77,15 +79,26 @@ function ReactTopLevelTabBar({ state, navigation }: BottomTabBarProps) {
           sigilContactId={botContact?.id}
           isActive={activeRouteName === 'BotChat'}
           hasUnreads={botDmHasUnread}
-          onPress={() => pressTab('BotChat')}
+          onPress={async () => {
+            if (botDm.enabled) {
+              await ensureBotDmChannel(botDm.channelId);
+            }
+            pressTab('BotChat');
+          }}
         />
       )}
       <NavIcon
         type="Home"
         activeType="HomeFilled"
         isActive={activeRouteName === 'ChatList'}
-        hasUnreads={unseenActivityCount > 0}
         onPress={() => pressTab('ChatList')}
+      />
+      <NavIcon
+        type="Notifications"
+        isActive={activeRouteName === 'Activity'}
+        hasUnreads={unseenActivityCount > 0}
+        onPress={() => pressTab('Activity')}
+        testID="ActivityNavIcon"
       />
       <NavIcon
         type="Settings"
@@ -99,6 +112,8 @@ function ReactTopLevelTabBar({ state, navigation }: BottomTabBarProps) {
 
 export function TopLevelTabNavigator() {
   const botDm = useBotDmTab();
+  const botDmChannelId = botDm.enabled ? botDm.channelId : undefined;
+  const allowInitialBotClaim = useAllowInitialBotClaim();
   // Above the lazy tabs, as on native: BotChat is the initial tab, so the
   // Workspaces screen — the consumer's old home — never mounts on a fresh account.
   useAgentOnboardingLandingConsumer();
@@ -110,15 +125,20 @@ export function TopLevelTabNavigator() {
   // synced yet — so the tab is absent, ChatList wins, and focus stays there
   // once the tab appears. Claim it the first time it becomes available.
   useEffect(() => {
-    if (!botDm.enabled || focusedBotTab.current) {
+    if (!botDmChannelId || focusedBotTab.current) {
       return;
     }
+    // The tab can open without a press: as the initial route, or claimed here.
+    void ensureBotDmChannel(botDmChannelId);
     // Claim only while the user is still where the cold start left them —
     // MainTabs with the initial ChatList tab showing and nothing asked of it.
     // If the DM syncs after they have opened Settings or another root screen,
-    // or a deep link sent them to Workspaces with an invite to preview, leave
-    // them there.
-    if (!isAtColdStartPosition(navigation.getState())) {
+    // a layout resize restored ChatList, or a deep link sent them to Workspaces
+    // with an invite to preview, leave them there.
+    if (
+      !allowInitialBotClaim ||
+      !isAtColdStartPosition(navigation.getState())
+    ) {
       focusedBotTab.current = true;
       return;
     }
@@ -128,11 +148,13 @@ export function TopLevelTabNavigator() {
       route.name,
       route.params
     );
-  }, [botDm.enabled, navigation]);
+  }, [allowInitialBotClaim, botDmChannelId, navigation]);
 
   return (
     <Tabs.Navigator
-      initialRouteName={botDm.enabled ? 'BotChat' : 'ChatList'}
+      initialRouteName={
+        botDm.enabled && allowInitialBotClaim ? 'BotChat' : 'ChatList'
+      }
       backBehavior="history"
       screenOptions={{ headerShown: false }}
       tabBar={(props) => <ReactTopLevelTabBar {...props} />}
@@ -145,6 +167,7 @@ export function TopLevelTabNavigator() {
         />
       ) : null}
       <Tabs.Screen name="ChatList" component={ChatListScreen} />
+      <Tabs.Screen name="Activity" component={ActivityScreen} />
       <Tabs.Screen name="Settings" component={SettingsScreen} />
     </Tabs.Navigator>
   );

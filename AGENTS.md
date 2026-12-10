@@ -168,8 +168,10 @@ real person looking for a button that isn't there. Read
 - To fix a wrong entry between builds, edit it in `docs/feature-map/`, make
   sure it is true for the store build rather than for develop, then run
   `node scripts/feature-map.mjs publish`.
-- Never edit `packages/openclaw/skills/tlon-product-guide/references/` by
-  hand. `publish` writes it from the map, and CI fails when the two differ.
+- Never edit `packages/openclaw/skills/tlon-product-guide/references/` or
+  `packages/harness/desk/skills/tlon-product-guide/` by hand. `publish` writes
+  the first from the map and the second from the whole guide, and CI fails
+  when either differs from what it writes.
 
 ## Pull requests and commits
 
@@ -293,5 +295,6 @@ store build's source, but not behavior, so that part is for review.
   lists: their code changed between the two builds, whether or not their text
   did.
 - Flag a hand edit under
-  `packages/openclaw/skills/tlon-product-guide/references/`; `publish` writes
-  those files.
+  `packages/openclaw/skills/tlon-product-guide/references/` or
+  `packages/harness/desk/skills/tlon-product-guide/`; `publish` writes those
+  files.

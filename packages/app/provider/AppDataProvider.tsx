@@ -12,6 +12,7 @@ import {
 } from '../constants';
 import { useCurrentUserId } from '../hooks/useCurrentUser';
 import { AppDataContextProvider } from '../ui';
+import { AttachmentDraftsProvider } from '../ui/contexts/attachment';
 
 export function AppDataProvider({
   webAppNeedsUpdate,
@@ -25,6 +26,7 @@ export function AppDataProvider({
     params: domain.SystemContactInviteParams
   ) => Promise<boolean>;
 }>) {
+  const canUpload = store.useCanUpload();
   const currentUserId = useCurrentUserId();
   const session = store.useCurrentSession();
   const contactsQuery = store.useContacts();
@@ -70,7 +72,13 @@ export function AppDataProvider({
       triggerWebAppUpdate={triggerWebAppUpdate}
       inviteSystemContacts={inviteSystemContacts}
     >
-      {children}
+      <AttachmentDraftsProvider
+        key={currentUserId}
+        canUpload={canUpload}
+        uploadAsset={store.uploadAsset}
+      >
+        {children}
+      </AttachmentDraftsProvider>
     </AppDataContextProvider>
   );
 }

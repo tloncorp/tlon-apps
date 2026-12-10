@@ -557,6 +557,26 @@
       (~(run by scopes.corpus.e) |=(c=conversation:cp c(seen (reset seen.c))))
     e
   (expect-reload !>((with populated)) (with expected-current))
+++  test-load-reindexes-saved-compound-memories
+  =/  p  populated
+  =/  old-record=record:memory
+    :*  1
+        [`'Corridor is blue-line.' ~ | & ['alpha' 0v4a 5 ~2026.10.30 '~zod']]
+        (sy ~['horizon-offsite-state' 'corridor' 'blue-line' ''])
+        ~
+    ==
+  =.  records.knowledge.p  (my ~[['horizon-offsite-state' old-record]])
+  =.  index.knowledge.p
+    %-  my
+    :~  [':prefix-index' *bucket:memory]
+        ['blue-line' [1 (gas:memory-postings ~ ~[[1 'horizon-offsite-state']])]]
+    ==
+  =/  loaded  (load:storage !>(p))
+  ;:  weld
+      (expect !>((~(has by index.knowledge.loaded) ':compound-index')))
+      (expect-eq !>(~['horizon-offsite-state']) !>((choose:mem everything:mem knowledge.loaded 'blue line' '~zod')))
+      (expect-eq !>(~['horizon-offsite-state']) !>((choose:mem everything:mem knowledge.loaded 'Horizon offsite' '~zod')))
+  ==
 ++  test-state-7-upgrade-moves-zero-data-retention-to-each-record-and-keeps-every-field
   (expect-reload !>(head-7) expected-current)
 ::  A tag-7 save with a managed preset and three sessions: pinned with zero
@@ -1275,6 +1295,7 @@
       ==
       %-  my
       :~  [':prefix-index' *bucket:memory]
+          [':compound-index' *bucket:memory]
           ['deploy' [1 (gas:memory-postings ~ ~[[1 'deploy-rule']])]]
       ==
       (my ~[['tone' ~['deploy-rule']]])

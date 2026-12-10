@@ -28,6 +28,7 @@ import PostScreen from '../../features/top/PostScreen';
 import { BotPromptFileScreen } from '../../features/settings/BotPromptFileScreen';
 import { BotPromptFilesScreen } from '../../features/settings/BotPromptFilesScreen';
 import { UserProfileScreen } from '../../features/top/UserProfileScreen';
+import { WorkspaceActivityScreen } from '../../features/top/WorkspaceActivityScreen';
 import { ScheduledTaskEditorScreen } from '../../features/automations/ScheduledTaskEditorScreen';
 import { ScheduledTaskRunScreen } from '../../features/automations/ScheduledTaskRunScreen';
 import { ScheduledTaskRunsScreen } from '../../features/automations/ScheduledTaskRunsScreen';
@@ -193,6 +194,11 @@ function ChannelStack(
   >
 ) {
   const channelParams = channelRouteParams(props.route.params);
+  // A linked workspace Activity URL carries its workspace on the channel.
+  const workspaceActivityParams =
+    channelParams && 'groupId' in channelParams && channelParams.groupId
+      ? { groupId: channelParams.groupId }
+      : undefined;
   const navKey = () => {
     const channelId = String(channelParams?.channelId ?? 'none');
     const selectedPostId =
@@ -224,6 +230,11 @@ function ChannelStack(
         <ChannelStackNavigator.Screen
           name="ChannelSearch"
           component={ChannelSearchScreen}
+        />
+        <ChannelStackNavigator.Screen
+          name="WorkspaceActivity"
+          component={WorkspaceActivityScreen}
+          initialParams={workspaceActivityParams}
         />
         <ChannelStackNavigator.Screen
           name="Post"

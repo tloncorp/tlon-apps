@@ -608,12 +608,22 @@
 ++  migrate-memory-prefixes
   |=  state=current-state
   ^-  current-state
-  ?:  (~(has by index.knowledge.state) ':prefix-index')  state
-  =.  index.knowledge.state
+  ?:  ?&  (~(has by index.knowledge.state) ':prefix-index')
+          (~(has by index.knowledge.state) ':compound-index')
+      ==
+    state
+  =/  rebuilt=[records=(map @t record:memory) postings=(map @t bucket:memory)]
     %+  roll  ~(tap by records.knowledge.state)
-    |=  [[name=@t record=record:memory] postings=(map @t bucket:memory)]
-    (replace:index postings name ~ record)
-  =.  index.knowledge.state  (~(put by index.knowledge.state) ':prefix-index' *bucket:memory)
+    |=  $:  [name=@t record=record:memory]
+            acc=[records=(map @t record:memory) postings=(map @t bucket:memory)]
+        ==
+    =/  updated=record:memory
+      record(terms ?~(body.value.record ~ (terms:index name value.record)))
+    :-  (~(put by records.acc) name updated)
+    (replace:index postings.acc name ~ updated)
+  =.  records.knowledge.state  records.rebuilt
+  =.  index.knowledge.state
+    (~(put by (~(put by postings.rebuilt) ':prefix-index' *bucket:memory)) ':compound-index' *bucket:memory)
   state
 ::  Preserve every pinned value and its source. Names from different
 ::  conversations receive distinct identities; forgotten notes stay absent.

@@ -116,6 +116,27 @@
       (expect-eq !>(`json`[%s 'abandoned']) !>((field (field found 'delivery') 'status')))
   ==
 ::
+::  The receipt that settled a run's publication is its end: a delivered
+::  reply counts one message, and an undelivered run counts none.
+::
+++  test-a-settled-delivery-dates-the-run-and-counts-its-message
+  =/  base  (need (read:report | fixture 0v1 *config:h))
+  =/  =publication:hh
+    :*  0v1  'room'  'tlon'  'dm/~lux'  'room'  %reply  'First answer'  %delivered
+        'harness-tlon'  '~zod/~2026.10.2..00.00.05'
+        :~  [~2026.10.2..00.00.05 %delivered 'harness-tlon' '~zod/~2026.10.2..00.00.05']
+            [~2026.10.2..00.00.01 %claimed 'harness-tlon' '']
+        ==
+    ==
+  =/  delivered  (field (with-delivery:report base `publication) 'lifecycle')
+  =/  pending  (field (with-delivery:report base `publication(status %claimed)) 'lifecycle')
+  ;:  weld
+      (expect-eq !>(`json`[%n '5000']) !>((field delivered 'durationMs')))
+      (expect-eq !>(`json`[%n '1']) !>((field delivered 'deliveredMessageCount')))
+      (expect-eq !>(`json`~) !>((field pending 'durationMs')))
+      (expect-eq !>(`json`[%n '0']) !>((field pending 'deliveredMessageCount')))
+  ==
+::
 ::  A run settled silent is final as no_reply, with no reply and no error,
 ::  whichever way its provider reported no text.
 ::

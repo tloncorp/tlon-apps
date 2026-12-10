@@ -847,7 +847,7 @@
     =/  found  (~(get by lanes) (snag 5 `(list @ta)`path))
     `!>(?~(found | &(=(~nec actor.u.found) dm.u.found)))
   ?:  ?|  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)
-          ?=([%gx @ %harness-tlon @ %context @ @ @ %noun ~] path)
+          ?=([%gx @ %harness-tlon @ %context @ @ @ @ %noun ~] path)
       ==
     `!>(`(unit @t)`~)
   `!>(|)
