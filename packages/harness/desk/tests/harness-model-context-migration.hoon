@@ -28,7 +28,7 @@
       %+  expect-eq
         !>  ^-  (list event:h)
             :~  [%input-admitted [%user 'Keep my work']]
-                [%config-replaced ~ system.config tools.config]
+                [%config-replaced ~ | system.config tools.config]
             ==
       !>  log:(~(got by sessions.current) 'retained')
       (expect-eq !>(~) !>(model-contexts.migrated))

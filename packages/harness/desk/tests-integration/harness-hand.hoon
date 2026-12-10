@@ -397,6 +397,17 @@
   ;<  ~  bind:m  (ex-refused 'room' '~bus' '/forget note')
   (ex-refused 'room' '~bus' '/work projects')
 ::
+::  Turning zero data retention on or off changes the conversation, so only
+::  the owner may; reading it stays open.
+++  test-a-guest-cannot-change-a-shared-channels-zero-data-retention
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (ex-refused 'room' '~bus' '/zdr on')
+  ;<  ~  bind:m  (ex-refused 'room' '~bus' '/zdr off')
+  ;<  log=(list event:h)  bind:m  (say 'room' '~bus' '/zdr')
+  (ex-equal !>((reply log)) !>(`'Zero data retention: off'))
+::
 ++  test-the-owner-can-change-a-shared-channels-model
   %-  eval-mare
   =/  m  (mare ,~)

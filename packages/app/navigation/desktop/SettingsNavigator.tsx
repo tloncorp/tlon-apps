@@ -46,7 +46,7 @@ import { useScheduledTasksEntry } from '../../features/automations/useScheduledT
 import { DESKTOP_SIDEBAR_WIDTH, SettingsScreenView } from '../../ui';
 import {
   openExternalBotSettings,
-  useHasExpectedBotDm,
+  useShipHasHostedBot,
 } from '../../utils/botSettings';
 
 const SettingsDrawer = createDrawerNavigator<SettingsDrawerParamList>();
@@ -59,13 +59,10 @@ function DrawerContent(props: DrawerContentComponentProps) {
   const hasHostedAuth = useHasHostedAuth();
   const hostingBotEnabled = db.hostingBotEnabled.useValue();
   const isHostedUser = getCurrentUserIsHosted();
-  const hasExpectedBotDm = useHasExpectedBotDm(
-    currentUserId,
-    Platform.OS === 'web' && isHostedUser
-  );
+  const shipHasHostedBot = useShipHasHostedBot(currentUserId);
   const botEnabled =
     Platform.OS === 'web'
-      ? isHostedUser && hasExpectedBotDm
+      ? isHostedUser && shipHasHostedBot
       : isHostedUser && hostingBotEnabled;
   const focusedRoute = props.state.routes[props.state.index];
   const { themeLabel, notificationsLabel } = useSettingsRowLabels();
