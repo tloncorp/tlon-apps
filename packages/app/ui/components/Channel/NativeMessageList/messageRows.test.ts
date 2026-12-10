@@ -12,6 +12,7 @@ vi.hoisted(() => {
 
 // BlockRenderer pulls in the whole React renderer; only its list helper is used.
 vi.mock('../../PostContent/BlockRenderer', () => ({
+  DUMMY_WAVEFORM_VALUES: [1, 0.5],
   listItemMarkerType: (
     listType: 'ordered' | 'unordered' | 'tasklist',
     child: { content: { type: string }[] }

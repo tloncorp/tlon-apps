@@ -114,6 +114,7 @@ function buildNativeStyle() {
     refMaxWidth: CHAT_REF_LIKE_MAX_WIDTH,
     imageMaxWindowHeightFraction: CHAT_IMAGE_MAX_WINDOW_HEIGHT_FRACTION,
     fileIconUri: Image.resolveAssetSource(FILE_PREVIEW_ICON)?.uri ?? null,
+    mediaScrim: getTokens().color.mediaScrim.val,
   };
 }
 

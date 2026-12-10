@@ -9,7 +9,11 @@ import {
   makePrettyTime,
 } from '@tloncorp/shared/logic';
 
-import { isValidUrl } from '@tloncorp/api/lib/utils';
+import {
+  isValidUrl,
+  makePrettyDurationFromSeconds,
+  makePrettyTimeFromMs,
+} from '@tloncorp/api/lib/utils';
 import { formatMemorySize } from '@tloncorp/shared/utils';
 import { FilePreview, getNativeEmoji, makeSigil } from '@tloncorp/ui';
 import { formatDistanceToNow } from 'date-fns';
@@ -19,7 +23,10 @@ import {
   getContrastingColor,
 } from '../../../utils/colorUtils';
 import { computeReactionDetails } from '../../../utils/postUtils';
-import { listItemMarkerType } from '../../PostContent/BlockRenderer';
+import {
+  DUMMY_WAVEFORM_VALUES,
+  listItemMarkerType,
+} from '../../PostContent/BlockRenderer';
 import {
   type HighlightedCodeRun,
   highlightCodeRuns,
@@ -66,6 +73,22 @@ export type NativeMessageBlock =
       title: string;
       description: string | null;
       image: string | null;
+    }
+  /** VoiceMemoBlock, before it is played. */
+  | {
+      type: 'voicememo';
+      duration: string | null;
+      waveform: number[];
+      transcription: string | null;
+    }
+  /** VideoPreview: the poster or a grey box, with a play badge. */
+  | {
+      type: 'video';
+      poster: string | null;
+      /** 0 when unknown; the box is then square. */
+      width: number;
+      height: number;
+      duration: string | null;
     }
   /** FileUploadPreview. */
   | {
@@ -379,6 +402,26 @@ function toNativeBlock(
       return toNativeLink(block);
     case 'file':
       return toNativeFile(block.file);
+    case 'voicememo': {
+      const memo = block.voiceMemo;
+      return {
+        type: 'voicememo',
+        duration:
+          memo.duration != null
+            ? makePrettyTimeFromMs(memo.duration * 1000)
+            : null,
+        waveform: memo.waveformPreview ?? DUMMY_WAVEFORM_VALUES,
+        transcription: memo.transcription || null,
+      };
+    }
+    case 'video':
+      return {
+        type: 'video',
+        poster: block.video.posterUri ?? null,
+        width: block.video.width ?? 0,
+        height: block.video.height ?? 0,
+        duration: makePrettyDurationFromSeconds(block.video.duration) ?? null,
+      };
     case 'image':
       return {
         type: 'image',

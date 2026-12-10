@@ -1,5 +1,8 @@
 import type * as db from '@tloncorp/shared/db';
-import { appendFileUploadToPostBlob } from '@tloncorp/shared/logic';
+import {
+  appendFileUploadToPostBlob,
+  appendToPostBlob,
+} from '@tloncorp/shared/logic';
 import { da, render } from '@urbit/aura';
 import type { PropsWithChildren } from 'react';
 import { useCallback, useMemo } from 'react';
@@ -272,6 +275,74 @@ const attachmentSpecs: Spec[] = [
   },
 ];
 
+// Voice memos and videos.
+const mediaSpecs: Spec[] = [
+  {
+    author: 0,
+    minute: 2800,
+    story: [],
+    extra: {
+      blob: appendToPostBlob('', {
+        type: 'voicememo',
+        version: 1,
+        fileUri: 'https://example.com/memo.m4a',
+        size: 123456,
+        duration: 75,
+        waveformPreview: [
+          0.2, 0.5, 0.9, 0.4, 0.7, 1, 0.3, 0.6, 0.8, 0.2, 0.5, 0.9, 0.4, 0.3,
+          0.6, 0.7, 0.2, 0.8, 0.5, 0.4,
+        ],
+        transcription:
+          'Picking up where we left off: the list now keeps its place when history loads.',
+      }),
+    },
+  },
+  {
+    author: 1,
+    minute: 2801,
+    story: [],
+    extra: {
+      blob: appendToPostBlob('', {
+        type: 'voicememo',
+        version: 1,
+        fileUri: 'https://example.com/memo2.m4a',
+        size: 1234,
+        duration: 8,
+      }),
+    },
+  },
+  {
+    author: 2,
+    minute: 2802,
+    story: [],
+    extra: {
+      blob: appendToPostBlob('', {
+        type: 'video',
+        version: 1,
+        fileUri: 'https://example.com/clip.mp4',
+        name: 'clip.mp4',
+        size: 1_000_000,
+        width: 600,
+        height: 400,
+        duration: 83,
+        posterUri: landscapePng,
+      }),
+    },
+  },
+  {
+    author: 0,
+    minute: 2803,
+    story: [
+      block.image({
+        src: 'https://example.com/recording.mov',
+        width: 0,
+        height: 0,
+        alt: 'recording.mov',
+      }),
+    ],
+  },
+];
+
 const reaction = (contactId: string, value: string) => ({
   contactId,
   postId: '',
@@ -370,6 +441,7 @@ const screens: {
   { posts: [...textBlockSpecs, ...filler(2300)].map(makePost) },
   { posts: [...imageSpecs, ...filler(2500)].map(makePost) },
   { posts: [...attachmentSpecs, ...filler(2700)].map(makePost) },
+  { posts: [...mediaSpecs, ...filler(2900)].map(makePost) },
 ];
 
 // Chat messages read the current user, so the fixture signs in as a fixture
