@@ -166,9 +166,9 @@ name, are fetched outside the queue. A `/stop` that comes after the command
 drops the list or the model change when the catalog returns, if it is the
 owner's on the Tlon hand, an ACP client's or the local UI's, or on another
 hand the same speaker's. A later `/model <id>` or `/model default` heard in
-the same conversation drops the model change, with no reply, when its verdict
-leaves the queue, if that command's speaker may change the conversation and
-it would not be refused. Once queued, either is cancelled with the other
+the same conversation drops the earlier model change, with no reply, when
+that change comes up in the queue, if the later command was not cancelled,
+its speaker may change the conversation and it would not be refused. Once queued, either is cancelled with the other
 queued inputs; once recorded, it is published as any command reply.
 
 Native hands watch `%harness` at `/hand-events` for `%noun` `%changed` facts.

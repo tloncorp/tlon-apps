@@ -4856,7 +4856,8 @@
     [['provider' %s provider.asked] ['verdict' %s verdict] ~]
   [:(weld recorded driven ~[checked]) state]
 ::  Whether .sid heard a /model command after .original that changes its
-::  model: from a speaker who may change it, and not refused against .view.
+::  model: not cancelled, from a speaker who may change it, and not refused
+::  against .view.
 ::  A pending /model records nothing, so its observation's time orders it.
 ::
 ++  model-superseded
@@ -4865,6 +4866,7 @@
   %-  ~(any by observations.hands)
   |=  newer=observation:hh
   ?.  (gth at.newer at.original)  |
+  ?:  ?=(?(%cancelled %failed) phase.newer)  |
   =/  config  (~(get by bindings.hands) binding.newer)
   ?~  config  |
   ?.  =(sid sid.u.config)  |
