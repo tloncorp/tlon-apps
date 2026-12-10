@@ -2,6 +2,7 @@ import type * as db from '@tloncorp/shared/db';
 import {
   type BlockData,
   type InlineData,
+  type ListData,
   convertContent,
   isToday,
   makePrettyDay,
@@ -16,6 +17,7 @@ import {
   getContrastingColor,
 } from '../../../utils/colorUtils';
 import { computeReactionDetails } from '../../../utils/postUtils';
+import { listItemMarkerType } from '../../PostContent/BlockRenderer';
 import {
   type HighlightedCodeRun,
   highlightCodeRuns,
@@ -34,6 +36,8 @@ export type NativeTextRun = {
   code?: true;
   link?: string;
   mention?: string;
+  /** In $tertiaryText, as an inline quote is. */
+  quiet?: true;
 };
 
 /**
@@ -42,8 +46,25 @@ export type NativeTextRun = {
  */
 export type NativeMessageBlock =
   | { type: 'text'; runs: NativeTextRun[] }
+  | { type: 'header'; level: number; runs: NativeTextRun[] }
+  | { type: 'blockquote'; runs: NativeTextRun[] }
+  | { type: 'list'; list: NativeList }
+  | { type: 'rule' }
+  | { type: 'bigEmoji'; text: string }
   | { type: 'code'; runs: HighlightedCodeRun[] }
+  /** Width and height are the image's pixels, 0 when the post did not say. */
+  | { type: 'image'; src: string; width: number; height: number }
   | { type: 'placeholder'; label: string };
+
+/** A list level as ListBlock draws it: its own line, then its items. */
+export type NativeList = {
+  runs: NativeTextRun[] | null;
+  items: {
+    /** "1.", "•︎", or null for a task, whose checkbox is in its line. */
+    marker: string | null;
+    list: NativeList;
+  }[];
+};
 
 export type NativeMessageRow = {
   key: string;
@@ -317,15 +338,31 @@ function toNativeBlock(
 ): NativeMessageBlock {
   switch (block.type) {
     case 'paragraph':
-    case 'blockquote':
       return { type: 'text', runs: toRuns(block.content, {}, resolveName) };
+    case 'blockquote':
+      return {
+        type: 'blockquote',
+        runs: toRuns(block.content, {}, resolveName),
+      };
     case 'header':
       return {
-        type: 'text',
-        runs: toRuns(block.children, { bold: true }, resolveName),
+        type: 'header',
+        level: Number(block.level.slice(1)),
+        runs: toRuns(block.children, {}, resolveName),
+      };
+    case 'list':
+      return { type: 'list', list: toNativeList(block.list, resolveName) };
+    case 'rule':
+      return { type: 'rule' };
+    case 'image':
+      return {
+        type: 'image',
+        src: block.src,
+        width: block.width || 0,
+        height: block.height || 0,
       };
     case 'bigEmoji':
-      return { type: 'text', runs: [{ text: block.emoji }] };
+      return { type: 'bigEmoji', text: block.emoji };
     case 'code':
       return {
         type: 'code',
@@ -334,6 +371,27 @@ function toNativeBlock(
     default:
       return { type: 'placeholder', label: placeholderLabel(block) };
   }
+}
+
+function toNativeList(
+  list: ListData,
+  resolveName: BuildMessageRowsOptions['resolveName']
+): NativeList {
+  return {
+    runs: list.content.length ? toRuns(list.content, {}, resolveName) : null,
+    items: (list.children ?? []).map((child, index) => {
+      const marker = listItemMarkerType(list.type ?? 'unordered', child);
+      return {
+        marker:
+          marker === 'ordered'
+            ? `${index + 1}.`
+            : marker === 'unordered'
+              ? '•︎'
+              : null,
+        list: toNativeList(child, resolveName),
+      };
+    }),
+  };
 }
 
 function placeholderLabel(block: BlockData) {
@@ -404,7 +462,12 @@ function toRuns(
         runs.push(...toRuns(inline.children, style, resolveName));
         break;
       case 'blockquote':
-        runs.push(...toRuns(inline.children, style, resolveName));
+        // InlineBlockquote: " > " and the quote, in $tertiaryText.
+        runs.push(
+          { text: ' > ', ...style, quiet: true },
+          ...toRuns(inline.children, { ...style, quiet: true }, resolveName),
+          { text: ' ', ...style, quiet: true }
+        );
         break;
     }
   }

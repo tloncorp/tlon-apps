@@ -10,7 +10,10 @@ import { TlonText, mobileTypeStyles } from '@tloncorp/ui';
 import { type NativeSyntheticEvent, StyleSheet } from 'react-native';
 import { getConfig, getFontSize, getTokens, useTheme } from 'tamagui';
 
-import { CHAT_REF_LIKE_MAX_WIDTH } from '../../../../constants';
+import {
+  CHAT_IMAGE_MAX_WINDOW_HEIGHT_FRACTION,
+  CHAT_REF_LIKE_MAX_WIDTH,
+} from '../../../../constants';
 
 import type {
   NativeMessageListHandle,
@@ -77,6 +80,7 @@ function buildNativeStyle() {
     labelM: nativeTextStyle('$label/m'),
     label2xl: nativeTextStyle('$label/2xl'),
     monoM: nativeTextStyle('$mono/m'),
+    emojiL: nativeTextStyle('$emoji/l'),
     space: {
       xxs: space['2xs'].val,
       xs: space.xs.val,
@@ -106,6 +110,7 @@ function buildNativeStyle() {
     // Icon's `$s` size draws at the `$l` size token.
     iconSize: size.l.val,
     refMaxWidth: CHAT_REF_LIKE_MAX_WIDTH,
+    imageMaxWindowHeightFraction: CHAT_IMAGE_MAX_WINDOW_HEIGHT_FRACTION,
   };
 }
 

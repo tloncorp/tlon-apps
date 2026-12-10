@@ -19,6 +19,12 @@ import { ShipProvider } from '../contexts/ship';
 import { FixtureWrapper } from './FixtureWrapper';
 import { block, inline } from './contentHelpers';
 import { createFakePost } from './fakeData';
+import {
+  landscapePng,
+  smallPng,
+  tallPng,
+  unknownPng,
+} from './nativeCompareImages';
 
 /**
  * The same messages drawn by the React rows the app uses today and by the
@@ -120,6 +126,100 @@ const specs: Spec[] = [
   },
 ];
 
+// Headers, quotes, lists, rules and big emoji.
+const textBlockSpecs: Spec[] = [
+  {
+    author: 0,
+    minute: 2200,
+    story: [
+      block.header('h1', 'Header one'),
+      block.header('h2', 'Header two'),
+      block.header('h3', 'Header three'),
+      text('A paragraph after the headers.'),
+    ],
+  },
+  {
+    author: 1,
+    minute: 2201,
+    story: [
+      text(
+        inline.blockquote(
+          'A quoted line that runs long enough to wrap onto a second line.'
+        )
+      ),
+      text('And the reply under it.'),
+    ],
+  },
+  {
+    author: 2,
+    minute: 2202,
+    story: [
+      block.list(
+        'ordered',
+        [],
+        [{ item: ['First'] }, { item: ['Second, with ', inline.bold('bold')] }]
+      ),
+      block.list(
+        'unordered',
+        [],
+        [
+          { item: ['A bullet'] },
+          {
+            list: {
+              type: 'unordered',
+              items: [{ item: ['A nested bullet'] }],
+              contents: ['Another bullet'],
+            },
+          },
+        ]
+      ),
+      block.list(
+        'tasklist',
+        [],
+        [
+          { item: [{ task: { checked: true, content: ['Done'] } }] },
+          { item: [{ task: { checked: false, content: ['Not yet'] } }] },
+        ]
+      ),
+    ],
+  },
+  {
+    author: 2,
+    minute: 2203,
+    story: [text('Above a rule.'), block.rule(), text('Below a rule.')],
+  },
+  { author: 0, minute: 2204, story: [text('🎉')] },
+];
+
+// Big emoji, then images: wider than the column, taller than the window's cap,
+// narrower than the column, and one sent without its size.
+const imageSpecs: Spec[] = [
+  { author: 0, minute: 2400, story: [text('🎉')] },
+  {
+    author: 1,
+    minute: 2401,
+    story: [
+      block.image({ src: landscapePng, width: 600, height: 400, alt: '' }),
+      text('An image wider than the column.'),
+    ],
+  },
+  {
+    author: 2,
+    minute: 2402,
+    story: [block.image({ src: smallPng, width: 120, height: 80, alt: '' })],
+  },
+  {
+    author: 2,
+    minute: 2403,
+    story: [block.image({ src: unknownPng, width: 0, height: 0, alt: '' })],
+  },
+  {
+    author: 0,
+    minute: 2404,
+    story: [block.image({ src: tallPng, width: 300, height: 1200, alt: '' })],
+  },
+];
+
 const reaction = (contactId: string, value: string) => ({
   contactId,
   postId: '',
@@ -215,6 +315,8 @@ const screens: {
   },
   { posts: [...specs.slice(5), ...filler(1600)].map(makePost) },
   { posts: [...auxiliarySpecs, ...filler(2100)].map(makePost) },
+  { posts: [...textBlockSpecs, ...filler(2300)].map(makePost) },
+  { posts: [...imageSpecs, ...filler(2500)].map(makePost) },
 ];
 
 // Chat messages read the current user, so the fixture signs in as a fixture

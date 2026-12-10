@@ -10,6 +10,18 @@ vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: false });
 });
 
+// BlockRenderer pulls in the whole React renderer; only its list helper is used.
+vi.mock('../../PostContent/BlockRenderer', () => ({
+  listItemMarkerType: (
+    listType: 'ordered' | 'unordered' | 'tasklist',
+    child: { content: { type: string }[] }
+  ) =>
+    listType !== 'tasklist'
+      ? listType
+      : child.content.some((inline) => inline.type === 'task')
+        ? 'tasklist'
+        : 'unordered',
+}));
 vi.mock('@tloncorp/ui', () => ({
   Text: 'Text',
   makeSigil: () => '<svg/>',
@@ -231,5 +243,55 @@ describe('buildNativeMessageRows', () => {
     });
     expect(row.author).toBeNull();
     expect(row.blocks).toEqual([]);
+  });
+
+  it('maps headers, quotes, lists, rules, big emoji and images to their own blocks', () => {
+    const [row] = buildNativeMessageRows(
+      [
+        post('1', '~zod', DAY, [
+          { block: { header: { tag: 'h2', content: ['Title'] } } },
+          { inline: [{ blockquote: ['quoted'] }] },
+          {
+            block: {
+              listing: {
+                list: {
+                  type: 'ordered',
+                  contents: [],
+                  items: [{ item: ['one'] }, { item: ['two'] }],
+                },
+              },
+            },
+          },
+          { block: { rule: null } },
+          {
+            block: {
+              image: { src: 'https://x/y.png', width: 0, height: 0, alt: '' },
+            },
+          },
+        ]),
+      ],
+      { resolveName, currentUserId }
+    );
+    expect(row.blocks.map((b) => b.type)).toEqual([
+      'header',
+      'blockquote',
+      'list',
+      'rule',
+      'image',
+    ]);
+    expect(row.blocks[0]).toMatchObject({
+      level: 2,
+      runs: [{ text: 'Title' }],
+    });
+    const list = row.blocks[2];
+    expect(
+      list.type === 'list' && list.list.items.map((i) => i.marker)
+    ).toEqual(['1.', '2.']);
+    expect(row.blocks[4]).toEqual({
+      type: 'image',
+      src: 'https://x/y.png',
+      width: 0,
+      height: 0,
+    });
   });
 });
