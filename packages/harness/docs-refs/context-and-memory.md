@@ -266,8 +266,8 @@ parent and replies) are added to each request from outside the log, so a turn
 after `/new` still carries them.
 
 Limit. A connected runner's provider needs each request to begin with the one
-before it. The first turn after `/new` on such a route does not, so the runner
-refuses it, as it refuses the first turn after a compaction.
+before it. No request after `/new` on such a route does, so the runner refuses
+every turn after it, and the conversation has to be replaced with a fresh one.
 
 ## Shared memory
 
