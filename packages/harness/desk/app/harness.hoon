@@ -3725,13 +3725,26 @@
     ?:  ?=(%| -.attempted)
       [~[(reply (error:hosted-auth 400 'Invalid provisioning settings.'))] state]
     =/  out  -.p.attempted
+    =/  previous  (provider-key 'openrouter')
+    =/  previous-basic  (key:auth provider-keys 'basic')
     =.  defaults  config.out
     =.  model-defaults-set  &
     =.  provider-keys  keys.out
     =?  basic-preset  ?=(^ preset.out)  preset.out
     =.  owner-timezone  +.p.attempted
+    =^  updated  state
+      ?~  preset.out  `state
+      =/  included  (key:auth provider-keys 'basic')
+      ?:  =('' included)  `state
+      =/  managed
+        ?|  =(previous included)
+            &(!=('' previous-basic) =(previous previous-basic))
+            =((provider-key 'openrouter') included)
+        ==
+      %-  update-model-configs
+      |=(c=config:h (reconcile:hosted-provision c u.preset.out included managed))
     :*  %+  snoc
-          refresh-model-contexts
+          (weld updated refresh-model-contexts)
         (reply (envelope:hosted-auth 200 (pairs:enjs:format ~[['ready' %b &]])))
         state
     ==
@@ -6472,12 +6485,17 @@
     ~&  [%harness-model-context-unavailable credential]
     `state
   =.  model-contexts  (remember:model-context model-contexts provider-keys credential u.windows)
-  =/  apply  |=(config=config:h (resolve:model-context config provider-keys model-contexts))
+  %-  update-model-configs
+  |=(config=config:h (resolve:model-context config provider-keys model-contexts))
+::
+++  update-model-configs
+  |=  apply=$-(config:h config:h)
+  ^-  (quip card _state)
   =.  defaults  (apply defaults)
   =.  peer-base  (bind peer-base apply)
   =.  compaction.summary-models  (bind compaction.summary-models apply)
   =.  lcm.summary-models  (bind lcm.summary-models apply)
-  ::  Record capacity changes without retrying failed work or touching an
+  ::  Record model changes without retrying failed work or touching an
   ::  in-flight request's frozen route, source coverage or decoder.
   =|  cards=(list card)
   =/  remaining  ~(tap by sessions)

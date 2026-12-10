@@ -62,6 +62,28 @@
     `tool-grant:h`[%mcp id]
   =.  tools.config  ~(tap in (~(uni in (silt tools.config)) (silt grants)))
   [config keys preset]
+::  Reconcile routes against the nonempty included credential in the snapshot.
+++  reconcile
+  |=  [config=config:h preset=hosted-preset:h included=@t openrouter=?]
+  ^-  config:h
+  ?:  ?|  =((endpoint:routing 'basic') url.config)
+          ?&  =((endpoint:routing 'openrouter') url.config)
+              ?:(=('' key.config) openrouter =(included key.config))
+          ==
+      ==
+    (select config preset)
+  ::  Personal primaries can also have a fallback that spends included credits.
+  =/  seen=?  |
+  =/  chain  fallbacks.config
+  =.  chain
+    |-
+    ^+  chain
+    ?~  chain  ~
+    ?.  |(=('basic' provider.i.chain) &(openrouter =('openrouter' provider.i.chain)))
+      [i.chain $(chain t.chain)]
+    ?:  seen  $(chain t.chain)
+    [['basic' primary.preset] $(chain t.chain, seen &)]
+  config(fallbacks chain)
 ++  select
   |=  [config=config:h preset=hosted-preset:h]
   ^-  config:h

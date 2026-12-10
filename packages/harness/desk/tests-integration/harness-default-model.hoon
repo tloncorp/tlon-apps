@@ -160,9 +160,12 @@
 ::
 ++  provision-basic
   |=  model=@t
+  (provision-preset model ~[['basic' %s 'included'] ['openrouter' %s 'personal']])
+++  provision-preset
+  |=  [model=@t keys=(list [@t json])]
   =/  preset
     %-  pairs:enjs:format
-    :~  ['providerKeys' (pairs:enjs:format ~[['basic' %s 'included'] ['openrouter' %s 'personal']])]
+    :~  ['providerKeys' (pairs:enjs:format keys)]
         ['primary' (pairs:enjs:format ~[['provider' %s 'basic'] ['model' %s model]])]
         ['fallbacks' %a ~[(pairs:enjs:format ~[['provider' %s 'basic'] ['model' %s 'backup']])]]
     ==
@@ -186,6 +189,44 @@
             |=([name=@t value=@t] &(=('authorization' name) =('Bearer included' value)))
         ==
   !>(&)
+::
+++  test-included-openrouter-credential-moves-the-default-and-a-pin-to-the-preset
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture pinned)
+  =.  model-defaults-set.saved  &
+  =.  provider-keys.saved  (my ~[['hosted-openrouter' 'included']])
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (provision-preset 'first' ~[['basic' %s 'included']])
+  ;<  initial=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(url.defaults.initial) !>('tlon://default'))
+  ;<  before=(list event:h)  bind:m  get-log
+  ;<  *  bind:m  (provision-preset 'first' ~[['basic' %s 'included']])
+  ;<  after=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (ex-equal !>(after) !>(before))
+  ;<  *  bind:m  (provision-basic 'rotated')
+  ;<  view=view:h  bind:m  (get-head 'fixture')
+  ;<  ~  bind:m  (ex-equal !>(system.config.view) !>('Session system.'))
+  ;<  ~  bind:m  (ex-equal !>(tools.config.view) !>(`(list tool-grant:h)`~[%web]))
+  ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
+  ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('rotated'))
+  (ex-equal !>((model-sent backup)) !>('backup'))
+::
+++  test-personal-openrouter-override-keeps-the-default-and-pin
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture pinned)
+  =.  model-defaults-set.saved  &
+  =.  provider-keys.saved  (~(put by provider-keys.saved) 'hosted-openrouter' 'included')
+  ;<  ~  bind:m  (setup saved)
+  ;<  before=(list event:h)  bind:m  get-log
+  ;<  *  bind:m  (provision-preset 'managed' ~[['basic' %s 'included']])
+  ;<  current=current-state  bind:m  get-state
+  ;<  after=(list event:h)  bind:m  get-log
+  ;<  ~  bind:m  (ex-equal !>(after) !>(before))
+  (ex-equal !>((model-of:hl defaults.current)) !>((model-of:hl defaults.saved)))
 ::
 ++  choose-session-model
   (do-rpc 1 'harness/session/configure' '{"sessionId":"fixture","config":{"model":"chosen","tools":[]}}')
