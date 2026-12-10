@@ -133,6 +133,16 @@ describe('getNavigationIntentFromRoute', () => {
     });
   });
 
+  test('bot chat', () => {
+    checkIsConversionStable({ feature: 'bot-chat' });
+    expect(getRouteFromPath('/apps/groups/bot', 'desktop')).toEqual({
+      feature: 'bot-chat',
+    });
+    expect(getRouteFromPath('/apps/groups/bot', 'mobile')).toEqual({
+      feature: 'bot-chat',
+    });
+  });
+
   test('settings', () => {
     checkIsConversionStable({ feature: 'settings' });
     expect(getRouteFromPath('/apps/groups/settings', 'desktop')).toEqual({
