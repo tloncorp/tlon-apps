@@ -251,25 +251,22 @@ export const harnessDriver: BotDriver = {
   },
 
   async requireOwnerMention(ctx, channelId) {
-    let wasMuted = false;
-    await updateTlonPolicy(ctx, ({ ownerListenMuted }) => {
-      wasMuted = ownerListenMuted.includes(channelId);
+    let previous: boolean | undefined;
+    await updateTlonPolicy(ctx, ({ ownerListenChannels }) => {
+      previous = ownerListenChannels[channelId];
       return {
-        ownerListenMuted: wasMuted
-          ? ownerListenMuted
-          : [...ownerListenMuted, channelId],
+        ownerListenChannels: { ...ownerListenChannels, [channelId]: false },
       };
     });
-    const unmute = !wasMuted;
-    // Rereads the policy so only this channel's entry changes back.
+    const restore = previous;
+    // Rereads the policy so only this channel's choice changes back.
     return async () => {
-      if (unmute) {
-        await updateTlonPolicy(ctx, ({ ownerListenMuted }) => ({
-          ownerListenMuted: ownerListenMuted.filter(
-            (channel) => channel !== channelId
-          ),
-        }));
-      }
+      await updateTlonPolicy(ctx, ({ ownerListenChannels }) => {
+        const choices = { ...ownerListenChannels };
+        if (restore === undefined) delete choices[channelId];
+        else choices[channelId] = restore;
+        return { ownerListenChannels: choices };
+      });
     };
   },
 
@@ -431,8 +428,9 @@ interface HarnessPolicy {
   channels: HarnessChannelRule[];
   trusted: unknown[];
   ownerListen: boolean;
-  // Nests where the owner needs a mention despite ownerListen.
-  ownerListenMuted: string[];
+  // The owner's choice of owner-listen per nest; a nest left out hears the
+  // owner where the bot or the owner hosts it.
+  ownerListenChannels: Record<string, boolean>;
 }
 
 // desk/lib/harness-tlon-policy.hoon (json-channels): channel is a nest.
@@ -466,7 +464,7 @@ function expectedPolicy(ctx: RuntimeContext): HarnessPolicy {
     channels: [],
     trusted: [],
     ownerListen: true,
-    ownerListenMuted: [],
+    ownerListenChannels: {},
   };
 }
 
