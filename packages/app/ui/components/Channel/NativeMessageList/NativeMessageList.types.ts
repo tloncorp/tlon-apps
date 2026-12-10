@@ -1,0 +1,51 @@
+import type { NativeMessageRow } from './messageRows';
+
+export type NativeMessageListLayoutReport = {
+  reason: string;
+  rows: number;
+  placed: boolean;
+  atEnd: boolean;
+  contentHeight: number;
+  ms: number;
+  anchorKey?: string;
+  /** How far the held row moved on screen; 0 unless the list was clamped. */
+  shift?: number;
+  // Diagnostics: where the time went, and whether a fling survived the update.
+  decodeMs?: number;
+  measureMs?: number;
+  measured?: number;
+  reloadMs?: number;
+  layoutMs?: number;
+  deceleratingBefore?: number;
+  deceleratingAfter?: number;
+};
+
+export type NativeMessageListVisibleRows = {
+  firstKey: string;
+  lastKey: string;
+  isAtEnd: boolean;
+};
+
+export type NativeMessageListProps = {
+  /** Oldest first. */
+  rows: NativeMessageRow[];
+  /** The row a chat opens on; it opens at the end without one. */
+  initialAnchor?: { key: string; position: 'top' | 'center' } | null;
+  topInset?: number;
+  /** Space the composer covers above the safe area or the keyboard. */
+  bottomInset?: number;
+  onStartReached?: () => void;
+  onEndReached?: () => void;
+  onVisibleRowsChange?: (rows: NativeMessageListVisibleRows) => void;
+  onPressRow?: (key: string) => void;
+  onLayoutReport?: (report: NativeMessageListLayoutReport) => void;
+};
+
+export type NativeMessageListHandle = {
+  scrollToEnd: (animated: boolean) => Promise<void>;
+  scrollToKey: (
+    key: string,
+    position: 'top' | 'center',
+    animated: boolean
+  ) => Promise<boolean>;
+};

@@ -28,6 +28,7 @@ import * as fixture17 from './../../packages/app/fixtures/ButtonV2.fixture';
 import * as fixture18 from './../../packages/app/fixtures/Carousel.fixture';
 import * as fixture19 from './../../packages/app/fixtures/Channel.fixture';
 import * as fixtureScroll from './../../packages/app/fixtures/ConversationScroll.fixture';
+import * as fixtureNativeMessageList from './../../packages/app/fixtures/NativeMessageList.fixture';
 import * as fixtureProjectPanel from './../../packages/app/fixtures/ProjectPanel.fixture';
 import * as fixture21 from './../../packages/app/fixtures/ChannelDivider.fixture';
 import * as fixture22 from './../../packages/app/fixtures/ChannelHeader.fixture';
@@ -155,6 +156,9 @@ const fixtures = {
   '../../packages/app/fixtures/Channel.fixture.tsx': { module: fixture19 },
   '../../packages/app/fixtures/ConversationScroll.fixture.tsx': {
     module: fixtureScroll,
+  },
+  '../../packages/app/fixtures/NativeMessageList.fixture.tsx': {
+    module: fixtureNativeMessageList,
   },
   '../../packages/app/fixtures/ProjectPanel.fixture.tsx': {
     module: fixtureProjectPanel,
