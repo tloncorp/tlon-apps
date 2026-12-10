@@ -9,6 +9,7 @@ import {
 import type * as db from '@tloncorp/shared/db';
 import { useCallback, useEffect, useState } from 'react';
 
+import { useProjectMainChat } from '../../hooks/useProjectWorkspace';
 import type { RootStackParamList } from '../../navigation/types';
 import { useRootNavigation } from '../../navigation/utils';
 import {
@@ -36,9 +37,13 @@ export default function ChannelSearchScreen(props: Props) {
     id: groupId,
   });
   const isSingleChannelGroup = groupQuery.data?.channels.length === 1;
+  // A workspace's main chat goes by the workspace's name, as in its header.
+  const isProjectMainChat =
+    useProjectMainChat(groupQuery.data)?.id === channelId;
   const groupTitle = useGroupTitle(groupQuery.data);
   const channelTitle = useChannelTitle(channelQuery.data ?? null);
-  const title = isSingleChannelGroup ? groupTitle : channelTitle;
+  const title =
+    isSingleChannelGroup || isProjectMainChat ? groupTitle : channelTitle;
 
   const [query, setQuery] = useState('');
   const { posts, loading, errored, hasMore, loadMore, searchedThroughDate } =

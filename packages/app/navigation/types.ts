@@ -18,6 +18,7 @@ export type TopLevelTabParamList = {
   PinnedTab1: undefined;
   PinnedTab2: undefined;
   PinnedTab3: undefined;
+  Activity: undefined;
   Settings: undefined;
 };
 
@@ -27,6 +28,8 @@ export type TopLevelTabParamList = {
 export type ChannelRouteParams = {
   channelId: string;
   disableTransition?: boolean;
+  /** Fades in instead of sliding; cleared once it has. */
+  fadeIn?: boolean;
   groupId?: string;
   selectedPostId?: string | null;
   startDraft?: boolean;
@@ -35,8 +38,6 @@ export type ChannelRouteParams = {
 export type RootStackParamList = {
   BrowserWallet: { requestId: string; botMoon: string };
   MainTabs: NavigatorScreenParams<TopLevelTabParamList> | undefined;
-  // Opened from the bell on Workspaces, above the tabs.
-  Activity: undefined;
   VerifierStub: undefined;
   Empty: undefined;
   Contacts: undefined;
@@ -61,6 +62,9 @@ export type RootStackParamList = {
   };
   ChannelSearch: {
     channelId: string;
+    groupId: string;
+  };
+  WorkspaceActivity: {
     groupId: string;
   };
   ContextLensRuns: {
@@ -227,8 +231,8 @@ export type RootStackNavigationProp = NavigationProp<RootStackParamList>;
 export type RootDrawerParamList = {
   Home: NavigatorScreenParams<HomeDrawerParamList>;
   Messages: NavigatorScreenParams<HomeDrawerParamList>;
-} & Pick<RootStackParamList, 'Contacts' | 'Activity'> &
-  Pick<TopLevelTabParamList, 'Settings'>;
+} & Pick<RootStackParamList, 'Contacts'> &
+  Pick<TopLevelTabParamList, 'Activity' | 'Settings'>;
 
 export type BrowserCredentialHandoffParams = {
   handoffId: string;
@@ -250,8 +254,7 @@ export type ActualRootDrawerParamList = {
   Home: NavigatorScreenParams<HomeDrawerParamList>;
   Messages: NavigatorScreenParams<HomeDrawerParamList>;
   Contacts: NavigatorScreenParams<ProfileDrawerParamList>;
-} & Pick<RootStackParamList, 'Activity'> &
-  Pick<TopLevelTabParamList, 'Settings'>;
+} & Pick<TopLevelTabParamList, 'Activity' | 'Settings'>;
 
 export type CombinedParamList = RootStackParamList & RootDrawerParamList;
 
@@ -370,6 +373,7 @@ export type ChannelStackParamList = {
   EditProfile: RootStackParamList['EditProfile'];
   ChannelMembers: RootStackParamList['ChannelMembers'];
   ChannelMeta: RootStackParamList['ChannelMeta'];
+  WorkspaceActivity: RootStackParamList['WorkspaceActivity'];
 };
 
 export type DesktopChannelStackParamList = Pick<
@@ -395,6 +399,7 @@ export type DesktopChannelStackParamList = Pick<
   | 'ChannelMeta'
   | 'ChannelTemplate'
   | 'InviteUsers'
+  | 'WorkspaceActivity'
 > & { ChannelRoot: RootStackParamList['Channel'] };
 
 export type GroupSettingsStackParamList = {

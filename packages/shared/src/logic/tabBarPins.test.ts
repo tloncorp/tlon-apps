@@ -10,8 +10,8 @@ import {
 
 describe('tab bar pins', () => {
   test('the bot tab takes a slot', () => {
-    expect(getTabBarPinSlots(true)).toBe(2);
-    expect(getTabBarPinSlots(false)).toBe(3);
+    expect(getTabBarPinSlots(true)).toBe(1);
+    expect(getTabBarPinSlots(false)).toBe(2);
   });
 
   test('tells groups from channels', () => {
@@ -29,8 +29,19 @@ describe('tab bar pins', () => {
     expect(withTabBarPin(['a', 'b'], 'c', 2, 'a')).toEqual(['c', 'b']);
   });
 
-  test('pins beyond the shown slots give way', () => {
-    expect(withTabBarPin(['a', 'b', 'c'], 'd', 2, 'b')).toEqual(['a', 'd']);
+  test('keeps pins past the shown slots', () => {
+    expect(withTabBarPin(['a', 'b', 'c'], 'd', 2, 'b')).toEqual([
+      'a',
+      'd',
+      'c',
+    ]);
+    expect(withTabBarPin(['a', 'b'], 'c', 1, 'a')).toEqual(['c', 'b']);
+    expect(withoutTabBarPin(['a', 'b'], 'a')).toEqual(['b']);
+  });
+
+  test('a hidden pin moves into a free slot', () => {
+    expect(withTabBarPin(['a', 'b', 'c'], 'c', 3)).toEqual(['a', 'b', 'c']);
+    expect(withTabBarPin(['a', 'b'], 'b', 1, 'a')).toEqual(['b']);
   });
 
   test('unpins', () => {

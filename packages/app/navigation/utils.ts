@@ -26,7 +26,9 @@ import {
   getDesktopGroupEntryRoute,
   getDesktopGroupInviteRoute,
   getDesktopPostRoute,
+  getDesktopWorkspaceActivityRoute,
   isActivityBackTarget,
+  isWorkspaceActivityBackTarget,
   screenNameFromChannelId,
   tabShowsWorkspace,
   withFocusedTabParams,
@@ -302,6 +304,28 @@ function useResetToGroupInvite() {
   };
 }
 
+/**
+ * Opens a workspace's Activity screen: on the root stack directly, and on wide
+ * web over the workspace's main chat.
+ */
+export function useNavigateToWorkspaceActivity() {
+  const usesRootStack = useUsesRootStack();
+  const navigation = useNavigation();
+
+  return useCallback(
+    (groupId: string, mainChatId: string) => {
+      if (usesRootStack) {
+        navigation.navigate('WorkspaceActivity', { groupId });
+        return;
+      }
+      navigation.navigate(
+        getDesktopWorkspaceActivityRoute(groupId, mainChatId)
+      );
+    },
+    [navigation, usesRootStack]
+  );
+}
+
 function useNavigateToChannel() {
   const usesRootStack = useUsesRootStack();
   const navigation = useNavigation();
@@ -348,7 +372,10 @@ export function useNavigateToPost() {
   const { lastOpenTab } = useGlobalSearch();
 
   return useCallback(
-    (post: db.Post, options?: { selectedPostId?: string | null }) => {
+    (
+      post: Pick<db.Post, 'id' | 'authorId' | 'channelId' | 'groupId'>,
+      options?: { selectedPostId?: string | null }
+    ) => {
       const postParams = {
         postId: post.id,
         authorId: post.authorId,
@@ -393,6 +420,11 @@ export function useNavigateBackFromPost() {
       const previousRouteParams = previousRoute?.params as
         | { channelId?: string }
         | undefined;
+      if (isWorkspaceActivityBackTarget(previousRoute)) {
+        // Opened from a workspace's activity list: return to it as left.
+        navigation.goBack();
+        return;
+      }
       const lastScreenWasActivity = isActivityBackTarget(previousRoute);
       // @ts-expect-error - ChannelRoot is fine here.
       const lastScreenWasChannel = previousRoute?.name === 'ChannelRoot';

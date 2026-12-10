@@ -55,7 +55,7 @@
     ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
     ~
   ;<  *  bind:m  (do-load adapter `!>((fixture tools)))
-  ;<  =cage  bind:m  (got-peek /x/context/sid/binding)
+  ;<  =cage  bind:m  (got-peek /x/context/sid/binding/(scot %p ~bus)/event)
   (pure:m !<((unit @t) q.cage))
 ++  test-a-workspace-turn-is-told-its-rules
   %-  eval-mare

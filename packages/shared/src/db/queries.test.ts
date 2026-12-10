@@ -1554,6 +1554,72 @@ describe('insertContacts botInfo', () => {
 
 const refDate = Date.now();
 
+test('getWorkspaceActivityPosts reads the countable posts of joined channels', async () => {
+  const groupId = '~zod/kitchen';
+  await getClient()!.insert(schema.groups).values({
+    id: groupId,
+    currentUserIsMember: true,
+    currentUserIsHost: true,
+    hostUserId: '~zod',
+  });
+  await queries.insertChannels([
+    {
+      id: 'chat/~zod/joined',
+      type: 'chat',
+      groupId,
+      currentUserIsMember: true,
+    },
+    { id: 'chat/~zod/left', type: 'chat', groupId, currentUserIsMember: false },
+  ]);
+  const post = (id: string, fields: Partial<Post> = {}): Post => ({
+    id,
+    type: 'chat',
+    channelId: 'chat/~zod/joined',
+    groupId,
+    authorId: '~ten',
+    sentAt: refDate,
+    receivedAt: refDate,
+    textContent: id,
+    syncedAt: 0,
+    ...fields,
+  });
+  await queries.insertChannelPosts({
+    posts: [
+      post('mention', {
+        sentAt: refDate + 1,
+        content: [{ inline: ['hi ', { ship: '~zod' }] }],
+      }),
+      post('everyone', {
+        type: 'reply',
+        parentId: 'mention',
+        sentAt: refDate + 2,
+        content: [{ inline: [{ sect: null }, ' look'] }],
+      }),
+      post('long', {
+        sentAt: refDate + 3,
+        textContent: 'x'.repeat(300),
+        content: [{ inline: ['x'.repeat(300)] }],
+      }),
+      post('deleted', { isDeleted: true }),
+      post('failed', { deliveryStatus: 'failed' }),
+      post('notice', { type: 'notice' }),
+      post('old', { sentAt: refDate - 10 }),
+      post('elsewhere', { channelId: 'chat/~zod/left' }),
+    ],
+  });
+
+  const posts = await queries.getWorkspaceActivityPosts({
+    groupId,
+    since: refDate,
+    currentUserId: '~zod',
+  });
+
+  expect(posts.map((p) => p.id)).toEqual(['mention', 'everyone', 'long']);
+  expect(posts.map((p) => p.mentionsViewer)).toEqual([true, true, false]);
+  expect(posts[2].textContent).toHaveLength(200);
+  expect(posts[1]).toMatchObject({ type: 'reply', parentId: 'mention' });
+});
+
 test('sequenced posts: gets newest posts', async () => {
   const channelId = 'test';
   await queries.insertChannels([{ id: channelId, type: 'chat' }]);

@@ -137,7 +137,8 @@
   --
 ++  model-label
   |=  config=config:h
-  (rap 3 (provider-for-url:hp url.config) ' / ' model.config ~)
+  =/  name  ?:(=(basic-url:hp url.config) 'Tlon Default' (provider-for-url:hp url.config))
+  (rap 3 name ' / ' model.config ~)
 ::  Whether the conversation's next request requires zero data retention, and
 ::  whose setting asks for it.
 ++  zdr-line
@@ -187,7 +188,15 @@
       ?:(qualified (crip (slag +(u.slash) chars)) arg.parsed)
     ?:  |(=('' model) (gth (met 3 model) 256) (lien chars whitespace))
       [~ 'Usage: /model <model-id>, /model <provider>/<model-id> or /model default']
-    =/  switch  &(qualified !=(provider (provider-for-url:hp url.config)))
+    ?:  =('basic' provider)
+      [~ 'Tlon Default uses the model selected by hosting.']
+    =/  was-basic  =(basic-url:hp url.config)
+    ?:  &(was-basic |(!qualified =('openrouter' provider)))
+      =/  choice  (personal-model:routing (model-of:hl config) model (has-credential 'openrouter'))
+      ?:  ?=(%| -.choice)  [~ p.choice]
+      =/  own  own.view(model `p.choice)
+      [`own (cat 3 'Model set to: ' (model-label (fill:hl own defaults)))]
+    =/  switch  |(was-basic &(qualified !=(provider (provider-for-url:hp url.config))))
     =/  on-openrouter  =('openrouter' (provider-for-url:hp url.config))
     =/  hint
       %^  cat  3
@@ -206,6 +215,7 @@
             |(!=(provider (credential-for-config:auth defaults)) !(has-credential provider))
         ==
       =/  route  (provider-route:routing provider subscription)
+      =?  fallbacks.config  was-basic  ~
       config(url url.route, headers headers.route, key '')
     ?:  &(switch !(has-credential (credential-for-config:auth config)))
       =/  refusal  (cat 3 'Connect this provider before selecting its model: ' provider)

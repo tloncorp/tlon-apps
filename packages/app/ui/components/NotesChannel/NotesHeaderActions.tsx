@@ -19,14 +19,12 @@ interface NotesHeaderActionOptions {
   canEdit: boolean;
   onNew: () => void;
   onSearch?: () => void;
-  primaryActionVariant?: 'icon' | 'text';
 }
 
 export function createNotesHeaderActions({
   canEdit,
   onNew,
   onSearch,
-  primaryActionVariant = 'text',
 }: NotesHeaderActionOptions): ScreenHeaderAction[] {
   return [
     {
@@ -39,9 +37,8 @@ export function createNotesHeaderActions({
     },
     {
       id: 'NotesRootNewHeaderAction',
-      ...(primaryActionVariant === 'icon'
-        ? { icon: 'Add' as const, label: 'New' }
-        : { text: 'New' }),
+      icon: 'Add',
+      label: 'New',
       onPress: onNew,
       visible: canEdit,
       testID: 'NotesRootNewHeaderAction',

@@ -1117,7 +1117,8 @@ export function Channel({
                             }
                             contextLensActive={contextLensActive}
                             showSpinner={showHeaderLoading}
-                            showSearchButton={isChatChannel}
+                            // A workspace's panel has the search row.
+                            showSearchButton={isChatChannel && !project?.panel}
                           />
                         )}
                         {showOnboardingBackTooltip && inView ? (
@@ -1266,7 +1267,8 @@ export function Channel({
                                   draftInputContext={draftInputContext}
                                   type={draftInputType}
                                   accessory={
-                                    project?.isMainChat ? (
+                                    project?.isMainChat &&
+                                    (Platform.OS !== 'web' || isNarrow) ? (
                                       <ProjectPinsBar project={project} />
                                     ) : undefined
                                   }

@@ -8,9 +8,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useGroupContext } from '../../hooks/useGroupContext';
+import { useProjectMainChat } from '../../hooks/useProjectWorkspace';
 import { getTopLevelTabRoute } from '../../navigation/topLevelTabs';
 import type { RootStackParamList } from '../../navigation/types';
-import { useRootNavigation } from '../../navigation/utils';
+import {
+  useNavigateToWorkspaceActivity,
+  useRootNavigation,
+} from '../../navigation/utils';
 import {
   ChatOptionsProvider,
   GroupChannelsScreenView,
@@ -64,6 +68,13 @@ export function GroupChannelsScreenContent({
     group?.id ?? ''
   );
   const { navigateToChannel, navigation } = useRootNavigation();
+  const mainChat = useProjectMainChat(group);
+  const navigateToWorkspaceActivity = useNavigateToWorkspaceActivity();
+  const handlePressActivity = useCallback(() => {
+    if (group && mainChat) {
+      navigateToWorkspaceActivity(group.id, mainChat.id);
+    }
+  }, [group, mainChat, navigateToWorkspaceActivity]);
 
   const handleGoToGroupMembers = useCallback(() => {
     if (group) {
@@ -157,6 +168,7 @@ export function GroupChannelsScreenContent({
           onJoinChannel={handleJoinChannel}
           onGoToGroupMembers={handleGoToGroupMembers}
           onPressManageChannels={chatSettingsNav.onPressManageChannels}
+          onPressActivity={mainChat ? handlePressActivity : undefined}
           group={group}
           unjoinedChannels={unjoinedChannels}
         />

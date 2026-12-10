@@ -41,10 +41,19 @@ Never return secret values, raw viewer links, or provider links.
 If selectors cannot drive a control, use the computer tools only when you
 can inspect their current screenshot. Ground coordinates in the latest
 image for this task. Computer actions return a fresh screenshot. Inspect
-it before the next action. If the image is unavailable, report that limit.
+it before the next action. If the image is unavailable and Playwright cannot
+drive the page, offer to share the browser with the owner.
 Never guess coordinates.
 
 ## Continue or finish
+
+When the owner asks to see the page or take over, call the Harness tool
+`browser_share` with the current `session_id` from the owner's DM. It sends
+an **Open browser** card for that session. Use this same tool when Kernel
+suggests `browser_session_handoff` or the Tlon command `browser share`.
+Wait for delivery before telling the owner to open the card. Leave the
+session open and pause browser actions. When the owner hands control back
+and asks you to continue, inspect the same session to see what changed.
 
 Read `kernel-browser-secure-entry` via `read_skill` for logins, verification
 codes, and private form fields. Read `kernel-browser-payments` once a purchase
