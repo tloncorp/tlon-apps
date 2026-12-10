@@ -16,10 +16,17 @@
   ^-  (list [path @t])
   ~
 ::
-::  A configured managed preset and populated owner proactivity.
+::  The head's current saved shape: +head-7 with each settings record's zero
+::  data retention in its own field.
 ++  populated
   ^-  current-state
+  (own-zdr-saved head-7)
+::  The head's shape before zero data retention left the model settings: a
+::  configured managed preset and populated owner proactivity.
+++  head-7
+  ^-  state-7
   [%7 `['primary' ~[['basic' 'backup']]] +:head-6]
+::  The tag-6 shape: +head-5 with an owner's proactivity.
 ++  head-6
   ^-  state-6
   [%6 proactivity +:head-5]
@@ -51,10 +58,10 @@
 ++  head-5
   ^-  state-5
   =/  p=state-4  head-4
-  =/  scopes=(map scope:cp conversation:cp)
+  =/  scopes=(map scope:cp conversation:corpus:v4:hv)
     %-  ~(run by scopes.corpus.p)
     |=  conv=conversation:corpus:v3:hv
-    ^-  conversation:cp
+    ^-  conversation:corpus:v4:hv
     =/  records=(map @ud record:cp)
       %-  ~(run by records.conv)
       |=  rec=record:corpus:v1:hv
@@ -452,11 +459,27 @@
   e(proactivity *state:pv, basic-preset ~)
 ::  Corpus records gained tool names and conversations gained per-scope stats;
 ::  migrated scopes are queued for bounded incremental rebuild.
+::  The queue holds both scopes, the index is marked built a moment after it
+::  was, and each scope keeps its seen events, which it also reads back.
 ++  expected-4
   ^-  current-state
   =/  e  expected-5
-  =/  migrated  (migrate-corpus:storage corpus:head-4)
-  =.  scopes.migrated  (~(run by scopes.migrated) upgrade-conversation)
+  =/  scope
+    |=  [sid=@t old=conversation:corpus:v1:hv]
+    ^-  conversation:cp
+    =/  seen  (turn (turn (turn seen.old pin-event) own-zdr-event) upgrade-event)
+    =/  fresh  *conversation:cp
+    fresh(sid sid, seen seen, reverse seen)
+  =/  migrated=state:cp  *state:cp
+  =.  migrated
+    %=  migrated
+      names  (my ~[['alpha' 0v1a] ['beta' 0v1e]])
+      next  0v1b
+      built-at.index  `+(~2026.10.29)
+      scopes  (my ~[[0v1a (scope 'alpha' conversation)] [0v1e (scope 'beta' beta-conversation)]])
+      back  ~[0v1e 0v1a]
+      queued  (sy ~[0v1a 0v1e])
+    ==
   e(corpus migrated)
 ::  Usage counted before the ledger existed is unknown, so it starts empty,
 ::  and no timezone is saved until the owner or their app sets one.
@@ -512,6 +535,44 @@
   ;:  weld
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
+  ==
+++  test-state-7-upgrade-moves-zero-data-retention-to-each-record-and-keeps-every-field
+  (expect-reload !>(head-7) expected-current)
+::  A tag-7 save with a managed preset and three sessions: pinned with zero
+::  data retention, pinned without it, and following the default.
+++  test-state-7-upgrade-keeps-the-managed-preset-and-each-sessions-setting
+  =/  record
+    |=  model=(unit model-settings:h:v2:hv)
+    ^-  event:h:v3:hv
+    [%config-replaced model 'Own.' ~[%web]]
+  =/  pinned
+    |=  zdr=?
+    ^-  model-settings:h:v2:hv
+    [zdr ~ 'https://openrouter.ai/api/v1/chat/completions' 'model' ~ 1.000]
+  =/  saved=state-7  *state-7
+  =.  saved
+    %=  saved
+      basic-preset  `['primary' ~[['basic' 'backup']]]
+      sessions
+        %-  my
+        :~  ['on' [~[(record `(pinned &))] 0]]
+            ['off' [~[(record `(pinned |))] 0]]
+            ['default' [~[(record ~)] 0]]
+        ==
+    ==
+  =/  loaded  (load:storage !>(saved))
+  =/  own
+    |=  [model=(unit model-settings:h) zdr=?]
+    ^-  (list event:h)
+    ~[[%config-replaced model zdr 'Own.' ~[%web]]]
+  =/  model=model-settings:h
+    [~ 'https://openrouter.ai/api/v1/chat/completions' 'model' ~ 1.000]
+  ;:  weld
+      (expect-eq !>(%8) !>(-.loaded))
+      (expect-eq !>(basic-preset.saved) !>(basic-preset.loaded))
+      (expect-eq !>((own `model &)) !>(log:(~(got by sessions.loaded) 'on')))
+      (expect-eq !>((own `model |)) !>(log:(~(got by sessions.loaded) 'off')))
+      (expect-eq !>((own ~ |)) !>(log:(~(got by sessions.loaded) 'default')))
   ==
 ++  test-state-6-upgrade-preserves-owner-proactivity
   =/  e  expected-current
@@ -608,7 +669,7 @@
       (expect-eq !>(~[new new]) !>((event-systems log)))
       (expect-eq !>(new) !>(system.config.view.conv))
       (expect-eq !>(~[new]) !>((event-systems seen.conv)))
-      (expect-eq !>(~[new]) !>((event-systems log.job)))
+      (expect-eq !>(~[new new]) !>((event-systems log.job)))
       (expect-eq !>(names.corpus.p) !>(names.corpus.loaded))
       (expect-eq !>(index.corpus.p) !>(index.corpus.loaded))
       (expect-eq !>(~(key by scopes.corpus.p)) !>(~(key by scopes.corpus.loaded)))
@@ -967,24 +1028,95 @@
     view  view(config (upgrade-session-config config.view))
   ==
 ::  The update to optional model settings, for a save whose recorded
-::  configurations all differ from its defaults: each keeps its own.
+::  configurations all differ from its defaults: each keeps its own, then
+::  with the model settings that held zero data retention.
+++  pin-2
+  |=  =config:h
+  ^-  session-config:h:v2:hv
+  :_  [system.config tools.config]
+  :-  ~
+  :*  zdr.config  fallbacks.config  url.config  model.config
+      headers.config  max-context.config
+  ==
 ++  pin-event
   |=  e=event:h:v1:hv
-  ^-  event:h
-  ?:  ?=(%config-replaced -.e)  e(config (pin:hl config.e))
+  ^-  event:h:v3:hv
+  ?:  ?=(%config-replaced -.e)  e(config (pin-2 config.e))
   e
 ++  pin-job
   |=  job=job:memory:v1:hv
-  ^-  job:memory
+  ^-  job:memory:v3:hv
   job(log (turn log.job pin-event), stop (turn stop.job pin-event))
 ++  pin-pending
   |=  pending=pending:memory:v1:hv
-  ^-  pending:memory
+  ^-  pending:memory:v3:hv
   pending(job (pin-job job.pending))
+::  The update that moved zero data retention to a session's own record: a
+::  record with model settings keeps their value, one without is off.
+++  own-zdr-settings
+  |=  old=session-config:h:v2:hv
+  ^-  session-config:h
+  =/  model  (bind model.old |=(m=model-settings:h:v2:hv `model-settings:h`+.m))
+  [model ?~(model.old | zdr.u.model.old) system.old tools.old]
+++  own-zdr-event
+  |=  e=event:h:v3:hv
+  ^-  event:h
+  ?:  ?=(%config-replaced -.e)  e(config (own-zdr-settings config.e))
+  e
+++  own-zdr-job
+  |=  job=job:memory:v3:hv
+  ^-  job:memory
+  job(log (turn log.job own-zdr-event), stop (turn stop.job own-zdr-event))
+++  own-zdr-conversation
+  |=  c=conversation:corpus:v4:hv
+  ^-  conversation:cp
+  =/  v  view.c
+  %=  c
+    seen  (turn seen.c own-zdr-event)
+    reverse  (turn reverse.c own-zdr-event)
+    forward  (turn forward.c own-zdr-event)
+    incoming  (turn incoming.c own-zdr-event)
+    view
+      :*  (own-zdr-settings config.v)  route.v  summary.v  items.v  pending.v
+          wait.v  total.v  err.v  cancelled.v  origin.v  compaction.v
+          compact-usage.v  compact-attempts.v  memory.v  revision.v
+          positions.v  lcm.v  lcm-plan.v
+          (bind turn.v |=(m=model-settings:h:v2:hv [zdr.m `model-settings:h`+.m]))
+          prompt-pinned.v  prompt-suffix.v
+      ==
+  ==
+++  own-zdr-corpus
+  |=  old=state:corpus:v4:hv
+  ^-  state:cp
+  old(scopes (~(run by scopes.old) own-zdr-conversation))
+++  own-zdr-saved
+  |=  old=state-7
+  ^-  current-state
+  =/  k  knowledge.old
+  =/  dreaming  dreaming.maintenance.k
+  =/  knowledge=state:memory
+    %=  k
+      maintenance
+        :-  dreaming(buffered (~(run by buffered.dreaming) own-zdr-job))
+        %-  ~(run by compactions.maintenance.k)
+        |=(p=pending:memory:v3:hv p(job (own-zdr-job job.p)))
+      cursors  (~(run by cursors.k) |=(log=(list event:h:v3:hv) (turn log own-zdr-event)))
+      jobs  (~(run by jobs.k) own-zdr-job)
+      pending  (bind pending.k |=(p=pending:memory:v3:hv p(job (own-zdr-job job.p))))
+    ==
+  %=  old
+    -  %8
+    jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))
+    sessions
+      (~(run by sessions.old) |=(s=session:h:v3:hv `session:h`s(log (turn log.s own-zdr-event))))
+    knowledge  knowledge
+    corpus  (own-zdr-corpus corpus.old)
+  ==
 ::  A runner's request in flight names the log it was dispatched from.
-++  routed  (turn routed-events pin-event)
+++  routed-3  (turn routed-events pin-event)
+++  routed  (turn routed-3 own-zdr-event)
 ++  dispatched-from
-  |=  [=job:runner log=(list event:h)]
+  |=  [=job:runner log=(list *)]
   ^-  job:runner
   job(checkpoint.request (sham log))
 ++  pin-saved
@@ -992,7 +1124,7 @@
   ^-  state-3
   =/  k  knowledge.old
   =/  dreaming  dreaming.maintenance.k
-  =/  knowledge=state:memory
+  =/  knowledge=state:memory:v3:hv
     %=  k
       maintenance
         :-  dreaming(buffered (~(run by buffered.dreaming) pin-job))
@@ -1012,7 +1144,7 @@
       ::  The fixture's conversation has no turn under way.
       view
         =/  v  view.c
-        :*  (pin:hl config.v)  route.v  summary.v  items.v  pending.v  wait.v
+        :*  (pin-2 config.v)  route.v  summary.v  items.v  pending.v  wait.v
             total.v  err.v  cancelled.v  origin.v  compaction.v  compact-usage.v
             compact-attempts.v  memory.v  revision.v  positions.v  lcm.v
             lcm-plan.v  ~  |  ~
@@ -1020,9 +1152,9 @@
     ==
   %=  old
     -  %3
-    jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))
+    jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed-3)))
     sessions
-      (~(run by sessions.old) |=(s=session:h:v1:hv `session:h`s(log (turn log.s pin-event))))
+      (~(run by sessions.old) |=(s=session:h:v1:hv `session:h:v3:hv`s(log (turn log.s pin-event))))
     knowledge  knowledge
     corpus  corpus.old(scopes (~(run by scopes.corpus.old) conversation))
   ==
@@ -1049,12 +1181,20 @@
       64.000
       ~[%skills [%mcp 'docs'] [%clay /notes]]
   ==
+::  The same, not requiring zero data retention. Each place a load converts
+::  settings records holds one, so a conversion that turned every record on
+::  is caught.
+++  legacy-off
+  |=  [model=@t url=@t system=@t]
+  ^-  config:h
+  =/  c  (legacy-config model url system)
+  c(zdr |)
 ::  A session routed to a connected runner. The parked runner job's checkpoint
 ::  names the log as it was saved; every load that rewrites the log must keep
 ::  the job naming it, or the turn in flight is cancelled.
 ++  runner-config
   ^-  config:h
-  (legacy-config 'session' 'connected://laptop' legacy-memory-system)
+  (legacy-off 'session' 'connected://laptop' legacy-memory-system)
 ++  routed-events
   ^-  (list event:h:v1:hv)
   :~  [%llm-routed 2 (legacy-config 'routed' openai-legacy peer-tools-system)]
@@ -1077,7 +1217,9 @@
   ^-  job:memory:v1:hv
   :*  sid
       input
-      ~[[%config-replaced (legacy-config (cat 3 sid '-log') openai-legacy peer-tools-system)]]
+      :~  [%config-replaced (legacy-config (cat 3 sid '-log') openai-legacy peer-tools-system)]
+          [%config-replaced (legacy-off (cat 3 sid '-older') openai-legacy peer-tools-system)]
+      ==
       ~[[%llm-routed at (legacy-config (cat 3 sid '-stop') anthropic-legacy 'Job stop system.')]]
       at
       (add ~2026.10.20 (mul ~h1 at))
@@ -1316,8 +1458,8 @@
           2
           `~2026.10.29
       ==
-      (my ~[['alpha' 0v1a]])
-      (my ~[[0v1a conversation]])
+      (my ~[['alpha' 0v1a] ['beta' 0v1e]])
+      (my ~[[0v1a conversation] [0v1e beta-conversation]])
       0v1b
       ~[0v1a]
       ~[0v1c]
@@ -1333,8 +1475,8 @@
   :*  'alpha'
       ~[[%config-replaced (legacy-config 'seen' openai-legacy peer-tools-system)]]
       ~[[%config-replaced (legacy-config 'reverse' openai-legacy 'Reverse system.')]]
-      ~[[%config-replaced (legacy-config 'forward' anthropic-legacy 'Forward system.')]]
-      ~[[%config-replaced (legacy-config 'incoming' openai-legacy 'Incoming system.')]]
+      ~[[%config-replaced (legacy-off 'forward' anthropic-legacy 'Forward system.')]]
+      ~[[%config-replaced (legacy-off 'incoming' openai-legacy 'Incoming system.')]]
       :*  (legacy-config 'view' openai-legacy peer-tools-system)
           `[3 (legacy-config 'route' anthropic-legacy 'Route system.')]
           `'Summary'
@@ -1364,6 +1506,12 @@
       (my ~[[1 [%note 'user' 'Record body' `[%poke ~nec] ~2026.10.30 'alice']]])
       4
   ==
+::  A second conversation, whose record does not require zero data retention.
+++  beta-conversation
+  ^-  conversation:corpus:v1:hv
+  =/  c  conversation
+  =/  off  (legacy-config 'beta-seen' openai-legacy 'Beta system.')
+  c(sid 'beta', seen ~[[%config-replaced off(zdr |)]])
 ++  hand-publication
   ^-  publication:hh
   :*  0v3a  'web-1'  'web'  'https://hook.example'  'alpha'  %failure  'Reply body'

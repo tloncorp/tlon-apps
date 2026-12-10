@@ -1534,7 +1534,7 @@
   %+  murn  caz
   |=  =card
   ^-  (unit [path @tas])
-  ?.  ?=([%pass * %agent * %poke %harness-action *] card)  ~
+  ?.  ?=([%pass * %agent * %poke %harness-action-1 *] card)  ~
   =/  [pass=* wire=* agent=* who=* poke=* mark=* data=vase]  card
   `[;;(path wire) -:!<(action:h data)]
 ++  retry

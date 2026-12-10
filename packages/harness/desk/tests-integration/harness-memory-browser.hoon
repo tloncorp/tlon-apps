@@ -192,7 +192,7 @@
   ;<  ~  bind:m  (setup ~2026.10.7 memory-fixture)
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(url 'https://openrouter.ai/api/v1/chat/completions', key 'fixture-key')
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new sid (pin:hl cfg)]))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>(`action:h`[%new sid (pin:hl cfg)]))
   ;<  asked=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%send sid 'Save the plan.']))
   =/  args

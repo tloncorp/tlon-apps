@@ -90,9 +90,28 @@ optimistic-display reconciliation; it is not an idempotency key.
 
 ## Native Gall integration
 
-Poke `%harness` with mark `%harness-action` and an `action` from
-`desk/sur/harness.hoon`. `%noun` accepts the same noun for convenient Dojo and
-development use. A native client can then:
+Poke `%harness` with mark `%harness-action-1` and an `action` from
+`desk/sur/harness.hoon`. In JSON, a `config` action replaces a conversation's
+whole settings and must include `zdr`, its own zero data retention; one
+without it is refused. A `new` action may leave `zdr` out, as off. ACP
+`harness/session/configure` keeps `zdr` when it is left out.
+
+The published mark `%harness-action` takes an `action-0`, and `%noun` accepts
+the same noun for convenient Dojo and development use. Every action is the
+same on both marks except `new`, `new-with-suffix` and `config`, whose settings
+record holds `zdr` inside its model settings. A `config` with model settings
+sets the conversation's zero data retention to theirs; one without keeps the
+conversation's own setting. A `new` without model settings starts with it off.
+In JSON on `%harness-action`, `zdr` belongs to a complete model record (`url`,
+`model`, `headers` and `max-context`), and a record that names `zdr` without a
+model field is refused. The head writes `zdr` in every settings record it
+reports, so a record read back and edited is sent with `%harness-action-1`.
+A conversation's own zero data retention is set with `%harness-action-1`, ACP
+`harness/session/configure` or `/zdr`. Send a current-shape `new`,
+`new-with-suffix` or `config` only with `%harness-action-1`: `%harness-action`
+reads it in the published shape.
+
+A native client can then:
 
 - watch `/session/<session-id>` for `%harness-update` facts;
 - scry `/x/sessions` for session ids;
@@ -190,7 +209,7 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
   branch point.
 - Execution checks current permissions, not just discovered schemas.
 - A conversation uses the default model settings (endpoint, model, headers,
-  fallback models, zero-data-retention and context size), including later
+  fallback models and context size), including later
   changes to them from its next turn, unless model settings were set in it. A
   turn is one incoming message through every model and tool call to its
   answer, and keeps the model settings its first answer request used (a summary
@@ -198,8 +217,10 @@ a native Gall bridge; see [local discovery](peers.md#local-mcp-discovery).
   tool permissions are its own, copied from the defaults when it starts.
 - Zero data retention in the default model settings applies to every
   conversation's requests, including one with model settings of its own: a
-  request requires it when the conversation's settings or the current defaults
-  have it on. A request already handed over when it changes is not recalled
+  request requires it when the conversation's own setting, its source's (a
+  peer conversation's peer defaults, a schedule run's source conversation, a
+  subagent's or rehearsal's parent) or the current defaults have it on. The conversation's setting is apart from its model
+  settings: changing or clearing its model leaves it as it is. A request already handed over when it changes is not recalled
   (one held for a credential renewal, or queued for or claimed by a connected
   runner). Turning it off does not turn it off for a conversation whose own
   settings have it on. While it is on, a conversation whose model is not on

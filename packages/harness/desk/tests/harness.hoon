@@ -343,8 +343,8 @@
         [%input-admitted [%user 'Hi']]
     ==
   ;:  weld
-      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl started)))
-      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl [calls started])))
+      (expect-eq !>(`[zdr.first (model-of:hl first)]) !>(turn:(play:hl started)))
+      (expect-eq !>(`[zdr.first (model-of:hl first)]) !>(turn:(play:hl [calls started])))
       (expect-eq !>(~) !>(turn:(play:hl answered)))
       (expect-eq !>(~) !>(turn:(play:hl stopped)))
       (expect-eq !>(~) !>(turn:(play:hl forked)))
@@ -371,8 +371,8 @@
       (expect-eq !>(~) !>(turn:(play:hl [[%input-admitted [%user 'Again']] failed])))
       (expect-eq !>(~) !>(turn:(play:hl [[%retried ~] failed])))
       ::  A retry or input while a tool is out joins the turn.
-      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl [[%retried ~] waiting])))
-      %+  expect-eq  !>(`(model-of:hl first))
+      (expect-eq !>(`[zdr.first (model-of:hl first)]) !>(turn:(play:hl [[%retried ~] waiting])))
+      %+  expect-eq  !>(`[zdr.first (model-of:hl first)])
       !>(turn:(play:hl [[%input-admitted [%user 'More']] waiting]))
       (expect-eq !>('first') !>(model.config:(resolve-view:hs (play:hl waiting) defaults)))
   ==
@@ -416,7 +416,7 @@
       (expect-eq !>(~) !>(turn:(play:hl typed-compact)))
       (expect-eq !>(~) !>(turn:(play:hl marked)))
       (expect-eq !>(~) !>(turn:(play:hl overflowed)))
-      (expect-eq !>(`(model-of:hl (turn-config 'first'))) !>(turn:(play:hl recovering)))
+      (expect-eq !>(`[| (model-of:hl (turn-config 'first'))]) !>(turn:(play:hl recovering)))
   ==
 ::  .count rounds of current_time calls after one input
 ::
