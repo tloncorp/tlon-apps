@@ -16,7 +16,9 @@
     ?~  choice  ~
     ?.  =('basic' provider.u.choice)  ~
     =/  fallbacks  (fall chain ~)
-    ?>  (levy fallbacks |=(entry=model-choice:h =('basic' provider.entry)))
+    ?>  !=(u.choice managed-fallback:routing)
+    ?>  %+  levy  fallbacks
+        |=(entry=model-choice:h &(=('basic' provider.entry) !=(entry managed-fallback:routing)))
     `[model.u.choice fallbacks]
   =.  config
     ?^  preset
@@ -82,7 +84,7 @@
     ?.  |(=('basic' provider.i.chain) &(openrouter =('openrouter' provider.i.chain)))
       [i.chain $(chain t.chain)]
     ?:  seen  $(chain t.chain)
-    [['basic' primary.preset] $(chain t.chain, seen &)]
+    [managed-fallback:routing $(chain t.chain, seen &)]
   config(fallbacks chain)
 ++  select
   |=  [config=config:h preset=hosted-preset:h]

@@ -73,7 +73,7 @@
   =.  url.cfg  device-url:auth
   =.  fallbacks.cfg  ~[['openrouter' 'one'] ['openrouter' 'two'] ['anthropic' 'personal']]
   =/  rotated  (reconcile:provision cfg ['current' ~] 'included' &)
-  =/  expected  cfg(fallbacks ~[['basic' 'current'] ['anthropic' 'personal']])
+  =/  expected  cfg(fallbacks ~[['basic' 'default'] ['anthropic' 'personal']])
   (expect-eq !>(expected) !>(rotated))
 ++  test-preset-rejects-a-personal-fallback
   =/  args

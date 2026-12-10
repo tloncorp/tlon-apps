@@ -3358,7 +3358,7 @@
   =.  config.job  (zdr-floor config.job)
   =/  config  (fall lcm.summary-models defaults)
   =?  config  &(zdr.config.job !=('openrouter' (provider-for-url:hp url.config)))  config.job
-  =.  config  config(zdr |(zdr.config zdr.config.job))
+  =.  config  (expand-fallbacks:routing config(zdr |(zdr.config zdr.config.job)) basic-preset)
   =?  config  !=(0 attempts.job)
     (fall (next:routing config provider-keys model-contexts) config)
   =.  config  (resolve:model-context config provider-keys model-contexts)
@@ -6249,7 +6249,7 @@
       [%halted (cat 3 'context budget: ' p.planned)]
     =^  cards  session  (record-all sid session ~[event])
     [cards session knowledge]
-  =/  config  ?~(children.p.planned leaf branch)
+  =/  config  (expand-fallbacks:routing ?~(children.p.planned leaf branch) basic-preset)
   =/  missing  (missing:auth provider-keys config)
   ?^  missing
     =/  chosen  ?~(children.p.planned compaction.summary-models lcm.summary-models)
@@ -6337,7 +6337,7 @@
 ++  issue-llm
   |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
   ^-  [(list card) session:h]
-  =.  config.view  (zdr-floor config.view)
+  =.  config.view  (expand-fallbacks:routing (zdr-floor config.view) basic-preset)
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
     =/  fallback  (next-fallback sid view kind config.view reference)

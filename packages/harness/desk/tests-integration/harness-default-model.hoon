@@ -190,6 +190,32 @@
         ==
   !>(&)
 ::
+++  test-personal-primary-tries-the-whole-managed-preset-before-the-next-fallback
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (fixture following)
+  =.  model-defaults-set.saved  &
+  =.  url.defaults.saved  'https://api.openai.com/v1/responses'
+  =.  fallbacks.defaults.saved  ~[['openrouter' 'included-model'] ['xai' 'last']]
+  =.  provider-keys.saved
+    (my ~[['openai' 'personal'] ['hosted-openrouter' 'included'] ['xai' 'other']])
+  ;<  ~  bind:m  (setup saved)
+  ;<  *  bind:m  (provision-basic 'managed')
+  ;<  *  bind:m  (provision-basic 'rotated')
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  primary  (snag 0 (requests sent))
+  ;<  *  bind:m  (provision-basic 'next-turn')
+  ;<  retried=(list card)  bind:m  (do-arvo wire.primary [%iris %http-response failed])
+  =/  first  (snag 0 (requests retried))
+  ;<  second=(list card)  bind:m  (do-arvo wire.first [%iris %http-response failed])
+  =/  backup  (snag 0 (requests second))
+  ;<  third=(list card)  bind:m  (do-arvo wire.backup [%iris %http-response failed])
+  =/  last  (snag 0 (requests third))
+  %+  ex-equal
+    !>((turn `(list http-card:renew)`~[primary first backup last] model-sent))
+  !>(`(list @t)`~['first' 'rotated' 'backup' 'last'])
+::
 ++  test-included-openrouter-credential-moves-the-default-and-a-pin-to-the-preset
   %-  eval-mare
   =/  m  (mare ,~)

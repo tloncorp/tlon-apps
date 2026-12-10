@@ -61,6 +61,11 @@ the moon. A matching default or pinned conversation follows the provisioned
 primary and fallbacks, including subsequent rotations. A personal OpenRouter
 key takes precedence over its hosted slot.
 
+A personal primary can include `{"provider":"basic","model":"default"}` in its
+ordered fallbacks. This counts as one choice in settings. At dispatch Harness
+expands it in place to the current Solaris primary and its backups. Retries use
+the ordered routes recorded for that request.
+
 A new ship uses the provisioned primary. A ship following Tlon Default takes
 the current preset on provisioning. A ship using its own credential keeps
 its selection. An owner can switch

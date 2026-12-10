@@ -107,9 +107,9 @@
     ==
   =?  fallbacks.selected  =('basic' (credential-for-config:auth config))  ~
   =?  fallbacks.selected  ?=(^ chain)  (parse:routing u.chain)
-  ?:  (lien fallbacks.selected |=(choice=model-choice:h =('basic' provider.choice)))
-    invalid
-  ?:  &(zdr (lien fallbacks.selected |=(choice=model-choice:h !=('openrouter' provider.choice))))
+  =/  personal  (skip fallbacks.selected |=(c=model-choice:h =(c managed-fallback:routing)))
+  ?:  (lien personal |=(c=model-choice:h =('basic' provider.c)))  invalid
+  ?:  &(zdr (lien personal |=(c=model-choice:h !=('openrouter' provider.c))))
     [config keys (error:hosted 400 'Zero data retention requires OpenRouter fallbacks.')]
   =/  supplied  (get:j args 'apiKey')
   ?^  supplied
