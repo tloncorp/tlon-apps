@@ -78,7 +78,7 @@ try {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   stand = `http://127.0.0.1:${server.address().port}`
   policy = (await status()).policy
-  // The bot's own channels, one open in OpenClaw and one muted for owner-listen.
+  // The bot's own channels, one open in OpenClaw and one with owner-listen off.
   if (!(await scry('groups/v2/groups'))[group]) {
     const response = await fetch(`${base}/spider/groups/group-create-thread/group-create-1/group-ui-2.json`, {
       method: 'POST', headers: { cookie, 'content-type': 'application/json' },
@@ -96,7 +96,7 @@ try {
   }
   assert.ok((await held()).includes(nest), 'the bot holds the owner\'s channel')
 
-  await client.call('harness/tlon/configure', { enabled: true, owner, response: 'mentions', allowed: [], channels: [], trusted: [], dmGrants: [], channelGrants: [], ownerListen: true, ownerListenMuted: [] })
+  await client.call('harness/tlon/configure', { enabled: true, owner, response: 'mentions', allowed: [], channels: [], trusted: [], dmGrants: [], channelGrants: [], ownerListen: true, ownerListenChannels: {} })
   blocking = true
   await client.pokeAgent('chat', 'chat-block-ship', { ship: blocked })
   await until(`${blocked} blocked`, isBlocked)
@@ -126,7 +126,7 @@ try {
   assert.deepEqual(saved.dmGrants, [guest])
   assert.deepEqual(saved.channelGrants, [{ channel: nest, ships: [guest] }])
   assert.deepEqual(saved.channels, [{ channel: open, response: 'mentions', everyone: true }])
-  assert.deepEqual([saved.ownerListen, saved.ownerListenMuted], [false, [quiet]])
+  assert.deepEqual([saved.ownerListen, saved.ownerListenChannels], [false, { [quiet]: false }])
   assert.deepEqual([saved.enabled, saved.owner, saved.response, saved.allowed, saved.trusted], [true, owner, 'mentions', [], []])
   assert.ok(await isBlocked(), 'the import leaves the block as it is')
 

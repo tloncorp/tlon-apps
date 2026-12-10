@@ -3,7 +3,7 @@
 // block list and the channels the moon holds, and adds the closest Harness
 // grants, channel rules and owner-listen setting in one revision-checked save.
 // It never removes a grant, lowers a channel's response, clears `everyone`,
-// unmutes a channel or turns owner-listen on.
+// or turns owner-listen on, in a channel or everywhere.
 //
 //   cd packages/harness
 //   SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt \
@@ -50,7 +50,7 @@ export function merge({ settings, blocked, held, status }) {
   // report a change it never made.
   const listens = 'ownerListen' in base
   const unlistened = ': the desk has no owner-listen setting; update it and run the import again'
-  const muted = new Set(base.ownerListenMuted)
+  const heard = { ...base.ownerListenChannels }
   const everywhere = new Set([...base.allowed, ...base.trusted.map(({ ship }) => ship)])
   const blocks = new Set(blocked)
   const items = [], notes = []
@@ -123,7 +123,7 @@ export function merge({ settings, blocked, held, status }) {
   }
 
   // The plugin trims the list's entries and lowercases their prefix and host.
-  // Muting only removes owner-listen, so unlike a grant it is
+  // Turning owner-listen off only removes it, so unlike a grant it is
   // carried for a channel that is off or not joined yet, as OpenClaw kept it.
   for (const raw of strings(settings.ownerListenDisabledChannels)) {
     const target = nestOf(raw.trim())
@@ -133,9 +133,9 @@ export function merge({ settings, blocked, held, status }) {
     // Urbit knot, and one it cannot read would refuse the whole save.
     else if (!/^[a-z0-9\-.~_]+$/.test(target.nest.split('/')[2])) line(target.nest, 'owner listen off', 'not carried', ': not a channel name; channel names are lowercase')
     else if (!listens) line(target.nest, 'owner listen off', 'not carried', unlistened)
-    else if (muted.has(target.nest)) line(target.nest, 'owner listen off', 'already there')
+    else if (heard[target.nest] === false) line(target.nest, 'owner listen off', 'already there')
     else {
-      muted.add(target.nest)
+      heard[target.nest] = false
       line(target.nest, 'owner listen off', 'add')
     }
   }
@@ -160,7 +160,7 @@ export function merge({ settings, blocked, held, status }) {
     channels: [...channels].map(([channel, rule]) => ({ channel, ...rule })),
     dmGrants,
     channelGrants: [...channelGrants].map(([channel, ships]) => ({ channel, ships })),
-    ...(listens && { ownerListenMuted: [...muted] }),
+    ...(listens && { ownerListenChannels: heard }),
     ...(listens && settings.ownerListenEnabled === false && { ownerListen: false }),
   }
   return { policy, items, notes, rules: channels.size }
