@@ -1,3 +1,4 @@
+import { queryClient } from '@tloncorp/shared';
 import type * as db from '@tloncorp/shared/db';
 import {
   appendFileUploadToPostBlob,
@@ -5,7 +6,7 @@ import {
 } from '@tloncorp/shared/logic';
 import { da, render } from '@urbit/aura';
 import type { PropsWithChildren } from 'react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getTokens, useThemeName } from 'tamagui';
 
@@ -14,12 +15,15 @@ import {
   NativeMessageList,
   buildNativeAvatar,
   buildNativeMessageRows,
+  createNativeMessageRowCache,
+  useNativeReferences,
 } from '../ui/components/Channel/NativeMessageList';
 import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
 import { getPostRowPlacement } from '../ui/components/Channel/postRowPlacement';
 import { resolveContactNameProps } from '../ui/components/contactNameResolver';
 import { NowPlayingProvider } from '../ui/contexts/nowPlaying';
 import { ShipProvider } from '../contexts/ship';
+import { ContentReferenceLoaderProvider } from '../ui/components/ContentReference/ContentReference';
 import { FixtureWrapper } from './FixtureWrapper';
 import { block, inline } from './contentHelpers';
 import { createFakePost } from './fakeData';
@@ -343,6 +347,32 @@ const mediaSpecs: Spec[] = [
   },
 ];
 
+// The post the quotes below refer to, and a channel it lives in.
+const QUOTED_CHANNEL = 'chat/~sampel-palnet/general';
+const quotedPost = makePost({
+  author: 1,
+  minute: 2950,
+  story: [
+    text('The original message, ', inline.bold('quoted'), ' below.'),
+    text('With a second paragraph.'),
+  ],
+});
+const MISSING_POST_ID = '170.141.184.507.000.000.000.000';
+
+const cite = (postId: string) => ({
+  block: { cite: { chan: { nest: QUOTED_CHANNEL, where: `/msg/${postId}` } } },
+});
+
+// Quoted posts.
+const referenceSpecs: Spec[] = [
+  {
+    author: 0,
+    minute: 3000,
+    story: [cite(quotedPost.id), text('Look at this.')],
+  },
+  { author: 2, minute: 3001, story: [cite(MISSING_POST_ID)] },
+];
+
 const reaction = (contactId: string, value: string) => ({
   contactId,
   postId: '',
@@ -442,7 +472,13 @@ const screens: {
   { posts: [...imageSpecs, ...filler(2500)].map(makePost) },
   { posts: [...attachmentSpecs, ...filler(2700)].map(makePost) },
   { posts: [...mediaSpecs, ...filler(2900)].map(makePost) },
+  { posts: [...referenceSpecs, ...filler(3100)].map(makePost) },
 ];
+
+// What the quotes resolve to, for both renderers: develop's reads React
+// Query's cache, which is seeded here; the native one is handed the same.
+queryClient.setQueryData(['post', quotedPost.id, 'reference'], quotedPost);
+queryClient.setQueryData(['post', MISSING_POST_ID, 'reference'], null);
 
 // Chat messages read the current user, so the fixture signs in as a fixture
 // ship, as the A2UI fixtures do.
@@ -507,11 +543,13 @@ function ReactRows({ screen }: { screen: number }) {
             {placement.isFirstPostOfBlock && <PostBlockSeparator />}
             {divider}
             {divider && <PostBlockSeparator />}
-            <ChatMessage
-              post={post}
-              showAuthor={placement.showAuthor}
-              showReplies
-            />
+            <ContentReferenceLoaderProvider>
+              <ChatMessage
+                post={post}
+                showAuthor={placement.showAuthor}
+                showReplies
+              />
+            </ContentReferenceLoaderProvider>
           </View>
         );
       })}
@@ -535,6 +573,8 @@ function NativeRows({ screen }: { screen: number }) {
       }).children,
     [contactsById]
   );
+  const { lookupReference, resolvers } = useNativeReferences();
+  const [cache] = useState(createNativeMessageRowCache);
   const rows = useMemo(
     () =>
       buildNativeMessageRows(posts, {
@@ -542,8 +582,10 @@ function NativeRows({ screen }: { screen: number }) {
         unreadCount,
         resolveName,
         currentUserId: '~zod',
+        lookupReference,
+        cache,
       }),
-    [posts, firstUnreadId, unreadCount, resolveName]
+    [posts, firstUnreadId, unreadCount, resolveName, lookupReference, cache]
   );
   const themeName = useThemeName();
   const avatars = useMemo(
@@ -560,13 +602,16 @@ function NativeRows({ screen }: { screen: number }) {
     [themeName]
   );
   return (
-    <NativeMessageList
-      rows={rows}
-      avatars={avatars}
-      topInset={top}
-      bottomInset={0}
-      initialAnchor={{ key: posts[0].id, position: 'top' }}
-    />
+    <>
+      {resolvers}
+      <NativeMessageList
+        rows={rows}
+        avatars={avatars}
+        topInset={top}
+        bottomInset={0}
+        initialAnchor={{ key: posts[0].id, position: 'top' }}
+      />
+    </>
   );
 }
 

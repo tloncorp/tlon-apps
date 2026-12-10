@@ -14,6 +14,7 @@ import {
   makePrettyDurationFromSeconds,
   makePrettyTimeFromMs,
 } from '@tloncorp/api/lib/utils';
+import { getChannelType } from '@tloncorp/api/urbit';
 import { formatMemorySize } from '@tloncorp/shared/utils';
 import { FilePreview, getNativeEmoji, makeSigil } from '@tloncorp/ui';
 import { formatDistanceToNow } from 'date-fns';
@@ -98,7 +99,50 @@ export type NativeMessageBlock =
       ext: string | null;
       uploading: boolean;
     }
+  /** A reference to a post, channel, workspace or note, as ContentReference draws it. */
+  | {
+      type: 'reference';
+      label: string;
+      icon: NativeReferenceIcon;
+      body: NativeReferenceBody;
+    }
+  /** A wrapper with nothing in it, as a reference inside a reference leaves. */
+  | { type: 'empty' }
   | { type: 'placeholder'; label: string };
+
+/** The icon in a reference's header, named as in typeMeta. */
+export type NativeReferenceIcon = 'chat' | 'gallery' | 'notebook' | 'group';
+
+/** What a reference shows under its header. */
+export type NativeReferenceBody =
+  /** ReferenceSkeleton, in a frame of its own; `error` adds its icon. */
+  | { kind: 'skeleton'; message: string; error?: true }
+  /** ChatReferenceContent: the author's line, then the post's own blocks. */
+  | {
+      kind: 'post';
+      authorId: string;
+      author: string;
+      blocks: NativeMessageBlock[];
+    };
+
+type ReferenceBlockData = Extract<BlockData, { type: 'reference' }>;
+
+/**
+ * What a reference resolved to, as the loaders in ContentReference see it.
+ * Each state is one object for as long as it lasts, so rows can tell whether
+ * a reference they drew has changed by identity.
+ */
+export type NativeReferenceData =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'missing' }
+  | { status: 'post'; post: db.Post };
+
+export const LOADING_REFERENCE: NativeReferenceData = { status: 'loading' };
+
+export type NativeReferenceLookup = (
+  reference: ReferenceBlockData
+) => NativeReferenceData;
 
 /** A list level as ListBlock draws it: its own line, then its items. */
 export type NativeList = {
@@ -165,9 +209,12 @@ export type BuildMessageRowsOptions = {
   /** Show reply counts under messages; off inside a thread. */
   showReplies?: boolean;
   isAuthorBlocked?: (authorId: string) => boolean;
+  /** What each reference resolved to; references load until it is given. */
+  lookupReference?: NativeReferenceLookup;
   /**
-   * Rows from earlier builds, reused while the post, the post before it and
-   * these options are unchanged. Keep one per list; pass a stable `resolveName`.
+   * Rows from earlier builds, reused while the post, the post before it,
+   * these options and the references the row drew are unchanged. Keep one per
+   * list; pass a stable `resolveName`.
    */
   cache?: NativeMessageRowCache;
 };
@@ -177,6 +224,7 @@ export type NativeMessageRowCache = WeakMap<
   {
     previous: db.Post | null;
     options: BuildMessageRowsOptions;
+    references: [ReferenceBlockData, NativeReferenceData][];
     row: NativeMessageRow;
   }
 >;
@@ -206,14 +254,29 @@ export function buildNativeMessageRows(
     if (
       cached &&
       cached.previous === previous &&
-      sameRowOptions(cached.options, options)
+      sameRowOptions(cached.options, options) &&
+      cached.references.every(
+        ([reference, data]) => lookup(options, reference) === data
+      )
     ) {
       return cached.row;
     }
-    const row = buildRow(post, previous, options);
-    cache?.set(post, { previous, options, row });
+    const references: [ReferenceBlockData, NativeReferenceData][] = [];
+    const row = buildRow(post, previous, options, (reference) => {
+      const data = lookup(options, reference);
+      references.push([reference, data]);
+      return data;
+    });
+    cache?.set(post, { previous, options, references, row });
     return row;
   });
+}
+
+function lookup(
+  options: BuildMessageRowsOptions,
+  reference: ReferenceBlockData
+) {
+  return options.lookupReference?.(reference) ?? LOADING_REFERENCE;
 }
 
 function sameRowOptions(
@@ -244,7 +307,8 @@ function buildRow(
     currentUserId,
     isAuthorBlocked,
     resolveName,
-  }: BuildMessageRowsOptions
+  }: BuildMessageRowsOptions,
+  lookupReference: NativeReferenceLookup
 ): NativeMessageRow {
   const placement = getPostRowPlacement({
     post,
@@ -274,7 +338,9 @@ function buildRow(
       : null,
     startsBlock: placement.isFirstPostOfBlock,
     ...(notice ? { notice } : {}),
-    blocks: notice ? [] : toNativeBlocks(post, resolveName),
+    blocks: notice
+      ? []
+      : toNativeBlocks(post, { resolveName, lookupReference }),
     ...(notice
       ? {}
       : auxiliary(post, { showAuthor, showReplies, currentUserId })),
@@ -362,9 +428,16 @@ function unreadDividerLabel(
   return parts.join(' • ');
 }
 
+type BlockContext = {
+  resolveName: BuildMessageRowsOptions['resolveName'];
+  lookupReference: NativeReferenceLookup;
+  /** Inside a reference, where references are left out (ReferenceBlock). */
+  nested?: boolean;
+};
+
 function toNativeBlocks(
   post: db.Post,
-  resolveName: BuildMessageRowsOptions['resolveName']
+  context: BlockContext
 ): NativeMessageBlock[] {
   let blocks: BlockData[];
   try {
@@ -373,14 +446,19 @@ function toNativeBlocks(
     console.error('Failed to convert post content:', e);
     return [];
   }
-  return blocks.map((block) => toNativeBlock(block, resolveName));
+  return blocks.map((block) => toNativeBlock(block, context));
 }
 
 function toNativeBlock(
   block: BlockData,
-  resolveName: BuildMessageRowsOptions['resolveName']
+  context: BlockContext
 ): NativeMessageBlock {
+  const { resolveName } = context;
   switch (block.type) {
+    case 'reference':
+      return context.nested
+        ? { type: 'empty' }
+        : toNativeReference(block, context);
     case 'paragraph':
       return { type: 'text', runs: toRuns(block.content, {}, resolveName) };
     case 'blockquote':
@@ -438,6 +516,56 @@ function toNativeBlock(
       };
     default:
       return { type: 'placeholder', label: placeholderLabel(block) };
+  }
+}
+
+// As ContentReference's typeMeta labels a reference's header.
+const REFERENCE_HEADERS: Record<
+  string,
+  { label: string; icon: NativeReferenceIcon }
+> = {
+  gallery: { label: 'Gallery Post', icon: 'gallery' },
+  notebook: { label: 'Notebook Post', icon: 'notebook' },
+  chat: { label: 'Chat Post', icon: 'chat' },
+  group: { label: 'Workspace', icon: 'group' },
+};
+
+function toNativeReference(
+  reference: ReferenceBlockData,
+  context: BlockContext
+): NativeMessageBlock {
+  if (reference.referenceType !== 'channel') {
+    return { type: 'placeholder', label: 'Reference' };
+  }
+  const header =
+    REFERENCE_HEADERS[getChannelType(reference.channelId)] ??
+    REFERENCE_HEADERS.chat;
+  const data = context.lookupReference(reference);
+  const body: NativeReferenceBody =
+    data.status === 'post'
+      ? {
+          kind: 'post',
+          authorId: data.post.authorId,
+          author: context.resolveName(data.post.authorId, data.post.author),
+          blocks: toNativeBlocks(data.post, { ...context, nested: true }),
+        }
+      : referenceSkeleton(data);
+  return { type: 'reference', ...header, body };
+}
+
+// The skeleton Reference shows while it loads, fails or finds nothing.
+function referenceSkeleton(data: NativeReferenceData): NativeReferenceBody {
+  switch (data.status) {
+    case 'loading':
+      return { kind: 'skeleton', message: 'Loading remote content...' };
+    case 'error':
+      return {
+        kind: 'skeleton',
+        message: 'Content not available',
+        error: true,
+      };
+    default:
+      return { kind: 'skeleton', message: 'Content not available' };
   }
 }
 

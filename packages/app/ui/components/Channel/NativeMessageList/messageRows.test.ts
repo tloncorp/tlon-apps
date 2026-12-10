@@ -2,6 +2,8 @@ import type * as db from '@tloncorp/shared/db';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  LOADING_REFERENCE,
+  type NativeReferenceData,
   buildNativeMessageRows,
   createNativeMessageRowCache,
 } from './messageRows';
@@ -317,5 +319,76 @@ describe('buildNativeMessageRows', () => {
       image: null,
     });
     expect(row.blocks[1]).toMatchObject({ type: 'link', valid: false });
+  });
+
+  it('draws a quote from its lookup, rebuilding only rows whose quote changed', () => {
+    const quoted = post('9', '~bus', DAY - 5000, [text('original')]);
+    const cite = {
+      block: { cite: { chan: { nest: 'chat/~bus/general', where: '/msg/9' } } },
+    };
+    const posts = [
+      post('1', '~zod', DAY, [cite, text('look')]),
+      post('2', '~zod', DAY + 1000, [text('plain')]),
+    ];
+    const cache = createNativeMessageRowCache();
+    let data: NativeReferenceData = LOADING_REFERENCE;
+    const build = () =>
+      buildNativeMessageRows(posts, {
+        resolveName,
+        currentUserId,
+        cache,
+        // A new lookup each build, as the hook's is whenever a result lands.
+        lookupReference: () => data,
+      });
+
+    const loading = build();
+    expect(loading[0].blocks[0]).toEqual({
+      type: 'reference',
+      label: 'Chat Post',
+      icon: 'chat',
+      body: { kind: 'skeleton', message: 'Loading remote content...' },
+    });
+    expect(build()[0]).toBe(loading[0]);
+
+    data = { status: 'post', post: quoted };
+    const loaded = build();
+    expect(loaded[0].blocks[0]).toMatchObject({
+      body: {
+        kind: 'post',
+        authorId: '~bus',
+        author: '~BUS',
+        blocks: [{ type: 'text', runs: [{ text: 'original' }] }],
+      },
+    });
+    expect(loaded[0]).not.toBe(loading[0]);
+    expect(loaded[1]).toBe(loading[1]);
+  });
+
+  it('leaves a quote inside a quote out, keeping its wrapper', () => {
+    const inner = {
+      block: { cite: { chan: { nest: 'chat/~bus/general', where: '/msg/8' } } },
+    };
+    const quoted = post('9', '~bus', DAY - 5000, [inner, text('original')]);
+    const [row] = buildNativeMessageRows(
+      [
+        post('1', '~zod', DAY, [
+          {
+            block: {
+              cite: { chan: { nest: 'heap/~bus/pics', where: '/curio/9' } },
+            },
+          },
+        ]),
+      ],
+      {
+        resolveName,
+        currentUserId,
+        lookupReference: () => ({ status: 'post', post: quoted }),
+      }
+    );
+    expect(row.blocks[0]).toMatchObject({
+      label: 'Gallery Post',
+      icon: 'gallery',
+      body: { blocks: [{ type: 'empty' }, { type: 'text' }] },
+    });
   });
 });
