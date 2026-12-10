@@ -15,7 +15,7 @@ import {
   stringList,
 } from './monitor/group-channels.js';
 import { locateOwnerShipConfig } from './owner-ship-config.js';
-import { sharedSlot } from './shared-state.js';
+import { sharedMap, sharedSlot } from './shared-state.js';
 import { authenticate } from './urbit/auth.js';
 import { scryUrbitPath } from './urbit/channel-ops.js';
 import { UrbitHttpError } from './urbit/errors.js';
@@ -40,18 +40,28 @@ export type MainChatCheckResult = 'main_chat' | 'not_main_chat' | 'unverified';
 export interface WorkspaceShipApi {
   botShip: string;
   /** Scry `/groups/v3/groups.json` (throws UrbitHttpError 404 on older Groups desks). */
-  scryGroupsV3: () => Promise<unknown>;
+  scryGroupsV3: (opts?: { timeoutMs?: number }) => Promise<unknown>;
   /** Poke `%groups` with `%group-action-5` `%blob`. */
   pokeGroupBlob: (flag: string, blob: string | null) => Promise<unknown>;
   /** Optional local cache notification after a successful blob write. */
   onBlobUpdated?: (flag: string, blob: string | null) => void;
 }
 
+type UnresolvedBlobWrite = {
+  baseBlob: string | null;
+  expectedBlob: string | null;
+  at: number;
+};
+
 const DEFAULT_CONFIRM_TIMEOUT_MS = 5_000;
 const DEFAULT_CONFIRM_POLL_INTERVAL_MS = 200;
+const DEFAULT_UNRESOLVED_TTL_MS = 30_000;
 
 const shipApiSlot = sharedSlot<WorkspaceShipApi>('workspace.shipApi');
 const pinQueueSlot = sharedSlot<Promise<void>>('workspace.pinQueue');
+const unresolvedPinWrites = sharedMap<string, UnresolvedBlobWrite>(
+  'workspace.unresolvedPinWrites'
+);
 
 async function waitForBlobConfirmation(
   shipApi: WorkspaceShipApi,
@@ -66,8 +76,11 @@ async function waitForBlobConfirmation(
 ): Promise<boolean> {
   const deadline = opts.now() + opts.timeoutMs;
   while (true) {
+    const remainingBefore = deadline - opts.now();
+    if (remainingBefore <= 0) return false;
     try {
-      const raw = await shipApi.scryGroupsV3();
+      const raw = await shipApi.scryGroupsV3({ timeoutMs: remainingBefore });
+      if (opts.now() > deadline) return false;
       const entry = parseV3Groups(raw, shipApi.botShip).find(
         (g) => g.flag === flag
       );
@@ -77,9 +90,9 @@ async function waitForBlobConfirmation(
     } catch {
       // Retry until deadline on transient scry error.
     }
-    const remaining = deadline - opts.now();
-    if (remaining <= 0) return false;
-    await opts.sleep(Math.min(opts.pollIntervalMs, remaining));
+    const remainingAfter = deadline - opts.now();
+    if (remainingAfter <= 0) return false;
+    await opts.sleep(Math.min(opts.pollIntervalMs, remainingAfter));
   }
 }
 
@@ -311,6 +324,7 @@ export function createWorkspacePinToolExecutor(
     sleep?: (ms: number) => Promise<void>;
     confirmTimeoutMs?: number;
     confirmPollIntervalMs?: number;
+    unresolvedTtlMs?: number;
   }
 ) {
   const now = deps?.now ?? Date.now;
@@ -320,6 +334,7 @@ export function createWorkspacePinToolExecutor(
   const confirmTimeoutMs = deps?.confirmTimeoutMs ?? DEFAULT_CONFIRM_TIMEOUT_MS;
   const confirmPollIntervalMs =
     deps?.confirmPollIntervalMs ?? DEFAULT_CONFIRM_POLL_INTERVAL_MS;
+  const unresolvedTtlMs = deps?.unresolvedTtlMs ?? DEFAULT_UNRESOLVED_TTL_MS;
   return async function execute(_id: string, params: unknown) {
     const channelRaw = isRecord(params) ? params.channel : undefined;
     const nest = readWorkspaceNest(channelRaw);
@@ -387,6 +402,23 @@ export function createWorkspacePinToolExecutor(
         );
       }
 
+      const unresolved = unresolvedPinWrites.get(flag);
+      if (unresolved) {
+        const currentBlob = group.blob ?? null;
+        if (
+          currentBlob === unresolved.expectedBlob ||
+          currentBlob !== unresolved.baseBlob ||
+          now() - unresolved.at >= unresolvedTtlMs
+        ) {
+          unresolvedPinWrites.delete(flag);
+        } else {
+          return textResult(
+            'error: an earlier pin change for this workspace is still waiting for host confirmation; wait a moment and try again',
+            true
+          );
+        }
+      }
+
       const liveNests = new Set(group.channels.map((ch) => ch.nest));
       const next = withWorkspacePin(group.blob, nest, pinning, liveNests);
       switch (next.kind) {
@@ -425,6 +457,11 @@ export function createWorkspacePinToolExecutor(
             }
           );
           if (!confirmed) {
+            unresolvedPinWrites.set(flag, {
+              baseBlob: group.blob ?? null,
+              expectedBlob: next.blob,
+              at: now(),
+            });
             return textResult(
               pinning
                 ? 'error: pin request was sent, but the update was not confirmed on the ship in time; check the workspace and retry if needed'
@@ -448,5 +485,6 @@ export const _testing = {
   clearShipApiSlot: () => {
     shipApiSlot.set(null);
     pinQueueSlot.set(null);
+    unresolvedPinWrites.clear();
   },
 };

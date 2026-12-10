@@ -1139,7 +1139,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
     publishGroupContextRuntime(groupContextRuntime);
     workspaceShipApi = {
       botShip: botShipName,
-      scryGroupsV3: () => api!.scry('/groups/v3/groups.json'),
+      scryGroupsV3: (opts) => api!.scry('/groups/v3/groups.json', opts),
       pokeGroupBlob: (flag, blob) =>
         api!.poke({
           app: 'groups',

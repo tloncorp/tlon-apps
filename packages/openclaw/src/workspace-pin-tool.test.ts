@@ -276,6 +276,110 @@ describe('workspace-pin-tool', () => {
     expect(unconfirmed.details).toMatchObject({ status: 'error' });
   });
 
+  it('keeps a group unresolved after a timeout so a queued pin cannot overwrite the slow write', async () => {
+    const NOTES = 'notes/~lux/notes';
+    let localBlob: string | null = null;
+    const pokes: Array<string | null> = [];
+    let clock = 1_000;
+    const api: WorkspaceShipApi = {
+      botShip: '~nec',
+      scryGroupsV3: vi.fn(async () => ({
+        [FLAG]: {
+          meta: { title: 'Test' },
+          blob: localBlob,
+          admins: ['admin'],
+          seats: { '~nec': { roles: ['admin'], joined: 1700000000000 } },
+          channels: {
+            [GENERAL]: { meta: { title: 'General' }, readers: [], added: 10 },
+            [PHOTOS]: { meta: { title: 'Photos' }, readers: [], added: 20 },
+            [NOTES]: { meta: { title: 'Notes' }, readers: [], added: 30 },
+          },
+        },
+      })),
+      pokeGroupBlob: vi.fn(async (_flag, blob) => {
+        pokes.push(blob);
+      }),
+    };
+
+    const pin = createWorkspacePinToolExecutor(true, {
+      getShipApi: () => api,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      confirmTimeoutMs: 250,
+      confirmPollIntervalMs: 100,
+      unresolvedTtlMs: 30_000,
+    });
+
+    // Queue A and B together: A times out, so B must refuse instead of overwriting A.
+    const [r1, r2] = await Promise.all([
+      pin('1', { channel: PHOTOS }),
+      pin('2', { channel: NOTES }),
+    ]);
+    expect(r1.content[0].text).toContain('not confirmed');
+    expect(r2.content[0].text).toContain('waiting for host confirmation');
+    expect(pokes).toHaveLength(1);
+
+    // Once A's delayed echo arrives, retrying B builds on A and succeeds.
+    localBlob = pokes[0]!;
+    api.pokeGroupBlob = vi.fn(async (_flag, blob) => {
+      pokes.push(blob);
+      localBlob = blob;
+    });
+    const r3 = await pin('3', { channel: NOTES });
+    expect(r3.content[0].text).toMatch(/^accepted: pinned/);
+    expect(JSON.parse(localBlob!)).toEqual({
+      version: 2,
+      pins: [PHOTOS, NOTES],
+    });
+  });
+
+  it('bounds confirmation scries by remaining budget and rejects matches past the deadline', async () => {
+    let clock = 1_000;
+    let currentBlob: string | null = null;
+    const scryTimeouts: Array<number | undefined> = [];
+    const api: WorkspaceShipApi = {
+      botShip: '~nec',
+      scryGroupsV3: vi.fn(async (opts) => {
+        scryTimeouts.push(opts?.timeoutMs);
+        // Initial read runs before poke; confirmation read takes 600ms (> 250ms deadline).
+        if (currentBlob !== null) {
+          clock += 600;
+        }
+        return {
+          [FLAG]: {
+            meta: { title: 'Test' },
+            blob: currentBlob,
+            admins: ['admin'],
+            seats: { '~nec': { roles: ['admin'], joined: 1700000000000 } },
+            channels: {
+              [GENERAL]: { meta: { title: 'General' }, readers: [], added: 10 },
+              [PHOTOS]: { meta: { title: 'Photos' }, readers: [], added: 20 },
+            },
+          },
+        };
+      }),
+      pokeGroupBlob: vi.fn(async (_flag, blob) => {
+        currentBlob = blob;
+      }),
+    };
+
+    const pin = createWorkspacePinToolExecutor(true, {
+      getShipApi: () => api,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      confirmTimeoutMs: 250,
+      confirmPollIntervalMs: 100,
+    });
+
+    const res = await pin('1', { channel: PHOTOS });
+    expect(res.content[0].text).toContain('not confirmed');
+    expect(scryTimeouts[1]).toBe(250);
+  });
+
   it('serializes concurrent pin mutations so neither clobbers the other', async () => {
     const NOTES = 'notes/~lux/notes';
     let currentBlob: string | null = null;
