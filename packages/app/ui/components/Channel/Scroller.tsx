@@ -5,7 +5,6 @@ import {
   layoutForType,
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
-import { isSameDay } from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import {
   DESKTOP_SIDEBAR_WIDTH,
@@ -60,6 +59,7 @@ import { EmojiPickerSheet } from '../Emoji';
 import { supportsLiquidGlass } from '../GlassSurface';
 import { ConversationScrollToBottomButton } from '../conversationScrollChrome';
 import { ChannelDivider } from './ChannelDivider';
+import { getPostRowPlacement } from './postRowPlacement';
 import {
   useConversationComposerLayout,
   useConversationKeyboardLiftStyle,
@@ -358,35 +358,19 @@ const Scroller = forwardRef(
         item: PostWithNeighbors;
         index: number;
       }) => {
-        const isFirstPostOfDay = !isSameDay(
-          post.receivedAt ?? 0,
-          previous?.receivedAt ?? 0
-        );
-        // The gap between one person's messages and the next person's belongs
-        // to the later message. Hung below the earlier one, it only appeared
-        // once the next message arrived, which resized a row already on
-        // screen and nudged the conversation a frame after each append.
-        const isFirstPostOfBlock =
-          previous != null &&
-          (previous.type === 'chat' || previous.type === 'reply') &&
-          (previous.authorId !== post.authorId || isFirstPostOfDay);
-        const isFirstUnread = post.id === firstUnreadId;
         const before = itemsBeforePost?.get(post.id);
-        // The post a conversation opens on always names its author. It can be
-        // the oldest one loaded, with the post before it still to arrive, and
-        // a heading that came and went with that post would resize the row
-        // the reader was just taken to.
-        const isOpeningPost = isFirstUnread || post.id === anchor?.postId;
-        const showAuthor =
-          post.type === 'note' ||
-          post.type === 'block' ||
-          !previous ||
-          previous?.authorId !== post.authorId ||
-          previous?.type === 'notice' ||
-          previous?.isDeleted === true ||
-          isFirstPostOfDay ||
-          isOpeningPost ||
-          before != null;
+        const {
+          isFirstPostOfDay,
+          isFirstPostOfBlock,
+          isFirstUnread,
+          showAuthor,
+        } = getPostRowPlacement({
+          post,
+          previous,
+          firstUnreadId,
+          anchorPostId: anchor?.postId,
+          hasContentBefore: before != null,
+        });
         const isSelected =
           (anchor?.type === 'selected' && anchor.postId === post.id) ||
           highlightPostId === post.id ||
