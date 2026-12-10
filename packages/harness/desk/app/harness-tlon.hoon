@@ -1382,7 +1382,7 @@
     ?:  (notes-pending body.receipt)
       'uncertain: native Notes result was not observed; inspect/re-plan before retrying and do not automatically repeat this action'
     ?:  (owner-pending body.receipt)
-      'uncertain: your owner\'s ship did not answer; it may be offline. Do not automatically repeat this action'
+      'uncertain: your owner\'s ship did not answer within a minute; it may be offline. It drops a command that reaches it this late, so this one will not run from now on, but it may have run already: check what changed before repeating it'
     'uncertain: Messenger acknowledgement was not observed; do not automatically repeat this action'
   =?  engine  =('pending: awaiting native Notes result' body.receipt)
     (emit:engine [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %leave ~])
@@ -3370,6 +3370,9 @@
   ::
       %unsupported
     'unavailable: your owner\'s ship runs a Tlon that cannot take this command, and nothing was changed. An MCP server granted to act on your owner\'s account may do it instead.'
+  ::
+      %expired
+    'expired: the command took too long to reach your owner\'s ship, which dropped it. Nothing was changed, so it is safe to send again.'
   ==
 ::  +agent-tlon-owner-poke: Steward refused to send the command
 ::
@@ -3386,7 +3389,7 @@
   =.  cor  (emil (owner-leave id))
   %+  finish-tool
     id
-  'failed: this ship\'s Steward did not take the command; it needs a current Tlon and the same owner as this hand. No command was sent'
+  'misconfigured: this ship\'s Steward has no owner, or not the same owner as this hand, so no command was sent and nothing was changed on your owner\'s ship. Tell your owner; this is not their ship refusing.'
 ::
 ++  agent-tlon-notes-migration
   |=  [=wire =sign:agent:gall]

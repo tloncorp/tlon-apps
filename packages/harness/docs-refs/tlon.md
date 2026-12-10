@@ -121,8 +121,11 @@ server included, so revoking trust is not worked around. An owner's ship
 whose desk predates the command does not answer at all; that, and this ship's
 own Steward predating the path, report `unavailable:`, the only result after
 which the model is pointed at an MCP server that acts on the owner's account.
-A command the owner's agent
-refuses reports `failed:` with its error. `accepted:` means the owner's
+A command that reaches the owner's ship more than 45 seconds after this
+ship's Steward sent it is dropped there and reports `expired:`, which is safe
+to send again: Ames holds a poke for a ship it cannot reach, and without the
+limit a command would run whenever the owner's ship came back. A command the
+owner's agent refuses reports `failed:` with its error. `accepted:` means the owner's
 agent finished the action, except for `create_channel`: the owner's ship has
 then only taken the request, since its channel host checks the group after
 the ack, and the result says to confirm with `list_channels`. A notebook
@@ -130,10 +133,13 @@ exists on the owner's ship by then and a bucket once `%buckets` has answered,
 whose refusal is the `failed:` error; either reaches this ship afterwards,
 through the group. Nothing is
 sent when the hand has no owner, the owner is this ship, Steward is not
-running, or this ship's Steward cannot take the command (`failed:` when it
-nacks the poke, as for an owner that differs from its own). An answer not seen
+running, or this ship's Steward cannot take the command: when it nacks the
+poke, as it does with no owner or an owner that differs from the hand's, the
+call reports `misconfigured:`. An answer not seen
 within one minute becomes `uncertain:`; the owner's ship may be offline, and
-the call is not repeated automatically.
+the call is not repeated automatically. The command cannot run from then on,
+since the owner's ship would drop it as expired, but it may have run just
+before, so the result says to check what changed before repeating it.
 
 On the owner path, `create_group` seats this ship as an admin of the group
 the owner hosts and is refused together with `owner` or for a name this ship

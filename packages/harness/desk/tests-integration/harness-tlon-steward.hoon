@@ -527,6 +527,18 @@
       ~['unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.']
   ==
 ::
+++  test-a-command-that-reached-the-owner-late-is-expired-not-uncertain
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (sent read-dm)
+  ;<  caz=(list card)  bind:m  (answer read-dm [%expired ~])
+  ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(~[(leave read-dm)]))
+  %+  ex-equal  !>((bodies caz))
+  !>  ^-  (list @t)
+  :~  'expired: the command took too long to reach your owner\'s ship, which dropped it. Nothing was changed, so it is safe to send again.'
+  ==
+::
 ++  test-an-owner-changed-before-the-watch-is-acked-gets-no-command
   %-  eval-mare
   =/  m  (mare ,~)
@@ -571,10 +583,10 @@
   ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(~[(leave read-dm)]))
   %+  ex-equal  !>((bodies caz))
   !>  ^-  (list @t)
-  :~  'uncertain: your owner\'s ship did not answer; it may be offline. Do not automatically repeat this action'
+  :~  'uncertain: your owner\'s ship did not answer within a minute; it may be offline. It drops a command that reaches it this late, so this one will not run from now on, but it may have run already: check what changed before repeating it'
   ==
 ::
-++  test-a-steward-that-will-not-take-the-command-fails-it-unsent
+++  test-a-steward-set-up-for-another-owner-is-misconfigured-not-failed
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -585,7 +597,7 @@
   ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(~[(leave read-dm)]))
   %+  ex-equal  !>((bodies caz))
   !>  ^-  (list @t)
-  :~  'failed: this ship\'s Steward did not take the command; it needs a current Tlon and the same owner as this hand. No command was sent'
+  :~  'misconfigured: this ship\'s Steward has no owner, or not the same owner as this hand, so no command was sent and nothing was changed on your owner\'s ship. Tell your owner; this is not their ship refusing.'
   ==
 ::
 ++  test-a-tlon-call-without-account-still-pokes-the-local-agent
