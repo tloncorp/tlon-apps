@@ -1488,24 +1488,40 @@
   ?>  ?=(^ reported)
   ;<  ~  bind:m  (ex-equal !>(vol.i.reported) !>(`volume:l`%info))
   (ex-equal !>((lien data.i.reported |=([* j=json] =(j [%s 'listed'])))) !>(&))
-++  test-an-unlisted-model-id-is-refused-and-the-model-is-unchanged
+::  A name the catalog does not list is set on the OpenRouter route, says so,
+::  and the change is recorded with its reply.
+::
+++  ex-set-unlisted
+  |=  [got=[reply=@t saved=current-state cards=(list card)] model=@t]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m
+    %+  ex-equal  !>(reply.got)
+    !>  %+  rap  3
+        :~  'Model set to: openrouter / '  model  '\0a'
+            'The model name is not in the openrouter model list.'
+        ==
+  ;<  ~  bind:m  (ex-equal !>(model:(chosen saved.got 'source')) !>(model))
+  ;<  ~  bind:m  (ex-equal !>(url:(chosen saved.got 'source')) !>(router-url))
+  =/  log  log:(~(got by sessions.saved.got) 'source')
+  %+  ex-equal
+    !>(?=([[%command-completed *] [%config-replaced *] [%input-received *] *] log))
+  !>(&)
+++  test-an-unlisted-model-id-is-set-and-says-it-is-not-listed
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (start fixture)
-  =/  before  (chosen fixture 'source')
   ;<  got=[reply=@t saved=current-state cards=(list card)]  bind:m
     (checking 'source' 'alice' '/model gpt-unknown' router-catalog (catalog-of ~['openai/gpt-5.6-luna']))
-  ;<  ~  bind:m
-    %+  ex-equal  !>(reply.got)
-    !>('openrouter has no model gpt-unknown. Send /models openrouter to list its models.')
-  =/  log  log:(~(got by sessions.saved.got) 'source')
-  ;<  ~  bind:m  (ex-equal !>(?=([[%command-completed *] [%input-received *] *] log)) !>(&))
-  ;<  ~  bind:m  (ex-equal !>((slag 2 log)) !>(log:(~(got by sessions:fixture) 'source')))
-  (ex-equal !>((chosen saved.got 'source')) !>(before))
-::  OpenRouter's ids keep their vendor, so a name without it is not one.
+  ;<  ~  bind:m  (ex-set-unlisted got 'gpt-unknown')
+  =/  reported  (skim (reports cards.got) |=([* n=tape *] =(n "harness.models.model-checked")))
+  ;<  ~  bind:m  (ex-equal !>((lent reported)) !>(1))
+  ?>  ?=(^ reported)
+  (ex-equal !>((lien data.i.reported |=([* j=json] =(j [%s 'unlisted'])))) !>(&))
+::  OpenRouter's ids keep their vendor, so a name without it is not listed.
 ::
-++  test-an-openrouter-model-named-without-its-vendor-is-refused
+++  test-an-openrouter-model-named-without-its-vendor-is-set-as-not-listed
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -1514,10 +1530,19 @@
     %:  checking  'source'  'alice'  '/model openrouter/gpt-5.6-luna'  router-catalog
       (catalog-of ~['openai/gpt-5.6-luna'])
     ==
-  ;<  ~  bind:m
-    %+  ex-equal  !>(reply.got)
-    !>('openrouter has no model gpt-5.6-luna. Send /models openrouter to list its models.')
-  (ex-equal !>((chosen saved.got 'source')) !>((chosen fixture 'source')))
+  (ex-set-unlisted got 'gpt-5.6-luna')
+::  OpenRouter takes a variant suffix on any model and does not list it.
+::
+++  test-an-openrouter-model-with-a-variant-suffix-is-set-as-not-listed
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start fixture)
+  ;<  got=[reply=@t saved=current-state cards=(list card)]  bind:m
+    %:  checking  'source'  'alice'  '/model openrouter/openai/gpt-5.6-luna:nitro'  router-catalog
+      (catalog-of ~['openai/gpt-5.6-luna'])
+    ==
+  (ex-set-unlisted got 'openai/gpt-5.6-luna:nitro')
 ++  test-a-provider-switch-checks-the-new-providers-catalog
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1527,12 +1552,9 @@
     (checking 'source' 'alice' '/model openai/gpt-a' openai-catalog (catalog-of ~['gpt-a']))
   ;<  ~  bind:m  (ex-equal !>(reply.got) !>('Model set to: openai / gpt-a'))
   ;<  ~  bind:m  (ex-equal !>(url:(chosen saved.got 'source')) !>(openai-url))
-  ;<  refused=[reply=@t saved=current-state cards=(list card)]  bind:m
+  ;<  switched=[reply=@t saved=current-state cards=(list card)]  bind:m
     (checking 'source' 'alice' '/model openrouter/gpt-a' router-catalog (catalog-of ~['openai/gpt-a']))
-  ;<  ~  bind:m
-    %+  ex-equal  !>(reply.refused)
-    !>('openrouter has no model gpt-a. Send /models openrouter to list its models.')
-  (ex-equal !>(url:(chosen saved.refused 'source')) !>(openai-url))
+  (ex-set-unlisted switched 'gpt-a')
 ::  A catalog that cannot be read leaves the name unchecked; the change is
 ::  made, says so, and the failure is reported.
 ::
