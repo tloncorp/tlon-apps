@@ -12,6 +12,9 @@ import { View } from './View';
 // - we want to center the icon, so the raster has extra padding on the left to center
 const ICON_CONTAINER_BASE_WIDTH = 47;
 
+/** The file icon, for renderers that draw FilePreview themselves. */
+export const FILE_PREVIEW_ICON = fileAttachmentPng;
+
 export function FilePreview({
   fileExtensionLabel,
   size,
