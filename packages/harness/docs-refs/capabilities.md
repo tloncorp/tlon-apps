@@ -74,7 +74,7 @@ and [peers](peers.md).
 ## Tlon
 
 The Tlon hand answers permitted DMs, channel mentions, and thread replies, and
-the owner without a mention in channels where owner-listen is on.
+the owner without a mention in channels the owner or the bot hosts.
 The ship's Contacts profile supplies its name and avatar.
 
 The ship-wide `tlon` tool supports messages, search, reactions, profiles, groups,
