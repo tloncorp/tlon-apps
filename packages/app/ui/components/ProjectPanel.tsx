@@ -207,6 +207,9 @@ export function ProjectPanel({
 }
 
 function PanelSection({ title }: { title: string }) {
+  if (!title) {
+    return <View height="$m" />;
+  }
   return (
     <Text
       size="$label/m"

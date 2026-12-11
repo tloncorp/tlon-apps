@@ -226,6 +226,7 @@ describe('getProjectNavSections', () => {
     const { mainChat, sections } = getProjectNavSections(group, 'recency');
     expect(mainChat?.id).toBe(main.id);
     expect(sections).toHaveLength(1);
+    expect(sections[0].title).toBe('');
     expect(sections[0].channels.map(({ id }) => id)).toEqual([
       notes.id,
       photos.id,

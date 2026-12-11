@@ -43,7 +43,7 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
           sections={[
             {
               id: 'recent',
-              title: 'Recent',
+              title: '',
               channels: isAdmin
                 ? [talk, organizers, reading, photos]
                 : [talk, reading, photos],

@@ -205,8 +205,9 @@ export function getProjectNavSections(
       mainChat,
       sections: [
         {
+          // One list in recent order needs no heading.
           id: 'recent',
-          title: 'Recent',
+          title: '',
           channels: [...others].sort(
             (a, b) => channelRecency(b) - channelRecency(a)
           ),
