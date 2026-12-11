@@ -142,34 +142,6 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
   return (
     <YStack flex={1} paddingVertical="$l">
       <YStack gap="$xl" alignItems="center">
-        {botDm.enabled && (
-          <NavIcon
-            type="SmushStar"
-            imageUrl={botContact?.avatarImage ?? undefined}
-            sigilContactId={botContact?.id}
-            isActive={isRouteActive('BotChat')}
-            hasUnreads={botDmHasUnread}
-            onPress={async () => {
-              const alreadyOnBot = isRouteActive('BotChat');
-              if (!alreadyOnBot) {
-                trackTopLevelTabSelection('BotChat');
-              }
-              saveHomeState();
-              await ensureBotDmChannel(botDm.channelId);
-              if (alreadyOnBot) {
-                const botRoute = props.state.routes[props.state.index];
-                if ((botRoute?.state?.index ?? 0) === 0) {
-                  return;
-                }
-              }
-              props.navigation.reset({
-                index: 0,
-                routes: [{ name: 'BotChat' }],
-              });
-            }}
-            testID="BotNavIcon"
-          />
-        )}
         <NavIcon
           type="Home"
           activeType="HomeFilled"
@@ -213,6 +185,45 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
             });
           }}
         />
+        {botDm.enabled && (
+          <NavIcon
+            type="SmushStar"
+            imageUrl={botContact?.avatarImage ?? undefined}
+            sigilContactId={botContact?.id}
+            isActive={isRouteActive('BotChat')}
+            hasUnreads={botDmHasUnread}
+            onPress={async () => {
+              const alreadyOnBot = isRouteActive('BotChat');
+              if (!alreadyOnBot) {
+                trackTopLevelTabSelection('BotChat');
+              }
+              saveHomeState();
+              await ensureBotDmChannel(botDm.channelId);
+              if (alreadyOnBot) {
+                const botRoute = props.state.routes[props.state.index];
+                if ((botRoute?.state?.index ?? 0) === 0) {
+                  return;
+                }
+              }
+              props.navigation.reset({
+                index: 0,
+                routes: [{ name: 'BotChat' }],
+              });
+            }}
+            testID="BotNavIcon"
+          />
+        )}
+        {webAppNeedsUpdate && (
+          <NavIcon
+            backgroundColor="$yellow"
+            type="Bang"
+            isActive={true}
+            onPress={triggerWebAppUpdate}
+            shouldShowUnreads={false}
+          />
+        )}
+      </YStack>
+      <YStack gap="$xl" marginTop="auto" alignItems="center">
         <AvatarNavIcon
           id={userId}
           focused={isRouteActive('Contacts')}
@@ -225,17 +236,6 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
             });
           }}
         />
-        {webAppNeedsUpdate && (
-          <NavIcon
-            backgroundColor="$yellow"
-            type="Bang"
-            isActive={true}
-            onPress={triggerWebAppUpdate}
-            shouldShowUnreads={false}
-          />
-        )}
-      </YStack>
-      <YStack gap="$xl" marginTop="auto" alignItems="center">
         <NavIcon
           type="AddPerson"
           isActive={false}

@@ -35,6 +35,7 @@ import {
 import {
   getDesktopLinkingConfig,
   getMobileLinkingConfig,
+  isBasePath,
 } from '@tloncorp/app/navigation/linking';
 import { CombinedParamList } from '@tloncorp/app/navigation/types';
 import { useAppNavigationTheme } from '@tloncorp/app/navigation/useAppNavigationTheme';
@@ -313,18 +314,18 @@ function AppRoutes() {
     ]
   );
 
-  const mobileLinkingConfig = useMemo(
-    () => getMobileLinkingConfig(import.meta.env.MODE),
-    []
-  );
+  const mobileLinkingConfig = useMemo(() => getMobileLinkingConfig(), []);
 
-  const desktopLinkingConfig = useMemo(
-    () => getDesktopLinkingConfig(import.meta.env.MODE),
-    []
-  );
+  const desktopLinkingConfig = useMemo(() => getDesktopLinkingConfig(), []);
 
   const { onNavigationStateChange, initialStateRef, hasSwitchedNavigator } =
     useDeriveInitialNavState(isMobile ? 'mobile' : 'desktop');
+  // Only the bare app URL opens on the bot DM; a bookmarked route such as
+  // /Home keeps the destination it names.
+  const [openedAtBasePath] = useState(() =>
+    isBasePath(window.location.pathname)
+  );
+  const allowInitialBotClaim = openedAtBasePath && !hasSwitchedNavigator;
 
   const navigationLogging = useNavigationLogging();
 
@@ -377,7 +378,7 @@ function AppRoutes() {
             <MobileBrowserNotifications />
             <BasePathNavigator
               isMobile={true}
-              allowInitialBotClaim={!hasSwitchedNavigator}
+              allowInitialBotClaim={allowInitialBotClaim}
             />
           </ForwardPostSheetProvider>
         </NavigationContainer>
@@ -401,7 +402,7 @@ function AppRoutes() {
           <ForwardPostSheetProvider>
             <BasePathNavigator
               isMobile={false}
-              allowInitialBotClaim={!hasSwitchedNavigator}
+              allowInitialBotClaim={allowInitialBotClaim}
             />
           </ForwardPostSheetProvider>
         </NavigationContainer>
