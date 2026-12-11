@@ -1,112 +1,85 @@
-import { whomIsFlag } from '@tloncorp/api/urbit';
+import { useMutation } from '@tanstack/react-query';
+import {
+  createDevLogger,
+  getMetadataFromInviteToken,
+  parseGroupJoinCode,
+} from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { GroupPreviewAction } from '../ui';
 import { useGroupActions } from './useGroupActions';
 
+const logger = createDevLogger('useGroupSearch', false);
+
+// an invite link resolves the way an opened deep link does: read the group
+// from the provider's metadata and bite the lure, so private and secret
+// groups arrive with an invite the preview can accept
+async function resolveInviteToken(token: string): Promise<string> {
+  const invite = await getMetadataFromInviteToken(token);
+  if (!invite?.invitedGroupId) {
+    logger.trackEvent('join code invite has no group', { inviteId: token });
+    throw new Error('Invite does not name a workspace');
+  }
+  await store.redeemInviteIfNeeded(invite);
+  return invite.invitedGroupId;
+}
+
 export default function useGroupSearch(groupCode: string) {
   const [isSearching, setIsSearching] = useState(false);
-  const [foundGroup, setFoundGroup] = useState<db.Group | null>(null);
-  const [isCodeValid, setIsCodeValid] = useState(false);
-
-  useEffect(() => {
-    if (groupCode !== '') {
-      const isValidGroupId = whomIsFlag(groupCode);
-      if (!isValidGroupId) {
-        // Check if it's a group reference format
-        const parts = groupCode.split('/');
-        const potentialGroupCode = [parts[3], parts[4]].join('/');
-        const isValidRef = whomIsFlag(potentialGroupCode);
-        setIsCodeValid(isValidRef);
-      } else {
-        setIsCodeValid(true);
-      }
-    } else {
-      setIsCodeValid(false);
-    }
-  }, [groupCode]);
-
-  const normalizedCode = useMemo(() => {
-    if (!groupCode) return '';
-
-    if (whomIsFlag(groupCode)) {
-      return groupCode;
-    }
-
-    // Handle reference format
-    const parts = groupCode.split('/');
-    if (parts.length >= 5) {
-      const potentialCode = [parts[3], parts[4]].join('/');
-      if (whomIsFlag(potentialCode)) {
-        return potentialCode;
-      }
-    }
-
-    return groupCode;
-  }, [groupCode]);
+  const joinCode = useMemo(() => parseGroupJoinCode(groupCode), [groupCode]);
+  const isCodeValid = joinCode !== null;
 
   const {
-    data: groupsHostedBy,
-    isLoading,
-    isError,
-    error: errorHostedBy,
-  } = store.useGroupsHostedBy(normalizedCode.split('/')[0], !isCodeValid);
+    mutate: resolveInvite,
+    reset: resetInvite,
+    data: invitedGroupId,
+    isPending: isResolvingInvite,
+    isError: isInviteError,
+  } = useMutation({ mutationFn: resolveInviteToken });
 
-  useEffect(() => {
-    if (groupsHostedBy && !isLoading && !isError && isSearching) {
-      const groupInHostedBy = groupsHostedBy.find(
-        (g) => g.id === normalizedCode
-      );
-      if (groupInHostedBy) {
-        setFoundGroup(groupInHostedBy);
-      }
-    }
+  const groupId =
+    joinCode?.type === 'group' ? joinCode.groupId : (invitedGroupId ?? '');
 
-    if (isError) {
-      setFoundGroup(null);
-      console.error('Error fetching group', errorHostedBy);
-    }
-  }, [
-    isLoading,
-    isError,
-    groupsHostedBy,
-    normalizedCode,
-    errorHostedBy,
-    isSearching,
-  ]);
+  const {
+    data: group,
+    isLoading: isLoadingPreview,
+    isError: isPreviewError,
+  } = store.useGroupPreview(isSearching ? groupId : '');
 
   const { performGroupAction } = useGroupActions();
+
+  const resetSearch = useCallback(() => {
+    setIsSearching(false);
+    resetInvite();
+  }, [resetInvite]);
 
   const handleGroupAction = useCallback(
     (action: GroupPreviewAction, updatedGroup: db.Group) => {
       performGroupAction(action, updatedGroup);
-      setIsSearching(false);
-      setFoundGroup(null);
+      resetSearch();
     },
-    [performGroupAction]
+    [performGroupAction, resetSearch]
   );
 
   const startSearch = useCallback(() => {
-    if (isCodeValid) {
-      setIsSearching(true);
+    if (!joinCode) {
+      return;
     }
-  }, [isCodeValid]);
-
-  const resetSearch = useCallback(() => {
-    setIsSearching(false);
-    setFoundGroup(null);
-  }, []);
+    setIsSearching(true);
+    if (joinCode.type === 'invite') {
+      resolveInvite(joinCode.token);
+    }
+  }, [joinCode, resolveInvite]);
 
   return {
     isCodeValid,
-    normalizedCode,
     state: {
       isSearching,
-      isLoading,
-      isError,
-      group: foundGroup,
+      isLoading: isResolvingInvite || isLoadingPreview,
+      isError: isInviteError || isPreviewError,
+      group: group ?? null,
     },
     actions: {
       startSearch,
