@@ -612,8 +612,9 @@
       (expect !>(?=(^ (find "/new" (trip help:cmd)))))
       %+  expect-eq
         !>  ^-  (list json)
-            :~  s+'help'  s+'status'  s+'model'  s+'context'  s+'compact'  s+'new'
-                s+'memory'  s+'remember'  s+'forget'  s+'work'  s+'stop'
+            :~  s+'help'  s+'status'  s+'model'  s+'models'  s+'context'
+                s+'compact'  s+'new'  s+'memory'  s+'remember'  s+'forget'
+                s+'work'  s+'stop'
             ==
       !>(names)
   ==
