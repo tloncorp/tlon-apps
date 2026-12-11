@@ -182,7 +182,7 @@ export async function logInHostedUser({
     throw new Error('Either email or password must be provided');
   }
 
-  logger.log('logging in hosted user', { email, phoneNumber, otp, password });
+  logger.log('logging in hosted user', { email, phoneNumber });
   const user = await logInHostingUser({
     otp,
     password,
