@@ -70,7 +70,8 @@
       /model-context/[credential]/(scot %uv (identity keys credential))
       %arvo  %i  %request
       [%'GET' u.url headers ~]
-      *outbound-config:iris
+      ::  [redirects retries]: no redirects, the default retries.
+      [0 3]
   ==
 ++  parse
   |=  response=client-response:iris

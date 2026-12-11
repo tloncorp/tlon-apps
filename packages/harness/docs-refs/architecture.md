@@ -385,6 +385,18 @@ Arvo and durable ACP queues; there is no direct executor-to-client stream.
   says: hosts that require egress restrictions must supply them. A fake ship
   does not apply the host, scheme and port checks: there both tools take any
   `http://` or `https://` host and port.
+- URLs set through the administrative tool, `harness_admin`, are checked when
+  they are set. A model endpoint (`harness/session/configure`,
+  `harness/defaults/configure`, `harness/summary-models/configure`,
+  `harness/peers/configure`) must be a known provider's endpoint or the URL
+  already saved in that place. An MCP server URL (`harness/mcp/configure`)
+  must pass the `curl` rule above, be this ship's `%mcp-proxy` registration,
+  or equal the URL saved for that server id. A search instance URL
+  (`harness/search/configure`) must be empty, equal the saved one, or pass the
+  `curl` rule. Here the `curl` rule applies on fake ships too. As for the
+  tools, the check is by the host's name, not the address it resolves to;
+  address-level isolation belongs to the host. MCP and model catalog requests
+  do not follow redirects.
 - External channels and remote peers require narrow typed adapters.
 
 ## Durable workspace records
