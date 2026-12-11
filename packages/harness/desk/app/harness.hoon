@@ -1313,7 +1313,7 @@
     ==
   ::  Reserve a fresh publication identity, but resume the existing request
   ::  history instead of admitting the prompt again or replaying tools.
-  =/  event  (cat 3 'retry-' (scot %uv input.action))
+  =/  event  (retry-event:schedule-lib input.action)
   =/  input  (input-id:hd run-sid.job event)
   =/  prior  (~(got by observations.hands) input.action)
   =/  admitted
@@ -7311,7 +7311,7 @@
     ==
   ?.  |(direct (browser-proxy-granted granted))  granted
   =/  input  (work-origin sid)
-  ?.  ?&  ?=(^ input)  =(last.job `id.u.input)
+  ?.  ?&  ?=(^ input)  (run-input:schedule-lib job id.u.input hands)
           (browser-owner-matches sid.job [binding.job destination.job actor.job])
       ==
     granted

@@ -1598,11 +1598,41 @@
   ;<  live=[@tas @t]  bind:m  (after saved)
   ;<  revoked=[@tas @t]  bind:m  (after (skip saved |=(g=tool-grant:h =(%peers g))))
   (ex-equal !>([live -.revoked]) !>([[%active ''] %paused]))
+::  Settle the failed turn's publication before requesting a scheduler retry.
+::
+++  retry-browser-request
+  |=  sent=http-card:renew
+  =/  m  (mare ,http-card:renew)
+  ^-  form:m
+  ;<  *  bind:m  (do-arvo wire.sent [%iris %http-response %finished [401 ~] ~])
+  ;<  failed=current-state  bind:m  get-state
+  =/  j  (~(got by schedules.failed) 0v1)
+  =/  input  (need last.j)
+  =/  claim=request:hh  ['claim' [%claim hand.j input 'publisher']]
+  =/  delivered=request:hh  ['deliver' [%receipt hand.j input 'publisher' %delivered 'post']]
+  ;<  *  bind:m  (do-poke %harness-hand !>(claim))
+  ;<  *  bind:m  (do-poke %harness-hand !>(delivered))
+  ;<  cards=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['retry' [%retry 0v1 input]]))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests cards))) !>(1))
+  (pure:m (snag 0 (requests cards)))
+++  scheduled-browser-request
+  |=  [mode=?(%retry %follow-up) sent=http-card:renew run=@t]
+  =/  m  (mare ,http-card:renew)
+  ^-  form:m
+  ?:  =(%retry mode)
+    ;<  again=http-card:renew  bind:m  (retry-browser-request sent)
+    (retry-browser-request again)
+  ;<  *  bind:m  (do-arvo wire.sent (answer:hand 'First digest delivered.' ~))
+  ::  Same binding, same actor, different input from the timer's.
+  =/  follow=request:hh  ['follow' [%observe run 'manual-followup' '~nec' 'Check again']]
+  ;<  cards=(list card)  bind:m  (do-poke %harness-hand !>(follow))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests cards))) !>(1))
+  (pure:m (snag 0 (requests cards)))
 ::  Run a saved timer to the model, then ask the head to dispatch a browser
 ::  call. The old desk omitted the direct server from the run's config.
 ::
 ++  ex-scheduled-browser
-  |=  mode=?(%legacy %narrowed %group %revoked)
+  |=  mode=?(%legacy %narrowed %group %revoked %retry %follow-up)
   =/  m  (mare ,~)
   ^-  form:m
   =/  address  ?:(=(%group mode) room owner-dm)
@@ -1635,11 +1665,14 @@
   ::  Remove ownership after the model request, before its tool call arrives.
   =?  lanes  =(%revoked mode)  (my ~[['source' (tlon-lane ~bus address ~)]])
   ;<  ~  bind:m  (set-scry-gate (tlon-scry lanes))
+  ;<  active=http-card:renew  bind:m
+    ?.  ?=(?(%retry %follow-up) mode)  (pure:(mare ,http-card:renew) request)
+    (scheduled-browser-request mode request run-sid.work)
   =/  name  ?:(=(%group mode) 'browser_browser_session_create' 'browser_session_create')
   =/  args  (en:json:html (pairs:enjs:format ~[['server' %s server] ['name' %s name] ['arguments' %s '{}']]))
   ;<  result=(list card)  bind:m
-    (do-arvo wire.request (answer:hand '' ~[['browse' 'call_mcp_tool' args]]))
-  ?:  =(%legacy mode)
+    (do-arvo wire.active (answer:hand '' ~[['browse' 'call_mcp_tool' args]]))
+  ?:  ?=(?(%legacy %retry) mode)
     %+  ex-equal
       !>((lien result |=(=card ?=([%pass [%tool-2 *] %arvo %i %request *] card))))
     !>(&)
@@ -1649,6 +1682,12 @@
 ++  test-a-schedule-saved-with-the-direct-browser-route-can-use-it-after-upgrade
   %-  eval-mare
   (ex-scheduled-browser %legacy)
+++  test-retrying-a-failed-scheduled-browser-turn-twice-still-dispatches-its-tool
+  %-  eval-mare
+  (ex-scheduled-browser %retry)
+++  test-a-follow-up-on-the-same-run-binding-cannot-borrow-the-schedules-browser
+  %-  eval-mare
+  (ex-scheduled-browser %follow-up)
 ++  test-removing-the-direct-route-from-a-schedules-config-stops-browser-calls
   %-  eval-mare
   (ex-scheduled-browser %narrowed)
