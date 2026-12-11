@@ -16,6 +16,35 @@
     (expect-eq !>((revocation-outcome:browser `503)) !>((revocation-outcome:browser ~)))
   ==
 ::
+++  test-handoff-route-prefers-only-a-granted-direct-registration
+  =/  local  '~zod-mcp'
+  ;:  weld
+    (expect-eq !>(`local) !>((browser-route:browser ~zod ~[%browser [%mcp local]])))
+    (expect-eq !>(`'kernel-browser') !>((browser-route:browser ~zod ~[%browser [%mcp local] [%mcp 'kernel-browser']])))
+    (expect-eq !>(~) !>((browser-route:browser ~zod ~[[%mcp local]])))
+  ==
+++  test-proxy-browser-selects-one-upstream-and-checks-viewer-trust
+  =/  proxy  (proxy-endpoint:browser 8.787 'fixture-key')
+  =/  direct=endpoint:browser  ['http://127.0.0.1:8787/mcp' ~ |]
+  =/  command
+    |=  server=endpoint:browser
+    =/  fetch  (mcp-request:browser server 'browser_session_live_view' ~[['session_id' %s 'fixture']])
+    (need (de:json:html q:(need body.fetch)))
+  =/  call
+    |=  name=@t
+    =/  args  (pairs:enjs:format ~[['session_id' %s 'fixture']])
+    =/  params  (pairs:enjs:format ~[['name' %s name] ['arguments' args]])
+    (pairs:enjs:format ~[['jsonrpc' %s '2.0'] ['id' %n '1'] ['method' %s 'tools/call'] ['params' params]])
+  ;:  weld
+    (expect-eq !>(url.proxy) !>('http://127.0.0.1:8787/apps/mcp/mcp/browser'))
+    (expect-eq !>(`'fixture-key') !>((get-header:http 'x-api-key' headers.proxy)))
+    (expect-eq !>((command proxy)) !>((call 'browser_session_live_view')))
+    (expect-eq !>((command direct)) !>((call 'browser_session_live_view')))
+    (expect !>(&((local-viewer:browser direct) !(local-viewer:browser proxy))))
+    (expect !>(=(~ (mole |.((proxy-endpoint:browser 0 'fixture-key'))))))
+    (expect !>(=(~ (mole |.((proxy-endpoint:browser 8.787 ''))))))
+  ==
+::
 ++  viewer-path
   '/s/fixture.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA?clipboardBridge=true'
 ::

@@ -1,5 +1,6 @@
 // Two local fake ships, a scripted model, and a loopback Kernel MCP fixture.
 import assert from 'node:assert/strict'
+import { lookup } from 'node:dns/promises'
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -42,6 +43,14 @@ let origin, sessionId, state = 'idle', previous, completed = false, polls = 0, r
 let walletConnected = false, walletPolls = 0, walletResumed = 0
 let secondHandChecked = false, revocation
 let screenshots = 0
+let aggregate, proxyInstalled = false
+const proxyCalls = [], proxySession = `proxy-${randomUUID()}`
+const viewerHost = 'browser-session-harness-fixture.test.tlon.systems'
+const proxyViewer = `https://${viewerHost}/s/${randomUUID()}.${'D'.repeat(43)}`
+const proxyInvoke = (id, name, args) => tool(id, 'call_mcp_tool', {
+  server: aggregate, name, arguments: JSON.stringify(args),
+})
+const proxyCall = (id, name, args) => proxyInvoke(id, 'call', { name: `browser_${name}`, arguments: args })
 
 const tool = (id, name, args = {}) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 const list = (id, name) => tool(id, 'list_mcp_tools', { server: browser, ...(name && { name }) })
@@ -158,9 +167,61 @@ function model(body) {
     walletResumed++
     return []
   }
-  if (body.messages[user]?.content.includes(`${marker}-proxy`)) {
-    if (!receipts.size) return [tool('proxy-entry', secureEntry, { session_id: sessionId, markers: ['login-password'] })]
-    assert.match(receipts.get('proxy-entry'), /direct Kernel HTTP endpoint/)
+  if (body.messages[user]?.content.includes(`${marker}-proxy-disabled`)) {
+    if (!receipts.size) return [proxyCall('create', create, {}), tool('share', share, { session_id: proxySession }), tool('clock', 'current_time')]
+    assert.match(receipts.get('create'), /503|disabled/)
+    assert.match(receipts.get('share'), /could not obtain the Open browser card/)
+    return []
+  }
+  if (body.messages[user]?.content.includes(`${marker}-proxy-share`)) {
+    const tools = body.tools.map(({ function: fn }) => fn.name)
+    const system = body.messages.filter(({ role }) => role === 'system').map(({ content }) => content).join('\n')
+    for (const skill of ['kernel-browser', 'kernel-browser-secure-entry', 'kernel-browser-payments']) {
+      assert.ok(system.includes(`- ${skill}: `), `Owner sees the ${skill} instructions in the skill catalog`)
+    }
+    for (const name of [share, secureEntry, approveLogin, requestPayment, connectWallet]) assert.ok(tools.includes(name), name)
+    if (!receipts.size) return [tool('discover', 'list_mcp_servers')]
+    if (receipts.size === 1) {
+      assert.deepEqual(JSON.parse(receipts.get('discover')).map(server => server.id), [aggregate])
+      return [proxyInvoke('search', 'search', { server: 'browser', query: 'browser_session_create' })]
+    }
+    if (receipts.size === 2) {
+      const catalog = JSON.parse(result(receipts.get('search')).content[0].text)
+      assert.ok(catalog.tools.some(({ name }) => name === `browser_${create}`))
+      return [proxyCall('create', create, {})]
+    }
+    if (receipts.size === 3) {
+      assert.equal(result(receipts.get('create')).structuredContent.session_id, proxySession)
+      return [proxyCall('handoff', 'browser_session_handoff', { session_id: proxySession })]
+    }
+    if (receipts.size === 4) {
+      assert.match(receipts.get('handoff'), /browser_share.*session_id/)
+      return [tool('share', share, { session_id: proxySession })]
+    }
+    assert.match(receipts.get('share'), /^Open browser card sent/)
+    return []
+  }
+  if (body.messages[user]?.content.includes(`${marker}-proxy-login`)) {
+    if (!receipts.size) return [proxyCall('navigate', execute, { session_id: proxySession,
+      code: "await page.goto('https://example.test/login'); return await page.getByLabel('Password', { exact: true }).evaluate(el => { const marker = crypto.randomUUID(); el.setAttribute('data-tlon-input', marker); return marker; });" })]
+    if (receipts.size === 1) {
+      assert.equal(result(receipts.get('navigate')).content[0].text, 'login-password')
+      return [proxyCall('lookup', 'browser_login', { session_id: proxySession, action: 'list' })]
+    }
+    assert.equal(receipts.size, 2, 'The model waits for owner entry')
+    assert.match(receipts.get('lookup'), /vault_unavailable/)
+    return [tool('entry', secureEntry, { session_id: proxySession, markers: ['login-password'] })]
+  }
+  if (body.messages[user]?.content.includes(`${marker}-proxy-peer`)) {
+    const names = body.tools.map(({ function: fn }) => fn.name)
+    for (const name of [share, secureEntry, approveLogin, requestPayment, connectWallet]) assert.ok(!names.includes(name), name)
+    if (!receipts.size) return [
+      proxyCall('lookup', 'browser_login', { session_id: proxySession, action: 'list' }),
+      proxyInvoke('direct', `browser_${execute}`, { session_id: proxySession, code: 'return await page.title()' }),
+      tool('share', share, { session_id: proxySession }),
+      tool('clock', 'current_time'),
+    ]
+    for (const id of ['lookup', 'direct', 'share']) assert.match(receipts.get(id), /not granted|owner/i)
     return []
   }
   if (body.messages[user]?.content.includes(`${marker}-open`)) {
@@ -357,6 +418,46 @@ const server = createServer(async (req, res) => {
     }
     const raw = await readText(req)
     const body = JSON.parse(raw)
+    if (req.url === '/proxy-upstream') {
+      assert.equal(req.headers['x-api-key'], fixtureKey)
+      let value
+      if (body.method === 'initialize') {
+        value = { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'Kernel fixture', version: '1' } }
+      } else if (body.method === 'notifications/initialized') {
+        res.writeHead(202)
+        return res.end()
+      } else if (body.method === 'tools/list') {
+        value = { tools: [create, execute, 'browser_login', prepare].map(name =>
+          ({ name, description: name, inputSchema: { type: 'object', properties: {} } })) }
+      } else {
+        assert.equal(body.method, 'tools/call')
+        const { name, arguments: args } = body.params
+        proxyCalls.push(name)
+        if (name === create) {
+          assert.deepEqual(args, {})
+          value = { content: [], structuredContent: { session_id: proxySession } }
+        } else {
+          assert.equal(args.session_id, proxySession)
+          if (name === execute) {
+            assert.match(args.code, /example\.test\/login/)
+            assert.match(args.code, /data-tlon-input/)
+            value = { content: [{ type: 'text', text: 'login-password' }] }
+          } else if (name === 'browser_login') {
+            assert.equal(args.action, 'list')
+            value = { isError: true, content: [{ type: 'text', text: 'vault_unavailable' }],
+              structuredContent: { error: { code: 'vault_unavailable' } } }
+          } else {
+            assert.equal(name, prepare)
+            if (args.action) assert.deepEqual(args, {
+              session_id: proxySession, action: 'prepare_form', fields: [{ name: 'tlon-mark:login-password' }],
+            })
+            value = { content: [], structuredContent: { session_id: proxySession, viewer_url: proxyViewer,
+              ...(args.action && { card: { purpose: 'login', site: 'example.test' } }) } }
+          }
+        }
+      }
+      return res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: value }))
+    }
     if (req.url === '/kernel/mcp') {
       assert.ok(req.headers['x-api-key'] === fixtureKey, 'MCP request uses the configured key')
       const losePaymentReply = body.params.name === payment && state === 'handed-back'
@@ -374,6 +475,7 @@ const server = createServer(async (req, res) => {
     }
     assert.equal(req.url, '/completions')
     assert.ok(!raw.includes(fixtureKey), 'The model request does not contain the MCP key')
+    assert.ok(!raw.includes(proxyViewer), 'The model never receives the proxy viewer capability')
     assert.ok(!raw.includes(viewerToken) && !raw.includes(viewerPath), 'The model request does not contain a viewer capability')
     assert.ok(!revocation || !raw.includes(revocation.token), 'The model request does not contain the revoked capability')
     assert.ok(!raw.includes(privateResult), 'The model request does not contain private result fields')
@@ -396,6 +498,12 @@ const server = createServer(async (req, res) => {
 })
 
 const configure = (servers) => bot.call('harness/mcp/configure', { servers })
+const proxyAction = async (action) => {
+  const response = await fetch(`${base}/apps/mcp/api/action`, { method: 'POST',
+    headers: { cookie: bot.cookie, 'content-type': 'application/json' }, body: JSON.stringify(action), redirect: 'error' })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { ok: true })
+}
 const browserCards = (replies, type) => replies.flatMap(({ essay }) => JSON.parse(essay.blob ?? '[]')).filter(card => card.type === type)
 
 async function dmAndWait(actor, isDone) {
@@ -488,13 +596,6 @@ try {
   assert.equal(walletPolls, 3)
   expectedCalls.push(walletConnect, walletStatus, walletStatus, walletStatus)
 
-  const directServers = await bot.call('harness/mcp/servers')
-  await configure(directServers.map((server) => server.id === browser
-    ? { ...server, url: `urbit://~${bot.ship}/mcp-proxy` } : server))
-  await dmAndWait('proxy', `${marker}-done-released`)
-  assert.deepEqual(calls, expectedCalls, 'Unsupported proxy handoffs never reach Kernel')
-  await configure(directServers)
-
   await dmAndWait('open', `${marker}-done-open-for-permission-tests`)
   expectedCalls.push(create)
 
@@ -551,10 +652,45 @@ try {
   })
   await dmAndWait('trusted-browser', `${marker}-done-open-for-permission-tests`)
   assert.deepEqual(calls, expectedCalls, 'The non-owner does not reach the browser endpoint')
+  // The aggregate uses hosted viewer validation. Its synthetic HTTPS hostname is
+  // pinned to loopback in the test container before any poll or revocation can run.
+  const addresses = await lookup(viewerHost, { all: true })
+  assert.ok(addresses.length && addresses.every(({ address }) => address === '127.0.0.1'),
+    'Map the fixture viewer hostname to loopback on the disposable ships and test host')
+  const servers = await fetch(`${base}/apps/mcp/api/servers`, { headers: { cookie: bot.cookie }, redirect: 'error' })
+  assert.ok(servers.ok)
+  assert.ok(!(await servers.json()).servers.some(({ id }) => id === 'browser'), 'Use a disposable ship without a browser upstream')
+  await proxyAction({ action: 'add-server', mode: 'proxy', id: 'browser', name: 'Kernel fixture',
+    url: `${origin}/proxy-upstream`, headers: [{ key: 'x-api-key', value: fixtureKey }] })
+  proxyInstalled = true
+  const local = previous.servers.find(server => server.enabled && server.url === `urbit://~${bot.ship}/mcp-proxy`)
+  assert.ok(local, 'Harness auto-registered the real aggregate proxy')
+  aggregate = local.id
+  await configure([local])
+  await bot.call('harness/tlon/configure', policy)
+  await proxyAction({ action: 'toggle-server', id: 'browser' })
+  const disabled = await dmAndWait('proxy-disabled', `${marker}-done-open-for-permission-tests`)
+  assert.deepEqual(browserCards(disabled, 'browser-session'), [])
+  assert.deepEqual(proxyCalls, [], 'A disabled browser upstream receives no calls')
+  await proxyAction({ action: 'toggle-server', id: 'browser' })
+  const shared = await dmAndWait('proxy-share: Open a browser and share it with me.', `${marker}-done-open-for-permission-tests`)
+  assert.deepEqual(browserCards(shared, 'browser-session'), [{ type: 'browser-session', version: 1, viewerUrl: proxyViewer }])
+  const login = await dmAndWait('proxy-login: I handed it back. Please log me in.', rows => browserCards(rows, 'browser-secure-entry').length)
+  assert.deepEqual(browserCards(login, 'browser-secure-entry'), [{
+    type: 'browser-secure-entry', version: 1, viewerUrl: proxyViewer, presentation: { purpose: 'login', site: 'example.test' },
+  }])
+  const ownerCalls = [create, prepare, execute, 'browser_login', prepare]
+  assert.deepEqual(proxyCalls, ownerCalls)
+  await bot.call('harness/tlon/configure', {
+    ...policy, owner: `~${bot.ship}`, trusted: [{ ship: `~${peer.ship}`, tools: [{ mcp: aggregate }] }],
+  })
+  await dmAndWait('proxy-peer', `${marker}-done-open-for-permission-tests`)
+  assert.deepEqual(proxyCalls, ownerCalls, 'The peer cannot reach the browser upstream through the aggregate')
   assert.deepEqual(failures, [])
-  console.log('PASS owner cart sharing and handback, checkout confirmation after approval, private secure entry, Link connection, second-hand and non-owner denial, and form revocation')
+  console.log('PASS aggregate-only owner browser sharing and manual login fallback, peer isolation, and direct owner cart sharing and handback, checkout confirmation after approval, private secure entry, Link connection, second-hand and non-owner denial, and form revocation')
 } finally {
   try {
+    if (proxyInstalled) await proxyAction({ action: 'remove-server', id: 'browser' })
     if (previous) {
       await bot.call('harness/tlon/configure', previous.policy)
       await bot.call('harness/defaults/configure', { config: previous.defaults })

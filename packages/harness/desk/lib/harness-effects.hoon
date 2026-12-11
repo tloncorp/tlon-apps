@@ -29,6 +29,21 @@
   |=  [sid=session-id:h name=@ta at=@da]
   ^-  card
   [%pass `wire`[%timer `@ta`sid name ~] %arvo %b %rest at]
+++  browser-call
+  |=  call=tool-call:h
+  ^-  (unit browser-operation:ht)
+  ?.  =('call_mcp_tool' name.call)  ~
+  =/  input  (de:json:html args.call)
+  ?~  input  ~
+  ?.  ?=(%o -.u.input)  ~
+  =/  key  (~(get by p.u.input) 'server')
+  ?.  ?=([~ %s *] key)  ~
+  =/  server  (~(get by mcp-servers) p.u.key)
+  =/  local  &(?=(^ server) =((url:local-mcp our.bowl) url.u.server))
+  (browser-operation-for:ht u.input local)
+++  call-granted
+  |=  [call=tool-call:h tools=(list tool-grant:h)]
+  (call-granted:ht call tools (browser-call call))
 ::  Synchronous tools return their completion event immediately.
 ::  The supplied skill library includes earlier writes in the same batch.
 ::  .guide is the head's +guide-due for the turn.
@@ -36,7 +51,7 @@
 ++  run-tool
   |=  [call=tool-call:h skills=(map @t skill:h) tools=(list tool-grant:h) guide=?]
   ^-  event:h
-  ?.  (call-granted:ht call tools)
+  ?.  (call-granted call tools)
     [%tool-completed id.call name.call 'rejected: tool or path is not granted for this session']
   =/  body=@t
     ?+  name.call  (cat 3 'unknown tool: ' name.call)
@@ -143,7 +158,7 @@
   =/  missing  (cat 3 'error: no such skill: ' u.name)
   ?.  guide  missing
   =/  file=(unit path)
-    ?:  &((mcp-granted:ht 'kernel-browser' tools) (~(has by browser-skills:ht) u.name))
+    ?:  &((browser-granted:ht tools) (~(has by browser-skills:ht) u.name))
       `/skills/[`@ta`u.name]/txt
     (guide-file u.name)
   ?~  file  missing
@@ -292,7 +307,7 @@
 ++  mcp-card
   |=  [sid=session-id:h generation=@ud call=tool-call:h tools=(list tool-grant:h)]
   ^-  (unit card)
-  ?.  (call-granted:ht call tools)  ~
+  ?.  (call-granted call tools)  ~
   =/  server-id  (tool-str args.call 'server')
   ?~  server-id  ~
   =/  configured  (~(get by mcp-servers) u.server-id)

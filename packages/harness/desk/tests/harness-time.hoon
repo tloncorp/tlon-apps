@@ -18,7 +18,7 @@
   !>(&((find-sub:ht 'current_time' (en:json:html defs)) =(~ (tool-family:ht 'current_time'))))
 ++  test-clock-is-authorized-without-grants-and-in-rehearsals
   %-  expect
-  !>  ?&  (call-granted:ht ['clock' 'current_time' '{}'] ~)
+  !>  ?&  (call-granted:effects ['clock' 'current_time' '{}'] ~)
           (tool-granted:ht 'current_time' (rehearsal-tools:ht ~))  !(tool-granted:ht 'http_fetch' ~)
       ==
 ++  test-clock-execution-uses-the-event-clock-not-model-arguments

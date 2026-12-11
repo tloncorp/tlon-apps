@@ -38,7 +38,7 @@
 /+  audience=harness-tlon-audience
 /+  workspace-context=harness-tlon-workspace-context
 /+  recent-context=harness-tlon-recent
-/+  browser=harness-browser-entry
+/+  browser=harness-browser-entry, local-mcp=harness-local-mcp
 /+  workspace-plan=harness-tlon-workspace-plan, group-policy=harness-tlon-group-policy,
     conversation-tool=harness-tlon-conversation-tool, group-tool=harness-tlon-group-tool
 /+  project-rule=harness-tlon-project
@@ -1428,7 +1428,7 @@
       ==
     (finish-tool id 'rejected: no authorized outstanding tool call')
   ?:  (browser-entry-tool:ht name.call.request)
-    (start-browser-entry request id)
+    (start-browser-entry request id tools.u.authority)
   ?:  =('tlon' name.call.request)
     (tool-native request id)
   ?:  (lien names:workspace-plan |=(name=@t =(name name.call.request)))
@@ -1455,34 +1455,38 @@
   `[binding.route (address:p to.u.lane) (scot %p who.to.u.lane)]
 ::
 ++  browser-lane
-  |=  request=tool-request:ad
+  |=  [request=tool-request:ad server=@t]
   ^-  (unit lane:t)
   =/  lane  (browser-owner-lane sid.request)
   ?~  lane  ~
   =/  authority  (tool-authority request)
-  ?.  &(?=(^ authority) =(call.request call.u.authority))  ~
+  ?.  ?&  ?=(^ authority)  =(call.request call.u.authority)
+          (mcp-granted:ht server tools.u.authority)
+      ==
+    ~
   lane
 ::
 ++  start-browser-entry
-  |=  [request=tool-request:ad id=@uv]
+  |=  [request=tool-request:ad id=@uv tools=(list tool-grant:h)]
   ^+  cor
-  ?.  ?=(^ (browser-lane request))
+  ?.  ?=(^ (browser-owner-lane sid.request))
     (finish-tool id 'rejected: browser handoffs are available only in the owner DM')
   ?:  (gte ~(wyt by browser-entries) 8)
     (finish-tool id 'error: too many pending browser handoffs')
   ?:  %+  lien  ~(tap in ~(key by browser-entries))
       |=(key=@uv =(sid.request sid.request:(~(got by tool-receipts) key)))
     (finish-tool id 'error: this conversation already has a pending browser handoff')
-  =/  configured  browser-server
+  =/  server  (browser-route:browser our.bowl tools)
+  ?~  server  (finish-tool id 'rejected: no granted Kernel browser server')
+  =/  configured  (browser-server u.server)
   ?~  configured  (finish-tool id 'error: the Kernel browser server is unavailable')
-  ?:  =('urbit://' (end 3^8 url.u.configured))
-    %+  finish-tool
-      id
-    'error: browser handoffs require a direct Kernel HTTP endpoint; the ship MCP proxy is unsupported'
+  ::  Keep the chosen route through polling and revocation, even after reload.
+  =/  receipt  (~(got by tool-receipts) id)
+  =.  tool-receipts  (~(put by tool-receipts) id receipt(body u.server))
   ?:  =('browser_share' name.call.request)
     =/  session  (mole |.((session-id:browser (need (de:json:html args.call.request)))))
     ?~  session  (finish-tool id 'error: provide the Kernel browser session ID')
-    %:  send-browser-request  id  [%prepare (loopback:browser url.u.configured)]
+    %:  send-browser-request  id  [%prepare (local-viewer:browser u.configured)]
       (mcp-request:browser u.configured 'browser_session_live_view' ~[['session_id' %s u.session]])
     ==
   ?:  =('browser_connect_wallet' name.call.request)
@@ -1498,24 +1502,35 @@
     (send-browser-request id [%authorize ~] fetch)
   (prepare-browser-entry id u.configured u.input)
 ::
+++  receipt-server
+  |=  receipt=tool-receipt:t
+  ^-  @t
+  ::  Browser requests already pending at upgrade all used the direct server.
+  ?:(=('' body.receipt) 'kernel-browser' body.receipt)
+::
 ++  browser-server
-  ^-  (unit mcp-server:h)
+  |=  server=@t
+  ^-  (unit endpoint:browser)
   %-  mole
   |.
   =/  raw  .^(json %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/mcp/json)
-  =/  servers  (json-mcp-servers:hj raw)
-  =/  matching
-    %+  skim  servers
-    |=  [key=mcp-server-id:h server=mcp-server:h]
-    &(=('kernel-browser' key) enabled.server)
-  ?>  ?=(^ matching)
-  server.i.matching
+  =/  servers  (~(gas by *(map mcp-server-id:h mcp-server:h)) (json-mcp-servers:hj raw))
+  =/  entry  (need (~(get by servers) server))
+  ?>  enabled.entry
+  ?:  =('kernel-browser' server)
+    ?>  !=('urbit://' (end 3^8 url.entry))
+    [url.entry headers.entry |]
+  ?>  (aggregate:local-mcp our.bowl server entry)
+  ::  Resolve the ship's own Eyre listener; registry URLs never receive its key.
+  =/  ports  .^([insecure=@ud secure=(unit @ud)] %e /(scot %p our.bowl)/ports/(scot %da now.bowl))
+  =/  key  .^(@t %gx /(scot %p our.bowl)/mcp-proxy/(scot %da now.bowl)/client-key/noun)
+  (proxy-endpoint:browser insecure.ports key)
 ::
 ++  prepare-browser-entry
-  |=  [id=@uv server=mcp-server:h input=[session=@t selected=selection:browser]]
+  |=  [id=@uv server=endpoint:browser input=[session=@t selected=selection:browser]]
   ^+  cor
   =/  fetch  (request:browser server session.input selected.input)
-  (send-browser-request id [%prepare (loopback:browser url.server)] fetch)
+  (send-browser-request id [%prepare (local-viewer:browser server)] fetch)
 ::
 ++  send-browser-request
   |=  [id=@uv phase=browser-phase:t fetch=request:http]
@@ -1543,7 +1558,8 @@
     (close-browser-entry id 'rejected: secure-entry authority changed')
   ?:  ?=(%form -.result.phase)
     (send-browser-request id [%revoke ~] (revoke-request:browser url.result.phase))
-  =/  configured  browser-server
+  =/  receipt  (~(got by tool-receipts) id)
+  =/  configured  (browser-server (receipt-server receipt))
   ?~  configured  (finish-browser-revocation id ~ ~)
   %:  send-browser-request  id  [%revoke ~]
     (mcp-request:browser u.configured 'payment_cancel' ~[['request_id' %s id.result.phase]])
@@ -1593,7 +1609,7 @@
       `q.data.u.full-file.response
     (finish-browser-revocation id status body)
   =/  receipt  (~(got by tool-receipts) id)
-  =/  lane  (browser-lane request.receipt)
+  =/  lane  (browser-lane request.receipt (receipt-server receipt))
   ?~  lane  (revoke-browser-entry id phase.u.entry)
   =/  body=(unit @t)
     ?.  ?=(%finished -.response)  ~
@@ -1643,7 +1659,7 @@
     ?~  body  (close-browser-entry id 'error: saved-login approval request was not confirmed')
     ?.  =(`& (mole |.((approval-required:browser session.input u.body))))
       (close-browser-entry id 'error: saved login could not be requested; check the current form, record and field mappings')
-    =/  configured  browser-server
+    =/  configured  (browser-server (receipt-server receipt))
     ?~  configured  (close-browser-entry id 'error: the Kernel browser server is unavailable')
     (prepare-browser-entry id u.configured input)
   ?~  body  (close-browser-entry id 'error: secure form preparation was not confirmed')
@@ -1730,7 +1746,7 @@
     =.  cor  (emit [%pass (browser-wire id next.entry) %arvo %i %cancel-request ~])
     (finish-browser-revocation id ~ ~)
   =/  receipt  (~(got by tool-receipts) id)
-  =/  authorized  ?=(^ (browser-lane request.receipt))
+  =/  authorized  ?=(^ (browser-lane request.receipt (receipt-server receipt)))
   ?:  &(!due authorized)  cor
   =?  cor  ?=(?(%authorize %prepare %payment %check) -.phase.entry)
     (emit [%pass (browser-wire id next.entry) %arvo %i %cancel-request ~])
@@ -1754,7 +1770,7 @@
   =?  deadline  &(purchase (lth now.bowl limit))  (min deadline limit)
   =/  fetch=(unit request:http)
     ?:  ?=(%form -.target)  `[%'GET' url.target ~[['Accept' 'application/json']] ~]
-    =/  configured  browser-server
+    =/  configured  (browser-server (receipt-server receipt))
     ?~  configured  ~
     `(mcp-request:browser u.configured 'payment_status' ~[['request_id' %s id.target]])
   ?~  fetch  (close-browser-entry id 'The Kernel browser server is unavailable. Check payment_status before continuing.')
