@@ -83,6 +83,10 @@ struct MessageRow: Decodable {
         let waveform: [CGFloat]?
         let transcription: String?
         let poster: String?
+        // Tables: each row's cells, the header first, and each column's
+        // alignment.
+        let cells: [[[Run]]]?
+        let align: [String?]?
         // References.
         let header: ReferenceHeader?
         let content: ReferenceContent?

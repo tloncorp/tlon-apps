@@ -127,6 +127,8 @@ final class MessageListCell: UICollectionViewCell {
     /// Each image's clip, from the frame it sits in.
     private var imageClipViews: [UIView] = []
     private var imageItems: [RowDrawItem] = []
+    /// Tables, scrolling sideways, each drawn in a row view of its own.
+    private var scrollViews: [(scroll: UIScrollView, content: MessageRowView)] = []
     private weak var images: MessageImageStore?
     private var placeholder: UIColor = .secondarySystemBackground
 
@@ -150,8 +152,15 @@ final class MessageListCell: UICollectionViewCell {
 
         var segments: [[RowDrawItem]] = [[]]
         imageItems = []
+        var scrollers: [RowDrawItem] = []
+        var scrolled: [[RowDrawItem]] = []
         for item in layout.drawItems(offset: offset, scale: UIScreen.main.scale) {
-            if item.isImage {
+            if let index = item.scroller {
+                scrolled[index].append(item)
+            } else if item.isScroller {
+                scrollers.append(item)
+                scrolled.append([])
+            } else if item.isImage {
                 imageItems.append(item)
                 segments.append([])
             } else {
@@ -189,6 +198,33 @@ final class MessageListCell: UICollectionViewCell {
             if index < imageItems.count {
                 contentView.bringSubviewToFront(imageClipViews[index])
             }
+        }
+        while scrollViews.count < scrollers.count {
+            let scroll = UIScrollView()
+            scroll.showsHorizontalScrollIndicator = false
+            scroll.showsVerticalScrollIndicator = false
+            scroll.alwaysBounceVertical = false
+            let content = MessageRowView()
+            content.isOpaque = false
+            content.backgroundColor = .clear
+            scroll.addSubview(content)
+            contentView.addSubview(scroll)
+            scrollViews.append((scroll, content))
+        }
+        for (index, view) in scrollViews.enumerated() {
+            guard index < scrollers.count, case let .scroller(contentWidth) = scrollers[index].content else {
+                view.scroll.isHidden = true
+                continue
+            }
+            let frame = scrollers[index].frame
+            view.scroll.isHidden = false
+            view.scroll.frame = frame
+            view.scroll.contentSize = CGSize(width: contentWidth, height: frame.height)
+            view.scroll.contentOffset = .zero
+            view.content.frame = CGRect(x: 0, y: 0, width: contentWidth, height: frame.height)
+            view.content.avatars = avatars
+            view.content.items = scrolled[index]
+            contentView.bringSubviewToFront(view.scroll)
         }
         updateImageLayers()
     }
@@ -236,6 +272,11 @@ final class MessageListCell: UICollectionViewCell {
 extension RowDrawItem {
     var isImage: Bool {
         if case .image = content { return true }
+        return false
+    }
+
+    var isScroller: Bool {
+        if case .scroller = content { return true }
         return false
     }
 }

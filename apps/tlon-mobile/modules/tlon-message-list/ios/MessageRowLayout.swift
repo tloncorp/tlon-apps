@@ -21,6 +21,9 @@ final class RowNode {
         /// A border drawn inside the frame, as a View's borderWidth is.
         case ring(UIColor, width: CGFloat, radius: CGFloat)
         case icon(MessageIcon, UIColor)
+        /// A view that scrolls sideways over `contentWidth`; its children are
+        /// placed in it.
+        case scroller(contentWidth: CGFloat)
     }
 
     var x: CGFloat
@@ -64,6 +67,8 @@ struct RowDrawItem {
     let frame: CGRect
     let content: RowNode.Content
     let clip: RowClip?
+    /// Which of the row's scrollers this is drawn in, if any.
+    var scroller: Int? = nil
 }
 
 /// What a box with `overflow: hidden` clips its children to: its inside, with
@@ -567,6 +572,8 @@ final class MessageRowMeasurer {
             content = codeBlock(block.runs ?? [], width: min(innerWidth, style.refMaxWidth), style: style)
         case "reference":
             content = reference(block, width: min(innerWidth, style.refMaxWidth), style: style)
+        case "table":
+            content = table(block, width: innerWidth, style: style)
         case "empty":
             content = RowNode(width: innerWidth, height: 0)
         default:
@@ -829,6 +836,86 @@ final class MessageRowMeasurer {
             ),
             children: [header, bodyNode]
         )
+    }
+
+    /// TableBlock: columns as wide as their widest cell, up to 280pt; at least
+    /// as wide as the message, scrolling sideways when wider. Cells have $xl
+    /// above and below and $l on the right, and $l on the left after the
+    /// first column; a border under every row but the last.
+    private func table(_ block: MessageRow.Block, width: CGFloat, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        let maxColumnWidth: CGFloat = 280
+        let rows = block.cells ?? []
+        let columns = rows.map(\.count).max() ?? 0
+        let alignments: [NSTextAlignment] = (0 ..< columns).map { column in
+            let align = block.align ?? []
+            switch column < align.count ? align[column] : nil {
+            case "left": return .left
+            case "center": return .center
+            case "right": return .right
+            default: return .natural
+            }
+        }
+        func padLeft(_ column: Int) -> CGFloat {
+            column == 0 ? 0 : space.l
+        }
+        func cellText(_ row: Int, _ column: Int) -> NSAttributedString {
+            let runs = column < rows[row].count ? rows[row][column] : []
+            let color = row == 0 ? theme.tertiaryText : theme.primaryText
+            return attributedText(runs, style: style, base: .label(style.labelM, color: color))
+        }
+        // Each cell measured within the cap, as TableBlock measures them.
+        var columnWidths = [CGFloat](repeating: 0, count: columns)
+        for row in rows.indices {
+            for column in 0 ..< columns {
+                let pad = padLeft(column) + space.l
+                let text = RNText(cellText(row, column), maxWidth: maxColumnWidth - pad, scale: scale)
+                columnWidths[column] = max(columnWidths[column], min(pad + text.size.width, maxColumnWidth))
+            }
+        }
+        let tableWidth = max(columnWidths.reduce(0, +), width)
+        var rowNodes: [RowNode] = []
+        var y: CGFloat = 0
+        for row in rows.indices {
+            var cells: [RowNode] = []
+            var x: CGFloat = 0
+            var cellHeight: CGFloat = 0
+            for column in 0 ..< columns {
+                let innerWidth = max(0, columnWidths[column] - padLeft(column) - space.l)
+                // Laid out again at the cell's width, as React Native draws it,
+                // so the column's alignment applies.
+                let text = RNText(
+                    aligned(cellText(row, column), alignments[column]),
+                    maxWidth: innerWidth,
+                    scale: scale
+                )
+                let node = trimmed(text, style: style.labelM, x: x + padLeft(column), y: space.xl)
+                node.width = innerWidth
+                cells.append(node)
+                cellHeight = max(cellHeight, space.xl * 2 + trimmedHeight(text, style.labelM))
+                x += columnWidths[column]
+            }
+            let border: CGFloat = row < rows.count - 1 ? 1 : 0
+            rowNodes.append(RowNode(
+                y: y,
+                width: tableWidth,
+                height: cellHeight + border,
+                content: border > 0 ? .bottomBorder(theme.border) : .none,
+                children: cells
+            ))
+            y += cellHeight + border
+        }
+        return RowNode(width: width, height: y, content: .scroller(contentWidth: tableWidth), children: rowNodes)
+    }
+
+    private func aligned(_ text: NSAttributedString, _ alignment: NSTextAlignment) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: text)
+        result.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: result.length)) { value, range, _ in
+            let paragraph = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+            paragraph.alignment = alignment
+            result.addAttribute(.paragraphStyle, value: paragraph, range: range)
+        }
+        return result
     }
 
     /// ContentReference: the kind of thing referred to in the header, what it
@@ -1616,6 +1703,7 @@ final class MessageRowMeasurer {
     private enum TextBase {
         case body(color: UIColor?)
         case header(size: CGFloat)
+        case label(MessageListStyle.TextStyle, color: UIColor)
     }
 
     private func attributedText(
@@ -1634,6 +1722,12 @@ final class MessageRowMeasurer {
                 case let .body(color):
                     attributes = style.body.attributes(
                         color: run.quiet == true ? theme.tertiaryText : color ?? theme.primaryText,
+                        weight: run.bold == true ? .bold : nil,
+                        italic: run.italic == true
+                    )
+                case let .label(textStyle, color):
+                    attributes = textStyle.attributes(
+                        color: run.quiet == true ? theme.tertiaryText : color,
                         weight: run.bold == true ? .bold : nil,
                         italic: run.italic == true
                     )
@@ -1678,6 +1772,7 @@ extension MessageRowLayout {
                 parentUnrounded: CGPoint(x: root.x, y: offset),
                 parentRounded: origin,
                 clip: nil,
+                scroller: nil,
                 scale: scale,
                 into: &items
             )
@@ -1690,6 +1785,7 @@ extension MessageRowLayout {
         parentUnrounded: CGPoint,
         parentRounded: CGPoint,
         clip: RowClip?,
+        scroller: Int?,
         scale: CGFloat,
         into items: inout [RowDrawItem]
     ) {
@@ -1708,8 +1804,17 @@ extension MessageRowLayout {
         switch node.content {
         case .none:
             break
+        case .scroller:
+            // Its children are placed in the scroller, from its content's
+            // origin, and drawn there.
+            let index = items.filter(\.isScroller).count
+            items.append(RowDrawItem(frame: frame, content: node.content, clip: clip, scroller: scroller))
+            for child in node.children {
+                emit(child, parentUnrounded: unrounded, parentRounded: .zero, clip: nil, scroller: index, scale: scale, into: &items)
+            }
+            return
         case let .box(_, radius, _, borderWidth, clips):
-            items.append(RowDrawItem(frame: frame, content: node.content, clip: clip))
+            items.append(RowDrawItem(frame: frame, content: node.content, clip: clip, scroller: scroller))
             if clips {
                 childClip = RowClip(
                     rect: frame.insetBy(dx: borderWidth, dy: borderWidth),
@@ -1717,10 +1822,18 @@ extension MessageRowLayout {
                 )
             }
         default:
-            items.append(RowDrawItem(frame: frame, content: node.content, clip: clip))
+            items.append(RowDrawItem(frame: frame, content: node.content, clip: clip, scroller: scroller))
         }
         for child in node.children {
-            emit(child, parentUnrounded: unrounded, parentRounded: origin, clip: childClip, scale: scale, into: &items)
+            emit(
+                child,
+                parentUnrounded: unrounded,
+                parentRounded: origin,
+                clip: childClip,
+                scroller: scroller,
+                scale: scale,
+                into: &items
+            )
         }
     }
 }
@@ -1827,8 +1940,8 @@ final class MessageRowView: UIView {
             context.setLineWidth(width)
             context.setStrokeColor(color.cgColor)
             context.strokePath()
-        case .image:
-            // Layers in MessageListCell.
+        case .image, .scroller:
+            // Views in MessageListCell.
             break
         case let .candles(rects, color):
             context.setFillColor(color.cgColor)
