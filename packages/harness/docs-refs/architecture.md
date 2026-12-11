@@ -356,24 +356,35 @@ Arvo and durable ACP queues; there is no direct executor-to-client stream.
 - ACP does not advertise ambient filesystem or terminal access.
 - Tool families are explicit session grants.
 - `http_fetch` only emits GET, without a request body, injected credentials,
-  redirects or transport retries. It is not a private-network isolation boundary:
-  Iris does not expose DNS-answer validation with pinned public-IP connections.
-  Arbitrary POST requests are not part of the web grant.
+  redirects or transport retries. It takes an `https://` URL on any port, or
+  `http://` with no port or port 80, whose host is a DNS name: at least two
+  labels of `a-z`, `0-9` and `-`, the last of letters only or an `xn--` label,
+  and not `local`, `localhost`, `internal`, `lan`, `home`, `arpa` or `svc`. IP
+  addresses and credentials in the URL are refused. Arbitrary POST requests are
+  not part of the web grant.
 - `curl` has its own explicit `%curl` grant, included in bootstrap defaults.
   It uses native Iris, not a shell or external worker, and supports the runtime's
   nine HTTP methods, explicit string-valued headers and an optional UTF-8 body.
-  There is no destination allowlist or private-address restriction. Request
+  It takes only `https://` URLs, on any port, whose host is a DNS name by
+  the same rule as `http_fetch`, and does not send a `Metadata-Flavor` or
+  `X-Google-Metadata-Request` header. Request
   syntax/resource bounds are 8 KiB URL, 128 headers (256-byte names and 16 KiB
   values), and 4 MiB body. Credentials are never injected. Supplied headers and
   bodies are ordinary durable tool-call arguments, not a secret vault.
-  Redirects default to zero; an explicit budget up to 20 enables Iris's native
-  301/303/307 handling with absolute Location URLs, preserving the original
-  method, headers and body even across hosts. Other redirects are returned for
-  inspection. There are no automatic retries. Results include status, up to
+  Redirects are not followed: a `redirects` budget above 0 is refused, and a 3xx
+  answer is returned as it is. There are no automatic retries. Results include status, up to
   8,000 bytes each of response headers and body text; this is an output bound,
   not an Iris download-size cap. Cancellation withdraws the local wait and
   fences late receipts, but cannot undo a remote write. Destination-specific
   writes may instead use separately authorized hands or configured MCP servers.
+- Both tools refuse a URL whose decoded path or query holds a control
+  character. Both check the host by its name, not by the address the name
+  resolves to, so neither is a private-network isolation boundary: Iris does
+  not expose DNS-answer validation with pinned connections. Address-level
+  isolation belongs to the host, as [hosting-contract.md](hosting-contract.md)
+  says: hosts that require egress restrictions must supply them. A fake ship
+  does not apply the host, scheme and port checks: there both tools take any
+  `http://` or `https://` host and port.
 - External channels and remote peers require narrow typed adapters.
 
 ## Durable workspace records

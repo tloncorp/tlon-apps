@@ -12,7 +12,7 @@ type Route = {
 // The innermost route a path resolves to, the screen it opens.
 function routesFor(
   path: string,
-  config: Parameters<typeof getStateFromPath>[1] = getMobileLinkingConfig('')
+  config: Parameters<typeof getStateFromPath>[1] = getMobileLinkingConfig()
     .config!
 ): Route[] {
   const state = getStateFromPath(path, config);
@@ -48,7 +48,7 @@ describe('desktop linking', () => {
   test('opens the full-width bot DM from /bot', () => {
     const routes = routesFor(
       '/apps/groups/bot',
-      getDesktopLinkingConfig('').config!
+      getDesktopLinkingConfig().config!
     );
     expect(routes.map((route) => route.name)).toEqual([
       'Root',
@@ -74,7 +74,7 @@ describe('desktop linking', () => {
             },
           ],
         },
-        getDesktopLinkingConfig('').config!
+        getDesktopLinkingConfig().config!
       )
     ).toBe('/apps/groups/bot');
   });
@@ -82,7 +82,7 @@ describe('desktop linking', () => {
   test('opens workspace Activity over the main chat it names', () => {
     const routes = routesFor(
       '/apps/groups/group/~zod%2Fkitchen/channel/chat%2F~zod%2Fmain/activity',
-      getDesktopLinkingConfig('').config!
+      getDesktopLinkingConfig().config!
     );
     expect(routes.map((route) => route.name)).toEqual([
       'Root',

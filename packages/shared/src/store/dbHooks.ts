@@ -1341,18 +1341,36 @@ export const usePendingPostsInChannel = (channelId: string) => {
  * Hosting's own settings (model, subscription, usage) can manage.
  * `isLoading` is true while either stored value is still being read.
  */
+/**
+ * Resolves the user's bot when called, not during render, so hooks mounted
+ * before sign-in can hold it: the api's user getters throw without a ship.
+ */
+export function useOwnBotResolver() {
+  const { value: trustedBots } = db.stewardBots.useStorageItem();
+  const { value: hostingBotEnabled } = db.hostingBotEnabled.useStorageItem();
+  return useCallback(
+    (currentUserId: string): string | null => {
+      const hostedBotId = api.getBotUserIdForUser(currentUserId);
+      return (
+        logic.ownBotFromTrusted(trustedBots, currentUserId) ??
+        (hostingBotEnabled && hostedBotId && api.getCurrentUserIsHosted()
+          ? hostedBotId
+          : null)
+      );
+    },
+    [hostingBotEnabled, trustedBots]
+  );
+}
+
 export function useOwnBot(currentUserId: string) {
   const isHostedUser = api.getCurrentUserIsHosted();
-  const { value: trustedBots, isLoading: botsLoading } =
-    db.stewardBots.useStorageItem();
-  const { value: hostingBotEnabled, isLoading: hostingLoading } =
-    db.hostingBotEnabled.useStorageItem();
+  const { isLoading: botsLoading } = db.stewardBots.useStorageItem();
+  const { isLoading: hostingLoading } = db.hostingBotEnabled.useStorageItem();
+  const resolveOwnBot = useOwnBotResolver();
   const hostedBotId = api.getBotUserIdForUser(currentUserId);
   const botId = useMemo(
-    () =>
-      logic.ownBotFromTrusted(trustedBots, currentUserId) ??
-      (isHostedUser && hostingBotEnabled && hostedBotId ? hostedBotId : null),
-    [currentUserId, hostedBotId, hostingBotEnabled, isHostedUser, trustedBots]
+    () => resolveOwnBot(currentUserId),
+    [currentUserId, resolveOwnBot]
   );
   return {
     botId,

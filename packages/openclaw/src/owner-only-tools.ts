@@ -83,6 +83,8 @@ export const OWNER_ONLY_TOOLS: ReadonlySet<string> = new Set([
   'tlon_workspace_plan',
   'tlon_workspace_create',
   'tlon_workspace_link',
+  'tlon_pin_channel',
+  'tlon_unpin_channel',
   'set_timezone',
   // Core-materialized MCP resource and prompt operations forward to upstreams
   // with the bot's configured auth and are not part of the group tool
