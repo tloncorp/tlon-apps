@@ -282,7 +282,6 @@ export const useMentionCandidates = ({
   return useQuery({
     queryKey: ['mentionCandidates', deps, chatId, query],
     queryFn: () => db.getMentionCandidates({ chatId, query }),
-    placeholderData: (previousData) => previousData ?? [],
     enabled,
   });
 };

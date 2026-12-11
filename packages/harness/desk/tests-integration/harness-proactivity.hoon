@@ -264,6 +264,16 @@
     (pairs:enjs:format ~[['role' %s 'assistant'] ['content' %s ''] ['tool_calls' %a ~[call]]])
   =/  choice  (pairs:enjs:format ~[['message' message] ['finish_reason' %s 'tool_calls']])
   (completion choice 13 4)
+::  An Anthropic answer that calls calculate, as +calls does on OpenRouter.
+++  anthropic-calls
+  ^-  sign-arvo
+  =/  body
+    %+  rap  3
+    :~  '{"type":"message","role":"assistant","content":[{"type":"tool_use",'
+        '"id":"call-1","name":"calculate","input":{"operation":"sum","values":[2,2]}}],'
+        '"stop_reason":"tool_use","usage":{"input_tokens":4,"output_tokens":1}}'
+    ==
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
 ++  selection
   ^-  @t
   %-  en:json:html
@@ -479,6 +489,192 @@
   =/  required  (de:json:html '{"zdr":true,"data_collection":"deny"}')
   ;<  ~  bind:m  (ex-equal !>((routing body.i.sent)) !>(required))
   (ex-equal !>((routing body.i.next)) !>(required))
+::  The review searches every conversation, so it requires zero data
+::  retention when any conversation's own record does, with the default off.
+::  Off OpenRouter it is skipped before a review conversation exists.
+::
+++  private-room
+  |=  saved=current-state
+  ^-  current-state
+  =/  own=session-config:h  (pin:hl defaults.saved)
+  =.  zdr.own  &
+  saved(sessions (~(put by sessions.saved) 'room' [~[[%config-replaced own]] 1]))
+++  test-a-review-requires-zdr-when-a-conversation-does
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (private-room reviewing)
+  ;<  caz=(list card)  bind:m  (start saved scry)
+  ;<  after=current-state  bind:m  get-state
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  =/  review  config:(play:hl log:(~(got by sessions.after) '~proactive'))
+  =/  required  (de:json:html '{"zdr":true,"data_collection":"deny"}')
+  ;<  ~  bind:m  (ex-equal !>(zdr.review) !>(&))
+  (ex-equal !>((get:j (need (de:json:html body.i.sent)) 'provider')) !>(required))
+++  test-a-review-off-openrouter-is-skipped-when-a-conversation-requires-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (private-room reviewing)
+  =/  anthropic  defaults.saved(url 'https://api.anthropic.com/v1/messages', model 'claude-x')
+  =.  sessions.saved
+    (~(put by sessions.saved) 'owner' [~[[%config-replaced (pin:hl anthropic)]] 1])
+  =.  provider-keys.saved  (~(put by provider-keys.saved) 'anthropic' 'fixture-anthropic')
+  ;<  caz=(list card)  bind:m  (start saved scry)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) '~proactive')) !>(|))
+  ;<  ~  bind:m  (ex-equal !>(running.proactivity.after) !>(|))
+  (ex-equal !>(skips.counts.proactivity.after) !>((my ~[[%zdr 1]])))
+::  A live peer conversation under peer defaults that require zero data
+::  retention makes the review require it.
+++  peer-room
+  |=  saved=current-state
+  ^-  current-state
+  =/  input=admitted-input:h
+    [0v1 [%peer ~bus 0v1] `~bus `[%peer ~bus 0v1] t0 [%user 'Do the work.']]
+  =/  own=session-config:h  (pin:hl defaults.saved)
+  =/  peer  defaults.saved
+  %=  saved
+    peer-base  `peer(zdr &)
+    sessions
+      %+  ~(put by sessions.saved)  'peer--~bus'
+      [~[[%input-received input] [%config-replaced own]] 1]
+  ==
+++  test-a-review-requires-zdr-when-a-peer-conversation-follows-peer-defaults-that-do
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start (peer-room reviewing) scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  =/  required  (de:json:html '{"zdr":true,"data_collection":"deny"}')
+  (ex-equal !>((get:j (need (de:json:html body.i.sent)) 'provider')) !>(required))
+::  While reviews skip with zdr, /proactive names what requires it: the
+::  default setting, the peer defaults, or the conversations whose own
+::  setting does.
+::
+++  off-openrouter
+  |=  saved=current-state
+  ^-  current-state
+  =/  anthropic  defaults.saved(url 'https://api.anthropic.com/v1/messages', model 'claude-x', fallbacks ~)
+  =.  sessions.saved
+    (~(put by sessions.saved) 'owner' [~[[%config-replaced (pin:hl anthropic)]] 1])
+  saved(provider-keys (~(put by provider-keys.saved) 'anthropic' 'fixture-anthropic'))
+::  Proactivity on, as it is by default, with reviewer wording installed, so
+::  an hourly check would run.
+++  worded
+  |=  saved=current-state
+  ^-  current-state
+  saved(wording.proactivity 'Review the packet.')
+++  proactive-report
+  |=  saved=current-state
+  =/  m  (mare ,@t)
+  ^-  form:m
+  ;<  ~  bind:m  (load saved)
+  ;<  *  bind:m  (hear 'owner' '~nec' 'report' '/proactive')
+  ;<  after=current-state  bind:m  get-state
+  (pure:m (reply after 'owner'))
+++  test-proactive-names-the-default-setting-when-it-requires-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (worded (off-openrouter owned))
+  =.  zdr.defaults.saved  &
+  ;<  shown=@t  bind:m  (proactive-report saved)
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'required by the default setting.' shown)) !>(&))
+  (ex-equal !>((find-sub:ht '/zdr off' shown)) !>(|))
+++  test-proactive-names-the-peer-defaults-when-a-peer-conversation-follows-them
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  shown=@t  bind:m  (proactive-report (worded (off-openrouter (peer-room owned))))
+  =/  named  'required by the peer defaults, which the peer settings change.'
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht named shown)) !>(&))
+  (ex-equal !>((find-sub:ht 'peer--~bus' shown)) !>(|))
+++  test-proactive-names-the-conversations-whose-own-setting-requires-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  shown=@t  bind:m  (proactive-report (worded (off-openrouter (private-room owned))))
+  ;<  ~  bind:m
+    (ex-equal !>((find-sub:ht 'required by the conversation room, where /zdr off' shown)) !>(&))
+  ;<  on=@t  bind:m  (proactive-report (worded (private-room owned)))
+  (ex-equal !>((find-sub:ht 'Reviews cannot run while' on)) !>(|))
+::  No check runs while proactivity is off or has no reviewer wording, so
+::  /proactive does not say that reviews skip.
+++  test-proactive-names-no-zdr-cause-when-no-check-would-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  blocked  (worded (off-openrouter (private-room owned)))
+  =/  off  blocked
+  =.  on.proactivity.off  |
+  =/  bare  blocked
+  =.  wording.proactivity.bare  ''
+  ;<  stopped=@t  bind:m  (proactive-report off)
+  ;<  unworded=@t  bind:m  (proactive-report bare)
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Proactive messages: off' stopped)) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((find-sub:ht 'Reviews cannot run while' stopped)) !>(|))
+  (ex-equal !>((find-sub:ht 'Reviews cannot run while' unworded)) !>(|))
+::  A conversation that turns zero data retention on while a review runs makes
+::  the review's next request require it. Off OpenRouter, no request goes out
+::  without it.
+::
+++  turn-room-private
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  before=current-state  bind:m  get-state
+  =/  own=session-config:h  config:(play:hl log:(~(got by sessions.before) 'room'))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>(`action:h`[%config 'room' own(zdr &)]))
+  (pure:m ~)
+++  test-a-running-review-requires-zdr-once-a-conversation-does
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m  (start reviewing scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  ~  bind:m  turn-room-private
+  ;<  called=(list card)  bind:m
+    (do-arvo wire.i.sent (calls 'calculate' '{"operation":"sum","values":[2,2]}'))
+  =/  next  (requests called)
+  ?>  ?=([* ~] next)
+  =/  routing
+    |=  body=@t
+    (get:j (need (de:json:html body)) 'provider')
+  =/  required  (de:json:html '{"zdr":true,"data_collection":"deny"}')
+  ;<  ~  bind:m  (ex-equal !>((routing body.i.sent)) !>(~))
+  (ex-equal !>((routing body.i.next)) !>(required))
+++  test-a-running-review-off-openrouter-sends-nothing-once-a-conversation-requires-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  reviewing
+  =/  anthropic  defaults.saved(url 'https://api.anthropic.com/v1/messages', model 'claude-x', fallbacks ~)
+  =.  sessions.saved
+    (~(put by sessions.saved) 'owner' [~[[%config-replaced (pin:hl anthropic)]] 1])
+  =.  provider-keys.saved  (~(put by provider-keys.saved) 'anthropic' 'fixture-anthropic')
+  ;<  caz=(list card)  bind:m  (start saved scry)
+  =/  sent  (requests caz)
+  ?>  ?=([* ~] sent)
+  ;<  ~  bind:m  turn-room-private
+  ;<  called=(list card)  bind:m  (do-arvo wire.i.sent anthropic-calls)
+  ::  The review's conversation is gone once it settles, so the tool's result
+  ::  is read from the events it published.
+  =/  tool-ran
+    %+  lien  called
+    |=  =card
+    ?.  ?=([%give %fact [[%session %'~proactive' ~] ~] %harness-update *] card)  |
+    =/  =update:h  !<(update:h q.cage.p.card)
+    ?=([%event * %tool-completed * %'calculate' *] update)
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(tool-ran) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((requests called)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(running.proactivity.after) !>(|))
+  %+  ex-equal  !>((turn decisions.proactivity.after |=(=decision:pv outcome.decision)))
+  !>(`(list outcome:pv)`~[%failed])
 ::  The review reads memory as the owner's private conversations do: a fact
 ::  saved in the owner's DM answers its read.
 ++  test-a-review-reads-a-fact-saved-in-the-owners-dm

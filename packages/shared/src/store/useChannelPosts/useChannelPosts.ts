@@ -267,7 +267,10 @@ export const useChannelPosts = (options: UseChannelPostsParams) => {
       query.isFetchingPreviousPage ||
       (query.isError && query.failureCount <= maxRetriesFor(query.error)));
 
-  const { loadOlder, loadNewer } = useLoadActionsWithPendingHandlers(query);
+  const { loadOlder, loadNewer } = useLoadActionsWithPendingHandlers(
+    query,
+    queryKey
+  );
 
   useTrackReady(posts, query, options.channelId);
   useDetectSequenceRegression(
@@ -528,27 +531,42 @@ function useRefreshPosts(channelId: string, posts: db.Post[] | null) {
  * while a query is ongoing
  */
 function useLoadActionsWithPendingHandlers(
-  query: UseInfiniteQueryResult<PostQueryData, Error>
+  query: UseInfiniteQueryResult<PostQueryData, Error>,
+  queryKey: readonly unknown[]
 ) {
   const queryRef = useLiveRef(query);
   const olderPageLoadingPendingRef = useRef(false);
   const newerPageLoadingPendingRef = useRef(false);
 
+  // A list can ask for both directions in one pass, before a render reports
+  // the first fetch. Starting the second would cancel the first and discard
+  // its page, so read the query's fetch state from the cache.
+  const isFetchingNow = useCallback(
+    () => db.queryClient.isFetching({ queryKey, exact: true }) > 0,
+    [queryKey]
+  );
+
   const loadOlder = useCallback(() => {
-    if (!queryRef.current.isFetching) {
+    if (!queryRef.current.hasNextPage) {
+      return;
+    }
+    if (!isFetchingNow()) {
       queryRef.current.fetchNextPage();
     } else {
       olderPageLoadingPendingRef.current = true;
     }
-  }, []);
+  }, [isFetchingNow]);
 
   const loadNewer = useCallback(() => {
-    if (!queryRef.current.isFetching) {
+    if (!queryRef.current.hasPreviousPage) {
+      return;
+    }
+    if (!isFetchingNow()) {
       queryRef.current.fetchPreviousPage();
     } else {
       newerPageLoadingPendingRef.current = true;
     }
-  }, []);
+  }, [isFetchingNow]);
 
   useEffect(() => {
     if (

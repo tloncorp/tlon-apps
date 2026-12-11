@@ -56,6 +56,7 @@ const PANEL_WIDTH_RATIO = 0.78;
 const PANEL_RADIUS = 32;
 const PANEL_EDGE = 20;
 const ROW_EDGE = 10;
+const CARD_RADIUS = 16;
 // A spring that settles without overshoot, and starts at the finger's speed
 // when a drag lets go, as iOS sheets do.
 const PANEL_SPRING = {
@@ -347,78 +348,94 @@ export function ProjectPanel({
   );
 
   return (
-    <YStack flex={1} paddingTop={Math.max(insets.top - 4, 16)}>
-      <XStack
-        paddingHorizontal={PANEL_EDGE}
-        paddingBottom={6}
-        alignItems="center"
-        gap={10}
-      >
-        <Pressable
-          flex={1}
-          minWidth={0}
-          flexDirection="row"
+    <YStack flex={1} paddingTop={Math.max(insets.top, 16) + 8}>
+      <YStack marginHorizontal={ROW_EDGE} marginBottom="$xl">
+        <XStack
+          paddingHorizontal="$l"
+          paddingVertical="$l"
           alignItems="center"
           gap={10}
-          onPress={onPressInfo}
-          accessibilityRole="button"
-          testID="ProjectPanelInfo"
         >
-          <GroupAvatar
-            model={group}
-            // Not a named small size, which draws faces loose at 24.
-            size="custom"
-            width={32}
-            height={32}
-            borderRadius="$xs"
-            membersLayout="compact"
-          />
-          <YStack flex={1} minWidth={0}>
-            {/* The caret says the title opens the workspace's info, as it
+          <Pressable
+            flex={1}
+            minWidth={0}
+            flexDirection="row"
+            alignItems="center"
+            gap={10}
+            onPress={onPressInfo}
+            accessibilityRole="button"
+            testID="ProjectPanelInfo"
+          >
+            <GroupAvatar
+              model={group}
+              // Not a named small size, which draws faces loose at 24.
+              size="custom"
+              width={32}
+              height={32}
+              borderRadius="$xs"
+              membersLayout="compact"
+            />
+            <YStack flex={1} minWidth={0}>
+              {/* The caret says the title opens the workspace's info, as it
                 does on a channel's header. */}
-            <XStack alignItems="center" gap="$xs" minWidth={0}>
+              <XStack alignItems="center" gap="$xs" minWidth={0}>
+                <Text
+                  size="$label/xl"
+                  marginTop={0}
+                  marginBottom={0}
+                  lineHeight={22}
+                  color="$primaryText"
+                  numberOfLines={1}
+                  flexShrink={1}
+                >
+                  {title}
+                </Text>
+                <Icon type="ChevronDown" color="$primaryText" size="$s" />
+              </XStack>
               <Text
-                size="$label/xl"
+                size="$label/s"
                 marginTop={0}
                 marginBottom={0}
-                lineHeight={22}
-                color="$primaryText"
+                fontSize={13}
+                color="$tertiaryText"
                 numberOfLines={1}
-                flexShrink={1}
               >
-                {title}
+                {memberCount === 1 ? '1 person' : `${memberCount} people`}
               </Text>
-              <Icon type="ChevronDown" color="$primaryText" size="$s" />
-            </XStack>
-            <Text
-              size="$label/s"
-              marginTop={0}
-              marginBottom={0}
-              fontSize={13}
-              color="$tertiaryText"
-              numberOfLines={1}
-            >
-              {memberCount === 1 ? '1 person' : `${memberCount} people`}
-            </Text>
-          </YStack>
-        </Pressable>
-        {canEditChannels ? (
-          <Pressable
-            hitSlop={12}
-            onPress={onPressEditChannels}
-            accessibilityRole="button"
-            accessibilityLabel="Edit channels"
-            testID="ProjectPanelEditChannels"
-          >
-            {/* The size of a header's icons, as on the screen beneath. */}
-            <Icon
-              type="EditList"
-              customSize={['$3xl', '$2xl']}
-              color="$primaryText"
-            />
+            </YStack>
           </Pressable>
+          {canEditChannels ? (
+            <Pressable
+              hitSlop={12}
+              onPress={onPressEditChannels}
+              accessibilityRole="button"
+              accessibilityLabel="Edit channels"
+              testID="ProjectPanelEditChannels"
+            >
+              {/* The size of a header's icons, as on the screen beneath. */}
+              <Icon
+                type="EditList"
+                customSize={['$3xl', '$2xl']}
+                color="$primaryText"
+              />
+            </Pressable>
+          ) : null}
+        </XStack>
+        {canEditInstructions || showContextLens ? (
+          <BotRow
+            botId={botId}
+            label={canEditInstructions ? 'instructions' : 'context lens'}
+            onPress={
+              canEditInstructions ? onPressInstructions : onPressContextLens
+            }
+            onPressContextLens={
+              canEditInstructions && showContextLens
+                ? onPressContextLens
+                : undefined
+            }
+          />
         ) : null}
-      </XStack>
+      </YStack>
       {group.joinStatus === 'joining' ? (
         <YStack flex={1} justifyContent="center" alignItems="center">
           <LoadingSpinner />
@@ -428,8 +445,7 @@ export function ProjectPanel({
           flex={1}
           contentContainerStyle={{
             flexGrow: 1,
-            paddingBottom:
-              canEditInstructions || showContextLens ? 8 : insets.bottom + 8,
+            paddingBottom: insets.bottom + 8,
           }}
         >
           <SystemNotices.ConnectedJoinRequestNotice
@@ -439,15 +455,7 @@ export function ProjectPanel({
           {searchChannel && onPressSearch ? (
             // Search lives here rather than in the header, which then has room
             // for the workspace's full name.
-            <PanelSearchRow
-              channel={searchChannel}
-              workspaceTitle={
-                searchChannel.id === mainChat?.id
-                  ? (title ?? undefined)
-                  : undefined
-              }
-              onPress={onPressSearch}
-            />
+            <PanelSearchRow onPress={onPressSearch} />
           ) : null}
           {onPressActivity ? (
             <View style={styles.row}>
@@ -488,103 +496,70 @@ export function ProjectPanel({
           ) : null}
         </ScrollView>
       )}
-      {canEditInstructions || showContextLens ? (
-        <BotRow
-          botId={botId}
-          subtitle={
-            canEditInstructions ? `Instructions for ${title}` : 'Context lens'
-          }
-          onPress={
-            canEditInstructions ? onPressInstructions : onPressContextLens
-          }
-          onPressContextLens={
-            canEditInstructions && showContextLens
-              ? onPressContextLens
-              : undefined
-          }
-        />
-      ) : null}
     </YStack>
   );
 }
 
+/**
+ * The workspace's bot, under its name: its instructions, or its context lens
+ * for a member who can't edit them.
+ */
 function BotRow({
   botId,
-  subtitle,
+  label,
   onPress,
   onPressContextLens,
 }: {
   botId?: string;
-  subtitle: string;
+  label: string;
   onPress: () => void;
+  /** A second button, beside the instructions, where both apply. */
   onPressContextLens?: () => void;
 }) {
-  const insets = useSafeAreaInsets();
   return (
-    <YStack
-      borderTopWidth={1}
-      borderTopColor="$border"
-      paddingTop="$m"
-      paddingBottom={Math.max(insets.bottom - 4, 8)}
-    >
-      <XStack alignItems="center" marginHorizontal={ROW_EDGE}>
-        <Pressable
-          flex={1}
-          minWidth={0}
-          height={52}
-          paddingHorizontal={ROW_EDGE}
-          flexDirection="row"
-          alignItems="center"
-          gap="$l"
-          onPress={onPress}
-          accessibilityRole="button"
-          testID="ProjectPanelBot"
-        >
+    <XStack alignItems="center">
+      <Pressable
+        flex={1}
+        minWidth={0}
+        height={44}
+        paddingHorizontal="$l"
+        flexDirection="row"
+        alignItems="center"
+        gap={10}
+        borderRadius={CARD_RADIUS}
+        onPress={onPress}
+        accessibilityRole="button"
+        testID="ProjectPanelBot"
+      >
+        {/* As wide as the workspace's picture above, so the names line up. */}
+        <View width={32} alignItems="center">
           {botId ? (
             <ContactAvatar contactId={botId} size="$2xl" />
           ) : (
             <Icon type="SmushStar" customSize={[24, 24]} color="$primaryText" />
           )}
-          <YStack flex={1} minWidth={0}>
-            <Text
-              size="$label/l"
-              marginTop={0}
-              marginBottom={0}
-              lineHeight={21}
-              color="$primaryText"
-            >
-              {botId ? <BotName botId={botId} /> : 'Tlonbot'}
-            </Text>
-            <Text
-              size="$label/s"
-              marginTop={0}
-              marginBottom={0}
-              fontSize={13}
-              color="$tertiaryText"
-              numberOfLines={1}
-            >
-              {subtitle}
-            </Text>
-          </YStack>
-          {onPressContextLens ? null : <RowChevron />}
+        </View>
+        <Text size="$label/l" color="$primaryText" flex={1} numberOfLines={1}>
+          {botId ? <BotName botId={botId} /> : 'Tlonbot'} {label}
+        </Text>
+        {onPressContextLens ? null : <RowChevron />}
+      </Pressable>
+      {onPressContextLens ? (
+        <Pressable
+          padding={ROW_EDGE}
+          onPress={onPressContextLens}
+          accessibilityRole="button"
+          accessibilityLabel="Context lens"
+          testID="ProjectPanelContextLens"
+        >
+          <Icon
+            type="RightSidebar"
+            customSize={[20, 20]}
+            color="$secondaryText"
+          />
         </Pressable>
-        {onPressContextLens ? (
-          <Pressable
-            padding={ROW_EDGE}
-            onPress={onPressContextLens}
-            accessibilityRole="button"
-            accessibilityLabel="Context lens"
-            testID="ProjectPanelContextLens"
-          >
-            <Icon
-              type="RightSidebar"
-              customSize={[20, 20]}
-              color="$secondaryText"
-            />
-          </Pressable>
-        ) : null}
-      </XStack>
-    </YStack>
+      ) : null}
+    </XStack>
   );
 }
 
@@ -667,22 +642,12 @@ function PanelRow({
   );
 }
 
-function PanelSearchRow({
-  channel,
-  workspaceTitle,
-  onPress,
-}: {
-  channel: db.Channel;
-  /** The main chat is searched under the workspace's name. */
-  workspaceTitle?: string;
-  onPress: () => void;
-}) {
-  const channelTitle = useChannelTitle(channel) ?? '';
+function PanelSearchRow({ onPress }: { onPress: () => void }) {
   return (
     <View style={styles.row}>
       <PanelRow
         icon="Search"
-        title={`Search ${workspaceTitle ?? channelTitle}`}
+        title="Search"
         onPress={onPress}
         testID="ProjectPanelSearch"
       />

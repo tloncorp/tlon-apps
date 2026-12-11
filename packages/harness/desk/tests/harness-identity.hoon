@@ -409,9 +409,9 @@
   =/  counts
     |=  [=view:h reference=(unit @t)]
     ^-  [@ud @ud @ud]
-    :+  (estimate:hp view %turn ~ reference)
-      (encoded-bytes:hp view %turn ~ reference)
-    (est-tokens:hp view ~ ~ reference)
+    :+  (estimate:hp view %turn ~ reference %none)
+      (encoded-bytes:hp view %turn ~ reference %none)
+    (est-tokens:hp view ~ ~ reference %none)
   =/  runner  view(url.config 'connected://laptop')
   ;:  weld
       (expect-eq !>((counts runner ~)) !>((counts runner `window)))
@@ -425,6 +425,10 @@
   ;:  weld
       %-  expect
       !>((find-sub:ht 'The owner\'s timezone is America/Los_Angeles.' system.config.set-turn))
+      %-  expect
+      !>  %+  find-sub:ht
+            'Use it for the times they give without asking, and state the zone and its UTC offset when you confirm one.'
+          system.config.set-turn
       (expect-eq !>(base) !>(unset-turn))
       (expect-eq !>(base) !>(compact))
       (expect !>((starts 'Your Urbit ship is ~sampel-palnet.' system.config.full)))

@@ -294,7 +294,7 @@ interface UnreadMark {
 
 /**
  * Whether a row holds a post the channel, or for replies the thread, still
- * counts as unread: its newest post arrived at or after the first unread one.
+ * counts as unread. Receipt order can differ from the order of the posts.
  */
 export function isWorkspaceActivityRowUnread(
   row: WorkspaceActivityRow,
@@ -303,8 +303,6 @@ export function isWorkspaceActivityRowUnread(
     threads: (UnreadMark & { threadId: string | null })[];
   }
 ) {
-  const newest = row.posts[row.posts.length - 1];
-  const arrivedAt = newest.receivedAt ?? newest.sentAt;
   const mark = row.parentId
     ? unreads.threads.find(
         (thread) =>
@@ -318,8 +316,9 @@ export function isWorkspaceActivityRowUnread(
   if (!mark || count <= 0) {
     return false;
   }
+  const boundary = mark.firstUnreadPostReceivedAt;
   return (
-    mark.firstUnreadPostReceivedAt == null ||
-    arrivedAt >= mark.firstUnreadPostReceivedAt
+    boundary == null ||
+    row.posts.some((post) => (post.receivedAt ?? post.sentAt) >= boundary)
   );
 }

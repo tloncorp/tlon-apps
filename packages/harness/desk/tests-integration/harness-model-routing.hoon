@@ -591,7 +591,7 @@
   ;<  ~  bind:m  (ex-equal !>((get:j (body first) 'provider')) !>(`(unit json)`~))
   ;<  ~  bind:m  (ex-equal !>((shows retry)) !>(|))
   ;<  ~  bind:m  (ex-equal !>((get:j (body retry) 'provider')) !>(zdr-routing))
-  (ex-equal !>(zdr:(need model.own)) !>(|))
+  (ex-equal !>(zdr.own) !>(|))
 ::  An image retry whose route cannot carry zero data retention, turned on
 ::  after the turn was sent, moves to the OpenRouter fallback: one new request,
 ::  without images and with the restriction, told in telemetry by the route

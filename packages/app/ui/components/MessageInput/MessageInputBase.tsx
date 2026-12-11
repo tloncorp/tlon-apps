@@ -39,6 +39,7 @@ import {
 } from '../conversationScrollChrome';
 import { type DraftSendOptions, GalleryDraftType } from '../draftInputs/shared';
 import AttachmentButton from './AttachmentButton';
+import { ComposerAction } from './ComposerAction';
 import InputMentionPopup from './InputMentionPopup';
 import InputSlashCommandPopup from './InputSlashCommandPopup';
 
@@ -171,39 +172,48 @@ export const MessageInputContainer = memo(
     };
 
     const separateGlassSend = usesIOSGlass && !floatingActionButton;
+    const sendLabel = isEditing ? 'Save changes' : 'Send message';
+    const send = isEditing && onPressEdit ? onPressEdit : onPressSend;
     const sendAction = floatingActionButton ? (
       <View position="absolute" bottom="$l" right="$l">
         {disableSend ? null : (
-          <FloatingActionButton
-            onPress={isEditing && onPressEdit ? onPressEdit : onPressSend}
-            icon={
-              <Icon
-                color={sendError ? 'red' : undefined}
-                type={sendError ? 'Refresh' : 'ArrowUp'}
-              />
-            }
-          />
+          <ComposerAction label={sendLabel} onPress={send} disabled={isSending}>
+            <FloatingActionButton
+              onPress={send}
+              icon={
+                <Icon
+                  color={sendError ? 'red' : undefined}
+                  type={sendError ? 'Refresh' : 'ArrowUp'}
+                />
+              }
+            />
+          </ComposerAction>
         )}
       </View>
     ) : (
       <MessageInputChromeSendAction>
-        <MessageInputChromeButton
-          preset="secondary"
-          disabled={disableSend}
-          loading={isSending}
+        <ComposerAction
+          label={sendLabel}
+          onPress={send}
+          disabled={disableSend || isSending}
           testID="MessageInputSendButton"
-          onPress={isEditing ? onPressEdit : onPressSend}
-          icon={
-            isEditing ? (
-              'Checkmark'
-            ) : (
-              <Icon
-                color={sendError ? '$negativeActionText' : undefined}
-                type="ArrowUp"
-              />
-            )
-          }
-        />
+        >
+          <MessageInputChromeButton
+            preset="secondary"
+            disabled={disableSend}
+            loading={isSending}
+            icon={
+              isEditing ? (
+                'Checkmark'
+              ) : (
+                <Icon
+                  color={sendError ? '$negativeActionText' : undefined}
+                  type="ArrowUp"
+                />
+              )
+            }
+          />
+        </ComposerAction>
       </MessageInputChromeSendAction>
     );
 
@@ -238,21 +248,24 @@ export const MessageInputContainer = memo(
           <MessageInputChromeRow onHeightChange={handleInputHeightChange}>
             {goBack ? (
               <MessageInputChromeAction>
-                <MessageInputChromeButton
-                  preset="secondary"
-                  icon="ChevronLeft"
-                  onPress={goBack}
-                />
+                <ComposerAction label="Go back" onPress={goBack}>
+                  <MessageInputChromeButton
+                    preset="secondary"
+                    icon="ChevronLeft"
+                  />
+                </ComposerAction>
               </MessageInputChromeAction>
             ) : null}
 
             {isEditing ? (
               <MessageInputChromeAction>
-                <MessageInputChromeButton
-                  preset="secondary"
-                  icon="Close"
+                <ComposerAction
+                  label="Cancel editing"
                   onPress={cancelEditing}
-                />
+                  testID="MessageInputCancelEditButton"
+                >
+                  <MessageInputChromeButton preset="secondary" icon="Close" />
+                </ComposerAction>
               </MessageInputChromeAction>
             ) : null}
             {canUpload && showAttachmentButton ? (

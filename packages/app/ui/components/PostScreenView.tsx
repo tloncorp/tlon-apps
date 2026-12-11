@@ -40,6 +40,7 @@ import { useRootNavigation } from '../../navigation/utils';
 import { useCurrentUserId } from '../contexts/appDataContext';
 import {
   AttachmentDraftsProvider,
+  EditingAttachmentProvider,
   ScopedAttachmentProvider,
   useAttachmentContext,
 } from '../contexts/attachment';
@@ -145,6 +146,7 @@ const GalleryDraftInput = memo(function GalleryDraftInput({
   shouldBlur,
   storeDraft,
 }: GalleryDraftInputProps) {
+  const { preparingEdit } = useAttachmentContext();
   const configuration = useMemo(
     () =>
       channel.contentConfiguration == null
@@ -187,7 +189,7 @@ const GalleryDraftInput = memo(function GalleryDraftInput({
     ]
   );
 
-  return (
+  return preparingEdit ? null : (
     <DraftInputView
       draftInputContext={draftInputContext}
       type={DraftInputId.gallery}
@@ -199,13 +201,20 @@ export function PostScreenView(
   props: Parameters<typeof PostScreenViewContent>[0]
 ) {
   const { canUpload } = useAttachmentContext();
+  const editingParent =
+    props.editingPost?.id === props.parentPost?.id ||
+    !props.editingPost?.parentId;
   return (
     <AttachmentDraftsProvider
       key={props.channel.id}
       canUpload={canUpload}
       uploadAsset={store.uploadAsset}
     >
-      <PostScreenViewContent {...props} />
+      <EditingAttachmentProvider
+        postId={editingParent ? props.editingPost?.id : undefined}
+      >
+        <PostScreenViewContent {...props} />
+      </EditingAttachmentProvider>
     </AttachmentDraftsProvider>
   );
 }
@@ -337,11 +346,10 @@ function PostScreenViewContent({
       : { draftKey: store.draftKeyFor.postEdit({ postId: focusedPost.id }) }
   );
 
-  const { attachAssets, clearAttachments } = useAttachmentContext();
+  const { attachAssets } = useAttachmentContext();
 
   const handleGoBack = useCallback(() => {
     if (isEditingParent) {
-      clearAttachments();
       setEditingPost?.(undefined);
       if (channel.type !== 'notebook') {
         goBack?.();
@@ -359,7 +367,6 @@ function PostScreenViewContent({
     isEditingParent,
     setEditingPost,
     parentEditDraftCallbacks,
-    clearAttachments,
   ]);
 
   const { navigateToRef } = useChannelNavigation({
@@ -1038,6 +1045,7 @@ function SinglePostView({
     ]
   );
 
+  const { preparingEdit } = useAttachmentContext();
   const replyInput = canRenderReplyInput ? (
     <BareChatInput
       ref={replyDraftInputRef}
@@ -1121,7 +1129,10 @@ function SinglePostView({
       )}
 
       {/* Notebook editing handled here; gallery editing is at PostScreenView level */}
-      {parentPost && isEditingParent && channel.type === 'notebook' ? (
+      {parentPost &&
+      isEditingParent &&
+      !preparingEdit &&
+      channel.type === 'notebook' ? (
         <View
           position="absolute"
           top={0}
@@ -1313,7 +1324,18 @@ function CarouselPostWithAttachments({
 const CarouselPost = memo(CarouselPostWithAttachments);
 
 function PostWithAttachments(props: Parameters<typeof SinglePostView>[0]) {
-  const content = <PostContent {...props} />;
+  const content = (
+    <EditingAttachmentProvider
+      postId={
+        props.editingPost?.parentId &&
+        props.editingPost.id !== props.parentPost.id
+          ? props.editingPost.id
+          : undefined
+      }
+    >
+      <PostContent {...props} />
+    </EditingAttachmentProvider>
+  );
   return props.channel.type === 'gallery' ? (
     <ScopedAttachmentProvider id={props.parentPost.id}>
       {content}

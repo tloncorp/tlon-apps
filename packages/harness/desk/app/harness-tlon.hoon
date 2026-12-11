@@ -968,7 +968,7 @@
 ++  head
   |=  [wire=wire act=action:h]
   ^+  cor
-  (emit [%pass wire %agent [our.bowl %harness] %poke %harness-action !>(act)])
+  (emit [%pass wire %agent [our.bowl %harness] %poke %harness-action-1 !>(act)])
 ::
 ++  hand
   |=  [phase=term id=@uv act=action:hh]
@@ -4200,6 +4200,10 @@
 ::  The owner's setup request, read from its receipt, and the event as
 ::  admitted: a channel setup request counts as addressed to the bot.
 ::
+::    The app posts the request with empty text; before Sept 2026 it said
+::    "Let's get set up.". Empty text would be dropped as nothing to answer,
+::    so the admitted request carries that line, which the prompt replaces.
+::
 ++  introduce
   |=  event=incoming-event:v8:a
   ^-  [introduction=(unit [prompt=@t timezone=(unit @t)]) addressed=incoming-event:v8:a]
@@ -4209,12 +4213,17 @@
     =/  text=@t
       ?:  ?=(%dm-post -.event)  (story-to-text:story content.event)
       (text:input our.bowl content.event)
-    ?.  =('Let\'s get set up.' text)  ~
+    ?.  |(=('' text) =(setup-line text))  ~
     =/  found  (mole |.((onboarding-data:messenger event)))
     ?~(found ~ u.found)
   :-  introduction
-  ?.  &(?=(^ introduction) ?=(%post -.event))  event
-  event(mention &)
+  ?~  introduction  event
+  =/  line  ~[[%inline ~[setup-line]]]
+  ?:  ?=(%post -.event)  event(mention &, content line)
+  ?:  ?=(%dm-post -.event)  event(content line)
+  event
+::
+++  setup-line  'Let\'s get set up.'
 ::
 ++  admit-message
   |=  event=incoming-event:v8:a
@@ -5186,7 +5195,7 @@
   ::  with its Tlon place framing stored as a prompt suffix.
   =/  config=session-config:h
     =/  full  (json-config:hj [%o (~(put by p.defaults) 'key' [%s ''])])
-    [~ '' tools.full]
+    [~ | '' tools.full]
   =.  tools.config  (lane-tools u.lane tools.config)
   =.  lanes  (~(put by lanes) sid u.lane(tools tools.config))
   =/  place=@t
@@ -5557,7 +5566,7 @@
         /(scot %p our.bowl)/harness/(scot %da now.bowl)/run/[sid]/(scot %uv id)/noun
       ==
     ?~  base  engine
-    =/  payload  (payload:lens-codec u.base to.u.lane observation now.bowl)
+    =/  payload  (payload:lens-codec our.bowl u.base to.u.lane observation now.bowl)
     ::  A silent run, or a failure on a message the bot may leave
     ::  unanswered, has no publication to wait for.
     =/  final=?
