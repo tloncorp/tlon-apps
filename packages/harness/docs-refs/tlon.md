@@ -55,9 +55,8 @@ A turn of a Tlon conversation whose tools include Skills gets two things the
 head adds as it sends the request, saved nowhere: a paragraph after the
 conversation's instructions, before a scheduled run's line on staying quiet,
 and an entry for Tlon's product guide in the skills catalog. The paragraph
-says the bot runs in Tlon Messenger as its owner's agent, how to catch someone
-up, and to read the guide before answering about Tlon, Tlon Messenger, Urbit
-or the bot itself. It is `+tlon-paragraph` in `desk/lib/harness-provider.hoon`.
+says the bot runs in Sato as its owner's agent, how to catch someone up, and
+to read the guide before answering about Tlon, Sato, Urbit or the bot itself. It is `+tlon-paragraph` in `desk/lib/harness-provider.hoon`.
 Those are the owner's turns, those of a ship the owner granted skills to, and
 a schedule's run with skills. A guest's turn without skills, a subagent, a
 rehearsal, a peer conversation, the proactivity review and conversations

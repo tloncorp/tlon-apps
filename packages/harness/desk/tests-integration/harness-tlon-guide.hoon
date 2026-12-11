@@ -300,6 +300,6 @@
   ?>  ?=([* ~] sent)
   ;<  ~  bind:m  (ex-equal !>((kind i.sent)) !>('compaction'))
   =/  text  (en:json:html (body i.sent))
-  ;<  ~  bind:m  (ex-equal !>((has 'You run in Tlon Messenger' text)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>((has 'You run in Sato, made by Tlon' text)) !>(|))
   (ex-equal !>((has 'library of skills' text)) !>(|))
 --
