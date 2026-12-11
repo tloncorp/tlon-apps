@@ -17,6 +17,12 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     let onMenuSelect = EventDispatcher()
     /// The message menu a held row opens.
     let menu = MessageListMenu()
+    /// Holds the React view drawn after the last row (PostList's
+    /// listBottomComponent, such as a bot's thinking indicator).
+    private let footerContainer = UIView()
+    private weak var footerView: UIView?
+    private var footerHeight: CGFloat = 0
+    private var footerObservation: NSKeyValueObservation?
     let onLayoutReport = EventDispatcher()
 
     var theme = MessageListTheme() {
@@ -74,6 +80,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         collectionView.delegate = self
         // Taps go to a card's control when they land on one, else to the row.
         collectionView.allowsSelection = false
+        collectionView.addSubview(footerContainer)
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         collectionView.addGestureRecognizer(tap)
         menu.install(on: collectionView, tap: tap)
@@ -233,6 +240,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         applyInsets()
         layout.invalidateLayout()
         collectionView.layoutIfNeeded()
+        positionFooter()
         timings["layoutMs"] = (CACurrentMediaTime() - layoutStart) * 1000
 
         var shift: CGFloat?
@@ -259,7 +267,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         let insets = UIEdgeInsets(
             top: topInset,
             left: 0,
-            bottom: bottomInset + safeAreaInsets.bottom + keyboardLift,
+            bottom: footerHeight + bottomInset + safeAreaInsets.bottom + keyboardLift,
             right: 0
         )
         if collectionView.contentInset != insets {
@@ -351,6 +359,49 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             ? frame.midY - insets.top - visibleHeight / 2
             : frame.minY - insets.top
         return clamp(y)
+    }
+
+    // MARK: - Footer
+
+    // The footer arrives as this view's one React child. It is drawn after the
+    // last row, in the space the bottom inset keeps for it, so it scrolls with
+    // the rows and the end includes it.
+    override func mountChildComponentView(_ childComponentView: UIView, index _: Int) {
+        footerView = childComponentView
+        footerContainer.addSubview(childComponentView)
+        footerObservation = childComponentView.observe(\.bounds, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.footerSizeChanged() }
+        }
+        footerSizeChanged()
+    }
+
+    override func unmountChildComponentView(_ childComponentView: UIView, index _: Int) {
+        childComponentView.removeFromSuperview()
+        if footerView === childComponentView {
+            footerView = nil
+            footerObservation = nil
+        }
+        footerSizeChanged()
+    }
+
+    private func footerSizeChanged() {
+        let height = footerView?.bounds.height ?? 0
+        guard height != footerHeight else {
+            positionFooter()
+            return
+        }
+        update(reason: "footer") {
+            footerHeight = height
+        }
+    }
+
+    private func positionFooter() {
+        footerContainer.frame = CGRect(
+            x: 0,
+            y: layout.collectionViewContentSize.height,
+            width: collectionView.bounds.width,
+            height: footerHeight
+        )
     }
 
     // MARK: - Keyboard
