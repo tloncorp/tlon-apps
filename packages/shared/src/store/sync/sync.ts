@@ -98,13 +98,16 @@ let foregroundQueueSlot: { generation: number; queued: () => void } | undefined;
 // Give an already opening bot tab a short window before bulk work takes all
 // three queue workers. A slow page or a different starting tab must never
 // hold the rest of startup indefinitely.
-async function brieflyWaitForForegroundData(work: Promise<unknown>) {
+async function brieflyWaitForForegroundData(
+  work: Promise<unknown>,
+  timeoutMs = 500
+) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
       work,
       new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, 500);
+        timer = setTimeout(resolve, timeoutMs);
       }),
     ]);
   } finally {
@@ -3141,7 +3144,8 @@ export const syncStart = async (
             // open profile use the writer before the roster can hold it.
             beforeRosterWrites: () =>
               brieflyWaitForForegroundData(
-                Promise.resolve(syncContactsPromise).catch(() => {})
+                Promise.resolve(syncContactsPromise).catch(() => {}),
+                1000
               ),
           }
         );
@@ -3197,11 +3201,16 @@ export const syncStart = async (
         // if we don't have cached contacts, we need to load them with high priority
         const syncContactsPromise = didLoadCachedContacts
           ? () => Promise.resolve()
-          : syncContacts(highPrioritySyncCtx, queryCtx, yieldWriter, () =>
-              foregroundDm?.generation === startGeneration &&
-              !foregroundDm.signal.aborted
-                ? foregroundDm.channelId
-                : undefined
+          : syncContacts(
+              highPrioritySyncCtx,
+              queryCtx,
+              yieldWriter,
+              () =>
+                foregroundDm?.generation === startGeneration &&
+                !foregroundDm.signal.aborted
+                  ? foregroundDm.channelId
+                  : undefined,
+              firstSync
             );
 
         const trackStep = (function () {

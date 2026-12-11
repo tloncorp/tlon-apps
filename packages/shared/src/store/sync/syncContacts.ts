@@ -4,20 +4,28 @@ import * as db from '../../db';
 import { QueryCtx, batchEffects, withTransactionCtx } from '../../db/query';
 import * as LocalCache from '../cachedData';
 import { getClientGeneration } from '../session';
-import { SyncCtx, syncQueue } from '../syncQueue';
+import { SyncCtx, runWithSyncRetry, syncQueue } from '../syncQueue';
 import { logger } from './logger';
 
 export const syncContacts = async (
   ctx?: SyncCtx,
   queryCtx?: QueryCtx,
   yieldWriter?: boolean,
-  getForegroundContactId?: () => string | undefined
+  getForegroundContactId?: () => string | undefined,
+  freshLogin = false
 ) => {
   const generation = getClientGeneration();
   const openingContactId = getForegroundContactId?.();
-  const contacts = await syncQueue.add('contacts', ctx, () =>
-    api.getContacts()
-  );
+  // Changes, init and the open DM can occupy all three workers. On a fresh
+  // login fetch this same directory alongside them so the header can use it.
+  // Other starts keep their normal queue priority and retry policy.
+  const contacts =
+    freshLogin && openingContactId
+      ? await runWithSyncRetry(() => {
+          if (generation !== getClientGeneration()) return Promise.resolve([]);
+          return api.getContacts();
+        }, ctx?.retry)
+      : await syncQueue.add('contacts', ctx, () => api.getContacts());
   logger.log('got contacts from api', contacts.length, 'contacts');
 
   let remainingContacts = contacts;
@@ -52,6 +60,7 @@ export const syncContacts = async (
   }
 
   const writer = async () => {
+    if (generation !== getClientGeneration()) return;
     try {
       await db.insertContacts(remainingContacts, queryCtx);
       LocalCache.cacheContacts(contacts);

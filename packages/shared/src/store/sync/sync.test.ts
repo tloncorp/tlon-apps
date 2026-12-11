@@ -899,6 +899,60 @@ test.each(['mount', 'page committed'] as const)(
   }
 );
 
+test('a fresh open DM can load its avatar while all startup workers are busy', async () => {
+  const id = '~sampel-palnet';
+  const release = createDeferred<void>();
+  const busy = Array.from({ length: syncQueue.concurrency }, (_, i) =>
+    syncQueue.add('busy ' + i, undefined, () => release.promise)
+  );
+  const fetch = vi
+    .spyOn(api, 'getContacts')
+    .mockResolvedValue([
+      { id, peerAvatarImage: 'https://example.test/bot.png' },
+    ]);
+  try {
+    await Promise.resolve();
+    const foreground = syncContacts(undefined, undefined, true, () => id, true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await (
+      await foreground
+    )();
+    expect((await db.getContact({ id }))?.avatarImage).toBe(
+      'https://example.test/bot.png'
+    );
+    const returning = syncContacts(undefined, undefined, true, () => id);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    release.resolve();
+    await (
+      await returning
+    )();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    release.resolve();
+    await Promise.all(busy);
+    fetch.mockRestore();
+  }
+});
+
+test('drops an earlier login’s directory when its response arrives after logout', async () => {
+  const release = createDeferred<Awaited<ReturnType<typeof api.getContacts>>>();
+  const id = '~sampel-palnet';
+  const fetch = vi
+    .spyOn(api, 'getContacts')
+    .mockReturnValueOnce(release.promise);
+  try {
+    const read = syncContacts(undefined, undefined, true, () => id, true);
+    updateInitializedClient(false);
+    release.resolve([{ id, peerNickname: 'Previous login' }]);
+    await (
+      await read
+    )();
+    expect(await db.getContact({ id })).toBeNull();
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
 test('sync groups', async () => {
   setScryOutput(groupsData);
   await syncGroups();
