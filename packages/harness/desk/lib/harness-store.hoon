@@ -279,8 +279,14 @@
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
   =?  old  ?=(%6 -.old)  [%7 ~ +.old]
   =?  old  ?=(%7 -.old)  (state-7-to-8 old)
-  ?>  ?=(%8 -.old)
+  =?  old  ?=(%8 -.old)  (state-8-to-9 old)
+  ?>  ?=(%9 -.old)
   (migrate-memory-prefixes old)
+::  A log may hold a context reset. Every %8 value is a %9 value.
+++  state-8-to-9
+  |=  old=state-8
+  ^-  state-9
+  [%9 +.old]
 ::  A conversation's zero data retention leaves its model settings for its
 ::  own record. Each settings record is converted by itself, so a log keeps
 ::  the value it had at each point.

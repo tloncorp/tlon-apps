@@ -40,8 +40,10 @@
   =/  growth  (sub encoded (min encoded overhead))
   (add prompt.usage.u.measured (max completion.usage.u.measured growth))
 ::  Read one successful turn and its matching dispatch boundary. Checkpoint
-::  usage measures summary work, not the retained conversation. A different
-::  provider/model has its own tokenizer and cannot lend its count here.
+::  usage measures summary work, not the retained conversation, and a turn
+::  before a context reset measured context later requests do not carry. A
+::  different provider/model has its own tokenizer and cannot lend its count
+::  here.
 ::  A marked size failure lets the next admission replace measured items, so
 ::  like a checkpoint it ends the search until a newer turn is measured.
 ::
@@ -52,7 +54,7 @@
   |-  ^-  (unit [at=@ud usage=usage:h])
       ?~  log  ~
       =/  event  i.log
-      ?:  ?=(?(%checkpoint-completed %compaction-completed) -.event)  ~
+      ?:  ?=(?(%checkpoint-completed %compaction-completed %context-reset) -.event)  ~
       ?:  ?|  &(?=(%llm-failed -.event) (overflowed:hl err.event))
               &(?=(%compaction-failed -.event) (overflowed:hl err.event))
               &(?=(%halted -.event) (overflowed:hl reason.event))
@@ -68,7 +70,7 @@
   |-  ^-  (unit [at=@ud usage=usage:h])
       ?~  log  ~
       =/  event  i.log
-      ?:  ?=(?(%checkpoint-completed %compaction-completed) -.event)  ~
+      ?:  ?=(?(%checkpoint-completed %compaction-completed %context-reset) -.event)  ~
       =?  route  &(?=(%llm-routed -.event) =(req req.event))  `config.event
       ?:  &(?=(%llm-requested -.event) =(req req.event))
         ?~  route  ~

@@ -4979,7 +4979,8 @@
     ==
   (admit sid u.current event)
 ::  Shared human ingress. Commands produce an ordinary terminal assistant
-::  item and their own audit event. /compact alone admits a summary request.
+::  item and their own audit event. /compact alone admits a summary request,
+::  and /new alone records an event before its input.
 ::  A Tlon input's reference is read here, once, so the reference its turn
 ::  carries holds nothing posted or edited after its admission.
 ++  admit
@@ -5000,6 +5001,17 @@
     =/  refusal=event:h
       [%command-completed id.input.event name.u.parsed-command refused:command]
     =^  recorded  session  (record-all sid session ~[event refusal])
+    =^  driven  state  (drive-put sid session)
+    [(weld recorded driven) state]
+  ::  The reset is recorded ahead of the input, so the new context begins
+  ::  with this exchange and its reply stays the newest event.
+  ?:  =(`['new' ''] parsed-command)
+    =/  result  new-session:command
+    =/  events=(list event:h)
+      %+  weld  events.result
+      ^-  (list event:h)
+      ~[event [%command-completed id.input.event 'new' body.result]]
+    =^  recorded  session  (record-all sid session events)
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
   ?:  ?&  ?=(^ parsed-command)

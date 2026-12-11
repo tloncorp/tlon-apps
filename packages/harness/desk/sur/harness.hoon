@@ -216,6 +216,9 @@
       [%forked from=session-id at=@ud req=(unit @ud) calls=(set @t)]
       [%retried ~]
       [%halted reason=@t]
+      ::  /new: later requests carry no context from before it. Earlier
+      ::  events stay in the log, the transcript and the search corpus.
+      [%context-reset ~]
   ==
 ::  a session: the log is the state, newest event first
 ::
