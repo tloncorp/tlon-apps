@@ -4884,7 +4884,7 @@
   ?.  &(?=(^ provider) ?=(^ url))
     (acp-fail rpc '-32602' 'Expected provider and url')
   =/  credential=@t
-    ?:  (xai-route:auth u.url)  'xai-device'
+    ?:  &(=('xai' u.provider) (xai-route:auth u.url))  'xai-device'
     ?.  =('openai' u.provider)  u.provider
     ?:  (device-route:auth u.url)  'openai-device'
     'openai'

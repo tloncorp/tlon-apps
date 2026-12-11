@@ -583,6 +583,8 @@
       ['openai-device' 'https://models.example.com/v1/models']
       ['xai-device' 'https://api.x.ai/v1/models']
       ['anthropic' xai-url:auth]
+      ['anthropic' xai-models:auth]
+      ['openai' xai-models:auth]
   ==
 ::  Slot names with no catalog endpoint.
 ::
@@ -594,6 +596,7 @@
       ['openai-account' 'https://api.openai.com/v1/models']
       ['hosted-basic' 'https://openrouter.ai/api/v1/models']
       ['hosted-basic' xai-models:auth]
+      ['custom' xai-models:auth]
   ==
 ++  own-catalogs
   ^-  (list [@t @t [@t @t]])
