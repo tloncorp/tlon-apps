@@ -208,6 +208,7 @@ describe('static command lists', () => {
         '/help',
         '/status',
         '/model',
+        '/models',
         '/context',
         '/compact',
         '/new',

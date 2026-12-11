@@ -28,7 +28,7 @@ history. After a missing response, inspect saved state before retrying a write.
 ### Conversation commands
 
 Send commands as ordinary `session/prompt` text. Harness advertises `/help`,
-`/status`, `/model`, `/context`, `/compact`, `/new`, `/memory`, `/remember`, `/forget`, `/work`, and
+`/status`, `/model`, `/models`, `/context`, `/compact`, `/new`, `/memory`, `/remember`, `/forget`, `/work`, and
 `/stop` using ACP's `available_commands_update` on
 session creation, load, and resume. React, native `%send`, and all conversation
 hands use the same command interpreter; adapters do not implement command logic.
@@ -41,6 +41,8 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. |
 | `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the provider named is not OpenRouter. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
 | `/model default` | Use the default provider and model settings, including later changes to them. The conversation's zero data retention stays as it is. Refused while zero data retention is on and the default provider is not OpenRouter. |
+| `/models` | List the connected providers, marking the conversation's current one. `/model list` is the same. |
+| `/models <provider> [page\|all]` | List the provider's models as the `<provider>/<id>` strings `/model` takes, sorted by id, 20 per page (pages 1 to 1,000,000), or all of them in one reply. Refused while zero data retention is on and the provider named is not OpenRouter, as `/model` would refuse its models. The catalog is the one selecting the provider would use. Only conversation hands can deliver the list; an ACP prompt or the local UI gets a refusal and can use `harness/provider/models`. |
 | `/zdr` | Show whether the next request requires zero data retention and whose setting asks for it. |
 | `/zdr on` / `/zdr off` | Require zero data retention for this conversation, or stop requiring it. `/zdr on` is refused when the model the conversation would use next is not on OpenRouter; `/zdr off` is not. When the defaults or the conversation's source require it, `/zdr off` says that requests here still do. |
 | `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
@@ -114,7 +116,11 @@ escapes remain ordinary text. Each accepted command records its input and a
 `command-completed` audit event linked by input ID. Successful `/compact` instead
 records its acknowledgement in `checkpoint-completed`, following the frozen
 `lcm-planned` event. `/new` records a `context-reset` event before its input;
-the event has no transcript row. Replies appear in the shared transcript and ordinary
+the event has no transcript row. A hand's `/models <provider>` input records nothing and
+settles with no publication; when the catalog returns, its list or failure
+joins the hand's queue as a new input, recorded as the `/models` command and
+its `command-completed` reply once the conversation is idle. The
+conversation is not held while the catalog is fetched. Replies appear in the shared transcript and ordinary
 ACP/hand output. Summary usage is included in cumulative usage and separately
 reported as `compactionUsage`; failed summaries retain the prior context and do
 not automatically retry. See the [ACP slash-command protocol](https://agentclientprotocol.com/protocol/v1/slash-commands).

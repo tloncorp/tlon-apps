@@ -5943,14 +5943,19 @@
         (~(has by records.lens) input.publication)
     ==
     `(pointer:lens-codec our.bowl input.publication blob)
-  %-  emit:(observe-request hands publication attempt)
-  %:  publish:messenger
-    /publish/(scot %uv id)/(scot %ud attempt)
-    to.u.lane
-    body.publication
-    last-sent
-    blob
-  ==
+  =/  =wire  /publish/(scot %uv id)/(scot %ud attempt)
+  =.  cor  (observe-request hands publication attempt)
+  ::  A model list holds ids the provider chose. Parsed text could turn them
+  ::  into formatting, links, images or mentions, so its lines go literally.
+  ?:  (models-event:hd event:(~(got by observations.hands) input.publication))
+    =/  lines  (to-wain:format body.publication)
+    =/  content=story:v9:dv
+      :_  ~
+      :-  %inline
+      %+  join  `inline:v9:dv`[%break ~]
+      (turn lines |=(line=@t `inline:v9:dv`line))
+    (emit (publish-story:messenger wire to.u.lane content last-sent ~ blob))
+  (emit (publish:messenger wire to.u.lane body.publication last-sent blob))
 ++  observe-request
   |=  [hands=state:hh publication=publication:hh attempt=@ud]
   ^+  cor

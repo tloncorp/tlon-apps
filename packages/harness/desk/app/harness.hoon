@@ -394,6 +394,11 @@
           %harness-hand
         ?>  =(src.bowl our.bowl)
         =/  request  !<(request:hh vase)
+        ?:  (reserved:hd act.request)
+          :_  this
+          :~  :*  %give  %fact  ~[/hands/[id.request]]  %noun
+                  !>(`(each json @t)`[%| models-reserved:hc])
+          ==  ==
         =/  handled  (hand-call:hc act.request)
         :_  this(state new.handled)
         %+  snoc  cards.handled
@@ -893,6 +898,11 @@
         =/  req=@ud  (slav %ud i.t.wire)
         ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
         =^  cards  state  (handle-model-response:hc req client-response.sign)
+        [cards this]
+      ::
+          [%models %list @ @ @ @ @ ~]
+        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
+        =^  cards  state  (models-response:hc t.t.wire client-response.sign)
         [cards this]
       ::
           [%model-context @ @ ~]
@@ -3855,6 +3865,9 @@
           cards
         (acp-error-card:wire-codec connection.u.pending request-id.u.pending '-32603' message)
     ==
+  ?:  ?=([%models %list @ @ @ @ @ ~] wire)
+    =^  delivered  state  (deliver-models t.t.wire [%| message])
+    $(failed t.failed, cards (weld cards delivered))
   ?.  ?=([%llm @ @ @ ~] wire)  $(failed t.failed)
   =/  sid=session-id:h  i.t.wire
   =/  request-id  (slav %ud i.t.t.wire)
@@ -4097,6 +4110,7 @@
   =/  parsed  (mule |.((json-action:hd u.params)))
   ?.  ?=(%& -.parsed)
     (acp-fail rpc '-32602' 'Invalid hand action')
+  ?:  (reserved:hd p.parsed)  (acp-fail rpc '-32602' models-reserved)
   =/  out  (hand-call p.parsed)
   =/  response=card
     ?:  ?=(%& -.result.out)  (acp-result-card:wire-codec connection request-id p.result.out)
@@ -4793,7 +4807,12 @@
   =.  next-model-request  +(next-model-request)
   =.  model-requests
     (~(put by model-requests) request [connection request-id])
-  [~[(model-list-card request u.provider u.url)] state]
+  =/  credential=@t
+    ?:  (xai-route:auth u.url)  'xai-device'
+    ?.  =('openai' u.provider)  u.provider
+    ?:  (device-route:auth u.url)  'openai-device'
+    'openai'
+  [~[(model-list-card /models/(scot %ud request) credential u.url)] state]
 ::
 ++  acp-session-rename
   |=  rpc=acp-request
@@ -4991,6 +5010,9 @@
   =.  browser-images  (~(del by browser-images) sid)
   =.  references  (~(del by references) sid)
   =.  unseen  (~(del by unseen) sid)
+  =/  source  source.input.event
+  ?:  &(?=(%hand -.source) (models-event:hd event.source))
+    (admit-models sid session event)
   =?  messages.counts.proactivity  (owner-private sid input.event)
     +(messages.counts.proactivity)
   =/  parsed-command  (parse:command body.item.input.event)
@@ -5003,6 +5025,22 @@
     =^  recorded  session  (record-all sid session ~[event refusal])
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
+  =/  catalog=(unit catalog-request:command)
+    ?.  ?&  ?=(^ parsed-command)
+            =('models' name.u.parsed-command)
+            ?=(%hand -.source)
+        ==
+      ~
+    =/  request
+      %:  models-request:command
+        arg.u.parsed-command
+        (replay log.session)
+        defaults
+        (source-zdr sid log.session)
+        credential-saved
+      ==
+    ?.(?=(%& -.request) ~ `p.request)
+  ?^  catalog  (models-fetch sid session id.input.event u.catalog)
   ::  The reset is recorded ahead of the input, so the new context begins
   ::  with this exchange and its reply stays the newest event.
   ?:  =(`['new' ''] parsed-command)
@@ -5106,7 +5144,7 @@
         tools
         owner
         (source-zdr sid log.session)
-        |=(slot=@t !=('' (provider-key slot)))
+        credential-saved
       ==
     %+  snoc
       (weld events events.result)
@@ -5114,6 +5152,180 @@
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
+::  /models <provider> from a hand. The input settles with nothing recorded
+::  or published, and the conversation is not held for the fetch: the reply
+::  joins the hand's queue as its own input when the catalog returns. The
+::  wire carries the log's length, against which a later /stop is found.
+::
+++  models-fetch
+  |=  [sid=session-id:h session=session:h id=input-id:h request=catalog-request:command]
+  ^-  (quip card _state)
+  =/  url  (need (endpoint:model-context credential.request))
+  =/  =wire
+    :~  %models  %list  sid  (scot %uv id)  provider.request
+        (scot %ud page.request)  (scot %ud (lent log.session))
+    ==
+  =^  cards  state  (settle-silent sid)
+  [[(model-list-card wire credential.request url) cards] state]
+::
+++  models-response
+  |=  [=wire response=client-response:iris]
+  ^-  (quip card _state)
+  ?:  ?=(%progress -.response)  `state
+  ?>  ?=([@ @ @ @ @ ~] wire)
+  (deliver-models wire (models-outcome i.t.t.wire (slav %ud i.t.t.t.wire) response))
+::
+++  models-outcome
+  |=  [provider=@t page=@ud response=client-response:iris]
+  ^-  (each @t @t)
+  ?:  ?=(%cancel -.response)  [%| 'the request was cancelled']
+  ?>  ?=(%finished -.response)
+  =/  status  status-code.response-header.response
+  ?.  &((gte status 200) (lth status 300))  [%| (cat 3 'HTTP ' (crip (a-co:co status)))]
+  =/  invalid  'the response was not a model catalog'
+  ?~  full-file.response  [%| invalid]
+  ?:  (gth p.data.u.full-file.response 16.777.216)  [%| 'the response was too large']
+  =/  body  (de:json:html q.data.u.full-file.response)
+  ?~  body  [%| invalid]
+  =/  parsed  (mole |.((parse-model-list:hp u.body)))
+  ?~  parsed  [%| invalid]
+  =/  text
+    (models-reply:command provider page (turn u.parsed |=(model=model-info:hp id.model)))
+  ::  The queue refuses empty and oversized text alike, so say which here.
+  ?:  (gth (met 3 text) 65.536)  [%| 'the list is too long to post; use pages']
+  [%& text]
+::  Queue a catalog's reply, or its failure, as an input of the hand that
+::  heard the command, unless the command's record or conversation is gone
+::  or a /stop came after it.
+::
+++  deliver-models
+  |=  [=wire outcome=(each @t @t)]
+  ^-  (quip card _state)
+  ?>  ?=([@ @ @ @ @ ~] wire)
+  =/  sid=session-id:h  i.wire
+  =/  id  (slav %uv i.t.wire)
+  =/  provider  i.t.t.wire
+  =/  page  (slav %ud i.t.t.t.wire)
+  =/  length  (slav %ud i.t.t.t.t.wire)
+  =/  tell
+    |=  [name=@t data=(list [@t json])]
+    (tell:observe bowl sid %warn name [['provider' %s provider] data])
+  =/  observation  (~(get by observations.hands) id)
+  =/  session  (~(get by sessions) sid)
+  ?:  ?|  ?=(~ observation)
+          ?=(~ session)
+          (lth (lent log.u.session) length)
+      ==
+    [~[(tell 'harness.models.result-orphaned' ~)] state]
+  ?:  (models-stopped sid u.session length actor.u.observation)  `state
+  =/  failed=(list card)
+    ?:  ?=(%& -.outcome)  ~
+    ~[(tell 'harness.models.catalog-failed' ~[['reason' %s p.outcome]])]
+  =/  config  (~(get by bindings.hands) binding.u.observation)
+  ?~  config  [(snoc failed (tell 'harness.models.result-orphaned' ~)) state]
+  ::  A paused schedule or a speaker no longer allowed refuses it, as meant.
+  ?.  &(enabled.u.config (actor-allowed:hd actors.u.config actor.u.observation))
+    [failed state]
+  =/  text
+    ?:  ?=(%& -.outcome)  p.outcome
+    (models-failure:command provider p.outcome)
+  =/  event
+    (rap 3 models-prefix:hd (scot %uv id) '/' provider '/' (crip (a-co:co page)) ~)
+  =/  queued  (hand-call [%observe binding.u.observation event actor.u.observation text])
+  =.  state  new.queued
+  ?:  ?=(%& -.result.queued)  [(weld failed cards.queued) state]
+  :_  state
+  %+  snoc  (weld failed cards.queued)
+  (tell 'harness.models.result-refused' ~[['reason' %s p.result.queued]])
+::  Whether an eligible /stop came after the command: recorded in the log
+::  since it was admitted, or still waiting in the queue, which runs first
+::  in, first out per session among enabled bindings.
+::
+++  models-stopped
+  |=  [sid=session-id:h session=session:h length=@ud asker=@t]
+  ^-  ?
+  =/  newer  (scag (sub (lent log.session) length) log.session)
+  ?:  %+  lien  newer
+      |=  =event:h
+      ?.  ?=(%input-received -.event)  |
+      ?.  ?=(%user -.item.input.event)  |
+      ?.  (stopping:command body.item.input.event)  |
+      =/  source  source.input.event
+      ?+  -.source  |
+        ?(%acp %poke)  &
+        %hand  (stop-eligible hand.source actor.source asker)
+      ==
+    &
+  %+  lien  queue.hands
+  |=  queued=input-id:h
+  =/  observation  (~(get by observations.hands) queued)
+  ?~  observation  |
+  =/  config  (~(get by bindings.hands) binding.u.observation)
+  ?~  config  |
+  ?&  enabled.u.config
+      =(sid sid.u.config)
+      (stopping:command text.u.observation)
+      (stop-eligible hand.u.config actor.u.observation asker)
+  ==
+::  The owner's /stop on the Tlon hand; on another hand, the asker's own.
+::
+++  stop-eligible
+  |=  [hand=@t speaker=@t asker=@t]
+  ^-  ?
+  ?.  =('tlon' hand)  =(speaker asker)
+  =/  ship  (slaw %p speaker)
+  &(?=(^ ship) (is-owner u.ship))
+::  A model list leaving the hand's queue. It is recorded as the /models
+::  exchange it answers, unless its speaker may no longer use /models here:
+::  the fetch ran outside the ledger, so a change of owner or access during
+::  it would not have withheld it.
+::
+++  admit-models
+  |=  [sid=session-id:h session=session:h event=event:h]
+  ^-  (quip card _state)
+  ?>  ?=(%input-received -.event)
+  ?>  ?=(%hand -.source.input.event)
+  ?>  ?=(%user -.item.input.event)
+  ::  An entry whose event id does not parse as one Harness builds, such as
+  ::  one a hand queued before the prefix was reserved, is dropped like a list
+  ::  its speaker may not see.
+  =/  asked=(unit [provider=@t page=@ud])
+    =/  parts=(unit (list @t))
+      %+  rush  (rsh [3 (met 3 models-prefix:hd)] event.source.input.event)
+      (more fas (cook crip (plus ;~(less fas prn))))
+    ?~  parts  ~
+    ?.  =(3 (lent u.parts))  ~
+    ?:  =(~ (slaw %uv (snag 0 u.parts)))  ~
+    =/  provider  (snag 1 u.parts)
+    ?.  (lien listable:command |=(name=@t =(name provider)))  ~
+    =/  page  (rush (snag 2 u.parts) dem)
+    ?~  page  ~
+    `[provider u.page]
+  ?~  asked  (settle-silent sid)
+  ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
+  =/  command  (models-command:command provider.u.asked page.u.asked)
+  =/  events=(list event:h)
+    :~  [%input-received input.event(item [%user command])]
+        [%command-completed id.input.event 'models' body.item.input.event]
+    ==
+  =^  recorded  session  (record-all sid session events)
+  =^  driven  state  (drive-put sid session)
+  =/  delivered
+    %^  tell:observe  bowl  sid
+    :+  %info  'harness.models.delivered'
+    [['provider' %s provider.u.asked] ['page' %n (scot %ud page.u.asked)] ~]
+  [:(weld recorded driven ~[delivered]) state]
+++  models-reserved  'The models/ event prefix is reserved for Harness'
+::  End the hand's active input in .sid with nothing recorded or published.
+::
+++  settle-silent
+  |=  sid=session-id:h
+  ^-  (quip card _state)
+  =/  finished  (finish-silent-indexed:hd [hands hand-index] sid %completed)
+  =:  hands  db.finished
+      hand-index  index.finished
+    ==
+  (hand-pump sid)
 ::  Whether an input is the owner's own, in their private conversation:
 ::  their Tlon DM with this bot or one of its threads.
 ::
@@ -6655,6 +6867,8 @@
   =/  stored=@t  (key:auth provider-keys provider)
   ?:  !=('' stored)  stored
   ?:(=('openrouter' provider) api-key '')
+++  credential-saved
+  |=(slot=@t !=('' (provider-key slot)))
 ++  refresh-model-config
   |=  config=config:h
   ^-  (list card)
@@ -6719,25 +6933,20 @@
       $(remaining t.remaining, cards (weld cards recorded))
 ::
 ++  model-list-card
-  |=  [req=@ud provider=@t url=@t]
+  |=  [=wire credential=@t url=@t]
   ^-  card
-  =/  credential=@t
-    ?:  (xai-route:auth url)  'xai-device'
-    ?.  =('openai' provider)  provider
-    ?:  (device-route:auth url)  'openai-device'
-    'openai'
   =/  key  (provider-key credential)
   =/  headers=header-list:http  ~[['accept' 'application/json']]
-  =?  headers  |(=('anthropic' provider) =('anthropic-device' provider))
+  =?  headers  |(=('anthropic' credential) =('anthropic-device' credential))
     [['anthropic-version' '2023-06-01'] headers]
-  =?  headers  =('anthropic-device' provider)
+  =?  headers  =('anthropic-device' credential)
     [['anthropic-beta' 'oauth-2025-04-20'] headers]
   =?  headers  !=('' key)
-    [?:(=('anthropic' provider) ['x-api-key' key] ['authorization' (cat 3 'Bearer ' key)]) headers]
+    [?:(=('anthropic' credential) ['x-api-key' key] ['authorization' (cat 3 'Bearer ' key)]) headers]
   =/  account  (provider-key 'openai-account')
-  =?  headers  &(!=('' account) =('openai' provider) (device-route:auth url))
+  =?  headers  &(!=('' account) =('openai-device' credential) (device-route:auth url))
     [['chatgpt-account-id' account] headers]
-  :*  %pass  `wire`[%models (scot %ud req) ~]
+  :*  %pass  wire
       %arvo  %i  %request  [%'GET' url headers ~]  *outbound-config:iris
   ==
 ::

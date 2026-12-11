@@ -42,6 +42,22 @@
   |=  event=@t
   ^-  ?
   =(reaction-prefix (end [3 (met 3 reaction-prefix)] event))
+::  Harness queues a provider's model list, the reply to a /models command,
+::  under an event id that starts with .models-prefix. Hand ingress refuses
+::  actions that use it.
+::
+++  models-prefix  'models/'
+++  models-event
+  |=  event=@t
+  ^-  ?
+  =(models-prefix (end [3 (met 3 models-prefix)] event))
+++  reserved
+  |=  =action:hh
+  ^-  ?
+  ?+  -.action  |
+    %observe  (models-event event.action)
+    %notify  (models-event event.action)
+  ==
 ::  A Lens retry's event id starts with .lens-retry-prefix.
 ::
 ++  lens-retry-prefix  'lens-retry/'

@@ -210,6 +210,7 @@ describe('rankSlashCommands', () => {
         '/help',
         '/status',
         '/model',
+        '/models',
         '/context',
         '/compact',
         '/new',
