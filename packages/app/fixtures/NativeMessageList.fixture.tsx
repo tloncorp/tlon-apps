@@ -1,6 +1,6 @@
 import type * as db from '@tloncorp/shared/db';
 import { da, render } from '@urbit/aura';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -53,6 +53,37 @@ function seeded(seed: number) {
     value = (value * 9301 + 49297) % 233280;
     return value / 233280;
   };
+}
+
+// An image whose size the post doesn't give, so the list learns it only once
+// the image loads.
+function unsizedImageContent(seed: string) {
+  return JSON.stringify([
+    {
+      block: {
+        image: {
+          src: `https://picsum.photos/seed/${seed}/600/900`,
+          height: 0,
+          width: 0,
+        },
+      },
+    },
+  ]);
+}
+
+// A camera-sized photo, far larger than it is shown.
+function photoContent(seed: string) {
+  return JSON.stringify([
+    {
+      block: {
+        image: {
+          src: `https://picsum.photos/seed/${seed}/3000/2000`,
+          height: 2000,
+          width: 3000,
+        },
+      },
+    },
+  ]);
 }
 
 function contentFor(postNumber: number, grown = false) {
@@ -119,6 +150,8 @@ function range(first: number, last: number) {
 type Preset = {
   first: number;
   last: number;
+  /** The newest post, when the list opens before it. */
+  newest?: number;
   firstUnread?: number;
   linked?: number;
   pageDelayMs: number;
@@ -153,6 +186,24 @@ function numberOfPost(post: db.Post | undefined) {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+let probeResult: unknown = null;
+
+// The list's frame probe (MessageListProbe), started from the debugger.
+function nativeProbe() {
+  return (
+    globalThis as {
+      expo?: {
+        modules?: {
+          TlonMessageList?: {
+            startProbe(): Promise<void>;
+            stopProbe(): Promise<string>;
+          };
+        };
+      };
+    }
+  ).expo?.modules?.TlonMessageList;
+}
+
 function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
   const insets = useSafeAreaInsets();
   const mountedAt = useRef(performance.now());
@@ -166,12 +217,18 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
   const postsRef = useRef(posts);
   postsRef.current = posts;
   const [grown, setGrown] = useState<Set<string>>(() => new Set());
+  const [unsized, setUnsized] = useState<Map<string, string>>(() => new Map());
+  const [photos, setPhotos] = useState<Map<string, string>>(() => new Map());
   const [composerHeight, setComposerHeight] = useState(0);
+  const [composerExtra, setComposerExtra] = useState(0);
+  const [footerHeight, setFooterHeight] = useState(0);
   const [reports, setReports] = useState<NativeMessageListLayoutReport[]>([]);
   const [shifts, setShifts] = useState(0);
   const visibleRef = useRef<{ firstKey: string; lastKey: string } | null>(null);
   const loadingOlder = useRef(false);
-  const nextNumber = useRef(preset.last + 1);
+  const loadingNewer = useRef(false);
+  const newest = useRef(preset.newest ?? preset.last);
+  const nextNumber = useRef((preset.newest ?? preset.last) + 1);
 
   const firstUnreadId =
     preset.firstUnread != null ? makePost(preset.firstUnread).id : null;
@@ -212,10 +269,16 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
   );
   const shownPosts = useMemo(
     () =>
-      posts.map((post) =>
-        grown.has(post.id) ? { ...post, content: contentFor(0, true) } : post
-      ),
-    [posts, grown]
+      posts.map((post) => {
+        const seed = unsized.get(post.id);
+        if (seed) return { ...post, content: unsizedImageContent(seed) };
+        const photo = photos.get(post.id);
+        if (photo) return { ...post, content: photoContent(photo) };
+        return grown.has(post.id)
+          ? { ...post, content: contentFor(0, true) }
+          : post;
+      }),
+    [posts, grown, unsized, photos]
   );
   const rows = useMemo(() => {
     const start = performance.now();
@@ -263,6 +326,19 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
     }, preset.pageDelayMs);
   }, [preset.pageDelayMs]);
 
+  const loadNewer = useCallback(() => {
+    const last = numberOfPost(postsRef.current[postsRef.current.length - 1]);
+    if (loadingNewer.current || last >= newest.current) return;
+    loadingNewer.current = true;
+    setTimeout(() => {
+      loadingNewer.current = false;
+      setPosts((latest) => [
+        ...latest,
+        ...range(last + 1, Math.min(newest.current, last + PAGE_SIZE)),
+      ]);
+    }, preset.pageDelayMs);
+  }, [preset.pageDelayMs]);
+
   const append = useCallback((count: number, mine = false) => {
     const added: db.Post[] = [];
     for (let i = 0; i < count; i++) {
@@ -287,6 +363,88 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
       setGrown((set) => new Set(set).add(target.id));
     }
   }, []);
+
+  // Picks a post relative to the first one on screen: negative is above it.
+  const postNear = useCallback((delta: number) => {
+    const current = postsRef.current;
+    const index = current.findIndex(
+      (post) => post.id === visibleRef.current?.firstKey
+    );
+    return current[Math.min(current.length - 1, Math.max(0, index + delta))];
+  }, []);
+
+  // Driven from the debugger: globalThis.__nativeLab.
+  useEffect(() => {
+    const actions: Record<string, (...args: never[]) => void> = {
+      append: (count = 1, mine = false) => append(count, mine),
+      grow: (delta = -2) => {
+        const target = postNear(delta);
+        if (target) setGrown((set) => new Set(set).add(target.id));
+      },
+      unsizedImage: (delta = -2) => {
+        const target = postNear(delta);
+        if (target) {
+          setUnsized((map) =>
+            new Map(map).set(target.id, `${target.id}-${Date.now()}`)
+          );
+        }
+      },
+      // Turns every other loaded post into a large photo.
+      photos: () => {
+        const seed = Date.now();
+        setPhotos(
+          new Map(
+            postsRef.current
+              .filter((_, index) => index % 2 === 0)
+              .map((post, index) => [post.id, `big-${seed}-${index}`])
+          )
+        );
+      },
+      remove: (delta = -2) => {
+        const target = postNear(delta);
+        if (target) {
+          setPosts((current) => current.filter((p) => p.id !== target.id));
+        }
+      },
+      prepend: (count = PAGE_SIZE) => {
+        const oldest = numberOfPost(postsRef.current[0]);
+        setPosts((latest) => [...range(oldest - count, oldest - 1), ...latest]);
+      },
+      footer: (height: number) => setFooterHeight(height),
+      composer: (extra: number) => setComposerExtra(extra),
+      end: (animated = true) => listRef.current?.scrollToEnd(animated),
+      toKey: (delta: number, position: 'top' | 'center' = 'top') => {
+        const target = postNear(delta);
+        if (target)
+          void listRef.current?.scrollToKey(target.id, position, true);
+      },
+      // Watches the list for `ms` while the steps run; read with `result`.
+      probe: (ms: number, steps: [number, string, ...unknown[]][] = []) => {
+        const probe = nativeProbe();
+        probeResult = null;
+        void probe?.startProbe();
+        actions.script(steps as never);
+        setTimeout(() => {
+          void probe?.stopProbe().then((json: string) => {
+            probeResult = JSON.parse(json);
+          });
+        }, ms);
+      },
+      // [[ms, action, ...args], ...], each run that long after the call.
+      script: (steps: [number, string, ...unknown[]][]) => {
+        for (const [ms, name, ...args] of steps) {
+          setTimeout(
+            () => (actions[name] as (...a: unknown[]) => void)(...args),
+            ms
+          );
+        }
+      },
+    };
+    (globalThis as { __nativeLab?: unknown }).__nativeLab = {
+      ...actions,
+      result: () => probeResult,
+    };
+  }, [append, postNear]);
 
   const onLayoutReport = useCallback(
     (report: NativeMessageListLayoutReport) => {
@@ -378,8 +536,16 @@ function Lab({ preset, bench }: { preset: Preset; bench?: BenchOptions }) {
         avatars={avatars}
         initialAnchor={initialAnchor}
         topInset={topInset}
-        bottomInset={composerHeight}
+        bottomInset={composerHeight + composerExtra}
+        footer={
+          footerHeight > 0 ? (
+            <View
+              style={{ height: footerHeight, backgroundColor: '#E8E3DA' }}
+            />
+          ) : undefined
+        }
         onStartReached={loadOlder}
+        onEndReached={loadNewer}
         onVisibleRowsChange={(visible) => {
           visibleRef.current = visible;
         }}
@@ -586,9 +752,11 @@ export default {
   openOnLinkedPost: fixture({
     first: -80,
     last: -20,
+    newest: 0,
     linked: -50,
     pageDelayMs: 300,
   }),
+  longHistory: fixture({ first: -79, last: 0, pageDelayMs: 300 }),
   shortChat: fixture({ first: -2, last: 0, pageDelayMs: 300 }),
   slowOlderPages: fixture({ first: -9, last: 0, pageDelayMs: 1200 }),
   benchmark: <BenchmarkFixture />,
