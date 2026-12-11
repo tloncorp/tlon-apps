@@ -346,7 +346,7 @@ const Scroller = forwardRef(
 
     // Chats, DMs and threads can be drawn by the native message list instead.
     const [nativeMessageListEnabled] = useFeatureFlag('nativeMessageList');
-    // Not yet where the list has a header (a thread's parent post) or
+    // Not where the list has a header (a gallery or notebook post's page) or
     // content between posts (activity lines), which it does not draw.
     const usesNativeList =
       nativeMessageListEnabled &&
