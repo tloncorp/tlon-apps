@@ -212,6 +212,24 @@
       !(busy job ledger)
   ==
 ::
+++  retry-event
+  |=  previous=input-id:h
+  ^-  @t
+  (cat 3 'retry-' (scot %uv previous))
+::  A retry resumes the timer input but starts a new publication. Each
+::  retry receipt is keyed by the receipt it replaces, even after reload.
+++  run-input
+  |=  [job=schedule:c input=input-id:h db=state:hh]
+  ^-  ?
+  ?~  last.job  |
+  ?.  =(last.job (~(get by active.db) run-sid.job))  |
+  |-
+  ^-  ?
+  ?:  =(input u.last.job)  &
+  =/  next  (input-id:hd run-sid.job (retry-event input))
+  ?.  (~(has by observations.db) next)  |
+  $(input next)
+::
 ++  retry-session
   |=  [binding=@t session=session:h]
   ^-  ?

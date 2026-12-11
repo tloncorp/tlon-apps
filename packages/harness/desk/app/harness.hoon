@@ -1118,7 +1118,11 @@
   =/  source  (~(get by sessions) sid.job)
   ?~  source  |
   =/  cfg  config:(replay log.u.source)
-  =/  live  (granted-tools-as sid.job tools.cfg `actor.job |)
+  =/  live
+    %:  granted-tools-as
+      sid.job  tools.cfg  `actor.job  |
+      ?:(=('tlon' hand.job) `[binding.job destination.job actor.job] ~)
+    ==
   ::  Saved grants must remain available, except %cron, which a scheduled
   ::  run cannot hold, and the retired %code, which a conversation's saved
   ::  config can still list. Newly available tools do not widen a schedule's
@@ -1210,7 +1214,11 @@
     [[%| 'Scheduled and delegated work cannot create schedules'] ~ state]
   =/  source-view=view:h  (replay log.session)
   =/  config=session-config:h  own.source-view
-  =/  grants  (execution-tools-as sid.u.source tools.config `actor.action)
+  =/  grants
+    %:  granted-tools-as
+      sid.u.source  tools.config  `actor.action  &
+      ?:(=('tlon' hand.u.source) `[binding.action address.u.source actor.action] ~)
+    ==
   =/  parsed  (mule |.((create:schedule-lib action u.source grants now.bowl)))
   ?.  ?=(%& -.parsed)
     :*  :*  %|
@@ -1229,6 +1237,8 @@
   ::  from its source. Literal reminders have no model tools.
   =.  schedules  (~(put by schedules) id.action job)
   =.  tools.config  ?:(=(%reminder kind.job) ~ (scheduled-tools:ht grants))
+  =?  tools.config  &(=(%prompt kind.job) (mcp-granted:ht 'kernel-browser' grants))
+    (snoc tools.config [%mcp 'kernel-browser'])
   ::  The run follows its source's zero data retention through +source-zdr,
   ::  so it is not copied.
   =.  zdr.config  |
@@ -1313,7 +1323,7 @@
     ==
   ::  Reserve a fresh publication identity, but resume the existing request
   ::  history instead of admitting the prompt again or replaying tools.
-  =/  event  (cat 3 'retry-' (scot %uv input.action))
+  =/  event  (retry-event:schedule-lib input.action)
   =/  input  (input-id:hd run-sid.job event)
   =/  prior  (~(got by observations.hands) input.action)
   =/  admitted
@@ -2023,14 +2033,19 @@
   ?.  ?&  ?=(%hand -.source)
           =('tlon' hand.source)
           (live-hand-input sid source)
-          .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)
       ==
     |
+  (browser-owner-matches sid [binding.source address.source actor.source])
+::
+++  browser-owner-matches
+  |=  [sid=session-id:h identity=[binding=@t address=@t actor=@t]]
+  ^-  ?
+  ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
   =/  owner
     .^  (unit [binding=@t address=@t actor=@t])  %gx
       /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/browser-owner/[sid]/noun
     ==
-  =(`[binding.source address.source actor.source] owner)
+  =(`identity owner)
 ::
 ++  work-authority
   |=  [sid=session-id:h input=admitted-input:h]
@@ -2058,7 +2073,7 @@
   ?:  ?=(%hand -.source)
     ?:  owner  `[& [u.scope actor.source] u.scope]
     =/  granted  tools.config:(replay log.u.session)
-    ?.  (tool-granted:ht 'workspace' (granted-tools-as sid granted (session-speaker sid) |))  ~
+    ?.  (tool-granted:ht 'workspace' (granted-tools-as sid granted (session-speaker sid) | ~))  ~
     (workspace-authority sid)
   ?:  owner  `[& [u.scope (scot %p our.bowl)] u.scope]
   ~
@@ -6407,6 +6422,8 @@
       ?.  (call-granted:effects call tools.config.view)
         %-  complete
         =/  browser  (browser-call:effects call)
+        ?:  &((scheduled-browser:ht tools.config.view) |(?=(^ browser) (browser-entry-tool:ht name.call)))
+          'rejected: this scheduled task can browse. For sign-in or approval, ask the owner to complete it in the owner DM and rerun the task.'
         ?:  &(?=(^ browser) =('browser_session_handoff' name.u.browser) (browser-granted:ht tools.config.view))
           'Use browser_share with the current session_id to send the owner an Open browser card.'
         ?.  (review-session sid)  'rejected: tool is not granted for this session'
@@ -7473,6 +7490,43 @@
   =/  session  (~(get by sessions) sid.u.call)
   ?~  session  |
   (request-current:hl u.session generation call-id.u.call)
+++  browser-proxy-granted
+  |=  granted=(list tool-grant:h)
+  ^-  ?
+  =/  local  (id:local-mcp-lib our.bowl)
+  =/  proxy  (~(get by mcp-servers) local)
+  ?&  (mcp-granted:ht local granted)  ?=(^ proxy)
+      (aggregate:local-mcp-lib our.bowl local u.proxy)
+  ==
+::  The run has its own config and the ceiling saved from its source.
+::  Only the admitted timer input can acquire the owner's browser.
+++  schedule-run-tools
+  |=  [job=schedule:cr granted=(list tool-grant:h)]
+  ^-  (list tool-grant:h)
+  =*  sid  run-sid.job
+  =/  ceiling  (scheduled-tools:ht tools.job)
+  =/  direct  (mcp-granted:ht 'kernel-browser' granted)
+  =.  granted  (skim granted |=(g=tool-grant:h (lien ceiling |=(a=tool-grant:h =(a g)))))
+  ?.  =('tlon' hand.job)  granted
+  ::  Older desks stripped the direct route from the initial run config.
+  ::  Recover it only while the run still has its original tool settings.
+  =.  direct
+    ?&  (mcp-granted:ht 'kernel-browser' tools.job)
+        ?|  direct
+            %+  levy  log:(need-session sid)
+            |=  e=event:h
+            ?:(?=(%config-replaced -.e) =(ceiling tools.config.e) &)
+        ==
+    ==
+  ?.  |(direct (browser-proxy-granted granted))  granted
+  =/  input  (work-origin sid)
+  ?.  ?&  ?=(^ input)  (run-input:schedule-lib job id.u.input hands)
+          (browser-owner-matches sid.job [binding.job destination.job actor.job])
+      ==
+    granted
+  =?  granted  direct  (snoc granted [%mcp 'kernel-browser'])
+  (snoc granted %scheduled-browser)
+::
 ::  Resolve grants at execution time, including queued self-pokes. Persisted
 ::  configuration alone cannot establish current delegated or hand authority.
 ::
@@ -7485,20 +7539,22 @@
 ++  execution-tools-as
   |=  [sid=session-id:h granted=(list tool-grant:h) speaker=(unit @t)]
   ^-  (list tool-grant:h)
-  (granted-tools-as sid granted speaker &)
+  (granted-tools-as sid granted speaker & ~)
 ::  Without .trim, a Tlon conversation keeps the families
 ::  +tlon-conversation-tools leaves out. Schedule liveness and /work's
 ::  workspace grant read that list: a schedule keeps the tools it saved, and
 ::  /work answers to the conversation's grant.
 ::
 ++  granted-tools-as
-  |=  [sid=session-id:h granted=(list tool-grant:h) speaker=(unit @t) trim=?]
+  |=  $:  sid=session-id:h  granted=(list tool-grant:h)  speaker=(unit @t)
+          trim=?  origin=(unit [binding=@t address=@t actor=@t])
+      ==
   ^-  (list tool-grant:h)
   =/  depth=@ud  0
   |-
   ^-  (list tool-grant:h)
-  ::  Only the live owner-DM check below can add the native proxy capability.
-  =.  granted  (skip granted |=(g=tool-grant:h =(%browser g)))
+  ::  Browser capabilities are derived again for each call.
+  =.  granted  (skip granted |=(g=tool-grant:h ?=(?(%browser %scheduled-browser) g)))
   ?:  =(depth 8)  ~
   ::  The proactivity review reads; no saved configuration gives it more.
   ?:  (review-session sid)  review-tools:ht
@@ -7508,10 +7564,7 @@
   ?^  scheduled
     ?.  (schedule-live u.scheduled)  ~
     ?:  =(%reminder kind.u.scheduled)  ~
-    =/  ceiling  (scheduled-tools:ht tools.u.scheduled)
-    %+  skim  granted
-    |=  grant=tool-grant:h
-    (lien ceiling |=(allowed=tool-grant:h =(grant allowed)))
+    (schedule-run-tools u.scheduled granted)
   ::  Resolve the conversation's grants before adding privileged families.
   ::  Peer and social origins still impose their own limits.
   =/  administrator  (session-admin sid)
@@ -7543,6 +7596,7 @@
         sid  parent.u.parent
         granted  tools.config.parent-view
         depth  +(depth)
+        origin  ~
         speaker  (session-speaker parent.u.parent)
       ==
     =/  name  ?:(rehearsal.u.parent 'rehearse_skill' 'run_subagent')
@@ -7562,14 +7616,10 @@
     |=  grant=tool-grant:h
     (lien u.ceiling.authority |=(allowed=tool-grant:h =(grant allowed)))
   =/  direct  (mcp-granted:ht 'kernel-browser' granted)
-  =/  local  (id:local-mcp-lib our.bowl)
-  =/  proxy  (~(get by mcp-servers) local)
-  =/  aggregate
-    ?&  (mcp-granted:ht local granted)  ?=(^ proxy)
-        (aggregate:local-mcp-lib our.bowl local u.proxy)
-    ==
+  =/  aggregate  (browser-proxy-granted granted)
   =?  granted  |(direct aggregate)
-    ?.  (browser-authorized sid)  (without-browser:ht granted)
+    ?.  ?~(origin (browser-authorized sid) (browser-owner-matches sid u.origin))
+      (without-browser:ht granted)
     ?:(aggregate (snoc granted %browser) granted)
   ::  Administrative and scheduling tools require these live source checks,
   ::  regardless of the families named in the saved configuration.

@@ -5,6 +5,7 @@
 /+  *test-agent, schedule=harness-schedule, defaults=harness-defaults, hl=harness,
     tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe
 /=  head  /app/harness
+/=  hand  /tests-integration/harness-hand
 |%
 ++  t0  ~2026.9.9
 ++  job
@@ -863,6 +864,13 @@
       ==
     =/  found  (~(get by lanes) (snag 5 `(list @ta)`path))
     `!>(`hand-authority:adapter`?~(found [| ~] [& ceiling.u.found]))
+  ?:  ?=([%gx @ %harness-tlon @ %browser-owner @ %noun ~] path)
+    =/  found  (~(get by lanes) (snag 5 `(list @ta)`path))
+    ?.  ?&  ?=(^ found)  dm.u.found  =(~nec actor.u.found)
+            =(%source (snag 5 `(list @ta)`path))
+        ==
+      `!>(`(unit [@t @t @t])`~)
+    `!>(`(unit [@t @t @t])`[~ 'source-binding' owner-dm '~nec'])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)
     =/  found  (~(get by lanes) (snag 5 `(list @ta)`path))
     `!>(?~(found | &(=(~nec actor.u.found) dm.u.found)))
@@ -1610,6 +1618,105 @@
   ;<  live=[@tas @t]  bind:m  (after saved)
   ;<  revoked=[@tas @t]  bind:m  (after (skip saved |=(g=tool-grant:h =(%peers g))))
   (ex-equal !>([live -.revoked]) !>([[%active ''] %paused]))
+::  Settle the failed turn's publication before requesting a scheduler retry.
+::
+++  retry-browser-request
+  |=  sent=http-card:renew
+  =/  m  (mare ,http-card:renew)
+  ^-  form:m
+  ;<  *  bind:m  (do-arvo wire.sent [%iris %http-response %finished [401 ~] ~])
+  ;<  failed=current-state  bind:m  get-state
+  =/  j  (~(got by schedules.failed) 0v1)
+  =/  input  (need last.j)
+  =/  claim=request:hh  ['claim' [%claim hand.j input 'publisher']]
+  =/  delivered=request:hh  ['deliver' [%receipt hand.j input 'publisher' %delivered 'post']]
+  ;<  *  bind:m  (do-poke %harness-hand !>(claim))
+  ;<  *  bind:m  (do-poke %harness-hand !>(delivered))
+  ;<  cards=(list card)  bind:m  (do-poke %harness-cron !>(`request:c`['retry' [%retry 0v1 input]]))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests cards))) !>(1))
+  (pure:m (snag 0 (requests cards)))
+++  scheduled-browser-request
+  |=  [mode=?(%retry %follow-up) sent=http-card:renew run=@t]
+  =/  m  (mare ,http-card:renew)
+  ^-  form:m
+  ?:  =(%retry mode)
+    ;<  again=http-card:renew  bind:m  (retry-browser-request sent)
+    (retry-browser-request again)
+  ;<  *  bind:m  (do-arvo wire.sent (answer:hand 'First digest delivered.' ~))
+  ::  Same binding, same actor, different input from the timer's.
+  =/  follow=request:hh  ['follow' [%observe run 'manual-followup' '~nec' 'Check again']]
+  ;<  cards=(list card)  bind:m  (do-poke %harness-hand !>(follow))
+  ;<  ~  bind:m  (ex-equal !>((lent (requests cards))) !>(1))
+  (pure:m (snag 0 (requests cards)))
+::  Run a saved timer to the model, then ask the head to dispatch a browser
+::  call. The old desk omitted the direct server from the run's config.
+::
+++  ex-scheduled-browser
+  |=  mode=?(%legacy %narrowed %group %revoked %retry %follow-up)
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  address  ?:(=(%group mode) room owner-dm)
+  =/  server  ?:(=(%group mode) '~zod-mcp' 'kernel-browser')
+  =/  held=(list tool-grant:h)  ~[[%mcp server]]
+  =/  work  (tlon-job ~nec address)
+  =.  tools.work  held
+  =/  s  (routed (tlon-fixture ~nec address 'calculate' '{}' (my ~[[0v1 work]])))
+  =.  s  (with-tools s 'source' held)
+  =.  mcp-servers.s
+    %-  my
+    :~  ['kernel-browser' ['Kernel' 'https://kernel.test/mcp' ~ &]]
+        ['~zod-mcp' ['Aggregate' 'urbit://~zod/mcp-proxy' ~ &]]
+    ==
+  =/  run-tools=(list tool-grant:h)
+    ?:(=(%group mode) [%scheduled-browser held] ~)
+  =.  s  (with-tools s run-sid.work run-tools)
+  =?  sessions.s  =(%narrowed mode)
+    =/  run  (~(got by sessions.s) run-sid.work)
+    ::  A new job started with the direct route, then explicitly lost it.
+    =.  log.run  (snoc log.run [%config-replaced (pin:hl defaults.s(tools held))])
+    (~(put by sessions.s) run-sid.work run)
+  =/  lanes  (my ~[['source' (tlon-lane ~nec address ~)]])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
+  ;<  ~  bind:m  (set-scry-gate (tlon-scry lanes))
+  ;<  ~  bind:m  (wait ~d1)
+  ;<  ran=(list card)  bind:m  (reload s)
+  =/  request  (snag 0 (requests ran))
+  ;<  ~  bind:m  (ex-equal !>((offers (catalog ran) 'browser_share')) !>(|))
+  ::  Remove ownership after the model request, before its tool call arrives.
+  =?  lanes  =(%revoked mode)  (my ~[['source' (tlon-lane ~bus address ~)]])
+  ;<  ~  bind:m  (set-scry-gate (tlon-scry lanes))
+  ;<  active=http-card:renew  bind:m
+    ?.  ?=(?(%retry %follow-up) mode)  (pure:(mare ,http-card:renew) request)
+    (scheduled-browser-request mode request run-sid.work)
+  =/  name  ?:(=(%group mode) 'browser_browser_session_create' 'browser_session_create')
+  =/  args  (en:json:html (pairs:enjs:format ~[['server' %s server] ['name' %s name] ['arguments' %s '{}']]))
+  ;<  result=(list card)  bind:m
+    (do-arvo wire.active (answer:hand '' ~[['browse' 'call_mcp_tool' args]]))
+  ?:  ?=(?(%legacy %retry) mode)
+    %+  ex-equal
+      !>((lien result |=(=card ?=([%pass [%tool-2 *] %arvo %i %request *] card))))
+    !>(&)
+  ;<  final=current-state  bind:m  get-state
+  =/  log  log:(~(got by sessions.final) run-sid.work)
+  (ex-equal !>((tool-result:hand log)) !>('rejected: tool is not granted for this session'))
+++  test-a-schedule-saved-with-the-direct-browser-route-can-use-it-after-upgrade
+  %-  eval-mare
+  (ex-scheduled-browser %legacy)
+++  test-retrying-a-failed-scheduled-browser-turn-twice-still-dispatches-its-tool
+  %-  eval-mare
+  (ex-scheduled-browser %retry)
+++  test-a-follow-up-on-the-same-run-binding-cannot-borrow-the-schedules-browser
+  %-  eval-mare
+  (ex-scheduled-browser %follow-up)
+++  test-removing-the-direct-route-from-a-schedules-config-stops-browser-calls
+  %-  eval-mare
+  (ex-scheduled-browser %narrowed)
+++  test-an-owners-channel-schedule-cannot-grant-itself-the-browser
+  %-  eval-mare
+  (ex-scheduled-browser %group)
+++  test-an-owner-dm-schedule-losing-its-owner-before-dispatch-cannot-use-the-browser
+  %-  eval-mare
+  (ex-scheduled-browser %revoked)
 ::  .s with .sid's configuration replaced by its Defaults granting .tools.
 ::
 ++  with-tools
