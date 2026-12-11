@@ -106,7 +106,10 @@ turn's budget. Items added after that request reserve one token per encoded byte
 at least the reported completion usage. Current instructions, tools and memory are
 already in that report, so they aren't counted again. If they grow before the next
 request, only the budget's margin covers the difference, and a provider can reject a
-request that no longer fits. The count comes from the matching request's route,
+request that no longer fits. The estimate counts the Tlon paragraph and the
+product guide's catalog entry on the turns that carry them, as it counts the
+instructions; the identity, timezone and quiet lines the head adds as it sends
+a request are left to the margin. The count comes from the matching request's route,
 not cumulative session usage. A checkpoint or a different provider/model
 invalidates the measurement. Without a matching report, the codec uses rounded
 bytes/4, not exact tokenization. Summary requests use that encoding estimate for
@@ -229,6 +232,42 @@ compacting with no request in flight.
 invokes inference. It requires no tools and publishes success only after the
 checkpoint is accepted. Full source transcripts remain available. Full-log
 replay, history reads and request construction are not constant-cost.
+
+### Starting a new session
+
+`/new` starts a new session in the same conversation. It takes no argument;
+`/new` with anything after it gets `Usage: /new` and changes nothing. It is a
+change to the conversation, so it follows the rule `/compact` follows: in a
+Tlon DM or channel only the owner may use it, and other speakers get the
+refusal. In a channel it starts over the shared conversation, for everyone
+there. It waits for a running turn like any other command, calls no model, and
+replies `New session started.`
+
+The head records a `context-reset` event, then the `/new` input and its
+reply. The reset is not a checkpoint: it writes no summary and adds nothing to
+the LCM hierarchy. Replay clears the context from that point: the items, the
+summary, an unanswered failure or cancellation, and any planned compaction. So
+the next request carries the `/new` exchange and the new message, with no
+earlier message and no `Historical checkpoint`, and `/context` reports no
+checkpoint. A checkpoint result that arrives after the reset is dropped, as one
+for a cancelled compaction is. The reported usage that anchors the budget
+estimate ends at the reset, as it does at a checkpoint.
+
+`/new` keeps the conversation's settings: its model, zero data retention,
+memory on or off, tool grants and instructions, schedules made from it, and
+saved memory. Nothing is deleted. The transcript, ACP history and the search
+corpus keep the earlier messages, so `lcm_search`, `lcm_read` and
+`lcm_expand` still return them, and an LCM node made before the reset still
+expands though no request renders it. A fork copies the reset with the log; a
+fork at a point before it has the earlier context, as that point had.
+
+Recalled memory and a Tlon turn's reference (recent channel posts, a thread's
+parent and replies) are added to each request from outside the log, so a turn
+after `/new` still carries them.
+
+Limit. A connected runner's provider needs each request to begin with the one
+before it. No request after `/new` on such a route does, so the runner refuses
+every turn after it, and the conversation has to be replaced with a fresh one.
 
 ## Shared memory
 
@@ -601,6 +640,16 @@ per-tool call counts, filter/range-read usage, and latency. `--phase=1|2` (or
 `EVAL_PHASE`) switches between Phase 1 baseline and Phase 2 prompts; optional
 `EVAL_URL` and `EVAL_MODEL` / `EVAL_MODELS` (or `SMOKE_URL` and `SMOKE_MODEL`)
 select one or more evaluation models.
+
+`tests-js/interdependent-eval.mjs` is an opt-in MemoryArena-style multi-session
+evaluation (not run in CI) spanning 6 sequential fresh Harness sessions per domain
+(`bundled_kit`, `group_planning`, `progressive_triage`) against stateful local MCP
+environment tools, where later sessions depend on earlier sessions' actual decisions
+and accumulated constraints across causal depths `L0`–`L4`. It compares `log_only`
+(`/memory off`), `log_plus_memory`, and `log_plus_dreaming` on Task Success Rate (`SR`),
+Progress Score (`PS`), soft Progress Score (`sPS`), causal depth decay, tool calls, and latency;
+`--self-test` verifies the environments and metrics offline, and `--dry-run` drives
+a ship with a local deterministic completions server.
 
 Measure index construction separately from queries, recording workload,
 hardware, and runtime. See [development](development.md) for test safety.

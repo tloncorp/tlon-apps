@@ -6,6 +6,7 @@ import {
   useNavigation as useReactNavigation,
 } from '@react-navigation/native';
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
+import { getCurrentUserId, isBotUserIdForUser } from '@tloncorp/api/client';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
@@ -22,6 +23,7 @@ import {
   isPinnedTabHost,
   getActiveTopLevelDrawerRouteName,
   getActivityBackTargetName,
+  getDesktopBotChannelRoute,
   getDesktopChannelRoute,
   getDesktopGroupEntryRoute,
   getDesktopGroupInviteRoute,
@@ -197,6 +199,19 @@ function useResetToChannel() {
           }
         });
       } else {
+        if (
+          getActiveTopLevelDrawerRouteName(navigationRef.current) ===
+            'BotChat' &&
+          isBotUserIdForUser(channelId, getCurrentUserId())
+        ) {
+          reset([
+            getDesktopBotChannelRoute(
+              channelId,
+              options?.selectedPostId ?? undefined
+            ),
+          ]);
+          return;
+        }
         const tab = getTab(navigationRef.current, lastOpenTab);
         logger.log('resetToChannel', { tab, channelId, options });
         const channelRoute = getDesktopChannelRoute(
@@ -345,6 +360,15 @@ function useNavigateToChannel() {
           { pop: true }
         );
       } else {
+        if (
+          getActiveTopLevelDrawerRouteName(navigation) === 'BotChat' &&
+          isBotUserIdForUser(channel.id, getCurrentUserId())
+        ) {
+          navigation.navigate(
+            getDesktopBotChannelRoute(channel.id, selectedPostId)
+          );
+          return;
+        }
         const tab = getTab(navigation, lastOpenTab);
         const channelRoute = getDesktopChannelRoute(
           tab,
@@ -387,10 +411,16 @@ export function useNavigateToPost() {
       // Evaluate at press time (not hook-render time) against the live parent
       // navigator chain. The desktop Activity drawer is nested, so inspecting
       // only the locally-scoped state misses the top-level `Activity` route.
-      const currentScreenIsActivity =
-        getActiveTopLevelDrawerRouteName(navigation) === 'Activity';
+      const activeTopLevel = getActiveTopLevelDrawerRouteName(navigation);
+      const currentScreenIsActivity = activeTopLevel === 'Activity';
+      const foreignPostFromBotChat =
+        activeTopLevel === 'BotChat' &&
+        !isBotUserIdForUser(post.channelId, getCurrentUserId());
 
-      if (!usesRootStack && currentScreenIsActivity) {
+      if (
+        !usesRootStack &&
+        (currentScreenIsActivity || foreignPostFromBotChat)
+      ) {
         const tab = getTab(navigation, lastOpenTab);
         logger.log('navigateToPost', tab, postParams);
 
@@ -556,8 +586,12 @@ export function useRootNavigation() {
     return useCallback(
       (chat: { type: 'group' | 'channel'; id: string; groupId?: string }) => {
         // Native always mounts the root stack, whatever the width; only wide
-        // web has the drawer's tabs.
-        if (usesRootStack) {
+        // web has the drawer's tabs. BotChat's stack hosts ChatDetails
+        // directly so opening it from the bot DM keeps the sidebar shut.
+        if (
+          usesRootStack ||
+          getActiveTopLevelDrawerRouteName(navigationRef.current) === 'BotChat'
+        ) {
           navigationRef.current.navigate(
             'ChatDetails',
             {
@@ -583,7 +617,7 @@ export function useRootNavigation() {
           );
         }
       },
-      [usesRootStack]
+      [usesRootStack, lastOpenTab]
     );
   };
 
@@ -593,7 +627,10 @@ export function useRootNavigation() {
 
     return useCallback(
       (chat: { type: 'group' | 'channel'; id: string; groupId?: string }) => {
-        if (usesRootStack) {
+        if (
+          usesRootStack ||
+          getActiveTopLevelDrawerRouteName(navigationRef.current) === 'BotChat'
+        ) {
           navigationRef.current.navigate(
             'ChatVolume',
             {
@@ -619,7 +656,7 @@ export function useRootNavigation() {
           );
         }
       },
-      [usesRootStack]
+      [usesRootStack, lastOpenTab]
     );
   };
 

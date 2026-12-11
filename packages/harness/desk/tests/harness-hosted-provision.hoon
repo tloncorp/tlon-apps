@@ -68,6 +68,13 @@
       (expect-eq !>(selected) !>(config.pinned))
       (expect-eq !>(preset.rotated) !>(preset.pinned))
   ==
+++  test-included-fallback-uses-the-preset-after-a-personal-primary
+  =/  cfg  builtin-config:defaults
+  =.  url.cfg  device-url:auth
+  =.  fallbacks.cfg  ~[['openrouter' 'one'] ['openrouter' 'two'] ['anthropic' 'personal']]
+  =/  rotated  (reconcile:provision cfg ['current' ~] 'included' &)
+  =/  expected  cfg(fallbacks ~[['basic' 'default'] ['anthropic' 'personal']])
+  (expect-eq !>(expected) !>(rotated))
 ++  test-preset-rejects-a-personal-fallback
   =/  args
     %-  need

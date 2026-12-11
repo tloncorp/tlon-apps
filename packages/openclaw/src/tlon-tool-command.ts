@@ -9,6 +9,11 @@ import {
 } from './owner-tool-posts.js';
 import { RESERVED_ONBOARDING_BLOB_TYPES } from './onboarding-blob-types.js';
 import { sharedMap } from './shared-state.js';
+import {
+  MAIN_CHAT_DELETE_REJECTED_MESSAGE,
+  MAIN_CHAT_DELETE_UNVERIFIED_MESSAGE,
+  type MainChatCheckResult,
+} from './workspace-pin-tool.js';
 import { normalizeShip } from './targets.js';
 import {
   ALLOWED_TLON_COMMANDS as ALLOWED_TLON_SUBCOMMANDS,
@@ -543,7 +548,8 @@ export type BlockedTlonOperation = {
     | 'owner_workspace_unsupported'
     | 'runtime_settings_key'
     | 'reserved_automatic_provision'
-    | 'reserved_provider_configuration';
+    | 'reserved_provider_configuration'
+    | 'main_chat_delete';
   diaryNest?: string;
 };
 
@@ -1967,6 +1973,11 @@ export type TlonToolExecutorDeps = {
    * approval runs as the bot only.
    */
   rejectCredentialFlags?: boolean;
+  /** Whether a channel nest is its workspace's main chat (cannot be deleted). */
+  isMainChat?: (
+    nest: string,
+    opts?: { actAs: 'owner' | 'bot'; actingShip?: string }
+  ) => Promise<boolean | MainChatCheckResult>;
 };
 
 /**
@@ -2241,6 +2252,42 @@ export function createTlonToolExecutor(deps: TlonToolExecutorDeps) {
       }
       if (guarded) {
         return blockedResult(deps, guarded, subcommand);
+      }
+
+      if (
+        !isHelp &&
+        deps.isMainChat &&
+        command[0]?.toLowerCase() === 'channels' &&
+        command[1]?.toLowerCase() === 'delete'
+      ) {
+        const targetNest = command[2];
+        if (targetNest && !targetNest.startsWith('-')) {
+          const check = await deps.isMainChat(targetNest, {
+            actAs: identity.actAs,
+            actingShip:
+              identity.actAs === 'owner' ? identity.ship : deps.botShip,
+          });
+          if (check === true || check === 'main_chat') {
+            return blockedResult(
+              deps,
+              {
+                message: MAIN_CHAT_DELETE_REJECTED_MESSAGE,
+                reason: 'main_chat_delete',
+              },
+              subcommand
+            );
+          }
+          if (check === 'unverified') {
+            return blockedResult(
+              deps,
+              {
+                message: MAIN_CHAT_DELETE_UNVERIFIED_MESSAGE,
+                reason: 'main_chat_delete',
+              },
+              subcommand
+            );
+          }
+        }
       }
 
       // Owner-credentialed writes the monitor would see as the owner's own

@@ -35,6 +35,7 @@ import {
 import {
   getDesktopLinkingConfig,
   getMobileLinkingConfig,
+  isBasePath,
 } from '@tloncorp/app/navigation/linking';
 import { CombinedParamList } from '@tloncorp/app/navigation/types';
 import { useAppNavigationTheme } from '@tloncorp/app/navigation/useAppNavigationTheme';
@@ -152,7 +153,9 @@ const extractNestedRouteDesktop = (state: any) => {
 
   if (
     nestedRoute &&
-    (nestedRoute.name === 'Home' || nestedRoute.name === 'Messages')
+    (nestedRoute.name === 'BotChat' ||
+      nestedRoute.name === 'Home' ||
+      nestedRoute.name === 'Messages')
   ) {
     return nestedRoute.state?.routes[nestedRoute.state?.index || 0] || null;
   }
@@ -311,19 +314,18 @@ function AppRoutes() {
     ]
   );
 
-  const mobileLinkingConfig = useMemo(
-    () => getMobileLinkingConfig(import.meta.env.MODE),
-    []
-  );
+  const mobileLinkingConfig = useMemo(() => getMobileLinkingConfig(), []);
 
-  const desktopLinkingConfig = useMemo(
-    () => getDesktopLinkingConfig(import.meta.env.MODE),
-    []
-  );
+  const desktopLinkingConfig = useMemo(() => getDesktopLinkingConfig(), []);
 
-  const { onNavigationStateChange, initialStateRef } = useDeriveInitialNavState(
-    isMobile ? 'mobile' : 'desktop'
+  const { onNavigationStateChange, initialStateRef, hasSwitchedNavigator } =
+    useDeriveInitialNavState(isMobile ? 'mobile' : 'desktop');
+  // Only the bare app URL opens on the bot DM; a bookmarked route such as
+  // /Home keeps the destination it names.
+  const [openedAtBasePath] = useState(() =>
+    isBasePath(window.location.pathname)
   );
+  const allowInitialBotClaim = openedAtBasePath && !hasSwitchedNavigator;
 
   const navigationLogging = useNavigationLogging();
 
@@ -374,7 +376,10 @@ function AppRoutes() {
         >
           <ForwardPostSheetProvider>
             <MobileBrowserNotifications />
-            <BasePathNavigator isMobile={true} />
+            <BasePathNavigator
+              isMobile={true}
+              allowInitialBotClaim={allowInitialBotClaim}
+            />
           </ForwardPostSheetProvider>
         </NavigationContainer>
       ) : (
@@ -395,7 +400,10 @@ function AppRoutes() {
           navigationInChildEnabled
         >
           <ForwardPostSheetProvider>
-            <BasePathNavigator isMobile={false} />
+            <BasePathNavigator
+              isMobile={false}
+              allowInitialBotClaim={allowInitialBotClaim}
+            />
           </ForwardPostSheetProvider>
         </NavigationContainer>
       )}
@@ -889,6 +897,12 @@ const flipNavigator = (navigatorType: 'mobile' | 'desktop') =>
  * unified router.
  */
 function useDeriveInitialNavState(navigatorType: 'mobile' | 'desktop') {
+  const [hasSwitchedNavigator, setHasSwitchedNavigator] = useState(false);
+  const [lastNavigatorType, setLastNavigatorType] = useState(navigatorType);
+  if (lastNavigatorType !== navigatorType) {
+    setLastNavigatorType(navigatorType);
+    setHasSwitchedNavigator(true);
+  }
   const initialStateRef = useRef<
     Partial<
       Record<
@@ -922,5 +936,6 @@ function useDeriveInitialNavState(navigatorType: 'mobile' | 'desktop') {
   return {
     onNavigationStateChange,
     initialStateRef,
+    hasSwitchedNavigator,
   };
 }

@@ -25,6 +25,11 @@
       answer=@t
   ==
 ++  prefix  'workspace-plan-'
+::  +delete-prefix: the surface of the card that asks whether to delete a
+::  group (harness-tlon-owner-confirm, which builds on this library). Named
+::  here so +answer can leave that card out.
+::
+++  delete-prefix  'group-delete-'
 ++  names
   ^-  (list @t)
   ~['tlon_workspace_plan' 'tlon_workspace_create' 'tlon_workspace_link']
@@ -288,9 +293,33 @@
 ++  tap
   |=  blob=(unit @t)
   ^-  (unit [id=@t create=?])
+  =/  found  (pick blob prefix)
+  ?~  found  ~
+  ?:  =('create' component.u.found)  `[surface.u.found &]
+  ?:  =('edit' component.u.found)  `[surface.u.found |]
+  ~
+::  +pick: the component the app's one selection receipt in .blob names,
+::  on a surface whose id starts with .start
+::
+++  pick
+  |=  [blob=(unit @t) start=@t]
+  ^-  (unit [surface=@t component=@t])
   ?~  blob  ~
   ?:  (gth (met 3 u.blob) 8.192)  ~
-  =/  found  (mole |.((murn (entries u.blob) selection)))
+  =/  found
+    %-  mole
+    |.
+    %+  murn  (entries u.blob)
+    |=  entry=json
+    ^-  (unit [surface=@t component=@t])
+    ?.  ?=(%o -.entry)  ~
+    ?.  =(`[%s 'tlon-a2ui-selection'] (~(get by p.entry) 'type'))  ~
+    =/  surface  (~(get by p.entry) 'surfaceId')
+    =/  component  (~(get by p.entry) 'componentId')
+    ?.  &(?=([~ %s *] surface) ?=([~ %s *] component))  ~
+    ?.  =(start (end [3 (met 3 start)] p.u.surface))  ~
+    ?:  (gth (met 3 p.u.surface) 64)  ~
+    `[p.u.surface p.u.component]
   ?.  ?=([~ [* ~]] found)  ~
   `i.u.found
 ::
@@ -301,19 +330,6 @@
   ?>  ?=(%a -.parsed)
   p.parsed
 ::
-++  selection
-  |=  entry=json
-  ^-  (unit [id=@t create=?])
-  ?.  ?=(%o -.entry)  ~
-  ?.  =(`[%s 'tlon-a2ui-selection'] (~(get by p.entry) 'type'))  ~
-  =/  surface  (~(get by p.entry) 'surfaceId')
-  =/  component  (~(get by p.entry) 'componentId')
-  ?.  &(?=([~ %s *] surface) ?=([~ %s *] component))  ~
-  ?.  =(prefix (end [3 (met 3 prefix)] p.u.surface))  ~
-  ?:  (gth (met 3 p.u.surface) 64)  ~
-  ?:  =('create' p.u.component)  `[p.u.surface &]
-  ?:  =('edit' p.u.component)  `[p.u.surface |]
-  ~
 ::  +card: the workspace card a bot post carries, read back from its blob
 ::
 ++  card
@@ -322,30 +338,8 @@
   ?~  blob  ~
   %-  mole
   |.
-  =/  entry
-    %+  skip  (entries u.blob)
-    |=(e=json !=(`[%s 'a2ui'] ?>(?=(%o -.e) (~(get by p.e) 'type'))))
-  ?>  ?=([* ~] entry)
-  ?>  ?=(%o -.i.entry)
-  =/  messages  (~(got by p.i.entry) 'messages')
-  ?>  ?=([%a * * ~] messages)
-  =/  update  i.t.p.messages
-  ?>  ?=(%o -.update)
-  =/  body  (~(got by p.update) 'updateComponents')
-  ?>  ?=(%o -.body)
-  =/  id  (~(got by p.body) 'surfaceId')
-  ?>  ?=(%s -.id)
-  ?>  =(prefix (end [3 (met 3 prefix)] p.id))
-  =/  components  (~(got by p.body) 'components')
-  ?>  ?=(%a -.components)
-  =/  by-id
-    %-  malt
-    %+  turn  p.components
-    |=  c=json
-    ?>  ?=(%o -.c)
-    =/  key  (~(got by p.c) 'id')
-    ?>  ?=(%s -.key)
-    [p.key p.c]
+  =/  [id=@t by-id=(map @t (map @t json))]  (drawn u.blob)
+  ?>  =(prefix (end [3 (met 3 prefix)] id))
   =/  field
     |=  [key=@t name=@t]
     ^-  @t
@@ -366,10 +360,39 @@
     :-  [kind (field key 'text') (field (cat 3 key '-purpose') 'text')]
     $(index +(index))
   ?>  ?=(^ channels)
-  :-  p.id
+  :-  id
   :^  (field 'title' 'text')  (field 'description' 'text')  channels
   ?.  (~(has by by-id) 'task')  ~
   `[(field 'task' 'text') (field 'task-description' 'text')]
+::  +drawn: the one surface an a2ui blob draws: its id and its components
+::  by id. Crashes on any other blob.
+::
+++  drawn
+  |=  blob=@t
+  ^-  [id=@t parts=(map @t (map @t json))]
+  =/  entry
+    %+  skip  (entries blob)
+    |=(e=json !=(`[%s 'a2ui'] ?>(?=(%o -.e) (~(get by p.e) 'type'))))
+  ?>  ?=([* ~] entry)
+  ?>  ?=(%o -.i.entry)
+  =/  messages  (~(got by p.i.entry) 'messages')
+  ?>  ?=([%a * * ~] messages)
+  =/  update  i.t.p.messages
+  ?>  ?=(%o -.update)
+  =/  body  (~(got by p.update) 'updateComponents')
+  ?>  ?=(%o -.body)
+  =/  id  (~(got by p.body) 'surfaceId')
+  ?>  ?=(%s -.id)
+  =/  components  (~(got by p.body) 'components')
+  ?>  ?=(%a -.components)
+  :-  p.id
+  %-  malt
+  %+  turn  p.components
+  |=  c=json
+  ?>  ?=(%o -.c)
+  =/  key  (~(got by p.c) 'id')
+  ?>  ?=(%s -.key)
+  [p.key p.c]
 ::  +marker: the blob that marks a post as one Create made, by key
 ::
 ++  marker
@@ -473,12 +496,20 @@
       $(after t.after)
     [i.after $(after t.after)]
   ::  A reply can carry a blob (a Context Lens pointer, a work card); only
-  ::  the cards and markers this library writes are not answers.
+  ::  the cards and markers this library writes, and a delete card, whose
+  ::  text is its fallback line, are not answers.
   =/  said
     %+  murn  until
     |=  =post
     ?.  =(our author.post)  ~
-    ?:  |(?=(^ (card blob.post)) ?=(^ (settled blob.post)))  ~
+    ?:  ?|  ?=(^ (card blob.post))
+            ?=(^ (settled blob.post))
+            ?&  ?=(^ blob.post)
+                =/  id  (mole |.(id:(drawn u.blob.post)))
+                &(?=(^ id) =(delete-prefix (end [3 (met 3 delete-prefix)] u.id)))
+            ==
+        ==
+      ~
     `text.post
   %+  roll  said
   |=([line=@t out=@t] ?:(=('' out) line (rap 3 out '\0a\0a' line ~)))
@@ -640,18 +671,18 @@
       :~  'Approved: the owner tapped Create on "'
           title.plan
           '". Make it now, exactly as the card listed, and nothing else:\0a'
-          '1. Check the MCP servers listed in your context, or run list_mcp_servers when none are listed. If a server acts on your owner\'s account, call its create_group with title "'
+          '1. Call the tlon tool\'s create_group with title "'
           title.plan
-          '" and description "'
+          '", description "'
           description.plan
-          '", so the workspace is on their ship. Only when no such server is granted, use the tlon tool\'s create_group with owner '
+          '" and account "owner", so the workspace is on your owner\'s ship with you as an admin. If the result starts with "rejected:", your owner\'s ship refused: stop, make nothing by any other route and tell your owner. Only if it starts with "unavailable:", check the MCP servers listed in your context, or run list_mcp_servers when none are listed: if a server acts on your owner\'s account, call its create_group with that title and description, and only when no such server is granted call the tlon tool\'s create_group without account and with owner '
           (scot %p owner)
           '.\0a2. Its first channel is the chat "'
           title.i.channels.plan
-          '". A group that server made already has one chat; leave it, it is renamed for you. A group the tlon tool made has none, so create that chat first.'
+          '". A group an MCP server made already has one chat; leave it, it is renamed for you. A group the tlon tool made has none, so create that chat first, with create_channel and, when the group was made with account "owner", account "owner".'
       ==
       ?~  rest  ~
-      :-  ' Then create these with the same server\'s create_channel (or the tlon tool\'s), in this order:'
+      :-  ' Then create these in this order, the way the group was made: with the tlon tool\'s create_channel and account "owner" (a kind notes row takes create_notebook with account "owner", the group and that title instead), with the same server\'s create_channel, or with the tlon tool\'s create_channel alone:'
       rest
       :~  '\0a3. Call tlon_workspace_create again with proposal_id "'
           id

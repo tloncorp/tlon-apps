@@ -348,6 +348,71 @@ describe('placeholder workspace titles', () => {
       runtime.handleBeforePromptBuild({ sessionKey })?.appendSystemContext
     ).not.toContain('placeholder');
   });
+
+  it('includes workspace rules and updates pins and admin role live', () => {
+    const runtime = createGroupContextRuntime({ botShip: '~zod' });
+    runtime.applySnapshot(
+      new Map([
+        [
+          flag,
+          {
+            title: 'Book Club',
+            blob: JSON.stringify({
+              version: 2,
+              mainChat: general,
+              pins: ['notes/~host/reading'],
+            }),
+            botIsAdmin: false,
+            botJoined: true,
+            roles: { botSects: [], bloc: ['admin'] },
+            channels: parseGroupChannels({
+              [general]: { meta: { title: 'General' }, readers: [], added: 10 },
+              'notes/~host/reading': {
+                meta: { title: 'Reading' },
+                readers: [],
+                added: 20,
+              },
+              'chat/~host/mods': {
+                meta: { title: 'Mods' },
+                readers: ['admin'],
+                added: 5,
+              },
+            }),
+          },
+        ],
+      ]),
+      runtime.beginSnapshot()
+    );
+
+    const before = runtime.handleBeforePromptBuild({
+      sessionKey,
+    })?.prependContext;
+    expect(before).toContain('Workspace rules');
+    expect(before).toContain('Main chat: "General" (chat/~host/general)');
+    expect(before).toContain(
+      'Pinned to the main chat: "Reading" (notes/~host/reading)'
+    );
+    expect(before).toContain('You are not an admin here');
+    expect(before).not.toContain('Mods');
+    expect(runtime.isMainChat(general)).toBe(true);
+    expect(runtime.isMainChat('notes/~host/reading')).toBe(false);
+
+    runtime.handleGroupsUiRoleFact({
+      flag,
+      kind: 'bot-sects-add',
+      sects: ['admin'],
+    });
+    runtime.handleGroupsBlobEvent({
+      flag,
+      'r-group': { blob: JSON.stringify({ version: 2, mainChat: general }) },
+    });
+
+    const after = runtime.handleBeforePromptBuild({
+      sessionKey,
+    })?.prependContext;
+    expect(after).toContain('You are an admin here');
+    expect(after).toContain('Pinned to the main chat: none');
+  });
 });
 
 describe('group context publication', () => {

@@ -111,6 +111,8 @@
             =('lcm_expand' name.event)
             =('lcm_conversations' name.event)
             =('lcm_schema' name.event)
+            =('list_mcp_servers' name.event)
+            =('list_mcp_tools' name.event)
         ==
       ~
     `[source 'tool' (clip:text (rap 3 name.event ': ' (clip:text body.event 700) ~) 768)]
@@ -341,7 +343,7 @@
   ?.  &((enabled:memory db sid.job.pending) =(barrier.pending barrier.db))
     [%| 'Capture is no longer enabled for this source.']
   ?:  (gth (met 3 body) 8.192)  [%| 'Capture output exceeds its limit.']
-  =/  parsed  (de:json:html body)
+  =/  parsed  (de:json:html (crip (unfence (trim-blank (trip body)))))
   ?.  ?=([~ %a *] parsed)  [%| 'Capture must return a JSON array.']
   ?:  (gth (lent p.u.parsed) 3)  [%| 'Capture returned too many memories.']
   =/  remaining  p.u.parsed

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 
 import * as helpers from './helpers';
+import shipManifest from './shipManifest.json';
 import { test } from './test-fixtures';
 
 // Tests that scroll position is preserved when navigating away from and back to a channel.
@@ -153,4 +154,56 @@ test.describe('Scroll position preservation', () => {
       'Scroll should remain stable'
     ).not.toBeInViewport({ timeout: 1000 });
   });
+});
+
+// A member's local cache can hold only a channel's newest post. The list then
+// opens with a short first page, sitting inside both its top and bottom load
+// thresholds, and has to keep loading history from the top.
+test('a member opening a channel in a fresh session can scroll back to its first message', async ({
+  zodSetup,
+  tenSetup,
+}) => {
+  test.setTimeout(180_000);
+  const zodPage = zodSetup.page;
+  const tenPage = tenSetup.page;
+  await tenPage.setViewportSize({ width: 1280, height: 800 });
+
+  await helpers.createGroup(zodPage);
+  await helpers.inviteMembersToGroup(zodPage, ['ten']);
+  await helpers.acceptGroupInvite(tenPage, '~ten, ~zod');
+  await helpers.navigateToGroupByTestId(zodPage);
+
+  const input = zodPage.getByTestId('MessageInput');
+  for (let i = 0; i < 45; i++) {
+    await input.fill(`HistoryBackfill-${i.toString().padStart(2, '0')}`);
+    await input.press('Enter');
+    await expect(input).toHaveValue('');
+  }
+  await expect(
+    tenPage.getByText('HistoryBackfill-44', { exact: true })
+  ).toBeVisible({ timeout: 20000 });
+
+  // A fresh browser session starts from an empty local cache.
+  const url = tenPage.url();
+  const freshContext = await tenSetup.context.browser()!.newContext({
+    storageState: shipManifest['~ten'].authFile,
+    viewport: { width: 1280, height: 800 },
+  });
+  try {
+    await freshContext.addInitScript(() => {
+      (globalThis as any).TLON_IS_E2E = true;
+    });
+    const freshPage = await freshContext.newPage();
+    await freshPage.goto(url);
+    const newest = freshPage.getByText('HistoryBackfill-44', { exact: true });
+    await expect(newest).toBeVisible({ timeout: 20000 });
+    await newest.hover();
+    const oldest = freshPage.getByText('HistoryBackfill-00', { exact: true });
+    await expect(async () => {
+      await freshPage.mouse.wheel(0, -2000);
+      await expect(oldest).toBeInViewport({ timeout: 1000 });
+    }).toPass({ timeout: 20000 });
+  } finally {
+    await freshContext.close();
+  }
 });

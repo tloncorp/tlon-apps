@@ -10,7 +10,6 @@ import {
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { useCanUpload } from '@tloncorp/shared/store';
 import React, {
   useCallback,
   useEffect,
@@ -19,6 +18,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { isWeb } from 'tamagui';
 
 import { useChannelNavigation } from '../../hooks/useChannelNavigation';
 import { useChannelProject } from '../../hooks/useChannelProject';
@@ -36,17 +36,17 @@ import {
   useScheduledTasksEntry,
 } from '../automations/useScheduledTasksEntry';
 import {
-  AttachmentProvider,
   Channel,
   ChatOptionsProvider,
   InviteUsersSheet,
   useIsWindowNarrow,
 } from '../../ui';
-import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
 import {
-  ProjectPanelSwipeArea,
-  resetProjectPanelDrag,
-} from '../../ui/components/ProjectPanel';
+  EditingAttachmentProvider,
+  ScopedAttachmentProvider,
+} from '../../ui/contexts/attachment';
+import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
+import { ProjectPanelSwipeArea } from '../../ui/components/ProjectPanel';
 import { postCursorFor } from './channelCursor';
 import { shouldAutoLoadOlderPosts } from './channelPagination';
 import {
@@ -78,6 +78,7 @@ type Props = {
     | 'PinnedTab3'
   >;
   navigation: NativeStackNavigationProp<RootStackParamList, 'Channel'>;
+  contentMaxWidth?: number;
 };
 
 export default function ChannelScreen(props: Props) {
@@ -632,6 +633,7 @@ export default function ChannelScreen(props: Props) {
 
       if (post.deliveryStatus === 'failed') {
         await store.retrySendPost({
+          isWeb,
           channel,
           post,
         });
@@ -680,10 +682,6 @@ export default function ChannelScreen(props: Props) {
       });
     }
   }, [currentChannelId, groupId, navigation]);
-  const handlePressProjectPanel = useCallback(() => {
-    resetProjectPanelDrag();
-    openProjectPanel();
-  }, [openProjectPanel]);
   const handlePressProjectPin = useCallback(
     (pinned: db.Channel) => {
       if (isTabRoot) {
@@ -727,7 +725,7 @@ export default function ChannelScreen(props: Props) {
     group,
     onPressAddChannel: handleAddProjectChannel,
     // Wide web lists a workspace's channels in its sidebar.
-    onPressPanel: usesRootStack ? handlePressProjectPanel : undefined,
+    onPressPanel: usesRootStack ? openProjectPanel : undefined,
     onPressPin: handlePressProjectPin,
   });
   const isProjectMainChat = project?.isMainChat ?? false;
@@ -795,8 +793,6 @@ export default function ChannelScreen(props: Props) {
     [isWindowNarrow, navigation]
   );
 
-  const canUpload = useCanUpload();
-
   const handleGoToUserProfile = useCallback(
     (userId: string) => {
       navigationRef.current.navigate('UserProfile', {
@@ -852,71 +848,72 @@ export default function ChannelScreen(props: Props) {
       {...chatOptionsNavProps}
       onPressInvite={handlePressInvite}
     >
-      <AttachmentProvider
-        key={currentChannelId}
-        canUpload={canUpload}
-        uploadAsset={store.uploadAsset}
-      >
-        <ProjectPanelSwipeArea
-          onOpen={project?.panel ? openProjectPanel : undefined}
-        >
-          <Channel
-            key={currentChannelId}
-            channel={channel}
-            initialChannelUnread={
-              clearedCursor || cursorPostIsHidden
-                ? undefined
-                : initialChannelUnread
-            }
-            onFirstScreenShown={handleFirstScreenShown}
-            isLoadingPosts={isLoadingPosts || isInitialFillPending}
-            loadPostsError={postsQuery.error}
-            hasNewerPosts={postsQuery.hasPreviousPage}
-            // An older page that failed may never arrive.
-            hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
-            group={group}
-            groupIsLoading={groupIsLoading}
-            posts={isInitialFillPending ? null : (filteredPosts ?? null)}
-            selectedPostId={
-              clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
-            }
-            goBack={navigationRef.current.goBack}
-            isTopLevelTab={isTabRoot}
-            suppressEmptyState={agentGroupSetupActive}
-            suppressAnimatedSendScroll={agentGroupSetupActive}
-            pendingThinkingLabel={pendingThinkingLabel}
-            goToPost={navigateToPost}
-            goToMediaViewer={navigateToImage}
-            goToChatDetails={handleChatDetailsPressed}
-            goToSearch={navigateToSearch}
-            goToScheduledTasks={
-              scheduledTasks.visible ? handleGoToScheduledTasks : undefined
-            }
-            goToContextLensRuns={navigateToContextLensRuns}
-            goToContextLensRun={navigateToContextLensRun}
-            goToDm={handleGoToDm}
-            goToUserProfile={handleGoToUserProfile}
-            goToGroupSettings={handleGoToGroupSettings}
-            onLoadNewerPosts={loadNewer}
-            onLoadOlderPosts={loadOlder}
-            onPressRef={navigateToRef}
-            markRead={handleMarkRead}
-            onGroupAction={performGroupAction}
-            storeDraft={storeDraft}
-            clearDraft={clearDraft}
-            getDraft={getDraft}
-            editingPost={editingPost}
-            onPressDelete={handleDeletePost}
-            onPressRetrySend={handleRetrySend}
-            onPressRetryLoad={postsQuery.refetch}
-            setEditingPost={setEditingPost}
-            negotiationMatch={negotiationStatus.matchedOrPending}
-            startDraft={startDraft}
-            onPressScrollToBottom={handleScrollToBottom}
-            project={project}
-          />
-        </ProjectPanelSwipeArea>
-      </AttachmentProvider>
+      <ScopedAttachmentProvider key={currentChannelId} id={currentChannelId}>
+        <EditingAttachmentProvider postId={editingPost?.id}>
+          {/* A leftward swipe pushes the channels page, as the header button
+              does; it comes in on its own once pushed. */}
+          <ProjectPanelSwipeArea
+            onOpen={project?.panel ? openProjectPanel : undefined}
+          >
+            <Channel
+              key={currentChannelId}
+              channel={channel}
+              initialChannelUnread={
+                clearedCursor || cursorPostIsHidden
+                  ? undefined
+                  : initialChannelUnread
+              }
+              onFirstScreenShown={handleFirstScreenShown}
+              isLoadingPosts={isLoadingPosts || isInitialFillPending}
+              loadPostsError={postsQuery.error}
+              hasNewerPosts={postsQuery.hasPreviousPage}
+              // An older page that failed may never arrive.
+              hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
+              group={group}
+              groupIsLoading={groupIsLoading}
+              posts={isInitialFillPending ? null : (filteredPosts ?? null)}
+              selectedPostId={
+                clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
+              }
+              goBack={navigationRef.current.goBack}
+              isTopLevelTab={isTabRoot}
+              suppressEmptyState={agentGroupSetupActive}
+              suppressAnimatedSendScroll={agentGroupSetupActive}
+              pendingThinkingLabel={pendingThinkingLabel}
+              goToPost={navigateToPost}
+              goToMediaViewer={navigateToImage}
+              goToChatDetails={handleChatDetailsPressed}
+              goToSearch={navigateToSearch}
+              goToScheduledTasks={
+                scheduledTasks.visible ? handleGoToScheduledTasks : undefined
+              }
+              goToContextLensRuns={navigateToContextLensRuns}
+              goToContextLensRun={navigateToContextLensRun}
+              goToDm={handleGoToDm}
+              goToUserProfile={handleGoToUserProfile}
+              goToGroupSettings={handleGoToGroupSettings}
+              onLoadNewerPosts={loadNewer}
+              onLoadOlderPosts={loadOlder}
+              onPressRef={navigateToRef}
+              markRead={handleMarkRead}
+              onGroupAction={performGroupAction}
+              storeDraft={storeDraft}
+              clearDraft={clearDraft}
+              getDraft={getDraft}
+              editingPost={editingPost}
+              onPressDelete={handleDeletePost}
+              onPressRetrySend={handleRetrySend}
+              onPressRetryLoad={postsQuery.refetch}
+              setEditingPost={setEditingPost}
+              negotiationMatch={negotiationStatus.matchedOrPending}
+              startDraft={startDraft}
+              onPressScrollToBottom={handleScrollToBottom}
+              project={project}
+              contentMaxWidth={props.contentMaxWidth}
+            />
+          </ProjectPanelSwipeArea>
+        </EditingAttachmentProvider>
+      </ScopedAttachmentProvider>
       {!isWindowNarrow && (
         <InviteUsersSheet
           open={inviteSheetGroup !== null}

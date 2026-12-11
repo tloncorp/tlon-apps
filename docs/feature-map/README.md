@@ -7,7 +7,8 @@ This directory is the source. It describes the app at one store build, the one
 named in `release.json`, and is brought up to date once per build, not on every
 change to `develop`. Bots do not read it. They read the copy in
 `packages/openclaw/skills/tlon-product-guide/references/`, which `publish`
-writes from it. Never edit that copy by hand.
+writes from it, or the Harness desk's copy of the whole guide, which `publish`
+also writes. Never edit either copy by hand.
 
 ## Entry format
 
@@ -190,6 +191,17 @@ from the map: the same text without the anchors, without the entries whose flag
 is off in the store build, and an `index.md` listing each file with its
 entries, which `SKILL.md` sends bots to. CI fails
 when that copy differs from what `publish` writes.
+
+It then writes the Harness desk's copy,
+`packages/harness/desk/skills/tlon-product-guide/`, from the whole guide:
+`SKILL.md` becomes `skill.txt`, with a paragraph on how Harness reads the
+guide's files in front, and every other `<path>.md` becomes `<path>.txt`.
+Clay holds no file without a mark, and the desk has one for `txt`, not `md`.
+A file name must be lowercase letters, digits and hyphens, or
+`publish` stops. The guide's description in the Harness catalog is a constant
+in `packages/harness/desk/lib/harness-tlon-guide.hoon`; when the description in
+`SKILL.md` changes, change that constant too, or the script's tests fail. CI
+fails when the desk's copy differs from what `publish` writes.
 
 `release.json` names the store build the map describes: its tag, and the
 commit the tag pointed at. Only `publish --app` changes it.

@@ -63,10 +63,7 @@ import { GroupSettingsStack } from './GroupSettingsStack';
 import { TopLevelTabNavigator } from './TopLevelTabNavigator';
 import { nativeHeaderPresentationOptions } from './nativeHeaderOptions';
 import type { RootStackParamList } from './types';
-import {
-  mediaViewerScreenOptions,
-  transparentOverlayScreenOptions,
-} from './utils';
+import { mediaViewerScreenOptions } from './utils';
 
 const Root = createNativeStackNavigator<RootStackParamList>();
 // Static options keep the RootStack-owned header mounted before native
@@ -193,8 +190,7 @@ function RootStackContent() {
       <Root.Screen
         name="ProjectPanel"
         component={ProjectPanelScreen}
-        // Draws its own slide, over the channel it was opened from.
-        options={transparentOverlayScreenOptions}
+        options={nativeHeaderScreenOptions}
       />
       <Root.Screen
         name="MediaViewer"

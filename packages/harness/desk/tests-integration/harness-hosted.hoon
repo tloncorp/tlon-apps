@@ -248,7 +248,7 @@
   ;<  ~  bind:m  (setup ~2026.9.17 saved)
   =/  cfg  builtin-config:defaults
   =.  cfg  cfg(tools granted, url 'https://openrouter.ai/api/v1/chat/completions', key 'fixture-key')
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' (pin:hl cfg)]))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>(`action:h`[%new 'owner' (pin:hl cfg)]))
   ;<  caz=(list card)  bind:m
     (do-poke %harness-action !>(`action:h`[%send 'owner' 'What tools can you use?']))
   =/  requests  (llm-bodies caz)
@@ -286,7 +286,7 @@
   ^-  form:m
   ;<  ~  bind:m  (setup ~2026.9.17 *current-state)
   =/  cfg  builtin-config:defaults
-  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%new 'owner' (pin:hl cfg(tools ~))]))
+  ;<  *  bind:m  (do-poke %harness-action-1 !>(`action:h`[%new 'owner' (pin:hl cfg(tools ~))]))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%send 'owner' '/status']))
   ;<  after=current-state  bind:m  get-state
   =/  replies

@@ -252,6 +252,7 @@ export const ListPostCollection: IPostCollectionView = forwardRef(
         listBottomComponent={listBottomComponent}
         itemsBeforePost={activityLines.beforePost}
         contentInsets={ctx.contentInsets}
+        contentMaxWidth={ctx.contentMaxWidth}
       />
     );
   }

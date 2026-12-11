@@ -51,7 +51,7 @@ export function useChannelProject({
       panel: onPressPanel
         ? {
             onPress: onPressPanel,
-            hasUnreads: logic.projectHasUnreads(group, [
+            unreads: logic.getProjectUnreads(group, [
               channelId,
               // Pins carry their own dots.
               ...barChannels.map((pin) => pin.id),

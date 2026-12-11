@@ -3,41 +3,29 @@ import { isChatChannel } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import { useGroupContext } from '../../hooks/useGroupContext';
-import {
-  useProjectBotId,
-  useProjectMainChat,
-} from '../../hooks/useProjectWorkspace';
-import { useShownTabBarPins } from '../../hooks/useTabBarPins';
-import {
-  focusedTabPin,
-  getProjectChannelStack,
-  withFadeInTop,
-  tabShowsWorkspace,
-} from '../../navigation/routeHelpers';
+import { useProjectMainChat } from '../../hooks/useProjectWorkspace';
 import type { RootStackParamList } from '../../navigation/types';
-import { useRootNavigation, useTypedReset } from '../../navigation/utils';
+import { useRootNavigation } from '../../navigation/utils';
 import { ChatOptionsProvider, useIsAdmin } from '../../ui';
-import { useContextLensController } from '../../ui/components/Channel/ContextLens';
-import {
-  ProjectPanel,
-  ProjectPanelFrame,
-} from '../../ui/components/ProjectPanel';
-import { WorkspaceInstructionsSheet } from '../../ui/components/WorkspaceInstructionsSheet';
+import { ProjectPanel } from '../../ui/components/ProjectPanel';
 import { useShipConnectionStatus } from './useShipConnectionStatus';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProjectPanel'>;
 
-/** A project's channels, over the channel the panel was opened from. */
+/**
+ * A project's channels, as a page over the channel it was opened from. What it
+ * opens is pushed over it, so Back returns here and then to the channel.
+ */
 export function ProjectPanelScreen({ route, navigation }: Props) {
   const { groupId, channelId } = route.params;
   const { navigateToGroup } = useRootNavigation();
 
-  const handleClosed = useCallback(() => {
+  const handleBack = useCallback(() => {
     if (navigation.canGoBack()) {
       navigation.goBack();
     } else {
@@ -47,16 +35,12 @@ export function ProjectPanelScreen({ route, navigation }: Props) {
   }, [groupId, navigateToGroup, navigation]);
 
   return (
-    <ProjectPanelFrame onClosed={handleClosed}>
-      {(close) => (
-        <ProjectPanelContent
-          groupId={groupId}
-          channelId={channelId}
-          navigation={navigation}
-          close={close}
-        />
-      )}
-    </ProjectPanelFrame>
+    <ProjectPanelContent
+      groupId={groupId}
+      channelId={channelId}
+      navigation={navigation}
+      onBack={handleBack}
+    />
   );
 }
 
@@ -64,12 +48,12 @@ function ProjectPanelContent({
   groupId,
   channelId,
   navigation,
-  close,
+  onBack,
 }: {
   groupId: string;
   channelId: string;
   navigation: Props['navigation'];
-  close: (then?: () => void) => void;
+  onBack: () => void;
 }) {
   const currentUserId = useCurrentUserId();
   const { group } = useGroupContext({ groupId });
@@ -79,19 +63,8 @@ function ProjectPanelContent({
   const hostStatus = useShipConnectionStatus(group?.hostUserId ?? '', {
     enabled: !!group,
   });
-  // As in workspace info: bots honor instructions only in groups their owner
-  // hosts, so only the host gets the editor.
-  const supportsInstructions =
-    store.useDeskSupportsStewardBots() === true &&
-    group?.hostUserId === currentUserId;
-  const [instructionsOpen, setInstructionsOpen] = useState(false);
-  const botId = useProjectBotId(group);
-  const reset = useTypedReset();
 
   const { data: currentChannel } = store.useChannel({ id: channelId });
-  const { contextLensAvailable } = useContextLensController({
-    channel: currentChannel ?? undefined,
-  });
 
   const sortBy = db.channelSortPreference.useValue();
   const { sections } = useMemo(
@@ -104,51 +77,26 @@ function ProjectPanelContent({
     [group]
   );
 
-  const mainChatId = mainChat?.id;
-  const pins = useShownTabBarPins();
   const handlePressChannel = useCallback(
     (channel: db.Channel) => {
       if (channel.id === channelId) {
-        close();
+        onBack();
         return;
       }
-      close(() => {
-        const { routes } = navigation.getState();
-        // A pinned tab can show the main chat under everything opened from
-        // it, even when the panel was opened from a channel above the tab.
-        reset(
-          withFadeInTop(
-            getProjectChannelStack(routes, {
-              groupId,
-              mainChatId,
-              channelId: channel.id,
-              mainChatInTab: tabShowsWorkspace(
-                focusedTabPin(routes, pins),
-                groupId,
-                mainChatId
-              ),
-            }),
-            routes
-          )
-        );
-      });
+      navigation.push('Channel', { channelId: channel.id, groupId });
     },
-    [channelId, close, groupId, mainChatId, navigation, pins, reset]
+    [channelId, groupId, navigation, onBack]
   );
 
-  // These take the panel's place, so going back from them returns to the
-  // channel rather than to an open panel.
   const handlePressChatDetails = useCallback(
     (chat: { type: 'group' | 'channel'; id: string }) => {
-      close(() =>
-        navigation.replace('ChatDetails', {
-          chatType: chat.type,
-          chatId: chat.id,
-          groupId,
-        })
-      );
+      navigation.navigate('ChatDetails', {
+        chatType: chat.type,
+        chatId: chat.id,
+        groupId,
+      });
     },
-    [close, groupId, navigation]
+    [groupId, navigation]
   );
   const handlePressInfo = useCallback(
     () => handlePressChatDetails({ type: 'group', id: groupId }),
@@ -156,49 +104,37 @@ function ProjectPanelContent({
   );
   const handlePressChannelTemplate = useCallback(
     (templateChannelId: string) => {
-      close(() =>
-        navigation.replace('ChannelTemplate', { channelId: templateChannelId })
-      );
+      navigation.navigate('ChannelTemplate', { channelId: templateChannelId });
     },
-    [close, navigation]
+    [navigation]
   );
   const openManageChannels = useCallback(
     (createChannel: boolean) => {
-      close(() =>
-        navigation.replace('GroupSettings', {
-          state: {
-            routes: [
-              {
-                name: 'ManageChannels',
-                params: { groupId, createChannel },
-              },
-            ],
-            index: 0,
-          },
-        })
-      );
-    },
-    [close, groupId, navigation]
-  );
-  const handlePressJoinRequests = useCallback(() => {
-    close(() =>
-      navigation.replace('GroupSettings', {
+      navigation.navigate('GroupSettings', {
         state: {
-          routes: [{ name: 'GroupMembers', params: { groupId } }],
+          routes: [
+            { name: 'ManageChannels', params: { groupId, createChannel } },
+          ],
           index: 0,
         },
-      })
-    );
-  }, [close, groupId, navigation]);
-  const handlePressContextLens = useCallback(() => {
-    close(() => navigation.replace('ContextLensRuns', { channelId }));
-  }, [channelId, close, navigation]);
+      });
+    },
+    [groupId, navigation]
+  );
+  const handlePressJoinRequests = useCallback(() => {
+    navigation.navigate('GroupSettings', {
+      state: {
+        routes: [{ name: 'GroupMembers', params: { groupId } }],
+        index: 0,
+      },
+    });
+  }, [groupId, navigation]);
   const handlePressSearch = useCallback(() => {
-    close(() => navigation.replace('ChannelSearch', { channelId, groupId }));
-  }, [channelId, close, groupId, navigation]);
+    navigation.navigate('ChannelSearch', { channelId, groupId });
+  }, [channelId, groupId, navigation]);
   const handlePressActivity = useCallback(() => {
-    close(() => navigation.replace('WorkspaceActivity', { groupId }));
-  }, [close, groupId, navigation]);
+    navigation.navigate('WorkspaceActivity', { groupId });
+  }, [groupId, navigation]);
 
   const handlePressJoin = useCallback(
     (channel: db.Channel) => {
@@ -245,6 +181,7 @@ function ProjectPanelContent({
       onLeaveChannel={handleLeaveChannel}
     >
       <ProjectPanel
+        onPressBack={onBack}
         group={group}
         mainChat={mainChat}
         sections={sections}
@@ -254,9 +191,6 @@ function ProjectPanelContent({
         canEditChannels={
           isAdmin && hostStatus.complete && hostStatus.status === 'yes'
         }
-        botId={botId}
-        canEditInstructions={supportsInstructions}
-        showContextLens={contextLensAvailable}
         searchChannel={
           currentChannel && isChatChannel(currentChannel)
             ? currentChannel
@@ -270,15 +204,7 @@ function ProjectPanelContent({
         onPressAdd={() => openManageChannels(true)}
         onPressEditChannels={() => openManageChannels(false)}
         onPressJoinRequests={handlePressJoinRequests}
-        onPressInstructions={() => setInstructionsOpen(true)}
-        onPressContextLens={handlePressContextLens}
       />
-      {instructionsOpen ? (
-        <WorkspaceInstructionsSheet
-          group={group}
-          onClose={() => setInstructionsOpen(false)}
-        />
-      ) : null}
     </ChatOptionsProvider>
   );
 }

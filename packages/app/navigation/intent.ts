@@ -16,6 +16,7 @@ type BuildNavigationIntent<
 
 export type NavigationIntent =
   | BuildNavigationIntent<'unknown'>
+  | BuildNavigationIntent<'bot-chat'>
   | BuildNavigationIntent<'channel-list'>
   | BuildNavigationIntent<'settings'>
   | BuildNavigationIntent<
@@ -53,6 +54,8 @@ export function getNavigationIntentFromState(
     >
   ): NavigationIntent | null {
     switch (route.name) {
+      case 'BotChat':
+        return { feature: 'bot-chat' };
       case 'Home':
         return { feature: 'channel-list' };
       case 'ChatList':
@@ -159,6 +162,10 @@ function pathFromNavigationIntent(
         );
       }
 
+      case 'bot-chat': {
+        return '/bot';
+      }
+
       case 'channel-list': {
         return mobileOrDesktop('/ChatList', '/');
       }
@@ -208,8 +215,8 @@ export function getStateFromNavigationIntent(
 
   return (
     navigatorType === 'mobile'
-      ? (getStateFromPath(url, getMobileLinkingConfig('').config) ?? null)
-      : (getStateFromPath(url, getDesktopLinkingConfig('').config) ?? null)
+      ? (getStateFromPath(url, getMobileLinkingConfig().config) ?? null)
+      : (getStateFromPath(url, getDesktopLinkingConfig().config) ?? null)
   ) as PartialState<NavigationState<CombinedParamList>> | null;
 }
 

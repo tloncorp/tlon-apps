@@ -21,7 +21,7 @@ import ProfileStatusSheet from '../../ui/components/ProfileStatusSheet';
 import { useSettingsListSurfaces } from '../../ui/components/SettingsList';
 import {
   openExternalBotSettings,
-  useHasExpectedBotDm,
+  useShipHasHostedBot,
 } from '../../utils/botSettings';
 import {
   BotSettingsApplyBar,
@@ -43,13 +43,10 @@ export default function SettingsScreen() {
   const hostingBotEnabled = db.hostingBotEnabled.useValue();
   const isHostedUser = getCurrentUserIsHosted();
   const hostingSession = useHostingSession();
-  const hasExpectedBotDm = useHasExpectedBotDm(
-    currentUserId,
-    Platform.OS === 'web' && isHostedUser
-  );
+  const shipHasHostedBot = useShipHasHostedBot(currentUserId);
   const botEnabled =
     Platform.OS === 'web'
-      ? isHostedUser && hasExpectedBotDm
+      ? isHostedUser && shipHasHostedBot
       : isHostedUser && hostingBotEnabled;
   // Web has no inline bot settings — its row opens the hosted page instead. And
   // the bot queries retry on an interval until they succeed, so mounting them

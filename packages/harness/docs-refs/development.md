@@ -193,12 +193,18 @@ On a disposable Harness ship with a model and the Tlon hand configured, run
 `scripts/harness/browser.sh PIER < kernel-mcp.json` from this directory. The
 input is a JSON object with the Kernel MCP `url` and optional `headers` array
 of `{ "name": "...", "value": "..." }` entries for the test bot's endpoint
-credentials. The script installs the Kernel browser skill and its secure-entry
-and payment references as skills available through `read_skill`. Rerun it
-with the same configuration to refresh previously installed skills. It registers
-`kernel-browser` as a separate MCP server. Only turns from the configured
-owner's Messenger DM can discover or call it. Use the direct Kernel HTTP
-endpoint; Messenger handoffs do not support the ship's MCP proxy URL.
+credentials. The script registers `kernel-browser` as a separate MCP server.
+Only turns from the configured owner's Messenger DM can discover or call it.
+For a hosted-style setup, enable the `browser` upstream on the ship's MCP
+proxy. The owner's DM can use the same browser tools and skills through the
+automatically registered `~<ship>-mcp` server. If both routes are enabled,
+use the direct registration for the session and its handoffs.
+
+The desk supplies the browser, secure-entry and payment skills. Older versions
+of this script installed copies that take precedence over the desk. To follow
+desk updates on such a pier, read each installed copy with `harness/skill`
+and remove it with `harness/skill/delete` using its name and returned revision.
+Keep any copy you want to use as a local override.
 
 From the configured owner's DM, ask the bot to open a JavaScript-rendered
 test page, click a control, report the changed text, and close the session.
@@ -238,10 +244,15 @@ pier path. The test opens the bot’s cart from the card in the owner’s DM,
 changes the cart, and checks that the bot sees the change after handback. A
 simulated Link approval lets the bot submit the order once and report the
 merchant’s confirmation number in the DM. The same run covers secure entry,
-Link connection, authorization, and form revocation. It uses two fake ships,
-a loopback MCP fixture, and a scripted model. On two already-running
-disposable ships with fresh Harness state, set `SHIP_URL`, `SHIP_COOKIE`,
-`PEER_URL`, and `PEER_COOKIE` and run `node tests-js/kernel-browser-conformance.mjs`.
+Link connection, authorization, and form revocation. With only the ship's MCP
+proxy configured, it also verifies the owner's browser share and secure entry
+after a saved-login lookup fails. It uses two fake ships, a local MCP fixture,
+and a scripted model. For two already-running disposable ships, map
+`browser-session-harness-fixture.test.tlon.systems` to `127.0.0.1` on the test
+process's host and both ships. With fresh Harness state, set `SHIP_URL`,
+`SHIP_COOKIE`, `PEER_URL`, and `PEER_COOKIE` and run
+`node tests-js/kernel-browser-conformance.mjs`. The test runner configures
+this mapping automatically.
 
 For the opt-in model check, run the following from `packages/harness`. It
 uses the owner tools captured by the fake ships, the local Kernel wallet
@@ -594,6 +605,10 @@ every prose claim.
 
 Script filenames in the table are under `tests-js/`; native and browser tests
 show their own paths.
+
+A fake ship does not apply the host, scheme and port checks of `curl` and
+`http_fetch`, so the HTTP conformance scripts can reach their local fixture
+servers.
 
 See [sustained operation and recovery](reliability.md) for workload bounds,
 fault coverage, interrupted-run evidence and the separate cold-start/restart

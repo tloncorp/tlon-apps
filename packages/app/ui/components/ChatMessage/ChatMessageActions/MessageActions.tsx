@@ -560,9 +560,12 @@ async function prependMentionToDraft(
       ? [nextFirstParagraph, ...restBlocks]
       : [nextFirstParagraph, ...existingDocContent];
 
+  // Drop the composer's text snapshot: it predates the mention and would be
+  // restored in place of the updated content.
   await ctx.storeDraft({
     ...(draft ?? { type: 'doc' }),
     content: nextDocContent,
+    editor: undefined,
   });
   ctx.startDraft?.();
 }

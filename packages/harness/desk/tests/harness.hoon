@@ -1,6 +1,6 @@
 /-  h=harness
 /+  *test, hl=harness, hs=harness-session, hp=harness-provider, hj=harness-json,
-    ctx=harness-context
+    ctx=harness-context, lcm=harness-lcm
 /=  guards  /tests/harness-failure
 |%
 ::  A replayed view as a request sees it; the logs here record complete
@@ -160,7 +160,7 @@
   =/  view  (replay log.p.result)
   %-  expect
   !>  ?&  =(`[from='parent' at=3] origin.view)  =(2 (lent items.view))  =(~ pending.view)
-          =(~ (next:hs view ~ ~ ~))
+          =(~ (next:hs view ~ ~ ~ %none))
       ==
 ++  test-branch-rejects-invalid-point
   =/  out-of-range  (branch:hs 'parent' [history 4] 100)
@@ -235,7 +235,7 @@
   =/  results  (skim items.v |=(it=item:h ?=(%tool -.it)))
   %-  expect
   !>  ?&  =(3 (lent results))  =(~ wait.v)  =(~ pending.v)  =(~ (open-calls:hl items.v))
-          =(~ (next:hs v ~ interrupted-tools ~))  =(items.v (transcript-items:hl interrupted-tools))
+          =(~ (next:hs v ~ interrupted-tools ~ %none))  =(items.v (transcript-items:hl interrupted-tools))
       ==
 ++  test-cancel-preserves-completed-results
   =/  v  (replay interrupted-tools)
@@ -247,21 +247,21 @@
   =.  max-context.cfg  100.000
   =/  log  [[%input-admitted [%user 'new request']] [%config-replaced (pin:hl cfg)] interrupted-tools]
   =/  v  (replay log)
-  (expect-eq !>(`(unit step:h)`[~ %turn ~]) !>((next:hs v ~ log ~)))
+  (expect-eq !>(`(unit step:h)`[~ %turn ~]) !>((next:hs v ~ log ~ %none)))
 ++  test-config-does-not-retry-provider-failure
   =/  log=(list event:h)
     :~  [%config-replaced *session-config:h]  [%llm-failed 0 'http error 401']
         [%input-admitted [%user 'hello']]
     ==
   =/  v  (replay log)
-  (expect !>(&(=(`'http error 401' err.v) =(~ (next:hs v ~ log ~)))))
+  (expect !>(&(=(`'http error 401' err.v) =(~ (next:hs v ~ log ~ %none)))))
 ++  test-recorded-continuation-clears-prior-failure
   =/  log=(list event:h)
     ~[[%llm-requested 1 %turn] [%config-replaced *session-config:h] [%llm-failed 0 'http error 401']]
   (expect-eq !>(`(unit @t)`~) !>(err:(replay log)))
 ++  test-config-does-not-resume-cancelled-work
   =/  v  (replay [[%config-replaced *session-config:h] interrupted-tools])
-  (expect-eq !>(`(unit step:h)`~) !>((next:hs v ~ ~ ~)))
+  (expect-eq !>(`(unit step:h)`~) !>((next:hs v ~ ~ ~ %none)))
 ++  test-repeated-cancel-does-not-duplicate-receipts
   =/  log  [[%cancelled ~ ~ 'again'] interrupted-tools]
   (expect-eq !>((transcript-items:hl interrupted-tools)) !>((transcript-items:hl log)))
@@ -343,8 +343,8 @@
         [%input-admitted [%user 'Hi']]
     ==
   ;:  weld
-      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl started)))
-      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl [calls started])))
+      (expect-eq !>(`[zdr.first (model-of:hl first)]) !>(turn:(play:hl started)))
+      (expect-eq !>(`[zdr.first (model-of:hl first)]) !>(turn:(play:hl [calls started])))
       (expect-eq !>(~) !>(turn:(play:hl answered)))
       (expect-eq !>(~) !>(turn:(play:hl stopped)))
       (expect-eq !>(~) !>(turn:(play:hl forked)))
@@ -371,8 +371,8 @@
       (expect-eq !>(~) !>(turn:(play:hl [[%input-admitted [%user 'Again']] failed])))
       (expect-eq !>(~) !>(turn:(play:hl [[%retried ~] failed])))
       ::  A retry or input while a tool is out joins the turn.
-      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl [[%retried ~] waiting])))
-      %+  expect-eq  !>(`(model-of:hl first))
+      (expect-eq !>(`[zdr.first (model-of:hl first)]) !>(turn:(play:hl [[%retried ~] waiting])))
+      %+  expect-eq  !>(`[zdr.first (model-of:hl first)])
       !>(turn:(play:hl [[%input-admitted [%user 'More']] waiting]))
       (expect-eq !>('first') !>(model.config:(resolve-view:hs (play:hl waiting) defaults)))
   ==
@@ -416,7 +416,7 @@
       (expect-eq !>(~) !>(turn:(play:hl typed-compact)))
       (expect-eq !>(~) !>(turn:(play:hl marked)))
       (expect-eq !>(~) !>(turn:(play:hl overflowed)))
-      (expect-eq !>(`(model-of:hl (turn-config 'first'))) !>(turn:(play:hl recovering)))
+      (expect-eq !>(`[| (model-of:hl (turn-config 'first'))]) !>(turn:(play:hl recovering)))
   ==
 ::  .count rounds of current_time calls after one input
 ::
@@ -431,7 +431,7 @@
   ^-  (unit step:h)
   =/  v  (replay log)
   =.  max-context.config.v  1.000.000
-  (next:hs v ~ log ~)
+  (next:hs v ~ log ~ %none)
 ++  test-a-turn-is-asked-again-up-to-the-step-limit
   ;:  weld
       (expect-eq !>(`(unit step:h)``[%turn ~]) !>((next-step (rounds (dec max-steps:hl)))))
@@ -478,5 +478,106 @@
       (expect !>(!(last-step:hl %compaction (rounds max-steps:hl))))
       %+  expect-eq  !>(0)
       !>((steps-since-input:hl [[%input-admitted [%user 'More.']] (rounds max-steps:hl)]))
+  ==
+::  A settled exchange with a summary, a pinned prompt and suffix, a fork
+::  origin and a failed request, newest first.
+::
+++  before-reset
+  ^-  (list event:h)
+  =/  cfg  *config:h
+  =.  cfg  cfg(url 'https://example.test/v1/chat/completions', model 'kept-model', system 'Kept.')
+  %-  flop
+  ^-  (list event:h)
+  :~  [%config-replaced (pin:hl cfg)]
+      [%prompt-pinned &]
+      [%prompt-suffix 'Kept suffix.']
+      [%forked 'parent' 1 ~ ~]
+      [%input-received [0v1 [%acp 'owner'] ~ ~ ~2026.10.2 [%user 'Earlier question']]]
+      [%llm-requested 0 %turn]
+      [%llm-routed 0 cfg]
+      [%llm-completed 0 %stop [10 5] [%assistant 'Earlier answer' ~]]
+      [%compaction-completed 1 'Earlier summary']
+      [%input-received [0v2 [%acp 'owner'] ~ ~ ~2026.10.2 [%user 'Failed question']]]
+      [%llm-requested 2 %turn]
+      [%llm-routed 2 cfg]
+      [%llm-failed 2 'provider unavailable']
+  ==
+::  A context reset clears what the next request would carry and keeps the
+::  settings, route, usage, selected memories, lineage and prompt fields.
+::  Its LCM nodes stay, with no roots to render.
+::
+++  test-a-context-reset-clears-the-context-and-keeps-the-settings
+  =/  before  (play:hl before-reset)
+  =/  after  (play:hl [[%context-reset ~] before-reset])
+  ;:  weld
+      (expect !>(?=(^ summary.before)))
+      (expect !>(?=(^ items.before)))
+      (expect !>(?=(^ err.before)))
+      (expect !>(?=(^ roots.lcm.before)))
+      (expect !>(?=(^ turn.before)))
+      %+  expect-eq
+        !>  %=  before
+              summary  ~
+              items  ~
+              positions  ~
+              pending  ~
+              wait  ~
+              err  ~
+              cancelled  ~
+              compaction  ~
+              lcm-plan  ~
+              turn  ~
+              compact-attempts  0
+              roots.lcm  ~
+              revision  +(revision.before)
+            ==
+      !>(after)
+      (expect-eq !>(~) !>((render:lcm lcm.after)))
+  ==
+::  A checkpoint planned before a reset and answered after it is dropped:
+::  the reset leaves no compaction pending for it to complete.
+::
+++  test-a-checkpoint-answered-after-a-context-reset-changes-nothing
+  =/  before  (rounds 4)
+  =/  planned  (replay before)
+  =.  max-context.config.planned  1.000.000
+  =/  plan  (plan:ctx planned (lent before) ~ |=(view:h 1))
+  ?>  ?=(%& -.plan)
+  =/  waiting=(list event:h)  [[%compaction-planned 999 p.plan] before]
+  =/  result=event:h  [%checkpoint-completed 999 'Summary' [3 1] ~]
+  =/  reset  (play:hl [[%context-reset ~] waiting])
+  ;:  weld
+      (expect-eq !>(`'Summary') !>(summary:(play:hl [result waiting])))
+      %+  expect-eq  !>(reset(revision +(revision.reset)))
+      !>((play:hl [result [%context-reset ~] waiting]))
+  ==
+::  A fork before the reset has the earlier exchange as context; a fork
+::  after it has only the /new exchange.
+::
+++  test-a-fork-before-a-context-reset-keeps-the-earlier-context
+  =/  log=(list event:h)
+    %-  flop
+    ^-  (list event:h)
+    :~  [%config-replaced *session-config:h]
+        [%input-received [0v1 [%acp 'owner'] ~ ~ ~2026.10.2 [%user 'Earlier question']]]
+        [%llm-requested 0 %turn]
+        [%llm-completed 0 %stop [10 5] [%assistant 'Earlier answer' ~]]
+        [%context-reset ~]
+        [%input-received [0v2 [%acp 'owner'] ~ ~ ~2026.10.2 [%user '/new']]]
+        [%command-completed 0v2 'new' 'New session started.']
+    ==
+  =/  items
+    |=  at=@ud
+    ^-  (list item:h)
+    =/  fork  (branch:hs 'source' [log 1] at)
+    ?>  ?=(%& -.fork)
+    items:(play:hl log.p.fork)
+  ;:  weld
+      %+  expect-eq
+        !>(`(list item:h)`~[[%user 'Earlier question'] [%assistant 'Earlier answer' ~]])
+      !>((items 4))
+      %+  expect-eq
+        !>(`(list item:h)`~[[%user '/new'] [%assistant 'New session started.' ~]])
+      !>((items 7))
   ==
 --

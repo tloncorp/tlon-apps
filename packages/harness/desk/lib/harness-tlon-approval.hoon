@@ -148,6 +148,19 @@
     %unban  `[%unban (read-ship arg)]
     %revoke  `[%revoke (read-revoke arg)]
   ==
+::  +orders: the commands +read-order reads, each with its arguments and
+::  what it does, as the bot tells people about them
+::
+++  orders
+  ^-  (list [name=@tas args=@t does=@t])
+  :~  [%allow '<id>' 'approve a request, giving access where the ship asked']
+      [%reject '<id>' 'decline a request; the ship may ask again']
+      [%ban '<id>' 'decline a request and block the ship that sent it']
+      [%pending '' 'list the open requests and their ids']
+      [%banned '' 'list blocked ships']
+      [%unban '<ship>' 'unblock a ship']
+      [%revoke '<ship> [place]' 'take back a ship\'s access in one place, dm or a channel']
+  ==
 ::  +read-answer: the request an answer's .arg names
 ::
 ::    As OpenClaw reads it: the id is the rest of the text, trimmed, and
