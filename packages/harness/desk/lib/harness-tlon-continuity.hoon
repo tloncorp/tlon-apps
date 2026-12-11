@@ -5,8 +5,8 @@
 |%
 ::
 ++  detach-routes
-  |=  [saved=state-9:t hands=state:hh]
-  ^-  state-9:t
+  |=  [saved=state-10:t hands=state:hh]
+  ^-  state-10:t
   ::  Disabled bindings cannot authorize new input. Keep send receipts, but
   ::  start a fresh conversation so late results cannot enter its new history.
   =/  detached
@@ -98,8 +98,8 @@
   =/  was  (before.owners actor)
   =/  is  (after.owners actor)
   ::  Grant order alone is not a change.
-  ?!  .=  [was (bind (destination-grants:p before actor to ~ was) silt)]
-  [is (bind (destination-grants:p after actor to ~ is) silt)]
+  ?!  .=  [was (bind (destination-grants:p our.owners before actor to ~ before.owners) silt)]
+  [is (bind (destination-grants:p our.owners after actor to ~ after.owners) silt)]
 ::  +place-keys: every actor and place a policy grants per place
 ::
 ++  place-keys
@@ -187,11 +187,17 @@
 ++  channel-cutoffs
   |=  [=owners before=policy:t after=policy:t prior=(map nest:c @da) now=@da]
   ^-  (map nest:c @da)
-  ::  Removed overrides retain a cutoff until a default change covers it.
-  =?  prior  !=(response.before response.after)  ~
+  ::  Removed overrides and owner-listen choices retain a cutoff until a
+  ::  default or switch change covers it.
+  =?  prior
+      ?|  !=(response.before response.after)
+          !=(owner-listen.before owner-listen.after)
+      ==
+    ~
   =/  nests
     %-  ~(uni in ~(key by prior))
-    (~(uni in ~(key by channels.before)) ~(key by channels.after))
+    %-  ~(uni in (~(uni in ~(key by channels.before)) ~(key by channels.after)))
+    (~(uni in ~(key by heard.before)) ~(key by heard.after))
   %+  roll  ~(tap in nests)
   |=  [nest=nest:c cutoffs=(map nest:c @da)]
   =/  cutoff=(unit @da)
@@ -201,7 +207,8 @@
   (~(put by cutoffs) nest u.cutoff)
 ::
 ::  A DM belongs to its partner. A channel is shared, so no one speaker's
-::  change resets it; only the channel's rule or the adapter itself does.
+::  change resets it; only the channel's rule, whether the owner is heard
+::  there unmentioned, or the adapter itself does.
 ::
 ++  affected
   |=  [=owners before=policy:t after=policy:t lane=lane:t]
@@ -214,18 +221,27 @@
         (channel-changed owners before after nest.to.lane)
     ==
   ==
-::  Gaining or losing its own rule changes who is heard in a channel where
-::  the rule-less snapshot hears the owner unmentioned, even when
-::  +channel-rule returns the same value.
+::  A channel changes when its effective rule does, or when whether the
+::  owner is heard there unmentioned does: the switch, the owner's choice
+::  for the channel, or, without one, whether the bot or an owner hosts it.
+::  A channel answering %all admits the owner by its rule either way. An
+::  %off channel answers the owner's mention as +owner-answered says, so a
+::  change of that is a change too.
 ::
 ++  channel-changed
   |=  [=owners before=policy:t after=policy:t nest=nest:c]
   ^-  ?
-  ?:  !=((channel-rule:p before nest) (channel-rule:p after nest))  &
-  =/  had  (~(has by channels.before) nest)
-  ?:  =(had (~(has by channels.after) nest))  |
-  ?:  had  (owner-channel:p our.owners after nest after.owners)
-  (owner-channel:p our.owners before nest before.owners)
+  =/  rule  (channel-rule:p after nest)
+  ?:  !=((channel-rule:p before nest) rule)  &
+  ?:  ?&  =(%off response.rule)
+          ?!  .=  (owner-answered:p our.owners before nest before.owners)
+          (owner-answered:p our.owners after nest after.owners)
+      ==
+    &
+  ?&  !=(%all response.rule)
+      ?!  .=  (owner-channel:p our.owners before nest before.owners)
+      (owner-channel:p our.owners after nest after.owners)
+  ==
 ::
 ++  identity
   |=  to=destination:t

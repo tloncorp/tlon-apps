@@ -52,7 +52,7 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
-=|  state-9:t
+=|  state-10:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -68,7 +68,7 @@
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
     ::  Boot runs on a next-tick wake so no peer agent is scried during load.
-    =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~], watching |, activity-through now.bowl)
+    =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~ & ~], watching |, activity-through now.bowl)
     [[%pass /boot %arvo %b %wait +(now.bowl)]~ this]
   ++  on-save  !>(state)
   ++  on-load
@@ -601,7 +601,7 @@
     `(cat 3 'the bot cannot reply in the DM with ' where)
   ::
       %channel
-    ?:  =(%off response:(channel-rule:p policy nest.to))
+    ?.  (lane-open to)
       `(rap 3 'the bot\'s replies are off in ' where '; turn them on in its Tlon settings' ~)
     ?:  =(`& (mole |.((can-write:~(. directory:permissions bowl) nest.to))))  ~
     `(rap 3 'the bot cannot post in ' where '; add it to the channel with permission to write' ~)
@@ -2604,7 +2604,7 @@
 ++  place-access
   |=  [who=@p =place:t]
   ^-  ?
-  ?=(^ (destination-grants:p policy who (place-to:p who place) ~ (actor-owner who)))
+  ?=(^ (destination-grants:p our.bowl policy who (place-to:p who place) ~ actor-owner))
 ::  +speaker-cut: an actor's admission cutoff in one place
 ::
 ++  speaker-cut
@@ -2619,7 +2619,7 @@
   =/  owner  (actor-owner who)
   ::  Non-owner channel grants also require current native membership.
   ?:  &(!owner ?=(%channel -.to) !(native-read who nest.to))  ~
-  (destination-grants:p policy who to owner-tools owner)
+  (destination-grants:p our.bowl policy who to owner-tools actor-owner)
 ::  +native-read: whether .who may read .nest by its group's permissions
 ::
 ++  native-read
@@ -2633,18 +2633,22 @@
   ^-  ?
   =/  lane  (~(get by lanes) ?~(job sid sid.u.job))
   ?~  lane  |
-  ?&  (lane-open u.lane)
+  ?&  (lane-open to.u.lane)
       (route-ready-for sid job)
       (cron-lane-live-for sid job)
   ==
-::  Whether a lane's destination may run at all, ready route or not.
+::  Whether a destination may run at all, ready route or not.
+::  An %off channel still runs an owner's turn, a scheduled one included,
+::  where +owner-answered says it answers the owner, as +speaker-grants
+::  decides.
 ::
 ++  lane-open
-  |=  lane=lane:t
+  |=  to=destination:t
   ^-  ?
   ?&  enabled.policy
-      ?|  ?=(%dm -.to.lane)
-          !=(%off response:(channel-rule:p policy nest.to.lane))
+      ?|  ?=(%dm -.to)
+          !=(%off response:(channel-rule:p policy nest.to))
+          (owner-answered:p our.bowl policy nest.to actor-owner)
       ==
   ==
 ::  A session's saved tools. A channel's are the owner's Defaults, whoever
@@ -3150,7 +3154,14 @@
   =.  place-cuts
     (place-cutoffs:continuity before updated-policy owners place-cuts now.bowl)
   =.  channel-cuts  (channel-cutoffs:continuity owners before updated-policy channel-cuts now.bowl)
-  =?  channel-after  !=(response.before response.updated-policy)  now.bowl
+  ::  A channel with no rule and no owner-listen choice is not named in the
+  ::  policy, so a switch change, like a default change, moves the
+  ::  channel-wide cutoff.
+  =?  channel-after
+      ?|  !=(response.before response.updated-policy)
+          !=(owner-listen.before owner-listen.updated-policy)
+      ==
+    now.bowl
   =?  after  !=(enabled.before enabled.updated-policy)  now.bowl
   =?  deferred  !=(enabled.before enabled.updated-policy)  ~
   ::  The head's ledger only names bindings to disable and running work.
@@ -5376,7 +5387,7 @@
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
   ?.  &(?=(^ lane) ?=(^ route))  cor
-  ?.  (lane-open u.lane)  cor
+  ?.  (lane-open to.u.lane)  cor
   ?:  &(?=(%dm -.to.u.lane) ?=(~ (speaker-grants who.to.u.lane to.u.lane ~)))  cor
   ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)
     (route-error sid 'Head unavailable; authorization setup will resume on reconnect.')
