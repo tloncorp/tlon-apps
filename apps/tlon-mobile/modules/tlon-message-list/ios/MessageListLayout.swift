@@ -229,6 +229,18 @@ final class MessageListCell: UICollectionViewCell {
         updateImageLayers()
     }
 
+    /// The tap target under `point`, in the cell's coordinates.
+    func tapTarget(at point: CGPoint) -> String? {
+        for view in segmentViews where !view.isHidden {
+            for item in view.items.reversed() {
+                if case let .tap(id, _) = item.content, item.frame.contains(point) {
+                    return id
+                }
+            }
+        }
+        return nil
+    }
+
     /// An avatar or an image arrived.
     func redraw() {
         for view in segmentViews where !view.isHidden {
@@ -277,6 +289,11 @@ extension RowDrawItem {
 
     var isScroller: Bool {
         if case .scroller = content { return true }
+        return false
+    }
+
+    var isTap: Bool {
+        if case .tap = content { return true }
         return false
     }
 }

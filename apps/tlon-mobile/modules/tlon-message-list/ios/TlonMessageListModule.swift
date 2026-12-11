@@ -10,6 +10,7 @@ public class TlonMessageListModule: Module {
                 "onEndReached",
                 "onVisibleRowsChange",
                 "onPressRow",
+                "onPressCard",
                 "onLayoutReport"
             )
 

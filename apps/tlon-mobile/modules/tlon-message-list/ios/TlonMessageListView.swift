@@ -11,6 +11,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     let onEndReached = EventDispatcher()
     let onVisibleRowsChange = EventDispatcher()
     let onPressRow = EventDispatcher()
+    let onPressCard = EventDispatcher()
     let onLayoutReport = EventDispatcher()
 
     var theme = MessageListTheme() {
@@ -62,6 +63,9 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         collectionView.keyboardDismissMode = .interactive
         collectionView.dataSource = self
         collectionView.delegate = self
+        // Taps go to a card's control when they land on one, else to the row.
+        collectionView.allowsSelection = false
+        collectionView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleTap(_:))))
         collectionView.register(MessageListCell.self, forCellWithReuseIdentifier: MessageListCell.reuseIdentifier)
         measurer.images = images
         images.onLoad = { [weak self] src, sizeWasUnknown in
@@ -477,8 +481,20 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         return cell
     }
 
-    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        collectionView.deselectItem(at: indexPath, animated: false)
-        onPressRow(["key": rows[indexPath.item].key])
+    @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
+        let point = recognizer.location(in: collectionView)
+        guard let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count else { return }
+        let key = rows[indexPath.item].key
+        if let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell,
+           let target = cell.tapTarget(at: collectionView.convert(point, to: cell))
+        {
+            // "<card>:<control>:<id>", as the row's layout names its targets.
+            let parts = target.split(separator: ":", maxSplits: 2).map(String.init)
+            if parts.count == 3, let card = Int(parts[0]) {
+                onPressCard(["key": key, "card": card, "control": parts[1], "id": parts[2]])
+                return
+            }
+        }
+        onPressRow(["key": key])
     }
 }

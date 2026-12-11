@@ -24,6 +24,11 @@ final class RowNode {
         /// A view that scrolls sideways over `contentWidth`; its children are
         /// placed in it.
         case scroller(contentWidth: CGFloat)
+        /// A 1pt line along the top, as a View's borderTopWidth draws it.
+        case topBorder(UIColor)
+        /// Something to tap, named by `id`; its subtree is drawn at `opacity`
+        /// as one group, as a View's opacity composites it.
+        case tap(String, opacity: CGFloat)
     }
 
     var x: CGFloat
@@ -69,6 +74,9 @@ struct RowDrawItem {
     let clip: RowClip?
     /// Which of the row's scrollers this is drawn in, if any.
     var scroller: Int?
+    /// The tap target this belongs to, drawn as one group at its opacity.
+    var group: Int?
+    var groupOpacity: CGFloat = 1
 }
 
 /// What a box with `overflow: hidden` clips its children to: its inside, with
@@ -200,6 +208,7 @@ final class MessageRowMeasurer {
     /// StaticChatMessage: the author row, then the content indented by $4xl.
     private func message(_ row: MessageRow, width: CGFloat, style: MessageListStyle) -> RowNode {
         let space = style.space
+        cardIndex = 0
         var children: [RowNode] = []
         var y: CGFloat = 0
         if let author = row.author {
@@ -574,6 +583,15 @@ final class MessageRowMeasurer {
             content = reference(block, width: min(innerWidth, style.refMaxWidth), style: style)
         case "table":
             content = table(block, width: innerWidth, style: style)
+        case "card":
+            // The a2ui wrapper has no padding below (ChatContentRenderer), and
+            // A2UIBlock is at most 560 wide with $s between its parts.
+            let card = cardBlock(block, width: min(innerWidth, 560), style: style)
+            cardIndex += 1
+            card.y = pad
+            return RowNode(width: width, height: pad + card.height, children: [card])
+        case "space":
+            return RowNode(width: width, height: space.l)
         case "empty":
             content = RowNode(width: innerWidth, height: 0)
         default:
@@ -835,6 +853,399 @@ final class MessageRowMeasurer {
                 clips: true
             ),
             children: [header, bodyNode]
+        )
+    }
+
+    // MARK: Bot cards
+
+    /// A2UIBlock: the card, then "Retry setup" when provisioning failed.
+    /// The card being laid out in the current row, counted from 0; taps name it.
+    private var cardIndex = 0
+
+    private func cardBlock(_ block: MessageRow.Block, width: CGFloat, style: MessageListStyle) -> RowNode {
+        var children: [RowNode] = []
+        var y: CGFloat = 0
+        if let node = block.node {
+            let card = cardNode(node, width: width, stretch: true)
+            children.append(card)
+            y = card.height
+        }
+        if block.retry != nil {
+            let note = placeholder("Setup couldn’t start. You can try again.", width: width, style: style)
+            note.y = y + style.space.s + style.space.m
+            children.append(note)
+            y = note.y + note.height
+        }
+        return RowNode(width: width, height: y, children: children)
+    }
+
+    private func cardColor(_ value: String?) -> UIColor {
+        value.flatMap { UIColor(cssString: $0) } ?? .clear
+    }
+
+    private func cardText(_ text: MessageRow.CardText, maxWidth: CGFloat) -> RNText {
+        let attributes = NSMutableAttributedString(
+            string: text.text,
+            attributes: text.style.attributes(color: cardColor(text.color))
+        )
+        let range = NSRange(location: 0, length: attributes.length)
+        attributes.enumerateAttribute(.paragraphStyle, in: range) { value, subrange, _ in
+            let paragraph = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle
+                ?? NSMutableParagraphStyle()
+            if text.align == "center" {
+                paragraph.alignment = .center
+            }
+            if text.pushOut == true {
+                paragraph.lineBreakStrategy = .pushOut
+            }
+            attributes.addAttribute(.paragraphStyle, value: paragraph, range: subrange)
+        }
+        return RNText(attributes, maxWidth: max(0, maxWidth), maxLines: text.maxLines ?? 0, scale: scale)
+    }
+
+    /// A text node `width` wide when stretched, else as wide as its text.
+    private func cardTextNode(_ text: MessageRow.CardText, width: CGFloat, stretch: Bool) -> RowNode {
+        let measured = cardText(text, maxWidth: width)
+        let nodeWidth = stretch ? width : measured.size.width
+        // Laid out again at the node's width, as React Native draws it.
+        let drawn = nodeWidth == width ? measured : cardText(text, maxWidth: nodeWidth)
+        // Untrimmed (as card text is) it is the text node itself, so it rounds
+        // to the pixel grid as a Text does.
+        if text.style.trimTop == 0, text.style.trimBottom == 0 {
+            return RowNode(width: nodeWidth, height: measured.size.height, content: .text(drawn))
+        }
+        let height = measured.size.height - text.style.trimTop - text.style.trimBottom
+        return RowNode(
+            width: nodeWidth,
+            height: height,
+            children: [RowNode(y: -text.style.trimTop, width: nodeWidth, height: measured.size.height, content: .text(drawn))]
+        )
+    }
+
+    /// Lays out one node of a card. `stretch` gives it all of `width`, as a
+    /// column's `stretch` does; otherwise it takes what it needs of it.
+    private func cardNode(_ node: MessageRow.CardNode, width: CGFloat, stretch: Bool) -> RowNode {
+        switch node.kind {
+        case "text":
+            return cardTextNode(node.text!, width: width, stretch: stretch)
+        case "status":
+            return cardTextNode(node.text!, width: width, stretch: false)
+        case "kicker":
+            return cardKicker(node, width: width, stretch: stretch)
+        case "result":
+            return cardResult(node, width: width)
+        case "row":
+            return cardRow(node, width: width, stretch: stretch)
+        case "column":
+            return cardColumn(node, width: width, stretch: stretch)
+        case "card":
+            return cardSurface(node, width: width)
+        case "divider":
+            return RowNode(width: width, height: 1, content: .box(fill: cardColor(node.color), radius: 0))
+        case "link":
+            return cardLink(node, width: width, stretch: stretch)
+        case "button":
+            return cardButton(node, width: width, stretch: stretch)
+        default:
+            return RowNode(width: width, height: 0)
+        }
+    }
+
+    /// The kicker line: icon, $1.5 gap, the kind of card, and its status.
+    private func cardKicker(_ node: MessageRow.CardNode, width: CGFloat, stretch: Bool) -> RowNode {
+        let gap: CGFloat = 6
+        let iconSize: CGFloat = 14
+        var x: CGFloat = 0
+        var parts: [RowNode] = []
+        if let icon = node.icon {
+            parts.append(RowNode(width: iconSize, height: iconSize, content: .icon(.named(icon.name), cardColor(icon.color))))
+            x = iconSize + gap
+        }
+        let status = node.status.map { cardTextNode($0, width: max(0, width - x), stretch: false) }
+        let statusWidth = status.map { $0.width + gap } ?? 0
+        let label = cardTextNode(node.text!, width: max(0, width - x - statusWidth), stretch: status != nil)
+        label.x = x
+        parts.append(label)
+        if let status {
+            status.x = x + label.width + gap
+            parts.append(status)
+        }
+        let height = parts.map(\.height).max() ?? 0
+        for part in parts {
+            part.y = (height - part.height) / 2
+        }
+        let contentWidth = (parts.last.map { $0.x + $0.width }) ?? 0
+        return RowNode(width: stretch ? width : contentWidth, height: height, children: parts)
+    }
+
+    /// A2UIResultLine: a check and the answer on the answer's tint.
+    private func cardResult(_ node: MessageRow.CardNode, width: CGFloat) -> RowNode {
+        let iconSize: CGFloat = 18
+        let paddingX: CGFloat = 14
+        let paddingY: CGFloat = 12
+        let gap: CGFloat = 10
+        let label = cardTextNode(node.text!, width: max(0, width - paddingX * 2 - iconSize - gap), stretch: true)
+        let height = max(iconSize, label.height)
+        let icon = RowNode(
+            x: paddingX,
+            y: paddingY + (height - iconSize) / 2,
+            width: iconSize,
+            height: iconSize,
+            content: .icon(.named("Checkmark"), cardColor(node.iconColor))
+        )
+        label.x = paddingX + iconSize + gap
+        label.y = paddingY + (height - label.height) / 2
+        return RowNode(
+            width: width,
+            height: paddingY * 2 + height,
+            content: .box(fill: cardColor(node.background), radius: 12),
+            children: [icon, label]
+        )
+    }
+
+    /// A card's surface: a hairline edge, its padding, and its content.
+    private func cardSurface(_ node: MessageRow.CardNode, width: CGFloat) -> RowNode {
+        let border: CGFloat = 1
+        let paddingX = node.paddingX ?? 0
+        let paddingTop = node.paddingTop ?? 0
+        let paddingBottom = node.paddingBottom ?? 0
+        let innerWidth = max(0, width - border * 2 - paddingX * 2)
+        var children: [RowNode] = []
+        var contentHeight: CGFloat = 0
+        if let child = node.child {
+            let content = cardNode(child, width: innerWidth, stretch: true)
+            content.x = border + paddingX
+            content.y = border + paddingTop
+            contentHeight = content.height
+            children.append(content)
+        }
+        return RowNode(
+            width: width,
+            height: border * 2 + paddingTop + contentHeight + paddingBottom,
+            content: .box(
+                fill: cardColor(node.background),
+                radius: node.radius ?? 0,
+                border: cardColor(node.border),
+                borderWidth: border,
+                clips: true
+            ),
+            children: children
+        )
+    }
+
+    /// A column: children top to bottom, each after its own space above,
+    /// stretched across unless the column aligns them.
+    private func cardColumn(_ node: MessageRow.CardNode, width availableWidth: CGFloat, stretch: Bool) -> RowNode {
+        let align = node.alignItems ?? "stretch"
+        // Sized to its content, a column is as wide as its widest child,
+        // and stretches the others to that width.
+        let width = stretch ? availableWidth : min(
+            availableWidth,
+            (node.children ?? []).map { child in
+                cardNode(child, width: max(0, availableWidth - (child.marginLeft ?? 0)), stretch: false).width
+                    + (child.marginLeft ?? 0)
+            }.max() ?? 0
+        )
+        var children: [RowNode] = []
+        var y: CGFloat = 0
+        var widest: CGFloat = 0
+        for child in node.children ?? [] {
+            let marginLeft = child.marginLeft ?? 0
+            var available = max(0, width - marginLeft)
+            var x = marginLeft
+            if let footer = child.footerLine {
+                available = width + footer.inset * 2
+                x = -footer.inset
+            }
+            let selfAlign = child.alignSelf ?? align
+            let stretchChild = selfAlign == "stretch" || child.fullWidth == true
+                || (selfAlign == align && align == "stretch" && child.kind != "button")
+            let laid = cardNode(child, width: available, stretch: stretchChild)
+            switch selfAlign {
+            case "center": x += (available - laid.width) / 2
+            case "flex-end": x += available - laid.width
+            default: break
+            }
+            y += child.marginTop ?? 0
+            laid.x = x
+            laid.y = y
+            y += laid.height
+            widest = max(widest, laid.width + max(0, marginLeft))
+            children.append(laid)
+        }
+        return RowNode(width: stretch ? width : min(width, max(widest, width)), height: y, children: children)
+    }
+
+    /// A row: children side by side, `gap` apart, wrapping when allowed.
+    /// Buttons sharing a row take equal widths, or 40% each two to a line.
+    private func cardRow(_ node: MessageRow.CardNode, width: CGFloat, stretch: Bool) -> RowNode {
+        let gap = node.gap ?? 0
+        let footer = node.footerLine
+        let paddingX = footer?.inset ?? 0
+        // A footer line's 1pt top border sits above its padding.
+        let paddingTop = footer.map { $0.paddingTop + 1 } ?? 0
+        let rowWidth = stretch || node.fullWidth == true ? width : width
+        let innerWidth = max(0, rowWidth - paddingX * 2)
+        let items = node.children ?? []
+        let equalShare = items.contains { $0.fill == "row" }
+        let paired = items.contains { $0.fill == "pair" }
+
+        // Each child's width on the line.
+        var laid: [RowNode] = []
+        // A flexed button starts from its padding and border (Yoga's floor
+        // for a zero flex basis) and grows by an equal share of what is left.
+        let floor = { (item: MessageRow.CardNode) in
+            (item.paddingX ?? 0) * 2 + (item.borderWidth ?? 0) * 2
+        }
+        if equalShare {
+            let bases = items.map(floor)
+            let free = innerWidth - gap * CGFloat(max(0, items.count - 1)) - bases.reduce(0, +)
+            let share = max(0, free / CGFloat(max(1, items.count)))
+            laid = zip(items, bases).map { cardNode($0, width: $1 + share, stretch: true) }
+        } else if paired {
+            // Two to a line, from a 40% basis, growing to fill the line.
+            laid = stride(from: 0, to: items.count, by: 2).flatMap { start -> [RowNode] in
+                let line = Array(items[start ..< min(start + 2, items.count)])
+                let bases = line.map { max(innerWidth * 0.4, floor($0)) }
+                let free = innerWidth - gap * CGFloat(line.count - 1) - bases.reduce(0, +)
+                let share = max(0, free / CGFloat(line.count))
+                return zip(line, bases).map { cardNode($0, width: $1 + share, stretch: true) }
+            }
+        } else {
+            // Children without a weight take what they need; weighted ones
+            // share what is left.
+            let fixed = items.map { $0.flex == nil ? cardNode($0, width: innerWidth, stretch: false) : nil }
+            let used = fixed.compactMap { $0?.width }.reduce(0, +) + gap * CGFloat(max(0, items.count - 1))
+            let weights = items.compactMap(\.flex).reduce(0, +)
+            let remaining = max(0, innerWidth - used)
+            laid = items.enumerated().map { index, item in
+                if let node = fixed[index] { return node }
+                return cardNode(item, width: weights > 0 ? remaining * (item.flex ?? 0) / weights : 0, stretch: true)
+            }
+        }
+
+        // Lines.
+        let wraps = node.wrap ?? true
+        var lines: [[RowNode]] = [[]]
+        var lineWidth: CGFloat = 0
+        for child in laid {
+            let needed = (lines[lines.count - 1].isEmpty ? 0 : gap) + child.width
+            if wraps, !lines[lines.count - 1].isEmpty, lineWidth + needed > innerWidth + 0.01 {
+                lines.append([])
+                lineWidth = 0
+            }
+            lineWidth += lines[lines.count - 1].isEmpty ? child.width : needed
+            lines[lines.count - 1].append(child)
+        }
+
+        let align = node.alignItems ?? "center"
+        let justify = node.justifyContent ?? "flex-start"
+        var y = paddingTop
+        var widest: CGFloat = 0
+        for (index, line) in lines.enumerated() {
+            if index > 0 { y += gap }
+            let height = line.map(\.height).max() ?? 0
+            let contentWidth = line.map(\.width).reduce(0, +) + gap * CGFloat(max(0, line.count - 1))
+            let free = max(0, innerWidth - contentWidth)
+            var x = paddingX
+            var spacing = gap
+            switch justify {
+            case "center": x += free / 2
+            case "flex-end": x += free
+            case "space-between": if line.count > 1 { spacing += free / CGFloat(line.count - 1) }
+            case "space-around":
+                let around = free / CGFloat(max(1, line.count))
+                x += around / 2
+                spacing += around
+            default: break
+            }
+            for child in line {
+                child.x = x
+                switch align {
+                case "center": child.y = y + (height - child.height) / 2
+                case "flex-end": child.y = y + height - child.height
+                default: child.y = y
+                }
+                x += child.width + spacing
+            }
+            widest = max(widest, contentWidth)
+            y += height
+        }
+        let children = lines.flatMap { $0 }
+        let height = y
+        var content: RowNode.Content = .none
+        if let footer {
+            content = .topBorder(cardColor(footer.border))
+        }
+        let ownWidth = stretch || node.fullWidth == true || footer != nil ? rowWidth : min(rowWidth, widest + paddingX * 2)
+        return RowNode(width: ownWidth, height: height, content: content, children: children)
+    }
+
+    /// A borderless button on its own: the label and, for navigation, a
+    /// chevron, 4pt apart.
+    private func cardLink(_ node: MessageRow.CardNode, width: CGFloat, stretch: Bool) -> RowNode {
+        let chevron: CGFloat = 12
+        let gap: CGFloat = 4
+        let reserved = node.chevron == true ? chevron + gap : 0
+        let label = cardTextNode(node.text!, width: max(0, width - reserved), stretch: false)
+        var children = [label]
+        var contentWidth = label.width
+        if node.chevron == true {
+            let height = max(chevron, label.height)
+            label.y = (height - label.height) / 2
+            children.append(RowNode(
+                x: label.width + gap,
+                y: (height - chevron) / 2,
+                width: chevron,
+                height: chevron,
+                content: .icon(.named("ChevronRight"), cardColor(node.text?.color))
+            ))
+            contentWidth += reserved
+        }
+        let height = children.map { $0.y + $0.height }.max() ?? 0
+        return RowNode(
+            width: stretch ? width : contentWidth,
+            height: height,
+            content: .tap("\(cardIndex):button:\(node.id ?? "")", opacity: node.opacity ?? 1),
+            children: children
+        )
+    }
+
+    /// Button.Frame at A2UI's sizes: the label centred on one line.
+    private func cardButton(_ node: MessageRow.CardNode, width: CGFloat, stretch: Bool) -> RowNode {
+        let border = node.borderWidth ?? 0
+        let paddingX = node.paddingX ?? 16
+        let height = node.height ?? 44
+        let text = node.text!
+        let maxLabel = max(0, width - border * 2 - paddingX * 2)
+        let measured = cardText(text, maxWidth: maxLabel)
+        let frameWidth = stretch ? width : min(width, measured.size.width + paddingX * 2 + border * 2)
+        let labelWidth = min(measured.size.width, max(0, frameWidth - border * 2 - paddingX * 2))
+        let drawn = labelWidth == measured.size.width ? measured : cardText(text, maxWidth: labelWidth)
+        let labelHeight = drawn.size.height - text.style.trimTop - text.style.trimBottom
+        let label = RowNode(
+            x: (frameWidth - labelWidth) / 2,
+            y: (height - labelHeight) / 2 - text.style.trimTop,
+            width: labelWidth,
+            height: drawn.size.height,
+            content: .text(drawn)
+        )
+        let frame = RowNode(
+            width: frameWidth,
+            height: height,
+            content: .box(
+                fill: node.background.map { cardColor($0) },
+                radius: node.radius ?? 12,
+                border: node.border.map { cardColor($0) },
+                borderWidth: border
+            ),
+            children: [label]
+        )
+        return RowNode(
+            width: frameWidth,
+            height: height,
+            content: .tap("\(cardIndex):button:\(node.id ?? "")", opacity: node.opacity ?? 1),
+            children: [frame]
         )
     }
 
@@ -1786,6 +2197,7 @@ extension MessageRowLayout {
         parentRounded: CGPoint,
         clip: RowClip?,
         scroller: Int?,
+        group: (id: Int, opacity: CGFloat)? = nil,
         scale: CGFloat,
         into items: inout [RowDrawItem]
     ) {
@@ -1801,6 +2213,13 @@ extension MessageRowLayout {
         )
         let frame = CGRect(origin: origin, size: size)
         var childClip = clip
+        var childGroup = group
+        func item(_ content: RowNode.Content) -> RowDrawItem {
+            var item = RowDrawItem(frame: frame, content: content, clip: clip, scroller: scroller)
+            item.group = group?.id
+            item.groupOpacity = group?.opacity ?? 1
+            return item
+        }
         switch node.content {
         case .none:
             break
@@ -1813,8 +2232,14 @@ extension MessageRowLayout {
                 emit(child, parentUnrounded: unrounded, parentRounded: .zero, clip: nil, scroller: index, scale: scale, into: &items)
             }
             return
+        case let .tap(_, opacity):
+            childGroup = (items.filter(\.isTap).count, opacity)
+            var tap = item(node.content)
+            tap.group = childGroup?.id
+            tap.groupOpacity = opacity
+            items.append(tap)
         case let .box(_, radius, _, borderWidth, clips):
-            items.append(RowDrawItem(frame: frame, content: node.content, clip: clip, scroller: scroller))
+            items.append(item(node.content))
             if clips {
                 childClip = RowClip(
                     rect: frame.insetBy(dx: borderWidth, dy: borderWidth),
@@ -1822,7 +2247,7 @@ extension MessageRowLayout {
                 )
             }
         default:
-            items.append(RowDrawItem(frame: frame, content: node.content, clip: clip, scroller: scroller))
+            items.append(item(node.content))
         }
         for child in node.children {
             emit(
@@ -1831,6 +2256,7 @@ extension MessageRowLayout {
                 parentRounded: origin,
                 clip: childClip,
                 scroller: scroller,
+                group: childGroup,
                 scale: scale,
                 into: &items
             )
@@ -1895,7 +2321,21 @@ final class MessageRowView: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
+        var openGroup: Int?
         for item in items {
+            if item.group != openGroup {
+                if openGroup != nil {
+                    context.endTransparencyLayer()
+                    context.restoreGState()
+                    openGroup = nil
+                }
+                if let group = item.group, item.groupOpacity < 1 {
+                    context.saveGState()
+                    context.setAlpha(item.groupOpacity)
+                    context.beginTransparencyLayer(auxiliaryInfo: nil)
+                    openGroup = group
+                }
+            }
             guard item.frame.intersects(rect) else { continue }
             context.saveGState()
             if let clip = item.clip {
@@ -1903,6 +2343,10 @@ final class MessageRowView: UIView {
                 context.clip()
             }
             draw(item, in: context)
+            context.restoreGState()
+        }
+        if openGroup != nil {
+            context.endTransparencyLayer()
             context.restoreGState()
         }
     }
@@ -1940,9 +2384,12 @@ final class MessageRowView: UIView {
             context.setLineWidth(width)
             context.setStrokeColor(color.cgColor)
             context.strokePath()
-        case .image, .scroller:
-            // Views in MessageListCell.
+        case .image, .scroller, .tap:
+            // Views in MessageListCell, or nothing to draw.
             break
+        case let .topBorder(color):
+            context.setFillColor(color.cgColor)
+            context.fill(CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 1))
         case let .candles(rects, color):
             context.setFillColor(color.cgColor)
             for rect in rects {
@@ -1985,7 +2432,7 @@ final class MessageRowView: UIView {
 
 /// Icons from packages/ui/src/assets/icons, drawn from their 24×24 SVGs with
 /// the stroke colour Icon gives them.
-enum MessageIcon {
+enum MessageIcon: Equatable {
     case placeholder
     case chevronRight
     case redo
@@ -2001,6 +2448,8 @@ enum MessageIcon {
     case face
     case bulletin
     case folder
+    /// An icon from MessageIconShapes, by its Icon name.
+    case named(String)
 
     /// The icons a reference's header names (NativeReferenceIcon).
     init(referenceIcon name: String) {
@@ -2016,6 +2465,10 @@ enum MessageIcon {
     }
 
     func draw(in frame: CGRect, color: UIColor, context: CGContext) {
+        if case let .named(name) = self {
+            MessageIconShapes.all[name]?.draw(in: frame, color: color, context: context)
+            return
+        }
         // Wave.svg is drawn on a 14pt grid, the others on 24pt.
         let unit = frame.width / (self == .wave ? 14 : 24)
         let point = { (x: CGFloat, y: CGFloat) in CGPoint(x: frame.minX + x * unit, y: frame.minY + y * unit) }
@@ -2039,6 +2492,8 @@ enum MessageIcon {
         var lineJoin: CGLineJoin = .round
         var filled = false
         switch self {
+        case .named:
+            return
         case .placeholder:
             path.addPath(circularRoundedRect(
                 CGRect(x: frame.minX + 2.8 * unit, y: frame.minY + 2.8 * unit, width: 18.4 * unit, height: 18.4 * unit),
@@ -2185,4 +2640,73 @@ enum MessageIcon {
 func circularRoundedRect(_ rect: CGRect, radius: CGFloat) -> CGPath {
     let radius = max(0, min(radius, rect.width / 2, rect.height / 2))
     return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+}
+
+/// How one shape of an SVG icon is painted.
+struct MessageIconPaint {
+    let fill: Bool
+    let evenOdd: Bool
+    let stroke: Bool
+    let strokeWidth: CGFloat
+    let cap: CGLineCap
+    let join: CGLineJoin
+}
+
+/// One element of an SVG icon, in its viewBox's units.
+enum MessageIconShape {
+    case path(String, MessageIconPaint)
+    case circle(cx: CGFloat, cy: CGFloat, r: CGFloat, MessageIconPaint)
+    case rect(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, radius: CGFloat, MessageIconPaint)
+}
+
+/// An SVG icon (MessageIconShapes), drawn as react-native-svg draws it: each
+/// element filled, then stroked, a stroke-only element inside a clip to its
+/// own stroked outline; the viewBox fitted and centred in the frame.
+struct MessageIconDrawing {
+    let size: CGFloat
+    let shapes: [MessageIconShape]
+
+    func draw(in frame: CGRect, color: UIColor, context: CGContext) {
+        let unit = min(frame.width, frame.height) / size
+        let transform = CGAffineTransform(
+            translationX: frame.midX - size * unit / 2,
+            y: frame.midY - size * unit / 2
+        ).scaledBy(x: unit, y: unit)
+        for shape in shapes {
+            let local = CGMutablePath()
+            let paint: MessageIconPaint
+            switch shape {
+            case let .path(data, shapePaint):
+                SigilSVG.addPathData(data, to: local)
+                paint = shapePaint
+            case let .circle(cx, cy, r, shapePaint):
+                local.addEllipse(in: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+                paint = shapePaint
+            case let .rect(x, y, width, height, radius, shapePaint):
+                local.addPath(circularRoundedRect(CGRect(x: x, y: y, width: width, height: height), radius: radius))
+                paint = shapePaint
+            }
+            let path = CGMutablePath()
+            path.addPath(local, transform: transform)
+            if paint.fill {
+                context.addPath(path)
+                context.setFillColor(color.cgColor)
+                context.fillPath(using: paint.evenOdd ? .evenOdd : .winding)
+            }
+            guard paint.stroke else { continue }
+            context.saveGState()
+            context.setStrokeColor(color.cgColor)
+            context.setLineWidth(paint.strokeWidth * unit)
+            context.setLineCap(paint.cap)
+            context.setLineJoin(paint.join)
+            if !paint.fill {
+                context.addPath(path)
+                context.replacePathWithStrokedPath()
+                context.clip()
+            }
+            context.addPath(path)
+            context.strokePath()
+            context.restoreGState()
+        }
+    }
 }

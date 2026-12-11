@@ -87,10 +87,81 @@ struct MessageRow: Decodable {
         // alignment.
         let cells: [[[Run]]]?
         let align: [String?]?
+        // Bot cards.
+        let node: CardNode?
+        let retry: CardRetry?
         // References.
         let header: ReferenceHeader?
         let content: ReferenceContent?
         let skeleton: ReferenceSkeleton?
+    }
+
+    struct CardRetry: Decodable {
+        let pending: Bool
+    }
+
+    /// Text in a bot card (NativeCardText): resolved style and colour.
+    struct CardText: Decodable {
+        let text: String
+        let style: MessageListStyle.TextStyle
+        let color: String
+        let align: String?
+        let maxLines: Int?
+        let pushOut: Bool?
+    }
+
+    /// A bot card's description (NativeCardNode); fields by kind.
+    final class CardNode: Decodable {
+        struct Icon: Decodable {
+            let name: String
+            let color: String
+        }
+
+        struct FooterLine: Decodable {
+            let inset: CGFloat
+            let paddingTop: CGFloat
+            let border: String
+        }
+
+        let kind: String
+        let text: CardText?
+        let flex: CGFloat?
+        let marginTop: CGFloat?
+        let marginLeft: CGFloat?
+        // Kickers and status.
+        let icon: Icon?
+        let status: CardText?
+        // Result lines, cards and buttons.
+        let background: String?
+        let iconColor: String?
+        // Rows and columns.
+        let gap: CGFloat?
+        let footerLine: FooterLine?
+        let alignItems: String?
+        let justifyContent: String?
+        let wrap: Bool?
+        let fullWidth: Bool?
+        let children: [CardNode]?
+        // Cards.
+        let radius: CGFloat?
+        let paddingTop: CGFloat?
+        let paddingX: CGFloat?
+        let paddingBottom: CGFloat?
+        let border: String?
+        let child: CardNode?
+        // Dividers.
+        let color: String?
+        // Links and buttons.
+        let id: String?
+        let chevron: Bool?
+        let opacity: CGFloat?
+        let disabled: Bool?
+        let borderWidth: CGFloat?
+        let height: CGFloat?
+        let fill: String?
+        let alignSelf: String?
+        // Parts not drawn natively yet.
+        let label: String?
     }
 
     struct ReferenceHeader: Decodable {
