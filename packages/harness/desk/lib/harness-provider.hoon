@@ -241,7 +241,7 @@
   |=  [=view:h skills=(map @t skill:h) =guide]
   ^-  [listed=(map @t skill:h) =view:h]
   ?:  ?=(%none guide)  [skills view]
-  =?  skills  (mcp-granted:ht 'kernel-browser' tools.config.view)
+  =?  skills  (browser-granted:ht tools.config.view)
     (~(uni by browser-skills:ht) skills)
   :-  ?:  (~(has by skills) name:tg)  skills
       (~(put by skills) name:tg [description:tg ''])

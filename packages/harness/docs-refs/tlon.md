@@ -2094,8 +2094,10 @@ Harness also revokes known forms when posting fails or a handoff times out,
 and cancels known wallet requests through `payment_cancel`. An in-progress fill
 or an unconfirmed revocation leaves the outcome uncertain. Pending handoffs
 are saved in adapter state, from version 4 on, so a desk reload can continue
-checking the outcome or revoke the form. Browser handoffs require a direct
-Kernel HTTP endpoint.
+checking the outcome or revoke the form. Harness uses the enabled
+`kernel-browser` registration when present. On hosted ships it can also use
+the `browser` upstream on the ship's automatically registered MCP proxy. The
+proxy checks the upstream's availability when routing the call.
 
 In the owner's DM, `browser_share` takes a live `session_id` and posts an
 **Open browser** card. Its receipt confirms Messenger accepted the card. The
