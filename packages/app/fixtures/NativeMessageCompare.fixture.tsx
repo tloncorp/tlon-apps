@@ -25,13 +25,25 @@ import { getPostRowPlacement } from '../ui/components/Channel/postRowPlacement';
 import { resolveContactNameProps } from '../ui/components/contactNameResolver';
 import { NowPlayingProvider } from '../ui/contexts/nowPlaying';
 import { ShipProvider } from '../contexts/ship';
+import { mcpProviderQueryKeys } from '../lib/mcpProviders';
 import { ChannelProvider } from '../ui/contexts/channel';
 import {
   A2UIDraftProvider,
   basicComponentsPost,
+  choicePost,
+  compactChoicePost,
   confirmationPost,
+  hintedDmPost,
+  hintedGroupPost,
+  hintedPendingPost,
   pendingApprovalsPost,
+  servicesCatalog,
+  servicesPost,
+  servicesStatus,
+  singleChoicePost,
+  smallChoicePost,
   weatherPost,
+  workspaceProposalPost,
 } from './A2UI.fixture';
 import { ContentReferenceLoaderProvider } from '../ui/components/ContentReference/ContentReference';
 import { FixtureWrapper } from './FixtureWrapper';
@@ -634,6 +646,15 @@ const screens: {
   { posts: [weatherPost, ...filler(4200).map(makePost)] },
   { posts: [basicComponentsPost, ...filler(4300).map(makePost)] },
   { posts: [pendingApprovalsPost, ...filler(4400).map(makePost)] },
+  { posts: [hintedDmPost, ...filler(4500).map(makePost)] },
+  { posts: [hintedGroupPost, ...filler(4600).map(makePost)] },
+  { posts: [hintedPendingPost, ...filler(4700).map(makePost)] },
+  { posts: [workspaceProposalPost, ...filler(4800).map(makePost)] },
+  { posts: [choicePost, ...filler(4900).map(makePost)] },
+  { posts: [singleChoicePost, ...filler(5000).map(makePost)] },
+  { posts: [compactChoicePost, ...filler(5100).map(makePost)] },
+  { posts: [smallChoicePost, ...filler(5200).map(makePost)] },
+  { posts: [servicesPost, ...filler(5300).map(makePost)] },
 ];
 
 // What the references resolve to, for both renderers: develop's read React
@@ -642,6 +663,16 @@ const screens: {
 function seedReferences() {
   // Dated ahead, so neither renderer goes to the network for them.
   const fresh = { updatedAt: Date.now() + 365 * 86_400_000 };
+  queryClient.setQueryData(
+    mcpProviderQueryKeys.providers,
+    servicesCatalog,
+    fresh
+  );
+  queryClient.setQueryData(
+    mcpProviderQueryKeys.status('~zod'),
+    servicesStatus,
+    fresh
+  );
   queryClient.setQueryData(
     ['post', quotedPost.id, 'reference'],
     quotedPost,
@@ -687,7 +718,21 @@ function seedReferences() {
 // The bot cards' authors too, so both renderers name them alike.
 const fixtureContacts = [
   ...contacts,
-  ...[confirmationPost, weatherPost, basicComponentsPost, pendingApprovalsPost]
+  ...[
+    confirmationPost,
+    weatherPost,
+    basicComponentsPost,
+    pendingApprovalsPost,
+    hintedDmPost,
+    hintedGroupPost,
+    hintedPendingPost,
+    workspaceProposalPost,
+    choicePost,
+    singleChoicePost,
+    compactChoicePost,
+    smallChoicePost,
+    servicesPost,
+  ]
     .flatMap((post) => post.author ?? [])
     .filter((author, i, all) => all.findIndex((a) => a.id === author.id) === i),
 ];

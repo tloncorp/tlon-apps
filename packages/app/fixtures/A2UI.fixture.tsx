@@ -1,5 +1,10 @@
 // tamagui-ignore
 import type { JSONContent } from '@tloncorp/api/urbit';
+import {
+  type TlawnOAuthProvider,
+  type TlawnOAuthStatus,
+  getBotUserIdForUser,
+} from '@tloncorp/api';
 import type { JSONValue } from '@tloncorp/shared';
 import type { A2UI } from '@tloncorp/shared/logic';
 import { appendToPostBlob } from '@tloncorp/shared/logic';
@@ -1434,6 +1439,57 @@ function ServicesFixture() {
   );
 }
 
+// The service menu in a post: only the viewer's own bot (here ~zod's) shows
+// it, in their DM, from the catalog and grants seeded below.
+const fixtureBot = {
+  id: getBotUserIdForUser('~zod'),
+  nickname: 'Tlonbot',
+  color: '#1A1818',
+};
+
+export const servicesPost = makePost(
+  fixtureBot,
+  [verse.inline('Which services should the workspace use?')],
+  {
+    blob: appendToPostBlob(
+      undefined,
+      makeControlA2UI('fixture-services-post', [
+        { ...servicesComponent, id: 'root' },
+      ])
+    ),
+    channelId: fixtureBot.id,
+    groupId: null,
+    replyCount: 0,
+  }
+);
+
+export const servicesCatalog: TlawnOAuthProvider[] = serviceProviders.map(
+  (provider) => ({
+    id: provider.id,
+    displayName: provider.displayName,
+    logoUrl: provider.logoUrl,
+    kind: 'standard',
+    scopes: '',
+    template: '',
+    suggestedUpstream: { mode: 'proxy', name: provider.id, url: '' },
+  })
+);
+
+export const servicesStatus: TlawnOAuthStatus = {
+  available: true,
+  grants: serviceProviders
+    .filter((provider) => provider.status === 'connected')
+    .map((provider) => ({
+      provider: provider.id,
+      connected: true,
+      expired: false,
+      expiresAt: null,
+      hasRefreshToken: true,
+      scopes: '',
+      tokenType: 'bearer',
+    })),
+};
+
 const hintedPost = (blob: A2UI.BlobEntry, story: string) =>
   makePost(exampleContacts.groupAdmin, [verse.inline(story)], {
     blob: appendToPostBlob(undefined, blob),
@@ -1441,7 +1497,7 @@ const hintedPost = (blob: A2UI.BlobEntry, story: string) =>
     replyCount: 0,
   });
 
-const hintedDmPost = hintedPost(
+export const hintedDmPost = hintedPost(
   hintedDmA2UI,
   'DM request from Sam Palnet (~sampel-palnet)'
 );
@@ -1449,11 +1505,14 @@ const hintedChannelPost = hintedPost(
   hintedChannelA2UI,
   'Channel mention request from Littel Wolfur (~littel-wolfur)'
 );
-const hintedGroupPost = hintedPost(
+export const hintedGroupPost = hintedPost(
   hintedGroupA2UI,
   'Group invite request from Robin Dasler (~robin-dasler)'
 );
-const hintedPendingPost = hintedPost(hintedPendingA2UI, 'Pending requests (2)');
+export const hintedPendingPost = hintedPost(
+  hintedPendingA2UI,
+  'Pending requests (2)'
+);
 
 const workspaceIntroPost = makePost(
   exampleContacts.groupAdmin,
@@ -1464,12 +1523,12 @@ const workspaceIntroPost = makePost(
   ],
   { channelId: dmChannelId, replyCount: 0 }
 );
-const workspaceProposalPost = hintedPost(
+export const workspaceProposalPost = hintedPost(
   workspaceProposalA2UI,
   'New workspace: Bike Parts'
 );
 
-const smallChoicePost = makePost(
+export const smallChoicePost = makePost(
   exampleContacts.mark,
   [verse.inline('Which part of AI agent tooling should I follow?')],
   {
@@ -1479,7 +1538,7 @@ const smallChoicePost = makePost(
   }
 );
 
-const singleChoicePost = makePost(
+export const singleChoicePost = makePost(
   exampleContacts.mark,
   [verse.inline('When should I send your digest?')],
   {
@@ -1489,7 +1548,7 @@ const singleChoicePost = makePost(
   }
 );
 
-const choicePost = makePost(
+export const choicePost = makePost(
   exampleContacts.mark,
   [verse.inline('What should I help with first?')],
   {
@@ -1499,7 +1558,7 @@ const choicePost = makePost(
   }
 );
 
-const compactChoicePost = makePost(
+export const compactChoicePost = makePost(
   exampleContacts.mark,
   [verse.inline('Want me to set up a weekly summary?')],
   {
