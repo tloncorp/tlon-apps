@@ -229,6 +229,7 @@ export type GroupSettingsStackRouteProp<
 export type RootStackNavigationProp = NavigationProp<RootStackParamList>;
 
 export type RootDrawerParamList = {
+  BotChat: NavigatorScreenParams<DesktopBotStackParamList>;
   Home: NavigatorScreenParams<HomeDrawerParamList>;
   Messages: NavigatorScreenParams<HomeDrawerParamList>;
 } & Pick<RootStackParamList, 'Contacts'> &
@@ -251,6 +252,7 @@ export type DesktopBasePathStackParamList = {
 // hack: adding the true contacts types causes lots of tsc failures that need
 // resolving. Added to support navigating deeply within the contacts drawer
 export type ActualRootDrawerParamList = {
+  BotChat: NavigatorScreenParams<DesktopBotStackParamList>;
   Home: NavigatorScreenParams<HomeDrawerParamList>;
   Messages: NavigatorScreenParams<HomeDrawerParamList>;
   Contacts: NavigatorScreenParams<ProfileDrawerParamList>;
@@ -374,6 +376,23 @@ export type ChannelStackParamList = {
   ChannelMembers: RootStackParamList['ChannelMembers'];
   ChannelMeta: RootStackParamList['ChannelMeta'];
   WorkspaceActivity: RootStackParamList['WorkspaceActivity'];
+};
+
+export type DesktopBotStackParamList = {
+  ChannelRoot: RootStackParamList['Channel'];
+  ChannelSearch: RootStackParamList['ChannelSearch'];
+  Post: RootStackParamList['Post'];
+  MediaViewer: RootStackParamList['MediaViewer'];
+  UserProfile: RootStackParamList['UserProfile'];
+  ScheduledTasks: RootStackParamList['ScheduledTasks'];
+  ScheduledTaskEditor: RootStackParamList['ScheduledTaskEditor'];
+  ScheduledTaskRuns: RootStackParamList['ScheduledTaskRuns'];
+  ScheduledTaskRun: RootStackParamList['ScheduledTaskRun'];
+  BotPromptFiles: RootStackParamList['BotPromptFiles'];
+  BotPromptFile: RootStackParamList['BotPromptFile'];
+  EditProfile: RootStackParamList['EditProfile'];
+  ChatDetails: RootStackParamList['ChatDetails'];
+  ChatVolume: RootStackParamList['ChatVolume'];
 };
 
 export type DesktopChannelStackParamList = Pick<

@@ -1,4 +1,4 @@
-import { getStateFromPath } from '@react-navigation/core';
+import { getPathFromState, getStateFromPath } from '@react-navigation/core';
 import { describe, expect, test } from 'vitest';
 
 import { getDesktopLinkingConfig, getMobileLinkingConfig } from './linking';
@@ -45,6 +45,40 @@ describe('mobile linking', () => {
 });
 
 describe('desktop linking', () => {
+  test('opens the full-width bot DM from /bot', () => {
+    const routes = routesFor(
+      '/apps/groups/bot',
+      getDesktopLinkingConfig('').config!
+    );
+    expect(routes.map((route) => route.name)).toEqual([
+      'Root',
+      'BotChat',
+      'ChannelRoot',
+    ]);
+    expect(
+      getPathFromState(
+        {
+          routes: [
+            {
+              name: 'Root',
+              state: {
+                routes: [
+                  {
+                    name: 'BotChat',
+                    state: {
+                      routes: [{ name: 'ChannelRoot' }],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        getDesktopLinkingConfig('').config!
+      )
+    ).toBe('/apps/groups/bot');
+  });
+
   test('opens workspace Activity over the main chat it names', () => {
     const routes = routesFor(
       '/apps/groups/group/~zod%2Fkitchen/channel/chat%2F~zod%2Fmain/activity',

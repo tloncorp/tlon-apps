@@ -101,7 +101,7 @@ function MentionPopupInternal(
 
   useEffect(() => {
     setSelectedIndex(0);
-  }, [subSet.length]);
+  }, [matchText, subSet.length]);
 
   useImperativeHandle(ref, () => ({
     handleMentionKey(key) {
@@ -117,7 +117,7 @@ function MentionPopupInternal(
           );
           break;
         case 'Enter':
-          onPress(subSet[selectedIndex]!);
+          if (subSet[selectedIndex]) onPress(subSet[selectedIndex]);
           break;
         default:
           break;

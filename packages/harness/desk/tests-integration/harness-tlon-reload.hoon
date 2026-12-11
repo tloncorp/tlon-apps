@@ -142,14 +142,14 @@
   ;<  ~  bind:m
     %+  ex-equal
       !>  ?&  (lien pokes |=(p=[@tas *] =(p [%harness-hand disable %enable 'binding-room' |])))
-              (lien pokes |=(p=[@tas *] =(p [%harness-action %fence 'room'])))
+              (lien pokes |=(p=[@tas *] =(p [%harness-action-1 %fence 'room'])))
           ==
     !>(&)
   ;<  ~  bind:m
     %+  ex-equal
       !>  %+  lien  pokes
           |=  p=[@tas *]
-          |(=(p [%harness-action %fence 'dm']) ?=([%harness-hand * %enable %binding-dm *] p))
+          |(=(p [%harness-action-1 %fence 'dm']) ?=([%harness-hand * %enable %binding-dm *] p))
     !>(|)
   (ex-equal !>(~(key by lanes.loaded)) !>((silt ~['dm'])))
 ::

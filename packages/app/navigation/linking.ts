@@ -155,6 +155,34 @@ export const getDesktopLinkingConfig = (
         path: basePathForMode(mode),
         initialRouteName: 'Home',
         screens: {
+          BotChat: {
+            path: 'bot',
+            screens: {
+              ChannelRoot: '',
+              ChannelSearch: 'search',
+              UserProfile: {
+                path: 'profile/:userId',
+                parse: parsePathParams('userId'),
+              },
+              EditProfile: {
+                path: 'profile/:userId/edit',
+                parse: parsePathParams('userId'),
+              },
+              ChatDetails: {
+                path: 'details/:chatType/:chatId',
+                parse: parsePathParams('chatType', 'chatId'),
+              },
+              ChatVolume: {
+                path: 'notifications/:chatType/:chatId',
+                parse: parsePathParams('chatType', 'chatId'),
+              },
+              Post: {
+                path: 'post/:authorId/:postId',
+                parse: parsePathParams('authorId', 'postId'),
+              },
+              MediaViewer: {},
+            },
+          },
           Activity: 'activity',
           Contacts: 'contacts',
           Home: {

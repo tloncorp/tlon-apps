@@ -2,7 +2,14 @@ import { ALL_MENTION_ID as allID } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { valid } from '@urbit/aura';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { formatUserId } from '../../utils';
 
@@ -134,6 +141,14 @@ export const useMentions = ({
   }, []);
   const [mentionSearchText, setMentionSearchText] = useState<string>('');
   const [mentions, setMentions] = useState<Mention[]>([]);
+  // Browser undo restores textarea values, but knows nothing about the person
+  // IDs removed by an edit. Keep recent lost selections for history events.
+  const mentionHistory = useRef<{ text: string; mentions: Mention[] }[]>([]);
+  const replaceMentions = useCallback((next: SetStateAction<Mention[]>) => {
+    // Hydrating an edit or switching drafts starts a new undo context.
+    mentionHistory.current = [];
+    setMentions(next);
+  }, []);
   const [wasDismissedByEscape, setWasDismissedByEscape] = useState(false);
   const [lastDismissedTriggerIndex, setLastDismissedTriggerIndex] = useState<
     number | null
@@ -147,11 +162,13 @@ export const useMentions = ({
     }
   }, [isMentionModeActive, groupId]);
 
-  const { data: mentionCandidateRows } = store.useMentionCandidates({
-    chatId,
-    query: mentionSearchText,
-    enabled: isMentionModeActive && mentionSearchText.trim().length > 0,
-  });
+  const { data: mentionCandidateRows, isFetching } = store.useMentionCandidates(
+    {
+      chatId,
+      query: mentionSearchText,
+      enabled: isMentionModeActive && mentionSearchText.trim().length > 0,
+    }
+  );
 
   const mentionCandidates = useMemo(
     () =>
@@ -192,7 +209,8 @@ export const useMentions = ({
   const handleMention = (
     oldText: string,
     newText: string,
-    explicitCursorPosition?: number
+    explicitCursorPosition?: number,
+    historyEdit = false
   ) => {
     // Use explicit cursor position when available (web), fall back to diff-based heuristic
     let cursorPosition: number;
@@ -229,20 +247,7 @@ export const useMentions = ({
       }
     }
 
-    // Check if we're deleting a trigger symbol
-    if (newText.length < oldText.length && isMentionModeActive) {
-      const deletedChar = oldText[cursorPosition];
-      if (deletedChar === '@' || deletedChar === '~') {
-        setIsMentionModeActive(false);
-        setTrigger(null);
-        setMentionSearchText('');
-        return;
-      }
-    }
-
-    // Get the text before and after cursor
     const beforeCursor = newText.slice(0, cursorPosition);
-    const afterCursor = newText.slice(cursorPosition);
 
     // Find the last trigger symbol before cursor
     const lastAtSymbol = beforeCursor.lastIndexOf('@');
@@ -260,7 +265,7 @@ export const useMentions = ({
       );
       const whitespaceBeforeOrFirst =
         lastTriggerIndex === 0 || textBeforeTrigger.match(/\s+/);
-      const spaceAfter = textBetweenTriggerAndCursor.includes(' ');
+      const spaceAfter = /\s/.test(textBetweenTriggerAndCursor);
 
       // Only show popup if:
       // 1. We're right after the trigger or actively searching
@@ -290,28 +295,45 @@ export const useMentions = ({
     }
 
     // Update mention positions when text changes
-    if (mentions.length > 0) {
+    // A paste or ordinary typing can recreate the very same characters
+    // without tagging anyone. Only a browser history event restores IDs.
+    const previous = mentionHistory.current.findIndex(
+      (entry) => entry.text === newText
+    );
+    const snapshot =
+      previous < 0 ? undefined : mentionHistory.current.splice(previous, 1)[0];
+    const restored = historyEdit ? snapshot : undefined;
+    if (restored || mentions.length > 0) {
       const delta = newText.length - oldText.length;
       const editPosition =
         explicitCursorPosition != null
           ? cursorPosition - (delta > 0 ? delta : 0)
           : (firstDiffIndex ?? cursorPosition);
-      const updatedMentions = shiftMentions(
-        mentions,
-        editPosition,
-        delta,
-        newText
-      );
+      const updatedMentions =
+        restored?.mentions ??
+        shiftMentions(mentions, editPosition, delta, newText);
       if (
+        restored ||
         updatedMentions.length !== mentions.length ||
         updatedMentions.some((m, i) => m.start !== mentions[i]?.start)
       ) {
+        if (
+          explicitCursorPosition != null &&
+          mentions.length > updatedMentions.length
+        ) {
+          mentionHistory.current.unshift({ text: oldText, mentions });
+          if (mentionHistory.current.length > 32) mentionHistory.current.pop();
+        }
         setMentions(updatedMentions);
       }
     }
   };
 
-  const handleSelectMention = (option: MentionOption, text: string) => {
+  const handleSelectMention = (
+    option: MentionOption,
+    text: string,
+    caret?: number
+  ) => {
     if (mentionStartIndex === null) return;
 
     const display = option.title || option.id;
@@ -323,15 +345,18 @@ export const useMentions = ({
 
     const replacedTextEnd =
       mentionStartIndex + (mentionSearchText?.length || 0) + 1;
-    const newText = beforeMention + mentionDisplay + ' ' + afterMention;
+    if (caret != null && caret !== replacedTextEnd) return;
+    const suffix = afterMention.startsWith(' ')
+      ? afterMention.slice(1)
+      : afterMention;
+    const newText = beforeMention + mentionDisplay + ' ' + suffix;
     const newMention: Mention = {
       id: option.id,
       display: mentionDisplay,
       start: mentionStartIndex,
       end: mentionStartIndex + mentionDisplay.length,
     };
-    const replacementDelta =
-      mentionDisplay.length + 1 - (replacedTextEnd - mentionStartIndex);
+    const replacementDelta = newText.length - text.length;
 
     // Keep the array sorted by position: downstream serialization
     // (textAndMentionsToContent/processLine) consumes mentions in array order.
@@ -402,6 +427,7 @@ export const useMentions = ({
   );
 
   const resetMentionMode = () => {
+    mentionHistory.current = [];
     setIsMentionModeActive(false);
     setTrigger(null);
     setMentionSearchText('');
@@ -412,8 +438,13 @@ export const useMentions = ({
   return {
     mentions,
     validOptions,
-    setMentions,
+    setMentions: replaceMentions,
     mentionSearchText,
+    mentionCaret:
+      mentionStartIndex === null
+        ? null
+        : mentionStartIndex + 1 + mentionSearchText.length,
+    waitingForMentionCandidates: isFetching && mentionCandidateRows == null,
     setMentionSearchText,
     handleMention,
     handleSelectMention,

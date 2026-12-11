@@ -413,6 +413,22 @@
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.saved.got)) !>(8))
   ;<  ~  bind:m  (ex-equal !>(activity-through.saved.got) !>(message-at))
   (ex-equal !>(deferred.saved.got) !>(`(map destination:t [after=@da until=@da])`(my ~[[room [~2026.10.1 message-at]]])))
+::  The app posts its setup request with empty text: the receipt alone makes
+::  it the request, answered with the setup prompt rather than dropped.
+++  test-an-empty-setup-request-starts-the-introduction
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  event  setup-event
+  ?>  ?=(%post -.event)
+  ;<  got=outcome  bind:m
+    %:  run  fixture  event(content ~[[%inline ~['']]])
+      `[& & message-at ~[(setup-post ~nec)] ~]
+    ==
+  ;<  ~  bind:m  (ex-equal !>((kinds got)) !>(`(list @t)`~['message']))
+  =/  texts  (turn ~(val by jobs.saved.got) |=(=job:t text.input.job))
+  ?>  ?=([@ ~] texts)
+  (ex-equal !>(=('The owner opens Tlonbot setup.' (end [3 30] i.texts))) !>(&))
 ::  A setup message whose post cannot be read, or is missing or another
 ::  author's, has no receipt: it is an ordinary owner message, not a crash.
 ++  test-a-setup-message-whose-post-cannot-be-read-is-an-ordinary-message
@@ -1534,7 +1550,7 @@
   %+  murn  caz
   |=  =card
   ^-  (unit [path @tas])
-  ?.  ?=([%pass * %agent * %poke %harness-action *] card)  ~
+  ?.  ?=([%pass * %agent * %poke %harness-action-1 *] card)  ~
   =/  [pass=* wire=* agent=* who=* poke=* mark=* data=vase]  card
   `[;;(path wire) -:!<(action:h data)]
 ++  retry

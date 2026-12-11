@@ -157,7 +157,7 @@ jobs:
 
   # A fresh machine that has run nothing the agent touched. It trusts nothing
   # in the handoff: the names must have the expected shape, and the patch may
-  # only change plain files in the map and in the copy bots read.
+  # only change plain files in the map and in the copies bots read.
   open-pr:
     needs: update
     if: needs.update.outputs.handoff == 'true'
@@ -194,14 +194,14 @@ jobs:
           git switch -c "$branch"
           git am "$handoff/update.patch"
 
-          # Each changed path must be in the map or the copy bots read, and a
-          # plain file: no links, nothing executable.
+          # Each changed path must be in the map or the copies bots read, and
+          # a plain file: no links, nothing executable.
           bad=$(git diff --raw --no-renames origin/develop HEAD | awk -F'\t' '
             {
               split($1, meta, " ")
               mode = meta[2]
               path = $2
-              in_guide = (path ~ /^docs\/feature-map\// || path ~ /^packages\/openclaw\/skills\/tlon-product-guide\//)
+              in_guide = (path ~ /^docs\/feature-map\// || path ~ /^packages\/openclaw\/skills\/tlon-product-guide\// || path ~ /^packages\/harness\/desk\/skills\/tlon-product-guide\//)
               plain = (mode == "100644" || mode == "000000")
               if (!in_guide || !plain) print
             }')

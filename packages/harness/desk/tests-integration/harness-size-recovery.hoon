@@ -381,7 +381,7 @@
   =/  cfg  config
   =.  zdr.cfg  &
   =/  s  (history cfg (rap 3 (reap 40 'Earlier question with project detail. ')) (rap 3 (reap 40 'Earlier answer with project detail. ')))
-  =/  following=session-config:h  [~ system.cfg tools.cfg]
+  =/  following=session-config:h  [~ | system.cfg tools.cfg]
   =.  sessions.s
     %-  ~(run by sessions.s)
     |=(=session:h session(log (snoc (snip log.session) [%config-replaced following])))
@@ -402,6 +402,36 @@
   ;<  ~  bind:m  (ex-equal !>(url.request.again) !>(url.cfg))
   ;<  ~  bind:m  (ex-equal !>((get:j (body again) 'provider')) zdr-routing)
   (ex-equal !>((model again)) !>('primary'))
+::  A turn on another provider without zero data retention, whose size
+::  recovery summarizes through an OpenRouter summary model that requires it:
+::  the summary request requires it, and the retried turn goes back to its own
+::  provider without it.
+::
+++  test-a-turn-retried-after-a-private-summary-keeps-its-own-routing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  config
+  =/  elsewhere  cfg(url 'https://example.test/v1/chat/completions', model 'elsewhere', fallbacks ~, zdr |)
+  =/  s
+    %^  history  elsewhere
+      (rap 3 (reap 40 'Earlier question with project detail. '))
+    (rap 3 (reap 40 'Earlier answer with project detail. '))
+  =.  summary-models.s  [`cfg(model 'summary', fallbacks ~, zdr &) ~]
+  ;<  *  bind:m  (setup s)
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  first  (snag 0 (requests sent))
+  ;<  compacting=(list card)  bind:m  (respond first too-large)
+  =/  summary  (snag 0 (requests compacting))
+  ;<  retried=(list card)  bind:m  (respond summary (answer 'Checkpoint.'))
+  =/  again  (snag 0 (requests retried))
+  ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.summary) !>(url.cfg))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
+  ;<  ~  bind:m  (ex-equal !>((kind again)) !>('turn'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.again) !>(url.elsewhere))
+  ;<  ~  bind:m  (ex-equal !>((model again)) !>('elsewhere'))
+  (ex-equal !>((get:j (body again) 'provider')) !>(`(unit json)`~))
 ::  A summary model chosen with zero data retention off still gets it when
 ::  the default requires it; the conversation's own setting stays off.
 ::
@@ -420,7 +450,33 @@
   ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
   ;<  ~  bind:m  (ex-equal !>((model summary)) !>('summary'))
   ;<  ~  bind:m  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
-  (ex-equal !>(zdr:(need model:config:(play:hl log))) !>(|))
+  (ex-equal !>(zdr:config:(play:hl log)) !>(|))
+::  A conversation that requires zero data retention in its own record gets
+::  it for its compaction, with the default off.
+::
+++  test-a-compaction-of-a-conversation-that-requires-zdr-carries-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  long-history
+  =/  cfg  config
+  =.  summary-models.s  [`cfg(model 'summary') ~]
+  =.  sessions.s
+    %-  ~(run by sessions.s)
+    |=  =session:h
+    %=    session
+        log
+      %+  turn  log.session
+      |=  =event:h
+      ?.  ?=(%config-replaced -.event)  event
+      event(zdr.config &)
+    ==
+  ;<  *  bind:m  (setup s)
+  ;<  compacting=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%compact 'fixture']))
+  =/  summary  (snag 0 (requests compacting))
+  ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
+  ;<  ~  bind:m  (ex-equal !>((model summary)) !>('summary'))
+  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
 ::  With the conversation and its summary model both off OpenRouter, /compact
 ::  under the default's zero data retention sends nothing and stops with the
 ::  privacy refusal; a switch to OpenRouter lets the conversation continue.
@@ -467,7 +523,7 @@
   ^-  form:m
   =/  cfg  config
   =/  s  long-history
-  =/  following=session-config:h  [~ system.cfg tools.cfg]
+  =/  following=session-config:h  [~ | system.cfg tools.cfg]
   =.  sessions.s
     %-  ~(run by sessions.s)
     |=(=session:h session(log (snoc (snip log.session) [%config-replaced following])))
@@ -535,8 +591,8 @@
   =/  view  (resolve-view:hs (play:hl compacted) *config:h)
   =/  saved  (sub (size rejected) (size (snag 0 (requests retried))))
   =/  reference  (rap 3 (reap (mul 2 saved) 'r'))
-  ;<  ~  bind:m  (ex-equal !>((next:hs view ~ compacted ~)) !>(`(unit step:h)`[~ %turn ~]))
-  (ex-equal !>((next:hs view ~ compacted `reference)) !>(`(unit step:h)`[~ %turn ~]))
+  ;<  ~  bind:m  (ex-equal !>((next:hs view ~ compacted ~ %none)) !>(`(unit step:h)`[~ %turn ~]))
+  (ex-equal !>((next:hs view ~ compacted `reference %none)) !>(`(unit step:h)`[~ %turn ~]))
 ::  A first exchange of 120 bytes leaves the summary no room: framed as a
 ::  checkpoint, any valid summary makes the request larger.
 ::
@@ -1068,7 +1124,7 @@
   ;<  log=(list event:h)  bind:m  get-log
   =/  items  items:(play:hl log)
   ;<  configured=(list card)  bind:m
-    %+  do-poke  %harness-action
+    %+  do-poke  %harness-action-1
     !>(`action:h`[%config 'fixture' (pin:hl cfg(max-context 1.000.000))])
   ;<  retried=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
   =/  again  (snag 0 (requests retried))

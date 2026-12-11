@@ -3,7 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useEffect, useMemo, useRef } from 'react';
 import { ImageSourcePropType, Platform } from 'react-native';
 import { LoadingSpinner } from '@tloncorp/ui';
-import { View, getTokenValue, useTheme } from 'tamagui';
+import { View, getTokenValue, useTheme, useThemeName } from 'tamagui';
 
 import SettingsScreen from '../features/settings/SettingsScreen';
 import { ActivityScreen } from '../features/top/ActivityScreen';
@@ -24,7 +24,11 @@ import {
 } from '../hooks/useTabBarPins';
 import { useCalm, useContact } from '../ui/contexts/appDataContext';
 import { useGroupTitle } from '../ui/utils/channelUtils';
-import { useSigilColors } from '../ui/utils/colorUtils';
+import {
+  adjustColorContrastForTheme,
+  getContrastingColor,
+  useSigilColors,
+} from '../ui/utils/colorUtils';
 import {
   didRestoreNavigation,
   getRestoredTopLevelTab,
@@ -38,7 +42,7 @@ import {
   trackTopLevelTabSelection,
 } from './topLevelTabs';
 import type { TopLevelTabParamList } from './types';
-import { BotTabIconSpec, useBotTabIcon } from './useBotTabIcon';
+import { BotTabIconSpec, TabIconFace, useBotTabIcon } from './useBotTabIcon';
 
 const Tabs = createNativeBottomTabNavigator<TopLevelTabParamList>();
 
@@ -79,30 +83,62 @@ const channelTabIcons: Record<string, ImageSourcePropType> = {
 };
 
 /**
- * A pinned tab's icon, title and dot. A group shows its picture, or its
- * initial on its color; a channel shows its kind, tinted like the other tabs.
+ * A pinned tab's icon, title and dot. A group shows its avatar as the
+ * workspace list does: its picture, its members' faces, or its initial on its
+ * color. A channel shows its kind, tinted like the other tabs.
  */
 function usePinnedTab(id: string | undefined) {
   const target = useTabBarPinTarget(id);
   const group = target?.group ?? null;
   const groupTitle = useGroupTitle(group);
   const colors = useSigilColors(group?.iconImageColor ?? null);
+  const calm = useCalm();
+  const theme = useTheme();
+  const themeName = useThemeName();
   const imageUrl = group?.iconImage?.endsWith('.svg') ? null : group?.iconImage;
+  // As ContactAvatar draws each face: an SVG avatar, or any avatar in calm
+  // mode, falls back to the sigil.
+  const faces = useMemo<TabIconFace[]>(
+    () =>
+      (group?.members ?? []).slice(0, 4).map(({ contactId, contact }) => {
+        const backgroundColor = adjustColorContrastForTheme(
+          contact?.color || '#000000',
+          themeName
+        );
+        const avatar = contact?.customAvatarImage ?? contact?.peerAvatarImage;
+        const url =
+          calm.disableAvatars || avatar?.endsWith('.svg')
+            ? undefined
+            : (avatar ?? undefined);
+        return {
+          id: contactId,
+          url,
+          backgroundColor,
+          foregroundColor: getContrastingColor(backgroundColor),
+        };
+      }),
+    [calm.disableAvatars, group?.members, themeName]
+  );
+  const facesBackground = theme.secondaryBackground?.val as string | undefined;
   const spec = useMemo<BotTabIconSpec | null>(
     () =>
       !target?.isGroup
         ? null
         : imageUrl
           ? { kind: 'image', url: imageUrl }
-          : {
-              kind: 'initial',
-              text: groupTitle ?? '',
-              backgroundColor: colors.backgroundColor,
-              foregroundColor: colors.foregroundColor,
-            },
+          : faces.length > 0 && facesBackground
+            ? { kind: 'faces', faces, backgroundColor: facesBackground }
+            : {
+                kind: 'initial',
+                text: groupTitle ?? '',
+                backgroundColor: colors.backgroundColor,
+                foregroundColor: colors.foregroundColor,
+              },
     [
       colors.backgroundColor,
       colors.foregroundColor,
+      faces,
+      facesBackground,
       groupTitle,
       imageUrl,
       target?.isGroup,

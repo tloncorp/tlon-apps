@@ -1,18 +1,19 @@
 import * as api from '@tloncorp/api';
-import * as store from '@tloncorp/shared/store';
+import * as db from '@tloncorp/shared/db';
 import { Linking, Platform } from 'react-native';
 
 export const BOT_SETTINGS_URL = 'https://tlon.network/tlonbot';
 
-export function useHasExpectedBotDm(currentUserId: string, enabled: boolean) {
-  const expectedBotId = enabled ? api.getBotUserIdForUser(currentUserId) : '';
-  const { data: botDm } = store.useChannel({ id: expectedBotId });
+export function shipHasHostedBot(bots: string[], currentUserId: string) {
+  return bots.some((bot) => api.isBotUserIdForUser(bot, currentUserId));
+}
 
-  return (
-    botDm?.type === 'dm' &&
-    botDm.isPendingChannel !== true &&
-    botDm.isDmInvite !== true
-  );
+// Whether the user's own ship trusts their hosted bot moon. Hosting keeps that
+// trust in step with whether the bot is enabled, so web, which may have no
+// Hosting session to ask, reads it from the ship.
+export function useShipHasHostedBot(currentUserId: string) {
+  const bots = db.stewardBots.useValue();
+  return shipHasHostedBot(bots, currentUserId);
 }
 
 export function openExternalBotSettings() {

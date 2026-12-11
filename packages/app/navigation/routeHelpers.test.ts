@@ -4,6 +4,7 @@ import {
   NavigationChainNode,
   getActiveTopLevelDrawerRouteName,
   getActivityBackTargetName,
+  getDesktopBotChannelRoute,
   getDesktopGroupEntryRoute,
   getDesktopGroupInvitePreviewProps,
   getDesktopGroupInviteRoute,
@@ -181,6 +182,29 @@ describe('getActiveTopLevelDrawerRouteName', () => {
     expect(getActiveTopLevelDrawerRouteName(chain)).toBe('Contacts');
   });
 
+  test('recognizes BotChat as a top-level drawer route', () => {
+    const chain = makeChain([
+      {
+        type: 'stack',
+        index: 0,
+        routes: [{ name: 'ChannelRoot' }],
+      },
+      {
+        type: 'drawer',
+        index: 0,
+        routes: [
+          { name: 'BotChat' },
+          { name: 'Home' },
+          { name: 'Messages' },
+          { name: 'Activity' },
+          { name: 'Contacts' },
+          { name: 'Settings' },
+        ],
+      },
+    ]);
+    expect(getActiveTopLevelDrawerRouteName(chain)).toBe('BotChat');
+  });
+
   test('returns undefined when no top-level drawer route is active in the chain', () => {
     const chain = makeChain([
       {
@@ -190,6 +214,22 @@ describe('getActiveTopLevelDrawerRouteName', () => {
       },
     ]);
     expect(getActiveTopLevelDrawerRouteName(chain)).toBeUndefined();
+  });
+});
+
+describe('getDesktopBotChannelRoute', () => {
+  test('targets the top-level BotChat stack without a secondary drawer', () => {
+    expect(getDesktopBotChannelRoute('~pinser-botter-zod', '~zod/1')).toEqual({
+      name: 'BotChat',
+      params: {
+        screen: 'ChannelRoot',
+        pop: true,
+        params: {
+          channelId: '~pinser-botter-zod',
+          selectedPostId: '~zod/1',
+        },
+      },
+    });
   });
 });
 

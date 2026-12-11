@@ -3221,7 +3221,7 @@
   =/  acts=(list *)
     %+  murn  caz
     |=  c=card
-    ?.  ?=([%pass * %agent * %poke %harness-action *] c)  ~
+    ?.  ?=([%pass * %agent * %poke %harness-action-1 *] c)  ~
     `q.q.cage.task.q.c
   ;<  ~  bind:m
     %+  ex-equal

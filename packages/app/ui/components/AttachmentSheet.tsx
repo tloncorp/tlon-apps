@@ -9,9 +9,10 @@ import {
 import { Button } from '@tloncorp/ui';
 import * as ImagePicker from 'expo-image-picker';
 import { ComponentRef, useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { isWeb } from 'tamagui';
 
+import { showAttachmentError } from '../utils/showAttachmentError';
 import {
   imagePickerUploadOptions,
   normalizeUploadIntents,
@@ -128,7 +129,7 @@ export default function AttachmentSheet({
         await normalizeUploadIntents(uploadIntents);
 
       if (errorMessage) {
-        Alert.alert('Unable to attach', errorMessage);
+        showAttachmentError(errorMessage);
       }
 
       if (normalizedUploadIntents.length > 0) {
@@ -296,7 +297,7 @@ export default function AttachmentSheet({
           removePlaceholderAttachment();
 
           if (errorMessage) {
-            Alert.alert('Unable to attach', errorMessage);
+            showAttachmentError(errorMessage);
           }
 
           if (normalizedUploadIntents.length > 0) {
@@ -343,7 +344,7 @@ export default function AttachmentSheet({
         allowMultipleSelection
       );
       if (errorMessage) {
-        Alert.alert('Unable to attach', errorMessage);
+        showAttachmentError(errorMessage);
       }
       await attachNormalizedUploadIntents(uploadIntents);
     });
