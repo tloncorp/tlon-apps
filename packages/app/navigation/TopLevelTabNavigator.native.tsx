@@ -326,6 +326,10 @@ export function TopLevelTabNavigator() {
       })}
       screenOptions={{
         headerShown: false,
+        // Native tabs mount every tab by default; hidden ones then re-render
+        // on each db invalidation during the first sync and hold up the
+        // visible tab for seconds after login.
+        lazy: true,
         tabBarActiveTintColor: theme.primaryText?.val,
         tabBarInactiveTintColor: theme.secondaryText?.val,
         tabBarActiveIndicatorColor: theme.secondaryBackground?.val,
