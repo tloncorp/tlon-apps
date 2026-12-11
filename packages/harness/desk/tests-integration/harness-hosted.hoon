@@ -312,9 +312,8 @@
   ?.  ?=([%pass [%models *] %arvo %i %request *] c)  ~
   `c
 ::
-++  test-acp-fetches-the-codex-release-before-the-authenticated-catalog
-  %-  eval-mare
-  =/  m  (mare ,~)
+++  start-acp-codex-lookup
+  =/  m  (mare ,[wire @da])
   ^-  form:m
   =/  saved=current-state  *current-state
   =.  provider-keys.saved  (my ~[['openai-device' 'ACCESS'] ['openai-account' 'ACCOUNT']])
@@ -325,10 +324,25 @@
         (en:json:html s+device-models:auth)  '}}'
     ==
   ;<  first=(list card)  bind:m  (do-acp-frame 1 'fixture' frame)
-  =/  lookup  /codex-release/models/(scot %ud next-model-request.saved)
-  ;<  ~  bind:m  (ex-equal !>((lien first |=(c=card =(c (codex-release-card:auth lookup))))) !>(&))
+  ;<  =bowl  bind:m  get-bowl
+  =/  at=@da  (add now.bowl ~s3)
+  =/  lookup  /codex-release/models/(scot %ud next-model-request.saved)/(scot %da at)
+  =/  get=card  [%pass lookup %arvo %i %request [%'GET' codex-release-url:auth ~ ~] [0 0]]
+  =/  timer=card  [%pass lookup %arvo %b %wait at]
+  ;<  ~  bind:m  (ex-equal !>((lien first |=(c=card =(c get)))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((lien first |=(c=card =(c timer)))) !>(&))
   ;<  ~  bind:m  (ex-equal !>((model-requests first)) !>(~))
+  (pure:m [lookup at])
+::
+++  test-acp-fetches-the-codex-release-before-the-authenticated-catalog
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [lookup=wire at=@da]  bind:m  start-acp-codex-lookup
+  ;<  ~  bind:m  (wait ~s2)
   ;<  next=(list card)  bind:m  (do-iris lookup (reply '{"version":"1.2.3"}'))
+  =/  rest=card  [%pass lookup %arvo %b %rest at]
+  ;<  ~  bind:m  (ex-equal !>((lien next |=(c=card =(c rest)))) !>(&))
   =/  requests  (model-requests next)
   ?>  ?=([* ~] requests)
   =/  sent  i.requests
@@ -337,6 +351,21 @@
   ;<  ~  bind:m
     (ex-equal !>((lien header-list.request.sent |=([k=@t v=@t] =([k v] ['authorization' 'Bearer ACCESS'])))) !>(&))
   (ex-equal !>((lien header-list.request.sent |=([k=@t v=@t] =([k v] ['chatgpt-account-id' 'ACCOUNT'])))) !>(&))
+::
+++  test-acp-catalog-proceeds-when-the-release-lookup-times-out
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [lookup=wire at=@da]  bind:m  start-acp-codex-lookup
+  ;<  ~  bind:m  (wait ~s3)
+  ;<  woke=(list card)  bind:m  (do-arvo lookup [%behn %wake ~])
+  =/  cancel=card  [%pass lookup %arvo %i %cancel-request ~]
+  ;<  ~  bind:m  (ex-equal !>((lien woke |=(c=card =(c cancel)))) !>(&))
+  =/  requests  (model-requests woke)
+  ?>  ?=([* ~] requests)
+  ;<  ~  bind:m  (ex-equal !>(url.request.i.requests) !>(device-models:auth))
+  ;<  late=(list card)  bind:m  (do-iris lookup (reply '{"version":"9.9.9"}'))
+  (ex-equal !>(late) !>(~))
 ::
 ++  test-xai-native-login-and-renewal-survive-head-reload
   %-  eval-mare

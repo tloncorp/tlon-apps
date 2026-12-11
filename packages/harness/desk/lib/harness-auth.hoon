@@ -8,10 +8,14 @@
 ++  codex-release-url  'https://registry.npmjs.org/@openai%2fcodex/latest'
 ++  catalog-prefix  'https://chatgpt.com/backend-api/codex/models?client_version='
 ++  device-models  (cat 3 catalog-prefix '0.177.1')
-++  codex-release-card
-  |=  =wire
-  ^-  card:agent:gall
-  [%pass wire %arvo %i %request [%'GET' codex-release-url ~ ~] [0 0]]
+++  codex-release-cards
+  |=  [=wire now=@da]
+  ^-  (list card:agent:gall)
+  =/  deadline  (add now ~s3)
+  =.  wire  (snoc wire (scot %da deadline))
+  :~  [%pass wire %arvo %i %request [%'GET' codex-release-url ~ ~] [0 0]]
+      [%pass wire %arvo %b %wait deadline]
+  ==
 ++  stable-version
   |=  version=@t
   ^-  ?

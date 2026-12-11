@@ -889,18 +889,27 @@
           (handle-llm-response:hc sid req kind client-response.sign)
         [cards this]
       ::
-          [%codex-release %models @ ~]
-        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
-        ?:  ?=(%progress -.client-response.sign)  `this
-        =/  req  (slav %ud i.t.t.wire)
-        ?.  (~(has by model-requests) req)  `this
-        =/  url  (catalog-for-release:auth client-response.sign)
-        [~[(model-list-card:hc req 'openai' url)] this]
-      ::
-          [%codex-release %model-context %openai-device @ ~]
-        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
+          [%codex-release *]
+        ?.  ?=(?([%models @ @ ~] [%model-context %openai-device @ @ ~]) t.wire)
+          (on-arvo:def wire sign)
+        =/  at  (slav %da (rear `path`wire))
+        ::  Before the deadline Iris can disarm the timer. From the deadline
+        ::  onward only Behn dispatches, even if a late reply arrives first.
+        ?.  ?=(?([%behn %wake *] [%iris %http-response *]) sign)  (on-arvo:def wire sign)
+        ?:  &(?=([%iris %http-response *] sign) |((gte now.bowl at) ?=(%progress -.client-response.sign)))
+          `this
+        =/  [cleanup=card url=@t]
+          ?:  ?=([%behn %wake *] sign)
+            [`card`[%pass wire %arvo %i %cancel-request ~] device-models:auth]
+          [`card`[%pass wire %arvo %b %rest at] (catalog-for-release:auth client-response.sign)]
         :_  this
-        (after-release:model-context provider-keys (slav %uv i.t.t.t.wire) client-response.sign)
+        :-  cleanup
+        ?:  ?=(%models i.t.wire)
+          =/  req  (slav %ud i.t.t.wire)
+          ?.  (~(has by model-requests) req)  ~
+          ~[(model-list-card:hc req 'openai' url)]
+        ?.  =((slav %uv i.t.t.t.wire) (identity:model-context provider-keys 'openai-device'))  ~
+        (catalog-request:model-context provider-keys 'openai-device' url)
       ::
           [%models @ ~]
         =/  req=@ud  (slav %ud i.t.wire)
@@ -3848,7 +3857,7 @@
   =.  provider-keys  keys.renewal
   =/  cards  cards.renewal
   =?  cards  changed
-    (weld cards (request:model-context provider-keys (cat 3 provider '-device')))
+    (weld cards (request:model-context provider-keys (cat 3 provider '-device') now.bowl))
   =/  failed  failed.renewal
   ::  Renewal failures return through the same request identities as HTTP
   ::  responses. Ignore requests that have already finished or been replaced.
@@ -4807,7 +4816,7 @@
   =.  model-requests
     (~(put by model-requests) request [connection request-id])
   ?:  &(?=(?(%'openai' %'openai-device') u.provider) (device-catalog:auth u.url))
-    [~[(codex-release-card:auth /codex-release/models/(scot %ud request))] state]
+    [(codex-release-cards:auth /codex-release/models/(scot %ud request) now.bowl) state]
   [~[(model-list-card request u.provider u.url)] state]
 ::
 ++  acp-session-rename
@@ -6675,7 +6684,7 @@
   ^-  (list card)
   %-  zing
   %+  turn  ~(tap in (silt (credentials:model-context config)))
-  |=(credential=@t (request:model-context provider-keys credential))
+  |=(credential=@t (request:model-context provider-keys credential now.bowl))
 ::
 ++  refresh-model-contexts
   ^-  (list card)
@@ -6694,7 +6703,7 @@
   =/  credentials  (silt slots)
   %-  zing
   %+  turn  ~(tap in credentials)
-  |=(credential=@t (request:model-context provider-keys credential))
+  |=(credential=@t (request:model-context provider-keys credential now.bowl))
 ::
 ++  handle-model-context
   |=  [credential=@t identity=@uvH response=client-response:iris]

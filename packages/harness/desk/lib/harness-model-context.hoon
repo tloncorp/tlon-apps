@@ -49,21 +49,15 @@
   ?.  =(identity.u.saved (identity keys credential))  config
   (apply config credential windows.u.saved)
 ++  request
-  |=  [keys=(map @t @t) credential=@t]
+  |=  [keys=(map @t @t) credential=@t now=@da]
   ^-  (list card:agent:gall)
   =/  url  (endpoint credential)
   ?~  url  ~
   ?:  =('openai-device' credential)
     ?:  =('' (key:auth keys credential))  ~
     =/  =wire  /codex-release/model-context/[credential]/(scot %uv (identity keys credential))
-    ~[(codex-release-card:auth wire)]
+    (codex-release-cards:auth wire now)
   (catalog-request keys credential u.url)
-++  after-release
-  |=  [keys=(map @t @t) original=@uvH response=client-response:iris]
-  ^-  (list card:agent:gall)
-  ?:  ?=(%progress -.response)  ~
-  ?.  =(original (identity keys 'openai-device'))  ~
-  (catalog-request keys 'openai-device' (catalog-for-release:auth response))
 ++  catalog-request
   |=  [keys=(map @t @t) credential=@t url=@t]
   ^-  (list card:agent:gall)

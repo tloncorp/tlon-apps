@@ -129,8 +129,9 @@ capacity uses 800,000 tokens. A capacity update does not retry failed work or
 change an in-flight request's frozen route. Before each ChatGPT subscription catalog
 request, Harness reads the stable `@openai/codex` version from npm. It sends
 that version to ChatGPT as `client_version`. Only the ChatGPT request carries
-account credentials. If npm is unavailable or returns an invalid version,
-Harness uses its bundled version.
+account credentials. Harness uses its bundled version if npm fails or returns
+an invalid version. Model listing and context refresh also use the bundled
+version if npm has not replied within three seconds.
 
 Catalog capacities persist per authenticated provider route and include models
 in fallback chains. Failover checks each candidate against its own reported

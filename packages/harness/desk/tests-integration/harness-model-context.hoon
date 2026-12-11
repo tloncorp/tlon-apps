@@ -87,6 +87,9 @@
   ;<  ~  bind:m  (ex-equal !>((requests loaded)) !>(~))
   ;<  fetched=(list card)  bind:m
     (do-arvo wire.lookup [%iris %http-response (reply '{"version":"1.2.3"}')])
+  =/  deadline=@da  (add ~2026.10.2 ~s3)
+  =/  rest=card  [%pass wire.lookup %arvo %b %rest deadline]
+  ;<  ~  bind:m  (ex-equal !>((lien fetched |=(c=card =(c rest)))) !>(&))
   =/  sent  (requests fetched)
   =/  request  (snag 0 sent)
   ;<  updated=(list card)  bind:m  (do-arvo wire.request [%iris %http-response catalog])
@@ -138,6 +141,30 @@
   %+  ex-equal
     !>(!(lien updated |=(c=card ?=([%pass * %arvo %i %request *] c))))
   !>(&)
+++  test-registry-timeout-refreshes-model-context-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  loaded=(list card)  bind:m  setup
+  =/  lookup  (release-request loaded)
+  =/  deadline=@da  (add ~2026.10.2 ~s3)
+  =/  wait=card  [%pass wire.lookup %arvo %b %wait deadline]
+  ;<  ~  bind:m  (ex-equal !>((rear wire.lookup)) !>((scot %da deadline)))
+  ;<  ~  bind:m  (ex-equal !>((lien loaded |=(c=card =(c wait)))) !>(&))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now deadline)))
+  ;<  woken=(list card)  bind:m  (do-arvo wire.lookup [%behn %wake ~])
+  =/  cancel=card  [%pass wire.lookup %arvo %i %cancel-request ~]
+  ;<  ~  bind:m  (ex-equal !>((lien woken |=(c=card =(c cancel)))) !>(&))
+  =/  sent  (requests woken)
+  ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(1))
+  =/  request  (snag 0 sent)
+  ;<  ~  bind:m  (ex-equal !>(url.request.request) !>(device-models:auth))
+  ;<  late=(list card)  bind:m
+    (do-arvo wire.lookup [%iris %http-response (reply '{"version":"1.2.3"}')])
+  ;<  ~  bind:m  (ex-equal !>(late) !>(~))
+  ;<  *  bind:m  (do-arvo wire.request [%iris %http-response catalog])
+  ;<  saved=current-state  bind:m  get-state
+  (ex-equal !>(max-context.defaults.saved) !>(872.000))
 ::  Each response lands on a freshly loaded agent.
 ::
 ++  test-unavailable-or-invalid-metadata-preserves-saved-capacity
