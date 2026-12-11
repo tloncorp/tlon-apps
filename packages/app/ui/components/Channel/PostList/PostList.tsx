@@ -1,7 +1,6 @@
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard';
 import { type LegendListRef } from '@legendapp/list/react-native';
 import { AnimatedLegendList } from '@legendapp/list/reanimated';
-import { NavigationContext } from '@react-navigation/native';
 import { layoutForType } from '@tloncorp/shared';
 import * as React from 'react';
 import {
@@ -38,6 +37,7 @@ import {
 import { ConversationViewport } from '../ConversationViewport';
 import { useFloatingComposer } from './useFloatingComposer';
 import { PostList as PostListFlatList } from './PostListFlatList';
+import { useIsScreenFocused } from './useIsScreenFocused';
 import { usePostArrivalAnimation } from './usePostArrivalAnimation';
 import { useComposerSendTransition } from './useComposerSendTransition';
 import {
@@ -175,31 +175,6 @@ function useConversationKeyboardListProps(
       keyboardDismissMode: 'on-drag' as const,
     };
   }, [composerContentInset]);
-}
-
-// Whether this list's screen is the one in front. Without a navigator (a
-// fixture), it always is.
-function useIsScreenFocused() {
-  const navigation = React.useContext(NavigationContext);
-  const subscribe = React.useCallback(
-    (onStoreChange: () => void) => {
-      if (!navigation) {
-        return () => {};
-      }
-      const offFocus = navigation.addListener('focus', onStoreChange);
-      const offBlur = navigation.addListener('blur', onStoreChange);
-      return () => {
-        offFocus();
-        offBlur();
-      };
-    },
-    [navigation]
-  );
-  const getSnapshot = React.useCallback(
-    () => navigation?.isFocused() ?? true,
-    [navigation]
-  );
-  return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 function useLegendListIsNearEnd(
