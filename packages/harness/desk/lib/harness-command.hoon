@@ -296,9 +296,9 @@
 ++  changes-model
   |=  [parsed=command view=view:h defaults=config:h source=? has-credential=$-(@t ?)]
   ^-  ?
-  ?&  =('model' name.parsed)
-      ?=(^ config:(run parsed view defaults source has-credential))
-  ==
+  ?.  =('model' name.parsed)  |
+  =/  result  (run parsed view defaults source has-credential)
+  ?=(^ config.result)
 ++  model-set
   |=  =config:h
   (cat 3 'Model set to: ' (model-label config))
