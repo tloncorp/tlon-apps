@@ -560,7 +560,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Turn owner-listen on or off, in a DM with the bot',
     icon: 'Command',
     keywords: ['owner', 'listen', 'channel', 'mute'],
-    priority: 18,
+    priority: 20,
   },
 ];
 
