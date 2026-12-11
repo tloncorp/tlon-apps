@@ -25,6 +25,7 @@ import {
 import { PersonalInviteSheet } from '../../ui/components/PersonalInviteSheet';
 import { useContact } from '../../ui/contexts/appDataContext';
 import { useAllowInitialBotClaim } from '../initialBotClaim';
+import { getDesktopChannelRoute } from '../routeHelpers';
 import {
   isAtDesktopColdStartPosition,
   trackTopLevelTabSelection,
@@ -279,13 +280,30 @@ const TopLevelDrawerInner = () => {
   useBrowserNotifications();
   const botDm = useBotDmTab();
   const allowInitialBotClaim = useAllowInitialBotClaim();
-  const { navigateToGroup, navigateToChannel } = useRootNavigation();
+  const { navigation, navigateToGroup, navigateToChannel } =
+    useRootNavigation();
+
+  // The palette sits above the drawer, so navigateToChannel can't see the
+  // focused tab and falls back to the last one opened. A workspace channel
+  // belongs in Home, where the sidebar lists the workspace's channels.
+  const navigateToSearchChannel = useCallback(
+    (channel: db.Channel) => {
+      if (channel.groupId) {
+        navigation.navigate(
+          getDesktopChannelRoute('Home', channel.id, channel.groupId)
+        );
+      } else {
+        navigateToChannel(channel);
+      }
+    },
+    [navigation, navigateToChannel]
+  );
 
   return (
     <>
       <GlobalSearch
         navigateToGroup={navigateToGroup}
-        navigateToChannel={navigateToChannel}
+        navigateToChannel={navigateToSearchChannel}
       />
       <Drawer.Navigator
         drawerContent={(props: DrawerContentComponentProps) => {
