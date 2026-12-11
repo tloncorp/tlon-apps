@@ -98,9 +98,9 @@
   ^-  @t
   ?:  =(0 zdr)  ''
   %+  rap  3
-  :~  ' '  (scot %ud zdr)  ' with zero data retention on '  kept
+  :~  ' '  (scot %ud zdr)  ' requiring zero data retention '  kept
       ?:(=(1 zdr) ' its model' ' their model')
-      ', since the default has it off.'
+      ', since the default model is not on OpenRouter.'
   ==
 ++  help
   ^-  @t
@@ -201,6 +201,16 @@
   ?:  zdr.defaults  'on (default)'
   ?:(source 'on (its source)' 'off')
 ++  zdr-refusal  'Zero data retention routing requires OpenRouter.'
+::  Whether /model default is refused in a conversation with own settings
+::  .own: its requests require zero data retention, by its own setting, the
+::  defaults' or its .source, and the default model is not on OpenRouter.
+::  /model default all keeps such a conversation's model by the same test.
+++  refuses-default
+  |=  [own=session-config:h defaults=config:h source=?]
+  ^-  ?
+  ?&  |(zdr.own zdr.defaults source)
+      !=('openrouter' (provider-for-url:hp url.defaults))
+  ==
 ++  run
   |=  [parsed=command view=view:h defaults=config:h source=? has-credential=$-(@t ?)]
   ^-  [config=(unit session-config:h) body=@t]
@@ -222,10 +232,7 @@
           '\0a'  (zdr-line own.view defaults source)
       ==
     ?:  =('default' arg.parsed)
-      ?:  ?&  |(zdr.own.view zdr.defaults source)
-              !=('openrouter' (provider-for-url:hp url.defaults))
-          ==
-        [~ zdr-refusal]
+      ?:  (refuses-default own.view defaults source)  [~ zdr-refusal]
       :-  `own.view(model ~)
       (cat 3 'Using the default model, including later changes: ' (model-label defaults))
     ::  A change edits the conversation's own choice, starting from the model

@@ -603,17 +603,21 @@ The owner can also send `/model default all` in their DM with the bot to
 preview putting every conversation back on the default model at once, and
 `/model default all confirm` to do it, including later changes: Tlon
 conversations, the owner's direct sessions, schedules' runs and conversations
-a webhook posts into. A conversation whose saved model is a connected runner
+a webhook posts into. In each conversation it does what `/model default` does
+there, and changes only the model: the conversation's own zero data retention
+setting stays as it is. A conversation whose saved model is a connected runner
 (`connected://…`), whether or not that runner is still registered, a peer's, a
-subagent's and another hand's conversation keep their own model, and so does a
-fork of a peer's or a subagent's conversation, since a fork copies its
-source's history. A conversation whose own model settings have zero data
-retention on keeps its model while the default has it off. The preview changes
-nothing: it names the default model, says how many conversations would
-change, and asks for `/model default all confirm`. After confirm the reply
-says how many conversations changed. Both replies also say how many
-conversations keep their model for zero data retention, whenever that number
-is not zero, even when no conversation changes.
+subagent's, another hand's and the running proactive review's conversation
+keep their own model, and so does a fork of a peer's or a subagent's
+conversation, since a fork copies its source's history. A conversation where
+`/model default` would be refused, because its requests require zero data
+retention and the default model is not on OpenRouter, also keeps its model.
+The preview changes nothing: it names the default model, says how many
+conversations would change, and asks for `/model default all confirm`. After
+confirm the reply says how many conversations changed. Both replies also say
+how many conversations requiring zero data retention keep their model because
+the default model is not on OpenRouter, whenever that number is not zero, even
+when no conversation changes.
 From a channel, even the owner's, from someone else's DM, another hand or a
 schedule's run, either form gets an owner-only reply and changes nothing.
 
@@ -633,10 +637,7 @@ conversation whose model is on another provider gets a reply saying that its
 model cannot use zero data retention, and that the owner can switch the
 conversation's model with `/model` or change the privacy setting. When
 OpenRouter answers that no provider for the model offers zero data retention,
-the reply says so, with the same advice. The two forms differ on
-purpose: `/model default` turns off zero data retention a conversation had on
-itself and says so, while `/model default all` leaves such a conversation
-alone and counts it.
+the reply says so, with the same advice.
 
 Replies describe provider failures without exposing raw errors publicly.
 After 48 model turns without an answer, the model is asked once more to answer

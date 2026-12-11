@@ -479,5 +479,5 @@
         ['conversations_reset' (numb:enjs:format reset)]
         ['skipped_zdr' (numb:enjs:format zdr)]
     ==
-  (~(tell logs bowl /telemetry) %info ~[leaf+"harness.models.reset"] data)
+  (local-log bowl %info 'harness.models.reset' data)
 --

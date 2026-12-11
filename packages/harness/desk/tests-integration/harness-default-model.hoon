@@ -643,19 +643,19 @@
 ::  Every kind of conversation a reset meets, each with a model of its own
 ::  except 'following'. A reset puts back on the default an owner's DM and
 ::  a channel, direct sessions used or not, the seeded welcome, a fork, a
-::  schedule's run and one a webhook posts into. A connected runner's
-::  session, a peer's, a subagent, a rehearsal and a conversation of another
-::  hand keep theirs, as does 'private', whose own settings have zero data
-::  retention on while the default's do not; only it is counted as skipped,
-::  though the peer has it on too.
+::  schedule's run, one a webhook posts into and 'private', whose own
+::  settings require zero data retention, since the default model is on
+::  OpenRouter. A connected runner's session, a peer's, a subagent, a
+::  rehearsal, a conversation of another hand and the running review keep
+::  theirs, and none is counted as skipped.
 ::
 ++  reset-scope
   ^-  (list @t)
-  ~['dm' 'room' 'direct' 'fresh' 'welcome' 'fork' 'schedule-0v1' 'hook']
+  ~['dm' 'room' 'direct' 'fresh' 'welcome' 'fork' 'schedule-0v1' 'hook' 'private']
 ++  kept-scope
   ^-  (list @t)
   :~  'runner'  'peer--~bus'  'child'  'rehearse--direct--call-8'
-      'other-hand'  'private'  'following'
+      'other-hand'  '~proactive'  'following'
   ==
 ++  input
   |=  [id=@uv source=input-source:h actor=(unit @p)]
@@ -705,8 +705,10 @@
         ['hook' (with pinned ~[(input 0v5 [%webhook '/hook'] ~)])]
         ['other-hand' (with pinned ~[(heard 'other' 'fixture' 'room-x' 'alice')])]
         ['private' (with zdr-pinned ~)]
+        ['~proactive' (with pinned ~)]
         ['following' (with following ~)]
     ==
+  =.  running.proactivity.s  &
   =.  bindings.hands.s
     %-  my
     :~  ['dm' ['tlon' 'dm/~nec' 'dm' ~['~nec'] &]]
@@ -765,8 +767,8 @@
     |=  log=(list event:h)
     =/  own  config:(play:hl log)
     [`event:h`[%config-replaced own(model ~)] log]
-  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '8']))
-  ;<  ~  bind:m  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '1']))
+  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '9']))
+  ;<  ~  bind:m  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '0']))
   ;<  ~  bind:m  (ex-equal !>((logs after reset-scope)) !>(unpinned))
   ::  One event each, in the order the sessions are visited.
   ;<  ~  bind:m
@@ -774,7 +776,8 @@
     !>((skim (turn ~(tap by sessions.before) |=([sid=@t *] sid)) |=(sid=@t ?=(^ (find ~[sid] reset-scope)))))
   ;<  ~  bind:m  (ex-equal !>((logs after kept-scope)) !>((logs before kept-scope)))
   ::  'direct' is waiting on a tool: its turn keeps the model it started on.
-  =/  next=(list @t)  ~['second' 'second' 'old' 'second' 'second' 'second' 'second' 'second']
+  =/  next=(list @t)
+    ~['second' 'second' 'old' 'second' 'second' 'second' 'second' 'second' 'second']
   ;<  ~  bind:m  (ex-equal !>(reset) !>(next))
   ;<  ~  bind:m  (ex-equal !>(kept) !>(`(list @t)`~['' 'old' 'old' 'old' 'old' 'old' 'second']))
   (ex-equal !>((requesting replied)) !>(|))
@@ -833,7 +836,9 @@
   ;<  ~  bind:m  (setup (fixture pinned))
   ;<  sent=(list card)  bind:m  (do-send '/model default all confirm')
   ;<  log=(list event:h)  bind:m  get-log
-  ;<  ~  bind:m  (ex-equal !>((answer log)) !>((reset:command 1 0 base)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((answer log))
+    !>('Using the default model, including later changes, in 1 more conversation: openrouter / first.')
   ;<  ~  bind:m  (ex-equal !>((snag 1 log)) !>(`event:h`[%config-replaced following]))
   ;<  ~  bind:m  (ex-equal !>(`@tas`-:(snag 2 log)) !>(`@tas`%input-received))
   ;<  ~  bind:m  (ex-equal !>((slag 3 log)) !>(`(list event:h)`~[[%config-replaced pinned]]))
@@ -912,10 +917,9 @@
     ~>  %bout.[1 'perf-reset-300-conversations-of-200-events']
     ((do-rpc 1 'harness/models/reset' '{}') state)
   (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '300']))
-::  Zero data retention set in a conversation's own model settings is never
-::  lowered by a reset: under a default without it the conversation keeps its
-::  model, is counted apart, and its next request still carries it. Under a
-::  default with it on, the conversation is reset.
+::  A reset changes only a conversation's model: its own zero data retention
+::  setting stays on, so its next request and that request's fallback still
+::  require it, under a default with it off or on.
 ::
 ++  zdr-pinned
   ^-  session-config:h
@@ -925,7 +929,7 @@
   |=  cards=(list card)
   ^-  (unit json)
   (get:j (result cards) 'skippedZdr')
-++  test-a-reset-keeps-zdr-a-conversation-set-when-the-default-has-it-off
+++  test-a-reset-keeps-a-conversations-own-zdr-for-its-request-and-fallback
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -933,13 +937,16 @@
   ;<  replied=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{}')
   ;<  view=view:h  bind:m  (get-head 'fixture')
   ;<  [primary=http-card:renew backup=http-card:renew]  bind:m  turn-and-fallback
-  ;<  ~  bind:m  (ex-equal !>(own.view) !>(zdr-pinned))
-  ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('old'))
+  =/  own  zdr-pinned
+  ;<  ~  bind:m  (ex-equal !>(own.view) !>(own(model ~)))
+  ;<  ~  bind:m  (ex-equal !>((model-sent primary)) !>('first'))
   ;<  ~  bind:m  (ex-equal !>((get:j (body primary) 'provider')) !>(zdr-routing))
-  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '0']))
-  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '1']))
+  ;<  ~  bind:m  (ex-equal !>((model-sent backup)) !>('first-backup'))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body backup) 'provider')) !>(zdr-routing))
+  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '1']))
+  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '0']))
 ::
-++  test-a-reset-puts-a-zdr-conversation-on-a-default-with-zdr
+++  test-a-reset-puts-a-zdr-conversation-on-a-default-with-zdr-and-keeps-its-own
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
@@ -948,8 +955,137 @@
   ;<  replied=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{}')
   ;<  view=view:h  bind:m  (get-head 'fixture')
   ;<  ~  bind:m  (ex-equal !>(model.own.view) !>(`(unit model-settings:h)`~))
+  ;<  ~  bind:m  (ex-equal !>(zdr.own.view) !>(&))
   ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '1']))
   (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '0']))
+::  Where /model default would be refused, because the conversation's
+::  requests require zero data retention and the default model is not on
+::  OpenRouter, a reset keeps the model, changes nothing in the conversation
+::  and counts it as skipped, whether the requirement is the conversation's
+::  own, its source's or the default's.
+::
+++  off-router
+  ^-  config:h
+  =/  cfg  base
+  cfg(url 'https://api.anthropic.com/v1/messages', fallbacks ~)
+++  kept-private
+  ^-  current-state
+  =/  s  (fixture pinned)
+  =.  defaults.s  off-router
+  =.  sessions.s  (~(put by sessions.s) 'private' (with zdr-pinned ~))
+  s
+++  hosted-body
+  |=  cards=(list card)
+  ^-  (unit json)
+  =/  replies
+    %+  murn  cards
+    |=  c=card
+    ^-  (unit json)
+    ?.  ?=([%give %fact [[%hosted @ ~] ~] %json *] c)  ~
+    =/  [give=* fact=* paths=(list path) mark=* data=vase]  c
+    `!<(json data)
+  (get:j (snag 0 replies) 'body')
+++  one-kept
+  ^-  json
+  (pairs:enjs:format ~[['conversationsReset' %n '1'] ['skippedZdr' %n '1']])
+++  test-a-reset-keeps-and-counts-a-conversation-model-default-would-refuse
+  ;:  weld
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (setup kept-private)
+    ;<  ~  bind:m  logs-up
+    ;<  before=current-state  bind:m  get-state
+    ;<  *  bind:m
+      (do-poke %harness-action !>(`action:h`[%send 'fixture' '/model default all']))
+    ;<  shown=(list event:h)  bind:m  get-log
+    ;<  confirmed=(list card)  bind:m
+      (do-poke %harness-action !>(`action:h`[%send 'fixture' '/model default all confirm']))
+    ;<  after=current-state  bind:m  get-state
+    ;<  ~  bind:m
+      %+  ex-equal  !>((answer shown))
+      !>  %+  rap  3
+          :~  '1 conversation would go back to the default model: anthropic / first. '
+              '1 requiring zero data retention would keep its model, since the default '
+              'model is not on OpenRouter. Send /model default all confirm to apply.'
+          ==
+    ;<  ~  bind:m
+      %+  ex-equal  !>((answer log:(~(got by sessions.after) 'fixture')))
+      !>  %+  rap  3
+          :~  'Using the default model, including later changes, in 1 more conversation: '
+              'anthropic / first. 1 requiring zero data retention kept its model, since '
+              'the default model is not on OpenRouter.'
+          ==
+    ;<  ~  bind:m  (ex-equal !>((told-resets confirmed)) !>((told 'command' '1' '1')))
+    (ex-equal !>((logs after ~['private'])) !>((logs before ~['private'])))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (setup kept-private)
+    ;<  ~  bind:m  logs-up
+    ;<  before=current-state  bind:m  get-state
+    ;<  dry=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{"dryRun":true}')
+    ;<  real=(list card)  bind:m  (do-rpc 2 'harness/models/reset' '{}')
+    ;<  after=current-state  bind:m  get-state
+    ;<  ~  bind:m  (ex-equal !>((result dry)) !>(one-kept))
+    ;<  ~  bind:m  (ex-equal !>((result real)) !>(one-kept))
+    ;<  ~  bind:m  (ex-equal !>((told-resets real)) !>((told 'acp' '1' '1')))
+    (ex-equal !>((logs after ~['private'])) !>((logs before ~['private'])))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (setup kept-private)
+    ;<  ~  bind:m  logs-up
+    ;<  before=current-state  bind:m  get-state
+    ;<  real=(list card)  bind:m  (do-hosted 'real' '{}')
+    ;<  after=current-state  bind:m  get-state
+    ;<  ~  bind:m  (ex-equal !>((hosted-body real)) !>(`(unit json)``one-kept))
+    ;<  ~  bind:m  (ex-equal !>((told-resets real)) !>((told 'hosted' '1' '1')))
+    (ex-equal !>((logs after ~['private'])) !>((logs before ~['private'])))
+  ==
+::  A schedule's run whose own setting is off, but whose source conversation
+::  requires zero data retention: the source follows the default, so only
+::  the run is counted.
+::
+++  test-a-reset-keeps-a-schedules-run-whose-source-requires-zdr
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (fixture pinned)
+  =/  job=schedule:c  *schedule:c
+  =/  source  following
+  =.  defaults.s  off-router
+  =.  sessions.s
+    %-  my
+    :~  ['dm' (with source(zdr &) ~)]
+        ['schedule-0v1' (with pinned ~)]
+    ==
+  =.  schedules.s  (my ~[[0v1 job(run-sid 'schedule-0v1', sid 'dm', state %paused)]])
+  ;<  ~  bind:m  (setup s)
+  ;<  replied=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{}')
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '0']))
+  ;<  ~  bind:m  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '1']))
+  =/  both  ~['dm' 'schedule-0v1']
+  (ex-equal !>((logs after both)) !>((logs s both)))
+::  The default requires zero data retention and has no OpenRouter fallback;
+::  a conversation whose own setting and source do not keeps its model.
+::
+++  test-a-reset-keeps-a-conversation-the-defaults-zdr-holds-off-openrouter
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  (fixture pinned)
+  =/  private  off-router
+  =.  defaults.s  private(zdr &)
+  ;<  ~  bind:m  (setup s)
+  ;<  replied=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{}')
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '0']))
+  ;<  ~  bind:m  (ex-equal !>((skipped-count replied)) !>(`(unit json)`[~ %n '1']))
+  (ex-equal !>((logs after ~['fixture'])) !>((logs s ~['fixture'])))
 ::  The preview changes nothing but its own conversation, where it records
 ::  the command and an answer with the numbers the confirmed reset then gives.
 ::
@@ -966,7 +1102,12 @@
     (do-poke %harness-action !>(`action:h`[%send 'fresh' '/model default all confirm']))
   ;<  after=current-state  bind:m  get-state
   =/  fresh  log:(~(got by sessions.shown) 'fresh')
-  ;<  ~  bind:m  (ex-equal !>((answer fresh)) !>((preview-reset:command 8 1 base)))
+  ;<  ~  bind:m
+    %+  ex-equal  !>((answer fresh))
+    !>  %+  rap  3
+        :~  '9 conversations would go back to the default model: openrouter / first. '
+            'Send /model default all confirm to apply.'
+        ==
   ;<  ~  bind:m  (ex-equal !>(`@tas`-:(snag 1 fresh)) !>(`@tas`%input-received))
   ;<  ~  bind:m  (ex-equal !>((slag 2 fresh)) !>(log:(~(got by sessions.before) 'fresh')))
   ;<  ~  bind:m
@@ -975,7 +1116,7 @@
   ;<  ~  bind:m  (ex-equal !>((requesting previewed)) !>(|))
   ;<  ~  bind:m
     %+  ex-equal  !>((answer log:(~(got by sessions.after) 'fresh')))
-    !>((reset:command 8 1 base))
+    !>('Using the default model, including later changes, in 9 more conversations: openrouter / first.')
   %+  ex-equal
     !>((turn (logs after reset-scope) |=(log=(list event:h) model:config:(play:hl log))))
   !>((reap (lent reset-scope) `(unit model-settings:h)`~))
@@ -997,7 +1138,7 @@
   ;<  ~  bind:m  (ex-equal !>(sessions.counted) !>(sessions.before))
   ;<  ~  bind:m  (ex-equal !>((requesting dry)) !>(|))
   ;<  ~  bind:m  (ex-equal !>((result dry)) !>((result real)))
-  ;<  ~  bind:m  (ex-equal !>((reset-count dry)) !>(`(unit json)`[~ %n '8']))
+  ;<  ~  bind:m  (ex-equal !>((reset-count dry)) !>(`(unit json)`[~ %n '9']))
   (ex-equal !>(=(sessions.after sessions.before)) !>(|))
 ::  Each applied reset is told in telemetry once, with its counts and where
 ::  it came from, even when it changes nothing; a preview or a dry run is
@@ -1042,7 +1183,7 @@
     ;<  confirmed=(list card)  bind:m
       (do-poke %harness-action !>(`action:h`[%send 'fresh' '/model default all confirm']))
     ;<  ~  bind:m  (ex-equal !>((told-resets previewed)) !>(`(list log-data:l)`~))
-    (ex-equal !>((told-resets confirmed)) !>((told 'command' '8' '1')))
+    (ex-equal !>((told-resets confirmed)) !>((told 'command' '9' '0')))
   ::
     %-  eval-mare
     =/  m  (mare ,~)
@@ -1053,8 +1194,8 @@
     ;<  real=(list card)  bind:m  (do-rpc 2 'harness/models/reset' '{}')
     ;<  again=(list card)  bind:m  (do-rpc 3 'harness/models/reset' '{}')
     ;<  ~  bind:m  (ex-equal !>((told-resets dry)) !>(`(list log-data:l)`~))
-    ;<  ~  bind:m  (ex-equal !>((told-resets real)) !>((told 'acp' '8' '1')))
-    (ex-equal !>((told-resets again)) !>((told 'acp' '0' '1')))
+    ;<  ~  bind:m  (ex-equal !>((told-resets real)) !>((told 'acp' '9' '0')))
+    (ex-equal !>((told-resets again)) !>((told 'acp' '0' '0')))
   ::
     %-  eval-mare
     =/  m  (mare ,~)
@@ -1064,7 +1205,7 @@
     ;<  dry=(list card)  bind:m  (do-hosted 'dry' '{"dryRun":true}')
     ;<  real=(list card)  bind:m  (do-hosted 'real' '{}')
     ;<  ~  bind:m  (ex-equal !>((told-resets dry)) !>(`(list log-data:l)`~))
-    (ex-equal !>((told-resets real)) !>((told 'hosted' '8' '1')))
+    (ex-equal !>((told-resets real)) !>((told 'hosted' '9' '0')))
   ==
 ::  Zero data retention is required of a request when the conversation's
 ::  settings or the current defaults ask for it, wherever the request is

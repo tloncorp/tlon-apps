@@ -6794,8 +6794,9 @@
 ::  Put every conversation that may follow the default model back on it, as
 ::  /model default in each would, keeping its stored instructions and tools.
 ::  Nothing is driven: a turn under way keeps the settings it started with.
-::  Gives how many conversations changed and how many kept their model for
-::  zero data retention; a .dry run changes nothing and gives the same counts.
+::  Gives how many conversations changed and how many kept their model
+::  because /model default there would be refused for zero data retention;
+::  a .dry run changes nothing and gives the same counts.
 ::  An applied reset, even of nothing, is told in telemetry with its .source.
 ::
 ++  reset-models
@@ -6821,26 +6822,29 @@
       ==
 ::  What a reset does to .sid with own settings .own: nothing when it follows
 ::  the default already, or it keeps its model (+keeps-model), or keeps it
-::  because its own model settings require zero data retention and the
-::  default's do not, which a reset would lower; otherwise it resets it.
+::  where /model default would be refused (+refuses-default:command, with
+::  its source read through +source-zdr as the command's is); otherwise it
+::  resets the model alone, and its own zero data retention setting stays.
 ::
 ++  model-reset
   |=  [sid=session-id:h =session:h own=session-config:h]
   ^-  ?(%follows %keeps %zdr %reset)
   ?~  model.own  %follows
   ?:  (keeps-model sid session own)  %keeps
-  ?:  &(zdr.own !zdr.defaults)  %zdr
+  ?:  (refuses-default:command own defaults (source-zdr sid log.session))  %zdr
   %reset
 ::  Whether .sid keeps its own model through a reset: its saved model route
 ::  is a connected runner's (connected://...), whether or not that runner is
 ::  still registered, or its model is set for a peer it serves, by the parent
-::  that delegated it or by another hand. A fork copies its source's
-::  history, so a fork of a peer's or a delegated session keeps its model too.
+::  that delegated it or by another hand, or it is the running review's. A
+::  fork copies its source's history, so a fork of a peer's or a delegated
+::  session keeps its model too.
 ::
 ++  keeps-model
   |=  [sid=session-id:h =session:h own=session-config:h]
   ^-  ?
-  ?|  ?=(^ (route:runner-lib url:(fill:hl own defaults)))
+  ?|  (review-session sid)
+      ?=(^ (route:runner-lib url:(fill:hl own defaults)))
       ?=(^ (delegation:hl log.session))
       (sourced:hl log.session ~[%peer])
       %+  lien  (session-bindings:hd [hands hand-index] sid)
