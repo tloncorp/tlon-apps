@@ -72,11 +72,6 @@ function ProjectPanelContent({
     () => logic.getProjectNavSections(group, sortBy),
     [group, sortBy]
   );
-  const pinnedChannelIds = useMemo(
-    () =>
-      new Set(logic.getProjectPinnedChannels(group).map((pinned) => pinned.id)),
-    [group]
-  );
 
   const handlePressChannel = useCallback(
     (channel: db.Channel) => {
@@ -204,7 +199,6 @@ function ProjectPanelContent({
         sections={sections}
         available={unjoinedChannels ?? []}
         currentChannelId={channelId}
-        pinnedChannelIds={pinnedChannelIds}
         canEditChannels={
           isAdmin && hostStatus.complete && hostStatus.status === 'yes'
         }

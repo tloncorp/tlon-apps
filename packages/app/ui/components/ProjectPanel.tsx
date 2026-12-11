@@ -12,7 +12,7 @@ import { Platform, StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ScrollView, View, XStack, YStack } from 'tamagui';
+import { ScrollView, View, YStack } from 'tamagui';
 
 import { useProjectChannelMenu } from '../../hooks/useProjectChannelMenu';
 import { getChannelTypeIcon, useChannelTitle, useGroupTitle } from '../utils';
@@ -71,7 +71,6 @@ export interface ProjectPanelProps {
   /** Channels the user can join but hasn't. */
   available: db.Channel[];
   currentChannelId: string;
-  pinnedChannelIds: ReadonlySet<string>;
   canEditChannels: boolean;
   /** The conversation underneath, when it can be searched. */
   searchChannel?: db.Channel | null;
@@ -92,7 +91,6 @@ export function ProjectPanel({
   sections,
   available,
   currentChannelId,
-  pinnedChannelIds,
   canEditChannels,
   searchChannel,
   onPressInfo,
@@ -114,7 +112,6 @@ export function ProjectPanel({
       group={group}
       isMainChat={channel.id === mainChat?.id}
       selected={channel.id === currentChannelId}
-      pinned={pinnedChannelIds.has(channel.id)}
       onPress={onPressChannel}
     />
   );
@@ -294,14 +291,12 @@ function PanelChannelRow({
   group,
   isMainChat,
   selected,
-  pinned,
   onPress,
 }: {
   channel: db.Channel;
   group: db.Group;
   isMainChat: boolean;
   selected: boolean;
-  pinned: boolean;
   onPress: (channel: db.Channel) => void;
 }) {
   const menuItems = useProjectChannelMenu({ channel, group, from: 'panel' });
@@ -314,19 +309,13 @@ function PanelChannelRow({
         ? ('Lock' as const)
         : getChannelTypeIcon(channel.type),
     title,
-    end: (
-      <XStack alignItems="center" gap="$l">
-        {pinned ? (
-          <Icon type="Pin" customSize={[16, 16]} color="$tertiaryText" />
-        ) : null}
-        {unreadCount > 0 ? (
-          <ListItem.Count
-            count={unreadCount}
-            notified={channel.unread?.notify ?? false}
-          />
-        ) : null}
-      </XStack>
-    ),
+    end:
+      unreadCount > 0 ? (
+        <ListItem.Count
+          count={unreadCount}
+          notified={channel.unread?.notify ?? false}
+        />
+      ) : null,
   };
   return (
     <HoldMenu
