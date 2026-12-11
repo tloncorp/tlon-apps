@@ -98,7 +98,7 @@ let foregroundQueueSlot: { generation: number; queued: () => void } | undefined;
 // Give an already opening bot tab a short window before bulk work takes all
 // three queue workers. A slow page or a different starting tab must never
 // hold the rest of startup indefinitely.
-async function brieflyWaitForOpenDm(work: Promise<unknown>) {
+async function brieflyWaitForForegroundData(work: Promise<unknown>) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
@@ -163,7 +163,8 @@ async function publishForegroundDm(
 
   // Init and history race on a fresh login. If the snapshot wins narrowly,
   // let the focused page finish before bulk roster writes occupy SQLite.
-  if (!request.page) await brieflyWaitForOpenDm(request.loaded.catch(() => {}));
+  if (!request.page)
+    await brieflyWaitForForegroundData(request.loaded.catch(() => {}));
   const page = request.page;
   if (!page) return;
 
@@ -206,7 +207,10 @@ export const syncInitData = async (
   syncCtx?: SyncCtx,
   queryCtx?: QueryCtx,
   yieldWriter?: boolean,
-  onInitQueued?: () => void
+  startup?: {
+    onInitQueued?: () => void;
+    beforeRosterWrites?: () => Promise<void>;
+  }
 ): Promise<() => Promise<void>> => {
   // the init endpoint version is capability-picked, and while sync start now
   // resolves a fresh version before it gets here, that probe is allowed to fail
@@ -217,7 +221,7 @@ export const syncInitData = async (
   // requested can be reconciled away by it
   const dmCandidateIds = await db.getDmChannelIds(queryCtx);
   const pendingInit = syncQueue.add('init', syncCtx, () => api.getInitData());
-  onInitQueued?.();
+  startup?.onInitQueued?.();
   const initData = await pendingInit;
   logger.crumb('got init data from api');
   initializeJoinedSet(initData.unreads);
@@ -233,6 +237,7 @@ export const syncInitData = async (
     ) {
       try {
         publishedDm = await publishForegroundDm(initData, dmCandidateIds);
+        if (publishedDm) await startup?.beforeRosterWrites?.();
       } catch (error) {
         logger.trackError('Failed to publish initial DM', error);
       }
@@ -3130,7 +3135,15 @@ export const syncStart = async (
           highPrioritySyncCtx,
           queryCtx,
           yieldWriter,
-          initQueued?.resolve
+          initQueued && {
+            onInitQueued: initQueued.resolve,
+            // The message transaction has already notified the UI. Let the
+            // open profile use the writer before the roster can hold it.
+            beforeRosterWrites: () =>
+              brieflyWaitForForegroundData(
+                Promise.resolve(syncContactsPromise).catch(() => {})
+              ),
+          }
         );
         if (initQueued) {
           // Reserve init's worker first. On hosted bot logins also give the
@@ -3149,7 +3162,7 @@ export const syncStart = async (
             };
             foregroundQueueSlot = slot;
             try {
-              await brieflyWaitForOpenDm(
+              await brieflyWaitForForegroundData(
                 Promise.race([queued.promise, syncInitPromise])
               );
             } finally {

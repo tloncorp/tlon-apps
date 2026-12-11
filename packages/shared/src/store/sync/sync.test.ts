@@ -858,39 +858,46 @@ test('syncs contacts', async () => {
   await syncContacts();
 });
 
-test('publishes the open bot profile before the directory and preserves later edits', async () => {
-  const id = '~sampel-palnet';
-  const other = '~wicdev-wisryt';
-  const fetch = vi.spyOn(api, 'getContacts').mockResolvedValue([
-    {
-      id,
-      customNickname: 'My bot',
-      peerAvatarImage: 'https://example.test/peer.png',
-      customAvatarImage: 'https://example.test/mine.png',
-    },
-    { id: other, peerNickname: 'Other' },
-  ]);
-  try {
-    const writeDirectory = await syncContacts(
-      undefined,
-      undefined,
-      true,
-      () => id
-    );
-    expect(await db.getContact({ id })).toMatchObject({
-      nickname: 'My bot',
-      avatarImage: 'https://example.test/mine.png',
-    });
-    expect(await db.getContact({ id: other })).toBeNull();
-    await db.updateContact({ id, customNickname: 'New name' });
-    await writeDirectory();
-    expect((await db.getContact({ id }))?.nickname).toBe('New name');
-    expect((await db.getContact({ id: other }))?.nickname).toBe('Other');
-    expect(fetch).toHaveBeenCalledTimes(1);
-  } finally {
-    fetch.mockRestore();
+test.each(['mount', 'page committed'] as const)(
+  'publishes the open profile on %s before the directory and preserves later edits',
+  async (phase) => {
+    const id = '~sampel-palnet';
+    const other = '~wicdev-wisryt';
+    const fetch = vi.spyOn(api, 'getContacts').mockResolvedValue([
+      {
+        id,
+        customNickname: 'My bot',
+        peerAvatarImage: 'https://example.test/peer.png',
+        customAvatarImage: 'https://example.test/mine.png',
+      },
+      { id: other, peerNickname: 'Other' },
+    ]);
+    try {
+      const open = vi
+        .fn<[], string | undefined>()
+        .mockReturnValueOnce(phase === 'mount' ? undefined : id)
+        .mockReturnValue(phase === 'mount' ? id : undefined);
+      const writeDirectory = await syncContacts(
+        undefined,
+        undefined,
+        true,
+        open
+      );
+      expect(await db.getContact({ id })).toMatchObject({
+        nickname: 'My bot',
+        avatarImage: 'https://example.test/mine.png',
+      });
+      expect(await db.getContact({ id: other })).toBeNull();
+      await db.updateContact({ id, customNickname: 'New name' });
+      await writeDirectory();
+      expect((await db.getContact({ id }))?.nickname).toBe('New name');
+      expect((await db.getContact({ id: other }))?.nickname).toBe('Other');
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      fetch.mockRestore();
+    }
   }
-});
+);
 
 test('sync groups', async () => {
   setScryOutput(groupsData);
@@ -1114,7 +1121,15 @@ describe('publishing the first open DM during startup', () => {
         await db.insertChannels([dmChannel(channelId, false)]);
       const loaded = prefetchMissingBotDm(channelId, abort.signal);
       if (!holdPage) await loaded;
-      const write = await syncInitData(undefined, undefined, true);
+      const beforeRosterWrites = vi.fn(async () => {
+        expect(await db.getPost({ postId: post.id })).toMatchObject({
+          hidden: true,
+        });
+        expect(groups).not.toHaveBeenCalled();
+      });
+      const write = await syncInitData(undefined, undefined, true, {
+        beforeRosterWrites,
+      });
       if (scenario === 'aborted') abort.abort();
       if (scenario === 'account changed') updateInitializedClient(false);
       const writing = write();
@@ -1126,6 +1141,7 @@ describe('publishing the first open DM during startup', () => {
       finishPage();
       await loaded;
       if (scenario === 'regular' || scenario === 'snapshot first') {
+        expect(beforeRosterWrites).toHaveBeenCalledTimes(1);
         expect(observed).toEqual({
           present: true,
           hidden: true,
@@ -1135,6 +1151,7 @@ describe('publishing the first open DM during startup', () => {
           scenario === 'regular' ? 0 : 1
         );
       } else {
+        expect(beforeRosterWrites).not.toHaveBeenCalled();
         expect(observed).toEqual({
           present: scenario === 'cached',
           hidden: undefined,

@@ -14,14 +14,16 @@ export const syncContacts = async (
   getForegroundContactId?: () => string | undefined
 ) => {
   const generation = getClientGeneration();
+  const openingContactId = getForegroundContactId?.();
   const contacts = await syncQueue.add('contacts', ctx, () =>
     api.getContacts()
   );
   logger.log('got contacts from api', contacts.length, 'contacts');
 
   let remainingContacts = contacts;
-  // The tab can mount while the contact directory is in flight.
-  const foregroundContactId = getForegroundContactId?.();
+  // The tab may mount during the fetch, or release its page request once
+  // the message transaction commits. Its profile is still on screen.
+  const foregroundContactId = getForegroundContactId?.() ?? openingContactId;
   const foreground =
     foregroundContactId &&
     contacts.find((contact) => contact.id === foregroundContactId);
