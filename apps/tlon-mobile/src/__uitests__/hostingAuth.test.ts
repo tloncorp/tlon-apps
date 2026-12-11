@@ -1,5 +1,6 @@
 import {
   afterAll,
+  afterEach,
   beforeEach,
   describe,
   expect,
@@ -10,7 +11,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { getHostingHeartBeat } from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
 
-import { refreshHostingAuth } from '../lib/hostingAuth';
+import { prepareLoginHeartbeat, refreshHostingAuth } from '../lib/hostingAuth';
 
 jest.mock('@react-native-community/netinfo', () => ({
   __esModule: true,
@@ -88,6 +89,92 @@ describe('refreshHostingAuth', () => {
 
   afterAll(() => {
     runtimeGlobal.__DEV__ = originalDev;
+  });
+
+  describe('login heartbeat', () => {
+    const checkAtStartup = () =>
+      refreshHostingAuth({ authType: 'hosted', force: true });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('checks again if the screen mounted too late', async () => {
+      prepareLoginHeartbeat()?.();
+      jest.advanceTimersByTime(10_001);
+      await expect(checkAtStartup()).resolves.toBe('ok');
+      expect(getHostingHeartBeat).toHaveBeenCalledTimes(2);
+    });
+
+    it('ignores a request from an unsuccessful ship login', async () => {
+      jest.mocked(getHostingHeartBeat).mockResolvedValueOnce('expired');
+      prepareLoginHeartbeat();
+      await expect(checkAtStartup()).resolves.toBe('ok');
+      expect(getHostingHeartBeat).toHaveBeenCalledTimes(2);
+    });
+
+    it('joins the login heartbeat once and checks again on reconnect', async () => {
+      let finish!: (result: 'ok') => void;
+      jest.mocked(getHostingHeartBeat).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          })
+      );
+      const publish = prepareLoginHeartbeat();
+      await Promise.resolve();
+      expect(getHostingHeartBeat).toHaveBeenCalledTimes(1);
+      publish?.();
+      const check = checkAtStartup();
+      finish('ok');
+      await expect(check).resolves.toBe('ok');
+      expect(getHostingHeartBeat).toHaveBeenCalledTimes(1);
+      await checkAtStartup();
+      expect(getHostingHeartBeat).toHaveBeenCalledTimes(2);
+    });
+
+    it('applies an expired login heartbeat before starting sync', async () => {
+      jest.mocked(getHostingHeartBeat).mockResolvedValueOnce('expired');
+      prepareLoginHeartbeat()?.();
+      await expect(checkAtStartup()).resolves.toBe('expired');
+      expect(db.hostingAuthExpired.setValue).toHaveBeenCalledWith(true);
+      expect(getHostingHeartBeat).toHaveBeenCalledTimes(1);
+    });
+
+    it('checks the new session when the login changed before mount', async () => {
+      jest.mocked(getHostingHeartBeat).mockResolvedValueOnce('expired');
+      const publish = prepareLoginHeartbeat();
+      await Promise.resolve();
+      jest
+        .mocked(db.hostingAuthToken.getValue)
+        .mockResolvedValue('replacement');
+      publish?.();
+      await expect(checkAtStartup()).resolves.toBe('ok');
+      expect(getHostingHeartBeat).toHaveBeenCalledTimes(2);
+      expect(db.hostingAuthExpired.setValue).not.toHaveBeenCalled();
+    });
+
+    it('retries an inconclusive login heartbeat at the gate', async () => {
+      jest.mocked(getHostingHeartBeat).mockResolvedValueOnce('unknown');
+      prepareLoginHeartbeat()?.();
+      await expect(checkAtStartup()).resolves.toBe('ok');
+      expect(getHostingHeartBeat).toHaveBeenCalledTimes(2);
+    });
+
+    it('discards the prepared check if startup is offline', async () => {
+      prepareLoginHeartbeat()?.();
+      jest.mocked(NetInfo.fetch).mockResolvedValueOnce({
+        isConnected: false,
+        isInternetReachable: false,
+      } as Awaited<ReturnType<typeof NetInfo.fetch>>);
+      await expect(checkAtStartup()).resolves.toBe('unknown');
+      await expect(checkAtStartup()).resolves.toBe('ok');
+      expect(getHostingHeartBeat).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('skips Hosting for self-hosted sessions', async () => {

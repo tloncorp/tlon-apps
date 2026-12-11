@@ -14,7 +14,10 @@ import * as store from '@tloncorp/shared/store';
 import { useCallback } from 'react';
 
 import { useOnboardingContext } from '../lib/OnboardingContext';
-import { clearHostingNativeCookie } from '../lib/hostingAuth';
+import {
+  clearHostingNativeCookie,
+  prepareLoginHeartbeat,
+} from '../lib/hostingAuth';
 import { useSignupContext } from '../lib/signupContext';
 import { OnboardingStackParamList } from '../types';
 
@@ -215,6 +218,9 @@ export function useOnboardingHelpers() {
 
       // Step 3: Authenticate with node
       console.log('authenticating with node', nodeId);
+      const publishHeartbeat = revivalFlow
+        ? undefined
+        : prepareLoginHeartbeat();
       const shipInfo = await authenticateNode();
       if (!shipInfo) {
         navigation.navigate('GettingNodeReadyScreen', { waitType: 'Unknown' });
@@ -232,6 +238,7 @@ export function useOnboardingHelpers() {
         needsSplashSequence: !!revivalFlow,
         splashSequenceMode: revivalFlow,
       };
+      publishHeartbeat?.();
       setShip(nextShipInfo);
 
       // Step 4: if they're being revived, collect profile and notification prefs
