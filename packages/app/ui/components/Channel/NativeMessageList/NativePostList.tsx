@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useThemeName } from 'tamagui';
 
 import {
@@ -22,6 +23,7 @@ import type { A2UIActionCompletion } from '../../../contexts/componentsKits';
 import { useOpenVideoViewer } from '../../VideoPreview';
 import { resolveContactNameProps } from '../../contactNameResolver';
 import type { PostListMethods } from '../PostList/shared';
+import { useIsScreenFocused } from '../PostList/useIsScreenFocused';
 import type { ConversationContentInsets } from '../../conversationInsets';
 import type { ScrollAnchor } from '../scrollerTypes';
 import { NativeMessageList } from './NativeMessageList';
@@ -36,6 +38,7 @@ import {
   createNativeMessageRowCache,
   nativeRowContactIds,
 } from './messageRows';
+import { useNativeArrivals } from './nativeArrivals';
 import { useNativeCards } from './nativeCards';
 import { useNativeFeedback } from './nativeFeedback';
 import { useNativeReferences } from './nativeReferences';
@@ -47,6 +50,10 @@ export type NativePostListProps = {
   posts: db.Post[];
   anchor: ScrollAnchor | null | undefined;
   hasOlderPosts?: boolean;
+  hasNewerPosts?: boolean;
+  isLoading?: boolean;
+  /** Whether the conversation follows its end (Scroller's anchorToEnd). */
+  anchorToEnd?: boolean;
   firstUnreadId?: string | null;
   unreadCount?: number | null;
   showDividers?: boolean;
@@ -62,6 +69,8 @@ export type NativePostListProps = {
   renderEmptyComponent?: () => ReactElement;
   /** Drawn after the last post (Scroller's listBottomComponent). */
   footer?: ReactElement;
+  /** Drawn between a post's divider and the post (activity lines). */
+  itemsBeforePost?: Map<string, { key: string; element: ReactElement }>;
   onPressPost?: (post: db.Post) => void;
   onStartReached?: () => void;
   onEndReached?: () => void;
@@ -89,6 +98,9 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       posts,
       anchor,
       hasOlderPosts,
+      hasNewerPosts = false,
+      isLoading = false,
+      anchorToEnd = true,
       firstUnreadId,
       unreadCount,
       showDividers = true,
@@ -101,6 +113,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       a2uiActionCompletions,
       renderEmptyComponent,
       footer,
+      itemsBeforePost,
       onPressPost,
       onStartReached,
       onEndReached,
@@ -193,9 +206,26 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     });
 
     const [cache] = useState(createNativeMessageRowCache);
+    const contentBefore = useCallback(
+      (postId: string) => itemsBeforePost?.get(postId)?.key,
+      [itemsBeforePost]
+    );
+    const contentBeforeElements = useMemo(
+      () =>
+        itemsBeforePost
+          ? new Map(
+              [...itemsBeforePost].map(([postId, item]) => [
+                postId,
+                item.element,
+              ])
+            )
+          : undefined,
+      [itemsBeforePost]
+    );
     const rows = useMemo(
       () =>
         buildNativeMessageRows(posts, {
+          contentBefore,
           firstUnreadId,
           unreadCount,
           anchorPostId: anchor?.postId,
@@ -214,6 +244,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       [
         anchor?.postId,
         cache,
+        contentBefore,
         currentUserId,
         firstUnreadId,
         hasOlderPosts,
@@ -271,20 +302,27 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       placedAnchor.current = undefined;
       onInitialScrollPending?.();
     });
+    // The anchor last placed, as state for the arrival fade below.
+    const [placedKey, setPlacedKey] = useState<string | null | undefined>(
+      undefined
+    );
     const handleLayoutReport = useCallback(
       (report: NativeMessageListLayoutReport) => {
         if (report.placed && placedAnchor.current !== anchorKey) {
           placedAnchor.current = anchorKey;
+          setPlacedKey(anchorKey);
           onInitialScrollCompleted?.();
         }
       },
       [anchorKey, onInitialScrollCompleted]
     );
     const atEnd = useRef<boolean | null>(null);
+    const [isAtEnd, setIsAtEnd] = useState(true);
     const handleVisibleRows = useCallback(
       (visible: NativeMessageListVisibleRows) => {
         if (atEnd.current === visible.isAtEnd) return;
         atEnd.current = visible.isAtEnd;
+        setIsAtEnd(visible.isAtEnd);
         if (visible.isAtEnd) {
           onScrolledToBottom?.();
         } else {
@@ -292,6 +330,20 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
         }
       },
       [onScrolledAwayFromBottom, onScrolledToBottom]
+    );
+
+    // New posts fade in under the conditions PostList fades them in.
+    const screenIsFocused = useIsScreenFocused();
+    const reduceMotion = useReducedMotion();
+    const arrivals = useNativeArrivals(
+      posts,
+      screenIsFocused &&
+        anchorToEnd &&
+        placedKey === anchorKey &&
+        isAtEnd &&
+        !isLoading &&
+        !hasNewerPosts &&
+        !reduceMotion
     );
 
     useImperativeHandle(
@@ -336,7 +388,9 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           bottomInset={contentInsets.bottom}
           keyboardOpenedOffset={keyboardOpenedOffset}
           highlightKeys={highlightPostIds}
+          arrivals={arrivals}
           footer={footer}
+          contentBefore={contentBeforeElements}
           onStartReached={onStartReached}
           onEndReached={onEndReached}
           onVisibleRowsChange={handleVisibleRows}

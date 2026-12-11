@@ -346,14 +346,12 @@ const Scroller = forwardRef(
 
     // Chats, DMs and threads can be drawn by the native message list instead.
     const [nativeMessageListEnabled] = useFeatureFlag('nativeMessageList');
-    // Not where the list has a header (a gallery or notebook post's page) or
-    // content between posts (activity lines), which it does not draw.
+    // Not where the list has a header (a gallery or notebook post's page).
     const usesNativeList =
       nativeMessageListEnabled &&
       isNativeMessageListAvailable &&
       collectionLayoutType === 'compact-list-bottom-to-top' &&
-      !listHeaderComponent &&
-      !itemsBeforePost?.size;
+      !listHeaderComponent;
     const canWrite = useCanWrite(channel, currentUserId);
     const nativeKeyboardOpenedOffset = useConversationBottomInset();
     // The posts a row shows selected, as renderItem below decides it.
@@ -798,6 +796,9 @@ const Scroller = forwardRef(
             posts={visiblePosts}
             anchor={anchor}
             hasOlderPosts={hasOlderPosts}
+            hasNewerPosts={hasNewerPosts}
+            isLoading={isLoading}
+            anchorToEnd={anchorToEnd}
             firstUnreadId={firstUnreadId}
             unreadCount={unreadCount}
             showDividers={showDividers}
@@ -810,6 +811,7 @@ const Scroller = forwardRef(
             a2uiActionCompletions={nativeActionCompletions}
             renderEmptyComponent={renderEmptyComponent}
             footer={listBottomComponent}
+            itemsBeforePost={itemsBeforePost}
             onPressPost={onPressPost}
             onStartReached={handleStartReached}
             onEndReached={handleEndReached}

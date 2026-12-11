@@ -29,6 +29,7 @@ import type {
   NativeMessageListHandle,
   NativeMessageListLayoutReport,
   NativeMessageListProps,
+  NativeMessageListArrival,
   NativeMessageListVisibleRows,
 } from './NativeMessageList.types';
 import { nativeTextStyle } from './nativeTextStyle';
@@ -127,6 +128,7 @@ type NativeProps = {
   bottomInset: number;
   keyboardOpenedOffset?: number;
   highlightKeys: string[];
+  arrivals: NativeMessageListArrival[];
   fontScale: number;
   initialAnchor: NativeMessageListProps['initialAnchor'];
   onStartReached?: () => void;
@@ -176,6 +178,7 @@ export const NativeMessageList = forwardRef<
     bottomInset = 0,
     keyboardOpenedOffset,
     highlightKeys = NO_KEYS,
+    arrivals = NO_ARRIVALS,
     onStartReached,
     onEndReached,
     onVisibleRowsChange,
@@ -186,6 +189,7 @@ export const NativeMessageList = forwardRef<
     onMenuSelect,
     onLayoutReport,
     footer,
+    contentBefore,
   },
   ref
 ) {
@@ -246,6 +250,7 @@ export const NativeMessageList = forwardRef<
       bottomInset={bottomInset}
       keyboardOpenedOffset={keyboardOpenedOffset}
       highlightKeys={highlightKeys}
+      arrivals={arrivals}
       fontScale={fontScale}
       initialAnchor={initialAnchor}
       onStartReached={onStartReached}
@@ -289,6 +294,21 @@ export const NativeMessageList = forwardRef<
         onLayoutReport && ((event) => onLayoutReport(event.nativeEvent))
       }
     >
+      {[...(contentBefore ?? [])].map(([key, element]) => (
+        // The list places it in the space its row keeps for it.
+        <View
+          key={key}
+          collapsable={false}
+          testID={`NativeMessageListBefore:${key}`}
+          // Padded as Scroller's content container pads its rows.
+          style={[
+            styles.footer,
+            { paddingHorizontal: getTokens().space.m.val },
+          ]}
+        >
+          {element}
+        </View>
+      ))}
       {footer != null ? (
         // The list places it after its last row; Yoga sizes it here.
         <View collapsable={false} style={styles.footer}>
@@ -300,6 +320,7 @@ export const NativeMessageList = forwardRef<
 });
 
 const NO_KEYS: string[] = [];
+const NO_ARRIVALS: NativeMessageListArrival[] = [];
 
 const styles = StyleSheet.create({
   list: { flex: 1 },

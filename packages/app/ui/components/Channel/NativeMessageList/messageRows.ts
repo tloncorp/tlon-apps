@@ -289,6 +289,11 @@ export type NativeMessageRow = {
   delivery?: Exclude<db.PostDeliveryStatus, 'failed'>;
   /** The controls under a reply from the user's own bot. */
   feedback?: NativeFeedback;
+  /**
+   * Names the React content drawn between the divider and the message
+   * (Scroller's itemsBeforePost); it changes when that content does.
+   */
+  before?: string;
 };
 
 /**
@@ -326,6 +331,8 @@ export type BuildMessageRowsOptions = {
   lookupFeedback?: NativeFeedbackLookup;
   /** Hidden or blocked messages the user chose to see ("Show anyway"). */
   isRevealed?: (postId: string) => boolean;
+  /** The key of the content Scroller draws before a post, if any. */
+  contentBefore?: (postId: string) => string | undefined;
   /**
    * Rows from earlier builds, reused while the post, the post before it,
    * these options and the references the row drew are unchanged. Keep one per
@@ -342,6 +349,7 @@ export type NativeMessageRowCache = WeakMap<
     references: [ReferenceBlockData, NativeReferenceData][];
     cards: NativeCardPost | null;
     feedback: NativeFeedback | null;
+    before: string | undefined;
     row: NativeMessageRow;
   }
 >;
@@ -376,26 +384,37 @@ export function buildNativeMessageRows(
         ([reference, data]) => lookup(options, reference) === data
       ) &&
       (options.lookupCards?.(post) ?? null) === cached.cards &&
-      (options.lookupFeedback?.(post) ?? null) === cached.feedback
+      (options.lookupFeedback?.(post) ?? null) === cached.feedback &&
+      options.contentBefore?.(post.id) === cached.before
     ) {
       return cached.row;
     }
     const references: [ReferenceBlockData, NativeReferenceData][] = [];
     const cards = options.lookupCards?.(post) ?? null;
     const feedback = options.lookupFeedback?.(post) ?? null;
+    const before = options.contentBefore?.(post.id);
     const row = buildRow(
       post,
       previous,
       options,
       cards,
       feedback,
+      before,
       (reference) => {
         const data = lookup(options, reference);
         references.push([reference, data]);
         return data;
       }
     );
-    cache?.set(post, { previous, options, references, cards, feedback, row });
+    cache?.set(post, {
+      previous,
+      options,
+      references,
+      cards,
+      feedback,
+      before,
+      row,
+    });
     return row;
   });
 }
@@ -440,6 +459,7 @@ function buildRow(
   }: BuildMessageRowsOptions,
   cards: NativeCardPost | null,
   feedback: NativeFeedback | null,
+  before: string | undefined,
   lookupReference: NativeReferenceLookup
 ): NativeMessageRow {
   const placement = getPostRowPlacement({
@@ -447,6 +467,7 @@ function buildRow(
     previous,
     firstUnreadId,
     anchorPostId,
+    hasContentBefore: before != null,
   });
   const showUnread = showDividers && placement.isFirstUnread;
   const showDay = showDividers && placement.isFirstPostOfDay;
@@ -477,6 +498,7 @@ function buildRow(
       ? {}
       : auxiliary(post, { showAuthor, showReplies, currentUserId })),
     ...(feedback && !notice ? { feedback } : {}),
+    ...(before != null ? { before } : {}),
   };
   return { ...row, hash: hashString(JSON.stringify(row)) };
 }

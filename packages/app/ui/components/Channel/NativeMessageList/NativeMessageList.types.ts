@@ -39,6 +39,11 @@ export type NativeMessageListProps = {
   rows: NativeMessageRow[];
   /** Drawn after the last row, scrolling with it (a thinking indicator). */
   footer?: ReactNode;
+  /**
+   * React content drawn between a row's divider and its message, by row key.
+   * Rows with some name it in `before`, and keep its height free.
+   */
+  contentBefore?: ReadonlyMap<string, ReactNode>;
   /** By contact id, for the authors in `rows`. */
   avatars?: Record<string, NativeAvatar>;
   /** The row a chat opens on; it opens at the end without one. */
@@ -56,6 +61,8 @@ export type NativeMessageListProps = {
    * when its key first appears here.
    */
   highlightKeys?: string[];
+  /** Rows that just arrived, faded in when they first appear. */
+  arrivals?: NativeMessageListArrival[];
   onStartReached?: () => void;
   onEndReached?: () => void;
   onVisibleRowsChange?: (rows: NativeMessageListVisibleRows) => void;
@@ -116,4 +123,11 @@ export type NativeMessageListScrollBenchmark = {
   framesAtEdge: number;
   distance: number;
   refreshRate: number;
+};
+
+/** A row's fade-in, in milliseconds (usePostArrivalAnimation's timing). */
+export type NativeMessageListArrival = {
+  key: string;
+  delay: number;
+  duration: number;
 };
