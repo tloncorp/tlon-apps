@@ -166,6 +166,8 @@
       [%banned '' 'list blocked ships']
       [%unban '<ship>' 'unblock a ship']
       [%revoke '<ship> [place]' 'take back a ship\'s access in one place, dm or a channel']
+      :+  %owner-listen  '<channel-nest|all> [on|off]'
+      'show or set whether the owner is heard without a mention, in one channel or in all'
   ==
 ::  +read-answer: the request an answer's .arg names
 ::

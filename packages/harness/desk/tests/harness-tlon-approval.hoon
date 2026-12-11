@@ -130,8 +130,9 @@
 ::  order of its kind, and the kinds are every kind of $order. +kind-of
 ::  fails to compile when $order gains a kind that +kind does not name.
 ::
-+$  kind  ?(%allow %reject %ban %pending %banned %unban %revoke)
-++  kinds  `(list kind)`~[%allow %reject %ban %pending %banned %unban %revoke]
++$  kind  ?(%allow %reject %ban %pending %banned %unban %revoke %owner-listen)
+++  kinds
+  `(list kind)`~[%allow %reject %ban %pending %banned %unban %revoke %owner-listen]
 ++  kind-of  |=(=order:ask ^-(kind -.order))
 ++  test-the-command-list-names-every-command-read-order-reads
   =/  names  (turn orders:ask |=([name=@tas *] name))
