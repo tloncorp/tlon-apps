@@ -61,6 +61,8 @@ export type NativeMessageListProps = {
    * when its key first appears here.
    */
   highlightKeys?: string[];
+  /** False holds the list still (while a post is edited). */
+  scrollEnabled?: boolean;
   /** Rows that just arrived, faded in when they first appear. */
   arrivals?: NativeMessageListArrival[];
   onStartReached?: () => void;

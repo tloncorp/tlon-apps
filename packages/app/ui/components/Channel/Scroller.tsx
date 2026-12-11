@@ -806,6 +806,7 @@ const Scroller = forwardRef(
             contentInsets={contentInsets}
             keyboardOpenedOffset={nativeKeyboardOpenedOffset}
             highlightPostIds={nativeHighlightPostIds}
+            scrollEnabled={!editingPost}
             postActionIds={nativePostActionIds}
             canWrite={canWrite}
             a2uiActionCompletions={nativeActionCompletions}

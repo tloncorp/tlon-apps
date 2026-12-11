@@ -129,6 +129,7 @@ type NativeProps = {
   keyboardOpenedOffset?: number;
   highlightKeys: string[];
   arrivals: NativeMessageListArrival[];
+  scrollEnabled: boolean;
   fontScale: number;
   initialAnchor: NativeMessageListProps['initialAnchor'];
   onStartReached?: () => void;
@@ -179,6 +180,7 @@ export const NativeMessageList = forwardRef<
     keyboardOpenedOffset,
     highlightKeys = NO_KEYS,
     arrivals = NO_ARRIVALS,
+    scrollEnabled = true,
     onStartReached,
     onEndReached,
     onVisibleRowsChange,
@@ -251,6 +253,7 @@ export const NativeMessageList = forwardRef<
       keyboardOpenedOffset={keyboardOpenedOffset}
       highlightKeys={highlightKeys}
       arrivals={arrivals}
+      scrollEnabled={scrollEnabled}
       fontScale={fontScale}
       initialAnchor={initialAnchor}
       onStartReached={onStartReached}
