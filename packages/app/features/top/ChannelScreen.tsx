@@ -46,10 +46,7 @@ import {
   ScopedAttachmentProvider,
 } from '../../ui/contexts/attachment';
 import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
-import {
-  ProjectPanelSwipeArea,
-  resetProjectPanelDrag,
-} from '../../ui/components/ProjectPanel';
+import { ProjectPanelSwipeArea } from '../../ui/components/ProjectPanel';
 import { postCursorFor } from './channelCursor';
 import { shouldAutoLoadOlderPosts } from './channelPagination';
 import {
@@ -685,10 +682,6 @@ export default function ChannelScreen(props: Props) {
       });
     }
   }, [currentChannelId, groupId, navigation]);
-  const handlePressProjectPanel = useCallback(() => {
-    resetProjectPanelDrag();
-    openProjectPanel();
-  }, [openProjectPanel]);
   const handlePressProjectPin = useCallback(
     (pinned: db.Channel) => {
       if (isTabRoot) {
@@ -732,7 +725,7 @@ export default function ChannelScreen(props: Props) {
     group,
     onPressAddChannel: handleAddProjectChannel,
     // Wide web lists a workspace's channels in its sidebar.
-    onPressPanel: usesRootStack ? handlePressProjectPanel : undefined,
+    onPressPanel: usesRootStack ? openProjectPanel : undefined,
     onPressPin: handlePressProjectPin,
   });
   const isProjectMainChat = project?.isMainChat ?? false;
@@ -857,6 +850,8 @@ export default function ChannelScreen(props: Props) {
     >
       <ScopedAttachmentProvider key={currentChannelId} id={currentChannelId}>
         <EditingAttachmentProvider postId={editingPost?.id}>
+          {/* A leftward swipe pushes the channels page, as the header button
+              does; it comes in on its own once pushed. */}
           <ProjectPanelSwipeArea
             onOpen={project?.panel ? openProjectPanel : undefined}
           >

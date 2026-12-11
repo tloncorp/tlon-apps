@@ -154,7 +154,11 @@ function usePinnedTab(id: string | undefined) {
   const hasUnread = target?.isGroup
     ? (groupUnread?.count ?? 0) > 0 || !!groupUnread?.notify
     : channelHasUnread;
-  return { target, groupIcon, hasUnread, groupTitle };
+  // Blue only when something notifies, as a channel's own dot is.
+  const notifies = target?.isGroup
+    ? !!groupUnread?.notify
+    : !!target?.channel?.unread?.notify;
+  return { target, groupIcon, hasUnread, notifies, groupTitle };
 }
 
 function pinnedTabIcon(
@@ -247,6 +251,9 @@ export function TopLevelTabNavigator() {
   // `blue` is a colour token, not a theme key: `useTheme().blue` is undefined
   // and the badge would fall back to the navigator's red. Read the token.
   const tabBarBadgeStyle = { backgroundColor: getTokenValue('$blue', 'color') };
+  const quietBadgeStyle = {
+    backgroundColor: theme.tertiaryText?.val as string | undefined,
+  };
   const navigation = useNavigation();
   const changedTabs = useRef(false);
   const focusedBotTab = useRef(false);
@@ -377,7 +384,9 @@ export function TopLevelTabNavigator() {
               title: pinnedTabTitle(pinned.target, pinned.groupTitle),
               tabBarIcon: ({ focused }) => pinnedTabIcon(pinned, focused),
               tabBarBadge: dot(pinned.hasUnread),
-              tabBarBadgeStyle,
+              tabBarBadgeStyle: pinned.notifies
+                ? tabBarBadgeStyle
+                : quietBadgeStyle,
             }}
           />
         );

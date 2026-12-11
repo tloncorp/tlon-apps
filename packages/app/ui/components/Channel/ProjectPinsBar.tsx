@@ -24,7 +24,11 @@ export interface ChannelProject {
   /** The main chat's bar: pins, then channels picked when it opened. */
   barChannels: db.Channel[];
   /** Absent where there is no side panel, as on desktop. */
-  panel?: { onPress: () => void; hasUnreads: boolean };
+  panel?: {
+    onPress: () => void;
+    /** Unreads beyond the pins, which show their own. */
+    unreads: 'notify' | 'quiet' | null;
+  };
   onPressPin: (channel: db.Channel) => void;
   onPressAddChannel?: () => void;
 }
