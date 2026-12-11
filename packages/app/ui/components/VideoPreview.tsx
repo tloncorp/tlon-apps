@@ -104,6 +104,26 @@ function resolveConstrainedVideoSize({
   };
 }
 
+/** Opens a video in the media viewer, as pressing its preview does. */
+export function useOpenVideoViewer() {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  return useCallback(
+    (video: { src: string; posterUri?: string }) => {
+      logger.trackEvent(AnalyticsEvent.VideoPlaybackOpened, {
+        src: video.src,
+      });
+      navigation.navigate('MediaViewer', {
+        mediaType: 'video',
+        uri: video.src,
+        posterUri: video.posterUri,
+        viewerId: getVideoViewerId(video.src, video.posterUri),
+      });
+    },
+    [navigation]
+  );
+}
+
 export function VideoPreview({
   video,
   contentFit = 'contain',
@@ -116,8 +136,7 @@ export function VideoPreview({
     alignSelf: alignSelfProp,
     ...rest
   } = props;
-  const navigation =
-    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const openVideoViewer = useOpenVideoViewer();
   const durationLabel = makePrettyDurationFromSeconds(video.duration);
   // convertContent sets both dimensions (each positive) or neither.
   const knownSize =
@@ -140,17 +159,10 @@ export function VideoPreview({
     ? { height: '100%' as const }
     : { maxWidth, maxHeight, aspectRatio };
 
-  const handlePress = useCallback(() => {
-    logger.trackEvent(AnalyticsEvent.VideoPlaybackOpened, {
-      src: video.src,
-    });
-    navigation.navigate('MediaViewer', {
-      mediaType: 'video',
-      uri: video.src,
-      posterUri: video.posterUri,
-      viewerId,
-    });
-  }, [navigation, video.posterUri, video.src, viewerId]);
+  const handlePress = useCallback(
+    () => openVideoViewer(video),
+    [openVideoViewer, video]
+  );
 
   const content = (
     <Pressable
