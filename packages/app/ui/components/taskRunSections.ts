@@ -1,4 +1,5 @@
 import {
+  formatToolArguments,
   formatWallTime,
   pluralize,
   runMetrics,
@@ -323,7 +324,9 @@ export function taskRunDetailSections({
               value: fact.status,
               subtitle:
                 expanded && run.argumentDetail
-                  ? `${fact.detail}\n\n${run.argumentDetail}`
+                  ? [fact.detail, formatToolArguments(run.argumentDetail)]
+                      .filter(Boolean)
+                      .join('\n\n')
                   : fact.detail,
               ...(run.argumentDetail
                 ? {
