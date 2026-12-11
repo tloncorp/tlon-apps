@@ -5,14 +5,17 @@ import {
   MobileBasePathStackParamList,
 } from './types';
 
-export const getMobileLinkingConfig = (
-  mode: string
-): LinkingOptions<MobileBasePathStackParamList> => ({
+const BASE_PATH = '/apps/groups/';
+
+type MobileLinkingOptions = LinkingOptions<MobileBasePathStackParamList>;
+type DesktopLinkingOptions = LinkingOptions<DesktopBasePathStackParamList>;
+
+export const getMobileLinkingConfig = (): MobileLinkingOptions => ({
   prefixes: [],
   config: {
     screens: {
       Root: {
-        path: basePathForMode(mode),
+        path: BASE_PATH,
         // Contacts and the rest are root-stack screens above the tabs. A cold
         // link straight to one would otherwise build a stack with nothing
         // beneath it: back does nothing and there is no tab bar.
@@ -85,7 +88,7 @@ export const getMobileLinkingConfig = (
             path: 'tasks/:botShip/:taskId/runs/:lensId',
             parse: parsePathParams('botShip', 'taskId', 'lensId'),
           },
-          Post: postScreenConfig(mode),
+          Post: postScreenConfig(),
           ProjectPanel: {
             path: 'group/:groupId/channel/:channelId/panel',
             parse: parsePathParams('channelId', 'groupId'),
@@ -145,14 +148,12 @@ export const getMobileLinkingConfig = (
   },
 });
 
-export const getDesktopLinkingConfig = (
-  mode: string
-): LinkingOptions<DesktopBasePathStackParamList> => ({
+export const getDesktopLinkingConfig = (): DesktopLinkingOptions => ({
   prefixes: [],
   config: {
     screens: {
       Root: {
-        path: basePathForMode(mode),
+        path: BASE_PATH,
         initialRouteName: 'Home',
         screens: {
           BotChat: {
@@ -259,7 +260,7 @@ export const getDesktopLinkingConfig = (
                     path: 'bucket/file/:entryId',
                     parse: { entryId: Number },
                   },
-                  Post: postScreenConfig(mode),
+                  Post: postScreenConfig(),
                   MediaViewer: {},
                 },
               },
@@ -278,10 +279,8 @@ export const getDesktopLinkingConfig = (
   },
 });
 
-const postScreenConfig = (mode: string) => ({
-  path:
-    basePathForMode(mode) +
-    '/group/:groupId/channel/:channelId/post/:authorId/:postId',
+const postScreenConfig = () => ({
+  path: BASE_PATH + '/group/:groupId/channel/:channelId/post/:authorId/:postId',
   parse: parsePathParams('groupId', 'channelId', 'authorId', 'postId'),
   exact: true,
 });
@@ -294,12 +293,6 @@ function parsePathParams(...keys: string[]) {
   );
 }
 
-const BASE_PATH = '/apps/groups/';
-
 export function isBasePath(pathname: string) {
   return pathname === BASE_PATH || `${pathname}/` === BASE_PATH;
-}
-
-function basePathForMode(mode: string) {
-  return mode === 'alpha' ? '/apps/tm-alpha/' : BASE_PATH;
 }

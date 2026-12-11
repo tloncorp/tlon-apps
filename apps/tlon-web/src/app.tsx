@@ -314,15 +314,9 @@ function AppRoutes() {
     ]
   );
 
-  const mobileLinkingConfig = useMemo(
-    () => getMobileLinkingConfig(import.meta.env.MODE),
-    []
-  );
+  const mobileLinkingConfig = useMemo(() => getMobileLinkingConfig(), []);
 
-  const desktopLinkingConfig = useMemo(
-    () => getDesktopLinkingConfig(import.meta.env.MODE),
-    []
-  );
+  const desktopLinkingConfig = useMemo(() => getDesktopLinkingConfig(), []);
 
   const { onNavigationStateChange, initialStateRef, hasSwitchedNavigator } =
     useDeriveInitialNavState(isMobile ? 'mobile' : 'desktop');
