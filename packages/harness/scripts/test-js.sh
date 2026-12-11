@@ -242,6 +242,7 @@ then
     # them when they stop; as process 1, sleep would not.
     # shellcheck disable=SC2086
     $runtime run -d --name "$container" --init $user_args \
+      --add-host browser-session-harness-fixture.test.tlon.systems:127.0.0.1 \
       -v "$repo:$repo:ro" -v "$out:$out" $cache_mount --entrypoint sleep "$test_image" infinity > /dev/null ||
       { echo "Failed to start container $container"; exit 1; }
   fi
@@ -701,6 +702,10 @@ function run_script
   elif [ "$1" == "tlon-tools-conformance" ]
   then
     # It waits on three once-a-minute schedules in turn.
+    timeout 480 node "$2"
+  elif [ "$1" == "tlon-owner-channel-conformance" ]
+  then
+    # It settles the channel after each owner-listen and rule change in turn.
     timeout 480 node "$2"
   else
     timeout 300 node "$2"

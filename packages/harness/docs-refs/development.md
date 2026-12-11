@@ -195,8 +195,10 @@ input is a JSON object with the Kernel MCP `url` and optional `headers` array
 of `{ "name": "...", "value": "..." }` entries for the test bot's endpoint
 credentials. The script registers `kernel-browser` as a separate MCP server.
 Only turns from the configured owner's Messenger DM can discover or call it.
-Use the direct Kernel HTTP endpoint; Messenger handoffs do not support the
-ship's MCP proxy URL.
+For a hosted-style setup, enable the `browser` upstream on the ship's MCP
+proxy. The owner's DM can use the same browser tools and skills through the
+automatically registered `~<ship>-mcp` server. If both routes are enabled,
+use the direct registration for the session and its handoffs.
 
 The desk supplies the browser, secure-entry and payment skills. Older versions
 of this script installed copies that take precedence over the desk. To follow
@@ -242,10 +244,15 @@ pier path. The test opens the bot’s cart from the card in the owner’s DM,
 changes the cart, and checks that the bot sees the change after handback. A
 simulated Link approval lets the bot submit the order once and report the
 merchant’s confirmation number in the DM. The same run covers secure entry,
-Link connection, authorization, and form revocation. It uses two fake ships,
-a loopback MCP fixture, and a scripted model. On two already-running
-disposable ships with fresh Harness state, set `SHIP_URL`, `SHIP_COOKIE`,
-`PEER_URL`, and `PEER_COOKIE` and run `node tests-js/kernel-browser-conformance.mjs`.
+Link connection, authorization, and form revocation. With only the ship's MCP
+proxy configured, it also verifies the owner's browser share and secure entry
+after a saved-login lookup fails. It uses two fake ships, a local MCP fixture,
+and a scripted model. For two already-running disposable ships, map
+`browser-session-harness-fixture.test.tlon.systems` to `127.0.0.1` on the test
+process's host and both ships. With fresh Harness state, set `SHIP_URL`,
+`SHIP_COOKIE`, `PEER_URL`, and `PEER_COOKIE` and run
+`node tests-js/kernel-browser-conformance.mjs`. The test runner configures
+this mapping automatically.
 
 For the opt-in model check, run the following from `packages/harness`. It
 uses the owner tools captured by the fake ships, the local Kernel wallet

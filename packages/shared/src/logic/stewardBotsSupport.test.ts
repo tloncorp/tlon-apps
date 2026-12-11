@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
   STEWARD_BOTS_MIN_GROUPS_VERSION,
   deskVersionSupportsStewardBots,
+  ownBotFromTrusted,
 } from './stewardBotsSupport';
 
 describe('deskVersionSupportsStewardBots', () => {
@@ -24,5 +25,25 @@ describe('deskVersionSupportsStewardBots', () => {
     expect(deskVersionSupportsStewardBots('')).toBe(false);
     expect(deskVersionSupportsStewardBots(null)).toBe(false);
     expect(deskVersionSupportsStewardBots(undefined)).toBe(false);
+  });
+});
+
+describe('ownBotFromTrusted', () => {
+  test('takes a trusted bot whatever its name', () => {
+    expect(ownBotFromTrusted(['~nec'], '~zod')).toBe('~nec');
+  });
+
+  test('prefers the bot Hosting runs for the user', () => {
+    expect(
+      ownBotFromTrusted(
+        ['~nec', '~pinser-botter-sampel-palnet'],
+        '~sampel-palnet'
+      )
+    ).toBe('~pinser-botter-sampel-palnet');
+  });
+
+  test('never names the user, and is null with nothing else trusted', () => {
+    expect(ownBotFromTrusted(['~zod'], '~zod')).toBeNull();
+    expect(ownBotFromTrusted([], '~zod')).toBeNull();
   });
 });

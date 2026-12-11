@@ -154,6 +154,87 @@ Only the owner can use it; current-chat tools do not imply it. A ship other
 than the owner, in a Tlon conversation or as a peer, is never offered it, and
 granting it `tlon` has no effect.
 
+The tool acts as this ship. With `account: "owner"`, nine actions act as
+the owner instead, on the owner's ship: `mark_read`, `mute`, `unmute`,
+`set_notification_level`, `create_group`, `delete_group`, `create_channel`,
+`create_notebook` and `create_bucket`. Any other action, or any other `account` value, is an
+error. A chat is named as the owner sees it: a DM by its other side, so the
+owner's own name is refused with the name to pass for their DM with this ship,
+which is this ship's. A notebook or bucket in a group this ship has not joined
+yet is refused with a hint to try again, since its roles are checked against
+this ship's copy of the group, which trails a group the owner's ship just
+made. The hand asks this ship's `%steward` to relay the command: it watches
+`/v1/deputy/<id>` and pokes `%steward-deputy-action-1` in one event, the
+watch first, so the watch is open before Steward takes the command, and
+reports the one `%steward-deputy-response-1` answer. The poke names the owner
+the call was built for, and a Steward configured for another owner takes
+nothing, so a command built for one ship never runs on another. The owner's
+Steward runs a command only for a bot it trusts
+(`:steward &steward-action-1 [%trust-bot ~bot]` on the owner's ship, which
+hosting runs for hosted bots), and a command about a group only for a group
+the owner's ship hosts and has. Otherwise it answers with a refusal, the call
+reports `rejected:` with the reason, which names the owner's ship, and nothing
+changes. That result is
+final: it tells the model not to do the same thing by another route, an MCP
+server included, so revoking trust is not worked around. An owner's ship
+whose desk predates the command does not answer at all; that, and this ship's
+own Steward predating the path, report `unavailable:`, the only result after
+which the model is pointed at an MCP server that acts on the owner's account.
+A command that reaches the owner's ship more than 45 seconds after this
+ship's Steward sent it is dropped there and reports `expired:`, which is safe
+to send again: Ames holds a poke for a ship it cannot reach, and without the
+limit a command would run whenever the owner's ship came back. A command the
+owner's agent refuses reports `failed:` with its error. `accepted:` means the owner's
+agent finished the action, except for `create_channel`: the owner's ship has
+then only taken the request, since its channel host checks the group after
+the ack, and the result says to confirm with `list_channels`. A notebook
+exists on the owner's ship by then and a bucket once `%buckets` has answered,
+whose refusal is the `failed:` error; either reaches this ship afterwards,
+through the group. Nothing is
+sent when the hand has no owner, the owner is this ship, Steward is not
+running, or this ship's Steward cannot take the command: when it nacks the
+poke, as it does with no owner or an owner that differs from the hand's, the
+call reports `misconfigured:`. An answer not seen
+within one minute becomes `uncertain:`; the owner's ship may be offline, and
+the call is not repeated automatically. The command cannot run from then on,
+since the owner's ship would drop it as expired, but it may have run just
+before, so the result says to check what changed before repeating it.
+
+On the owner path, `create_group` seats this ship as an admin of the group
+the owner hosts and is refused together with `owner` or for a name this ship
+already sees the owner using. `delete_group` (with `confirm`) and
+`create_channel` (chat, diary or heap) take only groups the owner hosts, which
+the owner's Steward checks again.
+`create_notebook`, which needs `group` here, and `create_bucket` take only
+groups the owner hosts that this ship is in, and only roles those groups have.
+
+`delete_group` runs only on the owner's own tap, for a group the owner hosts
+(`account: "owner"`) and for one this ship hosts (no `account`). `confirm`
+is written by the model in the call it guards, so a turn steered by text the
+owner did not write (a channel post, a cited post, a fetched page) could fill
+it in. The first call deletes nothing and sends nothing to the owner's ship:
+once the call itself is valid, it posts a card in the owner's DM naming the
+group, with **Keep** and **Delete** buttons, and tells the model the card is
+waiting. A ship with no owner, or that is its own owner, has no such DM, so
+`delete_group` is `rejected:` there and the group is deleted in the app.
+
+A tap is the owner's DM post carrying the app's `tlon-a2ui-selection` receipt
+for that card; the same words typed are not a tap, and neither is a receipt
+in a post the owner did not write. The buttons' messages name the group by
+its ID, not its title, which any admin of the group can write and which would
+reach the model as the owner's words. When a tap arrives the hand tells the
+model which group was tapped and what to call, and the second `delete_group`
+goes ahead only if the newest card about that group has the owner's
+**Delete** as its last tap, made in the last ten minutes. While a card is
+unanswered a call reports `waiting:` and posts no second card. **Keep** ends
+its card, so a call made after it posts a new one. Nothing about a card is
+saved: the hand reads the newest 100 posts of the DM each time, as it does
+for workspace cards, which do not take a delete card's text for a reply. The
+ten minutes let a call that got no answer be sent again, and keep an old tap
+from deleting a later group of the same name.
+Chats are still named through what this ship can see: DMs by ship or club,
+groups and channels among the groups this ship is in, or `scope`.
+
 Final answers return to the originating chat automatically. Use `send_dm` or
 `send_channel` for separate messages elsewhere; optional `parent` selects a thread.
 Both take `file` or `video`, a public HTTPS URL without credentials, recorded in
@@ -264,8 +345,10 @@ The same grant also covers:
   `set_notification_level` and `get_notification_levels`. Levels are the app's
   presets (loud, medium, soft, hush, default) with its limits: DMs take medium,
   hush or default, and the app-wide base takes medium, soft or hush. Muting a
-  group keeps mentions and replies. Another ship's notifications, such as the
-  owner's when Harness runs on a moon, are out of reach.
+  group keeps mentions and replies. With `account: "owner"`, `mark_read`,
+  `mute`, `unmute` and `set_notification_level` act on the owner's account
+  instead, through Steward, as above; `get_notification_levels` reads only
+  this ship's.
 - `pin_message` and `unpin_message` write a channel's arranged order with the
   pinned root post first, for the channel host or a group admin.
   `forward_message` posts a reference card to a channel post or reply into a DM
@@ -326,9 +409,11 @@ it needs them. A card older than that is no longer known.
   keeps that card's answer.
 - `tlon_workspace_create(proposal_id, group?)` runs only for a card the owner
   tapped **Create** on. Called with the card alone it returns the steps: make
-  the group through the MCP server that acts on the owner's account, so the
-  owner's ship hosts it, or with `create_group` and `owner` when no such
-  server is granted, then its remaining channels. Called again with the new
+  the group with `create_group` and `account: "owner"`, so the owner's ship
+  hosts it with this ship as an admin; stop when that is `rejected:`; only
+  when it is `unavailable:`, make it through the MCP server that acts on the
+  owner's account, or with `create_group` and `owner` when no such server is
+  granted; then its channels. Called again with the new
   `group`, it requires that group to carry the card's title, to have no
   member, pending or invited ship or token for anyone but the owner and this
   ship, to belong to no other card, to make
@@ -888,7 +973,8 @@ where granted, read messages by every author.
   place: it is on neither ship-wide list and has no grant for the place. A
   channel post that does not mention the bot opens nothing, even in a channel
   that answers every message. An open channel answers every reader, so it opens
-  none, and a channel with replies off answers nobody, so it opens none either.
+  none, and a channel with replies off answers nobody but the owner, so it opens
+  none either.
 - A request is for one ship in one place: the ship's DM with the bot, or one
   channel with its threads. A later message from that ship in that place joins
   the open request, and nothing more is sent. The same ship in another place
@@ -1385,8 +1471,10 @@ approval commands above, with these differences.
   there as a message's author would: it is the owner, is on a ship-wide list,
   has a grant for the place, or reads a channel that answers every reader,
   and in a channel a reactor other than an owner needs native read
-  permission; a channel with replies
-  off answers nobody. A ship without access starts nothing, records no
+  permission. In a channel with replies off a reaction is no mention: it
+  starts a turn only from the owner where the owner is heard there without
+  one (below), and from nobody while the switch or the channel's
+  owner-listen is off. A ship without access starts nothing, records no
   `permission-denied` entry and opens no approval request. The reaction must
   be newer than a message's cutoffs there, judged by when Activity added it;
   the ten-minute limit on messages heard without a mention does not apply,
@@ -1421,7 +1509,7 @@ approval commands above, with these differences.
   or has a grant for that place. Each grant covers only its own place, and a
   ship can hold several at once, for example a DM grant and grants for two
   channels; it is not answered in any place it holds no grant for. A channel
-  with replies off still answers nobody, an open
+  with replies off still answers nobody but the owner, an open
   channel still answers every reader, and in a channel the ship also needs
   native read permission, which the channel's own group gives: the group
   `%channels` names in the channel's permissions, once the channel has loaded
@@ -1467,8 +1555,7 @@ approval commands above, with these differences.
   as addressed; DMs do not require mentions. Neither does a group whose only
   members are the bot and the speaker: every message in a chat channel there
   is addressed, until someone else joins. Only turning the channel `off`
-  stops this; a `mentions` rule of the channel's own does not, unlike the
-  owner rule below. Notebook and gallery channels keep the mention requirement. A
+  stops this; a `mentions` rule of the channel's own does not. Notebook and gallery channels keep the mention requirement. A
   ship without access is not heard this way and, unlike a mention from it,
   its post opens no approval request. A ship invited when the
   group was made counts as a member before it accepts. The group's members
@@ -1480,21 +1567,59 @@ approval commands above, with these differences.
   requirement off to answer
   every message from allowed actors in channels the ship has joined.
 - The owner is heard without a mention, in the channel and in each of its
-  threads, in a channel that the bot or the owner hosts while the channel has
-  no rule of its own. With sibling moon owners on, a sibling moon counts as the
-  owner, as speaker and as host. Only a post stamped within ten minutes of the
-  bot's clock, either way, is heard this way, so posts from before an upgrade,
-  from downtime or from before a rule was removed are not answered late; a
-  mentioned post is answered whatever its age. Other ships still need a
-  mention there, and a channel another ship hosts is unchanged. Giving the
-  channel its own rule, `mentions` included, turns this off for that channel;
-  `harness/tlon/channel/configure` sets or removes one channel's rule. A
-  per-place grant to another ship there is not a rule of the channel's own:
-  it lets that ship be answered when it mentions the bot, and leaves the
-  owner heard as before. The
-  app's bot settings screen writes a `mentions` rule for each channel it adds,
-  and turns a removed channel `off`, so it cannot return a channel to having no
-  rule. A post heard only this way never waits for room: when its
+  threads, where owner-listen is on. The policy's owner-listen switch
+  (`ownerListen`) turns it off everywhere. While the switch is on, the
+  owner's choice for a channel (`ownerListenChannels`) decides it there, and
+  a channel without a choice has owner-listen on where the bot or the owner
+  hosts it and off where another ship does, since a channel's host reports
+  who wrote each post and so could pass a post off as the owner's:
+
+  | Channel | No choice | Chosen on | Chosen off |
+  | -- | -- | -- | -- |
+  | Hosted by the bot or the owner | on | on | off |
+  | Hosted by another ship | off | on | off |
+
+  With sibling moon owners on, a sibling moon counts as the owner, as
+  speaker and as host. Only a post stamped within ten
+  minutes of the bot's clock, either way, is heard this way, so posts from
+  before an upgrade, from downtime or from before owner-listen was turned on
+  are not answered late; a mentioned post is answered whatever its age. Other
+  ships still need a mention there. The owner is still answered without a
+  mention in a channel answering `all` and, in a `mentions` channel, in a
+  group of only the owner and the bot. The owner's DMs are unaffected, and a
+  mention is still answered. Leaving a channel keeps the owner's choice for
+  it.
+- Owner-listen sits on top of the channel's rule, which still decides
+  whether the bot answers there and whom else it answers, and never turns
+  owner-listen off. In a channel answering `all` the owner is answered as
+  everyone is. In a channel turned `off`, by its own rule or by the default,
+  the bot answers nobody but the owner, and the owner only where the bot or
+  the owner hosts the channel or owner-listen is on there: there the owner
+  is heard as owner-listen says and the owner's mention is answered, while
+  a trusted ship, an allowed one and one with a per-place grant stay
+  unanswered, mention or not. So where the bot or the owner hosts it, the
+  owner's mention is answered with owner-listen off; where another ship
+  hosts it, it is not. The owner's scheduled task or literal reminder runs
+  and posts there too, as the owner's own turn. An `off` channel another
+  ship hosts with owner-listen off stays off for the owner too: nothing
+  runs or posts there. Turning a channel `off` still
+  resets its conversation, so a schedule set there before is paused until
+  the owner sets it again.
+- Upgrading to the version with this setting turned the switch on, unless the
+  default response was `off`, which had kept the owner rule out everywhere,
+  and chose owner-listen off, once, in each channel whose own rule was
+  `mentions` or `off`, the channels where a rule had kept the owner rule out
+  before; a rule written later chooses nothing. `harness/tlon/channel/configure` sets or removes one channel's rule
+  and leaves the owner's choices as they are, and so do the app's bot settings, which
+  write a `mentions` rule for each channel they add and turn a removed
+  channel `off`. A change of the switch or of a choice that changes whether
+  the owner is heard unmentioned in a channel not answering `all` ends that
+  channel's conversations' running work as a rule change does, and so does
+  a change of whether the bot or an owner hosts a channel without a choice,
+  such as turning sibling moon owners off for a channel a sibling moon
+  hosts. A switch change also moves every channel's admission cutoff, as a
+  change of the default response does. In an `off` channel, a change of
+  whether it answers the owner ends its running work too. A post heard only this way never waits for room: when its
   conversation, the admission queue or the hand ledger is full, its
   conversation has a deferred backlog, or its conversation's first route is
   still being set up, it is dropped and Activity reading moves on.
@@ -1596,7 +1721,7 @@ approval commands above, with these differences.
   a channel. Another speaker, a DM's partner included, may still use `/help`,
   `/status`, `/context`, `/model` and `/memory` with no argument or a query,
   and `/stop` for their own work, but `/model` with an argument (`/model
-  list` included), `/models`, `/compact`, `/memory on` or `off`, `/remember`
+  list` included), `/models`, `/compact`, `/new`, `/memory on` or `off`, `/remember`
   and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner
@@ -1641,14 +1766,20 @@ Admission checks each message's speaker, including its native read permission
 in a channel, even when the conversation's route is already set up. Context,
 history and lens sync ask only whether the conversation itself is live: Tlon is
 enabled, its route is ready, any schedule still holds and the channel does not
-have replies turned off.
+have replies turned off, unless it answers the owner there: the bot or the
+owner hosts it, or owner-listen is on there. Then the conversation stays live,
+a scheduled run's included.
 
 Permission changes retire only affected authorization routes. Adding an unrelated
 trusted actor leaves existing conversations, in-flight work, notes, saved model
 settings and schedules alone. Changing the mention requirement or a channel's
-rule affects that channel's routes, not DMs. Where the owner is heard without a
-mention, giving the channel its own rule or removing it is such a change even
-when the rule matches the default. Changing an actor's role or
+rule affects that channel's routes, not DMs; a rule that matches the
+channel's current value changes nothing. Turning owner-listen on or off,
+everywhere or in one channel, affects the routes of each channel whose
+response is not `all` and where it changes whether the owner is heard without
+a mention, and so does a change of whether the bot or an owner hosts a
+channel where that decides it. In a channel whose response is `off`, so does
+a change of whether it answers the owner. Changing an actor's role or
 effective grants retires that actor's DM route; in a channel it keeps the route
 and binding, and cancels only that actor's running and queued work there.
 Grant order alone is not a revocation. Disabling Tlon affects every route.
@@ -1744,10 +1875,17 @@ These owner-authenticated extensions work from any initialized ACP client:
 
 Per-place grants are `"dmGrants": ["~sampel-sipnup"]` and
 `"channelGrants": [{ "channel": "chat/~sampel-palnet/general", "ships": ["~sampel-sipnup"] }]`.
-The policy that `harness/tlon` reports carries both. A save that omits either
-keeps the saved value; an empty list clears it. The app's bot settings report
-and save the ship-wide list only, and saving them leaves per-place grants
-unchanged. A channel rule they save in `allowlist` mode may carry the
+The [owner-listen](#authority-and-conversation-scope) setting is
+`"ownerListen": true` and
+`"ownerListenChannels": { "chat/~sampel-palnet/general": false, "chat/~marzod/club": true }`,
+the owner's choice of owner-listen per channel; a channel left out has the
+default by its host. The switch off removes owner-listen everywhere. Neither
+changes the channel's response rule:
+a channel answering `all`, and a `mentions` channel in a group of only the
+owner and the bot, still answer the owner unmentioned. The policy that `harness/tlon` reports carries all
+four. A save that omits any of them keeps the saved value; an empty list or
+object clears it. The app's bot settings report and save the ship-wide list only,
+and saving them leaves per-place grants and owner-listen unchanged. A channel rule they save in `allowlist` mode may carry the
 ship-wide list as they loaded it or the new list; a rule with any other list
 is refused.
 
@@ -1796,8 +1934,9 @@ SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt \
 
 Run it at cutover, after OpenClaw stops and Harness starts with the owner set,
 and before the bot is in use: first with `--dry-run`, which saves nothing,
-then, after reading what it prints, without it. A channel the bot has not
-joined is not carried; run the import again after the bot joins it.
+then, after reading what it prints, without it. A grant or rule for a channel
+the bot has not joined is not carried; run the import again after the bot
+joins it.
 
 What it carries:
 
@@ -1809,22 +1948,19 @@ What it carries:
 - A rule whose mode is `open` gives the channel a rule that answers everyone
   (`everyone: true`) at the response the channel has now: its own rule's, or
   else the default.
-- A channel on `ownerListenDisabledChannels` gets the rule
-  `{response: mentions, everyone: false}` when it has no rule of its own and
-  the default response is `mentions`, which turns the
-  [owner rule](#authority-and-conversation-scope) off there. A channel with a
-  rule of its own gets nothing: that rule already turns the owner rule off
-  there, and its response, `all` included, is kept. A channel that is both
-  open and on that list gets one rule, answering everyone at its current
-  response.
-- With `ownerListenEnabled` false and a default of `mentions`, each channel
-  the bot holds that the bot or the owner hosts and that has no rule of its
-  own gets the same mention-only rule. A channel the bot joins later hears the
-  owner without a mention until it has a rule of its own; the script says so.
-  With the hand's `siblingMoonOwners` on, this adds no rule for a channel one
-  of the owner's other moons hosts: such a channel keeps hearing the owner
-  without a mention unless it has a rule of its own, kept or imported. The
-  script says that too.
+- A channel on `ownerListenDisabledChannels` is set to `false` in the
+  hand's `ownerListenChannels`, which turns owner-listen off there and
+  leaves the channel's response rule in effect, as above. The choices
+  already saved for other channels are kept. A channel the bot has not
+  joined, or whose response is `off`, gets `false` too, and its rule is
+  left as it is.
+- With `ownerListenEnabled` false, the hand's `ownerListen` is turned off,
+  which removes owner-listen in every channel and leaves each channel's
+  response rule in effect. When it is true or absent, the
+  hand's switch is left as it is.
+- On a desk from before the owner-listen setting, whose `harness/tlon` policy
+  has no `ownerListen`, neither of the two above is carried or sent; each is
+  reported as not carried, and the rest of the import is saved.
 
 A key in `channelRules` must already be a `chat/`, `diary/` or `heap/` nest as
 Harness spells it, since OpenClaw looked rules up by the exact nest. An entry
@@ -1839,12 +1975,15 @@ What it does not carry, each reported with its reason:
 - the owner, the bot itself and a ship on the allowed or trusted list, which
   already have access;
 - a `channelRules` key not spelled as its nest, a notebook (`notes/`), a group,
-  and a channel the moon does not hold;
+  and a channel the moon does not hold; an entry on
+  `ownerListenDisabledChannels` that is not a channel, is a notebook, or has a
+  channel name the hand cannot read (such as one with capital letters, which
+  OpenClaw keeps as typed);
 - every ship of a channel rule whose `allowedShips` is not a list of ship
   names (it is not a list, or holds an entry that is not a string): OpenClaw
   failed on it and answered no one on it;
-- anything for a channel whose response is `off`, by its own rule or the
-  default, which is left as it is;
+- a grant or rule for a channel whose response is `off`, by its own rule or
+  the default, which is left as it is;
 - `defaultAuthorizedShips` other than the owner: OpenClaw answered them in
   channels without a rule, and Harness needs each approved per channel;
 - `groupInviteAllowlist` other than the owner: a group invite from such a ship
@@ -1853,15 +1992,9 @@ What it does not carry, each reported with its reason:
 - `groupChannels`, `autoDiscoverChannels`, the `autoAccept…` settings and
   `ownerShip`, which are not access.
 
-The import never removes a ship from a list, lowers a channel's response or
-clears `everyone`. Only two cases narrow what Harness did before it: the
-mention-only rules above, and an open channel that the bot or the owner hosts,
-with no rule of its own under a default of `mentions`, whose new rule turns the
-owner rule off; that channel's line says the owner now needs a mention there.
-With `siblingMoonOwners` on, the owner's other moons count as owners too, and
-the script cannot tell which hosts those are: the line of such an open channel
-hosted by another ship says the owner may now need a mention there if one of
-the owner's other moons hosts it.
+The import never removes a ship from a list, lowers a channel's response,
+clears `everyone` or turns owner-listen on, in a channel or everywhere. Only the
+owner-listen settings above narrow what Harness did before it.
 
 What differs after the import:
 
@@ -1881,12 +2014,6 @@ What differs after the import:
   `authorization.channelRules`, `defaultAuthorizedShips`, `ownerListenEnabled`
   and `ownerListenDisabledChannels`, are not seen.
 - Messenger's bot settings do not show per-place grants.
-- A mention-only rule the import wrote appears in Messenger's bot settings as
-  an enabled allowlist channel holding the ship-wide list. Switching such a
-  channel off in the app does not remove the rule: it sets the channel to
-  `off`, which silences everyone there, the owner included. To remove a rule,
-  use `harness/tlon/channel/configure` with the channel, the current
-  `expectedRevision` and `rule: null`.
 
 The script builds the whole policy from the one `harness/tlon` returns, adds
 to it, prints a line for each approval (added, already there, or not carried
@@ -1904,10 +2031,10 @@ The save has the effects of any permission change (see
 [Authority and conversation scope](#authority-and-conversation-scope)): a new
 DM grant retires that ship's DM routes; a new channel grant cancels the ship's
 work in that channel; a changed channel rule retires the channel's routes and
-threads and moves the cutoff for every speaker there. A mention-only rule
-for a channel the owner rule never applied to, one whose host is neither the
-bot nor an owner, changes nothing about who is heard there, so it retires no
-routes and moves no cutoff. A granted ship's earlier
+threads and moves the cutoff for every speaker there. Turning owner-listen
+off, in a channel or everywhere, does the same in each channel not answering
+`all` where the owner was heard without a mention; turning
+owner-listen off also moves every channel's admission cutoff. A granted ship's earlier
 messages are not answered. Pending DM invitations from newly granted ships are
 accepted, and their open approval requests for those places close; group
 invite requests do not. A grant already there does none of this.
@@ -2099,8 +2226,10 @@ Harness also revokes known forms when posting fails or a handoff times out,
 and cancels known wallet requests through `payment_cancel`. An in-progress fill
 or an unconfirmed revocation leaves the outcome uncertain. Pending handoffs
 are saved in adapter state, from version 4 on, so a desk reload can continue
-checking the outcome or revoke the form. Browser handoffs require a direct
-Kernel HTTP endpoint.
+checking the outcome or revoke the form. Harness uses the enabled
+`kernel-browser` registration when present. On hosted ships it can also use
+the `browser` upstream on the ship's automatically registered MCP proxy. The
+proxy checks the upstream's availability when routing the call.
 
 In the owner's DM, `browser_share` takes a live `session_id` and posts an
 **Open browser** card. Its receipt confirms Messenger accepted the card. The
@@ -2258,7 +2387,8 @@ its id, must fit the head's 128-byte limit.
   the head session with the conversation's tools and binds it, and the job
   is created in that binding. The owner's DM can always be opened while the
   hand is on. A channel can be opened when the bot's replies there are not
-  off and the bot can post in it: it hosts the channel, or it has joined the
+  off, or the bot or the owner hosts it, or the owner is heard there without a
+  mention, and the bot can post in it: it hosts the channel, or it has joined the
   channel and the channel's group, is not banned there, and is an admin there, or the channel
   has no writer roles, or one of its roles is a writer, as the group's
   can-write scry answers. Otherwise the create answers `invalid`
@@ -2531,8 +2661,10 @@ shows as the bot's status and clears with nothing posted, whether the turn then
 answers `NO_REPLY` or fails, that both turns' system message asks for that
 sentence and the conversation's saved instructions do not, and that
 `harness/tlon/channel/configure` with a
-`mentions` rule changes only that channel, after which the owner needs a mention
-and the guest is still answered. It restores defaults and policy; messages remain.
+`mentions` rule changes only that channel, after which the owner is still
+heard without a mention and the guest is still answered, and that choosing off
+for the channel or turning the switch off makes the owner need a mention there while a
+mention and the owner's DM are still answered. It restores defaults and policy; messages remain.
 
 `tests-js/tlon-deferred-queue-conformance.mjs` runs on the same three ships:
 with the model held, the guest sends 12 mentions in `TEST_NEST` so the head's

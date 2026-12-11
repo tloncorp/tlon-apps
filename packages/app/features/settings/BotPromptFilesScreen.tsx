@@ -1,5 +1,6 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as api from '@tloncorp/api';
+import * as store from '@tloncorp/shared/store';
 import { useCallback, useMemo } from 'react';
 
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
@@ -42,8 +43,11 @@ const messageRow = (title: string): SettingsRowModel => ({
 export function BotPromptFilesScreen(props: Props) {
   const { navigation } = props;
   const currentUserId = useCurrentUserId();
+  const { botId: ownBotId } = store.useOwnBot(currentUserId);
   const botShip =
-    props.route.params?.botShip ?? api.getBotUserIdForUser(currentUserId);
+    props.route.params?.botShip ??
+    ownBotId ??
+    api.getBotUserIdForUser(currentUserId);
   useStewardPromptsFeed(botShip);
   const promptsQuery = useBotSystemPrompts(botShip);
   const deskSupportsPrompts = useDeskSupportsPrompts();

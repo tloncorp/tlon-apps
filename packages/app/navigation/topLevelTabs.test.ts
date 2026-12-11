@@ -48,7 +48,7 @@ describe('mobile top-level tab links', () => {
     ['/apps/groups/activity', 'Activity'],
     ['/apps/groups/settings', 'Settings'],
   ])('nests %s under MainTabs', (path, screen) => {
-    const state = getStateFromPath(path, getMobileLinkingConfig('').config!);
+    const state = getStateFromPath(path, getMobileLinkingConfig().config!);
 
     expect(state?.routes[0]).toMatchObject({
       name: 'Root',
@@ -70,7 +70,7 @@ describe('mobile top-level tab links', () => {
   test('routes /apps/groups/contacts to the root stack over MainTabs', () => {
     const state = getStateFromPath(
       '/apps/groups/contacts',
-      getMobileLinkingConfig('').config!
+      getMobileLinkingConfig().config!
     );
 
     expect(state?.routes[0]).toMatchObject({

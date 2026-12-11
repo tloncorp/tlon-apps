@@ -8,7 +8,7 @@
 /-  hooks
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
-/-  steward, steward-gateway, steward-lens, sa=steward-automation
+/-  steward, steward-gateway, steward-lens, sa=steward-automation, deputy=steward-deputy
 /+  default-agent, dbug, p=harness-tlon-policy,
     continuity=harness-tlon-continuity, io=harness-tlon-io,
     publication=harness-tlon-publication, profile=harness-tlon-profile,
@@ -23,7 +23,8 @@
 /+  operations=harness-tlon-operations, denial=harness-tlon-denial,
     ask=harness-tlon-approval
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
-/+  hook-tool=harness-tlon-hook-tool
+/+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
+/+  owner-confirm=harness-tlon-owner-confirm
 /+  command=harness-command
 /+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
@@ -38,7 +39,7 @@
 /+  audience=harness-tlon-audience
 /+  workspace-context=harness-tlon-workspace-context
 /+  recent-context=harness-tlon-recent
-/+  browser=harness-browser-entry
+/+  browser=harness-browser-entry, local-mcp=harness-local-mcp
 /+  workspace-plan=harness-tlon-workspace-plan, group-policy=harness-tlon-group-policy,
     conversation-tool=harness-tlon-conversation-tool, group-tool=harness-tlon-group-tool
 /+  project-rule=harness-tlon-project
@@ -51,7 +52,7 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
-=|  state-9:t
+=|  state-10:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -67,7 +68,7 @@
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
     ::  Boot runs on a next-tick wake so no peer agent is scried during load.
-    =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~], watching |, activity-through now.bowl)
+    =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~ & ~], watching |, activity-through now.bowl)
     [[%pass /boot %arvo %b %wait +(now.bowl)]~ this]
   ++  on-save  !>(state)
   ++  on-load
@@ -600,7 +601,7 @@
     `(cat 3 'the bot cannot reply in the DM with ' where)
   ::
       %channel
-    ?:  =(%off response:(channel-rule:p policy nest.to))
+    ?.  (lane-open to)
       `(rap 3 'the bot\'s replies are off in ' where '; turn them on in its Tlon settings' ~)
     ?:  =(`& (mole |.((can-write:~(. directory:permissions bowl) nest.to))))  ~
     `(rap 3 'the bot cannot post in ' where '; add it to the channel with permission to write' ~)
@@ -799,6 +800,7 @@
   (head /peer-access/refresh [%peer-refresh ~])
 ::
 ++  emit  |=(effect=card cor(cards [effect cards]))
+++  emil  |=(effects=(list card) cor(cards (weld (flop effects) cards)))
 ::
 ++  boot
   ^+  cor
@@ -1383,6 +1385,8 @@
       'uncertain: native hook result was not observed; inspect the hook before retrying and do not automatically repeat this action'
     ?:  (notes-pending body.receipt)
       'uncertain: native Notes result was not observed; inspect/re-plan before retrying and do not automatically repeat this action'
+    ?:  =(owner-pending body.receipt)
+      'uncertain: your owner\'s ship did not answer within a minute; it may be offline. It drops a command that reaches it this late, so this one will not run from now on, but it may have run already: check what changed before repeating it'
     'uncertain: Messenger acknowledgement was not observed; do not automatically repeat this action'
   =?  engine  =('pending: awaiting native Notes result' body.receipt)
     (emit:engine [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %leave ~])
@@ -1390,6 +1394,8 @@
     (emit:engine [%pass /tlon-notes-migration/(scot %uv id) %agent [our.bowl %notes] %leave ~])
   =?  engine  (hook-pending:engine body.receipt)
     (emit:engine [%pass /tlon-hooks/(scot %uv id) %agent [our.bowl %channels-server] %leave ~])
+  =?  engine  =(owner-pending:engine body.receipt)
+    (emil:engine (owner-leave id))
   =.  tool-receipts.engine
     (~(put by tool-receipts.engine) id receipt(stage %uncertain, body body))
   (emit:engine [%give %fact ~[/tools/(scot %uv id)] %noun !>(body)])
@@ -1405,6 +1411,8 @@
   ?|  =('pending: awaiting native Notes result' body)
       =('pending: verifying native Notes affiliation' body)
   ==
+::
+++  owner-pending  'pending: awaiting your owner\'s ship'
 ::
 ++  tool
   |=  request=tool-request:ad
@@ -1428,7 +1436,7 @@
       ==
     (finish-tool id 'rejected: no authorized outstanding tool call')
   ?:  (browser-entry-tool:ht name.call.request)
-    (start-browser-entry request id)
+    (start-browser-entry request id tools.u.authority)
   ?:  =('tlon' name.call.request)
     (tool-native request id)
   ?:  (lien names:workspace-plan |=(name=@t =(name name.call.request)))
@@ -1455,34 +1463,38 @@
   `[binding.route (address:p to.u.lane) (scot %p who.to.u.lane)]
 ::
 ++  browser-lane
-  |=  request=tool-request:ad
+  |=  [request=tool-request:ad server=@t]
   ^-  (unit lane:t)
   =/  lane  (browser-owner-lane sid.request)
   ?~  lane  ~
   =/  authority  (tool-authority request)
-  ?.  &(?=(^ authority) =(call.request call.u.authority))  ~
+  ?.  ?&  ?=(^ authority)  =(call.request call.u.authority)
+          (mcp-granted:ht server tools.u.authority)
+      ==
+    ~
   lane
 ::
 ++  start-browser-entry
-  |=  [request=tool-request:ad id=@uv]
+  |=  [request=tool-request:ad id=@uv tools=(list tool-grant:h)]
   ^+  cor
-  ?.  ?=(^ (browser-lane request))
+  ?.  ?=(^ (browser-owner-lane sid.request))
     (finish-tool id 'rejected: browser handoffs are available only in the owner DM')
   ?:  (gte ~(wyt by browser-entries) 8)
     (finish-tool id 'error: too many pending browser handoffs')
   ?:  %+  lien  ~(tap in ~(key by browser-entries))
       |=(key=@uv =(sid.request sid.request:(~(got by tool-receipts) key)))
     (finish-tool id 'error: this conversation already has a pending browser handoff')
-  =/  configured  browser-server
+  =/  server  (browser-route:browser our.bowl tools)
+  ?~  server  (finish-tool id 'rejected: no granted Kernel browser server')
+  =/  configured  (browser-server u.server)
   ?~  configured  (finish-tool id 'error: the Kernel browser server is unavailable')
-  ?:  =('urbit://' (end 3^8 url.u.configured))
-    %+  finish-tool
-      id
-    'error: browser handoffs require a direct Kernel HTTP endpoint; the ship MCP proxy is unsupported'
+  ::  Keep the chosen route through polling and revocation, even after reload.
+  =/  receipt  (~(got by tool-receipts) id)
+  =.  tool-receipts  (~(put by tool-receipts) id receipt(body u.server))
   ?:  =('browser_share' name.call.request)
     =/  session  (mole |.((session-id:browser (need (de:json:html args.call.request)))))
     ?~  session  (finish-tool id 'error: provide the Kernel browser session ID')
-    %:  send-browser-request  id  [%prepare (loopback:browser url.u.configured)]
+    %:  send-browser-request  id  [%prepare (local-viewer:browser u.configured)]
       (mcp-request:browser u.configured 'browser_session_live_view' ~[['session_id' %s u.session]])
     ==
   ?:  =('browser_connect_wallet' name.call.request)
@@ -1498,24 +1510,35 @@
     (send-browser-request id [%authorize ~] fetch)
   (prepare-browser-entry id u.configured u.input)
 ::
+++  receipt-server
+  |=  receipt=tool-receipt:t
+  ^-  @t
+  ::  Browser requests already pending at upgrade all used the direct server.
+  ?:(=('' body.receipt) 'kernel-browser' body.receipt)
+::
 ++  browser-server
-  ^-  (unit mcp-server:h)
+  |=  server=@t
+  ^-  (unit endpoint:browser)
   %-  mole
   |.
   =/  raw  .^(json %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/mcp/json)
-  =/  servers  (json-mcp-servers:hj raw)
-  =/  matching
-    %+  skim  servers
-    |=  [key=mcp-server-id:h server=mcp-server:h]
-    &(=('kernel-browser' key) enabled.server)
-  ?>  ?=(^ matching)
-  server.i.matching
+  =/  servers  (~(gas by *(map mcp-server-id:h mcp-server:h)) (json-mcp-servers:hj raw))
+  =/  entry  (need (~(get by servers) server))
+  ?>  enabled.entry
+  ?:  =('kernel-browser' server)
+    ?>  !=('urbit://' (end 3^8 url.entry))
+    [url.entry headers.entry |]
+  ?>  (aggregate:local-mcp our.bowl server entry)
+  ::  Resolve the ship's own Eyre listener; registry URLs never receive its key.
+  =/  ports  .^([insecure=@ud secure=(unit @ud)] %e /(scot %p our.bowl)/ports/(scot %da now.bowl))
+  =/  key  .^(@t %gx /(scot %p our.bowl)/mcp-proxy/(scot %da now.bowl)/client-key/noun)
+  (proxy-endpoint:browser insecure.ports key)
 ::
 ++  prepare-browser-entry
-  |=  [id=@uv server=mcp-server:h input=[session=@t selected=selection:browser]]
+  |=  [id=@uv server=endpoint:browser input=[session=@t selected=selection:browser]]
   ^+  cor
   =/  fetch  (request:browser server session.input selected.input)
-  (send-browser-request id [%prepare (loopback:browser url.server)] fetch)
+  (send-browser-request id [%prepare (local-viewer:browser server)] fetch)
 ::
 ++  send-browser-request
   |=  [id=@uv phase=browser-phase:t fetch=request:http]
@@ -1543,7 +1566,8 @@
     (close-browser-entry id 'rejected: secure-entry authority changed')
   ?:  ?=(%form -.result.phase)
     (send-browser-request id [%revoke ~] (revoke-request:browser url.result.phase))
-  =/  configured  browser-server
+  =/  receipt  (~(got by tool-receipts) id)
+  =/  configured  (browser-server (receipt-server receipt))
   ?~  configured  (finish-browser-revocation id ~ ~)
   %:  send-browser-request  id  [%revoke ~]
     (mcp-request:browser u.configured 'payment_cancel' ~[['request_id' %s id.result.phase]])
@@ -1593,7 +1617,7 @@
       `q.data.u.full-file.response
     (finish-browser-revocation id status body)
   =/  receipt  (~(got by tool-receipts) id)
-  =/  lane  (browser-lane request.receipt)
+  =/  lane  (browser-lane request.receipt (receipt-server receipt))
   ?~  lane  (revoke-browser-entry id phase.u.entry)
   =/  body=(unit @t)
     ?.  ?=(%finished -.response)  ~
@@ -1643,7 +1667,7 @@
     ?~  body  (close-browser-entry id 'error: saved-login approval request was not confirmed')
     ?.  =(`& (mole |.((approval-required:browser session.input u.body))))
       (close-browser-entry id 'error: saved login could not be requested; check the current form, record and field mappings')
-    =/  configured  browser-server
+    =/  configured  (browser-server (receipt-server receipt))
     ?~  configured  (close-browser-entry id 'error: the Kernel browser server is unavailable')
     (prepare-browser-entry id u.configured input)
   ?~  body  (close-browser-entry id 'error: secure form preparation was not confirmed')
@@ -1730,7 +1754,7 @@
     =.  cor  (emit [%pass (browser-wire id next.entry) %arvo %i %cancel-request ~])
     (finish-browser-revocation id ~ ~)
   =/  receipt  (~(got by tool-receipts) id)
-  =/  authorized  ?=(^ (browser-lane request.receipt))
+  =/  authorized  ?=(^ (browser-lane request.receipt (receipt-server receipt)))
   ?:  &(!due authorized)  cor
   =?  cor  ?=(?(%authorize %prepare %payment %check) -.phase.entry)
     (emit [%pass (browser-wire id next.entry) %arvo %i %cancel-request ~])
@@ -1754,7 +1778,7 @@
   =?  deadline  &(purchase (lth now.bowl limit))  (min deadline limit)
   =/  fetch=(unit request:http)
     ?:  ?=(%form -.target)  `[%'GET' url.target ~[['Accept' 'application/json']] ~]
-    =/  configured  browser-server
+    =/  configured  (browser-server (receipt-server receipt))
     ?~  configured  ~
     `(mcp-request:browser u.configured 'payment_status' ~[['request_id' %s id.target]])
   ?~  fetch  (close-browser-entry id 'The Kernel browser server is unavailable. Check payment_status before continuing.')
@@ -1766,6 +1790,7 @@
   ^+  cor
   =/  parsed  (de:json:html args.call.request)
   ?.  ?=([~ %o *] parsed)  (finish-tool id 'error: expected Tlon arguments object')
+  ?:  (has:tlon-spec u.parsed 'account')  (tool-owner id u.parsed)
   =/  action  (~(get by p.u.parsed) 'action')
   ?:  ?&  ?=([~ %s *] action)
           ?|  (mutates:~(. notes-tool bowl) p.u.action)
@@ -1809,11 +1834,115 @@
       id
     'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
   ?~  effect.u.built  (finish-tool id (clip:ht body.u.built 24.000))
+  ::  Built first, so no card asks about a group this call could not delete.
+  =/  held  ?.(=(`[%s 'delete_group'] action) ~ (delete-held id u.parsed))
+  ?^  held  u.held
   =/  receipt  (~(got by tool-receipts) id)
   =.  tool-receipts  (~(put by tool-receipts) id receipt(body body.u.built))
   =?  cor  =(`[%s 'accept_dm'] action)
     (accepted (ship:tlon-spec (required:tlon-spec u.parsed 'ship' 128)))
   (emit u.effect.u.built)
+::  +tool-owner: run a command on the owner's ship through Steward. The
+::  answer comes on a watch, sent ahead of the command: both cards are
+::  local, so the watch is in place before Steward takes the command.
+::
+++  tool-owner
+  |=  [id=@uv args=json]
+  ^+  cor
+  ?~  owner.policy
+    (finish-tool id 'error: this ship has no owner, so account=owner has no account to act on')
+  ?:  =(our.bowl u.owner.policy)
+    (finish-tool id 'error: your owner is this ship; omit account to act on its account')
+  ?.  steward-running
+    (finish-tool id 'error: native %steward is not running on this ship, so it cannot act on your owner\'s account')
+  =/  built  (mole |.((run:~(. owner-tool bowl) args u.owner.policy)))
+  ?~  built
+    %+  finish-tool
+      id
+    'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
+  ?:  ?=(%| -.u.built)  (finish-tool id p.u.built)
+  ::  A group is deleted only on the owner's tap, read from their DM: the
+  ::  call's own confirm is the model's, and text it read may have written it.
+  =/  =command:v1:deputy  -.p.u.built
+  =/  held=(unit [flag=[@p @tas] =standing:owner-confirm])
+    ?.  ?=(%delete-group -.command)  ~
+    `[flag.command (delete-standing u.owner.policy flag.command)]
+  ?:  &(?=(^ held) !=(%allowed standing.u.held))
+    (owner-ask id u.owner.policy u.held)
+  =/  receipt  (~(got by tool-receipts) id)
+  =.  tool-receipts  (~(put by tool-receipts) id receipt(body owner-pending))
+  %-  emil
+  :~  :*  %pass  /tlon-owner/(scot %uv id)
+          %agent  [our.bowl %steward]  %watch  /v1/deputy/(scot %uv id)
+      ==
+      :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
+          %steward-deputy-action-1
+          !>(`action:v1:deputy`[%run id u.owner.policy command])
+      ==
+  ==
+::  +delete-standing: what .owner's DM with this ship says about deleting
+::  .flag
+::
+++  delete-standing
+  |=  [owner=@p flag=[@p @tas]]
+  ^-  standing:owner-confirm
+  =/  posts  (mole |.((dm-recent:messenger owner)))
+  ?~  posts  %none
+  (review:owner-confirm u.posts our.bowl owner flag now.bowl)
+::  +delete-held: the answer to a delete_group for a group this ship hosts
+::  that the owner has not allowed, or ~ when their tap allows it. The same
+::  card asks as for a group the owner hosts, and for the same reason.
+::
+++  delete-held
+  |=  [id=@uv args=json]
+  ^-  (unit _cor)
+  =/  nobody
+    'rejected: a group is deleted only on your owner\'s tap on a card in their DM with this ship, and this ship has no owner but itself, so there is nobody to ask. Nothing was deleted; the group can be deleted in the app.'
+  ?~  owner.policy  `(finish-tool id nobody)
+  ?:  =(our.bowl u.owner.policy)  `(finish-tool id nobody)
+  =/  flag  (flag:tlon-spec (required:tlon-spec args 'group' 256))
+  =/  held  (delete-standing u.owner.policy flag)
+  ?:  ?=(%allowed held)  ~
+  `(owner-ask id u.owner.policy flag held)
+::  +owner-ask: answer a deletion the owner has not allowed, with a card in
+::  their DM when none is asking
+::
+++  owner-ask
+  |=  [id=@uv owner=@p flag=[@p @tas] held=standing:owner-confirm]
+  ^+  cor
+  ?<  ?=(%allowed held)
+  =/  name  (flag-id:tlon-spec flag)
+  ?:  ?=(%waiting held)
+    %+  finish-tool  id
+    (rap 3 'waiting: a card in your DM with your owner already asks about ' name ', and nothing is deleted until they tap Delete on it. Do not call delete_group again before you are told they did.' ~)
+  =/  known  (mole |.(groups:~(. operations bowl)))
+  =/  group  ?~(known ~ (~(get by u.known) flag))
+  =/  title  ?~(group name title.meta.u.group)
+  =/  key=@t  (cat 3 prefix:owner-confirm (crip ((x-co:co 12) (end [3 6] id))))
+  =^  sent  cor  stamp
+  %^    settle-tool
+      id
+    %+  rap  3
+    :~  'Posted a card in your DM with your owner asking whether to delete '
+        name
+        '. Nothing is deleted: only their tap on Delete allows it, and you will be told when they tap. Say in one line that the card is waiting, and do not call delete_group again before then.'
+    ==
+  %:  publish:messenger
+    /tlon-tool/(scot %uv id)
+    [%dm owner ~]
+    (fallback:owner-confirm flag title)
+    sent
+    `(blob:owner-confirm key flag title)
+  ==
+::  +owner-leave: stop waiting for the owner's answer to call .id, if the
+::  watch for it is still open
+::
+++  owner-leave
+  |=  id=@uv
+  ^-  (list card)
+  =/  =wire  /tlon-owner/(scot %uv id)
+  ?.  (~(has by wex.bowl) wire our.bowl %steward)  ~
+  ~[[%pass wire %agent [our.bowl %steward] %leave ~]]
 ::
 ++  tool-conversation
   |=  [request=tool-request:ad id=@uv]
@@ -2475,7 +2604,7 @@
 ++  place-access
   |=  [who=@p =place:t]
   ^-  ?
-  ?=(^ (destination-grants:p policy who (place-to:p who place) ~ (actor-owner who)))
+  ?=(^ (destination-grants:p our.bowl policy who (place-to:p who place) ~ actor-owner))
 ::  +speaker-cut: an actor's admission cutoff in one place
 ::
 ++  speaker-cut
@@ -2490,7 +2619,7 @@
   =/  owner  (actor-owner who)
   ::  Non-owner channel grants also require current native membership.
   ?:  &(!owner ?=(%channel -.to) !(native-read who nest.to))  ~
-  (destination-grants:p policy who to owner-tools owner)
+  (destination-grants:p our.bowl policy who to owner-tools actor-owner)
 ::  +native-read: whether .who may read .nest by its group's permissions
 ::
 ++  native-read
@@ -2504,18 +2633,22 @@
   ^-  ?
   =/  lane  (~(get by lanes) ?~(job sid sid.u.job))
   ?~  lane  |
-  ?&  (lane-open u.lane)
+  ?&  (lane-open to.u.lane)
       (route-ready-for sid job)
       (cron-lane-live-for sid job)
   ==
-::  Whether a lane's destination may run at all, ready route or not.
+::  Whether a destination may run at all, ready route or not.
+::  An %off channel still runs an owner's turn, a scheduled one included,
+::  where +owner-answered says it answers the owner, as +speaker-grants
+::  decides.
 ::
 ++  lane-open
-  |=  lane=lane:t
+  |=  to=destination:t
   ^-  ?
   ?&  enabled.policy
-      ?|  ?=(%dm -.to.lane)
-          !=(%off response:(channel-rule:p policy nest.to.lane))
+      ?|  ?=(%dm -.to)
+          !=(%off response:(channel-rule:p policy nest.to))
+          (owner-answered:p our.bowl policy nest.to actor-owner)
       ==
   ==
 ::  A session's saved tools. A channel's are the owner's Defaults, whoever
@@ -3021,7 +3154,14 @@
   =.  place-cuts
     (place-cutoffs:continuity before updated-policy owners place-cuts now.bowl)
   =.  channel-cuts  (channel-cutoffs:continuity owners before updated-policy channel-cuts now.bowl)
-  =?  channel-after  !=(response.before response.updated-policy)  now.bowl
+  ::  A channel with no rule and no owner-listen choice is not named in the
+  ::  policy, so a switch change, like a default change, moves the
+  ::  channel-wide cutoff.
+  =?  channel-after
+      ?|  !=(response.before response.updated-policy)
+          !=(owner-listen.before owner-listen.updated-policy)
+      ==
+    now.bowl
   =?  after  !=(enabled.before enabled.updated-policy)  now.bowl
   =?  deferred  !=(enabled.before enabled.updated-policy)  ~
   ::  The head's ledger only names bindings to disable and running work.
@@ -3152,6 +3292,8 @@
     [%workspace @ ~]  (agent-workspace wire sign)
     [%tlon-hooks @ ~]  (agent-tlon-hooks wire sign)
     [%tlon-hook-poke @ ~]  (agent-tlon-hook-poke wire sign)
+    [%tlon-owner @ ~]  (agent-tlon-owner wire sign)
+    [%tlon-owner-poke @ ~]  (agent-tlon-owner-poke wire sign)
     [%tlon-notes-migration @ ~]  (agent-tlon-notes-migration wire sign)
     [%tlon-notes @ ~]  (agent-tlon-notes wire sign)
     [%profile @ @ ~]  (agent-profile wire sign)
@@ -3360,6 +3502,76 @@
   %+  finish-tool
     id
   'failed: native Tlon rejected the hook change; inspect get_hook before retrying'
+::  +agent-tlon-owner: Steward's answer from the owner's ship
+::
+++  agent-tlon-owner
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%tlon-owner @ ~] wire)
+  =/  id=@uv  (slav %uv i.t.wire)
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  =(%sending stage.u.receipt)  cor
+  ?:  ?=(%kick -.sign)
+    %+  finish-tool
+      id
+    'uncertain: the wait for your owner\'s answer closed; ask your owner what changed and do not automatically repeat this action'
+  ?:  ?=(%watch-ack -.sign)
+    ?~  p.sign  cor
+    ::  A Steward without this path has no mark for the command either, and
+    ::  nacks the poke that follows; this call is settled by then.
+    %+  finish-tool
+      id
+    'unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.'
+  ?.  ?=(%fact -.sign)  cor
+  ?.  =(%steward-deputy-response-1 p.cage.sign)  cor
+  =/  args  (need (de:json:html args.call.request.u.receipt))
+  =/  =response:v1:deputy  !<(response:v1:deputy q.cage.sign)
+  ?.  =(id id.response)  cor
+  =.  cor  (emit [%pass wire %agent [our.bowl %steward] %leave ~])
+  =/  action  (required:tlon-spec args 'action' 32)
+  %+  finish-tool  id
+  ?-  -.result.response
+      %done
+    %+  rap  3
+    :~  'accepted: your owner\'s ship acknowledged '  action  '; '
+        (done:~(. owner-tool bowl) args)
+    ==
+  ::
+      %failed
+    %^  cat  3
+      'failed: your owner\'s Tlon rejected the action; '
+    (error-text:~(. hook-tool bowl) tang.result.response)
+  ::
+      %refused
+    %+  rap  3
+    :~  'rejected: your owner\'s ship refused the command and nothing was changed: '
+        (error-text:~(. hook-tool bowl) tang.result.response)
+        '. This is final: do not attempt it another way, an MCP server included.'
+    ==
+  ::
+      %unsupported
+    'unavailable: your owner\'s ship runs a Tlon that cannot take this command, and nothing was changed. An MCP server granted to act on your owner\'s account may do it instead.'
+  ::
+      %expired
+    'expired: the command took too long to reach your owner\'s ship, which dropped it. Nothing was changed, so it is safe to send again.'
+  ==
+::  +agent-tlon-owner-poke: Steward refused to send the command
+::
+++  agent-tlon-owner-poke
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%tlon-owner-poke @ ~] wire)
+  ?.  ?=(%poke-ack -.sign)  cor
+  ?~  p.sign  cor
+  =/  id=@uv  (slav %uv i.t.wire)
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  =(%sending stage.u.receipt)  cor
+  =.  cor  (emil (owner-leave id))
+  %+  finish-tool
+    id
+  'misconfigured: this ship\'s Steward has no owner, or not the same owner as this hand, so no command was sent and nothing was changed on your owner\'s ship. Tell your owner; this is not their ship refusing.'
 ::
 ++  agent-tlon-notes-migration
   |=  [=wire =sign:agent:gall]
@@ -4251,6 +4463,20 @@
       ?~  posts  ~
       (review:workspace-plan u.posts our.bowl actor.u.input id.u.tapped)
     (cat 3 text.u.input (note:workspace-plan id.u.tapped create.u.tapped card))
+  ::  So is a tap on the card that asks whether to delete a group.
+  =/  answered=(unit [id=@t delete=?])
+    ?.  ?&  ?=(%dm-post -.event)
+            (actor-owner actor.u.input)
+            (worded:owner-confirm text.u.input)
+        ==
+      ~
+    =/  blob  (mole |.((event-blob:messenger event)))
+    ?~(blob ~ (tap:owner-confirm u.blob))
+  =?  text.u.input  ?=(^ answered)
+    =/  posts  (mole |.((dm-recent:messenger actor.u.input)))
+    %+  cat  3
+    :-  text.u.input
+    (note:owner-confirm ?~(posts ~ u.posts) our.bowl u.answered)
   ::  All applicable authority cutoffs precede admission and identity updates.
   =/  cutoff  ?^(floor u.floor (admission-cutoff actor.u.input to.u.input))
   ?:  (lte (posted-at:continuity event) cutoff)  cor
@@ -5161,7 +5387,7 @@
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
   ?.  &(?=(^ lane) ?=(^ route))  cor
-  ?.  (lane-open u.lane)  cor
+  ?.  (lane-open to.u.lane)  cor
   ?:  &(?=(%dm -.to.u.lane) ?=(~ (speaker-grants who.to.u.lane to.u.lane ~)))  cor
   ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)
     (route-error sid 'Head unavailable; authorization setup will resume on reconnect.')
