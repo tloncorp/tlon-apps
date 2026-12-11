@@ -65,6 +65,9 @@
     :*  ['authorization' (cat 3 'Bearer ' (key:auth keys (cat 3 provider '-device')))]
         header-list.request.outgoing
     ==
+  ::  The catalog retry belongs to the credential that actually sends it.
+  =?  wire.outgoing  ?=([%models %codex-catalog @ *] wire.outgoing)
+    [%models %codex-catalog (scot %uv (identity keys provider)) t.t.t.wire.outgoing]
   outgoing
 ++  fail-waiting
   |=  [out=result message=@t]

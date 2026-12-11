@@ -1022,13 +1022,24 @@
 ::
 ::  Routes
 ::
+++  published-catalog  (cat 3 catalog-prefix:auth '2.3.4')
+++  answer-release
+  |=  cards=(list card)
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  lookups  (skim (requests cards) |=(r=http-card:renew =(codex-release-url:auth url.request.r)))
+  ?~  lookups  (pure:m cards)
+  ;<  ~  bind:m  (ex-equal !>((lent lookups)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(header-list.request.i.lookups) !>(~))
+  (respond i.lookups 200 '{"version":"2.3.4"}')
 ++  ex-requested
   |=  [saved=current-state text=@t prefix=@t]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (start saved)
   ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'ask' text)
-  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  fetched=(list card)  bind:m  (answer-release asked)
+  ;<  r=http-card:renew  bind:m  (one fetched)
   (ex-equal !>((starts url.request.r prefix)) !>(&))
 ::  On its own provider a conversation lists through the route it is on.
 ::
@@ -1040,8 +1051,30 @@
     (ex-requested (on-route saved 'source' openai-url) '/models openai' openai-catalog)
   ::
     %-  eval-mare
-    (ex-requested (on-route saved 'source' device-url:auth) '/models openai' device-catalog)
+    (ex-requested (on-route saved 'source' device-url:auth) '/models openai' published-catalog)
   ==
+++  test-chat-model-check-reuses-the-version-from-listing-and-retries-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (keyed (my ~[['openai-device' 'fixture-openai-login']]))
+  ;<  ~  bind:m  (start (on-route saved 'source' device-url:auth))
+  ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'list' '/models openai')
+  ;<  listed=(list card)  bind:m  (answer-release asked)
+  ;<  first=http-card:renew  bind:m  (one listed)
+  ;<  *  bind:m  (respond first 200 '{"models":[{"slug":"gpt-a"}]}')
+  ;<  checked=(list card)  bind:m  (hear 'source' 'alice' 'check' '/model gpt-a')
+  ;<  ~  bind:m  (ex-equal !>((lent (requests checked))) !>(1))
+  ;<  next=http-card:renew  bind:m  (one checked)
+  ;<  ~  bind:m  (ex-equal !>(url.request.next) !>(published-catalog))
+  ;<  retried=(list card)  bind:m  (respond next 400 '{}')
+  ;<  fallback=http-card:renew  bind:m  (one retried)
+  ;<  ~  bind:m  (ex-equal !>(url.request.fallback) !>(device-models:auth))
+  ;<  done=(list card)  bind:m  (respond fallback 400 '{}')
+  ;<  ~  bind:m  (ex-equal !>((catalog done)) !>(~))
+  ;<  ~  bind:m  (wait ~h6)
+  ;<  expired=(list card)  bind:m  (hear 'source' 'alice' 'later' '/models openai')
+  (ex-equal !>((turn (requests expired) |=(r=http-card:renew url.request.r))) !>(~[codex-release-url:auth]))
 ::  Another provider is listed through the route /model would select: here,
 ::  its one connected credential.
 ::
@@ -1262,7 +1295,7 @@
 ++  but-context
   |=  cards=(list card)
   ^-  (list card)
-  (skip cards |=(=card ?=([%pass [%model-context *] *] card)))
+  (skip cards |=(=card ?=([%pass ?([%model-context *] [%codex-release %model-context *]) *] card)))
 ::  The scheduled run's catalog request.
 ::
 ++  run-schedule
@@ -1370,7 +1403,8 @@
         ['method' %s 'harness/provider/models']
         ['params' (pairs:enjs:format ~[['provider' %s provider] ['url' %s url]])]
     ==
-  (pure:m (requests cards))
+  ;<  fetched=(list card)  bind:m  (answer-release cards)
+  (pure:m (requests fetched))
 ++  test-the-model-picker-sends-the-chatgpt-account-only-to-the-subscription-catalog
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1437,10 +1471,14 @@
   |=  cards=(list card)
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  renewed=(list card)  bind:m  (renew-login cards 200)
+  ;<  lookup=(list card)  bind:m  (answer-release cards)
+  ;<  renewed=(list card)  bind:m  (renew-login lookup 200)
   ;<  r=http-card:renew  bind:m  (one (but-context renewed))
-  ;<  ~  bind:m  (ex-equal !>((starts url.request.r device-catalog)) !>(&))
-  (ex-equal !>((has-header r 'authorization' 'Bearer rotated-token')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(url.request.r) !>(published-catalog))
+  ;<  ~  bind:m  (ex-equal !>((has-header r 'authorization' 'Bearer rotated-token')) !>(&))
+  ;<  retried=(list card)  bind:m  (respond r 400 '{}')
+  ;<  bundled=http-card:renew  bind:m  (one retried)
+  (ex-equal !>(url.request.bundled) !>(device-models:auth))
 ++  test-an-expired-subscription-login-is-renewed-before-the-catalog-request
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1456,7 +1494,8 @@
     'authentication_error: Device login can no longer be renewed. Sign in again in provider settings.'
   ;<  ~  bind:m  (start (expired-login (on-route fixture 'source' device-url:auth)))
   ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'ask' '/models openai')
-  ;<  back=(list card)  bind:m  (renew-login asked 401)
+  ;<  lookup=(list card)  bind:m  (answer-release asked)
+  ;<  back=(list card)  bind:m  (renew-login lookup 401)
   ;<  after=current-state  bind:m  get-state
   =/  reply  (cat 3 'Could not load models from openai: ' reason)
   ;<  ~  bind:m  (ex-exchange after 'source' '/models openai' reply)

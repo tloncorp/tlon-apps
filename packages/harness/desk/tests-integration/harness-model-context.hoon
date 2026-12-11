@@ -57,6 +57,16 @@
     cards
   |=  c=card
   ^-((unit http-card:renew) ?:(?=([%pass [%model-context *] %arvo %i %request *] c) `c ~))
+++  release-request
+  |=  cards=(list card)
+  ^-  http-card:renew
+  =/  found
+    %+  murn  cards
+    |=  c=card
+    ^-  (unit http-card:renew)
+    ?:(?=([%pass [%codex-release %model-context *] %arvo %i %request *] c) `c ~)
+  ?>  ?=([* ~] found)
+  i.found
 ++  reply
   |=  raw=@t
   ^-  client-response:iris
@@ -71,7 +81,16 @@
   ;<  loaded=(list card)  bind:m  setup
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%peer-refresh ~]))
   ;<  initial=current-state  bind:m  get-state
-  =/  sent  (requests loaded)
+  =/  lookup  (release-request loaded)
+  ;<  ~  bind:m  (ex-equal !>(url.request.lookup) !>(codex-release-url:auth))
+  ;<  ~  bind:m  (ex-equal !>(header-list.request.lookup) !>(~))
+  ;<  ~  bind:m  (ex-equal !>((requests loaded)) !>(~))
+  ;<  fetched=(list card)  bind:m
+    (do-arvo wire.lookup [%iris %http-response (reply '{"version":"1.2.3"}')])
+  =/  deadline=@da  (add ~2026.10.2 ~s3)
+  =/  rest=card  [%pass wire.lookup %arvo %b %rest deadline]
+  ;<  ~  bind:m  (ex-equal !>((lien fetched |=(c=card =(c rest)))) !>(&))
+  =/  sent  (requests fetched)
   =/  request  (snag 0 sent)
   ;<  updated=(list card)  bind:m  (do-arvo wire.request [%iris %http-response catalog])
   ;<  saved=current-state  bind:m  get-state
@@ -86,7 +105,15 @@
       ==
   ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(1))
   ;<  ~  bind:m  (ex-equal !>(method.request.request) !>(%'GET'))
-  ;<  ~  bind:m  (ex-equal !>(url.request.request) !>(device-models:auth))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>(url.request.request)
+    !>('https://chatgpt.com/backend-api/codex/models?client_version=1.2.3')
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>  %+  lien  header-list.request.request
+          |=([name=@t value=@t] =([name value] ['authorization' 'Bearer fixture-token']))
+    !>(&)
   ;<  ~  bind:m
     %+  ex-equal
       !>  %+  lien
@@ -114,6 +141,30 @@
   %+  ex-equal
     !>(!(lien updated |=(c=card ?=([%pass * %arvo %i %request *] c))))
   !>(&)
+++  test-registry-timeout-refreshes-model-context-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  loaded=(list card)  bind:m  setup
+  =/  lookup  (release-request loaded)
+  =/  deadline=@da  (add ~2026.10.2 ~s3)
+  =/  wait=card  [%pass wire.lookup %arvo %b %wait deadline]
+  ;<  ~  bind:m  (ex-equal !>((rear wire.lookup)) !>((scot %da deadline)))
+  ;<  ~  bind:m  (ex-equal !>((lien loaded |=(c=card =(c wait)))) !>(&))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now deadline)))
+  ;<  woken=(list card)  bind:m  (do-arvo wire.lookup [%behn %wake ~])
+  =/  cancel=card  [%pass wire.lookup %arvo %i %cancel-request ~]
+  ;<  ~  bind:m  (ex-equal !>((lien woken |=(c=card =(c cancel)))) !>(&))
+  =/  sent  (requests woken)
+  ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(1))
+  =/  request  (snag 0 sent)
+  ;<  ~  bind:m  (ex-equal !>(url.request.request) !>(device-models:auth))
+  ;<  late=(list card)  bind:m
+    (do-arvo wire.lookup [%iris %http-response (reply '{"version":"1.2.3"}')])
+  ;<  ~  bind:m  (ex-equal !>(late) !>(~))
+  ;<  *  bind:m  (do-arvo wire.request [%iris %http-response catalog])
+  ;<  saved=current-state  bind:m  get-state
+  (ex-equal !>(max-context.defaults.saved) !>(872.000))
 ::  Each response lands on a freshly loaded agent.
 ::
 ++  test-unavailable-or-invalid-metadata-preserves-saved-capacity
@@ -130,7 +181,10 @@
   ;<  loaded=(list card)  bind:m  setup
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%peer-refresh ~]))
   ;<  initial=current-state  bind:m  get-state
-  =/  request  (snag 0 (requests loaded))
+  =/  lookup  (release-request loaded)
+  ;<  fetched=(list card)  bind:m  (do-arvo wire.lookup [%iris %http-response (reply '{}')])
+  =/  request  (snag 0 (requests fetched))
+  ;<  ~  bind:m  (ex-equal !>(url.request.request) !>(device-models:auth))
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response response])
   ;<  updated=current-state  bind:m  get-state
   (ex-equal !>(updated) !>(initial))
@@ -139,7 +193,9 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  loaded=(list card)  bind:m  setup
-  =/  request  (snag 0 (requests loaded))
+  =/  lookup  (release-request loaded)
+  ;<  fetched=(list card)  bind:m  (do-arvo wire.lookup [%iris %http-response (reply '{}')])
+  =/  request  (snag 0 (requests fetched))
   ;<  initial=current-state  bind:m  get-state
   =.  provider-keys.initial
     %+  ~(put by provider-keys.initial)
@@ -149,6 +205,9 @@
   ;<  *  bind:m  (do-load agent `!>(initial))
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%peer-refresh ~]))
   ;<  current=current-state  bind:m  get-state
+  ;<  stale=(list card)  bind:m
+    (do-arvo wire.lookup [%iris %http-response (reply '{"version":"1.2.3"}')])
+  ;<  ~  bind:m  (ex-equal !>((requests stale)) !>(~))
   ;<  *  bind:m  (do-arvo wire.request [%iris %http-response catalog])
   ;<  updated=current-state  bind:m  get-state
   (ex-equal !>(updated) !>(current))

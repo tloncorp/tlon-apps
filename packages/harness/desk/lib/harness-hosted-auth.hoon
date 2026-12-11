@@ -156,10 +156,12 @@
       ==
   ^-  result
   =/  login  (~(got by flows.db.out) id)
-  =.  login  login(serial +(serial.login), pending &, deadline (add now ~s30))
+  =/  timeout  ?:(=(codex-release-url:auth url) ~s3 ~s30)
+  =.  login  login(serial +(serial.login), pending &, deadline (add now timeout))
+  =/  route  ?:(&((device-catalog:auth url) !=(device-models:auth url)) %hosted-auth-catalog %hosted-auth)
   =/  http=request:http  [method url headers ?~(body ~ `(as-octs:mimes:html u.body))]
   =/  cards=(list card)
-    :~  [%pass /hosted-auth/[id]/(scot %ud serial.login) %arvo %i %request http [0 0]]
+    :~  [%pass /[route]/[id]/(scot %ud serial.login) %arvo %i %request http [0 0]]
         [%pass /hosted-auth-timeout/[id]/(scot %ud serial.login) %arvo %b %wait deadline.login]
     ==
   out(flows.db (~(put by flows.db.out) id login), cards (weld cards.out cards))
@@ -176,20 +178,23 @@
         (add now (mul interval.login ~s1))
     ==
   out(flows.db (~(put by flows.db.out) id login), cards (snoc cards.out wake))
+::  The OpenAI exchange holds its temporary token while discovering the
+::  catalog version. Only the subsequent verification request uses it.
+++  awaiting-release
+  |=  login=flow
+  &(=('openai' provider.login) =(%exchange phase.login) !=('' token.login))
 ++  verify
-  |=  [out=result id=@t now=@da]
+  |=  [out=result id=@t now=@da url=@t]
+  ^-  result
   =/  login  (~(got by flows.db.out) id)
   =.  out  out(flows.db (~(put by flows.db.out) id login(phase %verify)))
   =/  headers=header-list:http
     ~[['authorization' (cat 3 'Bearer ' token.login)] ['accept' 'application/json']]
-  ?:  =('xai' provider.login)
-    (request out id now %'GET' xai-models:auth headers ~)
-  ?:  =('openai' provider.login)
-    =?  headers  !=('' account.login)  [['chatgpt-account-id' account.login] headers]
-    (request out id now %'GET' device-models:auth headers ~)
-  =.  headers
+  =?  headers  &(=('openai' provider.login) !=('' account.login))
+    [['chatgpt-account-id' account.login] headers]
+  =?  headers  =('anthropic' provider.login)
     (weld headers ~[['anthropic-version' '2023-06-01'] ['anthropic-beta' 'oauth-2025-04-20']])
-  (request out id now %'GET' 'https://api.anthropic.com/v1/models?limit=1000' headers ~)
+  (request out id now %'GET' url headers ~)
 ++  run
   |=  [db=state keys=(map @t @t) action=@t args=json now=@da]
   ^-  result
@@ -235,7 +240,7 @@
         ==
       out(response (error 400 'Enter a valid Anthropic setup token.'))
     =.  out  out(flows.db (~(put by flows.db.out) id u.login(token token)))
-    =.  out  (verify out id now)
+    =.  out  (verify out id now 'https://api.anthropic.com/v1/models?limit=1000')
     out(response (flow-response 202 id (~(got by flows.db.out) id) now))
   ::
   ++  start-login
@@ -317,6 +322,8 @@
   ?:  (gte now expires.u.login)  (fail out id 'Login expired. Start a new login.')
   ?:  timeout
     ?:  &(pending.u.login (gte now deadline.u.login))
+      ?:  &((awaiting-release u.login) =(base.u.login (identity keys provider.u.login)))
+        (verify out id now device-models:auth)
       %^  fail
         out
         id
@@ -379,6 +386,7 @@
           keys=(map @t @t)
           id=@t
           serial=@ud
+          discovered=?
           response=client-response:iris
           now=@da
       ==
@@ -388,14 +396,19 @@
   ?~  found  out
   =/  login  u.found
   ?.  &(pending.login =(serial serial.login))  out
-  ?:  (gte now deadline.login)
-    (fail out id 'Provider request timed out. Start a new login.')
   ?:  |((gte now expires.login) !=(base.login (identity keys provider.login)))
     (fail out id 'Login expired or credentials changed. Start a new login.')
+  ?:  (gte now deadline.login)
+    ?:  (awaiting-release login)  (verify out id now device-models:auth)
+    (fail out id 'Provider request timed out. Start a new login.')
   ?:  ?=(%progress -.response)  out
+  ?:  (awaiting-release login)
+    (verify out id now (catalog-for-release:auth response))
   ?:  ?=(%cancel -.response)  (fail out id 'Provider request interrupted. Start a new login.')
   =.  out  out(flows.db (~(put by flows.db.out) id login(pending |)))
   =/  status  status-code.response-header.response
+  ?:  &(discovered !=(200 status) =(%verify phase.login) =('openai' provider.login))
+    (verify out id now device-models:auth)
   ?:  ?&  =('openai' provider.login)
           =(%poll phase.login)
           |(=(403 status) =(404 status))
@@ -520,7 +533,10 @@
         token-expires  expires
         pending  |
       ==
-    (verify out(flows.db (~(put by flows.db.out) id login)) id now)
+    =.  flows.db.out  (~(put by flows.db.out) id login)
+    ?:  =('openai' provider.login)
+      (request out id now %'GET' codex-release-url:auth ~ ~)
+    (verify out id now xai-models:auth)
   ::
   ++  save-verified-login
     ::  Only a verified catalog allows credentials into the saved key map.
