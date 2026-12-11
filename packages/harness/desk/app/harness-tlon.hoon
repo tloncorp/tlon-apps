@@ -8,7 +8,7 @@
 /-  hooks
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
-/-  steward, steward-gateway, steward-lens, sa=steward-automation
+/-  steward, steward-gateway, steward-lens, sa=steward-automation, deputy=steward-deputy
 /+  default-agent, dbug, p=harness-tlon-policy,
     continuity=harness-tlon-continuity, io=harness-tlon-io,
     publication=harness-tlon-publication, profile=harness-tlon-profile,
@@ -23,7 +23,8 @@
 /+  operations=harness-tlon-operations, denial=harness-tlon-denial,
     ask=harness-tlon-approval
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
-/+  hook-tool=harness-tlon-hook-tool
+/+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
+/+  owner-confirm=harness-tlon-owner-confirm
 /+  command=harness-command
 /+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
@@ -799,6 +800,7 @@
   (head /peer-access/refresh [%peer-refresh ~])
 ::
 ++  emit  |=(effect=card cor(cards [effect cards]))
+++  emil  |=(effects=(list card) cor(cards (weld (flop effects) cards)))
 ::
 ++  boot
   ^+  cor
@@ -1383,6 +1385,8 @@
       'uncertain: native hook result was not observed; inspect the hook before retrying and do not automatically repeat this action'
     ?:  (notes-pending body.receipt)
       'uncertain: native Notes result was not observed; inspect/re-plan before retrying and do not automatically repeat this action'
+    ?:  =(owner-pending body.receipt)
+      'uncertain: your owner\'s ship did not answer within a minute; it may be offline. It drops a command that reaches it this late, so this one will not run from now on, but it may have run already: check what changed before repeating it'
     'uncertain: Messenger acknowledgement was not observed; do not automatically repeat this action'
   =?  engine  =('pending: awaiting native Notes result' body.receipt)
     (emit:engine [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %leave ~])
@@ -1390,6 +1394,8 @@
     (emit:engine [%pass /tlon-notes-migration/(scot %uv id) %agent [our.bowl %notes] %leave ~])
   =?  engine  (hook-pending:engine body.receipt)
     (emit:engine [%pass /tlon-hooks/(scot %uv id) %agent [our.bowl %channels-server] %leave ~])
+  =?  engine  =(owner-pending:engine body.receipt)
+    (emil:engine (owner-leave id))
   =.  tool-receipts.engine
     (~(put by tool-receipts.engine) id receipt(stage %uncertain, body body))
   (emit:engine [%give %fact ~[/tools/(scot %uv id)] %noun !>(body)])
@@ -1405,6 +1411,8 @@
   ?|  =('pending: awaiting native Notes result' body)
       =('pending: verifying native Notes affiliation' body)
   ==
+::
+++  owner-pending  'pending: awaiting your owner\'s ship'
 ::
 ++  tool
   |=  request=tool-request:ad
@@ -1782,6 +1790,7 @@
   ^+  cor
   =/  parsed  (de:json:html args.call.request)
   ?.  ?=([~ %o *] parsed)  (finish-tool id 'error: expected Tlon arguments object')
+  ?:  (has:tlon-spec u.parsed 'account')  (tool-owner id u.parsed)
   =/  action  (~(get by p.u.parsed) 'action')
   ?:  ?&  ?=([~ %s *] action)
           ?|  (mutates:~(. notes-tool bowl) p.u.action)
@@ -1825,11 +1834,115 @@
       id
     'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
   ?~  effect.u.built  (finish-tool id (clip:ht body.u.built 24.000))
+  ::  Built first, so no card asks about a group this call could not delete.
+  =/  held  ?.(=(`[%s 'delete_group'] action) ~ (delete-held id u.parsed))
+  ?^  held  u.held
   =/  receipt  (~(got by tool-receipts) id)
   =.  tool-receipts  (~(put by tool-receipts) id receipt(body body.u.built))
   =?  cor  =(`[%s 'accept_dm'] action)
     (accepted (ship:tlon-spec (required:tlon-spec u.parsed 'ship' 128)))
   (emit u.effect.u.built)
+::  +tool-owner: run a command on the owner's ship through Steward. The
+::  answer comes on a watch, sent ahead of the command: both cards are
+::  local, so the watch is in place before Steward takes the command.
+::
+++  tool-owner
+  |=  [id=@uv args=json]
+  ^+  cor
+  ?~  owner.policy
+    (finish-tool id 'error: this ship has no owner, so account=owner has no account to act on')
+  ?:  =(our.bowl u.owner.policy)
+    (finish-tool id 'error: your owner is this ship; omit account to act on its account')
+  ?.  steward-running
+    (finish-tool id 'error: native %steward is not running on this ship, so it cannot act on your owner\'s account')
+  =/  built  (mole |.((run:~(. owner-tool bowl) args u.owner.policy)))
+  ?~  built
+    %+  finish-tool
+      id
+    'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
+  ?:  ?=(%| -.u.built)  (finish-tool id p.u.built)
+  ::  A group is deleted only on the owner's tap, read from their DM: the
+  ::  call's own confirm is the model's, and text it read may have written it.
+  =/  =command:v1:deputy  -.p.u.built
+  =/  held=(unit [flag=[@p @tas] =standing:owner-confirm])
+    ?.  ?=(%delete-group -.command)  ~
+    `[flag.command (delete-standing u.owner.policy flag.command)]
+  ?:  &(?=(^ held) !=(%allowed standing.u.held))
+    (owner-ask id u.owner.policy u.held)
+  =/  receipt  (~(got by tool-receipts) id)
+  =.  tool-receipts  (~(put by tool-receipts) id receipt(body owner-pending))
+  %-  emil
+  :~  :*  %pass  /tlon-owner/(scot %uv id)
+          %agent  [our.bowl %steward]  %watch  /v1/deputy/(scot %uv id)
+      ==
+      :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
+          %steward-deputy-action-1
+          !>(`action:v1:deputy`[%run id u.owner.policy command])
+      ==
+  ==
+::  +delete-standing: what .owner's DM with this ship says about deleting
+::  .flag
+::
+++  delete-standing
+  |=  [owner=@p flag=[@p @tas]]
+  ^-  standing:owner-confirm
+  =/  posts  (mole |.((dm-recent:messenger owner)))
+  ?~  posts  %none
+  (review:owner-confirm u.posts our.bowl owner flag now.bowl)
+::  +delete-held: the answer to a delete_group for a group this ship hosts
+::  that the owner has not allowed, or ~ when their tap allows it. The same
+::  card asks as for a group the owner hosts, and for the same reason.
+::
+++  delete-held
+  |=  [id=@uv args=json]
+  ^-  (unit _cor)
+  =/  nobody
+    'rejected: a group is deleted only on your owner\'s tap on a card in their DM with this ship, and this ship has no owner but itself, so there is nobody to ask. Nothing was deleted; the group can be deleted in the app.'
+  ?~  owner.policy  `(finish-tool id nobody)
+  ?:  =(our.bowl u.owner.policy)  `(finish-tool id nobody)
+  =/  flag  (flag:tlon-spec (required:tlon-spec args 'group' 256))
+  =/  held  (delete-standing u.owner.policy flag)
+  ?:  ?=(%allowed held)  ~
+  `(owner-ask id u.owner.policy flag held)
+::  +owner-ask: answer a deletion the owner has not allowed, with a card in
+::  their DM when none is asking
+::
+++  owner-ask
+  |=  [id=@uv owner=@p flag=[@p @tas] held=standing:owner-confirm]
+  ^+  cor
+  ?<  ?=(%allowed held)
+  =/  name  (flag-id:tlon-spec flag)
+  ?:  ?=(%waiting held)
+    %+  finish-tool  id
+    (rap 3 'waiting: a card in your DM with your owner already asks about ' name ', and nothing is deleted until they tap Delete on it. Do not call delete_group again before you are told they did.' ~)
+  =/  known  (mole |.(groups:~(. operations bowl)))
+  =/  group  ?~(known ~ (~(get by u.known) flag))
+  =/  title  ?~(group name title.meta.u.group)
+  =/  key=@t  (cat 3 prefix:owner-confirm (crip ((x-co:co 12) (end [3 6] id))))
+  =^  sent  cor  stamp
+  %^    settle-tool
+      id
+    %+  rap  3
+    :~  'Posted a card in your DM with your owner asking whether to delete '
+        name
+        '. Nothing is deleted: only their tap on Delete allows it, and you will be told when they tap. Say in one line that the card is waiting, and do not call delete_group again before then.'
+    ==
+  %:  publish:messenger
+    /tlon-tool/(scot %uv id)
+    [%dm owner ~]
+    (fallback:owner-confirm flag title)
+    sent
+    `(blob:owner-confirm key flag title)
+  ==
+::  +owner-leave: stop waiting for the owner's answer to call .id, if the
+::  watch for it is still open
+::
+++  owner-leave
+  |=  id=@uv
+  ^-  (list card)
+  =/  =wire  /tlon-owner/(scot %uv id)
+  ?.  (~(has by wex.bowl) wire our.bowl %steward)  ~
+  ~[[%pass wire %agent [our.bowl %steward] %leave ~]]
 ::
 ++  tool-conversation
   |=  [request=tool-request:ad id=@uv]
@@ -3168,6 +3281,8 @@
     [%workspace @ ~]  (agent-workspace wire sign)
     [%tlon-hooks @ ~]  (agent-tlon-hooks wire sign)
     [%tlon-hook-poke @ ~]  (agent-tlon-hook-poke wire sign)
+    [%tlon-owner @ ~]  (agent-tlon-owner wire sign)
+    [%tlon-owner-poke @ ~]  (agent-tlon-owner-poke wire sign)
     [%tlon-notes-migration @ ~]  (agent-tlon-notes-migration wire sign)
     [%tlon-notes @ ~]  (agent-tlon-notes wire sign)
     [%profile @ @ ~]  (agent-profile wire sign)
@@ -3376,6 +3491,76 @@
   %+  finish-tool
     id
   'failed: native Tlon rejected the hook change; inspect get_hook before retrying'
+::  +agent-tlon-owner: Steward's answer from the owner's ship
+::
+++  agent-tlon-owner
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%tlon-owner @ ~] wire)
+  =/  id=@uv  (slav %uv i.t.wire)
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  =(%sending stage.u.receipt)  cor
+  ?:  ?=(%kick -.sign)
+    %+  finish-tool
+      id
+    'uncertain: the wait for your owner\'s answer closed; ask your owner what changed and do not automatically repeat this action'
+  ?:  ?=(%watch-ack -.sign)
+    ?~  p.sign  cor
+    ::  A Steward without this path has no mark for the command either, and
+    ::  nacks the poke that follows; this call is settled by then.
+    %+  finish-tool
+      id
+    'unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.'
+  ?.  ?=(%fact -.sign)  cor
+  ?.  =(%steward-deputy-response-1 p.cage.sign)  cor
+  =/  args  (need (de:json:html args.call.request.u.receipt))
+  =/  =response:v1:deputy  !<(response:v1:deputy q.cage.sign)
+  ?.  =(id id.response)  cor
+  =.  cor  (emit [%pass wire %agent [our.bowl %steward] %leave ~])
+  =/  action  (required:tlon-spec args 'action' 32)
+  %+  finish-tool  id
+  ?-  -.result.response
+      %done
+    %+  rap  3
+    :~  'accepted: your owner\'s ship acknowledged '  action  '; '
+        (done:~(. owner-tool bowl) args)
+    ==
+  ::
+      %failed
+    %^  cat  3
+      'failed: your owner\'s Tlon rejected the action; '
+    (error-text:~(. hook-tool bowl) tang.result.response)
+  ::
+      %refused
+    %+  rap  3
+    :~  'rejected: your owner\'s ship refused the command and nothing was changed: '
+        (error-text:~(. hook-tool bowl) tang.result.response)
+        '. This is final: do not attempt it another way, an MCP server included.'
+    ==
+  ::
+      %unsupported
+    'unavailable: your owner\'s ship runs a Tlon that cannot take this command, and nothing was changed. An MCP server granted to act on your owner\'s account may do it instead.'
+  ::
+      %expired
+    'expired: the command took too long to reach your owner\'s ship, which dropped it. Nothing was changed, so it is safe to send again.'
+  ==
+::  +agent-tlon-owner-poke: Steward refused to send the command
+::
+++  agent-tlon-owner-poke
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%tlon-owner-poke @ ~] wire)
+  ?.  ?=(%poke-ack -.sign)  cor
+  ?~  p.sign  cor
+  =/  id=@uv  (slav %uv i.t.wire)
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  =(%sending stage.u.receipt)  cor
+  =.  cor  (emil (owner-leave id))
+  %+  finish-tool
+    id
+  'misconfigured: this ship\'s Steward has no owner, or not the same owner as this hand, so no command was sent and nothing was changed on your owner\'s ship. Tell your owner; this is not their ship refusing.'
 ::
 ++  agent-tlon-notes-migration
   |=  [=wire =sign:agent:gall]
@@ -4267,6 +4452,20 @@
       ?~  posts  ~
       (review:workspace-plan u.posts our.bowl actor.u.input id.u.tapped)
     (cat 3 text.u.input (note:workspace-plan id.u.tapped create.u.tapped card))
+  ::  So is a tap on the card that asks whether to delete a group.
+  =/  answered=(unit [id=@t delete=?])
+    ?.  ?&  ?=(%dm-post -.event)
+            (actor-owner actor.u.input)
+            (worded:owner-confirm text.u.input)
+        ==
+      ~
+    =/  blob  (mole |.((event-blob:messenger event)))
+    ?~(blob ~ (tap:owner-confirm u.blob))
+  =?  text.u.input  ?=(^ answered)
+    =/  posts  (mole |.((dm-recent:messenger actor.u.input)))
+    %+  cat  3
+    :-  text.u.input
+    (note:owner-confirm ?~(posts ~ u.posts) our.bowl u.answered)
   ::  All applicable authority cutoffs precede admission and identity updates.
   =/  cutoff  ?^(floor u.floor (admission-cutoff actor.u.input to.u.input))
   ?:  (lte (posted-at:continuity event) cutoff)  cor
