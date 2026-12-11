@@ -294,11 +294,12 @@ function parsePathParams(...keys: string[]) {
   );
 }
 
-export function isBasePathForMode(pathname: string, mode: string) {
-  const basePath = basePathForMode(mode);
-  return pathname === basePath || `${pathname}/` === basePath;
+const BASE_PATH = '/apps/groups/';
+
+export function isBasePath(pathname: string) {
+  return pathname === BASE_PATH || `${pathname}/` === BASE_PATH;
 }
 
 function basePathForMode(mode: string) {
-  return mode === 'alpha' ? '/apps/tm-alpha/' : '/apps/groups/';
+  return mode === 'alpha' ? '/apps/tm-alpha/' : BASE_PATH;
 }

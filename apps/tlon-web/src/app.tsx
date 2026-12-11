@@ -35,7 +35,7 @@ import {
 import {
   getDesktopLinkingConfig,
   getMobileLinkingConfig,
-  isBasePathForMode,
+  isBasePath,
 } from '@tloncorp/app/navigation/linking';
 import { CombinedParamList } from '@tloncorp/app/navigation/types';
 import { useAppNavigationTheme } from '@tloncorp/app/navigation/useAppNavigationTheme';
@@ -329,7 +329,7 @@ function AppRoutes() {
   // Only the bare app URL opens on the bot DM; a bookmarked route such as
   // /Home keeps the destination it names.
   const [openedAtBasePath] = useState(() =>
-    isBasePathForMode(window.location.pathname, import.meta.env.MODE)
+    isBasePath(window.location.pathname)
   );
   const allowInitialBotClaim = openedAtBasePath && !hasSwitchedNavigator;
 
