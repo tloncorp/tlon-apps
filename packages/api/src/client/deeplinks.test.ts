@@ -5,6 +5,7 @@ import {
   extractNormalizedInviteLink,
   getMetadataFromInviteToken,
   inviteUrlFromDeferredPayload,
+  parseGroupJoinCode,
   parseInviteDeepLink,
 } from './deeplinks';
 
@@ -123,6 +124,70 @@ describe('inviteUrlFromDeferredPayload', () => {
     expect(inviteUrlFromDeferredPayload('https://example.com/page')).toBeNull();
     expect(inviteUrlFromDeferredPayload('~zod')).toBeNull();
     expect(inviteUrlFromDeferredPayload('')).toBeNull();
+  });
+});
+
+describe('parseGroupJoinCode', () => {
+  test('accepts a group flag', () => {
+    expect(parseGroupJoinCode('~sampel-palnet/my-group')).toEqual({
+      type: 'group',
+      groupId: '~sampel-palnet/my-group',
+    });
+  });
+
+  test('accepts a group reference', () => {
+    expect(parseGroupJoinCode('/1/group/~sampel-palnet/my-group')).toEqual({
+      type: 'group',
+      groupId: '~sampel-palnet/my-group',
+    });
+  });
+
+  test('keeps invite links as tokens to resolve', () => {
+    expect(parseGroupJoinCode('https://invite.tlon.io/0vabc')).toEqual({
+      type: 'invite',
+      token: '0vabc',
+    });
+    expect(parseGroupJoinCode('join.tlon.io/0vabc')).toEqual({
+      type: 'invite',
+      token: '0vabc',
+    });
+    expect(
+      parseGroupJoinCode('https://invite.tlon.io/~sampel-palnet/my-group')
+    ).toEqual({ type: 'invite', token: '~sampel-palnet/my-group' });
+  });
+
+  test('trims surrounding whitespace', () => {
+    expect(parseGroupJoinCode('  ~sampel-palnet/my-group\n')).toEqual({
+      type: 'group',
+      groupId: '~sampel-palnet/my-group',
+    });
+    expect(parseGroupJoinCode('\t/1/group/~zod/foo  ')).toEqual({
+      type: 'group',
+      groupId: '~zod/foo',
+    });
+    expect(parseGroupJoinCode(' https://invite.tlon.io/0vabc ')).toEqual({
+      type: 'invite',
+      token: '0vabc',
+    });
+  });
+
+  test('rejects anything else', () => {
+    for (const input of [
+      '',
+      '   ',
+      'my-group',
+      '~sampel-palnet',
+      '~not-a-ship/my-group',
+      '~zod/My Group',
+      '/1/group/~zod',
+      '/1/group/~zod/foo/bar',
+      '/1/chan/chat/~zod/foo',
+      'https://example.com/0vabc',
+      'https://invite.tlon.io/dm-~zod',
+      'https://invite.tlon.io/',
+    ]) {
+      expect(parseGroupJoinCode(input), input).toBeNull();
+    }
   });
 });
 
