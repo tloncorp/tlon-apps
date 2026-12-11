@@ -91,7 +91,8 @@
       ==
     ::  scries
     ::
-    :~  [/x/blocked %ships]
+    :~  [/u/v1/accepted-dm/$ %loob]
+        [/x/blocked %ships]
         [/x/blocked-by %ships]
         [/x/clubs %clubs]
         [/x/dm %ships]
@@ -1399,6 +1400,14 @@
   ::
       [%x ?(%v1 %v2 %v3 %v4) %club @ *]
     (cu-peek:(cu-abed (slav %uv i.t.t.t.path)) %x i.t.path t.t.t.t.path)
+  ::
+  ::  Match accepted-dms without walking every DM during a single chat read.
+  ::
+      [%u %v1 %accepted-dm @ ~]
+    ?.  =(our src):bowl  [~ ~]
+    ?~  peer=(slaw %p i.t.t.t.path)  [~ ~]
+    ?~  dm=(~(get by dms) u.peer)  ``loob+|
+    ``loob+?=(?(%inviting %done) net.u.dm)
   ::
       [%u %dm @ *]
     =/  =ship  (slav %p i.t.t.path)

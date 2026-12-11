@@ -1,5 +1,6 @@
 /-  u=ui, gv=groups-ver, c=chat, cv=chat-ver, d=channels, dv=channels-ver,
-    a=activity, av=activity-ver, b=buckets
+    a=activity, av=activity-ver, b=buckets, t=contacts
+/+  cj=chat-json, aj=activity-json, tj=contacts-json-1
 /+  default-agent, dbug, verb, vita-client
 ::  performance, keep warm
 ^-  agent:gall
@@ -274,6 +275,14 @@
       ==
     ``ui-init-10+!>(init)
   ::
+  ::  Replace the first DM history read on a fresh client. A null result
+  ::  leaves the normal workspace init responsible for opening the chat.
+  ::
+      [%x %v1 %initial-dm who=@ ~]
+    ?.  =(our src):bowl  [~ ~]
+    ?~  peer=(slaw %p who.pole)  [~ ~]
+    ``json+!>((initial-dm u.peer))
+  ::
   ::  /v11: buckets, whose writer roles no agent but their own models
   ::
       [%x %v11 %init ~]
@@ -424,6 +433,45 @@
     :~  'channels'^channels
         'chat'^chat
     ==
+  ==
+::
+++  initial-dm
+  |=  peer=ship
+  ^-  json
+  =/  who  (scot %p peer)
+  ?.  .^(? (scry %gu %chat /v1/accepted-dm/[who]))  ~
+  =+  .^(blocked=(set ship) (scry %gx %chat /blocked/noun))
+  ?:  (~(has in blocked) peer)  ~
+  =+  .^(page=paged-writs:v7:cv (scry %gx %chat /v4/dm/[who]/writs/newest/24/light/noun))
+  ::  The light page excludes replies. Only export hidden IDs on this page.
+  =+  .^(hidden=hidden-messages:c (scry %gx %chat /hidden-messages/noun))
+  =/  masked=hidden-messages:c
+    %-  sy
+    %+  murn  (tap:on:writs:v7:cv writs.page)
+    |=  [=time w=(may:v7:cv writ:v7:cv)]
+    =/  key=id:c  ?:(?=(%| -.w) id.w id.w)
+    ?:  (~(has in hidden) key)  `key
+    ~
+  ::  Select a single source before encoding, including its unread anchor.
+  =+  .^(all=activity:v10:av (scry %gx %activity /v6/activity/full/noun))
+  =/  src=source:v10:av  [%dm %ship peer]
+  =/  activity=activity:v10:av
+    ?~  sum=(~(get by all) src)  ~
+    (~(put by *activity:v10:av) src u.sum)
+  ::  Preserve local overrides for contacts already in the book.
+  =/  dir=directory:t
+    ?:  .^(? (scry %gu %contacts /v1/book/[who]))
+      =+  .^(entry=page:t (scry %gx %contacts /v1/book/[who]/noun))
+      (~(put by *directory:t) peer [& entry])
+    ?.  .^(? (scry %gu %contacts /v1/contact/[who]))  ~
+    =+  .^(con=contact:t (scry %gx %contacts /v1/contact/[who]/noun))
+    (~(put by *directory:t) peer [| con ~])
+  %-  pairs:enjs:format
+  :~  peer/s/who
+      page/(paged-writs:v7:enjs:cj page)
+      hidden-messages/(hidden-messages:enjs:cj masked)
+      activity/(activity:v10:enjs:aj activity |)
+      directory/(directory:enjs:tj dir)
   ==
 ::
 ++  poke
