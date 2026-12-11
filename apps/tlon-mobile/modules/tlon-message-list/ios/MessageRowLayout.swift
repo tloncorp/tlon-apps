@@ -26,6 +26,8 @@ final class RowNode {
         case scroller(contentWidth: CGFloat)
         /// A 1pt line along the top, as a View's borderTopWidth draws it.
         case topBorder(UIColor)
+        /// A sigil, from its SVG, centred in the frame as SigilAvatar centres it.
+        case sigil(String)
         /// Something to tap, named by `id`; its subtree is drawn at `opacity`
         /// as one group, as a View's opacity composites it.
         case tap(String, opacity: CGFloat)
@@ -38,7 +40,12 @@ final class RowNode {
     let content: Content
     var children: [RowNode]
 
+    /// Rounded to the pixel grid as a Text is, though it is not one: a box
+    /// standing for a text's frame.
+    var roundsAsText = false
+
     var isText: Bool {
+        if roundsAsText { return true }
         if case .text = content { return true }
         return false
     }
@@ -866,9 +873,11 @@ final class MessageRowMeasurer {
         var children: [RowNode] = []
         var y: CGFloat = 0
         if let node = block.node {
+            // A cardless control keeps its space above, as in a column.
             let card = cardNode(node, width: width, stretch: true)
+            card.y = node.marginTop ?? 0
             children.append(card)
-            y = card.height
+            y = card.y + card.height
         }
         if block.retry != nil {
             let note = placeholder("Setup couldn’t start. You can try again.", width: width, style: style)
@@ -946,6 +955,18 @@ final class MessageRowMeasurer {
             return cardLink(node, width: width, stretch: stretch)
         case "button":
             return cardButton(node, width: width, stretch: stretch)
+        case "entity":
+            return cardEntity(node, width: width)
+        case "listItem":
+            return cardListItem(node, width: width)
+        case "choice":
+            return cardChoice(node, width: width)
+        case "smallChoice":
+            return cardSmallChoice(node, width: width)
+        case "mcpConnect":
+            let border: CGFloat = 1
+            let rows = (node.rows ?? []).map { menuRow($0, width: width - border * 2) }
+            return optionCard(node, rows: rows, minHeight: node.minHeight ?? 0, buttons: node.buttons ?? [], width: width)
         default:
             return RowNode(width: width, height: 0)
         }
@@ -1067,7 +1088,8 @@ final class MessageRowMeasurer {
             default: break
             }
             y += child.marginTop ?? 0
-            laid.x = x
+            // A list item runs out into its card's padding.
+            laid.x = child.kind == "listItem" ? -(child.inset ?? 0) : x
             laid.y = y
             y += laid.height
             widest = max(widest, laid.width + max(0, marginLeft))
@@ -1181,6 +1203,244 @@ final class MessageRowMeasurer {
         return RowNode(width: ownWidth, height: height, content: content, children: children)
     }
 
+    /// A Choice: several options as rows in one bordered card, or one option
+    /// as a card of its own.
+    private func cardChoice(_ node: MessageRow.CardNode, width: CGFloat) -> RowNode {
+        let options = node.options ?? []
+        if node.grouped == true {
+            let border: CGFloat = 1
+            var y = border
+            var rows: [RowNode] = []
+            for option in options {
+                let row = choiceRow(option, compact: node.compact == true, dividerColor: node.border, width: width - border * 2)
+                row.x = border
+                row.y = y
+                y += row.height
+                rows.append(row)
+            }
+            return RowNode(
+                width: width,
+                height: y + border,
+                content: .box(fill: cardColor(node.background), radius: 20, border: cardColor(node.border), borderWidth: border, clips: true),
+                children: rows
+            )
+        }
+        var y: CGFloat = 0
+        var rows: [RowNode] = []
+        for option in options {
+            let row = choiceRow(option, compact: node.compact == true, dividerColor: node.border, width: width)
+            row.y = y
+            y += row.height
+            rows.append(row)
+        }
+        return RowNode(width: width, height: y, children: rows)
+    }
+
+    /// One option: SmallChoiceRow (a mark, the label, 44pt at least) or the
+    /// rich row (an icon tile, the label over its description, a check).
+    private func choiceRow(
+        _ option: MessageRow.ChoiceOption,
+        compact: Bool,
+        dividerColor: String?,
+        width: CGFloat
+    ) -> RowNode {
+        let paddingX: CGFloat = 20
+        let paddingY: CGFloat = compact ? 8 : 12
+        let gap: CGFloat = 12
+        let border = option.cardBorder?.width ?? 0
+        let divider: CGFloat = option.divider ? 1 : 0
+        let leading: CGFloat = option.mark != nil || option.plus != nil ? 20 : (option.icon != nil ? 32 : 0)
+        let trailing: CGFloat = option.check != nil ? 16 : 0
+        let textWidth = max(0, width - border * 2 - paddingX * 2
+            - (leading > 0 ? leading + gap : 0) - (trailing > 0 ? trailing + gap : 0))
+        let label = cardTextNode(option.label, width: textWidth, stretch: true)
+        var texts = [label]
+        if let description = option.description {
+            let line = cardTextNode(description, width: textWidth, stretch: true)
+            line.y = label.height
+            texts.append(line)
+        }
+        let textHeight = texts.map { $0.y + $0.height }.max() ?? 0
+        let contentHeight = max(leading, trailing, textHeight)
+        let height = max(44, border * 2 + paddingY * 2 + contentHeight + divider)
+        let content = height - border * 2 - paddingY * 2 - divider
+        let top = border + paddingY
+        var children: [RowNode] = []
+        var x = border + paddingX
+        if let mark = option.mark {
+            var check: [RowNode] = []
+            if mark.selected {
+                check.append(RowNode(x: 4, y: 4, width: 12, height: 12, content: .icon(.named("Checkmark"), cardColor(mark.check))))
+            }
+            children.append(RowNode(
+                x: x,
+                y: top + (content - 20) / 2,
+                width: 20,
+                height: 20,
+                content: .box(fill: cardColor(mark.fill), radius: mark.radius, border: cardColor(mark.border), borderWidth: 1.5),
+                children: check
+            ))
+            x += 20 + gap
+        } else if let plus = option.plus {
+            children.append(RowNode(
+                x: x + 2,
+                y: top + (content - 20) / 2 + 2,
+                width: 16,
+                height: 16,
+                content: .icon(.named("Add"), cardColor(plus))
+            ))
+            x += 20 + gap
+        } else if let icon = option.icon {
+            children.append(RowNode(
+                x: x,
+                y: top + (content - 32) / 2,
+                width: 32,
+                height: 32,
+                content: .box(fill: cardColor(icon.background), radius: 9),
+                children: [RowNode(x: 7, y: 7, width: 18, height: 18, content: .icon(.named(icon.name), cardColor(icon.color)))]
+            ))
+            x += 32 + gap
+        }
+        if compact {
+            // A compact row's label is the row's own child (A2UIMenuRow),
+            // rounded as a Text is; a rich row's sits in a column.
+            label.x = x
+            label.y = top + (content - textHeight) / 2
+            children.append(label)
+        } else {
+            children.append(RowNode(x: x, y: top + (content - textHeight) / 2, width: textWidth, height: textHeight, children: texts))
+        }
+        if let check = option.check {
+            children.append(RowNode(
+                x: x + textWidth + gap,
+                y: top + (content - 16) / 2,
+                width: 16,
+                height: 16,
+                content: .icon(.named("Checkmark"), cardColor(check))
+            ))
+        }
+        if divider > 0 {
+            children.insert(RowNode(y: height - 1, width: width, height: 1, content: .box(fill: cardColor(dividerColor), radius: 0)), at: 0)
+        }
+        let frame = RowNode(
+            width: width,
+            height: height,
+            content: .box(
+                fill: cardColor(option.background),
+                radius: option.cardBorder != nil ? 20 : 0,
+                border: option.cardBorder.map { cardColor($0.color) },
+                borderWidth: border
+            ),
+            children: children
+        )
+        return RowNode(
+            width: width,
+            height: height,
+            content: .tap("\(cardIndex):\(option.tap)", opacity: option.opacity),
+            children: [frame]
+        )
+    }
+
+    /// An icon list item (A2UIMenuRow): out to its card's edges, a 36pt tile,
+    /// 12pt, then the label (and subtitle); at least 52pt, a hairline under
+    /// it inside that height, and over the first of a list.
+    private func cardListItem(_ node: MessageRow.CardNode, width: CGFloat) -> RowNode {
+        let inset = node.inset ?? 0
+        let rowWidth = width + inset * 2
+        let tile: CGFloat = 36
+        let gap: CGFloat = 12
+        let paddingY: CGFloat = 12
+        let topBorder: CGFloat = node.first == true ? 1 : 0
+        let textWidth = max(0, rowWidth - inset * 2 - tile - gap)
+        let label = cardTextNode(node.text!, width: textWidth, stretch: true)
+        var texts = [label]
+        if let subtitle = node.subtitle {
+            let line = cardTextNode(subtitle, width: textWidth, stretch: true)
+            line.y = label.height
+            texts.append(line)
+        }
+        let textHeight = texts.map { $0.y + $0.height }.max() ?? 0
+        let rowHeight = max(52, paddingY * 2 + max(tile, textHeight) + 1)
+        let content = rowHeight - paddingY * 2 - 1
+        let icon = RowNode(
+            x: inset,
+            y: paddingY + (content - tile) / 2,
+            width: tile,
+            height: tile,
+            content: .box(fill: cardColor(node.iconBackground), radius: 10),
+            children: [RowNode(x: 9, y: 9, width: 18, height: 18, content: .icon(.named(node.icon?.name ?? ""), cardColor(node.icon?.color)))]
+        )
+        let column = RowNode(
+            x: inset + tile + gap,
+            y: paddingY + (content - textHeight) / 2,
+            width: textWidth,
+            height: textHeight,
+            children: texts
+        )
+        let row = RowNode(
+            y: topBorder,
+            width: rowWidth,
+            height: rowHeight,
+            content: .box(fill: cardColor(node.background), radius: 0),
+            children: [
+                RowNode(y: rowHeight - 1, width: rowWidth, height: 1, content: .box(fill: cardColor(node.border), radius: 0)),
+                icon,
+                column,
+            ]
+        )
+        return RowNode(
+            width: rowWidth,
+            height: topBorder + rowHeight,
+            content: topBorder > 0 ? .topBorder(cardColor(node.border)) : .none,
+            children: [row]
+        )
+    }
+
+    /// A2UIEntityRow: avatar, 10pt, then the name over the handle; centred
+    /// on the avatar, or at its top when compact (the handle may wrap).
+    private func cardEntity(_ node: MessageRow.CardNode, width: CGFloat) -> RowNode {
+        let gap: CGFloat = 10
+        let avatar = node.avatar!
+        let size = avatar.size
+        let textWidth = max(0, width - size - gap)
+        let name = cardTextNode(node.name!, width: textWidth, stretch: true)
+        let handle = cardTextNode(node.handle!, width: textWidth, stretch: true)
+        handle.y = name.height
+        let textHeight = name.height + handle.height
+        let height = max(size, textHeight)
+        let centred = node.compact != true
+        var avatarChildren: [RowNode] = []
+        if let image = avatar.image {
+            avatarChildren.append(RowNode(width: size, height: size, content: .image(src: image, radius: avatar.radius, cover: true)))
+        } else if let sigil = avatar.sigil {
+            avatarChildren.append(RowNode(width: size, height: size, content: .sigil(sigil)))
+        } else if let letter = avatar.letter {
+            let text = cardText(letter, maxWidth: size)
+            avatarChildren.append(RowNode(
+                x: (size - text.size.width) / 2,
+                y: (size - text.size.height) / 2,
+                width: text.size.width,
+                height: text.size.height,
+                content: .text(text)
+            ))
+        }
+        let avatarNode = RowNode(
+            y: centred ? (height - size) / 2 : 0,
+            width: size,
+            height: size,
+            content: .box(fill: cardColor(avatar.background), radius: avatar.radius, clips: true),
+            children: avatarChildren
+        )
+        let column = RowNode(
+            x: size + gap,
+            y: centred ? (height - textHeight) / 2 : 0,
+            width: textWidth,
+            height: textHeight,
+            children: [name, handle]
+        )
+        return RowNode(width: width, height: height, children: [avatarNode, column])
+    }
+
     /// A borderless button on its own: the label and, for navigation, a
     /// chevron, 4pt apart.
     private func cardLink(_ node: MessageRow.CardNode, width: CGFloat, stretch: Bool) -> RowNode {
@@ -1222,14 +1482,23 @@ final class MessageRowMeasurer {
         let frameWidth = stretch ? width : min(width, measured.size.width + paddingX * 2 + border * 2)
         let labelWidth = min(measured.size.width, max(0, frameWidth - border * 2 - paddingX * 2))
         let drawn = labelWidth == measured.size.width ? measured : cardText(text, maxWidth: labelWidth)
-        let labelHeight = drawn.size.height - text.style.trimTop - text.style.trimBottom
+        // Button.Frame's medium padding ($xl) leaves `room` for the label. A
+        // label taller than that has its frame clamped to it (trim margins
+        // aside) and its glyphs clipped by the frame, as Yoga and RN's text
+        // view do in the 36pt buttons inside a card.
+        let paddingY: CGFloat = 16
+        let room = height - border * 2 - paddingY * 2
+        let trims = text.style.trimTop + text.style.trimBottom
+        let frameHeight = min(drawn.size.height, room + trims)
         let label = RowNode(
             x: (frameWidth - labelWidth) / 2,
-            y: (height - labelHeight) / 2 - text.style.trimTop,
+            y: border + paddingY + (room - (frameHeight - trims)) / 2 - text.style.trimTop,
             width: labelWidth,
-            height: drawn.size.height,
-            content: .text(drawn)
+            height: frameHeight,
+            content: .box(fill: nil, radius: 0, clips: true),
+            children: [RowNode(width: labelWidth, height: drawn.size.height, content: .text(drawn))]
         )
+        label.roundsAsText = true
         let frame = RowNode(
             width: frameWidth,
             height: height,
@@ -1244,8 +1513,150 @@ final class MessageRowMeasurer {
         return RowNode(
             width: frameWidth,
             height: height,
-            content: .tap("\(cardIndex):button:\(node.id ?? "")", opacity: node.opacity ?? 1),
+            content: .tap("\(cardIndex):\(node.tap ?? "button:\(node.id ?? "")")", opacity: node.opacity ?? 1),
             children: [frame]
+        )
+    }
+
+    /// SmallChoiceControl: its rows and submit button in an option card.
+    private func cardSmallChoice(_ node: MessageRow.CardNode, width: CGFloat) -> RowNode {
+        let rows = (node.options ?? []).map {
+            choiceRow($0, compact: true, dividerColor: node.border, width: width - 2)
+        }
+        return optionCard(node, rows: rows, minHeight: 0, buttons: node.submit.map { [$0] } ?? [], width: width)
+    }
+
+    /// A2UIOptionCard: rows inside a 1pt border, then any buttons stacked 8pt
+    /// apart in a footer under a hairline, 16pt above them and 20pt around.
+    private func optionCard(
+        _ node: MessageRow.CardNode,
+        rows: [RowNode],
+        minHeight: CGFloat,
+        buttons: [MessageRow.CardNode],
+        width: CGFloat
+    ) -> RowNode {
+        let border: CGFloat = 1
+        let inner = width - border * 2
+        var y = border
+        var children: [RowNode] = []
+        for row in rows {
+            row.x = border
+            row.y = y
+            y += row.height
+            children.append(row)
+        }
+        y = max(y, border + minHeight)
+        if !buttons.isEmpty {
+            let padding: CGFloat = 20
+            children.append(RowNode(x: border, y: y, width: inner, height: 1, content: .box(fill: cardColor(node.border), radius: 0)))
+            y += 1 + 16
+            for (index, submit) in buttons.enumerated() {
+                let button = cardButton(submit, width: inner - padding * 2, stretch: true)
+                button.x = border + padding
+                button.y = y + (index > 0 ? 8 : 0)
+                y = button.y + button.height
+                children.append(button)
+            }
+            y += padding
+        }
+        return RowNode(
+            width: width,
+            height: y + border,
+            content: .box(fill: cardColor(node.background), radius: 20, border: cardColor(node.border), borderWidth: border, clips: true),
+            children: children
+        )
+    }
+
+    /// A2UIMenuRow: 20pt in from each side, what comes before the label, 12pt,
+    /// the label (over its subtitle), 12pt, what comes after; centred in at
+    /// least its minimum height, with any hairline inside that height.
+    private func menuRow(_ row: MessageRow.MenuRow, width: CGFloat) -> RowNode {
+        let paddingX: CGFloat = 20
+        let gap: CGFloat = 12
+        let divider: CGFloat = row.divider != nil ? 1 : 0
+        var leading: RowNode?
+        if let logo = row.logo {
+            // McpProviderLogo, compact: a 32pt tile, the logo filling it.
+            var inside: [RowNode] = []
+            if let url = logo.url {
+                inside.append(RowNode(width: 32, height: 32, content: .image(src: url, radius: logo.radius)))
+            } else if let letter = logo.letter {
+                let text = cardTextNode(letter, width: 30, stretch: false)
+                text.x = (32 - text.width) / 2
+                text.y = (32 - text.height) / 2
+                inside.append(text)
+            }
+            leading = RowNode(
+                width: 32,
+                height: 32,
+                content: .box(fill: cardColor(logo.background), radius: logo.radius, border: cardColor(logo.border), borderWidth: 1, clips: true),
+                children: inside
+            )
+        } else if let mark = row.mark {
+            leading = markNode(mark)
+        }
+        var trailing: RowNode?
+        if let mark = row.mark, row.logo != nil {
+            trailing = markNode(mark)
+        } else if let pill = row.pill {
+            // ConnectPill: 5pt above and below its label, 12pt beside it.
+            let text = cardTextNode(pill.text, width: width, stretch: false)
+            text.x = 12
+            text.y = 5
+            trailing = RowNode(
+                width: text.width + 24,
+                height: text.height + 10,
+                content: .box(fill: cardColor(pill.background), radius: (text.height + 10) / 2),
+                children: [text]
+            )
+        } else if let chevron = row.chevron {
+            trailing = RowNode(width: 16, height: 16, content: .icon(.named("ChevronRight"), cardColor(chevron)))
+        }
+        let leadingWidth = leading.map { $0.width + gap } ?? 0
+        let trailingWidth = trailing.map { $0.width + gap } ?? 0
+        let textWidth = max(0, width - paddingX * 2 - leadingWidth - trailingWidth)
+        let label = cardTextNode(row.label, width: textWidth, stretch: true)
+        var text = label
+        if let subtitle = row.subtitle {
+            // With a subtitle, the label and subtitle sit in a column.
+            let line = cardTextNode(subtitle, width: textWidth, stretch: true)
+            line.y = label.height
+            text = RowNode(width: textWidth, height: label.height + line.height, children: [label, line])
+        }
+        let contentHeight = max(leading?.height ?? 0, text.height, trailing?.height ?? 0)
+        let height = max(row.minHeight, row.paddingY * 2 + contentHeight + divider)
+        let content = height - row.paddingY * 2 - divider
+        var x = paddingX
+        var children: [RowNode] = []
+        if let divider = row.divider {
+            children.append(RowNode(y: height - 1, width: width, height: 1, content: .box(fill: cardColor(divider), radius: 0)))
+        }
+        for part in [leading, text, trailing].compactMap({ $0 }) {
+            part.x = x
+            part.y = row.paddingY + (content - part.height) / 2
+            x += part.width + gap
+            children.append(part)
+        }
+        let frame = RowNode(width: width, height: height, content: .box(fill: cardColor(row.background), radius: 0), children: children)
+        return RowNode(
+            width: width,
+            height: height,
+            content: .tap("\(cardIndex):\(row.tap)", opacity: row.opacity),
+            children: [frame]
+        )
+    }
+
+    /// A2UIChoiceIndicator: a 20pt circle or rounded square, ticked when on.
+    private func markNode(_ mark: MessageRow.ChoiceOption.Mark) -> RowNode {
+        var check: [RowNode] = []
+        if mark.selected {
+            check.append(RowNode(x: 4, y: 4, width: 12, height: 12, content: .icon(.named("Checkmark"), cardColor(mark.check))))
+        }
+        return RowNode(
+            width: 20,
+            height: 20,
+            content: .box(fill: cardColor(mark.fill), radius: mark.radius, border: cardColor(mark.border), borderWidth: 1.5),
+            children: check
         )
     }
 
@@ -2366,9 +2777,12 @@ final class MessageRowView: UIView {
                 context.fillPath()
             }
             if let border, borderWidth > 0 {
-                let inset = frame.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
-                context.addPath(circularRoundedRect(inset, radius: max(0, radius - borderWidth / 2)))
-                context.setLineWidth(borderWidth)
+                // A border is a whole number of pixels: 1.5pt is 5px at 3x.
+                let scale = UIScreen.main.scale
+                let width = (borderWidth * scale).rounded() / scale
+                let inset = frame.insetBy(dx: width / 2, dy: width / 2)
+                context.addPath(circularRoundedRect(inset, radius: max(0, radius - width / 2)))
+                context.setLineWidth(width)
                 context.setStrokeColor(border.cgColor)
                 context.strokePath()
             }
@@ -2390,6 +2804,13 @@ final class MessageRowView: UIView {
         case let .topBorder(color):
             context.setFillColor(color.cgColor)
             context.fill(CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 1))
+        case let .sigil(svg):
+            guard let image = MessageRowView.sigil(svg) else { break }
+            let scale = UIScreen.main.scale
+            image.draw(at: CGPoint(
+                x: frame.minX + PixelGrid.round((frame.width - image.size.width) / 2, scale: scale, text: false),
+                y: frame.minY + PixelGrid.round((frame.height - image.size.height) / 2, scale: scale, text: false)
+            ))
         case let .candles(rects, color):
             context.setFillColor(color.cgColor)
             for rect in rects {
@@ -2400,6 +2821,16 @@ final class MessageRowView: UIView {
         case let .icon(icon, color):
             icon.draw(in: frame, color: color, context: context)
         }
+    }
+
+    private static var sigils: [String: UIImage] = [:]
+
+    /// A sigil SVG rendered once, for the avatars cards draw themselves.
+    static func sigil(_ svg: String) -> UIImage? {
+        if let image = sigils[svg] { return image }
+        let image = SigilSVG.render(svg, scale: UIScreen.main.scale)
+        sigils[svg] = image
+        return image
     }
 
     private func drawAvatar(_ look: MessageAvatarStore.Look, in frame: CGRect, radius: CGFloat, context: CGContext) {

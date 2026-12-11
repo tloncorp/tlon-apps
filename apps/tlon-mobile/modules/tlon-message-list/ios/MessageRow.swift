@@ -160,8 +160,104 @@ struct MessageRow: Decodable {
         let height: CGFloat?
         let fill: String?
         let alignSelf: String?
+        // Choices.
+        let grouped: Bool?
+        let options: [ChoiceOption]?
+        /// A questionnaire's submit button.
+        let submit: CardNode?
+        // Service menus.
+        let rows: [MenuRow]?
+        let buttons: [CardNode]?
+        let minHeight: CGFloat?
+        /// The press a button makes, when not "button:<id>".
+        let tap: String?
+        // List items.
+        let subtitle: CardText?
+        let iconBackground: String?
+        let inset: CGFloat?
+        let first: Bool?
+        // Person and group rows.
+        let avatar: CardAvatar?
+        let name: CardText?
+        let handle: CardText?
+        let compact: Bool?
         // Parts not drawn natively yet.
         let label: String?
+    }
+
+    /// NativeChoiceOption.
+    struct ChoiceOption: Decodable {
+        struct Icon: Decodable {
+            let name: String
+            let color: String
+            let background: String
+        }
+
+        struct Border: Decodable {
+            let color: String
+            let width: CGFloat
+        }
+
+        struct Mark: Decodable {
+            let selected: Bool
+            let fill: String
+            let border: String
+            let check: String
+            let radius: CGFloat
+        }
+
+        let id: String
+        let tap: String
+        let label: CardText
+        let description: CardText?
+        let icon: Icon?
+        let cardBorder: Border?
+        let background: String
+        let mark: Mark?
+        let plus: String?
+        let check: String?
+        let divider: Bool
+        let opacity: CGFloat
+        let disabled: Bool
+    }
+
+    /// NativeMenuRow.
+    struct MenuRow: Decodable {
+        struct Logo: Decodable {
+            let url: String?
+            let letter: CardText?
+            let background: String
+            let border: String
+            let radius: CGFloat
+        }
+
+        struct Pill: Decodable {
+            let text: CardText
+            let background: String
+        }
+
+        let tap: String
+        let minHeight: CGFloat
+        let paddingY: CGFloat
+        let background: String
+        let divider: String?
+        let opacity: CGFloat
+        let logo: Logo?
+        let label: CardText
+        let subtitle: CardText?
+        let mark: ChoiceOption.Mark?
+        let pill: Pill?
+        let chevron: String?
+    }
+
+    /// NativeCardAvatar.
+    struct CardAvatar: Decodable {
+        let size: CGFloat
+        let radius: CGFloat
+        let background: String
+        let image: String?
+        let sigil: String?
+        let letter: CardText?
     }
 
     struct ReferenceHeader: Decodable {

@@ -13,6 +13,7 @@ const output = join(here, '../ios/MessageIconShapes.swift');
 // The icons bot cards can name (a2ui.ts textIconSchema and choiceIconSchema),
 // and those card parts draw themselves.
 const ICONS = [
+  'Add',
   'AddPerson',
   'Channel',
   'ChannelGalleries',
@@ -47,14 +48,18 @@ function paint(tag) {
 
 function shapes(svg) {
   // Clip paths and masks only cut away nothing these icons draw.
-  const body = svg.replace(/<defs>[\s\S]*?<\/defs>/g, '').replace(/<mask[\s\S]*?<\/mask>/g, '');
+  const body = svg
+    .replace(/<defs>[\s\S]*?<\/defs>/g, '')
+    .replace(/<mask[\s\S]*?<\/mask>/g, '');
   const result = [];
   for (const tag of body.match(/<(path|circle|rect|line)\b[^>]*>/g) ?? []) {
     const style = `MessageIconPaint(${paint(tag)})`;
     if (tag.startsWith('<path')) {
       result.push(`.path("${attr(tag, 'd')}", ${style})`);
     } else if (tag.startsWith('<circle')) {
-      result.push(`.circle(cx: ${num(tag, 'cx')}, cy: ${num(tag, 'cy')}, r: ${num(tag, 'r')}, ${style})`);
+      result.push(
+        `.circle(cx: ${num(tag, 'cx')}, cy: ${num(tag, 'cy')}, r: ${num(tag, 'r')}, ${style})`
+      );
     } else if (tag.startsWith('<rect')) {
       result.push(
         `.rect(x: ${num(tag, 'x')}, y: ${num(tag, 'y')}, width: ${num(tag, 'width')}, height: ${num(tag, 'height')}, radius: ${num(tag, 'rx')}, ${style})`
@@ -70,8 +75,12 @@ function shapes(svg) {
 
 const entries = ICONS.map((name) => {
   const svg = readFileSync(join(iconsDir, `${name}.svg`), 'utf8');
-  const viewBox = attr(svg.match(/<svg[^>]*>/)[0], 'viewBox').split(/\s+/).map(Number);
-  const list = shapes(svg).map((shape) => `            ${shape},`).join('\n');
+  const viewBox = attr(svg.match(/<svg[^>]*>/)[0], 'viewBox')
+    .split(/\s+/)
+    .map(Number);
+  const list = shapes(svg)
+    .map((shape) => `            ${shape},`)
+    .join('\n');
   return `        "${name}": MessageIconDrawing(size: ${viewBox[2]}, shapes: [\n${list}\n        ]),`;
 });
 

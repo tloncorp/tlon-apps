@@ -127,6 +127,8 @@ final class MessageListCell: UICollectionViewCell {
     /// Each image's clip, from the frame it sits in.
     private var imageClipViews: [UIView] = []
     private var imageItems: [RowDrawItem] = []
+    /// Images redrawn at the size they are shown, by source and size.
+    private static let fittedImages = NSCache<NSString, UIImage>()
     /// Tables, scrolling sideways, each drawn in a row view of its own.
     private var scrollViews: [(scroll: UIScrollView, content: MessageRowView)] = []
     private weak var images: MessageImageStore?
@@ -249,6 +251,29 @@ final class MessageListCell: UICollectionViewCell {
         updateImageLayers()
     }
 
+    /// An image larger than it is shown, redrawn at that size first, as
+    /// expo-image does (ImageUtils' idealSize and resize), so the two scale it
+    /// the same way rather than leaving it to the layer's filter.
+    private func fitted(_ image: UIImage, src: String, in container: CGSize, cover: Bool) -> UIImage {
+        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        guard pixels.width > 0, pixels.height > 0, container.width > 0, container.height > 0 else { return image }
+        let widthRatio = container.width / pixels.width
+        let heightRatio = container.height / pixels.height
+        let ratio = cover ? max(widthRatio, heightRatio) : min(widthRatio, heightRatio)
+        let ideal = CGSize(width: (pixels.width * ratio).rounded(.up), height: (pixels.height * ratio).rounded(.up))
+        let scale = window?.screen.scale ?? UIScreen.main.scale
+        guard pixels.width > ideal.width * scale, pixels.height > ideal.height * scale else { return image }
+        let key = "\(src)|\(ideal.width)x\(ideal.height)" as NSString
+        if let cached = Self.fittedImages.object(forKey: key) { return cached }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        let resized = UIGraphicsImageRenderer(size: ideal, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: ideal))
+        }
+        Self.fittedImages.setObject(resized, forKey: key)
+        return resized
+    }
+
     private func updateImageLayers() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -262,6 +287,8 @@ final class MessageListCell: UICollectionViewCell {
             let item = imageItems[index]
             let layer = view.layer
             clip.isHidden = images?.hasFailed(src) == true
+            // Dimmed with the control it is in, as the drawn parts are.
+            clip.alpha = item.groupOpacity
             let clipRect = item.clip?.rect ?? item.frame
             clip.frame = clipRect
             clip.layer.cornerRadius = item.clip?.radius ?? 0
@@ -269,8 +296,9 @@ final class MessageListCell: UICollectionViewCell {
             layer.cornerRadius = min(radius, item.frame.width / 2, item.frame.height / 2)
             layer.contentsGravity = cover ? .resizeAspectFill : .resizeAspect
             if let image = images?.image(src) {
-                layer.contents = image.cgImage
-                layer.contentsScale = image.scale
+                let shown = fitted(image, src: src, in: item.frame.size, cover: cover)
+                layer.contents = shown.cgImage
+                layer.contentsScale = shown.scale
                 layer.backgroundColor = nil
             } else {
                 // Filled while it loads, so it reads as an image on its way.
