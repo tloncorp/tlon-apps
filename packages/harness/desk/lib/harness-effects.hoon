@@ -158,7 +158,7 @@
   =/  missing  (cat 3 'error: no such skill: ' u.name)
   ?.  guide  missing
   =/  file=(unit path)
-    ?:  &((browser-granted:ht tools) (~(has by browser-skills:ht) u.name))
+    ?:  (~(has by (granted-browser-skills:ht tools)) u.name)
       `/skills/[`@ta`u.name]/txt
     (guide-file u.name)
   ?~  file  missing

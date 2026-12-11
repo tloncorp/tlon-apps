@@ -16,10 +16,14 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-7 with each settings record's zero
-::  data retention in its own field.
+::  The head's current saved shape: +head-8, whose every value it can hold.
 ++  populated
   ^-  current-state
+  [%9 +:head-8]
+::  The head's shape before a log could hold a context reset: +head-7 with
+::  each settings record's zero data retention in its own field.
+++  head-8
+  ^-  state-8
   (own-zdr-saved head-7)
 ::  The head's shape before zero data retention left the model settings: a
 ::  configured managed preset and populated owner proactivity.
@@ -182,8 +186,19 @@
   ==
 ::  The Tlon hand's current saved shape, populated as above. The hand is
 ::  disabled, so its reload starts no subscriptions.
+++  populated-10
+  ^-  state-10:t
+  =/  p  populated-9
+  =*  saved  policy.p
+  =/  =policy:t
+    :*  enabled.saved  owner.saved  trusted.saved  response.saved  allowed.saved
+        channels.saved  dm-grants.saved  channel-grants.saved
+        |  (my ~[[[%chat ~bus %general] |]])
+    ==
+  [%10 +:p(policy policy)]
+::  The hand's last shape before the owner-listen setting.
 ++  populated-9
-  ^-  state-9:t
+  ^-  state-9:mt
   =/  p  populated-8
   [%9 (my ~[[[%dm ~bus ~] [~2026.10.2 ~2026.10.3]]]) +.p]
 ::  The hand's last shape before per-conversation held cursors.
@@ -355,8 +370,8 @@
   ==
 ::  A disabled hand that has not chosen its owner yet.
 ++  unowned
-  ^-  state-9:t
-  =/  s  *state-9:t
+  ^-  state-10:t
+  =/  s  *state-10:t
   s(enabled.policy |)
 ::  A saved %acp connection with a message queued in each direction.
 +$  acp-state  [%0 connections=(map connection-id:v1:ac connection:v1:ac)]
@@ -527,7 +542,8 @@
       (expect-eq !>(~) !>((unexplained (defaults !>(populated) *current-state))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-8) *state-8:mt))))
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated-9) *state-9:t))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-9) *state-9:mt))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-10) *state-10:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
 ++  test-current-state-reload-keeps-every-field
@@ -536,6 +552,23 @@
       (expect-reload !>(populated) expected-current)
       (expect-eq !>(system.defaults.loaded) !>((compose-prompts:policy prompts.loaded)))
   ==
+++  test-state-8-upgrade-changes-only-the-tag-and-keeps-every-field
+  (expect-reload !>(head-8) expected-current)
+::  A reset in a session log, a memory cursor, a memory job and a corpus
+::  scope's events comes back from a reload where it was saved.
+++  test-a-saved-context-reset-survives-a-reload
+  =/  reset  |=(log=(list event:h) `(list event:h)`[[%context-reset ~] log])
+  =/  with
+    |=  e=current-state
+    ^-  current-state
+    =.  sessions.e  (~(run by sessions.e) |=(s=session:h s(log (reset log.s))))
+    =.  cursors.knowledge.e  (~(run by cursors.knowledge.e) reset)
+    =.  jobs.knowledge.e
+      (~(run by jobs.knowledge.e) |=(j=job:memory j(log (reset log.j))))
+    =.  scopes.corpus.e
+      (~(run by scopes.corpus.e) |=(c=conversation:cp c(seen (reset seen.c))))
+    e
+  (expect-reload !>((with populated)) (with expected-current))
 ++  test-load-reindexes-saved-compound-memories
   =/  p  populated
   =/  old-record=record:memory
@@ -588,7 +621,7 @@
   =/  model=model-settings:h
     [~ 'https://openrouter.ai/api/v1/chat/completions' 'model' ~ 1.000]
   ;:  weld
-      (expect-eq !>(%8) !>(-.loaded))
+      (expect-eq !>(%9) !>(-.loaded))
       (expect-eq !>(basic-preset.saved) !>(basic-preset.loaded))
       (expect-eq !>((own `model &)) !>(log:(~(got by sessions.loaded) 'on')))
       (expect-eq !>((own `model |)) !>(log:(~(got by sessions.loaded) 'off')))
@@ -1075,21 +1108,21 @@
 ::  record with model settings keeps their value, one without is off.
 ++  own-zdr-settings
   |=  old=session-config:h:v2:hv
-  ^-  session-config:h
-  =/  model  (bind model.old |=(m=model-settings:h:v2:hv `model-settings:h`+.m))
+  ^-  session-config:h:v7:hv
+  =/  model  (bind model.old |=(m=model-settings:h:v2:hv `model-settings:h:v7:hv`+.m))
   [model ?~(model.old | zdr.u.model.old) system.old tools.old]
 ++  own-zdr-event
   |=  e=event:h:v3:hv
-  ^-  event:h
+  ^-  event:h:v7:hv
   ?:  ?=(%config-replaced -.e)  e(config (own-zdr-settings config.e))
   e
 ++  own-zdr-job
   |=  job=job:memory:v3:hv
-  ^-  job:memory
+  ^-  job:memory:v7:hv
   job(log (turn log.job own-zdr-event), stop (turn stop.job own-zdr-event))
 ++  own-zdr-conversation
   |=  c=conversation:corpus:v4:hv
-  ^-  conversation:cp
+  ^-  conversation:corpus:v7:hv
   =/  v  view.c
   %=  c
     seen  (turn seen.c own-zdr-event)
@@ -1101,20 +1134,20 @@
           wait.v  total.v  err.v  cancelled.v  origin.v  compaction.v
           compact-usage.v  compact-attempts.v  memory.v  revision.v
           positions.v  lcm.v  lcm-plan.v
-          (bind turn.v |=(m=model-settings:h:v2:hv [zdr.m `model-settings:h`+.m]))
+          (bind turn.v |=(m=model-settings:h:v2:hv [zdr.m `model-settings:h:v7:hv`+.m]))
           prompt-pinned.v  prompt-suffix.v
       ==
   ==
 ++  own-zdr-corpus
   |=  old=state:corpus:v4:hv
-  ^-  state:cp
+  ^-  state:corpus:v7:hv
   old(scopes (~(run by scopes.old) own-zdr-conversation))
 ++  own-zdr-saved
   |=  old=state-7
-  ^-  current-state
+  ^-  state-8
   =/  k  knowledge.old
   =/  dreaming  dreaming.maintenance.k
-  =/  knowledge=state:memory
+  =/  knowledge=state:memory:v7:hv
     %=  k
       maintenance
         :-  dreaming(buffered (~(run by buffered.dreaming) own-zdr-job))
@@ -1128,7 +1161,7 @@
     -  %8
     jobs.runners  (~(run by jobs.runners.old) |=(=job:runner (dispatched-from job routed)))
     sessions
-      (~(run by sessions.old) |=(s=session:h:v3:hv `session:h`s(log (turn log.s own-zdr-event))))
+      (~(run by sessions.old) |=(s=session:h:v3:hv `session:h:v7:hv`s(log (turn log.s own-zdr-event))))
     knowledge  knowledge
     corpus  (own-zdr-corpus corpus.old)
   ==

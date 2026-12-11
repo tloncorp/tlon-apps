@@ -425,12 +425,20 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     priority: 3,
   },
   {
+    command: '/models',
+    title: 'Models',
+    subtitle: "List connected providers or a provider's models",
+    icon: 'Settings',
+    keywords: ['model', 'provider', 'list', 'catalog'],
+    priority: 4,
+  },
+  {
     command: '/context',
     title: 'Context',
     subtitle: 'Inspect context budgets and checkpoint usage',
     icon: 'Info',
     keywords: ['context', 'budget', 'tokens', 'checkpoint'],
-    priority: 4,
+    priority: 5,
   },
   {
     command: '/compact',
@@ -438,7 +446,15 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Summarize older exchanges using the current provider',
     icon: 'Command',
     keywords: ['compress', 'summarize', 'context'],
-    priority: 5,
+    priority: 6,
+  },
+  {
+    command: '/new',
+    title: 'New session',
+    subtitle: 'Start a fresh session; settings and history are kept',
+    icon: 'Add',
+    keywords: ['reset', 'fresh', 'session'],
+    priority: 7,
   },
   {
     command: '/memory',
@@ -446,7 +462,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Inspect or control shared memory',
     icon: 'Info',
     keywords: ['memory', 'memories', 'search'],
-    priority: 6,
+    priority: 8,
   },
   {
     command: '/remember',
@@ -454,7 +470,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Save or replace a shared memory',
     icon: 'Add',
     keywords: ['memory', 'save', 'note'],
-    priority: 7,
+    priority: 9,
   },
   {
     command: '/forget',
@@ -462,7 +478,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Forget a memory without erasing source history',
     icon: 'Close',
     keywords: ['memory', 'delete', 'remove'],
-    priority: 8,
+    priority: 10,
   },
   {
     command: '/work',
@@ -470,7 +486,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Read work or prepare a human-confirmed change',
     icon: 'Checkmark',
     keywords: ['action', 'confirm', 'reject', 'result'],
-    priority: 9,
+    priority: 11,
   },
   {
     command: '/stop',
@@ -478,15 +494,17 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Cancel current and queued work',
     icon: 'Stop',
     keywords: ['halt', 'cancel', 'interrupt'],
-    priority: 10,
+    priority: 12,
   },
 ];
 
-// The owner's approval commands, which Harness's Tlon hand handles in a DM
-// before a message reaches the runtime (`+read-order` in
+// The owner's commands that Harness's Tlon hand handles in a DM before a
+// message reaches the runtime (`+read-order` in
 // packages/harness/desk/lib/harness-tlon-approval.hoon). The runtime does not
 // advertise them, so they are not in its fixture or the drift contract.
-// Subtitles follow OpenClaw's entries for the same commands.
+// Subtitles follow OpenClaw's entries for the same commands, except
+// /owner-listen's: Harness's takes its channel as an argument and works only
+// in a DM with the bot.
 const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
   {
     command: '/pending',
@@ -494,7 +512,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'List pending approval requests',
     icon: 'Clock',
     keywords: ['approval', 'requests', 'owner'],
-    priority: 11,
+    priority: 13,
   },
   {
     command: '/allow',
@@ -502,7 +520,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Approve a pending request by id',
     icon: 'Checkmark',
     keywords: ['approve', 'approval', 'request'],
-    priority: 12,
+    priority: 14,
   },
   {
     command: '/reject',
@@ -510,7 +528,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Decline a pending request by id',
     icon: 'Close',
     keywords: ['deny', 'decline', 'approval', 'request'],
-    priority: 13,
+    priority: 15,
   },
   {
     command: '/ban',
@@ -518,7 +536,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Block a ship and deny its pending request',
     icon: 'EyeClosed',
     keywords: ['block', 'deny', 'ship', 'approval'],
-    priority: 14,
+    priority: 16,
   },
   {
     command: '/banned',
@@ -526,7 +544,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'List currently banned ships',
     icon: 'EyeClosed',
     keywords: ['blocked', 'ships', 'list'],
-    priority: 15,
+    priority: 17,
   },
   {
     command: '/unban',
@@ -534,7 +552,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Remove a ship from the ban list',
     icon: 'EyeOpen',
     keywords: ['unblock', 'ship', 'allow'],
-    priority: 16,
+    priority: 18,
   },
   {
     command: '/revoke',
@@ -542,7 +560,15 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: "Take back a ship's access in one place",
     icon: 'Close',
     keywords: ['remove', 'access', 'grant', 'ship'],
-    priority: 17,
+    priority: 19,
+  },
+  {
+    command: '/owner-listen',
+    title: 'Owner listen',
+    subtitle: 'Turn owner-listen on or off, in a DM with the bot',
+    icon: 'Command',
+    keywords: ['owner', 'listen', 'channel', 'mute'],
+    priority: 20,
   },
 ];
 

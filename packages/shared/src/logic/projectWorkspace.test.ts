@@ -7,9 +7,9 @@ import {
   getProjectAutoPins,
   getProjectBarChannels,
   getProjectNavSections,
+  getProjectUnreads,
   getProjectMainChat,
   getProjectPinnedChannels,
-  projectHasUnreads,
   withMainChat,
   withProjectPin,
   withProjectPinFirst,
@@ -119,17 +119,23 @@ describe('getProjectPinnedChannels', () => {
 });
 
 test('an unread on a channel off the bar still counts', () => {
-  const unread = (one: db.Channel) =>
-    ({ ...one, unread: { count: 2 } }) as db.Channel;
+  const unread = (one: db.Channel, notify = false) =>
+    ({ ...one, unread: { count: 2, notify } }) as db.Channel;
   const fourth = channel('chat/~zod/fourth');
   const shown = [talk.id, notes.id, photos.id];
 
   expect(
-    projectHasUnreads({ channels: [main, unread(talk), fourth] }, shown)
-  ).toBe(false);
+    getProjectUnreads({ channels: [main, unread(talk), fourth] }, shown)
+  ).toBe(null);
   expect(
-    projectHasUnreads({ channels: [main, talk, unread(fourth)] }, shown)
-  ).toBe(true);
+    getProjectUnreads({ channels: [main, talk, unread(fourth)] }, shown)
+  ).toBe('quiet');
+  expect(
+    getProjectUnreads(
+      { channels: [main, unread(main), unread(fourth, true)] },
+      shown
+    )
+  ).toBe('notify');
 });
 
 test('the bar holds at most eight picked channels', () => {

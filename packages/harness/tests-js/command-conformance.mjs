@@ -52,15 +52,26 @@ try {
   // (packages/shared/src/domain/runtimeCommandContract.test.ts).
   const fixture = JSON.parse(readFileSync(new URL('../fixtures/commands.json', import.meta.url), 'utf8'))
   assert.deepEqual(ad.params.update.availableCommands.map((c) => c.name), fixture.map((token) => token.slice(1)))
+  assert.ok(ad.params.update.availableCommands.some((c) => c.name === 'models'), '/models is advertised')
+  // The fixture provider is a custom URL; /model list answers as /models and
+  // keeps the model.
+  const providers = /^custom \(current, its models cannot be listed\)\n/
+  const unchecked = (model) => new RegExp(`^Model set to: custom / ${model}\nThe model name was not checked: custom models cannot be listed here\\.$`)
+  assert.equal((await prompt(sid, '/model list')).stopReason, 'end_turn')
+  assert.match((await snapshot(sid)).entries.at(-1).body, providers)
+  assert.equal((await client.call('harness/session/config', { sessionId: sid })).model, 'fixture-model')
   for (const [text, reply] of [
-    ['/help', /\/model default/], ['/status', /Tool grants: [1-9]\d* \(owner turn: saved grants do not limit it\)\nRecorded tokens: 0 input, 0 output/],
-    ['/model', /fixture-model/], ['/model vendor\/other', /Model set to:.*vendor\/other/],
+    ['/help', /\/model default/], ['/help', /\/models/], ['/models', providers],
+    ['/models openai', /^openai is not connected\. Send \/models to see the connected providers\.$/],
+    ['/status', /Tool grants: [1-9]\d* \(owner turn: saved grants do not limit it\)\nRecorded tokens: 0 input, 0 output/],
+    ['/model', /fixture-model/], ['/model vendor/other', unchecked('vendor/other')],
     ['/context', /Context estimate: [\d.]+ tokens/], ['/compact later', /Usage: \/compact/],
     [`/memory ${tag}-project`, /No matching shared memories/], [`/remember ${tag}-project Keep it small.`, /Memory saved/],
     [`/remember ${tag}-project Keep it modular.`, /Memory saved/], [`/memory ${tag}-project`, /project: Keep it modular\./],
     ['/remember ../other bad', /Memory names/], [`/forget ${tag}-project extra`, /Usage:/],
     [`/forget ${tag}-project`, /Memory forgotten/], [`/memory ${tag}-project`, /No matching shared memories/],
-    ['/model two names', /Usage:/], ['/unknown', /Unknown command/], ['/stop', /Stopped/],
+    ['/model two names', /Usage:/], ['/unknown', /Unknown command/],
+    ['/new extra', /^Usage: \/new$/], ['/new', /^New session started\.$/], ['/stop', /Stopped/],
   ]) {
     assert.equal((await prompt(sid, text)).stopReason, 'end_turn')
     assert.match((await snapshot(sid)).entries.at(-1).body, reply)
@@ -146,6 +157,16 @@ try {
   const help = await observe('help', '/help')
   let pubs = await hand.outbox()
   assert.match(pubs.find((p) => p.inputId === help.inputId).text, /\/status/)
+  const listed = await observe('models', '/models')
+  assert.match((await hand.outbox()).find((p) => p.inputId === listed.inputId).text, providers)
+  // A custom endpoint has no catalog to check a name against, so a hand's
+  // /model is set at once and says so.
+  const chosen = await observe('model', '/model hand-model')
+  assert.match((await hand.outbox()).find((p) => p.inputId === chosen.inputId).text, unchecked('hand-model'))
+  // Event ids under models/ are Harness's own; a hand cannot use them.
+  const reserved = /models\/ event prefix is reserved/
+  await assert.rejects(observe('models/forged', 'Hello'), reserved)
+  await assert.rejects(hand.action('notify', { binding, event: 'models/forged-notice', actor: 'alice', text: 'Hello' }), reserved)
   const note = await observe('note', `/remember ${tag}-hand Shared hand note.`)
   assert.match((await hand.outbox()).find((p) => p.inputId === note.inputId).text, /Memory saved/)
   await prompt(sid, `/memory ${tag}-hand`)
@@ -177,7 +198,7 @@ try {
   await sleep(500)
   assert.deepEqual(await snapshot(handSid), finished, 'late provider output is fenced')
   const events = await fetch(`${base}/~/scry/harness/events/${handSid}.json`, { headers: { cookie } }).then((r) => r.json())
-  assert.equal(events.filter((e) => e.type === 'command-completed').length, 4)
+  assert.equal(events.filter((e) => e.type === 'command-completed').length, 6)
   assert.equal(events.filter((e) => e.type === 'memory-set').length, 1)
   assert.equal(events.filter((e) => e.type === 'llm-requested').length, 2)
   console.log(JSON.stringify({ ok: true, stopMs, checks: ['ACP discovery', 'native + ACP commands',

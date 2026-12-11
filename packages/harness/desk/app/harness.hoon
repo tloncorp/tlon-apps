@@ -395,6 +395,11 @@
           %harness-hand
         ?>  =(src.bowl our.bowl)
         =/  request  !<(request:hh vase)
+        ?:  (reserved:hd act.request)
+          :_  this
+          :~  :*  %give  %fact  ~[/hands/[id.request]]  %noun
+                  !>(`(each json @t)`[%| models-reserved:hc])
+          ==  ==
         =/  handled  (hand-call:hc act.request)
         :_  this(state new.handled)
         %+  snoc  cards.handled
@@ -896,6 +901,11 @@
         =^  cards  state  (handle-model-response:hc req client-response.sign)
         [cards this]
       ::
+          ?([%models %list @ @ @ @ @ ~] [%models %check @ @ @ @ ~])
+        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
+        =^  cards  state  (models-response:hc t.wire client-response.sign)
+        [cards this]
+      ::
           [%model-context @ @ ~]
         ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
         =^  cards  state
@@ -1109,7 +1119,11 @@
   =/  source  (~(get by sessions) sid.job)
   ?~  source  |
   =/  cfg  config:(replay log.u.source)
-  =/  live  (granted-tools-as sid.job tools.cfg `actor.job |)
+  =/  live
+    %:  granted-tools-as
+      sid.job  tools.cfg  `actor.job  |
+      ?:(=('tlon' hand.job) `[binding.job destination.job actor.job] ~)
+    ==
   ::  Saved grants must remain available, except %cron, which a scheduled
   ::  run cannot hold, and the retired %code, which a conversation's saved
   ::  config can still list. Newly available tools do not widen a schedule's
@@ -1201,7 +1215,11 @@
     [[%| 'Scheduled and delegated work cannot create schedules'] ~ state]
   =/  source-view=view:h  (replay log.session)
   =/  config=session-config:h  own.source-view
-  =/  grants  (execution-tools-as sid.u.source tools.config `actor.action)
+  =/  grants
+    %:  granted-tools-as
+      sid.u.source  tools.config  `actor.action  &
+      ?:(=('tlon' hand.u.source) `[binding.action address.u.source actor.action] ~)
+    ==
   =/  parsed  (mule |.((create:schedule-lib action u.source grants now.bowl)))
   ?.  ?=(%& -.parsed)
     :*  :*  %|
@@ -1220,6 +1238,8 @@
   ::  from its source. Literal reminders have no model tools.
   =.  schedules  (~(put by schedules) id.action job)
   =.  tools.config  ?:(=(%reminder kind.job) ~ (scheduled-tools:ht grants))
+  =?  tools.config  &(=(%prompt kind.job) (mcp-granted:ht 'kernel-browser' grants))
+    (snoc tools.config [%mcp 'kernel-browser'])
   ::  The run follows its source's zero data retention through +source-zdr,
   ::  so it is not copied.
   =.  zdr.config  |
@@ -1304,7 +1324,7 @@
     ==
   ::  Reserve a fresh publication identity, but resume the existing request
   ::  history instead of admitting the prompt again or replaying tools.
-  =/  event  (cat 3 'retry-' (scot %uv input.action))
+  =/  event  (retry-event:schedule-lib input.action)
   =/  input  (input-id:hd run-sid.job event)
   =/  prior  (~(got by observations.hands) input.action)
   =/  admitted
@@ -2014,14 +2034,19 @@
   ?.  ?&  ?=(%hand -.source)
           =('tlon' hand.source)
           (live-hand-input sid source)
-          .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)
       ==
     |
+  (browser-owner-matches sid [binding.source address.source actor.source])
+::
+++  browser-owner-matches
+  |=  [sid=session-id:h identity=[binding=@t address=@t actor=@t]]
+  ^-  ?
+  ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)  |
   =/  owner
     .^  (unit [binding=@t address=@t actor=@t])  %gx
       /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/browser-owner/[sid]/noun
     ==
-  =(`[binding.source address.source actor.source] owner)
+  =(`identity owner)
 ::
 ++  work-authority
   |=  [sid=session-id:h input=admitted-input:h]
@@ -2049,7 +2074,7 @@
   ?:  ?=(%hand -.source)
     ?:  owner  `[& [u.scope actor.source] u.scope]
     =/  granted  tools.config:(replay log.u.session)
-    ?.  (tool-granted:ht 'workspace' (granted-tools-as sid granted (session-speaker sid) |))  ~
+    ?.  (tool-granted:ht 'workspace' (granted-tools-as sid granted (session-speaker sid) | ~))  ~
     (workspace-authority sid)
   ?:  owner  `[& [u.scope (scot %p our.bowl)] u.scope]
   ~
@@ -3856,6 +3881,9 @@
           cards
         (acp-error-card:wire-codec connection.u.pending request-id.u.pending '-32603' message)
     ==
+  ?:  ?=(?([%models %list @ @ @ @ @ ~] [%models %check @ @ @ @ ~]) wire)
+    =^  delivered  state  (deliver-models t.wire [%| message])
+    $(failed t.failed, cards (weld cards delivered))
   ?.  ?=([%llm @ @ @ ~] wire)  $(failed t.failed)
   =/  sid=session-id:h  i.t.wire
   =/  request-id  (slav %ud i.t.t.wire)
@@ -4098,6 +4126,7 @@
   =/  parsed  (mule |.((json-action:hd u.params)))
   ?.  ?=(%& -.parsed)
     (acp-fail rpc '-32602' 'Invalid hand action')
+  ?:  (reserved:hd p.parsed)  (acp-fail rpc '-32602' models-reserved)
   =/  out  (hand-call p.parsed)
   =/  response=card
     ?:  ?=(%& -.result.out)  (acp-result-card:wire-codec connection request-id p.result.out)
@@ -4868,7 +4897,7 @@
   =.  next-model-request  +(next-model-request)
   =.  model-requests
     (~(put by model-requests) request [connection request-id])
-  [~[(model-list-card request credential u.url)] state]
+  [~[(model-list-card /models/(scot %ud request) credential u.url)] state]
 ::
 ++  acp-session-rename
   |=  rpc=acp-request
@@ -5054,7 +5083,8 @@
     ==
   (admit sid u.current event)
 ::  Shared human ingress. Commands produce an ordinary terminal assistant
-::  item and their own audit event. /compact alone admits a summary request.
+::  item and their own audit event. /compact alone admits a summary request,
+::  and /new alone records an event before its input.
 ::  A Tlon input's reference is read here, once, so the reference its turn
 ::  carries holds nothing posted or edited after its admission.
 ++  admit
@@ -5065,6 +5095,9 @@
   =.  browser-images  (~(del by browser-images) sid)
   =.  references  (~(del by references) sid)
   =.  unseen  (~(del by unseen) sid)
+  =/  source  source.input.event
+  ?:  &(?=(%hand -.source) (models-event:hd event.source))
+    (admit-models sid session event)
   =?  messages.counts.proactivity  (owner-private sid input.event)
     +(messages.counts.proactivity)
   =/  parsed-command  (parse:command body.item.input.event)
@@ -5075,6 +5108,45 @@
     =/  refusal=event:h
       [%command-completed id.input.event name.u.parsed-command refused:command]
     =^  recorded  session  (record-all sid session ~[event refusal])
+    =^  driven  state  (drive-put sid session)
+    [(weld recorded driven) state]
+  ::  A hand can take a later reply, so its /models <provider> and its
+  ::  /model <id> wait for the provider's catalog.
+  =/  catalog=(unit [check=? request=catalog-request:command])
+    ?.  &(?=(^ parsed-command) ?=(%hand -.source))  ~
+    ?:  =('models' name.u.parsed-command)
+      =/  request
+        %:  models-request:command
+          arg.u.parsed-command
+          (replay log.session)
+          defaults
+          (source-zdr sid log.session)
+          credential-saved
+        ==
+      ?.(?=(%& -.request) ~ `[| p.request])
+    ?.  (choosing:command u.parsed-command)  ~
+    =/  change
+      %:  change-model:command
+        arg.u.parsed-command
+        (replay log.session)
+        defaults
+        (source-zdr sid log.session)
+        credential-saved
+      ==
+    ?.  ?=(%& -.change)  ~
+    =/  credential  (catalog-for:command p.change credential-saved)
+    ?.  ?=(%& -.credential)  ~
+    `[& provider.p.change 1 p.credential]
+  ?^  catalog  (models-fetch sid session id.input.event u.catalog)
+  ::  The reset is recorded ahead of the input, so the new context begins
+  ::  with this exchange and its reply stays the newest event.
+  ?:  =(`['new' ''] parsed-command)
+    =/  result  new-session:command
+    =/  events=(list event:h)
+      %+  weld  events.result
+      ^-  (list event:h)
+      ~[event [%command-completed id.input.event 'new' body.result]]
+    =^  recorded  session  (record-all sid session events)
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
   ?:  ?&  ?=(^ parsed-command)
@@ -5169,7 +5241,7 @@
         tools
         owner
         (source-zdr sid log.session)
-        |=(slot=@t !=('' (provider-key slot)))
+        credential-saved
       ==
     %+  snoc
       (weld events events.result)
@@ -5177,6 +5249,279 @@
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
+::  /models <provider>, or with .check /model <id>, from a hand. The input
+::  settles with nothing recorded or published, and the conversation is not
+::  held for the fetch: the reply, or the name's verdict, joins the hand's
+::  queue as its own input when the catalog returns. The wire carries the
+::  log's length, against which a later /stop is found.
+::
+++  models-fetch
+  |=  $:  sid=session-id:h  session=session:h  id=input-id:h
+          check=?  request=catalog-request:command
+      ==
+  ^-  (quip card _state)
+  =/  url  (need (endpoint:model-context credential.request))
+  =/  length  (scot %ud (lent log.session))
+  =/  =wire
+    ?:  check  /models/check/[sid]/(scot %uv id)/[provider.request]/[length]
+    :~  %models  %list  sid  (scot %uv id)  provider.request
+        (scot %ud page.request)  length
+    ==
+  =^  cards  state  (settle-silent sid)
+  [[(model-list-card wire credential.request url) cards] state]
+::
+++  models-response
+  |=  [=wire response=client-response:iris]
+  ^-  (quip card _state)
+  ?:  ?=(%progress -.response)  `state
+  (deliver-models wire (catalog-ids response))
+::
+++  catalog-ids
+  |=  response=client-response:iris
+  ^-  (each (list @t) @t)
+  ?:  ?=(%cancel -.response)  [%| 'the request was cancelled']
+  ?>  ?=(%finished -.response)
+  =/  status  status-code.response-header.response
+  ?.  &((gte status 200) (lth status 300))  [%| (cat 3 'HTTP ' (crip (a-co:co status)))]
+  =/  invalid  'the response was not a model catalog'
+  ?~  full-file.response  [%| invalid]
+  ?:  (gth p.data.u.full-file.response 16.777.216)  [%| 'the response was too large']
+  =/  body  (de:json:html q.data.u.full-file.response)
+  ?~  body  [%| invalid]
+  =/  parsed  (mole |.((parse-model-list:hp u.body)))
+  ?~  parsed  [%| invalid]
+  [%& (turn u.parsed |=(model=model-info:hp id.model))]
+::  Queue a catalog's reply, a /model name's verdict, or the catalog's
+::  failure as an input of the hand that heard the command, unless the
+::  command's record or conversation is gone or a /stop came after it.
+::
+++  deliver-models
+  |=  [=wire ids=(each (list @t) @t)]
+  ^-  (quip card _state)
+  ?>  ?=([?(%list %check) @ @ @ @ *] wire)
+  =/  check  ?=(%check i.wire)
+  =/  sid=session-id:h  i.t.wire
+  =/  id  (slav %uv i.t.t.wire)
+  =/  provider  i.t.t.t.wire
+  =/  length  (slav %ud (rear `path`wire))
+  =/  tell
+    |=  [name=@t data=(list [@t json])]
+    (tell:observe bowl sid %warn name [['provider' %s provider] data])
+  =/  observation  (~(get by observations.hands) id)
+  =/  session  (~(get by sessions) sid)
+  ?:  ?|  ?=(~ observation)
+          ?=(~ session)
+          (lth (lent log.u.session) length)
+      ==
+    [~[(tell 'harness.models.result-orphaned' ~)] state]
+  ?:  (models-stopped sid u.session length actor.u.observation)  `state
+  ::  A list page's text, or whether the catalog lists the model /model named.
+  =/  outcome=(each @t @t)
+    ?:  ?=(%| -.ids)  ids
+    ?.  check
+      =/  text
+        (models-reply:command provider (slav %ud i.t.t.t.t.wire) p.ids)
+      ::  The queue refuses empty and oversized text alike, so say which here.
+      ?:  (gth (met 3 text) 65.536)  [%| 'the list is too long to post; use pages']
+      [%& text]
+    =/  asked  model:(model-target:command arg:(need (parse:command text.u.observation)))
+    [%& ?:((lien p.ids |=(id=@t =(id asked))) 'listed' 'unlisted')]
+  =/  failed=(list card)
+    ?:  ?=(%& -.outcome)  ~
+    ~[(tell 'harness.models.catalog-failed' ~[['reason' %s p.outcome]])]
+  =/  config  (~(get by bindings.hands) binding.u.observation)
+  ?~  config  [(snoc failed (tell 'harness.models.result-orphaned' ~)) state]
+  ::  A paused schedule or a speaker no longer allowed refuses it, as meant.
+  ?.  &(enabled.u.config (actor-allowed:hd actors.u.config actor.u.observation))
+    [failed state]
+  ::  A verdict travels in the event id, with a failure's reason as the text.
+  =/  [slot=@t text=@t]
+    ?:  check
+      ?:(?=(%& -.outcome) [p.outcome p.outcome] ['unchecked' p.outcome])
+    :-  (crip (a-co:co (slav %ud i.t.t.t.t.wire)))
+    ?:(?=(%& -.outcome) p.outcome (models-failure:command provider p.outcome))
+  =/  event  (rap 3 models-prefix:hd (scot %uv id) '/' provider '/' slot ~)
+  =/  queued  (hand-call [%observe binding.u.observation event actor.u.observation text])
+  =.  state  new.queued
+  ?:  ?=(%& -.result.queued)  [(weld failed cards.queued) state]
+  :_  state
+  %+  snoc  (weld failed cards.queued)
+  (tell 'harness.models.result-refused' ~[['reason' %s p.result.queued]])
+::  Whether an eligible /stop came after the command: recorded in the log
+::  since it was admitted, or still waiting in the queue, which runs first
+::  in, first out per session among enabled bindings.
+::
+++  models-stopped
+  |=  [sid=session-id:h session=session:h length=@ud asker=@t]
+  ^-  ?
+  =/  newer  (scag (sub (lent log.session) length) log.session)
+  ?:  %+  lien  newer
+      |=  =event:h
+      ?.  ?=(%input-received -.event)  |
+      ?.  ?=(%user -.item.input.event)  |
+      ?.  (stopping:command body.item.input.event)  |
+      =/  source  source.input.event
+      ?+  -.source  |
+        ?(%acp %poke)  &
+        %hand  (stop-eligible hand.source actor.source asker)
+      ==
+    &
+  %+  lien  queue.hands
+  |=  queued=input-id:h
+  =/  observation  (~(get by observations.hands) queued)
+  ?~  observation  |
+  =/  config  (~(get by bindings.hands) binding.u.observation)
+  ?~  config  |
+  ?&  enabled.u.config
+      =(sid sid.u.config)
+      (stopping:command text.u.observation)
+      (stop-eligible hand.u.config actor.u.observation asker)
+  ==
+::  The owner's /stop on the Tlon hand; on another hand, the asker's own.
+::
+++  stop-eligible
+  |=  [hand=@t speaker=@t asker=@t]
+  ^-  ?
+  ?.  =('tlon' hand)  =(speaker asker)
+  =/  ship  (slaw %p speaker)
+  &(?=(^ ship) (is-owner u.ship))
+::  A model list or a /model verdict leaving the hand's queue. A list is
+::  recorded as the /models exchange it answers, and a verdict as the /model
+::  exchange it decides, unless its speaker may no longer change the
+::  conversation: the fetch ran outside the ledger, so a change of owner or
+::  access during it would not have withheld it.
+::
+++  admit-models
+  |=  [sid=session-id:h session=session:h event=event:h]
+  ^-  (quip card _state)
+  ?>  ?=(%input-received -.event)
+  ?>  ?=(%hand -.source.input.event)
+  ?>  ?=(%user -.item.input.event)
+  ::  An entry whose event id does not parse as one Harness builds, such as
+  ::  one a hand queued before the prefix was reserved, is dropped like a list
+  ::  its speaker may not see.
+  =/  asked=(unit [id=input-id:h provider=@t slot=@t])
+    =/  parts=(unit (list @t))
+      %+  rush  (rsh [3 (met 3 models-prefix:hd)] event.source.input.event)
+      (more fas (cook crip (plus ;~(less fas prn))))
+    ?~  parts  ~
+    ?.  =(3 (lent u.parts))  ~
+    =/  id  (slaw %uv (snag 0 u.parts))
+    ?~  id  ~
+    =/  provider  (snag 1 u.parts)
+    ?.  (lien listable:command |=(name=@t =(name provider)))  ~
+    `[u.id provider (snag 2 u.parts)]
+  ?~  asked  (settle-silent sid)
+  =/  page  (rush slot.u.asked dem)
+  ?~  page
+    (admit-model-verdict sid session event u.asked)
+  ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
+  =/  command  (models-command:command provider.u.asked u.page)
+  =/  events=(list event:h)
+    :~  [%input-received input.event(item [%user command])]
+        [%command-completed id.input.event 'models' body.item.input.event]
+    ==
+  =^  recorded  session  (record-all sid session events)
+  =^  driven  state  (drive-put sid session)
+  =/  delivered
+    %^  tell:observe  bowl  sid
+    :+  %info  'harness.models.delivered'
+    [['provider' %s provider.u.asked] ['page' %n (scot %ud u.page)] ~]
+  [:(weld recorded driven ~[delivered]) state]
+::  A /model command whose name the provider's catalog was asked about. It
+::  is evaluated again against the conversation as it is now, so a refusal
+::  that has become true wins; the verdict decides only a change to the
+::  provider it was given for.
+::
+++  admit-model-verdict
+  |=  [sid=session-id:h session=session:h event=event:h asked=[id=input-id:h provider=@t slot=@t]]
+  ^-  (quip card _state)
+  ?>  ?=(%input-received -.event)
+  ?>  ?=(%hand -.source.input.event)
+  ?>  ?=(%user -.item.input.event)
+  ?.  ?=(?(%listed %unlisted %unchecked) slot.asked)  (settle-silent sid)
+  =/  original  (~(get by observations.hands) id.asked)
+  ?~  original  (settle-silent sid)
+  =/  parsed  (parse:command text.u.original)
+  ?.  ?&  ?=(^ parsed)
+          (choosing:command u.parsed)
+          =(binding.u.original binding.source.input.event)
+          =(actor.u.original actor.source.input.event)
+      ==
+    (settle-silent sid)
+  ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
+  =/  required  (source-zdr sid log.session)
+  ?:  (model-superseded sid (replay log.session) required u.original)  (settle-silent sid)
+  =/  change
+    %:  change-model:command
+      arg.u.parsed
+      (replay log.session)
+      defaults
+      required
+      credential-saved
+    ==
+  =/  verdict=@t
+    ?:  ?=(%| -.change)  'refused'
+    ?.  =(provider.asked provider.p.change)  'unchecked'
+    slot.asked
+  =/  result=[own=(unit session-config:h) body=@t]
+    ?:  ?=(%| -.change)  [~ p.change]
+    =/  set  (model-set:command config.p.change)
+    ?.  =(provider.asked provider.p.change)
+      :-  `own.p.change
+      (cat 3 set (unchecked:command 'the provider changed while its models loaded'))
+    ?-  slot.asked
+      %listed  [`own.p.change set]
+      %unlisted  [`own.p.change (cat 3 set (unlisted:command provider.asked))]
+    ::
+        %unchecked
+      :-  `own.p.change
+      %^  cat  3  set
+      (unchecked:command (catalog-failed:command provider.asked body.item.input.event))
+    ==
+  =/  changed=(list event:h)  ?~(own.result ~ ~[[%config-replaced u.own.result]])
+  =/  events=(list event:h)
+    :-  [%input-received input.event(item [%user text.u.original])]
+    (snoc changed [%command-completed id.input.event 'model' body.result])
+  =^  recorded  session  (record-all sid session events)
+  =^  driven  state  (drive-put sid session)
+  =/  checked
+    %^  tell:observe  bowl  sid
+    :+  %info  'harness.models.model-checked'
+    [['provider' %s provider.asked] ['verdict' %s verdict] ~]
+  [:(weld recorded driven ~[checked]) state]
+::  Whether .sid heard a /model command after .original that changes its
+::  model: not cancelled, from a speaker who may change it, and not refused
+::  against .view.
+::  A pending /model records nothing, so its observation's time orders it.
+::
+++  model-superseded
+  |=  [sid=session-id:h =view:h source=? original=observation:hh]
+  ^-  ?
+  %-  ~(any by observations.hands)
+  |=  newer=observation:hh
+  ?.  (gth at.newer at.original)  |
+  ?:  ?=(?(%cancelled %failed) phase.newer)  |
+  =/  config  (~(get by bindings.hands) binding.newer)
+  ?~  config  |
+  ?.  =(sid sid.u.config)  |
+  =/  parsed  (parse:command text.newer)
+  ?~  parsed  |
+  ?.  (changes-model:command u.parsed view defaults source credential-saved)  |
+  %^  speaker-configures  sid
+    [%hand binding.newer hand.u.config address.u.config event.newer actor.newer]
+  |
+++  models-reserved  'The models/ event prefix is reserved for Harness'
+::  End the hand's active input in .sid with nothing recorded or published.
+::
+++  settle-silent
+  |=  sid=session-id:h
+  ^-  (quip card _state)
+  =/  finished  (finish-silent-indexed:hd [hands hand-index] sid %completed)
+  =:  hands  db.finished
+      hand-index  index.finished
+    ==
+  (hand-pump sid)
 ::  Whether an input is the owner's own, in their private conversation:
 ::  their Tlon DM with this bot or one of its threads.
 ::
@@ -6258,6 +6603,8 @@
       ?.  (call-granted:effects call tools.config.view)
         %-  complete
         =/  browser  (browser-call:effects call)
+        ?:  &((scheduled-browser:ht tools.config.view) |(?=(^ browser) (browser-entry-tool:ht name.call)))
+          'rejected: this scheduled task can browse. For sign-in or approval, ask the owner to complete it in the owner DM and rerun the task.'
         ?:  &(?=(^ browser) =('browser_session_handoff' name.u.browser) (browser-granted:ht tools.config.view))
           'Use browser_share with the current session_id to send the owner an Open browser card.'
         ?.  (review-session sid)  'rejected: tool is not granted for this session'
@@ -6718,6 +7065,8 @@
   =/  stored=@t  (key:auth provider-keys provider)
   ?:  !=('' stored)  stored
   ?:(=('openrouter' provider) api-key '')
+++  credential-saved
+  |=(slot=@t !=('' (provider-key slot)))
 ++  refresh-model-config
   |=  config=config:h
   ^-  (list card)
@@ -6782,7 +7131,7 @@
       $(remaining t.remaining, cards (weld cards recorded))
 ::
 ++  model-list-card
-  |=  [req=@ud credential=@t url=@t]
+  |=  [=wire credential=@t url=@t]
   ^-  card
   =/  key  (provider-key credential)
   =/  headers=header-list:http  ~[['accept' 'application/json']]
@@ -6793,10 +7142,10 @@
   =?  headers  !=('' key)
     [?:(=('anthropic' credential) ['x-api-key' key] ['authorization' (cat 3 'Bearer ' key)]) headers]
   =/  account  (provider-key 'openai-account')
-  =?  headers  &(!=('' account) =('openai-device' credential))
+  =?  headers  &(!=('' account) =('openai-device' credential) (device-route:auth url))
     [['chatgpt-account-id' account] headers]
   ::  [redirects retries]: no redirects, the default retries.
-  :*  %pass  `wire`[%models (scot %ud req) ~]
+  :*  %pass  wire
       %arvo  %i  %request  [%'GET' url headers ~]  [0 3]
   ==
 ::
@@ -7323,6 +7672,43 @@
   =/  session  (~(get by sessions) sid.u.call)
   ?~  session  |
   (request-current:hl u.session generation call-id.u.call)
+++  browser-proxy-granted
+  |=  granted=(list tool-grant:h)
+  ^-  ?
+  =/  local  (id:local-mcp-lib our.bowl)
+  =/  proxy  (~(get by mcp-servers) local)
+  ?&  (mcp-granted:ht local granted)  ?=(^ proxy)
+      (aggregate:local-mcp-lib our.bowl local u.proxy)
+  ==
+::  The run has its own config and the ceiling saved from its source.
+::  Only the admitted timer input can acquire the owner's browser.
+++  schedule-run-tools
+  |=  [job=schedule:cr granted=(list tool-grant:h)]
+  ^-  (list tool-grant:h)
+  =*  sid  run-sid.job
+  =/  ceiling  (scheduled-tools:ht tools.job)
+  =/  direct  (mcp-granted:ht 'kernel-browser' granted)
+  =.  granted  (skim granted |=(g=tool-grant:h (lien ceiling |=(a=tool-grant:h =(a g)))))
+  ?.  =('tlon' hand.job)  granted
+  ::  Older desks stripped the direct route from the initial run config.
+  ::  Recover it only while the run still has its original tool settings.
+  =.  direct
+    ?&  (mcp-granted:ht 'kernel-browser' tools.job)
+        ?|  direct
+            %+  levy  log:(need-session sid)
+            |=  e=event:h
+            ?:(?=(%config-replaced -.e) =(ceiling tools.config.e) &)
+        ==
+    ==
+  ?.  |(direct (browser-proxy-granted granted))  granted
+  =/  input  (work-origin sid)
+  ?.  ?&  ?=(^ input)  (run-input:schedule-lib job id.u.input hands)
+          (browser-owner-matches sid.job [binding.job destination.job actor.job])
+      ==
+    granted
+  =?  granted  direct  (snoc granted [%mcp 'kernel-browser'])
+  (snoc granted %scheduled-browser)
+::
 ::  Resolve grants at execution time, including queued self-pokes. Persisted
 ::  configuration alone cannot establish current delegated or hand authority.
 ::
@@ -7335,20 +7721,22 @@
 ++  execution-tools-as
   |=  [sid=session-id:h granted=(list tool-grant:h) speaker=(unit @t)]
   ^-  (list tool-grant:h)
-  (granted-tools-as sid granted speaker &)
+  (granted-tools-as sid granted speaker & ~)
 ::  Without .trim, a Tlon conversation keeps the families
 ::  +tlon-conversation-tools leaves out. Schedule liveness and /work's
 ::  workspace grant read that list: a schedule keeps the tools it saved, and
 ::  /work answers to the conversation's grant.
 ::
 ++  granted-tools-as
-  |=  [sid=session-id:h granted=(list tool-grant:h) speaker=(unit @t) trim=?]
+  |=  $:  sid=session-id:h  granted=(list tool-grant:h)  speaker=(unit @t)
+          trim=?  origin=(unit [binding=@t address=@t actor=@t])
+      ==
   ^-  (list tool-grant:h)
   =/  depth=@ud  0
   |-
   ^-  (list tool-grant:h)
-  ::  Only the live owner-DM check below can add the native proxy capability.
-  =.  granted  (skip granted |=(g=tool-grant:h =(%browser g)))
+  ::  Browser capabilities are derived again for each call.
+  =.  granted  (skip granted |=(g=tool-grant:h ?=(?(%browser %scheduled-browser) g)))
   ?:  =(depth 8)  ~
   ::  The proactivity review reads; no saved configuration gives it more.
   ?:  (review-session sid)  review-tools:ht
@@ -7358,10 +7746,7 @@
   ?^  scheduled
     ?.  (schedule-live u.scheduled)  ~
     ?:  =(%reminder kind.u.scheduled)  ~
-    =/  ceiling  (scheduled-tools:ht tools.u.scheduled)
-    %+  skim  granted
-    |=  grant=tool-grant:h
-    (lien ceiling |=(allowed=tool-grant:h =(grant allowed)))
+    (schedule-run-tools u.scheduled granted)
   ::  Resolve the conversation's grants before adding privileged families.
   ::  Peer and social origins still impose their own limits.
   =/  administrator  (session-admin sid)
@@ -7393,6 +7778,7 @@
         sid  parent.u.parent
         granted  tools.config.parent-view
         depth  +(depth)
+        origin  ~
         speaker  (session-speaker parent.u.parent)
       ==
     =/  name  ?:(rehearsal.u.parent 'rehearse_skill' 'run_subagent')
@@ -7412,14 +7798,10 @@
     |=  grant=tool-grant:h
     (lien u.ceiling.authority |=(allowed=tool-grant:h =(grant allowed)))
   =/  direct  (mcp-granted:ht 'kernel-browser' granted)
-  =/  local  (id:local-mcp-lib our.bowl)
-  =/  proxy  (~(get by mcp-servers) local)
-  =/  aggregate
-    ?&  (mcp-granted:ht local granted)  ?=(^ proxy)
-        (aggregate:local-mcp-lib our.bowl local u.proxy)
-    ==
+  =/  aggregate  (browser-proxy-granted granted)
   =?  granted  |(direct aggregate)
-    ?.  (browser-authorized sid)  (without-browser:ht granted)
+    ?.  ?~(origin (browser-authorized sid) (browser-owner-matches sid u.origin))
+      (without-browser:ht granted)
     ?:(aggregate (snoc granted %browser) granted)
   ::  Administrative and scheduling tools require these live source checks,
   ::  regardless of the families named in the saved configuration.
