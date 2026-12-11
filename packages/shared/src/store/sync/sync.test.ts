@@ -54,6 +54,7 @@ import {
 } from '../../test/helpers';
 import { batchEffects } from '../../db/query';
 import rawGroupsInit2 from '../../test/init.json';
+import { createDeferred } from '../../utils/deferred';
 import {
   DeskCompatibility,
   getSession,
@@ -857,35 +858,96 @@ test('syncs contacts', async () => {
   await syncContacts();
 });
 
-test('publishes the open bot profile before the directory and preserves later edits', async () => {
+test.each(['mount', 'page committed'] as const)(
+  'publishes the open profile on %s before the directory and preserves later edits',
+  async (phase) => {
+    const id = '~sampel-palnet';
+    const other = '~wicdev-wisryt';
+    const fetch = vi.spyOn(api, 'getContacts').mockResolvedValue([
+      {
+        id,
+        customNickname: 'My bot',
+        peerAvatarImage: 'https://example.test/peer.png',
+        customAvatarImage: 'https://example.test/mine.png',
+      },
+      { id: other, peerNickname: 'Other' },
+    ]);
+    try {
+      const open = vi
+        .fn<[], string | undefined>()
+        .mockReturnValueOnce(phase === 'mount' ? undefined : id)
+        .mockReturnValue(phase === 'mount' ? id : undefined);
+      const writeDirectory = await syncContacts(
+        undefined,
+        undefined,
+        true,
+        open
+      );
+      expect(await db.getContact({ id })).toMatchObject({
+        nickname: 'My bot',
+        avatarImage: 'https://example.test/mine.png',
+      });
+      expect(await db.getContact({ id: other })).toBeNull();
+      await db.updateContact({ id, customNickname: 'New name' });
+      await writeDirectory();
+      expect((await db.getContact({ id }))?.nickname).toBe('New name');
+      expect((await db.getContact({ id: other }))?.nickname).toBe('Other');
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      fetch.mockRestore();
+    }
+  }
+);
+
+test('a fresh open DM can load its avatar while all startup workers are busy', async () => {
   const id = '~sampel-palnet';
-  const other = '~wicdev-wisryt';
-  const fetch = vi.spyOn(api, 'getContacts').mockResolvedValue([
-    {
-      id,
-      customNickname: 'My bot',
-      peerAvatarImage: 'https://example.test/peer.png',
-      customAvatarImage: 'https://example.test/mine.png',
-    },
-    { id: other, peerNickname: 'Other' },
-  ]);
+  const release = createDeferred<void>();
+  const busy = Array.from({ length: syncQueue.concurrency }, (_, i) =>
+    syncQueue.add('busy ' + i, undefined, () => release.promise)
+  );
+  const fetch = vi
+    .spyOn(api, 'getContacts')
+    .mockResolvedValue([
+      { id, peerAvatarImage: 'https://example.test/bot.png' },
+    ]);
   try {
-    const writeDirectory = await syncContacts(
-      undefined,
-      undefined,
-      true,
-      () => id
-    );
-    expect(await db.getContact({ id })).toMatchObject({
-      nickname: 'My bot',
-      avatarImage: 'https://example.test/mine.png',
-    });
-    expect(await db.getContact({ id: other })).toBeNull();
-    await db.updateContact({ id, customNickname: 'New name' });
-    await writeDirectory();
-    expect((await db.getContact({ id }))?.nickname).toBe('New name');
-    expect((await db.getContact({ id: other }))?.nickname).toBe('Other');
+    await Promise.resolve();
+    const foreground = syncContacts(undefined, undefined, true, () => id, true);
     expect(fetch).toHaveBeenCalledTimes(1);
+    await (
+      await foreground
+    )();
+    expect((await db.getContact({ id }))?.avatarImage).toBe(
+      'https://example.test/bot.png'
+    );
+    const returning = syncContacts(undefined, undefined, true, () => id);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    release.resolve();
+    await (
+      await returning
+    )();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    release.resolve();
+    await Promise.all(busy);
+    fetch.mockRestore();
+  }
+});
+
+test('drops an earlier login’s directory when its response arrives after logout', async () => {
+  const release = createDeferred<Awaited<ReturnType<typeof api.getContacts>>>();
+  const id = '~sampel-palnet';
+  const fetch = vi
+    .spyOn(api, 'getContacts')
+    .mockReturnValueOnce(release.promise);
+  try {
+    const read = syncContacts(undefined, undefined, true, () => id, true);
+    updateInitializedClient(false);
+    release.resolve([{ id, peerNickname: 'Previous login' }]);
+    await (
+      await read
+    )();
+    expect(await db.getContact({ id })).toBeNull();
   } finally {
     fetch.mockRestore();
   }
@@ -1038,6 +1100,8 @@ describe('publishing the first open DM during startup', () => {
   };
   test.each([
     'regular',
+    'snapshot first',
+    'slow page',
     'invite',
     'blocked',
     'aborted',
@@ -1073,13 +1137,23 @@ describe('publishing the first open DM during startup', () => {
         ],
       },
     });
-    const page = vi.spyOn(api, 'getChannelPosts').mockResolvedValue({
+    const result = {
       posts: [post],
       deletedPosts: [],
       numStubs: 0,
       numDeletes: 0,
       newestSequenceNum: 7,
+    };
+    let finishPage!: () => void;
+    const heldPage = new Promise<typeof result>((resolve) => {
+      finishPage = () => resolve(result);
     });
+    const holdPage = scenario === 'snapshot first' || scenario === 'slow page';
+    const page = vi
+      .spyOn(api, 'getChannelPosts')
+      .mockImplementation(() =>
+        holdPage ? heldPage : Promise.resolve(result)
+      );
     let observed:
       | { present: boolean; hidden?: boolean | null; cursor?: string | null }
       | undefined;
@@ -1099,19 +1173,55 @@ describe('publishing the first open DM during startup', () => {
     try {
       if (scenario === 'cached')
         await db.insertChannels([dmChannel(channelId, false)]);
-      await prefetchMissingBotDm(channelId, abort.signal);
-      const write = await syncInitData(undefined, undefined, true);
+      const firstScreen = createDeferred<void>();
+      const loaded = prefetchMissingBotDm(
+        channelId,
+        abort.signal,
+        firstScreen.promise
+      );
+      if (!holdPage) await loaded;
+      const beforeRosterWrites = vi.fn(async (screen?: Promise<void>) => {
+        expect(await db.getPost({ postId: post.id })).toMatchObject({
+          hidden: true,
+        });
+        expect(groups).not.toHaveBeenCalled();
+        await screen;
+      });
+      const write = await syncInitData(undefined, undefined, true, {
+        beforeRosterWrites,
+      });
       if (scenario === 'aborted') abort.abort();
       if (scenario === 'account changed') updateInitializedClient(false);
-      await write();
-      if (scenario === 'regular') {
+      const writing = write();
+      if (scenario === 'snapshot first') {
+        await Promise.resolve();
+        finishPage();
+      }
+      if (scenario === 'regular' || scenario === 'snapshot first') {
+        await vi.waitFor(() =>
+          expect(beforeRosterWrites).toHaveBeenCalledWith(firstScreen.promise)
+        );
+        expect(groups).not.toHaveBeenCalled();
+        expect(await db.getPost({ postId: post.id })).toMatchObject({
+          hidden: true,
+        });
+      }
+      firstScreen.resolve();
+      await writing;
+      finishPage();
+      await loaded;
+      if (scenario === 'regular' || scenario === 'snapshot first') {
+        expect(beforeRosterWrites).toHaveBeenCalledTimes(1);
         expect(observed).toEqual({
           present: true,
           hidden: true,
           cursor: post.id,
         });
-        expect((await db.getChannelUnread({ channelId }))?.count).toBe(0);
+        expect((await db.getChannelUnread({ channelId }))?.count).toBe(
+          scenario === 'regular' ? 0 : 1
+        );
       } else {
+        expect(beforeRosterWrites).not.toHaveBeenCalled();
         expect(observed).toEqual({
           present: scenario === 'cached',
           hidden: undefined,
@@ -1639,6 +1749,7 @@ describe('desk compatibility gate', () => {
   let probeError: Error | null = null;
   let pikesError: Error | null = null;
   let pikesHangs = false;
+  let heldPikes: Promise<void> | undefined;
   let heldProbe: { wait: Promise<void>; release: () => void } | null = null;
   let scryCalls: { app: string; path: string; timeout?: number }[] = [];
   type SetValueSpy<
@@ -1654,7 +1765,7 @@ describe('desk compatibility gate', () => {
   const didScry = (fragment: string) =>
     scryPaths().some((path) => path.includes(fragment));
   const probeCount = () =>
-    scryCalls.filter(({ path }) => path === '/kiln/pikes').length;
+    scryCalls.filter(({ path }) => path === '/charges').length;
   const bucketsSubscribeCalls = () =>
     vi.mocked(subscribe).mock.calls.filter(([{ app }]) => app === 'buckets');
   const bucketsSubscribeCount = () => bucketsSubscribeCalls().length;
@@ -1710,6 +1821,7 @@ describe('desk compatibility gate', () => {
         if (probeError) {
           throw probeError;
         }
+        if (app === 'hood' && heldPikes) await heldPikes;
         if (app === 'hood' && pikesError) {
           throw pikesError;
         }
@@ -1770,6 +1882,7 @@ describe('desk compatibility gate', () => {
     probeError = null;
     pikesError = null;
     pikesHangs = false;
+    heldPikes = undefined;
     heldProbe = null;
     scryCalls = [];
     updateSession(null);
@@ -1836,9 +1949,61 @@ describe('desk compatibility gate', () => {
           expect(labels().indexOf('latestChanges')).toBeLessThan(
             labels().indexOf('init')
           );
+          expect(labels()).toContain('latestPosts');
+          expect(labels().indexOf('init')).toBeLessThan(
+            labels().indexOf('latestPosts')
+          );
         }
       } finally {
         release();
+        vi.useRealTimers();
+        await started;
+      }
+    },
+    FULL_SYNC_TIMEOUT
+  );
+
+  test.each(['opened', 'other route'] as const)(
+    'releases the fresh login queue reservation for %s',
+    async (route) => {
+      vi.useFakeTimers();
+      const snapshot = createDeferred<void>();
+      const controller = new AbortController();
+      const currentInit = api.getInitData;
+      vi.spyOn(api, 'getInitData').mockImplementationOnce(async () => {
+        await snapshot.promise;
+        return currentInit();
+      });
+      vi.spyOn(db.hostingBotEnabled, 'getValue').mockResolvedValue(true);
+      vi.spyOn(api, 'getCurrentUserIsHosted').mockReturnValue(true);
+      const queued = vi.spyOn(syncQueue, 'add');
+      const labels = () => queued.mock.calls.map(([label]) => label);
+      const started = syncStart();
+      try {
+        await vi.advanceTimersByTimeAsync(0);
+        expect(labels()).toContain('init');
+        expect(labels()).not.toContain('setupHighPrioritySubscriptions');
+        if (route === 'opened') {
+          vi.spyOn(api, 'getChannelPosts').mockResolvedValue({
+            posts: [],
+            deletedPosts: [],
+            numStubs: 0,
+            numDeletes: 0,
+            newestSequenceNum: null,
+          });
+          const page = prefetchMissingBotDm('~zod', controller.signal);
+          await vi.advanceTimersByTimeAsync(0);
+          await page;
+          expect(labels()).not.toContain('latestPosts');
+        } else {
+          await vi.advanceTimersByTimeAsync(499);
+          expect(labels()).not.toContain('setupHighPrioritySubscriptions');
+          await vi.advanceTimersByTimeAsync(1);
+        }
+        expect(labels()).toContain('setupHighPrioritySubscriptions');
+      } finally {
+        snapshot.resolve();
+        controller.abort();
         vi.useRealTimers();
         await started;
       }
@@ -1891,9 +2056,8 @@ describe('desk compatibility gate', () => {
   test(
     'gates on the charge even when the pike scry hangs',
     async () => {
-      // The pike is bounded well inside the probe's own deadline, so a hung
-      // one can't hold the version past the point where startup gives up and
-      // fails open.
+      // The version must gate startup without waiting even for the shorter
+      // diagnostic timeout.
       reportedDeskVersion = '12.1.0';
       pikesHangs = true;
       vi.useFakeTimers();
@@ -1904,7 +2068,7 @@ describe('desk compatibility gate', () => {
           finished = true;
         });
 
-        await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT / 2);
+        await vi.advanceTimersByTimeAsync(0);
 
         expect(getSession()?.deskCompat).toMatchObject({
           status: 'incompatible',
@@ -1917,6 +2081,36 @@ describe('desk compatibility gate', () => {
       }
     },
     FULL_SYNC_TIMEOUT
+  );
+
+  test.each([false, true])(
+    'late diagnostics belong only to their original login (logged out: %s)',
+    async (loggedOut) => {
+      const pikes = createDeferred<void>();
+      heldPikes = pikes.promise;
+      reportedDeskVersion = '12.1.0';
+      await expect(syncStart()).resolves.toBe('gated');
+      expect(setAppInfo).toHaveBeenCalledWith(
+        expect.objectContaining({
+          groupsVersion: '12.1.0',
+          groupsHash: 'n/a',
+        })
+      );
+      setAppInfo.mockClear();
+      if (loggedOut) logOut();
+      pikes.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (loggedOut) {
+        expect(setAppInfo).not.toHaveBeenCalled();
+      } else {
+        expect(setAppInfo).toHaveBeenCalledWith(
+          expect.objectContaining({
+            groupsVersion: '12.1.0',
+            groupsHash: pikesData.groups.hash,
+          })
+        );
+      }
+    }
   );
 
   test(
@@ -2089,9 +2283,8 @@ describe('desk compatibility gate', () => {
         ({ app }) => app === 'hood' || app === 'docket'
       );
       expect(probeCalls).toHaveLength(2);
-      // The charge carries the version the gate reads, so it gets the whole
-      // budget; the pike is diagnostics and gets a much shorter one, so it
-      // can't hold the pair past the gate's own deadline.
+      // The charge gets the full budget. Diagnostics start afterwards.
+      expect(probeCalls.map(({ app }) => app)).toEqual(['docket', 'hood']);
       const charges = probeCalls.find(({ app }) => app === 'docket');
       const pikes = probeCalls.find(({ app }) => app === 'hood');
       expect(charges?.timeout).toBe(PROBE_TIMEOUT);
