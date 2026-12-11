@@ -135,11 +135,14 @@ extension MessageListStyle.TextStyle {
         weight overrideWeight: UIFont.Weight? = nil,
         italic: Bool = false
     ) -> [NSAttributedString.Key: Any] {
+        // Text grows with Dynamic Type as React Native's does: its size and
+        // line height, but not its letter spacing or the trims around it.
+        let scale = RNFont.fontScale
         let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = lineHeight
-        paragraph.maximumLineHeight = lineHeight
+        paragraph.minimumLineHeight = lineHeight * scale
+        paragraph.maximumLineHeight = lineHeight * scale
         return [
-            .font: RNFont.font(family: fontFamily, size: fontSize, weight: overrideWeight ?? weight, italic: italic),
+            .font: RNFont.font(family: fontFamily, size: fontSize * scale, weight: overrideWeight ?? weight, italic: italic),
             .foregroundColor: color,
             .kern: letterSpacing,
             .paragraphStyle: paragraph,
@@ -148,6 +151,9 @@ extension MessageListStyle.TextStyle {
 }
 
 enum RNFont {
+    /// React Native's font scale (PixelRatio.getFontScale), from the text size
+    /// the reader chose in Settings.
+    static var fontScale: CGFloat = 1
     private static var cache: [String: UIFont] = [:]
     private static let defaultFamily = UIFont.systemFont(ofSize: 14).familyName
 

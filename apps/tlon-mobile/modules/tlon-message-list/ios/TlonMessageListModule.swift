@@ -44,6 +44,10 @@ public class TlonMessageListModule: Module {
                 view.bottomInset = CGFloat(inset)
             }
 
+            Prop("fontScale") { (view, scale: Double) in
+                view.fontScale = CGFloat(scale)
+            }
+
             Prop("highlightKeys") { (view, keys: [String]) in
                 view.setHighlightKeys(keys)
             }

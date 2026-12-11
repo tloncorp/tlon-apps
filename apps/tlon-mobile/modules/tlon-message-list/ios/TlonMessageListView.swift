@@ -31,6 +31,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
     var topInset: CGFloat = 0
     var bottomInset: CGFloat = 0
+    var fontScale: CGFloat = 1
     var initialAnchor: MessageListAnchor?
     /// When each highlighted row's highlight began, by key.
     private var highlightStarts: [String: CFTimeInterval] = [:]
@@ -166,6 +167,12 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             if let pendingStyle {
                 self.pendingStyle = nil
                 measurer.style = pendingStyle
+                themeGeneration += 1
+                measuredWidth = -1
+            }
+            if fontScale != RNFont.fontScale {
+                RNFont.fontScale = fontScale
+                measurer.style = measurer.style
                 themeGeneration += 1
                 measuredWidth = -1
             }
