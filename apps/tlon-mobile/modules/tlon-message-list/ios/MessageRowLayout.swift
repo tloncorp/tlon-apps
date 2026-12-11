@@ -149,11 +149,22 @@ final class MessageRowMeasurer {
 
     /// Rows laid out with a guessed image size, by image source.
     private var rowsAwaitingImage: [String: Set<String>] = [:]
+    /// Rows showing an image, by source: laid out again if it fails to load.
+    private var rowsWithImage: [String: Set<String>] = [:]
     private var measuringKey = ""
 
     /// Lays out again the rows that guessed this image's size.
     func imageSizeArrived(_ src: String) {
         for key in rowsAwaitingImage.removeValue(forKey: src) ?? [] {
+            cache.removeValue(forKey: key)
+        }
+    }
+
+    /// Lays out again the rows showing an image that failed to load, which
+    /// its fallback sizes.
+    func imageFailed(_ src: String) {
+        rowsAwaitingImage.removeValue(forKey: src)
+        for key in rowsWithImage.removeValue(forKey: src) ?? [] {
             cache.removeValue(forKey: key)
         }
     }
@@ -172,6 +183,10 @@ final class MessageRowMeasurer {
     func retainOnly(_ keys: Set<String>) {
         if cache.count > keys.count * 2 + 200 {
             cache = cache.filter { keys.contains($0.key) }
+            rowsWithImage = rowsWithImage.compactMapValues { rows in
+                let kept = rows.intersection(keys)
+                return kept.isEmpty ? nil : kept
+            }
         }
     }
 
@@ -752,17 +767,85 @@ final class MessageRowMeasurer {
     /// (imageSizing.ts).
     private func imageNode(_ block: MessageRow.Block, columnWidth: CGFloat, style: MessageListStyle) -> RowNode {
         let src = block.src ?? ""
-        let pixels = imagePixels(block)
+        let failed = images?.hasFailed(src) == true
+        if !failed {
+            rowsWithImage[src, default: []].insert(measuringKey)
+        }
+        let pixels = failed ? statedPixels(block) : imagePixels(block)
         let aspect = pixels.map { $0.width / $0.height } ?? 4 / 3
         var width = min(columnWidth, pixels?.width ?? columnWidth)
         let maxHeight = windowSize.height * style.imageMaxWindowHeightFraction
-        if let pixels, maxHeight > 0, min(windowSize.width, pixels.width) / aspect > maxHeight {
+        let capped = pixels.map { maxHeight > 0 && min(windowSize.width, $0.width) / aspect > maxHeight } ?? false
+        if capped, let pixels {
             width = min(columnWidth, maxHeight * aspect, pixels.width)
         }
+        // A failed image keeps its box only when capped, and otherwise takes
+        // the fallback's 200pt height. The fallback is at least 200pt wide and
+        // is clipped to the image's width.
+        let height = failed && !capped ? 200 : width / aspect
+        let fallbackWidth = max(200, width)
         return RowNode(
             width: width,
-            height: width / aspect,
-            content: .image(src: src, radius: style.radius.s)
+            height: height,
+            children: [
+                RowNode(width: width, height: height, content: .image(src: src, radius: style.radius.s)),
+                RowNode(
+                    width: width,
+                    height: height,
+                    content: .fallback(src),
+                    children: [RowNode(
+                        width: width,
+                        height: height,
+                        content: .box(fill: nil, radius: style.radius.s, clips: true),
+                        children: [imageFallback(width: fallbackWidth, height: height, style: style)]
+                    )]
+                ),
+            ]
+        )
+    }
+
+    /// The size the post gives an image, if it gives one.
+    private func statedPixels(_ block: MessageRow.Block) -> CGSize? {
+        guard let width = block.width, let height = block.height, width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    /// Image's DefaultImageFallback, shown once the image fails to load: a
+    /// $secondaryBackground box with the placeholder icon over a label.
+    private func imageFallback(width: CGFloat, height: CGFloat, style: MessageListStyle) -> RowNode {
+        let label = RNText(
+            NSAttributedString(
+                string: "Unable to load image",
+                attributes: style.sizableText.attributes(color: theme.tertiaryText)
+            ),
+            maxWidth: width,
+            scale: scale
+        )
+        // Icon at its default size: a 24pt glyph in a 32pt frame.
+        let frame: CGFloat = 32
+        let icon: CGFloat = 24
+        let total = frame + label.size.height
+        let top = (height - total) / 2
+        return RowNode(
+            width: width,
+            height: height,
+            content: .box(fill: theme.secondaryBackground, radius: style.radius.m),
+            children: [
+                RowNode(
+                    x: (width - icon) / 2,
+                    y: top + (frame - icon) / 2,
+                    width: icon,
+                    height: icon,
+                    content: .icon(.placeholder, theme.tertiaryText)
+                ),
+                RowNode(
+                    x: (width - label.size.width) / 2,
+                    y: top + frame,
+                    width: label.size.width,
+                    height: label.size.height,
+                    content: .text(label)
+                ),
+            ]
         )
     }
 

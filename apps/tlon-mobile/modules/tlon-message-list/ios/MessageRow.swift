@@ -368,6 +368,8 @@ struct MessageListStyle: Decodable {
     }
 
     let body: TextStyle
+    /// SizableText at its default size (an image's load-failure label).
+    let sizableText: TextStyle
     let labelS: TextStyle
     let labelM: TextStyle
     let labelL: TextStyle

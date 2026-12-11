@@ -100,6 +100,13 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         }
         collectionView.register(MessageListCell.self, forCellWithReuseIdentifier: MessageListCell.reuseIdentifier)
         measurer.images = images
+        images.onFail = { [weak self] src in
+            // Its rows are laid out again around the fallback, keeping the
+            // reader's place.
+            guard let self else { return }
+            measurer.imageFailed(src)
+            update(reason: "images") {}
+        }
         images.onLoad = { [weak self] src, sizeWasUnknown in
             guard let self else { return }
             if sizeWasUnknown {

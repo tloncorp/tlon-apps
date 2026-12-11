@@ -7,6 +7,8 @@ final class MessageImageStore {
     /// Called on the main thread when an image arrives or fails. `sizeWasUnknown` is true
     /// when rows laid out before it arrived guessed its size.
     var onLoad: ((_ src: String, _ sizeWasUnknown: Bool) -> Void)?
+    /// Called on the main thread when an image fails to load.
+    var onFail: ((_ src: String) -> Void)?
 
     private var images: [String: UIImage] = [:]
     private var sizes: [String: CGSize] = [:]
@@ -45,7 +47,8 @@ final class MessageImageStore {
                 self.loading.remove(src)
                 guard let prepared else {
                     self.failed.insert(src)
-                    self.onLoad?(src, false)
+                    self.sizeRequested.remove(src)
+                    self.onFail?(src)
                     return
                 }
                 self.images[src] = prepared
