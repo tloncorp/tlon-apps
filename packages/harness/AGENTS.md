@@ -42,6 +42,11 @@ Desk work runs on fake ships in containers, from the image that
   the ship's URL, login code and commands. After an edit, `just push zod`
   rebuilds the desk and commits it to the running ship. `just fake-remove`
   removes the network's ships, its holder container and its volume.
+- `just fake-pair [BOT] [OWNER]` boots a bot with Harness and an owner without
+  it, two random galaxies by default, pairs them in `%steward` and pushes this
+  checkout's `%groups` to both. The owner boots from urbit's own pill, which
+  carries the `%docket` the web app needs, so `SHIP_URL=<owner> pnpm
+  dev-no-ssl` in `apps/tlon-web` signs in as a user with a bot.
 - For a desk mounted in a pier on this machine, copy into the mount with
   `just install-dev DESK`, or `just commit DESK`, which runs it first; both
   keep the files already in the mount. `just install DESK` deletes them,
