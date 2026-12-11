@@ -2,7 +2,7 @@
 ::  Schemas advertise tools; +tool-granted remains the dispatch authority.
 /-  h=harness
 /+  curl=harness-curl, tlon=harness-tlon-tool, text=harness-text,
-    workspace-json=harness-workspace-json
+    workspace-json=harness-workspace-json, w=harness-provider-wire
 |%
 ::  +find-sub: does needle occur in haystack?
 ::
@@ -99,7 +99,7 @@
 ++  owner-only-tool
   |=  tool=tool-grant:h
   ^-  ?
-  |(=(%tlon tool) =(tool [%mcp 'kernel-browser']) =(tool [%mcp 'owner']))
+  |(=(%tlon tool) =(%browser tool) =(tool [%mcp 'kernel-browser']) =(tool [%mcp 'owner']))
 ++  guest-tools
   |=  tools=(list tool-grant:h)
   ^-  (list tool-grant:h)
@@ -212,7 +212,11 @@
   (lien tools |=(tool=tool-grant:h =(tool [%mcp server])))
 ++  without-browser
   |=  tools=(list tool-grant:h)
-  (skip tools |=(tool=tool-grant:h =(tool [%mcp 'kernel-browser'])))
+  (skip tools |=(tool=tool-grant:h |(=(%browser tool) =(tool [%mcp 'kernel-browser']))))
+++  browser-granted
+  |=  tools=(list tool-grant:h)
+  ^-  ?
+  |((mcp-granted 'kernel-browser' tools) (lien tools |=(g=tool-grant:h =(%browser g))))
 ::  Collapse server grants to one schema family, retaining catalog order and
 ::  avoiding duplicate MCP function definitions when several servers are granted.
 ++  tool-families
@@ -308,11 +312,11 @@
   (lien (tool-families tools) |=(candidate=term =(candidate u.family)))
 ::  Schema visibility is not execution authority: MCP calls also name a server.
 ++  call-granted
-  |=  [call=tool-call:h tools=(list tool-grant:h)]
+  |=  [call=tool-call:h tools=(list tool-grant:h) browser=(unit browser-operation)]
   ^-  ?
   ?.  (tool-granted name.call tools)  |
   ?:  &((lien tools |=(tool=tool-grant:h =(%review tool))) !(review-call call))  |
-  ?:  (browser-entry-tool name.call)  (mcp-granted 'kernel-browser' tools)
+  ?:  (browser-entry-tool name.call)  (browser-granted tools)
   ?:  |(=('read_desk_file' name.call) =('list_desk_files' name.call))
     =/  parsed  (de:json:html args.call)
     ?.  ?=([~ %o *] parsed)  |
@@ -327,20 +331,37 @@
   =/  server  (~(get by p.u.parsed) 'server')
   ?.  ?=([~ %s *] server)  |
   ?.  (mcp-granted p.u.server tools)  |
-  ?.  &(=('kernel-browser' p.u.server) =('call_mcp_tool' name.call))  &
-  =/  name  (~(get by p.u.parsed) 'name')
-  ?:  ?|  =(`[%s 'browser_session_live_view'] name)
-          =(`[%s 'payment_request'] name)
-          =(`[%s 'wallet_connect'] name)
+  ?~  browser  &
+  ?.  (browser-granted tools)  |
+  ?:  ?|  =('browser_session_handoff' name.u.browser)
+          =('browser_session_live_view' name.u.browser)
+          =('payment_request' name.u.browser)
+          =('wallet_connect' name.u.browser)
       ==
     |
-  ?.  =(`[%s 'browser_login'] name)  &
-  =/  raw  (~(get by p.u.parsed) 'arguments')
-  ?.  ?=([~ %s *] raw)  |
-  =/  input  (de:json:html p.u.raw)
-  ?.  ?=([~ %o *] input)  |
-  =/  action  (~(get by p.u.input) 'action')
-  |(=(`[%s 'list'] action) =(`[%s 'prepare'] action))
+  ?.  =('browser_login' name.u.browser)  &
+  =/  action  (str:w args.u.browser 'action')
+  |(=('list' action) =('prepare' action))
+::
++$  browser-operation  [server=@t name=@t args=json]
+::  Decode the same browser invocation through a direct registration or the
+::  aggregate's prefixed and code-mode call forms.
+++  browser-operation-for
+  |=  [input=json local=?]
+  ^-  (unit browser-operation)
+  =/  server  (str:w input 'server')
+  =/  name  (str:w input 'name')
+  =/  args  (fall (de:json:html (str:w input 'arguments')) [%o ~])
+  ?.  local  ?:(=('kernel-browser' server) `[server name args] ~)
+  =^  name  args
+    ?.  |(=('call' name) =('mcp_call' name))  [name args]
+    =/  nested  (get:w args 'arguments')
+    :-  (str:w args 'name')
+    ?~  nested  args
+    ?.  ?=(%s -.u.nested)  u.nested
+    (fall (de:json:html p.u.nested) [%o ~])
+  ?.  =('browser_' (end 3^8 name))  ~
+  `[server (rsh 3^8 name) args]
 ::
 ++  browser-entry-tool
   |=  name=@t
@@ -366,7 +387,7 @@
     |=  def=json
     %+  lien  `(list @t)`~['tlon_search_history' 'tlon_history_page']
     |=(name=@t =(name (def-name def)))
-  =?  granted  (mcp-granted 'kernel-browser' tools)
+  =?  granted  (browser-granted tools)
     (weld granted ~[def-browser-share def-secure-entry def-approve-login def-request-payment def-connect-wallet])
   ::  A review only reads, so the tools that post workspace cards are not listed.
   =?  granted  (lien tools |=(tool=tool-grant:h =(%review tool)))
@@ -530,7 +551,7 @@
   :_  ~
   %^  fun-json
     'http_fetch'
-    'Read an HTTP(S) URL with GET. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests.'
+    'Read a URL with GET: https://, or http:// on port 80, whose host is a DNS name. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests.'
   ~[['url' 'the HTTP(S) URL to fetch, up to 8192 bytes']]
 ::
 ++  defs-workspace

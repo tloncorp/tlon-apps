@@ -7,7 +7,7 @@
 /+  ht=harness-tools, local-mcp=harness-local-mcp,
     calculator=harness-calculate, mcp=harness-mcp, pages=harness-pages,
     tz=harness-timezone, tg=harness-tlon-guide, command=harness-command,
-    ask=harness-tlon-approval
+    ask=harness-tlon-approval, destination=harness-destination
 |_  [=bowl:gall mcp-servers=(map mcp-server-id:h mcp-server:h)]
 +$  card  card:agent:gall
 ::  +rehearse-poke: a rehearse_skill tool call becomes a poke to ourselves
@@ -29,6 +29,21 @@
   |=  [sid=session-id:h name=@ta at=@da]
   ^-  card
   [%pass `wire`[%timer `@ta`sid name ~] %arvo %b %rest at]
+++  browser-call
+  |=  call=tool-call:h
+  ^-  (unit browser-operation:ht)
+  ?.  =('call_mcp_tool' name.call)  ~
+  =/  input  (de:json:html args.call)
+  ?~  input  ~
+  ?.  ?=(%o -.u.input)  ~
+  =/  key  (~(get by p.u.input) 'server')
+  ?.  ?=([~ %s *] key)  ~
+  =/  server  (~(get by mcp-servers) p.u.key)
+  =/  local  &(?=(^ server) =((url:local-mcp our.bowl) url.u.server))
+  (browser-operation-for:ht u.input local)
+++  call-granted
+  |=  [call=tool-call:h tools=(list tool-grant:h)]
+  (call-granted:ht call tools (browser-call call))
 ::  Synchronous tools return their completion event immediately.
 ::  The supplied skill library includes earlier writes in the same batch.
 ::  .guide is the head's +guide-due for the turn.
@@ -36,7 +51,7 @@
 ++  run-tool
   |=  [call=tool-call:h skills=(map @t skill:h) tools=(list tool-grant:h) guide=?]
   ^-  event:h
-  ?.  (call-granted:ht call tools)
+  ?.  (call-granted call tools)
     [%tool-completed id.call name.call 'rejected: tool or path is not granted for this session']
   =/  body=@t
     ?+  name.call  (cat 3 'unknown tool: ' name.call)
@@ -143,7 +158,7 @@
   =/  missing  (cat 3 'error: no such skill: ' u.name)
   ?.  guide  missing
   =/  file=(unit path)
-    ?:  &((mcp-granted:ht 'kernel-browser' tools) (~(has by browser-skills:ht) u.name))
+    ?:  &((browser-granted:ht tools) (~(has by browser-skills:ht) u.name))
       `/skills/[`@ta`u.name]/txt
     (guide-file u.name)
   ?~  file  missing
@@ -292,7 +307,7 @@
 ++  mcp-card
   |=  [sid=session-id:h generation=@ud call=tool-call:h tools=(list tool-grant:h)]
   ^-  (unit card)
-  ?.  (call-granted:ht call tools)  ~
+  ?.  (call-granted call tools)  ~
   =/  server-id  (tool-str args.call 'server')
   ?~  server-id  ~
   =/  configured  (~(get by mcp-servers) u.server-id)
@@ -317,31 +332,36 @@
   :*  %pass  `wire`[%tool-2 `@ta`sid (scot %ud generation) `@ta`id.call ~]
       %arvo  %i  %request  request  *outbound-config:iris
   ==
-::  +fetch-card: an http_fetch tool call becomes an iris request
+::  +fetch-card: an http_fetch tool call becomes an iris request, or the
+::  error it completes with. A fake ship skips the destination checks.
 ::
 ++  fetch-card
-  |=  [sid=session-id:h generation=@ud call=tool-call:h]
-  ^-  (unit card)
+  |=  [fake=? sid=session-id:h generation=@ud call=tool-call:h]
+  ^-  (each card @t)
+  =/  bad  |+'error: bad tool arguments'
   =/  parsed  (de:json:html args.call)
-  ?~  parsed  ~
-  ?.  ?=([%o *] u.parsed)  ~
+  ?~  parsed  bad
+  ?.  ?=([%o *] u.parsed)  bad
   =/  url  (~(get by p.u.parsed) 'url')
-  ?.  ?=([~ %s *] url)  ~
+  ?.  ?=([~ %s *] url)  bad
   ?.  ?&  (lte (met 3 p.u.url) 8.192)
           |(=('http://' (end [3 7] p.u.url)) =('https://' (end [3 8] p.u.url)))
       ==
-    ~
+    bad
   =/  forbidden
     %+  lien  (trip p.u.url)
     |=  char=@t
-    |((lte char 32) (gte char 127) =(char '#') =(char '@') =(char 92))
-  ?:  forbidden  ~
-  ?~  (de-purl:html p.u.url)  ~
+    |((lte char 32) (gte char 127) =(char '#') =(char 92))
+  ?:  forbidden  bad
+  =/  refused  (check:destination %http-fetch fake p.u.url)
+  ?^  refused  |+u.refused
+  ?:  (lien (trip p.u.url) |=(char=@t =(char '@')))  bad
+  ?~  (de-purl:html p.u.url)  bad
   =/  method  (~(get by p.u.parsed) 'method')
-  ?:  &(?=(^ method) !=([%s 'GET'] u.method))  ~
-  ?:  (~(has by p.u.parsed) 'body')  ~
+  ?:  &(?=(^ method) !=([%s 'GET'] u.method))  bad
+  ?:  (~(has by p.u.parsed) 'body')  bad
   =/  =request:http  [%'GET' p.u.url ~ ~]
-  :-  ~
+  :-  %&
   :*  %pass  `wire`[%tool-2 `@ta`sid (scot %ud generation) `@ta`id.call ~]
       %arvo  %i  %request  request  [0 0]
   ==

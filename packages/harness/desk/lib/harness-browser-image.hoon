@@ -6,14 +6,6 @@
 ++  limit  2.097.152
 ++  unavailable
   ' Screenshot image input is unavailable on this route. Use Playwright instead.'
-++  tool
-  |=  call=tool-call:h
-  ^-  (unit @t)
-  ?.  =('call_mcp_tool' name.call)  ~
-  =/  args  (de:json:html args.call)
-  ?~  args  ~
-  ?.  =('kernel-browser' (str:w u.args 'server'))  ~
-  `(str:w u.args 'name')
 ++  computer
   |=  name=(unit @t)
   ^-  ?

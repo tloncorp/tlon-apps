@@ -242,6 +242,7 @@ then
     # them when they stop; as process 1, sleep would not.
     # shellcheck disable=SC2086
     $runtime run -d --name "$container" --init $user_args \
+      --add-host browser-session-harness-fixture.test.tlon.systems:127.0.0.1 \
       -v "$repo:$repo:ro" -v "$out:$out" $cache_mount --entrypoint sleep "$test_image" infinity > /dev/null ||
       { echo "Failed to start container $container"; exit 1; }
   fi
