@@ -3,6 +3,8 @@ import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as api from '@tloncorp/api';
 import { Story } from '@tloncorp/api/urbit';
+import { LoadingSpinner } from '@tloncorp/ui';
+import { View } from 'tamagui';
 import {
   configurationFromChannel,
   createDevLogger,
@@ -131,6 +133,7 @@ export default function ChannelScreen(props: Props) {
     clearDraft,
     editingPost,
     setEditingPost,
+    channelReadSucceeded,
     channel,
     group,
     groupIsLoading,
@@ -248,6 +251,26 @@ export default function ChannelScreen(props: Props) {
     React.useState(false);
   const [clearedCursor, setClearedCursor] = React.useState(false);
   const isFocused = useIsFocused();
+  const deskReady = store.useDeskCompatibility()?.status === 'ok';
+  const needsBotDm =
+    props.route.name === 'BotChat' &&
+    isFocused &&
+    deskReady &&
+    channelReadSucceeded &&
+    !channel &&
+    currentChannelId === channelId;
+  useEffect(() => {
+    if (!needsBotDm) return;
+    const controller = new AbortController();
+    void store
+      .prefetchMissingBotDm(currentChannelId, controller.signal)
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          logger.crumb('Foreground bot DM will load from startup sync', error);
+        }
+      });
+    return () => controller.abort();
+  }, [needsBotDm, currentChannelId]);
   // The snapshot the list last got ready to display. A channel restored
   // beneath another screen gets ready while hidden, so this only counts as
   // shown once the reader is on the channel and this entry's snapshot is
@@ -846,7 +869,17 @@ export default function ChannelScreen(props: Props) {
     !channel ||
     initialChannelUnreadSnapshot?.channelId !== currentChannelId
   ) {
-    return null;
+    return (
+      <View
+        flex={1}
+        alignItems="center"
+        justifyContent="center"
+        accessibilityRole="progressbar"
+        accessibilityLabel="Loading conversation"
+      >
+        <LoadingSpinner />
+      </View>
+    );
   }
 
   return (
