@@ -629,6 +629,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         return cell
     }
 
+    func setScrollEnabled(_ enabled: Bool) {
+        collectionView.isScrollEnabled = enabled
+    }
+
     /// A row that becomes highlighted starts its highlight then, whether or
     /// not it is on screen, and one scrolled to later shows it as it stands.
     func setHighlightKeys(_ keys: [String]) {

@@ -44,6 +44,10 @@ public class TlonMessageListModule: Module {
                 view.bottomInset = CGFloat(inset)
             }
 
+            Prop("scrollEnabled") { (view, enabled: Bool) in
+                view.setScrollEnabled(enabled)
+            }
+
             Prop("fontScale") { (view, scale: Double) in
                 view.fontScale = CGFloat(scale)
             }
