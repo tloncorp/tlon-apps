@@ -17,7 +17,7 @@
   ^-  (unit vase)
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] path)  `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)
-    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~] |])
+    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~] |])
   ?:  ?=([%gx @ %harness-tlon @ %authority *] path)
     `!>(`hand-authority:adapter`[& ~])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)
