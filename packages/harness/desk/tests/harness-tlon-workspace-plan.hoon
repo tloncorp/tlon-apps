@@ -1,5 +1,6 @@
 /-  g=groups-ver
-/+  *test, wp=harness-tlon-workspace-plan, ht=harness-tools
+/+  *test, wp=harness-tlon-workspace-plan, ht=harness-tools,
+    oc=harness-tlon-owner-confirm
 |%
 ++  channel
   |=  [kind=@t title=@t]
@@ -180,6 +181,14 @@
         [(at 2) ~zod 'Start with flights.' `lens]
     ==
   (expect-eq !>('Start with flights.') !>(answer:(standing posts key)))
+++  test-a-delete-cards-fallback-line-is-not-the-answer
+  =/  old  [~nec %old]
+  =/  posts=(list post:wp)
+    :~  (card-post 1 key sample)
+        (said 2 ~zod 'Start with flights.')
+        [(at 3) ~zod (fallback:oc old 'Old') `(blob:oc 'group-delete-0123456789ab' old 'Old')]
+    ==
+  (expect-eq !>('Start with flights.') !>(answer:(standing posts key)))
 ++  test-a-tap-before-the-reply-lands-does-not-cut-the-answer
   =/  posts=(list post:wp)
     :~  (card-post 1 key sample)
@@ -324,7 +333,19 @@
   %-  expect
   !>  ?&  (find-sub:ht 'starts with "rejected:", your owner\'s ship refused: stop, make nothing by any other route' brief)
           (find-sub:ht 'Only if it starts with "unavailable:", check the MCP servers' brief)
-          !(find-sub:ht 'Only if that is refused' brief)
+      ==
+::  The first chat is made before the rest and is all a one-channel plan
+::  makes, so its own step names the account.
+::
+++  test-brief-makes-the-first-chat-on-the-account-that-made-the-group
+  =/  first
+    'so create that chat first, with create_channel and, when the group was made with account "owner", account "owner".'
+  =/  one  sample
+  =/  solo  (brief:wp 'workspace-plan-ab' ~nec one(channels ~[[%chat 'Planning' 'Day by day']]))
+  %-  expect
+  !>  ?&  (find-sub:ht first (brief:wp 'workspace-plan-ab' ~nec sample))
+          (find-sub:ht first solo)
+          !(find-sub:ht 'Then create these in this order' solo)
       ==
 ++  test-brief-and-result-carry-the-card-not-the-models-memory
   =/  brief  (brief:wp 'workspace-plan-ab' ~nec sample)

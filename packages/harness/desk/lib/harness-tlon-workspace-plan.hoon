@@ -25,6 +25,11 @@
       answer=@t
   ==
 ++  prefix  'workspace-plan-'
+::  +delete-prefix: the surface of the card that asks whether to delete a
+::  group (harness-tlon-owner-confirm, which builds on this library). Named
+::  here so +answer can leave that card out.
+::
+++  delete-prefix  'group-delete-'
 ++  names
   ^-  (list @t)
   ~['tlon_workspace_plan' 'tlon_workspace_create' 'tlon_workspace_link']
@@ -491,12 +496,20 @@
       $(after t.after)
     [i.after $(after t.after)]
   ::  A reply can carry a blob (a Context Lens pointer, a work card); only
-  ::  the cards and markers this library writes are not answers.
+  ::  the cards and markers this library writes, and a delete card, whose
+  ::  text is its fallback line, are not answers.
   =/  said
     %+  murn  until
     |=  =post
     ?.  =(our author.post)  ~
-    ?:  |(?=(^ (card blob.post)) ?=(^ (settled blob.post)))  ~
+    ?:  ?|  ?=(^ (card blob.post))
+            ?=(^ (settled blob.post))
+            ?&  ?=(^ blob.post)
+                =/  id  (mole |.(id:(drawn u.blob.post)))
+                &(?=(^ id) =(delete-prefix (end [3 (met 3 delete-prefix)] u.id)))
+            ==
+        ==
+      ~
     `text.post
   %+  roll  said
   |=([line=@t out=@t] ?:(=('' out) line (rap 3 out '\0a\0a' line ~)))
@@ -666,7 +679,7 @@
           (scot %p owner)
           '.\0a2. Its first channel is the chat "'
           title.i.channels.plan
-          '". A group an MCP server made already has one chat; leave it, it is renamed for you. A group the tlon tool made has none, so create that chat first.'
+          '". A group an MCP server made already has one chat; leave it, it is renamed for you. A group the tlon tool made has none, so create that chat first, with create_channel and, when the group was made with account "owner", account "owner".'
       ==
       ?~  rest  ~
       :-  ' Then create these in this order, the way the group was made: with the tlon tool\'s create_channel and account "owner" (a kind notes row takes create_notebook with account "owner", the group and that title instead), with the same server\'s create_channel, or with the tlon tool\'s create_channel alone:'

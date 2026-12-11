@@ -110,12 +110,11 @@ which is this ship's. A notebook or bucket in a group this ship has not joined
 yet is refused with a hint to try again, since its roles are checked against
 this ship's copy of the group, which trails a group the owner's ship just
 made. The hand asks this ship's `%steward` to relay the command: it watches
-`/v1/deputy/<id>`, pokes `%steward-deputy-action-1` once that watch is
-acked, and reports the one `%steward-deputy-response-1` answer. The watch's
-wire and the poke name the owner the call was built for: if the hand's owner
-has changed by the time the watch is acked, nothing is sent and the call
-reports `rejected:`, and a Steward configured for another owner takes nothing,
-so a command built for one ship never runs on another. The owner's
+`/v1/deputy/<id>` and pokes `%steward-deputy-action-1` in one event, the
+watch first, so the watch is open before Steward takes the command, and
+reports the one `%steward-deputy-response-1` answer. The poke names the owner
+the call was built for, and a Steward configured for another owner takes
+nothing, so a command built for one ship never runs on another. The owner's
 Steward runs a command only for a bot it trusts
 (`:steward &steward-action-1 [%trust-bot ~bot]` on the owner's ship, which
 hosting runs for hosted bots), and a command about a group only for a group
@@ -163,17 +162,22 @@ it in. The first call deletes nothing and sends nothing to the owner's ship:
 once the call itself is valid, it posts a card in the owner's DM naming the
 group, with **Keep** and **Delete** buttons, and tells the model the card is
 waiting. A ship with no owner, or that is its own owner, has no such DM, so
-`delete_group` is `rejected:` there and the group is deleted in the app. A tap is the owner's DM post carrying
-the app's `tlon-a2ui-selection` receipt for that card; the same words typed
-are not a tap, and neither is a receipt in a post the owner did not write.
-When one arrives the hand tells the model which group was tapped and what to
-call, and the second `delete_group` goes ahead only if the
-newest card about that group has the owner's **Delete** as its last tap, made
-in the last ten minutes. Before that it reports `waiting:` and posts no second
-card; after **Keep** it reports `rejected:`. Nothing about a card is saved:
-the hand reads the newest 100 posts of the DM each time, as it does for
-workspace cards. The ten minutes let a call that got no answer be sent again,
-and keep an old tap from deleting a later group of the same name.
+`delete_group` is `rejected:` there and the group is deleted in the app.
+
+A tap is the owner's DM post carrying the app's `tlon-a2ui-selection` receipt
+for that card; the same words typed are not a tap, and neither is a receipt
+in a post the owner did not write. The buttons' messages name the group by
+its ID, not its title, which any admin of the group can write and which would
+reach the model as the owner's words. When a tap arrives the hand tells the
+model which group was tapped and what to call, and the second `delete_group`
+goes ahead only if the newest card about that group has the owner's
+**Delete** as its last tap, made in the last ten minutes. While a card is
+unanswered a call reports `waiting:` and posts no second card. **Keep** ends
+its card, so a call made after it posts a new one. Nothing about a card is
+saved: the hand reads the newest 100 posts of the DM each time, as it does
+for workspace cards, which do not take a delete card's text for a reply. The
+ten minutes let a call that got no answer be sent again, and keep an old tap
+from deleting a later group of the same name.
 Chats are still named through what this ship can see: DMs by ship or club,
 groups and channels among the groups this ship is in, or `scope`.
 

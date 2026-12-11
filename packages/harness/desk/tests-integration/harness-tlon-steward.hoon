@@ -456,21 +456,25 @@
     ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>(groups)
     ((scries &) path)
   (do-poke %harness-tool !>(`tool-request:ad`['sid' 0 (call args)]))
-::  +sent: .args asked of ~nec's ship, with Steward's watch acked
+::  +sent: .args asked of ~nec's ship, with Steward's acks of the watch
+::  and of the command it relays
 ::
 ++  sent
   |=  args=@t
   =/  m  (mare ,(list card))
   ^-  form:m
+  =/  id  (call-id args)
   ;<  *  bind:m  (ask `~nec & args)
-  (do-agent /tlon-owner/~nec/(scot %uv (call-id args)) [~zod %steward] [%watch-ack ~])
+  ;<  *  bind:m
+    (do-agent /tlon-owner/(scot %uv id) [~zod %steward] [%watch-ack ~])
+  (do-agent /tlon-owner-poke/(scot %uv id) [~zod %steward] [%poke-ack ~])
 ++  answer
   |=  [args=@t =result:v1:deputy]
   =/  m  (mare ,(list card))
   ^-  form:m
   =/  id  (call-id args)
   =/  =cage  [%steward-deputy-response-1 !>(`response:v1:deputy`[id result])]
-  (do-agent /tlon-owner/~nec/(scot %uv id) [~zod %steward] [%fact cage])
+  (do-agent /tlon-owner/(scot %uv id) [~zod %steward] [%fact cage])
 ::  The tool results among the cards.
 ::
 ++  bodies
@@ -501,21 +505,45 @@
 ++  leave
   |=  args=@t
   ^-  card
-  [%pass /tlon-owner/~nec/(scot %uv (call-id args)) %agent [~zod %steward] %leave ~]
+  [%pass /tlon-owner/(scot %uv (call-id args)) %agent [~zod %steward] %leave ~]
 ::
-++  test-nothing-goes-to-the-owner-before-the-answer-watch-is-acked
+++  test-the-answer-watch-goes-to-steward-ahead-of-the-command
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   =/  id  (call-id read-dm)
   ;<  caz=(list card)  bind:m  (ask `~nec & read-dm)
+  =/  sent  (owner-cards caz)
+  ;<  ~  bind:m  (ex-equal !>((lent sent)) !>(2))
   ;<  ~  bind:m
-    %+  ex-equal  !>((owner-cards caz))
-    !>(`(list card)`~[[%pass /tlon-owner/~nec/(scot %uv id) %agent [~zod %steward] %watch /v1/deputy/(scot %uv id)]])
+    %+  ex-equal  !>((snag 0 sent))
+    !>(`card`[%pass /tlon-owner/(scot %uv id) %agent [~zod %steward] %watch /v1/deputy/(scot %uv id)])
+  ;<  ~  bind:m
+    %+  ex-equal  !>((commands ~[(snag 1 sent)]))
+    !>(`(list action:v1:deputy)`~[[%run id ~nec [%read [%dm %ship ~bus]]]])
   ;<  ~  bind:m  (ex-equal !>((bodies caz)) !>(`(list @t)`~))
+  ::  Steward's acks are not the answer
+  ::
   ;<  caz=(list card)  bind:m
-    (do-agent /tlon-owner/~nec/(scot %uv id) [~zod %steward] [%watch-ack ~])
-  (ex-equal !>((commands caz)) !>(`(list action:v1:deputy)`~[[%run id ~nec [%read [%dm %ship ~bus]]]]))
+    (do-agent /tlon-owner/(scot %uv id) [~zod %steward] [%watch-ack ~])
+  ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~))
+  ;<  caz=(list card)  bind:m
+    (do-agent /tlon-owner-poke/(scot %uv id) [~zod %steward] [%poke-ack ~])
+  (ex-equal !>(caz) !>(`(list card)`~))
+::  Steward kicks the watch after its answer, which the hand has left by
+::  then. A kick with no answer leaves the command's outcome unknown.
+::
+++  test-a-watch-closed-before-the-answer-is-uncertain
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (sent read-dm)
+  ;<  caz=(list card)  bind:m
+    (do-agent /tlon-owner/(scot %uv (call-id read-dm)) [~zod %steward] [%kick ~])
+  %+  ex-equal  !>((bodies caz))
+  !>  ^-  (list @t)
+  :~  'uncertain: the wait for your owner\'s answer closed; ask your owner what changed and do not automatically repeat this action'
+  ==
 ::
 ++  test-an-owner-command-is-reported-as-the-owner-ships
   %-  eval-mare
@@ -550,13 +578,17 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
+  =/  id  (call-id read-dm)
   ;<  *  bind:m  (sent read-dm)
   ;<  owner=(list card)  bind:m  (answer read-dm [%unsupported ~[leaf+"no mark"]])
+  ::  a Steward without the path nacks the watch, then the command's mark
+  ::
   ;<  *  bind:m  (ask `~nec & read-dm)
-  =/  nack=sign:agent:gall  [%watch-ack `~[leaf+"no path"]]
   ;<  local=(list card)  bind:m
-    (do-agent /tlon-owner/~nec/(scot %uv (call-id read-dm)) [~zod %steward] nack)
-  ;<  ~  bind:m  (ex-equal !>((commands local)) !>(`(list action:v1:deputy)`~))
+    (do-agent /tlon-owner/(scot %uv id) [~zod %steward] [%watch-ack `~[leaf+"no path"]])
+  ;<  after=(list card)  bind:m
+    (do-agent /tlon-owner-poke/(scot %uv id) [~zod %steward] [%poke-ack `~[leaf+"no mark"]])
+  ;<  ~  bind:m  (ex-equal !>(after) !>(`(list card)`~))
   %+  ex-equal  !>((turn ~[owner local] bodies))
   !>  ^-  (list (list @t))
   :~  ~['unavailable: your owner\'s ship runs a Tlon that cannot take this command, and nothing was changed. An MCP server granted to act on your owner\'s account may do it instead.']
@@ -572,17 +604,32 @@
 ++  trip-tap
   |=  [who=@p component=@t]
   ^-  [at=@da who=@p text=@t blob=(unit @t)]
-  :^  ~2026.10.1..00.00.05  who  'Delete the "Trip" group'
-  :-  ~
+  :^  ~2026.10.1..00.00.05  who  'Delete the group ~nec/trip'
+  `(selection 'group-delete-0123456789ab' component)
+::  +selection: the app's receipt for a tap on .component of card .surface
+::
+++  selection
+  |=  [surface=@t component=@t]
+  ^-  @t
   %-  en:json:html
   :-  %a
   :~  %-  pairs:enjs:format
       :~  ['type' %s 'tlon-a2ui-selection']
           ['version' %n '1']
-          ['surfaceId' %s 'group-delete-0123456789ab']
+          ['surfaceId' %s surface]
           ['componentId' %s component]
       ==
   ==
+::  +dm-post: whose DM a post goes to, and the blob it carries
+::
+++  dm-post
+  |=  =card
+  ^-  [who=@p blob=(unit @t)]
+  ?>  ?=([%pass * %agent [@ %chat] %poke %chat-dm-action-2 *] card)
+  =/  [* * * * * * data=vase]  card
+  =/  [who=@p * * [* * * blob=(unit @t)] *]
+    ;;([@p * %add [* * * (unit @t)] *] q.data)
+  [who blob]
 ::  The cards posted to the owner's DM as the call's own effect.
 ::
 ++  posted
@@ -608,6 +655,32 @@
   !>  ^-  (list @t)
   :~  'Posted a card in your DM with your owner asking whether to delete ~nec/trip. Nothing is deleted: only their tap on Delete allows it, and you will be told when they tap. Say in one line that the card is waiting, and do not call delete_group again before then.'
   ==
+::  The card the hand posts is the one a tap is read against: it goes to
+::  the owner's DM, reads back as this group, and the owner's Delete on it
+::  sends the command.
+::
+++  test-the-card-the-hand-posts-is-the-one-the-owners-tap-allows
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  id  (call-id delete-trip)
+  ;<  caz=(list card)  bind:m  (ask-in ~ delete-trip)
+  =/  made  (posted caz)
+  ?>  ?=([* ~] made)
+  =/  [dm=@p blob=(unit @t)]  (dm-post i.made)
+  ;<  ~  bind:m  (ex-equal !>(dm) !>(~nec))
+  =/  read  (card:oc blob)
+  ?>  ?=(^ read)
+  ;<  ~  bind:m  (ex-equal !>(flag.u.read) !>(`[@p @tas]`[~nec %trip]))
+  =/  hung=[at=@da who=@p text=@t blob=(unit @t)]
+    [~2026.10.1..00.00.02 ~zod 'Delete the group?' blob]
+  =/  tap=[at=@da who=@p text=@t blob=(unit @t)]
+    :^  ~2026.10.1..00.00.05  ~nec  (delete-message:oc [~nec %trip])
+    `(selection id.u.read 'delete')
+  ;<  caz=(list card)  bind:m  (ask-in ~[hung tap] delete-trip)
+  ;<  ~  bind:m  (ex-equal !>((posted caz)) !>(`(list card)`~))
+  %+  ex-equal  !>((commands caz))
+  !>(`(list action:v1:deputy)`~[[%run id ~nec %delete-group ~nec %trip]])
 ::
 ++  test-an-owner-group-is-deleted-once-the-owner-tapped-delete-on-its-card
   %-  eval-mare
@@ -617,36 +690,38 @@
   ;<  caz=(list card)  bind:m
     (ask-in ~[trip-card (trip-tap ~nec 'delete')] delete-trip)
   ;<  ~  bind:m  (ex-equal !>((lent (posted caz))) !>(0))
-  ;<  ~  bind:m  (ex-equal !>((lent (owner-cards caz))) !>(1))
-  ;<  caz=(list card)  bind:m
-    (do-agent /tlon-owner/~nec/(scot %uv id) [~zod %steward] [%watch-ack ~])
   %+  ex-equal  !>((commands caz))
   !>(`(list action:v1:deputy)`~[[%run id ~nec %delete-group ~nec %trip]])
 ::
-++  test-typed-words-a-keep-tap-or-another-ships-receipt-delete-nothing
+++  test-typed-words-or-another-ships-receipt-delete-nothing
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  typed  [~2026.10.1..00.00.05 ~nec 'Delete the "Trip" group' ~]
+  =/  typed  [~2026.10.1..00.00.05 ~nec 'Delete the group ~nec/trip' ~]
   ;<  words=(list card)  bind:m  (ask-in ~[trip-card typed] delete-trip)
   ;<  other=(list card)  bind:m
     (ask-in ~[trip-card (trip-tap ~zod 'delete')] delete-trip)
-  ;<  kept=(list card)  bind:m
-    (ask-in ~[trip-card (trip-tap ~nec 'keep')] delete-trip)
   ;<  ~  bind:m
-    %+  ex-equal  !>((zing (turn ~[words other kept] owner-cards)))
+    %+  ex-equal  !>((zing (turn ~[words other] owner-cards)))
     !>(`(list card)`~)
   ;<  ~  bind:m
-    %+  ex-equal  !>((zing (turn ~[words other kept] posted)))
+    %+  ex-equal  !>((zing (turn ~[words other] posted)))
     !>(`(list card)`~)
   =/  waiting
     'waiting: a card in your DM with your owner already asks about ~nec/trip, and nothing is deleted until they tap Delete on it. Do not call delete_group again before you are told they did.'
-  %+  ex-equal  !>((turn ~[words other kept] bodies))
-  !>  ^-  (list (list @t))
-  :~  ~[waiting]
-      ~[waiting]
-      ~['rejected: your owner tapped Keep on the card about ~nec/trip. Nothing was deleted; do not ask again unless they ask you to.']
-  ==
+  (ex-equal !>((turn ~[words other] bodies)) !>(`(list (list @t))`~[~[waiting] ~[waiting]]))
+::  Keep ends its card, so the owner can still ask for the deletion: the
+::  next call sends nothing and asks again.
+::
+++  test-a-call-after-keep-deletes-nothing-and-posts-a-new-card
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m
+    (ask-in ~[trip-card (trip-tap ~nec 'keep')] delete-trip)
+  ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(`(list card)`~))
+  (ex-equal !>((lent (posted caz))) !>(1))
+::
 ::  A group this ship hosts, deleted on its own account.
 ::
 ++  delete-camp
@@ -676,7 +751,7 @@
   ;<  ~  bind:m  (ex-equal !>((lent (posted asked))) !>(1))
   ;<  words=(list card)  bind:m
     %:  ask-with  `~nec  camp
-      ~[camp-card [~2026.10.1..00.00.05 ~nec 'Delete the "Camp" group' ~]]
+      ~[camp-card [~2026.10.1..00.00.05 ~nec 'Delete the group ~zod/camp' ~]]
       delete-camp
     ==
   ;<  ~  bind:m  (ex-equal !>((deletions words)) !>(`(list card)`~))
@@ -732,19 +807,22 @@
   :~  'expired: the command took too long to reach your owner\'s ship, which dropped it. Nothing was changed, so it is safe to send again.'
   ==
 ::
-++  test-an-owner-changed-before-the-watch-is-acked-gets-no-command
+::  Steward takes no answer from a former owner, so the call ends as an
+::  unanswered one does, and its watch is found and left.
+::
+++  test-a-command-pending-when-the-owner-changes-ends-uncertain-and-leaves
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  =/  id  (call-id read-dm)
-  ;<  *  bind:m  (ask `~nec & read-dm)
+  ;<  *  bind:m  (sent read-dm)
   ;<  *  bind:m  (set-owner `~bud `~nec)
-  ;<  caz=(list card)  bind:m
-    (do-agent /tlon-owner/~nec/(scot %uv id) [~zod %steward] [%watch-ack ~])
-  ;<  ~  bind:m  (ex-equal !>((commands caz)) !>(`(list action:v1:deputy)`~))
+  ;<  ~  bind:m  (wait ~m1)
+  ;<  caz=(list card)  bind:m  (do-arvo /poll [%behn %wake ~])
   ;<  ~  bind:m  (ex-equal !>((owner-cards caz)) !>(~[(leave read-dm)]))
   %+  ex-equal  !>((bodies caz))
-  !>(`(list @t)`~['rejected: this ship\'s owner changed before dispatch; no command was sent'])
+  !>  ^-  (list @t)
+  :~  'uncertain: your owner\'s ship did not answer within a minute; it may be offline. It drops a command that reaches it this late, so this one will not run from now on, but it may have run already: check what changed before repeating it'
+  ==
 ::
 ++  test-an-owner-command-without-an-owner-or-steward-sends-nothing
   %-  eval-mare

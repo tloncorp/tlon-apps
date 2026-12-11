@@ -124,7 +124,7 @@
 ::  The same holds for the card that asks whether to delete a group.
 ::
 ++  delete-key  'group-delete-0123456789ab'
-++  delete-words  'Delete the "Trip" group'
+++  delete-words  'Delete the group ~nec/trip'
 ++  delete-page
   |=  tap=(unit @t)
   ^-  paged-writs:v7:cv

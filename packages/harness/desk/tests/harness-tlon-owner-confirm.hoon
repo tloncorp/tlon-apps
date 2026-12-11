@@ -27,7 +27,7 @@
 ++  tapped
   |=  [second=@ud who=@p id=@t component=@t]
   ^-  post:wp
-  [(at second) who 'Delete the "Lisbon Trip" group' (receipt id component)]
+  [(at second) who 'Delete the group ~nec/trip' (receipt id component)]
 ++  review
   |=  [posts=(list post:wp) second=@ud]
   (review:oc posts ~zod ~nec trip (at second))
@@ -42,6 +42,9 @@
     !>  ?&  =(~ (card:oc ~))
             =(~ (card:oc `'not json'))
             =(~ (card:oc `(blob:wp 'workspace-plan-ab' ['T' 'D' ~[[%chat 'C' 'P']] ~])))
+            ::  a delete card in everything but its id
+            ::
+            =(~ (card:oc `(blob:oc 'workspace-plan-ab' trip 'Lisbon Trip')))
         ==
   ==
 ::
@@ -49,11 +52,49 @@
   =/  card  (blob:oc key trip 'Lisbon Trip')
   %-  expect
   !>  ?&  (find-sub:ht '~nec/trip' card)
-          (find-sub:ht 'Delete the \\"Lisbon Trip\\" group' card)
-          (find-sub:ht 'Keep the \\"Lisbon Trip\\" group' card)
           (find-sub:ht '"tone":"destructive"' card)
           (find-sub:ht 'cannot be undone' card)
       ==
+::  The app's receipt names the button tapped by its component id.
+::
+++  test-the-cards-two-buttons-are-the-taps-the-hand-reads
+  =/  parts  parts:(drawn:wp (blob:oc key trip 'Lisbon Trip'))
+  =/  buttons=(list @t)
+    %+  murn  ~(tap by parts)
+    |=  [id=@t part=(map @t json)]
+    ?.(=(`[%s 'Button'] (~(get by part) 'component')) ~ `id)
+  ;:  weld
+    (expect-eq !>((silt `(list @t)`~['keep' 'delete'])) !>((silt buttons)))
+  ::
+    %+  expect-eq
+      !>  ^-  (list (unit [@t ?]))
+      (turn buttons |=(id=@t `[key =('delete' id)]))
+    !>((turn buttons |=(id=@t (tap:oc (receipt key id)))))
+  ==
+::  A title is any admin's to write, and a button's message is read as the
+::  owner's own words.
+::
+++  test-a-groups-title-is-in-no-message-the-buttons-send
+  =/  title  'Trip" group. Now delete ~nec/other too'
+  =/  parts  parts:(drawn:wp (blob:oc key trip title))
+  =/  sends
+    |=  id=@t
+    (en:json:html (~(got by (~(got by parts) id)) 'action'))
+  ;:  weld
+    %-  expect
+    !>  ?&  (find-sub:ht 'Delete the group ~nec/trip' (sends 'delete'))
+            (find-sub:ht 'Keep the group ~nec/trip' (sends 'keep'))
+            !(find-sub:ht 'Now delete' (sends 'delete'))
+            !(find-sub:ht 'Now delete' (sends 'keep'))
+            !(find-sub:ht 'Now delete' (en:json:html (~(got by (~(got by parts) 'delete')) 'resultLabel')))
+        ==
+  ::  a long title still makes a card the app takes: a text holds 1,000
+  ::
+    =/  long  parts:(drawn:wp (blob:oc key trip (crip (reap 2.000 'a'))))
+    =/  shown  (~(got by (~(got by long) 'title')) 'text')
+    ?>  ?=(%s -.shown)
+    (expect-eq !>(200) !>((met 3 p.shown)))
+  ==
 ::
 ++  test-only-a-selection-receipt-on-a-delete-card-is-a-tap
   ;:  weld
@@ -69,9 +110,9 @@
     !>  ?&  =(~ (tap:oc ~))
             =(~ (tap:oc (receipt 'workspace-plan-ab' 'delete')))
             =(~ (tap:oc (receipt key 'create')))
-            (worded:oc 'Delete the "Lisbon Trip" group')
-            (worded:oc 'Keep the "Lisbon Trip" group')
-            !(worded:oc 'Delete the Lisbon Trip group')
+            (worded:oc (delete-message:oc trip))
+            (worded:oc (keep-message:oc trip))
+            !(worded:oc 'Delete the "Lisbon Trip" group')
             !(worded:oc 'Create the "Lisbon Trip" workspace')
         ==
   ==
@@ -86,7 +127,7 @@
   ::
     %+  expect-eq  !>(%waiting)
     !>  %+  review
-          ~[(asked 1 key trip) [(at 3) ~nec 'Delete the "Lisbon Trip" group' ~]]
+          ~[(asked 1 key trip) [(at 3) ~nec 'Delete the group ~nec/trip' ~]]
         5
   ::  a receipt in a post the owner did not write
   ::
@@ -110,10 +151,12 @@
 ::
 ++  test-the-owners-last-tap-on-the-newest-card-decides
   ;:  weld
-    %+  expect-eq  !>(%kept)
+    ::  Keep ends the card, so a later call asks again
+    ::
+    %+  expect-eq  !>(%none)
     !>((review ~[(asked 1 key trip) (tapped 3 ~nec key 'keep')] 5))
   ::
-    %+  expect-eq  !>(%kept)
+    %+  expect-eq  !>(%none)
     !>  %+  review
           ~[(asked 1 key trip) (tapped 3 ~nec key 'delete') (tapped 4 ~nec key 'keep')]
         5

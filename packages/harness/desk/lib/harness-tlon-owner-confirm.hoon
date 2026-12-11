@@ -9,33 +9,40 @@
 ::  guards. A tap is the owner's own post, which no text the model reads
 ::  can write.
 /+  work-card=harness-tlon-work-card, wp=harness-tlon-workspace-plan,
-    spec=harness-tlon-tool
+    spec=harness-tlon-tool, text=harness-text
 |%
 ::  What the DM says about deleting one group
 ::
-::    %none: nothing is asked, or what was asked or answered is too old
+::    %none: nothing is asked: no card, one the owner answered Keep, or
+::      one asked or answered too long ago. A call posts a new card.
 ::    %waiting: a card asks, and the owner has not answered it
-::    %kept: the owner tapped Keep
 ::    %allowed: the owner tapped Delete
 ::
-+$  standing  ?(%none %waiting %kept %allowed)
-++  prefix  'group-delete-'
++$  standing  ?(%none %waiting %allowed)
+++  prefix  delete-prefix:wp
 ::  +window: how long a card or a tap counts. A tap lasts long enough to
 ::  send again a call that was not answered, and not so long that it
 ::  deletes a later group of the same name.
 ::
 ++  window  ~m10
+::  The buttons' messages reach the model as the owner's own words, so they
+::  name the group by its ID. Any admin of a group can write its title.
+::
 ++  delete-message
-  |=(title=@t (rap 3 'Delete the "' title '" group' ~))
+  |=(flag=[@p @tas] (cat 3 'Delete the group ' (flag-id:spec flag)))
 ++  keep-message
-  |=(title=@t (rap 3 'Keep the "' title '" group' ~))
+  |=(flag=[@p @tas] (cat 3 'Keep the group ' (flag-id:spec flag)))
+::  +shown: a title as the card shows it, within the app's limit on a text
+::
+++  shown
+  |=(title=@t (clip-plain:text title 200))
 ::  +fallback: the card's text, for apps that cannot draw it
 ::
 ++  fallback
   |=  [flag=[@p @tas] title=@t]
   ^-  @t
   %+  rap  3
-  :~  'Delete the group "'  title  '" ('  (flag-id:spec flag)
+  :~  'Delete the group "'  (shown title)  '" ('  (flag-id:spec flag)
       ')? Update Tlon to answer from this card.'
   ==
 ::  +blob: the card. Its group line is the group it asks about, read back
@@ -74,7 +81,7 @@
                 ~[[%s 'kicker'] [%s 'title'] [%s 'group'] [%s 'warning'] [%s 'actions']]
             ==
             kicker
-            (text:work-card 'title' title `'h3')
+            (text:work-card 'title' (shown title) `'h3')
             (text:work-card 'group' (flag-id:spec flag) `'caption')
             %^  text:work-card  'warning'
               'Your bot asked to delete this group and everything in it. This cannot be undone.'
@@ -85,13 +92,13 @@
                 ['children' %a ~[[%s 'keep'] [%s 'delete']]]
             ==
         ==
-        (button 'keep' 'Keep' 'secondary' 'You kept the group.' (keep-message title) ~)
+        (button 'keep' 'Keep' 'secondary' 'You kept the group.' (keep-message flag) ~)
         %:  button
           'delete'
           'Delete'
           'primary'
-          (rap 3 'You asked to delete ' title '.' ~)
-          (delete-message title)
+          'You asked to delete the group.'
+          (delete-message flag)
           ~[['tone' %s 'destructive']]
         ==
     ==
@@ -101,10 +108,8 @@
 ++  worded
   |=  message=@t
   ^-  ?
-  =/  text  (trip message)
-  =/  ending  "\" group"
-  ?.  =(ending (slag (sub (max (lent text) (lent ending)) (lent ending)) text))  |
-  |(=("Delete the \"" (scag 12 text)) =("Keep the \"" (scag 10 text)))
+  =/  words  (trip message)
+  |(=("Delete the group ~" (scag 18 words)) =("Keep the group ~" (scag 16 words)))
 ::  +tap: the owner's Delete (&) or Keep (|) on a card, from the selection
 ::  receipt the app puts in the message's blob
 ::
@@ -141,7 +146,8 @@
   ?~(found ~ `[at.post u.found])
 ::  +review: what the DM says about deleting .flag. Posts are oldest first;
 ::  .our wrote the cards, .owner the taps. Only the newest card about the
-::  group counts, and only the owner's last tap on it.
+::  group counts, and only the owner's last tap on it. A Keep ends its
+::  card, so an owner who then asks for the deletion gets a new one.
 ::
 ++  review
   |=  [posts=(list post:wp) our=@p owner=@p flag=[@p @tas] now=@da]
@@ -161,8 +167,7 @@
   ?~  taps
     ?:((lte now (add at.this window)) %waiting %none)
   =/  last  (rear taps)
-  ?.  (lte now (add at.last window))  %none
-  ?:(delete.last %allowed %kept)
+  ?:(&(delete.last (lte now (add at.last window))) %allowed %none)
 ::  +note: what the model is told about a tap, appended to the owner's
 ::  message
 ::
@@ -184,7 +189,7 @@
   ?.  delete
     %+  rap  3
     :~  '\0a[Delete card: the owner tapped Keep for the group '  name
-        '. Delete nothing, and say in one line that it is kept.]'
+        '. Delete nothing, say in one line that it is kept, and do not call delete_group for it again unless they ask.]'
     ==
   ::  A group this ship hosts is deleted on its own account.
   %+  rap  3

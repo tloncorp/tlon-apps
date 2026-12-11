@@ -1382,7 +1382,7 @@
       'uncertain: native hook result was not observed; inspect the hook before retrying and do not automatically repeat this action'
     ?:  (notes-pending body.receipt)
       'uncertain: native Notes result was not observed; inspect/re-plan before retrying and do not automatically repeat this action'
-    ?:  (owner-pending body.receipt)
+    ?:  =(owner-pending body.receipt)
       'uncertain: your owner\'s ship did not answer within a minute; it may be offline. It drops a command that reaches it this late, so this one will not run from now on, but it may have run already: check what changed before repeating it'
     'uncertain: Messenger acknowledgement was not observed; do not automatically repeat this action'
   =?  engine  =('pending: awaiting native Notes result' body.receipt)
@@ -1391,7 +1391,7 @@
     (emit:engine [%pass /tlon-notes-migration/(scot %uv id) %agent [our.bowl %notes] %leave ~])
   =?  engine  (hook-pending:engine body.receipt)
     (emit:engine [%pass /tlon-hooks/(scot %uv id) %agent [our.bowl %channels-server] %leave ~])
-  =?  engine  (owner-pending:engine body.receipt)
+  =?  engine  =(owner-pending:engine body.receipt)
     (emil:engine (owner-leave id))
   =.  tool-receipts.engine
     (~(put by tool-receipts.engine) id receipt(stage %uncertain, body body))
@@ -1409,11 +1409,7 @@
       =('pending: verifying native Notes affiliation' body)
   ==
 ::
-++  owner-pending
-  |=  body=@t
-  ?|  =('pending: subscribing for your owner\'s answer' body)
-      =('pending: awaiting your owner\'s ship' body)
-  ==
+++  owner-pending  'pending: awaiting your owner\'s ship'
 ::
 ++  tool
   |=  request=tool-request:ad
@@ -1781,7 +1777,8 @@
     (accepted (ship:tlon-spec (required:tlon-spec u.parsed 'ship' 128)))
   (emit u.effect.u.built)
 ::  +tool-owner: run a command on the owner's ship through Steward. The
-::  answer comes on a watch, so the watch is acked before the command goes.
+::  answer comes on a watch, sent ahead of the command: both cards are
+::  local, so the watch is in place before Steward takes the command.
 ::
 ++  tool-owner
   |=  [id=@uv args=json]
@@ -1807,11 +1804,15 @@
   ?:  &(?=(^ held) !=(%allowed standing.u.held))
     (owner-ask id u.owner.policy u.held)
   =/  receipt  (~(got by tool-receipts) id)
-  =.  tool-receipts
-    (~(put by tool-receipts) id receipt(body 'pending: subscribing for your owner\'s answer'))
-  %-  emit
-  :*  %pass  /tlon-owner/(scot %p u.owner.policy)/(scot %uv id)
-      %agent  [our.bowl %steward]  %watch  /v1/deputy/(scot %uv id)
+  =.  tool-receipts  (~(put by tool-receipts) id receipt(body owner-pending))
+  %-  emil
+  :~  :*  %pass  /tlon-owner/(scot %uv id)
+          %agent  [our.bowl %steward]  %watch  /v1/deputy/(scot %uv id)
+      ==
+      :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
+          %steward-deputy-action-1
+          !>(`action:v1:deputy`[%run id u.owner.policy command])
+      ==
   ==
 ::  +delete-standing: what .owner's DM with this ship says about deleting
 ::  .flag
@@ -1845,9 +1846,6 @@
   ^+  cor
   ?<  ?=(%allowed held)
   =/  name  (flag-id:tlon-spec flag)
-  ?:  ?=(%kept held)
-    %+  finish-tool  id
-    (rap 3 'rejected: your owner tapped Keep on the card about ' name '. Nothing was deleted; do not ask again unless they ask you to.' ~)
   ?:  ?=(%waiting held)
     %+  finish-tool  id
     (rap 3 'waiting: a card in your DM with your owner already asks about ' name ', and nothing is deleted until they tap Delete on it. Do not call delete_group again before you are told they did.' ~)
@@ -1870,18 +1868,15 @@
     sent
     `(blob:owner-confirm key flag title)
   ==
-::  +owner-leave: stop waiting for the owner's answer to call .id. The
-::  wire names the owner the call was built for, who may no longer be the
-::  owner, so it is found among the watches.
+::  +owner-leave: stop waiting for the owner's answer to call .id, if the
+::  watch for it is still open
 ::
 ++  owner-leave
   |=  id=@uv
   ^-  (list card)
-  %+  murn  ~(tap in ~(key by wex.bowl))
-  |=  [=wire =ship =term]
-  ?.  ?=([%tlon-owner @ @ ~] wire)  ~
-  ?.  =((scot %uv id) i.t.t.wire)  ~
-  `[%pass wire %agent [our.bowl %steward] %leave ~]
+  =/  =wire  /tlon-owner/(scot %uv id)
+  ?.  (~(has by wex.bowl) wire our.bowl %steward)  ~
+  ~[[%pass wire %agent [our.bowl %steward] %leave ~]]
 ::
 ++  tool-conversation
   |=  [request=tool-request:ad id=@uv]
@@ -3148,7 +3143,7 @@
     [%workspace @ ~]  (agent-workspace wire sign)
     [%tlon-hooks @ ~]  (agent-tlon-hooks wire sign)
     [%tlon-hook-poke @ ~]  (agent-tlon-hook-poke wire sign)
-    [%tlon-owner @ @ ~]  (agent-tlon-owner wire sign)
+    [%tlon-owner @ ~]  (agent-tlon-owner wire sign)
     [%tlon-owner-poke @ ~]  (agent-tlon-owner-poke wire sign)
     [%tlon-notes-migration @ ~]  (agent-tlon-notes-migration wire sign)
     [%tlon-notes @ ~]  (agent-tlon-notes wire sign)
@@ -3356,66 +3351,33 @@
   %+  finish-tool
     id
   'failed: native Tlon rejected the hook change; inspect get_hook before retrying'
-::  +agent-tlon-owner: Steward's answer from the owner's ship. The command
-::  goes once the watch is acked, so the answer has somewhere to land.
+::  +agent-tlon-owner: Steward's answer from the owner's ship
 ::
 ++  agent-tlon-owner
   |=  [=wire =sign:agent:gall]
   ^+  cor
-  ?>  ?=([%tlon-owner @ @ ~] wire)
-  =/  owner=@p  (slav %p i.t.wire)
-  =/  id=@uv  (slav %uv i.t.t.wire)
+  ?>  ?=([%tlon-owner @ ~] wire)
+  =/  id=@uv  (slav %uv i.t.wire)
   =/  receipt  (~(get by tool-receipts) id)
   ?~  receipt  cor
   ?.  =(%sending stage.u.receipt)  cor
-  =/  leave=card  [%pass wire %agent [our.bowl %steward] %leave ~]
   ?:  ?=(%kick -.sign)
     %+  finish-tool
       id
     'uncertain: the wait for your owner\'s answer closed; ask your owner what changed and do not automatically repeat this action'
-  =/  args  (need (de:json:html args.call.request.u.receipt))
   ?:  ?=(%watch-ack -.sign)
-    ?.  =('pending: subscribing for your owner\'s answer' body.u.receipt)  cor
-    ?^  p.sign
-      %+  finish-tool
-        id
-      'unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.'
-    ::  The watch is acked before the command goes; recheck the outstanding call.
-    =/  authority  (tool-authority request.u.receipt)
-    ?.  ?&  ?=(^ authority)
-            =(call.request.u.receipt call.u.authority)
-        ==
-      =.  cor  (emit leave)
-      (finish-tool id 'rejected: tool authority was revoked before dispatch; no command was sent')
-    ::  The call was built for the owner in the wire, and runs for no other.
-    ?.  =(`owner owner.policy)
-      =.  cor  (emit leave)
-      (finish-tool id 'rejected: this ship\'s owner changed before dispatch; no command was sent')
-    =/  built  (mole |.((run:~(. owner-tool bowl) args owner)))
-    =/  command=(unit command:v1:deputy)
-      ?~  built  ~
-      ?:  ?=(%| -.u.built)  ~
-      `-.p.u.built
-    ?~  command
-      =.  cor  (emit leave)
-      %+  finish-tool
-        id
-      'failed: your owner or the command\'s native state changed before dispatch; no command was sent'
-    =.  tool-receipts
-      (~(put by tool-receipts) id u.receipt(body 'pending: awaiting your owner\'s ship'))
-    %-  emit
-    :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
-        %steward-deputy-action-1
-        !>(`action:v1:deputy`[%run id owner u.command])
-    ==
+    ?~  p.sign  cor
+    ::  A Steward without this path has no mark for the command either, and
+    ::  nacks the poke that follows; this call is settled by then.
+    %+  finish-tool
+      id
+    'unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.'
   ?.  ?=(%fact -.sign)  cor
-  ?.  ?&  =('pending: awaiting your owner\'s ship' body.u.receipt)
-          =(%steward-deputy-response-1 p.cage.sign)
-      ==
-    cor
+  ?.  =(%steward-deputy-response-1 p.cage.sign)  cor
+  =/  args  (need (de:json:html args.call.request.u.receipt))
   =/  =response:v1:deputy  !<(response:v1:deputy q.cage.sign)
   ?.  =(id id.response)  cor
-  =.  cor  (emit leave)
+  =.  cor  (emit [%pass wire %agent [our.bowl %steward] %leave ~])
   =/  action  (required:tlon-spec args 'action' 32)
   %+  finish-tool  id
   ?-  -.result.response

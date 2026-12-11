@@ -1,11 +1,14 @@
 /-  g=groups-ver, deputy=steward-deputy
 /+  *test, owner-tool=harness-tlon-owner-tool, activity=harness-tlon-activity-tool
 |%
-::  ~zod is the bot, in ~nec's group taken and ~lux's group test.
+::  ~zod is the bot, in ~nec's group taken, which has the roles crew and
+::  leads, and ~lux's group test.
 ::
 ++  known
   ^-  groups:v9:g
-  (my ~[[[~nec %taken] *group:v9:g] [[~lux %test] *group:v9:g]])
+  =/  taken  *group:v9:g
+  =.  roles.taken  (~(gas by roles.taken) ~[[%crew *role:v9:g] [%leads *role:v9:g]])
+  (my ~[[[~nec %taken] taken] [[~lux %test] *group:v9:g]])
 ++  volumes  volumes:~(. activity *bowl:gall)
 ::  +run: the lib on ~zod for the owner ~nec, as a noun; ~ when it crashes
 ::
@@ -208,6 +211,31 @@
     %+  expect-eq
       !>((built [%read [%dm %ship ~zod]] 'that chat is marked read on your owner\'s account'))
     !>((run ~[['account' %s 'owner'] ['action' %s 'mark_read'] ['ship' %s '~zod']]))
+  ==
+::
+::  A role dropped, or a bucket's readers and writers swapped, would widen
+::  access on the owner's ship.
+::
+++  test-an-owner-notebook-and-bucket-carry-the-roles-they-were-given
+  =/  crew=(set @tas)  (silt ~[%crew])
+  =/  leads=(set @tas)  (silt ~[%leads])
+  ;:  weld
+    %+  expect-eq
+      !>  %+  built  [%create-notebook 'Plans' [~nec %taken] crew]
+          'the notebook is on your owner\'s ship; once this ship has it, list_channels on the group shows it as a notes channel, whose ID names the notebook'
+    !>  %-  run
+    :~  ['account' %s 'owner']  ['action' %s 'create_notebook']  ['group' %s '~nec/taken']
+        ['title' %s 'Plans']  ['readers' %s '["crew"]']
+    ==
+  ::
+    %+  expect-eq
+      !>  %+  built  [%create-bucket %files 'Files' [~nec %taken] crew leads]
+          'the bucket is on your owner\'s ship; list_buckets shows it once this ship has it'
+    !>  %-  run
+    :~  ['account' %s 'owner']  ['action' %s 'create_bucket']  ['group' %s '~nec/taken']
+        ['name' %s 'files']  ['title' %s 'Files']
+        ['readers' %s '["crew"]']  ['writers' %s '["leads"]']
+    ==
   ==
 ::
 ++  test-an-owner-notebook-or-bucket-takes-only-the-groups-roles
