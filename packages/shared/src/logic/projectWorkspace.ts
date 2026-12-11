@@ -151,15 +151,23 @@ export function getProjectBarChannels(
     .slice(0, MAX_PROJECT_PINS);
 }
 
-/** Whether any channel but the ones already showing their unreads has some. */
-export function projectHasUnreads(
+/**
+ * Unreads in channels other than the ones already showing their own:
+ * `notify` when any of them notifies, `quiet` when none does.
+ */
+export function getProjectUnreads(
   group: Pick<db.Group, 'channels'> | null | undefined,
   shownChannelIds: string[]
-): boolean {
-  return (group?.channels ?? []).some(
+): 'notify' | 'quiet' | null {
+  const unread = (group?.channels ?? []).filter(
     (channel) =>
       !shownChannelIds.includes(channel.id) && (channel.unread?.count ?? 0) > 0
   );
+  if (unread.length === 0) {
+    return null;
+  }
+  // As each channel's own dot: blue only where something notifies.
+  return unread.some((channel) => channel.unread?.notify) ? 'notify' : 'quiet';
 }
 
 export interface ProjectNavSection {

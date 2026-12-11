@@ -5,7 +5,9 @@
 #   entrypoint.sh zod
 #
 # The ship's pier is /piers/<ship>; an existing pier is resumed, otherwise the
-# ship is booted from $URBIT_PILL. It serves HTTP on $HTTP_PORT (default 8080).
+# ship is booted from $URBIT_PILL, or, when that is set empty, from the pill
+# urbit fetches for itself, which also carries %landscape (with %docket). It
+# serves HTTP on $HTTP_PORT (default 8080).
 # $URBIT_ARGS is added to the urbit invocation.
 
 if [ $# -ne 1 ]; then
@@ -22,6 +24,6 @@ if [ -d "$pier" ]; then
     exec urbit -t --http-port "$http_port" ${URBIT_ARGS:-} "$pier"
 else
     # shellcheck disable=SC2086
-    exec urbit -F "$ship" -B "$URBIT_PILL" -c "$pier" -t \
+    exec urbit -F "$ship" ${URBIT_PILL:+-B "$URBIT_PILL"} -c "$pier" -t \
         --http-port "$http_port" ${URBIT_ARGS:-}
 fi

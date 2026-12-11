@@ -61,7 +61,7 @@
 +$  card  card:agent:gall
 +$  review-work  [id=@ at=@da wording=@uvH =usage:h calls=@ud]
 +$  browser-screen
-  [input-id=input-id:h call-id=@t server=@uvH mime=@t data=@t]
+  [input-id=input-id:h call-id=@t server=@t fingerprint=@uvH mime=@t data=@t]
 +$  acp-request
   $:  connection=connection-id:v1:ac
       request-id=json
@@ -4979,7 +4979,8 @@
     ==
   (admit sid u.current event)
 ::  Shared human ingress. Commands produce an ordinary terminal assistant
-::  item and their own audit event. /compact alone admits a summary request.
+::  item and their own audit event. /compact alone admits a summary request,
+::  and /new alone records an event before its input.
 ::  A Tlon input's reference is read here, once, so the reference its turn
 ::  carries holds nothing posted or edited after its admission.
 ++  admit
@@ -5000,6 +5001,17 @@
     =/  refusal=event:h
       [%command-completed id.input.event name.u.parsed-command refused:command]
     =^  recorded  session  (record-all sid session ~[event refusal])
+    =^  driven  state  (drive-put sid session)
+    [(weld recorded driven) state]
+  ::  The reset is recorded ahead of the input, so the new context begins
+  ::  with this exchange and its reply stays the newest event.
+  ?:  =(`['new' ''] parsed-command)
+    =/  result  new-session:command
+    =/  events=(list event:h)
+      %+  weld  events.result
+      ^-  (list event:h)
+      ~[event [%command-completed id.input.event 'new' body.result]]
+    =^  recorded  session  (record-all sid session events)
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
   ?:  ?&  ?=(^ parsed-command)
@@ -6180,8 +6192,11 @@
       ::  answered, not run, and the loop guard then halts the turn.
       ?:  (gth since max-steps:hl)
         (complete 'rejected: this turn reached its step limit, so the call was not run')
-      ?.  (call-granted:ht call tools.config.view)
+      ?.  (call-granted:effects call tools.config.view)
         %-  complete
+        =/  browser  (browser-call:effects call)
+        ?:  &(?=(^ browser) =('browser_session_handoff' name.u.browser) (browser-granted:ht tools.config.view))
+          'Use browser_share with the current session_id to send the owner an Open browser card.'
         ?.  (review-session sid)  'rejected: tool is not granted for this session'
         'rejected: a review only reads; this call would act, or is not one of its tools'
       ?:  =('current_time' name.call)
@@ -6815,9 +6830,11 @@
   ?~  image  payload
   =/  input  (work-origin sid)
   ?.  &(?=(^ input) =(id.u.input input-id.u.image))  payload
-  ?.  (mcp-granted:ht 'kernel-browser' (execution-tools sid tools.config))  payload
-  =/  server  (~(get by mcp-servers) 'kernel-browser')
-  ?.  &(?=(^ server) enabled.u.server =(server.u.image (sham u.server)))  payload
+  =/  grants  (execution-tools sid tools.config)
+  ?.  (browser-granted:ht grants)  payload
+  ?.  (mcp-granted:ht server.u.image grants)  payload
+  =/  server  (~(get by mcp-servers) server.u.image)
+  ?.  &(?=(^ server) enabled.u.server =(fingerprint.u.image (sham u.server)))  payload
   =/  supported  (images-in-tool-results:hp config)
   (attach:browser-image payload call-id.u.image mime.u.image data.u.image supported)
 ::  A response belongs to one pending request. Progress updates the transient
@@ -7271,6 +7288,8 @@
   =/  depth=@ud  0
   |-
   ^-  (list tool-grant:h)
+  ::  Only the live owner-DM check below can add the native proxy capability.
+  =.  granted  (skip granted |=(g=tool-grant:h =(%browser g)))
   ?:  =(depth 8)  ~
   ::  The proactivity review reads; no saved configuration gives it more.
   ?:  (review-session sid)  review-tools:ht
@@ -7333,8 +7352,16 @@
     %+  skim  granted
     |=  grant=tool-grant:h
     (lien u.ceiling.authority |=(allowed=tool-grant:h =(grant allowed)))
-  =?  granted  &((mcp-granted:ht 'kernel-browser' granted) !(browser-authorized sid))
-    (without-browser:ht granted)
+  =/  direct  (mcp-granted:ht 'kernel-browser' granted)
+  =/  local  (id:local-mcp-lib our.bowl)
+  =/  proxy  (~(get by mcp-servers) local)
+  =/  aggregate
+    ?&  (mcp-granted:ht local granted)  ?=(^ proxy)
+        (aggregate:local-mcp-lib our.bowl local u.proxy)
+    ==
+  =?  granted  |(direct aggregate)
+    ?.  (browser-authorized sid)  (without-browser:ht granted)
+    ?:(aggregate (snoc granted %browser) granted)
   ::  Administrative and scheduling tools require these live source checks,
   ::  regardless of the families named in the saved configuration.
   =?  granted  administrator  (snoc granted %admin)
@@ -7552,7 +7579,7 @@
   =/  call  (requested-call u.session call-id)
   ?~  call  ~
   =/  tools  (execution-tools sid tools.config.view)
-  ?.  (call-granted:ht u.call tools)  ~
+  ?.  (call-granted:effects u.call tools)  ~
   ?~  (tool-hand:ht name.u.call)  ~
   `[u.call tools]
 ::
@@ -7588,7 +7615,7 @@
   =/  call  (requested-call session call-id)
   ?~  call  `state
   =/  config  config:(replay log.session)
-  ?.  (call-granted:ht u.call (execution-tools sid tools.config))
+  ?.  (call-granted:effects u.call (execution-tools sid tools.config))
     (finish-local-mcp sid generation call-id 'rejected: local MCP request is no longer authorized')
   =/  server  (tool-str:effects args.u.call 'server')
   =/  configured  ?~(server ~ (~(get by mcp-servers) u.server))
@@ -7614,7 +7641,9 @@
       call-id
       'error: local MCP authentication is unavailable'
     ==
-  =/  inbound  (request:local-mcp-lib u.token u.payload)
+  =/  browser  (browser-call:effects u.call)
+  =/  operation  ?~(browser ~ `[name.u.browser args.u.browser])
+  =/  inbound  (request:local-mcp-lib u.token u.payload operation)
   ?~  inbound
     %:  finish-local-mcp
       sid
@@ -7670,11 +7699,13 @@
   ?~  data  `state
   =/  size  (add (met 3 body.u.pending) p.u.data)
   =/  computer
-    ?.  &((gth size 262.144) =('kernel-browser' server.u.pending))  |
+    ?.  (gth size 262.144)  |
     =/  session  (~(get by sessions) sid)
     ?~  session  |
     =/  call  (requested-call u.session call-id)
-    ?~(call | (computer:browser-image (tool:browser-image u.call)))
+    ?~  call  |
+    =/  op  (browser-call:effects u.call)
+    &(?=(^ op) (computer:browser-image `name.u.op))
   ?:  (gth size ?:(computer limit:browser-image 262.144))
     =/  error
       ?:(computer 'error: Browser screenshot exceeds 2 MiB.' 'error: local MCP response exceeds 256 KiB')
@@ -7707,7 +7738,7 @@
   ::  Dispatch failures can arrive without a pending entry. For a dispatched
   ::  call, the server must also match the configuration captured at dispatch.
   =?  body
-    ?|  !(call-granted:ht u.call (execution-tools sid tools.config))
+    ?|  !(call-granted:effects u.call (execution-tools sid tools.config))
         ?&  ?=(^ pending)
             ?!  ?&  ?=(^ current)
                     enabled.u.current
@@ -7752,7 +7783,7 @@
   =?  body  |(=('list_mcp_tools' tool-name) =('call_mcp_tool' tool-name))
     =/  call  (requested-call session call-id)
     ?~  call  'rejected: MCP request is no longer authorized'
-    ?.  (call-granted:ht u.call (execution-tools sid tools.config.view))
+    ?.  (call-granted:effects u.call (execution-tools sid tools.config.view))
       'rejected: MCP request is no longer authorized'
     =/  server-id  (tool-str:effects args.u.call 'server')
     ?~  server-id  'rejected: MCP request is no longer authorized'
@@ -7787,24 +7818,24 @@
 ++  project-browser-image
   |=  [sid=session-id:h call=tool-call:h body=@t]
   ^-  [@t _browser-images]
-  =/  name  (tool:browser-image call)
-  ?~  name  [body browser-images]
+  =/  op  (browser-call:effects call)
+  ?~  op  [body browser-images]
   ::  A new browser operation supersedes the preceding view. Discovery and
   ::  other Harness tools may still run between the capture and the action.
   =.  browser-images  (~(del by browser-images) sid)
-  ?:  |(=('browser_session_create' u.name) =('browser_session_release' u.name))
-    [(browser-session:mcp body =('browser_session_release' u.name)) browser-images]
-  ?.  (computer:browser-image name)  [body browser-images]
+  ?:  |(=('browser_session_create' name.u.op) =('browser_session_release' name.u.op))
+    [(browser-session:mcp body =('browser_session_release' name.u.op)) browser-images]
+  ?.  (computer:browser-image `name.u.op)  [body browser-images]
   =/  config  config:(replay log:(need-session sid))
   =/  result  (receipt:browser-image body (images-in-tool-results:hp config))
   ?~  image.result  [body.result browser-images]
   =/  input  (work-origin sid)
-  =/  server  (~(get by mcp-servers) 'kernel-browser')
+  =/  server  (~(get by mcp-servers) server.u.op)
   ?.  &(?=(^ input) ?=(^ server))  [body.result browser-images]
   ?:  (gte ~(wyt by browser-images) 16)
     ['error: Browser screenshot capacity reached.' browser-images]
   :-  body.result
-  (~(put by browser-images) sid [id.u.input id.call (sham u.server) u.image.result])
+  (~(put by browser-images) sid [id.u.input id.call server.u.op (sham u.server) u.image.result])
 ::  +drive-put: drive a session, store it, then settle subagent links
 ::
 ++  drive-put
@@ -8042,7 +8073,7 @@
   ?.  &(?=(^ args) ?=(%o -.u.args))
     [~[(peer-rpc-card src [%result id.message [%| 'tool arguments must be a JSON object']])] state]
   =/  call=tool-call:h  [(call-id:peer-rpc id.message issued.message) name.message args.message]
-  ?.  (call-granted:ht call tools)
+  ?.  (call-granted:effects call tools)
     :*  :~  %+  peer-rpc-card
               src
             [%result id.message [%| 'tool or resource is not granted to your ship']]

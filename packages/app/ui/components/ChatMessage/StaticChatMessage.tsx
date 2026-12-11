@@ -1,11 +1,10 @@
 import {
   appendToPostBlob,
   getChannelPosts,
-  getBotUserIdForUser,
   type PostBlobDataEntryA2UISelection,
   type PostBlobDataEntryAgentProvision,
 } from '@tloncorp/api';
-import { isDmChannelId } from '@tloncorp/api/client';
+import { getBotUserIdForUser, isDmChannelId } from '@tloncorp/api/client';
 import * as db from '@tloncorp/shared/db';
 import { A2UI, convertContent, getRandomId } from '@tloncorp/shared/logic';
 import {
@@ -151,6 +150,7 @@ export function StaticChatMessage({
   const creditRequests = db.creditIncreaseRequested.useStorageItem();
   const { data: group } = useGroup({ id: post.groupId ?? '' });
   const groupAgents = db.agentGroupAgents.useValue();
+  const { botId: ownBotId } = store.useOwnBot(currentUserId);
   // A newly delivered post can arrive one render before its denormalized
   // `groupId`. The surrounding channel is authoritative for that relationship.
   const resolvedPostGroupId =
@@ -208,16 +208,25 @@ export function StaticChatMessage({
   // Onboarding runs in the bot DM, which belongs to no group. With no
   // surrounding group to bind an agent action to, authorship is the binding:
   // only this user's own bot can drive their onboarding.
+  const postIsFromAgentOverride = Boolean(
+    AGENT_SHIP_OVERRIDE && post.authorId === AGENT_SHIP_OVERRIDE
+  );
   const postIsFromOwnBot =
-    post.authorId === getBotUserIdForUser(currentUserId) ||
-    Boolean(AGENT_SHIP_OVERRIDE && post.authorId === AGENT_SHIP_OVERRIDE);
+    (ownBotId !== null && post.authorId === ownBotId) ||
+    postIsFromAgentOverride;
+  const postIsFromHostedGroupAgent = Boolean(
+    resolvedPostGroupId &&
+    currentUserHostsPostGroup &&
+    knownAgent === post.authorId
+  );
   const canUseAgentProviderControls =
-    postIsFromOwnBot ||
-    Boolean(
-      resolvedPostGroupId &&
-      currentUserHostsPostGroup &&
-      knownAgent === post.authorId
-    );
+    postIsFromOwnBot || postIsFromHostedGroupAgent;
+  // MCP connections are Hosting's integration for the user, whichever bot asks,
+  // so a bot run elsewhere can't show or manage them.
+  const canUseHostedBotControls =
+    post.authorId === getBotUserIdForUser(currentUserId) ||
+    postIsFromAgentOverride ||
+    postIsFromHostedGroupAgent;
   const allowBrowserHandoff = canUseBrowserHandoff({
     authorId: post.authorId,
     channelId: post.channelId,
@@ -495,7 +504,7 @@ export function StaticChatMessage({
       }
       if (action.event.name === A2UI.action.navigate) {
         await navigateToA2UITarget(action.event.context.target, {
-          allowBotMcpSettings: canUseAgentProviderControls,
+          allowBotMcpSettings: canUseHostedBotControls,
           allowBrowserCredentialHandoff: allowBrowserHandoff,
           allowBrowserSession: allowBrowserHandoff,
           browserWalletBot: allowBrowserHandoff ? post.authorId : undefined,
@@ -534,7 +543,7 @@ export function StaticChatMessage({
       await sendA2UIMessage(text, selection);
     },
     [
-      canUseAgentProviderControls,
+      canUseHostedBotControls,
       allowBrowserHandoff,
       configureAgentProviders,
       navigateToA2UITarget,
@@ -561,7 +570,7 @@ export function StaticChatMessage({
         ) {
           return allowBrowserHandoff;
         }
-        return canUseAgentProviderControls;
+        return canUseHostedBotControls;
       }
 
       if (action.event.name === A2UI.action.sendMessage) {
@@ -609,6 +618,7 @@ export function StaticChatMessage({
     [
       a2uiActionCompletion,
       canUseAgentProviderControls,
+      canUseHostedBotControls,
       allowBrowserHandoff,
       draftInputContext,
       group,
@@ -640,9 +650,9 @@ export function StaticChatMessage({
       postContent.some(
         (block) =>
           block.type === 'a2ui' &&
-          isA2UIBlockRenderable(block, canUseAgentProviderControls)
+          isA2UIBlockRenderable(block, canUseHostedBotControls)
       ),
-    [canUseAgentProviderControls, postContent]
+    [canUseHostedBotControls, postContent]
   );
   // One live query per channel (deduped across messages); the posts-table
   // dependency re-runs it when the viewer's reply lands, including the
@@ -728,9 +738,8 @@ export function StaticChatMessage({
     (block) => block.type === 'browser-card'
   );
   const hasRenderableStoryFallback = useMemo(
-    () =>
-      hasRenderableA2UIStoryFallback(postContent, canUseAgentProviderControls),
-    [canUseAgentProviderControls, postContent]
+    () => hasRenderableA2UIStoryFallback(postContent, canUseHostedBotControls),
+    [canUseHostedBotControls, postContent]
   );
   const content = useMemo(() => {
     if (hasBrowserCard) return blobContent;
@@ -865,7 +874,7 @@ export function StaticChatMessage({
               a2uiSelections.isPending || agentProtocolReceipts.isPending
             }
             a2uiSourcePostId={post.id}
-            canUseAgentProviderControls={canUseAgentProviderControls}
+            canUseAgentProviderControls={canUseHostedBotControls}
             getConsumedA2UISelection={
               canRenderA2UI ? getConsumedA2UISelection : undefined
             }

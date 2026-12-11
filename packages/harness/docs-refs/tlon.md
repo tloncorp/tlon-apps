@@ -156,6 +156,87 @@ Only the owner can use it; current-chat tools do not imply it. A ship other
 than the owner, in a Tlon conversation or as a peer, is never offered it, and
 granting it `tlon` has no effect.
 
+The tool acts as this ship. With `account: "owner"`, nine actions act as
+the owner instead, on the owner's ship: `mark_read`, `mute`, `unmute`,
+`set_notification_level`, `create_group`, `delete_group`, `create_channel`,
+`create_notebook` and `create_bucket`. Any other action, or any other `account` value, is an
+error. A chat is named as the owner sees it: a DM by its other side, so the
+owner's own name is refused with the name to pass for their DM with this ship,
+which is this ship's. A notebook or bucket in a group this ship has not joined
+yet is refused with a hint to try again, since its roles are checked against
+this ship's copy of the group, which trails a group the owner's ship just
+made. The hand asks this ship's `%steward` to relay the command: it watches
+`/v1/deputy/<id>` and pokes `%steward-deputy-action-1` in one event, the
+watch first, so the watch is open before Steward takes the command, and
+reports the one `%steward-deputy-response-1` answer. The poke names the owner
+the call was built for, and a Steward configured for another owner takes
+nothing, so a command built for one ship never runs on another. The owner's
+Steward runs a command only for a bot it trusts
+(`:steward &steward-action-1 [%trust-bot ~bot]` on the owner's ship, which
+hosting runs for hosted bots), and a command about a group only for a group
+the owner's ship hosts and has. Otherwise it answers with a refusal, the call
+reports `rejected:` with the reason, which names the owner's ship, and nothing
+changes. That result is
+final: it tells the model not to do the same thing by another route, an MCP
+server included, so revoking trust is not worked around. An owner's ship
+whose desk predates the command does not answer at all; that, and this ship's
+own Steward predating the path, report `unavailable:`, the only result after
+which the model is pointed at an MCP server that acts on the owner's account.
+A command that reaches the owner's ship more than 45 seconds after this
+ship's Steward sent it is dropped there and reports `expired:`, which is safe
+to send again: Ames holds a poke for a ship it cannot reach, and without the
+limit a command would run whenever the owner's ship came back. A command the
+owner's agent refuses reports `failed:` with its error. `accepted:` means the owner's
+agent finished the action, except for `create_channel`: the owner's ship has
+then only taken the request, since its channel host checks the group after
+the ack, and the result says to confirm with `list_channels`. A notebook
+exists on the owner's ship by then and a bucket once `%buckets` has answered,
+whose refusal is the `failed:` error; either reaches this ship afterwards,
+through the group. Nothing is
+sent when the hand has no owner, the owner is this ship, Steward is not
+running, or this ship's Steward cannot take the command: when it nacks the
+poke, as it does with no owner or an owner that differs from the hand's, the
+call reports `misconfigured:`. An answer not seen
+within one minute becomes `uncertain:`; the owner's ship may be offline, and
+the call is not repeated automatically. The command cannot run from then on,
+since the owner's ship would drop it as expired, but it may have run just
+before, so the result says to check what changed before repeating it.
+
+On the owner path, `create_group` seats this ship as an admin of the group
+the owner hosts and is refused together with `owner` or for a name this ship
+already sees the owner using. `delete_group` (with `confirm`) and
+`create_channel` (chat, diary or heap) take only groups the owner hosts, which
+the owner's Steward checks again.
+`create_notebook`, which needs `group` here, and `create_bucket` take only
+groups the owner hosts that this ship is in, and only roles those groups have.
+
+`delete_group` runs only on the owner's own tap, for a group the owner hosts
+(`account: "owner"`) and for one this ship hosts (no `account`). `confirm`
+is written by the model in the call it guards, so a turn steered by text the
+owner did not write (a channel post, a cited post, a fetched page) could fill
+it in. The first call deletes nothing and sends nothing to the owner's ship:
+once the call itself is valid, it posts a card in the owner's DM naming the
+group, with **Keep** and **Delete** buttons, and tells the model the card is
+waiting. A ship with no owner, or that is its own owner, has no such DM, so
+`delete_group` is `rejected:` there and the group is deleted in the app.
+
+A tap is the owner's DM post carrying the app's `tlon-a2ui-selection` receipt
+for that card; the same words typed are not a tap, and neither is a receipt
+in a post the owner did not write. The buttons' messages name the group by
+its ID, not its title, which any admin of the group can write and which would
+reach the model as the owner's words. When a tap arrives the hand tells the
+model which group was tapped and what to call, and the second `delete_group`
+goes ahead only if the newest card about that group has the owner's
+**Delete** as its last tap, made in the last ten minutes. While a card is
+unanswered a call reports `waiting:` and posts no second card. **Keep** ends
+its card, so a call made after it posts a new one. Nothing about a card is
+saved: the hand reads the newest 100 posts of the DM each time, as it does
+for workspace cards, which do not take a delete card's text for a reply. The
+ten minutes let a call that got no answer be sent again, and keep an old tap
+from deleting a later group of the same name.
+Chats are still named through what this ship can see: DMs by ship or club,
+groups and channels among the groups this ship is in, or `scope`.
+
 Final answers return to the originating chat automatically. Use `send_dm` or
 `send_channel` for separate messages elsewhere; optional `parent` selects a thread.
 Both take `file` or `video`, a public HTTPS URL without credentials, recorded in
@@ -266,8 +347,10 @@ The same grant also covers:
   `set_notification_level` and `get_notification_levels`. Levels are the app's
   presets (loud, medium, soft, hush, default) with its limits: DMs take medium,
   hush or default, and the app-wide base takes medium, soft or hush. Muting a
-  group keeps mentions and replies. Another ship's notifications, such as the
-  owner's when Harness runs on a moon, are out of reach.
+  group keeps mentions and replies. With `account: "owner"`, `mark_read`,
+  `mute`, `unmute` and `set_notification_level` act on the owner's account
+  instead, through Steward, as above; `get_notification_levels` reads only
+  this ship's.
 - `pin_message` and `unpin_message` write a channel's arranged order with the
   pinned root post first, for the channel host or a group admin.
   `forward_message` posts a reference card to a channel post or reply into a DM
@@ -328,9 +411,11 @@ it needs them. A card older than that is no longer known.
   keeps that card's answer.
 - `tlon_workspace_create(proposal_id, group?)` runs only for a card the owner
   tapped **Create** on. Called with the card alone it returns the steps: make
-  the group through the MCP server that acts on the owner's account, so the
-  owner's ship hosts it, or with `create_group` and `owner` when no such
-  server is granted, then its remaining channels. Called again with the new
+  the group with `create_group` and `account: "owner"`, so the owner's ship
+  hosts it with this ship as an admin; stop when that is `rejected:`; only
+  when it is `unavailable:`, make it through the MCP server that acts on the
+  owner's account, or with `create_group` and `owner` when no such server is
+  granted; then its channels. Called again with the new
   `group`, it requires that group to carry the card's title, to have no
   member, pending or invited ship or token for anyone but the owner and this
   ship, to belong to no other card, to make
@@ -1638,7 +1723,7 @@ approval commands above, with these differences.
   a channel. Another speaker, a DM's partner included, may still use `/help`,
   `/status`, `/context`, `/model` and `/memory` with no argument or a query,
   and `/stop` for their own work, but `/model` with an argument, `/compact`,
-  `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
+  `/new`, `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner
   keeps it, under their own Workspace permissions. The head asks the adapter
@@ -2139,8 +2224,10 @@ Harness also revokes known forms when posting fails or a handoff times out,
 and cancels known wallet requests through `payment_cancel`. An in-progress fill
 or an unconfirmed revocation leaves the outcome uncertain. Pending handoffs
 are saved in adapter state, from version 4 on, so a desk reload can continue
-checking the outcome or revoke the form. Browser handoffs require a direct
-Kernel HTTP endpoint.
+checking the outcome or revoke the form. Harness uses the enabled
+`kernel-browser` registration when present. On hosted ships it can also use
+the `browser` upstream on the ship's automatically registered MCP proxy. The
+proxy checks the upstream's availability when routing the call.
 
 In the owner's DM, `browser_share` takes a live `session_id` and posts an
 **Open browser** card. Its receipt confirms Messenger accepted the card. The

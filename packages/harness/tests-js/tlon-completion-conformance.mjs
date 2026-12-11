@@ -254,7 +254,11 @@ try {
   const gallery = `heap/${ship}/${slug}-gallery`
   await invoke('create_channel', { group, name: `${slug}-gallery`, title: 'Gallery', kind: 'heap' })
   await invoke('delete_channel', { group, channel: gallery, confirm: gallery })
-  await invoke('delete_group', { group, confirm: group }); createdGroup = false
+  // A group is deleted only on the owner's tap on a card in their DM, and
+  // this ship is its own owner, so there is nobody to ask: the call deletes
+  // nothing, and the cleanup below deletes the group directly.
+  assert.match(await invoke('delete_group', { group, confirm: group }, 'error'), /^rejected: a group is deleted only on your owner's tap/)
+  assert.ok((await scry('groups/v2/groups'))[group], 'delete_group without a tap deleted the group')
   await invoke('delete_notebook', { notebook, confirm: notebook }, 'saved'); notebook = undefined
   await invoke('leave_club', { club }); club = undefined
   if (storageMissing) {

@@ -27,6 +27,14 @@ vi.mock('@tloncorp/api', () => {
     DeskUnsupportedError,
   };
 });
+vi.mock('@tloncorp/shared/store', () => ({
+  useOwnBot: () => ({
+    botId: null,
+    hasBot: false,
+    hasHostedBot: false,
+    isLoading: false,
+  }),
+}));
 vi.mock('../../hooks/useCurrentUser', () => ({
   useCurrentUserId: () => '~owner',
 }));

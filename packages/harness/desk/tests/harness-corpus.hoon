@@ -1,5 +1,6 @@
 /-  h=harness, c=harness-corpus
-/+  *test, corpus=harness-corpus, idx=harness-corpus-index, hl=harness
+/+  *test, corpus=harness-corpus, idx=harness-corpus-index, hl=harness,
+    cj=harness-corpus-json
 |%
 ++  log
   ^-  (list event:h)
@@ -110,5 +111,25 @@
       (expect-eq !>('last oversized body') !>(body:(~(got by records.source) 3)))
       (expect-eq !>(reversed) !>((work:corpus reversed 0 8)))
       (expect-eq !>(reversed) !>((work:corpus reversed 10 0)))
+  ==
+::  History from before /new stays searchable, and an LCM node made before
+::  it still expands, though the context no longer renders it.
+++  test-history-before-a-context-reset-stays-searchable-and-expandable
+  =/  events=(list event:h)
+    :*  [%command-completed 0v3 'new' 'New session started.']
+        [%input-received [0v3 [%acp 'test'] `~zod ~ ~2024.1.2 [%user '/new']]]
+        [%context-reset ~]
+        [%compaction-completed 1 'An earlier summary.']
+        log
+    ==
+  =/  db  (drain (capture:corpus *state:c 'reset' events))
+  =/  scope  (~(got by names.db) 'reset')
+  =/  source  (~(got by scopes.db) scope)
+  =/  expanded  (expand:cj db (sy ~[scope]) scope 3 0)
+  ;:  weld
+      (expect-eq !>(1) !>((lent hits:(search:idx index.db 'original' ~ 10))))
+      (expect-eq !>(1) !>((lent hits:(search:idx index.db 'earlier summary' ~ 10))))
+      (expect-eq !>(~) !>(roots.lcm.view.source))
+      (expect !>(?=(%& -.expanded)))
   ==
 --

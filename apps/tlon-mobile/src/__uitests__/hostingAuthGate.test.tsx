@@ -74,7 +74,7 @@ jest.mock('@tloncorp/app/ui', () => {
     ForwardPostSheetProvider: View,
     View,
     ZStack: View,
-    LoadingSpinner: () => <Text>Checking session</Text>,
+    AppLoadingScreen: () => <Text>Checking session</Text>,
     useWebAppSplash: () => ({}),
   };
 });
