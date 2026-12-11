@@ -1463,6 +1463,49 @@ export const servicesPost = makePost(
   }
 );
 
+// Every bundled logo, drawn when a service has no logo URL or its URL fails
+// (GitHub's here), and a service with neither, which shows its first letter.
+export const servicesBundledPost = makePost(
+  fixtureBot,
+  [verse.inline('These logos come with the app.')],
+  {
+    blob: appendToPostBlob(
+      undefined,
+      makeControlA2UI('fixture-services-bundled', [
+        { ...servicesComponent, id: 'root', maxVisible: 10 },
+      ])
+    ),
+    channelId: fixtureBot.id,
+    groupId: null,
+    replyCount: 0,
+  }
+);
+
+export const servicesBundledCatalog: TlawnOAuthProvider[] = [
+  ['arena', 'Are.na'],
+  ['atlassian', 'Atlassian'],
+  [
+    'github',
+    'GitHub',
+    'https://storage.googleapis.com/tlon-fixture-missing/github.png',
+  ],
+  ['linear', 'Linear'],
+  ['notion', 'Notion'],
+  ['posthog', 'PostHog'],
+  ['ref', 'Ref'],
+  ['sentry', 'Sentry'],
+  ['airtable', 'Airtable'],
+  ['zapier', 'Zapier'],
+].map(([id, displayName, logoUrl]) => ({
+  id,
+  displayName,
+  logoUrl,
+  kind: 'standard',
+  scopes: '',
+  template: '',
+  suggestedUpstream: { mode: 'proxy', name: id, url: '' },
+}));
+
 export const servicesCatalog: TlawnOAuthProvider[] = serviceProviders.map(
   (provider) => ({
     id: provider.id,

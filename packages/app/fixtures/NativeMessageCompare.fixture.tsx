@@ -25,6 +25,7 @@ import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
 import { getPostRowPlacement } from '../ui/components/Channel/postRowPlacement';
 import { resolveContactNameProps } from '../ui/components/contactNameResolver';
 import { NowPlayingProvider } from '../ui/contexts/nowPlaying';
+import type { TlawnOAuthProvider } from '@tloncorp/api';
 import { ShipProvider } from '../contexts/ship';
 import { mcpProviderQueryKeys } from '../lib/mcpProviders';
 import { ChannelProvider } from '../ui/contexts/channel';
@@ -38,6 +39,8 @@ import {
   hintedGroupPost,
   hintedPendingPost,
   pendingApprovalsPost,
+  servicesBundledCatalog,
+  servicesBundledPost,
   servicesCatalog,
   servicesPost,
   servicesStatus,
@@ -627,6 +630,8 @@ const screens: {
   unreadCount?: number;
   /** The service catalog and grants never arrive. */
   servicesLoading?: true;
+  /** The services offered, in place of the usual catalog. */
+  catalog?: TlawnOAuthProvider[];
 }[] = [
   {
     posts: [...specs.slice(0, 6), ...filler(10)].map(makePost),
@@ -662,6 +667,10 @@ const screens: {
     posts: [servicesPost, ...filler(5400).map(makePost)],
     servicesLoading: true,
   },
+  {
+    posts: [servicesBundledPost, ...filler(5500).map(makePost)],
+    catalog: servicesBundledCatalog,
+  },
 ];
 
 // What the references resolve to, for both renderers: develop's read React
@@ -681,14 +690,10 @@ function holdServicesLoading() {
   }
 }
 
-function seedReferences() {
+function seedReferences(catalog = servicesCatalog) {
   // Dated ahead, so neither renderer goes to the network for them.
   const fresh = { updatedAt: Date.now() + 365 * 86_400_000 };
-  queryClient.setQueryData(
-    mcpProviderQueryKeys.providers,
-    servicesCatalog,
-    fresh
-  );
+  queryClient.setQueryData(mcpProviderQueryKeys.providers, catalog, fresh);
   queryClient.setQueryData(
     mcpProviderQueryKeys.status('~zod'),
     servicesStatus,
@@ -753,6 +758,7 @@ const fixtureContacts = [
     compactChoicePost,
     smallChoicePost,
     servicesPost,
+    servicesBundledPost,
   ]
     .flatMap((post) => post.author ?? [])
     .filter((author, i, all) => all.findIndex((a) => a.id === author.id) === i),
@@ -764,9 +770,14 @@ function CompareWrapper({
   children,
   dark = false,
   servicesLoading = false,
-}: PropsWithChildren<{ dark?: boolean; servicesLoading?: boolean }>) {
+  catalog,
+}: PropsWithChildren<{
+  dark?: boolean;
+  servicesLoading?: boolean;
+  catalog?: TlawnOAuthProvider[];
+}>) {
   useState(() => {
-    seedReferences();
+    seedReferences(catalog);
     if (servicesLoading) holdServicesLoading();
   });
   return (
@@ -939,6 +950,7 @@ function ReactFixture({ screen, dark }: { screen: number; dark?: boolean }) {
     <CompareWrapper
       dark={dark}
       servicesLoading={screens[screen].servicesLoading}
+      catalog={screens[screen].catalog}
     >
       <ReactRows screen={screen} />
     </CompareWrapper>
@@ -950,6 +962,7 @@ function NativeFixture({ screen, dark }: { screen: number; dark?: boolean }) {
     <CompareWrapper
       dark={dark}
       servicesLoading={screens[screen].servicesLoading}
+      catalog={screens[screen].catalog}
     >
       <NativeRows screen={screen} />
     </CompareWrapper>

@@ -41,6 +41,14 @@ const imageLogos: Partial<Record<string, ImageLogo>> = {
   supabase: { source: SupabaseLogo },
 };
 
+/** The logo bundled for a service, if any: an SVG, or an image's source. */
+export function getBundledMcpLogo(providerId: string) {
+  return {
+    svg: Boolean(svgLogos[providerId]),
+    image: imageLogos[providerId]?.source ?? null,
+  };
+}
+
 export function McpProviderLogo({
   displayName,
   logoUrl,

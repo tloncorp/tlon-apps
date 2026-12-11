@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Image } from 'react-native';
 import { getTokenValue, useTheme, useThemeName } from 'tamagui';
 import { useGroupPreview } from '@tloncorp/shared/store';
 import type { A2UI } from '@tloncorp/shared/logic';
@@ -27,6 +28,7 @@ import { getContrastingColor, getGroupTitle } from '../../../utils';
 import { getDefaultInnerSigilSize } from '../../Avatar';
 import { CHOICE_ACCENT_COLORS } from '../../PostContent/A2UIBlock';
 import { getA2UIEntityAvatarSize } from '../../PostContent/A2UIEntityRow';
+import { getBundledMcpLogo } from '../../McpProviderLogo';
 import { nativeAvatarBackground, nativeSigil } from './messageRows';
 
 import {
@@ -300,6 +302,10 @@ export type NativeMenuRow = {
   opacity: number;
   logo: {
     url: string | null;
+    /** McpProviderLogo's fallback: a bundled SVG (by provider id), a bundled
+     * image, else the first letter; drawn when there is no URL or it fails. */
+    svg: string | null;
+    image: string | null;
     letter: NativeCardText | null;
     background: string;
     border: string;
@@ -1080,6 +1086,13 @@ function resultColors(tone: A2UIResultTone | undefined) {
   }
 }
 
+/** A bundled asset's URI, as an Image would load it. */
+function assetUri(source: number | string | null) {
+  if (source === null) return null;
+  if (typeof source === 'string') return source;
+  return Image.resolveAssetSource(source)?.uri ?? null;
+}
+
 /** An A2UICardButton in a card's footer, filling its width. */
 function cardButton(
   { color }: CardTokens,
@@ -1401,6 +1414,7 @@ export function toNativeCardNode(
         pill: null,
         chevron: null,
       };
+      const bundledLogos = view.rows.map((row) => getBundledMcpLogo(row.id));
       const rows: NativeMenuRow[] = view.rows.map((row, index) => ({
         ...base,
         tap: tap(row.connected ? 'toggle' : 'navigate', row.id),
@@ -1412,13 +1426,16 @@ export function toNativeCardNode(
         // McpProviderLogo, compact.
         logo: {
           url: row.logoUrl,
-          letter: row.logoUrl
-            ? null
-            : {
-                text: row.name.slice(0, 1),
-                style: cardTextStyle('$label/l', undefined),
-                color: color('$secondaryText'),
-              },
+          svg: bundledLogos[index].svg ? row.id : null,
+          image: assetUri(bundledLogos[index].image),
+          letter:
+            bundledLogos[index].svg || bundledLogos[index].image !== null
+              ? null
+              : {
+                  text: row.name.slice(0, 1),
+                  style: cardTextStyle('$label/l', undefined),
+                  color: color('$secondaryText'),
+                },
           background: color('$secondaryBackground'),
           border: color('$border'),
           radius: getTokenValue('$s', 'radius') as number,
