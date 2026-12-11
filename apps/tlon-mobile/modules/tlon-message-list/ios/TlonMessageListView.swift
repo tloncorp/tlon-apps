@@ -1096,7 +1096,7 @@ private final class ScrollSpring {
     }
 
     fileprivate func step(_ link: CADisplayLink) {
-        guard let scrollView, !scrollView.isTracking, let goal = target?() else {
+        guard let scrollView, !scrollView.isTracking, let target = target?() else {
             stop()
             return
         }
@@ -1104,20 +1104,26 @@ private final class ScrollSpring {
             ? link.targetTimestamp - link.timestamp
             : min(link.timestamp - lastTimestamp, 1.0 / 30.0)
         lastTimestamp = link.timestamp
+        // The scroll view keeps its offset on the pixel grid, so the spring
+        // works in whole pixels: its goal is one it can reach.
+        let scale = scrollView.window?.screen.scale ?? UIScreen.main.scale
+        let goal = (target * scale).rounded()
+        let current = (scrollView.contentOffset.y * scale).rounded()
         let omega: CGFloat = 22
-        let offset = scrollView.contentOffset.y - goal
+        let offset = current - goal
         let decay = exp(-omega * dt)
         let remaining = (offset + (velocity + omega * offset) * dt) * decay
         velocity = (velocity - omega * (velocity + omega * offset) * dt) * decay
-        var next = goal + remaining
-        // Settles within a pixel (the scroll view keeps its offset on the
-        // pixel grid), so the last step is no larger than the ones before it.
-        let pixel = 1 / (scrollView.window?.screen.scale ?? UIScreen.main.scale)
-        let settled = abs(next - goal) < pixel && abs(velocity) < 10
-        if settled {
-            next = goal
+        var next = (goal + remaining).rounded()
+        if next == current, current != goal {
+            // A step under a pixel would be rounded away and leave the list
+            // short of its goal for good: the last stretch goes a pixel a
+            // frame.
+            next += goal > current ? 1 : -1
         }
-        scrollView.contentOffset = CGPoint(x: scrollView.contentOffset.x, y: next)
+        // Velocity is in pixels a second.
+        let settled = next == goal && abs(velocity) < 10 * scale
+        scrollView.contentOffset = CGPoint(x: scrollView.contentOffset.x, y: next / scale)
         if settled {
             stop()
         }
