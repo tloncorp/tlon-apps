@@ -69,40 +69,43 @@ const logger = createDevLogger('CreateChatSheet', true);
 
 function createTypeActions(
   onSelectType: (type: ChatType) => void,
-  hasAgent: boolean
+  hasAgent: boolean,
+  isWindowNarrow: boolean
 ): Action[] {
-  // With a bot, a workspace comes with the bot in it, so it leads and the bare
-  // group option is dropped. Without one, the group option is the only way
-  // to create a group.
-  if (hasAgent) {
-    return [
-      {
-        title: CHAT_TYPE_CONFIG.agent.actionTitle,
-        description: CHAT_TYPE_CONFIG.agent.actionDescription,
-        action: () => onSelectType('agent'),
-        startIcon: <ListItem.SystemIcon icon="SmushStar" />,
-      },
-      dmAction(onSelectType),
-    ];
-  }
-  return [
-    dmAction(onSelectType),
-    {
-      title: CHAT_TYPE_CONFIG.group.actionTitle,
-      description: CHAT_TYPE_CONFIG.group.actionDescription,
-      action: () => onSelectType('group'),
-      startIcon: <ListItem.SystemIcon icon="Channel" />,
-    },
-  ];
-}
+  // A workspace is what this flow is for on mobile, so it leads, and the bare
+  // group option is dropped there: every group onboarding cares about comes
+  // with the bot in it. Desktop keeps it — this sheet is shared with
+  // HomeSidebar and MessagesSidebar, which this work leaves alone.
+  const actions: Action[] = [];
 
-function dmAction(onSelectType: (type: ChatType) => void): Action {
-  return {
+  if (hasAgent) {
+    actions.push({
+      title: CHAT_TYPE_CONFIG.agent.actionTitle,
+      description: CHAT_TYPE_CONFIG.agent.actionDescription,
+      action: () => onSelectType('agent'),
+      startIcon: <ListItem.SystemIcon icon="SmushStar" />,
+    });
+  }
+
+  actions.push({
     title: CHAT_TYPE_CONFIG.dm.actionTitle,
     description: CHAT_TYPE_CONFIG.dm.actionDescription,
     action: () => onSelectType('dm'),
     startIcon: <ListItem.SystemIcon icon="Send" />,
-  };
+  });
+
+  // Without an agent there is no New Workspace, so the ordinary group action
+  // is the only way to create a group on mobile and has to stay.
+  if (!isWindowNarrow || !hasAgent) {
+    actions.push({
+      title: CHAT_TYPE_CONFIG.group.actionTitle,
+      description: CHAT_TYPE_CONFIG.group.actionDescription,
+      action: () => onSelectType('group'),
+      startIcon: <ListItem.SystemIcon icon="Channel" />,
+    });
+  }
+
+  return actions;
 }
 
 const CHAT_TYPE_CONFIG = {
@@ -574,8 +577,8 @@ function TypeSelectionContent({
   const { hasBot: hasAgent } = store.useOwnBot(useCurrentUserId());
   const hasAvailableAgent = Boolean(AGENT_SHIP_OVERRIDE) || hasAgent;
   const actions = useMemo(
-    () => createTypeActions(onSelectType, hasAvailableAgent),
-    [hasAvailableAgent, onSelectType]
+    () => createTypeActions(onSelectType, hasAvailableAgent, isWindowNarrow),
+    [hasAvailableAgent, isWindowNarrow, onSelectType]
   );
   return (
     <>
@@ -591,9 +594,9 @@ function TypeSelectionContent({
           />
         ))}
       </ActionSheet.ActionGroup>
-      {/* Held back where the agent flow exists; a user with no agent keeps
-          it. */}
-      {!hasAvailableAgent && (
+      {/* Held back on mobile for now where the agent flow exists; the desktop
+          sidebars share this sheet, and a user with no agent keeps it. */}
+      {(!isWindowNarrow || !hasAvailableAgent) && (
         <View
           paddingHorizontal="$2xl"
           paddingTop="$l"
