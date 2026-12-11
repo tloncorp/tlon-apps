@@ -1815,7 +1815,7 @@ async function performReauth(session: Session): Promise<string | void> {
     let authCookie: string | undefined;
     let failure: { error: unknown } | undefined;
     try {
-      logger.log('trying to auth with code', code);
+      logger.log('trying to auth with code');
       authCookie = await getLandscapeAuthCookie(session.shipUrl, code);
     } catch (e) {
       failure = { error: e };
