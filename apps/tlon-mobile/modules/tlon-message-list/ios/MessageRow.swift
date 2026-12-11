@@ -227,6 +227,8 @@ struct MessageRow: Decodable {
     struct MenuRow: Decodable {
         struct Logo: Decodable {
             let url: String?
+            let svg: String?
+            let image: String?
             let letter: CardText?
             let background: String
             let border: String

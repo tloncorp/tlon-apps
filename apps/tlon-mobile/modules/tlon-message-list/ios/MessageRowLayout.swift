@@ -46,6 +46,9 @@ final class RowNode {
         /// LoadingSpinner (tamagui's Spinner, small): the system's activity
         /// indicator, shown as a view in MessageListCell, centred in the frame.
         case spinner
+        /// What an Image's `fallback` shows: its subtree is drawn only once
+        /// the image at this source has failed to load.
+        case fallback(String)
         /// Something to tap, named by `id`; its subtree is drawn at `opacity`
         /// as one group, as a View's opacity composites it.
         case tap(String, opacity: CGFloat, style: TapStyle = TapStyle())
@@ -102,6 +105,8 @@ struct RowDrawItem {
     /// The tap target this belongs to, drawn as one group at its opacity.
     var group: Int?
     var groupOpacity: CGFloat = 1
+    /// Drawn only once this image source has failed to load.
+    var unlessLoaded: String?
 }
 
 /// What a box with `overflow: hidden` clips its children to: its inside, with
@@ -1681,15 +1686,25 @@ final class MessageRowMeasurer {
         let divider: CGFloat = row.divider != nil ? 1 : 0
         var leading: RowNode?
         if let logo = row.logo {
-            // McpProviderLogo, compact: a 32pt tile, the logo filling it.
-            var inside: [RowNode] = []
-            if let url = logo.url {
-                inside.append(RowNode(width: 32, height: 32, content: .image(src: url, radius: logo.radius)))
+            // McpProviderLogo, compact: a 32pt tile, the logo filling it; its
+            // fallback a 20pt bundled logo or the first letter, centred.
+            var fallback: [RowNode] = []
+            if let svg = logo.svg {
+                fallback.append(RowNode(x: 6, y: 6, width: 20, height: 20, content: .icon(.logo(svg), theme.primaryText)))
+            } else if let image = logo.image, logo.url == nil {
+                fallback.append(RowNode(x: 6, y: 6, width: 20, height: 20, content: .image(src: image, radius: 0)))
             } else if let letter = logo.letter {
                 let text = cardTextNode(letter, width: 30, stretch: false)
                 text.x = (32 - text.width) / 2
                 text.y = (32 - text.height) / 2
-                inside.append(text)
+                fallback.append(text)
+            }
+            var inside: [RowNode] = []
+            if let url = logo.url {
+                inside.append(RowNode(width: 32, height: 32, content: .image(src: url, radius: logo.radius)))
+                inside.append(RowNode(width: 32, height: 32, content: .fallback(url), children: fallback))
+            } else {
+                inside = fallback
             }
             leading = RowNode(
                 width: 32,
@@ -2719,6 +2734,7 @@ extension MessageRowLayout {
         clip: RowClip?,
         scroller: Int?,
         group: (id: Int, opacity: CGFloat)? = nil,
+        unlessLoaded: String? = nil,
         scale: CGFloat,
         into items: inout [RowDrawItem]
     ) {
@@ -2735,15 +2751,19 @@ extension MessageRowLayout {
         let frame = CGRect(origin: origin, size: size)
         var childClip = clip
         var childGroup = group
+        var childUnlessLoaded = unlessLoaded
         func item(_ content: RowNode.Content) -> RowDrawItem {
             var item = RowDrawItem(frame: frame, content: content, clip: clip, scroller: scroller)
             item.group = group?.id
             item.groupOpacity = group?.opacity ?? 1
+            item.unlessLoaded = unlessLoaded
             return item
         }
         switch node.content {
         case .none:
             break
+        case let .fallback(src):
+            childUnlessLoaded = src
         case .scroller:
             // Its children are placed in the scroller, from its content's
             // origin, and drawn there.
@@ -2778,6 +2798,7 @@ extension MessageRowLayout {
                 clip: childClip,
                 scroller: scroller,
                 group: childGroup,
+                unlessLoaded: childUnlessLoaded,
                 scale: scale,
                 into: &items
             )
@@ -2833,6 +2854,8 @@ final class MessageRowView: UIView {
     }
 
     weak var avatars: MessageAvatarStore?
+    /// For drawing fallbacks once their image has failed.
+    weak var images: MessageImageStore?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -2867,6 +2890,7 @@ final class MessageRowView: UIView {
                 }
             }
             guard item.frame.intersects(rect) else { continue }
+            if let src = item.unlessLoaded, images?.hasFailed(src) != true { continue }
             context.saveGState()
             if let clip = item.clip {
                 context.addPath(clip.path)
@@ -2924,8 +2948,8 @@ final class MessageRowView: UIView {
                 context.setFillColor(color.cgColor)
                 context.fillPath()
             }
-        case .image, .scroller, .spinner:
-            // Views in MessageListCell.
+        case .image, .scroller, .spinner, .fallback:
+            // Views in MessageListCell, or only a marker for its subtree.
             break
         case let .topBorder(color):
             context.setFillColor(color.cgColor)
@@ -3007,6 +3031,8 @@ enum MessageIcon: Equatable {
     case folder
     /// An icon from MessageIconShapes, by its Icon name.
     case named(String)
+    /// A bundled service logo, in its own colours, by provider id.
+    case logo(String)
 
     /// The icons a reference's header names (NativeReferenceIcon).
     init(referenceIcon name: String) {
@@ -3024,6 +3050,10 @@ enum MessageIcon: Equatable {
     func draw(in frame: CGRect, color: UIColor, context: CGContext) {
         if case let .named(name) = self {
             MessageIconShapes.all[name]?.draw(in: frame, color: color, context: context)
+            return
+        }
+        if case let .logo(id) = self {
+            MessageIconShapes.logos[id]?.draw(in: frame, color: color, context: context)
             return
         }
         // Wave.svg is drawn on a 14pt grid, the others on 24pt.
@@ -3049,7 +3079,7 @@ enum MessageIcon: Equatable {
         var lineJoin: CGLineJoin = .round
         var filled = false
         switch self {
-        case .named:
+        case .named, .logo:
             return
         case .placeholder:
             path.addPath(circularRoundedRect(
@@ -3207,6 +3237,8 @@ struct MessageIconPaint {
     let strokeWidth: CGFloat
     let cap: CGLineCap
     let join: CGLineJoin
+    /// A logo's own colour, used in place of the icon's.
+    var color: CGColor?
 }
 
 /// One element of an SVG icon, in its viewBox's units.
@@ -3214,40 +3246,54 @@ enum MessageIconShape {
     case path(String, MessageIconPaint)
     case circle(cx: CGFloat, cy: CGFloat, r: CGFloat, MessageIconPaint)
     case rect(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, radius: CGFloat, MessageIconPaint)
+    /// An element with `transform="translate(dx, dy)"`.
+    indirect case translated(dx: CGFloat, dy: CGFloat, MessageIconShape)
+
+    /// Its outline in viewBox units, and how it is painted.
+    var outline: (path: CGPath, paint: MessageIconPaint) {
+        let path = CGMutablePath()
+        switch self {
+        case let .path(data, paint):
+            SigilSVG.addPathData(data, to: path)
+            return (path, paint)
+        case let .circle(cx, cy, r, paint):
+            path.addEllipse(in: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+            return (path, paint)
+        case let .rect(x, y, width, height, radius, paint):
+            path.addPath(circularRoundedRect(CGRect(x: x, y: y, width: width, height: height), radius: radius))
+            return (path, paint)
+        case let .translated(dx, dy, shape):
+            let (inner, paint) = shape.outline
+            path.addPath(inner, transform: CGAffineTransform(translationX: dx, y: dy))
+            return (path, paint)
+        }
+    }
 }
 
 /// An SVG icon (MessageIconShapes), drawn as react-native-svg draws it: each
 /// element filled, then stroked, a stroke-only element inside a clip to its
 /// own stroked outline; the viewBox fitted and centred in the frame.
 struct MessageIconDrawing {
+    /// The viewBox's width, and its height when that differs.
     let size: CGFloat
+    var height: CGFloat?
     let shapes: [MessageIconShape]
 
     func draw(in frame: CGRect, color: UIColor, context: CGContext) {
-        let unit = min(frame.width, frame.height) / size
+        let width = size
+        let height = height ?? size
+        let unit = min(frame.width / width, frame.height / height)
         let transform = CGAffineTransform(
-            translationX: frame.midX - size * unit / 2,
-            y: frame.midY - size * unit / 2
+            translationX: frame.midX - width * unit / 2,
+            y: frame.midY - height * unit / 2
         ).scaledBy(x: unit, y: unit)
         for shape in shapes {
-            let local = CGMutablePath()
-            let paint: MessageIconPaint
-            switch shape {
-            case let .path(data, shapePaint):
-                SigilSVG.addPathData(data, to: local)
-                paint = shapePaint
-            case let .circle(cx, cy, r, shapePaint):
-                local.addEllipse(in: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
-                paint = shapePaint
-            case let .rect(x, y, width, height, radius, shapePaint):
-                local.addPath(circularRoundedRect(CGRect(x: x, y: y, width: width, height: height), radius: radius))
-                paint = shapePaint
-            }
+            let (local, paint) = shape.outline
             let path = CGMutablePath()
             path.addPath(local, transform: transform)
             if paint.fill {
                 context.addPath(path)
-                context.setFillColor(color.cgColor)
+                context.setFillColor(paint.color ?? color.cgColor)
                 context.fillPath(using: paint.evenOdd ? .evenOdd : .winding)
             }
             guard paint.stroke else { continue }

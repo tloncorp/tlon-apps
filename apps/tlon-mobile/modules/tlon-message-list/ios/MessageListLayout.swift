@@ -199,6 +199,7 @@ final class MessageListCell: UICollectionViewCell {
             view.isHidden = index >= segments.count
             view.frame = contentView.bounds
             view.avatars = avatars
+            view.images = images
             view.pressed = nil
             view.items = index < segments.count ? segments[index] : []
         }
