@@ -17,6 +17,7 @@ import {
   buildNativeMessageRows,
   createNativeMessageRowCache,
   nativeRowContactIds,
+  useNativeCards,
   useNativeReferences,
 } from '../ui/components/Channel/NativeMessageList';
 import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
@@ -24,6 +25,14 @@ import { getPostRowPlacement } from '../ui/components/Channel/postRowPlacement';
 import { resolveContactNameProps } from '../ui/components/contactNameResolver';
 import { NowPlayingProvider } from '../ui/contexts/nowPlaying';
 import { ShipProvider } from '../contexts/ship';
+import { ChannelProvider } from '../ui/contexts/channel';
+import {
+  A2UIDraftProvider,
+  basicComponentsPost,
+  confirmationPost,
+  pendingApprovalsPost,
+  weatherPost,
+} from './A2UI.fixture';
 import { ContentReferenceLoaderProvider } from '../ui/components/ContentReference/ContentReference';
 import { FixtureWrapper } from './FixtureWrapper';
 import { block, inline } from './contentHelpers';
@@ -620,6 +629,11 @@ const screens: {
   { posts: [...notebookSpecs, ...filler(3500)].map(makePost) },
   { posts: [...gallerySpecs, ...filler(3700)].map(makePost) },
   { posts: [...tableSpecs, ...filler(3900)].map(makePost) },
+  // Bot cards, from the A2UI fixture (a DM, where cards may always act).
+  { posts: [confirmationPost, ...filler(4100).map(makePost)] },
+  { posts: [weatherPost, ...filler(4200).map(makePost)] },
+  { posts: [basicComponentsPost, ...filler(4300).map(makePost)] },
+  { posts: [pendingApprovalsPost, ...filler(4400).map(makePost)] },
 ];
 
 // What the references resolve to, for both renderers: develop's read React
@@ -670,6 +684,14 @@ function seedReferences() {
   );
 }
 
+// The bot cards' authors too, so both renderers name them alike.
+const fixtureContacts = [
+  ...contacts,
+  ...[confirmationPost, weatherPost, basicComponentsPost, pendingApprovalsPost]
+    .flatMap((post) => post.author ?? [])
+    .filter((author, i, all) => all.findIndex((a) => a.id === author.id) === i),
+];
+
 // Chat messages read the current user, so the fixture signs in as a fixture
 // ship, as the A2UI fixtures do.
 function CompareWrapper({
@@ -687,10 +709,14 @@ function CompareWrapper({
         needsSplashSequence: false,
       }}
     >
-      <FixtureWrapper fillWidth fillHeight contacts={contacts}>
+      <FixtureWrapper fillWidth fillHeight contacts={fixtureContacts}>
         <Theme name={dark ? 'dark' : 'light'}>
           <View flex={1} backgroundColor="$background">
-            <NowPlayingProvider>{children}</NowPlayingProvider>
+            <ChannelProvider value={{ channel: tlonLocalIntros }}>
+              <A2UIDraftProvider>
+                <NowPlayingProvider>{children}</NowPlayingProvider>
+              </A2UIDraftProvider>
+            </ChannelProvider>
           </View>
         </Theme>
       </FixtureWrapper>
@@ -751,9 +777,15 @@ function ReactRows({ screen }: { screen: number }) {
 function NativeRows({ screen }: { screen: number }) {
   const top = useTopInset();
   const { posts, firstUnreadId, unreadCount } = screens[screen];
+  // The fixture's people, and the authors the A2UI posts carry.
   const contactsById = useMemo(
-    () => new Map(contacts.map((c) => [c.id, c])),
-    []
+    () =>
+      new Map(
+        [...contacts, ...posts.flatMap((post) => post.author ?? [])].map(
+          (c) => [c.id, c]
+        )
+      ),
+    [posts]
   );
   const resolveName = useCallback(
     (contactId: string, contact?: db.Contact | null) =>
@@ -765,6 +797,7 @@ function NativeRows({ screen }: { screen: number }) {
     [contactsById]
   );
   const { lookupReference, resolvers } = useNativeReferences();
+  const { lookupCards, controllers, pressCard } = useNativeCards(posts);
   const [cache] = useState(createNativeMessageRowCache);
   const rows = useMemo(
     () =>
@@ -774,9 +807,18 @@ function NativeRows({ screen }: { screen: number }) {
         resolveName,
         currentUserId: '~zod',
         lookupReference,
+        lookupCards,
         cache,
       }),
-    [posts, firstUnreadId, unreadCount, resolveName, lookupReference, cache]
+    [
+      posts,
+      firstUnreadId,
+      unreadCount,
+      resolveName,
+      lookupReference,
+      lookupCards,
+      cache,
+    ]
   );
   const themeName = useThemeName();
   const avatars = useMemo(
@@ -792,16 +834,23 @@ function NativeRows({ screen }: { screen: number }) {
       ),
     [rows, contactsById, themeName]
   );
+  // Shown once every card has reported, so the comparison opens on the
+  // cards rather than on the rows they grow.
+  const cardsReady = posts.every((post) => !post.blob || lookupCards(post));
   return (
     <>
       {resolvers}
-      <NativeMessageList
-        rows={rows}
-        avatars={avatars}
-        topInset={top}
-        bottomInset={0}
-        initialAnchor={{ key: posts[0].id, position: 'top' }}
-      />
+      {controllers}
+      {cardsReady ? (
+        <NativeMessageList
+          rows={rows}
+          avatars={avatars}
+          topInset={top}
+          bottomInset={0}
+          initialAnchor={{ key: posts[0].id, position: 'top' }}
+          onPressCard={pressCard}
+        />
+      ) : null}
     </>
   );
 }

@@ -33,6 +33,11 @@ import {
   highlightCodeRuns,
 } from '../../HighlightedCode';
 import { getHeldBackPost, getPostRowPlacement } from '../postRowPlacement';
+import type {
+  NativeCardLookup,
+  NativeCardNode,
+  NativeCardPost,
+} from './nativeCards';
 
 /**
  * A run of text with one style. Optional fields are left out rather than set
@@ -119,6 +124,15 @@ export type NativeMessageBlock =
       cells: NativeTextRun[][][];
       align: ('left' | 'center' | 'right' | null)[];
     }
+  /** A bot card (A2UIBlock), described for the native list to draw. */
+  | {
+      type: 'card';
+      node: NativeCardNode | null;
+      /** "Retry setup", when automatic provisioning failed. */
+      retry: { pending: boolean } | null;
+    }
+  /** $l of space after content that is only cards (ChatContentRenderer). */
+  | { type: 'space' }
   /** A wrapper with nothing in it, as a reference inside a reference leaves. */
   | { type: 'empty' }
   | { type: 'placeholder'; label: string };
@@ -291,6 +305,8 @@ export type BuildMessageRowsOptions = {
   isAuthorBlocked?: (authorId: string) => boolean;
   /** What each reference resolved to; references load until it is given. */
   lookupReference?: NativeReferenceLookup;
+  /** Each post's bot cards; without them a post shows none (useNativeCards). */
+  lookupCards?: NativeCardLookup;
   /**
    * Rows from earlier builds, reused while the post, the post before it,
    * these options and the references the row drew are unchanged. Keep one per
@@ -305,6 +321,7 @@ export type NativeMessageRowCache = WeakMap<
     previous: db.Post | null;
     options: BuildMessageRowsOptions;
     references: [ReferenceBlockData, NativeReferenceData][];
+    cards: NativeCardPost | null;
     row: NativeMessageRow;
   }
 >;
@@ -337,17 +354,19 @@ export function buildNativeMessageRows(
       sameRowOptions(cached.options, options) &&
       cached.references.every(
         ([reference, data]) => lookup(options, reference) === data
-      )
+      ) &&
+      (options.lookupCards?.(post) ?? null) === cached.cards
     ) {
       return cached.row;
     }
     const references: [ReferenceBlockData, NativeReferenceData][] = [];
-    const row = buildRow(post, previous, options, (reference) => {
+    const cards = options.lookupCards?.(post) ?? null;
+    const row = buildRow(post, previous, options, cards, (reference) => {
       const data = lookup(options, reference);
       references.push([reference, data]);
       return data;
     });
-    cache?.set(post, { previous, options, references, row });
+    cache?.set(post, { previous, options, references, cards, row });
     return row;
   });
 }
@@ -388,6 +407,7 @@ function buildRow(
     isAuthorBlocked,
     resolveName,
   }: BuildMessageRowsOptions,
+  cards: NativeCardPost | null,
   lookupReference: NativeReferenceLookup
 ): NativeMessageRow {
   const placement = getPostRowPlacement({
@@ -420,7 +440,7 @@ function buildRow(
     ...(notice ? { notice } : {}),
     blocks: notice
       ? []
-      : toNativeBlocks(post, { resolveName, lookupReference }),
+      : messageBlocks(post, cards, { resolveName, lookupReference }),
     ...(notice
       ? {}
       : auxiliary(post, { showAuthor, showReplies, currentUserId })),
@@ -515,6 +535,32 @@ type BlockContext = {
   nested?: boolean;
 };
 
+// A message's blocks: those its cards chose (StaticChatMessage's content),
+// or, before they report, its content without cards.
+function messageBlocks(
+  post: db.Post,
+  cards: NativeCardPost | null,
+  context: BlockContext
+): NativeMessageBlock[] {
+  if (!cards) {
+    return toNativeBlocks(post, context);
+  }
+  const blocks = cards.content.map(
+    (block): NativeMessageBlock =>
+      block.type === 'a2ui'
+        ? {
+            type: 'card',
+            node: cards.cards.get(block)?.node ?? null,
+            retry: cards.cards.get(block)?.retry ?? null,
+          }
+        : toNativeBlock(block, context)
+  );
+  const onlyCards =
+    cards.content.length > 0 &&
+    cards.content.every((block) => block.type === 'a2ui');
+  return onlyCards ? [...blocks, { type: 'space' }] : blocks;
+}
+
 function toNativeBlocks(
   post: db.Post,
   context: BlockContext
@@ -526,7 +572,10 @@ function toNativeBlocks(
     console.error('Failed to convert post content:', e);
     return [];
   }
-  return blocks.map((block) => toNativeBlock(block, context));
+  // Cards show only once their post's context says they may (useNativeCards).
+  return blocks
+    .filter((block) => block.type !== 'a2ui')
+    .map((block) => toNativeBlock(block, context));
 }
 
 function toNativeContentBlocks(

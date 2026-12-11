@@ -1509,7 +1509,7 @@ const compactChoicePost = makePost(
   }
 );
 
-const weatherPost = makePost(
+export const weatherPost = makePost(
   exampleContacts.mark,
   [verse.inline('Weather: 22903 is 57F and partly cloudy.')],
   {
@@ -1519,7 +1519,7 @@ const weatherPost = makePost(
   }
 );
 
-const pendingApprovalsPost = makePost(
+export const pendingApprovalsPost = makePost(
   exampleContacts.groupAdmin,
   [verse.inline('2 pending approval requests')],
   {
@@ -1529,7 +1529,7 @@ const pendingApprovalsPost = makePost(
   }
 );
 
-const confirmationPost = makePost(
+export const confirmationPost = makePost(
   exampleContacts.groupAdmin,
   [verse.inline('DM request from Sam Palnet (~sampel-palnet)')],
   {
@@ -1559,7 +1559,7 @@ const groupApprovalPost = makePost(
   }
 );
 
-const basicComponentsPost = makePost(
+export const basicComponentsPost = makePost(
   exampleContacts.mark,
   [verse.inline('Basic A2UI component catalog.')],
   {
@@ -1586,7 +1586,7 @@ const examplePosts = [
   basicComponentsPost,
 ];
 
-function A2UIDraftProvider({ children }: PropsWithChildren) {
+export function A2UIDraftProvider({ children }: PropsWithChildren) {
   const [shouldBlur, setShouldBlur] = useState(false);
   const draftContext = useMemo<DraftInputContext>(
     () => ({

@@ -1,4 +1,5 @@
 import type * as db from '@tloncorp/shared/db';
+import type { A2UIBlockData } from '@tloncorp/shared/logic';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -8,6 +9,7 @@ import {
   createNativeMessageRowCache,
   nativeRowContactIds,
 } from './messageRows';
+import type { NativeCard } from './nativeCards';
 
 vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: false });
@@ -467,6 +469,32 @@ describe('buildNativeMessageRows', () => {
         ],
         align: ['left', 'right'],
       },
+    ]);
+  });
+
+  it("shows a post's cards once its controller reports, and none before", () => {
+    const a2ui = { type: 'a2ui', a2ui: [] } as unknown as A2UIBlockData;
+    const card: NativeCard = {
+      node: { kind: 'divider', color: '#e5e5e5' },
+      retry: null,
+    };
+    const message = post('1', '~zod', DAY, [text('fallback')]);
+    const without = buildNativeMessageRows([message], {
+      resolveName,
+      currentUserId,
+      lookupCards: () => null,
+    });
+    expect(without[0].blocks).toEqual([
+      { type: 'text', runs: [{ text: 'fallback' }] },
+    ]);
+    const [row] = buildNativeMessageRows([message], {
+      resolveName,
+      currentUserId,
+      lookupCards: () => ({ content: [a2ui], cards: new Map([[a2ui, card]]) }),
+    });
+    expect(row.blocks).toEqual([
+      { type: 'card', node: card.node, retry: null },
+      { type: 'space' },
     ]);
   });
 });

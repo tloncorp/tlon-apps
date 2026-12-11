@@ -6,21 +6,23 @@ import {
   useMemo,
   useRef,
 } from 'react';
-import { FILE_PREVIEW_ICON, TlonText, mobileTypeStyles } from '@tloncorp/ui';
+import { FILE_PREVIEW_ICON } from '@tloncorp/ui';
 import { Image, type NativeSyntheticEvent, StyleSheet } from 'react-native';
-import { getConfig, getFontSize, getTokens, useTheme } from 'tamagui';
+import { getFontSize, getTokens, useTheme } from 'tamagui';
 
 import {
   CHAT_IMAGE_MAX_WINDOW_HEIGHT_FRACTION,
   CHAT_REF_LIKE_MAX_WIDTH,
 } from '../../../../constants';
 
+import type { NativeCardPress } from './nativeCards';
 import type {
   NativeMessageListHandle,
   NativeMessageListLayoutReport,
   NativeMessageListProps,
   NativeMessageListVisibleRows,
 } from './NativeMessageList.types';
+import { nativeTextStyle } from './nativeTextStyle';
 
 // Named as in the Tamagui theme.
 type NativeTheme = {
@@ -34,40 +36,6 @@ type NativeTheme = {
   positiveBackground: string;
   negativeActionText: string;
 };
-
-type TypeSize = keyof typeof mobileTypeStyles;
-
-type NativeTextStyle = {
-  fontSize: number;
-  lineHeight: number;
-  letterSpacing: number;
-  fontWeight: string;
-  fontFamily: string | null;
-  /** Taken off the top and bottom of the line box, as Text's `trimmed` does. */
-  trimTop: number;
-  trimBottom: number;
-};
-
-function nativeTextStyle(size: TypeSize): NativeTextStyle {
-  const style: (typeof mobileTypeStyles)[TypeSize] & { fontFamily?: string } =
-    mobileTypeStyles[size];
-  const trim = TlonText.trimSettings[size];
-  const family = style.fontFamily
-    ? getConfig().fonts[style.fontFamily.replace('$', '')]?.family
-    : null;
-  if (family != null && typeof family !== 'string') {
-    throw new Error(`Font family for ${size} is not a plain name`);
-  }
-  return {
-    fontSize: style.fontSize,
-    lineHeight: style.lineHeight,
-    letterSpacing: style.letterSpacing,
-    fontWeight: 'fontWeight' in style ? style.fontWeight : '400',
-    fontFamily: family ?? null,
-    trimTop: -trim.marginTop,
-    trimBottom: -trim.marginBottom,
-  };
-}
 
 /**
  * The type ramp and tokens the rows are drawn with, taken from the design
@@ -137,6 +105,14 @@ type NativeProps = {
     event: NativeSyntheticEvent<NativeMessageListVisibleRows>
   ) => void;
   onPressRow?: (event: NativeSyntheticEvent<{ key: string }>) => void;
+  onPressCard?: (
+    event: NativeSyntheticEvent<{
+      key: string;
+      card: number;
+      control: NativeCardPress['control'];
+      id: string;
+    }>
+  ) => void;
   onLayoutReport?: (
     event: NativeSyntheticEvent<NativeMessageListLayoutReport>
   ) => void;
@@ -163,6 +139,7 @@ export const NativeMessageList = forwardRef<
     onEndReached,
     onVisibleRowsChange,
     onPressRow,
+    onPressCard,
     onLayoutReport,
   },
   ref
@@ -224,6 +201,13 @@ export const NativeMessageList = forwardRef<
         ((event) => onVisibleRowsChange(event.nativeEvent))
       }
       onPressRow={onPressRow && ((event) => onPressRow(event.nativeEvent.key))}
+      onPressCard={
+        onPressCard &&
+        ((event) => {
+          const { key, card, control, id } = event.nativeEvent;
+          onPressCard({ postId: key, card, control, id });
+        })
+      }
       onLayoutReport={
         onLayoutReport && ((event) => onLayoutReport(event.nativeEvent))
       }
