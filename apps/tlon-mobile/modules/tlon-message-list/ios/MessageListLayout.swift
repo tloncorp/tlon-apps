@@ -107,6 +107,9 @@ final class MessageListCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        highlightView.isUserInteractionEnabled = false
+        highlightView.isHidden = true
+        contentView.addSubview(highlightView)
     }
 
     @available(*, unavailable)
@@ -115,6 +118,9 @@ final class MessageListCell: UICollectionViewCell {
     }
 
     private var identity: String?
+    /// ChatMessageHighlight: the message filled with $positiveBackground,
+    /// under everything drawn in the row.
+    private let highlightView = UIView()
     /// The row's drawing, cut at each image: what is drawn before an image in
     /// the row goes under it, what comes after goes over it, as the React
     /// views it replaces stack. Clear, so the images and the cell's background
@@ -340,6 +346,34 @@ final class MessageListCell: UICollectionViewCell {
             view.pressed = value
         }
         updateImageLayers()
+    }
+
+    /// Shows the highlight as it stands `elapsed` seconds after it began: held
+    /// for 3s, then faded out over 2s, as ChatMessageHighlight animates.
+    func showHighlight(in frame: CGRect?, color: UIColor, radius: CGFloat, elapsed: CFTimeInterval?) {
+        highlightView.layer.removeAllAnimations()
+        let hold: CFTimeInterval = 3
+        let fade: CFTimeInterval = 2
+        guard let frame, let elapsed, elapsed < hold + fade else {
+            highlightView.isHidden = true
+            return
+        }
+        highlightView.isHidden = false
+        highlightView.frame = frame
+        highlightView.backgroundColor = color
+        highlightView.layer.cornerRadius = radius
+        highlightView.layer.cornerCurve = .circular
+        // Reanimated's withTiming eases in and out by default.
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 1
+        animation.toValue = 0
+        animation.duration = fade
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        animation.beginTime = highlightView.layer.convertTime(CACurrentMediaTime(), from: nil) + hold - elapsed
+        animation.fillMode = .both
+        animation.isRemovedOnCompletion = false
+        highlightView.layer.opacity = 1
+        highlightView.layer.add(animation, forKey: "highlight")
     }
 
     /// An avatar or an image arrived.

@@ -44,6 +44,10 @@ public class TlonMessageListModule: Module {
                 view.bottomInset = CGFloat(inset)
             }
 
+            Prop("highlightKeys") { (view, keys: [String]) in
+                view.setHighlightKeys(keys)
+            }
+
             Prop("keyboardOpenedOffset") { (view, offset: Double?) in
                 view.keyboardOpenedOffset = offset.map { CGFloat($0) }
             }

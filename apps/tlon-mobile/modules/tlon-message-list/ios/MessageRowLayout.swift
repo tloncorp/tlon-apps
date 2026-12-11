@@ -93,6 +93,8 @@ final class RowNode {
 struct MessageRowLayout {
     let height: CGFloat
     let root: RowNode
+    /// The message's own box, below any divider: what a highlight fills.
+    var messageFrame: CGRect?
 }
 
 /// One thing to draw, at its rounded frame in the row's coordinates.
@@ -215,14 +217,17 @@ final class MessageRowMeasurer {
             stack(divider(label, isUnread: row.unreadDivider != nil, width: width, style: style))
             stack(RowNode(width: width, height: space.m))
         }
+        var messageFrame: CGRect?
         if let notice = row.notice {
             stack(self.notice(notice, width: width, style: style))
         } else {
-            stack(message(row, width: width, style: style))
+            let message = message(row, width: width, style: style)
+            messageFrame = CGRect(x: space.m, y: y, width: width, height: message.height)
+            stack(message)
         }
 
         let root = RowNode(x: space.m, width: width, height: y, children: children)
-        return MessageRowLayout(height: y, root: root)
+        return MessageRowLayout(height: y, root: root, messageFrame: messageFrame)
     }
 
     /// ChannelDivider: a centred pill in a row with $l above and below.

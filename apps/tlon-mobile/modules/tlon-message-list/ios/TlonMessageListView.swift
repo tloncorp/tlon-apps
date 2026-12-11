@@ -32,6 +32,8 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     var topInset: CGFloat = 0
     var bottomInset: CGFloat = 0
     var initialAnchor: MessageListAnchor?
+    /// When each highlighted row's highlight began, by key.
+    private var highlightStarts: [String: CFTimeInterval] = [:]
 
     private let layout = MessageListLayout()
     private let collectionView: UICollectionView
@@ -564,7 +566,31 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             images: images,
             placeholder: theme.secondaryBackground
         )
+        showHighlight(in: cell, at: indexPath.item)
         return cell
+    }
+
+    /// A row that becomes highlighted starts its highlight then, whether or
+    /// not it is on screen, and one scrolled to later shows it as it stands.
+    func setHighlightKeys(_ keys: [String]) {
+        let now = CACurrentMediaTime()
+        highlightStarts = Dictionary(uniqueKeysWithValues: Set(keys).map { ($0, highlightStarts[$0] ?? now) })
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            if let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell {
+                showHighlight(in: cell, at: indexPath.item)
+            }
+        }
+    }
+
+    private func showHighlight(in cell: MessageListCell, at index: Int) {
+        guard index < rows.count, index < layouts.count else { return }
+        let start = highlightStarts[rows[index].key]
+        cell.showHighlight(
+            in: layouts[index].messageFrame,
+            color: theme.positiveBackground,
+            radius: measurer.style?.radius.m ?? 0,
+            elapsed: start.map { CACurrentMediaTime() - $0 }
+        )
     }
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
