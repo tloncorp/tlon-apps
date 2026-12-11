@@ -16,6 +16,7 @@ import {
 } from '../../../../constants';
 
 import type { NativeCardPress } from './nativeCards';
+import type { NativeMessageMenuSelection } from '../../ChatMessage/nativeMessageMenu';
 import type { NativeRowPress } from './nativeRowPresses';
 import type {
   NativeMessageListHandle,
@@ -119,6 +120,12 @@ type NativeProps = {
   onPressControl?: (
     event: NativeSyntheticEvent<{ key: string; control: string; id: string }>
   ) => void;
+  onLongPressRow?: (
+    event: NativeSyntheticEvent<{ key: string; kind: 'menu' | 'reactions' }>
+  ) => void;
+  onMenuSelect?: (
+    event: NativeSyntheticEvent<NativeMessageMenuSelection & { key: string }>
+  ) => void;
   onLayoutReport?: (
     event: NativeSyntheticEvent<NativeMessageListLayoutReport>
   ) => void;
@@ -147,6 +154,8 @@ export const NativeMessageList = forwardRef<
     onPressRow,
     onPressCard,
     onPressControl,
+    onLongPressRow,
+    onMenuSelect,
     onLayoutReport,
   },
   ref
@@ -155,6 +164,8 @@ export const NativeMessageList = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
+      presentMenu: (postId, menu) =>
+        nativeRef.current?.presentMenu(postId, menu) ?? Promise.resolve(false),
       scrollToEnd: (animated) =>
         nativeRef.current?.scrollToEnd(animated) ?? Promise.resolve(),
       scrollToKey: (key, position, animated) =>
@@ -226,6 +237,18 @@ export const NativeMessageList = forwardRef<
             control: control as NativeRowPress['control'],
             id,
           });
+        })
+      }
+      onLongPressRow={
+        onLongPressRow &&
+        ((event) =>
+          onLongPressRow(event.nativeEvent.key, event.nativeEvent.kind))
+      }
+      onMenuSelect={
+        onMenuSelect &&
+        ((event) => {
+          const { key, ...selection } = event.nativeEvent;
+          onMenuSelect(key, selection);
         })
       }
       onLayoutReport={

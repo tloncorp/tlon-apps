@@ -1,4 +1,9 @@
 import type { NativeCardPress } from './nativeCards';
+import type { MessageMenuActionDescriptor } from '../../ChatMessage/ChatMessageActions/MessageActions';
+import type {
+  NativeMessageMenuReaction,
+  NativeMessageMenuSelection,
+} from '../../ChatMessage/nativeMessageMenu';
 import type { NativeRowPress } from './nativeRowPresses';
 import type { NativeAvatar, NativeMessageRow } from './messageRows';
 
@@ -46,10 +51,34 @@ export type NativeMessageListProps = {
   onPressCard?: (press: NativeCardPress) => void;
   /** One of a message's own controls was tapped (useNativeRowPresses). */
   onPressControl?: (press: NativeRowPress) => void;
+  /**
+   * A message was held: show its menu with `presentMenu`, or for a reaction
+   * chip, who reacted (useNativeRowMenu).
+   */
+  onLongPressRow?: (postId: string, kind: 'menu' | 'reactions') => void;
+  /** Something was chosen in a message's menu. */
+  onMenuSelect?: (
+    postId: string,
+    selection: NativeMessageMenuSelection
+  ) => void;
   onLayoutReport?: (report: NativeMessageListLayoutReport) => void;
 };
 
+/** MessageContextMenu's props, for a menu the list presents itself. */
+export type NativeMessageMenu = {
+  actions: MessageMenuActionDescriptor[];
+  reactions: NativeMessageMenuReaction[];
+  moreReactionsToken?: string;
+  alignment: 'leading' | 'trailing';
+  previewBackgroundColor: string;
+  menuBackgroundColor: string;
+  menuForegroundColor: string;
+  menuDestructiveColor: string;
+};
+
 export type NativeMessageListHandle = {
+  /** Shows a held message's menu; false when it was let go meanwhile. */
+  presentMenu: (postId: string, menu: NativeMessageMenu) => Promise<boolean>;
   scrollToEnd: (animated: boolean) => Promise<void>;
   scrollToKey: (
     key: string,

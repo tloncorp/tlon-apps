@@ -6,7 +6,7 @@ import {
 } from '@tloncorp/shared/logic';
 import { da, render } from '@urbit/aura';
 import type { PropsWithChildren } from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getTokens, useThemeName } from 'tamagui';
 
@@ -18,9 +18,11 @@ import {
   createNativeMessageRowCache,
   nativeRowContactIds,
   useNativeCards,
+  type NativeMessageListHandle,
   type NativeRowPress,
   useNativeFeedback,
   useNativeReferences,
+  useNativeRowMenu,
   useNativeRowPresses,
 } from '../ui/components/Channel/NativeMessageList';
 import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
@@ -28,6 +30,7 @@ import { getPostRowPlacement } from '../ui/components/Channel/postRowPlacement';
 import { resolveContactNameProps } from '../ui/components/contactNameResolver';
 import { NowPlayingProvider } from '../ui/contexts/nowPlaying';
 import type { TlawnOAuthProvider } from '@tloncorp/api';
+import { ChannelAction } from '@tloncorp/shared';
 import { ShipProvider } from '../contexts/ship';
 import { mcpProviderQueryKeys } from '../lib/mcpProviders';
 import { ChannelProvider } from '../ui/contexts/channel';
@@ -896,6 +899,24 @@ function NativeRows({ screen }: { screen: number }) {
     (postId: string) => revealed.has(postId),
     [revealed]
   );
+  const listRef = useRef<NativeMessageListHandle>(null);
+  const {
+    requestMenu,
+    selectMenu,
+    controller: menuController,
+  } = useNativeRowMenu({
+    posts,
+    listRef,
+    postActionIds: ChannelAction.channelActionIdsFor({
+      channel: tlonLocalIntros,
+      canWrite: true,
+    }),
+    canReact: true,
+    onReply: (post) => recordPress('reply', post.id),
+    onEdit: (post) => recordPress('edit', post.id),
+    onViewReactions: (post) => recordPress('viewReactions', post.id),
+    onShowEmojiPicker: (post) => recordPress('emojiPicker', post.id),
+  });
   const handlePress = useNativeRowPresses({
     posts,
     currentUserId: '~zod',
@@ -970,6 +991,7 @@ function NativeRows({ screen }: { screen: number }) {
       {resolvers}
       {controllers}
       {feedbackControllers}
+      {menuController}
       {cardsReady ? (
         <NativeMessageList
           rows={rows}
@@ -978,7 +1000,13 @@ function NativeRows({ screen }: { screen: number }) {
           bottomInset={0}
           initialAnchor={{ key: posts[0].id, position: 'top' }}
           onPressCard={pressCard}
+          ref={listRef}
           onPressControl={pressControl}
+          onLongPressRow={requestMenu}
+          onMenuSelect={(postId, selection) => {
+            recordPress('menu', postId, selection.kind, selection.value);
+            selectMenu(postId, selection);
+          }}
         />
       ) : null}
     </>
