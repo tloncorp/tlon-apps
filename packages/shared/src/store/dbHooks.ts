@@ -282,7 +282,6 @@ export const useMentionCandidates = ({
   return useQuery({
     queryKey: ['mentionCandidates', deps, chatId, query],
     queryFn: () => db.getMentionCandidates({ chatId, query }),
-    placeholderData: (previousData) => previousData ?? [],
     enabled,
   });
 };
@@ -1198,12 +1197,10 @@ export const useShowChatInputWayfinding = (channelId: string) => {
 
 export const useShowBotMentionWayfinding = (channelId: string) => {
   const wayfindingProgress = db.wayfindingProgress.useValue();
-  const currentUserId = api.getCurrentUserId();
   // The user's own bot only: another user's Tlonbot is a bot-shaped DM too,
   // and the coach mark speaks of "your Tlonbot".
-  const isCorrectChan = useMemo(() => {
-    return channelId === api.getBotUserIdForUser(currentUserId);
-  }, [channelId, currentUserId]);
+  const { botId } = useOwnBot(api.getCurrentUserId());
+  const isCorrectChan = botId !== null && channelId === botId;
 
   return isCorrectChan && !wayfindingProgress.tappedHomeGroupHint;
 };
@@ -1333,3 +1330,52 @@ export const usePendingPostsInChannel = (channelId: string) => {
   const pendingPosts = logic.useOptimizedQueryResults(data);
   return pendingPosts ?? [];
 };
+
+/**
+ * The user's own bot, as `botId`. The ship's %steward trust names it on every
+ * platform, without a Hosting session and whoever runs it. Hosting's flag also
+ * counts: Hosting sign-in and onboarding write it before the steward bots
+ * first sync, and it is the only signal on desks without steward bots.
+ *
+ * `hasHostedBot` is whether that bot is the one Hosting runs, the only one
+ * Hosting's own settings (model, subscription, usage) can manage.
+ * `isLoading` is true while either stored value is still being read.
+ */
+/**
+ * Resolves the user's bot when called, not during render, so hooks mounted
+ * before sign-in can hold it: the api's user getters throw without a ship.
+ */
+export function useOwnBotResolver() {
+  const { value: trustedBots } = db.stewardBots.useStorageItem();
+  const { value: hostingBotEnabled } = db.hostingBotEnabled.useStorageItem();
+  return useCallback(
+    (currentUserId: string): string | null => {
+      const hostedBotId = api.getBotUserIdForUser(currentUserId);
+      return (
+        logic.ownBotFromTrusted(trustedBots, currentUserId) ??
+        (hostingBotEnabled && hostedBotId && api.getCurrentUserIsHosted()
+          ? hostedBotId
+          : null)
+      );
+    },
+    [hostingBotEnabled, trustedBots]
+  );
+}
+
+export function useOwnBot(currentUserId: string) {
+  const isHostedUser = api.getCurrentUserIsHosted();
+  const { isLoading: botsLoading } = db.stewardBots.useStorageItem();
+  const { isLoading: hostingLoading } = db.hostingBotEnabled.useStorageItem();
+  const resolveOwnBot = useOwnBotResolver();
+  const hostedBotId = api.getBotUserIdForUser(currentUserId);
+  const botId = useMemo(
+    () => resolveOwnBot(currentUserId),
+    [currentUserId, resolveOwnBot]
+  );
+  return {
+    botId,
+    hasBot: botId !== null,
+    hasHostedBot: botId !== null && botId === hostedBotId,
+    isLoading: botsLoading || (isHostedUser && hostingLoading),
+  };
+}

@@ -61,7 +61,7 @@
 +$  card  card:agent:gall
 +$  review-work  [id=@ at=@da wording=@uvH =usage:h calls=@ud]
 +$  browser-screen
-  [input-id=input-id:h call-id=@t server=@uvH mime=@t data=@t]
+  [input-id=input-id:h call-id=@t server=@t fingerprint=@uvH mime=@t data=@t]
 +$  acp-request
   $:  connection=connection-id:v1:ac
       request-id=json
@@ -217,7 +217,7 @@
     :~  [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
         [%pass /eyre/connect %arvo %e %connect [~ /harness/runners] dap.bowl]
         [%pass /eyre/connect %arvo %e %connect [~ /harness-project] dap.bowl]
-        :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action
+        :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action-1
             !>(`action:h`[%peer-refresh ~])
         ==
         acp-open-card:wire-codec
@@ -266,7 +266,7 @@
     :_  this
     =/  base=(list card)
       ::  Refresh after reload, when the adapter can expose its updated trust.
-      :~  :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action
+      :~  :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action-1
               !>(`action:h`[%peer-refresh ~])
           ==
           [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
@@ -402,16 +402,19 @@
       ==
     ++  owner-action
       ?+  mark  (on-poke:def mark vase)
-          %harness-action
+          %harness-action-1
         ?>  =(src.bowl our.bowl)
         =/  action  !<(action:h vase)
         ?.  (dispatch-current:hc ~ action)  `this
         =^  cards  state  (handle-action:hc action)
         [cards this]
       ::
-          %noun
+      ::  A sender typed with the current action sends a vase that does not
+      ::  nest in the published one, even for a variant both carry alike, so
+      ::  the noun is read.
+          ?(%harness-action %noun)
         ?>  =(src.bowl our.bowl)
-        =/  action  ;;(action:h q.vase)
+        =/  action  (current-action:hc ;;(action-0:h q.vase))
         ?.  (dispatch-current:hc ~ action)  `this
         =^  cards  state  (handle-action:hc action)
         [cards this]
@@ -1031,6 +1034,29 @@
   |=  sid=session-id:h
   ^-  ?
   (session-hand:hd [hands hand-index] sid 'tlon')
+::  +guide-due: whether a request of .sid gets +with-guide:hp's paragraph and
+::  catalog entry, and its turn's read_skill the guide's desk files: a turn
+::  of a Tlon conversation whose effective .tools include %skills. That is
+::  the owner, a ship granted skills, and a schedule's run with them; not a
+::  subagent, a rehearsal, a peer or the proactivity review, which have no
+::  Tlon binding of their own.
+::
+++  guide-due
+  |=  [sid=session-id:h kind=request-kind:h tools=(list tool-grant:h)]
+  ^-  ?
+  ?&  =(%turn kind)
+      (lien tools |=(grant=tool-grant:h =(%skills grant)))
+      (session-tlon sid)
+  ==
+::  +guide-form: what +with-guide:hp adds to a request of .sid: nothing
+::  unless +guide-due, and otherwise the paragraph's form for the owner's
+::  private conversations, as +session-private tells them, or for others.
+::
+++  guide-form
+  |=  [sid=session-id:h kind=request-kind:h tools=(list tool-grant:h)]
+  ^-  guide:hp
+  ?.  (guide-due sid kind tools)  %none
+  ?:((session-private sid) %private %shared)
 ::  The general rule for any hand: no ceiling, or one that grants %cron. The
 ::  Tlon hand never puts %cron in a ceiling, so on Tlon only a conversation
 ::  with no ceiling, the owner's, may schedule.
@@ -1193,6 +1219,9 @@
   ::  from its source. Literal reminders have no model tools.
   =.  schedules  (~(put by schedules) id.action job)
   =.  tools.config  ?:(=(%reminder kind.job) ~ (scheduled-tools:ht grants))
+  ::  The run follows its source's zero data retention through +source-zdr,
+  ::  so it is not copied.
+  =.  zdr.config  |
   =/  scheduled-block=@t
     %:  rap
       3
@@ -3112,20 +3141,24 @@
   ^-  (quip card _state)
   =/  session  (~(get by sessions) sid)
   ?~  session  (proactive-skip %no-dm)
-  =/  =config:h  config:(replay log.u.session)
-  =.  config  (resolve:model-context config provider-keys model-contexts)
-  ?^  (route:runner-lib url.config)  (proactive-skip %runner)
-  ?^  (missing:auth provider-keys config)  (proactive-skip %no-provider)
+  =/  prepared  (proactive-config log.u.session)
+  ?:  ?=(%| -.prepared)  (proactive-skip p.prepared)
+  =/  =config:h  p.prepared
+  ?^  (missing:auth provider-keys config)
+    ?.  (proactive-zdr-blocked config)  (proactive-skip %no-provider)
+    (proactive-skip %zdr)
   =.  config  config(system wording.proactivity, tools review-tools:ht)
+  =/  own=session-config:h  (pin:hl config)
+  =.  zdr.own  zdr.config
   ::  A timer is the ship's own input, so the turn sees memory as the owner's
   ::  private conversations do.
   =/  review=session:h
     :_  next.proactivity
     :~  (input-event [%timer 'proactive'] ~ ~ [%user (en:json:html body.built)])
         [%prompt-pinned &]
-        [%config-replaced (pin:hl config)]
+        [%config-replaced own]
     ==
-  ?:  %+  gth  (estimate:hp (replay log.review) %turn ~ ~)
+  ?:  %+  gth  (estimate:hp (replay log.review) %turn ~ ~ %none)
       (input-budget:context max-context.config)
     (proactive-skip %too-large)
   =.  pending.proactivity
@@ -3138,6 +3171,37 @@
   =^  driven  state  (drive-put proactive-sid review)
   :-  (weld (stage:observe bowl proactive-sid run 'admitted' 1 id.run ~) driven)
   state
+::  The review's configuration: the DM's own model and credentials, from its
+::  log, or %runner when that is a local runner. The review searches every
+::  conversation, so it requires zero data retention when any of them does.
+++  proactive-config
+  |=  log=(list event:h)
+  ^-  (each config:h @tas)
+  =/  =config:h  config:(replay log)
+  =.  config  (resolve:model-context config provider-keys model-contexts)
+  ?^  (route:runner-lib url.config)  [%| %runner]
+  =?  zdr.config  !zdr.config  proactive-private
+  [%& config]
+::  Whether the review's configuration requires zero data retention on a
+::  model that is not on OpenRouter, which skips the review with %zdr.
+++  proactive-zdr-blocked
+  |=  =config:h
+  ^-  ?
+  &(zdr.config !=('openrouter' (provider-for-url:hp url.config)))
+::  Whether any conversation requires zero data retention, by its own newest
+::  settings record or its source. It reads the logs, not the corpus, whose
+::  copies lag until they are indexed.
+++  proactive-private
+  ^-  ?
+  %+  lien  ~(tap by sessions)
+  |=([sid=session-id:h =session:h] |((own-zdr log.session) (source-zdr sid log.session)))
+::  Whether the newest settings record in .log requires zero data retention.
+++  own-zdr
+  |=  log=(list event:h)
+  ^-  ?
+  ?~  log  |
+  ?:  ?=(%config-replaced -.i.log)  zdr.config.i.log
+  $(log t.log)
 ::  The review's turn has ended, and its conversation goes with it: what is
 ::  kept is the decision. A turn whose review was withdrawn decides nothing.
 ++  proactive-settled
@@ -3355,10 +3419,11 @@
   =.  knowledge  db.ready
   ?~  ready.ready  `state
   =/  [id=@ud job=job:memory-types]  u.ready.ready
-  =.  config.job  (zdr-floor config.job)
+  =/  source  (~(get by sessions) sid.job)
+  =.  config.job  (zdr-floor sid.job ?~(source ~ log.u.source) config.job)
   =/  config  (fall lcm.summary-models defaults)
   =?  config  &(zdr.config.job !=('openrouter' (provider-for-url:hp url.config)))  config.job
-  =.  config  config(zdr |(zdr.config zdr.config.job))
+  =.  config  (expand-fallbacks:routing config(zdr |(zdr.config zdr.config.job)) basic-preset)
   =?  config  !=(0 attempts.job)
     (fall (next:routing config provider-keys model-contexts) config)
   =.  config  (resolve:model-context config provider-keys model-contexts)
@@ -3370,7 +3435,7 @@
   =/  missing  (missing:auth provider-keys config)
   ?^  missing  (memory-finished & 'Memory capture provider is unavailable.' [0 0])
   =/  request  (request:memory-capture reach knowledge plan)
-  ?:  (gth (estimate:hp request %memory ~ ~) (input-budget:context max-context.config))
+  ?:  (gth (estimate:hp request %memory ~ ~ %none) (input-budget:context max-context.config))
     (memory-finished | 'Memory evidence exceeds the summary model input budget.' [0 0])
   [~[(llm-card sid.job id %memory request (sham plan) ~ |)] state]
 ++  memory-finished
@@ -3725,13 +3790,26 @@
     ?:  ?=(%| -.attempted)
       [~[(reply (error:hosted-auth 400 'Invalid provisioning settings.'))] state]
     =/  out  -.p.attempted
+    =/  previous  (provider-key 'openrouter')
+    =/  previous-basic  (key:auth provider-keys 'basic')
     =.  defaults  config.out
     =.  model-defaults-set  &
     =.  provider-keys  keys.out
     =?  basic-preset  ?=(^ preset.out)  preset.out
     =.  owner-timezone  +.p.attempted
+    =^  updated  state
+      ?~  preset.out  `state
+      =/  included  (key:auth provider-keys 'basic')
+      ?:  =('' included)  `state
+      =/  managed
+        ?|  =(previous included)
+            &(!=('' previous-basic) =(previous previous-basic))
+            =((provider-key 'openrouter') included)
+        ==
+      %-  update-model-configs
+      |=(c=config:h (reconcile:hosted-provision c u.preset.out included managed))
     :*  %+  snoc
-          refresh-model-contexts
+          (weld updated refresh-model-contexts)
         (reply (envelope:hosted-auth 200 (pairs:enjs:format ~[['ready' %b &]])))
         state
     ==
@@ -3928,7 +4006,8 @@
     %'harness/peers/configure'  (acp-peers-configure rpc)
     %'harness/summary-models'  (acp-respond rpc ~ (models-json:corpus-json summary-models))
     %'harness/summary-models/configure'  (acp-summary-models-configure rpc)
-    ?(%'harness/memory/dreaming' %'harness/memory/dreaming/configure')  (acp-dreaming rpc)
+    $?(%'harness/memory/dreaming' %'harness/memory/dreaming/configure' %'harness/memory/dreaming/run')
+      (acp-dreaming rpc)
       $?  %'harness/memory/list'  %'harness/memory/read'
           %'harness/memory/save'  %'harness/memory/forget'
       ==
@@ -4047,7 +4126,7 @@
     ?~(requested (cat 3 'acp-' (scot %ud sequence)) u.requested)
   ?:  (session-unavailable sid)
     (acp-fail rpc '-32603' 'Session id collision')
-  =^  made  state  (handle-action [%new sid [~ '' tools.defaults]])
+  =^  made  state  (handle-action [%new sid [~ | '' tools.defaults]])
   =/  result=json
     (pairs:enjs:format ~[['sessionId' %s sid]])
   :_  state
@@ -4293,6 +4372,12 @@
     =?  jobs.knowledge  !p.u.enabled  ~
     =?  queued.knowledge  !p.u.enabled  ~
     =?  head.knowledge  !p.u.enabled  next.knowledge
+    state
+  ?:  &(!enabled.dreaming.maintenance.knowledge =('harness/memory/dreaming/run' method.rpc))
+    (acp-fail rpc '-32602' 'Dreaming is disabled.')
+  =?  state  =('harness/memory/dreaming/run' method.rpc)
+    =.  due.dreaming.maintenance.knowledge  `now.bowl
+    =.  knowledge  (dream:memory-capture knowledge now.bowl)
     state
   =^  cancelled  state
     ?:  ?|  !=('harness/memory/dreaming/configure' method.rpc)
@@ -4589,8 +4674,9 @@
   ?.  (~(has by sessions) u.sid)
     (acp-fail rpc '-32602' 'Unknown session')
   ::  A partial edit changes the session's choice, not the turn under way.
-  =/  in-use  (model-of:hl (fill:hl config:(play:hl log:(need-session u.sid)) defaults))
-  =/  decoded  (mule |.((json-session-config:hj u.raw `in-use)))
+  =/  own  config:(play:hl log:(need-session u.sid))
+  =/  in-use  (model-of:hl (fill:hl own defaults))
+  =/  decoded  (mule |.((json-session-config:hj u.raw `in-use `own)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid configuration')
   ::  Credentials belong to the shared provider store, never the transcript.
@@ -4893,7 +4979,8 @@
     ==
   (admit sid u.current event)
 ::  Shared human ingress. Commands produce an ordinary terminal assistant
-::  item and their own audit event. /compact alone admits a summary request.
+::  item and their own audit event. /compact alone admits a summary request,
+::  and /new alone records an event before its input.
 ::  A Tlon input's reference is read here, once, so the reference its turn
 ::  carries holds nothing posted or edited after its admission.
 ++  admit
@@ -4914,6 +5001,17 @@
     =/  refusal=event:h
       [%command-completed id.input.event name.u.parsed-command refused:command]
     =^  recorded  session  (record-all sid session ~[event refusal])
+    =^  driven  state  (drive-put sid session)
+    [(weld recorded driven) state]
+  ::  The reset is recorded ahead of the input, so the new context begins
+  ::  with this exchange and its reply stays the newest event.
+  ?:  =(`['new' ''] parsed-command)
+    =/  result  new-session:command
+    =/  events=(list event:h)
+      %+  weld  events.result
+      ^-  (list event:h)
+      ~[event [%command-completed id.input.event 'new' body.result]]
+    =^  recorded  session  (record-all sid session events)
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
   ?:  ?&  ?=(^ parsed-command)
@@ -5007,6 +5105,7 @@
         log.session
         tools
         owner
+        (source-zdr sid log.session)
         |=(slot=@t !=('' (provider-key slot)))
       ==
     %+  snoc
@@ -5039,7 +5138,42 @@
   ?~  followed  [refused:pa state]
   =.  proactivity  u.followed
   =/  result  (command:pa proactivity arg now.bowl owner-timezone)
-  [body.result state(proactivity st.result)]
+  =/  cause  ?.(&(=('' arg) proactive-live) ~ proactive-zdr-cause)
+  =/  body  ?~(cause body.result (cat 3 body.result (zdr-blocked:pa u.cause)))
+  [body state(proactivity st.result)]
+::  What keeps reviews from running for zero data retention, as /proactive
+::  names it while proactivity is live: the review's configuration (+proactive-config) requires zero data
+::  retention on a model that is not on OpenRouter. The causes are the
+::  default setting, the peer defaults when a peer conversation exists, and
+::  the conversations whose own newest settings record requires it. A
+::  conversation that requires it only through its source is not named; its
+::  source or the peer defaults are.
+::
+++  proactive-zdr-cause
+  ^-  (unit zdr-cause:pa)
+  =/  hand  /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)
+  =/  dm
+    %+  fall
+      (mole |.(.^((unit [sid=@t dm=(list message:pv)]) %gx (weld hand /proactive-dm/noun))))
+    ~
+  ?~  dm  ~
+  =/  session  (~(get by sessions) sid.u.dm)
+  ?~  session  ~
+  =/  prepared  (proactive-config log.u.session)
+  ?:  ?=(%| -.prepared)  ~
+  ?.  (proactive-zdr-blocked p.prepared)  ~
+  =/  live  (skip ~(tap by sessions) |=([sid=session-id:h *] (review-session sid)))
+  =/  peers=?
+    ?&  ?=(^ peer-base)
+        zdr.u.peer-base
+        (lien live |=([session-id:h =session:h] peer:(provenance:hl log.session)))
+    ==
+  =/  own=(list @t)
+    %+  sort
+      (murn live |=([sid=session-id:h =session:h] ?.((own-zdr log.session) ~ `sid)))
+    aor
+  ?:  &(!zdr.defaults !peers ?=(~ own))  ~
+  `[zdr.defaults peers own]
 ::  Whether an input's speaker may change its conversation, or with .work
 ::  use /work in it. The Tlon hand decides for its speakers, since only it
 ::  knows who owns a conversation; local, peer and scheduled input may.
@@ -5166,6 +5300,23 @@
   =^  pumped  state  (hand-pump sid)
   [(weld observed pumped) state]
 ::
+::  A published action as the current one. A settings record with model
+::  settings requires zero data retention when they did; one without keeps
+::  the conversation's own setting, and a new conversation's is off.
+::
+++  current-action
+  |=  action=action-0:h
+  ^-  action:h
+  ?+    -.action  action
+      %new  action(config (settings-7-to-8:storage config.action))
+      %new-with-suffix  action(config (settings-7-to-8:storage config.action))
+  ::
+      %config
+    =/  config  (settings-7-to-8:storage config.action)
+    =/  session  (~(get by sessions) sid.action)
+    =?  zdr.config  ?=(~ model.config)  ?~(session | (own-zdr log.u.session))
+    action(config config)
+  ==
 ::  Native commands converge here, including commands decoded from ACP.
 ::  Changes to a session and its runtime bookkeeping commit in one Gall event.
 ++  handle-action
@@ -5287,7 +5438,9 @@
   =/  request=(unit @ud)  ?~(pending.view ~ `req.u.pending.view)
   =/  =event:h
     [%forked from.action (lent log.session) request wait.view]
-  =^  cards  session  (record-all to.action session ~[event])
+  =^  cards  session
+    %^  record-all  to.action  session
+    [event (fork-zdr from.action log.session log.session)]
   :-  cards
   state(sessions (~(put by sessions) to.action session))
 ::
@@ -5298,14 +5451,16 @@
   ?>  !(session-unavailable to.action)
   =?  disabled.knowledge  !(enabled:memory knowledge from.action)
     (~(put in disabled.knowledge) to.action)
-  =/  fork  (branch:hs from.action (need-session from.action) at.action)
+  =/  original  (need-session from.action)
+  =/  fork  (branch:hs from.action original at.action)
   ?>  ?=(%& -.fork)
   =/  session  p.fork
   ?>  ?=(^ log.session)
   ::  Branching supplies its own fork event. Publish that event once while
   ::  keeping the selected history and request counter intact.
   =/  [cards=(list card) child=session:h]
-    (record-all to.action [t.log.session next-req.session] ~[i.log.session])
+    %^  record-all  to.action  [t.log.session next-req.session]
+    [i.log.session (fork-zdr from.action log.original t.log.session)]
   =.  sessions  (~(put by sessions) to.action child)
   [cards state]
 ::
@@ -5973,22 +6128,24 @@
     =/  view  (memory-view-as reach sid (resolve-view:hs projection defaults))
     =.  tools.config.view  (execution-tools sid tools.config.view)
     =/  reference  (turn-context sid tools.config.view)
+    =/  guide  (guide-form sid %turn tools.config.view)
     =/  decision
       ?:  (~(has by peer-active) sid)  (step:peer-rpc view)
-      (next:hs view (skills-visible sid skills) log.session reference)
+      (next:hs view (skills-visible sid skills) log.session reference guide)
     ?~  decision
       ::  A capture job is made for the turn that just answered, so it keeps
       ::  the settings that answer was routed with, its privacy routing too.
       =/  answered
         %^  resolve-with:hs  projection  defaults
-        (bind route.projection |=([@ud =config:h] (model-of:hl config)))
+        (bind route.projection |=([@ud =config:h] [zdr.config (model-of:hl config)]))
       =.  knowledge
         (enqueue:memory-capture knowledge sid session answered now.bowl)
       [cards session skills staged search-requests knowledge owner-timezone]
     ?-  -.u.decision
         %tools
       =/  batch
-        (roll calls.u.decision (execute-tool view (steps-since-input:hl log.session)))
+        %+  roll  calls.u.decision
+        (execute-tool view (steps-since-input:hl log.session) !=(%none guide))
       =.  skills  skills.batch
       =.  staged  staged.batch
       =.  search-requests  search-requests.batch
@@ -6015,9 +6172,10 @@
     ==
   ::  Synchronous calls complete here. Deferred calls record their request
   ::  identity and return cards; their results enter through another event.
+  ::  .guide is +guide-due for the turn.
   ::
   ++  execute-tool
-    |=  [=view:h since=@ud]
+    |=  [=view:h since=@ud guide=?]
     |:  [ call=*tool-call:h
           batch=[ events=*(list event:h)
                   cards=*(list card)
@@ -6034,8 +6192,11 @@
       ::  answered, not run, and the loop guard then halts the turn.
       ?:  (gth since max-steps:hl)
         (complete 'rejected: this turn reached its step limit, so the call was not run')
-      ?.  (call-granted:ht call tools.config.view)
+      ?.  (call-granted:effects call tools.config.view)
         %-  complete
+        =/  browser  (browser-call:effects call)
+        ?:  &(?=(^ browser) =('browser_session_handoff' name.u.browser) (browser-granted:ht tools.config.view))
+          'Use browser_share with the current session_id to send the owner an Open browser card.'
         ?.  (review-session sid)  'rejected: tool is not granted for this session'
         'rejected: a review only reads; this call would act, or is not one of its tools'
       ?:  =('current_time' name.call)
@@ -6076,12 +6237,18 @@
         :*  %pass  `wire`[%tool-2 `@ta`sid (scot %ud next-req.session) `@ta`id.call ~]
             %arvo  %i  %request  p.request  [0 0]
         ==
+      ?:  |(=('http_fetch' name.call) =('curl' name.call))
+        ::  A fake ship skips the destination checks.
+        =/  fake  .^(? %j /(scot %p our.bowl)/fake/(scot %da now.bowl))
+        =/  built=(each card @t)
+          ?:  =('curl' name.call)  (request-card:curl:ht fake sid next-req.session call)
+          (fetch-card:effects fake sid next-req.session call)
+        ?:  ?=(%| -.built)  (complete p.built)
+        (defer ~[p.built])
       ::  The outer unit identifies an asynchronous tool. The inner unit
       ::  distinguishes a valid request card from invalid arguments.
       ::
       =/  async=(unit (unit card))
-        ?:  =('http_fetch' name.call)  `(fetch-card:effects sid next-req.session call)
-        ?:  =('curl' name.call)  `(request-card:curl:ht sid next-req.session call)
         ?:  |(=('list_mcp_tools' name.call) =('call_mcp_tool' name.call))
           `(mcp-card:effects sid next-req.session call tools.config.view)
         ?:  =('run_subagent' name.call)  `(spawn-card:effects sid next-req.session call)
@@ -6095,7 +6262,7 @@
         %=  batch
           events
             %+  snoc  events.batch
-            (run-tool:effects call (skills-visible sid skills.batch) tools.config.view)
+            (run-tool:effects call (skills-visible sid skills.batch) tools.config.view guide)
         ==
       ?~  u.async  (complete 'error: bad tool arguments')
       (defer ~[u.u.async])
@@ -6206,7 +6373,7 @@
     =/  stored  (play:hl log.session)
     ?.  turn  (resolve-view:hs stored defaults)
     (resolve-for-turn:hs stored defaults)
-  =.  config.view  (zdr-floor config.view)
+  =.  config.view  (zdr-floor sid log.session config.view)
   =/  visible  (skills-visible sid skills)
   ::  Without a chosen summary model, content stays with the conversation's
   ::  own provider rather than moving to the ship's default.
@@ -6220,7 +6387,7 @@
   =/  planned
     %:  plan:lcm-context
       view  (lent log.session)  input  leaf  branch
-      |=(candidate=view:h (estimate:hp candidate %compaction visible ~))
+      |=(candidate=view:h (estimate:hp candidate %compaction visible ~ %none))
     ==
   ?:  ?=(%| -.planned)
     =/  =event:h
@@ -6236,7 +6403,7 @@
       [%halted (cat 3 'context budget: ' p.planned)]
     =^  cards  session  (record-all sid session ~[event])
     [cards session knowledge]
-  =/  config  ?~(children.p.planned leaf branch)
+  =/  config  (expand-fallbacks:routing ?~(children.p.planned leaf branch) basic-preset)
   =/  missing  (missing:auth provider-keys config)
   ?^  missing
     =/  chosen  ?~(children.p.planned compaction.summary-models lcm.summary-models)
@@ -6308,15 +6475,63 @@
   :_  state
   :-  [%pass `wire`[%llm `@ta`sid (scot %ud req) %compaction ~] %arvo %i %cancel-request ~]
   (weld recorded settled)
-::  A model request requires zero data retention when its configuration or
-::  the current defaults do. Applied where a request is issued, so no setting
-::  a conversation stores changes, and turning the default off leaves alone a
-::  conversation that has it on in its own settings.
+::  A model request requires zero data retention when its configuration, the
+::  current defaults, the conversation's own newest settings record (.log)
+::  or its source (+source-zdr) do, and a running review's when any
+::  conversation does. Applied where a request is issued, so a configuration
+::  recorded or captured earlier, a fallback's or a memory job's, still meets
+::  a setting turned on since, and no setting a conversation stores changes.
 ::
 ++  zdr-floor
-  |=  =config:h
+  |=  [sid=session-id:h log=(list event:h) =config:h]
   ^-  config:h
-  config(zdr |(zdr.config zdr.defaults))
+  =/  required
+    ?|  zdr.config
+        zdr.defaults
+        (own-zdr log)
+        (source-zdr sid log)
+        &((review-session sid) proactive-private)
+    ==
+  config(zdr required)
+::  Whether a conversation's requests require zero data retention because
+::  its source does. A peer conversation, told by a peer's request in its
+::  log and not by its name, follows the peer defaults. A schedule's run
+::  follows its source conversation while the schedule exists, and a
+::  subagent or rehearsal its parent: each by the source's own newest
+::  settings record or, in turn, its own source. A fork starts with what
+::  the conversation it was forked from required (+fork-zdr) and is
+::  independent of it afterward. The walk stops at eight conversations, and
+::  a source that is gone does not require it.
+::
+++  source-zdr
+  |=  [sid=session-id:h log=(list event:h)]
+  ^-  ?
+  =/  depth=@ud  0
+  |-
+  ^-  ?
+  ?:  =(depth 8)  |
+  =/  from  (provenance:hl log)
+  ?:  peer.from  ?~(peer-base | zdr.u.peer-base)
+  =/  job  (for-session:schedule-lib schedules sid)
+  =/  next=(unit session-id:h)  ?^(job `sid.u.job parent.from)
+  ?~  next  |
+  =/  found  (~(get by sessions) u.next)
+  ?~  found  |
+  ?:  (own-zdr log.u.found)  &
+  $(sid u.next, log log.u.found, depth +(depth))
+::  The settings record a fork starts with, to follow its fork event: the
+::  copied history's own settings with zero data retention on, when the
+::  conversation .from (.original) requires it now, by its own setting or
+::  its source, and the copied history's own setting is off. The settings
+::  stay unresolved, so no model is pinned.
+::
+++  fork-zdr
+  |=  [from=session-id:h original=(list event:h) copied=(list event:h)]
+  ^-  (list event:h)
+  ?:  (own-zdr copied)  ~
+  ?.  |((own-zdr original) (source-zdr from original))  ~
+  =/  own  config:(play:hl copied)
+  ~[[%config-replaced own(zdr &)]]
 ::
 ::  Reserve and record request identity before dispatch. Provider codecs receive
 ::  the request view; this boundary resolves credentials at execution time.
@@ -6324,7 +6539,8 @@
 ++  issue-llm
   |=  [sid=session-id:h =session:h kind=request-kind:h =view:h reference=(unit @t)]
   ^-  [(list card) session:h]
-  =.  config.view  (zdr-floor config.view)
+  =.  config.view  (zdr-floor sid log.session config.view)
+  =.  config.view  (expand-fallbacks:routing config.view basic-preset)
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
     =/  fallback  (next-fallback sid view kind config.view reference)
@@ -6350,7 +6566,10 @@
   ::  Check each selected model's capacity before dispatch, including when
   ::  missing primary credentials start failover without an HTTP response.
   ?:  %+  gth
-        (estimate:hp candidate kind (skills-visible sid skills) reference)
+        %:  estimate:hp
+          candidate  kind  (skills-visible sid skills)  reference
+          (guide-form sid kind (execution-tools sid tools.config.candidate))
+        ==
       (input-budget:context max-context.u.selected)
     $(config u.selected)
   selected
@@ -6367,7 +6586,7 @@
   =/  reference
     ?.  =(%turn kind)  ~
     (turn-context sid (execution-tools sid tools.config.view))
-  =/  config  (zdr-floor (active:routing view req))
+  =/  config  (zdr-floor sid log.session (active:routing view req))
   =/  selected  (next-fallback sid view kind config reference)
   ?~  selected  ~
   =.  config  u.selected
@@ -6472,12 +6691,17 @@
     ~&  [%harness-model-context-unavailable credential]
     `state
   =.  model-contexts  (remember:model-context model-contexts provider-keys credential u.windows)
-  =/  apply  |=(config=config:h (resolve:model-context config provider-keys model-contexts))
+  %-  update-model-configs
+  |=(config=config:h (resolve:model-context config provider-keys model-contexts))
+::
+++  update-model-configs
+  |=  apply=$-(config:h config:h)
+  ^-  (quip card _state)
   =.  defaults  (apply defaults)
   =.  peer-base  (bind peer-base apply)
   =.  compaction.summary-models  (bind compaction.summary-models apply)
   =.  lcm.summary-models  (bind lcm.summary-models apply)
-  ::  Record capacity changes without retrying failed work or touching an
+  ::  Record model changes without retrying failed work or touching an
   ::  in-flight request's frozen route, source coverage or decoder.
   =|  cards=(list card)
   =/  remaining  ~(tap by sessions)
@@ -6554,6 +6778,9 @@
         ==
       ==
     ==
+  =^  listed  view
+    %^  with-guide:hp  view  (skills-visible sid skills)
+    (guide-form sid kind (execution-tools sid tools.config.view))
   ::  A scheduled run is told how to stay quiet in its instructions. Its
   ::  instructions were fixed when the schedule was made, so the head adds
   ::  this at dispatch, as it does the ship's identity; every turn of the
@@ -6566,7 +6793,7 @@
       ?.  &(?=(^ capture) =(%compaction kind) =(req id.u.capture))  ~
       `(request-data:memory-capture (memory-reach sid) knowledge u.capture)
     %:  payload-with-images:hp
-      view  kind  (skills-visible sid skills)  evidence  unaddressed  reference
+      view  kind  listed  evidence  unaddressed  reference
       !(images-refused sid)  last
     ==
   =?  payload  =(%turn kind)
@@ -6603,9 +6830,11 @@
   ?~  image  payload
   =/  input  (work-origin sid)
   ?.  &(?=(^ input) =(id.u.input input-id.u.image))  payload
-  ?.  (mcp-granted:ht 'kernel-browser' (execution-tools sid tools.config))  payload
-  =/  server  (~(get by mcp-servers) 'kernel-browser')
-  ?.  &(?=(^ server) enabled.u.server =(server.u.image (sham u.server)))  payload
+  =/  grants  (execution-tools sid tools.config)
+  ?.  (browser-granted:ht grants)  payload
+  ?.  (mcp-granted:ht server.u.image grants)  payload
+  =/  server  (~(get by mcp-servers) server.u.image)
+  ?.  &(?=(^ server) enabled.u.server =(fingerprint.u.image (sham u.server)))  payload
   =/  supported  (images-in-tool-results:hp config)
   (attach:browser-image payload call-id.u.image mime.u.image data.u.image supported)
 ::  A response belongs to one pending request. Progress updates the transient
@@ -7059,6 +7288,8 @@
   =/  depth=@ud  0
   |-
   ^-  (list tool-grant:h)
+  ::  Only the live owner-DM check below can add the native proxy capability.
+  =.  granted  (skip granted |=(g=tool-grant:h =(%browser g)))
   ?:  =(depth 8)  ~
   ::  The proactivity review reads; no saved configuration gives it more.
   ?:  (review-session sid)  review-tools:ht
@@ -7121,8 +7352,16 @@
     %+  skim  granted
     |=  grant=tool-grant:h
     (lien u.ceiling.authority |=(allowed=tool-grant:h =(grant allowed)))
-  =?  granted  &((mcp-granted:ht 'kernel-browser' granted) !(browser-authorized sid))
-    (without-browser:ht granted)
+  =/  direct  (mcp-granted:ht 'kernel-browser' granted)
+  =/  local  (id:local-mcp-lib our.bowl)
+  =/  proxy  (~(get by mcp-servers) local)
+  =/  aggregate
+    ?&  (mcp-granted:ht local granted)  ?=(^ proxy)
+        (aggregate:local-mcp-lib our.bowl local u.proxy)
+    ==
+  =?  granted  |(direct aggregate)
+    ?.  (browser-authorized sid)  (without-browser:ht granted)
+    ?:(aggregate (snoc granted %browser) granted)
   ::  Administrative and scheduling tools require these live source checks,
   ::  regardless of the families named in the saved configuration.
   =?  granted  administrator  (snoc granted %admin)
@@ -7208,12 +7447,19 @@
   |=  [sid=session-id:h zone=(unit @t)]
   ^-  (unit @t)
   ?~  zone  ~
+  ?.((session-private sid) ~ zone)
+::  +session-private: whether .sid is one of the owner's private
+::  conversations, as +session-timezone counts them
+::
+++  session-private
+  |=  sid=session-id:h
+  ^-  ?
   =/  depth=@ud  0
   |-
-  ^-  (unit @t)
-  ?:  (gte depth 8)  ~
+  ^-  ?
+  ?:  (gte depth 8)  |
   =/  session  (~(get by sessions) sid)
-  ?~  session  ~
+  ?~  session  |
   =/  parent  (delegation:hl log.u.session)
   ?^  parent  $(sid parent.u.parent, depth +(depth))
   =/  job  (for-session:schedule-lib schedules sid)
@@ -7221,24 +7467,22 @@
   =/  peer  (peer-source:admin log.u.session)
   =?  peer  &(?=(~ peer) =('peer--' (end [3 6] sid)))
     (slaw %p (rsh [3 6] sid))
-  ?^  peer  ?:((is-owner u.peer) zone ~)
+  ?^  peer  (is-owner u.peer)
   =/  bound=(list binding:hh)
     (turn (session-bindings:hd [hands hand-index] sid) |=([@t =binding:hh] binding))
   ?:  !=(~ bound)
-    ?:((levy bound private-binding) zone ~)
+    (levy bound private-binding)
   =/  input  (current-input:admin log.u.session)
-  ?~  input  zone
-  ?.  ?=(%hand -.source.u.input)  zone
-  ?:  %:  private-binding
-        :*  hand.source.u.input
-            address.source.u.input
-            sid
-            ~[actor.source.u.input]
-            &
-        ==
-      ==
-    zone
-  ~
+  ?~  input  &
+  ?.  ?=(%hand -.source.u.input)  &
+  %:  private-binding
+    :*  hand.source.u.input
+        address.source.u.input
+        sid
+        ~[actor.source.u.input]
+        &
+    ==
+  ==
 ::
 ++  private-binding
   |=  binding=binding:hh
@@ -7335,7 +7579,7 @@
   =/  call  (requested-call u.session call-id)
   ?~  call  ~
   =/  tools  (execution-tools sid tools.config.view)
-  ?.  (call-granted:ht u.call tools)  ~
+  ?.  (call-granted:effects u.call tools)  ~
   ?~  (tool-hand:ht name.u.call)  ~
   `[u.call tools]
 ::
@@ -7371,7 +7615,7 @@
   =/  call  (requested-call session call-id)
   ?~  call  `state
   =/  config  config:(replay log.session)
-  ?.  (call-granted:ht u.call (execution-tools sid tools.config))
+  ?.  (call-granted:effects u.call (execution-tools sid tools.config))
     (finish-local-mcp sid generation call-id 'rejected: local MCP request is no longer authorized')
   =/  server  (tool-str:effects args.u.call 'server')
   =/  configured  ?~(server ~ (~(get by mcp-servers) u.server))
@@ -7397,7 +7641,9 @@
       call-id
       'error: local MCP authentication is unavailable'
     ==
-  =/  inbound  (request:local-mcp-lib u.token u.payload)
+  =/  browser  (browser-call:effects u.call)
+  =/  operation  ?~(browser ~ `[name.u.browser args.u.browser])
+  =/  inbound  (request:local-mcp-lib u.token u.payload operation)
   ?~  inbound
     %:  finish-local-mcp
       sid
@@ -7453,11 +7699,13 @@
   ?~  data  `state
   =/  size  (add (met 3 body.u.pending) p.u.data)
   =/  computer
-    ?.  &((gth size 262.144) =('kernel-browser' server.u.pending))  |
+    ?.  (gth size 262.144)  |
     =/  session  (~(get by sessions) sid)
     ?~  session  |
     =/  call  (requested-call u.session call-id)
-    ?~(call | (computer:browser-image (tool:browser-image u.call)))
+    ?~  call  |
+    =/  op  (browser-call:effects u.call)
+    &(?=(^ op) (computer:browser-image `name.u.op))
   ?:  (gth size ?:(computer limit:browser-image 262.144))
     =/  error
       ?:(computer 'error: Browser screenshot exceeds 2 MiB.' 'error: local MCP response exceeds 256 KiB')
@@ -7490,7 +7738,7 @@
   ::  Dispatch failures can arrive without a pending entry. For a dispatched
   ::  call, the server must also match the configuration captured at dispatch.
   =?  body
-    ?|  !(call-granted:ht u.call (execution-tools sid tools.config))
+    ?|  !(call-granted:effects u.call (execution-tools sid tools.config))
         ?&  ?=(^ pending)
             ?!  ?&  ?=(^ current)
                     enabled.u.current
@@ -7535,7 +7783,7 @@
   =?  body  |(=('list_mcp_tools' tool-name) =('call_mcp_tool' tool-name))
     =/  call  (requested-call session call-id)
     ?~  call  'rejected: MCP request is no longer authorized'
-    ?.  (call-granted:ht u.call (execution-tools sid tools.config.view))
+    ?.  (call-granted:effects u.call (execution-tools sid tools.config.view))
       'rejected: MCP request is no longer authorized'
     =/  server-id  (tool-str:effects args.u.call 'server')
     ?~  server-id  'rejected: MCP request is no longer authorized'
@@ -7570,24 +7818,24 @@
 ++  project-browser-image
   |=  [sid=session-id:h call=tool-call:h body=@t]
   ^-  [@t _browser-images]
-  =/  name  (tool:browser-image call)
-  ?~  name  [body browser-images]
+  =/  op  (browser-call:effects call)
+  ?~  op  [body browser-images]
   ::  A new browser operation supersedes the preceding view. Discovery and
   ::  other Harness tools may still run between the capture and the action.
   =.  browser-images  (~(del by browser-images) sid)
-  ?:  |(=('browser_session_create' u.name) =('browser_session_release' u.name))
-    [(browser-session:mcp body =('browser_session_release' u.name)) browser-images]
-  ?.  (computer:browser-image name)  [body browser-images]
+  ?:  |(=('browser_session_create' name.u.op) =('browser_session_release' name.u.op))
+    [(browser-session:mcp body =('browser_session_release' name.u.op)) browser-images]
+  ?.  (computer:browser-image `name.u.op)  [body browser-images]
   =/  config  config:(replay log:(need-session sid))
   =/  result  (receipt:browser-image body (images-in-tool-results:hp config))
   ?~  image.result  [body.result browser-images]
   =/  input  (work-origin sid)
-  =/  server  (~(get by mcp-servers) 'kernel-browser')
+  =/  server  (~(get by mcp-servers) server.u.op)
   ?.  &(?=(^ input) ?=(^ server))  [body.result browser-images]
   ?:  (gte ~(wyt by browser-images) 16)
     ['error: Browser screenshot capacity reached.' browser-images]
   :-  body.result
-  (~(put by browser-images) sid [id.u.input id.call (sham u.server) u.image.result])
+  (~(put by browser-images) sid [id.u.input id.call server.u.op (sham u.server) u.image.result])
 ::  +drive-put: drive a session, store it, then settle subagent links
 ::
 ++  drive-put
@@ -7825,7 +8073,7 @@
   ?.  &(?=(^ args) ?=(%o -.u.args))
     [~[(peer-rpc-card src [%result id.message [%| 'tool arguments must be a JSON object']])] state]
   =/  call=tool-call:h  [(call-id:peer-rpc id.message issued.message) name.message args.message]
-  ?.  (call-granted:ht call tools)
+  ?.  (call-granted:effects call tools)
     :*  :~  %+  peer-rpc-card
               src
             [%result id.message [%| 'tool or resource is not granted to your ship']]
@@ -7875,9 +8123,9 @@
         ==
         state
     ==
-  =/  config=session-config:h  [~ system.defaults tools]
   =/  session  (fall (~(get by sessions) sid) `session:h`[~ 0])
   =/  view  (replay log.session)
+  =/  config=session-config:h  [~ (peer-zdr sid) system.defaults tools]
   ?:  |(?=(^ pending.view) !=(~ wait.view))
     [~[(peer-rpc-card src [%result id.message [%| 'direct tool conversation is busy']])] state]
   ::  Reserve the receipt and active identity with the tool input. This path
@@ -8060,8 +8308,9 @@
     ::  With no model chosen for peers, the session uses the default model.
     =/  own=session-config:h
       ?:  &(?=(~ peer-base) ?=(~ model.u.grant))
-        [~ system.config tools.config]
+        [~ | system.config tools.config]
       (pin:hl config)
+    =.  zdr.own  (peer-zdr sid)
     =/  init-log=(list event:h)
       ?:  ?=(^ peer-base)
         ~[[%prompt-pinned &] [%config-replaced own]]
@@ -8080,6 +8329,14 @@
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
   ==
+::  A peer's conversation starts with its own zero data retention off, since
+::  it follows the peer defaults' through +source-zdr, and a settings record
+::  written for a later request keeps the one it has.
+++  peer-zdr
+  |=  sid=session-id:h
+  ^-  ?
+  =/  found  (~(get by sessions) sid)
+  ?~(found | (own-zdr log.u.found))
 ::  A nack or timeout completes the local waiter without retrying remote work.
 ::
 ::

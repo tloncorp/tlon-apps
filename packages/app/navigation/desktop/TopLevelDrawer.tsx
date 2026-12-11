@@ -6,10 +6,11 @@ import { DrawerNavigationState } from '@react-navigation/native';
 import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getVariableValue, useTheme } from 'tamagui';
 
 import { GlobalSearch } from '../../features/chat-list/GlobalSearch';
+import { ensureBotDmChannel, useBotDmTab } from '../../hooks/useBotDmTab';
 import useBrowserNotifications from '../../hooks/useBrowserNotifications';
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import {
@@ -22,9 +23,17 @@ import {
   useWebAppUpdate,
 } from '../../ui';
 import { PersonalInviteSheet } from '../../ui/components/PersonalInviteSheet';
+import { useContact } from '../../ui/contexts/appDataContext';
+import { useAllowInitialBotClaim } from '../initialBotClaim';
+import { getDesktopChannelRoute } from '../routeHelpers';
+import {
+  isAtDesktopColdStartPosition,
+  trackTopLevelTabSelection,
+} from '../topLevelTabs';
 import { RootDrawerParamList } from '../types';
 import { useRootNavigation } from '../utils';
 import { ActivityNavigator } from './ActivityNavigator';
+import { BotNavigator } from './BotNavigator';
 import { HomeNavigator } from './HomeNavigator';
 import { MessagesNavigator } from './MessagesNavigator';
 import { ProfileNavigator } from './ProfileNavigator';
@@ -34,6 +43,45 @@ const Drawer = createDrawerNavigator<RootDrawerParamList>();
 
 const DrawerContent = (props: DrawerContentComponentProps) => {
   const userId = useCurrentUserId();
+  const botDm = useBotDmTab();
+  const botDmChannelId = botDm.enabled ? botDm.channelId : undefined;
+  const botDmHasUnread = store.useChannelHasUnread(botDmChannelId);
+  // A DM's channel id is the other party's id, so this is the bot's contact.
+  const botContact = useContact(botDmChannelId ?? '');
+  const allowInitialBotClaim = useAllowInitialBotClaim();
+  const claimedBotChatRef = useRef(false);
+  // `initialRouteName` is read once, and on a cold start `botDm.enabled` loads
+  // asynchronously from storage/sync — so `Home` wins first. Claim `BotChat`
+  // once it becomes available, only while still at the untouched cold-start
+  // position (no resize restore, deep link, modal, or user navigation yet).
+  useEffect(() => {
+    if (!botDmChannelId || claimedBotChatRef.current) {
+      return;
+    }
+    claimedBotChatRef.current = true;
+    if (!allowInitialBotClaim) {
+      return;
+    }
+    const isAtColdStart = () => {
+      const parentState = props.navigation.getParent()?.getState();
+      const parentFocused = parentState?.routes[parentState.index];
+      if (parentFocused && parentFocused.name !== 'Root') {
+        return false;
+      }
+      return isAtDesktopColdStartPosition(props.navigation.getState());
+    };
+    if (!isAtColdStart()) {
+      return;
+    }
+    void ensureBotDmChannel(botDmChannelId).then(() => {
+      if (isAtColdStart()) {
+        props.navigation.reset({
+          index: 0,
+          routes: [{ name: 'BotChat' }],
+        });
+      }
+    });
+  }, [allowInitialBotClaim, botDmChannelId, props.navigation]);
   // const { data: baseUnread } = store.useBaseUnread();
   const haveUnreadUnseenActivity = store.useHaveUnreadUnseenActivity();
   const { webAppNeedsUpdate, triggerWebAppUpdate } = useWebAppUpdate();
@@ -138,6 +186,45 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
             });
           }}
         />
+        {botDm.enabled && (
+          <NavIcon
+            type="SmushStar"
+            imageUrl={botContact?.avatarImage ?? undefined}
+            sigilContactId={botContact?.id}
+            isActive={isRouteActive('BotChat')}
+            hasUnreads={botDmHasUnread}
+            onPress={async () => {
+              const alreadyOnBot = isRouteActive('BotChat');
+              if (!alreadyOnBot) {
+                trackTopLevelTabSelection('BotChat');
+              }
+              saveHomeState();
+              await ensureBotDmChannel(botDm.channelId);
+              if (alreadyOnBot) {
+                const botRoute = props.state.routes[props.state.index];
+                if ((botRoute?.state?.index ?? 0) === 0) {
+                  return;
+                }
+              }
+              props.navigation.reset({
+                index: 0,
+                routes: [{ name: 'BotChat' }],
+              });
+            }}
+            testID="BotNavIcon"
+          />
+        )}
+        {webAppNeedsUpdate && (
+          <NavIcon
+            backgroundColor="$yellow"
+            type="Bang"
+            isActive={true}
+            onPress={triggerWebAppUpdate}
+            shouldShowUnreads={false}
+          />
+        )}
+      </YStack>
+      <YStack gap="$xl" marginTop="auto" alignItems="center">
         <AvatarNavIcon
           id={userId}
           focused={isRouteActive('Contacts')}
@@ -150,17 +237,6 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
             });
           }}
         />
-        {webAppNeedsUpdate && (
-          <NavIcon
-            backgroundColor="$yellow"
-            type="Bang"
-            isActive={true}
-            onPress={triggerWebAppUpdate}
-            shouldShowUnreads={false}
-          />
-        )}
-      </YStack>
-      <YStack gap="$xl" marginTop="auto" alignItems="center">
         <NavIcon
           type="AddPerson"
           isActive={false}
@@ -202,19 +278,40 @@ const TopLevelDrawerInner = () => {
   // This must stay below GlobalSearchProvider so notification navigation uses
   // the user's actual last-open desktop tab instead of the context default.
   useBrowserNotifications();
-  const { navigateToGroup, navigateToChannel } = useRootNavigation();
+  const botDm = useBotDmTab();
+  const allowInitialBotClaim = useAllowInitialBotClaim();
+  const { navigation, navigateToGroup, navigateToChannel } =
+    useRootNavigation();
+
+  // The palette sits above the drawer, so navigateToChannel can't see the
+  // focused tab and falls back to the last one opened. A workspace channel
+  // belongs in Home, where the sidebar lists the workspace's channels.
+  const navigateToSearchChannel = useCallback(
+    (channel: db.Channel) => {
+      if (channel.groupId) {
+        navigation.navigate(
+          getDesktopChannelRoute('Home', channel.id, channel.groupId)
+        );
+      } else {
+        navigateToChannel(channel);
+      }
+    },
+    [navigation, navigateToChannel]
+  );
 
   return (
     <>
       <GlobalSearch
         navigateToGroup={navigateToGroup}
-        navigateToChannel={navigateToChannel}
+        navigateToChannel={navigateToSearchChannel}
       />
       <Drawer.Navigator
         drawerContent={(props: DrawerContentComponentProps) => {
           return <DrawerContent {...props} />;
         }}
-        initialRouteName="Home"
+        initialRouteName={
+          botDm.enabled && allowInitialBotClaim ? 'BotChat' : 'Home'
+        }
         screenOptions={{
           drawerType: 'permanent',
           headerShown: false,
@@ -225,6 +322,7 @@ const TopLevelDrawerInner = () => {
           },
         }}
       >
+        <Drawer.Screen name="BotChat" component={BotNavigator} />
         <Drawer.Screen name="Home" component={HomeNavigator} />
         <Drawer.Screen name="Messages" component={MessagesNavigator} />
         <Drawer.Screen name="Activity" component={ActivityNavigator} />

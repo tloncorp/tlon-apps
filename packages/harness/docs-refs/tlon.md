@@ -41,6 +41,55 @@ nickname and avatar, so other bots and the app know a bot wrote it. The app
 still shows the name and avatar from the Contacts profile, and adds a bot
 badge. Older messages with a bare-ship author keep it.
 
+## Kernel browser skills
+
+With Kernel browser access, the owner's DM also lists `kernel-browser`,
+`kernel-browser-secure-entry` and `kernel-browser-payments`. The desk ships
+their instructions from `packages/harness/skills/`, so a desk update refreshes
+them on existing moons. As with the product guide, an installed skill of the
+same name takes precedence.
+
+## Tlon instructions and the product guide
+
+A turn of a Tlon conversation whose tools include Skills gets two things the
+head adds as it sends the request, saved nowhere: a paragraph after the
+conversation's instructions, before a scheduled run's line on staying quiet,
+and an entry for Tlon's product guide in the skills catalog. The paragraph
+says the bot runs in Tlon Messenger as its owner's agent, how to catch someone
+up, and to read the guide before answering about Tlon, Tlon Messenger, Urbit
+or the bot itself. It is `+tlon-paragraph` in `desk/lib/harness-provider.hoon`.
+Those are the owner's turns, those of a ship the owner granted skills to, and
+a schedule's run with skills. A guest's turn without skills, a subagent, a
+rehearsal, a peer conversation, the proactivity review and conversations
+outside Tlon get neither, and checkpoint and memory requests never carry them.
+Both are the same on every turn that has them, so they leave a provider's
+cached prompt prefix as it was; in a shared channel a speaker without skills
+has other tools anyway. They reach conversations that already exist. In the
+owner's private conversations, those that get the owner's timezone, the
+paragraph catches someone up from the activity inbox and every channel's
+newest page; in any other it reports only what was posted in that channel or
+thread, from its own history, and reads the inbox or other chats only when the
+owner names one, since the summary and what it reads stay where others in the
+conversation see them.
+
+The guide is in the desk, under `desk/skills/tlon-product-guide/`, written by
+`node scripts/feature-map.mjs publish` from
+`packages/openclaw/skills/tlon-product-guide/`; nothing is installed among the
+shared skills. On those turns `read_skill` reads `tlon-product-guide` as the
+guide's `skill.txt`, and a name the guide gives one of its files,
+`tlon-product-guide/<path>.md`, as `<path>.txt` beneath it, from the agent's
+own desk. A path segment that is not a lowercase term, or a file that is not
+there, answers as an unknown skill does, and nothing outside that directory is
+read. A visible skill with the same name is listed and read instead. Read
+from the desk, `tlon-product-guide/product/tlonbot.md`, which names OpenClaw's
+slash commands, ends with a section listing this bot's: the text `/help`
+prints and the owner's approval commands (`+orders` in
+`desk/lib/harness-tlon-approval.hoon`); the guide's entry tells the model that
+a slash command not in that list does not exist here. Only the
+entry is in the catalog; its description is `description` in
+`desk/lib/harness-tlon-guide.hoon`, which the feature map's tests keep equal to
+the one in the guide's `SKILL.md`.
+
 ## Context Lens
 
 Open **Context Lens** in a Harness conversation to inspect its runs. Each input
@@ -49,7 +98,12 @@ tool arguments and results, the reply, and hand delivery receipts. Reads do not
 start inference. Provider reasoning, transport headers, and configured API keys
 are excluded. Previews and lists are bounded; the full journal remains on ship.
 The journal does not record per-tool or dispatch timestamps, so those timings
-are unknown rather than estimated. Dynamic tool and skill catalogs are not
+are unknown rather than estimated. A run's completion time and duration come
+from the receipt that settled its publication (delivered, failed or
+abandoned); a run with no settled publication has neither. A delivered reply
+counts as one delivered message, and the Tlon record lists it as an output
+keyed by the bot ship and the `@ud` of the post's id: a DM's send stamp, or a
+channel's host-confirmed stamp. Dynamic tool and skill catalogs are not
 reconstructed from today's configuration.
 
 To show these records in the owner's native Tlon Context Lens:
@@ -99,6 +153,87 @@ This grants access beyond the current chat, subject to native Tlon permissions.
 Only the owner can use it; current-chat tools do not imply it. A ship other
 than the owner, in a Tlon conversation or as a peer, is never offered it, and
 granting it `tlon` has no effect.
+
+The tool acts as this ship. With `account: "owner"`, nine actions act as
+the owner instead, on the owner's ship: `mark_read`, `mute`, `unmute`,
+`set_notification_level`, `create_group`, `delete_group`, `create_channel`,
+`create_notebook` and `create_bucket`. Any other action, or any other `account` value, is an
+error. A chat is named as the owner sees it: a DM by its other side, so the
+owner's own name is refused with the name to pass for their DM with this ship,
+which is this ship's. A notebook or bucket in a group this ship has not joined
+yet is refused with a hint to try again, since its roles are checked against
+this ship's copy of the group, which trails a group the owner's ship just
+made. The hand asks this ship's `%steward` to relay the command: it watches
+`/v1/deputy/<id>` and pokes `%steward-deputy-action-1` in one event, the
+watch first, so the watch is open before Steward takes the command, and
+reports the one `%steward-deputy-response-1` answer. The poke names the owner
+the call was built for, and a Steward configured for another owner takes
+nothing, so a command built for one ship never runs on another. The owner's
+Steward runs a command only for a bot it trusts
+(`:steward &steward-action-1 [%trust-bot ~bot]` on the owner's ship, which
+hosting runs for hosted bots), and a command about a group only for a group
+the owner's ship hosts and has. Otherwise it answers with a refusal, the call
+reports `rejected:` with the reason, which names the owner's ship, and nothing
+changes. That result is
+final: it tells the model not to do the same thing by another route, an MCP
+server included, so revoking trust is not worked around. An owner's ship
+whose desk predates the command does not answer at all; that, and this ship's
+own Steward predating the path, report `unavailable:`, the only result after
+which the model is pointed at an MCP server that acts on the owner's account.
+A command that reaches the owner's ship more than 45 seconds after this
+ship's Steward sent it is dropped there and reports `expired:`, which is safe
+to send again: Ames holds a poke for a ship it cannot reach, and without the
+limit a command would run whenever the owner's ship came back. A command the
+owner's agent refuses reports `failed:` with its error. `accepted:` means the owner's
+agent finished the action, except for `create_channel`: the owner's ship has
+then only taken the request, since its channel host checks the group after
+the ack, and the result says to confirm with `list_channels`. A notebook
+exists on the owner's ship by then and a bucket once `%buckets` has answered,
+whose refusal is the `failed:` error; either reaches this ship afterwards,
+through the group. Nothing is
+sent when the hand has no owner, the owner is this ship, Steward is not
+running, or this ship's Steward cannot take the command: when it nacks the
+poke, as it does with no owner or an owner that differs from the hand's, the
+call reports `misconfigured:`. An answer not seen
+within one minute becomes `uncertain:`; the owner's ship may be offline, and
+the call is not repeated automatically. The command cannot run from then on,
+since the owner's ship would drop it as expired, but it may have run just
+before, so the result says to check what changed before repeating it.
+
+On the owner path, `create_group` seats this ship as an admin of the group
+the owner hosts and is refused together with `owner` or for a name this ship
+already sees the owner using. `delete_group` (with `confirm`) and
+`create_channel` (chat, diary or heap) take only groups the owner hosts, which
+the owner's Steward checks again.
+`create_notebook`, which needs `group` here, and `create_bucket` take only
+groups the owner hosts that this ship is in, and only roles those groups have.
+
+`delete_group` runs only on the owner's own tap, for a group the owner hosts
+(`account: "owner"`) and for one this ship hosts (no `account`). `confirm`
+is written by the model in the call it guards, so a turn steered by text the
+owner did not write (a channel post, a cited post, a fetched page) could fill
+it in. The first call deletes nothing and sends nothing to the owner's ship:
+once the call itself is valid, it posts a card in the owner's DM naming the
+group, with **Keep** and **Delete** buttons, and tells the model the card is
+waiting. A ship with no owner, or that is its own owner, has no such DM, so
+`delete_group` is `rejected:` there and the group is deleted in the app.
+
+A tap is the owner's DM post carrying the app's `tlon-a2ui-selection` receipt
+for that card; the same words typed are not a tap, and neither is a receipt
+in a post the owner did not write. The buttons' messages name the group by
+its ID, not its title, which any admin of the group can write and which would
+reach the model as the owner's words. When a tap arrives the hand tells the
+model which group was tapped and what to call, and the second `delete_group`
+goes ahead only if the newest card about that group has the owner's
+**Delete** as its last tap, made in the last ten minutes. While a card is
+unanswered a call reports `waiting:` and posts no second card. **Keep** ends
+its card, so a call made after it posts a new one. Nothing about a card is
+saved: the hand reads the newest 100 posts of the DM each time, as it does
+for workspace cards, which do not take a delete card's text for a reply. The
+ten minutes let a call that got no answer be sent again, and keep an old tap
+from deleting a later group of the same name.
+Chats are still named through what this ship can see: DMs by ship or club,
+groups and channels among the groups this ship is in, or `scope`.
 
 Final answers return to the originating chat automatically. Use `send_dm` or
 `send_channel` for separate messages elsewhere; optional `parent` selects a thread.
@@ -210,8 +345,10 @@ The same grant also covers:
   `set_notification_level` and `get_notification_levels`. Levels are the app's
   presets (loud, medium, soft, hush, default) with its limits: DMs take medium,
   hush or default, and the app-wide base takes medium, soft or hush. Muting a
-  group keeps mentions and replies. Another ship's notifications, such as the
-  owner's when Harness runs on a moon, are out of reach.
+  group keeps mentions and replies. With `account: "owner"`, `mark_read`,
+  `mute`, `unmute` and `set_notification_level` act on the owner's account
+  instead, through Steward, as above; `get_notification_levels` reads only
+  this ship's.
 - `pin_message` and `unpin_message` write a channel's arranged order with the
   pinned root post first, for the channel host or a group admin.
   `forward_message` posts a reference card to a channel post or reply into a DM
@@ -272,9 +409,11 @@ it needs them. A card older than that is no longer known.
   keeps that card's answer.
 - `tlon_workspace_create(proposal_id, group?)` runs only for a card the owner
   tapped **Create** on. Called with the card alone it returns the steps: make
-  the group through the MCP server that acts on the owner's account, so the
-  owner's ship hosts it, or with `create_group` and `owner` when no such
-  server is granted, then its remaining channels. Called again with the new
+  the group with `create_group` and `account: "owner"`, so the owner's ship
+  hosts it with this ship as an admin; stop when that is `rejected:`; only
+  when it is `unavailable:`, make it through the MCP server that acts on the
+  owner's account, or with `create_group` and `owner` when no such server is
+  granted; then its channels. Called again with the new
   `group`, it requires that group to carry the card's title, to have no
   member, pending or invited ship or token for anyone but the owner and this
   ship, to belong to no other card, to make
@@ -461,17 +600,22 @@ history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
 **Zero data retention**, when on in the defaults, applies to every conversation,
-including one whose model was set with `/model`. `/status` and `/model` show
-whether the next request uses it: `off`, `on (default)`, `on (this
-conversation)` or `on` when both ask for it. While it is on, `/model <id>`
-and `/model <provider>/<id>` refuse a model whose provider, the current one or
-the one named, is not OpenRouter, and a
+including one whose model was set with `/model`. A conversation can also
+require it itself: the owner sends `/zdr on` there, refused when the
+conversation's model is not on OpenRouter, and `/zdr off` to stop. Changing
+the conversation's model, `/model default` included, leaves its own setting as
+it is, and choosing a model does not copy the defaults'. `/status`, `/model`
+and `/zdr` show whether the next request uses it: `off`, `on (default)`, `on (this
+conversation)`, `on (its source)` for a schedule's run, subagent or peer
+conversation whose source requires it, or `on` when the conversation and the
+defaults both ask for it. While it is on, `/model <id>`,
+`/model <provider>/<id>` and `/model default` refuse a model whose provider
+is not OpenRouter, and a
 conversation whose model is on another provider gets a reply saying that its
 model cannot use zero data retention, and that the owner can switch the
 conversation's model with `/model` or change the privacy setting. When
 OpenRouter answers that no provider for the model offers zero data retention,
-the reply says so, with the same advice. `/model default` says when it turns
-off zero data retention a conversation had on itself.
+the reply says so, with the same advice.
 
 Replies describe provider failures without exposing raw errors publicly.
 After 48 model turns without an answer, the model is asked once more to answer
@@ -585,7 +729,13 @@ governing group (`flag` and title from `%channels` `perm.group`), the current
 channel, open sibling channels (restricted siblings with non-empty `readers`
 are omitted entirely), and any matching per-group bot instructions from the
 group's v2 `workspaceConfig` `blob` when the group is hosted by this ship or
-its configured owner and `bot` names this ship. Channel and non-owner DM turns
+its configured owner and `bot` names this ship. In a group hosted by this
+ship or its owner whose title is still a placeholder (empty, the app's
+`My agent workspace`, or a hosting default such as `Home` or
+`~ship's Group`), the block also carries a note from the hand asking the
+model to rename the group with `update_group` once the user says what it is
+for, and never to rename a title a person chose; the note stops once the
+title changes. Channel and non-owner DM turns
 append a bounded (2,500-byte, 24-hour) summary of recent posted messages from
 other ships in other Tlon conversations whose audience contains the current
 conversation's audience (`reader ⊆ source`; public, unknown, unverified,
@@ -1624,7 +1774,7 @@ approval commands above, with these differences.
   a channel. Another speaker, a DM's partner included, may still use `/help`,
   `/status`, `/context`, `/model` and `/memory` with no argument or a query,
   and `/stop` for their own work, but `/model` with an argument, `/compact`,
-  `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
+  `/new`, `/memory on` or `off`, `/remember` and `/forget` get the reply `Only the
   owner can change this conversation's settings.`; they reach no model and
   change nothing. In a channel `/work` gets the same reply; a DM's partner
   keeps it, under their own Workspace permissions. The head asks the adapter
@@ -2125,8 +2275,10 @@ Harness also revokes known forms when posting fails or a handoff times out,
 and cancels known wallet requests through `payment_cancel`. An in-progress fill
 or an unconfirmed revocation leaves the outcome uncertain. Pending handoffs
 are saved in adapter state, from version 4 on, so a desk reload can continue
-checking the outcome or revoke the form. Browser handoffs require a direct
-Kernel HTTP endpoint.
+checking the outcome or revoke the form. Harness uses the enabled
+`kernel-browser` registration when present. On hosted ships it can also use
+the `browser` upstream on the ship's automatically registered MCP proxy. The
+proxy checks the upstream's availability when routing the call.
 
 In the owner's DM, `browser_share` takes a live `session_id` and posts an
 **Open browser** card. Its receipt confirms Messenger accepted the card. The

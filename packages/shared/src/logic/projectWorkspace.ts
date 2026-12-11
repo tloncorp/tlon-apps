@@ -97,7 +97,7 @@ export function getProjectPinnedChannels(
 const NEW_CHANNEL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * The channels to fill the main chat's bar with after an admin's pins: ones
+ * The channels to fill the main chat's bar with when nothing is pinned: ones
  * added in the last week, newest first, then the rest by how recently anything
  * happened in them. Muted ones are left out. Computed once when the chat
  * opens, so the bar doesn't reshuffle under a reader.
@@ -109,13 +109,10 @@ export function getProjectAutoPins(
   if (!group) {
     return [];
   }
-  const skip = new Set([
-    getProjectMainChat(group)?.id,
-    ...getProjectPinnedChannels(group).map((channel) => channel.id),
-  ]);
+  const mainChatId = getProjectMainChat(group)?.id;
   const candidates = (group.channels ?? []).filter(
     (channel) =>
-      !skip.has(channel.id) &&
+      channel.id !== mainChatId &&
       !isMuted(channel.volumeSettings?.level, 'channel')
   );
   const isNew = (channel: db.Channel) =>
@@ -130,49 +127,47 @@ export function getProjectAutoPins(
 }
 
 /**
- * The main chat's bar: an admin's pins as they are now, then the channels
- * picked when the chat opened that still exist, aren't pinned since, and
- * haven't become the main chat since.
+ * The main chat's bar: an admin's pins as they are now. With nothing pinned,
+ * the channels picked when the chat opened that still exist and haven't
+ * become the main chat since. At most eight either way; the bar scrolls.
  */
 export function getProjectBarChannels(
   group: ProjectGroup | null | undefined,
   autoPinIds: readonly string[]
 ): db.Channel[] {
   const pinned = getProjectPinnedChannels(group);
-  const taken = new Set([
-    getProjectMainChat(group)?.id,
-    ...pinned.map((channel) => channel.id),
-  ]);
+  if (pinned.length > 0) {
+    return pinned;
+  }
+  const mainChatId = getProjectMainChat(group)?.id;
   const byId = new Map(
     (group?.channels ?? []).map((channel) => [channel.id, channel])
   );
-  const auto = autoPinIds.flatMap((id) => {
-    const channel = byId.get(id);
-    return channel && !taken.has(id) ? [channel] : [];
-  });
-  return [...pinned, ...auto];
+  return autoPinIds
+    .flatMap((id) => {
+      const channel = byId.get(id);
+      return channel && id !== mainChatId ? [channel] : [];
+    })
+    .slice(0, MAX_PROJECT_PINS);
 }
 
-const NARROW_BAR_PINS = 3;
-const WIDE_BAR_PINS = 5;
-
-/** The bar's channels that it has room for, fewer where there's a panel. */
-export function getVisibleProjectPins(
-  barChannels: db.Channel[],
-  hasPanel: boolean
-): db.Channel[] {
-  return barChannels.slice(0, hasPanel ? NARROW_BAR_PINS : WIDE_BAR_PINS);
-}
-
-/** Whether any channel but the ones already showing their unreads has some. */
-export function projectHasUnreads(
+/**
+ * Unreads in channels other than the ones already showing their own:
+ * `notify` when any of them notifies, `quiet` when none does.
+ */
+export function getProjectUnreads(
   group: Pick<db.Group, 'channels'> | null | undefined,
   shownChannelIds: string[]
-): boolean {
-  return (group?.channels ?? []).some(
+): 'notify' | 'quiet' | null {
+  const unread = (group?.channels ?? []).filter(
     (channel) =>
       !shownChannelIds.includes(channel.id) && (channel.unread?.count ?? 0) > 0
   );
+  if (unread.length === 0) {
+    return null;
+  }
+  // As each channel's own dot: blue only where something notifies.
+  return unread.some((channel) => channel.unread?.notify) ? 'notify' : 'quiet';
 }
 
 export interface ProjectNavSection {

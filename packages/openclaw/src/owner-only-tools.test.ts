@@ -47,6 +47,8 @@ const EXPECTED_OWNER_ONLY_TOOLS = [
   'tlon_workspace_plan',
   'tlon_workspace_create',
   'tlon_workspace_link',
+  'tlon_pin_channel',
+  'tlon_unpin_channel',
   'set_timezone',
   'mcp__resources_list',
   'mcp__resources_read',

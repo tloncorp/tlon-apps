@@ -1,3 +1,4 @@
+import { NavigationContext } from '@react-navigation/native';
 import type { JSONContent } from '@tloncorp/api/urbit';
 import type { Attachment } from '@tloncorp/shared';
 import type { Channel, Post } from '@tloncorp/shared/db';
@@ -41,6 +42,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@tloncorp/api', () => ({
   findBareChannelPaths: () => [],
+  getCurrentUserId: () => '~zod',
 }));
 vi.mock('@tloncorp/api/urbit', () => ({ getChannelType: () => 'notebook' }));
 vi.mock('@tloncorp/shared', async () => ({
@@ -74,6 +76,12 @@ vi.mock('@tloncorp/shared/db', () => ({
 }));
 vi.mock('@tloncorp/shared/logic', () => ({}));
 vi.mock('@tloncorp/shared/store', () => ({
+  useOwnBot: () => ({
+    botId: null,
+    hasBot: false,
+    hasHostedBot: false,
+    isLoading: false,
+  }),
   useMentionCandidates: () => ({ data: [] }),
   usePostDraftCallbacks: ({ draftKey }: { draftKey: string }) =>
     React.useMemo(
@@ -209,7 +217,10 @@ vi.mock('./helpers', async () => {
   return { textAndMentionsToContent, contentToTextAndMentions };
 });
 
-vi.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+vi.mock('@react-navigation/native', async () => ({
+  NavigationContext: (await import('react')).createContext(undefined),
+  useIsFocused: () => true,
+}));
 vi.mock('../../../hooks/useAppStatus', () => ({ default: () => 'active' }));
 vi.mock('../../../hooks/useUserActivity', () => ({
   useIsUserActive: () => true,
@@ -445,7 +456,7 @@ test('file drops go to the owning carousel post', async () => {
   ]);
 });
 
-test('editing a reply does not hydrate or overwrite neighboring reply drafts', async () => {
+test('edit previews and drops share a scope while the reader and ordinary drafts survive', async () => {
   const neighborDraft = {
     type: 'doc',
     content: [
@@ -468,11 +479,40 @@ test('editing a reply does not hydrate or overwrite neighboring reply drafts', a
     parentId: 'first',
     content: '[]',
   };
-  await mountCarousel(editingPost);
+  await mountCarousel();
+  const reader = renderer.root.findAllByType(
+    'DetailView' as React.ElementType
+  )[0];
+  const ordinary = attachmentState(0);
+  act(() => {
+    ordinary.addAttachment(otherReference);
+  });
+  const delayedRead = vi.fn(() => new Promise<null>(() => {}));
+  mocks.deferredRead = delayedRead;
+  await act(async () => renderer.update(carouselScreen(editingPost)));
+  expect(
+    renderer.root.findAllByType('DetailView' as React.ElementType)[0]
+  ).toBe(reader);
   expect(mocks.hydrateEditPost).toHaveBeenCalledTimes(1);
+  expect(delayedRead).not.toHaveBeenCalled();
+  mocks.deferredRead = null;
   expect(attachmentState(0).attachments).toEqual([reference]);
   expect(attachmentState(1).attachments).toEqual([otherReference]);
   expect(mocks.drafts.get('second')).toMatchObject(neighborDraft);
+  const file = {
+    type: 'image',
+    asset: { uri: 'file:///edited.png', width: 10, height: 10 },
+  };
+  act(() =>
+    renderer.root
+      .findAllByType('FileDrop' as React.ElementType)[0]
+      .props.onAssetsDropped([file])
+  );
+  const editedAttachments = attachmentState(0).attachments;
+  expect(editedAttachments).toEqual([
+    reference,
+    expect.objectContaining({ type: 'image', file: file.asset }),
+  ]);
   await act(async () => {
     await composer(0).props.onPressEdit();
     await vi.advanceTimersByTimeAsync(250);
@@ -481,10 +521,15 @@ test('editing a reply does not hydrate or overwrite neighboring reply drafts', a
     expect.objectContaining({
       isEdit: true,
       editTargetPostId: 'reply',
-      attachments: [reference],
+      attachments: editedAttachments,
     }),
     expect.anything()
   );
+  await act(async () => renderer.update(carouselScreen()));
+  expect(
+    renderer.root.findAllByType('DetailView' as React.ElementType)[0]
+  ).toBe(reader);
+  expect(attachmentState(0).attachments).toEqual([otherReference]);
   expect(attachmentState(1).attachments).toEqual([otherReference]);
   expect(mocks.drafts.get('second')).toMatchObject(neighborDraft);
 });
@@ -577,7 +622,7 @@ test('cancelling a notebook parent edit clears only the edit draft', async () =>
       .props.goBack();
   });
   expect(mocks.drafts.has('edit-first')).toBe(false);
-  expect(mocks.drafts.get('first')).toEqual(replyDraft);
+  expect(mocks.drafts.get('first')).toMatchObject(replyDraft);
   expect(attachmentState(0).attachments).toEqual([reference]);
   expect(
     renderer.root.findAllByType('BigInput' as React.ElementType)
@@ -766,7 +811,67 @@ test.each([false, true])(
   }
 );
 
-test.each(['paste', 'drop', 'paste error', 'drop error'])(
+test('only the active route accepts a background paste and attaches every image', async () => {
+  type Paste = (event: unknown) => Promise<void>;
+  const listeners = new Set<Paste>();
+  vi.stubGlobal('document', {
+    addEventListener: (_: string, listener: Paste) => listeners.add(listener),
+    removeEventListener: (_: string, listener: Paste) =>
+      listeners.delete(listener),
+  });
+  vi.stubGlobal(
+    'Image',
+    class {
+      width = 1;
+      height = 1;
+      onload = () => {};
+      set src(_uri: string) {
+        queueMicrotask(() => this.onload());
+      }
+    }
+  );
+  mocks.isWeb = true;
+  mocks.visiblePostIds = ['first'];
+  let activeRoute = 1;
+  await act(async () => {
+    renderer = create(
+      <>
+        {[0, 1].map((id) => (
+          <NavigationContext.Provider
+            key={id}
+            value={
+              { isFocused: () => id === activeRoute } as React.ContextType<
+                typeof NavigationContext
+              >
+            }
+          >
+            {carouselScreen()}
+          </NavigationContext.Provider>
+        ))}
+      </>,
+      { createNodeMock: () => mocks.input }
+    );
+  });
+  const items = ['one.png', 'two.png'].map((name) => ({
+    type: 'image/png',
+    getAsFile: () => new File(['image'], name, { type: 'image/png' }),
+  }));
+  const paste = () =>
+    act(async () => {
+      await Promise.all(
+        [...listeners].map((listener) => listener({ clipboardData: { items } }))
+      );
+    });
+  await paste();
+  expect(attachmentState(0).attachments).toHaveLength(0);
+  expect(attachmentState(1).attachments).toHaveLength(2);
+  activeRoute = 0;
+  await paste();
+  expect(attachmentState(0).attachments).toHaveLength(2);
+  expect(attachmentState(1).attachments).toHaveLength(2);
+});
+
+test.each(['paste', 'drop', 'paste error', 'drop error', 'mixed drop'])(
   'web %s preparation keeps an empty scope alive until it settles',
   async (kind) => {
     const images: { onload: () => void; onerror: (error: Error) => void }[] =
@@ -809,7 +914,11 @@ test.each(['paste', 'drop', 'paste error', 'drop error'])(
         const drop = renderer.root
           .findAllByType('View' as React.ElementType)
           .find((view) => view.props.onDropFiles && !view.props.dropDisabled)!;
-        preparation = drop.props.onDropFiles([file]);
+        preparation = drop.props.onDropFiles(
+          kind === 'mixed drop'
+            ? [file, new File(['ok'], 'keep.txt', { type: 'text/plain' })]
+            : [file]
+        );
       }
       preparation = preparation.catch(() => {});
       mocks.visiblePostIds = ['second'];
@@ -817,7 +926,8 @@ test.each(['paste', 'drop', 'paste error', 'drop error'])(
     });
     expect(mocks.uploadSubscriptions).toBe(3);
     await act(async () => {
-      if (kind.endsWith('error')) images[0].onerror(new Error('Invalid image'));
+      if (kind.endsWith('error') || kind === 'mixed drop')
+        images[0].onerror(new Error('Invalid image'));
       else images[0].onload();
       await preparation;
     });
@@ -829,6 +939,16 @@ test.each(['paste', 'drop', 'paste error', 'drop error'])(
     expect(attachmentState(0).attachments).toHaveLength(
       kind.endsWith('error') ? 0 : 1
     );
+    if (kind === 'mixed drop') {
+      expect(attachmentState(0).attachments[0]).toMatchObject({
+        type: 'file',
+        localFile: expect.objectContaining({ name: 'keep.txt' }),
+      });
+      expect(mocks.noop).toHaveBeenCalledWith(
+        'Unable to attach',
+        'Could not read pasted.png.'
+      );
+    }
   }
 );
 
@@ -953,11 +1073,11 @@ test('retained attachments do not overwrite text during a brief cell revisit', a
     mocks.visiblePostIds = null;
     renderer.update(carouselScreen());
   });
-  expect(mocks.drafts.get('first')).toEqual(draft);
+  expect(mocks.drafts.get('first')).toMatchObject(draft);
   await act(async () => {
     mocks.visiblePostIds = ['second'];
     renderer.update(carouselScreen());
   });
   await act(async () => finishRead(draft));
-  expect(mocks.drafts.get('first')).toEqual(draft);
+  expect(mocks.drafts.get('first')).toMatchObject(draft);
 });

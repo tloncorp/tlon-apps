@@ -25,20 +25,20 @@
   =/  v  (replay history)
   =/  inspected  (inspect:hs [history 3] ~ *config:h)
   %-  expect
-  !>  ?&  (lth (estimate:hp v %turn ~ ~) (input-budget:ctx max-context.config.v))
-          (gte (est-tokens:hp v ~ history ~) 900.146)
-          ?=([~ %compact ~] (next:hs v ~ history ~))
+  !>  ?&  (lth (estimate:hp v %turn ~ ~ %none) (input-budget:ctx max-context.config.v))
+          (gte (est-tokens:hp v ~ history ~ %none) 900.146)
+          ?=([~ %compact ~] (next:hs v ~ history ~ %none))
           ?=([~ %compact ~] next.inspected)
       ==
 ++  test-measurement-matches-the-request-boundary
   (expect-eq !>(`[at=3 usage=`usage:h`[900.146 367]]) !>((reported-usage:hp history config)))
 ++  test-growth-reserves-new-items-and-current-request-overhead
   =/  v  (replay history)
-  =/  overhead  (encoded-bytes:hp v(items ~, summary ~) %turn ~ ~)
-  =/  encoded  (encoded-bytes:hp v(items (slag 1 items.v), summary ~) %turn ~ ~)
+  =/  overhead  (encoded-bytes:hp v(items ~, summary ~) %turn ~ ~ %none)
+  =/  encoded  (encoded-bytes:hp v(items (slag 1 items.v), summary ~) %turn ~ ~ %none)
   %+  expect-eq
     !>((add 900.146 (max 367 (sub encoded overhead))))
-  !>((est-tokens:hp v ~ history ~))
+  !>((est-tokens:hp v ~ history ~ %none))
 ++  test-parallel-tool-growth-can-cross-budget-before-next-response
   =/  body  (rap 3 (reap 10.000 'x'))
   =/  log
@@ -55,9 +55,9 @@
   =/  v  (replay log)
   %-  expect
   !>  ?&  (lth 770.000 (input-budget:ctx max-context.config.v))
-          (lth (estimate:hp v %turn ~ ~) (input-budget:ctx max-context.config.v))
-          (gte (est-tokens:hp v ~ log ~) 790.000)
-          ?=([~ %compact ~] (next:hs v ~ log ~))
+          (lth (estimate:hp v %turn ~ ~ %none) (input-budget:ctx max-context.config.v))
+          (gte (est-tokens:hp v ~ log ~ %none) 790.000)
+          ?=([~ %compact ~] (next:hs v ~ log ~ %none))
       ==
 ++  test-latest-usage-is-not-cumulative-usage
   =/  log=(list event:h)
@@ -69,8 +69,8 @@
     ==
   =/  v  (replay log)
   %-  expect
-  !>  ?&  =(900.246 prompt.total.v)  (lth (est-tokens:hp v ~ log ~) 10.000)
-          ?=([~ %turn ~] (next:hs v ~ log ~))
+  !>  ?&  =(900.246 prompt.total.v)  (lth (est-tokens:hp v ~ log ~ %none) 10.000)
+          ?=([~ %turn ~] (next:hs v ~ log ~ %none))
       ==
 ++  test-model-and-endpoint-changes-do-not-borrow-usage
   =/  v  (replay history)
@@ -79,8 +79,8 @@
   %-  expect
   !>  ?&  =(~ (reported-usage:hp history config.model))
           =(~ (reported-usage:hp history config.endpoint))
-          =((estimate:hp model %turn ~ ~) (est-tokens:hp model ~ history ~))
-          =((estimate:hp endpoint %turn ~ ~) (est-tokens:hp endpoint ~ history ~))
+          =((estimate:hp model %turn ~ ~ %none) (est-tokens:hp model ~ history ~ %none))
+          =((estimate:hp endpoint %turn ~ ~ %none) (est-tokens:hp endpoint ~ history ~ %none))
       ==
 ++  test-checkpoint-usage-does-not-measure-retained-context
   =/  log=(list event:h)
@@ -100,7 +100,7 @@
         [%config-replaced (pin:hl config)]
     ==
   =/  v  (replay log)
-  (expect-eq !>((estimate:hp v %turn ~ ~)) !>((est-tokens:hp v ~ log ~)))
+  (expect-eq !>((estimate:hp v %turn ~ ~ %none)) !>((est-tokens:hp v ~ log ~ %none)))
 ++  test-newer-failed-request-does-not-replace-measured-route
   =/  cfg  config
   =/  log=(list event:h)
@@ -114,7 +114,7 @@
   =/  body  (rap 3 (reap 10.000 'x'))
   =/  =event:h  [%input-admitted [%user body]]
   =/  log  (weld (scag 2 history) [event (slag 2 history)])
-  (expect !>((gte (est-tokens:hp (replay log) ~ log ~) (add 900.146 10.000))))
+  (expect !>((gte (est-tokens:hp (replay log) ~ log ~ %none) (add 900.146 10.000))))
 ++  test-instructions-and-memory-are-not-counted-twice
   =/  body  (rap 3 (reap 8.000 'x'))
   =/  cfg  config
@@ -130,7 +130,7 @@
   =/  v  (replay history)
   =/  changed  (replay log-with-sys)
   =.  memory.changed  (~(put by memory.changed) 'reference' body)
-  (expect-eq !>((est-tokens:hp v ~ history ~)) !>((est-tokens:hp changed ~ log-with-sys ~)))
+  (expect-eq !>((est-tokens:hp v ~ history ~ %none)) !>((est-tokens:hp changed ~ log-with-sys ~ %none)))
 ++  test-context-report-labels-reported-usage
   =/  report  (context-report:cmd (replay history) ~ history)
   (expect !>((contains:failure report 'reported usage plus unmeasured context reserve')))
@@ -141,7 +141,7 @@
 ++  test-an-unmeasured-reference-counts-as-memory-does
   =/  open=(list event:h)  ~[[%input-admitted [%user 'Hello']] [%config-replaced (pin:hl config)]]
   ::  A window with room for the request and half the reference.
-  =/  room  (add (est-tokens:hp (replay open) ~ open ~) 1.000)
+  =/  room  (add (est-tokens:hp (replay open) ~ open ~ %none) 1.000)
   =/  small  config
   =.  max-context.small
     =/  w=@ud  1.024
@@ -156,10 +156,10 @@
   =/  body  (rap 3 (reap 8.000 'x'))
   =/  remembered  v(memory (my ~[['reference' body]]))
   ;:  weld
-      (expect-eq !>(`(unit step:h)`[~ %turn ~]) !>((next:hs v ~ log ~)))
-      (expect-eq !>(`(unit step:h)`[~ %compact ~]) !>((next:hs v ~ log `body)))
-      (expect-eq !>(`(unit step:h)`[~ %compact ~]) !>((next:hs remembered ~ log ~)))
-      (expect !>((gte (est-tokens:hp v ~ log `body) (add (est-tokens:hp v ~ log ~) 2.000))))
+      (expect-eq !>(`(unit step:h)`[~ %turn ~]) !>((next:hs v ~ log ~ %none)))
+      (expect-eq !>(`(unit step:h)`[~ %compact ~]) !>((next:hs v ~ log `body %none)))
+      (expect-eq !>(`(unit step:h)`[~ %compact ~]) !>((next:hs remembered ~ log ~ %none)))
+      (expect !>((gte (est-tokens:hp v ~ log `body %none) (add (est-tokens:hp v ~ log ~ %none) 2.000))))
   ==
 ::  Reported usage already includes the reference the measured request
 ::  carried, so a changed one is covered by the margin, as memory is.
@@ -167,5 +167,24 @@
 ++  test-a-measured-reference-is-not-counted-twice
   =/  v  (replay history)
   =/  body  (rap 3 (reap 8.000 'x'))
-  (expect-eq !>((est-tokens:hp v ~ history ~)) !>((est-tokens:hp v ~ history `body)))
+  (expect-eq !>((est-tokens:hp v ~ history ~ %none)) !>((est-tokens:hp v ~ history `body %none)))
+::  A turn before /new measured context the requests after it do not carry,
+::  so the estimate after the reset uses no usage from before it.
+::
+++  test-the-estimate-after-a-context-reset-uses-no-usage-from-before-it
+  =/  settled=(list event:h)
+    :*  [%llm-completed 2 %stop [900.146 367] [%assistant 'Read.' ~]]
+        (slag 2 history)
+    ==
+  =/  new=(list event:h)
+    :~  [%command-completed 0v2 'new' 'New session started.']
+        [%input-received [0v2 [%acp 'owner'] ~ ~ ~2026.10.2 [%user '/new']]]
+    ==
+  =/  log=(list event:h)  (weld new `(list event:h)`[[%context-reset ~] settled])
+  =/  v  (replay log)
+  ;:  weld
+      (expect !>(?=(^ (reported-usage:hp (weld new settled) config))))
+      (expect-eq !>(~) !>((reported-usage:hp log config)))
+      (expect !>((lth (est-tokens:hp v ~ log ~ %none) 10.000)))
+  ==
 --

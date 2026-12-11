@@ -47,19 +47,25 @@
   ?:  =('' system.config.stored)  default-system
   system.config.stored
 ++  resolve-with
-  |=  [stored=stored-view:h defaults=config:h turn=(unit model-settings:h)]
+  |=  [stored=stored-view:h defaults=config:h turn=(unit [zdr=? =model-settings:h])]
   ^-  view:h
   =/  own  config.stored
-  =/  filled=config:h  (fill:head own(model ?^(turn turn model.own)) defaults)
+  =/  model  ?~(turn model.own `model-settings.u.turn)
+  =/  filled=config:h  (fill:head own(model model) defaults)
   =.  system.filled  (resolve-system stored system.defaults)
+  ::  A turn under way keeps the zero data retention its first request was
+  ::  routed with, after the defaults stop requiring it.
+  =?  zdr.filled  ?=(^ turn)  |(zdr.filled zdr.u.turn)
   [own stored(config filled)]
 ::  Keep provider byte accounting out of the semantic reducer. This gate is
 ::  evaluated only if replay says inference can run, preserving cheap polls.
 ::  .reference is the request's transient source material, counted as the
-::  request will carry it.
+::  request will carry it, and .guide its +with-guide:provider additions.
 ::
 ++  next
-  |=  [=view:h skills=(map @t skill:h) log=(list event:h) reference=(unit @t)]
+  |=  $:  =view:h  skills=(map @t skill:h)  log=(list event:h)
+          reference=(unit @t)  guide=guide:provider
+      ==
   ^-  (unit step:h)
   ::  The current model's window determines the trigger, including after a
   ::  model switch. Idle polls and tool waits never evaluate the lazy estimate.
@@ -68,7 +74,7 @@
   =/  next
     %^  decide:head  view(max-context.config budget)
       (steps-since-input:head log)
-    |=(~ (est-tokens:provider view skills log reference))
+    |=(~ (est-tokens:provider view skills log reference guide))
   ?.  ?=([~ %turn *] next)  next
   ::  Finish a ready hierarchy group before the next real model turn, never
   ::  on idle polling. The per-input attempt budget also bounds this work.
@@ -79,9 +85,9 @@
   ::  Compare bytes: the token estimate rounds, so a shrink of a few bytes
   ::  could count as none.
   ::
-  =/  rejected  (rejected-size view skills log reference)
+  =/  rejected  (rejected-size view skills log reference guide)
   ?~  rejected  next
-  ?:  (lth (encoded-bytes:provider view %turn skills reference) u.rejected)  next
+  ?:  (lth (encoded-bytes:provider view %turn skills reference guide) u.rejected)  next
   `[%halt (overflow:head 'compaction did not make the request smaller')]
 ::  The newest turn request since the last admission or explicit Retry, if a
 ::  provider rejected it for size, and whether a compaction completed since.
@@ -110,7 +116,9 @@
 ::  reference, which the rejected request's log does not hold.
 ::
 ++  rejected-size
-  |=  [=view:h skills=(map @t skill:h) log=(list event:h) reference=(unit @t)]
+  |=  $:  =view:h  skills=(map @t skill:h)  log=(list event:h)
+          reference=(unit @t)  guide=guide:provider
+      ==
   ^-  (unit @ud)
   =/  found  (refused log)
   ?.  &(?=(^ found) compacted.u.found)  ~
@@ -130,13 +138,13 @@
   =.  system.config.sent  system.route
   =.  memory.sent  memory.view
   =.  tools.config.sent  tools.config.view
-  `(encoded-bytes:provider sent %turn skills reference)
+  `(encoded-bytes:provider sent %turn skills reference guide)
 ::
 ++  inspect
   |=  [=session:h skills=(map @t skill:h) defaults=config:h]
   ^-  [revision=@ud =view:h next=(unit step:h)]
   =/  =view:h  (resolve-view (play:head log.session) defaults)
-  [(lent log.session) view (next view skills log.session ~)]
+  [(lent log.session) view (next view skills log.session ~ %none)]
 ::
 ++  branch
   |=  [from=session-id:h =session:h at=@ud]

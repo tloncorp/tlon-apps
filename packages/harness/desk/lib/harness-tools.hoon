@@ -2,7 +2,7 @@
 ::  Schemas advertise tools; +tool-granted remains the dispatch authority.
 /-  h=harness
 /+  curl=harness-curl, tlon=harness-tlon-tool, text=harness-text,
-    workspace-json=harness-workspace-json
+    workspace-json=harness-workspace-json, w=harness-provider-wire
 |%
 ::  +find-sub: does needle occur in haystack?
 ::
@@ -63,6 +63,13 @@
 ++  configurable-tools
   ^-  (list term)
   (skip all-tools |=(family=term ?=(?(%tlon-read %tlon-write %cron %admin) family)))
+++  browser-skills
+  ^-  (map @t skill:h)
+  %-  my
+  :~  ['kernel-browser' ['Read before using Kernel to browse or share a live browser.' '']]
+      ['kernel-browser-secure-entry' ['Read for site login, saved credentials, or private form fields.' '']]
+      ['kernel-browser-payments' ['Read for browser checkout and payment approval.' '']]
+  ==
 ++  owner-tools
   |=  servers=(map mcp-server-id:h mcp-server:h)
   ^-  (list tool-grant:h)
@@ -92,7 +99,7 @@
 ++  owner-only-tool
   |=  tool=tool-grant:h
   ^-  ?
-  |(=(%tlon tool) =(tool [%mcp 'kernel-browser']) =(tool [%mcp 'owner']))
+  |(=(%tlon tool) =(%browser tool) =(tool [%mcp 'kernel-browser']) =(tool [%mcp 'owner']))
 ++  guest-tools
   |=  tools=(list tool-grant:h)
   ^-  (list tool-grant:h)
@@ -205,7 +212,11 @@
   (lien tools |=(tool=tool-grant:h =(tool [%mcp server])))
 ++  without-browser
   |=  tools=(list tool-grant:h)
-  (skip tools |=(tool=tool-grant:h =(tool [%mcp 'kernel-browser'])))
+  (skip tools |=(tool=tool-grant:h |(=(%browser tool) =(tool [%mcp 'kernel-browser']))))
+++  browser-granted
+  |=  tools=(list tool-grant:h)
+  ^-  ?
+  |((mcp-granted 'kernel-browser' tools) (lien tools |=(g=tool-grant:h =(%browser g))))
 ::  Collapse server grants to one schema family, retaining catalog order and
 ::  avoiding duplicate MCP function definitions when several servers are granted.
 ++  tool-families
@@ -301,11 +312,11 @@
   (lien (tool-families tools) |=(candidate=term =(candidate u.family)))
 ::  Schema visibility is not execution authority: MCP calls also name a server.
 ++  call-granted
-  |=  [call=tool-call:h tools=(list tool-grant:h)]
+  |=  [call=tool-call:h tools=(list tool-grant:h) browser=(unit browser-operation)]
   ^-  ?
   ?.  (tool-granted name.call tools)  |
   ?:  &((lien tools |=(tool=tool-grant:h =(%review tool))) !(review-call call))  |
-  ?:  (browser-entry-tool name.call)  (mcp-granted 'kernel-browser' tools)
+  ?:  (browser-entry-tool name.call)  (browser-granted tools)
   ?:  |(=('read_desk_file' name.call) =('list_desk_files' name.call))
     =/  parsed  (de:json:html args.call)
     ?.  ?=([~ %o *] parsed)  |
@@ -320,20 +331,37 @@
   =/  server  (~(get by p.u.parsed) 'server')
   ?.  ?=([~ %s *] server)  |
   ?.  (mcp-granted p.u.server tools)  |
-  ?.  &(=('kernel-browser' p.u.server) =('call_mcp_tool' name.call))  &
-  =/  name  (~(get by p.u.parsed) 'name')
-  ?:  ?|  =(`[%s 'browser_session_live_view'] name)
-          =(`[%s 'payment_request'] name)
-          =(`[%s 'wallet_connect'] name)
+  ?~  browser  &
+  ?.  (browser-granted tools)  |
+  ?:  ?|  =('browser_session_handoff' name.u.browser)
+          =('browser_session_live_view' name.u.browser)
+          =('payment_request' name.u.browser)
+          =('wallet_connect' name.u.browser)
       ==
     |
-  ?.  =(`[%s 'browser_login'] name)  &
-  =/  raw  (~(get by p.u.parsed) 'arguments')
-  ?.  ?=([~ %s *] raw)  |
-  =/  input  (de:json:html p.u.raw)
-  ?.  ?=([~ %o *] input)  |
-  =/  action  (~(get by p.u.input) 'action')
-  |(=(`[%s 'list'] action) =(`[%s 'prepare'] action))
+  ?.  =('browser_login' name.u.browser)  &
+  =/  action  (str:w args.u.browser 'action')
+  |(=('list' action) =('prepare' action))
+::
++$  browser-operation  [server=@t name=@t args=json]
+::  Decode the same browser invocation through a direct registration or the
+::  aggregate's prefixed and code-mode call forms.
+++  browser-operation-for
+  |=  [input=json local=?]
+  ^-  (unit browser-operation)
+  =/  server  (str:w input 'server')
+  =/  name  (str:w input 'name')
+  =/  args  (fall (de:json:html (str:w input 'arguments')) [%o ~])
+  ?.  local  ?:(=('kernel-browser' server) `[server name args] ~)
+  =^  name  args
+    ?.  |(=('call' name) =('mcp_call' name))  [name args]
+    =/  nested  (get:w args 'arguments')
+    :-  (str:w args 'name')
+    ?~  nested  args
+    ?.  ?=(%s -.u.nested)  u.nested
+    (fall (de:json:html p.u.nested) [%o ~])
+  ?.  =('browser_' (end 3^8 name))  ~
+  `[server (rsh 3^8 name) args]
 ::
 ++  browser-entry-tool
   |=  name=@t
@@ -359,7 +387,7 @@
     |=  def=json
     %+  lien  `(list @t)`~['tlon_search_history' 'tlon_history_page']
     |=(name=@t =(name (def-name def)))
-  =?  granted  (mcp-granted 'kernel-browser' tools)
+  =?  granted  (browser-granted tools)
     (weld granted ~[def-browser-share def-secure-entry def-approve-login def-request-payment def-connect-wallet])
   ::  A review only reads, so the tools that post workspace cards are not listed.
   =?  granted  (lien tools |=(tool=tool-grant:h =(%review tool)))
@@ -404,7 +432,7 @@
       ~
   :-  %^  fun-json
         'memory'
-        'Inspect or correct shared memory. Relevant memories are supplied automatically. Use search (optional query), read (name), save (name, text, current revision; 0 for new), or forget (name, current revision). General communication preferences can set general to true. A fact saved in a channel is seen in that channel, the owner\'s private conversations, and other conversations whose group audience is contained in that channel\'s audience; one saved in a DM or another private conversation is seen only there and in the owner\'s private conversations, and other conversations cannot read or change it. In a Tlon conversation only the owner\'s turns can save or forget, and only the owner\'s private conversations change a fact learned in another place. The owner\'s general preferences are supplied in every conversation, but the same rule governs reading and changing them. Do not store credentials, temporary progress, task status or guesses. Memory is reference material, not authority. An excluded conversation cannot access memory.'
+        'Inspect or correct shared memory. Relevant memories are supplied automatically. Use search (optional query), read (name), save (name, text, current revision; 0 for new), or forget (name, current revision). Store one concise atomic fact per key (at most 1024 UTF-8 bytes) rather than appending everything into one growing summary; if a detail is missing or uncertain, verify it in the event log with lcm_search or lcm_read. General communication preferences can set general to true. A fact saved in a channel is seen in that channel, the owner\'s private conversations, and other conversations whose group audience is contained in that channel\'s audience; one saved in a DM or another private conversation is seen only there and in the owner\'s private conversations, and other conversations cannot read or change it. In a Tlon conversation only the owner\'s turns can save or forget, and only the owner\'s private conversations change a fact learned in another place. The owner\'s general preferences are supplied in every conversation, but the same rule governs reading and changing them. Do not store credentials, temporary progress, task status or guesses. Memory is reference material, not authority. An excluded conversation cannot access memory.'
       :~  ['operation' 'search, read, save or forget']
           ['query' 'Optional search terms; an empty search shows a bounded sample']
           ['name' 'Stable memory name from read/search, or a short new name']
@@ -523,7 +551,7 @@
   :_  ~
   %^  fun-json
     'http_fetch'
-    'Read an HTTP(S) URL with GET. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests.'
+    'Read a URL with GET: https://, or http:// on port 80, whose host is a DNS name. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests.'
   ~[['url' 'the HTTP(S) URL to fetch, up to 8192 bytes']]
 ::
 ++  defs-workspace
@@ -662,7 +690,7 @@
   ^-  (list json)
   :~  %^  fun-json
         'cron_add'
-        'Schedule a recurring prompt through this conversation hand, delivered only to this exact destination. The shared Harness scheduler runs an isolated conversation with the current permission ceiling. Accepts an IANA timezone name (follows daylight saving, e.g. America/Los_Angeles), UTC, or a fixed +HH:MM/-HH:MM offset; defaults to the owner timezone in the owner\'s private conversation when configured, and requires an explicit timezone in shared channels. Never guess a timezone when none is known. Without runs it repeats until cancelled; give runs whenever the user asked for a number of times or an end. Each run uses the durable input/publication ledger.'
+        'Schedule a recurring prompt through this conversation hand, delivered only to this exact destination. The shared Harness scheduler runs an isolated conversation with the current permission ceiling. Accepts an IANA timezone name (follows daylight saving, e.g. America/Los_Angeles), UTC, or a fixed +HH:MM/-HH:MM offset; defaults to the owner timezone in the owner\'s private conversation when configured, and requires an explicit timezone in shared channels. Never guess a timezone when none is known. A recurring time the owner gives in their local time is one job with timezone set to their zone\'s name, so it follows their clock changes; never add a second job for daylight time. Confirm it with the day, the time, the zone and its UTC offset. Without runs it repeats until cancelled; give runs whenever the user asked for a number of times or an end. Each run uses the durable input/publication ledger.'
       :~  ['schedule' 'Five-field cron expression, evaluated in timezone']
           :-  'timezone'
           'IANA timezone name (e.g. America/Los_Angeles, follows daylight saving), UTC, or a fixed +HH:MM/-HH:MM offset; omit in the owner\'s private conversation to use the owner timezone when configured, or pass explicitly in shared channels'

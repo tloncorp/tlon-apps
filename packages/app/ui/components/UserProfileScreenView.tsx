@@ -93,7 +93,11 @@ export function UserProfileScreenView(props: Props) {
   const userContact = useContact(props.userId);
   const hasPromptFiles = useHasBotPromptFiles(props.userId);
   const ownerId = api.getBotOwnerId(props.userId);
-  const botId = api.getBotUserIdForUser(props.userId);
+  const { botId: ownBotId } = store.useOwnBot(currentUserId);
+  const botId =
+    props.userId === currentUserId && ownBotId
+      ? ownBotId
+      : api.getBotUserIdForUser(props.userId);
   // Every planet has a would-be Tlonbot @p; only show one we know exists.
   const botContact = useContact(botId);
   const isOwnProfile = currentUserId === props.userId;

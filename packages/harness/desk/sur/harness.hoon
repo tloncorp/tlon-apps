@@ -4,7 +4,7 @@
 ::    replayed into a view, from which a decider plans the next step.
 ::    provider codecs translate their wire formats into these nouns.
 ::
-/-  l=harness-lcm, pv=harness-proactivity
+/-  l=harness-lcm, pv=harness-proactivity, hv=harness-ver
 |%
 +$  session-id  @t
 +$  request-kind  ?(%turn %compaction %memory)
@@ -73,20 +73,20 @@
 ::  The model part of a config.
 ::
 +$  model-settings
-  $:  zdr=$~(| ?)
-      fallbacks=(list model-choice)
+  $:  fallbacks=(list model-choice)
       url=@t
       model=@t
       headers=(list [name=@t value=@t])
       max-context=@ud
   ==
 ::  What a session stores. A session without model settings of its own uses
-::  the defaults' as they are at each request; one with them is pinned,
-::  except that its requests also require zero data retention while the
-::  defaults do.
+::  the defaults' as they are at each request; one with them is pinned. Its
+::  requests require zero data retention when .zdr or the defaults do, so a
+::  change of model leaves .zdr as it is.
 ::
 +$  session-config
   $:  model=(unit model-settings)
+      zdr=$~(| ?)
       system=@t
       tools=(list tool-grant)
   ==
@@ -216,6 +216,9 @@
       [%forked from=session-id at=@ud req=(unit @ud) calls=(set @t)]
       [%retried ~]
       [%halted reason=@t]
+      ::  /new: later requests carry no context from before it. Earlier
+      ::  events stay in the log, the transcript and the search corpus.
+      [%context-reset ~]
   ==
 ::  a session: the log is the state, newest event first
 ::
@@ -246,8 +249,9 @@
       positions=(list @ud)            ::  event address parallel to each item
       lcm=forest:l
       lcm-plan=(unit lcm-plan)
-      ::  the model settings of the turn under way, from its first request
-      turn=(unit model-settings)
+      ::  the model settings of the turn under way, from its first request,
+      ::  and whether that request required zero data retention
+      turn=(unit [zdr=? =model-settings])
       ::  whether the session's instructions are pinned to config.system
       prompt-pinned=$~(| ?)
       ::  session-local instructions appended after live default prompts
@@ -319,6 +323,18 @@
       ::  session that sees the staged skill, to test it before committing
       ::
       [%rehearse sid=session-id call-id=@t name=@t input=@t]
+  ==
+::  The published %harness-action poke: .action, with the settings records
+::  of %new, %new-with-suffix and %config in their published shape, whose
+::  zero data retention is part of the model settings. %harness-action-1
+::  carries .action. The excluded variants come last, so a clam tests the
+::  three published ones first.
+::
++$  action-0
+  $%  [%new sid=session-id config=session-config:h:v2:hv]
+      [%new-with-suffix sid=session-id config=session-config:h:v2:hv suffix=@t]
+      [%config sid=session-id config=session-config:h:v2:hv]
+      $<(?(%new %new-with-suffix %config) action)
   ==
 ::  Generation-fenced internal dispatch. Legacy action pokes remain readable.
 +$  effect  [generation=@ud act=action]

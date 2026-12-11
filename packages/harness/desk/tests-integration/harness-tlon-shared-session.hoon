@@ -142,7 +142,7 @@
 ++  head-acts
   |=  caz=(list card)
   ^-  (list *)
-  (pokes caz %harness-action)
+  (pokes caz %harness-action-1)
 ++  disabled
   |=  [caz=(list card) binding=@t]
   ^-  ?

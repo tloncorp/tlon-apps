@@ -1,33 +1,51 @@
-import { Pressable } from '@tloncorp/ui';
-import type { ReactNode } from 'react';
-import { SizableText, XStack, YStack } from 'tamagui';
+import { Icon, Pressable } from '@tloncorp/ui';
+import { type ReactNode, useState } from 'react';
+import { SizableText, View, XStack, YStack } from 'tamagui';
 
 import { type LensTone, TONE_COLORS } from './format';
 
+/**
+ * A titled group of run facts. `summary` sits beside the title so a section
+ * with nothing to list reads as one line instead of an empty box.
+ */
 export function InspectorSection({
   title,
+  summary,
   children,
 }: {
   title: string;
-  children: ReactNode;
+  summary?: string;
+  children?: ReactNode;
 }) {
   return (
     <YStack
       gap="$s"
-      borderWidth={1}
+      paddingTop="$m"
+      borderTopWidth={1}
       borderColor="$border"
-      borderRadius="$m"
-      padding="$m"
-      backgroundColor="$secondaryBackground"
+      minWidth={0}
     >
-      <SizableText
-        size="$s"
-        color="$tertiaryText"
-        textTransform="uppercase"
-        letterSpacing={0}
+      <XStack
+        alignItems="baseline"
+        justifyContent="space-between"
+        gap="$m"
+        minWidth={0}
       >
-        {title}
-      </SizableText>
+        <SizableText size="$s" color="$primaryText" fontWeight="500">
+          {title}
+        </SizableText>
+        {summary ? (
+          <SizableText
+            size="$s"
+            color="$tertiaryText"
+            textAlign="right"
+            flexShrink={1}
+            numberOfLines={1}
+          >
+            {summary}
+          </SizableText>
+        ) : null}
+      </XStack>
       {children}
     </YStack>
   );
@@ -49,7 +67,7 @@ export function Metric({
       gap="$m"
       minWidth={0}
     >
-      <SizableText size="$s" color="$secondaryText" flexShrink={0}>
+      <SizableText size="$s" color="$tertiaryText" flexShrink={0}>
         {label}
       </SizableText>
       <SizableText
@@ -111,6 +129,22 @@ export function MutedLine({ value }: { value: string }) {
   );
 }
 
+export function ToneDot({ tone, size = 7 }: { tone: LensTone; size?: number }) {
+  return (
+    <View
+      width={size}
+      height={size}
+      borderRadius={999}
+      flexShrink={0}
+      backgroundColor={TONE_COLORS[tone]}
+    />
+  );
+}
+
+// Long details (a system prompt, a tool result) start clamped so one source
+// can't push the rest of the run off screen.
+const COLLAPSED_DETAIL_LINES = 2;
+
 export function LensListItem({
   title,
   meta,
@@ -122,38 +156,65 @@ export function LensListItem({
   detail: string;
   tone: LensTone;
 }) {
-  return (
-    <YStack
-      gap="$2xs"
-      minWidth={0}
-      borderLeftWidth={2}
-      borderColor={TONE_COLORS[tone]}
-      paddingLeft="$s"
-      paddingVertical="$2xs"
-    >
-      <XStack
-        alignItems="center"
-        justifyContent="space-between"
-        gap="$s"
-        minWidth={0}
-      >
+  const [expanded, setExpanded] = useState(false);
+  const expandable = detail.length > 80 || detail.includes('\n');
+  const content = (
+    <XStack gap="$s" minWidth={0} paddingVertical="$2xs">
+      <View paddingTop={6}>
+        <ToneDot tone={tone} size={6} />
+      </View>
+      <YStack flex={1} gap="$2xs" minWidth={0}>
+        <XStack
+          alignItems="center"
+          justifyContent="space-between"
+          gap="$s"
+          minWidth={0}
+        >
+          <SizableText
+            size="$s"
+            color="$primaryText"
+            flex={1}
+            minWidth={0}
+            numberOfLines={1}
+            ellipsizeMode="middle"
+          >
+            {title}
+          </SizableText>
+          <XStack alignItems="center" gap="$2xs" flexShrink={0}>
+            <SizableText size="$s" color="$tertiaryText">
+              {meta}
+            </SizableText>
+            {expandable ? (
+              <Icon
+                type={expanded ? 'ChevronDown' : 'ChevronRight'}
+                color="$tertiaryText"
+                customSize={[14, 14]}
+              />
+            ) : null}
+          </XStack>
+        </XStack>
         <SizableText
           size="$s"
-          color="$primaryText"
-          flex={1}
-          minWidth={0}
-          numberOfLines={1}
-          ellipsizeMode="middle"
+          color="$secondaryText"
+          numberOfLines={expanded ? undefined : COLLAPSED_DETAIL_LINES}
         >
-          {title}
+          {detail}
         </SizableText>
-        <SizableText size="$s" color="$tertiaryText" flexShrink={0}>
-          {meta}
-        </SizableText>
-      </XStack>
-      <SizableText size="$s" color="$secondaryText">
-        {detail}
-      </SizableText>
-    </YStack>
+      </YStack>
+    </XStack>
+  );
+
+  if (!expandable) {
+    return content;
+  }
+
+  return (
+    <Pressable
+      onPress={() => setExpanded((value) => !value)}
+      cursor="pointer"
+      pressStyle={{ opacity: 0.6 }}
+    >
+      {content}
+    </Pressable>
   );
 }

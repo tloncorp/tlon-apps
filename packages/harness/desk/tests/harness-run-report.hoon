@@ -41,6 +41,26 @@
       (expect-eq !>(`json`[%s 'dispatching']) !>((field (need (read:report | fixture 0v2 *config:h)) 'status')))
       (expect-eq !>(`(unit json)`~) !>((read:report | fixture 0v99 *config:h)))
   ==
+::  /new records its reset before its own input, and the reset closes the
+::  run before it, so that run still reports its reply.
+::
+++  test-a-context-reset-keeps-the-completed-run-before-it-stable
+  =/  base=session:h  fixture
+  =/  completed  (slag 2 log.base)
+  =/  log=(list event:h)
+    :*  [%command-completed 0v3 'new' 'New session started.']
+        [%input-received [0v3 [%acp 'owner'] ~ ~ ~2026.10.3 [%user '/new']]]
+        [%context-reset ~]
+        completed
+    ==
+  =/  found  (need (read:report | [log 4] 0v1 *config:h))
+  =/  new  (need (read:report | [log 4] 0v3 *config:h))
+  ;:  weld
+      (expect-eq !>(`json`[%s 'completed']) !>((field found 'status')))
+      (expect-eq !>(`json`[%s 'First answer']) !>((field found 'reply')))
+      (expect-eq !>(`json`[%s 'completed']) !>((field new 'status')))
+      (expect-eq !>(`json`[%s 'New session started.']) !>((field new 'reply')))
+  ==
 ::
 ++  test-context-uses-first-dispatch-and-excludes-transport-secrets
   =/  found  (need (read:report | fixture 0v1 *config:h))
@@ -94,6 +114,27 @@
       (expect-eq !>(`json`[%s 'error']) !>((field found 'status')))
       (expect-eq !>(`json`[%s text]) !>((field found 'error')))
       (expect-eq !>(`json`[%s 'abandoned']) !>((field (field found 'delivery') 'status')))
+  ==
+::
+::  The receipt that settled a run's publication is its end: a delivered
+::  reply counts one message, and an undelivered run counts none.
+::
+++  test-a-settled-delivery-dates-the-run-and-counts-its-message
+  =/  base  (need (read:report | fixture 0v1 *config:h))
+  =/  =publication:hh
+    :*  0v1  'room'  'tlon'  'dm/~lux'  'room'  %reply  'First answer'  %delivered
+        'harness-tlon'  '~zod/~2026.10.2..00.00.05'
+        :~  [~2026.10.2..00.00.05 %delivered 'harness-tlon' '~zod/~2026.10.2..00.00.05']
+            [~2026.10.2..00.00.01 %claimed 'harness-tlon' '']
+        ==
+    ==
+  =/  delivered  (field (with-delivery:report base `publication) 'lifecycle')
+  =/  pending  (field (with-delivery:report base `publication(status %claimed)) 'lifecycle')
+  ;:  weld
+      (expect-eq !>(`json`[%n '5000']) !>((field delivered 'durationMs')))
+      (expect-eq !>(`json`[%n '1']) !>((field delivered 'deliveredMessageCount')))
+      (expect-eq !>(`json`~) !>((field pending 'durationMs')))
+      (expect-eq !>(`json`[%n '0']) !>((field pending 'deliveredMessageCount')))
   ==
 ::
 ::  A run settled silent is final as no_reply, with no reply and no error,
@@ -204,7 +245,7 @@
   =/  session=session:h
     :-  %-  flop
         ^-  (list event:h)
-        :~  [%config-replaced [~ '' ~[%tlon]]]
+        :~  [%config-replaced [~ | '' ~[%tlon]]]
             [%prompt-suffix suffix]
             [%input-received [0v1 [%acp 'owner'] ~ ~ ~2026.10.2 [%user 'Dispatched']]]
             [%llm-requested 1 %turn]

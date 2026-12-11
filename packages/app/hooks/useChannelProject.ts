@@ -44,11 +44,6 @@ export function useChannelProject({
     const barChannels = isMainChat
       ? logic.getProjectBarChannels(group, autoPinIds ?? [])
       : [];
-    // Pins carry their own dots.
-    const visiblePins = logic.getVisibleProjectPins(
-      barChannels,
-      !!onPressPanel
-    );
     return {
       group,
       isMainChat,
@@ -56,9 +51,10 @@ export function useChannelProject({
       panel: onPressPanel
         ? {
             onPress: onPressPanel,
-            hasUnreads: logic.projectHasUnreads(group, [
+            unreads: logic.getProjectUnreads(group, [
               channelId,
-              ...visiblePins.map((pin) => pin.id),
+              // Pins carry their own dots.
+              ...barChannels.map((pin) => pin.id),
             ]),
           }
         : undefined,

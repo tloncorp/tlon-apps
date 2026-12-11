@@ -8,6 +8,9 @@
 ++  minute-seven  ~2026.9.6..00.07.00
 ++  run
   |=  [phase=browser-phase:t live=? changed=? tool=@t clock=@da]
+  (run-via phase live changed tool clock |)
+++  run-via
+  |=  [phase=browser-phase:t live=? changed=? tool=@t clock=@da proxy=?]
   =/  m  (mare ,[(list card) state-10:t])
   ^-  form:m
   =/  saved  *state-10:t
@@ -20,7 +23,7 @@
     ?.  =('browser_request_payment' tool)  '{}'
     (en:json:html (pairs:enjs:format ~[['arguments' %s '{"session_id":"session-1"}']]))
   =.  tool-receipts.saved
-    (my ~[[0v1 [['source' 1 requested] %sending '' ~2026.9.6]]])
+    (my ~[[0v1 [['source' 1 requested] %sending ?:(proxy '~zod-mcp' '') ~2026.9.6]]])
   =.  browser-entries.saved  (my ~[[0v1 [clock phase]]])
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now clock))
   ;<  ~  bind:m
@@ -34,9 +37,15 @@
     ?:  =(%$ (rear path))  `!>(&)
     ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)
     ?:  (lien path |=(part=@ta =(%tool-call part)))
-      `!>(`(unit tool-authority:ad)`[~ requested ~])
+      =/  grants=(list tool-grant:h)
+        ?:(proxy ~[%browser [%mcp '~zod-mcp']] ~[[%mcp 'kernel-browser']])
+      `!>(`(unit tool-authority:ad)`[~ requested grants])
     ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
+    ?:  ?=([%e @ %ports @ ~] path)  `!>([8.787 ~])
+    ?:  (lien path |=(part=@ta =(%client-key part)))  `!>('fixture-key')
     ?:  (lien path |=(part=@ta =(%mcp part)))
+      ?:  proxy
+        `!>((need (de:json:html '[{"id":"kernel-browser","name":"Direct","url":"http://127.0.0.1:1234/mcp","headers":[],"enabled":true},{"id":"~zod-mcp","name":"~zod-mcp","url":"urbit://~zod/mcp-proxy","headers":[],"enabled":true}]')))
       `!>((need (de:json:html '[{"id":"kernel-browser","name":"Kernel","url":"http://127.0.0.1:8787/mcp","headers":[],"enabled":true}]')))
     ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)
     ?:  (lien path |=(part=@ta =(%activity part)))  `!>(~)
@@ -86,6 +95,17 @@
   (eval-mare (check [%post [%form form-url]] & | |))
 ++  test-wallet-timeout-cancels-the-known-request
   (eval-mare (check [%wait [%payment payment-id]] & | &))
+++  test-wallet-timeout-cancels-through-configured-aggregate
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [caz=(list card) saved=state-10:t]  bind:m
+    (run-via [%wait [%payment payment-id]] & | 'browser_connect_wallet' minute-seven &)
+  =/  fetch  (only-request caz)
+  ;<  ~  bind:m  (ex-equal !>(url.fetch) !>('http://127.0.0.1:8787/apps/mcp/mcp/browser'))
+  ;<  ~  bind:m  (ex-equal !>((get-header:http 'x-api-key' header-list.fetch)) !>(`'fixture-key'))
+  =/  body  (trip q:(need body.fetch))
+  (ex-equal !>(?=(^ (find "\"payment_cancel\"" body))) !>(&))
 ++  test-owner-change-cancels-a-wallet-request-with-the-head-offline
   (eval-mare (check [%wait [%payment payment-id]] | & &))
 ++  cancel-result

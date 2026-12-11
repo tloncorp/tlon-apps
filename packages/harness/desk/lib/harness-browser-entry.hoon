@@ -1,8 +1,10 @@
 ::  The Kernel MCP result carries the private viewer capability. Only the
 ::  Messenger card and the service's result request receive that capability.
 /-  h=harness
-/+  w=harness-provider-wire, media=harness-tlon-media, mcp=harness-mcp
+/+  w=harness-provider-wire, destination=harness-destination, mcp=harness-mcp,
+    local-mcp=harness-local-mcp, ht=harness-tools
 |%
++$  endpoint  [url=@t headers=(list [name=@t value=@t]) proxy=?]
 +$  prepared  [blob=@t result-url=@t]
 +$  saved-login  [form=@t record=json bindings=json]
 +$  selection  $%([%manual fields=(list json)] [%saved login=saved-login])
@@ -54,15 +56,33 @@
   ?>  (levy (trip p.value) token-char)
   (pairs:enjs:format ~[['name' %s (cat 3 'tlon-mark:' p.value)]])
 ::
+++  browser-route
+  |=  [our=@p tools=(list tool-grant:h)]
+  ^-  (unit @t)
+  ?:  (mcp-granted:ht 'kernel-browser' tools)  `'kernel-browser'
+  =/  local  (id:local-mcp our)
+  ?:(&((browser-granted:ht tools) (mcp-granted:ht local tools)) `local ~)
+++  proxy-endpoint
+  |=  [port=@ud key=@t]
+  ^-  endpoint
+  ?>  &(!=(0 port) !=('' key))
+  [(rap 3 'http://127.0.0.1:' (crip (a-co:co port)) browser-path:local-mcp ~) ~[['x-api-key' key]] &]
+::
+++  local-viewer
+  |=  server=endpoint
+  ^-  ?
+  ::  A loopback proxy can serve remote Kernel upstreams.
+  &(!proxy.server (loopback url.server))
+::
 ++  request
-  |=  [server=mcp-server:h session=@t selected=selection]
+  |=  [server=endpoint session=@t selected=selection]
   ^-  request:http
   =/  fields=(list [@t json])  ~[['session_id' %s session] ['action' %s 'prepare_form']]
   =.  fields  ?-(selected [%manual *] [['fields' %a fields.selected] fields], [%saved *] [['form_id' %s form.login.selected] fields])
   (mcp-request server 'browser_session_live_view' fields)
 ::
 ++  authorize
-  |=  [server=mcp-server:h session=@t login=saved-login]
+  |=  [server=endpoint session=@t login=saved-login]
   ^-  request:http
   %:  mcp-request  server  'browser_login'
     :~  ['session_id' %s session]  ['action' %s 'use']  ['form_id' %s form.login]
@@ -71,7 +91,7 @@
   ==
 ::
 ++  mcp-request
-  |=  [server=mcp-server:h name=@t args=(list [@t json])]
+  |=  [server=endpoint name=@t args=(list [@t json])]
   ^-  request:http
   =/  params
     %-  pairs:enjs:format
@@ -294,7 +314,7 @@
   ?~  dot  |
   ?.  |(=(".tlon.network" (slag u.dot host)) =(".test.tlon.systems" (slag u.dot host)))  |
   =/  label  (crip (scag u.dot host))
-  ?.  (dns-label:media label)  |
+  ?.  (dns-label:destination label)  |
   |(=('browser-session' label) =('session-viewer' label) &((gth u.dot 16) =('browser-session-' (end 3^16 label))))
 ::
 ++  outcome

@@ -73,19 +73,20 @@
 ::  A session's configuration as a client reads and sends it back. The model
 ::  fields are its own choice, and left out without one, so sending the
 ::  record back does not pin it; model-in-use names the model in use, which a
-::  turn under way keeps until it ends.
+::  turn under way keeps until it ends. zdr is the session's own setting, so
+::  sending the record back does not copy the defaults'.
 ::
 ++  session-config-json
   |=  [own=session-config:h in-use=config:h]
   ^-  json
   =/  filled  (fill:hl own in-use)
-  =/  base  (config-json filled(system system.in-use))
+  =/  base  (config-json filled(system system.in-use, zdr zdr.own))
   ?>  ?=(%o -.base)
   =?  p.base  ?=(~ model.own)
     %-  malt
     %+  skip  ~(tap by p.base)
     |=  [key=@t *]
-    ?=(?(%zdr %fallbacks %url %model %headers %max-context) key)
+    ?=(?(%fallbacks %url %model %headers %max-context) key)
   :-  %o
   %+  ~(put by p.base)  'model-in-use'
   %-  pairs:enjs:format
@@ -232,6 +233,10 @@
     %-  pairs:enjs:format
     :~  ['type' %s 'halted']
         ['reason' %s reason.event]
+    ==
+      %context-reset
+    %-  pairs:enjs:format
+    :~  ['type' %s 'context-reset']
     ==
   ==
 ::
@@ -457,18 +462,9 @@
   ^-  action:h
   =,  dejs:format
   =/  duration  (cu |=(seconds=@ud `@dr`(mul seconds ~s1)) ni)
-  =/  session-record
-    |=  object=json
-    ^-  [session-id:h session-config:h]
-    ?>  ?=(%o -.object)
-    ::  Without the session at hand, a model change names every model field.
-    =/  [key=@t config=session-config:h]  (json-session-config object ~)
-    ::  These actions carry no credential; harness/credential/set does.
-    ?>  =('' key)
-    [(so:dejs:format (~(got by p.object) 'sid')) config]
   %.  input
   %-  of
-  :~  new+session-record
+  :~  new+(json-session-record |)
       send+(ot ~[sid+so text+so])
       fork+(ot ~[from+so to+so])
       fork-at+(ot ~[from+so to+so at+ni])
@@ -476,7 +472,7 @@
       cancel+(ot ~[sid+so])
       delete+(ot ~[sid+so])
       retry+(ot ~[sid+so])
-      config+session-record
+      config+(json-session-record &)
       timer-set+(ot ~[sid+so name+(su sym) in+duration every+(mu duration) prompt+so])
       timer-cancel+(ot ~[sid+so name+(su sym)])
       skill-add+(ot ~[name+so desc+so body+so])
@@ -485,6 +481,53 @@
       commit-skill+(ot ~[name+so])
       discard-skill+(ot ~[name+so])
   ==
+::  Without the session at hand, a model change names every model field.
+::  A record replacing a conversation's settings must state zdr; a new
+::  conversation's may leave it out, as off.
+::
+++  json-session-record
+  |=  replacing=?
+  |=  object=json
+  ^-  [session-id:h session-config:h]
+  ?>  ?=(%o -.object)
+  ?>  |(!replacing (~(has by p.object) 'zdr'))
+  =/  [key=@t config=session-config:h]  (json-session-config object ~ ~)
+  ::  These actions carry no credential; harness/credential/set does.
+  ?>  =('' key)
+  [(so:dejs:format (~(got by p.object) 'sid')) config]
+::  Pokes from JSON on the published %harness-action mark. Its settings
+::  records hold zero data retention in their model settings: a record
+::  with no model field follows the defaults' model and carries none, and
+::  one that names zdr without a model field is refused.
+::
+++  json-action-0
+  |=  input=json
+  ^-  action-0:h
+  ?.  ?=([%o [[?(%new %config) *] ~ ~]] input)
+    =/  act  (json-action input)
+    ?<  ?=(?(%new %new-with-suffix %config) -.act)
+    act
+  =/  object  q.n.p.input
+  ?>  ?=(%o -.object)
+  ?:  ?&  (~(has by p.object) 'zdr')
+          !(lien model-fields |=(field=@t (~(has by p.object) field)))
+      ==
+    ~|  '%harness-action takes zdr only in a complete model record; set the zero data retention of a conversation with %harness-action-1, ACP harness/session/configure or /zdr.'
+    !!
+  =/  [sid=session-id:h config=session-config:h]  ((json-session-record |) object)
+  =/  published
+    :+  (bind model.config |=(model=model-settings:h [zdr.config model]))
+      system.config
+    tools.config
+  ?-  p.n.p.input
+    %new     [%new sid published]
+    %config  [%config sid published]
+  ==
+::  The fields of a session record that choose its model.
+::
+++  model-fields
+  ^-  (list @t)
+  ~['fallbacks' 'url' 'model' 'headers' 'max-context']
 ::
 ++  json-config
   |=  input=json
@@ -508,19 +551,27 @@
   (decode input)
 ::  A session's configuration from a client, with any key it sends. A call
 ::  with url, model, headers and max-context is complete and taken as
-::  written: no zdr is off, no fallbacks is none. A call with only some model
-::  fields edits .in-use, the model settings the session uses now: it keeps
-::  the fields it leaves out, may not name another endpoint, and keeps the
-::  context size only for the same model, as /model does. Without .in-use a
-::  call must be complete. With no model field the session uses the
-::  defaults' model settings and takes no key.
+::  written: no fallbacks is none. A call with only some model fields edits
+::  .in-use, the model settings the session uses now: it keeps the fields it
+::  leaves out, may not name another endpoint, and keeps the context size
+::  only for the same model, as /model does. Without .in-use a call must be
+::  complete. With no model field the session uses the defaults' model
+::  settings and takes no key. zdr is not a model field: left out, it keeps
+::  .current's setting, or is off without .current, and a call with only zdr
+::  keeps the rest of .current as it is.
 ::
 ++  json-session-config
-  |=  [input=json in-use=(unit model-settings:h)]
+  |=  [input=json in-use=(unit model-settings:h) current=(unit session-config:h)]
   ^-  [key=@t session-config:h]
   =,  dejs:format
   ?>  ?=(%o -.input)
   =/  given  |=(field=@t (~(get by p.input) field))
+  =/  raw-zdr  (given 'zdr')
+  =/  zdr=?
+    ?^  raw-zdr  (bo u.raw-zdr)
+    ?~(current | zdr.u.current)
+  ?:  &(?=(^ current) =((sy ~['zdr']) ~(key by p.input)))
+    ['' u.current(zdr zdr)]
   =/  key=@t
     =/  raw  (given 'key')
     ?~(raw '' (so u.raw))
@@ -531,12 +582,10 @@
     ''
   =/  tools=(list tool-grant:h)  ((ar json-grant) (~(got by p.input) 'tools'))
   =/  own  [system tools]
-  =/  pinned
-    %+  lien  `(list @t)`~['zdr' 'fallbacks' 'url' 'model' 'headers' 'max-context']
-    |=(field=@t (~(has by p.input) field))
+  =/  pinned  (lien model-fields |=(field=@t (~(has by p.input) field)))
   ?.  pinned
     ?>  =('' key)
-    [key `session-config:h`[~ own]]
+    [key `session-config:h`[~ zdr own]]
   =/  url  (given 'url')
   =/  complete
     (levy `(list @t)`~['url' 'model' 'headers' 'max-context'] |=(f=@t (~(has by p.input) f)))
@@ -546,22 +595,20 @@
             |(?=(~ url) =(url.u.in-use (so u.url)))
         ==
     u.in-use
-  =/  zdr  (given 'zdr')
   =/  fallbacks  (given 'fallbacks')
   =/  model  (given 'model')
   =/  headers  (given 'headers')
   =/  max-context  (given 'max-context')
   =/  chosen=@t  ?~(model model.base (so u.model))
   =/  settings=model-settings:h
-    :*  ?~(zdr zdr.base (bo u.zdr))
-        ?~(fallbacks fallbacks.base (parse:routing u.fallbacks))
+    :*  ?~(fallbacks fallbacks.base (parse:routing u.fallbacks))
         ?~(url url.base (so u.url))
         chosen
         ?~(headers headers.base ((ar (ot ~[name+so value+so])) u.headers))
         ?^  max-context  (ni u.max-context)
         ?:(=(chosen model.base) max-context.base fallback-context:policy)
     ==
-  [key `settings own]
+  [key `settings zdr own]
 ++  grant-json
   |=  grant=tool-grant:h
   ^-  json

@@ -125,6 +125,24 @@
       (expect-eq !>(~) !>((read-order:ask 'allow d1234')))
       (expect-eq !>(~) !>((read-order:ask '/Allow d1234')))
   ==
+::  +orders, which the bot tells people about, names the commands
+::  +read-order reads, all of them and no others: each name reads as an
+::  order of its kind, and the kinds are every kind of $order. +kind-of
+::  fails to compile when $order gains a kind that +kind does not name.
+::
++$  kind  ?(%allow %reject %ban %pending %banned %unban %revoke)
+++  kinds  `(list kind)`~[%allow %reject %ban %pending %banned %unban %revoke]
+++  kind-of  |=(=order:ask ^-(kind -.order))
+++  test-the-command-list-names-every-command-read-order-reads
+  =/  names  (turn orders:ask |=([name=@tas *] name))
+  ;:  weld
+      %-  expect
+      !>  %+  levy  names
+          |=  name=@tas
+          =/  order  (read-order:ask (cat 3 '/' name))
+          &(?=(^ order) =(name (kind-of u.order)))
+      (expect-eq !>(`(list @tas)`(sort kinds aor)) !>((sort names aor)))
+  ==
 ::  The listings take nothing after them; an unban's ship is read with or
 ::  without its sig, in any case, and ~ when the text is no ship.
 ::

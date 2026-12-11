@@ -288,6 +288,16 @@ describe('isWorkspaceActivityRowUnread', () => {
     expect(isWorkspaceActivityRowUnread(row, channel(0, 0))).toBe(false);
   });
 
+  test('a post sent earlier can arrive after the unread boundary', () => {
+    const [outOfOrder] = groupWorkspaceActivity([
+      post({ sentAt: 100, receivedAt: 300 }),
+      post({ sentAt: 200, receivedAt: 200 }),
+    ]);
+    expect(isWorkspaceActivityRowUnread(outOfOrder, channel(1, 300))).toBe(
+      true
+    );
+  });
+
   test('a thread row reads its thread', () => {
     const [thread] = groupWorkspaceActivity([
       post({ sentAt: 0, type: 'reply', parentId: 'root' }),

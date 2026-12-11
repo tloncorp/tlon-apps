@@ -441,12 +441,20 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     priority: 5,
   },
   {
+    command: '/new',
+    title: 'New session',
+    subtitle: 'Start a fresh session; settings and history are kept',
+    icon: 'Add',
+    keywords: ['reset', 'fresh', 'session'],
+    priority: 6,
+  },
+  {
     command: '/memory',
     title: 'Shared memory',
     subtitle: 'Inspect or control shared memory',
     icon: 'Info',
     keywords: ['memory', 'memories', 'search'],
-    priority: 6,
+    priority: 7,
   },
   {
     command: '/remember',
@@ -454,7 +462,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Save or replace a shared memory',
     icon: 'Add',
     keywords: ['memory', 'save', 'note'],
-    priority: 7,
+    priority: 8,
   },
   {
     command: '/forget',
@@ -462,7 +470,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Forget a memory without erasing source history',
     icon: 'Close',
     keywords: ['memory', 'delete', 'remove'],
-    priority: 8,
+    priority: 9,
   },
   {
     command: '/work',
@@ -470,7 +478,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Read work or prepare a human-confirmed change',
     icon: 'Checkmark',
     keywords: ['action', 'confirm', 'reject', 'result'],
-    priority: 9,
+    priority: 10,
   },
   {
     command: '/stop',
@@ -478,7 +486,7 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Cancel current and queued work',
     icon: 'Stop',
     keywords: ['halt', 'cancel', 'interrupt'],
-    priority: 10,
+    priority: 11,
   },
 ];
 
@@ -496,7 +504,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'List pending approval requests',
     icon: 'Clock',
     keywords: ['approval', 'requests', 'owner'],
-    priority: 11,
+    priority: 12,
   },
   {
     command: '/allow',
@@ -504,7 +512,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Approve a pending request by id',
     icon: 'Checkmark',
     keywords: ['approve', 'approval', 'request'],
-    priority: 12,
+    priority: 13,
   },
   {
     command: '/reject',
@@ -512,7 +520,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Decline a pending request by id',
     icon: 'Close',
     keywords: ['deny', 'decline', 'approval', 'request'],
-    priority: 13,
+    priority: 14,
   },
   {
     command: '/ban',
@@ -520,7 +528,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Block a ship and deny its pending request',
     icon: 'EyeClosed',
     keywords: ['block', 'deny', 'ship', 'approval'],
-    priority: 14,
+    priority: 15,
   },
   {
     command: '/banned',
@@ -528,7 +536,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'List currently banned ships',
     icon: 'EyeClosed',
     keywords: ['blocked', 'ships', 'list'],
-    priority: 15,
+    priority: 16,
   },
   {
     command: '/unban',
@@ -536,7 +544,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Remove a ship from the ban list',
     icon: 'EyeOpen',
     keywords: ['unblock', 'ship', 'allow'],
-    priority: 16,
+    priority: 17,
   },
   {
     command: '/revoke',
@@ -544,7 +552,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: "Take back a ship's access in one place",
     icon: 'Close',
     keywords: ['remove', 'access', 'grant', 'ship'],
-    priority: 17,
+    priority: 18,
   },
   {
     command: '/owner-listen',

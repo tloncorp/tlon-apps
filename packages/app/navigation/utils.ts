@@ -6,6 +6,7 @@ import {
   useNavigation as useReactNavigation,
 } from '@react-navigation/native';
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
+import { getCurrentUserId } from '@tloncorp/api/client';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
@@ -22,6 +23,7 @@ import {
   isPinnedTabHost,
   getActiveTopLevelDrawerRouteName,
   getActivityBackTargetName,
+  getDesktopBotChannelRoute,
   getDesktopChannelRoute,
   getDesktopGroupEntryRoute,
   getDesktopGroupInviteRoute,
@@ -117,6 +119,7 @@ function useResetToChannel() {
   const reset = useTypedReset();
   const usesRootStack = useUsesRootStack();
   const { lastOpenTab } = useGlobalSearch();
+  const resolveOwnBot = store.useOwnBotResolver();
 
   return useCallback(
     function resetToChannel(
@@ -197,6 +200,19 @@ function useResetToChannel() {
           }
         });
       } else {
+        if (
+          getActiveTopLevelDrawerRouteName(navigationRef.current) ===
+            'BotChat' &&
+          channelId === resolveOwnBot(getCurrentUserId())
+        ) {
+          reset([
+            getDesktopBotChannelRoute(
+              channelId,
+              options?.selectedPostId ?? undefined
+            ),
+          ]);
+          return;
+        }
         const tab = getTab(navigationRef.current, lastOpenTab);
         logger.log('resetToChannel', { tab, channelId, options });
         const channelRoute = getDesktopChannelRoute(
@@ -208,7 +224,7 @@ function useResetToChannel() {
         reset([channelRoute]);
       }
     },
-    [usesRootStack, lastOpenTab, navigationRef, reset]
+    [usesRootStack, lastOpenTab, resolveOwnBot, navigationRef, reset]
   );
 }
 
@@ -330,6 +346,7 @@ function useNavigateToChannel() {
   const usesRootStack = useUsesRootStack();
   const navigation = useNavigation();
   const { lastOpenTab } = useGlobalSearch();
+  const resolveOwnBot = store.useOwnBotResolver();
 
   return useCallback(
     (channel: db.Channel, selectedPostId?: string) => {
@@ -345,6 +362,15 @@ function useNavigateToChannel() {
           { pop: true }
         );
       } else {
+        if (
+          getActiveTopLevelDrawerRouteName(navigation) === 'BotChat' &&
+          channel.id === resolveOwnBot(getCurrentUserId())
+        ) {
+          navigation.navigate(
+            getDesktopBotChannelRoute(channel.id, selectedPostId)
+          );
+          return;
+        }
         const tab = getTab(navigation, lastOpenTab);
         const channelRoute = getDesktopChannelRoute(
           tab,
@@ -362,7 +388,7 @@ function useNavigateToChannel() {
         navigation.navigate(channelRoute);
       }
     },
-    [usesRootStack, navigation, lastOpenTab]
+    [usesRootStack, navigation, lastOpenTab, resolveOwnBot]
   );
 }
 
@@ -370,6 +396,7 @@ export function useNavigateToPost() {
   const usesRootStack = useUsesRootStack();
   const navigation = useNavigation();
   const { lastOpenTab } = useGlobalSearch();
+  const resolveOwnBot = store.useOwnBotResolver();
 
   return useCallback(
     (
@@ -387,10 +414,16 @@ export function useNavigateToPost() {
       // Evaluate at press time (not hook-render time) against the live parent
       // navigator chain. The desktop Activity drawer is nested, so inspecting
       // only the locally-scoped state misses the top-level `Activity` route.
-      const currentScreenIsActivity =
-        getActiveTopLevelDrawerRouteName(navigation) === 'Activity';
+      const activeTopLevel = getActiveTopLevelDrawerRouteName(navigation);
+      const currentScreenIsActivity = activeTopLevel === 'Activity';
+      const foreignPostFromBotChat =
+        activeTopLevel === 'BotChat' &&
+        post.channelId !== resolveOwnBot(getCurrentUserId());
 
-      if (!usesRootStack && currentScreenIsActivity) {
+      if (
+        !usesRootStack &&
+        (currentScreenIsActivity || foreignPostFromBotChat)
+      ) {
         const tab = getTab(navigation, lastOpenTab);
         logger.log('navigateToPost', tab, postParams);
 
@@ -400,7 +433,7 @@ export function useNavigateToPost() {
 
       navigation.navigate('Post', postParams, { pop: true });
     },
-    [usesRootStack, navigation, lastOpenTab]
+    [usesRootStack, navigation, lastOpenTab, resolveOwnBot]
   );
 }
 
@@ -556,8 +589,12 @@ export function useRootNavigation() {
     return useCallback(
       (chat: { type: 'group' | 'channel'; id: string; groupId?: string }) => {
         // Native always mounts the root stack, whatever the width; only wide
-        // web has the drawer's tabs.
-        if (usesRootStack) {
+        // web has the drawer's tabs. BotChat's stack hosts ChatDetails
+        // directly so opening it from the bot DM keeps the sidebar shut.
+        if (
+          usesRootStack ||
+          getActiveTopLevelDrawerRouteName(navigationRef.current) === 'BotChat'
+        ) {
           navigationRef.current.navigate(
             'ChatDetails',
             {
@@ -583,7 +620,7 @@ export function useRootNavigation() {
           );
         }
       },
-      [usesRootStack]
+      [usesRootStack, lastOpenTab]
     );
   };
 
@@ -593,7 +630,10 @@ export function useRootNavigation() {
 
     return useCallback(
       (chat: { type: 'group' | 'channel'; id: string; groupId?: string }) => {
-        if (usesRootStack) {
+        if (
+          usesRootStack ||
+          getActiveTopLevelDrawerRouteName(navigationRef.current) === 'BotChat'
+        ) {
           navigationRef.current.navigate(
             'ChatVolume',
             {
@@ -619,7 +659,7 @@ export function useRootNavigation() {
           );
         }
       },
-      [usesRootStack]
+      [usesRootStack, lastOpenTab]
     );
   };
 

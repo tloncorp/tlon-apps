@@ -2,8 +2,8 @@ import { createNativeBottomTabNavigator } from '@react-navigation/bottom-tabs/un
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useMemo, useRef } from 'react';
 import { ImageSourcePropType, Platform } from 'react-native';
-import { LoadingSpinner } from '@tloncorp/ui';
-import { View, getTokenValue, useTheme } from 'tamagui';
+import { AppLoadingScreen } from '../ui/components/AppLoadingScreen';
+import { getTokenValue, useTheme, useThemeName } from 'tamagui';
 
 import SettingsScreen from '../features/settings/SettingsScreen';
 import { ActivityScreen } from '../features/top/ActivityScreen';
@@ -24,7 +24,11 @@ import {
 } from '../hooks/useTabBarPins';
 import { useCalm, useContact } from '../ui/contexts/appDataContext';
 import { useGroupTitle } from '../ui/utils/channelUtils';
-import { useSigilColors } from '../ui/utils/colorUtils';
+import {
+  adjustColorContrastForTheme,
+  getContrastingColor,
+  useSigilColors,
+} from '../ui/utils/colorUtils';
 import {
   didRestoreNavigation,
   getRestoredTopLevelTab,
@@ -38,7 +42,7 @@ import {
   trackTopLevelTabSelection,
 } from './topLevelTabs';
 import type { TopLevelTabParamList } from './types';
-import { BotTabIconSpec, useBotTabIcon } from './useBotTabIcon';
+import { BotTabIconSpec, TabIconFace, useBotTabIcon } from './useBotTabIcon';
 
 const Tabs = createNativeBottomTabNavigator<TopLevelTabParamList>();
 
@@ -79,30 +83,62 @@ const channelTabIcons: Record<string, ImageSourcePropType> = {
 };
 
 /**
- * A pinned tab's icon, title and dot. A group shows its picture, or its
- * initial on its color; a channel shows its kind, tinted like the other tabs.
+ * A pinned tab's icon, title and dot. A group shows its avatar as the
+ * workspace list does: its picture, its members' faces, or its initial on its
+ * color. A channel shows its kind, tinted like the other tabs.
  */
 function usePinnedTab(id: string | undefined) {
   const target = useTabBarPinTarget(id);
   const group = target?.group ?? null;
   const groupTitle = useGroupTitle(group);
   const colors = useSigilColors(group?.iconImageColor ?? null);
+  const calm = useCalm();
+  const theme = useTheme();
+  const themeName = useThemeName();
   const imageUrl = group?.iconImage?.endsWith('.svg') ? null : group?.iconImage;
+  // As ContactAvatar draws each face: an SVG avatar, or any avatar in calm
+  // mode, falls back to the sigil.
+  const faces = useMemo<TabIconFace[]>(
+    () =>
+      (group?.members ?? []).slice(0, 4).map(({ contactId, contact }) => {
+        const backgroundColor = adjustColorContrastForTheme(
+          contact?.color || '#000000',
+          themeName
+        );
+        const avatar = contact?.customAvatarImage ?? contact?.peerAvatarImage;
+        const url =
+          calm.disableAvatars || avatar?.endsWith('.svg')
+            ? undefined
+            : (avatar ?? undefined);
+        return {
+          id: contactId,
+          url,
+          backgroundColor,
+          foregroundColor: getContrastingColor(backgroundColor),
+        };
+      }),
+    [calm.disableAvatars, group?.members, themeName]
+  );
+  const facesBackground = theme.secondaryBackground?.val as string | undefined;
   const spec = useMemo<BotTabIconSpec | null>(
     () =>
       !target?.isGroup
         ? null
         : imageUrl
           ? { kind: 'image', url: imageUrl }
-          : {
-              kind: 'initial',
-              text: groupTitle ?? '',
-              backgroundColor: colors.backgroundColor,
-              foregroundColor: colors.foregroundColor,
-            },
+          : faces.length > 0 && facesBackground
+            ? { kind: 'faces', faces, backgroundColor: facesBackground }
+            : {
+                kind: 'initial',
+                text: groupTitle ?? '',
+                backgroundColor: colors.backgroundColor,
+                foregroundColor: colors.foregroundColor,
+              },
     [
       colors.backgroundColor,
       colors.foregroundColor,
+      faces,
+      facesBackground,
       groupTitle,
       imageUrl,
       target?.isGroup,
@@ -118,7 +154,11 @@ function usePinnedTab(id: string | undefined) {
   const hasUnread = target?.isGroup
     ? (groupUnread?.count ?? 0) > 0 || !!groupUnread?.notify
     : channelHasUnread;
-  return { target, groupIcon, hasUnread, groupTitle };
+  // Blue only when something notifies, as a channel's own dot is.
+  const notifies = target?.isGroup
+    ? !!groupUnread?.notify
+    : !!target?.channel?.unread?.notify;
+  return { target, groupIcon, hasUnread, notifies, groupTitle };
 }
 
 function pinnedTabIcon(
@@ -211,6 +251,9 @@ export function TopLevelTabNavigator() {
   // `blue` is a colour token, not a theme key: `useTheme().blue` is undefined
   // and the badge would fall back to the navigator's red. Read the token.
   const tabBarBadgeStyle = { backgroundColor: getTokenValue('$blue', 'color') };
+  const quietBadgeStyle = {
+    backgroundColor: theme.tertiaryText?.val as string | undefined,
+  };
   const navigation = useNavigation();
   const changedTabs = useRef(false);
   const focusedBotTab = useRef(false);
@@ -266,11 +309,7 @@ export function TopLevelTabNavigator() {
   // The same holds for a pinned tab, whose screen exists only once the pins
   // have loaded from the local database.
   if (didRestoreNavigation() && (botDm.isLoading || !pinsLoaded)) {
-    return (
-      <View flex={1} alignItems="center" justifyContent="center">
-        <LoadingSpinner />
-      </View>
-    );
+    return <AppLoadingScreen />;
   }
 
   return (
@@ -290,6 +329,10 @@ export function TopLevelTabNavigator() {
       })}
       screenOptions={{
         headerShown: false,
+        // Native tabs mount every tab by default; hidden ones then re-render
+        // on each db invalidation during the first sync and hold up the
+        // visible tab for seconds after login.
+        lazy: true,
         tabBarActiveTintColor: theme.primaryText?.val,
         tabBarInactiveTintColor: theme.secondaryText?.val,
         tabBarActiveIndicatorColor: theme.secondaryBackground?.val,
@@ -304,6 +347,9 @@ export function TopLevelTabNavigator() {
         <Tabs.Screen
           name="BotChat"
           component={ChannelScreen}
+          // initialParams reach only a new route; the key resets the tab when
+          // steward names a different bot after it mounted.
+          navigationKey={botDm.channelId}
           initialParams={{ channelId: botDm.channelId }}
           options={{
             title: TOP_LEVEL_TABS.BotChat.title,
@@ -341,7 +387,9 @@ export function TopLevelTabNavigator() {
               title: pinnedTabTitle(pinned.target, pinned.groupTitle),
               tabBarIcon: ({ focused }) => pinnedTabIcon(pinned, focused),
               tabBarBadge: dot(pinned.hasUnread),
-              tabBarBadgeStyle,
+              tabBarBadgeStyle: pinned.notifies
+                ? tabBarBadgeStyle
+                : quietBadgeStyle,
             }}
           />
         );

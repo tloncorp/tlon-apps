@@ -5,6 +5,12 @@ import test from 'node:test'
 import { access, readFile, readdir } from 'node:fs/promises'
 
 const desk = new URL('../desk-out/', import.meta.url)
+test('the assembled desk ships the current Kernel browser instructions', async () => {
+  for (const name of ['kernel-browser', 'kernel-browser-secure-entry', 'kernel-browser-payments']) {
+    const source = await readFile(new URL(`../skills/${name}.md`, import.meta.url), 'utf8')
+    assert.equal(await readFile(new URL(`skills/${name}.txt`, desk), 'utf8'), source)
+  }
+})
 test('the desk ships no WASM runtime', async () => {
   const files = await readdir(desk, { recursive: true })
   assert.deepEqual(files.filter((name) => /(^|\/)wasm(\/|\.)|\.wasm$|thread-builder-js/.test(name)), [])

@@ -27,12 +27,18 @@ const mocks = vi.hoisted(() => ({
   clearAttachments: vi.fn(() => setAttachments([])),
   hydrateEditPost: vi.fn(),
   noop: vi.fn(),
+  watchLinks: false,
+  getLinkMeta: vi.fn(),
   refRegex: /NEVER_A_REFERENCE/ as RegExp,
   channels: [] as string[],
   getChannel: vi.fn<[{ id: string }], Promise<{ id: string } | null>>(),
   showToast: vi.fn(),
   jsonToInlines: vi.fn((_json: unknown) => []),
   sendDisabledRenders: [] as boolean[],
+}));
+
+vi.mock('@react-navigation/native', async () => ({
+  NavigationContext: (await import('react')).createContext(undefined),
 }));
 
 vi.mock('@tloncorp/api', async () => {
@@ -51,6 +57,7 @@ vi.mock('@tloncorp/api', async () => {
     replaceBareChannelPath,
     toContentReference,
     uneditableCitesMessage,
+    getCurrentUserId: () => '~zod',
   };
 });
 vi.mock('@tloncorp/api/urbit', async () => {
@@ -65,7 +72,7 @@ vi.mock('@tloncorp/shared', async () => ({
     return mocks.refRegex;
   },
   createDevLogger: () => ({ log: mocks.noop, error: mocks.noop }),
-  useDebouncedValue: () => '',
+  useDebouncedValue: (text: string) => (mocks.watchLinks ? text : ''),
   JSONToInlines: (json: unknown) => mocks.jsonToInlines(json),
   diaryMixedToJSON: () => ({
     type: 'doc',
@@ -77,10 +84,19 @@ vi.mock('@tloncorp/shared', async () => ({
 vi.mock('@tloncorp/shared/db', () => ({ getChannel: mocks.getChannel }));
 vi.mock('@tloncorp/shared/logic', () => ({}));
 vi.mock('@tloncorp/shared/store', () => ({
+  useOwnBot: () => ({
+    botId: null,
+    hasBot: false,
+    hasHostedBot: false,
+    isLoading: false,
+  }),
   useMentionCandidates: () => ({ data: [] }),
+  uploadAsset: vi.fn(),
+  getLinkMetaWithFallback: mocks.getLinkMeta,
 }));
 vi.mock('@tloncorp/ui', () => ({
   HEADER_HEIGHT: 48,
+  LoadingSpinner: 'LoadingSpinner',
   RawText: 'RawText',
   Text: 'Text',
   useGlobalSearch: () => ({ setIsOpen: mocks.noop }),
@@ -111,6 +127,7 @@ vi.mock('tamagui', () => ({
 vi.mock('../../contexts/attachment', async () => {
   const { useSyncExternalStore } = await import('react');
   return {
+    AttachmentProvider: ({ children }: React.PropsWithChildren) => children,
     useAttachmentContext: () => ({
       attachments: useSyncExternalStore(
         (listener) => {
@@ -530,43 +547,69 @@ test('keeps changes made and abandoned before the initial read completes', async
   });
 });
 
-test('completing an edit does not restore references while storage is clearing', async () => {
+test.each(['save', 'cancel'])(
+  '%s an edit restores the unrelated raw draft',
+  async (action) => {
+    mocks.hydrateEditPost.mockReturnValue({
+      story: [],
+      attachments: [reference],
+      isEmpty: false,
+    });
+    const storage = draftStorage();
+    let props: React.ComponentProps<typeof BareChatInput>;
+    const setEditingPost = (editingPost: Post | undefined) => {
+      renderer.update(<BareChatInput {...props} editingPost={editingPost} />);
+    };
+    await mount({ ...storage, setEditingPost });
+    props = renderer.root.findByType(BareChatInput).props as typeof props;
+    const raw = '  **first** **second**\n```';
+    act(() => input().props.onChangeText(raw));
+    await act(async () => setEditingPost(makeEditingPost()));
+    act(() => input().props.onChangeText('Changed post'));
+    await act(async () => {
+      if (action === 'save') await container().props.onPressEdit();
+      else container().props.cancelEditing();
+    });
+    expect(storage.clearDraft).not.toHaveBeenCalled();
+    expect(inputText()).toBe(raw);
+  }
+);
+
+test('deleting a URL while its preview loads leaves the composer empty', async () => {
+  mocks.watchLinks = true;
+  try {
+    let finish!: (data: { type: string; url: string }) => void;
+    mocks.getLinkMeta.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    await mount();
+    const url = 'https://example.com/page';
+    act(() => input().props.onChangeText(url));
+    expect(mocks.getLinkMeta).toHaveBeenCalledWith(url);
+    act(() => input().props.onChangeText(''));
+    await act(async () => finish({ type: 'page', url }));
+    expect(mocks.attachments).toEqual([]);
+    expect(container().props.disableSend).toBe(true);
+  } finally {
+    mocks.watchLinks = false;
+  }
+});
+
+test('an empty edit leaves the original post intact', async () => {
   mocks.hydrateEditPost.mockReturnValue({
     story: [],
-    attachments: [reference],
+    attachments: [],
     isEmpty: false,
   });
-  const storage = draftStorage();
-  let resolveClear!: () => Promise<void>;
-  const clearDraft = () =>
-    new Promise<void>((done) => {
-      resolveClear = async () => {
-        await storage.clearDraft();
-        done();
-      };
-    });
-  let props: React.ComponentProps<typeof BareChatInput>;
-  const setEditingPost = (editingPost: Post | undefined) => {
-    renderer.update(<BareChatInput {...props} editingPost={editingPost} />);
-  };
-  await mount({
-    ...storage,
-    clearDraft,
-    editingPost: makeEditingPost(),
-    setEditingPost,
-    sendPostFromDraft: async () => {},
-  });
-  props = renderer.root.findByType(BareChatInput).props as React.ComponentProps<
-    typeof BareChatInput
-  >;
-  await act(async () => {
-    container().props.onPressEdit();
-  });
-  await act(async () => {
-    await resolveClear();
-  });
-  expect(mocks.attachments).toEqual([]);
+  const sendPostFromDraft = vi.fn();
+  await mount({ editingPost: makeEditingPost(), sendPostFromDraft });
+  act(() => input().props.onChangeText('   '));
   expect(container().props.disableSend).toBe(true);
+  await act(async () => container().props.onPressEdit());
+  expect(sendPostFromDraft).not.toHaveBeenCalled();
 });
 
 test('ignores an initial draft read that completes after leaving the conversation', async () => {
