@@ -68,7 +68,7 @@ struct RowDrawItem {
     let content: RowNode.Content
     let clip: RowClip?
     /// Which of the row's scrollers this is drawn in, if any.
-    var scroller: Int? = nil
+    var scroller: Int?
 }
 
 /// What a box with `overflow: hidden` clips its children to: its inside, with
