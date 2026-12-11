@@ -155,17 +155,19 @@ the owner's Steward checks again.
 `create_notebook`, which needs `group` here, and `create_bucket` take only
 groups the owner hosts that this ship is in, and only roles those groups have.
 
-`delete_group` on the owner path runs only on the owner's own tap. `confirm`
+`delete_group` runs only on the owner's own tap, for a group the owner hosts
+(`account: "owner"`) and for one this ship hosts (no `account`). `confirm`
 is written by the model in the call it guards, so a turn steered by text the
 owner did not write (a channel post, a cited post, a fetched page) could fill
-it in, and with `account: "owner"` that would reach every group the owner
-hosts. The first call sends nothing to the owner's ship: it posts a card in
-the owner's DM naming the group, with **Keep** and **Delete** buttons, and
-tells the model the card is waiting. A tap is the owner's DM post carrying
+it in. The first call deletes nothing and sends nothing to the owner's ship:
+once the call itself is valid, it posts a card in the owner's DM naming the
+group, with **Keep** and **Delete** buttons, and tells the model the card is
+waiting. A ship with no owner, or that is its own owner, has no such DM, so
+`delete_group` is `rejected:` there and the group is deleted in the app. A tap is the owner's DM post carrying
 the app's `tlon-a2ui-selection` receipt for that card; the same words typed
 are not a tap, and neither is a receipt in a post the owner did not write.
 When one arrives the hand tells the model which group was tapped and what to
-call, and the second `delete_group` goes to the owner's ship only if the
+call, and the second `delete_group` goes ahead only if the
 newest card about that group has the owner's **Delete** as its last tap, made
 in the last ten minutes. Before that it reports `waiting:` and posts no second
 card; after **Keep** it reports `rejected:`. Nothing about a card is saved:

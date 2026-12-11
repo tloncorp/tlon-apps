@@ -1772,6 +1772,9 @@
       id
     'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
   ?~  effect.u.built  (finish-tool id (clip:ht body.u.built 24.000))
+  ::  Built first, so no card asks about a group this call could not delete.
+  =/  held  ?.(=(`[%s 'delete_group'] action) ~ (delete-held id u.parsed))
+  ?^  held  u.held
   =/  receipt  (~(got by tool-receipts) id)
   =.  tool-receipts  (~(put by tool-receipts) id receipt(body body.u.built))
   =?  cor  =(`[%s 'accept_dm'] action)
@@ -1800,10 +1803,7 @@
   =/  =command:v1:deputy  -.p.u.built
   =/  held=(unit [flag=[@p @tas] =standing:owner-confirm])
     ?.  ?=(%delete-group -.command)  ~
-    =/  posts  (mole |.((dm-recent:messenger u.owner.policy)))
-    :+  ~  flag.command
-    ?~  posts  %none
-    (review:owner-confirm u.posts our.bowl u.owner.policy flag.command now.bowl)
+    `[flag.command (delete-standing u.owner.policy flag.command)]
   ?:  &(?=(^ held) !=(%allowed standing.u.held))
     (owner-ask id u.owner.policy u.held)
   =/  receipt  (~(got by tool-receipts) id)
@@ -1813,6 +1813,30 @@
   :*  %pass  /tlon-owner/(scot %p u.owner.policy)/(scot %uv id)
       %agent  [our.bowl %steward]  %watch  /v1/deputy/(scot %uv id)
   ==
+::  +delete-standing: what .owner's DM with this ship says about deleting
+::  .flag
+::
+++  delete-standing
+  |=  [owner=@p flag=[@p @tas]]
+  ^-  standing:owner-confirm
+  =/  posts  (mole |.((dm-recent:messenger owner)))
+  ?~  posts  %none
+  (review:owner-confirm u.posts our.bowl owner flag now.bowl)
+::  +delete-held: the answer to a delete_group for a group this ship hosts
+::  that the owner has not allowed, or ~ when their tap allows it. The same
+::  card asks as for a group the owner hosts, and for the same reason.
+::
+++  delete-held
+  |=  [id=@uv args=json]
+  ^-  (unit _cor)
+  =/  nobody
+    'rejected: a group is deleted only on your owner\'s tap on a card in their DM with this ship, and this ship has no owner but itself, so there is nobody to ask. Nothing was deleted; the group can be deleted in the app.'
+  ?~  owner.policy  `(finish-tool id nobody)
+  ?:  =(our.bowl u.owner.policy)  `(finish-tool id nobody)
+  =/  flag  (flag:tlon-spec (required:tlon-spec args 'group' 256))
+  =/  held  (delete-standing u.owner.policy flag)
+  ?:  ?=(%allowed held)  ~
+  `(owner-ask id u.owner.policy flag held)
 ::  +owner-ask: answer a deletion the owner has not allowed, with a card in
 ::  their DM when none is asking
 ::

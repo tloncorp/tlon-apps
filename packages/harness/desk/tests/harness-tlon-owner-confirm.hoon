@@ -148,6 +148,11 @@
   !>  ?&  %+  find-sub:ht
             'tapped Delete for the group ~nec/trip. Call the tlon tool now with action "delete_group", account "owner", group "~nec/trip" and confirm "~nec/trip"'
           (note:oc posts ~zod key &)
+          ::  a group this ship hosts is deleted on its own account
+          ::
+          %+  find-sub:ht
+            'action "delete_group", no account, group "~zod/camp" and confirm "~zod/camp"'
+          (note:oc ~[(asked 1 key [~zod %camp])] ~zod key &)
           (find-sub:ht 'tapped Keep for the group ~nec/trip. Delete nothing' (note:oc posts ~zod key |))
           (find-sub:ht 'no longer known to you' (note:oc ~ ~zod key &))
           (find-sub:ht 'a newer card replaced. Delete nothing' (note:oc replaced ~zod key &))

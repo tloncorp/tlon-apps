@@ -1,5 +1,6 @@
-::  The owner's say on a group their bot asks their ship to delete: the
-::  card that asks, the owner's tap on it and whether a call may go ahead.
+::  The owner's say on a group their bot asks to delete, hosted by their
+::  ship or the bot's: the card that asks, the owner's tap on it and whether
+::  a call may go ahead.
 ::  Nothing is saved: the owner's DM holds the card and the tap, and these
 ::  arms read them from its posts. Pure; the Tlon hand owns the authority
 ::  checks and every effect.
@@ -185,10 +186,12 @@
     :~  '\0a[Delete card: the owner tapped Keep for the group '  name
         '. Delete nothing, and say in one line that it is kept.]'
     ==
+  ::  A group this ship hosts is deleted on its own account.
   %+  rap  3
   :~  '\0a[Delete card: the owner tapped Delete for the group '  name
-      '. Call the tlon tool now with action "delete_group", account "owner", group "'
-      name  '" and confirm "'  name
+      '. Call the tlon tool now with action "delete_group", '
+      ?:(=(our -.flag) 'no account, ' 'account "owner", ')
+      'group "'  name  '" and confirm "'  name
       '", and follow its result. Delete nothing else.]'
   ==
 --

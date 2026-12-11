@@ -424,6 +424,16 @@
 ::
 ++  ask-in
   |=  [posts=(list [at=@da who=@p text=@t blob=(unit @t)]) args=@t]
+  (ask-with `~nec *groups:v9:gv posts args)
+::  +ask-with: +ask on a ship that has .groups, whose DM with .owner holds
+::  .posts
+::
+++  ask-with
+  |=  $:  owner=(unit @p)
+          groups=groups:v9:gv
+          posts=(list [at=@da who=@p text=@t blob=(unit @t)])
+          args=@t
+      ==
   =/  m  (mare ,(list card))
   ^-  form:m
   =/  page=paged-writs:v7:cv
@@ -436,14 +446,14 @@
     =/  seal  -.w
     :+  at  %&
     [seal(id [who at], time at) essay(content ~[[%inline ~[text]]], author who, sent at, blob blob)]
-  ;<  *  bind:m  (boot `~nec | &)
+  ;<  *  bind:m  (boot owner | &)
   ;<  ~  bind:m
     %-  set-scry-gate
     |=  =path
     ?:  ?=([%gx @ %harness @ %tool-call *] path)
       `!>(`(unit tool-authority:ad)``[(call args) ~])
     ?:  ?=([%gx @ %chat @ %v4 %dm @ %writs %newest *] path)  `!>(page)
-    ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>(*groups:v9:gv)
+    ?:  ?=([%gx @ %groups @ %v2 %groups %noun ~] path)  `!>(groups)
     ((scries &) path)
   (do-poke %harness-tool !>(`tool-request:ad`['sid' 0 (call args)]))
 ::  +sent: .args asked of ~nec's ship, with Steward's watch acked
@@ -637,6 +647,78 @@
       ~[waiting]
       ~['rejected: your owner tapped Keep on the card about ~nec/trip. Nothing was deleted; do not ask again unless they ask you to.']
   ==
+::  A group this ship hosts, deleted on its own account.
+::
+++  delete-camp
+  '{"action":"delete_group","group":"~zod/camp","confirm":"~zod/camp"}'
+++  camp
+  ^-  groups:v9:gv
+  (~(put by *groups:v9:gv) [~zod %camp] *group:v9:gv)
+++  camp-card
+  ^-  [at=@da who=@p text=@t blob=(unit @t)]
+  :^  ~2026.10.1..00.00.02  ~zod  'Delete the group?'
+  `(blob:oc 'group-delete-0123456789ab' [~zod %camp] 'Camp')
+::  The pokes that delete a group on this ship.
+::
+++  deletions
+  |=  cards=(list card)
+  ^-  (list card)
+  %+  skim  cards
+  |=  =card
+  ?=([%pass [%tlon-tool @ ~] %agent [@ %groups] %poke *] card)
+::
+++  test-a-group-this-ship-hosts-is-not-deleted-on-the-models-confirm-alone
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  asked=(list card)  bind:m  (ask-with `~nec camp ~ delete-camp)
+  ;<  ~  bind:m  (ex-equal !>((deletions asked)) !>(`(list card)`~))
+  ;<  ~  bind:m  (ex-equal !>((lent (posted asked))) !>(1))
+  ;<  words=(list card)  bind:m
+    %:  ask-with  `~nec  camp
+      ~[camp-card [~2026.10.1..00.00.05 ~nec 'Delete the "Camp" group' ~]]
+      delete-camp
+    ==
+  ;<  ~  bind:m  (ex-equal !>((deletions words)) !>(`(list card)`~))
+  ;<  ~  bind:m  (ex-equal !>((posted words)) !>(`(list card)`~))
+  %+  ex-equal  !>((bodies words))
+  !>  ^-  (list @t)
+  :~  'waiting: a card in your DM with your owner already asks about ~zod/camp, and nothing is deleted until they tap Delete on it. Do not call delete_group again before you are told they did.'
+  ==
+::
+++  test-a-group-this-ship-hosts-is-deleted-once-the-owner-tapped-delete
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m
+    (ask-with `~nec camp ~[camp-card (trip-tap ~nec 'delete')] delete-camp)
+  ;<  ~  bind:m  (ex-equal !>((posted caz)) !>(`(list card)`~))
+  (ex-equal !>((lent (deletions caz))) !>(1))
+::
+++  test-no-card-asks-about-a-group-the-call-could-not-delete
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  wrong  '{"action":"delete_group","group":"~zod/camp","confirm":"~zod/other"}'
+  ;<  caz=(list card)  bind:m  (ask-with `~nec camp ~ wrong)
+  ;<  ~  bind:m  (ex-equal !>((posted caz)) !>(`(list card)`~))
+  (ex-equal !>((deletions caz)) !>(`(list card)`~))
+::
+++  test-a-ship-with-nobody-to-ask-deletes-no-group
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ownerless=(list card)  bind:m  (ask-with ~ camp ~ delete-camp)
+  ;<  own=(list card)  bind:m  (ask-with `~zod camp ~ delete-camp)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((zing (turn ~[ownerless own] deletions)))
+    !>(`(list card)`~)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((zing (turn ~[ownerless own] posted)))
+    !>(`(list card)`~)
+  =/  nobody
+    'rejected: a group is deleted only on your owner\'s tap on a card in their DM with this ship, and this ship has no owner but itself, so there is nobody to ask. Nothing was deleted; the group can be deleted in the app.'
+  (ex-equal !>((turn ~[ownerless own] bodies)) !>(`(list (list @t))`~[~[nobody] ~[nobody]]))
 ::
 ++  test-a-command-that-reached-the-owner-late-is-expired-not-uncertain
   %-  eval-mare
