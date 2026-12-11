@@ -32,7 +32,11 @@ import { ChatMessageDeliveryStatus } from './ChatMessageDeliveryStatus';
 import { ChatMessageHighlight } from './ChatMessageHighlight';
 import { ChatMessageReplySummary } from './ChatMessageReplySummary';
 import { ReactionsDisplay } from './ReactionsDisplay';
-import { useA2UIPostContext, useMessageAgent } from './useA2UIPostContext';
+import {
+  selectA2UIPostContent,
+  useA2UIPostContext,
+  useMessageAgent,
+} from './useA2UIPostContext';
 
 const logger = createDevLogger('chatMessage', false);
 
@@ -142,37 +146,42 @@ function InteractiveChatMessage({
       hasRenderableA2UIStoryFallback(postContent, canUseHostedBotControls),
     [canUseHostedBotControls, postContent]
   );
-  const content = useMemo(() => {
-    if (hasBrowserCard) return blobContent;
-    if (!canRenderA2UI || !hasRenderableA2UIContent) {
-      return postContent.filter((block) => block.type !== 'a2ui');
-    }
-    // `storyMode: fallback` declares the post story as the complete textual
-    // substitute for this surface. Preserve every blob-derived attachment,
-    // but omit that duplicate story when the trusted A2UI can render.
-    return hasRenderableStoryFallback ? blobContent : postContent;
-  }, [
-    blobContent,
-    canRenderA2UI,
-    hasRenderableStoryFallback,
-    hasRenderableA2UIContent,
-    hasBrowserCard,
-    postContent,
-  ]);
-  const lastEditContent = useMemo(() => {
-    if (hasBrowserCard) return blobContent;
-    if (!canRenderA2UI || !hasRenderableA2UIContent) {
-      return lastEditPostContent.filter((block) => block.type !== 'a2ui');
-    }
-    return hasRenderableStoryFallback ? blobContent : lastEditPostContent;
-  }, [
-    blobContent,
-    canRenderA2UI,
-    hasRenderableStoryFallback,
-    hasRenderableA2UIContent,
-    hasBrowserCard,
-    lastEditPostContent,
-  ]);
+  const content = useMemo(
+    () =>
+      selectA2UIPostContent(postContent, {
+        blobContent,
+        hasBrowserCard,
+        canRenderA2UI,
+        hasRenderableA2UIContent,
+        hasRenderableStoryFallback,
+      }),
+    [
+      blobContent,
+      canRenderA2UI,
+      hasRenderableStoryFallback,
+      hasRenderableA2UIContent,
+      hasBrowserCard,
+      postContent,
+    ]
+  );
+  const lastEditContent = useMemo(
+    () =>
+      selectA2UIPostContent(lastEditPostContent, {
+        blobContent,
+        hasBrowserCard,
+        canRenderA2UI,
+        hasRenderableA2UIContent,
+        hasRenderableStoryFallback,
+      }),
+    [
+      blobContent,
+      canRenderA2UI,
+      hasRenderableStoryFallback,
+      hasRenderableA2UIContent,
+      hasBrowserCard,
+      lastEditPostContent,
+    ]
+  );
   const contentIsOnlyA2UI =
     content.length > 0 && content.every((block) => block.type === 'a2ui');
 

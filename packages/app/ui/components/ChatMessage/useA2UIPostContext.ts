@@ -692,3 +692,34 @@ export function useA2UIPostContext({
     contentContext,
   };
 }
+
+/**
+ * The blocks a chat message shows: a browser card's blob content; its story
+ * without cards when they can't render here; or, when a trusted card can,
+ * its blob content in place of a story that only stood in for the card.
+ */
+export function selectA2UIPostContent(
+  blocks: PostContent,
+  {
+    blobContent,
+    hasBrowserCard,
+    canRenderA2UI,
+    hasRenderableA2UIContent,
+    hasRenderableStoryFallback,
+  }: {
+    blobContent: PostContent;
+    hasBrowserCard: boolean;
+    canRenderA2UI: boolean;
+    hasRenderableA2UIContent: boolean;
+    hasRenderableStoryFallback: boolean;
+  }
+): PostContent {
+  if (hasBrowserCard) return blobContent;
+  if (!canRenderA2UI || !hasRenderableA2UIContent) {
+    return blocks.filter((block) => block.type !== 'a2ui');
+  }
+  // `storyMode: fallback` declares the post story as the complete textual
+  // substitute for this surface. Preserve every blob-derived attachment,
+  // but omit that duplicate story when the trusted A2UI can render.
+  return hasRenderableStoryFallback ? blobContent : blocks;
+}
