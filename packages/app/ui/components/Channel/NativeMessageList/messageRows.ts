@@ -110,6 +110,15 @@ export type NativeMessageBlock =
       content?: NativeReferenceContent;
       skeleton?: NativeReferenceSkeleton;
     }
+  /**
+   * TableBlock: each row's cells (the header first) and each column's
+   * alignment; it scrolls sideways when wider than the message.
+   */
+  | {
+      type: 'table';
+      cells: NativeTextRun[][][];
+      align: ('left' | 'center' | 'right' | null)[];
+    }
   /** A wrapper with nothing in it, as a reference inside a reference leaves. */
   | { type: 'empty' }
   | { type: 'placeholder'; label: string };
@@ -587,6 +596,14 @@ function toNativeBlock(
       };
     case 'bigEmoji':
       return { type: 'bigEmoji', text: block.emoji };
+    case 'table':
+      return {
+        type: 'table',
+        cells: [block.header, ...block.rows].map((row) =>
+          row.cells.map((cell) => toRuns(cell.content, {}, resolveName))
+        ),
+        align: block.align,
+      };
     case 'code':
       return {
         type: 'code',

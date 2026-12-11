@@ -443,4 +443,30 @@ describe('buildNativeMessageRows', () => {
     ]);
     expect([...nativeRowContactIds([row])]).toEqual(['~zod', '~nec', '~bud']);
   });
+
+  it('turns a Markdown table into rows of cells with their alignment', () => {
+    const table = {
+      inline: [
+        '| Item | Due |',
+        { break: null },
+        '| :--- | ---: |',
+        { break: null },
+        '| **Ship** | Friday |',
+      ],
+    };
+    const [row] = buildNativeMessageRows([post('1', '~zod', DAY, [table])], {
+      resolveName,
+      currentUserId,
+    });
+    expect(row.blocks).toEqual([
+      {
+        type: 'table',
+        cells: [
+          [[{ text: 'Item' }], [{ text: 'Due' }]],
+          [[{ text: 'Ship', bold: true }], [{ text: 'Friday' }]],
+        ],
+        align: ['left', 'right'],
+      },
+    ]);
+  });
 });

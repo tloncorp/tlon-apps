@@ -485,6 +485,37 @@ const gallerySpecs: Spec[] = [
   { author: 1, minute: 3601, story: [galleryCite(galleryTextPost.id)] },
 ];
 
+// Tables arrive as Markdown in a paragraph.
+const markdownTable = (...lines: string[]) =>
+  text(...lines.flatMap((line, i) => (i ? [{ break: null }, line] : [line])));
+
+const tableSpecs: Spec[] = [
+  {
+    author: 0,
+    minute: 3800,
+    story: [
+      markdownTable(
+        '| Item | Owner | Due |',
+        '| :--- | :---: | ---: |',
+        '| Ship it | Dan | Friday |',
+        '| **Review** | Brian | Monday |'
+      ),
+    ],
+  },
+  {
+    author: 1,
+    minute: 3801,
+    story: [
+      markdownTable(
+        '| Area | What changed | Why it matters | Status |',
+        '| --- | --- | --- | --- |',
+        '| Lists | The conversation list is drawn natively from now on | Scrolling keeps its place | Done |',
+        '| Rows | Every message row is drawn in one pass | Fewer views per row | In review |'
+      ),
+    ],
+  },
+];
+
 const reaction = (contactId: string, value: string) => ({
   contactId,
   postId: '',
@@ -588,6 +619,7 @@ const screens: {
   { posts: [...groupSpecs, ...filler(3300)].map(makePost) },
   { posts: [...notebookSpecs, ...filler(3500)].map(makePost) },
   { posts: [...gallerySpecs, ...filler(3700)].map(makePost) },
+  { posts: [...tableSpecs, ...filler(3900)].map(makePost) },
 ];
 
 // What the references resolve to, for both renderers: develop's read React
