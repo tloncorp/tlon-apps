@@ -12,6 +12,7 @@ interface ProjectPinAction {
   id: 'pin' | 'unpin' | 'removeFromBar' | 'moveToFront' | 'setMainChat';
   title: string;
   icon: IconType;
+  systemImage: string;
   action: () => void;
 }
 
@@ -74,6 +75,7 @@ export function useProjectPinActions({
             id: 'setMainChat',
             title: 'Set as main chat',
             icon: 'Home',
+            systemImage: 'house',
             action: () => run(store.setMainChat(groupId, channelId)),
           },
         ]
@@ -90,6 +92,7 @@ export function useProjectPinActions({
                 id: 'removeFromBar',
                 title: 'Remove from main chat',
                 icon: 'Close',
+                systemImage: 'xmark',
                 action: () => run(store.setProjectPins(groupId, others)),
               },
             ]
@@ -100,6 +103,7 @@ export function useProjectPinActions({
           id: 'pin',
           title: 'Pin to main chat',
           icon: 'Pin',
+          systemImage: 'pin',
           action: () => run(store.pinChannelToProject(groupId, channelId)),
         },
         ...setMain,
@@ -109,6 +113,7 @@ export function useProjectPinActions({
       id: 'unpin',
       title: 'Unpin from main chat',
       icon: 'Pin',
+      systemImage: 'pin.slash',
       action: () => run(store.unpinChannelFromProject(groupId, channelId)),
     };
     return pinIndex === 0
@@ -118,6 +123,7 @@ export function useProjectPinActions({
             id: 'moveToFront',
             title: 'Move to front',
             icon: 'ChevronLeft',
+            systemImage: 'arrow.left.to.line',
             action: () => run(store.moveProjectPinToFront(groupId, channelId)),
           },
           unpin,
