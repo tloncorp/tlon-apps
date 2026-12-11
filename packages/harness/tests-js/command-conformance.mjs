@@ -69,7 +69,8 @@ try {
     [`/remember ${tag}-project Keep it modular.`, /Memory saved/], [`/memory ${tag}-project`, /project: Keep it modular\./],
     ['/remember ../other bad', /Memory names/], [`/forget ${tag}-project extra`, /Usage:/],
     [`/forget ${tag}-project`, /Memory forgotten/], [`/memory ${tag}-project`, /No matching shared memories/],
-    ['/model two names', /Usage:/], ['/unknown', /Unknown command/], ['/stop', /Stopped/],
+    ['/model two names', /Usage:/], ['/unknown', /Unknown command/],
+    ['/new extra', /^Usage: \/new$/], ['/new', /^New session started\.$/], ['/stop', /Stopped/],
   ]) {
     assert.equal((await prompt(sid, text)).stopReason, 'end_turn')
     assert.match((await snapshot(sid)).entries.at(-1).body, reply)

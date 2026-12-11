@@ -47,7 +47,7 @@
   |=  parsed=command
   ^-  ?
   ?+  name.parsed  |
-    ?(%compact %remember %forget %work %models)  &
+    ?(%compact %new %remember %forget %work %models)  &
     %model  !=('' arg.parsed)
     ?(%memory %zdr)  |(=('on' arg.parsed) =('off' arg.parsed))
   ==
@@ -72,6 +72,7 @@
       '/zdr [on|off] — show or set whether this conversation requires zero data retention routing (OpenRouter only)\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
+      '/new — start a new session: earlier messages stay in history but are no longer sent to the model\0a'
       '/memory [query|on|off] — inspect or control shared memory\0a'
       '/remember <name> <text> — save or replace a shared memory\0a'
       '/forget <name> — forget a memory (source history is retained)\0a'
@@ -139,9 +140,15 @@
     ?:  =('status' name.parsed)
       [~ ?:(=('' arg.parsed) (status-report view defaults tools owner source) 'Usage: /status')]
     ?:  =('compact' name.parsed)  [~ 'Usage: /compact']
+    ?:  =('new' name.parsed)  ?.(=('' arg.parsed) [~ 'Usage: /new'] new-session)
     =/  result  (run parsed view defaults source has-credential)
     [?~(config.result ~ ~[[%config-replaced u.config.result]]) body.result]
   --
+::  /new: the reset and its reply. The head records the reset ahead of the
+::  command's own input, so the new context begins with this exchange.
+++  new-session
+  ^-  [events=(list event:h) body=@t]
+  [~[[%context-reset ~]] 'New session started.']
 ++  model-label
   |=  config=config:h
   =/  name  ?:(=(basic-url:hp url.config) 'Tlon Default' (provider-for-url:hp url.config))
@@ -407,6 +414,7 @@
             ==
             ['context' 'Inspect context budgets and checkpoint usage' '']
             ['compact' 'Summarize older exchanges using the current provider' '']
+            ['new' 'Start a fresh session; settings and history are kept' '']
             ['memory' 'Inspect or control shared memory' '[query|on|off]']
             ['remember' 'Save or replace a shared memory' 'name text']
             ['forget' 'Forget a memory without erasing source history' 'name']

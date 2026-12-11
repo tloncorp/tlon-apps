@@ -529,14 +529,7 @@
   ?:  =('leave_group' action)
     [%pass wire %agent [our.bowl %groups] %poke %group-leave !>(flag)]
   ?>  =('create_channel' action)
-  =/  kind  (string:spec args 'kind' 'chat' 16)
-  ?>  ?=(?(%chat %diary %heap) kind)
-  =/  create=create-channel:v10:d
-    :*  kind  (slug:spec (required:spec args 'name' 64))  flag
-        (required:spec args 'title' 128)  (string:spec args 'description' '' 1.024)
-        ~  ~  ~
-    ==
   :*  %pass  wire  %agent  [our.bowl %channels]  %poke  %channel-action-2
-      !>(`a-channels:v10:d`[%create create])
+      !>(`a-channels:v10:d`[%create (channel:policy args flag)])
   ==
 --

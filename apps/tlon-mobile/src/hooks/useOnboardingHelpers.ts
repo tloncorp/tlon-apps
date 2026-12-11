@@ -145,7 +145,10 @@ export function useOnboardingHelpers() {
       }
 
       // Step 1: Attempt login and handle account issues
-      logger.log('attempting to log in', params);
+      logger.log('attempting to log in', {
+        email: params.email,
+        phoneNumber: params.phoneNumber,
+      });
       const maybeAccountIssue = await logInHostedUser(params);
 
       // clear native managed cookie since we set manually
@@ -214,7 +217,11 @@ export function useOnboardingHelpers() {
         navigation.navigate('GettingNodeReadyScreen', { waitType: 'Unknown' });
         return;
       }
-      logger.log('authenticated with node', shipInfo);
+      logger.log('authenticated with node', {
+        ship: shipInfo.ship,
+        shipUrl: shipInfo.shipUrl,
+        authType: shipInfo.authType,
+      });
 
       // make sure we show them the right splash if they're being revived
       const nextShipInfo = {

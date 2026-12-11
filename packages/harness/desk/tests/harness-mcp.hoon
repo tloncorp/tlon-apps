@@ -14,8 +14,8 @@
   =/  allowed=tool-call:h  ['a' 'call_mcp_tool' '{"server":"calendar","name":"any_tool"}']
   =/  denied  allowed(args '{"server":"notes","name":"any_tool"}')
   %-  expect
-  !>  ?&  (call-granted:ht allowed tools)  !(call-granted:ht denied tools)
-          !(call-granted:ht allowed ~[%mcp])  !(call-granted:ht allowed (rehearsal-tools:ht tools))
+  !>  ?&  (call-granted:effects allowed tools)  !(call-granted:effects denied tools)
+          !(call-granted:effects allowed ~[%mcp])  !(call-granted:effects allowed (rehearsal-tools:ht tools))
       ==
 ++  test-multiple-servers-advertise-one-schema-family
   (expect-eq !>((tool-defs:ht ~[[%mcp 'a']])) !>((tool-defs:ht ~[[%mcp 'a'] [%mcp 'b']])))
@@ -23,6 +23,34 @@
   =/  call=tool-call:h  ['a' 'call_mcp_tool' '{"server":"kernel-browser"}']
   =/  valid  call(args '{"server":"kernel-browser","name":"browser_session_create"}')
   (expect !>(&(?=(~ (mcp-payload:effects call)) ?=(^ (mcp-payload:effects valid)))))
+++  test-proxy-browser-checks-the-upstream-and-the-underlying-operation
+  =/  registry=(map mcp-server-id:h mcp-server:h)
+    (my ~[['~zod-mcp' ['Local' 'urbit://~zod/mcp-proxy' ~ &]]])
+  =/  b=bowl:gall  *bowl:gall
+  =/  fx  ~(. effects [b(our ~zod) registry])
+  =/  granted=(list tool-grant:h)  ~[[%mcp '~zod-mcp']]
+  =/  owner  [%browser granted]
+  =/  raw
+    |=  [name=@t args=@t]
+    ^-  tool-call:h
+    :+  'c'  'call_mcp_tool'
+    %-  en:json:html
+    (pairs:enjs:format ~[['server' %s '~zod-mcp'] ['name' %s name] ['arguments' %s args]])
+  =/  create  (raw 'browser_browser_session_create' '{}')
+  =/  share=tool-call:h  ['c' 'browser_share' '{}']
+  =/  handoff  (raw 'browser_browser_session_handoff' '{}')
+  =/  live  (raw 'mcp_call' '{"name":"browser_browser_session_live_view","arguments":{}}')
+  =/  list  (raw 'call' '{"name":"browser_browser_login","arguments":{"action":"list"}}')
+  =/  approve  (raw 'call' '{"name":"browser_browser_login","arguments":"{\\"action\\":\\"approve\\"}"}')
+  =/  other  (raw 'call' '{"name":"calendar_list"}')
+  %-  expect
+  !>  ?&  (call-granted:fx create owner)  !(call-granted:fx create granted)
+          (call-granted:fx share owner)  !(call-granted:fx share granted)
+          !(call-granted:fx handoff owner)  !(call-granted:fx live owner)
+          (call-granted:fx list owner)  !(call-granted:fx approve owner)
+          (call-granted:fx other granted)
+          !(mcp-granted:ht 'kernel-browser' owner)
+      ==
 ++  test-kernel-owner-handoffs-cannot-use-the-raw-mcp-mutation
   =/  tools=(list tool-grant:h)  ~[[%mcp 'kernel-browser']]
   =/  list-login=tool-call:h
@@ -34,17 +62,17 @@
   =/  raw-wallet=tool-call:h
     ['a' 'call_mcp_tool' '{"server":"kernel-browser","name":"wallet_connect","arguments":"{}"}']
   %-  expect
-  !>  ?&  (call-granted:ht list-login tools)
-          !(call-granted:ht raw-login tools)
-          !(call-granted:ht ['a' 'call_mcp_tool' '{"server":"kernel-browser","name":"browser_session_live_view"}'] tools)
-          (call-granted:ht ['a' 'browser_share' '{}'] tools)
-          !(call-granted:ht ['a' 'browser_share' '{}'] ~[[%mcp 'other']])
-          !(call-granted:ht raw-payment tools)
-          !(call-granted:ht raw-wallet tools)
-          (call-granted:ht ['a' 'browser_approve_login' '{}'] tools)
-          (call-granted:ht ['a' 'browser_request_payment' '{}'] tools)
-          (call-granted:ht ['a' 'browser_connect_wallet' '{}'] tools)
-          !(call-granted:ht ['a' 'browser_approve_login' '{}'] ~[[%mcp 'other']])
+  !>  ?&  (call-granted:effects list-login tools)
+          !(call-granted:effects raw-login tools)
+          !(call-granted:effects ['a' 'call_mcp_tool' '{"server":"kernel-browser","name":"browser_session_live_view"}'] tools)
+          (call-granted:effects ['a' 'browser_share' '{}'] tools)
+          !(call-granted:effects ['a' 'browser_share' '{}'] ~[[%mcp 'other']])
+          !(call-granted:effects raw-payment tools)
+          !(call-granted:effects raw-wallet tools)
+          (call-granted:effects ['a' 'browser_approve_login' '{}'] tools)
+          (call-granted:effects ['a' 'browser_request_payment' '{}'] tools)
+          (call-granted:effects ['a' 'browser_connect_wallet' '{}'] tools)
+          !(call-granted:effects ['a' 'browser_approve_login' '{}'] ~[[%mcp 'other']])
       ==
 ++  test-discovery-hides-enabled-but-ungranted-servers
   =/  servers=(map mcp-server-id:h mcp-server:h)

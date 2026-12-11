@@ -449,6 +449,14 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     priority: 6,
   },
   {
+    command: '/new',
+    title: 'New session',
+    subtitle: 'Start a fresh session; settings and history are kept',
+    icon: 'Add',
+    keywords: ['reset', 'fresh', 'session'],
+    priority: 6,
+  },
+  {
     command: '/memory',
     title: 'Shared memory',
     subtitle: 'Inspect or control shared memory',

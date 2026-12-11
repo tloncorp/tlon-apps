@@ -116,12 +116,11 @@ export function useInitialPostFill({
   }
   const isPending = !isComplete && filledScopeKey !== scopeKey;
 
-  // The wait starts over when the first read returns. A slow first read used
-  // to use the whole allowance up, so the top-up it led to was never waited
-  // for and landed above a conversation that was already showing.
+  // Start the top-up allowance when a page exists. Before then there is
+  // nothing to reveal, even if opening the database took several seconds.
   const isAwaitingFirstRead = postCount === null;
   useEffect(() => {
-    if (!isPending) {
+    if (!isPending || isAwaitingFirstRead) {
       return;
     }
     const timeout = setTimeout(

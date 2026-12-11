@@ -28,7 +28,7 @@ history. After a missing response, inspect saved state before retrying a write.
 ### Conversation commands
 
 Send commands as ordinary `session/prompt` text. Harness advertises `/help`,
-`/status`, `/model`, `/models`, `/context`, `/compact`, `/memory`, `/remember`, `/forget`, `/work`, and
+`/status`, `/model`, `/models`, `/context`, `/compact`, `/new`, `/memory`, `/remember`, `/forget`, `/work`, and
 `/stop` using ACP's `available_commands_update` on
 session creation, load, and resume. React, native `%send`, and all conversation
 hands use the same command interpreter; adapters do not implement command logic.
@@ -47,6 +47,7 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/zdr on` / `/zdr off` | Require zero data retention for this conversation, or stop requiring it. `/zdr on` is refused when the model the conversation would use next is not on OpenRouter; `/zdr off` is not. When the defaults or the conversation's source require it, `/zdr off` says that requests here still do. |
 | `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
 | `/compact` | Summarize older complete exchanges through the configured summary route; retain the recent turn and full transcript. |
+| `/new` | Start a new session in this conversation: later requests carry no earlier message or checkpoint. Settings, memory, schedules and the full transcript are kept. See [starting a new session](context-and-memory.md#starting-a-new-session). |
 | `/memory [query]` | Inspect or search the memories this conversation sees. |
 | `/memory off` / `/memory on` | Disable or enable shared memory for this conversation and its descendants. |
 | `/remember <name> <text>` | Save or correct a shared fact. |
@@ -114,7 +115,8 @@ unknown commands reply with help guidance. Paths such as `/tmp/file` and `//`
 escapes remain ordinary text. Each accepted command records its input and a
 `command-completed` audit event linked by input ID. Successful `/compact` instead
 records its acknowledgement in `checkpoint-completed`, following the frozen
-`lcm-planned` event. A hand's `/models <provider>` input records nothing and
+`lcm-planned` event. `/new` records a `context-reset` event before its input;
+the event has no transcript row. A hand's `/models <provider>` input records nothing and
 settles with no publication; when the catalog returns, its list or failure
 joins the hand's queue as a new input, recorded as the `/models` command and
 its `command-completed` reply once the conversation is idle. The

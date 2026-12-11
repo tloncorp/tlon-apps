@@ -213,6 +213,7 @@ describe('rankSlashCommands', () => {
         '/models',
         '/context',
         '/compact',
+        '/new',
         '/memory',
         '/remember',
         '/forget',

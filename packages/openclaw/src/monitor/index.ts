@@ -150,6 +150,11 @@ import {
   unpublishWorkspaceInstructionsRuntime,
 } from '../workspace-instructions.js';
 import {
+  type WorkspaceShipApi,
+  publishWorkspaceShipApi,
+  unpublishWorkspaceShipApi,
+} from '../workspace-pin-tool.js';
+import {
   canonicalizeNest,
   normalizeShip,
   parseChannelNest,
@@ -1008,6 +1013,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
   let stopSubagentPresence: (() => void) | undefined;
   let workspaceInstructions: WorkspaceInstructionsRuntime | null = null;
   let groupContext: GroupContextRuntime | null = null;
+  let workspaceShipApi: WorkspaceShipApi | null = null;
   let roleMentionResolver: RoleMentionResolver | null = null;
   try {
     const computingPresence = createComputingPresenceTracker({ runtime });
@@ -1086,6 +1092,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
       const groupContextSince = groupContextRuntime.beginSnapshot();
       channelGroupRefresh = fetchInitData(api!, runtime, {
         signal: opts.abortSignal,
+        botShip: botShipName,
       })
         .then((initData) => {
           for (const [nest, groupFlag] of initData.channelToGroup) {
@@ -1125,9 +1132,32 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
       log: (msg) => runtime.log?.(msg),
     });
     publishWorkspaceInstructionsRuntime(workspaceInstructions);
-    const groupContextRuntime = createGroupContextRuntime();
+    const groupContextRuntime = createGroupContextRuntime({
+      botShip: botShipName,
+    });
     groupContext = groupContextRuntime;
     publishGroupContextRuntime(groupContextRuntime);
+    workspaceShipApi = {
+      botShip: botShipName,
+      scryGroupsV3: (opts) => api!.scry('/groups/v3/groups.json', opts),
+      pokeGroupBlob: (flag, blob) =>
+        api!.poke({
+          app: 'groups',
+          mark: 'group-action-5',
+          json: {
+            group: {
+              flag,
+              'a-group': { blob },
+            },
+          },
+        }),
+      onBlobUpdated: (flag, blob) => {
+        const fact = { flag, 'r-group': { blob } };
+        workspaceInstructions?.handleGroupsResponse(fact);
+        groupContextRuntime.handleGroupsBlobEvent(fact);
+      },
+    };
+    publishWorkspaceShipApi(workspaceShipApi);
     roleMentionResolver = createRoleMentionResolver({
       channelToGroup,
       refreshChannelGroups,
@@ -4405,6 +4435,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
       const groupContextSince = groupContextRuntime.beginSnapshot();
       const initData = await fetchInitData(api, runtime, {
         signal: opts.abortSignal,
+        botShip: botShipName,
       });
       // A rejoin whose join fact was missed shows up only here.
       for (const nest of joinedChannels.applySync(
@@ -6809,6 +6840,7 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
               });
               if (roleFact) {
                 applyGroupsUiRoleFact(roleFact, groupsUiChannelDeps.groupRoles);
+                groupContextRuntime.handleGroupsUiRoleFact(roleFact);
               }
             } catch (error: any) {
               runtime.error?.(
@@ -6847,8 +6879,10 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
         await api.subscribe({
           app: 'groups',
           path: '/v3/groups',
-          event: (event: unknown) =>
-            workspaceInstructions?.handleGroupsResponse(event),
+          event: (event: unknown) => {
+            workspaceInstructions?.handleGroupsResponse(event);
+            groupContextRuntime.handleGroupsBlobEvent(event);
+          },
           err: (error) => {
             capturePluginError('groups_v3_subscription', error);
             runtime.error?.(
@@ -7381,6 +7415,9 @@ async function monitorTlonProviderScoped(opts: MonitorTlonOpts): Promise<void> {
     }
     if (groupContext) {
       unpublishGroupContextRuntime(groupContext);
+    }
+    if (workspaceShipApi) {
+      unpublishWorkspaceShipApi(workspaceShipApi);
     }
     if (roleMentionResolver) {
       unpublishRoleMentionResolver(account.accountId, roleMentionResolver);

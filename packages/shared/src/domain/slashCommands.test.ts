@@ -211,6 +211,7 @@ describe('static command lists', () => {
         '/models',
         '/context',
         '/compact',
+        '/new',
         '/memory',
         '/remember',
         '/forget',
@@ -226,7 +227,6 @@ describe('static command lists', () => {
       ].sort()
     );
     expect(tokens).not.toContain('/owner-listen');
-    expect(tokens).not.toContain('/new');
   });
 
   test.each(['openclaw', 'hermes', 'harness'] as const)(

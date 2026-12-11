@@ -12,13 +12,9 @@ async function openPanel(page: Page) {
   await expect(page.getByTestId('ProjectPanelInfo')).toBeVisible();
 }
 
-// The panel has no close button; a tap on the dimmed screen beside it closes
-// it, as a swipe does on a phone.
+// The channels page is a screen of its own, so Back leaves it.
 async function closePanel(page: Page) {
-  await page
-    .getByTestId('ProjectPanelScrim')
-    .last()
-    .click({ position: { x: 16, y: 400 } });
+  await helpers.navigateBack(page);
   await expect(page.getByTestId('ProjectPanelInfo')).not.toBeVisible();
 }
 
@@ -149,7 +145,7 @@ test('wide web lists workspace channels in the sidebar and preserves drafts acro
   await composer.fill('');
 });
 
-test('a workspace opens on its main chat, with its channels in a panel and pins', async ({
+test('a workspace opens on its main chat, with its channels on a page and pins', async ({
   zodPage: page,
 }) => {
   test.setTimeout(120_000);
@@ -164,7 +160,7 @@ test('a workspace opens on its main chat, with its channels in a panel and pins'
 
   await expect(page.getByTestId('ProjectEmptyChat')).toBeVisible();
 
-  // A channel made from the panel opens over the main chat.
+  // A channel made from the channels page opens over the main chat.
   await openPanel(page);
   await expect(page.getByTestId('ProjectPanelChannel-Main chat')).toBeVisible();
   await page.getByTestId('ProjectPanelAddChannel').click();
@@ -196,15 +192,17 @@ test('a workspace opens on its main chat, with its channels in a panel and pins'
     )
     .toBe(true);
 
-  // So does one picked from the panel.
+  // One picked from the channels page opens over it, and Back returns there.
   await openPanel(page);
   await page.getByTestId('ProjectPanelChannel-Flooring').click();
   await expect(headerTitle(page, 'Flooring')).toBeVisible();
   await helpers.navigateBack(page);
+  await expect(page.getByTestId('ProjectPanelInfo')).toBeVisible();
+  await closePanel(page);
   await expect(headerTitle(page, 'Untitled workspace')).toBeVisible();
 
-  // A panel row's menu, which is a hold on a phone, pins it under the main
-  // chat's header.
+  // A row's menu, which is a hold on a phone, pins it under the main chat's
+  // header.
   await openPanel(page);
   await page
     .getByTestId('ProjectPanelChannel-Flooring')
