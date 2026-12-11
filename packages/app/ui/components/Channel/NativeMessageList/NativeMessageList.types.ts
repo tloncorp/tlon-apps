@@ -51,6 +51,11 @@ export type NativeMessageListProps = {
    * view's opened offset), so the list rises as far as the composer does.
    */
   keyboardOpenedOffset?: number;
+  /**
+   * Rows shown highlighted, as ChatMessageHighlight shows a message: each from
+   * when its key first appears here.
+   */
+  highlightKeys?: string[];
   onStartReached?: () => void;
   onEndReached?: () => void;
   onVisibleRowsChange?: (rows: NativeMessageListVisibleRows) => void;

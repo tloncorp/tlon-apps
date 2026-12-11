@@ -54,6 +54,8 @@ export type NativePostListProps = {
   contentInsets: ConversationContentInsets;
   /** The composer's opened keyboard offset (useConversationBottomInset). */
   keyboardOpenedOffset?: number;
+  /** Posts shown highlighted (Scroller's selected rows). */
+  highlightPostIds?: string[];
   postActionIds: ChannelAction.Id[];
   canWrite: boolean;
   a2uiActionCompletions?: ReadonlyMap<string, A2UIActionCompletion>;
@@ -93,6 +95,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       showReplies = true,
       contentInsets,
       keyboardOpenedOffset,
+      highlightPostIds,
       postActionIds,
       canWrite,
       a2uiActionCompletions,
@@ -332,6 +335,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           topInset={contentInsets.top}
           bottomInset={contentInsets.bottom}
           keyboardOpenedOffset={keyboardOpenedOffset}
+          highlightKeys={highlightPostIds}
           footer={footer}
           onStartReached={onStartReached}
           onEndReached={onEndReached}

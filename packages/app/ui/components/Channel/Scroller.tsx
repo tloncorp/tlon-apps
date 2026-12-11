@@ -356,6 +356,16 @@ const Scroller = forwardRef(
       !itemsBeforePost?.size;
     const canWrite = useCanWrite(channel, currentUserId);
     const nativeKeyboardOpenedOffset = useConversationBottomInset();
+    // The posts a row shows selected, as renderItem below decides it.
+    const nativeHighlightPostIds = useMemo(
+      () =>
+        [
+          anchor?.type === 'selected' ? anchor.postId : null,
+          highlightPostId,
+          contextLensSelectedPostId,
+        ].filter((id): id is string => id != null),
+      [anchor, highlightPostId, contextLensSelectedPostId]
+    );
     const nativePostActionIds = useMemo(
       () => ChannelAction.channelActionIdsFor({ channel, canWrite }),
       [canWrite, channel]
@@ -794,6 +804,7 @@ const Scroller = forwardRef(
             showReplies={showReplies}
             contentInsets={contentInsets}
             keyboardOpenedOffset={nativeKeyboardOpenedOffset}
+            highlightPostIds={nativeHighlightPostIds}
             postActionIds={nativePostActionIds}
             canWrite={canWrite}
             a2uiActionCompletions={nativeActionCompletions}
