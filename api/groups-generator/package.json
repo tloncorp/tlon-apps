@@ -1,0 +1,13 @@
+{
+  "name": "tlon-groups-openapi",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node generate.mjs"
+  },
+  "dependencies": {
+    "@apidevtools/swagger-parser": "13.1.0",
+    "ts-json-schema-generator": "2.10.0",
+    "typescript": "6.0.3"
+  }
+}

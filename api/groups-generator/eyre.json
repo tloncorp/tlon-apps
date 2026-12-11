@@ -1,0 +1,284 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Tlon Groups HTTP API",
+    "description": "Ship-side JSON HTTP contract for the Groups JavaScript client, group UI pin operations, and current group queries. Relative paths resolve against the ship origin. Authenticate with its Eyre session cookie (urbauth- followed by the ship name including ~). Pokes and watches share an Eyre channel. The group creation thread has a synchronous HTTP result."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "shipSession": []
+    }
+  ],
+  "paths": {
+    "/~/channel/{channelId}": {
+      "parameters": [
+        {
+          "name": "channelId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "channelId"
+        }
+      ],
+      "put": {
+        "operationId": "sendGroupsChannelActions",
+        "summary": "Send Groups pokes, subscriptions or channel controls",
+        "description": "Use a fresh channel ID and increasing action IDs. ship is the connected ship without its leading tilde. Read the SSE stream on the same channel for the poke acknowledgement or subscription facts.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GroupsChannelAction"
+                }
+              },
+              "examples": {
+                "updateGroupPrivacy": {
+                  "value": [
+                    {
+                      "id": 1,
+                      "action": "poke",
+                      "ship": "zod",
+                      "app": "groups",
+                      "mark": "group-action-5",
+                      "json": {
+                        "group": {
+                          "flag": "~zod/example",
+                          "a-group": {
+                            "entry": {
+                              "privacy": "private"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "watchGroupChanges": {
+                  "value": [
+                    {
+                      "id": 2,
+                      "action": "subscribe",
+                      "ship": "zod",
+                      "app": "groups",
+                      "path": "/v3/groups"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Eyre accepted the channel request."
+          },
+          "default": {
+            "description": "Channel request failed."
+          }
+        }
+      },
+      "get": {
+        "operationId": "readGroupsChannelEvents",
+        "summary": "Stream acknowledgements and subscription facts",
+        "description": "The SSE data field contains a JSON object. Match its id to the originating poke or subscription. A successful PUT alone does not confirm a successful poke.",
+        "responses": {
+          "200": {
+            "description": "Eyre event stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-event-data-schema": {
+                  "$ref": "#/components/schemas/GroupsChannelEvent"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "closeGroupsChannel",
+        "summary": "Close the Eyre channel",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "action": {
+                      "const": "delete"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Eyre accepted the channel request."
+          },
+          "default": {
+            "description": "Channel request failed."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "shipSession": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Cookie",
+        "description": "Send the complete Eyre session cookie for the target ship. Browsers use their existing same-origin session."
+      }
+    },
+    "schemas": {
+      "GroupsChannelEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "response": {
+                "const": "poke"
+              },
+              "ok": {
+                "const": "ok"
+              }
+            },
+            "required": [
+              "id",
+              "response",
+              "ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "response": {
+                "const": "poke"
+              },
+              "err": {}
+            },
+            "required": [
+              "id",
+              "response",
+              "err"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "response": {
+                "const": "subscribe"
+              },
+              "ok": {
+                "const": "ok"
+              }
+            },
+            "required": [
+              "id",
+              "response",
+              "ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "response": {
+                "const": "subscribe"
+              },
+              "err": {}
+            },
+            "required": [
+              "id",
+              "response",
+              "err"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "response": {
+                "const": "quit"
+              }
+            },
+            "required": [
+              "id",
+              "response"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "response",
+              "json"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "response": {
+                "const": "diff"
+              },
+              "mark": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
