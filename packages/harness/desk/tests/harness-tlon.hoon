@@ -967,8 +967,9 @@
   ?~  found  (expect !>(|))
   (expect !>(!owner-only.u.found))
 ::  A channel message heard without a mention, by the owner rule or in a
-::  channel whose rule is %all, is marked in its event id; a mention, a reply
-::  under the bot's post and a DM keep theirs.
+::  channel whose rule is %all, is marked in its event id, and one the owner
+::  rule alone let in is marked as owner-listen; a mention, a reply under the
+::  bot's post and a DM keep theirs.
 ::
 ++  test-a-channel-message-heard-without-a-mention-is-marked-unaddressed
   =/  policy  policy
@@ -985,12 +986,19 @@
   =/  mentioned  (event (heard policy ~2026.9.4 (said ~zod ~zod &)))
   =/  all  (event (heard everyone ~2026.9.4 (said ~nec ~nec |)))
   =/  all-mentioned  (event (heard everyone ~2026.9.4 (said ~nec ~nec &)))
+  =/  owner-all  (event (heard everyone ~2026.9.4 (said ~nec ~zod |)))
+  =/  owner-all-mentioned  (event (heard everyone ~2026.9.4 (said ~nec ~zod &)))
   =/  replied  (event (heard policy ~2026.9.4 under-bot))
   =/  direct  (event (heard policy ~2026.9.4 (dm ~zod)))
   %-  expect
-  !>  ?&  =((cat 3 'unaddressed/' mentioned) owner)
+  !>  ?&  =((cat 3 'unaddressed/owner/' mentioned) owner)
           =((cat 3 'unaddressed/' all-mentioned) all)
           (unaddressed:hd owner)  (unaddressed:hd all)
+          =((cat 3 'unaddressed/' owner-all-mentioned) owner-all)
+          (owner-listened:hd owner)  !(owner-listened:hd all)
+          !(owner-listened:hd owner-all)
+          =(mentioned (message-event:hd owner))
+          =(all-mentioned (message-event:hd all))
           !(unaddressed:hd mentioned)  !(unaddressed:hd all-mentioned)
           !=('' replied)  !(unaddressed:hd replied)
           !=('' direct)  !(unaddressed:hd direct)

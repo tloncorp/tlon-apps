@@ -124,6 +124,8 @@ To show these records in the owner's native Tlon Context Lens:
 4. Enable Tlon replies and send a new message. Accepted records make the native
    Lens available; reply attachments point to the run using its Lens ID and bot
    ship, without embedding context. Owner-DM work controls share the same blob.
+   A run for an owner's channel message heard only because of owner-listen is
+   reported with run kind `owner_listen` and trigger `owner-listen`.
 
 Sync is off by default for self-hosted installs (enabled by `just setup` or
 `harness/tlon/lens/configure`) and is enabled automatically for the current
@@ -1709,7 +1711,8 @@ approval commands above, with these differences.
   publication, its run report and Context Lens show status `no_reply`, and
   the owner inbox shows it finished.
   The message's event id starts with `unaddressed/`, a reaction's with
-  `unaddressed/reaction/`. A failure on such a
+  `unaddressed/reaction/`, and an owner's message heard only because of
+  owner-listen with `unaddressed/owner/`. A failure on such a
   message is not posted either, whatever the error: the run fails with no
   publication. The owner still sees the failure in Context Lens, which can
   retry it, in the run report, which keeps status `error` and its text with

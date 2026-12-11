@@ -239,7 +239,7 @@ try {
   await post(owner, [`${marker}-quiet1 a remark for someone else`])
   let quiet
   await until('quiet1 was admitted as heard without a mention', async () => (quiet = await admitted('quiet1')))
-  assert.ok(quiet.source.event.startsWith('unaddressed/'), `quiet1 event id: ${quiet.source.event}`)
+  assert.ok(quiet.source.event.startsWith('unaddressed/owner/'), `quiet1 event id: ${quiet.source.event}`)
   await until('quiet1: its run completed', async () => (await client.call('harness/hand', { status: { binding: quiet.source.binding } }))
     .observations.some((o) => o.inputId === quiet.id && o.phase === 'completed'))
   await assert.rejects(client.call('harness/hand', { effect: { hand: 'tlon', effect: quiet.id } }), /Unknown effect/)
@@ -272,7 +272,7 @@ try {
     await post(owner, [`${marker}-${step} a remark for someone else`])
     let note
     await until(`${step} was admitted as heard without a mention`, async () => (note = await admitted(step)))
-    assert.ok(note.source.event.startsWith('unaddressed/'), `${step} event id: ${note.source.event}`)
+    assert.ok(note.source.event.startsWith('unaddressed/owner/'), `${step} event id: ${note.source.event}`)
     await until(`${step}: the status sentence shows while the turn's next request is held`, async () => (await computing())?.display.text === said.get(step))
     release()
     const phase = end === 'quiet' ? 'completed' : 'failed'
@@ -295,7 +295,7 @@ try {
   await post(owner, [`${marker}-broken1 a remark for someone else`])
   let broken
   await until('broken1 was admitted as heard without a mention', async () => (broken = await admitted('broken1')))
-  assert.ok(broken.source.event.startsWith('unaddressed/'), `broken1 event id: ${broken.source.event}`)
+  assert.ok(broken.source.event.startsWith('unaddressed/owner/'), `broken1 event id: ${broken.source.event}`)
   await until('broken1: its run failed', async () => (await client.call('harness/hand', { status: { binding: broken.source.binding } }))
     .observations.some((o) => o.inputId === broken.id && o.phase === 'failed'))
   await assert.rejects(client.call('harness/hand', { effect: { hand: 'tlon', effect: broken.id } }), /Unknown effect/)
