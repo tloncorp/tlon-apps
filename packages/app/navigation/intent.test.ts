@@ -13,8 +13,8 @@ type NavigatorMode = 'mobile' | 'desktop';
 function getRouteFromPath(path: string, mode: NavigatorMode) {
   const navState =
     mode === 'mobile'
-      ? getStateFromPath(path, getMobileLinkingConfig('').config!)
-      : getStateFromPath(path, getDesktopLinkingConfig('').config!);
+      ? getStateFromPath(path, getMobileLinkingConfig().config!)
+      : getStateFromPath(path, getDesktopLinkingConfig().config!);
   if (navState == null) {
     throw new Error('No nav state');
   }

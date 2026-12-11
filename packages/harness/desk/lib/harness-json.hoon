@@ -234,6 +234,10 @@
     :~  ['type' %s 'halted']
         ['reason' %s reason.event]
     ==
+      %context-reset
+    %-  pairs:enjs:format
+    :~  ['type' %s 'context-reset']
+    ==
   ==
 ::
 ++  input-event-json
