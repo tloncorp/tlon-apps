@@ -940,12 +940,16 @@ async function resolveAgent(explicit?: string): Promise<{
   // The ship trusts the owner's bot in %steward, so it names the bot without
   // a Hosting session, whoever runs it. Hosting stays the source for desks
   // without steward bots.
-  const trustedBot = logic.ownBotFromTrusted(
-    trustedBots,
-    api.getCurrentUserId()
-  );
+  const currentUserId = api.getCurrentUserId();
+  const trustedBot = logic.ownBotFromTrusted(trustedBots, currentUserId);
   if (trustedBot) {
-    return { agentShipId: trustedBot, hostedShipId: hostedShipId || null };
+    // Only Hosting's own bot moon can be cordoned and joined through Hosting;
+    // a bot run elsewhere takes the invite like any other member.
+    const isHostingBot = trustedBot === api.getBotUserIdForUser(currentUserId);
+    return {
+      agentShipId: trustedBot,
+      hostedShipId: isHostingBot ? hostedShipId || null : null,
+    };
   }
   if (!enabled || !hostedShipId) {
     return { agentShipId: null, hostedShipId: null };
@@ -1139,6 +1143,7 @@ function agentHasAdmin(group: db.Group, agentShipId: string) {
 }
 
 export const agentGroupOnboardingTesting = {
+  resolveAgent,
   buildIntroRequest,
   addCordonThenJoin,
   ensureIntroRequest,
