@@ -84,15 +84,18 @@ function has_pier
 }
 
 # Start ~$1 from its pier, which the image boots from its pill if it does not
-# exist, with HTTP on port $2 and the extra urbit options $3. A stopped
-# container of the ship is replaced.
+# exist, with HTTP on port $2 and the extra urbit options $3. With $4 set to
+# default, a new pier boots from the pill urbit fetches instead, which carries
+# %landscape and so the %docket the web client needs. A stopped container of
+# the ship is replaced.
 function start_ship
 {
   $runtime rm -f "$net-$1" > /dev/null 2>&1
   $runtime run -d --name "$net-$1" --network "container:$net" \
     --label "fakeship.net=$net" --label "fakeship.repo=$repo" \
     -v "$volume:/piers" -v "$repo:/repo:ro" \
-    -e HTTP_PORT="$2" -e URBIT_ARGS="--loom 33${3:+ $3}" $image "$1" > /dev/null
+    -e HTTP_PORT="$2" -e URBIT_ARGS="--loom 33${3:+ $3}" \
+    ${4:+-e URBIT_PILL=} $image "$1" > /dev/null
 }
 
 # Wait for the HTTP server of ~$1 on port $2. Fail if the ship stops first.

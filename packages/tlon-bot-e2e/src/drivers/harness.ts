@@ -250,15 +250,23 @@ export const harnessDriver: BotDriver = {
     };
   },
 
-  // A channel's own rule, mentions included, is what stops Harness hearing
-  // the owner there without a mention.
   async requireOwnerMention(ctx, channelId) {
-    const previous = await setChannelRule(ctx, channelId, {
-      response: 'mentions',
-      everyone: false,
+    let previous: boolean | undefined;
+    await updateTlonPolicy(ctx, ({ ownerListenChannels }) => {
+      previous = ownerListenChannels[channelId];
+      return {
+        ownerListenChannels: { ...ownerListenChannels, [channelId]: false },
+      };
     });
+    const restore = previous;
+    // Rereads the policy so only this channel's choice changes back.
     return async () => {
-      await setChannelRule(ctx, channelId, previous ?? null);
+      await updateTlonPolicy(ctx, ({ ownerListenChannels }) => {
+        const choices = { ...ownerListenChannels };
+        if (restore === undefined) delete choices[channelId];
+        else choices[channelId] = restore;
+        return { ownerListenChannels: choices };
+      });
     };
   },
 
@@ -412,31 +420,6 @@ async function updateTlonPolicy(
   });
 }
 
-// Sets one channel's own rule, or removes it with null, and returns the rule
-// it replaced.
-async function setChannelRule(
-  ctx: RuntimeContext,
-  channelId: string,
-  rule: ChannelRule | null
-): Promise<ChannelRule | undefined> {
-  return withHarnessAcp(ctx, async (call) => {
-    const { policy, revision } = (await call(
-      'harness/tlon'
-    )) as HarnessTlonStatus;
-    const previous = policy.channels.find(
-      (entry) => entry.channel === channelId
-    );
-    await call('harness/tlon/channel/configure', {
-      channel: channelId,
-      rule,
-      expectedRevision: revision,
-    });
-    return previous
-      ? { response: previous.response, everyone: previous.everyone }
-      : undefined;
-  });
-}
-
 interface HarnessPolicy {
   enabled: boolean;
   owner: string | null;
@@ -444,6 +427,10 @@ interface HarnessPolicy {
   allowed: string[];
   channels: HarnessChannelRule[];
   trusted: unknown[];
+  ownerListen: boolean;
+  // The owner's choice of owner-listen per nest; a nest left out hears the
+  // owner where the bot or the owner hosts it.
+  ownerListenChannels: Record<string, boolean>;
 }
 
 // desk/lib/harness-tlon-policy.hoon (json-channels): channel is a nest.
@@ -476,6 +463,8 @@ function expectedPolicy(ctx: RuntimeContext): HarnessPolicy {
     allowed: [],
     channels: [],
     trusted: [],
+    ownerListen: true,
+    ownerListenChannels: {},
   };
 }
 

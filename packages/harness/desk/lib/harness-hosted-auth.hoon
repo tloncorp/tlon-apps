@@ -156,10 +156,12 @@
       ==
   ^-  result
   =/  login  (~(got by flows.db.out) id)
-  =.  login  login(serial +(serial.login), pending &, deadline (add now ~s30))
+  =/  timeout  ?:(=(codex-release-url:auth url) ~s3 ~s30)
+  =.  login  login(serial +(serial.login), pending &, deadline (add now timeout))
+  =/  route  ?:(&((device-catalog:auth url) !=(device-models:auth url)) %hosted-auth-catalog %hosted-auth)
   =/  http=request:http  [method url headers ?~(body ~ `(as-octs:mimes:html u.body))]
   =/  cards=(list card)
-    :~  [%pass /hosted-auth/[id]/(scot %ud serial.login) %arvo %i %request http [0 0]]
+    :~  [%pass /[route]/[id]/(scot %ud serial.login) %arvo %i %request http [0 0]]
         [%pass /hosted-auth-timeout/[id]/(scot %ud serial.login) %arvo %b %wait deadline.login]
     ==
   out(flows.db (~(put by flows.db.out) id login), cards (weld cards.out cards))
@@ -384,6 +386,7 @@
           keys=(map @t @t)
           id=@t
           serial=@ud
+          discovered=?
           response=client-response:iris
           now=@da
       ==
@@ -404,6 +407,8 @@
   ?:  ?=(%cancel -.response)  (fail out id 'Provider request interrupted. Start a new login.')
   =.  out  out(flows.db (~(put by flows.db.out) id login(pending |)))
   =/  status  status-code.response-header.response
+  ?:  &(discovered !=(200 status) =(%verify phase.login) =('openai' provider.login))
+    (verify out id now device-models:auth)
   ?:  ?&  =('openai' provider.login)
           =(%poll phase.login)
           |(=(403 status) =(404 status))

@@ -352,6 +352,17 @@
     (ex-equal !>((lien header-list.request.sent |=([k=@t v=@t] =([k v] ['authorization' 'Bearer ACCESS'])))) !>(&))
   (ex-equal !>((lien header-list.request.sent |=([k=@t v=@t] =([k v] ['chatgpt-account-id' 'ACCOUNT'])))) !>(&))
 ::
+++  test-acp-cancelled-lookup-uses-the-bundled-catalog
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  [lookup=wire at=@da]  bind:m  start-acp-codex-lookup
+  ;<  next=(list card)  bind:m  (do-iris lookup [%cancel ~])
+  =/  rest=card  [%pass lookup %arvo %b %rest at]
+  ;<  ~  bind:m  (ex-equal !>((lien next |=(c=card =(c rest)))) !>(&))
+  =/  sent  (model-requests next)
+  (ex-equal !>((turn sent |=(r=http-card:renew url.request.r))) !>(~[device-models:auth]))
+::
 ++  test-acp-catalog-proceeds-when-the-release-lookup-times-out
   %-  eval-mare
   =/  m  (mare ,~)

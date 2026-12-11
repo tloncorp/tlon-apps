@@ -28,7 +28,7 @@
 lux_tests="tlon-notes-conformance tlon-completion-conformance tlon-hooks-publishing-conformance"
 # Scripts that need ~nec: one on ~nec alone, and those with ~zod as the bot and ~lux
 # and ~nec in the same channel, as owner, guest or a ship that asks for access.
-three_tests="tlon-shared-channel-conformance tlon-owner-channel-conformance tlon-deferred-queue-conformance tlon-approval-commands-dm-conformance tlon-approval-commands-channel-conformance tlon-approval-commands-revoke-conformance tlon-approval-commands-group-conformance"
+three_tests="tlon-shared-channel-conformance tlon-owner-channel-conformance tlon-deferred-queue-conformance tlon-approval-commands-dm-conformance tlon-approval-commands-channel-conformance tlon-approval-commands-revoke-conformance tlon-approval-commands-group-conformance tlon-owner-listen-command-conformance"
 nec_tests="tlon-permissions-conformance $three_tests"
 
 # A group's test files, in the order the full run takes them: the offline tests, the
@@ -702,6 +702,10 @@ function run_script
   elif [ "$1" == "tlon-tools-conformance" ]
   then
     # It waits on three once-a-minute schedules in turn.
+    timeout 480 node "$2"
+  elif [ "$1" == "tlon-owner-channel-conformance" ]
+  then
+    # It settles the channel after each owner-listen and rule change in turn.
     timeout 480 node "$2"
   else
     timeout 300 node "$2"

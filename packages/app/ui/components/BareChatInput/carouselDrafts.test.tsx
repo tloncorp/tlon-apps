@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@tloncorp/api', () => ({
   findBareChannelPaths: () => [],
+  getCurrentUserId: () => '~zod',
 }));
 vi.mock('@tloncorp/api/urbit', () => ({ getChannelType: () => 'notebook' }));
 vi.mock('@tloncorp/shared', async () => ({
@@ -75,6 +76,12 @@ vi.mock('@tloncorp/shared/db', () => ({
 }));
 vi.mock('@tloncorp/shared/logic', () => ({}));
 vi.mock('@tloncorp/shared/store', () => ({
+  useOwnBot: () => ({
+    botId: null,
+    hasBot: false,
+    hasHostedBot: false,
+    isLoading: false,
+  }),
   useMentionCandidates: () => ({ data: [] }),
   usePostDraftCallbacks: ({ draftKey }: { draftKey: string }) =>
     React.useMemo(

@@ -66,6 +66,7 @@ export const useChannelContext = ({
     setEditingPost,
     editingPost,
     channel: channelQuery.data ?? null,
+    channelReadSucceeded: channelQuery.isSuccess,
     group: groupQuery.data ?? null,
     groupIsLoading: groupQuery.isLoading,
     groupError: groupQuery.error,

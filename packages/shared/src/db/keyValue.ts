@@ -495,9 +495,10 @@ export const hostingBotEnabled = createStorageItem<boolean>({
 });
 
 /**
- * The user's %steward trusted bots, as `~ship` strings. Hosting trusts the
- * user's bot moon only while that bot is enabled, so this answers whether
- * they have one without a Hosting session.
+ * The user's %steward trusted bots, as `~ship` strings. Trusting a ship is
+ * how an owner claims a bot, whoever runs it; Hosting trusts its bot moon
+ * only while that bot is enabled. So this answers whether the user has a bot,
+ * and which, without a Hosting session.
  */
 export const stewardBots = createStorageItem<string[]>({
   key: 'stewardBots',

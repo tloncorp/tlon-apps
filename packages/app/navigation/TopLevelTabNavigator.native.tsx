@@ -2,8 +2,8 @@ import { createNativeBottomTabNavigator } from '@react-navigation/bottom-tabs/un
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useMemo, useRef } from 'react';
 import { ImageSourcePropType, Platform } from 'react-native';
-import { LoadingSpinner } from '@tloncorp/ui';
-import { View, getTokenValue, useTheme, useThemeName } from 'tamagui';
+import { AppLoadingScreen } from '../ui/components/AppLoadingScreen';
+import { getTokenValue, useTheme, useThemeName } from 'tamagui';
 
 import SettingsScreen from '../features/settings/SettingsScreen';
 import { ActivityScreen } from '../features/top/ActivityScreen';
@@ -309,11 +309,7 @@ export function TopLevelTabNavigator() {
   // The same holds for a pinned tab, whose screen exists only once the pins
   // have loaded from the local database.
   if (didRestoreNavigation() && (botDm.isLoading || !pinsLoaded)) {
-    return (
-      <View flex={1} alignItems="center" justifyContent="center">
-        <LoadingSpinner />
-      </View>
-    );
+    return <AppLoadingScreen />;
   }
 
   return (
@@ -333,6 +329,10 @@ export function TopLevelTabNavigator() {
       })}
       screenOptions={{
         headerShown: false,
+        // Native tabs mount every tab by default; hidden ones then re-render
+        // on each db invalidation during the first sync and hold up the
+        // visible tab for seconds after login.
+        lazy: true,
         tabBarActiveTintColor: theme.primaryText?.val,
         tabBarInactiveTintColor: theme.secondaryText?.val,
         tabBarActiveIndicatorColor: theme.secondaryBackground?.val,
@@ -347,6 +347,9 @@ export function TopLevelTabNavigator() {
         <Tabs.Screen
           name="BotChat"
           component={ChannelScreen}
+          // initialParams reach only a new route; the key resets the tab when
+          // steward names a different bot after it mounted.
+          navigationKey={botDm.channelId}
           initialParams={{ channelId: botDm.channelId }}
           options={{
             title: TOP_LEVEL_TABS.BotChat.title,

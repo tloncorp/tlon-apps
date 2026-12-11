@@ -186,8 +186,19 @@
   ==
 ::  The Tlon hand's current saved shape, populated as above. The hand is
 ::  disabled, so its reload starts no subscriptions.
+++  populated-10
+  ^-  state-10:t
+  =/  p  populated-9
+  =*  saved  policy.p
+  =/  =policy:t
+    :*  enabled.saved  owner.saved  trusted.saved  response.saved  allowed.saved
+        channels.saved  dm-grants.saved  channel-grants.saved
+        |  (my ~[[[%chat ~bus %general] |]])
+    ==
+  [%10 +:p(policy policy)]
+::  The hand's last shape before the owner-listen setting.
 ++  populated-9
-  ^-  state-9:t
+  ^-  state-9:mt
   =/  p  populated-8
   [%9 (my ~[[[%dm ~bus ~] [~2026.10.2 ~2026.10.3]]]) +.p]
 ::  The hand's last shape before per-conversation held cursors.
@@ -359,8 +370,8 @@
   ==
 ::  A disabled hand that has not chosen its owner yet.
 ++  unowned
-  ^-  state-9:t
-  =/  s  *state-9:t
+  ^-  state-10:t
+  =/  s  *state-10:t
   s(enabled.policy |)
 ::  A saved %acp connection with a message queued in each direction.
 +$  acp-state  [%0 connections=(map connection-id:v1:ac connection:v1:ac)]
@@ -531,7 +542,8 @@
       (expect-eq !>(~) !>((unexplained (defaults !>(populated) *current-state))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-8) *state-8:mt))))
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated-9) *state-9:t))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-9) *state-9:mt))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-10) *state-10:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
 ++  test-current-state-reload-keeps-every-field
