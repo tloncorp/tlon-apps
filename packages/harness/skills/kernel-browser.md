@@ -46,6 +46,13 @@ it before the next action. If the image is unavailable and Playwright cannot
 drive the page, offer to share the browser with the owner.
 Never guess coordinates.
 
+## Scheduled tasks
+
+An owner-DM scheduled task can use an existing website sign-in. If the site
+requires a fresh login, private entry, or payment approval, stop there.
+Name the site in the result and ask the owner to complete that step in the
+bot DM and rerun the task. Handoff cards are available in the owner DM.
+
 ## Continue or finish
 
 When the owner asks to see the page or take over, call the Harness tool
