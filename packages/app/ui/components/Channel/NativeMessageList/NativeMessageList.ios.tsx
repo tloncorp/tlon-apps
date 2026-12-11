@@ -16,6 +16,7 @@ import {
 } from '../../../../constants';
 
 import type { NativeCardPress } from './nativeCards';
+import type { NativeFeedbackPress } from './nativeFeedback';
 import type {
   NativeMessageListHandle,
   NativeMessageListLayoutReport,
@@ -113,6 +114,9 @@ type NativeProps = {
       id: string;
     }>
   ) => void;
+  onPressControl?: (
+    event: NativeSyntheticEvent<{ key: string; control: string; id: string }>
+  ) => void;
   onLayoutReport?: (
     event: NativeSyntheticEvent<NativeMessageListLayoutReport>
   ) => void;
@@ -140,6 +144,7 @@ export const NativeMessageList = forwardRef<
     onVisibleRowsChange,
     onPressRow,
     onPressCard,
+    onPressFeedback,
     onLayoutReport,
   },
   ref
@@ -206,6 +211,18 @@ export const NativeMessageList = forwardRef<
         ((event) => {
           const { key, card, control, id } = event.nativeEvent;
           onPressCard({ postId: key, card, control, id });
+        })
+      }
+      onPressControl={
+        onPressFeedback &&
+        ((event) => {
+          const { key, control, id } = event.nativeEvent;
+          if (control === 'feedback') {
+            onPressFeedback({
+              postId: key,
+              id: id as NativeFeedbackPress['id'],
+            });
+          }
         })
       }
       onLayoutReport={

@@ -18,6 +18,7 @@ import {
   createNativeMessageRowCache,
   nativeRowContactIds,
   useNativeCards,
+  useNativeFeedback,
   useNativeReferences,
 } from '../ui/components/Channel/NativeMessageList';
 import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
@@ -843,6 +844,11 @@ function NativeRows({ screen }: { screen: number }) {
   );
   const { lookupReference, resolvers } = useNativeReferences();
   const { lookupCards, controllers, pressCard } = useNativeCards(posts);
+  const {
+    lookupFeedback,
+    controllers: feedbackControllers,
+    pressFeedback,
+  } = useNativeFeedback(posts, '~zod');
   const [cache] = useState(createNativeMessageRowCache);
   const rows = useMemo(
     () =>
@@ -853,6 +859,7 @@ function NativeRows({ screen }: { screen: number }) {
         currentUserId: '~zod',
         lookupReference,
         lookupCards,
+        lookupFeedback,
         cache,
       }),
     [
@@ -862,6 +869,7 @@ function NativeRows({ screen }: { screen: number }) {
       resolveName,
       lookupReference,
       lookupCards,
+      lookupFeedback,
       cache,
     ]
   );
@@ -886,6 +894,7 @@ function NativeRows({ screen }: { screen: number }) {
     <>
       {resolvers}
       {controllers}
+      {feedbackControllers}
       {cardsReady ? (
         <NativeMessageList
           rows={rows}
@@ -894,6 +903,7 @@ function NativeRows({ screen }: { screen: number }) {
           bottomInset={0}
           initialAnchor={{ key: posts[0].id, position: 'top' }}
           onPressCard={pressCard}
+          onPressFeedback={pressFeedback}
         />
       ) : null}
     </>

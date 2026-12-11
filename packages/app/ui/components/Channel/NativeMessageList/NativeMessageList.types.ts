@@ -1,4 +1,5 @@
 import type { NativeCardPress } from './nativeCards';
+import type { NativeFeedbackPress } from './nativeFeedback';
 import type { NativeAvatar, NativeMessageRow } from './messageRows';
 
 export type NativeMessageListLayoutReport = {
@@ -43,6 +44,8 @@ export type NativeMessageListProps = {
   onPressRow?: (key: string) => void;
   /** A bot card's control was tapped (useNativeCards' pressCard). */
   onPressCard?: (press: NativeCardPress) => void;
+  /** A feedback control under a bot reply was tapped (useNativeFeedback). */
+  onPressFeedback?: (press: NativeFeedbackPress) => void;
   onLayoutReport?: (report: NativeMessageListLayoutReport) => void;
 };
 

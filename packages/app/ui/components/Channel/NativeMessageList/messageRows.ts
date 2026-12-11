@@ -38,6 +38,7 @@ import type {
   NativeCardNode,
   NativeCardPost,
 } from './nativeCards';
+import type { NativeFeedback, NativeFeedbackLookup } from './nativeFeedback';
 
 /**
  * A run of text with one style. Optional fields are left out rather than set
@@ -274,6 +275,8 @@ export type NativeMessageRow = {
   };
   /** The ticks at the top right while a message is on its way. */
   delivery?: Exclude<db.PostDeliveryStatus, 'failed'>;
+  /** The controls under a reply from the user's own bot. */
+  feedback?: NativeFeedback;
 };
 
 /**
@@ -307,6 +310,8 @@ export type BuildMessageRowsOptions = {
   lookupReference?: NativeReferenceLookup;
   /** Each post's bot cards; without them a post shows none (useNativeCards). */
   lookupCards?: NativeCardLookup;
+  /** The feedback controls under the user's own bot's replies (useNativeFeedback). */
+  lookupFeedback?: NativeFeedbackLookup;
   /**
    * Rows from earlier builds, reused while the post, the post before it,
    * these options and the references the row drew are unchanged. Keep one per
@@ -322,6 +327,7 @@ export type NativeMessageRowCache = WeakMap<
     options: BuildMessageRowsOptions;
     references: [ReferenceBlockData, NativeReferenceData][];
     cards: NativeCardPost | null;
+    feedback: NativeFeedback | null;
     row: NativeMessageRow;
   }
 >;
@@ -355,18 +361,27 @@ export function buildNativeMessageRows(
       cached.references.every(
         ([reference, data]) => lookup(options, reference) === data
       ) &&
-      (options.lookupCards?.(post) ?? null) === cached.cards
+      (options.lookupCards?.(post) ?? null) === cached.cards &&
+      (options.lookupFeedback?.(post) ?? null) === cached.feedback
     ) {
       return cached.row;
     }
     const references: [ReferenceBlockData, NativeReferenceData][] = [];
     const cards = options.lookupCards?.(post) ?? null;
-    const row = buildRow(post, previous, options, cards, (reference) => {
-      const data = lookup(options, reference);
-      references.push([reference, data]);
-      return data;
-    });
-    cache?.set(post, { previous, options, references, cards, row });
+    const feedback = options.lookupFeedback?.(post) ?? null;
+    const row = buildRow(
+      post,
+      previous,
+      options,
+      cards,
+      feedback,
+      (reference) => {
+        const data = lookup(options, reference);
+        references.push([reference, data]);
+        return data;
+      }
+    );
+    cache?.set(post, { previous, options, references, cards, feedback, row });
     return row;
   });
 }
@@ -408,6 +423,7 @@ function buildRow(
     resolveName,
   }: BuildMessageRowsOptions,
   cards: NativeCardPost | null,
+  feedback: NativeFeedback | null,
   lookupReference: NativeReferenceLookup
 ): NativeMessageRow {
   const placement = getPostRowPlacement({
@@ -444,6 +460,7 @@ function buildRow(
     ...(notice
       ? {}
       : auxiliary(post, { showAuthor, showReplies, currentUserId })),
+    ...(feedback && !notice ? { feedback } : {}),
   };
   return { ...row, hash: hashString(JSON.stringify(row)) };
 }
