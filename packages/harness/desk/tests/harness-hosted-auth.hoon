@@ -35,7 +35,7 @@
     (reply 200 '{"authorization_code":"PRIVATE_CODE","code_verifier":"PRIVATE_VERIFIER"}')
     (add now ~s6)
   ==
-++  fixture-verify
+++  fixture-release
   ^-  result:hosted
   %:  receive:hosted
     db:fixture-exchange
@@ -45,15 +45,55 @@
     (reply 200 '{"access_token":"PRIVATE_ACCESS","refresh_token":"PRIVATE_REFRESH"}')
     (add now ~s7)
   ==
+++  fixture-verify
+  ^-  result:hosted
+  %:  receive:hosted
+    db:fixture-release
+    keys:fixture-release
+    'test-login'
+    4
+    (reply 200 '{"version":"1.234.5"}')
+    (add now ~s8)
+  ==
 ++  fixture-done
   ^-  result:hosted
   %:  receive:hosted
     db:fixture-verify
     keys:fixture-verify
     'test-login'
-    4
+    5
     (reply 200 '{"models":[{"slug":"fixture-model","display_name":"Fixture"}]}')
-    (add now ~s8)
+    (add now ~s9)
+  ==
+++  test-openai-verifies-the-login-with-the-published-codex-version
+  =/  release  (first-request cards:fixture-release)
+  =/  verify  (first-request cards:fixture-verify)
+  ;:  weld
+      (expect-eq !>([%'GET' codex-release-url:auth ~ ~]) !>(release))
+      %+  expect-eq
+        !>('https://chatgpt.com/backend-api/codex/models?client_version=1.234.5')
+      !>(url.verify)
+      %+  expect-eq
+        !>(~[['authorization' 'Bearer PRIVATE_ACCESS'] ['accept' 'application/json']])
+      !>(header-list.verify)
+  ==
+++  first-request
+  |=  cards=(list card:hosted)
+  ^-  request:http
+  =/  raw  (snag 0 cards)
+  ?>  ?=([%pass * %arvo %i %request *] raw)
+  =/  http=http-card:renew  raw
+  request.http
+++  test-release-timeout-uses-the-fallback-and-fences-the-late-response
+  =/  stale  (add now ~s38)
+  =/  timed  (wake:hosted db:fixture-release ~ 'test-login' 4 & stale)
+  =/  request  (first-request cards.timed)
+  =/  late  (receive:hosted db.timed ~ 'test-login' 4 (reply 200 '{"version":"2.3.4"}') stale)
+  ;:  weld
+      (expect-eq !>(device-models:auth) !>(url.request))
+      (expect-eq !>(%verify) !>(phase:(~(got by flows.db.timed) 'test-login')))
+      (expect-eq !>(db.timed) !>(db.late))
+      (expect-eq !>(~) !>(cards.late))
   ==
 ++  test-model-catalog-allows-large-provider-metadata
   =/  body
@@ -69,9 +109,9 @@
       db:fixture-verify
       keys:fixture-verify
       'test-login'
-      4
+      5
       (reply 200 body)
-      (add now ~s8)
+      (add now ~s9)
     ==
   =/  expected  [%a ~[(pairs:enjs:format ~[['id' %s 'fixture-model'] ['name' %s 'Fixture']])]]
   =/  catalog  (~(get by catalogs.db.done) 'openai')
@@ -88,9 +128,9 @@
       db:fixture-verify
       keys:fixture-verify
       'test-login'
-      4
+      5
       response
-      (add now ~s8)
+      (add now ~s9)
     ==
   =/  f  (~(got by flows.db.failed) 'test-login')
   ;:  weld
@@ -140,9 +180,9 @@
       db:fixture-verify
       keys:fixture-verify
       'test-login'
-      4
+      5
       (reply 200 'PRIVATE_PROVIDER_BODY')
-      (add now ~s8)
+      (add now ~s9)
     ==
   ;:  weld
       %+  expect-eq
@@ -321,9 +361,9 @@
       db:fixture-verify
       changed
       'test-login'
-      4
+      5
       (reply 200 '{"models":[]}')
-      (add now ~s8)
+      (add now ~s9)
     ==
   =/  login  (~(got by flows.db.result) 'test-login')
   ;:  weld

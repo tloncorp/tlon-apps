@@ -889,6 +889,19 @@
           (handle-llm-response:hc sid req kind client-response.sign)
         [cards this]
       ::
+          [%codex-release %models @ ~]
+        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
+        ?:  ?=(%progress -.client-response.sign)  `this
+        =/  req  (slav %ud i.t.t.wire)
+        ?.  (~(has by model-requests) req)  `this
+        =/  url  (catalog-for-release:auth client-response.sign)
+        [~[(model-list-card:hc req 'openai' url)] this]
+      ::
+          [%codex-release %model-context %openai-device @ ~]
+        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
+        :_  this
+        (after-release:model-context provider-keys (slav %uv i.t.t.t.wire) client-response.sign)
+      ::
           [%models @ ~]
         =/  req=@ud  (slav %ud i.t.wire)
         ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
@@ -4793,6 +4806,8 @@
   =.  next-model-request  +(next-model-request)
   =.  model-requests
     (~(put by model-requests) request [connection request-id])
+  ?:  &(?=(?(%'openai' %'openai-device') u.provider) (device-catalog:auth u.url))
+    [~[(codex-release-card:auth /codex-release/models/(scot %ud request))] state]
   [~[(model-list-card request u.provider u.url)] state]
 ::
 ++  acp-session-rename
@@ -6738,7 +6753,8 @@
   =?  headers  &(!=('' account) =('openai' provider) (device-route:auth url))
     [['chatgpt-account-id' account] headers]
   :*  %pass  `wire`[%models (scot %ud req) ~]
-      %arvo  %i  %request  [%'GET' url headers ~]  *outbound-config:iris
+      %arvo  %i  %request  [%'GET' url headers ~]
+      ?:((device-catalog:auth url) [0 3] *outbound-config:iris)
   ==
 ::
 ::  .last is +last-step:hl for the request.

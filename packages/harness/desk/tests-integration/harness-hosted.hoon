@@ -312,6 +312,32 @@
   ?.  ?=([%pass [%models *] %arvo %i %request *] c)  ~
   `c
 ::
+++  test-acp-fetches-the-codex-release-before-the-authenticated-catalog
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved=current-state  *current-state
+  =.  provider-keys.saved  (my ~[['openai-device' 'ACCESS'] ['openai-account' 'ACCOUNT']])
+  ;<  ~  bind:m  (setup ~2026.9.17 saved)
+  =/  frame
+    %+  rap  3
+    :~  '{"jsonrpc":"2.0","id":1,"method":"harness/provider/models","params":{"provider":"openai","url":'
+        (en:json:html s+device-models:auth)  '}}'
+    ==
+  ;<  first=(list card)  bind:m  (do-acp-frame 1 'fixture' frame)
+  =/  lookup  /codex-release/models/(scot %ud next-model-request.saved)
+  ;<  ~  bind:m  (ex-equal !>((lien first |=(c=card =(c (codex-release-card:auth lookup))))) !>(&))
+  ;<  ~  bind:m  (ex-equal !>((model-requests first)) !>(~))
+  ;<  next=(list card)  bind:m  (do-iris lookup (reply '{"version":"1.2.3"}'))
+  =/  requests  (model-requests next)
+  ?>  ?=([* ~] requests)
+  =/  sent  i.requests
+  ;<  ~  bind:m
+    (ex-equal !>(url.request.sent) !>('https://chatgpt.com/backend-api/codex/models?client_version=1.2.3'))
+  ;<  ~  bind:m
+    (ex-equal !>((lien header-list.request.sent |=([k=@t v=@t] =([k v] ['authorization' 'Bearer ACCESS'])))) !>(&))
+  (ex-equal !>((lien header-list.request.sent |=([k=@t v=@t] =([k v] ['chatgpt-account-id' 'ACCOUNT'])))) !>(&))
+::
 ++  test-xai-native-login-and-renewal-survive-head-reload
   %-  eval-mare
   =/  m  (mare ,~)

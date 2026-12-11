@@ -126,8 +126,11 @@ A catalog capacity update preserves the hosted model settings revision, so a
 user can apply another model selection with the revision from the previous save.
 Unavailable metadata preserves saved limits, and a new model with no reported
 capacity uses 800,000 tokens. A capacity update does not retry failed work or
-change an in-flight request's frozen route. The Codex subscription catalog
-requires a concrete `client_version` in its URL.
+change an in-flight request's frozen route. Before each ChatGPT subscription catalog
+request, Harness reads the stable `@openai/codex` version from npm. It sends
+that version to ChatGPT as `client_version`. Only the ChatGPT request carries
+account credentials. If npm is unavailable or returns an invalid version,
+Harness uses its bundled version.
 
 Catalog capacities persist per authenticated provider route and include models
 in fallback chains. Failover checks each candidate against its own reported

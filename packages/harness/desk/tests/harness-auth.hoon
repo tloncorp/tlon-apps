@@ -7,6 +7,34 @@
   :~  ['openai' 'sk-fixture-api']  ['openai-device' 'fixture-device-token']
       ['openai-account' 'fixture-account']
   ==
+++  release-reply
+  |=  [status=@ud body=@t]
+  ^-  client-response:iris
+  [%finished [status ~] `['application/json' (as-octs:mimes:html body)]]
+++  test-codex-catalog-uses-the-stable-version-from-npm
+  =/  novel  (cat 3 catalog-prefix:auth '1.200.30')
+  =/  release  (release-reply 200 '{"version":"1.200.30","url":"https://example.com/"}')
+  ;:  weld
+      (expect-eq !>(novel) !>((catalog-for-release:auth release)))
+      (expect !>((device-route:auth novel)))
+      (expect !>(!(device-route:auth codex-release-url:auth)))
+  ==
+++  test-codex-catalog-falls-back-on-unavailable-or-invalid-metadata
+  =/  bodies=(list @t)
+    :~  'not JSON'  '[]'  '{}'  '{"version":25}'
+        '{"version":"1.0.0-beta.2"}'  '{"version":"01.2.3"}'
+        '{"version":"12.3"}'  '{"version":"1.2.3&key=x"}'
+        (cat 3 '{"version":"1.2.3"}' (fil 3 262.144 ' '))
+    ==
+  =/  falls-back
+    |=  b=@t
+    =(device-models:auth (catalog-for-release:auth (release-reply 200 b)))
+  =/  unavailable  (release-reply 503 '{"version":"9.9.9"}')
+  ;:  weld
+      (expect !>((levy bodies falls-back)))
+      (expect-eq !>(device-models:auth) !>((catalog-for-release:auth unavailable)))
+      (expect !>(!(device-route:auth (cat 3 catalog-prefix:auth '1.2.3&foo=bar'))))
+  ==
 ++  test-hosted-and-personal-openrouter-credentials-are-isolated
   =/  keys  (my ~[['hosted-basic' 'included'] ['openrouter' 'personal']])
   =/  =config:h  *config:h

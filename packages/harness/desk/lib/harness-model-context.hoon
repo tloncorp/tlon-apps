@@ -53,6 +53,20 @@
   ^-  (list card:agent:gall)
   =/  url  (endpoint credential)
   ?~  url  ~
+  ?:  =('openai-device' credential)
+    ?:  =('' (key:auth keys credential))  ~
+    =/  =wire  /codex-release/model-context/[credential]/(scot %uv (identity keys credential))
+    ~[(codex-release-card:auth wire)]
+  (catalog-request keys credential u.url)
+++  after-release
+  |=  [keys=(map @t @t) original=@uvH response=client-response:iris]
+  ^-  (list card:agent:gall)
+  ?:  ?=(%progress -.response)  ~
+  ?.  =(original (identity keys 'openai-device'))  ~
+  (catalog-request keys 'openai-device' (catalog-for-release:auth response))
+++  catalog-request
+  |=  [keys=(map @t @t) credential=@t url=@t]
+  ^-  (list card:agent:gall)
   =/  token  (key:auth keys credential)
   ?:  =('' token)  ~
   =/  headers=header-list:http  ~[['accept' 'application/json']]
@@ -60,7 +74,7 @@
     [['anthropic-version' '2023-06-01'] headers]
   =?  headers  =('anthropic-device' credential)
     [['anthropic-beta' 'oauth-2025-04-20'] headers]
-  =.  headers  (headers:auth keys u.url headers)
+  =.  headers  (headers:auth keys url headers)
   =.  headers
     :*  ?:(=('anthropic' credential) ['x-api-key' token] ['authorization' (cat 3 'Bearer ' token)])
         headers
@@ -69,8 +83,8 @@
   :*  %pass
       /model-context/[credential]/(scot %uv (identity keys credential))
       %arvo  %i  %request
-      [%'GET' u.url headers ~]
-      *outbound-config:iris
+      [%'GET' url headers ~]
+      ?:((device-catalog:auth url) [0 3] *outbound-config:iris)
   ==
 ++  parse
   |=  response=client-response:iris
