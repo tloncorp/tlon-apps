@@ -625,6 +625,8 @@ const screens: {
   posts: db.Post[];
   firstUnreadId?: string;
   unreadCount?: number;
+  /** The service catalog and grants never arrive. */
+  servicesLoading?: true;
 }[] = [
   {
     posts: [...specs.slice(0, 6), ...filler(10)].map(makePost),
@@ -656,11 +658,29 @@ const screens: {
   { posts: [compactChoicePost, ...filler(5100).map(makePost)] },
   { posts: [smallChoicePost, ...filler(5200).map(makePost)] },
   { posts: [servicesPost, ...filler(5300).map(makePost)] },
+  {
+    posts: [servicesPost, ...filler(5400).map(makePost)],
+    servicesLoading: true,
+  },
 ];
 
 // What the references resolve to, for both renderers: develop's read React
 // Query's cache, and the native ones run the same hooks. Seeded as a screen
 // mounts, since unobserved queries are dropped after a few minutes.
+// Leaves both service queries fetching for good: the menu's loading state.
+function holdServicesLoading() {
+  for (const queryKey of [
+    mcpProviderQueryKeys.providers,
+    mcpProviderQueryKeys.status('~zod'),
+  ]) {
+    queryClient.removeQueries({ queryKey, exact: true });
+    void queryClient.prefetchQuery({
+      queryKey,
+      queryFn: () => new Promise<never>(() => {}),
+    });
+  }
+}
+
 function seedReferences() {
   // Dated ahead, so neither renderer goes to the network for them.
   const fresh = { updatedAt: Date.now() + 365 * 86_400_000 };
@@ -743,8 +763,12 @@ const fixtureContacts = [
 function CompareWrapper({
   children,
   dark = false,
-}: PropsWithChildren<{ dark?: boolean }>) {
-  useState(seedReferences);
+  servicesLoading = false,
+}: PropsWithChildren<{ dark?: boolean; servicesLoading?: boolean }>) {
+  useState(() => {
+    seedReferences();
+    if (servicesLoading) holdServicesLoading();
+  });
   return (
     <ShipProvider
       initialShipInfo={{
@@ -912,7 +936,10 @@ function NativeRows({ screen }: { screen: number }) {
 
 function ReactFixture({ screen, dark }: { screen: number; dark?: boolean }) {
   return (
-    <CompareWrapper dark={dark}>
+    <CompareWrapper
+      dark={dark}
+      servicesLoading={screens[screen].servicesLoading}
+    >
       <ReactRows screen={screen} />
     </CompareWrapper>
   );
@@ -920,7 +947,10 @@ function ReactFixture({ screen, dark }: { screen: number; dark?: boolean }) {
 
 function NativeFixture({ screen, dark }: { screen: number; dark?: boolean }) {
   return (
-    <CompareWrapper dark={dark}>
+    <CompareWrapper
+      dark={dark}
+      servicesLoading={screens[screen].servicesLoading}
+    >
       <NativeRows screen={screen} />
     </CompareWrapper>
   );

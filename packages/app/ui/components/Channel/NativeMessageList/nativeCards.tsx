@@ -166,6 +166,8 @@ export type NativeCardNode =
       marginTop?: number;
       /** The press it makes, when not its card's button of this id. */
       tap?: string;
+      /** Its action is running: a spinner in place of the label. */
+      loading?: boolean;
     }
   /** A2UIEntityRow: avatar, name and handle (with any detail). */
   | {
@@ -227,6 +229,8 @@ export type NativeCardNode =
       marginTop?: number;
       /** Held while the services load, so the card does not jump. */
       minHeight: number;
+      /** The services are loading: a spinner in a row of its own. */
+      loading: boolean;
       rows: NativeMenuRow[];
       buttons: NativeCardNode[];
     }
@@ -364,6 +368,7 @@ type McpMenuView = {
     label: string;
     tone: A2UICardButtonTone;
     disabled: boolean;
+    loading: boolean;
   }[];
 };
 
@@ -842,6 +847,7 @@ function McpMenuController({
                 ? 'secondary'
                 : 'primary') as A2UICardButtonTone,
               disabled: menu.submitDisabled,
+              loading: menu.submitting,
             },
           ]
         : []),
@@ -852,6 +858,7 @@ function McpMenuController({
               label: menu.completionLabel,
               tone: 'primary' as A2UICardButtonTone,
               disabled: menu.completionDisabled,
+              loading: menu.completionAction.pending,
             },
           ]
         : []),
@@ -1079,7 +1086,8 @@ function cardButton(
   label: string,
   tone: A2UICardButtonTone,
   disabled: boolean,
-  tap: string
+  tap: string,
+  loading = false
 ): NativeCardNode {
   const style = getA2UICardButtonStyle(tone);
   const colors = resolveColors(
@@ -1118,6 +1126,7 @@ function cardButton(
     alignSelf: 'stretch',
     opacity: disabled && style.fill !== 'solid' ? 0.5 : 1,
     disabled,
+    loading,
   };
 }
 
@@ -1473,6 +1482,7 @@ export function toNativeCardNode(
         background: color('$background'),
         marginTop: node.marginTop,
         minHeight: view.minHeight,
+        loading: view.loading,
         rows,
         buttons: view.buttons.map((button) =>
           cardButton(
@@ -1480,7 +1490,8 @@ export function toNativeCardNode(
             button.label,
             button.tone,
             button.disabled,
-            tap(button.action)
+            tap(button.action),
+            button.loading
           )
         ),
       };
