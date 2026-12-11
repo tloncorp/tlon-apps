@@ -54,6 +54,7 @@ import {
 } from '../../test/helpers';
 import { batchEffects } from '../../db/query';
 import rawGroupsInit2 from '../../test/init.json';
+import { createDeferred } from '../../utils/deferred';
 import {
   DeskCompatibility,
   getSession,
@@ -1038,6 +1039,8 @@ describe('publishing the first open DM during startup', () => {
   };
   test.each([
     'regular',
+    'snapshot first',
+    'slow page',
     'invite',
     'blocked',
     'aborted',
@@ -1073,13 +1076,23 @@ describe('publishing the first open DM during startup', () => {
         ],
       },
     });
-    const page = vi.spyOn(api, 'getChannelPosts').mockResolvedValue({
+    const result = {
       posts: [post],
       deletedPosts: [],
       numStubs: 0,
       numDeletes: 0,
       newestSequenceNum: 7,
+    };
+    let finishPage!: () => void;
+    const heldPage = new Promise<typeof result>((resolve) => {
+      finishPage = () => resolve(result);
     });
+    const holdPage = scenario === 'snapshot first' || scenario === 'slow page';
+    const page = vi
+      .spyOn(api, 'getChannelPosts')
+      .mockImplementation(() =>
+        holdPage ? heldPage : Promise.resolve(result)
+      );
     let observed:
       | { present: boolean; hidden?: boolean | null; cursor?: string | null }
       | undefined;
@@ -1099,18 +1112,28 @@ describe('publishing the first open DM during startup', () => {
     try {
       if (scenario === 'cached')
         await db.insertChannels([dmChannel(channelId, false)]);
-      await prefetchMissingBotDm(channelId, abort.signal);
+      const loaded = prefetchMissingBotDm(channelId, abort.signal);
+      if (!holdPage) await loaded;
       const write = await syncInitData(undefined, undefined, true);
       if (scenario === 'aborted') abort.abort();
       if (scenario === 'account changed') updateInitializedClient(false);
-      await write();
-      if (scenario === 'regular') {
+      const writing = write();
+      if (scenario === 'snapshot first') {
+        await Promise.resolve();
+        finishPage();
+      }
+      await writing;
+      finishPage();
+      await loaded;
+      if (scenario === 'regular' || scenario === 'snapshot first') {
         expect(observed).toEqual({
           present: true,
           hidden: true,
           cursor: post.id,
         });
-        expect((await db.getChannelUnread({ channelId }))?.count).toBe(0);
+        expect((await db.getChannelUnread({ channelId }))?.count).toBe(
+          scenario === 'regular' ? 0 : 1
+        );
       } else {
         expect(observed).toEqual({
           present: scenario === 'cached',
@@ -1836,9 +1859,60 @@ describe('desk compatibility gate', () => {
           expect(labels().indexOf('latestChanges')).toBeLessThan(
             labels().indexOf('init')
           );
+          expect(labels()).toContain('latestPosts');
+          expect(labels().indexOf('init')).toBeLessThan(
+            labels().indexOf('latestPosts')
+          );
         }
       } finally {
         release();
+        vi.useRealTimers();
+        await started;
+      }
+    },
+    FULL_SYNC_TIMEOUT
+  );
+
+  test.each(['opened', 'other route'] as const)(
+    'releases the fresh login queue reservation for %s',
+    async (route) => {
+      vi.useFakeTimers();
+      const snapshot = createDeferred<void>();
+      const controller = new AbortController();
+      const currentInit = api.getInitData;
+      vi.spyOn(api, 'getInitData').mockImplementationOnce(async () => {
+        await snapshot.promise;
+        return currentInit();
+      });
+      vi.spyOn(db.hostingBotEnabled, 'getValue').mockResolvedValue(true);
+      vi.spyOn(api, 'getCurrentUserIsHosted').mockReturnValue(true);
+      const queued = vi.spyOn(syncQueue, 'add');
+      const labels = () => queued.mock.calls.map(([label]) => label);
+      const started = syncStart();
+      try {
+        await vi.advanceTimersByTimeAsync(0);
+        expect(labels()).toContain('init');
+        expect(labels()).not.toContain('setupHighPrioritySubscriptions');
+        if (route === 'opened') {
+          vi.spyOn(api, 'getChannelPosts').mockResolvedValue({
+            posts: [],
+            deletedPosts: [],
+            numStubs: 0,
+            numDeletes: 0,
+            newestSequenceNum: null,
+          });
+          const page = prefetchMissingBotDm('~zod', controller.signal);
+          await vi.advanceTimersByTimeAsync(0);
+          await page;
+        } else {
+          await vi.advanceTimersByTimeAsync(499);
+          expect(labels()).not.toContain('setupHighPrioritySubscriptions');
+          await vi.advanceTimersByTimeAsync(1);
+        }
+        expect(labels()).toContain('setupHighPrioritySubscriptions');
+      } finally {
+        snapshot.resolve();
+        controller.abort();
         vi.useRealTimers();
         await started;
       }

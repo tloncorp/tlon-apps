@@ -178,6 +178,9 @@ export function useOnboardingHelpers() {
 
       // Step 2: Verify node status
       const nodeId = await db.hostedUserNodeId.getValue();
+      const authenticateNode = nodeId
+        ? store.prepareHostedNodeLogin(nodeId)
+        : store.authenticateWithReadyNode;
       console.log('checking node status', nodeId);
       const { status: nodeStatus, onboardingFlow } =
         await store.checkHostingNodeStatus();
@@ -212,7 +215,7 @@ export function useOnboardingHelpers() {
 
       // Step 3: Authenticate with node
       console.log('authenticating with node', nodeId);
-      const shipInfo = await store.authenticateWithReadyNode();
+      const shipInfo = await authenticateNode();
       if (!shipInfo) {
         navigation.navigate('GettingNodeReadyScreen', { waitType: 'Unknown' });
         return;
