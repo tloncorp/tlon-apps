@@ -31,6 +31,8 @@ const state = vi.hoisted(() => ({
   inset: 390,
   composerInset: undefined as undefined | { value: number },
   nativeScrolls: [] as number[],
+  reportsAtEnd: false,
+  lastVisible: 0,
   register: (handler: (height: number, collapsibleInset?: number) => void) => {
     state.heightHandler = handler;
     return () => {};
@@ -144,6 +146,8 @@ vi.mock('@legendapp/list/keyboard', async () => {
         useImperativeHandle(ref, () => ({
           getState: () => ({
             ...state.geometry,
+            isAtEnd: state.reportsAtEnd,
+            end: state.lastVisible,
             isNearEnd: true,
             listen: () => () => {},
           }),
@@ -190,6 +194,8 @@ beforeEach(() => {
   state.inset = 390;
   state.composerInset = undefined;
   state.nativeScrolls = [];
+  state.reportsAtEnd = false;
+  state.lastVisible = 0;
   frames = new Map();
   let nextFrame = 0;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -430,6 +436,44 @@ describe('floating conversation composer', () => {
     expect(state.nativeScrolls).toEqual([]);
   });
 });
+
+it('positions the Android end before revealing it and expands its buffer on drag', async () => {
+  state.platform = 'android';
+  mount();
+  const hidden = { opacity: 0 };
+  expect(state.listProps.drawDistance).toBe(50);
+  act(() => (state.listProps.onLoad as () => void)());
+  expect(state.listProps.style).toContainEqual(hidden);
+  expect(state.nativeScrolls).toHaveLength(0);
+  await act(async () => tick());
+  expect(state.nativeScrolls).toHaveLength(1);
+  expect(state.listProps.style).not.toContainEqual(hidden);
+  act(() => (state.listProps.onScrollBeginDrag as () => void)());
+  expect(state.listProps.drawDistance).toBe(750);
+});
+
+it.each([
+  { offset: 700, last: 0, visible: true },
+  { offset: 698, last: 0, visible: false },
+  { offset: 700, last: -1, visible: false },
+])(
+  'reveals an Android end on load only at the measured last row ($offset, $last)',
+  async ({ offset, last, visible }) => {
+    state.platform = 'android';
+    state.reportsAtEnd = true;
+    state.lastVisible = last;
+    state.geometry.scroll = offset;
+    mount();
+    act(() => (state.listProps.onLoad as () => void)());
+    expect(
+      (state.listProps.style as Array<{ opacity?: number } | undefined>).some(
+        (s) => s?.opacity === 0
+      )
+    ).toBe(!visible);
+    await act(async () => tick());
+    expect(state.nativeScrolls).toHaveLength(visible ? 0 : 1);
+  }
+);
 
 it('honors a history scroll delivered from the worklet after the drag ends', async () => {
   state.docked = true;
