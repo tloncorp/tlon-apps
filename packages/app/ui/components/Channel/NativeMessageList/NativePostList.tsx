@@ -319,14 +319,16 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       },
       [anchorKey, onInitialScrollCompleted]
     );
-    const atEnd = useRef<boolean | null>(null);
     const [isAtEnd, setIsAtEnd] = useState(true);
+    // Scroller's bottom state, as PostList reports it: within a screen of
+    // the end (onScrolledToBottomThreshold).
+    const nearEnd = useRef<boolean | null>(null);
     const handleVisibleRows = useCallback(
       (visible: NativeMessageListVisibleRows) => {
-        if (atEnd.current === visible.isAtEnd) return;
-        atEnd.current = visible.isAtEnd;
         setIsAtEnd(visible.isAtEnd);
-        if (visible.isAtEnd) {
+        if (nearEnd.current === visible.isNearEnd) return;
+        nearEnd.current = visible.isNearEnd;
+        if (visible.isNearEnd) {
           onScrolledToBottom?.();
         } else {
           onScrolledAwayFromBottom?.();

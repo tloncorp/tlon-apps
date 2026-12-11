@@ -31,7 +31,10 @@ export type NativeMessageListLayoutReport = {
 export type NativeMessageListVisibleRows = {
   firstKey: string;
   lastKey: string;
+  /** At the end, or easing there. */
   isAtEnd: boolean;
+  /** Within a screen of the end, where PostList counts itself at the bottom. */
+  isNearEnd: boolean;
 };
 
 export type NativeMessageListProps = {
