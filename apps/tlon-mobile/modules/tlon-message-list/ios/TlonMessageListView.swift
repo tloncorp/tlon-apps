@@ -47,7 +47,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     /// moved it since. Until they do, a resize puts that post back in place.
     private var placedAnchor: MessageListAnchor?
     private var isOpening = false
-    private var keyboardOverlap: CGFloat = 0
+    /// How far the keyboard lifts the content: as far as the composer rises.
+    private var keyboardLift: CGFloat = 0
+    /// What the composer keeps below itself once the keyboard is up (its
+    /// sticky view's opened offset); the window's safe area when not given.
+    var keyboardOpenedOffset: CGFloat?
     private var lastVisible: [String: Any]?
     private var isUpdating = false
     private var startReachedRowCount = -1
@@ -255,7 +259,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         let insets = UIEdgeInsets(
             top: topInset,
             left: 0,
-            bottom: bottomInset + max(safeAreaInsets.bottom, keyboardOverlap),
+            bottom: bottomInset + safeAreaInsets.bottom + keyboardLift,
             right: 0
         )
         if collectionView.contentInset != insets {
@@ -357,9 +361,12 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
               let endFrame = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
         else { return }
         let keyboardInWindow = window.convert(endFrame, from: window.screen.coordinateSpace)
-        let frameInWindow = convert(bounds, to: window)
-        let overlap = max(0, frameInWindow.maxY - keyboardInWindow.minY)
-        guard overlap != keyboardOverlap else { return }
+        // The composer rides the keyboard, less what it keeps below itself, so
+        // the newest row stays above it whether or not this list reaches the
+        // bottom of the screen under the composer.
+        let keyboardHeight = max(0, window.bounds.maxY - keyboardInWindow.minY)
+        let lift = max(0, keyboardHeight - (keyboardOpenedOffset ?? window.safeAreaInsets.bottom))
+        guard lift != keyboardLift else { return }
         let duration = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
         let curve = info[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
         UIView.animate(
@@ -368,7 +375,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             options: [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState]
         ) {
             self.update(reason: "keyboard") {
-                self.keyboardOverlap = overlap
+                self.keyboardLift = lift
             }
         }
     }

@@ -44,6 +44,10 @@ public class TlonMessageListModule: Module {
                 view.bottomInset = CGFloat(inset)
             }
 
+            Prop("keyboardOpenedOffset") { (view, offset: Double?) in
+                view.keyboardOpenedOffset = offset.map { CGFloat($0) }
+            }
+
             Prop("initialAnchor") { (view, anchor: MessageListAnchorRecord?) in
                 view.initialAnchor = anchor.map {
                     MessageListAnchor(key: $0.key, centered: $0.position == "center")
