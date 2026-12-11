@@ -34,7 +34,7 @@ import {
  * Accent pairs for Choice option icons: a soft tile behind the icon in its
  * saturated colour, matching the design's choice cards.
  */
-const CHOICE_ACCENT_COLORS: Record<
+export const CHOICE_ACCENT_COLORS: Record<
   NonNullable<A2UI.ChoiceOption['accent']>,
   {
     soft: ComponentProps<typeof View>['backgroundColor'];

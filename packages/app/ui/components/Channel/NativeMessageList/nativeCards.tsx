@@ -18,7 +18,16 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useTheme } from 'tamagui';
+import { getTokenValue, useTheme, useThemeName } from 'tamagui';
+import { useGroupPreview } from '@tloncorp/shared/store';
+import type { A2UI } from '@tloncorp/shared/logic';
+
+import { useCalm, useContact } from '../../../contexts/appDataContext';
+import { getContrastingColor, getGroupTitle } from '../../../utils';
+import { getDefaultInnerSigilSize } from '../../Avatar';
+import { CHOICE_ACCENT_COLORS } from '../../PostContent/A2UIBlock';
+import { getA2UIEntityAvatarSize } from '../../PostContent/A2UIEntityRow';
+import { nativeAvatarBackground, nativeSigil } from './messageRows';
 
 import {
   selectA2UIPostContent,
@@ -31,11 +40,23 @@ import {
   A2UI_CARD_RADIUS,
   A2UI_INNER_CARD,
   A2UI_TYPE,
+  type A2UICardButtonTone,
   type A2UIResultTone,
+  getA2UICardButtonStyle,
 } from '../../PostContent/a2uiCardParts';
 import type { A2UICardNode } from '../../PostContent/a2uiCardModel';
 import { usePostContent } from '../../PostContent/contentUtils';
+import {
+  useMcpConnectMenu,
+  useMcpProviders,
+} from '../../PostContent/McpConnectControl';
 import { useA2UICard } from '../../PostContent/useA2UICard';
+import {
+  SmallChoiceSheet,
+  type SmallChoiceProps,
+  type SmallChoiceState,
+  useSmallChoice,
+} from '../../PostContent/useSmallChoice';
 import { hasRenderableA2UIStoryFallback } from '../../PostContent/a2uiRenderability';
 import {
   type NativeTextStyle,
@@ -143,9 +164,149 @@ export type NativeCardNode =
       opacity: number;
       disabled: boolean;
       marginTop?: number;
+      /** The press it makes, when not its card's button of this id. */
+      tap?: string;
+    }
+  /** A2UIEntityRow: avatar, name and handle (with any detail). */
+  | {
+      kind: 'entity';
+      avatar: NativeCardAvatar;
+      name: NativeCardText;
+      handle: NativeCardText;
+      compact: boolean;
+      marginTop?: number;
+    }
+  /** An icon list item (A2UIMenuRow), edge to edge in its card. */
+  | {
+      kind: 'listItem';
+      text: NativeCardText;
+      subtitle: NativeCardText | null;
+      icon: { name: string; color: string };
+      iconBackground: string;
+      background: string;
+      border: string;
+      inset: number;
+      first: boolean;
+      marginTop?: number;
+    }
+  /**
+   * A Choice: rows in one bordered card when there are several, else a card
+   * of its own. Compact rows carry a mark; the others an icon tile and a
+   * description.
+   */
+  | {
+      kind: 'choice';
+      id: string;
+      grouped: boolean;
+      compact: boolean;
+      border: string;
+      background: string;
+      marginTop?: number;
+      options: NativeChoiceOption[];
+    }
+  /**
+   * A compact questionnaire (SmallChoiceControl): marked rows, a row for an
+   * answer of one's own, and a footer with its submit button.
+   */
+  | {
+      kind: 'smallChoice';
+      border: string;
+      background: string;
+      marginTop?: number;
+      options: NativeChoiceOption[];
+      submit: NativeCardNode;
+    }
+  /**
+   * McpConnectMenu: service rows (or a row to see them all) in an option
+   * card, with its buttons stacked in the footer.
+   */
+  | {
+      kind: 'mcpConnect';
+      border: string;
+      background: string;
+      marginTop?: number;
+      /** Held while the services load, so the card does not jump. */
+      minHeight: number;
+      rows: NativeMenuRow[];
+      buttons: NativeCardNode[];
     }
   /** A part the native list does not draw yet. */
   | { kind: 'unsupported'; label: string; marginTop?: number };
+
+/**
+ * An avatar in a card, resolved: an image, else a sigil on its colour, else
+ * a letter on its colour (a group's TextAvatar).
+ */
+export type NativeCardAvatar = {
+  size: number;
+  radius: number;
+  background: string;
+  image: string | null;
+  sigil: string | null;
+  letter: NativeCardText | null;
+};
+
+/** What a person or group row shows, from the hooks A2UIEntityRow uses. */
+type EntityLook = {
+  name: string;
+  background: string;
+  image: string | null;
+  /** Whose sigil to draw, sized for the row it is in. */
+  sigilOf: string | null;
+  letter: NativeCardText | null;
+};
+
+export type NativeChoiceOption = {
+  id: string;
+  /** The press it makes, as "<control>:<id>". */
+  tap: string;
+  label: NativeCardText;
+  description: NativeCardText | null;
+  icon: { name: string; color: string; background: string } | null;
+  /** The row's own border (a single option's card), if any. */
+  cardBorder: { color: string; width: number } | null;
+  background: string;
+  /** A compact row's mark. */
+  mark: {
+    selected: boolean;
+    fill: string;
+    border: string;
+    check: string;
+    /** A circle when one answer is allowed, a rounded square when several. */
+    radius: number;
+  } | null;
+  /** The plus before an empty free-text row, in this colour. */
+  plus: string | null;
+  /** The check after a selected rich row. */
+  check: string | null;
+  divider: boolean;
+  opacity: number;
+  disabled: boolean;
+};
+
+/** An A2UIMenuRow: something before the label, the label, something after. */
+export type NativeMenuRow = {
+  /** The press it makes, as "<control>:<id>". */
+  tap: string;
+  minHeight: number;
+  paddingY: number;
+  background: string;
+  /** The hairline along its bottom, inside its height. */
+  divider: string | null;
+  opacity: number;
+  logo: {
+    url: string | null;
+    letter: NativeCardText | null;
+    background: string;
+    border: string;
+    radius: number;
+  } | null;
+  label: NativeCardText;
+  subtitle: NativeCardText | null;
+  mark: NonNullable<NativeChoiceOption['mark']> | null;
+  pill: { text: NativeCardText; background: string } | null;
+  chevron: string | null;
+};
 
 /** One A2UI block of a post, as the native list draws it. */
 export type NativeCard = {
@@ -166,7 +327,7 @@ export type NativeCardLookup = (post: db.Post) => NativeCardPost | null;
 export type NativeCardPress = {
   postId: string;
   card: number;
-  control: 'button' | 'choice' | 'retry';
+  control: 'button' | 'choice' | 'smallChoice' | 'mcp' | 'retry';
   id?: string;
   optionId?: string;
 };
@@ -174,7 +335,52 @@ export type NativeCardPress = {
 type CardHandlers = Pick<
   ReturnType<typeof useA2UICard>,
   'pressButton' | 'pressChoice' | 'retryAutoProvision'
+> & {
+  smallChoices: Map<string, SmallChoiceHandlers>;
+  mcpMenus: Map<string, McpMenuHandlers>;
+};
+
+type McpMenuHandlers = Pick<
+  ReturnType<typeof useMcpConnectMenu>,
+  'toggleProvider' | 'navigate' | 'configure' | 'complete'
 >;
+
+/** What a service menu shows, from its state in useMcpConnectMenu. */
+type McpMenuView = {
+  loading: boolean;
+  minHeight: number;
+  rows: {
+    id: string;
+    name: string;
+    logoUrl: string | null;
+    connected: boolean;
+    selected: boolean;
+    enabled: boolean;
+  }[];
+  /** The row to see every service: after the rows, or in place of them. */
+  seeAll: { label: string; disabled: boolean } | null;
+  buttons: {
+    action: 'submit' | 'complete';
+    label: string;
+    tone: A2UICardButtonTone;
+    disabled: boolean;
+  }[];
+};
+
+type SmallChoiceHandlers = Pick<
+  SmallChoiceState,
+  'toggle' | 'handleSubmit' | 'openCustomInput'
+>;
+
+/** What a questionnaire shows, from its state in useSmallChoice. */
+type SmallChoiceView = {
+  options: { id: string; label: string; selected: boolean }[];
+  custom: { label: string; filled: boolean } | null;
+  isSingleSelect: boolean;
+  disabled: boolean;
+  submitDisabled: boolean;
+  submitLabel: string;
+};
 
 /**
  * Bot cards for the native list, with the hooks a chat message gives them.
@@ -231,11 +437,41 @@ export function useNativeCards(posts: db.Post[]): {
       case 'button':
         if (press.id) card.pressButton(press.id);
         return;
-      case 'choice':
-        if (press.id && press.optionId) {
-          card.pressChoice(press.id, press.optionId);
+      case 'choice': {
+        // The list names a choice's option as "<choice><US><option>".
+        const [choiceId, optionId] = (press.id ?? '').split('\u001f');
+        if (choiceId && optionId) {
+          card.pressChoice(choiceId, optionId);
         }
         return;
+      }
+      case 'smallChoice': {
+        // "<questionnaire><US><option|custom|submit><US><option id>".
+        const [componentId, action, optionId] = (press.id ?? '').split(
+          '\u001f'
+        );
+        const choice = componentId
+          ? card.smallChoices.get(componentId)
+          : undefined;
+        if (!choice) return;
+        if (action === 'option' && optionId) choice.toggle(optionId);
+        if (action === 'custom') choice.openCustomInput();
+        if (action === 'submit') void choice.handleSubmit();
+        return;
+      }
+      case 'mcp': {
+        // "<menu><US><toggle|navigate|submit|complete><US><service id>".
+        const [componentId, action, providerId] = (press.id ?? '').split(
+          '\u001f'
+        );
+        const menu = componentId ? card.mcpMenus.get(componentId) : undefined;
+        if (!menu) return;
+        if (action === 'toggle' && providerId) menu.toggleProvider(providerId);
+        if (action === 'navigate') menu.navigate(providerId || undefined);
+        if (action === 'submit') void menu.configure();
+        if (action === 'complete') void menu.complete();
+        return;
+      }
       case 'retry':
         card.retryAutoProvision();
         return;
@@ -369,30 +605,411 @@ function CardController({
   ) => void;
 }) {
   const card = useA2UICard(block, context);
-  const resolve = useCardTokens();
+  const colors = useCardTokens();
+  const entities = useMemo(
+    () => (card.node ? collectEntities(card.node) : []),
+    [card.node]
+  );
+  const smallChoiceNodes = useMemo(
+    () => (card.node ? collectNodes(card.node, 'smallChoice') : []),
+    [card.node]
+  );
+  const [smallChoices, setSmallChoices] = useState(
+    () => new Map<string, SmallChoiceView>()
+  );
+  const reportSmallChoice = useCallback((id: string, view: SmallChoiceView) => {
+    setSmallChoices((previous) => new Map(previous).set(id, view));
+  }, []);
+  const mcpNodes = useMemo(
+    () => (card.node ? collectNodes(card.node, 'mcpConnect') : []),
+    [card.node]
+  );
+  const [mcpMenus, setMcpMenus] = useState(
+    () => new Map<string, McpMenuView>()
+  );
+  const reportMcpMenu = useCallback((id: string, view: McpMenuView) => {
+    setMcpMenus((previous) => new Map(previous).set(id, view));
+  }, []);
+  const [mcpHandlers] = useState(() => new Map<string, McpMenuHandlers>());
+  const [smallChoiceHandlers] = useState(
+    () => new Map<string, SmallChoiceHandlers>()
+  );
+  const [looks, setLooks] = useState(() => new Map<string, EntityLook>());
+  const reportLook = useCallback((key: string, look: EntityLook) => {
+    setLooks((previous) =>
+      previous.get(key) === look ? previous : new Map(previous).set(key, look)
+    );
+  }, []);
   const native = useMemo<NativeCard>(
     () => ({
-      node: card.node ? toNativeCardNode(card.node, resolve) : null,
+      node: card.node
+        ? toNativeCardNode(card.node, {
+            ...colors,
+            entities: looks,
+            smallChoices,
+            mcpMenus,
+          })
+        : null,
       retry: card.autoProvisionRetry,
     }),
-    [card.autoProvisionRetry, card.node, resolve]
+    [card.autoProvisionRetry, card.node, colors, looks, mcpMenus, smallChoices]
   );
+  // A questionnaire draws from its state, which arrives a render later.
+  const ready =
+    smallChoiceNodes.every((node) => smallChoices.has(node.component.id)) &&
+    mcpNodes.every((node) => mcpMenus.has(node.component.id));
   useEffect(() => {
-    onCard(index, native);
-  }, [index, native, onCard]);
+    if (ready) onCard(index, native);
+  }, [index, native, onCard, ready]);
   const { pressButton, pressChoice, retryAutoProvision } = card;
   useEffect(() => {
-    register(postId, index, { pressButton, pressChoice, retryAutoProvision });
+    register(postId, index, {
+      pressButton,
+      pressChoice,
+      retryAutoProvision,
+      smallChoices: smallChoiceHandlers,
+      mcpMenus: mcpHandlers,
+    });
     return () => register(postId, index, null);
-  }, [index, postId, pressButton, pressChoice, register, retryAutoProvision]);
+  }, [
+    index,
+    postId,
+    pressButton,
+    pressChoice,
+    register,
+    retryAutoProvision,
+    smallChoiceHandlers,
+    mcpHandlers,
+  ]);
+  return (
+    <>
+      {mcpNodes.map((node) => (
+        <McpMenuController
+          key={node.component.id}
+          node={node}
+          selectionsPending={Boolean(card.selectionsPending)}
+          surfaceId={card.surfaceId}
+          onAction={card.onA2UIAction}
+          onView={reportMcpMenu}
+          handlers={mcpHandlers}
+        />
+      ))}
+      {smallChoiceNodes.map((node) => (
+        <SmallChoiceController
+          key={node.component.id}
+          node={node}
+          onSubmit={card.submitSmallChoice}
+          sourcePostId={card.sourcePostId}
+          surfaceId={card.surfaceId}
+          onView={reportSmallChoice}
+          handlers={smallChoiceHandlers}
+        />
+      ))}
+      {entities.map((entity) => (
+        <EntityResolver
+          key={entityKey(entity)}
+          entity={entity}
+          onLook={reportLook}
+        />
+      ))}
+    </>
+  );
+}
+
+/**
+ * Keeps a questionnaire's state for the native list: reports what it shows,
+ * takes its presses, and opens the sheet for an answer of one's own.
+ */
+function SmallChoiceController({
+  node,
+  onSubmit,
+  sourcePostId,
+  surfaceId,
+  onView,
+  handlers,
+}: {
+  node: Extract<A2UICardNode, { kind: 'smallChoice' }>;
+  onSubmit: SmallChoiceProps['onSubmit'];
+  sourcePostId?: string;
+  surfaceId: string;
+  onView: (id: string, view: SmallChoiceView) => void;
+  handlers: Map<string, SmallChoiceHandlers>;
+}) {
+  const choice = useSmallChoice({
+    component: node.component,
+    canSend: node.canSend,
+    consumedSelection: node.consumedSelection,
+    onSubmit,
+    sourcePostId,
+    surfaceId,
+  });
+  const id = node.component.id;
+  const view: SmallChoiceView = {
+    options: node.component.options.map((option) => ({
+      id: option.id,
+      label: option.label,
+      selected: choice.isOptionSelected(option),
+    })),
+    custom: choice.hasCustomRow
+      ? choice.displayedCustomTopics.length
+        ? { label: choice.displayedCustomTopicSummary, filled: true }
+        : { label: choice.customChoiceLabel, filled: false }
+      : null,
+    isSingleSelect: choice.isSingleSelect,
+    disabled: choice.disabled,
+    submitDisabled: choice.submitDisabled,
+    submitLabel: node.component.submitLabel,
+  };
+  // The hook's values are new every render; report only a change.
+  const viewKey = JSON.stringify(view);
+  useEffect(() => {
+    onView(id, JSON.parse(viewKey));
+  }, [id, onView, viewKey]);
+  // Presses go to this render's handlers.
+  useEffect(() => {
+    handlers.set(id, choice);
+  });
+  useEffect(() => () => void handlers.delete(id), [handlers, id]);
+  return <SmallChoiceSheet choice={choice} />;
+}
+
+/**
+ * Keeps a service menu's state for the native list, as McpConnectControl
+ * does: loads the services, reports what it shows and takes its presses.
+ */
+function McpMenuController({
+  node,
+  selectionsPending,
+  surfaceId,
+  onAction,
+  onView,
+  handlers,
+}: {
+  node: Extract<A2UICardNode, { kind: 'mcpConnect' }>;
+  selectionsPending: boolean;
+  surfaceId: string;
+  onAction: ReturnType<typeof useA2UICard>['onA2UIAction'];
+  onView: (id: string, view: McpMenuView) => void;
+  handlers: Map<string, McpMenuHandlers>;
+}) {
+  const { failed, loading, providersLoaded, providers, refreshProviders } =
+    useMcpProviders();
+  const menu = useMcpConnectMenu({
+    component: node.component,
+    selectionsPending,
+    surfaceId,
+    configuredProviderIds: node.configuredProviderIds,
+    completionConsumed: node.completionConsumed,
+    completionSelection: node.completionSelection,
+    failed,
+    loading,
+    providersLoaded,
+    onConfigure: node.canConfigure ? onAction : undefined,
+    onComplete: node.canComplete ? onAction : undefined,
+    onNavigate: onAction,
+    onRefreshProviders: refreshProviders,
+    providers,
+  });
+  const id = node.component.id;
+  const showRows = !menu.loading && !menu.failed && menu.providerRows.length;
+  const view: McpMenuView = {
+    loading: menu.loading,
+    minHeight: menu.loadingMinHeight ?? 0,
+    rows: showRows
+      ? menu.providerRows.map((row) => ({
+          id: row.provider.id,
+          name: row.provider.displayName,
+          logoUrl: row.provider.logoUrl ?? null,
+          connected: row.connected,
+          selected: row.selected,
+          enabled: row.enabled,
+        }))
+      : [],
+    seeAll: menu.loading
+      ? null
+      : !showRows
+        ? { label: 'See all services', disabled: menu.seeAllDisabled }
+        : menu.showSeeAll
+          ? { label: node.component.seeAllLabel, disabled: menu.seeAllDisabled }
+          : null,
+    buttons: [
+      ...(menu.showSubmit
+        ? [
+            {
+              action: 'submit' as const,
+              label: node.component.submitLabel,
+              tone: (menu.showCompletion
+                ? 'secondary'
+                : 'primary') as A2UICardButtonTone,
+              disabled: menu.submitDisabled,
+            },
+          ]
+        : []),
+      ...(menu.completionLabel
+        ? [
+            {
+              action: 'complete' as const,
+              label: menu.completionLabel,
+              tone: 'primary' as A2UICardButtonTone,
+              disabled: menu.completionDisabled,
+            },
+          ]
+        : []),
+    ],
+  };
+  // The hook's values are new every render; report only a change.
+  const viewKey = JSON.stringify(view);
+  useEffect(() => {
+    onView(id, JSON.parse(viewKey));
+  }, [id, onView, viewKey]);
+  // Presses go to this render's handlers.
+  useEffect(() => {
+    handlers.set(id, menu);
+  });
+  useEffect(() => () => void handlers.delete(id), [handlers, id]);
   return null;
 }
 
-type CardTokens = {
-  color: (token: string) => string;
+function collectNodes<K extends A2UICardNode['kind']>(
+  node: A2UICardNode,
+  kind: K
+): Extract<A2UICardNode, { kind: K }>[] {
+  const found: Extract<A2UICardNode, { kind: K }>[] = [];
+  const visit = (current: A2UICardNode | null) => {
+    if (!current) return;
+    if (current.kind === kind) {
+      found.push(current as Extract<A2UICardNode, { kind: K }>);
+    } else if (current.kind === 'row' || current.kind === 'column') {
+      current.children.forEach(visit);
+    } else if (current.kind === 'card') {
+      visit(current.child);
+    }
+  };
+  visit(node);
+  return found;
+}
+
+function entityKey(entity: A2UI.TextEntity) {
+  return `${entity.type}:${entity.id}`;
+}
+
+function collectEntities(node: A2UICardNode): A2UI.TextEntity[] {
+  const found = new Map<string, A2UI.TextEntity>();
+  const visit = (current: A2UICardNode | null) => {
+    if (!current) return;
+    if (current.kind === 'entity') {
+      found.set(entityKey(current.entity), current.entity);
+    } else if (current.kind === 'row' || current.kind === 'column') {
+      current.children.forEach(visit);
+    } else if (current.kind === 'card') {
+      visit(current.child);
+    }
+  };
+  visit(node);
+  return [...found.values()];
+}
+
+// A2UIEntityRow's ShipRow and GroupRow: the name and avatar they would draw.
+function EntityResolver({
+  entity,
+  onLook,
+}: {
+  entity: A2UI.TextEntity;
+  onLook: (key: string, look: EntityLook) => void;
+}) {
+  return entity.type === 'ship' ? (
+    <ShipResolver entity={entity} onLook={onLook} />
+  ) : (
+    <GroupResolver entity={entity} onLook={onLook} />
+  );
+}
+
+function ShipResolver({
+  entity,
+  onLook,
+}: {
+  entity: A2UI.TextEntity;
+  onLook: (key: string, look: EntityLook) => void;
+}) {
+  const contact = useContact(entity.id);
+  const { disableNicknames, disableAvatars } = useCalm();
+  const themeName = useThemeName();
+  const look = useMemo<EntityLook>(() => {
+    const background = nativeAvatarBackground(contact, themeName);
+    const image = contact?.avatarImage;
+    return {
+      name:
+        (disableNicknames ? undefined : contact?.nickname) ||
+        entity.name ||
+        entity.id,
+      background,
+      image: image && !disableAvatars && !image.endsWith('.svg') ? image : null,
+      sigilOf: entity.id,
+      letter: null,
+    };
+  }, [contact, disableAvatars, disableNicknames, entity, themeName]);
+  useEffect(() => {
+    onLook(entityKey(entity), look);
+  }, [entity, look, onLook]);
+  return null;
+}
+
+function GroupResolver({
+  entity,
+  onLook,
+}: {
+  entity: A2UI.TextEntity;
+  onLook: (key: string, look: EntityLook) => void;
+}) {
+  const { data: group } = useGroupPreview(entity.id);
+  const { disableNicknames } = useCalm();
+  const theme = useTheme();
+  const secondaryBackground = theme.secondaryBackground.val;
+  const look = useMemo<EntityLook>(() => {
+    const title = group?.title || entity.name || entity.id;
+    const image = group?.iconImage;
+    // GroupAvatar at a small size: its image, else its title's first letter.
+    const background = group?.iconImageColor ?? secondaryBackground;
+    return {
+      name: title,
+      background,
+      image: image && !image.endsWith('.svg') ? image : null,
+      sigilOf: null,
+      letter: {
+        text:
+          (group
+            ? getGroupTitle(group, disableNicknames)
+            : title)?.[0]?.toUpperCase() ?? 'G',
+        style: SYSTEM_16,
+        color: getContrastingColor(background),
+      },
+    };
+  }, [disableNicknames, entity, group, secondaryBackground]);
+  useEffect(() => {
+    onLook(entityKey(entity), look);
+  }, [entity, look, onLook]);
+  return null;
+}
+
+// TextAvatar's letter: the system font at 16, no line height of its own.
+const SYSTEM_16: NativeTextStyle = {
+  fontSize: 16,
+  lineHeight: 0,
+  letterSpacing: 0,
+  fontWeight: '400',
+  fontFamily: null,
+  trimTop: 0,
+  trimBottom: 0,
 };
 
-function useCardTokens(): CardTokens {
+type CardTokens = {
+  color: (token: string) => string;
+  entities?: Map<string, EntityLook>;
+  smallChoices?: Map<string, SmallChoiceView>;
+  mcpMenus?: Map<string, McpMenuView>;
+};
+
+function useCardTokens(): Required<Pick<CardTokens, 'color'>> {
   const theme = useTheme();
   return useMemo(
     () => ({
@@ -454,6 +1071,54 @@ function resultColors(tone: A2UIResultTone | undefined) {
     default:
       return { background: '$secondaryBackground', foreground: '$primaryText' };
   }
+}
+
+/** An A2UICardButton in a card's footer, filling its width. */
+function cardButton(
+  { color }: CardTokens,
+  label: string,
+  tone: A2UICardButtonTone,
+  disabled: boolean,
+  tap: string
+): NativeCardNode {
+  const style = getA2UICardButtonStyle(tone);
+  const colors = resolveColors(
+    style.intent as ButtonIntent,
+    style.fill as ButtonStyle,
+    disabled
+  );
+  // A primary button that can't be used yet sits on the light fill.
+  const surface =
+    disabled && style.fill === 'solid' ? '$secondaryBackground' : style.surface;
+  return {
+    kind: 'button',
+    id: '',
+    tap,
+    text: {
+      text: label,
+      style: cardTextStyle('$label/l', A2UI_TYPE.labelStrong, true),
+      color: color(colors.foreground),
+      maxLines: 1,
+    },
+    background: surface
+      ? color(surface)
+      : colors.background === 'transparent'
+        ? null
+        : color(colors.background),
+    border: surface
+      ? color(surface)
+      : colors.border === 'transparent'
+        ? null
+        : color(colors.border),
+    borderWidth: style.fill === 'solid' ? 1 : 0,
+    height: 44,
+    radius: 12,
+    paddingX: 16,
+    fill: null,
+    alignSelf: 'stretch',
+    opacity: disabled && style.fill !== 'solid' ? 0.5 : 1,
+    disabled,
+  };
 }
 
 /** Resolves a card's description to the values the React view draws. */
@@ -633,11 +1298,351 @@ export function toNativeCardNode(
         marginTop: node.marginTop,
       };
     }
-    default:
+    case 'smallChoice': {
+      const view = tokens.smallChoices?.get(node.component.id);
+      if (!view) {
+        return { kind: 'unsupported', label: node.kind };
+      }
+      const tap = (action: string, optionId = '') =>
+        `smallChoice:${node.component.id}\u001f${action}\u001f${optionId}`;
+      const markOf = (selected: boolean) => ({
+        selected,
+        fill: color(selected ? '$primaryText' : '$background'),
+        border: color(selected ? '$primaryText' : '$tertiaryText'),
+        check: color('$background'),
+        radius: view.isSingleSelect ? 10 : 6,
+      });
+      const rowStyle = (selected: boolean) => ({
+        ...cardTextStyle('$label/l', A2UI_TYPE.label),
+        ...(selected ? { fontWeight: '500' } : null),
+      });
+      // SmallChoiceRow, for each answer.
+      const options = view.options.map(
+        (option, index): NativeChoiceOption => ({
+          id: option.id,
+          tap: tap('option', option.id),
+          label: {
+            text: option.label,
+            style: rowStyle(option.selected),
+            color: color('$primaryText'),
+          },
+          description: null,
+          icon: null,
+          cardBorder: null,
+          background: color(
+            option.selected ? '$secondaryBackground' : '$background'
+          ),
+          mark: markOf(option.selected),
+          plus: null,
+          check: null,
+          divider: Boolean(view.custom) || index < view.options.length - 1,
+          opacity: view.disabled && !option.selected ? 0.5 : 1,
+          disabled: view.disabled,
+        })
+      );
+      if (view.custom) {
+        const { filled } = view.custom;
+        options.push({
+          id: '',
+          tap: tap('custom'),
+          label: {
+            text: view.custom.label,
+            style: rowStyle(filled),
+            color: color(filled ? '$primaryText' : '$secondaryText'),
+          },
+          description: null,
+          icon: null,
+          cardBorder: null,
+          background: color(filled ? '$secondaryBackground' : '$background'),
+          mark: filled ? markOf(true) : null,
+          plus: filled ? null : color('$secondaryText'),
+          check: null,
+          divider: false,
+          opacity: view.disabled && !filled ? 0.5 : 1,
+          disabled: view.disabled,
+        });
+      }
       return {
-        kind: 'unsupported',
-        label: node.kind,
-        marginTop: 'marginTop' in node ? node.marginTop : undefined,
+        kind: 'smallChoice',
+        border: color('$border'),
+        background: color('$background'),
+        marginTop: node.marginTop,
+        options,
+        submit: cardButton(
+          tokens,
+          view.submitLabel,
+          'primary',
+          view.submitDisabled,
+          tap('submit')
+        ),
       };
+    }
+    case 'mcpConnect': {
+      const view = tokens.mcpMenus?.get(node.component.id);
+      if (!view) {
+        return { kind: 'unsupported', label: node.kind };
+      }
+      const tap = (action: string, providerId = '') =>
+        `mcp:${node.component.id}\u001f${action}\u001f${providerId}`;
+      const base = {
+        background: color('$background'),
+        logo: null,
+        subtitle: null,
+        mark: null,
+        pill: null,
+        chevron: null,
+      };
+      const rows: NativeMenuRow[] = view.rows.map((row, index) => ({
+        ...base,
+        tap: tap(row.connected ? 'toggle' : 'navigate', row.id),
+        minHeight: 52,
+        paddingY: 6,
+        divider:
+          index < view.rows.length - 1 || view.seeAll ? color('$border') : null,
+        opacity: row.enabled ? 1 : 0.5,
+        // McpProviderLogo, compact.
+        logo: {
+          url: row.logoUrl,
+          letter: row.logoUrl
+            ? null
+            : {
+                text: row.name.slice(0, 1),
+                style: cardTextStyle('$label/l', undefined),
+                color: color('$secondaryText'),
+              },
+          background: color('$secondaryBackground'),
+          border: color('$border'),
+          radius: getTokenValue('$s', 'radius') as number,
+        },
+        label: {
+          text: row.name,
+          style: cardTextStyle('$label/l', A2UI_TYPE.label),
+          color: color('$primaryText'),
+          maxLines: 1,
+        },
+        subtitle: row.connected
+          ? {
+              text: 'Connected',
+              style: cardTextStyle('$label/s', A2UI_TYPE.note),
+              color: color('$secondaryText'),
+            }
+          : null,
+        mark: row.connected
+          ? {
+              selected: row.selected,
+              fill: color(row.selected ? '$primaryText' : '$background'),
+              border: color(row.selected ? '$primaryText' : '$tertiaryText'),
+              check: color('$background'),
+              radius: 6,
+            }
+          : null,
+        // ConnectPill.
+        pill: row.connected
+          ? null
+          : {
+              text: {
+                text: 'Connect',
+                style: cardTextStyle('$label/m', A2UI_TYPE.noteStrong),
+                color: color('$primaryText'),
+              },
+              background: color('$secondaryBackground'),
+            },
+      }));
+      if (view.seeAll) {
+        rows.push({
+          ...base,
+          tap: tap('navigate'),
+          minHeight: 52,
+          paddingY: 0,
+          divider: null,
+          opacity: view.seeAll.disabled ? 0.5 : 1,
+          label: {
+            text: view.seeAll.label,
+            style: {
+              ...cardTextStyle('$label/l', A2UI_TYPE.label),
+              fontWeight: '500',
+            },
+            color: color('$primaryText'),
+          },
+          chevron: color('$secondaryText'),
+        });
+      }
+      return {
+        kind: 'mcpConnect',
+        border: color('$border'),
+        background: color('$background'),
+        marginTop: node.marginTop,
+        minHeight: view.minHeight,
+        rows,
+        buttons: view.buttons.map((button) =>
+          cardButton(
+            tokens,
+            button.label,
+            button.tone,
+            button.disabled,
+            tap(button.action)
+          )
+        ),
+      };
+    }
+    case 'listItem':
+      return {
+        kind: 'listItem',
+        text: {
+          text: node.text,
+          style: cardTextStyle('$label/l', A2UI_TYPE.label),
+          color: color('$primaryText'),
+        },
+        subtitle: node.detail
+          ? {
+              text: node.detail,
+              style: cardTextStyle('$label/s', A2UI_TYPE.note),
+              color: color('$secondaryText'),
+            }
+          : null,
+        icon: { name: node.icon, color: color('$primaryText') },
+        iconBackground: color('$secondaryBackground'),
+        background: color('$background'),
+        border: color('$border'),
+        inset: node.inset,
+        first: node.first,
+        marginTop: node.marginTop,
+      };
+    case 'choice':
+      return {
+        kind: 'choice',
+        id: node.id,
+        grouped: node.grouped,
+        compact: node.compact,
+        border: color('$border'),
+        background: color('$background'),
+        marginTop: node.marginTop,
+        options: node.options.map((option): NativeChoiceOption => {
+          const accent = CHOICE_ACCENT_COLORS[option.accent];
+          if (node.compact) {
+            // SmallChoiceRow.
+            return {
+              id: option.id,
+              tap: `choice:${node.id}\u001f${option.id}`,
+              label: {
+                text: option.label,
+                style: {
+                  ...cardTextStyle('$label/l', A2UI_TYPE.label),
+                  ...(option.selected ? { fontWeight: '500' } : null),
+                },
+                color: color('$primaryText'),
+              },
+              description: null,
+              icon: null,
+              cardBorder: null,
+              background: color(
+                option.selected ? '$secondaryBackground' : '$background'
+              ),
+              mark: {
+                selected: option.selected,
+                fill: color(option.selected ? '$primaryText' : '$background'),
+                border: color(
+                  option.selected ? '$primaryText' : '$tertiaryText'
+                ),
+                check: color('$background'),
+                radius: 10,
+              },
+              plus: null,
+              check: null,
+              divider: !option.last,
+              opacity: option.disabled && !option.selected ? 0.5 : 1,
+              disabled: option.disabled,
+            };
+          }
+          return {
+            id: option.id,
+            tap: `choice:${node.id}\u001f${option.id}`,
+            label: {
+              text: option.label,
+              style: cardTextStyle('$label/l', A2UI_TYPE.labelStrong),
+              color: color('$primaryText'),
+              pushOut: true,
+            },
+            description: option.description
+              ? {
+                  text: option.description,
+                  style: cardTextStyle('$label/m', A2UI_TYPE.note),
+                  color: color('$secondaryText'),
+                  pushOut: true,
+                }
+              : null,
+            icon: option.icon
+              ? {
+                  name: option.icon,
+                  color: color(String(accent.strong)),
+                  background: color(String(accent.soft)),
+                }
+              : null,
+            cardBorder: node.grouped
+              ? null
+              : {
+                  color: color(
+                    option.accentedCard ? String(accent.strong) : '$border'
+                  ),
+                  width: option.accentedCard ? 2 : 1,
+                },
+            background: color('$background'),
+            mark: null,
+            plus: null,
+            check: option.selected ? color('$primaryText') : null,
+            divider: node.grouped && !option.last,
+            opacity: option.disabled && !option.selected ? 0.5 : 1,
+            disabled: option.disabled,
+          };
+        }),
+      };
+    case 'entity': {
+      const look = tokens.entities?.get(entityKey(node.entity));
+      const size = getTokenValue(
+        getA2UIEntityAvatarSize(Boolean(node.compact)),
+        'size'
+      );
+      const background = look?.background ?? color('$secondaryBackground');
+      const handle = node.detail
+        ? `${node.entity.id} ${node.detail}`
+        : node.entity.id;
+      return {
+        kind: 'entity',
+        avatar: {
+          size,
+          // AvatarFrame's radius at these sizes ($3xl: $xs, $3.5xl: $s).
+          radius: getTokenValue(node.compact ? '$xs' : '$s', 'radius'),
+          background,
+          image: look?.image ?? null,
+          sigil: look?.sigilOf
+            ? nativeSigil(
+                look.sigilOf,
+                background,
+                getDefaultInnerSigilSize(size)
+              )
+            : null,
+          letter: look?.letter ?? null,
+        },
+        name: {
+          text: look?.name ?? node.entity.name ?? node.entity.id,
+          style: cardTextStyle('$label/l', A2UI_TYPE.labelStrong),
+          color: color('$primaryText'),
+          maxLines: 1,
+        },
+        handle: {
+          text: handle,
+          style: cardTextStyle('$label/m', A2UI_TYPE.note),
+          color: color('$secondaryText'),
+          maxLines: node.detail ? 2 : 1,
+        },
+        compact: Boolean(node.compact),
+        marginTop: node.marginTop,
+      };
+    }
+    default: {
+      // Every kind is drawn; a kind added to the model shows up here.
+      const unknown: never = node;
+      return { kind: 'unsupported', label: String(unknown) };
+    }
   }
 }

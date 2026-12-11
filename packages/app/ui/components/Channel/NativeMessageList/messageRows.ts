@@ -1038,29 +1038,45 @@ function hashString(value: string) {
 const SIGIL_SIZE = 16;
 const SMALL_SIGIL_SIZE = 12;
 
+/** A contact's sigil as SigilAvatar draws it, `size` across, on `background`. */
+export function nativeSigil(
+  contactId: string,
+  background: string,
+  size: number
+) {
+  // Planets and larger only; longer ids have no sigil.
+  return contactId.length <= 14
+    ? makeSigil({
+        point: contactId,
+        detail: 'none',
+        size,
+        space: 'none',
+        foreground: getContrastingColor(background),
+        background,
+      })
+    : null;
+}
+
+/** A contact's background colour as SigilAvatar draws it. */
+export function nativeAvatarBackground(
+  contact: db.Contact | null | undefined,
+  themeName: string
+) {
+  return adjustColorContrastForTheme(
+    contact?.color || '#000000',
+    themeName === 'dark' ? 'dark' : 'light'
+  );
+}
+
 /** As ContactAvatar and SigilAvatar choose an author's image and colours. */
 export function buildNativeAvatar(
   contactId: string,
   contact: db.Contact | null | undefined,
   { themeName, disableAvatars }: { themeName: string; disableAvatars: boolean }
 ): NativeAvatar {
-  const background = adjustColorContrastForTheme(
-    contact?.color || '#000000',
-    themeName === 'dark' ? 'dark' : 'light'
-  );
+  const background = nativeAvatarBackground(contact, themeName);
   const image = contact?.avatarImage;
-  // Planets and larger only; longer ids have no sigil.
-  const sigil = (size: number) =>
-    contactId.length <= 14
-      ? makeSigil({
-          point: contactId,
-          detail: 'none',
-          size,
-          space: 'none',
-          foreground: getContrastingColor(background),
-          background,
-        })
-      : null;
+  const sigil = (size: number) => nativeSigil(contactId, background, size);
   return {
     background,
     sigil: sigil(SIGIL_SIZE),
