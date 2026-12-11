@@ -384,33 +384,31 @@ const DIAGNOSTICS_TIMEOUT = 3 * 1000;
 
 export async function getAppInfo({
   timeout,
-}: { timeout?: number } = {}): Promise<db.AppInfo> {
-  // Parallel rather than sequential: startup gates on this, so the two scries
-  // should cost one round trip, not two.
-  const [pikes, charges] = await Promise.all([
-    // The pike is diagnostics only. Losing it must not throw away the version
-    // from the charge, which is the answer the startup gate is waiting for —
-    // and it has to give up well inside the gate's own deadline, or a hung
-    // pike would hold this Promise.all past it and lose the version anyway.
+  deferDiagnostics,
+}: {
+  timeout?: number;
+  deferDiagnostics?: (read: () => Promise<db.AppInfo>) => void;
+} = {}): Promise<db.AppInfo> {
+  // Startup needs the version before any other desk requests. The hash and
+  // sync node only appear in App Info, so let the caller fetch them later.
+  const charge = scryRequest(base.charges)<ChargeUpdateInitial>(
+    {},
+    { timeout }
+  );
+  const fetchPikes = () =>
     scryRequest(base.kilnPikes)<Pikes>(
       {},
-      {
-        timeout: Math.min(timeout ?? DIAGNOSTICS_TIMEOUT, DIAGNOSTICS_TIMEOUT),
-      }
-    ).catch(() => null),
-    scryRequest(base.charges)<ChargeUpdateInitial>({}, { timeout }).then(
-      (update) => update?.initial
-    ),
-  ]);
-
-  const groupsPike = pikes?.['groups'];
-  const groupsCharge = charges?.['groups'] ?? {};
-
-  return {
-    groupsVersion: groupsCharge.version ?? 'n/a',
-    groupsHash: groupsPike?.hash ?? 'n/a',
-    groupsSyncNode: groupsPike?.sync?.ship ?? 'n/a',
-  };
+      { timeout: Math.min(timeout ?? DIAGNOSTICS_TIMEOUT, DIAGNOSTICS_TIMEOUT) }
+    ).catch(() => null);
+  const pikes = deferDiagnostics ? undefined : fetchPikes();
+  const groupsVersion = (await charge)?.initial?.groups?.version ?? 'n/a';
+  const info = (data?: Pikes | null): db.AppInfo => ({
+    groupsVersion,
+    groupsHash: data?.groups?.hash ?? 'n/a',
+    groupsSyncNode: data?.groups?.sync?.ship ?? 'n/a',
+  });
+  deferDiagnostics?.(() => fetchPikes().then(info));
+  return info(await pikes);
 }
 
 export type SettingsUpdate =

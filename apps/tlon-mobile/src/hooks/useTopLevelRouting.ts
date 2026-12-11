@@ -1,4 +1,4 @@
-import NetInfo from '@react-native-community/netinfo';
+import { useNetInfo } from '@react-native-community/netinfo';
 import { FORCE_SPLASH_SEQUENCE } from '@tloncorp/app/constants';
 import { useShip } from '@tloncorp/app/contexts/ship';
 import { useConfigureUrbitClient } from '@tloncorp/app/hooks/useConfigureUrbitClient';
@@ -16,7 +16,10 @@ export function useTopLevelRouting() {
     clearNeedsSplashSequence,
   } = useShip();
   const signupContext = useSignupContext();
-  const connected = useNetworkConnection();
+  // Keep the same reachability snapshot across sign-in. A new subscription
+  // in the authenticated screen starts at null and immediately repeats the
+  // Hosting check when it receives the already-established network state.
+  const { isConnected, isInternetReachable } = useNetInfo();
 
   const finishingSelfHostedLogin = db.finishingSelfHostedLogin.useValue();
   const haveHostedLogin = db.haveHostedLogin.useValue();
@@ -82,7 +85,8 @@ export function useTopLevelRouting() {
   }, [showSplashSequence, configureClient]);
 
   return {
-    connected,
+    connected: isConnected ?? true,
+    isInternetReachable,
     isLoading,
     showAuthenticatedApp,
     showSplashSequence,
@@ -91,22 +95,4 @@ export function useTopLevelRouting() {
     hostingBotEnabled: hostingBotEnabled ?? false,
     handleClearSplash,
   };
-}
-
-function useNetworkConnection() {
-  const [connected, setConnected] = useState(true);
-
-  useEffect(() => {
-    const unsubscribeFromNetInfo = NetInfo.addEventListener(
-      ({ isConnected }) => {
-        setConnected(isConnected ?? true);
-      }
-    );
-
-    return () => {
-      unsubscribeFromNetInfo();
-    };
-  }, []);
-
-  return connected;
 }

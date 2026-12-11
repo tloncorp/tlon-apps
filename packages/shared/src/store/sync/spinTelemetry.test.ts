@@ -8,7 +8,10 @@ vi.mock('@tloncorp/api/client/changesApi', () => ({
   fetchChangesSince: mocks.fetchChangesSince,
 }));
 
+import * as api from '@tloncorp/api';
+
 import * as db from '../../db';
+import { createDeferred } from '../../utils/deferred';
 import { useDebugStore } from '../../debug';
 import { setupDatabaseTestSuite } from '../../test/helpers';
 import {
@@ -169,3 +172,33 @@ test('a failed stale-cursor init fallback returns error', async () => {
     'error'
   );
 });
+
+test.each([true, false])(
+  'fresh changes wait for startup heads and retry only if still missing (committed: %s)',
+  async (committed) => {
+    const done = createDeferred<void>();
+    const entered = createDeferred<void>();
+    const heads = vi.spyOn(db.headsSyncedAt, 'getValue').mockResolvedValue(0);
+    const fetch = vi.spyOn(api, 'getLatestPosts').mockResolvedValue([]);
+    mocks.fetchChangesSince.mockResolvedValue({
+      groups: [],
+      posts: [],
+      contacts: [],
+      deletedChannelIds: [],
+      unreads: { channelUnreads: [], groupUnreads: [], threadActivity: [] },
+      nodeBusyStatus: 'unknown',
+    });
+    const changes = syncSince({
+      pendingStartupPosts: () => {
+        entered.resolve();
+        return done.promise;
+      },
+    });
+    await entered.promise;
+    expect(fetch).not.toHaveBeenCalled();
+    if (committed) heads.mockResolvedValue(Date.now());
+    done.resolve();
+    expect(await changes).toBe('success');
+    expect(fetch).toHaveBeenCalledTimes(committed ? 0 : 1);
+  }
+);

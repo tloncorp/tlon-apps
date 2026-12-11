@@ -1,4 +1,4 @@
-import NetInfo, { useNetInfo } from '@react-native-community/netinfo';
+import NetInfo from '@react-native-community/netinfo';
 import { useShip } from '@tloncorp/app/contexts/ship';
 import {
   AppStatus,
@@ -415,16 +415,17 @@ function AuthenticatedAppContent({
 
 export default function ConnectedAuthenticatedApp({
   connected,
+  isInternetReachable,
   onLogout,
   authenticatedContent,
   authenticatedOverlay,
 }: {
   connected: boolean;
+  isInternetReachable: boolean | null;
   onLogout: () => void | Promise<void>;
   authenticatedContent?: ReactNode;
   authenticatedOverlay?: ReactNode;
 }) {
-  const { isInternetReachable } = useNetInfo();
   const [hostingAuthState, setHostingAuthState] = useState<
     'checking' | 'valid' | 'expired'
   >('checking');

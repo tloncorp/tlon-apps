@@ -90,6 +90,7 @@ type ForegroundDmPage = {
   generation: number;
   signal: AbortSignal;
   loaded: Promise<void>;
+  firstScreen?: Promise<void>;
   page?: Awaited<ReturnType<typeof api.getChannelPosts>>;
 };
 let foregroundDm: ForegroundDmPage | undefined;
@@ -117,17 +118,24 @@ async function brieflyWaitForForegroundData(
 
 // The bot tab already knows its address on first login. Fetch its first page
 // alongside init. Only init can confirm membership and publish it to SQLite.
-export function prefetchMissingBotDm(channelId: string, signal: AbortSignal) {
+export function prefetchMissingBotDm(
+  channelId: string,
+  signal: AbortSignal,
+  firstScreen?: Promise<void>
+) {
   const pending = syncQueue.add(
     'foreground bot DM',
     { priority: SyncPriority.High + 1, abortSignal: signal },
-    () => api.getChannelPosts({ channelId, mode: 'newest', count: 50 })
+    // The first screen asks for 20 visible rows. Leave room for deleted
+    // rows and let normal sequence-based paging fetch older history.
+    () => api.getChannelPosts({ channelId, mode: 'newest', count: 24 })
   );
   const generation = getClientGeneration();
   const request: ForegroundDmPage = {
     channelId,
     signal,
     generation,
+    firstScreen,
     loaded: pending.then((page) => {
       if (!signal.aborted && getClientGeneration() === generation)
         request.page = page;
@@ -212,7 +220,8 @@ export const syncInitData = async (
   yieldWriter?: boolean,
   startup?: {
     onInitQueued?: () => void;
-    beforeRosterWrites?: () => Promise<void>;
+    beforeRosterWrites?: (firstScreen?: Promise<void>) => Promise<void>;
+    onRosterStart?: () => void;
   }
 ): Promise<() => Promise<void>> => {
   // the init endpoint version is capability-picked, and while sync start now
@@ -239,12 +248,14 @@ export const syncInitData = async (
       generation === getClientGeneration()
     ) {
       try {
+        const firstScreen = foregroundDm?.firstScreen;
         publishedDm = await publishForegroundDm(initData, dmCandidateIds);
-        if (publishedDm) await startup?.beforeRosterWrites?.();
+        if (publishedDm) await startup?.beforeRosterWrites?.(firstScreen);
       } catch (error) {
         logger.trackError('Failed to publish initial DM', error);
       }
     }
+    startup?.onRosterStart?.();
     await db
       .insertGroups({ groups: initData.groups }, queryCtx)
       .then(() => logger.crumb('inserted groups'));
@@ -439,7 +450,9 @@ export const syncSince = async ({
   callCtx = {},
   since,
   onFirstSyncQueued,
+  pendingStartupPosts,
 }: {
+  pendingStartupPosts?: () => Promise<void> | undefined;
   queryCtx?: QueryCtx;
   syncCtx?: SyncCtx;
   callCtx?: { cause?: string; taskExecutionId?: string };
@@ -457,6 +470,17 @@ export const syncSince = async ({
   let nodeBusyStatus: string | null = null;
   let postsCount: number | null = null;
   let neededToSyncLatestPosts = false;
+  const generation = getClientGeneration();
+  const ensureLatestPosts = async (ctx: QueryCtx) => {
+    if (
+      !(await db.headsSyncedAt.getValue()) &&
+      generation === getClientGeneration()
+    ) {
+      neededToSyncLatestPosts = true;
+      await syncLatestPosts(syncCtx, ctx, false, { throwOnError: true });
+    }
+  };
+  let startupPosts: Promise<void> | undefined;
   try {
     await (queryCtx
       ? syncLatestChanges({
@@ -484,15 +508,16 @@ export const syncSince = async ({
           nodeBusyStatus = summary.nodeBusyStatus;
           postsCount = summary.postsCount;
 
-          // make sure we attempt to get latest posts if we haven't succeeded yet
-          const latestPostsSyncedAt = await db.headsSyncedAt.getValue();
-          if (!latestPostsSyncedAt) {
-            neededToSyncLatestPosts = true;
-            await syncLatestPosts(syncCtx, batchCtx, false, {
-              throwOnError: true,
-            });
-          }
+          // Publish changes immediately. On a fresh login the startup writer
+          // owns heads until it commits or fails, so retry only afterwards.
+          startupPosts = pendingStartupPosts?.();
+          if (!startupPosts) await ensureLatestPosts(batchCtx);
         }));
+    if (startupPosts) {
+      await startupPosts;
+      if (generation === getClientGeneration())
+        await batchEffects('startup heads fallback', ensureLatestPosts);
+    }
   } catch (e) {
     result = 'error';
     if (e instanceof StaleSyncDataError) {
@@ -819,16 +844,25 @@ export const syncAppInfo = async (
     isStale?: () => boolean;
   }
 ) => {
+  let readDiagnostics: (() => ReturnType<typeof api.getAppInfo>) | undefined;
   const appInfo = await syncQueue.add('appInfo', ctx, () =>
-    api.getAppInfo({ timeout: options?.timeout })
+    api.getAppInfo({
+      timeout: options?.timeout,
+      deferDiagnostics: options?.isStale
+        ? (read) => {
+            readDiagnostics = read;
+          }
+        : undefined,
+    })
   );
   if (options?.isStale?.()) {
     return null;
   }
-  fetchedGroupsVersion = {
+  const probe = {
     generation: getClientGeneration(),
     groupsVersion: appInfo?.groupsVersion,
   };
+  fetchedGroupsVersion = probe;
   api.setActivitySupportsReactions(
     activityVersionSupportsReactions(appInfo?.groupsVersion)
   );
@@ -866,6 +900,24 @@ export const syncAppInfo = async (
     logger.trackError('Failed to persist app info', {
       error: err instanceof Error ? err.message : String(err),
     });
+  }
+  if (
+    readDiagnostics &&
+    !options?.isStale?.() &&
+    fetchedGroupsVersion === probe
+  ) {
+    void readDiagnostics()
+      .then(async (full) => {
+        if (options?.isStale?.() || fetchedGroupsVersion !== probe) return;
+        if (
+          full.groupsHash !== appInfo.groupsHash ||
+          full.groupsSyncNode !== appInfo.groupsSyncNode
+        )
+          await db.appInfo.setValue(full);
+      })
+      .catch((error) =>
+        logger.trackError('Failed to persist app diagnostics', error)
+      );
   }
   return appInfo;
 };
@@ -3104,6 +3156,7 @@ export const syncStart = async (
     // writers compete for SQLite. A fresh login has no saved cursor: once
     // its changes request is queued, its initial snapshot can start too.
     let firstSync = false;
+    const startupPosts = createDeferred<void>();
     await new Promise<void>((ready) => {
       const isE2eRun = (globalThis as any).TLON_IS_E2E === true;
       const timer = setTimeout(ready, isE2eRun ? 0 : 1000);
@@ -3116,11 +3169,16 @@ export const syncStart = async (
         syncCtx: { priority: SyncPriority.High },
         callCtx: { cause: 'sync-start' },
         onFirstSyncQueued,
+        pendingStartupPosts: () =>
+          firstSync ? startupPosts.promise : undefined,
       }).catch((error) =>
         logger.trackError('sync start: changes sync failed', { error })
       );
     });
-    if (getClientGeneration() !== startGeneration) return 'abandoned';
+    if (getClientGeneration() !== startGeneration) {
+      startupPosts.resolve();
+      return 'abandoned';
+    }
 
     try {
       await batchEffects('sync start (high)', async (queryCtx) => {
@@ -3140,11 +3198,19 @@ export const syncStart = async (
           yieldWriter,
           initQueued && {
             onInitQueued: initQueued.resolve,
-            // The message transaction has already notified the UI. Let the
-            // open profile use the writer before the roster can hold it.
-            beforeRosterWrites: () =>
+            onRosterStart: () => {
+              if (getClientGeneration() === startGeneration)
+                syncLatestPostsPromise ??= fetchHeads();
+            },
+            // Let the visible conversation read its committed rows and lay
+            // out before bulk writes. A tab change or a stalled layout must
+            // not block the rest of sync.
+            beforeRosterWrites: (firstScreen) =>
               brieflyWaitForForegroundData(
-                Promise.resolve(syncContactsPromise).catch(() => {}),
+                Promise.all([
+                  firstScreen,
+                  Promise.resolve(syncContactsPromise).catch(() => {}),
+                ]),
                 1000
               ),
           }
@@ -3175,11 +3241,31 @@ export const syncStart = async (
           }
           if (getClientGeneration() !== startGeneration) return;
         }
-        const syncLatestPostsPromise = syncLatestPosts(
-          highPrioritySyncCtx,
-          queryCtx,
-          yieldWriter
-        );
+        didLoadCachedContacts = await LocalCache.loadCachedContacts();
+        // if we don't have cached contacts, we need to load them with high priority
+        const syncContactsPromise = didLoadCachedContacts
+          ? () => Promise.resolve()
+          : syncContacts(
+              highPrioritySyncCtx,
+              queryCtx,
+              yieldWriter,
+              () =>
+                foregroundDm?.generation === startGeneration &&
+                !foregroundDm.signal.aborted
+                  ? foregroundDm.channelId
+                  : undefined,
+              firstSync
+            );
+
+        const openingBot =
+          firstSync &&
+          foregroundDm?.generation === startGeneration &&
+          !foregroundDm.signal.aborted;
+        // The focused page already supplies this DM. Keep the bulk preview
+        // request out of its first layout and the directory fetch.
+        const fetchHeads = () =>
+          syncLatestPosts(highPrioritySyncCtx, queryCtx, yieldWriter);
+        let syncLatestPostsPromise = openingBot ? undefined : fetchHeads();
         const subsPromise = isSubscribed
           ? Promise.resolve()
           : setupHighPrioritySubscriptions({
@@ -3197,22 +3283,6 @@ export const syncStart = async (
           () => {}
         );
 
-        didLoadCachedContacts = await LocalCache.loadCachedContacts();
-        // if we don't have cached contacts, we need to load them with high priority
-        const syncContactsPromise = didLoadCachedContacts
-          ? () => Promise.resolve()
-          : syncContacts(
-              highPrioritySyncCtx,
-              queryCtx,
-              yieldWriter,
-              () =>
-                foregroundDm?.generation === startGeneration &&
-                !foregroundDm.signal.aborted
-                  ? foregroundDm.channelId
-                  : undefined,
-              firstSync
-            );
-
         const trackStep = (function () {
           let last = Date.now();
           return (event: AnalyticsEvent) => {
@@ -3229,9 +3299,12 @@ export const syncStart = async (
         trackStep(AnalyticsEvent.InitDataWritten);
         logger.crumb('finished writing init data');
 
-        const latestPostsWriter = await syncLatestPostsPromise;
+        if (getClientGeneration() !== startGeneration) return;
+        const latestPostsWriter = await (syncLatestPostsPromise ??
+          fetchHeads());
         trackStep(AnalyticsEvent.LatestPostsFetched);
         await latestPostsWriter();
+        startupPosts.resolve();
         trackStep(AnalyticsEvent.LatestPostsWritten);
         logger.crumb('finished writing latest posts');
 
@@ -3266,8 +3339,11 @@ export const syncStart = async (
       });
     } catch (err) {
       logger.trackError(AnalyticsEvent.ErrorSyncStartHighPriority, err);
+    } finally {
+      startupPosts.resolve();
     }
 
+    if (getClientGeneration() !== startGeneration) return 'abandoned';
     updateSession({ phase: 'low' });
     const lowPriorityPromises = [
       isSubscribed

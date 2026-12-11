@@ -1173,13 +1173,19 @@ describe('publishing the first open DM during startup', () => {
     try {
       if (scenario === 'cached')
         await db.insertChannels([dmChannel(channelId, false)]);
-      const loaded = prefetchMissingBotDm(channelId, abort.signal);
+      const firstScreen = createDeferred<void>();
+      const loaded = prefetchMissingBotDm(
+        channelId,
+        abort.signal,
+        firstScreen.promise
+      );
       if (!holdPage) await loaded;
-      const beforeRosterWrites = vi.fn(async () => {
+      const beforeRosterWrites = vi.fn(async (screen?: Promise<void>) => {
         expect(await db.getPost({ postId: post.id })).toMatchObject({
           hidden: true,
         });
         expect(groups).not.toHaveBeenCalled();
+        await screen;
       });
       const write = await syncInitData(undefined, undefined, true, {
         beforeRosterWrites,
@@ -1191,6 +1197,16 @@ describe('publishing the first open DM during startup', () => {
         await Promise.resolve();
         finishPage();
       }
+      if (scenario === 'regular' || scenario === 'snapshot first') {
+        await vi.waitFor(() =>
+          expect(beforeRosterWrites).toHaveBeenCalledWith(firstScreen.promise)
+        );
+        expect(groups).not.toHaveBeenCalled();
+        expect(await db.getPost({ postId: post.id })).toMatchObject({
+          hidden: true,
+        });
+      }
+      firstScreen.resolve();
       await writing;
       finishPage();
       await loaded;
@@ -1733,6 +1749,7 @@ describe('desk compatibility gate', () => {
   let probeError: Error | null = null;
   let pikesError: Error | null = null;
   let pikesHangs = false;
+  let heldPikes: Promise<void> | undefined;
   let heldProbe: { wait: Promise<void>; release: () => void } | null = null;
   let scryCalls: { app: string; path: string; timeout?: number }[] = [];
   type SetValueSpy<
@@ -1748,7 +1765,7 @@ describe('desk compatibility gate', () => {
   const didScry = (fragment: string) =>
     scryPaths().some((path) => path.includes(fragment));
   const probeCount = () =>
-    scryCalls.filter(({ path }) => path === '/kiln/pikes').length;
+    scryCalls.filter(({ path }) => path === '/charges').length;
   const bucketsSubscribeCalls = () =>
     vi.mocked(subscribe).mock.calls.filter(([{ app }]) => app === 'buckets');
   const bucketsSubscribeCount = () => bucketsSubscribeCalls().length;
@@ -1804,6 +1821,7 @@ describe('desk compatibility gate', () => {
         if (probeError) {
           throw probeError;
         }
+        if (app === 'hood' && heldPikes) await heldPikes;
         if (app === 'hood' && pikesError) {
           throw pikesError;
         }
@@ -1864,6 +1882,7 @@ describe('desk compatibility gate', () => {
     probeError = null;
     pikesError = null;
     pikesHangs = false;
+    heldPikes = undefined;
     heldProbe = null;
     scryCalls = [];
     updateSession(null);
@@ -1975,6 +1994,7 @@ describe('desk compatibility gate', () => {
           const page = prefetchMissingBotDm('~zod', controller.signal);
           await vi.advanceTimersByTimeAsync(0);
           await page;
+          expect(labels()).not.toContain('latestPosts');
         } else {
           await vi.advanceTimersByTimeAsync(499);
           expect(labels()).not.toContain('setupHighPrioritySubscriptions');
@@ -2036,9 +2056,8 @@ describe('desk compatibility gate', () => {
   test(
     'gates on the charge even when the pike scry hangs',
     async () => {
-      // The pike is bounded well inside the probe's own deadline, so a hung
-      // one can't hold the version past the point where startup gives up and
-      // fails open.
+      // The version must gate startup without waiting even for the shorter
+      // diagnostic timeout.
       reportedDeskVersion = '12.1.0';
       pikesHangs = true;
       vi.useFakeTimers();
@@ -2049,7 +2068,7 @@ describe('desk compatibility gate', () => {
           finished = true;
         });
 
-        await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT / 2);
+        await vi.advanceTimersByTimeAsync(0);
 
         expect(getSession()?.deskCompat).toMatchObject({
           status: 'incompatible',
@@ -2062,6 +2081,36 @@ describe('desk compatibility gate', () => {
       }
     },
     FULL_SYNC_TIMEOUT
+  );
+
+  test.each([false, true])(
+    'late diagnostics belong only to their original login (logged out: %s)',
+    async (loggedOut) => {
+      const pikes = createDeferred<void>();
+      heldPikes = pikes.promise;
+      reportedDeskVersion = '12.1.0';
+      await expect(syncStart()).resolves.toBe('gated');
+      expect(setAppInfo).toHaveBeenCalledWith(
+        expect.objectContaining({
+          groupsVersion: '12.1.0',
+          groupsHash: 'n/a',
+        })
+      );
+      setAppInfo.mockClear();
+      if (loggedOut) logOut();
+      pikes.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (loggedOut) {
+        expect(setAppInfo).not.toHaveBeenCalled();
+      } else {
+        expect(setAppInfo).toHaveBeenCalledWith(
+          expect.objectContaining({
+            groupsVersion: '12.1.0',
+            groupsHash: pikesData.groups.hash,
+          })
+        );
+      }
+    }
   );
 
   test(
@@ -2234,9 +2283,8 @@ describe('desk compatibility gate', () => {
         ({ app }) => app === 'hood' || app === 'docket'
       );
       expect(probeCalls).toHaveLength(2);
-      // The charge carries the version the gate reads, so it gets the whole
-      // budget; the pike is diagnostics and gets a much shorter one, so it
-      // can't hold the pair past the gate's own deadline.
+      // The charge gets the full budget. Diagnostics start afterwards.
+      expect(probeCalls.map(({ app }) => app)).toEqual(['docket', 'hood']);
       const charges = probeCalls.find(({ app }) => app === 'docket');
       const pikes = probeCalls.find(({ app }) => app === 'hood');
       expect(charges?.timeout).toBe(PROBE_TIMEOUT);
