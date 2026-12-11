@@ -2,8 +2,8 @@ import { createNativeBottomTabNavigator } from '@react-navigation/bottom-tabs/un
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useMemo, useRef } from 'react';
 import { ImageSourcePropType, Platform } from 'react-native';
-import { LoadingSpinner } from '@tloncorp/ui';
-import { View, getTokenValue, useTheme, useThemeName } from 'tamagui';
+import { AppLoadingScreen } from '../ui/components/AppLoadingScreen';
+import { getTokenValue, useTheme, useThemeName } from 'tamagui';
 
 import SettingsScreen from '../features/settings/SettingsScreen';
 import { ActivityScreen } from '../features/top/ActivityScreen';
@@ -302,11 +302,7 @@ export function TopLevelTabNavigator() {
   // The same holds for a pinned tab, whose screen exists only once the pins
   // have loaded from the local database.
   if (didRestoreNavigation() && (botDm.isLoading || !pinsLoaded)) {
-    return (
-      <View flex={1} alignItems="center" justifyContent="center">
-        <LoadingSpinner />
-      </View>
-    );
+    return <AppLoadingScreen />;
   }
 
   return (
