@@ -225,7 +225,7 @@
   %+  murn  cards
   |=  =card
   ^-  (unit action:h)
-  ?.  ?=([%pass * %agent * %poke %harness-action *] card)  ~
+  ?.  ?=([%pass * %agent * %poke %harness-action-1 *] card)  ~
   =/  [pass=* wire=* agent=* who=* poke=* mark=* data=vase]  card
   `!<(action:h data)
 ++  proof
@@ -385,7 +385,10 @@
       ==
     `!>(`hand-authority:ad`[& ~])
   ?:  ?=([%gx @ %harness-tlon @ %admin @ %noun ~] path)  `!>(|)
-  ?:  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)  `!>(`(unit @t)`~)
+  ?:  ?|  ?=([%gx @ %harness-tlon @ %context @ @ %noun ~] path)
+          ?=([%gx @ %harness-tlon @ %context @ @ @ @ %noun ~] path)
+      ==
+    `!>(`(unit @t)`~)
   `!>(|)
 ::  A live schedule from conversation K, not yet due, with its own run.
 ++  live-schedule

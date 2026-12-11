@@ -339,7 +339,7 @@
   =/  sent  (payload-with-images:hp v %turn ~ ~ ~ ~ & |)
   ;:  weld
       (expect-eq !>(4) !>((marks sent)))
-      (expect-eq !>((met 3 (en:json:html sent))) !>((encoded-bytes:hp v %turn ~ ~)))
+      (expect-eq !>((met 3 (en:json:html sent))) !>((encoded-bytes:hp v %turn ~ ~ %none)))
   ==
 ::  A request to continue a turn after a tool round, below the step limit,
 ::  on each encoding: chat, OpenRouter, Responses, Anthropic and a connected
@@ -364,11 +364,11 @@
 ++  test-a-request-below-the-step-limit-is-unchanged
   %+  expect-eq
     !>  ^-  (list @uvH)
-        :~  0v1.09rd5.plhnl.7cpkh.207tj.rg4s8
-            0v7q63f.dljaf.vpbs7.tfb1l.3e4d9
-            0v1.q5o2h.qe048.us3gg.1r6pn.ccogc
-            0v9l8ok.aea00.ded1t.beijl.f0eq8
-            0v5.751gg.i6fpk.tp0jg.lsjon.p595o
+        :~  0v6.8e2nl.s8f0f.02380.i9der.l7sgj
+            0v6.243bm.b43hv.omaho.7dgnt.gop4b
+            0v4.d7g7h.0b2ma.9pui7.j5vu5.7kg7a
+            0v3.ptfpn.ku28u.854t0.h8pbi.v0h4r
+            0v3.umd2c.4tsml.a8rlr.vd7g0.5l98f
         ==
   !>((turn encodings |=(=config:h (sham (en:json:html (body config tool-round))))))
 ::  A request at a turn's last step, which may not call tools

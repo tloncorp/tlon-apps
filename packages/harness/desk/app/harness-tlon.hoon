@@ -7,7 +7,8 @@
 /-  notes
 /-  hooks
 /-  hosted=harness-hosted
-/-  steward, steward-gateway, steward-lens, sa=steward-automation
+/-  pv=harness-proactivity, chat=chat-ver, d=story
+/-  steward, steward-gateway, steward-lens, sa=steward-automation, deputy=steward-deputy
 /+  default-agent, dbug, p=harness-tlon-policy,
     continuity=harness-tlon-continuity, io=harness-tlon-io,
     publication=harness-tlon-publication, profile=harness-tlon-profile,
@@ -22,7 +23,8 @@
 /+  operations=harness-tlon-operations, denial=harness-tlon-denial,
     ask=harness-tlon-approval
 /+  tlon-spec=harness-tlon-tool, notes-tool=harness-tlon-notes-tool
-/+  hook-tool=harness-tlon-hook-tool
+/+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
+/+  owner-confirm=harness-tlon-owner-confirm
 /+  command=harness-command
 /+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
@@ -34,7 +36,10 @@
 /+  paths=harness-tlon-paths
 /+  observe=harness-observe
 /+  lens-codec=harness-tlon-lens
-/+  browser=harness-browser-entry
+/+  audience=harness-tlon-audience
+/+  workspace-context=harness-tlon-workspace-context
+/+  recent-context=harness-tlon-recent
+/+  browser=harness-browser-entry, local-mcp=harness-local-mcp
 /+  workspace-plan=harness-tlon-workspace-plan, group-policy=harness-tlon-group-policy,
     conversation-tool=harness-tlon-conversation-tool, group-tool=harness-tlon-group-tool
 /+  project-rule=harness-tlon-project
@@ -42,6 +47,9 @@
 |%
 +$  card  card:agent:gall
 +$  storage-source  $%([%credentials creds=credentials:s3] [%hosted token=@t config=json])
+::  $cited: a citation of a channel post, or with .parent a reply
+::
++$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
 =|  state-9:t
@@ -59,21 +67,22 @@
   ++  on-init
     ::  Listen from installation; owner/trust policy still gates every sender.
     ::  Saved enable/disable choices are preserved by on-load.
+    ::  Boot runs on a next-tick wake so no peer agent is scried during load.
     =.  state  state(policy [& ~ ~ %mentions ~ ~ ~ ~], watching |, activity-through now.bowl)
-    =.  state  initialize-owner:cor
-    =^  cards  state  abet:boot:refresh-peers:due
-    [cards this]
+    [[%pass /boot %arvo %b %wait +(now.bowl)]~ this]
   ++  on-save  !>(state)
   ++  on-load
     |=  old=vase
     =.  state  (load:migration old)
-    =.  state  initialize-owner:cor
     =?  watching  !enabled.policy  |
     =/  engine  (retire-dropped:cor (dropped:migration old))
     =^  cards  state
       ::  A saved timestamp is not evidence of a surviving Behn subscription.
-      ::  Maintenance gets fresh actual deadlines.
-      abet:boot:refresh-peers:retire-uploads:reset-wake:engine
+      ::  Maintenance gets fresh local deadlines, and boot runs on a next-tick
+      ::  wake so no peer agent is scried while a desk upgrade is still loading.
+      =/  done  schedule-local:retire-uploads:reset-wake:engine
+      =.  done  (emit:done [%pass /boot %arvo %b %wait +(now.bowl)])
+      [(flop cards.done) state.done]
     [cards this]
   ++  on-poke
     |=  [=mark =vase]
@@ -125,10 +134,21 @@
       ``noun+!>(`?`?~(speaker | (speaker-configures:cor i.t.t.path u.speaker work)))
         [%x %admin @ ~]
       ``noun+!>((owner-lane:cor i.t.t.path))
+        [%x %proactive-dm ~]
+      ``noun+!>(`(unit [sid=@t dm=(list message:pv)])`proactive-dm:cor)
+        [%x %proactive-post @ ~]
+      =/  =waiting:pv  ;;(waiting:pv (cue (slav %uv i.t.t.path)))
+      ``noun+!>(`(unit @t)`(proactive-post:cor waiting))
         [%x %browser-owner @ ~]
       ``noun+!>((browser-owner:cor i.t.t.path))
-        [%x %context @ @ ~]
-      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path))
+      ::  The fourth segment is the hand event being admitted, whole.
+        [%x %context @ @ @ @ ~]
+      =/  speaker  (slaw %p i.t.t.t.t.path)
+      ``noun+!>((turn-context:cor i.t.t.path i.t.t.t.path speaker `i.t.t.t.t.t.path))
+        [%x %visible-channels @ ~]
+      ``noun+!>((visible-channels:cor i.t.t.path))
+        [%u %visible-channels @ ~]
+      ``loob+!>(&)
     ==
   ::
   ++  on-agent
@@ -210,6 +230,10 @@
       =/  =flag:gv  [(slav %p i.t.wire) (slav %tas i.t.t.wire)]
       =^  cards  state  abet:(hello-wake:due flag (slav %ud i.t.t.t.wire))
       [cards this]
+    ?:  &(?=([%boot ~] wire) ?=([%behn %wake *] sign))
+      =.  state  initialize-owner:cor
+      =^  cards  state  abet:boot:refresh-peers:cor
+      [cards this]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
     =^  cards  state  abet:maintain:due
@@ -218,7 +242,7 @@
   ++  on-fail
     |=  [=term =tang]
     %-  (slog 'harness-tlon: effect failed' tang)
-    :*  ~[(crash:observe bowl term tang)]
+    :*  (dispatch:observe bowl ~[(crash:observe bowl term tang)])
         this(error 'An adapter effect failed; inspect the ship log.')
     ==
   --
@@ -243,7 +267,7 @@
 ::
 ++  abet
   =/  engine  schedule:sync-liveness
-  [(flop cards.engine) state.engine]
+  [(dispatch:observe bowl (flop cards.engine)) state.engine]
 ::  +abet without the liveness sync: only Behn cards, never a Steward poke.
 ::
 ++  rearm
@@ -776,6 +800,7 @@
   (head /peer-access/refresh [%peer-refresh ~])
 ::
 ++  emit  |=(effect=card cor(cards [effect cards]))
+++  emil  |=(effects=(list card) cor(cards (weld (flop effects) cards)))
 ::
 ++  boot
   ^+  cor
@@ -920,13 +945,20 @@
   cor(wake ~)
 ::
 ++  schedule
+  (schedule-at &(enabled.policy !head-live) lease-renewal)
+::  +schedule-local: arm maintenance from local state alone, without scrying
+::
+++  schedule-local
+  (schedule-at | ~)
+::
+++  schedule-at
+  |=  [head-retry=? renew=(unit @da)]
   ^+  cor
   ::  Presence leases, tool timeouts and watch recovery need clocks.
   ::  Head invalidations and receipts drive message delivery.
   =/  deadline
-    ?:  &(enabled.policy !head-live)  `(add now.bowl ~s5)
+    ?:  head-retry  `(add now.bowl ~s5)
     (deadline:clock now.bowl state)
-  =/  renew  lease-renewal
   =?  deadline  ?&(?=(^ renew) |(?=(~ deadline) (lth u.renew (need deadline))))
     renew
   ?:  =(deadline wake)  cor
@@ -938,7 +970,7 @@
 ++  head
   |=  [wire=wire act=action:h]
   ^+  cor
-  (emit [%pass wire %agent [our.bowl %harness] %poke %harness-action !>(act)])
+  (emit [%pass wire %agent [our.bowl %harness] %poke %harness-action-1 !>(act)])
 ::
 ++  hand
   |=  [phase=term id=@uv act=action:hh]
@@ -1353,6 +1385,8 @@
       'uncertain: native hook result was not observed; inspect the hook before retrying and do not automatically repeat this action'
     ?:  (notes-pending body.receipt)
       'uncertain: native Notes result was not observed; inspect/re-plan before retrying and do not automatically repeat this action'
+    ?:  =(owner-pending body.receipt)
+      'uncertain: your owner\'s ship did not answer within a minute; it may be offline. It drops a command that reaches it this late, so this one will not run from now on, but it may have run already: check what changed before repeating it'
     'uncertain: Messenger acknowledgement was not observed; do not automatically repeat this action'
   =?  engine  =('pending: awaiting native Notes result' body.receipt)
     (emit:engine [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %leave ~])
@@ -1360,6 +1394,8 @@
     (emit:engine [%pass /tlon-notes-migration/(scot %uv id) %agent [our.bowl %notes] %leave ~])
   =?  engine  (hook-pending:engine body.receipt)
     (emit:engine [%pass /tlon-hooks/(scot %uv id) %agent [our.bowl %channels-server] %leave ~])
+  =?  engine  =(owner-pending:engine body.receipt)
+    (emil:engine (owner-leave id))
   =.  tool-receipts.engine
     (~(put by tool-receipts.engine) id receipt(stage %uncertain, body body))
   (emit:engine [%give %fact ~[/tools/(scot %uv id)] %noun !>(body)])
@@ -1375,6 +1411,8 @@
   ?|  =('pending: awaiting native Notes result' body)
       =('pending: verifying native Notes affiliation' body)
   ==
+::
+++  owner-pending  'pending: awaiting your owner\'s ship'
 ::
 ++  tool
   |=  request=tool-request:ad
@@ -1398,7 +1436,7 @@
       ==
     (finish-tool id 'rejected: no authorized outstanding tool call')
   ?:  (browser-entry-tool:ht name.call.request)
-    (start-browser-entry request id)
+    (start-browser-entry request id tools.u.authority)
   ?:  =('tlon' name.call.request)
     (tool-native request id)
   ?:  (lien names:workspace-plan |=(name=@t =(name name.call.request)))
@@ -1425,30 +1463,40 @@
   `[binding.route (address:p to.u.lane) (scot %p who.to.u.lane)]
 ::
 ++  browser-lane
-  |=  request=tool-request:ad
+  |=  [request=tool-request:ad server=@t]
   ^-  (unit lane:t)
   =/  lane  (browser-owner-lane sid.request)
   ?~  lane  ~
   =/  authority  (tool-authority request)
-  ?.  &(?=(^ authority) =(call.request call.u.authority))  ~
+  ?.  ?&  ?=(^ authority)  =(call.request call.u.authority)
+          (mcp-granted:ht server tools.u.authority)
+      ==
+    ~
   lane
 ::
 ++  start-browser-entry
-  |=  [request=tool-request:ad id=@uv]
+  |=  [request=tool-request:ad id=@uv tools=(list tool-grant:h)]
   ^+  cor
-  ?.  ?=(^ (browser-lane request))
-    (finish-tool id 'rejected: secure entry is available only in the owner DM')
+  ?.  ?=(^ (browser-owner-lane sid.request))
+    (finish-tool id 'rejected: browser handoffs are available only in the owner DM')
   ?:  (gte ~(wyt by browser-entries) 8)
-    (finish-tool id 'error: too many pending secure-entry forms')
+    (finish-tool id 'error: too many pending browser handoffs')
   ?:  %+  lien  ~(tap in ~(key by browser-entries))
       |=(key=@uv =(sid.request sid.request:(~(got by tool-receipts) key)))
-    (finish-tool id 'error: this conversation already has a pending secure-entry form')
-  =/  configured  browser-server
+    (finish-tool id 'error: this conversation already has a pending browser handoff')
+  =/  server  (browser-route:browser our.bowl tools)
+  ?~  server  (finish-tool id 'rejected: no granted Kernel browser server')
+  =/  configured  (browser-server u.server)
   ?~  configured  (finish-tool id 'error: the Kernel browser server is unavailable')
-  ?:  =('urbit://' (end 3^8 url.u.configured))
-    %+  finish-tool
-      id
-    'error: browser handoffs require a direct Kernel HTTP endpoint; the ship MCP proxy is unsupported'
+  ::  Keep the chosen route through polling and revocation, even after reload.
+  =/  receipt  (~(got by tool-receipts) id)
+  =.  tool-receipts  (~(put by tool-receipts) id receipt(body u.server))
+  ?:  =('browser_share' name.call.request)
+    =/  session  (mole |.((session-id:browser (need (de:json:html args.call.request)))))
+    ?~  session  (finish-tool id 'error: provide the Kernel browser session ID')
+    %:  send-browser-request  id  [%prepare (local-viewer:browser u.configured)]
+      (mcp-request:browser u.configured 'browser_session_live_view' ~[['session_id' %s u.session]])
+    ==
   ?:  =('browser_connect_wallet' name.call.request)
     (send-browser-request id [%payment ~] (mcp-request:browser u.configured 'wallet_connect' ~))
   ?:  =('browser_request_payment' name.call.request)
@@ -1462,24 +1510,35 @@
     (send-browser-request id [%authorize ~] fetch)
   (prepare-browser-entry id u.configured u.input)
 ::
+++  receipt-server
+  |=  receipt=tool-receipt:t
+  ^-  @t
+  ::  Browser requests already pending at upgrade all used the direct server.
+  ?:(=('' body.receipt) 'kernel-browser' body.receipt)
+::
 ++  browser-server
-  ^-  (unit mcp-server:h)
+  |=  server=@t
+  ^-  (unit endpoint:browser)
   %-  mole
   |.
   =/  raw  .^(json %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/mcp/json)
-  =/  servers  (json-mcp-servers:hj raw)
-  =/  matching
-    %+  skim  servers
-    |=  [key=mcp-server-id:h server=mcp-server:h]
-    &(=('kernel-browser' key) enabled.server)
-  ?>  ?=(^ matching)
-  server.i.matching
+  =/  servers  (~(gas by *(map mcp-server-id:h mcp-server:h)) (json-mcp-servers:hj raw))
+  =/  entry  (need (~(get by servers) server))
+  ?>  enabled.entry
+  ?:  =('kernel-browser' server)
+    ?>  !=('urbit://' (end 3^8 url.entry))
+    [url.entry headers.entry |]
+  ?>  (aggregate:local-mcp our.bowl server entry)
+  ::  Resolve the ship's own Eyre listener; registry URLs never receive its key.
+  =/  ports  .^([insecure=@ud secure=(unit @ud)] %e /(scot %p our.bowl)/ports/(scot %da now.bowl))
+  =/  key  .^(@t %gx /(scot %p our.bowl)/mcp-proxy/(scot %da now.bowl)/client-key/noun)
+  (proxy-endpoint:browser insecure.ports key)
 ::
 ++  prepare-browser-entry
-  |=  [id=@uv server=mcp-server:h input=[session=@t selected=selection:browser]]
+  |=  [id=@uv server=endpoint:browser input=[session=@t selected=selection:browser]]
   ^+  cor
   =/  fetch  (request:browser server session.input selected.input)
-  (send-browser-request id [%prepare (loopback:browser url.server)] fetch)
+  (send-browser-request id [%prepare (local-viewer:browser server)] fetch)
 ::
 ++  send-browser-request
   |=  [id=@uv phase=browser-phase:t fetch=request:http]
@@ -1507,7 +1566,8 @@
     (close-browser-entry id 'rejected: secure-entry authority changed')
   ?:  ?=(%form -.result.phase)
     (send-browser-request id [%revoke ~] (revoke-request:browser url.result.phase))
-  =/  configured  browser-server
+  =/  receipt  (~(got by tool-receipts) id)
+  =/  configured  (browser-server (receipt-server receipt))
   ?~  configured  (finish-browser-revocation id ~ ~)
   %:  send-browser-request  id  [%revoke ~]
     (mcp-request:browser u.configured 'payment_cancel' ~[['request_id' %s id.result.phase]])
@@ -1533,7 +1593,9 @@
   %+  close-browser-entry  id
   ?:  cancelled
     'Wallet request is closed. Check wallet_status or payment_status before continuing.'
-  (wallet-uncertain request.receipt)
+  ?:  =('browser_connect_wallet' name.call.request.receipt)
+    'Stripe Link cancellation was not confirmed. Check wallet_status before continuing.'
+  'Payment cancellation was not confirmed. Check payment_status with the original request_key before continuing.'
 ::
 ++  browser-response
   |=  [id=@uv deadline=@t response=client-response:iris]
@@ -1555,7 +1617,7 @@
       `q.data.u.full-file.response
     (finish-browser-revocation id status body)
   =/  receipt  (~(got by tool-receipts) id)
-  =/  lane  (browser-lane request.receipt)
+  =/  lane  (browser-lane request.receipt (receipt-server receipt))
   ?~  lane  (revoke-browser-entry id phase.u.entry)
   =/  body=(unit @t)
     ?.  ?=(%finished -.response)  ~
@@ -1568,7 +1630,7 @@
     ?~  body  (close-browser-entry id uncertain)
     =/  wallet  (mole |.((wallet-reply:browser session u.body)))
     ?~  wallet  (close-browser-entry id uncertain)
-    =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet)
+    =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet expires.u.wallet now.bowl)
     ?^  outcome  (finish-wallet id id.u.wallet u.outcome)
     ?.  owner.u.wallet  (close-browser-entry id uncertain)
     %:  post-browser-entry  id  to.u.lane  [%payment id.u.wallet]
@@ -1579,11 +1641,15 @@
     =/  target  result.phase.u.entry
     =/  retry  cor(browser-entries (~(put by browser-entries) id [(add now.bowl ~s2) [%wait target]]))
     ?:  ?=(%payment -.target)
-      ?~  body  retry
       =/  session  (wallet-session request.receipt)
-      =/  wallet  (mole |.((wallet-reply:browser session u.body)))
-      ?.  &(?=(^ wallet) =(id.target id.u.wallet))  retry
-      =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet)
+      =/  wallet  (mole |.((wallet-reply:browser session (need body))))
+      ?.  &(?=(^ wallet) =(id.target id.u.wallet))
+        ?~  session  retry
+        ?:  (gte now.bowl (purchase-poll-limit at.receipt))
+          (finish-wallet id id.target payment-unconfirmed:browser)
+        ::  Keep the check watchdog armed through an unreadable reply.
+        cor
+      =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet expires.u.wallet now.bowl)
       ?~  outcome  retry
       (finish-wallet id id.target u.outcome)
     ?:  ?&  ?=(%finished -.response)
@@ -1593,22 +1659,39 @@
     =/  outcome  ?~(body ~ (outcome:browser u.body))
     ?^  outcome  (close-browser-entry id u.outcome)
     retry
+  ?:  =('browser_share' name.call.request.receipt)
+    ?>  ?=(%prepare -.phase.u.entry)
+    (share-browser id to.u.lane args.call.request.receipt local.phase.u.entry body)
   =/  input  (arguments:browser name.call.request.receipt args.call.request.receipt)
   ?:  ?=(%authorize -.phase.u.entry)
     ?~  body  (close-browser-entry id 'error: saved-login approval request was not confirmed')
     ?.  =(`& (mole |.((approval-required:browser session.input u.body))))
       (close-browser-entry id 'error: saved login could not be requested; check the current form, record and field mappings')
-    =/  configured  browser-server
+    =/  configured  (browser-server (receipt-server receipt))
     ?~  configured  (close-browser-entry id 'error: the Kernel browser server is unavailable')
     (prepare-browser-entry id u.configured input)
   ?~  body  (close-browser-entry id 'error: secure form preparation was not confirmed')
   =/  prepared  (mole |.((prepare-reply:browser session.input local.phase.u.entry selected.input u.body)))
-  ?~  prepared  (close-browser-entry id 'error: could not prepare secure entry; inspect the selected fields')
+  ?~  prepared  (close-browser-entry id (prepare-error:browser u.body))
   %:  post-browser-entry  id  to.u.lane  [%form result-url.u.prepared]
     ?:  ?=(%saved -.selected.input)
       'Your bot needs approval to use a saved login. Review it in Messenger.'
     'Your bot needs secure input. Open the secure form in Messenger.'
     blob.u.prepared
+  ==
+::
+++  share-browser
+  |=  [id=@uv to=destination:t raw=@t local=? body=(unit @t)]
+  ^+  cor
+  =/  session  (session-id:browser (need (de:json:html raw)))
+  =/  blob  (mole |.((session-card:browser session local (need body))))
+  ?~  blob
+    (close-browser-entry id 'error: could not obtain the Open browser card for this session')
+  =.  browser-entries  (~(del by browser-entries) id)
+  =^  sent  cor  stamp
+  %:  settle-tool  id
+    'Open browser card sent. Wait for the owner to hand back and ask to continue.'
+    (publish:messenger /tlon-tool/(scot %uv id) to 'Open browser' sent `u.blob)
   ==
 ::
 ++  wallet-session
@@ -1617,11 +1700,22 @@
   ?:  =('browser_connect_wallet' name.call.request)  ~
   `session:(payment-arguments:browser args.call.request)
 ::
+++  purchase-poll-limit
+  |=  started=@da
+  ^-  @da
+  ::  The initial lookup takes up to one minute. Kernel allows ten minutes
+  ::  for approval. Use the bound only when status cannot be confirmed.
+  (add started ~m11)
+::
 ++  wallet-uncertain
   |=  request=tool-request:ad
   ?:  =('browser_connect_wallet' name.call.request)
     'Stripe Link connection was not confirmed. Check wallet_status before trying again.'
-  'Payment request was not confirmed. Check payment_status with the original request_key.'
+  %+  rap  3
+  :~  'Payment request was not confirmed. Check payment_status with the original request_key. '
+      'If the card is missing and status is review or not_found, repeat browser_request_payment '
+      'in the same live session with the same request_key and identical arguments.'
+  ==
 ::
 ++  finish-wallet
   |=  [id=@uv request-id=@t outcome=@t]
@@ -1660,24 +1754,31 @@
     =.  cor  (emit [%pass (browser-wire id next.entry) %arvo %i %cancel-request ~])
     (finish-browser-revocation id ~ ~)
   =/  receipt  (~(got by tool-receipts) id)
-  =/  authorized  ?=(^ (browser-lane request.receipt))
+  =/  authorized  ?=(^ (browser-lane request.receipt (receipt-server receipt)))
   ?:  &(!due authorized)  cor
   =?  cor  ?=(?(%authorize %prepare %payment %check) -.phase.entry)
     (emit [%pass (browser-wire id next.entry) %arvo %i %cancel-request ~])
   ?.  authorized  (revoke-browser-entry id phase.entry)
   ?:  ?=(?(%authorize %prepare) -.phase.entry)
+    ?:  =('browser_share' name.call.request.receipt)
+      (close-browser-entry id 'error: Open browser card lookup timed out')
     (close-browser-entry id 'uncertain: secure form preparation timed out; inspect the browser before trying again')
   ?:  ?=(%payment -.phase.entry)
     (close-browser-entry id (wallet-uncertain request.receipt))
   ?:  ?=(%post -.phase.entry)
     (revoke-browser-entry id phase.entry)
-  ?:  (gte now.bowl (add at.receipt ~m6))
-    (revoke-browser-entry id phase.entry)
-  =/  deadline  (add now.bowl ~s12)
   =/  target  result.phase.entry
+  =/  purchase  =('browser_request_payment' name.call.request.receipt)
+  ?:  &(!purchase (gte now.bowl (add at.receipt ~m6)))
+    (revoke-browser-entry id phase.entry)
+  =/  limit  (purchase-poll-limit at.receipt)
+  ?:  &(purchase ?=(%payment -.target) ?=(%check -.phase.entry) (gte now.bowl limit))
+    (finish-wallet id id.target payment-unconfirmed:browser)
+  =/  deadline  (add now.bowl ~s12)
+  =?  deadline  &(purchase (lth now.bowl limit))  (min deadline limit)
   =/  fetch=(unit request:http)
     ?:  ?=(%form -.target)  `[%'GET' url.target ~[['Accept' 'application/json']] ~]
-    =/  configured  browser-server
+    =/  configured  (browser-server (receipt-server receipt))
     ?~  configured  ~
     `(mcp-request:browser u.configured 'payment_status' ~[['request_id' %s id.target]])
   ?~  fetch  (close-browser-entry id 'The Kernel browser server is unavailable. Check payment_status before continuing.')
@@ -1689,6 +1790,7 @@
   ^+  cor
   =/  parsed  (de:json:html args.call.request)
   ?.  ?=([~ %o *] parsed)  (finish-tool id 'error: expected Tlon arguments object')
+  ?:  (has:tlon-spec u.parsed 'account')  (tool-owner id u.parsed)
   =/  action  (~(get by p.u.parsed) 'action')
   ?:  ?&  ?=([~ %s *] action)
           ?|  (mutates:~(. notes-tool bowl) p.u.action)
@@ -1732,11 +1834,115 @@
       id
     'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
   ?~  effect.u.built  (finish-tool id (clip:ht body.u.built 24.000))
+  ::  Built first, so no card asks about a group this call could not delete.
+  =/  held  ?.(=(`[%s 'delete_group'] action) ~ (delete-held id u.parsed))
+  ?^  held  u.held
   =/  receipt  (~(got by tool-receipts) id)
   =.  tool-receipts  (~(put by tool-receipts) id receipt(body body.u.built))
   =?  cor  =(`[%s 'accept_dm'] action)
     (accepted (ship:tlon-spec (required:tlon-spec u.parsed 'ship' 128)))
   (emit u.effect.u.built)
+::  +tool-owner: run a command on the owner's ship through Steward. The
+::  answer comes on a watch, sent ahead of the command: both cards are
+::  local, so the watch is in place before Steward takes the command.
+::
+++  tool-owner
+  |=  [id=@uv args=json]
+  ^+  cor
+  ?~  owner.policy
+    (finish-tool id 'error: this ship has no owner, so account=owner has no account to act on')
+  ?:  =(our.bowl u.owner.policy)
+    (finish-tool id 'error: your owner is this ship; omit account to act on its account')
+  ?.  steward-running
+    (finish-tool id 'error: native %steward is not running on this ship, so it cannot act on your owner\'s account')
+  =/  built  (mole |.((run:~(. owner-tool bowl) args u.owner.policy)))
+  ?~  built
+    %+  finish-tool
+      id
+    'error: invalid Tlon action, arguments or unavailable native state; use action help for supported arguments and list_groups/list_channels for exact IDs'
+  ?:  ?=(%| -.u.built)  (finish-tool id p.u.built)
+  ::  A group is deleted only on the owner's tap, read from their DM: the
+  ::  call's own confirm is the model's, and text it read may have written it.
+  =/  =command:v1:deputy  -.p.u.built
+  =/  held=(unit [flag=[@p @tas] =standing:owner-confirm])
+    ?.  ?=(%delete-group -.command)  ~
+    `[flag.command (delete-standing u.owner.policy flag.command)]
+  ?:  &(?=(^ held) !=(%allowed standing.u.held))
+    (owner-ask id u.owner.policy u.held)
+  =/  receipt  (~(got by tool-receipts) id)
+  =.  tool-receipts  (~(put by tool-receipts) id receipt(body owner-pending))
+  %-  emil
+  :~  :*  %pass  /tlon-owner/(scot %uv id)
+          %agent  [our.bowl %steward]  %watch  /v1/deputy/(scot %uv id)
+      ==
+      :*  %pass  /tlon-owner-poke/(scot %uv id)  %agent  [our.bowl %steward]  %poke
+          %steward-deputy-action-1
+          !>(`action:v1:deputy`[%run id u.owner.policy command])
+      ==
+  ==
+::  +delete-standing: what .owner's DM with this ship says about deleting
+::  .flag
+::
+++  delete-standing
+  |=  [owner=@p flag=[@p @tas]]
+  ^-  standing:owner-confirm
+  =/  posts  (mole |.((dm-recent:messenger owner)))
+  ?~  posts  %none
+  (review:owner-confirm u.posts our.bowl owner flag now.bowl)
+::  +delete-held: the answer to a delete_group for a group this ship hosts
+::  that the owner has not allowed, or ~ when their tap allows it. The same
+::  card asks as for a group the owner hosts, and for the same reason.
+::
+++  delete-held
+  |=  [id=@uv args=json]
+  ^-  (unit _cor)
+  =/  nobody
+    'rejected: a group is deleted only on your owner\'s tap on a card in their DM with this ship, and this ship has no owner but itself, so there is nobody to ask. Nothing was deleted; the group can be deleted in the app.'
+  ?~  owner.policy  `(finish-tool id nobody)
+  ?:  =(our.bowl u.owner.policy)  `(finish-tool id nobody)
+  =/  flag  (flag:tlon-spec (required:tlon-spec args 'group' 256))
+  =/  held  (delete-standing u.owner.policy flag)
+  ?:  ?=(%allowed held)  ~
+  `(owner-ask id u.owner.policy flag held)
+::  +owner-ask: answer a deletion the owner has not allowed, with a card in
+::  their DM when none is asking
+::
+++  owner-ask
+  |=  [id=@uv owner=@p flag=[@p @tas] held=standing:owner-confirm]
+  ^+  cor
+  ?<  ?=(%allowed held)
+  =/  name  (flag-id:tlon-spec flag)
+  ?:  ?=(%waiting held)
+    %+  finish-tool  id
+    (rap 3 'waiting: a card in your DM with your owner already asks about ' name ', and nothing is deleted until they tap Delete on it. Do not call delete_group again before you are told they did.' ~)
+  =/  known  (mole |.(groups:~(. operations bowl)))
+  =/  group  ?~(known ~ (~(get by u.known) flag))
+  =/  title  ?~(group name title.meta.u.group)
+  =/  key=@t  (cat 3 prefix:owner-confirm (crip ((x-co:co 12) (end [3 6] id))))
+  =^  sent  cor  stamp
+  %^    settle-tool
+      id
+    %+  rap  3
+    :~  'Posted a card in your DM with your owner asking whether to delete '
+        name
+        '. Nothing is deleted: only their tap on Delete allows it, and you will be told when they tap. Say in one line that the card is waiting, and do not call delete_group again before then.'
+    ==
+  %:  publish:messenger
+    /tlon-tool/(scot %uv id)
+    [%dm owner ~]
+    (fallback:owner-confirm flag title)
+    sent
+    `(blob:owner-confirm key flag title)
+  ==
+::  +owner-leave: stop waiting for the owner's answer to call .id, if the
+::  watch for it is still open
+::
+++  owner-leave
+  |=  id=@uv
+  ^-  (list card)
+  =/  =wire  /tlon-owner/(scot %uv id)
+  ?.  (~(has by wex.bowl) wire our.bowl %steward)  ~
+  ~[[%pass wire %agent [our.bowl %steward] %leave ~]]
 ::
 ++  tool-conversation
   |=  [request=tool-request:ad id=@uv]
@@ -2527,8 +2733,97 @@
   =/  authority  (speaker-authority sid `speaker)
   &(live.authority ?=(~ ceiling.authority))
 ::
+++  audience-scope
+  ^-  (unit scope:audience)
+  =/  gr=(unit groups:v11:gv)  project-groups
+  ?~  gr  ~
+  ?:  =(~ u.gr)
+    `[u.gr |=(nest:gv ~) |=(flag:gv ~)]
+  =/  read-path  ~(. paths [our now]:bowl)
+  =/  chans=v-channels:v10:dv
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  ~
+    .^(v-channels:v10:dv %gx v-channels:read-path)
+  =/  owner-of
+    |=  =nest:gv
+    ^-  (unit flag:gv)
+    ?.  ?=(?(%chat %diary %heap) p.nest)  ~
+    ?.  (loaded:membership nest chans)  ~
+    =/  chan  (~(get by chans) [p.nest p.q.nest q.q.nest])
+    ?~  chan  ~
+    `group.perm.u.chan
+  =/  gate-of
+    |=  =flag:gv
+    ^-  (unit $-([@p nest:gv] ?))
+    ?.  .^(? %gu (group-exists:read-path flag))  ~
+    `.^($-([@p nest:gv] ?) %gx (group-can-read:read-path flag))
+  `[u.gr owner-of gate-of]
+::
+++  visible-channels
+  |=  sid=@t
+  ^-  (set [@t @p @t])
+  =/  lane  (~(get by lanes) sid)
+  ?~  lane  ~
+  =/  sc  audience-scope
+  ?~  sc  ~
+  (visible-channels:audience our.bowl u.sc (from-destination:audience to.u.lane))
+::
+++  recent-activity
+  |=  [sc=scope:audience reader=surface:audience]
+  ^-  (unit @t)
+  =/  seen=(set surface:audience)  (silt ~[reader])
+  =/  targets=(list surface:audience)  ~
+  =/  all-lanes=(list lane:t)  ~(val by lanes)
+  =.  targets
+    |-
+    ?~  all-lanes  targets
+    ?:  (gte (lent targets) 12)  targets
+    =/  surf  (from-destination:audience to.i.all-lanes)
+    ?:  (~(has in seen) surf)  $(all-lanes t.all-lanes)
+    =.  seen  (~(put in seen) surf)
+    ?.  (audience-contains:audience our.bowl sc reader surf)
+      $(all-lanes t.all-lanes)
+    $(all-lanes t.all-lanes, targets [surf targets])
+  ?~  targets  ~
+  =/  has-chat  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/$)
+  =/  has-chan  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+  =/  candidates=(list candidate:recent-context)
+    %+  murn  targets
+    |=  surf=surface:audience
+    ^-  (unit candidate:recent-context)
+    ?-  -.surf
+        %dm
+      ?.  has-chat  ~
+      ?.  .^(? %gu /(scot %p our.bowl)/chat/(scot %da now.bowl)/dm/(scot %p who.surf))  ~
+      =/  found  (load:~(. history-read bowl) [%dm who.surf ~] ~ 4)
+      `[surf (murn rows.found |=(r=row:history-page message.r))]
+    ::
+        %channel
+      ?.  has-chan  ~
+      ?.  ?=(?(%chat %diary %heap) p.nest.surf)  ~
+      =/  cnest=nest:dv  [p.nest.surf p.q.nest.surf q.q.nest.surf]
+      ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 cnest))  ~
+      =/  found  (load:~(. history-read bowl) [%channel cnest ~] ~ 4)
+      `[surf (murn rows.found |=(r=row:history-page message.r))]
+    ==
+  (render:recent-context now.bowl our.bowl sc reader candidates nickname:messenger)
+::
+++  join-sections
+  |=  parts=(list (unit @t))
+  ^-  (unit @t)
+  =/  present=(list @t)
+    %+  skim  (murn parts |=(u=(unit @t) u))
+    |=(part=@t (lte (met 3 part) 12.288))
+  ?~  present  ~
+  =/  acc=@t  i.present
+  =/  rest=(list @t)  t.present
+  |-
+  ?~  rest  `acc
+  =/  next=@t  (rap 3 acc '\0a\0a' i.rest ~)
+  ?:  (gth (met 3 next) 12.288)  $(rest t.rest)
+  $(rest t.rest, acc next)
+::
 ++  turn-context
-  |=  [sid=@t binding=@t]
+  |=  [sid=@t binding=@t speaker=(unit @p) event=(unit @t)]
   ^-  (unit @t)
   =/  lane  (~(get by lanes) sid)
   =/  route  (~(get by routes) sid)
@@ -2538,14 +2833,14 @@
           (lane-live sid (scheduled sid))
       ==
     ~
-  =/  reference  (turn-reference sid binding to.u.lane)
+  =/  reference  (turn-reference sid binding to.u.lane speaker event)
   ?.  ?=(%channel -.to.u.lane)  reference
   =/  rules  (project-rules nest.to.u.lane u.lane)
   ?~  rules  reference
   ?~  reference  rules
   =/  both  (rap 3 u.rules '\0a\0a' u.reference ~)
-  ::  The head drops a reference over 8,192 bytes whole.
-  ?:((gth (met 3 both) 8.192) reference `both)
+  ::  The head drops a reference over 12,288 bytes whole.
+  ?:((gth (met 3 both) 12.288) reference `both)
 ::  +project-rules: the rules of the workspace .nest is in, for a
 ::  conversation holding the tool they speak of
 ::
@@ -2587,8 +2882,10 @@
   `.^(groups:v11:gv %gx /(scot %p our.bowl)/groups/(scot %da now.bowl)/v3/groups/noun)
 ::  +turn-reference: the public material a turn is admitted with
 ::
+::    .event is the hand event being admitted, when the head names it: the
+::    posts its message cites are quoted for .speaker.
 ++  turn-reference
-  |=  [sid=@t binding=@t to=destination:t]
+  |=  [sid=@t binding=@t to=destination:t speaker=(unit @p) event=(unit @t)]
   ^-  (unit @t)
   ::  Inputs still waiting on this conversation, here or queued in the head
   ::  behind a running turn: their messages are not repeated as history.
@@ -2616,30 +2913,123 @@
   =/  render
     |=  [parent=(unit message:history-page) rows=(list row:history-page)]
     (render:public-context to parent rows events nickname:messenger)
+  =/  quoted=(unit @t)
+    ?~  speaker  ~
+    =/  text  (admitted-text event waiting open)
+    ?~  text  ~
+    (quoted-posts u.speaker u.text)
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
-    ::  The head reads this when it admits a turn's input, by when the tap's
-    ::  job here may be gone and only the head's queued or running input
-    ::  holds it.
-    ?.  &(?=(~ parent.to) (actor-owner who.to))  contact
-    ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
-            (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
-        ==
-      contact
-    ?~  contact  `rule:workspace-plan
-    `(rap 3 rule:workspace-plan '\0a\0a' u.contact ~)
+    ::  Recent channel activity stays out of owner-authorized DM turns; posts
+    ::  the owner cited are let in on purpose.
+    ?:  (actor-owner who.to)
+      ?.  ?=(~ parent.to)  (join-sections ~[contact quoted])
+      ?:  ?|  (lien waiting |=(=input:t (noted:workspace-plan text.input)))
+              (lien open |=(=observation:hh (noted:workspace-plan text.observation)))
+          ==
+        (join-sections ~[contact quoted])
+      (join-sections ~[`rule:workspace-plan contact quoted])
+    =/  sc=(unit scope:audience)  audience-scope
+    =/  recent=(unit @t)
+      ?~  sc  ~
+      (recent-activity u.sc (from-destination:audience to))
+    (join-sections ~[contact quoted recent])
+  =/  owner-speaking=?
+    ?^  speaker  (actor-owner u.speaker)
+    ?|  (lien waiting |=(=input:t (actor-owner actor.input)))
+        %+  lien  open
+        |=  =observation:hh
+        =/  who  (slaw %p actor.observation)
+        &(?=(^ who) (actor-owner u.who))
+    ==
+  =/  sc=(unit scope:audience)  audience-scope
+  =/  recent=(unit @t)
+    ?:  owner-speaking  ~
+    ?~  sc  ~
+    (recent-activity u.sc (from-destination:audience to))
+  =/  ws=(unit @t)
+    ?~  sc  ~
+    (render:workspace-context our.bowl owner.policy u.sc nest.to)
   ::  A removed channel or parent is an ordinary miss, not a failed scry that
   ::  can prevent the original human input from being admitted by the head.
-  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
-    ~
-  ::  Room for the waiting messages, which the reference leaves out.
-  =/  count  (min 65 (add ?~(parent.to 20 8) ~(wyt in events)))
-  ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
-    ~
-  =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
+  =/  base=(unit @t)
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
+      ~
+    ::  Room for the waiting messages, which the reference leaves out.
+    =/  count  (min 65 (add ?~(parent.to 20 8) ~(wyt in events)))
+    ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v4 nest.to))
+      ~
+    =/  found  (mole |.((load:~(. history-read bowl) to ~ count)))
+    ?~  found  ~
+    (render parent.u.found rows.u.found)
+  ::  A thread without its native parent has nothing to anchor its replies.
+  ?:  &(?=(^ parent.to) ?=(~ base))  ~
+  ::  A thread's base goes first, so that it is never the section left out.
+  ?^  parent.to  (join-sections ~[base quoted ws recent])
+  (join-sections ~[quoted base ws recent])
+::  +admitted-text: the text of the message .event names, while it waits
+::  here or in the head, when the bot was addressed
+::
+::    a message heard without a mention, a reaction and a Lens retry give
+::    none, and the event is matched whole.
+++  admitted-text
+  |=  [event=(unit @t) waiting=(list input:t) open=(list observation:hh)]
+  ^-  (unit @t)
+  ?~  event  ~
+  ?:  (unaddressed:hd u.event)  ~
+  ?:  (lens-retried:hd u.event)  ~
+  =/  job  (skim waiting |=(=input:t =(u.event event.input)))
+  ?^  job  `text.i.job
+  =/  seen  (skim open |=(=observation:hh =(u.event event.observation)))
+  ?~  seen  ~
+  `text.i.seen
+::  +quoted-posts: the posts the first ten citations in .text name, as a
+::  reference section, for those .who may read
+::
+++  quoted-posts
+  |=  [who=@p text=@t]
+  ^-  (unit @t)
+  =/  found=(list cited)  (murn (citations:public-context text) cited-post)
   ?~  found  ~
-  (render parent.u.found rows.u.found)
+  (quotes:public-context (murn found |=(=cited (quote-of who cited))))
+::  +cited-post: the post or reply in a chat, notebook or gallery channel
+::  that .raw names, read by the resolve_citation parser
+::
+++  cited-post
+  |=  raw=@t
+  ^-  (unit cited)
+  ::  The text is the sender's; a citation the parser refuses stays text.
+  %-  biff  :_  same
+  %-  mole
+  |.
+  ^-  (unit cited)
+  =/  parsed  (citation-arguments:~(. operations bowl) (frond:enjs:format 'citation' [%s raw]))
+  ?.  ?=(%& -.parsed)  ~
+  ?.  =('get_message' (required:tlon-spec p.parsed 'action' 32))  ~
+  =/  to  (destination:tlon-spec p.parsed)
+  ?.  ?=(%channel -.to)  ~
+  =/  id  (timestamp:tlon-spec (required:tlon-spec p.parsed 'message_id' 256))
+  `[raw nest.to parent.to id]
+::  +quote-of: .cited as a quote, when .who may read its channel, it is
+::  still there and the owner has not blocked its author
+::
+::    the message is read only after the channel's read check passes.
+++  quote-of
+  |=  [who=@p =cited]
+  ^-  (unit quote:public-context)
+  ?.  (native-read who chan.cited)  ~
+  =/  to=destination:t  [%channel chan.cited parent.cited]
+  =/  found  (exact:~(. history-read bowl) to (fall parent.cited id.cited) id.cited)
+  ?~  found  ~
+  ?.  live.u.found  ~
+  =/  author  (author-ship:authors author.u.found)
+  ?:  (blocked:messenger author)  ~
+  :-  ~
+  :^    raw.cited
+      (label:input author (nickname:messenger author))
+    (address:p to(parent ~))
+  content.u.found
 ::
 ++  route-ready
   |=  sid=@t
@@ -2891,6 +3281,8 @@
     [%workspace @ ~]  (agent-workspace wire sign)
     [%tlon-hooks @ ~]  (agent-tlon-hooks wire sign)
     [%tlon-hook-poke @ ~]  (agent-tlon-hook-poke wire sign)
+    [%tlon-owner @ ~]  (agent-tlon-owner wire sign)
+    [%tlon-owner-poke @ ~]  (agent-tlon-owner-poke wire sign)
     [%tlon-notes-migration @ ~]  (agent-tlon-notes-migration wire sign)
     [%tlon-notes @ ~]  (agent-tlon-notes wire sign)
     [%profile @ @ ~]  (agent-profile wire sign)
@@ -3031,6 +3423,8 @@
     [%pass /tlon-notes/(scot %uv id) %agent [our.bowl %notes] %watch /v1/request/(scot %uv id)]
   =/  body
     ?~  p.sign  body.u.receipt
+    ?:  =('browser_share' name.call.request.u.receipt)
+      'failed: Messenger rejected the Open browser card'
     (cat 3 'failed: native Tlon rejected the action; ' (error-text:~(. hook-tool bowl) u.p.sign))
   (finish-tool id body)
 ::
@@ -3097,6 +3491,76 @@
   %+  finish-tool
     id
   'failed: native Tlon rejected the hook change; inspect get_hook before retrying'
+::  +agent-tlon-owner: Steward's answer from the owner's ship
+::
+++  agent-tlon-owner
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%tlon-owner @ ~] wire)
+  =/  id=@uv  (slav %uv i.t.wire)
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  =(%sending stage.u.receipt)  cor
+  ?:  ?=(%kick -.sign)
+    %+  finish-tool
+      id
+    'uncertain: the wait for your owner\'s answer closed; ask your owner what changed and do not automatically repeat this action'
+  ?:  ?=(%watch-ack -.sign)
+    ?~  p.sign  cor
+    ::  A Steward without this path has no mark for the command either, and
+    ::  nacks the poke that follows; this call is settled by then.
+    %+  finish-tool
+      id
+    'unavailable: this ship runs a Tlon that cannot act on your owner\'s account, and no command was sent. An MCP server granted to act on your owner\'s account may do it instead.'
+  ?.  ?=(%fact -.sign)  cor
+  ?.  =(%steward-deputy-response-1 p.cage.sign)  cor
+  =/  args  (need (de:json:html args.call.request.u.receipt))
+  =/  =response:v1:deputy  !<(response:v1:deputy q.cage.sign)
+  ?.  =(id id.response)  cor
+  =.  cor  (emit [%pass wire %agent [our.bowl %steward] %leave ~])
+  =/  action  (required:tlon-spec args 'action' 32)
+  %+  finish-tool  id
+  ?-  -.result.response
+      %done
+    %+  rap  3
+    :~  'accepted: your owner\'s ship acknowledged '  action  '; '
+        (done:~(. owner-tool bowl) args)
+    ==
+  ::
+      %failed
+    %^  cat  3
+      'failed: your owner\'s Tlon rejected the action; '
+    (error-text:~(. hook-tool bowl) tang.result.response)
+  ::
+      %refused
+    %+  rap  3
+    :~  'rejected: your owner\'s ship refused the command and nothing was changed: '
+        (error-text:~(. hook-tool bowl) tang.result.response)
+        '. This is final: do not attempt it another way, an MCP server included.'
+    ==
+  ::
+      %unsupported
+    'unavailable: your owner\'s ship runs a Tlon that cannot take this command, and nothing was changed. An MCP server granted to act on your owner\'s account may do it instead.'
+  ::
+      %expired
+    'expired: the command took too long to reach your owner\'s ship, which dropped it. Nothing was changed, so it is safe to send again.'
+  ==
+::  +agent-tlon-owner-poke: Steward refused to send the command
+::
+++  agent-tlon-owner-poke
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%tlon-owner-poke @ ~] wire)
+  ?.  ?=(%poke-ack -.sign)  cor
+  ?~  p.sign  cor
+  =/  id=@uv  (slav %uv i.t.wire)
+  =/  receipt  (~(get by tool-receipts) id)
+  ?~  receipt  cor
+  ?.  =(%sending stage.u.receipt)  cor
+  =.  cor  (emil (owner-leave id))
+  %+  finish-tool
+    id
+  'misconfigured: this ship\'s Steward has no owner, or not the same owner as this hand, so no command was sent and nothing was changed on your owner\'s ship. Tell your owner; this is not their ship refusing.'
 ::
 ++  agent-tlon-notes-migration
   |=  [=wire =sign:agent:gall]
@@ -3514,12 +3978,13 @@
   =/  event  (supported:activity-read event.row)
   ?~  event  $(rows t.rows, engine engine(activity-through at.row))
   ?:  (event-cut:engine at.row u.event)
-    $(rows t.rows, engine engine(activity-through at.row))
+    $(rows t.rows, engine (proactive-watch:engine(activity-through at.row) u.event))
   ::  Leave the global cursor before work we cannot retain across the ship.
   ::  Per-conversation limits defer only that conversation so others keep moving.
   =/  room  (activity-room:engine u.event)
+  ?:  ?=(%hold -.room)  engine(catching-up &)
+  =.  engine  (proactive-watch:engine u.event)
   ?-    -.room
-      %hold  engine(catching-up &)
       %drop  $(rows t.rows, engine engine(activity-through at.row))
       %defer
     =/  existing  (~(get by deferred.engine) to.room)
@@ -3774,6 +4239,106 @@
     (accept-invitation p.whom.event)
   (admit-message event)
 ::
+::  Owner proactivity notes posts that may be waiting on the
+::  owner: another ship names the owner or replies to the owner's post, in
+::  a channel the owner can read or a group DM the owner is in. The owner's
+::  own post answers what waits for them there. Nothing is noted while
+::  it is off, and no text is kept.
+::
+++  proactive-watch
+  |=  event=incoming-event:v8:a
+  ^+  cor
+  ?~  owner.policy  cor
+  =*  owner  u.owner.policy
+  =/  found=(unit [=place:pv =key:pv parent=(unit key:pv) content=story:d])
+    ?+  -.event  ~
+      %post  `[[%channel channel.event] key.event ~ content.event]
+      %reply  `[[%channel channel.event] key.event `parent.event content.event]
+        %dm-post
+      ?.  ?=(%club -.whom.event)  ~
+      `[[%club p.whom.event] key.event ~ content.event]
+        %dm-reply
+      ?.  ?=(%club -.whom.event)  ~
+      `[[%club p.whom.event] key.event `parent.event content.event]
+    ==
+  ?~  found  cor
+  =*  post  u.found
+  =/  author  p.id.key.post
+  ?:  =(our.bowl author)  cor
+  ?:  =(owner author)
+    ?.  (proactive-on owner)  cor
+    (head /proactive [%proactive-note %answered owner place.post parent.post])
+  =/  kind=(unit ?(%mention %reply))
+    ?:  (names:input owner content.post)  `%mention
+    ?:  &(?=(^ parent.post) =(owner p.id.u.parent.post))  `%reply
+    ~
+  ?~  kind  cor
+  ?.  (proactive-on owner)  cor
+  ?.  (proactive-member owner place.post)  cor
+  (head /proactive [%proactive-note %waiting owner place.post key.post parent.post now.bowl u.kind])
+::  Whether the head's owner proactivity is on for .owner.
+++  proactive-on
+  |=  owner=@p
+  ^-  ?
+  ?.  head-live  |
+  =/  on
+    %-  mole
+    |.(.^((unit @p) %gx /(scot %p our.bowl)/harness/(scot %da now.bowl)/proactive-owner/noun))
+  =(on ``owner)
+::  Whether .owner can read a channel now, or is in a group DM.
+++  proactive-member
+  |=  [owner=@p =place:pv]
+  ^-  ?
+  ?-  -.place
+    %channel  (native-read owner ;;(nest:dv nest.place))
+      %club
+    =/  clubs
+      %-  mole
+      |.
+      .^  (map id:club:v7:chat crew:club:v7:chat)  %gx
+        /(scot %p our.bowl)/chat/(scot %da now.bowl)/clubs/noun
+      ==
+    ?~  clubs  |
+    =/  crew  (~(get by u.clubs) id.place)
+    &(?=(^ crew) (~(has in team.u.crew) owner))
+  ==
+::  The owner's DM for a review: its conversation and its newest messages
+::  and thread replies, both sides, from the ship's own copy.
+++  proactive-dm
+  ^-  (unit [sid=@t dm=(list message:pv)])
+  ?~  owner.policy  ~
+  =/  to=destination:t  [%dm u.owner.policy ~]
+  ?.  (available:~(. conversation-tool bowl) to)  ~
+  =/  sid  (fall (~(get by identities) to) (identity:continuity to))
+  =/  read  (mole |.((dm-review:messenger u.owner.policy)))
+  ?~  read  ~
+  `[sid u.read]
+::  A noted post's current text, if the owner may still read it there and
+::  it was not deleted.
+++  proactive-post
+  |=  =waiting:pv
+  ^-  (unit @t)
+  ?.  (proactive-member owner.waiting place.waiting)  ~
+  =/  found
+    %-  mole
+    |.
+    ?-  -.place.waiting
+        %channel
+      %:  channel-text:~(. history-read bowl)
+        ;;(nest:dv nest.place.waiting)
+        time.key.waiting
+        (bind parent.waiting |=(=key:pv time.key))
+      ==
+        %club
+      %:  club-text:~(. history-read bowl)
+        id.place.waiting
+        id.key.waiting
+        (bind parent.waiting |=(=key:pv id.key))
+        time.key.waiting
+      ==
+    ==
+  (fall found ~)
+::
 ::  +join-group: join .flag and its channels with the invite on the ship
 ::
 ++  join-group
@@ -3825,6 +4390,10 @@
 ::  The owner's setup request, read from its receipt, and the event as
 ::  admitted: a channel setup request counts as addressed to the bot.
 ::
+::    The app posts the request with empty text; before Sept 2026 it said
+::    "Let's get set up.". Empty text would be dropped as nothing to answer,
+::    so the admitted request carries that line, which the prompt replaces.
+::
 ++  introduce
   |=  event=incoming-event:v8:a
   ^-  [introduction=(unit [prompt=@t timezone=(unit @t)]) addressed=incoming-event:v8:a]
@@ -3834,12 +4403,17 @@
     =/  text=@t
       ?:  ?=(%dm-post -.event)  (story-to-text:story content.event)
       (text:input our.bowl content.event)
-    ?.  =('Let\'s get set up.' text)  ~
+    ?.  |(=('' text) =(setup-line text))  ~
     =/  found  (mole |.((onboarding-data:messenger event)))
     ?~(found ~ u.found)
   :-  introduction
-  ?.  &(?=(^ introduction) ?=(%post -.event))  event
-  event(mention &)
+  ?~  introduction  event
+  =/  line  ~[[%inline ~[setup-line]]]
+  ?:  ?=(%post -.event)  event(mention &, content line)
+  ?:  ?=(%dm-post -.event)  event(content line)
+  event
+::
+++  setup-line  'Let\'s get set up.'
 ::
 ++  admit-message
   |=  event=incoming-event:v8:a
@@ -3878,6 +4452,20 @@
       ?~  posts  ~
       (review:workspace-plan u.posts our.bowl actor.u.input id.u.tapped)
     (cat 3 text.u.input (note:workspace-plan id.u.tapped create.u.tapped card))
+  ::  So is a tap on the card that asks whether to delete a group.
+  =/  answered=(unit [id=@t delete=?])
+    ?.  ?&  ?=(%dm-post -.event)
+            (actor-owner actor.u.input)
+            (worded:owner-confirm text.u.input)
+        ==
+      ~
+    =/  blob  (mole |.((event-blob:messenger event)))
+    ?~(blob ~ (tap:owner-confirm u.blob))
+  =?  text.u.input  ?=(^ answered)
+    =/  posts  (mole |.((dm-recent:messenger actor.u.input)))
+    %+  cat  3
+    :-  text.u.input
+    (note:owner-confirm ?~(posts ~ u.posts) our.bowl u.answered)
   ::  All applicable authority cutoffs precede admission and identity updates.
   =/  cutoff  ?^(floor u.floor (admission-cutoff actor.u.input to.u.input))
   ?:  (lte (posted-at:continuity event) cutoff)  cor
@@ -4811,7 +5399,7 @@
   ::  with its Tlon place framing stored as a prompt suffix.
   =/  config=session-config:h
     =/  full  (json-config:hj [%o (~(put by p.defaults) 'key' [%s ''])])
-    [~ '' tools.full]
+    [~ | '' tools.full]
   =.  tools.config  (lane-tools u.lane tools.config)
   =.  lanes  (~(put by lanes) sid u.lane(tools tools.config))
   =/  place=@t
@@ -5182,7 +5770,7 @@
         /(scot %p our.bowl)/harness/(scot %da now.bowl)/run/[sid]/(scot %uv id)/noun
       ==
     ?~  base  engine
-    =/  payload  (payload:lens-codec u.base to.u.lane observation now.bowl)
+    =/  payload  (payload:lens-codec our.bowl u.base to.u.lane observation now.bowl)
     ::  A silent run, or a failure on a message the bot may leave
     ::  unanswered, has no publication to wait for.
     =/  final=?
@@ -5257,7 +5845,7 @@
   %^  hand
     %lens-retry
     u.parsed
-  [%observe binding.u.observation (cat 3 'lens-retry/' id) actor.u.observation text.u.observation]
+  [%observe binding.u.observation (cat 3 lens-retry-prefix:hd id) actor.u.observation text.u.observation]
 ::
 ++  claimed
   |=  [id=@uv result=json]
@@ -5286,6 +5874,7 @@
           (cron-lane-live sid.publication)
       ==
     =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed ''])
+    =.  cor  (observe-request hands publication attempt)
     (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
   ::  Nothing has been sent, so a reply the bot chose not to give, or a
   ::  failure notice it need not give, is abandoned at this attempt. The
@@ -5316,7 +5905,7 @@
         (~(has by records.lens) input.publication)
     ==
     `(pointer:lens-codec our.bowl input.publication blob)
-  %-  emit
+  %-  emit:(observe-request hands publication attempt)
   %:  publish:messenger
     /publish/(scot %uv id)/(scot %ud attempt)
     to.u.lane
@@ -5324,6 +5913,11 @@
     last-sent
     blob
   ==
+++  observe-request
+  |=  [hands=state:hh publication=publication:hh attempt=@ud]
+  ^+  cor
+  =/  input  (~(got by observations.hands) input.publication)
+  (emit (delivery:observe bowl sid.publication input.publication at.input attempt %requested))
 ::  The external values of a claimed delivery being abandoned unsent: a
 ::  publication the bot may leave unsent, and a failure notice withheld from
 ::  a channel for the owner. An ordinary claim's is empty.
@@ -5371,7 +5965,7 @@
       ?=(^ observation)
       ?=(^ (slaw %p actor.u.observation))
       !(unaddressed:hd event.u.observation)
-      !=('lens-retry/' (end [3 (met 3 'lens-retry/')] event.u.observation))
+      !(lens-retried:hd event.u.observation)
       ?=(^ owner.policy)
       ?=(^ class)
       (~(has in owner-kinds:failure) u.class)

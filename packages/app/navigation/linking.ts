@@ -22,10 +22,10 @@ export const getMobileLinkingConfig = (
             screens: {
               BotChat: 'bot',
               ChatList: 'ChatList',
+              Activity: 'activity',
               Settings: 'settings',
             },
           },
-          Activity: 'activity',
           Contacts: 'contacts',
           DM: {
             path: 'dm/:channelId/:selectedPostId?',
@@ -90,6 +90,10 @@ export const getMobileLinkingConfig = (
             path: 'group/:groupId/channel/:channelId/panel',
             parse: parsePathParams('channelId', 'groupId'),
           },
+          WorkspaceActivity: {
+            path: 'group/:groupId/activity',
+            parse: parsePathParams('groupId'),
+          },
           MediaViewer: 'media-viewer/:mediaType',
           ChatDetails: {
             path: 'chat-details/:chatType/:chatId',
@@ -151,6 +155,34 @@ export const getDesktopLinkingConfig = (
         path: basePathForMode(mode),
         initialRouteName: 'Home',
         screens: {
+          BotChat: {
+            path: 'bot',
+            screens: {
+              ChannelRoot: '',
+              ChannelSearch: 'search',
+              UserProfile: {
+                path: 'profile/:userId',
+                parse: parsePathParams('userId'),
+              },
+              EditProfile: {
+                path: 'profile/:userId/edit',
+                parse: parsePathParams('userId'),
+              },
+              ChatDetails: {
+                path: 'details/:chatType/:chatId',
+                parse: parsePathParams('chatType', 'chatId'),
+              },
+              ChatVolume: {
+                path: 'notifications/:chatType/:chatId',
+                parse: parsePathParams('chatType', 'chatId'),
+              },
+              Post: {
+                path: 'post/:authorId/:postId',
+                parse: parsePathParams('authorId', 'postId'),
+              },
+              MediaViewer: {},
+            },
+          },
           Activity: 'activity',
           Contacts: 'contacts',
           Home: {
@@ -204,6 +236,11 @@ export const getDesktopLinkingConfig = (
                     parse: parsePathParams('channelId'),
                     exact: true,
                   },
+                  // Opened over the workspace's main chat, which is the
+                  // channel in the path.
+                  // Over the workspace's main chat, the channel in the path;
+                  // its groupId reaches the screen through initialParams.
+                  WorkspaceActivity: 'activity',
                   GroupSettings: {},
                   ChannelSearch: {},
                   NotesDetail: {

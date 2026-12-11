@@ -28,7 +28,7 @@ try {
   rows = await list()
   assert.equal(rows[0].sessionId, names[0])
   const cfg = await client.call('harness/session/config', { sessionId: names[1] })
-  await client.pokeAgent('harness', 'harness-action', { config: { ...cfg, sid: names[1], key: '', system: 'Native modification ordering fixture' } })
+  await client.pokeAgent('harness', 'harness-action-1', { config: { ...cfg, sid: names[1], key: '', system: 'Native modification ordering fixture' } })
   rows = await list()
   assert.equal(rows[0].sessionId, names[1], 'native changes update the same durable index')
   await client.call('harness/session/configure', { sessionId: names[0], config: { ...cfg, key: '', model: cfg['model-in-use'].model, headers: [], 'max-context': 100000, tools: [], url: `http://127.0.0.1:${server.address().port}/completions` } })

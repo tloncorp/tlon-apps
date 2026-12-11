@@ -8,6 +8,7 @@
 /=  head  /app/harness
 /=  seed  /tests/harness-runner
 /=  guards  /tests/harness-failure
+/=  observed  /tests/harness-observe
 |%
 ++  setup
   |=  saved=current-state
@@ -16,6 +17,10 @@
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.9.17)))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
   (do-load head `!>(saved))
+::  The logs agent is running, so the head emits telemetry.
+::
+++  sink-running
+  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
 ::
 ++  get-state
   =/  m  (mare ,current-state)
@@ -376,7 +381,7 @@
   =/  cfg  config
   =.  zdr.cfg  &
   =/  s  (history cfg (rap 3 (reap 40 'Earlier question with project detail. ')) (rap 3 (reap 40 'Earlier answer with project detail. ')))
-  =/  following=session-config:h  [~ system.cfg tools.cfg]
+  =/  following=session-config:h  [~ | system.cfg tools.cfg]
   =.  sessions.s
     %-  ~(run by sessions.s)
     |=(=session:h session(log (snoc (snip log.session) [%config-replaced following])))
@@ -397,6 +402,36 @@
   ;<  ~  bind:m  (ex-equal !>(url.request.again) !>(url.cfg))
   ;<  ~  bind:m  (ex-equal !>((get:j (body again) 'provider')) zdr-routing)
   (ex-equal !>((model again)) !>('primary'))
+::  A turn on another provider without zero data retention, whose size
+::  recovery summarizes through an OpenRouter summary model that requires it:
+::  the summary request requires it, and the retried turn goes back to its own
+::  provider without it.
+::
+++  test-a-turn-retried-after-a-private-summary-keeps-its-own-routing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  config
+  =/  elsewhere  cfg(url 'https://example.test/v1/chat/completions', model 'elsewhere', fallbacks ~, zdr |)
+  =/  s
+    %^  history  elsewhere
+      (rap 3 (reap 40 'Earlier question with project detail. '))
+    (rap 3 (reap 40 'Earlier answer with project detail. '))
+  =.  summary-models.s  [`cfg(model 'summary', fallbacks ~, zdr &) ~]
+  ;<  *  bind:m  (setup s)
+  ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+  =/  first  (snag 0 (requests sent))
+  ;<  compacting=(list card)  bind:m  (respond first too-large)
+  =/  summary  (snag 0 (requests compacting))
+  ;<  retried=(list card)  bind:m  (respond summary (answer 'Checkpoint.'))
+  =/  again  (snag 0 (requests retried))
+  ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.summary) !>(url.cfg))
+  ;<  ~  bind:m  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
+  ;<  ~  bind:m  (ex-equal !>((kind again)) !>('turn'))
+  ;<  ~  bind:m  (ex-equal !>(url.request.again) !>(url.elsewhere))
+  ;<  ~  bind:m  (ex-equal !>((model again)) !>('elsewhere'))
+  (ex-equal !>((get:j (body again) 'provider')) !>(`(unit json)`~))
 ::  A summary model chosen with zero data retention off still gets it when
 ::  the default requires it; the conversation's own setting stays off.
 ::
@@ -415,7 +450,33 @@
   ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
   ;<  ~  bind:m  (ex-equal !>((model summary)) !>('summary'))
   ;<  ~  bind:m  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
-  (ex-equal !>(zdr:(need model:config:(play:hl log))) !>(|))
+  (ex-equal !>(zdr:config:(play:hl log)) !>(|))
+::  A conversation that requires zero data retention in its own record gets
+::  it for its compaction, with the default off.
+::
+++  test-a-compaction-of-a-conversation-that-requires-zdr-carries-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  long-history
+  =/  cfg  config
+  =.  summary-models.s  [`cfg(model 'summary') ~]
+  =.  sessions.s
+    %-  ~(run by sessions.s)
+    |=  =session:h
+    %=    session
+        log
+      %+  turn  log.session
+      |=  =event:h
+      ?.  ?=(%config-replaced -.event)  event
+      event(zdr.config &)
+    ==
+  ;<  *  bind:m  (setup s)
+  ;<  compacting=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%compact 'fixture']))
+  =/  summary  (snag 0 (requests compacting))
+  ;<  ~  bind:m  (ex-equal !>((kind summary)) !>('compaction'))
+  ;<  ~  bind:m  (ex-equal !>((model summary)) !>('summary'))
+  (ex-equal !>((get:j (body summary) 'provider')) zdr-routing)
 ::  With the conversation and its summary model both off OpenRouter, /compact
 ::  under the default's zero data retention sends nothing and stops with the
 ::  privacy refusal; a switch to OpenRouter lets the conversation continue.
@@ -462,7 +523,7 @@
   ^-  form:m
   =/  cfg  config
   =/  s  long-history
-  =/  following=session-config:h  [~ system.cfg tools.cfg]
+  =/  following=session-config:h  [~ | system.cfg tools.cfg]
   =.  sessions.s
     %-  ~(run by sessions.s)
     |=(=session:h session(log (snoc (snip log.session) [%config-replaced following])))
@@ -530,8 +591,8 @@
   =/  view  (resolve-view:hs (play:hl compacted) *config:h)
   =/  saved  (sub (size rejected) (size (snag 0 (requests retried))))
   =/  reference  (rap 3 (reap (mul 2 saved) 'r'))
-  ;<  ~  bind:m  (ex-equal !>((next:hs view ~ compacted ~)) !>(`(unit step:h)`[~ %turn ~]))
-  (ex-equal !>((next:hs view ~ compacted `reference)) !>(`(unit step:h)`[~ %turn ~]))
+  ;<  ~  bind:m  (ex-equal !>((next:hs view ~ compacted ~ %none)) !>(`(unit step:h)`[~ %turn ~]))
+  (ex-equal !>((next:hs view ~ compacted `reference %none)) !>(`(unit step:h)`[~ %turn ~]))
 ::  A first exchange of 120 bytes leaves the summary no room: framed as a
 ::  checkpoint, any valid summary makes the request larger.
 ::
@@ -607,6 +668,40 @@
   ;<  ~  bind:m  (ex-equal !>((turn (requests retried) kind)) !>(~['turn']))
   ;<  ~  bind:m  (ex-equal !>((counted log %tool-completed)) !>(1))
   (ex-equal !>((last-item log)) !>(`item:h`[%assistant 'Three.' ~]))
+::  The step count reads the log, not the context: the answers before a
+::  checkpoint inside the turn stay counted, and a recovery whose summary
+::  failed before any answer reports none.
+::
+++  test-a-checkpoint-keeps-the-turns-step-count
+  ;:  weld
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  *  bind:m  (setup long-history)
+    ;<  ~  bind:m  sink-running
+    ;<  sent=(list card)  bind:m  (do-send 'Add one and two')
+    ;<  called=(list card)  bind:m  (respond (snag 0 (requests sent)) tool-call)
+    ;<  compacting=(list card)  bind:m  (respond (snag 0 (requests called)) too-large)
+    ;<  retried=(list card)  bind:m
+      (respond (snag 0 (requests compacting)) (answer 'Short checkpoint.'))
+    ;<  done=(list card)  bind:m  (respond (snag 0 (requests retried)) (answer 'Three.'))
+    ;<  log=(list event:h)  bind:m  get-log
+    ;<  ~  bind:m  (ex-equal !>((counted log %checkpoint-completed)) !>(1))
+    ;<  ~  bind:m
+      (ex-equal !>((progress-of:observed 'harness.inference.failed' compacting)) !>(~[[1 | |]]))
+    (ex-equal !>((progress-of:observed 'harness.turn.completed' done)) !>(~[[2 | |]]))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  *  bind:m  (setup long-history)
+    ;<  ~  bind:m  sink-running
+    ;<  sent=(list card)  bind:m  (do-send 'Reply with hello')
+    ;<  compacting=(list card)  bind:m  (respond (snag 0 (requests sent)) too-large)
+    ;<  failed=(list card)  bind:m
+      (respond (snag 0 (requests compacting)) (answer (rap 3 (reap 4.000 'S'))))
+    (ex-equal !>((progress-of:observed 'harness.compaction.failed' failed)) !>(~[[0 | |]]))
+  ==
 ++  test-cancel-during-recovery-settles-once
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1029,7 +1124,7 @@
   ;<  log=(list event:h)  bind:m  get-log
   =/  items  items:(play:hl log)
   ;<  configured=(list card)  bind:m
-    %+  do-poke  %harness-action
+    %+  do-poke  %harness-action-1
     !>(`action:h`[%config 'fixture' (pin:hl cfg(max-context 1.000.000))])
   ;<  retried=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
   =/  again  (snag 0 (requests retried))
@@ -1262,17 +1357,20 @@
   ;<  ~  bind:m  (ex-equal !>((counted log %halted)) !>(0))
   (ex-equal !>((last-item log)) !>(`item:h`[%assistant 'Here is what I found.' ~]))
 ::  A fallback model asked in place of the last step's model gets the last
-::  step's request.
+::  step's request, and the fallback record says the turn is at the limit.
 ::
 ++  test-a-fallback-of-the-last-step-is-the-last-step
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  *  bind:m  (setup near-the-limit)
+  ;<  ~  bind:m  sink-running
   ;<  sent=(list card)  bind:m
     (do-arvo limit-wire [%iris %http-response (last-call 4)])
   ;<  backup=(list card)  bind:m  (respond (snag 0 (requests sent)) unavailable)
   =/  fallback  (snag 0 (requests backup))
   ;<  ~  bind:m  (ex-equal !>((model fallback)) !>('backup'))
+  ;<  ~  bind:m
+    (ex-equal !>((progress-of:observed 'harness.inference.fallback' backup)) !>(~[[48 & |]]))
   (ex-equal !>((is-last fallback)) !>(&))
 --

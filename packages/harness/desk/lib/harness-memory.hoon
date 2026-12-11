@@ -21,10 +21,13 @@
       lookup=$-(@t (unit (unit place)))
       owner=(list @t)
       owns=$-(source:m ?)
+      can-see=$-(place ?)
   ==
 ++  nobody  |=(=source:m |)
+++  no-channels  |=(=place |)
+++  all-channels  |=(=place &)
 ++  unbound  |=(sid=@t `(unit (unit place))`~)
-++  everything  `reach`[& '' unbound ~ nobody]
+++  everything  `reach`[& '' unbound ~ nobody all-channels]
 ++  unavailable  'That memory name is not available.'
 ::  +places: one session's bindings: ~ when it has none, [~ ~] when its
 ::  place is unknown (bindings that disagree, or any binding on another
@@ -68,15 +71,17 @@
   =/  pb  (where reach b)
   ?:  |(?=(^ pa) ?=(^ pb))  =(pa pb)
   &(!=('' a) =(a b))
-::  +sees: the owner's private conversation sees every fact, any conversation
-::  sees a channel's, and a conversation sees what its own place learned.
+::  +sees: the owner's private conversation sees every fact, a conversation
+::  always sees what its own place learned, and sees another channel's fact
+::  only when can-see confirms its audience is contained in that channel's.
 ::
 ++  sees
   |=  [=reach =source:m]
   ^-  ?
   ?:  all.reach  &
+  ?:  (same reach sid.source here.reach)  &
   =/  at  (where reach sid.source)
-  |(?=([~ %channel *] at) (same reach sid.source here.reach))
+  &(?=([~ %channel *] at) (can-see.reach u.at))
 ++  seen
   |=  [=reach db=state:m name=@t]
   ^-  ?
@@ -219,11 +224,17 @@
   ?.  (valid-name name)
     [%| 'Memory names use 1–64 lowercase letters, digits, hyphens or underscores.']
   ?~  body.value  [%| 'Use forget to remove a memory.']
-  ?:  |(=('' u.body.value) (gth (met 3 u.body.value) max-body))
-    [%| 'A memory must contain 1–1024 UTF-8 bytes.']
+  ?:  =('' u.body.value)  [%| 'A memory must contain 1–1024 UTF-8 bytes.']
+  ?:  (gth (met 3 u.body.value) max-body)
+    :-  %|
+    %+  rap  3
+    :~  'A memory must contain 1–1024 UTF-8 bytes (got '
+        (crip (a-co:co (met 3 u.body.value)))
+        '). Save one concise atomic fact per key instead of appending into one growing note.'
+    ==
   ?:  (gth ~(wyt in aliases.value) 8)  [%| 'Use at most eight search aliases.']
   ?.  %+  levy  ~(tap in aliases.value)
-      |=(alias=@t &((lte (met 3 alias) 64) =((words:idx alias) (silt ~[alias]))))
+      valid-alias:idx
     [%| 'Aliases must be short lowercase search terms.']
   ?:  &(general.value (gth (met 3 u.body.value) 256))
     [%| 'General preferences must fit in 256 UTF-8 bytes.']

@@ -3,9 +3,10 @@ import { useNavigation } from '@react-navigation/native';
 import { useEffect, useMemo, useRef } from 'react';
 import { ImageSourcePropType, Platform } from 'react-native';
 import { LoadingSpinner } from '@tloncorp/ui';
-import { View, getTokenValue, useTheme } from 'tamagui';
+import { View, getTokenValue, useTheme, useThemeName } from 'tamagui';
 
 import SettingsScreen from '../features/settings/SettingsScreen';
+import { ActivityScreen } from '../features/top/ActivityScreen';
 import ChannelScreen from '../features/top/ChannelScreen';
 import { PinnedTabScreen } from '../features/top/PinnedTabScreen';
 import ChatListScreen from '../features/top/ChatListScreen';
@@ -23,7 +24,11 @@ import {
 } from '../hooks/useTabBarPins';
 import { useCalm, useContact } from '../ui/contexts/appDataContext';
 import { useGroupTitle } from '../ui/utils/channelUtils';
-import { useSigilColors } from '../ui/utils/colorUtils';
+import {
+  adjustColorContrastForTheme,
+  getContrastingColor,
+  useSigilColors,
+} from '../ui/utils/colorUtils';
 import {
   didRestoreNavigation,
   getRestoredTopLevelTab,
@@ -37,11 +42,11 @@ import {
   trackTopLevelTabSelection,
 } from './topLevelTabs';
 import type { TopLevelTabParamList } from './types';
-import { BotTabIconSpec, useBotTabIcon } from './useBotTabIcon';
+import { BotTabIconSpec, TabIconFace, useBotTabIcon } from './useBotTabIcon';
 
 const Tabs = createNativeBottomTabNavigator<TopLevelTabParamList>();
 
-type TabIconName = 'bot' | 'workspaces' | 'settings';
+type TabIconName = 'bot' | 'workspaces' | 'activity' | 'settings';
 
 const tabIcons = {
   bot: {
@@ -51,6 +56,10 @@ const tabIcons = {
   workspaces: {
     regular: require('./assets/tab-home.png'),
     selected: require('./assets/tab-home-filled.png'),
+  },
+  activity: {
+    regular: require('./assets/tab-activity.png'),
+    selected: require('./assets/tab-activity.png'),
   },
   settings: {
     regular: require('./assets/tab-settings.png'),
@@ -74,30 +83,62 @@ const channelTabIcons: Record<string, ImageSourcePropType> = {
 };
 
 /**
- * A pinned tab's icon, title and dot. A group shows its picture, or its
- * initial on its color; a channel shows its kind, tinted like the other tabs.
+ * A pinned tab's icon, title and dot. A group shows its avatar as the
+ * workspace list does: its picture, its members' faces, or its initial on its
+ * color. A channel shows its kind, tinted like the other tabs.
  */
 function usePinnedTab(id: string | undefined) {
   const target = useTabBarPinTarget(id);
   const group = target?.group ?? null;
   const groupTitle = useGroupTitle(group);
   const colors = useSigilColors(group?.iconImageColor ?? null);
+  const calm = useCalm();
+  const theme = useTheme();
+  const themeName = useThemeName();
   const imageUrl = group?.iconImage?.endsWith('.svg') ? null : group?.iconImage;
+  // As ContactAvatar draws each face: an SVG avatar, or any avatar in calm
+  // mode, falls back to the sigil.
+  const faces = useMemo<TabIconFace[]>(
+    () =>
+      (group?.members ?? []).slice(0, 4).map(({ contactId, contact }) => {
+        const backgroundColor = adjustColorContrastForTheme(
+          contact?.color || '#000000',
+          themeName
+        );
+        const avatar = contact?.customAvatarImage ?? contact?.peerAvatarImage;
+        const url =
+          calm.disableAvatars || avatar?.endsWith('.svg')
+            ? undefined
+            : (avatar ?? undefined);
+        return {
+          id: contactId,
+          url,
+          backgroundColor,
+          foregroundColor: getContrastingColor(backgroundColor),
+        };
+      }),
+    [calm.disableAvatars, group?.members, themeName]
+  );
+  const facesBackground = theme.secondaryBackground?.val as string | undefined;
   const spec = useMemo<BotTabIconSpec | null>(
     () =>
       !target?.isGroup
         ? null
         : imageUrl
           ? { kind: 'image', url: imageUrl }
-          : {
-              kind: 'initial',
-              text: groupTitle ?? '',
-              backgroundColor: colors.backgroundColor,
-              foregroundColor: colors.foregroundColor,
-            },
+          : faces.length > 0 && facesBackground
+            ? { kind: 'faces', faces, backgroundColor: facesBackground }
+            : {
+                kind: 'initial',
+                text: groupTitle ?? '',
+                backgroundColor: colors.backgroundColor,
+                foregroundColor: colors.foregroundColor,
+              },
     [
       colors.backgroundColor,
       colors.foregroundColor,
+      faces,
+      facesBackground,
       groupTitle,
       imageUrl,
       target?.isGroup,
@@ -197,7 +238,7 @@ export function TopLevelTabNavigator() {
     usePinnedTab(pins[1]),
     usePinnedTab(pins[2]),
   ];
-  // Activity lives behind a bell on Workspaces, so Workspaces carries its dot.
+  // What the Activity tab badges: the bot's DM and pinned tabs badge their own.
   const unseenActivityCount = useUnseenActivityCount();
   // A blank native badge draws as a small dot beneath the tab's icon — our
   // react-native-screens patch; iOS before 26 keeps UIKit's corner pill.
@@ -323,8 +364,6 @@ export function TopLevelTabNavigator() {
         options={{
           title: TOP_LEVEL_TABS.ChatList.title,
           tabBarIcon: ({ focused }) => tabIcon('workspaces', focused),
-          tabBarBadge: dot(unseenActivityCount > 0),
-          tabBarBadgeStyle,
         }}
       />
       {PINNED_TABS.slice(0, pins.length).map((name, index) => {
@@ -343,6 +382,16 @@ export function TopLevelTabNavigator() {
           />
         );
       })}
+      <Tabs.Screen
+        name="Activity"
+        component={ActivityScreen}
+        options={{
+          title: TOP_LEVEL_TABS.Activity.title,
+          tabBarIcon: ({ focused }) => tabIcon('activity', focused),
+          tabBarBadge: dot(unseenActivityCount > 0),
+          tabBarBadgeStyle,
+        }}
+      />
       <Tabs.Screen
         name="Settings"
         component={SettingsScreen}

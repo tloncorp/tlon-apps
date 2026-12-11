@@ -21,12 +21,19 @@ Substitute the observed locator and repeat for each input. Keep the
 returned markers. Use `{"name":"tlon-mark:<marker>"}` to select a marked
 input for `browser_login`. Use just the marker for `browser_secure_entry`.
 If a marker fails to match, inspect and mark the current inputs again.
+If Kernel reports `unsupported_field`, offer `browser_share` for the same
+session so the owner can enter that value directly. Keep it out of chat.
 
 ## Saved login or manual entry
 
-1. Call `browser_login` with `session_id` and `action: "list"`. Match the
-   site's records using source field metadata. Ask which account to use
-   if unclear.
+1. Navigate to the site's login page before calling `browser_login` with
+   `session_id` and `action: "list"`. Match the site's records using source
+   field metadata. Ask which account to use if unclear. On
+   `invalid_credential_origin`, navigate to the intended HTTPS login page,
+   inspect it, and retry. An empty list means no saved login matched. On
+   `vault_unavailable` or `saved_login_unavailable`, tell the owner that
+   saved-login lookup is unavailable. For either an empty list or an
+   unavailable lookup, continue with manual secure entry in this session.
 2. If a saved record matches, call `browser_login` with `session_id`,
    `action: "prepare"`, and the exact marked `fields`. Keep the returned
    `formId` and each input's `fN` ID.

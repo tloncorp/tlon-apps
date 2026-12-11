@@ -57,6 +57,7 @@
   =/  native  (answer:channel-read room-held path)
   ?^  native  u.native
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+  ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
   ::  ~bus has joined the group of chat/~lux/test and may read it; ~dev
   ::  may not.
   ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
@@ -371,6 +372,7 @@
     ?^  native  u.native
     ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+  ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  (lien path |=(part=@ta =(%can-read part)))  `!>(|=([who=@p *] !=(~dev who)))
     ?:  ?=([%gu @ %groups @ ?(~ [%$ ~])] path)  `!>(&)
     ?:  =(path /gu/~zod/groups/(scot %da now)/groups/(scot %p who)/den)  `!>(&)
@@ -378,6 +380,7 @@
       `!>(~(key by seats.group))
     ?:  (lien path |=(part=@ta =(%groups part)))  `!>((my ~[[[~lux %test] group]]))
     ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
+    ?:  ?=([%gx @ %harness @ %proactive-owner %noun ~] path)  `!>(`(unit @p)`~)
     ::  Local %channels holds the channel but not the message, so no author
     ::  is known.
     ?:  ?=([%gx @ %channels @ %v4 %chat %'~lux' %test %posts *] path)
@@ -390,6 +393,8 @@
     ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)
     ~
   ;<  *  bind:m  (do-load adapter `!>(s))
+  ;<  ~  bind:m  head-connected
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  ~  bind:m  head-connected
   ;<  *  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
@@ -570,6 +575,7 @@
     =/  admitted  (~(gut by readers.w) flag ~)
     `!>(|=([who=@p *] (~(has in admitted) who)))
   ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+  ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
   ?:  (lien path |=(part=@ta =(%cron-session part)))  `!>(~)
   ?:  =(%$ (rear path))  `!>(&)
   ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(~)

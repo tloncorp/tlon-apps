@@ -2333,13 +2333,12 @@ export async function createDirectMessage(page: Page, contactId: string) {
  * Confirms the "Leave <channel>?" dialog that leaving a chat or channel opens
  */
 export async function confirmLeaveChannel(page: Page) {
+  const dialog = page.getByRole('dialog', { name: /^Leave .+\?$/ });
   await expect(
-    page
-      .getByRole('dialog')
-      .getByText('You will no longer receive updates from this channel.')
+    dialog.getByText('You will no longer receive updates from this channel.')
   ).toBeVisible({ timeout: 5000 });
-  await page.getByRole('dialog').getByText('Leave', { exact: true }).click();
-  await expect(page.getByRole('dialog')).not.toBeVisible({ timeout: 5000 });
+  await dialog.getByText('Leave', { exact: true }).click();
+  await expect(dialog).not.toBeVisible({ timeout: 5000 });
 }
 
 /**

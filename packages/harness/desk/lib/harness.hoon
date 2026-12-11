@@ -37,6 +37,28 @@
     ?:  ?=(%rehearsal -.source)  `[parent.source call-id.source &]
     $(log t.log)
   $(log t.log)
+::  Where a conversation's own work comes from, read from its newest event
+::  back to a fork: what lies before a fork was copied from the conversation
+::  it was forked from, and a fork starts with what that conversation
+::  required but does not follow it afterward. Either a peer's request is
+::  among those inputs, or the newest subagent or rehearsal input names a
+::  parent.
+::
+++  provenance
+  |=  log=(list event:h)
+  ^-  [peer=? parent=(unit session-id:h)]
+  =/  parent=(unit session-id:h)  ~
+  |-
+  ^-  [peer=? parent=(unit session-id:h)]
+  ?~  log  [| parent]
+  ?:  ?=(%forked -.i.log)  [| parent]
+  ?.  ?=(%input-received -.i.log)  $(log t.log)
+  =*  source  source.input.i.log
+  ?:  ?=(%peer -.source)  [& parent]
+  ?^  parent  $(log t.log)
+  ?:  ?=(%subagent -.source)  $(log t.log, parent `parent.source)
+  ?:  ?=(%rehearsal -.source)  $(log t.log, parent `parent.source)
+  $(log t.log)
 ++  delegated-id
   |=  [parent=session-id:h call-id=@t rehearsal=? generation=(unit @ud)]
   ^-  session-id:h
@@ -85,24 +107,25 @@
 ++  model-of
   |=  =config:h
   ^-  model-settings:h
-  :*  zdr.config  fallbacks.config  url.config  model.config
-      headers.config  max-context.config
-  ==
-::  A record pinned to the model settings of .config.
+  [fallbacks.config url.config model.config headers.config max-context.config]
+::  A record pinned to the model settings of .config. It does not require
+::  zero data retention: a caller that means a record to keep a conversation's
+::  setting sets it from that conversation's own record.
 ::
 ++  pin
   |=  =config:h
   ^-  session-config:h
-  [`(model-of config) system.config tools.config]
+  [`(model-of config) | system.config tools.config]
 ::  .own as a full configuration: the defaults, with the session's own
-::  instructions and tools, and its own model settings when it has them.
+::  instructions and tools, and its own model settings when it has them. It
+::  requires zero data retention when .own or the defaults do.
 ::
 ++  fill
   |=  [own=session-config:h defaults=config:h]
   ^-  config:h
   =/  chosen  (fall model.own (model-of defaults))
   %=  defaults
-    zdr  zdr.chosen
+    zdr  |(zdr.own zdr.defaults)
     fallbacks  fallbacks.chosen
     url  url.chosen
     model  model.chosen
@@ -161,7 +184,7 @@
     ::
       %llm-routed
     =?  turn.view  &(?=(~ turn.view) =(pending.view `[req.event %turn]))
-      `(model-of config.event)
+      `[zdr.config.event (model-of config.event)]
     view(route `[req.event config.event])
       %llm-reasoning
     ?.  =(pending.view `[req.event %turn])  view

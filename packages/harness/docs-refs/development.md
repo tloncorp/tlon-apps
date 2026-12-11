@@ -193,16 +193,30 @@ On a disposable Harness ship with a model and the Tlon hand configured, run
 `scripts/harness/browser.sh PIER < kernel-mcp.json` from this directory. The
 input is a JSON object with the Kernel MCP `url` and optional `headers` array
 of `{ "name": "...", "value": "..." }` entries for the test bot's endpoint
-credentials. The script installs the Kernel browser skill and its secure-entry
-and payment references as skills available through `read_skill`. It registers
-`kernel-browser` as a separate MCP server. Only turns from the configured
-owner's Messenger DM can discover or call it. Use the direct Kernel HTTP
-endpoint; Messenger handoffs do not support the ship's MCP proxy URL.
+credentials. The script registers `kernel-browser` as a separate MCP server.
+Only turns from the configured owner's Messenger DM can discover or call it.
+For a hosted-style setup, enable the `browser` upstream on the ship's MCP
+proxy. The owner's DM can use the same browser tools and skills through the
+automatically registered `~<ship>-mcp` server. If both routes are enabled,
+use the direct registration for the session and its handoffs.
+
+The desk supplies the browser, secure-entry and payment skills. Older versions
+of this script installed copies that take precedence over the desk. To follow
+desk updates on such a pier, read each installed copy with `harness/skill`
+and remove it with `harness/skill/delete` using its name and returned revision.
+Keep any copy you want to use as a local override.
 
 From the configured owner's DM, ask the bot to open a JavaScript-rendered
 test page, click a control, report the changed text, and close the session.
 The skill uses the session handle across the browser calls and reads page
 state through Playwright.
+
+To check general takeover, have the bot build a cart on a test merchant and
+ask to see it. Open the browser card in the owner's DM, take control, and
+change the quantity. Hand control back and ask the bot for the new quantity.
+It should read the changed cart in the same session. For a simulated purchase,
+approve the fixture checkout and check that the bot reports the merchant's
+confirmation number after submitting the reviewed order.
 
 For a canvas or another control that requires coordinates, use
 `kernel_computer_screenshot` and the computer action tools. Harness sends the
@@ -226,11 +240,35 @@ The payment card uses the app's browser service endpoint, set by
 `VITE_BROWSER_SERVICE_ENDPOINT` on web.
 
 Run `just test-js kernel-browser-conformance` from a checkout with a short
-pier path. The test exercises browser navigation, secure entry, Stripe Link
-connection, authorization, and form revocation with a loopback MCP fixture and
-a scripted model. On two already-running disposable ships with fresh Harness
-state, set `SHIP_URL`, `SHIP_COOKIE`, `PEER_URL`, and `PEER_COOKIE` and run
-`node tests-js/kernel-browser-conformance.mjs`.
+pier path. The test opens the bot’s cart from the card in the owner’s DM,
+changes the cart, and checks that the bot sees the change after handback. A
+simulated Link approval lets the bot submit the order once and report the
+merchant’s confirmation number in the DM. The same run covers secure entry,
+Link connection, authorization, and form revocation. With only the ship's MCP
+proxy configured, it also verifies the owner's browser share and secure entry
+after a saved-login lookup fails. It uses two fake ships, a local MCP fixture,
+and a scripted model. For two already-running disposable ships, map
+`browser-session-harness-fixture.test.tlon.systems` to `127.0.0.1` on the test
+process's host and both ships. With fresh Harness state, set `SHIP_URL`,
+`SHIP_COOKIE`, `PEER_URL`, and `PEER_COOKIE` and run
+`node tests-js/kernel-browser-conformance.mjs`. The test runner configures
+this mapping automatically.
+
+For the opt-in model check, run the following from `packages/harness`. It
+uses the owner tools captured by the fake ships, the local Kernel wallet
+schemas, and the Harbor Outfitters test merchant in headless Chromium.
+Start Ollama locally with `gemma4:12b` installed. Supply a Kernel service
+checkout with its dependencies installed, the `tlonbot/tests` directory, and
+a local image built from its `dev/Dockerfile.owner`. The merchant counts
+every submit attempt, including rejected attempts before approval. A passing
+run requires one approved submission and a reply containing the merchant's
+order number. This matters for site-saved cards because the merchant's normal
+submit button is accessible to the browser before the bot requests approval.
+
+```sh
+HARNESS_BROWSER_OWNER_TOOLS=.test-run/js/kernel-browser-owner-tools.json just test-js kernel-browser-conformance
+node tests-js/kernel-browser-provider-smoke.mjs .test-run/js/kernel-browser-owner-tools.json "$KERNEL_DIR" "$TLONBOT_TESTS" "$OWNER_IMAGE"
+```
 
 ## Native tests
 
@@ -366,6 +404,137 @@ SHIP_URL=http://localhost:8081 SHIP_COOKIE=/path/to/auth-cookie.txt \
 Keep cookie files private, use unique fixtures, and run conflicting settings
 tests separately. Cleanup cannot erase remote messages or retained audit records.
 
+### Turn tracing and run health
+
+Use a dedicated fake ship with the current Groups and Harness desks. Start a
+local OTLP/HTTP collector that exports logs to Loki and spans to Tempo.
+`grafana/otel-lgtm:0.11.16` provides the collector, both stores and Grafana.
+With the collector in the ship's network namespace, configure the ship in Dojo:
+
+```hoon
+:logs &log-action-1 [%set-otel `'http://127.0.0.1:4318/v1/logs']
+```
+
+Run the fixtures from the Harness package in the fake ships' network namespace.
+They use a scripted model on loopback, Loki on port 3100 and Tempo on port 3200.
+Pass the ship URLs, Netscape cookie filenames and bot pier as arguments:
+
+```sh
+node tests-js/turn-tracing.mjs http://127.0.0.1:9090 zod.cookie
+node tests-js/run-health.mjs http://127.0.0.1:9090 zod.cookie http://127.0.0.1:9091 nec.cookie zod
+```
+
+With that exporter configured on the JS test ship, the proactivity fixture
+can also query Loki and Tempo. Run each case in its own time window:
+
+```sh
+for outcome in selected discarded skipped; do
+  PROACTIVE_TRACE_OUTCOME="$outcome" just test-js '^proactivity-conformance$' || exit 1
+done
+```
+
+The tracing fixture follows repeated ACP prompts from Loki to distinct Tempo
+traces. It also checks HTTP 402 and 429 responses, two rejected calculations in
+one tool batch and an asynchronous HTTP tool call. The native
+`harness-model-routing` suite feeds the head a 429 and a successful backup
+response, then checks that both attempts have distinct span IDs and share
+the completed turn as their parent. It also covers device-login renewal
+failure followed by a successful backup, and a subagent's failed first attempt.
+
+Harness checks whether the local `%logs` agent is running before sending
+telemetry. Turns can complete while it is stopped. Structured logs identify
+the observing ship in `src`, including when a remote peer answers a tool call.
+With OTLP enabled, the two plain ACP turns in the tracing fixture each sent
+five log requests and two span requests. A Messenger reply in the health
+fixture sent eight log requests and two span requests. Queuing a second
+message added one log request. At the default volume, `%logs` also starts a
+PostHog export for each of those log records.
+
+The records that describe how a conversation's turn went carry its progress:
+`harness.turn.completed`, `harness.turn.halted`, `harness.turn.cancelled`,
+`harness.inference.failed`, `harness.compaction.failed`,
+`harness.inference.fallback` and `harness.inference.images-refused`. `steps`
+counts the model answers since the latest admitted input, including the
+answer being recorded. `at_limit` is true past the step limit, or when the
+failed or cancelled request was the turn's last step. `scheduled` says whether
+the conversation is a schedule's run; false does not mean a person was
+waiting, since subagent, peer and quiet turns are unscheduled too. An input
+admitted while the last step's request is out starts a new count. Trace
+and delivery records (`harness.run.*`, `harness.model.attempt`,
+`harness.tool.execution`, `harness.schedule.started`, `harness.handoff`,
+`harness.delivery`) and spans do not carry these fields. A completed turn's
+`stop` is `stop`, or `length` for an answer cut off at its output limit with
+no tool calls.
+
+The health fixture uses a second ship to send messages and exercises scheduled
+prompts, intentional silence and an execution failure. It queues a second DM
+behind a held model response and suspends the Messenger hand to check that a
+settled reply stays visible in the outbox. For another DM it holds the model,
+then suspends Chat. The same trace moves from the model to the outstanding
+send and disappears from the in-flight table when Chat resumes and the hand
+confirms delivery. The fixture prints its time range and a
+timestamp at which the send was still waiting.
+
+Import the dashboard into the local Grafana instance with its `loki` and
+`tempo` data sources:
+
+```sh
+node fixtures/observability/dashboard.mjs |
+  curl --fail-with-body -H 'Content-Type: application/json' \
+    --data-binary @- http://127.0.0.1:3000/api/dashboards/db
+```
+
+The dashboard groups settled interactive turns by result and scheduled model
+prompts by hashed schedule identity. Literal reminders have no model execution.
+Owner proactivity reviews have their own outcome and delivery panels. The
+review trace ends when the model turn settles. A selected review’s
+`delivery_trace_id` joins it to the hand ledger’s receipt for the DM.
+Duration includes queue time between admission and settlement. Delivery
+requests and receipts are Loki records with the turn's trace ID. The root
+span in Tempo ends at execution settlement. Intentional silence requests
+zero sends, while a failed execution can deliver a failure notice. The latest
+requested attempt and its most advanced receipt determine delivery status.
+Missing acknowledgements stay
+uncertain. Untracked notices and operator reconciliation are outside this
+measure. Each unhealthy run links to its Tempo trace.
+
+The in-flight table refreshes every five seconds. It shows the oldest open
+turns first, with age measured from input acceptance. A queued hand input,
+a dispatched model request, a tool batch, a reply waiting for the Messenger
+hand, and a send waiting for its receipt each have distinct stages. Use a
+time range that includes the input and its transitions. Stage records appear
+in Loki as the work happens. Tempo receives each span when its operation ends.
+
+For confirmed Messenger replies, the timing table splits the total into time
+queued before execution, time executing and time from settlement to the hand
+receipt. Confirmation records the hand's acknowledgement. Scheduled prompt
+start delay measures the interval from the scheduled due time to admission
+on the ship, including a late wake. It appears once the scheduler admits the
+prompt.
+
+The model attempts panel groups requests by provider, model, route and outcome.
+The first dispatched request is `initial`, including when a candidate was
+skipped before dispatch because it lacked credentials. A 402 appears as
+`credits` and a 429 as `rate-limit`. A request dispatched to a backup model appears
+on the `fallback` route. Retrying without rejected images keeps the original
+route label and records both attempts. Each `harness.model.attempt` and `harness.tool.execution`
+span includes its elapsed time. The tool failures panel counts error returns by
+tool name. Unknown tool names share the label `unknown`. A synchronous Hoon
+tool completes in one Gall event, so its measured duration is zero. Timing
+starts are transient across desk reloads. The trace omits unfinished operations
+whose start was lost, and newly dispatched requests can resume the same trace.
+
+A native message sent while a model request or tool call is pending joins
+the active trace. The operation keeps its original start time and parent.
+
+An explicit retry after a terminal failure starts a new trace. A native
+retry of a failed ACP prompt records its own settlement, even after the ACP
+client has received the original failure. Automatic
+model fallback and repeated retry requests while a model call is pending
+stay on the current trace. A scheduled retry shares its trace ID with its
+delivery records. If a native retry spans a desk reload, its ID survives,
+but its measured duration starts at the first observation after reload.
+
 ### Practical goal acceptance
 
 `tests-js/work-goal-practical.mjs` gives one supply-planning request to a real
@@ -436,6 +605,10 @@ every prose claim.
 
 Script filenames in the table are under `tests-js/`; native and browser tests
 show their own paths.
+
+A fake ship does not apply the host, scheme and port checks of `curl` and
+`http_fetch`, so the HTTP conformance scripts can reach their local fixture
+servers.
 
 See [sustained operation and recovery](reliability.md) for workload bounds,
 fault coverage, interrupted-run evidence and the separate cold-start/restart

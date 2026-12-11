@@ -122,11 +122,13 @@ const Scroller = forwardRef(
       onPressScrollToBottom,
       listHeaderComponent,
       listBottomComponent,
+      itemsBeforePost,
       highlightPostId,
       onGoToBotRun,
       onOpenContextLens,
       contextLensSelectedPostId,
       contentInsets = { top: 0, bottom: 0 },
+      contentMaxWidth,
       onReadyToDisplay,
     }: {
       anchor?: ScrollAnchor | null;
@@ -165,11 +167,14 @@ const Scroller = forwardRef(
       onPressScrollToBottom?: () => void;
       listHeaderComponent?: React.ReactElement;
       listBottomComponent?: React.ReactElement;
+      /** Content drawn above a post, by post id, such as activity lines. */
+      itemsBeforePost?: Map<string, { key: string; element: ReactElement }>;
       highlightPostId?: string | null;
       onGoToBotRun?: (params: { botShip: string; lensId: string }) => void;
       onOpenContextLens?: (post: db.Post) => void;
       contextLensSelectedPostId?: string | null;
       contentInsets?: ConversationContentInsets;
+      contentMaxWidth?: number;
       /** Called each time the list has positioned its posts and shows them. */
       onReadyToDisplay?: () => void;
     },
@@ -354,6 +359,7 @@ const Scroller = forwardRef(
           (previous.type === 'chat' || previous.type === 'reply') &&
           (previous.authorId !== post.authorId || isFirstPostOfDay);
         const isFirstUnread = post.id === firstUnreadId;
+        const before = itemsBeforePost?.get(post.id);
         // The post a conversation opens on always names its author. It can be
         // the oldest one loaded, with the post before it still to arrive, and
         // a heading that came and went with that post would resize the row
@@ -367,7 +373,8 @@ const Scroller = forwardRef(
           previous?.type === 'notice' ||
           previous?.isDeleted === true ||
           isFirstPostOfDay ||
-          isOpeningPost;
+          isOpeningPost ||
+          before != null;
         const isSelected =
           (anchor?.type === 'selected' && anchor.postId === post.id) ||
           highlightPostId === post.id ||
@@ -381,6 +388,8 @@ const Scroller = forwardRef(
             isSelected={isSelected}
             showUnreadDivider={showDividers && isFirstUnread}
             showDayDivider={showDividers && isFirstPostOfDay}
+            beforeContent={before?.element}
+            beforeContentKey={before?.key}
             showAuthor={showAuthor}
             isFirstPostOfBlock={isFirstPostOfBlock}
             displayDebugMode={debugMessageJson}
@@ -422,6 +431,7 @@ const Scroller = forwardRef(
         highlightPostId,
         contextLensSelectedPostId,
         firstUnreadId,
+        itemsBeforePost,
         renderItem,
         unreadCount,
         showReplies,
@@ -472,12 +482,20 @@ const Scroller = forwardRef(
         : getTokens().space.m.val;
     const contentContainerStyle = useStyle(
       useMemo(() => {
+        const constrainedWidth = contentMaxWidth
+          ? ({
+              width: '100%',
+              maxWidth: contentMaxWidth,
+              alignSelf: 'center',
+            } as const)
+          : undefined;
         if (!visiblePosts?.length) {
           if (
             collectionLayoutType === 'comfy-list-top-to-bottom' ||
             collectionLayoutType === 'grid'
           ) {
             return {
+              ...constrainedWidth,
               flexGrow: 1,
               paddingTop: rootVerticalPadding + contentInsets.top,
               paddingBottom:
@@ -494,11 +512,13 @@ const Scroller = forwardRef(
           // rests in place at offset 0 with no scroll range to drift into.
           if (listOwnsComposerInset && listFrameHeight != null) {
             return {
+              ...constrainedWidth,
               minHeight: Math.max(0, listFrameHeight - contentInsets.bottom),
               paddingTop: contentInsets.top,
             };
           }
           return {
+            ...constrainedWidth,
             flexGrow: 1,
             paddingTop: contentInsets.top,
             paddingBottom: scrollContentBottomInset,
@@ -508,6 +528,7 @@ const Scroller = forwardRef(
         switch (collectionLayoutType) {
           case 'compact-list-bottom-to-top': {
             return {
+              ...constrainedWidth,
               paddingHorizontal: '$m',
               paddingTop: contentInsets.top,
               paddingBottom: scrollContentBottomInset,
@@ -516,6 +537,7 @@ const Scroller = forwardRef(
 
           case 'comfy-list-top-to-bottom': {
             return {
+              ...constrainedWidth,
               paddingHorizontal: '$m',
               gap: '$l',
               paddingTop: rootVerticalPadding + contentInsets.top,
@@ -528,6 +550,7 @@ const Scroller = forwardRef(
 
           case 'grid': {
             return {
+              ...constrainedWidth,
               paddingHorizontal: '$m',
               gap: '$l',
               paddingTop: rootVerticalPadding + contentInsets.top,
@@ -544,6 +567,7 @@ const Scroller = forwardRef(
         collectionLayoutType,
         contentInsets.bottom,
         contentInsets.top,
+        contentMaxWidth,
         listFrameHeight,
         listOwnsComposerInset,
         rootVerticalPadding,
@@ -784,19 +808,27 @@ const Scroller = forwardRef(
           <View
             position="absolute"
             bottom={scrollButtonBottom}
-            left={Platform.OS === 'web' ? undefined : 0}
-            right={Platform.OS === 'web' ? '$l' : 0}
-            alignItems={Platform.OS === 'web' ? undefined : 'center'}
-            pointerEvents={showScrollButton ? 'box-none' : 'none'}
+            left={0}
+            right={0}
+            alignItems="center"
+            pointerEvents="box-none"
             zIndex={1000}
           >
-            <Animated.View style={keyboardLiftStyle}>
-              <ConversationScrollToBottomButton
-                loading={Boolean(isLoading && hasPressedGoToBottom)}
-                onPress={pressedGoToBottom}
-                visible={showScrollButton}
-              />
-            </Animated.View>
+            <View
+              width="100%"
+              maxWidth={Platform.OS === 'web' ? contentMaxWidth : undefined}
+              alignItems={Platform.OS === 'web' ? 'flex-end' : 'center'}
+              paddingRight={Platform.OS === 'web' ? '$l' : 0}
+              pointerEvents={showScrollButton ? 'box-none' : 'none'}
+            >
+              <Animated.View style={keyboardLiftStyle}>
+                <ConversationScrollToBottomButton
+                  loading={Boolean(isLoading && hasPressedGoToBottom)}
+                  onPress={pressedGoToBottom}
+                  visible={showScrollButton}
+                />
+              </Animated.View>
+            </View>
           </View>
         )}
         {showsDiagnosticsTimecode ? <ScrollDiagnosticsTimecode /> : null}
@@ -893,6 +925,7 @@ const BaseScrollerItem = ({
   index,
   showUnreadDivider,
   showDayDivider,
+  beforeContent,
   showAuthor,
   Component,
   unreadCount,
@@ -923,6 +956,8 @@ const BaseScrollerItem = ({
   showUnreadDivider: boolean;
   showAuthor: boolean;
   showDayDivider: boolean;
+  beforeContent?: ReactElement;
+  beforeContentKey?: string;
   item: db.Post;
   index: number;
   Component: RenderItemType;
@@ -1034,6 +1069,7 @@ const BaseScrollerItem = ({
     >
       {isFirstPostOfBlock && <PostBlockSeparator />}
       {divider}
+      {beforeContent}
       <PressableMessage
         ref={messageRef}
         isActive={activeMessage?.id === post.id}
@@ -1077,6 +1113,7 @@ const ScrollerItem = React.memo(BaseScrollerItem, (prev, next) => {
     prev.showAuthor === next.showAuthor &&
     prev.showDayDivider === next.showDayDivider &&
     prev.showUnreadDivider === next.showUnreadDivider &&
+    prev.beforeContentKey === next.beforeContentKey &&
     prev.unreadCount === next.unreadCount &&
     prev.isFirstPostOfBlock === next.isFirstPostOfBlock &&
     prev.a2uiActionCompletion?.sentMessageText ===

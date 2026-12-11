@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 
 import {
@@ -8,7 +9,10 @@ import {
   checkMap,
   checkQuestions,
   extractLabels,
+  fitDescription,
   flagLeaks,
+  HARNESS_GUIDE_LIB,
+  harnessGuide,
   headerProblems,
   labelInSources,
   nextBuild,
@@ -19,6 +23,8 @@ import {
   readSurface,
   recordedBuild,
   renderAffected,
+  SKILL_DIR,
+  skillParts,
   slugify,
 } from './feature-map.mjs';
 
@@ -358,6 +364,69 @@ test('publishes the map without the entries for a feature that is switched off',
     ['later.md', ['Schedule a chat']],
   ]);
   assert.deepEqual(on.leftOut, []);
+});
+
+test('keeps whole leading sentences of a description that fit', () => {
+  assert.deepEqual(fitDescription('One two. Three four. Five.', 20), {
+    description: 'One two. Three four.',
+    trimmed: ['Five.'],
+  });
+  assert.deepEqual(fitDescription('Short.', 18), {
+    description: 'Short.',
+    trimmed: [],
+  });
+});
+
+test('writes the guide as the Harness desk holds it', () => {
+  const guide = harnessGuide(
+    new Map([
+      [
+        'SKILL.md',
+        '---\nname: g\ndescription: Fits here. Too long for it.\n---\n\n# Guide\n',
+      ],
+      ['references/index.md', '# Index\n'],
+      ['product/tlonbot.md', '# Tlonbot\n'],
+    ])
+  );
+  assert.deepEqual(
+    [...guide.keys()],
+    ['product/tlonbot.txt', 'references/index.txt', 'skill.txt']
+  );
+  assert.equal(guide.get('references/index.txt'), '# Index\n');
+  const entry = guide.get('skill.txt');
+  assert.match(entry, /^Each file this guide names is read with read_skill/);
+  assert.ok(entry.endsWith('\n\n# Guide\n'));
+  for (const name of [
+    'references/Index.md',
+    'references/a_b.md',
+    'notes.txt',
+  ]) {
+    assert.throws(
+      () => harnessGuide(new Map([[name, 'text']])),
+      /the Harness desk can only hold/
+    );
+  }
+});
+
+// The catalog's description of the desk's guide is a Hoon constant: a cord
+// per sentence, in +description of HARNESS_GUIDE_LIB.
+test("the Harness catalog describes the guide with SKILL.md's description", () => {
+  const source = fs.readFileSync(
+    new URL(`../${HARNESS_GUIDE_LIB}`, import.meta.url),
+    'utf8'
+  );
+  const arm = /^\+\+  description\n([\s\S]*?)^ {2}==$/m.exec(source);
+  assert.ok(arm, `${HARNESS_GUIDE_LIB} has no +description`);
+  const desk = [...arm[1].matchAll(/'((?:[^'\\]|\\.)*)'/g)]
+    .map((match) => match[1].replace(/\\(['\\])/g, '$1'))
+    .join('');
+  const skill = fs.readFileSync(
+    new URL(`../${SKILL_DIR}/SKILL.md`, import.meta.url),
+    'utf8'
+  );
+  const { description } = fitDescription(skillParts(skill).description);
+  assert.ok(Buffer.byteLength(description) <= 1024);
+  assert.equal(desk, description);
 });
 
 test('reads which build the map describes', () => {

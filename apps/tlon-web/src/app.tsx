@@ -152,7 +152,9 @@ const extractNestedRouteDesktop = (state: any) => {
 
   if (
     nestedRoute &&
-    (nestedRoute.name === 'Home' || nestedRoute.name === 'Messages')
+    (nestedRoute.name === 'BotChat' ||
+      nestedRoute.name === 'Home' ||
+      nestedRoute.name === 'Messages')
   ) {
     return nestedRoute.state?.routes[nestedRoute.state?.index || 0] || null;
   }
@@ -321,9 +323,8 @@ function AppRoutes() {
     []
   );
 
-  const { onNavigationStateChange, initialStateRef } = useDeriveInitialNavState(
-    isMobile ? 'mobile' : 'desktop'
-  );
+  const { onNavigationStateChange, initialStateRef, hasSwitchedNavigator } =
+    useDeriveInitialNavState(isMobile ? 'mobile' : 'desktop');
 
   const navigationLogging = useNavigationLogging();
 
@@ -374,7 +375,10 @@ function AppRoutes() {
         >
           <ForwardPostSheetProvider>
             <MobileBrowserNotifications />
-            <BasePathNavigator isMobile={true} />
+            <BasePathNavigator
+              isMobile={true}
+              allowInitialBotClaim={!hasSwitchedNavigator}
+            />
           </ForwardPostSheetProvider>
         </NavigationContainer>
       ) : (
@@ -395,7 +399,10 @@ function AppRoutes() {
           navigationInChildEnabled
         >
           <ForwardPostSheetProvider>
-            <BasePathNavigator isMobile={false} />
+            <BasePathNavigator
+              isMobile={false}
+              allowInitialBotClaim={!hasSwitchedNavigator}
+            />
           </ForwardPostSheetProvider>
         </NavigationContainer>
       )}
@@ -889,6 +896,12 @@ const flipNavigator = (navigatorType: 'mobile' | 'desktop') =>
  * unified router.
  */
 function useDeriveInitialNavState(navigatorType: 'mobile' | 'desktop') {
+  const [hasSwitchedNavigator, setHasSwitchedNavigator] = useState(false);
+  const [lastNavigatorType, setLastNavigatorType] = useState(navigatorType);
+  if (lastNavigatorType !== navigatorType) {
+    setLastNavigatorType(navigatorType);
+    setHasSwitchedNavigator(true);
+  }
   const initialStateRef = useRef<
     Partial<
       Record<
@@ -922,5 +935,6 @@ function useDeriveInitialNavState(navigatorType: 'mobile' | 'desktop') {
   return {
     onNavigationStateChange,
     initialStateRef,
+    hasSwitchedNavigator,
   };
 }

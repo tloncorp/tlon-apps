@@ -98,6 +98,12 @@ import {
   workspaceLinkToolMetadata,
   workspaceLinkToolParameters,
 } from './workspace-link-tool.js';
+import {
+  createWorkspacePinToolExecutor,
+  pinChannelToolMetadata,
+  unpinChannelToolMetadata,
+  workspacePinToolParameters,
+} from './workspace-pin-tool.js';
 
 const TLON_CHANNEL_ID = 'tlon' as const;
 const require = createRequire(import.meta.url);
@@ -384,6 +390,9 @@ export const tlonPlugin = createChatChannelPlugin({
         },
       });
 
+      const executePinChannel = createWorkspacePinToolExecutor(true);
+      const executeUnpinChannel = createWorkspacePinToolExecutor(false);
+
       return [
         {
           ...workspacePlanToolMetadata,
@@ -399,6 +408,16 @@ export const tlonPlugin = createChatChannelPlugin({
           ...workspaceLinkToolMetadata,
           parameters: workspaceLinkToolParameters,
           execute: (id, params) => executeWorkspaceLink(id, params),
+        },
+        {
+          ...pinChannelToolMetadata,
+          parameters: workspacePinToolParameters,
+          execute: (id, params) => executePinChannel(id, params),
+        },
+        {
+          ...unpinChannelToolMetadata,
+          parameters: workspacePinToolParameters,
+          execute: (id, params) => executeUnpinChannel(id, params),
         },
         {
           ...agentChoiceToolMetadata,

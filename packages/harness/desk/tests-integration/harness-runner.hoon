@@ -171,10 +171,12 @@
   ;<  ~                       bind:m  (restore queued)
   ;<  *                       bind:m  (do-poke %harness-action !>(`action:h`[%cancel 'channel']))
   ;<  stopped-state=current-state   bind:m  get-state
-  ::  Revoking the runner and reloading drops its jobs.
+  ::  Revoking the runner and reloading drops its jobs on the deferred wake,
+  ::  after sibling hands on the desk have loaded.
   =/  revoked  (owner:runner runners.queue-state 'revoke' args:seed t0)
   ?>  ?=(%& -.revoked)
   ;<  *                       bind:m  (do-load head `!>(queue-state(runners db.p.revoked)))
+  ;<  *                       bind:m  (do-arvo /runner-wake/(scot %da +(t0)) [%behn %wake ~])
   ;<  revoke-state=current-state    bind:m  get-state
   ;<  ~  bind:m
     (ex-equal !>(parked:(~(got by jobs.runners.parked-state) attempt.job)) !>(&))
@@ -284,7 +286,7 @@
   ;<  *  bind:m  (do-http %fixture (request (en:json:html tool-complete)))
   =/  elsewhere  cfg(url 'https://example.test/v1/chat/completions', model 'other')
   ;<  *  bind:m
-    (do-poke %harness-action !>(`action:h`[%config 'channel' (pin:hl elsewhere)]))
+    (do-poke %harness-action-1 !>(`action:h`[%config 'channel' (pin:hl elsewhere)]))
   ::  Runner upkeep runs at every load.
   ;<  parked=current-state  bind:m  get-state
   ;<  *  bind:m  (do-load head `!>(parked))
@@ -418,7 +420,7 @@
     ==
   ;<  *  bind:m  (do-http %fixture (request (en:json:html (event 1 'claim'))))
   ;<  *  bind:m
-    (do-poke %harness-action !>(`action:h`[%config 'channel' (pin:hl elsewhere)]))
+    (do-poke %harness-action-1 !>(`action:h`[%config 'channel' (pin:hl elsewhere)]))
   =/  frame  '{"jsonrpc":"2.0","id":1,"method":"harness/models/reset","params":{}}'
   =/  =update:v1:ac  [%messages 'client' %agent ~[[1 t0 frame]]]
   ;<  *  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
@@ -434,7 +436,7 @@
   ;<  final=current-state  bind:m  get-state
   =/  log  log:(~(got by sessions.reset) 'channel')
   ;<  ~  bind:m
-    (ex-equal !>((snag 0 log)) !>(`event:h`[%config-replaced ~ system.cfg ~]))
+    (ex-equal !>((snag 0 log)) !>(`event:h`[%config-replaced ~ | system.cfg ~]))
   ;<  ~  bind:m  (ex-equal !>((code done)) !>(200))
   ;<  ~  bind:m
     %+  ex-equal

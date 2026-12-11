@@ -220,7 +220,7 @@
 ++  propose
   |=  [all=? from=@t to=@t]
   ^-  (each state:m @t)
-  =/  =reach:memory  [all to places ~ nobody:memory]
+  =/  =reach:memory  [all to places ~ nobody:memory ?:(all all-channels:memory no-channels:memory)]
   =/  saved
     %:  save:memory
       everything:memory  *state:m  'standup'  0
@@ -252,5 +252,17 @@
       (expect !>(=(%& -:(propose | 'chan' 'chan'))))
       (expect !>(=(%& -:(propose | 'nec-old' 'nec-new'))))
       (expect !>(=(%& -:(propose & 'local' 'local'))))
+  ==
+++  test-capture-accepts-fenced-json-array
+  =/  fenced=@t
+    (rap 3 '```json\0a' answer '\0a```\0a' ~)
+  =/  accepted  (accept:capture everything:memory queued pending fenced)
+  ?>  ?=(%& -.accepted)
+  (expect !>((~(has by records.p.accepted) 'provisioning-privacy')))
+++  test-mcp-discovery-tools-do-not-consume-capture-evidence
+  =/  job  (~(got by jobs:queued) 0)
+  ;:  weld
+      (expect-eq !>(~) !>((excerpt:capture job [%tool-completed '1' 'list_mcp_servers' '[]'])))
+      (expect-eq !>(~) !>((excerpt:capture job [%tool-completed '2' 'list_mcp_tools' '[]'])))
   ==
 --

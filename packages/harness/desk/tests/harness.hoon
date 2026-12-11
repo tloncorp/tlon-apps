@@ -160,7 +160,7 @@
   =/  view  (replay log.p.result)
   %-  expect
   !>  ?&  =(`[from='parent' at=3] origin.view)  =(2 (lent items.view))  =(~ pending.view)
-          =(~ (next:hs view ~ ~ ~))
+          =(~ (next:hs view ~ ~ ~ %none))
       ==
 ++  test-branch-rejects-invalid-point
   =/  out-of-range  (branch:hs 'parent' [history 4] 100)
@@ -235,7 +235,7 @@
   =/  results  (skim items.v |=(it=item:h ?=(%tool -.it)))
   %-  expect
   !>  ?&  =(3 (lent results))  =(~ wait.v)  =(~ pending.v)  =(~ (open-calls:hl items.v))
-          =(~ (next:hs v ~ interrupted-tools ~))  =(items.v (transcript-items:hl interrupted-tools))
+          =(~ (next:hs v ~ interrupted-tools ~ %none))  =(items.v (transcript-items:hl interrupted-tools))
       ==
 ++  test-cancel-preserves-completed-results
   =/  v  (replay interrupted-tools)
@@ -247,21 +247,21 @@
   =.  max-context.cfg  100.000
   =/  log  [[%input-admitted [%user 'new request']] [%config-replaced (pin:hl cfg)] interrupted-tools]
   =/  v  (replay log)
-  (expect-eq !>(`(unit step:h)`[~ %turn ~]) !>((next:hs v ~ log ~)))
+  (expect-eq !>(`(unit step:h)`[~ %turn ~]) !>((next:hs v ~ log ~ %none)))
 ++  test-config-does-not-retry-provider-failure
   =/  log=(list event:h)
     :~  [%config-replaced *session-config:h]  [%llm-failed 0 'http error 401']
         [%input-admitted [%user 'hello']]
     ==
   =/  v  (replay log)
-  (expect !>(&(=(`'http error 401' err.v) =(~ (next:hs v ~ log ~)))))
+  (expect !>(&(=(`'http error 401' err.v) =(~ (next:hs v ~ log ~ %none)))))
 ++  test-recorded-continuation-clears-prior-failure
   =/  log=(list event:h)
     ~[[%llm-requested 1 %turn] [%config-replaced *session-config:h] [%llm-failed 0 'http error 401']]
   (expect-eq !>(`(unit @t)`~) !>(err:(replay log)))
 ++  test-config-does-not-resume-cancelled-work
   =/  v  (replay [[%config-replaced *session-config:h] interrupted-tools])
-  (expect-eq !>(`(unit step:h)`~) !>((next:hs v ~ ~ ~)))
+  (expect-eq !>(`(unit step:h)`~) !>((next:hs v ~ ~ ~ %none)))
 ++  test-repeated-cancel-does-not-duplicate-receipts
   =/  log  [[%cancelled ~ ~ 'again'] interrupted-tools]
   (expect-eq !>((transcript-items:hl interrupted-tools)) !>((transcript-items:hl log)))
@@ -343,8 +343,8 @@
         [%input-admitted [%user 'Hi']]
     ==
   ;:  weld
-      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl started)))
-      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl [calls started])))
+      (expect-eq !>(`[zdr.first (model-of:hl first)]) !>(turn:(play:hl started)))
+      (expect-eq !>(`[zdr.first (model-of:hl first)]) !>(turn:(play:hl [calls started])))
       (expect-eq !>(~) !>(turn:(play:hl answered)))
       (expect-eq !>(~) !>(turn:(play:hl stopped)))
       (expect-eq !>(~) !>(turn:(play:hl forked)))
@@ -371,8 +371,8 @@
       (expect-eq !>(~) !>(turn:(play:hl [[%input-admitted [%user 'Again']] failed])))
       (expect-eq !>(~) !>(turn:(play:hl [[%retried ~] failed])))
       ::  A retry or input while a tool is out joins the turn.
-      (expect-eq !>(`(model-of:hl first)) !>(turn:(play:hl [[%retried ~] waiting])))
-      %+  expect-eq  !>(`(model-of:hl first))
+      (expect-eq !>(`[zdr.first (model-of:hl first)]) !>(turn:(play:hl [[%retried ~] waiting])))
+      %+  expect-eq  !>(`[zdr.first (model-of:hl first)])
       !>(turn:(play:hl [[%input-admitted [%user 'More']] waiting]))
       (expect-eq !>('first') !>(model.config:(resolve-view:hs (play:hl waiting) defaults)))
   ==
@@ -416,7 +416,7 @@
       (expect-eq !>(~) !>(turn:(play:hl typed-compact)))
       (expect-eq !>(~) !>(turn:(play:hl marked)))
       (expect-eq !>(~) !>(turn:(play:hl overflowed)))
-      (expect-eq !>(`(model-of:hl (turn-config 'first'))) !>(turn:(play:hl recovering)))
+      (expect-eq !>(`[| (model-of:hl (turn-config 'first'))]) !>(turn:(play:hl recovering)))
   ==
 ::  .count rounds of current_time calls after one input
 ::
@@ -431,7 +431,7 @@
   ^-  (unit step:h)
   =/  v  (replay log)
   =.  max-context.config.v  1.000.000
-  (next:hs v ~ log ~)
+  (next:hs v ~ log ~ %none)
 ++  test-a-turn-is-asked-again-up-to-the-step-limit
   ;:  weld
       (expect-eq !>(`(unit step:h)``[%turn ~]) !>((next-step (rounds (dec max-steps:hl)))))

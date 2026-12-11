@@ -3,7 +3,7 @@
 |%
 ++  legacy-corpus
   ^-  state:corpus:v3:hv
-  =/  log=(list event:h)
+  =/  log=(list event:h:v3:hv)
     :~  [%tool-completed 'c1' 'web_search' 'Indexed tool output.']
         [%input-received [0v1 [%acp 'test'] `~zod ~ ~2026.5.1 [%user 'Searchable legacy text.']]]
     ==
@@ -13,7 +13,7 @@
         ~
         ~
         ~
-        *stored-view:h
+        *view:h:v3:hv
         `[%acp 'test']
         ~2026.5.1
         '~zod'

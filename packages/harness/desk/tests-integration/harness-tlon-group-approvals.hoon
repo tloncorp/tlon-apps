@@ -125,6 +125,8 @@
   ;<  ~  bind:m  head-connected
   ;<  ~  bind:m  (set-scry-gate (scries events held))
   ;<  *  bind:m  (do-load adapter `!>(saved))
+  ;<  ~  bind:m  head-connected
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   head-connected
 ::  Load .saved at .now, then deliver .events through Activity catch-up,
 ::  with ~dev's invite to .club on the ship

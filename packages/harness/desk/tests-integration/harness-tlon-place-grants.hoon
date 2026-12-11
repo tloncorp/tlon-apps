@@ -107,6 +107,8 @@
   ;<  ~  bind:m  (set-scry-gate (scries (stream events)))
   ;<  *  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  head-connected
   ;<  caz=(list card)  bind:m  (do-agent /activity [~zod %activity] [%watch-ack ~])
   ;<  =vase  bind:m  get-save
   (pure:m caz !<(state-9:t vase))
@@ -143,6 +145,8 @@
   ;<  ~  bind:m  (set-scry-gate (scries *stream:v10:a))
   ;<  *  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  head-connected
   ;<  caz=(list card)  bind:m
     %^  do-agent  /publications  [~zod %channels]
     [%fact %channel-response-4 !>(`r-channels:v9:dv`[nest %leave ~])]
@@ -163,6 +167,7 @@
     ?:  ?=([%gx @ %harness *] path)  ~
     ((scries *stream:v10:a) path)
   ;<  *  bind:m  (do-load adapter `!>(saved))
+  ;<  *  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  caz=(list card)  bind:m
     %^  do-agent  /publications  [~zod %channels]
     [%fact %channel-response-4 !>(`r-channels:v9:dv`[nest %leave ~])]
@@ -315,7 +320,7 @@
   =/  next  policy.saved
   =.  channel-grants.next  (my ~[[other-nest (silt ~[~dev])]])
   ;<  [caz=(list card) s=state-9:t]  bind:m  (configure saved next)
-  =/  acts  (pokes caz %harness-action)
+  =/  acts  (pokes caz %harness-action-1)
   ;<  ~  bind:m
     %+  ex-equal
       !>((skim acts |=(act=* ?=([%fence-actor *] act))))
@@ -350,7 +355,7 @@
   ;<  [caz=(list card) s=state-9:t]  bind:m  (configure saved granted)
   =/  fences
     |=  caz=(list card)
-    (skim (pokes caz %harness-action) |=(act=* ?=([%fence-actor *] act)))
+    (skim (pokes caz %harness-action-1) |=(act=* ?=([%fence-actor *] act)))
   ;<  ~  bind:m  (ex-equal !>((fences caz)) !>(`(list *)`~))
   ;<  ~  bind:m  (ex-equal !>(~(key by jobs.s)) !>((silt ~[0v1 0v2])))
   ;<  ~  bind:m  (ex-equal !>(place-cuts.s) !>(place-cuts.saved))
@@ -465,7 +470,7 @@
     =/  m  (mare ,~)
     ^-  form:m
     ;<  [caz=(list card) s=state-9:t]  bind:m  (configure saved next)
-    =/  acts  (pokes caz %harness-action)
+    =/  acts  (pokes caz %harness-action-1)
     ;<  ~  bind:m  (ex-equal !>((lien acts |=(act=* =(act [%fence 'dm-bud'])))) !>(&))
     ;<  ~  bind:m  (ex-equal !>(~(key by lanes.s)) !>(`(set @t)`~))
     ;<  ~  bind:m  (ex-equal !>(~(key by jobs.s)) !>(`(set @uv)`~))
@@ -579,7 +584,7 @@
   =/  next  policy.saved
   =.  trusted.next  (my ~[[~nus ~[%skills %web]]])
   ;<  [caz=(list card) s=state-9:t]  bind:m  (configure saved next)
-  =/  acts  (pokes caz %harness-action)
+  =/  acts  (pokes caz %harness-action-1)
   ;<  ~  bind:m  (ex-equal !>((lien acts |=(act=* ?=([?(%fence %fence-actor) *] act)))) !>(|))
   ;<  ~  bind:m  (ex-equal !>(~(key by lanes.s)) !>((silt ~['dm-nus'])))
   ;<  ~  bind:m  (ex-equal !>(~(key by jobs.s)) !>((silt ~[0v1])))

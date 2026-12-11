@@ -3,7 +3,8 @@
 ::  and the DM it is read from holds the card and the tap.
 ::  -test /=harness=/tests-integration/harness-tlon-workspace
 /-  t=harness-tlon, hh=harness-hand, a=activity-ver, cv=chat-ver
-/+  *test-agent, wp=harness-tlon-workspace-plan, ht=harness-tools
+/+  *test-agent, wp=harness-tlon-workspace-plan, ht=harness-tools,
+    oc=harness-tlon-owner-confirm
 /=  adapter  /app/harness-tlon
 |%
 +$  outcome  [cards=(list card) saved=state-9:t]
@@ -95,7 +96,8 @@
     ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
     ?:  ?=([%gx @ %harness @ %defaults %json ~] path)  `!>(defaults)
     ~
-  ;<  caz=(list card)  bind:m  (do-load adapter `!>(fixture))
+  ;<  *  bind:m  (do-load adapter `!>(fixture))
+  ;<  caz=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
   ;<  =vase  bind:m  get-save
   (pure:m caz !<(state-9:t vase))
 ++  texts
@@ -119,6 +121,49 @@
   ^-  form:m
   ;<  got=outcome  bind:m  (run (dm ~nec words) `(page words ~))
   (ex-equal !>((texts got)) !>(~[words]))
+::  The same holds for the card that asks whether to delete a group.
+::
+++  delete-key  'group-delete-0123456789ab'
+++  delete-words  'Delete the group ~nec/trip'
+++  delete-page
+  |=  tap=(unit @t)
+  ^-  paged-writs:v7:cv
+  :_  [~ ~ 0 0]
+  %+  gas:on:writs:v7:cv  ~
+  :~  :+  card-at  %&
+      (writ ~zod card-at 'Delete the group?' `(blob:oc delete-key [~nec %trip] 'Trip'))
+      [message-at %& (writ ~nec message-at delete-words tap)]
+  ==
+++  delete-receipt
+  ^-  @t
+  %-  en:json:html
+  :-  %a
+  :~  %-  pairs:enjs:format
+      :~  ['type' %s 'tlon-a2ui-selection']
+          ['version' %n '1']
+          ['surfaceId' %s delete-key]
+          ['componentId' %s 'delete']
+      ==
+  ==
+++  test-delete-tap-tells-the-model-to-call-delete-group-for-that-group
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  got=outcome  bind:m
+    (run (dm ~nec delete-words) `(delete-page `delete-receipt))
+  =/  said  (texts got)
+  ?>  ?=([@ ~] said)
+  %+  ex-equal
+    !>(&)
+  !>  %+  find-sub:ht
+        'tapped Delete for the group ~nec/trip. Call the tlon tool now with action "delete_group", account "owner", group "~nec/trip"'
+      i.said
+++  test-the-delete-buttons-words-without-its-receipt-allow-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  got=outcome  bind:m  (run (dm ~nec delete-words) `(delete-page ~))
+  (ex-equal !>((texts got)) !>(~[delete-words]))
 ++  test-an-ordinary-owner-message-is-admitted-as-typed-without-reading-the-conversation
   %-  eval-mare
   =/  m  (mare ,~)
