@@ -144,6 +144,8 @@ describe('tlonPlugin agent tools', () => {
       'tlon_workspace_plan',
       'tlon_workspace_create',
       'tlon_workspace_link',
+      'tlon_pin_channel',
+      'tlon_unpin_channel',
       'tlon_agent_choice',
       'tlon_agent_task_plan',
       'tlon_agent_service_setup',

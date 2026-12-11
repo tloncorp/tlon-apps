@@ -1,5 +1,5 @@
 /-  pv=harness-proactivity, work=harness-workspace
-/+  *test, pa=harness-proactivity, ht=harness-tools
+/+  effects=harness-effects, *test, pa=harness-proactivity, ht=harness-tools
 ::  One sample packet and one sample decision, shared with the reviewer's
 ::  evaluations: the desk must keep producing and accepting exactly these.
 /*  sample-packet  %json  /tests/fixtures/proactivity/packet/json
@@ -250,7 +250,7 @@
 ++  test-a-review-may-call-only-reads
   =/  may
     |=  [name=@t args=@t]
-    (call-granted:ht ['call' name args] review-tools:ht)
+    (call-granted:effects ['call' name args] review-tools:ht)
   ;:  weld
     (expect-eq !>(&) !>((may 'lcm_search' '{"query":"venue"}')))
     (expect-eq !>(|) !>((may 'web_search' '{"query":"venue"}')))

@@ -5,6 +5,7 @@ import {
   parseGroupChannels,
 } from '../group-context.js';
 import type { Foreigns } from '../urbit/foreigns.js';
+import { isGroupAdminShip, parseGroupSections } from '../workspace-layout.js';
 import { formatChangesDate } from './utils.js';
 import { stringList } from './group-channels.js';
 
@@ -85,29 +86,87 @@ export async function fetchInitData(
       { botSects: string[]; bloc: string[] }
     >();
     const groupContexts = new Map<string, GroupContextGroup>();
-    if (initData?.groups) {
-      for (const [groupFlag, groupData] of Object.entries(
-        initData.groups as Record<string, any>
-      )) {
+    const rawGroups =
+      initData?.groups && typeof initData.groups === 'object'
+        ? (initData.groups as Record<string, any>)
+        : null;
+    // `/groups-ui/v7/init.json` serves v9 groups, which omit `blob`. Fetch
+    // `/groups/v3/groups.json` (v11 groups) best-effort so saved workspace
+    // layouts (`mainChat` and `pins`) are loaded on startup and refreshes;
+    // older desks without `/v3/groups` fall back to no blobs.
+    let v3Groups: Record<string, { blob?: unknown }> | null = null;
+    if (rawGroups && Object.keys(rawGroups).length > 0) {
+      try {
+        const fetched = await api.scry('/groups/v3/groups.json', {
+          signal: options?.signal,
+        });
+        if (fetched && typeof fetched === 'object' && !Array.isArray(fetched)) {
+          v3Groups = fetched as Record<string, { blob?: unknown }>;
+        }
+      } catch (err) {
+        if (
+          options?.signal?.aborted ||
+          (err instanceof Error && err.name === 'AbortError')
+        ) {
+          throw options?.signal?.reason ?? err;
+        }
+        // Older Groups desk or transient failure: fall back cleanly.
+      }
+    }
+    if (rawGroups) {
+      for (const [groupFlag, groupData] of Object.entries(rawGroups)) {
         if (groupData && typeof groupData === 'object') {
           // Extract group title from metadata
           const title = extractTitle(groupData);
           if (title) {
             groupNames.set(groupFlag, title);
           }
-          groupContexts.set(groupFlag, {
-            ...(title ? { title } : {}),
-            channels: parseGroupChannels(groupData.channels),
-          });
+          const rawBlob =
+            v3Groups && groupFlag in v3Groups
+              ? v3Groups[groupFlag]?.blob
+              : groupData.blob;
+          const blob =
+            typeof rawBlob === 'string'
+              ? rawBlob
+              : rawBlob === null
+                ? null
+                : undefined;
+          const parsedSections = parseGroupSections(groupData);
+          let botRoles: { botSects: string[]; bloc: string[] } | undefined;
+          let botIsAdmin: boolean | undefined;
+          let botJoined: boolean | undefined;
           if (options?.botShip) {
             const seat = groupData.seats?.[options.botShip];
+            const bloc = stringList(groupData.admins);
             if (seat && typeof seat === 'object') {
-              groupRoles.set(groupFlag, {
-                botSects: stringList(seat.roles),
-                bloc: stringList(groupData.admins),
+              const botSects = stringList(seat.roles);
+              botRoles = { botSects, bloc };
+              groupRoles.set(groupFlag, botRoles);
+              botJoined =
+                typeof seat.joined === 'number' ? seat.joined > 0 : true;
+              botIsAdmin = isGroupAdminShip({
+                botShip: options.botShip,
+                flag: groupFlag,
+                botRoles: botSects,
+                adminRoles: bloc,
+              });
+            } else {
+              botJoined = false;
+              botIsAdmin = isGroupAdminShip({
+                botShip: options.botShip,
+                flag: groupFlag,
               });
             }
           }
+          groupContexts.set(groupFlag, {
+            ...(title ? { title } : {}),
+            ...(blob !== undefined ? { blob } : {}),
+            ...parsedSections,
+            channels: parseGroupChannels(groupData.channels),
+            ...(botIsAdmin !== undefined ? { botIsAdmin } : {}),
+            ...(botJoined !== undefined ? { botJoined } : {}),
+            ...(botRoles ? { roles: botRoles } : {}),
+          });
           if (groupData.channels) {
             for (const [channelNest, channelData] of Object.entries(
               groupData.channels

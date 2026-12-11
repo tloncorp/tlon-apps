@@ -27,7 +27,8 @@ value on the live page. Keep card numbers and verification codes out of chat.
 
 ## Request and complete approval
 
-Read the `payment_request` schema with `list_mcp_tools`. Call the native
+Read the `payment_request` schema using the browser discovery instructions
+in `kernel-browser`. Call the native
 `browser_request_payment` tool directly, passing the checkout JSON as its
 `arguments` string. The raw MCP `payment_request` call is unavailable.
 Supply the merchant, line items, total in integer minor units, and a

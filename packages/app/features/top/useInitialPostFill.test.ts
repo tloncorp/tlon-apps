@@ -1,8 +1,11 @@
-import { describe, expect, test } from 'vitest';
+import { createElement } from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { describe, expect, test, vi } from 'vitest';
 
 import {
   countPostsBeforeAnchor,
   isInitialFillComplete,
+  useInitialPostFill,
 } from './useInitialPostFill';
 
 describe('isInitialFillComplete', () => {
@@ -87,4 +90,44 @@ describe('countPostsBeforeAnchor', () => {
     expect(countPostsBeforeAnchor(posts, 'missing')).toBeNull();
     expect(countPostsBeforeAnchor(undefined, 'newest')).toBeNull();
   });
+});
+
+test('a slow first read leaves the full three seconds for a short page to fill', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  const states: boolean[] = [];
+  function Probe({ count }: { count: number | null }) {
+    states.push(
+      useInitialPostFill({
+        scopeKey: 'chat',
+        postCount: count,
+        hasOlderPosts: true,
+        hasError: false,
+      })
+    );
+    return null;
+  }
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(Probe, { count: null }));
+    });
+    act(() => {
+      vi.advanceTimersByTime(12000);
+    });
+    expect(states.at(-1)).toBe(true);
+    act(() => renderer!.update(createElement(Probe, { count: 1 })));
+    act(() => {
+      vi.advanceTimersByTime(2999);
+    });
+    expect(states.at(-1)).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(states.at(-1)).toBe(false);
+  } finally {
+    act(() => renderer?.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });
