@@ -1,18 +1,24 @@
 ::  The Kernel MCP result carries the private viewer capability. Only the
 ::  Messenger card and the service's result request receive that capability.
 /-  h=harness
-/+  w=harness-provider-wire, media=harness-tlon-media, mcp=harness-mcp
+/+  w=harness-provider-wire, destination=harness-destination, mcp=harness-mcp
 |%
 +$  prepared  [blob=@t result-url=@t]
 +$  saved-login  [form=@t record=json bindings=json]
 +$  selection  $%([%manual fields=(list json)] [%saved login=saved-login])
 ::
+++  session-id
+  |=  args=json
+  ^-  @t
+  =/  session  (str:w args 'session_id')
+  ?>  &(!=('' session) (lte (met 3 session) 128))
+  session
+::
 ++  arguments
   |=  [name=@t raw=@t]
   ^-  [session=@t selected=selection]
   =/  args  (need (de:json:html raw))
-  =/  session  (str:w args 'session_id')
-  ?>  &(!=('' session) (lte (met 3 session) 128))
+  =/  session  (session-id args)
   ?:  =('browser_approve_login' name)
     =/  form  (str:w args 'form_id')
     ?>  (uuid form)
@@ -88,14 +94,34 @@
   ?>  =(session (str:w details 'session_id'))
   details
 ::
-++  mcp-details
+++  mcp-result
   |=  body=@t
   ^-  json
   =/  reply  (rpc:mcp body)
-  ?>  &(=(`[%n '1'] (get:w reply 'id')) =('2.0' (str:w reply 'jsonrpc')))
-  =/  result  (need (get:w reply 'result'))
+  ?>  =('2.0' (str:w reply 'jsonrpc'))
+  (need (get:w reply 'result'))
+::
+++  mcp-details
+  |=  body=@t
+  ^-  json
+  =/  result  (mcp-result body)
   ?>  !=(`[%b &] (get:w result 'isError'))
   (need (get:w result 'structuredContent'))
+::
+++  prepare-error
+  |=  body=@t
+  ^-  @t
+  =/  unsupported
+    %-  mole
+    |.
+    =/  result  (mcp-result body)
+    ?>  =(`[%b &] (get:w result 'isError'))
+    =/  details  (need (get:w result 'structuredContent'))
+    =/  err  (need (get:w details 'error'))
+    &(=('steel_error' (str:w err 'code')) =('unsupported_field' (str:w err 'message')))
+  ?:  =(`& unsupported)
+    'error: secure entry supports login and verification fields. Offer browser_share with the same session_id so the owner can enter this field.'
+  'error: could not prepare secure entry; inspect the selected fields'
 ::
 ++  approval-required
   |=  [session=@t body=@t]
@@ -115,15 +141,20 @@
 ::
 ++  wallet-reply
   |=  [session=(unit @t) body=@t]
-  ^-  [id=@t status=@t owner=?]
+  ^-  [id=@t status=@t owner=? expires=@da]
   =/  details  ?~(session (mcp-details body) (metadata u.session body))
   =/  status  (str:w details 'status')
   ?:  &(?=(~ session) =('connected' status) =('link' (str:w details 'provider')))
-    ['' status |]
+    ['' status | `@da`0]
   ?>  =(?~(session 'connect' 'payment') (str:w details 'kind'))
   =/  id  (str:w details 'request_id')
   ?>  (uuid id)
-  [id status =(`[%b &] (get:w details 'owner_action_required'))]
+  =/  expires=@da
+    ?~  session  `@da`0
+    =/  millis  (num:w details 'expires_at')
+    ?>  &((gth millis 0) (lth millis (bex 53)))
+    (from-unix-ms:chrono:userlib millis)
+  [id status =(`[%b &] (get:w details 'owner_action_required')) expires]
 ::
 ++  wallet-card
   |=  id=@t
@@ -131,8 +162,11 @@
   =/  card  (pairs:enjs:format ~[['type' %s 'browser-wallet'] ['version' %n '1'] ['requestId' %s id]])
   (en:json:html [%a ~[card]])
 ::
+++  payment-unconfirmed
+  'Payment status is uncertain. Check payment_status and inspect the checkout before taking another action.'
+::
 ++  wallet-outcome
-  |=  [connect=? status=@t]
+  |=  [connect=? status=@t expires=@da now=@da]
   ^-  (unit @t)
   ?:  connect
     ?+  status  ~
@@ -142,8 +176,11 @@
       %'failed'  `'The Stripe Link connection failed.'
       %'unknown'  `'The Stripe Link connection outcome is uncertain. Check wallet_status before trying again.'
     ==
-  ?+  status  ~
-    %'ready'  `'The owner approved the reviewed checkout. Check payment_status for the payment source. For Link, fill the approved card fields before submitting. Recheck the order and verify the confirmation.'
+  =/  elapsed=(unit @t)  ?:((gte now expires) `payment-unconfirmed ~)
+  ?+  status  elapsed
+    %'ready'
+      ?^  elapsed  `'The payment approval window ended. Check payment_status and the checkout before continuing.'
+      `'The owner approved the reviewed checkout. Check payment_status for the payment source. For Link, fill the approved card fields before submitting. Recheck the order and verify the confirmation.'
     %'filled'  `'Payment fields were filled. Inspect the page and confirm the order status.'
     %'cancelled'  `'The owner cancelled payment approval.'
     %'expired'  `'Payment approval expired.'
@@ -196,9 +233,9 @@
   =/  host  (crip (head:en-purl:html p.u.parsed))
   |(=('http://127.0.0.1' host) =('http://127.0.0.1:' (end 3^17 host)))
 ::
-++  result-endpoint
+++  viewer-link
   |=  [viewer=@t local=?]
-  ^-  @t
+  ^-  [url=@t origin=@t token=@t]
   ?>  &((lte (met 3 viewer) 8.192) !(lien (trip viewer) |=(c=@t |((lte c 32) (gte c 127) =(c '#') =(c '@') =(c 92)))))
   =/  parsed  (need (de-purl:html viewer))
   =/  origin  (crip (head:en-purl:html p.parsed))
@@ -212,7 +249,21 @@
   ?>  (gth dot 0)
   =/  signature  (slag +(dot) token)
   ?>  &((levy (scag dot token) token-char) =(43 (lent signature)) (levy signature token-char))
-  (rap 3 origin '/credential-result/' (crip token) ~)
+  [viewer origin (crip token)]
+::
+++  result-endpoint
+  |=  [viewer=@t local=?]
+  ^-  @t
+  =/  link  (viewer-link viewer local)
+  (rap 3 origin.link '/credential-result/' token.link ~)
+::
+++  session-card
+  |=  [session=@t local=? body=@t]
+  ^-  @t
+  =/  details  (metadata session body)
+  =/  link  (viewer-link (str:w details 'viewer_url') local)
+  =/  card  (pairs:enjs:format ~[['type' %s 'browser-session'] ['version' %n '1'] ['viewerUrl' %s url.link]])
+  (en:json:html [%a ~[card]])
 ::
 ++  revoke-request
   |=  result-url=@t
@@ -243,7 +294,7 @@
   ?~  dot  |
   ?.  |(=(".tlon.network" (slag u.dot host)) =(".test.tlon.systems" (slag u.dot host)))  |
   =/  label  (crip (scag u.dot host))
-  ?.  (dns-label:media label)  |
+  ?.  (dns-label:destination label)  |
   |(=('browser-session' label) =('session-viewer' label) &((gth u.dot 16) =('browser-session-' (end 3^16 label))))
 ::
 ++  outcome

@@ -9,6 +9,7 @@ import json
 import multiprocessing
 import os
 import pickle
+import re
 import sys
 import tempfile
 import time
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import anyio
+import httpx
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -189,6 +191,46 @@ def _authenticate(request: Request) -> str | None:
         if hmac.compare_digest(presented, expected):
             return hashlib.sha256(expected.encode("utf-8")).hexdigest()[:16]
     return None
+
+
+_verification_slots = anyio.CapacityLimiter(16)
+
+
+async def _hosted_caller(request: Request, zone: str, verifier: str) -> str | None:
+    parent = request.headers.get("x-tlon-parent-ship", "")
+    moon = request.headers.get("x-tlon-ship", "")
+    key = request.headers.get("x-api-key", "")
+    # The parent names a ship on the hosting API.
+    if not (re.fullmatch(r"[a-z]{3}|[a-z]{6}(?:-[a-z]{6})?", parent)
+            and re.fullmatch(r"[a-z-]{1,60}", moon)
+            and re.fullmatch(r"[0-9a-f]{64}", key)):
+        return None
+    host = {"internal.tlon.network": "tlon.network",
+            "internal.test.tlon.systems": "internal.test.tlon.systems"}.get(zone)
+    if host is None:
+        raise ValueError("Unknown hosting zone")
+    url = f"https://{host}/v1/tlawn/ships/{parent}/verify-moon-key"
+    credential = hmac.new(verifier.encode(), parent.encode(), "sha256").hexdigest()
+    _verification_slots.acquire_nowait()
+    try:
+        async with asyncio.timeout(8), httpx.AsyncClient(trust_env=False, follow_redirects=False) as client:
+            async with client.stream(
+                "POST",
+                url, json={"moon": moon, "key": key},
+                headers={"Authorization": f"Basic {credential}", "Accept-Encoding": "identity"},
+            ) as response:
+                if response.status_code != 200:
+                    return None
+                body = bytearray()
+                async for chunk in response.aiter_raw():
+                    if len(body) + len(chunk) > 1024:
+                        return None
+                    body.extend(chunk)
+        if json.loads(body) == {"parent": parent, "moon": moon}:
+            return f"{parent}/{moon}/" + hashlib.sha256(key.encode()).hexdigest()
+        return None
+    finally:
+        _verification_slots.release()
 
 
 async def _load_doc(caller_key: str, url: str) -> ExtractedDoc:
@@ -415,10 +457,20 @@ async def healthz(request: Request) -> JSONResponse:
 
 
 async def mcp_endpoint(request: Request) -> Response:
-    caller_key = _authenticate(request)
-    if caller_key is None:
+    zone = os.getenv("DOC_INSPECTOR_PIONEER_ZONE")
+    verifier = os.getenv("DOC_INSPECTOR_VERIFIER_TOKEN")
+    if zone is not None or verifier is not None:
+        if not zone or not verifier:
+            return _rpc_error(None, -32000, "server authentication is not configured", status_code=503)
+        try:
+            caller_key = await _hosted_caller(request, zone, verifier)
+        except (httpx.HTTPError, TimeoutError, ValueError, anyio.WouldBlock):
+            return _rpc_error(None, -32000, "ship verification unavailable", status_code=503)
+    else:
         if not _configured_tokens() and not _allow_unauth():
             return _rpc_error(None, -32000, "server authentication is not configured", status_code=503)
+        caller_key = _authenticate(request)
+    if caller_key is None:
         return _rpc_error(None, -32001, "unauthorized", status_code=401)
 
     try:

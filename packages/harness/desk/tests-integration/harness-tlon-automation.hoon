@@ -886,7 +886,7 @@
   %+  murn  caz
   |=  =card
   ^-  (unit action:h)
-  ?.  ?=([%pass [%route *] %agent [@ %harness] %poke %harness-action *] card)  ~
+  ?.  ?=([%pass [%route *] %agent [@ %harness] %poke %harness-action-1 *] card)  ~
   =/  [* * * * * * data=vase]  card
   `!<(action:h data)
 ::

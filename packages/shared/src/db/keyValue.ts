@@ -495,6 +495,16 @@ export const hostingBotEnabled = createStorageItem<boolean>({
 });
 
 /**
+ * The user's %steward trusted bots, as `~ship` strings. Hosting trusts the
+ * user's bot moon only while that bot is enabled, so this answers whether
+ * they have one without a Hosting session.
+ */
+export const stewardBots = createStorageItem<string[]>({
+  key: 'stewardBots',
+  defaultValue: [],
+});
+
+/**
  * What the bot's settings card last showed, so the card can draw at once
  * while its live values load. Scoped to the ship it was read for.
  */

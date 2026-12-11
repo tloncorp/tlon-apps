@@ -41,6 +41,55 @@ nickname and avatar, so other bots and the app know a bot wrote it. The app
 still shows the name and avatar from the Contacts profile, and adds a bot
 badge. Older messages with a bare-ship author keep it.
 
+## Kernel browser skills
+
+With Kernel browser access, the owner's DM also lists `kernel-browser`,
+`kernel-browser-secure-entry` and `kernel-browser-payments`. The desk ships
+their instructions from `packages/harness/skills/`, so a desk update refreshes
+them on existing moons. As with the product guide, an installed skill of the
+same name takes precedence.
+
+## Tlon instructions and the product guide
+
+A turn of a Tlon conversation whose tools include Skills gets two things the
+head adds as it sends the request, saved nowhere: a paragraph after the
+conversation's instructions, before a scheduled run's line on staying quiet,
+and an entry for Tlon's product guide in the skills catalog. The paragraph
+says the bot runs in Tlon Messenger as its owner's agent, how to catch someone
+up, and to read the guide before answering about Tlon, Tlon Messenger, Urbit
+or the bot itself. It is `+tlon-paragraph` in `desk/lib/harness-provider.hoon`.
+Those are the owner's turns, those of a ship the owner granted skills to, and
+a schedule's run with skills. A guest's turn without skills, a subagent, a
+rehearsal, a peer conversation, the proactivity review and conversations
+outside Tlon get neither, and checkpoint and memory requests never carry them.
+Both are the same on every turn that has them, so they leave a provider's
+cached prompt prefix as it was; in a shared channel a speaker without skills
+has other tools anyway. They reach conversations that already exist. In the
+owner's private conversations, those that get the owner's timezone, the
+paragraph catches someone up from the activity inbox and every channel's
+newest page; in any other it reports only what was posted in that channel or
+thread, from its own history, and reads the inbox or other chats only when the
+owner names one, since the summary and what it reads stay where others in the
+conversation see them.
+
+The guide is in the desk, under `desk/skills/tlon-product-guide/`, written by
+`node scripts/feature-map.mjs publish` from
+`packages/openclaw/skills/tlon-product-guide/`; nothing is installed among the
+shared skills. On those turns `read_skill` reads `tlon-product-guide` as the
+guide's `skill.txt`, and a name the guide gives one of its files,
+`tlon-product-guide/<path>.md`, as `<path>.txt` beneath it, from the agent's
+own desk. A path segment that is not a lowercase term, or a file that is not
+there, answers as an unknown skill does, and nothing outside that directory is
+read. A visible skill with the same name is listed and read instead. Read
+from the desk, `tlon-product-guide/product/tlonbot.md`, which names OpenClaw's
+slash commands, ends with a section listing this bot's: the text `/help`
+prints and the owner's approval commands (`+orders` in
+`desk/lib/harness-tlon-approval.hoon`); the guide's entry tells the model that
+a slash command not in that list does not exist here. Only the
+entry is in the catalog; its description is `description` in
+`desk/lib/harness-tlon-guide.hoon`, which the feature map's tests keep equal to
+the one in the guide's `SKILL.md`.
+
 ## Context Lens
 
 Open **Context Lens** in a Harness conversation to inspect its runs. Each input
@@ -49,7 +98,12 @@ tool arguments and results, the reply, and hand delivery receipts. Reads do not
 start inference. Provider reasoning, transport headers, and configured API keys
 are excluded. Previews and lists are bounded; the full journal remains on ship.
 The journal does not record per-tool or dispatch timestamps, so those timings
-are unknown rather than estimated. Dynamic tool and skill catalogs are not
+are unknown rather than estimated. A run's completion time and duration come
+from the receipt that settled its publication (delivered, failed or
+abandoned); a run with no settled publication has neither. A delivered reply
+counts as one delivered message, and the Tlon record lists it as an output
+keyed by the bot ship and the `@ud` of the post's id: a DM's send stamp, or a
+channel's host-confirmed stamp. Dynamic tool and skill catalogs are not
 reconstructed from today's configuration.
 
 To show these records in the owner's native Tlon Context Lens:
@@ -461,18 +515,23 @@ history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
 **Zero data retention**, when on in the defaults, applies to every conversation,
-including one whose model was set with `/model`. `/status` and `/model` show
-whether the next request uses it: `off`, `on (default)`, `on (this
-conversation)` or `on` when both ask for it. While it is on, `/model <id>`
-and `/model <provider>/<id>` refuse a model whose provider, the current one or
-the one named, is not OpenRouter, `/models <provider>` refuses to list
-another provider's models, and a
+including one whose model was set with `/model`. A conversation can also
+require it itself: the owner sends `/zdr on` there, refused when the
+conversation's model is not on OpenRouter, and `/zdr off` to stop. Changing
+the conversation's model, `/model default` included, leaves its own setting as
+it is, and choosing a model does not copy the defaults'. `/status`, `/model`
+and `/zdr` show whether the next request uses it: `off`, `on (default)`, `on (this
+conversation)`, `on (its source)` for a schedule's run, subagent or peer
+conversation whose source requires it, or `on` when the conversation and the
+defaults both ask for it. While it is on, `/model <id>`,
+`/model <provider>/<id>` and `/model default` refuse a model whose provider
+is not OpenRouter, `/models <provider>` refuses to list another provider's
+models, and a
 conversation whose model is on another provider gets a reply saying that its
 model cannot use zero data retention, and that the owner can switch the
 conversation's model with `/model` or change the privacy setting. When
 OpenRouter answers that no provider for the model offers zero data retention,
-the reply says so, with the same advice. `/model default` says when it turns
-off zero data retention a conversation had on itself.
+the reply says so, with the same advice.
 
 Replies describe provider failures without exposing raw errors publicly.
 After 48 model turns without an answer, the model is asked once more to answer
@@ -530,6 +589,15 @@ fact makes it private, and the reply says so. They survive compaction and
 reloads. Forgetting leaves historical copies. See
 [who sees a fact](context-and-memory.md#who-sees-a-fact).
 
+### Owner proactivity
+
+Unless they send `/proactive off` in their DM, the owner's DM is reviewed
+hourly once the reviewer wording is installed. For it the hand notes, without
+text, posts in joined channels and group DMs that name the owner or reply to
+the owner's post, and reads the newest DM messages and those posts back for
+the head. The one message a review may select is delivered to that DM as a
+literal notification. See [owner proactivity](proactivity.md).
+
 ### One companion, scoped conversations
 
 The ship is the companion's identity. Contacts supplies its name and avatar;
@@ -577,7 +645,13 @@ governing group (`flag` and title from `%channels` `perm.group`), the current
 channel, open sibling channels (restricted siblings with non-empty `readers`
 are omitted entirely), and any matching per-group bot instructions from the
 group's v2 `workspaceConfig` `blob` when the group is hosted by this ship or
-its configured owner and `bot` names this ship. Channel and non-owner DM turns
+its configured owner and `bot` names this ship. In a group hosted by this
+ship or its owner whose title is still a placeholder (empty, the app's
+`My agent workspace`, or a hosting default such as `Home` or
+`~ship's Group`), the block also carries a note from the hand asking the
+model to rename the group with `update_group` once the user says what it is
+for, and never to rename a title a person chose; the note stops once the
+title changes. Channel and non-owner DM turns
 append a bounded (2,500-byte, 24-hour) summary of recent posted messages from
 other ships in other Tlon conversations whose audience contains the current
 conversation's audience (`reader ⊆ source`; public, unknown, unverified,
@@ -590,6 +664,39 @@ the bot's local copy of `%groups`, so a ban or role change that has not yet
 arrived is not reflected until it syncs. Sections are composed within the
 head's 12,288-byte turn-reference limit so optional sections never displace the
 current conversation's history.
+
+A message addressed to the bot, a DM, a mention or a message in a conversation
+where the bot is being spoken to, also carries in its turn's reference the text
+of posts it cites. The first ten `[citation: <path>]` texts in the message,
+in the bracketed form the `tlon` tool's `resolve_citation` reads, are looked
+at; an opener not followed by a path and `]` is passed over and not counted.
+The count bounds the reads made before a turn; the limits below decide what is
+shown. A citation of a post or reply in a chat, notebook or gallery channel is
+followed, while a group, a whole channel, a native Notes note and any later
+citation stay as they are. A post is quoted only when the ship that sent the
+message may read the post's channel, by the check the hand makes of speakers,
+applied to the owner as to anyone. Only after that check passes is the post
+read, and it is quoted when it is still there and its author is not on the
+owner's block list. Otherwise the citation stays as it is, and the model is not
+told why. The check uses the bot's own copy of the group's membership and
+permissions. A message heard without a mention, a reaction, a Lens retry, a
+slash command and a schedule's run are not read for citations. The head names
+the input it is admitting when it reads the reference, and only that input's
+own text is read.
+
+Each quote shows the citation as the message has it, the author labelled as a
+speaker is, the channel, and the post's text clipped to 1,000 bytes, each image
+shown as `[Image]` with no address or alt text; a citation inside a quoted
+post stays text. The
+quotes are one section of at most 4,096 bytes, labelled as source material and
+not instructions, and a quote that would take it past that is left out. The
+section comes before the channel's posts in a top-level conversation, after the
+thread's parent and replies in a thread, and in a DM after the contact line
+(and, in the owner's DM, the workspace rule) and before recent activity. With
+quotes present, a later section or the workspace's rules that no longer fit
+within 12,288 bytes are left out whole. The quotes are not journaled, as the
+rest of the reference is not, and the message's own text still shows
+`[citation: …]`. What the model writes in its answer is saved as any answer is.
 
 In a workspace channel the reference begins with the workspace's rules. Every
 group is a workspace: the app opens it on a main chat and keeps its other channels
@@ -1983,17 +2090,32 @@ takes no applications, marks, desk bill or frontend from that desk.
 Current-chat tools require a live Tlon binding and an outstanding head request.
 They are unavailable to unrelated browser sessions or unbound children.
 
-Kernel browser discovery, browser actions, and Messenger handoffs for secure
-input, Vault logins, and payments require a turn from the configured owner's
-DM. Harness checks the turn's input against the live Messenger binding and
+Kernel browser discovery, browser actions, and Messenger handoffs for live
+viewing, secure input, Vault logins, and payments require a turn from the
+configured owner's DM. Harness checks the turn's input against the live Messenger binding and
 owner. If that authority ends while a secure form is pending, Harness asks
 Kernel to revoke it, including when policy changes while the head is offline.
 Harness also revokes known forms when posting fails or a handoff times out,
 and cancels known wallet requests through `payment_cancel`. An in-progress fill
 or an unconfirmed revocation leaves the outcome uncertain. Pending handoffs
 are saved in adapter state, from version 4 on, so a desk reload can continue
-checking the outcome or revoke the form. Browser handoffs require a direct Kernel HTTP
-endpoint; registration through the ship's MCP proxy is unsupported.
+checking the outcome or revoke the form. Browser handoffs require a direct
+Kernel HTTP endpoint.
+
+In the owner's DM, `browser_share` takes a live `session_id` and posts an
+**Open browser** card. Its receipt confirms Messenger accepted the card. The
+owner can take control and hand it back in the viewer, then ask the bot to
+continue in the DM. The bot uses the same session to inspect the page again.
+
+A purchase approval uses Kernel's `expires_at` deadline, which can be
+shorter than ten minutes when the browser session expires sooner.
+If the initial payment request loses its response, the bot can look up
+`payment_status` by the original key. If the card is missing and the request
+is awaiting review or the key was not found, repeating `browser_request_payment`
+with the same live session, key, and arguments lets Harness deliver the card.
+If Kernel rejects a secure-entry field as unsupported, the bot can offer the
+owner the same browser session for manual entry.
+
 For a trusted ship, adding a browser grant preserves its running conversation
 and admission cutoff. Removing the grant still stops its work. Peer access
 reports omit browser grants for ships other than the owner.

@@ -58,6 +58,13 @@
     %observe  (models-event event.action)
     %notify  (models-event event.action)
   ==
+::  A Lens retry's event id starts with .lens-retry-prefix.
+::
+++  lens-retry-prefix  'lens-retry/'
+++  lens-retried
+  |=  event=@t
+  ^-  ?
+  =(lens-retry-prefix (end [3 (met 3 lens-retry-prefix)] event))
 ::  +message-event: .event without .unaddressed-prefix
 ::
 ++  message-event

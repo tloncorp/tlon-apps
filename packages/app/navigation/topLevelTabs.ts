@@ -14,6 +14,10 @@ export const TOP_LEVEL_TABS = {
     title: 'Workspaces',
     analyticsLabel: 'Workspaces',
   },
+  Activity: {
+    title: 'Activity',
+    analyticsLabel: 'Activity',
+  },
   PinnedTab1: {
     title: 'Pinned',
     analyticsLabel: 'Pinned',
@@ -81,6 +85,28 @@ export function isAtColdStartPosition(state: NavigationSnapshot): boolean {
   if (!focusedTab) return true;
   return (
     focusedTab.name === 'ChatList' && !hasDestinationParams(focusedTab.params)
+  );
+}
+
+/**
+ * Whether desktop wide-web is still where a cold start left it: on `Home`
+ * showing the untouched `ChatList` empty state, with no deep link, tab
+ * switch, or invite preview asked of it.
+ */
+export function isAtDesktopColdStartPosition(
+  state: NavigationSnapshot
+): boolean {
+  const focusedTab = state?.routes[state.index];
+  if (focusedTab?.name !== 'Home') return false;
+  if ((focusedTab.params as { screen?: string } | undefined)?.screen) {
+    return false;
+  }
+  const homeDrawer = focusedTab.state;
+  const focusedScreen = homeDrawer?.routes?.[homeDrawer.index ?? 0];
+  if (!focusedScreen) return true;
+  return (
+    focusedScreen.name === 'ChatList' &&
+    !hasDestinationParams(focusedScreen.params)
   );
 }
 

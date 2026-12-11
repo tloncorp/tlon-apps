@@ -25,7 +25,6 @@ import {
 import { useGroupActions } from '../../hooks/useGroupActions';
 import { useScrollToTabTop } from '../../hooks/useScrollToTabTop';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
-import { useUnseenActivityCount } from '../../hooks/useTabBarPins';
 import { reportChatListFirstPaint } from '../../lib/chatListSettleTelemetry';
 import { useFloatingHeaderHeight } from '../../navigation/useFloatingHeaderHeight';
 import type { TopLevelTabParamList } from '../../navigation/types';
@@ -36,11 +35,9 @@ import {
   GroupPreviewSheet,
   LoadingSpinner,
   NavigationProvider,
-  PersonalInviteSheet,
   Pressable,
   ScreenHeader,
   View,
-  triggerHaptic,
   useGlobalSearch,
   useIsWindowNarrow,
 } from '../../ui';
@@ -88,12 +85,6 @@ export function ChatListScreenView({
 }) {
   const { navigation, navigateToGroup, navigateToChannel } =
     useRootNavigation();
-  const unseenActivityCount = useUnseenActivityCount();
-  const handlePressActivity = useCallback(() => {
-    navigation.navigate('Activity', undefined, { pop: true });
-  }, [navigation]);
-  const [personalInviteOpen, setPersonalInviteOpen] = useState(false);
-  const personalInvite = db.personalInviteLink.useValue();
   const { isOpen, setIsOpen } = useGlobalSearch();
   const chatListRef = useScrollToTabTop<FlashListRef<ChatListItemData>>();
 
@@ -123,14 +114,6 @@ export function ChatListScreenView({
   }
 
   const { performGroupAction } = useGroupActions();
-
-  const handleInviteFriends = useCallback(() => {
-    setPersonalInviteOpen(false);
-    triggerHaptic('baseButtonClick');
-    setTimeout(() => {
-      navigation.navigate('InviteSystemContacts');
-    }, 200);
-  }, [navigation]);
 
   const handlePressInvite = useCallback(
     (groupId: string) => {
@@ -371,12 +354,6 @@ export function ChatListScreenView({
     [performGroupAction]
   );
 
-  const handlePersonalInvitePress = useCallback(() => {
-    logger.trackEvent(AnalyticsEvent.PersonalInvitePressed);
-    db.hasViewedPersonalInvite.setValue(true);
-    setPersonalInviteOpen(true);
-  }, []);
-
   const handlePressClear = useCallback(() => {
     setSearchQuery('');
   }, [setSearchQuery]);
@@ -438,27 +415,7 @@ export function ChatListScreenView({
               subtitle={syncSubtitle}
               loadingSubtitle={loadingSubtitle}
               showSubtitle={true}
-              leftActions={[
-                {
-                  id: 'invite-people',
-                  icon: 'AddPerson',
-                  label: 'Invite people',
-                  onPress: handlePersonalInvitePress,
-                  visible: !!personalInvite,
-                },
-              ]}
               rightActions={[
-                {
-                  id: 'activity',
-                  icon: 'Notifications',
-                  label: 'Activity',
-                  onPress: handlePressActivity,
-                  testID: 'ActivityHeaderButton',
-                  // Blank, so it is drawn as a dot.
-                  badge: unseenActivityCount > 0 ? ' ' : undefined,
-                  badgeTint: '$blue',
-                  badgeRing: '$background',
-                },
                 {
                   id: 'search',
                   icon: 'Search',
@@ -551,11 +508,6 @@ export function ChatListScreenView({
       </ChatOptionsProvider>
 
       <CreateChatSheet ref={createChatSheetRef} />
-      <PersonalInviteSheet
-        open={personalInviteOpen}
-        onOpenChange={() => setPersonalInviteOpen(false)}
-        onPressInviteFriends={handleInviteFriends}
-      />
     </>
   );
 }

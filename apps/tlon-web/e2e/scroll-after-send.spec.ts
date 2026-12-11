@@ -27,12 +27,21 @@ test.describe('Scroll to new message after sending', () => {
       await helpers.sendMessage(page, `Filler message ${i}`);
     }
 
-    // Wait for all messages to render
-    await expect(page.getByText('Filler message 24')).toBeVisible();
+    const posts = page.getByTestId('Post');
+    const messageElement = posts.getByText('Filler message 24', {
+      exact: true,
+    });
+    await expect(messageElement).toBeVisible();
 
     // Scroll to show the oldest message
     // Main channel scroller may not respond to scrollIntoView, so use mouse wheel
-    const messageElement = page.getByText('Filler message 24');
+    await messageElement.hover();
+
+    // Moving less than one viewport away already disables following new posts.
+    await page.mouse.wheel(0, -220);
+    await expect(messageElement).not.toBeInViewport();
+    await page.getByTestId('ScrollToBottomButton').click({ timeout: 5000 });
+    await expect(messageElement).toBeInViewport();
     await messageElement.hover();
 
     // Scroll up aggressively to reach oldest messages (use many iterations)
@@ -45,18 +54,22 @@ test.describe('Scroll to new message after sending', () => {
     await page.waitForTimeout(500);
 
     // Verify oldest message is now in viewport (we scrolled away from newest)
-    await expect(page.getByText('Filler message 0')).toBeInViewport();
+    await expect(
+      posts.getByText('Filler message 0', { exact: true })
+    ).toBeInViewport();
 
     // Send a new message
     await helpers.sendMessage(page, 'New message after scrolling away');
 
     // The new message should be visible (scroll happened automatically)
     await expect(
-      page.getByText('New message after scrolling away')
+      posts.getByText('New message after scrolling away', { exact: true })
     ).toBeVisible();
 
     // The oldest message should no longer be in viewport (we scrolled back to newest)
-    await expect(page.getByText('Filler message 0')).not.toBeInViewport();
+    await expect(
+      posts.getByText('Filler message 0', { exact: true })
+    ).not.toBeInViewport();
   });
 
   test('should scroll to new reply in thread after sending', async ({

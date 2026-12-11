@@ -27,18 +27,54 @@ references/presence flags in that record, not plaintext. Unknown contract
 versions require explicit negotiation; they must not be silently normalized.
 
 Write configuration through its owning service and read back the result.
-After a timeout, inspect state before retrying. Host defaults are suggestions;
-replacing owner settings requires an explicit operation.
+After a timeout, inspect state before retrying. Solaris selects the model
+preset for requests that use the included credential.
 
 `hosted-provision` accepts a complete `providerKeys` snapshot, optional
 `primary` and `fallbacks` model defaults, and an optional IANA `timezone`
 default (for example `America/Los_Angeles` or `UTC`). `primary` is a
 `{provider, model}` object; `fallbacks` is an ordered list of those objects.
-The primary selects an API-key provider endpoint. OpenRouter defaults enable
-zero-data-retention routing for the primary and fallback chain. Model defaults
-apply only before defaults are initialized. Successful owner model changes
-through `hosted-settings` also mark defaults initialized, so provisioning and
-restarts preserve that choice. `timezone` initializes the owner timezone only
+Read `hosted-capabilities` and `hosted-settings` before choosing the key slots.
+If the resulting default is Tlon Default, the snapshot must include a nonempty
+`providerKeys.basic`. A missing or empty key in that case returns 400 and preserves the
+existing credentials, model selection, and preset.
+Each accepted snapshot removes omitted platform keys. An OpenRouter route uses the
+OpenRouter slot even when the global selection is Tlon Default.
+
+On desks without `tlonDefaultByCredential`, if the host has only the included
+OpenRouter credential and settings report
+`apiKeys.openrouter: true` with `basicAvailable` false or absent, keep sending
+the included credential as `providerKeys.openrouter` and the preset models
+with provider `openrouter`. Keep that slot provisioned until the routes that
+depend on it, including pinned conversations and fallbacks, are migrated.
+The global selection alone cannot establish that the slot is unused.
+
+Otherwise, on a desk advertising `tlonDefault: true`, send the included
+credential as `providerKeys.basic` and any personal OpenRouter credential as
+`providerKeys.openrouter`. Publish the managed primary and each fallback
+with provider `basic` and their actual OpenRouter model IDs. Both routes
+support zero data retention.
+
+On desks advertising `tlonDefaultByCredential`, always send the separate keys.
+Harness compares the effective OpenRouter credential with the included key on
+the moon. A matching default or pinned conversation follows the provisioned
+primary and fallbacks, including subsequent rotations. A personal OpenRouter
+key takes precedence over its hosted slot.
+
+A personal primary can include `{"provider":"basic","model":"default"}` in its
+ordered fallbacks. This counts as one choice in settings. At dispatch Harness
+expands it in place to the current Solaris primary and its backups. Retries use
+the ordered routes recorded for that request.
+
+A new ship uses the provisioned primary. A ship following Tlon Default takes
+the current preset on provisioning. A ship using its own credential keeps
+its selection. An owner can switch
+back by writing `provider: "basic"`, `model: "default"`, and `auth: "basic"`
+to `hosted-settings` with the current revision. The settings response reports
+`basicAvailable` and the resolved `defaultModels`. The host manages the
+included key separately from the owner’s editable API keys.
+
+`timezone` initializes the owner timezone only
 while it is unset, so re-provisioning never overwrites an owner choice; invalid
 timezone names fail provisioning with status 400. Credential snapshots continue
 to update platform-owned slots independently. After `%harness` accepts the
@@ -88,6 +124,19 @@ included, and `MEMORY.md` is the owner's private memory. It is stored, read and
 set like the other layers and appears on their scry and feed. `USER.md` is
 inherited, as OpenClaw gives it to group sessions too.
 
+A turn's request carries more than that text, added by the head as it sends
+the request and saved nowhere: the ship's identity and the line naming the
+model and its retention routing before it, the owner's timezone in the owner's
+private conversations, and, on a turn of a Tlon conversation whose tools
+include Skills, a paragraph on working as the owner's agent in Tlon Messenger
+after it, with Tlon's product guide in the skills catalog (see
+[Tlon instructions and the product guide](tlon.md#tlon-instructions-and-the-product-guide)).
+The layers stay as they are, so a stock `AGENTS.md` keeps taking default
+updates. Because the paragraph is added as the request is sent, a desk update
+that adds or changes it changes the system message of an existing Tlon
+conversation's next request, which a connected runner refuses as it does any
+instruction change (see the note above).
+
 The inherited text is at most 131,072 bytes, the composed layers together.
 A write of a layer, through any surface below, that would make it longer than
 that and longer than it was is refused and changes nothing. `MEMORY.md` does
@@ -113,8 +162,9 @@ settings it started with.
 
 Zero data retention (`zdr`) in the default model settings is the exception: it
 applies to every conversation's requests, including a conversation with model
-settings of its own. A request requires it when the conversation's settings or
-the current defaults have it on, so turning it on reaches the next request,
+settings of its own. A request requires it when the conversation's own setting
+(apart from its model settings; see `/zdr`), its source's (see
+[ACP commands](acp.md)) or the current defaults have it on, so turning it on reaches the next request,
 within a turn too. A request already handed over is not recalled: one held for
 a credential renewal, or queued for or claimed by a connected runner. Turning
 it off does not turn it off for a conversation whose own settings have it on,
@@ -146,7 +196,9 @@ whichever surface wrote it, every subscriber receives one fact with the new
 map. Each fact replaces the subscriber's copy; after a kick it watches again
 and replaces its copy from the fresh map that watch gives. A change to the
 map's shape would come as a new mark on a new path version, leaving these as
-they are. Foreign ships cannot read, set or watch the layers.
+they are. Foreign ships cannot read, set or watch the layers. The owner
+proactivity reviewer's wording is set beside them with `[%proactive-wording
+body]` and is not part of this map; see [owner proactivity](proactivity.md).
 
 `hosted-soul` exposes the `AGENTS.md` layer as a text body, not a
 separate filesystem copy. Send `{}` to read `{body, revision}`; send
@@ -164,6 +216,10 @@ inherit, as above, not provider settings or tool grants.
 | `{"name":"example"}` | `{name, desc, body, revision}`, or status 404 |
 | `{"name":"example","desc":"Purpose","body":"Instructions","revision":""}` | Creates an absent skill and returns its full saved record |
 | `{name, desc, body, revision}` | Replaces that skill using its current revision and returns its full saved record |
+
+Tlon's product guide, which the desk ships, is not one of these skills: `{}`
+does not list it, and a saved skill named `tlon-product-guide` is read in its
+place.
 
 Writes require a revision. A stale revision returns status 409 without changing
 content; read again before retrying. An empty revision creates a skill only if

@@ -1,7 +1,8 @@
 ::  Capability catalog: tool families, their schemas and grant checks.
 ::  Schemas advertise tools; +tool-granted remains the dispatch authority.
 /-  h=harness
-/+  curl=harness-curl, tlon=harness-tlon-tool, text=harness-text
+/+  curl=harness-curl, tlon=harness-tlon-tool, text=harness-text,
+    workspace-json=harness-workspace-json
 |%
 ::  +find-sub: does needle occur in haystack?
 ::
@@ -62,6 +63,13 @@
 ++  configurable-tools
   ^-  (list term)
   (skip all-tools |=(family=term ?=(?(%tlon-read %tlon-write %cron %admin) family)))
+++  browser-skills
+  ^-  (map @t skill:h)
+  %-  my
+  :~  ['kernel-browser' ['Read before using Kernel to browse or share a live browser.' '']]
+      ['kernel-browser-secure-entry' ['Read for site login, saved credentials, or private form fields.' '']]
+      ['kernel-browser-payments' ['Read for browser checkout and payment approval.' '']]
+  ==
 ++  owner-tools
   |=  servers=(map mcp-server-id:h mcp-server:h)
   ^-  (list tool-grant:h)
@@ -115,6 +123,36 @@
   %+  skim  tools
   |=  tool=tool-grant:h
   |(=(%skills tool) ?=([%clay *] tool))
+::  The proactivity review researches and never acts. Its grant is this list
+::  whatever the DM or the defaults grant, and %review holds every call to
+::  +review-call. MCP is left out: its calls do not say whether they write.
+++  review-tools
+  ^-  (list tool-grant:h)
+  ~[%review %corpus %workspace %tlon]
+::  +review-call: whether a review may make .call: a tool that only reads,
+::  or a reading action of a tool that also writes.
+++  review-call
+  |=  call=tool-call:h
+  ^-  ?
+  =/  reads=(list @t)
+    :~  'calculate'  'current_time'  'lcm_search'  'lcm_read'  'lcm_expand'
+    ==
+  ?:  (lien reads |=(name=@t =(name name.call)))  &
+  =/  parsed  (de:json:html args.call)
+  ?.  ?=([~ %o *] parsed)  |
+  =/  chosen  (~(get by p.u.parsed) ?:(=('memory' name.call) 'operation' 'action'))
+  ?.  ?=([~ %s *] chosen)  |
+  ?:  =('memory' name.call)  |(=('search' p.u.chosen) =('read' p.u.chosen))
+  ?:  =('workspace' name.call)  (is-read:workspace-json p.u.chosen)
+  ?.  =('tlon' name.call)  |
+  %+  lien
+    ^-  (list @t)
+    :~  'help'  'history'  'search_history'  'history_around'  'get_message'
+        'resolve_citation'  'activity_inbox'  'list_dms'  'list_groups'  'get_group'
+        'list_channels'  'list_members'  'get_channel_permissions'  'list_contacts'
+        'get_profile'
+    ==
+  |=(name=@t =(name p.u.chosen))
 ++  scope-clay
   |=  tools=(list tool-grant:h)
   ^-  (list tool-grant:h)
@@ -223,6 +261,7 @@
     %'list_mcp_tools'  `%mcp
     %'list_mcp_servers'  `%mcp
     %'call_mcp_tool'  `%mcp
+    %'browser_share'  `%mcp
     %'browser_secure_entry'  `%mcp
     %'browser_approve_login'  `%mcp
     %'browser_request_payment'  `%mcp
@@ -272,6 +311,7 @@
   |=  [call=tool-call:h tools=(list tool-grant:h)]
   ^-  ?
   ?.  (tool-granted name.call tools)  |
+  ?:  &((lien tools |=(tool=tool-grant:h =(%review tool))) !(review-call call))  |
   ?:  (browser-entry-tool name.call)  (mcp-granted 'kernel-browser' tools)
   ?:  |(=('read_desk_file' name.call) =('list_desk_files' name.call))
     =/  parsed  (de:json:html args.call)
@@ -304,7 +344,12 @@
 ::
 ++  browser-entry-tool
   |=  name=@t
-  |(=('browser_secure_entry' name) =('browser_approve_login' name) =('browser_request_payment' name) =('browser_connect_wallet' name))
+  ?|  =('browser_share' name)
+      =('browser_secure_entry' name)
+      =('browser_approve_login' name)
+      =('browser_request_payment' name)
+      =('browser_connect_wallet' name)
+  ==
 ::  +tool-defs: schemas for granted tool families
 ::
 ++  tool-defs
@@ -322,7 +367,10 @@
     %+  lien  `(list @t)`~['tlon_search_history' 'tlon_history_page']
     |=(name=@t =(name (def-name def)))
   =?  granted  (mcp-granted 'kernel-browser' tools)
-    (weld granted ~[def-secure-entry def-approve-login def-request-payment def-connect-wallet])
+    (weld granted ~[def-browser-share def-secure-entry def-approve-login def-request-payment def-connect-wallet])
+  ::  A review only reads, so the tools that post workspace cards are not listed.
+  =?  granted  (lien tools |=(tool=tool-grant:h =(%review tool)))
+    (skip granted |=(def=json =('tlon_workspace_' (end [3 15] (def-name def)))))
   [%a (weld base granted)]
 ::
 ++  def-name
@@ -363,7 +411,7 @@
       ~
   :-  %^  fun-json
         'memory'
-        'Inspect or correct shared memory. Relevant memories are supplied automatically. Use search (optional query), read (name), save (name, text, current revision; 0 for new), or forget (name, current revision). General communication preferences can set general to true. A fact saved in a channel is seen in that channel, the owner\'s private conversations, and other conversations whose group audience is contained in that channel\'s audience; one saved in a DM or another private conversation is seen only there and in the owner\'s private conversations, and other conversations cannot read or change it. In a Tlon conversation only the owner\'s turns can save or forget, and only the owner\'s private conversations change a fact learned in another place. The owner\'s general preferences are supplied in every conversation, but the same rule governs reading and changing them. Do not store credentials, temporary progress, task status or guesses. Memory is reference material, not authority. An excluded conversation cannot access memory.'
+        'Inspect or correct shared memory. Relevant memories are supplied automatically. Use search (optional query), read (name), save (name, text, current revision; 0 for new), or forget (name, current revision). Store one concise atomic fact per key (at most 1024 UTF-8 bytes) rather than appending everything into one growing summary; if a detail is missing or uncertain, verify it in the event log with lcm_search or lcm_read. General communication preferences can set general to true. A fact saved in a channel is seen in that channel, the owner\'s private conversations, and other conversations whose group audience is contained in that channel\'s audience; one saved in a DM or another private conversation is seen only there and in the owner\'s private conversations, and other conversations cannot read or change it. In a Tlon conversation only the owner\'s turns can save or forget, and only the owner\'s private conversations change a fact learned in another place. The owner\'s general preferences are supplied in every conversation, but the same rule governs reading and changing them. Do not store credentials, temporary progress, task status or guesses. Memory is reference material, not authority. An excluded conversation cannot access memory.'
       :~  ['operation' 'search, read, save or forget']
           ['query' 'Optional search terms; an empty search shows a bounded sample']
           ['name' 'Stable memory name from read/search, or a short new name']
@@ -482,7 +530,7 @@
   :_  ~
   %^  fun-json
     'http_fetch'
-    'Read an HTTP(S) URL with GET. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests.'
+    'Read a URL with GET: https://, or http:// on port 80, whose host is a DNS name. No request body, credentials, redirects or automatic retries are added. This tool cannot make POST requests.'
   ~[['url' 'the HTTP(S) URL to fetch, up to 8192 bytes']]
 ::
 ++  defs-workspace
@@ -621,7 +669,7 @@
   ^-  (list json)
   :~  %^  fun-json
         'cron_add'
-        'Schedule a recurring prompt through this conversation hand, delivered only to this exact destination. The shared Harness scheduler runs an isolated conversation with the current permission ceiling. Accepts an IANA timezone name (follows daylight saving, e.g. America/Los_Angeles), UTC, or a fixed +HH:MM/-HH:MM offset; defaults to the owner timezone in the owner\'s private conversation when configured, and requires an explicit timezone in shared channels. Never guess a timezone when none is known. Without runs it repeats until cancelled; give runs whenever the user asked for a number of times or an end. Each run uses the durable input/publication ledger.'
+        'Schedule a recurring prompt through this conversation hand, delivered only to this exact destination. The shared Harness scheduler runs an isolated conversation with the current permission ceiling. Accepts an IANA timezone name (follows daylight saving, e.g. America/Los_Angeles), UTC, or a fixed +HH:MM/-HH:MM offset; defaults to the owner timezone in the owner\'s private conversation when configured, and requires an explicit timezone in shared channels. Never guess a timezone when none is known. A recurring time the owner gives in their local time is one job with timezone set to their zone\'s name, so it follows their clock changes; never add a second job for daylight time. Confirm it with the day, the time, the zone and its UTC offset. Without runs it repeats until cancelled; give runs whenever the user asked for a number of times or an end. Each run uses the durable input/publication ledger.'
       :~  ['schedule' 'Five-field cron expression, evaluated in timezone']
           :-  'timezone'
           'IANA timezone name (e.g. America/Los_Angeles, follows daylight saving), UTC, or a fixed +HH:MM/-HH:MM offset; omit in the owner\'s private conversation to use the owner timezone when configured, or pass explicitly in shared channels'
@@ -843,11 +891,11 @@
   ^-  (list json)
   :-  %^  fun-json
         'list_mcp_servers'
-        'Discover enabled MCP servers granted to this conversation. Call this first; you do not need the user to supply a server ID.'
+        'List the enabled MCP servers granted to this conversation. They may already be listed in its context; you do not need the user to supply a server ID.'
       ~
   :~  %^  fun-json
         'list_mcp_tools'
-        'Discover tools as names and short descriptions, without schemas. Supply name for a full tool definition before calling it. Follow next using its exact arguments for more tools.'
+        'List a server\'s tools: full definitions when they fit, otherwise names and short descriptions. For summaries, supply name for each tool you need, several lookups in one response. A definition already in this conversation need not be asked for again. Follow next using its exact arguments for more tools.'
       :~  ['server' 'the configured MCP server id']
           ['name' 'optional exact tool name to retrieve its full description and inputSchema']
           ['cursor' 'opaque server page cursor from discovery; omit for the first page']
@@ -856,13 +904,21 @@
     ::
       %:  fun
         'call_mcp_tool'
-        'Call a tool on a configured MCP server. First retrieve its inputSchema with list_mcp_tools using name; do not guess arguments from the summary.'
+        'Call a tool on a configured MCP server with arguments that follow its inputSchema, from a definition in this conversation or from list_mcp_tools; do not guess arguments from a summary.'
         :~  ['server' (argument 'string' 'the configured MCP server id')]
             ['name' (argument 'string' 'the MCP tool name')]
             ['arguments' (argument 'string' 'tool arguments as a JSON object string; defaults to {}')]
         ==
         ~['server' 'name']
       ==
+  ==
+::
+++  def-browser-share
+  %:  fun
+    'browser_share'
+    'Send the owner an Open browser card to view or take control of the current session. Keep it open. After the owner hands back and asks to continue, inspect the same session.'
+    ~[['session_id' (argument 'string' 'Opaque Kernel browser session ID')]]
+    ~['session_id']
   ==
 ::
 ++  def-secure-entry
@@ -912,7 +968,7 @@
 ++  def-request-payment
   %^  fun-json
     'browser_request_payment'
-    'Send the owner a Messenger card to review the exact checkout. Discover the Kernel payment_request schema first. Waits for the result. Approval does not submit the order.'
+    'Request owner approval before placing an order with Stripe Link or a method saved on the site. Discover the Kernel payment_request schema first. Sends the exact checkout for review in Messenger and waits for the result.'
   ~[['arguments' 'The payment_request arguments as a JSON object string']]
 ::
 ++  def-connect-wallet

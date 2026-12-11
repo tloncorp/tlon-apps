@@ -1,7 +1,7 @@
-import { getStateFromPath } from '@react-navigation/core';
+import { getPathFromState, getStateFromPath } from '@react-navigation/core';
 import { describe, expect, test } from 'vitest';
 
-import { getMobileLinkingConfig } from './linking';
+import { getDesktopLinkingConfig, getMobileLinkingConfig } from './linking';
 
 type Route = {
   name: string;
@@ -10,13 +10,23 @@ type Route = {
 };
 
 // The innermost route a path resolves to, the screen it opens.
-function screenFor(path: string): Route | undefined {
-  const state = getStateFromPath(path, getMobileLinkingConfig('').config!);
+function routesFor(
+  path: string,
+  config: Parameters<typeof getStateFromPath>[1] = getMobileLinkingConfig('')
+    .config!
+): Route[] {
+  const state = getStateFromPath(path, config);
+  const routes: Route[] = [];
   let route = state?.routes.at(-1) as Route | undefined;
-  while (route?.state) {
-    route = route.state.routes.at(-1);
+  while (route) {
+    routes.push(route);
+    route = route.state?.routes.at(-1);
   }
-  return route;
+  return routes;
+}
+
+function screenFor(path: string): Route | undefined {
+  return routesFor(path).at(-1);
 }
 
 describe('mobile linking', () => {
@@ -30,6 +40,58 @@ describe('mobile linking', () => {
     ).toMatchObject({
       name: 'ScheduledTaskRun',
       params: { botShip: '~bot', taskId: 'job-1', lensId: 'lens-1' },
+    });
+  });
+});
+
+describe('desktop linking', () => {
+  test('opens the full-width bot DM from /bot', () => {
+    const routes = routesFor(
+      '/apps/groups/bot',
+      getDesktopLinkingConfig('').config!
+    );
+    expect(routes.map((route) => route.name)).toEqual([
+      'Root',
+      'BotChat',
+      'ChannelRoot',
+    ]);
+    expect(
+      getPathFromState(
+        {
+          routes: [
+            {
+              name: 'Root',
+              state: {
+                routes: [
+                  {
+                    name: 'BotChat',
+                    state: {
+                      routes: [{ name: 'ChannelRoot' }],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        getDesktopLinkingConfig('').config!
+      )
+    ).toBe('/apps/groups/bot');
+  });
+
+  test('opens workspace Activity over the main chat it names', () => {
+    const routes = routesFor(
+      '/apps/groups/group/~zod%2Fkitchen/channel/chat%2F~zod%2Fmain/activity',
+      getDesktopLinkingConfig('').config!
+    );
+    expect(routes.map((route) => route.name)).toEqual([
+      'Root',
+      'Home',
+      'Channel',
+      'WorkspaceActivity',
+    ]);
+    expect(routes[2]).toMatchObject({
+      params: { groupId: '~zod/kitchen', channelId: 'chat/~zod/main' },
     });
   });
 });

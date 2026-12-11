@@ -6,7 +6,8 @@
 /-  h=harness
 /+  ht=harness-tools, local-mcp=harness-local-mcp,
     calculator=harness-calculate, mcp=harness-mcp, pages=harness-pages,
-    tz=harness-timezone
+    tz=harness-timezone, tg=harness-tlon-guide, command=harness-command,
+    ask=harness-tlon-approval, destination=harness-destination
 |_  [=bowl:gall mcp-servers=(map mcp-server-id:h mcp-server:h)]
 +$  card  card:agent:gall
 ::  +rehearse-poke: a rehearse_skill tool call becomes a poke to ourselves
@@ -30,9 +31,10 @@
   [%pass `wire`[%timer `@ta`sid name ~] %arvo %b %rest at]
 ::  Synchronous tools return their completion event immediately.
 ::  The supplied skill library includes earlier writes in the same batch.
+::  .guide is the head's +guide-due for the turn.
 ::
 ++  run-tool
-  |=  [call=tool-call:h skills=(map @t skill:h) tools=(list tool-grant:h)]
+  |=  [call=tool-call:h skills=(map @t skill:h) tools=(list tool-grant:h) guide=?]
   ^-  event:h
   ?.  (call-granted:ht call tools)
     [%tool-completed id.call name.call 'rejected: tool or path is not granted for this session']
@@ -42,7 +44,7 @@
       %'current_time'  (current-time now.bowl)
       %'read_desk_file'  (read-desk-file args.call)
       %'list_desk_files'  (list-desk-files args.call)
-      %'read_skill'  (read-skill args.call skills)
+      %'read_skill'  (read-skill args.call skills tools guide)
         %'list_desk_scopes'
       %-  en:json:html
       :-  %a
@@ -54,13 +56,21 @@
         %'list_mcp_servers'
       %-  en:json:html
       :-  %a
-      %+  murn  ~(tap by mcp-servers)
-      |=  [id=mcp-server-id:h server=mcp-server:h]
-      ^-  (unit json)
-      ?.  &(enabled.server (mcp-granted:ht id tools))  ~
-      `(pairs:enjs:format ~[['id' %s id] ['name' %s name.server]])
+      %+  turn  (granted-servers tools)
+      |=  [id=mcp-server-id:h name=@t]
+      (pairs:enjs:format ~[['id' %s id] ['name' %s name]])
     ==
   [%tool-completed id.call name.call body]
+::  +granted-servers: the id and name of each enabled server .tools grants:
+::  what list_mcp_servers answers and what a turn's context lists
+::
+++  granted-servers
+  |=  tools=(list tool-grant:h)
+  ^-  (list [id=mcp-server-id:h name=@t])
+  %+  murn  ~(tap by mcp-servers)
+  |=  [id=mcp-server-id:h server=mcp-server:h]
+  ?.  &(enabled.server (mcp-granted:ht id tools))  ~
+  `[id name.server]
 ::
 ++  current-time
   |=  now=@da
@@ -118,16 +128,76 @@
       ['utcWeekday' %s utc-weekday]
       ['unixSeconds' (numb:enjs:format seconds)]
   ==
-::  +read-skill: fetch a skill body from the library
+::  +read-skill: a skill in .skills by name. With .guide, a name it lacks
+::  may resolve to the product guide or a browser skill on this desk.
+::  Browser skills follow the same effective grant as the browser tools.
+::  The guide's page on the bot, read from the desk, ends with +bot-commands.
 ::
 ++  read-skill
-  |=  [args=@t skills=(map @t skill:h)]
+  |=  [args=@t skills=(map @t skill:h) tools=(list tool-grant:h) guide=?]
   ^-  @t
   =/  name  (tool-str args 'name')
   ?~  name  'error: bad name argument'
   =/  skill  (~(get by skills) u.name)
-  ?~  skill  (cat 3 'error: no such skill: ' u.name)
-  body.u.skill
+  ?^  skill  body.u.skill
+  =/  missing  (cat 3 'error: no such skill: ' u.name)
+  ?.  guide  missing
+  =/  file=(unit path)
+    ?:  &((mcp-granted:ht 'kernel-browser' tools) (~(has by browser-skills:ht) u.name))
+      `/skills/[`@ta`u.name]/txt
+    (guide-file u.name)
+  ?~  file  missing
+  =/  at=path  (weld /(scot %p our.bowl)/[q.byk.bowl]/(scot %da now.bowl) u.file)
+  =/  body
+    %-  mole
+    |.
+    ?.  .^(? %cu at)  ~
+    `(clay-text:ht %txt .^(noun %cq at))
+  =/  text=(unit @t)  ?~(body ~ u.body)
+  ?~  text  missing
+  ?.  =(bot-page u.name)  u.text
+  (rap 3 ~[u.text '\0a' bot-commands])
+::  +bot-page: the guide's page on the bot, which names OpenClaw's commands
+::
+++  bot-page  (cat 3 name:tg '/product/tlonbot.md')
+::  +bot-commands: the commands this bot has, from the text /help prints and
+::  the approval commands the Tlon hand reads, so the page's reader tells
+::  people about these and not the ones the page names
+::
+++  bot-commands
+  ^-  @t
+  %+  rap  3
+  :~  '## Commands on this bot\0a\0a'
+      'The slash commands this page lists are the OpenClaw runtime\'s; this '
+      'bot runs Harness and has the commands below, so tell people only about '
+      'these.\0a\0a'
+      help:command
+      '\0a\0aThe owner\'s approval commands, which count only in their DM '
+      'with the bot:\0a'
+      %+  rap  3
+      %+  turn  orders:ask
+      |=  [name=@tas args=@t does=@t]
+      (rap 3 ~['/' name ?:(=('' args) '' (cat 3 ' ' args)) ' — ' does '\0a'])
+  ==
+::  +guide-file: the desk file under +root:tg that a guide skill name reads:
+::  skill.txt for the guide itself, and for a name the guide gives a file,
+::  tlon-product-guide/<path>.md, <path>.txt. Every segment of <path> must
+::  be a term, so no other name, and no file outside +root:tg, is read.
+::
+++  guide-file
+  |=  name=@t
+  ^-  (unit path)
+  ?:  =(name name:tg)  `(weld root:tg /skill/txt)
+  =/  prefix  (cat 3 name:tg '/')
+  =/  start  (met 3 prefix)
+  ?.  =(prefix (end [3 start] name))  ~
+  =/  rest  (rsh [3 start] name)
+  =/  size  (met 3 rest)
+  ?.  &((gth size 3) =('.md' (rsh [3 (sub size 3)] rest)))  ~
+  =/  segments  (rush (end [3 (sub size 3)] rest) (more fas sym))
+  ?~  segments  ~
+  ?~  u.segments  ~
+  `(weld root:tg (snoc `path`u.segments %txt))
 ::  +tool-str: pull a string field out of tool-call arguments
 ::
 ++  tool-str
@@ -247,31 +317,36 @@
   :*  %pass  `wire`[%tool-2 `@ta`sid (scot %ud generation) `@ta`id.call ~]
       %arvo  %i  %request  request  *outbound-config:iris
   ==
-::  +fetch-card: an http_fetch tool call becomes an iris request
+::  +fetch-card: an http_fetch tool call becomes an iris request, or the
+::  error it completes with. A fake ship skips the destination checks.
 ::
 ++  fetch-card
-  |=  [sid=session-id:h generation=@ud call=tool-call:h]
-  ^-  (unit card)
+  |=  [fake=? sid=session-id:h generation=@ud call=tool-call:h]
+  ^-  (each card @t)
+  =/  bad  |+'error: bad tool arguments'
   =/  parsed  (de:json:html args.call)
-  ?~  parsed  ~
-  ?.  ?=([%o *] u.parsed)  ~
+  ?~  parsed  bad
+  ?.  ?=([%o *] u.parsed)  bad
   =/  url  (~(get by p.u.parsed) 'url')
-  ?.  ?=([~ %s *] url)  ~
+  ?.  ?=([~ %s *] url)  bad
   ?.  ?&  (lte (met 3 p.u.url) 8.192)
           |(=('http://' (end [3 7] p.u.url)) =('https://' (end [3 8] p.u.url)))
       ==
-    ~
+    bad
   =/  forbidden
     %+  lien  (trip p.u.url)
     |=  char=@t
-    |((lte char 32) (gte char 127) =(char '#') =(char '@') =(char 92))
-  ?:  forbidden  ~
-  ?~  (de-purl:html p.u.url)  ~
+    |((lte char 32) (gte char 127) =(char '#') =(char 92))
+  ?:  forbidden  bad
+  =/  refused  (check:destination %http-fetch fake p.u.url)
+  ?^  refused  |+u.refused
+  ?:  (lien (trip p.u.url) |=(char=@t =(char '@')))  bad
+  ?~  (de-purl:html p.u.url)  bad
   =/  method  (~(get by p.u.parsed) 'method')
-  ?:  &(?=(^ method) !=([%s 'GET'] u.method))  ~
-  ?:  (~(has by p.u.parsed) 'body')  ~
+  ?:  &(?=(^ method) !=([%s 'GET'] u.method))  bad
+  ?:  (~(has by p.u.parsed) 'body')  bad
   =/  =request:http  [%'GET' p.u.url ~ ~]
-  :-  ~
+  :-  %&
   :*  %pass  `wire`[%tool-2 `@ta`sid (scot %ud generation) `@ta`id.call ~]
       %arvo  %i  %request  request  [0 0]
   ==

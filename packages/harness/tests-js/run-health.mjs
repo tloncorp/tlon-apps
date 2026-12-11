@@ -8,7 +8,7 @@ import { queries } from '../fixtures/observability/dashboard.mjs'
 import { HandClient } from '../acp/hand-client.mjs'
 import { authorShip } from './lib/author.mjs'
 import { Client, readCookie } from './lib/authenticated-client.mjs'
-import { instant } from './lib/loki.mjs'
+import { instant, rows as lokiRows } from './lib/loki.mjs'
 import { turnSpans } from './lib/turn-spans.mjs'
 import { rein } from './lib/ship-thread.mjs'
 
@@ -22,7 +22,6 @@ const owner = '~' + peer.ship
 assert.equal(ship, '~zod')
 assert.ok(['~nec', '~lux'].includes(owner))
 const hand = new HandClient(client, { hand: 'tlon', worker: 'run-health-fixture' })
-const loki = 'http://127.0.0.1:3100'
 const marker = 'run-health-' + randomUUID()
 const schedules = []
 const priorConfigs = new Map()
@@ -66,13 +65,7 @@ async function json(base, path, params, headers) {
   assert.ok(res.ok, `${url.pathname} HTTP ${res.status} ${await res.clone().text()}`)
   return res.json()
 }
-const nanos = ms => String(BigInt(ms) * 1_000_000n)
-async function rows(query) {
-  const { data } = await json(loki, '/loki/api/v1/query_range', { query, start: nanos(start), direction: 'forward' })
-  return data.result.flatMap(({ stream, values }) => values.map(([ts, line, metadata]) => ({
-    ts, line, ...stream, ...metadata,
-  }))).sort((a, b) => a.ts.localeCompare(b.ts))
-}
+const rows = query => lokiRows(query, start)
 const vector = query => instant(query, start)
 async function waiting(stage, traceId) {
   return until(stage, async () => (await vector(queries.inFlight)).find(row =>

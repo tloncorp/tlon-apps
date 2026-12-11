@@ -17,6 +17,8 @@ interface Props {
   hasHostedAuth: boolean;
   onProfilePressed?: () => void;
   onProfileLongPressed?: () => void;
+  /** Opens the personal invite link; absent until there is one. */
+  onInvitePressed?: () => void;
   onContactsPressed?: () => void;
   onAppInfoPressed?: () => void;
   onNotificationSettingsPressed: () => void;
@@ -166,6 +168,15 @@ function useSettingsSections(
           : undefined,
         isFocused: focusedRouteName === 'UserProfile',
         testID: 'SettingsProfileRow',
+      });
+    }
+    if (props.onInvitePressed) {
+      profileRows.push({
+        key: 'invite',
+        title: 'Invite people',
+        leading: { kind: 'icon', icon: 'AddPerson' },
+        onPress: props.onInvitePressed,
+        testID: 'SettingsInviteRow',
       });
     }
     const accountRows: SettingsRowModel[] = [];
@@ -370,6 +381,7 @@ function useSettingsSections(
     props.onBlockedUsersPressed,
     props.onContactsPressed,
     props.onExperimentalFeaturesPressed,
+    props.onInvitePressed,
     props.onManageAccountPressed,
     props.onNotificationSettingsPressed,
     props.onPrivacyPressed,

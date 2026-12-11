@@ -1163,11 +1163,8 @@ export function NotesNativeChannel({
       canEdit,
       onNew: () => setNewActionSheetOpen(true),
       onSearch: searchSupported ? openSearch : undefined,
-      primaryActionVariant: useDesktopSplit
-        ? ('icon' as const)
-        : ('text' as const),
     }),
-    [canEdit, openSearch, searchSupported, useDesktopSplit]
+    [canEdit, openSearch, searchSupported]
   );
   const headerActions = useMemo(
     () =>

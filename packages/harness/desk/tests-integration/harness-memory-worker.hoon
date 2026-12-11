@@ -195,6 +195,74 @@
   ;<  ~  bind:m  (ex-equal !>((provider (snag 0 (requests sent)))) !>(`(unit json)`~))
   %+  ex-equal  !>((provider extraction))
   !>(`(unit json)`[~ (need (de:json:html '{"zdr":true,"data_collection":"deny"}'))])
+::  The privacy routing of a capture's extraction request, for a conversation
+::  whose own record requires zero data retention when .own, with the default
+::  requiring it when the turn's request is sent when .sending, and from before
+::  its answer arrives when .later. The summary models do not require it.
+::
+++  captured-provider
+  |=  [own=? sending=? later=?]
+  =/  m  (mare ,(unit json))
+  ^-  form:m
+  =/  initial  fixture
+  =/  cfg  defaults.initial(zdr sending)
+  =.  defaults.initial  cfg
+  =.  summary-models.initial  [`cfg(model 'compaction-fixture', zdr |) `cfg(model 'lcm-fixture', zdr |)]
+  =/  record=session-config:h  (pin:hl cfg)
+  =.  zdr.record  own
+  =.  sessions.initial
+    (my ~[['first' [~[[%config-replaced record]] 0]] ['second' [~[[%config-replaced record]] 0]]])
+  ;<  ~  bind:m  (setup initial)
+  ;<  sent=(list card)  bind:m  (do-send 'first' 'Provisioning requires privacy.')
+  ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%defaults cfg(zdr later)]))
+  ;<  *  bind:m  (do-reply wire:(snag 0 (requests sent)) 'Understood.')
+  ;<  working=(list card)  bind:m  do-wake
+  =/  extraction  (snag 0 (requests working))
+  ?>  =(%memory (snag 3 wire.extraction))
+  =/  body  (need (de:json:html q:(need body.request.extraction)))
+  ?>  ?=(%o -.body)
+  (pure:m (~(get by p.body) 'provider'))
+++  zdr-routing
+  `(unit json)`[~ (need (de:json:html '{"zdr":true,"data_collection":"deny"}'))]
+::  An answer sent under zero data retention is captured under it when the
+::  default stops requiring it while the request is out.
+++  test-capture-keeps-the-zdr-its-answer-was-sent-under
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  provider=(unit json)  bind:m  (captured-provider | & |)
+  (ex-equal !>(provider) !>(zdr-routing))
+::  A conversation that requires zero data retention itself gets it for its
+::  capture, whatever the default says.
+++  test-capture-of-a-conversation-that-requires-zdr-carries-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  provider=(unit json)  bind:m  (captured-provider & | |)
+  (ex-equal !>(provider) !>(zdr-routing))
+::  A capture job queued before the conversation turned zero data retention
+::  on still requires it when it runs.
+++  test-capture-meets-zdr-turned-on-after-the-job-was-queued
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  initial  fixture
+  =/  cfg  defaults.initial(zdr |)
+  =.  defaults.initial  cfg
+  =.  summary-models.initial  [`cfg(model 'compaction-fixture') `cfg(model 'lcm-fixture')]
+  =.  sessions.initial
+    (my ~[['first' [~[[%config-replaced (pin:hl cfg)]] 0]] ['second' [~[[%config-replaced (pin:hl cfg)]] 0]]])
+  ;<  ~  bind:m  (setup initial)
+  ;<  *  bind:m  (do-turn 'Provisioning requires privacy.' 'Understood.')
+  ;<  queued=current-state  bind:m  get-state
+  ?>  (~(has by buffered.dreaming.maintenance.knowledge.queued) 'first')
+  ;<  *  bind:m  (do-send 'first' '/zdr on')
+  ;<  working=(list card)  bind:m  do-wake
+  =/  extraction  (snag 0 (requests working))
+  ?>  =(%memory (snag 3 wire.extraction))
+  =/  body  (need (de:json:html q:(need body.request.extraction)))
+  ?>  ?=(%o -.body)
+  (ex-equal !>((~(get by p.body) 'provider')) !>(zdr-routing))
 ++  test-reload-timeout-and-late-responses-preserve-the-conversation
   (eval-mare timeout)
 ++  timeout
@@ -328,6 +396,25 @@
   %+  ex-equal
     !>(?>(?=(%checkpoint-completed -.i.checkpoint) summary.i.checkpoint))
   !>('Provision privately.')
+++  test-a-review-compacts-without-capturing-shared-memory
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  initial  compaction-fixture
+  =/  sid=@t  '~proactive'
+  =.  sessions.initial  (my ~[[sid (~(got by sessions.initial) 'first')]])
+  =.  running.proactivity.initial  &
+  ;<  ~  bind:m  (setup initial)
+  ;<  started=(list card)  bind:m
+    (do-poke %harness-action !>(`action:h`[%compact sid]))
+  =/  request  (snag 0 (requests started))
+  ;<  dispatched=current-state  bind:m  get-state
+  ;<  ~  bind:m
+    (ex-equal !>(compactions.maintenance.knowledge.dispatched) !>(~))
+  ;<  *  bind:m  (do-reply wire.request (compact-answer compact-facts))
+  ;<  after=current-state  bind:m  get-state
+  (ex-equal !>(records.knowledge.after) !>(records.knowledge.initial))
+::
 ++  test-compaction-captures-original-evidence-in-one-request-with-dreaming-off
   (eval-mare (compact-case 'on' compact-facts 1))
 ++  test-invalid-memory-proposals-do-not-discard-a-valid-checkpoint
