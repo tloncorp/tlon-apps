@@ -25,6 +25,7 @@ interface Props {
   onBlockedUsersPressed: () => void;
   onPrivacyPressed: () => void;
   onManageAccountPressed: () => void;
+  /** Opens Hosting's settings for its bot; absent for a bot Hosting doesn't run. */
   onBotSettingsPressed?: () => void;
   /**
    * Opens the bot's scheduled tasks. Supplied where the bot's own card is
@@ -202,7 +203,7 @@ function useSettingsSections(
     // Web and a lapsed hosting session can't host the bot's settings inline,
     // so they keep the single row that opens them elsewhere.
     const botLinkRows: SettingsRowModel[] =
-      botEnabled && !botSections
+      botEnabled && onBotSettingsPressed && !botSections
         ? [
             {
               key: 'bot-settings',

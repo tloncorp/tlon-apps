@@ -1,4 +1,4 @@
-import { getCurrentUserIsHosted } from '@tloncorp/api';
+import { getCurrentUserId } from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
@@ -158,9 +158,7 @@ function CustomizeGroup() {
 }
 
 export function HomeAddTooltip({ top = 36 }: { top?: number }) {
-  const hostingBotEnabled = db.hostingBotEnabled.useValue();
-  const isHostedUser = getCurrentUserIsHosted();
-  const botEnabled = isHostedUser && hostingBotEnabled;
+  const { hasBot: botEnabled } = store.useOwnBot(getCurrentUserId());
 
   const handleDismiss = useCallback(() => {
     db.wayfindingProgress.setValue((prev) => ({

@@ -163,6 +163,9 @@ export function TopLevelTabNavigator() {
         <Tabs.Screen
           name="BotChat"
           component={ChannelScreen}
+          // initialParams reach only a new route; the key resets the tab when
+          // steward names a different bot after it mounted.
+          navigationKey={botDm.channelId}
           initialParams={{ channelId: botDm.channelId }}
         />
       ) : null}
