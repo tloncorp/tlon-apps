@@ -397,6 +397,25 @@ final class MessageListCell: UICollectionViewCell {
         highlightView.layer.add(animation, forKey: "highlight")
     }
 
+    /// A row that just arrived: PostArrival's fade, from transparent.
+    func fadeIn(delay: TimeInterval, duration: TimeInterval) {
+        contentView.layer.removeAnimation(forKey: "arrival")
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 0
+        animation.toValue = 1
+        animation.duration = duration
+        // react-native-ease's easeInOut.
+        animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.42, 0, 0.58, 1)
+        animation.beginTime = contentView.layer.convertTime(CACurrentMediaTime(), from: nil) + delay
+        animation.fillMode = .backwards
+        contentView.layer.add(animation, forKey: "arrival")
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        contentView.layer.removeAnimation(forKey: "arrival")
+    }
+
     /// An avatar or an image arrived.
     func redraw() {
         for view in segmentViews where !view.isHidden {

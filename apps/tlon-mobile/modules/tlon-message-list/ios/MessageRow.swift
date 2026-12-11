@@ -318,6 +318,9 @@ struct MessageRow: Decodable {
     let summary: Summary?
     let delivery: String?
     let feedback: Feedback?
+    /// Names the React content drawn between the row's divider and its
+    /// message (Scroller's itemsBeforePost), when it has some.
+    let before: String?
 
     /// NativeFeedback: the controls under a reply from the user's own bot.
     struct Feedback: Decodable {

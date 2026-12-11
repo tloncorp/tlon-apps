@@ -17,12 +17,12 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     let onMenuSelect = EventDispatcher()
     /// The message menu a held row opens.
     let menu = MessageListMenu()
-    /// Holds the React view drawn after the last row (PostList's
+    /// The React view drawn after the last row (PostList's
     /// listBottomComponent, such as a bot's thinking indicator).
-    private let footerContainer = UIView()
-    private weak var footerView: UIView?
-    private var footerHeight: CGFloat = 0
-    private var footerObservation: NSKeyValueObservation?
+    private let footerSlot = HostedSlot()
+    private var footerHeight: CGFloat { footerSlot.height }
+    /// The React content before rows' messages, by row key.
+    private var beforeSlots: [String: HostedSlot] = [:]
     let onLayoutReport = EventDispatcher()
 
     var theme = MessageListTheme() {
@@ -32,12 +32,15 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     var topInset: CGFloat = 0
     var bottomInset: CGFloat = 0
     var fontScale: CGFloat = 1
+    /// Rows that just arrived, faded in when they first appear, as
+    /// PostArrival fades a row that mounts before the posts change again.
+    var arrivals: [String: (delay: TimeInterval, duration: TimeInterval)] = [:]
     var initialAnchor: MessageListAnchor?
     /// When each highlighted row's highlight began, by key.
     private var highlightStarts: [String: CFTimeInterval] = [:]
 
     private let layout = MessageListLayout()
-    private let collectionView: UICollectionView
+    private let collectionView: MessageCollectionView
     private let measurer = MessageRowMeasurer()
     private let avatars = MessageAvatarStore()
     private let images = MessageImageStore()
@@ -74,7 +77,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     }
 
     required init(appContext: AppContext? = nil) {
-        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        collectionView = MessageCollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(appContext: appContext)
         collectionView.contentInsetAdjustmentBehavior = .never
         collectionView.alwaysBounceVertical = true
@@ -83,12 +86,12 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         collectionView.delegate = self
         // Taps go to a card's control when they land on one, else to the row.
         collectionView.allowsSelection = false
-        collectionView.addSubview(footerContainer)
+        collectionView.addSubview(footerSlot.container)
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         collectionView.addGestureRecognizer(tap)
         menu.install(on: collectionView, tap: tap)
         menu.rowAt = { [weak self] point in
-            guard let self, let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
+            guard let self, !isOnHostedContent(point), let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
                   let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell
             else { return nil }
             return (rows[indexPath.item].key, cell)
@@ -238,7 +241,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         let width = bounds.width
         var timings: [String: Double] = [:]
         measurer.windowSize = window?.bounds.size ?? UIScreen.main.bounds.size
-        if width != measuredWidth || layouts.count != rows.count || reason == "rows" || reason == "images" {
+        if width != measuredWidth || layouts.count != rows.count || reason == "rows" || reason == "images" || reason == "slots" {
             measuredWidth = width
             var mark = CACurrentMediaTime()
             indexByKey = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($1.key, $0) })
@@ -256,7 +259,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         applyInsets()
         layout.invalidateLayout()
         collectionView.layoutIfNeeded()
-        positionFooter()
+        positionSlots()
         timings["layoutMs"] = (CACurrentMediaTime() - layoutStart) * 1000
 
         var shift: CGFloat?
@@ -377,47 +380,88 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         return clamp(y)
     }
 
-    // MARK: - Footer
+    // MARK: - Hosted React content
 
-    // The footer arrives as this view's one React child. It is drawn after the
-    // last row, in the space the bottom inset keeps for it, so it scrolls with
-    // the rows and the end includes it.
+    // React content arrives as this view's children, told apart by testID:
+    // the footer, drawn after the last row in the space the bottom inset keeps
+    // for it, and the content before some rows' messages, in the space those
+    // rows keep. Both scroll with the rows.
     override func mountChildComponentView(_ childComponentView: UIView, index _: Int) {
-        footerView = childComponentView
-        footerContainer.addSubview(childComponentView)
-        footerObservation = childComponentView.observe(\.bounds, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.footerSizeChanged() }
+        let id = childComponentView.accessibilityIdentifier ?? ""
+        let slot: HostedSlot
+        if id.hasPrefix(Self.beforePrefix) {
+            slot = HostedSlot()
+            beforeSlots[String(id.dropFirst(Self.beforePrefix.count))] = slot
+            // Over the rows, whose cells are opaque.
+            slot.container.layer.zPosition = 1
+            collectionView.addSubview(slot.container)
+            collectionView.hostedContainers.append(slot.container)
+        } else {
+            slot = footerSlot
         }
-        footerSizeChanged()
+        slot.mount(childComponentView) { [weak self] in
+            self?.slotSizeChanged()
+        }
+        slotSizeChanged()
     }
 
     override func unmountChildComponentView(_ childComponentView: UIView, index _: Int) {
-        childComponentView.removeFromSuperview()
-        if footerView === childComponentView {
-            footerView = nil
-            footerObservation = nil
+        footerSlot.unmount(childComponentView)
+        for (key, slot) in beforeSlots where slot.view === childComponentView {
+            slot.unmount(childComponentView)
+            slot.container.removeFromSuperview()
+            collectionView.hostedContainers.removeAll { $0 === slot.container }
+            beforeSlots[key] = nil
         }
-        footerSizeChanged()
+        childComponentView.removeFromSuperview()
+        slotSizeChanged()
     }
 
-    private func footerSizeChanged() {
-        let height = footerView?.bounds.height ?? 0
-        guard height != footerHeight else {
-            positionFooter()
+    private static let beforePrefix = "NativeMessageListBefore:"
+
+    private func slotSizeChanged() {
+        var changed = false
+        let footer = footerSlot.view?.bounds.height ?? 0
+        if footer != footerHeight {
+            changed = true
+        }
+        for (key, slot) in beforeSlots {
+            if measurer.setBeforeHeight(slot.view?.bounds.height ?? 0, for: key) {
+                changed = true
+            }
+        }
+        guard changed else {
+            positionSlots()
             return
         }
-        update(reason: "footer") {
-            footerHeight = height
+        update(reason: "slots") {
+            footerSlot.height = footer
         }
     }
 
-    private func positionFooter() {
-        footerContainer.frame = CGRect(
+    private func positionSlots() {
+        let width = collectionView.bounds.width
+        footerSlot.container.frame = CGRect(
             x: 0,
             y: layout.collectionViewContentSize.height,
-            width: collectionView.bounds.width,
+            width: width,
             height: footerHeight
         )
+        for (key, slot) in beforeSlots {
+            guard let index = indexByKey[key], index < layouts.count, let y = layouts[index].beforeY else {
+                slot.container.isHidden = true
+                continue
+            }
+            let height = slot.view?.bounds.height ?? 0
+            slot.container.isHidden = false
+            slot.container.frame = CGRect(x: 0, y: layout.frame(at: index).minY + y, width: width, height: height)
+        }
+    }
+
+    /// Whether a point in the collection view is on hosted React content,
+    /// which handles its own touches.
+    func isOnHostedContent(_ point: CGPoint) -> Bool {
+        beforeSlots.values.contains { !$0.container.isHidden && $0.container.frame.contains(point) }
     }
 
     // MARK: - Keyboard
@@ -574,6 +618,9 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             placeholder: theme.secondaryBackground
         )
         showHighlight(in: cell, at: indexPath.item)
+        if let arrival = arrivals.removeValue(forKey: row.key) {
+            cell.fadeIn(delay: arrival.delay, duration: arrival.duration)
+        }
         let key = row.key
         cell.onAccessibilityMenu = { [weak self, weak cell] in
             guard let self, let cell else { return }
@@ -607,7 +654,9 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         let point = recognizer.location(in: collectionView)
-        guard let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count else { return }
+        guard !isOnHostedContent(point),
+              let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count
+        else { return }
         let key = rows[indexPath.item].key
         if let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell,
            let target = cell.tapTarget(at: collectionView.convert(point, to: cell))
@@ -625,5 +674,43 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             }
         }
         onPressRow(["key": key])
+    }
+}
+
+/// Where a hosted React view sits inside the collection view, and its height.
+private final class HostedSlot {
+    let container = UIView()
+    private(set) weak var view: UIView?
+    var height: CGFloat = 0
+    private var observation: NSKeyValueObservation?
+
+    func mount(_ view: UIView, onResize: @escaping () -> Void) {
+        self.view = view
+        container.addSubview(view)
+        observation = view.observe(\.bounds, options: [.new]) { _, _ in
+            DispatchQueue.main.async(execute: onResize)
+        }
+    }
+
+    func unmount(_ view: UIView) {
+        guard self.view === view else { return }
+        self.view = nil
+        observation = nil
+    }
+}
+
+/// Hosted React content is drawn over the cells, and touches find it first
+/// even where a cell was added after it.
+private final class MessageCollectionView: UICollectionView {
+    var hostedContainers: [UIView] = []
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        for container in hostedContainers where !container.isHidden {
+            let local = convert(point, to: container)
+            if let hit = container.hitTest(local, with: event) {
+                return hit
+            }
+        }
+        return super.hitTest(point, with: event)
     }
 }

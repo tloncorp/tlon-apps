@@ -95,6 +95,8 @@ struct MessageRowLayout {
     let root: RowNode
     /// The message's own box, below any divider: what a highlight fills.
     var messageFrame: CGRect?
+    /// Where the React content before the message goes, in the row.
+    var beforeY: CGFloat?
 }
 
 /// One thing to draw, at its rounded frame in the row's coordinates.
@@ -151,6 +153,18 @@ final class MessageRowMeasurer {
 
     /// Rows laid out with a guessed image size, by image source.
     private var rowsAwaitingImage: [String: Set<String>] = [:]
+    /// The heights of the React content before rows' messages, by row key.
+    private var beforeHeights: [String: CGFloat] = [:]
+
+    /// Lays out again a row whose React content before its message resized;
+    /// false when its height is unchanged.
+    func setBeforeHeight(_ height: CGFloat, for key: String) -> Bool {
+        guard beforeHeights[key] != height else { return false }
+        beforeHeights[key] = height
+        cache.removeValue(forKey: key)
+        return true
+    }
+
     /// Rows showing an image, by source: laid out again if it fails to load.
     private var rowsWithImage: [String: Set<String>] = [:]
     private var measuringKey = ""
@@ -217,6 +231,12 @@ final class MessageRowMeasurer {
             stack(divider(label, isUnread: row.unreadDivider != nil, width: width, style: style))
             stack(RowNode(width: width, height: space.m))
         }
+        // ScrollerItem draws the content before a post after its divider.
+        var beforeY: CGFloat?
+        if row.before != nil {
+            beforeY = y
+            stack(RowNode(width: width, height: beforeHeights[row.key] ?? 0))
+        }
         var messageFrame: CGRect?
         if let notice = row.notice {
             stack(self.notice(notice, width: width, style: style))
@@ -227,7 +247,7 @@ final class MessageRowMeasurer {
         }
 
         let root = RowNode(x: space.m, width: width, height: y, children: children)
-        return MessageRowLayout(height: y, root: root, messageFrame: messageFrame)
+        return MessageRowLayout(height: y, root: root, messageFrame: messageFrame, beforeY: beforeY)
     }
 
     /// ChannelDivider: a centred pill in a row with $l above and below.

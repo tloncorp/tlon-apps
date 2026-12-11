@@ -48,6 +48,13 @@ public class TlonMessageListModule: Module {
                 view.fontScale = CGFloat(scale)
             }
 
+            Prop("arrivals") { (view, arrivals: [MessageListArrivalRecord]) in
+                view.arrivals = Dictionary(
+                    arrivals.map { ($0.key, (delay: $0.delay / 1000, duration: $0.duration / 1000)) },
+                    uniquingKeysWith: { first, _ in first }
+                )
+            }
+
             Prop("highlightKeys") { (view, keys: [String]) in
                 view.setHighlightKeys(keys)
             }
@@ -107,6 +114,13 @@ struct MessageListThemeRecord: Record {
     @Field var negativeActionText: UIColor? = nil
     @Field var activeBorder: UIColor? = nil
     @Field var positiveBorder: UIColor? = nil
+}
+
+/// A row's fade-in when it arrives, in milliseconds.
+struct MessageListArrivalRecord: Record {
+    @Field var key: String = ""
+    @Field var delay: Double = 0
+    @Field var duration: Double = 0
 }
 
 struct MessageListAnchorRecord: Record {
