@@ -431,6 +431,21 @@ describe('floating conversation composer', () => {
   });
 });
 
+it('positions the Android end before revealing it and expands its buffer on drag', async () => {
+  state.platform = 'android';
+  mount();
+  const hidden = { opacity: 0 };
+  expect(state.listProps.drawDistance).toBe(50);
+  act(() => (state.listProps.onLoad as () => void)());
+  expect(state.listProps.style).toContainEqual(hidden);
+  expect(state.nativeScrolls).toHaveLength(0);
+  await act(async () => tick());
+  expect(state.nativeScrolls).toHaveLength(1);
+  expect(state.listProps.style).not.toContainEqual(hidden);
+  act(() => (state.listProps.onScrollBeginDrag as () => void)());
+  expect(state.listProps.drawDistance).toBe(750);
+});
+
 it('honors a history scroll delivered from the worklet after the drag ends', async () => {
   state.docked = true;
   mount();

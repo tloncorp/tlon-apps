@@ -63,11 +63,12 @@ import {
 
 const ANCHOR_RESOLUTION_TIMEOUT_MS = 2_000;
 const ESTIMATED_ITEM_SIZE = 120;
+// Match LegendList's visible-first buffer so opening at the newest Android
+// post does not mount a second batch of offscreen rows before showing it.
+const ANDROID_OPEN_DRAW_DISTANCE = 50;
 // How far ahead rows are rendered once the reader has scrolled the list. A
-// fast fling outruns LegendList's default 250 pt and shows blank space. Until
-// the first drag the list keeps the default: rendering more while a chat opens
-// slows the open and moves the post it lands on. Switching once, as the first
-// drag starts, avoids re-rendering the list mid-fling.
+// fast fling outruns LegendList's default 250 pt and shows blank space.
+// Switching as the first drag starts avoids rendering that buffer on open.
 const SCROLLED_DRAW_DISTANCE = 750;
 const MAX_ANCHOR_SETTLE_ATTEMPTS = 2;
 const ANCHOR_SETTLE_TOLERANCE = 2;
@@ -707,19 +708,26 @@ function useInitialConversationScroll({
   ]);
 
   // LegendList has no settled-layout callback: onLoad fires before its
-  // next-frame buffer expansion, so wait through two layout opportunities
+  // next-frame buffer expansion. Wait for that expansion on lists that use it
   // before applying the exact target from measured row sizes.
   const scheduleInitialScroll = React.useCallback(() => {
     if (initialScrollFrameRef.current !== undefined) {
       cancelAnimationFrame(initialScrollFrameRef.current);
     }
     initialScrollFrameRef.current = requestAnimationFrame(() => {
+      // Android end opens retain the visible-first buffer until a drag. With
+      // no next-frame expansion, apply the measured end after the first frame.
+      if (Platform.OS === 'android' && anchorPosition === 'end') {
+        initialScrollFrameRef.current = undefined;
+        completeInitialScroll();
+        return;
+      }
       initialScrollFrameRef.current = requestAnimationFrame(() => {
         initialScrollFrameRef.current = undefined;
         completeInitialScroll();
       });
     });
-  }, [completeInitialScroll]);
+  }, [anchorPosition, completeInitialScroll]);
 
   React.useLayoutEffect(() => {
     attemptIsActiveRef.current = true;
@@ -1544,6 +1552,10 @@ const ConversationPostListAttempt = React.forwardRef<
       [markUserScrolled, runNotedScroll, scrollToConversationEnd]
     );
 
+    const openingDrawDistance =
+      Platform.OS === 'android' && anchorTarget.anchorPosition === 'end'
+        ? ANDROID_OPEN_DRAW_DISTANCE
+        : undefined;
     const list = (
       <ConversationList<PostWithNeighbors>
         ref={listRef}
@@ -1560,7 +1572,9 @@ const ConversationPostListAttempt = React.forwardRef<
         getItemType={getPostRowType}
         estimatedItemSize={ESTIMATED_ITEM_SIZE}
         drawDistance={
-          anchorToEnd && hasUserScrolled ? SCROLLED_DRAW_DISTANCE : undefined
+          anchorToEnd && hasUserScrolled
+            ? SCROLLED_DRAW_DISTANCE
+            : openingDrawDistance
         }
         // Chat rows are stateful and highly variable-height; recycling them can
         // briefly reuse stale row state and measurements for another post.
