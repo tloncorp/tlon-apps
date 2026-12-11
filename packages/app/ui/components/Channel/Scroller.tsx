@@ -1,4 +1,5 @@
 import {
+  ChannelAction,
   PostCollectionLayoutType,
   configurationFromChannel,
   createDevLogger,
@@ -44,6 +45,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, getTokens, styled, useStyle, useTheme } from 'tamagui';
 
 import { useLivePost } from '../../../hooks/useLivePost';
+import { useFeatureFlag } from '../../../lib/featureFlags';
+import { useCanWrite } from '../../utils/channelUtils';
 import { useCurrentUserId } from '../../contexts/appDataContext';
 import type {
   A2UIActionCompletion,
@@ -61,6 +64,7 @@ import { ConversationScrollToBottomButton } from '../conversationScrollChrome';
 import { ChannelDivider } from './ChannelDivider';
 import { getHeldBackPost, getPostRowPlacement } from './postRowPlacement';
 import {
+  useConversationBottomInset,
   useConversationComposerLayout,
   useConversationKeyboardLiftStyle,
 } from './ConversationLayout';
@@ -80,6 +84,10 @@ import {
   useScrollDiagnosticsScope,
 } from './PostList/useScrollDiagnosticsScope';
 import { isVisibleChannelPost } from './postVisibility';
+import {
+  NativePostList,
+  isNativeMessageListAvailable,
+} from './NativeMessageList';
 import type { ScrollAnchor } from './scrollerTypes';
 
 const logger = createDevLogger('scroller', false);
@@ -334,6 +342,29 @@ const Scroller = forwardRef(
       () =>
         getA2UIActionCompletions(shownPosts ?? [], currentUserId, !anchorToEnd),
       [anchorToEnd, currentUserId, shownPosts]
+    );
+
+    // Chats, DMs and threads can be drawn by the native message list instead.
+    const [nativeMessageListEnabled] = useFeatureFlag('nativeMessageList');
+    const usesNativeList =
+      nativeMessageListEnabled &&
+      isNativeMessageListAvailable &&
+      collectionLayoutType === 'compact-list-bottom-to-top';
+    const canWrite = useCanWrite(channel, currentUserId);
+    const nativeKeyboardOpenedOffset = useConversationBottomInset();
+    const nativePostActionIds = useMemo(
+      () => ChannelAction.channelActionIdsFor({ channel, canWrite }),
+      [canWrite, channel]
+    );
+    const nativeActionCompletions = useMemo(
+      () =>
+        new Map(
+          (shownPosts ?? []).map((post, index) => [
+            post.id,
+            a2uiActionCompletions[index],
+          ])
+        ),
+      [a2uiActionCompletions, shownPosts]
     );
 
     const style = useMemo(() => {
@@ -747,7 +778,44 @@ const Scroller = forwardRef(
         {channel.type === 'chat' && !!visiblePosts?.length && (
           <RememberGroupAgent channel={channel} />
         )}
-        {postsWithNeighbors != null && (
+        {usesNativeList && visiblePosts != null && (
+          <NativePostList
+            ref={listRef}
+            posts={visiblePosts}
+            anchor={anchor}
+            hasOlderPosts={hasOlderPosts}
+            firstUnreadId={firstUnreadId}
+            unreadCount={unreadCount}
+            showDividers={showDividers}
+            showReplies={showReplies}
+            contentInsets={contentInsets}
+            keyboardOpenedOffset={nativeKeyboardOpenedOffset}
+            postActionIds={nativePostActionIds}
+            canWrite={canWrite}
+            a2uiActionCompletions={nativeActionCompletions}
+            renderEmptyComponent={renderEmptyComponent}
+            onStartReached={handleStartReached}
+            onEndReached={handleEndReached}
+            onInitialScrollPending={onInitialScrollPending}
+            onInitialScrollCompleted={onInitialScrollCompleted}
+            onScrolledToBottom={onScrolledToBottom}
+            onScrolledAwayFromBottom={onScrolledAwayFromBottom}
+            onPressImage={onPressImage}
+            onPressReplies={onPressReplies}
+            onPressRetry={onPressRetry}
+            onPressBotRun={handlePressBotRun}
+            onPressEdit={(livePost) => {
+              setEditingPost?.(livePost);
+              setActiveMessage(null);
+            }}
+            onViewReactions={setViewReactionsPost}
+            onShowEmojiPicker={(livePost) => {
+              setActiveMessage(livePost);
+              setEmojiPickerOpen(true);
+            }}
+          />
+        )}
+        {!usesNativeList && postsWithNeighbors != null && (
           <PostList
             anchor={anchor}
             channel={channel}

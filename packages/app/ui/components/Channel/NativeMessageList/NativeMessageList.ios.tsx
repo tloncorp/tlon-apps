@@ -102,6 +102,7 @@ type NativeProps = {
   theme: NativeTheme;
   topInset: number;
   bottomInset: number;
+  keyboardOpenedOffset?: number;
   initialAnchor: NativeMessageListProps['initialAnchor'];
   onStartReached?: () => void;
   onEndReached?: () => void;
@@ -148,6 +149,7 @@ export const NativeMessageList = forwardRef<
     initialAnchor = null,
     topInset = 0,
     bottomInset = 0,
+    keyboardOpenedOffset,
     onStartReached,
     onEndReached,
     onVisibleRowsChange,
@@ -213,6 +215,7 @@ export const NativeMessageList = forwardRef<
       theme={theme}
       topInset={topInset}
       bottomInset={bottomInset}
+      keyboardOpenedOffset={keyboardOpenedOffset}
       initialAnchor={initialAnchor}
       onStartReached={onStartReached}
       onEndReached={onEndReached}

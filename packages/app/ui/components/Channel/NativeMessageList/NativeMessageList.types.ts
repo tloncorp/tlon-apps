@@ -43,6 +43,11 @@ export type NativeMessageListProps = {
   topInset?: number;
   /** Space the composer covers above the safe area or the keyboard. */
   bottomInset?: number;
+  /**
+   * What the composer keeps below itself with the keyboard up (its sticky
+   * view's opened offset), so the list rises as far as the composer does.
+   */
+  keyboardOpenedOffset?: number;
   onStartReached?: () => void;
   onEndReached?: () => void;
   onVisibleRowsChange?: (rows: NativeMessageListVisibleRows) => void;

@@ -53,6 +53,7 @@ import {
   useMcpProviders,
 } from '../../PostContent/McpConnectControl';
 import { useA2UICard } from '../../PostContent/useA2UICard';
+import type { A2UIActionCompletion } from '../../../contexts/componentsKits';
 import {
   SmallChoiceSheet,
   type SmallChoiceProps,
@@ -400,7 +401,11 @@ type SmallChoiceView = {
  * `pressCard`. Posts with cards draw without them until their controller
  * reports, as a chat message does before its group loads.
  */
-export function useNativeCards(posts: db.Post[]): {
+export function useNativeCards(
+  posts: db.Post[],
+  /** What each post's actions were answered with, as Scroller gives them. */
+  completions?: ReadonlyMap<string, A2UIActionCompletion>
+): {
   lookupCards: NativeCardLookup;
   controllers: ReactElement[];
   pressCard: (press: NativeCardPress) => void;
@@ -495,11 +500,12 @@ export function useNativeCards(posts: db.Post[]): {
         <PostCardsController
           key={post.id}
           post={post}
+          a2uiActionCompletion={completions?.get(post.id)}
           onResult={report}
           register={register}
         />
       )),
-    [cardPosts, register, report]
+    [cardPosts, completions, register, report]
   );
 
   return { lookupCards, controllers, pressCard };
@@ -512,10 +518,12 @@ function mayHaveCards(post: db.Post) {
 
 const PostCardsController = memo(function PostCardsController({
   post,
+  a2uiActionCompletion,
   onResult,
   register,
 }: {
   post: db.Post;
+  a2uiActionCompletion?: A2UIActionCompletion;
   onResult: (postId: string, result: NativeCardPost) => void;
   register: (
     postId: string,
@@ -529,7 +537,7 @@ const PostCardsController = memo(function PostCardsController({
     canUseAgentProviderControls,
     hasRenderableA2UIContent,
     contentContext,
-  } = useA2UIPostContext({ post, postContent });
+  } = useA2UIPostContext({ post, postContent, a2uiActionCompletion });
   const blobContent = useMemo(
     () => convertContent(undefined, post.blob ?? undefined),
     [post.blob]

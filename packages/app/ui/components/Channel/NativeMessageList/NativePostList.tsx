@@ -1,0 +1,342 @@
+import type { ChannelAction } from '@tloncorp/shared';
+import type * as db from '@tloncorp/shared/db';
+import * as store from '@tloncorp/shared/store';
+import {
+  type ReactElement,
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useThemeName } from 'tamagui';
+
+import {
+  useCalm,
+  useContactIndex,
+  useCurrentUserId,
+} from '../../../contexts/appDataContext';
+import type { A2UIActionCompletion } from '../../../contexts/componentsKits';
+import { useOpenVideoViewer } from '../../VideoPreview';
+import { resolveContactNameProps } from '../../contactNameResolver';
+import type { PostListMethods } from '../PostList/shared';
+import type { ConversationContentInsets } from '../../conversationInsets';
+import type { ScrollAnchor } from '../scrollerTypes';
+import { NativeMessageList } from './NativeMessageList';
+import type {
+  NativeMessageListHandle,
+  NativeMessageListLayoutReport,
+  NativeMessageListVisibleRows,
+} from './NativeMessageList.types';
+import {
+  buildNativeAvatar,
+  buildNativeMessageRows,
+  createNativeMessageRowCache,
+  nativeRowContactIds,
+} from './messageRows';
+import { useNativeCards } from './nativeCards';
+import { useNativeFeedback } from './nativeFeedback';
+import { useNativeReferences } from './nativeReferences';
+import { useNativeRowMenu } from './nativeRowMenu';
+import { useNativeRowPresses } from './nativeRowPresses';
+
+export type NativePostListProps = {
+  /** The channel's visible posts, oldest first; the list holds one back. */
+  posts: db.Post[];
+  anchor: ScrollAnchor | null | undefined;
+  hasOlderPosts?: boolean;
+  firstUnreadId?: string | null;
+  unreadCount?: number | null;
+  showDividers?: boolean;
+  showReplies?: boolean;
+  contentInsets: ConversationContentInsets;
+  /** The composer's opened keyboard offset (useConversationBottomInset). */
+  keyboardOpenedOffset?: number;
+  postActionIds: ChannelAction.Id[];
+  canWrite: boolean;
+  a2uiActionCompletions?: ReadonlyMap<string, A2UIActionCompletion>;
+  renderEmptyComponent?: () => ReactElement;
+  onStartReached?: () => void;
+  onEndReached?: () => void;
+  onInitialScrollPending?: () => void;
+  onInitialScrollCompleted?: () => void;
+  onScrolledToBottom?: () => void;
+  onScrolledAwayFromBottom?: () => void;
+  onPressImage?: (post: db.Post, imageUri?: string) => void;
+  onPressReplies?: (post: db.Post) => void;
+  onPressRetry?: (post: db.Post) => Promise<void>;
+  onPressBotRun?: (post: db.Post) => void;
+  onPressEdit?: (post: db.Post) => void;
+  onViewReactions?: (post: db.Post) => void;
+  onShowEmojiPicker?: (post: db.Post) => void;
+};
+
+/**
+ * A conversation drawn by the native message list, in PostList's place: the
+ * same posts, anchor and callbacks Scroller gives PostList, with rows built
+ * natively and every press, menu and card answered as ChatMessage answers it.
+ */
+export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
+  function NativePostList(
+    {
+      posts,
+      anchor,
+      hasOlderPosts,
+      firstUnreadId,
+      unreadCount,
+      showDividers = true,
+      showReplies = true,
+      contentInsets,
+      keyboardOpenedOffset,
+      postActionIds,
+      canWrite,
+      a2uiActionCompletions,
+      renderEmptyComponent,
+      onStartReached,
+      onEndReached,
+      onInitialScrollPending,
+      onInitialScrollCompleted,
+      onScrolledToBottom,
+      onScrolledAwayFromBottom,
+      onPressImage,
+      onPressReplies,
+      onPressRetry,
+      onPressBotRun,
+      onPressEdit,
+      onViewReactions,
+      onShowEmojiPicker,
+    },
+    ref
+  ) {
+    const listRef = useRef<NativeMessageListHandle>(null);
+    const currentUserId = useCurrentUserId();
+    const contactIndex = useContactIndex();
+    const calm = useCalm();
+    const themeName = useThemeName();
+    const { data: blockedContacts } = store.useBlockedContacts();
+
+    const resolveName = useCallback(
+      (contactId: string, contact?: db.Contact | null) =>
+        resolveContactNameProps({
+          contact: contact ?? contactIndex?.[contactId],
+          contactId,
+          calmDisableNicknames: calm.disableNicknames,
+        }).children,
+      [calm.disableNicknames, contactIndex]
+    );
+    const blockedIds = useMemo(
+      () => new Set((blockedContacts ?? []).map((contact) => contact.id)),
+      [blockedContacts]
+    );
+    const isAuthorBlocked = useCallback(
+      (authorId: string) => blockedIds.has(authorId),
+      [blockedIds]
+    );
+    const [revealed, setRevealed] = useState<ReadonlySet<string>>(
+      () => new Set()
+    );
+    const isRevealed = useCallback(
+      (postId: string) => revealed.has(postId),
+      [revealed]
+    );
+
+    const { lookupReference, resolvers, pressReference } =
+      useNativeReferences();
+    const {
+      lookupCards,
+      controllers: cardControllers,
+      pressCard,
+    } = useNativeCards(posts, a2uiActionCompletions);
+    const {
+      lookupFeedback,
+      controllers: feedbackControllers,
+      pressFeedback,
+    } = useNativeFeedback(posts, currentUserId, onPressBotRun);
+    const {
+      requestMenu,
+      selectMenu,
+      controller: menuController,
+    } = useNativeRowMenu({
+      posts,
+      listRef,
+      postActionIds,
+      canReact: canWrite,
+      onReply: onPressReplies,
+      onEdit: onPressEdit,
+      onViewReactions,
+      onViewBotRun: onPressBotRun,
+      onShowEmojiPicker,
+    });
+    const openVideoViewer = useOpenVideoViewer();
+    const pressControl = useNativeRowPresses({
+      posts,
+      currentUserId,
+      canReact: canWrite,
+      onPressImage,
+      onPressVideo: (_post, src) => openVideoViewer({ src }),
+      onPressReplies,
+      onPressRetry,
+      onReveal: (postId) =>
+        setRevealed((previous) => new Set(previous).add(postId)),
+      pressReference,
+      pressFeedback,
+    });
+
+    const [cache] = useState(createNativeMessageRowCache);
+    const rows = useMemo(
+      () =>
+        buildNativeMessageRows(posts, {
+          firstUnreadId,
+          unreadCount,
+          anchorPostId: anchor?.postId,
+          hasOlderPosts,
+          showDividers,
+          showReplies,
+          resolveName,
+          currentUserId,
+          isAuthorBlocked,
+          isRevealed,
+          lookupReference,
+          lookupCards,
+          lookupFeedback,
+          cache,
+        }),
+      [
+        anchor?.postId,
+        cache,
+        currentUserId,
+        firstUnreadId,
+        hasOlderPosts,
+        isAuthorBlocked,
+        isRevealed,
+        lookupCards,
+        lookupFeedback,
+        lookupReference,
+        posts,
+        resolveName,
+        showDividers,
+        showReplies,
+        unreadCount,
+      ]
+    );
+    const avatars = useMemo(
+      () =>
+        Object.fromEntries(
+          [...nativeRowContactIds(rows)].map((id) => [
+            id,
+            buildNativeAvatar(id, contactIndex?.[id], {
+              themeName,
+              disableAvatars: calm.disableAvatars,
+            }),
+          ])
+        ),
+      [calm.disableAvatars, contactIndex, rows, themeName]
+    );
+
+    // A selected post opens centred, an unread one at the top; with no
+    // anchor the list opens at the end.
+    const anchorKey = anchor?.postId ?? null;
+    const anchorType = anchor?.type;
+    const initialAnchor = useMemo(
+      () =>
+        anchorKey
+          ? {
+              key: anchorKey,
+              position:
+                anchorType === 'selected'
+                  ? ('center' as const)
+                  : ('top' as const),
+            }
+          : null,
+      [anchorKey, anchorType]
+    );
+
+    // Scroller shows the posts once the list has placed them on its anchor:
+    // pending for each new anchor, complete at its first placed layout.
+    const placedAnchor = useRef<string | null | undefined>(undefined);
+    const pendingAnchor = useRef<string | null | undefined>(undefined);
+    useEffect(() => {
+      if (pendingAnchor.current === anchorKey) return;
+      pendingAnchor.current = anchorKey;
+      placedAnchor.current = undefined;
+      onInitialScrollPending?.();
+    });
+    const handleLayoutReport = useCallback(
+      (report: NativeMessageListLayoutReport) => {
+        if (report.placed && placedAnchor.current !== anchorKey) {
+          placedAnchor.current = anchorKey;
+          onInitialScrollCompleted?.();
+        }
+      },
+      [anchorKey, onInitialScrollCompleted]
+    );
+    const atEnd = useRef<boolean | null>(null);
+    const handleVisibleRows = useCallback(
+      (visible: NativeMessageListVisibleRows) => {
+        if (atEnd.current === visible.isAtEnd) return;
+        atEnd.current = visible.isAtEnd;
+        if (visible.isAtEnd) {
+          onScrolledToBottom?.();
+        } else {
+          onScrolledAwayFromBottom?.();
+        }
+      },
+      [onScrolledAwayFromBottom, onScrolledToBottom]
+    );
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        scrollToStart: ({ animated }) => {
+          const first = rows[0];
+          if (first) {
+            void listRef.current?.scrollToKey(first.key, 'top', !!animated);
+          }
+        },
+        scrollToEnd: ({ animated }) => {
+          void listRef.current?.scrollToEnd(!!animated);
+        },
+        scrollToPost: ({ postId, animated, viewPosition }) => {
+          void listRef.current?.scrollToKey(
+            postId,
+            viewPosition === 0.5 ? 'center' : 'top',
+            !!animated
+          );
+        },
+      }),
+      [rows]
+    );
+
+    if (posts.length === 0 && renderEmptyComponent) {
+      return renderEmptyComponent();
+    }
+
+    return (
+      <>
+        {resolvers}
+        {cardControllers}
+        {feedbackControllers}
+        {menuController}
+        <NativeMessageList
+          ref={listRef}
+          rows={rows}
+          avatars={avatars}
+          initialAnchor={initialAnchor}
+          topInset={contentInsets.top}
+          bottomInset={contentInsets.bottom}
+          keyboardOpenedOffset={keyboardOpenedOffset}
+          onStartReached={onStartReached}
+          onEndReached={onEndReached}
+          onVisibleRowsChange={handleVisibleRows}
+          onLayoutReport={handleLayoutReport}
+          onPressCard={pressCard}
+          onPressControl={pressControl}
+          onLongPressRow={requestMenu}
+          onMenuSelect={selectMenu}
+        />
+      </>
+    );
+  }
+);

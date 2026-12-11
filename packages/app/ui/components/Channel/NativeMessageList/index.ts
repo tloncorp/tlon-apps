@@ -6,3 +6,4 @@ export * from './nativeCards';
 export * from './nativeFeedback';
 export * from './nativeRowPresses';
 export * from './nativeRowMenu';
+export * from './NativePostList';
