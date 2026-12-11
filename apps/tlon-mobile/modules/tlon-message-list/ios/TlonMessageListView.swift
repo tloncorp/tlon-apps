@@ -13,6 +13,10 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     let onPressRow = EventDispatcher()
     let onPressCard = EventDispatcher()
     let onPressControl = EventDispatcher()
+    let onLongPressRow = EventDispatcher()
+    let onMenuSelect = EventDispatcher()
+    /// The message menu a held row opens.
+    let menu = MessageListMenu()
     let onLayoutReport = EventDispatcher()
 
     var theme = MessageListTheme() {
@@ -66,7 +70,23 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         collectionView.delegate = self
         // Taps go to a card's control when they land on one, else to the row.
         collectionView.allowsSelection = false
-        collectionView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleTap(_:))))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+        collectionView.addGestureRecognizer(tap)
+        menu.install(on: collectionView, tap: tap)
+        menu.rowAt = { [weak self] point in
+            guard let self, let indexPath = collectionView.indexPathForItem(at: point), indexPath.item < rows.count,
+                  let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell
+            else { return nil }
+            return (rows[indexPath.item].key, cell)
+        }
+        menu.request = { [weak self] key, kind in
+            self?.onLongPressRow(["key": key, "kind": kind])
+        }
+        menu.onSelect = { [weak self] key, selection in
+            var payload: [String: String] = selection
+            payload["key"] = key
+            self?.onMenuSelect(payload)
+        }
         collectionView.register(MessageListCell.self, forCellWithReuseIdentifier: MessageListCell.reuseIdentifier)
         measurer.images = images
         images.onLoad = { [weak self] src, sizeWasUnknown in

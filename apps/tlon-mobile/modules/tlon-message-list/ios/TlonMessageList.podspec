@@ -12,6 +12,8 @@ Pod::Spec.new do |s|
   s.static_framework = true
 
   s.dependency 'ExpoModulesCore'
+  # Rows open the same message menu as React messages.
+  s.dependency 'TlonMessageContextMenu'
 
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',

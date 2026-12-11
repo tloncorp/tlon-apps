@@ -12,6 +12,8 @@ public class TlonMessageListModule: Module {
                 "onPressRow",
                 "onPressCard",
                 "onPressControl",
+                "onLongPressRow",
+                "onMenuSelect",
                 "onLayoutReport"
             )
 
@@ -53,6 +55,12 @@ public class TlonMessageListModule: Module {
             OnViewDidUpdateProps { (view: TlonMessageListView) in
                 view.commitProps()
             }
+
+            // The held row's menu, built in JS; false when the row was let go.
+            AsyncFunction("presentMenu") {
+                (view: TlonMessageListView, key: String, menu: MessageListMenuRecord) -> Bool in
+                view.menu.present(key: key, menu: menu)
+            }.runOnQueue(.main)
 
             AsyncFunction("scrollToEnd") { (view: TlonMessageListView, animated: Bool) in
                 view.scrollToEnd(animated: animated)
