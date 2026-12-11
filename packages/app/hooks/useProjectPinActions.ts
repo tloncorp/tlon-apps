@@ -9,7 +9,7 @@ import { useCurrentUserId } from './useCurrentUser';
 import { useProjectMainChat } from './useProjectWorkspace';
 
 interface ProjectPinAction {
-  id: 'pin' | 'unpin' | 'moveToFront' | 'setMainChat';
+  id: 'pin' | 'unpin' | 'removeFromBar' | 'moveToFront' | 'setMainChat';
   title: string;
   icon: IconType;
   action: () => void;
@@ -22,9 +22,12 @@ interface ProjectPinAction {
 export function useProjectPinActions({
   channel,
   group,
+  barChannelIds,
 }: {
   channel: db.Channel;
   group: db.Group | null | undefined;
+  /** The main chat's bar, when the channel is held there. */
+  barChannelIds?: readonly string[];
 }): ProjectPinAction[] {
   const showToast = useToast();
   const currentUserId = useCurrentUserId();
@@ -76,7 +79,23 @@ export function useProjectPinActions({
         ]
       : [];
     if (pinIndex < 0) {
+      // A channel the app put on the bar is taken off by pinning the rest of
+      // what the bar shows. The last one stays: with no pins at all, the app
+      // would pick it again.
+      const others = barChannelIds?.filter((id) => id !== channelId) ?? [];
+      const removeFromBar: ProjectPinAction[] =
+        barChannelIds?.includes(channelId) && others.length > 0
+          ? [
+              {
+                id: 'removeFromBar',
+                title: 'Remove from main chat',
+                icon: 'Close',
+                action: () => run(store.setProjectPins(groupId, others)),
+              },
+            ]
+          : [];
       return [
+        ...removeFromBar,
         {
           id: 'pin',
           title: 'Pin to main chat',
@@ -104,5 +123,5 @@ export function useProjectPinActions({
           unpin,
           ...setMain,
         ];
-  }, [canPin, channelId, groupId, isChat, pinIndex, run]);
+  }, [barChannelIds, canPin, channelId, groupId, isChat, pinIndex, run]);
 }

@@ -14,13 +14,16 @@ export function useProjectChannelMenu({
   channel,
   group,
   from,
+  barChannelIds,
 }: {
   channel: db.Channel;
   group: db.Group | null | undefined;
   from: 'panel' | 'pin';
+  /** The main chat's bar, for a channel held there. */
+  barChannelIds?: readonly string[];
 }): HoldMenuItem[] {
   const { onPressChatDetails } = useChatOptions();
-  const pinActions = useProjectPinActions({ channel, group });
+  const pinActions = useProjectPinActions({ channel, group, barChannelIds });
   // The side nav is where a phone lists a workspace's channels, so it is
   // where one is put on the tab bar.
   const tabBarToggle = useTabBarPinToggle(
@@ -30,6 +33,7 @@ export function useProjectChannelMenu({
   const channelId = channel.id;
   // A bucket has no unreads to clear.
   const canMarkRead = channelSupportsNotifications(channel);
+  const hasUnreads = (channel.unread?.count ?? 0) > 0;
   const groupId = group?.id;
 
   return useMemo(() => {
@@ -74,13 +78,14 @@ export function useProjectChannelMenu({
         ]
       : [];
     return from === 'pin'
-      ? [...pins, info]
+      ? [...pins, ...(canMarkRead && hasUnreads ? [markRead] : []), info]
       : [...pins, ...tabBar, ...(canMarkRead ? [markRead] : []), info];
   }, [
     canMarkRead,
     channelId,
     from,
     groupId,
+    hasUnreads,
     onPressChatDetails,
     pinActions,
     tabBarToggle,

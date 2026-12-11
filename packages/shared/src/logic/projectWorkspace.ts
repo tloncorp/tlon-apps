@@ -298,6 +298,17 @@ export function withProjectPinFirst(
     : config;
 }
 
+/** Pins exactly these channels, in this order. */
+export function withProjectPins(
+  config: WorkspaceConfig,
+  channelIds: readonly string[]
+): WorkspaceConfig {
+  return {
+    ...config,
+    pins: [...new Set(channelIds)].slice(0, MAX_PROJECT_PINS),
+  };
+}
+
 export class ProjectPinLimitError extends Error {
   constructor() {
     super(`A project can pin up to ${MAX_PROJECT_PINS} channels.`);

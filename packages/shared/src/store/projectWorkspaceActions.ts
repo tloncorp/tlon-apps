@@ -36,6 +36,18 @@ export async function unpinChannelFromProject(
   );
 }
 
+/** Replaces the workspace's pins with these channels, in this order. */
+export async function setProjectPins(
+  groupId: string,
+  channelIds: readonly string[]
+) {
+  await updateWorkspaceConfig(
+    groupId,
+    (config) => logic.withProjectPins(config, channelIds),
+    { shouldThrow: true }
+  );
+}
+
 export async function moveProjectPinToFront(
   groupId: string,
   channelId: string
