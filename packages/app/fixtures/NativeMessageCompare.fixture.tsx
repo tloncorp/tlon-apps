@@ -673,6 +673,8 @@ const screens: {
   servicesLoading?: true;
   /** The services offered, in place of the usual catalog. */
   catalog?: TlawnOAuthProvider[];
+  /** The message drawn highlighted, as one jumped to is. */
+  highlightId?: string;
 }[] = [
   {
     posts: [...specs.slice(0, 6), ...filler(10)].map(makePost),
@@ -713,6 +715,11 @@ const screens: {
     catalog: servicesBundledCatalog,
   },
   { posts: [...brokenImageSpecs, ...filler(5700)].map(makePost) },
+  // A message jumped to, drawn highlighted for its first three seconds.
+  {
+    posts: [...specs.slice(0, 6), ...filler(5900)].map(makePost),
+    highlightId: makePost(specs[2]).id,
+  },
 ];
 
 // What the references resolve to, for both renderers: develop's read React
@@ -858,7 +865,7 @@ function useTopInset() {
 
 function ReactRows({ screen }: { screen: number }) {
   const top = useTopInset();
-  const { posts, firstUnreadId, unreadCount } = screens[screen];
+  const { posts, firstUnreadId, unreadCount, highlightId } = screens[screen];
   return (
     <ScrollView
       flex={1}
@@ -893,6 +900,7 @@ function ReactRows({ screen }: { screen: number }) {
                 post={post}
                 showAuthor={placement.showAuthor}
                 showReplies
+                isHighlighted={post.id === highlightId}
               />
             </ContentReferenceLoaderProvider>
           </View>
@@ -904,7 +912,11 @@ function ReactRows({ screen }: { screen: number }) {
 
 function NativeRows({ screen }: { screen: number }) {
   const top = useTopInset();
-  const { posts, firstUnreadId, unreadCount } = screens[screen];
+  const { posts, firstUnreadId, unreadCount, highlightId } = screens[screen];
+  const highlightKeys = useMemo(
+    () => (highlightId ? [highlightId] : []),
+    [highlightId]
+  );
   // The fixture's people, and the authors the A2UI posts carry.
   const contactsById = useMemo(
     () =>
@@ -1036,6 +1048,7 @@ function NativeRows({ screen }: { screen: number }) {
           topInset={top}
           bottomInset={0}
           initialAnchor={{ key: posts[0].id, position: 'top' }}
+          highlightKeys={highlightKeys}
           onPressCard={pressCard}
           ref={listRef}
           onPressControl={pressControl}
