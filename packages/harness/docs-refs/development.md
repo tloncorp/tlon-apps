@@ -517,12 +517,29 @@ The first dispatched request is `initial`, including when a candidate was
 skipped before dispatch because it lacked credentials. A 402 appears as
 `credits` and a 429 as `rate-limit`. A request dispatched to a backup model appears
 on the `fallback` route. Retrying without rejected images keeps the original
-route label and records both attempts. Each `harness.model.attempt` and `harness.tool.execution`
-span includes its elapsed time. The tool failures panel counts error returns by
-tool name. Unknown tool names share the label `unknown`. A synchronous Hoon
-tool completes in one Gall event, so its measured duration is zero. Timing
-starts are transient across desk reloads. The trace omits unfinished operations
-whose start was lost, and newly dispatched requests can resume the same trace.
+route label and records both attempts. Each `harness.model.attempt` span and
+record includes its elapsed time and, when the provider reported usage, its
+`prompt_tokens` and `completion_tokens`. Each `harness.tool.execution` span and
+record includes its elapsed time, active `model`, allowlisted `subtool` (for
+`tlon` actions and `call_mcp_tool` `server/name` pairs), and on errors an
+allowlisted `error_kind` (plus schema key `arg` for missing or invalid
+arguments). Unknown tool and subtool names share the label `unknown`.
+`harness.run.settled` and the root `harness.turn` span also carry `surface`
+(`dm`, `group`, `thread`, `club`, `acp`, `internal`), `actor_role` (`owner`,
+`member`, `peer`, `subagent`, `system`), `is_subagent`, rolled-up
+`total_prompt_tokens`, `total_completion_tokens`, `model_attempts`,
+`tool_errors`, and `tool_recovery` (`none`, `self_recovered`, `abandoned`,
+`repeated_abandoned`, `terminal`). Compactions emit
+`harness.compaction.completed` with `reason`, `before_tokens`, `after_tokens`,
+`duration_ms`, and token usage. `%harness-tlon` emits
+`harness.approval.requested`, `harness.approval.resolved`,
+`harness.input.refused`, and `harness.adapter.rejected` (for refused Steward,
+schedule-feed, refusal-notice, and publication acks), and both `%harness` and
+`%harness-tlon` emit an hourly `harness.heartbeat` readiness record. A
+synchronous Hoon tool completes in one Gall event, so its measured duration is
+zero. Timing starts are transient across desk reloads. The trace omits
+unfinished operations whose start was lost, and newly dispatched requests can
+resume the same trace.
 
 A native message sent while a model request or tool call is pending joins
 the active trace. The operation keeps its original start time and parent.

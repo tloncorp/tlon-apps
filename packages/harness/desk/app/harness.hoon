@@ -91,6 +91,7 @@
       references=(map session-id:h [id=input-id:h body=@t])
       unseen=(map session-id:h input-id:h)
       trace-clocks=active:observe
+      heartbeat-wake=(unit @da)
   ==
 --
 %-  agent:dbug
@@ -209,10 +210,12 @@
   ::
   ++  on-init
     ^-  (quip card _this)
+    =/  beat=@da  (add now.bowl ~h1)
     :_  %=  this
           defaults  builtin-config:policy
           prompts  (my ~[[%'AGENTS.md' default-system:policy]])
           search-config  [%brave '']
+          heartbeat-wake  `beat
         ==
     :~  [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
         [%pass /eyre/connect %arvo %e %connect [~ /harness/runners] dap.bowl]
@@ -220,6 +223,7 @@
         :*  %pass  /peer-access/refresh  %agent  [our.bowl dap.bowl]  %poke  %harness-action-1
             !>(`action:h`[%peer-refresh ~])
         ==
+        [%pass /telemetry/heartbeat/(scot %da beat) %arvo %b %wait beat]
         acp-open-card:wire-codec
         acp-watch-card:wire-codec
     ==
@@ -245,6 +249,8 @@
     =.  hand-index  (reindex:hd hands)
     =.  browser-images  ~
     =.  trace-clocks  ~
+    =/  beat=@da  (add now.bowl ~h1)
+    =.  heartbeat-wake  `beat
     =.  references  ~
     =.  unseen  ~
     =.  wake.knowledge  ~
@@ -272,6 +278,7 @@
           [%pass /eyre/connect %arvo %e %connect [~ /harness-api] dap.bowl]
           [%pass /eyre/connect %arvo %e %connect [~ /harness/runners] dap.bowl]
           [%pass /eyre/connect %arvo %e %connect [~ /harness-project] dap.bowl]
+          [%pass /telemetry/heartbeat/(scot %da beat) %arvo %b %wait beat]
           acp-open-card:wire-codec
       ==
     =?  base  ?=(^ schedule-wake.new)
@@ -933,6 +940,24 @@
     ++  deadline
       ?+  wire  (on-arvo:def wire sign)
       ::  Bounded summary lifetime; request identity makes a late wake harmless.
+          [%telemetry %heartbeat @ ~]
+        ?.  ?=([%behn %wake *] sign)  (on-arvo:def wire sign)
+        =/  at=@da  (slav %da i.t.t.wire)
+        ?.  =(`at heartbeat-wake)  `this
+        =/  next=@da  (add now.bowl ~h1)
+        =/  active-schedules=@ud
+          (lent (skim ~(val by schedules) |=(j=schedule:cr =(%active state.j))))
+        =/  beat=card
+          %:  heartbeat:observe  bowl
+            :~  ['provider_configured' %b ?=(~ (missing:auth provider-keys defaults))]
+                ['active_schedules' (numb:enjs:format active-schedules)]
+                ['sessions' (numb:enjs:format ~(wyt by sessions))]
+                ['bindings' (numb:enjs:format ~(wyt by bindings.hands))]
+            ==
+          ==
+        :_  this(heartbeat-wake `next)
+        ~[beat [%pass /telemetry/heartbeat/(scot %da next) %arvo %b %wait next]]
+      ::
           [%compact-timeout @ @ @ ~]
         ?.  ?=([%behn %wake *] sign)  (on-arvo:def wire sign)
         =^  cards  state
@@ -5606,7 +5631,8 @@
   ?~  result  `state
   =.  references  (~(del by references) sid)
   =.  unseen  (~(del by unseen) sid)
-  =/  observed  (execution:observe bowl sid log.u.current u.result %hand scheduled trace-resolver)
+  =/  observed
+    (execution:observe bowl sid log.u.current u.result %hand scheduled trace-resolver is-owner)
   ::  A silent turn is finished with nothing to publish, and so is a failure
   ::  on a message the bot may leave unanswered. A scheduled run's failure
   ::  is published: retrying the schedule reads it.
@@ -6918,7 +6944,7 @@
   ^-  (list card)
   =/  run  (~(get by trace-clocks) sid)
   ?~  run  ~
-  (model-end:observe bowl sid u.run req outcome)
+  (model-end:observe bowl sid u.run req outcome ~)
 ++  try-fallback
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
   ^-  (unit [cards=(list card) =session:h])
@@ -8234,7 +8260,9 @@
   ^-  (quip card _state)
   =/  observed
     ?.  changed  ~
-    (native-root:observe bowl sid log:(need-session sid) trace-resolver (~(has by acp-prompts) sid))
+    %:  native-root:observe  bowl  sid  log:(need-session sid)
+      trace-resolver  (~(has by acp-prompts) sid)  is-owner
+    ==
   =^  child-result  state  (settle-sub sid)
   =^  peer-answers  state  (settle-asks sid)
   =^  acp-result  state  (settle-acp sid)
@@ -8269,7 +8297,8 @@
     =/  stop=@t  (acp-stop-reason:wire-codec log.u.found)
     =/  result=json  (pairs:enjs:format ~[['stopReason' %s stop]])
     (acp-result-card:wire-codec connection.u.prompt request-id.u.prompt result)
-  =/  observed  (execution:observe bowl sid log.u.found u.outcome %acp | trace-resolver)
+  =/  observed
+    (execution:observe bowl sid log.u.found u.outcome %acp | trace-resolver is-owner)
   [(weld (snoc updates finish) observed) state]
 ::
 ::
