@@ -14,6 +14,8 @@ final class RNText {
     let size: CGSize
 
     private let storage: NSTextStorage
+    /// The text as VoiceOver reads it.
+    var string: String { storage.string }
     private let layoutManager: NSLayoutManager
     private let container: NSTextContainer
 

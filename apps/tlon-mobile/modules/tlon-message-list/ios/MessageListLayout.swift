@@ -110,6 +110,21 @@ final class MessageListCell: UICollectionViewCell {
         highlightView.isUserInteractionEnabled = false
         highlightView.isHidden = true
         contentView.addSubview(highlightView)
+        // VoiceOver reads a row as one element: its text in drawing order,
+        // with the message menu as an action.
+        isAccessibilityElement = true
+    }
+
+    /// Opens the row's message menu, for VoiceOver's "Message actions".
+    var onAccessibilityMenu: (() -> Void)? {
+        didSet {
+            accessibilityCustomActions = onAccessibilityMenu == nil ? nil : [
+                UIAccessibilityCustomAction(name: "Message actions") { [weak self] _ in
+                    self?.onAccessibilityMenu?()
+                    return true
+                },
+            ]
+        }
     }
 
     @available(*, unavailable)
@@ -167,7 +182,13 @@ final class MessageListCell: UICollectionViewCell {
         var spinners: [RowDrawItem] = []
         var scrollers: [RowDrawItem] = []
         var scrolled: [[RowDrawItem]] = []
-        for item in layout.drawItems(offset: offset, scale: UIScreen.main.scale) {
+        let drawItems = layout.drawItems(offset: offset, scale: UIScreen.main.scale)
+        accessibilityLabel = drawItems.compactMap { item -> String? in
+            if let src = item.unlessLoaded, !images.hasFailed(src) { return nil }
+            if case let .text(text, _) = item.content { return text.string }
+            return nil
+        }.joined(separator: ", ")
+        for item in drawItems {
             if let index = item.scroller {
                 scrolled[index].append(item)
             } else if item.isScroller {

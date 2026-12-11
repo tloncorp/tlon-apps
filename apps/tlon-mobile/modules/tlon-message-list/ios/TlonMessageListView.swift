@@ -567,6 +567,11 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
             placeholder: theme.secondaryBackground
         )
         showHighlight(in: cell, at: indexPath.item)
+        let key = row.key
+        cell.onAccessibilityMenu = { [weak self, weak cell] in
+            guard let self, let cell else { return }
+            menu.requestMenu(key: key, cell: cell)
+        }
         return cell
     }
 

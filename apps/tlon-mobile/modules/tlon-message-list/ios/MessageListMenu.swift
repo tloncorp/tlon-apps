@@ -71,6 +71,13 @@ final class MessageListMenu: NSObject, UIGestureRecognizerDelegate {
         tap.require(toFail: longPress)
     }
 
+    /// Asks for a row's menu without a press, as VoiceOver's action does.
+    func requestMenu(key: String, cell: MessageListCell) {
+        guard presentation == nil else { return }
+        pending = (key, cell)
+        request?(key, "menu")
+    }
+
     /// Shows the menu JS sent for `key`, if that row is still held or waiting.
     func present(key: String, menu: MessageListMenuRecord) -> Bool {
         guard let pending, pending.key == key, let window = pending.cell.window, !menu.actions.isEmpty else {
