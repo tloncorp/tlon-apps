@@ -89,12 +89,16 @@ try {
   dm.originalConfig = await client.call('harness/session/config', { sessionId: dm.sid })
   await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url, model: 'fixture', headers: [], 'max-context': 100000, tools: [] } })
   assert.equal(await command(`/remember ${name} ${marker}-owner`, /Memory saved/), 1)
-  assert.equal(await command('/model owner-model', /Model set to: .*owner-model/), 0)
+  assert.equal(await command('/model owner-model', /Model set to: .*owner-model.*The model name was not checked: custom models cannot be listed here\./), 0)
   assert.equal(await model(), 'owner-model')
+  // On OpenAI a hand's /model would fetch OpenAI's own catalog, so the route
+  // is set directly; /model owner-model above covers the owner's command.
+  // It is set before the key is saved: configuring a session on a connected
+  // provider asks that provider for its context windows.
+  await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url: 'https://api.openai.com/v1/responses', model: 'owner-model', headers: [], 'max-context': 100000, tools: [] } })
   // A connected OpenAI key, so a refused switch below is the owner rule's.
   openaiKey = true
   await client.call('harness/credential/set', { provider: 'openai', key: 'fixture-not-a-real-key' })
-  assert.equal(await command('/model openai/owner-model', /Model set to: openai \/ owner-model/), 0)
   assert.equal(await route(), 'https://api.openai.com/v1/responses')
   assert.equal(await command('/models', /Connected providers:.*openai \(current\)/), 0)
   await client.call('harness/session/configure', { sessionId: dm.sid, config: { ...dm.originalConfig, key: '', url, model: 'owner-model', headers: [], 'max-context': 100000, tools: [] } })

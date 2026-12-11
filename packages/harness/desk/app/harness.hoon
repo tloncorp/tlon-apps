@@ -900,9 +900,9 @@
         =^  cards  state  (handle-model-response:hc req client-response.sign)
         [cards this]
       ::
-          [%models %list @ @ @ @ @ ~]
+          ?([%models %list @ @ @ @ @ ~] [%models %check @ @ @ @ ~])
         ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
-        =^  cards  state  (models-response:hc t.t.wire client-response.sign)
+        =^  cards  state  (models-response:hc t.wire client-response.sign)
         [cards this]
       ::
           [%model-context @ @ ~]
@@ -3880,8 +3880,8 @@
           cards
         (acp-error-card:wire-codec connection.u.pending request-id.u.pending '-32603' message)
     ==
-  ?:  ?=([%models %list @ @ @ @ @ ~] wire)
-    =^  delivered  state  (deliver-models t.t.wire [%| message])
+  ?:  ?=(?([%models %list @ @ @ @ @ ~] [%models %check @ @ @ @ ~]) wire)
+    =^  delivered  state  (deliver-models t.wire [%| message])
     $(failed t.failed, cards (weld cards delivered))
   ?.  ?=([%llm @ @ @ ~] wire)  $(failed t.failed)
   =/  sid=session-id:h  i.t.wire
@@ -5040,21 +5040,33 @@
     =^  recorded  session  (record-all sid session ~[event refusal])
     =^  driven  state  (drive-put sid session)
     [(weld recorded driven) state]
-  =/  catalog=(unit catalog-request:command)
-    ?.  ?&  ?=(^ parsed-command)
-            =('models' name.u.parsed-command)
-            ?=(%hand -.source)
+  ::  A hand can take a later reply, so its /models <provider> and its
+  ::  /model <id> wait for the provider's catalog.
+  =/  catalog=(unit [check=? request=catalog-request:command])
+    ?.  &(?=(^ parsed-command) ?=(%hand -.source))  ~
+    ?:  =('models' name.u.parsed-command)
+      =/  request
+        %:  models-request:command
+          arg.u.parsed-command
+          (replay log.session)
+          defaults
+          (source-zdr sid log.session)
+          credential-saved
         ==
-      ~
-    =/  request
-      %:  models-request:command
+      ?.(?=(%& -.request) ~ `[| p.request])
+    ?.  (choosing:command u.parsed-command)  ~
+    =/  change
+      %:  change-model:command
         arg.u.parsed-command
         (replay log.session)
         defaults
         (source-zdr sid log.session)
         credential-saved
       ==
-    ?.(?=(%& -.request) ~ `p.request)
+    ?.  ?=(%& -.change)  ~
+    =/  credential  (catalog-for:command p.change credential-saved)
+    ?.  ?=(%& -.credential)  ~
+    `[& provider.p.change 1 p.credential]
   ?^  catalog  (models-fetch sid session id.input.event u.catalog)
   ::  The reset is recorded ahead of the input, so the new context begins
   ::  with this exchange and its reply stays the newest event.
@@ -5167,18 +5179,23 @@
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
-::  /models <provider> from a hand. The input settles with nothing recorded
-::  or published, and the conversation is not held for the fetch: the reply
-::  joins the hand's queue as its own input when the catalog returns. The
-::  wire carries the log's length, against which a later /stop is found.
+::  /models <provider>, or with .check /model <id>, from a hand. The input
+::  settles with nothing recorded or published, and the conversation is not
+::  held for the fetch: the reply, or the name's verdict, joins the hand's
+::  queue as its own input when the catalog returns. The wire carries the
+::  log's length, against which a later /stop is found.
 ::
 ++  models-fetch
-  |=  [sid=session-id:h session=session:h id=input-id:h request=catalog-request:command]
+  |=  $:  sid=session-id:h  session=session:h  id=input-id:h
+          check=?  request=catalog-request:command
+      ==
   ^-  (quip card _state)
   =/  url  (need (endpoint:model-context credential.request))
+  =/  length  (scot %ud (lent log.session))
   =/  =wire
+    ?:  check  /models/check/[sid]/(scot %uv id)/[provider.request]/[length]
     :~  %models  %list  sid  (scot %uv id)  provider.request
-        (scot %ud page.request)  (scot %ud (lent log.session))
+        (scot %ud page.request)  length
     ==
   =^  cards  state  (settle-silent sid)
   [[(model-list-card wire credential.request url) cards] state]
@@ -5187,12 +5204,11 @@
   |=  [=wire response=client-response:iris]
   ^-  (quip card _state)
   ?:  ?=(%progress -.response)  `state
-  ?>  ?=([@ @ @ @ @ ~] wire)
-  (deliver-models wire (models-outcome i.t.t.wire (slav %ud i.t.t.t.wire) response))
+  (deliver-models wire (catalog-ids response))
 ::
-++  models-outcome
-  |=  [provider=@t page=@ud response=client-response:iris]
-  ^-  (each @t @t)
+++  catalog-ids
+  |=  response=client-response:iris
+  ^-  (each (list @t) @t)
   ?:  ?=(%cancel -.response)  [%| 'the request was cancelled']
   ?>  ?=(%finished -.response)
   =/  status  status-code.response-header.response
@@ -5204,24 +5220,20 @@
   ?~  body  [%| invalid]
   =/  parsed  (mole |.((parse-model-list:hp u.body)))
   ?~  parsed  [%| invalid]
-  =/  text
-    (models-reply:command provider page (turn u.parsed |=(model=model-info:hp id.model)))
-  ::  The queue refuses empty and oversized text alike, so say which here.
-  ?:  (gth (met 3 text) 65.536)  [%| 'the list is too long to post; use pages']
-  [%& text]
-::  Queue a catalog's reply, or its failure, as an input of the hand that
-::  heard the command, unless the command's record or conversation is gone
-::  or a /stop came after it.
+  [%& (turn u.parsed |=(model=model-info:hp id.model))]
+::  Queue a catalog's reply, a /model name's verdict, or the catalog's
+::  failure as an input of the hand that heard the command, unless the
+::  command's record or conversation is gone or a /stop came after it.
 ::
 ++  deliver-models
-  |=  [=wire outcome=(each @t @t)]
+  |=  [=wire ids=(each (list @t) @t)]
   ^-  (quip card _state)
-  ?>  ?=([@ @ @ @ @ ~] wire)
-  =/  sid=session-id:h  i.wire
-  =/  id  (slav %uv i.t.wire)
-  =/  provider  i.t.t.wire
-  =/  page  (slav %ud i.t.t.t.wire)
-  =/  length  (slav %ud i.t.t.t.t.wire)
+  ?>  ?=([?(%list %check) @ @ @ @ *] wire)
+  =/  check  ?=(%check i.wire)
+  =/  sid=session-id:h  i.t.wire
+  =/  id  (slav %uv i.t.t.wire)
+  =/  provider  i.t.t.t.wire
+  =/  length  (slav %ud (rear `path`wire))
   =/  tell
     |=  [name=@t data=(list [@t json])]
     (tell:observe bowl sid %warn name [['provider' %s provider] data])
@@ -5233,6 +5245,17 @@
       ==
     [~[(tell 'harness.models.result-orphaned' ~)] state]
   ?:  (models-stopped sid u.session length actor.u.observation)  `state
+  ::  A list page's text, or whether the catalog lists the model /model named.
+  =/  outcome=(each @t @t)
+    ?:  ?=(%| -.ids)  ids
+    ?.  check
+      =/  text
+        (models-reply:command provider (slav %ud i.t.t.t.t.wire) p.ids)
+      ::  The queue refuses empty and oversized text alike, so say which here.
+      ?:  (gth (met 3 text) 65.536)  [%| 'the list is too long to post; use pages']
+      [%& text]
+    =/  asked  model:(model-target:command arg:(need (parse:command text.u.observation)))
+    [%& ?:((lien p.ids |=(id=@t =(id asked))) 'listed' 'unlisted')]
   =/  failed=(list card)
     ?:  ?=(%& -.outcome)  ~
     ~[(tell 'harness.models.catalog-failed' ~[['reason' %s p.outcome]])]
@@ -5241,11 +5264,13 @@
   ::  A paused schedule or a speaker no longer allowed refuses it, as meant.
   ?.  &(enabled.u.config (actor-allowed:hd actors.u.config actor.u.observation))
     [failed state]
-  =/  text
-    ?:  ?=(%& -.outcome)  p.outcome
-    (models-failure:command provider p.outcome)
-  =/  event
-    (rap 3 models-prefix:hd (scot %uv id) '/' provider '/' (crip (a-co:co page)) ~)
+  ::  A verdict travels in the event id, with a failure's reason as the text.
+  =/  [slot=@t text=@t]
+    ?:  check
+      ?:(?=(%& -.outcome) [p.outcome p.outcome] ['unchecked' p.outcome])
+    :-  (crip (a-co:co (slav %ud i.t.t.t.t.wire)))
+    ?:(?=(%& -.outcome) p.outcome (models-failure:command provider p.outcome))
+  =/  event  (rap 3 models-prefix:hd (scot %uv id) '/' provider '/' slot ~)
   =/  queued  (hand-call [%observe binding.u.observation event actor.u.observation text])
   =.  state  new.queued
   ?:  ?=(%& -.result.queued)  [(weld failed cards.queued) state]
@@ -5290,10 +5315,11 @@
   ?.  =('tlon' hand)  =(speaker asker)
   =/  ship  (slaw %p speaker)
   &(?=(^ ship) (is-owner u.ship))
-::  A model list leaving the hand's queue. It is recorded as the /models
-::  exchange it answers, unless its speaker may no longer use /models here:
-::  the fetch ran outside the ledger, so a change of owner or access during
-::  it would not have withheld it.
+::  A model list or a /model verdict leaving the hand's queue. A list is
+::  recorded as the /models exchange it answers, and a verdict as the /model
+::  exchange it decides, unless its speaker may no longer change the
+::  conversation: the fetch ran outside the ledger, so a change of owner or
+::  access during it would not have withheld it.
 ::
 ++  admit-models
   |=  [sid=session-id:h session=session:h event=event:h]
@@ -5304,21 +5330,23 @@
   ::  An entry whose event id does not parse as one Harness builds, such as
   ::  one a hand queued before the prefix was reserved, is dropped like a list
   ::  its speaker may not see.
-  =/  asked=(unit [provider=@t page=@ud])
+  =/  asked=(unit [id=input-id:h provider=@t slot=@t])
     =/  parts=(unit (list @t))
       %+  rush  (rsh [3 (met 3 models-prefix:hd)] event.source.input.event)
       (more fas (cook crip (plus ;~(less fas prn))))
     ?~  parts  ~
     ?.  =(3 (lent u.parts))  ~
-    ?:  =(~ (slaw %uv (snag 0 u.parts)))  ~
+    =/  id  (slaw %uv (snag 0 u.parts))
+    ?~  id  ~
     =/  provider  (snag 1 u.parts)
     ?.  (lien listable:command |=(name=@t =(name provider)))  ~
-    =/  page  (rush (snag 2 u.parts) dem)
-    ?~  page  ~
-    `[provider u.page]
+    `[u.id provider (snag 2 u.parts)]
   ?~  asked  (settle-silent sid)
+  =/  page  (rush slot.u.asked dem)
+  ?~  page
+    (admit-model-verdict sid session event u.asked)
   ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
-  =/  command  (models-command:command provider.u.asked page.u.asked)
+  =/  command  (models-command:command provider.u.asked u.page)
   =/  events=(list event:h)
     :~  [%input-received input.event(item [%user command])]
         [%command-completed id.input.event 'models' body.item.input.event]
@@ -5328,8 +5356,91 @@
   =/  delivered
     %^  tell:observe  bowl  sid
     :+  %info  'harness.models.delivered'
-    [['provider' %s provider.u.asked] ['page' %n (scot %ud page.u.asked)] ~]
+    [['provider' %s provider.u.asked] ['page' %n (scot %ud u.page)] ~]
   [:(weld recorded driven ~[delivered]) state]
+::  A /model command whose name the provider's catalog was asked about. It
+::  is evaluated again against the conversation as it is now, so a refusal
+::  that has become true wins; the verdict decides only a change to the
+::  provider it was given for.
+::
+++  admit-model-verdict
+  |=  [sid=session-id:h session=session:h event=event:h asked=[id=input-id:h provider=@t slot=@t]]
+  ^-  (quip card _state)
+  ?>  ?=(%input-received -.event)
+  ?>  ?=(%hand -.source.input.event)
+  ?>  ?=(%user -.item.input.event)
+  ?.  ?=(?(%listed %unlisted %unchecked) slot.asked)  (settle-silent sid)
+  =/  original  (~(get by observations.hands) id.asked)
+  ?~  original  (settle-silent sid)
+  =/  parsed  (parse:command text.u.original)
+  ?.  ?&  ?=(^ parsed)
+          (choosing:command u.parsed)
+          =(binding.u.original binding.source.input.event)
+          =(actor.u.original actor.source.input.event)
+      ==
+    (settle-silent sid)
+  ?.  (speaker-configures sid source.input.event |)  (settle-silent sid)
+  =/  required  (source-zdr sid log.session)
+  ?:  (model-superseded sid (replay log.session) required u.original)  (settle-silent sid)
+  =/  change
+    %:  change-model:command
+      arg.u.parsed
+      (replay log.session)
+      defaults
+      required
+      credential-saved
+    ==
+  =/  verdict=@t
+    ?:  ?=(%| -.change)  'refused'
+    ?.  =(provider.asked provider.p.change)  'unchecked'
+    slot.asked
+  =/  result=[own=(unit session-config:h) body=@t]
+    ?:  ?=(%| -.change)  [~ p.change]
+    =/  set  (model-set:command config.p.change)
+    ?.  =(provider.asked provider.p.change)
+      :-  `own.p.change
+      (cat 3 set (unchecked:command 'the provider changed while its models loaded'))
+    ?-  slot.asked
+      %listed  [`own.p.change set]
+      %unlisted  [`own.p.change (cat 3 set (unlisted:command provider.asked))]
+    ::
+        %unchecked
+      :-  `own.p.change
+      %^  cat  3  set
+      (unchecked:command (catalog-failed:command provider.asked body.item.input.event))
+    ==
+  =/  changed=(list event:h)  ?~(own.result ~ ~[[%config-replaced u.own.result]])
+  =/  events=(list event:h)
+    :-  [%input-received input.event(item [%user text.u.original])]
+    (snoc changed [%command-completed id.input.event 'model' body.result])
+  =^  recorded  session  (record-all sid session events)
+  =^  driven  state  (drive-put sid session)
+  =/  checked
+    %^  tell:observe  bowl  sid
+    :+  %info  'harness.models.model-checked'
+    [['provider' %s provider.asked] ['verdict' %s verdict] ~]
+  [:(weld recorded driven ~[checked]) state]
+::  Whether .sid heard a /model command after .original that changes its
+::  model: not cancelled, from a speaker who may change it, and not refused
+::  against .view.
+::  A pending /model records nothing, so its observation's time orders it.
+::
+++  model-superseded
+  |=  [sid=session-id:h =view:h source=? original=observation:hh]
+  ^-  ?
+  %-  ~(any by observations.hands)
+  |=  newer=observation:hh
+  ?.  (gth at.newer at.original)  |
+  ?:  ?=(?(%cancelled %failed) phase.newer)  |
+  =/  config  (~(get by bindings.hands) binding.newer)
+  ?~  config  |
+  ?.  =(sid sid.u.config)  |
+  =/  parsed  (parse:command text.newer)
+  ?~  parsed  |
+  ?.  (changes-model:command u.parsed view defaults source credential-saved)  |
+  %^  speaker-configures  sid
+    [%hand binding.newer hand.u.config address.u.config event.newer actor.newer]
+  |
 ++  models-reserved  'The models/ event prefix is reserved for Harness'
 ::  End the hand's active input in .sid with nothing recorded or published.
 ::
