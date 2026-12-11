@@ -85,7 +85,7 @@
   ::  Telemetry is emitted only while the ship's log agent runs.
   ?:  ?=([%gu @ %logs @ %$ ~] parts)  `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] parts)
-    `!>(`peer-trust:t`[[& `owner ~ %mentions ~ ~ ~ ~] |])
+    `!>(`peer-trust:t`[[& `owner ~ %mentions ~ ~ ~ ~ & ~] |])
   ?:  ?|  ?=([%gx @ %harness-tlon @ %authority @ %noun ~] parts)
           ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] parts)
       ==
