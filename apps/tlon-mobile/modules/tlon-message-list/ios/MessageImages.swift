@@ -1,9 +1,18 @@
 import UIKit
 
+/// What laying out a row needs to know about its images.
+protocol MessageImageFacts: AnyObject {
+    func hasFailed(_ src: String) -> Bool
+    /// The image's size in pixels, once it has loaded.
+    func pixelSize(_ src: String) -> CGSize?
+    /// The facts as they stand now, for measuring rows off the main thread.
+    func frozen() -> MessageImageFacts
+}
+
 /// Images in messages: loaded when a row that shows one is drawn, decoded off
 /// the main thread, and kept with their pixel sizes. A post that did not give
 /// an image's size gets it from here once the image has loaded.
-final class MessageImageStore {
+final class MessageImageStore: MessageImageFacts {
     /// Called on the main thread when an image arrives or fails. `sizeWasUnknown` is true
     /// when rows laid out before it arrived guessed its size.
     var onLoad: ((_ src: String, _ sizeWasUnknown: Bool) -> Void)?
@@ -42,6 +51,10 @@ final class MessageImageStore {
         return nil
     }
 
+    func frozen() -> MessageImageFacts {
+        FrozenImageFacts(failed: failed, sizes: sizes)
+    }
+
     private func load(_ src: String) {
         guard !loading.contains(src), !failed.contains(src), let url = URL(string: src) else { return }
         loading.insert(src)
@@ -68,4 +81,18 @@ final class MessageImageStore {
             }
         }.resume()
     }
+}
+
+private final class FrozenImageFacts: MessageImageFacts {
+    let failed: Set<String>
+    let sizes: [String: CGSize]
+
+    init(failed: Set<String>, sizes: [String: CGSize]) {
+        self.failed = failed
+        self.sizes = sizes
+    }
+
+    func hasFailed(_ src: String) -> Bool { failed.contains(src) }
+    func pixelSize(_ src: String) -> CGSize? { sizes[src] }
+    func frozen() -> MessageImageFacts { self }
 }

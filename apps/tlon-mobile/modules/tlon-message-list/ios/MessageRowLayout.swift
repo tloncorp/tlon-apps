@@ -126,11 +126,11 @@ struct RowClip {
 
 final class MessageRowMeasurer {
     var theme = MessageListTheme() {
-        didSet { cache.removeAll() }
+        didSet { forgetAll() }
     }
 
     var style: MessageListStyle? {
-        didSet { cache.removeAll() }
+        didSet { forgetAll() }
     }
 
     private struct CacheEntry {
@@ -143,12 +143,23 @@ final class MessageRowMeasurer {
     private(set) var misses = 0
     let scale = UIScreen.main.scale
 
-    var images: MessageImageStore?
+    var images: MessageImageFacts?
     /// The window's size: an image may take up to a share of its height.
     var windowSize: CGSize = UIScreen.main.bounds.size {
         didSet {
-            if windowSize != oldValue { cache.removeAll() }
+            if windowSize != oldValue { forgetAll() }
         }
+    }
+
+    /// Counts the times measured rows were thrown away, so rows a copy
+    /// measured from an earlier state are not kept.
+    private var generation = 0
+    /// The generation of the measurer this was copied from.
+    private var copiedAt = -1
+
+    private func forgetAll() {
+        cache.removeAll()
+        generation += 1
     }
 
     /// Rows laid out with a guessed image size, by image source.
@@ -162,6 +173,7 @@ final class MessageRowMeasurer {
         guard beforeHeights[key] != height else { return false }
         beforeHeights[key] = height
         cache.removeValue(forKey: key)
+        generation += 1
         return true
     }
 
@@ -174,6 +186,7 @@ final class MessageRowMeasurer {
         for key in rowsAwaitingImage.removeValue(forKey: src) ?? [] {
             cache.removeValue(forKey: key)
         }
+        generation += 1
     }
 
     /// Lays out again the rows showing an image that failed to load, which
@@ -183,6 +196,46 @@ final class MessageRowMeasurer {
         for key in rowsWithImage.removeValue(forKey: src) ?? [] {
             cache.removeValue(forKey: key)
         }
+        generation += 1
+    }
+
+    /// The rows not yet measured at this width.
+    func unmeasured(_ rows: [MessageRow], width: CGFloat) -> [MessageRow] {
+        rows.filter { row in
+            guard let entry = cache[row.key] else { return true }
+            return entry.hash != row.hash || entry.width != width
+        }
+    }
+
+    /// A measurer to lay out rows on another thread, from this one's state
+    /// as it is now. Made on the main thread; it shares nothing this one
+    /// changes.
+    func copy() -> MessageRowMeasurer {
+        let copy = MessageRowMeasurer()
+        copy.theme = theme
+        copy.style = style
+        copy.windowSize = windowSize
+        copy.beforeHeights = beforeHeights
+        copy.images = images?.frozen()
+        copy.copiedAt = generation
+        return copy
+    }
+
+    /// Keeps the rows a copy measured, unless something they were measured
+    /// from has changed since it was made. False when they are thrown away.
+    @discardableResult
+    func adopt(_ copy: MessageRowMeasurer) -> Bool {
+        guard copy.copiedAt == generation else { return false }
+        cache.merge(copy.cache) { _, measured in measured }
+        rowsWithImage.merge(copy.rowsWithImage) { $0.union($1) }
+        rowsAwaitingImage.merge(copy.rowsAwaitingImage) { $0.union($1) }
+        // Asking the store notes the size as wanted, so it reports the image
+        // when it loads; one that loaded since the copy was made lays its
+        // rows out again now.
+        for src in copy.rowsAwaitingImage.keys where images?.pixelSize(src) != nil {
+            imageSizeArrived(src)
+        }
+        return true
     }
 
     func layout(for row: MessageRow, width: CGFloat) -> MessageRowLayout {

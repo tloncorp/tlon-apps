@@ -50,6 +50,14 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     private var indexByKey: [String: Int] = [:]
     private var layouts: [MessageRowLayout] = []
     private var pendingRows: [MessageRow]?
+    /// Rows that came with a page of new ones, shown once those are measured
+    /// off the main thread.
+    private var rowsBeingMeasured: [MessageRow]?
+    private var isMeasuringAhead = false
+    private static let measureQueue = DispatchQueue(label: "io.tlon.message-list.measure", qos: .userInitiated)
+    /// Fewer new rows than this are measured in the update itself, so a
+    /// message that arrives shows in the same frame.
+    private static let rowsToMeasureAhead = 4
     private var decodeMs: Double = 0
     private var themeChanged = false
     private var themeGeneration = 0
@@ -191,7 +199,14 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     }
 
     func commitProps() {
-        let newRows = pendingRows
+        let otherChanges = pendingStyle != nil || fontScale != RNFont.fontScale || themeChanged
+            || (hasPlaced && initialAnchor != nil && initialAnchor != placedAnchor)
+        if let pendingRows, !otherChanges, measureAhead(pendingRows) {
+            self.pendingRows = nil
+            return
+        }
+        let waitingRows = takeRowsBeingMeasured()
+        let newRows = pendingRows ?? waitingRows
         pendingRows = nil
         update(reason: newRows != nil ? "rows" : "props") {
             if let pendingStyle {
@@ -216,19 +231,72 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
                 measuredWidth = -1
             }
             if let newRows {
-                // A set of rows with nothing in common with the last is another
-                // conversation: open it afresh rather than hold the old place.
-                let isNewConversation = !rows.isEmpty && !newRows.isEmpty
-                    && !newRows.contains { indexByKey[$0.key] != nil }
-                rows = newRows
-                if isNewConversation {
-                    resetPlacement()
-                }
+                takeRows(newRows)
             }
             if hasPlaced, let initialAnchor, initialAnchor != placedAnchor {
                 resetPlacement()
             }
         }
+    }
+
+    private func takeRows(_ newRows: [MessageRow]) {
+        // A set of rows with nothing in common with the last is another
+        // conversation: open it afresh rather than hold the old place.
+        let isNewConversation = !rows.isEmpty && !newRows.isEmpty
+            && !newRows.contains { indexByKey[$0.key] != nil }
+        rows = newRows
+        if isNewConversation {
+            resetPlacement()
+        }
+    }
+
+    /// Measures a page of new rows on a background queue, then shows them,
+    /// so a page landing mid-scroll costs the main thread only the update.
+    /// False when the rows should be measured and shown now instead.
+    private func measureAhead(_ newRows: [MessageRow]) -> Bool {
+        if isMeasuringAhead {
+            rowsBeingMeasured = newRows
+            return true
+        }
+        let width = bounds.width
+        guard hasPlaced, width > 0, width == measuredWidth else { return false }
+        let unmeasured = measurer.unmeasured(newRows, width: width)
+        guard unmeasured.count >= Self.rowsToMeasureAhead else { return false }
+        rowsBeingMeasured = newRows
+        isMeasuringAhead = true
+        let copy = measurer.copy()
+        Self.measureQueue.async { [weak self] in
+            for row in unmeasured {
+                _ = copy.layout(for: row, width: width)
+            }
+            DispatchQueue.main.async {
+                self?.finishMeasuringAhead(copy)
+            }
+        }
+        return true
+    }
+
+    private func finishMeasuringAhead(_ copy: MessageRowMeasurer) {
+        isMeasuringAhead = false
+        let adopted = measurer.adopt(copy)
+        guard let newRows = takeRowsBeingMeasured() else { return }
+        // Another page that came while these were measured goes the same way;
+        // after a change that threw the measured rows away, they are measured
+        // now, so rows can't wait on a stream of image loads.
+        if adopted, measureAhead(newRows) { return }
+        update(reason: "rows") { takeRows(newRows) }
+    }
+
+    private func takeRowsBeingMeasured() -> [MessageRow]? {
+        defer { rowsBeingMeasured = nil }
+        return rowsBeingMeasured
+    }
+
+    /// Shows rows still being measured, before a command that may be about
+    /// them.
+    private func showRowsBeingMeasured() {
+        guard let newRows = takeRowsBeingMeasured() else { return }
+        update(reason: "rows") { takeRows(newRows) }
     }
 
     private func resetPlacement() {
@@ -758,6 +826,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     // frame: rows that land or resize on the way move the target with them
     // instead of stopping the scroll short.
     func scrollToEnd(animated: Bool) {
+        showRowsBeingMeasured()
         isOpening = false
         if animated, !UIAccessibility.isReduceMotionEnabled {
             followEnd()
@@ -769,6 +838,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     }
 
     func scrollToKey(_ key: String, centered: Bool, animated: Bool) -> Bool {
+        showRowsBeingMeasured()
         guard let index = indexByKey[key] else { return false }
         isOpening = false
         endHeldDuringScroll = nil

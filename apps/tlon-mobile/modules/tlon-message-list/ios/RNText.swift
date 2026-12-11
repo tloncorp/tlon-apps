@@ -153,7 +153,15 @@ extension MessageListStyle.TextStyle {
 enum RNFont {
     /// React Native's font scale (PixelRatio.getFontScale), from the text size
     /// the reader chose in Settings.
-    static var fontScale: CGFloat = 1
+    /// Rows are measured off the main thread too, so the scale and the font
+    /// cache are read and written under a lock.
+    static var fontScale: CGFloat {
+        get { lock.withLock { scale } }
+        set { lock.withLock { scale = newValue } }
+    }
+
+    private static let lock = NSLock()
+    private static var scale: CGFloat = 1
     private static var cache: [String: UIFont] = [:]
     private static let defaultFamily = UIFont.systemFont(ofSize: 14).familyName
 
@@ -174,7 +182,7 @@ enum RNFont {
     /// RCTFontWithFontProperties, for the families the rows use.
     static func font(family: String?, size: CGFloat, weight: UIFont.Weight, italic: Bool) -> UIFont {
         let key = "\(family ?? "")/\(size)/\(weight.rawValue)/\(italic)"
-        if let font = cache[key] { return font }
+        if let font = lock.withLock({ cache[key] }) { return font }
         let family = family ?? defaultFamily
         var font: UIFont?
         if family == defaultFamily {
@@ -210,7 +218,7 @@ enum RNFont {
             }
         }
         let result = font ?? .systemFont(ofSize: size, weight: weight)
-        cache[key] = result
+        lock.withLock { cache[key] = result }
         return result
     }
 
