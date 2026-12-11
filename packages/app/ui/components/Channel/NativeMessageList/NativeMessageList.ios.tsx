@@ -14,7 +14,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { getFontSize, getTokens, useTheme } from 'tamagui';
+import { getConfig, getFontSize, getTokens, useTheme } from 'tamagui';
 
 import {
   CHAT_IMAGE_MAX_WINDOW_HEIGHT_FRACTION,
@@ -47,6 +47,20 @@ type NativeTheme = {
   positiveBorder: string;
 };
 
+/** Tamagui's SizableText at its default size: the body font's `$true`. */
+function sizableTextStyle() {
+  const body = getConfig().fonts.body;
+  return {
+    fontSize: Number(body.size.$true ?? body.size.true),
+    lineHeight: Number(body.lineHeight?.$true ?? body.lineHeight?.true),
+    letterSpacing: Number(body.letterSpacing?.$true ?? 0),
+    fontWeight: '400',
+    fontFamily: null,
+    trimTop: 0,
+    trimBottom: 0,
+  };
+}
+
 /**
  * The type ramp and tokens the rows are drawn with, taken from the design
  * system rather than copied into native code. Fixed for the app's lifetime.
@@ -63,6 +77,7 @@ function buildNativeStyle() {
     label3xl: nativeTextStyle('$label/3xl'),
     monoM: nativeTextStyle('$mono/m'),
     emojiL: nativeTextStyle('$emoji/l'),
+    sizableText: sizableTextStyle(),
     space: {
       xxs: space['2xs'].val,
       xs: space.xs.val,
