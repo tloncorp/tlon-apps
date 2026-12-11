@@ -586,24 +586,20 @@ function TypeSelectionContent({
           />
         ))}
       </ActionSheet.ActionGroup>
-      {/* Held back on mobile for now where the agent flow exists; the desktop
-          sidebars share this sheet, and a user with no agent keeps it. */}
-      {(!isWindowNarrow || !hasAvailableAgent) && (
-        <View
-          paddingHorizontal="$2xl"
-          paddingTop="$l"
-          paddingBottom="$l"
-          alignItems="center"
-        >
-          <Button
-            fill="text"
-            intent="secondary"
-            size="small"
-            onPress={() => onSelectType('joinGroup')}
-            label={CHAT_TYPE_CONFIG.joinGroup.actionTitle}
-          />
-        </View>
-      )}
+      <View
+        paddingHorizontal="$2xl"
+        paddingTop="$l"
+        paddingBottom="$l"
+        alignItems="center"
+      >
+        <Button
+          fill="text"
+          intent="secondary"
+          size="small"
+          onPress={() => onSelectType('joinGroup')}
+          label={CHAT_TYPE_CONFIG.joinGroup.actionTitle}
+        />
+      </View>
     </>
   );
 }
