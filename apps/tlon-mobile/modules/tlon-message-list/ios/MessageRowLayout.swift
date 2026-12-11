@@ -242,7 +242,13 @@ final class MessageRowMeasurer {
         var children: [RowNode] = []
         var y: CGFloat = 0
         if let author = row.author {
-            let authorRow = authorRow(author, authorId: row.authorId, width: width, style: style)
+            let authorRow = authorRow(
+                author,
+                authorId: row.authorId,
+                deliveryFailed: row.summary?.failed != nil,
+                width: width,
+                style: style
+            )
             children.append(authorRow)
             y = authorRow.height
         }
@@ -394,11 +400,16 @@ final class MessageRowMeasurer {
                 y: y,
                 width: chipWidth,
                 height: chipHeight,
-                content: .box(
-                    fill: reaction.mine == true ? theme.positiveBackground : theme.secondaryBackground,
-                    radius: style.radius.m
-                ),
-                children: chipChildren
+                content: .tap("row:reaction:\(reaction.value)", opacity: 1),
+                children: [RowNode(
+                    width: chipWidth,
+                    height: chipHeight,
+                    content: .box(
+                        fill: reaction.mine == true ? theme.positiveBackground : theme.secondaryBackground,
+                        radius: style.radius.m
+                    ),
+                    children: chipChildren
+                )]
             ))
             rowWidth = max(rowWidth, x + chipWidth)
             x += chipWidth + space.xs
@@ -437,6 +448,7 @@ final class MessageRowMeasurer {
             items.append(RowNode(
                 width: icon + space.xs + text.width,
                 height: height,
+                content: .tap("row:retry:", opacity: 1),
                 children: [
                     RowNode(y: (height - icon) / 2, width: icon, height: icon, content: .icon(.redo, theme.negativeActionText)),
                     text,
@@ -483,7 +495,14 @@ final class MessageRowMeasurer {
             item.y = (height - item.height) / 2
             x += item.width + space.m
         }
-        let line = RowNode(x: space.xxxxl, width: max(0, x - space.m), height: height, children: items)
+        // The whole line opens the thread when it shows replies.
+        let line = RowNode(
+            x: space.xxxxl,
+            width: max(0, x - space.m),
+            height: height,
+            content: summary.replies != nil ? .tap("row:replies:", opacity: 1) : .none,
+            children: items
+        )
         return RowNode(width: width, height: height + space.l, children: [line])
     }
 
@@ -510,6 +529,7 @@ final class MessageRowMeasurer {
     private func authorRow(
         _ author: MessageRow.Author,
         authorId: String,
+        deliveryFailed: Bool,
         width: CGFloat,
         style: MessageListStyle
     ) -> RowNode {
@@ -569,13 +589,35 @@ final class MessageRowMeasurer {
         }
 
         let lineHeight = max(avatarSize, innerHeight)
+        // The avatar and the name open the author's profile (AuthorRow).
+        let profile = TapStyle(press: .none)
         let avatar = RowNode(
             x: space.l,
             y: space.l + (lineHeight - avatarSize) / 2,
             width: avatarSize,
             height: avatarSize,
-            content: .avatar(authorId: authorId, radius: style.radius.xs)
+            content: .tap("row:author:\(authorId)", opacity: 1, style: profile),
+            children: [RowNode(
+                width: avatarSize,
+                height: avatarSize,
+                content: .avatar(authorId: authorId, radius: style.radius.xs)
+            )]
         )
+        if !deliveryFailed {
+            let name = innerChildren[0]
+            innerChildren[0] = RowNode(
+                x: name.x,
+                y: name.y,
+                width: name.width,
+                height: name.height,
+                content: .tap("row:author:\(authorId)", opacity: 1, style: profile),
+                children: [name]
+            )
+            // Placed where the name was, rounded as its Text is.
+            innerChildren[0].roundsAsText = true
+            name.x = 0
+            name.y = 0
+        }
         let inner = RowNode(
             x: innerX,
             y: space.l + (lineHeight - innerHeight) / 2,
@@ -686,6 +728,21 @@ final class MessageRowMeasurer {
             content = placeholder(block.label ?? "", width: min(innerWidth, style.refMaxWidth), style: style)
         }
         content.y = pad
+        if let press = block.press {
+            // Its Pressable: media fades to half, a card (Reference.Frame) to 0.8.
+            let fade: CGFloat = block.type == "image" || block.type == "video" ? 0.5 : 0.8
+            let target = RowNode(
+                x: content.x,
+                y: content.y,
+                width: content.width,
+                height: content.height,
+                content: .tap("row:open:\(press)", opacity: 1, style: TapStyle(press: .opacity(fade))),
+                children: [content]
+            )
+            content.x = 0
+            content.y = 0
+            return RowNode(width: width, height: pad * 2 + target.height, children: [target])
+        }
         return RowNode(width: width, height: pad * 2 + content.height, children: [content])
     }
 
@@ -2614,6 +2671,7 @@ final class MessageRowMeasurer {
             items.append(RowNode(
                 width: space.xs * 2 + label.size.width,
                 height: buttonHeight,
+                content: .tap("row:reveal:", opacity: 1, style: TapStyle(press: .opacity(0.7))),
                 children: [trimmed(
                     label,
                     style: style.labelM,
@@ -2690,12 +2748,14 @@ final class MessageRowMeasurer {
             if run.strike == true {
                 attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
             }
-            if run.link != nil {
+            if let link = run.link {
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                attributes[.tlonPress] = "url\u{1F}\(link)"
             }
-            if run.mention != nil {
+            if let mention = run.mention {
                 attributes[.foregroundColor] = theme.positiveActionText
                 attributes[.backgroundColor] = theme.positiveBackground
+                attributes[.tlonPress] = "mention\u{1F}\(mention)"
             }
             result.append(NSAttributedString(string: run.text, attributes: attributes))
         }

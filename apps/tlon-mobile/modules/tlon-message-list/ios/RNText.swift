@@ -3,6 +3,11 @@ import UIKit
 /// Text measured and drawn the way React Native's iOS text layout manager
 /// (RCTTextLayoutManager, RCTAttributedTextUtils, RCTFontUtils) does it, so a
 /// native row puts every glyph where the React row would.
+extension NSAttributedString.Key {
+    /// What pressing this text opens, as "<kind><US><value>" (NativeRowPress).
+    static let tlonPress = NSAttributedString.Key("TlonPress")
+}
+
 final class RNText {
     /// The measured size, rounded up to the pixel grid as React Native rounds
     /// text measurements.
@@ -69,6 +74,19 @@ final class RNText {
         self.storage = storage
         self.layoutManager = layoutManager
         self.container = container
+    }
+
+    /// The press id (`.tlonPress`) of the character under `point`, in the
+    /// text's own coordinates, if the point is on its glyphs.
+    func press(at point: CGPoint) -> String? {
+        var fraction: CGFloat = 0
+        let glyph = layoutManager.glyphIndex(for: point, in: container, fractionOfDistanceThroughGlyph: &fraction)
+        guard glyph < layoutManager.numberOfGlyphs else { return nil }
+        let bounds = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+        guard bounds.contains(point) else { return nil }
+        let character = layoutManager.characterIndexForGlyph(at: glyph)
+        guard character < storage.length else { return nil }
+        return storage.attribute(.tlonPress, at: character, effectiveRange: nil) as? String
     }
 
     /// Draws as RCTTextLayoutManager drawAttributedString does, at the origin of

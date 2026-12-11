@@ -259,10 +259,29 @@ final class MessageListCell: UICollectionViewCell {
         updateImageLayers()
     }
 
-    /// The tap target under `point`, in the cell's coordinates.
+    /// The tap target under `point`, in the cell's coordinates: a control,
+    /// else a link or mention in the text there, else a control whose
+    /// hitSlop reaches it.
     func tapTarget(at point: CGPoint) -> String? {
+        if let item = exactTapItem(at: point), case let .tap(id, _, _) = item.content {
+            return id
+        }
+        for view in segmentViews where !view.isHidden {
+            for item in view.items.reversed() {
+                guard case let .text(text, inset) = item.content, item.frame.contains(point) else { continue }
+                let local = CGPoint(x: point.x - item.frame.minX - inset.x, y: point.y - item.frame.minY - inset.y)
+                if let press = text.press(at: local) {
+                    return "row:open:\(press)"
+                }
+            }
+        }
         guard let item = tapItem(at: point), case let .tap(id, _, _) = item.content else { return nil }
         return id
+    }
+
+    private func exactTapItem(at point: CGPoint) -> RowDrawItem? {
+        segmentViews.filter { !$0.isHidden }.flatMap(\.items).filter(\.isTap).reversed()
+            .first { $0.frame.contains(point) }
     }
 
     /// The innermost tap target under `point`, then any whose hitSlop

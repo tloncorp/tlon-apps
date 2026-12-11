@@ -69,6 +69,8 @@ struct MessageRow: Decodable {
         // Links.
         let domain: String?
         let valid: Bool?
+        /// What a press opens, as "<kind><US><value>" (NativeRowPress).
+        let press: String?
         let siteName: String?
         let title: String?
         let description: String?

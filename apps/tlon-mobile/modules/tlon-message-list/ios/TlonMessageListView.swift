@@ -491,7 +491,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         {
             // "<card>:<control>:<id>", as the row's layout names its targets,
             // or "row:<control>:<id>" for the message's own controls.
-            let parts = target.split(separator: ":", maxSplits: 2).map(String.init)
+            let parts = target.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
             if parts.count == 3, parts[0] == "row" {
                 onPressControl(["key": key, "control": parts[1], "id": parts[2]])
                 return
