@@ -38,7 +38,7 @@ const logger = createDevLogger('BotNavigator', false);
 const BotStackNavigator =
   createNativeStackNavigator<DesktopBotStackParamList>();
 
-const BOT_DM_CONTENT_MAX_WIDTH = 730;
+const BOT_DM_CONTENT_MAX_WIDTH = 896;
 
 function BotChannelScreen(
   props: NativeStackScreenProps<DesktopBotStackParamList, 'ChannelRoot'>
