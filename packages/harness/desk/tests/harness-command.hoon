@@ -344,6 +344,45 @@
 ++  test-command-model-validation
   =/  result  (run:cmd ['model' 'two names'] *view:h builtin-config:policy | disconnected)
   (expect-eq !>(`(unit session-config:h)`~) !>(config.result))
+::  A Tlon Default conversation is current as Tlon Default, not OpenRouter.
+::  Its hosted key connects no provider, and a personal OpenRouter key is
+::  listed as a provider of its own.
+++  test-providers-name-tlon-default-and-list-a-personal-openrouter-key-apart
+  =/  router  on-openrouter
+  =/  basic  router(url 'tlon://default')
+  =/  text  |=(rows=(list @t) (rap 3 (join '\0a' rows)))
+  =/  lead  'Tlon Default (current, its models cannot be listed)'
+  =/  send  'Send /models <provider> to list its models.'
+  ;:  weld
+      %+  expect-eq  !>((text ~[lead 'No providers are connected.']))
+      !>((providers-reply:cmd basic (connected ~['basic'])))
+      %+  expect-eq  !>((text ~[lead 'Connected providers:' 'openrouter' send]))
+      !>((providers-reply:cmd basic (connected ~['basic' 'openrouter'])))
+      %+  expect-eq  !>((text ~[lead 'Connected providers:' 'openrouter' send]))
+      !>((providers-reply:cmd basic (connected ~['openrouter'])))
+      %+  expect-eq  !>((text ~['Connected providers:' 'openrouter (current)' send]))
+      !>((providers-reply:cmd router (connected ~['openrouter'])))
+  ==
+::  /models openrouter on Tlon Default lists through the personal OpenRouter
+::  key, the one /model openrouter/... selects, never Tlon Default's.
+++  test-models-openrouter-on-tlon-default-takes-the-personal-key
+  =/  router  on-openrouter
+  =/  basic  router(url 'tlon://default')
+  =/  request
+    |=  [cfg=config:h slots=(list @t)]
+    ^-  (each catalog-request:cmd @t)
+    =/  v=view:h  *view:h
+    (models-request:cmd 'openrouter' v(own (pinned cfg |), config cfg) cfg | (connected slots))
+  =/  personal=(each catalog-request:cmd @t)  [%& 'openrouter' 1 'openrouter']
+  ;:  weld
+      %+  expect-eq
+        !>  ^-  (each catalog-request:cmd @t)
+            [%| 'openrouter is not connected. Send /models to see the connected providers.']
+      !>((request basic ~['basic']))
+      (expect-eq !>(personal) !>((request basic ~['basic' 'openrouter'])))
+      (expect-eq !>(personal) !>((request basic ~['openrouter'])))
+      (expect-eq !>(personal) !>((request router ~['openrouter'])))
+  ==
 ++  test-command-replay-has-no-inference-or-usage
   =/  log=(list event:h)
     :~  [%command-completed 0v1 'help' help:cmd]

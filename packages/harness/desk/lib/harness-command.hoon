@@ -280,7 +280,7 @@
 ++  providers-reply
   |=  [=config:h has-credential=$-(@t ?)]
   ^-  @t
-  =/  current  (provider-for-url:hp url.config)
+  =/  current  ?:(=(basic-url:hp url.config) 'Tlon Default' (provider-for-url:hp url.config))
   =/  lead=(list @t)
     ?.  (lien listable |=(name=@t =(name current)))
       ~[(cat 3 current ' (current, its models cannot be listed)')]
@@ -389,7 +389,7 @@
 ++  provider-config
   |=  [provider=@t =config:h defaults=config:h has-credential=$-(@t ?)]
   ^-  config:h
-  ?:  =(provider (provider-for-url:hp url.config))  config
+  ?:  &(!=(basic-url:hp url.config) =(provider (provider-for-url:hp url.config)))  config
   =/  subscription
     ?&  (has-credential (cat 3 provider '-device'))
         |(!=(provider (credential-for-config:auth defaults)) !(has-credential provider))

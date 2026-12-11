@@ -5286,8 +5286,9 @@
   ?>  ?=(%input-received -.event)
   ?>  ?=(%hand -.source.input.event)
   ?>  ?=(%user -.item.input.event)
-  ::  An entry Harness did not build, such as one a hand queued before the
-  ::  prefix was reserved, is dropped like a list its speaker may not see.
+  ::  An entry whose event id does not parse as one Harness builds, such as
+  ::  one a hand queued before the prefix was reserved, is dropped like a list
+  ::  its speaker may not see.
   =/  asked=(unit [provider=@t page=@ud])
     =/  parts=(unit (list @t))
       %+  rush  (rsh [3 (met 3 models-prefix:hd)] event.source.input.event)

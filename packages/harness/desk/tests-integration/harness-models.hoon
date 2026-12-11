@@ -1060,6 +1060,27 @@
       (keyed (my ~[['openai-device' 'fixture-openai-login']]))
     '/models openai'  device-catalog
   ==
+::  On Tlon Default, OpenRouter is listed through the personal OpenRouter
+::  key, whether or not Tlon Default's hosted key is saved, and the hosted
+::  key is never sent.
+::
+++  test-on-tlon-default-openrouter-is-listed-with-the-personal-key
+  =/  personal  (my ~[['openrouter' 'fixture-router-key']])
+  =/  ex-personal
+    |=  keys=(map @t @t)
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (start (on-route (keyed keys) 'source' 'tlon://default'))
+    ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'ask' '/models openrouter')
+    ;<  r=http-card:renew  bind:m  (one asked)
+    ;<  ~  bind:m  (ex-equal !>(url.request.r) !>('https://openrouter.ai/api/v1/models'))
+    %+  ex-equal
+      !>((skim header-list.request.r |=([name=@t value=@t] =('authorization' name))))
+    !>(`header-list:http`~[['authorization' 'Bearer fixture-router-key']])
+  ;:  weld
+    (eval-mare (ex-personal personal))
+    (eval-mare (ex-personal (~(put by personal) 'hosted-basic' 'fixture-hosted-key')))
+  ==
 ::
 ::  The reserved event id prefix
 ::
