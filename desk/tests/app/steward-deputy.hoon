@@ -1,7 +1,7 @@
 ::  steward deputy: a trusted bot's commands, relayed to its owner and
 ::  run there as the owner
 ::
-/-  s=steward, d=steward-deputy
+/-  s=steward, d=steward-deputy, lg=logs
 /-  av=activity-ver, gv=groups-ver, chv=channels-ver, n=notes, b=buckets
 /+  *test-agent
 /=  agent  /app/steward
@@ -73,14 +73,44 @@
 ++  bucket
   ^-  command:v1:d
   [%create-bucket %files 'Files' [~dev %club] ~ (sy %admin ~)]
+::  %groups as the owner's ship sees it: running or not, with .known
+::  groups. a stopped agent answers no scry but the one that asks whether
+::  it runs.
+::
 ++  scry-groups
-  |=  known=?
+  |=  [running=? known=(set flag:gv)]
   |=  =path
   ^-  (unit vase)
   ?+  path  ~
-    [%gu @ %groups @ %$ ~]  `!>(&)
-    [%gu @ %groups @ %groups @ @ ~]  `!>(known)
+    [%gu @ %groups @ %$ ~]  `!>(running)
+      [%gu @ %groups @ %groups @ @ ~]
+    ?.  running  ~
+    =/  [* * * * * host=@ta name=@ta ~]  path
+    `!>((~(has in known) [(slav %p host) name]))
   ==
+++  clubs  ^-  (set flag:gv)  (sy [~dev %club] ~)
+::  +got-logs: the [volume event] of every report sent to %logs. ex-cards
+::  drops these cards, so a report is asserted on its own.
+::
+++  got-logs
+  |=  caz=(list card)
+  ^-  (list [volume:v1:lg @t])
+  %+  murn  caz
+  |=  =card
+  ^-  (unit [volume:v1:lg @t])
+  ?.  ?=([%pass [%logs ~] %agent [@ %logs] %poke %log-action-1 *] card)
+    ~
+  =+  !<(=a-log:v1:lg q.cage.task.q.card)
+  ?.  ?=(%log -.a-log)  ~
+  =/  vol=volume:v1:lg
+    ?-  -.event.a-log
+      %fail  vol.event.a-log
+      %tell  vol.event.a-log
+    ==
+  =/  named  (skim data.a-log |=([k=@t *] =('event' k)))
+  ?~  named  ~
+  ?.  ?=([%s *] q.i.named)  ~
+  `[vol p.q.i.named]
 ++  command-wire  ^-  wire  /deputy/command/(scot %uv cid)
 ++  run-wire  ^-  wire  /deputy/run/(scot %p peer)/(scot %uv cid)
 ++  bucket-wire  ^-  wire  /deputy/bucket/(scot %p peer)/(scot %uv cid)
@@ -279,6 +309,26 @@
   ;<  caz=(list card)  bind:m  ((do-as peer) (do-command read))
   (ex-cards caz ex-denial)
 ::
+::  the trust check comes before the group check, or the two refusals
+::  would tell any ship which groups this one hosts
+::
+++  test-deputy-untrusted-ship-is-denied-whatever-group-it-names
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
+  ;<  has=(list card)  bind:m
+    ((do-as peer) (do-command %delete-group ~dev %club))
+  ;<  ~  bind:m  (ex-cards has ex-denial)
+  ;<  lacks=(list card)  bind:m
+    ((do-as peer) (do-command %delete-group ~dev %other))
+  ;<  ~  bind:m  (ex-cards lacks ex-denial)
+  ;<  elsewhere=(list card)  bind:m
+    ((do-as peer) (do-command %delete-group ~zod %club))
+  (ex-cards elsewhere ex-denial)
+::  any ship can earn a denial, so its nack is neither resent nor logged
+::
 ++  test-deputy-nack-of-a-denial-is-not-followed
   %-  eval-mare
   =/  m  (mare ,~)
@@ -287,7 +337,19 @@
   ;<  *  bind:m  ((do-as peer) (do-command read))
   ;<  caz=(list card)  bind:m
     (do-agent /deputy/denial [peer %steward] %poke-ack `why)
-  (ex-cards caz ~)
+  ;<  ~  bind:m  (ex-cards caz ~)
+  (ex-equal !>((got-logs caz)) !>(`(list [volume:v1:lg @t])`~))
+::  a trusted bot that nacks its answer is reported, and nothing is resent
+::
+++  test-deputy-nack-of-an-answer-is-logged-and-not-resent
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  caz=(list card)  bind:m
+    (do-agent /deputy/response [peer %steward] %poke-ack `why)
+  ;<  ~  bind:m  (ex-cards caz ~)
+  (ex-equal !>((got-logs caz)) !>(`(list [volume:v1:lg @t])`~[[%error 'Response Nacked']]))
 ::
 ++  test-deputy-command-that-arrives-late-is-answered-expired-and-not-run
   %-  eval-mare
@@ -355,7 +417,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  caz=(list card)  bind:m
     ((do-as peer) (do-command %delete-group ~dev %club))
   %+  ex-cards  caz
@@ -367,17 +429,34 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  caz=(list card)  bind:m
     ((do-as peer) (do-command %delete-group ~zod %club))
   (ex-cards caz (ex-reply %refused foreign))
+::
+::  the group is looked up by its own name, and not at all on a ship
+::  whose %groups is not running
+::
+++  test-deputy-a-group-is-had-only-by-its-name-on-a-running-groups
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
+  ;<  other=(list card)  bind:m
+    ((do-as peer) (do-command %delete-group ~dev %other))
+  ;<  ~  bind:m  (ex-cards other (ex-reply %refused missing))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups | clubs))
+  ;<  stopped=(list card)  bind:m
+    ((do-as peer) (do-command %delete-group ~dev %club))
+  (ex-cards stopped (ex-reply %refused missing))
 ::
 ++  test-deputy-create-channel-makes-a-channel-the-owner-hosts
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  caz=(list card)  bind:m
     ((do-as peer) (do-command %create-channel new-channel))
   %+  ex-cards  caz
@@ -389,7 +468,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups |))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & ~))
   ;<  caz=(list card)  bind:m
     ((do-as peer) (do-command %create-channel new-channel))
   (ex-cards caz (ex-reply %refused missing))
@@ -399,7 +478,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   =/  channel  new-channel
   ;<  caz=(list card)  bind:m
     %-  (do-as peer)
@@ -411,7 +490,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  caz=(list card)  bind:m  ((do-as peer) (do-command notebook))
   %+  ex-cards  caz
   %^  ex-run  %notes  %notes-action-1
@@ -422,7 +501,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups |))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & ~))
   ;<  caz=(list card)  bind:m  ((do-as peer) (do-command notebook))
   (ex-cards caz (ex-reply %refused missing))
 ::
@@ -431,7 +510,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  caz=(list card)  bind:m
     ((do-as peer) (do-command %create-notebook 'Plans' [~zod %club] ~))
   (ex-cards caz (ex-reply %refused foreign))
@@ -441,7 +520,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  caz=(list card)  bind:m  ((do-as peer) (do-command bucket))
   %+  ex-cards  caz
   :~  (ex-task bucket-wire [~dev %buckets] %watch /v1/requests)
@@ -456,18 +535,33 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  caz=(list card)  bind:m
     %-  (do-as peer)
     (do-command %create-bucket %files 'Files' [~zod %club] ~ ~)
   (ex-cards caz (ex-reply %refused foreign))
+::
+::  %buckets refusing the watch leaves the bot without an answer, which
+::  only the report shows
+::
+++  test-deputy-bucket-watch-nack-is-logged
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-owner
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
+  ;<  *  bind:m  ((do-as peer) (do-command bucket))
+  ;<  caz=(list card)  bind:m
+    (do-agent bucket-wire [~dev %buckets] %watch-ack `why)
+  ;<  ~  bind:m  (ex-cards caz ~)
+  (ex-equal !>((got-logs caz)) !>(`(list [volume:v1:lg @t])`~[[%warn 'Bucket Watch Nacked']]))
 ::
 ++  test-deputy-bucket-ack-answers-nothing
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  *  bind:m  ((do-as peer) (do-command bucket))
   ;<  caz=(list card)  bind:m
     (do-agent bucket-wire [~dev %buckets] %poke-ack ~)
@@ -478,7 +572,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  *  bind:m  ((do-as peer) (do-command bucket))
   ;<  caz=(list card)  bind:m
     (do-agent bucket-wire [~dev %buckets] %poke-ack `why)
@@ -489,7 +583,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  *  bind:m  ((do-as peer) (do-command bucket))
   ;<  caz=(list card)  bind:m  (do-bucket-answer cid %ok ~)
   (ex-cards caz [ex-leave (ex-reply %done ~)])
@@ -499,7 +593,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  *  bind:m  ((do-as peer) (do-command bucket))
   ;<  caz=(list card)  bind:m
     (do-bucket-answer cid %error %invalid-input 'that bucket name is taken')
@@ -511,7 +605,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  *  bind:m  ((do-as peer) (do-command bucket))
   ;<  caz=(list card)  bind:m  (do-bucket-answer `@uv`0x99 %ok ~)
   (ex-cards caz ~)
@@ -521,7 +615,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  setup-owner
-  ;<  ~  bind:m  (set-scry-gate (scry-groups &))
+  ;<  ~  bind:m  (set-scry-gate (scry-groups & clubs))
   ;<  *  bind:m  ((do-as peer) (do-command bucket))
   ;<  caz=(list card)  bind:m  (do-bucket-answer cid %pending ~)
   (ex-cards caz ~)
@@ -571,6 +665,25 @@
     ==
   ;<  caz=(list card)  bind:m  (do-response %done ~)
   (ex-cards caz (ex-answer %done ~))
+::  a ship that owns itself obeys itself and no other ship
+::
+++  test-deputy-command-from-another-ship-to-a-self-owned-ship-is-not-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (configure ~dev)
+  ;<  caz=(list card)  bind:m  ((do-as peer) (do-command read))
+  (ex-cards caz ex-denial)
+::  an owner is not its bot's bot: a bot runs nothing for its owner
+::
+++  test-deputy-command-from-the-owner-to-its-bot-is-not-run
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup-bot
+  ;<  caz=(list card)  bind:m  ((do-as peer) (do-command read))
+  (ex-cards caz ex-denial)
 ::  a ship owned by another is not its own bot, and has nobody to answer
 ::
 ++  test-deputy-local-command-on-a-ship-with-another-owner-is-not-run
