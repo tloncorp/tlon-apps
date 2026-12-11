@@ -120,10 +120,16 @@
 ++  heard-as
   |=  [siblings=? speaker=@p host=@p]
   ^-  ?
+  (heard-under siblings speaker host |=(=policy:t policy))
+::  +heard-as, under the policy .change makes of the one there.
+::
+++  heard-under
+  |=  [siblings=? speaker=@p host=@p change=$-(policy:t policy:t)]
+  ^-  ?
   =/  =bowl:gall  *bowl:gall
   =.  our.bowl  `@p`0x1.0000.0000
   =.  now.bowl  ~2026.9.8
-  =/  =policy:t  [& `~nec ~ %mentions (silt ~[speaker]) ~ ~ ~]
+  =/  =policy:t  (change [& `~nec ~ %mentions (silt ~[speaker]) ~ ~ ~ & ~])
   =/  event=incoming-event:v8:a
     [%post [[speaker ~2026.9.8] ~2026.9.8] [%chat host %test] [host %test] ~[[%inline ~['hello']]] |]
   =/  gate  |=(who=@p (owner:~(. ownership bowl) owner.policy siblings who))
@@ -136,5 +142,22 @@
   %-  expect
   !>  ?&  (heard-as & sibling ~nec)  !(heard-as | sibling ~nec)
           (heard-as & ~nec sibling)  !(heard-as | ~nec sibling)
+      ==
+::  Under the switch and the owner's choice a sibling moon still counts as
+::  the owner and as the owner's host only while sibling moons count as
+::  owners: it is the one ship heard unmentioned in an %off channel the
+::  owner hosts, and the switch or a choice of off makes it need a mention
+::  as the owner would.
+::
+++  test-a-sibling-moon-follows-the-switch-a-choice-and-off-as-the-owner
+  =/  sibling=@p  `@p`0x2.0000.0000
+  =/  off  |=(=policy:t policy(channels (my ~[[[%chat ~nec %test] [%off |]]])))
+  =/  switched  |=(=policy:t policy(owner-listen |))
+  =/  unheard  |=(=policy:t policy(heard (my ~[[[%chat sibling %test] |]])))
+  %-  expect
+  !>  ?&  (heard-under & sibling ~nec off)  !(heard-under | sibling ~nec off)
+          !(heard-under & sibling ~nec switched)
+          !(heard-under & ~nec sibling switched)
+          !(heard-under & ~nec sibling unheard)
       ==
 --

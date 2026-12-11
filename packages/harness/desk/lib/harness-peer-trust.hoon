@@ -6,7 +6,7 @@
 +$  trust  peer-trust:t
 ++  snapshot
   ^-  trust
-  (fall live-snapshot [[| ~ ~ %mentions ~ ~ ~ ~] |])
+  (fall live-snapshot [[| ~ ~ %mentions ~ ~ ~ ~ & ~] |])
 ++  live-snapshot
   ^-  (unit trust)
   =/  base  /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)
