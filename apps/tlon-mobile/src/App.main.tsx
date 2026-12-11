@@ -26,7 +26,7 @@ import { BaseProviderStack } from '@tloncorp/app/provider/BaseProviderStack';
 import {
   AgentOnboardingSequence,
   EmailSupportLink,
-  LoadingSpinner,
+  AppLoadingScreen,
   SplashSequence,
   Text,
   View,
@@ -218,9 +218,7 @@ const MainApp = () => {
   return (
     <View height={'100%'} width={'100%'} backgroundColor="$background">
       {isLoading ? (
-        <View flex={1} alignItems="center" justifyContent="center">
-          <LoadingSpinner />
-        </View>
+        <AppLoadingScreen />
       ) : showAuthenticatedApp ? (
         <AuthenticatedApp
           connected={connected}
@@ -369,11 +367,7 @@ function ConnectedNavigationContent({
   // `MigrationCheck` shows just above, so the launch does not flash a blank
   // screen between the two.
   if (!restoredState.ready) {
-    return (
-      <View flex={1} alignItems="center" justifyContent="center">
-        <LoadingSpinner />
-      </View>
-    );
+    return <AppLoadingScreen />;
   }
 
   return (
