@@ -3,8 +3,8 @@ import {
   createDrawerNavigator,
 } from '@react-navigation/drawer';
 import { getVariableValue, useTheme } from '@tamagui/core';
-import { getCurrentUserIsHosted } from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
+import * as store from '@tloncorp/shared/store';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
@@ -44,10 +44,7 @@ import { useHandleLogout } from '../../hooks/useHandleLogout';
 import { useResetDb } from '../../hooks/useResetDb';
 import { useScheduledTasksEntry } from '../../features/automations/useScheduledTasksEntry';
 import { DESKTOP_SIDEBAR_WIDTH, SettingsScreenView } from '../../ui';
-import {
-  openExternalBotSettings,
-  useShipHasHostedBot,
-} from '../../utils/botSettings';
+import { openExternalBotSettings } from '../../utils/botSettings';
 
 const SettingsDrawer = createDrawerNavigator<SettingsDrawerParamList>();
 
@@ -57,13 +54,7 @@ function DrawerContent(props: DrawerContentComponentProps) {
   const handleLogout = useHandleLogout({ resetDb });
   const currentUserId = useCurrentUserId();
   const hasHostedAuth = useHasHostedAuth();
-  const hostingBotEnabled = db.hostingBotEnabled.useValue();
-  const isHostedUser = getCurrentUserIsHosted();
-  const shipHasHostedBot = useShipHasHostedBot(currentUserId);
-  const botEnabled =
-    Platform.OS === 'web'
-      ? isHostedUser && shipHasHostedBot
-      : isHostedUser && hostingBotEnabled;
+  const { hasBot: botEnabled, hasHostedBot } = store.useOwnBot(currentUserId);
   const focusedRoute = props.state.routes[props.state.index];
   const { themeLabel, notificationsLabel } = useSettingsRowLabels();
   const { storageLabel, storageProgress, tokenUsageLabel } =
@@ -130,7 +121,7 @@ function DrawerContent(props: DrawerContentComponentProps) {
       onNotificationSettingsPressed={onPushNotifPressed}
       onBlockedUsersPressed={onBlockedUsersPressed}
       onManageAccountPressed={onManageAccountPressed}
-      onBotSettingsPressed={onBotSettingsPressed}
+      onBotSettingsPressed={hasHostedBot ? onBotSettingsPressed : undefined}
       onScheduledTasksPressed={
         scheduledTasks.visible ? onScheduledTasksPressed : undefined
       }

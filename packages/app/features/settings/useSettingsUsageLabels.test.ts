@@ -18,6 +18,14 @@ vi.mock('@react-navigation/native', () => ({
   useIsFocused: () => true,
 }));
 vi.mock('@tloncorp/shared/db', () => ({}));
+vi.mock('@tloncorp/shared/store', () => ({
+  useOwnBot: () => ({
+    botId: null,
+    hasBot: false,
+    hasHostedBot: false,
+    isLoading: false,
+  }),
+}));
 vi.mock('../../ui/components/StorageQuotaIndicator', () => ({
   useStorageInfoQuery: () => ({}),
 }));

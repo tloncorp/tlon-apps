@@ -1,7 +1,7 @@
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { Query, useQuery } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
-import * as db from '@tloncorp/shared/db';
+import * as store from '@tloncorp/shared/store';
 import { formatCount, formatMemorySize } from '@tloncorp/shared/utils';
 import { useCallback } from 'react';
 import { Platform } from 'react-native';
@@ -10,6 +10,7 @@ import {
   StorageInfo,
   useStorageInfoQuery,
 } from '../../ui/components/StorageQuotaIndicator';
+import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import { RETRY_INTERVAL_MS } from './bot/constants';
 import { useBotSettingsIds } from './bot/useBotSettingsData';
 import { useHostingSession } from './bot/useHostingSession';
@@ -23,13 +24,13 @@ export function useSettingsUsageLabels() {
   const storageInfoQuery = useStorageInfoQuery();
 
   const { ship } = useBotSettingsIds();
-  const hostingBotEnabled = db.hostingBotEnabled.useValue();
+  const { hasHostedBot } = store.useOwnBot(useCurrentUserId());
   const hostingSession = useHostingSession();
   // Token usage comes from the hosting API, which web has no session for.
   const showsTokenUsage =
     Platform.OS !== 'web' &&
     isHostedUser &&
-    hostingBotEnabled &&
+    hasHostedBot &&
     hostingSession === 'valid' &&
     Boolean(ship);
   const isFocused = useIsFocused();

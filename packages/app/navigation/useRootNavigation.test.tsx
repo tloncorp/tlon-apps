@@ -28,7 +28,9 @@ vi.mock('@tloncorp/shared', () => ({
   createDevLogger: () => ({ log: vi.fn() }),
 }));
 vi.mock('@tloncorp/shared/db', () => ({}));
-vi.mock('@tloncorp/shared/store', () => ({}));
+vi.mock('@tloncorp/shared/store', () => ({
+  useOwnBotResolver: () => () => null,
+}));
 vi.mock('../utils/botSettings', () => ({}));
 vi.mock('@tloncorp/ui', () => ({
   useGlobalSearch: () => ({ lastOpenTab: 'Home' }),

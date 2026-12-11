@@ -6,7 +6,7 @@ import {
   useNavigation as useReactNavigation,
 } from '@react-navigation/native';
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
-import { getCurrentUserId, isBotUserIdForUser } from '@tloncorp/api/client';
+import { getCurrentUserId } from '@tloncorp/api/client';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
@@ -119,6 +119,7 @@ function useResetToChannel() {
   const reset = useTypedReset();
   const usesRootStack = useUsesRootStack();
   const { lastOpenTab } = useGlobalSearch();
+  const resolveOwnBot = store.useOwnBotResolver();
 
   return useCallback(
     function resetToChannel(
@@ -202,7 +203,7 @@ function useResetToChannel() {
         if (
           getActiveTopLevelDrawerRouteName(navigationRef.current) ===
             'BotChat' &&
-          isBotUserIdForUser(channelId, getCurrentUserId())
+          channelId === resolveOwnBot(getCurrentUserId())
         ) {
           reset([
             getDesktopBotChannelRoute(
@@ -223,7 +224,7 @@ function useResetToChannel() {
         reset([channelRoute]);
       }
     },
-    [usesRootStack, lastOpenTab, navigationRef, reset]
+    [usesRootStack, lastOpenTab, resolveOwnBot, navigationRef, reset]
   );
 }
 
@@ -345,6 +346,7 @@ function useNavigateToChannel() {
   const usesRootStack = useUsesRootStack();
   const navigation = useNavigation();
   const { lastOpenTab } = useGlobalSearch();
+  const resolveOwnBot = store.useOwnBotResolver();
 
   return useCallback(
     (channel: db.Channel, selectedPostId?: string) => {
@@ -362,7 +364,7 @@ function useNavigateToChannel() {
       } else {
         if (
           getActiveTopLevelDrawerRouteName(navigation) === 'BotChat' &&
-          isBotUserIdForUser(channel.id, getCurrentUserId())
+          channel.id === resolveOwnBot(getCurrentUserId())
         ) {
           navigation.navigate(
             getDesktopBotChannelRoute(channel.id, selectedPostId)
@@ -386,7 +388,7 @@ function useNavigateToChannel() {
         navigation.navigate(channelRoute);
       }
     },
-    [usesRootStack, navigation, lastOpenTab]
+    [usesRootStack, navigation, lastOpenTab, resolveOwnBot]
   );
 }
 
@@ -394,6 +396,7 @@ export function useNavigateToPost() {
   const usesRootStack = useUsesRootStack();
   const navigation = useNavigation();
   const { lastOpenTab } = useGlobalSearch();
+  const resolveOwnBot = store.useOwnBotResolver();
 
   return useCallback(
     (
@@ -415,7 +418,7 @@ export function useNavigateToPost() {
       const currentScreenIsActivity = activeTopLevel === 'Activity';
       const foreignPostFromBotChat =
         activeTopLevel === 'BotChat' &&
-        !isBotUserIdForUser(post.channelId, getCurrentUserId());
+        post.channelId !== resolveOwnBot(getCurrentUserId());
 
       if (
         !usesRootStack &&
@@ -430,7 +433,7 @@ export function useNavigateToPost() {
 
       navigation.navigate('Post', postParams, { pop: true });
     },
-    [usesRootStack, navigation, lastOpenTab]
+    [usesRootStack, navigation, lastOpenTab, resolveOwnBot]
   );
 }
 

@@ -109,6 +109,12 @@ push ship desk="harness": build
 fake-dev ship="~zod" owner="":
     scripts/setup-fake-dev.sh {{ quote(ship) }} {{ quote(owner) }}
 
+# Boot a bot and its owner, two random galaxies unless named, paired as Hosting
+# pairs them, with the owner ready for the web app. OPENROUTER_API_KEY connects
+# the bot to a model.
+fake-pair bot="" owner="":
+    scripts/fake-pair.sh {{ quote(bot) }} {{ quote(owner) }}
+
 # FAKE_NET names the network, this checkout's by default.
 # Remove every fake ship of a network, its holder and its volume of piers.
 fake-remove:
