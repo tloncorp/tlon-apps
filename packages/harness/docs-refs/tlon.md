@@ -1094,8 +1094,9 @@ where granted, read messages by every author.
 The owner answers a request with an approval command, `/allow <id>`,
 `/reject <id>` or `/ban <id>`, typed or sent by the card's button, in a DM
 with the bot, and lists requests and blocked ships with the approval
-commands `/pending`, `/banned` and `/unban <ship>` below, and takes a
-ship's grant in one place back with `/revoke <ship> [place]`. The Tlon hand reads these itself, as the OpenClaw plugin does,
+commands `/pending`, `/banned` and `/unban <ship>` below, takes a
+ship's grant in one place back with `/revoke <ship> [place]`, and reads and
+sets owner-listen with `/owner-listen <nest|all> [on|off]`. The Tlon hand reads these itself, as the OpenClaw plugin does,
 before a message would reach the head: an approval command never starts a
 turn and is not passed to the model as a message. The model's Tlon history
 tools, where granted, can still read it like any message on the ship. `/help`, which lists the head's commands, does not list them. The
@@ -1111,7 +1112,8 @@ hand handles no message from its own ship.
   is handled as an invitation whatever that message says: from a ship without
   DM access it is treated as any such invitation is, opening a request when
   the limits allow, and from a ship with DM access the invitation is accepted
-  and that message is not handled.
+  and that message is then read as any later DM is: the owner's command is
+  carried out past the owner's admission cutoff, and anyone else's dropped.
 - A command counts only in the owner's DM with the bot, where the card is,
   as a post or a reply in one of its threads; the reply is posted there,
   outside a turn, like the card, in the same thread. The network
@@ -1119,7 +1121,8 @@ hand handles no message from its own ship.
   channel's host reports, so a host could post a command as the owner. In a
   channel, the text of a command, from anyone, the apparent owner included,
   is not a command: it is an ordinary message, admitted or treated as an
-  attempt as any other message there would be. OpenClaw takes them in a
+  attempt as any other message there would be, except `/owner-listen`, which
+  a heard post only answers with a pointer to the DM (below). OpenClaw takes them in a
   channel too; this differs on purpose. Catch-up carries out no command from
   before the owner's admission cutoff.
 - The id is the rest of the text, trimmed, matched as OpenClaw matches it:
@@ -1318,6 +1321,55 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
   moves, so it holds the global cursor until that conversation has room (or
   until the waiting message is gone, when it runs as an `/allow` with nothing
   to hand on). An `/allow` with nothing to hand on passes like the others.
+
+`/owner-listen <nest|all> [on|off]` reads and sets
+[owner-listen](#authority-and-conversation-scope): the switch, with `all`, or
+the owner's choice for one channel, with its nest written as
+`chat/~host/name`, `diary/~host/name` or `heap/~host/name`. The target
+always comes first and the action second, one space apart; this is not
+OpenClaw's grammar, whose `/owner-listen on all`, `list` and `status` forms it
+does not read. `all`, `on` and `off` are read in any case. It is read and
+gated as the other approval commands are: only the owner's, only in the
+owner's DM with the bot, as a post or a thread reply, not in a message that
+holds code or a quote, and dropped unanswered from any other ship. In a
+channel it is not passed to the head: a post that would otherwise have
+become a turn (a mention, a reply to the bot, the owner heard by
+owner-listen, or any post in a channel answering `all`, past every admission
+check, the bot-to-bot run limit included) that is one plain paragraph
+reading as the command, after the bot's mention if any, gets `Send
+/owner-listen in a DM with me.` in the channel, in the same thread, whoever
+wrote it and whatever follows the command's name. It changes nothing and
+starts no turn. Any other post is handled as it would be without the
+command, and a quoted, code or formatted one is the speaker's words, as any
+such post is.
+
+- `/owner-listen all` changes nothing and replies `Global owner-listen: on.`
+  or `off.`, then the owner's choices only: `Off in:` and one `• <nest>`
+  line for each channel chosen off, then `On in:` and one line for each
+  channel chosen on, each sorted. A section with no channel is left out; a
+  channel without a choice, which follows its host, is not listed.
+- `/owner-listen all on` and `all off` set the switch and reply `Global
+  owner-listen is now on.` or `off.`
+- `/owner-listen <nest> off` stores the choice of off for the channel,
+  whoever hosts it, and replies `Owner-listen is off in <nest>.`, whatever
+  the switch.
+- `/owner-listen <nest> on` stores the choice of on for the channel, whoever
+  hosts it, and replies `Owner-listen is on in <nest>.` While the switch is
+  off the choice is stored too, and takes effect once the switch is on; the
+  reply is `Owner-listen is on in <nest>, but off for all channels. Send
+  /owner-listen all on.`
+- `/owner-listen <nest>` changes nothing and replies with whether owner-listen
+  is on there, for any nest, joined or not: `Owner-listen is off for all
+  channels.` while the switch is off, and otherwise `Owner-listen is on in
+  <nest>.` or `Owner-listen is off in <nest>.`, by the owner's choice or,
+  without one, by the host, so a channel another ship hosts with no choice
+  is off.
+- The bare command, `dm` and any other text after the command get `Usage:
+  /owner-listen <channel-nest|all> [on|off]`.
+- A change is a settings save of the switch or the owner's choices, with the same
+  cutoffs and cancellation; setting the value already set is answered as a
+  change. A nest in a reply is plain text, as the command reads it back. It
+  records nothing in the activity feed, as a settings save does not.
 
 An invitation to a group from a ship that is not the owner and is on neither
 ship-wide list opens a group invite request, as OpenClaw's does, instead of
@@ -1583,7 +1635,9 @@ approval commands above, with these differences.
   minutes of the bot's clock, either way, is heard this way, so posts from
   before an upgrade, from downtime or from before owner-listen was turned on
   are not answered late; a mentioned post is answered whatever its age. Other
-  ships still need a mention there. The owner is still answered without a
+  ships still need a mention there. The owner turns owner-listen off or on,
+  everywhere or in one channel, in settings or with `/owner-listen` in its
+  DM with the bot. The owner is still answered without a
   mention in a channel answering `all` and, in a `mentions` channel, in a
   group of only the owner and the bot. The owner's DMs are unaffected, and a
   mention is still answered. Leaving a channel keeps the owner's choice for
@@ -2542,7 +2596,25 @@ ship's work cancelled in that place only; a full queue in the owner's DM and
 a full adapter queue not holding it back; a channel open to everyone; a ship
 with access everywhere, one with no grant there or anywhere, and no ship or
 place; the command from ships that are not the owner; and a revoked ship's
-new request. `tests-js/tlon-approval-commands-revoke-conformance.mjs` checks
+new request. For `/owner-listen` it covers the switch read and set, a
+channel's state by its host without a choice, choices of off and on stored
+and listed whoever hosts the channel, a channel turned on
+while the switch is off, text outside its grammar, and the command from
+ships that are not the owner, and a channel's heard `/owner-listen` getting
+the pointer to the DM while an unheard one gets nothing and a quoted one is
+admitted as a turn, and
+`desk/tests-integration/harness-tlon-bot-author.hoon` a bot's channel
+`/owner-listen` getting the pointer within the bot-to-bot run limit and none
+past it; `desk/tests/harness-tlon-approval.hoon` covers
+its grammar, each reply, and that a reply naming a nest holds no mention.
+`tests-js/tlon-owner-listen-command-conformance.mjs` checks on the same three
+ships that the owner's unmentioned post in a channel is not heard
+after `/owner-listen all off` and is after `all on`, and that `<nest> off`
+turns owner-listen off in that channel while another still hears it, and that
+the owner's mentioned `/owner-listen all off` in the channel gets the pointer
+there and nothing else before the answer to its next mention, changes
+nothing and starts no turn.
+`tests-js/tlon-approval-commands-revoke-conformance.mjs` checks
 on the same three ships that the owner's `/revoke` in its DM takes a guest's
 settings grant in the channel and is answered in the DM, without reaching
 the model, and that the guest's next mention is not answered and opens a

@@ -83,7 +83,8 @@ const HARNESS_SKIPS = {
     'These scenarios set ownerListenEnabled in %settings; the Harness driver has no hook for its ownerListen setting yet (TLON-7127).',
   ownerListenMute:
     'These scenarios set ownerListenDisabledChannels in %settings; the Harness driver has no hook for its ownerListenChannels setting yet (TLON-7127).',
-  ownerListenCommand: 'Harness has no /owner-listen command.',
+  ownerListenCommand:
+    'These scenarios set and read ownerListenEnabled in %settings; the Harness driver has no hook for its ownerListen setting yet (TLON-7127).',
   migrate:
     'Harness has no /migrate command; diary migration is a tlon tool workflow.',
   threadFollow:

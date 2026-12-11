@@ -4494,7 +4494,17 @@
   ?:  &(=(`& bot) capped.run)
     ?:  reported.run  cor
     (note 'bot-limit' actor.u.input (address:p to.u.input) event.u.input)
-  (enqueue ?:(=(`& bot) 'bot-message' 'message') u.input)
+  =/  kind  ?:(=(`& bot) 'bot-message' 'message')
+  ::  A hand command given only in the owner's DM is not the head's to
+  ::  answer: in a channel, a post that would have become a job gets a
+  ::  pointer to the DM instead, outside a turn, and changes nothing,
+  ::  whoever wrote it. The cursor admits each post once, so it gets one.
+  ::  It is noted as the job would have been, so it counts in a bot run.
+  =/  parsed  ?.(?=(%channel -.to.u.input) ~ (parse:command text.u.input))
+  ?:  &(?=(^ parsed) (~(has in dm-only:ask) name.u.parsed))
+    =.  cor  (note kind actor.u.input (address:p to.u.input) event.u.input)
+    (answer-story to.u.input (dm-pointer:ask name.u.parsed))
+  (enqueue kind u.input)
 ::  +enqueue: make .input a job, noted in the feed as .kind, and bind it or
 ::  set its conversation's route up
 ::
@@ -4803,6 +4813,23 @@
   ?:  ?=(%revoke -.order)
     ?~  target.order  (answer-order to revoke-usage:ask)
     (revoke who.u.target.order where.u.target.order to)
+  ?:  ?=(%owner-listen -.order)
+    ?~  act.order  (answer-order to listen-usage:ask)
+    =/  [what=$@(%all nest:dv) set=(unit ?)]  u.act.order
+    ::  A settings save that changes the same fields moves the same cutoffs
+    ::  and ends the same work.
+    ?@  what
+      ?~  set  (answer-story to (listening:ask [owner-listen heard]:policy))
+      =.  cor  (configure policy(owner-listen u.set) sibling-moon-owners)
+      (answer-order to (listen-set:ask u.set))
+    =?  cor  ?=(^ set)
+      (configure policy(heard (~(put by heard.policy) what u.set)) sibling-moon-owners)
+    %-  answer-story
+    :-  to
+    %:  channel-listening:ask
+      what  set  owner-listen.policy
+      (owner-channel:p our.bowl policy what actor-owner)
+    ==
   ::  Among several, a bare command could act on a request the owner did
   ::  not mean, so it lists them instead.
   ?:  &(?=(~ id.order) (gth ~(wyt by by-id.live) 1))

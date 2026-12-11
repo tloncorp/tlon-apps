@@ -490,11 +490,13 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
   },
 ];
 
-// The owner's approval commands, which Harness's Tlon hand handles in a DM
-// before a message reaches the runtime (`+read-order` in
+// The owner's commands that Harness's Tlon hand handles in a DM before a
+// message reaches the runtime (`+read-order` in
 // packages/harness/desk/lib/harness-tlon-approval.hoon). The runtime does not
 // advertise them, so they are not in its fixture or the drift contract.
-// Subtitles follow OpenClaw's entries for the same commands.
+// Subtitles follow OpenClaw's entries for the same commands, except
+// /owner-listen's: Harness's takes its channel as an argument and works only
+// in a DM with the bot.
 const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
   {
     command: '/pending',
@@ -551,6 +553,14 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     icon: 'Close',
     keywords: ['remove', 'access', 'grant', 'ship'],
     priority: 18,
+  },
+  {
+    command: '/owner-listen',
+    title: 'Owner listen',
+    subtitle: 'Turn owner-listen on or off, in a DM with the bot',
+    icon: 'Command',
+    keywords: ['owner', 'listen', 'channel', 'mute'],
+    priority: 20,
   },
 ];
 

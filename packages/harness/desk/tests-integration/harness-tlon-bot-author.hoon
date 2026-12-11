@@ -1500,6 +1500,74 @@
     !>(`(list @t)`~['bot-limit' 'bot-message' 'bot-message' 'bot-message'])
   ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.saved.out)) !>(3))
   (ex-equal !>(activity-through.saved.out) !>((second 7)))
+::  The bot's mention and /owner-listen, a hand command given only in the
+::  owner's DM
+::
+++  command-row
+  |=  n=@ud
+  ^-  [@da incoming-event:v8:a]
+  =/  at  (second n)
+  :-  at
+  [%post [[~nec at] at] nest [~nec %home] ~[[%inline ~[[%ship ~zod] ' /owner-listen all off']]] &]
+::  The replies the hand posts outside a turn, as the DM pointer
+::
+++  pointers
+  |=  caz=(list card)
+  ^-  @ud
+  (lent (skim caz |=(c=card ?=([%pass [%approval-reply *] *] c))))
+::  The bot-run limit drops a fourth bot message before anything answers
+::  it, a hand command's pointer included.
+::
+++  test-a-capped-bots-channel-owner-listen-gets-no-pointer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  out=outcome  bind:m
+    %:  catch-up
+      bot-room
+      (snoc (turn (gulf 3 5) top-row) (command-row 6))
+      (bot-posts (gulf 3 6))
+      ~
+    ==
+  ;<  ~  bind:m
+    %+  ex-equal  !>((kinds out))
+    !>(`(list @t)`~['bot-limit' 'bot-message' 'bot-message' 'bot-message'])
+  ;<  ~  bind:m  (ex-equal !>((pointers cards.out)) !>(0))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by jobs.saved.out)) !>(3))
+  (ex-equal !>(activity-through.saved.out) !>((second 6)))
+::  Within the limit, a bot's channel /owner-listen gets the pointer and
+::  makes no job.
+::
+++  test-an-uncapped-bots-channel-owner-listen-gets-a-pointer-and-no-job
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  out=outcome  bind:m
+    %:  catch-up
+      bot-room
+      (snoc (turn (gulf 3 4) top-row) (command-row 5))
+      (bot-posts (gulf 3 5))
+      ~
+    ==
+  ;<  ~  bind:m
+    %+  ex-equal  !>((kinds out))
+    !>(`(list @t)`~['bot-message' 'bot-message' 'bot-message'])
+  ;<  ~  bind:m  (ex-equal !>((pointers cards.out)) !>(1))
+  (ex-equal !>(~(wyt by jobs.saved.out)) !>(2))
+::  A pointer counts in a bot run as an admitted bot message does, so a
+::  bot's repeated /owner-listen stops being answered at the limit.
+::
+++  test-a-bots-repeated-channel-owner-listen-stops-being-answered-at-the-limit
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  out=outcome  bind:m
+    (catch-up bot-room (turn (gulf 3 6) command-row) (bot-posts (gulf 3 6)) ~)
+  ;<  ~  bind:m
+    %+  ex-equal  !>((kinds out))
+    !>(`(list @t)`~['bot-limit' 'bot-message' 'bot-message' 'bot-message'])
+  ;<  ~  bind:m  (ex-equal !>((pointers cards.out)) !>(3))
+  (ex-equal !>(~(wyt by jobs.saved.out)) !>(0))
 ::  Route setup. The head runs and refuses a step of a conversation's
 ::  setup, or is stopped while it waits.
 ::
