@@ -1,3 +1,4 @@
+import { Icon } from '@tloncorp/ui';
 import { useEffect } from 'react';
 import Animated, {
   Easing,
@@ -11,9 +12,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { View } from 'tamagui';
 
-import { TlonLogo } from './TlonLogo';
-
 const LOGO_SIZE = 48;
+// The Sato icon draws the mark 17 units across its longer side in its
+// 24-unit box.
+const ICON_BOX_PER_MARK = 24 / 17;
 // Waits shorter than this never show the mark, so a fast launch doesn't flash it.
 const GROW_DELAY_MS = 150;
 const GROW_MS = 700;
@@ -25,7 +27,7 @@ const BREATHE_MS = 1100;
 let hasGrown = false;
 
 /**
- * Full-screen loading state for app launch and login: the Tlon mark grows in,
+ * Full-screen loading state for app launch and login: the Sato mark grows in,
  * then breathes until the app is ready. Runs on the UI thread, so it keeps
  * moving while the JS thread is busy starting sync.
  */
@@ -97,7 +99,11 @@ export function AppLoadingScreen() {
       testID="AppLoadingScreen"
     >
       <Animated.View style={animatedStyle}>
-        <TlonLogo width={LOGO_SIZE} height={LOGO_SIZE} />
+        <Icon
+          type="Sato"
+          color="$primaryText"
+          customSize={[LOGO_SIZE, LOGO_SIZE * ICON_BOX_PER_MARK]}
+        />
       </Animated.View>
     </View>
   );

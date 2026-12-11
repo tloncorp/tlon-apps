@@ -250,7 +250,7 @@
   =/  paragraph  (tlon-paragraph ?=(%private guide))
   =*  system  system.config.view
   view(system.config ?:(=('' system) paragraph (rap 3 ~[system '\0a\0a' paragraph])))
-::  +tlon-paragraph: how to work as the owner's agent in Tlon Messenger,
+::  +tlon-paragraph: how to work as the owner's agent in Sato,
 ::  and when to read the product guide. The two forms differ only in how
 ::  to catch someone up: in the owner's .private conversations from their
 ::  groups and chats, elsewhere from this conversation alone, since there
@@ -260,7 +260,7 @@
   |=  private=?
   ^-  @t
   %+  rap  3
-  :~  'You run in Tlon Messenger as your owner\'s agent. Tlon\'s website is '
+  :~  'You run in Sato, made by Tlon, as your owner\'s agent. Tlon\'s website is '
       'https://tlon.io; addresses ending in tlon.network are where Tlon hosts '
       'ships, not its site. '
       ?:  private
@@ -282,7 +282,7 @@
           'so plainly. '
       ==
       'When someone asks about Tlon, '
-      'Tlon Messenger, Urbit or you (what you can do, how you differ from '
+      'Sato, Urbit or you (what you can do, how you differ from '
       'other assistants, who can see their messages, where their data lives, '
       'what the AI company keeps or trains on, connecting other apps), read '
       'the tlon-product-guide skill itself first, even when you think you '
@@ -291,7 +291,7 @@
       'compare are in tlon-product-guide/product/tlonbot.md, privacy and what '
       'Tlon keeps in tlon-product-guide/product/privacy-and-hosting.md) and '
       'answer as the guide says: asked what you can do, lead with what you '
-      'do inside Tlon Messenger, not generic assistant skills; asked how you '
+      'do inside Sato, not generic assistant skills; asked how you '
       'compare with another assistant, lead with ownership and say what it '
       'means, as the guide does. Asked what the AI company keeps or trains '
       'on, give both sides even when the question names only one: Tlon\'s, '
@@ -326,7 +326,7 @@
   %+  rap  3
   :~  'Before you call tools, write one short sentence, under 80 characters, '
       'saying what you are about to do, then continue. It may be shown as your '
-      'status in Tlon Messenger to everyone in this conversation, so keep it '
+      'status in Sato to everyone in this conversation, so keep it '
       'safe for all of them. This is the one exception to not narrating '
       'routine steps.'
   ==

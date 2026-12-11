@@ -428,7 +428,7 @@
   ;<  ~  bind:m  (ex-equal !>((kinds got)) !>(`(list @t)`~['message']))
   =/  texts  (turn ~(val by jobs.saved.got) |=(=job:t text.input.job))
   ?>  ?=([@ ~] texts)
-  (ex-equal !>(=('The owner opens Tlonbot setup.' (end [3 30] i.texts))) !>(&))
+  (ex-equal !>(=('The owner opens Sato setup.' (end [3 27] i.texts))) !>(&))
 ::  A setup message whose post cannot be read, or is missing or another
 ::  author's, has no receipt: it is an ordinary owner message, not a crash.
 ++  test-a-setup-message-whose-post-cannot-be-read-is-an-ordinary-message

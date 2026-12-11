@@ -54,7 +54,7 @@
         !>((rap 3 ~['Configured instructions.' '\0a\0a' (tlon-paragraph:hp &)]))
       !>(system.config.marked)
       (expect-eq !>('Configured instructions.') !>(system.config.plain))
-      (expect !>((find-sub:ht 'You run in Tlon Messenger as your owner' (tlon-paragraph:hp &))))
+      (expect !>((find-sub:ht 'You run in Sato, made by Tlon, as your owner' (tlon-paragraph:hp &))))
   ==
 ::  The two forms differ only in how to catch someone up: the owner's
 ::  private conversations from the inbox and every chat, a shared one from
