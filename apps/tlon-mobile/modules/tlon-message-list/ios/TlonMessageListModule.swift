@@ -4,6 +4,16 @@ public class TlonMessageListModule: Module {
     public func definition() -> ModuleDefinition {
         Name("TlonMessageList")
 
+        // Diagnostics: watch what the list shows frame by frame, then read
+        // what moved and which frames came late, as JSON.
+        AsyncFunction("startProbe") {
+            MessageListProbe.start()
+        }.runOnQueue(.main)
+
+        AsyncFunction("stopProbe") { () -> String in
+            MessageListProbe.stop()
+        }.runOnQueue(.main)
+
         View(TlonMessageListView.self) {
             Events(
                 "onStartReached",

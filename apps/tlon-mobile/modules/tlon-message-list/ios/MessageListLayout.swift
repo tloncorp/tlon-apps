@@ -4,16 +4,36 @@ import UIKit
 /// A conversation shorter than the screen sits at the bottom, against the
 /// composer, as chats do.
 ///
+/// The rows start at `origin`, far down the content, with the space above
+/// cut off by a negative top inset. Rows added or resized above the reader
+/// move the origin up instead of moving the scroll offset: setting the
+/// offset mid-fling costs UIKit a frame of momentum, and moving the origin
+/// leaves the scroll view alone.
+///
 /// Heights are kept unrounded and each row is placed at its rounded top, as
 /// Yoga places the views of a React list; `offset(at:)` is how far the
-/// unrounded top sits below that, for rounding inside the row.
+/// unrounded top sits below that, for rounding inside the row. The origin is
+/// unrounded too: holding a row keeps its unrounded top, so the rows below
+/// it round exactly as they did and nothing on screen moves by a pixel.
 final class MessageListLayout: UICollectionViewLayout {
     private(set) var heights: [CGFloat] = []
     /// Unrounded tops.
     private var tops: [CGFloat] = []
+    /// Unrounded.
     private var totalHeight: CGFloat = 0
-    private(set) var leadingSpace: CGFloat = 0
     private let scale = UIScreen.main.scale
+
+    /// Where the first row starts, before any leading space; unrounded.
+    static let baseOrigin: CGFloat = 400_000
+    var origin: CGFloat = baseOrigin
+    /// Where the content starts: the origin on the pixel grid.
+    var contentTop: CGFloat { PixelGrid.round(origin, scale: scale, text: false) }
+    /// The list's own insets: the header and composer space, not the
+    /// negative top inset that hides the space above the origin.
+    var viewportInsets: UIEdgeInsets = .zero
+
+    /// Where the rows start in the content.
+    var rowsTop: CGFloat { origin + leadingSpace }
 
     func setHeights(_ heights: [CGFloat]) {
         self.heights = heights
@@ -24,32 +44,41 @@ final class MessageListLayout: UICollectionViewLayout {
             tops.append(y)
             y += height
         }
-        totalHeight = PixelGrid.round(y, scale: scale, text: false)
+        totalHeight = y
         invalidateLayout()
     }
 
-    func offset(at index: Int) -> CGFloat {
-        tops[index] - PixelGrid.round(tops[index], scale: scale, text: false)
+    /// A row's top before rounding, in content coordinates.
+    func unroundedTop(at index: Int) -> CGFloat {
+        rowsTop + tops[index]
     }
 
-    override func prepare() {
-        super.prepare()
-        guard let collectionView else { return }
-        let insets = collectionView.adjustedContentInset
-        let visibleHeight = collectionView.bounds.height - insets.top - insets.bottom
-        leadingSpace = PixelGrid.round(max(0, visibleHeight - totalHeight), scale: scale, text: false)
+    func offset(at index: Int) -> CGFloat {
+        let top = unroundedTop(at: index)
+        return top - PixelGrid.round(top, scale: scale, text: false)
+    }
+
+    /// Space above the rows of a conversation shorter than the screen.
+    var leadingSpace: CGFloat {
+        guard let collectionView else { return 0 }
+        let visibleHeight = collectionView.bounds.height - viewportInsets.top - viewportInsets.bottom
+        let rows = PixelGrid.round(totalHeight, scale: scale, text: false)
+        return PixelGrid.round(max(0, visibleHeight - rows), scale: scale, text: false)
     }
 
     override var collectionViewContentSize: CGSize {
-        CGSize(width: collectionView?.bounds.width ?? 0, height: leadingSpace + totalHeight)
+        CGSize(
+            width: collectionView?.bounds.width ?? 0,
+            height: PixelGrid.round(rowsTop + totalHeight, scale: scale, text: false)
+        )
     }
 
     func frame(at index: Int) -> CGRect {
-        let top = PixelGrid.round(tops[index], scale: scale, text: false)
-        let bottom = PixelGrid.round(tops[index] + heights[index], scale: scale, text: false)
+        let top = PixelGrid.round(rowsTop + tops[index], scale: scale, text: false)
+        let bottom = PixelGrid.round(rowsTop + tops[index] + heights[index], scale: scale, text: false)
         return CGRect(
             x: 0,
-            y: leadingSpace + top,
+            y: top,
             width: collectionView?.bounds.width ?? 0,
             height: bottom - top
         )
@@ -60,7 +89,7 @@ final class MessageListLayout: UICollectionViewLayout {
         guard !heights.isEmpty else { return nil }
         var low = 0
         var high = heights.count - 1
-        let target = y - leadingSpace
+        let target = y - rowsTop
         while low < high {
             let mid = (low + high) / 2
             if tops[mid] + heights[mid] <= target {
@@ -104,6 +133,8 @@ final class MessageListLayout: UICollectionViewLayout {
 
 final class MessageListCell: UICollectionViewCell {
     static let reuseIdentifier = "MessageListCell"
+    /// Rows set up for drawing, for the probe.
+    static var drawnRows = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -150,7 +181,11 @@ final class MessageListCell: UICollectionViewCell {
     private var imageItems: [RowDrawItem] = []
     private var spinnerViews: [UIActivityIndicatorView] = []
     /// Images redrawn at the size they are shown, by source and size.
-    private static let fittedImages = NSCache<NSString, UIImage>()
+    private static let fittedImages: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 120 * 1024 * 1024
+        return cache
+    }()
     /// Tables, scrolling sideways, each drawn in a row view of its own.
     private var scrollViews: [(scroll: UIScrollView, content: MessageRowView)] = []
     private weak var images: MessageImageStore?
@@ -172,6 +207,7 @@ final class MessageListCell: UICollectionViewCell {
         let identity = "\(identity):\(offset)"
         guard identity != self.identity else { return }
         self.identity = identity
+        Self.drawnRows += 1
         pressed = nil
         self.images = images
         self.placeholder = placeholder
@@ -416,18 +452,28 @@ final class MessageListCell: UICollectionViewCell {
         contentView.layer.removeAnimation(forKey: "arrival")
     }
 
-    /// An avatar or an image arrived.
-    func redraw() {
-        for view in segmentViews where !view.isHidden {
-            view.setNeedsDisplay()
-        }
+    /// An image arrived: only the image layers change.
+    func showImages() {
         updateImageLayers()
     }
 
+    /// An avatar arrived: redraw the parts of the row that draw avatars.
+    func redrawAvatars() {
+        for view in segmentViews where !view.isHidden && view.drawsAvatars {
+            view.setNeedsDisplay()
+        }
+    }
+
+    /// Fittings in progress, and the cells waiting on each.
+    private static var fitting: [NSString: NSHashTable<MessageListCell>] = [:]
+    private static let fitQueue = DispatchQueue(label: "io.tlon.message-list.fit", qos: .userInitiated, attributes: .concurrent)
+
     /// An image larger than it is shown, redrawn at that size first, as
     /// expo-image does (ImageUtils' idealSize and resize), so the two scale it
-    /// the same way rather than leaving it to the layer's filter.
-    private func fitted(_ image: UIImage, src: String, in container: CGSize, cover: Bool) -> UIImage {
+    /// the same way rather than leaving it to the layer's filter. The redraw
+    /// of a large photo takes longer than a frame, so it runs off the main
+    /// thread; nil until it is ready, when the cells waiting on it update.
+    private func fitted(_ image: UIImage, src: String, in container: CGSize, cover: Bool) -> UIImage? {
         let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
         guard pixels.width > 0, pixels.height > 0, container.width > 0, container.height > 0 else { return image }
         let widthRatio = container.width / pixels.width
@@ -438,13 +484,26 @@ final class MessageListCell: UICollectionViewCell {
         guard pixels.width > ideal.width * scale, pixels.height > ideal.height * scale else { return image }
         let key = "\(src)|\(ideal.width)x\(ideal.height)" as NSString
         if let cached = Self.fittedImages.object(forKey: key) { return cached }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        let resized = UIGraphicsImageRenderer(size: ideal, format: format).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: ideal))
+        if let waiting = Self.fitting[key] {
+            waiting.add(self)
+            return nil
         }
-        Self.fittedImages.setObject(resized, forKey: key)
-        return resized
+        let waiting = NSHashTable<MessageListCell>.weakObjects()
+        waiting.add(self)
+        Self.fitting[key] = waiting
+        Self.fitQueue.async {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = scale
+            let resized = UIGraphicsImageRenderer(size: ideal, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: ideal))
+            }
+            DispatchQueue.main.async {
+                Self.fittedImages.setObject(resized, forKey: key, cost: Int(ideal.width * ideal.height * scale * scale * 4))
+                let cells = Self.fitting.removeValue(forKey: key)?.allObjects ?? []
+                cells.forEach { $0.updateImageLayers() }
+            }
+        }
+        return nil
     }
 
     private func pressedOpacity(_ group: Int?) -> CGFloat {
@@ -473,8 +532,7 @@ final class MessageListCell: UICollectionViewCell {
             view.frame = item.frame.offsetBy(dx: -clipRect.minX, dy: -clipRect.minY)
             layer.cornerRadius = min(radius, item.frame.width / 2, item.frame.height / 2)
             layer.contentsGravity = cover ? .resizeAspectFill : .resizeAspect
-            if let image = images?.image(src) {
-                let shown = fitted(image, src: src, in: item.frame.size, cover: cover)
+            if let image = images?.image(src), let shown = fitted(image, src: src, in: item.frame.size, cover: cover) {
                 layer.contents = shown.cgImage
                 layer.contentsScale = shown.scale
                 layer.backgroundColor = nil

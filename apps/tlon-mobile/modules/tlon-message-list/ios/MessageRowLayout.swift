@@ -3013,8 +3013,13 @@ enum PixelGrid {
 /// Draws a row's items. One draw call per row keeps scrolling cheap.
 final class MessageRowView: UIView {
     var items: [RowDrawItem] = [] {
-        didSet { setNeedsDisplay() }
+        didSet {
+            drawsAvatars = items.contains { if case .avatar = $0.content { return true } else { return false } }
+            setNeedsDisplay()
+        }
     }
+
+    private(set) var drawsAvatars = false
 
     /// The held tap target's group and how it looks while held.
     var pressed: (group: Int, press: TapStyle.Press)? {

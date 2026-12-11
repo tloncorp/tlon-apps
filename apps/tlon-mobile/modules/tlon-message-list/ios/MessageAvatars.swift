@@ -63,7 +63,9 @@ final class MessageAvatarStore {
         guard !loading.contains(url), let address = URL(string: url) else { return }
         loading.insert(url)
         URLSession.shared.dataTask(with: address) { [weak self] data, _, _ in
-            let image = data.flatMap { UIImage(data: $0) }
+            // Decoded here, not when a row first draws it on the main thread.
+            let decoded = data.flatMap { UIImage(data: $0) }
+            let image = decoded?.preparingForDisplay() ?? decoded
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.loading.remove(url)

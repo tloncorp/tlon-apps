@@ -10,7 +10,13 @@ final class MessageImageStore {
     /// Called on the main thread when an image fails to load.
     var onFail: ((_ src: String) -> Void)?
 
-    private var images: [String: UIImage] = [:]
+    /// Decoded images, let go under memory pressure or past the limit and
+    /// loaded again when a row needs one (the URL cache usually has it).
+    private let images: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 200 * 1024 * 1024
+        return cache
+    }()
     private var sizes: [String: CGSize] = [:]
     private var loading: Set<String> = []
     private var failed: Set<String> = []
@@ -19,7 +25,7 @@ final class MessageImageStore {
 
     /// The image, or nil while it loads; asking starts the load.
     func image(_ src: String) -> UIImage? {
-        if let image = images[src] { return image }
+        if let image = images.object(forKey: src as NSString) { return image }
         load(src)
         return nil
     }
@@ -51,7 +57,8 @@ final class MessageImageStore {
                     self.onFail?(src)
                     return
                 }
-                self.images[src] = prepared
+                let cost = Int(prepared.size.width * prepared.scale * prepared.size.height * prepared.scale * 4)
+                self.images.setObject(prepared, forKey: src as NSString, cost: cost)
                 self.sizes[src] = CGSize(
                     width: prepared.size.width * prepared.scale,
                     height: prepared.size.height * prepared.scale
