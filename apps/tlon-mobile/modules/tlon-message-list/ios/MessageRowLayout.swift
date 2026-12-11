@@ -251,11 +251,60 @@ final class MessageRowMeasurer {
             y += node.height
             children.append(node)
         }
+        if let feedback = row.feedback {
+            let node = feedbackRow(feedback, style: style)
+            node.y = y
+            y += node.height
+            children.append(node)
+        }
         if let delivery = row.delivery {
             // Absolutely placed at the top right, over everything else.
             children.append(deliveryStatus(delivery, width: width, style: style))
         }
         return RowNode(width: width, height: y, children: children)
+    }
+
+    /// BotFeedbackRow, standalone on mobile: under everything else, $4xl in,
+    /// 24pt buttons $s apart with $m below; a vote sits on a green square.
+    private func feedbackRow(_ feedback: MessageRow.Feedback, style: MessageListStyle) -> RowNode {
+        let space = style.space
+        var buttons: [RowNode] = []
+        if feedback.lens {
+            buttons.append(RowNode(
+                width: 24,
+                height: 24,
+                content: .tap("row:feedback:lens", opacity: 1),
+                children: [RowNode(x: 2, y: 2, width: 20, height: 20, content: .icon(.named("InfoCircle"), theme.tertiaryText))]
+            ))
+        }
+        if feedback.rate {
+            for (rating, icon) in [("up", "ThumbsUp"), ("down", "ThumbsDown")] {
+                let selected = feedback.rating == rating
+                buttons.append(RowNode(
+                    width: 24,
+                    height: 24,
+                    content: .tap("row:feedback:\(rating)", opacity: 1),
+                    children: [RowNode(
+                        width: 24,
+                        height: 24,
+                        content: .box(fill: selected ? theme.positiveBackground : nil, radius: style.radius.xs),
+                        children: [RowNode(
+                            x: 3,
+                            y: 3,
+                            width: 18,
+                            height: 18,
+                            content: .icon(.named(icon), selected ? theme.positiveActionText : theme.tertiaryText)
+                        )]
+                    )]
+                ))
+            }
+        }
+        var x = space.xxxxl
+        for button in buttons {
+            button.x = x
+            x += button.width + space.s
+        }
+        return RowNode(width: x, height: (buttons.isEmpty ? 0 : 24) + space.m, children: buttons)
     }
 
     /// ReactionsDisplay: wrapping chips of emoji and count, under the content.

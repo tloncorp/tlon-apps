@@ -24,10 +24,13 @@ const ICONS = [
   'ChevronRight',
   'Clock',
   'Face',
+  'InfoCircle',
   'Link',
   'Lock',
   'Mail',
   'Search',
+  'ThumbsDown',
+  'ThumbsUp',
 ];
 
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];

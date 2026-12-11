@@ -12,6 +12,7 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
     let onVisibleRowsChange = EventDispatcher()
     let onPressRow = EventDispatcher()
     let onPressCard = EventDispatcher()
+    let onPressControl = EventDispatcher()
     let onLayoutReport = EventDispatcher()
 
     var theme = MessageListTheme() {
@@ -488,8 +489,13 @@ final class TlonMessageListView: ExpoView, UICollectionViewDataSource, UICollect
         if let cell = collectionView.cellForItem(at: indexPath) as? MessageListCell,
            let target = cell.tapTarget(at: collectionView.convert(point, to: cell))
         {
-            // "<card>:<control>:<id>", as the row's layout names its targets.
+            // "<card>:<control>:<id>", as the row's layout names its targets,
+            // or "row:<control>:<id>" for the message's own controls.
             let parts = target.split(separator: ":", maxSplits: 2).map(String.init)
+            if parts.count == 3, parts[0] == "row" {
+                onPressControl(["key": key, "control": parts[1], "id": parts[2]])
+                return
+            }
             if parts.count == 3, let card = Int(parts[0]) {
                 onPressCard(["key": key, "card": card, "control": parts[1], "id": parts[2]])
                 return

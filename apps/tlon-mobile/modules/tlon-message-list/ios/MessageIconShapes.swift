@@ -48,6 +48,11 @@ enum MessageIconShapes {
             .path("M8 10V7", MessageIconPaint(fill: false, evenOdd: false, stroke: true, strokeWidth: 1.6, cap: .round, join: .round)),
             .path("M16 16.0002C14 18 10 18 8 16", MessageIconPaint(fill: false, evenOdd: false, stroke: true, strokeWidth: 1.6, cap: .round, join: .round)),
         ]),
+        "InfoCircle": MessageIconDrawing(size: 24, shapes: [
+            .circle(cx: 12, cy: 12, r: 8.2, MessageIconPaint(fill: false, evenOdd: false, stroke: true, strokeWidth: 1.6, cap: .round, join: .round)),
+            .circle(cx: 12, cy: 8.4, r: 0.9, MessageIconPaint(fill: true, evenOdd: false, stroke: false, strokeWidth: 1, cap: .butt, join: .miter)),
+            .path("M12 11V16", MessageIconPaint(fill: false, evenOdd: false, stroke: true, strokeWidth: 1.6, cap: .round, join: .round)),
+        ]),
         "Link": MessageIconDrawing(size: 24, shapes: [
             .path("M11 5V5C13.2091 2.79086 16.7909 2.79086 19 5V5C21.2091 7.20914 21.2091 10.7909 19 13V13", MessageIconPaint(fill: false, evenOdd: false, stroke: true, strokeWidth: 1.6, cap: .round, join: .miter)),
             .path("M13 19V19C10.7909 21.2091 7.20914 21.2091 5 19V19C2.79086 16.7909 2.79086 13.2091 5 11V11", MessageIconPaint(fill: false, evenOdd: false, stroke: true, strokeWidth: 1.6, cap: .round, join: .miter)),
@@ -62,6 +67,14 @@ enum MessageIconShapes {
         ]),
         "Search": MessageIconDrawing(size: 24, shapes: [
             .path("M19.4 10.5C19.4 13.7585 16.7585 16.4 13.5 16.4C10.2415 16.4 7.60001 13.7585 7.60001 10.5C7.60001 7.24152 10.2415 4.6 13.5 4.6C16.7585 4.6 19.4 7.24152 19.4 10.5ZM21 10.5C21 14.6421 17.6421 18 13.5 18C11.694 18 10.0371 17.3616 8.74255 16.2983C8.7035 16.3956 8.64455 16.4868 8.5657 16.5657L4.5657 20.5657C4.25328 20.8781 3.74675 20.8781 3.43433 20.5657C3.12191 20.2533 3.12191 19.7467 3.43433 19.4343L7.43433 15.4343C7.51318 15.3555 7.6044 15.2965 7.70175 15.2575C6.63837 13.963 6.00001 12.306 6.00001 10.5C6.00001 6.35786 9.35788 3 13.5 3C17.6421 3 21 6.35786 21 10.5Z", MessageIconPaint(fill: true, evenOdd: true, stroke: false, strokeWidth: 1, cap: .butt, join: .miter)),
+        ]),
+        "ThumbsDown": MessageIconDrawing(size: 24, shapes: [
+            .path("M4 3C2.9 3 2 3.9 2 5V11C2 12.1 2.9 13 4 13H7V3H4Z", MessageIconPaint(fill: false, evenOdd: false, stroke: true, strokeWidth: 1.6, cap: .round, join: .round)),
+            .path("M7 13L10.7 19.6C11.1 20.5 11.8 21.5 13 21.5C14.2 21.5 15 20.5 15 19.2V14H19.5C20.9 14 22 12.8 21.8 11.4L20.8 4.4C20.6 3.5 19.8 3 19 3H7", MessageIconPaint(fill: false, evenOdd: false, stroke: true, strokeWidth: 1.6, cap: .round, join: .round)),
+        ]),
+        "ThumbsUp": MessageIconDrawing(size: 24, shapes: [
+            .path("M4 21C2.9 21 2 20.1 2 19V13C2 11.9 2.9 11 4 11H7V21H4Z", MessageIconPaint(fill: false, evenOdd: false, stroke: true, strokeWidth: 1.6, cap: .round, join: .round)),
+            .path("M7 11L10.7 4.4C11.1 3.5 11.8 2.5 13 2.5C14.2 2.5 15 3.5 15 4.8V10H19.5C20.9 10 22 11.2 21.8 12.6L20.8 19.6C20.6 20.5 19.8 21 19 21H7", MessageIconPaint(fill: false, evenOdd: false, stroke: true, strokeWidth: 1.6, cap: .round, join: .round)),
         ]),
     ]
 }

@@ -11,6 +11,7 @@ public class TlonMessageListModule: Module {
                 "onVisibleRowsChange",
                 "onPressRow",
                 "onPressCard",
+                "onPressControl",
                 "onLayoutReport"
             )
 

@@ -240,6 +240,16 @@ final class MessageListCell: UICollectionViewCell {
                 }
             }
         }
+        // A message's own small controls answer 6pt around them (hitSlop).
+        for view in segmentViews where !view.isHidden {
+            for item in view.items.reversed() {
+                if case let .tap(id, _) = item.content, id.hasPrefix("row:"),
+                   item.frame.insetBy(dx: -6, dy: -6).contains(point)
+                {
+                    return id
+                }
+            }
+        }
         return nil
     }
 

@@ -311,6 +311,14 @@ struct MessageRow: Decodable {
     let reactions: [Reaction]?
     let summary: Summary?
     let delivery: String?
+    let feedback: Feedback?
+
+    /// NativeFeedback: the controls under a reply from the user's own bot.
+    struct Feedback: Decodable {
+        let lens: Bool
+        let rate: Bool
+        let rating: String?
+    }
 }
 
 // Mirrors NativeAvatar in messageRows.ts.
