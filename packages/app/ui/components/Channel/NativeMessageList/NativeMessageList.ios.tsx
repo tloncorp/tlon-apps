@@ -13,6 +13,7 @@ import {
   type NativeSyntheticEvent,
   StyleSheet,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { getConfig, getFontSize, getTokens, useTheme } from 'tamagui';
 
@@ -126,6 +127,7 @@ type NativeProps = {
   bottomInset: number;
   keyboardOpenedOffset?: number;
   highlightKeys: string[];
+  fontScale: number;
   initialAnchor: NativeMessageListProps['initialAnchor'];
   onStartReached?: () => void;
   onEndReached?: () => void;
@@ -211,6 +213,8 @@ export const NativeMessageList = forwardRef<
   const rowsJson = useMemo(() => JSON.stringify(rows), [rows]);
   const avatarsJson = useMemo(() => JSON.stringify(avatars ?? {}), [avatars]);
   const styleJson = useMemo(() => JSON.stringify(buildNativeStyle()), []);
+  // Text grows with the reader's text size, as React Native's does.
+  const { fontScale } = useWindowDimensions();
 
   const tamaguiTheme = useTheme();
   const theme = useMemo<NativeTheme>(
@@ -242,6 +246,7 @@ export const NativeMessageList = forwardRef<
       bottomInset={bottomInset}
       keyboardOpenedOffset={keyboardOpenedOffset}
       highlightKeys={highlightKeys}
+      fontScale={fontScale}
       initialAnchor={initialAnchor}
       onStartReached={onStartReached}
       onEndReached={onEndReached}
