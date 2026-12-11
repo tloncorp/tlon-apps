@@ -241,6 +241,29 @@ it temporarily edits the soul and creates a uniquely named skill, verifies
 read-back and revision conflicts through both HTTP and native ACP, then restores
 the soul and deletes only its test skill. It makes no provider calls.
 
+## Conversation models
+
+`POST /spider/harness/json/hosted-reset-models/json.json` with `{}` puts every
+conversation that may follow the default model back on it, as `/model default`
+in each would: Tlon conversations, the owner's direct sessions, schedules' runs
+and conversations a webhook posts into. A session whose saved model route is a
+connected runner (`connected://…`), whether or not that runner is still
+registered, a peer's, a delegated, another hand's and the running proactive
+review's session keep their own model, as does a fork of a peer's or a
+delegated session, which copies its source's history. A conversation where
+`/model default` would be refused, because its requests require zero data
+retention (by its own setting, the defaults' or its source's) and the default
+model is not on OpenRouter, keeps its model too. Each keeps its instructions,
+history, tool permissions and its own zero data retention setting; a turn in
+progress finishes on the settings it started with, and nothing is retried. The
+answer, in the hosted envelope, is `{conversationsReset, skippedZdr}`: the
+number of conversations changed and the number kept because `/model default`
+would be refused there; a second reset changes none. `{"dryRun": true}`
+changes nothing and answers the numbers a reset would give now. Any other field, or a `dryRun` that is not a boolean, is refused with
+status 400 and changes nothing. The hosting side must allow the
+`hosted-reset-models` thread name. The hosted capabilities response advertises
+`modelReset: true`.
+
 ## Token usage
 
 `POST /spider/harness/json/hosted-token-usage/json.json` with `{}` returns the

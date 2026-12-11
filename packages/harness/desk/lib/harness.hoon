@@ -15,6 +15,15 @@
   %+  lien  log
   |=  =event:h
   &(?=(%input-received -.event) ?=(?(%hand %peer) -.source.input.event))
+::  Whether any input in .log came from a source of one of .kinds.
+::
+++  sourced
+  |=  [log=(list event:h) kinds=(list term)]
+  ^-  ?
+  %+  lien  log
+  |=  =event:h
+  ?.  ?=(%input-received -.event)  |
+  (lien kinds |=(kind=term =(kind -.source.input.event)))
 ::  Durable lineage survives completion and forks; ephemeral waiter maps do
 ::  not. The runtime uses it to fence descendants without erasing history.
 ::

@@ -1,6 +1,6 @@
 ::  Full head execution with fixture HTTP responses; emitted network cards
 ::  are inspected, never delivered to providers or the installed agent.
-/-  *harness-store, hosted=harness-hosted, ac=acp, renew=harness-oauth
+/-  h=harness, *harness-store, hosted=harness-hosted, ac=acp, renew=harness-oauth
 /+  hl=harness, *test-agent, auth=harness-auth, ha=harness-hosted-auth, defaults=harness-defaults,
     ht=harness-tools, j=harness-workspace-json, settings=harness-hosted-settings
 /=  head  /app/harness
@@ -364,4 +364,73 @@
   %+  ex-equal
     !>(identity:(~(got by catalogs.hosted.after) 'xai'))
   !>((identity:ha provider-keys.after 'xai'))
+::  The JSON that answers hosted request .id among .cards.
+::
+++  hosted-reply
+  |=  [id=@t cards=(list card)]
+  ^-  json
+  =/  replies
+    %+  murn  cards
+    |=  c=card
+    ^-  (unit json)
+    ?.  ?=([%give %fact [[%hosted @ ~] ~] %json *] c)  ~
+    =/  [give=* fact=* paths=(list path) mark=* data=vase]  c
+    ?.  =(~[/hosted/[id]] paths)  ~
+    `!<(json data)
+  (snag 0 replies)
+++  pinned-conversation
+  ^-  current-state
+  =/  saved=current-state  *current-state
+  =/  cfg  builtin-config:defaults
+  =.  url.cfg  'https://openrouter.ai/api/v1/chat/completions'
+  =.  defaults.saved  cfg
+  =.  local-mcp-seen.saved  1
+  =.  provider-keys.saved  (my ~[['openrouter' 'fixture-key']])
+  =.  sessions.saved  (my ~[['pinned' [~[[%config-replaced (pin:hl cfg(model 'old'))]] 1]]])
+  saved
+::  The reset-models action resets the conversations, or with dryRun only
+::  counts them, and answers both counts. Any other field, or a dryRun that
+::  is not a boolean, is refused; hosted-settings knows no reset flag. None
+::  of the refused requests or the dry run changes anything.
+::
+++  test-hosted-reset-models-resets-or-counts-and-refuses-other-fields
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  start  pinned-conversation
+  =/  parse  |=(text=@t (need (de:json:html text)))
+  ;<  ~  bind:m  (setup ~2026.9.21 start)
+  ;<  loaded=current-state  bind:m  get-state
+  ;<  flag=(list card)  bind:m
+    (do-hosted 'flag' 'settings' (parse '{"resetConversationModels":true}'))
+  ;<  other=(list card)  bind:m
+    (do-hosted 'other' 'reset-models' (parse '{"dryRun":true,"model":"other"}'))
+  ;<  string=(list card)  bind:m
+    (do-hosted 'string' 'reset-models' (parse '{"dryRun":"yes"}'))
+  ;<  dry=(list card)  bind:m  (do-hosted 'dry' 'reset-models' (parse '{"dryRun":true}'))
+  ;<  refused=current-state  bind:m  get-state
+  ;<  reset=(list card)  bind:m  (do-hosted 'reset' 'reset-models' [%o ~])
+  ;<  after=current-state  bind:m  get-state
+  ;<  caps=(list card)  bind:m  (do-hosted 'caps' 'capabilities' [%o ~])
+  =/  status  |=(reply=json (get:j reply 'status'))
+  =/  bad  `(unit json)`[~ %n '400']
+  =/  counts
+    `(unit json)`[~ (pairs:enjs:format ~[['conversationsReset' %n '1'] ['skippedZdr' %n '0']])]
+  ;<  ~  bind:m
+    %+  ex-equal  !>((hosted-reply 'flag' flag))
+    !>((error:ha 400 'Unsupported model setting. Read hosted capabilities.'))
+  ;<  ~  bind:m  (ex-equal !>((status (hosted-reply 'other' other))) !>(bad))
+  ;<  ~  bind:m  (ex-equal !>((status (hosted-reply 'string' string))) !>(bad))
+  ;<  ~  bind:m  (ex-equal !>(sessions.refused) !>(sessions.loaded))
+  ;<  ~  bind:m  (ex-equal !>(defaults.refused) !>(defaults.loaded))
+  ;<  ~  bind:m  (ex-equal !>((status (hosted-reply 'dry' dry))) !>(`(unit json)`[~ %n '200']))
+  ;<  ~  bind:m  (ex-equal !>((get:j (hosted-reply 'dry' dry) 'body')) !>(counts))
+  ;<  ~  bind:m  (ex-equal !>((status (hosted-reply 'reset' reset))) !>(`(unit json)`[~ %n '200']))
+  ;<  ~  bind:m  (ex-equal !>((get:j (hosted-reply 'reset' reset) 'body')) !>(counts))
+  ;<  ~  bind:m
+    %+  ex-equal  !>(model:config:(play:hl log:(~(got by sessions.after) 'pinned')))
+    !>(`(unit model-settings:h)`~)
+  ;<  ~  bind:m  (ex-equal !>(defaults.after) !>(defaults.loaded))
+  %+  ex-equal  !>((get:j (need (get:j (hosted-reply 'caps' caps) 'body')) 'modelReset'))
+  !>(`(unit json)`[~ %b &])
 --

@@ -57,6 +57,52 @@
 ++  refused-memory
   ^-  @t
   'Only the owner can change shared memory.'
+::  /model default all previews putting every conversation that may follow
+::  the default model back on it, and /model default all confirm does it.
+::  The head handles both apart from the commands above. Gives whether the
+::  command only previews, or ~ for any other command.
+++  resetting
+  |=  parsed=command
+  ^-  (unit ?)
+  ?.  =('model' name.parsed)  ~
+  ?:  =('default all' arg.parsed)  `&
+  ?:  =('default all confirm' arg.parsed)  `|
+  ~
+++  refused-reset
+  ^-  @t
+  'Only the owner can put every conversation on the default model, from their DM with the bot.'
+++  preview-reset
+  |=  [count=@ud zdr=@ud defaults=config:h]
+  ^-  @t
+  %+  rap  3
+  :~  (scot %ud count)
+      ?:(=(1 count) ' conversation' ' conversations')
+      ' would go back to the default model: '
+      (model-label defaults)
+      '.'
+      (zdr-kept zdr 'would keep')
+      ' Send /model default all confirm to apply.'
+  ==
+++  reset
+  |=  [count=@ud zdr=@ud defaults=config:h]
+  ^-  @t
+  %+  rap  3
+  :~  'Using the default model, including later changes, in '
+      (scot %ud count)
+      ?:(=(1 count) ' more conversation: ' ' more conversations: ')
+      (model-label defaults)
+      '.'
+      (zdr-kept zdr 'kept')
+  ==
+++  zdr-kept
+  |=  [zdr=@ud kept=@t]
+  ^-  @t
+  ?:  =(0 zdr)  ''
+  %+  rap  3
+  :~  ' '  (scot %ud zdr)  ' requiring zero data retention '  kept
+      ?:(=(1 zdr) ' its model' ' their model')
+      ', since the default model is not on OpenRouter.'
+  ==
 ++  help
   ^-  @t
   %+  rap  3
@@ -67,6 +113,7 @@
       '/model <provider>/<id> — set this conversation\'s provider and model\0a'
       '/model openrouter/<vendor>/<id> — set an OpenRouter model\0a'
       '/model default — follow the default provider and model, including later changes\0a'
+      '/model default all — preview putting every conversation back on the default model; add confirm to apply (owner only)\0a'
       '/models — list connected providers (also /model list)\0a'
       '/models <provider> [page|all] — list a provider\'s models\0a'
       '/zdr [on|off] — show or set whether this conversation requires zero data retention routing (OpenRouter only)\0a'
@@ -173,6 +220,16 @@
   ?:  zdr.defaults  'on (default)'
   ?:(source 'on (its source)' 'off')
 ++  zdr-refusal  'Zero data retention routing requires OpenRouter.'
+::  Whether /model default is refused in a conversation with own settings
+::  .own: its requests require zero data retention, by its own setting, the
+::  defaults' or its .source, and the default model is not on OpenRouter.
+::  /model default all keeps such a conversation's model by the same test.
+++  refuses-default
+  |=  [own=session-config:h defaults=config:h source=?]
+  ^-  ?
+  ?&  |(zdr.own zdr.defaults source)
+      !=('openrouter' (provider-for-url:hp url.defaults))
+  ==
 ++  run
   |=  [parsed=command view=view:h defaults=config:h source=? has-credential=$-(@t ?)]
   ^-  [config=(unit session-config:h) body=@t]
@@ -207,10 +264,7 @@
       ==
     ?:  =('list' arg.parsed)  [~ (providers-reply config.view has-credential)]
     ?:  =('default' arg.parsed)
-      ?:  ?&  |(zdr.own.view zdr.defaults source)
-              !=('openrouter' (provider-for-url:hp url.defaults))
-          ==
-        [~ zdr-refusal]
+      ?:  (refuses-default own.view defaults source)  [~ zdr-refusal]
       :-  `own.view(model ~)
       (cat 3 'Using the default model, including later changes: ' (model-label defaults))
     =/  change  (change-model arg.parsed view defaults source has-credential)
@@ -471,7 +525,7 @@
         :~  ['help' 'List conversation commands' '']
             ['status' 'Show model, tool grants and token usage' '']
             :*  'model'  'Show or change model and provider'
-                'model-id | provider/model-id | openrouter/vendor/model-id | default'
+                'model-id | provider/model-id | openrouter/vendor/model-id | default | default all | default all confirm'
             ==
             :*  'models'  'List connected providers or a provider\'s models'
                 '[provider] [page|all]'

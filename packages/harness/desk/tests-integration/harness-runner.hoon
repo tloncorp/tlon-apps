@@ -1,5 +1,5 @@
 ::  Public transport exercises the full head without executing outbound cards.
-/-  hv=harness-ver, *harness-store, r=harness-runner, h=harness
+/-  hv=harness-ver, *harness-store, r=harness-runner, h=harness, ac=acp
 /+  *test-agent, j=harness-provider-wire, hl=harness, policy=harness-defaults,
     runner=harness-runner
 /=  head  /app/harness
@@ -380,6 +380,69 @@
   ;<  ~  bind:m  (ex-equal !>((code stale)) !>(409))
   ;<  ~  bind:m  (ex-equal !>((code future)) !>(409))
   (ex-equal !>(runners.unchanged) !>(runners.final))
+::  A runner's claimed turn in a conversation whose next turn the owner has
+::  moved elsewhere: a reset then resets the conversation, and the runner's
+::  answer is still accepted after the event the reset appended.
+::
+++  test-a-runner-answer-is-accepted-after-a-reset-appends-to-its-conversation
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  cfg  builtin-config:policy
+  =/  runner-cfg  cfg(url 'connected://laptop', model '', tools ~)
+  =/  elsewhere  cfg(url 'https://example.test/v1/chat/completions', model 'other', tools ~)
+  =/  initial  saved
+  =.  initial
+    %=  initial
+      defaults  elsewhere
+      sessions  (my ~[['channel' [~[[%config-replaced (pin:hl runner-cfg)]] 0]]])
+    ==
+  ;<  ~                bind:m  (setup initial)
+  ;<  sent=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%send 'channel' 'Hello']))
+  =/  submits
+    %+  murn  sent
+    |=  c=card
+    ?.  ?=([%pass * %agent * %poke %harness-runner-request *] c)  ~
+    =/  [pass=* wire=* agent=* who=* poke=* mark=* data=vase]  c
+    `!<(request:r data)
+  ?>  ?=(^ submits)
+  =/  job  i.submits
+  ;<  *  bind:m  (do-poke %harness-runner-request !>(job))
+  =/  event
+    |=  [sequence=@ud type=@t]
+    %-  pairs:enjs:format
+    :~  ['version' %n '1']
+        ['sequence' (numb:enjs:format sequence)]
+        ['type' %s type]
+        ['attemptId' %s attempt.job]
+        ['conversationId' %s 'channel']
+        ['turnId' %s (scot %ud req.job)]
+    ==
+  ;<  *  bind:m  (do-http %fixture (request (en:json:html (event 1 'claim'))))
+  ;<  *  bind:m
+    (do-poke %harness-action-1 !>(`action:h`[%config 'channel' (pin:hl elsewhere)]))
+  =/  frame  '{"jsonrpc":"2.0","id":1,"method":"harness/models/reset","params":{}}'
+  =/  =update:v1:ac  [%messages 'client' %agent ~[[1 t0 frame]]]
+  ;<  *  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
+  ;<  reset=current-state  bind:m  get-state
+  =/  complete
+    %^  put:j
+      (event 2 'complete')
+      'response'
+    %-  need
+    %-  de:json:html
+    '{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Hello back"}}]}'
+  ;<  done=(list card)  bind:m  (do-http %fixture (request (en:json:html complete)))
+  ;<  final=current-state  bind:m  get-state
+  =/  log  log:(~(got by sessions.reset) 'channel')
+  ;<  ~  bind:m
+    (ex-equal !>((snag 0 log)) !>(`event:h`[%config-replaced ~ | system.cfg ~]))
+  ;<  ~  bind:m  (ex-equal !>((code done)) !>(200))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((rear items:(play:hl log:(~(got by sessions.final) 'channel'))))
+    !>(`item:h`[%assistant 'Hello back' ~])
+  (ex-equal !>(~(wyt by jobs.runners.final)) !>(0))
 ::  A connected runner's provider takes only its saved history and one tool
 ::  result, so a retried request at a turn's last step reaches the runner
 ::  with the no-tool choice and without the note: it ends with the result.
