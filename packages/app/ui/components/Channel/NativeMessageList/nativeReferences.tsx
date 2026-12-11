@@ -19,6 +19,7 @@ import {
 import { useTheme } from 'tamagui';
 
 import { useCalm } from '../../../contexts/appDataContext';
+import { useNavigation } from '../../../contexts/navigation';
 import {
   getContrastingColor,
   getGroupTitle,
@@ -31,6 +32,7 @@ import {
   type NativeGroupIcon,
   type NativeReferenceData,
   type NativeReferenceLookup,
+  nativeReferenceKey,
 } from './messageRows';
 
 /**
@@ -44,7 +46,23 @@ import {
 export function useNativeReferences(): {
   lookupReference: NativeReferenceLookup;
   resolvers: ReactElement[];
+  /** Opens a reference, by nativeReferenceKey, as ContentReference does. */
+  pressReference: (key: string) => void;
 } {
+  const pressHandlers = useRef(new Map<string, () => void>());
+  const registerPress = useCallback(
+    (key: string, handler: (() => void) | null) => {
+      if (handler) {
+        pressHandlers.current.set(key, handler);
+      } else {
+        pressHandlers.current.delete(key);
+      }
+    },
+    []
+  );
+  const pressReference = useCallback((key: string) => {
+    pressHandlers.current.get(key)?.();
+  }, []);
   const [wanted, setWanted] = useState(
     () => new Map<string, ContentReference>()
   );
@@ -62,7 +80,7 @@ export function useNativeReferences(): {
 
   const lookupReference = useCallback<NativeReferenceLookup>(
     (reference) => {
-      const key = referenceKey(reference);
+      const key = nativeReferenceKey(reference);
       const result = results.get(key);
       if (!result && !wanted.has(key) && !requested.current.has(key)) {
         if (requested.current.size === 0) {
@@ -89,33 +107,20 @@ export function useNativeReferences(): {
           refKey={key}
           reference={reference}
           onResult={report}
+          registerPress={registerPress}
         />
       )),
-    [wanted, report]
+    [wanted, report, registerPress]
   );
 
-  return { lookupReference, resolvers };
-}
-
-function referenceKey(reference: ContentReference) {
-  switch (reference.referenceType) {
-    case 'channel':
-      return `post:${reference.channelId}:${reference.postId}:${reference.replyId ?? ''}`;
-    case 'channelLink':
-      return `channel:${reference.channelId}`;
-    case 'group':
-      return `group:${reference.groupId}`;
-    case 'note':
-      return `note:${reference.channelId}:${reference.noteId}`;
-    case 'app':
-      return `app:${reference.userId}:${reference.appId}`;
-  }
+  return { lookupReference, resolvers, pressReference };
 }
 
 type ResolverProps = {
   refKey: string;
   reference: ContentReference;
   onResult: (key: string, data: NativeReferenceData) => void;
+  registerPress: (key: string, handler: (() => void) | null) => void;
 };
 
 type Of<T extends ContentReference['referenceType']> = Extract<
@@ -146,6 +151,7 @@ function PostResolver({
   refKey,
   reference,
   onResult,
+  registerPress,
 }: ResolverProps & { reference: Of<'channel'> }) {
   const { data, isLoading, isError } = usePostReference({
     channelId: reference.channelId,
@@ -153,6 +159,18 @@ function PostResolver({
     replyId: reference.replyId,
   });
   const post = data ?? null;
+  // PostReferenceLoader's press: the post when the user is in its group,
+  // else the group.
+  const { data: channel } = useChannelPreview({ id: reference.channelId });
+  const { data: group } = useGroupPreview(channel?.groupId ?? '');
+  const { onPressRef, onPressGroupRef } = useNavigation();
+  useRegisterPress(refKey, registerPress, () => {
+    if (channel && post && group && group.currentUserIsMember) {
+      onPressRef?.(channel, post);
+    } else if (group) {
+      onPressGroupRef?.(group);
+    }
+  });
   const result = useMemo<NativeReferenceData>(
     () => ({ status: 'post', post, isLoading, isError }),
     [post, isLoading, isError]
@@ -166,9 +184,14 @@ function GroupResolver({
   refKey,
   reference,
   onResult,
+  registerPress,
 }: ResolverProps & { reference: Of<'group'> }) {
   const { data, isLoading, isError } = useGroupPreview(reference.groupId);
   const group = data ?? null;
+  const { onPressGroupRef } = useNavigation();
+  useRegisterPress(refKey, registerPress, () => {
+    if (group) onPressGroupRef?.(group);
+  });
   const title = useGroupTitle(group);
   const icon = useGroupIcon(group);
   const result = useMemo<NativeReferenceData>(
@@ -192,11 +215,26 @@ function ChannelResolver({
   refKey,
   reference,
   onResult,
+  registerPress,
 }: ResolverProps & { reference: Of<'channelLink'> }) {
   const { channelId } = reference;
   const { data, isLoading } = useChannelPreview({ id: channelId });
   const channel = data ?? null;
   const { data: group } = useGroupPreview(channel?.groupId ?? '');
+  // ChannelLinkReference's press. Preview-fetched channels leave
+  // currentUserIsMember unset even when readable.
+  const { onPressChannelRef, onPressGroupRef } = useNavigation();
+  useRegisterPress(refKey, registerPress, () => {
+    const canOpenChannel =
+      !!channel &&
+      !!group?.currentUserIsMember &&
+      channel.currentUserIsMember !== false;
+    if (canOpenChannel && channel) {
+      onPressChannelRef?.(channel);
+    } else if (group) {
+      onPressGroupRef?.(group);
+    }
+  });
   const channelTitle = useChannelTitle(channel);
   const groupTitle = useGroupTitle(group);
   const title = channelTitle || channelId.split('/')[2] || channelId;
@@ -305,6 +343,18 @@ function textIcon(text: string | null, background: string) {
     background,
     color: getContrastingColor(background),
   };
+}
+
+// Keeps the reference's press handler current for pressReference.
+function useRegisterPress(
+  key: string,
+  register: ResolverProps['registerPress'],
+  handler: () => void
+) {
+  useEffect(() => {
+    register(key, handler);
+  });
+  useEffect(() => () => register(key, null), [key, register]);
 }
 
 function useReport(

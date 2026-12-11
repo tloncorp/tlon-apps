@@ -1,3 +1,4 @@
+import type { ContentReference } from '@tloncorp/shared/domain';
 import type * as db from '@tloncorp/shared/db';
 import {
   type BlockData,
@@ -69,7 +70,13 @@ export type NativeMessageBlock =
   | { type: 'bigEmoji'; text: string }
   | { type: 'code'; runs: HighlightedCodeRun[] }
   /** Width and height are the image's pixels, 0 when the post did not say. */
-  | { type: 'image'; src: string; width: number; height: number }
+  | {
+      type: 'image';
+      src: string;
+      width: number;
+      height: number;
+      press?: string;
+    }
   /** LinkBlock: a card with the domain, an optional picture and the page's details. */
   | {
       type: 'link';
@@ -80,6 +87,8 @@ export type NativeMessageBlock =
       title: string;
       description: string | null;
       image: string | null;
+      /** What a press opens (NativeRowPress); absent when it opens nothing. */
+      press?: string;
     }
   /** VoiceMemoBlock, before it is played. */
   | {
@@ -96,6 +105,7 @@ export type NativeMessageBlock =
       width: number;
       height: number;
       duration: string | null;
+      press?: string;
     }
   /** FileUploadPreview. */
   | {
@@ -104,6 +114,7 @@ export type NativeMessageBlock =
       size: string | null;
       ext: string | null;
       uploading: boolean;
+      press?: string;
     }
   /**
    * A reference to a post, channel, workspace or note, as ContentReference
@@ -115,6 +126,7 @@ export type NativeMessageBlock =
       header: { label: string; icon: NativeReferenceIcon } | null;
       content?: NativeReferenceContent;
       skeleton?: NativeReferenceSkeleton;
+      press?: string;
     }
   /**
    * TableBlock: each row's cells (the header first) and each column's
@@ -312,6 +324,8 @@ export type BuildMessageRowsOptions = {
   lookupCards?: NativeCardLookup;
   /** The feedback controls under the user's own bot's replies (useNativeFeedback). */
   lookupFeedback?: NativeFeedbackLookup;
+  /** Hidden or blocked messages the user chose to see ("Show anyway"). */
+  isRevealed?: (postId: string) => boolean;
   /**
    * Rows from earlier builds, reused while the post, the post before it,
    * these options and the references the row drew are unchanged. Keep one per
@@ -405,6 +419,7 @@ function sameRowOptions(
     a.showReplies === b.showReplies &&
     a.currentUserId === b.currentUserId &&
     a.isAuthorBlocked === b.isAuthorBlocked &&
+    a.isRevealed === b.isRevealed &&
     a.resolveName === b.resolveName
   );
 }
@@ -420,6 +435,7 @@ function buildRow(
     showReplies = true,
     currentUserId,
     isAuthorBlocked,
+    isRevealed,
     resolveName,
   }: BuildMessageRowsOptions,
   cards: NativeCardPost | null,
@@ -434,7 +450,7 @@ function buildRow(
   });
   const showUnread = showDividers && placement.isFirstUnread;
   const showDay = showDividers && placement.isFirstPostOfDay;
-  const notice = moderationNotice(post, isAuthorBlocked);
+  const notice = moderationNotice(post, isAuthorBlocked, isRevealed);
   // Notices and notes stand in for the whole message, author line included.
   const showAuthor = placement.showAuthor && !notice && post.type !== 'notice';
   const row: Omit<NativeMessageRow, 'hash'> = {
@@ -468,10 +484,14 @@ function buildRow(
 // As PostModeration chooses what to show in place of a message.
 function moderationNotice(
   post: db.Post,
-  isAuthorBlocked: BuildMessageRowsOptions['isAuthorBlocked']
+  isAuthorBlocked: BuildMessageRowsOptions['isAuthorBlocked'],
+  isRevealed: BuildMessageRowsOptions['isRevealed']
 ): NativeMessageRow['notice'] {
   if (post.isDeleted) {
     return { label: 'Message deleted' };
+  }
+  if (isRevealed?.(post.id)) {
+    return undefined;
   }
   if (post.hidden) {
     return { label: 'Message hidden or flagged.', action: 'Show anyway' };
@@ -545,6 +565,27 @@ function unreadDividerLabel(
   return parts.join(' • ');
 }
 
+/** A press on a block or inline run: what it opens, as "<kind><US><value>". */
+function rowPress(kind: string, value: string) {
+  return `${kind}\u001f${value}`;
+}
+
+/** The one key a reference is loaded and pressed by. */
+export function nativeReferenceKey(reference: ContentReference) {
+  switch (reference.referenceType) {
+    case 'channel':
+      return `post:${reference.channelId}:${reference.postId}:${reference.replyId ?? ''}`;
+    case 'channelLink':
+      return `channel:${reference.channelId}`;
+    case 'group':
+      return `group:${reference.groupId}`;
+    case 'note':
+      return `note:${reference.channelId}:${reference.noteId}`;
+    case 'app':
+      return `app:${reference.userId}:${reference.appId}`;
+  }
+}
+
 type BlockContext = {
   resolveName: BuildMessageRowsOptions['resolveName'];
   lookupReference: NativeReferenceLookup;
@@ -611,7 +652,12 @@ function toNativeBlock(
     case 'reference':
       return context.nested
         ? { type: 'empty' }
-        : toNativeReference(block, context);
+        : {
+            ...toNativeReference(block, context),
+            ...(block.referenceType === 'app'
+              ? {}
+              : { press: rowPress('ref', nativeReferenceKey(block)) }),
+          };
     case 'paragraph':
       return { type: 'text', runs: toRuns(block.content, {}, resolveName) };
     case 'blockquote':
@@ -630,9 +676,9 @@ function toNativeBlock(
     case 'rule':
       return { type: 'rule' };
     case 'link':
-      return toNativeLink(block);
+      return toNativeLink(block, context);
     case 'file':
-      return toNativeFile(block.file);
+      return toNativeFile(block.file, context);
     case 'voicememo': {
       const memo = block.voiceMemo;
       return {
@@ -652,6 +698,9 @@ function toNativeBlock(
         width: block.video.width ?? 0,
         height: block.video.height ?? 0,
         duration: makePrettyDurationFromSeconds(block.video.duration) ?? null,
+        ...(context.nested
+          ? {}
+          : { press: rowPress('video', block.video.src) }),
       };
     case 'image':
       return {
@@ -659,6 +708,7 @@ function toNativeBlock(
         src: block.src,
         width: block.width || 0,
         height: block.height || 0,
+        ...(context.nested ? {} : { press: rowPress('image', block.src) }),
       };
     case 'bigEmoji':
       return { type: 'bigEmoji', text: block.emoji };
@@ -903,7 +953,8 @@ export function nativeRowContactIds(rows: NativeMessageRow[]): Set<string> {
 }
 
 function toNativeLink(
-  block: Extract<BlockData, { type: 'link' }>
+  block: Extract<BlockData, { type: 'link' }>,
+  context: BlockContext
 ): NativeMessageBlock {
   const valid = isValidUrl(block.url);
   const domain = valid ? new URL(block.url).hostname : block.url;
@@ -915,12 +966,18 @@ function toNativeLink(
     title: block.title || block.url,
     description: block.description || null,
     image: block.previewImageUrl || null,
+    ...(valid && !context.nested ? { press: rowPress('url', block.url) } : {}),
   };
 }
 
 function toNativeFile(
-  file: Extract<BlockData, { type: 'file' }>['file']
+  file: Extract<BlockData, { type: 'file' }>['file'],
+  context: BlockContext
 ): NativeMessageBlock {
+  const uploading =
+    file.fileUri == null ||
+    file.fileUri.startsWith('file://') ||
+    file.fileUri.startsWith('blob:');
   const extension = FilePreview.fileExtensionFrom({
     filename: file.name,
     mimeType: file.mimeType,
@@ -932,10 +989,10 @@ function toNativeFile(
     size: file.size < 0 ? null : formatMemorySize(file.size),
     // FilePreview shows the extension only when it is short.
     ext: extension && extension.length <= 4 ? extension.toUpperCase() : null,
-    uploading:
-      file.fileUri == null ||
-      file.fileUri.startsWith('file://') ||
-      file.fileUri.startsWith('blob:'),
+    uploading,
+    ...(file.fileUri && !uploading && !context.nested
+      ? { press: rowPress('url', file.fileUri) }
+      : {}),
   };
 }
 

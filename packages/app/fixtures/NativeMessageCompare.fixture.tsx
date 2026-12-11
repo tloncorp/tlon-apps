@@ -18,8 +18,10 @@ import {
   createNativeMessageRowCache,
   nativeRowContactIds,
   useNativeCards,
+  type NativeRowPress,
   useNativeFeedback,
   useNativeReferences,
+  useNativeRowPresses,
 } from '../ui/components/Channel/NativeMessageList';
 import { PostBlockSeparator } from '../ui/components/Channel/Scroller';
 import { getPostRowPlacement } from '../ui/components/Channel/postRowPlacement';
@@ -805,6 +807,11 @@ function CompareWrapper({
   );
 }
 
+function recordPress(...values: (string | undefined)[]) {
+  const global = globalThis as { __nativePresses?: string[] };
+  (global.__nativePresses ??= []).push(values.join(' '));
+}
+
 function useTopInset() {
   return useSafeAreaInsets().top + 8;
 }
@@ -877,13 +884,44 @@ function NativeRows({ screen }: { screen: number }) {
       }).children,
     [contactsById]
   );
-  const { lookupReference, resolvers } = useNativeReferences();
+  const { lookupReference, resolvers, pressReference } = useNativeReferences();
   const { lookupCards, controllers, pressCard } = useNativeCards(posts);
   const {
     lookupFeedback,
     controllers: feedbackControllers,
     pressFeedback,
   } = useNativeFeedback(posts, '~zod');
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
+  const isRevealed = useCallback(
+    (postId: string) => revealed.has(postId),
+    [revealed]
+  );
+  const handlePress = useNativeRowPresses({
+    posts,
+    currentUserId: '~zod',
+    canReact: true,
+    onPressImage: (post, uri) => recordPress('image', post.id, uri),
+    onPressVideo: (post, src) => recordPress('video', post.id, src),
+    onPressReplies: (post) => recordPress('replies', post.id),
+    onPressRetry: async (post) => recordPress('retry', post.id),
+    onReveal: (postId) =>
+      setRevealed((previous) => new Set(previous).add(postId)),
+    pressReference: (key) => {
+      recordPress('ref', key);
+      pressReference(key);
+    },
+    pressFeedback,
+  });
+  // Every press is recorded for checks from the debugger; links are only
+  // recorded, so a check does not open Safari.
+  const pressControl = useCallback(
+    (press: NativeRowPress) => {
+      recordPress(press.control, press.postId, press.id);
+      if (press.control === 'open' && press.id.startsWith('url\u001f')) return;
+      handlePress(press);
+    },
+    [handlePress]
+  );
   const [cache] = useState(createNativeMessageRowCache);
   const rows = useMemo(
     () =>
@@ -895,6 +933,7 @@ function NativeRows({ screen }: { screen: number }) {
         lookupReference,
         lookupCards,
         lookupFeedback,
+        isRevealed,
         cache,
       }),
     [
@@ -905,6 +944,7 @@ function NativeRows({ screen }: { screen: number }) {
       lookupReference,
       lookupCards,
       lookupFeedback,
+      isRevealed,
       cache,
     ]
   );
@@ -938,7 +978,7 @@ function NativeRows({ screen }: { screen: number }) {
           bottomInset={0}
           initialAnchor={{ key: posts[0].id, position: 'top' }}
           onPressCard={pressCard}
-          onPressFeedback={pressFeedback}
+          onPressControl={pressControl}
         />
       ) : null}
     </>

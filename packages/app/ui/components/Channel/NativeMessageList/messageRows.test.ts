@@ -299,6 +299,7 @@ describe('buildNativeMessageRows', () => {
       src: 'https://x/y.png',
       width: 0,
       height: 0,
+      press: 'image\u001fhttps://x/y.png',
     });
   });
 
@@ -320,8 +321,10 @@ describe('buildNativeMessageRows', () => {
       title: 'https://tlon.io/a',
       description: null,
       image: null,
+      press: 'url\u001fhttps://tlon.io/a',
     });
     expect(row.blocks[1]).toMatchObject({ type: 'link', valid: false });
+    expect(row.blocks[1]).not.toHaveProperty('press');
   });
 
   it('draws a quote from its lookup, rebuilding only rows whose quote changed', () => {
@@ -349,6 +352,7 @@ describe('buildNativeMessageRows', () => {
       type: 'reference',
       header: { label: 'Chat Post', icon: 'chat' },
       skeleton: { message: 'Loading remote content...' },
+      press: 'ref\u001fpost:chat/~bus/general:9:',
     });
     expect(build()[0]).toBe(loading[0]);
 
@@ -363,6 +367,7 @@ describe('buildNativeMessageRows', () => {
         author: '~BUS',
         blocks: [{ type: 'text', runs: [{ text: 'original' }] }],
       },
+      press: 'ref\u001fpost:chat/~bus/general:9:',
     });
     expect(loaded[0]).not.toBe(loading[0]);
     expect(loaded[1]).toBe(loading[1]);
@@ -428,11 +433,13 @@ describe('buildNativeMessageRows', () => {
         header: { label: 'Workspace', icon: 'group' },
         content: { kind: 'listItem', ...item },
         skeleton: { message: 'Content not available', error: true },
+        press: 'ref\u001fgroup:~bus/tlon',
       },
       {
         type: 'reference',
         header: { label: 'Channel', icon: 'chat' },
         skeleton: { message: 'gone', error: true },
+        press: 'ref\u001fchannel:chat/~bus/gone',
       },
       {
         type: 'reference',

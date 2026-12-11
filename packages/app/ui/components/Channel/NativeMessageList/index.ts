@@ -4,3 +4,4 @@ export * from './messageRows';
 export * from './nativeReferences';
 export * from './nativeCards';
 export * from './nativeFeedback';
+export * from './nativeRowPresses';
