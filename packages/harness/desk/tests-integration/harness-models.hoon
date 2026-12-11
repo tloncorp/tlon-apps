@@ -553,8 +553,9 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  saved  fixture
+  =/  own  (pin:hl defaults.saved)
   =.  sessions.saved
-    (~(put by sessions.saved) 'source' (idle defaults.saved(zdr &)))
+    (~(put by sessions.saved) 'source' [~[[%config-replaced own(zdr &)]] 1])
   ;<  ~  bind:m  (start saved)
   (ex-at-once 'source' 'alice' 'a' '/models openai' zdr-refusal:command)
 ::
@@ -1112,7 +1113,7 @@
   ;<  r=http-card:renew  bind:m  (one asked)
   ;<  *  bind:m  (do-poke %harness-action !>(`action:h`[%delete 'source']))
   ;<  *  bind:m
-    (do-poke %harness-action !>(`action:h`[%new 'source' (pin:hl default-config)]))
+    (do-poke %harness-action-1 !>(`action:h`[%new 'source' (pin:hl default-config)]))
   ;<  *  bind:m  (respond r 200 (rows ~['gpt-a']))
   ;<  after=current-state  bind:m  get-state
   ;<  ~  bind:m  (ex-equal !>((~(has by sessions.after) 'source')) !>(&))
