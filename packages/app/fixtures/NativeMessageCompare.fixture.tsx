@@ -264,6 +264,42 @@ const imageSpecs: Spec[] = [
   },
 ];
 
+// Images that fail to load, which draw Image's fallback in their place: with
+// their size given, without it, over the height cap, and narrower than the
+// fallback.
+const brokenPng = 'data:image/png;base64,AAAA';
+const brokenImageSpecs: Spec[] = [
+  {
+    author: 1,
+    minute: 5600,
+    story: [
+      block.image({ src: brokenPng, width: 600, height: 400, alt: '' }),
+      text('A broken image with its size.'),
+    ],
+  },
+  {
+    author: 2,
+    minute: 5601,
+    story: [
+      block.image({ src: `${brokenPng}#a`, width: 0, height: 0, alt: '' }),
+    ],
+  },
+  {
+    author: 0,
+    minute: 5602,
+    story: [
+      block.image({ src: `${brokenPng}#b`, width: 300, height: 1200, alt: '' }),
+    ],
+  },
+  {
+    author: 2,
+    minute: 5603,
+    story: [
+      block.image({ src: `${brokenPng}#c`, width: 120, height: 80, alt: '' }),
+    ],
+  },
+];
+
 // Link previews and an attached file.
 const attachmentSpecs: Spec[] = [
   {
@@ -676,6 +712,7 @@ const screens: {
     posts: [servicesBundledPost, ...filler(5500).map(makePost)],
     catalog: servicesBundledCatalog,
   },
+  { posts: [...brokenImageSpecs, ...filler(5700)].map(makePost) },
 ];
 
 // What the references resolve to, for both renderers: develop's read React
