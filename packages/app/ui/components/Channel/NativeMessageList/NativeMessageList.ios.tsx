@@ -1,5 +1,6 @@
 import { requireNativeViewManager } from 'expo-modules-core';
 import {
+  type ReactNode,
   type Ref,
   forwardRef,
   useImperativeHandle,
@@ -7,7 +8,12 @@ import {
   useRef,
 } from 'react';
 import { FILE_PREVIEW_ICON } from '@tloncorp/ui';
-import { Image, type NativeSyntheticEvent, StyleSheet } from 'react-native';
+import {
+  Image,
+  type NativeSyntheticEvent,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { getFontSize, getTokens, useTheme } from 'tamagui';
 
 import {
@@ -96,6 +102,7 @@ type NativeProps = {
   // The view manager exposes scrollToEnd and scrollToKey on its ref.
   ref?: Ref<NativeMessageListHandle>;
   style: object;
+  children?: ReactNode;
   rowsJson: string;
   avatarsJson: string;
   styleJson: string;
@@ -159,6 +166,7 @@ export const NativeMessageList = forwardRef<
     onLongPressRow,
     onMenuSelect,
     onLayoutReport,
+    footer,
   },
   ref
 ) {
@@ -257,10 +265,18 @@ export const NativeMessageList = forwardRef<
       onLayoutReport={
         onLayoutReport && ((event) => onLayoutReport(event.nativeEvent))
       }
-    />
+    >
+      {footer != null ? (
+        // The list places it after its last row; Yoga sizes it here.
+        <View collapsable={false} style={styles.footer}>
+          {footer}
+        </View>
+      ) : null}
+    </NativeView>
   );
 });
 
 const styles = StyleSheet.create({
   list: { flex: 1 },
+  footer: { position: 'absolute', top: 0, left: 0, right: 0 },
 });

@@ -346,10 +346,14 @@ const Scroller = forwardRef(
 
     // Chats, DMs and threads can be drawn by the native message list instead.
     const [nativeMessageListEnabled] = useFeatureFlag('nativeMessageList');
+    // Not yet where the list has a header (a thread's parent post) or
+    // content between posts (activity lines), which it does not draw.
     const usesNativeList =
       nativeMessageListEnabled &&
       isNativeMessageListAvailable &&
-      collectionLayoutType === 'compact-list-bottom-to-top';
+      collectionLayoutType === 'compact-list-bottom-to-top' &&
+      !listHeaderComponent &&
+      !itemsBeforePost?.size;
     const canWrite = useCanWrite(channel, currentUserId);
     const nativeKeyboardOpenedOffset = useConversationBottomInset();
     const nativePostActionIds = useMemo(
@@ -794,6 +798,8 @@ const Scroller = forwardRef(
             canWrite={canWrite}
             a2uiActionCompletions={nativeActionCompletions}
             renderEmptyComponent={renderEmptyComponent}
+            footer={listBottomComponent}
+            onPressPost={onPressPost}
             onStartReached={handleStartReached}
             onEndReached={handleEndReached}
             onInitialScrollPending={onInitialScrollPending}

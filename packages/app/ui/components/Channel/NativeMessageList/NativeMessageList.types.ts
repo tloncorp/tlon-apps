@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { NativeCardPress } from './nativeCards';
 import type { MessageMenuActionDescriptor } from '../../ChatMessage/ChatMessageActions/MessageActions';
 import type {
@@ -36,6 +37,8 @@ export type NativeMessageListVisibleRows = {
 export type NativeMessageListProps = {
   /** Oldest first. */
   rows: NativeMessageRow[];
+  /** Drawn after the last row, scrolling with it (a thinking indicator). */
+  footer?: ReactNode;
   /** By contact id, for the authors in `rows`. */
   avatars?: Record<string, NativeAvatar>;
   /** The row a chat opens on; it opens at the end without one. */

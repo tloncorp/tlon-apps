@@ -58,6 +58,9 @@ export type NativePostListProps = {
   canWrite: boolean;
   a2uiActionCompletions?: ReadonlyMap<string, A2UIActionCompletion>;
   renderEmptyComponent?: () => ReactElement;
+  /** Drawn after the last post (Scroller's listBottomComponent). */
+  footer?: ReactElement;
+  onPressPost?: (post: db.Post) => void;
   onStartReached?: () => void;
   onEndReached?: () => void;
   onInitialScrollPending?: () => void;
@@ -94,6 +97,8 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
       canWrite,
       a2uiActionCompletions,
       renderEmptyComponent,
+      footer,
+      onPressPost,
       onStartReached,
       onEndReached,
       onInitialScrollPending,
@@ -327,12 +332,17 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
           topInset={contentInsets.top}
           bottomInset={contentInsets.bottom}
           keyboardOpenedOffset={keyboardOpenedOffset}
+          footer={footer}
           onStartReached={onStartReached}
           onEndReached={onEndReached}
           onVisibleRowsChange={handleVisibleRows}
           onLayoutReport={handleLayoutReport}
           onPressCard={pressCard}
           onPressControl={pressControl}
+          onPressRow={(key) => {
+            const post = onPressPost && posts.find((item) => item.id === key);
+            if (post) onPressPost?.(post);
+          }}
           onLongPressRow={requestMenu}
           onMenuSelect={selectMenu}
         />
