@@ -70,6 +70,12 @@
       ['kernel-browser-secure-entry' ['Read for site login, saved credentials, or private form fields.' '']]
       ['kernel-browser-payments' ['Read for browser checkout and payment approval.' '']]
   ==
+++  granted-browser-skills
+  |=  tools=(list tool-grant:h)
+  ^+  browser-skills
+  ?.  (browser-granted tools)  ~
+  ?.  (scheduled-browser tools)  browser-skills
+  (my ~[['kernel-browser' (~(got by browser-skills) 'kernel-browser')]])
 ++  owner-tools
   |=  servers=(map mcp-server-id:h mcp-server:h)
   ^-  (list tool-grant:h)
@@ -213,10 +219,14 @@
 ++  without-browser
   |=  tools=(list tool-grant:h)
   (skip tools |=(tool=tool-grant:h |(=(%browser tool) =(tool [%mcp 'kernel-browser']))))
+++  scheduled-browser
+  |=  tools=(list tool-grant:h)
+  ^-  ?
+  (lien tools |=(g=tool-grant:h =(%scheduled-browser g)))
 ++  browser-granted
   |=  tools=(list tool-grant:h)
   ^-  ?
-  |((mcp-granted 'kernel-browser' tools) (lien tools |=(g=tool-grant:h =(%browser g))))
+  |((mcp-granted 'kernel-browser' tools) (lien tools |=(g=tool-grant:h ?=(?(%browser %scheduled-browser) g))))
 ::  Collapse server grants to one schema family, retaining catalog order and
 ::  avoiding duplicate MCP function definitions when several servers are granted.
 ++  tool-families
@@ -316,7 +326,7 @@
   ^-  ?
   ?.  (tool-granted name.call tools)  |
   ?:  &((lien tools |=(tool=tool-grant:h =(%review tool))) !(review-call call))  |
-  ?:  (browser-entry-tool name.call)  (browser-granted tools)
+  ?:  (browser-entry-tool name.call)  &(!(scheduled-browser tools) (browser-granted tools))
   ?:  |(=('read_desk_file' name.call) =('list_desk_files' name.call))
     =/  parsed  (de:json:html args.call)
     ?.  ?=([~ %o *] parsed)  |
@@ -333,6 +343,8 @@
   ?.  (mcp-granted p.u.server tools)  |
   ?~  browser  &
   ?.  (browser-granted tools)  |
+  ?:  (scheduled-browser tools)
+    (ordinary-browser-call u.browser)
   ?:  ?|  =('browser_session_handoff' name.u.browser)
           =('browser_session_live_view' name.u.browser)
           =('payment_request' name.u.browser)
@@ -344,6 +356,19 @@
   |(=('list' action) =('prepare' action))
 ::
 +$  browser-operation  [server=@t name=@t args=json]
+::  Session management and page interaction on the Kernel browser. New
+::  credential, viewer and wallet operations need their own authority.
+++  ordinary-browser-call
+  |=  op=browser-operation
+  ^-  ?
+  ?:  =('browser_session_options' name.op)  =('list' (str:w args.op 'action'))
+  ?|  =('browser_session_create' name.op)  =('browser_session_release' name.op)
+      =('kernel_playwright_execute' name.op)
+      =('kernel_computer_screenshot' name.op)  =('kernel_computer_click' name.op)
+      =('kernel_computer_type' name.op)  =('kernel_computer_key' name.op)
+      =('kernel_computer_scroll' name.op)  =('kernel_computer_move' name.op)
+      =('kernel_computer_drag' name.op)
+  ==
 ::  Decode the same browser invocation through a direct registration or the
 ::  aggregate's prefixed and code-mode call forms.
 ++  browser-operation-for
@@ -387,7 +412,7 @@
     |=  def=json
     %+  lien  `(list @t)`~['tlon_search_history' 'tlon_history_page']
     |=(name=@t =(name (def-name def)))
-  =?  granted  (browser-granted tools)
+  =?  granted  &(!(scheduled-browser tools) (browser-granted tools))
     (weld granted ~[def-browser-share def-secure-entry def-approve-login def-request-payment def-connect-wallet])
   ::  A review only reads, so the tools that post workspace cards are not listed.
   =?  granted  (lien tools |=(tool=tool-grant:h =(%review tool)))

@@ -57,6 +57,7 @@ vi.mock('@tloncorp/api', async () => {
     replaceBareChannelPath,
     toContentReference,
     uneditableCitesMessage,
+    getCurrentUserId: () => '~zod',
   };
 });
 vi.mock('@tloncorp/api/urbit', async () => {
@@ -83,6 +84,12 @@ vi.mock('@tloncorp/shared', async () => ({
 vi.mock('@tloncorp/shared/db', () => ({ getChannel: mocks.getChannel }));
 vi.mock('@tloncorp/shared/logic', () => ({}));
 vi.mock('@tloncorp/shared/store', () => ({
+  useOwnBot: () => ({
+    botId: null,
+    hasBot: false,
+    hasHostedBot: false,
+    isLoading: false,
+  }),
   useMentionCandidates: () => ({ data: [] }),
   uploadAsset: vi.fn(),
   getLinkMetaWithFallback: mocks.getLinkMeta,

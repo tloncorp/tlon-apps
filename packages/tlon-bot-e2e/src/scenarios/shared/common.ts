@@ -77,13 +77,14 @@ const REACTION_PROVENANCE_BY_DRIVER: Partial<
   hermes: 'latest-user',
   openclaw: 'latest-user',
 };
-// Scenarios that test behavior Harness does not have.
+// Scenarios Harness does not run, and why.
 const HARNESS_SKIPS = {
   ownerListenOff:
-    "Harness has no owner-listen setting; a channel's own rule turns it off for that channel.",
+    'These scenarios set ownerListenEnabled in %settings; the Harness driver has no hook for its ownerListen setting yet (TLON-7127).',
   ownerListenMute:
-    "Harness has no muted-channels setting; a channel's own rule turns owner-listen off there.",
-  ownerListenCommand: 'Harness has no /owner-listen command.',
+    'These scenarios set ownerListenDisabledChannels in %settings; the Harness driver has no hook for its ownerListenChannels setting yet (TLON-7127).',
+  ownerListenCommand:
+    'These scenarios set and read ownerListenEnabled in %settings; the Harness driver has no hook for its ownerListen setting yet (TLON-7127).',
   migrate:
     'Harness has no /migrate command; diary migration is a tlon tool workflow.',
   threadFollow:

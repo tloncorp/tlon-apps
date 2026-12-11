@@ -37,6 +37,7 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
     <AppDataContextProvider currentUserId="~nibset-napwyn">
       <FixtureWrapper fillWidth fillHeight backgroundColor="$background">
         <ProjectPanel
+          onPressBack={() => {}}
           group={fakeGroup}
           mainChat={main}
           sections={[
@@ -54,8 +55,6 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
           currentChannelId={main.id}
           pinnedChannelIds={new Set([talk.id, reading.id])}
           canEditChannels={isAdmin}
-          canEditInstructions={isAdmin}
-          showContextLens={false}
           searchChannel={main}
           onPressSearch={noop}
           onPressInfo={noop}
@@ -64,8 +63,6 @@ function PanelFixture({ isAdmin }: { isAdmin: boolean }) {
           onPressAdd={noop}
           onPressEditChannels={noop}
           onPressJoinRequests={noop}
-          onPressInstructions={noop}
-          onPressContextLens={noop}
         />
       </FixtureWrapper>
     </AppDataContextProvider>
@@ -81,7 +78,7 @@ function PinsFixture({ count }: { count: number }) {
             group: fakeGroup,
             isMainChat: true,
             barChannels: [talk, reading, organizers, photos].slice(0, count),
-            panel: { onPress: noop, hasUnreads: false },
+            panel: { onPress: noop, unreads: null },
             onPressPin: noop,
           }}
         />

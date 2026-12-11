@@ -40,13 +40,14 @@
 ++  stopping
   |=  text=@t
   =(`[name='stop' arg=''] (parse text))
-::  Commands that change the conversation rather than read it: its model,
-::  privacy routing, history, memory or work.
+::  Commands only the owner may use: those that change the conversation's
+::  model, privacy routing, history, memory or work, and the provider and
+::  model lists.
 ++  changing
   |=  parsed=command
   ^-  ?
   ?+  name.parsed  |
-    ?(%compact %new %remember %forget %work)  &
+    ?(%compact %new %remember %forget %work %models)  &
     %model  !=('' arg.parsed)
     ?(%memory %zdr)  |(=('on' arg.parsed) =('off' arg.parsed))
   ==
@@ -113,6 +114,8 @@
       '/model openrouter/<vendor>/<id> — set an OpenRouter model\0a'
       '/model default — follow the default provider and model, including later changes\0a'
       '/model default all — preview putting every conversation back on the default model; add confirm to apply (owner only)\0a'
+      '/models — list connected providers (also /model list)\0a'
+      '/models <provider> [page|all] — list a provider\'s models\0a'
       '/zdr [on|off] — show or set whether this conversation requires zero data retention routing (OpenRouter only)\0a'
       '/context — inspect context budgets and checkpoint usage\0a'
       '/compact — summarize older exchanges, keeping the recent turn\0a'
@@ -186,6 +189,15 @@
     ?:  =('compact' name.parsed)  [~ 'Usage: /compact']
     ?:  =('new' name.parsed)  ?.(=('' arg.parsed) [~ 'Usage: /new'] new-session)
     =/  result  (run parsed view defaults source has-credential)
+    ::  The head checks a hand's model name against the provider's catalog
+    ::  before it gets here; any other change applies unchecked.
+    =?  body.result  &((choosing parsed) ?=(^ config.result))
+      %^  cat  3  body.result
+      %-  unchecked
+      =/  change  (change-model arg.parsed view defaults source has-credential)
+      ?>  ?=(%& -.change)
+      =/  catalog  (catalog-for p.change has-credential)
+      ?:(?=(%| -.catalog) p.catalog 'this client cannot check model names')
     [?~(config.result ~ ~[[%config-replaced u.config.result]]) body.result]
   --
 ::  /new: the reset and its reply. The head records the reset ahead of the
@@ -230,6 +242,18 @@
         'Usage: /stop'
     ==
   ::
+      %models
+    ?:  =('' arg.parsed)  [~ (providers-reply config.view has-credential)]
+    ::  Only a hand can deliver a catalog's later reply; the head fetches it
+    ::  for hand inputs before evaluating commands.
+    =/  request  (models-request arg.parsed view defaults source has-credential)
+    ?:  ?=(%| -.request)  [~ p.request]
+    :-  ~
+    %+  rap  3
+    :~  'Listing a provider\'s models is not available in this client. '
+        'Send /models to see the connected providers.'
+    ==
+  ::
       %model
     ?:  =('' arg.parsed)
       :-  ~
@@ -238,60 +262,14 @@
           ?~(model.own.view ' (the default)' ' (set for this conversation)')
           '\0a'  (zdr-line own.view defaults source)
       ==
+    ?:  =('list' arg.parsed)  [~ (providers-reply config.view has-credential)]
     ?:  =('default' arg.parsed)
       ?:  (refuses-default own.view defaults source)  [~ zdr-refusal]
       :-  `own.view(model ~)
       (cat 3 'Using the default model, including later changes: ' (model-label defaults))
-    ::  A change edits the conversation's own choice, starting from the model
-    ::  settings it would use next, never a turn's. The result is its own.
-    =/  =config:h  (fill:hl own.view defaults)
-    =?  zdr.config  source  &
-    =/  chars  (trip arg.parsed)
-    =/  slash  (find "/" chars)
-    =/  provider  ?~(slash '' (crip (scag u.slash chars)))
-    =/  qualified  !=('' (endpoint:routing provider))
-    =/  model
-      ?~  slash  arg.parsed
-      ?:(qualified (crip (slag +(u.slash) chars)) arg.parsed)
-    ?:  |(=('' model) (gth (met 3 model) 256) (lien chars whitespace))
-      [~ 'Usage: /model <model-id>, /model <provider>/<model-id> or /model default']
-    ?:  =('basic' provider)
-      [~ 'Tlon Default uses the model selected by hosting.']
-    =/  was-basic  =(basic-url:hp url.config)
-    ?:  &(was-basic |(!qualified =('openrouter' provider)))
-      =/  choice  (personal-model:routing (model-of:hl config) model (has-credential 'openrouter'))
-      ?:  ?=(%| -.choice)  [~ p.choice]
-      =/  own  own.view(model `p.choice)
-      [`own (cat 3 'Model set to: ' (model-label (fill:hl own defaults)))]
-    =/  switch  |(was-basic &(qualified !=(provider (provider-for-url:hp url.config))))
-    =/  on-openrouter  =('openrouter' (provider-for-url:hp url.config))
-    =/  hint
-      %^  cat  3
-        'If this is an OpenRouter model ID copied from settings, send /model openrouter/'
-      arg.parsed
-    ::  Requests also require it when the defaults do, so the provider the
-    ::  choice leaves is checked whether or not it changes.
-    =/  resulting  ?:(qualified provider (provider-for-url:hp url.config))
-    ?:  &(zdr.config !=('openrouter' resulting))
-      [~ ?.(on-openrouter zdr-refusal (rap 3 zdr-refusal ' ' hint ~))]
-    =?  config  switch
-      =/  device  (cat 3 provider '-device')
-      =/  subscription
-        ?&  (has-credential device)
-            |(!=(provider (credential-for-config:auth defaults)) !(has-credential provider))
-        ==
-      =/  route  (provider-route:routing provider subscription)
-      =?  fallbacks.config  was-basic  ~
-      config(url url.route, headers headers.route, key '')
-    ?:  &(switch !(has-credential (credential-for-config:auth config)))
-      =/  refusal  (cat 3 'Connect this provider before selecting its model: ' provider)
-      [~ ?.(on-openrouter refusal (rap 3 refusal '. ' hint ~))]
-    =.  config
-      %=  config
-        model  model
-        max-context  ?:(&(!switch =(model model.config)) max-context.config fallback-context:policy)
-      ==
-    [`own.view(model `(model-of:hl config)) (cat 3 'Model set to: ' (model-label config))]
+    =/  change  (change-model arg.parsed view defaults source has-credential)
+    ?:  ?=(%| -.change)  [~ p.change]
+    [`own.p.change (model-set config.p.change)]
   ::
       %zdr
     ?:  =('' arg.parsed)  [~ (zdr-line own.view defaults source)]
@@ -308,6 +286,234 @@
         ?.(source '' ' Requests here still require it, because its source does.')
     ==
   ==
+::  Whether .parsed sets the conversation's model to one it names.
+++  choosing
+  |=  parsed=command
+  ^-  ?
+  ?&  =('model' name.parsed)
+      !=('' arg.parsed)
+      !=('list' arg.parsed)
+      !=('default' arg.parsed)
+  ==
+::  The provider a /model argument names, or '' for none, and its model id.
+++  model-target
+  |=  arg=@t
+  ^-  [provider=@t model=@t]
+  =/  chars  (trip arg)
+  =/  slash  (find "/" chars)
+  ?~  slash  ['' arg]
+  =/  provider  (crip (scag u.slash chars))
+  ?:  =('' (endpoint:routing provider))  ['' arg]
+  [provider (crip (slag +(u.slash) chars))]
+::  /model <id> or /model <provider>/<id>: the provider the choice selects,
+::  its model id, the settings it gives and the conversation's new choice,
+::  or the reply that refuses it.
++$  model-change  [provider=@t model=@t =config:h own=session-config:h]
+++  change-model
+  |=  [arg=@t view=view:h defaults=config:h source=? has-credential=$-(@t ?)]
+  ^-  (each model-change @t)
+  ::  A change edits the conversation's own choice, starting from the model
+  ::  settings it would use next, never a turn's. The result is its own.
+  =/  =config:h  (fill:hl own.view defaults)
+  =?  zdr.config  source  &
+  =/  [provider=@t model=@t]  (model-target arg)
+  =/  qualified  !=('' provider)
+  ?.  (selectable model)
+    [%| 'Usage: /model <model-id>, /model <provider>/<model-id> or /model default']
+  ?:  =('basic' provider)
+    [%| 'Tlon Default uses the model selected by hosting.']
+  =/  was-basic  =(basic-url:hp url.config)
+  ?:  &(was-basic |(!qualified =('openrouter' provider)))
+    =/  choice  (personal-model:routing (model-of:hl config) model (has-credential 'openrouter'))
+    ?:  ?=(%| -.choice)  [%| p.choice]
+    =/  own  own.view(model `p.choice)
+    =/  chosen  (fill:hl own defaults)
+    [%& (provider-for-url:hp url.chosen) model.chosen chosen own]
+  =/  switch  |(was-basic &(qualified !=(provider (provider-for-url:hp url.config))))
+  =/  on-openrouter  =('openrouter' (provider-for-url:hp url.config))
+  =/  hint
+    %^  cat  3
+      'If this is an OpenRouter model ID copied from settings, send /model openrouter/'
+    arg
+  ::  Requests also require it when the defaults do, so the provider the
+  ::  choice leaves is checked whether or not it changes.
+  =/  resulting  ?:(qualified provider (provider-for-url:hp url.config))
+  ?:  &(zdr.config !=('openrouter' resulting))
+    [%| ?.(on-openrouter zdr-refusal (rap 3 zdr-refusal ' ' hint ~))]
+  =?  config  switch
+    =?  fallbacks.config  was-basic  ~
+    (provider-config provider config defaults has-credential)
+  ?:  &(switch !(has-credential (credential-for-config:auth config)))
+    =/  refusal  (cat 3 'Connect this provider before selecting its model: ' provider)
+    [%| ?.(on-openrouter refusal (rap 3 refusal '. ' hint ~))]
+  =.  config
+    %=  config
+      model  model
+      max-context  ?:(&(!switch =(model model.config)) max-context.config fallback-context:policy)
+    ==
+  [%& resulting model config own.view(model `(model-of:hl config))]
+::  Whether .parsed is a /model command that changes the conversation's
+::  model against .view, rather than showing it or being refused.
+++  changes-model
+  |=  [parsed=command view=view:h defaults=config:h source=? has-credential=$-(@t ?)]
+  ^-  ?
+  ?.  =('model' name.parsed)  |
+  =/  result  (run parsed view defaults source has-credential)
+  ?=(^ config.result)
+++  model-set
+  |=  =config:h
+  (cat 3 'Model set to: ' (model-label config))
+::  The credential whose catalog a change's model name is checked against,
+::  or why the name cannot be checked.
+++  catalog-for
+  |=  [change=model-change has-credential=$-(@t ?)]
+  ^-  (each @t @t)
+  ?.  (lien listable |=(name=@t =(name provider.change)))
+    [%| (cat 3 provider.change ' models cannot be listed here')]
+  =/  credential  (credential-for-config:auth config.change)
+  ?.  (has-credential credential)  [%| (cat 3 provider.change ' is not connected')]
+  [%& credential]
+++  unchecked
+  |=  reason=@t
+  (rap 3 '\0aThe model name was not checked: ' reason '.' ~)
+++  catalog-failed
+  |=  [provider=@t reason=@t]
+  (rap 3 'the ' provider ' model list did not load (' reason ')' ~)
+++  unlisted
+  |=  provider=@t
+  (rap 3 '\0aThe model name is not in the ' provider ' model list.' ~)
+++  listable  `(list @t)`~['anthropic' 'openai' 'openrouter' 'xai']
+::  A model id /model takes: one word of at most 256 bytes.
+++  selectable
+  |=  id=@t
+  ^-  ?
+  !|(=('' id) (gth (met 3 id) 256) (lien (trip id) whitespace))
+++  models-usage  'Usage: /models [provider] [page|all]'
+::  A provider is connected if either its API key or its subscription is.
+++  connected
+  |=  [provider=@t has-credential=$-(@t ?)]
+  ^-  ?
+  |((has-credential provider) (has-credential (cat 3 provider '-device')))
+::  A current provider whose models cannot be listed here leads the reply.
+++  providers-reply
+  |=  [=config:h has-credential=$-(@t ?)]
+  ^-  @t
+  =/  current  ?:(=(basic-url:hp url.config) 'Tlon Default' (provider-for-url:hp url.config))
+  =/  lead=(list @t)
+    ?.  (lien listable |=(name=@t =(name current)))
+      ~[(cat 3 current ' (current, its models cannot be listed)')]
+    ?:  (connected current has-credential)  ~
+    ~[(cat 3 current ' (current, not connected)')]
+  =/  names  (skim listable |=(name=@t (connected name has-credential)))
+  =/  lines=(list @t)
+    ?~  names  ~['No providers are connected.']
+    :-  'Connected providers:'
+    %+  snoc
+      %+  turn  names
+      |=(name=@t ?:(=(name current) (cat 3 name ' (current)') name))
+    'Send /models <provider> to list its models.'
+  (rap 3 (join '\0a' (weld lead lines)))
+::  /models <provider> [page|all]: the catalog to fetch, with page 0 for
+::  all, or the reply that refuses it.
++$  catalog-request  [provider=@t page=@ud credential=@t]
+++  models-request
+  |=  [arg=@t =view:h defaults=config:h source=? has-credential=$-(@t ?)]
+  ^-  (each catalog-request @t)
+  =/  words  (split-words arg)
+  ?~  words  [%| models-usage]
+  ?:  &(?=(^ t.words) ?=(^ t.t.words))  [%| models-usage]
+  =/  page=(unit @ud)
+    ?~  t.words  `1
+    ?:  =('all' i.t.words)  `0
+    =/  number  (rush i.t.words dem)
+    ?~  number  ~
+    ::  The bound keeps the page within the result's hand event id, which
+    ::  holds at most 512 bytes.
+    ?:  |(=(0 u.number) (gth u.number 1.000.000))  ~
+    number
+  ?~  page  [%| models-usage]
+  =/  provider  i.words
+  ?.  (lien listable |=(name=@t =(name provider)))
+    :-  %|
+    (rap 3 'Unknown provider: ' provider '. Send /models to see the connected providers.' ~)
+  ::  Every line of the list is a model /model would select.
+  ?:  &(|(zdr.own.view zdr.defaults source) !=('openrouter' provider))  [%| zdr-refusal]
+  =/  credential
+    (credential-for-config:auth (provider-config provider config.view defaults has-credential))
+  ?.  &((connected provider has-credential) (has-credential credential))
+    [%| (models-not-connected provider)]
+  [%& provider u.page credential]
+++  models-not-connected
+  |=  provider=@t
+  (cat 3 provider ' is not connected. Send /models to see the connected providers.')
+++  split-words
+  |=  text=@t
+  ^-  (list @t)
+  =/  chars  (trip text)
+  =|  words=(list @t)
+  =|  word=tape
+  |-  ^-  (list @t)
+  ?~  chars
+    (flop ?~(word words [(crip (flop word)) words]))
+  ?.  (whitespace i.chars)  $(chars t.chars, word [i.chars word])
+  $(chars t.chars, word ~, words ?~(word words [(crip (flop word)) words]))
+::  One page of a catalog's language models, sorted by id, or all of them
+::  for page 0. Each line is what /model takes to select the model, so an
+::  id it would not take is left out.
+++  models-page-size  20
+++  models-reply
+  |=  [provider=@t page=@ud ids=(list @t)]
+  ^-  @t
+  =.  ids  (skim ids selectable)
+  ?~  ids  (cat 3 provider ' lists no models.')
+  =/  lines
+    %+  turn  (sort ids aor)
+    |=(id=@t (rap 3 provider '/' id ~))
+  =/  count  (lent lines)
+  =/  number  |=(n=@ud (crip (a-co:co n)))
+  ?:  =(0 page)
+    %+  rap  3
+    %+  join  '\0a'
+    [(rap 3 'Models from ' provider ' (' (number count) '):' ~) lines]
+  =/  pages  (div (add count (dec models-page-size)) models-page-size)
+  ?:  (gth page pages)
+    ?:  =(1 pages)
+      (rap 3 provider ' has 1 page. Send /models ' provider '.' ~)
+    %+  rap  3
+    :~  provider  ' has '  (number pages)  ' pages. Send /models '  provider
+        ' 1-'  (number pages)  '.'
+    ==
+  =/  shown  (scag models-page-size (slag (mul (dec page) models-page-size) lines))
+  =/  header
+    ?:  =(1 pages)  (rap 3 'Models from ' provider ':' ~)
+    (rap 3 'Models from ' provider ', page ' (number page) ' of ' (number pages) ':' ~)
+  =/  footer=(list @t)
+    ?:  =(page pages)  ~
+    ~[(rap 3 'Send /models ' provider ' ' (number +(page)) ' for the next page.' ~)]
+  (rap 3 (join '\0a' :(weld ~[header] shown footer)))
+++  models-failure
+  |=  [provider=@t reason=@t]
+  (rap 3 'Could not load models from ' provider ': ' reason ~)
+::  The user's command, as recorded with its reply.
+++  models-command
+  |=  [provider=@t page=@ud]
+  ^-  @t
+  ?:  =(0 page)  (rap 3 '/models ' provider ' all' ~)
+  ?:  =(1 page)  (cat 3 '/models ' provider)
+  (rap 3 '/models ' provider ' ' (crip (a-co:co page)) ~)
+::  The route selecting .provider would use. The conversation's own provider
+::  keeps its current route. Another takes its subscription when that is
+::  connected, unless the defaults use its API key and the key is saved.
+++  provider-config
+  |=  [provider=@t =config:h defaults=config:h has-credential=$-(@t ?)]
+  ^-  config:h
+  ?:  &(!=(basic-url:hp url.config) =(provider (provider-for-url:hp url.config)))  config
+  =/  subscription
+    ?&  (has-credential (cat 3 provider '-device'))
+        |(!=(provider (credential-for-config:auth defaults)) !(has-credential provider))
+    ==
+  =/  route  (provider-route:routing provider subscription)
+  config(url url.route, headers headers.route, key '')
 ++  advertised
   ^-  json
   %-  pairs:enjs:format
@@ -320,6 +526,9 @@
             ['status' 'Show model, tool grants and token usage' '']
             :*  'model'  'Show or change model and provider'
                 'model-id | provider/model-id | openrouter/vendor/model-id | default | default all | default all confirm'
+            ==
+            :*  'models'  'List connected providers or a provider\'s models'
+                '[provider] [page|all]'
             ==
             ['context' 'Inspect context budgets and checkpoint usage' '']
             ['compact' 'Summarize older exchanges using the current provider' '']

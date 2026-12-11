@@ -210,6 +210,7 @@ describe('rankSlashCommands', () => {
         '/help',
         '/status',
         '/model',
+        '/models',
         '/context',
         '/compact',
         '/new',
@@ -225,6 +226,7 @@ describe('rankSlashCommands', () => {
         '/banned',
         '/unban',
         '/revoke',
+        '/owner-listen',
       ]);
     });
   });
