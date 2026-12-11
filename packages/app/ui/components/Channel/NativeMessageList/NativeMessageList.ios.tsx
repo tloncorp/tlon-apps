@@ -36,6 +36,8 @@ type NativeTheme = {
   positiveActionText: string;
   positiveBackground: string;
   negativeActionText: string;
+  activeBorder: string;
+  positiveBorder: string;
 };
 
 /**
@@ -184,6 +186,8 @@ export const NativeMessageList = forwardRef<
       positiveActionText: tamaguiTheme.positiveActionText.val,
       positiveBackground: tamaguiTheme.positiveBackground.val,
       negativeActionText: tamaguiTheme.negativeActionText.val,
+      activeBorder: tamaguiTheme.activeBorder.val,
+      positiveBorder: tamaguiTheme.positiveBorder.val,
     }),
     [tamaguiTheme]
   );

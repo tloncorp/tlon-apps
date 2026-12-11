@@ -133,6 +133,8 @@ final class MessageListCell: UICollectionViewCell {
     private var scrollViews: [(scroll: UIScrollView, content: MessageRowView)] = []
     private weak var images: MessageImageStore?
     private var placeholder: UIColor = .secondarySystemBackground
+    /// The tap target under a held finger, drawn in its pressed style.
+    private var pressed: (group: Int, press: TapStyle.Press)?
 
     /// `identity` changes whenever the drawing would, so a row that comes back
     /// unchanged after an update is not drawn again.
@@ -148,6 +150,7 @@ final class MessageListCell: UICollectionViewCell {
         let identity = "\(identity):\(offset)"
         guard identity != self.identity else { return }
         self.identity = identity
+        pressed = nil
         self.images = images
         self.placeholder = placeholder
         contentView.backgroundColor = background
@@ -192,6 +195,7 @@ final class MessageListCell: UICollectionViewCell {
             view.isHidden = index >= segments.count
             view.frame = contentView.bounds
             view.avatars = avatars
+            view.pressed = nil
             view.items = index < segments.count ? segments[index] : []
         }
         // Stack them in drawing order.
@@ -233,24 +237,66 @@ final class MessageListCell: UICollectionViewCell {
 
     /// The tap target under `point`, in the cell's coordinates.
     func tapTarget(at point: CGPoint) -> String? {
-        for view in segmentViews where !view.isHidden {
-            for item in view.items.reversed() {
-                if case let .tap(id, _) = item.content, item.frame.contains(point) {
-                    return id
-                }
-            }
+        guard let item = tapItem(at: point), case let .tap(id, _, _) = item.content else { return nil }
+        return id
+    }
+
+    /// The innermost tap target under `point`, then any whose hitSlop
+    /// reaches it.
+    private func tapItem(at point: CGPoint) -> RowDrawItem? {
+        let taps = segmentViews.filter { !$0.isHidden }.flatMap(\.items).filter(\.isTap).reversed()
+        if let item = taps.first(where: { $0.frame.contains(point) }) {
+            return item
         }
-        // A message's own small controls answer 6pt around them (hitSlop).
-        for view in segmentViews where !view.isHidden {
-            for item in view.items.reversed() {
-                if case let .tap(id, _) = item.content, id.hasPrefix("row:"),
-                   item.frame.insetBy(dx: -6, dy: -6).contains(point)
-                {
-                    return id
-                }
-            }
+        return taps.first { item in
+            guard case let .tap(_, _, style) = item.content else { return false }
+            return item.frame.inset(by: UIEdgeInsets(
+                top: -style.slop.top,
+                left: -style.slop.left,
+                bottom: -style.slop.bottom,
+                right: -style.slop.right
+            )).contains(point)
         }
-        return nil
+    }
+
+    // As a Pressable's pressStyle shows: from the touch (after the list's
+    // short delay, so a scroll never lights a control) until it lifts, moves
+    // off the control, or turns into a scroll.
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        guard let point = touches.first?.location(in: contentView),
+              let item = tapItem(at: point), let group = item.group,
+              case let .tap(_, _, style) = item.content
+        else { return }
+        if case .none = style.press { return }
+        setPressed((group, style.press))
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesMoved(touches, with: event)
+        guard let pressed, let point = touches.first?.location(in: contentView) else { return }
+        if tapItem(at: point)?.group != pressed.group {
+            setPressed(nil)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        setPressed(nil)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesCancelled(touches, with: event)
+        setPressed(nil)
+    }
+
+    private func setPressed(_ value: (group: Int, press: TapStyle.Press)?) {
+        guard value?.group != pressed?.group else { return }
+        pressed = value
+        for view in segmentViews {
+            view.pressed = value
+        }
+        updateImageLayers()
     }
 
     /// An avatar or an image arrived.
@@ -284,6 +330,11 @@ final class MessageListCell: UICollectionViewCell {
         return resized
     }
 
+    private func pressedOpacity(_ group: Int?) -> CGFloat {
+        guard let pressed, pressed.group == group, case let .opacity(value) = pressed.press else { return 1 }
+        return value
+    }
+
     private func updateImageLayers() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -298,7 +349,7 @@ final class MessageListCell: UICollectionViewCell {
             let layer = view.layer
             clip.isHidden = images?.hasFailed(src) == true
             // Dimmed with the control it is in, as the drawn parts are.
-            clip.alpha = item.groupOpacity
+            clip.alpha = item.groupOpacity * pressedOpacity(item.group)
             let clipRect = item.clip?.rect ?? item.frame
             clip.frame = clipRect
             clip.layer.cornerRadius = item.clip?.radius ?? 0

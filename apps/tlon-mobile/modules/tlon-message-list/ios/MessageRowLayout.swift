@@ -6,6 +6,21 @@ import UIKit
 /// and only rounded to the pixel grid when the row is placed, as Yoga's
 /// roundLayoutResultsToPixelGrid does. The height is exact, so the list never
 /// guesses a row's height and corrects it later.
+/// How a tap target looks while held, and how far around it a touch counts.
+struct TapStyle {
+    enum Press {
+        case none
+        /// Pressable's pressStyle (0.5) or a Button's (0.7).
+        case opacity(CGFloat)
+        /// A background drawn behind it while held.
+        case fill(UIColor, radius: CGFloat)
+    }
+
+    var press: Press = .opacity(0.5)
+    /// hitSlop: extra room around the frame that still counts as a touch.
+    var slop: UIEdgeInsets = .zero
+}
+
 final class RowNode {
     enum Content {
         case none
@@ -30,7 +45,7 @@ final class RowNode {
         case sigil(String)
         /// Something to tap, named by `id`; its subtree is drawn at `opacity`
         /// as one group, as a View's opacity composites it.
-        case tap(String, opacity: CGFloat)
+        case tap(String, opacity: CGFloat, style: TapStyle = TapStyle())
     }
 
     var x: CGFloat
@@ -273,7 +288,7 @@ final class MessageRowMeasurer {
             buttons.append(RowNode(
                 width: 24,
                 height: 24,
-                content: .tap("row:feedback:lens", opacity: 1),
+                content: .tap("row:feedback:lens", opacity: 1, style: feedbackTap(selected: false, style: style)),
                 children: [RowNode(x: 2, y: 2, width: 20, height: 20, content: .icon(.named("InfoCircle"), theme.tertiaryText))]
             ))
         }
@@ -283,7 +298,7 @@ final class MessageRowMeasurer {
                 buttons.append(RowNode(
                     width: 24,
                     height: 24,
-                    content: .tap("row:feedback:\(rating)", opacity: 1),
+                    content: .tap("row:feedback:\(rating)", opacity: 1, style: feedbackTap(selected: selected, style: style)),
                     children: [RowNode(
                         width: 24,
                         height: 24,
@@ -305,6 +320,15 @@ final class MessageRowMeasurer {
             x += button.width + space.s
         }
         return RowNode(width: x, height: (buttons.isEmpty ? 0 : 24) + space.m, children: buttons)
+    }
+
+    /// The feedback buttons' pressStyle (a fill, not Pressable's fade) and
+    /// their 6pt hitSlop.
+    private func feedbackTap(selected: Bool, style: MessageListStyle) -> TapStyle {
+        TapStyle(
+            press: .fill(selected ? theme.positiveBorder : theme.activeBorder, radius: style.radius.xs),
+            slop: UIEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
+        )
     }
 
     /// ReactionsDisplay: wrapping chips of emoji and count, under the content.
@@ -1385,7 +1409,11 @@ final class MessageRowMeasurer {
         return RowNode(
             width: width,
             height: height,
-            content: .tap("\(cardIndex):\(option.tap)", opacity: option.opacity),
+            content: .tap(
+                "\(cardIndex):\(option.tap)",
+                opacity: option.opacity,
+                style: TapStyle(press: option.disabled ? .none : .opacity(0.5))
+            ),
             children: [frame]
         )
     }
@@ -1515,7 +1543,15 @@ final class MessageRowMeasurer {
         return RowNode(
             width: stretch ? width : contentWidth,
             height: height,
-            content: .tap("\(cardIndex):button:\(node.id ?? "")", opacity: node.opacity ?? 1),
+            // A Pressable one line tall, with a 44pt touch area.
+            content: .tap(
+                "\(cardIndex):button:\(node.id ?? "")",
+                opacity: node.opacity ?? 1,
+                style: TapStyle(
+                    press: node.disabled == true ? .none : .opacity(0.5),
+                    slop: UIEdgeInsets(top: 13, left: 8, bottom: 13, right: 8)
+                )
+            ),
             children: children
         )
     }
@@ -1562,7 +1598,11 @@ final class MessageRowMeasurer {
         return RowNode(
             width: frameWidth,
             height: height,
-            content: .tap("\(cardIndex):\(node.tap ?? "button:\(node.id ?? "")")", opacity: node.opacity ?? 1),
+            content: .tap(
+                "\(cardIndex):\(node.tap ?? "button:\(node.id ?? "")")",
+                opacity: node.opacity ?? 1,
+                style: TapStyle(press: node.disabled == true ? .none : .opacity(0.7))
+            ),
             children: [frame]
         )
     }
@@ -1690,7 +1730,12 @@ final class MessageRowMeasurer {
         return RowNode(
             width: width,
             height: height,
-            content: .tap("\(cardIndex):\(row.tap)", opacity: row.opacity),
+            // A disabled row is the dimmed one, and does not answer presses.
+            content: .tap(
+                "\(cardIndex):\(row.tap)",
+                opacity: row.opacity,
+                style: TapStyle(press: row.opacity < 1 ? .none : .opacity(0.5))
+            ),
             children: [frame]
         )
     }
@@ -2692,7 +2737,7 @@ extension MessageRowLayout {
                 emit(child, parentUnrounded: unrounded, parentRounded: .zero, clip: nil, scroller: index, scale: scale, into: &items)
             }
             return
-        case let .tap(_, opacity):
+        case let .tap(_, opacity, _):
             childGroup = (items.filter(\.isTap).count, opacity)
             var tap = item(node.content)
             tap.group = childGroup?.id
@@ -2766,6 +2811,11 @@ final class MessageRowView: UIView {
         didSet { setNeedsDisplay() }
     }
 
+    /// The held tap target's group and how it looks while held.
+    var pressed: (group: Int, press: TapStyle.Press)? {
+        didSet { setNeedsDisplay() }
+    }
+
     weak var avatars: MessageAvatarStore?
 
     override init(frame: CGRect) {
@@ -2789,9 +2839,13 @@ final class MessageRowView: UIView {
                     context.restoreGState()
                     openGroup = nil
                 }
-                if let group = item.group, item.groupOpacity < 1 {
+                var alpha = item.groupOpacity
+                if let pressed, pressed.group == item.group, case let .opacity(value) = pressed.press {
+                    alpha *= value
+                }
+                if let group = item.group, alpha < 1 {
                     context.saveGState()
-                    context.setAlpha(item.groupOpacity)
+                    context.setAlpha(alpha)
                     context.beginTransparencyLayer(auxiliaryInfo: nil)
                     openGroup = group
                 }
@@ -2847,8 +2901,15 @@ final class MessageRowView: UIView {
             context.setLineWidth(width)
             context.setStrokeColor(color.cgColor)
             context.strokePath()
-        case .image, .scroller, .tap:
-            // Views in MessageListCell, or nothing to draw.
+        case .tap:
+            // A pressStyle background, under what the target draws.
+            if let pressed, pressed.group == item.group, case let .fill(color, radius) = pressed.press {
+                context.addPath(circularRoundedRect(frame, radius: radius))
+                context.setFillColor(color.cgColor)
+                context.fillPath()
+            }
+        case .image, .scroller:
+            // Views in MessageListCell.
             break
         case let .topBorder(color):
             context.setFillColor(color.cgColor)

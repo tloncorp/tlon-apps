@@ -85,6 +85,8 @@ struct MessageListThemeRecord: Record {
     @Field var positiveActionText: UIColor? = nil
     @Field var positiveBackground: UIColor? = nil
     @Field var negativeActionText: UIColor? = nil
+    @Field var activeBorder: UIColor? = nil
+    @Field var positiveBorder: UIColor? = nil
 }
 
 struct MessageListAnchorRecord: Record {

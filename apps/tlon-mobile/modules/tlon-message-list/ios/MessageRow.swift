@@ -398,6 +398,8 @@ struct MessageListTheme {
     var positiveActionText: UIColor = .link
     var positiveBackground: UIColor = .secondarySystemBackground
     var negativeActionText: UIColor = .systemRed
+    var activeBorder: UIColor = .systemFill
+    var positiveBorder: UIColor = .systemFill
 
     init() {}
 
@@ -411,6 +413,8 @@ struct MessageListTheme {
         if let value = record.positiveActionText { positiveActionText = value }
         if let value = record.positiveBackground { positiveBackground = value }
         if let value = record.negativeActionText { negativeActionText = value }
+        if let value = record.activeBorder { activeBorder = value }
+        if let value = record.positiveBorder { positiveBorder = value }
     }
 }
 
