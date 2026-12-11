@@ -61,6 +61,31 @@ navigation (`navigation/`), app hooks (`hooks/`), views (`ui/components/`,
   (`lib/nativeCacheGeneration.ts`) to force a one-time rebuild; see
   `docs/tlon-apps/native-changes-cache.md`.
 
+## Bots
+
+- The user's bot is any ship their `%steward` trusts, whatever its name or
+  host. Ask `store.useOwnBot()` (`botId`, `hasBot`, `hasHostedBot`), not the
+  Hosting name helpers. Gate only Hosting-run features (Bot Settings, token
+  usage) on `hasHostedBot`.
+- To see bot UI against real ships, run a bot and its owner locally. From
+  `packages/harness`, with `OPENROUTER_API_KEY` set if the bot should answer:
+
+  ```bash
+  just fake-pair            # or: just fake-pair ~bot ~owner
+  ```
+
+  It prints both ships' URLs and login codes. Then, from `apps/tlon-web`,
+  serve the web app against the owner and sign in with its code:
+
+  ```bash
+  SHIP_URL=http://127.0.0.1:<owner port> pnpm dev-no-ssl
+  ```
+
+  With a bot, the app opens on the bot screen. After a `%groups` desk change,
+  run `just fake-remove` and `just fake-pair` again, which builds and pushes
+  this checkout's desk. `packages/harness/AGENTS.md` describes what
+  `fake-pair` sets up.
+
 Tests: vitest. User-facing flow changes need E2E coverage in
 `apps/tlon-web/e2e/` or a stated reason why not.
 
