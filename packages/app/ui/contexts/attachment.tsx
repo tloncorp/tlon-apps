@@ -16,14 +16,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
-import { Alert } from 'react-native';
 import { isWeb } from 'tamagui';
 
+import { showAttachmentError } from '../utils/showAttachmentError';
 import { canAddAttachment } from './attachmentRules';
 
 export type AttachmentState = {
@@ -40,6 +41,7 @@ export type AttachmentState = {
   ) => Promise<FinalizedAttachment[]>;
   runAttachmentTask: <T>(task: () => Promise<T>) => Promise<T>;
   canUpload: boolean;
+  preparingEdit?: boolean;
 };
 
 const defaultState: AttachmentState = {
@@ -59,7 +61,7 @@ const Context = createContext(defaultState);
 const PendingAttachmentTasksContext = createContext(false);
 
 type AttachmentScopes = {
-  request: (id: string) => () => void;
+  request: (id: string, temporary?: boolean) => () => void;
   get: (id: string) => AttachmentState | undefined;
   publish: (
     id: string,
@@ -89,9 +91,11 @@ export function AttachmentDraftsProvider({
     const states = new Map<string, AttachmentState>();
     const consumers = new Map<string, number>();
     const retained = new Set<string>();
+    const temporary = new Set<string>();
     const listeners = new Set<() => void>();
     return {
-      request: (id) => {
+      request: (id, isTemporary) => {
+        if (isTemporary) temporary.add(id);
         consumers.set(id, (consumers.get(id) ?? 0) + 1);
         setIds((previous) =>
           previous.includes(id) ? previous : [...previous, id]
@@ -104,7 +108,9 @@ export function AttachmentDraftsProvider({
       get: (id) => states.get(id),
       publish: (id, state, hasPendingTasks) => {
         states.set(id, state);
-        const shouldRetain = state.attachments.length > 0 || hasPendingTasks;
+        const shouldRetain =
+          !temporary.has(id) &&
+          (state.attachments.length > 0 || hasPendingTasks);
         if (retained.has(id) !== shouldRetain) {
           if (shouldRetain) retained.add(id);
           else retained.delete(id);
@@ -117,6 +123,7 @@ export function AttachmentDraftsProvider({
           if ((consumers.get(id) ?? 0) > 0 || retained.has(id)) return true;
           states.delete(id);
           consumers.delete(id);
+          temporary.delete(id);
           return false;
         });
         return next.length === previous.length ? previous : next;
@@ -187,6 +194,40 @@ export function ScopedAttachmentProvider({
   return state ? (
     <Context.Provider value={state}>{children}</Context.Provider>
   ) : null;
+}
+
+const preparingEditState = {
+  ...defaultState,
+  canUpload: false,
+  preparingEdit: true,
+};
+
+/** Switch attachment ownership without remounting the conversation and its scroller. */
+export function EditingAttachmentProvider({
+  postId,
+  children,
+}: PropsWithChildren<{ postId?: string }>) {
+  const ordinary = useContext(Context);
+  const scopes = useContext(ScopesContext);
+  const instanceId = useId();
+  const id = postId ? `edit:${instanceId}:${postId}` : undefined;
+  if (!scopes)
+    throw new Error(
+      'EditingAttachmentProvider requires AttachmentDraftsProvider'
+    );
+  useEffect(() => {
+    if (id) return scopes.request(id, true);
+  }, [id, scopes]);
+  const getSnapshot = useCallback(
+    () => (id ? scopes.get(id) : undefined),
+    [id, scopes]
+  );
+  const edit = useSyncExternalStore(scopes.subscribe, getSnapshot, getSnapshot);
+  return (
+    <Context.Provider value={id ? (edit ?? preparingEditState) : ordinary}>
+      {children}
+    </Context.Provider>
+  );
 }
 
 export const useAttachmentContext = () => {
@@ -335,7 +376,7 @@ export const AttachmentProvider = ({
   const handleAddAttachment = useCallback((attachment: Attachment) => {
     const next = addAttachmentToState(stateRef.current, attachment);
     if (next.errorMessage) {
-      Alert.alert('Unable to attach', next.errorMessage);
+      showAttachmentError(next.errorMessage);
     }
     stateRef.current = next.attachments;
     setState(next.attachments);

@@ -54,6 +54,58 @@
   =/  cleaned  (trim p.u.raw)
   ?:  =('' cleaned)  ~
   `(clip-text:hp cleaned 2.048)
+::  +placeholder-title: the title the app or hosting gives a workspace
+::  nobody has named yet. Mirrors isPlaceholderGroupTitle in the OpenClaw
+::  plugin (packages/openclaw/src/group-context.ts).
+::
+++  placeholder-title
+  |=  title=@t
+  ^-  ?
+  =/  t=@t  (trim title)
+  ?:  =('' t)  &
+  ?:  (~(has in placeholder-titles) t)  &
+  ::  "~sampel-palnet's Group", with a straight or curly apostrophe
+  =/  text=tape  (trip t)
+  =/  suffix=tape  "s Group"
+  =/  n  (lent text)
+  ?.  (gth n (lent suffix))  |
+  ?.  =(suffix (slag (sub n (lent suffix)) text))  |
+  =/  head=tape  (scag (sub n (lent suffix)) text)
+  =/  name=(unit tape)
+    ?:  =("'" (slag (dec (lent head)) head))
+      `(scag (dec (lent head)) head)
+    =/  curly=tape  (trip '’')
+    ?.  ?&  (gte (lent head) (lent curly))
+            =(curly (slag (sub (lent head) (lent curly)) head))
+        ==
+      ~
+    `(scag (sub (lent head) (lent curly)) head)
+  ?~  name  |
+  =/  bare=tape  ?:(=("~" (scag 1 u.name)) (slag 1 u.name) u.name)
+  ?=(^ (slaw %p (crip (weld "~" bare))))
+::
+++  placeholder-titles
+  ^-  (set @t)
+  %-  silt
+  :~  'My agent workspace'
+      'My agent group'
+      'Group'
+      'Home'
+      'Home Group'
+  ==
+::  +naming-note: asks the agent to name a placeholder-titled workspace;
+::  from the hand, set apart from the group's own reference data.
+::
+++  naming-note
+  |=  gflag=@t
+  ^-  @t
+  %+  rap  3
+  :~  '[Workspace title, from your Tlon hand: nobody has named '
+      gflag
+      ' yet; its title is a placeholder. As soon as the user says what this workspace is for, '
+      'rename it to a short, specific title with the tlon tool\'s update_group, and say so in one line. '
+      'Never rename a workspace a person has named.]'
+  ==
 ::  Render workspace identity, open sibling channels (restricted siblings are
 ::  omitted entirely), and any matching per-group bot instructions (only for
 ::  groups hosted by this bot or its configured owner).
@@ -107,6 +159,9 @@
         '\0aTo learn what was said in another channel, read it with the tlon tool rather than guessing.'
     ==
   =/  trusted-host=?  |(=(p.flag our) =(owner `p.flag))
+  ::  Only the bot's or its owner's groups: a stranger's "Home" is theirs.
+  =?  with-sibs  &(trusted-host (placeholder-title title.meta.group))
+    (rap 3 with-sibs '\0a\0a' (naming-note gflag) ~)
   =/  inst  ?.(trusted-host ~ (workspace-instructions our blob.group))
   ?~  inst  `with-sibs
   :-  ~

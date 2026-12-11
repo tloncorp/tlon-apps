@@ -27,6 +27,9 @@ const UNFOCUSED_OPACITY = 0.6;
 const FETCH_TIMEOUT_MS = 15_000;
 // Matches SigilAvatar's inner sigil at 24pt.
 const SIGIL_RATIO = 0.625;
+// Match the compact face grid of a group's avatar.
+const FACE_GAP_POINTS = 2;
+const FACE_RADIUS_POINTS = 2;
 
 /** What the bot's tab should show: its avatar, or its sigil when it has none. */
 export type BotTabIconSpec =
@@ -38,12 +41,29 @@ export type BotTabIconSpec =
       foregroundColor: string;
     }
   | {
-      /** A letter on a color, for a group with no picture. */
+      /** A letter on a color, for a group with no picture and no members. */
       kind: 'initial';
       text: string;
       backgroundColor: string;
       foregroundColor: string;
+    }
+  | {
+      /**
+       * Up to four members' faces in a grid, as GroupAvatar draws a group
+       * with no picture.
+       */
+      kind: 'faces';
+      faces: TabIconFace[];
+      backgroundColor: string;
     };
+
+/** A member's avatar, or its sigil when `url` is absent. */
+export type TabIconFace = {
+  id: string;
+  url?: string;
+  backgroundColor: string;
+  foregroundColor: string;
+};
 
 export type BotTabIcon = {
   regular: ImageSourcePropType;
@@ -52,12 +72,22 @@ export type BotTabIcon = {
 
 const iconCache = new Map<string, Promise<BotTabIcon | null>>();
 
-function specKey(spec: BotTabIconSpec) {
-  return spec.kind === 'image'
-    ? `image:${spec.url}`
-    : spec.kind === 'initial'
-      ? `initial:${spec.text}:${spec.backgroundColor}:${spec.foregroundColor}`
-      : `sigil:${spec.id}:${spec.backgroundColor}:${spec.foregroundColor}`;
+function specKey(spec: BotTabIconSpec): string {
+  switch (spec.kind) {
+    case 'image':
+      return `image:${spec.url}`;
+    case 'initial':
+      return `initial:${spec.text}:${spec.backgroundColor}:${spec.foregroundColor}`;
+    case 'sigil':
+      return `sigil:${spec.id}:${spec.backgroundColor}:${spec.foregroundColor}`;
+    case 'faces':
+      return `faces:${spec.backgroundColor}:${spec.faces
+        .map(
+          (face) =>
+            `${face.url ?? face.id}:${face.backgroundColor}:${face.foregroundColor}`
+        )
+        .join('|')}`;
+  }
 }
 
 /**
@@ -156,7 +186,9 @@ async function renderTabIcon(
         ? drawImage(await decodeImage(spec.url), pixels)
         : spec.kind === 'initial'
           ? drawInitial(spec, pixels)
-          : drawSigil(spec, pixels);
+          : spec.kind === 'faces'
+            ? await drawFaces(spec, pixels)
+            : drawSigil(spec, pixels);
     writeAtomically(directory, selected, renderSquare(draw, pixels, 1));
     writeAtomically(
       directory,
@@ -219,7 +251,7 @@ function drawImage(image: SkImage, pixels: number): Draw {
  * hosted bot is — is the bare color.
  */
 function drawSigil(
-  spec: Extract<BotTabIconSpec, { kind: 'sigil' }>,
+  spec: Pick<TabIconFace, 'id' | 'backgroundColor' | 'foregroundColor'>,
   pixels: number
 ): Draw {
   const inner = Math.round(pixels * SIGIL_RATIO);
@@ -243,6 +275,49 @@ function drawSigil(
       canvas.translate(offset, offset);
       canvas.drawSvg(svg, inner, inner);
     }
+  };
+}
+
+/**
+ * Two faces to a row, centered, as FacePile's grid lays them out. A face whose
+ * image can't be fetched fails the whole icon, so it is retried rather than
+ * saved with a sigil in its place.
+ */
+async function drawFaces(
+  spec: Extract<BotTabIconSpec, { kind: 'faces' }>,
+  pixels: number
+): Promise<Draw> {
+  const faces = spec.faces.slice(0, 4);
+  const gap = Math.round((FACE_GAP_POINTS * pixels) / TAB_ICON_POINTS);
+  const cell = Math.floor((pixels - gap) / 2);
+  const radius = (FACE_RADIUS_POINTS * pixels) / TAB_ICON_POINTS;
+  const cols = Math.min(faces.length, 2);
+  const rows = Math.ceil(faces.length / 2);
+  const left = (pixels - (cols * cell + (cols - 1) * gap)) / 2;
+  const top = (pixels - (rows * cell + (rows - 1) * gap)) / 2;
+  const draws = await Promise.all(
+    faces.map(async (face) =>
+      face.url
+        ? drawImage(await decodeImage(face.url), cell)
+        : drawSigil(face, cell)
+    )
+  );
+  return (canvas) => {
+    canvas.drawColor(Skia.Color(spec.backgroundColor));
+    draws.forEach((draw, index) => {
+      canvas.save();
+      canvas.translate(
+        left + (index % 2) * (cell + gap),
+        top + Math.floor(index / 2) * (cell + gap)
+      );
+      canvas.clipRRect(
+        Skia.RRectXY(Skia.XYWHRect(0, 0, cell, cell), radius, radius),
+        ClipOp.Intersect,
+        true
+      );
+      draw(canvas);
+      canvas.restore();
+    });
   };
 }
 

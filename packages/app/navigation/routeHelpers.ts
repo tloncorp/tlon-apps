@@ -15,6 +15,23 @@ export function screenNameFromChannelId(channelId: string) {
       : 'Channel';
 }
 
+export function getDesktopBotChannelRoute(
+  channelId: string,
+  selectedPostId?: string
+) {
+  return {
+    name: 'BotChat',
+    params: {
+      screen: 'ChannelRoot',
+      pop: true,
+      params: {
+        channelId,
+        selectedPostId,
+      },
+    },
+  } as const;
+}
+
 export function getDesktopChannelRoute(
   tab: 'Home' | 'Messages',
   channelId: string,
@@ -107,6 +124,7 @@ export function getDesktopGroupEntryRoute(
 // so the two top-level-drawer detectors can't drift. Note the correct name is
 // `Contacts`, not `Profile` (which `getTab` previously hard-coded by mistake).
 export const TOP_LEVEL_DRAWER_ROUTES = [
+  'BotChat',
   'Home',
   'Messages',
   'Activity',

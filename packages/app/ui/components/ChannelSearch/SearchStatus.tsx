@@ -37,11 +37,13 @@ export function SearchStatus({
           )}
         </>
       )}
-      <SearchDepthDisplay
-        searchComplete={searchComplete}
-        searchedThroughDate={searchedThroughDate}
-        color={color}
-      />
+      {(!errored || searchedThroughDate) && (
+        <SearchDepthDisplay
+          searchComplete={searchComplete}
+          searchedThroughDate={searchedThroughDate}
+          color={color}
+        />
+      )}
     </XStack>
   );
 }

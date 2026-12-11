@@ -88,6 +88,17 @@
   ==
 ++  test-the-report-shows-the-reach-of-the-review
   (found 'only in channels and group DMs this bot has joined' (report:pa running t0 chicago))
+::  The zdr line names at most five conversations and counts the rest, after
+::  the default setting and the peer defaults.
+++  test-the-zdr-line-names-five-conversations-and-counts-the-rest
+  =/  names=(list @t)  ~['a' 'b' 'c' 'd' 'e' 'f' 'g']
+  =/  line  (zdr-blocked:pa & & names)
+  ;:  weld
+      %+  found
+        'required by the default setting; the peer defaults, which the peer settings change; the conversations a, b, c, d, e and 2 more, where /zdr off'
+      line
+      (found 'Putting this DM\'s model on OpenRouter also lets reviews run.' line)
+  ==
 ::
 ++  idle
   ^-  state:pv

@@ -15,6 +15,7 @@ import { toPostData } from '../../logic';
 import { getClient, setupDatabaseTestSuite } from '../../test/helpers';
 import { updateSession } from '../session';
 import { setUploadState } from '../storage';
+import * as storage from '../storage';
 import * as sync from '../sync';
 import { mergePendingPosts } from '../useMergePendingPosts';
 import { setPostClientMetadata } from './clientMetadata';
@@ -440,6 +441,50 @@ describe('finalizeAndSendPost', () => {
         ([event]) => event === AnalyticsEvent.ContentSendCompleted
       )
     ).toHaveLength(1);
+  });
+
+  test('retry uses web transport for a local attachment', async () => {
+    const attachment: ImageAttachment = {
+      type: 'image',
+      file: { uri: LOCAL_URI, width: 10, height: 10 },
+    };
+    const intent = Attachment.toUploadIntent(attachment);
+    if (!intent.needsUpload) throw new Error('expected local image');
+    const key = Attachment.UploadIntent.extractKey(intent);
+    const success = { status: 'success', remoteUri: REMOTE_URI } as const;
+    setUploadState(key, success);
+    vi.useFakeTimers();
+    updateSession({ startTime: Date.now(), channelStatus: 'active' });
+    vi.mocked(poke).mockRejectedValueOnce(new Error('send failed'));
+    const send = finalizeAndSendPost(
+      buildTestDraft({ attachments: [attachment] })
+    );
+    await vi.runOnlyPendingTimersAsync();
+    await send;
+    const failed = await fetchLatestPostFromDb();
+    expect(failed?.deliveryStatus).toBe('failed');
+    const channel = await db.getChannel({ id: TEST_CHANNEL });
+    const upload = vi
+      .spyOn(storage, 'uploadAsset')
+      .mockImplementation(async () => {
+        setUploadState(key, success);
+      });
+    try {
+      const retry = retrySendPost({
+        post: failed!,
+        channel: channel!,
+        isWeb: true,
+      });
+      await vi.runOnlyPendingTimersAsync();
+      await retry;
+      expect(upload).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'image' }),
+        true
+      );
+      expect((await fetchLatestPostFromDb())?.deliveryStatus).toBe('pending');
+    } finally {
+      upload.mockRestore();
+    }
   });
 
   test('tracks completion when a post is forwarded', async () => {

@@ -85,8 +85,10 @@ try {
   await prompt(sid, '/model default')
   config = await client.call('harness/session/config', { sessionId: sid })
   // A session that uses the defaults reads without model fields, so sending
-  // the record back with other tools keeps it on the defaults.
-  for (const key of ['zdr', 'fallbacks', 'url', 'model', 'headers', 'max-context']) assert.equal(key in config, false, key)
+  // the record back with other tools keeps it on the defaults. zdr is the
+  // session's own setting, not a model field, and is always read.
+  for (const key of ['fallbacks', 'url', 'model', 'headers', 'max-context']) assert.equal(key in config, false, key)
+  assert.equal(config.zdr, false)
   assert.deepEqual(config['model-in-use'], { url: defaults.url, model: defaults.model })
   assert.equal(config.system, 'Keep my instructions.')
   assert.deepEqual(config.tools, [])
@@ -94,12 +96,33 @@ try {
   config = await client.call('harness/session/config', { sessionId: sid })
   assert.equal('model' in config, false)
   assert.deepEqual(config.tools, ['web'])
+  // That record names zdr, which is not a model field, so sending it back
+  // after a model was chosen returns the session to the defaults.
+  const following = config
+  await prompt(sid, '/model vendor/again')
+  assert.equal((await client.call('harness/session/config', { sessionId: sid })).model, 'vendor/again')
+  await client.call('harness/session/configure', { sessionId: sid, config: { ...following, key: '' } })
+  config = await client.call('harness/session/config', { sessionId: sid })
+  assert.equal('model' in config, false)
   // A new model alone keeps the rest of the settings in use, as /model does.
   await client.call('harness/session/configure', { sessionId: sid, config: { ...config, key: '', model: 'partial-model' } })
   config = await client.call('harness/session/config', { sessionId: sid })
   assert.equal(config.model, 'partial-model')
-  for (const key of ['url', 'headers', 'fallbacks', 'zdr']) assert.deepEqual(config[key], defaults[key], key)
+  for (const key of ['url', 'headers', 'fallbacks']) assert.deepEqual(config[key], defaults[key], key)
+  assert.equal(config.zdr, false)
   assert.equal(config['max-context'], 800000)
+  // A record read while only the defaults require zero data retention reads
+  // the session's own setting, off, and sending it back leaves it off.
+  await client.call('harness/defaults/configure', { config: { ...defaults, key: '', zdr: true } })
+  try {
+    config = await client.call('harness/session/config', { sessionId: sid })
+    assert.equal(config.zdr, false)
+    await client.call('harness/session/configure', { sessionId: sid, config: { ...config, key: '' } })
+    config = await client.call('harness/session/config', { sessionId: sid })
+    assert.equal(config.zdr, false)
+  } finally {
+    await client.call('harness/defaults/configure', { config: { ...defaults, key: '' } })
+  }
   await client.call('harness/session/configure', { sessionId: sid, config: {
     ...config, url, model: 'fixture-model', headers: [], 'max-context': 123456, key: '', tools: [],
   } })

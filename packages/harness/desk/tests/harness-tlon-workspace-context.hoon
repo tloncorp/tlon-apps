@@ -92,4 +92,30 @@
       ::  Foreign-hosted group instructions are ignored even when bot matches
       (expect !>(?=(~ (find "Always reply with book page numbers." (trip r4)))))
   ==
+++  test-placeholder-titles-match-the-app-and-hosting-defaults
+  ;:  weld
+      (expect !>((placeholder-title:wc 'My agent workspace')))
+      (expect !>((placeholder-title:wc '  ')))
+      (expect !>((placeholder-title:wc 'Home Group')))
+      (expect !>((placeholder-title:wc '~sampel-palnet\'s Group')))
+      (expect !>((placeholder-title:wc 'zod’s Group')))
+      (expect !>(!(placeholder-title:wc 'My agent workspace notes')))
+      (expect !>(!(placeholder-title:wc 'Birthday Party')))
+      (expect !>(!(placeholder-title:wc 'Alice\'s Group')))
+  ==
+++  test-placeholder-workspace-asks-for-a-name-only-in-trusted-groups
+  =/  general=nest:g  [%chat ~zod %general]
+  =/  blank  (make-group 'My agent workspace' ~ (my ~[[general (make-channel 'General' ~)]]))
+  =/  named  (make-group 'Trip to Lisbon' ~ (my ~[[general (make-channel 'General' ~)]]))
+  =/  owned  (need (render:wc ~dev `~zod (make-scope [~zod %ws] blank) general))
+  =/  own  (need (render:wc ~zod ~ (make-scope [~zod %ws] blank) general))
+  =/  kept  (need (render:wc ~dev `~zod (make-scope [~zod %ws] named) general))
+  =/  foreign  (need (render:wc ~dev `~bus (make-scope [~zod %ws] blank) general))
+  ;:  weld
+      (expect !>(?=(^ (find "update_group" (trip owned)))))
+      (expect !>(?=(^ (find "nobody has named ~zod/ws" (trip owned)))))
+      (expect !>(?=(^ (find "update_group" (trip own)))))
+      (expect !>(?=(~ (find "update_group" (trip kept)))))
+      (expect !>(?=(~ (find "update_group" (trip foreign)))))
+  ==
 --

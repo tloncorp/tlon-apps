@@ -41,6 +41,55 @@ nickname and avatar, so other bots and the app know a bot wrote it. The app
 still shows the name and avatar from the Contacts profile, and adds a bot
 badge. Older messages with a bare-ship author keep it.
 
+## Kernel browser skills
+
+With Kernel browser access, the owner's DM also lists `kernel-browser`,
+`kernel-browser-secure-entry` and `kernel-browser-payments`. The desk ships
+their instructions from `packages/harness/skills/`, so a desk update refreshes
+them on existing moons. As with the product guide, an installed skill of the
+same name takes precedence.
+
+## Tlon instructions and the product guide
+
+A turn of a Tlon conversation whose tools include Skills gets two things the
+head adds as it sends the request, saved nowhere: a paragraph after the
+conversation's instructions, before a scheduled run's line on staying quiet,
+and an entry for Tlon's product guide in the skills catalog. The paragraph
+says the bot runs in Tlon Messenger as its owner's agent, how to catch someone
+up, and to read the guide before answering about Tlon, Tlon Messenger, Urbit
+or the bot itself. It is `+tlon-paragraph` in `desk/lib/harness-provider.hoon`.
+Those are the owner's turns, those of a ship the owner granted skills to, and
+a schedule's run with skills. A guest's turn without skills, a subagent, a
+rehearsal, a peer conversation, the proactivity review and conversations
+outside Tlon get neither, and checkpoint and memory requests never carry them.
+Both are the same on every turn that has them, so they leave a provider's
+cached prompt prefix as it was; in a shared channel a speaker without skills
+has other tools anyway. They reach conversations that already exist. In the
+owner's private conversations, those that get the owner's timezone, the
+paragraph catches someone up from the activity inbox and every channel's
+newest page; in any other it reports only what was posted in that channel or
+thread, from its own history, and reads the inbox or other chats only when the
+owner names one, since the summary and what it reads stay where others in the
+conversation see them.
+
+The guide is in the desk, under `desk/skills/tlon-product-guide/`, written by
+`node scripts/feature-map.mjs publish` from
+`packages/openclaw/skills/tlon-product-guide/`; nothing is installed among the
+shared skills. On those turns `read_skill` reads `tlon-product-guide` as the
+guide's `skill.txt`, and a name the guide gives one of its files,
+`tlon-product-guide/<path>.md`, as `<path>.txt` beneath it, from the agent's
+own desk. A path segment that is not a lowercase term, or a file that is not
+there, answers as an unknown skill does, and nothing outside that directory is
+read. A visible skill with the same name is listed and read instead. Read
+from the desk, `tlon-product-guide/product/tlonbot.md`, which names OpenClaw's
+slash commands, ends with a section listing this bot's: the text `/help`
+prints and the owner's approval commands (`+orders` in
+`desk/lib/harness-tlon-approval.hoon`); the guide's entry tells the model that
+a slash command not in that list does not exist here. Only the
+entry is in the catalog; its description is `description` in
+`desk/lib/harness-tlon-guide.hoon`, which the feature map's tests keep equal to
+the one in the guide's `SKILL.md`.
+
 ## Context Lens
 
 Open **Context Lens** in a Harness conversation to inspect its runs. Each input
@@ -49,7 +98,12 @@ tool arguments and results, the reply, and hand delivery receipts. Reads do not
 start inference. Provider reasoning, transport headers, and configured API keys
 are excluded. Previews and lists are bounded; the full journal remains on ship.
 The journal does not record per-tool or dispatch timestamps, so those timings
-are unknown rather than estimated. Dynamic tool and skill catalogs are not
+are unknown rather than estimated. A run's completion time and duration come
+from the receipt that settled its publication (delivered, failed or
+abandoned); a run with no settled publication has neither. A delivered reply
+counts as one delivered message, and the Tlon record lists it as an output
+keyed by the bot ship and the `@ud` of the post's id: a DM's send stamp, or a
+channel's host-confirmed stamp. Dynamic tool and skill catalogs are not
 reconstructed from today's configuration.
 
 To show these records in the owner's native Tlon Context Lens:
@@ -461,18 +515,23 @@ history, and tools. You can also edit each conversation's settings. Changes
 affect subsequent turns, not active or failed work. Send another message after fixing a failure.
 
 **Zero data retention**, when on in the defaults, applies to every conversation,
-including one whose model was set with `/model`. `/status` and `/model` show
-whether the next request uses it: `off`, `on (default)`, `on (this
-conversation)` or `on` when both ask for it. While it is on, `/model <id>`
-and `/model <provider>/<id>` refuse a model whose provider, the current one or
-the one named, is not OpenRouter, `/models <provider>` refuses to list
-another provider's models, and a
+including one whose model was set with `/model`. A conversation can also
+require it itself: the owner sends `/zdr on` there, refused when the
+conversation's model is not on OpenRouter, and `/zdr off` to stop. Changing
+the conversation's model, `/model default` included, leaves its own setting as
+it is, and choosing a model does not copy the defaults'. `/status`, `/model`
+and `/zdr` show whether the next request uses it: `off`, `on (default)`, `on (this
+conversation)`, `on (its source)` for a schedule's run, subagent or peer
+conversation whose source requires it, or `on` when the conversation and the
+defaults both ask for it. While it is on, `/model <id>`,
+`/model <provider>/<id>` and `/model default` refuse a model whose provider
+is not OpenRouter, `/models <provider>` refuses to list another provider's
+models, and a
 conversation whose model is on another provider gets a reply saying that its
 model cannot use zero data retention, and that the owner can switch the
 conversation's model with `/model` or change the privacy setting. When
 OpenRouter answers that no provider for the model offers zero data retention,
-the reply says so, with the same advice. `/model default` says when it turns
-off zero data retention a conversation had on itself.
+the reply says so, with the same advice.
 
 Replies describe provider failures without exposing raw errors publicly.
 After 48 model turns without an answer, the model is asked once more to answer
@@ -586,7 +645,13 @@ governing group (`flag` and title from `%channels` `perm.group`), the current
 channel, open sibling channels (restricted siblings with non-empty `readers`
 are omitted entirely), and any matching per-group bot instructions from the
 group's v2 `workspaceConfig` `blob` when the group is hosted by this ship or
-its configured owner and `bot` names this ship. Channel and non-owner DM turns
+its configured owner and `bot` names this ship. In a group hosted by this
+ship or its owner whose title is still a placeholder (empty, the app's
+`My agent workspace`, or a hosting default such as `Home` or
+`~ship's Group`), the block also carries a note from the hand asking the
+model to rename the group with `update_group` once the user says what it is
+for, and never to rename a title a person chose; the note stops once the
+title changes. Channel and non-owner DM turns
 append a bounded (2,500-byte, 24-hour) summary of recent posted messages from
 other ships in other Tlon conversations whose audience contains the current
 conversation's audience (`reader ⊆ source`; public, unknown, unverified,

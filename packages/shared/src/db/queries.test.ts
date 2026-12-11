@@ -247,6 +247,16 @@ test('full group payload reconciles stale duplicate nav-section memberships', as
 
 // Rows land in the table in the order this device learned of them, such as
 // a section made here after the rest, which needn't be their saved order.
+test('group readers refresh when a navigation section changes', () => {
+  for (const query of [
+    queries.getGroup,
+    queries.getPersonalGroup,
+    queries.getBotHomeGroup,
+  ]) {
+    expect(query.meta.tableDependencies).toContain('groupNavSections');
+  }
+});
+
 test('getGroup returns nav sections in their saved order', async () => {
   const groupId = '~bus/section-order-test';
   const section = (sectionId: string, sectionIndex: number) => ({
@@ -1587,18 +1597,19 @@ test('getWorkspaceActivityPosts reads the countable posts of joined channels', a
     posts: [
       post('mention', {
         sentAt: refDate + 1,
-        content: [{ inline: ['hi ', { ship: '~zod' }] }],
+        // Stringified, as ingest and sends store content.
+        content: JSON.stringify([{ inline: ['hi ', { ship: '~zod' }] }]),
       }),
       post('everyone', {
         type: 'reply',
         parentId: 'mention',
         sentAt: refDate + 2,
-        content: [{ inline: [{ sect: null }, ' look'] }],
+        content: JSON.stringify([{ inline: [{ sect: null }, ' look'] }]),
       }),
       post('long', {
         sentAt: refDate + 3,
         textContent: 'x'.repeat(300),
-        content: [{ inline: ['x'.repeat(300)] }],
+        content: JSON.stringify([{ inline: ['x'.repeat(300)] }]),
       }),
       post('deleted', { isDeleted: true }),
       post('failed', { deliveryStatus: 'failed' }),
@@ -4679,4 +4690,15 @@ test('a left group channel stays unjoined when its activity is reset', async () 
   await expect(queries.getChannel({ id: joinedChatId })).resolves.toMatchObject(
     { currentUserIsMember: true }
   );
+});
+
+test('getMentionCandidates matches Unicode nickname prefixes in either case', async () => {
+  await queries.upsertContact({ id: '~zod', peerNickname: 'Élodie' });
+  for (const query of ['éLo', 'Élo']) {
+    const candidates = await queries.getMentionCandidates({
+      chatId: '~nec',
+      query,
+    });
+    expect(candidates.map((contact) => contact.id)).toContain('~zod');
+  }
 });

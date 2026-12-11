@@ -1,21 +1,17 @@
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
-import { Text } from '@tloncorp/ui';
+import { Pressable, Text } from '@tloncorp/ui';
 import React, { useCallback } from 'react';
-import { XStack, YStack } from 'tamagui';
 
 import { useChannelTitle } from '../../utils';
+import { ContactName } from '../ContactNameV2';
+import { ListItem, ListItemTimeText } from '../ListItem';
 import { UnreadDot } from '../UnreadDot';
-import {
-  ActivitySummaryContent,
-  ActivitySummaryFrame,
-} from './ActivityListItem';
-import {
-  ActivitySummaryAuthorList,
-  SummaryText,
-} from './ActivitySummaryMessage';
 
-/** A row of a workspace's Activity screen, in the style of the Activity tab. */
+/**
+ * A row of a workspace's Activity screen, shaped like the channel list row it
+ * leads to: where it happened, the newest message, and how much there is.
+ */
 export const WorkspaceActivityListItem = React.memo(
   function WorkspaceActivityListItem({
     row,
@@ -30,86 +26,100 @@ export const WorkspaceActivityListItem = React.memo(
   }) {
     const newest = row.posts[row.posts.length - 1];
     const channelTitle = useChannelTitle(channel ?? null) ?? '';
-    const title = row.parentId ? `${channelTitle} · Thread` : channelTitle;
     const handlePress = useCallback(() => {
       if (channel) {
         onPress(row, channel);
       }
     }, [channel, onPress, row]);
-    const preview = newest.textContent || newest.title || '';
 
     return (
-      // The frame takes the press itself: its pressStyle makes it the touch
-      // responder on native, so a wrapping Pressable would never see the tap.
-      <ActivitySummaryFrame
-        backgroundColor={isUnread ? '$positiveBackground' : 'unset'}
-        pressStyle={{ backgroundColor: '$secondaryBackground' }}
-        cursor="pointer"
+      <Pressable
+        borderRadius="$xl"
         onPress={handlePress}
+        pressStyle={{ backgroundColor: '$secondaryBackground' }}
+        hoverStyle={{ backgroundColor: '$secondaryBackground' }}
         testID="WorkspaceActivityRow"
       >
-        <ActivitySummaryContent>
-          <XStack alignItems="center" gap="$s">
-            {isUnread ? <UnreadDot /> : null}
-            <Text
-              size="$label/m"
-              color="$tertiaryText"
-              numberOfLines={1}
-              flexShrink={1}
-            >
-              {title}
-            </Text>
-            <Text size="$label/m" color="$tertiaryText" flexShrink={0}>
-              {logic.makePrettyRelativeDate(new Date(row.lastAt))} ·{' '}
-              {logic.makePrettyTime(new Date(row.lastAt))}
-            </Text>
-          </XStack>
-          <YStack>
+        <ListItem alignItems="flex-start">
+          {row.parentId ? (
+            <ListItem.SystemIcon icon="Reply" />
+          ) : channel ? (
+            <ListItem.ChannelIcon model={channel} useTypeIcon />
+          ) : (
+            <ListItem.SystemIcon icon="ChannelTalk" />
+          )}
+          <ListItem.MainContent height="auto" gap="$xs">
+            <ListItem.Title>
+              {channelTitle}
+              {row.parentId ? (
+                <Text color="$tertiaryText" size="$label/l">
+                  {' › Thread'}
+                </Text>
+              ) : null}
+            </ListItem.Title>
+            <ListItem.PostPreview
+              post={{
+                authorId: newest.authorId,
+                textContent: newest.textContent || newest.title,
+                hidden: newest.hidden ?? false,
+              }}
+            />
             <RowSummary row={row} />
-            {preview ? (
-              <Text
-                size="$label/m"
-                color="$secondaryText"
-                numberOfLines={2}
-                trimmed={false}
-              >
-                {preview}
-              </Text>
-            ) : null}
-          </YStack>
-        </ActivitySummaryContent>
-      </ActivitySummaryFrame>
+          </ListItem.MainContent>
+          <ListItem.EndContent justifyContent="flex-start" gap="$s">
+            <ListItemTimeText>
+              {logic.makePrettyTime(new Date(row.lastAt))}
+            </ListItemTimeText>
+            {isUnread ? <UnreadDot testID="WorkspaceActivityUnread" /> : null}
+          </ListItem.EndContent>
+        </ListItem>
+      </Pressable>
     );
   }
 );
 
+/** How much the row holds, when the preview alone doesn't say. */
 function RowSummary({ row }: { row: logic.WorkspaceActivityRow }) {
-  const count = row.posts.length;
   if (row.isMention) {
-    return (
-      <SummaryText>
-        <ActivitySummaryAuthorList contactIds={row.authorIds} />
-        {' mentioned you:'}
-      </SummaryText>
-    );
+    return <ListItem.Subtitle>Mentioned you</ListItem.Subtitle>;
   }
+  const count = row.posts.length;
   if (count === 1) {
-    return (
-      <SummaryText>
-        <ActivitySummaryAuthorList contactIds={row.authorIds} />:
-      </SummaryText>
-    );
+    return null;
   }
-  const verb =
+  const noun =
     row.kind === 'replies'
-      ? ` replied ${count} times`
+      ? 'replies'
       : row.kind === 'messages'
-        ? ` sent ${count} messages`
-        : ` added ${count} posts`;
+        ? 'messages'
+        : 'posts';
   return (
-    <SummaryText>
-      <ActivitySummaryAuthorList contactIds={row.authorIds} />
-      {verb}:
-    </SummaryText>
+    <ListItem.Subtitle>
+      {`${count} ${noun}`}
+      {row.authorIds.length > 1 ? (
+        <>
+          {' from '}
+          <AuthorNames contactIds={row.authorIds} />
+        </>
+      ) : null}
+    </ListItem.Subtitle>
+  );
+}
+
+function AuthorNames({ contactIds }: { contactIds: string[] }) {
+  const shown = contactIds.slice(0, 2);
+  const others = contactIds.length - shown.length;
+  return (
+    <>
+      {shown.map((id, i) => (
+        <React.Fragment key={id}>
+          {i > 0 ? (others > 0 ? ', ' : ' and ') : null}
+          <ContactName contactId={id} color="$tertiaryText" />
+        </React.Fragment>
+      ))}
+      {others > 0
+        ? ` and ${others} ${others === 1 ? 'other' : 'others'}`
+        : null}
+    </>
   );
 }

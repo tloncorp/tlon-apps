@@ -110,7 +110,7 @@
   %+  murn  caz
   |=  =card
   ^-  (unit note:pv)
-  ?.  ?=([%pass [%proactive ~] %agent * %poke %harness-action *] card)  ~
+  ?.  ?=([%pass [%proactive ~] %agent * %poke %harness-action-1 *] card)  ~
   =/  =action:h  !<(action:h q.cage.task.q.card)
   ?.  ?=(%proactive-note -.action)  ~
   `note.action

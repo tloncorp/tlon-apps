@@ -26,9 +26,11 @@ const server = createServer(async (req, res) => {
     assert.equal(Boolean(tool), mode !== 'denied')
     if (tool) assert.equal(tool.function.parameters.properties.headers.type, 'object')
     if (result && ['denied', 'invalid'].includes(mode)) assert.match(result.content, /rejected|error/i)
-    if (result && ['patch', 'delete', 'follow'].includes(mode)) {
+    if (result && ['patch', 'delete'].includes(mode)) {
       assert.match(result.content, /CURL_BODY/); assert.match(result.content, /x-receipt: CURL_HEADER/i)
     }
+    if (result && mode === 'redirect') assert.match(result.content, /^HTTP 307\n/)
+    if (result && mode === 'follow') assert.equal(result.content, 'error: curl does not follow redirects; request the Location URL yourself')
     const args = { url: `${url}/${['redirect', 'follow'].includes(mode) ? 'redirect' : mode === 'failed' ? 'failed' : 'effect'}`, method: mode === 'delete' ? 'DELETE' : 'PATCH', headers: { Authorization: 'Bearer EXPLICIT_FIXTURE', 'X-Explicit': 'yes' }, body: 'payload' }
     if (mode === 'invalid') args.headers = { 'Bad Header': 'x' }
     if (mode === 'follow') args.redirects = 1
@@ -57,11 +59,11 @@ try {
     if (failures.length) throw new AggregateError(failures)
     const snapshot = await client.call('harness/session/snapshot', { sessionId })
     assert.ok(snapshot.entries.some((e) => e.body === `DONE_${mode}`))
-    assert.equal(effects.length - before, ['denied', 'invalid'].includes(mode) ? 0 : mode === 'follow' ? 2 : 1)
+    assert.equal(effects.length - before, ['denied', 'invalid', 'follow'].includes(mode) ? 0 : 1)
   }
-  assert.deepEqual(effects.map((r) => [r.path, r.method]), [['/effect', 'PATCH'], ['/effect', 'DELETE'], ['/redirect', 'PATCH'], ['/redirect', 'PATCH'], ['/sentinel', 'PATCH'], ['/failed', 'PATCH']])
+  assert.deepEqual(effects.map((r) => [r.path, r.method]), [['/effect', 'PATCH'], ['/effect', 'DELETE'], ['/redirect', 'PATCH'], ['/failed', 'PATCH']])
   assert.ok(effects.every((r) => r.auth === 'Bearer EXPLICIT_FIXTURE' && r.custom === 'yes' && r.body === 'payload'))
-  console.log('PASS curl separate grant, native mutation methods, explicit headers/body, response headers, opt-in redirects and no retries')
+  console.log('PASS curl separate grant, native mutation methods, explicit headers/body, response headers, redirects returned not followed and no retries')
 } finally {
   await grants.close().catch(() => {})
   if (created) {

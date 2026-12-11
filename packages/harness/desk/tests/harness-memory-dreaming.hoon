@@ -123,10 +123,10 @@
   =/  before  (replies 1 'a' *state:m fresh 'Noted.')
   =/  config  builtin-config:policy
   =/  private
-    session.before(log [[%config-replaced (pin:hl config(zdr &))] log.session.before])
+    session.before(log [[%config-replaced [`(model-of:hl config) & system.config tools.config]] log.session.before])
   =/  silent  (replies 1 'a' db.before private '')
   =/  public
-    session.silent(log [[%config-replaced (pin:hl config(zdr |))] log.session.silent])
+    session.silent(log [[%config-replaced [`(model-of:hl config) | system.config tools.config]] log.session.silent])
   =/  after  (replies 4 'a' db.silent public 'Noted.')
   =/  db  (due db.after)
   (expect !>(zdr.config:(~(got by jobs.db) 0)))

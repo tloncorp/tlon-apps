@@ -358,7 +358,7 @@
   =/  legacy=@t  (rap 3 'Old defaults.' '\0a\0a' suffix ~)
   =/  saved  fixture
   =.  sessions.saved
-    (my ~[['legacy-tlon' [~[[%config-replaced [~ legacy ~[%tlon]]]] 0]]])
+    (my ~[['legacy-tlon' [~[[%config-replaced [~ | legacy ~[%tlon]]]] 0]]])
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
   ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
   ;<  *  bind:m  (do-load head `!>(saved))
