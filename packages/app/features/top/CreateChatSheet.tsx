@@ -172,9 +172,34 @@ const JoinGroupByIdPane = ({ open, close }: JoinGroupByIdPaneProps) => {
     [close, actions]
   );
 
+  const handleChangeCode = useCallback(
+    (code: string) => {
+      setGroupCode(code);
+      resetSearch();
+    },
+    [resetSearch]
+  );
+
+  // the field stays up while a result shows, so a code that found nothing
+  // can be corrected and tried again
   return (
     <YStack gap="$m">
-      {state.isSearching && isCodeValid ? (
+      <TextInput
+        accent={groupCode ? (isCodeValid ? 'positive' : 'negative') : undefined}
+        placeholder="Enter workspace code"
+        onChangeText={handleChangeCode}
+        value={groupCode}
+        spellCheck={false}
+        autoCorrect={false}
+        autoCapitalize="none"
+        rightControls={
+          <TextInput.InnerButton
+            label={groupCode !== '' ? 'Go' : 'Close'}
+            onPress={groupCode && isCodeValid ? actions.startSearch : close}
+          />
+        }
+      />
+      {state.isSearching ? (
         <View
           flex={1}
           justifyContent="center"
@@ -187,24 +212,6 @@ const JoinGroupByIdPane = ({ open, close }: JoinGroupByIdPaneProps) => {
               group={state.group}
               onActionComplete={handleActionComplete}
             />
-          ) : state.isLoading ? (
-            <View
-              flex={1}
-              justifyContent="center"
-              alignItems="center"
-              padding="$l"
-            >
-              <LoadingSpinner />
-            </View>
-          ) : state.isError ? (
-            <View
-              flex={1}
-              justifyContent="center"
-              alignItems="center"
-              padding="$l"
-            >
-              <Text>Workspace not found</Text>
-            </View>
           ) : (
             <View
               flex={1}
@@ -212,29 +219,15 @@ const JoinGroupByIdPane = ({ open, close }: JoinGroupByIdPaneProps) => {
               alignItems="center"
               padding="$l"
             >
-              <Text>Workspace not found</Text>
+              {state.isLoading ? (
+                <LoadingSpinner />
+              ) : (
+                <Text>Workspace not found</Text>
+              )}
             </View>
           )}
         </View>
-      ) : (
-        <TextInput
-          accent={
-            groupCode ? (isCodeValid ? 'positive' : 'negative') : undefined
-          }
-          placeholder="Enter workspace code"
-          onChangeText={setGroupCode}
-          value={groupCode}
-          spellCheck={false}
-          autoCorrect={false}
-          autoCapitalize="none"
-          rightControls={
-            <TextInput.InnerButton
-              label={groupCode !== '' ? 'Go' : 'Close'}
-              onPress={groupCode && isCodeValid ? actions.startSearch : close}
-            />
-          }
-        />
-      )}
+      ) : null}
     </YStack>
   );
 };

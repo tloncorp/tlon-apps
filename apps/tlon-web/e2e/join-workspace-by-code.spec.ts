@@ -14,7 +14,7 @@ async function previewByCode(page: Page, code: string) {
 
 // invite links resolve through the ~mug invite provider, which only the
 // optional-ship runs start; invite-service.spec.ts covers that token path
-test('should preview a workspace from a pasted flag or group reference', async ({
+test('should preview a workspace from a pasted flag or group reference, after one it cannot join', async ({
   zodSetup,
   tenSetup,
 }) => {
@@ -34,7 +34,19 @@ test('should preview a workspace from a pasted flag or group reference', async (
   await tenPage.keyboard.press('Escape');
   await expect(joinButton).not.toBeVisible();
 
-  await previewByCode(tenPage, `  /1/group/${groupId}  `);
+  // a host refuses a preview of a workspace it doesn't have as it does a
+  // secret one; the field stays up so the code can be corrected
+  const ship = groupId.split('/')[0];
+  const refused = tenPage.getByText(
+    'You need an invite to join this workspace'
+  );
+  await previewByCode(tenPage, `${ship}/no-such-workspace`);
+  await expect(refused).toBeVisible({ timeout: 15000 });
+  await tenPage
+    .getByPlaceholder('Enter workspace code')
+    .fill(`  /1/group/${groupId}  `);
+  await expect(refused).not.toBeVisible();
+  await tenPage.getByText('Go', { exact: true }).click();
   await expect(joinButton).toBeVisible({ timeout: 15000 });
   await tenPage.keyboard.press('Escape');
 });
