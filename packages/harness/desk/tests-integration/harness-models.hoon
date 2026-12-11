@@ -5,7 +5,7 @@
     adapter=harness-adapter, ac=acp, renew=harness-oauth, *harness-store
 /+  *test-agent, policy=harness-defaults, hd=harness-hand, hl=harness,
     command=harness-command, schedule=harness-schedule, auth=harness-auth,
-    ht=harness-tools
+    ht=harness-tools, mc=harness-model-context
 /=  head  /app/harness
 |%
 ++  t0  ~2026.10.1
@@ -1392,12 +1392,14 @@
   =/  id  2
   |-  ^-  form:m
   ?~  names  (pure:m ~)
+  ::  Each name is asked for its own catalog; a name with none sends nothing.
+  =/  url  (endpoint:mc i.names)
   ;<  sent=(list http-card:renew)  bind:m
-    (picker id i.names 'https://models.example.test/v1/models')
+    (picker id i.names (fall url 'https://models.example.test/v1/models'))
   ;<  ~  bind:m
     %+  ex-equal
       !>([i.names (turn sent |=(r=http-card:renew (header-named r 'chatgpt-account-id')))])
-    !>([i.names ~[|]])
+    !>([i.names ?~(url ~ ~[=(u.url device-models:auth)])])
   $(names t.names, id +(id))
 ::
 ::  Subscription logins
