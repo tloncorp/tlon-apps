@@ -11,7 +11,7 @@ export const syncContacts = async (
   ctx?: SyncCtx,
   queryCtx?: QueryCtx,
   yieldWriter?: boolean,
-  foregroundContactId?: string
+  getForegroundContactId?: () => string | undefined
 ) => {
   const generation = getClientGeneration();
   const contacts = await syncQueue.add('contacts', ctx, () =>
@@ -20,6 +20,8 @@ export const syncContacts = async (
   logger.log('got contacts from api', contacts.length, 'contacts');
 
   let remainingContacts = contacts;
+  // The tab can mount while the contact directory is in flight.
+  const foregroundContactId = getForegroundContactId?.();
   const foreground =
     foregroundContactId &&
     contacts.find((contact) => contact.id === foregroundContactId);

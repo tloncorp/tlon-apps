@@ -27,7 +27,6 @@ import { pick } from 'lodash';
 import {
   afterAll,
   afterEach,
-  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -871,7 +870,12 @@ test('publishes the open bot profile before the directory and preserves later ed
     { id: other, peerNickname: 'Other' },
   ]);
   try {
-    const writeDirectory = await syncContacts(undefined, undefined, true, id);
+    const writeDirectory = await syncContacts(
+      undefined,
+      undefined,
+      true,
+      () => id
+    );
     expect(await db.getContact({ id })).toMatchObject({
       nickname: 'My bot',
       avatarImage: 'https://example.test/mine.png',
@@ -1756,13 +1760,7 @@ describe('desk compatibility gate', () => {
     }) as unknown as typeof scry);
   };
 
-  beforeAll(() => {
-    // Skips the 1s spacer syncStart leaves for syncSince to queue.
-    (globalThis as any).TLON_IS_E2E = true;
-  });
-
   afterAll(() => {
-    delete (globalThis as any).TLON_IS_E2E;
     updateSession(null);
     clearSyncStartLock();
   });
@@ -1803,6 +1801,50 @@ describe('desk compatibility gate', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
+
+  test.each(['fresh', 'stalled', 'returning'] as const)(
+    'applies the startup head start for a %s cursor',
+    async (cursor) => {
+      vi.useFakeTimers();
+      let release!: () => void;
+      const hold = new Promise<null>((resolve) => {
+        release = () => resolve(null);
+      });
+      const readCursor = vi
+        .spyOn(db.changesSyncedAt, 'getValue')
+        .mockImplementationOnce(() =>
+          cursor === 'stalled'
+            ? hold
+            : Promise.resolve(
+                cursor === 'returning' ? Date.now() - 60000 : null
+              )
+        );
+      const queued = vi.spyOn(syncQueue, 'add');
+      const started = syncStart();
+      try {
+        await vi.advanceTimersByTimeAsync(0);
+        expect(readCursor).toHaveBeenCalled();
+        const labels = () => queued.mock.calls.map(([label]) => label);
+        if (cursor !== 'fresh') {
+          await vi.advanceTimersByTimeAsync(999);
+          expect(labels()).not.toContain('init');
+          await vi.advanceTimersByTimeAsync(1);
+          expect(labels()).toContain('init');
+        } else {
+          expect(labels()).toContain('latestChanges');
+          expect(labels()).toContain('init');
+          expect(labels().indexOf('latestChanges')).toBeLessThan(
+            labels().indexOf('init')
+          );
+        }
+      } finally {
+        release();
+        vi.useRealTimers();
+        await started;
+      }
+    },
+    FULL_SYNC_TIMEOUT
+  );
 
   test(
     'gates startup when the ship reports an outdated desk',

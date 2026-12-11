@@ -400,11 +400,13 @@ export const syncSince = async ({
   syncCtx = { priority: SyncPriority.High },
   callCtx = {},
   since,
+  onFirstSyncQueued,
 }: {
   queryCtx?: QueryCtx;
   syncCtx?: SyncCtx;
   callCtx?: { cause?: string; taskExecutionId?: string };
   since?: number;
+  onFirstSyncQueued?: () => void;
 } = {}) => {
   logger.log(`syncing since...`);
   const startedAt = Date.now();
@@ -419,20 +421,25 @@ export const syncSince = async ({
   let neededToSyncLatestPosts = false;
   try {
     await (queryCtx
-      ? syncLatestChanges({ since, syncCtx, queryCtx, callCtx }).then(
-          (summary) => {
-            hadChanges = summary.hadChanges;
-            unreadTargets = summary.unreadTargets;
-            nodeBusyStatus = summary.nodeBusyStatus;
-            postsCount = summary.postsCount;
-          }
-        )
+      ? syncLatestChanges({
+          since,
+          syncCtx,
+          queryCtx,
+          callCtx,
+          onFirstSyncQueued,
+        }).then((summary) => {
+          hadChanges = summary.hadChanges;
+          unreadTargets = summary.unreadTargets;
+          nodeBusyStatus = summary.nodeBusyStatus;
+          postsCount = summary.postsCount;
+        })
       : batchEffects('syncSince', async (batchCtx) => {
           const summary = await syncLatestChanges({
             since,
             syncCtx,
             queryCtx: batchCtx,
             callCtx,
+            onFirstSyncQueued,
           });
           hadChanges = summary.hadChanges;
           unreadTargets = summary.unreadTargets;
@@ -517,11 +524,13 @@ export const syncLatestChanges = async ({
   queryCtx,
   callCtx = {},
   since,
+  onFirstSyncQueued,
 }: {
   syncCtx?: SyncCtx;
   queryCtx?: QueryCtx;
   callCtx?: { cause?: string; taskExecutionId?: string };
   since?: number;
+  onFirstSyncQueued?: () => void;
   yieldWriter?: boolean;
 }): Promise<{
   hadChanges: boolean;
@@ -533,10 +542,8 @@ export const syncLatestChanges = async ({
   } | null;
 }> => {
   const start = Date.now();
-  let syncFrom = (await db.changesSyncedAt.getValue()) ?? start;
-  if (since) {
-    syncFrom = since;
-  }
+  const savedCursor = await db.changesSyncedAt.getValue();
+  const syncFrom = since || (savedCursor ?? start);
 
   const threeDaysAgo = start - 3 * 24 * 60 * 60 * 1000;
   if (syncFrom < threeDaysAgo) {
@@ -566,10 +573,13 @@ export const syncLatestChanges = async ({
   const perfStop = perfMark('syncLatestChanges.total');
   const result = await perfTime(
     'syncLatestChanges.fetch',
-    () =>
-      syncQueue.add('latestChanges', syncCtx, () =>
+    () => {
+      const changes = syncQueue.add('latestChanges', syncCtx, () =>
         fetchChangesSince(syncFrom)
-      ),
+      );
+      if (savedCursor === null && since === undefined) onFirstSyncQueued?.();
+      return changes;
+    },
     (r) => ({
       posts: r.posts.length,
       groups: r.groups.length,
@@ -3052,22 +3062,25 @@ export const syncStart = async (
       subscribeToBucketsIfMissed();
     }
 
-    // it's important that this isn't within the main batchEffects block. If we're
-    // returning from a cold open, we don't want to wait for all of High Priority sync
-    // to complete before showing changes
-    syncSince({
-      syncCtx: { priority: SyncPriority.High },
-      callCtx: { cause: 'sync-start' },
-    }).catch((error) =>
-      logger.trackError('sync start: changes sync failed', { error })
-    );
-
-    // brief delay to let syncSince queue first (it requires a storage item read before
-    // it hits the sync queue)
-    const isE2eRun = (globalThis as any).TLON_IS_E2E === true;
-    if (!isE2eRun) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    }
+    // Returning sessions give missed changes a head start before the bulk
+    // writers compete for SQLite. A fresh login has no saved cursor: once
+    // its changes request is queued, its initial snapshot can start too.
+    await new Promise<void>((ready) => {
+      const isE2eRun = (globalThis as any).TLON_IS_E2E === true;
+      const timer = setTimeout(ready, isE2eRun ? 0 : 1000);
+      const onFirstSyncQueued = () => {
+        clearTimeout(timer);
+        ready();
+      };
+      void syncSince({
+        syncCtx: { priority: SyncPriority.High },
+        callCtx: { cause: 'sync-start' },
+        onFirstSyncQueued,
+      }).catch((error) =>
+        logger.trackError('sync start: changes sync failed', { error })
+      );
+    });
+    if (getClientGeneration() !== startGeneration) return 'abandoned';
 
     try {
       await batchEffects('sync start (high)', async (queryCtx) => {
@@ -3111,12 +3124,9 @@ export const syncStart = async (
         // if we don't have cached contacts, we need to load them with high priority
         const syncContactsPromise = didLoadCachedContacts
           ? () => Promise.resolve()
-          : syncContacts(
-              highPrioritySyncCtx,
-              queryCtx,
-              yieldWriter,
+          : syncContacts(highPrioritySyncCtx, queryCtx, yieldWriter, () =>
               foregroundDm?.generation === startGeneration &&
-                !foregroundDm.signal.aborted
+              !foregroundDm.signal.aborted
                 ? foregroundDm.channelId
                 : undefined
             );
