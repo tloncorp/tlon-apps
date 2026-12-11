@@ -167,6 +167,8 @@ struct MessageRow: Decodable {
         let submit: CardNode?
         // Service menus.
         let rows: [MenuRow]?
+        /// A button's action, or the menu's services, still loading.
+        let loading: Bool?
         let buttons: [CardNode]?
         let minHeight: CGFloat?
         /// The press a button makes, when not "button:<id>".

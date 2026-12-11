@@ -127,6 +127,7 @@ final class MessageListCell: UICollectionViewCell {
     /// Each image's clip, from the frame it sits in.
     private var imageClipViews: [UIView] = []
     private var imageItems: [RowDrawItem] = []
+    private var spinnerViews: [UIActivityIndicatorView] = []
     /// Images redrawn at the size they are shown, by source and size.
     private static let fittedImages = NSCache<NSString, UIImage>()
     /// Tables, scrolling sideways, each drawn in a row view of its own.
@@ -157,6 +158,7 @@ final class MessageListCell: UICollectionViewCell {
 
         var segments: [[RowDrawItem]] = [[]]
         imageItems = []
+        var spinners: [RowDrawItem] = []
         var scrollers: [RowDrawItem] = []
         var scrolled: [[RowDrawItem]] = []
         for item in layout.drawItems(offset: offset, scale: UIScreen.main.scale) {
@@ -168,6 +170,8 @@ final class MessageListCell: UICollectionViewCell {
             } else if item.isImage {
                 imageItems.append(item)
                 segments.append([])
+            } else if item.isSpinner {
+                spinners.append(item)
             } else {
                 segments[segments.count - 1].append(item)
             }
@@ -231,6 +235,25 @@ final class MessageListCell: UICollectionViewCell {
             view.content.avatars = avatars
             view.content.items = scrolled[index]
             contentView.bringSubviewToFront(view.scroll)
+        }
+        while spinnerViews.count < spinners.count {
+            let spinner = UIActivityIndicatorView(style: .medium)
+            spinner.isUserInteractionEnabled = false
+            contentView.addSubview(spinner)
+            spinnerViews.append(spinner)
+        }
+        for (index, spinner) in spinnerViews.enumerated() {
+            guard index < spinners.count else {
+                spinner.stopAnimating()
+                spinner.isHidden = true
+                continue
+            }
+            let frame = spinners[index].frame
+            spinner.isHidden = false
+            spinner.center = CGPoint(x: frame.midX, y: frame.midY)
+            spinner.alpha = spinners[index].groupOpacity
+            spinner.startAnimating()
+            contentView.bringSubviewToFront(spinner)
         }
         updateImageLayers()
     }
@@ -373,6 +396,11 @@ final class MessageListCell: UICollectionViewCell {
 extension RowDrawItem {
     var isImage: Bool {
         if case .image = content { return true }
+        return false
+    }
+
+    var isSpinner: Bool {
+        if case .spinner = content { return true }
         return false
     }
 

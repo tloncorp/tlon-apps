@@ -43,6 +43,9 @@ final class RowNode {
         case topBorder(UIColor)
         /// A sigil, from its SVG, centred in the frame as SigilAvatar centres it.
         case sigil(String)
+        /// LoadingSpinner (tamagui's Spinner, small): the system's activity
+        /// indicator, shown as a view in MessageListCell, centred in the frame.
+        case spinner
         /// Something to tap, named by `id`; its subtree is drawn at `opacity`
         /// as one group, as a View's opacity composites it.
         case tap(String, opacity: CGFloat, style: TapStyle = TapStyle())
@@ -1038,7 +1041,16 @@ final class MessageRowMeasurer {
             return cardSmallChoice(node, width: width)
         case "mcpConnect":
             let border: CGFloat = 1
-            let rows = (node.rows ?? []).map { menuRow($0, width: width - border * 2) }
+            var rows = (node.rows ?? []).map { menuRow($0, width: width - border * 2) }
+            if node.loading == true {
+                // A 52pt row with the spinner in its middle, while services load.
+                let row = width - border * 2
+                rows.append(RowNode(
+                    width: row,
+                    height: 52,
+                    children: [RowNode(x: (row - 20) / 2, y: 16, width: 20, height: 20, content: .spinner)]
+                ))
+            }
             return optionCard(node, rows: rows, minHeight: node.minHeight ?? 0, buttons: node.buttons ?? [], width: width)
         default:
             return RowNode(width: width, height: 0)
@@ -1584,6 +1596,10 @@ final class MessageRowMeasurer {
             children: [RowNode(width: labelWidth, height: drawn.size.height, content: .text(drawn))]
         )
         label.roundsAsText = true
+        // A2UICardButton's `loading`: the spinner in place of the label.
+        let inside = node.loading == true
+            ? [RowNode(x: (frameWidth - 20) / 2, y: (height - 20) / 2, width: 20, height: 20, content: .spinner)]
+            : [label]
         let frame = RowNode(
             width: frameWidth,
             height: height,
@@ -1593,7 +1609,7 @@ final class MessageRowMeasurer {
                 border: node.border.map { cardColor($0) },
                 borderWidth: border
             ),
-            children: [label]
+            children: inside
         )
         return RowNode(
             width: frameWidth,
@@ -2908,7 +2924,7 @@ final class MessageRowView: UIView {
                 context.setFillColor(color.cgColor)
                 context.fillPath()
             }
-        case .image, .scroller:
+        case .image, .scroller, .spinner:
             // Views in MessageListCell.
             break
         case let .topBorder(color):
