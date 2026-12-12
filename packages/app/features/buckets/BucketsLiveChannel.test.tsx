@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   loading: false,
   manifestKnown: true,
   narrow: true,
+  move: vi.fn((_props: Record<string, unknown>) => null),
   pane: vi.fn((_props: Record<string, unknown>) => null),
   search: vi.fn((_props: Record<string, unknown>) => null),
   viewer: vi.fn((_props: Record<string, unknown>) => null),
@@ -62,7 +63,7 @@ vi.mock('../../ui', () => {
   return {
     BucketFileViewer: mocks.viewer,
     BucketsHeaderActions: () => null,
-    BucketsMoveSheet: () => null,
+    BucketsMoveSheet: mocks.move,
     BucketsNewSheet: () => null,
     BucketsPane: mocks.pane,
     BucketsRenameSheet: () => null,
@@ -185,6 +186,7 @@ function stackPane() {
     currentFolder?: string;
     items: { name: string }[];
     showBreadcrumb?: boolean;
+    onMoveItem: (item: object) => void;
     onOpenItem: (item: object) => void;
   };
 }
@@ -209,6 +211,29 @@ beforeEach(() => {
 });
 
 describe('BucketsLiveChannel on the narrow layout', () => {
+  it('shows the parents of ambiguous move targets and excludes the moving subtree', () => {
+    mocks.entries = [
+      photos,
+      { ...photos, id: 3, name: 'Work' },
+      { ...photos, id: 4, name: 'Archive', parentId: 3 },
+      { ...photos, id: 5, name: 'Photos', parentId: 4 },
+      { ...photos, id: 6, name: 'Moving' },
+      { ...photos, id: 7, name: 'Work', parentId: 6 },
+      { ...photos, id: 8, name: 'Bucket', parentId: 3 },
+    ];
+    render(navigationMock());
+    act(() =>
+      stackPane().onMoveItem({ id: '6', name: 'Moving', kind: 'folder' })
+    );
+    expect(mocks.move.mock.lastCall?.[0].destinations).toEqual([
+      { id: 1, name: 'Photos', parentPath: 'Bucket' },
+      { id: 3, name: 'Work' },
+      { id: 4, name: 'Archive' },
+      { id: 5, name: 'Photos', parentPath: 'Bucket / Work / Archive' },
+      { id: 8, name: 'Bucket', parentPath: 'Bucket / Work' },
+    ]);
+  });
+
   it('pushes a folder, so the stack can take it back a level', () => {
     const navigation = navigationMock();
     render(navigation);
