@@ -5,7 +5,8 @@
 ::    intersected with the currently-pinned set), substituting them into the
 ::    slots they already occupy and leaving every omitted pin fixed in place.
 ::
-/-  u=ui
+/-  u=ui, c=chat, cv=chat-ver, av=activity-ver, t=contacts
+/+  cj=chat-json, aj=activity-json, tj=contacts-json-1
 /+  *test-agent
 /=  groups-ui-agent  /app/groups-ui
 |%
@@ -133,4 +134,91 @@
   ;<  *  bind:m  (ex-pins ~[whom-c whom-b whom-a])
   ;<  *  bind:m  (do-del whom-b)
   (ex-pins ~[whom-c whom-a])
+::  The normal get-peek does not install the scry gate. Run the peek
+::  under do and carry its result out as a fact for ex-cards.
+::
+++  ex-initial-dm
+  |=  [=path expected=json]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  caz=(list card)  bind:m
+    %-  do
+    |=  s=state
+    =/  result  (need (need (~(on-peek agent.s bowl.s) path)))
+    [~[[%give %fact ~ result]] agent.s]
+  (ex-cards caz ~[(ex-fact ~ %json !>(expected))])
+::
+++  sample-page
+  ^-  paged-writs:v7:cv
+  =/  msg=writ:v7:cv  *writ:v7:cv
+  =.  msg  msg(id.- [~nec ~2026.1.1], time.- ~2026.1.1, seq.- 1, author.+ ~nec)
+  [(put:on:writs:v7:cv *writs:v7:cv ~2026.1.1 &+msg) ~ ~ 1 1]
+::
+++  profile
+  ^-  contact:t
+  (~(put by *contact:t) %avatar [%look `@ta`'https://example.org/image.png'])
+::
+++  summary
+  ^-  activity:v10:av
+  (~(put by *activity:v10:av) [%dm %ship ~nec] *activity-summary:v10:av)
+::
+++  dm-scries
+  |=  =path
+  ^-  (unit vase)
+  ?+    path  ~
+      [%gu @ %chat @ %v1 %accepted-dm @ ~]
+    `!>(?=(?(%~.~nec %~.~bud) i.t.t.t.t.t.t.path))
+  ::
+    [%gx @ %chat @ %blocked %noun ~]  `!>((sy ~[~bud]))
+  ::
+      [%gx @ %chat @ %v4 %dm %~.~nec %writs %newest %'24' %light %noun ~]
+    `!>(sample-page)
+  ::
+      [%gx @ %chat @ %hidden-messages %noun ~]
+    `!>((sy `(list id:c)`~[[~nec ~2026.1.1] [~bud ~2026.1.2]]))
+  ::
+      [%gx @ %activity @ %v6 %activity %full %noun ~]
+    `!>((~(put by summary) [%dm %ship ~bud] *activity-summary:v10:av))
+  ::
+      [%gu @ %contacts @ %v1 %book %~.~nec ~]
+    `!>(&)
+  ::
+      [%gx @ %contacts @ %v1 %book %~.~nec %noun ~]
+    `!>(`page:t`[~ profile])
+  ==
+::
+++  seed-dm
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (jab-bowl |=(=bowl bowl(our ~zod, src ~zod)))
+  ;<  *  bind:m  do-ui-init
+  (set-scry-gate dm-scries)
+::
+++  test-initial-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  seed-dm
+  =/  dir  (~(put by *directory:t) ~nec [& ~ profile])
+  %+  ex-initial-dm  /x/v1/initial-dm/~nec
+  %-  pairs:enjs:format
+  :~  peer/s/(scot %p ~nec)
+      page/(paged-writs:v7:enjs:cj sample-page)
+      hidden-messages/(hidden-messages:enjs:cj (sy `(list id:c)`~[[~nec ~2026.1.1]]))
+      activity/(activity:v10:enjs:aj summary |)
+      directory/(directory:enjs:tj dir)
+  ==
+::
+++  test-initial-dm-restricted
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  seed-dm
+  ;<  ~  bind:m  (ex-initial-dm /x/v1/initial-dm/~bud ~)
+  ;<  ~  bind:m  (ex-initial-dm /x/v1/initial-dm/~wes ~)
+  ;<  bad=*  bind:m  (get-peek /x/v1/initial-dm/invalid)
+  ;<  ~  bind:m  (ex-equal !>(bad) !>(`*`[~ ~]))
+  ;<  ~  bind:m  (jab-bowl |=(=bowl bowl(src ~nec)))
+  ;<  remote=*  bind:m  (get-peek /x/v1/initial-dm/~nec)
+  (ex-equal !>(remote) !>(`*`[~ ~]))
 --
