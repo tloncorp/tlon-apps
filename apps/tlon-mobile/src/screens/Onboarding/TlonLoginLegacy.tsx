@@ -17,10 +17,11 @@ import {
 } from '@tloncorp/app/ui';
 import { AnalyticsEvent, createDevLogger } from '@tloncorp/shared';
 import { storage } from '@tloncorp/shared/db';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { useOnboardingHelpers } from '../../hooks/useOnboardingHelpers';
+import { warmLoginConnection } from '../../lib/warmLoginConnection';
 import type { OnboardingStackParamList } from '../../types';
 
 type Props = NativeStackScreenProps<
@@ -55,6 +56,7 @@ export const TlonLoginLegacy = ({ navigation }: Props) => {
     mode: 'onChange',
   });
   const { handleLogin } = useOnboardingHelpers();
+  useEffect(() => warmLoginConnection(), []);
 
   const [passwordVisible, setPasswordVisible] = useState(false);
 
