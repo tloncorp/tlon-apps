@@ -1114,9 +1114,18 @@ const ConversationPostListAttempt = React.forwardRef<
     // The diagnostics need the scroll handler, which is built after the anchor
     // target, so the anchor target reaches them through a ref.
     const diagnosticsRef = React.useRef<ScrollDiagnosticsTimeline | null>(null);
+    // A docked iOS thread can finish measuring the composer after an
+    // indexed scroll. Use native end alignment for the final selected reply
+    // so the last line stays above the input as its height settles.
+    const openAtEnd =
+      nativeBottomAligned &&
+      !hasNewerPosts &&
+      anchor?.type === 'selected' &&
+      anchorIndex >= 0 &&
+      anchorIndex === postsWithNeighbors.length - 1;
     const anchorTarget = useConversationAnchorTarget({
-      anchor,
-      anchorIndex,
+      anchor: openAtEnd ? null : anchor,
+      anchorIndex: openAtEnd ? -1 : anchorIndex,
       anchorToEnd,
       contentInsets,
       didTimeoutWaitingForAnchor,
@@ -1418,11 +1427,13 @@ const ConversationPostListAttempt = React.forwardRef<
     }, [conversationScrollEndAnchor, endAnchorHandler]);
     // The list is hidden while its initial anchor settles, so do not publish
     // transient geometry that could show external scroll chrome first. Until
-    // the first user-driven navigation, LegendList's settled state also guards
-    // against a stale intermediate React Native scroll event.
+    // the first gesture, guard end opens against stale scroll events. An
+    // indexed search hit can be within one viewport and still hide newer rows.
     const isAtBottom =
       !didFinishInitialScroll ||
-      (!hasUserScrolled && isNearEnd) ||
+      (!hasUserScrolled &&
+        anchorTarget.anchorPosition === 'end' &&
+        isNearEnd) ||
       isWithinBottomThreshold;
     // Disable LegendList's data and size corrections while following the latest
     // posts. The iOS native anchor stays attached via our scroll renderer.

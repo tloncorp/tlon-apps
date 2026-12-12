@@ -205,10 +205,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderList() {
+function renderList(selected = false) {
   return (
     <PostList
-      anchor={null}
+      anchor={selected ? { type: 'selected', postId: 'post' } : null}
       anchorToEnd
       channel={{ id: 'chat' } as never}
       collectionLayoutType="compact-list-bottom-to-top"
@@ -536,6 +536,23 @@ describe('iOS native resize anchoring', () => {
   beforeEach(() => {
     state.docked = true;
   });
+
+  it.each(['ios', 'android'])(
+    'opens a final search hit with the appropriate %s inset owner',
+    (platform) => {
+      state.platform = platform;
+      act(() => {
+        renderer = create(renderList(true));
+      });
+      expect(state.listProps.initialScrollAtEnd).toBe(platform === 'ios');
+      if (platform === 'android') {
+        expect(state.listProps.initialScrollIndex).toMatchObject({
+          index: 0,
+          viewPosition: 0.5,
+        });
+      }
+    }
+  );
 
   function nativeAnchoringEnabled() {
     return renderer.root.findByType(ConversationViewport).props.anchorToEnd;
