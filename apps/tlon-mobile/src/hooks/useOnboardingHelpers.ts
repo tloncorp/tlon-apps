@@ -19,6 +19,7 @@ import {
   prepareLoginHeartbeat,
 } from '../lib/hostingAuth';
 import { useSignupContext } from '../lib/signupContext';
+import { warmLoginConnection } from '../lib/warmLoginConnection';
 import { OnboardingStackParamList } from '../types';
 
 const logger = createDevLogger('useOnboardingHelpers', true);
@@ -181,6 +182,7 @@ export function useOnboardingHelpers() {
 
       // Step 2: Verify node status
       const nodeId = await db.hostedUserNodeId.getValue();
+      if (nodeId && params.password) warmLoginConnection(nodeId);
       const authenticateNode = nodeId
         ? store.prepareHostedNodeLogin(nodeId)
         : store.authenticateWithReadyNode;
