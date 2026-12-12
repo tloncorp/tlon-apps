@@ -1410,7 +1410,11 @@ export const getNodeStatus = async (
 }> => {
   let result = null;
   try {
-    result = await getShip(nodeId);
+    // Login only needs boot status and onboarding fields. Older Hosting
+    // versions ignore the flag and return the same fields in full details.
+    result = await hostingFetch<HostedShipResponse>(
+      `/v1/ships/${nodeId}?login`
+    );
   } catch (e) {
     // Carry the status in the message so an expired hosting session (401)
     // can be told apart from a hosting outage (5xx) in the issue title and
