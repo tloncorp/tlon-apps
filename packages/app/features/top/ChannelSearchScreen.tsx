@@ -11,7 +11,11 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useProjectMainChat } from '../../hooks/useProjectWorkspace';
 import type { RootStackParamList } from '../../navigation/types';
-import { useRootNavigation } from '../../navigation/utils';
+import {
+  screenNameFromChannelId,
+  useRootNavigation,
+  useUsesRootStack,
+} from '../../navigation/utils';
 import {
   ChannelProvider,
   ScreenHeader,
@@ -46,6 +50,19 @@ export default function ChannelSearchScreen(props: Props) {
     isSingleChannelGroup || isProjectMainChat ? groupTitle : channelTitle;
 
   const [query, setQuery] = useState('');
+  const [pending, setPending] = useState(false);
+  const commitQuery = useCallback((text: string) => {
+    setQuery(text);
+    setPending(false);
+  }, []);
+  const handleTyping = useCallback(
+    (text: string) => {
+      // Hide stale rows immediately, without rendering the full screen for
+      // every character of a fresh search.
+      setPending(query !== '' && text.trim() !== query);
+    },
+    [query]
+  );
   const {
     posts,
     loading,
@@ -60,6 +77,7 @@ export default function ChannelSearchScreen(props: Props) {
     trackEvent(AnalyticsEvent.ChannelSearchOpened);
   }, [channelId]);
 
+  const usesRootStack = useUsesRootStack();
   const { resetToChannel } = useRootNavigation();
   const navigateToPost = useCallback(
     (post: db.Post) => {
@@ -67,20 +85,28 @@ export default function ChannelSearchScreen(props: Props) {
         type: post.parentId ? 'reply' : 'post',
       });
       if (post.parentId) {
-        props.navigation.replace('Post', {
+        props.navigation.push('Post', {
           postId: post.parentId,
           channelId: post.channelId,
           authorId: parentAuthorIds[post.parentId] ?? post.authorId,
           selectedPostId: post.id,
         });
+      } else if (!usesRootStack) {
+        // On wide web the channel is a drawer route, outside this stack.
+        resetToChannel(post.channelId, { selectedPostId: post.id, groupId });
       } else {
-        resetToChannel(post.channelId, {
-          selectedPostId: post.id,
-          groupId,
-        });
+        const screen = screenNameFromChannelId(post.channelId);
+        const params = { channelId: post.channelId, selectedPostId: post.id };
+        if (screen === 'Channel') {
+          props.navigation.push(screen, { ...params, groupId });
+        } else if (screen === 'DM') {
+          props.navigation.push('DM', params);
+        } else {
+          props.navigation.push('GroupDM', params);
+        }
       }
     },
-    [props.navigation, resetToChannel, groupId, parentAuthorIds]
+    [props.navigation, groupId, parentAuthorIds, usesRootStack, resetToChannel]
   );
 
   const isWindowNarrow = useIsWindowNarrow();
@@ -96,9 +122,15 @@ export default function ChannelSearchScreen(props: Props) {
       <View paddingTop="$2xl" flex={1}>
         <XStack marginHorizontal="$m">
           <SearchBar
-            onChangeQuery={setQuery}
+            onChangeQuery={commitQuery}
+            onChangeValue={handleTyping}
             placeholder={`Search ${title ?? ''}`}
-            inputProps={{ autoFocus: true }}
+            inputProps={{
+              autoFocus: true,
+              autoCapitalize: 'none',
+              spellCheck: false,
+              autoComplete: 'off',
+            }}
             onPressCancel={() => props.navigation.pop()}
           />
         </XStack>
@@ -106,17 +138,17 @@ export default function ChannelSearchScreen(props: Props) {
         {channelQuery.data != null && (
           <ChannelProvider value={{ channel: channelQuery.data }}>
             <SearchResults
-              posts={posts ?? []}
+              posts={pending ? [] : posts}
               navigateToPost={navigateToPost}
               search={{
                 query,
-                loading,
-                errored,
+                loading: pending || loading,
+                errored: !pending && errored,
                 hasMore,
                 loadMore,
-                searchComplete: !loading && !hasMore && !errored,
-                numResults: posts?.length ?? 0,
-                searchedThroughDate,
+                searchComplete: !pending && !loading && !hasMore && !errored,
+                numResults: pending ? 0 : posts.length,
+                searchedThroughDate: pending ? null : searchedThroughDate,
               }}
             />
           </ChannelProvider>

@@ -1,78 +1,43 @@
-import _ from 'lodash';
-import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 
 import * as db from '../db';
+import { matchesPhrase, mentionedContacts } from './channelSearchText';
+import { useKeyFromQueryDeps } from './useKeyFromQueryDeps';
 
-export function useAttachAuthorToPosts(posts: db.Post[]) {
-  const [postsWithAuthor, setPostsWithAuthor] = useState<db.Post[]>([]);
-  const [authorsCache, setAuthorsCache] = useState<
-    Record<string, db.Contact | null>
-  >({});
-  const missingAuthors = useMemo(
-    () =>
-      _.uniq(posts.map((post) => post.authorId)).filter(
-        (author) => !authorsCache[author]
-      ),
-    [posts, authorsCache]
-  );
-  const appendedPostIds = useMemo(
-    () => postsWithAuthor.map((post) => post.id),
-    [postsWithAuthor]
-  );
-
-  const addAuthorToCache = (authorId: string, contact: db.Contact | null) => {
-    if (authorsCache[authorId] === undefined) {
-      setAuthorsCache((prev) => ({ ...prev, [authorId]: contact }));
+export function useAttachAuthorToPosts(posts: db.Post[], phrase?: string) {
+  const deps = useKeyFromQueryDeps(db.getContactsBatch);
+  const contactIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const post of posts) {
+      ids.add(post.authorId);
+      if (phrase) mentionedContacts(post).forEach((id) => ids.add(id));
     }
+    return [...ids].sort();
+  }, [posts, phrase]);
+  const contacts = useQuery({
+    queryKey: ['channelSearchContacts', contactIds, deps],
+    queryFn: () => db.getContactsBatch({ contactIds }),
+    enabled: contactIds.length > 0,
+  });
+
+  // Cache contacts, never the previous query's rows. Even equally sized
+  // result sets can be completely different when switching cached queries.
+  const results = useMemo<db.Post[]>(() => {
+    const byId = new Map(
+      contacts.data?.map((contact) => [contact.id, contact])
+    );
+    const matches = phrase
+      ? posts.filter((post) => matchesPhrase(post, phrase, byId))
+      : posts;
+    return matches.map((post) => ({
+      ...post,
+      author: byId.get(post.authorId) ?? null,
+    }));
+  }, [contacts.data, posts, phrase]);
+  return {
+    posts: results,
+    loading: contacts.isLoading,
+    errored: contacts.isError,
   };
-
-  const getMissingAuthors = async (missingAuthors: string[]) => {
-    const contactsBatch = await db.getContactsBatch({
-      contactIds: missingAuthors,
-    });
-
-    const contactsMap = new Map();
-    contactsBatch.forEach((contact) => {
-      if (contact) {
-        contactsMap.set(contact.id, contact); // Assuming each contact has an id
-        addAuthorToCache(contact.id, contact);
-      }
-    });
-
-    // if no contact found, mark them as null so we know we've already looked them up
-    missingAuthors.forEach((authorId) => {
-      if (!contactsMap.has(authorId)) {
-        addAuthorToCache(authorId, null);
-      }
-    });
-  };
-
-  useEffect(() => {
-    if (missingAuthors.length > 0) {
-      getMissingAuthors(missingAuthors);
-    }
-  }, [posts, missingAuthors]);
-
-  useEffect(() => {
-    const maybeReset = posts.length === 0 && postsWithAuthor.length > 0;
-    const incomplete = postsWithAuthor.length < posts.length;
-    const shouldUpdate =
-      posts.filter(
-        (post) =>
-          authorsCache[post.authorId] !== undefined &&
-          !appendedPostIds.includes(post.id)
-      ).length > 0;
-
-    if ((incomplete && shouldUpdate) || maybeReset) {
-      const updatedPostsWithAuthor = posts
-        .filter((post) => authorsCache[post.authorId] !== undefined)
-        .map((post) => ({
-          ...post,
-          author: authorsCache[post.authorId],
-        }));
-      setPostsWithAuthor(updatedPostsWithAuthor);
-    }
-  }, [posts, authorsCache, postsWithAuthor, missingAuthors, appendedPostIds]);
-
-  return postsWithAuthor;
 }
