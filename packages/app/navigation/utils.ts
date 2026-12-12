@@ -453,8 +453,11 @@ export function useNavigateBackFromPost() {
       const previousRouteParams = previousRoute?.params as
         | { channelId?: string }
         | undefined;
-      if (isWorkspaceActivityBackTarget(previousRoute)) {
-        // Opened from a workspace's activity list: return to it as left.
+      if (
+        isWorkspaceActivityBackTarget(previousRoute) ||
+        previousRoute?.name === 'ChannelSearch'
+      ) {
+        // Keep the originating list, query and scroll position intact.
         navigation.goBack();
         return;
       }

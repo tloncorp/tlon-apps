@@ -154,12 +154,47 @@ function highlightSearchTerm(
     return text;
   }
 
+  // A phrase can straddle a style or mention. When this span lacks
+  // the full phrase, highlight the words touching its boundaries.
+  const lowerText = text.toLowerCase();
+  const lowerQuery = searchQuery.toLowerCase();
+  if (lowerQuery.includes(' ') && !lowerText.includes(lowerQuery)) {
+    const words = lowerQuery.split(/\s+/);
+    const first = words[0];
+    const last = words[words.length - 1];
+    if (first && lowerText.trimEnd().endsWith(first)) {
+      const end = text.trimEnd().length;
+      return (
+        <>
+          {text.slice(0, end - first.length)}
+          <HighlightedText>
+            {text.slice(end - first.length, end)}
+          </HighlightedText>
+          {text.slice(end)}
+        </>
+      );
+    }
+    if (last && lowerText.trimStart().startsWith(last)) {
+      const start = text.length - text.trimStart().length;
+      return (
+        <>
+          {text.slice(0, start)}
+          <HighlightedText>
+            {text.slice(start, start + last.length)}
+          </HighlightedText>
+          {text.slice(start + last.length)}
+        </>
+      );
+    }
+    return text;
+  }
+
   const parts = text.split(
     new RegExp(`(${searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
   );
 
   return parts.map((part, index) => {
-    if (part.toLowerCase() === searchQuery.toLowerCase()) {
+    if (part.toLowerCase() === lowerQuery) {
       return <HighlightedText key={index}>{part}</HighlightedText>;
     }
     return part;
