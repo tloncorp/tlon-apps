@@ -223,7 +223,7 @@ export const useMentions = ({
         const index = firstDifference(oldText, newText);
         if (index < Math.min(oldText.length, newText.length)) {
           firstDiffIndex = index;
-          cursorPosition = index + (newText.length > oldText.length ? 1 : 0);
+          cursorPosition = index + Math.max(0, newText.length - oldText.length);
         }
       }
     }

@@ -683,6 +683,17 @@ function BareChatInput(
     if (pendingMentionCaret.current === null) return;
     const caret = pendingMentionCaret.current;
     pendingMentionCaret.current = null;
+    if (Platform.OS === 'android') {
+      // Android preserves distance from the end when the styled children
+      // change. A command issued before that update shifts the caret twice.
+      const version = textEditVersion.current;
+      requestAnimationFrame(() => {
+        if (version === textEditVersion.current) {
+          inputRef.current?.setSelection(caret, caret);
+        }
+      });
+      return;
+    }
     (
       inputRef.current as unknown as HTMLTextAreaElement | null
     )?.setSelectionRange(caret, caret);
@@ -718,7 +729,9 @@ function BareChatInput(
       const pendingSend = pendingAutocorrectSendRef.current;
       pendingAutocorrectSendRef.current = null;
 
-      const oldText = controlledText;
+      // A batch of Android input events can arrive before the next render.
+      // Diff against the preceding event so the query stops before the suffix.
+      const oldText = controlledTextRef.current;
       const historyEdit = webHistoryEdit.current;
       webHistoryEdit.current = false;
 
@@ -772,7 +785,6 @@ function BareChatInput(
       }
     },
     [
-      controlledText,
       processReferences,
       getWebSelectionStart,
       handleMention,
@@ -795,13 +807,15 @@ function BareChatInput(
       }
 
       textEditVersion.current += 1;
-      if (isWeb) pendingMentionCaret.current = selectionResult.cursorPosition;
+      if (isWeb || Platform.OS === 'android') {
+        pendingMentionCaret.current = selectionResult.cursorPosition;
+      }
       setControlledText(selectionResult.text);
 
       // Force focus back to input after mention selection.
       inputRef.current?.focus();
 
-      if (!isWeb) {
+      if (!isWeb && Platform.OS !== 'android') {
         // The children own the native text. Move only the caret after they
         // render the replacement, leaving it after the trailing space.
         requestAnimationFrame(() => {

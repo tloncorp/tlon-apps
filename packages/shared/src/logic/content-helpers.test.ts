@@ -353,7 +353,7 @@ test('textAndMentionsToContent: text immediately before mention (no space)', () 
         content: [
           {
             type: 'text',
-            text: 'Hello ',
+            text: 'Hello',
           },
           {
             type: 'mention',
@@ -514,3 +514,38 @@ test('a labeled link inside a longer bold run stays bold', () => {
     undefined
   );
 });
+
+test.each(['', ' ', '  '])(
+  'preserves %j before a mention through repeated edits',
+  (gap) => {
+    const prefix = '🚀 café' + gap;
+    let body = prefix + '@Ada and @Bob';
+    let mentions: Mention[] = [
+      {
+        id: '~zod',
+        display: '@Ada',
+        start: prefix.length,
+        end: prefix.length + 4,
+      },
+      {
+        id: '~nec',
+        display: '@Bob',
+        start: prefix.length + 9,
+        end: prefix.length + 13,
+      },
+    ];
+    for (const edit of ['fin.', 'edited', 'edited again']) {
+      const content = textAndMentionsToContent(body + ' ' + edit, mentions);
+      const story = constructStory(JSONToInlines(content)) as Story;
+      const restored = contentToTextAndMentions(diaryMixedToJSON(story));
+      expect(restored.text).toBe(prefix + '~zod and ~nec ' + edit + ' ');
+      expect(
+        restored.mentions.map(({ start, end }) =>
+          restored.text.slice(start, end)
+        )
+      ).toEqual(['~zod', '~nec']);
+      mentions = restored.mentions;
+      body = restored.text.slice(0, mentions[1].end);
+    }
+  }
+);
