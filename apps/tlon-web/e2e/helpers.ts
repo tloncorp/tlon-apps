@@ -1790,18 +1790,14 @@ export async function longPressMessage(page: Page, messageText: string) {
       page.getByTestId('ChatMessageDeliveryStatus').first()
     ).not.toBeVisible({ timeout: 10000 });
 
-    // Not really a longpress since this is web.
-    const postElement = page
-      .getByTestId('Post')
-      .getByText(messageText, { exact: true })
-      .first();
+    const text = page.getByText(messageText, { exact: true });
+    const post = page.getByTestId('Post').filter({ has: text }).first();
+    await expect(post.locator(text).first()).toBeVisible({ timeout: 10000 });
+    // Gallery preview text ignores pointer events. The post handles hover.
+    await post.hover();
 
-    // Ensure the post is visible and ready for interaction
-    await expect(postElement).toBeVisible({ timeout: 10000 });
-    await postElement.hover({ force: true });
-
-    // Wait for message actions trigger to appear
-    const actionsTrigger = page.getByTestId('MessageActionsTrigger');
+    // A new message can move a different row under the pointer.
+    const actionsTrigger = post.getByTestId('MessageActionsTrigger');
     await expect(actionsTrigger).toBeVisible({ timeout: 5000 });
     await actionsTrigger.click();
 
@@ -2316,7 +2312,11 @@ export async function confirmLeaveChannel(page: Page) {
       .getByText('You will no longer receive updates from this channel.')
   ).toBeVisible({ timeout: 5000 });
   await page.getByRole('dialog').getByText('Leave', { exact: true }).click();
-  await expect(page.getByRole('dialog')).not.toBeVisible({ timeout: 5000 });
+  // The closing sheet and confirmation can briefly coexist.
+  await expect(page.getByRole('dialog').filter({ visible: true })).toHaveCount(
+    0,
+    { timeout: 5000 }
+  );
 }
 
 /**

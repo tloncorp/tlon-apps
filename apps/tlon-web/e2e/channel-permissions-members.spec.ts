@@ -35,6 +35,44 @@ test('Everyone can see and post by default on channel permissions', async ({
   await expect(page.getByTestId('ChannelPermissionsNewRole')).toBeVisible();
 });
 
+test('message actions respect a change to read-only access', async ({
+  zodPage,
+  tenPage,
+}) => {
+  const group = '~ten, ~zod';
+  const message = 'Changing access to the general channel';
+  await helpers.createGroup(zodPage);
+  await helpers.inviteMembersToGroup(zodPage, ['ten']);
+  await zodPage.getByTestId('HomeNavIcon').click();
+  await helpers.navigateToGroupByTestId(zodPage, {
+    expectedDisplayName: group,
+  });
+  await helpers.sendMessage(zodPage, message);
+  await helpers.acceptGroupInvite(tenPage, group);
+  await helpers.navigateToChannel(tenPage, 'General');
+  await expect(tenPage.getByTestId('MessageInput')).toBeVisible();
+
+  await helpers.openGroupSettings(zodPage);
+  await zodPage.getByTestId('GroupChannels').click();
+  await zodPage
+    .getByTestId(/^ChannelItem-General-/)
+    .getByTestId('EditChannelButton')
+    .click();
+  await zodPage.getByTestId('ChannelPrivacy').click();
+  await helpers.setAccessLevel(zodPage, 'Everyone', 'Can view');
+  await zodPage.getByTestId('ChannelPrivacySaveButton').click();
+  await expect(tenPage.getByTestId('read-only-notice-read-only')).toBeVisible({
+    timeout: 15000,
+  });
+
+  await helpers.longPressMessage(tenPage, message);
+  const menu = tenPage.getByTestId('ChatMessageActions');
+  await expect(menu.getByText('Copy message text')).toBeVisible();
+  await expect(menu.getByText('Quote', { exact: true })).toHaveCount(0);
+  await expect(menu.getByText('Reply', { exact: true })).toHaveCount(0);
+  await expect(menu.getByTestId(/^EmojiToolbarButton-/)).toHaveCount(0);
+});
+
 test('Members row appears in GroupRolesScreen', async ({ zodPage }) => {
   const page = zodPage;
 

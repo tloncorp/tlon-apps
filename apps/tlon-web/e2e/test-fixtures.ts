@@ -123,10 +123,13 @@ const shipFixture =
 
     await page.goto(`${ship.webUrl}/apps/groups/`);
     await page.waitForSelector('text=Home', { state: 'visible' });
-    await page.evaluate(() => {
-      window.toggleDevTools();
-    });
-    await page.waitForTimeout(1000);
+    // Only development builds start with the query devtools enabled.
+    // Enabling them in production covers the composer's send button.
+    if (process.env.USE_PRODUCTION_BUILD !== 'true') {
+      await page.evaluate(() => {
+        window.toggleDevTools();
+      });
+    }
 
     await performCleanup(page, ship.ship);
 
