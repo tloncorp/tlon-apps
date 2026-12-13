@@ -27,6 +27,10 @@ async function insertGroup(blob: string | null) {
   });
 }
 
+function mockShipBlob(blob: string | null) {
+  vi.spyOn(api, 'getGroup').mockResolvedValue({ id: groupId, blob } as never);
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -81,8 +85,9 @@ test('updateGroupBlob pokes when clearing an existing blob', async () => {
   expect(updateGroupBlobApi).toHaveBeenCalledWith({ groupId, blob: null });
 });
 
-test('updateWorkspaceConfig merges into the stored blob', async () => {
+test('updateWorkspaceConfig merges into the ship’s blob', async () => {
   await insertGroup('{"version":2,"bot":"~bot","future":1}');
+  mockShipBlob('{"version":2,"bot":"~bot","future":1}');
   const updateGroupBlobApi = vi
     .spyOn(api, 'updateGroupBlob')
     .mockResolvedValue(undefined as never);
@@ -102,8 +107,28 @@ test('updateWorkspaceConfig merges into the stored blob', async () => {
   });
 });
 
+test('updateWorkspaceConfig does not merge onto a stale local blob', async () => {
+  await insertGroup(null);
+  mockShipBlob('{"version":2,"layout":"project"}');
+  const updateGroupBlobApi = vi
+    .spyOn(api, 'updateGroupBlob')
+    .mockResolvedValue(undefined as never);
+
+  await updateWorkspaceConfig(groupId, (config) => ({
+    ...config,
+    instructions: 'Be brief.',
+  }));
+
+  expect(JSON.parse(updateGroupBlobApi.mock.calls[0][0].blob!)).toEqual({
+    version: 2,
+    layout: 'project',
+    instructions: 'Be brief.',
+  });
+});
+
 test('updateWorkspaceConfig never overwrites a foreign blob', async () => {
   await insertGroup('{"k":1}');
+  mockShipBlob('{"k":1}');
   const updateGroupBlobApi = vi
     .spyOn(api, 'updateGroupBlob')
     .mockResolvedValue(undefined as never);
@@ -119,7 +144,8 @@ test('updateWorkspaceConfig never overwrites a foreign blob', async () => {
 
 test('a failed workspace config edit restores the blob used for the merge', async () => {
   const blob = '{"version":2,"bot":"~bot","future":1}';
-  await insertGroup(blob);
+  await insertGroup(null);
+  mockShipBlob(blob);
   const failure = new Error('write failed');
   vi.spyOn(api, 'updateGroupBlob').mockRejectedValue(failure);
   await expect(

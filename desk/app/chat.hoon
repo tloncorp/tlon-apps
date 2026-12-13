@@ -2175,8 +2175,9 @@
     :: we only gossip after processing the diff because we may have changed
     :: the team, so we don't want to send gossip to people who have left
     =;  nu-core
+      =.  cu-core  nu-core
       =.  cor  (emil (gossip:cu-pass diff))
-      nu-core
+      cu-core
     ?-    -.delta
     ::
         %meta
@@ -2799,9 +2800,10 @@
       ::
           %add
         =*  reply-essay  reply-essay.delta
-        =?  unread-threads.remark.dm  !=(our.bowl author.reply-essay)
+        =/  author  (get-author-ship:utils author.reply-essay)
+        =?  unread-threads.remark.dm  !=(our.bowl author)
             (~(put in unread-threads.remark.dm) p.diff)
-        =?  last-read.remark.dm  =(author.reply-essay our.bowl)
+        =?  last-read.remark.dm  =(author our.bowl)
           (add now.bowl (div ~s1 100))
         =.  recency.remark.dm  now.bowl
         =?  cor  &(!=(old-unread di-unread) !=(net.dm %invited))

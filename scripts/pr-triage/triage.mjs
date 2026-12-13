@@ -10,7 +10,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { schema, validate } from './schema.mjs';
 
-export const REPO = 'tloncorp/tlon-apps';
+// Actions names the running repository, so a repository rename needs no edit
+// here; the fallback is for local runs and tests.
+export const REPO = process.env.GITHUB_REPOSITORY || 'tloncorp/tlon-apps';
 export const BOT = 'chatgpt-codex-connector[bot]';
 export const SUMMARY = '<!-- tlon-pr-triage:v1 -->';
 export const CODEX_SUMMARY = '<!-- codex-pull-request-review-summary -->';
@@ -118,18 +120,16 @@ function pendingChecks({ checks, statuses }) {
 
 export function parseUrl(input) {
   const url = new URL(input);
-  const match = url.pathname.match(
-    /^\/tloncorp\/tlon-apps\/pull\/([1-9]\d*)\/?$/
-  );
+  const match = url.pathname.match(/^\/([^/]+\/[^/]+)\/pull\/([1-9]\d*)\/?$/);
   if (
     url.origin !== 'https://github.com' ||
     url.username ||
     url.password ||
-    !match ||
-    !Number.isSafeInteger(Number(match[1]))
+    match?.[1] !== REPO ||
+    !Number.isSafeInteger(Number(match[2]))
   )
-    throw new Error('Expected a tloncorp/tlon-apps GitHub PR URL');
-  return Number(match[1]);
+    throw new Error(`Expected a ${REPO} GitHub PR URL`);
+  return Number(match[2]);
 }
 
 export function trigger(eventName, event) {

@@ -24,10 +24,7 @@ import {
 import ProfileStatusSheet from '../../ui/components/ProfileStatusSheet';
 import type { ScreenHeaderMenuActionItem } from '../../ui/components/ScreenHeader/actions';
 import { useIsOwnedBot } from '../../ui/components/BotSystemPrompts';
-import {
-  openExternalBotSettings,
-  useHasExpectedBotDm,
-} from '../../utils/botSettings';
+import { openExternalBotSettings } from '../../utils/botSettings';
 import { useProfileActions } from './useProfileActions';
 import { useShipConnectionStatus } from './useShipConnectionStatus';
 import {
@@ -39,14 +36,6 @@ import { useOpenBotPromptFiles } from '../settings/useOpenBotPromptFiles';
 type Props = NativeStackScreenProps<RootStackParamList, 'UserProfile'>;
 
 const logger = createDevLogger('UserProfileScreen', false);
-
-function getCurrentUserIsHostedSafely() {
-  try {
-    return api.getCurrentUserIsHosted();
-  } catch {
-    return false;
-  }
-}
 
 export function UserProfileScreen({ route, navigation }: Props) {
   const theme = useTheme();
@@ -132,9 +121,8 @@ export function UserProfileScreen({ route, navigation }: Props) {
     setSelectedGroup(group);
   }, []);
 
-  const isOwnBotProfile = useMemo(() => {
-    return api.isBotUserIdForUser(userId, currentUserId);
-  }, [currentUserId, userId]);
+  const { botId: ownBotId, hasHostedBot } = store.useOwnBot(currentUserId);
+  const isOwnBotProfile = ownBotId !== null && userId === ownBotId;
   const scheduledTasks = useScheduledTasksEntry({ forShip: userId });
   const { visible: canOpenScheduledTasks } = scheduledTasks;
   const openScheduledTasks = useOpenScheduledTasks();
@@ -148,14 +136,8 @@ export function UserProfileScreen({ route, navigation }: Props) {
     [openBotPromptFiles, userId]
   );
 
-  const isHostedUser = isWeb ? getCurrentUserIsHostedSafely() : false;
-  const hasExpectedBotDm = useHasExpectedBotDm(
-    currentUserId,
-    isWeb && isHostedUser
-  );
-  const shouldShowBotSettingsProfileAction = isWeb
-    ? isHostedUser && hasExpectedBotDm && isOwnBotProfile
-    : isOwnBotProfile;
+  // The bot's settings are Hosting's, so only the bot Hosting runs has them.
+  const shouldShowBotSettingsProfileAction = hasHostedBot && isOwnBotProfile;
 
   const handlePressBotSettings = useCallback(() => {
     if (isWeb) {

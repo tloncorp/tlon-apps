@@ -7,5 +7,6 @@ import * as db from '@tloncorp/shared/db';
  */
 export function useWarmBotSettingsCard() {
   db.hostingBotEnabled.useValue();
+  db.stewardBots.useValue();
   db.botSettingsSummary.useValue();
 }

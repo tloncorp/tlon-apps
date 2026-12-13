@@ -92,6 +92,7 @@ export function ChannelFromTemplateView({
         deleteChannel({
           channelId: newChannel.id,
           groupId: newChannel.groupId ?? '',
+          allowMainChat: true,
         });
         Alert.alert('Channel failed to setup with modifications');
       }

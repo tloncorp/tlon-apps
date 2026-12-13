@@ -6,6 +6,7 @@ import { BrowserWalletScreen } from '../features/browser/BrowserWalletScreen';
 import { useRenderCount } from '../hooks/useRenderCount';
 import { RootStack } from './RootStack';
 import { TopLevelDrawer } from './desktop/TopLevelDrawer';
+import { InitialBotClaimContext } from './initialBotClaim';
 import {
   DesktopBasePathStackParamList,
   MobileBasePathStackParamList,
@@ -25,39 +26,51 @@ const DesktopBasePathStackNavigator =
  * On web, this is necessary for navigation to work properly when the base URL
  * is something other than `/`, eg `/apps/groups/`
  */
-export const BasePathNavigator = memo(({ isMobile }: { isMobile: boolean }) => {
-  useRenderCount('BasePathNavigator');
+export const BasePathNavigator = memo(
+  ({
+    isMobile,
+    allowInitialBotClaim = true,
+  }: {
+    isMobile: boolean;
+    allowInitialBotClaim?: boolean;
+  }) => {
+    useRenderCount('BasePathNavigator');
 
-  if (isMobile) {
+    if (isMobile) {
+      return (
+        <InitialBotClaimContext.Provider value={allowInitialBotClaim}>
+          <MobileBasePathStackNavigator.Navigator
+            screenOptions={{ headerShown: false }}
+          >
+            <MobileBasePathStackNavigator.Screen
+              name="Root"
+              component={RootStack}
+            />
+          </MobileBasePathStackNavigator.Navigator>
+        </InitialBotClaimContext.Provider>
+      );
+    }
+
     return (
-      <MobileBasePathStackNavigator.Navigator
-        screenOptions={{ headerShown: false }}
-      >
-        <MobileBasePathStackNavigator.Screen
-          name="Root"
-          component={RootStack}
-        />
-      </MobileBasePathStackNavigator.Navigator>
+      <InitialBotClaimContext.Provider value={allowInitialBotClaim}>
+        <BrowserCredentialHandoffProvider>
+          <DesktopBasePathStackNavigator.Navigator
+            screenOptions={{ headerShown: false }}
+          >
+            <DesktopBasePathStackNavigator.Screen
+              name="Root"
+              component={TopLevelDrawer}
+            />
+            <DesktopBasePathStackNavigator.Screen
+              name="BrowserWallet"
+              component={BrowserWalletScreen}
+              options={{ presentation: 'modal' }}
+            />
+          </DesktopBasePathStackNavigator.Navigator>
+        </BrowserCredentialHandoffProvider>
+      </InitialBotClaimContext.Provider>
     );
   }
-
-  return (
-    <BrowserCredentialHandoffProvider>
-      <DesktopBasePathStackNavigator.Navigator
-        screenOptions={{ headerShown: false }}
-      >
-        <DesktopBasePathStackNavigator.Screen
-          name="Root"
-          component={TopLevelDrawer}
-        />
-        <DesktopBasePathStackNavigator.Screen
-          name="BrowserWallet"
-          component={BrowserWalletScreen}
-          options={{ presentation: 'modal' }}
-        />
-      </DesktopBasePathStackNavigator.Navigator>
-    </BrowserCredentialHandoffProvider>
-  );
-});
+);
 
 BasePathNavigator.displayName = 'BasePathNavigator';

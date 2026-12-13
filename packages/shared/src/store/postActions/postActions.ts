@@ -471,9 +471,11 @@ async function _sendPost({
 export async function retrySendPost({
   channel,
   post,
+  isWeb = false,
 }: {
   channel: db.Channel;
   post: db.Post;
+  isWeb?: boolean;
 }) {
   logger.log('retrySendPost', { post });
   logger.trackEvent(
@@ -516,7 +518,7 @@ export async function retrySendPost({
       const key = Attachment.UploadIntent.extractKey(uploadIntent);
       clearUploadState(key);
       // Re-trigger the upload (don't await - let it run in parallel)
-      uploadAsset(uploadIntent);
+      uploadAsset(uploadIntent, isWeb);
     }
   }
 

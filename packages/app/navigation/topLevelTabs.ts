@@ -1,5 +1,6 @@
 import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 
+import { PINNED_TABS } from './routeHelpers';
 import type { RootStackParamList, TopLevelTabParamList } from './types';
 
 export type TopLevelTabName = keyof TopLevelTabParamList;
@@ -17,6 +18,18 @@ export const TOP_LEVEL_TABS = {
     title: 'Activity',
     analyticsLabel: 'Activity',
   },
+  PinnedTab1: {
+    title: 'Pinned',
+    analyticsLabel: 'Pinned',
+  },
+  PinnedTab2: {
+    title: 'Pinned',
+    analyticsLabel: 'Pinned',
+  },
+  PinnedTab3: {
+    title: 'Pinned',
+    analyticsLabel: 'Pinned',
+  },
   Settings: {
     title: 'Settings',
     analyticsLabel: 'Settings',
@@ -25,6 +38,15 @@ export const TOP_LEVEL_TABS = {
   TopLevelTabName,
   { title: string; analyticsLabel: string }
 >;
+
+export { PINNED_TABS };
+
+/** A tab that shows a channel itself: the bot's, or a pinned one. */
+export function isChannelTab(name: string) {
+  return (
+    name === 'BotChat' || (PINNED_TABS as readonly string[]).includes(name)
+  );
+}
 
 export function trackTopLevelTabSelection(tab: TopLevelTabName) {
   trackEvent(AnalyticsEvent.NavigationTabSelected, {
@@ -63,6 +85,28 @@ export function isAtColdStartPosition(state: NavigationSnapshot): boolean {
   if (!focusedTab) return true;
   return (
     focusedTab.name === 'ChatList' && !hasDestinationParams(focusedTab.params)
+  );
+}
+
+/**
+ * Whether desktop wide-web is still where a cold start left it: on `Home`
+ * showing the untouched `ChatList` empty state, with no deep link, tab
+ * switch, or invite preview asked of it.
+ */
+export function isAtDesktopColdStartPosition(
+  state: NavigationSnapshot
+): boolean {
+  const focusedTab = state?.routes[state.index];
+  if (focusedTab?.name !== 'Home') return false;
+  if ((focusedTab.params as { screen?: string } | undefined)?.screen) {
+    return false;
+  }
+  const homeDrawer = focusedTab.state;
+  const focusedScreen = homeDrawer?.routes?.[homeDrawer.index ?? 0];
+  if (!focusedScreen) return true;
+  return (
+    focusedScreen.name === 'ChatList' &&
+    !hasDestinationParams(focusedScreen.params)
   );
 }
 

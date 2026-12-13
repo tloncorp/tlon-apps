@@ -1,6 +1,6 @@
 ::  Pure media boundary helpers; network effects belong to the Tlon hand.
 /-  t=harness-tlon
-/+  s3=harness-s3
+/+  s3=harness-s3, destination=harness-destination
 |%
 ++  hosted
   |=  config=json
@@ -63,7 +63,7 @@
   ?>  &(p.p.parsed =(~ q.p.parsed) ?=(%& -.r.p.parsed))
   =/  labels=(list @t)  +.r.p.parsed
   ?>  (gte (lent labels) 2)
-  ?>  (levy labels dns-label)
+  ?>  (levy labels dns-label:destination)
   ::  Only ordinary qualified DNS names, never IP literals or local names.
   ::  Iris has no DNS-answer/IP-pinning API: this is a URL boundary, not a
   ::  guarantee about resolved addresses. TLS verification remains native.
@@ -85,16 +85,6 @@
           ['Accept-Encoding' 'identity']
       ==
       ~
-  ==
-++  dns-label
-  |=  label=@t
-  ^-  ?
-  ?:  |(=('' label) (gth (met 3 label) 63))  |
-  %+  levy  (trip label)
-  |=  c=@t
-  ?|  &((gte c 'a') (lte c 'z'))
-      &((gte c '0') (lte c '9'))
-      =(c '-')
   ==
 ++  image-type
   |=  data=octs

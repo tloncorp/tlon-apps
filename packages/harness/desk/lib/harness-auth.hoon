@@ -14,6 +14,7 @@
   |=(url=@t |(=(url device-url) =(url device-models)))
 ++  credential-for-url
   |=  url=@t
+  ?:  =(basic-url:hp url)  'basic'
   ?:  (device-route url)  'openai-device'
   ?:  (xai-route url)  'xai-device'
   (provider-for-url:hp url)
@@ -35,6 +36,7 @@
 ++  key
   |=  [keys=(map @t @t) provider=@t]
   ^-  @t
+  ?:  =('basic' provider)  (fall (~(get by keys) 'hosted-basic') '')
   =/  stored  (fall (~(get by keys) provider) '')
   ::  Hosting owns its fallback slots; explicit local keys (including a blank
   ::  override) win. Subscription credentials never use platform API keys.
@@ -60,6 +62,8 @@
 ++  missing
   |=  [keys=(map @t @t) config=config:h]
   ^-  (unit @t)
+  ?:  =(basic-url:hp url.config)
+    ?:(=('' (key keys 'basic')) `'Tlon Default has no provisioned key.' ~)
   =/  provider  (provider-for-url:hp url.config)
   ?:  &(zdr.config !=('openrouter' provider))
     `'Zero data retention routing requires OpenRouter. Change the provider or privacy setting.'
@@ -87,7 +91,8 @@
 ++  headers
   |=  [keys=(map @t @t) url=@t extra=(list [name=@t value=@t])]
   ^-  (list [name=@t value=@t])
-  ?.  ?|  (device-route url)
+  ?.  ?|  =(basic-url:hp url)
+          (device-route url)
           (xai-route url)
           =('openai' (provider-for-url:hp url))
           =('xai' (provider-for-url:hp url))

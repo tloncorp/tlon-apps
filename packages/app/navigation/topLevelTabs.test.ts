@@ -5,6 +5,7 @@ import { getMobileLinkingConfig } from './linking';
 import {
   getTopLevelTabRoute,
   isAtColdStartPosition,
+  isAtDesktopColdStartPosition,
   isAwaitingRestoredBotTab,
 } from './topLevelTabs';
 
@@ -47,7 +48,7 @@ describe('mobile top-level tab links', () => {
     ['/apps/groups/activity', 'Activity'],
     ['/apps/groups/settings', 'Settings'],
   ])('nests %s under MainTabs', (path, screen) => {
-    const state = getStateFromPath(path, getMobileLinkingConfig('').config!);
+    const state = getStateFromPath(path, getMobileLinkingConfig().config!);
 
     expect(state?.routes[0]).toMatchObject({
       name: 'Root',
@@ -69,7 +70,7 @@ describe('mobile top-level tab links', () => {
   test('routes /apps/groups/contacts to the root stack over MainTabs', () => {
     const state = getStateFromPath(
       '/apps/groups/contacts',
-      getMobileLinkingConfig('').config!
+      getMobileLinkingConfig().config!
     );
 
     expect(state?.routes[0]).toMatchObject({
@@ -247,6 +248,82 @@ describe('isAwaitingRestoredBotTab', () => {
       isAwaitingRestoredBotTab({
         index: 0,
         routes: [{ name: 'MainTabs', state: tabs('Settings') }],
+      })
+    ).toBe(false);
+  });
+});
+
+describe('isAtDesktopColdStartPosition', () => {
+  test('matches Home before or on the untouched ChatList route', () => {
+    expect(
+      isAtDesktopColdStartPosition({
+        index: 1,
+        routes: [{ name: 'BotChat' }, { name: 'Home' }],
+      })
+    ).toBe(true);
+    expect(
+      isAtDesktopColdStartPosition({
+        index: 1,
+        routes: [
+          { name: 'BotChat' },
+          {
+            name: 'Home',
+            state: { index: 0, routes: [{ name: 'ChatList' }] },
+          },
+        ],
+      })
+    ).toBe(true);
+  });
+
+  test('is false once a channel, invite preview, or other top-level tab is open', () => {
+    expect(
+      isAtDesktopColdStartPosition({
+        index: 0,
+        routes: [{ name: 'BotChat' }, { name: 'Home' }],
+      })
+    ).toBe(false);
+    expect(
+      isAtDesktopColdStartPosition({
+        index: 1,
+        routes: [
+          { name: 'BotChat' },
+          {
+            name: 'Home',
+            state: {
+              index: 0,
+              routes: [{ name: 'DM', params: { channelId: '~zod' } }],
+            },
+          },
+        ],
+      })
+    ).toBe(false);
+    expect(
+      isAtDesktopColdStartPosition({
+        index: 1,
+        routes: [
+          { name: 'BotChat' },
+          {
+            name: 'Home',
+            state: {
+              index: 0,
+              routes: [
+                {
+                  name: 'ChatList',
+                  params: { previewGroupId: '~zod/garden' },
+                },
+              ],
+            },
+          },
+        ],
+      })
+    ).toBe(false);
+    expect(
+      isAtDesktopColdStartPosition({
+        index: 1,
+        routes: [
+          { name: 'BotChat' },
+          { name: 'Home', params: { screen: 'GroupChannels' } },
+        ],
       })
     ).toBe(false);
   });

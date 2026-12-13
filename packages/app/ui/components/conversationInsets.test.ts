@@ -20,7 +20,7 @@ describe('getConversationContentInsets', () => {
         hasFloatingComposer: true,
         hasBottomSafeAreaClearance: false,
         hasTransparentHeader: true,
-        hasFloatingPinnedPostBanner: true,
+        floatingBannersHeight: floatingPinnedPostBannerClearance,
       },
       expected: {
         top: 103 + floatingPinnedPostBannerClearance,
@@ -37,7 +37,7 @@ describe('getConversationContentInsets', () => {
         hasFloatingComposer: true,
         hasBottomSafeAreaClearance: false,
         hasTransparentHeader: true,
-        hasFloatingPinnedPostBanner: false,
+        floatingBannersHeight: 0,
       },
       expected: {
         top: 52,
@@ -54,7 +54,7 @@ describe('getConversationContentInsets', () => {
         hasFloatingComposer: true,
         hasBottomSafeAreaClearance: false,
         hasTransparentHeader: true,
-        hasFloatingPinnedPostBanner: true,
+        floatingBannersHeight: floatingPinnedPostBannerClearance,
       },
       expected: { top: 0, bottom: 88 },
     },
@@ -68,7 +68,7 @@ describe('getConversationContentInsets', () => {
         hasFloatingComposer: true,
         hasBottomSafeAreaClearance: false,
         hasTransparentHeader: true,
-        hasFloatingPinnedPostBanner: true,
+        floatingBannersHeight: floatingPinnedPostBannerClearance,
       },
       expected: { top: 0, bottom: 0 },
     },
@@ -86,7 +86,7 @@ describe('getConversationContentInsets', () => {
         hasFloatingComposer: false,
         hasBottomSafeAreaClearance: true,
         hasTransparentHeader: true,
-        hasFloatingPinnedPostBanner: false,
+        floatingBannersHeight: 0,
       }).bottom
     ).toBe(34 + unobscuredConversationBottomGap);
   });

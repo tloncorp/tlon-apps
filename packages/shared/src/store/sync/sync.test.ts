@@ -53,7 +53,6 @@ import {
   setupDatabaseTestSuite,
 } from '../../test/helpers';
 import { batchEffects } from '../../db/query';
-import { createDeferred } from '../../utils/deferred';
 import rawGroupsInit2 from '../../test/init.json';
 import {
   DeskCompatibility,
@@ -67,6 +66,7 @@ import * as threadSyncTelemetry from '../threadSyncTelemetry';
 import {
   clearSyncStartLock,
   ensureDmInviteChannel,
+  prefetchMissingBotDm,
   syncChannelThreadUnreads,
   handleAddPost,
   handleChatUpdate,
@@ -951,6 +951,40 @@ test('syncs contacts', async () => {
   await syncContacts();
 });
 
+test('publishes the open bot profile before the directory and preserves later edits', async () => {
+  const id = '~sampel-palnet';
+  const other = '~wicdev-wisryt';
+  const fetch = vi.spyOn(api, 'getContacts').mockResolvedValue([
+    {
+      id,
+      customNickname: 'My bot',
+      peerAvatarImage: 'https://example.test/peer.png',
+      customAvatarImage: 'https://example.test/mine.png',
+    },
+    { id: other, peerNickname: 'Other' },
+  ]);
+  try {
+    const writeDirectory = await syncContacts(
+      undefined,
+      undefined,
+      true,
+      () => id
+    );
+    expect(await db.getContact({ id })).toMatchObject({
+      nickname: 'My bot',
+      avatarImage: 'https://example.test/mine.png',
+    });
+    expect(await db.getContact({ id: other })).toBeNull();
+    await db.updateContact({ id, customNickname: 'New name' });
+    await writeDirectory();
+    expect((await db.getContact({ id }))?.nickname).toBe('New name');
+    expect((await db.getContact({ id: other }))?.nickname).toBe('Other');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
 test('sync groups', async () => {
   setScryOutput(groupsData);
   await syncGroups();
@@ -1083,6 +1117,108 @@ test('syncDms lets regular DMs win when backend invite state overlaps', async ()
   const channel = await db.getChannel({ id: '~sampel-palnet' });
   expect(channel?.type).toBe('dm');
   expect(channel?.isDmInvite).toBe(false);
+});
+
+describe('publishing the first open DM during startup', () => {
+  const channelId = '~sampel-palnet';
+  const post: db.Post = {
+    id: 'foreground-message',
+    channelId,
+    authorId: channelId,
+    type: 'chat',
+    sequenceNum: 7,
+    sentAt: 123,
+    receivedAt: 123,
+  };
+  test.each([
+    'regular',
+    'invite',
+    'blocked',
+    'aborted',
+    'account changed',
+    'missing',
+    'cached',
+  ] as const)('handles a %s DM before workspace writes', async (scenario) => {
+    const abort = new AbortController();
+    const resolvedInit = api.toInitData(groupsInitData, {
+      currentUserId: '~zod',
+    });
+    const init = vi.spyOn(api, 'getInitData').mockResolvedValue({
+      ...resolvedInit,
+      groups: [],
+      channels:
+        scenario === 'missing'
+          ? []
+          : [dmChannel(channelId, scenario === 'invite')],
+      hiddenPostIds: [post.id],
+      blockedUsers: scenario === 'blocked' ? [channelId] : [],
+      unreads: {
+        ...resolvedInit.unreads,
+        channelUnreads: [
+          {
+            channelId,
+            type: 'dm',
+            count: 1,
+            countWithoutThreads: 1,
+            firstUnreadPostId: post.id,
+            notify: true,
+            updatedAt: 100,
+          },
+        ],
+      },
+    });
+    const page = vi.spyOn(api, 'getChannelPosts').mockResolvedValue({
+      posts: [post],
+      deletedPosts: [],
+      numStubs: 0,
+      numDeletes: 0,
+      newestSequenceNum: 7,
+    });
+    let observed:
+      | { present: boolean; hidden?: boolean | null; cursor?: string | null }
+      | undefined;
+    const groups = vi
+      .spyOn(db, 'insertGroups')
+      .mockImplementationOnce(async () => {
+        const channel = await db.getChannel({ id: channelId });
+        const entry = await db.getPost({ postId: post.id });
+        const unread = await db.getChannelUnread({ channelId });
+        observed = {
+          present: !!channel,
+          hidden: entry?.hidden,
+          cursor: unread?.firstUnreadPostId,
+        };
+        if (scenario === 'regular') await db.clearChannelUnread(channelId);
+      });
+    try {
+      if (scenario === 'cached')
+        await db.insertChannels([dmChannel(channelId, false)]);
+      await prefetchMissingBotDm(channelId, abort.signal);
+      const write = await syncInitData(undefined, undefined, true);
+      if (scenario === 'aborted') abort.abort();
+      if (scenario === 'account changed') updateInitializedClient(false);
+      await write();
+      if (scenario === 'regular') {
+        expect(observed).toEqual({
+          present: true,
+          hidden: true,
+          cursor: post.id,
+        });
+        expect((await db.getChannelUnread({ channelId }))?.count).toBe(0);
+      } else {
+        expect(observed).toEqual({
+          present: scenario === 'cached',
+          hidden: undefined,
+          cursor: undefined,
+        });
+      }
+    } finally {
+      abort.abort();
+      groups.mockRestore();
+      page.mockRestore();
+      init.mockRestore();
+    }
+  });
 });
 
 test('ensureDmInviteChannel inserts a pending single-DM invite from backend invites', async () => {
@@ -1769,36 +1905,52 @@ describe('desk compatibility gate', () => {
     vi.restoreAllMocks();
   });
 
-  test('queues changes first, then starts init and heads without a timer', async () => {
-    const cursor = createDeferred<number | null>();
-    const savedCursor = vi.spyOn(db.changesSyncedAt, 'setValue');
-    vi.spyOn(db.changesSyncedAt, 'getValue').mockReturnValueOnce(
-      cursor.promise
-    );
-    const enqueue = vi.spyOn(syncQueue, 'add');
-    const jobs = () => enqueue.mock.calls.map(([label]) => label);
-    vi.useFakeTimers();
-    const startup = syncStart();
-    try {
-      await vi.advanceTimersByTimeAsync(0);
-      expect(jobs()).not.toContain('init');
-      cursor.resolve(Date.now());
-      await vi.advanceTimersByTimeAsync(0);
-      const initJobs = jobs().filter((label) =>
-        ['latestChanges', 'init', 'latestPosts'].includes(label)
-      );
-      expect(initJobs[0]).toBe('latestChanges');
-      expect(initJobs).toContain('init');
-      expect(initJobs).toContain('latestPosts');
-    } finally {
-      cursor.resolve(null);
-      await vi.runAllTimersAsync();
-      vi.useRealTimers();
-      await startup;
-    }
-    expect(savedCursor).toHaveBeenCalled();
-    expect(jobs().filter((label) => label === 'latestPosts')).toHaveLength(1);
-  });
+  test.each(['fresh', 'stalled', 'returning'] as const)(
+    'applies the startup head start for a %s cursor',
+    async (cursor) => {
+      vi.useFakeTimers();
+      let release!: () => void;
+      const hold = new Promise<null>((resolve) => {
+        release = () => resolve(null);
+      });
+      const readCursor = vi
+        .spyOn(db.changesSyncedAt, 'getValue')
+        .mockImplementationOnce(() =>
+          cursor === 'stalled'
+            ? hold
+            : Promise.resolve(
+                cursor === 'returning' ? Date.now() - 60000 : null
+              )
+        );
+      const queued = vi.spyOn(syncQueue, 'add');
+      const started = syncStart();
+      try {
+        await vi.advanceTimersByTimeAsync(0);
+        expect(readCursor).toHaveBeenCalled();
+        const labels = () => queued.mock.calls.map(([label]) => label);
+        if (cursor !== 'fresh') {
+          await vi.advanceTimersByTimeAsync(999);
+          expect(labels()).not.toContain('init');
+          await vi.advanceTimersByTimeAsync(1);
+          expect(labels()).toContain('init');
+        } else {
+          expect(labels()).toContain('latestChanges');
+          expect(labels()).toContain('init');
+          expect(labels().indexOf('latestChanges')).toBeLessThan(
+            labels().indexOf('init')
+          );
+        }
+      } finally {
+        release();
+        vi.useRealTimers();
+        await started;
+        expect(
+          queued.mock.calls.filter(([name]) => name === 'latestPosts')
+        ).toHaveLength(1);
+      }
+    },
+    FULL_SYNC_TIMEOUT
+  );
 
   test('a failed cursor read does not block startup', async () => {
     vi.spyOn(db.changesSyncedAt, 'getValue').mockRejectedValueOnce(

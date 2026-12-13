@@ -40,6 +40,7 @@ import {
 import {
   getDesktopLinkingConfig,
   getMobileLinkingConfig,
+  isBasePath,
 } from '@tloncorp/app/navigation/linking';
 import {
   ChannelScreenParamList,
@@ -214,21 +215,26 @@ function AppRoutes() {
     MobileBasePathStackParamList | DesktopBasePathStackParamList
   >();
 
-  const { isMobile, initialState, onNavigationStateChange } =
-    useNavigationLayout();
+  const {
+    isMobile,
+    initialState,
+    hasSwitchedNavigator,
+    onNavigationStateChange,
+  } = useNavigationLayout();
   const theme = useAppNavigationTheme();
 
   useRenderCount('AppRoutes');
 
-  const mobileLinkingConfig = useMemo(
-    () => getMobileLinkingConfig(import.meta.env.MODE),
-    []
-  );
+  const mobileLinkingConfig = useMemo(() => getMobileLinkingConfig(), []);
 
-  const desktopLinkingConfig = useMemo(
-    () => getDesktopLinkingConfig(import.meta.env.MODE),
-    []
+  const desktopLinkingConfig = useMemo(() => getDesktopLinkingConfig(), []);
+
+  // Only the bare app URL opens on the bot DM; a bookmarked route such as
+  // /Home keeps the destination it names.
+  const [openedAtBasePath] = useState(() =>
+    isBasePath(window.location.pathname)
   );
+  const allowInitialBotClaim = openedAtBasePath && !hasSwitchedNavigator;
 
   const navigationLogging = useNavigationLogging();
 
@@ -273,7 +279,10 @@ function AppRoutes() {
           <DocumentTitle isMobile={isMobile} />
           <ForwardPostSheetProvider>
             <MobileBrowserNotifications />
-            <BasePathNavigator isMobile={true} />
+            <BasePathNavigator
+              isMobile={true}
+              allowInitialBotClaim={allowInitialBotClaim}
+            />
           </ForwardPostSheetProvider>
         </NavigationContainer>
       ) : (
@@ -292,7 +301,10 @@ function AppRoutes() {
         >
           <DocumentTitle isMobile={isMobile} />
           <ForwardPostSheetProvider>
-            <BasePathNavigator isMobile={false} />
+            <BasePathNavigator
+              isMobile={false}
+              allowInitialBotClaim={allowInitialBotClaim}
+            />
           </ForwardPostSheetProvider>
         </NavigationContainer>
       )}
@@ -790,8 +802,9 @@ function useNavigationLayout() {
   const [query] = useState(() => window.matchMedia(MOBILE_VIEWPORT_QUERY));
   const [layout, setLayout] = useState<{
     isMobile: boolean;
+    hasSwitchedNavigator: boolean;
     initialState?: State | PartialState<State>;
-  }>(() => ({ isMobile: query.matches }));
+  }>(() => ({ isMobile: query.matches, hasSwitchedNavigator: false }));
   const type = layout.isMobile ? 'mobile' : 'desktop';
   const last = useRef<{ type: typeof type; state: State } | null>(null);
 
@@ -808,7 +821,11 @@ function useNavigationLayout() {
       const next = isMobile ? 'mobile' : 'desktop';
       const previous = last.current;
       if (!previous || previous.type === next) {
-        setLayout({ isMobile, initialState: previous?.state });
+        setLayout({
+          isMobile,
+          hasSwitchedNavigator: true,
+          initialState: previous?.state,
+        });
         return;
       }
 
@@ -818,6 +835,7 @@ function useNavigationLayout() {
       );
       setLayout({
         isMobile,
+        hasSwitchedNavigator: true,
         initialState: getStateFromNavigationIntent(intent, next) ?? undefined,
       });
     };

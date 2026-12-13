@@ -2,10 +2,9 @@ import { getCanonicalPostId } from '@tloncorp/api/client';
 import * as store from '@tloncorp/shared/store';
 import { Icon, Pressable } from '@tloncorp/ui';
 import { useMemo, useState } from 'react';
-import { SizableText, XStack, YStack } from 'tamagui';
+import { SizableText, View, XStack, YStack } from 'tamagui';
 
 import {
-  TONE_COLORS,
   formatWallTime,
   pluralize,
   summarizeContext,
@@ -16,9 +15,9 @@ import {
   DetailRow,
   InspectorSection,
   LensListItem,
-  Metric,
   MutedLine,
   PreviewText,
+  ToneDot,
 } from './primitives';
 import {
   type LensMessageTarget,
@@ -50,8 +49,11 @@ export function RunInspector({
   const outputs = lens.outputs ?? [];
   const persistence = persistenceItems(lens);
 
+  const recordedSources = contextSourceItems(lens);
+  const hiddenSourceCount = sources.length - recordedSources.length;
+
   return (
-    <YStack gap="$s">
+    <YStack gap="$l">
       <InspectorSection title="Trigger">
         {triggerFacts(lens).map((fact) => {
           const target = fact.target;
@@ -68,23 +70,26 @@ export function RunInspector({
             />
           );
         })}
-        {lens.triggerDetails?.preview ? (
-          <PreviewText value={lens.triggerDetails.preview} />
-        ) : null}
       </InspectorSection>
 
-      <InspectorSection title="Context">
-        <Metric
-          label="Included"
-          value={pluralize(includedSources.length, 'source')}
-        />
-        <Metric
-          label="Excluded"
-          value={pluralize(excludedSources.length, 'source')}
-        />
+      <InspectorSection
+        title="Context"
+        summary={
+          sources.length
+            ? [
+                `${includedSources.length} included`,
+                excludedSources.length
+                  ? `${excludedSources.length} excluded`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : summarizeContext(lens)
+        }
+      >
         {sources.length ? (
-          <YStack gap="$xs" marginTop="$xs">
-            {contextSourceItems(lens).map((item) => (
+          <YStack gap="$xs">
+            {recordedSources.map((item) => (
               <LensListItem
                 key={item.key}
                 title={item.title}
@@ -93,28 +98,39 @@ export function RunInspector({
                 tone={item.tone}
               />
             ))}
+            {hiddenSourceCount > 0 ? (
+              <MutedLine value={`${hiddenSourceCount} more not shown`} />
+            ) : null}
           </YStack>
-        ) : (
-          <MutedLine value={summarizeContext(lens)} />
-        )}
+        ) : null}
       </InspectorSection>
 
-      <InspectorSection title="Tools">
+      <InspectorSection
+        title="Tools"
+        summary={
+          toolRuns.length ? pluralize(toolRuns.length, 'call') : 'None called'
+        }
+      >
         {toolRuns.length ? (
           <YStack gap="$xs">
             {toolRuns.map((run) => (
               <ToolRunItem key={run.id} run={run} />
             ))}
           </YStack>
-        ) : (
-          <MutedLine value="No tools called" />
-        )}
+        ) : null}
       </InspectorSection>
 
       {omitOutput ? null : (
-        <InspectorSection title="Output">
+        <InspectorSection
+          title="Output"
+          summary={
+            outputs.length
+              ? pluralize(outputs.length, 'message')
+              : 'No reply recorded'
+          }
+        >
           {outputs.length ? (
-            <YStack gap="$xs">
+            <YStack gap="$s">
               {outputs.map((output, index) => (
                 <OutputItem
                   key={`${output.messageId}-${index}`}
@@ -123,13 +139,14 @@ export function RunInspector({
                 />
               ))}
             </YStack>
-          ) : (
-            <MutedLine value="No bot reply recorded yet" />
-          )}
+          ) : null}
         </InspectorSection>
       )}
 
-      <InspectorSection title="Persistence">
+      <InspectorSection
+        title="Persistence"
+        summary={persistence.length ? undefined : summarizeWrites(lens)}
+      >
         {persistence.length ? (
           <YStack gap="$xs">
             {persistence.map((item) => (
@@ -142,9 +159,7 @@ export function RunInspector({
               />
             ))}
           </YStack>
-        ) : (
-          <MutedLine value={summarizeWrites(lens)} />
-        )}
+        ) : null}
       </InspectorSection>
     </YStack>
   );
@@ -156,50 +171,48 @@ function ToolRunItem({ run }: { run: ContextLensToolRun }) {
   const { title, status, detail, tone } = toolRunFact(run);
 
   const content = (
-    <YStack
-      gap="$2xs"
-      minWidth={0}
-      borderLeftWidth={2}
-      borderColor={TONE_COLORS[tone]}
-      paddingLeft="$s"
-      paddingVertical="$2xs"
-    >
-      <XStack
-        alignItems="center"
-        justifyContent="space-between"
-        gap="$s"
-        minWidth={0}
-      >
-        <SizableText
-          size="$s"
-          color="$primaryText"
-          flex={1}
+    <XStack gap="$s" minWidth={0} paddingVertical="$2xs">
+      <View paddingTop={6}>
+        <ToneDot tone={tone} size={6} />
+      </View>
+      <YStack flex={1} gap="$2xs" minWidth={0}>
+        <XStack
+          alignItems="center"
+          justifyContent="space-between"
+          gap="$s"
           minWidth={0}
-          numberOfLines={1}
-          ellipsizeMode="middle"
         >
-          {title}
-        </SizableText>
-        <XStack alignItems="center" gap="$2xs" flexShrink={0}>
-          <SizableText size="$s" color="$tertiaryText">
-            {status}
+          <SizableText
+            size="$s"
+            color="$primaryText"
+            flex={1}
+            minWidth={0}
+            numberOfLines={1}
+            ellipsizeMode="middle"
+          >
+            {title}
           </SizableText>
-          {expandable ? (
-            <Icon
-              type={expanded ? 'ChevronDown' : 'ChevronRight'}
-              color="$tertiaryText"
-              customSize={[16, 16]}
-            />
-          ) : null}
+          <XStack alignItems="center" gap="$2xs" flexShrink={0}>
+            <SizableText size="$s" color="$tertiaryText">
+              {status}
+            </SizableText>
+            {expandable ? (
+              <Icon
+                type={expanded ? 'ChevronDown' : 'ChevronRight'}
+                color="$tertiaryText"
+                customSize={[16, 16]}
+              />
+            ) : null}
+          </XStack>
         </XStack>
-      </XStack>
-      <SizableText size="$s" color="$secondaryText">
-        {detail}
-      </SizableText>
-      {expanded && run.argumentDetail ? (
-        <PreviewText value={run.argumentDetail} />
-      ) : null}
-    </YStack>
+        <SizableText size="$s" color="$secondaryText">
+          {detail}
+        </SizableText>
+        {expanded && run.argumentDetail ? (
+          <PreviewText value={run.argumentDetail} />
+        ) : null}
+      </YStack>
+    </XStack>
   );
 
   if (!expandable) {
@@ -256,37 +269,23 @@ function OutputItem({
   const fullText = expanded ? (resolvedPost?.textContent ?? null) : null;
 
   return (
-    <YStack
-      gap="$2xs"
-      minWidth={0}
-      borderLeftWidth={2}
-      borderColor={TONE_COLORS.neutral}
-      paddingLeft="$s"
-      paddingVertical="$2xs"
-    >
+    <YStack gap="$2xs" minWidth={0} paddingVertical="$2xs">
       <XStack
         alignItems="center"
         justifyContent="space-between"
         gap="$s"
         minWidth={0}
       >
-        <SizableText
-          size="$s"
-          color="$primaryText"
-          flex={1}
-          minWidth={0}
-          numberOfLines={1}
-          ellipsizeMode="middle"
-        >
-          {output.messageId}
+        <SizableText size="$s" color="$tertiaryText" flex={1} minWidth={0}>
+          {output.kind === 'dm' ? 'DM reply' : 'Channel reply'}
         </SizableText>
         <SizableText size="$s" color="$tertiaryText" flexShrink={0}>
-          {`${output.kind} · ${formatWallTime(output.sentAt)}`}
+          {formatWallTime(output.sentAt)}
         </SizableText>
       </XStack>
       <SizableText
         size="$s"
-        color="$secondaryText"
+        color="$primaryText"
         numberOfLines={expanded ? undefined : 3}
       >
         {fullText ?? output.preview ?? output.conversationId}

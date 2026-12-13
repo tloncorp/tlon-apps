@@ -2,7 +2,7 @@
 /+  *test, access=harness-peer-access, storage=harness-store
 |%
 ++  test-remote-reports-never-create-incoming-grants
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  remote-access.saved  (remember:access ~ ~nec `[~[%web] ~ 1.000 ~] ~2024.1.1)
   =/  loaded  (load:storage !>(saved))
   ;:  weld
@@ -24,6 +24,12 @@
       (expect-eq !>(~) !>((~(got by out) ~bud)))
       (expect-eq !>(`[~[%web] ~ 100 ~]) !>((~(got by out) ~nec)))
       (expect-eq !>(~) !>((changes:access new new)))
+  ==
+++  test-report-from-a-build-with-run-js-is-kept-without-code
+  =/  report  (current:access `[~[%web %code] ~ 0 ~])
+  ;:  weld
+      (expect-eq !>(`[~[%web] ~ 0 ~]) !>(report))
+      (expect-eq !>(&) !>((valid:access report)))
   ==
 ++  test-unknown-tool-reports-are-ignored
   =/  known  (remember:access ~ ~nec `[~ ~ 0 ~] ~2024.1.1)

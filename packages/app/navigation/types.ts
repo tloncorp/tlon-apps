@@ -13,6 +13,11 @@ export type TopLevelTabParamList = {
   ChatList:
     | { previewGroupId: string; previewGroupFromInviteNotification?: boolean }
     | undefined;
+  // Groups and channels pinned to the tab bar, in the order they were
+  // pinned. Each tab reads its pin from settings, so they take no params.
+  PinnedTab1: undefined;
+  PinnedTab2: undefined;
+  PinnedTab3: undefined;
   Activity: undefined;
   Settings: undefined;
 };
@@ -23,6 +28,8 @@ export type TopLevelTabParamList = {
 export type ChannelRouteParams = {
   channelId: string;
   disableTransition?: boolean;
+  /** Fades in instead of sliding; cleared once it has. */
+  fadeIn?: boolean;
   groupId?: string;
   selectedPostId?: string | null;
   startDraft?: boolean;
@@ -48,8 +55,16 @@ export type RootStackParamList = {
   GroupChannels: {
     groupId: string;
   };
+  ProjectPanel: {
+    groupId: string;
+    /** The channel the panel was opened from. */
+    channelId: string;
+  };
   ChannelSearch: {
     channelId: string;
+    groupId: string;
+  };
+  WorkspaceActivity: {
     groupId: string;
   };
   ContextLensRuns: {
@@ -214,6 +229,7 @@ export type GroupSettingsStackRouteProp<
 export type RootStackNavigationProp = NavigationProp<RootStackParamList>;
 
 export type RootDrawerParamList = {
+  BotChat: NavigatorScreenParams<DesktopBotStackParamList>;
   Home: NavigatorScreenParams<HomeDrawerParamList>;
   Messages: NavigatorScreenParams<HomeDrawerParamList>;
 } & Pick<RootStackParamList, 'Contacts'> &
@@ -236,6 +252,7 @@ export type DesktopBasePathStackParamList = {
 // hack: adding the true contacts types causes lots of tsc failures that need
 // resolving. Added to support navigating deeply within the contacts drawer
 export type ActualRootDrawerParamList = {
+  BotChat: NavigatorScreenParams<DesktopBotStackParamList>;
   Home: NavigatorScreenParams<HomeDrawerParamList>;
   Messages: NavigatorScreenParams<HomeDrawerParamList>;
   Contacts: NavigatorScreenParams<ProfileDrawerParamList>;
@@ -332,6 +349,9 @@ export type ChannelScreenParamList = {
   GroupDM: RootStackParamList['Channel'];
   ChannelRoot: RootStackParamList['Channel'];
   BotChat: RootStackParamList['Channel'];
+  PinnedTab1: RootStackParamList['Channel'];
+  PinnedTab2: RootStackParamList['Channel'];
+  PinnedTab3: RootStackParamList['Channel'];
 };
 
 export type ChannelStackParamList = {
@@ -355,6 +375,24 @@ export type ChannelStackParamList = {
   EditProfile: RootStackParamList['EditProfile'];
   ChannelMembers: RootStackParamList['ChannelMembers'];
   ChannelMeta: RootStackParamList['ChannelMeta'];
+  WorkspaceActivity: RootStackParamList['WorkspaceActivity'];
+};
+
+export type DesktopBotStackParamList = {
+  ChannelRoot: RootStackParamList['Channel'];
+  ChannelSearch: RootStackParamList['ChannelSearch'];
+  Post: RootStackParamList['Post'];
+  MediaViewer: RootStackParamList['MediaViewer'];
+  UserProfile: RootStackParamList['UserProfile'];
+  ScheduledTasks: RootStackParamList['ScheduledTasks'];
+  ScheduledTaskEditor: RootStackParamList['ScheduledTaskEditor'];
+  ScheduledTaskRuns: RootStackParamList['ScheduledTaskRuns'];
+  ScheduledTaskRun: RootStackParamList['ScheduledTaskRun'];
+  BotPromptFiles: RootStackParamList['BotPromptFiles'];
+  BotPromptFile: RootStackParamList['BotPromptFile'];
+  EditProfile: RootStackParamList['EditProfile'];
+  ChatDetails: RootStackParamList['ChatDetails'];
+  ChatVolume: RootStackParamList['ChatVolume'];
 };
 
 export type DesktopChannelStackParamList = Pick<
@@ -380,6 +418,7 @@ export type DesktopChannelStackParamList = Pick<
   | 'ChannelMeta'
   | 'ChannelTemplate'
   | 'InviteUsers'
+  | 'WorkspaceActivity'
 > & { ChannelRoot: RootStackParamList['Channel'] };
 
 export type GroupSettingsStackParamList = {
@@ -419,6 +458,8 @@ export type GroupSettingsStackParamList = {
     groupId: string;
     fromChatDetails?: boolean;
     createdRoleId?: string;
+    /** Open the sheet for a new channel. */
+    createChannel?: boolean;
   };
   Privacy: {
     groupId: string;

@@ -5,9 +5,9 @@
 /=  adapter  /app/harness-tlon
 |%
 ++  fixture
-  ^-  state-2:t
-  =/  s=state-2:t  *state-2:t
-  s(owner-initialized 1, policy [& `~lux ~ %mentions ~ ~], activity-through ~2026.10.1)
+  ^-  state-10:t
+  =/  s=state-10:t  *state-10:t
+  s(owner-initialized 1, policy [& `~lux ~ %mentions ~ ~ ~ ~ & ~], activity-through ~2026.10.1)
 ::
 ++  head-connected
   %-  jab-bowl
@@ -30,6 +30,8 @@
     |=  =path
     ^-  (unit vase)
     ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
+    ::  harness-tlon-steward covers the Steward lease.
+    ?:  ?=([%gu @ %steward @ %$ ~] path)  `!>(|)
     ?:  =(%$ (rear path))  `!>(&)
     ?:  ?=([%gx @ %chat @ %dm %invited %ships ~] path)  `!>(invited)
     ?:  (lien path |=(part=@ta =(%hand-state part)))  `!>(*state:hh)
@@ -37,11 +39,13 @@
     ~
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  head-connected
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  ~  bind:m  head-connected
   =/  params  (policy-json:policy policy.saved(allowed after))
   ;<  configured=(list card)  bind:m
     %+  do-poke  %noun
     !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `params])
-  (pure:m (acceptances loaded) (acceptances configured))
+  (pure:m (acceptances (weld loaded booted)) (acceptances configured))
 ::
 ++  acceptances
   |=  cards=(list card)

@@ -1,6 +1,7 @@
-/-  h=harness, l=logs, *harness-store, renew=harness-oauth
-/+  *test-agent, policy=harness-defaults
+/-  h=harness, ac=acp, l=logs, *harness-store, renew=harness-oauth, c=harness-cron
+/+  hl=harness, *test-agent, policy=harness-defaults, observe=harness-observe
 /=  head  /app/harness
+/=  observed  /tests/harness-observe
 |%
 ++  reports
   |=  cards=(list card)
@@ -9,14 +10,14 @@
     cards
   |=  c=card
   ?:(?=([%pass [%telemetry ~] %agent * %poke %log-action-1 *] c) `!<(a-log:l +127.c) ~)
-::  Every scry is refused.
+::  Only the local telemetry sink is running.
 ::
 ++  setup
-  |=  [now=@da saved=state-0]
+  |=  [now=@da saved=current-state]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now now)))
-  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
   ;<  *  bind:m  (do-load head `!>(saved))
   (pure:m ~)
 ++  do-response
@@ -62,8 +63,8 @@
   =/  cfg  builtin-config:policy
   =.  cfg  cfg(key 'PRIVATE_KEY')
   =/  log=(list event:h)
-    ~[[%llm-requested 0 %turn] [%input-admitted [%user 'PRIVATE_PROMPT']] [%config-replaced cfg]]
-  =/  saved=state-0  *state-0
+    ~[[%llm-requested 0 %turn] [%input-admitted [%user 'PRIVATE_PROMPT']] [%config-replaced (pin:hl cfg)]]
+  =/  saved=current-state  *current-state
   =.  saved  saved(local-mcp-seen 1, sessions (my ~[['private-session' [log 1]]]))
   (setup ~2026.9.25 saved)
 ++  private-reply
@@ -76,6 +77,50 @@
       ==
   ==
 ::
+++  only-span
+  |=  [cards=(list card) name=@t]
+  =/  spans
+    %+  murn  cards
+    |=  c=card
+    ^-  (unit span:l)
+    ?.  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)  ~
+    =/  span  !<(span:l +127.c)
+    ?:(=(name name.span) `span ~)
+  ?>  ?=([^ ~] spans)
+  i.spans
+++  test-native-retry-settles-a-failed-acp-prompt-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup ~2026.9.17 fallback-fixture)
+  =/  rpc  '{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"fixture","prompt":[{"type":"text","text":"Reply"}]}}'
+  =/  update=update:v1:ac  [%messages 'client' %agent ~[[1 ~2026.9.17 rpc]]]
+  ;<  sent=(list card)  bind:m  (do-agent /acp/watch [~zod %acp] [%fact %acp-update-1 !>(update)])
+  =/  primary  (snag 0 (requests sent))
+  ;<  routed=(list card)  bind:m  (do-response wire.primary fallback-failed)
+  =/  backup  (snag 0 (requests routed))
+  ;<  stopped=(list card)  bind:m  (do-response wire.backup fallback-failed)
+  =/  responses  |=(cs=(list card) (skim cs |=(c=card ?=([%pass [%acp %send ~] *] c))))
+  ;<  ~  bind:m  (ex-equal !>((gth (lent (responses stopped)) 0)) !>(&))
+  ;<  retry=(list card)  bind:m  (do-poke %harness-action !>(`action:h`[%retry 'fixture']))
+  =/  request  (snag 0 (requests retry))
+  ;<  done=(list card)  bind:m  (do-response wire.request private-reply)
+  =/  original  (only-span stopped 'harness.turn')
+  =/  root  (only-span done 'harness.turn')
+  =/  child  (only-span done 'harness.model.attempt')
+  ;<  ~  bind:m  (ex-equal !>(=(trace-id.original trace-id.root)) !>(|))
+  ;<  ~  bind:m  (ex-equal !>([trace-id.child parent.child]) !>([trace-id.root `span-id.root]))
+  =/  line  (identified:observe 'harness.run.settled' trace-id.root)
+  =/  records
+    %+  murn  (reports done)
+    |=  a=a-log:l
+    ?.  ?=([%log [%tell @ [[%leaf *] ~]] *] a)  ~
+    ?.  =(line (crip p.i.echo.event.a))  ~
+    =/  data  (my data.a)
+    `[(~(got by data) 'execution') (~(got by data) 'trace_id')]
+  =/  trace  (trace-field:observe trace-id.root)
+  ;<  ~  bind:m  (ex-equal !>(records) !>(`(list [json json])`~[[[%s 'reply'] q.trace]]))
+  (ex-equal !>((responses done)) !>(~))
 ++  test-fallback-logs-once-without-logging-stream-chunks
   ::  A late failure follows the retry; a stream chunk follows the send.
   ;:  weld
@@ -88,7 +133,16 @@
     ;<  retried=(list card)  bind:m  (do-response wire.request fallback-failed)
     ;<  late=(list card)  bind:m  (do-response wire.request fallback-failed)
     ;<  ~  bind:m  (ex-equal !>((reports sent)) !>(~))
-    ;<  ~  bind:m  (ex-equal !>((lent (reports retried))) !>(1))
+    =/  names
+      %+  turn  (reports retried)
+      |=  a=a-log:l
+      ?>  ?=([%log [%tell @ [[%leaf *] ~]] *] a)
+      =/  line  p.i.echo.event.a
+      (crip (scag (fall (find " " line) (lent line)) line))
+    ;<  ~  bind:m
+      %+  ex-equal
+        !>((sort names aor))
+      !>((sort ~['harness.inference.fallback' 'harness.model.attempt'] aor))
     (ex-equal !>((reports late)) !>(~))
   ::
     %-  eval-mare
@@ -104,6 +158,67 @@
   ==
 ++  send-private
   (do-poke %harness-action !>(`action:h`[%send 'fixture' 'private']))
+++  test-turn-completes-without-queuing-telemetry-for-an-absent-sink
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (setup ~2026.9.17 fallback-fixture)
+  ;<  ~  bind:m  (set-scry-gate |=(path `!>(|)))
+  ;<  sent=(list card)  bind:m  send-private
+  =/  request  (snag 0 (requests sent))
+  ;<  done=(list card)  bind:m  (do-response wire.request private-reply)
+  ;<  saved=vase  bind:m  get-save
+  =/  s  !<(current-state saved)
+  =/  view  (play:hl log:(~(got by sessions.s) 'fixture'))
+  ;<  ~  bind:m  (ex-equal !>((rear items.view)) !>(`item:h`[%assistant 'PRIVATE_REPLY' ~]))
+  %+  ex-equal
+    !>((skim (weld sent done) |=(c=card ?=([%pass * %agent [@ %logs] *] c))))
+  !>(~)
+++  test-peer-tool-result-logs-only-the-observing-ship
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fallback-fixture
+  =.  defaults.s  defaults.s(tools ~[%peers])
+  =.  sessions.s  (my ~[['fixture' [~[[%config-replaced (pin:hl defaults.s)]] 0]]])
+  =.  peers.s  (my ~[[~nec [~[%peers] ~ 0 ~]]])
+  ;<  ~  bind:m  (setup ~2026.9.17 s)
+  ;<  sent=(list card)  bind:m  send-private
+  =/  primary  (snag 0 (requests sent))
+  =/  body
+    '{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"call","type":"function","function":{"name":"ask_peer","arguments":"{\\"ship\\":\\"~nec\\",\\"prompt\\":\\"Hello\\"}"}}]}}],"usage":{"prompt_tokens":4,"completion_tokens":1}}'
+  ;<  calls=(list card)  bind:m
+    %+  do-response  wire.primary
+    [%finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+  =/  ask  (need (find-effect calls))
+  ;<  *  bind:m  (do-poke %harness-effect ask)
+  ;<  saved=vase  bind:m  get-save
+  =/  pending  ~(tap by asks:!<(current-state saved))
+  ?>  ?=([* ~] pending)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s2))))
+  ;<  *  bind:m  send-private
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s3))))
+  ;<  cards=(list card)  bind:m
+    %-  (do-as ~nec)
+    (do-poke %harness-a2a-0 !>(`a2a:h`[%answer p.i.pending [%& 'Peer reply']]))
+  =/  model  (only-span calls 'harness.model.attempt')
+  =/  tool  (only-span cards 'harness.tool.execution')
+  ;<  ~  bind:m  (ex-equal !>([trace-id.tool parent.tool]) !>([trace-id.model parent.model]))
+  ;<  ~  bind:m  (ex-equal !>((sub finish.tool start.tool)) !>(~s5))
+  =/  sources
+    %+  murn  (reports cards)
+    |=  a=a-log:l
+    ?.  ?=(%log -.a)  ~
+    =/  data  (my data.a)
+    ?.  =(`[%s 'ask_peer'] (~(get by data) 'tool'))  ~
+    `(~(got by data) 'src')
+  (ex-equal !>(sources) !>(`(list json)`~[[%s '~zod']]))
+++  find-effect
+  |=  cards=(list card)
+  ^-  (unit vase)
+  ?~  cards  ~
+  ?.  ?=([%pass [%aski *] %agent * %poke %harness-effect *] i.cards)  $(cards t.cards)
+  `+127.i.cards
 ::  Fallback fixture, as in harness-model-routing: a primary model with one
 ::  backup, and a rate-limited response.
 ::
@@ -115,17 +230,50 @@
   |=  c=card
   ^-((unit http-card:renew) ?:(?=([%pass [%llm *] %arvo %i %request *] c) `c ~))
 ++  fallback-fixture
-  ^-  state-0
-  =/  s  *state-0
+  ^-  current-state
+  =/  s  *current-state
   =/  cfg  builtin-config:policy
   =.  cfg
     %=  cfg  url  'https://openrouter.ai/api/v1/chat/completions'  model  'primary'  zdr  &
       fallbacks  ~[['openrouter' 'backup']]  tools  ~
     ==
   %=  s  defaults  cfg  local-mcp-seen  1  provider-keys  (my ~[['openrouter' 'fixture-key']])
-    sessions  (my ~[['fixture' [~[[%config-replaced cfg]] 0]]])
+    sessions  (my ~[['fixture' [~[[%config-replaced (pin:hl cfg)]] 0]]])
   ==
 ++  fallback-failed
   ^-  client-response:iris
   [%finished [429 ~] `['application/json' (as-octs:mimes:html '{"error":"limited"}')]]
+::  A completed turn's record carries exactly these fields, with the logs
+::  library's source ship, the hashed session and the trace ahead of them,
+::  and says whether the conversation is a schedule's run. The schedule is
+::  paused, so loading starts no run of it.
+::
+++  test-a-completed-turn-reports-its-steps-and-whether-it-is-scheduled
+  =/  case
+    |=  scheduled=?
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    =/  saved  fallback-fixture
+    =/  job=schedule:c  *schedule:c
+    =.  job  job(run-sid 'fixture', state %paused, next ~2100.1.1)
+    =?  schedules.saved  scheduled  (my ~[[0v1 job]])
+    ;<  ~  bind:m  (setup ~2026.9.17 saved)
+    ;<  sent=(list card)  bind:m  send-private
+    ;<  completed=(list card)  bind:m
+      (do-response wire:(snag 0 (requests sent)) private-reply)
+    =/  records
+      (skim (told:observed completed) |=([name=@t *] =('harness.turn.completed' name)))
+    ?>  ?=([* ~] records)
+    ;<  ~  bind:m
+      %+  ex-equal
+        !>  ~(tap in ~(key by fields.i.records))
+      !>  %~  tap  in
+          %-  silt
+          ^-  (list @t)
+          :~  'src'  'session'  'trace_id'  'request'  'prompt_tokens'
+              'completion_tokens'  'stop'  'steps'  'at_limit'  'scheduled'
+          ==
+    (ex-equal !>((progress-of:observed 'harness.turn.completed' completed)) !>(~[[1 | scheduled]]))
+  (weld (case |) (case &))
 --

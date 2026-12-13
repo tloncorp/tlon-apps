@@ -1,5 +1,5 @@
 /-  h=harness
-/+  *test, provider=harness-provider
+/+  *test, provider=harness-provider, hl=harness
 |%
 ::  Usage has its own events and can arrive after the final text choice.
 ::  A missing or malformed counter does not erase the counter already read.
@@ -46,6 +46,64 @@
       (expect-eq !>(['calculate' '{}']) !>((~(got by by-id) 'sum')))
       (expect-eq !>(`stop-reason:h`%tool-calls) !>(stop.p.result))
   ==
+::  Only a clean stop with no text is an empty answer. A stream cut off at
+::  its output limit before any text is another failure.
+::
+++  test-an-empty-chat-stream-is-an-empty-answer-only-on-a-clean-stop
+  =/  stopped
+    %-  parse-chat-sse:provider
+    'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a'
+  =/  cut
+    %-  parse-chat-sse:provider
+    'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\0a'
+  =/  empty=(each [stop=stop-reason:h u=usage:h it=item:h] @t)
+    [%| empty-answer:hl]
+  =/  other=(each [stop=stop-reason:h u=usage:h it=item:h] @t)
+    [%| 'no completed output in response stream']
+  (weld (expect-eq !>(empty) !>(stopped)) (expect-eq !>(other) !>(cut)))
+::  A refusal carries no answer text. It is a failure on every route, never
+::  an empty answer.
+::
+++  test-a-refusal-is-a-failure-not-an-empty-answer
+  =/  refused=(each [stop=stop-reason:h u=usage:h it=item:h] @t)
+    [%| refused:provider]
+  =/  chat
+    %-  parse-chat-sse:provider
+    %+  rap  3
+    :~  'data: {"choices":[{"delta":{"refusal":"I cannot help with that."}}]}\0a'
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\0a'
+    ==
+  =/  body
+    %-  parse-chat-body:provider
+    '{"choices":[{"finish_reason":"stop","message":{"content":null,"refusal":"No."}}]}'
+  =/  responses
+    %-  parse-responses-sse:provider
+    %+  rap  3
+    :~  'data: {"type":"response.output_item.done","item":'
+        '{"type":"message","content":[{"type":"refusal","refusal":"No."}]}}\0a'
+        'data: {"type":"response.completed","response":{}}\0a'
+    ==
+  ;:  weld
+      (expect-eq !>(refused) !>(chat))
+      (expect-eq !>(refused) !>(body))
+      (expect-eq !>(refused) !>(responses))
+  ==
+::  Anthropic's end_turn with no text is the same empty answer as a chat
+::  stream's clean stop. One that ran out of output is not.
+::
+++  test-a-clean-empty-anthropic-answer-is-an-empty-answer
+  =/  url  'https://api.anthropic.com/v1/messages'
+  =/  ended
+    %+  digest:provider  url
+    '{"type":"message","content":[],"stop_reason":"end_turn","usage":{}}'
+  =/  cut
+    %+  digest:provider  url
+    '{"type":"message","content":[],"stop_reason":"max_tokens","usage":{}}'
+  =/  empty=(each [stop=stop-reason:h u=usage:h it=item:h] @t)
+    [%| empty-answer:hl]
+  =/  limit=(each [stop=stop-reason:h u=usage:h it=item:h] @t)
+    [%& %length [0 0] [%assistant '' ~]]
+  (weld (expect-eq !>(empty) !>(ended)) (expect-eq !>(limit) !>(cut)))
 ::  A finished output item is not a finished Responses request.
 ::
 ++  test-responses-item-needs-a-terminal-event

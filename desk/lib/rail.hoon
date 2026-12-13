@@ -292,7 +292,9 @@
 /%  kelvin                      %kelvin
 /%  lanyard-command-1           %lanyard-command-1
 /%  lanyard-query-1             %lanyard-query-1
+/%  lanyard-query-2             %lanyard-query-2
 /%  lanyard-update-1            %lanyard-update-1
+/%  log-span-1                  %log-span-1
 /%  loob                        %loob
 /%  mass                        %mass
 /%  mime                        %mime
@@ -652,7 +654,9 @@
       $:  %kelvin                      $+  kelvin                      p=_*vale:kelvin                      ==
       $:  %lanyard-command-1           $+  lanyard-command-1           p=_*vale:lanyard-command-1           ==
       $:  %lanyard-query-1             $+  lanyard-query-1             p=_*vale:lanyard-query-1             ==
+      $:  %lanyard-query-2             $+  lanyard-query-2             p=_*vale:lanyard-query-2             ==
       $:  %lanyard-update-1            $+  lanyard-update-1            p=_*vale:lanyard-update-1            ==
+      $:  %log-span-1                  $+  log-span-1                  p=_*vale:log-span-1                  ==
       $:  %loob                        $+  loob                        p=_*vale:loob                        ==
       $:  %mass                        $+  mass                        p=_*vale:mass                        ==
       $:  %mime                        $+  mime                        p=_*vale:mime                        ==
@@ -1014,7 +1018,9 @@
     %kelvin                      [-.rail !>(+.rail)]
     %lanyard-command-1           [-.rail !>(+.rail)]
     %lanyard-query-1             [-.rail !>(+.rail)]
+    %lanyard-query-2             [-.rail !>(+.rail)]
     %lanyard-update-1            [-.rail !>(+.rail)]
+    %log-span-1                  [-.rail !>(+.rail)]
     %loob                        [-.rail !>(+.rail)]
     %mass                        [-.rail !>(+.rail)]
     %mime                        [-.rail !>(+.rail)]
@@ -1374,7 +1380,9 @@
     %kelvin                      [p !<(_*vale:kelvin q)]
     %lanyard-command-1           [p !<(_*vale:lanyard-command-1 q)]
     %lanyard-query-1             [p !<(_*vale:lanyard-query-1 q)]
+    %lanyard-query-2             [p !<(_*vale:lanyard-query-2 q)]
     %lanyard-update-1            [p !<(_*vale:lanyard-update-1 q)]
+    %log-span-1                  [p !<(_*vale:log-span-1 q)]
     %loob                        [p !<(_*vale:loob q)]
     %mass                        [p !<(_*vale:mass q)]
     %mime                        [p !<(_*vale:mime q)]
@@ -1734,7 +1742,9 @@
       :-  %kelvin                      -:!>(*vale:kelvin)
       :-  %lanyard-command-1           -:!>(*vale:lanyard-command-1)
       :-  %lanyard-query-1             -:!>(*vale:lanyard-query-1)
+      :-  %lanyard-query-2             -:!>(*vale:lanyard-query-2)
       :-  %lanyard-update-1            -:!>(*vale:lanyard-update-1)
+      :-  %log-span-1                  -:!>(*vale:log-span-1)
       :-  %loob                        -:!>(*vale:loob)
       :-  %mass                        -:!>(*vale:mass)
       :-  %mime                        -:!>(*vale:mime)

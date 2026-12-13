@@ -30,9 +30,10 @@ const ONE_SHOT_PARAM_KEYS = [
 /**
  * Screens that are a momentary overlay on top of a position rather than a
  * position themselves. Coming back into a full-screen media viewer after a
- * relaunch is disorienting, and its `uri` may since have expired.
+ * relaunch is disorienting, and its `uri` may since have expired. A
+ * workspace's side panel slides over its channel, which is where to land.
  */
-const TRANSIENT_ROUTE_NAMES = ['MediaViewer'];
+const TRANSIENT_ROUTE_NAMES = ['MediaViewer', 'ProjectPanel'];
 
 type RouteSnapshot = {
   name?: string;

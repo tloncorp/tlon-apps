@@ -1,11 +1,24 @@
 /-  h=harness
-/+  *test, auth=harness-auth
+/+  *test, auth=harness-auth, hp=harness-provider
 |%
 ++  fixture
   ^-  (map @t @t)
   %-  my
   :~  ['openai' 'sk-fixture-api']  ['openai-device' 'fixture-device-token']
       ['openai-account' 'fixture-account']
+  ==
+++  test-hosted-and-personal-openrouter-credentials-are-isolated
+  =/  keys  (my ~[['hosted-basic' 'included'] ['openrouter' 'personal']])
+  =/  =config:h  *config:h
+  =.  config  config(url basic-url:hp, zdr &)
+  =/  credential  (credential-for-config:auth config)
+  ;:  weld
+      (expect-eq !>('basic') !>(credential))
+      (expect-eq !>('included') !>((key:auth keys credential)))
+      (expect-eq !>('personal') !>((key:auth keys (credential-for-url:auth openrouter-url:hp))))
+      (expect-eq !>(openrouter-url:hp) !>((wire-url:hp url.config)))
+      (expect !>(?=(~ (missing:auth keys config))))
+      (expect !>(?=(^ (missing:auth (~(del by keys) 'hosted-basic') config))))
   ==
 ++  test-openai-credentials-are-isolated
   %-  expect

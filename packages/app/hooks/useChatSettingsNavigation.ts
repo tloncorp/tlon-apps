@@ -2,6 +2,7 @@ import { NavigatorScreenParams, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useMutableRef } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
+import * as logic from '@tloncorp/shared/logic';
 import { useCallback } from 'react';
 import { Platform } from 'react-native';
 
@@ -233,9 +234,10 @@ export const useChatSettingsNavigation = () => {
         return;
       }
 
-      // Find first channel that isn't the one being left
-      const nextChannel = group.channels.find(
-        (ch) => ch.id !== leavingChannelId
+      // The main chat, or the first channel that isn't the one being left
+      const mainChat = logic.getProjectMainChat(group);
+      const nextChannel = [mainChat, ...group.channels].find(
+        (ch) => ch && ch.id !== leavingChannelId
       );
 
       if (nextChannel) {

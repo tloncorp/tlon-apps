@@ -2,6 +2,11 @@
 =<
   |_  [=bowl:gall =wire]
   ::
+  ++  span
+    |=  s=^span
+    ^-  card:agent:gall
+    [%pass wire %agent [our.bowl %logs] %poke log-span-1+!>(s)]
+  ::
   ++  fail
     |=  [vol=volume =echo =tang =log-data]
     ~>  %spin.['logs-fail']

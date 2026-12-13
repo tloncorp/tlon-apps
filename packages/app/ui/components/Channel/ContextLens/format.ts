@@ -191,12 +191,72 @@ export function runPreview(lens: ContextLens) {
   );
 }
 
-export function runMeta(lens: ContextLens) {
+// Harness run reports leave lifecycle counts and durations out, so a synced
+// record can lack fields the gateway always sends.
+export function deliverySummary(lens: ContextLens) {
+  const { deliveredMessageCount, durationMs } = lens.lifecycle;
   return [
-    runKindLabel(lens),
-    pluralize(lens.lifecycle.deliveredMessageCount, 'message'),
-    formatDuration(lens.lifecycle.durationMs),
-  ].join(' / ');
+    typeof deliveredMessageCount === 'number'
+      ? pluralize(deliveredMessageCount, 'message')
+      : null,
+    typeof durationMs === 'number' ? formatDuration(durationMs) : null,
+  ].filter((part): part is string => Boolean(part));
+}
+
+export function runMeta(lens: ContextLens) {
+  return [runKindLabel(lens), ...deliverySummary(lens)].join(' · ');
+}
+
+export function modelLabel(lens: ContextLens) {
+  return lens.provider || lens.model
+    ? [lens.provider, lens.model].filter(Boolean).join(' / ')
+    : null;
+}
+
+/** What went into the prompt, by recorded source when the run lists them. */
+export function contextCountLabel(lens: ContextLens) {
+  const sources = lens.context.sources;
+  if (!sources?.length) {
+    return summarizeContext(lens);
+  }
+  const included = sources.filter((source) => source.included).length;
+  const excluded = sources.length - included;
+  return [
+    pluralize(included, 'source'),
+    excluded ? `${excluded} excluded` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The few facts that identify a run at a glance. */
+export function runSummaryMetrics(
+  lens: ContextLens
+): { label: string; value: string }[] {
+  const final = FINAL_STATUSES.has(lens.status);
+  const { durationMs } = lens.lifecycle;
+  return [
+    {
+      label: 'Model',
+      value: modelLabel(lens) ?? (final ? 'not recorded' : 'pending'),
+    },
+    {
+      label: 'Duration',
+      value:
+        typeof durationMs === 'number'
+          ? formatDuration(durationMs)
+          : final
+            ? 'not recorded'
+            : 'running',
+    },
+    {
+      label: 'Tools',
+      value: lens.tools.callCount
+        ? `${pluralize(lens.tools.callCount, 'call')} · ${lens.tools.called.map(formatToolName).join(', ')}`
+        : 'none',
+    },
+    { label: 'Context', value: contextCountLabel(lens) },
+  ];
 }
 
 export function isFinalStatus(status: ContextLensStatus) {

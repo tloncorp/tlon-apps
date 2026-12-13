@@ -255,7 +255,7 @@
     :~  ['revision' %s (revision:settings cfg)]  ['provider' %s 'xai']  ['model' %s 'grok-build']
         ['auth' %s 'subscription']
     ==
-  =/  out  (apply:settings cfg keys:done input)
+  =/  out  (apply:settings cfg keys:done ~ input)
   =/  body  (need (get:j response.out 'body'))
   ;:  weld
       (expect-eq !>(xai-url:auth) !>(url.config.out))

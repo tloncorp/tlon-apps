@@ -94,8 +94,8 @@ type FurnishParams = {
 };
 
 /**
- * Establish an agent group with the chat and notes destinations its recurring
- * task onboarding needs.
+ * Establish an agent group with its chat, the bot's place in it and the
+ * request that starts the bot's onboarding.
  */
 export async function ensureAgentGroupFurnished(
   params: FurnishParams = {}
@@ -276,8 +276,8 @@ async function createOrResumeAgentGroup({
     }
 
     if (completedPendingGroup) {
-      // The intro request is written only after the notebook exists. If it is
-      // already durable, this marker survived a crash between that post and
+      // The intro request is the last step of furnishing. If it is already
+      // durable, this marker survived a crash between that post and
       // the local clear; treating it as unfinished would reopen a completed
       // onboarding instead of creating the group the user asked for now.
       await db.pendingAgentGroupCreation.setValue((current) =>
@@ -392,7 +392,7 @@ async function finishAgentGroupFurnishing({
 }
 
 async function finishAgentGroupFurnishingOnce({
-  initialGroup,
+  initialGroup: group,
   chatChannel,
   agentShipId,
   hostedShipId,
@@ -408,17 +408,9 @@ async function finishAgentGroupFurnishingOnce({
   removeProvisionedPin: boolean;
   campaignEligible: boolean;
 }): Promise<AgentGroupFurnishing> {
-  if (removeProvisionedPin) await unpinProvisionedGroup(initialGroup.id);
-  // Every explicit agent group can receive a typed recurring-task plan, not
-  // only the hosted first group. Provisioning requires exactly one durable
-  // Notes destination, so finish it before the bot can offer confirmation.
-  const notebook = await ensureAgentGroupNotebook(initialGroup.id);
-  const group = notebook
-    ? ((await db.getGroup({ id: initialGroup.id })) ?? {
-        ...initialGroup,
-        channels: [...(initialGroup.channels ?? []), notebook],
-      })
-    : initialGroup;
+  if (removeProvisionedPin) await unpinProvisionedGroup(group.id);
+  // A new workspace starts with its chat alone. The notebook a recurring-task
+  // plan posts into is made when the owner confirms that plan.
 
   // The request goes where the user is. First-run onboarding happens in the
   // bot DM, so its request goes there — and, since a DM's nest names no group,
@@ -446,7 +438,6 @@ async function finishAgentGroupFurnishingOnce({
   logger.trackEvent('Agent Group Furnish Core Completed', {
     groupId: group.id,
     chatChannelId: chatChannel.id,
-    notebookNest: notebook?.id ?? null,
   });
 
   const standing = reconcileAgentStandingUntilReady({
@@ -913,6 +904,31 @@ function historyHasAgentIntroRequest(
   );
 }
 
+/**
+ * The owner's own bot, or null when they have none or it can't be found in
+ * time. A slow or failed lookup leaves the bot out rather than holding up
+ * what is waiting on it.
+ */
+export async function getOwnAgentShipId(
+  explicit?: string,
+  timeoutMs = 3000
+): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      resolveAgent(explicit).then((resolved) => resolved.agentShipId),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      }),
+    ]);
+  } catch (error) {
+    logger.trackError("Could not find the owner's bot", { error });
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function resolveAgent(explicit?: string): Promise<{
   agentShipId: string | null;
   hostedShipId: string | null;
@@ -920,10 +936,25 @@ async function resolveAgent(explicit?: string): Promise<{
   if (explicit) {
     return { agentShipId: api.preSig(explicit), hostedShipId: null };
   }
-  const [enabled, hostedShipId] = await Promise.all([
+  const [trustedBots, enabled, hostedShipId] = await Promise.all([
+    db.stewardBots.getValue(),
     db.hostingBotEnabled.getValue(),
     db.hostedUserNodeId.getValue(),
   ]);
+  // The ship trusts the owner's bot in %steward, so it names the bot without
+  // a Hosting session, whoever runs it. Hosting stays the source for desks
+  // without steward bots.
+  const currentUserId = api.getCurrentUserId();
+  const trustedBot = logic.ownBotFromTrusted(trustedBots, currentUserId);
+  if (trustedBot) {
+    // Only Hosting's own bot moon can be cordoned and joined through Hosting;
+    // a bot run elsewhere takes the invite like any other member.
+    const isHostingBot = trustedBot === api.getBotUserIdForUser(currentUserId);
+    return {
+      agentShipId: trustedBot,
+      hostedShipId: isHostingBot ? hostedShipId || null : null,
+    };
+  }
   if (!enabled || !hostedShipId) {
     return { agentShipId: null, hostedShipId: null };
   }
@@ -1116,6 +1147,7 @@ function agentHasAdmin(group: db.Group, agentShipId: string) {
 }
 
 export const agentGroupOnboardingTesting = {
+  resolveAgent,
   buildIntroRequest,
   addCordonThenJoin,
   ensureIntroRequest,

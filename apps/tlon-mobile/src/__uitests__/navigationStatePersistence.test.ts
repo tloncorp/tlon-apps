@@ -130,6 +130,25 @@ describe('sanitizeNavigationStateForPersistence', () => {
     expect(clean.index).toBe(1);
   });
 
+  it('drops an open workspace panel, landing on its channel', () => {
+    const state = {
+      index: 2,
+      routes: [
+        { name: 'MainTabs' },
+        { name: 'Channel', params: { channelId: 'chat/~zod/hello' } },
+        {
+          name: 'ProjectPanel',
+          params: { groupId: '~zod/g', channelId: 'chat/~zod/hello' },
+        },
+      ],
+    };
+    const clean = sanitizeNavigationStateForPersistence(state) as any;
+    expect(clean.routes.map((r: any) => r.name)).toEqual([
+      'MainTabs',
+      'Channel',
+    ]);
+  });
+
   it('keeps a media viewer that is not the top of the stack', () => {
     const state = {
       index: 2,

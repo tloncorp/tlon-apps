@@ -2,6 +2,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as api from '@tloncorp/api';
 import { convertContent, markdownToStory } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
+import * as store from '@tloncorp/shared/store';
 import {
   Button,
   ConfirmDialog,
@@ -81,8 +82,11 @@ export function BotPromptFileScreen(props: Props) {
   const headerColor = useSettingsListHeaderColor();
   const showToast = useToast();
   const currentUserId = useCurrentUserId();
+  const { botId: ownBotId } = store.useOwnBot(currentUserId);
   const botShip =
-    props.route.params.botShip ?? api.getBotUserIdForUser(currentUserId);
+    props.route.params.botShip ??
+    ownBotId ??
+    api.getBotUserIdForUser(currentUserId);
   useStewardPromptsFeed(botShip);
   const promptsQuery = useBotSystemPrompts(botShip);
   const deskSupportsPrompts = useDeskSupportsPrompts();

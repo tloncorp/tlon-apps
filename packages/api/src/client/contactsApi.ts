@@ -19,20 +19,13 @@ import { normalizeUrbitColor } from './utils';
 const logger = createDevLogger('contactsApi', false);
 
 export const getContacts = async () => {
-  // this is all peers and ship contacts we know about, with unmerged
-  // profile data
-  const directoryResponse = await scryRequest(
-    contacts.directory
-  )<ub.ContactsDirectoryScryResult1>({});
-
-  // this is all of your contacts, with unmerged profile data + user overrides
-  const contactsResponse = await scryRequest(
-    contacts.book
-  )<ub.ContactBookScryResult1>({});
-
-  const suggestionsResponse = await scryRequest(groupsUi.suggestedContacts)<
-    string[]
-  >({});
+  // The directory, contact overrides, and suggestions are independent reads.
+  const [directoryResponse, contactsResponse, suggestionsResponse] =
+    await Promise.all([
+      scryRequest(contacts.directory)<ub.ContactsDirectoryScryResult1>({}),
+      scryRequest(contacts.book)<ub.ContactBookScryResult1>({}),
+      scryRequest(groupsUi.suggestedContacts)<string[]>({}),
+    ]);
 
   return toContactsData({
     directoryResponse: directoryResponse,

@@ -62,7 +62,7 @@
         ['disabled' ['Hidden' 'https://hidden.example' ~ |]]
     ==
   =/  run  ~(. effects [*bowl:gall servers])
-  =/  out  (run-tool:run ['call' 'list_mcp_servers' '{}'] ~ ~[[%mcp 'visible'] [%mcp 'disabled']])
+  =/  out  (run-tool:run ['call' 'list_mcp_servers' '{}'] ~ ~[[%mcp 'visible'] [%mcp 'disabled']] |)
   ?>  ?=(%tool-completed -.out)
   %-  expect
   !>  ?&  =('list_mcp_servers' name.out)  (find-sub:ht 'visible' body.out)

@@ -1,7 +1,7 @@
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { Query, useQuery } from '@tanstack/react-query';
 import * as api from '@tloncorp/api';
-import * as db from '@tloncorp/shared/db';
+import * as store from '@tloncorp/shared/store';
 import { formatCount, formatMemorySize } from '@tloncorp/shared/utils';
 import { useCallback } from 'react';
 import { Platform } from 'react-native';
@@ -10,6 +10,7 @@ import {
   StorageInfo,
   useStorageInfoQuery,
 } from '../../ui/components/StorageQuotaIndicator';
+import { useCurrentUserId } from '../../hooks/useCurrentUser';
 import { RETRY_INTERVAL_MS } from './bot/constants';
 import { useBotSettingsIds } from './bot/useBotSettingsData';
 import { useHostingSession } from './bot/useHostingSession';
@@ -23,13 +24,13 @@ export function useSettingsUsageLabels() {
   const storageInfoQuery = useStorageInfoQuery();
 
   const { ship } = useBotSettingsIds();
-  const hostingBotEnabled = db.hostingBotEnabled.useValue();
+  const { hasHostedBot } = store.useOwnBot(useCurrentUserId());
   const hostingSession = useHostingSession();
   // Token usage comes from the hosting API, which web has no session for.
   const showsTokenUsage =
     Platform.OS !== 'web' &&
     isHostedUser &&
-    hostingBotEnabled &&
+    hasHostedBot &&
     hostingSession === 'valid' &&
     Boolean(ship);
   const isFocused = useIsFocused();
@@ -54,6 +55,9 @@ export function useSettingsUsageLabels() {
 
   return {
     storageLabel: isHostedUser ? getStorageLabel(storageInfoQuery) : undefined,
+    storageProgress: isHostedUser
+      ? getStorageProgress(storageInfoQuery)
+      : undefined,
     tokenUsageLabel: showsTokenUsage
       ? getTokenUsageLabel(tokenUsageQuery)
       : undefined,
@@ -78,6 +82,16 @@ export function getStorageLabel(query: {
     return 'None';
   }
   return `${formatStorageSize(query.data.usedBytes)} of ${formatStorageSize(query.data.totalBytes)}`;
+}
+
+export function getStorageProgress(query: {
+  data?: StorageInfo | null;
+  isError: boolean;
+}): number | undefined {
+  if (query.isError || !query.data || query.data.totalBytes === 0) {
+    return undefined;
+  }
+  return Math.min(1, Math.max(0, query.data.usedBytes / query.data.totalBytes));
 }
 
 // formatMemorySize picks the unit ("40mb"); this row writes it as "40 MB".
@@ -119,8 +133,8 @@ export function getTokenUsageLabel(query: {
       : formatCount(totals.totalTokens).text;
   }
   if (query.error) {
-    // 404: hosting predates the endpoint. 409: the bot doesn't run on
-    // OpenClaw, the only runtime that records usage.
+    // 404: hosting predates the endpoint. 409: the bot's runtime, or its
+    // release, records no usage.
     const status =
       query.error instanceof api.HostingError
         ? query.error.details.status

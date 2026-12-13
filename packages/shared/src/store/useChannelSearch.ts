@@ -14,6 +14,7 @@ export function useChannelSearch(channelId: string, query: string) {
   const {
     results,
     searchedThroughDate,
+    parentAuthorIds,
     isLoading: apiLoading,
     isError: apiError,
     hasNextPage,
@@ -35,6 +36,7 @@ export function useChannelSearch(channelId: string, query: string) {
 
   return {
     posts,
+    parentAuthorIds,
     searchedThroughDate,
     loading: apiLoading,
     errored: apiError,
@@ -83,8 +85,18 @@ export function useInfiniteChannelSearch(channelId: string, query: string) {
       : null;
   }, [data]);
 
+  const parentAuthorIds = useMemo(
+    () =>
+      Object.assign(
+        {},
+        ...(data?.pages ?? []).map((page) => page.parentAuthorIds)
+      ) as Record<string, string>,
+    [data]
+  );
+
   return {
     ...rest,
+    parentAuthorIds,
     results,
     searchedThroughDate,
   };

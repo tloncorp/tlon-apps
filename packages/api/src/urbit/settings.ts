@@ -83,6 +83,7 @@ export type GroupsSettings = {
   webAppSplashDismissed?: boolean;
   mobileAppPromoDismissed?: boolean;
   contextLensEnabled?: boolean;
+  tabBarPins?: string[];
 } & Record<string, unknown>;
 
 export type TalkSettings = {

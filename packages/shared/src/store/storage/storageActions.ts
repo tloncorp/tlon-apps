@@ -439,7 +439,7 @@ export const performUpload = async (
       ? new URL(fileKey, config.publicUrlBase).toString()
       : signedUrl.split('?')[0];
   } else {
-    console.log('invalid storage configuration', config, credentials);
+    console.log('invalid storage configuration', config);
     throw new Error('invalid storage configuration');
   }
 };

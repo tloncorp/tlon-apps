@@ -1,11 +1,10 @@
 import {
   appendToPostBlob,
   getChannelPosts,
-  getBotUserIdForUser,
   type PostBlobDataEntryA2UISelection,
   type PostBlobDataEntryAgentProvision,
 } from '@tloncorp/api';
-import { isDmChannelId } from '@tloncorp/api/client';
+import { getBotUserIdForUser, isDmChannelId } from '@tloncorp/api/client';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import { A2UI, convertContent, getRandomId } from '@tloncorp/shared/logic';
@@ -255,22 +254,32 @@ function InteractiveChatMessage({
     currentUserHostsPostGroup,
     knownAgent,
   } = useMessageAgent(post);
+  const { botId: ownBotId } = store.useOwnBot(currentUserId);
   const navigateToA2UITarget = useA2UINavigation();
   const showToast = useToast();
   const creditRequests = db.creditIncreaseRequested.useStorageItem();
   // Onboarding runs in the bot DM, which belongs to no group. With no
   // surrounding group to bind an agent action to, authorship is the binding:
   // only this user's own bot can drive their onboarding.
+  const postIsFromAgentOverride = Boolean(
+    AGENT_SHIP_OVERRIDE && post.authorId === AGENT_SHIP_OVERRIDE
+  );
   const postIsFromOwnBot =
-    post.authorId === getBotUserIdForUser(currentUserId) ||
-    Boolean(AGENT_SHIP_OVERRIDE && post.authorId === AGENT_SHIP_OVERRIDE);
+    (ownBotId !== null && post.authorId === ownBotId) ||
+    postIsFromAgentOverride;
+  const postIsFromHostedGroupAgent = Boolean(
+    resolvedPostGroupId &&
+    currentUserHostsPostGroup &&
+    knownAgent === post.authorId
+  );
   const canUseAgentProviderControls =
-    postIsFromOwnBot ||
-    Boolean(
-      resolvedPostGroupId &&
-      currentUserHostsPostGroup &&
-      knownAgent === post.authorId
-    );
+    postIsFromOwnBot || postIsFromHostedGroupAgent;
+  // MCP connections are Hosting's integration for the user, whichever bot asks,
+  // so a bot run elsewhere can't show or manage them.
+  const canUseHostedBotControls =
+    post.authorId === getBotUserIdForUser(currentUserId) ||
+    postIsFromAgentOverride ||
+    postIsFromHostedGroupAgent;
   const allowBrowserHandoff = canUseBrowserHandoff({
     authorId: post.authorId,
     channelId: post.channelId,
@@ -516,7 +525,7 @@ function InteractiveChatMessage({
       }
       if (action.event.name === A2UI.action.navigate) {
         await navigateToA2UITarget(action.event.context.target, {
-          allowBotMcpSettings: canUseAgentProviderControls,
+          allowBotMcpSettings: canUseHostedBotControls,
           allowBrowserCredentialHandoff: allowBrowserHandoff,
           allowBrowserSession: allowBrowserHandoff,
           browserWalletBot: allowBrowserHandoff ? post.authorId : undefined,
@@ -555,7 +564,7 @@ function InteractiveChatMessage({
       await sendA2UIMessage(text, selection);
     },
     [
-      canUseAgentProviderControls,
+      canUseHostedBotControls,
       allowBrowserHandoff,
       configureAgentProviders,
       navigateToA2UITarget,
@@ -582,7 +591,7 @@ function InteractiveChatMessage({
         ) {
           return allowBrowserHandoff;
         }
-        return canUseAgentProviderControls;
+        return canUseHostedBotControls;
       }
 
       if (action.event.name === A2UI.action.sendMessage) {
@@ -630,6 +639,7 @@ function InteractiveChatMessage({
     [
       a2uiActionCompletion,
       canUseAgentProviderControls,
+      canUseHostedBotControls,
       allowBrowserHandoff,
       draftInputContext,
       group,
@@ -660,9 +670,9 @@ function InteractiveChatMessage({
       postContent.some(
         (block) =>
           block.type === 'a2ui' &&
-          isA2UIBlockRenderable(block, canUseAgentProviderControls)
+          isA2UIBlockRenderable(block, canUseHostedBotControls)
       ),
-    [canUseAgentProviderControls, postContent]
+    [canUseHostedBotControls, postContent]
   );
   // One live query per channel (deduped across messages); the posts-table
   // dependency re-runs it when the viewer's reply lands, including the
@@ -747,9 +757,8 @@ function InteractiveChatMessage({
     (block) => block.type === 'browser-card'
   );
   const hasRenderableStoryFallback = useMemo(
-    () =>
-      hasRenderableA2UIStoryFallback(postContent, canUseAgentProviderControls),
-    [canUseAgentProviderControls, postContent]
+    () => hasRenderableA2UIStoryFallback(postContent, canUseHostedBotControls),
+    [canUseHostedBotControls, postContent]
   );
   const content = useMemo(() => {
     if (hasBrowserCard) return blobContent;
@@ -805,7 +814,7 @@ function InteractiveChatMessage({
         areA2UISelectionsPending:
           a2uiSelections.isPending || agentProtocolReceipts.isPending,
         a2uiSourcePostId: post.id,
-        canUseAgentProviderControls,
+        canUseAgentProviderControls: canUseHostedBotControls,
         getConsumedA2UISelection: canRenderA2UI
           ? getConsumedA2UISelection
           : undefined,

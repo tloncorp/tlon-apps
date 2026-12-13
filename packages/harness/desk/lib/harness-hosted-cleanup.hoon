@@ -3,8 +3,8 @@
 /-  *harness-store, renew=harness-oauth, hosted=harness-hosted
 |%
 ++  clear
-  |=  saved=state-0
-  ^-  state-0
+  |=  saved=current-state
+  ^-  current-state
   =/  openai=state:renew  *state:renew
   =.  serial.openai  +(serial.openai-auth.saved)
   =/  xai=state:renew  *state:renew

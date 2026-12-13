@@ -1,5 +1,4 @@
 import { StackActions, useFocusEffect } from '@react-navigation/native';
-import * as api from '@tloncorp/api';
 import type { StewardAutomationTask } from '@tloncorp/api/urbit';
 import * as store from '@tloncorp/shared/store';
 import { useCallback, useMemo } from 'react';
@@ -47,12 +46,12 @@ export function useScheduledTasksEntry({
   // then go on a node too old for them.
   const deskSupportsTasks = store.useDeskSupportsAutomations() === true;
   const currentUserId = useCurrentUserId();
-  const botShip = api.getBotUserIdForUser(currentUserId);
+  const botShip = store.useOwnBot(currentUserId).botId ?? '';
   const on =
     deskSupportsTasks &&
     enabled &&
     Boolean(botShip) &&
-    (forShip === undefined || api.isBotUserIdForUser(forShip, currentUserId));
+    (forShip === undefined || forShip === botShip);
   const query = useStewardAutomationTasks(on);
   const { refetch } = query;
   // The screens these entries sit on stay mounted, so each asks the node

@@ -1,6 +1,6 @@
 /-  h=harness
 /+  *test, hp=harness-provider, a=harness-anthropic, w=harness-provider-wire, auth=harness-auth,
-    store=harness-store
+    store=harness-store, hl=harness
 |%
 ++  native  'https://api.anthropic.com/v1/messages'
 ++  router  'https://openrouter.ai/api/v1/chat/completions'
@@ -133,6 +133,22 @@
       (expect-eq !>(~) !>((get:w i.p.tools 'function')))
       (expect !>(?=(^ (get:w body 'system'))))
   ==
+++  test-native-turn-shows-the-answered-message-images-after-its-text
+  =/  hotdog  'https://storage.example.com/hotdog.png'
+  =/  v=view:h  *view:h
+  =.  config.v  cfg
+  =.  items.v  ~[[%user (rap 3 '[Image: ' hotdog ']' ~)]]
+  =/  messages
+    (need (get:w (payload-with-capture:hp v %turn ~ ~ ~ `'Recent posts') 'messages'))
+  =/  expected
+    %-  need
+    %-  de:json:html
+    %+  rap  3
+    :~  '[{"role":"user","content":[{"type":"text","text":"Recent posts"},'
+        '{"type":"text","text":"[Image: '  hotdog  ']"},'
+        '{"type":"image","source":{"type":"url","url":"'  hotdog  '"}}]}]'
+    ==
+  (expect-eq !>(expected) !>(messages))
 ++  test-continuations-do-not-cross-routes-models-or-compaction
   ^-  tang
   =/  cfg=config:h  cfg
@@ -210,4 +226,62 @@
       (expect-eq !>(old(url native)) !>(migrated))
       (expect-eq !>(migrated) !>((migrate-config:store migrated)))
   ==
+::  How each encoding decodes an answer that is empty, blank, only reasoning
+::  or cut off at its output limit, as a turn's last step may give: a failure,
+::  or the stop reason and text recorded.
+::
+++  test-odd-answers-decode-as-each-encoding-does
+  =/  responses  'https://api.openai.com/v1/responses'
+  =/  chat  'https://example.test/v1/chat/completions'
+  =/  done  'data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}\0a\0a'
+  =/  start  'data: {"type":"message_start","message":{"type":"message","role":"assistant","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}\0a\0a'
+  =/  stop
+    |=  reason=@t
+    (rap 3 'data: {"type":"message_delta","delta":{"stop_reason":"' reason '"},"usage":{"output_tokens":1}}\0a\0adata: {"type":"message_stop"}\0a\0a' ~)
+  =/  text
+    |=  body=@t
+    %+  rap  3
+    :~  'data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\0a\0a'
+        'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"'  body  '"}}\0a\0a'
+        'data: {"type":"content_block_stop","index":0}\0a\0a'
+    ==
+  =/  said
+    |=  [url=@t body=@t]
+    ^-  (each [stop-reason:h @t] @t)
+    =/  parsed  (digest:hp url body)
+    ?:  ?=(%| -.parsed)  parsed
+    ?>  ?=(%assistant -.it.p.parsed)
+    [%& stop.p.parsed body.it.p.parsed]
+  =/  cases=(list [url=@t body=@t expected=(each [stop-reason:h @t] @t)])
+    :~  [chat 'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\0a\0adata: [DONE]\0a\0a' [%| empty-answer:hl]]
+        [chat 'data: {"choices":[{"delta":{"content":"  "},"finish_reason":"stop"}]}\0a\0adata: [DONE]\0a\0a' [%& %stop '  ']]
+        [chat 'data: {"choices":[{"delta":{"reasoning":"Thinking."}}]}\0a\0adata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\0a\0adata: [DONE]\0a\0a' [%| empty-answer:hl]]
+        [chat 'data: {"choices":[{"delta":{"content":"Partial"},"finish_reason":"length"}]}\0a\0adata: [DONE]\0a\0a' [%& %length 'Partial']]
+        [native (rap 3 start (stop 'end_turn') ~) [%| empty-answer:hl]]
+        [native (rap 3 start (text '  ') (stop 'end_turn') ~) [%& %stop '  ']]
+        :+  native
+          %+  rap  3
+          :~  start
+              'data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}\0a\0a'
+              'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Plan"}}\0a\0a'
+              'data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"SIGNED"}}\0a\0a'
+              'data: {"type":"content_block_stop","index":0}\0a\0a'
+              (stop 'end_turn')
+          ==
+        [%| empty-answer:hl]
+        [native (rap 3 start (text 'Partial') (stop 'max_tokens') ~) [%& %length 'Partial']]
+        [responses done [%& %stop '']]
+        :+  responses
+          (rap 3 'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"  "}]}}\0a\0a' done ~)
+        [%& %stop '  ']
+        :+  responses
+          (rap 3 'data: {"type":"response.output_item.done","item":{"type":"reasoning","id":"rs","summary":[],"encrypted_content":"OPAQUE"}}\0a\0a' done ~)
+        [%& %stop '']
+        :+  responses
+          (rap 3 'data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Partial"}]}}\0a\0adata: {"type":"response.incomplete","response":{}}\0a\0a' ~)
+        [%& %length 'Partial']
+    ==
+  %+  expect-eq
+    !>((turn cases |=([url=@t body=@t expected=(each [stop-reason:h @t] @t)] expected)))
+  !>((turn cases |=([url=@t body=@t *] (said url body))))
 --

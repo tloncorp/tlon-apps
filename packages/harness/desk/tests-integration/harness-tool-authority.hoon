@@ -6,7 +6,7 @@
 ::  Every scry is refused.
 ::
 ++  setup
-  |=  saved=state-0
+  |=  saved=current-state
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now ~2026.10.1)))
@@ -28,8 +28,8 @@
   (do-agent /local-mcp/source/(scot %ud generation)/call [~zod %mcp-proxy] [%kick ~])
 ::
 ++  fixture
-  ^-  state-0
-  =/  saved  *state-0
+  ^-  current-state
+  =/  saved  *current-state
   =/  config  builtin-config:policy
   =.  config  config(tools ~[[%mcp 'fixture']])
   =/  server=mcp-server:h  ['Fixture' 'urbit://~zod/mcp-proxy' ~ &]
@@ -42,7 +42,7 @@
         ==
         [%llm-requested 1 %turn]
         [%input-admitted [%user 'Read the result']]
-        [%config-replaced config]
+        [%config-replaced (pin:hl config)]
     ==
   %*  .  saved
     defaults  config
@@ -62,8 +62,8 @@
   ;<  old=vase  bind:m  get-save
   ;<  caz=(list card)  bind:m  (do-kick 1)
   ;<  new=vase  bind:m  get-save
-  =/  before  !<(state-0 old)
-  =/  after  !<(state-0 new)
+  =/  before  !<(current-state old)
+  =/  after  !<(current-state new)
   ;<  ~  bind:m  (ex-equal !>(sessions.after) !>(sessions.before))
   ;<  ~  bind:m  (ex-equal !>(local-mcp.after) !>(local-mcp.before))
   (ex-cards caz ~)
@@ -91,7 +91,7 @@
   ;<  ~  bind:m  (subscribed 2 'call')
   ;<  *  bind:m  (do-kick 2)
   ;<  completed=vase  bind:m  get-save
-  =/  saved  !<(state-0 completed)
+  =/  saved  !<(current-state completed)
   =/  view  (play:hl log:(~(got by sessions.saved) 'source'))
   =/  receipt  (rear items.view)
   ?>  ?=(%tool -.receipt)
@@ -100,7 +100,7 @@
   ;<  ~  bind:m  (subscribed 2 'call')
   ;<  caz=(list card)  bind:m  (do-kick 2)
   ;<  repeated=vase  bind:m  get-save
-  =/  after-repeat  !<(state-0 repeated)
+  =/  after-repeat  !<(current-state repeated)
   ;<  ~  bind:m
     %+  ex-equal
       !>(body.receipt)

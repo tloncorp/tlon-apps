@@ -21,6 +21,10 @@
  * only. Titles and activity counts go in `prependContext`, which rides on
  * the active prompt only and is not written to the transcript.
  *
+ * A workspace still carrying a placeholder title (the app's blank "New
+ * Workspace", hosting's home group) also gets a system note asking the agent
+ * to name it once its purpose is clear; the note drops once it is renamed.
+ *
  * Group structure is seeded from the groups-ui init snapshot and kept
  * current by `/groups/ui` facts. Activity is recorded from the channel
  * firehose for every message other ships post, whether or not the bot
@@ -35,29 +39,33 @@
  */
 import type { AgentHookContext } from './agent-hook-types.js';
 import {
+  type GroupsUiRoleFact,
   extractMetaTitle,
   isRecord,
   stringList,
 } from './monitor/group-channels.js';
 import { sharedSlot } from './shared-state.js';
 import { nestFromSessionKey } from './workspace-instructions.js';
+import {
+  type WorkspaceChannel,
+  type WorkspaceGroup,
+  isGroupAdminShip,
+  parseGroupSections,
+  renderWorkspaceRules,
+  resolveMainChat,
+  resolveWorkspaceForRules,
+} from './workspace-layout.js';
 
 type PluginHookBeforePromptBuildResult = {
   prependContext?: string;
   appendSystemContext?: string;
 };
 
-export type GroupContextChannel = {
-  nest: string;
-  title?: string;
-  /** Reader role ids; empty means every member may read. */
-  readers: string[];
-};
+export type GroupContextChannel = WorkspaceChannel;
 
-export type GroupContextGroup = {
-  title?: string;
-  /** In snapshot order. */
-  channels: GroupContextChannel[];
+export type GroupContextGroup = WorkspaceGroup & {
+  /** Bot's roles and group's admin roles, kept current for live admin checks. */
+  roles?: { botSects: string[]; bloc: string[] };
 };
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -67,6 +75,29 @@ const MAX_ACTIVE_ROWS = 24;
 const MAX_QUIET_LISTED = 40;
 
 type ChannelActivity = Array<{ timestamp: number; sender: string }>;
+
+// Titles the app and hosting give a workspace nobody has named yet. Mirrors
+// isProvisionedAgentGroupTitle in packages/shared, which this package cannot
+// import (it builds against published npm packages, and shared is not one).
+// The nickname form of "<owner>'s Group" is not matched: the nickname is
+// not known here.
+const PLACEHOLDER_GROUP_TITLES = new Set([
+  'My agent workspace',
+  'My agent group',
+  'Group',
+  'Home',
+  'Home Group',
+]);
+const SHIP_GROUP_TITLE = /^~?[a-z]{3,6}(-[a-z]{6})*['\u2019]s Group$/;
+
+export function isPlaceholderGroupTitle(title: string | undefined): boolean {
+  const trimmed = title?.trim() ?? '';
+  return (
+    !trimmed ||
+    PLACEHOLDER_GROUP_TITLES.has(trimmed) ||
+    SHIP_GROUP_TITLE.test(trimmed)
+  );
+}
 
 export type GroupContextRuntime = {
   handleBeforePromptBuild(
@@ -86,6 +117,12 @@ export type GroupContextRuntime = {
   ): void;
   /** Apply one `/groups/ui` fact. */
   handleGroupsUiEvent(event: unknown): void;
+  /** Apply one `/groups/ui` role fact to keep admin status current. */
+  handleGroupsUiRoleFact(fact: GroupsUiRoleFact): void;
+  /** Apply one `/v3/groups` fact; a `blob` response updates layout/pins. */
+  handleGroupsBlobEvent(event: unknown): void;
+  /** Whether `nest` is the resolved main chat of its workspace. */
+  isMainChat(nest: string): boolean;
   /** Record a message seen in a channel; ignored outside known groups. */
   recordMessage(params: {
     nest: string;
@@ -101,10 +138,15 @@ function oneLine(text: string, max: number): string {
 
 function parseChannel(nest: string, channel: unknown): GroupContextChannel {
   const title = extractMetaTitle(channel);
+  const added =
+    isRecord(channel) && typeof channel.added === 'number'
+      ? channel.added
+      : undefined;
   return {
     nest,
     ...(title ? { title } : {}),
     readers: stringList(isRecord(channel) ? channel.readers : []),
+    ...(added !== undefined ? { added } : {}),
   };
 }
 
@@ -117,9 +159,10 @@ export function parseGroupChannels(channels: unknown): GroupContextChannel[] {
 }
 
 export function createGroupContextRuntime(
-  deps: { now?: () => number } = {}
+  deps: { now?: () => number; botShip?: string } = {}
 ): GroupContextRuntime {
   const now = deps.now ?? Date.now;
+  const botShip = deps.botShip;
   const startedAt = now();
   const groups = new Map<string, GroupContextGroup>();
   const activity = new Map<string, ChannelActivity>();
@@ -227,7 +270,11 @@ export function createGroupContextRuntime(
       '',
       'To learn what was said in another channel, read it with the tlon tool rather than guessing.'
     );
-    return lines.join('\n');
+    const digest = lines.join('\n');
+    const resolved = resolveWorkspaceForRules(flag, group);
+    if (!resolved) return digest;
+    const rules = renderWorkspaceRules(resolved);
+    return rules ? `${rules}\n\n${digest}` : digest;
   };
 
   return {
@@ -235,12 +282,18 @@ export function createGroupContextRuntime(
       const nest = nestFromSessionKey(ctx.sessionKey);
       const located = nest ? locate(nest) : null;
       if (!located) return undefined;
-      const { flag, channel } = located;
+      const { flag, group, channel } = located;
+      const lines = [
+        `This conversation is the channel ${channel.nest} in the Tlon workspace (group) ${flag}.`,
+        `"This workspace", "this group" and "here" mean ${flag} unless the user names another one.`,
+      ];
+      if (isPlaceholderGroupTitle(group.title) && group.botIsAdmin !== false) {
+        lines.push(
+          `Nobody has named ${flag} yet; its title is a placeholder. Once the user's purpose here is clear, rename it to a short, specific title with \`groups update ${flag} --title "..."\` and say so in one line. Never rename a workspace a person has named.`
+        );
+      }
       return {
-        appendSystemContext: [
-          `This conversation is the channel ${channel.nest} in the Tlon workspace (group) ${flag}.`,
-          `"This workspace", "this group" and "here" mean ${flag} unless the user names another one.`,
-        ].join('\n'),
+        appendSystemContext: lines.join('\n'),
         prependContext: render(located),
       };
     },
@@ -253,9 +306,49 @@ export function createGroupContextRuntime(
       for (const [flag, group] of snapshot) {
         if ((groupFactSeq.get(flag) ?? 0) > since) continue;
         groupFactSeq.set(flag, since);
+        const existing = groups.get(flag);
+        const existingBlob = existing?.blob;
         groups.set(flag, {
-          ...(group.title ? { title: group.title } : {}),
+          ...group,
+          ...(group.blob === undefined && existingBlob !== undefined
+            ? { blob: existingBlob }
+            : {}),
+          ...(group.botIsAdmin === undefined &&
+          existing?.botIsAdmin !== undefined
+            ? { botIsAdmin: existing.botIsAdmin }
+            : {}),
+          ...(group.botJoined === undefined && existing?.botJoined !== undefined
+            ? { botJoined: existing.botJoined }
+            : {}),
           channels: group.channels.map((channel) => ({ ...channel })),
+          ...(group.sectionOrder
+            ? { sectionOrder: [...group.sectionOrder] }
+            : {}),
+          ...(group.sections
+            ? {
+                sections: Object.fromEntries(
+                  Object.entries(group.sections).map(([k, v]) => [
+                    k,
+                    { order: [...v.order] },
+                  ])
+                ),
+              }
+            : {}),
+          ...(group.roles
+            ? {
+                roles: {
+                  botSects: [...group.roles.botSects],
+                  bloc: [...group.roles.bloc],
+                },
+              }
+            : existing?.roles
+              ? {
+                  roles: {
+                    botSects: [...existing.roles.botSects],
+                    bloc: [...existing.roles.bloc],
+                  },
+                }
+              : {}),
         });
       }
     },
@@ -270,9 +363,28 @@ export function createGroupContextRuntime(
 
       if (isRecord(diff.create)) {
         const title = extractMetaTitle(diff.create);
+        const fleet = isRecord(diff.create.fleet) ? diff.create.fleet : {};
+        const vessel = botShip ? fleet[botShip] : undefined;
+        const botSects = stringList(isRecord(vessel) ? vessel.sects : []);
+        const bloc = stringList(diff.create.bloc);
+        const botIsAdmin = botShip
+          ? isGroupAdminShip({
+              botShip,
+              flag,
+              botRoles: botSects,
+              adminRoles: bloc,
+            })
+          : undefined;
+        const parsedSections = parseGroupSections(diff.create);
         groups.set(flag, {
           ...(title ? { title } : {}),
+          ...(typeof diff.create.blob === 'string'
+            ? { blob: diff.create.blob }
+            : {}),
+          ...parsedSections,
           channels: parseGroupChannels(diff.create.channels),
+          ...(botIsAdmin !== undefined ? { botIsAdmin } : {}),
+          roles: { botSects, bloc },
         });
         return;
       }
@@ -323,6 +435,61 @@ export function createGroupContextRuntime(
       }
     },
 
+    handleGroupsUiRoleFact(fact) {
+      const group = groups.get(fact.flag);
+      if (!group) return;
+      if (fact.kind === 'bot-left') {
+        group.botJoined = false;
+        group.botIsAdmin = false;
+        return;
+      }
+      if (!group.roles) return;
+      const without = (list: string[], gone: string[]) =>
+        list.filter((sect) => !gone.includes(sect));
+      const withAll = (list: string[], added: string[]) => [
+        ...new Set([...list, ...added]),
+      ];
+      switch (fact.kind) {
+        case 'bot-sects-add':
+          group.roles.botSects = withAll(group.roles.botSects, fact.sects);
+          break;
+        case 'bot-sects-del':
+          group.roles.botSects = without(group.roles.botSects, fact.sects);
+          break;
+        case 'bloc-add':
+          group.roles.bloc = withAll(group.roles.bloc, fact.sects);
+          break;
+        case 'bloc-del':
+          group.roles.bloc = without(group.roles.bloc, fact.sects);
+          break;
+      }
+      if (botShip) {
+        group.botIsAdmin = isGroupAdminShip({
+          botShip,
+          flag: fact.flag,
+          botRoles: group.roles.botSects,
+          adminRoles: group.roles.bloc,
+        });
+      }
+    },
+
+    handleGroupsBlobEvent(event) {
+      if (!isRecord(event) || typeof event.flag !== 'string') return;
+      const rGroup = event['r-group'];
+      if (!isRecord(rGroup) || !('blob' in rGroup)) return;
+      const group = groups.get(event.flag);
+      if (!group) return;
+      group.blob = typeof rGroup.blob === 'string' ? rGroup.blob : null;
+    },
+
+    isMainChat(nest) {
+      for (const group of groups.values()) {
+        if (!group.channels.some((c) => c.nest === nest)) continue;
+        return resolveMainChat(group) === nest;
+      }
+      return false;
+    },
+
     recordMessage(params) {
       // Only channels of a known group render, so only they are kept.
       const nest = locate(params.nest)?.channel.nest;
@@ -368,6 +535,10 @@ export function handleGroupContextBeforePromptBuild(
   ctx: AgentHookContext
 ): PluginHookBeforePromptBuildResult | undefined {
   return runtimeSlot.get()?.handleBeforePromptBuild(ctx);
+}
+
+export function isKnownWorkspaceMainChat(nest: string): boolean {
+  return runtimeSlot.get()?.isMainChat(nest) ?? false;
 }
 
 export const _testing = {

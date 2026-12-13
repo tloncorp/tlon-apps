@@ -123,6 +123,27 @@ test('queued tools use the refreshed catalog and revoked tools never reach Harne
   assert.equal(JSON.parse(await readFile(f.state)).receipts.filter(receipt => receipt.calls.length).length, 1)
 })
 
+// Harness's request at a turn's step limit, on a connected route: the saved
+// history and the tool result, with tool_choice none and no note. The relayed
+// tools close, the turn ends in text, and the next message extends that history.
+// A note after the result would not be accepted.
+test('a step-limit continuation closes relayed tools and keeps the saved history', async t => {
+  const f = await fixture(t, { harnessTools: ['*'] })
+  const input = [user('relay-twice')]
+  const message = (await (await f.post(relayBody(input))).json()).choices[0].message
+  const history = [...input, message, toolResult(message)]
+  const note = user('You have reached the step limit for this turn and cannot call more tools.')
+  assert.equal((await f.post(relayBody([...history, note], { tool_choice: 'none' }))).status, 409)
+  const final = await (await f.post(relayBody(history, { tool_choice: 'none' }))).json()
+  assert.equal(final.choices[0].finish_reason, 'stop')
+  assert.match(final.choices[0].message.content, /isError/)
+  assert.match(final.choices[0].message.content, /not available|unavailable/)
+  const saved = JSON.parse(await readFile(f.state)).history
+  assert.deepEqual(saved.slice(0, -1), history)
+  const next = await (await f.post(relayBody([...saved, user('thanks')]))).json()
+  assert.equal(next.choices[0].message.content, 'Reply: thanks 🤖')
+})
+
 for (const action of ['cancel', 'timeout', 'restart']) {
   test(`parked tool ${action} fences the conversation without replay`, async t => {
     const f = await fixture(t, { harnessTools: ['current_time'], ...(action === 'timeout' ? { toolTimeoutMs: 150 } : {}) })

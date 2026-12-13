@@ -1,10 +1,12 @@
 import {
   CommonActions,
   NavigationProp,
+  type ParamListBase,
   StackActions,
   useNavigation as useReactNavigation,
 } from '@react-navigation/native';
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
+import { getCurrentUserId } from '@tloncorp/api/client';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
@@ -17,14 +19,21 @@ import { openExternalBotSettings } from '../utils/botSettings';
 
 import {
   TOP_LEVEL_DRAWER_ROUTES,
+  focusedTabPin,
+  isPinnedTabHost,
   getActiveTopLevelDrawerRouteName,
   getActivityBackTargetName,
+  getDesktopBotChannelRoute,
   getDesktopChannelRoute,
   getDesktopGroupEntryRoute,
   getDesktopGroupInviteRoute,
   getDesktopPostRoute,
+  getDesktopWorkspaceActivityRoute,
   isActivityBackTarget,
+  isWorkspaceActivityBackTarget,
   screenNameFromChannelId,
+  tabShowsWorkspace,
+  withFocusedTabParams,
 } from './routeHelpers';
 import { getTopLevelTabRoute } from './topLevelTabs';
 import {
@@ -49,11 +58,13 @@ export { getTopLevelTabRoute } from './topLevelTabs';
 
 const logger = createDevLogger('nav-utils', false);
 
-export const mediaViewerScreenOptions: NativeStackNavigationOptions = {
+export const transparentOverlayScreenOptions: NativeStackNavigationOptions = {
   animation: 'none',
   presentation: 'transparentModal',
   contentStyle: { backgroundColor: 'transparent' },
 };
+
+export const mediaViewerScreenOptions = transparentOverlayScreenOptions;
 
 export const useNavigation = () => {
   return useReactNavigation<NavigationProp<CombinedParamList>>();
@@ -89,12 +100,26 @@ export function useTypedReset() {
   return createTypedReset(navigation);
 }
 
+/** The routes of the outermost navigator above .navigation. */
+function getRootRoutes(navigation: NavigationProp<ParamListBase> | undefined) {
+  let current = navigation;
+  while (current?.getParent()) {
+    current = current.getParent();
+  }
+  return (current?.getState().routes ?? []) as ReadonlyArray<{
+    name: string;
+    key?: string;
+    state?: { index?: number; routes?: ReadonlyArray<{ name: string }> };
+  }>;
+}
+
 function useResetToChannel() {
   const navigation = useNavigation();
   const navigationRef = logic.useMutableRef(navigation);
   const reset = useTypedReset();
   const usesRootStack = useUsesRootStack();
   const { lastOpenTab } = useGlobalSearch();
+  const resolveOwnBot = store.useOwnBotResolver();
 
   return useCallback(
     function resetToChannel(
@@ -111,25 +136,83 @@ function useResetToChannel() {
 
       if (usesRootStack) {
         const { backToGroupIndex, ...channelOptions } = options ?? {};
-        reset([
-          getTopLevelTabRoute('ChatList'),
-          ...(backToGroupIndex && channelOptions.groupId
-            ? [
-                {
-                  name: 'GroupChannels' as const,
-                  params: { groupId: channelOptions.groupId },
-                },
-              ]
-            : []),
-          {
-            name: screenName,
-            params: {
-              channelId,
-              ...channelOptions,
-            },
+        const { groupId } = channelOptions;
+        const channelRoute = {
+          name: screenName as typeof screenName,
+          params: {
+            channelId,
+            ...channelOptions,
           },
-        ]);
+        };
+        if (!groupId) {
+          reset([getTopLevelTabRoute('ChatList'), channelRoute]);
+          return;
+        }
+        // With no main chat there is no index to come back to: the channel
+        // list now sends a workspace with channels on to one of them, so it
+        // can't sit underneath.
+        const resetOverIndex = (mainChatId: string | undefined) =>
+          reset([
+            getTopLevelTabRoute('ChatList'),
+            ...(mainChatId && mainChatId !== channelId
+              ? [
+                  {
+                    name: 'Channel' as const,
+                    params: { channelId: mainChatId, groupId },
+                  },
+                ]
+              : []),
+            channelRoute,
+          ]);
+        // A workspace's index is its main chat. When a pinned tab already
+        // shows it, the channel goes over the tabs as they are, whether or
+        // not the caller asked to come back to the index.
+        void Promise.all([
+          store.fetchGroup(groupId).catch(() => null),
+          db.getSettings().catch(() => null),
+        ]).then(([group, settings]) => {
+          const mainChatId = logic.getProjectMainChat(group)?.id;
+          const routes = getRootRoutes(navigationRef.current);
+          const tabs = routes.find((route) => route.name === 'MainTabs');
+          const pins = Array.isArray(settings?.tabBarPins)
+            ? settings.tabBarPins
+            : [];
+          if (
+            tabs &&
+            tabShowsWorkspace(focusedTabPin(routes, pins), groupId, mainChatId)
+          ) {
+            reset(
+              channelId === mainChatId
+                ? [
+                    withFocusedTabParams(tabs, {
+                      selectedPostId: channelOptions.selectedPostId,
+                      startDraft: channelOptions.startDraft,
+                    }) as ResetRouteConfig<CombinedParamList>,
+                  ]
+                : [tabs as ResetRouteConfig<CombinedParamList>, channelRoute]
+            );
+            return;
+          }
+          if (backToGroupIndex) {
+            resetOverIndex(mainChatId);
+          } else {
+            reset([getTopLevelTabRoute('ChatList'), channelRoute]);
+          }
+        });
       } else {
+        if (
+          getActiveTopLevelDrawerRouteName(navigationRef.current) ===
+            'BotChat' &&
+          channelId === resolveOwnBot(getCurrentUserId())
+        ) {
+          reset([
+            getDesktopBotChannelRoute(
+              channelId,
+              options?.selectedPostId ?? undefined
+            ),
+          ]);
+          return;
+        }
         const tab = getTab(navigationRef.current, lastOpenTab);
         logger.log('resetToChannel', { tab, channelId, options });
         const channelRoute = getDesktopChannelRoute(
@@ -141,7 +224,7 @@ function useResetToChannel() {
         reset([channelRoute]);
       }
     },
-    [usesRootStack, lastOpenTab, navigationRef, reset]
+    [usesRootStack, lastOpenTab, resolveOwnBot, navigationRef, reset]
   );
 }
 
@@ -237,10 +320,33 @@ function useResetToGroupInvite() {
   };
 }
 
+/**
+ * Opens a workspace's Activity screen: on the root stack directly, and on wide
+ * web over the workspace's main chat.
+ */
+export function useNavigateToWorkspaceActivity() {
+  const usesRootStack = useUsesRootStack();
+  const navigation = useNavigation();
+
+  return useCallback(
+    (groupId: string, mainChatId: string) => {
+      if (usesRootStack) {
+        navigation.navigate('WorkspaceActivity', { groupId });
+        return;
+      }
+      navigation.navigate(
+        getDesktopWorkspaceActivityRoute(groupId, mainChatId)
+      );
+    },
+    [navigation, usesRootStack]
+  );
+}
+
 function useNavigateToChannel() {
   const usesRootStack = useUsesRootStack();
   const navigation = useNavigation();
   const { lastOpenTab } = useGlobalSearch();
+  const resolveOwnBot = store.useOwnBotResolver();
 
   return useCallback(
     (channel: db.Channel, selectedPostId?: string) => {
@@ -256,6 +362,15 @@ function useNavigateToChannel() {
           { pop: true }
         );
       } else {
+        if (
+          getActiveTopLevelDrawerRouteName(navigation) === 'BotChat' &&
+          channel.id === resolveOwnBot(getCurrentUserId())
+        ) {
+          navigation.navigate(
+            getDesktopBotChannelRoute(channel.id, selectedPostId)
+          );
+          return;
+        }
         const tab = getTab(navigation, lastOpenTab);
         const channelRoute = getDesktopChannelRoute(
           tab,
@@ -273,7 +388,7 @@ function useNavigateToChannel() {
         navigation.navigate(channelRoute);
       }
     },
-    [usesRootStack, navigation, lastOpenTab]
+    [usesRootStack, navigation, lastOpenTab, resolveOwnBot]
   );
 }
 
@@ -281,9 +396,13 @@ export function useNavigateToPost() {
   const usesRootStack = useUsesRootStack();
   const navigation = useNavigation();
   const { lastOpenTab } = useGlobalSearch();
+  const resolveOwnBot = store.useOwnBotResolver();
 
   return useCallback(
-    (post: db.Post, options?: { selectedPostId?: string | null }) => {
+    (
+      post: Pick<db.Post, 'id' | 'authorId' | 'channelId' | 'groupId'>,
+      options?: { selectedPostId?: string | null }
+    ) => {
       const postParams = {
         postId: post.id,
         authorId: post.authorId,
@@ -295,10 +414,16 @@ export function useNavigateToPost() {
       // Evaluate at press time (not hook-render time) against the live parent
       // navigator chain. The desktop Activity drawer is nested, so inspecting
       // only the locally-scoped state misses the top-level `Activity` route.
-      const currentScreenIsActivity =
-        getActiveTopLevelDrawerRouteName(navigation) === 'Activity';
+      const activeTopLevel = getActiveTopLevelDrawerRouteName(navigation);
+      const currentScreenIsActivity = activeTopLevel === 'Activity';
+      const foreignPostFromBotChat =
+        activeTopLevel === 'BotChat' &&
+        post.channelId !== resolveOwnBot(getCurrentUserId());
 
-      if (!usesRootStack && currentScreenIsActivity) {
+      if (
+        !usesRootStack &&
+        (currentScreenIsActivity || foreignPostFromBotChat)
+      ) {
         const tab = getTab(navigation, lastOpenTab);
         logger.log('navigateToPost', tab, postParams);
 
@@ -308,7 +433,7 @@ export function useNavigateToPost() {
 
       navigation.navigate('Post', postParams, { pop: true });
     },
-    [usesRootStack, navigation, lastOpenTab]
+    [usesRootStack, navigation, lastOpenTab, resolveOwnBot]
   );
 }
 
@@ -328,6 +453,11 @@ export function useNavigateBackFromPost() {
       const previousRouteParams = previousRoute?.params as
         | { channelId?: string }
         | undefined;
+      if (isWorkspaceActivityBackTarget(previousRoute)) {
+        // Opened from a workspace's activity list: return to it as left.
+        navigation.goBack();
+        return;
+      }
       const lastScreenWasActivity = isActivityBackTarget(previousRoute);
       // @ts-expect-error - ChannelRoot is fine here.
       const lastScreenWasChannel = previousRoute?.name === 'ChannelRoot';
@@ -354,6 +484,21 @@ export function useNavigateBackFromPost() {
       }
       if (usesRootStack) {
         const screenName = screenNameFromChannelId(channel.id);
+        if (
+          (previousRoute?.name === screenName &&
+            previousRouteParams?.channelId === channel.id) ||
+          // A pinned tab hosts its channel inside the tab bar, not as a
+          // Channel route, so popping to one would stack a copy over the tabs.
+          isPinnedTabHost(previousRoute)
+        ) {
+          // The thread's own channel is right underneath, still showing what
+          // the reader left. Returning with the thread's post selected
+          // reopened it around that post: a new read and a new list, blank
+          // for a second and a half and then moving, to show a post already
+          // on screen.
+          navigation.goBack();
+          return;
+        }
         const params = {
           channelId: channel.id,
           // we don't want to highlight the selected post we're returning from
@@ -444,8 +589,12 @@ export function useRootNavigation() {
     return useCallback(
       (chat: { type: 'group' | 'channel'; id: string; groupId?: string }) => {
         // Native always mounts the root stack, whatever the width; only wide
-        // web has the drawer's tabs.
-        if (usesRootStack) {
+        // web has the drawer's tabs. BotChat's stack hosts ChatDetails
+        // directly so opening it from the bot DM keeps the sidebar shut.
+        if (
+          usesRootStack ||
+          getActiveTopLevelDrawerRouteName(navigationRef.current) === 'BotChat'
+        ) {
           navigationRef.current.navigate(
             'ChatDetails',
             {
@@ -471,7 +620,7 @@ export function useRootNavigation() {
           );
         }
       },
-      [usesRootStack]
+      [usesRootStack, lastOpenTab]
     );
   };
 
@@ -481,7 +630,10 @@ export function useRootNavigation() {
 
     return useCallback(
       (chat: { type: 'group' | 'channel'; id: string; groupId?: string }) => {
-        if (usesRootStack) {
+        if (
+          usesRootStack ||
+          getActiveTopLevelDrawerRouteName(navigationRef.current) === 'BotChat'
+        ) {
           navigationRef.current.navigate(
             'ChatVolume',
             {
@@ -507,7 +659,7 @@ export function useRootNavigation() {
           );
         }
       },
-      [usesRootStack]
+      [usesRootStack, lastOpenTab]
     );
   };
 
@@ -624,25 +776,27 @@ export async function getMainGroupRoute(
     usesRootStack ? null : db.lastVisitedChannelId(groupId).getValue(),
   ]);
 
+  const entryChannel = logic.getGroupEntryChannel(group);
+
   if (!usesRootStack) {
     return getDesktopGroupEntryRoute(
       groupId,
       group?.channels?.map((channel) => channel.id) ?? [],
-      lastVisitedChannelId
+      lastVisitedChannelId ?? entryChannel?.id ?? null
     );
   }
 
-  if (group && group.channels && group.channels.length === 1) {
+  if (entryChannel) {
     return {
       name: 'Channel',
-      params: { channelId: group.channels[0].id, groupId },
-      pop: true,
-    } as const;
-  } else {
-    return {
-      name: 'GroupChannels',
-      params: { groupId },
+      params: { channelId: entryChannel.id, groupId },
       pop: true,
     } as const;
   }
+
+  return {
+    name: 'GroupChannels',
+    params: { groupId },
+    pop: true,
+  } as const;
 }

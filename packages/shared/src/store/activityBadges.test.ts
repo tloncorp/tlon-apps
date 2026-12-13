@@ -18,6 +18,17 @@ describe('countUnseenActivity', () => {
     expect(countUnseenActivity(rows, { excludeChannelId: BOT_DM })).toBe(1);
   });
 
+  it('leaves out pinned channels and groups', () => {
+    const pinned = [
+      { activity_events: { channelId: 'chat/~ten/a', groupId: '~ten/a' } },
+      { activity_events: { channelId: 'chat/~ten/b', groupId: '~ten/b' } },
+      { activity_events: { channelId: 'chat/~ten/c', groupId: '~ten/c' } },
+    ];
+    expect(
+      countUnseenActivity(pinned, { excludeIds: ['~ten/a', 'chat/~ten/b'] })
+    ).toBe(1);
+  });
+
   it('counts an event stored under several buckets once', () => {
     // A mentioned reply lands in `all`, `mentions` and `replies`; the key
     // includes the bucket, so the query returns three rows for one event.

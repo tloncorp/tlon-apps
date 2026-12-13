@@ -13,8 +13,8 @@ type NavigatorMode = 'mobile' | 'desktop';
 function getRouteFromPath(path: string, mode: NavigatorMode) {
   const navState =
     mode === 'mobile'
-      ? getStateFromPath(path, getMobileLinkingConfig('').config!)
-      : getStateFromPath(path, getDesktopLinkingConfig('').config!);
+      ? getStateFromPath(path, getMobileLinkingConfig().config!)
+      : getStateFromPath(path, getDesktopLinkingConfig().config!);
   if (navState == null) {
     throw new Error('No nav state');
   }
@@ -130,6 +130,16 @@ describe('getNavigationIntentFromRoute', () => {
     ).toEqual({
       feature: 'group-dm',
       params: { channelId: '~some-user' },
+    });
+  });
+
+  test('bot chat', () => {
+    checkIsConversionStable({ feature: 'bot-chat' });
+    expect(getRouteFromPath('/apps/groups/bot', 'desktop')).toEqual({
+      feature: 'bot-chat',
+    });
+    expect(getRouteFromPath('/apps/groups/bot', 'mobile')).toEqual({
+      feature: 'bot-chat',
     });
   });
 

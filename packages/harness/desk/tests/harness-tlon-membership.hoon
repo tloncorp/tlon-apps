@@ -38,12 +38,21 @@
         !>(`(list nest:g)`~)
       !>((missing:membership ~lux group(seats (my ~[[~lux `seat:v9:g`[~ `@da`0]]])) readable))
   ==
+++  test-alone-only-when-the-speaker-and-our-ship-hold-the-only-seats
+  =/  pair=(set ship)  (silt ~[~lux ~zod])
+  ;:  weld
+      (expect !>((alone:membership ~lux ~zod pair)))
+      (expect !>(!(alone:membership ~lux ~zod (~(put in pair) ~nec))))
+      (expect !>(!(alone:membership ~lux ~nec pair)))
+      (expect !>(!(alone:membership ~lux ~zod (silt ~[~zod]))))
+      (expect !>(!(alone:membership ~lux ~lux (silt ~[~lux]))))
+  ==
 ++  test-repeated-notification-skips-confirmed-subscriptions
   =/  group  fixture
   =.  active-channels.group  (~(put in active-channels.group) [%chat ~nec %main])
   (expect-eq !>(`(list nest:g)`~) !>((missing:membership ~lux group readable)))
 ++  test-uninitialized-native-stubs-are-not-confirmed-subscriptions
-  =/  channel=v-channel:v9:dv  *v-channel:v9:dv
+  =/  channel=v-channel:v10:dv  *v-channel:v10:dv
   =/  active  (silt ~[`nest:g`[%chat ~nec %main]])
   ;:  weld
       %+  expect-eq

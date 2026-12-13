@@ -18,6 +18,7 @@ import { RunSummary } from './RunSummary';
 import { RunTimeline, buildRunTimeline } from './RunTimeline';
 import { TONE_COLORS } from './format';
 import { fetchContextLensRun } from './gatewayClient';
+import { InspectorSection } from './primitives';
 import {
   type ContextLens,
   type ContextLensEvent,
@@ -389,21 +390,16 @@ export function ContextLensPanel({
     >
       <XStack alignItems="center" justifyContent="space-between">
         <YStack gap="$2xs">
-          <SizableText
-            size="$s"
-            color="$tertiaryText"
-            textTransform="uppercase"
-            letterSpacing={0}
-          >
+          <SizableText size="$m" color="$primaryText" fontWeight="500">
             Context Lens
           </SizableText>
-          <SizableText size="$m" color="$secondaryText">
+          <SizableText size="$s" color="$tertiaryText">
             {panelMode === 'selected'
               ? 'Selected response'
               : panelMode === 'run'
                 ? 'Selected run'
                 : activeCount
-                  ? `${activeCount} live run`
+                  ? `${activeCount} live ${activeCount === 1 ? 'run' : 'runs'}`
                   : 'Run inspector'}
           </SizableText>
         </YStack>
@@ -455,7 +451,7 @@ export function ContextLensPanel({
       ) : null}
 
       <ScrollView showsVerticalScrollIndicator={false}>
-        <YStack gap="$m" paddingBottom="$2xl">
+        <YStack gap="$l" paddingBottom="$2xl">
           <RecentRunList
             runs={runs}
             activeLensId={latest?.lens.lensId}
@@ -475,7 +471,6 @@ export function ContextLensPanel({
           ) : latest ? (
             <RunSummary
               lens={latest.lens}
-              phase={latest.phase}
               onRetry={(() => {
                 const lensId = latest.lens.lensId;
                 const botShip =
@@ -505,9 +500,13 @@ export function ContextLensPanel({
             </YStack>
           )}
 
-          {latest ? <RunInspector lens={latest.lens} /> : null}
+          {runTimeline.length ? (
+            <InspectorSection title="Timeline">
+              <RunTimeline rows={runTimeline} />
+            </InspectorSection>
+          ) : null}
 
-          <RunTimeline rows={runTimeline} />
+          {latest ? <RunInspector lens={latest.lens} /> : null}
         </YStack>
       </ScrollView>
     </YStack>

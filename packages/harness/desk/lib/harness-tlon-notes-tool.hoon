@@ -138,11 +138,15 @@
     =/  nest  (group-nest:spec (required:spec args 'channel' 256))
     ?>  =(%notes kind.nest)
     +.nest
-  =/  rows=(list notebook-summary:n)
-    .^  (list notebook-summary:n)  %gx
-      /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0/notebooks/noun
-    ==
-  !(lien rows |=(item=notebook-summary:n =(flag flag.item)))
+  !(lien notebooks |=(item=notebook-summary:n =(flag flag.item)))
+::
+::  +notebooks: the notebooks this ship can read
+::
+++  notebooks
+  ^-  (list notebook-summary:n)
+  .^  (list notebook-summary:n)  %gx
+    /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0/notebooks/noun
+  ==
 ::
 ++  publication-confirmed
   |=  args=json
@@ -173,11 +177,8 @@
   =/  start  (offset:spec args)
   =/  total  (met 3 body)
   ?>  (lte start total)
+  ?>  (boundary:spec body start)
   =/  rest  (rsh [3 start] body)
-  ?>  ?|  =('' rest)
-          (lth (end [3 1] rest) 128)
-          (gte (end [3 1] rest) 192)
-      ==
   =/  text  (clip-text:hp rest 2.000)
   =/  next-offset  (add start (met 3 text))
   %-  pairs:enjs:format
@@ -265,11 +266,7 @@
 ++  run-notebooks
   |=  args=json
   ^-  [body=@t effect=(unit card:agent:gall)]
-  =/  rows=(list notebook-summary:n)
-    .^  (list notebook-summary:n)  %gx
-      /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0/notebooks/noun
-    ==
-  [(en:json:html (directory:spec args (turn rows notebook-json))) ~]
+  [(en:json:html (directory:spec args (turn notebooks notebook-json))) ~]
 ::
 ++  run-invites
   |=  args=json

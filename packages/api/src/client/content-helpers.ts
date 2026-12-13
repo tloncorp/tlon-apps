@@ -1,3 +1,6 @@
+import type { Link as MarkdownLink, Nodes, Parent } from 'mdast';
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { toMarkdown } from 'mdast-util-to-markdown';
 import isURL from 'validator/lib/isURL.js';
 import { z } from 'zod';
 
@@ -173,21 +176,90 @@ interface TextNode {
   text: string;
 }
 
-interface MentionNode {
-  type: 'mention';
-  mention: Mention;
+interface InlineRange {
+  start: number;
+  end: number;
+  node: JSONContent;
 }
-
-type LineNode = TextNode | MentionNode;
 
 interface Line {
   text: string;
   mentions: Mention[];
 }
 
+/** Explicit Markdown links keep the destination editable alongside the label. */
+export function findChatInputLinks(text: string): InlineRange[] {
+  if (!text.includes('](')) return [];
+  const links: InlineRange[] = [];
+  // Emphasis wrapping only the link joins its range, so the delimiters are
+  // not left behind as standalone words for processLine to misread.
+  const walk = (
+    node: Nodes,
+    outer?: Nodes,
+    marks: NonNullable<JSONContent['marks']> = []
+  ) => {
+    if (node.type === 'link') {
+      const link = node as MarkdownLink;
+      const range = (outer ?? link).position;
+      if (
+        !range ||
+        text[link.position!.start.offset!] !== '[' ||
+        !/^(https?:\/\/|mailto:)/i.test(link.url) ||
+        !link.children.every((child) => child.type === 'text')
+      )
+        return;
+      links.push({
+        start: range.start.offset!,
+        end: range.end.offset!,
+        node: {
+          type: 'text',
+          text: link.children
+            .map((child) => (child.type === 'text' ? child.value : ''))
+            .join(''),
+          marks: [...marks, { type: 'link', attrs: { href: link.url } }],
+        },
+      });
+      return;
+    }
+    if (!('children' in node)) return;
+    const children = (node as Parent).children as Nodes[];
+    const mark =
+      node.type === 'strong'
+        ? 'bold'
+        : node.type === 'emphasis'
+          ? 'italics'
+          : null;
+    for (const child of children) {
+      if (mark && children.length === 1) {
+        walk(child, outer ?? node, [...marks, { type: mark }]);
+      } else {
+        walk(child);
+      }
+    }
+  };
+  walk(fromMarkdown(text));
+  return links;
+}
+
+function skipLinePrefix(line: Line, length: number): Line {
+  return {
+    text: line.text.slice(length),
+    mentions: line.mentions
+      .filter((mention) => mention.start >= length)
+      .map((mention) => ({
+        ...mention,
+        start: mention.start - length,
+        end: mention.end - length,
+      })),
+  };
+}
+
 const processLine = (line: Line): JSONContent => {
-  const { text: rawText, mentions } = line;
-  const text = rawText.trim();
+  const prefix = line.text.length - line.text.trimStart().length;
+  const { text: trimmedStart, mentions } = prefix
+    ? skipLinePrefix(line, prefix)
+    : line;
+  const text = trimmedStart.trimEnd();
   const parsedContent: JSONContent[] = [];
   let isBolding = false;
   let isItalicizing = false;
@@ -195,55 +267,57 @@ const processLine = (line: Line): JSONContent => {
   let isEndOfFormatting = false;
 
   if (text.startsWith('> ')) {
-    const quotedContent = processLine({ text: text.slice(2), mentions });
+    const quotedContent = processLine(skipLinePrefix({ text, mentions }, 2));
     return {
       type: 'blockquote',
       content: [quotedContent],
     };
   }
 
-  let segments: LineNode[] =
-    mentions.length === 0
-      ? text.split(' ').map((word) => ({ type: 'text', text: word }))
-      : [];
-  let index = 0;
-  for (const [i, mention] of mentions.entries()) {
-    const nextSegment = text.slice(index, mention.start);
-    const parts: string[] = nextSegment === '' ? [] : nextSegment.split(' ');
-    const partsUptoMention: LineNode[] = parts.map((word) => ({
-      type: 'text',
-      text: word,
-    }));
-
-    segments = [...segments, ...partsUptoMention];
-
-    segments.push({
-      type: 'mention',
-      mention,
-    });
-
-    index = mention.end;
-
-    if (i === mentions.length - 1) {
-      const lastSegment = text.slice(index);
-      if (lastSegment) {
-        const parts: LineNode[] = lastSegment.split(' ').map((word) => ({
-          type: 'text',
-          text: word,
-        }));
-        segments = [...segments, ...parts];
-      }
+  const ranges: InlineRange[] = mentions.map((mention) => ({
+    start: mention.start,
+    end: mention.end,
+    node: makeMention(mention.id),
+  }));
+  for (const link of findChatInputLinks(text)) {
+    if (
+      !mentions.some(
+        (mention) => mention.start < link.end && mention.end > link.start
+      )
+    ) {
+      ranges.push(link);
     }
   }
+  ranges.sort((a, b) => a.start - b.start);
+
+  const segments: (TextNode | { type: 'inline'; node: JSONContent })[] = [];
+  const addWords = (part: string) => {
+    for (const word of part.split(' '))
+      segments.push({ type: 'text', text: word });
+  };
+  let index = 0;
+  for (const range of ranges) {
+    if (index < range.start) addWords(text.slice(index, range.start));
+    segments.push({ type: 'inline', node: range.node });
+    index = range.end;
+  }
+  if (!ranges.length || index < text.length) addWords(text.slice(index));
 
   segments.forEach((node) => {
     const marks = [];
-
-    if (node.type === 'mention') {
-      parsedContent.push(makeMention(node.mention.id));
+    if (node.type === 'inline') {
+      // A link inside a longer bold or italic run keeps the active formatting.
+      const active = [
+        ...(isBolding ? [{ type: 'bold' }] : []),
+        ...(isItalicizing ? [{ type: 'italics' }] : []),
+      ];
+      parsedContent.push(
+        active.length && node.node.type === 'text'
+          ? { ...node.node, marks: [...active, ...(node.node.marks ?? [])] }
+          : node.node
+      );
       return;
     }
-
     let word = node.text;
     if (isUrl(word)) {
       const leadingPunct = word.match(/^[^\w\s]/)?.[0] || '';
@@ -553,7 +627,17 @@ export function contentToTextAndMentions(jsonContent: JSONContent): {
               text.push('`');
             }
 
-            text.push(child.text);
+            const href = child.marks.find((mark) => mark.type === 'link')?.attrs
+              ?.href;
+            text.push(
+              typeof href === 'string' && href !== child.text
+                ? toMarkdown({
+                    type: 'link',
+                    url: href,
+                    children: [{ type: 'text', value: child.text }],
+                  }).trimEnd()
+                : child.text
+            );
 
             if (isBolding && !lastMarks.includes('bold')) {
               text.push('**');
@@ -605,16 +689,20 @@ export function contentToTextAndMentions(jsonContent: JSONContent): {
       startNode();
       text.push('> ');
       node.content.forEach((child, index) => {
-        if (child.type === 'paragraph' && child.content) {
-          child.content.forEach((content) => {
-            if (content.type === 'text' && content.text) {
-              text.push(content.text);
-            }
-          });
-          if (index < node.content!.length - 1) {
-            text.push('\n> ');
-          }
-        }
+        if (index > 0) text.push('\n> ');
+        const offset = text.join('').length;
+        const quoted = contentToTextAndMentions({
+          type: 'doc',
+          content: [child],
+        });
+        text.push(quoted.text);
+        mentions.push(
+          ...quoted.mentions.map((mention) => ({
+            ...mention,
+            start: offset + mention.start,
+            end: offset + mention.end,
+          }))
+        );
       });
     }
   });

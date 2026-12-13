@@ -124,6 +124,20 @@ export function makePrettyDaysSince(date: Date) {
   }
 }
 
+export function makePrettyRelativeDate(date: Date) {
+  const diff = differenceInDays(endOfToday(), date);
+  switch (diff) {
+    case 0:
+      return 'Today';
+    case 1:
+      return 'Yesterday';
+    case 2:
+      return '2 days ago';
+    default:
+      return format(date, "'~'yyyy.M.d");
+  }
+}
+
 export function makePrettyShortDate(date: Date) {
   return format(date, `MMMM do, yyyy`);
 }

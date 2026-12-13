@@ -12,7 +12,7 @@ permissions: {}
 
 jobs:
   discover:
-    if: github.repository == 'tloncorp/tlon-apps'
+    if: github.repository_owner == 'tloncorp'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -44,7 +44,7 @@ jobs:
         number: ${{ fromJSON(needs.discover.outputs.numbers) }}
     # Share the publisher's lock; inspect fresh state after any active run.
     concurrency:
-      group: pr-triage-https://github.com/tloncorp/tlon-apps/pull/${{ matrix.number }}
+      group: pr-triage-https://github.com/${{ github.repository }}/pull/${{ matrix.number }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 5

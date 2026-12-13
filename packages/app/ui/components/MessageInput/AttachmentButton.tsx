@@ -1,12 +1,13 @@
 import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
 import { Button } from '@tloncorp/ui';
 import { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
 import { isWeb } from 'tamagui';
 
+import { showAttachmentError } from '../../utils/showAttachmentError';
 import { pickFile } from '../../../utils/filepicker';
 import { useAttachmentContext } from '../../contexts/attachment';
 import AttachmentSheet from '../AttachmentSheet';
+import { ComposerAction } from './ComposerAction';
 
 export default function AttachmentButton({
   setShouldBlur,
@@ -27,7 +28,7 @@ export default function AttachmentButton({
     if (isWeb) {
       const { uploadIntents, errorMessage } = await pickFile(['*/*'], true);
       if (errorMessage) {
-        Alert.alert('Unable to attach', errorMessage);
+        showAttachmentError(errorMessage);
       }
       if (attachAssets(uploadIntents) > 0) {
         trackEvent(AnalyticsEvent.AttachmentAdded);
@@ -39,7 +40,9 @@ export default function AttachmentButton({
 
   return (
     <>
-      <Button preset="secondary" icon="Add" onPress={handlePress} />
+      <ComposerAction label="Add attachment" onPress={handlePress}>
+        <Button preset="secondary" icon="Add" />
+      </ComposerAction>
       <AttachmentSheet
         isOpen={showInputSelector}
         onOpenChange={setShowInputSelector}

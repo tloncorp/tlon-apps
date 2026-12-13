@@ -363,10 +363,10 @@ test('URLs validate host, repository and integer; local URL fragments are accept
   for (const input of [
     'https://github.com/other/repo/pull/1',
     `${url}.diff`,
-    'https://github.com/tloncorp/tlon-apps/pull/0',
-    'https://github.com/tloncorp/tlon-apps/pull/9007199254740993',
-    'https://evil.example/tloncorp/tlon-apps/pull/1',
-    'https://user@github.com/tloncorp/tlon-apps/pull/1',
+    `https://github.com/${REPO}/pull/0`,
+    `https://github.com/${REPO}/pull/9007199254740993`,
+    `https://evil.example/${REPO}/pull/1`,
+    `https://user@github.com/${REPO}/pull/1`,
   ])
     assert.throws(() => parseUrl(input));
 });

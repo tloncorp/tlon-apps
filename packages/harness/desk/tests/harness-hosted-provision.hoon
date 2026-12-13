@@ -44,6 +44,44 @@
       (expect-eq !>('platform') !>((key:auth keys.out 'openrouter')))
       (expect-eq !>(selected) !>(config.again))
   ==
+++  test-basic-rotation-keeps-the-owner-key-and-explicit-model
+  =/  cfg  builtin-config:defaults
+  =/  args
+    %-  need
+    %-  de:json:html
+    '{"providerKeys":{"openrouter":"owner","basic":"included"},"primary":{"provider":"basic","model":"next"},"fallbacks":[{"provider":"basic","model":"backup"}]}'
+  =/  initial  (apply:provision cfg ~ ~ args &)
+  =/  active  config.initial(model 'previous', zdr |)
+  =/  rotated  (apply:provision active keys.initial ~ args |)
+  =/  known  config.rotated(max-context 80.000)
+  =/  again  (apply:provision known keys.rotated ~ args |)
+  =/  selected  active(url 'https://openrouter.ai/api/v1/chat/completions')
+  =/  pinned  (apply:provision selected keys.initial ~ args |)
+  ;:  weld
+      (expect-eq !>('tlon://default') !>(url.config.initial))
+      (expect-eq !>('included') !>((key:auth keys.initial 'basic')))
+      (expect-eq !>('owner') !>((key:auth keys.initial 'openrouter')))
+      (expect-eq !>('next') !>(model.config.rotated))
+      (expect-eq !>(`(list model-choice:h)`~[['basic' 'backup']]) !>(fallbacks.config.rotated))
+      (expect !>(!zdr.config.rotated))
+      (expect-eq !>(known) !>(config.again))
+      (expect-eq !>(selected) !>(config.pinned))
+      (expect-eq !>(preset.rotated) !>(preset.pinned))
+  ==
+++  test-included-fallback-uses-the-preset-after-a-personal-primary
+  =/  cfg  builtin-config:defaults
+  =.  url.cfg  device-url:auth
+  =.  fallbacks.cfg  ~[['openrouter' 'one'] ['openrouter' 'two'] ['anthropic' 'personal']]
+  =/  rotated  (reconcile:provision cfg ['current' ~] 'included' &)
+  =/  expected  cfg(fallbacks ~[['basic' 'default'] ['anthropic' 'personal']])
+  (expect-eq !>(expected) !>(rotated))
+++  test-preset-rejects-a-personal-fallback
+  =/  args
+    %-  need
+    %-  de:json:html
+    '{"providerKeys":{"basic":"included"},"primary":{"provider":"basic","model":"main"},"fallbacks":[{"provider":"openrouter","model":"backup"}]}'
+  =/  attempted  (mule |.((apply:provision builtin-config:defaults ~ ~ args |)))
+  (expect !>(?=(%| -.attempted)))
 ++  test-direct-provider-default-disables-zdr
   =/  cfg  builtin-config:defaults
   =.  zdr.cfg  &
@@ -88,9 +126,23 @@
   ;:  weld
       (expect !>((mcp-granted:ht 'local' tools)))
       (expect !>(!(mcp-granted:ht 'off' tools)))
-      (expect !>((tool-granted:ht 'run_js' tools)))
       (expect !>((clay-granted:ht /base/app tools)))
       (expect !>((tool-granted:ht 'write_skill' tools)))
       (expect !>(!(tool-granted:ht 'harness_admin' tools)))
+  ==
+++  test-provision-initializes-timezone-once-and-rejects-invalid
+  =/  valid  (need (de:json:html '{"providerKeys":{},"timezone":"America/Los_Angeles"}'))
+  =/  other  (need (de:json:html '{"providerKeys":{},"timezone":"Asia/Tokyo"}'))
+  =/  absent  (need (de:json:html '{"providerKeys":{}}'))
+  =/  bad  (need (de:json:html '{"providerKeys":{},"timezone":"PST"}'))
+  =/  first  (timezone:provision ~ valid)
+  =/  reprovision  (timezone:provision first other)
+  =/  missing  (timezone:provision first absent)
+  =/  rejected  (mule |.((timezone:provision ~ bad)))
+  ;:  weld
+      (expect-eq !>(`'America/Los_Angeles') !>(first))
+      (expect-eq !>(`'America/Los_Angeles') !>(reprovision))
+      (expect-eq !>(`'America/Los_Angeles') !>(missing))
+      (expect !>(?=(%| -.rejected)))
   ==
 --

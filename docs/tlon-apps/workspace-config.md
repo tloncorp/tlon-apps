@@ -1,6 +1,6 @@
 # Workspace Config
 
-A group's workspace config is the bot-facing configuration for that group: which bot it is for, the instructions that bot loads on every turn there, and which kits built it. It lives in the group's `blob`, a nullable text field that %groups stores and relays as opaque text. All semantics live in the client and the bot.
+A group's workspace config is the configuration for that group that its members share: which bot it is for, the instructions that bot loads on every turn there, which kits built it, and how the app lays it out. It lives in the group's `blob`, a nullable text field that %groups stores and relays as opaque text. All semantics live in the client and the bot.
 
 Definitions live in `packages/api/src/client/workspaceConfig.ts`. Writes go through `updateWorkspaceConfig` in `packages/shared/src/store/groupActions.ts`.
 
@@ -35,6 +35,8 @@ The blob is JSON text, or null when the workspace is unconfigured.
 | `kits` | array (optional) | provenance: the kits that built this workspace |
 | `kits[].ref` | string | `~publisher/kit-id@version` |
 | `kits[].places` | object | the kit's place names mapped to channel nests |
+| `mainChat` | nest (optional) | the chat the workspace opens on |
+| `pins` | array of nests (optional) | channels pinned to the main chat, in order |
 
 Version 1 was the unreleased kits install config. It reads as a foreign payload.
 
@@ -45,6 +47,16 @@ Version 1 was the unreleased kits install config. It reads as a foreign payload.
 - **Absent means inherit.** A null blob, or a missing field, means unconfigured. Writers drop empty known fields, and write null rather than a document holding only `version`.
 - **Unknown keys survive.** Readers ignore keys they don't know. Writers carry them through unchanged, at the top level and in `kits[]` entries, so an older client never drops a field a newer one wrote.
 - **`places` is authoritative.** Readers never infer a place from the group's channel list. A place that isn't in the map yet is pending.
+
+## Layout
+
+On a phone, every workspace opens on its main chat instead of a channel list. Its other channels are in a side panel, and the ones in `pins` are in a bar on the main chat.
+
+`readWorkspaceLayout(blob)` reads these fields, and `packages/shared/src/logic/projectWorkspace.ts` resolves them against the group's channels:
+
+- With no `mainChat`, or one that is gone, isn't a chat, or the reader can't open, the main chat is the group's oldest chat, by when it was added (the first in the group's order among equals). Not the first in order: new channels are listed first, so that would move the main chat whenever someone adds a chat. A workspace with no chat opens on its first channel.
+- Admins set the main chat and the pins; each reader sees the pins they can open, at most eight. A pin for a deleted channel is skipped, and dropped only to make room once the list is full, since a client's channel list can lag the ship.
+- A bad value in one of these fields is ignored. It does not make the document `foreign`, since that would lock the instructions too.
 
 ## Reading
 
@@ -63,7 +75,7 @@ Version 1 was the unreleased kits install config. It reads as a foreign payload.
 
 Edits merge on the client. There is no compare-and-swap in %groups:
 
-1. Read the freshest blob the client holds. The local group row is kept current from the `/groups/ui` subscription.
+1. Read the blob from the client's ship. The local group row can briefly hold an older blob than the one last written, since a group fetched before the write can land after it.
 2. Change only the fields the caller owns.
 3. Write the whole blob back.
 
@@ -78,6 +90,6 @@ The updater cannot change `version`. `updateWorkspaceConfig` throws `WorkspaceCo
 
 Saving instructions also names the bot when the document has none: the admin's first trusted bot from %steward's `/v1/bots` scry (`getStewardBots`, guarded by `deskSupportsStewardBots`). An existing `bot` is kept.
 
-The bot honors the document only in a group hosted by itself or its owner. Any admin can write the blob and the instructions land in the bot's system context, so the bot trusts only admins its owner appointed. A config naming a bot in someone else's group is ignored. Group settings show the editor only to the group's host, and only once the host's desk is known to serve that scry (12.5.0 and later, `useDeskSupportsStewardBots`).
+The bot honors the document only in a group hosted by itself or its owner. Any admin can write the blob and the instructions land in the bot's system context, so the bot trusts only admins its owner appointed. A config naming a bot in someone else's group is ignored. Group settings and a workspace's side panel show the editor only to the group's host, and only once the host's desk is known to serve that scry (12.5.0 and later, `useDeskSupportsStewardBots`).
 
 Only group admins can set the blob, and the host rejects a blob over 256 KB (measured as the jammed noun, `size-limit` in `desk/app/groups.hoon`). The write is an ordinary `%blob` group action. The host emits no update when the value is unchanged, so `updateGroupBlob` skips a no-op write rather than wait out its timeout.

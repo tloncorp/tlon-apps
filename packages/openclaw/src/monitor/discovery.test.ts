@@ -183,4 +183,60 @@ describe('channel discovery logging', () => {
       '[tlon] Failed to fetch changes (falling back to full init): changes unavailable'
     );
   });
+
+  it('loads workspace blobs from /groups/v3/groups.json with older-desk fallback', async () => {
+    const runtime = createRuntime();
+    const savedBlob = JSON.stringify({
+      version: 2,
+      mainChat: 'chat/~zod/general',
+      pins: ['heap/~zod/photos'],
+    });
+    const api = {
+      scry: vi.fn(async (path: string) => {
+        if (path === '/groups-ui/v7/init.json') {
+          return {
+            groups: {
+              '~zod/test': {
+                meta: { title: 'Test' },
+                channels: {
+                  'chat/~zod/general': { meta: { title: 'General' } },
+                  'heap/~zod/photos': { meta: { title: 'Photos' } },
+                },
+              },
+            },
+          };
+        }
+        if (path === '/groups/v3/groups.json') {
+          return { '~zod/test': { blob: savedBlob } };
+        }
+        throw new Error(`unexpected path ${path}`);
+      }),
+    };
+
+    const result = await fetchInitData(api, runtime, { botShip: '~zod' });
+    expect(result.groupContexts.get('~zod/test')?.blob).toBe(savedBlob);
+
+    const legacyApi = {
+      scry: vi.fn(async (path: string) => {
+        if (path === '/groups-ui/v7/init.json') {
+          return {
+            groups: {
+              '~zod/test': {
+                meta: { title: 'Test' },
+                channels: {
+                  'chat/~zod/general': { meta: { title: 'General' } },
+                },
+              },
+            },
+          };
+        }
+        throw new Error('404');
+      }),
+    };
+    const legacyResult = await fetchInitData(legacyApi, runtime, {
+      botShip: '~zod',
+    });
+    expect(legacyResult.groupContexts.get('~zod/test')?.blob).toBeUndefined();
+    expect(runtime.error).not.toHaveBeenCalled();
+  });
 });

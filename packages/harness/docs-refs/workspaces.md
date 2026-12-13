@@ -112,7 +112,9 @@ results, blockers, and decisions come back to the user.
 
 For [cross-ship work](peers.md#coordinating-work-across-ships), keep one task on
 a home ship. Mutually Workspace-trusted peers update it through peer tools;
-`ask_peer` dispatches the work.
+`ask_peer` dispatches the work. A Tlon conversation's turns are offered neither
+the `workspace` tool nor the peer tools, though a schedule that saved them keeps
+them; `/work` there still answers to the conversation's Workspace grant.
 
 Workspace-enabled agents can create projects and manage tasks without document
 membership. Updates, claims, assignments, and deletion require the current
@@ -159,7 +161,10 @@ invalidation, not private document contents. Owner `/x/workspace` scry retains
 the typed workspace state. Models use `workspace` with `{action, args}`, where
 `args` is a JSON object. The `help` action lists supported operations.
 Models cannot use approval, publication or membership actions, including through
-the administration tool. Scheduled work can inherit Workspace for task
+the administration tool. A task created for the owner's own message in their
+Tlon DM keeps that message as its origin, which the
+[owner proactivity](proactivity.md#task-origin) reads; the record goes with
+the task. Scheduled work can inherit Workspace for task
 bookkeeping; rehearsal runs do not receive it.
 
 Work directories are most-recently-updated first, with stable identity ordering

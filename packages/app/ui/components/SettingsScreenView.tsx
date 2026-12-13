@@ -17,12 +17,15 @@ interface Props {
   hasHostedAuth: boolean;
   onProfilePressed?: () => void;
   onProfileLongPressed?: () => void;
+  /** Opens the personal invite link; absent until there is one. */
+  onInvitePressed?: () => void;
   onContactsPressed?: () => void;
   onAppInfoPressed?: () => void;
   onNotificationSettingsPressed: () => void;
   onBlockedUsersPressed: () => void;
   onPrivacyPressed: () => void;
   onManageAccountPressed: () => void;
+  /** Opens Hosting's settings for its bot; absent for a bot Hosting doesn't run. */
   onBotSettingsPressed?: () => void;
   /**
    * Opens the bot's scheduled tasks. Supplied where the bot's own card is
@@ -58,6 +61,7 @@ interface Props {
   notificationsLabel?: string;
   /** Hosted storage in use; absent for storage Tlon doesn't host. */
   storageLabel?: string;
+  storageProgress?: number;
   /** The bot's tokens this month; absent where hosting can't report them. */
   tokenUsageLabel?: string;
 }
@@ -167,6 +171,15 @@ function useSettingsSections(
         testID: 'SettingsProfileRow',
       });
     }
+    if (props.onInvitePressed) {
+      profileRows.push({
+        key: 'invite',
+        title: 'Invite people',
+        leading: { kind: 'icon', icon: 'AddPerson' },
+        onPress: props.onInvitePressed,
+        testID: 'SettingsInviteRow',
+      });
+    }
     const accountRows: SettingsRowModel[] = [];
     if (props.onContactsPressed) {
       accountRows.push({
@@ -190,7 +203,7 @@ function useSettingsSections(
     // Web and a lapsed hosting session can't host the bot's settings inline,
     // so they keep the single row that opens them elsewhere.
     const botLinkRows: SettingsRowModel[] =
-      botEnabled && !botSections
+      botEnabled && onBotSettingsPressed && !botSections
         ? [
             {
               key: 'bot-settings',
@@ -238,7 +251,7 @@ function useSettingsSections(
         key: 'storage',
         title: 'Tlon Storage',
         value: props.storageLabel,
-        leading: { kind: 'icon', icon: 'Folder' },
+        progress: props.storageProgress,
         testID: 'SettingsStorageRow',
       });
     }
@@ -369,6 +382,7 @@ function useSettingsSections(
     props.onBlockedUsersPressed,
     props.onContactsPressed,
     props.onExperimentalFeaturesPressed,
+    props.onInvitePressed,
     props.onManageAccountPressed,
     props.onNotificationSettingsPressed,
     props.onPrivacyPressed,
@@ -378,6 +392,7 @@ function useSettingsSections(
     props.onThemePressed,
     props.onWebAppPressed,
     props.storageLabel,
+    props.storageProgress,
     props.themeLabel,
     props.tokenUsageLabel,
   ]);

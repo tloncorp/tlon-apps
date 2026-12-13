@@ -1,6 +1,7 @@
 ::  One revision-checked conversation policy for native and hosted settings.
-/-  t=harness-tlon, g=groups-ver, c=channels
-/+  p=harness-tlon-policy, j=harness-workspace-json, paths=harness-tlon-paths
+/-  t=harness-tlon, g=groups-ver, c=channels, d=channels-ver
+/+  p=harness-tlon-policy, j=harness-workspace-json, paths=harness-tlon-paths,
+    membership=harness-tlon-membership
 |%
 ::
 ++  revision
@@ -41,7 +42,6 @@
               ['channels' json-channels:p]
           ==
       args
-    ?>  (lte (lent ships.value) 64)
     =/  ships  (silt ships.value)
     ?>  =(~(wyt in ships) (lent ships.value))
     ?>  ?=(?(%off %mentions %all) response.value)
@@ -122,7 +122,6 @@
     =/  ships=(set @p)
       ?~  selected  original
       (silt ((ar:dejs:format (se:dejs:format %p)) u.selected))
-    ?>  (lte ~(wyt in ships) 64)
     ::  All three lists describe the same native permission set.
     ?>  %+  levy  `(list @t)`~['defaultAuthorizedShips' 'groupInviteAllowlist']
         |=  key=@t
@@ -137,7 +136,7 @@
     =/  rules  (get:j args 'channelRules')
     =/  channels  channels.policy
     =?  channels  ?=(^ rules)
-      (chat-channels channels ships u.rules)
+      (chat-channels channels original ships u.rules)
     =/  trusted
       %-  my
       %+  skim  ~(tap by trusted.policy)
@@ -155,7 +154,7 @@
   [%& u.parsed]
 ::
 ++  chat-channels
-  |=  [channels=(map nest:c channel-rule:t) ships=(set @p) rules=json]
+  |=  [channels=(map nest:c channel-rule:t) original=(set @p) ships=(set @p) rules=json]
   ^-  (map nest:c channel-rule:t)
   ?>  ?=(%o -.rules)
   =/  rows
@@ -163,9 +162,13 @@
     |=  [name=@t value=json]
     =/  mode  (string:j value 'mode')
     ?>  |(=('open' mode) =('allowlist' mode))
+    ::  An allowlist rule holds no ships of its own: it answers the ship-wide
+    ::  list. The app sends a rule it did not touch with the list it loaded,
+    ::  so the list before this save stands for the ship-wide list as well.
     ?>  ?|  =('open' mode)
-            .=  ships
-            (silt ((ar:dejs:format (se:dejs:format %p)) (need (get:j value 'allowedShips'))))
+            =/  listed
+              (silt ((ar:dejs:format (se:dejs:format %p)) (need (get:j value 'allowedShips'))))
+            |(=(original listed) =(ships listed))
         ==
     %-  pairs:enjs:format
     :~  ['channel' %s name]
@@ -185,6 +188,19 @@
 ++  error
   |=  [status=@ud message=@t]
   (envelope status (pairs:enjs:format ~[['error' %s message]]))
+::  +writable: whether a ship may post in a channel whose writers are
+::  .writers, given groups' can-write answer for it: nothing for a ship
+::  without a seat or a banned one, else whether it is an admin and its
+::  roles. This is +can-write in channel-utils.
+::
+++  writable
+  |=  [writers=(set @tas) write=(unit [admin=? roles=(set @tas)])]
+  ^-  ?
+  ?~  write  |
+  ?|  admin.u.write
+      =(~ writers)
+      !=(~ (~(int in writers) roles.u.write))
+  ==
 ::
 ++  directory
   |_  bowl=bowl:gall
@@ -210,18 +226,66 @@
           ['group' %s title.meta.group]
       ==
     [%a rows]
+  ::  +can-read: whether .who may read .nest, as the channel's own group
+  ::  answers: the group %channels names in the channel's permissions, which
+  ::  must list the channel and give .who a joined seat. The group is asked
+  ::  only once the channel has loaded its first checkpoint; until then its
+  ::  permissions may name a group that does not govern it. Each read is
+  ::  asked for only once the check before it says its source has it: a read
+  ::  of an agent that is not running blocks rather than crashes, and a read
+  ::  of a channel we do not hold crashes.
+  ::
   ++  can-read
     |=  [who=@p nest=nest:g]
     ^-  ?
-    %+  lien  ~(tap by groups)
-    |=  [flag=flag:g group=group:v9:g]
-    ?.  (~(has by channels.group) nest)  |
-    ?~  seat=(~(get by seats.group) who)  |
+    ?.  ?=(?(%chat %diary %heap) p.nest)  |
+    ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)  |
+    ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)  |
+    ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v0 nest))  |
+    ?.  %+  loaded:membership  nest
+        .^(v-channels:v10:d %gx v-channels:~(. paths [our now]:bowl))
+      |
+    =/  =perm:v9:d
+      .^(perm:v9:d %gx (channel-permissions:~(. paths [our now]:bowl) nest))
+    ?~  group=(~(get by groups) group.perm)  |
+    ?.  (~(has by channels.u.group) nest)  |
+    ?~  seat=(~(get by seats.u.group) who)  |
     ?:  =(0 joined.u.seat)  |
     =/  native=$-([@p nest:g] ?)
       .^  $-([@p nest:g] ?)  %gx
-        (group-can-read:~(. paths [our now]:bowl) flag)
+        (group-can-read:~(. paths [our now]:bowl) group.perm)
       ==
     (native who nest)
+  ::  +can-write: whether our ship may post in .nest. Writers come from our
+  ::  copy of the channel, which exists only once we have joined it, and
+  ::  groups answers for our seat, bans and roles from our copy of the group.
+  ::  A read of a channel we have not joined crashes the event, so it is
+  ::  asked for only once %channels says it has the channel. The reads
+  ::  assume %groups and %channels run: Steward, which asks, runs from
+  ::  their desk, and every release with Steward's automation module serves
+  ::  these paths.
+  ::
+  ++  can-write
+    |=  nest=nest:g
+    ^-  ?
+    ?.  ?=(?(%chat %diary %heap) p.nest)  |
+    ?.  .^(? %gu (channel:~(. paths [our now]:bowl) %v0 nest))  |
+    ?:  =(our.bowl p.q.nest)  &
+    %+  lien  ~(tap by groups)
+    |=  [flag=flag:g group=group:v9:g]
+    ?.  (~(has by channels.group) nest)  |
+    ?~  seat=(~(get by seats.group) our.bowl)  |
+    ?:  =(0 joined.u.seat)  |
+    =/  perm=(unit perm:v9:d)
+      %-  mole  |.
+      .^(perm:v9:d %gx (channel-permissions:~(. paths [our now]:bowl) nest))
+    ?~  perm  |
+    =/  write=(unit (unit [admin=? roles=(set @tas)]))
+      %-  mole  |.
+      .^  (unit [admin=? roles=(set @tas)])  %gx
+        (group-can-write:~(. paths [our now]:bowl) flag nest our.bowl)
+      ==
+    ?~  write  |
+    (writable writers.u.perm u.write)
   --
 --

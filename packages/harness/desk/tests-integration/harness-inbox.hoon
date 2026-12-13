@@ -10,7 +10,7 @@
 ++  setup
   =/  m  (mare ,~)
   ^-  form:m
-  =/  saved=state-0  *state-0
+  =/  saved=current-state  *current-state
   =.  tasks.workspace.saved
     (my ~[['task' ['project' 'Read-only fixture' 'No effects' 1 %blocked ~ '' ~ t0]]])
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our ~zod, src ~zod, now t0)))
@@ -55,8 +55,8 @@
   ;<  old=vase         bind:m  get-save
   ;<  caz=(list card)  bind:m  (do-inbox-frame connection)
   ;<  new=vase         bind:m  get-save
-  =/  before  !<(state-0 old)
-  =/  after  !<(state-0 new)
+  =/  before  !<(current-state old)
+  =/  after  !<(current-state new)
   ;<  ~  bind:m  (ex-equal !>(workspace.after) !>(workspace.before))
   ;<  ~  bind:m  (ex-equal !>(workspace-notes.after) !>(workspace-notes.before))
   ;<  ~  bind:m  (ex-equal !>(hands.after) !>(hands.before))

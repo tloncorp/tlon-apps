@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import { browserSessionCard } from '../client/browserSession';
+import { searchChannel } from '../client/channelsApi';
 import { A2UI } from '../client/a2ui';
 import {
   editPost,
@@ -408,6 +409,24 @@ test('toPostReplyData keeps a bot tombstone profile', () => {
 const CHANNEL_ID = 'chat/~zod/test';
 const PARENT_ID = '170.141.184.506.535.164.684.262.900.635.183.087.616';
 const REPLY_ID = '170.141.184.506.535.176.367.510.061.158.978.551.808';
+
+test('searching a DM reply retains the author of the parent writ', async () => {
+  const parent = rawDmPostWithRepliesData;
+  const original = Object.values(parent.seal.replies)[0];
+  // The reply author differs from the parent author, as in a reply to someone
+  // else's message.
+  const reply = { ...original, memo: { ...original.memo, author: '~nec' } };
+  scryMock.mockResolvedValueOnce({
+    scan: [{ reply: { 'id-post': parent.seal.id, reply } }],
+    last: null,
+  });
+  const { posts, parentAuthorIds } = await searchChannel({
+    channelId: '~solfer-magfed',
+    query: 'yes',
+  });
+  expect(posts[0].authorId).toBe(reply.memo.author);
+  expect(parentAuthorIds[posts[0].parentId!]).toBe(parent.essay.author);
+});
 
 function makeReplySaid(): ub.Said {
   return {

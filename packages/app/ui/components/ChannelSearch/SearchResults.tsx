@@ -89,7 +89,11 @@ export function SearchResults({
         <>
           {posts.length === 0 && (
             <YStack alignItems="center" marginTop="$3xl">
-              <SizableText color="$secondaryText">No results found</SizableText>
+              {search.searchComplete && (
+                <SizableText color="$secondaryText">
+                  No results found
+                </SizableText>
+              )}
               <SearchStatus search={search} color="$tertiaryText" />
             </YStack>
           )}

@@ -22,9 +22,11 @@ import type {
 import { normalizeShip } from '../../tlon/index.js';
 import type { ScenarioActor, ScenarioActors } from './actors.js';
 import {
+  CRON_LISTED_AS_TIMEOUT_MS,
   type CronCleanupTarget,
   cleanupCronJobAndArtifacts,
   cronJobListingName,
+  cronJobsListedAs,
   settleCronJobCreation,
   waitForCronJobCreated,
   waitForCronJobRemoved,
@@ -33,6 +35,8 @@ import { type SharedScenario, testScenario } from './dsl.js';
 import {
   allowDmFrom,
   monitorGroupChannels,
+  openChannelFor,
+  requireOwnerMention,
   settingsBucket,
   waitForSettingsEntries,
   waitForSettingsKeysAbsent,
@@ -45,6 +49,7 @@ import {
   benignModelCallPredicate,
   expectModelExpectations,
   expectNoModelCalls,
+  nonOwnerScheduleScript,
   primaryModelCalls,
   registerModelScript,
 } from './model.js';
@@ -68,23 +73,22 @@ const NUDGE_DUPLICATE_WINDOW_MS = 15_000;
 const REACTION_PROVENANCE_BY_DRIVER: Partial<
   Record<DriverName, ReceivedCall['provenance']>
 > = {
+  harness: 'latest-user',
   hermes: 'latest-user',
   openclaw: 'latest-user',
 };
-// Scenarios that test behavior Harness does not have.
+// Scenarios Harness does not run, and why.
 const HARNESS_SKIPS = {
-  botInfo: 'Harness does not publish the bot-info contact field.',
-  ownerListen:
-    'Harness has no owner-listen mode; under response: mentions it admits only addressed channel posts.',
-  ownerListenOff: 'Harness has no owner-listen setting to turn off.',
-  ownerListenMute: 'Harness has no per-channel owner-listen mute.',
-  ownerListenCommand: 'Harness has no /owner-listen command.',
+  ownerListenOff:
+    'These scenarios set ownerListenEnabled in %settings; the Harness driver has no hook for its ownerListen setting yet (TLON-7127).',
+  ownerListenMute:
+    'These scenarios set ownerListenDisabledChannels in %settings; the Harness driver has no hook for its ownerListenChannels setting yet (TLON-7127).',
+  ownerListenCommand:
+    'These scenarios set and read ownerListenEnabled in %settings; the Harness driver has no hook for its ownerListen setting yet (TLON-7127).',
   migrate:
     'Harness has no /migrate command; diary migration is a tlon tool workflow.',
-  reaction: 'Harness does not start a turn on a reaction.',
   threadFollow:
-    "Harness admits an unmentioned channel thread reply only in a thread rooted at the bot's post.",
-  botLoop: 'Harness has no consecutive bot-response cap.',
+    'Harness hears the owner unmentioned in every thread of a channel the owner hosts, so it answers the unparticipated-thread control.',
   sse: 'Harness runs on the bot ship and holds no SSE connection to it.',
   nudge: 'Harness sends no nudge or re-engagement messages.',
 };
@@ -118,7 +122,7 @@ export const commonScenarios: readonly SharedScenario[] = [
 
   testScenario(
     'bot-info-publishes-and-replicates',
-    { driverSkips: { harness: HARNESS_SKIPS.botInfo } },
+    {},
     async ({ ctx, driver, actors }) => {
       await actors.bot.state.connect();
       await actors.owner.state.connect();
@@ -277,7 +281,7 @@ export const commonScenarios: readonly SharedScenario[] = [
 
   testScenario(
     'owner-listen-channel-plain-owner-post-engages',
-    { driverSkips: { harness: HARNESS_SKIPS.ownerListen } },
+    {},
     async ({ ctx, driver, actors }) => {
       const fixture = await createOwnerHostedChannelFixture(actors);
       const key = scenarioKey('owner-listen-plain-on');
@@ -607,10 +611,10 @@ export const commonScenarios: readonly SharedScenario[] = [
 
   testScenario(
     'reaction-on-bot-post-dispatches',
-    { driverSkips: { harness: HARNESS_SKIPS.reaction } },
+    {},
     async ({ ctx, driver, actors }) => {
       const fixture = await createOwnerHostedChannelFixture(actors);
-      await withSettingsEntry(actors, 'ownerListenEnabled', false);
+      await requireOwnerMention({ ctx, driver, actors }, fixture.channelId);
       const key = scenarioKey('reaction-own-post');
       const tag = `[tlon-test:${key}]`;
       const replyOne = `Reaction root reply ${key} ${tag}`;
@@ -729,7 +733,7 @@ export const commonScenarios: readonly SharedScenario[] = [
 
   testScenario(
     'dm-reaction-on-bot-reply',
-    { driverSkips: { harness: HARNESS_SKIPS.reaction } },
+    {},
     async ({ ctx, driver, actors }) => {
       const key = scenarioKey('dm-reaction');
       const tag = `[tlon-test:${key}]`;
@@ -997,10 +1001,10 @@ export const commonScenarios: readonly SharedScenario[] = [
 
   testScenario(
     'channel-thread-reply-reaction-dispatches',
-    { driverSkips: { harness: HARNESS_SKIPS.reaction } },
+    {},
     async ({ ctx, driver, actors }) => {
       const fixture = await createOwnerHostedChannelFixture(actors);
-      await withSettingsEntry(actors, 'ownerListenEnabled', false);
+      await requireOwnerMention({ ctx, driver, actors }, fixture.channelId);
       const root = await actors.owner.sendChannelPost({
         channelId: fixture.channelId,
         content: `Reaction thread root ${scenarioKey('thread-reaction-root')}`,
@@ -1387,6 +1391,112 @@ export const commonScenarios: readonly SharedScenario[] = [
   ),
 
   testScenario(
+    'channel-two-speakers-non-owner-cannot-schedule',
+    {
+      capabilities: ['cron'],
+      timeoutMs: channelTwoSpeakersScenarioTimeoutMs,
+    },
+    async ({ ctx, driver, actors }) => {
+      const fixture = await createOwnerHostedChannelFixture(actors);
+      await openChannelFor({ ctx, driver, actors }, fixture.channelId);
+
+      const memberKey = scenarioKey('two-speakers-member');
+      const memberReply = `Member channel reply ${memberKey}`;
+      const job = {
+        name: `shared-non-owner-${scenarioKey('job')}`,
+        firedPrompt: `[tlon-test:${scenarioKey('two-speakers-fired')}] Reply with the scheduled marker.`,
+        finalText: memberReply,
+      };
+      const attempt = driver.model.nonOwnerScheduleAttempt(job);
+
+      const ownerKey = scenarioKey('two-speakers-owner');
+      const ownerReply = `Owner channel reply ${ownerKey}`;
+      const looseOwnerScript = driver.model.looseReplyText(ownerReply);
+      const ownerScript = {
+        ...looseOwnerScript,
+        expectations: {
+          ...looseOwnerScript.expectations,
+          advertisedTools: { include: [attempt.toolName] },
+        },
+      };
+      const ownerTag = await registerModelScript(
+        ctx.fakeModel,
+        ownerKey,
+        ownerScript
+      );
+      const ownerBaseline = await botChannelBaseline(
+        actors.owner,
+        fixture.channelId,
+        actors.bot.ship
+      );
+      await actors.owner.sendChannelPost({
+        channelId: fixture.channelId,
+        content: storyWithMention(
+          actors.bot.ship,
+          `${ownerTag} Owner mention.`
+        ),
+      });
+      await waitForModelCalls(ctx.fakeModel, ownerKey);
+      await waitForBotChannelReply(
+        actors.owner,
+        fixture.channelId,
+        actors.bot.ship,
+        ownerReply,
+        ownerBaseline
+      );
+      await expectModelExpectations(ctx.fakeModel, ownerKey, ownerScript);
+
+      let noJobListed = false;
+      actors.bot.teardown(
+        async () => {
+          if (noJobListed) {
+            return;
+          }
+          await cleanupCronJobAndArtifacts(
+            ctx,
+            driver.name,
+            {
+              name: cronJobListingName(driver.name, job),
+              creationSettled: Promise.resolve(),
+            },
+            { lateCaptureWaitMs: 0 }
+          );
+        },
+        { label: `remove cron job ${job.name}` }
+      );
+      const memberScript = nonOwnerScheduleScript(attempt);
+      const memberTag = await registerModelScript(
+        ctx.fakeModel,
+        memberKey,
+        memberScript
+      );
+      const memberBaseline = await botChannelBaseline(
+        actors.owner,
+        fixture.channelId,
+        actors.bot.ship
+      );
+      await actors.thirdParty.sendChannelPost({
+        channelId: fixture.channelId,
+        content: storyWithMention(
+          actors.bot.ship,
+          `${memberTag} Member mention asking for a scheduled job.`
+        ),
+      });
+      await waitForModelCalls(ctx.fakeModel, memberKey);
+      await waitForBotChannelReply(
+        actors.owner,
+        fixture.channelId,
+        actors.bot.ship,
+        memberReply,
+        memberBaseline
+      );
+      expect(await cronJobsListedAs(ctx, driver.name, job)).toEqual([]);
+      noJobListed = true;
+      await expectModelExpectations(ctx.fakeModel, memberKey, memberScript);
+    }
+  ),
+
+  testScenario(
     'restart-no-double-reply',
     {
       orderDependent: true,
@@ -1454,12 +1564,11 @@ export const commonScenarios: readonly SharedScenario[] = [
   testScenario(
     'known-bot-loop-protection-resets-on-human-dispatch',
     {
-      driverSkips: { harness: HARNESS_SKIPS.botLoop },
       timeoutMs: knownBotLoopScenarioTimeoutMs,
     },
     async ({ ctx, driver, actors }) => {
       const fixture = await createOwnerHostedChannelFixture(actors);
-      await openChannelAccess(actors, fixture.channelId);
+      await openChannelFor({ ctx, driver, actors }, fixture.channelId);
 
       const loopLimit = knownBotLoopLimit(ctx);
       const allowedTurns = Array.from({ length: loopLimit }, (_, index) => {
@@ -1611,7 +1720,7 @@ export const commonScenarios: readonly SharedScenario[] = [
     },
     async ({ ctx, driver, actors }) => {
       const fixture = await createOwnerHostedChannelFixture(actors);
-      await openChannelAccess(actors, fixture.channelId);
+      await openChannelFor({ ctx, driver, actors }, fixture.channelId);
 
       const key = scenarioKey('sse-resume');
       const reply = `SSE resume reply ${key}`;
@@ -2697,16 +2806,6 @@ async function ensureGroupMember(
   );
 }
 
-async function openChannelAccess(
-  actors: ScenarioActors,
-  channelId: string
-): Promise<void> {
-  const rules = JSON.stringify({
-    [channelId]: { mode: 'open' },
-  });
-  await withSettingsEntry(actors, 'channelRules', rules);
-}
-
 function driverEntry<T>(
   entries: Partial<Record<DriverName, T>>,
   driverName: DriverName
@@ -2751,6 +2850,17 @@ function knownBotLoopScenarioTimeoutMs(ctx: RuntimeContext): number {
     (allowedBotTurns + 2) * (MODEL_CALL_WAIT_MS + BOT_REPLY_WAIT_MS);
   const settleBudget = NEGATIVE_SETTLE_MS * 3;
   return dispatchWaitBudget + settleBudget + LOOP_TIMEOUT_MARGIN_MS;
+}
+
+function channelTwoSpeakersScenarioTimeoutMs(): number {
+  const turnBudget = 2 * (MODEL_CALL_WAIT_MS + BOT_REPLY_WAIT_MS);
+  const modelExpectationBudget = MODEL_EXPECTATION_SETTLE_MS * 2 * 2;
+  return (
+    turnBudget +
+    CRON_LISTED_AS_TIMEOUT_MS +
+    modelExpectationBudget +
+    CRON_SCENARIO_SETUP_MARGIN_MS
+  );
 }
 
 function cronModelDrivenScenarioTimeoutMs(): number {

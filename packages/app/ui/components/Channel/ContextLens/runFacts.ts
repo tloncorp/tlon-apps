@@ -75,7 +75,9 @@ export function contextSourceItems(lens: ContextLens): RunItem[] {
   return (lens.context.sources ?? []).slice(0, 8).map((source, index) => ({
     key: `${source.kind}-${source.sourceId ?? source.label}-${index}`,
     title: source.label,
-    meta: `${source.included ? 'included' : 'excluded'} · ${sourceKindLabel(source.kind)}`,
+    meta: source.included
+      ? sourceKindLabel(source.kind)
+      : `excluded · ${sourceKindLabel(source.kind)}`,
     detail: source.reason ?? source.preview ?? 'recorded by run',
     tone: source.included ? 'neutral' : 'warning',
   }));

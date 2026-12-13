@@ -1,10 +1,9 @@
-import { Pressable } from '@tloncorp/ui';
+import { Icon, Pressable } from '@tloncorp/ui';
 import { SizableText, View, XStack, YStack } from 'tamagui';
 
 import {
   TONE_COLORS,
   formatWallDateTime,
-  pluralize,
   runMeta,
   runPreview,
   statusLabel,
@@ -46,58 +45,52 @@ export function RecentRunList({
       borderWidth={1}
       borderColor="$border"
       borderRadius="$m"
-      padding="$m"
+      paddingHorizontal="$m"
+      paddingVertical="$s"
       backgroundColor="$secondaryBackground"
     >
       <XStack alignItems="center" justifyContent="space-between" gap="$s">
-        <YStack flex={1} minWidth={0} gap="$2xs">
-          <SizableText
-            size="$s"
+        <Pressable
+          onPress={onToggleExpanded}
+          cursor="pointer"
+          flex={1}
+          minWidth={0}
+          flexDirection="row"
+          alignItems="center"
+          gap="$xs"
+          paddingVertical="$2xs"
+          pressStyle={{ opacity: 0.6 }}
+        >
+          <Icon
+            type={expanded ? 'ChevronDown' : 'ChevronRight'}
             color="$tertiaryText"
-            textTransform="uppercase"
-            letterSpacing={0}
-          >
+            customSize={[16, 16]}
+          />
+          <SizableText size="$s" color="$primaryText">
             Recent runs
           </SizableText>
           <SizableText size="$s" color="$tertiaryText">
-            {pluralize(runs.length, 'run')} available
+            {runs.length}
           </SizableText>
-        </YStack>
-        <XStack gap="$xs" flexShrink={0}>
-          <Pressable
-            onPress={onToggleExpanded}
-            cursor="pointer"
-            borderWidth={1}
-            borderColor="$border"
-            borderRadius="$s"
-            paddingHorizontal="$s"
-            paddingVertical="$2xs"
-            backgroundColor="$background"
+        </Pressable>
+        <Pressable
+          onPress={onFollowLatest}
+          cursor="pointer"
+          flexShrink={0}
+          borderWidth={1}
+          borderColor={followLatest ? '$positiveBorder' : '$border'}
+          borderRadius="$s"
+          paddingHorizontal="$s"
+          paddingVertical="$2xs"
+          backgroundColor={followLatest ? '$positiveBackground' : '$background'}
+        >
+          <SizableText
+            size="$s"
+            color={followLatest ? '$positiveActionText' : '$secondaryText'}
           >
-            <SizableText size="$s" color="$secondaryText">
-              {expanded ? 'Hide' : 'Show'}
-            </SizableText>
-          </Pressable>
-          <Pressable
-            onPress={onFollowLatest}
-            cursor="pointer"
-            borderWidth={1}
-            borderColor={followLatest ? '$positiveBorder' : '$border'}
-            borderRadius="$s"
-            paddingHorizontal="$s"
-            paddingVertical="$2xs"
-            backgroundColor={
-              followLatest ? '$positiveBackground' : '$background'
-            }
-          >
-            <SizableText
-              size="$s"
-              color={followLatest ? '$positiveActionText' : '$secondaryText'}
-            >
-              Latest
-            </SizableText>
-          </Pressable>
-        </XStack>
+            {followLatest ? 'Following latest' : 'Follow latest'}
+          </SizableText>
+        </Pressable>
       </XStack>
 
       {expanded ? (
@@ -115,8 +108,6 @@ export function RecentRunList({
                 minWidth={0}
                 borderWidth={1}
                 borderColor={selected ? '$activeBorder' : '$border'}
-                borderLeftWidth={2}
-                borderLeftColor={tone}
                 borderRadius="$s"
                 paddingHorizontal="$s"
                 paddingVertical="$xs"

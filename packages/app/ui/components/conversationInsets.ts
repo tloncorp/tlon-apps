@@ -23,7 +23,14 @@ export const floatingPinnedPostBannerHeight = 44;
 export const floatingPinnedPostBannerGap = 8;
 export const floatingPinnedPostBannerClearance =
   floatingPinnedPostBannerHeight + floatingPinnedPostBannerGap;
+/** A line of text under the header, and the space below it. */
+export const floatingHeaderCaptionClearance = 28;
 export const unobscuredConversationBottomGap = 8;
+/**
+ * Below a workspace's pins. With the composer's 8pt padding it leaves 9pt to
+ * the input, as the tab bar's clearance and that padding leave below it.
+ */
+export const composerPinsGap = 1;
 
 export function getPostCollectionTopInset({
   contentTopInset,
@@ -48,7 +55,7 @@ export function getConversationContentInsets({
   hasFloatingComposer,
   hasBottomSafeAreaClearance,
   hasTransparentHeader,
-  hasFloatingPinnedPostBanner,
+  floatingBannersHeight,
 }: {
   platform: typeof Platform.OS;
   headerHeight: number;
@@ -57,15 +64,15 @@ export function getConversationContentInsets({
   hasFloatingComposer: boolean;
   hasBottomSafeAreaClearance: boolean;
   hasTransparentHeader: boolean;
-  hasFloatingPinnedPostBanner: boolean;
+  /** What floats under the header: pinned bars, or a project's name. */
+  floatingBannersHeight: number;
 }): ConversationContentInsets {
   const usesNativeFloatingChrome = platform !== 'web';
   const usesIOSScrollEdgeChrome = platform === 'ios';
 
   return {
     top: usesIOSScrollEdgeChrome
-      ? (hasTransparentHeader ? headerHeight : 0) +
-        (hasFloatingPinnedPostBanner ? floatingPinnedPostBannerClearance : 0)
+      ? (hasTransparentHeader ? headerHeight : 0) + floatingBannersHeight
       : 0,
     bottom:
       usesNativeFloatingChrome && hasFloatingComposer

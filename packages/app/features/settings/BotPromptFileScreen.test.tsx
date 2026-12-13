@@ -23,6 +23,14 @@ vi.mock('@tloncorp/shared', () => ({
   markdownToStory: (markdown: string) => markdown,
   convertContent: (story: string) => [story],
 }));
+vi.mock('@tloncorp/shared/store', () => ({
+  useOwnBot: () => ({
+    botId: null,
+    hasBot: false,
+    hasHostedBot: false,
+    isLoading: false,
+  }),
+}));
 vi.mock('@tloncorp/shared/db', () => ({
   botPromptEditWarningSeen: {
     useValue: () => mocks.warningSeen,

@@ -107,10 +107,14 @@
   :~  ['runtime' %s 'harness']
       ['providers' %a ~[[%s 'openai'] [%s 'anthropic'] [%s 'xai']]]
       ['apiKeyProviders' %a ~[[%s 'openai'] [%s 'anthropic'] [%s 'xai'] [%s 'openrouter']]]
+      ['tlonDefault' %b &]
+      ['tlonDefaultByCredential' %b &]
       ['modelFallbacks' %b &]
       ['openrouterZdr' %b &]
       ['soul' %b &]
       ['skills' %b &]
+      ['timezone' %b &]
+      ['tokenUsage' %b &]
   ==
 ++  prune
   |=  [db=state now=@da]

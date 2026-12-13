@@ -1,5 +1,5 @@
 ::  Pure group command construction. Role names never imply admin authority.
-/-  g=groups-ver, meta
+/-  g=groups-ver, d=channels-ver, meta
 /+  spec=harness-tlon-tool
 |%
 ::
@@ -14,18 +14,35 @@
 ++  create
   |=  [args=json our=@p known=groups:v9:g]
   ^-  create-group:v8:g
-  =/  name  (slug:spec (required:spec args 'name' 64))
-  ::  Native %create replaces a same-named group. Never allow that here.
-  ?>  !(~(has by known) [our name])
-  =/  privacy  (string:spec args 'privacy' 'secret' 16)
-  ?>  ?=(?(%secret %private %public) privacy)
   =/  members=(jug @p @tas)
     ?.  (has:spec args 'owner')  ~
     =/  owner  (ship:spec (required:spec args 'owner' 128))
     (~(put ju *(jug @p @tas)) owner %admin)
+  (create-hosted args our known members)
+::  +create-hosted: a group .host will host, with .members seated in it
+::
+++  create-hosted
+  |=  [args=json host=@p known=groups:v9:g members=(jug @p @tas)]
+  ^-  create-group:v8:g
+  =/  name  (slug:spec (required:spec args 'name' 64))
+  ::  Native %create replaces a same-named group. Never allow that here.
+  ?>  !(~(has by known) [host name])
+  =/  privacy  (string:spec args 'privacy' 'secret' 16)
+  ?>  ?=(?(%secret %private %public) privacy)
   :*  name
       [(required:spec args 'title' 128) (string:spec args 'description' '' 1.024) '' '']
       privacy  [~ ~]  members
+  ==
+::  +channel: a chat, diary or heap channel in .flag, open to every member
+::
+++  channel
+  |=  [args=json flag=[@p @tas]]
+  ^-  create-channel:v10:d
+  =/  kind  (string:spec args 'kind' 'chat' 16)
+  ?>  ?=(?(%chat %diary %heap) kind)
+  :*  kind  (slug:spec (required:spec args 'name' 64))  flag
+      (required:spec args 'title' 128)  (string:spec args 'description' '' 1.024)
+      ~  ~  ~
   ==
 ::
 ++  manage

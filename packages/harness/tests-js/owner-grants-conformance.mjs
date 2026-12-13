@@ -3,8 +3,8 @@
 // server registration change; the original registry is restored in finally.
 //
 // A local owner turn ignores the conversation's saved grants: +execution-tools
-// replaces them with +owner-tools. If that policy changes, this is the test that
-// should be rewritten; the scope tests run under non-owner hand turns regardless.
+// replaces them with +owner-tools. The scope tests run under non-owner hand
+// turns regardless.
 import assert from 'node:assert/strict'
 import { text as readText } from 'node:stream/consumers'
 import { createServer } from 'node:http'
@@ -14,7 +14,7 @@ import { GrantedTurns } from './lib/granted-turns.mjs'
 
 const client = new Client(), grants = new GrantedTurns(client), sessions = [], failures = []
 const fixture = `owner-grants-${randomUUID()}`
-const families = ['list_desk_scopes', 'web_search', 'curl', 'run_js', 'list_mcp_servers', 'write_skill', 'run_subagent']
+const families = ['list_desk_scopes', 'web_search', 'curl', 'list_mcp_servers', 'write_skill', 'run_subagent']
 let original, turn, delegate = false
 const call = (id, name, args = {}) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 const server = createServer(async (req, res) => {
@@ -51,8 +51,8 @@ try {
     id: fixture, name: 'Owner grant fixture', url: `http://127.0.0.1:${server.address().port}/mcp`, headers: [], enabled: true,
   }] })
 
-  // The owner's saved grant is empty, yet every configurable family is available
-  // and Clay and MCP are unscoped. The saved value is left as the owner wrote it.
+  // The owner's saved grant is empty, yet every configurable family is
+  // available and Clay and MCP are unscoped. The saved value is left as the owner wrote it.
   turn = {}
   const owner = await conversation('owner', [])
   await client.call('session/prompt', { sessionId: owner, prompt: [{ type: 'text', text: 'Run the fixture.' }] })
@@ -75,7 +75,7 @@ try {
   const parent = await conversation('parent', [])
   sessions.push(`${parent}--1--delegate`)
   await client.call('session/prompt', { sessionId: parent, prompt: [{ type: 'text', text: 'Delegate.' }] })
-  assert.ok(turn.child.includes('run_js'), 'child inherits owner tools')
+  assert.ok(turn.child.includes('web_search'), 'child inherits owner tools')
   assert.ok(!turn.child.includes('run_subagent'))
   assert.ok(!turn.child.includes('harness_admin'))
   assert.deepEqual(JSON.parse(receipt(turn.childReceipts, 'scopes')), ['/'])

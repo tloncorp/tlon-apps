@@ -6,6 +6,7 @@ import {
   notesNotebookFlagFromChannelId,
 } from '@tloncorp/shared';
 import type * as db from '@tloncorp/shared/db';
+import * as logic from '@tloncorp/shared/logic';
 import {
   useBucketCounts,
   useMemberRoles,
@@ -127,14 +128,20 @@ export function channelSupportsNotifications(
   return channel?.type !== 'buckets';
 }
 
-export function getChannelActionCapabilities(channel?: db.Channel | null): {
+export function getChannelActionCapabilities(
+  channel?: db.Channel | null,
+  group?: db.Group | null
+): {
   canDelete: boolean;
   canLeave: boolean;
   deleteDescription: string;
 } {
+  // A workspace opens on its main chat, so nobody leaves or deletes it.
+  const isMainChat =
+    !!channel && logic.getProjectMainChat(group)?.id === channel.id;
   return {
-    canDelete: !!channel && channel.type !== 'buckets',
-    canLeave: !!channel && channel.type !== 'buckets',
+    canDelete: !!channel && channel.type !== 'buckets' && !isMainChat,
+    canLeave: !!channel && channel.type !== 'buckets' && !isMainChat,
     deleteDescription:
       channel?.type === 'notes'
         ? 'This action cannot be undone. The notebook and its notes will be permanently deleted.'

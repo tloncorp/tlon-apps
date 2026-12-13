@@ -442,6 +442,7 @@ export const searchChannel = async (params: {
 
   // note: we avoid incurring the cost of sorting here since the main consumer (useChannelSearch)
   // aggregates results across multiple pages
+  const parentAuthorIds: Record<string, string> = {};
   const posts: db.Post[] = response.scan
     .map((scanItem) => {
       if ('post' in scanItem) {
@@ -454,6 +455,11 @@ export const searchChannel = async (params: {
         const parentId = isGroupChannel
           ? getCanonicalPostId(scanItem.reply['id-post'])
           : getCanonicalPostId(scanItem.reply.reply.seal['parent-id']);
+        if (!isGroupChannel) {
+          // DM and club writ IDs are addressed by author and time.
+          parentAuthorIds[parentId] =
+            scanItem.reply.reply.seal['parent-id'].split('/')[0];
+        }
         return toPostReplyData(
           params.channelId,
           parentId,
@@ -466,7 +472,7 @@ export const searchChannel = async (params: {
 
   const cursor = response.last;
 
-  return { posts, cursor };
+  return { posts, cursor, parentAuthorIds };
 };
 
 export const setOrder = async (

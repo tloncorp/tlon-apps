@@ -29,6 +29,10 @@
         !>(/~nec/channels/~2026.10.2/v4/heap/~bud/gallery/posts)
       !>((channel-posts:~(. paths [~nec ~2026.10.2]) %v4 [%heap ~bud %gallery]))
   ==
+++  test-v-channels-reads-the-unconverted-cache
+  %+  expect-eq
+    !>(/~lux/channels/~2026.10.1/v5/v-channels/noun)
+  !>(v-channels:~(. paths [~lux ~2026.10.1]))
 ++  test-channel-replies-append-the-exact-parent
   =/  parent=@da  ~2026.9.6
   =/  prefix  /~lux/channels/~2026.10.1/v5/chat/~nec/general/posts
@@ -72,4 +76,8 @@
         !>(/~nec/groups/~2026.10.2/v2/groups/~bud/club/channels/can-read/noun)
       !>((group-can-read:~(. paths [~nec ~2026.10.2]) [~bud %club]))
   ==
+++  test-group-can-write-names-the-group-the-channel-and-the-ship
+  %+  expect-eq
+    !>(/~lux/groups/~2026.10.1/v2/groups/~nec/club/channels/chat/~bud/general/can-write/~lux/noun)
+  !>((group-can-write:~(. paths [~lux ~2026.10.1]) [~nec %club] [%chat ~bud %general] ~lux))
 --

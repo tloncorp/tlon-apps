@@ -3,6 +3,13 @@
 /-  h=harness
 /+  policy=harness-peer-policy
 |%
+::  A ship on a build from before run_js was removed still reports its %code
+::  grant, which no longer parses here; without it the rest of its report
+::  still stands.
+++  current
+  |=  grant=(unit peer-grant:h)
+  ^+  grant
+  (bind grant |=(g=peer-grant:h g(tools (skip tools.g |=(t=tool-grant:h =(%code t))))))
 ++  valid
   |=  grant=(unit peer-grant:h)
   ^-  ?

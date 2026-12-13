@@ -15,7 +15,11 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as db from '../db';
 import { GroupedChats } from '../db/types';
 import * as logic from '../logic';
-import { countUnseenActivity } from './activityBadges';
+import { loadWorkspaceActivity } from './workspaceActivity';
+import {
+  type UnseenActivityExclusions,
+  countUnseenActivity,
+} from './activityBadges';
 import { getBotReplyFeedbackQueryKey } from './botReplyFeedback';
 import { hasCustomS3Creds, hasHostingUploadCreds } from './storage';
 import { syncChannelPreivews, syncPostReference } from './sync';
@@ -293,7 +297,6 @@ export const useMentionCandidates = ({
   return useQuery({
     queryKey: ['mentionCandidates', deps, chatId, query],
     queryFn: () => db.getMentionCandidates({ chatId, query }),
-    placeholderData: (previousData) => previousData ?? [],
     enabled,
   });
 };
@@ -362,7 +365,8 @@ export const useActivityIsEmpty = () => {
  */
 export const useUnreadUnseenActivityCount = ({
   excludeChannelId,
-}: { excludeChannelId?: string | null } = {}) => {
+  excludeIds,
+}: UnseenActivityExclusions = {}) => {
   const depsKey = useKeyFromQueryDeps(db.getUnreadUnseenActivityEvents);
   const { data: seenMarker } = useActivitySeenMarker();
   const { data: meaningfulUnseenActivity } = useQuery({
@@ -371,7 +375,10 @@ export const useUnreadUnseenActivityCount = ({
       db.getUnreadUnseenActivityEvents({ seenMarker: seenMarker ?? Infinity }),
   });
 
-  return countUnseenActivity(meaningfulUnseenActivity, { excludeChannelId });
+  return countUnseenActivity(meaningfulUnseenActivity, {
+    excludeChannelId,
+    excludeIds,
+  });
 };
 
 export const useHaveUnreadUnseenActivity = () =>
@@ -386,6 +393,10 @@ const useChannelUnreadRow = (channelId?: string | null) => {
   });
   return data ?? null;
 };
+
+/** A channel's unread row as it is stored now, for comparing with a snapshot. */
+export const useChannelUnread = (channelId?: string | null) =>
+  useChannelUnreadRow(channelId);
 
 export const useChannelUnreadCount = (channelId?: string | null) =>
   useChannelUnreadRow(channelId)?.count ?? 0;
@@ -613,6 +624,51 @@ export const useGroup = ({ id }: { id?: string }) => {
 
 export const fetchGroup = (id: string) =>
   db.queryClient.fetchQuery(getGroupQueryOptions(id));
+
+export const useGroupUnread = ({ groupId }: { groupId: string }) => {
+  return useQuery({
+    queryKey: [
+      ['groupUnread', { groupId: groupId }],
+      useKeyFromQueryDeps(db.getGroupUnread, { groupId: groupId }),
+    ],
+    queryFn: async () => db.getGroupUnread({ groupId: groupId }),
+    // An empty slot, such as a tab bar pin that isn't a group, asks for ''.
+    enabled: !!groupId,
+  });
+};
+
+/** How far back a workspace's Activity screen and chat lines look. */
+export const WORKSPACE_ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** A workspace's activity rows over the last week, newest first. */
+export const useWorkspaceActivity = (groupId?: string | null) => {
+  const depsKey = useKeyFromQueryDeps(db.getWorkspaceActivitySummary);
+  const currentUserId = api.getCurrentUserId();
+  // Rounded to the hour so the query key holds still between renders.
+  const since =
+    Math.floor((Date.now() - WORKSPACE_ACTIVITY_WINDOW_MS) / HOUR_MS) * HOUR_MS;
+  const { data } = useQuery({
+    enabled: !!groupId,
+    queryKey: ['workspaceActivity', depsKey, groupId, since, currentUserId],
+    queryFn: () =>
+      loadWorkspaceActivity({ groupId: groupId ?? '', since, currentUserId }),
+  });
+  return data ?? noWorkspaceActivity;
+};
+
+const noWorkspaceActivity: logic.WorkspaceActivityRow[] = [];
+
+/** A workspace's channel and thread unread rows. */
+export const useWorkspaceUnreads = (groupId?: string | null) => {
+  const depsKey = useKeyFromQueryDeps(db.getWorkspaceUnreads);
+  const { data } = useQuery({
+    enabled: !!groupId,
+    queryKey: ['workspaceUnreads', depsKey, groupId],
+    queryFn: () => db.getWorkspaceUnreads({ groupId: groupId ?? '' }),
+  });
+  return data ?? null;
+};
 
 export const useSuggestionGroupIds = () => {
   const deps = useKeyFromQueryDeps(db.getSuggestionGroupIds);
@@ -1148,12 +1204,10 @@ export const useShowChatInputWayfinding = (channelId: string) => {
 
 export const useShowBotMentionWayfinding = (channelId: string) => {
   const wayfindingProgress = db.wayfindingProgress.useValue();
-  const currentUserId = api.getCurrentUserId();
   // The user's own bot only: another user's Tlonbot is a bot-shaped DM too,
   // and the coach mark speaks of "your Tlonbot".
-  const isCorrectChan = useMemo(() => {
-    return channelId === api.getBotUserIdForUser(currentUserId);
-  }, [channelId, currentUserId]);
+  const { botId } = useOwnBot(api.getCurrentUserId());
+  const isCorrectChan = botId !== null && channelId === botId;
 
   return isCorrectChan && !wayfindingProgress.tappedHomeGroupHint;
 };
@@ -1192,6 +1246,12 @@ export const useTelemetryEnabled = () =>
 export const useContextLensEnabled = () =>
   useSettingsQuery((settings) => settings?.contextLensEnabled ?? false);
 
+/** Groups and channels pinned to the phone's tab bar, in order. */
+export const useTabBarPins = () =>
+  useSettingsQuery((settings) =>
+    Array.isArray(settings?.tabBarPins) ? settings.tabBarPins : []
+  );
+
 export const useShowDeleteMarkers = () =>
   useSettingsQuery((settings) => settings?.showDeleteMarkers ?? false);
 
@@ -1222,3 +1282,52 @@ export const usePendingPostsInChannel = (channelId: string) => {
   const pendingPosts = logic.useOptimizedQueryResults(data);
   return pendingPosts ?? emptyPendingPosts;
 };
+
+/**
+ * The user's own bot, as `botId`. The ship's %steward trust names it on every
+ * platform, without a Hosting session and whoever runs it. Hosting's flag also
+ * counts: Hosting sign-in and onboarding write it before the steward bots
+ * first sync, and it is the only signal on desks without steward bots.
+ *
+ * `hasHostedBot` is whether that bot is the one Hosting runs, the only one
+ * Hosting's own settings (model, subscription, usage) can manage.
+ * `isLoading` is true while either stored value is still being read.
+ */
+/**
+ * Resolves the user's bot when called, not during render, so hooks mounted
+ * before sign-in can hold it: the api's user getters throw without a ship.
+ */
+export function useOwnBotResolver() {
+  const { value: trustedBots } = db.stewardBots.useStorageItem();
+  const { value: hostingBotEnabled } = db.hostingBotEnabled.useStorageItem();
+  return useCallback(
+    (currentUserId: string): string | null => {
+      const hostedBotId = api.getBotUserIdForUser(currentUserId);
+      return (
+        logic.ownBotFromTrusted(trustedBots, currentUserId) ??
+        (hostingBotEnabled && hostedBotId && api.getCurrentUserIsHosted()
+          ? hostedBotId
+          : null)
+      );
+    },
+    [hostingBotEnabled, trustedBots]
+  );
+}
+
+export function useOwnBot(currentUserId: string) {
+  const isHostedUser = api.getCurrentUserIsHosted();
+  const { isLoading: botsLoading } = db.stewardBots.useStorageItem();
+  const { isLoading: hostingLoading } = db.hostingBotEnabled.useStorageItem();
+  const resolveOwnBot = useOwnBotResolver();
+  const hostedBotId = api.getBotUserIdForUser(currentUserId);
+  const botId = useMemo(
+    () => resolveOwnBot(currentUserId),
+    [currentUserId, resolveOwnBot]
+  );
+  return {
+    botId,
+    hasBot: botId !== null,
+    hasHostedBot: botId !== null && botId === hostedBotId,
+    isLoading: botsLoading || (isHostedUser && hostingLoading),
+  };
+}

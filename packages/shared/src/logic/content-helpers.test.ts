@@ -431,3 +431,86 @@ describe('chat edit round-trip', () => {
     );
   });
 });
+
+test.each(['  ', '> ', '  > '])(
+  'keeps mention offsets after a %j prefix',
+  (prefix) => {
+    const text = prefix + '@Ada please';
+    const result = textAndMentionsToContent(text, [
+      {
+        start: prefix.length,
+        end: prefix.length + 4,
+        display: '@Ada',
+        id: '~zod',
+      },
+    ]);
+    const restored = contentToTextAndMentions(result);
+    expect(restored.text).toBe(
+      (prefix.includes('>') ? '> ' : '') + '~zod please '
+    );
+    const [mention] = restored.mentions;
+    expect(mention.id).toBe('~zod');
+    expect(restored.text.slice(mention.start, mention.end)).toBe('~zod');
+  }
+);
+
+test('editing the caption around a labeled link retains its destination', () => {
+  const link = {
+    type: 'text',
+    text: 'meeting [notes]',
+    marks: [
+      { type: 'link', attrs: { href: 'https://example.com/agenda_(today)' } },
+    ],
+  };
+  const { text } = contentToTextAndMentions({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [link] }],
+  });
+  expect(
+    textAndMentionsToContent(text + ' here', []).content?.[0].content
+  ).toContainEqual(link);
+});
+
+test.each([
+  ['bold', '**'],
+  ['italics', '*'],
+])('editing around a %s labeled link keeps its formatting', (mark) => {
+  const href = 'https://example.com';
+  const { text } = contentToTextAndMentions({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: 'notes',
+            marks: [{ type: mark }, { type: 'link', attrs: { href } }],
+          },
+          { type: 'text', text: ' after' },
+        ],
+      },
+    ],
+  });
+  const content = textAndMentionsToContent(text, []).content?.[0].content;
+  expect(content?.find((node) => node.text === 'notes')?.marks).toEqual(
+    expect.arrayContaining([{ type: mark }, { type: 'link', attrs: { href } }])
+  );
+  expect(content?.find((node) => node.text?.includes('after'))?.marks).toBe(
+    undefined
+  );
+});
+
+test('a labeled link inside a longer bold run stays bold', () => {
+  const content = textAndMentionsToContent(
+    '**see [notes](https://example.com) now** later',
+    []
+  ).content?.[0].content;
+  expect(content?.find((node) => node.text === 'notes')?.marks).toEqual([
+    { type: 'bold' },
+    { type: 'link', attrs: { href: 'https://example.com' } },
+  ]);
+  expect(content?.find((node) => node.text?.includes('later'))?.marks).toBe(
+    undefined
+  );
+});

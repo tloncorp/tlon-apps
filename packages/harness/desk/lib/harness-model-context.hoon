@@ -13,7 +13,7 @@
     %anthropic-device  `'https://api.anthropic.com/v1/models?limit=1000'
     %xai  `'https://api.x.ai/v1/models'
     %xai-device  `xai-models:auth
-    %openrouter  `'https://openrouter.ai/api/v1/models'
+    ?(%basic %openrouter)  `'https://openrouter.ai/api/v1/models'
   ==
 ++  identity
   |=  [keys=(map @t @t) credential=@t]
@@ -70,7 +70,8 @@
       /model-context/[credential]/(scot %uv (identity keys credential))
       %arvo  %i  %request
       [%'GET' u.url headers ~]
-      *outbound-config:iris
+      ::  [redirects retries]: no redirects, the default retries.
+      [0 3]
   ==
 ++  parse
   |=  response=client-response:iris

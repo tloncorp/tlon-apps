@@ -44,4 +44,15 @@
   =/  next  (cut 3 [boundary 1] text)
   ?:  &((gte next 128) (lth next 192))  $(boundary (dec boundary))
   (cat 3 (clean (end [3 boundary] text)) ' ...(truncated)')
+::  +clip-plain: cap .text to .cap bytes on a UTF-8 boundary, with no suffix
+::
+++  clip-plain
+  |=  [text=@t cap=@ud]
+  ^-  @t
+  ?:  (lte (met 3 text) cap)  text
+  |-
+  ?:  =(cap 0)  ''
+  =/  next-byte=@ud  (cut 3 [cap 1] text)
+  ?:  &((gte next-byte 128) (lth next-byte 192))  $(cap (dec cap))
+  (end [3 cap] text)
 --

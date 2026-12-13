@@ -80,6 +80,7 @@ export const settings = sqliteTable('settings', {
   mobileAppPromoDismissed: boolean('mobile_app_promo_dismissed'),
   contextLensEnabled: boolean('context_lens_enabled'),
   showDeleteMarkers: boolean('show_delete_markers'),
+  tabBarPins: text('tab_bar_pins', { mode: 'json' }).$type<string[]>(),
 });
 
 export const systemContacts = sqliteTable(

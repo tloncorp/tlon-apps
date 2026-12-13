@@ -25,7 +25,7 @@ import { RootStack } from '@tloncorp/app/navigation/RootStack';
 import { AppDataProvider } from '@tloncorp/app/provider/AppDataProvider';
 import {
   ForwardPostSheetProvider,
-  LoadingSpinner,
+  AppLoadingScreen,
   View,
   ZStack,
   useWebAppSplash,
@@ -394,11 +394,7 @@ function AuthenticatedAppContent({
   }, [initializeSession]);
 
   if (!clientReady || isProbingColdStart) {
-    return (
-      <View flex={1} alignItems="center" justifyContent="center">
-        <LoadingSpinner />
-      </View>
-    );
+    return <AppLoadingScreen />;
   }
 
   return (
@@ -544,11 +540,7 @@ export default function ConnectedAuthenticatedApp({
   }
 
   if (hostingAuthState === 'checking' || !checkedConnection) {
-    return (
-      <View flex={1} alignItems="center" justifyContent="center">
-        <LoadingSpinner />
-      </View>
-    );
+    return <AppLoadingScreen />;
   }
 
   if (authenticatedContent !== undefined) {

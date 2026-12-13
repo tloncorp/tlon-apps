@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { Client, base, cookie } from './lib/ship-client.mjs'
 
 const client = new Client(), sessions = [], proposals = [], failures = []
-const broad = [{ clay: '/harness/lib' }, 'skills', 'web', { mcp: 'not-granted' }, 'author', 'skill-write', 'subagents', 'peers', 'code']
+const broad = [{ clay: '/harness/lib' }, 'skills', 'web', { mcp: 'not-granted' }, 'author', 'skill-write', 'subagents', 'peers']
 let sessionId, skill, url, config, editChild = false, childTurns = 0, effects = 0
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 const read = async (path) => {

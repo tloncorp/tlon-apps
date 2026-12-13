@@ -2137,6 +2137,7 @@ function toClientChannel({
     currentUserIsHost: hostUserId === currentUserId,
     readerRoles,
     currentUserIsMember,
+    addedToGroupAt: channel.added || null,
   };
 }
 

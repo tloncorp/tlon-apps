@@ -1,0 +1,1 @@
+../../skills/kernel-browser-secure-entry.md

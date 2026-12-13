@@ -1,6 +1,5 @@
-import { getBotUserIdForUser } from '@tloncorp/api';
 import type { TalkSidebarFilter } from '@tloncorp/api/urbit';
-import { useMessagesFilter } from '@tloncorp/shared';
+import { useMessagesFilter, useOwnBot } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import { useMemo } from 'react';
 
@@ -45,9 +44,10 @@ function getAllSectionHeader(
 /** The ids the segment filters compare a group's members against. */
 function useChatListFilterIds() {
   const currentUserId = useCurrentUserId();
+  const { botId } = useOwnBot(currentUserId);
   return useMemo(
-    () => ({ currentUserId, botUserId: getBotUserIdForUser(currentUserId) }),
-    [currentUserId]
+    () => ({ currentUserId, botUserId: botId ?? '' }),
+    [botId, currentUserId]
   );
 }
 

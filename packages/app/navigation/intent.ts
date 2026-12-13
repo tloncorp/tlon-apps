@@ -16,6 +16,7 @@ type BuildNavigationIntent<
 
 export type NavigationIntent =
   | BuildNavigationIntent<'unknown'>
+  | BuildNavigationIntent<'bot-chat'>
   | BuildNavigationIntent<'channel-list'>
   | BuildNavigationIntent<'settings'>
   | BuildNavigationIntent<
@@ -53,6 +54,8 @@ export function getNavigationIntentFromState(
     >
   ): NavigationIntent | null {
     switch (route.name) {
+      case 'BotChat':
+        return { feature: 'bot-chat' };
       case 'Home':
         return { feature: 'channel-list' };
       case 'ChatList':
@@ -159,6 +162,10 @@ function pathFromNavigationIntent(
         );
       }
 
+      case 'bot-chat': {
+        return '/bot';
+      }
+
       case 'channel-list': {
         return mobileOrDesktop('/ChatList', '/');
       }
@@ -198,8 +205,8 @@ function pathFromNavigationIntent(
 }
 
 // React Navigation caches the compiled path matchers by config identity.
-const mobilePaths = getMobileLinkingConfig('').config;
-const desktopPaths = getDesktopLinkingConfig('').config;
+const mobilePaths = getMobileLinkingConfig().config;
+const desktopPaths = getDesktopLinkingConfig().config;
 
 export function getStateFromNavigationIntent(
   intent: NavigationIntent,

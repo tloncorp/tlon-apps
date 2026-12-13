@@ -40,7 +40,7 @@
         'Use exact message_id values from history; parent is the root message_id, including its author for DMs. '
         'History returns up to 20 messages (800 bytes each); search scans up to 64 rows per page. Follow next_cursor even on empty search pages. '
         'Search checks complete message text, including beyond the displayed preview. get_message(ship OR channel,message_id,parent?,offset?) returns the full body in UTF-8-safe chunks; follow next_offset. '
-        'history_around(ship OR channel,message_id,parent?) reads five neighbors on each side. resolve_citation(citation,offset?) follows a native /1/group/... or /1/chan/... citation into already accessible groups, posts, replies or Notes; it does not join anything or read arbitrary desks. '
+        'history_around(ship OR channel,message_id,parent?) reads five neighbors on each side. resolve_citation(citation,offset?) follows a native /1/group/... or /1/chan/... citation into already accessible groups, posts, replies or Notes, and a post or reply it reads names its channel and citation. Pass the path alone or the whole [citation: ...] text from a message; ids may be plain or dot-grouped decimal. It does not join anything or read arbitrary desks. '
         'edit_message(channel,message_id,text,parent?) edits this ship\'s own channel post or reply, preserving metadata. Native Tlon cannot edit DM or group-DM messages. delete_message(ship OR channel,message_id,confirm=message_id,parent?) requires explicit user authorization; native channel moderation permissions apply. accept_dm(ship) and decline_dm(ship) resolve pending DM invitations only. '
         'Cursors belong only to the same destination, parent and query. Reactions require a message in the latest 20 messages of that conversation/thread. '
     ==
@@ -53,7 +53,7 @@
       %'groups'
     %+  rap  3
     :~  'list_contacts; list_groups; get_group(group); '
-        'list_channels(group?) lists one group\'s channels, or with no group every channel in every joined group with its group. create_group(name,title,description?,privacy?,owner?) makes a group this ship hosts. One made for your owner belongs on their ship: before making it, run list_mcp_servers, and when a server acts on your owner\'s account, create it there instead. '
+        'list_channels(group?) lists one group\'s channels, or with no group every channel in every joined group with its group. create_group(name,title,description?,privacy?,owner?) makes a group this ship hosts. One made for your owner belongs on their ship, so pass account=owner, which makes it there with you as an admin; create_channel, create_notebook, create_bucket and delete_group take account=owner too, for groups your owner hosts. delete_group, with account=owner or without, deletes only on your owner\'s own tap: the first call posts a card in your DM with them and deletes nothing, and you call it again once you are told they tapped Delete. A rejected: result from account=owner is your owner\'s ship refusing and is final: never do the same thing by another route. An expired: result means the command reached them too late and was dropped, so it can be sent again, and misconfigured: means this ship\'s own Steward is not set up for your owner, which is not a refusal. Only an unavailable: result means their Tlon lacks the command; then check the MCP servers listed in your context (or run list_mcp_servers when none are listed), and when one acts on your owner\'s account, create the group there instead. '
         'invite_to_group(group,ship); create_invite_link(group) makes a shareable https://invite.tlon.io link: the first call asks %reel for it and a later call returns it; private and secret groups need the host or an admin. Joining through someone else\'s link is not supported here. join_group(group); leave_group(group); create_channel(group,name,title,description?,kind?). Channel kinds in the app: Chat is chat, Gallery is heap, Notebook is notes. Sections arrange a group\'s channels: list_sections(group); create_section(group,title); rename_section(group,section,title); delete_section(group,section) for an empty section other than default; move_channel(group,channel,section) puts a channel last in another section, and with index (0 first) reorders it within its own; order_sections(group,order) takes every section ID once. Arranging needs the group host or an admin. join_channel(channel) and leave_channel(channel) join or leave one chat or gallery channel without leaving the group. '
         'Groups: list_members(group); update_group(group,title?,description?,image?,cover?); update_channel(group,channel,title?,description?,image?,cover?); image and cover are an http(s) URL or a color. '
         'Metadata updates preserve omitted fields and existing channel permissions; at least one edited field is required. '
@@ -62,6 +62,7 @@
         'A role name does not imply admin privileges. New roles are not admins. promote_member assigns an existing admin-marked role; it never turns an ordinary role into an admin role. '
         'demote_member removes ALL admin-marked roles from that member, preserving ordinary roles; the host cannot be demoted. '
         'Membership: list_group_requests(group); approve_join_request(group,ship); reject_join_request(group,ship); revoke_group_invite(group,ship); set_group_privacy(group,privacy). '
+        'Pins: pin_channel(channel) and unpin_channel(channel) put a channel on its workspace\'s main chat or take it off, at most 8, for everyone who can open it; group host or admin only, and never the main chat itself. '
         'Channel permissions: get_channel_permissions(group,channel); add_channel_readers/remove_channel_readers/add_channel_writers/remove_channel_writers(group,channel,role). Empty reader/writer sets allow all members; removing the last restriction opens access. Adding any reader limits reading to the listed roles, so to let only admins post while everyone reads, add admin as a writer and leave readers empty. '
         'Moderation: kick_member/ban_member/unban_member(group,ship,confirm=ship); delete_group(group,confirm=group); delete_channel(group,channel,confirm=channel); delete_role(group,role,confirm=role). Obtain explicit user authorization first. Deletions may be irreversible. Delete only what the user asked to delete: when it can\'t be found, say so and delete nothing, and a different group, channel or role needs the user to name it before a go-ahead counts. Host protection applies; only the host can delete a group, and admin-marked roles cannot be deleted through this tool. '
         'Invitations to this ship: list_group_invites; request_group_invite(group); accept_group_invite(group); decline_group_invite(group); cancel_group_join(group). '
@@ -74,7 +75,7 @@
       %'inbox'
     %+  rap  3
     :~
-      'Inbox: activity_inbox(filter=all|mentions|replies|unreads,cursor?,offset?). Read state and notifications act on this ship\'s own account, not on another ship\'s: mark_read(ship OR club OR group OR channel, or scope=all) marks a chat, or every chat, read; it cannot be undone, so use it only on request. get_notification_levels(offset?) lists the app-wide base level and per-chat overrides. mute(ship OR club OR group OR channel) silences a DM, group DM or channel (hush) or a group (soft: only mentions and replies); unmute(...) returns it to the inherited level. set_notification_level(ship OR club OR group OR channel, level=loud|medium|soft|hush|default) sets one chat; DMs take medium, hush or default. set_notification_level(scope=base, level=medium|soft|hush) sets the app-wide level. Clearing unreads is mark_read, not a level change. Notes channel levels are not supported. '
+      'Inbox: activity_inbox(filter=all|mentions|replies|unreads,cursor?,offset?). Read state and notifications act on this ship\'s own account unless you pass account=owner, which acts on your owner\'s; "for me" from your owner means account=owner. With account=owner a chat is named as your owner sees it: ship is the other side of their DM, so their DM with you is ship=your own name, never theirs. mark_read(ship OR club OR group OR channel, or scope=all) marks a chat, or every chat, read; it cannot be undone, so use it only on request. get_notification_levels(offset?) lists the app-wide base level and per-chat overrides. mute(ship OR club OR group OR channel) silences a DM, group DM or channel (hush) or a group (soft: only mentions and replies); unmute(...) returns it to the inherited level. set_notification_level(ship OR club OR group OR channel, level=loud|medium|soft|hush|default) sets one chat; DMs take medium, hush or default. set_notification_level(scope=base, level=medium|soft|hush) sets the app-wide level. Clearing unreads is mark_read, not a level change. Notes channel levels are not supported. '
       'Group DMs: list_clubs; get_club(club); create_club(ship); invite_to_club(club,ship); accept_club_invite/decline_club_invite/leave_club(club); send_club(club,text,parent?); club_history(club,parent?,cursor?); search_club_history(club,query,parent?,cursor?). Club IDs are native 0v values; parent IDs include the author. send_club is for separate messages, never duplicating an automatically delivered final reply. '
       'get_club_message(club,message_id,parent?,offset?) reads a complete group-DM post or reply in chunks. delete_club_message(club,message_id,parent?,confirm=message_id) deletes only this ship\'s own message after explicit user authorization. '
     ==
@@ -82,7 +83,7 @@
     %+  rap  3
     :~
       'Notes (requires native %notes): list_notebooks; list_notebook_invites; get_notebook(notebook); list_notebook_members(notebook,offset?); list_folders/list_notes(notebook); get_note(notebook,note_id,revision?,offset?); note_revisions(notebook,note_id). Member roles are the native owner/editor/viewer map, not proof of current access: group notebooks additionally enforce live group reader permissions, and revoked members can remain in that map. get_notebook includes observed group channel listings/readers. '
-      'create_notebook(title,group?,readers?); rename_notebook(notebook,title); delete_notebook(notebook,confirm=notebook); set_notebook_visibility(notebook,visibility=private|public,confirm=notebook); invite_to_notebook(notebook,ship); join_notebook/leave_notebook/accept_notebook_invite/decline_notebook_invite(notebook). Omitted group creates a private standalone notebook. Supplying group creates a native group-linked Notes channel, with readers as a JSON-array string of exact group role IDs (default [] means all group members); requires group admin authority. Native Notes chooses the notebook/channel name. create_channel(group,title,kind=notes,readers?) is an alias: omit name/description; update_channel can set description later. Creation returns its notebook and channel IDs and group_listing_verified; inspect get_notebook before writing if false. Standalone visibility=public lets anyone join as an editor; obtain explicit sharing authorization. Group notebooks use group readers instead, and standalone visibility changes are rejected for them. '
+      'create_notebook(title,group?,readers?); rename_notebook(notebook,title); delete_notebook(notebook,confirm=notebook); set_notebook_visibility(notebook,visibility=private|public,confirm=notebook); invite_to_notebook(notebook,ship); join_notebook/leave_notebook/accept_notebook_invite/decline_notebook_invite(notebook). In a group channel, a request for a notebook defaults to that channel\'s group (pass its group flag) unless the user names another group or explicitly asks for a personal standalone notebook; report an admin-rights failure rather than silently falling back to standalone. Omitted group creates a private standalone notebook outside every workspace. Supplying group creates a native group-linked Notes channel, with readers as a JSON-array string of exact group role IDs (default [] means all group members); requires group admin authority. Native Notes chooses the notebook/channel name. With account=owner and a group your owner hosts, their ship makes and hosts the notebook. create_channel(group,title,kind=notes,readers?) is an alias: omit name/description; update_channel can set description later. Creation returns its notebook and channel IDs and group_listing_verified; inspect get_notebook before writing if false. Standalone visibility=public lets anyone join as an editor; obtain explicit sharing authorization. Group notebooks use group readers instead, and standalone visibility changes are rejected for them. '
       'Notes import: plan_notes_import(notebook,folder_id,tree); import_notes(notebook,folder_id,tree,revision,confirm=notebook/folder/folder_id). tree is a JSON-array string: [{"type":"note","title":"Name","text":"Markdown"},{"type":"folder","title":"Folder","children":[...]}]. Flat and nested batches add new items, never overwrite existing items. Max 65536 encoded bytes, 100 total nodes, 8 folder levels; titles 128 bytes and note bodies 16384 bytes. Preview first, then use its revision and confirm for exactly the same payload. Destination changes or a successful prior import invalidate the token. No implicit desktop/file reads. '
       'Diary migration: plan_notes_migration(channel,notebook?,folder_id?); migrate_notes(channel,notebook,folder_id?,revision,confirm,allow_write_widening?). First preview the locally hosted diary; create_notebook using its suggested_title, group and exact readers; then re-plan with the target notebook. Target must be locally hosted in the same group with identical readers. Use the returned revision/confirm; each application imports at most 64 notes or 128KiB, then re-plan until complete=true. Up to 5000 source rows/8MiB converted content; oversized data is rejected, never clipped. write_widening=true means former readers may gain editing rights (including open public groups); proceed only with explicit user consent and allow_write_widening="true". Source and target/permission changes invalidate the plan. Exact previously imported notes are skipped; edited/moved imports or changed source posts conflict and require manual resolution. The original diary, comments, reactions and revision history are retained unchanged, never automatically renamed/deleted; native references become readable links/text, original attribution/timestamps stay in Markdown. Never retry an uncertain batch automatically; inspect/re-plan first. '
       'create_folder(notebook,folder_id,title); rename_folder(notebook,folder_id,title); move_folder(notebook,folder_id,new_parent); delete_folder(notebook,folder_id,recursive?,confirm=folder_id). '
@@ -104,7 +105,7 @@
       %'files'
     %+  rap  3
     :~
-      'Buckets are a group\'s shared files and folders: list_buckets; list_bucket_files(bucket,folder_id?) lists one folder, the root when folder_id is omitted; search_bucket_files(bucket,query) matches names, uploaders and file types. create_bucket(group,name,title,readers?,writers?) needs the group host or an admin; readers and writers are JSON-array strings of role IDs, [] meaning everyone. create_bucket_folder(bucket,name,folder_id?); rename_bucket_entry(bucket,entry_id,name); move_bucket_entry(bucket,entry_id,new_parent?), the root when new_parent is omitted; delete_bucket_folder(bucket,entry_id) for an empty folder; set_bucket_writers(bucket,writers). Reading, uploading or deleting a file\'s contents is done in the app, not here. Files: upload_image(url OR path); upload_file(url OR path). Requires configured Tlon storage. URL sources must be public HTTPS DNS names, with no redirects or credentials. Clay paths are /desk/path/ext and additionally require the conversation\'s Clay read grant; operating-system paths are not supported. Limit 8 MiB. Supports PNG/JPEG/GIF/WebP images, text, Markdown, CSV, JSON, PDF, ZIP, MP3/OGG/WAV, MP4 and binary downloads; HTML, SVG and executable MIME types are not supported. Uploads may be publicly accessible under storage policy; upload only user-authorized material. '
+      'Buckets are a group\'s shared files and folders: list_buckets; list_bucket_files(bucket,folder_id?) lists one folder, the root when folder_id is omitted; search_bucket_files(bucket,query) matches names, uploaders and file types. create_bucket(group,name,title,readers?,writers?) needs the group host or an admin; readers and writers are JSON-array strings of role IDs, [] meaning everyone. With account=owner and a group your owner hosts, their ship makes it as itself. create_bucket_folder(bucket,name,folder_id?); rename_bucket_entry(bucket,entry_id,name); move_bucket_entry(bucket,entry_id,new_parent?), the root when new_parent is omitted; delete_bucket_folder(bucket,entry_id) for an empty folder; set_bucket_writers(bucket,writers). Reading, uploading or deleting a file\'s contents is done in the app, not here. Files: upload_image(url OR path); upload_file(url OR path). Requires configured Tlon storage. URL sources must be public HTTPS DNS names, with no redirects or credentials. Clay paths are /desk/path/ext and additionally require the conversation\'s Clay read grant; operating-system paths are not supported. Limit 8 MiB. Supports PNG/JPEG/GIF/WebP images, text, Markdown, CSV, JSON, PDF, ZIP, MP3/OGG/WAV, MP4 and binary downloads; HTML, SVG and executable MIME types are not supported. Uploads may be publicly accessible under storage policy; upload only user-authorized material. '
     ==
   ==
 ++  common-help
@@ -154,6 +155,10 @@
   ^-  (list [@t json])
   :~  ['action' (field 'Action name; use help for the full contract')]
       ['topic' (field 'Help topic from the index; omit to list topics')]
+      :*  'account'
+          %-  field
+          'owner: run mark_read, mute, unmute, set_notification_level, create_group, delete_group, create_channel, create_notebook or create_bucket on your owner\'s account instead of this ship\'s; omit otherwise'
+      ==
       :*  'ship'
           %-  field
           'Full Urbit ship name, e.g. ~sampel-palnet; recipient for send_dm or invite_to_group'
@@ -189,7 +194,7 @@
       ==
       :*  'owner'
           %-  field
-          'create_group only: explicit requester ship to invite and make a Tlon group admin; does not transfer hosting or Harness ownership, and this ship still hosts the group'
+          'create_group only: explicit requester ship to invite and make a Tlon group admin; does not transfer hosting or Harness ownership, and this ship still hosts the group. For a group your owner\'s ship hosts, pass account=owner instead'
       ==
       :*  'role'
           %-  field
@@ -253,7 +258,7 @@
       ['club' (field 'Exact native group DM 0v ID from list_clubs')]
       :*  'citation'
           %-  field
-          'Exact /1/group/... or /1/chan/... native citation path from message text'
+          'Exact /1/group/... or /1/chan/... native citation path from message text, ids in plain decimal; resolve_citation also takes the whole [citation: ...] text and dot-grouped ids'
       ==
       :*  'parent'
           %-  field
@@ -383,6 +388,26 @@
   |=  args=json
   (number args 'offset' 0)
 ::
+::  +boundary: whether offset, within text, starts a UTF-8 character
+::
+++  boundary
+  |=  [text=@t offset=@ud]
+  ^-  ?
+  =/  rest  (rsh [3 offset] text)
+  ?|  =('' rest)
+      (lth (end [3 1] rest) 128)
+      (gte (end [3 1] rest) 192)
+  ==
+::
+::  +decimal: an id in plain decimal, as native citations write it, or
+::  dot-grouped, as @ud prints it
+::
+++  decimal
+  |=  value=@t
+  ^-  (unit @ud)
+  ?^  plain=(rush value dum:ag)  plain
+  (slaw %ud value)
+::
 ++  directory
   |=  [args=json rows=(list json)]
   ^-  json
@@ -427,6 +452,17 @@
   ?:  (has args 'ship')
     [%dm (ship (required args 'ship' 128)) ?:(=('' parent) ~ `(dm-id parent))]
   [%channel (nest (required args 'channel' 256)) ?:(=('' parent) ~ `(timestamp parent))]
+::
+::  +flag-id and +nest-id: the ID forms list_groups and list_channels print
+::
+++  flag-id
+  |=  flag=[@p @tas]
+  ^-  @t
+  (rap 3 (scot %p -.flag) '/' +.flag ~)
+++  nest-id
+  |=  nest=[@tas @p @tas]
+  ^-  @t
+  (rap 3 -.nest '/' (flag-id +.nest) ~)
 ::
 ++  ship
   |=  value=@t
