@@ -266,7 +266,7 @@
 ::  +abet: schedule maintenance and return the cards in dispatch order
 ::
 ++  abet
-  =/  engine  schedule:sync-liveness
+  =/  engine  (schedule-with &)
   [(dispatch:observe bowl (flop cards.engine)) state.engine]
 ::  +abet without the liveness sync: only Behn cards, never a Steward poke.
 ::
@@ -286,12 +286,12 @@
   ==
 ::
 ++  sync-liveness
+  |=  [online=? lease=(unit @da)]
   ^+  cor
   ::  The in-ship hand publishes readiness and its bot-info claim through
   ::  Contacts; the native subscriptions determine readiness. It also holds
   ::  Steward's gateway lease.
-  =/  online  &(enabled.policy watching head-live)
-  =?  cor  online  hold-steward-lease
+  =?  cor  online  (hold-steward-lease lease)
   =.  cor  watch-steward
   =/  effect  (mole |.((claims:messenger online)))
   ?~  effect  cor
@@ -342,15 +342,19 @@
 ::
 ++  lease-renewal
   ^-  (unit @da)
-  =/  lease  ?:(&(enabled.policy watching head-live) steward-lease ~)
+  (renewal-at ?:(&(enabled.policy watching head-live) steward-lease ~))
+::
+++  renewal-at
+  |=  lease=(unit @da)
+  ^-  (unit @da)
   ?~  lease  ~
   =/  at  (sub u.lease (min u.lease ~m5))
   ?.  (gth at now.bowl)  ~
   `at
 ::
 ++  hold-steward-lease
+  |=  lease=(unit @da)
   ^+  cor
-  =/  lease  steward-lease
   ?~  lease  cor
   ?:  (gth u.lease (add now.bowl ~m5))  cor
   ::  The owner goes with the lease, so a Steward that starts after this hand
@@ -945,7 +949,18 @@
   cor(wake ~)
 ::
 ++  schedule
-  (schedule-at &(enabled.policy !head-live) lease-renewal)
+  (schedule-with |)
+::  A lease poke takes effect after this callback. Its ack reads the new
+::  expiry, so liveness and scheduling can share this callback's reading.
+::
+++  schedule-with
+  |=  sync=?
+  ^+  cor
+  =/  ready  &(enabled.policy head-live)
+  =/  online  &(ready watching)
+  =/  lease  ?:(online steward-lease ~)
+  =?  cor  sync  (sync-liveness online lease)
+  (schedule-at &(enabled.policy !ready) (renewal-at lease))
 ::  +schedule-local: arm maintenance from local state alone, without scrying
 ::
 ++  schedule-local
