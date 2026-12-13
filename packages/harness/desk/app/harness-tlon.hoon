@@ -5779,10 +5779,6 @@
   =.  cor
     %+  roll  candidates
     |=  [[id=input-id:h observation=observation:hh] engine=_cor]
-    =/  binding  (~(got by bindings.hands) binding.observation)
-    =/  sid  sid.binding
-    =/  lane  (delivery-lane:engine sid)
-    ?.  &(?=(^ lane) (lane-live:engine sid (scheduled:engine sid)))  engine
     =/  publication  (~(get by outbox.hands) id)
     =/  publication-hash  (sham publication)
     =/  cached  (~(get by records.lens.engine) id)
@@ -5791,6 +5787,10 @@
             =(publication-hash publication.u.cached)
         ==
       engine
+    =/  binding  (~(got by bindings.hands) binding.observation)
+    =/  sid  sid.binding
+    =/  lane  (delivery-lane:engine sid)
+    ?.  &(?=(^ lane) (lane-live:engine sid (scheduled:engine sid)))  engine
     =/  snapshot
       %-  mole
       |.
