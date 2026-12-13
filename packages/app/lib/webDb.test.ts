@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WEB_DB_INDEXES } from './dbIndexes';
 import { WebDb } from './webDb';
+import { connectWebDb } from './webDbConnection';
 
 type SqlocalOptions = {
   databasePath: string;
+  processor?: Worker;
   verbose: boolean;
   onConnect: () => void;
 };
@@ -25,6 +28,7 @@ const sqlocalRuntime = vi.hoisted(() => {
     const instance = {
       options,
       connected: false,
+      bypassMutationLock: false,
       connect: () => {
         instance.connected = true;
         options.onConnect();
@@ -88,6 +92,7 @@ const sqlocalRuntime = vi.hoisted(() => {
 
 const loggerSpies = vi.hoisted(() => ({
   trackEvent: vi.fn(),
+  trackError: vi.fn(),
   log: vi.fn(),
   warn: vi.fn(),
   error: vi.fn(),
@@ -183,7 +188,57 @@ describe('WebDb', () => {
     await db.setupDb();
 
     expect(sharedDbSpies.setClient).toHaveBeenCalledTimes(1);
+    expect(sqlocalRuntime.instances[0].bypassMutationLock).toBe(true);
     expect(errorEvents()).toHaveLength(0);
+  });
+
+  it('retries a blocked worker on the main thread with the persisted snapshot', async () => {
+    const terminate = vi.fn();
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onerror?: (event: { message: string }) => void;
+        terminate = terminate;
+        constructor() {
+          queueMicrotask(() => this.onerror?.({ message: 'worker blocked' }));
+        }
+      }
+    );
+    const snapshot = new ArrayBuffer(8);
+    sharedDbSpies.getSqliteContent.mockResolvedValue(snapshot);
+    sqlocalRuntime.setShouldConnect(false);
+    const pending = connectWebDb(true);
+    // The browser can block the worker before setupDb has even loaded.
+    await pending;
+    const db = new WebDb();
+    await db.setupDb(pending);
+
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(onlyErrorEvent()).toMatchObject({ phase: 'connect' });
+    sqlocalRuntime.setShouldConnect(true);
+    await db.runMigrations();
+
+    const retry = sqlocalRuntime.instances[1];
+    expect(retry.options.processor).toBeUndefined();
+    expect(retry.overwriteDatabaseFile).toHaveBeenCalledWith(snapshot);
+    expect(retry.sql).toHaveBeenCalledWith(WEB_DB_INDEXES);
+    expect(retry.deleteDatabaseFile).not.toHaveBeenCalled();
+  });
+
+  it('keeps a migrated cache when an optional index cannot be built', async () => {
+    sqlocalRuntime.setSqlBehavior(async (query) => {
+      if (query === WEB_DB_INDEXES) throw new Error('out of space');
+    });
+    const db = new WebDb();
+    await db.runMigrations();
+    expect(loggerSpies.trackError).toHaveBeenCalledWith(
+      'Failed to install web database indexes',
+      { error: expect.any(Error) }
+    );
+    expect(
+      sqlocalRuntime.instances[0].deleteDatabaseFile
+    ).not.toHaveBeenCalled();
+    expect(sqlocalRuntime.instances).toHaveLength(1);
   });
 
   it('reports a setup failure without throwing, so the splash screen stays up', async () => {
@@ -253,7 +308,7 @@ describe('WebDb', () => {
     ]);
   });
 
-  it('loads the persisted database and runs migrations when the setup retry connects', async () => {
+  it('validates the restored schema once when the setup retry connects', async () => {
     vi.useFakeTimers();
     sharedDbSpies.getSqliteContent.mockResolvedValue(new ArrayBuffer(8));
     sqlocalRuntime.setShouldConnect(false);
@@ -272,12 +327,49 @@ describe('WebDb', () => {
     expect(await outcome).toBe('done');
     const retry = sqlocalRuntime.instances[1];
     expect(retry.overwriteDatabaseFile).toHaveBeenCalledTimes(1);
+    expect(retry.bypassMutationLock).toBe(true);
     expect(sharedDbSpies.setClient).toHaveBeenCalledTimes(1);
-    expect(webMigratorSpies.migrate).toHaveBeenLastCalledWith(
+    expect(webMigratorSpies.migrate).toHaveBeenCalledTimes(1);
+    expect(webMigratorSpies.migrate).toHaveBeenCalledWith(
+      sharedDbSpies.setClient.mock.calls[0][0],
       expect.anything(),
-      expect.anything(),
-      retry
+      { dryRun: true }
     );
+    expect(retry.sql).toHaveBeenCalledWith(WEB_DB_INDEXES);
+  });
+
+  it('migrates a fresh database after purging a validated snapshot', async () => {
+    sharedDbSpies.getSqliteContent.mockResolvedValueOnce(new ArrayBuffer(8));
+    const db = new WebDb();
+    await db.runMigrations();
+    await db.resetDb();
+
+    expect(webMigratorSpies.migrate).toHaveBeenCalledTimes(2);
+    expect(webMigratorSpies.migrate).toHaveBeenLastCalledWith(
+      sharedDbSpies.setClient.mock.calls[1][0],
+      expect.anything()
+    );
+  });
+
+  it('rebuilds an outdated snapshot before installing indexes', async () => {
+    sharedDbSpies.getSqliteContent.mockResolvedValueOnce(new ArrayBuffer(8));
+    webMigratorSpies.migrate.mockResolvedValueOnce({ applied: ['pending'] });
+    let bypassDuringDelete: boolean | undefined;
+    sqlocalRuntime.setDeleteBehavior(async () => {
+      bypassDuringDelete = sqlocalRuntime.instances[0].bypassMutationLock;
+    });
+    const db = new WebDb();
+    await db.runMigrations();
+
+    const [instance] = sqlocalRuntime.instances;
+    expect(instance.deleteDatabaseFile).toHaveBeenCalledOnce();
+    expect(bypassDuringDelete).toBe(false);
+    expect(instance.bypassMutationLock).toBe(true);
+    expect(webMigratorSpies.migrate).toHaveBeenLastCalledWith(
+      sharedDbSpies.setClient.mock.calls[0][0],
+      expect.anything()
+    );
+    expect(instance.sql).toHaveBeenCalledWith(WEB_DB_INDEXES);
   });
 
   it('destroys an abandoned instance only once it connects, leaving the retry in place', async () => {

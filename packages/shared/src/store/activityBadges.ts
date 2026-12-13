@@ -1,8 +1,3 @@
-/**
- * Rows from `getUnreadUnseenActivityEvents`: a bare `.select()` across joins,
- * so drizzle keys each table by its SQL name and the event sits under
- * `activity_events`.
- */
 export type UnseenActivityRow = {
   activity_events?: { id?: string | null; channelId?: string | null } | null;
 };

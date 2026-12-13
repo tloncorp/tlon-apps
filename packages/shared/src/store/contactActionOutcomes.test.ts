@@ -7,8 +7,15 @@ vi.mock('./systemContactsApi', () => ({
 }));
 
 import * as db from '../db';
+import { getPersonalGroupKeys } from '../logic';
 import { setupDatabaseTestSuite } from '../test/helpers';
-import { addContacts, updateContactMetadata } from './contactActions';
+import {
+  addContactSuggestions,
+  addContacts,
+  updateContactMetadata,
+  updateCurrentUserProfile,
+  updateSigilColor,
+} from './contactActions';
 import { setContactsMatchedHandler } from './lanyardActions';
 import { syncContactDiscovery } from './sync/sync';
 
@@ -67,6 +74,28 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+test('a rejected suggestion batch restores contact flags and leaves saved contacts alone', async () => {
+  await db.upsertContact({
+    id: acceptedId,
+    isContact: true,
+    isContactSuggestion: false,
+  });
+  await db.upsertContact({ id: failedId, isContactSuggestion: null });
+  let optimistic;
+  vi.spyOn(api, 'addContactSuggestions').mockImplementation(async () => {
+    optimistic = (await db.getContact({ id: failedId }))?.isContactSuggestion;
+    throw new Error('offline');
+  });
+  expect(await addContactSuggestions([acceptedId, failedId])).toBe(false);
+  expect(optimistic).toBe(true);
+  expect((await db.getContact({ id: acceptedId }))?.isContactSuggestion).toBe(
+    false
+  );
+  expect(
+    (await db.getContact({ id: failedId }))?.isContactSuggestion
+  ).toBeNull();
+});
+
 test('bulk add preserves accepted contacts and restores only failed snapshots', async () => {
   await db.upsertContact({ id: failedId, isContactSuggestion: true });
   vi.mocked(api.addContact).mockImplementation(async (id) => {
@@ -114,6 +143,78 @@ test('contacts already accepted by the ship need no duplicate add', async () => 
     failedContactIds: [],
   });
   expect(api.addContact).not.toHaveBeenCalled();
+});
+
+test('a first profile edit is visible before the ship replies', async () => {
+  const id = api.getCurrentUserId();
+  let optimistic;
+  vi.spyOn(api, 'updateCurrentUserProfile').mockImplementation(async () => {
+    optimistic = await db.getContact({ id });
+    return 1;
+  });
+  await updateCurrentUserProfile({ nickname: 'First', bio: 'Hello' });
+  expect(optimistic).toMatchObject({
+    nickname: 'First',
+    bio: 'Hello',
+    isContact: false,
+  });
+  expect(await db.getContact({ id })).toEqual(optimistic);
+});
+
+test('a rejected first edit rolls back without erasing a separate color save', async () => {
+  const id = api.getCurrentUserId();
+  vi.spyOn(api, 'updateSigilColor').mockResolvedValue(1);
+  vi.spyOn(api, 'updateCurrentUserProfile').mockImplementation(async () => {
+    await updateSigilColor('#123456');
+    throw new Error('offline');
+  });
+  await expect(
+    updateCurrentUserProfile({ status: 'Busy' }, { shouldThrow: true })
+  ).rejects.toThrow('offline');
+  expect(await db.getContact({ id })).toMatchObject({
+    status: null,
+    color: '#123456',
+  });
+});
+
+test('a rejected group rename keeps the accepted profile edit', async () => {
+  const id = api.getCurrentUserId();
+  const { groupId } = getPersonalGroupKeys(id);
+  await db.insertGroupPreviews({
+    groups: [
+      {
+        id: groupId,
+        title: 'My Group',
+        hostUserId: id,
+        currentUserIsHost: true,
+        currentUserIsMember: true,
+      },
+    ],
+  });
+  vi.spyOn(api, 'updateCurrentUserProfile').mockResolvedValue(1);
+  vi.spyOn(api, 'updateGroupMeta').mockRejectedValue(
+    new Error('rename failed')
+  );
+  await expect(
+    updateCurrentUserProfile({ nickname: 'New' }, { shouldThrow: true })
+  ).rejects.toThrow('rename failed');
+  expect((await db.getContact({ id }))?.nickname).toBe('New');
+  expect((await db.getGroupPreviews([groupId]))[0].title).toBe('My Group');
+});
+
+test('partial contact updates preserve saved contacts and local overrides', async () => {
+  await db.upsertContact({
+    id: acceptedId,
+    isContact: true,
+    customNickname: 'Friend',
+    bio: 'Old',
+  });
+  await db.upsertContact({ id: acceptedId, isContact: undefined, bio: null });
+  expect(await db.getContact({ id: acceptedId })).toMatchObject({
+    isContact: true,
+    nickname: 'Friend',
+    bio: null,
+  });
 });
 
 test('failed metadata returns false and restores both overrides', async () => {

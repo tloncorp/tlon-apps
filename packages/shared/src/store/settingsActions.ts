@@ -171,16 +171,15 @@ export async function markPotentialWayfindingChannelVisit(channelId: string) {
   }
 
   const updatedProgress = await db.wayfindingProgress.getValue();
-  const settings = await db.getSettings();
-
   const visitedAllChannels =
     updatedProgress.viewedChatChannel &&
     updatedProgress.viewedCollectionChannel &&
     updatedProgress.viewedNotebookChannel;
 
-  const alreadyCompletedTutorial = settings?.completedWayfindingTutorial;
+  if (!visitedAllChannels) return;
 
-  if (visitedAllChannels && !alreadyCompletedTutorial) {
+  const settings = await db.getSettings();
+  if (!settings?.completedWayfindingTutorial) {
     await completeWayfindingTutorial();
   }
 }
@@ -333,7 +332,7 @@ export async function migrateLegacyContextLensFlag() {
 export async function updatePendingMemberDismissal(
   dismissal: db.PendingMemberDismissal
 ) {
-  const existing = await db.getGroup({ id: dismissal.groupId });
+  const [existing] = await db.getGroupPreviews([dismissal.groupId]);
 
   // optimistic update
   await db.updateGroup({

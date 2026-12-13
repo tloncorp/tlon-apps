@@ -453,7 +453,7 @@ export async function updateGroupMeta(
     hasIconImage: !!group.iconImage,
   });
 
-  const existingGroup = await db.getGroup({ id: group.id });
+  const [existingGroup] = await db.getGroupPreviews([group.id]);
 
   // optimistic update
   await db.updateGroup(group);
@@ -485,9 +485,17 @@ export async function updateGroupBlob(
   blob: string | null,
   config?: { shouldThrow?: boolean }
 ) {
-  logger.log('updating group blob', group.id);
+  const [existingGroup] = await db.getGroupPreviews([group.id]);
+  return writeGroupBlob(group.id, existingGroup, blob, config);
+}
 
-  const existingGroup = await db.getGroup({ id: group.id });
+async function writeGroupBlob(
+  groupId: string,
+  existingGroup: db.Group | undefined,
+  blob: string | null,
+  config?: { shouldThrow?: boolean }
+) {
+  logger.log('updating group blob', groupId);
 
   // The host emits no %blob update when the value is unchanged, so the tracked
   // poke would wait out its timeout and then roll back a write that was
@@ -497,15 +505,15 @@ export async function updateGroupBlob(
   }
 
   // optimistic update
-  await db.updateGroup({ id: group.id, blob });
+  await db.updateGroup({ id: groupId, blob });
 
   try {
-    await api.updateGroupBlob({ groupId: group.id, blob });
+    await api.updateGroupBlob({ groupId, blob });
   } catch (e) {
     logger.error('Failed to update group blob', e);
     // rollback optimistic update
     if (existingGroup) {
-      await db.updateGroup({ id: group.id, blob: existingGroup.blob ?? null });
+      await db.updateGroup({ id: groupId, blob: existingGroup.blob ?? null });
     }
     if (config?.shouldThrow) {
       throw e;
@@ -527,12 +535,12 @@ export async function updateWorkspaceConfig(
   update: (config: api.WorkspaceConfig) => api.WorkspaceConfig,
   config?: { shouldThrow?: boolean }
 ) {
-  const group = await db.getGroup({ id: groupId });
+  const [group] = await db.getGroupPreviews([groupId]);
   if (!group) {
     throw new Error(`group ${groupId} not found`);
   }
   const blob = api.updateWorkspaceConfigBlob(group.blob, update);
-  await updateGroupBlob(group, blob, config);
+  await writeGroupBlob(groupId, group, blob, config);
 }
 
 export async function deleteGroup(group: db.Group) {
@@ -1374,13 +1382,13 @@ export async function leaveGroup(groupId: string) {
 }
 
 export async function markGroupRead(groupId: string, deep: boolean = false) {
-  const group = await db.getGroup({ id: groupId });
+  const group = await db.getGroupWithUnread(groupId);
   if (!group) {
     logger.error('Group not found', groupId);
     return false;
   }
   // optimistic update
-  const existingUnread = await db.getGroupUnread({ groupId: group.id });
+  const existingUnread = group.unread;
   if (existingUnread) {
     await db.clearGroupUnread(group.id);
   }

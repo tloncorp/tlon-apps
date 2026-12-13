@@ -1,9 +1,14 @@
 import { QueryObserver } from '@tanstack/react-query';
-import { directoryToClientProfiles } from '@tloncorp/api';
+import {
+  ACTIVITY_SOURCE_PAGESIZE,
+  directoryToClientProfiles,
+} from '@tloncorp/api';
 import { scry, toClientGroups } from '@tloncorp/api';
 import type { ContactsDirectoryScryResult1 } from '@tloncorp/api/urbit/contact';
 import type * as ub from '@tloncorp/api/urbit/groups';
+import type { Database } from 'better-sqlite3';
 import * as $ from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import * as schema from '../db/schema';
@@ -21,20 +26,27 @@ import contactsDirectoryResponse from '../test/contactsDirectory.json';
 import groupsResponse from '../test/groups.json';
 import {
   getClient,
+  resetDb,
   setScryOutputs,
   setupDatabaseTestSuite,
 } from '../test/helpers';
 import initResponse from '../test/init.json';
 import { makeNotesNote, makeNotesNotebook } from '../test/notesFixtures';
 import suggestedContactsResponse from '../test/suggestedContacts.json';
+import { setClient } from './client';
 import * as queries from './queries';
+import { batchEffects } from './query';
 import { queryClient } from './reactQuery';
 import {
   ActivityEvent,
+  Attestation,
   ChannelUnread,
+  Chat,
+  Contact,
   GroupUnread,
   Post,
   ThreadUnreadState,
+  VolumeSettings,
 } from './types';
 
 const groupsData = toClientGroups(
@@ -53,6 +65,123 @@ test('inserts a group', async () => {
   const result = await queries.getGroup({ id: groupData.id });
   expect(result?.id).toBe(groupData.id);
   await queries.insertGroups({ groups: [groupData] });
+});
+
+test('post analytics classify groups using at most two joined channels', async () => {
+  const groupId = '~zod/conversation';
+  const id = 'chat/~zod/general';
+  await queries.insertGroups({
+    groups: [
+      {
+        id: groupId,
+        hostUserId: '~zod',
+        currentUserIsMember: true,
+        currentUserIsHost: true,
+        privacy: 'secret',
+        channels: [
+          { id, groupId, type: 'chat', currentUserIsMember: true },
+          {
+            id: 'chat/~zod/closed',
+            groupId,
+            type: 'chat',
+            currentUserIsMember: false,
+          },
+        ],
+      },
+    ],
+  });
+  expect((await queries.getPostActionChannel(id))?.group).toEqual({
+    id: groupId,
+    privacy: 'secret',
+    channels: [{ id }],
+  });
+  await queries.insertChannels(
+    ['one', 'two'].map((name) => ({
+      id: 'chat/~zod/' + name,
+      type: 'chat' as const,
+      groupId,
+      currentUserIsMember: true,
+    }))
+  );
+  expect(
+    (await queries.getPostActionChannel(id))?.group?.channels
+  ).toHaveLength(2);
+});
+
+test('suggestion candidates keep contact order and omit known or unnamed people', async () => {
+  await getClient()!
+    .insert(schema.contacts)
+    .values([
+      { id: '~zod', peerNickname: 'Zod' },
+      { id: '~bud', peerNickname: 'Bud', isContact: true },
+      { id: '~bus', peerNickname: 'Bus', isContactSuggestion: true },
+      { id: '~nec', peerNickname: '' },
+      {
+        id: '~ten',
+        customNickname: 'Ten',
+        isContact: false,
+        isContactSuggestion: false,
+      },
+      { id: '~wes', peerNickname: 'Wes' },
+    ]);
+  expect(
+    await queries.getContactSuggestionCandidates([
+      '~ten',
+      '~bus',
+      '~bud',
+      '~nec',
+      '~zod',
+      '~ten',
+    ])
+  ).toEqual(['~zod', '~ten']);
+});
+
+test('batched group updates preserve omitted reader lists and clear empty ones', async () => {
+  const groupId = '~zod/readers';
+  const group = {
+    id: groupId,
+    hostUserId: '~zod',
+    currentUserIsMember: true,
+    currentUserIsHost: true,
+  };
+  const channels = ['keep', 'clear', 'replace'].map((id) => ({
+    id,
+    groupId,
+    type: 'chat' as const,
+  }));
+  await queries.insertGroups({
+    groups: [
+      {
+        ...group,
+        channels: channels.map((channel) => ({
+          ...channel,
+          readerRoles: [{ channelId: channel.id, roleId: 'admin' }],
+        })),
+      },
+    ],
+  });
+  await queries.insertGroups({
+    groups: [
+      {
+        ...group,
+        channels: [
+          channels[0],
+          { ...channels[1], readerRoles: [] },
+          {
+            ...channels[2],
+            readerRoles: [{ channelId: 'replace', roleId: 'reader' }],
+          },
+        ],
+      },
+    ],
+  });
+  const readers = await getClient()!.query.channelReaders.findMany({
+    orderBy: $.asc(schema.channelReaders.channelId),
+  });
+  expect(readers).toEqual([
+    { channelId: 'keep', roleId: 'admin' },
+    { channelId: 'replace', roleId: 'reader' },
+  ]);
 });
 
 // `group_roles` is keyed on the composite `(group_id, id)`, with only a
@@ -305,7 +434,7 @@ test('uses init data to get chat list', async () => {
   setScryOutputs([initResponse]);
   await syncInitData();
 
-  const result = await queries.getChats();
+  const result = await queries.getChats({});
 
   expect(result.pinned.map((r) => r.id)).toEqual([
     '0v4.00000.qd6oi.a3f6t.5sd9v.fjmp2',
@@ -327,6 +456,258 @@ test('uses init data to get chat list', async () => {
     '~barmyl-sigted/network-being',
     '~salfer-biswed/gamers',
   ]);
+});
+
+test('chat titles get the effective nickname without fetching full profiles', async () => {
+  const client = getClient()!;
+  const groupId = '~zod/team';
+  const contactId = '~bus';
+  await client.insert(schema.contacts).values({
+    id: contactId,
+    peerNickname: 'Bus',
+    customNickname: 'Buddy',
+    bio: 'Profile text',
+  });
+  await client.insert(schema.groups).values({
+    id: groupId,
+    currentUserIsMember: true,
+    currentUserIsHost: false,
+    hostUserId: '~zod',
+  });
+  await client.insert(schema.channels).values({ id: contactId, type: 'dm' });
+  await client.insert(schema.chatMembers).values([
+    { chatId: groupId, membershipType: 'group', contactId },
+    { chatId: contactId, membershipType: 'channel', contactId },
+  ]);
+
+  const { unpinned } = await queries.getChats({});
+  expect(unpinned).toHaveLength(2);
+  for (const chat of unpinned) {
+    const model = chat.type === 'group' ? chat.group : chat.channel;
+    expect(model.members?.[0].contact).toEqual({
+      id: contactId,
+      nickname: 'Buddy',
+    });
+  }
+});
+
+test('web reads keep fixed limits out of the bindings and preserve placeholders', () => {
+  const db = drizzle(vi.fn(), { schema });
+  const id = '~zod/team';
+  const query = db.query.groups
+    .findFirst({
+      where: $.eq(schema.groups.id, id),
+      with: { lastPost: true },
+    })
+    .toSQL();
+  expect(query.params).toEqual([id]);
+  expect(query.sql.match(/limit 1\b/g)).toHaveLength(2);
+
+  const limit = $.placeholder('limit');
+  const page = db.select().from(schema.groups).limit(limit).toSQL();
+  expect(page.params).toEqual([limit]);
+});
+
+function setupWebReads() {
+  const client = getClient()!;
+  const { $client } = client as typeof client & { $client: Database };
+  const db = drizzle(
+    async (sql, params, method) => {
+      const rows = $client
+        .prepare(sql)
+        .raw()
+        .all(...params) as unknown[][];
+      return { rows: method === 'get' ? rows[0] : rows };
+    },
+    { schema }
+  );
+  setClient(db);
+  return client;
+}
+
+test('web group refreshes reuse only unchanged relations on the same query', async () => {
+  const client = setupWebReads();
+  const id = '~zod/team';
+  const channelId = 'chat/~zod/main';
+  const contactId = '~bus';
+  const roleId = 'writer';
+  const queryKey = [['group', id]];
+  const read = () => queries.getGroup({ id, queryKey });
+  await client.insert(schema.groups).values({
+    id,
+    currentUserIsMember: true,
+    currentUserIsHost: true,
+    hostUserId: '~zod',
+  });
+  await client.insert(schema.channels).values([
+    { id: channelId, groupId: id, type: 'chat', currentUserIsMember: true },
+    {
+      id: 'chat/~zod/other',
+      groupId: id,
+      type: 'chat',
+      currentUserIsMember: false,
+    },
+  ]);
+  await client.insert(schema.chatMembers).values([
+    { chatId: id, contactId, membershipType: 'group', joinedAt: 1 },
+    { chatId: id, contactId: '~ten', membershipType: 'group', joinedAt: 2 },
+  ]);
+  const original = await read();
+  expect(original?.channels).toHaveLength(1);
+  expect(
+    (await queries.getGroup({ id, includeUnjoinedChannels: true }))?.channels
+  ).toHaveLength(2);
+  await client
+    .insert(schema.groupUnreads)
+    .values({ groupId: id, count: 3, updatedAt: 1 });
+  const unread = await read();
+  expect(unread?.unread?.count).toBe(3);
+  expect(unread?.channels).toBe(original?.channels);
+  expect(unread?.members).toBe(original?.members);
+
+  await client
+    .insert(schema.chatMemberGroupRoles)
+    .values({ groupId: id, contactId, roleId });
+  const member = await read();
+  expect(
+    member?.members.find((m) => m.contactId === contactId)?.roles
+  ).toMatchObject([{ roleId }]);
+  expect(member?.members.find((m) => m.contactId === '~ten')).toBe(
+    original?.members.find((m) => m.contactId === '~ten')
+  );
+  expect(member?.channels).toBe(original?.channels);
+  await client.insert(schema.channelWriters).values({ channelId, roleId });
+  const channel = await read();
+  expect(channel?.channels[0].writerRoles).toMatchObject([{ roleId }]);
+  expect(channel?.members).toBe(member?.members);
+  expect(channel).toEqual(await queries.getGroup({ id }));
+
+  await client.delete(schema.chatMemberGroupRoles);
+  await client.delete(schema.channelWriters);
+  const revoked = await read();
+  expect(revoked?.channels[0].writerRoles).toEqual([]);
+  expect(
+    revoked?.members.find((m) => m.contactId === contactId)?.roles
+  ).toEqual([]);
+  await client
+    .delete(schema.chatMembers)
+    .where($.eq(schema.chatMembers.contactId, contactId));
+  const shifted = await read();
+  expect(shifted?.members).toMatchObject([{ contactId: '~ten' }]);
+  const fresh = await queries.getGroup({ id, queryKey: [...queryKey] });
+  expect(fresh).toEqual(shifted);
+  expect(fresh?.members).not.toBe(shifted?.members);
+  resetDb();
+  expect(await read()).toBeNull();
+});
+
+test('web chat rows reuse unchanged channels without missing joined edits or removals', async () => {
+  const client = setupWebReads();
+  const queryKey = ['currentChats'];
+  const read = (key = queryKey) => queries.getChats({ queryKey: key });
+  await client.insert(schema.channels).values([
+    { id: '~bus', type: 'dm', lastPostAt: 2 },
+    { id: '~ten', type: 'dm', lastPostAt: 1 },
+  ]);
+  await client
+    .insert(schema.contacts)
+    .values({ id: '~bus', peerNickname: 'Bus' });
+  await client.insert(schema.chatMembers).values({
+    chatId: '~bus',
+    membershipType: 'channel',
+    contactId: '~bus',
+  });
+
+  const before = await read();
+  await client
+    .update(schema.contacts)
+    .set({ customNickname: 'Buddy' })
+    .where($.eq(schema.contacts.id, '~bus'));
+  const edited = await read();
+  expect(edited).toEqual(await queries.getChats({}));
+  expect(edited.unpinned[0]).toMatchObject({
+    channel: { members: [{ contact: { nickname: 'Buddy' } }] },
+  });
+  const channel = (chat: Chat) => {
+    if (chat.type !== 'channel') throw new Error('Expected a DM');
+    return chat.channel;
+  };
+  const unchanged = channel(before.unpinned[1]);
+  expect(channel(edited.unpinned[1])).toBe(unchanged);
+  const fresh = await read([...queryKey]);
+  expect(channel(fresh.unpinned[1])).not.toBe(unchanged);
+
+  await client.delete(schema.channels).where($.eq(schema.channels.id, '~bus'));
+  await client
+    .insert(schema.channels)
+    .values({ id: '~nec', type: 'dm', lastPostAt: 3 });
+  const shifted = await read();
+  expect(shifted.unpinned.map((chat) => chat.id)).toEqual(['~nec', '~ten']);
+  expect(shifted).toEqual(await queries.getChats({}));
+  expect(channel(shifted.unpinned[1])).toBe(unchanged);
+
+  // A prepared statement from the old client would still return both DMs.
+  resetDb();
+  expect((await read()).unpinned).toEqual([]);
+});
+
+test('chat previews keep visibility and author without loading post bodies', async () => {
+  const client = getClient()!;
+  const groupId = '~zod/team';
+  const preview = {
+    id: 'preview',
+    channelId: 'chat/~zod/general',
+    authorId: '~bus',
+    type: 'chat' as const,
+    sentAt: 1000,
+    receivedAt: 1001,
+    textContent: 'Hidden message',
+    hidden: true,
+  };
+  await client.insert(schema.groups).values({
+    id: groupId,
+    hostUserId: '~zod',
+    currentUserIsMember: true,
+    currentUserIsHost: false,
+    lastPostId: preview.id,
+    lastPostAt: preview.receivedAt,
+    title: 'Team',
+    iconImage: 'team.png',
+    privacy: 'secret',
+    blob: '{"version":2,"instructions":"Workspace instructions"}',
+  });
+  await client.insert(schema.channels).values({
+    id: preview.channelId,
+    type: 'chat',
+    groupId,
+    lastPostId: preview.id,
+    order: [preview.id],
+  });
+  await client.insert(schema.posts).values({
+    ...preview,
+    groupId,
+    content: [{ inline: [preview.textContent] }],
+  });
+
+  const { unpinned } = await queries.getChats({});
+  expect(unpinned).toHaveLength(2);
+  for (const chat of unpinned) {
+    if (chat.type === 'group') {
+      expect(chat.group.lastPost).toEqual(preview);
+      expect(chat.group.channels?.[0].lastPost).toEqual(preview);
+    } else {
+      expect(chat.channel.lastPost).toEqual(preview);
+      expect(chat.channel).not.toHaveProperty('order');
+      expect(chat.channel.group).toMatchObject({
+        title: 'Team',
+        iconImage: 'team.png',
+        privacy: 'secret',
+        currentUserIsMember: true,
+      });
+      expect(chat.channel.group).not.toHaveProperty('lastPostAt');
+      expect(chat.channel.group).not.toHaveProperty('blob');
+    }
+  }
 });
 
 describe('getChats group recency workaround', () => {
@@ -404,7 +785,7 @@ describe('getChats group recency workaround', () => {
       makeChannelUnread({ channelId: legacyNotebookId, updatedAt: 300 }),
     ]);
 
-    const groupIds = (await queries.getChats()).unpinned
+    const groupIds = (await queries.getChats({})).unpinned
       .filter((chat) => chat.type === 'group')
       .map((chat) => chat.id);
 
@@ -431,7 +812,7 @@ describe('getChats group recency workaround', () => {
       makeChannelUnread({ channelId: notesChannelId, updatedAt: 300 }),
     ]);
 
-    const chats = (await queries.getChats()).unpinned;
+    const chats = (await queries.getChats({})).unpinned;
     const groupIds = chats
       .filter((chat) => chat.type === 'group')
       .map((chat) => chat.id);
@@ -485,7 +866,7 @@ describe('getChats group recency workaround', () => {
       members: [],
     });
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -549,7 +930,7 @@ describe('getChats group recency workaround', () => {
       })
     );
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -616,7 +997,7 @@ describe('getChats group recency workaround', () => {
       })
     );
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -669,7 +1050,7 @@ describe('getChats group recency workaround', () => {
       })
     );
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -686,7 +1067,7 @@ describe('getChats group recency workaround', () => {
       notebookFlag,
       noteIds: [42],
     });
-    const afterConfirmedDelete = (await queries.getChats()).unpinned.find(
+    const afterConfirmedDelete = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(afterConfirmedDelete?.type).toBe('group');
@@ -716,7 +1097,7 @@ describe('getChats group recency workaround', () => {
       ],
       members: [],
     });
-    const afterNewerLocalNote = (await queries.getChats()).unpinned.find(
+    const afterNewerLocalNote = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(afterNewerLocalNote?.type).toBe('group');
@@ -769,7 +1150,7 @@ describe('getChats group recency workaround', () => {
       members: [],
     });
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -837,7 +1218,7 @@ describe('getChats group recency workaround', () => {
       members: [],
     });
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -887,7 +1268,7 @@ describe('getChats group recency workaround', () => {
       members: [],
     });
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -946,7 +1327,7 @@ describe('getChats group recency workaround', () => {
       members: [],
     });
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -988,7 +1369,7 @@ describe('getChats group recency workaround', () => {
       })
     );
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -1028,7 +1409,7 @@ describe('getChats group recency workaround', () => {
       })
     );
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -1075,7 +1456,7 @@ describe('getChats group recency workaround', () => {
       members: [],
     });
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -1126,7 +1507,7 @@ describe('getChats group recency workaround', () => {
       noteIds: [42],
     });
 
-    const chats = (await queries.getChats()).unpinned;
+    const chats = (await queries.getChats({})).unpinned;
     const deleted = chats.find((c) => c.id === '~zod/tomb-scoped-a');
     const kept = chats.find((c) => c.id === '~zod/tomb-scoped-b');
     expect(deleted?.type).toBe('group');
@@ -1199,7 +1580,7 @@ describe('getChats group recency workaround', () => {
       members: [],
     });
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -1237,7 +1618,7 @@ describe('getChats group recency workaround', () => {
       makeChannelUnread({ channelId, updatedAt: 300_000 }),
     ]);
 
-    const chat = (await queries.getChats()).unpinned.find(
+    const chat = (await queries.getChats({})).unpinned.find(
       (candidate) => candidate.id === groupId
     );
     expect(chat?.type).toBe('group');
@@ -1267,7 +1648,7 @@ describe('getChats group recency workaround', () => {
       makeChannelUnread({ channelId: leftNotesChannelId, updatedAt: 300 }),
     ]);
 
-    const groupIds = (await queries.getChats()).unpinned
+    const groupIds = (await queries.getChats({})).unpinned
       .filter((chat) => chat.type === 'group')
       .map((chat) => chat.id);
 
@@ -1512,6 +1893,92 @@ test('inserts contacts without overriding block data', async () => {
   expect(newBlockedUsers.map((b) => b.id)).toEqual(blocks);
 });
 
+describe('contact snapshots', () => {
+  const sync = (rows: Contact[], write = queries.insertContacts) =>
+    batchEffects('contacts', async (ctx) => {
+      await write(rows, ctx);
+      return ctx.pendingEffects;
+    });
+
+  test('a cached profile fills gaps without replacing live edits', async () => {
+    const id = '~bus';
+    const profile = {
+      id,
+      peerNickname: 'A "quoted" name 🪴',
+      customNickname: 'Local',
+      peerAvatarImage: 'avatar',
+      isContact: true,
+      isBlocked: false,
+    };
+    await sync([profile]);
+    await queries.updateContact({ id, customNickname: null, isBlocked: true });
+    expect((await sync([profile], queries.insertMissingContacts)).size).toBe(0);
+    expect(await queries.getContact({ id })).toMatchObject({
+      nickname: profile.peerNickname,
+      avatarImage: 'avatar',
+      isBlocked: true,
+    });
+
+    const rows = [
+      ...Array.from({ length: 500 }, (_, i) => ({ id: '~cached-' + i })),
+      profile,
+    ];
+    await sync(rows, queries.insertMissingContacts);
+    expect(await queries.getContactsCount()).toBe(rows.length);
+    expect(await sync(rows)).toEqual(new Set(['contacts']));
+    expect(await queries.getContact({ id })).toMatchObject({
+      nickname: 'Local',
+      isBlocked: true,
+    });
+    expect((await sync(rows)).size).toBe(0);
+  });
+
+  test('a pin or verification alone still refreshes joined profiles', async () => {
+    const id = '~bus';
+    const groupId = '~zod/garden';
+    const contact = { id, pinnedGroups: [{ contactId: id, groupId }] };
+    await sync([contact]);
+    await getClient()!.delete(schema.contactGroups);
+    const pinned = await sync([contact]);
+    expect(pinned).toEqual(new Set(['contactGroups']));
+    expect((await queries.getContact({ id }))?.pinnedGroups[0].groupId).toBe(
+      groupId
+    );
+    for (const query of [
+      queries.getContact,
+      queries.getContacts,
+      queries.getUserContacts,
+      queries.getSuggestedContacts,
+    ]) {
+      expect(keyFromQueryDeps(query).has('contactGroups')).toBe(true);
+    }
+
+    const attestation = {
+      id: 'phone',
+      contactId: id,
+      provider: 'test',
+      type: 'phone',
+      value: 'hash',
+      discoverability: 'public',
+      status: 'verified',
+    } as const;
+    const verified = {
+      ...contact,
+      attestations: [
+        { contactId: id, attestationId: attestation.id, attestation },
+      ],
+    };
+    expect(await sync([verified])).toEqual(
+      new Set(['attestations', 'contactAttestations'])
+    );
+    expect((await sync([verified])).size).toBe(0);
+    expect((await sync([contact], queries.insertMissingContacts)).size).toBe(0);
+    expect((await queries.getContact({ id }))?.attestations).toHaveLength(1);
+    expect((await sync([contact])).has('attestations')).toBe(true);
+    expect((await queries.getContact({ id }))?.attestations).toHaveLength(0);
+  });
+});
+
 describe('insertContacts botInfo', () => {
   const ship = '~bot-info-provenance';
   const claim = JSON.stringify({
@@ -1553,6 +2020,29 @@ describe('insertContacts botInfo', () => {
 });
 
 const refDate = Date.now();
+
+test('all channel pagination modes seek by sequence without a temporary sort', async () => {
+  const client = getClient()!;
+  const reads = vi.spyOn(client.query.posts, 'findMany');
+  try {
+    for (const mode of ['newest', 'older', 'newer', 'around'] as const) {
+      await queries.getSequencedChannelPosts({
+        channelId: 'test',
+        mode,
+        cursorSequenceNum: 50,
+      });
+      const query = reads.mock.results.at(-1)!.value as $.SQLWrapper;
+      const plan = await client.all<{ detail: string }>(
+        $.sql`EXPLAIN QUERY PLAN ${query.getSQL()}`
+      );
+      const steps = plan.map((step) => step.detail).join('\n');
+      expect(steps).toContain('posts_channel_last_seq');
+      expect(steps).not.toContain('TEMP B-TREE');
+    }
+  } finally {
+    reads.mockRestore();
+  }
+});
 
 test('sequenced posts: gets newest posts', async () => {
   const channelId = 'test';
@@ -2049,6 +2539,33 @@ test('getMemberGroupRoles and the channel role queries: what decides where a mem
   ]);
 });
 
+test('Context Lens checks only joined bots in the current group or group DM', async () => {
+  const client = getClient();
+  if (!client) throw new Error('test db client not initialized');
+  await client.insert(schema.chatMembers).values([
+    { chatId: '~zod/team', contactId: 'bus', membershipType: 'group' },
+    {
+      chatId: '~zod/team',
+      contactId: '~ten',
+      membershipType: 'group',
+      status: 'invited',
+    },
+    {
+      chatId: 'dm',
+      contactId: '~ten',
+      membershipType: 'channel',
+      status: 'joined',
+    },
+  ]);
+  const hasBot = (chatId: string, botShips: string[]) =>
+    queries.hasContextLensBotInChat({ chatId, botShips });
+
+  expect(await hasBot('~zod/team', ['~ten'])).toBe(false);
+  expect(await hasBot('~zod/team', ['~ten', '~bus'])).toBe(true);
+  expect(await hasBot('dm', ['ten'])).toBe(true);
+  expect(await hasBot('dm', ['~bus'])).toBe(false);
+});
+
 test('getJoinedGroupSeats: returns joined group seats for the given contacts', async () => {
   const user = '~zod';
   const moon = '~doznec-dozzod-zod';
@@ -2443,6 +2960,77 @@ test('getMentionCandidates: limits results to 6', async () => {
 
   // Should not return more than 6 results
   expect(candidates.length).toBeLessThanOrEqual(6);
+});
+
+test('post batches preserve Drizzle defaults, nulls and encoded fields', async () => {
+  const client = getClient()!;
+  const groupId = '~zod/team';
+  const channelId = 'chat/~zod/team';
+  await client.insert(schema.groups).values({
+    id: groupId,
+    currentUserIsMember: true,
+    currentUserIsHost: true,
+    hostUserId: '~zod',
+  });
+  await queries.insertChannels([{ id: channelId, groupId, type: 'chat' }]);
+  const posts = getRangedPosts(channelId, 1, 302);
+  const rich = {
+    content: JSON.stringify([{ inline: ['A "quote" 🪴'] }]),
+    textContent: 'A "quote" 🪴',
+    title: 'A title\nwith a newline',
+    blob: '{"version":1}',
+    draft: { attachments: ['photo'] },
+    lastEditContent: 'Edited draft',
+    replyContactIds: ['~ten', '~bus'],
+    isBot: null,
+    hasImage: true,
+    optimisticReplyBumpCount: 2,
+  };
+  Object.assign(posts[0], rich);
+  Object.assign(posts[300], rich);
+  await client
+    .insert(schema.posts)
+    .values(posts.map((p) => ({ ...p, groupId })));
+  const read = () =>
+    client.select().from(schema.posts).orderBy(schema.posts.id);
+  const expected = await read();
+  await client.delete(schema.posts);
+  await queries.insertChannelPosts({ posts });
+  expect(await read()).toEqual(expected);
+});
+
+test('a page matches optimistic sends by cache_id without deleting replies', async () => {
+  const client = getClient()!;
+  const posts = getRangedPosts('chat/~zod/page', 1, 33);
+  await client.insert(schema.posts).values([
+    { ...posts[0], id: 'first', sequenceNum: 0 },
+    { ...posts[31], id: 'last', sequenceNum: 0 },
+    { ...posts[0], id: 'other-channel', channelId: '~ten', sequenceNum: 0 },
+    {
+      ...posts[1],
+      id: 'reply',
+      type: 'reply',
+      parentId: posts[0].id,
+      sequenceNum: 0,
+    },
+  ]);
+  const deletes = vi.spyOn(client, 'delete');
+  try {
+    await queries.insertChannelPosts({ posts });
+    const cleanup = deletes.mock.results[0].value as $.SQLWrapper;
+    const plan = await client.all<{ detail: string }>(
+      $.sql`EXPLAIN QUERY PLAN ${cleanup.getSQL()}`
+    );
+    expect(plan.some(({ detail }) => detail.includes('cache_id'))).toBe(true);
+  } finally {
+    deletes.mockRestore();
+  }
+  const remaining = await client
+    .select({ id: schema.posts.id })
+    .from(schema.posts)
+    .where($.eq(schema.posts.sequenceNum, 0))
+    .orderBy(schema.posts.id);
+  expect(remaining).toEqual([{ id: 'other-channel' }, { id: 'reply' }]);
 });
 
 test('insertPosts: removes cached posts when real posts arrive', async () => {
@@ -3051,6 +3639,57 @@ function makeThreadUnread(
   };
 }
 
+test('repeated unread snapshots skip unchanged rows but keep thread-only changes', async () => {
+  const apply = (thread: ThreadUnreadState) =>
+    batchEffects('unreads', async (ctx) => {
+      await queries.insertGroupUnreads([makeGroupUnread()], ctx);
+      await queries.insertChannelUnreads(
+        [makeChannelUnread({ threadUnreads: [thread] })],
+        ctx
+      );
+      return ctx.pendingEffects;
+    });
+  const thread = makeThreadUnread({ firstUnreadPostId: 'first' });
+  expect(await apply(thread)).toEqual(
+    new Set(['groupUnreads', 'channelUnreads', 'threadUnreads'])
+  );
+  expect((await apply(thread)).size).toBe(0);
+  expect(await apply(makeThreadUnread())).toEqual(
+    new Set(['channelUnreads', 'threadUnreads'])
+  );
+  expect(
+    await queries.getThreadUnreadsByChannel({ channelId: unreadTestChannelId })
+  ).toMatchObject([{ firstUnreadPostId: null }]);
+  await batchEffects('standalone thread', async (ctx) => {
+    await queries.insertThreadUnreads([makeThreadUnread()], ctx);
+    expect(ctx.pendingEffects.size).toBe(0);
+    await queries.insertThreadUnreads([thread], ctx);
+    expect(ctx.pendingEffects.has('threadUnreads')).toBe(true);
+  });
+});
+
+test('a post only joins the thread unread from its own channel', async () => {
+  const [post] = getRangedPosts('first', 1, 2);
+  await queries.insertChannels([
+    { id: 'first', type: 'chat' },
+    { id: 'second', type: 'chat' },
+  ]);
+  await queries.insertChannelPosts({ posts: [post] });
+  await queries.insertThreadUnreads([
+    makeThreadUnread({ channelId: 'second', threadId: post.id }),
+  ]);
+  expect(
+    (await queries.getPostWithRelations({ id: post.id }))?.threadUnread
+  ).toBeNull();
+  await queries.insertThreadUnreads([
+    makeThreadUnread({ channelId: 'first', threadId: post.id }),
+  ]);
+  expect(
+    (await queries.getPostWithRelations({ id: post.id }))?.threadUnread
+      ?.channelId
+  ).toBe('first');
+});
+
 test('clearChannelUnread clears notification-only channel activity', async () => {
   const client = getClient();
   if (!client) throw new Error('test db not initialized');
@@ -3188,6 +3827,49 @@ test('channel unread count updates clear notification state when count reaches z
   });
 });
 
+test('a batch of previews preserves missing fields, clears explicit nulls and skips joined groups', async () => {
+  const preview = {
+    id: '~bus/preview',
+    currentUserIsMember: false,
+    currentUserIsHost: false,
+    hostUserId: '~bus',
+  };
+  const other = { ...preview, id: '~bus/other' };
+  const joined = { ...preview, id: '~bus/joined', currentUserIsMember: true };
+  await getClient()!
+    .insert(schema.groups)
+    .values([
+      { ...preview, memberCount: 12, title: 'Previous', iconImage: 'icon.png' },
+      { ...other, title: 'Other', memberCount: 42 },
+      { ...joined, title: 'Joined' },
+    ]);
+
+  await queries.insertUnjoinedGroups([
+    { ...preview, title: 'Updated', iconImage: null },
+    { ...other, haveInvite: true },
+    { ...preview, id: joined.id, title: 'Outdated' },
+  ]);
+  const groups = await queries.getGroupPreviews([
+    preview.id,
+    other.id,
+    joined.id,
+  ]);
+  expect(groups.find((group) => group.id === preview.id)).toMatchObject({
+    memberCount: 12,
+    title: 'Updated',
+    iconImage: null,
+  });
+  expect(groups.find((group) => group.id === other.id)).toMatchObject({
+    title: 'Other',
+    memberCount: 42,
+    haveInvite: true,
+  });
+  expect(groups.find((group) => group.id === joined.id)).toMatchObject({
+    currentUserIsMember: true,
+    title: 'Joined',
+  });
+});
+
 test('group unread writes invalidate group detail queries', () => {
   expect(queries.getGroup.meta.tableDependencies).toEqual(
     expect.arrayContaining(['groupUnreads'])
@@ -3210,14 +3892,21 @@ test('channel unread count updates invalidate channel unreads', () => {
 // churn must refresh getGroup. Assert both sides of the invalidation relation:
 // the member writers declare the 'groups' effect AND getGroup depends on it.
 // Either side regressing silently breaks popup reactivity.
-test('membership writes invalidate group detail queries', () => {
-  expect(queries.insertMembers.meta.tableEffects).toEqual(
-    expect.arrayContaining(['groups'])
-  );
+test('membership writes invalidate group detail queries', async () => {
+  const chatId = '~zod/group';
+  const contactId = '~bus';
+  await batchEffects('join', async (ctx) => {
+    await queries.insertMembers(
+      { members: [{ chatId, contactId, membershipType: 'group' }] },
+      ctx
+    );
+    expect(ctx.pendingEffects.has('groups')).toBe(true);
+  });
+  await batchEffects('leave', async (ctx) => {
+    await queries.removeChatMembers({ chatId, contactIds: [contactId] }, ctx);
+    expect(ctx.pendingEffects.has('groups')).toBe(true);
+  });
   expect(queries.addChatMembers.meta.tableEffects).toEqual(
-    expect.arrayContaining(['groups'])
-  );
-  expect(queries.removeChatMembers.meta.tableEffects).toEqual(
     expect.arrayContaining(['groups'])
   );
   expect(queries.getGroup.meta.tableDependencies).toEqual(
@@ -3267,6 +3956,63 @@ test('insertChannelUnreads updates nested thread unread conflicts', async () => 
     notify: false,
     updatedAt: 200,
   });
+});
+
+test('init batches per-channel post order, including clears, without adding channels', async () => {
+  const channels = Array.from({ length: 201 }, (_, i) => ({
+    channelId: `chat/~zod/order-${i}`,
+    order: i === 0 ? [] : [`post-${i}`, 'another-post'],
+  }));
+  const client = getClient()!;
+  await client.insert(schema.channels).values(
+    channels.map(({ channelId }) => ({
+      id: channelId,
+      type: 'chat' as const,
+      order: ['old'],
+    }))
+  );
+  await queries.insertChannelOrder([
+    ...channels,
+    { channelId: 'absent', order: [] },
+  ]);
+  const rows = await client
+    .select({
+      id: schema.channels.id,
+      order: schema.channels.order,
+    })
+    .from(schema.channels);
+  expect(new Map(rows.map(({ id, order }) => [id, order]))).toEqual(
+    new Map(channels.map(({ channelId, order }) => [channelId, order]))
+  );
+});
+
+test('empty changes do not invalidate chats or start a transaction', async () => {
+  const client = getClient()!;
+  const run = vi.spyOn(client, 'run');
+  try {
+    await batchEffects('empty changes', async (ctx) => {
+      await queries.insertGroups({ groups: [] }, ctx);
+      await queries.insertChannels([], ctx);
+      await queries.insertPinnedItems([], ctx);
+      await queries.insertMembers({ members: [] }, ctx);
+      await queries.insertBlockedContacts({ blockedIds: [] }, ctx);
+      await queries.insertContextLensRuns([], ctx);
+      await queries.insertChanges(
+        {
+          posts: [],
+          groups: [],
+          contacts: [],
+          deletedChannelIds: [],
+          unreads: { groupUnreads: [], channelUnreads: [], threadActivity: [] },
+        },
+        ctx
+      );
+      expect(ctx.pendingEffects.size).toBe(0);
+    });
+    expect(run).not.toHaveBeenCalled();
+  } finally {
+    run.mockRestore();
+  }
 });
 
 test('insertChanges writes unreads inside its existing transaction', async () => {
@@ -4120,6 +4866,55 @@ describe('last post repair after channel metadata insert', () => {
     const channel = await queries.getChannel({ id: channelId });
     expect(channel!.lastPostSequenceNum).toBe(100);
   });
+
+  test('older pages refresh messages without refreshing unchanged previews', async () => {
+    const groupId = '~zod/history';
+    const channelId = 'chat/~zod/history/general';
+    const head = { channelId, sequenceNum: 100 };
+    const preview = testPost({
+      id: 'preview',
+      channelId,
+      at: 2000,
+      sequenceNum: 90,
+    });
+    const previous = testPost({
+      id: 'previous',
+      channelId,
+      at: 1000,
+      sequenceNum: 89,
+    });
+    await queries.insertGroups({ groups: [testGroup(groupId, channelId)] });
+    const page = (posts: Post[], sequenceNum = head.sequenceNum) =>
+      batchEffects('page', async (ctx) => {
+        await queries.insertChannelPosts(
+          { posts, head: { channelId, sequenceNum } },
+          ctx
+        );
+        return ctx.pendingEffects;
+      });
+
+    expect(await page([preview])).toContain('channels');
+    expect(await page([previous])).toEqual(new Set(['posts']));
+    await expectPreview({ groupId, channelId, postId: preview.id, at: 2000 });
+    expect(await page([previous], 101)).toContain('channels');
+    expect(await queries.getLatestChannelSequenceNum({ channelId })).toBe(101);
+
+    // A visible preview can be older than the server head after deletions.
+    const edited = {
+      ...preview,
+      content: JSON.stringify([{ inline: ['edited'] }]),
+    };
+    expect(await page([edited], 101)).toContain('channels');
+    expect(
+      (await queries.getChannelWithRelations({ id: channelId }))?.lastPost
+        ?.content
+    ).toBe(edited.content);
+    expect(await page([{ ...edited, isDeleted: true }], 101)).toContain(
+      'channels'
+    );
+    await expectPreview({ groupId, channelId, postId: previous.id, at: 1000 });
+    expect(await queries.getLatestChannelSequenceNum({ channelId })).toBe(101);
+  });
 });
 
 // TLON-5606: the delivery-polling query must keep in-flight rows visible
@@ -4258,6 +5053,33 @@ describe('getDeliveryPendingPosts', () => {
     );
     expect(ids).not.toContain(reconciled.id);
   });
+});
+
+test('pin toggles distinguish an unpinned chat from a missing one', async () => {
+  const group = { type: 'group', id: '~zod/team' } as const;
+  const channel = { type: 'channel', id: 'chat/~zod/team' } as const;
+  expect(await queries.getChatForPin(group)).toBeUndefined();
+  await queries.insertGroups({
+    groups: [
+      {
+        id: group.id,
+        currentUserIsMember: true,
+        currentUserIsHost: true,
+        hostUserId: '~zod',
+      },
+    ],
+  });
+  await queries.insertChannels([
+    { id: channel.id, type: 'chat', groupId: group.id },
+  ]);
+  for (const chat of [group, channel]) {
+    expect(await queries.getChatForPin(chat)).toEqual({
+      id: chat.id,
+      pin: null,
+    });
+    await queries.insertPinnedItem({ itemId: chat.id, type: chat.type });
+    expect((await queries.getChatForPin(chat))?.pin?.itemId).toBe(chat.id);
+  }
 });
 
 describe('pins reordering (TLON-5948)', () => {
@@ -4510,6 +5332,68 @@ describe('insertSettings', () => {
   });
 });
 
+test('volume sync refreshes chats on changes, including a removed override', async () => {
+  const base = { itemId: 'base', itemType: 'base', level: 'medium' } as const;
+  const dm = { itemId: '~bus', itemType: 'channel', level: 'hush' } as const;
+  const sync = (volumes: VolumeSettings[]) =>
+    batchEffects('volumes', async (ctx) => {
+      await queries.setVolumes({ volumes, deleteOthers: true }, ctx);
+      return ctx.pendingEffects.has('volumeSettings');
+    });
+
+  expect(await sync([base, dm])).toBe(true);
+  expect(await sync([base, dm])).toBe(false);
+  expect(await sync([{ ...base, level: 'soft' }, dm])).toBe(true);
+  expect(await sync([{ ...base, level: 'soft' }])).toBe(true);
+  expect(await queries.getVolumeSetting(dm.itemId)).toBeUndefined();
+});
+
+test('verification sync refreshes joined profiles without rereading chat previews', async () => {
+  const id = '~solfer-magfed';
+  const phone = {
+    id: 'phone',
+    contactId: id,
+    provider: 'test',
+    type: 'phone',
+    value: 'phone-hash',
+    discoverability: 'public',
+    status: 'verified',
+  } as const;
+  await getClient()!.insert(schema.contacts).values({ id, isContact: true });
+  const sync = (attestations: Attestation[]) =>
+    batchEffects('verification', async (ctx) => {
+      await queries.insertCurrentUserAttestations({ attestations }, ctx);
+      return ctx.pendingEffects;
+    });
+  const added = await sync([phone]);
+  expect((await queries.getContact({ id }))?.attestations).toHaveLength(1);
+  expect((await sync([phone])).size).toBe(0);
+  const edited = await sync([{ ...phone, statusMessage: 'updated' }]);
+  expect(
+    (await queries.getUserContacts())[0].attestations[0].attestation
+      ?.statusMessage
+  ).toBe('updated');
+  const removed = await sync([]);
+  expect((await queries.getContact({ id }))?.attestations).toHaveLength(0);
+  for (const effects of [added, edited, removed]) {
+    for (const query of [
+      queries.getContact,
+      queries.getUserContacts,
+      queries.getContacts,
+    ]) {
+      expect(
+        [...keyFromQueryDeps(query)].some((table) => effects.has(table))
+      ).toBe(true);
+    }
+    expect(
+      [...keyFromQueryDeps(queries.getChats)].some((table) =>
+        effects.has(table)
+      )
+    ).toBe(false);
+  }
+  expect((await sync([])).size).toBe(0);
+});
+
 const activityMembershipGroupId = '~zod/activity-membership';
 
 async function insertActivityMembershipFixtures(
@@ -4547,6 +5431,103 @@ function makeActivityPostEvents(channelIds: string[]) {
       }) as ActivityEvent
   );
 }
+
+test('activity batches only refresh channel membership on the first join', async () => {
+  await insertActivityMembershipFixtures([{ id: '~bus', type: 'dm' }]);
+  await batchEffects('empty batch', async (ctx) => {
+    await queries.setVolumes({ volumes: [] }, ctx);
+    await queries.insertActivityEvents([], ctx);
+    expect(ctx.pendingEffects.size).toBe(0);
+  });
+  const events = makeActivityPostEvents(['~bus', '~bus']);
+  const apply = () =>
+    batchEffects('activity', async (ctx) => {
+      await queries.insertActivityEvents(events, ctx);
+      return ctx.pendingEffects;
+    });
+  expect((await apply()).has('channels')).toBe(true);
+  expect(await apply()).toEqual(new Set(['activityEvents']));
+});
+
+test('an empty activity reset only refreshes readers when it clears the feed', async () => {
+  await insertActivityMembershipFixtures([]);
+  const clear = () =>
+    batchEffects('reset', async (ctx) => {
+      await queries.replaceActivityEvents([], ctx);
+      return ctx.pendingEffects.has('activityEvents');
+    });
+  expect(await clear()).toBe(false);
+  await queries.replaceActivityEvents(makeActivityPostEvents(['~bus']));
+  expect(await queries.checkActivityEmpty()).toBe(false);
+  expect(await clear()).toBe(true);
+  expect(await queries.checkActivityEmpty()).toBe(true);
+  expect(await clear()).toBe(false);
+});
+
+test('a failed activity reset keeps the previous feed', async () => {
+  await insertActivityMembershipFixtures([]);
+  const [prior] = makeActivityPostEvents(['~bus']);
+  await queries.replaceActivityEvents([{ ...prior, shouldNotify: true }]);
+  getClient()!
+    .run($.sql`CREATE TRIGGER fail_reset BEFORE INSERT ON activity_events
+    BEGIN SELECT RAISE(ABORT, 'feed write failed'); END`);
+  await expect(
+    queries.replaceActivityEvents(makeActivityPostEvents(['~bud']))
+  ).rejects.toThrow('feed write failed');
+  expect(await queries.getLatestActivityEvent()).toMatchObject({
+    channelId: '~bus',
+  });
+});
+
+test('recent activity brings an old source back onto the first page', async () => {
+  const ids = Array.from(
+    { length: ACTIVITY_SOURCE_PAGESIZE + 1 },
+    (_, i) => `~dm${i}`
+  );
+  await insertActivityMembershipFixtures(ids.map((id) => ({ id, type: 'dm' })));
+  const events = makeActivityPostEvents([...ids, ids[0]]);
+  await queries.insertActivityEvents(
+    events.map((event) => ({ ...event, shouldNotify: true }))
+  );
+  const page = await queries.getAllOrRepliesPage({
+    bucket: 'all',
+    existingSourceIds: [],
+  });
+  expect(page).toHaveLength(ACTIVITY_SOURCE_PAGESIZE);
+  expect(page[0].newest.id).toBe(events.at(-1)!.id);
+  const next = await queries.getAllOrRepliesPage({
+    bucket: 'all',
+    startCursor: page.at(-1)!.newest.timestamp,
+    existingSourceIds: page.map((source) => source.sourceId),
+  });
+  expect(next.map((source) => source.newest.id)).toEqual([events[1].id]);
+});
+
+test('activity pages keep six newest events per source within the chosen bucket', async () => {
+  await insertActivityMembershipFixtures([{ id: '~bus', type: 'dm' }]);
+  const events = makeActivityPostEvents(Array(8).fill('~bus')).map((event) => ({
+    ...event,
+    shouldNotify: true,
+  }));
+  await queries.insertActivityEvents([
+    ...events,
+    { ...events[7], bucketId: 'replies', type: 'reply', timestamp: 500 },
+  ]);
+  const page = await queries.getAllOrRepliesPage({
+    bucket: 'all',
+    existingSourceIds: [],
+  });
+  expect(page).toHaveLength(1);
+  expect(page[0].all.map((event) => event.timestamp)).toEqual([
+    107, 106, 105, 104, 103, 102,
+  ]);
+  expect(
+    await queries.getAllOrRepliesPage({
+      bucket: 'all',
+      existingSourceIds: [page[0].sourceId],
+    })
+  ).toEqual([]);
+});
 
 test('insertActivityEvents marks DMs joined, but not group channels', async () => {
   const groupId = activityMembershipGroupId;
@@ -4601,9 +5582,8 @@ test('a left group channel stays unjoined when its activity is reset', async () 
   await queries.reconcileJoinedGroupChannels({
     joinedChannelIds: [joinedChatId],
   });
-  await queries.clearActivityEvents();
   const [flagReport, post] = makeActivityPostEvents([leftChatId, joinedChatId]);
-  await queries.insertActivityEvents([
+  await queries.replaceActivityEvents([
     { ...flagReport, type: 'flag-post', sourceId: `group/${groupId}` },
     post,
   ]);

@@ -905,19 +905,24 @@ export async function reorderPinnedItems({
   }
 }
 
-export async function markChannelVisited(channelId: string) {
-  const channel = await db.getChannel({ id: channelId });
-  let group = null;
-  if (channel && channel.groupId) {
-    group = await db.getGroup({ id: channel.groupId });
+export async function markChannelVisited({
+  channel,
+  group,
+  recordLastViewed,
+}: {
+  channel: db.Channel;
+  group: db.Group | null;
+  recordLastViewed: boolean;
+}) {
+  logger.trackEvent(
+    AnalyticsEvent.ActionVisitedChannel,
+    logic.getModelAnalytics({ channel, group })
+  );
+  // iOS App Intents use this timestamp. No web view reads it,
+  // and writing it invalidates every query that depends on channels.
+  if (recordLastViewed) {
+    await db.updateChannel({ id: channel.id, lastViewedAt: Date.now() });
   }
-  if (channel) {
-    logger.trackEvent(
-      AnalyticsEvent.ActionVisitedChannel,
-      logic.getModelAnalytics({ channel, group })
-    );
-  }
-  await db.updateChannel({ id: channelId, lastViewedAt: Date.now() });
 }
 
 export async function markChannelRead({
@@ -1115,25 +1120,9 @@ export async function upsertDmChannel({
   if (participants.length > 1) {
     logger.log(`its a multi dm`);
     // see if any existing group dm has the exact same participant set
-    const multiDms = await db.getAllMultiDms();
-    const fullParticipantSet = [...participants, currentUserId];
-    const existingId = multiDms.reduce((foundId: null | db.Channel, currDm) => {
-      if (foundId !== null) return foundId;
-      if (currDm.members.length === fullParticipantSet.length) {
-        if (
-          currDm.members.every((member) =>
-            fullParticipantSet.includes(member.contactId)
-          )
-        ) {
-          return currDm;
-        }
-      }
-      return null;
-    }, null);
-
-    // if we found a match, return it
-    if (existingId) {
-      return existingId;
+    const existingDm = await db.getMultiDm([...participants, currentUserId]);
+    if (existingDm) {
+      return existingDm;
     }
 
     // if we didn't, we need to create a new pending group dm channel
@@ -1150,8 +1139,7 @@ export async function upsertDmChannel({
   // check for existing single dm
   logger.log(`its a single dm`);
   const dmPartner = participants[0];
-  const dms = await db.getAllSingleDms();
-  const existingDm = dms.find((dm) => dm.id === dmPartner);
+  const existingDm = await db.getSingleDm(dmPartner);
   if (existingDm) {
     logger.log(`found it, returning existing dm`, existingDm);
     if (!existingDm.members?.some((m) => m.contactId === dmPartner)) {

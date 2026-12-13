@@ -1,7 +1,9 @@
 import {
   InfiniteData,
+  QueryKey,
   UseInfiniteQueryResult,
   useInfiniteQuery,
+  useQueryClient,
 } from '@tanstack/react-query';
 import { getChannelIdType } from '@tloncorp/api';
 import * as ub from '@tloncorp/api/urbit';
@@ -18,11 +20,12 @@ import { SyncPriority } from '../syncQueue';
 import { useDetectSequenceRegression } from '../useDetectSequenceRegression';
 import { mergePendingPosts } from '../useMergePendingPosts';
 import {
+  type PageParam,
   getLatestChannelPostsInitialPage,
   getOlderPageParam,
   queryKeyPrefix,
 } from './queries';
-import { normalizeCursor } from './normalizeCursor';
+import { type CursorPageParam, normalizeCursor } from './normalizeCursor';
 import { CursorNormalizationError } from './cursorError';
 import { refreshStaleChannelPosts } from './refresh';
 import { useDeletedPosts, useNewPostListener } from './subscriptions';
@@ -40,15 +43,12 @@ type PostQueryPage = {
    */
   canFetchNewerPosts: boolean;
 };
-type UseChannelPostsPageParams = db.GetSequencedPostsOptions & {
-  cursorPostId?: string | null;
-};
-type PageParam = UseChannelPostsPageParams;
 type PostQueryData = InfiniteData<PostQueryPage, unknown>;
 
-type UseChannelPostsParams = UseChannelPostsPageParams & {
+type UseChannelPostsParams = CursorPageParam & {
   enabled: boolean;
   firstPageCount?: number;
+  prefetchFirstPage?: boolean;
   filterDeleted?: boolean;
 };
 
@@ -81,7 +81,7 @@ export const useChannelPosts = (options: UseChannelPostsParams) => {
       cursorPostId: options.cursorPostId,
       mode: options.mode ?? 'newest',
       filterDeleted: options.filterDeleted ?? false,
-    } as UseChannelPostsPageParams;
+    } as PageParam;
   }, [
     options.channelId,
     options.cursorPostId,
@@ -98,17 +98,6 @@ export const useChannelPosts = (options: UseChannelPostsParams) => {
       ),
     [initialPageParam, queryKeyWithoutMountTime]
   );
-
-  const abortControllerRef = useRef<AbortController | null>(
-    new AbortController()
-  );
-
-  useEffect(() => {
-    return () => {
-      abortControllerRef.current?.abort();
-      abortControllerRef.current = new AbortController();
-    };
-  }, [queryKey]);
 
   const maxFailureCount = 3;
 
@@ -138,15 +127,15 @@ export const useChannelPosts = (options: UseChannelPostsParams) => {
     retryDelay: () => 500,
     queryFn: async (ctx): Promise<PostQueryPage> => {
       const queryOptions = await normalizeCursor(
-        (ctx.pageParam as UseChannelPostsPageParams | undefined) ??
-          initialPageParam
+        (ctx.pageParam as PageParam | undefined) ?? initialPageParam
       );
 
       const posts = await getLocalFirstPosts(queryOptions);
-      const canFetchNewerPosts = await hasNewerPosts(
-        queryOptions.channelId,
-        posts
-      );
+      // An older page already has a newer anchor. Only the head of the
+      // loaded range needs to check the channel's sequence watermark.
+      const canFetchNewerPosts =
+        queryOptions.mode === 'older' ||
+        (await hasNewerPosts(queryOptions.channelId, posts));
 
       return {
         posts,
@@ -158,15 +147,19 @@ export const useChannelPosts = (options: UseChannelPostsParams) => {
     getNextPageParam: (
       lastPage,
       _allPages,
-      _lastPageParam
-    ): UseChannelPostsPageParams | undefined => {
-      return getOlderPageParam(lastPage.posts, options);
+      lastPageParam
+    ): PageParam | undefined => {
+      return getOlderPageParam(
+        lastPage.posts,
+        options,
+        options.prefetchFirstPage ? lastPageParam : undefined
+      );
     },
     getPreviousPageParam: (
       firstPage,
       allPages,
       _firstPageParam
-    ): UseChannelPostsPageParams | undefined => {
+    ): PageParam | undefined => {
       // if any page has reached the newest post, we can't fetch any newer posts
       // page order for allPages should be newest -> oldest
       // but apparently on channels with less than 50 posts, the order is reversed (on web only)
@@ -195,15 +188,12 @@ export const useChannelPosts = (options: UseChannelPostsParams) => {
   // When we get a new post from the listener, add it to the pending list
   // and attempt to update query data.
   const [newPosts, setNewPosts] = useState<db.Post[]>([]);
-  const handleNewPost = useCallback(
-    (post: db.Post) => {
-      if (post.channelId === options.channelId && post.type !== 'reply') {
-        setNewPosts((posts) => addPostToNewPosts(post, posts));
-      }
-    },
-    [options.channelId]
-  );
-  useNewPostListener(handleNewPost);
+  const handleNewPost = useCallback((post: db.Post) => {
+    if (post.type !== 'reply') {
+      setNewPosts((posts) => addPostToNewPosts(post, posts));
+    }
+  }, []);
+  useNewPostListener(options.channelId, handleNewPost);
 
   useEffect(() => {
     setNewPosts([]);
@@ -257,7 +247,10 @@ export const useChannelPosts = (options: UseChannelPostsParams) => {
       query.isFetchingPreviousPage ||
       (query.isError && query.failureCount <= maxFailureCount));
 
-  const { loadOlder, loadNewer } = useLoadActionsWithPendingHandlers(query);
+  const { loadOlder, loadNewer } = useLoadActionsWithPendingHandlers(
+    query,
+    queryKey
+  );
 
   useTrackReady(posts, query, options.channelId);
   useDetectSequenceRegression(
@@ -273,7 +266,7 @@ export const useChannelPosts = (options: UseChannelPostsParams) => {
   );
 };
 
-async function getLocalFirstPosts(options: UseChannelPostsPageParams) {
+async function getLocalFirstPosts(options: PageParam) {
   postsLogger.log(`localFirstPosts: running`, options);
   const posts = await db.getSequencedChannelPosts(options);
 
@@ -301,7 +294,7 @@ async function getLocalFirstPosts(options: UseChannelPostsPageParams) {
         channelId: options.channelId,
         cursorSequenceNum: options.cursorSequenceNum,
         mode: options.mode,
-        count: options.count ?? 50,
+        count: options.syncCount ?? options.count ?? 50,
       },
       { priority: SyncPriority.High }
     );
@@ -518,42 +511,46 @@ function useRefreshPosts(channelId: string, posts: db.Post[] | null) {
  * while a query is ongoing
  */
 function useLoadActionsWithPendingHandlers(
-  query: UseInfiniteQueryResult<PostQueryData, Error>
+  query: UseInfiniteQueryResult<PostQueryData, Error>,
+  queryKey: QueryKey
 ) {
+  const client = useQueryClient();
   const queryRef = useLiveRef(query);
-  const olderPageLoadingPendingRef = useRef(false);
-  const newerPageLoadingPendingRef = useRef(false);
+  const pending = useRef<{ forward?: QueryKey; backward?: QueryKey }>({});
 
-  const loadOlder = useCallback(() => {
-    if (!queryRef.current.isFetching) {
-      queryRef.current.fetchNextPage();
-    } else {
-      olderPageLoadingPendingRef.current = true;
-    }
-  }, []);
-
-  const loadNewer = useCallback(() => {
-    if (!queryRef.current.isFetching) {
-      queryRef.current.fetchPreviousPage();
-    } else {
-      newerPageLoadingPendingRef.current = true;
-    }
-  }, []);
-
-  useEffect(() => {
-    if (
-      !query.isFetching &&
-      (olderPageLoadingPendingRef.current || newerPageLoadingPendingRef.current)
-    ) {
-      if (olderPageLoadingPendingRef.current) {
-        olderPageLoadingPendingRef.current = false;
-        loadOlder();
-      } else {
-        newerPageLoadingPendingRef.current = false;
-        loadNewer();
+  const load = useCallback(
+    (direction: 'forward' | 'backward') => {
+      // Screen fill and scroll boundaries can fire before isFetching renders.
+      // Read the live fetch direction so we share the same page but keep a
+      // request for the opposite boundary of a short page.
+      const state = client.getQueryState(queryKey);
+      if (state?.fetchStatus !== 'idle' || queryRef.current.isFetching) {
+        if (state?.fetchMeta?.fetchMore?.direction !== direction) {
+          pending.current[direction] = queryKey;
+        }
+        return;
       }
-    }
-  }, [query.isFetching, loadOlder, loadNewer]);
+
+      delete pending.current[direction];
+      const current = queryRef.current;
+      if (direction === 'forward') {
+        if (current.hasNextPage) current.fetchNextPage();
+      } else if (current.hasPreviousPage) {
+        current.fetchPreviousPage();
+      }
+    },
+    [client, queryKey, queryRef]
+  );
+
+  const loadOlder = useCallback(() => load('forward'), [load]);
+  const loadNewer = useCallback(() => load('backward'), [load]);
+
+  // A local fetch may finish between renders without an isFetching render.
+  useEffect(() => {
+    if (query.isFetching) return;
+    if (pending.current.forward === queryKey) loadOlder();
+    if (pending.current.backward === queryKey) loadNewer();
+  }, [query.isFetching, query.data, queryKey, loadOlder, loadNewer]);
 
   return { loadNewer, loadOlder };
 }

@@ -13,6 +13,7 @@ import {
   joinGroupChannel,
   leaveGroupChannel,
   markChannelRead,
+  markChannelVisited,
   updateChannel,
   upsertDmChannel,
 } from './channelActions';
@@ -24,6 +25,19 @@ setupDatabaseTestSuite();
 const groupId = '~zod/stale-notify';
 const bucketGroupId = '~sampel-palnet/stale-notify';
 const channelId = 'chat/~zod/stale-notify/general';
+
+test('only native visits write the channel timestamp used by App Intents', async () => {
+  const id = 'chat/~zod/general';
+  await insertGroupAndChannel({ id });
+  const channel = await db.getChannelWithRelations({ id });
+  const group = await db.getGroup({ id: groupId });
+  if (!channel || !group) throw new Error('missing channel fixture');
+
+  await markChannelVisited({ channel, group, recordLastViewed: false });
+  expect((await db.getChannel({ id }))?.lastViewedAt).toBeNull();
+  await markChannelVisited({ channel, group, recordLastViewed: true });
+  expect((await db.getChannel({ id }))?.lastViewedAt).toBeGreaterThan(0);
+});
 
 async function insertGroupAndChannel({
   id = channelId,
@@ -916,6 +930,21 @@ async function getDmPeerRows(peer: string) {
   ).map((c) => c.id);
   return { members, contact, mentionIds };
 }
+
+test('upsertDmChannel only reuses a group DM with exactly the selected people', async () => {
+  const larger = await upsertDmChannel({
+    participants: ['~bus', '~bud', '~ten'],
+  });
+  const other = await upsertDmChannel({ participants: ['~bus', '~bud'] });
+  const target = await upsertDmChannel({ participants: ['~bus', '~ten'] });
+  expect(target.id).not.toBe(larger.id);
+  expect(target.id).not.toBe(other.id);
+  const reopened = await upsertDmChannel({ participants: ['~ten', '~bus'] });
+  expect(reopened.id).toBe(target.id);
+  expect(reopened.members?.map((m) => m.contactId).sort()).toEqual(
+    [api.getCurrentUserId(), '~bus', '~ten'].sort()
+  );
+});
 
 test('upsertDmChannel keeps a pending dm peer mentionable across the accepted status event without a contact', async () => {
   const peer = '~sampel-palnet';

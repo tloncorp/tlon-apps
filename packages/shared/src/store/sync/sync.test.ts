@@ -27,7 +27,6 @@ import { pick } from 'lodash';
 import {
   afterAll,
   afterEach,
-  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -54,6 +53,7 @@ import {
   setupDatabaseTestSuite,
 } from '../../test/helpers';
 import { batchEffects } from '../../db/query';
+import { createDeferred } from '../../utils/deferred';
 import rawGroupsInit2 from '../../test/init.json';
 import {
   DeskCompatibility,
@@ -125,17 +125,111 @@ setupDatabaseTestSuite();
 
 test('does not sync thread unreads for Buckets', async () => {
   const getThreadUnreads = vi.spyOn(api, 'getThreadUnreadsByChannel');
-  await db.insertChannels([
-    {
-      id: 'buckets/~zod/project-files',
-      type: 'buckets',
-    },
-  ]);
-
-  await syncChannelThreadUnreads('buckets/~zod/project-files');
+  await syncChannelThreadUnreads({
+    id: 'buckets/~zod/project-files',
+    type: 'buckets',
+  });
 
   expect(getThreadUnreads).not.toHaveBeenCalled();
   getThreadUnreads.mockRestore();
+});
+
+test('chat sync reads only incoming threads and leaves omitted activity alone', async () => {
+  const channelId = 'chat/~zod/general';
+  const channel = {
+    id: channelId,
+    type: 'chat',
+    groupId: '~zod/test',
+  } as const;
+  const thread = { channelId, threadId: 'a', count: 1, updatedAt: 1 };
+  const other = { ...thread, threadId: 'b' };
+  const changed = { ...thread, count: 2, updatedAt: 2 };
+  await db.insertThreadUnreads([thread, other]);
+  const fetch = vi
+    .spyOn(api, 'getThreadUnreadsByChannel')
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([changed]);
+  const read = vi.spyOn(db, 'getThreadUnreadsByChannel');
+  try {
+    await syncChannelThreadUnreads(channel);
+    expect(fetch).toHaveBeenCalledWith(channel);
+    expect(read).not.toHaveBeenCalled();
+
+    await syncChannelThreadUnreads(channel);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await read.mock.results[0].value).toMatchObject([thread]);
+  } finally {
+    read.mockRestore();
+    fetch.mockRestore();
+  }
+  expect(await db.getThreadUnreadsByChannel({ channelId })).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining(changed),
+      expect.objectContaining(other),
+    ])
+  );
+});
+
+test('only an authoritative notes snapshot clears missing notes and corrects rollups', async () => {
+  const channelId = 'notes/~zod/book';
+  const groupId = '~zod/test';
+  const channel = { id: channelId, type: 'notes', groupId } as const;
+  const note = {
+    channelId,
+    threadId: 'a',
+    count: 1,
+    notify: true,
+    updatedAt: 1,
+    firstUnreadPostId: '1',
+    firstUnreadPostReceivedAt: 1,
+  };
+  const other = { ...note, channelId: 'notes/~zod/other' };
+  await db.insertThreadUnreads([
+    note,
+    { ...note, threadId: 'b' },
+    { ...note, threadId: 'c' },
+    other,
+  ]);
+  await db.insertChannelUnreads([
+    {
+      channelId,
+      type: 'channel',
+      count: 3,
+      countWithoutThreads: 0,
+      notify: true,
+      updatedAt: 1,
+    },
+  ]);
+  await db.insertGroupUnreads([{ groupId, count: 4, updatedAt: 1 }]);
+  const changed = { ...note, count: 2, updatedAt: 2 };
+  const fetch = vi
+    .spyOn(api, 'getThreadUnreadsByChannel')
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce([changed])
+    .mockResolvedValueOnce([]);
+  try {
+    await syncChannelThreadUnreads(channel);
+    expect(
+      await db.getThreadUnreadsByChannel({ channelId, excludeRead: true })
+    ).toHaveLength(3);
+    await syncChannelThreadUnreads(channel);
+    expect(
+      await db.getThreadUnreadsByChannel({ channelId, excludeRead: true })
+    ).toEqual([changed]);
+    expect((await db.getChannelUnread({ channelId }))?.count).toBe(2);
+    expect((await db.getGroupUnread({ groupId }))?.count).toBe(3);
+    await syncChannelThreadUnreads(channel);
+    expect(
+      await db.getThreadUnreadsByChannel({ channelId, excludeRead: true })
+    ).toEqual([]);
+    expect((await db.getChannelUnread({ channelId }))?.count).toBe(0);
+    expect((await db.getGroupUnread({ groupId }))?.count).toBe(1);
+    expect(
+      await db.getThreadUnreadsByChannel({ channelId: other.channelId })
+    ).toEqual([other]);
+  } finally {
+    fetch.mockRestore();
+  }
 });
 
 // A Bucket's writers live in %buckets alone, so nothing else can supply
@@ -1339,7 +1433,7 @@ test('syncs last posts', async () => {
   setInitSyncScryOutputs({ init: groupsInitData2, heads: headsData });
   await syncInitData();
   await syncLatestPosts();
-  const chats = await db.getChats();
+  const chats = await db.getChats({});
   const NUM_EMPTY_TEST_GROUPS = 6;
   // now that channels are included by default, we need to account for them
   const NUM_EMPTY_TEST_CHANNELS = 8;
@@ -1602,6 +1696,15 @@ describe('desk compatibility gate', () => {
       if (app === 'groups-ui' && /^\/v1[01]\/init$/.test(path)) {
         return groupsInitData;
       }
+      if (app === 'groups-ui' && path.includes('/changes/')) {
+        return {
+          groups: {},
+          channels: {},
+          chat: {},
+          contacts: {},
+          activity: {},
+        };
+      }
       if (app === 'groups-ui' && path.startsWith('/v4/heads')) {
         return headsData;
       }
@@ -1624,13 +1727,7 @@ describe('desk compatibility gate', () => {
     }) as unknown as typeof scry);
   };
 
-  beforeAll(() => {
-    // Skips the 1s spacer syncStart leaves for syncSince to queue.
-    (globalThis as any).TLON_IS_E2E = true;
-  });
-
   afterAll(() => {
-    delete (globalThis as any).TLON_IS_E2E;
     updateSession(null);
     clearSyncStartLock();
   });
@@ -1670,6 +1767,46 @@ describe('desk compatibility gate', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  test('queues changes first, then starts init and heads without a timer', async () => {
+    const cursor = createDeferred<number | null>();
+    const savedCursor = vi.spyOn(db.changesSyncedAt, 'setValue');
+    vi.spyOn(db.changesSyncedAt, 'getValue').mockReturnValueOnce(
+      cursor.promise
+    );
+    const enqueue = vi.spyOn(syncQueue, 'add');
+    const jobs = () => enqueue.mock.calls.map(([label]) => label);
+    vi.useFakeTimers();
+    const startup = syncStart();
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(jobs()).not.toContain('init');
+      cursor.resolve(Date.now());
+      await vi.advanceTimersByTimeAsync(0);
+      const initJobs = jobs().filter((label) =>
+        ['latestChanges', 'init', 'latestPosts'].includes(label)
+      );
+      expect(initJobs[0]).toBe('latestChanges');
+      expect(initJobs).toContain('init');
+      expect(initJobs).toContain('latestPosts');
+    } finally {
+      cursor.resolve(null);
+      await vi.runAllTimersAsync();
+      vi.useRealTimers();
+      await startup;
+    }
+    expect(savedCursor).toHaveBeenCalled();
+    expect(jobs().filter((label) => label === 'latestPosts')).toHaveLength(1);
+  });
+
+  test('a failed cursor read does not block startup', async () => {
+    vi.spyOn(db.changesSyncedAt, 'getValue').mockRejectedValueOnce(
+      new Error('storage unavailable')
+    );
+    await expect(syncStart()).resolves.toBe('ok');
+    expect(didScry('/heads/')).toBe(true);
+    expect(didScry('/init')).toBe(true);
   });
 
   test(

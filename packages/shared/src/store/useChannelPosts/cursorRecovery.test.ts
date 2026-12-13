@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => {
   return {
     read: vi.fn(),
     sync: vi.fn(),
+    syncRange: vi.fn(),
+    watermark: vi.fn(),
     posts: vi.fn(),
     error: vi.fn(),
     event: vi.fn(),
@@ -29,10 +31,11 @@ vi.mock('../../debug', () => ({
 vi.mock('../../db', () => ({
   getPost: mocks.read,
   getSequencedChannelPosts: mocks.posts,
-  getLatestChannelSequenceNum: async () => 10,
+  getLatestChannelSequenceNum: mocks.watermark,
 }));
 vi.mock('../sync', () => ({
   syncPosts: mocks.sync,
+  syncSequencedPosts: mocks.syncRange,
   syncUpdatedPosts: vi.fn(),
 }));
 vi.mock('../dbHooks', () => ({ usePendingPostsInChannel: () => mocks.empty }));
@@ -44,27 +47,27 @@ vi.mock('./subscriptions', () => ({
   useNewPostListener: vi.fn(),
   useDeletedPosts: () => mocks.empty,
 }));
-vi.mock('./queries', () => ({
+vi.mock('./queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./queries')>()),
   getLatestChannelPostsInitialPage: () => undefined,
-  getOlderPageParam: () => undefined,
-  queryKeyPrefix: ['channelPosts'],
 }));
-vi.mock('../../logic/utilHooks', async () => {
-  const { useRef } = await import('react');
-  return {
-    useLiveRef: useRef,
-    useOptimizedQueryResults: (value: unknown) => value,
-  };
-});
 
 let client: QueryClient;
 let renderer: ReactTestRenderer;
 let result: ReturnType<typeof useChannelPosts>;
-function Harness({ cursor = 'anchor' }: { cursor?: string | null }) {
+function Harness({
+  cursor = 'anchor',
+  prefetchFirstPage,
+}: {
+  cursor?: string | null;
+  prefetchFirstPage?: boolean;
+}) {
   const queryResult = useChannelPosts({
     enabled: true,
     channelId: 'chat/~zod/test',
     count: 30,
+    firstPageCount: 50,
+    prefetchFirstPage,
     mode: cursor ? 'around' : 'newest',
     cursorPostId: cursor,
   });
@@ -73,11 +76,11 @@ function Harness({ cursor = 'anchor' }: { cursor?: string | null }) {
   }, [queryResult]);
   return null;
 }
-function tree(cursor?: string | null) {
+function tree(cursor?: string | null, prefetchFirstPage?: boolean) {
   return React.createElement(
     QueryClientProvider,
     { client },
-    React.createElement(Harness, { cursor })
+    React.createElement(Harness, { cursor, prefetchFirstPage })
   );
 }
 async function advance(ms: number) {
@@ -89,12 +92,13 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.resetAllMocks();
   mocks.read.mockResolvedValue(null);
+  mocks.watermark.mockResolvedValue(1);
   mocks.sync.mockResolvedValue({ posts: [], deletedPosts: [] });
   mocks.posts.mockResolvedValue([
     {
       id: 'newest',
       channelId: 'chat/~zod/test',
-      sequenceNum: 10,
+      sequenceNum: 1,
       type: 'chat',
       receivedAt: 10,
     },
@@ -107,6 +111,93 @@ afterEach(() => {
   act(() => renderer?.unmount());
   client.clear();
   vi.useRealTimers();
+});
+
+test('screen fill and scroll boundary share one older page before React rerenders', async () => {
+  mocks.watermark.mockResolvedValue(10);
+  mocks.posts.mockResolvedValueOnce([
+    { id: 'newest', sequenceNum: 10, receivedAt: 10 },
+  ]);
+  await act(async () => {
+    renderer = create(tree(null));
+  });
+  await advance(1);
+  expect(result.query.hasNextPage).toBe(true);
+
+  const older = { id: 'older', sequenceNum: 9, receivedAt: 9 };
+  mocks.posts.mockImplementation(async () =>
+    mocks.syncRange.mock.calls.length ? [older] : []
+  );
+  await act(async () => {
+    result.loadOlder();
+    result.loadOlder();
+  });
+  await advance(1);
+
+  expect(mocks.syncRange).toHaveBeenCalledOnce();
+  expect(mocks.syncRange.mock.calls[0][0].count).toBe(30);
+  expect(mocks.watermark).toHaveBeenCalledOnce();
+  expect(result.posts?.map((post) => post.id)).toEqual(['newest', 'older']);
+});
+
+test('a cached preview can fill the first two history pages with one range request', async () => {
+  const posts = Array.from({ length: 50 }, (_, i) => ({
+    id: String(50 - i),
+    sequenceNum: 50 - i,
+    receivedAt: 50 - i,
+  }));
+  mocks.watermark.mockResolvedValue(50);
+  let cached = posts.slice(0, 1);
+  mocks.posts.mockImplementation(async ({ count, cursorSequenceNum = 51 }) =>
+    cached.filter((p) => p.sequenceNum < cursorSequenceNum).slice(0, count)
+  );
+  mocks.syncRange.mockImplementation(async ({ count }) => {
+    cached = posts.slice(0, count + 1);
+  });
+
+  await act(async () => {
+    renderer = create(tree(null, true));
+  });
+  await advance(1);
+  expect(result.posts).toHaveLength(1);
+  expect(mocks.syncRange).not.toHaveBeenCalled();
+  await act(async () => result.loadOlder());
+  await advance(1);
+  expect(result.posts).toHaveLength(31);
+  await act(async () => result.loadOlder());
+  await advance(1);
+  expect(result.posts).toEqual(posts);
+  expect(result.query.hasNextPage).toBe(false);
+  expect(mocks.syncRange).toHaveBeenCalledOnce();
+  expect(mocks.syncRange.mock.calls[0][0]).toMatchObject({
+    mode: 'older',
+    cursorSequenceNum: 50,
+    count: 49,
+  });
+});
+
+test('a short page around an anchor can load both visible boundaries', async () => {
+  mocks.watermark.mockResolvedValue(3);
+  mocks.read.mockResolvedValue({ id: 'anchor', sequenceNum: 2 });
+  mocks.posts.mockImplementation(async ({ mode }) => {
+    const seq = mode === 'older' ? 1 : mode === 'newer' ? 3 : 2;
+    return [{ id: mode, sequenceNum: seq, receivedAt: seq }];
+  });
+  await act(async () => {
+    renderer = create(tree());
+  });
+  await advance(1);
+  await act(async () => {
+    result.loadOlder();
+    result.loadNewer();
+  });
+  await advance(1);
+  await advance(1);
+  expect(result.posts?.map((post) => post.id)).toEqual([
+    'newer',
+    'around',
+    'older',
+  ]);
 });
 
 test('reports one exhausted missing-anchor load, then can load newest successfully', async () => {

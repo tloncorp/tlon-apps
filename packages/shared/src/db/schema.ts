@@ -1527,8 +1527,8 @@ export const postsRelations = relations(posts, ({ one, many }) => ({
     relationName: 'parent',
   }),
   threadUnread: one(threadUnreads, {
-    fields: [posts.id],
-    references: [threadUnreads.threadId],
+    fields: [posts.channelId, posts.id],
+    references: [threadUnreads.channelId, threadUnreads.threadId],
   }),
   replies: many(posts, { relationName: 'parent' }),
   images: many(postImages),

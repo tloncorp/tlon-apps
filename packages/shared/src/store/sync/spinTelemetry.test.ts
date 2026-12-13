@@ -14,6 +14,7 @@ import { setupDatabaseTestSuite } from '../../test/helpers';
 import {
   observeSyncSinceCompletion,
   syncLatestChanges,
+  syncLatestPosts,
   syncSince,
 } from './sync';
 
@@ -111,6 +112,15 @@ test('returns success and the same completion outcome when changes sync succeeds
   } finally {
     unsubscribe();
   }
+});
+
+test('the startup writer leaves heads unsynced after a failed fetch', async () => {
+  const setHeadsSyncedAt = vi.spyOn(db.headsSyncedAt, 'setValue');
+  const { scry } = await import('@tloncorp/api');
+  vi.mocked(scry).mockRejectedValueOnce(new Error('latest posts unavailable'));
+  const write = await syncLatestPosts(undefined, undefined, true);
+  await write();
+  expect(setHeadsSyncedAt).not.toHaveBeenCalled();
 });
 
 test('a failed initial latest-post fetch makes an otherwise successful changes sync fail', async () => {

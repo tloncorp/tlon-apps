@@ -80,6 +80,37 @@ describe('selectBotSlashCommandManifest', () => {
 });
 
 describe('resolveGroupChannelBotShipId', () => {
+  test('shares a roster scan across messages but rechecks another user or a changed roster', () => {
+    let reads = 0;
+    const groupMembers = [
+      {
+        contactId: MOON,
+        get status(): 'joined' {
+          reads++;
+          return 'joined';
+        },
+      },
+    ];
+    const args = { channel: chatChannel(), groupMembers, currentUserId: USER };
+    expect(resolveGroupChannelBotShipId(args)).toBe(MOON);
+    expect(
+      resolveGroupChannelBotShipId({ ...args, channel: chatChannel() })
+    ).toBe(MOON);
+    expect(reads).toBe(1);
+    expect(
+      resolveGroupChannelBotShipId({ ...args, channel: dmChannel(MOON) })
+    ).toBeNull();
+    expect(
+      resolveGroupChannelBotShipId({ ...args, currentUserId: '~nec' })
+    ).toBeNull();
+    expect(
+      resolveGroupChannelBotShipId({
+        ...args,
+        groupMembers: [...groupMembers, member(OTHER_MOON)],
+      })
+    ).toBeNull();
+  });
+
   test('finds the moon member, sigged/unsigged and mixed-case input', () => {
     const args = { channel: chatChannel(), currentUserId: USER };
     expect(

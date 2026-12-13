@@ -208,8 +208,8 @@ async function _sendPost({
 }) {
   const authorId = api.getCurrentUserId();
 
-  const channel = await db.getChannel({ id: channelId });
-  if (!channel) {
+  const destination = await db.getPostActionChannel(channelId);
+  if (!destination) {
     logger.trackError('Failed to forward post, unable to find channel');
     if (rejectOnDefinitiveFailure) {
       throw new Error(`Unable to send post: channel ${channelId} is missing`);
@@ -217,6 +217,7 @@ async function _sendPost({
     return;
   }
 
+  const { group, ...channel } = destination;
   let cachePost: db.Post;
 
   if (existingPost) {
@@ -242,10 +243,14 @@ async function _sendPost({
       // it on the backend
       if (channel.type === 'groupDm') {
         logger.crumb('is pending multi DM, need to create first');
+        const pending = await db.getChannel({
+          id: channel.id,
+          includeMembers: true,
+        });
         await api.createGroupDm({
           id: channel.id,
           members:
-            channel.members
+            pending?.members
               ?.map((m) => m.contactId)
               .filter((m) => m !== authorId) ?? [],
         });
@@ -276,10 +281,6 @@ async function _sendPost({
       parentId: optimisticPostData.replyToPostId ?? undefined,
     });
 
-    let group: null | db.Group = null;
-    if (channel.groupId) {
-      group = await db.getGroup({ id: channel.groupId });
-    }
     logger.trackEvent(
       optimisticPostData.replyToPostId != null
         ? AnalyticsEvent.ActionSendReply
@@ -617,7 +618,7 @@ export async function forwardGroup({
     logger.log('forwardGroup', { groupId, channelId });
     logger.trackEvent(AnalyticsEvent.ActionForwardGroup);
 
-    const group = await db.getGroup({ id: groupId });
+    const [group] = await db.getGroupPreviews([groupId]);
     if (!group) {
       throw new Error('Unable to find group to forward');
     }
@@ -1082,15 +1083,11 @@ export async function addPostReaction(
     });
   });
 
-  const channel = await db.getChannel({ id: post.channelId });
-  let group = null;
-  if (channel && channel.groupId) {
-    group = await db.getGroup({ id: channel.groupId });
-  }
+  const channel = await db.getPostActionChannel(post.channelId);
 
   logger.trackEvent(
     AnalyticsEvent.ActionReact,
-    logic.getModelAnalytics({ post, channel, group })
+    logic.getModelAnalytics({ post, channel, group: channel?.group })
   );
 
   // optimistic update
