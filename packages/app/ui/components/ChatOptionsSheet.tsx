@@ -32,6 +32,7 @@ import {
   desktopFlyoutPopoverProps,
 } from './ActionSheet';
 import { ListItem } from './ListItem';
+import { OverflowTriggerButton } from './OverflowMenuButton';
 import { ExpoUIActionContent, ExpoUIPaneStack } from './ExpoUISheet';
 
 function getNotificationTitle(
@@ -57,7 +58,6 @@ type ChatOptionsSheetProps = {
     type: 'group' | 'channel';
     id: string;
   } | null;
-  trigger?: React.ReactNode;
   onNativeDismissed?: () => void;
 };
 
@@ -65,13 +65,14 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
   chat,
   open: propOpen,
   onOpenChange: propOnOpenChange,
-  trigger,
   onNativeDismissed,
 }: ChatOptionsSheetProps) {
   const { open: contextOpen, setChat, group } = useChatOptions();
   // Use props for explicit control (popovers). The provider owns native sheets.
   const isOpen = propOpen ?? false;
   const preserveChatOnDismiss = useIsNativeSheet();
+  const isWindowNarrow = useIsWindowNarrow();
+  const isDesktopFlyout = isWeb && !isWindowNarrow;
 
   // Handle open state changes
   const handleOpenChange = useCallback(
@@ -79,78 +80,106 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
       if (open && chat) {
         // Set chat state for both popovers and sheets
         contextOpen(chat.id, chat.type);
-      } else if (!open) {
-        // Keep the selected chat stable while the native sheet dismisses.
-        // Clearing it here tears down the context behind the closing sheet.
-        if (clearChat && !preserveChatOnDismiss) {
-          setTimeout(() => {
-            setChat(null);
-          }, 100);
-        }
+      } else if (
+        !open &&
+        clearChat &&
+        !isDesktopFlyout &&
+        !preserveChatOnDismiss
+      ) {
+        // Desktop rows clear the chat on close. A delayed clear there can
+        // dismiss the next menu. Native sheets wait for dismissal completion.
+        setTimeout(() => setChat(null), 100);
       }
 
       propOnOpenChange?.(open);
     },
-    [chat, contextOpen, setChat, propOnOpenChange, preserveChatOnDismiss]
+    [
+      chat,
+      contextOpen,
+      isDesktopFlyout,
+      setChat,
+      propOnOpenChange,
+      preserveChatOnDismiss,
+    ]
   );
 
   // The provider owns native host lifetime through dismissal completion.
-  if (!chat || (!isOpen && !trigger && !preserveChatOnDismiss)) {
+  if (!chat || (!isOpen && !preserveChatOnDismiss && !isDesktopFlyout)) {
     return null;
   }
 
-  if (chat.type === 'group') {
-    return (
-      <GroupOptionsSheetLoader
-        groupId={chat.id}
-        open={isOpen}
-        onOpenChange={handleOpenChange}
-        onNativeDismissed={onNativeDismissed}
-        trigger={trigger}
-      />
-    );
-  } else if (group?.id && group?.channels?.length === 1) {
-    return (
-      <GroupOptionsSheetLoader
-        groupId={group.id}
-        open={isOpen}
-        onOpenChange={handleOpenChange}
-        onNativeDismissed={onNativeDismissed}
-        trigger={trigger}
-      />
-    );
-  }
+  const groupId =
+    chat.type === 'group'
+      ? chat.id
+      : group?.channels?.length === 1
+        ? group.id
+        : undefined;
+  const props = {
+    open: isOpen,
+    onOpenChange: handleOpenChange,
+    onNativeDismissed,
+    isDesktopFlyout,
+  };
+  const content = groupId ? (
+    <GroupOptionsSheetLoader {...props} groupId={groupId} />
+  ) : (
+    <ChannelOptionsSheetLoader {...props} channelId={chat.id} />
+  );
+
+  if (!isDesktopFlyout) return content;
+
+  // A pointer crossing the list only needs the button. Mounting the
+  // popover on hover also runs its positioning work on a normal row click.
+  const trigger = (
+    <OverflowTriggerButton
+      paddingRight="$s"
+      marginHorizontal="$-m"
+      role="button"
+      aria-expanded={isOpen}
+      testID={
+        groupId ? 'GroupOptionsSheetTrigger' : 'ChannelOptionsSheetTrigger'
+      }
+      onPress={(event) => {
+        event.stopPropagation();
+        if (!isOpen) handleOpenChange(true);
+      }}
+    />
+  );
+  if (!isOpen) return trigger;
 
   return (
-    <ChannelOptionsSheetLoader
-      channelId={chat.id}
+    <Popover
       open={isOpen}
-      onOpenChange={handleOpenChange}
-      onNativeDismissed={onNativeDismissed}
-      trigger={trigger}
-    />
+      onOpenChange={(open) => handleOpenChange(open, false)}
+      {...desktopFlyoutPopoverProps}
+    >
+      <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+      <Popover.Content {...desktopFlyoutContentProps}>
+        {content}
+      </Popover.Content>
+    </Popover>
   );
 }, isEqual);
 
-export function GroupOptionsSheetLoader({
+type SheetLoaderProps = {
+  open: boolean;
+  onOpenChange: (open: boolean, clearChat?: boolean) => void;
+  onNativeDismissed?: () => void;
+  isDesktopFlyout: boolean;
+};
+
+function GroupOptionsSheetLoader({
   groupId,
   open,
   onOpenChange,
   onNativeDismissed,
-  trigger,
-}: {
-  groupId: string;
-  open: boolean;
-  onOpenChange: (open: boolean, clearChat?: boolean) => void;
-  onNativeDismissed?: () => void;
-  trigger?: React.ReactNode;
-}) {
+  isDesktopFlyout,
+}: SheetLoaderProps & { groupId: string }) {
   const [pane, setPane] = useState<
     'initial' | 'notifications' | 'sort' | 'edit'
   >('initial');
   const chatOptions = useChatOptions();
   const { group } = chatOptions;
-  const isWindowNarrow = useIsWindowNarrow();
   const isNativeSheet = useIsNativeSheet();
 
   const handlePressNotifications = useCallback(() => {
@@ -179,59 +208,40 @@ export function GroupOptionsSheetLoader({
   const title = utils.useGroupTitle(group) ?? 'Loading...';
   const currentUserId = useCurrentUserId();
   const currentUserIsAdmin = utils.useIsAdmin(groupId, currentUserId);
-  const { data: groupUnread, isFetched: groupUnreadIsFetched } =
-    store.useGroupUnread({ groupId });
-  const { data: groupData } = store.useGroup({ id: groupId });
-  if ((!group && !groupData) || !groupUnreadIsFetched) {
-    return null;
-  }
+  if (group?.id !== groupId) return null;
 
-  if (isWeb && !isWindowNarrow) {
-    return (
-      <Popover
-        open={open}
-        onOpenChange={(open) => onOpenChange(open, false)}
-        {...desktopFlyoutPopoverProps}
-      >
-        <Popover.Trigger
-          asChild
-          data-testid="GroupOptionsSheetTrigger"
-          role="button"
-        >
-          {trigger}
-        </Popover.Trigger>
-        <Popover.Content {...desktopFlyoutContentProps}>
-          {pane === 'notifications' ? (
-            <NotificationsSheetContent
-              chatTitle={title}
-              onPressBack={resetPane}
-            />
-          ) : pane === 'edit' ? (
-            <EditGroupSheetContent
-              chatTitle={title}
-              onPressBack={resetPane}
-              onOpenChange={onOpenChange}
-            />
-          ) : pane === 'sort' ? (
-            <SortChannelsSheetContent
-              chatTitle={title}
-              onPressBack={resetPane}
-            />
-          ) : (
-            <GroupOptionsSheetContent
-              groupUnread={groupUnread ?? null}
-              currentUserIsAdmin={currentUserIsAdmin}
-              onPressNotifications={handlePressNotifications}
-              onPressSort={handlePressSort}
-              chatTitle={title}
-              group={group || groupData!}
-              onOpenChange={onOpenChange}
-            />
-          )}
-        </Popover.Content>
-      </Popover>
+  const initial = (
+    <GroupOptionsSheetContent
+      currentUserIsAdmin={currentUserIsAdmin}
+      onPressNotifications={handlePressNotifications}
+      onPressSort={handlePressSort}
+      chatTitle={title}
+      group={group}
+      onOpenChange={onOpenChange}
+    />
+  );
+  const notifications = (
+    <NotificationsSheetContent chatTitle={title} onPressBack={resetPane} />
+  );
+  const sort = (
+    <SortChannelsSheetContent chatTitle={title} onPressBack={resetPane} />
+  );
+  const content =
+    pane === 'notifications' ? (
+      notifications
+    ) : pane === 'edit' ? (
+      <EditGroupSheetContent
+        chatTitle={title}
+        onPressBack={resetPane}
+        onOpenChange={onOpenChange}
+      />
+    ) : pane === 'sort' ? (
+      sort
+    ) : (
+      initial
     );
-  }
+
+  if (isDesktopFlyout) return content;
 
   return (
     <ActionSheet
@@ -242,58 +252,16 @@ export function GroupOptionsSheetLoader({
       onNativeDismissed={handleNativeDismissed}
     >
       <ChatOptionsContext.Provider value={chatOptions}>
-        {isNativeSheet &&
-        (pane === 'initial' || pane === 'notifications' || pane === 'sort') ? (
+        {isNativeSheet && pane !== 'edit' ? (
           <ExpoUIPaneStack
             selected={pane}
             onSelectionChange={(selected) => setPane(selected)}
-            initial={
-              <GroupOptionsSheetContent
-                groupUnread={groupUnread ?? null}
-                currentUserIsAdmin={currentUserIsAdmin}
-                onPressNotifications={handlePressNotifications}
-                onPressSort={handlePressSort}
-                chatTitle={title}
-                group={group || groupData!}
-                onOpenChange={onOpenChange}
-              />
-            }
-            notifications={
-              <NotificationsSheetContent
-                chatTitle={title}
-                onPressBack={resetPane}
-              />
-            }
-            sort={
-              <SortChannelsSheetContent
-                chatTitle={title}
-                onPressBack={resetPane}
-              />
-            }
+            initial={initial}
+            notifications={notifications}
+            sort={sort}
           />
-        ) : pane === 'notifications' ? (
-          <NotificationsSheetContent
-            chatTitle={title}
-            onPressBack={resetPane}
-          />
-        ) : pane === 'edit' ? (
-          <EditGroupSheetContent
-            chatTitle={title}
-            onPressBack={resetPane}
-            onOpenChange={onOpenChange}
-          />
-        ) : pane === 'sort' ? (
-          <SortChannelsSheetContent chatTitle={title} onPressBack={resetPane} />
         ) : (
-          <GroupOptionsSheetContent
-            groupUnread={groupUnread ?? null}
-            currentUserIsAdmin={currentUserIsAdmin}
-            onPressNotifications={handlePressNotifications}
-            onPressSort={handlePressSort}
-            chatTitle={title}
-            group={group || groupData!}
-            onOpenChange={onOpenChange}
-          />
+          content
         )}
       </ChatOptionsContext.Provider>
     </ActionSheet>
@@ -303,14 +271,12 @@ export function GroupOptionsSheetLoader({
 export function GroupOptionsSheetContent({
   chatTitle,
   group,
-  groupUnread,
   currentUserIsAdmin,
   onPressNotifications,
   onPressSort,
   onOpenChange,
 }: {
   group: db.Group;
-  groupUnread: db.GroupUnread | null;
   chatTitle: string;
   currentUserIsAdmin: boolean;
   onPressNotifications: () => void;
@@ -319,7 +285,7 @@ export function GroupOptionsSheetContent({
 }) {
   const { markGroupRead, onPressChatDetails, togglePinned, onPressInvite } =
     useChatOptions();
-  const canMarkRead = !(group.unread?.count === 0 || groupUnread?.count === 0);
+  const canMarkRead = group.unread?.count !== 0;
   const canSortChannels = (group.channels?.length ?? 0) > 1;
   const canInvite = currentUserIsAdmin || group.privacy === 'public';
   const isPinned = group?.pin;
@@ -563,33 +529,15 @@ const ChannelOptionsSheetLoader = memo(
     open,
     onOpenChange,
     onNativeDismissed,
-    trigger,
-  }: {
-    channelId: string;
-    open: boolean;
-    onOpenChange: (open: boolean, clearChat?: boolean) => void;
-    onNativeDismissed?: () => void;
-    trigger?: React.ReactNode;
-  }) => {
+    isDesktopFlyout,
+  }: SheetLoaderProps & { channelId: string }) => {
     const [pane, setPane] = useState<ChannelPanes>('initial');
     const chatOptions = useChatOptions();
-    const isWindowNarrow = useIsWindowNarrow();
     const isNativeSheet = useIsNativeSheet();
-    const channelQuery = store.useChannel({
-      id: channelId,
-    });
-    const groupId = useMemo(
-      () => channelQuery.data?.groupId ?? undefined,
-      [channelQuery.data?.groupId]
-    );
-
-    const { data: group } = store.useGroup({
-      id: groupId,
-    });
+    const { channel, group } = chatOptions;
     const groupTitle = utils.useGroupTitle(group) ?? 'workspace';
-    const channelTitle =
-      utils.useChannelTitle(channelQuery.data ?? null) ?? 'channel';
-    const isSingleChannelGroup = group?.channels.length === 1;
+    const channelTitle = utils.useChannelTitle(channel ?? null) ?? 'channel';
+    const isSingleChannelGroup = group?.channels?.length === 1;
     const chatTitle = isSingleChannelGroup ? groupTitle : channelTitle;
     const handlePressNotifications = useCallback(() => {
       setPane('notifications');
@@ -610,45 +558,25 @@ const ChannelOptionsSheetLoader = memo(
       }
     }, [open, resetPane, isNativeSheet]);
 
-    if (!channelQuery.data) {
-      return null;
-    }
+    if (channel?.id !== channelId) return null;
 
-    // Define channel variable before it's used in conditionals
-    const channel = channelQuery.data!;
+    const initial = (
+      <ChannelOptionsSheetContent
+        chatTitle={chatTitle}
+        channel={channel}
+        onPressNotifications={handlePressNotifications}
+        onOpenChange={onOpenChange}
+      />
+    );
+    const notifications = (
+      <NotificationsSheetContent
+        chatTitle={chatTitle}
+        onPressBack={resetPane}
+      />
+    );
+    const content = pane === 'notifications' ? notifications : initial;
 
-    if (isWeb && !isWindowNarrow) {
-      return (
-        <Popover
-          open={open}
-          onOpenChange={(open) => onOpenChange(open, false)}
-          {...desktopFlyoutPopoverProps}
-        >
-          <Popover.Trigger
-            asChild
-            data-testid="ChannelOptionsSheetTrigger"
-            role="button"
-          >
-            {trigger}
-          </Popover.Trigger>
-          <Popover.Content {...desktopFlyoutContentProps}>
-            {pane === 'notifications' ? (
-              <NotificationsSheetContent
-                chatTitle={chatTitle}
-                onPressBack={resetPane}
-              />
-            ) : (
-              <ChannelOptionsSheetContent
-                chatTitle={chatTitle}
-                channel={channel}
-                onPressNotifications={handlePressNotifications}
-                onOpenChange={onOpenChange}
-              />
-            )}
-          </Popover.Content>
-        </Popover>
-      );
-    }
+    if (isDesktopFlyout) return content;
 
     return (
       <ActionSheet
@@ -667,33 +595,11 @@ const ChannelOptionsSheetLoader = memo(
                   setPane(selected);
                 }
               }}
-              initial={
-                <ChannelOptionsSheetContent
-                  chatTitle={chatTitle}
-                  channel={channel}
-                  onPressNotifications={handlePressNotifications}
-                  onOpenChange={onOpenChange}
-                />
-              }
-              notifications={
-                <NotificationsSheetContent
-                  chatTitle={chatTitle}
-                  onPressBack={resetPane}
-                />
-              }
-            />
-          ) : pane === 'notifications' ? (
-            <NotificationsSheetContent
-              chatTitle={chatTitle}
-              onPressBack={resetPane}
+              initial={initial}
+              notifications={notifications}
             />
           ) : (
-            <ChannelOptionsSheetContent
-              chatTitle={chatTitle}
-              channel={channel}
-              onPressNotifications={handlePressNotifications}
-              onOpenChange={onOpenChange}
-            />
+            content
           )}
         </ChatOptionsContext.Provider>
       </ActionSheet>

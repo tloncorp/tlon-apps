@@ -68,9 +68,9 @@ import { useConversationComposerHeight } from '../../contexts/scroll';
 import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { getVideoPreviewData } from '../../utils/videoPreviewData';
 import { MentionController } from '../MentionPopup';
-import { DEFAULT_MESSAGE_INPUT_HEIGHT } from '../MessageInput';
 import { AttachmentPreviewList } from '../MessageInput/AttachmentPreviewList';
 import {
+  DEFAULT_MESSAGE_INPUT_HEIGHT,
   MessageInputContainer,
   MessageInputProps,
 } from '../MessageInput/MessageInputBase';

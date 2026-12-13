@@ -863,6 +863,7 @@ export function Channel({
   });
 
   const {
+    ownedBotShips,
     contextLensAvailable,
     contextLensOpen,
     contextLensActive,
@@ -876,7 +877,10 @@ export function Channel({
 
   const backgroundColor = getVariableValue(useTheme().background);
 
-  const channelProviderValue = useMemo(() => ({ channel }), [channel]);
+  const channelProviderValue = useMemo(
+    () => ({ channel, ownedBotShips }),
+    [channel, ownedBotShips]
+  );
 
   const includeJoinRequestNotice = useMemo(() => {
     // we want to avoid duplicating the notice on both the channels list and inline here

@@ -1,11 +1,12 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { useHandleGoBack } from '../../hooks/useChatSettingsNavigation';
 import { useGroupContext } from '../../hooks/useGroupContext';
 import { GroupSettingsStackParamList } from '../../navigation/types';
 import { useRootNavigation } from '../../navigation/utils';
 import { ManageChannelsScreenView } from '../../ui';
+import { groupChannelsBySection } from '../../ui/utils/groupUtils';
 
 type Props = NativeStackScreenProps<
   GroupSettingsStackParamList,
@@ -18,12 +19,27 @@ export function ManageChannelsScreen(props: Props) {
 
   const {
     group,
-    groupNavSectionsWithChannels,
+    groupChannels,
+    groupNavSections,
     createNavSection,
     deleteNavSection,
     updateNavSection,
     updateGroupNavigation,
   } = useGroupContext({ groupId });
+
+  const groupNavSectionsWithChannels = useMemo(
+    () =>
+      groupChannelsBySection(groupChannels, groupNavSections).sections.map(
+        ({ section, entries }) => ({
+          ...section,
+          channels: entries.map(({ channel, index }) => ({
+            ...channel,
+            index,
+          })),
+        })
+      ),
+    [groupChannels, groupNavSections]
+  );
 
   const handleGoBack = useHandleGoBack(navigation, {
     groupId,

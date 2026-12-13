@@ -197,6 +197,10 @@ function pathFromNavigationIntent(
   return withoutPrefix == null ? null : `/apps/groups${withoutPrefix}`;
 }
 
+// React Navigation caches the compiled path matchers by config identity.
+const mobilePaths = getMobileLinkingConfig('').config;
+const desktopPaths = getDesktopLinkingConfig('').config;
+
 export function getStateFromNavigationIntent(
   intent: NavigationIntent,
   navigatorType: 'mobile' | 'desktop'
@@ -208,8 +212,8 @@ export function getStateFromNavigationIntent(
 
   return (
     navigatorType === 'mobile'
-      ? (getStateFromPath(url, getMobileLinkingConfig('').config) ?? null)
-      : (getStateFromPath(url, getDesktopLinkingConfig('').config) ?? null)
+      ? (getStateFromPath(url, mobilePaths) ?? null)
+      : (getStateFromPath(url, desktopPaths) ?? null)
   ) as PartialState<NavigationState<CombinedParamList>> | null;
 }
 

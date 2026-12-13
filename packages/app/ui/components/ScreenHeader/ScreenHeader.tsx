@@ -1,6 +1,6 @@
 import { NavigationContext } from '@react-navigation/native';
 import { useDebouncedValue } from '@tloncorp/shared';
-import { Icon, Text, View } from '@tloncorp/ui';
+import { Icon, RawText, Text, View } from '@tloncorp/ui';
 import {
   Children,
   ReactNode,
@@ -229,6 +229,7 @@ export const ScreenHeaderComponent = ({
       ? activeLoadingText
       : title;
 
+  const horizontalWebTitle = Platform.OS === 'web' && useHorizontalTitleLayout;
   const horizontalTitleStack: ViewStyle = {
     flexDirection: 'row-reverse',
     justifyContent: 'flex-end',
@@ -270,7 +271,8 @@ export const ScreenHeaderComponent = ({
       justifyContent="center"
       gap="$s"
       height={nativeTitleHeight ?? '$4xl'}
-      maxWidth={titleMaxWidth}
+      // The horizontal row has already reserved space for the subtitle.
+      maxWidth={horizontalWebTitle ? '100%' : titleMaxWidth}
       minWidth={0}
       flexShrink={1}
     >
@@ -387,11 +389,14 @@ export const ScreenHeaderComponent = ({
         {showSubtitle && useHorizontalTitleLayout && (
           <Animated.View
             pointerEvents={isLoadingActive ? 'none' : 'auto'}
-            style={animatedSubtitleStyle}
+            style={[
+              animatedSubtitleStyle,
+              horizontalWebTitle && { maxWidth: '50%' },
+            ]}
           >
             <View
               height={'$4xl'}
-              alignItems="center"
+              alignItems={horizontalWebTitle ? 'stretch' : 'center'}
               justifyContent="center"
               paddingHorizontal={'$l'}
               position="relative"
@@ -513,6 +518,21 @@ function HeaderAnimatedCluster({
   );
 }
 
+function renderTitleText(title: string) {
+  // Untitled workspaces can list thousands of names. WebKit can stall
+  // and paint only an ellipsis when applying letter spacing to the entire
+  // list. Keep the visible prefix styled and the rest selectable inline.
+  if (Platform.OS !== 'web') return title;
+  const separator = title.indexOf(', ', 1024);
+  if (separator === -1) return title;
+  return (
+    <>
+      {title.slice(0, separator + 1)}
+      <RawText letterSpacing={0}>{title.slice(separator + 1)}</RawText>
+    </>
+  );
+}
+
 function HeaderAnimatedTitle({
   title,
   animateTitleChanges,
@@ -615,7 +635,7 @@ function HeaderAnimatedTitle({
       maxWidth="100%"
       testID="ScreenHeaderTitle"
     >
-      {title}
+      {renderTitleText(title)}
     </Text>
   );
 

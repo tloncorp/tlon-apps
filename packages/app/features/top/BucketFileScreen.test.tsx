@@ -8,7 +8,7 @@ import { BucketFileScreen } from './BucketFileScreen';
 const file = vi.hoisted(() =>
   vi.fn((_props: { onSelectEntry: (entryId: number) => void }) => null)
 );
-vi.mock('../../features/buckets/BucketsLiveFile', () => ({
+vi.mock('../../features/buckets/BucketViews', () => ({
   BucketsLiveFile: file,
 }));
 vi.mock('../../ui/components/BucketsChannel/BucketsPostCollection', () => ({

@@ -12,11 +12,13 @@ import { isWeb } from 'tamagui';
 
 import { useCurrentUserId } from '../../../contexts/appDataContext';
 import { useAttachmentContext } from '../../../contexts/attachment';
-import { useChannelContext } from '../../../contexts/channel';
-import { triggerHaptic, useIsAdmin } from '../../../utils';
+import {
+  useChannelBotShips,
+  useChannelContext,
+} from '../../../contexts/channel';
+import { triggerHaptic, useCanWrite, useIsAdmin } from '../../../utils';
 import ActionList from '../../ActionList';
 import { getOwnContextLensStamp } from '../../Channel/ContextLens/lensPost';
-import { useContextLensAvailable } from '../../Channel/ContextLens/useContextLensStore';
 import { useForwardPostSheet } from '../../ForwardPostSheet';
 import {
   DraftInputContext,
@@ -47,6 +49,19 @@ type DraftTextTarget = Pick<
 >;
 
 type RunAfterDismiss = (action: () => void) => void;
+
+// Web rows read permissions when the menu opens. The native iOS menu needs these
+// permissions as soon as it registers the long-press actions.
+export function useMessagePermissions(channel: db.Channel | null | undefined) {
+  const currentUserId = useCurrentUserId();
+  const canWrite = useCanWrite(channel, currentUserId);
+  const postActionIds = useMemo(
+    () =>
+      channel ? ChannelAction.channelActionIdsFor({ channel, canWrite }) : [],
+    [channel, canWrite]
+  );
+  return { canWrite, postActionIds };
+}
 
 export default function MessageActions({
   dismiss,
@@ -161,12 +176,9 @@ export function useMessageActionModel({
   const currentUserIsAdmin = useIsAdmin(post.groupId ?? '', currentUserId);
   const { open: forwardPost } = useForwardPostSheet();
   const pinnedPostId = logic.getPinnedPostId(channel);
-  const contextLensAvailable = useContextLensAvailable();
-  const { data: ownedBotShips } = store.useContextLensBotShips();
+  const ownedBotShips = useChannelBotShips();
   const showViewBotRun = Boolean(
-    contextLensAvailable &&
-    onViewBotRun &&
-    getOwnContextLensStamp(post, ownedBotShips ?? [])
+    onViewBotRun && getOwnContextLensStamp(post, ownedBotShips ?? [])
   );
 
   const contentKey = messageContentKey(post);

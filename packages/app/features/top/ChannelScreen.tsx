@@ -6,7 +6,9 @@ import { Story } from '@tloncorp/api/urbit';
 import {
   configurationFromChannel,
   createDevLogger,
+  isChatChannel,
   useChannelContext,
+  useMutableCallback,
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
@@ -19,6 +21,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { Platform } from 'react-native';
 
 import { useChannelNavigation } from '../../hooks/useChannelNavigation';
 import { useChatSettingsNavigation } from '../../hooks/useChatSettingsNavigation';
@@ -109,22 +112,34 @@ export default function ChannelScreen(props: Props) {
   const { agentOnboarding, agentShipId } = useAgentOnboardingChannel({
     channelId,
     currentChannelId,
+    latestChannelSequenceNum: channel?.lastPostSequenceNum,
     groupId,
     routeGroupId,
   });
   const currentUserId = api.getCurrentUserId();
 
-  const channelIsPending = !channel || channel.isPendingChannel;
+  // Route params can change a render before the channel query switches.
+  const channelReady = channel?.id === channelId && !channel.isPendingChannel;
+  // A preview or unread update changes the models without starting a new visit.
+  const markVisit = useMutableCallback(() => {
+    if (channel) {
+      store.markChannelVisited({
+        channel,
+        group,
+        recordLastViewed: Platform.OS !== 'web',
+      });
+    }
+  });
+  const visitReady = channelReady && !groupIsLoading;
   useFocusEffect(
     useCallback(() => {
-      // Mark the channel as visited when we unfocus/leave this screen
-      if (!channelIsPending) {
-        store.markChannelVisited(channelId);
+      if (visitReady) {
+        markVisit();
       }
 
       // Mark wayfinding channels as visited if needed
       store.markPotentialWayfindingChannelVisit(channelId);
-    }, [channelId, channelIsPending])
+    }, [channelId, visitReady, markVisit])
   );
 
   const groupIsNew = group?.isNew;
@@ -161,19 +176,24 @@ export default function ChannelScreen(props: Props) {
   // them read, so each piece of unread work below is inapplicable rather
   // than merely unnecessary. Asked once, since it was three spellings of
   // the same question and one of them was missed on the first pass.
-  const channelTracksUnreads = channel?.type !== 'buckets';
+  const channelType = channel?.type;
+  const channelGroupId = channel?.groupId;
+  const channelTracksUnreads = channelType !== 'buckets';
 
   useEffect(() => {
-    if (channelIsPending || !channelTracksUnreads) {
+    if (!channelReady || !channelType || !channelTracksUnreads) {
       return;
     }
 
     const abortController = new AbortController();
     void store
-      .syncChannelThreadUnreads(channelId, {
-        priority: store.SyncPriority.High,
-        abortSignal: abortController.signal,
-      })
+      .syncChannelThreadUnreads(
+        { id: channelId, type: channelType, groupId: channelGroupId },
+        {
+          priority: store.SyncPriority.High,
+          abortSignal: abortController.signal,
+        }
+      )
       .catch((error) => {
         if (!abortController.signal.aborted) {
           logger.error('Failed to sync channel thread unreads', error);
@@ -183,8 +203,10 @@ export default function ChannelScreen(props: Props) {
     return () => abortController.abort();
   }, [
     channelTracksUnreads,
-    channelIsPending,
+    channelReady,
     channelId,
+    channelType,
+    channelGroupId,
     notesActivityCapabilitiesEpoch,
   ]);
 
@@ -358,6 +380,12 @@ export default function ChannelScreen(props: Props) {
       : {
           mode: 'newest',
           firstPageCount: 50,
+          // Wide chats often reach the scroll boundary with 30 short posts.
+          prefetchFirstPage:
+            Platform.OS === 'web' &&
+            !isWindowNarrow &&
+            !!channel &&
+            isChatChannel(channel),
         }),
   });
 

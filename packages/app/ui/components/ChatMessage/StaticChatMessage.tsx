@@ -6,6 +6,7 @@ import {
   type PostBlobDataEntryAgentProvision,
 } from '@tloncorp/api';
 import { isDmChannelId } from '@tloncorp/api/client';
+import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import { A2UI, convertContent, getRandomId } from '@tloncorp/shared/logic';
 import {
@@ -103,28 +104,9 @@ function provisionMatchesPlan(
   );
 }
 
-/**
- * Renders a chat message with minimal interactivity (no pressable, no overflow
- * menu). For a fully interactive chat message view, see
- * [`ChatMessage`](packages/app/ui/components/ChatMessage/ChatMessage.tsx).
- */
-export function StaticChatMessage({
-  a2uiActionCompletion,
-  displayDebugMode = false,
-  hideProfilePreview,
-  hideSentAtTimestamp,
-  isHighlighted,
-  onLongPress,
-  onPressImage,
-  onPressReplies,
-  onPressRetry,
-  post,
-  searchQuery,
-  setViewReactionsPost,
-  showAuthor,
-  showReplies,
-  feedbackRow,
-}: {
+const logger = createDevLogger('chatMessage', false);
+
+type StaticChatMessageProps = {
   authorRowProps?: Partial<ComponentProps<typeof AuthorRow>>;
   a2uiActionCompletion?: A2UIActionCompletion;
   displayDebugMode?: boolean;
@@ -142,20 +124,47 @@ export function StaticChatMessage({
   showAuthor?: boolean;
   showReplies?: boolean;
   feedbackRow?: (opts: { inline: boolean }) => ReactNode;
-}) {
-  const isNotice = post.type === 'notice';
+};
+
+/**
+ * Renders a chat message with minimal interactivity (no pressable, no overflow
+ * menu). For a fully interactive chat message view, see
+ * [`ChatMessage`](packages/app/ui/components/ChatMessage/ChatMessage.tsx).
+ */
+export function StaticChatMessage(props: StaticChatMessageProps) {
+  const { post } = props;
+  const postContent = usePostContent(post);
+  // Even a plain message carries client metadata in its blob. Only mount
+  // action observers for interactive blocks, including browser session links.
+  if (
+    post.editStatus === 'failed' ||
+    postContent.some(
+      (block) =>
+        block.type === 'a2ui' ||
+        block.type === 'browser-card' ||
+        block.type === 'link'
+    )
+  ) {
+    return <InteractiveChatMessage message={props} postContent={postContent} />;
+  }
+  return (
+    <ChatMessageLayout {...props} contentProps={{ content: postContent }} />
+  );
+}
+
+function useMessageAgent({
+  channelId,
+  groupId,
+}: Pick<db.Post, 'channelId' | 'groupId'>) {
   const draftInputContext = useDraftInputContext();
-  const navigateToA2UITarget = useA2UINavigation();
   const currentUserId = useCurrentUserId();
-  const showToast = useToast();
-  const creditRequests = db.creditIncreaseRequested.useStorageItem();
-  const { data: group } = useGroup({ id: post.groupId ?? '' });
+  const { data: group } = useGroup({ id: groupId ?? '' });
   const groupAgents = db.agentGroupAgents.useValue();
   // A newly delivered post can arrive one render before its denormalized
   // `groupId`. The surrounding channel is authoritative for that relationship.
   const resolvedPostGroupId =
-    post.groupId ??
-    (draftInputContext?.channel.id === post.channelId
+    groupId ??
+    (draftInputContext?.channel.id === channelId
       ? draftInputContext.channel.groupId
       : undefined);
   const currentGroup = group ?? draftInputContext?.group;
@@ -163,7 +172,7 @@ export function StaticChatMessage({
     () =>
       resolveGroupChannelBotShipId({
         channel:
-          draftInputContext?.channel.id === post.channelId
+          draftInputContext?.channel.id === channelId
             ? draftInputContext.channel
             : undefined,
         groupMembers: currentGroup?.members,
@@ -173,7 +182,7 @@ export function StaticChatMessage({
       currentGroup?.members,
       currentUserId,
       draftInputContext?.channel,
-      post.channelId,
+      channelId,
     ]
   );
   const knownAgent =
@@ -185,6 +194,27 @@ export function StaticChatMessage({
     currentGroup.id === resolvedPostGroupId &&
     currentGroup.hostUserId === currentUserId
   );
+  return {
+    draftInputContext,
+    currentUserId,
+    group,
+    resolvedPostGroupId,
+    currentUserHostsPostGroup,
+    knownAgent,
+    structuralAgent,
+    groupAgents,
+  };
+}
+
+// A hosted workspace can reveal its bot from the roster even when the
+// conversation only contains plain text. Persist it once for the list.
+export function RememberGroupAgent({ channel }: { channel: db.Channel }) {
+  const {
+    resolvedPostGroupId,
+    currentUserHostsPostGroup,
+    structuralAgent,
+    groupAgents,
+  } = useMessageAgent({ channelId: channel.id, groupId: channel.groupId });
   useEffect(() => {
     if (
       !resolvedPostGroupId ||
@@ -194,17 +224,40 @@ export function StaticChatMessage({
     ) {
       return;
     }
-    void db.agentGroupAgents.setValue((current) =>
-      current[resolvedPostGroupId] === structuralAgent
-        ? current
-        : { ...current, [resolvedPostGroupId]: structuralAgent }
-    );
+    void store
+      .rememberGroupAgent(resolvedPostGroupId, structuralAgent)
+      .catch((error) => {
+        logger.trackError('Failed to remember workspace agent', { error });
+      });
   }, [
     currentUserHostsPostGroup,
     groupAgents,
     resolvedPostGroupId,
     structuralAgent,
   ]);
+  return null;
+}
+
+function InteractiveChatMessage({
+  message,
+  postContent,
+}: {
+  message: StaticChatMessageProps;
+  postContent: ReturnType<typeof usePostContent>;
+}) {
+  const { post, a2uiActionCompletion } = message;
+  const lastEditPostContent = usePostLastEditContent(post);
+  const {
+    draftInputContext,
+    currentUserId,
+    group,
+    resolvedPostGroupId,
+    currentUserHostsPostGroup,
+    knownAgent,
+  } = useMessageAgent(post);
+  const navigateToA2UITarget = useA2UINavigation();
+  const showToast = useToast();
+  const creditRequests = db.creditIncreaseRequested.useStorageItem();
   // Onboarding runs in the bot DM, which belongs to no group. With no
   // surrounding group to bind an agent action to, authorship is the binding:
   // only this user's own bot can drive their onboarding.
@@ -225,38 +278,6 @@ export function StaticChatMessage({
     canUseAgentProviderControls,
     agentShipOverride: AGENT_SHIP_OVERRIDE,
   });
-
-  if (isNotice) {
-    showAuthor = false;
-  }
-
-  const deliveryFailed =
-    post.deliveryStatus === 'failed' ||
-    post.editStatus === 'failed' ||
-    post.deleteStatus === 'failed';
-
-  const handleRepliesPressed = useCallback(() => {
-    onPressReplies?.(post);
-  }, [onPressReplies, post]);
-
-  const handleLongPress = useCallback(() => {
-    onLongPress?.(post);
-  }, [post, onLongPress]);
-
-  const handleImagePressed = useCallback(
-    (uri: string) => {
-      onPressImage?.(post, uri);
-    },
-    [onPressImage, post]
-  );
-
-  const handleRetryPressed = useCallback(async () => {
-    try {
-      await onPressRetry?.(post);
-    } catch (e) {
-      console.error('Failed to retry post', e);
-    }
-  }, [onPressRetry, post]);
 
   const resolveActionGroup = useCallback(
     (expectedGroupId: string) => {
@@ -630,7 +651,6 @@ export function StaticChatMessage({
       knownAgent === post.authorId
     );
 
-  const postContent = usePostContent(post);
   const hasA2UIContent = useMemo(
     () => postContent.some((block) => block.type === 'a2ui'),
     [postContent]
@@ -719,7 +739,6 @@ export function StaticChatMessage({
       }),
     [a2uiSelections.data, post.id, provisionReceipts]
   );
-  const lastEditPostContent = usePostLastEditContent(post);
   const blobContent = useMemo(
     () => convertContent(undefined, post.blob ?? undefined),
     [post.blob]
@@ -765,6 +784,91 @@ export function StaticChatMessage({
   ]);
   const contentIsOnlyA2UI =
     content.length > 0 && content.every((block) => block.type === 'a2ui');
+
+  return (
+    <ChatMessageLayout
+      {...message}
+      contentProps={{
+        content: post.editStatus === 'failed' ? lastEditContent : content,
+        paddingBottom: contentIsOnlyA2UI ? '$l' : undefined,
+        canUseBrowserCards: allowBrowserHandoff,
+        browserCardBot: allowBrowserHandoff ? post.authorId : undefined,
+        onA2UIAction: canRenderA2UI ? handleA2UIAction : undefined,
+        isA2UIActionAvailable: canRenderA2UI
+          ? isA2UIActionAvailable
+          : undefined,
+        canSendA2UIResponse: Boolean(
+          canRenderA2UI &&
+          draftInputContext &&
+          draftInputContext.canStartDraft !== false
+        ),
+        areA2UISelectionsPending:
+          a2uiSelections.isPending || agentProtocolReceipts.isPending,
+        a2uiSourcePostId: post.id,
+        canUseAgentProviderControls,
+        getConsumedA2UISelection: canRenderA2UI
+          ? getConsumedA2UISelection
+          : undefined,
+        isA2UIActionConsumed: canRenderA2UI ? isA2UIActionConsumed : undefined,
+        getConfiguredAgentProviderIds,
+        provisionedAgentTopics,
+        consumedA2UIMessageText: a2uiActionCompletion?.sentMessageText,
+      }}
+    />
+  );
+}
+
+function ChatMessageLayout({
+  displayDebugMode = false,
+  hideProfilePreview,
+  hideSentAtTimestamp,
+  isHighlighted,
+  onLongPress,
+  onPressImage,
+  onPressReplies,
+  onPressRetry,
+  post,
+  searchQuery,
+  setViewReactionsPost,
+  showAuthor,
+  showReplies,
+  feedbackRow,
+  contentProps,
+}: StaticChatMessageProps & {
+  contentProps: ComponentProps<typeof ChatContentRenderer>;
+}) {
+  const isNotice = post.type === 'notice';
+  if (isNotice) {
+    showAuthor = false;
+  }
+
+  const deliveryFailed =
+    post.deliveryStatus === 'failed' ||
+    post.editStatus === 'failed' ||
+    post.deleteStatus === 'failed';
+
+  const handleRepliesPressed = useCallback(() => {
+    onPressReplies?.(post);
+  }, [onPressReplies, post]);
+
+  const handleLongPress = useCallback(() => {
+    onLongPress?.(post);
+  }, [post, onLongPress]);
+
+  const handleImagePressed = useCallback(
+    (uri: string) => {
+      onPressImage?.(post, uri);
+    },
+    [onPressImage, post]
+  );
+
+  const handleRetryPressed = useCallback(async () => {
+    try {
+      await onPressRetry?.(post);
+    } catch (e) {
+      console.error('Failed to retry post', e);
+    }
+  }, [onPressRetry, post]);
 
   const shouldRenderReplies =
     showReplies && post.replyCount && post.replyTime && post.replyContactIds;
@@ -844,37 +948,11 @@ export function StaticChatMessage({
           </Text>
         ) : (
           <ChatContentRenderer
-            content={post.editStatus === 'failed' ? lastEditContent : content}
-            paddingBottom={contentIsOnlyA2UI ? '$l' : undefined}
-            isNotice={post.type === 'notice'}
+            {...contentProps}
+            isNotice={isNotice}
             onPressImage={handleImagePressed}
             getImageViewerId={(src) => getPostImageViewerId(post.id, src)}
             onLongPress={handleLongPress}
-            canUseBrowserCards={allowBrowserHandoff}
-            browserCardBot={allowBrowserHandoff ? post.authorId : undefined}
-            onA2UIAction={canRenderA2UI ? handleA2UIAction : undefined}
-            isA2UIActionAvailable={
-              canRenderA2UI ? isA2UIActionAvailable : undefined
-            }
-            canSendA2UIResponse={Boolean(
-              canRenderA2UI &&
-              draftInputContext &&
-              draftInputContext.canStartDraft !== false
-            )}
-            areA2UISelectionsPending={
-              a2uiSelections.isPending || agentProtocolReceipts.isPending
-            }
-            a2uiSourcePostId={post.id}
-            canUseAgentProviderControls={canUseAgentProviderControls}
-            getConsumedA2UISelection={
-              canRenderA2UI ? getConsumedA2UISelection : undefined
-            }
-            isA2UIActionConsumed={
-              canRenderA2UI ? isA2UIActionConsumed : undefined
-            }
-            getConfiguredAgentProviderIds={getConfiguredAgentProviderIds}
-            provisionedAgentTopics={provisionedAgentTopics}
-            consumedA2UIMessageText={a2uiActionCompletion?.sentMessageText}
             searchQuery={searchQuery}
           />
         )}

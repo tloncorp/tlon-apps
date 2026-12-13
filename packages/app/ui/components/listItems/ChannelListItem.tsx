@@ -18,7 +18,6 @@ import { Badge } from '../Badge';
 import { ChatOptionsSheet } from '../ChatOptionsSheet';
 import { ContactName } from '../ContactNameV2';
 import { ListItem, type ListItemProps } from '../ListItem';
-import { OverflowTriggerButton } from '../OverflowMenuButton';
 
 // Its own component so only notes rows — and only when this is the
 // subtitle that wins — subscribe to the shared notes counts query. Read
@@ -82,19 +81,6 @@ export function ChannelListItem({
       setIsHovered(false);
     }
   }, []);
-
-  const triggerButton = useMemo(
-    () => (
-      <OverflowTriggerButton
-        paddingRight="$s"
-        marginHorizontal="$-m"
-        onPress={(e) => {
-          e.stopPropagation();
-        }}
-      />
-    ),
-    []
-  );
 
   useEffect(() => {
     if (isWeb && !disableOptions && containerRef.current) {
@@ -258,7 +244,6 @@ export function ChannelListItem({
               open={open}
               onOpenChange={handleOpenChange}
               chat={{ type: 'channel', id: model.id }}
-              trigger={triggerButton}
             />
           </View>
         )}

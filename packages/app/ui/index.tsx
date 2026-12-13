@@ -5,8 +5,11 @@ export * from './components/ArvosDiscussing';
 export * from './components/Avatar';
 export { GroupAvatar } from './components/GroupAvatar';
 export type { GroupImageShim } from './components/Avatar';
-export * from './components/BigInput';
-export * from './components/BucketsChannel';
+export * from './components/BigInputLoader';
+export type {
+  BucketItem,
+  BucketUploadCandidate,
+} from './components/BucketsChannel';
 export * from './components/BotSettingsScreenView';
 export * from './components/Channel';
 export * from './components/Channel/ChannelDivider';
@@ -50,7 +53,7 @@ export * from './components/ListItem';
 export * from './components/listItems';
 export * from './components/LongPressDisclosure';
 export * from './components/ManageChannels/ManageChannelsScreenView';
-export * from './components/MessageInput';
+export { DEFAULT_MESSAGE_INPUT_HEIGHT } from './components/MessageInput/MessageInputBase';
 export * from './components/MessageInput/AttachmentPreviewList';
 export * from './components/MetaEditorScreenView';
 export * from './components/MobileAppPromoBanner';

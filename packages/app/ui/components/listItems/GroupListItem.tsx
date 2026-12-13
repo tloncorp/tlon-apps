@@ -15,7 +15,6 @@ import { useGroupTitle } from '../../utils';
 import { Badge } from '../Badge';
 import { ChatOptionsSheet } from '../ChatOptionsSheet';
 import { ContactName } from '../ContactNameV2';
-import { OverflowTriggerButton } from '../OverflowMenuButton';
 import { ListItem, ListItemProps } from '../ListItem';
 import { getGroupStatus, getPostTypeIcon } from './listItemUtils';
 import type { GroupRecencyOverride } from './chatListRecency';
@@ -70,19 +69,6 @@ export const GroupListItem = ({
       setIsHovered(false);
     }
   }, []);
-
-  const triggerButton = useMemo(
-    () => (
-      <OverflowTriggerButton
-        paddingRight="$s"
-        marginHorizontal="$-m"
-        onPress={(e) => {
-          e.stopPropagation();
-        }}
-      />
-    ),
-    []
-  );
 
   useEffect(() => {
     if (isWeb && !isPending && !disableOptions && containerRef.current) {
@@ -234,7 +220,6 @@ export const GroupListItem = ({
               open={open}
               onOpenChange={handleOpenChange}
               chat={{ type: 'group', id: model.id }}
-              trigger={triggerButton}
             />
           </View>
         )}

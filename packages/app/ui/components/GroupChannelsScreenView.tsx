@@ -25,7 +25,10 @@ import { useRootNavigation } from '../../navigation/utils';
 import { useCurrentUserId } from '../contexts/appDataContext';
 import { useChatOptions } from '../contexts/chatOptions';
 import { useGroupTitle, useIsAdmin } from '../utils/channelUtils';
-import { getGroupMemberCount } from '../utils/groupUtils';
+import {
+  getGroupMemberCount,
+  groupChannelsBySection,
+} from '../utils/groupUtils';
 import { Badge } from './Badge';
 import { GroupAvatar } from './GroupAvatar';
 import { CreateChannelSheet } from './ManageChannels/CreateChannelSheet';
@@ -34,6 +37,8 @@ import SystemNotices from './SystemNotices';
 import WayfindingNotice from './Wayfinding/Notices';
 import { ChannelListItem } from './listItems/ChannelListItem';
 import { useScreenScrollProps } from './useScreenScrollProps';
+
+const EMPTY_CHANNELS: db.Channel[] = [];
 
 type SectionHeaderData = { type: 'sectionHeader'; title: string; id: string };
 type ChannelListData = db.Channel | SectionHeaderData;
@@ -55,7 +60,7 @@ type GroupChannelsScreenViewProps = {
 export const GroupChannelsScreenView = React.memo(
   function GroupChannelsScreenViewComponent({
     group,
-    unjoinedChannels = [],
+    unjoinedChannels = EMPTY_CHANNELS,
     onChannelPressed,
     onJoinChannel,
     onBackPressed,
@@ -118,8 +123,14 @@ export const GroupChannelsScreenView = React.memo(
       enabled: (group?.channels?.length ?? 0) > 0,
     });
 
+    const channels = group?.channels;
+    const navSections = group?.navSections;
+    const unjoinedIds = useMemo(
+      () => new Set(unjoinedChannels.map((channel) => channel.id)),
+      [unjoinedChannels]
+    );
     const listItems: ChannelListData[] = useMemo(() => {
-      if (!group || !group.channels || group.channels.length === 0) {
+      if (!channels?.length) {
         return [];
       }
 
@@ -130,7 +141,7 @@ export const GroupChannelsScreenView = React.memo(
         // Sort channels by recency: whichever is newer of the latest post
         // or the activity summary's recency — non-post activity (e.g. a
         // note in a notebook channel, which never has posts) also counts
-        const channelsSortedByRecency = [...group.channels].sort((a, b) => {
+        const channelsSortedByRecency = [...channels].sort((a, b) => {
           const aRecency = Math.max(
             a.lastPostAt ?? 0,
             a.unread?.updatedAt ?? 0
@@ -151,47 +162,27 @@ export const GroupChannelsScreenView = React.memo(
           result.push(...channelsSortedByRecency);
         }
       } else {
-        // Add sections
-        group.navSections?.forEach((section) => {
-          const sectionChannels = group.channels?.filter((c) =>
-            section.channels?.some((sc) => sc.channelId === c.id)
-          );
-
-          if (sectionChannels && sectionChannels.length > 0) {
-            result.push({
-              type: 'sectionHeader',
-              title: section.title ?? '',
-              id: `section-${section.id}`,
-            });
-            // Sort section channels by their index within the section
-            const sortedSectionChannels = [...sectionChannels].sort((a, b) => {
-              const aIndex =
-                section.channels?.find((c) => c.channelId === a.id)
-                  ?.channelIndex ?? 0;
-              const bIndex =
-                section.channels?.find((c) => c.channelId === b.id)
-                  ?.channelIndex ?? 0;
-              return aIndex - bIndex;
-            });
-            result.push(...sortedSectionChannels);
-          }
-        });
-
-        // Add ungrouped channels
-        const unGroupedChannels = group.channels.filter(
-          (c) =>
-            !group.navSections?.some((s) =>
-              s.channels?.some((sc) => sc.channelId === c.id)
-            )
+        const { sections, ungrouped } = groupChannelsBySection(
+          channels,
+          navSections ?? []
         );
+        for (const { section, entries } of sections) {
+          if (!entries.length) continue;
+          result.push({
+            type: 'sectionHeader',
+            title: section.title ?? '',
+            id: `section-${section.id}`,
+          });
+          for (const { channel } of entries) result.push(channel);
+        }
 
-        if (unGroupedChannels.length > 0) {
+        if (ungrouped.length > 0) {
           result.push({
             type: 'sectionHeader',
             title: 'All Channels',
             id: 'all-channels',
           });
-          result.push(...unGroupedChannels);
+          result.push(...ungrouped);
         }
       }
 
@@ -206,7 +197,7 @@ export const GroupChannelsScreenView = React.memo(
       }
 
       return result;
-    }, [group, unjoinedChannels, sortBy]);
+    }, [channels, navSections, unjoinedChannels, sortBy]);
 
     const renderItem: ListRenderItem<ChannelListData> = useCallback(
       ({ item }) => {
@@ -221,7 +212,7 @@ export const GroupChannelsScreenView = React.memo(
         }
 
         // Check if it's an unjoined channel
-        const isUnjoined = unjoinedChannels.some((c) => c.id === item.id);
+        const isUnjoined = unjoinedIds.has(item.id);
 
         return (
           <ChannelListItem
@@ -243,7 +234,7 @@ export const GroupChannelsScreenView = React.memo(
         );
       },
       [
-        unjoinedChannels,
+        unjoinedIds,
         onJoinChannel,
         onChannelPressed,
         handleOpenChannelOptions,

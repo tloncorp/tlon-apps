@@ -24,6 +24,7 @@ export type { ChatOptionsContextValue };
 
 type ChatOptionsProviderProps = {
   children: ReactNode;
+  listChats?: db.GroupedChats;
   onPressGroupMeta?: (
     groupId: string,
     fromBlankChannel?: boolean,
@@ -53,6 +54,7 @@ type ChatOptionsProviderProps = {
 
 export const ChatOptionsProvider = ({
   children,
+  listChats,
   initialChat,
   onPressGroupMeta,
   onPressGroupMembers = noop,
@@ -186,9 +188,26 @@ export const ChatOptionsProvider = ({
     ? chat.id
     : (channel?.groupId ?? initialChat?.groupId ?? undefined);
   const channelId = isChannel ? chat.id : undefined;
-  const { data: group } = store.useGroup({
-    id: groupId,
+  // Desktop menus have no roster header. The live list already has the
+  // actions' fields, but includes unjoined channels that getGroup omits.
+  const listGroup = useMemo(() => {
+    if (!listChats || !isGroup || isWindowNarrow) return;
+    const matches = (item: db.Chat) =>
+      item.type === 'group' && item.id === groupId;
+    const item =
+      listChats.pinned.find(matches) ?? listChats.unpinned.find(matches);
+    if (item?.type !== 'group') return;
+    return {
+      ...item.group,
+      channels: item.group.channels?.filter(
+        (channel) => channel.currentUserIsMember
+      ),
+    };
+  }, [listChats, isGroup, isWindowNarrow, groupId]);
+  const { data: fullGroup } = store.useGroup({
+    id: listGroup ? undefined : groupId,
   });
+  const group = listGroup ?? fullGroup;
 
   useEffect(() => {
     async function syncGroup() {
@@ -207,33 +226,21 @@ export const ChatOptionsProvider = ({
   }, [groupId]);
 
   const togglePinned = useCallback(async () => {
-    // Re-query to get current pin state
-    let updatedChannel = channel;
-    let updatedGroup = group;
-
-    if (chat?.type === 'channel' && channel) {
-      const channelWithPin = await db.getChannelWithRelations({
-        id: channel.id,
-      });
-      if (!channelWithPin) {
-        console.warn(`Channel ${channel.id} not found`);
-        return;
-      }
-      updatedChannel = channelWithPin;
-    } else if (chat?.type === 'group' && group) {
-      const groupWithPin = await db.getGroup({ id: group.id });
-      if (!groupWithPin) {
-        console.warn(`Group ${group.id} not found`);
-        return;
-      }
-      updatedGroup = groupWithPin;
+    if (!chat) return;
+    // A previous pin can still be propagating to the list.
+    const current = await db.getChatForPin(chat);
+    if (!current) {
+      console.warn(`Chat ${chat.id} not found`);
+      return;
     }
-
-    // Use pinning logic
     const res = logic.whichPin({
       chat,
-      channel: updatedChannel,
-      group: updatedGroup,
+      channel:
+        chat.type === 'channel' && channel
+          ? { ...channel, pin: current.pin }
+          : null,
+      group:
+        chat.type === 'group' && group ? { ...group, pin: current.pin } : null,
     });
 
     await logic.doPin(res, {

@@ -53,6 +53,7 @@ import type {
 import { useSetConversationScrollToBottomControl } from '../../contexts/scroll';
 import useOnEmojiSelect from '../../hooks/useOnEmojiSelect';
 import { ChatMessageActions } from '../ChatMessage/ChatMessageActions/Component';
+import { RememberGroupAgent } from '../ChatMessage/StaticChatMessage';
 import { ViewReactionsSheet } from '../ChatMessage/ViewReactionsSheet';
 import { getA2UIActionCompletions } from '../ChatMessage/a2uiActionCompletion';
 import { EmojiPickerSheet } from '../Emoji';
@@ -658,6 +659,9 @@ const Scroller = forwardRef(
         flex={1}
         onLayout={listOwnsComposerInset ? handleListFrameLayout : undefined}
       >
+        {channel.type === 'chat' && !!visiblePosts?.length && (
+          <RememberGroupAgent channel={channel} />
+        )}
         {postsWithNeighbors != null && (
           <PostList
             anchor={anchor}
@@ -764,7 +768,6 @@ const Scroller = forwardRef(
                 }
                 setViewBotRunPost(post);
               }}
-              mode="immediate"
             />
           </Modal>
         )}
@@ -953,7 +956,7 @@ const BaseScrollerItem = ({
 
   return (
     <View
-      onLayout={handleLayout}
+      onLayout={onLayout ? handleLayout : undefined}
       width={columnCount === 1 ? '100%' : itemWidth}
       aspectRatio={itemAspectRatio}
     >
@@ -995,7 +998,11 @@ export const PostBlockSeparator = styled(View, {
 
 const ScrollerItem = React.memo(BaseScrollerItem, (prev, next) => {
   const isItemEqual = isEqual(prev.item, next.item);
-  const isIndexEqual = prev.index === next.index;
+  // Only FlatList's scroll anchor uses the index. Prepending history shifts
+  // every index without changing the content of the existing messages.
+  const isLayoutEqual =
+    prev.onLayout === next.onLayout &&
+    (!next.onLayout || prev.index === next.index);
 
   const areOtherPropsEqual =
     prev.isSelected === next.isSelected &&
@@ -1018,7 +1025,7 @@ const ScrollerItem = React.memo(BaseScrollerItem, (prev, next) => {
     prev.displayDebugMode === next.displayDebugMode &&
     prev.isLastPostOfBlock === next.isLastPostOfBlock;
 
-  return isItemEqual && areOtherPropsEqual && isIndexEqual;
+  return isItemEqual && areOtherPropsEqual && isLayoutEqual;
 });
 
 const PressableMessage = React.memo(

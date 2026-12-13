@@ -187,11 +187,11 @@ vi.mock('../../utils', () => ({
 }));
 vi.mock('../../utils/videoPreviewData', () => ({}));
 vi.mock('../MentionPopup', () => ({}));
-vi.mock('../MessageInput', () => ({ DEFAULT_MESSAGE_INPUT_HEIGHT: 44 }));
 vi.mock('../MessageInput/AttachmentPreviewList', () => ({
   AttachmentPreviewList: 'AttachmentPreviewList',
 }));
 vi.mock('../MessageInput/MessageInputBase', () => ({
+  DEFAULT_MESSAGE_INPUT_HEIGHT: 44,
   MessageInputContainer: 'MessageInputContainer',
 }));
 vi.mock('../MessageInput/helpers', () => ({
