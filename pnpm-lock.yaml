@@ -40,7 +40,7 @@ patchedDependencies:
   '@tamagui/build@2.4.2': 2c9ac378e036ceb51f164dac598653eec27980928059fb1e6d79a998b8ad3613
   '@types/testing-library__jest-dom': cf4e4e793d22cd793da0c584ea39f50bf28a9b3e80d42a7169122bc40c8b02a9
   any-ascii: da390b07ef364cab531a1ea4865ebbf7d5a9b47c085ee6c75dde58ffc593f388
-  drizzle-orm: 834dc52d077cfbc1aab821e9960422d59032b5e4684b82f56bf452cb0d5db1a7
+  drizzle-orm: bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6
   expo-background-task@58.0.11: 44bf28504dcc84c32412d9970d0815c626824da470651b295865f3f129f09ac2
   expo-modules-core@58.0.20: a18514cd112d03757eac301cc36efe30aff52614309811d253253ea679b6f29d
   expo-share-intent@8.0.1: 41e1a73ae34e0f26d25624a4d516710d4faafddd5618cfb84d5ff34684386fec
@@ -232,7 +232,7 @@ importers:
         version: 11.0.7
       drizzle-orm:
         specifier: 0.39.3
-        version: 0.39.3(patch_hash=834dc52d077cfbc1aab821e9960422d59032b5e4684b82f56bf452cb0d5db1a7)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
+        version: 0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
       expo:
         specifier: ~58.0.12
         version: 58.0.12(@babel/core@7.29.0)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.2(encoding@0.1.13)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.0)(@react-native/metro-config@0.88.0)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
@@ -749,7 +749,7 @@ importers:
         version: 0.21.2(encoding@0.1.13)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       sqlocal:
         specifier: ^0.14.1
-        version: 0.14.2(drizzle-orm@0.39.3(patch_hash=834dc52d077cfbc1aab821e9960422d59032b5e4684b82f56bf452cb0d5db1a7)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6)
+        version: 0.14.2(drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6)
       urbit-ob:
         specifier: ^5.0.1
         version: 5.0.1
@@ -1051,7 +1051,7 @@ importers:
         version: 4.8.0
       sqlocal:
         specifier: ^0.14.1
-        version: 0.14.2(drizzle-orm@0.39.3(patch_hash=834dc52d077cfbc1aab821e9960422d59032b5e4684b82f56bf452cb0d5db1a7)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6)
+        version: 0.14.2(drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6)
     devDependencies:
       '@types/react':
         specifier: ~19.3.0
@@ -1177,7 +1177,7 @@ importers:
         version: 3.0.0
       drizzle-orm:
         specifier: 0.39.3
-        version: 0.39.3(patch_hash=834dc52d077cfbc1aab821e9960422d59032b5e4684b82f56bf452cb0d5db1a7)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
+        version: 0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
       exponential-backoff:
         specifier: ^3.1.1
         version: 3.1.3
@@ -23273,7 +23273,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  drizzle-orm@0.39.3(patch_hash=834dc52d077cfbc1aab821e9960422d59032b5e4684b82f56bf452cb0d5db1a7)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6):
+  drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6):
     optionalDependencies:
       '@op-engineering/op-sqlite': 15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@opentelemetry/api': 1.9.1
@@ -28855,12 +28855,12 @@ snapshots:
       sqlite-vec-windows-x64: 0.1.9
     optional: true
 
-  sqlocal@0.14.2(drizzle-orm@0.39.3(patch_hash=834dc52d077cfbc1aab821e9960422d59032b5e4684b82f56bf452cb0d5db1a7)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6):
+  sqlocal@0.14.2(drizzle-orm@0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6))(kysely@0.29.6):
     dependencies:
       '@sqlite.org/sqlite-wasm': 3.50.1-build1
       coincident: 1.2.3
     optionalDependencies:
-      drizzle-orm: 0.39.3(patch_hash=834dc52d077cfbc1aab821e9960422d59032b5e4684b82f56bf452cb0d5db1a7)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
+      drizzle-orm: 0.39.3(patch_hash=bb4270fbc9cd464b043f7baa5c975d90b9210fda777e570811caa83cceca10c6)(@op-engineering/op-sqlite@15.2.5(patch_hash=d68786db70ee88fc274b9f30605c8872d03765159287ce69cb6eeb6b3efc5f2b)(react-native@0.88.0(@react-native/metro-config@0.88.0)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.9)(better-sqlite3@11.8.1)(bun-types@1.3.14)(kysely@0.29.6)
       kysely: 0.29.6
     transitivePeerDependencies:
       - bufferutil
