@@ -16,7 +16,7 @@ export function useAttachAuthorToPosts(posts: db.Post[], phrase?: string) {
     return [...ids].sort();
   }, [posts, phrase]);
   const contacts = useQuery({
-    queryKey: ['channelSearchContacts', contactIds, deps],
+    queryKey: ['channelSearchContacts', deps, contactIds],
     queryFn: () => db.getContactsBatch({ contactIds }),
     enabled: contactIds.length > 0,
   });

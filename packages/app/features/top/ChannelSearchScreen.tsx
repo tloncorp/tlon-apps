@@ -25,6 +25,7 @@ import {
   XStack,
   YStack,
   useChannelTitle,
+  useContacts,
   useGroupTitle,
   useIsWindowNarrow,
 } from '../../ui';
@@ -32,6 +33,7 @@ import {
 type Props = NativeStackScreenProps<RootStackParamList, 'ChannelSearch'>;
 
 export default function ChannelSearchScreen(props: Props) {
+  const contacts = useContacts();
   const channelId = props.route.params.channelId;
   const groupId = props.route.params.groupId;
   const channelQuery = useChannel({
@@ -71,7 +73,7 @@ export default function ChannelSearchScreen(props: Props) {
     loadMore,
     searchedThroughDate,
     parentAuthorIds,
-  } = useChannelSearch(channelId, query);
+  } = useChannelSearch(channelId, query, contacts);
 
   useEffect(() => {
     trackEvent(AnalyticsEvent.ChannelSearchOpened);
