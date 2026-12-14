@@ -3,7 +3,6 @@ import { expect, test } from 'vitest';
 
 import {
   mergeChannelPreview,
-  oneEdit,
   recentMessages,
   searchPreview,
 } from './recentSearch';
@@ -12,6 +11,7 @@ import {
   type Directory,
   type SearchFilters,
 } from './searchResults';
+import { oneEdit } from './searchText';
 
 const post: Post = {
   id: '10',
@@ -113,6 +113,79 @@ test('same id in two rooms, literal ranking, scope and duplicate hits', () => {
       hits
     )
   ).toEqual([]);
+});
+test.each(['dicsussed inventory', 'discussed inventory'])(
+  'prefers the topic to a later reference for %s, including after the index responds',
+  (query) => {
+    const preview = recentMessages(
+      searchPreview([
+        {
+          ...post,
+          id: '1',
+          textContent:
+            'We discussed the poster and checked inventory twice. Inventory.',
+        },
+        {
+          ...post,
+          id: '2',
+          sentAt: 2,
+          textContent: 'We discussed the inventory.',
+        },
+        {
+          ...post,
+          id: '3',
+          sentAt: 1,
+          textContent: 'We discussed the inventory and adjusted inventory.',
+        },
+      ])
+    )(query, false);
+    const indexed = preview.map((hit) => ({
+      ...hit,
+      score: hit.id === '2' ? 20202 : 20210,
+    }));
+    const rank = (hits: typeof indexed) =>
+      combineSearchHits(directory, all, query, [], hits, preview).map(
+        (r) => r.id
+      );
+    expect(rank([])).toEqual(['2', '3', '1']);
+    expect(rank(indexed)).toEqual(['3', '2', '1']);
+  }
+);
+test('literal spelling wins, followed by adjacent and then close corrected words', () => {
+  const query = 'dicsussed inventory';
+  const rows = [
+    'We discussed. Later we counted inventory.',
+    'We discussed the inventory.',
+    'We discussed funding and then discussed inventory.',
+    'We dicsussed a poster and later counted inventory.',
+  ];
+  const local = recentMessages(
+    searchPreview(
+      rows.map((textContent, i) => ({
+        ...post,
+        id: String(i),
+        sentAt: 10 - i,
+        textContent,
+      }))
+    )
+  )(query, false);
+  expect(
+    combineSearchHits(directory, all, query, [], [], local).map((r) => r.id)
+  ).toEqual(['3', '2', '1', '0']);
+});
+test('does not reward reversed words, mentions or matches split across title and text', () => {
+  const hit = find('serch', false)[0];
+  const hits = [
+    { ...hit, id: '1', snippet: 'Discussed the inventory.' },
+    { ...hit, id: '2', snippet: 'Inventory discussed.' },
+    { ...hit, id: '3', snippet: '@discussed inventory.' },
+    { ...hit, id: '4', title: 'Discussed', snippet: 'Inventory.' },
+  ].map((row, i) => ({ ...row, time: i, score: 20202 }));
+  expect(
+    combineSearchHits(directory, all, 'dicsussed inventory', [], hits, []).map(
+      (r) => r.id
+    )
+  ).toEqual(['1', '4', '3', '2']);
 });
 test('corrected replies retain navigation and respect date, author, blocked contacts and hidden parents', () => {
   const hits = find('sampels', false);

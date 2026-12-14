@@ -14,7 +14,6 @@ import { createDevLogger } from '../debug';
 import { deskVersionSupportsSearch } from '../logic/searchSupport';
 import { useDebouncedValue } from '../logic/utilHooks';
 import {
-  canCorrectWord,
   mergeChannelPreview,
   messageHit,
   recentMessages,
@@ -27,6 +26,7 @@ import {
   searchTerms,
   type SearchFilters,
 } from './searchResults';
+import { canCorrectWord } from './searchText';
 import { useKeyFromQueryDeps } from './useKeyFromQueryDeps';
 
 const logger = createDevLogger('universal search', false);

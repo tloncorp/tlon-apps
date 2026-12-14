@@ -2,24 +2,12 @@ import type { IndexedHit, Post } from '@tloncorp/api';
 
 import type { SearchMessage } from '../db';
 import { matchExcerpt } from './searchResults';
-
-export const canCorrectWord = (word: string) => /^[a-z]{5,11}$/.test(word);
-
-// Like +one-edit in desk/lib/search.hoon. Only compare whole words, never
-// apply spelling corrections to a substring of an identifier or a mention.
-export function oneEdit(a: string, b: string) {
-  if (Math.abs(a.length - b.length) > 1 || a === b) return false;
-  let i = 0;
-  while (a[i] === b[i]) i++;
-  if (a.length > b.length) return a.slice(i + 1) === b.slice(i);
-  if (b.length > a.length) return a.slice(i) === b.slice(i + 1);
-  return (
-    a.slice(i + 1) === b.slice(i + 1) ||
-    (a[i] === b[i + 1] &&
-      a[i + 1] === b[i] &&
-      a.slice(i + 2) === b.slice(i + 2))
-  );
-}
+import {
+  canCorrectWord,
+  isCorrectionCandidate,
+  oneEdit,
+  splitSearchWords,
+} from './searchText';
 
 export function searchPreview(posts: Post[]) {
   const result: SearchMessage[] = [];
@@ -90,9 +78,7 @@ export function messageHit(row: SearchMessage): MessageHit {
 export function recentMessages(rows: SearchMessage[]) {
   const documents = rows.map((row) => {
     const text = ((row.title ?? '') + ' ' + (row.snippet ?? '')).toLowerCase();
-    const tokens = text
-      .split(/[^a-z0-9_~'@\u0080-\uffff-]+/)
-      .filter((t) => /^[a-z]{4,12}$/.test(t));
+    const tokens = splitSearchWords(text).filter(isCorrectionCandidate);
     return { row, text, tokens };
   });
   return (query: string, phrase: boolean) => {

@@ -1,5 +1,6 @@
 import type { IndexedHit } from '@tloncorp/api';
 import type * as db from '../db';
+import { wordPairRank } from './searchText';
 
 export type Directory = Awaited<ReturnType<typeof db.getSearchDirectory>>;
 type Room = Directory['rooms'][number];
@@ -121,6 +122,10 @@ export function combineSearchHits(
 ): SearchResult[] {
   const { query, words, phrase } = searchTerms(input);
   if (!query) return [];
+  const pair =
+    !phrase &&
+    words.length === 2 &&
+    words.every((word) => /^[a-z]+$/.test(word));
   const rooms = new Map(
     directory.rooms
       .filter((room) => matchesScope(room, filters))
@@ -172,6 +177,12 @@ export function combineSearchHits(
       continue;
     const full = words.every((w) => haystack.includes(w));
     if (!full && hit.score === 0) continue;
+    // Two terms contribute less than three points from the index.
+    // Prioritize proximity over repetition within the same spelling tier.
+    const proximity =
+      pair && hit.kind === 'message' && !exact
+        ? Math.max(wordPairRank(title, words), wordPairRank(snippet, words))
+        : 0;
     const score =
       (title.toLowerCase() === query
         ? 100
@@ -182,6 +193,7 @@ export function combineSearchHits(
             : full
               ? 50
               : 0) +
+      3 * proximity +
       Math.min(9, Math.floor(hit.score / 10000)) +
       Math.min(1, (hit.score % 10000) / 1000);
     const key = [hit.channelId, hit.kind, hit.id].join(':');
