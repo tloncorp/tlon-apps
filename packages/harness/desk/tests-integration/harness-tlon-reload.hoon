@@ -161,7 +161,7 @@
   =/  e  populated-11:up
   =/  row  (~(got by schedules.automation.e) 0v7a)
   =.  schedules.automation.e
-    (~(put by schedules.automation.e) 0v7e row(delivery %none))
+    (~(put by schedules.automation.e) 0v7f row(delivery %none))
   (expect-populated-reload !>(e) e)
 ::  A populated %10 keeps every field, and each snapshot row posts its
 ::  runs' replies.
@@ -172,31 +172,31 @@
 ::  off in its %off channel.
 ::
 ++  test-version-nine-upgrade-keeps-populated-state
-  =/  e  populated-11:up
+  =/  e  (before-10:up populated-11:up)
   (expect-populated-reload !>(populated-9:up) e(owner-listen.policy &))
 ::  A populated %8 keeps every field and starts with no deferred conversations.
 ::
 ++  test-version-eight-upgrade-keeps-populated-state
-  =/  e  populated-11:up
+  =/  e  (before-10:up populated-11:up)
   =.  owner-listen.policy.e  &
   (expect-populated-reload !>(populated-8:up) e(deferred ~))
 ::  A populated %7 keeps every field and every request, each for its place.
 ::
 ++  test-version-seven-upgrade-keeps-populated-state
-  =/  e  populated-11:up
+  =/  e  (before-10:up populated-11:up)
   =.  owner-listen.policy.e  &
   (expect-populated-reload !>(populated-7:up) e(deferred ~, approvals approvals-from-7:up))
 ::  A populated %6 keeps every field and starts with no approval request.
 ::
 ++  test-version-six-upgrade-keeps-populated-state
-  =/  e  populated-11:up
+  =/  e  (before-10:up populated-11:up)
   =.  owner-listen.policy.e  &
   (expect-populated-reload !>(populated-6:up) e(deferred ~, approvals *approvals:t))
 ::  A populated %5 keeps every field and starts with no per-place grant or
 ::  approval request.
 ::
 ++  test-version-five-upgrade-keeps-populated-state
-  =/  e  populated-11:up
+  =/  e  (before-10:up populated-11:up)
   =.  owner-listen.policy.e  &
   %+  expect-populated-reload  !>(populated-5:up)
   e(deferred ~, approvals *approvals:t, place-cuts ~, dm-grants.policy ~, channel-grants.policy ~)
@@ -204,7 +204,7 @@
 ::  grant or approval request.
 ::
 ++  test-version-four-upgrade-keeps-populated-state
-  =/  e  populated-11:up
+  =/  e  (before-10:up populated-11:up)
   =.  owner-listen.policy.e  &
   %+  expect-populated-reload  !>(populated-4:up)
   %=  e

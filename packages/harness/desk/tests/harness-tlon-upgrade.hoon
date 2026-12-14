@@ -41,7 +41,7 @@
 ::  The switch is on, and owner-listen is off in the %off channel.
 ++  expected-9
   ^-  state-11:t
-  =/  e  expected-10
+  =/  e  (before-10:up expected-10)
   e(owner-listen.policy &)
 ::  Held conversation cursors start empty.
 ++  expected-8
@@ -121,8 +121,10 @@
   ;:  weld
       (expect-reload !>(populated-10:up) expected-10)
       (expect-eq !>(%11) !>(-.loaded))
-      %+  expect-eq  !>(`(list ?(%announce %none))`~[%announce])
+      %+  expect-eq  !>(`(list ?(%announce %none))`~[%announce %announce])
       !>((turn ~(val by schedules.automation.loaded) |=(job=schedule:cr delivery.job)))
+      %+  expect-eq  !>(`(unit @ud)`~)
+      !>(remaining:(~(got by schedules.automation.loaded) 0v7e))
       %+  expect-eq
         !>([names edits projected]:automation:populated-10:up)
       !>([names edits projected]:automation.loaded)

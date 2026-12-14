@@ -2242,6 +2242,54 @@
   ;<  ~  bind:m  (ex-equal !>([prompt delivery]:j) !>(['Left out' %none]))
   ;<  ~  bind:m  (ex-equal !>(?=([~ %& *] (cron-result repeated))) !>(&))
   (ex-equal !>([prompt delivery]:k) !>(['Repeated' %none]))
+::  A deliveryMode that is not a mode's name, such as a number or null, is
+::  refused on an edit and changes nothing.
+::
+++  test-an-edit-with-a-delivery-mode-that-is-not-a-string-is-refused
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =.  schedules.s  (my ~[[0v1 silent-job]])
+  =/  edit
+    |=  mode=json
+    =/  args=json
+      %-  pairs:enjs:format
+      :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']
+          ['prompt' %s 'Changed']  ['deliveryMode' mode]
+      ==
+    (do-poke %harness-cron !>(`request:c`['edit' [%edit 0v1 (sham silent-job) args]]))
+  ;<  ~  bind:m  (setup s)
+  ;<  number=(list card)  bind:m  (edit [%n '0'])
+  ;<  null=(list card)  bind:m  (edit ~)
+  ;<  final=current-state  bind:m  get-state
+  =/  refusal
+    `[%| 'A schedule\'s delivery mode cannot change; delete it and create a new one']
+  ;<  ~  bind:m  (ex-equal !>((cron-result number)) !>(refusal))
+  ;<  ~  bind:m  (ex-equal !>((cron-result null)) !>(refusal))
+  (ex-equal !>(schedules.final) !>(schedules.s))
+::  The execution telemetry records a silent task's reply as a reply, not as
+::  a silence the model chose.
+::
+++  test-a-silent-runs-reply-is-recorded-as-a-reply
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  woken=(list card)  bind:m  (start-late silent-job)
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
+  =/  http  (snag 0 (requests woken))
+  =/  response=client-response:iris
+    [%finished [200 ~] `['text/event-stream' (as-octs:mimes:html reply-stream)]]
+  ;<  done=(list card)  bind:m  (do-arvo wire.http [%iris %http-response response])
+  =/  executions
+    %+  murn  done
+    |=  c=card
+    ^-  (unit json)
+    ?.  ?=([%pass * %agent [@ %logs] %poke %log-span-1 *] c)  ~
+    =/  =span:l  !<(span:l +127.c)
+    ?.  =('harness.turn' name.span)  ~
+    (~(get by (malt data.span)) 'execution')
+  (ex-equal !>(executions) !>(`(list json)`~[[%s 'reply']]))
 ::  The answer to a scheduling tool call and the state after it.
 ++  tool-answer
   |=  [name=@t args=@t]

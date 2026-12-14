@@ -16,17 +16,24 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-9, whose every value it can hold,
+::  The head's current saved shape: +head-8, whose every value it can hold,
 ::  with each schedule's reply posted.
 ++  populated
   ^-  current-state
-  =/  p  head-9
+  =/  p  head-8
   [%10 +:p(schedules (~(run by schedules.p) (cury delivered %announce)))]
 ::  The head's shape before a schedule had a delivery mode: +head-8, which a
-::  log could not yet hold a context reset in.
+::  log could not yet hold a context reset in, and a schedule saved with no
+::  run limit, which no earlier shape could hold.
 ++  head-9
   ^-  state-9
-  [%9 +:head-8]
+  =/  p  head-8
+  [%9 +:p(schedules (~(put by schedules.p) 0v7e unlimited-schedule))]
+::  +head-9 as the load leaves it.
+++  expected-9
+  ^-  current-state
+  =/  e  expected-current
+  e(schedules (~(put by schedules.e) 0v7e (delivered %announce unlimited-schedule)))
 ::  The head's shape before a log could hold a context reset: +head-7 with
 ::  each settings record's zero data retention in its own field.
 ++  head-8
@@ -211,7 +218,15 @@
         channels.saved  dm-grants.saved  channel-grants.saved
         |  (my ~[[[%chat ~bus %general] |]])
     ==
-  [%10 +:p(policy policy)]
+  =/  saved=automation-10:mt  automation.p
+  =.  schedules.saved  (~(put by schedules.saved) 0v7e unlimited-schedule)
+  [%10 +:p(policy policy, automation saved)]
+::  A current hand state as a save from before +populated-10 holds it,
+::  without the snapshot row only %10 could hold.
+++  before-10
+  |=  e=state-11:t
+  ^-  state-11:t
+  e(schedules.automation (~(del by schedules.automation.e) 0v7e))
 ::  The hand's last shape before the owner-listen setting.
 ++  populated-9
   ^-  state-9:mt
@@ -578,8 +593,9 @@
   =/  saved  schedules:head-9
   =/  loaded  (load:storage !>(head-9))
   ;:  weld
-      (expect-reload !>(head-9) expected-current)
+      (expect-reload !>(head-9) expected-9)
       (expect-eq !>(%10) !>(-.loaded))
+      (expect-eq !>(`(unit @ud)`~) !>(remaining:(~(got by schedules.loaded) 0v7e)))
       %+  expect-eq
         !>((~(run by saved) |=(job=schedule:cron:v1:hv [fingerprint.job next.job %announce])))
       !>((~(run by schedules.loaded) |=(job=schedule:cron [fingerprint.job next.job delivery.job])))
@@ -1538,6 +1554,15 @@
       :*  %prompt  'UTC-05:00'  'https://hook.example'  'alpha'  'gamma-run'
           '2026-10-20T09:00:00-05:00'  *pattern:cron
           'Send the quote'  ~[%web]  ~2026.10.20..14.00.00  `0  %complete  ''  `0v3c
+      ==
+  ==
+::  A recurring prompt with no run limit, which repeats until cancelled.
+++  unlimited-schedule
+  ^-  schedule:cron:v1:hv
+  :*  'web-1'  '~nec'  'web'  0v8.until
+      :*  %prompt  'UTC'  'https://hook.example'  'alpha'  'epsilon-run'
+          '0 12 * * 3'  [(sy ~[0]) (sy ~[12]) (sy ~[5]) (sy ~[7]) (sy ~[3]) | |]
+          'Midweek digest'  ~[%web]  ~2026.12.2..12.00.00  ~  %active  'Scheduled'  `0v3e
       ==
   ==
 ::  A recurring prompt cancelled with runs left.
