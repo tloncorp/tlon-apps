@@ -224,10 +224,12 @@ Each task is mapped this way:
   `deliveryMode` `none`, which runs without posting, in the owner's DM, where
   its failures post. Its `to` and `threadId` are not used. Its line shows
   `(delivery none)` after the destination and notes that it runs without
-  posting. A desk from before delivery modes ignores the mode and would post
-  every run, so when the created schedule does not report `deliveryMode`
-  `none`, the script cancels it and reports `failed: this desk cannot run a
-  task without posting; update Harness first`.
+  posting. A desk from before delivery modes would ignore the mode and post
+  every run, so the script checks the desk before it opens a conversation for
+  or creates such a task: unless the desk's `initialize` lists `silent` among
+  `_meta["harness/cron"]` capabilities, the task is refused with `this desk
+  cannot run a task without posting; update Harness first`, and the rest are
+  imported.
 
 These are refused, with the reason:
 
@@ -339,7 +341,9 @@ Owner-authenticated ACP clients use:
 `id` is a canonical native `@uv` string, such as `0v1`; use a fresh id for new
 work. Repeating a create with the same id and payload returns the existing job;
 a conflicting payload is rejected. `kind` is `prompt` or `reminder`, and `args`
-contains that tool's fields, `deliveryMode` included. On a Tlon binding, an
+contains that tool's fields, `deliveryMode` included. `initialize` advertises
+`_meta["harness/cron"]` version 1 with capabilities `prompt`, `reminder` and
+`silent`; `silent` says the scheduler takes `deliveryMode`. On a Tlon binding, an
 `actor` who is not the bot's owner is rejected. The source binding supplies the hand, destination
 and source session; callers cannot replace these through the job arguments.
 

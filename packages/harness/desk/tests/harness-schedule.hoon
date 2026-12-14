@@ -1,5 +1,6 @@
 /-  c=harness-cron, hh=harness-hand, h=harness, *harness-store
-/+  *test, schedule=harness-schedule, hd=harness-hand, ht=harness-tools, storage=harness-store
+/+  *test, schedule=harness-schedule, hd=harness-hand, ht=harness-tools, storage=harness-store,
+    acp=harness-acp
 |%
 ++  ix
   |=  db=state:hh
@@ -591,4 +592,15 @@
       %+  expect-eq  !>(`[%s 'announce'])
       !>((~(get by (pairs-of (one-json:schedule 0v1 job *indexed:hh))) 'deliveryMode'))
   ==
+::  An ACP client learns from initialize that the scheduler takes a
+::  delivery mode, before it creates a task that posts nothing.
+++  test-initialize-says-the-scheduler-runs-silent-tasks
+  =/  result  ~(acp-initialize-result acp ~zod)
+  ?>  ?=(%o -.result)
+  =/  meta  (~(got by p.result) '_meta')
+  ?>  ?=(%o -.meta)
+  =/  cron  (~(got by p.meta) 'harness/cron')
+  ?>  ?=(%o -.cron)
+  %+  expect-eq  !>(`json`[%a ~[[%s 'prompt'] [%s 'reminder'] [%s 'silent']]])
+  !>((~(got by p.cron) 'capabilities'))
 --

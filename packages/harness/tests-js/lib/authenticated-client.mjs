@@ -44,7 +44,8 @@ export class Client {
       for (const value of this.pending.values()) value.reject(error)
       this.pending.clear()
     })
-    await this.call('initialize', { protocolVersion: 1, clientInfo: { name: 'harness-conformance', version: '1' } })
+    // What the agent advertises, such as the scheduler's capabilities.
+    this.initialized = await this.call('initialize', { protocolVersion: 1, clientInfo: { name: 'harness-conformance', version: '1' } })
   }
   async call(method, params = {}) {
     if (this.failure) throw this.failure

@@ -332,8 +332,9 @@ test('a thread task goes to the existing thread conversation, else is refused un
 // revision and, like the head's, keeps the first create's request, so a
 // create after a move is refused. calls records what was sent.
 const revisionOf = (row) => createHash('sha256').update(JSON.stringify(row)).digest('hex').slice(0, 16)
-function ship({ schedules = [], conversations = [{ binding: 'b-dm', destination: `dm/${owner}` }, { binding: 'b-channel', destination: nest }], policy = { enabled: true, owner }, headConnected = true, refuse = () => null, refuseEdit = () => null, modes = true } = {}) {
+function ship({ schedules = [], conversations = [{ binding: 'b-dm', destination: `dm/${owner}` }, { binding: 'b-channel', destination: nest }], policy = { enabled: true, owner }, headConnected = true, refuse = () => null, refuseEdit = () => null, silent = true } = {}) {
   const calls = [], held = new Map(schedules.map((row) => [row.id, { row }]))
+  let capable = silent
   const pages = [conversations.slice(0, 1), conversations.slice(1)]
   const client = { call: async (method, params) => {
     calls.push({ method, params })
@@ -375,19 +376,19 @@ function ship({ schedules = [], conversations = [{ binding: 'b-dm', destination:
         destination: conversations.find(({ binding }) => binding === params.binding).destination,
         schedule: args.schedule ?? args.at, timezone: args.timezone ?? 'UTC', next: '~2026.1.15..14.00.00', remaining: args.at ? 1 : args.runs ? Number(args.runs) : null, state: 'active',
         // A desk from before delivery modes ignores the argument and lists none.
-        ...(modes ? { deliveryMode: args.deliveryMode ?? 'announce' } : {}),
+        ...(capable ? { deliveryMode: args.deliveryMode ?? 'announce' } : {}),
       }
       held.set(params.id, { row, request })
       return { ...row }
     }
-    if (method === 'harness/cron/cancel') {
-      held.get(params.id).row.state = 'cancelled'
-      return [...held.values()].map(({ row }) => ({ ...row }))
-    }
     throw new Error(`unexpected ${method}`)
   } }
+  // What initialize answered; a desk that takes a delivery mode says silent.
+  const advertise = () => { client.initialized = { _meta: { 'harness/cron': { version: 1, capabilities: ['prompt', 'reminder', ...(capable ? ['silent'] : [])] } } } }
+  advertise()
+  const upgrade = () => { capable = true; advertise() }
   const edit = (id, change) => Object.assign(held.get(id).row, change)
-  return { client, calls, edit, rows: () => [...held.values()].map(({ row }) => ({ ...row })) }
+  return { client, calls, edit, upgrade, rows: () => [...held.values()].map(({ row }) => ({ ...row })) }
 }
 const exported = (jobs) => ({ jobs, total: jobs.length, offset: 0, limit: 200, hasMore: false, nextOffset: null, snapshotRevision: 's1', deliveryPreviews: {} })
 async function importing(client, jobs, options = {}) {
@@ -736,14 +737,23 @@ test('a task that posts nothing is created silent, shown so, and matched on a re
   assert.match((await importing(head.client, jobs, { dryRun: true })).output, /exists but differs/, 'a schedule that posts is not the silent task')
 })
 
-test('a desk without delivery modes gets no silent task: the schedule it made is cancelled and the import fails', async () => {
-  const head = ship({ modes: false }), jobs = [job({ delivery: { mode: 'none' } }), job({ id: 'j2' })]
+test('a desk that does not take a delivery mode gets no silent task, nothing opened or created for it, until it does', async () => {
+  const head = ship({ silent: false, conversations: [{ binding: 'b-channel', destination: nest }] })
+  const jobs = [job({ delivery: { mode: 'none' } }), job({ id: 'j2', delivery: { to: nest } })]
   const { code, output } = await importing(head.client, jobs)
-  assert.equal(code, 1)
-  assert.match(output, /\| failed: this desk cannot run a task without posting; update Harness first/)
+  assert.equal(code, 0, 'a refusal is not a failure')
+  assert.match(output, /\| refused: this desk cannot run a task without posting; update Harness first/)
   assert.match(output, /imported, next run/, 'a task that posts is still imported')
-  assert.deepEqual(head.calls.filter(({ method }) => method === 'harness/cron/cancel').map(({ params }) => params), [{ id: idOf(jobs[0]) }])
-  assert.equal(head.rows().find(({ id }) => id === idOf(jobs[0])).state, 'cancelled')
+  const sent = (calls) => [calls.filter(({ params }) => params?.open).length, calls.filter(({ method, params }) => method === 'harness/cron/add' && params.args.deliveryMode === 'none').length]
+  assert.deepEqual(sent(head.calls), [0, 0], 'no open and no create for the silent task')
+  assert.deepEqual(head.rows().map(({ id }) => id), [idOf(jobs[1])])
+  head.upgrade()
+  const before = head.calls.length
+  const retry = await importing(head.client, jobs)
+  assert.equal(retry.code, 0)
+  assert.deepEqual(sent(head.calls.slice(before)), [1, 1])
+  const silent = head.rows().filter(({ id }) => id === idOf(jobs[0]))
+  assert.deepEqual(silent.map(({ state, deliveryMode }) => [state, deliveryMode]), [['active', 'none']])
 })
 
 test('a malformed export names at most a position, never its text', () => {

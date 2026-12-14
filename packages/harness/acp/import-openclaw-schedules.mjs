@@ -463,9 +463,11 @@ export function heldOffset(row, { args, ...rest }, owner, now) {
 }
 
 // Returns the exit code: 1 when a create or a move failed, a schedule differs
-// from its task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params).
+// from its task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params)
+// and .initialized, the agent's answer to its initialize.
 export async function run({ client, exported, owner, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, rezone = false, runs, print = console.log }) {
   const jobs = exported?.jobs ?? [], tasks = tasksOf(exported)
+  const silent = client.initialized?._meta?.['harness/cron']?.capabilities?.includes('silent') === true
   const { policy } = await client.call('harness/tlon')
   if (!policy.enabled || policy.owner !== owner) {
     print(`Refused: the Tlon hand is ${policy.enabled ? `owned by ${policy.owner ?? 'nobody'}` : 'disabled'}, and every schedule is made as ${owner}, its owner. Nothing was imported.`)
@@ -479,6 +481,9 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     const row = { job, label: labelOf(job), ...plan(job, { owner, now, widenTools, noneToOwnerDm, runs }) }
     rows.push(row)
     if (!row.import) continue
+    // A desk that does not say it runs silent tasks would post every run of
+    // one, so none is opened or created there.
+    if (row.import.args.deliveryMode === 'none' && !silent) { row.refuse = 'this desk cannot run a task without posting; update Harness first'; continue }
     const found = resolve(row.import.destination, conversations, { threadsToParent })
     if (found.refuse) { row.refuse = found.refuse; continue }
     row.notes.push(...found.notes)
@@ -548,12 +553,6 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
         if (row.import.needsOpen) await openDestination(client, owner, row.import.address, row.import.binding)
         adding = true
         const made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
-        // A desk without delivery modes ignores the argument and would post
-        // every run, so the schedule it made is cancelled before it runs.
-        if (row.import.args.deliveryMode === 'none' && made.deliveryMode !== 'none') {
-          await client.call('harness/cron/cancel', { id: row.import.id })
-          throw new Error('this desk cannot run a task without posting; update Harness first')
-        }
         ;[kind, detail, room] = ['imported', `, next run ${minute(timeOf(made.next))}`, room - 1]
       } catch (error) {
         // No read says which names the ship's zone table holds.

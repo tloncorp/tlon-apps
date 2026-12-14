@@ -23,10 +23,13 @@ const client = new Client()
 const marker = `schedules-${Date.now()}`
 let adds = 0, policy, directory
 // Counts the creates the import sends, repeats included.
-const counted = { call: (method, params) => {
-  if (method === 'harness/cron/add') adds++
-  return client.call(method, params)
-} }
+const counted = {
+  call: (method, params) => {
+    if (method === 'harness/cron/add') adds++
+    return client.call(method, params)
+  },
+  get initialized() { return client.initialized },
+}
 
 const now = new Date()
 // A month that is never this one, so no schedule fires during the run.
