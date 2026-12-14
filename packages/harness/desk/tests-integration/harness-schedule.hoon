@@ -6,6 +6,7 @@
     tools=harness-tools, auth=harness-auth, hd=harness-hand, observe=harness-observe
 /=  head  /app/harness
 /=  hand  /tests-integration/harness-hand
+/=  observed  /tests/harness-observe
 |%
 ++  t0  ~2026.9.9
 ++  job
@@ -486,7 +487,15 @@
   ;<  ~  bind:m  (ex-equal !>((enabled cleared 'schedule-0v2')) !>(`|))
   ;<  ~  bind:m  (ex-equal !>(state:(~(got by schedules.again) 0v3)) !>(%active))
   ;<  ~  bind:m  (ex-equal !>((enabled again 'schedule-0v3')) !>(`&))
-  (ex-equal !>(~(wyt by bindings.hands.again)) !>(304))
+  ;<  ~  bind:m  (ex-equal !>(~(wyt by bindings.hands.again)) !>(304))
+  ;<  ~  bind:m  (set-scry-gate |=(p=path `!>(?=([%gu @ %logs @ %$ ~] p))))
+  ;<  ~  bind:m  (wait ~h1)
+  ;<  =bowl  bind:m  get-bowl
+  ;<  caz=(list card)  bind:m
+    (do-arvo /telemetry/heartbeat/(scot %da now.bowl) [%behn %wake ~])
+  =/  beats  (told:observed caz)
+  ?>  ?=([* ~] beats)
+  (ex-equal !>((~(got by fields.i.beats) 'bindings')) !>(`json`[%n '304']))
 ++  requests
   |=  cards=(list card)
   ^-  (list http-card:renew)

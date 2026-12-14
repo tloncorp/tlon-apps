@@ -560,8 +560,11 @@ Compactions emit
 `harness.approval.requested`, `harness.approval.resolved`,
 `harness.input.refused`, and `harness.adapter.rejected` (for refused Steward,
 schedule-feed, refusal-notice, and publication acks), and both `%harness` and
-`%harness-tlon` emit an hourly `harness.heartbeat` readiness record. A
-synchronous Hoon tool completes in one Gall event, so its measured duration is
+`%harness-tlon` emit an hourly `harness.heartbeat` readiness record. The
+`%harness` heartbeat counts all retained hand bindings, including disabled
+bindings and those created for schedules.
+
+A synchronous Hoon tool completes in one Gall event, so its measured duration is
 zero. Timing starts are transient across desk reloads. The trace omits
 unfinished operations whose start was lost, and newly dispatched requests can
 resume the same trace.

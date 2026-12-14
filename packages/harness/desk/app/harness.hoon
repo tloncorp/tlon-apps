@@ -93,6 +93,7 @@
       unseen=(map session-id:h input-id:h)
       trace-clocks=active:observe
       heartbeat-wake=(unit @da)
+      binding-count=@ud
       codex-catalog=(unit [expires=@da url=@t])
       codex-refresh=(unit [dest=wire at=@da])
   ==
@@ -250,7 +251,8 @@
     ::  Work sent to a summary model before this load may carry facts the
     ::  current code would not give its conversation.
     =.  barrier.knowledge  +(barrier.knowledge)
-    =.  hand-index  (reindex:hd hands)
+    =^  count  hand-index  (reindex-counted:hd hands)
+    =.  binding-count  count
     =.  browser-images  ~
     =.  codex-catalog  ~
     =.  codex-refresh  ~
@@ -1005,7 +1007,7 @@
             :~  ['provider_configured' %b ?=(~ (missing:auth provider-keys defaults))]
                 ['active_schedules' (numb:enjs:format active-schedules)]
                 ['sessions' (numb:enjs:format ~(wyt by sessions))]
-                ['bindings' (numb:enjs:format ~(wyt by bindings.hands))]
+                ['bindings' (numb:enjs:format binding-count)]
             ==
           ==
         :_  this(heartbeat-wake `next)
@@ -1357,6 +1359,7 @@
       now.bowl
     ==
   ?>  ?=(%& -.bound)
+  =?  binding-count  !(~(has by bindings.hands) run-sid.job)  +(binding-count)
   =:  hands  db.ledger.p.bound
       hand-index  index.ledger.p.bound
     ==
@@ -5144,6 +5147,14 @@
   ::  A speaker's stop can cancel only queued inputs and emit no cards.
   =/  accepted  ?:(=(before hands) applied (apply-indexed:hd [hands hand-index] action now.bowl))
   ?>  ?=(%& -.accepted)
+  ::  Binding and retirement can both replay successfully without a write.
+  =.  binding-count
+    ?+  -.action  binding-count
+      %bind      ?:((~(has by bindings.before) id.action) binding-count +(binding-count))
+      %register  +(binding-count)
+      %remove    (dec binding-count)
+      %retire    ?.((~(has by bindings.before) binding.action) binding-count (dec binding-count))
+    ==
   =:  hands  db.ledger.p.accepted
       hand-index  index.ledger.p.accepted
     ==

@@ -1,5 +1,6 @@
-/-  h=harness, ac=acp, l=logs, *harness-store, renew=harness-oauth, c=harness-cron
-/+  hl=harness, *test-agent, policy=harness-defaults, observe=harness-observe
+/-  h=harness, ac=acp, l=logs, *harness-store, renew=harness-oauth, c=harness-cron,
+    hh=harness-hand
+/+  hl=harness, *test-agent, policy=harness-defaults, observe=harness-observe, hd=harness-hand
 /=  head  /app/harness
 /=  observed  /tests/harness-observe
 |%
@@ -349,7 +350,18 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  t0=@da  ~2026.9.17
-  ;<  ~  bind:m  (setup t0 fallback-fixture)
+  =/  config=binding:hh  ['fixture' 'room' 'fixture' ~['alice'] &]
+  =/  saved  fallback-fixture
+  =.  bindings.hands.saved  (my ~[['old' config(enabled |)] ['keep' config]])
+  =/  ask
+    |=  =action:hh
+    (do-poke %harness-hand !>(`request:hh`[-.action action]))
+  =/  digest  (archive-digest:hd hands.saved 'old')
+  ;<  ~  bind:m  (setup t0 saved)
+  ;<  *  bind:m  (ask [%bind 'added' config])
+  ;<  *  bind:m  (ask [%bind 'added' config])
+  ;<  *  bind:m  (ask [%register config])
+  ;<  *  bind:m  (ask [%enable 'added' |])
   =/  due=@da  (add t0 ~h1)
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now due)))
   ;<  caz=(list card)  bind:m
@@ -362,5 +374,15 @@
     (skim caz |=(=card =(card [%pass /telemetry/heartbeat/(scot %da next) %arvo %b %wait next])))
   ;<  ~  bind:m  (ex-equal !>((~(got by fields.i.beats) 'provider_configured')) !>(`json`[%b &]))
   ;<  ~  bind:m  (ex-equal !>((~(got by fields.i.beats) 'active_schedules')) !>(`json`[%n '0']))
-  (ex-equal !>((lent rearmed)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>((~(got by fields.i.beats) 'bindings')) !>(`json`[%n '4']))
+  ;<  ~  bind:m  (ex-equal !>((lent rearmed)) !>(1))
+  ;<  *  bind:m  (ask [%remove 'keep'])
+  ;<  *  bind:m  (ask [%retire 'old' digest 'archive'])
+  ;<  *  bind:m  (ask [%retire 'old' digest 'archive'])
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now next)))
+  ;<  later=(list card)  bind:m
+    (do-arvo /telemetry/heartbeat/(scot %da next) [%behn %wake ~])
+  =/  after  (skim (told:observed later) |=([name=@t *] =('harness.heartbeat' name)))
+  ?>  ?=([* ~] after)
+  (ex-equal !>((~(got by fields.i.after) 'bindings')) !>(`json`[%n '2']))
 --
