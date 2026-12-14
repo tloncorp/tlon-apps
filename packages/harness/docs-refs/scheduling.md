@@ -97,8 +97,8 @@ coalesces to one run, never a missed-run backlog. A limited job's count advances
 in the same Gall transaction as ledger admission. Pending execution or pending,
 claimed or uncertain publication blocks another run of that schedule.
 
-A run's final message goes to the conversation that created the job. To post
-elsewhere, the run uses the ship-wide `tlon` tool, which it has when the creating
+A run of a task that posts (`announce`) sends its final message to the
+conversation that created the job. To post elsewhere, the run uses the ship-wide `tlon` tool, which it has when the creating
 conversation's grants include `tlon`. An owner DM has it; other conversations take
 their grants from Settings → Defaults when they are created.
 
@@ -143,9 +143,9 @@ the Tlon hand's Context Lens record for it is final.
 A turn is silent when its reply says nothing, by the rule the Tlon hand uses
 for a [channel message heard without a mention](tlon.md): empty or whitespace,
 or only the token `NO_REPLY` in any letter case, with ASCII punctuation at
-either end allowed. A reply with any other text, such as `Sure. NO_REPLY`, is
-posted as written. The answer must also have ended on its own. An answer with
-no text that stopped cleanly counts on every provider route, including the two
+either end allowed. In a task that posts, a reply with any other text, such
+as `Sure. NO_REPLY`, is posted as written. The answer must also have ended on
+its own. An answer with no text that stopped cleanly counts on every provider route, including the two
 that report it as a failed request: the Chat Completions streaming route, and
 the Anthropic route for an `end_turn` with no text and no tool call. That
 failed request settles the run silent at once; it does not move to a fallback
