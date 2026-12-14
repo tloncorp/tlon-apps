@@ -63,21 +63,23 @@ test('offsets on a fixed winter and summer day, whatever the machine\'s zone', (
   assert.throws(() => offsetOf('Mars/Olympus', winter), RangeError)
 })
 
-test('a cron task becomes a recurring prompt at the zone\'s offset on the day of the import, with no run count', () => {
+test('a cron task becomes a recurring prompt in its named zone, whatever the day of the import, with no run count', () => {
   const result = planned()
   assert.deepEqual(result.import, {
     id: idOf(job()), kind: 'prompt', destination: { address: `dm/${owner}`, parent: null },
-    args: { schedule: '0 9 * * 1-5', timezone: '-05:00', prompt: 'List the garden tasks due this week, shortest first.' },
+    args: { schedule: '0 9 * * 1-5', timezone: 'America/New_York', prompt: 'List the garden tasks due this week, shortest first.' },
   })
   assert.equal(result.stop, 'runs until cancelled')
-  assert.ok(result.notes.some((note) => note === 'America/New_York sent as the fixed offset -05:00, which does not follow daylight saving'))
-  assert.equal(planned({}, { now: summer }).import.args.timezone, '-04:00')
-  const kolkata = planned({ schedule: { tz: 'Asia/Kolkata' } })
-  assert.equal(kolkata.import.args.timezone, '+05:30')
-  assert.ok(kolkata.notes.includes('Asia/Kolkata sent as the fixed offset +05:30'), 'no daylight-saving warning for a zone without it')
-  const utc = planned({ schedule: { tz: 'UTC' } })
-  assert.equal(utc.import.args.timezone, 'UTC')
-  assert.ok(!utc.notes.some((note) => note.includes('fixed offset')))
+  assert.deepEqual(result.notes, [], 'no daylight-saving note')
+  assert.equal(planned({}, { now: summer }).import.args.timezone, 'America/New_York')
+  assert.equal(planned({ schedule: { tz: 'Asia/Kolkata' } }).import.args.timezone, 'Asia/Kolkata')
+  assert.equal(planned({ schedule: { tz: 'UTC' } }).import.args.timezone, 'UTC')
+})
+
+test('an exported offset is sent as Harness spells it, a zero offset as UTC', () => {
+  assert.equal(planned({ schedule: { tz: '+00:00' } }).import.args.timezone, 'UTC')
+  assert.equal(planned({ schedule: { tz: '+05:30' } }).import.args.timezone, '+05:30')
+  assert.equal(planned({ schedule: { tz: '-0400' } }).import.args.timezone, '-04:00')
 })
 
 test('--runs limits each recurring task to that many runs, and leaves a one-time task alone', () => {
@@ -192,7 +194,7 @@ test('what Harness does not carry is reported without refusing', () => {
 test('the date a new task stops: never without a count, and its last run with --runs', () => {
   const limited = (overrides) => planned(overrides, { runs: 100 }).stop
   assert.equal(planned({ schedule: { expr: '0 9 * * *' } }).stop, 'runs until cancelled')
-  assert.equal(limited({ schedule: { expr: '0 9 * * *' } }), 'ends after 100 runs, on 2026-04-24 14:00 UTC')
+  assert.equal(limited({ schedule: { expr: '0 9 * * *' } }), 'ends after 100 runs, on 2026-04-24 13:00 UTC', 'in daylight time by then')
   assert.equal(limited({ schedule: { expr: '0 */3 * * *', tz: 'UTC' } }), 'ENDS WITHIN 30 DAYS: tell its owner. ends after 100 runs, on 2026-01-28 00:00 UTC')
   assert.equal(planned({ schedule: { expr: '0 0 30 2 *' } }).stop, 'never runs within four years, so Harness will refuse it')
   assert.equal(limited({ schedule: { expr: '0 0 30 2 *' } }), 'never runs within four years, so Harness will refuse it')
@@ -233,6 +235,39 @@ test('the cron copy matches the head: steps, ranges, lists, ORed days and weekda
   for (const bad of ['0 9 * * 7', '0 9 * *', '0 9 * * * *', '60 * * * *', '0 9 * JAN *', '*/0 * * * *', '0 9 L * *', `${'0,'.repeat(61)}0 * * * *`]) {
     assert.throws(() => parseCron(bad), Error, bad)
   }
+})
+
+test('a named zone\'s runs follow its changes as the head\'s +next-in-zone does', () => {
+  const next = (expression, zone, after) => new Date(nextRun(parseCron(expression), zone, Date.parse(after))).toISOString()
+  const york = 'America/New_York', sydney = 'Australia/Sydney'
+  // New York in 2027: 02:00 EST becomes 03:00 EDT on March 14, and 02:00 EDT
+  // becomes 01:00 EST on November 7.
+  assert.equal(next('30 2 * * *', york, '2027-03-14T05:00:00Z'), '2027-03-14T07:00:00.000Z', 'a skipped time runs at the change')
+  assert.equal(next('30 2 * * *', york, '2027-03-14T07:00:00Z'), '2027-03-15T06:30:00.000Z')
+  assert.equal(next('30 1 * * *', york, '2027-11-07T04:00:00Z'), '2027-11-07T05:30:00.000Z', 'a repeated time runs at its first occurrence')
+  assert.equal(next('30 1 * * *', york, '2027-11-07T05:30:00Z'), '2027-11-08T06:30:00.000Z', 'and never at its second')
+  assert.equal(next('0 9 * * *', york, '2027-03-12T15:00:00Z'), '2027-03-13T14:00:00.000Z')
+  assert.equal(next('0 9 * * *', york, '2027-03-13T15:00:00Z'), '2027-03-14T13:00:00.000Z')
+  assert.equal(next('0 9 * * *', york, '2027-11-05T14:00:00Z'), '2027-11-06T13:00:00.000Z')
+  assert.equal(next('0 9 * * *', york, '2027-11-06T14:00:00Z'), '2027-11-07T14:00:00.000Z')
+  // Sydney in 2027: 03:00 AEDT becomes 02:00 AEST on April 4, and 02:00 AEST
+  // becomes 03:00 AEDT on October 3.
+  assert.equal(next('30 2 * * *', sydney, '2027-04-03T14:00:00Z'), '2027-04-03T15:30:00.000Z')
+  assert.equal(next('30 2 * * *', sydney, '2027-04-03T15:30:00Z'), '2027-04-04T16:30:00.000Z')
+  assert.equal(next('30 2 * * *', sydney, '2027-10-02T14:00:00Z'), '2027-10-02T16:00:00.000Z')
+  assert.equal(next('30 2 * * *', sydney, '2027-10-02T16:00:00Z'), '2027-10-03T15:30:00.000Z')
+  assert.equal(next('0 9 * * *', sydney, '2027-04-02T12:00:00Z'), '2027-04-02T22:00:00.000Z')
+  assert.equal(next('0 9 * * *', sydney, '2027-04-02T23:00:00Z'), '2027-04-03T23:00:00.000Z')
+  assert.equal(next('0 9 * * *', sydney, '2027-10-01T12:00:00Z'), '2027-10-01T23:00:00.000Z')
+  assert.equal(next('0 9 * * *', sydney, '2027-10-01T23:00:00Z'), '2027-10-02T22:00:00.000Z')
+  // UTC and a fixed offset keep their one calendar.
+  assert.equal(next('30 1 * * *', 'UTC', '2027-11-07T04:00:00Z'), '2027-11-08T01:30:00.000Z')
+  assert.equal(next('30 1 * * *', '-05:00', '2027-11-07T04:00:00Z'), '2027-11-07T06:30:00.000Z')
+  let at = Date.parse('2027-03-12T15:00:00Z')
+  const runs = Array.from({ length: 4 }, () => new Date(at = nextRun(parseCron('0 9 * * *'), york, at)).toISOString())
+  assert.deepEqual(runs, ['2027-03-13T14:00:00.000Z', '2027-03-14T13:00:00.000Z', '2027-03-15T13:00:00.000Z', '2027-03-16T13:00:00.000Z'])
+  const last = lastRun(parseCron('30 1 * * *'), york, new Date('2027-11-06T00:00:00Z'), 3)
+  assert.deepEqual([last.count, new Date(last.at).toISOString()], [3, '2027-11-08T06:30:00.000Z'], 'the repeated hour counts once')
 })
 
 test('thread ids and Harness addresses name the same parent', () => {
@@ -455,7 +490,7 @@ test('a rerun without --runs over a task imported earlier with a count says so, 
   for (const dryRun of [false, true]) {
     const { code, output } = await importing(head.client, jobs, { dryRun })
     assert.equal(code, 0)
-    assert.match(output, /^- Weekday digest .*\| exists with a run limit \(imported earlier\); left as it is \| .*last of its 100 runs on 2026-06-03 14:00 UTC$/m)
+    assert.match(output, /^- Weekday digest .*\| exists with a run limit \(imported earlier\); left as it is \| .*last of its 100 runs on 2026-06-03 13:00 UTC$/m)
     assert.match(output, new RegExp(`chat/${host}/garden-club \\| already there`), 'a one-time task has no count to differ by')
   }
   assert.equal(head.calls.filter(({ method }) => method === 'harness/cron/add').length, sent + 1, 'only the one-time task is sent again')
@@ -471,7 +506,7 @@ test('a rerun without --runs over a task imported with a count and edited since 
   for (const dryRun of [false, true]) {
     const { code, output } = await importing(head.client, [job()], { dryRun })
     assert.equal(code, 1, `dry run ${dryRun}`)
-    assert.match(output, /^- Weekday digest .*\| exists but differs \(edited since import\?\); left as it is \| .*last of its 100 runs on 2026-06-03 14:00 UTC$/m)
+    assert.match(output, /^- Weekday digest .*\| exists but differs \(edited since import\?\); left as it is \| .*last of its 100 runs on 2026-06-03 13:00 UTC$/m)
     assert.match(output, /\bexists but differs 1, of 1 tasks\.$/m)
   }
   assert.equal(head.calls.filter(({ method }) => method === 'harness/cron/add').length, sent, 'no create is sent')
@@ -505,11 +540,27 @@ test('a desk that refuses a recurring create without a count gets a hint to reru
   const refuse = ({ args }) => args.schedule && !args.runs ? old : null
   const { code, output } = await importing(ship({ refuse }).client, [job()])
   assert.equal(code, 1)
-  assert.ok(output.includes(`failed: ${old}; if this desk predates optional run counts, rerun with --runs 100`))
+  assert.ok(output.includes(`failed: ${old} (the ship may not know the zone America/New_York); if this desk predates optional run counts, rerun with --runs 100`))
   const fixed = await importing(ship({ refuse }).client, [job()], { runs: 100 })
   assert.equal(fixed.code, 0)
   assert.match(fixed.output, /\| imported, /)
   assert.doesNotMatch((await importing(ship({ refuse: () => 'Invalid schedule request' }).client, [job()])).output, /rerun with --runs/)
+})
+
+test('a cron create the ship refuses keeps its message, with a hint when it named a zone', async () => {
+  const refuse = () => 'Invalid schedule request'
+  const named = await importing(ship({ refuse }).client, [job()])
+  assert.equal(named.code, 1)
+  assert.match(named.output, /\| failed: Invalid schedule request \(the ship may not know the zone America\/New_York\) \| /)
+  for (const tz of ['UTC', '+05:30']) {
+    assert.match((await importing(ship({ refuse }).client, [job({ schedule: { tz } })])).output, /\| failed: Invalid schedule request \| /, tz)
+  }
+})
+
+test('a planned cron task\'s line shows the zone it sends', async () => {
+  const { output } = await importing(ship().client, [job(), job({ id: 'j2', schedule: { tz: '+00:00' } })], { dryRun: true })
+  assert.match(output, /cron "0 9 \* \* 1-5" America\/New_York \| dm\/~sampel-palnet \| would import \| runs until cancelled$/m)
+  assert.match(output, /cron "0 9 \* \* 1-5" UTC \| /)
 })
 
 test('a malformed export names at most a position, never its text', () => {

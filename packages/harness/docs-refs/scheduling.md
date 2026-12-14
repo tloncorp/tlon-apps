@@ -180,12 +180,15 @@ On a moon, in this order:
 Each task is mapped this way:
 
 - A cron task becomes a recurring prompt with no run count, so it runs until
-  it is cancelled, as it did in OpenClaw. Its timezone becomes the
-  zone's offset on the day of the import, such as `-05:00` for
-  America/New_York in winter; a zone at UTC+0 is sent as `UTC`. The offset is
-  fixed: a task imported in winter runs an hour off, in local time, while
-  daylight saving is in effect. A cron task with no `tz` is refused, because
-  it ran in the OpenClaw host's zone, which the export does not record.
+  it is cancelled, as it did in OpenClaw. Its timezone is the zone's name,
+  such as `America/New_York`, so it follows the zone's daylight-saving
+  changes. A `tz` that is itself an offset is sent as that fixed offset, and
+  a zero offset as `UTC`. A cron task with no `tz` is refused, because it ran
+  in the OpenClaw host's zone, which the export does not record; so is a zone
+  name the script's runtime does not know. The ship reads a name from its own
+  zone table, which no read exposes, so a dry run cannot tell whether the
+  ship knows the zone. When the ship refuses a create, the task's line keeps
+  the ship's message and adds "(the ship may not know the zone <name>)".
 - A one-time (`at`) task becomes a one-time prompt at the same instant, in UTC.
   One whose time has passed, or is more than ten years away, is refused.
 - A delivery `to` naming the owner's ship (`~ship`, `dm/~ship`, `dm:~ship`,
@@ -239,7 +242,10 @@ with `--runs 100` imports those tasks. Nothing is retried on its own.
 
 For each new cron task the script prints "runs until cancelled", or with
 `--runs` the date of its last run, worked out from the expression and the
-offset; when the four-year search runs out first, it prints the last run it
+zone. For a named zone it follows the head's rule for daylight-saving
+changes, but from the runtime's time zone data rather than the head's own
+table, so it is the script's best account, not a guarantee. When the
+four-year search runs out first, it prints the last run it
 finds, and a date more than a hundred years away is not worked out: the line
 says it runs for more than a hundred years. For an expression outside the
 grammar above it says so; the head decides whether to accept it. For a

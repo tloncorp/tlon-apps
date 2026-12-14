@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { Client, cookie } from './lib/ship-client.mjs'
-import { conversationsOf, idOf, nextRun, offsetOf, parseCron, run, timeOf } from '../acp/import-openclaw-schedules.mjs'
+import { conversationsOf, idOf, nextRun, parseCron, run, timeOf } from '../acp/import-openclaw-schedules.mjs'
 
 const peerUrl = process.env.PEER_URL, nest = process.env.TEST_NEST
 assert.ok(peerUrl && nest && process.env.PEER_COOKIE, 'Set PEER_URL, PEER_COOKIE and TEST_NEST')
@@ -142,7 +142,7 @@ try {
   for (const name of imported) {
     const { schedule, payload } = jobs[name], made = held.get(idOf(jobs[name]))
     assert.ok(made, name)
-    const timezone = schedule.kind === 'cron' ? offsetOf(schedule.tz, now) : 'UTC'
+    const timezone = schedule.kind === 'cron' ? schedule.tz : 'UTC'
     assert.deepEqual(
       { schedule: made.schedule, timezone: made.timezone, destination: made.destination, remaining: made.remaining, actor: made.actor, binding: made.sourceBinding, prompt: made.prompt, state: made.state, kind: made.kind },
       { schedule: schedule.kind === 'cron' ? schedule.expr : once, timezone, destination: expected(name), remaining: schedule.kind === 'cron' ? null : 1,
@@ -151,8 +151,8 @@ try {
     const first = schedule.kind === 'cron' ? nextRun(parseCron(schedule.expr), timezone, now.getTime()) : Date.parse(once)
     assert.equal(timeOf(made.next), first, `${name} next run`)
   }
-  assert.ok(['-05:00', '-04:00'].includes(held.get(idOf(jobs.dm)).timezone))
-  assert.equal(held.get(idOf(jobs.dmBare)).timezone, '+05:30')
+  assert.equal(held.get(idOf(jobs.dm)).timezone, 'America/New_York')
+  assert.equal(held.get(idOf(jobs.dmBare)).timezone, 'Asia/Kolkata')
   assert.equal(held.get(idOf(jobs.channel)).timezone, 'UTC')
   // Worked out by hand: 09:05 at +05:30 on the 1st is 03:35 UTC that day, in
   // the first year whose `month` is still ahead.
