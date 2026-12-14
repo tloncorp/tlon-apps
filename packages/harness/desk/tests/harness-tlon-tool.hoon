@@ -24,11 +24,10 @@
   %-  expect
   !>  ?&  (find-sub:ht 'searches this and every other DM, group DM and joined channel at once' text)
           (find-sub:ht 'lcm_search covers only your own sessions' text)
+          (find-sub:ht 'Check hit authors' text)
           (find-sub:ht 'history_around' text)
-          (find-sub:ht 'parent set to' text)
+          (find-sub:ht 'history(parent)' text)
           (find-sub:ht 'club_history' text)
-          (find-sub:ht 'check each hit' text)
-          (find-sub:ht 'when search finds nothing' text)
           (find-sub:ht 'search_history hit is a nearby question' msg-help)
           (find-sub:ht 'read its thread replies' msg-help)
       ==

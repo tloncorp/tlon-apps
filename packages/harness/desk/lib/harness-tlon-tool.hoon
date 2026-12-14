@@ -6,7 +6,7 @@
 ::  The conversation's own search tools sit beside this one in the catalog
 ::  and look like the obvious choice, so name what they miss.
 ++  search-guidance
-  'What was said in Tlon, by you or anyone, is in its DMs and channels: to recall anything said earlier, such as an answer or recommendation, even one the user places in this conversation, use search_history with only query, which searches this and every other DM, group DM and joined channel at once. lcm_search covers only your own sessions. A keyword hit often lands on the question rather than the answer, or misses when the target uses different words: check each hit\'s author against who the user named (your own ship for "your" message); for a DM or channel hit, call history_around to read neighboring messages at the same level or history with parent set to the hit\'s message_id to read replies in its thread; for a group DM (club) hit, use club_history; and when search finds nothing, read the named chat directly with history or club_history.'
+  'To recall anything said in Tlon, use search_history(query) alone, which searches this and every other DM, group DM and joined channel at once (lcm_search covers only your own sessions). Check hit authors; use history_around or history(parent) around a hit, or history/club_history on misses.'
 ++  help
   |=  topic=@t
   ^-  @t
