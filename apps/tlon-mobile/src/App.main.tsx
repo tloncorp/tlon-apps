@@ -26,6 +26,7 @@ import { BaseProviderStack } from '@tloncorp/app/provider/BaseProviderStack';
 import {
   AgentOnboardingSequence,
   EmailSupportLink,
+  AppLoadingOverlay,
   AppLoadingScreen,
   SplashSequence,
   Text,
@@ -248,6 +249,7 @@ export function ConnectedAppContent({
   return (
     <BaseProviderStack migrationState={migrationState}>
       <ConnectedNavigationContent splashIsHidden={splashIsHidden} />
+      <AppLoadingOverlay />
     </BaseProviderStack>
   );
 }

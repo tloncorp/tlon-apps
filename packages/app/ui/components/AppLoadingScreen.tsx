@@ -1,110 +1,137 @@
-import { Icon } from '@tloncorp/ui';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
+import { StyleSheet } from 'react-native';
 import Animated, {
   Easing,
+  cancelAnimation,
+  interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { View } from 'tamagui';
+import { View, useTheme } from 'tamagui';
 
-const LOGO_SIZE = 48;
-// The Sato icon draws the mark 17 units across its longer side in its
-// 24-unit box.
-const ICON_BOX_PER_MARK = 24 / 17;
-// Waits shorter than this never show the mark, so a fast launch doesn't flash it.
-const GROW_DELAY_MS = 150;
-const GROW_MS = 700;
-const BREATHE_MS = 1100;
+import { BrushFlower } from './BrushFlower';
+import { LEAVE_MS, SHOW_DELAY_MS, appLoading } from './appLoading';
+import {
+  BRUSH_FLOWER_DRAW_MS,
+  BRUSH_FLOWER_TRACINGS,
+} from './brushFlowerPaths';
 
-// Launch passes through several loading screens in a row (routing, hosting
-// auth, session start, navigation restore). Grow the mark only on the first,
-// so each handoff continues the same breathing mark instead of restarting.
-let hasGrown = false;
+const FLOWER_SIZE = 48;
+const TRACING_MS = 140;
 
 /**
- * Full-screen loading state for app launch and login: the Sato mark grows in,
- * then breathes until the app is ready. Runs on the UI thread, so it keeps
- * moving while the JS thread is busy starting sync.
+ * Full-screen loading state for app launch and login. It holds the page blank
+ * while `AppLoadingOverlay`, above the whole app, draws the flower.
  */
 export function AppLoadingScreen() {
+  useLayoutEffect(() => appLoading.hold(), []);
+
+  return (
+    <View flex={1} backgroundColor="$background" testID="AppLoadingScreen" />
+  );
+}
+
+/**
+ * Draws the Sato flower for as long as any `AppLoadingScreen` is mounted, then
+ * lets the brush run dry over the app as it appears. It sits above the app so
+ * one drawing carries on from each loading screen to the next, and so leaving
+ * doesn't hold the app back. Runs on the UI thread, so it keeps moving while
+ * the JS thread is busy starting sync.
+ */
+export function AppLoadingOverlay() {
+  const { phase, wait } = useSyncExternalStore(
+    appLoading.subscribe,
+    appLoading.getState
+  );
   const reduceMotion = useReducedMotion();
-  const grown = hasGrown;
-  const scale = useSharedValue(grown || reduceMotion ? 1 : 0.3);
-  const opacity = useSharedValue(grown || reduceMotion ? 1 : 0);
+
+  if (phase === 'hidden' || (phase === 'leaving' && reduceMotion)) {
+    return null;
+  }
+
+  return (
+    <LoadingFlower
+      key={wait}
+      leaving={phase === 'leaving'}
+      reduceMotion={reduceMotion}
+    />
+  );
+}
+
+function LoadingFlower({
+  leaving,
+  reduceMotion,
+}: {
+  leaving: boolean;
+  reduceMotion: boolean;
+}) {
+  const theme = useTheme();
+  const drawnMs = useSharedValue(0);
+  const tracing = useSharedValue(0);
+  const dryness = useSharedValue(0);
 
   useEffect(() => {
+    drawnMs.value = withDelay(
+      SHOW_DELAY_MS,
+      withTiming(BRUSH_FLOWER_DRAW_MS, {
+        duration: reduceMotion ? 0 : BRUSH_FLOWER_DRAW_MS,
+        easing: Easing.linear,
+      })
+    );
     if (reduceMotion) {
       return;
     }
-    hasGrown = true;
-    const breathe = withRepeat(
-      withTiming(0.9, {
-        duration: BREATHE_MS,
-        easing: Easing.inOut(Easing.sin),
+    tracing.value = withRepeat(
+      withTiming(BRUSH_FLOWER_TRACINGS, {
+        duration: BRUSH_FLOWER_TRACINGS * TRACING_MS,
+        easing: Easing.linear,
       }),
-      -1,
-      true
+      -1
     );
-    const fade = withRepeat(
-      withTiming(0.55, {
-        duration: BREATHE_MS,
-        easing: Easing.inOut(Easing.sin),
-      }),
-      -1,
-      true
-    );
-    if (grown) {
-      scale.value = breathe;
-      opacity.value = fade;
+  }, [drawnMs, reduceMotion, tracing]);
+
+  useEffect(() => {
+    if (!leaving) {
       return;
     }
-    scale.value = withDelay(
-      GROW_DELAY_MS,
-      withSequence(
-        withTiming(1, {
-          duration: GROW_MS,
-          easing: Easing.out(Easing.back(1.6)),
-        }),
-        breathe
-      )
-    );
-    opacity.value = withDelay(
-      GROW_DELAY_MS,
-      withSequence(
-        withTiming(1, {
-          duration: GROW_MS / 2,
-          easing: Easing.out(Easing.quad),
-        }),
-        withTiming(1, { duration: GROW_MS / 2 }),
-        fade
-      )
-    );
-  }, [grown, opacity, reduceMotion, scale]);
+    // Leave with whatever is on the page, even if the drawing isn't finished.
+    cancelAnimation(drawnMs);
+    dryness.value = withTiming(1, {
+      duration: LEAVE_MS,
+      easing: Easing.linear,
+    });
+  }, [dryness, drawnMs, leaving]);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ scale: scale.value }],
+  const pageStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(dryness.value, [0.4, 1], [1, 0], 'clamp'),
   }));
 
   return (
     <View
-      flex={1}
+      // Without its own native view from the start, changing `pointerEvents`
+      // gives it one and moves the canvas into it, and Skia drops what it was
+      // drawing when its view moves.
+      collapsable={false}
+      style={StyleSheet.absoluteFill}
       alignItems="center"
       justifyContent="center"
-      testID="AppLoadingScreen"
+      pointerEvents={leaving ? 'none' : 'auto'}
+      testID="AppLoadingOverlay"
     >
-      <Animated.View style={animatedStyle}>
-        <Icon
-          type="Sato"
-          color="$primaryText"
-          customSize={[LOGO_SIZE, LOGO_SIZE * ICON_BOX_PER_MARK]}
-        />
+      <Animated.View style={[StyleSheet.absoluteFill, pageStyle]}>
+        <View flex={1} backgroundColor="$background" />
       </Animated.View>
+      <BrushFlower
+        size={FLOWER_SIZE}
+        color={theme.primaryText.val}
+        drawnMs={drawnMs}
+        tracing={tracing}
+        dryness={dryness}
+      />
     </View>
   );
 }

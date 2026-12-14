@@ -1,5 +1,5 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { LoadingSpinner, View } from '@tloncorp/app/ui';
+import { AppLoadingScreen } from '@tloncorp/app/ui';
 import { createDevLogger } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import { useEffect } from 'react';
@@ -90,14 +90,5 @@ export function InitialStateCheckScreen({ navigation }: Props) {
     checkInitialState();
   }, []);
 
-  return (
-    <View
-      flex={1}
-      backgroundColor="$background"
-      justifyContent="center"
-      alignItems="center"
-    >
-      <LoadingSpinner />
-    </View>
-  );
+  return <AppLoadingScreen />;
 }
