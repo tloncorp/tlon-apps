@@ -110,7 +110,9 @@ export function DetailRow({
 export function PreviewText({ value }: { value: string }) {
   return (
     <SizableText
-      size="$s"
+      fontFamily="$mono"
+      fontSize={12}
+      lineHeight={17}
       color="$secondaryText"
       backgroundColor="$background"
       borderRadius="$s"

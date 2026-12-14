@@ -526,7 +526,7 @@ describe('taskRunDetailSections', () => {
     expect(closed).toMatchObject({
       title: '1. web search',
       value: 'completed',
-      subtitle: 'query: news · 3.0s',
+      subtitle: '3.0s',
       expanded: false,
     });
     closed.onPress?.();
@@ -537,7 +537,7 @@ describe('taskRunDetailSections', () => {
         'tools'
       ).rows[0]
     ).toMatchObject({
-      subtitle: 'query: news · 3.0s\n\n{"query":"news"}',
+      subtitle: '3.0s\n\n{\n  "query": "news"\n}',
       expanded: true,
     });
   });

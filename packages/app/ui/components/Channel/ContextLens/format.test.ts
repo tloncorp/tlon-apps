@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { canRetryLens, formatWallDateTime } from './format';
+import {
+  canRetryLens,
+  formatToolArguments,
+  formatWallDateTime,
+} from './format';
 import type { ContextLens, ContextLensStatus } from './types';
 
 function makeLens(overrides: Partial<ContextLens> = {}): ContextLens {
@@ -105,5 +109,29 @@ describe('formatWallDateTime', () => {
 
   it('handles missing timestamps', () => {
     expect(formatWallDateTime()).toBe('unknown');
+  });
+});
+
+describe('formatToolArguments', () => {
+  it('indents arguments and the JSON strings nested in them', () => {
+    expect(
+      formatToolArguments(
+        '{"name":"search","arguments":"{\\"query\\":\\"news\\"}","note":"{not json"}'
+      )
+    ).toBe(
+      [
+        '{',
+        '  "name": "search",',
+        '  "arguments": {',
+        '    "query": "news"',
+        '  },',
+        '  "note": "{not json"',
+        '}',
+      ].join('\n')
+    );
+  });
+
+  it('shows clipped arguments as sent', () => {
+    expect(formatToolArguments('{"query":"ne')).toBe('{"query":"ne');
   });
 });
