@@ -203,10 +203,9 @@ export function daValue(text) {
 }
 // A @da as `scot %da` prints it, for years 1970 to 9999: month and day in two
 // digits, and the fraction, the low 64 bits, in 16-bit chunks without trailing
-// zero chunks. Milliseconds would lose the fraction, and a thread address must
-// match the ship's byte for byte. Kernels differ, and older ones print month
-// and day unpadded, so nothing compares this output as text; sameAddress
-// compares addresses.
+// zero chunks. It keeps the timestamp's exact value, which milliseconds would
+// lose. Kernels differ, and older ones print month and day unpadded, so
+// nothing compares this output as text; sameAddress compares addresses.
 export function daText(id) {
   const offset = id - epoch
   const date = new Date(Number(offset >> 64n) * 1000)

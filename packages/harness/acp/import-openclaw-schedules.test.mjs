@@ -301,6 +301,16 @@ test('a DM thread id that does not say who wrote the first message is refused, o
   assert.ok(flat.notes.includes('posts to the conversation, not the thread'))
 })
 
+test('an import passes --threads-to-parent through for a DM thread id that does not say who wrote the first message', async () => {
+  const bare = [job({ delivery: { to: `tlon:${owner}`, threadId: '170141184507774836402186419052111462400' } })]
+  const refused = await importing(ship().client, bare)
+  assert.match(refused.output, /\| refused: the export does not say who wrote the thread's first message; --threads-to-parent posts to the DM instead/)
+  const head = ship()
+  const flat = await importing(head.client, bare, { threadsToParent: true })
+  assert.match(flat.output, new RegExp(`\\| dm/${owner} \\| imported, .*posts to the conversation, not the thread`))
+  assert.deepEqual(head.rows().map(({ sourceBinding }) => sourceBinding), ['b-dm'])
+})
+
 // A ship with these conversations and schedules; calls records what was sent.
 // A stand-in head: it keeps schedules, answers an identical repeat with the
 // row it holds, refuses a different one, and lets a test edit a row as
