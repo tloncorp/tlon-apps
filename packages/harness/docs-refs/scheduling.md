@@ -279,9 +279,10 @@ it from a schedule the owner edited to that offset, so the move is asked for:
 with `--rezone`, it edits each active one to the named zone, keeping its id,
 run conversation, destination, grants and runs left, and prints "moved to
 <zone>" with the next run. Only an active schedule is moved, since an edit
-would make a completed one active again; the line of a completed, cancelled
-or paused one says it holds the offset and why it was not moved. A dry run with `--rezone` prints "would
-move to <zone>" and changes nothing. A move the head refuses, because the
+would make a completed one active again: without `--rezone`, the line of a
+completed, cancelled or paused one says "it is <state>, so --rezone would not
+move it", and with it, that it holds the offset and why it was not moved. A
+dry run with `--rezone` prints "would move to <zone>" and changes nothing. A move the head refuses, because the
 schedule changed since it was listed, a run or delivery is pending, or its
 authority is gone, is reported with the head's message.
 

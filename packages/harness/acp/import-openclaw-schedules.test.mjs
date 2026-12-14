@@ -582,6 +582,11 @@ test('--rezone moves an active one to its zone, keeping its runs left, and leave
   ]
   const jobs = ['j1', 'j2', 'j3', 'j4', 'j5'].map((id) => job({ id, displayName: id }))
   const head = ship({ schedules }), before = head.rows()
+  const plain = await importing(head.client, jobs, { dryRun: true })
+  assert.match(plain.output, /^- j1 .*\| exists at the fixed offset -05:00; --rezone moves it to America\/New_York \| /m)
+  for (const [id, state] of [['j3', 'complete'], ['j4', 'cancelled'], ['j5', 'paused']]) {
+    assert.match(plain.output, new RegExp(`^- ${id} .*\\| exists at the fixed offset -05:00; it is ${state}, so --rezone would not move it \\| `, 'm'))
+  }
   const dry = await importing(head.client, jobs, { dryRun: true, rezone: true })
   assert.equal(dry.code, 0)
   assert.match(dry.output, /^- j1 .*\| would move to America\/New_York \| /m)

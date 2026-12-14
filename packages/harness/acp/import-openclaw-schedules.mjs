@@ -510,9 +510,9 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
       const { schedule, timezone, prompt } = row.import.args
       stop = stopOf(prior, now)
       if (heldOffset(prior, row.import, owner, now)) {
-        if (!rezone) [kind, detail] = ['exists at the fixed offset', ` ${prior.timezone}; --rezone moves it to ${timezone}`]
         // Only an active schedule is moved: an edit would make a completed one
         // active again.
+        if (!rezone) [kind, detail] = ['exists at the fixed offset', ` ${prior.timezone}; ${prior.state === 'active' ? `--rezone moves it to ${timezone}` : `it is ${prior.state}, so --rezone would not move it`}`]
         else if (prior.state !== 'active') [kind, detail] = ['holds the fixed offset', ` ${prior.timezone}; not moved because it is ${prior.state}`]
         else if (dryRun) [kind, detail] = ['would move', ` to ${timezone}`]
         else {
