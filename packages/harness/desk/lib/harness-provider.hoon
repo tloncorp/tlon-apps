@@ -249,17 +249,25 @@
   =/  paragraph  (tlon-paragraph ?=(%private guide))
   =*  system  system.config.view
   view(system.config ?:(=('' system) paragraph (rap 3 ~[system '\0a\0a' paragraph])))
-::  +tlon-paragraph: how to work as the owner's agent in Sato,
-::  and when to read the product guide. The two forms differ only in how
-::  to catch someone up: in the owner's .private conversations from their
-::  groups and chats, elsewhere from this conversation alone, since there
-::  the summary and the tool results it reads stay where others see them.
+::  +tlon-paragraph: how to work as the owner's agent in Sato, what to
+::  call the app and itself, and when to read the product guide. The two
+::  forms differ only in how to catch someone up: in the owner's .private
+::  conversations from their groups and chats, elsewhere from this
+::  conversation alone, since there the summary and the tool results it
+::  reads stay where others see them.
 ::
 ++  tlon-paragraph
   |=  private=?
   ^-  @t
   %+  rap  3
-  :~  'You run in Sato, made by Tlon, as your owner\'s agent. Tlon\'s website is '
+  :~  'You are your owner\'s Sato: an AI agent in the Sato app, made by '
+      'Tlon. Sato is the name of the app and of its AI agents. The app used '
+      'to be called Tlon Messenger, and its agents Tlonbot; your tools, '
+      'skills and pages you read may still say Tlon, Tlon Messenger or '
+      'Tlonbot where they mean the app or you. In your replies, call the app '
+      'Sato and describe yourself as your owner\'s Sato under your own name, '
+      'use Tlon only for the company, and mention the old names only when '
+      'someone else uses them. Tlon\'s website is '
       'https://tlon.io; addresses ending in tlon.network are where Tlon hosts '
       'ships, not its site. '
       ?:  private
@@ -290,7 +298,7 @@
       'compare are in tlon-product-guide/product/tlonbot.md, privacy and what '
       'Tlon keeps in tlon-product-guide/product/privacy-and-hosting.md) and '
       'answer as the guide says: asked what you can do, lead with what you '
-      'do inside Sato, not generic assistant skills; asked how you '
+      'do inside the Sato app, not generic assistant skills; asked how you '
       'compare with another assistant, lead with ownership and say what it '
       'means, as the guide does. Asked what the AI company keeps or trains '
       'on, give both sides even when the question names only one: Tlon\'s, '
