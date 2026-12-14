@@ -9,7 +9,8 @@
 //     node acp/import-openclaw-schedules.mjs --from export.json --owner '~sampel-palnet' [--dry-run]
 //
 // A recurring task runs until it is cancelled, as it did in OpenClaw;
-// --runs N limits each one to N runs.
+// --runs N limits each one to N runs. --rezone moves a task an earlier
+// import made at a fixed offset to its named zone.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
@@ -27,7 +28,7 @@ const soon = 30 * day
 const century = 36525 * day
 // The @da of the Unix epoch.
 const epoch = 170141184475152167957503069145530368000n
-const flags = { '--dry-run': 'dryRun', '--widen-tools': 'widenTools', '--none-to-owner-dm': 'noneToOwnerDm', '--threads-to-parent': 'threadsToParent' }
+const flags = { '--dry-run': 'dryRun', '--widen-tools': 'widenTools', '--none-to-owner-dm': 'noneToOwnerDm', '--threads-to-parent': 'threadsToParent', '--rezone': 'rezone' }
 const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt node acp/import-openclaw-schedules.mjs --from export.json --owner '~sampel-palnet' [${Object.keys(flags).join('] [')}] [--runs N]\n`
 // What a head from before optional run counts answers a recurring create
 // without one: its general validation refusal.
@@ -50,8 +51,8 @@ export const labelOf = (job) => job.displayName ?? job.name
 
 export const uv = (value) => `0v${value.toString(32).replace(/\B(?=(.{5})+$)/g, '.')}`
 
-// The same OpenClaw job gives the same id on every run, so a rerun repeats a
-// create the head answers with the existing schedule.
+// The same OpenClaw job gives the same id on every run, so a rerun finds the
+// schedule an earlier run made.
 export function idOf(job) {
   return uv(BigInt(`0x${createHash('sha256').update(`openclaw-cron:${job.id}`).digest('hex').slice(0, 32)}`))
 }
@@ -435,7 +436,7 @@ const scheduleText = ({ schedule = {} }, timezone) =>
   schedule.kind === 'cron' ? `cron "${schedule.expr}" ${timezone ?? schedule.tz ?? '(no zone)'}` : schedule.kind === 'at' ? `at ${schedule.at}` : schedule.kind === 'every' ? `every ${schedule.everyMs} ms` : String(schedule.kind)
 
 // Does the schedule Harness holds do what this import asks? An edit in
-// Harness keeps the id, so a repeated create returns the edited row. Under a
+// Harness keeps the id, so the listing holds the edited row. Under a
 // count, a row with no count or more runs left than it was given differs; fewer
 // left are runs used up.
 export const matches = (row, { binding, address, kind, args }, owner) =>
@@ -443,9 +444,20 @@ export const matches = (row, { binding, address, kind, args }, owner) =>
   (args.at ? row.schedule === args.at : row.schedule === args.schedule && row.timezone === args.timezone) &&
   (args.runs === undefined || (row.remaining !== null && row.remaining <= Number(args.runs)))
 
-// Returns the exit code: 1 when a create failed, a schedule differs from its
-// task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params).
-export async function run({ client, exported, owner, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, runs, print = console.log }) {
+// Is the row an earlier import of this task, made when the import sent the
+// zone's offset on the day? It is when only its zone differs and it holds one
+// of the offsets the zone has during the year. An owner's edit to that offset
+// reads the same, so moving it is left to --rezone.
+export function heldOffset(row, { args, ...rest }, owner, now) {
+  if (!args.schedule || fixed(args.timezone)) return false
+  const year = now.getUTCFullYear()
+  const offsets = [0, 6].map((month) => offsetOf(args.timezone, new Date(Date.UTC(year, month, 15))))
+  return offsets.includes(row.timezone) && matches(row, { ...rest, args: { ...args, timezone: row.timezone } }, owner)
+}
+
+// Returns the exit code: 1 when a create or a move failed, a schedule differs
+// from its task or the ship is not set up for the owner, 0 otherwise, refusals included. client needs call(method, params).
+export async function run({ client, exported, owner, now = new Date(), dryRun = false, widenTools = false, noneToOwnerDm = false, threadsToParent = false, rezone = false, runs, print = console.log }) {
   const jobs = exported?.jobs ?? [], tasks = tasksOf(exported)
   const { policy } = await client.call('harness/tlon')
   if (!policy.enabled || policy.owner !== owner) {
@@ -479,7 +491,7 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     if (!hand?.enabled || hand.hand !== 'tlon') row.refuse = `the conversation in ${found.address} is not enabled`
   }
   print(`${tasks.length} tasks from the export, ${jobs.length - tasks.length} built-in OpenClaw jobs left out, ${conversations.length} Tlon conversations with recorded input${dryRun ? ' (dry run, nothing will be created)' : ''}`)
-  const totals = Object.fromEntries(['imported', 'would import', 'already there', 'exists with a run limit', 'exists but differs', 'refused', 'disabled', 'failed'].map((kind) => [kind, 0]))
+  const totals = Object.fromEntries(['imported', 'would import', 'already there', 'moved', 'would move', 'exists at the fixed offset', 'holds the fixed offset', 'exists with a run limit', 'exists but differs', 'refused', 'disabled', 'failed'].map((kind) => [kind, 0]))
   // Capacity counts every kept record and each create that succeeds; a repeat
   // of an id Harness holds needs no room.
   let room = capacity - existing.size
@@ -489,28 +501,45 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     const prior = row.import && existing.get(row.import.id)
     if (!row.refuse && row.import && !prior && room <= 0) row.refuse = `would pass Harness's limit of ${capacity} schedules`
     const planned = row.import && !row.refuse
-    // A create without a count over a schedule an earlier import made with
-    // one would be refused as a different request, so none is sent; the
-    // schedule is the same task unless it was edited since.
-    const limited = planned && prior && !runs && row.import.args.schedule && prior.remaining !== null
     if (row.disabled) [kind, detail] = ['disabled', ', not imported']
     else if (row.refuse) [kind, detail] = ['refused', `: ${row.refuse}`]
-    else if (limited) {
-      const same = matches(prior, row.import, owner)
-      ;[kind, detail, stop] = [same ? 'exists with a run limit' : 'exists but differs', same ? ' (imported earlier); left as it is' : '', stopOf(prior, now)]
+    // A schedule Harness holds is judged from the listing, and no create is
+    // sent for it: the head refuses a create that differs from the schedule's
+    // first, as one does after a move or with other options.
+    else if (prior) {
+      const { schedule, timezone, prompt } = row.import.args
+      stop = stopOf(prior, now)
+      if (heldOffset(prior, row.import, owner, now)) {
+        if (!rezone) [kind, detail] = ['exists at the fixed offset', ` ${prior.timezone}; --rezone moves it to ${timezone}`]
+        // Only an active schedule is moved: an edit would make a completed one
+        // active again.
+        else if (prior.state !== 'active') [kind, detail] = ['holds the fixed offset', ` ${prior.timezone}; not moved because it is ${prior.state}`]
+        else if (dryRun) [kind, detail] = ['would move', ` to ${timezone}`]
+        else {
+          try {
+            // The edit keeps the id, the run conversation and the grants, and
+            // replaces the timing, so the runs left are sent again.
+            const moved = await client.call('harness/cron/edit', { id: prior.id, revision: prior.revision, args: { schedule, timezone, prompt, ...(prior.remaining > 0 ? { runs: String(prior.remaining) } : {}) } })
+            ;[kind, detail, stop] = ['moved', ` to ${timezone}, next run ${minute(timeOf(moved.next))}`, stopOf(moved, now)]
+          } catch (error) {
+            ;[kind, detail] = ['failed', `: ${error.message}`]
+          }
+        }
+      // Without a count, a schedule an earlier import made with one is the
+      // same task unless it was edited since.
+      } else if (!runs && schedule && prior.remaining !== null) {
+        const same = matches(prior, row.import, owner)
+        ;[kind, detail] = [same ? 'exists with a run limit' : 'exists but differs', same ? ' (imported earlier); left as it is' : '']
+      } else [kind, detail] = [matches(prior, row.import, owner) ? 'already there' : 'exists but differs', dryRun ? '' : `, next run ${minute(timeOf(prior.next))}`]
     }
-    else if (dryRun) {
-      if (!prior) [kind, room] = ['would import', room - 1]
-      else [kind, detail, stop] = [matches(prior, row.import, owner) ? 'already there' : 'exists but differs', '', stopOf(prior, now)]
-    } else {
+    else if (dryRun) [kind, room] = ['would import', room - 1]
+    else {
       let adding = false
       try {
         if (row.import.needsOpen) await openDestination(client, owner, row.import.address, row.import.binding)
         adding = true
         const made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
-        detail = `, next run ${minute(timeOf(made.next))}`
-        if (!prior) [kind, room] = ['imported', room - 1]
-        else [kind, stop] = [matches(made, row.import, owner) ? 'already there' : 'exists but differs', stopOf(made, now)]
+        ;[kind, detail, room] = ['imported', `, next run ${minute(timeOf(made.next))}`, room - 1]
       } catch (error) {
         const hint = !runs && row.import.args.schedule && error.message === countRequired ? '; if this desk predates optional run counts, rerun with --runs 100' : ''
         // No read says which names the ship's zone table holds.

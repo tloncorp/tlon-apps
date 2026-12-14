@@ -254,24 +254,38 @@ and the runs it has left, or says it runs until cancelled when it has no
 count; a stopped schedule with no count shows only its state. A schedule that
 ends within 30 days is marked, so the operator can tell the owner.
 
-The schedule id is derived from the OpenClaw task's id, so a rerun repeats the
-same creates. The head answers each with the schedule it holds, and the script
-compares that schedule's timing, prompt, conversation and kind with the task:
-the same is reported as already there, and a schedule edited in Harness since
-the import as existing but different, left as it is. A rerun without
-`--runs` over a task an earlier import made with a count, unchanged since,
-reports it as existing with a run limit and leaves it as it is, without
-sending its create; that is not a failure. With `--runs N`, a schedule that
+The schedule id is derived from the OpenClaw task's id, so a rerun finds the
+schedules an earlier run made in the ship's listing, and sends no create for
+them: the head keeps a schedule's first create and refuses a different one
+under the same id. The script compares the listed schedule's timing, prompt,
+conversation and kind with the task: the same is reported as already there,
+and a schedule edited in Harness since the import as existing but different,
+left as it is. A rerun without `--runs` over a task an earlier import made
+with a count, unchanged since, reports it as existing with a run limit and
+leaves it as it is; that is not a failure. With `--runs N`, a schedule that
 has no count or more than N runs left differs from the task, since an edit
-in Harness gave it that; fewer runs left are runs already used. A rerun that
-would create a task differently is refused by the head. That happens after
-the zone's offset changes, after the conversation gets a new binding, or with
-a different choice of options.
+in Harness gave it that; fewer runs left are runs already used.
+
+A cron task imported before the script sent zone names holds the offset its
+zone had on the day of the import. A rerun reports such a schedule, one that
+differs from its task only in holding one of the offsets its zone has during
+the year, as "exists at the fixed offset -05:00; --rezone moves it to
+America/New_York", changes nothing, and does not fail. The script cannot tell
+it from a schedule the owner edited to that offset, so the move is asked for:
+with `--rezone`, it edits each active one to the named zone, keeping its id,
+run conversation, destination, grants and runs left, and prints "moved to
+<zone>" with the next run. Only an active schedule is moved, since an edit
+would make a completed one active again; the line of a completed, cancelled
+or paused one says it holds the offset and why it was not moved. A dry run with `--rezone` prints "would
+move to <zone>" and changes nothing. A move the head refuses, because the
+schedule changed since it was listed, a run or delivery is pending, or its
+authority is gone, is reported with the head's message.
 
 The script prints one line per task, with its label, schedule, destination,
 outcome and notes, then totals. It prints no prompt. It exits non-zero when a
-create fails, a schedule differs from its task, or the ship is not set up for
-the owner, and zero otherwise, refusals included. A malformed export is
+create or a move fails, a schedule differs from its task, or the ship is not
+set up for the owner, and zero otherwise, refusals and schedules left at a
+fixed offset included. A malformed export is
 reported by position only, without its text.
 
 ## Native and ACP API

@@ -163,7 +163,7 @@ try {
   console.log('--- second run of the same file')
   const second = await importing()
   assert.equal(second.code, 0)
-  assert.equal(adds, imported.length, 'the repeats go to the head, which checks them')
+  assert.equal(adds, 0, 'a rerun is judged from the listing and sends no create')
   for (const name of imported) assert.match(line(second.output, jobs[name].name), /\| already there, next run /, name)
   assert.match(second.output, /^already there 5, refused 6, disabled 1, of 12 tasks\.$/m)
   assert.deepEqual(await schedules(), held, 'a second run creates nothing')
