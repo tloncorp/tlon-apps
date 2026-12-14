@@ -851,6 +851,13 @@ reconnection repair the claim. A failed Contacts read or edit retries on the
 next adapter event without blocking chat or creating a nack loop. If the whole
 ship stops, peers retain the last published claim until the ship returns.
 
+During a single Urbit event, successive local delivery callbacks can share
+a healthy Steward renewal time. Each callback still checks the head and
+updates its own deadlines, including presence and Lens retries. A new event,
+subscription change, refusal or lease acknowledgment requires a fresh check.
+The hand reads the schedule once when deciding to claim a publication and
+again before dispatch so changes in permission still take effect.
+
 The same reconciliation publishes the `bot-info` claim that identifies the
 runtime to the app (`docs/bot-info.md`):
 `{"v":1,"harness":"harness","version":"<version>"}`, whatever the hand's

@@ -52,6 +52,10 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
+::  Only the live agent shares a healthy lease renewal within one event.
+::  The saved state and the boot path never inherit this reading.
+::
+=|  healthy=(unit [at=@da owner=@p renew=@da])
 =|  state-10:t
 =*  state  -
 ^-  agent:gall
@@ -73,6 +77,7 @@
   ++  on-save  !>(state)
   ++  on-load
     |=  old=vase
+    =.  healthy  ~
     =.  state  (load:migration old)
     =?  watching  !enabled.policy  |
     =/  engine  (retire-dropped:cor (dropped:migration old))
@@ -86,6 +91,7 @@
     [cards this]
   ++  on-poke
     |=  [=mark =vase]
+    =.  healthy  ~
     ?>  =(our.bowl src.bowl)
     ?:  =(%harness-hosted mark)
       =/  request  !<(request:hosted vase)
@@ -153,6 +159,15 @@
   ::
   ++  on-agent
     |=  [=wire =sign:agent:gall]
+    ::  Only successive local delivery callbacks may share maintenance.
+    ::  A refusal, subscription change or unrelated signal breaks the chain.
+    =/  reuse
+      ?|  &(?=([?(%command %presence) ~] wire) ?=([%poke-ack ~] sign))
+          &(?=([%publish @ @ ~] wire) ?=([%poke-ack ~] sign))
+          &(?=([%hand @ @ ~] wire) ?=(?([%watch-ack ~] [%fact *]) sign))
+          &(?=([?(%head %activity) ~] wire) ?=(%fact -.sign))
+      ==
+    =?  healthy  !reuse  ~
     ?:  &(?=([%browser-post @ ~] wire) ?=(%poke-ack -.sign))
       =^  cards  state  abet:(browser-posted:cor (slav %uv i.t.wire) ?=(~ p.sign))
       [cards this]
@@ -213,11 +228,18 @@
         =^  cards  state  abet:cor
         [cards this]
       ==
-    =^  cards  state  abet:(agent:due wire sign)
+    =/  engine  (agent:due wire sign)
+    ?.  reuse
+      =^  cards  state  abet:engine
+      [cards this]
+    =.  engine  (schedule-with:engine &)
+    =.  healthy  healthy.engine
+    =^  cards  state  finish:engine
     [cards this]
   ::
   ++  on-arvo
     |=  [=wire sign=sign-arvo]
+    =.  healthy  ~
     ?:  &(?=([%browser-entry @ @ ~] wire) ?=([%iris %http-response *] sign))
       =^  cards  state
         abet:(browser-response:cor (slav %uv i.t.wire) i.t.t.wire client-response.sign)
@@ -241,6 +263,7 @@
   ::
   ++  on-fail
     |=  [=term =tang]
+    =.  healthy  ~
     %-  (slog 'harness-tlon: effect failed' tang)
     :*  (dispatch:observe bowl ~[(crash:observe bowl term tang)])
         this(error 'An adapter effect failed; inspect the ship log.')
@@ -266,8 +289,10 @@
 ::  +abet: schedule maintenance and return the cards in dispatch order
 ::
 ++  abet
-  =/  engine  (schedule-with &)
-  [(dispatch:observe bowl (flop cards.engine)) state.engine]
+  finish:(schedule-with &)
+::
+++  finish
+  [(dispatch:observe bowl (flop cards)) state]
 ::  +abet without the liveness sync: only Behn cards, never a Steward poke.
 ::
 ++  rearm
@@ -291,12 +316,17 @@
   ::  The in-ship hand publishes readiness and its bot-info claim through
   ::  Contacts; the native subscriptions determine readiness. It also holds
   ::  Steward's gateway lease.
+  =/  before  cards
   =?  cor  online  (hold-steward-lease lease)
   =.  cor  watch-steward
   =/  effect  (mole |.((claims:messenger online)))
   ?~  effect  cor
-  ?~  u.effect  cor
-  (emit u.u.effect)
+  ?^  u.effect  (emit u.u.effect)
+  ::  A failed read or pending write needs another check, even at this time.
+  ?.  &(online ?=(^ owner.policy) =(before cards))  cor
+  =/  renew  (renewal-at lease)
+  ?~  renew  cor
+  cor(healthy `[now.bowl u.owner.policy u.renew])
 ::
 ::  Steward is told the owner whether or not Lens sync is on, and without a
 ::  live gateway lease it tells that owner the bot is offline. It refuses a
@@ -950,13 +980,26 @@
   =.  cor  (emit [%pass /poll %arvo %b %rest (need wake)])
   cor(wake ~)
 ::
-::  Only +abet and +rearm schedule after the callback finishes. A lease
-::  poke takes effect after this callback. Its ack reads the new
-::  expiry, so liveness and scheduling can share this callback's reading.
+::  Delivery produces several callbacks at the same event time. Reuse a
+::  future renewal only after a healthy check emitted no maintenance cards.
+::  Always compute local deadlines again, including presence and Lens.
+::  A lease poke's acknowledgment reads its new expiry through +rearm.
 ::
 ++  schedule-with
   |=  sync=?
   ^+  cor
+  ?:  ?&  sync
+          ?=(^ healthy)
+          =(now.bowl at.u.healthy)
+          =(`owner.u.healthy owner.policy)
+          enabled.policy
+          watching
+          ?=(^ wake)
+          (gth u.wake now.bowl)
+          head-live
+      ==
+    (set-wake (next-wake & `renew.u.healthy))
+  =.  healthy  ~
   =/  live  readiness
   =?  cor  sync  (sync-liveness online.live lease.live)
   (set-wake (next-wake ready.live (renewal-at lease.live)))
@@ -2600,11 +2643,6 @@
   ^-  (unit lane:t)
   (~(get by lanes) ?~(job sid sid.u.job))
 ::
-++  cron-lane-live
-  |=  sid=@t
-  ^-  ?
-  (cron-lane-live-for sid (scheduled sid))
-::
 ++  cron-lane-live-for
   |=  [sid=@t job=(unit schedule:cr)]
   ^-  ?
@@ -3081,10 +3119,12 @@
   =/  route  (~(get by routes) sid)
   &(?=(^ route) =(%ready phase.u.route))
 ::
+::  A claim and its later dispatch each take a fresh schedule reading.
+::  Within either callback the lane, binding and speaker use that reading.
+::
 ++  publication-current
-  |=  publication=publication:hh
+  |=  [publication=publication:hh job=(unit schedule:cr)]
   ^-  ?
-  =/  job  (scheduled sid.publication)
   ?^  job
     ?&  (route-ready-for sid.publication job)
         =(run-sid.u.job binding.publication)
@@ -3100,11 +3140,10 @@
 ::  a revocation mid-turn or a later re-grant both strand an older reply.
 ::
 ++  publication-speaker-granted
-  |=  [hands=state:hh publication=publication:hh lane=lane:t]
+  |=  [hands=state:hh publication=publication:hh lane=lane:t job=(unit schedule:cr)]
   ^-  ?
   =/  observation  (~(get by observations.hands) input.publication)
   ?~  observation  |
-  =/  job  (scheduled sid.publication)
   =/  speaker  (slaw %p ?~(job actor.u.observation actor.u.job))
   ?~  speaker  |
   ::  The shared route outlives a sibling ownership change, so its cutoff
@@ -5734,12 +5773,12 @@
   |=  [[id=@uv publication=publication:hh] engine=_cor]
   ?.  &(=('tlon' hand.publication) =(%pending status.publication))  engine
   ?:  (~(has by deliveries.engine) id)  engine
-  =/  lane  (delivery-lane:engine sid.publication)
+  =/  job  (scheduled:engine sid.publication)
+  =/  lane  (delivery-lane-for:engine sid.publication job)
   ?~  lane  engine
   ?:  &(?=(%channel -.to.u.lane) !publications-connected:engine)  engine
-  ?.  (publication-current:engine publication)  engine
-  ?.  (publication-speaker-granted:engine hands publication u.lane)  engine
-  ?.  (cron-lane-live:engine sid.publication)  engine
+  ?.  (publication-current:engine publication job)  engine
+  ?.  (publication-speaker-granted:engine hands publication u.lane job)  engine
   ::  The ledger, not this worker's cache, owns uncertainty. A recovered or
   ::  operator-owned claim also blocks later sends to the same destination.
   =/  unsettled
@@ -5930,13 +5969,13 @@
           =(attempt attempt:(get-control:hd hands id))
       ==
     cor
-  =/  lane  (delivery-lane sid.publication)
+  =/  job  (scheduled sid.publication)
+  =/  lane  (delivery-lane-for sid.publication job)
   ?:  &(?=(^ lane) ?=(%channel -.to.u.lane) !publications-connected)  cor
   ::  Trust may change between claiming and sending. Do not publish then.
   ?.  ?&  ?=(^ lane)
-          (publication-current publication)
-          (publication-speaker-granted hands publication u.lane)
-          (cron-lane-live sid.publication)
+          (publication-current publication job)
+          (publication-speaker-granted hands publication u.lane job)
       ==
     =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed ''])
     =.  cor  (observe-request hands publication attempt)
@@ -5944,7 +5983,7 @@
   ::  Nothing has been sent, so a reply the bot chose not to give, or a
   ::  failure notice it need not give, is abandoned at this attempt. The
   ::  entry lets recovery find it until the ledger has it.
-  ?:  (silent hands publication u.lane)
+  ?:  &(?=(~ job) (silent hands publication u.lane))
     =.  deliveries  (~(put by deliveries) id [attempt %claim %uncertain no-reply])
     (abandon id attempt no-reply kind.publication)
   ::  The entry, the owner's DM and the abandonment commit in one event, so
@@ -6006,8 +6045,7 @@
   |=  [hands=state:hh publication=publication:hh lane=lane:t]
   ^-  ?
   =/  observation  (~(get by observations.hands) input.publication)
-  ?&  ?=(~ (scheduled sid.publication))
-      ?=(^ observation)
+  ?&  ?=(^ observation)
       (unaddressed:hd event.u.observation)
       |(?=(%channel -.to.lane) (reacted:hd event.u.observation))
       ?|  =(%failure kind.publication)
