@@ -5,27 +5,30 @@ import Animated, {
   cancelAnimation,
   interpolate,
   useAnimatedStyle,
+  useDerivedValue,
   useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { View, useTheme } from 'tamagui';
 
 import { BrushFlower } from './BrushFlower';
-import { LEAVE_MS, SHOW_DELAY_MS, appLoading } from './appLoading';
-import {
-  BRUSH_FLOWER_DRAW_MS,
-  BRUSH_FLOWER_TRACINGS,
-} from './brushFlowerPaths';
+import { SatoFlower } from './SatoFlower';
+import { LEAVE_MS, appLoading } from './appLoading';
+import { BRUSH_FLOWER_TRACINGS } from './brushFlowerPaths';
 
-const FLOWER_SIZE = 48;
+// Shorter waits keep the splash's still flower.
+const STILL_MS = 1200;
 const TRACING_MS = 140;
+// After launch there's no splash to carry on from, so don't flash the flower.
+const SHOW_DELAY_MS = 150;
 
 /**
  * Full-screen loading state for app launch and login. It holds the page blank
- * while `AppLoadingOverlay`, above the whole app, draws the flower.
+ * while `AppLoadingOverlay`, above the whole app, shows the flower.
  */
 export function AppLoadingScreen() {
   useLayoutEffect(() => appLoading.hold(), []);
@@ -36,79 +39,115 @@ export function AppLoadingScreen() {
 }
 
 /**
- * Draws the Sato flower for as long as any `AppLoadingScreen` is mounted, then
- * lets the brush run dry over the app as it appears. It sits above the app so
- * one drawing carries on from each loading screen to the next, and so leaving
- * doesn't hold the app back. Runs on the UI thread, so it keeps moving while
- * the JS thread is busy starting sync.
+ * For a screen that shows `SatoFlower` in the middle of the window: launch
+ * leaves its flower there and fades the rest of the screen in around it.
+ */
+export function useKeepLoadingFlower() {
+  useLayoutEffect(() => appLoading.keepFlower(), []);
+}
+
+/**
+ * Keeps the native splash's flower in place for as long as any
+ * `AppLoadingScreen` is mounted. A long wait has the brush redraw it, and the
+ * brush runs dry before the app appears. It sits above the app so it carries
+ * on from each loading screen to the next, and runs on the UI thread so it
+ * keeps moving while the JS thread is busy starting sync.
  */
 export function AppLoadingOverlay() {
-  const { phase, wait } = useSyncExternalStore(
+  const { phase, wait, keepsFlower } = useSyncExternalStore(
     appLoading.subscribe,
     appLoading.getState
   );
-  const reduceMotion = useReducedMotion();
 
-  if (phase === 'hidden' || (phase === 'leaving' && reduceMotion)) {
+  if (phase === 'hidden') {
     return null;
   }
 
   return (
     <LoadingFlower
       key={wait}
+      followsSplash={wait === 1}
       leaving={phase === 'leaving'}
-      reduceMotion={reduceMotion}
+      keepsFlower={keepsFlower}
     />
   );
 }
 
 function LoadingFlower({
+  followsSplash,
   leaving,
-  reduceMotion,
+  keepsFlower,
 }: {
+  followsSplash: boolean;
   leaving: boolean;
-  reduceMotion: boolean;
+  keepsFlower: boolean;
 }) {
   const theme = useTheme();
-  const drawnMs = useSharedValue(0);
-  const tracing = useSharedValue(0);
-  const dryness = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
+  const shown = useSharedValue(followsSplash ? 1 : 0);
+  const tracing = useSharedValue(-1);
+  const leftMs = useSharedValue(0);
 
   useEffect(() => {
-    drawnMs.value = withDelay(
-      SHOW_DELAY_MS,
-      withTiming(BRUSH_FLOWER_DRAW_MS, {
-        duration: reduceMotion ? 0 : BRUSH_FLOWER_DRAW_MS,
-        easing: Easing.linear,
-      })
-    );
+    shown.value = withDelay(SHOW_DELAY_MS, withTiming(1, { duration: 0 }));
     if (reduceMotion) {
       return;
     }
-    tracing.value = withRepeat(
-      withTiming(BRUSH_FLOWER_TRACINGS, {
-        duration: BRUSH_FLOWER_TRACINGS * TRACING_MS,
-        easing: Easing.linear,
-      }),
-      -1
+    const tracings = BRUSH_FLOWER_TRACINGS.length;
+    tracing.value = withDelay(
+      STILL_MS,
+      withSequence(
+        withTiming(0, { duration: 0 }),
+        withRepeat(
+          withTiming(tracings, {
+            duration: tracings * TRACING_MS,
+            easing: Easing.linear,
+          }),
+          -1
+        )
+      )
     );
-  }, [drawnMs, reduceMotion, tracing]);
+  }, [reduceMotion, shown, tracing]);
 
   useEffect(() => {
     if (!leaving) {
       return;
     }
-    // Leave with whatever is on the page, even if the drawing isn't finished.
-    cancelAnimation(drawnMs);
-    dryness.value = withTiming(1, {
+    cancelAnimation(shown);
+    cancelAnimation(tracing);
+    if (keepsFlower) {
+      tracing.value = -1;
+    }
+    leftMs.value = withTiming(LEAVE_MS, {
       duration: LEAVE_MS,
       easing: Easing.linear,
     });
-  }, [dryness, drawnMs, leaving]);
+  }, [keepsFlower, leaving, leftMs, shown, tracing]);
 
-  const pageStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(dryness.value, [0.4, 1], [1, 0], 'clamp'),
-  }));
+  const dryness = useDerivedValue(() =>
+    interpolate(leftMs.value, [0, 500], [0, 1], 'clamp')
+  );
+  const stillStyle = useAnimatedStyle(() => {
+    if (tracing.value >= 0) {
+      return { opacity: 0 };
+    }
+    if (keepsFlower) {
+      return { opacity: shown.value };
+    }
+    return {
+      opacity:
+        shown.value * interpolate(leftMs.value, [0, 130], [1, 0], 'clamp'),
+    };
+  });
+  // The flower is gone before the app shows through, so the two never overlap.
+  const pageStyle = useAnimatedStyle(() => {
+    const [from, to] = keepsFlower
+      ? [0, 350]
+      : tracing.value >= 0
+        ? [430, LEAVE_MS]
+        : [120, 300];
+    return { opacity: interpolate(leftMs.value, [from, to], [1, 0], 'clamp') };
+  });
 
   return (
     <View
@@ -117,21 +156,28 @@ function LoadingFlower({
       // drawing when its view moves.
       collapsable={false}
       style={StyleSheet.absoluteFill}
-      alignItems="center"
-      justifyContent="center"
       pointerEvents={leaving ? 'none' : 'auto'}
       testID="AppLoadingOverlay"
     >
       <Animated.View style={[StyleSheet.absoluteFill, pageStyle]}>
         <View flex={1} backgroundColor="$background" />
       </Animated.View>
-      <BrushFlower
-        size={FLOWER_SIZE}
-        color={theme.primaryText.val}
-        drawnMs={drawnMs}
-        tracing={tracing}
-        dryness={dryness}
-      />
+      <View
+        style={StyleSheet.absoluteFill}
+        alignItems="center"
+        justifyContent="center"
+      >
+        <BrushFlower
+          color={theme.primaryText.val}
+          tracing={tracing}
+          dryness={dryness}
+        />
+      </View>
+      <Animated.View style={[StyleSheet.absoluteFill, stillStyle]}>
+        <View flex={1} alignItems="center" justifyContent="center">
+          <SatoFlower />
+        </View>
+      </Animated.View>
     </View>
   );
 }

@@ -28,6 +28,7 @@ import {
   EmailSupportLink,
   AppLoadingOverlay,
   AppLoadingScreen,
+  SatoFlower,
   SplashSequence,
   Text,
   View,
@@ -247,7 +248,19 @@ export function ConnectedAppContent({
   const splashIsHidden = useSplashHider();
 
   return (
-    <BaseProviderStack migrationState={migrationState}>
+    <BaseProviderStack
+      migrationState={migrationState}
+      migrationFallback={
+        <View
+          flex={1}
+          alignItems="center"
+          justifyContent="center"
+          backgroundColor="$background"
+        >
+          <SatoFlower />
+        </View>
+      }
+    >
       <ConnectedNavigationContent splashIsHidden={splashIsHidden} />
       <AppLoadingOverlay />
     </BaseProviderStack>
@@ -365,9 +378,9 @@ function ConnectedNavigationContent({
   };
 
   // The navigator reads `initialState` once, on mount, so it must not mount
-  // before the saved position has been read back. Matches the spinner
-  // `MigrationCheck` shows just above, so the launch does not flash a blank
-  // screen between the two.
+  // before the saved position has been read back. Shows the same flower as the
+  // splash and the migration fallback above, so the launch does not flash a
+  // blank screen between them.
   if (!restoredState.ready) {
     return <AppLoadingScreen />;
   }
@@ -385,7 +398,7 @@ function ConnectedNavigationContent({
         <BranchProvider>
           <GestureHandlerRootView style={{ flex: 1 }}>
             <SignupProvider>
-              {splashIsHidden ? <App /> : null}
+              {splashIsHidden ? <App /> : <AppLoadingScreen />}
 
               {__DEV__ && (
                 <DevTools navigationContainerRef={navigationContainerRef} />

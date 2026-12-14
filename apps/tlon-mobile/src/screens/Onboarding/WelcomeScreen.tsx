@@ -8,10 +8,13 @@ import {
   OnboardingButton,
   OnboardingInviteBlock,
   Pressable,
+  SATO_FLOWER_SIZE,
+  SatoFlower,
   TlonText,
   View,
   XStack,
   YStack,
+  useKeepLoadingFlower,
 } from '@tloncorp/app/ui';
 import { trackOnboardingAction } from '@tloncorp/app/utils/posthog';
 import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
@@ -21,20 +24,37 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCheckAppInstalled } from '../../hooks/analytics';
 import type { OnboardingStackParamList } from '../../types';
-import { SatoMark } from './SatoMark';
 
 export const Text = TlonText.Text;
+
+const TAGLINE_GAP = 28;
+const TAGLINE_HEIGHT = 28;
 
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'Welcome'>;
 export const WelcomeScreen = ({ navigation }: Props) => {
   const lureMeta = useLureMetadata();
-  const { bottom, top } = useSafeAreaInsets();
+  const { bottom } = useSafeAreaInsets();
+  const [screenHeight, setScreenHeight] = useState(0);
+  const [actionsHeight, setActionsHeight] = useState(0);
   const [open, setOpen] = useState(false);
   const [signupOpen, setSignupOpen] = useState(false);
   const { isAuthenticated } = useShip();
   const finishingSelfHostedLogin = selfHostedLoginStatus.useValue();
 
   useCheckAppInstalled();
+  useKeepLoadingFlower();
+
+  // The flower stays where launch left it, in the middle of the window, unless
+  // an invite on a small phone needs the room.
+  const taglineBottom =
+    screenHeight / 2 + SATO_FLOWER_SIZE / 2 + TAGLINE_GAP + TAGLINE_HEIGHT;
+  const lift =
+    screenHeight === 0
+      ? 0
+      : Math.max(
+          0,
+          taglineBottom + TAGLINE_GAP - (screenHeight - actionsHeight)
+        );
 
   const handlePressSignup = useCallback(
     (method?: 'email' | 'phone') => {
@@ -75,18 +95,35 @@ export const WelcomeScreen = ({ navigation }: Props) => {
   });
 
   return (
-    <View flex={1} backgroundColor={'$background'} paddingTop={top}>
+    <View
+      flex={1}
+      backgroundColor="$background"
+      justifyContent="flex-end"
+      onLayout={(e) => setScreenHeight(e.nativeEvent.layout.height)}
+    >
       <View
-        flex={1}
+        position="absolute"
+        top={-lift}
+        left={0}
+        right={0}
+        height="100%"
         justifyContent="center"
         alignItems="center"
-        gap={28}
-        paddingBottom={64}
       >
-        <SatoMark />
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel="Sato"
+          testID="welcome-mark"
+        >
+          <SatoFlower />
+        </View>
         <TlonText.Text
+          position="absolute"
+          top="50%"
+          marginTop={SATO_FLOWER_SIZE / 2 + TAGLINE_GAP}
           fontSize={20}
-          lineHeight={28}
+          lineHeight={TAGLINE_HEIGHT}
           letterSpacing={-0.3}
           color="$primaryText"
         >
@@ -94,6 +131,7 @@ export const WelcomeScreen = ({ navigation }: Props) => {
         </TlonText.Text>
       </View>
       <View
+        onLayout={(e) => setActionsHeight(e.nativeEvent.layout.height)}
         paddingBottom={Math.max(bottom, 14) - 4}
         justifyContent={'flex-end'}
         alignItems={'center'}

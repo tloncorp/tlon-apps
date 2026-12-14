@@ -1,13 +1,13 @@
-// Shorter waits than this never show the flower, so a fast launch doesn't flash it.
-export const SHOW_DELAY_MS = 150;
-export const LEAVE_MS = 500;
+export const LEAVE_MS = 650;
 // One loading screen often unmounts just before the next one mounts.
 const HANDOFF_MS = 50;
 
 export type AppLoadingState = {
   phase: 'hidden' | 'loading' | 'leaving';
-  /** Counts separate waits, so each one starts a new drawing. */
+  /** Counts separate waits. The first one follows the native splash. */
   wait: number;
+  /** Whether the screen being revealed has the flower in the same place. */
+  keepsFlower: boolean;
 };
 
 /**
@@ -17,24 +17,24 @@ export type AppLoadingState = {
  * last lets go.
  */
 export function createAppLoading() {
-  let state: AppLoadingState = { phase: 'hidden', wait: 0 };
+  let state: AppLoadingState = {
+    phase: 'hidden',
+    wait: 0,
+    keepsFlower: false,
+  };
   let holds = 0;
-  let startedAt = 0;
+  let flowerScreens = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
 
-  const set = (next: AppLoadingState) => {
-    state = next;
+  const set = (next: Partial<AppLoadingState>) => {
+    state = { ...state, ...next };
     listeners.forEach((listener) => listener());
   };
 
   const finish = () => {
-    if (Date.now() - startedAt < SHOW_DELAY_MS) {
-      set({ ...state, phase: 'hidden' });
-      return;
-    }
-    set({ ...state, phase: 'leaving' });
-    timer = setTimeout(() => set({ ...state, phase: 'hidden' }), LEAVE_MS);
+    set({ phase: 'leaving', keepsFlower: flowerScreens > 0 });
+    timer = setTimeout(() => set({ phase: 'hidden' }), LEAVE_MS);
   };
 
   return {
@@ -49,7 +49,6 @@ export function createAppLoading() {
       holds += 1;
       clearTimeout(timer);
       if (state.phase !== 'loading') {
-        startedAt = Date.now();
         set({ phase: 'loading', wait: state.wait + 1 });
       }
       return () => {
@@ -57,6 +56,13 @@ export function createAppLoading() {
         if (holds === 0) {
           timer = setTimeout(finish, HANDOFF_MS);
         }
+      };
+    },
+    /** Call while a screen that has the flower in the same place is mounted. */
+    keepFlower: () => {
+      flowerScreens += 1;
+      return () => {
+        flowerScreens -= 1;
       };
     },
   };

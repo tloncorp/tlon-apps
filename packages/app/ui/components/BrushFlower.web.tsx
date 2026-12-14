@@ -1,22 +1,16 @@
-import Svg, { Path } from 'react-native-svg';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import type { BrushFlowerProps } from './BrushFlower';
-import {
-  BRUSH_FLOWER_HEIGHT,
-  BRUSH_FLOWER_INK,
-  BRUSH_FLOWER_VIEW_BOX,
-} from './brushFlowerPaths';
+import { SatoFlower } from './SatoFlower';
 
-/** The finished flower. Skia isn't in the web bundle, so it doesn't draw itself. */
-export function BrushFlower({ size, color }: BrushFlowerProps) {
-  const canvasSize = (size * BRUSH_FLOWER_VIEW_BOX) / BRUSH_FLOWER_HEIGHT;
+/** Skia isn't in the web bundle, so here the flower only keeps still and goes. */
+export function BrushFlower({ tracing, dryness }: BrushFlowerProps) {
+  const style = useAnimatedStyle(() => ({
+    opacity: tracing.value < 0 ? 0 : 1 - dryness.value,
+  }));
   return (
-    <Svg
-      width={canvasSize}
-      height={canvasSize}
-      viewBox={`0 0 ${BRUSH_FLOWER_VIEW_BOX} ${BRUSH_FLOWER_VIEW_BOX}`}
-    >
-      <Path d={BRUSH_FLOWER_INK[0].join('')} fill={color} />
-    </Svg>
+    <Animated.View style={style}>
+      <SatoFlower />
+    </Animated.View>
   );
 }

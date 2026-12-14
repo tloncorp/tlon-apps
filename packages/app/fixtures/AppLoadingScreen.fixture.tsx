@@ -4,11 +4,28 @@ import { View } from 'tamagui';
 import {
   AppLoadingOverlay,
   AppLoadingScreen,
+  useKeepLoadingFlower,
 } from '../ui/components/AppLoadingScreen';
+import { SatoFlower } from '../ui/components/SatoFlower';
 import { FixtureWrapper } from './FixtureWrapper';
 
+function Welcome() {
+  useKeepLoadingFlower();
+  return (
+    <View flex={1} alignItems="center" justifyContent="center">
+      <SatoFlower />
+    </View>
+  );
+}
+
 /** Loads for `readyAfter` ms, shows a stand-in app, and starts over. */
-function Launch({ readyAfter }: { readyAfter?: number }) {
+function Launch({
+  readyAfter,
+  welcome,
+}: {
+  readyAfter?: number;
+  welcome?: boolean;
+}) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -21,7 +38,9 @@ function Launch({ readyAfter }: { readyAfter?: number }) {
 
   return (
     <FixtureWrapper fillWidth fillHeight>
-      {ready ? (
+      {ready && welcome ? (
+        <Welcome />
+      ) : ready ? (
         <View flex={1} padding="$2xl" gap="$2xl">
           {Array.from({ length: 8 }, (_, index) => (
             <View
@@ -42,7 +61,8 @@ function Launch({ readyAfter }: { readyAfter?: number }) {
 
 export default {
   'Keeps loading': <Launch />,
-  'Ready while still drawing': <Launch readyAfter={600} />,
-  'Ready after 1.5 s': <Launch readyAfter={1500} />,
-  'Ready after 4 s': <Launch readyAfter={4000} />,
+  'Ready in 0.3 s': <Launch readyAfter={300} />,
+  'Ready in 2 s': <Launch readyAfter={2000} />,
+  'Ready in 4 s': <Launch readyAfter={4000} />,
+  'Ends on the welcome screen': <Launch readyAfter={2000} welcome />,
 };

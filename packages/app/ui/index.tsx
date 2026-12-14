@@ -2,6 +2,7 @@ export * from './components/ActionSheet';
 export * from './components/Activity/ActivityScreenView';
 export * from './components/AddContactsView';
 export * from './components/AppLoadingScreen';
+export { SATO_FLOWER_SIZE, SatoFlower } from './components/SatoFlower';
 export * from './components/ArvosDiscussing';
 export * from './components/Avatar';
 export { GroupAvatar } from './components/GroupAvatar';
