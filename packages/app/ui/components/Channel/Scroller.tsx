@@ -53,6 +53,7 @@ import type {
 import { useSetConversationScrollToBottomControl } from '../../contexts/scroll';
 import useOnEmojiSelect from '../../hooks/useOnEmojiSelect';
 import { ChatMessageActions } from '../ChatMessage/ChatMessageActions/Component';
+import { RememberGroupAgent } from '../ChatMessage/StaticChatMessage';
 import { ViewReactionsSheet } from '../ChatMessage/ViewReactionsSheet';
 import { getA2UIActionCompletions } from '../ChatMessage/a2uiActionCompletion';
 import { EmojiPickerSheet } from '../Emoji';
@@ -755,6 +756,9 @@ const Scroller = forwardRef(
         flex={1}
         onLayout={listOwnsComposerInset ? handleListFrameLayout : undefined}
       >
+        {channel.type === 'chat' && !!visiblePosts?.length && (
+          <RememberGroupAgent channel={channel} />
+        )}
         {postsWithNeighbors != null && (
           <PostList
             anchor={anchor}
