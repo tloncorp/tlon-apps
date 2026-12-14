@@ -2419,7 +2419,7 @@ and tool grants never reach Steward. Each maps as:
 | `enabled` | true for an active job; false for a paused, cancelled or completed one, which stays listed so the owner can delete it |
 | `schedule` | `every` with the interval and anchor it was made from, while the job still runs the expression the hand made of them; otherwise `cron` with the expression and the IANA zone it was created with, or else the job's `UTC` or offset; `at` with the instant for a one-time job |
 | `payload` | `agentTurn` with the prompt; a literal reminder is a `systemEvent`, OpenClaw's kind for text that runs no agent turn |
-| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel |
+| `delivery` | `announce` on `tlon` to the job's conversation: `~ship` for a DM, `kind/~host/name` for a channel; `none` on `tlon` with no `to` for a job that posts nothing |
 
 Agent, session, wake mode and timestamps are left absent.
 
@@ -2467,7 +2467,12 @@ its id, must fit the head's 128-byte limit.
   otherwise from the update. The hand keeps the interval and anchor to show
   them back. A recurring job has no run limit and runs until it is
   cancelled. It delivers to the owner's DM when its delivery names that DM or
-  is absent, and otherwise to the channel it names. The
+  is absent, and otherwise to the channel it names. A delivery with mode
+  `none` makes a job that posts nothing: it runs in the owner's DM, where its
+  failures post, so its `to` is left out or names the owner; one that names
+  any other conversation answers `invalid` with `a task that delivers nowhere
+  runs in your DM; leave delivery.to out`. A delivery without a mode is
+  `announce`. The
   job runs as the owner in the bot's conversation there, which in a channel
   is the one shared by everyone there. It answers `created` with the new
   job's id.
@@ -2495,7 +2500,11 @@ its id, must fit the head's 128-byte limit.
 - `update` patches: `enabled` false cancels the job; a new schedule or prompt
   edits it in place, keeping its run limit if it has one, such as one the bot
   gave it in conversation, and otherwise none; a name or description only
-  updates what the hand shows. It answers `updated`.
+  updates what the hand shows. It answers `updated`. A task keeps its delivery
+  mode: an update with no `delivery`, or one with no `mode`, keeps it, and one
+  that names the other mode answers `invalid` with `a task's delivery cannot
+  change between posting and not posting; delete it and create a new one`. A
+  `delivery` with no `to` on a job that posts nothing does not move it.
 - `delete` removes the job. It answers `deleted`.
 
 These answer `invalid` with a message: an unknown zone, an `every` interval
@@ -2510,8 +2519,7 @@ value that says what a job here does, the values Messenger's own create sends:
 `agentId` `main` (OpenClaw's default agent), `sessionTarget` `isolated` (a
 fresh session for each run) and `wakeMode` `now` (a run at its time, not at the
 next heartbeat); any other value is refused, as are a `staggerMs` other than 0,
-`payload.toolsAllow`, `webhook` delivery, `none` delivery (every run posts its
-result), `delivery.failureDestination`, `delivery.accountId` and delivery to a
+`payload.toolsAllow`, `webhook` delivery, `delivery.failureDestination`, `delivery.accountId` and delivery to a
 notes channel. Every other field is applied, except `createdAtMs` and
 `updatedAtMs`, the host's record of the task, which an edit does not set and
 the hand ignores. An id that is not one of the owner's Tlon schedules answers

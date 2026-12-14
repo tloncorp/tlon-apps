@@ -892,6 +892,75 @@
   ;<  caz=(list card)  bind:m
     (dispatch 0vc [%update '0v1' %*(. *task:v1:sa enabled `|)])
   (ex-equal !>((requests caz)) !>(`(list action:c)`~[[%cancel 0v1]]))
+::  A Steward create of a task that delivers nowhere, to .to.
+::
+++  nowhere
+  |=  to=(unit @t)
+  ^-  edit:v1:sa
+  =/  base  (create [%cron `'0 9 * * *' ~ ~] `'Brief me' ~)
+  ?>  ?=(%create -.base)
+  [%create task.base(delivery `[`%none `'tlon' to ~ ~])]
+::  A task that delivers nowhere is made silent in the owner's DM, with or
+::  without the owner's ship as its .to, and projects back as nowhere. One
+::  that names a channel is refused.
+::
+++  test-a-task-that-delivers-nowhere-runs-silent-in-the-owners-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * *']  ['timezone' %s 'UTC']  ['prompt' %s 'Brief me']
+        ['deliveryMode' %s 'none']
+    ==
+  =/  add  |=(id=@uv `(list action:c)`~[[%add id 'owner-dm' '~nec' %prompt args]])
+  ;<  *  bind:m  (boot `~nec & &)
+  ;<  *  bind:m  (schedules snapshot)
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 (nowhere ~))
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>((add 0v9)))
+  ;<  *  bind:m  (head-result 0v9 [%& ~])
+  ;<  caz=(list card)  bind:m  (dispatch 0va (nowhere `'~nec'))
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>((add 0va)))
+  ;<  *  bind:m  (head-result 0va [%& ~])
+  ;<  ~  bind:m  (refuses (nowhere `'chat/~bus/general') %invalid)
+  =/  created
+    %:  create:schedule
+      [%add 0v9 'owner-dm' '~nec' %prompt args]
+      ['tlon' 'dm/~nec' 'nec-dm' ~['~nec'] &]
+      ~  now
+    ==
+  ;<  caz=(list card)  bind:m  (schedules (~(put by snapshot) 0v9 created))
+  =/  projected  (projections caz)
+  ?>  ?=([* ~] projected)
+  =/  =task:v1:sa  task:(snag 1 i.projected)
+  (ex-equal !>(delivery.task) !>(`(unit delivery:v1:sa)``[`%none `'tlon' ~ ~ ~]))
+::  A silent task's timing edit, with no delivery or with one that has no
+::  mode, keeps it silent and does not name the mode to the head. One that
+::  names the other mode is refused.
+::
+++  test-a-silent-tasks-timing-edits-keep-it-silent-and-its-mode-cannot-change
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  jobs  (~(jab by snapshot) 0v1 |=(j=schedule:c j(delivery %none)))
+  =/  retimed  %*(. *task:v1:sa schedule `[%cron `'30 7 * * *' ~ ~])
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '30 7 * * *']  ['timezone' %s 'UTC']
+        ['prompt' %s 'Morning brief']  ['runs' %s '5']
+    ==
+  =/  edit  `(list action:c)`~[[%edit 0v1 (sham (~(got by jobs) 0v1)) args]]
+  ;<  *  bind:m  (boot `~nec & &)
+  ;<  *  bind:m  (schedules jobs)
+  ;<  caz=(list card)  bind:m  (dispatch 0v9 [%update '0v1' retimed])
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(edit))
+  ;<  *  bind:m  (head-result 0v9 [%& ~])
+  ;<  caz=(list card)  bind:m
+    (dispatch 0va [%update '0v1' retimed(delivery `[~ `'tlon' ~ ~ ~])])
+  ;<  ~  bind:m  (ex-equal !>((requests caz)) !>(edit))
+  ;<  *  bind:m  (head-result 0va [%& ~])
+  (refuses [%update '0v1' retimed(delivery `[`%announce `'tlon' `'~nec' ~ ~])] %invalid)
+::
 ::  The owner with no conversation yet, in his DM or anywhere else.
 ::
 ++  unopened
