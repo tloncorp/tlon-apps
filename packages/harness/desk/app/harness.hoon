@@ -8203,7 +8203,7 @@
   =/  parsed  (de:json:html payload)
   ?.  &(?=(^ parsed) ?=(%o -.u.parsed))  `state
   ?.  =(`[%s 'admin-result'] (~(get by p.u.parsed) 'id'))  `state
-  (finish-admin u.ticket payload)
+  (finish-admin u.ticket (en:json:html (withhold-headers:hj u.parsed)))
 ::
 ++  finish-admin
   |=  [ticket=ticket:admin body=@t]

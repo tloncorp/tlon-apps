@@ -130,6 +130,29 @@
   :~  ['name' %s name]
       ['value' %s value]
   ==
+::  .value with each object entry of a headers array giving its name and
+::  set true in place of its value: the administrative tool's view.
+::
+++  withhold-headers
+  |=  value=json
+  ^-  json
+  ?+  value  value
+    [%a *]  [%a (turn p.value withhold-headers)]
+  ::
+      [%o *]
+    :-  %o
+    %-  ~(urn by p.value)
+    |=  [key=@t item=json]
+    ^-  json
+    ?.  &(=('headers' key) ?=([%a *] item))
+      (withhold-headers item)
+    :-  %a
+    %+  turn  p.item
+    |=  entry=json
+    ^-  json
+    ?.  ?=([%o *] entry)  entry
+    [%o (~(put by (~(del by p.entry) 'value')) 'set' [%b &])]
+  ==
 ++  usage-json
   |=  usage=usage:h
   ^-  json
