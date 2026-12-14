@@ -23,7 +23,9 @@ import { useKeyFromQueryDeps } from './useKeyFromQueryDeps';
 const logger = createDevLogger('universal search', false);
 const pageSize = 50;
 const burstDelay = 40;
+const correctionDelay = 25;
 const shipDelay = 170;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function useUniversalSearch(
   user: string,
@@ -119,21 +121,13 @@ export function useUniversalSearch(
         : filters.kind === 'messages'
           ? 'channels'
           : undefined;
-  // Start the index alongside SQLite for terms eligible for single-edit
-  // correction (+nearby in desk/lib/search.hoon). Space early lookups
-  // apart while typing a longer word.
+  // Give the ship a head start on SQLite for terms eligible for
+  // single-edit correction (+nearby in desk/lib/search.hoon).
   const canCorrect =
     !phrase && words.some((word) => /^[a-z]{5,11}$/.test(word));
-  const nextCorrectionAt = useRef(0);
-  const [submitted, setSubmitted] = useState('');
-  useEffect(() => {
-    const delay = canCorrect
-      ? Math.max(burstDelay, nextCorrectionAt.current - performance.now())
-      : shipDelay;
-    const timer = setTimeout(() => setSubmitted(query), delay);
-    return () => clearTimeout(timer);
-  }, [query, canCorrect]);
-  const shipReady = !waitingForLocal && query === submitted;
+  const pendingCorrections = useRef(new Set<ReturnType<typeof searchIndex>>());
+  const submitted = useDebouncedValue(canCorrect ? '' : query, shipDelay);
+  const shipReady = canCorrect || (!waitingForLocal && query === submitted);
   const status = useQuery({
     queryKey: ['searchStatus', user],
     queryFn: getSearchIndexStatus,
@@ -164,12 +158,27 @@ export function useUniversalSearch(
     ],
     enabled: needShip && shipReady,
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => {
-      // Only charge the interval for a lookup we actually send. A prefix
-      // can be superseded between its timer firing and the query starting.
-      if (canCorrect && pageParam === 0)
-        nextCorrectionAt.current = performance.now() + shipDelay;
-      return searchIndex(lookup, pageParam, request);
+    queryFn: async ({ pageParam, signal }) => {
+      if (!canCorrect || pageParam !== 0)
+        return searchIndex(lookup, pageParam, request);
+
+      // Dispatch directly after the typing burst, without waiting for the
+      // SQLite render. A superseded query must not start a new request.
+      await wait(correctionDelay);
+      if (signal.aborted) throw signal.reason;
+      const pending = pendingCorrections.current;
+      if (pending.size >= 2) {
+        // Let a slow ship catch up. A failed or hung prefix must not
+        // prevent the latest query from running after the usual pause.
+        await Promise.race([
+          wait(shipDelay - correctionDelay),
+          ...pending,
+        ]).catch(() => undefined);
+        if (signal.aborted) throw signal.reason;
+      }
+      const lookupPage = searchIndex(lookup, pageParam, request);
+      pending.add(lookupPage);
+      return lookupPage.finally(() => pending.delete(lookupPage));
     },
     getNextPageParam: (page) => page.next,
     retry: false,

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { searchIndex } from '@tloncorp/api';
+import { getSearchIndexStatus, searchIndex } from '@tloncorp/api';
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -8,14 +8,15 @@ import { getSearchMessages } from '../db';
 import { useUniversalSearch } from './useUniversalSearch';
 
 vi.mock('@tloncorp/api', () => ({
-  getSearchIndexStatus: async () => ({ pending: 0 }),
+  getSearchIndexStatus: vi.fn(async () => ({ pending: 0 })),
   searchIndex: vi.fn(async () => ({ hits: [] })),
 }));
 
+let groupsVersion: string | undefined;
 vi.mock('../db', () => {
   const meta = { tableDependencies: [] };
   return {
-    appInfo: { useStorageItem: () => ({ value: { groupsVersion: '12.7.0' } }) },
+    appInfo: { useStorageItem: () => ({ value: { groupsVersion } }) },
     getSearchDirectory: Object.assign(
       async () => ({
         rooms: [{ id: 'chat/~zod/test', type: 'chat' }],
@@ -63,8 +64,11 @@ async function advance(ms: number) {
 }
 
 beforeEach(async () => {
+  groupsVersion = '12.7.0';
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.useFakeTimers();
+  vi.useFakeTimers({
+    toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'],
+  });
   client = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
   });
@@ -85,16 +89,45 @@ test('a typing burst starts only the final word on disk and on the ship', async 
   render('serac');
   await advance(20);
   render('serach');
-  await advance(30);
+  await advance(20);
   expect(getSearchMessages).not.toHaveBeenCalled();
   expect(searchIndex).not.toHaveBeenCalled();
   expect(renderer?.toJSON()).toBe('loading');
+  await advance(10);
+  expect(searchIndex).toHaveBeenCalledTimes(1);
+  expect(getSearchMessages).not.toHaveBeenCalled();
   await advance(30);
   await advance(10);
   expect(getSearchMessages).toHaveBeenCalledTimes(1);
   expect(vi.mocked(searchIndex).mock.calls.map(([q]) => q)).toEqual(['serach']);
   await advance(200);
   expect(searchIndex).toHaveBeenCalledTimes(1);
+});
+
+test.each([undefined, '12.6.0'])(
+  'spelling lookups stay local on an unsupported desk (%s)',
+  async (version) => {
+    groupsVersion = version;
+    render('serach');
+    await advance(60);
+    await advance(200);
+    expect(getSearchMessages).toHaveBeenCalledTimes(1);
+    expect(getSearchIndexStatus).not.toHaveBeenCalled();
+    expect(searchIndex).not.toHaveBeenCalled();
+  }
+);
+
+test('clearing a pending typo cancels it without delaying the next word', async () => {
+  render('serach');
+  await advance(20);
+  render('');
+  await advance(25);
+  expect(searchIndex).not.toHaveBeenCalled();
+  render('orhcard');
+  await advance(60);
+  expect(vi.mocked(searchIndex).mock.calls.map(([q]) => q)).toEqual([
+    'orhcard',
+  ]);
 });
 
 test('a short prefix does not reserve the next spelling request', async () => {
@@ -136,17 +169,73 @@ test('a quoted phrase still displays cached matches before requesting the index'
   expect(searchIndex).toHaveBeenCalledTimes(1);
 });
 
-test('continuous typing limits speculative requests and sends the final term', async () => {
-  const word = 'nonsensequery';
+test('completed prefixes do not make a new correction wait', async () => {
+  render('serac');
+  await advance(50);
+  render('serach');
+  await advance(50);
+  render('seraches');
+  await advance(50);
+  expect(vi.mocked(searchIndex).mock.calls.map(([q]) => q)).toEqual([
+    'serac',
+    'serach',
+    'seraches',
+  ]);
+});
+
+test('two slow prefixes defer later edits until a pause, even if neither settles', async () => {
+  vi.mocked(searchIndex)
+    .mockImplementationOnce(() => new Promise(() => {}))
+    .mockImplementationOnce(() => new Promise(() => {}));
+  const word = 'nonsensical';
   for (let i = 1; i <= word.length; i++) {
     render(word.slice(0, i));
     await advance(50);
     await advance(30);
   }
-  await advance(180);
-  const sent = vi.mocked(searchIndex).mock.calls.map(([q]) => q);
-  expect(sent.at(-1)).toBe(word);
-  expect(sent.length).toBeLessThanOrEqual(5);
+  expect(searchIndex).toHaveBeenCalledTimes(2);
+  await advance(100);
+  expect(vi.mocked(searchIndex).mock.calls.map(([q]) => q)).toEqual([
+    'nonse',
+    'nonsen',
+    word,
+  ]);
+});
+
+test('a failed prefix releases the next correction without failing it', async () => {
+  vi.mocked(searchIndex)
+    .mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      throw new Error('prefix failed');
+    })
+    .mockImplementationOnce(() => new Promise(() => {}));
+  for (const word of ['orhca', 'orhcar', 'orhcard']) {
+    render(word);
+    await advance(50);
+  }
+  expect(searchIndex).toHaveBeenCalledTimes(2);
+  await advance(50);
+  expect(vi.mocked(searchIndex).mock.calls.at(-1)?.[0]).toBe('orhcard');
+  expect(renderer?.toJSON()).toBe('empty');
+});
+
+test('a long sequence of edits cannot delay a new search after a pause', async () => {
+  for (const word of [
+    'alpha',
+    'alphe',
+    'alphas',
+    'alphan',
+    'alphabet',
+    'alphabets',
+  ]) {
+    render(word);
+    await advance(110);
+  }
+  render('');
+  await advance(450);
+  render('serach');
+  await advance(60);
+  expect(vi.mocked(searchIndex).mock.calls.at(-1)?.[0]).toBe('serach');
 });
 
 test('a late correction cannot put a superseded result back on screen', async () => {
