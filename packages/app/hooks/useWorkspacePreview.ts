@@ -18,10 +18,12 @@ export interface WorkspacePreview {
  * neither, or there is no main chat.
  */
 export function useWorkspacePreview(group: db.Group): WorkspacePreview | null {
+  // The same channels `getGroup` reads, so this picks the main chat that
+  // opening the workspace does.
   const channels = useMemo(
     () =>
       (group.channels ?? []).filter(
-        (channel) => channel.currentUserIsMember !== false
+        (channel) => channel.currentUserIsMember === true
       ),
     [group.channels]
   );

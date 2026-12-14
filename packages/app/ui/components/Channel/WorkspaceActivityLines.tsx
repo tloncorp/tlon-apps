@@ -2,7 +2,7 @@ import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
-import { format, isSameDay, isToday } from 'date-fns';
+import { differenceInCalendarDays, format, isSameDay } from 'date-fns';
 import React, { ReactElement, useCallback, useMemo, useState } from 'react';
 import { XStack, YStack } from 'tamagui';
 
@@ -252,11 +252,19 @@ const WorkspaceActivityLine = React.memo(function WorkspaceActivityLine({
   );
 });
 
-/** A time today, or with its weekday: lines go back a week at most. */
+/**
+ * A time today, or with its weekday. A line can be from this weekday last
+ * week, which takes its date instead.
+ */
 function formatClock(timestamp: number) {
   const date = new Date(timestamp);
   const time = logic.makePrettyTime(date);
-  return isToday(date) ? time : `${format(date, 'EEE')} ${time}`;
+  const daysAgo = differenceInCalendarDays(new Date(), date);
+  if (daysAgo === 0) {
+    return time;
+  }
+  const day = daysAgo < 7 ? format(date, 'EEE') : logic.makeShortDate(date);
+  return `${day} ${time}`;
 }
 
 function formatRange(start: number, end: number) {
