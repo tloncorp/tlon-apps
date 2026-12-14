@@ -540,4 +540,55 @@
       ::  Monday 2026-03-09 09:00 PDT = 16:00Z
       (expect-eq !>(~2026.3.9..16.00.00) !>(next.second))
   ==
+::  .args with a deliveryMode of .mode.
+++  with-mode
+  |=  [args=json mode=@t]
+  ^-  json
+  ?>  ?=(%o -.args)
+  [%o (~(put by p.args) 'deliveryMode' [%s mode])]
+++  once-args
+  (pairs:enjs:format ~[['at' %s '2026-09-10T10:00:00Z'] ['prompt' %s 'Tidy the notes']])
+++  reminder-args
+  (pairs:enjs:format ~[['at' %s '2026-09-10T10:00:00Z'] ['text' %s 'Stand up']])
+::  A recurring or one-time prompt takes deliveryMode none, announce or
+::  nothing, which posts; any other value is refused.
+++  test-a-prompt-job-takes-a-delivery-mode
+  =/  act  action
+  =/  made
+    |=  [kind=?(%prompt %reminder) args=json]
+    (mule |.(delivery:(create:schedule act(kind kind, args args) source ~ ~2026.9.9)))
+  =/  recurring  args.act
+  ;:  weld
+      (expect-eq !>([%& %announce]) !>((made %prompt recurring)))
+      (expect-eq !>([%& %announce]) !>((made %prompt (with-mode recurring 'announce'))))
+      (expect-eq !>([%& %none]) !>((made %prompt (with-mode recurring 'none'))))
+      (expect-eq !>(|) !>(-:(made %prompt (with-mode recurring 'silent'))))
+      (expect-eq !>([%& %announce]) !>((made %prompt once-args)))
+      (expect-eq !>([%& %none]) !>((made %prompt (with-mode once-args 'none'))))
+      (expect-eq !>(|) !>(-:(made %prompt (with-mode once-args 'quiet'))))
+      (expect-eq !>([%& %announce]) !>((made %reminder reminder-args)))
+      (expect-eq !>([%& %announce]) !>((made %reminder (with-mode reminder-args 'announce'))))
+  ==
+::  A literal reminder's text is its only output, so it cannot be silent.
+++  test-a-reminder-refuses-delivery-mode-none
+  =/  act  action
+  =/  args  (with-mode reminder-args 'none')
+  =/  made  (mule |.((create:schedule act(kind %reminder, args args) source ~ ~2026.9.9)))
+  (expect !>(?=(%| -.made)))
+::  An edit and the job record keep a silent job silent, and its listing
+::  says so beside the last publication's status.
+++  test-a-silent-job-keeps-its-mode-through-an-edit-the-job-record-and-its-listing
+  =/  act  action
+  =/  silent  (create:schedule act(args (with-mode args.act 'none')) source ~ ~2026.9.9)
+  =/  edited  (editable:schedule 0v1 silent (recurring '0 9 * * *' 'UTC') ~2026.9.9)
+  =/  row  (pairs-of (one-json:schedule 0v1 silent *indexed:hh))
+  ;:  weld
+      (expect-eq !>(%none) !>(delivery.edited))
+      (expect-eq !>('0 9 * * *') !>(expression.edited))
+      (expect-eq !>(%none) !>(delivery:(job-value:schedule silent)))
+      (expect-eq !>(`[%s 'none']) !>((~(get by row) 'deliveryMode')))
+      (expect-eq !>(`~) !>((~(get by row) 'delivery')))
+      %+  expect-eq  !>(`[%s 'announce'])
+      !>((~(get by (pairs-of (one-json:schedule 0v1 job *indexed:hh))) 'deliveryMode'))
+  ==
 --

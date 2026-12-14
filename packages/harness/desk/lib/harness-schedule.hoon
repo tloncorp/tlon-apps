@@ -88,6 +88,8 @@
     ?>  |(?=(~ named) =(u.named [%s destination.job]))
     ?>  &((gth (met 3 text.fields) 0) (lte (met 3 text.fields) 4.096))
     =/  time  (parse:reminder at.fields now)
+    ::  A reminder's text is its only output, so it always posts.
+    ?>  =(%announce (delivery-mode args))
     %*  .  job
       timezone  timezone.time
       expression  at.fields
@@ -95,6 +97,7 @@
       prompt  text.fields
       next  at.time
       remaining  `1
+      delivery  %announce
     ==
   ::  Model work either runs once at an exact time or follows a recurring pattern
   ::  in UTC, an IANA timezone (DST-aware), or a fixed UTC offset.
@@ -113,6 +116,7 @@
       prompt  prompt.fields
       next  at.time
       remaining  `1
+      delivery  (delivery-mode args)
     ==
   =/  fields=[schedule=@t timezone=@t prompt=@t]
     %.  args
@@ -134,7 +138,19 @@
     prompt  prompt.fields
     next  next-at
     remaining  runs
+    delivery  (delivery-mode args)
   ==
+::  A deliveryMode argument: absent or announce posts each run's reply, and
+::  none keeps it in the run.
+++  delivery-mode
+  |=  args=json
+  ^-  ?(%announce %none)
+  ?>  ?=(%o -.args)
+  =/  mode  (~(get by p.args) 'deliveryMode')
+  ?~  mode  %announce
+  =/  value  (so:dejs:format u.mode)
+  ?>  ?=(?(%announce %none) value)
+  value
 ::  A runs argument: a decimal string for a count from 1 to +max-runs.
 ++  count
   |=  value=json
@@ -193,6 +209,7 @@
     run-sid  run-sid.job
     last  last.job
     fingerprint  fingerprint.job
+    delivery  delivery.job
   ==
 ::
 ++  retryable
@@ -313,6 +330,7 @@
       ['lastInput' ?~(last.job ~ [%s (scot %uv u.last.job)])]
       ['execution' ?~(observation ~ [%s phase.u.observation])]
       ['delivery' ?~(publication ~ [%s status.u.publication])]
+      ['deliveryMode' %s delivery.job]
       ['evidenceAvailable' %b &]
       ['clearable' %b (clearable (job-value job) ledger)]
       ['retryable' %b (retryable (job-value job) ledger)]

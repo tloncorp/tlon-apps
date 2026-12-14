@@ -58,6 +58,13 @@ offset rather than guessing. When due, the head admits a literal notification
 and publication without inference or command parsing. `/cancel` in its text
 remains text. Provider availability and credits are not needed at delivery time.
 
+`cron_add` and `schedule_once` take an optional `deliveryMode`. `announce`,
+the default, posts each run's final message; `none` makes a task that runs
+without posting it. Any other value is refused. A literal reminder's text is
+its only output, so a reminder refuses `none`, whoever asks. Listings give each
+row's `deliveryMode`; a row's `delivery` is still the status of its last run's
+publication.
+
 Scheduled agents receive the source configuration and permitted tools, not its
 transcript or document membership. A source conversation that uses the default
 model gives its schedule the default in force when each run starts; one with a
@@ -94,6 +101,21 @@ A run's final message goes to the conversation that created the job. To post
 elsewhere, the run uses the ship-wide `tlon` tool, which it has when the creating
 conversation's grants include `tlon`. An owner DM has it; other conversations take
 their grants from Settings → Defaults when they are created.
+
+A task whose `deliveryMode` is `none` posts no reply. Its run conversation is
+told so when the task is created: its final message is posted nowhere, it does
+the work with its tools, and what the brief says to post or send it posts with
+a tool. A run of it that ends with a reply is settled as completed with no
+outbox record, as a silent turn is, so the reply stays in the run's
+conversation. A failed run still posts its failure notice to the task's
+conversation and can be retried; a retry that succeeds posts nothing. A
+cancelled run is posted as any other. The next run, the count and completion
+advance when a run is admitted, whatever its outcome.
+
+An edit cannot change a task's delivery mode. `deliveryMode` in an edit's
+`args` is accepted when it is left out or equals the task's, so timing and
+prompt edits work on a silent task; any other value is refused with `A
+schedule's delivery mode cannot change; delete it and create a new one`.
 
 A prompt the configured owner schedules in a DM, channel or thread can open
 Kernel browser sessions and use an existing website sign-in through its
@@ -282,8 +304,8 @@ Owner-authenticated ACP clients use:
 `id` is a canonical native `@uv` string, such as `0v1`; use a fresh id for new
 work. Repeating a create with the same id and payload returns the existing job;
 a conflicting payload is rejected. `kind` is `prompt` or `reminder`, and `args`
-contains that tool's fields. On a Tlon binding, an `actor` who is not the bot's
-owner is rejected. The source binding supplies the hand, destination
+contains that tool's fields, `deliveryMode` included. On a Tlon binding, an
+`actor` who is not the bot's owner is rejected. The source binding supplies the hand, destination
 and source session; callers cannot replace these through the job arguments.
 
 Native applications watch `/crons/[request-id]` on `%harness`, then poke mark
