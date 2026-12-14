@@ -19,8 +19,15 @@ import {
 import { Text } from '@tloncorp/ui';
 import { isEqual } from 'lodash';
 import { memo, useEffect, useMemo, useState } from 'react';
-import { FlatList, Keyboard, ScrollView, View } from 'react-native';
-import { XStack, YStack } from 'tamagui';
+import {
+  FlatList,
+  type FlatListProps,
+  Keyboard,
+  Platform,
+  ScrollView,
+  View,
+} from 'react-native';
+import { useTheme, XStack, YStack } from 'tamagui';
 
 import type { RootStackParamList } from '../../navigation/types';
 import {
@@ -109,6 +116,31 @@ function Match({ text, input }: { text: string; input: string }) {
   );
 }
 
+// During a page append, iOS can briefly draw recycled cells at the list
+// origin before they take their new positions. Paint earlier rows above
+// later ones, including the footer, so a visible match stays readable.
+const SearchCell: NonNullable<
+  FlatListProps<SearchResult>['CellRendererComponent']
+> = ({ index, style, children, onLayout, onFocusCapture }) => {
+  const theme = useTheme();
+  return (
+    <View
+      onLayout={onLayout}
+      onFocusCapture={onFocusCapture}
+      style={[
+        style,
+        {
+          backgroundColor: theme.background.val,
+          zIndex: -index,
+          overflow: 'hidden',
+        },
+      ]}
+    >
+      {children}
+    </View>
+  );
+};
+
 export const UniversalSearchRow = memo(function UniversalSearchRow({
   hit,
   input,
@@ -135,7 +167,6 @@ export const UniversalSearchRow = memo(function UniversalSearchRow({
       accessibilityRole="button"
     >
       <YStack
-        overflow="hidden"
         borderBottomWidth={1}
         borderColor="$border"
         paddingVertical="$xl"
@@ -510,6 +541,12 @@ function UniversalSearchView({
               initialNumToRender={5}
               maxToRenderPerBatch={5}
               onScrollBeginDrag={fillFirstPage}
+              CellRendererComponent={
+                Platform.OS === 'ios' ? SearchCell : undefined
+              }
+              ListFooterComponentStyle={
+                Platform.OS === 'ios' ? { zIndex: -results.length } : undefined
+              }
               keyExtractor={(hit) => hit.key}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
