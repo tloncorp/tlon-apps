@@ -127,7 +127,9 @@ function pathLabelFor(
 ) {
   const names: string[] = [];
   let parentId = entry.parentId;
-  while (parentId !== null) {
+  const seen = new Set<number>();
+  while (parentId !== null && !seen.has(parentId)) {
+    seen.add(parentId);
     const parent = entriesById.get(parentId);
     if (!parent) break;
     names.unshift(parent.name);
@@ -531,10 +533,22 @@ export function BucketsLiveChannel({
         }
       });
     }
-    return entries
-      .filter((entry) => entry.kind === 'folder' && !barred.has(entry.id))
-      .map((entry) => ({ id: entry.id, name: entry.name }));
-  }, [entries, itemPendingMove]);
+    const folders = entries.filter(
+      (entry) => entry.kind === 'folder' && !barred.has(entry.id)
+    );
+    const counts = new Map([[rootLabel, 1]]);
+    for (const { name } of folders) {
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return folders.map((folder) => ({
+      id: folder.id,
+      name: folder.name,
+      parentPath:
+        (counts.get(folder.name) ?? 0) > 1
+          ? pathLabelFor(folder, entriesById, rootLabel)
+          : undefined,
+    }));
+  }, [entries, entriesById, itemPendingMove, rootLabel]);
 
   const paneProps = {
     canEdit,

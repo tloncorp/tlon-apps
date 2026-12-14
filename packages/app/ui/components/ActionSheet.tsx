@@ -51,6 +51,7 @@ import { ListItem } from './ListItem';
 type Accent = 'positive' | 'negative' | 'neutral' | 'disabled';
 
 export type Action = {
+  accessibilityLabel?: string;
   title: string;
   description?: string;
   action?: () => void;
@@ -828,7 +829,7 @@ const ActionSheetAction = ActionSheetActionFrame.styleable<{
       testID={testID}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={action.title}
+      accessibilityLabel={action.accessibilityLabel ?? action.title}
     >
       <ActionSheetActionFrame
         type={

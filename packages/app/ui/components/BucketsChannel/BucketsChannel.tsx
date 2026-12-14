@@ -732,7 +732,7 @@ export function BucketsMoveSheet({
   onMove,
   onOpenChange,
 }: {
-  destinations: { id: number; name: string }[];
+  destinations: { id: number; name: string; parentPath?: string }[];
   item: BucketItem | null;
   rootLabel: string;
   onMove: (parentId: number | null) => void;
@@ -774,6 +774,10 @@ export function BucketsMoveSheet({
               key={folder.id}
               action={{
                 title: folder.name,
+                description: folder.parentPath,
+                accessibilityLabel: folder.parentPath
+                  ? [folder.name, folder.parentPath].join(', ')
+                  : undefined,
                 startIcon: 'Folder',
                 action: () => choose(folder.id),
               }}
