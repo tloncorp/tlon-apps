@@ -147,6 +147,20 @@
       /older/(scot %ud +(at))/1/[mode]/chat-paged-writs-4
     ==
   (get:on:writs:v7:cv writs.page at)
+::  +dm-has: whether %chat holds the DM message with .who whose durable id
+::  is .id, wherever it stored it
+::
+::    %chat's existence scry is unversioned and answers for a deleted
+::    message as for a live one. Unlike the exact-message read, it does not
+::    crash on a miss.
+::
+++  dm-has
+  |=  [who=@p id=[@p @da]]
+  ^-  ?
+  =/  base=path  /(scot %p our.bowl)/chat/(scot %da now.bowl)
+  ?.  .^(? %gu (snoc base %$))  |
+  ?.  .^(? %gu (weld base /dm/(scot %p who)))  |
+  .^(? %gu (weld base /dm/(scot %p who)/writs/writ/id/(scot %p -.id)/(scot %ud +.id)))
 ::  The current text of one channel post or reply, or ~ when local
 ::  %channels lacks it or it was deleted. Reads as +bot-author does.
 ++  channel-text

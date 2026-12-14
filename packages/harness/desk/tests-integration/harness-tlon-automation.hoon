@@ -4,9 +4,10 @@
 ::  their pokes stay in the fixture.
 /-  t=harness-tlon, c=harness-cron, hh=harness-hand, sa=steward-automation,
     steward-gateway, ad=harness-adapter, h=harness, g=groups-ver,
-    d=channels-ver
+    d=channels-ver, cv=chat-ver, ac=acp
 /+  *test-agent, schedule=harness-schedule, continuity=harness-tlon-continuity,
-    hj=harness-json, migrate=harness-tlon-migrate
+    hj=harness-json, migrate=harness-tlon-migrate, p=harness-tlon-policy,
+    hd=harness-hand
 /=  adapter  /app/harness-tlon
 |%
 ++  now  ~2026.11.23..12.00.00
@@ -1218,4 +1219,251 @@
     !>(`(list action:c)`~[[%add 0v9 (binding:continuity sid 0) '~nec' %prompt args]])
   ;<  caz=(list card)  bind:m  (head-result 0v9 [%& ~])
   (ex-equal !>((answers caz)) !>(`(list response:v1:sa)`~[[0v9 %created '0v9']]))
+::  The importer sets a schedule up in a thread: chat/~zod/general's under
+::  the post sent at .sent, or the owner's DM's under a message sent then,
+::  which %chat stored at .stored.
+::
+++  sent  ~2026.11.20..10.00.00
+++  stored  ~2026.11.20..10.00.07
+++  room-thread  `destination:t`[%channel [%chat ~zod %general] `sent]
+++  dm-thread  |=(author=@p `destination:t`[%dm ~nec `[author sent]])
+++  live-post
+  ^-  (may:v9:d post:v9:d)
+  =/  post=post:v9:d  *post:v9:d
+  [%& post(id sent, author ~nec)]
+++  deleted-post
+  ^-  (may:v9:d post:v9:d)
+  [%| [sent ~nec 1 now]]
+::  Native reads of a thread's first message: .post is the row %channels
+::  holds at .sent in chat/~zod/general, if any, and .writ the durable id
+::  of the message %chat holds with ~nec, if any. %chat stored that one at
+::  .stored, so a page of the DM read by .sent finds nothing.
+::
+++  first-messages
+  |=  [post=(unit (may:v9:d post:v9:d)) writ=(unit [@p @da])]
+  =/  base  (scries & &)
+  |=  =path
+  ^-  (unit vase)
+  =/  parts=(list @ta)  path
+  ?:  ?=([%gu @ %channels @ %v4 %chat %'~zod' %general ~] path)  `!>(&)
+  ?:  ?=  [%gx @ %channels @ %v4 %chat %'~zod' %general %posts %older @ %'1' %outline %channel-posts-4 ~]
+      path
+    =/  rows=(list [@da (may:v9:d post:v9:d)])
+      ?.  &(?=(^ post) =(+(sent) (slav %ud (snag 10 parts))))  ~
+      ~[[sent u.post]]
+    `!>(`paged-posts:v9:d`[(gas:on-posts:v9:d ~ rows) ~ ~ 0 0])
+  ?:  ?=([%gu @ %chat @ %dm %'~nec' ~] path)  `!>(&)
+  ?:  ?=([%gu @ %chat @ %dm %'~nec' %writs %writ %id @ @ ~] path)
+    `!>(=(writ `[(slav %p (snag 9 parts)) `@da`(slav %ud (snag 10 parts))]))
+  ?:  ?=([%gx @ %chat @ %v4 %dm %'~nec' %writs *] path)  `!>(*paged-writs:v7:cv)
+  (base path)
+::
+++  replies
+  |=  cards=(list card)
+  ^-  (list json)
+  %+  murn  cards
+  |=  =card
+  ^-  (unit json)
+  ?.  ?=([%pass [%acp %send ~] %agent * %poke %acp-action-1 *] card)  ~
+  =/  [* * * * * * data=vase]  card
+  =/  action  !<(action:v1:ac data)
+  ?>  ?=(%send -.action)
+  (de:json:html payload.action)
+::  The owner with no conversation yet, the head connected, as the
+::  importer finds it, and .native answering the reads.
+::
+++  importing
+  |=  native=$-(path (unit vase))
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  *  bind:m  (boot-from unopened & &)
+  ;<  ~  bind:m  (set-scry-gate native)
+  %-  jab-bowl
+  |=  b=bowl
+  b(wex (~(put by wex.b) [/head ~zod %harness] [& /hand-events]))
+::  The importer's harness/tlon/schedule-destination request and the
+::  result it is answered with
+::
+++  destination-request
+  |=  [address=@t open=?]
+  =/  m  (mare ,[answer=json caz=(list card)])
+  ^-  form:m
+  =/  params=json
+    %-  pairs:enjs:format
+    :~  ['owner' %s '~nec']  ['address' %s address]  ['open' %b open]
+    ==
+  ;<  caz=(list card)  bind:m
+    %+  do-poke  %noun
+    !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/schedule-destination' `params])
+  =/  frames  (replies caz)
+  ?>  ?=([[%o *] ~] frames)
+  (pure:m (~(got by p.i.frames) 'result') caz)
+::
+++  bound
+  |=  to=destination:t
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['binding' %s (binding:continuity (sid-of to) 0)]
+      ['ready' %b |]
+  ==
+++  orphan
+  |=  where=@t
+  ^-  json
+  %-  pairs:enjs:format
+  :~  :-  'refuse'
+      [%s (rap 3 'the first message of that thread is not in ' where '; it may have been deleted' ~)]
+  ==
+::  Nothing was opened: no session, route, binding or conversation.
+::
+++  ex-unopened
+  |=  caz=(list card)
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (ex-equal !>((head-acts caz)) !>(`(list action:h)`~))
+  ;<  ~  bind:m  (ex-equal !>((hand-acts caz)) !>(`(list action:hh)`~))
+  ;<  =vase  bind:m  get-save
+  =/  s  !<(state-10:t vase)
+  ;<  ~  bind:m  (ex-equal !>(identities.s) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(lanes.s) !>(~))
+  (ex-equal !>(routes.s) !>(~))
+::
+++  test-a-channel-thread-under-a-live-post-is-checked-without-opening-then-opened
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  address  (address:p room-thread)
+  =/  sid  (sid-of room-thread)
+  ;<  ~  bind:m  (importing (first-messages `live-post ~))
+  ;<  [answer=json caz=(list card)]  bind:m  (destination-request address |)
+  ;<  ~  bind:m  (ex-equal !>(answer) !>((bound room-thread)))
+  ;<  ~  bind:m  (ex-unopened caz)
+  ;<  [answer=json caz=(list card)]  bind:m  (destination-request address &)
+  ;<  ~  bind:m  (ex-equal !>(answer) !>((bound room-thread)))
+  =/  created  (head-acts caz)
+  ?>  ?=([[%new-with-suffix *] ~] created)
+  ;<  ~  bind:m  (ex-equal !>(sid.i.created) !>(sid))
+  ;<  caz=(list card)  bind:m  (route-ack room-thread)
+  %+  ex-equal  !>((hand-acts caz))
+  !>  ^-  (list action:hh)
+  ~[[%bind (binding:continuity sid 0) ['tlon' address sid ~['*'] &]]]
+::
+++  test-a-channel-thread-whose-first-post-is-gone-is-refused-and-opens-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  refused
+    |=  post=(unit (may:v9:d post:v9:d))
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  ~  bind:n  (importing (first-messages post ~))
+    ;<  [answer=json caz=(list card)]  bind:n
+      (destination-request (address:p room-thread) &)
+    ;<  ~  bind:n  (ex-equal !>(answer) !>((orphan 'chat/~zod/general')))
+    (ex-unopened caz)
+  ;<  ~  bind:m  (refused ~)
+  (refused `deleted-post)
+::  %chat stores a DM message at its own time, which is not the time in its
+::  durable id, so the first message is found by that id. The owner or the
+::  bot may have written it.
+::
+++  test-a-dm-thread-is-found-by-its-first-messages-durable-id
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  accepted
+    |=  author=@p
+    =/  n  (mare ,~)
+    ^-  form:n
+    ;<  ~  bind:n  (importing (first-messages ~ `[author sent]))
+    ;<  [answer=json caz=(list card)]  bind:n
+      (destination-request (address:p (dm-thread author)) |)
+    ;<  ~  bind:n  (ex-equal !>(answer) !>((bound (dm-thread author))))
+    (ex-unopened caz)
+  ;<  ~  bind:m  (accepted ~nec)
+  (accepted ~zod)
+::
+++  test-a-dm-thread-whose-first-message-is-missing-is-refused-and-opens-nothing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (importing (first-messages ~ `[~nec stored]))
+  ;<  [answer=json caz=(list card)]  bind:m
+    (destination-request (address:p (dm-thread ~nec)) &)
+  ;<  ~  bind:m  (ex-equal !>(answer) !>((orphan 'the DM with ~nec')))
+  (ex-unopened caz)
+::
+++  test-a-top-level-destination-needs-no-first-message
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (importing (first-messages ~ ~))
+  ;<  [answer=json caz=(list card)]  bind:m  (destination-request 'chat/~zod/general' |)
+  ;<  ~  bind:m  (ex-equal !>(answer) !>((bound hosted)))
+  ;<  [answer=json caz=(list card)]  bind:m  (destination-request 'dm/~nec' |)
+  (ex-equal !>(answer) !>((bound owner-dm)))
+::  The importer opens a thread no one has spoken in and makes a schedule on
+::  its binding. The run's reply goes into the thread, under its first post.
+::
+++  test-a-schedule-in-a-thread-opened-for-it-replies-in-the-thread
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  address  (address:p room-thread)
+  =/  sid  (sid-of room-thread)
+  =/  source  (binding:continuity sid 0)
+  =/  native  (first-messages `live-post ~)
+  ;<  ~  bind:m  (importing native)
+  ;<  *  bind:m  (destination-request address &)
+  ;<  *  bind:m  (route-ack room-thread)
+  ;<  *  bind:m  (open-result room-thread [%& ~])
+  ::  The schedule runs in session run; the head holds its reply for this
+  ::  hand.
+  =/  job=schedule:c  *schedule:c
+  =.  job  job(binding source, actor '~nec', hand 'tlon', sid sid, run-sid 'run')
+  =/  db=state:hh  *state:hh
+  =.  db
+    %=  db
+        bindings
+      %-  my
+      :~  [source ['tlon' address sid ~['*'] &]]
+          ['run' ['tlon' address 'run' ~['~nec'] &]]
+      ==
+        observations
+      (my ~[[0v1 ['run' 'cron/0v9/~2026.11.23' '~nec' 'Brief me' now %completed]]])
+        outbox
+      (my ~[[0v1 [0v1 'run' 'tlon' address 'run' %reply 'The brief' %pending '' '' ~]]])
+    ==
+  =/  claim  (apply:hd db [%claim 'tlon' 0v1 'harness-tlon'] now)
+  ?>  ?=(%& -.claim)
+  ;<  opened=vase  bind:m  get-save
+  =/  s  !<(state-10:t opened)
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %harness @ %hand-state %noun ~] path)  `!>(db.p.claim)
+    ?:  ?=([%gx @ %harness @ %hand-index %noun ~] path)  `!>((reindex:hd db.p.claim))
+    ?:  ?=([%gx @ %harness @ %cron-session %run %noun ~] path)
+      `!>(`(unit schedule:c)``job)
+    ?:  ?=([%gx @ %harness @ %cron-authority %run %noun ~] path)  `!>(&)
+    (native path)
+  ;<  *  bind:m  (do-load adapter `!>(s(deliveries (my ~[[0v1 [0 %claim %uncertain '']]]))))
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=  b=bowl
+    =.  wex.b  (~(put by wex.b) [/publications ~zod %channels] [& /v3])
+    b(wex (~(put by wex.b) [/hand/claim/0v1 ~zod %harness] [& /hands/tlon-claim]))
+  ;<  caz=(list card)  bind:m
+    %^  do-agent  /hand/claim/0v1  [~zod %harness]
+    [%fact %noun !>(`(each json @t)`[%& result.p.claim])]
+  =/  posts=(list *)
+    %+  murn  caz
+    |=  =card
+    ^-  (unit *)
+    ?.  ?=([%pass [%publish *] %agent [@ %channels] %poke %channel-action-2 *] card)  ~
+    =/  [* * * * * * data=vase]  card
+    `q.data
+  ?>  ?=([[%channel * %post %reply @ *] ~] posts)
+  %+  ex-equal  !>(`[* *]`[+<.i.posts -.+>+>.i.posts])
+  !>(`[* *]`[[%chat ~zod %general] sent])
 --
