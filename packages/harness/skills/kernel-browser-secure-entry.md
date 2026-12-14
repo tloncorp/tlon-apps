@@ -1,6 +1,6 @@
 # Kernel Browser secure entry
 
-In the owner's DM, first check if the site is already signed in. If it
+First check if the site is already signed in. If it
 needs input, inspect the intended form with Playwright. Choose each visible
 input by its observed label, name, or enclosing form. Require one match.
 Mark the input itself without changing the site's labels, names or IDs:
@@ -48,7 +48,8 @@ session so the owner can enter that value directly. Keep it out of chat.
    codes are temporary. Keep login identifiers, passwords, and codes out
    of chat.
 
-The Harness tools send the Messenger card and wait for its result. Keep
+Harness sends the card privately to the owner. The result resumes the
+requesting conversation, including a channel or thread. Keep
 the same session and let the call finish. Ask before requesting a new card
 after cancellation.
 

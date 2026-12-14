@@ -457,13 +457,15 @@ const server = createServer(async (req, res) => {
         res.writeHead(202)
         return res.end()
       } else if (body.method === 'tools/list') {
-        value = { tools: [sessionOptions, create, execute, 'browser_login', prepare].map(name =>
+        value = { tools: [sessionOptions, create, execute, 'browser_login', prepare, walletConnect, walletStatus].map(name =>
           ({ name, description: name, inputSchema: { type: 'object', properties: {} } })) }
       } else {
         assert.equal(body.method, 'tools/call')
         const { name, arguments: args } = body.params
         proxyCalls.push(name)
-        if (name === sessionOptions) {
+        if (name === walletConnect || name === walletStatus) {
+          value = kernel(body)
+        } else if (name === sessionOptions) {
           assert.deepEqual(args, { action: 'list' })
           value = { content: [], structuredContent: { sessions: [] } }
         } else if (name === create) {
@@ -542,6 +544,34 @@ const proxyAction = async (action) => {
   assert.deepEqual(await response.json(), { ok: true })
 }
 const browserCards = (replies, type) => replies.flatMap(({ essay }) => JSON.parse(essay.blob ?? '[]')).filter(card => card.type === type)
+
+const nest = process.env.TEST_NEST
+async function channelAndWait(actor, isDone) {
+  const sent = Date.now()
+  const essay = { content: [{ inline: [{ ship: `~${bot.ship}` }, ` ${marker}-${actor}`] }],
+    author: `~${peer.ship}`, sent, kind: '/chat', meta: null, blob: null }
+  await peer.pokeAgent('channels', 'channel-action-1', { channel: { nest, action: { post: { add: essay } } } })
+  return waitForChannel(actor, sent, isDone)
+}
+
+async function waitForChannel(actor, sent, isDone, timeout = 45_000) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    if (failures.length) throw new AggregateError(failures)
+    const response = await fetch(`${peerUrl}/~/scry/channels/v5/${nest}/posts/newest/32/post.json`, {
+      headers: { cookie: peer.cookie }, signal: AbortSignal.timeout(15_000),
+    })
+    assert.ok(response.ok, `Channel read HTTP ${response.status}`)
+    const { posts } = await response.json()
+    const replies = Object.values(posts).filter(({ essay }) => authorShip(essay?.author) === `~${bot.ship}` && essay.sent >= sent)
+    for (const privateValue of [proxyViewer, walletId, privateResult]) {
+      assert.ok(!JSON.stringify(posts).includes(privateValue), 'Private browser cards and results stay out of the channel')
+    }
+    if (replies.some(({ essay }) => JSON.stringify(essay.content).includes(isDone))) return replies
+    await sleep(200)
+  }
+  throw new Error(`Timed out waiting for ${actor} channel result`)
+}
 
 async function dmAndWait(actor, isDone) {
   const sent = Date.now(), author = `~${peer.ship}`, ship = `~${bot.ship}`
@@ -715,36 +745,66 @@ try {
   assert.deepEqual(browserCards(disabled, 'browser-session'), [])
   assert.deepEqual(proxyCalls, [], 'A disabled browser upstream receives no calls')
   await proxyAction({ action: 'toggle-server', id: 'browser' })
-  await dmAndWait('schedule-digest', `${marker}-done-open-for-permission-tests`)
-  const scheduledSid = scheduledJob.runSessionId
-  // Older scheduled sessions saved the aggregate MCP grant without a browser grant.
-  await bot.call('harness/session/configure', { sessionId: scheduledSid, config: { tools: [{ mcp: aggregate }] } })
-  const sent = Date.now()
-  await bot.call('harness/cron/edit', { id: scheduledJob.id, revision: scheduledJob.revision,
-    args: { schedule: '* * * * *', timezone: 'UTC', prompt: scheduledPrompt, runs: '1' } })
-  const digest = await waitForDm('scheduled digest', sent, `${marker}-delivered-digest`, 95_000)
-  assert.deepEqual(browserCards(digest, 'browser-session'), [])
-  assert.deepEqual(proxyCalls, [sessionOptions, create, execute], 'Only ordinary browser operations reach the upstream')
-  const shared = await dmAndWait('proxy-share: Open a browser and share it with me.', `${marker}-done-open-for-permission-tests`)
-  assert.deepEqual(browserCards(shared, 'browser-session'), [{ type: 'browser-session', version: 1, viewerUrl: proxyViewer }])
+  assert.ok(nest, 'Set TEST_NEST to a channel shared by the two ships')
+  await bot.call('harness/defaults/configure', { config: {
+    ...await bot.call('harness/defaults'), key: '', tools: ['skills', { mcp: aggregate }],
+  } })
+  await bot.call('harness/tlon/watch')
+  for (const [send, wait] of [[channelAndWait, waitForChannel], [dmAndWait, waitForDm]]) {
+    const before = proxyCalls.length
+    await send('schedule-digest', `${marker}-done-open-for-permission-tests`)
+    const scheduledSid = scheduledJob.runSessionId
+    // Older scheduled sessions saved the aggregate MCP grant without a browser grant.
+    await bot.call('harness/session/configure', { sessionId: scheduledSid, config: { tools: [{ mcp: aggregate }] } })
+    const sent = Date.now()
+    const timing = send === channelAndWait
+      ? { schedule: '* * * * *', timezone: 'UTC', runs: '1' }
+      : { at: new Date(sent + 5000).toISOString() }
+    await bot.call('harness/cron/edit', { id: scheduledJob.id, revision: scheduledJob.revision,
+      args: { ...timing, prompt: scheduledPrompt } })
+    const digest = await wait('scheduled digest', sent, `${marker}-delivered-digest`, 95_000)
+    assert.deepEqual(browserCards(digest, 'browser-session'), [])
+    assert.deepEqual(proxyCalls.slice(before), [sessionOptions, create, execute], 'Only ordinary browser operations reach the upstream')
+    const start = Date.now()
+    await send('proxy-share: Open a browser and share it with me.', `${marker}-done-open-for-permission-tests`)
+    const shared = await waitForDm('browser share', start, rows => browserCards(rows, 'browser-session').length)
+    assert.deepEqual(browserCards(shared, 'browser-session'), [{ type: 'browser-session', version: 1, viewerUrl: proxyViewer }])
+    assert.deepEqual(proxyCalls.slice(before), [sessionOptions, create, execute, create, prepare])
+    await bot.call('harness/cron/cancel', { id: scheduledJob.id })
+    await bot.call('harness/cron/clear', { id: scheduledJob.id })
+    scheduledJob = undefined
+  }
+  // The approval goes to the owner, but its result must resume the channel.
+  walletConnected = false
+  walletPolls = walletResumed = 0
+  const connection = Date.now()
+  await Promise.all([
+    channelAndWait('connect', `${marker}-done-open-for-permission-tests`),
+    waitForDm('connect', connection, () => walletConnected),
+  ])
+  assert.equal(walletResumed, 1)
+  const beforeLogin = proxyCalls.length
   const login = await dmAndWait('proxy-login: I handed it back. Please log me in.', rows => browserCards(rows, 'browser-secure-entry').length)
   assert.deepEqual(browserCards(login, 'browser-secure-entry'), [{
     type: 'browser-secure-entry', version: 1, viewerUrl: proxyViewer, presentation: { purpose: 'login', site: 'example.test' },
   }])
-  const ownerCalls = [sessionOptions, create, execute, create, prepare, execute, 'browser_login', prepare]
-  assert.deepEqual(proxyCalls, ownerCalls)
+  assert.deepEqual(proxyCalls.slice(beforeLogin), [execute, 'browser_login', prepare])
+  const ownerCalls = [...proxyCalls]
   await bot.call('harness/tlon/configure', {
     ...policy, owner: `~${bot.ship}`, trusted: [{ ship: `~${peer.ship}`, tools: [{ mcp: aggregate }] }],
   })
+  await channelAndWait('proxy-peer', `${marker}-done-open-for-permission-tests`)
   await dmAndWait('proxy-peer', `${marker}-done-open-for-permission-tests`)
   assert.deepEqual(proxyCalls, ownerCalls, 'The peer cannot reach the browser upstream through the aggregate')
   assert.deepEqual(failures, [])
-  console.log('PASS existing owner-DM scheduled browsing without handoffs, aggregate-only owner browser sharing and manual login fallback, peer isolation, and direct owner cart sharing and handback, checkout confirmation after approval, private secure entry, Link connection, second-hand and non-owner denial, and form revocation')
+  console.log('PASS owner channel and DM scheduled browsing without handoffs, private channel takeover, aggregate-only owner browser sharing and manual login fallback, peer isolation, and direct owner cart sharing and handback, checkout confirmation after approval, private secure entry, Link connection, second-hand and non-owner denial, and form revocation')
 } finally {
   try {
     if (scheduledJob) {
-      await bot.call('harness/cron/cancel', { id: scheduledJob.id })
-      await bot.call('harness/cron/clear', { id: scheduledJob.id })
+      const jobs = await bot.call('harness/cron/cancel', { id: scheduledJob.id })
+      if (jobs.find(job => job.id === scheduledJob.id)?.clearable) {
+        await bot.call('harness/cron/clear', { id: scheduledJob.id })
+      }
     }
     if (proxyInstalled) await proxyAction({ action: 'remove-server', id: 'browser' })
     if (previous) {

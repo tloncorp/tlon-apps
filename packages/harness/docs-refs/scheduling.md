@@ -95,13 +95,14 @@ elsewhere, the run uses the ship-wide `tlon` tool, which it has when the creatin
 conversation's grants include `tlon`. An owner DM has it; other conversations take
 their grants from Settings → Defaults when they are created.
 
-A scheduled prompt created in the owner's DM can open Kernel browser sessions
-and use an existing website sign-in through its saved browser MCP route.
+A prompt the configured owner schedules in a DM, channel or thread can open
+Kernel browser sessions and use an existing website sign-in through its
+saved browser MCP route.
 Existing jobs can use a saved ship proxy grant or a saved direct
 `kernel-browser` grant. Retrying a failed run preserves its browser access
-while the source DM and route remain authorized. Group schedules do not
-receive browser access. Secure entry, saved-login approval, payments and
-browser sharing require an interactive turn in the owner's DM.
+while the source conversation, owner and route remain authorized.
+Secure entry, saved-login approval, payments and browser sharing require
+an interactive owner turn. Cards always go to the owner privately.
 
 A run with nothing to deliver stays quiet. A scheduled prompt's turn may end
 `silent`: each request for it ends its instructions with a paragraph saying
