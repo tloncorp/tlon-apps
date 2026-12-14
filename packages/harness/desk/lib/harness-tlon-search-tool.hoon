@@ -39,13 +39,16 @@
     %+  turn  searched
     |=  =target
     (scag per-chat (sort (search target needle) newer))
+  =/  shown=(list hit)  (scag hit-limit (sort hits newer))
   %-  pairs:enjs:format
-  :~  ['results' %a (turn (scag hit-limit (sort hits newer)) result)]
+  :~  ['results' %a (turn shown result)]
       ['chats_searched' (numb:enjs:format (lent searched))]
       ['chats_skipped' (numb:enjs:format (sub (lent all) (lent searched)))]
       ['messages_scanned_per_chat' (numb:enjs:format tries)]
       :*  'note'  %s
-          'Newest matches first. Each chat is searched to a fixed depth; use search_history with ship, club or channel to page further back in one chat.'
+          ?:  =(~ shown)
+            'No keyword matches found. A message described by topic may not use those exact words; find the chat with list_channels or list_dms and read it with history(ship OR channel).'
+          'Newest matches first. Check each hit\'s author against who was asked about; a keyword hit may be the question rather than the answer, so call history_around(ship OR channel, message_id, parent?) to inspect neighboring posts. Each chat is searched to a fixed depth; use search_history with ship, club or channel to page further back in one chat.'
       ==
   ==
 ::

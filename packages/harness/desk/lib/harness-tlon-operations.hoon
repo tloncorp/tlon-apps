@@ -440,8 +440,8 @@
   [(receipt args action) `card]
 ::
 ::  +receipt: a mutation's acknowledgement. Posts sent together differ only
-::  in their last id digits, so a reaction quotes the post it landed on: the
-::  model can see when a copied id named the wrong one.
+::  in their last id digits, and a keyword search can land on the wrong
+::  speaker's post, so react/edit/delete quote the post's author and text.
 ++  receipt
   |=  [args=json action=@t]
   ^-  @t
@@ -452,9 +452,22 @@
         action
         '; remote delivery or completion is not confirmed'
     ==
-  ?.  =('react' action)  body
-  =/  target  text:(get:~(. message bowl) args)
-  (rap 3 body '. The post reacted to reads: ' (clip:ht target 200) ~)
+  ?.  ?|(=('react' action) =('edit_message' action) =('delete_message' action))
+    body
+  (quote-receipt body action (get:~(. message bowl) args))
+::
+++  quote-receipt
+  |=  [body=@t action=@t target=message:hp]
+  ^-  @t
+  =/  verb=@t
+    ?:  =('react' action)  'The post reacted to (by '
+    ?:  =('edit_message' action)  'The edited post (by '
+    'The deleted post (by '
+  =/  tense=@t
+    ?:  =('react' action)  ') reads: '
+    ?:  =('edit_message' action)  ') previously read: '
+    ') read: '
+  (rap 3 body '. ' verb (scot %p author.target) tense (clip:ht text.target 200) ~)
 ::
 ++  mutation
   |=  [args=json wire=wire sent=@da action=@t]

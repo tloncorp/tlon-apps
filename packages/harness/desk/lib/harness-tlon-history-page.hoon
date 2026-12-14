@@ -119,20 +119,34 @@
       ['text' %s (clip-text text.message 800)]
       ['text_truncated' %b |(clipped.message (gth (met 3 text.message) 800))]
   ==
+++  search-note
+  |=  [page=page needle=@t]
+  ^-  (unit @t)
+  ?:  =('' needle)  ~
+  ?^  messages.page
+    `'Check each hit\'s author against who was asked about; a keyword hit may be the question rather than the answer, so call history_around with message_id to read neighboring posts.'
+  ?^  before.page
+    `'No matches on this page. Follow next_cursor to search older messages, or call history without query to read recent messages when the target uses different words.'
+  `'No keyword matches in this conversation. A message described by topic may not use those exact words; call history without query to read the conversation.'
 ++  encode
   |=  [scope=@uv page=page parent=(unit message) needle=@t]
   ^-  json
   =;  result=json
     ?>  (lte (met 3 (en:json:html result)) 23.000)
     result
+  =/  note=(unit @t)  (search-note page needle)
   %-  pairs:enjs:format
-  :~  ['messages' %a (turn messages.page message-json)]
-      ['parent' ?~(parent ~ (message-json u.parent))]
-      ['parent_matches' %b ?~(parent | (matches needle u.parent))]
-      ['next_cursor' ?~(before.page ~ [%s (cursor scope u.before.page)])]
-      ['has_more' %b ?=(^ before.page)]
-      ['scanned' (numb:enjs:format scanned.page)]
-      ['scan_limit' (numb:enjs:format ?:(=('' needle) 20 64))]
-      ['text_limit_bytes' %n '800']
-  ==
+  %+  weld
+    ^-  (list [@t json])
+    :~  ['messages' %a (turn messages.page message-json)]
+        ['parent' ?~(parent ~ (message-json u.parent))]
+        ['parent_matches' %b ?~(parent | (matches needle u.parent))]
+        ['next_cursor' ?~(before.page ~ [%s (cursor scope u.before.page)])]
+        ['has_more' %b ?=(^ before.page)]
+        ['scanned' (numb:enjs:format scanned.page)]
+        ['scan_limit' (numb:enjs:format ?:(=('' needle) 20 64))]
+        ['text_limit_bytes' %n '800']
+    ==
+  ^-  (list [@t json])
+  ?~(note ~ ~[['note' %s u.note]])
 --

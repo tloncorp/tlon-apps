@@ -56,4 +56,28 @@
   !>  ?&  =(prefix (clip-text:p text 800))  =(800 (met 3 (clip-text:p (crip (reap 801 'a')) 800)))
           =('👍' (clip-text:p '👍tail' 4))  =('' (clip-text:p '👍tail' 3))
       ==
+++  test-search-note-guides-hits-and-misses
+  =/  plain  (encode:p 0v1 (scan:p (fixture 5 'hello') '') ~ '')
+  =/  hits  (encode:p 0v1 (scan:p (fixture 5 'hello') 'hello') ~ 'hello')
+  =/  miss-more  (encode:p 0v1 (scan:p (fixture 65 'hello') 'absent') ~ 'absent')
+  =/  miss-done  (encode:p 0v1 (scan:p (fixture 5 'hello') 'absent') ~ 'absent')
+  ?>  &(?=(%o -.plain) ?=(%o -.hits) ?=(%o -.miss-more) ?=(%o -.miss-done))
+  =/  get-note
+    |=  obj=(map @t json)
+    ^-  @t
+    =/  val  (~(get by obj) 'note')
+    ?~  val  ''
+    ?>  ?=(%s -.u.val)
+    p.u.val
+  =/  hits-note  (get-note p.hits)
+  =/  more-note  (get-note p.miss-more)
+  =/  done-note  (get-note p.miss-done)
+  %-  expect
+  !>  ?&  !(~(has by p.plain) 'note')
+          ?=(^ (find "history_around" (trip hits-note)))
+          ?=(^ (find "author" (trip hits-note)))
+          ?=(^ (find "next_cursor" (trip more-note)))
+          ?=(^ (find "history without query" (trip more-note)))
+          ?=(^ (find "history without query" (trip done-note)))
+      ==
 --
