@@ -80,12 +80,14 @@ export const getSearchMessages = createReadQuery(
   async (
     {
       ids,
+      everywhere = false,
       words,
       since,
       authors,
       limit,
     }: {
       ids: string[];
+      everywhere?: boolean;
       words: string[];
       since: number;
       authors: string[] | null;
@@ -115,7 +117,13 @@ export const getSearchMessages = createReadQuery(
       )
       .where(
         and(
-          inArray(posts.channelId, ids),
+          // An Everywhere query visits nearly all channels. SQLite otherwise
+          // walks the channel index and reads the table out of order for
+          // each one. Unary + disqualifies this index for the broad scan
+          // while keeping the very same allowed-channel predicate.
+          everywhere && ids.length > 1 && !authors
+            ? inArray(sql`+${posts.channelId}`, ids)
+            : inArray(posts.channelId, ids),
           available(posts),
           or(isNull(parent.id), available(parent)),
           sql`${posts.sentAt} >= ${since}`,

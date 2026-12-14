@@ -70,6 +70,8 @@ export function useUniversalSearch(
   });
   const params = {
     ids,
+    everywhere:
+      filters.kind === 'all' && !filters.groupId && !filters.channelId,
     words: lookup ? lookup.split(' ') : [],
     since: filters.since,
     authors,

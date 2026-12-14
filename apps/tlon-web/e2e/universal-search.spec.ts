@@ -34,3 +34,55 @@ test('search opens the matching reply and Back restores the query', async ({
   await expect(input).toHaveValue('"apricot samples"');
   await expect(result).toBeVisible();
 });
+
+test('the receiving ship drops edited, deleted and inaccessible messages', async ({
+  zodSetup,
+  tenSetup,
+}) => {
+  test.setTimeout(150_000);
+  const host = zodSetup.page;
+  const reader = tenSetup.page;
+  const groupName = '~ten, ~zod';
+  const lookup = async (page: typeof reader, word: string) => {
+    const url = new URL(
+      '/~/scry/search/v1/matches/channels/all/all/all/0/50/' + word + '.json',
+      page.url()
+    );
+    const response = await page.request.get(url.href);
+    expect(response.ok()).toBeTruthy();
+    const { hits } = await response.json();
+    return hits.map((hit: { doc: { snippet: string } }) =>
+      hit.doc.snippet.trim()
+    );
+  };
+  const check = async (page: typeof reader, word: string, expected: string[]) =>
+    expect
+      .poll(() => lookup(page, word), {
+        timeout: 20000,
+        intervals: [250, 500, 1000],
+      })
+      .toEqual(expected);
+
+  await helpers.createGroup(host);
+  await helpers.inviteMembersToGroup(host, ['ten']);
+  await host.getByTestId('HomeNavIcon').click();
+  await helpers.navigateToGroupByTestId(host, {
+    expectedDisplayName: groupName,
+  });
+  await helpers.acceptGroupInvite(reader, groupName);
+  await helpers.navigateToChannel(reader, 'General');
+
+  await helpers.sendMessage(host, 'saffronquartz');
+  await check(reader, 'saffronquartz', ['saffronquartz']);
+  await helpers.editMessage(host, 'saffronquartz', 'orchidlantern');
+  await check(reader, 'orchidlantern', ['orchidlantern']);
+  await check(reader, 'saffronquartz', []);
+  await helpers.deleteMessage(host, 'orchidlantern');
+  await check(reader, 'orchidlantern', []);
+
+  await helpers.sendMessage(host, 'cedarharbor');
+  await check(reader, 'cedarharbor', ['cedarharbor']);
+  await helpers.kickUserFromGroup(host, '~ten');
+  await check(reader, 'cedarharbor', []);
+  await check(host, 'cedarharbor', ['cedarharbor']);
+});

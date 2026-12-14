@@ -154,6 +154,36 @@ test('searches in SQLite, excludes hidden and deleted parents and treats wildcar
   expect((await run(0)).map((r) => r.id)).toEqual(['4']);
   expect(await run(5)).toEqual([]);
 });
+test('Everywhere preserves the allowed channels and newest-first limit', async () => {
+  const db = await seed();
+  const other = 'chat/~bus/other';
+  const revoked = 'chat/~bus/revoked';
+  await db.insert(s.channels).values([
+    { ...base, id: other },
+    { ...base, id: revoked, currentUserIsMember: false },
+  ]);
+  const post = {
+    authorId: user,
+    receivedAt: 1,
+    textContent: 'Apricot',
+    type: 'chat' as const,
+  };
+  await db.insert(s.posts).values([
+    { ...post, id: '1', channelId, sentAt: 1 },
+    { ...post, id: '2', channelId: other, sentAt: 2 },
+    { ...post, id: '3', channelId, sentAt: 3 },
+    { ...post, id: '4', channelId: revoked, sentAt: 4 },
+    { ...post, id: '5', channelId, sentAt: 5, hidden: true },
+    { ...post, id: '6', channelId, sentAt: 6, parentId: '5' },
+  ]);
+  const directory = await getSearchDirectory(user);
+  const ids = directory.rooms.map((room) => room.id);
+  expect(ids.sort()).toEqual([channelId, other]);
+  const query = { ids, words: ['apricot'], authors: null, since: 0, limit: 2 };
+  const hits = await getSearchMessages({ ...query, everywhere: true });
+  expect(hits.map((hit) => hit.id)).toEqual(['3', '2']);
+  expect(hits).toEqual(await getSearchMessages(query));
+});
 test('file path matches stay within their Bucket and exclude pending files', async () => {
   const db = await seed();
   const fileId = 'buckets/~bus/files';
