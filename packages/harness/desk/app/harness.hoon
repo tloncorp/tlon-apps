@@ -3741,9 +3741,7 @@
   =/  allowed=(set @uv)
     ::  The owner's review can research the corpus without administrative
     ::  tools. Ordinary cross-conversation recall still needs owner provenance.
-    =/  webhook=?
-      %+  lien  log.session
-      |=(=event:h &(?=(%input-received -.event) ?=(%webhook -.source.input.event)))
+    =/  webhook=?  (sourced:hl log.session ~[%webhook])
     ?:  ?&  (lien tools |=(grant=tool-grant:h =(grant %corpus)))
             |((review-session sid) (session-admin sid))
             !(social-context:hl log.session)
@@ -3812,6 +3810,13 @@
       =.  browser-images  ~
       [~[(reply (envelope:hosted-auth 200 (pairs:enjs:format ~[['cleared' %b &]])))] state]
     ?:  =('provision' action.request)  provision
+    ?:  =('reset-models' action.request)
+      =/  dry  (reset-dry-run args.request)
+      ?~  dry
+        [~[(reply (error:hosted-auth 400 'Invalid model reset request.'))] state]
+      =/  done  (reset-models u.dry %hosted)
+      =.  state  new.done
+      [(snoc cards.done (reply (envelope:hosted-auth 200 (reset-json [reset refused]:done)))) state]
     ?:  =('settings' action.request)
       =/  attempted
         %-  mule
@@ -4108,6 +4113,7 @@
           %'harness/corpus/status'  %'harness/corpus/conversations'  %'harness/corpus/schema'
       ==  (acp-corpus-search rpc)
     %'harness/defaults/configure'  (acp-defaults-configure rpc)
+    %'harness/models/reset'  (acp-models-reset rpc)
     %'harness/mcp/servers'  (acp-mcp-servers rpc)
     %'harness/search'  (acp-respond rpc ~ (config-json:search search-config))
     %'harness/search/configure'  (acp-search-configure rpc)
@@ -4583,6 +4589,36 @@
     (acp-fail rpc '-32602' composed-too-long)
   =^  configured  state  (handle-action [%defaults p.decoded])
   (acp-respond rpc configured (config-json:hj editable-defaults))
+::
+++  acp-models-reset
+  |=  rpc=acp-request
+  ^-  (quip card _state)
+  =+  rpc
+  =/  dry  (reset-dry-run (fall params [%o ~]))
+  ?~  dry
+    (acp-fail rpc '-32602' 'Expected {} or {dryRun: boolean}, with no other field')
+  =/  done  (reset-models u.dry %acp)
+  =.  state  new.done
+  (acp-respond rpc cards.done (reset-json [reset refused]:done))
+::  Whether a reset request's .args ask for a dry run; ~ unless they are an
+::  object with no field but dryRun, and dryRun, when present, is a boolean.
+::
+++  reset-dry-run
+  |=  args=json
+  ^-  (unit ?)
+  ?.  ?=(%o -.args)  ~
+  ?^  (~(del by p.args) 'dryRun')  ~
+  =/  value  (~(get by p.args) 'dryRun')
+  ?~  value  `|
+  ?.  ?=(%b -.u.value)  ~
+  `p.u.value
+++  reset-json
+  |=  [reset=@ud refused=@ud]
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['conversationsReset' (numb:enjs:format reset)]
+      ['defaultRefused' (numb:enjs:format refused)]
+  ==
 ::
 ++  timezone-json
   ^-  json
@@ -5156,6 +5192,30 @@
   =?  messages.counts.proactivity  (owner-private sid input.event)
     +(messages.counts.proactivity)
   =/  parsed-command  (parse:command body.item.input.event)
+  ::  /model default all previews a reset and changes nothing; with confirm
+  ::  the reset may change this very conversation, so its answer is recorded
+  ::  on the session as the reset left it. Its authority is its own: the
+  ::  per-conversation rule below lets the owner configure a channel.
+  =/  previewing  ?~(parsed-command ~ (resetting:command u.parsed-command))
+  ?^  previewing
+    =^  recorded  session  (record-all sid session ~[event])
+    =.  sessions  (~(put by sessions) sid session)
+    ?.  (resets-models sid input.event)
+      =^  refused  session
+        %^  record-all  sid  session
+        ~[[%command-completed id.input.event 'model' refused-reset:command]]
+      =^  driven  state  (drive-put sid session)
+      [:(weld recorded refused driven) state]
+    =/  done  (reset-models u.previewing %command)
+    =.  state  new.done
+    =/  answer
+      ?:  u.previewing  (preview-reset:command reset.done refused.done defaults)
+      (reset:command reset.done refused.done defaults)
+    =^  completed  session
+      %^  record-all  sid  (need-session sid)
+      ~[[%command-completed id.input.event 'model' answer]]
+    =^  driven  state  (drive-put sid session)
+    [:(weld recorded cards.done completed driven) state]
   ?:  ?&  ?=(^ parsed-command)
           (changing:command u.parsed-command)
           !(speaker-configures sid source.input.event =('work' name.u.parsed-command))
@@ -5304,6 +5364,30 @@
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
+::  Whether .input, recorded in .sid, may put every conversation on the
+::  default model: the owner's, from their live DM with the bot or locally
+::  in an unbound conversation whose every input is theirs. Never from a
+::  channel, another hand, a webhook's session, a schedule's run or delegated
+::  work.
+::
+++  resets-models
+  |=  [sid=session-id:h input=admitted-input:h]
+  ^-  ?
+  =/  session  (~(get by sessions) sid)
+  ?~  session  |
+  ?:  ?|  (~(has by rehearsals) sid)
+          ?=(^ (delegation:hl log.u.session))
+          ?=(^ (for-session:schedule-lib schedules sid))
+      ==
+    |
+  =/  direct=?
+    &(!(session-bound:hd [hands hand-index] sid) (owner-history log.u.session))
+  =/  source  source.input
+  ?+  -.source  |
+    %hand  &(=('tlon' hand.source) (live-hand-input sid source) (session-admin sid))
+    %acp  &(!(reserved:admin client.source) =(`our.bowl actor.input) direct)
+    %poke  &(=(our.bowl ship.source) =(`our.bowl actor.input) direct)
+  ==
 ::  /models <provider>, or with .check /model <id>, from a hand. The input
 ::  settles with nothing recorded or published, and the conversation is not
 ::  held for the fetch: the reply, or the name's verdict, joins the hand's
@@ -7184,6 +7268,65 @@
         (record-all sid session ~[[%config-replaced own(model `after)]])
       =.  sessions  (~(put by sessions) sid session)
       $(remaining t.remaining, cards (weld cards recorded))
+::  Put every conversation that may follow the default model back on it, as
+::  /model default in each would, keeping its stored instructions and tools.
+::  Nothing is driven: a turn under way keeps the settings it started with.
+::  Gives how many conversations changed and how many kept their model
+::  because /model default there would be refused (+refuses-default:command);
+::  a .dry run changes nothing and gives the same counts.
+::  An applied reset, even of nothing, is told in telemetry with its .source.
+::
+++  reset-models
+  |=  [dry=? source=?(%command %acp %hosted)]
+  ^-  [reset=@ud refused=@ud cards=(list card) new=_state]
+  =|  [reset=@ud refused=@ud batches=(list (list card))]
+  =/  remaining  ~(tap by sessions)
+  |-  ^-  [reset=@ud refused=@ud cards=(list card) new=_state]
+      ?~  remaining
+        =?  batches  !dry  [~[(reset:observe bowl source reset refused)] batches]
+        [reset refused (zing (flop batches)) state]
+      =/  [sid=session-id:h session=session:h]  i.remaining
+      =/  own  config:(play:hl log.session)
+      ?-  (model-reset sid session own)
+        ?(%follows %keeps)  $(remaining t.remaining)
+        %refused  $(remaining t.remaining, refused +(refused))
+          %reset
+        ?:  dry  $(remaining t.remaining, reset +(reset))
+        =^  recorded  session
+          (record-all sid session ~[[%config-replaced own(model ~)]])
+        =.  sessions  (~(put by sessions) sid session)
+        $(remaining t.remaining, reset +(reset), batches [recorded batches])
+      ==
+::  What a reset does to .sid with own settings .own: nothing when it follows
+::  the default already, or it keeps its model (+keeps-model), or keeps it
+::  where /model default would be refused (+refuses-default:command, with
+::  its source read through +source-zdr as the command's is); otherwise it
+::  resets the model alone, and its own zero data retention setting stays.
+::
+++  model-reset
+  |=  [sid=session-id:h =session:h own=session-config:h]
+  ^-  ?(%follows %keeps %refused %reset)
+  ?~  model.own  %follows
+  ?:  (keeps-model sid session own)  %keeps
+  ?:  (refuses-default:command own defaults (source-zdr sid log.session))  %refused
+  %reset
+::  Whether .sid keeps its own model through a reset: its saved model route
+::  is a connected runner's (connected://...), whether or not that runner is
+::  still registered, or its model is set for a peer it serves, by the parent
+::  that delegated it or by another hand, or it is the running review's. A
+::  fork copies its source's history, so a fork of a peer's or a delegated
+::  session keeps its model too.
+::
+++  keeps-model
+  |=  [sid=session-id:h =session:h own=session-config:h]
+  ^-  ?
+  ?|  (review-session sid)
+      ?=(^ (route:runner-lib url:(fill:hl own defaults)))
+      ?=(^ (delegation:hl log.session))
+      (sourced:hl log.session ~[%peer])
+      %+  lien  (session-bindings:hd [hands hand-index] sid)
+      |=([@t =binding:hh] !=('tlon' hand.binding))
+  ==
 ::
 ++  context-request
   |=  credential=@t

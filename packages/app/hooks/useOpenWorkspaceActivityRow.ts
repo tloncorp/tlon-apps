@@ -25,7 +25,8 @@ export function useOpenWorkspaceActivityRow() {
         navigateToPost(parent, { selectedPostId: firstPostId });
         return;
       }
-      navigateToChannel(channel, firstPostId);
+      // Replies from several threads open the channel at the first thread.
+      navigateToChannel(channel, row.posts[0].parentId ?? firstPostId);
     },
     [navigateToChannel, navigateToPost]
   );

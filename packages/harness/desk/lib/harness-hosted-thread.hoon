@@ -22,7 +22,7 @@
   =/  id  (scot %uv (sham [our now entropy action]))
   =/  direct-actions
     %-  silt
-    ~['settings' 'permissions' 'channels' 'chat-config' 'models' 'soul' 'skills' 'timezone' 'token-usage']
+    ~['settings' 'permissions' 'channels' 'chat-config' 'models' 'soul' 'skills' 'timezone' 'token-usage' 'reset-models']
   =/  needs-request-id
     ?&  !(~(has in direct-actions) action)
         ?~((optional:j args 'requestId') & |)
