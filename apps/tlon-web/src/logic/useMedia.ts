@@ -61,10 +61,6 @@ export default function useMedia(mediaQuery: string) {
   return value;
 }
 
-export function useIsMobile() {
-  return useMedia('(max-width: 767px)');
-}
-
 export function useIsDark() {
   return useMedia('(prefers-color-scheme: dark)');
 }
