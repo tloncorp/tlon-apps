@@ -39,14 +39,15 @@ const viewerToken = `fixture.${'A'.repeat(43)}`
 const resultPath = `/credential-result/${viewerToken}`
 const privateResult = 'PRIVATE_RESULT_VALUE'
 const calls = [], failures = []
-let origin, sessionId, state = 'idle', previous, completed = false, polls = 0, resumed = 0
+// These handles model work already in the owner DM when background tasks were introduced.
+let origin, sessionId = fixtureHandle, state = 'open', previous, completed = false, polls = 0, resumed = 0
 let walletConnected = false, walletPolls = 0, walletResumed = 0
 let secondHandChecked = false, revocation
 let screenshots = 0
 let aggregate, proxyInstalled = false, scheduledJob
-const scheduledPrompt = `${marker}-scheduled-digest`
+const scheduledPrompt = `${marker}-scheduled-digest`, proxyWorkerPrompt = `${marker}-proxy-worker`
 const sessionOptions = 'browser_session_options'
-const proxyCalls = [], proxySession = `proxy-${randomUUID()}`
+const proxyCalls = [], proxySession = `legacy-${randomUUID()}`, digestHandle = randomUUID(), proxyWorkerHandle = randomUUID()
 const viewerHost = 'browser-session-harness-fixture.test.tlon.systems'
 const proxyViewer = `https://${viewerHost}/s/${randomUUID()}.${'D'.repeat(43)}`
 const proxyInvoke = (id, name, args) => tool(id, 'call_mcp_tool', {
@@ -82,8 +83,7 @@ const browse = [
     assert.deepEqual(schema.inputSchema.required, ['session_id', 'code'])
   } },
   { id: 'create', call: invoke('create', create), check: (value) => {
-    sessionId = result(value).structuredContent.session_id
-    assert.equal(sessionId, fixtureHandle)
+    assert.match(value, /Use browser_task/)
   } },
   { id: 'navigate', call: () => invoke('navigate', execute, {
     session_id: sessionId, code: "await page.goto('https://example.test/'); return await page.locator('h1').innerText();",
@@ -188,22 +188,28 @@ function model(body) {
       return [proxyCall('create', create, {})]
     }
     if (receipts.size === 2) {
-      assert.equal(result(receipts.get('create')).structuredContent.session_id, proxySession)
-      return [proxyCall('read', execute, { session_id: proxySession, code: 'return await page.title()' }),
-        proxyCall('viewer', prepare, { session_id: proxySession }),
-        tool('share', share, { session_id: proxySession })]
+      assert.equal(result(receipts.get('create')).structuredContent.session_id, digestHandle)
+      return [proxyCall('read', execute, { session_id: digestHandle, code: 'return await page.title()' }),
+        proxyCall('viewer', prepare, { session_id: digestHandle }),
+        tool('share', share, { session_id: digestHandle })]
     }
     assert.equal(result(receipts.get('read')).content[0].text, 'Daily edition')
     for (const id of ['viewer', 'share']) assert.match(receipts.get(id), /not granted|owner DM/i)
     return []
   }
   if (body.messages[user]?.content.includes(`${marker}-proxy-disabled`)) {
-    if (!receipts.size) return [proxyCall('create', create, {}), tool('share', share, { session_id: proxySession }), tool('clock', 'current_time')]
-    assert.match(receipts.get('create'), /503|disabled/)
+    if (!receipts.size) return [proxyCall('read', execute, { session_id: proxySession, code: 'return await page.title()' }), tool('share', share, { session_id: proxySession }), tool('clock', 'current_time')]
+    assert.match(receipts.get('read'), /503|disabled/)
     assert.match(receipts.get('share'), /could not obtain the Open browser card/)
     return []
   }
-  if (body.messages[user]?.content.includes(`${marker}-proxy-share`)) {
+  if (body.messages[user]?.content.includes(`${marker}-proxy-start-worker`)) {
+    if (!receipts.size) return [tool('launch', 'browser_task', { prompt: proxyWorkerPrompt })]
+    assert.equal(JSON.parse(receipts.get('launch')).status, 'started')
+    return []
+  }
+  const proxyWorker = body.messages[user]?.content.includes(proxyWorkerPrompt)
+  if (proxyWorker || body.messages[user]?.content.includes(`${marker}-proxy-share`)) {
     const tools = body.tools.map(({ function: fn }) => fn.name)
     const system = body.messages.filter(({ role }) => role === 'system').map(({ content }) => content).join('\n')
     for (const skill of ['kernel-browser', 'kernel-browser-secure-entry', 'kernel-browser-payments']) {
@@ -220,14 +226,18 @@ function model(body) {
       assert.ok(catalog.tools.some(({ name }) => name === `browser_${create}`))
       return [proxyCall('create', create, {})]
     }
-    if (receipts.size === 3) {
-      assert.equal(result(receipts.get('create')).structuredContent.session_id, proxySession)
-      return [proxyCall('handoff', 'browser_session_handoff', { session_id: proxySession })]
-    }
-    if (receipts.size === 4) {
-      assert.match(receipts.get('handoff'), /browser_share.*session_id/)
-      return [tool('share', share, { session_id: proxySession })]
-    }
+    const handle = proxyWorker ? proxyWorkerHandle : proxySession
+    if (proxyWorker) {
+      assert.equal(result(receipts.get('create')).structuredContent.session_id, handle)
+      assert.ok(!tools.includes('browser_task'))
+      if (!receipts.has('read')) return [proxyCall('read', execute, { session_id: handle, code: 'return await page.title()' }),
+        proxyInvoke('unrelated', 'call', { name: 'unrelated_get_title', arguments: {} })]
+      assert.equal(result(receipts.get('read')).content[0].text, 'Daily edition')
+      assert.match(receipts.get('unrelated'), /not granted/)
+    } else assert.match(receipts.get('create'), /Use browser_task/)
+    if (!receipts.has('handoff')) return [proxyCall('handoff', 'browser_session_handoff', { session_id: handle })]
+    assert.match(receipts.get('handoff'), /browser_share.*session_id/)
+    if (!receipts.has('share')) return [tool('share', share, { session_id: handle })]
     assert.match(receipts.get('share'), /^Open browser card sent/)
     return []
   }
@@ -252,11 +262,6 @@ function model(body) {
       tool('clock', 'current_time'),
     ]
     for (const id of ['lookup', 'direct', 'share']) assert.match(receipts.get(id), /not granted|owner/i)
-    return []
-  }
-  if (body.messages[user]?.content.includes(`${marker}-open`)) {
-    if (!receipts.size) return [invoke('open', create)]
-    assert.equal(result(receipts.get('open')).structuredContent.session_id, sessionId)
     return []
   }
   if (body.messages[user]?.content.includes(`${marker}-revoke-`)) {
@@ -356,12 +361,8 @@ function kernel(request) {
       action: { url: 'https://example.test/' + privateResult },
     })
   }
-  if (name === create) {
-    assert.ok(['idle', 'released'].includes(state))
-    state = state === 'idle' ? 'open' : 'open-for-permission-tests'
-    return reply('Session started', { session_id: fixtureHandle })
-  }
-  assert.equal(args.session_id, fixtureHandle)
+  assert.notEqual(name, create, 'new browser sessions in the owner DM must start a worker')
+  assert.equal(args.session_id, sessionId)
   if (name === screenshot) {
     if (++screenshots === 2) return null
     return { content: [{ type: 'text', text: 'Screenshot captured.' },
@@ -375,10 +376,10 @@ function kernel(request) {
   if (name === prepare) {
     assert.equal(state, revocation ? 'open-for-permission-tests' : 'ready')
     assert.deepEqual(args, {
-      session_id: fixtureHandle, action: 'prepare_form', fields: [{ name: 'tlon-mark:login-password' }],
+      session_id: sessionId, action: 'prepare_form', fields: [{ name: 'tlon-mark:login-password' }],
     })
     return reply('Prepared private form', {
-      session_id: fixtureHandle, viewer_url: `${origin}/s/${revocation?.token ?? viewerToken}?clipboardBridge=true`,
+      session_id: sessionId, viewer_url: `${origin}/s/${revocation?.token ?? viewerToken}?clipboardBridge=true`,
       card: { purpose: 'login', site: 'example.test' },
     })
   }
@@ -468,9 +469,10 @@ const server = createServer(async (req, res) => {
           value = { content: [], structuredContent: { sessions: [] } }
         } else if (name === create) {
           assert.deepEqual(args, {})
-          value = { content: [], structuredContent: { session_id: proxySession } }
+          const handle = proxyCalls.filter(name => name === create).length === 1 ? digestHandle : proxyWorkerHandle
+          value = { content: [], structuredContent: { session_id: handle } }
         } else {
-          assert.equal(args.session_id, proxySession)
+          assert.ok([digestHandle, proxyWorkerHandle, proxySession].includes(args.session_id))
           if (name === execute && args.code === 'return await page.title()') {
             value = { content: [{ type: 'text', text: 'Daily edition' }] }
           } else if (name === execute) {
@@ -486,7 +488,7 @@ const server = createServer(async (req, res) => {
             if (args.action) assert.deepEqual(args, {
               session_id: proxySession, action: 'prepare_form', fields: [{ name: 'tlon-mark:login-password' }],
             })
-            value = { content: [], structuredContent: { session_id: proxySession, viewer_url: proxyViewer,
+            value = { content: [], structuredContent: { session_id: args.session_id, viewer_url: proxyViewer,
               ...(args.action && { card: { purpose: 'login', site: 'example.test' } }) } }
           }
         }
@@ -524,6 +526,7 @@ const server = createServer(async (req, res) => {
     let done = `${marker}-done-${state}`
     if (prompt?.includes(`${marker}-checkout`)) done = confirmation
     if (prompt?.includes(scheduledPrompt)) done = `${marker}-delivered-digest`
+    if (prompt?.includes(proxyWorkerPrompt)) done = `${marker}-worker-read-page`
     const content = tool_calls.length ? '' : done
     res.end(JSON.stringify({ choices: [{ finish_reason: tool_calls.length ? 'tool_calls' : 'stop',
       message: { role: 'assistant', content, ...(tool_calls.length && { tool_calls }) } }] }))
@@ -623,7 +626,7 @@ try {
   // Simulate the owner editing this same cart in the viewer and handing it back.
   cart.note = ownerNote
   state = 'handed-back'
-  const expectedCalls = ['tools/list', 'tools/list', create, execute, screenshot, screenshot, prepare, execute, prepare]
+  const expectedCalls = ['tools/list', 'tools/list', execute, screenshot, screenshot, prepare, execute, prepare]
   assert.deepEqual(calls, expectedCalls)
   const checkoutReplies = await dmAndWait('checkout: I handed the cart back. Please complete checkout.', `Order confirmed: ${orderNumber}`)
   assert.deepEqual(browserCards(checkoutReplies, 'browser-wallet'), [{ type: 'browser-wallet', version: 1, requestId: paymentId }])
@@ -638,8 +641,8 @@ try {
   assert.equal(walletPolls, 3)
   expectedCalls.push(walletConnect, walletStatus, walletStatus, walletStatus)
 
-  await dmAndWait('open', `${marker}-done-open-for-permission-tests`)
-  expectedCalls.push(create)
+  sessionId = randomUUID()
+  state = 'open-for-permission-tests'
 
   const [conversationId] = (await bot.call('harness/tlon')).sessions
   assert.ok(conversationId.startsWith(`${peer.ship}-dm-`))
@@ -725,13 +728,18 @@ try {
   const digest = await waitForDm('scheduled digest', sent, `${marker}-delivered-digest`, 95_000)
   assert.deepEqual(browserCards(digest, 'browser-session'), [])
   assert.deepEqual(proxyCalls, [sessionOptions, create, execute], 'Only ordinary browser operations reach the upstream')
+  await dmAndWait('proxy-start-worker', posts => posts.some(post => {
+    const replies = Object.values(post.seal.replies ?? {}).map(reply => ({ essay: reply['reply-essay'] }))
+    return browserCards(replies, 'browser-session').some(card => card.viewerUrl === proxyViewer) &&
+      replies.some(({ essay }) => JSON.stringify(essay.content).includes(`${marker}-worker-read-page`))
+  }))
   const shared = await dmAndWait('proxy-share: Open a browser and share it with me.', `${marker}-done-open-for-permission-tests`)
   assert.deepEqual(browserCards(shared, 'browser-session'), [{ type: 'browser-session', version: 1, viewerUrl: proxyViewer }])
   const login = await dmAndWait('proxy-login: I handed it back. Please log me in.', rows => browserCards(rows, 'browser-secure-entry').length)
   assert.deepEqual(browserCards(login, 'browser-secure-entry'), [{
     type: 'browser-secure-entry', version: 1, viewerUrl: proxyViewer, presentation: { purpose: 'login', site: 'example.test' },
   }])
-  const ownerCalls = [sessionOptions, create, execute, create, prepare, execute, 'browser_login', prepare]
+  const ownerCalls = [sessionOptions, create, execute, create, execute, prepare, prepare, execute, 'browser_login', prepare]
   assert.deepEqual(proxyCalls, ownerCalls)
   await bot.call('harness/tlon/configure', {
     ...policy, owner: `~${bot.ship}`, trusted: [{ ship: `~${peer.ship}`, tools: [{ mcp: aggregate }] }],
