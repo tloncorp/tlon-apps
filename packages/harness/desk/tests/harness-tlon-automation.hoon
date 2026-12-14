@@ -1,6 +1,6 @@
 /-  t=harness-tlon, c=harness-cron, hh=harness-hand, sa=steward-automation
 /+  *test, automation=harness-tlon-automation, schedule=harness-schedule,
-    cron=harness-cron
+    cron=harness-cron, p=harness-tlon-policy
 |%
 ++  now  ~2026.11.23..12.00.00
 ::  A recurring job of the owner's in the owner DM, on the Tlon hand.
@@ -505,5 +505,123 @@
   ;:  weld
       (refused-naming [%create task.base(delivery `nowhere)] 'delivers nowhere')
       (refused-naming [%update '0v1' %*(. *task:v1:sa delivery `nowhere)] 'delivers nowhere')
+  ==
+::  A schedule's destination comes back from the address the policy writes
+::  for it, a thread's parent included.
+::
+++  test-a-place-reads-back-every-address-the-policy-writes
+  =/  sent  ~2026.1.5..10.00.00..8000
+  =/  places=(list destination:t)
+    :~  [%dm ~nec ~]
+        [%dm ~nec `[~nec sent]]
+        [%dm ~nec `[~zod sent]]
+        [%channel [%chat ~bus %general] ~]
+        [%channel [%chat ~bus %general] `sent]
+        [%channel [%heap ~bus %pictures] ~]
+        [%channel [%heap ~bus %pictures] `sent]
+        [%channel [%diary ~bus %notebook] ~]
+        [%channel [%diary ~bus %notebook] `sent]
+    ==
+  =/  written=(list [@t destination:t])
+    :-  ['~nec' [%dm ~nec ~]]
+    (turn places |=(to=destination:t [(address:p to) to]))
+  %-  zing
+  %+  turn  written
+  |=  [address=@t to=destination:t]
+  (expect-eq !>(`to) !>((place:automation address)))
+::
+++  test-a-malformed-thread-address-is-no-place
+  %-  zing
+  %+  turn
+    ^-  (list @t)
+    :~  'dm/~nec/~nec'
+        'dm/~nec/~2026.11.20'
+        'dm/~nec/nec/~2026.11.20'
+        'dm/~nec/~nec/2026.11.20'
+        'dm/nec/~nec/~2026.11.20'
+        'chat/~bus/general/2026.11.20'
+        'chat/~bus/general/~nec'
+        'chat/bus/general/~2026.11.20'
+        'notes/~bus/plans/~2026.11.20'
+        'chat/~bus/general/~2026.11.20/~2026.11.21'
+    ==
+  |=  address=@t
+  (expect-eq !>(`(unit destination:t)`~) !>((place:automation address)))
+::  A Steward edit names the conversation, never the thread, so a job in a
+::  thread is edited in place, and projected without its thread.
+::
+++  dm-thread  'dm/~nec/~zod/~2026.11.20..10.00.00'
+++  room-thread  'chat/~bus/general/~2026.11.20..10.00.00'
+++  threaded
+  ^-  (map @uv schedule:c)
+  %-  ~(gas by schedules)
+  :~  [0v5 (job 0v5 'tlon' '~nec' dm-thread)]
+      [0v6 (job 0v6 'tlon' '~nec' room-thread)]
+  ==
+++  delivered
+  |=  [to=@t timing=(unit cron-schedule:v1:sa) enabled=(unit ?)]
+  ^-  task:v1:sa
+  %*  .  *task:v1:sa
+    delivery  `[`%announce `'tlon' `to ~ ~]
+    schedule  timing
+    enabled  enabled
+  ==
+++  edited
+  |=  [id=@uv =task:v1:sa]
+  ^-  (each task-edit:t refusal:automation)
+  (plan:automation [%update (scot %uv id) task] 0v9 now ~nec threaded ~ binding)
+::
+++  test-an-edit-naming-a-threads-conversation-keeps-the-thread
+  =/  timing  `(unit cron-schedule:v1:sa)``[%cron `'0 7 * * *' ~ ~]
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 7 * * *']  ['timezone' %s 'UTC']
+        ['prompt' %s '  Morning brief\0aRead the overnight channels.']  ['runs' %s '7']
+    ==
+  =/  steps
+    |=  [id=@uv =task:v1:sa]
+    ^-  (list action:c)
+    =/  planned  (edited id task)
+    ?>  ?=(%& -.planned)
+    steps.p.planned
+  =/  revision  |=(id=@uv (sham (~(got by threaded) id)))
+  ;:  weld
+      %+  expect-eq  !>(`(list action:c)`~[[%edit 0v5 (revision 0v5) args]])
+      !>((steps 0v5 (delivered '~nec' timing ~)))
+      %+  expect-eq  !>(`(list action:c)`~[[%edit 0v5 (revision 0v5) args] [%cancel 0v5]])
+      !>((steps 0v5 (delivered '~nec' timing `|)))
+      %+  expect-eq  !>(`(list action:c)`~[[%edit 0v6 (revision 0v6) args]])
+      !>((steps 0v6 (delivered 'chat/~bus/general' timing ~)))
+      %+  expect-eq  !>(`(list action:c)`~[[%cancel 0v6]])
+      !>((steps 0v6 (delivered 'chat/~bus/general' ~ `|)))
+  ==
+::
+++  test-an-edit-naming-another-conversation-refuses-to-move-a-thread
+  =/  moved
+    |=  [id=@uv to=@t]
+    ^-  tang
+    =/  planned  (edited id (delivered to ~ ~))
+    ?.  ?=(%| -.planned)  ~[leaf+"expected {(trip to)} to be refused"]
+    %+  expect-eq
+      !>  ^-  refusal:automation
+      [%invalid 'a task cannot move to another conversation; delete it and create a new one']
+    !>(p.planned)
+  ;:  weld
+      (moved 0v5 'chat/~bus/general')
+      (moved 0v6 '~nec')
+      (moved 0v6 'chat/~bus/random')
+  ==
+::
+++  test-a-thread-job-projects-its-conversation
+  =/  to
+    |=  id=@uv
+    delivery:(task:automation (~(got by threaded) id) *task-names:t)
+  =/  at
+    |=  to=@t
+    ^-  (unit delivery:v1:sa)
+    `[`%announce `'tlon' `to ~ ~]
+  ;:  weld
+      (expect-eq !>((at '~nec')) !>((to 0v5)))
+      (expect-eq !>((at 'chat/~bus/general')) !>((to 0v6)))
   ==
 --

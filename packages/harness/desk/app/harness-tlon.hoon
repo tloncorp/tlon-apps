@@ -1243,7 +1243,7 @@
       ?~  parsed  (emit (fail '-32602' 'Expected owner, address and open'))
       =/  [owner=@p address=@t open=?]  u.parsed
       ?.  =(`owner owner.policy)  (emit (fail '-32602' 'Tlon owner changed'))
-      =/  to  (conversation:automation-lib address)
+      =/  to  (place:automation-lib address)
       ?~  to  (emit (fail '-32602' 'Expected a DM or channel address'))
       ?:  &(?=(%dm -.u.to) !=(owner who.u.to))
         (emit (fail '-32602' 'A scheduled DM must go to the owner'))
