@@ -43,7 +43,9 @@ let origin, sessionId, state = 'idle', previous, completed = false, polls = 0, r
 let walletConnected = false, walletPolls = 0, walletResumed = 0
 let secondHandChecked = false, revocation
 let screenshots = 0
-let aggregate, proxyInstalled = false
+let aggregate, proxyInstalled = false, scheduledJob
+const scheduledPrompt = `${marker}-scheduled-digest`
+const sessionOptions = 'browser_session_options'
 const proxyCalls = [], proxySession = `proxy-${randomUUID()}`
 const viewerHost = 'browser-session-harness-fixture.test.tlon.systems'
 const proxyViewer = `https://${viewerHost}/s/${randomUUID()}.${'D'.repeat(43)}`
@@ -165,6 +167,34 @@ function model(body) {
     assert.equal(walletConnected, true)
     assert.match(receipts.get('connect'), /^Stripe Link is connected.*separate payment approval/)
     walletResumed++
+    return []
+  }
+  if (body.messages[user]?.content.includes(`${marker}-schedule-digest`)) {
+    if (!receipts.size) return [tool('schedule', 'cron_add', {
+      schedule: '0 0 1 1 *', timezone: 'UTC', prompt: scheduledPrompt, runs: '1',
+    })]
+    scheduledJob = JSON.parse(receipts.get('schedule'))
+    assert.equal(scheduledJob.prompt, scheduledPrompt)
+    return []
+  }
+  if (body.messages[user]?.content.includes(scheduledPrompt)) {
+    const names = body.tools.map(({ function: fn }) => fn.name)
+    for (const name of [share, secureEntry, approveLogin, requestPayment, connectWallet]) {
+      assert.ok(!names.includes(name), `Scheduled work must not offer ${name}`)
+    }
+    if (!receipts.size) return [proxyCall('list', sessionOptions, { action: 'list' })]
+    if (receipts.size === 1) {
+      assert.deepEqual(result(receipts.get('list')).structuredContent.sessions, [])
+      return [proxyCall('create', create, {})]
+    }
+    if (receipts.size === 2) {
+      assert.equal(result(receipts.get('create')).structuredContent.session_id, proxySession)
+      return [proxyCall('read', execute, { session_id: proxySession, code: 'return await page.title()' }),
+        proxyCall('viewer', prepare, { session_id: proxySession }),
+        tool('share', share, { session_id: proxySession })]
+    }
+    assert.equal(result(receipts.get('read')).content[0].text, 'Daily edition')
+    for (const id of ['viewer', 'share']) assert.match(receipts.get(id), /not granted|owner DM/i)
     return []
   }
   if (body.messages[user]?.content.includes(`${marker}-proxy-disabled`)) {
@@ -427,18 +457,23 @@ const server = createServer(async (req, res) => {
         res.writeHead(202)
         return res.end()
       } else if (body.method === 'tools/list') {
-        value = { tools: [create, execute, 'browser_login', prepare].map(name =>
+        value = { tools: [sessionOptions, create, execute, 'browser_login', prepare].map(name =>
           ({ name, description: name, inputSchema: { type: 'object', properties: {} } })) }
       } else {
         assert.equal(body.method, 'tools/call')
         const { name, arguments: args } = body.params
         proxyCalls.push(name)
-        if (name === create) {
+        if (name === sessionOptions) {
+          assert.deepEqual(args, { action: 'list' })
+          value = { content: [], structuredContent: { sessions: [] } }
+        } else if (name === create) {
           assert.deepEqual(args, {})
           value = { content: [], structuredContent: { session_id: proxySession } }
         } else {
           assert.equal(args.session_id, proxySession)
-          if (name === execute) {
+          if (name === execute && args.code === 'return await page.title()') {
+            value = { content: [{ type: 'text', text: 'Daily edition' }] }
+          } else if (name === execute) {
             assert.match(args.code, /example\.test\/login/)
             assert.match(args.code, /data-tlon-input/)
             value = { content: [{ type: 'text', text: 'login-password' }] }
@@ -485,8 +520,10 @@ const server = createServer(async (req, res) => {
       await writeFile(process.env.HARNESS_BROWSER_OWNER_TOOLS, JSON.stringify(body.tools))
     }
     const tool_calls = model(body)
-    const done = body.messages.findLast(({ role }) => role === 'user')?.content.includes(`${marker}-checkout`)
-      ? confirmation : `${marker}-done-${state}`
+    const prompt = body.messages.findLast(({ role }) => role === 'user')?.content
+    let done = `${marker}-done-${state}`
+    if (prompt?.includes(`${marker}-checkout`)) done = confirmation
+    if (prompt?.includes(scheduledPrompt)) done = `${marker}-delivered-digest`
     const content = tool_calls.length ? '' : done
     res.end(JSON.stringify({ choices: [{ finish_reason: tool_calls.length ? 'tool_calls' : 'stop',
       message: { role: 'assistant', content, ...(tool_calls.length && { tool_calls }) } }] }))
@@ -514,7 +551,12 @@ async function dmAndWait(actor, isDone) {
   await peer.pokeAgent('chat', 'chat-dm-action-2', {
     ship, diff: { id: `${author}/${da}`, delta: { add: { time: null, essay } } },
   })
-  const deadline = Date.now() + 45_000
+  return waitForDm(actor, sent, isDone)
+}
+
+async function waitForDm(actor, sent, isDone, timeout = 45_000) {
+  const ship = `~${bot.ship}`
+  const deadline = Date.now() + timeout
   while (Date.now() < deadline) {
     if (failures.length) throw new AggregateError(failures)
     const response = await fetch(`${peerUrl}/~/scry/chat/v4/dm/${ship}/writs/newest/20/heavy.json`, {
@@ -673,13 +715,23 @@ try {
   assert.deepEqual(browserCards(disabled, 'browser-session'), [])
   assert.deepEqual(proxyCalls, [], 'A disabled browser upstream receives no calls')
   await proxyAction({ action: 'toggle-server', id: 'browser' })
+  await dmAndWait('schedule-digest', `${marker}-done-open-for-permission-tests`)
+  const scheduledSid = scheduledJob.runSessionId
+  // Older scheduled sessions saved the aggregate MCP grant without a browser grant.
+  await bot.call('harness/session/configure', { sessionId: scheduledSid, config: { tools: [{ mcp: aggregate }] } })
+  const sent = Date.now()
+  await bot.call('harness/cron/edit', { id: scheduledJob.id, revision: scheduledJob.revision,
+    args: { schedule: '* * * * *', timezone: 'UTC', prompt: scheduledPrompt, runs: '1' } })
+  const digest = await waitForDm('scheduled digest', sent, `${marker}-delivered-digest`, 95_000)
+  assert.deepEqual(browserCards(digest, 'browser-session'), [])
+  assert.deepEqual(proxyCalls, [sessionOptions, create, execute], 'Only ordinary browser operations reach the upstream')
   const shared = await dmAndWait('proxy-share: Open a browser and share it with me.', `${marker}-done-open-for-permission-tests`)
   assert.deepEqual(browserCards(shared, 'browser-session'), [{ type: 'browser-session', version: 1, viewerUrl: proxyViewer }])
   const login = await dmAndWait('proxy-login: I handed it back. Please log me in.', rows => browserCards(rows, 'browser-secure-entry').length)
   assert.deepEqual(browserCards(login, 'browser-secure-entry'), [{
     type: 'browser-secure-entry', version: 1, viewerUrl: proxyViewer, presentation: { purpose: 'login', site: 'example.test' },
   }])
-  const ownerCalls = [create, prepare, execute, 'browser_login', prepare]
+  const ownerCalls = [sessionOptions, create, execute, create, prepare, execute, 'browser_login', prepare]
   assert.deepEqual(proxyCalls, ownerCalls)
   await bot.call('harness/tlon/configure', {
     ...policy, owner: `~${bot.ship}`, trusted: [{ ship: `~${peer.ship}`, tools: [{ mcp: aggregate }] }],
@@ -687,9 +739,13 @@ try {
   await dmAndWait('proxy-peer', `${marker}-done-open-for-permission-tests`)
   assert.deepEqual(proxyCalls, ownerCalls, 'The peer cannot reach the browser upstream through the aggregate')
   assert.deepEqual(failures, [])
-  console.log('PASS aggregate-only owner browser sharing and manual login fallback, peer isolation, and direct owner cart sharing and handback, checkout confirmation after approval, private secure entry, Link connection, second-hand and non-owner denial, and form revocation')
+  console.log('PASS existing owner-DM scheduled browsing without handoffs, aggregate-only owner browser sharing and manual login fallback, peer isolation, and direct owner cart sharing and handback, checkout confirmation after approval, private secure entry, Link connection, second-hand and non-owner denial, and form revocation')
 } finally {
   try {
+    if (scheduledJob) {
+      await bot.call('harness/cron/cancel', { id: scheduledJob.id })
+      await bot.call('harness/cron/clear', { id: scheduledJob.id })
+    }
     if (proxyInstalled) await proxyAction({ action: 'remove-server', id: 'browser' })
     if (previous) {
       await bot.call('harness/tlon/configure', previous.policy)

@@ -158,7 +158,7 @@
   =/  missing  (cat 3 'error: no such skill: ' u.name)
   ?.  guide  missing
   =/  file=(unit path)
-    ?:  &((browser-granted:ht tools) (~(has by browser-skills:ht) u.name))
+    ?:  (~(has by (granted-browser-skills:ht tools)) u.name)
       `/skills/[`@ta`u.name]/txt
     (guide-file u.name)
   ?~  file  missing
@@ -328,9 +328,10 @@
   =.  headers  (weld headers.u.configured headers)
   =/  =request:http
     [%'POST' url.u.configured headers `(as-octs:mimes:html (en:json:html u.payload))]
+  ::  [redirects retries]: no redirects, the default retries.
   :-  ~
   :*  %pass  `wire`[%tool-2 `@ta`sid (scot %ud generation) `@ta`id.call ~]
-      %arvo  %i  %request  request  *outbound-config:iris
+      %arvo  %i  %request  request  [0 3]
   ==
 ::  +fetch-card: an http_fetch tool call becomes an iris request, or the
 ::  error it completes with. A fake ship skips the destination checks.

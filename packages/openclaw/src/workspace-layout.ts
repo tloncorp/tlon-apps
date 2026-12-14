@@ -2,7 +2,7 @@
  * Workspace layout, pins, main-chat resolution, and workspace rules.
  *
  * Migrated from %harness (`packages/harness/desk/lib/harness-tlon-project.hoon`)
- * and `docs/tlon-apps/workspace-config.md`. Pure functions — no I/O, no
+ * and `docs/apps/workspace-config.md`. Pure functions — no I/O, no
  * unpublished `@tloncorp/api` imports (deployed plugins build against published
  * npm packages).
  */

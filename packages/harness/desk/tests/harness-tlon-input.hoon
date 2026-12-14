@@ -39,8 +39,8 @@
   =/  escaped=story:d  ~[[%inline ~[[%ship ~lux] ' //remember project no']]]
   (expect !>(&(=(~ (parse:cmd (text:input ~lux path))) =(~ (parse:cmd (text:input ~lux escaped))))))
 ++  test-address-normalization-never-grants-social-admission
-  ::  The channel's own rule keeps the owner rule out of this.
-  =/  =policy:t  [& `~nec ~ %mentions ~ (my ~[[[%chat ~nec %test] [%mentions |]]]) ~ ~]
+  ::  Owner-listen off in the channel keeps the owner rule out of this.
+  =/  =policy:t  [& `~nec ~ %mentions ~ ~ ~ ~ & (malt ~[[[%chat ~nec %test] |]])]
   =/  event=$>(%post incoming-event:v8:a)
     :*  %post  [[~nec ~2026.9.6] ~2026.9.6]  [%chat ~nec %test]  [~nec %test]
         ~[[%inline ~[[%ship ~lux] ' /memory']]]  |
@@ -58,7 +58,7 @@
 ++  owner-says
   |=  content=story:d
   ^-  (unit input:t)
-  =/  =policy:t  [& `~nec ~ %mentions ~ ~ ~ ~]
+  =/  =policy:t  [& `~nec ~ %mentions ~ ~ ~ ~ & ~]
   %:  normalize:p  ~lux  ~2026.9.6  policy
     [%post [[~nec ~2026.9.6] ~2026.9.6] [%chat ~nec %test] [~nec %test] content |]
   ==
@@ -145,7 +145,7 @@
   =/  most  (sub 65.536 attribution-limit:input)
   =/  fits  (fil 3 most 'a')
   =/  long  (fil 3 +(most) 'a')
-  =/  policy=policy:t  [& `~nec ~ %all ~ ~ ~ ~]
+  =/  policy=policy:t  [& `~nec ~ %all ~ ~ ~ ~ & ~]
   =/  comet=@p  (dec (bex 128))
   =/  post
     |=  text=@t

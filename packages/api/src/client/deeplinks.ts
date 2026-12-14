@@ -2,7 +2,7 @@ import { AppInvite, getBranchLinkMeta, isLureMeta } from '../client/branch';
 import { createDevLogger } from '../lib/logger';
 import { getConstants } from '../types/constants';
 import type { ContentReference } from '../types/references';
-import { whomIsFlag } from '../urbit/utils';
+import { pathToCite, whomIsFlag } from '../urbit/utils';
 import { getGroupReferencePath } from './references';
 import { normalizeUrbitColor } from './utils';
 
@@ -306,6 +306,36 @@ export function inviteUrlFromDeferredPayload(payload: string): string | null {
   }
 
   return parseInviteDeepLink(trimmed) ? trimmed : null;
+}
+
+export type GroupJoinCode =
+  | { type: 'group'; groupId: string }
+  | { type: 'invite'; token: string };
+
+// what a person pastes to join a group: a flag, a group reference, or an
+// invite link. an invite token must be resolved through the provider (and
+// its lure bitten) before the group can be previewed, so it stays a token
+export function parseGroupJoinCode(input: string): GroupJoinCode | null {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  if (whomIsFlag(trimmed)) {
+    return { type: 'group', groupId: trimmed };
+  }
+
+  const cite = pathToCite(trimmed);
+  if (cite && 'group' in cite) {
+    return whomIsFlag(cite.group)
+      ? { type: 'group', groupId: cite.group }
+      : null;
+  }
+
+  const invite = parseInviteDeepLink(trimmed);
+  return invite?.type === 'lure'
+    ? { type: 'invite', token: invite.token }
+    : null;
 }
 
 export function extractTokenFromInviteLink(url: string): string | null {

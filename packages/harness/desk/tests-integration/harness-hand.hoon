@@ -184,7 +184,7 @@
   ^-  (unit vase)
   ?:  ?=([%gu @ %harness-tlon @ %$ ~] path)  `!>(&)
   ?:  ?=([%gx @ %harness-tlon @ %peer-trust %noun ~] path)
-    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~] |])
+    `!>(`peer-trust:t`[[& `~nec ~ %mentions ~ ~ ~ ~ & ~] |])
   ?:  ?|  ?=([%gx @ %harness-tlon @ %authority @ %noun ~] path)
           ?=([%gx @ %harness-tlon @ %authority @ @ %noun ~] path)
       ==
@@ -347,6 +347,39 @@
   ;<  *  bind:m  (do-poke %harness-hand !>(`request:hh`[text [%observe sid text who text]]))
   ;<  after=current-state  bind:m  get-state
   (pure:m log:(~(got by sessions.after) sid))
+::  The provider's catalog, listing .ids, answers the /model check among
+::  .cards.
+::
+++  catalog-lists
+  |=  [cards=(list card) ids=(list @t)]
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  checks
+    %+  murn  cards
+    |=  c=card
+    ^-  (unit http-card:renew)
+    ?.  ?=([%pass [%models %check *] %arvo %i %request *] c)  ~
+    `c
+  ;<  ~  bind:m  (ex-equal !>((lent checks)) !>(1))
+  ?>  ?=(^ checks)
+  =/  body
+    %-  en:json:html
+    %+  frond:enjs:format  'data'
+    [%a (turn ids |=(id=@t (frond:enjs:format 'id' [%s id])))]
+  %+  do-arvo  wire.i.checks
+  [%iris %http-response %finished [200 ~] `['application/json' (as-octs:mimes:html body)]]
+::  .who sets .sid's model with .text, which the provider's catalog lists.
+::
+++  choose
+  |=  [sid=@t who=@t text=@t ids=(list @t)]
+  =/  m  (mare ,(list event:h))
+  ^-  form:m
+  ;<  ~  bind:m  (load conversations settings-scry)
+  ;<  asked=(list card)  bind:m
+    (do-poke %harness-hand !>(`request:hh`[text [%observe sid text who text]]))
+  ;<  *  bind:m  (catalog-lists asked ids)
+  ;<  after=current-state  bind:m  get-state
+  (pure:m log:(~(got by sessions.after) sid))
 ++  reply
   |=  log=(list event:h)
   ^-  (unit @t)
@@ -412,10 +445,11 @@
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  log=(list event:h)  bind:m  (say 'room' '~nec' '/model other-model')
+  ;<  log=(list event:h)  bind:m  (choose 'room' '~nec' '/model other-model' ~['other-model'])
   ;<  ~  bind:m  (ex-equal !>((model log)) !>('other-model'))
   ;<  ~  bind:m  (ex-equal !>(=((reply log) `refused:command)) !>(|))
-  ;<  log=(list event:h)  bind:m  (say 'room' '~nec' '/model openai/other-model')
+  ;<  log=(list event:h)  bind:m
+    (choose 'room' '~nec' '/model openai/other-model' ~['other-model'])
   ;<  ~  bind:m  (ex-equal !>((reply log)) !>(`'Model set to: openai / other-model'))
   (ex-equal !>(url:(need model:config:(play:hl log))) !>('https://api.openai.com/v1/responses'))
 ::
@@ -1230,7 +1264,8 @@
   ;<  remembered=current-state  bind:m  get-state
   ;<  *  bind:m  (hear 'owner' '~nec' 'forget' '/forget falcon')
   ;<  forgotten=current-state  bind:m  get-state
-  ;<  *  bind:m  (hear 'owner' '~nec' 'model' '/model other-model')
+  ;<  asked=(list card)  bind:m  (hear 'owner' '~nec' 'model' '/model other-model')
+  ;<  *  bind:m  (catalog-lists asked ~['other-model'])
   ;<  changed=current-state  bind:m  get-state
   ;<  ~  bind:m
     %+  ex-equal  !>(body.value:(~(got by records.knowledge.remembered) 'falcon'))

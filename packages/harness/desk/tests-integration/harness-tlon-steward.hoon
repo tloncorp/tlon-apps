@@ -9,9 +9,9 @@
 |%
 ++  saved
   |=  [owner=(unit @p) lens=?]
-  ^-  state-9:t
-  =/  saved=state-9:t  *state-9:t
-  %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~]  watching  &
+  ^-  state-10:t
+  =/  saved=state-10:t  *state-10:t
+  %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~ & ~]  watching  &
     activity-through  ~2026.10.1
     lens  ?.(lens *lens-sync:t [& owner ~2026.10.1 ~ ''])
   ==
@@ -126,13 +126,13 @@
   =/  m  (mare ,(unit @da))
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m wake:!<(state-9:t vase))
+  (pure:m wake:!<(state-10:t vase))
 ::
 ++  errors
   =/  m  (mare ,[@t @t])
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  =/  state  !<(state-9:t vase)
+  =/  state  !<(state-10:t vase)
   (pure:m [error.state error.lens.state])
 ::
 ++  test-steward-gets-the-owner-and-lease-without-lens-sync
@@ -333,18 +333,18 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(1))
   ;<  first=vase  bind:m  get-save
-  =/  state-one=state-9:t  !<(state-9:t first)
+  =/  state-one=state-10:t  !<(state-10:t first)
   =/  lens-one=lens-sync:t  lens.state-one
   ;<  ~  bind:m  (ex-equal !>([enabled.lens-one owner.lens-one]) !>([& `~nec]))
   =/  rec=lens-record:t  ['sid' 0v1 0v2 [%o ~] | %sent 1 ~]
-  =/  seeded=state-9:t
+  =/  seeded=state-10:t
     state-one(records.lens (~(put by records.lens.state-one) 0v1 rec))
   ;<  *  bind:m  (do-load adapter `!>(seeded))
   ;<  ~  bind:m  (wait ~s30)
   ;<  *  bind:m
     (do-poke %harness-hosted !>(`request:hosted`['prov2' 'provision' [%o ~]]))
   ;<  second=vase  bind:m  get-save
-  =/  lens-two=lens-sync:t  lens:!<(state-9:t second)
+  =/  lens-two=lens-sync:t  lens:!<(state-10:t second)
   ;<  ~  bind:m  (ex-equal !>(after.lens-two) !>(after.lens-one))
   (ex-equal !>(records.lens-two) !>(records.lens.seeded))
 ::
@@ -358,7 +358,7 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(0))
   ;<  saved=vase  bind:m  get-save
-  =/  lens-state=lens-sync:t  lens:!<(state-9:t saved)
+  =/  lens-state=lens-sync:t  lens:!<(state-10:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| ~]))
 ::
 ++  test-hosted-provision-preserves-an-explicit-lens-opt-out
@@ -375,7 +375,7 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(0))
   ;<  saved=vase  bind:m  get-save
-  =/  lens-state=lens-sync:t  lens:!<(state-9:t saved)
+  =/  lens-state=lens-sync:t  lens:!<(state-10:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([| `~nec]))
 ::
 ++  test-hosted-provision-enables-lens-after-an-owner-change
@@ -393,7 +393,7 @@
   =/  watch=card  [%pass /lens/events %agent [~zod %steward] %watch /v1/lens]
   ;<  ~  bind:m  (ex-equal !>((lent (skim caz |=(=card =(card watch))))) !>(1))
   ;<  saved=vase  bind:m  get-save
-  =/  lens-state=lens-sync:t  lens:!<(state-9:t saved)
+  =/  lens-state=lens-sync:t  lens:!<(state-10:t saved)
   (ex-equal !>([enabled.lens-state owner.lens-state]) !>([& `~bud]))
 ::
 ++  read-dm  '{"action":"mark_read","ship":"~bus","account":"owner"}'

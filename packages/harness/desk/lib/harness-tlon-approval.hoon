@@ -17,12 +17,15 @@
   ==
 ::  $order: an owner command: an answer to a request, typed or sent by a
 ::  card's button, a listing of the open requests or of the blocked ships,
-::  an unblock, or taking back a ship's grant in one place
+::  an unblock, taking back a ship's grant in one place, or reading or
+::  setting owner-listen
 ::
 ::    A button also sends its request's +button-token, so that a stale
 ::    card's id, reused by a later request, acts on nothing. An unban holds
 ::    its ship, and a revoke its ship and the place it names, if it names
-::    one; either holds ~ when they cannot be read from the text.
+::    one; either holds ~ when they cannot be read from the text. An
+::    owner-listen holds the switch (%all) or a channel, and the value to
+::    set, if any; ~ when the text is not its grammar.
 ::
 +$  answer  [id=(unit @t) token=(unit @uv)]
 +$  order
@@ -33,7 +36,9 @@
       [%banned ~]
       [%unban who=(unit @p)]
       [%revoke target=(unit [who=@p where=(unit place:t)])]
+      [%owner-listen act=(unit listen)]
   ==
++$  listen  [what=$@(%all nest:c) set=(unit ?)]
 ::  +find: the id of the request open for a ship in a place
 ::
 ++  find
@@ -147,6 +152,7 @@
     %banned  ?.(=('' arg) ~ `[%banned ~])
     %unban  `[%unban (read-ship arg)]
     %revoke  `[%revoke (read-revoke arg)]
+    %owner-listen  `[%owner-listen (read-listen arg)]
   ==
 ::  +orders: the commands +read-order reads, each with its arguments and
 ::  what it does, as the bot tells people about them
@@ -160,6 +166,8 @@
       [%banned '' 'list blocked ships']
       [%unban '<ship>' 'unblock a ship']
       [%revoke '<ship> [place]' 'take back a ship\'s access in one place, dm or a channel']
+      :+  %owner-listen  '<channel-nest|all> [on|off]'
+      'show or set whether the owner is heard without a mention, in one channel or in all'
   ==
 ::  +read-answer: the request an answer's .arg names
 ::
@@ -202,6 +210,30 @@
   =/  where  (read-place (crip (slag +(u.gap) chars)))
   ?~  where  ~
   `[u.who where]
+::  +read-listen: what an owner-listen's .arg names, the switch or a
+::  channel and then on or off, if anything
+::
+::    The target always comes first, unlike OpenClaw's grammar. `all`, `on`
+::    and `off` are read in any case, as OpenClaw reads them.
+::
+++  read-listen
+  |=  arg=@t
+  ^-  (unit listen)
+  =/  chars  (trip arg)
+  =/  gap  (^find " " chars)
+  =/  target  ?~(gap arg (crip (scag u.gap chars)))
+  =/  set=(unit (unit ?))
+    ?~  gap  `~
+    =/  action  (crip (cass (slag +(u.gap) chars)))
+    ?:  =('on' action)  ``&
+    ?:  =('off' action)  ``|
+    ~
+  ?~  set  ~
+  ?:  =('all' (crip (cass (trip target))))  `[%all u.set]
+  ::  +read-place reads `dm` as a place, but it is no channel.
+  =/  where  (read-place target)
+  ?.  ?=([~ ^] where)  ~
+  `[u.u.where u.set]
 ::  +read-place: the place .text names, as +place-text prints it
 ::
 ++  read-place
@@ -557,6 +589,73 @@
   :*  'Removed '  [%ship who]  '\'s grant for '
       (snoc where ', but they still have access there from settings; change it there.')
   ==
+::  +dm-only: the hand commands that a channel post, read as one, only
+::  points to the owner's DM
+::
+++  dm-only  (silt `(list @t)`~['owner-listen'])
+::  +dm-pointer: the reply to command .name in a channel
+::
+++  dm-pointer
+  |=  name=@t
+  ^-  story:d
+  (paragraphs:story ~[~[(rap 3 'Send /' name ' in a DM with me.' ~)]])
+::  +listen-usage: the reply to /owner-listen with text it does not read
+::
+++  listen-usage  'Usage: /owner-listen <channel-nest|all> [on|off]'
+::  +listening: OpenClaw's reply to /owner-listen all, then the channels
+::  the owner chose off and those it chose on, each by its nest
+::
+::    Only the owner's choices are listed: a channel without one follows
+::    its host. Each nest is plain text, as /owner-listen reads it back.
+::
+++  listening
+  |=  [on=? heard=(map nest:c ?)]
+  ^-  story:d
+  =/  switch  (rap 3 'Global owner-listen: ' ?:(on 'on' 'off') '.' ~)
+  =/  section
+    |=  [title=@t chosen=?]
+    ^-  (list inline:d)
+    =/  nests=(list @t)
+      %+  sort
+        %+  murn  ~(tap by heard)
+        |=([=nest:c choice=?] ?.(=(chosen choice) ~ `(place-text `nest)))
+      aor
+    ?~  nests  ~
+    :+  [%break ~]  title
+    %-  zing
+    %+  turn  `(list @t)`nests
+    |=  nest=@t
+    ^-  (list inline:d)
+    ~[[%break ~] (cat 3 '• ' nest)]
+  %-  paragraphs:story
+  :_  ~
+  ^-  (list inline:d)
+  [switch (weld (section 'Off in:' |) (section 'On in:' &))]
+::  +listen-set: OpenClaw's reply once /owner-listen all on or off is
+::  carried out
+::
+++  listen-set
+  |=  on=?
+  ^-  @t
+  (rap 3 'Global owner-listen is now ' ?:(on 'on' 'off') '.' ~)
+::  +channel-listening: the reply to /owner-listen of .nest, the change
+::  .set, if any, carried out, under the switch .global: whether the owner
+::  is .heard there
+::
+::    It never says off after on: with the switch off, `on` is stored and
+::    the reply says what turns the switch on.
+::
+++  channel-listening
+  |=  [=nest:c set=(unit ?) global=? heard=?]
+  ^-  story:d
+  =/  at  |=([state=@t end=@t] (rap 3 'Owner-listen is ' state ' in ' (place-text `nest) end ~))
+  =/  line=@t
+    ?:  =(`| set)  (at 'off' '.')
+    ?:  heard  (at 'on' '.')
+    ?:  global  (at 'off' '.')
+    ?.  =(`& set)  'Owner-listen is off for all channels.'
+    (at 'on' ', but off for all channels. Send /owner-listen all on.')
+  (paragraphs:story ~[~[line]])
 ::  +unbanned: OpenClaw's replies to /unban of .who: once %chat has the
 ::  unblock, when .who was not blocked, and when %chat refuses the unblock
 ::

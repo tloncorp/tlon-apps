@@ -42,6 +42,22 @@
   |=  event=@t
   ^-  ?
   =(reaction-prefix (end [3 (met 3 reaction-prefix)] event))
+::  Harness queues a provider's model list, the reply to a /models command,
+::  under an event id that starts with .models-prefix. Hand ingress refuses
+::  actions that use it.
+::
+++  models-prefix  'models/'
+++  models-event
+  |=  event=@t
+  ^-  ?
+  =(models-prefix (end [3 (met 3 models-prefix)] event))
+++  reserved
+  |=  =action:hh
+  ^-  ?
+  ?+  -.action  |
+    %observe  (models-event event.action)
+    %notify  (models-event event.action)
+  ==
 ::  A Lens retry's event id starts with .lens-retry-prefix.
 ::
 ++  lens-retry-prefix  'lens-retry/'
@@ -49,11 +65,21 @@
   |=  event=@t
   ^-  ?
   =(lens-retry-prefix (end [3 (met 3 lens-retry-prefix)] event))
-::  +message-event: .event without .unaddressed-prefix
+::  An owner's channel message heard without a mention only by the owner
+::  rule starts with .owner-prefix, inside .unaddressed-prefix: its run is
+::  reported as owner-listen.
+::
+++  owner-prefix  (cat 3 unaddressed-prefix 'owner/')
+++  owner-listened
+  |=  event=@t
+  ^-  ?
+  =(owner-prefix (end [3 (met 3 owner-prefix)] event))
+::  +message-event: .event without .owner-prefix or .unaddressed-prefix
 ::
 ++  message-event
   |=  event=@t
   ^-  @t
+  ?:  (owner-listened event)  (rsh [3 (met 3 owner-prefix)] event)
   ?.  (unaddressed event)  event
   (rsh [3 (met 3 unaddressed-prefix)] event)
 ::

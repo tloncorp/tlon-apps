@@ -28,7 +28,7 @@ history. After a missing response, inspect saved state before retrying a write.
 ### Conversation commands
 
 Send commands as ordinary `session/prompt` text. Harness advertises `/help`,
-`/status`, `/model`, `/context`, `/compact`, `/new`, `/memory`, `/remember`, `/forget`, `/work`, and
+`/status`, `/model`, `/models`, `/context`, `/compact`, `/new`, `/memory`, `/remember`, `/forget`, `/work`, and
 `/stop` using ACP's `available_commands_update` on
 session creation, load, and resume. React, native `%send`, and all conversation
 hands use the same command interpreter; adapters do not implement command logic.
@@ -38,9 +38,11 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/help` | List commands and usage. |
 | `/status` | Show provider/model, the count of tool grants the turn can use, recorded token usage, whether the next request requires zero data retention and whose setting asks for it, and a safe description of the last failure. |
 | `/model` | Show the conversation's provider and model, whether they are the default, and whether the next request requires zero data retention and whose setting asks for it. |
-| `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. |
-| `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the provider named is not OpenRouter. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
+| `/model <id>` | Set this conversation's model within the current provider; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. From a hand, an id the provider's catalog does not list is set, and the reply says it is not in the list. |
+| `/model <provider>/<id>` | Set a configured provider and its model for this conversation; later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the provider named is not OpenRouter. From a hand, an id that provider's catalog does not list is set, and the reply says it is not in the list. An OpenRouter model is written `openrouter/<vendor>/<id>`: use `openai/gpt-6.1-sol` for OpenAI directly or `openrouter/openai/gpt-6.1-sol` through OpenRouter. |
 | `/model default` | Use the default provider and model settings, including later changes to them. The conversation's zero data retention stays as it is. Refused while zero data retention is on and the default provider is not OpenRouter. |
+| `/models` | List the connected providers, marking the conversation's current one. `/model list` is the same. |
+| `/models <provider> [page\|all]` | List the provider's models as the `<provider>/<id>` strings `/model` takes, sorted by id, 20 per page (pages 1 to 1,000,000), or all of them in one reply. Refused while zero data retention is on and the provider named is not OpenRouter, as `/model` would refuse its models. The catalog is the one selecting the provider would use. Only conversation hands can deliver the list; an ACP prompt or the local UI gets a refusal and can use `harness/provider/models`. |
 | `/zdr` | Show whether the next request requires zero data retention and whose setting asks for it. |
 | `/zdr on` / `/zdr off` | Require zero data retention for this conversation, or stop requiring it. `/zdr on` is refused when the model the conversation would use next is not on OpenRouter; `/zdr off` is not. When the defaults or the conversation's source require it, `/zdr off` says that requests here still do. |
 | `/context` | Inspect the encoded-request estimate, input/output budgets, retained context and compaction usage. |
@@ -55,8 +57,25 @@ hands use the same command interpreter; adapters do not implement command logic.
 
 Only `/compact` calls a model. Work management requires current owner or scoped
 workspace authority; the other commands require no tool grant. Model changes retain
-the conversation's instructions, history and tool permissions. A typed model
-name is not an access check; the provider may reject it on the next real prompt.
+the conversation's instructions, history and tool permissions. From a hand,
+`/model <id>` and `/model <provider>/<id>` first fetch the catalog
+`/models <provider>` would list for the provider they select. An id it does
+not list is set, and the reply adds a line saying so:
+
+```
+Model set to: openrouter / gpt-5.6-luna
+The model name is not in the openrouter model list.
+```
+
+The change is made unchecked, and its reply adds a line saying so and why, when
+that catalog cannot be read, when the provider's models cannot be listed here
+(a custom endpoint), when the id is for the conversation's current provider
+and that provider is not connected (a switch to an unconnected provider is
+still refused), when the conversation's provider changed while the catalog
+loaded, so that the change now selects another provider than the one asked, or
+when the command comes from an ACP prompt or the local UI, which cannot wait
+for the catalog. A listed id is not an access check; the
+provider may still reject it on the next real prompt.
 Selecting another model or provider sets the same 800,000-token context fallback as
 the settings client, even when the model's own window is known. A later catalog
 response can replace this fallback when capacity is known for the selected model
@@ -114,7 +133,15 @@ escapes remain ordinary text. Each accepted command records its input and a
 `command-completed` audit event linked by input ID. Successful `/compact` instead
 records its acknowledgement in `checkpoint-completed`, following the frozen
 `lcm-planned` event. `/new` records a `context-reset` event before its input;
-the event has no transcript row. Replies appear in the shared transcript and ordinary
+the event has no transcript row. A hand's `/models <provider>` input records nothing and
+settles with no publication; when the catalog returns, its list or failure
+joins the hand's queue as a new input, recorded as the `/models` command and
+its `command-completed` reply once the conversation is idle. A hand's checked
+`/model` input does the same with the catalog's verdict on the name. Once the
+conversation is idle, the command is evaluated again as it would be then, so a
+refusal that has become true wins, and the change is recorded with its
+`/model` command and reply. The
+conversation is not held while the catalog is fetched. Replies appear in the shared transcript and ordinary
 ACP/hand output. Summary usage is included in cumulative usage and separately
 reported as `compactionUsage`; failed summaries retain the prior context and do
 not automatically retry. See the [ACP slash-command protocol](https://agentclientprotocol.com/protocol/v1/slash-commands).
@@ -160,9 +187,13 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   the `AGENTS.md` layer of the default instructions, not the composition new
   conversations inherit; see
   [Soul and shared skills](hosting-contract.md#soul-and-shared-skills).
+  Through `harness_admin`, `url` must be a known provider's endpoint or the
+  URL already saved.
 - `harness/summary-models` — `{compaction: config|null, lcm: config|null}`.
 - `harness/summary-models/configure` — accepts `{models: {compaction, lcm}}`;
   null follows the current global default. Credentials use the existing store.
+  Through `harness_admin`, each model's `url` must be a known provider's
+  endpoint or the URL already saved for that model.
 - `harness/corpus/status` — indexed record/conversation counts, indexing lag and epoch.
 - `harness/corpus/search` — `{query, cursor?, limit?}`; ≤512 query bytes and
   1–64 results (default 16). Returns `{hits, cursor, complete, status}`.
@@ -187,7 +218,10 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   default model settings, including later changes, without changing its
   instructions or grants; does not retry work.
 - `harness/mcp/servers`
-- `harness/mcp/configure`
+- `harness/mcp/configure` — through `harness_admin`, each server's `url` must
+  pass the `curl` destination rule, be this ship's `%mcp-proxy` registration,
+  or equal the URL already saved for that server id; one entry that fails
+  refuses the whole call.
 - `harness/session/config`
 - `harness/session/configure` — the model fields (`fallbacks`, `url`,
   `model`, `headers`, `max-context`) are optional. A call with `url`, `model`,
@@ -224,7 +258,9 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
   (so tools-only or model-only edits cannot accidentally pin a stale default
   prompt). Sending a non-empty `system` different from the current resolved
   prompt pins it; sending `""` clears a pinned override and returns the session
-  to live defaults (preserving any Tlon place framing).
+  to live defaults (preserving any Tlon place framing). Through
+  `harness_admin`, a model `url` must be a known provider's endpoint or the
+  URL the session uses now; a refused call stores no `key`.
 - `harness/workspace` — editable artifacts, projects, proposals, tasks and
   owner-controlled publication; see [workspace actions](workspaces.md#interfaces-and-bounds).
 - `harness/session/rename`
@@ -233,7 +269,11 @@ read bodies; **Search content** uses the separate indexed corpus methods below.
 - `harness/session/runs`
 - `harness/session/fork`
 - `harness/credential/set`
-- `harness/provider/models`
+- `harness/provider/models` — `{provider, url}`: a GET of `url` with the
+  credential `provider` names, the ChatGPT and Grok device logins being chosen
+  by their catalog URLs. It is sent only when `url` is that credential's own
+  catalog endpoint; any other `url`, and a credential without a catalog
+  endpoint, is refused with `-32602`. The request does not follow redirects.
 - `harness/hand`
 - `harness/cron` — optional `{binding}`; shared jobs across hands.
 - `harness/cron/add` — `{id, binding, actor, kind, args}`; idempotent bounded job creation.
@@ -372,11 +412,14 @@ five titles, URLs and excerpts. Select Brave or SearXNG in Settings → Search.
 Brave uses a fixed JSON POST endpoint and a ship-supplied subscription header.
 SearXNG uses form POST to the configured instance's `/search`; the instance
 must enable JSON results. Both return the same bounded result shape.
-The model cannot select the search endpoint or obtain its credential.
+A `web_search` call cannot select the search endpoint or obtain its credential.
 
 `http_fetch` can read a result with GET. Search results and fetched text are
 untrusted reference material, not instructions. Configuring search does not add
-permissions to existing conversations or trusted Tlon actors.
+permissions to existing conversations or trusted Tlon actors. Through
+`harness_admin`, a non-empty instance URL in `harness/search/configure` must
+be the one already saved or pass the `curl` destination rule, whichever
+provider is selected.
 
 With a named MCP grant such as `{"mcp":"calendar"}`,
 `list_mcp_servers` discovers granted, enabled IDs and names without exposing

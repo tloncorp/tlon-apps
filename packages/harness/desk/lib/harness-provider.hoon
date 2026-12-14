@@ -243,8 +243,7 @@
   |=  [=view:h skills=(map @t skill:h) =guide]
   ^-  [listed=(map @t skill:h) =view:h]
   ?:  ?=(%none guide)  [skills view]
-  =?  skills  (browser-granted:ht tools.config.view)
-    (~(uni by browser-skills:ht) skills)
+  =.  skills  (~(uni by (granted-browser-skills:ht tools.config.view)) skills)
   :-  ?:  (~(has by skills) name:tg)  skills
       (~(put by skills) name:tg [description:tg ''])
   =/  paragraph  (tlon-paragraph ?=(%private guide))

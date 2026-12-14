@@ -1,8 +1,9 @@
 // One-time import of an OpenClaw bot's approvals into the Tlon hand's policy.
 // It reads what the OpenClaw Tlon plugin saved in the moon's %settings, %chat's
 // block list and the channels the moon holds, and adds the closest Harness
-// grants and channel rules in one revision-checked save. It never removes a
-// grant, lowers a channel's response or clears `everyone`.
+// grants, channel rules and owner-listen setting in one revision-checked save.
+// It never removes a grant, lowers a channel's response, clears `everyone`,
+// or turns owner-listen on, in a channel or everywhere.
 //
 //   cd packages/harness
 //   SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.txt \
@@ -45,12 +46,16 @@ export function merge({ settings, blocked, held, status }) {
   const channels = new Map(base.channels.map(({ channel, response, everyone }) => [channel, { response, everyone }]))
   const dmGrants = [...base.dmGrants]
   const channelGrants = new Map(base.channelGrants.map(({ channel, ships }) => [channel, [...ships]]))
+  // A desk from before the setting ignores its fields, so a save would
+  // report a change it never made.
+  const listens = 'ownerListen' in base
+  const unlistened = ': the desk has no owner-listen setting; update it and run the import again'
+  const heard = { ...base.ownerListenChannels }
   const everywhere = new Set([...base.allowed, ...base.trusted.map(({ ship }) => ship)])
   const blocks = new Set(blocked)
   const items = [], notes = []
   const line = (where, what, kind, detail = '') => items.push({ where, what, kind, detail })
   const response = (nest) => channels.get(nest)?.response ?? base.response
-  const hosted = (nest) => [bot, owner].includes(nest.split('/')[1])
 
   // The ship to grant, or null after a line saying why it gets nothing.
   function grantee(where, raw) {
@@ -83,7 +88,6 @@ export function merge({ settings, blocked, held, status }) {
     }
   }
 
-  const open = new Set(), quiet = new Set()
   for (const [key, rule] of Object.entries(rulesOf(settings.channelRules))) {
     // Only the exact mode `open` answered everyone; any other is an allowlist.
     const what = rule.mode === 'open' ? 'open' : 'allowlist'
@@ -93,7 +97,13 @@ export function merge({ settings, blocked, held, status }) {
     // OpenClaw looked rules up by the exact nest, so another spelling never applied.
     else if (target.nest !== key) line(key, what, 'not carried', `: not spelled as the nest ${target.nest}, so OpenClaw never applied it`)
     else if (!usable(key, what)) continue
-    else if (what === 'open') open.add(key)
+    else if (what === 'open') {
+      if (channels.get(key)?.everyone) line(key, what, 'already there')
+      else {
+        channels.set(key, { response: response(key), everyone: true })
+        line(key, what, 'add', `: rule {response: ${response(key)}, everyone: true}`)
+      }
+    }
     else if (rule.allowedShips == null) line(key, what, 'not carried', ': no allowedShips, so OpenClaw answered defaultAuthorizedShips here, which are not carried')
     // OpenClaw's check threw on such a value, so it answered no one on it.
     else if (!Array.isArray(rule.allowedShips) || rule.allowedShips.some((entry) => typeof entry !== 'string')) line(key, what, 'not carried', ': its allowedShips is not a list of ship names, so OpenClaw answered no one on it here; none is granted')
@@ -113,44 +123,25 @@ export function merge({ settings, blocked, held, status }) {
   }
 
   // The plugin trims the list's entries and lowercases their prefix and host.
+  // Turning owner-listen off only removes it, so unlike a grant it is
+  // carried for a channel that is off or not joined yet, as OpenClaw kept it.
   for (const raw of strings(settings.ownerListenDisabledChannels)) {
     const target = nestOf(raw.trim())
     if (!target) line(raw, 'owner listen off', 'not carried', ': not a channel')
     else if (target.kind === 'notebook') line(target.nest, 'owner listen off', 'not carried', ': a notebook; Harness has no conversation there')
-    else if (usable(target.nest, 'owner listen off')) quiet.add(target.nest)
+    // OpenClaw keeps the name as typed; the hand reads a name only as an
+    // Urbit knot, and one it cannot read would refuse the whole save.
+    else if (!/^[a-z0-9\-.~_]+$/.test(target.nest.split('/')[2])) line(target.nest, 'owner listen off', 'not carried', ': not a channel name; channel names are lowercase')
+    else if (!listens) line(target.nest, 'owner listen off', 'not carried', unlistened)
+    else if (heard[target.nest] === false) line(target.nest, 'owner listen off', 'already there')
+    else {
+      heard[target.nest] = false
+      line(target.nest, 'owner listen off', 'add')
+    }
   }
   if (settings.ownerListenEnabled === false) {
-    if (base.response === 'mentions') {
-      for (const nest of held) if (hosted(nest) && !channels.has(nest)) quiet.add(nest)
-      notes.push('ownerListenEnabled is false: a channel the bot joins later hears the owner without a mention until it has a rule of its own.')
-      if (status.siblingMoonOwners) notes.push('siblingMoonOwners is on: this adds no rule for a channel one of the owner\'s other moons hosts; such a channel keeps hearing the owner without a mention unless it has a rule of its own, kept or imported.')
-    } else notes.push(`ownerListenEnabled is false, and channels answer ${base.response} by default, so no rule is written for it.`)
-  }
-
-  // One rule per channel: an open channel keeps its response and answers
-  // everyone, which also turns the owner rule off there.
-  for (const nest of new Set([...open, ...quiet])) {
-    const own = channels.get(nest), current = own?.response ?? base.response
-    if (open.has(nest)) {
-      const what = quiet.has(nest) ? 'open, owner listen off' : 'open'
-      if (own?.everyone) {
-        line(nest, what, 'already there')
-        continue
-      }
-      channels.set(nest, { response: current, everyone: true })
-      // Harness also counts the owner's sibling moons as owners, but the
-      // status does not say which hosts those are.
-      const narrowable = !own && !quiet.has(nest) && current === 'mentions'
-      const narrows = narrowable && hosted(nest) ? '; the owner now needs a mention here'
-        : narrowable && status.siblingMoonOwners ? '; if another of the owner\'s moons hosts it, the owner may now need a mention here'
-        : ''
-      line(nest, what, 'add', `: rule {response: ${current}, everyone: true}${narrows}`)
-    } else if (own) line(nest, 'owner listen off', 'already there', `: the channel's own rule already turns the owner exception off; its response ${own.response} is kept`)
-    else if (current !== 'mentions') line(nest, 'owner listen off', 'not carried', `: the channel answers ${current}, which the import does not lower`)
-    else {
-      channels.set(nest, { response: 'mentions', everyone: false })
-      line(nest, 'owner listen off', 'add', ': rule {response: mentions, everyone: false}')
-    }
+    if (!listens) line('all channels', 'owner listen off', 'not carried', unlistened)
+    else line('all channels', 'owner listen off', base.ownerListen === false ? 'already there' : 'add')
   }
 
   for (const raw of strings(settings.defaultAuthorizedShips)) {
@@ -169,6 +160,8 @@ export function merge({ settings, blocked, held, status }) {
     channels: [...channels].map(([channel, rule]) => ({ channel, ...rule })),
     dmGrants,
     channelGrants: [...channelGrants].map(([channel, ships]) => ({ channel, ships })),
+    ...(listens && { ownerListenChannels: heard }),
+    ...(listens && settings.ownerListenEnabled === false && { ownerListen: false }),
   }
   return { policy, items, notes, rules: channels.size }
 }

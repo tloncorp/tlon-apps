@@ -19,6 +19,37 @@
       (expect-eq !>(`json`[%s '~bud']) !>((field (field report 'triggerDetails') 'conversationId')))
   ==
 ::
+::  A run the owner rule alone let in is reported as owner-listen; any
+::  other channel run, a reaction's and a DM's keep their kind and trigger.
+::
+++  test-an-owner-listen-run-is-reported-as-owner-listen
+  =/  base  (pairs:enjs:format ~[['lensId' %s '0v1']])
+  =/  to=destination:t  [%channel [%chat ~nec %test] ~]
+  =/  seen
+    |=  [to=destination:t event=@t]
+    ^-  [@t @t @t]
+    =/  report
+      %-  field  :_  'lens'
+      %:  payload:lens  ~nec  base  to
+        ['binding' event '~bud' 'Question' ~2026.10.2 %completed]
+        ~2026.10.2
+      ==
+    =/  trigger  (field report 'trigger')
+    =/  run-kind  (field report 'runKind')
+    =/  type  (field (field report 'triggerDetails') 'type')
+    ?>  &(?=(%s -.trigger) ?=(%s -.run-kind) ?=(%s -.type))
+    [p.run-kind p.trigger p.type]
+  ;:  weld
+      %+  expect-eq  !>(['owner_listen' 'owner-listen' 'owner-listen'])
+      !>((seen to 'unaddressed/owner/event'))
+      %+  expect-eq  !>(['conversation' 'unknown' 'unknown'])
+      !>((seen to 'unaddressed/event'))
+      %+  expect-eq  !>(['conversation' 'unknown' 'unknown'])
+      !>((seen to 'unaddressed/reaction/0v1'))
+      %+  expect-eq  !>(['conversation' 'dm' 'dm'])
+      !>((seen [%dm ~bud ~] 'event'))
+  ==
+::
 ::  A delivered reply is an output keyed as Messenger keys the post, by the
 ::  bot ship and the @ud of its send stamp; an undelivered one is none.
 ::
@@ -111,8 +142,8 @@
   ==
 ::
 ++  test-sync-recovery-has-a-bounded-maintenance-deadline
-  =/  state  *state-9:t
-  =.  policy.state  [& `~bud ~ %mentions ~ ~ ~ ~]
+  =/  state  *state-10:t
+  =.  policy.state  [& `~bud ~ %mentions ~ ~ ~ ~ & ~]
   =.  watching.state  &
   =.  lens.state  [& `~bud ~2026.10.1 ~ '']
   =.  records.lens.state

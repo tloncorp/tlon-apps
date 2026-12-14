@@ -208,6 +208,7 @@ describe('static command lists', () => {
         '/help',
         '/status',
         '/model',
+        '/models',
         '/context',
         '/compact',
         '/new',
@@ -223,9 +224,9 @@ describe('static command lists', () => {
         '/banned',
         '/unban',
         '/revoke',
+        '/owner-listen',
       ].sort()
     );
-    expect(tokens).not.toContain('/owner-listen');
   });
 
   test.each(['openclaw', 'hermes', 'harness'] as const)(

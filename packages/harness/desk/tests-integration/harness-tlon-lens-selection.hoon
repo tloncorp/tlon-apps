@@ -1,7 +1,7 @@
 ::  The adapter's Lens window, through the real agent: which observations it
 ::  keeps Lens records for after a head invalidation.
 ::  -test /=harness=/tests-integration/harness-tlon-lens-selection
-/-  h=harness, hh=harness-hand, t=harness-tlon, cr=harness-cron
+/-  h=harness, hh=harness-hand, t=harness-tlon, cr=harness-cron, steward-lens
 /+  *test-agent, hd=harness-hand
 /=  adapter  /app/harness-tlon
 |%
@@ -32,11 +32,11 @@
 ++  seconds  |=([from=@ud to=@ud] (turn (gulf from to) |=(n=@ud (add t0 (mul n ~s1)))))
 ++  adapter-state
   |=  bindings=(list @t)
-  ^-  state-9:t
-  =/  s=state-9:t  *state-9:t
+  ^-  state-10:t
+  =/  s=state-10:t  *state-10:t
   %=  s
     owner-initialized  1
-    policy  [& `~nec ~ %mentions ~ ~ ~ ~]
+    policy  [& `~nec ~ %mentions ~ ~ ~ ~ & ~]
     lens  [& `~nec `@da`0 ~ '']
     routes  (malt (turn bindings |=(b=@t [(sid b) [b %ready]])))
     lanes  (malt (turn bindings |=(b=@t [(sid b) [[%channel [%chat ~zod (chan b)] ~] 0 ~]])))
@@ -75,7 +75,7 @@
   ^-  form:m
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  (pure:m ~(key by records.lens:!<(state-9:t vase)))
+  (pure:m ~(key by records.lens:!<(state-10:t vase)))
 ::  64 in 'old', one second apart, and the newest in 'new'.
 ::
 ++  two-bindings
@@ -144,7 +144,7 @@
   ;<  ~  bind:m  (start db ~['room'])
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  =/  record  (~(got by records.lens:!<(state-9:t vase)) failed)
+  =/  record  (~(got by records.lens:!<(state-10:t vase)) failed)
   (ex-equal !>(final.record) !>(&))
 ::  A silent run has no publication to settle, so its record is final once
 ::  the run completed; a running one is not.
@@ -161,7 +161,7 @@
   ;<  ~  bind:m  (start db ~['room'])
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  =vase  bind:m  get-save
-  =/  records  records.lens:!<(state-9:t vase)
+  =/  records  records.lens:!<(state-10:t vase)
   ;<  ~  bind:m  (ex-equal !>(final:(~(got by records) silent)) !>(&))
   (ex-equal !>(final:(~(got by records) running)) !>(|))
 ::  A failure with no publication, on a message the bot may leave
@@ -179,7 +179,7 @@
   ;<  ~  bind:m  (start db ~['room'])
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  first=vase  bind:m  get-save
-  =/  record  (~(got by records.lens:!<(state-9:t first)) failed)
+  =/  record  (~(got by records.lens:!<(state-10:t first)) failed)
   ;<  ~  bind:m  (ex-equal !>(final.record) !>(&))
   ;<  ~  bind:m
     %-  set-scry-gate
@@ -190,7 +190,7 @@
     ((scry db) path)
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  again=vase  bind:m  get-save
-  (ex-equal !>((~(got by records.lens:!<(state-9:t again)) failed)) !>(record))
+  (ex-equal !>((~(got by records.lens:!<(state-10:t again)) failed)) !>(record))
 ::  An input cancelled while it waited never ran, so the head has no run for
 ::  it and the adapter keeps no record of it.
 ::
@@ -211,4 +211,41 @@
     ((scry db) path)
   ;<  kept=(set input-id:h)  bind:m  invalidate
   (ex-equal !>((~(has in kept) cancelled)) !>(|))
+::  A run for an owner's post the owner rule alone let in reaches Steward
+::  as owner-listen; one for any other unmentioned post stays a conversation.
+::
+++  test-an-owner-listen-run-reaches-steward-as-owner-listen
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  listened  (cat 3 owner-prefix:hd (scot %da t0))
+  =/  heard  (cat 3 unaddressed-prefix:hd (scot %da (add t0 ~s1)))
+  =/  db  (observe *state:hh 'room' ~)
+  =.  observations.db
+    %-  my
+    :~  [(input-id:hd 'room' listened) ['room' listened speaker 'text' t0 %completed]]
+        :-  (input-id:hd 'room' heard)
+        ['room' heard speaker 'text' (add t0 ~s1) %completed]
+    ==
+  ;<  ~  bind:m  (start db ~['room'])
+  ;<  caz=(list card)  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
+  =/  kinds=(map @t @t)
+    %-  ~(gas by *(map @t @t))
+    %+  murn  caz
+    |=  =card
+    ^-  (unit [@t @t])
+    ?.  ?=([%pass * %agent [%~nec %steward] %poke %steward-lens-action-1 *] card)  ~
+    =/  =action:v1:steward-lens  !<(action:v1:steward-lens q.cage.task.q.card)
+    ?.  ?=(%entry -.action)  ~
+    ?.  ?=([%o *] payload.action)  ~
+    =/  lens  (~(got by p.payload.action) 'lens')
+    ?.  ?=([%o *] lens)  ~
+    =/  kind  (~(got by p.lens) 'runKind')
+    ?.  ?=([%s *] kind)  ~
+    `[id.action p.kind]
+  %+  ex-equal  !>(kinds)
+  !>  %-  my
+      :~  [(scot %uv (input-id:hd 'room' listened)) 'owner_listen']
+          [(scot %uv (input-id:hd 'room' heard)) 'conversation']
+      ==
 --
