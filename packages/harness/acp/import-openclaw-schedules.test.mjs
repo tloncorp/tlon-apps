@@ -74,7 +74,9 @@ test('a cron task becomes a recurring prompt in its named zone, whatever the day
   assert.deepEqual(result.notes, [], 'no daylight-saving note')
   assert.equal(planned({}, { now: summer }).import.args.timezone, 'America/New_York')
   assert.equal(planned({ schedule: { tz: 'Asia/Kolkata' } }).import.args.timezone, 'Asia/Kolkata')
-  assert.equal(planned({ schedule: { tz: 'UTC' } }).import.args.timezone, 'UTC')
+  const utc = planned({ schedule: { tz: 'UTC' } })
+  assert.equal(utc.import.args.timezone, 'UTC')
+  assert.deepEqual(utc.notes, [], 'no zone note for UTC')
 })
 
 test('an exported offset is sent as Harness spells it, a zero offset as UTC', () => {
@@ -631,16 +633,25 @@ test('a row at an offset its zone never has, or that differs otherwise, differs 
   assert.equal(heldOffset(earlier({}, {}), { ...planned().import, binding: 'b-dm', address: `dm/${owner}` }, owner, winter), true)
 })
 
-test('a desk that refuses a recurring create without a count gets a hint to rerun with --runs', async () => {
+test('a desk that refuses a recurring create without a count gets a hint to rerun with --runs, or to update for a named zone', async () => {
   const old = 'Require an authorized actor and prompt 1..4096 bytes with either a future RFC3339 at timestamp (explicit offset or Z) or a five-field schedule with timezone UTC or a fixed +HH:MM/-HH:MM offset and runs 1..100. Literal reminders require at and text, and a destination only if it names this conversation.'
-  const refuse = ({ args }) => args.schedule && !args.runs ? old : null
-  const { code, output } = await importing(ship({ refuse }).client, [job()])
-  assert.equal(code, 1)
-  assert.ok(output.includes(`failed: ${old} (the ship may not know the zone America/New_York); if this desk predates optional run counts, rerun with --runs 100`))
-  const fixed = await importing(ship({ refuse }).client, [job()], { runs: 100 })
-  assert.equal(fixed.code, 0)
-  assert.match(fixed.output, /\| imported, /)
-  assert.doesNotMatch((await importing(ship({ refuse: () => 'Invalid schedule request' }).client, [job()])).output, /rerun with --runs/)
+  // That desk also takes only UTC or a fixed offset.
+  const refuse = ({ args }) => args.schedule && (!args.runs || !/^(UTC|[+-]\d{2}:\d{2})$/.test(args.timezone)) ? old : null
+  for (const tz of ['UTC', '-05:00']) {
+    const { code, output } = await importing(ship({ refuse }).client, [job({ schedule: { tz } })])
+    assert.equal(code, 1)
+    assert.ok(output.includes(`failed: ${old}; if this desk predates optional run counts, rerun with --runs 100 | `), tz)
+    const retried = await importing(ship({ refuse }).client, [job({ schedule: { tz } })], { runs: 100 })
+    assert.equal(retried.code, 0, tz)
+    assert.match(retried.output, /\| imported, /)
+  }
+  for (const runs of [undefined, 100]) {
+    const { code, output } = await importing(ship({ refuse }).client, [job()], { runs })
+    assert.equal(code, 1)
+    assert.ok(output.includes(`failed: ${old} (the ship may not know the zone America/New_York); this desk may predate named zones: update Harness before importing it | `), String(runs))
+    assert.doesNotMatch(output, /rerun with --runs/)
+  }
+  assert.doesNotMatch((await importing(ship({ refuse: () => 'Invalid schedule request' }).client, [job()])).output, /rerun with --runs|predate named zones/)
 })
 
 test('a cron create the ship refuses keeps its message, with a hint when it named a zone', async () => {

@@ -541,10 +541,13 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
         const made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
         ;[kind, detail, room] = ['imported', `, next run ${minute(timeOf(made.next))}`, room - 1]
       } catch (error) {
-        const hint = !runs && row.import.args.schedule && error.message === countRequired ? '; if this desk predates optional run counts, rerun with --runs 100' : ''
         // No read says which names the ship's zone table holds.
-        const { timezone } = row.import.args
-        const zone = adding && timezone && !fixed(timezone) ? ` (the ship may not know the zone ${timezone})` : ''
+        const { schedule, timezone } = row.import.args, named = timezone && !fixed(timezone)
+        const zone = adding && named ? ` (the ship may not know the zone ${timezone})` : ''
+        // A desk from before optional run counts takes no zone name either,
+        // so a count alone would not get a named task past it.
+        const old = schedule && error.message === countRequired
+        const hint = old && named ? '; this desk may predate named zones: update Harness before importing it' : old && !runs ? '; if this desk predates optional run counts, rerun with --runs 100' : ''
         ;[kind, detail] = ['failed', `: ${error.message}${zone}${hint}`]
       }
     }

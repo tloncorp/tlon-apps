@@ -236,9 +236,13 @@ session the task used.
 count of N runs instead, after which it stops. A desk with optional run
 counts accepts any N up to 1,000,000; a desk from before them accepts only 1
 to 100, its own ceiling, and refuses a recurring schedule without one, with
-its general validation message; the script then adds "if this desk predates
-optional run counts, rerun with --runs 100" to the task's line, and a rerun
-with `--runs 100` imports those tasks. Nothing is retried on its own.
+its general validation message. It also takes only `UTC` or a fixed offset as
+a timezone. For a task in `UTC` or at a fixed offset, the script then adds
+"if this desk predates optional run counts, rerun with --runs 100" to the
+task's line, and a rerun with `--runs 100` imports those tasks. A task in a
+named zone needs a desk that knows named zones, so its line says "this desk
+may predate named zones: update Harness before importing it" instead. Nothing
+is retried on its own, and a named zone is never sent as an offset instead.
 
 For each new cron task the script prints "runs until cancelled", or with
 `--runs` the date of its last run, worked out from the expression and the
