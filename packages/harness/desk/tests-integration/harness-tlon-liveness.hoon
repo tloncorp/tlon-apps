@@ -29,8 +29,7 @@
   |=  $:  enabled=?  head=?  contact=(unit contact:ct)
           event=?(%load %disable %enable %kick %recover %nack)
       ==
-  =/  m  (mare ,(list contact:ct))
-  =/  n  (mare ,(list card))
+  =/  m  (mare ,(list card))
   ^-  form:m
   =/  saved=state-10:t  *state-10:t
   =.  saved
@@ -64,29 +63,44 @@
     ~
   ;<  loaded=(list card)  bind:m  (do-load adapter `!>(saved))
   ;<  ~  bind:m  (head-sub head)
-  ;<  caz=(list card)  bind:m
-    ?-  event
-      %load     (do-arvo /boot [%behn %wake ~])
-      %kick     (do-agent /activity [~zod %activity] [%kick ~])
-      %recover  (do-agent /activity [~zod %activity] [%watch-ack ~])
-      %nack     (do-agent /claims [~zod %contacts] [%poke-ack `~])
-        ?(%enable %disable)
-      =/  params  (policy-json:policy policy.saved(enabled =(%enable event)))
-      %+  do-poke  %noun
-      !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `params])
-    ==
-  (pure:m (badges caz))
+  ?-  event
+    %load     (do-arvo /boot [%behn %wake ~])
+    %kick     (do-agent /activity [~zod %activity] [%kick ~])
+    %recover  (do-agent /activity [~zod %activity] [%watch-ack ~])
+    %nack     (do-agent /claims [~zod %contacts] [%poke-ack `~])
+      ?(%enable %disable)
+    =/  params  (policy-json:policy policy.saved(enabled =(%enable event)))
+    %+  do-poke  %noun
+    !>(`request:ad`['fixture' [%n '1'] 'harness/tlon/configure' `params])
+  ==
 ::
 ++  expect-badges
-  |=  [expected=(list contact:ct) actual=(form-raw (list contact:ct))]
+  |=  [expected=(list contact:ct) actual=(form-raw (list card))]
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  got=(list contact:ct)  bind:m  actual
-  (ex-equal !>(got) !>(expected))
+  ;<  got=(list card)  bind:m  actual
+  (ex-equal !>((badges got)) !>(expected))
 ++  online
   (my ~[[%bot-liveness [%text '{"v":1,"state":"online"}']]])
 ++  offline
   (my ~[[%bot-liveness [%text '{"v":1,"state":"offline"}']]])
+++  polls
+  |=  cards=(list card)
+  (skim cards |=(c=card ?=([%pass [%poll ~] %arvo %b *] c)))
+::
+++  test-only-an-enabled-hand-without-its-head-retries-in-five-seconds
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  down=(list card)  bind:m  (run & | ~ %load)
+  ;<  ~  bind:m
+    (ex-equal !>((polls down)) !>(`(list card)`~[[%pass /poll %arvo %b %wait ~2026.10.1..00.00.15]]))
+  ;<  disabled=(list card)  bind:m  (run | | ~ %load)
+  ;<  ~  bind:m  (ex-equal !>((polls disabled)) !>(`(list card)`~))
+  ::  A live head with only Activity disconnected keeps its two-second retry.
+  ;<  kicked=(list card)  bind:m  (run & & ~ %kick)
+  (ex-equal !>((polls kicked)) !>(`(list card)`~[[%pass /poll %arvo %b %wait ~2026.10.1..00.00.12]]))
+::
 ++  test-reload-repairs-offline-badge-and-current-badge-is-quiet
   %-  eval-mare
   =/  m  (mare ,~)

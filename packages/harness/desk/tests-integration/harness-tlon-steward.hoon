@@ -20,6 +20,10 @@
 ::
 ++  boot
   |=  [owner=(unit @p) lens=? running=?]
+  (boot-with (saved owner lens) & running)
+::
+++  boot-with
+  |=  [initial=state-10:t head=? running=?]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now ~2026.10.1..00.00.10))
@@ -28,12 +32,12 @@
     |=  b=bowl
     %=  b  wex
       %-  ~(gas by wex.b)
-      :~  [[/head ~zod %harness] [& /hand-events]]
+      :~  [[/head ~zod %harness] [head /hand-events]]
           [[/activity ~zod %activity] [& /v6]]
       ==
     ==
-  ;<  ~  bind:m  (set-scry-gate (scries running))
-  ;<  *  bind:m  (do-load adapter `!>((saved owner lens)))
+  ;<  ~  bind:m  (set-scry-gate (leased running ~))
+  ;<  *  bind:m  (do-load adapter `!>(initial))
   (do-arvo /boot [%behn %wake ~])
 ::
 ++  scries
@@ -142,6 +146,23 @@
   ;<  caz=(list card)  bind:m  (boot `~nec | &)
   ;<  ~  bind:m  (ex-equal !>((owners caz)) !>(~[~nec]))
   (ex-equal !>((leases caz)) !>(1))
+::
+++  test-an-offline-hand-sends-no-owner-or-lease-to-running-steward
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  initial  (saved `~nec |)
+  ;<  disabled=(list card)  bind:m  (boot-with initial(enabled.policy |) & &)
+  ;<  ~  bind:m  (ex-equal !>((owners disabled)) !>(`(list @p)`~))
+  ;<  ~  bind:m  (ex-equal !>((leases disabled)) !>(0))
+  ::  Even an unexpired lease from before disabling must not arm a renewal.
+  ;<  ~  bind:m  (set-scry-gate (leased & `~2026.10.1..00.15.10))
+  ;<  *  bind:m  (do-agent /command [~zod %harness] [%poke-ack ~])
+  ;<  wake=(unit @da)  bind:m  saved-wake
+  ;<  ~  bind:m  (ex-equal !>(wake) !>(`(unit @da)`~))
+  ;<  pending=(list card)  bind:m  (boot-with initial | &)
+  ;<  ~  bind:m  (ex-equal !>((owners pending)) !>(`(list @p)`~))
+  (ex-equal !>((leases pending)) !>(0))
 ::
 ++  test-a-ship-without-steward-gets-no-steward-pokes
   %-  eval-mare
