@@ -19,3 +19,11 @@ Reused the plain-message path and group-agent persistence from the web performan
 [Before](clips/base.mp4) · [After](clips/rows.mp4) · [Before timings](runs/base.csv) · [After timings](runs/rows.csv)
 
 On repeat, peak JS went from 163 to 157 ms for the DM, 273 to 207 for Basic Group and 323 to 294 for Harbor. On first open after process restart, Harbor went from 304 to 254 ms and the DM from 198 to 208. This did not remove the spinner. No new cache.
+
+## Share the bot query
+
+A channel and thread already observe the user's bot ships. Reuse that result in each row and its menu. The old channel-less availability check always returned true, but still attached two query observers. A message with the iOS menu now adds zero bot-list observers instead of three. The evidence uses the same first eight actions with shorter pauses, omitting the thread and panel detours after returning from Harbor.
+
+[Before](clips/rows.mp4) · [After](clips/lens.mp4) · [After timings](runs/lens.csv)
+
+Repeat DM and Harbor peak JS fell from 157 to 140 ms and 294 to 259 ms. Basic Group rose from 207 to 238 ms. Cold DM and Harbor improved from 208 to 174 ms and 254 to 229 ms. These single comparisons do not establish a group speedup.
