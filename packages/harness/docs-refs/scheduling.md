@@ -295,8 +295,8 @@ Model tools additionally require an exact outstanding request and source input;
 listing and cancellation cannot expose another source binding's schedules.
 
 To follow changes instead of polling, a same-ship agent watches
-`/v1/schedule-events` on `%harness`. Each fact has mark `%harness-schedules-1`
-(`mar/harness/schedules-1.hoon`) and holds the whole schedule set, typed
+`/v2/schedule-events` on `%harness`. Each fact has mark `%harness-schedules-2`
+(`mar/harness/schedules-2.hoon`) and holds the whole schedule set, typed
 `schedules:harness-cron`, a `(map @uv schedule)`. A new subscriber first
 receives one such fact, empty when there are none; that fact goes to it only.
 After any event that changes a schedule (create, edit, cancel, delete, clear,
@@ -309,8 +309,10 @@ many rows a snapshot carries. When the subscription is kicked, the subscriber
 watches the path again and replaces its copy from the fresh snapshot that
 watch gives. The map holds stored schedule fields only; the row fields that
 `/cron/json` derives from hand state, such as `execution` and `delivery`, are
-not part of it. A change to the fact's shape would come as a new mark on a
-new path version, leaving this one as it is. Foreign ships cannot watch the
+not part of it. A change to the fact's shape comes as a new mark on a new
+path version. The earlier `/v1/schedule-events`, whose schedules had no
+delivery mode, is no longer served: a load of `%harness` kicks its
+subscribers, and a watch on it is refused. Foreign ships cannot watch the
 path.
 
 The JavaScript `HandClient` wraps these as `schedule(binding, options)`,

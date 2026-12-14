@@ -45,6 +45,7 @@
       state.job
       reason.job
       last.job
+      delivery.job
   ==
 ::
 ++  fingerprint
@@ -68,6 +69,7 @@
       state  %active
       reason  ''
       last  ~
+      delivery  %announce
     ==
   =.  job  (configure-job args.action job now)
   [binding.action actor.action hand.source (fingerprint action) job]

@@ -189,8 +189,8 @@
         ::  bounds how many rows a full snapshot carries.
         =?  cards  !=(before-schedules schedules)
           %+  snoc  cards
-          :*  %give  %fact  ~[/v1/schedule-events]
-              %harness-schedules-1  !>(`schedules:cr`schedules)
+          :*  %give  %fact  ~[/v2/schedule-events]
+              %harness-schedules-2  !>(`schedules:cr`schedules)
           ==
         ::  Every writer of the default instructions, whatever its surface,
         ::  changes these layers.
@@ -304,6 +304,9 @@
       %+  weld
         base
       `(list card)`~[[%pass /acp/watch %agent [our.bowl %acp] %leave ~] acp-watch-card:wire-codec]
+    ::  The schedule feed is served on /v2 only. A subscriber to /v1, the
+    ::  hand as an earlier release left it, is kicked and watches again.
+    =.  base  (snoc base [%give %kick ~[/v1/schedule-events] ~])
     =?  base  ?=(^ pending.workspace-notes)
       =/  rid  (request-id:notes-lib u.pending.workspace-notes)
       %+  snoc
@@ -457,8 +460,8 @@
       [%workspace @ ~]  `this
       [%hand-events ~]  [~[[%give %fact ~[path] %noun !>(%changed)]] this]
     ::
-        [%v1 %schedule-events ~]
-      [~[[%give %fact ~ %harness-schedules-1 !>(`schedules:cr`schedules)]] this]
+        [%v2 %schedule-events ~]
+      [~[[%give %fact ~ %harness-schedules-2 !>(`schedules:cr`schedules)]] this]
     ::
         [%v1 %prompt-events ~]
       [~[[%give %fact ~ %harness-prompts-1 !>(`prompts:h`prompts)]] this]

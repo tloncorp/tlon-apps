@@ -14,8 +14,8 @@
 ::
 ++  saved
   |=  owner=(unit @p)
-  ^-  state-10:t
-  =/  saved=state-10:t  *state-10:t
+  ^-  state-11:t
+  =/  saved=state-11:t  *state-11:t
   %=  saved  owner-initialized  1  policy  [& owner ~ %mentions ~ ~ ~ ~ & ~]  watching  &
     activity-through  now
     identities  (my ~[[[%dm ~nec ~] 'nec-dm']])
@@ -32,14 +32,14 @@
   (boot-from (saved owner) running lease)
 ::
 ++  boot-from
-  |=  [saved=state-10:t running=? lease=?]
+  |=  [saved=state-11:t running=? lease=?]
   (boot-left saved running lease `~)
 ::
 ::  Loads the hand as +boot does, with .left Steward's task map, and returns
 ::  the cards of loading and of the watch's acknowledgement.
 ::
 ++  boot-left
-  |=  [saved=state-10:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
+  |=  [saved=state-11:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  loaded=(list card)  bind:m  (load-only saved running lease left)
@@ -49,7 +49,7 @@
   (pure:m (weld loaded acked))
 ::
 ++  load-only
-  |=  [saved=state-10:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
+  |=  [saved=state-11:t running=? lease=? left=(unit (map @p tasks:v1:sa))]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now now))
@@ -126,7 +126,7 @@
 ++  schedules
   |=  jobs=(map @uv schedule:c)
   %+  do-agent  /steward/schedules
-  [[~zod %harness] [%fact %harness-schedules-1 !>(`schedules:c`jobs)]]
+  [[~zod %harness] [%fact %harness-schedules-2 !>(`schedules:c`jobs)]]
 ::
 ++  dispatch
   |=  [id=@uv =edit:v1:sa]
@@ -454,6 +454,30 @@
   ;<  caz=(list card)  bind:m
     (do-agent /steward/dispatch [~zod %steward] [%watch-ack `~[leaf+"bad-watch-path"]])
   (ex-equal !>(caz) !>(`(list card)`~))
+::
+::  The paths of the hand's watches on the head's schedule feed.
+::
+++  schedule-paths
+  |=  cards=(list card)
+  ^-  (list path)
+  %+  murn  cards
+  |=  =card
+  ^-  (unit path)
+  ?.  ?=([%pass [%steward %schedules ~] %agent [@ %harness] %watch *] card)  ~
+  =/  [* * * * * =path]  card
+  `path
+::  The hand takes the schedule feed from /v2 at boot, and again when the
+::  head kicks it, as a head reload kicks a watch on /v1.
+::
+++  test-the-hand-watches-the-v2-schedule-feed-at-boot-and-after-a-kick
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  v2  `(list path)`~[/v2/schedule-events]
+  ;<  caz=(list card)  bind:m  (boot `~nec & &)
+  ;<  ~  bind:m  (ex-equal !>((schedule-paths caz)) !>(v2))
+  ;<  caz=(list card)  bind:m  (do-agent /steward/schedules [~zod %harness] [%kick ~])
+  (ex-equal !>((schedule-paths caz)) !>(v2))
 ::
 ++  test-the-projection-holds-exactly-the-owners-tlon-schedules
   %-  eval-mare
@@ -871,7 +895,7 @@
 ::  The owner with no conversation yet, in his DM or anywhere else.
 ::
 ++  unopened
-  ^-  state-10:t
+  ^-  state-11:t
   =/  s  (saved `~nec)
   s(identities ~, routes ~, lanes ~)
 ::
@@ -976,7 +1000,7 @@
     %+  refused  'chat/~bus/general'
     "the bot cannot post in chat/~bus/general; add it to the channel with permission to write"
   ;<  =vase  bind:m  get-save
-  ;<  ~  bind:m  (ex-equal !>(identities:!<(state-10:t vase)) !>(~))
+  ;<  ~  bind:m  (ex-equal !>(identities:!<(state-11:t vase)) !>(~))
   ;<  *  bind:m  (boot-from closed & &)
   %+  refused  'chat/~bus/general'
   "the bot's replies are off in chat/~bus/general; turn them on in its Tlon settings"

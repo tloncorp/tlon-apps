@@ -1811,7 +1811,7 @@
   %+  murn  cards
   |=  =card
   ^-  (unit schedules:c)
-  ?.  ?=([%give %fact [[%v1 %schedule-events ~] ~] %harness-schedules-1 *] card)
+  ?.  ?=([%give %fact [[%v2 %schedule-events ~] ~] %harness-schedules-2 *] card)
     ~
   `!<(schedules:c q.cage.p.card)
 ++  test-new-schedule-subscriber-alone-gets-the-full-set
@@ -1825,15 +1825,29 @@
   =/  s  fixture
   =.  schedules.s  jobs
   ;<  ~                bind:m  (setup s)
-  ;<  out=(list card)  bind:m  (do-watch /v1/schedule-events)
-  ;<  *                bind:m  (do-leave /v1/schedule-events)
-  (ex-cards out ~[(ex-fact ~ %harness-schedules-1 !>(jobs))])
+  ;<  out=(list card)  bind:m  (do-watch /v2/schedule-events)
+  ;<  *                bind:m  (do-leave /v2/schedule-events)
+  (ex-cards out ~[(ex-fact ~ %harness-schedules-2 !>(jobs))])
 ++  test-foreign-ship-cannot-watch-schedules
   %-  eval-mare
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (setup fixture)
-  (ex-fail ((do-as ~nec) (do-watch /v1/schedule-events)))
+  (ex-fail ((do-as ~nec) (do-watch /v2/schedule-events)))
+::  The feed moved to /v2 with the delivery mode. A load kicks a subscriber
+::  left on /v1, which then watches again, and /v1 is no longer served.
+::
+++  test-a-load-kicks-the-v1-schedule-feed-and-refuses-a-new-watch-on-it
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  prepare
+  ;<  out=(list card)  bind:m  (do-load head `!>(fixture))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien out |=(c=card =(c [%give %kick ~[/v1/schedule-events] ~]))))
+    !>(&)
+  (ex-fail (do-watch /v1/schedule-events))
 ::  Reads change no schedule, so they must not wake subscribers.
 ::
 ++  test-each-schedule-change-gives-one-snapshot-and-reads-give-none

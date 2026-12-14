@@ -2403,7 +2403,7 @@ it watches again only when it loads, its owner changes, or it next takes a
 lease Steward does not hold, so a Steward updated in between is found then.
 Such a Steward still gets the owner and the gateway lease, which it serves.
 
-The hand watches the head's `/v1/schedule-events` and pokes Steward
+The hand watches the head's `/v2/schedule-events` and pokes Steward
 `%steward-automation-action-1` `%project` with the complete task set: when
 Steward acknowledges the watch on its feed, when a change alters the tasks,
 when its schedule watch is acknowledged, and when Steward holds no gateway

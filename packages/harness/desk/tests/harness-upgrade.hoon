@@ -16,9 +16,16 @@
   ^-  (list [path @t])
   ~
 ::
-::  The head's current saved shape: +head-8, whose every value it can hold.
+::  The head's current saved shape: +head-9, whose every value it can hold,
+::  with each schedule's reply posted.
 ++  populated
   ^-  current-state
+  =/  p  head-9
+  [%10 +:p(schedules (~(run by schedules.p) (cury delivered %announce)))]
+::  The head's shape before a schedule had a delivery mode: +head-8, which a
+::  log could not yet hold a context reset in.
+++  head-9
+  ^-  state-9
   [%9 +:head-8]
 ::  The head's shape before a log could hold a context reset: +head-7 with
 ::  each settings record's zero data retention in its own field.
@@ -114,7 +121,8 @@
   ^-  state-3
   =/  p  head-3
   =/  code  |=(tools=(list tool-grant:h) (snoc tools %code))
-  =.  schedules.p  (~(run by schedules.p) |=(job=schedule:cron job(tools (code tools.job))))
+  =.  schedules.p
+    (~(run by schedules.p) |=(job=schedule:cron:v1:hv job(tools (code tools.job))))
   =.  peers.p  (~(run by peers.p) |=(grant=peer-grant:h grant(tools (code tools.grant))))
   =.  peer-base.p  (bind peer-base.p |=(=config:h config(tools (code tools.config))))
   p(tools.defaults (code tools.defaults.p))
@@ -184,10 +192,18 @@
       (my ~[[['alpha' 'call-search'] %searxng]])
       (my ~[['alpha' ~s45]])
   ==
-::  The Tlon hand's current saved shape, populated as above. The hand is
-::  disabled, so its reload starts no subscriptions.
+::  The Tlon hand's current saved shape, populated as above: +populated-10
+::  with each snapshot row's reply posted. The hand is disabled, so its
+::  reload starts no subscriptions.
+++  populated-11
+  ^-  state-11:t
+  =/  p  populated-10
+  =*  saved  automation.p
+  =/  schedules  (~(run by schedules.saved) (cury delivered %announce))
+  [%11 +:p(automation [schedules names.saved edits.saved projected.saved])]
+::  The hand's last shape before a schedule had a delivery mode.
 ++  populated-10
-  ^-  state-10:t
+  ^-  state-10:mt
   =/  p  populated-9
   =*  saved  policy.p
   =/  =policy:t
@@ -370,8 +386,8 @@
   ==
 ::  A disabled hand that has not chosen its owner yet.
 ++  unowned
-  ^-  state-10:t
-  =/  s  *state-10:t
+  ^-  state-11:t
+  =/  s  *state-11:t
   s(enabled.policy |)
 ::  A saved %acp connection with a message queued in each direction.
 +$  acp-state  [%0 connections=(map connection-id:v1:ac connection:v1:ac)]
@@ -403,7 +419,7 @@
   =/  p  project-p0
   =/  schedules
     %-  ~(run by schedules.p)
-    |=  job=schedule:cron
+    |=  job=schedule:cron:v1:hv
     ^-  schedule-s0
     :*  binding.job  actor.job  hand.job  fingerprint.job
         kind.job  timezone.job  destination.job  sid.job  run-sid.job  expression.job
@@ -543,7 +559,8 @@
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-8) *state-8:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-9) *state-9:mt))))
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated-10) *state-10:t))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-10) *state-10:mt))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-11) *state-11:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
 ++  test-current-state-reload-keeps-every-field
@@ -554,6 +571,35 @@
   ==
 ++  test-state-8-upgrade-changes-only-the-tag-and-keeps-every-field
   (expect-reload !>(head-8) expected-current)
+::  Every saved schedule, active, paused, finished or cancelled, posts its
+::  runs' replies after the upgrade and keeps every other field, its
+::  fingerprint and its next run included.
+++  test-state-9-upgrade-posts-every-schedule-and-keeps-every-field
+  =/  saved  schedules:head-9
+  =/  loaded  (load:storage !>(head-9))
+  ;:  weld
+      (expect-reload !>(head-9) expected-current)
+      (expect-eq !>(%10) !>(-.loaded))
+      %+  expect-eq
+        !>((~(run by saved) |=(job=schedule:cron:v1:hv [fingerprint.job next.job %announce])))
+      !>((~(run by schedules.loaded) |=(job=schedule:cron [fingerprint.job next.job delivery.job])))
+      %+  expect-eq
+        !>((~(run by saved) (cury delivered %announce)))
+      !>(schedules.loaded)
+  ==
+::  A schedule that posts nothing stays so across a reload, beside one that
+::  posts.
+++  test-a-silent-schedule-reloads-unchanged
+  =/  silent
+    |=  e=current-state
+    ^-  current-state
+    e(schedules (~(jab by schedules.e) 0v7b |=(job=schedule:cron job(delivery %none))))
+  =/  loaded  (load:storage !>((silent populated)))
+  ;:  weld
+      (expect-reload !>((silent populated)) (silent expected-current))
+      (expect-eq !>(%none) !>(delivery:(~(got by schedules.loaded) 0v7b)))
+      (expect-eq !>(%announce) !>(delivery:(~(got by schedules.loaded) 0v7a)))
+  ==
 ::  A reset in a session log, a memory cursor, a memory job and a corpus
 ::  scope's events comes back from a reload where it was saved.
 ++  test-a-saved-context-reset-survives-a-reload
@@ -621,7 +667,7 @@
   =/  model=model-settings:h
     [~ 'https://openrouter.ai/api/v1/chat/completions' 'model' ~ 1.000]
   ;:  weld
-      (expect-eq !>(%9) !>(-.loaded))
+      (expect-eq !>(%10) !>(-.loaded))
       (expect-eq !>(basic-preset.saved) !>(basic-preset.loaded))
       (expect-eq !>((own `model &)) !>(log:(~(got by sessions.loaded) 'on')))
       (expect-eq !>((own `model |)) !>(log:(~(got by sessions.loaded) 'off')))
@@ -1456,10 +1502,21 @@
       ==
       |
   ==
+::  A schedule saved before delivery modes, as a %10 head or %11 hand holds
+::  it with .mode.
+++  delivered
+  |=  [mode=?(%announce %none) old=schedule:cron:v1:hv]
+  ^-  schedule:cron
+  =/  [binding=@t actor=@t hand=@t fingerprint=@uvH value=job:cron:v1:hv]  old
+  :*  binding  actor  hand  fingerprint
+      kind.value  timezone.value  destination.value  sid.value  run-sid.value
+      expression.value  pattern.value  prompt.value  tools.value  next.value
+      remaining.value  state.value  reason.value  last.value  mode
+  ==
 ::  The active schedule's source is a live, enabled non-Tlon binding, so a
 ::  reload keeps it running rather than pausing it.
 ++  active-schedule
-  ^-  schedule:cron
+  ^-  schedule:cron:v1:hv
   :*  'web-1'  '~nec'  'web'  0v8
       :*  %reminder  'America/New_York'  'https://hook.example'  'alpha'  'alpha-run'
           '0 9 * * 1'  [(sy ~[0]) (sy ~[9]) (sy ~[1]) (sy ~[12]) (sy ~[1]) | |]
@@ -1467,7 +1524,7 @@
       ==
   ==
 ++  paused-schedule
-  ^-  schedule:cron
+  ^-  schedule:cron:v1:hv
   :*  'web-1'  '~nec'  'web'  0v8.pause
       :*  %prompt  'Europe/Berlin'  'https://hook.example'  'alpha'  'beta-run'
           '30 18 * * 5'  [(sy ~[30]) (sy ~[18]) (sy ~[2]) (sy ~[11]) (sy ~[5]) | |]
@@ -1476,7 +1533,7 @@
   ==
 ::  A one-time prompt that ran: complete with no runs left.
 ++  complete-schedule
-  ^-  schedule:cron
+  ^-  schedule:cron:v1:hv
   :*  'web-1'  '~nec'  'web'  0v8.ended
       :*  %prompt  'UTC-05:00'  'https://hook.example'  'alpha'  'gamma-run'
           '2026-10-20T09:00:00-05:00'  *pattern:cron
@@ -1485,7 +1542,7 @@
   ==
 ::  A recurring prompt cancelled with runs left.
 ++  cancelled-schedule
-  ^-  schedule:cron
+  ^-  schedule:cron:v1:hv
   :*  'web-1'  '~nec'  'web'  0v8.halts
       :*  %prompt  '+05:30'  'https://hook.example'  'alpha'  'delta-run'
           '0 7 * * *'  [(sy ~[0]) (sy ~[7]) (sy ~[3]) (sy ~[4]) (sy ~[6]) | |]
