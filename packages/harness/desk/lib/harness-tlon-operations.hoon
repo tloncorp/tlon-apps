@@ -120,12 +120,21 @@
       ['group_title' %s title.meta.group]
   ==
 ::
-++  group-details
+++  read-group
   |=  [args=json action=@t]
-  ^-  json
-  ?:  &(=('list_channels' action) !(has:spec args 'group'))  (channel-directory args)
+  ^-  @t
+  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
+    (stopped:spec %groups)
+  ?:  &(=('list_channels' action) !(has:spec args 'group'))
+    (en:json:html (channel-directory args))
   =/  flag  (flag:spec (required:spec args 'group' 256))
-  =/  group  (~(got by groups) flag)
+  =/  found  (~(get by groups) flag)
+  ?~  found  (absent:spec 'group')
+  (en:json:html (group-details args action flag u.found))
+::
+++  group-details
+  |=  [args=json action=@t flag=[@p @tas] group=group:v9:g]
+  ^-  json
   ?:  =('list_members' action)
     =/  rows  ~(tap by seats.group)
     =/  items
@@ -175,7 +184,7 @@
   =/  given  (argument:spec args 'citation')
   ?.  ?=([~ %s @] given)  invalid
   ?:  (gth (met 3 p.u.given) 1.024)  invalid
-  ?:  =(~ (mole |.((offset:spec args))))  |+unusable-offset
+  ?:  =(~ (mole |.((offset:spec args))))  |+unusable-offset:spec
   =/  white  (star (mask ~[' ' '\09' '\0a' '\0d']))
   =/  where=(unit path)
     %+  rush  p.u.given
@@ -255,24 +264,6 @@
     number
   --
 ::
-++  unusable-offset
-  'error: offset is not usable here; pass next_offset from an earlier read, or leave offset out'
-::
-++  stopped
-  |=  agent=@tas
-  ^-  @t
-  (rap 3 'error: native %' agent ' is not running on this ship' ~)
-::
-++  absent
-  |=  kind=@t
-  ^-  @t
-  (rap 3 'error: this ship has not joined that ' kind '; join it with join_' kind ', or ask for what it says' ~)
-::
-++  missing
-  |=  what=@t
-  ^-  @t
-  (rap 3 'error: ' what ' is not there; it may have been deleted. Ask for another reference or for the text' ~)
-::
 ::  +resolve: read what a native reference names. The reads it reaches crash
 ::  on missing data, so each is checked first to say what is missing.
 ::
@@ -283,33 +274,27 @@
   ?:  ?=(%| -.translated)  p.translated
   =*  next  p.translated
   =/  action  (required:spec next 'action' 32)
-  ?:  =('get_group' action)
-    ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
-      (stopped %groups)
-    ?.  (~(has by groups) (flag:spec (required:spec next 'group' 256)))
-      (absent 'group')
-    (en:json:html (group-details next action))
-  ?:  =('get_note' action)  (resolve-note next)
-  (resolve-message next)
+  ?:  =('get_group' action)  (read-group next action)
+  ?:  =('get_note' action)  body:(run:~(. notes bowl) next /)
+  (read-message next 'resolve_citation')
 ::
-++  resolve-message
-  |=  args=json
+++  read-message
+  |=  [args=json action=@t]
   ^-  @t
   =/  to  (destination:spec args)
-  ?>  ?=(%channel -.to)
-  ?.  .^(? %gu /(scot %p our.bowl)/channels/(scot %da now.bowl)/$)
-    (stopped %channels)
+  =/  agent  ?:(?=(%dm -.to) %chat %channels)
+  ?.  .^(? %gu /(scot %p our.bowl)/[agent]/(scot %da now.bowl)/$)
+    (stopped:spec agent)
   ?.  (available:~(. conversation bowl) to)
-    (absent 'channel')
+    ?:  ?=(%dm -.to)  (missing:spec 'that DM')
+    (absent:spec 'channel')
   =/  reader  ~(. message bowl)
-  =/  id  (timestamp:spec (required:spec args 'message_id' 256))
-  ?~  parent.to
-    ?:  =(~ (find-post:reader nest.to id))  (missing 'that post')
-    (resolved args to id (get:reader args))
-  ?:  =(~ (find-post:reader nest.to u.parent.to))
-    (missing 'the post that reply belongs to')
-  ?:  =(~ (find-reply:reader nest.to u.parent.to id))  (missing 'that reply')
-  (resolved args to id (get:reader args))
+  =/  found  (lookup:reader args to)
+  ?:  ?=(%| -.found)  (missing:spec p.found)
+  ?:  =('history_around' action)  (en:json:html (around:reader to p.found))
+  ?.  (chunk-start:spec args text.p.found)  unusable-offset:spec
+  ?:  =('get_message' action)  (en:json:html (render:reader args p.found))
+  (resolved args to (timestamp:spec id.p.found) p.found)
 ::
 ::  +resolved: the message read, with the channel and the canonical citation
 ::  it came from
@@ -318,7 +303,6 @@
   |=  [args=json to=destination:t id=@da read=message:hp]
   ^-  @t
   ?>  ?=(%channel -.to)
-  ?.  (chunk-start args text.read)  unusable-offset
   =/  result  (render:~(. message bowl) args read)
   ?>  ?=(%o -.result)
   =/  digits  |=(at=@da (crip (a-co:co at)))
@@ -332,38 +316,6 @@
         ['parent' ?~(parent.to ~ [%s (scot %da u.parent.to)])]
     ==
   (en:json:html [%o (~(gas by p.result) source)])
-::
-++  resolve-note
-  |=  args=json
-  ^-  @t
-  =/  flag  (flag:spec (required:spec args 'notebook' 256))
-  =/  note-id  (number:spec args 'note_id' 0)
-  =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)
-  ?.  .^(? %gu (snoc prefix %$))  (stopped %notes)
-  ?.  .^(? %gu (weld prefix /joined/(scot %p -.flag)/[+.flag]))
-    (absent 'notebook')
-  ::  A joined notebook's group can stop letting this ship read it, and the
-  ::  notes read below then fails the whole call. The notebook list leaves out
-  ::  what this ship cannot read, but asks %groups about group-backed
-  ::  notebooks and fails the call when %groups is not running.
-  ?.  .^(? %gu /(scot %p our.bowl)/groups/(scot %da now.bowl)/$)
-    (stopped %groups)
-  ?.  (lien notebooks:~(. notes bowl) |=(item=notebook-summary:n =(flag flag.item)))
-    'error: this ship is not allowed to read that notebook; ask for access, or for the text'
-  =/  rows=(list note:n)
-    .^((list note:n) %gx (weld prefix /v0/notes/(scot %p -.flag)/[+.flag]/noun))
-  =/  found  (skim rows |=(item=note:n =(note-id id.item)))
-  ?~  found  (missing 'that note')
-  ?.  (chunk-start args body-md.i.found)  unusable-offset
-  body:(run:~(. notes bowl) args /)
-::
-::  +chunk-start: whether a chunked read of text can start at offset
-::
-++  chunk-start
-  |=  [args=json text=@t]
-  ^-  ?
-  =/  offset  (offset:spec args)
-  &((lte offset (met 3 text)) (boundary:spec text offset))
 ::
 ++  run
   |=  [args=json wire=wire sent=@da]
@@ -401,8 +353,8 @@
   ?:  (handles:~(. publishing bowl) action)  (run:~(. publishing bowl) args wire)
   ?:  &(=('edit_message' action) !(has:spec args 'channel'))
     ['error: native Tlon supports editing channel posts and replies, not DM or group-DM messages' ~]
-  ?:  =('get_message' action)  [(en:json:html (read:~(. message bowl) args)) ~]
-  ?:  =('history_around' action)  [(en:json:html (around:~(. message bowl) args)) ~]
+  ?:  |(=('get_message' action) =('history_around' action))
+    [(read-message args action) ~]
   ?:  =('resolve_citation' action)  [(resolve args) ~]
   ?:  (handles:~(. notes bowl) action)  (run:~(. notes bowl) args wire)
   ?:  =('activity_inbox' action)  [(en:json:html (read:~(. inbox bowl) args)) ~]
@@ -429,7 +381,7 @@
     [(en:json:html (directory:spec args p.result)) ~]
   ?:  =('list_groups' action)  [(en:json:html (group-directory args)) ~]
   ?:  |(=('get_group' action) =('list_channels' action) =('list_members' action))
-    [(en:json:html (group-details args action)) ~]
+    [(read-group args action) ~]
   =/  refusal=(unit @t)
     ?.  |(=('send_dm' action) =('send_channel' action))  ~
     =/  composed  (compose:attachment args (destination:spec args))
