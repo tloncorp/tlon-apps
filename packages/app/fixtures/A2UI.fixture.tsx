@@ -419,7 +419,7 @@ const groupApprovalA2UI = makeApprovalA2UI({
   requestId: 'g5f6a',
 });
 
-// Approval cards with rendering hints (docs/tlon-apps/post-blobs.md): the same
+// Approval cards with rendering hints (docs/apps/post-blobs.md): the same
 // words as today's cards, regrouped.
 type HintedSubject = {
   requester: A2UI.TextEntity & { fallback: string };
