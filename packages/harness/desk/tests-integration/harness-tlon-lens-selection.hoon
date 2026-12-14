@@ -53,6 +53,7 @@
   ?:  (lien path |=(a=@ta =(%run a)))  `!>(`(unit json)`[~ [%o ~]])
   ?:  (lien path |=(a=@ta =(%head a)))
     `!>(`[revision=@ud view=view:h next=(unit step:h)]`[0 *view:h ~])
+  ?:  ?=([%gu @ %contacts @ %$ ~] path)  `!>(|)
   ?:  ?=([%gu *] path)  `!>(&)
   `!>(|)
 ++  start
@@ -185,12 +186,52 @@
     %-  set-scry-gate
     |=  =path
     ^-  (unit vase)
+    ::  An unchanged final record must return before looking up its lane.
+    ?:  ?=([%gx @ %harness @ %cron-session @ %noun ~] path)  ~
     ?:  (lien path |=(a=@ta =(%head a)))
       `!>(`[revision=@ud view=view:h next=(unit step:h)]`[1 *view:h ~])
     ((scry db) path)
   ;<  *  bind:m  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
   ;<  again=vase  bind:m  get-save
   (ex-equal !>((~(got by records.lens:!<(state-10:t again)) failed)) !>(record))
+::  Only the original conversation has a lane. A retry of a final record
+::  still checks whether the scheduled run may use it.
+::
+++  test-a-scheduled-lens-record-rechecks-its-source-lane-on-retry
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  db  (observe (observe *state:hh 'room' ~) 'run' ~[t0])
+  =/  job  *schedule:cr
+  =.  job  job(binding 'room', actor '~nec', hand 'tlon', sid (sid 'room'), run-sid (sid 'run'))
+  =/  gate
+    |=  allowed=?
+    |=  =path
+    ^-  (unit vase)
+    ?:  ?=([%gx @ %harness @ %cron-session %sid-run %noun ~] path)
+      `!>(`(unit schedule:cr)``job)
+    ?:  ?=([%gx @ %harness @ %cron-authority %sid-run %noun ~] path)
+      `!>(allowed)
+    ((scry db) path)
+  =/  changed  (do-agent /head [~zod %harness] [%fact %noun !>(%changed)])
+  =/  sends
+    |=  cards=(list card)
+    %-  lent
+    %+  skim  cards
+    |=(c=card ?=([%pass * %agent [%~nec %steward] %poke %steward-lens-action-1 *] c))
+  ;<  ~  bind:m  (start db ~['room'])
+  ;<  ~  bind:m  (set-scry-gate (gate |))
+  ;<  denied=(list card)  bind:m  changed
+  ;<  ~  bind:m  (ex-equal !>((sends denied)) !>(0))
+  ;<  ~  bind:m  (set-scry-gate (gate &))
+  ;<  sent=(list card)  bind:m  changed
+  ;<  ~  bind:m  (ex-equal !>((sends sent)) !>(1))
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now ~s31))))
+  ;<  ~  bind:m  (set-scry-gate (gate |))
+  ;<  retried=(list card)  bind:m  changed
+  ;<  ~  bind:m  (ex-equal !>((sends retried)) !>(0))
+  ;<  =vase  bind:m  get-save
+  (ex-equal !>(~(wyt by records.lens:!<(state-10:t vase))) !>(0))
 ::  An input cancelled while it waited never ran, so the head has no run for
 ::  it and the adapter keeps no record of it.
 ::
