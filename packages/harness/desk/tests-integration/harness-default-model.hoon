@@ -1233,6 +1233,27 @@
     ;<  ~  bind:m  (ex-equal !>((told-resets dry)) !>(`(list log-data:l)`~))
     (ex-equal !>((told-resets real)) !>((told 'hosted' '9' '0')))
   ==
+::  Under a default that requires zero data retention off OpenRouter,
+::  /model default would be refused in every conversation: a reset changes
+::  nothing and counts as refused only those it would otherwise reset. Those
+::  that keep their own model, and 'following', are not counted.
+::
+++  test-a-reset-under-a-refusing-default-counts-only-what-it-would-reset
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  everyone
+  =/  private  off-router
+  =.  defaults.s  private(zdr &)
+  ;<  ~  bind:m  (setup s)
+  ;<  ~  bind:m  logs-up
+  ;<  before=current-state  bind:m  get-state
+  ;<  replied=(list card)  bind:m  (do-rpc 1 'harness/models/reset' '{}')
+  ;<  after=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>((reset-count replied)) !>(`(unit json)`[~ %n '0']))
+  ;<  ~  bind:m  (ex-equal !>((refused-count replied)) !>(`(unit json)`[~ %n '9']))
+  ;<  ~  bind:m  (ex-equal !>((told-resets replied)) !>((told 'acp' '0' '9')))
+  (ex-equal !>(sessions.after) !>(sessions.before))
 ::  Zero data retention is required of a request when the conversation's
 ::  settings or the current defaults ask for it, wherever the request is
 ::  issued. What the conversation stores does not change.
