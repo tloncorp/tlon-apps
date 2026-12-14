@@ -21,8 +21,8 @@ value on the live page. Keep card numbers and verification codes out of chat.
 - **Stripe Link.** Use `wallet_status` and `wallet_details` when available.
   Check saved shipping options early, since they can settle tax and shipping.
   Ask which card or address to use if unclear. Use the chosen Link
-  `payment_method_id`. If Link is disconnected, call `browser_connect_wallet`
-  in the owner DM. Wait for the Messenger card result, then check the
+  `payment_method_id`. If Link is disconnected, call `browser_connect_wallet`.
+  The card goes to the owner DM. Wait for its result, then check the
   checkout again. Connecting Link still requires separate purchase approval.
 
 ## Request and complete approval

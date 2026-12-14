@@ -97,6 +97,32 @@ export function formatToolName(toolName: string) {
   return toolName.replaceAll('_', ' ');
 }
 
+/**
+ * A tool call's arguments, indented when they parse as JSON. Runtimes clip
+ * the arguments to a fixed length, so a long call arrives as broken JSON and
+ * is shown as sent.
+ */
+export function formatToolArguments(detail: string) {
+  try {
+    return JSON.stringify(JSON.parse(detail, expandJsonString), null, 2);
+  } catch {
+    return detail;
+  }
+}
+
+// A call that forwards to another tool (an MCP call) carries that tool's
+// arguments as a JSON string; show it as the object it encodes.
+function expandJsonString(_key: string, value: unknown) {
+  if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) {
+    return value;
+  }
+  try {
+    return JSON.parse(value, expandJsonString);
+  } catch {
+    return value;
+  }
+}
+
 export function summarizeContext(lens: ContextLens) {
   const parts = ['current'];
   if (lens.context.threadMessages) {

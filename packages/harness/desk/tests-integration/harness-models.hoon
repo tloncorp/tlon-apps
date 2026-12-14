@@ -5,7 +5,7 @@
     adapter=harness-adapter, ac=acp, renew=harness-oauth, *harness-store
 /+  *test-agent, policy=harness-defaults, hd=harness-hand, hl=harness,
     command=harness-command, schedule=harness-schedule, auth=harness-auth,
-    ht=harness-tools
+    ht=harness-tools, mc=harness-model-context
 /=  head  /app/harness
 |%
 ++  t0  ~2026.10.1
@@ -1022,13 +1022,24 @@
 ::
 ::  Routes
 ::
+++  published-catalog  (cat 3 catalog-prefix:auth '2.3.4')
+++  answer-release
+  |=  cards=(list card)
+  =/  m  (mare ,(list card))
+  ^-  form:m
+  =/  lookups  (skim (requests cards) |=(r=http-card:renew =(codex-release-url:auth url.request.r)))
+  ?~  lookups  (pure:m cards)
+  ;<  ~  bind:m  (ex-equal !>((lent lookups)) !>(1))
+  ;<  ~  bind:m  (ex-equal !>(header-list.request.i.lookups) !>(~))
+  (respond i.lookups 200 '{"version":"2.3.4"}')
 ++  ex-requested
   |=  [saved=current-state text=@t prefix=@t]
   =/  m  (mare ,~)
   ^-  form:m
   ;<  ~  bind:m  (start saved)
   ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'ask' text)
-  ;<  r=http-card:renew  bind:m  (one asked)
+  ;<  fetched=(list card)  bind:m  (answer-release asked)
+  ;<  r=http-card:renew  bind:m  (one fetched)
   (ex-equal !>((starts url.request.r prefix)) !>(&))
 ::  On its own provider a conversation lists through the route it is on.
 ::
@@ -1040,8 +1051,34 @@
     (ex-requested (on-route saved 'source' openai-url) '/models openai' openai-catalog)
   ::
     %-  eval-mare
-    (ex-requested (on-route saved 'source' device-url:auth) '/models openai' device-catalog)
+    (ex-requested (on-route saved 'source' device-url:auth) '/models openai' published-catalog)
   ==
+++  test-chat-model-check-reuses-the-version-from-listing-and-retries-once
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  (keyed (my ~[['openai-device' 'fixture-openai-login']]))
+  ;<  ~  bind:m  (start (on-route saved 'source' device-url:auth))
+  ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'list' '/models openai')
+  ;<  listed=(list card)  bind:m  (answer-release asked)
+  ;<  first=http-card:renew  bind:m  (one listed)
+  ;<  *  bind:m  (respond first 200 '{"models":[{"slug":"gpt-a"}]}')
+  ;<  ~  bind:m  (wait ~h1)
+  ;<  checked=(list card)  bind:m  (hear 'source' 'alice' 'check' '/model gpt-a')
+  ;<  ~  bind:m  (ex-equal !>((lent (requests checked))) !>(1))
+  ;<  next=http-card:renew  bind:m  (one checked)
+  ;<  ~  bind:m  (ex-equal !>(url.request.next) !>(published-catalog))
+  ;<  retried=(list card)  bind:m  (respond next 400 '{"error":"invalid client_version"}')
+  ;<  fallback=http-card:renew  bind:m  (one retried)
+  ;<  ~  bind:m  (ex-equal !>(url.request.fallback) !>(device-models:auth))
+  ;<  done=(list card)  bind:m  (respond fallback 400 '{}')
+  ;<  ~  bind:m  (ex-equal !>((catalog done)) !>(~))
+  ;<  cached=(list card)  bind:m  (hear 'source' 'alice' 'again' '/models openai')
+  ;<  bundled=http-card:renew  bind:m  (one cached)
+  ;<  ~  bind:m  (ex-equal !>(url.request.bundled) !>(device-models:auth))
+  ;<  ~  bind:m  (wait ~h5)
+  ;<  expired=(list card)  bind:m  (hear 'source' 'alice' 'later' '/models openai')
+  (ex-equal !>((turn (requests expired) |=(r=http-card:renew url.request.r))) !>(~[codex-release-url:auth]))
 ::  Another provider is listed through the route /model would select: here,
 ::  its one connected credential.
 ::
@@ -1262,7 +1299,7 @@
 ++  but-context
   |=  cards=(list card)
   ^-  (list card)
-  (skip cards |=(=card ?=([%pass [%model-context *] *] card)))
+  (skip cards |=(=card ?=([%pass ?([%model-context *] [%codex-release %model-context *]) *] card)))
 ::  The scheduled run's catalog request.
 ::
 ++  run-schedule
@@ -1355,22 +1392,47 @@
   |=  [r=http-card:renew name=@t value=@t]
   ^-  ?
   (lien header-list.request.r |=([n=@t v=@t] &(=(name n) =(value v))))
-::  An ACP client asks the model picker for .provider's models at .url; the
-::  requests sent.
+++  ask-picker
+  |=  [id=@ud provider=@t url=@t]
+  %+  do-acp-frame  id
+  %-  en:json:html
+  %-  pairs:enjs:format
+  :~  ['jsonrpc' %s '2.0']  ['id' (numb:enjs:format id)]
+      ['method' %s 'harness/provider/models']
+      ['params' (pairs:enjs:format ~[['provider' %s provider] ['url' %s url]])]
+  ==
+::  The picker's HTTP requests after answering any registry lookup.
 ::
 ++  picker
   |=  [id=@ud provider=@t url=@t]
   =/  m  (mare ,(list http-card:renew))
   ^-  form:m
-  ;<  cards=(list card)  bind:m
-    %+  do-acp-frame  id
-    %-  en:json:html
-    %-  pairs:enjs:format
-    :~  ['jsonrpc' %s '2.0']  ['id' (numb:enjs:format id)]
-        ['method' %s 'harness/provider/models']
-        ['params' (pairs:enjs:format ~[['provider' %s provider] ['url' %s url]])]
-    ==
-  (pure:m (requests cards))
+  ;<  cards=(list card)  bind:m  (ask-picker id provider url)
+  ;<  fetched=(list card)  bind:m  (answer-release cards)
+  (pure:m (requests fetched))
+++  test-a-temporary-error-and-a-late-rejection-preserve-the-current-version
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start (keyed (my ~[['openai-device' 'fixture-token']])))
+  ;<  first=(list http-card:renew)  bind:m  (picker 1 'openai' device-models:auth)
+  ?>  ?=([* ~] first)
+  ;<  retry=(list card)  bind:m  (respond i.first 503 '{}')
+  ;<  bundled=http-card:renew  bind:m  (one retry)
+  ;<  ~  bind:m  (ex-equal !>(url.request.bundled) !>(device-models:auth))
+  ;<  pending=(list http-card:renew)  bind:m  (picker 2 'openai' device-models:auth)
+  ?>  ?=([* ~] pending)
+  ;<  ~  bind:m  (ex-equal !>(url.request.i.pending) !>(published-catalog))
+  ;<  ~  bind:m  (wait ~h6)
+  ;<  fresh=(list card)  bind:m  (ask-picker 3 'openai' device-models:auth)
+  =/  lookup  (requests fresh)
+  ?>  ?=([* ~] lookup)
+  ;<  ~  bind:m  (ex-equal !>(url.request.i.lookup) !>(codex-release-url:auth))
+  ;<  *  bind:m  (respond i.lookup 200 '{"version":"3.4.5"}')
+  ;<  *  bind:m  (respond i.pending 426 '{}')
+  ;<  current=(list http-card:renew)  bind:m  (picker 4 'openai' device-models:auth)
+  ?>  ?=([* ~] current)
+  (ex-equal !>(url.request.i.current) !>((cat 3 catalog-prefix:auth '3.4.5')))
 ++  test-the-model-picker-sends-the-chatgpt-account-only-to-the-subscription-catalog
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1392,12 +1454,14 @@
   =/  id  2
   |-  ^-  form:m
   ?~  names  (pure:m ~)
+  ::  Each name is asked for its own catalog; a name with none sends nothing.
+  =/  url  (endpoint:mc i.names)
   ;<  sent=(list http-card:renew)  bind:m
-    (picker id i.names 'https://models.example.test/v1/models')
+    (picker id i.names (fall url 'https://models.example.test/v1/models'))
   ;<  ~  bind:m
     %+  ex-equal
       !>([i.names (turn sent |=(r=http-card:renew (header-named r 'chatgpt-account-id')))])
-    !>([i.names ~[|]])
+    !>([i.names ?~(url ~ ~[=(u.url device-models:auth)])])
   $(names t.names, id +(id))
 ::
 ::  Subscription logins
@@ -1437,10 +1501,14 @@
   |=  cards=(list card)
   =/  m  (mare ,~)
   ^-  form:m
-  ;<  renewed=(list card)  bind:m  (renew-login cards 200)
+  ;<  lookup=(list card)  bind:m  (answer-release cards)
+  ;<  renewed=(list card)  bind:m  (renew-login lookup 200)
   ;<  r=http-card:renew  bind:m  (one (but-context renewed))
-  ;<  ~  bind:m  (ex-equal !>((starts url.request.r device-catalog)) !>(&))
-  (ex-equal !>((has-header r 'authorization' 'Bearer rotated-token')) !>(&))
+  ;<  ~  bind:m  (ex-equal !>(url.request.r) !>(published-catalog))
+  ;<  ~  bind:m  (ex-equal !>((has-header r 'authorization' 'Bearer rotated-token')) !>(&))
+  ;<  retried=(list card)  bind:m  (respond r 400 '{}')
+  ;<  bundled=http-card:renew  bind:m  (one retried)
+  (ex-equal !>(url.request.bundled) !>(device-models:auth))
 ++  test-an-expired-subscription-login-is-renewed-before-the-catalog-request
   %-  eval-mare
   =/  m  (mare ,~)
@@ -1456,7 +1524,8 @@
     'authentication_error: Device login can no longer be renewed. Sign in again in provider settings.'
   ;<  ~  bind:m  (start (expired-login (on-route fixture 'source' device-url:auth)))
   ;<  asked=(list card)  bind:m  (hear 'source' 'alice' 'ask' '/models openai')
-  ;<  back=(list card)  bind:m  (renew-login asked 401)
+  ;<  lookup=(list card)  bind:m  (answer-release asked)
+  ;<  back=(list card)  bind:m  (renew-login lookup 401)
   ;<  after=current-state  bind:m  get-state
   =/  reply  (cat 3 'Could not load models from openai: ' reason)
   ;<  ~  bind:m  (ex-exchange after 'source' '/models openai' reply)

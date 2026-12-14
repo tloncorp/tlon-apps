@@ -92,6 +92,7 @@
       'harness/proactive/configure {preferences} replaces what the owner wants from unprompted messages (what to bring, what never to raise, when), read by the hourly review only; read harness/proactive first and write it only when the owner asks, in their words; '
       'harness/session/configure {sessionId,config}; '
       'harness/session/use-default-model {sessionId}; '
+      'harness/models/reset {dryRun} puts every conversation that may follow the default model back on it; dryRun true only counts; '
       'harness/credential/set {provider,key}; harness/mcp/configure {servers}; '
       'harness/search/configure {config}; harness/summary-models/configure {models}; '
       'harness/peers/configure {revision,grants,limits,config}; '

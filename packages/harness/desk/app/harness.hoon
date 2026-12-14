@@ -27,7 +27,8 @@
     bindings=harness-effects, default-agent, dbug
 /+  onboarding=harness-onboarding, peer-access=harness-peer-access,
     admin=harness-admin, ownership=harness-ownership,
-    local-mcp-lib=harness-local-mcp, peer-rpc=harness-peer-rpc
+    local-mcp-lib=harness-local-mcp, peer-rpc=harness-peer-rpc,
+    destination=harness-destination
 /+  schedule-lib=harness-schedule, calendar=harness-cron
 /+  workspace-lib=harness-workspace, workspace-json=harness-workspace-json
 /+  notes-lib=harness-notes
@@ -92,6 +93,8 @@
       unseen=(map session-id:h input-id:h)
       trace-clocks=active:observe
       heartbeat-wake=(unit @da)
+      codex-catalog=(unit [expires=@da url=@t])
+      codex-refresh=(unit [dest=wire at=@da])
   ==
 --
 %-  agent:dbug
@@ -206,6 +209,7 @@
         =^  spans  trace-clocks
           ?:  =(before-sessions sessions)  [~ trace-clocks]
           (track:observe bowl trace-clocks before-sessions sessions cards trace-resolver:hc)
+        =^  cards  codex-refresh  (arm-codex-lookups:hc cards)
         [(dispatch:observe bowl (weld cards spans)) this]
   ::
   ++  on-init
@@ -248,6 +252,8 @@
     =.  barrier.knowledge  +(barrier.knowledge)
     =.  hand-index  (reindex:hd hands)
     =.  browser-images  ~
+    =.  codex-catalog  ~
+    =.  codex-refresh  ~
     =.  trace-clocks  ~
     =/  beat=@da  (add now.bowl ~h1)
     =.  heartbeat-wake  `beat
@@ -852,7 +858,7 @@
       ==
     ++  auth-response
       ?+  wire  request-response
-          [%hosted-auth @ @ ~]
+          [?(%hosted-auth %hosted-auth-catalog) @ @ ~]
         ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
         =/  out
           %:  receive:hosted-auth
@@ -860,6 +866,7 @@
             provider-keys
             i.t.wire
             (slav %ud i.t.t.wire)
+            =(%hosted-auth-catalog i.wire)
             client-response.sign
             now.bowl
           ==
@@ -891,6 +898,7 @@
         `this
       ==
     ++  request-response
+      ^-  (quip card _this)
       ?+  wire  deadline
           [%llm @ @ @ ~]
         =/  sid=session-id:h  i.t.wire
@@ -900,6 +908,52 @@
         =^  cards  state
           (handle-llm-response:hc sid req kind client-response.sign)
         [cards this]
+      ::
+          [%codex-release *]
+        =/  dest=path  (snip t.wire)
+        ?~  dest  (on-arvo:def wire sign)
+        =/  at  (slav %da (rear `path`wire))
+        ::  Before the deadline Iris can disarm the timer. From the deadline
+        ::  onward only Behn dispatches, even if a late reply arrives first.
+        ?.  ?=(?([%behn %wake *] [%iris %http-response *]) sign)  (on-arvo:def wire sign)
+        ?:  &(?=([%iris %http-response *] sign) |((gte now.bowl at) ?=(%progress -.client-response.sign)))
+          `this
+        =/  refresh  ?=([%model-context *] dest)
+        ?:  &(refresh !=(codex-refresh `[dest at]))  `this
+        =?  codex-refresh  refresh  ~
+        =/  [cleanup=card url=@t]
+          ?:  ?=([%behn %wake *] sign)
+            [`card`[%pass wire %arvo %i %cancel-request ~] device-models:auth]
+          [`card`[%pass wire %arvo %b %rest at] (catalog-for-release:auth client-response.sign)]
+        =.  codex-catalog  `[(add now.bowl ~h6) url]
+        ?:  ?&  ?=([%model-context %openai-device @ ~] dest)
+                !=((slav %uv i.t.t.dest) (identity:model-context provider-keys 'openai-device'))
+            ==
+          [~[cleanup] this]
+        ?:  ?&  ?=([%models @ ~] dest)
+                !(~(has by model-requests) (slav %ud i.t.dest))
+            ==
+          [~[cleanup] this]
+        [~[cleanup (codex-card:hc dest url)] this]
+      ::
+          [?(%models %model-context) %codex-catalog @ @ *]
+        ?.  ?=([%iris %http-response *] sign)  (on-arvo:def wire sign)
+        =/  dest=path  [i.wire t.t.t.t.wire]
+        =/  same  =((slav %uv i.t.t.wire) (identity:oauth provider-keys 'openai'))
+        ?:  &(!same !?=(%progress -.client-response.sign))
+          request-response(wire dest, sign [%iris %http-response %cancel ~])
+        ?:  ?&  ?=(%finished -.client-response.sign)
+                !=(200 status-code.response-header.client-response.sign)
+            ==
+          ::  A late rejection cannot displace a newly discovered version.
+          =?  codex-catalog
+            ?&  ?=(^ codex-catalog)
+                =(i.t.t.t.wire (scot %uv (sham url.u.codex-catalog)))
+                (version-rejected:auth client-response.sign)
+            ==
+            `[expires.u.codex-catalog device-models:auth]
+          [~[(model-list-card:hc dest 'openai-device' device-models:auth)] this]
+        request-response(wire dest)
       ::
           [%models @ ~]
         =/  req=@ud  (slav %ud i.t.wire)
@@ -3712,9 +3766,7 @@
   =/  allowed=(set @uv)
     ::  The owner's review can research the corpus without administrative
     ::  tools. Ordinary cross-conversation recall still needs owner provenance.
-    =/  webhook=?
-      %+  lien  log.session
-      |=(=event:h &(?=(%input-received -.event) ?=(%webhook -.source.input.event)))
+    =/  webhook=?  (sourced:hl log.session ~[%webhook])
     ?:  ?&  (lien tools |=(grant=tool-grant:h =(grant %corpus)))
             |((review-session sid) (session-admin sid))
             !(social-context:hl log.session)
@@ -3783,6 +3835,13 @@
       =.  browser-images  ~
       [~[(reply (envelope:hosted-auth 200 (pairs:enjs:format ~[['cleared' %b &]])))] state]
     ?:  =('provision' action.request)  provision
+    ?:  =('reset-models' action.request)
+      =/  dry  (reset-dry-run args.request)
+      ?~  dry
+        [~[(reply (error:hosted-auth 400 'Invalid model reset request.'))] state]
+      =/  done  (reset-models u.dry %hosted)
+      =.  state  new.done
+      [(snoc cards.done (reply (envelope:hosted-auth 200 (reset-json [reset refused]:done)))) state]
     ?:  =('settings' action.request)
       =/  attempted
         %-  mule
@@ -3885,7 +3944,7 @@
   =.  provider-keys  keys.renewal
   =/  cards  cards.renewal
   =?  cards  changed
-    (weld cards (request:model-context provider-keys (cat 3 provider '-device')))
+    (weld cards (context-request (cat 3 provider '-device')))
   =/  failed  failed.renewal
   ::  Renewal failures return through the same request identities as HTTP
   ::  responses. Ignore requests that have already finished or been replaced.
@@ -3894,6 +3953,7 @@
   ^-  (quip card _state)
   ?~  failed  [cards state]
   =/  =wire  wire.i.failed
+  =?  wire  ?=([%models %codex-catalog @ @ *] wire)  [%models t.t.t.t.wire]
   =/  message=@t  error.i.failed
   ?:  ?=([%models @ ~] wire)
     =/  request-id  (slav %ud i.t.wire)
@@ -4080,6 +4140,7 @@
           %'harness/corpus/status'  %'harness/corpus/conversations'  %'harness/corpus/schema'
       ==  (acp-corpus-search rpc)
     %'harness/defaults/configure'  (acp-defaults-configure rpc)
+    %'harness/models/reset'  (acp-models-reset rpc)
     %'harness/mcp/servers'  (acp-mcp-servers rpc)
     %'harness/search'  (acp-respond rpc ~ (config-json:search search-config))
     %'harness/search/configure'  (acp-search-configure rpc)
@@ -4370,6 +4431,23 @@
   =.  peer-budget-resets  (~(put by peer-budget-resets) u.ship (peer-total u.ship))
   (acp-respond rpc ~ peer-settings)
 ::
+::  A model URL the administrative tool may set, besides the one already
+::  saved in that place.
+::
+++  known-model-url
+  |=  url=@t
+  ^-  ?
+  !=('custom' (provider-for-url:hp url))
+::  A server or instance URL the administrative tool may set, besides the
+::  saved one: the curl tool's destination test, on fake ships too.
+::
+++  public-url
+  |=  url=@t
+  ^-  ?
+  ?=(~ (check:destination %curl | url))
+++  admin-model-url-refusal
+  'Through harness_admin a model URL must be a known provider\'s endpoint or the URL already saved'
+::
 ++  acp-peers-configure
   |=  rpc=acp-request
   ^-  (quip card _state)
@@ -4394,6 +4472,13 @@
       rpc
       '-32602'
     'Use unique valid ships, whole nonnegative token limits, known tools, and a valid serving model'
+  =/  base=(unit config:h)  +<.p.decoded
+  ?:  ?&  ?=(^ (decode:admin connection))
+          ?=(^ base)
+          !(known-model-url url.u.base)
+          !=(`url.u.base (bind peer-base |=(saved=config:h url.saved)))
+      ==
+    (acp-fail rpc '-32602' admin-model-url-refusal)
   =.  peers  -.p.decoded
   =.  peer-base  +<.p.decoded
   =.  peer-limits  +>.p.decoded
@@ -4408,6 +4493,17 @@
   =/  decoded  (mule |.((json-models:corpus-json u.raw)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid summary model settings')
+  =/  admitted
+    |=  [next=(unit config:h) saved=(unit config:h)]
+    ^-  ?
+    ?~  next  &
+    |((known-model-url url.u.next) =(`url.u.next (bind saved |=(=config:h url.config))))
+  ?:  ?&  ?=(^ (decode:admin connection))
+          ?!  ?&  (admitted compaction.p.decoded compaction.summary-models)
+                  (admitted lcm.p.decoded lcm.summary-models)
+              ==
+      ==
+    (acp-fail rpc '-32602' admin-model-url-refusal)
   =.  summary-models  p.decoded
   (acp-respond rpc refresh-model-contexts (models-json:corpus-json summary-models))
 ::
@@ -4511,10 +4607,45 @@
   =/  decoded  (mule |.((json-config:hj u.raw)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid configuration')
+  ?:  ?&  ?=(^ (decode:admin connection))
+          !(known-model-url url.p.decoded)
+          !=(url.p.decoded url.defaults)
+      ==
+    (acp-fail rpc '-32602' admin-model-url-refusal)
   ?.  (prompt-fits:policy prompts %'AGENTS.md' system.p.decoded)
     (acp-fail rpc '-32602' composed-too-long)
   =^  configured  state  (handle-action [%defaults p.decoded])
   (acp-respond rpc configured (config-json:hj editable-defaults))
+::
+++  acp-models-reset
+  |=  rpc=acp-request
+  ^-  (quip card _state)
+  =+  rpc
+  =/  dry  (reset-dry-run (fall params [%o ~]))
+  ?~  dry
+    (acp-fail rpc '-32602' 'Expected {} or {dryRun: boolean}, with no other field')
+  =/  done  (reset-models u.dry %acp)
+  =.  state  new.done
+  (acp-respond rpc cards.done (reset-json [reset refused]:done))
+::  Whether a reset request's .args ask for a dry run; ~ unless they are an
+::  object with no field but dryRun, and dryRun, when present, is a boolean.
+::
+++  reset-dry-run
+  |=  args=json
+  ^-  (unit ?)
+  ?.  ?=(%o -.args)  ~
+  ?^  (~(del by p.args) 'dryRun')  ~
+  =/  value  (~(get by p.args) 'dryRun')
+  ?~  value  `|
+  ?.  ?=(%b -.u.value)  ~
+  `p.u.value
+++  reset-json
+  |=  [reset=@ud refused=@ud]
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['conversationsReset' (numb:enjs:format reset)]
+      ['defaultRefused' (numb:enjs:format refused)]
+  ==
 ::
 ++  timezone-json
   ^-  json
@@ -4587,6 +4718,16 @@
       rpc
       '-32602'
     'Choose Brave or SearXNG with an HTTP(S) instance URL, without query, fragment or credentials.'
+  =/  instance  instance-url.p.decoded
+  ?:  ?&  ?=(^ (decode:admin connection))
+          !=('' instance)
+          !=(instance instance-url.search-config)
+          !(public-url instance)
+      ==
+    %^  acp-fail
+      rpc
+      '-32602'
+    'Through harness_admin an instance URL must be https:// with a DNS-named host, or the URL already saved'
   =.  search-config  p.decoded
   (acp-respond rpc ~ (config-json:search search-config))
 ::
@@ -4600,6 +4741,18 @@
   =/  decoded  (mule |.((json-mcp-servers:hj u.raw)))
   ?:  ?=(%| -.decoded)
     (acp-fail rpc '-32602' 'Invalid MCP configuration')
+  ?:  ?&  ?=(^ (decode:admin connection))
+          %+  lien  p.decoded
+          |=  [id=mcp-server-id:h server=mcp-server:h]
+          ?!  ?|  =((url:local-mcp-lib our.bowl) url.server)
+                  =(`url.server (bind (~(get by mcp-servers) id) |=(=mcp-server:h url.mcp-server)))
+                  (public-url url.server)
+              ==
+      ==
+    %^  acp-fail
+      rpc
+      '-32602'
+    'Through harness_admin a server URL must be https:// with a DNS-named host, this ship\'s MCP proxy, or the URL already saved for that server'
   =^  configured  state  (handle-action [%mcp-config p.decoded])
   =/  result=json  [%a (turn ~(tap by mcp-servers) mcp-server-json:hj)]
   (acp-respond rpc configured result)
@@ -4751,6 +4904,12 @@
     [%.y `p.selected]
   ?:  ?=(%| -.choice)  (acp-fail rpc '-32602' p.choice)
   =.  model.config  p.choice
+  ?:  ?&  ?=(^ (decode:admin connection))
+          ?=(^ model.config)
+          !(known-model-url url.u.model.config)
+          !=(url.u.model.config url.in-use)
+      ==
+    (acp-fail rpc '-32602' admin-model-url-refusal)
   =?  provider-keys  &(!=('' key) ?=(^ model.config))
     (put-key:auth provider-keys (credential-for-url:auth url.u.model.config) key)
   =/  current-view=view:h  (replay log:(need-session u.sid))
@@ -4841,20 +5000,22 @@
   =/  url  (acp-param-string:wire-codec params 'url')
   ?.  &(?=(^ provider) ?=(^ url))
     (acp-fail rpc '-32602' 'Expected provider and url')
-  ?:  ?|  =('hosted-basic' u.provider)
-          &(=('basic' u.provider) !=((endpoint:model-context 'basic') `u.url))
-      ==
-    (acp-fail rpc '-32602' 'Invalid Tlon Default catalog route')
+  =/  credential=@t
+    ?:  &(=('xai' u.provider) (xai-route:auth u.url))  'xai-device'
+    ?.  =('openai' u.provider)  u.provider
+    ?:  (device-route:auth u.url)  'openai-device'
+    'openai'
+  ::  A device picker selects the catalog. The agent supplies its version.
+  =/  endpoint  (endpoint:model-context credential)
+  ?:  |(=('hosted-basic' u.provider) ?=(~ endpoint))
+    (acp-fail rpc '-32602' 'Invalid catalog route')
+  ?.  |(=(u.endpoint u.url) &(=('openai-device' credential) (device-catalog:auth u.url)))
+    (acp-fail rpc '-32602' 'Invalid catalog route')
   =/  request=@ud  next-model-request
   =.  next-model-request  +(next-model-request)
   =.  model-requests
     (~(put by model-requests) request [connection request-id])
-  =/  credential=@t
-    ?:  (xai-route:auth u.url)  'xai-device'
-    ?.  =('openai' u.provider)  u.provider
-    ?:  (device-route:auth u.url)  'openai-device'
-    'openai'
-  [~[(model-list-card /models/(scot %ud request) credential u.url)] state]
+  [(model-list-cards /models/(scot %ud request) credential u.endpoint) state]
 ::
 ++  acp-session-rename
   |=  rpc=acp-request
@@ -5058,6 +5219,30 @@
   =?  messages.counts.proactivity  (owner-private sid input.event)
     +(messages.counts.proactivity)
   =/  parsed-command  (parse:command body.item.input.event)
+  ::  /model default all previews a reset and changes nothing; with confirm
+  ::  the reset may change this very conversation, so its answer is recorded
+  ::  on the session as the reset left it. Its authority is its own: the
+  ::  per-conversation rule below lets the owner configure a channel.
+  =/  previewing  ?~(parsed-command ~ (resetting:command u.parsed-command))
+  ?^  previewing
+    =^  recorded  session  (record-all sid session ~[event])
+    =.  sessions  (~(put by sessions) sid session)
+    ?.  (resets-models sid input.event)
+      =^  refused  session
+        %^  record-all  sid  session
+        ~[[%command-completed id.input.event 'model' refused-reset:command]]
+      =^  driven  state  (drive-put sid session)
+      [:(weld recorded refused driven) state]
+    =/  done  (reset-models u.previewing %command)
+    =.  state  new.done
+    =/  answer
+      ?:  u.previewing  (preview-reset:command reset.done refused.done defaults)
+      (reset:command reset.done refused.done defaults)
+    =^  completed  session
+      %^  record-all  sid  (need-session sid)
+      ~[[%command-completed id.input.event 'model' answer]]
+    =^  driven  state  (drive-put sid session)
+    [:(weld recorded cards.done completed driven) state]
   ?:  ?&  ?=(^ parsed-command)
           (changing:command u.parsed-command)
           !(speaker-configures sid source.input.event =('work' name.u.parsed-command))
@@ -5206,6 +5391,30 @@
   =^  recorded  session  (record-all sid session events)
   =^  driven  state  (drive-put sid session)
   [(weld recorded driven) state]
+::  Whether .input, recorded in .sid, may put every conversation on the
+::  default model: the owner's, from their live DM with the bot or locally
+::  in an unbound conversation whose every input is theirs. Never from a
+::  channel, another hand, a webhook's session, a schedule's run or delegated
+::  work.
+::
+++  resets-models
+  |=  [sid=session-id:h input=admitted-input:h]
+  ^-  ?
+  =/  session  (~(get by sessions) sid)
+  ?~  session  |
+  ?:  ?|  (~(has by rehearsals) sid)
+          ?=(^ (delegation:hl log.u.session))
+          ?=(^ (for-session:schedule-lib schedules sid))
+      ==
+    |
+  =/  direct=?
+    &(!(session-bound:hd [hands hand-index] sid) (owner-history log.u.session))
+  =/  source  source.input
+  ?+  -.source  |
+    %hand  &(=('tlon' hand.source) (live-hand-input sid source) (session-admin sid))
+    %acp  &(!(reserved:admin client.source) =(`our.bowl actor.input) direct)
+    %poke  &(=(our.bowl ship.source) =(`our.bowl actor.input) direct)
+  ==
 ::  /models <provider>, or with .check /model <id>, from a hand. The input
 ::  settles with nothing recorded or published, and the conversation is not
 ::  held for the fetch: the reply, or the name's verdict, joins the hand's
@@ -5225,7 +5434,7 @@
         (scot %ud page.request)  length
     ==
   =^  cards  state  (settle-silent sid)
-  [[(model-list-card wire credential.request url) cards] state]
+  [(weld (model-list-cards wire credential.request url) cards) state]
 ::
 ++  models-response
   |=  [=wire response=client-response:iris]
@@ -7034,7 +7243,7 @@
   ^-  (list card)
   %-  zing
   %+  turn  ~(tap in (silt (credentials:model-context config)))
-  |=(credential=@t (request:model-context provider-keys credential))
+  |=(credential=@t (context-request credential))
 ::
 ++  refresh-model-contexts
   ^-  (list card)
@@ -7053,7 +7262,7 @@
   =/  credentials  (silt slots)
   %-  zing
   %+  turn  ~(tap in credentials)
-  |=(credential=@t (request:model-context provider-keys credential))
+  |=(credential=@t (context-request credential))
 ::
 ++  handle-model-context
   |=  [credential=@t identity=@uvH response=client-response:iris]
@@ -7091,6 +7300,116 @@
         (record-all sid session ~[[%config-replaced own(model `after)]])
       =.  sessions  (~(put by sessions) sid session)
       $(remaining t.remaining, cards (weld cards recorded))
+::  Put every conversation that may follow the default model back on it, as
+::  /model default in each would, keeping its stored instructions and tools.
+::  Nothing is driven: a turn under way keeps the settings it started with.
+::  Gives how many conversations changed and how many kept their model
+::  because /model default there would be refused (+refuses-default:command);
+::  a .dry run changes nothing and gives the same counts.
+::  An applied reset, even of nothing, is told in telemetry with its .source.
+::
+++  reset-models
+  |=  [dry=? source=?(%command %acp %hosted)]
+  ^-  [reset=@ud refused=@ud cards=(list card) new=_state]
+  =|  [reset=@ud refused=@ud batches=(list (list card))]
+  =/  remaining  ~(tap by sessions)
+  |-  ^-  [reset=@ud refused=@ud cards=(list card) new=_state]
+      ?~  remaining
+        =?  batches  !dry  [~[(reset:observe bowl source reset refused)] batches]
+        [reset refused (zing (flop batches)) state]
+      =/  [sid=session-id:h session=session:h]  i.remaining
+      =/  own  config:(play:hl log.session)
+      ?-  (model-reset sid session own)
+        ?(%follows %keeps)  $(remaining t.remaining)
+        %refused  $(remaining t.remaining, refused +(refused))
+          %reset
+        ?:  dry  $(remaining t.remaining, reset +(reset))
+        =^  recorded  session
+          (record-all sid session ~[[%config-replaced own(model ~)]])
+        =.  sessions  (~(put by sessions) sid session)
+        $(remaining t.remaining, reset +(reset), batches [recorded batches])
+      ==
+::  What a reset does to .sid with own settings .own: nothing when it follows
+::  the default already, or it keeps its model (+keeps-model), or keeps it
+::  where /model default would be refused (+refuses-default:command, with
+::  its source read through +source-zdr as the command's is); otherwise it
+::  resets the model alone, and its own zero data retention setting stays.
+::
+++  model-reset
+  |=  [sid=session-id:h =session:h own=session-config:h]
+  ^-  ?(%follows %keeps %refused %reset)
+  ?~  model.own  %follows
+  ?:  (keeps-model sid session own)  %keeps
+  ?:  (refuses-default:command own defaults (source-zdr sid log.session))  %refused
+  %reset
+::  Whether .sid keeps its own model through a reset: its saved model route
+::  is a connected runner's (connected://...), whether or not that runner is
+::  still registered, or its model is set for a peer it serves, by the parent
+::  that delegated it or by another hand, or it is the running review's. A
+::  fork copies its source's history, so a fork of a peer's or a delegated
+::  session keeps its model too.
+::
+++  keeps-model
+  |=  [sid=session-id:h =session:h own=session-config:h]
+  ^-  ?
+  ?|  (review-session sid)
+      ?=(^ (route:runner-lib url:(fill:hl own defaults)))
+      ?=(^ (delegation:hl log.session))
+      (sourced:hl log.session ~[%peer])
+      %+  lien  (session-bindings:hd [hands hand-index] sid)
+      |=([@t =binding:hh] !=('tlon' hand.binding))
+  ==
+::
+++  context-request
+  |=  credential=@t
+  ^-  (list card)
+  =/  url  (endpoint:model-context credential)
+  ?~  url  ~
+  ?:  =('' (key:auth provider-keys credential))  ~
+  =/  =wire  /model-context/[credential]/(scot %uv (identity:model-context provider-keys credential))
+  (model-list-cards wire credential u.url)
+::
+++  model-list-cards
+  |=  [=wire credential=@t url=@t]
+  ^-  (list card)
+  ?.  &(=('openai-device' credential) (device-catalog:auth url))
+    ~[(model-list-card wire credential url)]
+  ?:  &(?=(^ codex-catalog) (lth now.bowl expires.u.codex-catalog))
+    ~[(codex-card wire url.u.codex-catalog)]
+  ~[[%pass [%codex-release wire] %arvo %i %request [%'GET' codex-release-url:auth ~ ~] [0 0]]]
+::
+::  Several sessions in one ACP batch can request the same context. Arm
+::  one timer per lookup at dispatch, when all the event's cards are known.
+::  Picker and chat requests have their own destinations and need replies.
+++  arm-codex-lookups
+  |=  cards=(list card)
+  ^-  [(list card) _codex-refresh]
+  =|  out=(list card)
+  |-
+  ?~  cards  [(flop out) codex-refresh]
+  =/  c  i.cards
+  ?.  ?=([%pass [%codex-release *] %arvo %i %request *] c)
+    $(cards t.cards, out [c out])
+  =/  dest=wire  t.p.c
+  =/  at  (add now.bowl ~s3)
+  ?:  ?&  ?=(^ codex-refresh)
+          =(dest dest.u.codex-refresh)
+          (lth now.bowl at.u.codex-refresh)
+      ==
+    $(cards t.cards)
+  =?  codex-refresh  ?=([%model-context *] dest)  `[dest at]
+  =.  p.c  [%codex-release (snoc dest (scot %da at))]
+  =/  timer=card  [%pass p.c %arvo %b %wait at]
+  $(cards t.cards, out [timer c out])
+::
+++  codex-card
+  |=  [=wire url=@t]
+  ^-  card
+  ?>  ?=(^ wire)
+  =?  wire  !=(device-models:auth url)
+    =/  login  (scot %uv (identity:oauth provider-keys 'openai'))
+    [i.wire %codex-catalog login (scot %uv (sham url)) t.wire]
+  (model-list-card wire 'openai-device' url)
 ::
 ++  model-list-card
   |=  [=wire credential=@t url=@t]
@@ -7106,8 +7425,9 @@
   =/  account  (provider-key 'openai-account')
   =?  headers  &(!=('' account) =('openai-device' credential) (device-route:auth url))
     [['chatgpt-account-id' account] headers]
+  ::  [redirects retries]: no redirects, the default retries.
   :*  %pass  wire
-      %arvo  %i  %request  [%'GET' url headers ~]  *outbound-config:iris
+      %arvo  %i  %request  [%'GET' url headers ~]  [0 3]
   ==
 ::
 ::  .last is +last-step:hl for the request.

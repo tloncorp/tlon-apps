@@ -103,19 +103,21 @@ export function persistenceItems(lens: ContextLens): RunItem[] {
 export function toolRunFact(run: ContextLensToolRun): {
   title: string;
   status: string;
-  detail: string;
+  detail?: string;
   tone: LensTone;
 } {
+  // A call that opens to its arguments doesn't preview them too.
+  const summary = run.argumentDetail ? undefined : run.argumentSummary;
   return {
     title: `${run.callIndex}. ${formatToolName(run.name)}`,
     status: run.status,
     detail: run.error
       ? run.error
-      : run.argumentSummary
-        ? `${run.argumentSummary}${run.durationMs ? ` · ${formatDuration(run.durationMs)}` : ''}`
+      : summary
+        ? `${summary}${run.durationMs ? ` · ${formatDuration(run.durationMs)}` : ''}`
         : run.durationMs
           ? `${formatDuration(run.durationMs)}${run.phase ? ` · ${run.phase}` : ''}`
-          : (run.phase ?? 'running'),
+          : (run.phase ?? (run.status === 'running' ? 'running' : undefined)),
     tone:
       run.status === 'error'
         ? 'negative'

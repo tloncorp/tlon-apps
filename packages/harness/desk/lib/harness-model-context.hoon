@@ -48,30 +48,6 @@
   ?~  saved  config
   ?.  =(identity.u.saved (identity keys credential))  config
   (apply config credential windows.u.saved)
-++  request
-  |=  [keys=(map @t @t) credential=@t]
-  ^-  (list card:agent:gall)
-  =/  url  (endpoint credential)
-  ?~  url  ~
-  =/  token  (key:auth keys credential)
-  ?:  =('' token)  ~
-  =/  headers=header-list:http  ~[['accept' 'application/json']]
-  =?  headers  |(=('anthropic' credential) =('anthropic-device' credential))
-    [['anthropic-version' '2023-06-01'] headers]
-  =?  headers  =('anthropic-device' credential)
-    [['anthropic-beta' 'oauth-2025-04-20'] headers]
-  =.  headers  (headers:auth keys u.url headers)
-  =.  headers
-    :*  ?:(=('anthropic' credential) ['x-api-key' token] ['authorization' (cat 3 'Bearer ' token)])
-        headers
-    ==
-  :_  ~
-  :*  %pass
-      /model-context/[credential]/(scot %uv (identity keys credential))
-      %arvo  %i  %request
-      [%'GET' u.url headers ~]
-      *outbound-config:iris
-  ==
 ++  parse
   |=  response=client-response:iris
   ^-  (unit (map @t @ud))

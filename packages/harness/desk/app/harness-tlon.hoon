@@ -1473,42 +1473,40 @@
     (tool-workspace request id)
   (tool-conversation request id)
 ::
-++  browser-owner-lane
-  |=  sid=@t
-  ^-  (unit lane:t)
-  ?.  &(enabled.policy (route-ready-for sid ~))  ~
-  =/  lane  (~(get by lanes) sid)
-  ?.  &(?=(^ lane) ?=(%dm -.to.u.lane))  ~
-  ::  A DM's speaker is its partner.
-  ?.  =(owner.policy `who.to.u.lane)  ~
-  lane
-::
+::  The head matches all three fields against the admitted input or saved
+::  schedule. A channel binding alone says nothing about who spoke.
 ++  browser-owner
   |=  sid=@t
   ^-  (unit [binding=@t address=@t actor=@t])
-  =/  lane  (browser-owner-lane sid)
+  ?~  owner.policy  ~
+  ?.  (route-ready-for sid ~)  ~
+  =/  lane  (~(get by lanes) sid)
   ?~  lane  ~
-  ?>  ?=(%dm -.to.u.lane)
+  =/  to  to.u.lane
+  ?:  &(?=(%dm -.to) !=(who.to u.owner.policy))  ~
+  ?.  (lane-open to)  ~
   =/  route  (~(got by routes) sid)
-  `[binding.route (address:p to.u.lane) (scot %p who.to.u.lane)]
+  `[binding.route (address:p to) (scot %p u.owner.policy)]
 ::
-++  browser-lane
+++  browser-recipient
   |=  [request=tool-request:ad server=@t]
-  ^-  (unit lane:t)
-  =/  lane  (browser-owner-lane sid.request)
-  ?~  lane  ~
+  ^-  (unit destination:t)
   =/  authority  (tool-authority request)
   ?.  ?&  ?=(^ authority)  =(call.request call.u.authority)
           (mcp-granted:ht server tools.u.authority)
       ==
     ~
-  lane
+  ::  Only the card moves to the owner's DM. The receipt still belongs
+  ::  to the requesting turn, including in a channel thread.
+  ?~  owner.policy  ~
+  =/  lane  (~(get by lanes) sid.request)
+  ?~  lane  ~
+  ?:  ?=(%channel -.to.u.lane)  `[%dm u.owner.policy ~]
+  `to.u.lane
 ::
 ++  start-browser-entry
   |=  [request=tool-request:ad id=@uv tools=(list tool-grant:h)]
   ^+  cor
-  ?.  ?=(^ (browser-owner-lane sid.request))
-    (finish-tool id 'rejected: browser handoffs are available only in the owner DM')
   ?:  (gte ~(wyt by browser-entries) 8)
     (finish-tool id 'error: too many pending browser handoffs')
   ?:  %+  lien  ~(tap in ~(key by browser-entries))
@@ -1647,8 +1645,8 @@
       `q.data.u.full-file.response
     (finish-browser-revocation id status body)
   =/  receipt  (~(got by tool-receipts) id)
-  =/  lane  (browser-lane request.receipt (receipt-server receipt))
-  ?~  lane  (revoke-browser-entry id phase.u.entry)
+  =/  recipient  (browser-recipient request.receipt (receipt-server receipt))
+  ?~  recipient  (revoke-browser-entry id phase.u.entry)
   =/  body=(unit @t)
     ?.  ?=(%finished -.response)  ~
     ?.  &(=(200 status-code.response-header.response) ?=(^ full-file.response))  ~
@@ -1663,7 +1661,7 @@
     =/  outcome  (wallet-outcome:browser ?=(~ session) status.u.wallet expires.u.wallet now.bowl)
     ?^  outcome  (finish-wallet id id.u.wallet u.outcome)
     ?.  owner.u.wallet  (close-browser-entry id uncertain)
-    %:  post-browser-entry  id  to.u.lane  [%payment id.u.wallet]
+    %:  post-browser-entry  id  u.recipient  [%payment id.u.wallet]
       ?~(session 'Your bot needs you to connect Stripe Link.' 'Your bot has a payment request for you to review.')
       (wallet-card:browser id.u.wallet)
     ==
@@ -1691,7 +1689,7 @@
     retry
   ?:  =('browser_share' name.call.request.receipt)
     ?>  ?=(%prepare -.phase.u.entry)
-    (share-browser id to.u.lane args.call.request.receipt local.phase.u.entry body)
+    (share-browser id u.recipient args.call.request.receipt local.phase.u.entry body)
   =/  input  (arguments:browser name.call.request.receipt args.call.request.receipt)
   ?:  ?=(%authorize -.phase.u.entry)
     ?~  body  (close-browser-entry id 'error: saved-login approval request was not confirmed')
@@ -1703,7 +1701,7 @@
   ?~  body  (close-browser-entry id 'error: secure form preparation was not confirmed')
   =/  prepared  (mole |.((prepare-reply:browser session.input local.phase.u.entry selected.input u.body)))
   ?~  prepared  (close-browser-entry id (prepare-error:browser u.body))
-  %:  post-browser-entry  id  to.u.lane  [%form result-url.u.prepared]
+  %:  post-browser-entry  id  u.recipient  [%form result-url.u.prepared]
     ?:  ?=(%saved -.selected.input)
       'Your bot needs approval to use a saved login. Review it in Messenger.'
     'Your bot needs secure input. Open the secure form in Messenger.'
@@ -1784,7 +1782,7 @@
     =.  cor  (emit [%pass (browser-wire id next.entry) %arvo %i %cancel-request ~])
     (finish-browser-revocation id ~ ~)
   =/  receipt  (~(got by tool-receipts) id)
-  =/  authorized  ?=(^ (browser-lane request.receipt (receipt-server receipt)))
+  =/  authorized  ?=(^ (browser-recipient request.receipt (receipt-server receipt)))
   ?:  &(!due authorized)  cor
   =?  cor  ?=(?(%authorize %prepare %payment %check) -.phase.entry)
     (emit [%pass (browser-wire id next.entry) %arvo %i %cancel-request ~])
@@ -3288,7 +3286,9 @@
     %+  roll  ~(tap by browser-entries)
     |=  [[id=@uv entry=browser-entry:t] engine=_cor]
     =/  receipt  (~(got by tool-receipts.engine) id)
-    ?.  (~(has in affected) sid.request.receipt)  engine
+    ::  A channel can keep its route across an owner change. Its private
+    ::  approval still belongs to the previous owner, even with the head down.
+    ?.  |(!=(owner.before owner.policy) (~(has in affected) sid.request.receipt))  engine
     (revoke-browser-entry:engine id phase.entry)
   =.  cor  poll-browser-entries
   =?  sibling-owner-after  sibling-change  now.bowl
