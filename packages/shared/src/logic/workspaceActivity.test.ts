@@ -3,9 +3,10 @@ import { describe, expect, test } from 'vitest';
 
 import {
   WORKSPACE_ACTIVITY_QUIET_MS,
+  describeWorkspaceActivityLine,
+  getLatestWorkspaceActivityLine,
   getWorkspaceActivityLines,
   groupWorkspaceActivity,
-  isLineWorthy,
   isWorkspaceActivityRowUnread,
   placeWorkspaceActivityLines,
   postMentions,
@@ -153,24 +154,6 @@ describe('groupWorkspaceActivity', () => {
   });
 });
 
-describe('isLineWorthy', () => {
-  test('chat needs 8 messages from 2 people', () => {
-    const [seven] = groupWorkspaceActivity(burst(7, {}));
-    const [eight] = groupWorkspaceActivity(burst(8, {}));
-    const [solo] = groupWorkspaceActivity(burst(12, { authors: ['~ten'] }));
-    expect(isLineWorthy(seven)).toBe(false);
-    expect(isLineWorthy(eight)).toBe(true);
-    expect(isLineWorthy(solo)).toBe(false);
-  });
-
-  test('a gallery needs 3 posts close together', () => {
-    const [two] = groupWorkspaceActivity(burst(2, { type: 'block' }));
-    const [three] = groupWorkspaceActivity(burst(3, { type: 'block' }));
-    expect(isLineWorthy(two)).toBe(false);
-    expect(isLineWorthy(three)).toBe(true);
-  });
-});
-
 describe('getWorkspaceActivityLines', () => {
   const rows = groupWorkspaceActivity([
     ...burst(8, { channelId: 'chat/~zod/eng' }),
@@ -185,6 +168,44 @@ describe('getWorkspaceActivityLines', () => {
     expect(lines(closesAt).map((row) => row.channelId)).toEqual([
       'chat/~zod/eng',
     ]);
+  });
+
+  test.each([
+    ['one message', { type: 'chat' as const }, '1 new message'],
+    [
+      'one reply',
+      { type: 'reply' as const, parentId: 'parent' },
+      '1 new reply in a thread',
+    ],
+    ['one gallery post', { type: 'block' as const }, 'New post'],
+    [
+      'one mention of the viewer',
+      { content: '[{"ship":"~zod"}]' },
+      'New mention',
+    ],
+  ])('%s is enough for a line', (_, fields, text) => {
+    const lines = getWorkspaceActivityLines(
+      groupWorkspaceActivity([post({ sentAt: 0, ...fields })], {
+        currentUserId: ME,
+      }),
+      { now: QUIET, mainChatId: 'chat/~zod/main' }
+    );
+    expect(lines.map(describeWorkspaceActivityLine)).toEqual([text]);
+  });
+});
+
+describe('getLatestWorkspaceActivityLine', () => {
+  const mainChatId = 'chat/~zod/main';
+  const rows = groupWorkspaceActivity([post({ sentAt: 0 })]);
+
+  test('is the line when the main chat has nothing newer', () => {
+    const latest = (now: number, lastPostSentAt: number | null) =>
+      getLatestWorkspaceActivityLine(rows, { now, mainChatId, lastPostSentAt });
+    // Sent after the burst, but before its line appeared.
+    expect(latest(QUIET, MIN)).toEqual(rows[0]);
+    expect(latest(QUIET, null)).toEqual(rows[0]);
+    expect(latest(QUIET - 1, null)).toBeNull();
+    expect(latest(2 * QUIET, QUIET + 1)).toBeNull();
   });
 });
 
@@ -224,6 +245,52 @@ describe('placeWorkspaceActivityLines', () => {
     });
     expect(placed.beforePost.get('first')).toEqual([line]);
     expect(placed.trailing).toEqual([]);
+  });
+
+  test("a channel's repeats add up until someone posts in the main chat", () => {
+    const rows = groupWorkspaceActivity([
+      post({ sentAt: 0, authorId: '~ten' }),
+      post({ sentAt: 1 * 60 * MIN, channelId: 'chat/~zod/eng' }),
+      post({ sentAt: 2 * 60 * MIN, authorId: '~bus' }),
+      post({ sentAt: 4 * 60 * MIN }),
+    ]);
+    const placed = placeWorkspaceActivityLines(
+      getWorkspaceActivityLines(rows, {
+        now: 5 * 60 * MIN,
+        mainChatId: 'chat/~zod/main',
+      }),
+      [{ id: 'main', sentAt: 3 * 60 * MIN }],
+      { hasOlderPosts: false }
+    );
+    const [eng, design] = placed.beforePost.get('main')!;
+    expect(eng.channelId).toBe('chat/~zod/eng');
+    expect(design.posts).toHaveLength(2);
+    expect(design.authorIds).toEqual(['~bus', '~ten']);
+    expect([design.firstAt, design.lastAt]).toEqual([0, 2 * 60 * MIN]);
+    expect(placed.trailing.map((row) => row.posts.length)).toEqual([1]);
+  });
+
+  test('replies in several threads share a line, mentions do not', () => {
+    const reply = (parentId: string, sentAt: number, content?: string) =>
+      post({ type: 'reply', parentId, sentAt, content });
+    const rows = groupWorkspaceActivity(
+      [
+        reply('a', 0),
+        reply('b', MIN),
+        reply('b', 2 * MIN),
+        reply('b', 3 * MIN, '[{"ship":"~zod"}]'),
+      ],
+      { currentUserId: ME }
+    );
+    const { trailing } = placeWorkspaceActivityLines(
+      getWorkspaceActivityLines(rows, { now: 60 * MIN, mainChatId: 'main' }),
+      []
+    );
+    expect(trailing.map(describeWorkspaceActivityLine)).toEqual([
+      '3 new replies in 2 threads',
+      'New mention',
+    ]);
+    expect(trailing[0].parentId).toBeNull();
   });
 
   test('every line trails an empty chat', () => {

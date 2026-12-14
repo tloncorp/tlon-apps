@@ -115,6 +115,7 @@
       ['skills' %b &]
       ['timezone' %b &]
       ['tokenUsage' %b &]
+      ['modelReset' %b &]
   ==
 ++  prune
   |=  [db=state now=@da]
