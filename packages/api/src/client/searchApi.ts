@@ -84,7 +84,8 @@ export async function searchIndex(
     scope?: string;
     author?: string;
     since?: number;
-  } = {}
+  } = {},
+  count = 50
 ) {
   const params = {
     query: encodeString(query),
@@ -93,7 +94,7 @@ export async function searchIndex(
     who: filters.author ?? 'all',
     since: filters.since ? render('da', da.fromUnix(filters.since)) : 'all',
     skip: render('ud', BigInt(skip)),
-    count: '50',
+    count: render('ud', BigInt(count)),
   };
   const page = await scryRequest(search.matches)<Page>(params);
   const next = page.skip + page.hits.length;
