@@ -1,5 +1,6 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { hashKey, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
+  getInitialPosts,
   getSearchIndexStatus,
   searchIndex,
   type IndexedHit,
@@ -12,6 +13,12 @@ import { createDevLogger } from '../debug';
 import { deskVersionSupportsSearch } from '../logic/searchSupport';
 import { useDebouncedValue } from '../logic/utilHooks';
 import {
+  canCorrectWord,
+  messageHit,
+  recentMessages,
+  searchPreview,
+} from './recentSearch';
+import {
   combineSearchHits,
   matchesScope,
   resolveSearchMentions,
@@ -22,6 +29,7 @@ import { useKeyFromQueryDeps } from './useKeyFromQueryDeps';
 
 const logger = createDevLogger('universal search', false);
 const pageSize = 50;
+const firstPageSize = 5;
 const burstDelay = 40;
 const correctionDelay = 25;
 const shipDelay = 170;
@@ -64,6 +72,40 @@ export function useUniversalSearch(
         .map((p) => p.id) ?? [])
     : null;
   const active = !!query && !!directory.data && !directory.isFetching;
+  // Start once when search opens. The ordinary chat-list snapshot includes
+  // replies that the channel heads omit. Don't add work to login or request
+  // a new snapshot per keystroke. It's optional, so a miss mustn't block
+  // local search or the ship's full index.
+  const preview = useQuery({
+    queryKey: ['searchPreview', user],
+    enabled: support && !!ids.length,
+    queryFn: async () =>
+      searchPreview(await getInitialPosts({ channelCount: 4, postCount: 3 })),
+    retry: false,
+    gcTime: 0,
+  });
+  const recent = useQuery({
+    queryKey: [
+      'recentSearchMessages',
+      useKeyFromQueryDeps(db.getRecentSearchMessages),
+      user,
+      ids,
+      preview.dataUpdatedAt,
+    ],
+    enabled: !!ids.length,
+    queryFn: () =>
+      db.getRecentSearchMessages({ ids, preview: preview.data ?? [] }),
+    // A snapshot is an addition to the same user's saved rows. Scope and
+    // visibility are checked again against the current directory on merge.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === user ? previous : undefined,
+    retry: false,
+    gcTime: 0,
+  });
+  const findRecent = useMemo(
+    () => recentMessages(recent.data ?? []),
+    [recent.data]
+  );
   const files = useQuery({
     queryKey: [
       'searchFiles',
@@ -88,28 +130,33 @@ export function useUniversalSearch(
     words: lookup ? lookup.split(' ') : [],
     since: filters.since,
     authors,
-    limit: limit + 1,
   };
+  const scope = hashKey([user, params]);
   const messages = useQuery({
     queryKey: [
       'searchMessages',
       useKeyFromQueryDeps(db.getSearchMessages),
-      user,
-      params,
+      scope,
+      limit,
     ],
-    queryFn: () => db.getSearchMessages(params),
+    queryFn: () => db.getSearchMessages({ ...params, limit: limit + 1 }),
+    placeholderData: (rows, previous) =>
+      previous?.queryKey[2] === scope ? rows : undefined,
     enabled: active && !waitingForLocal && !!ids.length,
     gcTime: 0,
   });
-  const noteParams = { ids: noteIds, words, limit: limit + 1 };
+  const noteParams = { ids: noteIds, words };
+  const noteScope = hashKey([user, noteParams]);
   const notes = useQuery({
     queryKey: [
       'searchNotesLocal',
       useKeyFromQueryDeps(db.getSearchNotes),
-      user,
-      noteParams,
+      noteScope,
+      limit,
     ],
-    queryFn: () => db.getSearchNotes(noteParams),
+    queryFn: () => db.getSearchNotes({ ...noteParams, limit: limit + 1 }),
+    placeholderData: (rows, previous) =>
+      previous?.queryKey[2] === noteScope ? rows : undefined,
     enabled: active && !waitingForLocal && !!noteIds.length,
     gcTime: 0,
   });
@@ -124,8 +171,7 @@ export function useUniversalSearch(
           : undefined;
   // Give the ship a head start on SQLite for terms eligible for
   // single-edit correction (+nearby in desk/lib/search.hoon).
-  const canCorrect =
-    !phrase && words.some((word) => /^[a-z]{5,11}$/.test(word));
+  const canCorrect = !phrase && words.some(canCorrectWord);
   const pendingCorrections = useRef(new Set<ReturnType<typeof searchIndex>>());
   // A fast miss for a prefix like "serac" can finish between keystrokes.
   // Wait for a pause before showing an empty state, but never hold matches.
@@ -165,8 +211,10 @@ export function useUniversalSearch(
     enabled: needShip && shipReady,
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }) => {
+      const count =
+        pageParam === 0 ? firstPageSize : pageSize - (pageParam % pageSize);
       if (!canCorrect || pageParam !== 0)
-        return searchIndex(lookup, pageParam, request);
+        return searchIndex(lookup, pageParam, request, count);
 
       // Dispatch directly after the typing burst, without waiting for the
       // SQLite render. A superseded query must not start a new request.
@@ -182,7 +230,7 @@ export function useUniversalSearch(
         ]).catch(() => undefined);
         if (signal.aborted) throw signal.reason;
       }
-      const lookupPage = searchIndex(lookup, pageParam, request);
+      const lookupPage = searchIndex(lookup, pageParam, request, count);
       pending.add(lookupPage);
       return lookupPage.finally(() => pending.delete(lookupPage));
     },
@@ -198,24 +246,18 @@ export function useUniversalSearch(
     remote.error ||
     status.error;
   useEffect(() => {
-    if (error)
+    if (error || recent.error || preview.error)
       logger.trackError(
         'Search request failed',
         new Error('Search unavailable')
       );
-  }, [error]);
+  }, [error, recent.error, preview.error]);
   const hits = useMemo(() => {
     if (!active || !directory.data) return [];
-    const local: IndexedHit[] = (messages.data ?? []).map((p) => ({
-      ...p,
-      kind: 'message',
-      context: '',
-      score: 0,
-      snippet: p.snippet ?? '',
-      title: p.title ?? '',
-      parentId: p.parentId ?? undefined,
-      parentAuthor: p.parentAuthor ?? undefined,
-    }));
+    const local: IndexedHit[] = [
+      ...(messages.data ?? []).map(messageHit),
+      ...findRecent(lookup, phrase),
+    ];
     for (const note of notes.data ?? [])
       local.push({
         ...note,
@@ -238,6 +280,9 @@ export function useUniversalSearch(
   }, [
     active,
     directory.data,
+    findRecent,
+    lookup,
+    phrase,
     messages.data,
     notes.data,
     files.data,
@@ -247,8 +292,35 @@ export function useUniversalSearch(
     input,
     filters,
   ]);
+  // The first five can collapse to fewer rows after membership, phrase
+  // or author filtering. Fill that first screen even without a scroll.
+  const { hasNextPage, isFetching, fetchNextPage } = remote;
+  const firstPage = remote.data?.pages.length === 1;
+  useEffect(() => {
+    if (
+      needShip &&
+      settled &&
+      firstPage &&
+      hasNextPage &&
+      !isFetching &&
+      !remote.error &&
+      hits.length < firstPageSize
+    ) {
+      void fetchNextPage({ cancelRefetch: false });
+    }
+  }, [
+    needShip,
+    settled,
+    firstPage,
+    hasNextPage,
+    isFetching,
+    remote.error,
+    hits.length,
+    fetchNextPage,
+  ]);
   const loading =
     waitingForLocal ||
+    (active && recent.isFetching && !hits.length) ||
     directory.isFetching ||
     messages.isFetching ||
     notes.isFetching ||
@@ -271,8 +343,14 @@ export function useUniversalSearch(
     more,
     error,
     loadMore: () => {
-      setPagination({ query, limit: limit + pageSize });
-      if (remote.hasNextPage && !remote.isFetching) void remote.fetchNextPage();
+      if (!firstPage || !hasNextPage)
+        setPagination({ query, limit: limit + pageSize });
+      if (hasNextPage && !isFetching)
+        void fetchNextPage({ cancelRefetch: false });
+    },
+    fillFirstPage: () => {
+      if (firstPage && hasNextPage && !isFetching && !remote.error)
+        void fetchNextPage({ cancelRefetch: false });
     },
     retry: () => {
       for (const request of [directory, files, messages, notes, remote, status])

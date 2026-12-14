@@ -1,13 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { getSearchIndexStatus, searchIndex } from '@tloncorp/api';
+import {
+  getInitialPosts,
+  getSearchIndexStatus,
+  searchIndex,
+} from '@tloncorp/api';
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { getSearchMessages } from '../db';
+import { getRecentSearchMessages, getSearchMessages } from '../db';
 import { useUniversalSearch } from './useUniversalSearch';
 
 vi.mock('@tloncorp/api', () => ({
+  getInitialPosts: vi.fn(async () => []),
   getSearchIndexStatus: vi.fn(async () => ({ pending: 0 })),
   searchIndex: vi.fn(async () => ({ hits: [] })),
 }));
@@ -25,6 +30,10 @@ vi.mock('../db', () => {
       { meta }
     ),
     getSearchMessages: Object.assign(
+      vi.fn(async () => []),
+      { meta }
+    ),
+    getRecentSearchMessages: Object.assign(
       vi.fn(async () => []),
       { meta }
     ),
@@ -52,12 +61,17 @@ const matchPage = {
   next: undefined,
 };
 
+let current: ReturnType<typeof useUniversalSearch>;
 function Search({ input }: { input: string }) {
-  const { results, loading } = useUniversalSearch('~zod', input, {
+  const search = useUniversalSearch('~zod', input, {
     kind: 'all',
     from: '',
     since: 0,
   });
+  React.useLayoutEffect(() => {
+    current = search;
+  });
+  const { results, loading } = search;
   return (
     results.map((r) => r.snippet).join(',') || (loading ? 'loading' : 'empty')
   );
@@ -313,4 +327,96 @@ test('a late correction cannot put a superseded result back on screen', async ()
   expect(renderer?.toJSON()).toBe('empty');
   await advance(150);
   expect(renderer?.toJSON()).toBe('empty');
+});
+
+test('a local correction stays visible through the exact scan and slow, overlapping pages', async () => {
+  const cached = { ...matchPage.hits[0], parentId: null, parentAuthor: null };
+  vi.mocked(getRecentSearchMessages).mockResolvedValueOnce([cached]);
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['recentSearchMessages'] });
+  });
+  await advance(10);
+  const page = Array.from({ length: 5 }, (_, i) => ({
+    ...matchPage.hits[0],
+    id: String(i + 1),
+    time: 10 - i,
+    score: 10002,
+    snippet: 'search plan ' + (i + 1),
+  }));
+  page[0].snippet = cached.snippet;
+  vi.mocked(searchIndex)
+    .mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return { hits: page, next: 5 };
+    })
+    .mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return {
+        hits: [
+          page[2],
+          { ...page[0], id: '6', snippet: 'search plan 6', time: 1 },
+        ],
+        next: 50,
+      };
+    });
+  render('serch');
+  expect(renderer?.toJSON()).toBe('search plan');
+  const key = current.results[0].key;
+  await advance(260);
+  expect(renderer?.toJSON()).toBe('search plan');
+  expect(searchIndex).toHaveBeenCalledWith('serch', 0, expect.anything(), 5);
+  await advance(300);
+  await advance(10);
+  expect(current.results).toHaveLength(5);
+  expect(current.results[0].key).toBe(key);
+  expect(searchIndex).toHaveBeenCalledTimes(1);
+  act(() => {
+    current.fillFirstPage();
+    current.fillFirstPage();
+  });
+  await advance(40);
+  expect(searchIndex).toHaveBeenCalledTimes(2);
+  expect(searchIndex).toHaveBeenLastCalledWith(
+    'serch',
+    5,
+    expect.anything(),
+    45
+  );
+  expect(current.results[0].key).toBe(key);
+  await advance(320);
+  await advance(10);
+  expect(current.results).toHaveLength(6);
+  expect(current.results[0].key).toBe(key);
+  act(() => current.loadMore());
+  await advance(20);
+  expect(searchIndex).toHaveBeenLastCalledWith(
+    'serch',
+    50,
+    expect.anything(),
+    50
+  );
+  render('orchard');
+  expect(current.results).toEqual([]);
+  render('"serch"');
+  expect(current.results).toEqual([]);
+  expect(getInitialPosts).toHaveBeenCalledTimes(1);
+});
+
+test('continues past a first page that is empty after visibility filtering', async () => {
+  const hidden = { ...matchPage.hits[0], channelId: 'elsewhere' };
+  vi.mocked(searchIndex)
+    .mockResolvedValueOnce({ hits: [hidden], next: 5 })
+    .mockResolvedValueOnce(matchPage);
+  render('serch');
+  await advance(75);
+  expect(renderer?.toJSON()).toBe('loading');
+  await advance(215);
+  await advance(10);
+  expect(searchIndex).toHaveBeenLastCalledWith(
+    'serch',
+    5,
+    expect.anything(),
+    45
+  );
+  expect(renderer?.toJSON()).toBe('search plan');
 });

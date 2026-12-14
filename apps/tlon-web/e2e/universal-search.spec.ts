@@ -26,14 +26,36 @@ test('search opens the matching reply and Back restores the query', async ({
   await expect(
     page.getByText('No matches. Try another search or change the filters.')
   ).toBeVisible();
+  const result = page
+    .getByTestId('universalSearchResult')
+    .filter({ hasText: reply });
+  // Hold the index response until a corrected reply is readable locally.
+  const matches = /\/search\/v1\/matches\/.*\/0\/5\/[^/]+\.json/;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    matches,
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  const request = page.waitForRequest(matches);
+  await input.fill('sampels');
+  const pending = await request;
+  await expect(result).toBeVisible();
+  release();
+  expect((await pending.response())?.ok()).toBeTruthy();
+  await expect(page.getByText('Searching…', { exact: true })).toBeHidden();
+  await expect(result).toHaveCount(1);
   await input.fill('relesae');
   await expect(
     page.getByTestId('universalSearchResult').filter({ hasText: parent })
   ).toBeVisible();
   await input.fill('"apricot samples"');
-  const result = page
-    .getByTestId('universalSearchResult')
-    .filter({ hasText: reply });
   await expect(result).toHaveCount(1);
   await result.click();
   await expect(input).toBeHidden();

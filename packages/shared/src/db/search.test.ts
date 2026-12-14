@@ -4,6 +4,7 @@ import { getClient, setupDatabaseTestSuite } from '../test/helpers';
 import { combineSearchHits, type SearchFilters } from '../store/searchResults';
 import * as s from './schema';
 import {
+  getRecentSearchMessages,
   getSearchDirectory,
   getSearchFiles,
   getSearchMessages,
@@ -153,6 +154,66 @@ test('searches in SQLite, excludes hidden and deleted parents and treats wildcar
     });
   expect((await run(0)).map((r) => r.id)).toEqual(['4']);
   expect(await run(5)).toEqual([]);
+});
+test('recent search preserves colliding ids and never revives removed or edited rows from a snapshot', async () => {
+  const db = await seed();
+  const other = 'chat/~bus/other';
+  await db.insert(s.channels).values({ ...base, id: other });
+  const basePost = {
+    authorId: user,
+    channelId,
+    textContent: 'edited',
+    type: 'chat' as const,
+    sentAt: 4,
+    receivedAt: 4,
+  };
+  await db.insert(s.posts).values([
+    { ...basePost, id: '1' },
+    { ...basePost, id: '2', hidden: true },
+    { ...basePost, id: '3', isDeleted: true },
+    { ...basePost, id: '4', parentId: '2' },
+    { ...basePost, id: '5', parentId: '1', type: 'reply' },
+  ]);
+  const row = {
+    channelId,
+    time: 4,
+    author: user,
+    title: null,
+    snippet: 'stale',
+    parentId: null,
+    parentAuthor: null,
+  };
+  const preview = [
+    ...['1', '2', '3', '4'].map((id) => ({ ...row, id })),
+    { ...row, id: '6', parentId: '2' },
+    { ...row, id: '1', channelId: other, snippet: 'other' },
+    {
+      ...row,
+      id: '7',
+      channelId: other,
+      parentId: '1',
+      snippet: 'visible reply',
+    },
+  ];
+  const results = await getRecentSearchMessages({
+    ids: [channelId, other],
+    preview,
+  });
+  expect(results.map((r) => r.snippet).sort()).toEqual([
+    'edited',
+    'edited',
+    'other',
+    'visible reply',
+  ]);
+  expect(results.find((r) => r.id === '5')?.parentAuthor).toBe(user);
+  expect(await getRecentSearchMessages({ ids: [other], preview })).toHaveLength(
+    2
+  );
+  await db.update(s.posts).set({ hidden: true }).where(eq(s.posts.id, '1'));
+  expect(await getRecentSearchMessages({ ids: [channelId], preview })).toEqual(
+    []
+  );
+  expect(await getRecentSearchMessages({ ids: [], preview })).toEqual([]);
 });
 test('Everywhere preserves the allowed channels and newest-first limit', async () => {
   const db = await seed();

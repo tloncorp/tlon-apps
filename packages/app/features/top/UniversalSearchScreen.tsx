@@ -3,7 +3,11 @@ import {
   useRoute,
   type RouteProp,
 } from '@react-navigation/native';
-import { AnalyticsEvent, trackEvent } from '@tloncorp/shared';
+import {
+  AnalyticsEvent,
+  trackEvent,
+  useMutableCallback,
+} from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import {
   type SearchFilters,
@@ -13,7 +17,8 @@ import {
   useUniversalSearch,
 } from '@tloncorp/shared/store';
 import { Text } from '@tloncorp/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { isEqual } from 'lodash';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { FlatList, Keyboard, ScrollView, View } from 'react-native';
 import { XStack, YStack } from 'tamagui';
 
@@ -104,7 +109,7 @@ function Match({ text, input }: { text: string; input: string }) {
   );
 }
 
-export function UniversalSearchRow({
+export const UniversalSearchRow = memo(function UniversalSearchRow({
   hit,
   input,
   onOpen,
@@ -166,7 +171,7 @@ export function UniversalSearchRow({
       </YStack>
     </Pressable>
   );
-}
+}, isEqual);
 
 export function UniversalSearchScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'UniversalSearch'>>();
@@ -201,6 +206,7 @@ function UniversalSearchView({
     rooms,
     more,
     loadMore,
+    fillFirstPage,
     loading,
     partial,
     limited,
@@ -246,7 +252,7 @@ function UniversalSearchView({
         queries: [query, ...recent.filter((q) => q !== query)].slice(0, 8),
       });
   };
-  const open = (hit: SearchResult) => {
+  const open = useMutableCallback((hit: SearchResult) => {
     Keyboard.dismiss();
     remember();
     trackEvent(AnalyticsEvent.GlobalSearchResultSelected, { type: hit.kind });
@@ -281,7 +287,7 @@ function UniversalSearchView({
           )
         );
     }
-  };
+  });
   const back = () =>
     navigation.canGoBack()
       ? navigation.goBack()
@@ -500,6 +506,10 @@ function UniversalSearchView({
             ) : undefined}
             <FlatList
               data={results}
+              initialNumToRender={5}
+              maxToRenderPerBatch={5}
+              onEndReached={fillFirstPage}
+              onEndReachedThreshold={0.2}
               keyExtractor={(hit) => hit.key}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"

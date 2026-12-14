@@ -75,6 +75,22 @@ const parent = alias(posts, 'search_parent');
 const available = (p: typeof posts | typeof parent) =>
   sql`not coalesce(${p.isDeleted},0) and not coalesce(${p.hidden},0) and ${p.deletedAt} is null and ${p.type}<>'delete'`;
 
+const messageFields = {
+  id: posts.id,
+  channelId: posts.channelId,
+  parentId: posts.parentId,
+  parentAuthor: parent.authorId,
+  title: posts.title,
+  snippet: posts.textContent,
+  author: posts.authorId,
+  time: posts.sentAt,
+};
+const sameThread = and(
+  eq(parent.id, posts.parentId),
+  eq(parent.channelId, posts.channelId)
+);
+const visible = and(available(posts), or(isNull(parent.id), available(parent)));
+
 export const getSearchMessages = createReadQuery(
   'getSearchMessages',
   async (
@@ -97,24 +113,9 @@ export const getSearchMessages = createReadQuery(
   ) => {
     if (!ids.length || !words.length || authors?.length === 0) return [];
     return ctx.db
-      .select({
-        id: posts.id,
-        channelId: posts.channelId,
-        parentId: posts.parentId,
-        parentAuthor: parent.authorId,
-        title: posts.title,
-        snippet: posts.textContent,
-        author: posts.authorId,
-        time: posts.sentAt,
-      })
+      .select(messageFields)
       .from(posts)
-      .leftJoin(
-        parent,
-        and(
-          eq(parent.id, posts.parentId),
-          eq(parent.channelId, posts.channelId)
-        )
-      )
+      .leftJoin(parent, sameThread)
       .where(
         and(
           // An Everywhere query visits nearly all channels. SQLite otherwise
@@ -124,8 +125,7 @@ export const getSearchMessages = createReadQuery(
           everywhere && ids.length > 1 && !authors
             ? inArray(sql`+${posts.channelId}`, ids)
             : inArray(posts.channelId, ids),
-          available(posts),
-          or(isNull(parent.id), available(parent)),
+          visible,
           sql`${posts.sentAt} >= ${since}`,
           authors ? inArray(posts.authorId, authors) : undefined,
           ...words.map(
@@ -136,6 +136,58 @@ export const getSearchMessages = createReadQuery(
       )
       .orderBy(desc(posts.sentAt), desc(posts.id))
       .limit(limit);
+  },
+  ['posts']
+);
+
+export type SearchMessage = Awaited<
+  ReturnType<typeof getSearchMessages>
+>[number];
+
+// Read a bounded window of recently synced rows once, independent of typing.
+// The recent-chats snapshot can include a reply we haven't synced, or two
+// channels with the same post id. SQLite only stores one row per id. Check
+// every snapshot id (including its parent) against current local visibility
+// and prefer the device's version of a message, including edits and deletes.
+export const getRecentSearchMessages = createReadQuery(
+  'getRecentSearchMessages',
+  async (
+    { ids, preview }: { ids: string[]; preview: SearchMessage[] },
+    ctx: QueryCtx
+  ) => {
+    if (!ids.length) return [];
+    const rooms = new Set(ids);
+    const extra = preview.filter((row) => rooms.has(row.channelId));
+    const keys = extra.flatMap((row) =>
+      row.parentId ? [row.id, row.parentId] : [row.id]
+    );
+    const rows = await ctx.db
+      .select({
+        ...messageFields,
+        title: sql<string | null>`substr(${posts.title},1,512)`,
+        snippet: sql<string | null>`substr(${posts.textContent},1,512)`,
+        visible: sql<number>`${visible}`,
+      })
+      .from(posts)
+      .leftJoin(parent, sameThread)
+      .where(
+        and(
+          inArray(sql`+${posts.channelId}`, ids),
+          or(
+            sql`${posts.id} in (select id from posts order by rowid desc limit 512)`,
+            keys.length ? inArray(posts.id, keys) : undefined
+          )
+        )
+      );
+    const saved = new Map(rows.map((row) => [row.id, row]));
+    const result: SearchMessage[] = rows.filter((row) => row.visible);
+    for (const row of extra) {
+      if (saved.get(row.id)?.channelId === row.channelId) continue;
+      const thread = row.parentId ? saved.get(row.parentId) : undefined;
+      if (thread?.channelId === row.channelId && !thread.visible) continue;
+      result.push(row);
+    }
+    return result;
   },
   ['posts']
 );
