@@ -14,9 +14,11 @@ import {
   joinGroupChannel,
   leaveGroupChannel,
   markChannelRead,
+  markChannelVisited,
   updateChannel,
   upsertDmChannel,
 } from './channelActions';
+import { fetchChannelUnread } from './dbHooks';
 import { markGroupRead } from './groupActions';
 import { handleDmStatus } from './sync';
 
@@ -25,6 +27,19 @@ setupDatabaseTestSuite();
 const groupId = '~zod/stale-notify';
 const bucketGroupId = '~sampel-palnet/stale-notify';
 const channelId = 'chat/~zod/stale-notify/general';
+
+test('only native visits write the channel timestamp used by App Intents', async () => {
+  const id = 'chat/~zod/general';
+  await insertGroupAndChannel({ id });
+  const channel = await db.getChannelWithRelations({ id });
+  const group = await db.getGroup({ id: groupId });
+  if (!channel || !group) throw new Error('missing channel fixture');
+
+  await markChannelVisited({ channel, group, recordLastViewed: false });
+  expect((await db.getChannel({ id }))?.lastViewedAt).toBeNull();
+  await markChannelVisited({ channel, group, recordLastViewed: true });
+  expect((await db.getChannel({ id }))?.lastViewedAt).toBeGreaterThan(0);
+});
 
 async function insertGroupAndChannel({
   id = channelId,
@@ -647,6 +662,18 @@ test('leaveGroupChannel routes notes channels through the notes API', async () =
   });
 });
 
+test('reopening a channel takes a fresh unread snapshot before invalidation', async () => {
+  await insertGroupAndChannel();
+  await expect(fetchChannelUnread(channelId)).resolves.toBeNull();
+  const unread = makeChannelUnread({
+    count: 1,
+    countWithoutThreads: 1,
+    firstUnreadPostId: 'first',
+  });
+  await db.insertChannelUnreads([unread]);
+  await expect(fetchChannelUnread(channelId)).resolves.toMatchObject(unread);
+});
+
 test('markChannelRead clears stale notification-only group unread after channel notification is read', async () => {
   await insertGroupAndChannel();
   await db.insertGroupUnreads([makeGroupUnread()]);
@@ -977,6 +1004,21 @@ async function getDmPeerRows(peer: string) {
   ).map((c) => c.id);
   return { members, contact, mentionIds };
 }
+
+test('upsertDmChannel only reuses a group DM with exactly the selected people', async () => {
+  const larger = await upsertDmChannel({
+    participants: ['~bus', '~bud', '~ten'],
+  });
+  const other = await upsertDmChannel({ participants: ['~bus', '~bud'] });
+  const target = await upsertDmChannel({ participants: ['~bus', '~ten'] });
+  expect(target.id).not.toBe(larger.id);
+  expect(target.id).not.toBe(other.id);
+  const reopened = await upsertDmChannel({ participants: ['~ten', '~bus'] });
+  expect(reopened.id).toBe(target.id);
+  expect(reopened.members?.map((m) => m.contactId).sort()).toEqual(
+    [api.getCurrentUserId(), '~bus', '~ten'].sort()
+  );
+});
 
 test('upsertDmChannel keeps a pending dm peer mentionable across the accepted status event without a contact', async () => {
   const peer = '~sampel-palnet';

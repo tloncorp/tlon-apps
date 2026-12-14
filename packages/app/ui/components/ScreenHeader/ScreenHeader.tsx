@@ -1,6 +1,6 @@
 import { NavigationContext } from '@react-navigation/native';
 import { useDebouncedValue } from '@tloncorp/shared';
-import { Icon, Text, View } from '@tloncorp/ui';
+import { Icon, RawText, Text, View } from '@tloncorp/ui';
 import {
   Children,
   ReactNode,
@@ -152,22 +152,29 @@ export const ScreenHeaderComponent = ({
   const subtitleOpacity = useSharedValue(isLoadingActive ? 0 : 1);
 
   useEffect(() => {
+    // Avoid scheduling a sequence of frames to restore the initial opacity
+    // on every navigation, before the header has shown any loading text.
+    if (!lastLoadingTextRef.current) return;
     cancelAnimation(subtitleOpacity);
 
     if (isLoadingActive) {
-      subtitleOpacity.value = withTiming(0, {
-        duration: 120,
-        easing: Easing.out(Easing.cubic),
-      });
+      subtitleOpacity.set(
+        withTiming(0, {
+          duration: 120,
+          easing: Easing.out(Easing.cubic),
+        })
+      );
       return;
     }
 
-    subtitleOpacity.value = withDelay(
-      68,
-      withTiming(1, {
-        duration: 210,
-        easing: Easing.out(Easing.cubic),
-      })
+    subtitleOpacity.set(
+      withDelay(
+        68,
+        withTiming(1, {
+          duration: 210,
+          easing: Easing.out(Easing.cubic),
+        })
+      )
     );
   }, [isLoadingActive, subtitleOpacity]);
 
@@ -229,6 +236,8 @@ export const ScreenHeaderComponent = ({
       ? activeLoadingText
       : title;
 
+  const horizontalWebTitle = Platform.OS === 'web' && useHorizontalTitleLayout;
+  const clusterMaxWidth = horizontalWebTitle ? '100%' : titleMaxWidth;
   const horizontalTitleStack: ViewStyle = {
     flexDirection: 'row-reverse',
     justifyContent: 'flex-end',
@@ -270,7 +279,8 @@ export const ScreenHeaderComponent = ({
       justifyContent="center"
       gap="$s"
       height={nativeTitleHeight ?? '$4xl'}
-      maxWidth={titleMaxWidth}
+      // The horizontal row has already reserved space for the subtitle.
+      maxWidth={clusterMaxWidth}
       minWidth={0}
       flexShrink={1}
     >
@@ -333,7 +343,7 @@ export const ScreenHeaderComponent = ({
       accessibilityLabel={typeof title === 'string' ? title : undefined}
       style={{
         alignSelf: useHorizontalTitleLayout ? 'flex-start' : 'center',
-        maxWidth: titleMaxWidth,
+        maxWidth: clusterMaxWidth,
         minWidth: 0,
         flexShrink: 1,
       }}
@@ -387,11 +397,14 @@ export const ScreenHeaderComponent = ({
         {showSubtitle && useHorizontalTitleLayout && (
           <Animated.View
             pointerEvents={isLoadingActive ? 'none' : 'auto'}
-            style={animatedSubtitleStyle}
+            style={[
+              animatedSubtitleStyle,
+              horizontalWebTitle && { maxWidth: '50%' },
+            ]}
           >
             <View
               height={'$4xl'}
-              alignItems="center"
+              alignItems={horizontalWebTitle ? 'stretch' : 'center'}
               justifyContent="center"
               paddingHorizontal={'$l'}
               position="relative"
@@ -453,33 +466,44 @@ function HeaderAnimatedCluster({
   const clusterTranslateY = useSharedValue(0);
   const clusterScale = useSharedValue(1);
   const clusterWidth = useSharedValue(0);
+  const wasLoading = useRef(false);
 
   useEffect(() => {
+    if (!isLoading && !wasLoading.current) return;
+    wasLoading.current = isLoading;
     if (isLoading) {
-      clusterTranslateY.value = withTiming(-9, {
-        duration: 195,
-        easing: Easing.out(Easing.cubic),
-      });
-      clusterScale.value = withTiming(0.86, {
-        duration: 195,
-        easing: Easing.out(Easing.cubic),
-      });
+      clusterTranslateY.set(
+        withTiming(-9, {
+          duration: 195,
+          easing: Easing.out(Easing.cubic),
+        })
+      );
+      clusterScale.set(
+        withTiming(0.86, {
+          duration: 195,
+          easing: Easing.out(Easing.cubic),
+        })
+      );
       return;
     }
 
-    clusterTranslateY.value = withDelay(
-      68,
-      withTiming(0, {
-        duration: 195,
-        easing: Easing.out(Easing.cubic),
-      })
+    clusterTranslateY.set(
+      withDelay(
+        68,
+        withTiming(0, {
+          duration: 195,
+          easing: Easing.out(Easing.cubic),
+        })
+      )
     );
-    clusterScale.value = withDelay(
-      68,
-      withTiming(1, {
-        duration: 195,
-        easing: Easing.out(Easing.cubic),
-      })
+    clusterScale.set(
+      withDelay(
+        68,
+        withTiming(1, {
+          duration: 195,
+          easing: Easing.out(Easing.cubic),
+        })
+      )
     );
   }, [clusterScale, clusterTranslateY, isLoading]);
 
@@ -513,6 +537,21 @@ function HeaderAnimatedCluster({
   );
 }
 
+function renderTitleText(title: string) {
+  // Untitled workspaces can list thousands of names. WebKit can stall
+  // and paint only an ellipsis when applying letter spacing to the entire
+  // list. Keep the visible prefix styled and the rest selectable inline.
+  if (Platform.OS !== 'web') return title;
+  const separator = title.indexOf(', ', 1024);
+  if (separator === -1) return title;
+  return (
+    <>
+      {title.slice(0, separator + 1)}
+      <RawText letterSpacing={0}>{title.slice(separator + 1)}</RawText>
+    </>
+  );
+}
+
 function HeaderAnimatedTitle({
   title,
   animateTitleChanges,
@@ -532,7 +571,7 @@ function HeaderAnimatedTitle({
 }) {
   const theme = useTheme();
   const loadingOpacity = useSharedValue(0);
-  const loadingTranslateY = useSharedValue(6);
+  const loadingTranslateY = useSharedValue(isLoading ? 6 : -6);
   const spinnerRotation = useSharedValue(0);
   const isAndroid = Platform.OS === 'android';
   const spinnerSize = isAndroid ? 10 : 8;
@@ -542,8 +581,10 @@ function HeaderAnimatedTitle({
   const loadingRowWidth =
     loadingTextMaxWidth +
     loadingAccessoryWidth * (leftAlignLoadingText ? 1 : 2);
+  const hasLoadingText = !!loadingText;
 
   useEffect(() => {
+    if (!hasLoadingText) return;
     if (isLoading) {
       loadingOpacity.value = withTiming(1, {
         duration: 135,
@@ -577,7 +618,13 @@ function HeaderAnimatedTitle({
       cancelAnimation(spinnerRotation);
       spinnerRotation.value = 0;
     };
-  }, [isLoading, loadingOpacity, loadingTranslateY, spinnerRotation]);
+  }, [
+    hasLoadingText,
+    isLoading,
+    loadingOpacity,
+    loadingTranslateY,
+    spinnerRotation,
+  ]);
 
   const animatedLoadingStyle = useAnimatedStyle(() => {
     return {
@@ -615,7 +662,7 @@ function HeaderAnimatedTitle({
       maxWidth="100%"
       testID="ScreenHeaderTitle"
     >
-      {title}
+      {renderTitleText(title)}
     </Text>
   );
 

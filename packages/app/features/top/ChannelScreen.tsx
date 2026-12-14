@@ -8,7 +8,9 @@ import { View } from 'tamagui';
 import {
   configurationFromChannel,
   createDevLogger,
+  isChatChannel,
   useChannelContext,
+  useMutableCallback,
 } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
 import * as store from '@tloncorp/shared/store';
@@ -20,7 +22,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { isWeb } from 'tamagui';
+import { Platform } from 'react-native';
 
 import { useChannelNavigation } from '../../hooks/useChannelNavigation';
 import { useChannelProject } from '../../hooks/useChannelProject';
@@ -145,22 +147,34 @@ export default function ChannelScreen(props: Props) {
   const { agentOnboarding, agentShipId } = useAgentOnboardingChannel({
     channelId,
     currentChannelId,
+    latestChannelSequenceNum: channel?.lastPostSequenceNum,
     groupId,
     routeGroupId,
   });
   const currentUserId = api.getCurrentUserId();
 
-  const channelIsPending = !channel || channel.isPendingChannel;
+  // Route params can change a render before the channel query switches.
+  const channelReady = channel?.id === channelId && !channel.isPendingChannel;
+  // A preview or unread update changes the models without starting a new visit.
+  const markVisit = useMutableCallback(() => {
+    if (channel) {
+      store.markChannelVisited({
+        channel,
+        group,
+        recordLastViewed: Platform.OS !== 'web',
+      });
+    }
+  });
+  const visitReady = channelReady && !groupIsLoading;
   useFocusEffect(
     useCallback(() => {
-      // Mark the channel as visited when we unfocus/leave this screen
-      if (!channelIsPending) {
-        store.markChannelVisited(channelId);
+      if (visitReady) {
+        markVisit();
       }
 
       // Mark wayfinding channels as visited if needed
       store.markPotentialWayfindingChannelVisit(channelId);
-    }, [channelId, channelIsPending])
+    }, [channelId, visitReady, markVisit])
   );
 
   const groupIsNew = group?.isNew;
@@ -197,23 +211,28 @@ export default function ChannelScreen(props: Props) {
   // them read, so each piece of unread work below is inapplicable rather
   // than merely unnecessary. Asked once, since it was three spellings of
   // the same question and one of them was missed on the first pass.
-  const channelTracksUnreads = channel?.type !== 'buckets';
+  const channelType = channel?.type;
+  const channelGroupId = channel?.groupId;
+  const channelTracksUnreads = channelType !== 'buckets';
   // A channel not created yet (a new DM) or one that keeps no unread state
   // never runs the posts query, so there is no first read to wait for.
   const postsQueryNeverRuns =
     !!channel && (channel.isPendingChannel || !channelTracksUnreads);
 
   useEffect(() => {
-    if (channelIsPending || !channelTracksUnreads) {
+    if (!channelReady || !channelType || !channelTracksUnreads) {
       return;
     }
 
     const abortController = new AbortController();
     void store
-      .syncChannelThreadUnreads(channelId, {
-        priority: store.SyncPriority.High,
-        abortSignal: abortController.signal,
-      })
+      .syncChannelThreadUnreads(
+        { id: channelId, type: channelType, groupId: channelGroupId },
+        {
+          priority: store.SyncPriority.High,
+          abortSignal: abortController.signal,
+        }
+      )
       .catch((error) => {
         if (!abortController.signal.aborted) {
           logger.error('Failed to sync channel thread unreads', error);
@@ -223,8 +242,10 @@ export default function ChannelScreen(props: Props) {
     return () => abortController.abort();
   }, [
     channelTracksUnreads,
-    channelIsPending,
+    channelReady,
     channelId,
+    channelType,
+    channelGroupId,
     notesActivityCapabilitiesEpoch,
   ]);
 
@@ -300,7 +321,7 @@ export default function ChannelScreen(props: Props) {
       async function initializeChannelUnread() {
         let unread: db.ChannelUnread | null | undefined;
         try {
-          unread = await db.getChannelUnread({ channelId: currentChannelId });
+          unread = await store.fetchChannelUnread(currentChannelId);
         } catch (error) {
           logger.trackError('failed to initialize channel unread', error);
         }
@@ -338,7 +359,8 @@ export default function ChannelScreen(props: Props) {
       return;
     }
     let isCurrent = true;
-    db.getChannelUnread({ channelId: currentChannelId })
+    store
+      .fetchChannelUnread(currentChannelId)
       .catch((error) => {
         logger.trackError('failed to initialize channel unread', error);
         return null;
@@ -485,6 +507,11 @@ export default function ChannelScreen(props: Props) {
     }
   }, [channel?.id, cursor]);
 
+  const isWideWebChat =
+    Platform.OS === 'web' &&
+    !isWindowNarrow &&
+    !!channel &&
+    isChatChannel(channel);
   const {
     posts,
     query: postsQuery,
@@ -504,7 +531,10 @@ export default function ChannelScreen(props: Props) {
         }
       : {
           mode: 'newest',
-          firstPageCount: 50,
+          // Mount just over a screen of short rows. The ship still supplies
+          // the rest of the history page in one trip.
+          firstPageCount: isWideWebChat ? 36 : 50,
+          prefetchFirstPage: isWideWebChat,
         }),
   });
 
@@ -587,15 +617,14 @@ export default function ChannelScreen(props: Props) {
     canLoadPosts,
   ]);
 
-  // Hold the posts back until that first screenful is in, so the list
-  // positions itself once rather than on pages landing after it is shown.
+  const opensAtLatestOnWeb = isWideWebChat && !usesCursor;
   const isInitialFillPending = useInitialPostFill({
     scopeKey: `${currentChannelId}:${usesCursor ? cursor : 'newest'}`,
-    // Before the first read returns there are no posts to count, as distinct
-    // from a conversation that has none.
+    // A cached preview has no page boundaries. Start the fill timeout only
+    // once the first real read returns, including when it returns no rows.
     postCount: postsQueryNeverRuns
       ? 0
-      : postsQuery.data
+      : postsQuery.data && !postsQuery.isPlaceholderData
         ? (posts?.length ?? null)
         : null,
     postsBeforeAnchor,
@@ -606,6 +635,15 @@ export default function ChannelScreen(props: Props) {
   const filteredPosts = useMemo(
     () => (includeDeletedPosts ? posts : posts?.filter((p) => !p.isDeleted)),
     [posts, includeDeletedPosts]
+  );
+  // The web list pins the newest row while history is prepended. A cursor
+  // needs both sides of its anchor before it can be positioned.
+  const showingPreview = Boolean(
+    isInitialFillPending &&
+    opensAtLatestOnWeb &&
+    postsQuery.data &&
+    !postsQuery.hasPreviousPage &&
+    filteredPosts?.length
   );
   const agentGroupSetupActive = useMemo(() => {
     return isAgentGroupSetupActive(
@@ -656,7 +694,7 @@ export default function ChannelScreen(props: Props) {
 
       if (post.deliveryStatus === 'failed') {
         await store.retrySendPost({
-          isWeb,
+          isWeb: Platform.OS === 'web',
           channel,
           post,
         });
@@ -867,6 +905,7 @@ export default function ChannelScreen(props: Props) {
         flex={1}
         alignItems="center"
         justifyContent="center"
+        testID="ConversationLoading"
         accessibilityRole="progressbar"
         accessibilityLabel="Loading conversation"
       >
@@ -878,6 +917,7 @@ export default function ChannelScreen(props: Props) {
   return (
     <ChatOptionsProvider
       initialChat={initialChat}
+      parentGroupId={channel.groupId ?? undefined}
       {...chatOptionsNavProps}
       onPressInvite={handlePressInvite}
     >
@@ -896,7 +936,10 @@ export default function ChannelScreen(props: Props) {
                   ? undefined
                   : initialChannelUnread
               }
-              onFirstScreenShown={handleFirstScreenShown}
+              showingPreview={showingPreview}
+              onFirstScreenShown={
+                showingPreview ? undefined : handleFirstScreenShown
+              }
               isLoadingPosts={isLoadingPosts || isInitialFillPending}
               loadPostsError={postsQuery.error}
               hasNewerPosts={postsQuery.hasPreviousPage}
@@ -904,7 +947,11 @@ export default function ChannelScreen(props: Props) {
               hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
               group={group}
               groupIsLoading={groupIsLoading}
-              posts={isInitialFillPending ? null : (filteredPosts ?? null)}
+              posts={
+                isInitialFillPending && !showingPreview
+                  ? null
+                  : (filteredPosts ?? null)
+              }
               selectedPostId={
                 clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
               }
@@ -926,7 +973,9 @@ export default function ChannelScreen(props: Props) {
               goToUserProfile={handleGoToUserProfile}
               goToGroupSettings={handleGoToGroupSettings}
               onLoadNewerPosts={loadNewer}
-              onLoadOlderPosts={loadOlder}
+              // While the screen is filling, its auto-load effect owns paging.
+              // A single preview row is always inside the top boundary.
+              onLoadOlderPosts={showingPreview ? undefined : loadOlder}
               onPressRef={navigateToRef}
               markRead={handleMarkRead}
               onGroupAction={performGroupAction}

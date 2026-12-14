@@ -125,17 +125,111 @@ setupDatabaseTestSuite();
 
 test('does not sync thread unreads for Buckets', async () => {
   const getThreadUnreads = vi.spyOn(api, 'getThreadUnreadsByChannel');
-  await db.insertChannels([
-    {
-      id: 'buckets/~zod/project-files',
-      type: 'buckets',
-    },
-  ]);
-
-  await syncChannelThreadUnreads('buckets/~zod/project-files');
+  await syncChannelThreadUnreads({
+    id: 'buckets/~zod/project-files',
+    type: 'buckets',
+  });
 
   expect(getThreadUnreads).not.toHaveBeenCalled();
   getThreadUnreads.mockRestore();
+});
+
+test('chat sync reads only incoming threads and leaves omitted activity alone', async () => {
+  const channelId = 'chat/~zod/general';
+  const channel = {
+    id: channelId,
+    type: 'chat',
+    groupId: '~zod/test',
+  } as const;
+  const thread = { channelId, threadId: 'a', count: 1, updatedAt: 1 };
+  const other = { ...thread, threadId: 'b' };
+  const changed = { ...thread, count: 2, updatedAt: 2 };
+  await db.insertThreadUnreads([thread, other]);
+  const fetch = vi
+    .spyOn(api, 'getThreadUnreadsByChannel')
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([changed]);
+  const read = vi.spyOn(db, 'getThreadUnreadsByChannel');
+  try {
+    await syncChannelThreadUnreads(channel);
+    expect(fetch).toHaveBeenCalledWith(channel);
+    expect(read).not.toHaveBeenCalled();
+
+    await syncChannelThreadUnreads(channel);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await read.mock.results[0].value).toMatchObject([thread]);
+  } finally {
+    read.mockRestore();
+    fetch.mockRestore();
+  }
+  expect(await db.getThreadUnreadsByChannel({ channelId })).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining(changed),
+      expect.objectContaining(other),
+    ])
+  );
+});
+
+test('only an authoritative notes snapshot clears missing notes and corrects rollups', async () => {
+  const channelId = 'notes/~zod/book';
+  const groupId = '~zod/test';
+  const channel = { id: channelId, type: 'notes', groupId } as const;
+  const note = {
+    channelId,
+    threadId: 'a',
+    count: 1,
+    notify: true,
+    updatedAt: 1,
+    firstUnreadPostId: '1',
+    firstUnreadPostReceivedAt: 1,
+  };
+  const other = { ...note, channelId: 'notes/~zod/other' };
+  await db.insertThreadUnreads([
+    note,
+    { ...note, threadId: 'b' },
+    { ...note, threadId: 'c' },
+    other,
+  ]);
+  await db.insertChannelUnreads([
+    {
+      channelId,
+      type: 'channel',
+      count: 3,
+      countWithoutThreads: 0,
+      notify: true,
+      updatedAt: 1,
+    },
+  ]);
+  await db.insertGroupUnreads([{ groupId, count: 4, updatedAt: 1 }]);
+  const changed = { ...note, count: 2, updatedAt: 2 };
+  const fetch = vi
+    .spyOn(api, 'getThreadUnreadsByChannel')
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce([changed])
+    .mockResolvedValueOnce([]);
+  try {
+    await syncChannelThreadUnreads(channel);
+    expect(
+      await db.getThreadUnreadsByChannel({ channelId, excludeRead: true })
+    ).toHaveLength(3);
+    await syncChannelThreadUnreads(channel);
+    expect(
+      await db.getThreadUnreadsByChannel({ channelId, excludeRead: true })
+    ).toEqual([changed]);
+    expect((await db.getChannelUnread({ channelId }))?.count).toBe(2);
+    expect((await db.getGroupUnread({ groupId }))?.count).toBe(3);
+    await syncChannelThreadUnreads(channel);
+    expect(
+      await db.getThreadUnreadsByChannel({ channelId, excludeRead: true })
+    ).toEqual([]);
+    expect((await db.getChannelUnread({ channelId }))?.count).toBe(0);
+    expect((await db.getGroupUnread({ groupId }))?.count).toBe(1);
+    expect(
+      await db.getThreadUnreadsByChannel({ channelId: other.channelId })
+    ).toEqual([other]);
+  } finally {
+    fetch.mockRestore();
+  }
 });
 
 // A Bucket's writers live in %buckets alone, so nothing else can supply
@@ -1475,7 +1569,7 @@ test('syncs last posts', async () => {
   setInitSyncScryOutputs({ init: groupsInitData2, heads: headsData });
   await syncInitData();
   await syncLatestPosts();
-  const chats = await db.getChats();
+  const chats = await db.getChats({});
   const NUM_EMPTY_TEST_GROUPS = 6;
   // now that channels are included by default, we need to account for them
   const NUM_EMPTY_TEST_CHANNELS = 8;
@@ -1738,6 +1832,15 @@ describe('desk compatibility gate', () => {
       if (app === 'groups-ui' && /^\/v1[01]\/init$/.test(path)) {
         return groupsInitData;
       }
+      if (app === 'groups-ui' && path.includes('/changes/')) {
+        return {
+          groups: {},
+          channels: {},
+          chat: {},
+          contacts: {},
+          activity: {},
+        };
+      }
       if (app === 'groups-ui' && path.startsWith('/v4/heads')) {
         return headsData;
       }
@@ -1841,10 +1944,22 @@ describe('desk compatibility gate', () => {
         release();
         vi.useRealTimers();
         await started;
+        expect(
+          queued.mock.calls.filter(([name]) => name === 'latestPosts')
+        ).toHaveLength(1);
       }
     },
     FULL_SYNC_TIMEOUT
   );
+
+  test('a failed cursor read does not block startup', async () => {
+    vi.spyOn(db.changesSyncedAt, 'getValue').mockRejectedValueOnce(
+      new Error('storage unavailable')
+    );
+    await expect(syncStart()).resolves.toBe('ok');
+    expect(didScry('/heads/')).toBe(true);
+    expect(didScry('/init')).toBe(true);
+  });
 
   test(
     'gates startup when the ship reports an outdated desk',

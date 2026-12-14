@@ -21,16 +21,6 @@ import {
 import { Linking, useWindowDimensions } from 'react-native';
 
 import {
-  BucketFileViewer,
-  BucketItem,
-  BucketSearchResult,
-  BucketUploadCandidate,
-  BucketsHeaderActions,
-  BucketsMoveSheet,
-  BucketsNewSheet,
-  BucketsRenameSheet,
-  BucketsPane,
-  BucketsSearchScreen,
   ChannelHeader,
   ChannelHeaderItemsProvider,
   ChannelNestedSidebar,
@@ -45,6 +35,18 @@ import {
   useIsWindowNarrow,
   useRegisterChannelHeaderItem,
 } from '../../ui';
+import {
+  BucketFileViewer,
+  BucketItem,
+  BucketSearchResult,
+  BucketUploadCandidate,
+  BucketsHeaderActions,
+  BucketsMoveSheet,
+  BucketsNewSheet,
+  BucketsRenameSheet,
+  BucketsPane,
+  BucketsSearchScreen,
+} from '../../ui/components/BucketsChannel';
 import { resolveContactNameProps } from '../../ui/components/contactNameResolver';
 import { buildBucketFolderCounts } from './bucketFolderCounts';
 import { bucketLinkCopiedMessage, copyPendingText } from './bucketLinkCopy';
