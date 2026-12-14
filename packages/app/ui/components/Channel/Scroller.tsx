@@ -773,14 +773,14 @@ const Scroller = forwardRef(
             // we need to switch from 1 to 2 columns or vice versa.
             key={channel.type + '-' + columns}
             numColumns={columns}
-            onEndReached={handleEndReached}
+            onEndReached={onEndReached ? handleEndReached : undefined}
             onEndReachedThreshold={1}
             onInitialScrollPending={onInitialScrollPending}
             onInitialScrollCompleted={onInitialScrollCompleted}
             onScrolledAwayFromBottom={onScrolledAwayFromBottom}
             onScrolledToBottom={onScrolledToBottom}
             onScrolledToBottomThreshold={1}
-            onStartReached={handleStartReached}
+            onStartReached={onStartReached ? handleStartReached : undefined}
             // A full viewport of overscan immediately mounts another page
             // even when the newest web chat already fills the screen.
             onStartReachedThreshold={

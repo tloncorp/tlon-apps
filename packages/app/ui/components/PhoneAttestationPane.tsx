@@ -4,19 +4,14 @@ import * as domain from '@tloncorp/shared/domain';
 import * as store from '@tloncorp/shared/store';
 import { Button, LoadingSpinner, Text, triggerHaptic } from '@tloncorp/ui';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useForm, useFormState } from 'react-hook-form';
 import { View, YStack } from 'tamagui';
 
 import { AttestationPane } from './AttestationPane';
 import { OTPInput } from './Form/OTPInput';
 
-// The country picker and phone format data are only used to enter a number.
-const PhoneNumberInput = lazy(() =>
-  import('./Form/PhoneNumberInput').then(({ PhoneNumberInput }) => ({
-    default: PhoneNumberInput,
-  }))
-);
+import { PhoneNumberInput } from './Form/PhoneNumberInputLoader';
 
 interface Props {
   attestation: db.Attestation | null;

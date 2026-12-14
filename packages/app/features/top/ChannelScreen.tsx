@@ -620,19 +620,15 @@ export default function ChannelScreen(props: Props) {
   const opensAtLatestOnWeb = isWideWebChat && !usesCursor;
   const isInitialFillPending = useInitialPostFill({
     scopeKey: `${currentChannelId}:${usesCursor ? cursor : 'newest'}`,
-    // Before the first read returns there are no posts to count, as distinct
-    // from a conversation that has none.
+    // A cached preview has no page boundaries. Start the fill timeout only
+    // once the first real read returns, including when it returns no rows.
     postCount: postsQueryNeverRuns
       ? 0
-      : postsQuery.data
+      : postsQuery.data && !postsQuery.isPlaceholderData
         ? (posts?.length ?? null)
         : null,
     postsBeforeAnchor,
-    // React Query has no page boundaries yet for a placeholder. A prior
-    // one-row preview must not finish the fill or queue another range read.
-    hasOlderPosts:
-      postsQuery.hasNextPage ||
-      (opensAtLatestOnWeb && postsQuery.isPlaceholderData),
+    hasOlderPosts: postsQuery.hasNextPage,
     hasError: postsQuery.isError,
   });
 

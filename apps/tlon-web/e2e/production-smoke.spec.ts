@@ -39,6 +39,14 @@ test('production build loads without runtime errors', async ({
   expect(html).toMatch(
     /<link rel="modulepreload"[^>]+\/assets\/app-[^"]+\.js"/
   );
+  // A static import could remove the chunk and still pass the startup check.
+  const manifest = await page.request.get(
+    new URL('/apps/groups/sw-1.js', page.url()).href
+  );
+  expect(manifest.ok()).toBe(true);
+  const assets = await manifest.text();
+  expect(assets).toMatch(/assets\/BucketsLiveChannel-[\w-]+\.js/);
+  expect(assets).toMatch(/assets\/HighlightedCode-[\w-]+\.js/);
   expect(
     await page.evaluate(() =>
       performance

@@ -1,13 +1,15 @@
 import { LoadingSpinner } from '@tloncorp/ui';
-import { type ComponentProps, Suspense, lazy } from 'react';
+import { type ComponentProps, Suspense } from 'react';
+
+import { lazyWithReload } from '../../lib/lazyWithReload';
 
 // Keep the file preview parser out of startup and ordinary chat channels.
-const Channel = lazy(() =>
+const Channel = lazyWithReload(() =>
   import('./BucketsLiveChannel').then(({ BucketsLiveChannel }) => ({
     default: BucketsLiveChannel,
   }))
 );
-const File = lazy(() =>
+const File = lazyWithReload(() =>
   import('./BucketsLiveFile').then(({ BucketsLiveFile }) => ({
     default: BucketsLiveFile,
   }))

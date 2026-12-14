@@ -237,6 +237,7 @@ export const ScreenHeaderComponent = ({
       : title;
 
   const horizontalWebTitle = Platform.OS === 'web' && useHorizontalTitleLayout;
+  const clusterMaxWidth = horizontalWebTitle ? '100%' : titleMaxWidth;
   const horizontalTitleStack: ViewStyle = {
     flexDirection: 'row-reverse',
     justifyContent: 'flex-end',
@@ -279,7 +280,7 @@ export const ScreenHeaderComponent = ({
       gap="$s"
       height={nativeTitleHeight ?? '$4xl'}
       // The horizontal row has already reserved space for the subtitle.
-      maxWidth={horizontalWebTitle ? '100%' : titleMaxWidth}
+      maxWidth={clusterMaxWidth}
       minWidth={0}
       flexShrink={1}
     >
@@ -342,7 +343,7 @@ export const ScreenHeaderComponent = ({
       accessibilityLabel={typeof title === 'string' ? title : undefined}
       style={{
         alignSelf: useHorizontalTitleLayout ? 'flex-start' : 'center',
-        maxWidth: titleMaxWidth,
+        maxWidth: clusterMaxWidth,
         minWidth: 0,
         flexShrink: 1,
       }}

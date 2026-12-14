@@ -1097,7 +1097,7 @@ function BareChatInput(
     const previous = document.activeElement;
     const cleanup = () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener('keydown', focus, true);
+      window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('pointerdown', cancel, true);
     };
     const cancel = () => {
@@ -1111,7 +1111,20 @@ function BareChatInput(
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(focus);
     });
-    window.addEventListener('keydown', focus, true);
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Shift') return;
+      if (
+        event.key.length === 1 &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        focus();
+      } else {
+        cancel();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('pointerdown', cancel, true);
     return cleanup;
   }, [shouldBlur, shouldAutoFocus, editingPost]);

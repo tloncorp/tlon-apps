@@ -17,7 +17,7 @@ type TestFixtures = {
   budPage: Page;
 };
 
-async function markContextAsE2E(context: BrowserContext) {
+export async function markContextAsE2E(context: BrowserContext) {
   await context.addInitScript(() => {
     (globalThis as any).TLON_IS_E2E = true;
   });

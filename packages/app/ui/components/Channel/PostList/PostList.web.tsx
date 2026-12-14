@@ -149,7 +149,8 @@ const PostListSingleColumn: PostListComponent = React.forwardRef(
       onEndReachedThreshold,
       onStartReached,
       onStartReachedThreshold,
-      scrollerContentKey: scrollHeight,
+      // A short page can add posts without growing the full-height container.
+      scrollerContentKey: `${scrollHeight}:${orderedData.length}`,
     });
 
     const [insideScrolledToBottomBoundary] = useScrollBoundary(
@@ -714,6 +715,9 @@ function useBoundaryCallbacks({
    */
   scrollerContentKey: unknown;
 }) {
+  // Enabling pagination after a preview need not change the scroll height.
+  const canLoadStart = !!onStartReached;
+  const canLoadEnd = !!onEndReached;
   const onStartReachedGuarded = useDeduplicateInvocationBy(
     () => scrollerContentKey,
     isEqual,
@@ -724,7 +728,7 @@ function useBoundaryCallbacks({
     side: 'top',
   });
   useEffect(() => {
-    if (getReachedStart() ?? false) {
+    if (canLoadStart && getReachedStart()) {
       onStartReachedGuarded?.();
     } else {
       // If user scrolled away from the boundary, make sure we always allow the
@@ -735,6 +739,7 @@ function useBoundaryCallbacks({
       );
     }
   }, [
+    canLoadStart,
     getReachedStart,
     reachedStart,
     onStartReachedGuarded,
@@ -763,7 +768,7 @@ function useBoundaryCallbacks({
     side: 'bottom',
   });
   useEffect(() => {
-    if (getReachedEnd() ?? false) {
+    if (canLoadEnd && getReachedEnd()) {
       onEndReachedGuarded?.();
     } else {
       // If user scrolled away from the boundary, make sure we always allow the
@@ -773,6 +778,7 @@ function useBoundaryCallbacks({
       );
     }
   }, [
+    canLoadEnd,
     getReachedEnd,
     reachedEnd,
     onEndReachedGuarded,

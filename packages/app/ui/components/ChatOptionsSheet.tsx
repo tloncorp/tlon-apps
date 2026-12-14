@@ -69,7 +69,7 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
   onOpenChange: propOnOpenChange,
   onNativeDismissed,
 }: ChatOptionsSheetProps) {
-  const { open: contextOpen, setChat, group } = useChatOptions();
+  const { open: contextOpen, setChat, group, channel } = useChatOptions();
   // Use props for explicit control (popovers). The provider owns native sheets.
   const isOpen = propOpen ?? false;
   const preserveChatOnDismiss = useIsNativeSheet();
@@ -113,7 +113,10 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
   const groupId =
     chat.type === 'group'
       ? chat.id
-      : group?.channels?.length === 1
+      : (isOpen || preserveChatOnDismiss) &&
+          channel?.id === chat.id &&
+          group?.id === channel.groupId &&
+          group?.channels?.length === 1
         ? group.id
         : undefined;
   const props = {
@@ -147,7 +150,9 @@ export const ChatOptionsSheet = React.memo(function ChatOptionsSheet({
       }}
     />
   );
-  if (!isOpen) return trigger;
+  // Don't position a desktop popover against the empty shell of a pending read.
+  const loaded = groupId ? group?.id === groupId : channel?.id === chat.id;
+  if (!isOpen || !loaded) return trigger;
 
   return (
     <Popover
