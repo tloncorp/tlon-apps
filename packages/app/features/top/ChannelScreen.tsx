@@ -20,6 +20,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { Platform } from 'react-native';
 import { isWeb } from 'tamagui';
 
 import { useChannelNavigation } from '../../hooks/useChannelNavigation';
@@ -243,7 +244,14 @@ export default function ChannelScreen(props: Props) {
   // move as the channel is marked read; see nextChannelUnreadSnapshot for when
   // a return to the channel takes a new one.
   const [initialChannelUnreadSnapshot, setInitialChannelUnreadSnapshot] =
-    React.useState<ChannelUnreadSnapshot | null>(null);
+    React.useState<ChannelUnreadSnapshot | null>(() => {
+      if (Platform.OS !== 'ios' || selectedPostId || !channel) return null;
+      const unread = store.getCachedChannelUnread(currentChannelId);
+      // Only preview the newest page. A fresh focus read still owns the divider and read receipts.
+      return unread !== undefined && !unread?.countWithoutThreads
+        ? { channelId: currentChannelId, unread }
+        : null;
+    });
   const [unreadSnapshotIsFresh, setUnreadSnapshotIsFresh] =
     React.useState(false);
   const [clearedCursor, setClearedCursor] = React.useState(false);

@@ -431,6 +431,14 @@ describe('floating conversation composer', () => {
   });
 });
 
+it('reveals a docked iOS conversation at the newest post on load', async () => {
+  state.docked = true;
+  mount();
+  expect(state.listProps.style).toContainEqual({ opacity: 0 });
+  await act(async () => (state.listProps.onLoad as () => void)());
+  expect(state.listProps.style).not.toContainEqual({ opacity: 0 });
+});
+
 it('honors a history scroll delivered from the worklet after the drag ends', async () => {
   state.docked = true;
   mount();

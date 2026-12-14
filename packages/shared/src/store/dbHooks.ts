@@ -369,12 +369,25 @@ export const useUnreadUnseenActivityCount = ({
 export const useHaveUnreadUnseenActivity = () =>
   useUnreadUnseenActivityCount() > 0;
 
+const channelUnreadKey = (channelId?: string | null) =>
+  ['channelUnread', keyFromQueryDeps(db.getChannelUnread), channelId] as const;
+
+// A missing cache entry and a checked channel with no unread row are distinct.
+export function getCachedChannelUnread(channelId: string) {
+  const entry = db.queryClient.getQueryState<db.ChannelUnread | null>(
+    channelUnreadKey(channelId)
+  );
+  return entry?.status === 'success' && !entry.isInvalidated
+    ? entry.data
+    : undefined;
+}
+
 const useChannelUnreadRow = (channelId?: string | null) => {
-  const depsKey = useKeyFromQueryDeps(db.getChannelUnread);
   const { data } = useQuery({
     enabled: !!channelId,
-    queryKey: ['channelUnread', depsKey, channelId],
-    queryFn: () => db.getChannelUnread({ channelId: channelId ?? '' }),
+    queryKey: useMemo(() => channelUnreadKey(channelId), [channelId]),
+    queryFn: async () =>
+      (await db.getChannelUnread({ channelId: channelId ?? '' })) ?? null,
   });
   return data ?? null;
 };

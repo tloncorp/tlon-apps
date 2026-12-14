@@ -650,12 +650,14 @@ function useConversationAnchorTarget({
 
 function useInitialConversationScroll({
   anchorTarget,
+  nativeFollowsEnd,
   isInitialAnchorReady,
   isLoading,
   itemCount,
   onInitialScrollCompleted,
 }: {
   anchorTarget: ReturnType<typeof useConversationAnchorTarget>;
+  nativeFollowsEnd: boolean;
   isInitialAnchorReady: boolean;
   isLoading: boolean;
   itemCount: number;
@@ -710,6 +712,11 @@ function useInitialConversationScroll({
   // next-frame buffer expansion, so wait through two layout opportunities
   // before applying the exact target from measured row sizes.
   const scheduleInitialScroll = React.useCallback(() => {
+    // The docked iOS viewport follows growth during buffer expansion at the end.
+    if (nativeFollowsEnd && anchorPosition === 'end') {
+      completeInitialScroll();
+      return;
+    }
     if (initialScrollFrameRef.current !== undefined) {
       cancelAnimationFrame(initialScrollFrameRef.current);
     }
@@ -719,7 +726,7 @@ function useInitialConversationScroll({
         completeInitialScroll();
       });
     });
-  }, [completeInitialScroll]);
+  }, [anchorPosition, completeInitialScroll, nativeFollowsEnd]);
 
   React.useLayoutEffect(() => {
     attemptIsActiveRef.current = true;
@@ -1131,6 +1138,7 @@ const ConversationPostListAttempt = React.forwardRef<
       scheduleInitialScroll,
     } = useInitialConversationScroll({
       anchorTarget,
+      nativeFollowsEnd,
       isInitialAnchorReady,
       isLoading,
       itemCount: postsWithNeighbors.length,

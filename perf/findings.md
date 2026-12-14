@@ -27,3 +27,13 @@ A channel and thread already observe the user's bot ships. Reuse that result in 
 [Before](clips/rows.mp4) · [After](clips/lens.mp4) · [After timings](runs/lens.csv)
 
 Repeat DM and Harbor peak JS fell from 157 to 140 ms and 294 to 259 ms. Basic Group rose from 207 to 238 ms. Cold DM and Harbor improved from 208 to 174 ms and 254 to 229 ms. These single comparisons do not establish a group speedup.
+
+## Start the newest page from cache
+
+A temporary diagnostic build logged the first render of the four revisited channels. All four had channel data and a valid cached unread result. With that snapshot, the existing React Query placeholder supplied 12, 9, 46 and 32 posts respectively on the first render, before the focus read finished. No extra page cache. Invalidated, missing, unread and selected-post entries still wait for the authoritative read. Focus still gates marking as read.
+
+The focused docked iOS viewport holds the end during growth, so the newest page can start exact positioning on load without two more frame callbacks. Indexed anchors still wait. The docked-list test checks visibility before advancing the frame clock.
+
+[Before](clips/lens.mp4) · [After](clips/warm.mp4) · [After timings](runs/warm.csv)
+
+Approximate first visible messages in the repeat recording went from 348 to 299 ms in the DM, 508 to 397 in Basic Group and 584 to 499 in Harbor. Harbor's full transition took longer, 634 to 807 ms. A cached first React render still leaves native frames empty while the list measures. JS peaks on those opens went from 140, 238 and 259 to 136, 215 and 226 ms.
