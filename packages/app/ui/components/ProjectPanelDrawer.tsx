@@ -26,15 +26,8 @@ import Animated, {
 import { useTheme } from 'tamagui';
 
 import { ScreenHeaderPausedProvider } from './ScreenHeader';
-import { shouldSettleOpen } from './projectPanelDrag';
+import { settleSpring, shouldSettleOpen } from './projectPanelDrag';
 
-// Settles without overshoot, and starts at the finger's speed when a drag lets
-// go, as an iOS push does.
-const SPRING = {
-  duration: 380,
-  dampingRatio: 1,
-  overshootClamping: true,
-} as const;
 /** How far the chat moves aside, as a share of the screen. */
 const CHAT_SHIFT = 0.3;
 const WARM_AFTER_MS = 600;
@@ -98,7 +91,7 @@ export function ProjectPanelDrawer({
       }
       progress.value = withSpring(
         toOpen ? 1 : 0,
-        { ...SPRING, velocity },
+        settleSpring(velocity),
         finish
       );
     },
