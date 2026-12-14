@@ -1,5 +1,5 @@
 ::  One revision-checked conversation policy for native and hosted settings.
-/-  t=harness-tlon, g=groups-ver, c=channels, d=channels-ver
+/-  t=harness-tlon, g=groups-ver, c=channels, d=channels-ver, n=notes
 /+  p=harness-tlon-policy, j=harness-workspace-json, paths=harness-tlon-paths,
     membership=harness-tlon-membership
 |%
@@ -287,5 +287,26 @@
       ==
     ?~  write  |
     (writable writers.u.perm u.write)
+  ::  +can-write-note: whether our ship may create notes in notebook .flag.
+  ::  Requires %notes running, live view access (which rechecks group access
+  ::  for group-mode notebooks), and an %owner or %editor role.
+  ::
+  ++  can-write-note
+    |=  =flag:n
+    ^-  ?
+    ?.  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/$)  |
+    =/  prefix=path  /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0
+    =/  suffix=path  /(scot %p ship.flag)/[name.flag]
+    =/  detail=(unit notebook-detail:n)
+      %-  mole  |.
+      .^(notebook-detail:n %gx (weld prefix (weld /notebook (weld suffix /noun))))
+    ?~  detail  |
+    =/  members=(unit (list member-record:n))
+      %-  mole  |.
+      .^((list member-record:n) %gx (weld prefix (weld /members (weld suffix /noun))))
+    ?~  members  |
+    %+  lien  u.members
+    |=  item=member-record:n
+    &(=(our.bowl ship.item) ?=(?(%owner %editor) role.item))
   --
 --

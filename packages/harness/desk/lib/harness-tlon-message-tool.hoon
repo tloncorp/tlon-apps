@@ -85,6 +85,8 @@
       (make-message-blob:hp (scot %da id) author:+.+.post sent:+.+.post content:+.+.post blob:+.+.post)
     =/  reply  (channel-reply nest.to u.parent.to id)
     (make-message-blob:hp (scot %da id) author:+.+.reply sent:+.+.reply content:+.+.reply blob:+.+.reply)
+      %notes
+    !!
   ==
 ::
 ++  read
@@ -165,6 +167,8 @@
       |=  [at=@da value=(may:v9:dv post:v9:dv)]
       ?:  ?=(%| -.value)  ~
       `(channel-post:hp +.value)
+        %notes
+      !!
     ==
   ::  Shorter previews leave room for escaped text in eleven context rows.
   =/  rows
@@ -217,5 +221,7 @@
       ?>  =(our.bowl (author-ship:authors author:+.+.reply))
       [%channel nest.to %post %reply u.parent.to %edit id +.+.reply(content content)]
     [%pass wire %agent [our.bowl %channels] %poke %channel-action-2 !>(command)]
+      %notes
+    !!
   ==
 --

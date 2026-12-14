@@ -20,6 +20,7 @@
   ?-  -.to
     %dm       [%dm who.to]
     %channel  [%channel nest.to]
+    %notes    [%channel [%notes flag.to]]
   ==
 ::  Resolve a channel to its verified governing group (from %channels
 ::  perm.group), requiring that group to exist and list the channel.

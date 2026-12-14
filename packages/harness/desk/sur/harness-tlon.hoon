@@ -1,5 +1,5 @@
 ::  Tlon-specific state belongs to a hand, never to the semantic head.
-/-  c=channels, g=groups, a=activity-ver, h=harness, ad=harness-adapter, cr=harness-cron
+/-  c=channels, g=groups, a=activity-ver, h=harness, ad=harness-adapter, cr=harness-cron, n=notes
 /-  sa=steward-automation
 |%
 +$  response  ?(%off %mentions %all)
@@ -41,6 +41,7 @@
 +$  destination
   $%  [%dm who=@p parent=(unit message-id:a)]
       [%channel nest=nest:c parent=(unit @da)]
+      [%notes flag=flag:n]
   ==
 +$  input  [actor=@p event=@t to=destination text=@t]
 +$  lane  [to=destination epoch=@ud tools=(list tool-grant:h)]
@@ -81,12 +82,14 @@
   [enabled=$~(| ?) owner=(unit @p) after=@da records=(map input-id:h lens-record) error=@t]
 ::  What a schedule took from a Steward edit: the IANA zone it was created
 ::  in, which the head keeps only as an offset, the every schedule it was
-::  made from, and the name and description Harness jobs do not have.
+::  made from, the name and description Harness jobs do not have, and any
+::  separate destination for failure and cancellation notices.
 +$  task-names
   $:  zone=(unit @t)
       every=(unit cadence)
       name=(unit @t)
       description=(unit @t)
+      failure=(unit destination)
   ==
 ::  An every schedule as Steward gave it, and the cron expression the hand
 ::  made of it. A job whose expression has since changed is shown as cron.
@@ -112,8 +115,8 @@
       edits=(map @uv task-edit)
       projected=$~(| ?)
   ==
-+$  state-10
-  $:  %10
++$  state-11
+  $:  %11
       deferred=(map destination [after=@da until=@da])
       =approvals
       automation=automation

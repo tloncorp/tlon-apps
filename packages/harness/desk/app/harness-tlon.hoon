@@ -52,7 +52,7 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
-=|  state-10:t
+=|  state-11:t
 =*  state  -
 ^-  agent:gall
 =<
@@ -550,6 +550,7 @@
       schedules.automation
       names.automation
       conversation-binding
+      failure-unopenable
     ==
   ?:  ?=(%| -.planned)
     (finalize id.dispatch [%error type.p.planned ~[leaf+(trip message.p.planned)]])
@@ -605,6 +606,32 @@
       `(rap 3 'the bot\'s replies are off in ' where '; turn them on in its Tlon settings' ~)
     ?:  =(`& (mole |.((can-write:~(. directory:permissions bowl) nest.to))))  ~
     `(rap 3 'the bot cannot post in ' where '; add it to the channel with permission to write' ~)
+  ::
+      %notes
+    ?:  =(`& (mole |.((can-write-note:~(. directory:permissions bowl) flag.to))))  ~
+    `(rap 3 'the bot cannot write in ' where '; add it to the notebook as an editor' ~)
+  ==
+::
+::  +failure-unopenable: why the hand cannot post failure notices at .to.
+::  A failure destination needs write permission, never a conversation or
+::  reply rule, and cannot be a notes notebook.
+::
+++  failure-unopenable
+  |=  to=destination:t
+  ^-  (unit @t)
+  =/  where  (target:automation-lib (address:p to))
+  ?.  enabled.policy  `'the bot is turned off; turn it on in its Tlon settings'
+  ?-  -.to
+      %dm
+    ?^  (speaker-grants who.to to ~)  ~
+    `(cat 3 'the bot cannot reply in the DM with ' where)
+  ::
+      %channel
+    ?:  =(`& (mole |.((can-write:~(. directory:permissions bowl) nest.to))))  ~
+    `(rap 3 'the bot cannot post in ' where '; add it to the channel with permission to write' ~)
+  ::
+      %notes
+    `'delivery.failureDestination cannot be a notes channel; pick a chat, gallery or notebook, or your DM'
   ==
 ::
 ::  +lane-for: the session of the bot's conversation at .to, and the
@@ -677,7 +704,11 @@
   |=  [sid=@t to=destination:t]
   ^-  binding:hh
   =/  actors=(list @t)
-    ?:(?=(%channel -.to) ~['*'] ~[(scot %p who.to)])
+    ?-  -.to
+      %channel  ~['*']
+      %dm       ~[(scot %p who.to)]
+      %notes    ?~(owner.policy ~ ~[(scot %p u.owner.policy)])
+    ==
   ['tlon' (address:p to) sid actors &]
 ::
 ::  +resume: the edits waiting on the open whose hand request is .id, once
@@ -1244,7 +1275,7 @@
       =/  [owner=@p address=@t open=?]  u.parsed
       ?.  =(`owner owner.policy)  (emit (fail '-32602' 'Tlon owner changed'))
       =/  to  (conversation:automation-lib address)
-      ?~  to  (emit (fail '-32602' 'Expected a DM or channel address'))
+      ?~  to  (emit (fail '-32602' 'Expected a DM, channel or notes address'))
       ?:  &(?=(%dm -.u.to) !=(owner who.u.to))
         (emit (fail '-32602' 'A scheduled DM must go to the owner'))
       ?.  head-live  (emit (fail '-32603' 'Harness head disconnected'))
@@ -1264,6 +1295,62 @@
         ==
       =?  cor  &(open !ready)  (open-conversation ~ u.to)
       (emit (reply (pairs:enjs:format ~[['binding' %s p.source] ['ready' %b ready]])))
+        %'harness/tlon/schedule-failure'
+      =/  raw=(unit json)  params.inbound
+      ?.  ?=([~ %o *] raw)  (emit (fail '-32602' 'Expected params object'))
+      =/  owner-json  (~(get by p.u.raw) 'owner')
+      =/  owner=(unit @p)
+        ?.  ?=([~ %s *] owner-json)  ~
+        (slaw %p p.u.owner-json)
+      ?~  owner  (emit (fail '-32602' 'Expected owner'))
+      ?.  =(owner owner.policy)  (emit (fail '-32602' 'Tlon owner changed'))
+      =/  id-json  (~(get by p.u.raw) 'id')
+      =/  addr-json  (~(get by p.u.raw) 'address')
+      =/  check=?  =(`[%b &] (~(get by p.u.raw) 'check'))
+      ::  List all schedule failure destinations when neither id nor check is given.
+      ?:  &(?=(~ id-json) !check)
+        =/  rows=(list [@t json])
+          %+  murn  ~(tap by names.automation)
+          |=  [id=@uv meta=task-names:t]
+          ?~  failure.meta  ~
+          `[(scot %uv id) %s (address:p u.failure.meta)]
+        (emit (reply (pairs:enjs:format rows)))
+      ::  Validate a failure destination address (for dry-run or set).
+      =/  parsed-dest=(each (unit destination:t) @t)
+        ?~  addr-json  [%& ~]
+        ?:  ?=(~ u.addr-json)  [%& ~]
+        ?.  ?=(%s -.u.addr-json)  [%| 'Expected address string or null']
+        =/  to  (conversation:automation-lib p.u.addr-json)
+        ?~  to  [%| (cat 3 'failureDestination is not a ship or channel: ' p.u.addr-json)]
+        ?:  ?=(%notes -.u.to)
+          [%| 'delivery.failureDestination cannot be a notes channel; pick a chat, gallery or notebook, or your DM']
+        ?:  &(?=(%dm -.u.to) !=(u.owner who.u.to))
+          [%| 'delivery.failureDestination delivers only to the owner\'s DM or a channel']
+        =/  reason  (failure-unopenable u.to)
+        ?^  reason  [%| u.reason]
+        [%& to]
+      ?:  ?=(%| -.parsed-dest)
+        (emit (reply (pairs:enjs:format ~[['refuse' %s p.parsed-dest]])))
+      ?:  check
+        %-  emit
+        %-  reply
+        %-  pairs:enjs:format
+        ~[['ok' %b &] ['address' ?~(p.parsed-dest ~ [%s (address:p u.p.parsed-dest)])]]
+      =/  id=(unit @uv)
+        ?.  ?=([~ %s *] id-json)  ~
+        (slaw %uv p.u.id-json)
+      ?~  id  (emit (fail '-32602' 'Expected schedule id'))
+      =/  before  projection
+      =/  kept  (~(gut by names.automation) u.id *task-names:t)
+      =.  names.automation  (~(put by names.automation) u.id kept(failure p.parsed-dest))
+      =.  cor  (reproject before)
+      %-  emit
+      %-  reply
+      %-  pairs:enjs:format
+      :~  ['ok' %b &]
+          ['id' %s (scot %uv u.id)]
+          ['address' ?~(p.parsed-dest ~ [%s (address:p u.p.parsed-dest)])]
+      ==
         %'harness/tlon/work'
       =/  connected  head-live
       =/  found
@@ -2645,6 +2732,7 @@
   ^-  ?
   ?&  enabled.policy
       ?|  ?=(%dm -.to)
+          ?=(%notes -.to)
           !=(%off response:(channel-rule:p policy nest.to))
           (owner-answered:p our.bowl policy nest.to actor-owner)
       ==
@@ -2656,7 +2744,7 @@
 ++  lane-tools
   |=  [lane=lane:t defaults=(list tool-grant:h)]
   ^-  (list tool-grant:h)
-  ?:  ?=(%channel -.to.lane)  defaults
+  ?:  |(?=(%channel -.to.lane) ?=(%notes -.to.lane))  defaults
   (need (speaker-grants who.to.lane to.lane defaults))
 ::
 ++  owner-lane
@@ -2920,6 +3008,7 @@
     =/  text  (admitted-text event waiting open)
     ?~  text  ~
     (quoted-posts u.speaker u.text)
+  ?:  ?=(%notes -.to)  ~
   ?:  ?=(%dm -.to)
     =/  contact  (render ~ ~)
     ::  The owner's own DM carries the workspace rule, except beside a tap.
@@ -3030,7 +3119,7 @@
   :-  ~
   :^    raw.cited
       (label:input author (nickname:messenger author))
-    (address:p to(parent ~))
+    (address:p [%channel chan.cited ~])
   content.u.found
 ::
 ++  route-ready
@@ -3316,6 +3405,8 @@
     [%approval-unban @ @ ~]  (agent-approval-unban wire sign)
     [%approval-reply @ ~]  (agent-approval-reply wire sign)
     [%publish @ @ ~]  (agent-publish wire sign)
+    [%publish-notes-poke @ @ ~]  (agent-publish-notes-poke wire sign)
+    [%publish-notes @ @ ~]  (agent-publish-notes wire sign)
   ==
 ::
 ++  agent-lens-events
@@ -3943,9 +4034,14 @@
   ?.  =((slav %ud i.t.t.wire) attempt.u.delivery)  cor
   ?.  =(%send stage.u.delivery)  cor
   =/  publication  (~(got by outbox:ledger) id)
+  =/  lane  (delivery-lane sid.publication)
+  =/  target=(unit destination:t)  ?~(lane ~ (delivery-target publication u.lane))
+  =/  is-channel=?
+    ?^  target  ?=(%channel -.u.target)
+    !=('dm/' (cut 3 [0 3] address.publication))
   ::  A channel client's positive poke ack only means it queued a command.
   ::  Advance on the host-confirmed response, not this optimistic local ack.
-  ?:  &(?=(~ p.sign) !=('dm/' (cut 3 [0 3] address.publication)))  cor
+  ?:  &(?=(~ p.sign) is-channel)  cor
   =.  cor
     ?~  p.sign  cor
     %-  (slog 'harness-tlon: publication rejected' u.p.sign)
@@ -3960,6 +4056,72 @@
     %receipt
     id
   [%receipt-at 'tlon' id 'harness-tlon' attempt.updated status.updated external.updated]
+::
+++  agent-publish-notes-poke
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%publish-notes-poke @ @ ~] wire)
+  ?.  ?=(%poke-ack -.sign)  cor
+  =/  id=@uv  (slav %uv i.t.wire)
+  =/  attempt=@ud  (slav %ud i.t.t.wire)
+  =/  delivery  (~(get by deliveries) id)
+  ?~  delivery  cor
+  ?.  =(attempt attempt.u.delivery)  cor
+  ?.  =(%send stage.u.delivery)  cor
+  ?~  p.sign
+    =/  req-id=@uv  (sham [%notes-delivery id attempt])
+    %-  emit
+    :*  %pass  /publish-notes/(scot %uv id)/(scot %ud attempt)
+        %agent  [our.bowl %notes]  %watch  /v1/request/(scot %uv req-id)
+    ==
+  %-  (slog 'harness-tlon: notes publication poke rejected' u.p.sign)
+  =/  updated  u.delivery(stage %receipt, status %failed, external '')
+  =.  deliveries  (~(put by deliveries) id updated)
+  =.  cor  cor(error 'Notes rejected a publication; inspect its hand receipt and the ship log.')
+  (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
+::
+++  agent-publish-notes
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  ?>  ?=([%publish-notes @ @ ~] wire)
+  =/  id=@uv  (slav %uv i.t.wire)
+  =/  attempt=@ud  (slav %ud i.t.t.wire)
+  =/  delivery  (~(get by deliveries) id)
+  ?~  delivery  cor
+  ?.  =(attempt attempt.u.delivery)  cor
+  ?.  =(%send stage.u.delivery)  cor
+  ?:  ?=(%watch-ack -.sign)
+    ?~  p.sign  cor
+    =/  updated  u.delivery(stage %receipt, status %uncertain)
+    =.  deliveries  (~(put by deliveries) id updated)
+    (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %uncertain external.updated])
+  ?:  ?=(%kick -.sign)
+    =/  updated  u.delivery(stage %receipt, status %uncertain)
+    =.  deliveries  (~(put by deliveries) id updated)
+    (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %uncertain external.updated])
+  ?.  ?=(%fact -.sign)  cor
+  =.  cor  (emit [%pass wire %agent [our.bowl %notes] %leave ~])
+  ?.  =(%notes-response-1 p.cage.sign)
+    =/  updated  u.delivery(stage %receipt, status %uncertain)
+    =.  deliveries  (~(put by deliveries) id updated)
+    (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %uncertain external.updated])
+  =/  response  !<(response:v1:notes q.cage.sign)
+  =/  [status=?(%delivered %failed %uncertain) ext=@t]
+    ?+  -.body.response  [%uncertain external.u.delivery]
+        %error  [%failed '']
+        %ok
+      =/  res=r-notes:notes  r-notes.body.response
+      ?.  ?&  ?=(%update -.res)
+              ?=([%note @ %created *] u-notebook.update.res)
+          ==
+        [%delivered external.u.delivery]
+      =/  nid=@ud  id.u-notebook.update.res
+      :-  %delivered
+      (rap 3 'notes/' (scot %p ship.flag.res) '/' name.flag.res '/' (scot %ud nid) ~)
+    ==
+  =/  updated  u.delivery(stage %receipt, status status, external ext)
+  =.  deliveries  (~(put by deliveries) id updated)
+  (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt status ext])
 ++  catch-up
   ^+  cor
   ?.  enabled.policy  cor(catching-up |)
@@ -5453,6 +5615,13 @@
           ' parentheses when it has one, and a colon. A display name is a'
           ' label, not identity or permission'
       ==
+    ::
+        %notes
+      %+  rap  3
+      :~  'for notes notebook '
+          (address:p to.u.lane)
+          '. Your final response is saved as a new note in the notebook\'s root folder'
+      ==
     ==
   =/  suffix=@t
     %+  rap  3
@@ -5639,9 +5808,11 @@
     ?.  =(attempt attempt.delivery)
       engine(deliveries (~(del by deliveries.engine) id))
     =/  lane  (delivery-lane:engine sid.u.publication)
+    =/  target=(unit destination:t)
+      ?~(lane ~ (delivery-target:engine u.publication u.lane))
     =/  proof
-      ?:  |(!=(%send stage.delivery) ?=(~ lane))  ~
-      (published:messenger to.u.lane external.delivery)
+      ?:  |(!=(%send stage.delivery) ?=(~ target))  ~
+      (published:messenger u.target external.delivery)
     ?^  proof  (confirmed:engine u.proof)
     =/  updated  delivery(stage %receipt)
     =?  status.updated  =(%send stage.delivery)  %uncertain
@@ -5663,9 +5834,14 @@
   =/  found  (~(get by outbox.hands) id)
   ?~  found  engine
   =/  publication  u.found
+  =/  lane  (delivery-lane:engine sid.publication)
+  =/  target-address=@t
+    ?~  lane  address.publication
+    =/  target  (delivery-target:engine publication u.lane)
+    ?~(target address.publication (address:p u.target))
   ?.  ?&  =('tlon' hand.publication)
           =('harness-tlon' worker.publication)
-          =(address.publication (address:p to.proof))
+          =(target-address (address:p to.proof))
           ?=(?(%claimed %uncertain) status.publication)
       ==
     engine
@@ -5710,7 +5886,9 @@
   ?:  (~(has by deliveries.engine) id)  engine
   =/  lane  (delivery-lane:engine sid.publication)
   ?~  lane  engine
-  ?:  &(?=(%channel -.to.u.lane) !publications-connected:engine)  engine
+  =/  target  (delivery-target:engine publication u.lane)
+  ?~  target  engine
+  ?:  &(?=(%channel -.u.target) !publications-connected:engine)  engine
   ?.  (publication-current:engine publication)  engine
   ?.  (publication-speaker-granted:engine hands publication u.lane)  engine
   ?.  (cron-lane-live:engine sid.publication)  engine
@@ -5904,9 +6082,11 @@
       ==
     cor
   =/  lane  (delivery-lane sid.publication)
-  ?:  &(?=(^ lane) ?=(%channel -.to.u.lane) !publications-connected)  cor
+  =/  target=(unit destination:t)  ?~(lane ~ (delivery-target publication u.lane))
+  ?:  &(?=(^ target) ?=(%channel -.u.target) !publications-connected)  cor
   ::  Trust may change between claiming and sending. Do not publish then.
   ?.  ?&  ?=(^ lane)
+          ?=(^ target)
           (publication-current publication)
           (publication-speaker-granted hands publication u.lane)
           (cron-lane-live sid.publication)
@@ -5926,12 +6106,37 @@
     =.  deliveries  (~(put by deliveries) id [attempt %claim %uncertain owner-notice])
     =.  cor  (tell-owner hands publication to.u.lane)
     (abandon id attempt owner-notice kind.publication)
+  ?:  ?=(%notes -.u.target)
+    =/  detail=(unit notebook-detail:notes)
+      %-  mole  |.
+      ?>  .^(? %gu /(scot %p our.bowl)/notes/(scot %da now.bowl)/$)
+      .^  notebook-detail:notes  %gx
+        /(scot %p our.bowl)/notes/(scot %da now.bowl)/v0/notebook/(scot %p ship.flag.u.target)/[name.flag.u.target]/noun
+      ==
+    ?~  detail
+      =.  deliveries  (~(put by deliveries) id [attempt %receipt %failed ''])
+      =.  cor  (observe-request hands publication attempt)
+      (hand %receipt id [%receipt-at 'tlon' id 'harness-tlon' attempt %failed ''])
+    =/  root-folder=@ud  +(id.notebook.u.detail)
+    =/  title=@t  (note-title:automation-lib body.publication)
+    =/  body=@t  (note-body:automation-lib body.publication)
+    =/  req-id=@uv  (sham [%notes-delivery id attempt])
+    =/  external=@t
+      (rap 3 'notes/' (scot %p ship.flag.u.target) '/' name.flag.u.target '/req/' (scot %uv req-id) ~)
+    ::  Persist the attempt and external identity before emitting Notes work.
+    =.  deliveries  (~(put by deliveries) id [attempt %send %uncertain external])
+    =.  cor  (observe-request hands publication attempt)
+    %-  emit
+    :*  %pass  /publish-notes-poke/(scot %uv id)/(scot %ud attempt)
+        %agent  [our.bowl %notes]  %poke  %notes-action-1
+        !>(`action:v1:notes`[req-id %notebook flag.u.target %create-note root-folder title body])
+    ==
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   =/  external=@t  (rap 3 (scot %p our.bowl) '/' (scot %da last-sent) ~)
   ::  Persist the attempt and external identity before emitting Messenger work.
   =.  deliveries  (~(put by deliveries) id [attempt %send %uncertain external])
   =/  blob=(unit @t)
-    ?.  ?=(%dm -.to.u.lane)  ~
+    ?.  ?=(%dm -.u.target)  ~
     ::  Optional presentation cannot prevent delivery of the ordinary reply.
     %-  mole
     |.
@@ -5954,8 +6159,35 @@
       :-  %inline
       %+  join  `inline:v9:dv`[%break ~]
       (turn lines |=(line=@t `inline:v9:dv`line))
-    (emit (publish-story:messenger wire to.u.lane content last-sent ~ blob))
-  (emit (publish:messenger wire to.u.lane body.publication last-sent blob))
+    (emit (publish-story:messenger wire u.target content last-sent ~ blob))
+  (emit (publish:messenger wire u.target body.publication last-sent blob))
+::
+::  +schedule-id: the schedule @uv for a run session id 'schedule-<id>'
+::
+++  schedule-id
+  |=  sid=@t
+  ^-  (unit @uv)
+  ?.  =('schedule-' (end [3 9] sid))  ~
+  (slaw %uv (rsh [3 9] sid))
+::
+::  +delivery-target: where a publication is actually delivered. Replies go
+::  to the lane's destination; failures and cancellations go to the task's
+::  failureDestination if set, or to the owner's DM for a notes notebook
+::  task with none, or otherwise to the lane's destination.
+::
+++  delivery-target
+  |=  [publication=publication:hh lane=lane:t]
+  ^-  (unit destination:t)
+  ?:  =(%reply kind.publication)  `to.lane
+  =/  sid=(unit @uv)  (schedule-id sid.publication)
+  =/  fail=(unit destination:t)
+    ?~  sid  ~
+    =/  meta  (~(get by names.automation) u.sid)
+    ?~(meta ~ failure.u.meta)
+  ?^  fail  fail
+  ?.  ?=(%notes -.to.lane)  `to.lane
+  ?~  owner.policy  ~
+  `[%dm u.owner.policy ~]
 ++  observe-request
   |=  [hands=state:hh publication=publication:hh attempt=@ud]
   ^+  cor

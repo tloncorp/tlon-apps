@@ -220,7 +220,7 @@ function notesOf(job) {
   if (schedule.staggerMs) notes.push(`a stagger of ${schedule.staggerMs} ms is not carried`)
   if (payload.model) notes.push(`model ${payload.model} is not carried; the conversation's model runs it`)
   if (job.failureAlert && typeof job.failureAlert === 'object') notes.push('failure alert is not carried')
-  if (delivery.failureDestination) notes.push('failure destination is not carried')
+  if (delivery.failureDestination?.accountId && delivery.failureDestination.accountId !== 'default') notes.push(`failure destination sent from account ${delivery.failureDestination.accountId}; Harness sends as this ship`)
   if (job.sessionTarget && job.sessionTarget !== 'isolated') notes.push(`ran in ${job.sessionTarget.startsWith('session:') ? 'a named session' : `the ${job.sessionTarget} session`}; a Harness run gets no transcript`)
   if (job.deleteAfterRun) notes.push('deleted after its run in OpenClaw; Harness keeps the finished record until cleared')
   if (job.wakeMode && job.wakeMode !== 'now') notes.push(`wake mode ${job.wakeMode}; Harness runs it at the time`)
@@ -240,15 +240,27 @@ function destinationOf(job, owner, options) {
   if (delivery.channel !== undefined && delivery.channel !== 'tlon') return { refuse: `delivers through ${delivery.channel}, not Tlon` }
   const target = targetOf(delivery.to)
   if (!target || (target.kind === 'dm' && !target.ship)) return { refuse: `unrecognized destination ${delivery.to}` }
-  if (target.kind === 'notebook') return { refuse: `${target.nest} is a notebook; Harness has no conversation there` }
   if (target.kind === 'dm' && target.ship !== owner) return { refuse: `a DM with ${target.ship}, not the owner` }
   const address = target.kind === 'dm' ? `dm/${target.ship}` : target.nest
   if (delivery.threadId === undefined || delivery.threadId === null || delivery.threadId === '') return { address, parent: null, notes: [] }
+  if (target.kind === 'notebook') return { refuse: `${target.nest} is a notebook and has no threads` }
   const parent = parentOf(delivery.threadId)
   if (!parent) return { refuse: `unreadable thread id ${delivery.threadId}` }
   // A DM reply with no author names the partner's message, as the plugin sends it.
   if (target.kind === 'dm' && !parent.author) parent.author = target.ship
   return { address, parent, notes: [] }
+}
+
+function failureDestinationOf(job, owner) {
+  const fd = job.delivery?.failureDestination
+  if (!fd || !fd.to) return { address: null }
+  if (fd.mode !== undefined && fd.mode !== 'announce') return { refuse: `failure destination mode ${fd.mode} has no Harness equivalent` }
+  if (fd.channel !== undefined && fd.channel !== 'tlon') return { refuse: `failure destination delivers through ${fd.channel}, not Tlon` }
+  const target = targetOf(fd.to)
+  if (!target || (target.kind === 'dm' && !target.ship)) return { refuse: `unrecognized failure destination ${fd.to}` }
+  if (target.kind === 'notebook') return { refuse: `failure destination ${target.nest} is a notebook; choose a chat, gallery, diary or the owner's DM` }
+  if (target.kind === 'dm' && target.ship !== owner) return { refuse: `failure destination is a DM with ${target.ship}, not the owner` }
+  return { address: target.kind === 'dm' ? `dm/${target.ship}` : target.nest }
 }
 
 // Plans one task without the ship: { import: {id, destination, kind, args},
@@ -318,8 +330,10 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
   } else notes.push(`WARNING: was limited to ${tools.length} tools and now runs with its conversation's tools`)
   const destination = destinationOf(job, owner, { noneToOwnerDm })
   if (destination.refuse) return refuse(destination.refuse)
+  const failure = failureDestinationOf(job, owner)
+  if (failure.refuse) return refuse(failure.refuse)
   notes.push(...destination.notes)
-  return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, kind: 'prompt', args }, notes, stop }
+  return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, ...(failure.address ? { failureDestination: failure.address } : {}), kind: 'prompt', args }, notes, stop }
 }
 
 const sameParent = (a, b) => a.id === b.id && (!a.author || !b.author || a.author === b.author)
@@ -380,8 +394,8 @@ const scheduleText = ({ schedule = {} }) =>
 // Harness keeps the id, so a repeated create returns the edited row. Under a
 // count, a row with no count or more runs left than it was given differs; fewer
 // left are runs used up.
-export const matches = (row, { binding, address, kind, args }, owner) =>
-  row.sourceBinding === binding && row.destination === address && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
+export const matches = (row, { binding, address, failureDestination = null, kind, args }, owner, existingFailure = null) =>
+  row.sourceBinding === binding && row.destination === address && (existingFailure ?? null) === (failureDestination ?? null) && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
   (args.at ? row.schedule === args.at : row.schedule === args.schedule && row.timezone === args.timezone) &&
   (args.runs === undefined || (row.remaining !== null && row.remaining <= Number(args.runs)))
 
@@ -396,6 +410,12 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
   }
   const conversations = await conversationsOf(client)
   const existing = new Map((await client.call('harness/cron')).map((row) => [row.id, row]))
+  let existingFailures = {}
+  try {
+    existingFailures = (await client.call('harness/tlon/schedule-failure', { owner })) ?? {}
+  } catch {
+    existingFailures = {}
+  }
   const status = new Map()
   const rows = []
   for (const job of tasks) {
@@ -406,6 +426,10 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     if (found.refuse) { row.refuse = found.refuse; continue }
     row.notes.push(...found.notes)
     Object.assign(row.import, found)
+    if (row.import.failureDestination) {
+      const checked = await client.call('harness/tlon/schedule-failure', { owner, address: row.import.failureDestination, check: true })
+      if (checked?.refuse) { row.refuse = checked.refuse; continue }
+    }
     if (!found.binding) {
       const target = await client.call('harness/tlon/schedule-destination', { owner, address: found.address, open: false })
       if (target.refuse) row.refuse = target.refuse
@@ -438,19 +462,24 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     if (row.disabled) [kind, detail] = ['disabled', ', not imported']
     else if (row.refuse) [kind, detail] = ['refused', `: ${row.refuse}`]
     else if (limited) {
-      const same = matches(prior, row.import, owner)
+      const same = matches(prior, row.import, owner, existingFailures[row.import.id] ?? null)
       ;[kind, detail, stop] = [same ? 'exists with a run limit' : 'exists but differs', same ? ' (imported earlier); left as it is' : '', stopOf(prior, now)]
     }
     else if (dryRun) {
       if (!prior) [kind, room] = ['would import', room - 1]
-      else [kind, detail, stop] = [matches(prior, row.import, owner) ? 'already there' : 'exists but differs', '', stopOf(prior, now)]
+      else [kind, detail, stop] = [matches(prior, row.import, owner, existingFailures[row.import.id] ?? null) ? 'already there' : 'exists but differs', '', stopOf(prior, now)]
     } else {
       try {
         if (row.import.needsOpen) await openDestination(client, owner, row.import.address, row.import.binding)
         const made = await client.call('harness/cron/add', { id: row.import.id, binding: row.import.binding, actor: owner, kind: row.import.kind, args: row.import.args })
+        if (!prior && row.import.failureDestination) {
+          const set = await client.call('harness/tlon/schedule-failure', { owner, id: row.import.id, address: row.import.failureDestination })
+          if (set?.refuse) throw new Error(set.refuse)
+          existingFailures[row.import.id] = row.import.failureDestination
+        }
         detail = `, next run ${minute(timeOf(made.next))}`
         if (!prior) [kind, room] = ['imported', room - 1]
-        else [kind, stop] = [matches(made, row.import, owner) ? 'already there' : 'exists but differs', stopOf(made, now)]
+        else [kind, stop] = [matches(made, row.import, owner, existingFailures[row.import.id] ?? null) ? 'already there' : 'exists but differs', stopOf(made, now)]
       } catch (error) {
         const hint = !runs && row.import.args.schedule && error.message === countRequired ? '; if this desk predates optional run counts, rerun with --runs 100' : ''
         ;[kind, detail] = ['failed', `: ${error.message}${hint}`]

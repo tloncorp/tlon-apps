@@ -1,6 +1,6 @@
 ::  Full adapter acknowledgement handling; emitted Messenger cards never run.
 /-  h=harness, t=harness-tlon, hh=harness-hand, g=groups-ver, cr=harness-cron, steward-lens,
-    cv=chat-ver, dv=channels-ver
+    cv=chat-ver, dv=channels-ver, notes
 /+  *test-agent, tp=harness-tlon-policy, hd=harness-hand,
     failure=harness-failure, observe=harness-observe
 /=  adapter  /app/harness-tlon
@@ -23,7 +23,7 @@
   |=  [address=@t attempt=@ud rejected=?]
   =/  m  (mare ,[deliveries=(map @uv delivery:t) receipts=(list action:hh)])
   ^-  form:m
-  =/  saved=state-10:t  *state-10:t
+  =/  saved=state-11:t  *state-11:t
   =.  saved
     %=  saved  owner-initialized  1  enabled.policy  |  deliveries
         (my ~[[0v1 [7 %send %uncertain 'external']]])
@@ -51,7 +51,7 @@
     %^  do-agent  /publish/0v1/(scot %ud attempt)  gill
     [%poke-ack ?:(rejected `~ ~)]
   ;<  =vase  bind:m  get-save
-  (pure:m deliveries:!<(state-10:t vase) (receipts caz))
+  (pure:m deliveries:!<(state-11:t vase) (receipts caz))
 ::
 ++  test-channel-ack-waits-for-host-confirmation
   %-  eval-mare
@@ -117,7 +117,7 @@
   =/  m  (mare ,[sent=? receipts=(list action:hh)])
   ^-  form:m
   =/  to=destination:t  [%channel [%chat ~lux %test] ~]
-  =/  saved=state-10:t  *state-10:t
+  =/  saved=state-11:t  *state-11:t
   =.  saved
     %=  saved
       owner-initialized  1
@@ -287,7 +287,7 @@
   =/  m  (mare ,~)
   ^-  form:m
   =/  to=destination:t  [%dm ~nec ~]
-  =/  saved=state-10:t  *state-10:t
+  =/  saved=state-11:t  *state-11:t
   =.  saved
     %=  saved  owner-initialized  1  policy  [& `~nec ~ %mentions ~ ~ ~ ~ & ~]
         lanes  (my ~[['conversation' [to 0 ~]]])
@@ -308,7 +308,7 @@
   ;<  caz=(list card)  bind:m
     (do-agent wire [~zod %harness] [%fact %noun !>(`(each json @t)`[%& [%o ~]])])
   ;<  =vase  bind:m  get-save
-  =/  s  !<(state-10:t vase)
+  =/  s  !<(state-11:t vase)
   ;<  ~  bind:m  (ex-equal !>(jobs.s) !>(`(map @uv job:t)`~))
   ;<  ~  bind:m
     %+  ex-equal
@@ -330,7 +330,7 @@
 ++  thread  `destination:t`[%channel [%chat ~lux %test] `~2026.9.30]
 ++  room  `destination:t`[%channel [%chat ~lux %test] ~]
 +$  said  [to=destination:t event=@t kind=?(%reply %failure %cancelled) body=@t]
-+$  claimed  [sent=? acts=(list action:hh) saved=state-10:t told=(list notified)]
++$  claimed  [sent=? acts=(list action:hh) saved=state-11:t told=(list notified)]
 +$  notified  [to=@p content=story:v9:dv id=@da]
 ++  quiet-now  ~2026.10.1..00.01.00
 ++  run-of
@@ -391,7 +391,11 @@
   ?:  ?=([%gx @ %harness @ %hand-state %noun ~] path)  `!>(ledger)
   ?:  ?=([%gx @ %harness @ %hand-index %noun ~] path)  `!>((reindex:hd ledger))
   ?:  ?=([%gx @ %harness @ %cron-session @ %noun ~] path)
-    `!>(`(unit schedule:cr)`?:(=('run' (snag 5 `(list @ta)`path)) scheduled ~))
+    =/  sid=@ta  (snag 5 `(list @ta)`path)
+    `!>(`(unit schedule:cr)`?:(|(=('run' sid) =('schedule-0v9' sid)) scheduled ~))
+  ?:  ?=([%gx @ %notes @ %v0 %notebook @ @ %noun ~] path)
+    =/  flag=flag:notes  [(slav %p (snag 6 `(list @ta)`path)) (snag 7 `(list @ta)`path)]
+    `!>(`notebook-detail:notes`[flag [41 'Briefs' ~lux ~2026.10.1 ~2026.10.1 ~lux] %private])
   ?:  ?=([%gx @ %harness @ %cron-authority @ %noun ~] path)  `!>(&)
   ?:  ?=([%gx @ %harness @ %work-card @ %noun ~] path)  `!>(`(unit @t)`~)
   ?:  ?=([%gx @ %harness @ %sessions %json ~] path)  `!>(`json`[%a ~])
@@ -416,8 +420,8 @@
   b(wex (~(put by wex.b) [/head ~zod %harness] [& /hand-events]))
 ++  quiet-saved
   |=  to=destination:t
-  ^-  state-10:t
-  =/  s  *state-10:t
+  ^-  state-11:t
+  =/  s  *state-11:t
   %=  s
     owner-initialized  1
     policy  [& `~nec ~ %mentions ~ ~ ~ ~ & ~]
@@ -447,10 +451,10 @@
   ?>  ?=(%add -.q.q.act)
   `[p.act content.essay.q.q.act q.p.q.act]
 ++  saved
-  =/  m  (mare ,state-10:t)
+  =/  m  (mare ,state-11:t)
   ^-  form:m
   ;<  =vase  bind:m  get-save
-  (pure:m !<(state-10:t vase))
+  (pure:m !<(state-11:t vase))
 ::  The head grants the claim on .said's reply and the adapter takes the
 ::  result. Produces the ledger after the claim.
 ::
@@ -461,7 +465,7 @@
 ::  loaded from .s at .now with only an empty entry for it, takes the result.
 ::
 ++  claim-at
-  |=  [s=state-10:t now=@da db=state:hh id=@uv scheduled=(unit schedule:cr)]
+  |=  [s=state-11:t now=@da db=state:hh id=@uv scheduled=(unit schedule:cr)]
   =/  m  (mare ,[db=state:hh out=claimed])
   ^-  form:m
   =/  [taken=state:hh claim=(each json @t)]  (applied db [%claim 'tlon' id 'harness-tlon'])
@@ -474,7 +478,7 @@
     %-  jab-bowl
     |=(b=bowl b(wex (~(put by wex.b) [wire ~zod %harness] [& /hands/tlon-claim])))
   ;<  caz=(list card)  bind:m  (hand-result wire claim)
-  ;<  after=state-10:t  bind:m  saved
+  ;<  after=state-11:t  bind:m  saved
   (pure:m taken [(published caz) (receipts caz) after (owner-dms caz)])
 ++  abandoned-as
   |=  reason=@t
@@ -519,7 +523,7 @@
     ((quiet-gate taken ~) path)
   ;<  ~  bind:m  connected
   ;<  sent=(list card)  bind:m  (hand-result /hand/claim/0v2 claim)
-  ;<  s=state-10:t  bind:m  saved
+  ;<  s=state-11:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((published sent)) !>(&))
   ;<  ~  bind:m
     %+  ex-equal
@@ -757,7 +761,7 @@
   ;<  ~  bind:m  (ex-silent out)
   ;<  first=(list card)  bind:m  head-fact
   ;<  second=(list card)  bind:m  head-fact
-  ;<  s=state-10:t  bind:m  saved
+  ;<  s=state-11:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((receipts (weld first second))) !>(`(list action:hh)`~))
   ;<  ~  bind:m  (ex-equal !>((published (weld first second))) !>(|))
   ;<  ~  bind:m  (ex-equal !>(deliveries.s) !>(deliveries.saved.out))
@@ -778,7 +782,7 @@
 ::  The adapter reloads, and the head's watch is acknowledged again.
 ::
 ++  reload
-  |=  [s=state-10:t db=state:hh]
+  |=  [s=state-11:t db=state:hh]
   =/  m  (mare ,(list card))
   ^-  form:m
   ;<  ~  bind:m  (set-scry-gate (quiet-gate db ~))
@@ -822,7 +826,7 @@
   ;<  ~  bind:m  (ex-equal !>(?=(%| -.refused)) !>(&))
   ;<  ~  bind:m  (set-scry-gate (quiet-gate abandoned ~))
   ;<  caz=(list card)  bind:m  (hand-result /hand/resolve/0v1 refused)
-  ;<  s=state-10:t  bind:m  saved
+  ;<  s=state-11:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(error.s) !>(''))
   ;<  ~  bind:m  (ex-equal !>((published caz)) !>(|))
   (later-delivered caz abandoned)
@@ -836,7 +840,7 @@
   ;<  [db=state:hh *]  bind:m  (claim-said [room heard %reply 'NO_REPLY'] ~)
   =/  reason  'Wrong hand or stale recovery attempt'
   ;<  caz=(list card)  bind:m  (hand-result /hand/resolve/0v1 [%| reason])
-  ;<  s=state-10:t  bind:m  saved
+  ;<  s=state-11:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((receipts caz)) !>(`(list action:hh)`~[abandonment]))
   ;<  ~  bind:m  (ex-equal !>((published caz)) !>(|))
   ;<  ~  bind:m  (ex-equal !>(error.s) !>(reason))
@@ -844,7 +848,7 @@
   ;<  ~  bind:m  (set-scry-gate (quiet-gate abandoned ~))
   ;<  done=(list card)  bind:m  (hand-result /hand/resolve/0v1 result)
   ;<  ~  bind:m  (later-delivered done abandoned)
-  ;<  after=state-10:t  bind:m  saved
+  ;<  after=state-11:t  bind:m  saved
   (ex-equal !>(error.after) !>(reason))
 ++  test-a-late-claim-result-does-not-reopen-a-reply-being-abandoned
   %-  eval-mare
@@ -856,7 +860,7 @@
     %-  jab-bowl
     |=(b=bowl b(wex (~(put by wex.b) [/hand/claim/0v1 ~zod %harness] [& /hands/tlon-claim-0v1])))
   ;<  caz=(list card)  bind:m  (hand-result /hand/claim/0v1 again)
-  ;<  s=state-10:t  bind:m  saved
+  ;<  s=state-11:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((receipts caz)) !>(`(list action:hh)`~))
   ;<  ~  bind:m  (ex-equal !>((published caz)) !>(|))
   (ex-equal !>(deliveries.s) !>(deliveries.saved.out))
@@ -897,7 +901,7 @@
 ::  sequence numbers.
 ::
 ++  owner-notes
-  |=  s=state-10:t
+  |=  s=state-11:t
   ^-  (list [at=@da kind=@t actor=@p address=@t event=@t])
   %+  murn  notices.s
   |=  =notice:t
@@ -920,7 +924,7 @@
 ::  the room's conversation, which now goes to .said's destination.
 ::
 ++  claim-next
-  |=  [s=state-10:t now=@da id=@uv =said]
+  |=  [s=state-11:t now=@da id=@uv =said]
   (claim-at s(lanes (my ~[['room' [to.said 1 ~]]])) now (lone-ledger id said) id ~)
 ++  test-a-failure-only-the-owner-can-fix-on-a-mention-is-withheld-and-the-owner-told
   %-  eval-mare
@@ -1196,13 +1200,13 @@
   ;<  ~  bind:m
     %+  ex-equal  !>((owner-dms caz))
     !>(`(list notified)`~[[~nec (told-in 'chat/~lux/test' provider-error) quiet-now]])
-  ;<  before=state-10:t  bind:m  saved
+  ;<  before=state-11:t  bind:m  saved
   ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add quiet-now ~m16))))
   ;<  ~  bind:m
     %-  jab-bowl
     |=(b=bowl b(wex (~(put by wex.b) [/hand/claim/0v1 ~zod %harness] [& /hands/tlon-claim])))
   ;<  late=(list card)  bind:m  (hand-result /hand/claim/0v1 original)
-  ;<  after=state-10:t  bind:m  saved
+  ;<  after=state-11:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((owner-dms late)) !>(`(list notified)`~))
   ;<  ~  bind:m  (ex-equal !>((receipts late)) !>(`(list action:hh)`~))
   ;<  ~  bind:m  (ex-equal !>((published late)) !>(|))
@@ -1220,7 +1224,7 @@
   ;<  [db=state:hh out=claimed]  bind:m  (claim-said [room '0v1' %failure (text-of %credits)] ~)
   =/  s  saved.out
   =/  recovered
-    |=  s=state-10:t
+    |=  s=state-11:t
     =/  n  (mare ,~)
     ^-  form:n
     ;<  ~  bind:n  (jab-bowl |=(b=bowl b(now (add quiet-now ~h7))))
@@ -1258,7 +1262,7 @@
   =/  all  :(weld refused first second late)
   ;<  ~  bind:m  (ex-equal !>((published all)) !>(|))
   ;<  ~  bind:m  (ex-equal !>((owner-dms all)) !>(`(list notified)`~))
-  ;<  s=state-10:t  bind:m  saved
+  ;<  s=state-11:t  bind:m  saved
   (ex-equal !>((~(get by deliveries.s) 0v1)) !>(`(unit delivery:t)``[1 %claim %uncertain 'owner-notice']))
 ::  Messenger rejected the DM: it is reported, the window is spent, and the
 ::  channel post stays withheld.
@@ -1272,7 +1276,7 @@
   ;<  caz=(list card)  bind:m
     (do-agent /failure-notice/(scot %uv 0v1) [~zod %chat] [%poke-ack `trace])
   ;<  =bowl  bind:m  get-bowl
-  ;<  s=state-10:t  bind:m  saved
+  ;<  s=state-11:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>(caz) !>(`(list card)`~[(crash:observe bowl %failure-notice trace)]))
   ;<  ~  bind:m
     %+  ex-equal  !>(error.s)
@@ -1349,7 +1353,7 @@
   ;<  ~  bind:m  (ex-equal !>(-.result.retried) !>(&))
   ;<  ~  bind:m  (set-scry-gate (quiet-gate db.retried ~))
   ;<  claims=(list card)  bind:m  head-fact
-  ;<  s=state-10:t  bind:m  saved
+  ;<  s=state-11:t  bind:m  saved
   ;<  ~  bind:m
     %+  ex-equal  !>((receipts claims))
     !>(`(list action:hh)`~[[%claim 'tlon' 0v1 'harness-tlon']])
@@ -1363,7 +1367,7 @@
     %-  jab-bowl
     |=(b=bowl b(wex (~(put by wex.b) [/hand/claim/0v1 ~zod %harness] [& /hands/tlon-claim])))
   ;<  caz=(list card)  bind:m  (hand-result /hand/claim/0v1 claim)
-  ;<  after=state-10:t  bind:m  saved
+  ;<  after=state-11:t  bind:m  saved
   ;<  ~  bind:m  (ex-equal !>((published caz)) !>(|))
   ;<  ~  bind:m
     %+  ex-equal  !>((receipts caz))
@@ -1528,4 +1532,139 @@
   ;<  ~  bind:m  (ex-equal !>((lent posted)) !>(1))
   ?>  ?=(^ posted)
   (ex-equal !>((plain i.posted)) !>(`(unit @t)`~))
+::  A scheduled run targeting a notes notebook writes one note to the root
+::  folder on %reply, watches /v1/request/<req-id> on poke-ack, and settles
+::  %delivered with the created note's id on %ok.
+::
+++  notes-pokes
+  |=  caz=(list card)
+  ^-  (list action:v1:notes)
+  %+  murn  caz
+  |=  c=card
+  ?.  ?=([%pass [%publish-notes-poke *] %agent [@ %notes] %poke %notes-action-1 *] c)  ~
+  `!<(action:v1:notes q.cage.task.q.c)
+::
+++  notes-job
+  ^-  schedule:cr
+  =/  s  *schedule:cr
+  s(binding 'binding', actor '~nec', hand 'tlon', kind %prompt, sid 'room', run-sid 'schedule-0v9', destination 'notes/~lux/briefs')
+::
+++  notes-ledger
+  |=  [kind=?(%reply %failure %cancelled) body=@t]
+  ^-  state:hh
+  =/  =phase:hh
+    ?-  kind
+      %reply      %completed
+      %failure    %failed
+      %cancelled  %cancelled
+    ==
+  =/  db  *state:hh
+  %=  db
+      bindings
+    (my ~[['schedule-0v9' ['tlon' 'notes/~lux/briefs' 'schedule-0v9' ~['~nec'] &]]])
+      observations
+    (my ~[[0v1 ['schedule-0v9' 'cron-1' '~nec' 'Brief me' ~2026.10.1 phase]]])
+      outbox
+    (my ~[[0v1 [0v1 'schedule-0v9' 'tlon' 'notes/~lux/briefs' 'schedule-0v9' kind body %pending '' '' ~]]])
+  ==
+::
+++  test-a-scheduled-reply-to-a-notes-notebook-writes-one-note-and-settles
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  book=destination:t  [%notes [~lux %briefs]]
+  =/  db  (notes-ledger %reply '# Morning Brief\0a\0aAll systems green.')
+  =/  [taken=state:hh claim=(each json @t)]  (applied db [%claim 'tlon' 0v1 'harness-tlon'])
+  =/  =wire  /hand/claim/0v1
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate taken `notes-job))
+  ;<  *  bind:m  (do-load adapter `!>((quiet-saved book)))
+  ;<  ~  bind:m  connected
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(put by wex.b) [wire ~zod %harness] [& /hands/tlon-claim])))
+  ;<  caz=(list card)  bind:m  (hand-result wire claim)
+  =/  pokes  (notes-pokes caz)
+  ;<  ~  bind:m  (ex-equal !>((lent pokes)) !>(1))
+  ?>  ?=(^ pokes)
+  =/  req-id=@uv  (sham [%notes-delivery 0v1 1])
+  ;<  ~  bind:m
+    %+  ex-equal  !>(i.pokes)
+    !>(`action:v1:notes`[req-id %notebook [~lux %briefs] %create-note 42 'Morning Brief' 'All systems green.'])
+  ;<  watched=(list card)  bind:m
+    (do-agent /publish-notes-poke/0v1/1 [~zod %notes] [%poke-ack ~])
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((lien watched |=(c=card ?=([%pass [%publish-notes %'0v1' %'1' ~] %agent [@ %notes] %watch *] c))))
+    !>(&)
+  =/  created=note:notes
+    [77 41 42 'Morning Brief' ~ 'All systems green.' ~zod quiet-now ~zod quiet-now 0]
+  =/  resp=response:v1:notes
+    [req-id %ok %update [~lux %briefs] quiet-now [%note 77 %created created]]
+  ;<  done=(list card)  bind:m
+    (do-agent /publish-notes/0v1/1 [~zod %notes] [%fact %notes-response-1 !>(resp)])
+  %+  ex-equal  !>((receipts done))
+  !>(`(list action:hh)`~[[%receipt-at 'tlon' 0v1 'harness-tlon' 1 %delivered 'notes/~lux/briefs/77']])
+::
+++  test-a-notes-delivery-reloaded-in-flight-settles-uncertain-and-never-rewrites
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  book=destination:t  [%notes [~lux %briefs]]
+  =/  db  (notes-ledger %reply '# Brief\0aBody')
+  =/  [taken=state:hh *]  (applied db [%claim 'tlon' 0v1 'harness-tlon'])
+  =/  s  (quiet-saved book)
+  =.  deliveries.s  (my ~[[0v1 [1 %send %uncertain 'notes/~lux/briefs/req/0v1']]])
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate taken `notes-job))
+  ;<  loaded=(list card)  bind:m  (do-load adapter `!>(s))
+  ;<  booted=(list card)  bind:m  (do-arvo /boot [%behn %wake ~])
+  ;<  *  bind:m  (do-agent /publications [~zod %channels] [%watch-ack ~])
+  ;<  acked=(list card)  bind:m  (do-agent /head [~zod %harness] [%watch-ack ~])
+  =/  caz=(list card)  (weld (weld loaded booted) acked)
+  ;<  ~  bind:m  (ex-equal !>((lent (notes-pokes caz))) !>(0))
+  %+  ex-equal  !>((receipts caz))
+  !>(`(list action:hh)`~[[%receipt-at 'tlon' 0v1 'harness-tlon' 1 %uncertain 'notes/~lux/briefs/req/0v1']])
+::
+++  test-a-failed-notes-run-with-a-failure-destination-posts-there-not-to-notes
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  book=destination:t  [%notes [~lux %briefs]]
+  =/  db  (notes-ledger %failure 'Provider timed out.')
+  =/  [taken=state:hh claim=(each json @t)]  (applied db [%claim 'tlon' 0v1 'harness-tlon'])
+  =/  s  (quiet-saved book)
+  =.  names.automation.s  (my ~[[0v9 [~ ~ ~ ~ `room]]])
+  =/  =wire  /hand/claim/0v1
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate taken `notes-job))
+  ;<  *  bind:m  (do-load adapter `!>(s))
+  ;<  ~  bind:m  connected
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(put by wex.b) [wire ~zod %harness] [& /hands/tlon-claim])))
+  ;<  caz=(list card)  bind:m  (hand-result wire claim)
+  ;<  ~  bind:m  (ex-equal !>((lent (notes-pokes caz))) !>(0))
+  %+  ex-equal
+    !>((lien caz |=(c=card ?=([%pass [%publish *] %agent [@ %channels] %poke %channel-action-2 *] c))))
+  !>(&)
+::
+++  test-a-failed-notes-run-without-a-failure-destination-defaults-to-owner-dm
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  book=destination:t  [%notes [~lux %briefs]]
+  =/  db  (notes-ledger %cancelled 'Cancelled by owner.')
+  =/  [taken=state:hh claim=(each json @t)]  (applied db [%claim 'tlon' 0v1 'harness-tlon'])
+  =/  =wire  /hand/claim/0v1
+  ;<  ~  bind:m  (set-bowl %*(. *bowl our ~zod, src ~zod, now quiet-now))
+  ;<  ~  bind:m  (set-scry-gate (quiet-gate taken `notes-job))
+  ;<  *  bind:m  (do-load adapter `!>((quiet-saved book)))
+  ;<  ~  bind:m  connected
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=(b=bowl b(wex (~(put by wex.b) [wire ~zod %harness] [& /hands/tlon-claim])))
+  ;<  caz=(list card)  bind:m  (hand-result wire claim)
+  ;<  ~  bind:m  (ex-equal !>((lent (notes-pokes caz))) !>(0))
+  (ex-equal !>((lent (dm-posts caz))) !>(1))
 --

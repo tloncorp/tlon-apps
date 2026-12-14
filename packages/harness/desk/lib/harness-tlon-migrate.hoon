@@ -1,5 +1,5 @@
 ::  Persisted Tlon state conversion. Runtime policy uses only the current shape.
-/-  *harness-tlon, h=harness, ad=harness-adapter, c=channels
+/-  *harness-tlon, h=harness, ad=harness-adapter, c=channels, cr=harness-cron, sa=steward-automation
 |%
 ::  Saved shapes are frozen here, so a change to the current lane cannot
 ::  silently change what an older state decodes as.
@@ -34,10 +34,66 @@
       [%revoke ~]
   ==
 +$  browser-entry-4  [next=@da phase=browser-phase-4]
+::  Versions 5 through 10 saved automation task-names without failure destinations.
++$  task-names-10
+  $:  zone=(unit @t)
+      every=(unit cadence)
+      name=(unit @t)
+      description=(unit @t)
+  ==
++$  task-edit-10
+  $:  steps=(list action:cr)
+      answer=response-body:v1:sa
+      names=(unit [id=@uv =task-names-10])
+      open=(unit destination)
+      owner=@p
+  ==
++$  automation-10
+  $:  =schedules:cr
+      names=(map @uv task-names-10)
+      edits=(map @uv task-edit-10)
+      projected=$~(| ?)
+  ==
+::  Version 10 added owner-listen to policy.
++$  state-10
+  $:  %10
+      deferred=(map destination [after=@da until=@da])
+      =approvals
+      automation=automation-10
+      browser-entries=(map @uv browser-entry)
+      lens=lens-sync
+      owner-initialized=@ud
+      sibling-moon-owners=$~(| ?)
+      sibling-owner-after=@da
+      activity-through=@da
+      catching-up=$~(| ?)
+      identities=(map destination @t)
+      routes=(map @t route)
+      cuts=(map @p @da)
+      place-cuts=(map [@p place] @da)
+      channel-after=@da
+      channel-cuts=(map nest:c @da)
+      uploads=(map @uv upload)
+      last-sent=@da
+      tool-receipts=(map @uv tool-receipt)
+      computing=(map path presence-lease)
+      policy=policy
+      epoch=@ud
+      after=@da
+      lanes=(map @t lane)
+      jobs=(map @uv job)
+      deliveries=(map @uv delivery)
+      notices=(list notice)
+      next-notice=@ud
+      listeners=(set @t)
+      watching=?
+      wake=(unit @da)
+      error=@t
+  ==
 ::  Version 6 added per-place grants and their cutoffs.
 +$  state-6
   $:  %6
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry)
       lens=lens-sync
       owner-initialized=@ud
@@ -73,7 +129,7 @@
   $:  %9
       deferred=(map destination [after=@da until=@da])
       =approvals
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry)
       lens=lens-sync
       owner-initialized=@ud
@@ -108,7 +164,7 @@
 +$  state-8
   $:  %8
       =approvals
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry)
       lens=lens-sync
       owner-initialized=@ud
@@ -145,7 +201,7 @@
 +$  state-7
   $:  %7
       approvals=approvals-7
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry)
       lens=lens-sync
       owner-initialized=@ud
@@ -180,7 +236,7 @@
 ::  Its policy, lanes and browser handoffs are version 4's.
 +$  state-5
   $:  %5
-      automation=automation
+      automation=automation-10
       browser-entries=(map @uv browser-entry-4)
       lens=lens-sync
       owner-initialized=@ud
@@ -366,7 +422,7 @@
 ::
 ++  load
   |=  old=vase
-  ^-  state-10
+  ^-  state-11
   =/  loaded  (load-saved old)
   ::  run_js and its %code grant are gone. A trusted ship's saved grant
   ::  would fail the tool check of every later policy save, and a lane's
@@ -379,8 +435,10 @@
   ==
 ++  load-saved
   |=  old=vase
-  ^-  state-10
+  ^-  state-11
   ?>  ?=(^ q.old)
+  ?:  =(%11 -.q.old)  !<(state-11 old)
+  %-  ten-to-eleven
   ?:  =(%10 -.q.old)  !<(state-10 old)
   %-  nine-to-ten
   ?:  =(%9 -.q.old)  !<(state-9 old)
@@ -402,7 +460,7 @@
   |=  old=vase
   ^-  (list [sid=@t binding=@t])
   ?>  ?=(^ q.old)
-  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10) -.q.old)  ~
+  ?:  ?=(?(%3 %4 %5 %6 %7 %8 %9 %10 %11) -.q.old)  ~
   =/  saved  (two old)
   %+  murn  ~(tap by lanes.saved)
   |=  [sid=@t lane=lane-2]
@@ -439,7 +497,7 @@
 ++  four-to-five
   |=  old=state-4
   ^-  state-5
-  [%5 *automation +.old]
+  [%5 *automation-10 +.old]
 ::  A conversation is keyed by its destination alone. A DM's speaker is its
 ::  partner, so its identity already is; a channel's per-speaker
 ::  conversations are dropped and the channel starts one shared afresh.
@@ -557,6 +615,31 @@
         !=(%off response.saved)  heard
     ==
   [%10 +:old(policy policy)]
+::  Saved schedules have no separate failure destination.
+::
+++  ten-to-eleven
+  |=  old=state-10
+  ^-  state-11
+  =/  widen-names
+    |=  n=task-names-10
+    ^-  task-names
+    [zone.n every.n name.n description.n ~]
+  =/  widen-edit
+    |=  e=task-edit-10
+    ^-  task-edit
+    :*  steps.e
+        answer.e
+        (bind names.e |=([id=@uv n=task-names-10] [id (widen-names n)]))
+        open.e
+        owner.e
+    ==
+  =/  auto=automation
+    :*  schedules.automation.old
+        (~(run by names.automation.old) widen-names)
+        (~(run by edits.automation.old) widen-edit)
+        projected.automation.old
+    ==
+  [%11 +:old(automation auto)]
 ::
 ++  zero-to-one
   |=  saved=state-0

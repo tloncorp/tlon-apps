@@ -186,8 +186,32 @@
   ==
 ::  The Tlon hand's current saved shape, populated as above. The hand is
 ::  disabled, so its reload starts no subscriptions.
+++  populated-11
+  ^-  state-11:t
+  =/  p  populated-10
+  =/  widen-names
+    |=  n=task-names-10:mt
+    ^-  task-names:t
+    [zone.n every.n name.n description.n `[%dm ~nec ~]]
+  =/  widen-edit
+    |=  e=task-edit-10:mt
+    ^-  task-edit:t
+    :*  steps.e
+        answer.e
+        (bind names.e |=([id=@uv n=task-names-10:mt] [id (widen-names n)]))
+        open.e
+        owner.e
+    ==
+  =/  auto=automation:t
+    :*  schedules.automation.p
+        (~(run by names.automation.p) widen-names)
+        (~(run by edits.automation.p) widen-edit)
+        projected.automation.p
+    ==
+  [%11 +:p(automation auto)]
+::  The hand's last shape before schedule failure destinations.
 ++  populated-10
-  ^-  state-10:t
+  ^-  state-10:mt
   =/  p  populated-9
   =*  saved  policy.p
   =/  =policy:t
@@ -370,8 +394,8 @@
   ==
 ::  A disabled hand that has not chosen its owner yet.
 ++  unowned
-  ^-  state-10:t
-  =/  s  *state-10:t
+  ^-  state-11:t
+  =/  s  *state-11:t
   s(enabled.policy |)
 ::  A saved %acp connection with a message queued in each direction.
 +$  acp-state  [%0 connections=(map connection-id:v1:ac connection:v1:ac)]
@@ -543,7 +567,8 @@
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-7) *state-7:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-8) *state-8:mt))))
       (expect-eq !>(~) !>((unexplained (defaults !>(populated-9) *state-9:mt))))
-      (expect-eq !>(~) !>((unexplained (defaults !>(populated-10) *state-10:t))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-10) *state-10:mt))))
+      (expect-eq !>(~) !>((unexplained (defaults !>(populated-11) *state-11:t))))
       (expect-eq !>(~) !>((unexplained (defaults !>(acp-populated) *acp-state))))
   ==
 ++  test-current-state-reload-keeps-every-field

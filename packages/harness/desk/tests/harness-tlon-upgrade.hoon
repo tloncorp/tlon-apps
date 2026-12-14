@@ -30,62 +30,75 @@
 ::
 ::  Expected values, one per path: the input with the path's transformations.
 ::
+++  expected-11
+  ^-  state-11:t
+  populated-11:up
+::  Saved schedules before %11 have no separate failure destination.
 ++  expected-10
-  ^-  state-10:t
-  populated-10:up
+  ^-  state-11:t
+  =/  e  expected-11
+  =/  clear-names
+    |=(n=task-names:t n(failure ~))
+  =/  clear-edit
+    |=  ed=task-edit:t
+    ed(names (bind names.ed |=([id=@uv n=task-names:t] [id (clear-names n)])))
+  %=  e
+    names.automation  (~(run by names.automation.e) clear-names)
+    edits.automation  (~(run by edits.automation.e) clear-edit)
+  ==
 ::  The switch is on, and owner-listen is off in the %off channel.
 ++  expected-9
-  ^-  state-10:t
+  ^-  state-11:t
   =/  e  expected-10
   e(owner-listen.policy &)
 ::  Held conversation cursors start empty.
 ++  expected-8
-  ^-  state-10:t
+  ^-  state-11:t
   =/  e  expected-9
   e(deferred ~)
 ::  Each request is for its place, and none waits on %groups.
 ++  expected-7
-  ^-  state-10:t
+  ^-  state-11:t
   =/  e  expected-8
   e(approvals approvals-from-7:up)
 ::  Approval requests start empty.
 ++  expected-6
-  ^-  state-10:t
+  ^-  state-11:t
   =/  e  expected-7
   e(approvals *approvals:t)
 ::  Per-place grants and their cutoffs start empty; the ship-wide lists and
 ::  channel rules are kept.
 ++  expected-5
-  ^-  state-10:t
+  ^-  state-11:t
   =/  e  expected-6
   e(place-cuts ~, dm-grants.policy ~, channel-grants.policy ~)
 ::  Steward names, edits and the schedule snapshot start empty.
 ++  expected-4
-  ^-  state-10:t
+  ^-  state-11:t
   =/  e  expected-5
   e(automation *automation:t)
 ::  No browser handoff is pending.
 ++  expected-3
-  ^-  state-10:t
+  ^-  state-11:t
   =/  e  expected-4
   e(browser-entries ~)
 ::  The channel's per-speaker conversation is dropped; the DM is kept.
 ++  expected-2
-  ^-  state-10:t
+  ^-  state-11:t
   expected-3
 ::  Lens sync starts unconfigured.
 ++  expected-1
-  ^-  state-10:t
+  ^-  state-11:t
   =/  e  expected-2
   e(lens *lens-sync:t)
 ::  Channel cuts and the allowed and channel policies start empty. The
 ::  fixture's %all response survives conversion through mentions=|.
 ++  expected-0
-  ^-  state-10:t
+  ^-  state-11:t
   =/  e  expected-1
   e(channel-cuts ~, allowed.policy ~, channels.policy ~, heard.policy ~)
 ++  expected-0-mentions
-  ^-  state-10:t
+  ^-  state-11:t
   =/  e  expected-0
   e(response.policy %mentions)
 ::
@@ -111,10 +124,12 @@
   (expect-reload !>(populated-8:up) expected-8)
 ++  test-tlon-state-9-upgrade-keeps-every-field-and-turns-owner-listen-off-in-ruled-channels
   (expect-reload !>(populated-9:up) expected-9)
-++  test-tlon-state-10-reload-keeps-every-field
+++  test-tlon-state-10-upgrade-keeps-every-field
   (expect-reload !>(populated-10:up) expected-10)
+++  test-tlon-state-11-reload-keeps-every-field
+  (expect-reload !>(populated-11:up) expected-11)
 ::  run_js is gone: a saved %code grant is dropped from trusted ships and
-::  lanes, on %8 upgrade and %10 reload alike, so the next policy save passes
+::  lanes, on %8 upgrade and %11 reload alike, so the next policy save passes
 ::  its tool check.
 ++  test-tlon-reload-drops-saved-code-grants-and-policy-saves-pass
   =/  code  |=(tools=(list tool-grant:h) (snoc tools %code))
@@ -122,21 +137,21 @@
   =.  trusted.policy.saved-8  (~(run by trusted.policy.saved-8) code)
   =.  lanes.saved-8  (~(run by lanes.saved-8) |=(=lane:t lane(tools (code tools.lane))))
   =/  loaded-8  (load:migrate !>(saved-8))
-  =/  saved-10  populated-10:up
-  =.  trusted.policy.saved-10  (~(run by trusted.policy.saved-10) code)
-  =.  lanes.saved-10  (~(run by lanes.saved-10) |=(=lane:t lane(tools (code tools.lane))))
-  =/  loaded-10  (load:migrate !>(saved-10))
+  =/  saved-11  populated-11:up
+  =.  trusted.policy.saved-11  (~(run by trusted.policy.saved-11) code)
+  =.  lanes.saved-11  (~(run by lanes.saved-11) |=(=lane:t lane(tools (code tools.lane))))
+  =/  loaded-11  (load:migrate !>(saved-11))
   ;:  weld
       (expect-reload !>(saved-8) expected-8)
       %+  expect-eq  !>(trusted.policy.loaded-8)
       !>(trusted:(json-policy:p policy.loaded-8 (policy-json:p policy.loaded-8)))
-      (expect-reload !>(saved-10) expected-10)
-      %+  expect-eq  !>(trusted.policy.loaded-10)
-      !>(trusted:(json-policy:p policy.loaded-10 (policy-json:p policy.loaded-10)))
+      (expect-reload !>(saved-11) expected-11)
+      %+  expect-eq  !>(trusted.policy.loaded-11)
+      !>(trusted:(json-policy:p policy.loaded-11 (policy-json:p policy.loaded-11)))
   ==
-::  Only the upgrade to shared sessions drops conversations, so a saved %3,
-::  %4, %5, %6, %7, %8, %9 or %10 state leaves every route running.
-++  test-tlon-state-3-to-10-upgrades-drop-no-conversation
+::  Only the upgrade to shared sessions drops conversations, so a saved %3..%11
+::  state leaves every route running.
+++  test-tlon-state-3-to-11-upgrades-drop-no-conversation
   ;:  weld
       (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-3:up))))
       (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-4:up))))
@@ -146,10 +161,11 @@
       (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-8:up))))
       (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-9:up))))
       (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-10:up))))
+      (expect-eq !>(`(list [@t @t])`~) !>((dropped:migrate !>(populated-11:up))))
   ==
 ::
 ++  expect-reload
-  |=  [saved=vase expected=state-10:t]
+  |=  [saved=vase expected=state-11:t]
   ^-  tang
   =/  once  (load:migrate saved)
   %+  weld  (expect-same:up !>(expected) !>(once))
