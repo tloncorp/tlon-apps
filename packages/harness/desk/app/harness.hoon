@@ -119,6 +119,7 @@
         =/  before-sessions  sessions
         =/  before-listed  listed-sessions:hc
         =/  before-hands  hands
+        =/  before-index  hand-index
         =/  before-schedules  schedules
         =/  before-prompts  prompts
         =/  before-access  access-inputs:hc
@@ -141,7 +142,12 @@
                     schedules
                     schedule-wake
                     now.bowl
-                    !=(before-scheduler schedule-inputs:hc)
+                    ?|  !=(before-scheduler schedule-inputs:hc)
+                        %:  work-changed:schedule-lib
+                          schedules  now.bowl  before-sessions  sessions
+                          [before-hands before-index]  [hands hand-index]
+                        ==
+                    ==
                   ==
                   proactive-due:hc
               ==
@@ -2882,7 +2888,7 @@
 ++  schedule-inputs
   ::  Local invalidation only: never perform trust scries to decide whether
   ::  maintenance is needed. Peer refresh publishes changes in announced-access.
-  :*  schedules  sessions  hands  rehearsals  peers  peer-limits  announced-access
+  :*  schedules  mcp-servers  rehearsals  peers  peer-limits  announced-access
       tools.defaults  proactive-live  due.proactivity
   ==
 ++  poll-schedules
@@ -2940,7 +2946,7 @@
     ?.  =(%active state.job)  ~
     :-  ~
     ?:  |((lte next.job now.bowl) (busy:schedule-lib (job-value:schedule-lib job) [hands hand-index]))
-      (max next.job (add now.bowl ~s30))
+      (max next.job (add now.bowl retry-delay:schedule-lib))
     next.job
   ::  Owner proactivity's hourly check shares this wake.
   =?  times  proactive-live

@@ -90,6 +90,13 @@ coalesces to one run, never a missed-run backlog. A limited job's count advances
 in the same Gall transaction as ledger admission. Pending execution or pending,
 claimed or uncertain publication blocks another run of that schedule.
 
+The head rechecks schedules when a deadline arrives or a relevant input
+changes. These inputs include the source and run conversations, hand bindings,
+tool settings and peer grants. Near a deadline, a receipt that clears a busy
+run can release the next one immediately. Ordinary replies in other
+conversations leave the timer alone. Scheduled work still checks current
+authority before admission, tool use and delivery.
+
 A run's final message goes to the conversation that created the job. To post
 elsewhere, the run uses the ship-wide `tlon` tool, which it has when the creating
 conversation's grants include `tlon`. An owner DM has it; other conversations take

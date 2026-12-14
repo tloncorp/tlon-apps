@@ -5,6 +5,32 @@
     hd=harness-hand, tz=harness-timezone
 |%
 ::
+++  retry-delay  ~s30
+::  Job definitions, policy and grants are compared by the head. For ordinary
+::  traffic, only changes to a source or run, bindings, or a job's readiness
+::  can require another pass. Never replay a session or scry authority here.
+::
+++  work-changed
+  |=  $:  jobs=(map @uv schedule:c)  now=@da
+          old=(map session-id:h session:h)  new=(map session-id:h session:h)
+          before=indexed:hh  after=indexed:hh
+      ==
+  ^-  ?
+  ?:  !=(bindings.db.before bindings.db.after)  &
+  =/  logs  !=(old new)
+  =/  ledger  !=(db.before db.after)
+  ?.  |(logs ledger)  |
+  %+  lien  ~(val by jobs)
+  |=  job=schedule:c
+  ?.  ?=(?(%active %complete) state.job)  |
+  ?:  &(logs !=((~(get by old) sid.job) (~(get by new) sid.job)))  &
+  ?:  &(logs !=((~(get by old) run-sid.job) (~(get by new) run-sid.job)))  &
+  ::  A busy job can only move its wake inside the retry window. A
+  ::  terminal receipt must release a due run without waiting for the timer.
+  ?.  &(ledger =(%active state.job) (lte next.job (add now retry-delay)))  |
+  =/  value  (job-value job)
+  !=((busy value before) (busy value after))
+::
 ++  maintenance-needed
   |=  [jobs=(map @uv schedule:c) wake=(unit @da) now=@da changed=?]
   ^-  ?
