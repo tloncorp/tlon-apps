@@ -339,7 +339,7 @@
 ::
 ++  test-brief-makes-the-first-chat-on-the-account-that-made-the-group
   =/  first
-    'so create that chat first, with create_channel and, when the group was made with account "owner", account "owner".'
+    'so create that chat first, with create_channel, name "planning-ab" and, when the group was made with account "owner", account "owner".'
   =/  one  sample
   =/  solo  (brief:wp 'workspace-plan-ab' ~nec one(channels ~[[%chat 'Planning' 'Day by day']]))
   %-  expect
@@ -352,9 +352,10 @@
   =/  nests=(list nest:wp)  ~[[%chat ~zod %trip] [%heap ~zod %places] [%notes ~zod %notes]]
   =/  result  (created:wp sample [~zod %trip] nests &)
   %-  expect
-  !>  ?&  (find-sub:ht 'create_group with title "Lisbon Trip"' brief)
+  !>  ?&  (find-sub:ht 'create_group with name "lisbon-trip-ab", title "Lisbon Trip"' brief)
           (find-sub:ht '" and account "owner", so the workspace is on your owner\'s ship' brief)
-          (find-sub:ht 'title "Places", kind heap, description "Three spots"' brief)
+          (find-sub:ht 'create_group with that name, title and description, without account and with owner ~nec' brief)
+          (find-sub:ht 'name "places-ab", title "Places", kind heap, description "Three spots"' brief)
           (find-sub:ht 'title "Notes", kind notes, and no description' brief)
           (find-sub:ht 'proposal_id "workspace-plan-ab" and group' brief)
           (find-sub:ht 'Created "Lisbon Trip" as ~zod/trip' result)
@@ -365,6 +366,38 @@
           !(find-sub:ht 'runs "' result)
           (find-sub:ht 'Start the prompt with "[Fare check]"' result)
           !(find-sub:ht 'already opens' (created:wp sample [~zod %trip] nests |))
+      ==
+::  The tlon tool refuses create_group and create_channel without a name,
+::  so the brief names each, the same on every call for one card.
+::
+++  test-brief-names-the-group-and-channels-from-the-card
+  =/  plan  sample
+  =/  odd
+    %=  plan
+      title  '2026: Half Marathon -- Training!'
+      channels  ~[[%chat 'Notes!' 'a'] [%gallery 'notes?' 'b'] [%chat '2026' 'c']]
+    ==
+  ;:  weld
+      %+  expect-eq
+        !>([%lisbon-trip-012345 ~[%planning-012345 %places-012345 %notes-012345]])
+      !>((slugs:wp key sample))
+      %+  expect-eq
+        !>([%half-marathon-training-012345 ~[%notes-012345 %notes-012345-2 %chat-012345]])
+      !>((slugs:wp key odd))
+      %+  expect-eq
+        !>((brief:wp key ~nec sample))
+      !>((brief:wp key ~nec sample))
+  ==
+::  A long title leaves room for the tag and a count within the tlon
+::  tool's 64 bytes.
+::
+++  test-slug-fits-the-tag-and-a-count
+  =/  long  (slug:wp (crip (reap 60 'a')) %workspace)
+  %-  expect
+  !>  ?&  =(50 (met 3 long))
+          =(%workspace (slug:wp '!!! 123' %workspace))
+          =(%a-b (slug:wp 'A -- B-' %workspace))
+          (lte (met 3 (rap 3 long '-012345-99' ~)) 64)
       ==
 ++  test-group-id-accepts-a-citation-path-only-for-a-real-flag
   ;:  weld
