@@ -335,16 +335,14 @@
         ==
       =^  cards  state  finish:(schedule-at:engine | `renew.u.checked)
       [cards this]
-    =/  ready  &(enabled.policy.engine head-live:engine)
-    =/  online  &(ready watching.engine)
-    =/  lease  ?:(online steward-lease:engine ~)
-    =/  synced  (sync-liveness:engine online lease)
-    =/  renew  (renewal-at:synced lease)
+    =/  live  readiness:engine
+    =/  synced  (sync-liveness:engine online.live lease.live)
+    =/  renew  (renewal-at:synced lease.live)
     ::  A new claim or lease still needs its ack. Always recompute local deadlines.
     =.  checked
       ?.  &(?=(^ renew) =(cards.synced cards.engine))  ~
       `[now.bowl (need owner.policy.engine) u.renew]
-    =^  cards  state  finish:(schedule-at:synced &(enabled.policy.synced !ready) renew)
+    =^  cards  state  finish:(schedule-at:synced &(enabled.policy.synced !ready.live) renew)
     [cards this]
   ::
   ++  on-arvo
@@ -542,11 +540,14 @@
     ==
   ?:  (lien cards |=(=card =(card configure)))  cor
   (emit configure)
-::  Renew the Steward lease before it expires, while the hand is online.
+::  Status and maintenance agree on when to read the lease. A live
+::  head needs no retry even when Activity is down.
 ::
-++  lease-renewal
-  ^-  (unit @da)
-  (renewal-at ?:(&(enabled.policy watching head-live) steward-lease ~))
+++  readiness
+  ^-  [ready=? online=? lease=(unit @da)]
+  =/  ready  &(enabled.policy head-live)
+  =/  online  &(ready watching)
+  [ready online ?:(online steward-lease ~)]
 ::
 ++  renewal-at
   |=  lease=(unit @da)
@@ -1645,11 +1646,9 @@
 ++  schedule-with
   |=  sync=?
   ^+  cor
-  =/  ready  &(enabled.policy head-live)
-  =/  online  &(ready watching)
-  =/  lease  ?:(online steward-lease ~)
-  =?  cor  sync  (sync-liveness online lease)
-  (schedule-at &(enabled.policy !ready) (renewal-at lease))
+  =/  live  readiness
+  =?  cor  sync  (sync-liveness online.live lease.live)
+  (schedule-at &(enabled.policy !ready.live) (renewal-at lease.live))
 ::  +schedule-local: arm maintenance from local state alone, without scrying
 ::
 ++  schedule-local
@@ -1708,7 +1707,8 @@
 ::
 ++  status
   ^-  json
-  =/  head-watch  (~(get by wex.bowl) /head our.bowl %harness)
+  =/  live  readiness
+  =/  renew  (renewal-at lease.live)
   %-  pairs:enjs:format
   :~  ['policy' (policy-json:p policy)]
       ['revision' %s (revision:permissions policy epoch)]
@@ -1719,13 +1719,13 @@
       ==
       ['siblingMoonOwners' %b sibling-moon-owners]
       ['connected' %b watching]
-      ['headConnected' %b &(head-live ?~(head-watch | acked.u.head-watch))]
+      ['headConnected' %b ?:(enabled.policy ready.live head-live)]
       ['publicationsConnected' %b publications-connected]
       ['deliveryMode' %s 'events']
       ['lens' lens-status]
       ['automationHeld' %b held]
       ['maintenanceWake' ?~(wake ~ [%s (scot %da u.wake)])]
-      ['leaseRenewal' =/(renew lease-renewal ?~(renew ~ [%s (scot %da u.renew)]))]
+      ['leaseRenewal' ?~(renew ~ [%s (scot %da u.renew)])]
       ['error' %s error]
       ['pending' (numb:enjs:format ~(wyt by jobs))]
       ['delivering' (numb:enjs:format ~(wyt by deliveries))]
