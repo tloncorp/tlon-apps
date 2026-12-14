@@ -212,7 +212,9 @@ Each task is mapped this way:
 - A task with a `threadId` posts into that thread: to the bot's conversation
   there, or, where there is none yet, to one the script opens, as for a DM or
   channel. A channel thread's address names no author, so the one in the
-  export's `threadId` is dropped. Every task for a thread, conversation or
+  export's `threadId` is dropped. A DM `threadId` without an author is read
+  as a message the DM's other ship wrote, which is how OpenClaw sends a reply
+  to it. Every task for a thread, conversation or
   not, is checked as above before anything is created, in the preview, the
   dry run and the import. A thread whose first message is not on the bot's
   ship is refused with the hand's reason and
@@ -246,8 +248,6 @@ These are refused, with the reason:
   schedule posts its result. `--none-to-owner-dm` posts these to the owner's
   DM;
 - another ship's DM, a notebook, a webhook or another transport;
-- a DM thread whose `threadId` does not say who wrote its first message,
-  unless `--threads-to-parent` posts it to the DM;
 - a task past the head's 64 schedule records, counting those already held.
 
 Disabled tasks are listed and not imported, and OpenClaw's own heartbeat,

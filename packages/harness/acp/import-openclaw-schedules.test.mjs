@@ -335,24 +335,6 @@ test('a thread task goes to the existing thread conversation, else to the thread
   assert.equal(planned({ delivery: { threadId: 'not-an-id' } }).refuse, 'unreadable thread id not-an-id')
 })
 
-test('a DM thread id that does not say who wrote the first message is refused, or posts to the DM with --threads-to-parent', () => {
-  const bare = { delivery: { to: `tlon:${owner}`, threadId: '170141184507774836402186419052111462400' } }
-  assert.equal(planned(bare).refuse, 'the export does not say who wrote the thread\'s first message; --threads-to-parent posts to the DM instead')
-  const flat = planned(bare, { threadsToParent: true })
-  assert.deepEqual(flat.import.destination, { address: `dm/${owner}`, parent: null })
-  assert.ok(flat.notes.includes('posts to the conversation, not the thread'))
-})
-
-test('an import passes --threads-to-parent through for a DM thread id that does not say who wrote the first message', async () => {
-  const bare = [job({ delivery: { to: `tlon:${owner}`, threadId: '170141184507774836402186419052111462400' } })]
-  const refused = await importing(ship().client, bare)
-  assert.match(refused.output, /\| refused: the export does not say who wrote the thread's first message; --threads-to-parent posts to the DM instead/)
-  const head = ship()
-  const flat = await importing(head.client, bare, { threadsToParent: true })
-  assert.match(flat.output, new RegExp(`\\| dm/${owner} \\| imported, .*posts to the conversation, not the thread`))
-  assert.deepEqual(head.rows().map(({ sourceBinding }) => sourceBinding), ['b-dm'])
-})
-
 // A ship with these conversations and schedules; calls records what was sent.
 // A stand-in head: it keeps schedules, answers an identical repeat with the
 // row it holds, refuses a different one, and lets a test edit a row as
@@ -477,6 +459,56 @@ test('a thread with no conversation yet is checked without opening, then opened 
   const rerun = await importing(head.client, threadJobs())
   assert.equal(rerun.code, 0)
   assert.match(rerun.lines.at(-1), /^already there 2, of 2 tasks\.$/)
+})
+
+// OpenClaw sends a reply to a DM thread id with no author as one under the
+// DM's other ship's message.
+const bareId = '170141184507774836402186419052111462400'
+const bareJob = () => job({ id: 'tb', displayName: 'bare dm thread', delivery: { to: `tlon:${owner}`, threadId: bareId } })
+
+test('a DM thread id with no author names the same thread as one with the DM\'s other ship as author', () => {
+  const bare = planned({ delivery: { to: `tlon:${owner}`, threadId: bareId } })
+  const named = planned({ delivery: { to: `tlon:${owner}`, threadId: `${owner}/${ud}` } })
+  assert.deepEqual(bare.import.destination, named.import.destination)
+  assert.deepEqual(bare.import.destination.parent, { author: owner, id: BigInt(bareId) })
+  assert.deepEqual(resolve(bare.import.destination, []), { address: dmThread, notes: [] })
+  assert.equal(planned({ delivery: { to: `tlon:${owner}`, threadId: `${other}/${ud}` } }).import.destination.parent.author, other, 'an explicit author is kept')
+})
+
+test('a bare DM thread id selects the recorded conversation in that thread, after the ship checks it', async () => {
+  const head = ship({
+    conversations: [{ binding: 'b-dm', destination: `dm/${owner}` }, { binding: 'b-dm-thread', destination: dmThread }],
+    destinations: { [dmThread]: { binding: 'b-dm-thread' } },
+  })
+  const { code, output } = await importing(head.client, [bareJob()])
+  assert.equal(code, 0)
+  assert.match(output, new RegExp(`^- bare dm thread \\| .* \\| ${dmThread} \\| imported`, 'm'))
+  assert.deepEqual(checks(head.calls).map(({ params }) => [params.address, params.open]), [[dmThread, false]])
+  assert.deepEqual(head.rows().map(({ sourceBinding }) => sourceBinding), ['b-dm-thread'])
+})
+
+test('a bare DM thread id on a bot with no conversation there is checked, then opened, like one with its author', async () => {
+  const head = ship({ conversations: [], destinations: { [dmThread]: { binding: 'b-dm-thread' } } })
+  const preview = await importing(head.client, [bareJob()], { dryRun: true })
+  assert.match(preview.output, new RegExp(`^- bare dm thread \\| .* \\| ${dmThread} \\| would import \\| .*opens the conversation for delivery`, 'm'))
+  assert.deepEqual(checks(head.calls).map(({ params }) => [params.address, params.open]), [[dmThread, false]])
+  const applied = await importing(head.client, [bareJob()])
+  assert.equal(applied.code, 0)
+  assert.ok(checks(head.calls).some(({ params }) => params.address === dmThread && params.open), 'the thread is opened')
+  assert.deepEqual(head.rows().map(({ sourceBinding, destination }) => [sourceBinding, destination]), [['b-dm-thread', dmThread]])
+})
+
+test('a bare DM thread id whose first message the ship lacks is refused with the reason, and --threads-to-parent posts it to the DM', async () => {
+  const gone = `the first message of that thread is not in the DM with ${owner}; it may have been deleted`
+  const refused = await importing(ship({ destinations: { [dmThread]: { refuse: gone } } }).client, [bareJob()])
+  assert.match(refused.output, new RegExp(`^- bare dm thread \\| .* \\| refused: ${gone}; --threads-to-parent posts to its DM or channel instead`, 'm'))
+  for (const conversations of [[{ binding: 'b-dm', destination: `dm/${owner}` }], [{ binding: 'b-dm', destination: `dm/${owner}` }, { binding: 'b-dm-thread', destination: dmThread }]]) {
+    const head = ship({ conversations, destinations: { [dmThread]: { refuse: gone } } })
+    const flat = await importing(head.client, [bareJob()], { threadsToParent: true })
+    assert.equal(flat.code, 0)
+    assert.match(flat.output, new RegExp(`^- bare dm thread \\| .* \\| dm/${owner} \\| imported, .*posts to the conversation, not the thread`, 'm'))
+    assert.deepEqual(head.rows().map(({ sourceBinding }) => sourceBinding), ['b-dm'])
+  }
 })
 
 test('a thread whose first message is gone is refused with the hint, even with a conversation there, and the rest go on; --threads-to-parent posts it to its DM or channel', async () => {

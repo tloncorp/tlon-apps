@@ -334,17 +334,16 @@ function destinationOf(job, owner, options) {
   if (!parent) return { refuse: `unreadable thread id ${delivery.threadId}` }
   // A channel thread's address names only its first post's time.
   if (target.kind !== 'dm') return { address, parent: { author: null, id: parent.id }, notes: [] }
-  if (parent.author) return { address, parent, notes: [] }
-  // A DM thread's address names who wrote its first message.
-  if (options.threadsToParent) return { address, parent: null, notes: ['posts to the conversation, not the thread'] }
-  return { refuse: 'the export does not say who wrote the thread\'s first message; --threads-to-parent posts to the DM instead' }
+  // A DM thread id with no author names the DM's other ship's message, as
+  // OpenClaw sends a reply to it.
+  return { address, parent: { author: parent.author ?? target.ship, id: parent.id }, notes: [] }
 }
 
 // Plans one task without the ship: { import: {id, destination, kind, args},
 // notes, stop }, or { refuse, notes, stop }, or { disabled: true, notes }.
 // stop says when a new schedule would stop. runs, when given, limits a
 // recurring schedule to that many runs; without it the schedule has no count.
-export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = false, threadsToParent = false, runs }) {
+export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = false, runs }) {
   const notes = notesOf(job)
   let stop
   const refuse = (reason) => ({ refuse: reason, notes, stop })
@@ -404,7 +403,7 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
   } else if (!widenTools) {
     return refuse(`limited to ${tools.length} tools; a Harness schedule runs with its conversation's tools, which can be more, and --widen-tools imports it`)
   } else notes.push(`WARNING: was limited to ${tools.length} tools and now runs with its conversation's tools`)
-  const destination = destinationOf(job, owner, { noneToOwnerDm, threadsToParent })
+  const destination = destinationOf(job, owner, { noneToOwnerDm })
   if (destination.refuse) return refuse(destination.refuse)
   notes.push(...destination.notes)
   return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, kind: 'prompt', args }, notes, stop }
@@ -504,7 +503,7 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
   const status = new Map()
   const rows = []
   for (const job of tasks) {
-    const row = { job, label: labelOf(job), ...plan(job, { owner, now, widenTools, noneToOwnerDm, threadsToParent, runs }) }
+    const row = { job, label: labelOf(job), ...plan(job, { owner, now, widenTools, noneToOwnerDm, runs }) }
     rows.push(row)
     if (!row.import) continue
     const check = (address) => client.call('harness/tlon/schedule-destination', { owner, address, open: false })
