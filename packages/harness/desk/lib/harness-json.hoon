@@ -155,9 +155,10 @@
   ==
 ::  .config, a model configuration or an MCP server entry from the
 ::  administrative tool, with each header sent without a value given the
-::  value of the next unused .saved header of that name. ~ when there is
-::  none, or when .config names a URL other than the saved one. Entries the
-::  decoders refuse are left to them.
+::  .saved value of that name at the same place among the entries of that
+::  name, whether or not the others carry a value. ~ when there is none, or
+::  when .config names a URL other than the saved one. Entries the decoders
+::  refuse are left to them.
 ::
 ++  keep-headers
   |=  [config=json saved=(unit [url=@t headers=(list [name=@t value=@t])])]
@@ -180,15 +181,17 @@
   ?.  ?=([%o *] entry)
     $(entries t.entries, kept [entry kept])
   =/  name  (~(get by p.entry) 'name')
-  ?.  &(?=([~ %s *] name) !(~(has by p.entry) 'value'))
+  ?.  ?=([~ %s *] name)
+    $(entries t.entries, kept [entry kept])
+  =/  count  (~(gut by used) p.u.name 0)
+  =.  used  (~(put by used) p.u.name +(count))
+  ?:  (~(has by p.entry) 'value')
     $(entries t.entries, kept [entry kept])
   ?.  &(same-url ?=(^ saved))  ~
-  =/  count  (~(gut by used) p.u.name 0)
   =/  matches  (skim headers.u.saved |=([key=@t *] =(key p.u.name)))
   ?:  (lte (lent matches) count)  ~
   %=  $
     entries  t.entries
-    used  (~(put by used) p.u.name +(count))
     kept  [[%o (~(put by p.entry) 'value' [%s value:(snag count matches)])] kept]
   ==
 ++  usage-json

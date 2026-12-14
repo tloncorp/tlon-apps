@@ -45,5 +45,19 @@
     ::
       %+  expect-eq  !>(`(unit json)`~)
       !>((keep-headers:hj (parse '{"headers":[{"name":"a"},{"name":"a"},{"name":"a"}]}') saved))
+    ::  A repeated name is kept by its place among the entries of that name.
+    ::
+      %+  expect-eq
+        !>(`(parse '{"headers":[{"name":"a","value":"new"},{"name":"a","value":"2"}]}'))
+      !>((keep-headers:hj (parse '{"headers":[{"name":"a","value":"new"},{"name":"a"}]}') saved))
+    ::
+      %+  expect-eq
+        !>(`(parse '{"headers":[{"name":"a","value":"1"},{"name":"a","value":"new"}]}'))
+      !>((keep-headers:hj (parse '{"headers":[{"name":"a"},{"name":"a","value":"new"}]}') saved))
+    ::
+      %+  expect-eq  !>(`(unit json)`~)
+      !>  %+  keep-headers:hj
+            (parse '{"headers":[{"name":"a","value":"x"},{"name":"a","value":"y"},{"name":"a"}]}')
+          saved
   ==
 --

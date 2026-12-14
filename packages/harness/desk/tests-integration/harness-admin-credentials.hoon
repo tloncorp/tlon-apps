@@ -494,6 +494,20 @@
         ['config' (field 'config')]  ['limits' (field 'limits')]
     ==
   ;<  ~  bind:m  (ex-equal !>((saved-headers after)) !>(expected))
+  ::  A repeated name is kept by its place: with the first entry given a
+  ::  value, the second sent without one keeps the second saved value.
+  ;<  after=current-state  bind:m
+    %+  accepted  'harness/defaults/configure'
+    %+  frond:enjs:format  'config'
+    %^  edited  (config-params defaults:fixture)  ~
+    ~[['x-repeat' `'hv-updated'] ['x-repeat' ~] ['x-defaults' ~]]
+  ;<  ~  bind:m
+    %+  ex-equal  !>(headers.defaults.after)
+    !>  ^-  (list [@t @t])
+    :~  ['x-repeat' 'hv-updated']
+        ['x-repeat' 'hv-defaults-second']
+        ['x-defaults' 'hv-defaults-third']
+    ==
   ::  A header sent with a value is written as sent, and one left out is
   ::  removed.
   ;<  after=current-state  bind:m

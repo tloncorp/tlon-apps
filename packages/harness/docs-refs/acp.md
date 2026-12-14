@@ -305,8 +305,10 @@ and limits.
 Through `harness_admin`, results list each saved header of a model
 configuration or MCP server as `{name, set: true}`, without its value. A
 configure call may send such an entry back without `value`: it takes the value
-saved under that name in the same setting, the next unused one when a name
-repeats, provided the call keeps that setting's URL. A call with an entry that
+saved under that name in the same setting, provided the call keeps that
+setting's URL. When a name repeats, an entry takes the saved value at its own
+place among the entries of that name, whether or not the others carry a
+value. A call with an entry that
 has no such value is refused with `-32602` before anything is written. An entry
 sent with a `value` is written as sent, and one left out is removed.
 Provider credentials are owner-only: through `harness_admin`,
