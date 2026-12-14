@@ -1944,6 +1944,20 @@ describe('contact snapshots', () => {
     expect((await sync(rows)).size).toBe(0);
   });
 
+  test('a nickname change refreshes group details without rewriting groups', async () => {
+    const id = '~bus';
+    await sync([{ id, peerNickname: 'Old name' }]);
+    const effects = await sync([{ id, peerNickname: 'New name' }]);
+    expect(effects).toEqual(new Set(['contacts']));
+    for (const query of [
+      queries.getGroup,
+      queries.getPersonalGroup,
+      queries.getBotHomeGroup,
+    ]) {
+      expect(keyFromQueryDeps(query).has('contacts')).toBe(true);
+    }
+  });
+
   test('a pin or verification alone still refreshes joined profiles', async () => {
     const id = '~bus';
     const groupId = '~zod/garden';

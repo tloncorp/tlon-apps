@@ -6787,6 +6787,21 @@ export const getPostBySentAt = createReadQuery(
   ['posts']
 );
 
+// All three readers join members.contact, which can change independently of membership.
+const groupDetailDependencies: TableName[] = [
+  'groups',
+  'contacts',
+  'channelUnreads',
+  'groupUnreads',
+  'volumeSettings',
+  'channels',
+  'groupJoinRequests',
+  'groupMemberBans',
+  'groupNavSections',
+  'groupNavSectionChannels',
+  'groupRoles',
+];
+
 export const getPersonalGroup = createReadQuery(
   'getPersonalGroup',
   async (ctx: QueryCtx) => {
@@ -6795,18 +6810,7 @@ export const getPersonalGroup = createReadQuery(
     const group = await getGroup({ id: groupId }, ctx);
     return group;
   },
-  [
-    'groups',
-    'channelUnreads',
-    'groupUnreads',
-    'volumeSettings',
-    'channels',
-    'groupJoinRequests',
-    'groupMemberBans',
-    'groupNavSections',
-    'groupNavSectionChannels',
-    'groupRoles',
-  ]
+  groupDetailDependencies
 );
 
 export const getBotHomeGroup = createReadQuery(
@@ -6817,18 +6821,7 @@ export const getBotHomeGroup = createReadQuery(
     const group = await getGroup({ id: groupId }, ctx);
     return group;
   },
-  [
-    'groups',
-    'channelUnreads',
-    'groupUnreads',
-    'volumeSettings',
-    'channels',
-    'groupJoinRequests',
-    'groupMemberBans',
-    'groupNavSections',
-    'groupNavSectionChannels',
-    'groupRoles',
-  ]
+  groupDetailDependencies
 );
 
 function groupRelations(includeUnjoinedChannels: boolean) {
@@ -6969,18 +6962,7 @@ export const getGroup = createReadQuery(
       })
       .then(returnNullIfUndefined);
   },
-  [
-    'groups',
-    'channelUnreads',
-    'groupUnreads',
-    'volumeSettings',
-    'channels',
-    'groupJoinRequests',
-    'groupMemberBans',
-    'groupNavSections',
-    'groupNavSectionChannels',
-    'groupRoles',
-  ]
+  groupDetailDependencies
 );
 
 export const getGroupByChannel = createReadQuery(
