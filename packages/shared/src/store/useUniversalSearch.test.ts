@@ -329,6 +329,27 @@ test('a late correction cannot put a superseded result back on screen', async ()
   expect(renderer?.toJSON()).toBe('empty');
 });
 
+test('short prefixes wait for the burst to finish without delaying a local correction', async () => {
+  const cached = { ...matchPage.hits[0], parentId: null, parentAuthor: null };
+  vi.mocked(getRecentSearchMessages).mockResolvedValueOnce([cached]);
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['recentSearchMessages'] });
+  });
+  await advance(10);
+  render('s');
+  await advance(20);
+  expect(renderer?.toJSON()).toBe('loading');
+  render('sear');
+  await advance(20);
+  expect(renderer?.toJSON()).toBe('loading');
+  render('serch');
+  expect(renderer?.toJSON()).toBe('search plan');
+  expect(searchIndex).not.toHaveBeenCalled();
+  render('sear');
+  await advance(45);
+  expect(renderer?.toJSON()).toBe('search plan');
+});
+
 test('a local correction stays visible through the exact scan and slow, overlapping pages', async () => {
   const cached = { ...matchPage.hits[0], parentId: null, parentAuthor: null };
   vi.mocked(getRecentSearchMessages).mockResolvedValueOnce([cached]);

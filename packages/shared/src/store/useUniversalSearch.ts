@@ -123,6 +123,9 @@ export function useUniversalSearch(
   const localQuery = useDebouncedValue(query, burstDelay);
   const waitingForLocal =
     localQuery !== query && !!(ids.length || noteIds.length);
+  // A single letter can match nearly every recent row. Painting those
+  // rows during a burst can briefly cover the completed word's results.
+  const deferRecent = waitingForLocal && query.length < 5;
   const params = {
     ids,
     everywhere:
@@ -256,7 +259,7 @@ export function useUniversalSearch(
     if (!active || !directory.data) return [];
     const local: IndexedHit[] = [
       ...(messages.data ?? []).map(messageHit),
-      ...findRecent(lookup, phrase),
+      ...(deferRecent ? [] : findRecent(lookup, phrase)),
     ];
     for (const note of notes.data ?? [])
       local.push({
@@ -280,6 +283,7 @@ export function useUniversalSearch(
   }, [
     active,
     directory.data,
+    deferRecent,
     findRecent,
     lookup,
     phrase,
