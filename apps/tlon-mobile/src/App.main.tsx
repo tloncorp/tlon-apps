@@ -121,6 +121,7 @@ const MainApp = () => {
   const {
     isLoading,
     connected,
+    isInternetReachable,
     showAuthenticatedApp,
     showSplashSequence,
     forcedSplash,
@@ -222,6 +223,7 @@ const MainApp = () => {
       ) : showAuthenticatedApp ? (
         <AuthenticatedApp
           connected={connected}
+          isInternetReachable={isInternetReachable}
           onLogout={handleSessionLogout}
           authenticatedContent={authenticatedContent}
           authenticatedOverlay={authenticatedOverlay}

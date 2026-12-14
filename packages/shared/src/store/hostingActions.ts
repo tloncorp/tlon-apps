@@ -285,6 +285,29 @@ export async function checkHostingNodeStatus(
   }
 }
 
+async function loadNodeAccessCode(nodeId: string) {
+  try {
+    return (await getShipAccessCode(nodeId)).code;
+  } catch (error) {
+    logger.trackError(AnalyticsEvent.LoginDebug, {
+      error,
+      context: 'Failed to get access code',
+    });
+    return null;
+  }
+}
+
+// Hosting can answer this read while it checks the node's status. The caller
+// only starts ship authentication after Hosting reports that the node is ready.
+export function prepareHostedNodeLogin(nodeId: string) {
+  const pendingCode = loadNodeAccessCode(nodeId);
+  return async () => {
+    const code = await pendingCode;
+    if (!code || (await db.hostedUserNodeId.getValue()) !== nodeId) return null;
+    return authenticateNode(nodeId, code);
+  };
+}
+
 export async function authenticateWithReadyNode(
   preloadedCode?: string | null
 ): Promise<db.ShipInfo | null> {
@@ -296,20 +319,14 @@ export async function authenticateWithReadyNode(
     throw new Error('Cannot check node status, no node ID found');
   }
 
-  let accessCode = preloadedCode;
-  if (!accessCode) {
-    try {
-      const result = await getShipAccessCode(nodeId);
-      accessCode = result.code;
-    } catch (e) {
-      logger.trackError(AnalyticsEvent.LoginDebug, {
-        error: e,
-        context: 'Failed to get access code',
-      });
-      return null;
-    }
-  }
+  const accessCode = preloadedCode || (await loadNodeAccessCode(nodeId));
+  return accessCode ? authenticateNode(nodeId, accessCode) : null;
+}
 
+async function authenticateNode(
+  nodeId: string,
+  accessCode: string
+): Promise<db.ShipInfo | null> {
   const nodeUrl = logic.getShipUrl(nodeId);
   let authCookie = null;
   try {

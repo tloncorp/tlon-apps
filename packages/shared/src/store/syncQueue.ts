@@ -122,13 +122,9 @@ class SyncQueue {
           queueLength: this.queue.length,
         });
       }
-      const retryOptions = getRetryConfig(ctx.retry);
-      const execAction = retryOptions
-        ? () => withRetry(action, retryOptions)
-        : action;
       try {
         logger.log('loading:' + label, 'on thread', threadId);
-        const result = await execAction();
+        const result = await runWithSyncRetry(action, ctx.retry);
         resolve(result);
       } catch (e) {
         logger.log('failed:' + label, threadId, e);
@@ -186,6 +182,14 @@ function getRetryConfig(retry?: boolean | RetryConfig) {
       ? retryDefaults
       : { ...retryDefaults, ...retry }
     : null;
+}
+
+export function runWithSyncRetry<T>(
+  action: () => Promise<T>,
+  retry?: SyncCtx['retry']
+) {
+  const options = getRetryConfig(retry);
+  return options ? withRetry(action, options) : action();
 }
 
 export const syncQueue = new SyncQueue();

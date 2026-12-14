@@ -249,6 +249,19 @@ export default function ChannelScreen(props: Props) {
   const [clearedCursor, setClearedCursor] = React.useState(false);
   const isFocused = useIsFocused();
   const deskReady = store.useDeskCompatibility()?.status === 'ok';
+  const releaseBotLayout = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    if (firstScreenShown || !isFocused) {
+      releaseBotLayout.current?.();
+      releaseBotLayout.current = undefined;
+    }
+    return () => {
+      releaseBotLayout.current?.();
+      releaseBotLayout.current = undefined;
+    };
+    // A different channel must release the old layout even when both are focused.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [currentChannelId, firstScreenShown, isFocused]);
   const needsBotDm =
     props.route.name === 'BotChat' &&
     isFocused &&
@@ -259,8 +272,13 @@ export default function ChannelScreen(props: Props) {
   useEffect(() => {
     if (!needsBotDm) return;
     const controller = new AbortController();
+    // The prefetch ends when the channel appears in SQLite. Keep the
+    // layout signal alive until its first screen is actually ready.
+    const firstScreen = new Promise<void>((resolve) => {
+      releaseBotLayout.current = resolve;
+    });
     void store
-      .prefetchMissingBotDm(currentChannelId, controller.signal)
+      .prefetchMissingBotDm(currentChannelId, controller.signal, firstScreen)
       .catch((error) => {
         if (!controller.signal.aborted) {
           logger.crumb('Foreground bot DM will load from startup sync', error);

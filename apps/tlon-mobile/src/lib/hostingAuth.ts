@@ -10,6 +10,34 @@ const logger = createDevLogger('refreshHostingAuth', false);
 
 export type HostingAuthRefreshResult = 'expired' | 'ok' | 'unknown' | 'skipped';
 
+// The first connected screen always requests a fresh heartbeat. Run its
+// network read alongside ship login, then hand it to that screen just once.
+// A failed ship login never publishes its request.
+const LOGIN_HEARTBEAT_WINDOW = 10_000;
+let loginHeartbeat: ReturnType<typeof startHeartbeat> | undefined;
+
+async function startHeartbeat() {
+  const token = await db.hostingAuthToken.getValue(true);
+  if (!token) return;
+  const result = await getHostingHeartBeat();
+  return { token, result };
+}
+
+export function prepareLoginHeartbeat() {
+  loginHeartbeat = undefined;
+  if (__DEV__) return;
+  const started = Date.now();
+  const pending = startHeartbeat().catch(() => undefined);
+  return () => {
+    const remaining = LOGIN_HEARTBEAT_WINDOW - (Date.now() - started);
+    if (remaining <= 0) return;
+    loginHeartbeat = pending;
+    setTimeout(() => {
+      if (loginHeartbeat === pending) loginHeartbeat = undefined;
+    }, remaining);
+  };
+}
+
 // Hosting authentication expires after four months without use. Most of the
 // authenticated app talks directly to the ship, so ping Hosting separately to
 // keep the session alive and detect when it has actually expired.
@@ -26,6 +54,11 @@ export async function refreshHostingAuth(
     logger.log('not a hosted session, skipping');
     return 'skipped';
   }
+
+  // Consume even on an offline or expired first check. Reconnection must
+  // always ask Hosting again, including when reachability changes mid-check.
+  const pending = options.force ? loginHeartbeat : undefined;
+  if (pending) loginHeartbeat = undefined;
 
   const expired = await db.hostingAuthExpired.getValue();
   if (expired) {
@@ -50,8 +83,14 @@ export async function refreshHostingAuth(
 
   logger.log('online and refreshing hosting auth');
   try {
+    const prepared = pending && (await pending);
     const checkedToken = await db.hostingAuthToken.getValue(true);
-    const result = await getHostingHeartBeat();
+    const result =
+      prepared &&
+      prepared.token === checkedToken &&
+      prepared.result !== 'unknown'
+        ? prepared.result
+        : await getHostingHeartBeat();
     // A background request can outlive OTP renewal or logout. Its result
     // only describes the credential that was current when it started.
     if ((await db.hostingAuthToken.getValue(true)) !== checkedToken) {

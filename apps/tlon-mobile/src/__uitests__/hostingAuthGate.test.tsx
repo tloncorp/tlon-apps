@@ -6,7 +6,6 @@ import {
   it,
   jest,
 } from '@jest/globals';
-import { useNetInfo } from '@react-native-community/netinfo';
 import {
   act,
   cleanup,
@@ -27,7 +26,6 @@ jest.unmock('../components/AuthenticatedApp');
 jest.mock('@react-native-community/netinfo', () => ({
   __esModule: true,
   default: { fetch: jest.fn() },
-  useNetInfo: jest.fn(),
 }));
 jest.mock('@tloncorp/app/contexts/ship', () => ({
   useShip: () => ({ authType: 'hosted' }),
@@ -176,10 +174,6 @@ jest.mock('../components/TlonbotRevivalPromptSheet', () => ({
 
 describe('Hosting auth gate', () => {
   beforeEach(async () => {
-    jest.mocked(useNetInfo).mockReturnValue({
-      isConnected: true,
-      isInternetReachable: true,
-    } as ReturnType<typeof useNetInfo>);
     await db.hostingAuthExpired.setValue(false);
     jest.mocked(refreshHostingAuth).mockReset().mockResolvedValue('ok');
     jest.mocked(sync.syncStart).mockReset().mockResolvedValue('ok');
@@ -190,26 +184,26 @@ describe('Hosting auth gate', () => {
   it.each([null, false])(
     'rechecks when reachability changes from %s to true while still connected',
     async (isInternetReachable) => {
-      jest.mocked(useNetInfo).mockReturnValue({
-        isConnected: true,
-        isInternetReachable,
-      } as ReturnType<typeof useNetInfo>);
       jest
         .mocked(refreshHostingAuth)
         .mockResolvedValueOnce('unknown')
         .mockResolvedValueOnce('expired');
       const view = render(
-        <ConnectedAuthenticatedApp connected onLogout={() => {}} />
+        <ConnectedAuthenticatedApp
+          connected
+          isInternetReachable={isInternetReachable}
+          onLogout={() => {}}
+        />
       );
       await act(async () => {});
       expect(screen.getByText('Authenticated content')).toBeTruthy();
 
-      jest.mocked(useNetInfo).mockReturnValue({
-        isConnected: true,
-        isInternetReachable: true,
-      } as ReturnType<typeof useNetInfo>);
       view.rerender(
-        <ConnectedAuthenticatedApp connected onLogout={() => {}} />
+        <ConnectedAuthenticatedApp
+          connected
+          isInternetReachable
+          onLogout={() => {}}
+        />
       );
       await act(async () => {});
       expect(refreshHostingAuth).toHaveBeenCalledTimes(2);
@@ -224,10 +218,6 @@ describe('Hosting auth gate', () => {
   );
 
   it('waits for a fresh check when reachability resolves during startup', async () => {
-    jest.mocked(useNetInfo).mockReturnValue({
-      isConnected: true,
-      isInternetReachable: null,
-    } as ReturnType<typeof useNetInfo>);
     let finishOldCheck!: (result: 'unknown') => void;
     jest
       .mocked(refreshHostingAuth)
@@ -239,13 +229,19 @@ describe('Hosting auth gate', () => {
       )
       .mockResolvedValueOnce('expired');
     const view = render(
-      <ConnectedAuthenticatedApp connected onLogout={() => {}} />
+      <ConnectedAuthenticatedApp
+        connected
+        isInternetReachable={null}
+        onLogout={() => {}}
+      />
     );
-    jest.mocked(useNetInfo).mockReturnValue({
-      isConnected: true,
-      isInternetReachable: true,
-    } as ReturnType<typeof useNetInfo>);
-    view.rerender(<ConnectedAuthenticatedApp connected onLogout={() => {}} />);
+    view.rerender(
+      <ConnectedAuthenticatedApp
+        connected
+        isInternetReachable
+        onLogout={() => {}}
+      />
+    );
 
     await act(async () => finishOldCheck('unknown'));
     expect(refreshHostingAuth).toHaveBeenCalledTimes(2);
@@ -255,7 +251,11 @@ describe('Hosting auth gate', () => {
 
   it('rechecks after a previously valid connection goes offline and returns', async () => {
     const view = render(
-      <ConnectedAuthenticatedApp connected onLogout={() => {}} />
+      <ConnectedAuthenticatedApp
+        connected
+        isInternetReachable
+        onLogout={() => {}}
+      />
     );
     await act(async () => {});
     expect(screen.getByText('Authenticated content')).toBeTruthy();
@@ -264,13 +264,20 @@ describe('Hosting auth gate', () => {
     view.rerender(
       <ConnectedAuthenticatedApp
         connected={false}
+        isInternetReachable={false}
         onLogout={() => {}}
         authenticatedContent={<Text>Offline</Text>}
       />
     );
     expect(screen.getByText('Offline')).toBeTruthy();
     jest.mocked(refreshHostingAuth).mockResolvedValueOnce('expired');
-    view.rerender(<ConnectedAuthenticatedApp connected onLogout={() => {}} />);
+    view.rerender(
+      <ConnectedAuthenticatedApp
+        connected
+        isInternetReachable
+        onLogout={() => {}}
+      />
+    );
     expect(screen.queryByText('Authenticated content')).toBeNull();
     await act(async () => {});
     expect(screen.getByText('Reconnect session')).toBeTruthy();
@@ -286,7 +293,13 @@ describe('Hosting auth gate', () => {
 
   it('handles client-reported expiration immediately and reuses subscriptions after OTP', async () => {
     const logout = jest.fn<() => void>();
-    render(<ConnectedAuthenticatedApp connected onLogout={logout} />);
+    render(
+      <ConnectedAuthenticatedApp
+        connected
+        isInternetReachable
+        onLogout={logout}
+      />
+    );
     await act(async () => {});
     expect(screen.getByText('Authenticated content')).toBeTruthy();
 
@@ -311,7 +324,13 @@ describe('Hosting auth gate', () => {
 
   it('keeps a previously reported expiration gated before client initialization', async () => {
     await db.hostingAuthExpired.setValue(true);
-    render(<ConnectedAuthenticatedApp connected onLogout={() => {}} />);
+    render(
+      <ConnectedAuthenticatedApp
+        connected
+        isInternetReachable
+        onLogout={() => {}}
+      />
+    );
     await act(async () => {});
     expect(screen.getByText('Reconnect session')).toBeTruthy();
     expect(sync.syncStart).not.toHaveBeenCalled();
@@ -322,6 +341,7 @@ describe('Hosting auth gate', () => {
     const view = render(
       <ConnectedAuthenticatedApp
         connected={false}
+        isInternetReachable={false}
         onLogout={() => {}}
         authenticatedContent={<Text>Offline</Text>}
       />
@@ -336,7 +356,13 @@ describe('Hosting auth gate', () => {
         })
     );
 
-    view.rerender(<ConnectedAuthenticatedApp connected onLogout={() => {}} />);
+    view.rerender(
+      <ConnectedAuthenticatedApp
+        connected
+        isInternetReachable
+        onLogout={() => {}}
+      />
+    );
     expect(screen.getByText('Checking session')).toBeTruthy();
     expect(sync.syncStart).not.toHaveBeenCalled();
     expect(refreshHostingAuth).toHaveBeenCalledWith({
@@ -351,7 +377,13 @@ describe('Hosting auth gate', () => {
 
   it('returns to reconnect when the post-OTP check expires again', async () => {
     jest.mocked(refreshHostingAuth).mockResolvedValue('expired');
-    render(<ConnectedAuthenticatedApp connected onLogout={() => {}} />);
+    render(
+      <ConnectedAuthenticatedApp
+        connected
+        isInternetReachable
+        onLogout={() => {}}
+      />
+    );
     await act(async () => {});
     expect(screen.getByText('Reconnect session')).toBeTruthy();
 
@@ -376,16 +408,27 @@ describe('Hosting auth gate', () => {
       )
       .mockResolvedValueOnce('expired');
     const view = render(
-      <ConnectedAuthenticatedApp connected onLogout={() => {}} />
+      <ConnectedAuthenticatedApp
+        connected
+        isInternetReachable
+        onLogout={() => {}}
+      />
     );
     view.rerender(
       <ConnectedAuthenticatedApp
         connected={false}
+        isInternetReachable={false}
         onLogout={() => {}}
         authenticatedContent={<Text>Offline</Text>}
       />
     );
-    view.rerender(<ConnectedAuthenticatedApp connected onLogout={() => {}} />);
+    view.rerender(
+      <ConnectedAuthenticatedApp
+        connected
+        isInternetReachable
+        onLogout={() => {}}
+      />
+    );
     expect(sync.syncStart).not.toHaveBeenCalled();
 
     await act(async () => finishOldCheck('unknown'));
