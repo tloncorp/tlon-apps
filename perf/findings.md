@@ -37,3 +37,17 @@ The focused docked iOS viewport holds the end during growth, so the newest page 
 [Before](clips/lens.mp4) · [After](clips/warm.mp4) · [After timings](runs/warm.csv)
 
 Approximate first visible messages in the repeat recording went from 348 to 299 ms in the DM, 508 to 397 in Basic Group and 584 to 499 in Harbor. Harbor's full transition took longer, 634 to 807 ms. A cached first React render still leaves native frames empty while the list measures. JS peaks on those opens went from 140, 238 and 259 to 136, 215 and 226 ms.
+
+## Mount the visible end first
+
+LegendList starts at zero height on Fabric without an estimate. An initial window estimate and 50-point buffer let a docked newest-page list start with visible messages. The first drag still expands to 750 points. The second trial also lets the existing native bottom alignment show measured rows through end positioning, without the blocking spinner. Selected and unread anchors keep the positioning gate.
+
+| Trial | Repeat DM JS | Basic Group JS | Harbor JS | Approximate first Harbor text |
+| --- | ---: | ---: | ---: | ---: |
+| [Previous](clips/warm.mp4) | 136 | 215 | 226 | 499 |
+| [Viewport and buffer](clips/size.mp4) | 154 | 210 | 185 | 408 |
+| [Visible during layout](clips/open.mp4) | 138 | 197 | 213 | 390 |
+
+[Viewport timings](runs/size.csv) · [Visibility timings](runs/open.csv)
+
+In the last trial the repeat DM and group displayed text at about 267 and 372 ms. No centered spinner was visible on these newest-page opens. There were still white frames on the incoming surface. First process visits varied substantially, including a 389 ms JS interval in Harbor. The full transition was still slower than baseline on the shortcut. The timings favor earlier content, without a consistent reduction in JS cost on first use.

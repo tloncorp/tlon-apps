@@ -1,0 +1,17 @@
+run,tap,hold_ms,first_change_ms,settle_ms,main_ms,main_timer_gap_ms,js_ms,js_timer_gap_ms,display_gap_ms,js_over_50,first_frame,last_frame
+cold,dm,75,,,223,227,168,176,128,1,,
+cold,backDM,73,,,103,106,22,27,119,0,,
+cold,hills,64,,,40,43,112,199,51,2,,
+cold,backHills,71,,,29,29,29,35,33,0,,
+cold,group,64,,,97,102,212,216,100,2,,
+cold,channel,64,,,76,76,205,206,83,2,,
+cold,backChat,66,,,32,59,58,60,43,2,,
+cold,backHome,67,,,55,36,31,33,41,0,,
+repeat,dm,65,23,608,53,57,154,159,67,1,3,45
+repeat,backDM,65,150,557,29,30,31,31,33,0,46,116
+repeat,hills,70,26,643,51,55,146,151,58,2,117,178
+repeat,backHills,66,161,570,29,32,43,47,34,0,180,250
+repeat,group,62,16,641,78,77,210,220,58,3,251,305
+repeat,channel,62,13,757,84,69,185,187,75,2,306,376
+repeat,backChat,66,181,583,36,37,61,69,39,1,377,431
+repeat,backHome,65,167,571,68,44,33,36,51,0,432,506
