@@ -36,6 +36,7 @@ const burstDelay = 40;
 const correctionDelay = 25;
 const shipDelay = 170;
 const emptyDelay = 250;
+const scopedEmptyDelay = 375;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function useUniversalSearch(
@@ -362,6 +363,12 @@ export function useUniversalSearch(
     hits.length,
     fetchNextPage,
   ]);
+  // On Android the native field can show the last letter one frame before
+  // JS receives it. A miss for the preceding prefix can flash at a normal
+  // typing pace (~300 ms between keys). Only hold the final empty state.
+  // Matches, requests and filling a filtered first page keep their timing.
+  const scopedMiss = channelId && canCorrect && !hits.length ? edit : null;
+  const confirmedMiss = useDebouncedValue(scopedMiss, scopedEmptyDelay);
   const loading =
     waitingForLocal ||
     (active && recent.isFetching && !hits.length) ||
@@ -371,7 +378,11 @@ export function useUniversalSearch(
     files.isFetching ||
     remote.isFetching ||
     (needShip && !shipReady) ||
-    (needShip && !settled && !hits.length && !error);
+    (needShip && !settled && !hits.length && !error) ||
+    (!!scopedMiss &&
+      scopedMiss !== confirmedMiss &&
+      !remote.hasNextPage &&
+      !error);
   const more = !!(
     remote.hasNextPage ||
     hits.length > limit ||

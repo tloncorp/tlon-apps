@@ -245,6 +245,36 @@ test('an empty prefix stays pending while a correction can show immediately', as
   expect(renderer?.toJSON()).toBe('search plan');
 });
 
+test('a scoped Android prefix stays pending across paced keys without holding hits', async () => {
+  selected = { groupId: chat.groupId };
+  prefetchChannel = true;
+  render('serac');
+  await advance(70);
+  await advance(250);
+  expect(renderer?.toJSON()).toBe('loading');
+  vi.mocked(searchIndex).mockResolvedValueOnce(matchPage);
+  render('serach');
+  await advance(70);
+  await advance(10);
+  expect(renderer?.toJSON()).toBe('search plan');
+  expect(searchIndex).toHaveBeenCalledTimes(2);
+});
+
+test('a scoped Android miss settles once after the last edit', async () => {
+  selected = { channelId: chat.id };
+  prefetchChannel = true;
+  render('nonse');
+  await advance(70);
+  await advance(245);
+  render('nonsen');
+  await advance(70);
+  await advance(250);
+  expect(renderer?.toJSON()).toBe('loading');
+  await advance(65);
+  expect(renderer?.toJSON()).toBe('empty');
+  expect(searchIndex).toHaveBeenCalledTimes(2);
+});
+
 test('a genuine miss appears after the last edit settles', async () => {
   render('nonse');
   await advance(110);
@@ -438,24 +468,31 @@ test('a local correction stays visible through the exact scan and slow, overlapp
   expect(getInitialPosts).toHaveBeenCalledTimes(1);
 });
 
-test('continues past a first page that is empty after visibility filtering', async () => {
-  const hidden = { ...matchPage.hits[0], channelId: 'elsewhere' };
-  vi.mocked(searchIndex)
-    .mockResolvedValueOnce({ hits: [hidden], next: 5 })
-    .mockResolvedValueOnce(matchPage);
-  render('serch');
-  await advance(75);
-  expect(renderer?.toJSON()).toBe('loading');
-  await advance(215);
-  await advance(10);
-  expect(searchIndex).toHaveBeenLastCalledWith(
-    'serch',
-    5,
-    expect.anything(),
-    45
-  );
-  expect(renderer?.toJSON()).toBe('search plan');
-});
+test.each([false, true])(
+  'continues past a filtered first page with channel preview %s',
+  async (scoped) => {
+    if (scoped) {
+      prefetchChannel = true;
+      selected = { groupId: chat.groupId };
+    }
+    const hidden = { ...matchPage.hits[0], channelId: 'elsewhere' };
+    vi.mocked(searchIndex)
+      .mockResolvedValueOnce({ hits: [hidden], next: 5 })
+      .mockResolvedValueOnce(matchPage);
+    render('serch');
+    await advance(75);
+    expect(renderer?.toJSON()).toBe('loading');
+    await advance(215);
+    await advance(10);
+    expect(searchIndex).toHaveBeenLastCalledWith(
+      'serch',
+      5,
+      expect.anything(),
+      45
+    );
+    expect(renderer?.toJSON()).toBe('search plan');
+  }
+);
 
 test('only a selected chat warms a deeper outline, once across edits', async () => {
   prefetchChannel = true;
