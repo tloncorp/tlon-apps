@@ -25,6 +25,7 @@ import {
   Keyboard,
   Platform,
   ScrollView,
+  StyleSheet,
   View,
 } from 'react-native';
 import { useTheme, XStack, YStack } from 'tamagui';
@@ -116,9 +117,9 @@ function Match({ text, input }: { text: string; input: string }) {
   );
 }
 
-// During a page append, iOS can briefly draw recycled cells at the list
-// origin before they take their new positions. Paint earlier rows above
-// later ones, including the footer, so a visible match stays readable.
+// iOS can draw an incoming row at the list origin for a frame. Keep
+// existing results above it. Extend only the backdrop by one point to
+// cover fractional seams without changing the list's measured row height.
 const SearchCell: NonNullable<
   FlatListProps<SearchResult>['CellRendererComponent']
 > = ({ index, style, children, onLayout, onFocusCapture }) => {
@@ -127,15 +128,15 @@ const SearchCell: NonNullable<
     <View
       onLayout={onLayout}
       onFocusCapture={onFocusCapture}
-      style={[
-        style,
-        {
-          backgroundColor: theme.background.val,
-          zIndex: -index,
-          overflow: 'hidden',
-        },
-      ]}
+      style={[style, { zIndex: -index }]}
     >
+      <View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          { bottom: -1, backgroundColor: theme.background.val },
+        ]}
+      />
       {children}
     </View>
   );
