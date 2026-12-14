@@ -3,6 +3,7 @@ import { ReactNode, createContext, useContext } from 'react';
 
 type ChannelState = {
   channel: db.Channel;
+  ownedBotShips?: string[];
 } | null;
 
 const Context = createContext<ChannelState>(null);
@@ -18,6 +19,9 @@ export const useChannelContext = () => {
 
   return context.channel;
 };
+
+// Only a channel or thread provides the action to open a bot run.
+export const useChannelBotShips = () => useContext(Context)?.ownedBotShips;
 
 export const useOptionalChannelContext = () => {
   return useContext(Context)?.channel ?? null;

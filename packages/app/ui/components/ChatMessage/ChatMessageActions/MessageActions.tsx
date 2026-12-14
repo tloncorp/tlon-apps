@@ -12,11 +12,13 @@ import { isWeb } from 'tamagui';
 
 import { useCurrentUserId } from '../../../contexts/appDataContext';
 import { useAttachmentContext } from '../../../contexts/attachment';
-import { useChannelContext } from '../../../contexts/channel';
+import {
+  useChannelBotShips,
+  useChannelContext,
+} from '../../../contexts/channel';
 import { triggerHaptic, useIsAdmin } from '../../../utils';
 import ActionList from '../../ActionList';
 import { getOwnContextLensStamp } from '../../Channel/ContextLens/lensPost';
-import { useContextLensAvailable } from '../../Channel/ContextLens/useContextLensStore';
 import { useForwardPostSheet } from '../../ForwardPostSheet';
 import {
   DraftInputContext,
@@ -161,12 +163,9 @@ export function useMessageActionModel({
   const currentUserIsAdmin = useIsAdmin(post.groupId ?? '', currentUserId);
   const { open: forwardPost } = useForwardPostSheet();
   const pinnedPostId = logic.getPinnedPostId(channel);
-  const contextLensAvailable = useContextLensAvailable();
-  const { data: ownedBotShips } = store.useContextLensBotShips();
+  const ownedBotShips = useChannelBotShips();
   const showViewBotRun = Boolean(
-    contextLensAvailable &&
-    onViewBotRun &&
-    getOwnContextLensStamp(post, ownedBotShips ?? [])
+    onViewBotRun && getOwnContextLensStamp(post, ownedBotShips ?? [])
   );
 
   const contentKey = messageContentKey(post);

@@ -7,7 +7,6 @@ export {
   isContextLensEventActive,
 } from './types';
 export {
-  useContextLensAvailable,
   useContextLensController,
   useContextLensEvents,
   useContextLensGatewayConfig,

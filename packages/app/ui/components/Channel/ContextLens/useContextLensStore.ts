@@ -173,14 +173,16 @@ export function useContextLensGatewayConfig(): ContextLensGatewayConfig | null {
 // is: a known bot ship (from synced lens runs) must be the DM counterpart or
 // hold a seat in the channel's group. Without a channel, direct evidence such
 // as a lens-stamped post determines whether a surface is shown.
-export function useContextLensAvailable(channel?: db.Channel | null) {
+function useContextLensAvailable(
+  channel: db.Channel | null | undefined,
+  botShips: string[] | undefined
+) {
   const isDm = channel?.type === 'dm';
   const chatId = !channel
     ? null
     : channel.type === 'groupDm'
       ? channel.id
       : (channel.groupId ?? null);
-  const { data: botShips } = store.useContextLensBotShips();
   const { data: botsInChat } = store.useContextLensBotsInChat({
     chatId,
   });
@@ -253,7 +255,11 @@ export function useContextLensRuns(events: ContextLensEvent[]) {
 export function useContextLensController(params?: {
   channel?: db.Channel | null;
 }) {
-  const contextLensAvailable = useContextLensAvailable(params?.channel);
+  const { data: ownedBotShips } = store.useContextLensBotShips();
+  const contextLensAvailable = useContextLensAvailable(
+    params?.channel,
+    ownedBotShips
+  );
   const [open, setOpen] = useState(false);
   const [selectedContextLensMessage, setSelectedContextLensMessage] =
     useState<ContextLensSelectedMessage | null>(null);
@@ -311,6 +317,7 @@ export function useContextLensController(params?: {
   );
 
   return {
+    ownedBotShips,
     contextLensAvailable,
     contextLensOpen: contextLensAvailable && open,
     contextLensActive,

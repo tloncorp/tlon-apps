@@ -1,11 +1,10 @@
 import * as db from '@tloncorp/shared/db';
-import * as store from '@tloncorp/shared/store';
 import { Icon, Pressable } from '@tloncorp/ui';
 import { useMemo } from 'react';
 import { Platform } from 'react-native';
 
+import { useChannelBotShips } from '../../../contexts/channel';
 import { getOwnContextLensStamp } from './lensPost';
-import { useContextLensAvailable } from './useContextLensStore';
 
 export function ContextLensButton({
   post,
@@ -14,14 +13,13 @@ export function ContextLensButton({
   post: db.Post;
   onPress?: (post: db.Post) => void;
 }) {
-  const available = useContextLensAvailable();
-  const { data: ownedBotShips } = store.useContextLensBotShips();
+  const ownedBotShips = useChannelBotShips();
   const stamp = useMemo(
     () => getOwnContextLensStamp(post, ownedBotShips ?? []),
     [ownedBotShips, post]
   );
 
-  if (!available || !stamp || !onPress) {
+  if (!stamp || !onPress) {
     return null;
   }
 

@@ -1,14 +1,13 @@
 import * as api from '@tloncorp/api';
 import { ChannelAction } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
-import * as store from '@tloncorp/shared/store';
 import { Pressable } from '@tloncorp/ui';
 import { isEqual } from 'lodash';
 import { ComponentProps, memo, useCallback, useMemo, useState } from 'react';
 import { View, isWeb } from 'tamagui';
 
 import { useCurrentUserId } from '../../contexts/appDataContext';
-import { useChannelContext } from '../../contexts/channel';
+import { useChannelBotShips, useChannelContext } from '../../contexts/channel';
 import type { A2UIActionCompletion } from '../../contexts/componentsKits';
 import { useCanWrite } from '../../utils/channelUtils';
 import AuthorRow from '../AuthorRow';
@@ -82,13 +81,17 @@ const ChatMessage = ({
   const isOwnTlonBotReply =
     (post.type === 'chat' || post.type === 'reply') &&
     api.isBotUserIdForUser(post.authorId, currentUserId);
-  const { data: ownedBotShips } = store.useContextLensBotShips();
-  const hasOwnLensStamp = useMemo(
-    () => Boolean(getOwnContextLensStamp(post, ownedBotShips ?? [])),
-    [post, ownedBotShips]
+  const ownedBotShips = useChannelBotShips();
+  const showBotFeedback = useMemo(
+    () =>
+      isOwnTlonBotReply ||
+      Boolean(
+        onPressBotRun &&
+        ownedBotShips?.length &&
+        getOwnContextLensStamp(post, ownedBotShips)
+      ),
+    [isOwnTlonBotReply, onPressBotRun, ownedBotShips, post]
   );
-  const showBotFeedback =
-    isOwnTlonBotReply || (hasOwnLensStamp && !!onPressBotRun);
   const handleRepliesPressed = useCallback(() => {
     onPressReplies?.(post);
   }, [onPressReplies, post]);

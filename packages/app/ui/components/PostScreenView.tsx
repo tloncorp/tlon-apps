@@ -258,6 +258,7 @@ function PostScreenViewContent({
   // (`parentPost` does not change when swiping).
   const [focusedPost, setFocusedPost] = useState<db.Post | null>(parentPost);
   const {
+    ownedBotShips,
     contextLensAvailable,
     contextLensOpen,
     contextLensActive,
@@ -405,7 +406,12 @@ function PostScreenViewContent({
       onPressGoToDm={goToDm}
     >
       <ChannelHeaderItemsProvider>
-        <ChannelProvider value={{ channel }}>
+        <ChannelProvider
+          value={useMemo(
+            () => ({ channel, ownedBotShips }),
+            [channel, ownedBotShips]
+          )}
+        >
           <FocusedPostContext.Provider
             value={useMemo(
               () => ({

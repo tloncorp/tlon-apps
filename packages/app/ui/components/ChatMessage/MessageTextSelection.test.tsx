@@ -76,7 +76,6 @@ vi.mock('@tloncorp/shared/logic', () => ({
 }));
 vi.mock('@tloncorp/shared/store', () => ({
   useConnectionStatus: () => 'Disconnected',
-  useContextLensBotShips: () => ({ data: [] }),
 }));
 vi.mock('expo-clipboard', () => ({}));
 vi.mock('../../contexts/appDataContext', () => ({
@@ -86,6 +85,7 @@ vi.mock('../../contexts/attachment', () => ({
   useAttachmentContext: () => ({}),
 }));
 vi.mock('../../contexts/channel', () => ({
+  useChannelBotShips: () => [],
   useChannelContext: () => mocks.channel,
 }));
 vi.mock('../../utils', () => ({
@@ -95,9 +95,6 @@ vi.mock('../../utils', () => ({
 vi.mock('../ActionList', () => ({ default: 'ActionList' }));
 vi.mock('../Channel/ContextLens/lensPost', () => ({
   getOwnContextLensStamp: () => null,
-}));
-vi.mock('../Channel/ContextLens/useContextLensStore', () => ({
-  useContextLensAvailable: () => false,
 }));
 vi.mock('../ForwardPostSheet', () => ({ useForwardPostSheet: () => ({}) }));
 vi.mock('../draftInputs/shared', () => ({ useDraftInputContext: () => null }));
