@@ -255,6 +255,31 @@
   ;<  ~  bind:m  (ex-equal !>(schedule-wake.next) !>(schedule-wake.ready))
   ;<  ~  bind:m  (ex-equal !>((lent read)) !>(2))
   (ex-equal !>(ack) !>(~))
+++  test-unrelated-publication-claim-and-receipt-do-not-poll-schedules
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  s  fixture
+  =/  j  job
+  =.  schedules.s  (my ~[[0v1 j(hand 'tlon')]])
+  =.  bindings.hands.s
+    (~(put by bindings.hands.s) 'guest' ['fixture-chat' 'other' 'guest' ~['bob'] &])
+  =.  sessions.s  (~(put by sessions.s) 'guest' [~[[%config-replaced (pin:hl defaults.s)]] 1])
+  ;<  ~  bind:m  (setup s)
+  ;<  ready=current-state  bind:m  get-state
+  ::  Even checking whether the scheduled hand is online fails this step.
+  ;<  ~  bind:m  (set-scry-gate |=(path ~))
+  =/  id  (input-id:hd 'guest' 'notice')
+  =/  notify=request:hh  ['post' [%notify 'guest' 'notice' 'bob' 'Reply']]
+  =/  claim=request:hh  ['claim' [%claim 'fixture-chat' id 'worker']]
+  =/  receipt=request:hh  ['done' [%receipt 'fixture-chat' id 'worker' %delivered 'sent']]
+  ;<  *  bind:m  (do-poke %harness-hand !>(notify))
+  ;<  *  bind:m  (do-poke %harness-hand !>(claim))
+  ;<  *  bind:m  (do-poke %harness-hand !>(receipt))
+  ;<  next=current-state  bind:m  get-state
+  ;<  ~  bind:m  (ex-equal !>(status:(~(got by outbox.hands.next) id)) !>(%delivered))
+  ;<  ~  bind:m  (ex-equal !>(schedules.next) !>(schedules.ready))
+  (ex-equal !>(schedule-wake.next) !>(schedule-wake.ready))
 ++  test-overdue-tlon-schedule-waits-while-adapter-is-stopped
   %-  eval-mare
   =/  m  (mare ,~)

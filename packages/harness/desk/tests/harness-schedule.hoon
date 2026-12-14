@@ -29,6 +29,57 @@
       (expect !>((maintenance-needed:schedule jobs `next.job (add next.job ~s1) |)))
       (expect !>((maintenance-needed:schedule jobs ~ ~2026.9.9 |)))
   ==
+++  test-only-source-and-run-sessions-invalidate-a-job
+  =/  j  job
+  =/  ledger  (ix *state:hh)
+  =/  changed
+    |=  [job=schedule:c sid=session-id:h]
+    =/  old  (my ~[[sid `session:h`[~ 1]]])
+    =/  new  (my ~[[sid `session:h`[~ 2]]])
+    (work-changed:schedule (my ~[[0v1 job]]) ~2026.9.9 old new ledger ledger)
+  ;:  weld
+      (expect !>(!(changed j 'unrelated')))
+      (expect !>((changed j sid.j)))
+      (expect !>((changed j run-sid.j)))
+      (expect !>((changed j(state %complete) sid.j)))
+      (expect !>(!(changed j(state %paused) sid.j)))
+      (expect !>(!(changed j(state %cancelled) sid.j)))
+  ==
+++  test-source-removal-and-binding-revocation-invalidate-before-the-deadline
+  =/  j  job
+  =/  source  source
+  =/  jobs  (my ~[[0v1 j]])
+  =/  old  (my ~[[sid.j `session:h`[~ 1]]])
+  =/  db=state:hh  *state:hh
+  =.  bindings.db  (my ~[[binding.j source]])
+  =/  disabled  db(bindings (my ~[[binding.j source(enabled |)]]))
+  ;:  weld
+      (expect !>((work-changed:schedule jobs ~2026.9.9 old ~ (ix db) (ix db))))
+      (expect !>((work-changed:schedule jobs ~2026.9.9 old old (ix db) (ix disabled))))
+  ==
+++  test-only-a-change-in-readiness-can-break-busy-backoff
+  =/  j  job
+  =/  jobs  (my ~[[0v1 j]])
+  =/  published
+    |=  [sid=session-id:h status=delivery-state:hh]
+    =/  pub=publication:hh
+      :*  0v9  sid  hand.j  destination.j  sid  %reply  'ok'  status  'worker'  ''  ~
+      ==
+    =/  db=state:hh  *state:hh
+    (ix db(outbox (my ~[[0v9 pub]])))
+  =/  claimed  (published run-sid.j %claimed)
+  =/  sent  (published run-sid.j %delivered)
+  =/  changed
+    |=  [now=@da a=indexed:hh b=indexed:hh]
+    (work-changed:schedule jobs now ~ ~ a b)
+  ;:  weld
+      (expect !>(!(changed next.j (published 'guest' %claimed) (published 'guest' %delivered))))
+      (expect !>(!(changed next.j claimed (published run-sid.j %uncertain))))
+      (expect !>(!(changed (sub next.j ~s31) claimed sent)))
+      (expect !>((changed (sub next.j ~s29) claimed sent)))
+      (expect !>((changed next.j sent claimed)))
+      (expect !>((changed (add next.j ~s1) claimed sent)))
+  ==
 ++  test-overdue-busy-job-respects-backoff-until-receipt-or-wake
   =/  job  job
   =/  jobs  (my ~[[0v1 job]])
