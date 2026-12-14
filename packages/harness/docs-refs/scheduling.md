@@ -180,12 +180,15 @@ On a moon, in this order:
 Each task is mapped this way:
 
 - A cron task becomes a recurring prompt with no run count, so it runs until
-  it is cancelled, as it did in OpenClaw. Its timezone becomes the
-  zone's offset on the day of the import, such as `-05:00` for
-  America/New_York in winter; a zone at UTC+0 is sent as `UTC`. The offset is
-  fixed: a task imported in winter runs an hour off, in local time, while
-  daylight saving is in effect. A cron task with no `tz` is refused, because
-  it ran in the OpenClaw host's zone, which the export does not record.
+  it is cancelled, as it did in OpenClaw. Its timezone is the zone's name,
+  such as `America/New_York`, so it follows the zone's daylight-saving
+  changes. A `tz` that is itself an offset is sent as that fixed offset, and
+  a zero offset as `UTC`. A cron task with no `tz` is refused, because it ran
+  in the OpenClaw host's zone, which the export does not record; so is a zone
+  name the script's runtime does not know. The ship reads a name from its own
+  zone table, which no read exposes, so a dry run cannot tell whether the
+  ship knows the zone. When the ship refuses a create, the task's line keeps
+  the ship's message and adds "(the ship may not know the zone <name>)".
 - A one-time (`at`) task becomes a one-time prompt at the same instant, in UTC.
   One whose time has passed, or is more than ten years away, is refused.
 - A delivery `to` naming the owner's ship (`~ship`, `dm/~ship`, `dm:~ship`,
@@ -233,13 +236,20 @@ session the task used.
 count of N runs instead, after which it stops. A desk with optional run
 counts accepts any N up to 1,000,000; a desk from before them accepts only 1
 to 100, its own ceiling, and refuses a recurring schedule without one, with
-its general validation message; the script then adds "if this desk predates
-optional run counts, rerun with --runs 100" to the task's line, and a rerun
-with `--runs 100` imports those tasks. Nothing is retried on its own.
+its general validation message. It also takes only `UTC` or a fixed offset as
+a timezone. For a task in `UTC` or at a fixed offset, the script then adds
+"if this desk predates optional run counts, rerun with --runs 100" to the
+task's line, and a rerun with `--runs 100` imports those tasks. A task in a
+named zone needs a desk that knows named zones, so its line says "this desk
+may predate named zones: update Harness before importing it" instead. Nothing
+is retried on its own, and a named zone is never sent as an offset instead.
 
 For each new cron task the script prints "runs until cancelled", or with
 `--runs` the date of its last run, worked out from the expression and the
-offset; when the four-year search runs out first, it prints the last run it
+zone. For a named zone it follows the head's rule for daylight-saving
+changes, but from the runtime's time zone data rather than the head's own
+table, so it is the script's best account, not a guarantee. When the
+four-year search runs out first, it prints the last run it
 finds, and a date more than a hundred years away is not worked out: the line
 says it runs for more than a hundred years. For an expression outside the
 grammar above it says so; the head decides whether to accept it. For a
@@ -248,24 +258,39 @@ and the runs it has left, or says it runs until cancelled when it has no
 count; a stopped schedule with no count shows only its state. A schedule that
 ends within 30 days is marked, so the operator can tell the owner.
 
-The schedule id is derived from the OpenClaw task's id, so a rerun repeats the
-same creates. The head answers each with the schedule it holds, and the script
-compares that schedule's timing, prompt, conversation and kind with the task:
-the same is reported as already there, and a schedule edited in Harness since
-the import as existing but different, left as it is. A rerun without
-`--runs` over a task an earlier import made with a count, unchanged since,
-reports it as existing with a run limit and leaves it as it is, without
-sending its create; that is not a failure. With `--runs N`, a schedule that
+The schedule id is derived from the OpenClaw task's id, so a rerun finds the
+schedules an earlier run made in the ship's listing, and sends no create for
+them: the head keeps a schedule's first create and refuses a different one
+under the same id. The script compares the listed schedule's timing, prompt,
+conversation and kind with the task: the same is reported as already there,
+and a schedule edited in Harness since the import as existing but different,
+left as it is. A rerun without `--runs` over a task an earlier import made
+with a count, unchanged since, reports it as existing with a run limit and
+leaves it as it is; that is not a failure. With `--runs N`, a schedule that
 has no count or more than N runs left differs from the task, since an edit
-in Harness gave it that; fewer runs left are runs already used. A rerun that
-would create a task differently is refused by the head. That happens after
-the zone's offset changes, after the conversation gets a new binding, or with
-a different choice of options.
+in Harness gave it that; fewer runs left are runs already used.
+
+A cron task imported before the script sent zone names holds the offset its
+zone had on the day of the import. A rerun reports such a schedule, one that
+differs from its task only in holding one of the offsets its zone has during
+the year, as "exists at the fixed offset -05:00; --rezone moves it to
+America/New_York", changes nothing, and does not fail. The script cannot tell
+it from a schedule the owner edited to that offset, so the move is asked for:
+with `--rezone`, it edits each active one to the named zone, keeping its id,
+run conversation, destination, grants and runs left, and prints "moved to
+<zone>" with the next run. Only an active schedule is moved, since an edit
+would make a completed one active again: without `--rezone`, the line of a
+completed, cancelled or paused one says "it is <state>, so --rezone would not
+move it", and with it, that it holds the offset and why it was not moved. A
+dry run with `--rezone` prints "would move to <zone>" and changes nothing. A move the head refuses, because the
+schedule changed since it was listed, a run or delivery is pending, or its
+authority is gone, is reported with the head's message.
 
 The script prints one line per task, with its label, schedule, destination,
 outcome and notes, then totals. It prints no prompt. It exits non-zero when a
-create fails, a schedule differs from its task, or the ship is not set up for
-the owner, and zero otherwise, refusals included. A malformed export is
+create or a move fails, a schedule differs from its task, or the ship is not
+set up for the owner, and zero otherwise, refusals and schedules left at a
+fixed offset included. A malformed export is
 reported by position only, without its text.
 
 ## Native and ACP API
