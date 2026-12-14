@@ -1,0 +1,298 @@
+::  tests for the %search agent
+::
+::    the agent's contract is that submitting work is cheap and doing it
+::    is deferred: a %touch must produce a timer and nothing else, and the
+::    index must only change once that timer fires.
+::
+/-  se=search
+/+  sl=search
+/+  *test-agent
+/=  agent  /app/search
+|%
+++  dap  %search
+++  sid  ~sidwyn-nimnev-nocsyx-lassul
+::
+++  bt
+  |=  id=@ud
+  ^-  target:v1:se
+  [%note [sid %notebook] id]
+::
+++  ent
+  |=  [id=@ud title=@t text=@t]
+  ^-  entry:v1:se
+  [(bt id) title 'Notebook' text `sid ~2026.1.1]
+::
+++  act
+  |=  =action:v1:se
+  ^-  cage
+  search-action-1+!>(action)
+::  +producers-up: the agents %search backfills from are all running
+::
+++  producers-up
+  ^-  scry
+  |=  pax=path
+  ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
+    :-  ~
+    !>  |=  [t=target:v1:se scope=@t]
+        ^-  (unit entry:v1:se)
+        ?.  ?=(%note -.t)  ~
+        `(ent id.t 'Freeze plan' 'verify the sunrise order')
+  ?:(?=([%gu @ @ @ %$ ~] pax) `!>(&) ~)
+::  +setup: init, then swallow the /init rebuild timer +on-init arms
+::
+++  setup
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our sid, src sid)))
+  ;<  *  bind:m  (do-init dap agent)
+  ;<  ~  bind:m  (set-scry-gate producers-up)
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now ~2026.1.1)))
+  (pure:m ~)
+::  +hits: query the agent's own scry surface
+::
+::  +mock-peek: +got-peek calls on-peek without the mare scry gate
+::
+++  mock-peek
+  |=  request=path
+  =/  m  (mare ,cage)
+  ^-  form:m
+  |=  s=state
+  =/  res=toon
+    %+  mock  [. !=((~(on-peek agent.s bowl.s) request))]
+    |=  [ref=* pax=*]
+    ^-  (unit (unit *))
+    ?~  v=(scry.s ;;(path pax))  ~
+    ``q.u.v
+  ?.  ?=(%0 -.res)  |+~['search peek failed']
+  =/  peek  !<((unit (unit cage)) [-:!>(*(unit (unit cage))) p.res])
+  ?~  peek  |+~['missing agent response']
+  ?~  u.peek  |+~['missing search page']
+  &+[u.u.peek s]
+::
+++  hits
+  |=  query=@t
+  =/  m  (mare ,(list @ud))
+  ^-  form:m
+  ;<  =cage  bind:m  (mock-peek /x/v1/hits/0/50/[query])
+  =+  !<(=result:v1:se q.cage)
+  %-  pure:m
+  %+  turn  hits.result
+  |=  h=hit:v1:se
+  ?>(?=([%note *] target.doc.h) id.target.doc.h)
+::
+++  docs-indexed
+  =/  m  (mare ,@ud)
+  ^-  form:m
+  ;<  =cage  bind:m  (got-peek /x/v1/status)
+  =+  !<(=status:v1:se q.cage)
+  (pure:m docs.status)
+::
+::  on-init must not index anything inline — it defers the backfill to a
+::  timer so the producing agents have come up by the time we ask them
+::
+++  test-init-defers-rebuild
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(our sid, src sid)))
+  ;<  caz=(list card)  bind:m  (do-init dap agent)
+  ;<  b=bowl  bind:m  get-bowl
+  (ex-cards caz ~[(ex-arvo /init [%b %wait now.b])])
+::
+::  the whole point of the agent: a submission costs one timer and leaves
+::  the index untouched until that timer fires
+::
+++  test-touch-defers-indexing
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  caz=(list card)  bind:m
+    (do-poke (act [%touch ~[(ent 1 'Freeze plan' 'verify the sunrise order')]]))
+  ;<  ~  bind:m  (ex-cards caz ~[(ex-arvo /drain [%b %wait ~2026.1.1])])
+  ::  nothing indexed yet
+  ;<  n=@ud  bind:m  docs-indexed
+  ;<  ~  bind:m  (ex-equal !>(n) !>(0))
+  ;<  ids=(list @ud)  bind:m  (hits 'sunrise')
+  (ex-equal !>(ids) !>(`(list @ud)`~))
+::
+::  ...and once it does fire, the document is searchable
+::
+++  test-drain-indexes-queued-work
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  *  bind:m
+    (do-poke (act [%touch ~[(ent 1 'Freeze plan' 'verify the sunrise order')]]))
+  ;<  caz=(list card)  bind:m  (do-arvo /drain [%behn %wake ~])
+  ::  queue drained, so no follow-up timer
+  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  n=@ud  bind:m  docs-indexed
+  ;<  ~  bind:m  (ex-equal !>(n) !>(1))
+  ;<  ids=(list @ud)  bind:m  (hits 'sunrise')
+  (ex-equal !>(ids) !>(`(list @ud)`~[1]))
+::
+::  a second submission while a drain is already scheduled must not arm a
+::  second timer — one drain event handles the whole queue
+::
+++  test-touch-arms-one-timer
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  *  bind:m  (do-poke (act [%touch ~[(ent 1 '' 'first message')]]))
+  ;<  caz=(list card)  bind:m
+    (do-poke (act [%touch ~[(ent 2 '' 'second message')]]))
+  ;<  ~  bind:m  (ex-cards caz ~)
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  n=@ud  bind:m  docs-indexed
+  (ex-equal !>(n) !>(2))
+::
+::  an erase submitted after a touch retracts the document
+::
+++  test-erase-retracts
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  *  bind:m  (do-poke (act [%touch ~[(ent 1 '' 'transient wording')]]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-poke (act [%erase ~[(bt 1)]]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  n=@ud  bind:m  docs-indexed
+  ;<  ~  bind:m  (ex-equal !>(n) !>(0))
+  ;<  ids=(list @ud)  bind:m  (hits 'transient')
+  (ex-equal !>(ids) !>(`(list @ud)`~))
+::
+::  %rebuild purges the named source and asks its owner to resubmit
+::
+++  test-rebuild-pokes-owner
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  *  bind:m  (do-poke (act [%touch ~[(ent 1 '' 'stale wording')]]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  caz=(list card)  bind:m
+    (do-poke (act [%rebuild (silt `(list source:v1:se)`~[%notes])]))
+  ;<  ~  bind:m
+    %+  ex-cards  caz
+    :~  %-  ex-poke
+        :*  /rebuild/notes
+            [sid %notes]
+            %search-action-1
+            !>(`action:v1:se`[%rebuild (silt `(list source:v1:se)`~[%notes])])
+        ==
+    ==
+  ::  the stale documents are gone; %notes will resubmit what still exists
+  ;<  n=@ud  bind:m  docs-indexed
+  (ex-equal !>(n) !>(0))
+::
+::  %reset empties the index outright
+::
+++  test-reset-clears-index
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  *  bind:m  (do-poke (act [%touch ~[(ent 1 '' 'some wording')]]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-poke (act [%reset ~]))
+  ;<  n=@ud  bind:m  docs-indexed
+  (ex-equal !>(n) !>(0))
+::
+::  the index is local: a foreign ship can't submit into it
+::
+++  test-foreign-poke-rejected
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  ~  bind:m  (jab-bowl |=(b=bowl b(src ~bus)))
+  ;<  ~  bind:m
+    (ex-fail (do-poke (act [%touch ~[(ent 1 '' 'injected wording')]])))
+  (pure:m ~)
+++  test-wipe-cancels-pending-touch
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  *  bind:m  (do-poke (act [%touch ~[(ent 1 '' 'old')]]))
+  ;<  *  bind:m  (do-poke (act [%wipe %notes]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  n=@ud  bind:m  docs-indexed
+  (ex-equal !>(n) !>(0))
+::
+++  test-revoked-hit-is-absent
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  ;<  *  bind:m  (do-poke (act [%touch ~[(ent 1 '' 'sunrise')]]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  before=(list @ud)  bind:m  (hits 'sunrise')
+  ;<  ~  bind:m  (ex-equal !>(before) !>(`(list @ud)`~[1]))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
+      `!>(|=([target:v1:se @t] `(unit entry:v1:se)`~))
+    (producers-up pax)
+  ;<  ids=(list @ud)  bind:m  (hits 'sunrise')
+  ;<  ~  bind:m  (ex-equal !>(ids) !>(`(list @ud)`~))
+  ;<  ~  bind:m  (set-scry-gate |=(pax=path `!>(|)))
+  ;<  stopped=(list @ud)  bind:m  (hits 'sunrise')
+  ;<  ~  bind:m  (ex-equal !>(stopped) !>(`(list @ud)`~))
+  ;<  ~  bind:m  (set-scry-gate producers-up)
+  ;<  restored=(list @ud)  bind:m  (hits 'sunrise')
+  (ex-equal !>(restored) !>(before))
+::
+::  Three drain batches, with every fourth note no longer visible.
+::  A page boundary must count readable matches only, including for a typo.
+::
+++  test-paging-past-revoked-matches
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  setup
+  =/  entries
+    %+  turn  (gulf 1 136)
+    |=  i=@ud
+    =/  e  (ent i '' 'search')
+    e(time (add ~2026.1.1 i))
+  ;<  *  bind:m  (do-poke (act [%touch entries]))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  n=@ud  bind:m  docs-indexed
+  ;<  ~  bind:m  (ex-equal !>(n) !>(64))
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  *  bind:m  (do-arvo /drain [%behn %wake ~])
+  ;<  n=@ud  bind:m  docs-indexed
+  ;<  ~  bind:m  (ex-equal !>(n) !>(136))
+  ;<  ~  bind:m
+    %-  set-scry-gate
+    |=  pax=path
+    ?:  ?=([%gx @ %notes @ %v1 %search-entry %noun ~] pax)
+      :-  ~
+      !>  |=  [t=target:v1:se scope=@t]
+          ^-  (unit entry:v1:se)
+          ?.  ?=(%note -.t)  ~
+          ?:  =(0 (mod id.t 4))  ~
+          `(ent id.t '' 'search')
+    (producers-up pax)
+  ;<  a=cage  bind:m  (mock-peek /x/v1/matches/notes/all/all/all/0/50/serch)
+  ;<  b=cage  bind:m  (mock-peek /x/v1/matches/notes/all/all/all/50/50/serch)
+  ;<  c=cage  bind:m  (mock-peek /x/v1/matches/notes/all/all/all/100/50/serch)
+  =+  !<(pa=result:v1:se q.a)
+  =+  !<(pb=result:v1:se q.b)
+  =+  !<(pc=result:v1:se q.c)
+  ;<  ~  bind:m  (ex-equal !>([total.pa total.pb total.pc]) !>([51 101 102]))
+  ;<  ~  bind:m
+    (ex-equal !>([(lent hits.pa) (lent hits.pb) (lent hits.pc)]) !>([50 50 2]))
+  =/  ids
+    %+  turn  (weld hits.pa (weld hits.pb hits.pc))
+    |=  h=hit:v1:se
+    ?>(?=([%note *] target.doc.h) id.target.doc.h)
+  =/  expected  (skip (flop (gulf 1 136)) |=(i=@ud =(0 (mod i 4))))
+  (ex-equal !>(ids) !>(expected))
+--

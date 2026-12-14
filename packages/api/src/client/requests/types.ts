@@ -5,6 +5,7 @@ import {
   STEWARD_PROMPTS_MIN_GROUPS_VERSION,
   TASK_RUNS_MIN_GROUPS_VERSION,
   STEWARD_BOTS_MIN_GROUPS_VERSION,
+  SEARCH_MIN_GROUPS_VERSION,
   DISCOVERY_CURSOR_MIN_GROUPS_VERSION,
 } from '../../lib/deskVersion';
 
@@ -21,6 +22,7 @@ export type ExternalDesk = 'base' | 'landscape';
 // registry check), and the request helpers refuse it once the guard is known
 // to be off (not while it is still unresolved).
 export const GUARDS = {
+  deskSupportsSearch: { since: SEARCH_MIN_GROUPS_VERSION },
   deskSupportsBuckets: { since: BUCKETS_MIN_GROUPS_VERSION },
   deskServesRosterPages: { since: ROSTER_PAGES_MIN_GROUPS_VERSION },
   deskSupportsAutomations: { since: AUTOMATIONS_MIN_GROUPS_VERSION },

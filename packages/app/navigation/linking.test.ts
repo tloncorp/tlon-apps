@@ -95,3 +95,17 @@ describe('desktop linking', () => {
     });
   });
 });
+
+test('universal search opens on both layouts without serializing the query', () => {
+  const check = (config: Parameters<typeof getStateFromPath>[1]) => {
+    const path = '/apps/groups/search?initialQuery=private-query';
+    const state = getStateFromPath(path, config)!;
+    expect(routesFor(path, config).at(-1)).toMatchObject({
+      name: 'UniversalSearch',
+      params: { initialQuery: 'private-query' },
+    });
+    expect(getPathFromState(state, config)).not.toContain('private-query');
+  };
+  check(getMobileLinkingConfig().config);
+  check(getDesktopLinkingConfig().config);
+});

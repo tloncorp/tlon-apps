@@ -1,0 +1,237 @@
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import {
+  getSearchIndexStatus,
+  searchIndex,
+  type IndexedHit,
+  type IndexedSource,
+} from '@tloncorp/api';
+import { useEffect, useMemo, useState } from 'react';
+
+import * as db from '../db';
+import { createDevLogger } from '../debug';
+import { deskVersionSupportsSearch } from '../logic/searchSupport';
+import {
+  combineSearchHits,
+  matchesScope,
+  resolveSearchMentions,
+  searchTerms,
+  type SearchFilters,
+} from './searchResults';
+import { useKeyFromQueryDeps } from './useKeyFromQueryDeps';
+
+const logger = createDevLogger('universal search', false);
+const pageSize = 50;
+export function useUniversalSearch(
+  user: string,
+  input: string,
+  filters: SearchFilters
+) {
+  const { value: info } = db.appInfo.useStorageItem();
+  const support = deskVersionSupportsSearch(info?.groupsVersion);
+  const { query, words } = searchTerms(input);
+  const [pagination, setPagination] = useState({ query: '', limit: pageSize });
+  const limit = pagination.query === query ? pagination.limit : pageSize;
+  const directory = useQuery({
+    queryKey: [
+      'searchDirectory',
+      useKeyFromQueryDeps(db.getSearchDirectory),
+      user,
+    ],
+    queryFn: () => db.getSearchDirectory(user),
+    gcTime: 0,
+  });
+  const lookup = resolveSearchMentions(query, directory.data?.people ?? []);
+  const rooms =
+    directory.data?.rooms.filter((room) => matchesScope(room, filters)) ?? [];
+  const fileIds = rooms.filter((r) => r.type === 'buckets').map((r) => r.id);
+  const noteIds = rooms.filter((r) => r.type === 'notes').map((r) => r.id);
+  const ids = rooms
+    .filter((r) => r.type !== 'notes' && r.type !== 'buckets')
+    .map((r) => r.id);
+  const from = filters.from.toLowerCase().trim().replace(/^@/, '');
+  const authors = from
+    ? (directory.data?.people
+        .filter((p) =>
+          (p.id + ' ' + (p.name ?? '')).toLowerCase().includes(from)
+        )
+        .map((p) => p.id) ?? [])
+    : null;
+  const active = !!query && !!directory.data && !directory.isFetching;
+  const files = useQuery({
+    queryKey: [
+      'searchFiles',
+      useKeyFromQueryDeps(db.getSearchFiles),
+      user,
+      fileIds,
+    ],
+    queryFn: () => db.getSearchFiles(fileIds),
+    enabled: active && !!fileIds.length,
+    gcTime: 0,
+  });
+  const params = {
+    ids,
+    words: lookup ? lookup.split(' ') : [],
+    since: filters.since,
+    authors,
+    limit: limit + 1,
+  };
+  const messages = useQuery({
+    queryKey: [
+      'searchMessages',
+      useKeyFromQueryDeps(db.getSearchMessages),
+      user,
+      params,
+    ],
+    queryFn: () => db.getSearchMessages(params),
+    enabled: active && !!ids.length,
+    gcTime: 0,
+  });
+  const noteParams = { ids: noteIds, words, limit: limit + 1 };
+  const notes = useQuery({
+    queryKey: [
+      'searchNotesLocal',
+      useKeyFromQueryDeps(db.getSearchNotes),
+      user,
+      noteParams,
+    ],
+    queryFn: () => db.getSearchNotes(noteParams),
+    enabled: active && !!noteIds.length,
+    gcTime: 0,
+  });
+  const needShip = active && support && !!(ids.length || noteIds.length);
+  const source: IndexedSource | undefined =
+    filters.kind === 'dms'
+      ? 'chat'
+      : filters.kind === 'notes'
+        ? 'notes'
+        : filters.kind === 'messages'
+          ? 'channels'
+          : undefined;
+  const [settled, setSettled] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(query), 170);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const status = useQuery({
+    queryKey: ['searchStatus', user],
+    queryFn: getSearchIndexStatus,
+    enabled: needShip,
+    retry: false,
+    gcTime: 0,
+    refetchInterval: (q) =>
+      q.state.data?.pending || q.state.data?.rebuilding ? 2500 : false,
+  });
+  const partial = !!(status.data?.pending || status.data?.rebuilding);
+  const request = {
+    source,
+    scope: filters.channelId ?? filters.groupId,
+    author: authors?.length === 1 ? authors[0] : undefined,
+    since: filters.since,
+  };
+  const remote = useInfiniteQuery({
+    queryKey: [
+      'searchIndex',
+      useKeyFromQueryDeps(db.getSearchMessages),
+      user,
+      lookup,
+      request,
+      useKeyFromQueryDeps(db.getSearchNotes),
+      partial,
+      ids,
+      noteIds,
+    ],
+    enabled: needShip && query === settled,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => searchIndex(lookup, pageParam, request),
+    getNextPageParam: (page) => page.next,
+    retry: false,
+    gcTime: 0,
+  });
+  const error =
+    directory.error ||
+    files.error ||
+    messages.error ||
+    notes.error ||
+    remote.error ||
+    status.error;
+  useEffect(() => {
+    if (error)
+      logger.trackError(
+        'Search request failed',
+        new Error('Search unavailable')
+      );
+  }, [error]);
+  const hits = useMemo(() => {
+    if (!active || !directory.data) return [];
+    const local: IndexedHit[] = (messages.data ?? []).map((p) => ({
+      ...p,
+      kind: 'message',
+      context: '',
+      score: 0,
+      snippet: p.snippet ?? '',
+      title: p.title ?? '',
+      parentId: p.parentId ?? undefined,
+      parentAuthor: p.parentAuthor ?? undefined,
+    }));
+    for (const note of notes.data ?? [])
+      local.push({
+        ...note,
+        channelId: 'notes/' + note.flag,
+        kind: 'note',
+        context: '',
+        score: 0,
+        time: note.time ?? 0,
+      });
+    return combineSearchHits(
+      directory.data,
+      filters,
+      input,
+      files.data ?? [],
+      needShip && !remote.isRefetching
+        ? (remote.data?.pages.flatMap((p) => p.hits) ?? [])
+        : [],
+      local
+    );
+  }, [
+    active,
+    directory.data,
+    messages.data,
+    notes.data,
+    files.data,
+    remote.data,
+    remote.isRefetching,
+    needShip,
+    input,
+    filters,
+  ]);
+  const loading =
+    directory.isFetching ||
+    messages.isFetching ||
+    notes.isFetching ||
+    files.isFetching ||
+    remote.isFetching ||
+    (needShip && query !== settled);
+  const more = !!(
+    remote.hasNextPage ||
+    hits.length > limit ||
+    (messages.data?.length ?? 0) > limit ||
+    (notes.data?.length ?? 0) > limit
+  );
+  return {
+    results: hits.slice(0, limit),
+    rooms: directory.data?.rooms ?? [],
+    partial,
+    limited: !support && !!(ids.length || noteIds.length),
+    loading,
+    more,
+    error,
+    loadMore: () => {
+      setPagination({ query, limit: limit + pageSize });
+      if (remote.hasNextPage && !remote.isFetching) void remote.fetchNextPage();
+    },
+    retry: () => {
+      for (const request of [directory, files, messages, notes, remote, status])
+        if (request.error) void request.refetch();
+    },
+  };
+}

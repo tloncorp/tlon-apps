@@ -8,6 +8,7 @@ import {
   getDeskSupportsStewardPromptsState,
   getDeskSupportsTaskRunsState,
   getDeskSupportsStewardBotsState,
+  getDeskSupportsSearchState,
   getDeskKeepsDiscoveryCursorState,
   poke,
   pokeNoun,
@@ -34,6 +35,7 @@ import { notes } from './notes';
 import { presence } from './presence';
 import { reel } from './reel';
 import type { PayloadOf } from './payloads';
+import { search } from './search';
 import { steward } from './steward';
 import {
   GUARDS,
@@ -60,12 +62,14 @@ export {
   notes,
   presence,
   reel,
+  search,
   steward,
 };
 
 // Every request the client makes of a desk. The registry check enumerates
 // this object; the helpers below accept only its members.
 export const REGISTRY = {
+  search,
   groups,
   groupsUi,
   channels,
@@ -113,6 +117,7 @@ const GUARD_FNS: Record<GuardName, () => boolean | null> = {
   deskSupportsStewardPrompts: () => getDeskSupportsStewardPromptsState(),
   deskSupportsTaskRuns: () => getDeskSupportsTaskRunsState(),
   deskSupportsStewardBots: () => getDeskSupportsStewardBotsState(),
+  deskSupportsSearch: () => getDeskSupportsSearchState(),
   deskKeepsDiscoveryCursor: () => getDeskKeepsDiscoveryCursorState(),
 };
 

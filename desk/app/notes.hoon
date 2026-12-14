@@ -1,7 +1,8 @@
 ::  notes: shared notebook Gall agent (dual-mode host/subscriber)
 ::
-/-  n=notes, mcp-proxy, av=activity-ver, gv=groups-ver
+/-  n=notes, mcp-proxy, av=activity-ver, gv=groups-ver, se=search
 /+  default-agent, dbug, verb, server, logs, notes-json, eyre-reply
+/+  sh=search
 ::  static web assets, imported straight from files and served as-is. The
 ::  agent sets each response's content-type explicitly (see below), so the
 ::  import marks only need to carry the raw bytes.
@@ -215,6 +216,14 @@
       ?>  (~(has by books) flag)
       se-abet:(se-poke-v1:(se-abed:se-core flag) rid c-notebook.cmd)
     ==
+  ::
+      %search-action-1
+    ::  %search asking us to resubmit everything we hold. it sends the
+    ::  whole action type; %rebuild is the only variant meant for us.
+    ?>  =(our.bowl src.bowl)
+    =+  !<(act=action:v1:se vase)
+    ?.  ?=(%rebuild -.act)  cor
+    search-rebuild
   ::
       %group-channel-join
     ::  channel-host convention: %groups auto-joins this notes nest as the
@@ -759,10 +768,36 @@
     notes-response-1+!>(`response:v1:n`[rid u.result.u.req])
   ==
 ::
+++  search-entry
+  |=  [t=target:v1:se scope=@t]
+  ^-  (unit entry:v1:se)
+  ?.  ?=(%note -.t)  ~
+  ?~  item=(get-book book.t)  ~
+  =*  bs  notebook-state.u.item
+  ?.  ?|  =('' scope)
+          =(scope (rap 3 'notes/' (scot %p ship.book.t) '/' name.book.t ~))
+          ?~(g=group.bs | =(scope (rap 3 (scot %p ship.u.g) '/' name.u.g ~)))
+      ==
+    ~
+  ?^  group.bs
+    ?.  (group-synced u.group.bs)  ~
+    ?.  (group-can-read u.group.bs book.t our.bowl)  ~
+    (search-note t bs)
+  ?.  (can-view-flag book.t our.bowl)  ~
+  (search-note t bs)
+::
+++  search-note
+  |=  [t=target:v1:se bs=notebook-state:n]
+  ^-  (unit entry:v1:se)
+  ?.  ?=(%note -.t)  ~
+  ?~  nt=(~(get by notes.bs) id.t)  ~
+  `[t title.u.nt title.notebook.bs body-md.u.nt `updated-by.u.nt updated-at.u.nt]
+::
 ++  peek
   |=  =(pole knot)
   ^-  (unit (unit cage))
   ?+  pole  ~
+      [%x %v1 %search-entry ~]  ``noun+!>(search-entry)
     ::  /x/ui — serve the frontend
       [%x %ui ~]
     ``html+!>(ui-index)
@@ -947,6 +982,11 @@
       ((slog leaf+"mcp-proxy register/refresh failed" u.p.sign) cor)
     ==
   ::  fire-and-forget %activity submissions; log nacks
+  ::
+      [%search %submit ~]
+    ?>  ?=(%poke-ack -.sign)
+    ?~  p.sign  cor
+    ((slog leaf+"search submission failed" u.p.sign) cor)
   ::
       [%activity %submit ~]
     ?+  -.sign  cor
@@ -1276,6 +1316,81 @@
       %agent  [our.bowl %activity]
       %poke  activity-action-2+!>(action)
   ==
+::  +search-running: is the local index agent installed?
+::
+++  search-running
+  =/  base=path  /(scot %p our.bowl)/search/(scot %da now.bowl)
+  .^(? %gu (weld base /$))
+::
+++  submit-search
+  |=  =action:v1:se
+  ^+  cor
+  ?.  search-running  cor
+  (emit (submit:sh our.bowl action))
+::  +note-search: translate an applied u-note into an index submission.
+::
+::    the poke only names what changed; %search tokenizes it later on its
+::    own timer, so this costs the write event one card and nothing else.
+::
+++  note-search
+  |=  [=flag:n context=@t id=@ud upd=u-note:n]
+  ^+  cor
+  ?-  -.upd
+      ?(%created %updated)
+    %-  submit-search
+    :-  %touch
+    :_  ~
+    :*  `target:v1:se`[%note flag id]
+        title.note.upd
+        context
+        body-md.note.upd
+        `updated-by.note.upd
+        updated-at.note.upd
+    ==
+  ::
+      %deleted
+    (submit-search [%erase ~[`target:v1:se`[%note flag id]]])
+  ::
+      ?(%published %unpublished %history-archived)
+    cor
+  ==
+::  +notebook-search-gone: a notebook went away; drop its notes from the index
+::
+++  notebook-search-gone
+  |=  [=flag:n ids=(list @ud)]
+  ^+  cor
+  ?~  ids  cor
+  %-  submit-search
+  :-  %erase
+  %+  turn  ids
+  |=(id=@ud `target:v1:se`[%note flag id])
+::  +search-rebuild: resubmit every note we hold
+::
+::    one poke per notebook rather than one per note: %search drains its
+::    queue in small batches regardless, and this keeps the rebuild event
+::    itself down to a card per notebook.
+::
+++  search-rebuild
+  ^+  cor
+  ?.  search-running  cor
+  =/  bl  ~(tap by books)
+  |-  ^+  cor
+  ?~  bl  cor
+  =/  =flag:n  p.i.bl
+  =/  nbs=notebook-state:n  notebook-state.q.i.bl
+  =/  entries=(list entry:v1:se)
+    %+  turn  ~(val by notes.nbs)
+    |=  =note:n
+    ^-  entry:v1:se
+    :*  `target:v1:se`[%note flag id.note]
+        title.note
+        title.notebook.nbs
+        body-md.note
+        `updated-by.note
+        updated-at.note
+    ==
+  =?  cor  ?=(^ entries)  (submit-search [%touch entries])
+  $(bl t.bl)
 ::  +note-activity: translate an applied u-note into %activity actions.
 ::
 ::    %created / %updated -> ours just bump the notebook's recency;
@@ -1853,6 +1968,8 @@
     ^+  cor
     =?  cor  gone
       (notebook-activity-gone flag group.notebook-state)
+    =?  cor  gone
+      (notebook-search-gone flag ~(tap in ~(key by notes.notebook-state)))
     =.  books
       ?:  gone
         (~(del by books) flag)
@@ -1879,6 +1996,8 @@
     =.  last-update  `[ts upd]
     =?  cor  ?=(%note -.upd)
       (note-activity flag group.notebook-state [id u-note]:upd)
+    =?  cor  ?=(%note -.upd)
+      (note-search flag title.notebook.notebook-state [id u-note]:upd)
     %-  give
     :+  %fact  ~[se-sub-path (weld se-area /stream)]
     notes-response+!>(`response:n`[%update flag [ts upd]])
@@ -2592,6 +2711,8 @@
     ^+  cor
     =?  cor  gone
       (notebook-activity-gone flag group.notebook-state)
+    =?  cor  gone
+      (notebook-search-gone flag ~(tap in ~(key by notes.notebook-state)))
     =.  books
       ?:  gone
         (~(del by books) flag)
@@ -2843,7 +2964,14 @@
       ::  promote the notebook on every reconnect. +join-remote-v1's
       ::  placeholder has notebook id 0; a resubscribe already has the host's.
       =/  first-snapshot=?  =(0 id.notebook.notebook-state)
+      =.  cor  (notebook-search-gone flag ~(tap in ~(key by notes.notebook-state)))
       =.  notebook-state  notebook-state.response
+      =.  cor
+        =/  ns  ~(val by notes.notebook-state)
+        |-  ^+  cor
+        ?~  ns  cor
+        =.  cor  (note-search flag title.notebook.notebook-state id.i.ns [%created i.ns])
+        $(ns t.ns)
       ?>  ?=(%sub -.net)
       =.  net  net(init &)
       =.  cards  [notebooks-changed-card cards]
@@ -2863,6 +2991,13 @@
         %:  note-activity
           flag
           group.notebook-state
+          id.u-notebook.update.response
+          u-note.u-notebook.update.response
+        ==
+      =?  cor  ?=(%note -.u-notebook.update.response)
+        %:  note-search
+          flag
+          title.notebook.notebook-state
           id.u-notebook.update.response
           u-note.u-notebook.update.response
         ==

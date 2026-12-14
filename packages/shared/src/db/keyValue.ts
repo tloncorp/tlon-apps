@@ -816,3 +816,11 @@ export const createNagStorageItem = (
   nagStorageItemCache.set(key, storageItem);
   return storageItem;
 };
+
+export const recentSearches = createStorageItem<{
+  user: string;
+  queries: string[];
+}>({
+  key: 'search:recent',
+  defaultValue: { user: '', queries: [] },
+});

@@ -70,6 +70,10 @@ export const getMobileLinkingConfig = (): MobileLinkingOptions => ({
               entryId: Number,
             },
           },
+          UniversalSearch: {
+            path: 'search',
+            stringify: { initialQuery: () => '' },
+          },
           ChannelSearch: { path: 'channel/:channelId/search' },
           NotesSearch: {
             path: 'channel/:channelId/search-notes',
@@ -190,6 +194,20 @@ export const getDesktopLinkingConfig = (): DesktopLinkingOptions => ({
             path: '',
             screens: {
               ChatList: '',
+              Find: {
+                path: 'search',
+                screens: {
+                  UniversalSearch: {
+                    path: '',
+                    stringify: { initialQuery: () => '' },
+                  },
+                  ChannelRoot: 'channel/:channelId',
+                  Post: 'thread/:postId',
+                  BucketFile: 'file/:channelId/:entryId',
+                  BucketFolder: 'folder/:channelId/:folderId',
+                  NotesDetail: 'note/:channelId/:noteId',
+                },
+              },
               GroupChannels: 'group/:groupId',
               DM: {
                 path: 'dm/:channelId',

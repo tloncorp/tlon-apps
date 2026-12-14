@@ -42,6 +42,7 @@ import { PushNotificationSettingsScreen } from '../features/settings/PushNotific
 import { ThemeScreen } from '../features/settings/ThemeScreen';
 import { UserBugReportScreen } from '../features/settings/UserBugReportScreen';
 import ChannelScreen from '../features/top/ChannelScreen';
+import { UniversalSearchScreen } from '../features/top/UniversalSearchScreen';
 import ChannelSearchScreen from '../features/top/ChannelSearchScreen';
 import { ChatDetailsScreen } from '../features/top/ChatDetailsScreen';
 import { ChatVolumeScreen } from '../features/top/ChatVolumeScreen';
@@ -148,6 +149,7 @@ function RootStackContent() {
       />
       <Root.Screen name="DM" component={ChannelScreen} />
       <Root.Screen name="GroupDM" component={ChannelScreen} />
+      <Root.Screen name="UniversalSearch" component={UniversalSearchScreen} />
       <Root.Screen name="ChannelSearch" component={ChannelSearchScreen} />
       <Root.Screen
         name="WorkspaceActivity"

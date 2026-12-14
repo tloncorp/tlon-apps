@@ -1,7 +1,7 @@
 import { makePrettyShortDate } from '@tloncorp/shared/logic';
 import { LoadingSpinner } from '@tloncorp/ui';
 import { ColorTokens } from 'tamagui';
-import { SizableText, View, XStack, YStack } from 'tamagui';
+import { SizableText, View, XStack } from 'tamagui';
 
 import { SearchState } from './types';
 
@@ -32,7 +32,7 @@ export function SearchStatus({
               <SizableText size="$s" color="$primaryText" fontWeight="$xl">
                 {numResults}
               </SizableText>
-              {` results  ·  `}
+              {numResults === 1 ? ' result  ·  ' : ' results  ·  '}
             </SizableText>
           )}
         </>

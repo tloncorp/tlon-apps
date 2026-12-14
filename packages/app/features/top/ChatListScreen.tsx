@@ -28,7 +28,10 @@ import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { reportChatListFirstPaint } from '../../lib/chatListSettleTelemetry';
 import { useFloatingHeaderHeight } from '../../navigation/useFloatingHeaderHeight';
 import type { TopLevelTabParamList } from '../../navigation/types';
-import { useRootNavigation } from '../../navigation/utils';
+import {
+  useOpenUniversalSearch,
+  useRootNavigation,
+} from '../../navigation/utils';
 import {
   ChatOptionsProvider,
   GroupPreviewAction,
@@ -98,6 +101,7 @@ export function ChatListScreenView({
   >(previewGroupFromInviteNotification ? (previewGroupId ?? null) : null);
   const { data: selectedGroup } = store.useGroup({ id: selectedGroupId ?? '' });
 
+  const openSearch = useOpenUniversalSearch();
   const [showSearchInput, setShowSearchInput] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const isFocused = useIsFocused();
@@ -418,6 +422,7 @@ export function ChatListScreenView({
               rightActions={[
                 {
                   id: 'search',
+                  testID: 'HomeSearchTrigger',
                   icon: 'Search',
                   label: 'Search',
                   onPress: handleSearchInputToggled,
@@ -453,6 +458,24 @@ export function ChatListScreenView({
                     onPressClear={handlePressClear}
                     onPressClose={handlePressClose}
                   />
+                  {showSearchInput && (
+                    <Pressable
+                      testID="openUniversalSearch"
+                      onPress={() => openSearch({ initialQuery: searchQuery })}
+                    >
+                      <YStack padding="$l">
+                        <Text
+                          size="$label/m"
+                          color="$positiveActionText"
+                          numberOfLines={1}
+                        >
+                          {searchQuery.trim()
+                            ? `Search everywhere for “${searchQuery.trim()}”`
+                            : 'Search messages, files and notes'}
+                        </Text>
+                      </YStack>
+                    </Pressable>
+                  )}
                   {searchQuery !== '' && !displayData[0]?.data.length ? (
                     <SearchResultsEmpty
                       query={searchQuery}

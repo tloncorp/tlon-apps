@@ -1,3 +1,4 @@
+import { useOpenUniversalSearch } from '../../navigation/utils';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { isChatChannel } from '@tloncorp/shared';
 import * as db from '@tloncorp/shared/db';
@@ -129,9 +130,10 @@ function ProjectPanelContent({
       },
     });
   }, [groupId, navigation]);
+  const openSearch = useOpenUniversalSearch();
   const handlePressSearch = useCallback(() => {
-    navigation.navigate('ChannelSearch', { channelId, groupId });
-  }, [channelId, groupId, navigation]);
+    openSearch({ groupId });
+  }, [groupId, openSearch]);
   const handlePressActivity = useCallback(() => {
     navigation.navigate('WorkspaceActivity', { groupId });
   }, [groupId, navigation]);

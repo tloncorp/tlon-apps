@@ -4,6 +4,7 @@ import { da } from '@urbit/aura';
 import { useEffect, useMemo } from 'react';
 
 import { createDevLogger } from '../debug';
+import { searchToken } from './channelSearchText';
 import { useAttachAuthorToPosts } from './useAttachAuthorToPosts';
 
 const MIN_RESULT_LOAD_THRESHOLD = 20;
@@ -11,37 +12,45 @@ const MIN_RESULT_LOAD_THRESHOLD = 20;
 const logger = createDevLogger('channel search', true);
 
 export function useChannelSearch(channelId: string, query: string) {
+  const token = channelId.startsWith('chat/') ? searchToken(query) : query;
   const {
     results,
     searchedThroughDate,
     parentAuthorIds,
-    isLoading: apiLoading,
+    isFetching: apiLoading,
     isError: apiError,
     hasNextPage,
     fetchNextPage,
-  } = useInfiniteChannelSearch(channelId, query);
+  } = useInfiniteChannelSearch(channelId, token);
 
-  const posts = useAttachAuthorToPosts(results);
+  const {
+    posts,
+    loading: contactsLoading,
+    errored: contactsError,
+  } = useAttachAuthorToPosts(results, token === query ? undefined : query);
+  const loading = apiLoading || contactsLoading;
+  const errored = apiError || contactsError;
 
   // Makes sure we load enough results to fill the screen before relying on infinite scroll
   useEffect(() => {
     if (
-      results.length < MIN_RESULT_LOAD_THRESHOLD &&
+      posts.length < MIN_RESULT_LOAD_THRESHOLD &&
       hasNextPage &&
-      !apiLoading
+      !loading &&
+      !errored
     ) {
-      fetchNextPage();
+      fetchNextPage({ cancelRefetch: false });
     }
-  }, [results, hasNextPage, apiLoading, fetchNextPage]);
+  }, [posts.length, hasNextPage, loading, errored, fetchNextPage]);
 
   return {
     posts,
     parentAuthorIds,
     searchedThroughDate,
-    loading: apiLoading,
-    errored: apiError,
+    loading,
+    errored,
     hasMore: hasNextPage,
-    loadMore: fetchNextPage,
+    loadMore: () => fetchNextPage({ cancelRefetch: false }),
   };
 }
 

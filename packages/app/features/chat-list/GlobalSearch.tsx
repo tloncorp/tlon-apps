@@ -3,7 +3,9 @@ import type * as db from '@tloncorp/shared/db';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TextInputKeyPressEvent } from 'react-native';
 
+import { useOpenUniversalSearch } from '../../navigation/utils';
 import {
+  Pressable,
   TextInput,
   TextInputRef,
   TlonText,
@@ -24,6 +26,7 @@ export function GlobalSearch({
   navigateToChannel,
 }: GlobalSearchProps) {
   const { isOpen, setIsOpen } = useGlobalSearch();
+  const openSearch = useOpenUniversalSearch();
   const [searchQuery, setSearchQuery] = useState('');
   const inputRef = useRef<TextInputRef>(null);
   const listRef = useRef<FilteredChatListRef>(null);
@@ -172,6 +175,23 @@ export function GlobalSearch({
           autoCorrect={false}
           autoCapitalize="none"
         />
+        <Pressable
+          testID="openUniversalSearch"
+          onPress={() => {
+            setIsOpen(false);
+            openSearch({ initialQuery: searchQuery });
+          }}
+        >
+          <TlonText.Text
+            size="$label/m"
+            color="$positiveActionText"
+            numberOfLines={1}
+          >
+            {searchQuery.trim()
+              ? `Search everywhere for “${searchQuery.trim()}”`
+              : 'Search messages, files and notes'}
+          </TlonText.Text>
+        </Pressable>
         <YStack gap="$m" style={{ maxHeight: 400, overflowY: 'scroll' }}>
           {isOpen && (
             <FilteredChatList

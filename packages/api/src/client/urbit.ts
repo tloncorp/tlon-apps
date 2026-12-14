@@ -75,6 +75,7 @@ interface Config extends Pick<ClientParams, 'onQuitOrReset'> {
   deskCountsAllSeats: boolean;
   deskServesRosterPages: boolean | null;
   deskSupportsStewardBots: boolean | null;
+  deskSupportsSearch: boolean | null;
   deskKeepsDiscoveryCursor: boolean | null;
 }
 
@@ -213,6 +214,7 @@ const config: Config = {
   deskServesRosterPages: null,
   // Guarded requests refuse only false.
   deskSupportsStewardBots: null,
+  deskSupportsSearch: null,
   deskKeepsDiscoveryCursor: null,
 };
 
@@ -505,6 +507,11 @@ export const onDeskSupportsTaskRunsChange = (
 
 // Whether the connected backend's %lanyard keeps the contact discovery cursor.
 // Discovery reads it when it runs; nothing waits for it to change.
+export const setDeskSupportsSearch = (value: boolean | null) => {
+  config.deskSupportsSearch = value;
+};
+export const getDeskSupportsSearchState = () => config.deskSupportsSearch;
+
 export const setDeskKeepsDiscoveryCursor = (value: boolean | null) => {
   config.deskKeepsDiscoveryCursor = value;
 };
@@ -692,6 +699,7 @@ export function internalRemoveClient() {
   setDeskCountsAllSeats(false);
   setDeskServesRosterPages(null);
   setDeskSupportsStewardBots(null);
+  setDeskSupportsSearch(null);
   setDeskKeepsDiscoveryCursor(null);
 }
 

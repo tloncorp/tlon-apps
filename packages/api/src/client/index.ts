@@ -3,6 +3,7 @@ export * from './agentProtocol';
 export * from './a2ui';
 export * from './channelContentConfig';
 export * from './channelsApi';
+export * from './searchApi';
 export * from './bucketsApi';
 export * from './bucketsBroker';
 export * from './chatApi';

@@ -1,0 +1,282 @@
+import { eq } from 'drizzle-orm';
+import { expect, test } from 'vitest';
+import { getClient, setupDatabaseTestSuite } from '../test/helpers';
+import { combineSearchHits, type SearchFilters } from '../store/searchResults';
+import * as s from './schema';
+import {
+  getSearchDirectory,
+  getSearchFiles,
+  getSearchMessages,
+  getSearchNotes,
+} from './search';
+
+setupDatabaseTestSuite();
+const user = '~zod';
+const groupId = '~bus/work';
+const channelId = 'chat/~bus/general';
+const base = {
+  id: channelId,
+  type: 'chat',
+  groupId,
+  currentUserIsMember: true,
+} as const;
+const filters: SearchFilters = { kind: 'all', from: '', since: 0 };
+async function seed() {
+  const db = getClient()!;
+  await db.insert(s.groups).values({
+    id: groupId,
+    title: 'Work',
+    hostUserId: '~bus',
+    currentUserIsMember: true,
+    currentUserIsHost: false,
+  });
+  await db.insert(s.channels).values(base);
+  return db;
+}
+test('membership and reader role changes remove even an indexed reply', async () => {
+  const db = await seed();
+  const hit = {
+    kind: 'message',
+    id: '99',
+    parentId: '80',
+    parentAuthor: '~bus',
+    channelId,
+    author: user,
+    score: 8,
+    snippet: 'Apricot lantern',
+    time: 20,
+    context: 'general',
+    title: '',
+  } as const;
+  const search = async () =>
+    combineSearchHits(
+      await getSearchDirectory(user),
+      filters,
+      'lantern',
+      [],
+      [hit],
+      []
+    );
+  expect(await search()).toHaveLength(1);
+  await db.insert(s.channelReaders).values({ channelId, roleId: 'design' });
+  expect(await search()).toHaveLength(0);
+  await db
+    .insert(s.chatMemberGroupRoles)
+    .values({ groupId, contactId: user, roleId: 'design' });
+  expect(await search()).toHaveLength(1);
+  await db
+    .update(s.channels)
+    .set({ currentUserIsMember: false })
+    .where(eq(s.channels.id, channelId));
+  expect(await search()).toHaveLength(0);
+  await db.update(s.channels).set({ currentUserIsMember: true });
+  await db.update(s.groups).set({ currentUserIsMember: false });
+  expect(await search()).toHaveLength(0);
+});
+test('keeps DMs, pending invitations and group chats out of workspace results', async () => {
+  const db = await seed();
+  await db.insert(s.channels).values([
+    { type: 'dm', id: '~bus' },
+    { type: 'dm', id: '~nec', isDmInvite: true },
+    { type: 'groupDm', id: '0v1' },
+    { type: 'groupDm', id: '0v2' },
+  ]);
+  await db.insert(s.chatMembers).values({
+    membershipType: 'channel',
+    chatId: '0v1',
+    contactId: user,
+    status: 'joined',
+  });
+  const directory = await getSearchDirectory(user);
+  expect(directory.rooms.map((r) => r.id).sort()).toEqual([
+    '0v1',
+    channelId,
+    '~bus',
+  ]);
+  const hits = directory.rooms.map((r) => ({
+    kind: 'message' as const,
+    id: '99',
+    parentId: undefined,
+    parentAuthor: undefined,
+    channelId: r.id,
+    author: user,
+    score: 8,
+    snippet: 'launch',
+    time: 20,
+    context: '',
+    title: '',
+  }));
+  expect(
+    combineSearchHits(
+      directory,
+      { ...filters, groupId },
+      'launch',
+      [],
+      hits,
+      []
+    ).map((h) => h.channelId)
+  ).toEqual([channelId]);
+  expect(
+    combineSearchHits(
+      directory,
+      { ...filters, kind: 'dms' },
+      'launch',
+      [],
+      hits,
+      []
+    )
+  ).toHaveLength(2);
+});
+test('searches in SQLite, excludes hidden and deleted parents and treats wildcards literally', async () => {
+  const db = await seed();
+  const post = {
+    channelId,
+    authorId: user,
+    receivedAt: 1,
+    textContent: 'Budget 90%_complete',
+    type: 'chat' as const,
+  };
+  await db.insert(s.posts).values([
+    { ...post, id: '1', sentAt: 1, hidden: true },
+    { ...post, id: '2', sentAt: 2, parentId: '1' },
+    { ...post, id: '3', sentAt: 3, isDeleted: true },
+    { ...post, id: '4', sentAt: 4 },
+    { ...post, id: '5', sentAt: 5, textContent: 'Budget 999' },
+  ]);
+  const run = (since: number) =>
+    getSearchMessages({
+      ids: [channelId],
+      words: ['budget', '%_'],
+      authors: null,
+      since,
+      limit: 10,
+    });
+  expect((await run(0)).map((r) => r.id)).toEqual(['4']);
+  expect(await run(5)).toEqual([]);
+});
+test('file path matches stay within their Bucket and exclude pending files', async () => {
+  const db = await seed();
+  const fileId = 'buckets/~bus/files';
+  await db.insert(s.channels).values({ ...base, id: fileId, type: 'buckets' });
+  const item = {
+    channelId: fileId,
+    createdBy: user,
+    updatedBy: user,
+    updatedAt: 1700000000,
+    createdAt: 2,
+  };
+  await db.insert(s.bucketEntries).values([
+    { ...item, entryId: 1, name: 'Design', kind: 'folder' },
+    {
+      ...item,
+      entryId: 2,
+      parentId: 1,
+      name: 'Plan.pdf',
+      kind: 'file',
+      status: 'ready',
+    },
+    {
+      ...item,
+      entryId: 3,
+      parentId: 1,
+      name: 'Plan.pdf',
+      kind: 'file',
+      status: 'pending',
+    },
+  ]);
+  const files = await getSearchFiles([fileId]);
+  expect(files).toHaveLength(2);
+  expect(
+    combineSearchHits(
+      await getSearchDirectory(user),
+      filters,
+      'design',
+      files,
+      [],
+      []
+    )
+  ).toMatchObject([{ kind: 'folder', id: 1 }]);
+  expect(files[0].time).toBe(1700000000000);
+  const result = combineSearchHits(
+    await getSearchDirectory(user),
+    filters,
+    'design plan',
+    files,
+    [],
+    []
+  );
+  expect(result).toMatchObject([{ kind: 'file', id: 2, snippet: 'Design' }]);
+});
+test('matches note body in a notebook with a scoped id', async () => {
+  const db = await seed();
+  const flag = '~bus/notes';
+  await db.insert(s.notesNotebooks).values({
+    id: flag,
+    notebookId: 1,
+    host: '~bus',
+    flagName: 'notes',
+    title: 'Docs',
+  });
+  await db.insert(s.notesNotes).values({
+    notebookFlag: flag,
+    notebookId: 1,
+    noteId: 2,
+    folderId: 1,
+    id: 'n',
+    title: 'Roadmap',
+    bodyMd: 'Launch party',
+    updatedAt: 1700000000,
+    revision: 1,
+  });
+  expect(
+    await getSearchNotes({
+      ids: ['notes/' + flag],
+      words: ['party'],
+      limit: 10,
+    })
+  ).toMatchObject([{ id: 2, time: 1700000000000 }]);
+});
+
+test('merges cached and indexed hits, ranks exact matches first and respects author, time and phrase filters', async () => {
+  await seed();
+  const directory = await getSearchDirectory(user);
+  directory.people.push({ id: user, name: 'Bill', blocked: false });
+  const post = {
+    kind: 'message' as const,
+    id: 'm',
+    channelId,
+    time: 20,
+    score: 0,
+    title: '',
+    context: '',
+    author: user,
+    snippet: 'x'.repeat(300) + ' silver apricot project',
+    parentId: undefined,
+    parentAuthor: undefined,
+  };
+  const fuzzy = {
+    ...post,
+    id: 'f',
+    time: 30,
+    snippet: 'apricOtS project',
+    score: 10008,
+  };
+  const search = (q: string, extra: Partial<SearchFilters> = {}) =>
+    combineSearchHits(
+      directory,
+      { ...filters, ...extra },
+      q,
+      [],
+      [fuzzy, { ...post, score: 20016 }],
+      [post]
+    );
+  const hits = search('apricot project');
+  expect(hits.map((h) => h.id)).toEqual(['m', 'f']);
+  expect(hits[0].snippet).toContain('silver apricot');
+  expect(hits[0].authorId).toBe(user);
+  expect(search('"apricot project"', { from: 'Bill' })).toHaveLength(1);
+  expect(search('"apricot project"', { since: 21 })).toHaveLength(0);
+  expect(search('apricot', { from: 'someone else' })).toHaveLength(0);
+  directory.people[0].blocked = true;
+  expect(search('apricot')).toHaveLength(0);
+});
