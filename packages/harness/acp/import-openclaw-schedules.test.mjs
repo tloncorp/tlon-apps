@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import {
-  addressOf, capacity, daText, daValue, idOf, lastRun, nextRun, offsetOf, options, parentOf, parseCron, parseExport, plan, resolve, run, stopOf, targetOf, tasksOf, timeOf,
+  addressOf, capacity, daText, daValue, idOf, lastRun, matches, nextRun, offsetOf, options, parentOf, parseCron, parseExport, plan, resolve, run, sameAddress, stopOf, targetOf, tasksOf, timeOf,
 } from './import-openclaw-schedules.mjs'
 
 const script = fileURLToPath(new URL('./import-openclaw-schedules.mjs', import.meta.url))
@@ -417,7 +417,7 @@ test('a thread with no conversation yet is checked without opening, then opened 
   assert.match(rerun.lines.at(-1), /^already there 2, of 2 tasks\.$/)
 })
 
-test('a thread whose first message is gone is refused with the hint, even with a conversation there, and the rest go on', async () => {
+test('a thread whose first message is gone is refused with the hint, even with a conversation there, and the rest go on; --threads-to-parent posts it to its DM or channel', async () => {
   const gone = `the first message of that thread is not in the DM with ${owner}; it may have been deleted`
   const lost = `the first message of that thread is not in ${nest}; it may have been deleted`
   const head = ship({
@@ -433,9 +433,46 @@ test('a thread whose first message is gone is refused with the hint, even with a
   }
   assert.ok(checks(head.calls).every(({ params }) => !params.open), 'nothing is opened')
   assert.deepEqual(head.rows().map(({ sourceBinding }) => sourceBinding), ['b-dm'])
-  const flat = await importing(head.client, threadJobs(), { threadsToParent: true, dryRun: true })
-  assert.match(flat.output, new RegExp(`^- dm thread \\| .* \\| refused: ${gone} \\| `, 'm'), 'a conversation in the thread is still its destination, and the flag needs no hint')
-  assert.match(flat.output, new RegExp(`^- channel thread \\| .* \\| ${nest} \\| would import \\| .*posts to the conversation, not the thread`, 'm'))
+  const sent = head.calls.length
+  const flat = await importing(head.client, threadJobs(), { threadsToParent: true })
+  assert.equal(flat.code, 0)
+  assert.match(flat.output, new RegExp(`^- dm thread \\| .* \\| dm/${owner} \\| imported, .*posts to the conversation, not the thread`, 'm'), 'the thread\'s conversation gives way to the DM')
+  assert.match(flat.output, new RegExp(`^- channel thread \\| .* \\| ${nest} \\| imported, .*posts to the conversation, not the thread`, 'm'))
+  assert.deepEqual(checks(head.calls.slice(sent)).map(({ params }) => [params.address, params.open]), [[dmThread, false]], 'the thread is checked, its DM is not opened again')
+  assert.deepEqual(head.rows().map(({ sourceBinding, destination }) => [sourceBinding, destination]).slice(1), [['b-dm', `dm/${owner}`], ['b-channel', nest]])
+})
+
+test('with --threads-to-parent, a thread refused for another reason stays refused', async () => {
+  const off = `the bot's replies are off in ${nest}; turn them on in its Tlon settings`
+  const head = ship({
+    conversations: [{ binding: 'b-channel', destination: nest }, { binding: 'b-channel-thread', destination: channelThread }],
+    destinations: { [channelThread]: { refuse: off } },
+  })
+  const { output } = await importing(head.client, threadJobs().slice(1), { threadsToParent: true, dryRun: true })
+  assert.match(output, new RegExp(`^- channel thread \\| .* \\| refused: ${off} \\| `, 'm'))
+})
+
+test('an address names the same thread however a kernel prints its date', () => {
+  const unpadded = `dm/${owner}/${owner}/~2026.1.15..12.00.00`
+  assert.ok(sameAddress(unpadded, dmThread) && sameAddress(dmThread, unpadded))
+  assert.ok(sameAddress(`${nest}/~2026.1.5..03.04.05..8000`, `${nest}/~2026.01.05..03.04.05..8000`))
+  assert.ok(!sameAddress(`${nest}/~2026.1.15..12.00.00`, `${nest}/~2026.1.15..12.00.01`))
+  assert.ok(!sameAddress(`dm/${owner}/${other}/~2026.1.15..12.00.00`, dmThread), 'a DM thread names its first message\'s author')
+  assert.ok(!sameAddress(nest, channelThread) && !sameAddress(`dm/${owner}`, nest))
+  const args = { schedule: '0 9 * * 1-5', timezone: '-05:00', prompt: 'p' }
+  const row = { sourceBinding: 'b', kind: 'prompt', actor: owner, prompt: 'p', schedule: args.schedule, timezone: args.timezone, remaining: null }
+  assert.ok(matches({ ...row, destination: unpadded }, { binding: 'b', address: dmThread, kind: 'prompt', args }, owner))
+  assert.ok(matches({ ...row, destination: dmThread }, { binding: 'b', address: unpadded, kind: 'prompt', args }, owner))
+})
+
+test('a rerun over a schedule whose ship prints its thread\'s date unpadded finds it already there', async () => {
+  const head = ship({ conversations: [], destinations: { [dmThread]: { binding: 'b-dm-thread' } } })
+  assert.equal((await importing(head.client, threadJobs().slice(0, 1))).code, 0)
+  const [made] = head.rows()
+  head.edit(made.id, { destination: `dm/${owner}/${owner}/~2026.1.15..12.00.00` })
+  const rerun = await importing(head.client, threadJobs().slice(0, 1))
+  assert.equal(rerun.code, 0)
+  assert.match(rerun.lines.at(-1), /^already there 1, of 1 tasks\.$/)
 })
 
 test('a dry run sends no create and says what is already there', async () => {

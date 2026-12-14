@@ -204,7 +204,9 @@ export function daValue(text) {
 // A @da as `scot %da` prints it, for years 1970 to 9999: month and day in two
 // digits, and the fraction, the low 64 bits, in 16-bit chunks without trailing
 // zero chunks. Milliseconds would lose the fraction, and a thread address must
-// match the ship's byte for byte.
+// match the ship's byte for byte. Kernels differ, and older ones print month
+// and day unpadded, so nothing compares this output as text; sameAddress
+// compares addresses.
 export function daText(id) {
   const offset = id - epoch
   const date = new Date(Number(offset >> 64n) * 1000)
@@ -227,6 +229,15 @@ export function addressOf(address) {
   const channel = address.match(/^([a-z]+\/~[a-z-]+\/[^/]+)(?:\/(~[^/]+))?$/)
   if (channel) return { conversation: channel[1], parent: channel[2] ? { author: null, id: daValue(channel[2]) } : null }
   return null
+}
+// Whether two Tlon addresses name the same place: kernels print a thread's
+// @da differently, so its parent is compared as a number, never as text.
+export function sameAddress(a, b) {
+  const [x, y] = [addressOf(a), addressOf(b)]
+  if (!x || !y) return a === b
+  if (x.conversation !== y.conversation) return false
+  if (!x.parent || !y.parent) return !x.parent && !y.parent
+  return x.parent.id === y.parent.id && x.parent.author === y.parent.author
 }
 
 // What OpenClaw did that a Harness schedule does not, reported without
@@ -406,7 +417,7 @@ const scheduleText = ({ schedule = {} }) =>
 // count, a row with no count or more runs left than it was given differs; fewer
 // left are runs used up.
 export const matches = (row, { binding, address, kind, args }, owner) =>
-  row.sourceBinding === binding && row.destination === address && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
+  row.sourceBinding === binding && sameAddress(row.destination, address) && row.kind === kind && row.actor === owner && row.prompt === args.prompt &&
   (args.at ? row.schedule === args.at : row.schedule === args.schedule && row.timezone === args.timezone) &&
   (args.runs === undefined || (row.remaining !== null && row.remaining <= Number(args.runs)))
 
@@ -427,15 +438,21 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
     const row = { job, label: labelOf(job), ...plan(job, { owner, now, widenTools, noneToOwnerDm, threadsToParent, runs }) }
     rows.push(row)
     if (!row.import) continue
-    const found = resolve(row.import.destination, conversations, { threadsToParent })
-    row.notes.push(...found.notes)
-    Object.assign(row.import, found)
+    const check = (address) => client.call('harness/tlon/schedule-destination', { owner, address, open: false })
+    let found = resolve(row.import.destination, conversations, { threadsToParent })
     // A thread's first message may be gone even where its conversation is
     // recorded, and then no run could post there.
-    if (!found.binding || addressOf(found.address)?.parent) {
-      const target = await client.call('harness/tlon/schedule-destination', { owner, address: found.address, open: false })
+    let target = !found.binding || addressOf(found.address)?.parent ? await check(found.address) : null
+    const gone = !!target?.refuse?.startsWith(firstMessageGone)
+    if (gone && threadsToParent) {
+      found = { ...resolve({ address: row.import.destination.address, parent: null }, conversations), notes: ['posts to the conversation, not the thread'] }
+      target = found.binding ? null : await check(found.address)
+    }
+    row.notes.push(...found.notes)
+    Object.assign(row.import, found)
+    if (target) {
       if (target.refuse) {
-        const hint = !threadsToParent && target.refuse.startsWith(firstMessageGone) ? '; --threads-to-parent posts to its DM or channel instead' : ''
+        const hint = gone && !threadsToParent ? '; --threads-to-parent posts to its DM or channel instead' : ''
         row.refuse = `${target.refuse}${hint}`
         continue
       }

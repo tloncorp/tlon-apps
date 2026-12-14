@@ -217,7 +217,12 @@ Each task is mapped this way:
   ship is refused with the hand's reason and
   `--threads-to-parent posts to its DM or channel instead`.
 - `--threads-to-parent` posts a thread's task to its DM or channel instead,
-  unless the bot already has a conversation in that thread.
+  unless the bot already has a conversation in that thread whose first
+  message is still there. A thread refused for another reason, such as
+  replies being off, stays refused.
+- A rerun compares the thread an existing schedule names by its parent's
+  time, not as text, since kernels print a date differently
+  (`~2026.1.5` or `~2026.01.05`).
 
 These are refused, with the reason:
 
