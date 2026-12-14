@@ -1,5 +1,10 @@
-import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
-import { StyleSheet } from 'react-native';
+import {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { Platform, StyleSheet } from 'react-native';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -9,22 +14,28 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withDelay,
-  withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { View, useTheme } from 'tamagui';
+import { View } from 'tamagui';
 
 import { BrushFlower } from './BrushFlower';
-import { SatoFlower } from './SatoFlower';
+import { SATO_FLOWER_RISE, SatoFlower, SatoFlowerSpot } from './SatoFlower';
 import { LEAVE_MS, appLoading } from './appLoading';
-import { BRUSH_FLOWER_TRACINGS } from './brushFlowerPaths';
 
-// Shorter waits keep the splash's still flower.
-const STILL_MS = 1200;
-const TRACING_MS = 140;
+// Shorter waits fade the flower out: the brush running dry would hold up the
+// app for too much of the time it took.
+const RUNS_DRY_AFTER_MS = 1200;
+// The splash's still flower stays up until the canvas has drawn.
+const CANVAS_READY_MS = 200;
 // After launch there's no splash to carry on from, so don't flash the flower.
 const SHOW_DELAY_MS = 150;
+const SLIDE_MS = 350;
+
+// Android 12 and later always put the splash's icon in the middle, so there
+// the flower slides up from it once the splash has faded.
+const SPLASH_IS_CENTERED =
+  Platform.OS === 'android' && Number(Platform.Version) >= 31;
+const SPLASH_FADE_MS = 400;
 
 /**
  * Full-screen loading state for app launch and login. It holds the page blank
@@ -39,19 +50,35 @@ export function AppLoadingScreen() {
 }
 
 /**
- * For a screen that shows `SatoFlower` in the middle of the window: launch
- * leaves its flower there and fades the rest of the screen in around it.
+ * For a screen that shows `BrushFlower` in `SatoFlowerSpot`: launch leaves its
+ * flower there and fades the rest of the screen in around it.
  */
 export function useKeepLoadingFlower() {
   useLayoutEffect(() => appLoading.keepFlower(), []);
 }
 
 /**
- * Keeps the native splash's flower in place for as long as any
- * `AppLoadingScreen` is mounted. A long wait has the brush redraw it, and the
- * brush runs dry before the app appears. It sits above the app so it carries
- * on from each loading screen to the next, and runs on the UI thread so it
- * keeps moving while the JS thread is busy starting sync.
+ * What shows while the database migrates, before `AppLoadingOverlay` can mount:
+ * the native splash's flower, still.
+ */
+export function SplashFlower() {
+  return (
+    <View flex={1} backgroundColor="$background">
+      <SatoFlowerSpot>
+        <View marginTop={SPLASH_IS_CENTERED ? SATO_FLOWER_RISE * 2 : 0}>
+          <SatoFlower />
+        </View>
+      </SatoFlowerSpot>
+    </View>
+  );
+}
+
+/**
+ * Keeps the native splash's flower in place, wiggling, for as long as any
+ * `AppLoadingScreen` is mounted. After a long wait its brush runs dry before
+ * the app appears. It sits above the app so it carries on from each loading
+ * screen to the next, and runs on the UI thread so it keeps moving while the
+ * JS thread is busy starting sync.
  */
 export function AppLoadingOverlay() {
   const { phase, wait, keepsFlower } = useSyncExternalStore(
@@ -73,6 +100,12 @@ export function AppLoadingOverlay() {
   );
 }
 
+const slideUp = (reduceMotion: boolean) =>
+  withTiming(0, {
+    duration: reduceMotion ? 0 : SLIDE_MS,
+    easing: Easing.inOut(Easing.ease),
+  });
+
 function LoadingFlower({
   followsSplash,
   leaving,
@@ -82,68 +115,76 @@ function LoadingFlower({
   leaving: boolean;
   keepsFlower: boolean;
 }) {
-  const theme = useTheme();
   const reduceMotion = useReducedMotion();
+  const [startedAt] = useState(() => Date.now());
   const shown = useSharedValue(followsSplash ? 1 : 0);
-  const tracing = useSharedValue(-1);
+  const canvasReady = useSharedValue(0);
+  const slidesUp = followsSplash && SPLASH_IS_CENTERED;
+  const belowSpot = useSharedValue(slidesUp ? SATO_FLOWER_RISE : 0);
+  const runsDry = useSharedValue(false);
   const leftMs = useSharedValue(0);
 
   useEffect(() => {
     shown.value = withDelay(SHOW_DELAY_MS, withTiming(1, { duration: 0 }));
-    if (reduceMotion) {
-      return;
-    }
-    const tracings = BRUSH_FLOWER_TRACINGS.length;
-    tracing.value = withDelay(
-      STILL_MS,
-      withSequence(
-        withTiming(0, { duration: 0 }),
-        withRepeat(
-          withTiming(tracings, {
-            duration: tracings * TRACING_MS,
-            easing: Easing.linear,
-          }),
-          -1
-        )
-      )
+    canvasReady.value = withDelay(
+      CANVAS_READY_MS,
+      withTiming(1, { duration: 0 })
     );
-  }, [reduceMotion, shown, tracing]);
+    belowSpot.value = withDelay(SPLASH_FADE_MS, slideUp(reduceMotion));
+  }, [belowSpot, canvasReady, reduceMotion, shown]);
 
   useEffect(() => {
     if (!leaving) {
       return;
     }
     cancelAnimation(shown);
-    cancelAnimation(tracing);
     if (keepsFlower) {
-      tracing.value = -1;
+      canvasReady.value = 1;
+      belowSpot.value = slideUp(reduceMotion);
     }
+    runsDry.value =
+      !keepsFlower &&
+      !reduceMotion &&
+      Date.now() - startedAt >= RUNS_DRY_AFTER_MS;
     leftMs.value = withTiming(LEAVE_MS, {
       duration: LEAVE_MS,
       easing: Easing.linear,
     });
-  }, [keepsFlower, leaving, leftMs, shown, tracing]);
+  }, [
+    belowSpot,
+    canvasReady,
+    keepsFlower,
+    leaving,
+    leftMs,
+    reduceMotion,
+    runsDry,
+    shown,
+    startedAt,
+  ]);
 
   const dryness = useDerivedValue(() =>
-    interpolate(leftMs.value, [0, 500], [0, 1], 'clamp')
+    runsDry.value ? interpolate(leftMs.value, [0, 500], [0, 1], 'clamp') : 0
   );
-  const stillStyle = useAnimatedStyle(() => {
-    if (tracing.value >= 0) {
-      return { opacity: 0 };
-    }
-    if (keepsFlower) {
-      return { opacity: shown.value };
-    }
-    return {
-      opacity:
-        shown.value * interpolate(leftMs.value, [0, 130], [1, 0], 'clamp'),
-    };
-  });
+  const flowerStyle = useAnimatedStyle(() => ({
+    opacity:
+      keepsFlower || runsDry.value
+        ? shown.value
+        : shown.value * interpolate(leftMs.value, [0, 130], [1, 0], 'clamp'),
+    transform: [{ translateY: belowSpot.value }],
+  }));
+  const stillStyle = useAnimatedStyle(() => ({
+    opacity: 1 - canvasReady.value,
+  }));
+  const canvasStyle = useAnimatedStyle(() => ({
+    opacity: canvasReady.value,
+  }));
   // The flower is gone before the app shows through, so the two never overlap.
   const pageStyle = useAnimatedStyle(() => {
     const [from, to] = keepsFlower
-      ? [0, 350]
-      : tracing.value >= 0
+      ? slidesUp
+        ? [SLIDE_MS, LEAVE_MS]
+        : [0, 350]
+      : runsDry.value
         ? [430, LEAVE_MS]
         : [120, 300];
     return { opacity: interpolate(leftMs.value, [from, to], [1, 0], 'clamp') };
@@ -162,21 +203,17 @@ function LoadingFlower({
       <Animated.View style={[StyleSheet.absoluteFill, pageStyle]}>
         <View flex={1} backgroundColor="$background" />
       </Animated.View>
-      <View
-        style={StyleSheet.absoluteFill}
-        alignItems="center"
-        justifyContent="center"
-      >
-        <BrushFlower
-          color={theme.primaryText.val}
-          tracing={tracing}
-          dryness={dryness}
-        />
-      </View>
-      <Animated.View style={[StyleSheet.absoluteFill, stillStyle]}>
-        <View flex={1} alignItems="center" justifyContent="center">
-          <SatoFlower />
-        </View>
+      <Animated.View style={[StyleSheet.absoluteFill, flowerStyle]}>
+        <Animated.View style={[StyleSheet.absoluteFill, canvasStyle]}>
+          <SatoFlowerSpot>
+            <BrushFlower dryness={dryness} />
+          </SatoFlowerSpot>
+        </Animated.View>
+        <Animated.View style={[StyleSheet.absoluteFill, stillStyle]}>
+          <SatoFlowerSpot>
+            <SatoFlower />
+          </SatoFlowerSpot>
+        </Animated.View>
       </Animated.View>
     </View>
   );

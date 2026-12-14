@@ -1,15 +1,18 @@
+import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useLureMetadata } from '@tloncorp/app/contexts/branch';
 import { useShip } from '@tloncorp/app/contexts/ship';
 import {
   ActionSheet,
+  BrushFlower,
   Button,
   LineSheet,
   OnboardingButton,
   OnboardingInviteBlock,
   Pressable,
+  SATO_FLOWER_RISE,
   SATO_FLOWER_SIZE,
-  SatoFlower,
+  SatoFlowerSpot,
   TlonText,
   View,
   XStack,
@@ -34,6 +37,7 @@ type Props = NativeStackScreenProps<OnboardingStackParamList, 'Welcome'>;
 export const WelcomeScreen = ({ navigation }: Props) => {
   const lureMeta = useLureMetadata();
   const { bottom } = useSafeAreaInsets();
+  const isFocused = useIsFocused();
   const [screenHeight, setScreenHeight] = useState(0);
   const [actionsHeight, setActionsHeight] = useState(0);
   const [open, setOpen] = useState(false);
@@ -44,10 +48,14 @@ export const WelcomeScreen = ({ navigation }: Props) => {
   useCheckAppInstalled();
   useKeepLoadingFlower();
 
-  // The flower stays where launch left it, in the middle of the window, unless
-  // an invite on a small phone needs the room.
+  // The flower stays where launch left it, unless an invite on a small phone
+  // needs the room.
   const taglineBottom =
-    screenHeight / 2 + SATO_FLOWER_SIZE / 2 + TAGLINE_GAP + TAGLINE_HEIGHT;
+    screenHeight / 2 -
+    SATO_FLOWER_RISE +
+    SATO_FLOWER_SIZE / 2 +
+    TAGLINE_GAP +
+    TAGLINE_HEIGHT;
   const lift =
     screenHeight === 0
       ? 0
@@ -107,21 +115,22 @@ export const WelcomeScreen = ({ navigation }: Props) => {
         left={0}
         right={0}
         height="100%"
-        justifyContent="center"
         alignItems="center"
       >
-        <View
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel="Sato"
-          testID="welcome-mark"
-        >
-          <SatoFlower />
-        </View>
+        <SatoFlowerSpot>
+          <View
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel="Sato"
+            testID="welcome-mark"
+          >
+            <BrushFlower paused={!isFocused} />
+          </View>
+        </SatoFlowerSpot>
         <TlonText.Text
           position="absolute"
           top="50%"
-          marginTop={SATO_FLOWER_SIZE / 2 + TAGLINE_GAP}
+          marginTop={SATO_FLOWER_SIZE / 2 + TAGLINE_GAP - SATO_FLOWER_RISE}
           fontSize={20}
           lineHeight={TAGLINE_HEIGHT}
           letterSpacing={-0.3}

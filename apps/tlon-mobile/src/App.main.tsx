@@ -28,7 +28,7 @@ import {
   EmailSupportLink,
   AppLoadingOverlay,
   AppLoadingScreen,
-  SatoFlower,
+  SplashFlower,
   SplashSequence,
   Text,
   View,
@@ -250,16 +250,7 @@ export function ConnectedAppContent({
   return (
     <BaseProviderStack
       migrationState={migrationState}
-      migrationFallback={
-        <View
-          flex={1}
-          alignItems="center"
-          justifyContent="center"
-          backgroundColor="$background"
-        >
-          <SatoFlower />
-        </View>
-      }
+      migrationFallback={<SplashFlower />}
     >
       <ConnectedNavigationContent splashIsHidden={splashIsHidden} />
       <AppLoadingOverlay />

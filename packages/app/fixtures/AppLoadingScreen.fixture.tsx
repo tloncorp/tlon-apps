@@ -6,14 +6,17 @@ import {
   AppLoadingScreen,
   useKeepLoadingFlower,
 } from '../ui/components/AppLoadingScreen';
-import { SatoFlower } from '../ui/components/SatoFlower';
+import { BrushFlower } from '../ui/components/BrushFlower';
+import { SatoFlowerSpot } from '../ui/components/SatoFlower';
 import { FixtureWrapper } from './FixtureWrapper';
 
 function Welcome() {
   useKeepLoadingFlower();
   return (
-    <View flex={1} alignItems="center" justifyContent="center">
-      <SatoFlower />
+    <View flex={1}>
+      <SatoFlowerSpot>
+        <BrushFlower />
+      </SatoFlowerSpot>
     </View>
   );
 }
