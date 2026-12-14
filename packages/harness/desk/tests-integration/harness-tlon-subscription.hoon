@@ -87,16 +87,19 @@
   =/  action  !<(action:v1:ac data)
   ?>  ?=(%send -.action)
   (de:json:html payload.action)
-++  reply-policy
+++  reply-status
   |=  frames=(list json)
-  ^-  json
+  ^-  (map @t json)
   ?>  ?=([* ~] frames)
   =/  frame  i.frames
   ?>  ?=(%o -.frame)
   ?>  =([%n '1'] (~(got by p.frame) 'id'))
   =/  result  (~(got by p.frame) 'result')
   ?>  ?=(%o -.result)
-  (~(got by p.result) 'policy')
+  p.result
+++  reply-policy
+  |=  frames=(list json)
+  (~(got by (reply-status frames)) 'policy')
 ++  activity-cards
   |=  cards=(list card)
   (skim cards |=(c=card ?=([%pass [%activity ~] %agent *] c)))
@@ -210,6 +213,21 @@
   =/  s  fixture
   ;<  out=outcome  bind:m  (run s(enabled.policy |, watching &) `[& /v6] %load)
   (ex-equal !>(&(!watching.saved.out =(~ (activity-cards cards.out)))) !>(&))
+::
+++  test-configuration-reply-reports-the-wake-it-arms-or-cancels
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture
+  ;<  on=outcome  bind:m  (run saved(enabled.policy |) ~ %enable)
+  ;<  off=outcome  bind:m  (run saved ~ %disable)
+  ;<  ~  bind:m  (ex-equal !>(wake.saved.on) !>(`(unit @da)``~2026.10.1..00.00.12))
+  ;<  ~  bind:m  (ex-equal !>(wake.saved.off) !>(`(unit @da)`~))
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((~(got by (reply-status replies.on)) 'maintenanceWake'))
+    !>(`json`[%s (scot %da (need wake.saved.on))])
+  (ex-equal !>((~(got by (reply-status replies.off)) 'maintenanceWake')) !>(`json`~))
 ::
 ++  test-configuration-reply-reports-the-applied-policy
   %-  eval-mare
