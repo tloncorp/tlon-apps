@@ -63,6 +63,10 @@
 ++  configurable-tools
   ^-  (list term)
   (skip all-tools |=(family=term ?=(?(%tlon-read %tlon-write %cron %admin) family)))
+++  browser-task-prefix  'browser-task-'
+++  browser-task-session
+  |=  sid=@t
+  =(browser-task-prefix (end [3 (met 3 browser-task-prefix)] sid))
 ++  browser-skills
   ^-  (map @t skill:h)
   %-  my
@@ -105,7 +109,7 @@
 ++  owner-only-tool
   |=  tool=tool-grant:h
   ^-  ?
-  |(=(%tlon tool) =(%browser tool) =(tool [%mcp 'kernel-browser']) =(tool [%mcp 'owner']))
+  |(=(%tlon tool) ?=(?(%browser %browser-launch %browser-worker) tool) =(tool [%mcp 'kernel-browser']) =(tool [%mcp 'owner']))
 ++  guest-tools
   |=  tools=(list tool-grant:h)
   ^-  (list tool-grant:h)
@@ -218,7 +222,7 @@
   (lien tools |=(tool=tool-grant:h =(tool [%mcp server])))
 ++  without-browser
   |=  tools=(list tool-grant:h)
-  (skip tools |=(tool=tool-grant:h |(=(%browser tool) =(tool [%mcp 'kernel-browser']))))
+  (skip tools |=(tool=tool-grant:h |(?=(?(%browser %browser-launch %browser-worker) tool) =(tool [%mcp 'kernel-browser']))))
 ++  scheduled-browser
   |=  tools=(list tool-grant:h)
   ^-  ?
@@ -275,6 +279,7 @@
     %'list_mcp_tools'  `%mcp
     %'list_mcp_servers'  `%mcp
     %'call_mcp_tool'  `%mcp
+    %'browser_task'  `%mcp
     %'browser_share'  `%mcp
     %'browser_secure_entry'  `%mcp
     %'browser_approve_login'  `%mcp
@@ -301,7 +306,7 @@
 ++  tool-hand
   |=  name=@t
   ^-  (unit term)
-  ?:  (browser-entry-tool name)  `%harness-tlon
+  ?:  |(=('browser_task' name) (browser-entry-tool name))  `%harness-tlon
   =/  family  (tool-family name)
   ?~  family  ~
   ?:  ?=(?(%cron %workspace) u.family)  `%harness
@@ -309,6 +314,8 @@
 ++  tool-granted
   |=  [name=@t tools=(list tool-grant:h)]
   ^-  ?
+  ?:  =('browser_task' name)
+    (lien tools |=(g=tool-grant:h =(%browser-launch g)))
   ?:  ?|  =('calculate' name)
           =('current_time' name)
           =('lcm_search' name)
@@ -341,7 +348,11 @@
   =/  server  (~(get by p.u.parsed) 'server')
   ?.  ?=([~ %s *] server)  |
   ?.  (mcp-granted p.u.server tools)  |
-  ?~  browser  &
+  ?~  browser
+    ::  The local aggregate exposes other upstreams behind the same server ID.
+    ?.  &(=('call_mcp_tool' name.call) (lien tools |=(g=tool-grant:h =(%browser-worker g))))  &
+    =/  op  (str:w u.parsed 'name')
+    ?=(?(%'search' %'describe' %'mcp_search' %'mcp_describe') op)
   ?.  (browser-granted tools)  |
   ?:  (scheduled-browser tools)
     (ordinary-browser-call u.browser)
@@ -414,6 +425,8 @@
     |=(name=@t =(name (def-name def)))
   =?  granted  &(!(scheduled-browser tools) (browser-granted tools))
     (weld granted ~[def-browser-share def-secure-entry def-approve-login def-request-payment def-connect-wallet])
+  =?  granted  (tool-granted 'browser_task' tools)
+    (snoc granted def-browser-task)
   ::  A review only reads, so the tools that post workspace cards are not listed.
   =?  granted  (lien tools |=(tool=tool-grant:h =(%review tool)))
     (skip granted |=(def=json =('tlon_workspace_' (end [3 15] (def-name def)))))
@@ -957,6 +970,14 @@
         ==
         ~['server' 'name']
       ==
+  ==
+::
+++  def-browser-task
+  %^  fun-json
+    'browser_task'
+    'Start a browser task in its own DM thread, or send a follow-up to an existing task. The thread handles browser cards and results while this chat continues. Use a separate call for each independent task. If a follow-up could refer to several tasks, ask which one.'
+  :~  ['prompt' 'For new work, include the site, goal and constraints. For a follow-up, give the worker the owner\'s instruction. To stop the task, send exactly /stop. Omit secrets.']
+      ['task' 'For a follow-up or handback, use the task ID from its launch receipt. Omit to start new work.']
   ==
 ::
 ++  def-browser-share

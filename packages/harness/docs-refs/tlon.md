@@ -2288,6 +2288,20 @@ checking the outcome or revoke the form. Harness uses the enabled
 the `browser` upstream on the ship's automatically registered MCP proxy. The
 proxy checks the upstream's availability when routing the call.
 
+From the top-level owner DM, `browser_task` starts a separate conversation
+in a thread for each browser task. A request to create a Kernel browser
+in the main DM directs the bot to this tool. An existing session can still
+complete a handoff in its original conversation. The owner can keep chatting
+in the main DM or start another task while the worker browses or waits for
+approval.
+Browser cards and the result go to the task's thread. Reply there to
+clarify the request or continue after handing the browser back. The owner
+can also name the task in the main DM. The bot forwards the instruction
+with the task ID from the launch receipt. To stop one task, name it in
+the main DM or send `/stop` in its thread. This interrupts the worker and
+asks Kernel to revoke any known pending form or wallet request. A tab the
+worker already opened can stay live until it is released or expires.
+
 In the owner's DM, `browser_share` takes a live `session_id` and posts an
 **Open browser** card. Its receipt confirms Messenger accepted the card. The
 owner can take control and hand it back in the viewer, then ask the bot to

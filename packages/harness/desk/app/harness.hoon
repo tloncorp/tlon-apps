@@ -6600,15 +6600,21 @@
       ::  answered, not run, and the loop guard then halts the turn.
       ?:  (gth since max-steps:hl)
         (complete 'rejected: this turn reached its step limit, so the call was not run')
-      ?.  (call-granted:effects call tools.config.view)
+      =/  browser  (browser-call:effects call)
+      ?.  (call-granted:ht call tools.config.view browser)
         %-  complete
-        =/  browser  (browser-call:effects call)
         ?:  &((scheduled-browser:ht tools.config.view) |(?=(^ browser) (browser-entry-tool:ht name.call)))
           'rejected: this scheduled task can browse. For sign-in or approval, ask the owner to complete it in the owner DM and rerun the task.'
         ?:  &(?=(^ browser) =('browser_session_handoff' name.u.browser) (browser-granted:ht tools.config.view))
           'Use browser_share with the current session_id to send the owner an Open browser card.'
         ?.  (review-session sid)  'rejected: tool is not granted for this session'
         'rejected: a review only reads; this call would act, or is not one of its tools'
+      ::  Redirect new sessions at dispatch so a create already in flight at
+      ::  upgrade can still deliver its original handle.
+      ?:  ?&  ?=(^ browser)  =('browser_session_create' name.u.browser)
+              (tool-granted:ht 'browser_task' tools.config.view)
+          ==
+        (complete 'Use browser_task with the site, goal and constraints to start a browser session in its own thread.')
       ?:  =('current_time' name.call)
         %-  complete
         (current-time-in:effects now.bowl (session-timezone sid owner-timezone.batch))
@@ -7736,7 +7742,7 @@
   |-
   ^-  (list tool-grant:h)
   ::  Browser capabilities are derived again for each call.
-  =.  granted  (skip granted |=(g=tool-grant:h ?=(?(%browser %scheduled-browser) g)))
+  =.  granted  (skip granted |=(g=tool-grant:h ?=(?(%browser %scheduled-browser %browser-launch %browser-worker) g)))
   ?:  =(depth 8)  ~
   ::  The proactivity review reads; no saved configuration gives it more.
   ?:  (review-session sid)  review-tools:ht
@@ -7802,7 +7808,24 @@
   =?  granted  |(direct aggregate)
     ?.  ?~(origin (browser-authorized sid) (browser-owner-matches sid u.origin))
       (without-browser:ht granted)
-    ?:(aggregate (snoc granted %browser) granted)
+    =?  granted  aggregate  (snoc granted %browser)
+    ::  Only the owner's current top-level DM can start or steer a task.
+    =/  input  (work-origin sid)
+    ?.  ?&  ?=(~ origin)  ?=(^ input)  ?=(%hand -.source.u.input)
+            =((cat 3 'dm/' actor.source.u.input) address.source.u.input)
+        ==
+      granted
+    (snoc granted %browser-launch)
+  ::  A browser worker uses its thread's ordinary handoff and delivery paths.
+  ::  Its task needs the browser and its instructions, even on an owner turn.
+  ?:  &(tlon (browser-task-session:ht sid))
+    ?.  (browser-granted:ht granted)  ~
+    :-  %browser-worker
+    %+  skim  granted
+    |=  g=tool-grant:h
+    ?|  ?=(?(%skills %browser) g)  =(g [%mcp 'kernel-browser'])
+        &(aggregate =(g [%mcp (id:local-mcp-lib our.bowl)]))
+    ==
   ::  Administrative and scheduling tools require these live source checks,
   ::  regardless of the families named in the saved configuration.
   =?  granted  administrator  (snoc granted %admin)

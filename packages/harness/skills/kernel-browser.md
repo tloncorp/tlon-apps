@@ -3,6 +3,14 @@
 Use the browser for JavaScript pages, signed-in websites, and interactions
 that need a real page. Use Tlon tools for the Messenger app itself.
 
+When `browser_task` is available, start each new browser task with it. Give
+the worker the site, goal, and the owner's constraints. The task gets a
+thread in the owner's DM for its browser cards, follow-up messages, and
+result. From the main DM, forward a follow-up or handback with the exact
+`task` ID from its launch receipt. If the owner could mean several tasks,
+ask which one. To stop a task, send its ID and the exact prompt `/stop`.
+The owner can also send `/stop` directly in its thread.
+
 ## Discover and manage the session
 
 Use the MCP server IDs in your context or call `list_mcp_servers`. If
@@ -15,8 +23,8 @@ or `browser_kernel_playwright_execute`. Use the same server throughout
 the task. If the browser upstream is missing or disabled, tell the owner it
 needs to be enabled on the ship's MCP proxy.
 
-Start new work with `browser_session_create` and `{}`. Keep the returned
-opaque `session_id` through the task. The service chooses the profile and
+In the conversation doing the browsing, call `browser_session_create` with
+`{}` for new work. Keep the returned opaque `session_id` through the task. The service chooses the profile and
 lifetime. Check expiry. The profile restores cookies and storage. It does
 not restore tabs, form state, or unfinished work.
 
@@ -30,7 +38,9 @@ If the service returns `task_tab: true`, each task gets its own session and
 tab in the shared browser. Work in the task's `page` or its observed popup.
 Do not open extra tabs or contexts, or use other tasks' pages. Logging out
 affects other tasks. If secure entry reports duplicate URLs, resolve the
-conflict with the owner. Keep the same session through a handoff.
+conflict with the owner. Human control or protected credential fields in
+a sibling task can temporarily block this tab. Tell the owner which task
+is paused and keep its handle for continuation after the browser is free.
 
 ## Read, act, verify
 

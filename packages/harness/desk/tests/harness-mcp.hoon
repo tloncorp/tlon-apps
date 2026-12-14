@@ -19,6 +19,28 @@
       ==
 ++  test-multiple-servers-advertise-one-schema-family
   (expect-eq !>((tool-defs:ht ~[[%mcp 'a']])) !>((tool-defs:ht ~[[%mcp 'a'] [%mcp 'b']])))
+++  test-browser-worker-on-the-aggregate-can-discover-and-call-only-the-browser
+  =/  grants=(list tool-grant:h)  ~[%browser-worker %browser [%mcp 'proxy']]
+  =/  browse  `tool-call:h`['a' 'call_mcp_tool' '{"server":"proxy","name":"browser_kernel_playwright_execute"}']
+  =/  search  browse(args '{"server":"proxy","name":"search"}')
+  =/  other  browse(args '{"server":"proxy","name":"other_action"}')
+  %-  expect
+  !>  ?&  (call-granted:ht search grants ~)
+          (call-granted:ht browse grants (browser-operation-for:ht (need (de:json:html args.browse)) &))
+          !(call-granted:ht other grants (browser-operation-for:ht (need (de:json:html args.other)) &))
+      ==
+++  test-only-the-launching-dm-can-start-another-browser-task
+  =/  launch=tool-call:h  ['a' 'browser_task' '{"prompt":"Check the page"}']
+  =/  worker=(list tool-grant:h)  ~[[%mcp 'kernel-browser']]
+  =/  owner=(list tool-grant:h)  [%browser-launch worker]
+  %-  expect
+  !>  ?&  (call-granted:effects launch owner)
+          !(call-granted:effects launch worker)
+          !(call-granted:effects launch (scheduled-tools:ht owner))
+          !(call-granted:effects launch (guest-tools:ht owner))
+          (call-granted:effects ['b' 'browser_share' '{}'] worker)
+          =(`%harness-tlon (tool-hand:ht 'browser_task'))
+      ==
 ++  test-mcp-call-without-a-tool-name-produces-no-request
   =/  call=tool-call:h  ['a' 'call_mcp_tool' '{"server":"kernel-browser"}']
   =/  valid  call(args '{"server":"kernel-browser","name":"browser_session_create"}')

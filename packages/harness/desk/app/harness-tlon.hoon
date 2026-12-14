@@ -153,6 +153,10 @@
   ::
   ++  on-agent
     |=  [=wire =sign:agent:gall]
+    ?:  &(?=([%browser-task @ @ ~] wire) ?=(%poke-ack -.sign))
+      =^  cards  state
+        abet:(browser-task-posted:cor (slav %uv i.t.wire) (slav %da i.t.t.wire) ?=(~ p.sign))
+      [cards this]
     ?:  &(?=([%browser-post @ ~] wire) ?=(%poke-ack -.sign))
       =^  cards  state  abet:(browser-posted:cor (slav %uv i.t.wire) ?=(~ p.sign))
       [cards this]
@@ -1435,6 +1439,7 @@
           =(call.request call.u.authority)
       ==
     (finish-tool id 'rejected: no authorized outstanding tool call')
+  ?:  =('browser_task' name.call.request)  (browser-task request id)
   ?:  (browser-entry-tool:ht name.call.request)
     (start-browser-entry request id tools.u.authority)
   ?:  =('tlon' name.call.request)
@@ -1442,6 +1447,83 @@
   ?:  (lien names:workspace-plan |=(name=@t =(name name.call.request)))
     (tool-workspace request id)
   (tool-conversation request id)
+::
+::  The worker is an ordinary owner-DM thread. Its identity binds it to the
+::  originating route generation; the thread keeps its own queue and receipts.
+++  browser-task-id
+  |=  [binding=@t to=destination:t]
+  ^-  @t
+  (cat 3 browser-task-prefix:ht (scot %uv (sham [binding to])))
+::
+++  browser-task
+  |=  [request=tool-request:ad id=@uv]
+  ^+  cor
+  =/  lane  (browser-owner-lane sid.request)
+  ?.  &(?=(^ lane) ?=([%dm * ~] to.u.lane))
+    (finish-tool id 'rejected: start or direct a browser task in the owner DM')
+  =/  args
+    %-  mole
+    |.
+    =/  obj  (need (de:json:html args.call.request))
+    ?>  ?=(%o -.obj)
+    :_  (required:tlon-spec obj 'prompt' 8.192)
+    (bind (~(get by p.obj) 'task') so:dejs:format)
+  ?~  args  (finish-tool id 'error: expected a prompt of 1 to 8192 bytes and an optional task ID')
+  =/  [existing=(unit @t) prompt=@t]  u.args
+  =/  binding  binding:(~(got by routes) sid.request)
+  ?^  existing
+    =/  worker  (~(get by lanes) u.existing)
+    ?.  ?&  ?=(^ worker)  ?=([%dm * ^] to.u.worker)
+            =(who.to.u.lane who.to.u.worker)
+            =(u.existing (browser-task-id binding to.u.worker))
+            =(`u.existing (~(get by identities) to.u.worker))
+        ==
+      (finish-tool id 'error: this browser task does not belong to the current owner DM')
+    (enqueue-browser-task id u.existing to.u.worker prompt |)
+  ?.  global-room  (finish-tool id 'error: the Tlon admission queue is full')
+  =^  sent  cor  stamp
+  ::  The acknowledgement identifies the durable parent writ. Only then may
+  ::  the worker start publishing replies under it.
+  %:  settle-tool  id  prompt
+    %:  publish-story:messenger
+      /browser-task/(scot %uv id)/(scot %da sent)
+      to.u.lane
+      ~[[%inline ~[(cat 3 'Browser task: ' (clip:ht prompt 240))]]]
+      sent  ~  ~
+    ==
+  ==
+::
+++  browser-task-posted
+  |=  [id=@uv sent=@da accepted=?]
+  ^+  cor
+  =/  receipt  (~(get by tool-receipts) id)
+  ?.  &(?=(^ receipt) =(%sending stage.u.receipt))  cor
+  ?.  accepted  (finish-tool id 'failed: Messenger rejected the browser task thread')
+  =/  request  request.u.receipt
+  =/  lane  (browser-owner-lane sid.request)
+  ?.  ?&  ?=(^ lane)  ?=([%dm * ~] to.u.lane)
+          ?=(^ (tool-authority request))
+      ==
+    (finish-tool id 'rejected: browser task authority changed before launch')
+  =/  to=destination:t  [%dm who.to.u.lane `[our.bowl sent]]
+  =/  sid  (browser-task-id binding:(~(got by routes) sid.request) to)
+  (enqueue-browser-task id sid to body.u.receipt &)
+::
+++  enqueue-browser-task
+  |=  [id=@uv sid=@t to=destination:t prompt=@t start=?]
+  ^+  cor
+  ?>  ?=(%dm -.to)
+  ?.  &(global-room (lane-room to))
+    (finish-tool id 'error: the browser task queue is full')
+  =?  identities  start  (~(put by identities) to sid)
+  =/  input=input:t
+    :^  who.to  (cat 3 'browser-task-' (scot %uv id))  to
+    ?:  &(!start (stopping:command prompt))  '/stop'
+    (cat 3 ?:(start 'Browser task: ' 'Owner follow-up: ') prompt)
+  =.  cor  (enqueue 'browser-task' input)
+  %+  finish-tool  id
+  %-  en:json:html
+  (pairs:enjs:format ~[['task' %s sid] ['status' %s ?:(start 'started' 'queued')]])
 ::
 ++  browser-owner-lane
   |=  sid=@t
@@ -1451,6 +1533,12 @@
   ?.  &(?=(^ lane) ?=(%dm -.to.u.lane))  ~
   ::  A DM's speaker is its partner.
   ?.  =(owner.policy `who.to.u.lane)  ~
+  ?.  (browser-task-session:ht sid)  lane
+  =/  origin  (ready-binding [%dm who.to.u.lane ~])
+  ?.  &(?=(^ origin) =(sid (browser-task-id u.origin to.u.lane)))  ~
+  ?.  .^(? %gu /(scot %p our.bowl)/harness/(scot %da now.bowl)/$)  ~
+  =/  bound  (~(get by bindings:ledger) u.origin)
+  ?.  &(?=(^ bound) enabled.u.bound)  ~
   lane
 ::
 ++  browser-owner
@@ -5438,6 +5526,9 @@
   =/  config=session-config:h
     =/  full  (json-config:hj [%o (~(put by p.defaults) 'key' [%s ''])])
     [~ | '' tools.full]
+  =?  config  &((browser-task-session:ht sid) ?=(%dm -.to.u.lane))
+    =/  source  (~(got by identities) [%dm who.to.u.lane ~])
+    (fall (saved-config source) config)
   =.  tools.config  (lane-tools u.lane tools.config)
   =.  lanes  (~(put by lanes) sid u.lane(tools tools.config))
   =/  place=@t
