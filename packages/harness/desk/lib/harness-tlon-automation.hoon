@@ -186,7 +186,8 @@
   =/  dm=destination:t  [%dm owner ~]
   ?~  delivery  [%& dm %announce]
   =/  d  u.delivery
-  ?.  |(?=(~ channel.d) =(`'tlon' channel.d))  [%| 'only Tlon delivery is supported']
+  =/  refused  (transport d)
+  ?^  refused  [%| u.refused]
   ?:  =(`%none mode.d)
     ?:  |(?=(~ to.d) =(`dm (conversation u.to.d)))  [%& dm %none]
     [%| 'a task that delivers nowhere runs in your DM; leave delivery.to out']
@@ -199,6 +200,15 @@
   ?:  &(?=(%dm -.u.found) !=(owner who.u.found))
     [%| 'a task delivers only to the owner\'s DM or a channel']
   [%& u.found %announce]
+::
+::  +transport: why a delivery's channel is refused; the hand posts only
+::  through Tlon.
+::
+++  transport
+  |=  d=delivery:v1:sa
+  ^-  (unit @t)
+  ?:  |(?=(~ channel.d) =(`'tlon' channel.d))  ~
+  `'only Tlon delivery is supported'
 ::
 ::  +timing: a Steward schedule as head job arguments. .prior is the every
 ::  the job was made from, if any.
@@ -456,6 +466,8 @@
       'a task\'s delivery cannot change between posting and not posting; delete it and create a new one'
     =/  moved=(unit @t)
       ?~  delivery.task  ~
+      =/  refused  (transport u.delivery.task)
+      ?^  refused  refused
       ::  A task that posts nothing names no conversation.
       ?:  &(=(%none delivery.u.job) ?=(~ to.u.delivery.task))  ~
       =/  to  (deliver delivery.task owner)

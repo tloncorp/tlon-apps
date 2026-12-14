@@ -571,4 +571,38 @@
       (expect !>((says silent)))
       (expect !>((says posting)))
   ==
+::  An update to a silent task with no destination still names a Tlon
+::  transport, or none; another is refused, as on a create.
+::
+++  test-a-silent-tasks-update-checks-its-transport
+  =/  update
+    |=  [channel=(unit @t) mode=(unit ?(%announce %none %webhook))]
+    %:  plan:automation
+      [%update '0v1' %*(. *task:v1:sa delivery `[mode channel ~ ~ ~])]
+      0v9  now  ~nec  (silenced 0v1)  ~  binding
+    ==
+  =/  says
+    |=  planned=(each task-edit:t refusal:automation)
+    ?.  ?=(%| -.planned)  |
+    =(message.p.planned 'only Tlon delivery is supported')
+  ;:  weld
+      (expect !>((says (update `'slack' ~))))
+      (expect !>((says (update `'slack' `%none))))
+      (expect-eq !>(&) !>(-:(update `'tlon' ~)))
+      (expect-eq !>(&) !>(-:(update `'tlon' `%none)))
+  ==
+::  A new prompt alone on a silent task edits it without naming the mode,
+::  which the head keeps.
+::
+++  test-a-prompt-update-keeps-a-silent-task-silent
+  =/  jobs  (silenced 0v1)
+  =/  edit  [%update '0v1' %*(. *task:v1:sa payload `[`'agentTurn' `'New brief' ~])]
+  =/  planned  (plan:automation edit 0v9 now ~nec jobs ~ binding)
+  ?>  ?=(%& -.planned)
+  =/  args=json
+    %-  pairs:enjs:format
+    :~  ['schedule' %s '0 9 * * 1-5']  ['timezone' %s '-06:00']
+        ['prompt' %s 'New brief']  ['runs' %s '7']
+    ==
+  (expect-eq !>(~[[%edit 0v1 (sham (~(got by jobs) 0v1)) args]]) !>(steps.p.planned))
 --
