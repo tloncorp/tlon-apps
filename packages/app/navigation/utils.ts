@@ -351,6 +351,7 @@ function useNavigateToChannel() {
   return useCallback(
     (channel: db.Channel, selectedPostId?: string) => {
       if (usesRootStack) {
+        if (Platform.OS === 'ios') void store.prefetchChannel(channel.id);
         const screenName = screenNameFromChannelId(channel.id);
         navigation.navigate(
           screenName,
@@ -787,6 +788,7 @@ export async function getMainGroupRoute(
   }
 
   if (entryChannel) {
+    if (Platform.OS === 'ios') void store.prefetchChannel(entryChannel.id);
     return {
       name: 'Channel',
       params: { channelId: entryChannel.id, groupId },

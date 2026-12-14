@@ -7,6 +7,7 @@ import { LoadingSpinner } from '@tloncorp/ui';
 import { View } from 'tamagui';
 import {
   configurationFromChannel,
+  isChatChannel,
   createDevLogger,
   useChannelContext,
 } from '@tloncorp/shared';
@@ -48,6 +49,7 @@ import {
   EditingAttachmentProvider,
   ScopedAttachmentProvider,
 } from '../../ui/contexts/attachment';
+import { ConversationSkeleton } from '../../ui/components/Channel/ConversationSkeleton';
 import { isAgentGroupSetupActive } from '../../ui/components/Channel/postVisibility';
 import { ProjectPanelSwipeArea } from '../../ui/components/ProjectPanel';
 import { postCursorFor } from './channelCursor';
@@ -715,6 +717,7 @@ export default function ChannelScreen(props: Props) {
   }, [currentChannelId, groupId, navigation]);
   const handlePressProjectPin = useCallback(
     (pinned: db.Channel) => {
+      if (Platform.OS === 'ios') void store.prefetchChannel(pinned.id);
       if (isTabRoot) {
         navigation.navigate('Channel', {
           channelId: pinned.id,
@@ -866,10 +869,17 @@ export default function ChannelScreen(props: Props) {
     [currentChannelId, isTabRoot, routeGroupId, channel?.groupId]
   );
 
+  // A first SQL result can arrive before the native list has laid out any rows.
+  const [cachedPageChannelId] = useState(() =>
+    postsQuery.isPlaceholderData ? currentChannelId : null
+  );
+  const waitingForSnapshot = !hasUnreadSnapshot;
+  const holdPosts = waitingForSnapshot || isInitialFillPending;
   if (
     !channel ||
-    initialChannelUnreadSnapshot?.channelId !== currentChannelId
+    (waitingForSnapshot && (Platform.OS !== 'ios' || !isChatChannel(channel)))
   ) {
+    if (Platform.OS === 'ios') return <ConversationSkeleton fullScreen />;
     return (
       <View
         flex={1}
@@ -905,14 +915,24 @@ export default function ChannelScreen(props: Props) {
                   : initialChannelUnread
               }
               onFirstScreenShown={handleFirstScreenShown}
-              isLoadingPosts={isLoadingPosts || isInitialFillPending}
+              isLoadingPosts={holdPosts || isLoadingPosts}
+              showConversationSkeleton={
+                Platform.OS === 'ios' &&
+                isChatChannel(channel) &&
+                cachedPageChannelId !== currentChannelId &&
+                !firstScreenShown &&
+                !postsQueryNeverRuns &&
+                !postsQuery.isError &&
+                (holdPosts || !!filteredPosts?.length) &&
+                !usesCursor
+              }
               loadPostsError={postsQuery.error}
               hasNewerPosts={postsQuery.hasPreviousPage}
               // An older page that failed may never arrive.
               hasOlderPosts={postsQuery.hasNextPage && !postsQuery.isError}
               group={group}
               groupIsLoading={groupIsLoading}
-              posts={isInitialFillPending ? null : (filteredPosts ?? null)}
+              posts={holdPosts ? null : (filteredPosts ?? null)}
               selectedPostId={
                 clearedCursor || cursorPostIsHidden ? undefined : selectedPostId
               }

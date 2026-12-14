@@ -1077,14 +1077,12 @@ export const useBucketUploads = (options: { channelId?: string }) => {
   });
 };
 
-export const useChannel = (options: { id?: string }) => {
-  const { id } = options;
-  return useQuery({
-    enabled: !!id,
+function channelQueryOptions(id?: string) {
+  return {
     queryKey: [
       'channelWithRelations',
-      useKeyFromQueryDeps(db.getChannelWithRelations),
-      options.id,
+      keyFromQueryDeps(db.getChannelWithRelations),
+      id,
     ],
     queryFn: () => {
       if (!id) {
@@ -1092,8 +1090,17 @@ export const useChannel = (options: { id?: string }) => {
       }
       return db.getChannelWithRelations({ id });
     },
-  });
+  };
+}
+
+export const useChannel = ({ id }: { id?: string }) => {
+  const options = useMemo(() => channelQueryOptions(id), [id]);
+  return useQuery({ ...options, enabled: !!id });
 };
+
+// Start the same local read as the destination, once the tap has chosen a channel.
+export const prefetchChannel = (id: string) =>
+  db.queryClient.prefetchQuery(channelQueryOptions(id));
 
 // Transient per-post queries can accumulate in the cache after threads/action
 // menus close. The default 5m gcTime keeps them sitting in the invalidation
