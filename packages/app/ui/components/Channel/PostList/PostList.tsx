@@ -42,8 +42,8 @@ import { usePostArrivalAnimation } from './usePostArrivalAnimation';
 import { useComposerSendTransition } from './useComposerSendTransition';
 import {
   getPostListAnchorKey,
-  getPostListInitialization,
   getPostListScopeKey,
+  usePostListInitialization,
 } from './postListInitialization';
 import {
   PostListComponent,
@@ -61,7 +61,6 @@ import {
   useLegendListScrollDiagnostics,
 } from './useScrollDiagnostics';
 
-const ANCHOR_RESOLUTION_TIMEOUT_MS = 2_000;
 const ESTIMATED_ITEM_SIZE = 120;
 // How far ahead rows are rendered once the reader has scrolled the list. A
 // fast fling outruns LegendList's default 250 pt and shows blank space. Until
@@ -421,39 +420,16 @@ function useConversationListInitialization({
     );
   }, [anchor?.postId, postsWithNeighbors]);
   const anchorKey = getPostListAnchorKey(anchor);
-  const anchorScopeKey = getPostListScopeKey(channel.id, anchor);
-  const [timedOutAnchorScopeKey, setTimedOutAnchorScopeKey] = React.useState<
-    string | null
-  >(null);
-  const didTimeoutWaitingForAnchor = timedOutAnchorScopeKey === anchorScopeKey;
   const {
     mountKey: anchorResolutionMountKey,
     isAnchorReady: isInitialAnchorReady,
-    shouldStartAnchorTimeout,
-  } = getPostListInitialization({
+    didTimeoutWaitingForAnchor,
+  } = usePostListInitialization({
+    scopeKey: getPostListScopeKey(channel.id, anchor),
     anchorKey,
     anchorIndex,
-    didTimeoutWaitingForAnchor,
     isLoading,
   });
-
-  React.useEffect(() => {
-    if (!shouldStartAnchorTimeout) {
-      return;
-    }
-
-    // Query failures switch ChannelScreen back to newest mode. A cache-backed
-    // query can appear settled while its around-cursor fetch and cache updates
-    // are still arriving, so wait briefly before falling back here.
-    const timeout = setTimeout(() => {
-      setTimedOutAnchorScopeKey(anchorScopeKey);
-    }, ANCHOR_RESOLUTION_TIMEOUT_MS);
-    return () => clearTimeout(timeout);
-  }, [anchorScopeKey, shouldStartAnchorTimeout]);
-
-  React.useLayoutEffect(() => {
-    setTimedOutAnchorScopeKey(null);
-  }, [anchorScopeKey]);
 
   return {
     anchorIndex,

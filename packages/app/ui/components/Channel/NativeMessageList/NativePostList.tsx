@@ -22,6 +22,10 @@ import {
 import type { A2UIActionCompletion } from '../../../contexts/componentsKits';
 import { useOpenVideoViewer } from '../../VideoPreview';
 import { resolveContactNameProps } from '../../contactNameResolver';
+import {
+  getPostListAnchorKey,
+  usePostListInitialization,
+} from '../PostList/postListInitialization';
 import type { PostListMethods } from '../PostList/shared';
 import { useIsScreenFocused } from '../PostList/useIsScreenFocused';
 import type { ConversationContentInsets } from '../../conversationInsets';
@@ -281,9 +285,22 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     // anchor the list opens at the end.
     const anchorKey = anchor?.postId ?? null;
     const anchorType = anchor?.type;
+    // The list stays hidden until it has the post it opens on. One that never
+    // comes (deleted, or never synced) is given up on, as PostList does, and
+    // the list opens at the end.
+    const [isPlaced, setIsPlaced] = useState(false);
+    const { didTimeoutWaitingForAnchor } = usePostListInitialization({
+      scopeKey: getPostListAnchorKey(anchor) ?? 'latest',
+      anchorKey: getPostListAnchorKey(anchor),
+      // Once placed, losing the post (it was deleted) moves nothing.
+      anchorIndex: isPlaced
+        ? 0
+        : rows.findIndex((row) => row.key === anchorKey),
+      isLoading,
+    });
     const initialAnchor = useMemo(
       () =>
-        anchorKey
+        anchorKey && !didTimeoutWaitingForAnchor
           ? {
               key: anchorKey,
               position:
@@ -292,7 +309,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
                   : ('top' as const),
             }
           : null,
-      [anchorKey, anchorType]
+      [anchorKey, anchorType, didTimeoutWaitingForAnchor]
     );
 
     // Scroller shows the posts once the list has placed them on its anchor:
@@ -311,6 +328,7 @@ export const NativePostList = forwardRef<PostListMethods, NativePostListProps>(
     );
     const handleLayoutReport = useCallback(
       (report: NativeMessageListLayoutReport) => {
+        setIsPlaced(report.placed);
         if (report.placed && placedAnchor.current !== anchorKey) {
           placedAnchor.current = anchorKey;
           setPlacedKey(anchorKey);
