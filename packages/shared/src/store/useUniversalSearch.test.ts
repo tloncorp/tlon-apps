@@ -33,6 +33,25 @@ vi.mock('../db', () => {
   };
 });
 
+const matchPage = {
+  hits: [
+    {
+      kind: 'message' as const,
+      id: '1',
+      channelId: 'chat/~zod/test',
+      score: 1,
+      author: '~zod',
+      time: 1,
+      title: '',
+      snippet: 'search plan',
+      context: '',
+      parentId: undefined,
+      parentAuthor: undefined,
+    },
+  ],
+  next: undefined,
+};
+
 function Search({ input }: { input: string }) {
   const { results, loading } = useUniversalSearch('~zod', input, {
     kind: 'all',
@@ -110,7 +129,9 @@ test.each([undefined, '12.6.0'])(
     groupsVersion = version;
     render('serach');
     await advance(60);
-    await advance(200);
+    await advance(10);
+    expect(renderer?.toJSON()).toBe('empty');
+    await advance(190);
     expect(getSearchMessages).toHaveBeenCalledTimes(1);
     expect(getSearchIndexStatus).not.toHaveBeenCalled();
     expect(searchIndex).not.toHaveBeenCalled();
@@ -183,6 +204,44 @@ test('completed prefixes do not make a new correction wait', async () => {
   ]);
 });
 
+test('an empty prefix stays pending while a correction can show immediately', async () => {
+  render('serac');
+  await advance(60);
+  await advance(175);
+  expect(renderer?.toJSON()).toBe('loading');
+  vi.mocked(searchIndex).mockResolvedValueOnce(matchPage);
+  render('serach');
+  await advance(60);
+  await advance(10);
+  expect(renderer?.toJSON()).toBe('search plan');
+});
+
+test('a genuine miss appears after the last edit settles', async () => {
+  render('nonse');
+  await advance(110);
+  render('nonsen');
+  await advance(100);
+  await advance(120);
+  expect(renderer?.toJSON()).toBe('loading');
+  await advance(40);
+  expect(renderer?.toJSON()).toBe('empty');
+  expect(searchIndex).toHaveBeenCalledTimes(2);
+});
+
+test('retyping a cleared miss starts a fresh pause', async () => {
+  render('serac');
+  await advance(60);
+  await advance(210);
+  expect(renderer?.toJSON()).toBe('empty');
+  render('');
+  await advance(10);
+  render('serac');
+  await advance(70);
+  expect(renderer?.toJSON()).toBe('loading');
+  await advance(200);
+  expect(renderer?.toJSON()).toBe('empty');
+});
+
 test('two slow prefixes defer later edits until a pause, even if neither settles', async () => {
   vi.mocked(searchIndex)
     .mockImplementationOnce(() => new Promise(() => {}))
@@ -216,6 +275,8 @@ test('a failed prefix releases the next correction without failing it', async ()
   expect(searchIndex).toHaveBeenCalledTimes(2);
   await advance(50);
   expect(vi.mocked(searchIndex).mock.calls.at(-1)?.[0]).toBe('orhcard');
+  expect(renderer?.toJSON()).toBe('loading');
+  await advance(160);
   expect(renderer?.toJSON()).toBe('empty');
 });
 
@@ -240,31 +301,15 @@ test('a long sequence of edits cannot delay a new search after a pause', async (
 
 test('a late correction cannot put a superseded result back on screen', async () => {
   vi.mocked(searchIndex).mockImplementationOnce(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    return {
-      hits: [
-        {
-          kind: 'message',
-          id: '1',
-          channelId: 'chat/~zod/test',
-          score: 1,
-          author: '~zod',
-          time: 1,
-          title: '',
-          snippet: 'search plan',
-          context: '',
-          parentId: undefined,
-          parentAuthor: undefined,
-        },
-      ],
-      next: undefined,
-    };
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return matchPage;
   });
   render('serch');
   await advance(60);
   render('orchard');
   await advance(200);
-  await advance(10);
+  expect(renderer?.toJSON()).toBe('loading');
+  await advance(60);
   expect(renderer?.toJSON()).toBe('empty');
   await advance(150);
   expect(renderer?.toJSON()).toBe('empty');

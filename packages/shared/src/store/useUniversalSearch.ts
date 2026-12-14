@@ -25,6 +25,7 @@ const pageSize = 50;
 const burstDelay = 40;
 const correctionDelay = 25;
 const shipDelay = 170;
+const emptyDelay = 250;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function useUniversalSearch(
@@ -126,8 +127,13 @@ export function useUniversalSearch(
   const canCorrect =
     !phrase && words.some((word) => /^[a-z]{5,11}$/.test(word));
   const pendingCorrections = useRef(new Set<ReturnType<typeof searchIndex>>());
-  const submitted = useDebouncedValue(canCorrect ? '' : query, shipDelay);
-  const shipReady = canCorrect || (!waitingForLocal && query === submitted);
+  // A fast miss for a prefix like "serac" can finish between keystrokes.
+  // Wait for a pause before showing an empty state, but never hold matches.
+  // Clearing and retyping the same word is a new edit, too.
+  const edit = useMemo(() => ({ query }), [query]);
+  const settled =
+    useDebouncedValue(edit, canCorrect ? emptyDelay : shipDelay) === edit;
+  const shipReady = canCorrect || (!waitingForLocal && settled);
   const status = useQuery({
     queryKey: ['searchStatus', user],
     queryFn: getSearchIndexStatus,
@@ -248,7 +254,8 @@ export function useUniversalSearch(
     notes.isFetching ||
     files.isFetching ||
     remote.isFetching ||
-    (needShip && !shipReady);
+    (needShip && !shipReady) ||
+    (needShip && !settled && !hits.length && !error);
   const more = !!(
     remote.hasNextPage ||
     hits.length > limit ||
