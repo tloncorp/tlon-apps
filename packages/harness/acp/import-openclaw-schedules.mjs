@@ -33,6 +33,9 @@ const usage = `Usage: SHIP_URL=https://moon.example SHIP_COOKIE=/path/to/cookie.
 // without one: its general validation refusal.
 const countRequired = 'Require an authorized actor and prompt 1..4096 bytes with either a future RFC3339 at timestamp (explicit offset or Z) or a five-field schedule with timezone UTC or a fixed +HH:MM/-HH:MM offset and runs 1..100. Literal reminders require at and text, and a destination only if it names this conversation.'
 
+// How the Tlon hand's refusal of a thread whose first message is gone begins.
+const firstMessageGone = 'the first message of that thread is not in '
+
 const bytes = (text) => Buffer.byteLength(text, 'utf8')
 const minute = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
 
@@ -198,6 +201,20 @@ export function daValue(text) {
   const chunks = fraction ? fraction.split('.') : []
   return epoch + (unix << 64n) + chunks.reduce((sum, chunk, index) => sum + (BigInt(`0x${chunk}`) << BigInt(48 - 16 * index)), 0n)
 }
+// A @da as `scot %da` prints it, for years 1970 to 9999: month and day in two
+// digits, and the fraction, the low 64 bits, in 16-bit chunks without trailing
+// zero chunks. Milliseconds would lose the fraction, and a thread address must
+// match the ship's byte for byte.
+export function daText(id) {
+  const offset = id - epoch
+  const date = new Date(Number(offset >> 64n) * 1000)
+  const fraction = (offset & ((1n << 64n) - 1n)).toString(16).padStart(16, '0').match(/.{4}/g).join('.').replace(/(\.?0000)+$/, '')
+  const two = (value) => String(value).padStart(2, '0')
+  const day = `~${date.getUTCFullYear()}.${two(date.getUTCMonth() + 1)}.${two(date.getUTCDate())}`
+  const time = `${two(date.getUTCHours())}.${two(date.getUTCMinutes())}.${two(date.getUTCSeconds())}`
+  if (time === '00.00.00' && !fraction) return day
+  return `${day}..${time}${fraction ? `..${fraction}` : ''}`
+}
 export const timeOf = (da) => {
   const value = daValue(da) - epoch
   // Rounded, since the head floors a millisecond's fraction of a second.
@@ -246,16 +263,19 @@ function destinationOf(job, owner, options) {
   if (delivery.threadId === undefined || delivery.threadId === null || delivery.threadId === '') return { address, parent: null, notes: [] }
   const parent = parentOf(delivery.threadId)
   if (!parent) return { refuse: `unreadable thread id ${delivery.threadId}` }
-  // A DM reply with no author names the partner's message, as the plugin sends it.
-  if (target.kind === 'dm' && !parent.author) parent.author = target.ship
-  return { address, parent, notes: [] }
+  // A channel thread's address names only its first post's time.
+  if (target.kind !== 'dm') return { address, parent: { author: null, id: parent.id }, notes: [] }
+  if (parent.author) return { address, parent, notes: [] }
+  // A DM thread's address names who wrote its first message.
+  if (options.threadsToParent) return { address, parent: null, notes: ['posts to the conversation, not the thread'] }
+  return { refuse: 'the export does not say who wrote the thread\'s first message; --threads-to-parent posts to the DM instead' }
 }
 
 // Plans one task without the ship: { import: {id, destination, kind, args},
 // notes, stop }, or { refuse, notes, stop }, or { disabled: true, notes }.
 // stop says when a new schedule would stop. runs, when given, limits a
 // recurring schedule to that many runs; without it the schedule has no count.
-export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = false, runs }) {
+export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = false, threadsToParent = false, runs }) {
   const notes = notesOf(job)
   let stop
   const refuse = (reason) => ({ refuse: reason, notes, stop })
@@ -316,7 +336,7 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
   } else if (!widenTools) {
     return refuse(`limited to ${tools.length} tools; a Harness schedule runs with its conversation's tools, which can be more, and --widen-tools imports it`)
   } else notes.push(`WARNING: was limited to ${tools.length} tools and now runs with its conversation's tools`)
-  const destination = destinationOf(job, owner, { noneToOwnerDm })
+  const destination = destinationOf(job, owner, { noneToOwnerDm, threadsToParent })
   if (destination.refuse) return refuse(destination.refuse)
   notes.push(...destination.notes)
   return { import: { id: idOf(job), destination: { address: destination.address, parent: destination.parent }, kind: 'prompt', args }, notes, stop }
@@ -324,8 +344,13 @@ export function plan(job, { owner, now, widenTools = false, noneToOwnerDm = fals
 
 const sameParent = (a, b) => a.id === b.id && (!a.author || !b.author || a.author === b.author)
 
-// Match the exact thread first. A top-level address without a recorded
-// input is resolved by the Tlon hand under the current delivery policy.
+// A thread's Harness address, as the ship writes it.
+export const threadAddress = ({ address, parent }) =>
+  `${address}${parent.author ? `/${parent.author}` : ''}/${daText(parent.id)}`
+
+// Match the exact thread first. An address without a recorded input, a
+// thread's included, is resolved by the Tlon hand under the current delivery
+// policy.
 export function resolve(destination, conversations, { threadsToParent = false } = {}) {
   const find = (parent) => conversations.find(({ destination: address }) => {
     const parsed = addressOf(address)
@@ -335,7 +360,7 @@ export function resolve(destination, conversations, { threadsToParent = false } 
   if (destination.parent) {
     const thread = find(destination.parent)
     if (thread) return { binding: thread.binding, address: thread.destination, notes: [] }
-    if (!threadsToParent) return { refuse: 'no conversation in that thread yet; --threads-to-parent posts to its DM or channel instead' }
+    if (!threadsToParent) return { address: threadAddress(destination), notes: [] }
   }
   const found = find(null)
   const notes = destination.parent ? ['posts to the conversation, not the thread'] : []
@@ -399,22 +424,27 @@ export async function run({ client, exported, owner, now = new Date(), dryRun = 
   const status = new Map()
   const rows = []
   for (const job of tasks) {
-    const row = { job, label: labelOf(job), ...plan(job, { owner, now, widenTools, noneToOwnerDm, runs }) }
+    const row = { job, label: labelOf(job), ...plan(job, { owner, now, widenTools, noneToOwnerDm, threadsToParent, runs }) }
     rows.push(row)
     if (!row.import) continue
     const found = resolve(row.import.destination, conversations, { threadsToParent })
-    if (found.refuse) { row.refuse = found.refuse; continue }
     row.notes.push(...found.notes)
     Object.assign(row.import, found)
-    if (!found.binding) {
+    // A thread's first message may be gone even where its conversation is
+    // recorded, and then no run could post there.
+    if (!found.binding || addressOf(found.address)?.parent) {
       const target = await client.call('harness/tlon/schedule-destination', { owner, address: found.address, open: false })
-      if (target.refuse) row.refuse = target.refuse
-      else {
+      if (target.refuse) {
+        const hint = !threadsToParent && target.refuse.startsWith(firstMessageGone) ? '; --threads-to-parent posts to its DM or channel instead' : ''
+        row.refuse = `${target.refuse}${hint}`
+        continue
+      }
+      if (!found.binding) {
         row.import.binding = target.binding
         row.import.needsOpen = !target.ready
         if (!target.ready) row.notes.push('opens the conversation for delivery')
+        continue
       }
-      continue
     }
     if (!status.has(found.binding)) status.set(found.binding, await client.call('harness/hand', { status: { binding: found.binding } }))
     const hand = status.get(found.binding)
