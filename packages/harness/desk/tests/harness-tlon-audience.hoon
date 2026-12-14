@@ -120,6 +120,44 @@
       (expect !>(!(~(has in bus-channels) ['chat' ~zod 'general'])))
       (expect !>(!(~(has in bus-channels) ['chat' ~nec 'other'])))
   ==
+++  test-dm-visibility-uses-each-verified-owner-even-in-a-cross-listing
+  =/  sc  fixture-scope
+  =/  club  (~(got by groups.sc) [~zod %club])
+  ::  The guest can read an open channel in the club, but not in %other.
+  ::  The duplicate listing must not let the club's gate authorize %other.
+  =.  channels.club
+    (~(put by channels.club) [%chat ~nec %other] (make-channel 'Duplicate' ~))
+  =.  groups.sc  (~(put by groups.sc) [~zod %club] club)
+  =/  rebuilt
+    %:  make-scope
+      groups.sc
+      %-  my
+      :~  [[%chat ~zod %general] [~zod %club]]
+          [[%chat ~zod %mods] [~zod %club]]
+          [[%chat ~nec %other] [~nec %other]]
+      ==
+    ==
+  =/  visible  (visible-channels:aud ~dev rebuilt [%dm ~bud])
+  (expect-eq !>((silt ~[['chat' ~zod 'general']])) !>(visible))
+++  test-a-dm-rechecks-the-gate-and-each-channel-on-every-read
+  =/  sc  fixture-scope
+  =/  missing  sc(gate-of |=(flag:g ~))
+  =/  unknown  sc(owner-of |=(nest:g ~))
+  =/  read
+    |=  scope=scope:aud
+    (visible-channels:aud ~dev scope [%dm ~nec])
+  =/  visible  (read sc)
+  =/  unavailable  (read missing)
+  ;:  weld
+      (expect !>((~(has in visible) ['chat' ~zod 'general'])))
+      (expect !>((~(has in visible) ['chat' ~zod 'mods'])))
+      (expect !>(!(~(has in unavailable) ['chat' ~zod 'general'])))
+      (expect !>(!(~(has in unavailable) ['chat' ~zod 'mods'])))
+      ::  A channel's own host can still read it, but only after resolution.
+      (expect !>((~(has in unavailable) ['chat' ~nec 'other'])))
+      (expect-eq !>(~) !>((read unknown)))
+      (expect-eq !>(visible) !>((read sc)))
+  ==
 ++  test-public-group-and-unknown-channel-fail-closed
   =/  sc  fixture-scope
   =/  pub-chat=surface:aud  [%channel %chat ~bus %lobby]

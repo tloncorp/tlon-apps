@@ -468,7 +468,10 @@ channel whose governing `%groups` audience (verified via `%channels` `/v5/v-chan
 audience (`reader ⊆ source`, checked live through `%harness-tlon`'s
 `/x/visible-channels/<sid>` scry; unknown, unverified, unloaded, public or
 non-admin groups fail closed, and restricted channels compare reader-role sets
-so a narrower channel can read from a wider sibling but not vice versa). Audience checks read the bot's
+so a narrower channel can read from a wider sibling but not vice versa).
+During one DM visibility check, sibling channels can share a group's native
+read gate. Each channel still resolves its governing group and applies the
+gate separately. The next check reads the gates again. Audience checks read the bot's
 local copy of `%groups`, so a ban or role change that has not yet arrived is
 not reflected until it syncs. Where a fact was learned comes from its source conversation's Tlon
 bindings: a channel address, thread included, is that channel, and a `dm/`
