@@ -2,16 +2,12 @@ import * as db from '@tloncorp/shared/db';
 import * as logic from '@tloncorp/shared/logic';
 import * as store from '@tloncorp/shared/store';
 import { Icon, Pressable, Text } from '@tloncorp/ui';
-import React, {
-  ReactElement,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
+import { format, isSameDay, isToday } from 'date-fns';
+import React, { ReactElement, useCallback, useMemo, useState } from 'react';
 import { XStack, YStack } from 'tamagui';
 
 import { useOpenWorkspaceActivityRow } from '../../../hooks/useOpenWorkspaceActivityRow';
+import { useWorkspaceLineClock } from '../../../hooks/useWorkspaceLineClock';
 import { useCurrentUserId } from '../../contexts/appDataContext';
 import { useProjectMainChat } from '../../../hooks/useProjectWorkspace';
 import { getChannelTypeIcon } from '../../utils/channelUtils';
@@ -28,7 +24,7 @@ export interface ActivityLinesBeforePost {
 }
 
 /**
- * The system lines a workspace's main chat shows for busy stretches in its
+ * The system lines a workspace's main chat shows for what happened in its
  * other channels, placed among the `posts` the chat shows. Other chats get
  * nothing.
  */
@@ -45,7 +41,7 @@ export function useWorkspaceActivityLines(
   const mainChat = useProjectMainChat(group);
   const isMainChat = !!mainChat && mainChat.id === channel.id;
   const rows = store.useWorkspaceActivity(isMainChat ? channel.groupId : null);
-  const now = useLineClock(rows, channel.id);
+  const now = useWorkspaceLineClock(rows, channel.id);
 
   const lines = useUnchangedLines(
     useMemo(
@@ -81,11 +77,11 @@ export function useWorkspaceActivityLines(
     placed.beforePost.forEach((group, postId) => {
       beforePost.set(postId, {
         // The scroller redraws a line only when this changes, so it carries
-        // what the line shows besides its row: the channel's title.
+        // what can change about a line: how many posts, the channel's title.
         key: group
           .map(
             (row) =>
-              `${row.key}@${channelsById.get(row.channelId)?.title ?? ''}`
+              `${row.key}+${row.posts.length}@${channelsById.get(row.channelId)?.title ?? ''}`
           )
           .join('|'),
         element: (
@@ -140,38 +136,6 @@ function useUnchangedLines(lines: Row[]) {
     return lines;
   }
   return kept.lines;
-}
-
-/**
- * The time lines are judged at. It moves each time a busy row is due to close,
- * so every line appears without waiting for the next post.
- */
-function useLineClock(rows: Row[], mainChatId: string) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const current = Date.now();
-    const pending = rows.filter(
-      (row) => row.channelId !== mainChatId && logic.isLineWorthy(row)
-    );
-    if (pending.some((row) => row.closesAt > now && row.closesAt <= current)) {
-      setNow(current);
-      return;
-    }
-    const nextClose = pending.reduce(
-      (soonest, row) =>
-        row.closesAt > current ? Math.min(soonest, row.closesAt) : soonest,
-      Infinity
-    );
-    if (nextClose === Infinity) {
-      return;
-    }
-    const timer = setTimeout(
-      () => setNow(Date.now()),
-      nextClose - current + 1000
-    );
-    return () => clearTimeout(timer);
-  }, [mainChatId, now, rows]);
-  return now;
 }
 
 function WorkspaceActivityLineGroup({
@@ -242,7 +206,7 @@ const WorkspaceActivityLine = React.memo(function WorkspaceActivityLine({
           numberOfLines={1}
           flexShrink={1}
         >
-          {describeRow(row)} in {title}
+          {logic.describeWorkspaceActivityLine(row)} in {title}
         </Text>
         <Icon type="ChevronRight" customSize={[12, 12]} color="$tertiaryText" />
       </XStack>
@@ -288,25 +252,17 @@ const WorkspaceActivityLine = React.memo(function WorkspaceActivityLine({
   );
 });
 
-function describeRow(row: Row) {
-  const count = row.posts.length;
-  switch (row.kind) {
-    case 'messages':
-      return `${count} new messages`;
-    case 'replies':
-      return `${count} new replies in a thread`;
-    case 'posts':
-    case 'notes':
-      return count === 1 ? 'New post' : `${count} new posts`;
-  }
-}
-
+/** A time today, or with its weekday: lines go back a week at most. */
 function formatClock(timestamp: number) {
-  return logic.makePrettyTime(new Date(timestamp));
+  const date = new Date(timestamp);
+  const time = logic.makePrettyTime(date);
+  return isToday(date) ? time : `${format(date, 'EEE')} ${time}`;
 }
 
 function formatRange(start: number, end: number) {
   const from = formatClock(start);
-  const to = formatClock(end);
-  return from === to ? from : `${from}–${to}`;
+  const to = isSameDay(start, end)
+    ? logic.makePrettyTime(new Date(end))
+    : formatClock(end);
+  return from === to || start === end ? from : `${from}–${to}`;
 }
