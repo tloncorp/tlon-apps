@@ -52,6 +52,7 @@
 +$  cited  [raw=@t chan=nest:dv parent=(unit @da) id=@da]
 --
 %-  agent:dbug
+=|  heartbeat-wake=(unit @da)
 =|  state-10:t
 =*  state  -
 ^-  agent:gall
@@ -74,6 +75,7 @@
   ++  on-load
     |=  old=vase
     =.  state  (load:migration old)
+    =.  heartbeat-wake  ~
     =?  watching  !enabled.policy  |
     =/  engine  (retire-dropped:cor (dropped:migration old))
     =^  cards  state
@@ -241,9 +243,12 @@
     ?:  &(?=([%boot ~] wire) ?=([%behn %wake *] sign))
       =.  state  initialize-owner:cor
       =^  cards  state  abet:boot:refresh-peers:cor
-      :_  this
-      (snoc cards [%pass /telemetry/heartbeat %arvo %b %wait (add now.bowl ~h1)])
-    ?:  &(?=([%telemetry %heartbeat ~] wire) ?=([%behn %wake *] sign))
+      =/  at=@da  (add now.bowl ~h1)
+      :_  this(heartbeat-wake `at)
+      (snoc cards [%pass /telemetry/heartbeat/(scot %da at) %arvo %b %wait at])
+    ?:  &(?=([%telemetry %heartbeat @ ~] wire) ?=([%behn %wake *] sign))
+      ?.  =(`(slav %da i.t.t.wire) heartbeat-wake)  `this
+      =/  next=@da  (add now.bowl ~h1)
       =/  lease=(unit @da)  steward-lease:cor
       =/  lease-live=?  &(?=(^ lease) (gth u.lease now.bowl))
       =/  beat=card
@@ -256,9 +261,9 @@
               ['pending_approvals' (numb:enjs:format ~(wyt by by-id.approvals))]
           ==
         ==
-      :_  this
+      :_  this(heartbeat-wake `next)
       %+  snoc  (dispatch:observe bowl ~[beat])
-      [%pass /telemetry/heartbeat %arvo %b %wait (add now.bowl ~h1)]
+      [%pass /telemetry/heartbeat/(scot %da next) %arvo %b %wait next]
     ?.  &(?=([%poll ~] wire) ?=([%behn %wake *] sign))  `this
     =.  wake  ~
     =^  cards  state  abet:maintain:due
@@ -1850,8 +1855,6 @@
     (finish-tool id 'error: missing required argument "action"; use action help for supported actions')
   ?:  =('' p.u.action)
     (finish-tool id 'error: missing required argument "action"; use action help for supported actions')
-  ?.  (known-action:tlon-spec p.u.action)
-    (finish-tool id 'error: unknown Tlon action; use action help for supported actions')
   =.  last-sent  (next-message-stamp:p now.bowl last-sent)
   =/  built
     %-  mole
@@ -1861,6 +1864,8 @@
       /tlon-tool/(scot %uv id)
     last-sent
   ?~  built
+    ?.  (known-action:tlon-spec p.u.action)
+      (finish-tool id 'error: unknown Tlon action; use action help for supported actions')
     %+  finish-tool
       id
     %+  rap  3

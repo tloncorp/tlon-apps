@@ -121,6 +121,27 @@
   =/  trace  (trace-field:observe trace-id.root)
   ;<  ~  bind:m  (ex-equal !>(records) !>(`(list [json json])`~[[[%s 'reply'] q.trace]]))
   (ex-equal !>((responses done)) !>(~))
+++  test-timeout-reports-why-no-fallback-was-sent
+  =/  check
+    |=  [choices=(list model-choice:h) expected=@t]
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    =/  s  fallback-fixture
+    =.  defaults.s  defaults.s(fallbacks choices, zdr |)
+    =.  sessions.s  (my ~[['fixture' [~[[%config-replaced (pin:hl defaults.s)]] 0]]])
+    ;<  ~  bind:m  (setup ~2026.9.17 s)
+    ;<  sent=(list card)  bind:m  send-private
+    =/  request  (snag 0 (requests sent))
+    ;<  ~  bind:m  (jab-bowl |=(b=bowl b(now (add now.b ~s63))))
+    ;<  stopped=(list card)  bind:m  (do-response wire.request [%finished [504 ~] ~])
+    =/  attempt  (only-span stopped 'harness.model.attempt')
+    =/  data  (my data.attempt)
+    ;<  ~  bind:m  (ex-equal !>((requests stopped)) !>(~))
+    ;<  ~  bind:m  (ex-equal !>((~(got by data) 'outcome')) !>([%s 'timeout']))
+    ;<  ~  bind:m  (ex-equal !>((~(got by data) 'fallback_decision')) !>([%s 'skipped']))
+    (ex-equal !>((~(got by data) 'fallback_reason')) !>([%s expected]))
+  (weld (check ~ 'not_configured') (check ~[['anthropic' 'backup']] 'missing_credentials'))
 ++  test-fallback-logs-once-without-logging-stream-chunks
   ::  A late failure follows the retry; a stream chunk follows the send.
   ;:  weld
@@ -154,7 +175,10 @@
     =/  chunk  (as-octs:mimes:html 'data: {"choices":[{"delta":{"content":"private"}}]}\0a\0a')
     =/  progress=client-response:iris  [%progress [200 ~] p.chunk ~ `chunk]
     ;<  streamed=(list card)  bind:m  (do-response wire.request progress)
-    (ex-equal !>((reports streamed)) !>(~))
+    ;<  ~  bind:m  (ex-equal !>((reports streamed)) !>(~))
+    ;<  stopped=(list card)  bind:m  (do-response wire.request fallback-failed)
+    =/  attempt  (only-span stopped 'harness.model.attempt')
+    (ex-equal !>((~(got by (my data.attempt)) 'fallback_reason')) !>([%s 'output_streamed']))
   ==
 ++  send-private
   (do-poke %harness-action !>(`action:h`[%send 'fixture' 'private']))

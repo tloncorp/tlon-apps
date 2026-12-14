@@ -109,9 +109,14 @@
   =/  report=span:l  [id (root-id id) ~ 'harness.turn' start now.bowl data]
   (~(span logs bowl /telemetry) report)
 ::  Only open work needs a clock. Its origin tracks the latest joined admission.
-+$  attempt  [req=@ud start=@da url=@t model=@t fallback=?]
++$  attempt  [req=@ud start=@da url=@t model=@t fallback=? decision=(unit @t)]
 +$  tool  [req=@ud start=@da name=@t subtool=@t model=@t]
-+$  open-turn  [id=@ origin=@ at=@da trigger=@tas model=(unit attempt) tools=(map @t tool)]
++$  timing  [queue=@dr model-time=@dr tool-time=@dr]
++$  open-turn
+  $:  id=@  origin=@  at=@da  trigger=@tas
+      model=(unit attempt)  tools=(map @t tool)
+      times=(unit timing)  retry-of=(unit @)
+  ==
 +$  active  (map @t open-turn)
 ::  Resolve the trace from the journal, separately from the original admission
 ::  used for authority and transcript replay. Only a retry of settled work
@@ -126,28 +131,33 @@
   =/  origin  (run-key our.bowl sid id.u.input at.u.input)
   =/  live  (~(get by clocks) sid)
   ?:  &(?=(^ live) =(origin origin.u.live))  live
-  =/  [first=(unit admitted-input:h) retry=(unit @ud)]  (trace-admission log)
-  ?~  first  ~
-  ?~  retry
-    =/  id  (run-key our.bowl sid id.u.first at.u.first)
-    `[id origin at.u.first -.source.u.first ~ ~]
+  =/  entry  (trace-admission log)
+  ?~  first.entry  ~
+  =/  input  u.first.entry
+  ?~  retry.entry
+    =/  id  (run-key our.bowl sid id.input at.input)
+    `[id origin at.input -.source.input ~ ~ ~ ~]
   ::  Native retry markers have no timestamp. After reload, measure from the
   ::  first observation of this execution; scheduled receipts retain theirs.
-  =/  run  (retry-turn bowl sid u.first u.retry hands)
+  =/  run  (retry-turn bowl sid input u.retry.entry hands original.entry)
   `run(origin origin)
 ++  failed-turn
   |=  view=stored-view:h
   ?&  ?=(~ pending.view)  =(~ wait.view)
       |(?=(^ err.view) ?=(^ cancelled.view))
   ==
++$  admission
+  $:  first=(unit admitted-input:h)  retry=(unit @ud)
+      original=(unit admitted-input:h)  slice=(list event:h)
+  ==
 ++  trace-admission
   |=  log=(list event:h)
-  ^-  [(unit admitted-input:h) (unit @ud)]
-  ?~  log  [~ ~]
-  ?:  ?=(%input-admitted -.i.log)  [~ ~]
+  ^-  admission
+  ?~  log  *admission
+  ?:  ?=(%input-admitted -.i.log)  *admission
   ?.  ?=(?(%retried %input-received) -.i.log)  $(log t.log)
   ?:  &(?=(%input-received -.i.log) !?=(%poke -.source.input.i.log))
-    [`input.i.log ~]
+    [`input.i.log ~ `input.i.log ~]
   ::  After a clock loss, distinguish an input that joined active work from
   ::  one that started it, and a pending retry poke from an actual restart.
   =/  events  (flop `(list event:h)`log)
@@ -155,9 +165,11 @@
   =|  latest=(unit admitted-input:h)
   =|  first=(unit admitted-input:h)
   =|  retry=(unit @ud)
+  =|  original=(unit admitted-input:h)
+  =|  slice=(list event:h)
   |-
-  ^-  [(unit admitted-input:h) (unit @ud)]
-  ?~  events  [first retry]
+  ^-  admission
+  ?~  events  [first retry original slice]
   =.  latest
     ?+  -.i.events  latest
       %input-admitted  ~
@@ -170,23 +182,45 @@
         ==
     ==
   =/  restarted=?  &(?=(%retried -.i.events) (failed-turn view))
+  =?  original  starts  latest
+  =?  slice  |(starts restarted)  t.events
   =?  first  |(starts restarted)  latest
   =?  retry  |(starts restarted)  ?:(restarted `revision.view ~)
   $(events t.events, view (fold:hl i.events view))
 ++  retry-turn
-  |=  [=bowl:gall sid=@t input=admitted-input:h revision=@ud hands=state:hh]
+  |=  $:  =bowl:gall  sid=@t  input=admitted-input:h  revision=@ud
+          hands=state:hh  original=(unit admitted-input:h)
+      ==
   ^-  open-turn
   =/  origin  (run-key our.bowl sid id.input at.input)
+  =/  initial  (fall original input)
+  =/  link  (run-key our.bowl sid id.initial at.initial)
   ::  Scheduled retries reserve a fresh, durable publication identity.
   =/  receipt  (~(get by active.hands) sid)
   =/  obs  (biff receipt |=(key=input-id:h (~(get by observations.hands) key)))
   ?:  &(?=(%hand -.source.input) ?=(^ obs) ?=(^ receipt) !=(u.receipt id.input))
-    [(run-key our.bowl sid u.receipt at.u.obs) origin at.u.obs %hand ~ ~]
+    [(run-key our.bowl sid u.receipt at.u.obs) origin at.u.obs %hand ~ ~ ~ `link]
   =/  id  (max 1 (end [3 16] (sham [%retry origin revision])))
-  [id origin now.bowl -.source.input ~ ~]
+  [id origin now.bowl -.source.input ~ ~ ~ `link]
 ++  elapsed
   |=  [start=@da finish=@da]
-  (numb:enjs:format (div (mul 1.000 (sub finish start)) ~s1))
+  (milliseconds (sub finish start))
+++  milliseconds
+  |=  duration=@dr
+  (numb:enjs:format (div (mul 1.000 duration) ~s1))
+::  Settlement runs before the terminal fact advances the clocks. Include
+::  the current wait there, and commit it only when a phase ends.
+++  account
+  |=  [run=open-turn now=@da]
+  ^-  open-turn
+  ?~  times.run  run
+  ?^  model.run
+    =/  spent  (sub now start.u.model.run)
+    run(model-time.u.times (add model-time.u.times.run spent))
+  ?~  tools.run  run
+  ::  All outstanding tools in the batch share the same dispatch time.
+  =/  spent  (sub now start.q.n.tools.run)
+  run(tool-time.u.times (add tool-time.u.times.run spent))
 ++  identified
   |=  [name=@t operation=@]
   (rap 3 name ' ' (scot %uv operation) ~)
@@ -219,7 +253,7 @@
     =/  obs  (~(got by observations.after) id)
     =/  sid  sid:(~(got by bindings.after) binding.obs)
     =/  key  (run-key our.bowl sid id at.obs)
-    (weld (stage bowl sid [key key at.obs %hand ~ ~] 'queued' 0 key ~) out)
+    (weld (stage bowl sid [key key at.obs %hand ~ ~ ~ ~] 'queued' 0 key ~) out)
   %+  roll  ~(tap in (~(dif in old) new))
   |=  [id=input-id:h out=_cards]
   =/  retained  (~(get by observations.after) id)
@@ -252,18 +286,6 @@
   :~  (~(span logs bowl /telemetry) report)
       (tell bowl sid %info (identified name span-id) [(trace-field id) data])
   ==
-++  safe-key
-  |=  [text=@t max=@ud]
-  ^-  ?
-  =/  len  (met 3 text)
-  ?:  |(=(0 len) (gth len max))  |
-  %+  levy  (trip text)
-  |=  c=@tD
-  ?|  &((gte c 'a') (lte c 'z'))
-      &((gte c 'A') (lte c 'Z'))
-      &((gte c '0') (lte c '9'))
-      =(c '_')  =(c '-')  =(c '.')
-  ==
 ++  subtool-of
   |=  [name=@t args=@t]
   ^-  @t
@@ -274,31 +296,18 @@
     =/  act  (~(get by p.u.parsed) 'action')
     ?.  ?=([~ %s *] act)  'unknown'
     ?:((known-action:tlon-spec p.u.act) p.u.act 'unknown')
-  =/  srv  (~(get by p.u.parsed) 'server')
-  =/  fun  (~(get by p.u.parsed) 'name')
-  ?.  &(?=([~ %s *] srv) ?=([~ %s *] fun))  'unknown'
-  ?.  &((safe-key p.u.srv 64) (safe-key p.u.fun 64))  'unknown'
-  (rap 3 p.u.srv '/' p.u.fun ~)
-++  quoted-arg
-  |=  [body=@t prefix=@t]
-  ^-  (unit @t)
-  =/  hay  (cass (trip (end 3^512 body)))
-  =/  needle  (trip prefix)
-  =/  idx  (find needle hay)
-  ?~  idx  ~
-  =/  rest  (slag (add u.idx (lent needle)) hay)
-  =/  stop  (find "\"" rest)
-  ?~  stop  ~
-  =/  key  (crip (scag u.stop rest))
-  ?:((safe-key key 32) `key ~)
+  ::  Arbitrary MCP server and tool names can contain private input.
+  =/  op  (browser-operation-for:ht u.parsed |)
+  ?~  op  'unknown'
+  ?.  (ordinary-browser-call:ht u.op)  'unknown'
+  (cat 3 'kernel-browser/' name.u.op)
 ++  classify-tool-error
   |=  body=@t
   ^-  [kind=@t arg=(unit @t)]
   =/  has  |=(part=@t (contains:failure body part))
-  ?:  (has 'missing required argument "')
-    ['missing_arg' (quoted-arg body 'missing required argument "')]
-  ?:  (has 'invalid argument "')
-    ['invalid_arg' (quoted-arg body 'invalid argument "')]
+  ?:  (has 'missing required argument "action"')  ['missing_arg' `'action']
+  ?:  (has 'missing required argument "')  ['missing_arg' ~]
+  ?:  (has 'invalid argument "')  ['invalid_arg' ~]
   ?:  (has 'invalid arguments')
     ['invalid_arg' ~]
   ?:  ?|  (has 'unknown tlon action')
@@ -333,6 +342,15 @@
   ?:  |((has 'expected ') (has 'invalid ') (has 'must be ') (has 'use either'))
     ['invalid_arg' ~]
   ['other' ~]
+++  fallback-decision
+  |=  [clocks=active sid=@t req=@ud reason=@t]
+  ^-  active
+  =/  run  (~(get by clocks) sid)
+  ?~  run  clocks
+  ?~  model.u.run  clocks
+  ?.  =(req req.u.model.u.run)  clocks
+  =?  reason  &(fallback.u.model.u.run =('not_configured' reason))  'exhausted'
+  (~(put by clocks) sid u.run(decision.u.model `reason))
 ++  model-end
   |=  [=bowl:gall sid=@t run=open-turn req=@ud outcome=@t usage=(unit usage:h)]
   ^-  (list card:agent:gall)
@@ -345,6 +363,12 @@
         ['model' %s model.a]
         ['route' %s ?:(fallback.a 'fallback' 'initial')]
     ==
+  =?  data  ?=(^ decision.a)
+    =/  action=@t
+      ?:  =('eligible_route' u.decision.a)  'taken'
+      ?:  =('images_refused' u.decision.a)  'retry_without_images'
+      'skipped'
+    [['fallback_decision' %s action] ['fallback_reason' %s u.decision.a] data]
   =?  data  ?=(^ usage)
     %+  weld  data
     :~  ['prompt_tokens' (numb:enjs:format prompt.u.usage)]
@@ -376,11 +400,13 @@
       ?^  command.u.plan  'manual'
       ?:(overflow 'size_recovery' 'threshold')
     [reason ?~(plan 0 input.u.plan)]
-  ?:  ?=(?(%input-received %input-admitted %retried) -.i.log)
+  ::  Input can join a pending summary. A fallback inherits the plan
+  ::  with a fresh request ID, and another plan may already follow it.
+  ?:  &(?=(^ plan) ?=(?(%input-received %input-admitted %retried) -.i.log))
     $(log ~)
-  =?  plan  &(?=(~ plan) ?=(%compaction-planned -.i.log) =(req req.i.log))
+  =?  plan  &(?=(~ plan) ?=(%compaction-planned -.i.log) (lte req.i.log req))
     `plan.i.log
-  =?  plan  &(?=(~ plan) ?=(%lcm-planned -.i.log) =(req req.i.log))
+  =?  plan  &(?=(~ plan) ?=(%lcm-planned -.i.log) (lte req.i.log req))
     `checkpoint.plan.i.log
   =?  overflow  &(?=(%llm-failed -.i.log) (oversized:failure err.i.log))
     &
@@ -454,7 +480,8 @@
   ?:  ?=(%input-received -.e)
     =/  id  (run-key our.bowl sid id.input.e at.input.e)
     ?:  &(?=(^ prior) =(origin.u.prior id))  [~ clocks]
-    =/  run=open-turn  [id id at.input.e -.source.input.e ~ ~]
+    =/  times=timing  [(sub now.bowl at.input.e) ~s0 ~s0]
+    =/  run=open-turn  [id id at.input.e -.source.input.e ~ ~ `times ~]
     :-  (stage bowl sid run 'admitted' 1 id ~[['queue_ms' (elapsed at.input.e now.bowl)]])
     (~(put by clocks) sid run)
   ?:  ?=(?(%checkpoint-completed %compaction-completed) -.e)
@@ -467,7 +494,8 @@
     =/  comp  (compaction-completed bowl sid prior log req summary usage)
     ?~  prior  [comp clocks]
     =/  attempt-cards  (model-end bowl sid u.prior req 'success' usage)
-    [(weld attempt-cards comp) (~(put by clocks) sid u.prior(model ~))]
+    =/  run  (account u.prior now.bowl)
+    [(weld attempt-cards comp) (~(put by clocks) sid run(model ~))]
   ?~  prior  [~ clocks]
   =/  run  u.prior
   =/  done  (~(del by clocks) sid)
@@ -476,7 +504,8 @@
     =/  fallback=?
       ?~  model.run  |
       |(fallback.u.model.run !=([url model]:config.e [url model]:u.model.run))
-    =/  a=attempt  [req.e now.bowl url.config.e model.config.e fallback]
+    =.  run  (account run now.bowl)
+    =/  a=attempt  [req.e now.bowl url.config.e model.config.e fallback ~]
     =/  rank  (add 2 (mul 2 req.e))
     =/  operation  (child-id 'harness.model.attempt' id.run req.e)
     :-  %:  stage  bowl  sid  run  'waiting_on_model'  rank  operation
@@ -487,6 +516,7 @@
     =/  active-model=@t  ?~(model.run '' model.u.model.run)
     =/  out  (model-end bowl sid run req.e ?:(=(%error stop.e) 'response' 'success') `usage.e)
     ?.  &(?=(%assistant -.item.e) ?=(^ calls.item.e))  [out done]
+    =.  run  (account run now.bowl)
     =.  model.run  ~
     =.  tools.run
       %+  roll  `(list tool-call:h)`calls.item.e
@@ -508,7 +538,9 @@
     ?~  entry  [~ clocks]
     =/  outcome  ?:((is-cancelled:hl body.e) 'cancelled' ?:((is-error:hl body.e) 'error' 'success'))
     :-  (tool-end bowl sid id.run call-id.e u.entry outcome `body.e)
-    (~(put by clocks) sid run(tools (~(del by tools.run) call-id.e)))
+    =/  remaining  (~(del by tools.run) call-id.e)
+    =?  run  ?=(~ remaining)  (account run now.bowl)
+    (~(put by clocks) sid run(tools remaining))
       %cancelled
     =/  out=(list card:agent:gall)
       ?~(model.run ~ (model-end bowl sid run req.u.model.run 'cancelled' ~))
@@ -524,7 +556,14 @@
         %llm-failed  [kind:(describe:failure err.e) ~]
         %compaction-failed  [kind:(describe:failure err.e) `usage.e]
       ==
-    [(model-end bowl sid run req.e failure-kind usage) done]
+    :-  (model-end bowl sid run req.e failure-kind usage)
+    ::  Size recovery dispatches a checkpoint in this same event.
+    ?.  ?&  ?=(%llm-failed -.e)  ?=(^ session)
+            ?=([[%llm-routed *] [%lcm-planned *] *] log.u.session)
+        ==
+      done
+    =.  run  (account run now.bowl)
+    (~(put by clocks) sid run(model ~))
     ?(%halted %command-completed)  [~ done]
   ==
 ++  address-surface
@@ -568,13 +607,16 @@
     ==
   [surface role is-sub]
 ++  turn-rollup
-  |=  [log=(list event:h) result=outcome:h]
+  |=  [log=(list event:h) result=outcome:h joined=?]
   ^-  [prompt=@ud completion=@ud attempts=@ud tool-errors=@ud recovery=@t]
   =/  slice=(list event:h)
     =|  acc=(list event:h)
     |-
     ?~  log  acc
-    ?:  ?=(?(%input-received %input-admitted %retried) -.i.log)  acc
+    ::  A joined input or pending retry is not an execution boundary.
+    ?:  |(?=(%retried -.i.log) &(joined ?=(%input-received -.i.log)))
+      (weld slice:(trace-admission log) acc)
+    ?:  ?=(?(%input-received %input-admitted) -.i.log)  acc
     $(log t.log, acc [i.log acc])
   =|  prompt=@ud
   =|  completion=@ud
@@ -673,7 +715,7 @@
   =/  [surface=@t actor-role=@t is-subagent=?]
     (turn-surface-role our.bowl is-owner (current-input:admin log) scheduled)
   =/  [tot-prompt=@ud tot-completion=@ud attempts=@ud tool-errors=@ud recovery=@t]
-    (turn-rollup log result)
+    (turn-rollup log result !=(id.run origin.run))
   =/  data=log-data:l
     :~  ['trigger' %s ?:(scheduled %scheduled trigger.run)]
         ['schedule' %s ?:(scheduled (scot %uv (sham sid)) '')]
@@ -688,6 +730,15 @@
         ['model_attempts' (numb:enjs:format attempts)]
         ['tool_errors' (numb:enjs:format tool-errors)]
         ['tool_recovery' %s recovery]
+    ==
+  =?  data  ?=(^ retry-of.run)
+    [['retry_of_trace_id' q:(trace-field u.retry-of.run)] data]
+  =/  times  times:(account run now.bowl)
+  =?  data  ?=(^ times)
+    :*  ['queue_ms' (milliseconds queue.u.times)]
+        ['model_ms' (milliseconds model-time.u.times)]
+        ['tool_wait_ms' (milliseconds tool-time.u.times)]
+        data
     ==
   =?  data  ?=([[%llm-completed *] *] log)
     [['request' (numb:enjs:format req.i.log)] data]

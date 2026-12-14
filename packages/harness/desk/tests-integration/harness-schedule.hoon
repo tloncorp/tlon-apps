@@ -562,6 +562,12 @@
     `!<(span:l +127.c)
   ;<  ~  bind:m  (ex-equal !>((lent spans)) !>(2))
   ;<  ~  bind:m  (ex-equal !>((levy spans |=(s=span:l =(trace-id.s id)))) !>(&))
+  =/  root  (snag 0 (skim spans |=(s=span:l =(name.s 'harness.turn'))))
+  =/  original  (run-key:observe ~zod run-sid.j 0v9 ~2026.9.9)
+  ;<  ~  bind:m
+    %+  ex-equal
+      !>((~(got by (my data.root)) 'retry_of_trace_id'))
+    !>(q:(trace-field:observe original))
   ;<  *                bind:m  (do-arvo wire.http [%iris %http-response success])
   ;<  repeated=current-state  bind:m  get-state
   ;<  ~  bind:m

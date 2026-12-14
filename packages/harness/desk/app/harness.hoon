@@ -939,7 +939,6 @@
       ==
     ++  deadline
       ?+  wire  (on-arvo:def wire sign)
-      ::  Bounded summary lifetime; request identity makes a late wake harmless.
           [%telemetry %heartbeat @ ~]
         ?.  ?=([%behn %wake *] sign)  (on-arvo:def wire sign)
         =/  at=@da  (slav %da i.t.t.wire)
@@ -958,6 +957,7 @@
         :_  this(heartbeat-wake `next)
         ~[beat [%pass /telemetry/heartbeat/(scot %da next) %arvo %b %wait next]]
       ::
+      ::  Request identity makes a late summary timeout harmless.
           [%compact-timeout @ @ @ ~]
         ?.  ?=([%behn %wake *] sign)  (on-arvo:def wire sign)
         =^  cards  state
@@ -3926,7 +3926,9 @@
   =/  view  (replay log.session)
   =/  kind  ;;(request-kind:h i.t.t.t.wire)
   ?.  =(pending.view `[request-id kind])  $(failed t.failed)
-  =/  fallback  (try-fallback sid session request-id kind)
+  =/  [reason=@t fallback=(unit [cards=(list card) =session:h])]
+    (try-fallback sid session request-id kind)
+  =.  trace-clocks  (fallback-decision:observe trace-clocks sid request-id reason)
   ?^  fallback
     =.  sessions  (~(put by sessions) sid session.u.fallback)
     =/  observed  (end-attempt sid request-id 'authentication')
@@ -6053,8 +6055,9 @@
   =/  view  (play:hl log.session)
   =/  input  (current-input:admin log.session)
   =?  trace-clocks  &(?=(^ input) (failed-turn:observe view))
-    =/  run  (retry-turn:observe bowl sid.action u.input revision.view hands)
-    (~(put by trace-clocks) sid.action run)
+    =/  entry  (trace-admission:observe log.session)
+    =/  run  (retry-turn:observe bowl sid.action u.input revision.view hands original.entry)
+    (~(put by trace-clocks) sid.action run(times `*timing:observe))
   =^  recorded  session  (record-all sid.action session ~[[%retried ~]])
   =^  driven  state  (drive-put sid.action session)
   [(weld recorded driven) state]
@@ -6909,7 +6912,7 @@
   =.  config.view  (expand-fallbacks:routing config.view basic-preset)
   =/  missing  (missing:auth provider-keys config.view)
   ?^  missing
-    =/  fallback  (next-fallback sid view kind config.view reference)
+    =/  fallback  selected:(next-fallback sid view kind config.view reference)
     ?~  fallback  (record-all sid session ~[[%halted u.missing]])
     $(view view(config u.fallback))
   =/  req  next-req.session
@@ -6922,9 +6925,10 @@
   |=  $:  sid=session-id:h  view=view:h  kind=request-kind:h  config=config:h
           reference=(unit @t)
       ==
-  ^-  (unit config:h)
-  =/  selected  (next:routing config provider-keys model-contexts)
-  ?~  selected  ~
+  ^-  [selected=(unit config:h) reason=@t]
+  =/  [selected=(unit config:h) reason=@t]
+    (select-next:routing config provider-keys model-contexts)
+  ?~  selected  [~ reason]
   =/  candidate
     ?:  =(%turn kind)  view(config u.selected)
     ?~  lcm-plan.view  view(config u.selected)
@@ -6937,8 +6941,9 @@
           (guide-form sid kind (execution-tools sid tools.config.candidate))
         ==
       (input-budget:context max-context.u.selected)
+    ?~  fallbacks.u.selected  [~ 'context_limit']
     $(config u.selected)
-  selected
+  [selected reason]
 ++  end-attempt
   |=  [sid=session-id:h req=@ud outcome=@t]
   ^-  (list card)
@@ -6947,13 +6952,14 @@
   (model-end:observe bowl sid u.run req outcome ~)
 ++  try-fallback
   |=  [sid=session-id:h =session:h req=@ud kind=request-kind:h]
-  ^-  (unit [cards=(list card) =session:h])
+  ^-  [reason=@t retry=(unit [cards=(list card) =session:h])]
   =/  view  (memory-view sid (replay log.session))
   =/  reference
     ?.  =(%turn kind)  ~
     (turn-context sid (execution-tools sid tools.config.view))
   =/  config  (zdr-floor sid log.session (active:routing view req))
-  =/  selected  (next-fallback sid view kind config reference)
+  =/  [selected=(unit config:h) reason=@t]  (next-fallback sid view kind config reference)
+  :-  reason
   ?~  selected  ~
   =.  config  u.selected
   =/  candidate
@@ -7272,19 +7278,23 @@
     ::  semantic completion. Each attempt gets a fresh fenced request ID.
     ::  A request too large for one model is compacted, not moved to another.
     ::  A quiet turn's empty answer is its answer, which settles silent.
-    =/  retry=(unit [cards=(list card) =session:h routed=?])
-      ?^  refused  `(retry-without-images sid session req)
-      ?.  ?&  ?=(%llm-failed -.event)
-              !(oversized:failure err.event)
-              !&(=(%turn kind) |((quiet-turn sid) (unmentioned-turn sid)) =(empty-answer:hl err.event))
-              ?=(~ (route:runner-lib url.request-config))
-              !?=(%cancel -.response)
-              |(?=(~ streamed) =(0 sent.u.streamed))
-          ==
-        ~
-      =/  fallback  (try-fallback sid session req kind)
-      ?~  fallback  ~
-      `[cards.u.fallback session.u.fallback &]
+    =/  [reason=@t retry=(unit [cards=(list card) =session:h routed=?])]
+      ?~  refused
+        ?.  ?=(%llm-failed -.event)  ['' ~]
+        ?:  (oversized:failure err.event)  ['oversized' ~]
+        ?:  &(=(%turn kind) |((quiet-turn sid) (unmentioned-turn sid)) =(empty-answer:hl err.event))
+          ['quiet_answer' ~]
+        ?^  (route:runner-lib url.request-config)  ['runner' ~]
+        ?:  ?=(%cancel -.response)  ['runtime_cancel' ~]
+        ?:  &(?=(^ streamed) !=(0 sent.u.streamed))  ['output_streamed' ~]
+        =/  choice  (try-fallback sid session req kind)
+        :-  reason.choice
+        ?~  retry.choice  ~
+        `[cards.u.retry.choice session.u.retry.choice &]
+      =/  stripped  (retry-without-images sid session req)
+      [?:(routed.stripped 'images_refused' 'image_retry_blocked') `stripped]
+    =?  trace-clocks  ?=(%llm-failed -.event)
+      (fallback-decision:observe trace-clocks sid req reason)
     ?^  retry
       ?>  ?=(%llm-failed -.event)
       =/  observed  (end-attempt sid req kind:(describe:failure err.event))

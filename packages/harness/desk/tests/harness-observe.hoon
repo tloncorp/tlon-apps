@@ -101,6 +101,34 @@
       (expect !>(!=(id:(snag 0 lines) id:(snag 1 lines))))
       (expect !>(=(~ (queued:observe bowl cleared cleared))))
   ==
+++  test-joined-input-and-fallback-keep-the-summary-plan
+  =/  input=admitted-input:h  [0v1 [%poke ~zod] ~ ~ ~2026.9.17 [%user 'hi']]
+  =/  plan  *lcm-plan:h
+  =.  checkpoint.plan  checkpoint.plan(input 125, command `0v1)
+  =/  log=(list event:h)
+    :~  [%checkpoint-completed 3 'summary' [120 5] ~]
+        [%llm-requested 3 %compaction]
+        [%input-received input]
+        [%lcm-planned 2 plan]
+        [%input-received input]
+    ==
+  (expect-eq !>(['manual' 125]) !>((compaction-info:observe log 3)))
+++  test-timing-counts-a-parallel-batch-once
+  =/  =bowl:gall  *bowl:gall
+  =.  bowl  bowl(our ~zod, now ~2026.9.17)
+  =/  input=admitted-input:h  [0v1 [%acp 'client'] ~ ~ now.bowl [%user 'hi']]
+  =/  step
+    |=  [clocks=active:observe delay=@dr e=event:h]
+    +:(advance:observe bowl(now (add now.bowl delay)) clocks 'sid' e ~)
+  =/  clocks  (step ~ ~s2 [%input-received input])
+  =.  clocks  (step clocks ~s2 [%llm-routed 0 *config:h])
+  =/  calls=(list tool-call:h)  ~[['a' 'calculate' '{}'] ['b' 'calculate' '{}']]
+  =.  clocks  (step clocks ~s5 [%llm-completed 0 %tool-calls [2 1] [%assistant '' calls]])
+  =.  clocks  (step clocks ~s6 [%tool-completed 'a' 'calculate' 'ok'])
+  =.  clocks  (step clocks ~s9 [%tool-completed 'b' 'calculate' 'ok'])
+  =.  clocks  (step clocks ~s9 [%llm-routed 1 *config:h])
+  =/  run  (account:observe (~(got by clocks) 'sid') (add now.bowl ~s11))
+  (expect-eq !>([~s2 ~s5 ~s4]) !>((need times.run)))
 ++  test-tools-starting-after-reload-keep-the-admitted-trace
   =/  =bowl:gall  *bowl:gall
   =.  bowl  bowl(our ~zod, now ~2026.9.17)
@@ -202,15 +230,23 @@
   ;:  weld
       (expect-eq !>('history') !>((subtool-of:observe 'tlon' '{"action":"history","ship":"~nec"}')))
       (expect-eq !>('unknown') !>((subtool-of:observe 'tlon' '{"action":"PRIVATE_ACTION"}')))
-      (expect-eq !>('kernel/navigate') !>((subtool-of:observe 'call_mcp_tool' '{"server":"kernel","name":"navigate"}')))
-      (expect-eq !>('unknown') !>((subtool-of:observe 'call_mcp_tool' '{"server":"bad server","name":"secret/path"}')))
+      %+  expect-eq
+        !>('kernel-browser/kernel_computer_click')
+      !>  %+  subtool-of:observe  'call_mcp_tool'
+          '{"server":"kernel-browser","name":"kernel_computer_click"}'
+      %+  expect-eq
+        !>('unknown')
+      !>((subtool-of:observe 'call_mcp_tool' '{"server":"PRIVATE_ID","name":"PRIVATE_TOOL"}'))
+      %+  expect-eq
+        !>('unknown')
+      !>((subtool-of:observe 'call_mcp_tool' '{"server":"kernel-browser","name":"PRIVATE_TOOL"}'))
       (expect-eq !>('') !>((subtool-of:observe 'calculate' '{"expr":"1+1"}')))
       %+  expect-eq
         !>([kind='missing_arg' arg=`'action'])
       !>((classify-tool-error:observe 'error: missing required argument "action"; use action help'))
       %+  expect-eq
         !>([kind='missing_arg' arg=~])
-      !>((classify-tool-error:observe 'error: missing required argument "PRIVATE SECRET"; use action help'))
+      !>((classify-tool-error:observe 'error: missing required argument "PRIVATE_ID"; use action help'))
       %+  expect-eq
         !>([kind='unknown_action' arg=~])
       !>((classify-tool-error:observe 'error: unknown Tlon action; use action help'))
@@ -256,16 +292,16 @@
   ;:  weld
       %+  expect-eq
         !>([370 55 3 1 'self_recovered'])
-      !>((turn-rollup:observe recovered-log [%reply 'ok']))
+      !>((turn-rollup:observe recovered-log [%reply 'ok'] |))
       %+  expect-eq
         !>([220 30 2 1 'abandoned'])
-      !>((turn-rollup:observe abandoned-log [%reply 'sorry']))
+      !>((turn-rollup:observe abandoned-log [%reply 'sorry'] |))
       %+  expect-eq
         !>([360 45 3 2 'repeated_abandoned'])
-      !>((turn-rollup:observe repeated-log [%reply 'sorry']))
+      !>((turn-rollup:observe repeated-log [%reply 'sorry'] |))
       %+  expect-eq
         !>([220 30 2 1 'terminal'])
-      !>((turn-rollup:observe abandoned-log [%failure 'boom']))
+      !>((turn-rollup:observe abandoned-log [%failure 'boom'] |))
   ==
 ++  test-surface-and-actor-role-segment-turns
   =/  is-owner  |=(who=@p =(who ~nec))
