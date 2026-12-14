@@ -433,26 +433,25 @@ export class WebDb extends BaseDb {
       throw new Error('runMigrations: no database after retrying setupDb');
     }
 
-    // Setup only keeps a snapshot after checking its migration journal.
-    // Triggers and optional indexes can change independently of the schema.
-    if (!this.restoredCurrentSchema) {
-      try {
-        await migrate<Schema>(this.client, migrations);
-      } catch (e) {
-        logger.log('migrations failed, purging db and retrying', e);
-        await this.purgeDb();
-        await migrate(this.client, migrations);
-      }
-    }
-
-    await this.sqlocal.sql(`
+    // A current journal doesn't guarantee that every trigger target survived.
+    const triggers = `
       ${TRIGGER_SETUP}
       CREATE TRIGGER IF NOT EXISTS after_changes_insert
       AFTER INSERT ON __change_log
       BEGIN
         SELECT processChanges();
       END;
-    `);
+    `;
+    try {
+      if (!this.restoredCurrentSchema)
+        await migrate<Schema>(this.client, migrations);
+      await this.sqlocal.sql(triggers);
+    } catch (error) {
+      logger.log('schema setup failed, purging db and retrying', error);
+      await this.purgeDb();
+      await migrate(this.client, migrations);
+      await this.sqlocal.sql(triggers);
+    }
     try {
       await this.sqlocal.sql(WEB_DB_INDEXES);
     } catch (error) {

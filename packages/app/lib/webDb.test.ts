@@ -214,6 +214,9 @@ describe('WebDb', () => {
     await db.setupDb(pending);
 
     expect(terminate).toHaveBeenCalledOnce();
+    const [failedWorker] = sqlocalRuntime.instances;
+    failedWorker.connect();
+    expect(failedWorker.destroy).not.toHaveBeenCalled();
     expect(onlyErrorEvent()).toMatchObject({ phase: 'connect' });
     sqlocalRuntime.setShouldConnect(true);
     await db.runMigrations();
@@ -223,6 +226,25 @@ describe('WebDb', () => {
     expect(retry.overwriteDatabaseFile).toHaveBeenCalledWith(snapshot);
     expect(retry.sql).toHaveBeenCalledWith(WEB_DB_INDEXES);
     expect(retry.deleteDatabaseFile).not.toHaveBeenCalled();
+  });
+
+  it('reinstalls triggers after a restored snapshot passes the journal check but fails trigger setup', async () => {
+    sharedDbSpies.getSqliteContent.mockResolvedValueOnce(new ArrayBuffer(8));
+    let attempts = 0;
+    sqlocalRuntime.setSqlBehavior(async (query) => {
+      if (String(query).includes('after_changes_insert') && ++attempts === 1) {
+        throw new Error('no such table: main.posts');
+      }
+    });
+    const db = new WebDb();
+    await db.runMigrations();
+    const [restored, fresh] = sqlocalRuntime.instances;
+    expect(restored.destroy).toHaveBeenCalledOnce();
+    expect(attempts).toBe(2);
+    expect(fresh.sql).toHaveBeenCalledWith(
+      expect.stringContaining('after_changes_insert')
+    );
+    expect(fresh.sql).toHaveBeenCalledWith(WEB_DB_INDEXES);
   });
 
   it('keeps a migrated cache when an optional index cannot be built', async () => {

@@ -664,6 +664,7 @@ export class NativeDb extends BaseDb {
       try {
         await this.connection.execute(ACTIVITY_PAGE_INDEXES);
       } catch (error) {
+        this.throwIfAbandoned(generation, 'runMigrations');
         logger.trackError('Failed to install activity page indexes', { error });
       }
       this.throwIfAbandoned(generation, 'runMigrations');

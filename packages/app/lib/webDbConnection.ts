@@ -37,9 +37,9 @@ export function connectWebDb(useWorker: boolean) {
       verbose: false,
       onConnect: () => {
         if (abandoned) {
-          // Connected after we gave up; the retry owns the database now.
-          // Once connected, destroy() settles and touches only this instance.
-          instance.destroy().catch(() => undefined);
+          // A terminated worker cannot answer destroy(), which takes the
+          // origin lock. Only a late main-thread connection can be closed here.
+          if (!worker) instance.destroy().catch(() => undefined);
           return;
         }
         clearTimeout(timeout);
@@ -57,6 +57,7 @@ export function connectWebDb(useWorker: boolean) {
     }, 15000);
     if (worker) {
       worker.onerror = (event) => {
+        abandoned = true;
         clearTimeout(timeout);
         worker.terminate();
         reject(new Error(event.message || 'SQLocal worker failed to load'));
